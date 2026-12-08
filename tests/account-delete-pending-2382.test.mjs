@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createAccountService, subjectHash, DELETE_PENDING_RETENTION_DAYS } from '../server/account-service.js';
+import { createTrustedAccountDeleteHandler } from '../server/shared-account-deletion.js';
 import { createDeletedAccountGuard } from '../server/account-guard.js';
 import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
 import { ApiError } from '../server/errors.js';
@@ -88,6 +90,54 @@ test('#2382 실제 삭제가 끝나면 대기 행이 사라진다', async () => 
 
 test('#2382 공개 거름에 탈퇴 대기가 들어 있다', () => {
   assert.ok(publicUnhiddenTreeSql.includes('lovetree_account_delete_pending'), '공개 트리 거름에 탈퇴 대기 판정이 있다');
+});
+
+const RPC_SECRET = 'lovetree-account-deletion-test-secret-value-32';
+function signedIncomingDelete(subjectId = USER) {
+  const path = '/internal/account/delete';
+  const at = Math.floor(Date.parse(CLOCK) / 1000);
+  const serviceId = randomUUID();
+  const body = Buffer.from(JSON.stringify({ canonical_subject_id: subjectId, product_id: PRODUCT }));
+  const canonical = Buffer.concat([
+    Buffer.from('v2'), Buffer.from([10]), Buffer.from('POST'), Buffer.from([10]),
+    Buffer.from(path), Buffer.from([10]), Buffer.from(String(at)), Buffer.from([10]),
+    Buffer.from(serviceId), Buffer.from([10]), body
+  ]);
+  const proof = 'v2=' + createHmac('sha256', RPC_SECRET).update(canonical).digest('hex');
+  return {
+    method: 'POST',
+    path,
+    headers: {
+      'content-type': 'application/json',
+      'x-padiem-service-at': String(at),
+      'x-padiem-service-id': serviceId,
+      'x-padiem-service-proof': proof
+    },
+    body: body.toString('utf8')
+  };
+}
+
+test('#2382 내부 탈퇴 요청은 탈퇴 대기 중인 계정도 바로 지우고 응답 모양이 정확하다', async () => {
+  const repo = createMemoryAccountRepo();
+  repo.seed('lovetree_workspaces', { productId: PRODUCT, subjects: [USER] });
+  const account = build(repo);
+  await account.deleteAccount({ productId: PRODUCT, subjectId: USER }, { confirm: PHRASE });
+  assert.ok(await repo.pendingDeletion({ productId: PRODUCT, subjectHash: subjectHash(USER) }));
+  const handler = createTrustedAccountDeleteHandler({
+    account, productId: PRODUCT, secret: RPC_SECRET,
+    claimServiceRequest: async () => true,
+    now: () => Math.floor(Date.parse(CLOCK) / 1000)
+  });
+  const response = await handler(signedIncomingDelete());
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { ok: true, deleted: true });
+  assert.equal(repo.rowCount('lovetree_workspaces', USER), 0, '보관 중인 자료도 바로 지워진다');
+  assert.equal(await repo.pendingDeletion({ productId: PRODUCT, subjectHash: subjectHash(USER) }), null, '대기 행도 지워진다');
+  assert.equal(await repo.isDeleted({ productId: PRODUCT, subjectHash: subjectHash(USER) }), true);
+  const at31 = new Date(Date.parse(CLOCK) + 31 * 24 * 60 * 60 * 1000);
+  assert.deepEqual(await repo.listExpiredPendingDeletions({ productId: PRODUCT, now: at31, retentionDays: DELETE_PENDING_RETENTION_DAYS }), [], '정리 작업이 같은 계정을 다시 고르지 않는다');
+  await account.finalizeExpiredPendingSubject({ subjectId: USER });
+  assert.equal(repo.rowCount('lovetree_workspaces', USER), 0);
 });
 
 test('#2382 관리자 탈퇴 차단은 그대로다', async () => {

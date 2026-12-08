@@ -88,8 +88,11 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     async list(subjectId) {
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
+      // #2246: 안 받음인 회원은 AI가 남긴 소식 줄을 숨긴다(지우지 않는다 — 다시 켜면 돌아온다).
+      const hideAi = typeof communityRepo.getAiReactionPref === 'function'
+        ? await communityRepo.getAiReactionPref({productId, subjectId}) === false : false;
       const [existingLines, sanctionRows] = await Promise.all([
-        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId)}),
+        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
         sanctionLines(subjectId)
       ]);
       const lines = [...existingLines, ...sanctionRows]
@@ -101,7 +104,9 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
-      const base = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId)});
+      const hideAi = typeof communityRepo.getAiReactionPref === 'function'
+        ? await communityRepo.getAiReactionPref({productId, subjectId}) === false : false;
+      const base = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi});
       const sanctionUnread = (await sanctionLines(subjectId))
         .filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
       return {unreadCount: base + sanctionUnread};

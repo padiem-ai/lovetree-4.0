@@ -974,3 +974,13 @@ CREATE TABLE IF NOT EXISTS lovetree_tree_save_counts (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (product_id, subject_id, tree_id)
 );
+
+-- #2246: AI 회원 반응 받기 설정. 행이 없으면 기본 받음(true)이다.
+-- 기존 설치는 migrations/ai-reactions-261208.sql 로 같은 표를 만든다.
+CREATE TABLE IF NOT EXISTS lovetree_ai_reaction_prefs (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  receive_ai boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id)
+);

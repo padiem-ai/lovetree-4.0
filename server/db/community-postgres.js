@@ -190,19 +190,24 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return rows.length>0;
    }
   },
-   async stats({productId,shareId,viewerSubjectId=null}){
+   async stats({productId,shareId,viewerSubjectId=null,hideAi=false}){
+   // #2246: 주인(받는 쪽)이 안 받음이면 AI 고객 몫을 세지 않는다. 역할 조인으로 거른다.
+   const aiExcluded = hideAi
+     ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=f.product_id AND __ar.subject_id=f.subject_id`
+     : '';
+   const aiOk = hideAi ? ` AND (__ar.role IS DISTINCT FROM 'ai_customer')` : '';
    const {rows}=await pool.query(
     `SELECT
-      (SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2) AS favorites,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND target_kind='tree' AND kind='heart') AS hearts,
-      (SELECT count(*)::int FROM lovetree_community_comments WHERE product_id=$1 AND share_id=$2 AND target_kind='tree' AND status='visible') AS comments,
+      (SELECT count(*)::int FROM lovetree_community_favorites f ${aiExcluded} WHERE f.product_id=$1 AND f.share_id=$2${hideAi ? ` AND (__ar.role IS DISTINCT FROM 'ai_customer')` : ''}) AS favorites,
+      (SELECT count(*)::int FROM lovetree_community_reactions r ${hideAi ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=r.product_id AND __ar.subject_id=r.subject_id` : ''} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart'${hideAi ? ` AND (__ar.role IS DISTINCT FROM 'ai_customer')` : ''}) AS hearts,
+      (SELECT count(*)::int FROM lovetree_community_comments c ${hideAi ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=c.product_id AND __ar.subject_id=c.subject_id` : ''} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${hideAi ? ` AND (__ar.role IS DISTINCT FROM 'ai_customer')` : ''}) AS comments,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND target_kind='tree' AND kind='heart') AS hearted`,
     [productId,shareId,viewerSubjectId]
    );
    const row=rows[0]||{};
    const counts=await pool.query(
-    `SELECT kind,count(*)::int AS n FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND target_kind='tree' GROUP BY kind`,
+    `SELECT r.kind,count(*)::int AS n FROM lovetree_community_reactions r ${hideAi ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=r.product_id AND __ar.subject_id=r.subject_id` : ''} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'${hideAi ? ` AND (__ar.role IS DISTINCT FROM 'ai_customer')` : ''} GROUP BY r.kind`,
     [productId,shareId]
    );
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
@@ -275,32 +280,53 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50,before=null,beforeId=null}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
+   // #2246: hideAi면 ai_customer 댓글을 빼고, 지워진 부모의 존재 판정도 보이는 답글 기준으로 한다.
+   const aiJoin = hideAi ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=c.product_id AND __ar.subject_id=c.subject_id` : '';
+   const aiOk = hideAi ? ` AND __ar.role IS DISTINCT FROM 'ai_customer'` : '';
    const {rows:parents}=await pool.query(
-    `SELECT c.* FROM lovetree_community_comments c
+    `SELECT c.* FROM lovetree_community_comments c ${aiJoin}
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.parent_id IS NULL
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
-        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}
+        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
     [productId,shareId,limit,before,beforeId]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
+   const aiJoinR = hideAi ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=r.product_id AND __ar.subject_id=r.subject_id` : '';
+   const aiOkR = hideAi ? ` AND __ar.role IS DISTINCT FROM 'ai_customer'` : '';
    const {rows:replies}=await pool.query(
-    `SELECT r.* FROM lovetree_community_comments r
+    `SELECT r.* FROM lovetree_community_comments r ${aiJoinR}
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND r.status='visible'
-        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}
+        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOkR}
       ORDER BY r.created_at ASC`,
     [productId,shareId,ids]
    );
    return [...parents,...replies].map(commentRow);
+  },
+  // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).
+  async getAiReactionPref({productId,subjectId}){
+   const {rows}=await pool.query(`SELECT receive_ai FROM lovetree_ai_reaction_prefs WHERE product_id=$1 AND subject_id=$2`,[productId,subjectId]);
+   return rows.length?rows[0].receive_ai!==false:true;
+  },
+  async setAiReactionPref({productId,subjectId,receiveAi}){
+   const value=receiveAi===true;
+   await pool.query(`INSERT INTO lovetree_ai_reaction_prefs(product_id,subject_id,receive_ai,updated_at) VALUES($1,$2,$3,now())
+     ON CONFLICT(product_id,subject_id) DO UPDATE SET receive_ai=EXCLUDED.receive_ai,updated_at=now()`,[productId,subjectId,value]);
+   return value;
+  },
+  async aiReactionPrefCounts({productId}){
+   const {rows}=await pool.query(`SELECT receive_ai,count(*)::int AS n FROM lovetree_ai_reaction_prefs WHERE product_id=$1 GROUP BY receive_ai`,[productId]);
+   let on=0,off=0;for(const r of rows){if(r.receive_ai)on+=Number(r.n);else off+=Number(r.n);}
+   return {on,off};
   },
   async createComment(input){
    return orderedWrite(input.productId,async (client,order)=>{

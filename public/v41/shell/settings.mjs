@@ -496,5 +496,28 @@ function accountConfirmMatches(){
  // 로그아웃 빈 화면의 "백업 파일 열기"(#empty-file)는 계정 없이 쓰는 입구로 남긴다.
  $('advanced-import').onclick=()=>$('file').click();
  $('settings-advanced').onclick=()=>{const next=!readAdvanced();try{localStorage.setItem(advancedKey(),next?'1':'0')}catch{}applyAdvanced();};
+ // #2246: AI 회원 반응 받기 — 서버 저장(기본 받음). 끄면 서버가 AI 고객의 공감·댓글·담기를 거절합니다.
+ function paintAiReactions(receive){
+  const btn=$('settings-ai-reactions');if(!btn)return;
+  const on=receive!==false;
+  btn.setAttribute('aria-checked',String(on));btn.textContent=on?'받음':'안 받음';
+ }
+ async function loadAiReactions(){
+  if(!deps.myNewsApi?.aiReactions)return;
+  try{const answer=await deps.myNewsApi.aiReactions();if(answer?.ok)paintAiReactions(answer.receiveAi!==false);}catch{}
+ }
+ $on('settings-ai-reactions',async()=>{
+  const btn=$('settings-ai-reactions');if(!btn||!deps.myNewsApi?.setAiReactions)return;
+  const next=btn.getAttribute('aria-checked')!=='true';
+  const err=$('settings-ai-reactions-error');
+  try{
+   const answer=await deps.myNewsApi.setAiReactions(next);
+   if(!answer?.ok){if(err)err.textContent=answer?.message||'바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
+   paintAiReactions(answer.receiveAi!==false);
+   if(err)err.textContent='';
+   notify(answer.receiveAi===false?'AI 회원의 반응을 받지 않기로 했어요.':'AI 회원의 반응을 받기로 했어요.');
+  }catch{if(err)err.textContent='바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';}
+ });
+ void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }

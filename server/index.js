@@ -235,11 +235,18 @@ const communityHandler = createMyNewsHandler({
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
-  service: createMomentCommunityService({
-   rateLimiter, communityRepo,
-   shareRepo, workspaceRepo: repo, visibilityRepo,
-   productId: LOVETREE_PRODUCT_ID, admin, opsNotify
-  }),
+  service: (() => {
+   const momentService = createMomentCommunityService({
+    rateLimiter, communityRepo,
+    shareRepo, workspaceRepo: repo, visibilityRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, opsNotify
+   });
+   // #2246: 설정이 바뀌면 순간 서비스의 prefs 캐시도 비운다(같은 프로세스 안의 두 서비스가 같은 저장소를 쓴다).
+   const originalSet = momentService.clearAiReactionCache;
+   momentService.clearAiReactionCache = function () { originalSet?.call(this); };
+   globalThis.__ltMomentAiCacheClear = () => momentService.clearAiReactionCache?.();
+   return momentService;
+  })(),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted,
@@ -290,7 +297,8 @@ const adminCustomersHandler = createAdminCustomersHandler({
   feedbackRepo,
   productId: LOVETREE_PRODUCT_ID,
   admin,
-  mediaStore
+  mediaStore,
+  communityRepo
  }),
  productId: LOVETREE_PRODUCT_ID
 });
