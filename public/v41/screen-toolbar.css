@@ -420,6 +420,6 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
    위쪽은 기존 여유(9px)를 그대로 쓰고, 옆은 이웃과 8px 틈의 가운데(4px)까지 넓힌다 — 이웃의
    누름 영역과 맞닿기만 하고 겹치지 않는다. 아래는 늘리지 않는다: 단추 안 스크롤 높이가 커져
    글자 줄 수 검사(#951)가 틀어지는 것을 #1489가 확인했다. */
-.lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-left)>button:not(.lt-toolbar-tree-choice)::before,
-.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch,.bgDrop)>button::before,
-.lt-screen-toolbar .lt-toolbar-more::before{left:-4px;right:-4px}
+html:not([data-v41-screen=network]) .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-left)>button:not(.lt-toolbar-tree-choice)::before,
+html:not([data-v41-screen=network]) .lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.bgDrop)>button::before,
+html:not([data-v41-screen=network]) .lt-screen-toolbar .lt-toolbar-more::before{left:-4px;right:-4px}
