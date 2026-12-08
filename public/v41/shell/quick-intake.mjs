@@ -131,12 +131,12 @@ export function createQuickIntake(deps) {
   function flush() {
     const pending = slot.read();
     if (!pending?.url) {
-      // #788: 주소 없는 공유 — 세션이 확정되면 빈 창과 안내를 연다.
+      // #788: 주소 없는 공유 — 세션이 확정되면 빈 창과 안내를 연다. 확정 전이면 자리를 지킨다.
       if (slot.readShareNotFound?.()) {
-        slot.clear();
         const snap = deps.getMember?.()?.snapshot?.();
-        if (snap?.owned === true && deps.getSource?.() === 'server' && deps.openQuickWithUrl) {
-          deps.openQuickWithUrl('', { shareNotFound: true });
+        if (snap?.owned === true && deps.getSource?.() === 'server') {
+          slot.clear();
+          if (deps.openQuickWithUrl) deps.openQuickWithUrl('', { shareNotFound: true });
         }
       }
       return;
