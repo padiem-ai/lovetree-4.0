@@ -315,6 +315,11 @@ export function watchFrameMessages(deps, openSharePanel) {
     if (data?.type === MSG.example && exampleTree?.moments?.some(m => m.id === data.momentId) && ['track59-sketchbook.html', 'track58-pinboard.html'].includes(data.view)) {
       sample({treeId: exampleTree.id, momentId: data.momentId}, data.view);
     }
+    // #2347: 상세 판의 그 순간 댓글 — 셸의 방문 댓글 창을 그 순간으로 연다(community-panel이 받는다).
+    if (data?.type === MSG.momentComments && typeof data.shareId === 'string' && typeof data.momentId === 'string') {
+      document.dispatchEvent(new CustomEvent('lt41-visit-community', { detail: { shareId: data.shareId, momentId: data.momentId } }));
+      return;
+    }
     if (data?.type === MSG.choose) { links(); if (!document.body.classList.contains('community-screen')) writeLocation(); }
   });
 }

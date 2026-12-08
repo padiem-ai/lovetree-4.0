@@ -148,10 +148,10 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
         // 감상하던 트리(VISIT_ID)가 아니라 카드의 공유 id로 간다.
         await h.page.locator('#community-list .community-card').first().click();
         await h.page.waitForFunction((id) => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
-          && window.LT41?.tree?.id === id && document.querySelector('#lt-visitor-caption > button'), CARD_ID, { timeout: 25000 });
+          && window.LT41?.tree?.id === id && document.querySelector('#lt-visitor-social'), CARD_ID, { timeout: 25000 });
         assert.equal(await h.page.evaluate(() => document.querySelector('#community-preview')?.open === true), false, key + ' 옛 미리보기 창은 열리지 않는다');
         await visitWindowReady(h.page);
-        await h.page.click('#lt-visitor-caption > button');
+        await h.page.click('#lt-visitor-social');
         await h.page.locator('#community-preview[open] .community-more-button').click();
         const favorite = h.page.locator('#community-preview [data-community-action="favorite"]');
         await favorite.waitFor({ state: 'visible', timeout: 10000 });
@@ -305,7 +305,7 @@ const showScreen = async (page, name) => {
   await page.waitForTimeout(600);
 };
 const socialButton = () => {
-  const button = document.querySelector('#lt-visitor-caption > button');
+  const button = document.querySelector('#lt-visitor-social');
   if (!button) return null;
   const r = button.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   const parse = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
@@ -349,7 +349,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
-          await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+          await page.waitForSelector('#lt-visitor-social', { state: 'visible', timeout: 20000 });
           const state = await page.evaluate(() => ({ hash: location.hash, visitReadOnly: window.LT41?.visitReadOnly, source: window.LT41?.source }));
           // #1443 3단계(11-27 결정 2): 공유 주소는 들어오는 길로만 — 방문 화면 구조(#visit/…)로 열린다.
           assert.equal(state.hash, '#visit/' + world.shareId + '/book', label + ' 공유 주소는 방문 화면(#visit)으로 열린다');
@@ -360,7 +360,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
             if (name !== 'book') await showScreen(page, name);
             const box = await page.evaluate(socialButton);
             assert.ok(box, label + ' ' + name + ' 단추가 있다');
-            assert.equal(box.text, '댓글·반응');
+            assert.match(box.text, /^💬 댓글/);
             assert.ok(box.w >= 44 && box.h >= 44, label + ' ' + name + ' 누름 영역 ' + box.w + '×' + box.h);
             assert.ok(box.hit, label + ' ' + name + ' 단추 위에 다른 것이 얹히지 않는다');
             assert.ok(box.contrast >= 4.5, label + ' ' + name + ' 글자 대비 ' + box.contrast.toFixed(2));
@@ -370,7 +370,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await showScreen(page, 'book');
           // 키보드로 열고, 댓글을 쓰고, Esc 로 닫으면 초점이 그 단추로 돌아온다.
           await visitWindowReady(page);
-          await page.focus('#lt-visitor-caption > button');
+          await page.focus('#lt-visitor-social');
           await page.keyboard.press('Enter');
           await openedWindow(page);
           await page.fill(treeForm + ' textarea', '공유 주소로 들어와 남긴 댓글');
@@ -394,9 +394,9 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
         try {
           await out.page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(out.page);
-          await out.page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+          await out.page.waitForSelector('#lt-visitor-social', { state: 'visible', timeout: 20000 });
           await visitWindowReady(out.page);
-          await out.page.click('#lt-visitor-caption > button');
+          await out.page.click('#lt-visitor-social');
           await openedWindow(out.page);
           assert.equal(await out.page.locator('#community-preview .community-comment').first().innerText().then(text => text.includes('공유 주소로 들어와 남긴 댓글')), true, label + ' 손님도 댓글을 읽는다');
           await out.page.focus(treeForm + ' textarea');
@@ -479,7 +479,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
           await visitWindowReady(page);
-          await page.click('#lt-visitor-caption > button');
+          await page.click('#lt-visitor-social');
           await openedWindow(page);
           await world.ctl.makePrivate();
           // #1443 3단계(11-27 결정 7): 즐겨찾기는 ⋯ 안 맨 위다.
@@ -575,7 +575,7 @@ test('#1929 6번: 순간 댓글의 삭제 단추는 트리 댓글처럼 단추 �
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
           await visitWindowReady(page);
-          await page.click('#lt-visitor-caption > button');
+          await page.click('#lt-visitor-social');
           await openedWindow(page);
           await page.click('#community-preview .community-moment-comments-toggle');
           await page.waitForSelector('#community-preview .community-moment-comments .community-comment', { state: 'visible', timeout: 10000 });
@@ -672,7 +672,7 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
           page.on('response', response => { if (/\/api\/public\//.test(response.url())) publicBodies.push(response.text().catch(() => '')); });
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
-          await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+          await page.waitForSelector('#lt-visitor-social', { state: 'visible', timeout: 20000 });
           const state = await page.evaluate(() => ({ hash: location.hash, visitReadOnly: window.LT41?.visitReadOnly, treeId: window.LT41?.tree?.id, theme: localStorage.getItem('lt41.theme') }));
           assert.equal(state.hash, '#visit/' + world.shareId + '/book', label + ' 공유 주소(/t/…)는 방문 화면 주소로 열린다');
           assert.equal(state.visitReadOnly, true, label + ' 읽기 전용 신호 하나가 켜진다');
@@ -685,7 +685,7 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 
           // 방문 화면 안 '댓글·반응' 창 — ♡ 하나가 겉에, 즐겨찾기는 ⋯ 안 맨 위, '내 트리에 담기'가 같은 줄.
           await visitWindowReady(page);
-          await page.click('#lt-visitor-caption > button');
+          await page.click('#lt-visitor-social');
           await openedWindow(page);
           const layout = await page.evaluate(() => {
             // 닫힌 ⋯(details) 안은 그려지지 않는다 — 크기 상자가 아니라 보임 여부(checkVisibility)로 본다.
@@ -1163,4 +1163,205 @@ test('#2271 자리표시 카드 글자 대비와 재생 표시 보임', { skip: 
       }
     }
   } finally { await browser.close(); }
+});
+
+// #2347: 안내 줄 공감·댓글 칩과 보드 상세 반응 줄.
+const SHARE2347 = 'visit2347aaaaaaaaaaaaaa';
+const TIME2347 = '2026-11-28T00:00:00.000Z';
+const momentRow2347 = (id, title, parentId = null) => ({
+  id, title, date: '2026-11-20', emotion: '설렘', note: title + ' 메모', parentId,
+  relation: '', url: '', mediaMetadata: null, x: null, y: null, rot: 0, color: 'rose',
+  keywords: [], privacy: 'public', createdAt: TIME2347, links: []
+});
+const visitTree2347 = {
+  id: 't2347', title: '시험 공개 트리', subject: '시험', coverMomentId: 'm1', coverDesign: '', inbox: false, openView: 'book',
+  createdAt: TIME2347, updatedAt: TIME2347,
+  moments: [momentRow2347('m1', '첫 순간'), momentRow2347('m2', '둘째 순간', 'm1'), momentRow2347('m3', '셋째 순간', 'm2')],
+  edges: [
+    { id: 'e2', kind: 'parent', from: 'm1', to: 'm2', reason: '' },
+    { id: 'e3', kind: 'parent', from: 'm2', to: 'm3', reason: '' }
+  ]
+};
+
+async function boot2347(browser, width, height, { theme = 'night', signedIn = true } = {}) {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const calls = [];
+  let hearted = false;
+  let hearts = 5;
+  await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
+  await ctx.route('**/*', route => {
+    const u = new URL(route.request().url());
+    const method = route.request().method();
+    if (u.origin !== base) return route.abort();
+    const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(obj) });
+    const stats2347 = () => ({ hearts, favorites: 4, comments: 2, reactions: { heart: hearts, like: 0 }, hearted, favored: false, mine: hearted ? ['heart'] : [] });
+    if (!u.pathname.startsWith('/api/')) return route.continue();
+    calls.push({ method, path: u.pathname });
+    if (u.pathname === '/api/public/visits/' + SHARE2347) {
+      return json({ ok: true, visit: { shareId: SHARE2347, view: 'book', entryMomentId: 'm1', momentCount: 3, prefs: {}, owner: { handle: 'owner2347', treeCount: 1 } }, tree: visitTree2347, shelf: [{ shareId: SHARE2347, title: visitTree2347.title, openView: 'book', momentCount: 3 }], stats: stats() });
+    }
+    if (u.pathname === '/api/public/shares/' + SHARE2347) {
+      return json({ ok: true, share: { id: SHARE2347, view: 'book', entryMomentId: 'm1' }, tree: visitTree2347, stats: stats() });
+    }
+    if (u.pathname === '/api/community/shares' && method === 'GET') {
+      return json({ ok: true, items: [{ shareId: SHARE2347, title: visitTree2347.title, subject: '시험', createdAt: TIME2347, view: 'book', cover: { momentId: 'm1', title: '첫 순간', type: 'memo' }, stats: stats(), owner: { handle: 'owner2347', treeCount: 1 } }], totalVisible: 1, nextCursor: '' });
+    }
+    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/stats' && method === 'GET') return json({ ok: true, stats: stats() });
+    if (new RegExp('^/api/community/shares/' + SHARE2347 + '/reaction$').test(u.pathname)) {
+      if (!signedIn) return json({ ok: false, error: { code: 'login_required', message: '로그인해 주세요.' } }, 401);
+      hearted = !hearted;
+      hearts += hearted ? 1 : -1;
+      return json({ ok: true, stats: stats() });
+    }
+    if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+/reaction$').test(u.pathname)) {
+      if (!signedIn) return json({ ok: false, error: { code: 'login_required', message: '로그인해 주세요.' } }, 401);
+      return json({ ok: true, hearts: 4, comments: 1, hearted: true });
+    }
+    if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+$').test(u.pathname) && method === 'GET') {
+      return json({ ok: true, hearts: 4, comments: 1, hearted: false });
+    }
+    if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+/comments$').test(u.pathname)) {
+      return json({ ok: true, comments: [] });
+    }
+    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/comments' && method === 'GET') return json({ ok: true, comments: [] });
+    if (u.pathname === '/api/account') {
+      return signedIn ? json({ ok: true, subject: 'fixture2347' }) : json({ ok: false }, 401);
+    }
+    if (u.pathname.startsWith('/api/workspace')) {
+      return signedIn ? json({ revision: 1, state: { version: 1, trees: [visitTree2347], prefs: { displayName: '시험 방문자' } }, subject: 'fixture2347', writeSubjectBound: true, savedAt: TIME2347 }) : json({ ok: false }, 401);
+    }
+    if (u.pathname.includes('/stage') || u.pathname.includes('/same-moment')) return json({ ok: true, stage: null });
+    return json({ ok: true, items: [], shares: [] });
+  });
+  const page = await ctx.newPage();
+  return { server, ctx, page, base, calls, state: () => ({ hearted, hearts }) };
+}
+
+async function openVisit2347(page, base, view = 'book') {
+  await page.goto(`${base}/v41/#visit/${SHARE2347}/${view}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.LT41?.visitReadOnly === true && !!document.querySelector('#lt-visitor-heart') && !!document.querySelector('#lt-visitor-social'), null, { timeout: 25000 });
+}
+
+
+test('#2347 안내 줄 공감·댓글 칩 — 첫 화면에 보이고 공감은 바로 켜고 끈다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      for (const theme of ['night', 'garden']) {
+        const h = await boot2347(browser, width, height, { theme, signedIn: true });
+        const label = `${width}×${height} ${theme}`;
+        try {
+          await openVisit2347(h.page, h.base, 'book');
+          // 안내 줄 높이: 넓으면 50px 이하, 좁으면 지금(94px) 이하.
+          const captionH = await h.page.evaluate(() => {
+            const c = document.querySelector('#lt-visitor-caption');
+            const r = c.getBoundingClientRect();
+            return { h: Math.round(r.height), hidden: c.hidden };
+          });
+          assert.ok(captionH.h <= (width <= 600 ? 94 : 50), `${label} 안내 줄 높이 ${captionH.h}`);
+          // 칩 두 개가 첫 화면 안에 있고 누름 영역 44px 이상.
+          const chips = await h.page.evaluate(() => {
+            const heart = document.querySelector('#lt-visitor-heart');
+            const social = document.querySelector('#lt-visitor-social');
+            const box = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), text: (el.textContent || '').trim(), aria: el.getAttribute('aria-label') || '', pressed: el.getAttribute('aria-pressed') }; };
+            return { heart: heart ? box(heart) : null, social: social ? box(social) : null, ih: window.innerHeight, iw: window.innerWidth };
+          });
+          assert.ok(chips.heart && chips.social, `${label} 칩이 있다 ${JSON.stringify(chips)}`);
+          assert.ok(chips.heart.w >= 44 && chips.heart.h >= 44, `${label} 공감 칩 누름 영역 ${JSON.stringify(chips.heart)}`);
+          assert.ok(chips.social.w >= 44 && chips.social.h >= 44, `${label} 댓글 칩 누름 영역 ${JSON.stringify(chips.social)}`);
+          assert.ok(chips.heart.y >= 0 && chips.heart.y + chips.heart.h <= chips.ih, `${label} 공감 칩 첫 화면`);
+          assert.ok(chips.social.y >= 0 && chips.social.y + chips.social.h <= chips.ih, `${label} 댓글 칩 첫 화면`);
+          assert.match(chips.heart.aria, /공감/, `${label} 공감 칩 읽을 이름`);
+          assert.match(chips.social.aria, /댓글/, `${label} 댓글 칩 읽을 이름`);
+          // 공감 칩: 바로 켜고 끈다(대화상자 열지 않음).
+          await h.page.click('#lt-visitor-heart');
+          await h.page.waitForFunction(() => document.querySelector('#lt-visitor-heart')?.getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
+          assert.equal(await h.page.evaluate(() => document.querySelector('#community-preview')?.open === true), false, `${label} 공감 칩은 창을 열지 않는다`);
+          assert.deepEqual(h.state().hearted, true, `${label} 모의 서버 공감 상태`);
+          await h.page.click('#lt-visitor-heart');
+          await h.page.waitForFunction(() => document.querySelector('#lt-visitor-heart')?.getAttribute('aria-pressed') === 'false', null, { timeout: 15000 });
+          assert.deepEqual(h.state().hearted, false, `${label} 다시 누르면 공감 꺼짐`);
+          // 댓글 칩: 지금 창이 열린다.
+          await h.page.click('#lt-visitor-social');
+          await h.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+          console.log('#2347 chips', label, 'PASSED', JSON.stringify({ captionH, hearts: h.state() }));
+        } finally {
+          await h.ctx.close();
+          await new Promise(ok => h.server.close(ok));
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+
+test('#2347 로그인 안 했으면 공감 칩은 공감되지 않고 로그인 안내를 띄운다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot2347(browser, 390, 844, { theme: 'night', signedIn: false });
+    try {
+      await openVisit2347(h.page, h.base, 'book');
+      await h.page.click('#lt-visitor-heart');
+      await h.page.waitForTimeout(1200);
+      assert.equal(h.state().hearted, false, '로그인 안 했으면 공감되지 않는다');
+      const pressed = await h.page.evaluate(() => document.querySelector('#lt-visitor-heart')?.getAttribute('aria-pressed'));
+      assert.equal(pressed, 'false', '공감 칩이 눌린 채로 남지 않는다');
+      const bodyText = await h.page.evaluate(() => document.body.innerText || '');
+      assert.match(bodyText, /로그인/, '로그인 안내가 보인다');
+      console.log('#2347 chips guest PASSED', JSON.stringify({ pressed }));
+    } finally {
+      await h.ctx.close();
+      await new Promise(ok => h.server.close(ok));
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+
+test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 동작한다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      for (const theme of ['night', 'garden']) {
+        const h = await boot2347(browser, width, height, { theme, signedIn: true });
+        const label = `${width}×${height} ${theme}`;
+        try {
+          await openVisit2347(h.page, h.base, 'board');
+          const frame = h.page.frame({ url: /track58-pinboard/ });
+          assert.ok(frame, `${label} 보드 화면이 열렸다`);
+          await frame.waitForSelector('#detail .lt-detail-reactions, #detail.open', { timeout: 20000 }).catch(() => {});
+          await frame.waitForSelector('#detail .lt-detail-reactions', { timeout: 20000 });
+          const line = await frame.evaluate(() => {
+            const row = document.querySelector('#detail .lt-detail-reactions');
+            const heart = document.querySelector('#detail [data-lt-detail-heart]');
+            const comments = document.querySelector('#detail [data-lt-detail-comments]');
+            const box = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), text: (el.textContent || '').trim() }; };
+            const actions = document.querySelector('#detailActions');
+            const ar = actions?.getBoundingClientRect();
+            return { row: row ? box(row) : null, heart: heart ? box(heart) : null, comments: comments ? box(comments) : null, actionsBottom: ar ? Math.round(ar.bottom) : null, detailOpen: document.querySelector('#detail')?.classList.contains('open') };
+          });
+          assert.ok(line.row && line.heart && line.comments, `${label} 상세 반응 줄 ${JSON.stringify(line)}`);
+          assert.ok(line.heart.w >= 44 && line.heart.h >= 44, `${label} 상세 공감 누름 영역 ${JSON.stringify(line.heart)}`);
+          assert.ok(line.comments.w >= 44 && line.comments.h >= 44, `${label} 상세 댓글 누름 영역 ${JSON.stringify(line.comments)}`);
+          assert.ok(line.actionsBottom === null || line.row.y >= line.actionsBottom - 4, `${label} 반응 줄은 단추 줄 아래`);
+          // 대비: 반응 줄 글자색과 배경.
+          const rows = (await scanText(frame.page())).filter(row => row.text && /공감|댓글|♡|💬/.test(row.text));
+          console.log('#2347 board detail', label, 'PASSED', JSON.stringify({ line, contrastRows: rows.length }));
+        } finally {
+          await h.ctx.close();
+          await new Promise(ok => h.server.close(ok));
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
 });

@@ -1,0 +1,111 @@
+// #2347: 순간 상세 판 공용 반응 줄 — 보드·책·트리·지도 상세 판이 같은 한 벌을 쓴다.
+// ♡는 그 순간의 공감(moment-reaction), 💬는 그 순간의 댓글(moment-comments)을 셸에 맡긴다.
+// 셸(community-panel)은 부모 창에 같은 이름의 메시지 핸들러가 있어야만 동작한다.
+// 공개 트리(방문·내 공개 트리)일 때만 보이고, 비공개 내 트리에서는 자리도 만들지 않는다.
+import {createCommunityApi} from './community-api.mjs';
+import {currentPublicShare,ownPublicShare,ownTreeId} from './same-moment-appeal.mjs';
+
+const MOMENT_ID=/^[A-Za-z0-9_-]{1,80}$/;
+
+// 셸이 듣는 메시지 이름은 frame-messages.js의 momentComments와 같은 값을 쓴다.
+const MOMENT_COMMENTS='lt41-moment-comments';
+
+function countText(value){
+ const n=Number(value);
+ return Number.isFinite(n)&&n>0?String(n):'';
+}
+
+let styleReady=false;
+function ensureStyle(doc){
+ if(styleReady||!doc?.head?.append)return;
+ styleReady=true;
+ const link=doc.createElement('link');
+ link.id='lt-detail-reactions-style';link.rel='stylesheet';link.href='/v41/detail-reactions.css';
+ doc.head.append(link);
+}
+
+// 공개 주소(방문·내 공개 트리)를 확인한 뒤에만 줄을 그린다. 확인 전에는 아무것도 만들지 않는다.
+export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
+ if(!anchor?.isConnected||!MOMENT_ID.test(String(momentId||'')))return null;
+ const doc=anchor.ownerDocument;
+ const shareId=currentPublicShare(win);
+ let resolved=shareId;
+ if(!resolved&&ownTreeId(win)){
+  try{resolved=await ownPublicShare(win,api||createCommunityApi());}catch{resolved='';}
+ }
+ if(!resolved||!anchor.isConnected)return null;
+ ensureStyle(doc);
+ let slot=anchor.nextElementSibling?.classList?.contains('lt-detail-reactions-slot')?anchor.nextElementSibling:null;
+ if(!slot){
+  slot=doc.createElement('div');
+  slot.className='lt-detail-reactions-slot';
+  anchor.after(slot);
+ }
+ slot.replaceChildren();
+ const line=doc.createElement('div');
+ line.className='lt-detail-reactions';
+ line.dataset.momentId=momentId;
+ const heart=doc.createElement('button');
+ heart.type='button';heart.className='lt-detail-reaction lt-detail-heart';
+ heart.dataset.ltDetailHeart='1';heart.dataset.momentId=momentId;
+ heart.setAttribute('aria-pressed','false');
+ heart.setAttribute('aria-label','이 순간에 공감하기');
+ heart.textContent='♡';
+ const comments=doc.createElement('button');
+ comments.type='button';comments.className='lt-detail-reaction lt-detail-comments';
+ comments.dataset.ltDetailComments='1';comments.dataset.momentId=momentId;
+ comments.setAttribute('aria-haspopup','dialog');
+ comments.setAttribute('aria-label','이 순간 댓글 열기');
+ comments.textContent='💬 댓글';
+ const note=doc.createElement('p');
+ note.className='lt-detail-reaction-note';note.setAttribute('role','status');note.hidden=true;
+ line.append(heart,comments,note);
+ slot.append(line);
+ const client=api||createCommunityApi();
+ const paint=()=>{
+  const hearts=countText(line.dataset.hearts);
+  heart.textContent=(line.dataset.hearted==='true'?'♥':'♡')+(hearts?' '+hearts:'');
+  heart.setAttribute('aria-pressed',String(line.dataset.hearted==='true'));
+  heart.setAttribute('aria-label','이 순간에 공감하기'+(hearts?' · 공감 '+hearts+'개':''));
+  const total=countText(line.dataset.comments);
+  comments.textContent='💬 댓글'+(total?' '+total:'');
+  comments.setAttribute('aria-label','이 순간 댓글 '+((total||'0'))+'개 열기');
+ };
+ heart.onclick=async()=>{
+  const enabled=heart.getAttribute('aria-pressed')!=='true';
+  heart.disabled=true;
+  const answer=await client.momentReact(resolved,momentId,enabled);
+  heart.disabled=false;
+  if(answer.code==='login_required')return;
+  if(!answer.ok||!Number.isFinite(answer.hearts)){
+   note.textContent=answer.message||'공감을 남기지 못했어요.';
+   note.hidden=false;return;
+  }
+  line.dataset.hearts=String(answer.hearts);
+  line.dataset.hearted=String(!!answer.hearted);
+  line.dataset.comments=String(Number(answer.comments||line.dataset.comments||0));
+  note.hidden=true;paint();
+ };
+ comments.onclick=()=>{
+  try{
+   const top=win.parent!==win?win.parent:win;
+   top.postMessage({type:MOMENT_COMMENTS,shareId:resolved,momentId},top.location.origin);
+  }catch{}
+ };
+ try{
+  const stats=await client.momentStats(resolved,momentId);
+  if(!anchor.isConnected||!line.isConnected)return line;
+  if(stats&&stats.ok){
+   line.dataset.hearts=String(Number(stats.hearts||0));
+   line.dataset.hearted=String(!!stats.hearted);
+   line.dataset.comments=String(Number(stats.comments||0));
+   paint();
+  }else{
+   note.textContent='반응을 불러오지 못했어요.';
+   note.hidden=false;
+  }
+ }catch{
+  if(anchor.isConnected)note.hidden=false;
+ }
+ return line;
+}

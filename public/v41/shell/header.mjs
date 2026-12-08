@@ -169,17 +169,37 @@ function renderHeaderLayout({publicReading,tree}) {
       label.append(moments);
     }
     // #1929: 공유 주소로 연 감상 화면(#share)에도 방문 화면(#visit)과 같은 단추를 같은 자리에 둔다.
+    // #2347: '댓글·반응' 하나를 공감 칩과 댓글 칩 둘로 나눈다 — 공감은 바로 켜고 끄고, 댓글은 지금 창을 연다.
+    // 수는 방문 응답의 stats를 셸이 보관한 값에서 읽는다(LT41.visitStats). 없으면 숫자 없이 아이콘만 보인다.
     if(window.LT41?.visitReadOnly||window.LT41?.source==='share'){
+      const visitStats=window.LT41?.visitStats||window.LT41_VISIT_STATS||{};
+      const heartCount=Number(visitStats.hearts||0);
+      const commentCount=Number(visitStats.comments||0);
+      const hearted=visitStats.hearted===true;
+      const heart=document.createElement('button');
+      heart.type='button';
+      heart.className='lt-visitor-heart';
+      heart.id='lt-visitor-heart';
+      heart.dataset.ltVisitorHeart='1';
+      heart.setAttribute('aria-pressed',String(hearted));
+      heart.setAttribute('aria-label','공감 '+(Number.isFinite(heartCount)?heartCount:0)+'개'+(hearted?' · 내가 공감했어요':''));
+      heart.textContent=(hearted?'♥':'♡')+(heartCount>0?' '+heartCount:'');
+      heart.onclick=()=>{
+        const shareId=String(window.LT41?.activeShareId||window.LT41?.shareId||publicTree.id||'').trim();
+        if(!shareId)return;
+        document.dispatchEvent(new CustomEvent('lt41-visit-heart',{detail:{shareId}}));
+      };
       const social=document.createElement('button');
       social.type='button';
       // #1929: 옛 '.community-link' 색(강제 지정, 어두운 판 전용)이 정원 판에서 글자를 거의 안 보이게(대비 1.5:1) 했다 —
       // 이 단추는 줄 안 글자색(#lt-visitor-caption>button)을 그대로 쓴다. id 는 창을 닫을 때 초점을 돌려줄 기준이다.
       social.className='lt-visitor-social';
       social.id='lt-visitor-social';
-      social.textContent='댓글·반응';
+      social.textContent='💬 댓글'+(commentCount>0?' '+commentCount:'');
+      social.setAttribute('aria-label','댓글 '+(Number.isFinite(commentCount)?commentCount:0)+'개 열기');
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
-      label.append(social);
+      label.append(heart,social);
     }
     if(plate){
       // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.

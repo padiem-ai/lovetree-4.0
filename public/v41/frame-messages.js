@@ -45,6 +45,8 @@
     // #2017: 표지 고르기 창을 연다(서재 ⋯ '표지 바꾸기' · 책 ⋯ '이 순간을 표지로'). momentId가 있으면 그 순간을 표지로 고른 채 연다.
     coverPick: fromView('lt41-cover-pick', 'treeId, momentId?'),
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),
+    // #2347: 상세 판의 그 순간 댓글 열기 — 셸이 방문·공개 댓글 창을 그 순간으로 연다.
+    momentComments: fromView('lt41-moment-comments', 'shareId, momentId'),
     momentsOpened: fromView('lt41-moments-opened', '없음'),
     momentsSaved: fromShell('lt41-moments-saved', 'treeId, momentId'),
     motion: fromShell('lt41-motion', 'paused'),

@@ -8,6 +8,11 @@
       const anchor = $('#dBasic')?.closest('.section');
       if (anchor && selected === id) mountSameMomentSlot({ anchor, momentId: id });
     }).catch(() => {});
+    // #2347: 반응 줄은 단추 줄(#detailActions) 바로 아래 — 공용 한 벌(detail-reactions.mjs)을 쓴다.
+    void import('/v41/detail-reactions.mjs').then(({ mountDetailReactions }) => {
+      const anchor = $('#detailActions');
+      if (anchor && selected === id) mountDetailReactions({ anchor, momentId: id });
+    }).catch(() => {});
   }
 
   function selectInitial(id, open = true) {

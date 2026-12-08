@@ -1,0 +1,8 @@
+/* #2347: 순간 상세 판 공용 반응 줄 — 영상·썸네일 위에 올리지 않고 단추 줄 아래 한 줄로 둔다. */
+.lt-detail-reactions-slot{margin-top:10px}
+.lt-detail-reactions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lt-detail-reaction{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-weight:600;cursor:pointer}
+.lt-detail-reaction[aria-pressed="true"]{background:var(--lt-role-bg);color:var(--lt-role-text-strong)}
+.lt-detail-reaction:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+.lt-detail-reaction:disabled{opacity:.6;cursor:wait}
+.lt-detail-reaction-note{margin:0;color:var(--lt-role-text-muted);font-size:13px;line-height:1.4}
