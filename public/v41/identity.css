@@ -671,4 +671,5 @@ dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 .lt-media[data-lt-tiktok] .lt-yt-frame{width:min(100%,calc(560px * 9 / 16),calc(70vh * 9 / 16),calc((142vw - 48px) * 9 / 16));height:auto;max-width:100%;aspect-ratio:9/16}
 .lt-media[data-lt-tiktok] .yt-video-cell{width:100%;max-width:100%;min-height:0}
 .lt-media[data-lt-tiktok] .yt-video-stage{width:100%;flex:0 0 auto;align-items:center}
+.lt-media[data-lt-tiktok] .yt-video-row{padding:0 12px}
 .lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-toolbar{display:none}

@@ -357,7 +357,7 @@ async function playInPlace(root){
  let expandCell=null;
  if(inlineOnly){body.replaceChildren(frame);}
  else{
-  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v)});expandCell.stage.append(frame);}
+  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v),showOpen:m.kind!=='tiktok'});expandCell.stage.append(frame);}
   catch{body.replaceChildren(frame);}
  }
  if(segmentEditor)root.dispatchEvent(new CustomEvent('lt41:media-playing',{bubbles:true,detail:{frame,videoId:m.videoId,start}}));

@@ -100,6 +100,31 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         assert.ok(visibleExpand[0].h >= 44 && visibleExpand[0].w >= 44, width + ' 크게 보기 누름 영역 44px 이상 ' + JSON.stringify(visibleExpand[0]));
         const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth, document.body.scrollWidth - window.innerWidth));
         assert.equal(overflow, 0, width + ' 가로 넘침 0');
+        // #791 재생 아래 줄: 틱톡에는 YouTube 단추가 없고 원본 링크는 TikTok에서 열기 하나만 남는다.
+        const ytOpenCount = await page.$$eval('.lt-media .yt-video-row a, .lt-media .yt-video-row button, .lt-media .yt-video-open', (els) => els.filter((el) => (el.textContent || '').includes('YouTube')).length);
+        assert.equal(ytOpenCount, 0, width + ' 틱톡 아래 줄에 YouTube 단추 없음');
+        const tiktokOpenCount = await page.$$eval('.lt-media a', (els) => els.filter((el) => (el.textContent || '').includes('TikTok에서 열기')).length);
+        assert.equal(tiktokOpenCount, 1, width + ' TikTok에서 열기 링크 한 개');
+        // #791 아래 줄 여백: 390에서는 아래 줄 단추가 회색 판 안쪽 여백 안에 든다.
+        if (width === 390) {
+          const margins = await page.evaluate(() => {
+            const bodyEl = document.querySelector('.lt-media-body');
+            const rowEl = document.querySelector('.yt-video-row');
+            if (!bodyEl || !rowEl) return null;
+            const b = bodyEl.getBoundingClientRect();
+            const fromStart = document.querySelector('.lt-from-start');
+            const first = rowEl.firstElementChild;
+            const last = fromStart || rowEl.lastElementChild;
+            return {
+              bodyLeft: b.left, bodyRight: b.right,
+              leftGap: first ? Math.round(first.getBoundingClientRect().left - b.left) : null,
+              rightGap: last ? Math.round(b.right - last.getBoundingClientRect().right) : null,
+              fromStartText: fromStart ? fromStart.textContent.trim() : '',
+            };
+          });
+          assert.ok(margins && margins.leftGap >= 10, width + ' 아래 줄 왼쪽 여백 판 안쪽 ' + JSON.stringify(margins));
+          assert.ok(margins && margins.rightGap >= 10, width + ' 아래 줄 오른쪽 여백 판 안쪽 ' + JSON.stringify(margins));
+        }
         console.log('#791 tiktok detail', width, 'PASSED', JSON.stringify({ box, cmds: cmds.map(c => c && c.type) }));
       } finally { await ctx.close(); }
     }
@@ -120,6 +145,26 @@ test('#791 짧은 주소는 서버 조회로 번호를 얻어 재생한다', { s
       await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some(x => x.src.includes('/player/v1/7300000000000000001')), null, { timeout: 15000 });
       console.log('#791 tiktok short PASSED');
     } finally { await ctx.close(); }
+  } finally { await browser.close(); }
+});
+
+test('#791 유튜브 상세 재생 아래 줄에는 YouTube 단추가 한 개 있다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.route(/ytimg\.com|youtube\.com|youtube-nocookie\.com|googlevideo\.com/, (route) => route.abort());
+    await page.goto(base + '/host-tiktok-791', { waitUntil: 'load' });
+    await page.evaluate(() => {
+      document.getElementById('host').innerHTML = LTMedia.markup('https://www.youtube.com/watch?v=h0000000001', '영상', null, 'm1', { source: 'server', owned: true });
+    });
+    await page.locator('[data-lt-play]').click();
+    await page.locator('.lt-media-body iframe').waitFor({ state: 'attached', timeout: 15000 });
+    const count = await page.$$eval('.lt-media .yt-video-row a, .lt-media .yt-video-row button, .lt-media .yt-video-open', (els) => els.filter((el) => (el.textContent || '').includes('YouTube')).length);
+    assert.equal(count, 1, '유튜브 아래 줄에 YouTube 단추 한 개');
+    console.log('#791 youtube open link PASSED');
+    await ctx.close();
   } finally { await browser.close(); }
 });
 
