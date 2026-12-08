@@ -170,6 +170,9 @@ export function connectionLine(nextTitle, reason, { hideEmptyWhy = false } = {})
 /** 오른쪽 페이지가 비었을 때의 다음 안내(대표 지시 2026-11-08: "상단"은 무엇인지 알 수 없다). */
 export const NEXT_PAGE_COPY = '이 순간 다음 이야기를 남겨 보세요';
 export const NEXT_PAGE_ACTION = '다음 순간 추가';
+/** 마지막 위치 표시 문구(#2348). */
+export const END_PAGE_COPY = '이야기 끝';
+export const END_PAGE_ACTION = '처음으로';
 
 /** 돋보기 선택값 저장 키. 기본은 꺼짐. 실패하면 꺼짐으로 둔다. */
 export const LENS_KEY = 'lt41.bookLens';

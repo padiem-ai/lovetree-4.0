@@ -15,7 +15,7 @@ const html = Object.fromEntries(VIEWS.map(path => [path, read(path) + '\n' + BOO
 
 const {
   isUserTitle, displayTitle, withoutAutoTitle, titleParts, videoTitle, mediaSourceText, editAffordances,
-  embedUrl, connectionLine, NEXT_PAGE_COPY, NEXT_PAGE_ACTION,
+  embedUrl, connectionLine, NEXT_PAGE_COPY, NEXT_PAGE_ACTION, END_PAGE_COPY, END_PAGE_ACTION,
   LENS_KEY, readLens, writeLens, detailPlacement, nextMomentMessage,
   BOOK_UI_FONT, BOOK_TITLE_FONT, bookTheme, bookTitleFont, treeTitleText, isPrimaryButton, tapIntent, tocTitle,
 } = await import('../public/v41/book-usability.mjs');
@@ -74,6 +74,8 @@ test('2. 자동 제목은 화면에서만 거르고, 사용자 제목 > 마음 �
 test('4. 오른쪽 빈 페이지는 다음 순간 안내 + 현재 순간을 부모로 여는 단추', () => {
   assert.equal(NEXT_PAGE_COPY, '이 순간 다음 이야기를 남겨 보세요');
   assert.equal(NEXT_PAGE_ACTION, '다음 순간 추가');
+  assert.equal(END_PAGE_COPY, '이야기 끝');
+  assert.equal(END_PAGE_ACTION, '처음으로');
   assert.deepEqual(nextMomentMessage('m01'), {type: 'lt41-write', mode: 'add', parentId: 'm01'});
   for (const path of VIEWS) {
     const src = html[path];

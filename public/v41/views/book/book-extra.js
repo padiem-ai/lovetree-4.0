@@ -1,6 +1,6 @@
 import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
-import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
+import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,END_PAGE_COPY,END_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
@@ -136,6 +136,16 @@ function requestNextMoment(parentId){
  // 편집기는 지금 고른 순간을 기준으로 열린다. 먼저 이 순간을 고른 뒤 추가를 연다.
  if(!postViewMessage({type:MSG.select,id:parentId}))return;
  window.parent.postMessage({...nextMomentMessage(parentId)},location.origin);
+}
+/* #2348: 마지막 위치 표시. 새 쪽은 만들지 않고 지금 쪽 흐름이나 빈 오른쪽 쪽에 둔다. */
+function storyEndMarkup(){
+ return '<div class="story-end"><span class="story-end-mark" aria-hidden="true"></span><span class="story-end-text">'+t(END_PAGE_COPY)+'</span><button type="button" class="story-end-first" data-story-end-first aria-label="'+t(END_PAGE_ACTION)+'">'+t(END_PAGE_ACTION)+'</button></div>';
+}
+function appendStoryEnd(host){
+ if(!host)return;
+ const flow=host.querySelector('.page-content')||host;
+ flow.insertAdjacentHTML('beforeend',storyEndMarkup());
+ try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
 }
 /* 6. 상세 카드: 오른쪽 페이지가 비면 오른쪽 페이지에, 아니면 카드 옆 작은 패널로. */
 let detailAnchor=null;
@@ -328,6 +338,8 @@ document.addEventListener('click',e=>{
  const expand=e.target.closest('[data-yt-expand]');
  if(expand){e.preventDefault();e.stopPropagation();const m=metadataFor(expand.dataset.ytExpand);
   if(m&&m.url&&window.LTMedia&&LTMedia.openLightbox)LTMedia.openLightbox(m.url,titleViewFor(m).main,LTMedia.verticalVideo(m.url,m.mediaMetadata));return}
+ const storyFirst=e.target.closest&&e.target.closest('[data-story-end-first]');
+ if(storyFirst){e.preventDefault();e.stopPropagation();goTo(0);return}
  const next=e.target.closest('[data-next-moment]');
  if(next){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();requestNextMoment(next.dataset.nextMoment||selectedMomentId);return}
  // #393 5: 마지막 장의 다른 트리 표지 — 셸이 이미 듣고 있는 lt41-open-book(view-navigation의 openBook)으로 그 트리 책으로 간다.
@@ -531,13 +543,17 @@ renderSpread=function(idx,focusId=null,land=true){
   /* 마지막 순간 뒤의 '다음 순간' 안내는 그 순간 글 아래에 이어 붙인다(쪽을 덮지 않는다).
      안내를 쪽 위에 겹쳐 놓으면 그 순간의 카드·단추를 가린다 — 순간 내용 상자 안 끝에 놓는다. */
   const spread=currentSpread();
-  if(spread?.right?.synthetic&&current===pageCount()-1){
+  if(current===pageCount()-1){
+   /* #2348: 한 장에서는 마지막 순간 글 아래에 이야기 끝을 두고, 다음 순간 추가 칸이 붙는 경우 그 칸 위에 둔다. */
+   appendStoryEnd(host);
+   if(spread?.right?.synthetic){
    /* #635: 감상 화면(공유·예시)에서는 '다음 이야기' 안내 자체를 감춘다 — 남의 트리를 보는 사람에게
       다음 순간을 남기라는 말은 맞지 않다. 내 트리에서는 값이 비면 안내 문장+단추를 그대로 둔다. */
    if(!LTDEMO.readOnly){
     const flow=host.querySelector('.page-content')||host;
     flow.insertAdjacentHTML('beforeend','<div class="next-page"><div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(one.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>');
     try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
+   }
    }
   }
  }else{
@@ -548,9 +564,13 @@ renderSpread=function(idx,focusId=null,land=true){
   }
   const right=SPREADS[current].right;
   if(right&&right.synthetic){
-   /* #635: 감상 화면에서는 '다음 이야기' 안내를 감춘다 — 마지막 장은 깨끗하게 끝난다.
-      (예전에는 여기에 otherTreesBlock()의 맨 return이 undefined로 그대로 찍혔다.) */
-   rightPage.innerHTML=LTDEMO.readOnly?'':'<div class="next-page"><div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>';
+   /* #2348: 합성 빈 오른쪽 쪽 가운데에 이야기 끝을 두고, 내 책이면 기존 안내·단추를 그 아래에 그대로 둔다. */
+   rightPage.innerHTML=LTDEMO.readOnly
+    ?'<div class="story-end-page">'+storyEndMarkup()+'</div>'
+    :'<div class="next-page">'+storyEndMarkup()+'<div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>';
+  }else if(current===pageCount()-1){
+   /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다. */
+   appendStoryEnd(rightPage);
   }
  }
  if(keepPageDetail&&!single()&&currentSpread()?.right?.synthetic){const card=cardFor(selectedMomentId);if(card&&metadataFor(selectedMomentId))placeDetail(selectedMomentId,card);}

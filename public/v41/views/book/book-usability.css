@@ -140,6 +140,16 @@ html[data-v41-screen=book] .next-page b{font-family:var(--lt-reading);font-size:
 html[data-v41-screen=book] .next-page p{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted);word-break:keep-all}
 html[data-v41-screen=book] .next-page button{min-height:44px;padding:10px 18px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-gold-ink);background:var(--lt-gold-ink);color:var(--lt-paper);font-size:14px;cursor:pointer}
 html[data-v41-screen=book] .next-page button:hover{filter:brightness(1.06)}
+/* #2348 이야기 끝 표시: 흐름에 두어 영상 위를 덮지 않고 흐린 효과를 쓰지 않는다. */
+html[data-v41-screen=book] .story-end{display:flex;flex:none;flex-direction:column;align-items:center;gap:10px;margin-top:18px;padding:6px 12px 0;text-align:center}
+html[data-v41-screen=book] .story-end-mark{width:48px;height:1px;background:var(--lt-gold-ink)}
+html[data-v41-screen=book] .story-end-text{font-size:14px;font-weight:600;color:var(--lt-ink);word-break:keep-all}
+html[data-v41-screen=book] button.story-end-first{min-width:46px;min-height:46px;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:14px;font-weight:600;cursor:pointer}
+html[data-v41-screen=book] button.story-end-first:hover{border-color:var(--lt-gold-ink)}
+html[data-v41-screen=book] button.story-end-first:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px}
+html[data-v41-screen=book] .next-page .story-end{margin-top:0;padding-top:0}
+html[data-v41-screen=book] .story-end-page{position:absolute;inset:0 0 56px;display:flex;align-items:center;justify-content:center;padding:24px 18px;box-sizing:border-box}
+html[data-v41-screen=book] .story-end-page .story-end{margin-top:0}
 /* #393 5: 다른 트리 보기 — 마지막 장 아래쪽에 다른 트리 표지 2~3개. 다른 트리가 없으면 아예 그리지 않는다. */
 html[data-v41-screen=book] .other-trees{display:grid;gap:8px;margin-top:4px}
 html[data-v41-screen=book] .other-trees>b{font-family:var(--lt-reading);font-size:13px;color:var(--lt-muted)}
