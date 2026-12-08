@@ -368,6 +368,7 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
   html[data-v41-screen=network] .mobile-ribbon{flex-wrap:nowrap;align-items:center;gap:4px;overflow:visible}
   html[data-v41-screen=network] .mobile-ribbon>button{min-width:44px;min-height:44px;height:44px;padding:0 8px}
   html[data-v41-screen=network] .mobile-ribbon .ribbon-more{display:block}
+  html[data-v41-screen=network] .mobile-ribbon .ribbon-more[hidden]{display:none}
   html[data-v41-screen=network] .ribbon-groups{display:none}
   html[data-v41-screen=network] .ribbon-groups.is-open{
     display:flex;flex-direction:column;align-items:stretch;gap:4px;
