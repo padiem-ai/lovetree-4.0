@@ -1287,7 +1287,8 @@ for (const width of [390, 1440]) {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
       assert.equal(deletes, 1);
-      await openSettings952(page);
+      await page.evaluate(() => document.getElementById('account-settings')?.showModal?.());
+      await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
       await page.click('#settings-tab-account');
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
