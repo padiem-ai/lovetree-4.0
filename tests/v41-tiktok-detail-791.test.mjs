@@ -23,7 +23,7 @@ const FAKE_PLAYER = '<!doctype html><html><body><script>' +
   "window.__cmds = [];" +
   "window.addEventListener('message', e => { if (e.origin !== location.origin) return; window.__cmds.push(e.data); parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin); });" +
   "function send(t, v) { parent.postMessage({ 'x-tiktok-player': true, type: t, value: v }, location.origin); }" +
-  "window.__tt = { send }; send('onPlayerReady', undefined);" +
+  "window.__tt = { send };" +
   '</script></body></html>';
 
 const HOST = '<!doctype html><html><head><script>window.__ttLog=[];addEventListener("message",e=>{if(e.data&&e.data["x-tt-log"])window.__ttLog.push(e.data.data);});</script><meta charset="utf-8"><link rel="stylesheet" href="/v41/identity.css"></head>' +
@@ -58,6 +58,7 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         await frameEl.waitFor({ state: 'visible', timeout: 15000 });
         const frame = page.frames().find(f => f.url().includes('/player/v1/'));
         assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
+        await frame.evaluate(() => window.__tt.send('onPlayerReady', undefined));
         await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'seekTo' && c.value === 5), null, { timeout: 15000 });
         await page.evaluate(() => {
           const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
