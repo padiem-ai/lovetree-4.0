@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
+import { MSG } from '../public/v41/frame-messages.mjs';
 
 const REQUIRE952 = process.env.LT_HOME_952_REQUIRE === '1';
 let chromium952 = null;
@@ -3735,7 +3736,7 @@ test('#2372 첫 트리 안내 — 순간이 3개가 되는 순간 준비됐어�
       });
       const readyText = await h.page.evaluate(() => {
         const f = document.getElementById('view');
-        f.contentWindow.postMessage({ type: 'lt41-first-tree-guide', wanted: false, momentCount: 3, target: 3 }, location.origin);
+        f.contentWindow.postMessage({ type: MSG.firstTreeGuide, wanted: false, momentCount: 3, target: 3 }, location.origin);
         return true;
       });
       assert.equal(readyText, true);

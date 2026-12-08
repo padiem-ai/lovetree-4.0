@@ -820,22 +820,22 @@ globalThis.LT41MomentStore?.subscribe?.(change=>{
 // 로그아웃 첫 화면(예시 화면)은 건드리지 않는다 — 회원 판정이 아니면 카드는 숨은 채로 남는다.
 const firstTreeGuide=mountFirstTreeGuide({
  shadowRoot:shadow,
- onOpen:act=>{try{parent.postMessage({type:'lt41-first-tree-guide-open',act},location.origin)}catch{}},
+ onOpen:act=>{try{parent.postMessage({type:MSG.firstTreeGuideOpen,act},location.origin)}catch{}},
 });
 if(firstTreeGuide){
  try{
   const standalone=parent===window||!parent.document?.getElementById?.('view');
   if(standalone)firstTreeGuide.paint(ownFirstTreeGuideState({trees:context.trees,ownedSource:context.source}));
  }catch{}
- parent.postMessage({type:'lt41-first-tree-guide-ready'},location.origin);
+ parent.postMessage({type:MSG.firstTreeGuideReady},location.origin);
 }
 addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
- if(event.data?.type==='lt41-first-tree-guide'&&firstTreeGuide)firstTreeGuide.paint(event.data);
+ if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
 });
 addEventListener('visibilitychange',()=>{
  if(document.hidden||!firstTreeGuide)return;
- try{parent.postMessage({type:'lt41-first-tree-guide-ready'},location.origin)}catch{}
+ try{parent.postMessage({type:MSG.firstTreeGuideReady},location.origin)}catch{}
 });
 // #776 규칙: 테마는 머리줄 #theme-toggle 하나로 통일 — 첫 화면 ◐ 빠른 단추는 두지 않는다.
 // 로그아웃은 내 순간이 없으므로 '순간 목록' 입구도 두지 않는다(예시 카드는 '감상 예시' 안내 그대로).

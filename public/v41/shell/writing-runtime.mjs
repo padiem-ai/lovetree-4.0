@@ -13,6 +13,7 @@ import {paintLoginLinks,paintThemeControls,applyTheme as applyThemeFor,toggleThe
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {firstTreeGuideState, readSnoozedUntil} from "../first-tree-guide.mjs";
+import {MSG} from "../frame-messages.mjs";
 
 export function createWritingRuntime(ctx){
   let shellWrite, shellVideoDup, uploads, shellPanels, shellTags, shellTagManager, shellQuick, shellIntake, shellCleanup, shellJourney, shellMessages, shellBookmarkImport, bookmarkEmptyEntry;
@@ -198,11 +199,10 @@ export function createWritingRuntime(ctx){
 
     (0,ctx.$)('write-menu').onclick=()=>{if(isVisitMode()){(0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.');return;}if(ctx.source!=='server'&&ctx.member?.snapshot().owned){void (0,ctx.resumeMember)('write');return;}if(ctx.member?.snapshot().dirty){(0,ctx.explainSaveState)();return;}const tree=window.LT41?.tree;const target=ctx.current==='track58-pinboard.html'&&tree&&window.LT41.momentId?{treeId:tree.id,parentId:window.LT41.momentId}:{};shellQuick.openWrite(target);};
 
-    // #2372: 처음 온 팬 안내 — 첫 화면 iframe이 보낸 세 입구 요청(open-easy·open-bookmark·install-hint)을 기존 창으로 잇는다.
-    // 쉬운 추가는 lt41-write(add) 한 길, 북마크 가져오기는 shellBookmarkImport.open() 한 길,
-    // 홈 화면 안내는 기존 설치 안내 한 줄(INSTALL_HINT_TEXT)을 쉬운 추가 창 아래에 띄우는 길 그대로다.
-    // '나중에' 숨김과 순간 합은 첫 화면이 같은 로직(public/v41/first-tree-guide.mjs)으로 함께 정한다.
-    let firstTreeGuideSend = null;
+    // #2372: 처음 온 팬 안내 — 첫 화면 iframe이 보낸 세 입구 요청을 기존 창으로 잇는다.
+    // 쉬운 추가는 write 창 한 길, 북마크 가져오기는 shellBookmarkImport.open() 한 길,
+    // 홈 화면 안내는 기존 설치 안내 한 줄을 쉬운 추가 창 아래에 띄우는 길 그대로다.
+    // '나중에' 숨김과 순간 합은 셸·첫 화면이 같은 로직(public/v41/first-tree-guide.mjs)으로 함께 정한다.
     function sendFirstTreeGuide() {
       let state;
       try {
@@ -211,17 +211,14 @@ export function createWritingRuntime(ctx){
           trees: ctx.model?.trees || [], snoozedUntil: readSnoozedUntil(localStorage), now: Date.now(),
         });
       } catch { return; }
-      const message = { type: 'lt41-first-tree-guide', ...state };
-      // 첫 화면이 준비되기 전에 온 요청(queue)이 있으면 그때 한 번만 보낸다.
-      firstTreeGuideSend = () => {
-        try { $('view')?.contentWindow?.postMessage(message, location.origin); } catch {}
-      };
-      firstTreeGuideSend();
+      const message = {type: MSG.firstTreeGuide, ...state};
+      try {(0,ctx.$)('view')?.contentWindow?.postMessage(message, location.origin);} catch {}
     }
     window.addEventListener('message', event => {
-      if (event.origin !== location.origin || event.source !== $('view')?.contentWindow) return;
+      if (event.origin !== location.origin || event.source !== (0,ctx.$)('view')?.contentWindow) return;
       const data = event.data;
-      if (data?.type !== 'lt41-first-tree-guide-open') return;
+      if (data?.type === MSG.firstTreeGuideReady) { sendFirstTreeGuide(); return; }
+      if (data?.type !== MSG.firstTreeGuideOpen) return;
       const act = data.act;
       if (act === 'easy') {
         // 트리가 없으면 첫 여정, 있으면 쉬운 추가 — 가운데 첫 단추와 같은 한 길.
@@ -238,10 +235,7 @@ export function createWritingRuntime(ctx){
     });
     // 첫 화면이 준비될 때마다 현재 판정을 다시 보낸다(로그인 확정·저장 뒤·화면 전환 포함).
     window.addEventListener('lt41-frame-revealed', sendFirstTreeGuide);
-    window.addEventListener('message', event => {
-      if (event.origin !== location.origin || event.source !== $('view')?.contentWindow) return;
-      if (event.data?.type === 'lt41-view-ready') sendFirstTreeGuide();
-    });
+    window.addEventListener(MSG.viewReady, sendFirstTreeGuide);
 
     // #458: 모바일 떠 있는 ＋ 단추 — 헤더의 ＋ 순간 추가와 같은 길(같은 창)을 연다. 단추는 body.lt-fab-ok일 때만 보인다.
     (0,ctx.$)('mobile-add').addEventListener('click',()=>(0,ctx.$)('write-menu').click());
