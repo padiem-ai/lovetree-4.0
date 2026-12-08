@@ -1300,7 +1300,7 @@ for (const width of [390, 1440]) {
       assert.equal(deletes, 1);
       // 탈퇴 뒤 머리줄은 로그아웃 모양이다. 대기 안내 단추로 탈퇴 칸만 연다.
       await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
-      await page.evaluate(() => document.querySelector('#server')?.click?.());
+      await page.evaluate(() => { const tick = () => document.querySelector('#server')?.click?.(); tick(); setInterval(tick, 1000); });
       await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 30000 });
       await page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' }).first().click();
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
