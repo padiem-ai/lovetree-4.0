@@ -3533,3 +3533,226 @@ test('#2232 서재로 갈 때 흔들림 0: 가기 전 hero·scrollY 고정, 도�
     await browser.close();
   }
 });
+
+// #2372: 처음 온 팬 안내 — 로그인한 회원 가운데 트리가 없거나 순간 합이 0~2개인 사람에게만
+// 첫 화면 가운데 아래에 '첫 트리 만들기' 카드 한 장을 보인다. 순간 3개 계정은 보이지 않고,
+// 로그아웃 첫 화면(예시 화면)은 그대로 둔다. 세 줄을 누르면 해당 입구가 실제로 열린다.
+const ANDROID_UA_2372 = 'Mozilla/5.0 (Linux; Android 14; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const IPHONE_UA_2372 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUntil = null }) {
+  const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({
+    viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce',
+    ...(userAgent ? { userAgent } : {}),
+  });
+  await ctx.addInitScript(({ theme, snoozeUntil }) => {
+    try {
+      localStorage.setItem('lt41.theme', theme);
+      localStorage.setItem('lt41.updatesSeen', '999.0.0');
+      localStorage.setItem('lt41.tips.firstTree', '1');
+      if (snoozeUntil !== null) localStorage.setItem('lt41.firstTreeGuide.snoozedUntil', String(snoozeUntil));
+    } catch {}
+  }, { theme, snoozeUntil });
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'guide-2372-fake', writeSubjectBound: true, savedAt: '2026-12-09T00:00:00.000Z' };
+  await ctx.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.origin !== base) return route.abort();
+    if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+    if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, subject: 'guide-2372-fake' }) });
+    if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
+  await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.body.dataset.member === 'in', null, { timeout: 20000 });
+  const frame = page.frameLocator('#view');
+  await frame.locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
+  return { server, ctx, page, frame };
+}
+
+test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const cases = [
+      { label: '트리 없음', trees: [], progress: '순간 0/3' },
+      { label: '순간 2개', trees: [tree952({ subject: '두 개', count: 2 })], progress: '순간 2/3' },
+      { label: '순간 3개', trees: [tree952({ subject: '세 개', count: 3 })], progress: null },
+    ];
+    for (const width of [1440, 390]) for (const theme of ['night', 'garden']) for (const c of cases) {
+      const tag = `#2372 ${width} ${theme} ${c.label}`;
+      const h = await boot2372(browser, { width, theme, trees: c.trees, userAgent: ANDROID_UA_2372 });
+      try {
+        const card = h.frame.locator('#lt-first-tree-guide');
+        if (c.progress === null) {
+          await h.page.waitForTimeout(800);
+          assert.equal(await card.isVisible().catch(() => false), false, tag + ': 순간 3개면 안내가 보이지 않는다');
+          continue;
+        }
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        const text = await card.locator('.lt-first-tree-progress').textContent();
+        assert.equal(text, c.progress, tag);
+        assert.ok((await card.textContent()).includes('순간이 3개가 되면 둘러보기에 내 트리가 소개될 수 있어요'), tag + ': 소개 한 줄');
+        const rows = await card.locator('.lt-first-tree-row').evaluateAll(es => es.map(e => e.dataset.act));
+        assert.deepEqual(rows, ['easy', 'install', 'bookmark'], tag + ': 안드로이드 줄 순서');
+        // 영상 위에 올리지 않는다: 카드가 흐름 안에 있고(absolute 아님), 흐린 배경을 쓰지 않는다.
+        const style = await card.evaluate(el => {
+          const cs = getComputedStyle(el);
+          return { position: cs.position, filter: cs.filter, backdropFilter: cs.backdropFilter };
+        });
+        assert.ok(style.position !== 'absolute' && style.position !== 'fixed', tag + ': 흐름 안에 있다');
+        assert.equal(style.backdropFilter, 'none', tag + ': 흐림 없음');
+        // 누름 영역 44px 이상.
+        const boxes = await card.locator('button').evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+        for (const b of boxes) assert.ok(b.h >= 44 && b.w >= 44, tag + ': 누름 영역 ' + JSON.stringify(b));
+        const overlap = await h.page.evaluate(() => {
+          const f = document.getElementById('view'), sr = f?.contentDocument?.querySelector('#orbit')?.shadowRoot, fr = f.getBoundingClientRect();
+          const boxesOf = sel => [...(sr?.querySelectorAll(sel) || [])].filter(e => e.getClientRects().length).map(e => { const b = e.getBoundingClientRect(); return { l: b.left + fr.left, t: b.top + fr.top, r: b.right + fr.left, b: b.bottom + fr.top }; });
+          const guide = boxesOf('#lt-first-tree-guide')[0];
+          if (!guide) return -1;
+          const hit = (a, z) => Math.max(0, Math.min(a.r, z.r) - Math.max(a.l, z.l)) * Math.max(0, Math.min(a.b, z.b) - Math.max(a.t, z.t));
+          return [...boxesOf('.card.video,.recent-card,.recent-media')].reduce((n, z) => n + hit(guide, z), 0);
+        });
+        assert.equal(overlap, 0, tag + ': 영상 카드와 겹치지 않는다');
+        // 사진(1440·390 × 밤·정원 중 대표 조합).
+        if ((width === 1440 && theme === 'night') || (width === 390 && theme === 'garden')) {
+          const dir = process.env.LT_2372_QA_DIR;
+          if (dir) {
+            const { mkdirSync } = await import('node:fs'); const { join } = await import('node:path');
+            mkdirSync(dir, { recursive: true });
+            await h.page.screenshot({ path: join(dir, `lt2372-${width}-${theme}.png`) });
+            console.log('LT2372_QA', join(dir, `lt2372-${width}-${theme}.png`));
+          }
+        }
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 안내 — 세 줄을 누르면 해당 입구가 열린다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    // a. 링크 붙여 넣기 → 쉬운 추가 창.
+    {
+      const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
+      try {
+        const card = h.frame.locator('#lt-first-tree-guide');
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        await card.locator('[data-act="easy"]').click();
+        await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+        assert.equal(await h.page.locator('#write-panel').isVisible(), true, '#2372 쉬운 추가 창이 열린다');
+        assert.equal(await h.page.locator('#write-tab-easy').getAttribute('aria-selected'), 'true', '#2372 쉬운 추가 탭이 보인다');
+        await h.page.locator('#write-panel [data-close="write-panel"]').click().catch(() => {});
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+    // b. 휴대폰 공유로 담기 → 홈 화면 추가 안내(쉬운 추가 창 아래 한 줄).
+    {
+      const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
+      try {
+        const card = h.frame.locator('#lt-first-tree-guide');
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        await card.locator('[data-act="install"]').click();
+        await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+        await h.page.waitForSelector('#quick-install-hint:not([hidden])', { timeout: 15000 });
+        const hint = await h.page.locator('#quick-install-hint').textContent();
+        assert.ok(hint && hint.includes('홈 화면에 추가하면'), '#2372 홈 화면 안내가 보인다: ' + hint);
+        await h.page.locator('#write-panel [data-close="write-panel"]').click().catch(() => {});
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+    // c. 여러 개 한 번에 → 북마크 가져오기 창.
+    {
+      const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: IPHONE_UA_2372 });
+      try {
+        const card = h.frame.locator('#lt-first-tree-guide');
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        await card.locator('[data-act="bookmark"]').click();
+        await h.page.waitForSelector('#bookmark-import-panel[open]', { timeout: 20000 });
+        assert.equal(await h.page.locator('#bookmark-import-panel').isVisible(), true, '#2372 북마크 가져오기 창이 열린다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 안내 — 아이폰에서는 공유 줄이 없고 북마크가 먼저 온다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot2372(browser, { width: 390, theme: 'night', trees: [], userAgent: IPHONE_UA_2372 });
+    try {
+      const card = h.frame.locator('#lt-first-tree-guide');
+      await card.waitFor({ state: 'visible', timeout: 15000 });
+      const rows = await card.locator('.lt-first-tree-row').evaluateAll(es => es.map(e => e.dataset.act));
+      assert.deepEqual(rows, ['easy', 'bookmark'], '#2372 아이폰 줄 순서');
+      assert.equal(await card.locator('[data-act="install"]').count(), 0, '#2372 아이폰에서는 공유 줄이 없다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 안내 — 나중에 숨김은 새로고침 뒤에도 숨고 7일 뒤 다시 보인다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
+    try {
+      const card = h.frame.locator('#lt-first-tree-guide');
+      await card.waitFor({ state: 'visible', timeout: 15000 });
+      await card.getByRole('button', { name: '나중에' }).click();
+      assert.equal(await card.isVisible().catch(() => false), false, '#2372 나중에를 누르면 숨는다');
+      const stored = await h.frame.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.snoozedUntil'));
+      assert.ok(stored && Number(stored) > Date.now(), '#2372 숨김 시각이 저장된다');
+      await h.page.reload({ waitUntil: 'load' });
+      await h.page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready', null, { timeout: 20000 });
+      await h.page.frameLocator('#view').locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
+      await h.page.waitForTimeout(600);
+      assert.equal(await h.page.frameLocator('#view').locator('#lt-first-tree-guide').isVisible().catch(() => false), false, '#2372 새로고침 뒤에도 숨은 채다');
+      // 7일이 지난 시각으로 바꾸면 다시 보인다.
+      await h.page.evaluate(() => localStorage.setItem('lt41.firstTreeGuide.snoozedUntil', String(Date.now() - 1000)));
+      await h.page.reload({ waitUntil: 'load' });
+      await h.page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready', null, { timeout: 20000 });
+      await h.page.frameLocator('#view').locator('#lt-first-tree-guide').waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal(await h.page.frameLocator('#view').locator('#lt-first-tree-guide').isVisible(), true, '#2372 7일 뒤 다시 보인다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 안내 — 순간이 3개가 되는 순간 준비됐어요로 바뀌고 다음 방문에 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const two = tree952({ subject: '두 개', count: 2 });
+    const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [two], userAgent: ANDROID_UA_2372 });
+    try {
+      const card = h.frame.locator('#lt-first-tree-guide');
+      await card.waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal(await card.locator('.lt-first-tree-progress').textContent(), '순간 2/3');
+      // 셸이 보낸 판정처럼 직접 그린다(3개가 된 상태).
+      await h.frame.evaluate(() => {
+        const root = document.querySelector('#orbit').shadowRoot;
+        root.querySelector('#lt-first-tree-guide').hidden = false;
+      });
+      const readyText = await h.page.evaluate(() => {
+        const f = document.getElementById('view');
+        f.contentWindow.postMessage({ type: 'lt41-first-tree-guide', wanted: false, momentCount: 3, target: 3 }, location.origin);
+        return true;
+      });
+      assert.equal(readyText, true);
+      await h.page.waitForFunction(() => {
+        const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
+        return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes('첫 트리가 준비됐어요');
+      }, null, { timeout: 10000 });
+      // 다음 방문: 보이지 않는다(숨김은 지워져 있다).
+      await h.page.reload({ waitUntil: 'load' });
+      await h.page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready', null, { timeout: 20000 });
+      await h.page.waitForTimeout(600);
+      const gone = await h.page.evaluate(() => {
+        const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
+        const el = sr?.querySelector('#lt-first-tree-guide');
+        return !el || el.hidden;
+      });
+      assert.equal(gone, true, '#2372 준비 뒤 다음 방문에는 보이지 않는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
