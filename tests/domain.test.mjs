@@ -296,10 +296,10 @@ test('reparent moves one branch without cycles, orphans, or lost related links',
 
 // 순간 목록에서의 옮기기(2026-11-17, 대표 결정): moveMoment로 옮겨도 꼬리표(keywords)가 유지되고,
 // 이어진 순간(자식)은 원래 트리에 남아 위 순간의 위(할머니)에 다시 붙는다 — 지금 도메인 규칙을 고정한다.
-test('옮겨도 꼬리표는 유지되고 이어진 순간 연결은 원래 트리에 남는다', () => {
+test('옮겨도 태그는 유지되고 이어진 순간 연결은 원래 트리에 남는다', () => {
   const first = createTree({ subject: '시험', title: '원래 트리', note: '기록', emotion: '설렘', date: '2026-11-15', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, '2026-11-15T00:00:00.000Z');
   const rootId = first.moments[0].id;
-  const tagged = addMoment(first, { subject: '시험', title: '꼬리표 붙은 순간', note: '기록', emotion: '설렘', date: '2026-11-16', url: '' }, rootId, '2026-11-16T00:00:00.000Z');
+  const tagged = addMoment(first, { subject: '시험', title: '태그 붙은 순간', note: '기록', emotion: '설렘', date: '2026-11-16', url: '' }, rootId, '2026-11-16T00:00:00.000Z');
   const taggedId = tagged.moments.find(m => m.id !== rootId).id;
   const child = addMoment(tagged, { subject: '시험', title: '이어진 순간', note: '기록', emotion: '그리움', date: '2026-11-17', url: '' }, taggedId, '2026-11-17T00:00:00.000Z');
   const childId = child.moments.find(m => m.id !== rootId && m.id !== taggedId).id;
@@ -312,7 +312,7 @@ test('옮겨도 꼬리표는 유지되고 이어진 순간 연결은 원래 트�
   const source = result.state.trees.find(t => t.id === tagged.id);
   const movedMoment = target.moments.find(m => m.id === taggedId);
   assert.ok(movedMoment, '옮긴 순간이 대상 트리에 있다');
-  assert.deepEqual(movedMoment.keywords, ['Super Shy'], '꼬리표(keywords)가 그대로 유지된다');
+  assert.deepEqual(movedMoment.keywords, ['Super Shy'], '태그(keywords)가 그대로 유지된다');
   const childInSource = source.moments.find(m => m.id === childId);
   assert.ok(childInSource, '이어진 순간은 원래 트리에 남는다');
   assert.equal(childInSource.parentId, rootId, '이어진 순간은 원래 트리의 위 순간에 다시 붙는다(연결이 끊기지 않는다)');

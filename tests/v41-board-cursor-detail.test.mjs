@@ -306,7 +306,7 @@ const tagDetailTree = (() => {
     { id: 'm1', title: '가 순간', date: '2026-11-01', emotion: '설렘', note: '가 순간에 남긴 마음', parentId: null, relation: '', url: V + 'aqz-KE-bpKQ', x: null, y: null, rot: 0, color: 'rose', keywords: ['가수:아이유'] },
     { id: 'm2', title: '나 순간', date: '2026-11-02', emotion: '그리움', note: '나 순간에 남긴 마음', parentId: 'm1', relation: '이어서', url: V + 'M7lc1UVf-VE', x: null, y: null, rot: 0, color: 'cyan', keywords: ['노래:Blueming'] }
   ];
-  return { id: 't-tag-detail', title: '꼬리표 사슬', moments, edges: [{ id: 'e2', kind: 'parent', from: 'm1', to: 'm2', reason: '이어서' }] };
+  return { id: 't-tag-detail', title: '태그 사슬', moments, edges: [{ id: 'e2', kind: 'parent', from: 'm1', to: 'm2', reason: '이어서' }] };
 })();
 
 const detailSnapshot = (frame) => frame.evaluate(() => {
@@ -325,7 +325,7 @@ const detailSnapshot = (frame) => frame.evaluate(() => {
   };
 });
 
-test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바뀌고 꼬리표 칩도 다시 그려진다(#840)', { skip: REQUIRE ? false : skip }, async (t) => {
+test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바뀌고 태그 칩도 다시 그려진다(#840)', { skip: REQUIRE ? false : skip }, async (t) => {
   const browser = await chromium.launch();
   const server = await serve({ '/host.html': hostHTML(tagDetailTree) });
   t.after(async () => { await browser.close(); server.close(); });
@@ -341,7 +341,7 @@ test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바�
   assert.equal(a.heart, '가 순간에 남긴 마음', '마음도 A 것이다: ' + a.heart);
   assert.ok(a.player, '영상 칸이 A 것으로 그려진다');
   assert.deepEqual(a.actions, { '크게 보기': 1, 'YouTube ↗': 1 }, `단추·링크는 한 벌만 있다(#891: YouTube는 영상 아래 작은 링크): ${JSON.stringify(a.actions)}`);
-  assert.ok(a.chips.some((c) => c.text === '가수 · 아이유' && c.confirmed), 'A의 꼬리표 칩이 확정으로 보인다: ' + JSON.stringify(a.chips));
+  assert.ok(a.chips.some((c) => c.text === '가수 · 아이유' && c.confirmed), 'A의 태그 칩이 확정으로 보인다: ' + JSON.stringify(a.chips));
 
   // 카드 B를 누른다 — 판 전부가 B 것으로 바뀐다(칩 포함).
   await frame.click('.card[data-id="m2"]');
@@ -352,8 +352,8 @@ test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바�
   assert.equal(b.heart, '나 순간에 남긴 마음', '마음도 B 것이다: ' + b.heart);
   assert.ok(b.player, '영상 칸이 B 것으로 다시 그려진다');
   assert.deepEqual(b.actions, { '크게 보기': 1, 'YouTube ↗': 1 }, `바뀐 뒤에도 단추·링크는 각 1개다: ${JSON.stringify(b.actions)}`);
-  assert.ok(b.chips.some((c) => c.text === '노래 · Blueming' && c.confirmed), 'B의 꼬리표 칩이 확정으로 다시 그려진다: ' + JSON.stringify(b.chips));
-  assert.ok(!b.chips.some((c) => c.text.includes('아이유')), 'A의 꼬리표 칩이 남아 있지 않다: ' + JSON.stringify(b.chips));
+  assert.ok(b.chips.some((c) => c.text === '노래 · Blueming' && c.confirmed), 'B의 태그 칩이 확정으로 다시 그려진다: ' + JSON.stringify(b.chips));
+  assert.ok(!b.chips.some((c) => c.text.includes('아이유')), 'A의 태그 칩이 남아 있지 않다: ' + JSON.stringify(b.chips));
 
   // B에서 칩을 누르면 저장 시도는 B에만 간다 — A의 꼬리표는 0건 바뀐다.
   await frame.click('#dTags .lt-tag-chip');
@@ -361,9 +361,9 @@ test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바�
   const messages = await page.evaluate(() => window.__tagMessages || []);
   assert.ok(messages.length >= 1, '칩 누름이 저장 경로에 닿는다: ' + JSON.stringify(messages));
   assert.ok(messages.every((m) => m.momentId === 'm2'), `저장 시도는 지금 순간(B)에만 간다: ${JSON.stringify(messages)}`);
-  assert.ok(messages.every((m) => !m.keywords.includes('가수:아이유')), 'A의 꼬리표가 저장 시도에 섞이지 않는다: ' + JSON.stringify(messages));
+  assert.ok(messages.every((m) => !m.keywords.includes('가수:아이유')), 'A의 태그가 저장 시도에 섞이지 않는다: ' + JSON.stringify(messages));
   const keywords = await page.evaluate(() => window.LT41.tree.moments.map((m) => ({ id: m.id, keywords: m.keywords })));
-  assert.deepEqual(keywords.find((m) => m.id === 'm1').keywords, ['가수:아이유'], 'A의 꼬리표는 그대로다(변경 0건)');
+  assert.deepEqual(keywords.find((m) => m.id === 'm1').keywords, ['가수:아이유'], 'A의 태그는 그대로다(변경 0건)');
 });
 
 test('6. 화면: 판 제목(기억 보드·설명 줄)은 무대 밖 고정 머리글 — 화면 왼쪽에서 잘리지 않는다(#856)', { skip: REQUIRE ? false : skip }, async (t) => {
