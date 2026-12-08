@@ -572,10 +572,20 @@ $('goFit').addEventListener('click', () => { fitAll(true); rememberView(); });
 $('zoomIn').addEventListener('click', () => { glide(); zoomAt(1.3, ...center()); });
 $('zoomOut').addEventListener('click', () => { glide(); zoomAt(1 / 1.3, ...center()); });
 // #2237 전체 화면: 머리줄까지 숨기고 나무만 보인다. Esc와 같은 단추로 돌아온다(보드 #fullscreenBtn과 같은 방식).
-$('fullscreenBtn').addEventListener('click', () => { if (document.fullscreenElement) { document.exitFullscreen?.(); return; } (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.reject()).catch(() => {}); });
-document.addEventListener('fullscreenchange', () => { const btn = $('fullscreenBtn'); btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); });
+// 상태는 요청이 끝난 뒤에도 직접 맞춘다 — iframe 문서로 fullscreenchange가 발화되지 않는 환경(CI 리눅스)에서도 단추 상태가 바른다.
+const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+$('fullscreenBtn').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen?.();
+    else await document.documentElement.requestFullscreen?.();
+  } catch {}
+  syncFullscreenBtn();
+});
+document.addEventListener('fullscreenchange', syncFullscreenBtn);
+// iframe 문서로 이벤트가 오지 않는 환경을 위해 상위 문서의 전체 화면 변화에도 상태를 맞춘다(같은 출처).
+try { parent.document.addEventListener('fullscreenchange', syncFullscreenBtn); } catch {}
 // 브라우저가 Esc를 화면에 전달하는 환경에서도 전체 화면이 나가지게 한다(브라우저가 가로채는 환경에서는 이 낭이 부르지 않는다).
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) document.exitFullscreen?.(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
 
 
 const data=window.LTDEMO;
