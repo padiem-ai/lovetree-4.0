@@ -1311,6 +1311,7 @@ for (const width of [390, 1440]) {
       console.log('DBG2382R', JSON.stringify(dbgR));
       await page.click('#account-restore');
       await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
+      console.log('DBG2382R2', JSON.stringify({restores, hidden: await page.evaluate(() => document.getElementById('account-restore')?.hidden), status: await page.evaluate(() => document.getElementById('account-delete-status')?.textContent)}));
       assert.equal(restores, 1);
     } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
   });
