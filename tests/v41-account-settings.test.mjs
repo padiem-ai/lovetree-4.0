@@ -1296,6 +1296,8 @@ for (const width of [390, 1440]) {
       assert.equal(deletes, 1);
       // 다시 로그인한 것처럼 페이지를 새로 열고, 대기 안내 단추로 설정의 탈퇴 칸을 연다.
       await page.reload({ waitUntil: 'load' });
+      const dbg = await page.evaluate(() => ({ toast: document.getElementById('toast')?.textContent?.slice(0,120), buttons: [...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(Boolean).slice(0,20), lt41: !!window.LT41, source: window.LT41?.source }));
+      console.log('DBG2382', JSON.stringify(dbg));
       await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 15000 });
       const restoreNotice = page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' });
       await restoreNotice.first().click();
