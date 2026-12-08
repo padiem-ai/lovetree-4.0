@@ -129,8 +129,16 @@ test('#2251 릴: 더보기 메뉴에 릴로 보기가 있고 첫 구간을 재�
           assert.ok(frame, `${width}/${theme}: 책 프레임이 열린다`);
           const fl = page.frameLocator('#view');
           const menu = await openMenu(fl);
+          // #2374: 크기 변화 뒤에도 메뉴와 두 항목이 보이는지 본다(reflow가 메뉴를 닫지 않아야 한다).
+          const curSize = page.viewportSize();
+          if (curSize) await page.setViewportSize({ width: curSize.width - 10, height: curSize.height });
+          await menu.waitFor({ state: 'visible', timeout: 10000 });
           const reel = menu.locator('#bookReelOpen');
           assert.equal(await reel.count(), 1, `${width}/${theme}: 릴로 보기 항목이 있다`);
+          const reelBox = await reel.boundingBox();
+          assert.ok(reelBox && reelBox.width > 0 && reelBox.height > 0, `${width}/${theme}: 릴 항목 상자가 0이 아니어야 합니다 — ${JSON.stringify(reelBox)}`);
+          const ytBox = await menu.locator('#bookYoutubeContinue').boundingBox();
+          assert.ok(ytBox && ytBox.width > 0 && ytBox.height > 0, `${width}/${theme}: 유튜브 이어 보기 항목 상자가 0이 아니어야 합니다 — ${JSON.stringify(ytBox)}`);
           assert.equal((await reel.innerText()).trim(), '릴로 보기', `${width}/${theme}: 항목 글자`);
           const order = await frame.evaluate(() => [...document.querySelector('.lt-toolbar-menu').children].map((el) => el.id));
           assert.ok(order.indexOf('bookReelOpen') >= 0 && order.indexOf('bookReelOpen') < order.indexOf('bookYoutubeContinue'),

@@ -258,11 +258,16 @@ test('공유 시트 진입: url → text → title 순, 여러 주소면 첫 주
   assert.deepEqual(secondMember.calls.applied, [['quickAdd', { url: 'https://c.test/1' }]]);
 });
 
-test('공유 시트 진입: 주소가 아닌 문구는 안내하고 지운다', () => {
+test('공유 시트 진입: 주소가 아닌 문구는 빈 담기 창과 안내로 열고 지운다', () => {
   const member = memberFixture();
-  const { intake, notifies, replaced } = setup({ member, browser: fakeBrowser({ search: `?${INTAKE_TEXT_PARAM}=주소+없음&${INTAKE_TITLE_PARAM}=제목` }) });
+  const { intake, notifies, replaced, opened } = setup({
+    member,
+    browser: fakeBrowser({ search: `?${INTAKE_TEXT_PARAM}=주소+없음&${INTAKE_TITLE_PARAM}=제목` }),
+    openQuickWithUrl: () => {},
+  });
   assert.deepEqual(replaced, ['/v41/']);
-  assert.deepEqual(notifies, ['링크 형식을 확인해 주세요.']);
+  assert.deepEqual(opened, [['', { shareNotFound: true }]]);
+  assert.deepEqual(notifies, [], '안내 줄이 열렸으므로 따로 띄우지 않는다');
   assert.equal(intake.pending(), null, '주소가 아닌 값은 보관하지 않는다');
 });
 
@@ -344,7 +349,7 @@ test('공유 시트 진입: 읽기 전용 소스·주소 아님은 조용히/안
   assert.deepEqual(share.notifies, []);
 
   const invalid = setup({ member, source: 'server', browser: fakeBrowser({ search: '?quickadd=notaurl' }) });
-  assert.deepEqual(invalid.notifies, ['링크 형식을 확인해 주세요.']);
+  assert.deepEqual(invalid.notifies, ['공유된 내용에서 영상 주소를 찾지 못했어요']);
   assert.equal(invalid.intake.pending(), null, '주소가 아닌 값은 보관하지 않는다');
 });
 

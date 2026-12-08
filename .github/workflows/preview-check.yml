@@ -649,6 +649,8 @@ jobs:
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs
+          # #788: 안드로이드 공유로 담기 화면 — 이 잡에서 함께 잰다.
+          LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행' tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # 이슈 970: 트리 드롭다운(닫힘 길·초점 복귀·키보드)과 인증 화면 시안(전환·빈 칸 안내·오류 자리)을
@@ -1069,6 +1071,7 @@ jobs:
         run: |
           start=$(date +%s)
           node --test --test-concurrency=1 tests/updates-screen-611.test.mjs
+          LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1 tests/updates-screen-b-611.test.mjs
           echo "새 소식 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #1098 3단계: 내 소식 화면 — 계정 단추 점(0이면 숨김)·계정 메뉴 입구·목록 창(최신순 묶음)·읽음 뒤
