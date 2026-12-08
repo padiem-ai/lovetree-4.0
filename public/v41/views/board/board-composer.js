@@ -15,7 +15,7 @@
         '<input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="mediaFieldNote">선택/hover 시 muted preview.</div>';
     else if (type === 'link' || type === 'youtube')
       a.innerHTML =
-        '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="mediaFieldNote">Prototype metadata parser · 실제 crawler 아님.</div>';
+        '<input class="field" id="urlField" placeholder="https://..."  aria-label="링크 주소"><div class="mediaFieldNote">Prototype metadata parser · 실제 crawler 아님.</div>';
     else
       a.innerHTML =
         '<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
@@ -85,8 +85,7 @@
     if (mf) mf.addEventListener('change', updateComposerPreviewExtended);
     let uf = $('#urlField');
     if (uf) {
-      uf.value =
-        type === 'youtube' ? 'https://youtu.be/dQw4w9WgXcQ' : 'https://lovetree.example/memory';
+      uf.value = '';
       uf.addEventListener('input', updateComposerPreviewExtended);
     }
     setTimeout(updateComposerPreviewExtended, 0);
@@ -114,7 +113,7 @@
     if (!uploadsOn() && (type === 'photo' || type === 'video')) type = 'link';
     if (type === 'photo') area.innerHTML = '<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="netNote">로컬 이미지는 브라우저 안에서 미리 보고 카드에 꽂습니다.</div>';
     else if (type === 'video') area.innerHTML = `<div class="label">영상 소스</div><div class="videoSourceChoice"><label><input type="radio" name="addVideoSource" value="local" checked> 로컬 영상</label><label><input type="radio" name="addVideoSource" value="youtube"> YouTube 링크</label></div><div class="videoSourcePanel" id="addVideoLocal"><input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="netNote">선택/hover 시 muted preview.</div></div><div class="videoSourcePanel" id="addVideoYoutube" hidden><input class="field" id="videoUrlField" placeholder="https://youtube.com/watch?v=..." value="${composer.realYtTest}" aria-label="YouTube 링크 주소"><div class="netNote">실제 YouTube 썸네일을 먼저 불러오고 실패할 때만 오프라인 미리보기로 전환합니다.</div></div>`;
-    else if (type === 'link') area.innerHTML = '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="netNote">Prototype metadata parser · 실제 crawler 아님.</div>';
+    else if (type === 'link') area.innerHTML = '<input class="field" id="urlField" placeholder="https://..."  aria-label="링크 주소"><div class="netNote">Prototype metadata parser · 실제 crawler 아님.</div>';
     else if (type === 'youtube') area.innerHTML = `<input class="field" id="urlField" placeholder="https://youtube.com/watch?v=..." value="${composer.realYtTest}" aria-label="YouTube 링크 주소"><div class="netNote">watch?v= / youtu.be / shorts URL을 지원합니다. 실제 thumbnail → HQ → offline fallback 순서입니다.</div>`;
     else area.innerHTML = '<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
     area.insertAdjacentHTML('beforeend', styleFieldsHTML('add', { emotion: $('#momentEmotion').value || '설렘', source: type === 'photo' ? 'Local image' : type === 'video' ? 'Video source' : type === 'note' ? '마음 한마디' : type === 'youtube' ? 'YouTube' : 'Prototype link metadata', pinStyle: defaultPinStyle, cardStyle: defaultCardStyle, keywords: [] }));
@@ -135,13 +134,35 @@
 
   function confirmAdd() {
     let id = newBoardId(), type = addType, title = $('#momentTitle').value || '새로운 순간', emotion = $('#addEmotion')?.value || '설렘', memo = $('#momentMemo').value || '', source = $('#addSource')?.value || '내 보관함', asset = ASSET.note, video = null, url = null, sourceUrl = null, videoSource = null, videoId = ''; let file = $('#mediaFile')?.files?.[0];
+    const needLink = (type === 'link' || type === 'youtube' || (type === 'video' && addVideoSource() === 'youtube'));
+    const linkValue = type === 'video' ? ($('#videoUrlField')?.value || '') : ($('#urlField')?.value || '');
+    if (needLink) {
+      const bad = !linkValue.trim() || (type === 'youtube' || (type === 'video' && addVideoSource() === 'youtube')) && !ytId(linkValue);
+      if (bad) {
+        let note = document.getElementById('addLinkNote');
+        if (!note) {
+          note = document.createElement('div');
+          note.id = 'addLinkNote';
+          note.className = 'mediaFieldNote';
+          note.setAttribute('role', 'status');
+          const host = type === 'video' ? $('#addVideoYoutube') : $('#formArea');
+          if (host) host.appendChild(note);
+        }
+        note.textContent = '링크를 넣어 주세요.';
+        const field = type === 'video' ? $('#videoUrlField') : $('#urlField');
+        field?.focus();
+        return;
+      }
+      const existing = document.getElementById('addLinkNote');
+      if (existing) existing.remove();
+    }
     if (type === 'photo' && file) asset = URL.createObjectURL(file); else if (type === 'photo') asset = ASSET.glance;
     if (type === 'video') {
       videoSource = addVideoSource();
       if (videoSource === 'youtube') { url = $('#videoUrlField')?.value || ''; sourceUrl = url; videoId = ytId(url); asset = ytMax(url) || fallback(url); video = null; source = source || 'YouTube'; }
       else { if (file) { video = URL.createObjectURL(file); asset = ASSET.first; } else { video = ASSET.video; asset = ASSET.first; } sourceUrl = ''; }
     }
-    if (type === 'link') { url = $('#urlField')?.value || 'https://lovetree.example'; asset = ASSET.link; }
+    if (type === 'link') { url = $('#urlField')?.value || ''; asset = ASSET.link; }
     if (type === 'youtube') { url = $('#urlField')?.value || ''; sourceUrl = url; videoId = ytId(url); asset = ytMax(url) || fallback(url); source = source || 'YouTube'; }
     if (type === 'note') memo = $('#noteField')?.value || memo;
     let n = { id, type, title, emotion, date: LTLocalDate.localDateOnly(), source, memo, x: 620 + (moments.length % 3) * 120, y: 360 + (moments.length % 2) * 100, rot: [-4, 3, -2, 4, 2][moments.length % 5], color: ['rose', 'violet', 'cyan', 'amber'][moments.length % 4], asset, video, url, sourceUrl, videoId, videoSource, duration: '00:03', keywords: selectedKeywords('add'), pinStyle: $('#addPinStyle')?.value || defaultPinStyle, cardStyle: $('#addCardStyle')?.value || defaultCardStyle, privacy: 'PRIVATE', thumbnailUrl: isYtMoment({ type, videoSource }) ? ytMax(url || sourceUrl || '') : '', createdOrder: Math.max(...moments.map(m => m.createdOrder || 0)) + 1 };
