@@ -21,7 +21,7 @@ const SHORT_URL = 'https://vm.tiktok.com/ZM8abc/';
 // 가짜 틱톡 재생기: 부모가 보낸 명령을 부모 로그로 돌려주고, 준비·시간·오류 신호를 쏠 수 있게 한다.
 const FAKE_PLAYER = '<!doctype html><html><body><script>' +
   "window.__cmds = [];" +
-  "window.addEventListener('message', e => { if (e.origin !== location.origin) return; window.__cmds.push(e.data); parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin); });" +
+  "window.addEventListener('message', e => { window.__cmds.push(e.data); parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin); });" +
   "function send(t, v) { parent.postMessage({ 'x-tiktok-player': true, type: t, value: v }, location.origin); }" +
   "window.__tt = { send };" +
   '</script></body></html>';
