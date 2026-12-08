@@ -123,6 +123,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1544: 운영 숨김 판정 — 둘러보기 후보 판정(candidates)과 같은 (제품, 주인, 트리) 기준이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    if(hiddenShares.has(key(productId,shareId)))return true;
+   if(isPublicSuspendedOwner(productId,subjectId))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
   // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).

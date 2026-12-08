@@ -278,7 +278,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
       ...REQUEST_RATE_LIMITS.visitRead
     });
-    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId, now}, shareId);
+    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
   }
   async function sharedTree(row) {
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });

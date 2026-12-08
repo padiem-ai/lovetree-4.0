@@ -62,7 +62,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
-export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit']);
+// lovetree_community_member_sanctions: 제재·처리 기록은 강제 탈퇴 뒤에도 남긴다(#2351 3단계 결정).
+export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions']);
 
 // #1915(코드 리뷰 27): 남의 답글이 달린 댓글은 행을 지울 수 없다. 답글 행이 부모를 가리키는 참조 제약
 // (lovetree_community_comments_parent_fkey)에 삭제 규칙이 없어 DELETE 가 PostgreSQL 오류 23503 으로 막히고,

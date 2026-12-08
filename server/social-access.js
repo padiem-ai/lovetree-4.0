@@ -5,9 +5,9 @@ import {hiddenMomentIds} from './hidden-moments.js';
 
 const missingMoment = () => new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
 
-export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId, now = () => Date.now()}) {
+export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId}) {
   async function activeShare(shareId, viewer, blockedCode = 'community_blocked') {
-    const share = await loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId, now}, shareId);
+    const share = await loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
     if (viewer && await communityRepo.isBlocked({productId, blockerSubjectId:viewer, blockedSubjectId:share.subjectId}))
       throw new ApiError(403, blockedCode, '차단한 기록에서는 이 기능을 사용할 수 없어요.');
     return share;

@@ -168,13 +168,27 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // #1544: 운영 숨김 판정 — 둘러보기·무대와 같은 (제품, 주인, 트리) 기준이다.
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
-   const {rows}=await pool.query(
-    `SELECT 1 WHERE EXISTS (
-       SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
-     ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
-    [productId,shareId,subjectId,treeId]
-   );
-   return rows.length>0;
+   // #2351 3단계: 정지·영구 정지·강제 탈퇴 중인 주인도 숨김과 같이 본다(같은 조회 안에서 판정해 횟수를 늘리지 않는다).
+   const suspended = `EXISTS (SELECT 1 FROM lovetree_community_member_sanctions ms WHERE ms.product_id=$1 AND ms.subject_id=$3 AND ms.id=(SELECT max(id) FROM lovetree_community_member_sanctions WHERE product_id=$1 AND subject_id=$3) AND ms.kind IN ('suspend','suspend_permanent','force_withdraw') AND (ms.ends_at IS NULL OR ms.ends_at>now()))`;
+   try{
+    const {rows}=await pool.query(
+     `SELECT 1 WHERE EXISTS (
+        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
+      ) OR ${hiddenTreeSql('$1', '$3', '$4')} OR ${suspended}`,
+     [productId,shareId,subjectId,treeId]
+    );
+    return rows.length>0;
+   }catch(error){
+    // 제재 표가 없는(적용 전) 구간에서는 옛 판정만으로 묻는다.
+    if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;
+    const {rows}=await pool.query(
+     `SELECT 1 WHERE EXISTS (
+        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
+      ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
+     [productId,shareId,subjectId,treeId]
+    );
+    return rows.length>0;
+   }
   },
    async stats({productId,shareId,viewerSubjectId=null}){
    const {rows}=await pool.query(
