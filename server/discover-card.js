@@ -88,17 +88,27 @@ function mapPreview(moments) {
   };
 }
 
-function discoverTree(scan, share, forPreview) {
+function discoverHiddenIds(hiddenMomentIds, share) {
+  if (!hiddenMomentIds) return null;
+  if (hiddenMomentIds instanceof Map) return hiddenMomentIds.get(`${share.subjectId}\0${share.treeId}`) || null;
+  if (typeof hiddenMomentIds.has === 'function') return hiddenMomentIds;
+  return null;
+}
+
+function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {
   const source = scan?.state?.trees?.find(tree => tree.id === share.treeId);
   if (!source) return null;
+  const hiddenIds = discoverHiddenIds(hiddenMomentIds, share);
+  const isHidden = moment => !!hiddenIds && hiddenIds.has(moment.id);
   // #2344: 소개 기준 개수는 보이는(표식 없는) 순간 수다 — 원본 전체 개수로 세면 표식만 든 트리도 소개된다.
-  const visibleCount = source.moments.filter(moment => !isPrivateMoment(moment)).length;
+  // #2351: 관리자 숨김 순간도 같은 기준으로 뺀다.
+  const visibleCount = source.moments.filter(moment => !isPrivateMoment(moment) && !isHidden(moment)).length;
   if (visibleCount < (forPreview ? DISCOVER_MIN_MOMENTS : 1)) return null;
-  if (!forPreview) return source;
+  if (!forPreview) return hiddenIds?.size ? { ...source, moments: source.moments.filter(moment => !isHidden(moment)) } : source;
 
   // 공개 사본은 비공개 첨부 주소와 원본의 공개 표식을 지운다. 미리보기에서는 해당 순간 자체를 뺀다.
   const original = scan.originals?.get(share.treeId) ?? source;
-  const privateIds = new Set();
+  const privateIds = new Set(hiddenIds || []);
   for (const moment of original.moments) {
     if (privateMoment(moment)) privateIds.add(moment.id);
   }
@@ -115,8 +125,8 @@ export function discoverPreview(tree, view) {
   return view === 'map' ? mapPreview(tree.moments) : null;
 }
 
-export function buildDiscoverViews(scan, share, view = null) {
-  const tree = discoverTree(scan, share, true);
+export function buildDiscoverViews(scan, share, view = null, hiddenMomentIds = null) {
+  const tree = discoverTree(scan, share, true, hiddenMomentIds);
   if (!tree) return null;
   const views = view ? [view] : ['shelf', 'board', 'map'];
   return { card: discoverCardFields(tree, share, true), previews: Object.fromEntries(views.map(name => [name, discoverPreview(tree, name)])) };
@@ -128,8 +138,8 @@ export function discoverViewFields(shareId, view, preview) {
   return { visitUrl, preview: preview ?? null };
 }
 
-export function buildDiscoverSummary(scan, share, { view = null, includeSearch = true, deferCard = false } = {}) {
-  const tree = discoverTree(scan, share, Boolean(view));
+export function buildDiscoverSummary(scan, share, { view = null, includeSearch = true, deferCard = false, hiddenMomentIds = null } = {}) {
+  const tree = discoverTree(scan, share, Boolean(view), hiddenMomentIds);
   if (!tree) return null;
   const card = deferCard && !includeSearch ? null : discoverCardFields(tree, share, view);
   const artistNames = new Map();

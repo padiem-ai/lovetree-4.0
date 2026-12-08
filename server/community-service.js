@@ -12,6 +12,7 @@ import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
+import {hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
@@ -405,7 +406,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const shares=candidates.map(entry=>entry.share);
    const allowed=await prepareCandidates(shares);
    await primeHandles(shares.map(share=>share.subjectId),handleCache);
-   const summaryOptions={view,includeSearch:!!q,deferCard:true};
+   // #2351: 숨긴 순간은 한 번의 조회로 묶어 요약에 넘긴다.
+   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+   const summaryOptions={view,includeSearch:!!q,deferCard:true,hiddenMomentIds:hiddenByTree};
    const summaries=await Promise.all(candidates.map(async (entry,i)=>{
     // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071).
     if(!allowed[i])return null;
@@ -492,12 +495,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const docs=new Map(),roles=new Map(),items=[];
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
+   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다(트리마다 조회하지 않는다).
+   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
    for(const share of shares){
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;} // 문서에서 사라진 트리는 건너뛴다
+    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;} // 문서에서 사라진 트리는 건너뛴다
     if(!tree.moments.length)continue;
     // #678 후속: 역할을 주인당 한 번만 물어 두고, 시험 계정(tester 역할) 트리는 '다른 팬 보기' 목록에서
     // 뺀다(공유 링크 직접 열기 /t/<id>는 그대로). AI 명예회원 배지는 같은 판정으로 한 비트만 내린다.
@@ -548,6 +553,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
     const docs=new Map();
     await primeDocuments(shares,docs);
+    // #2351: 기준 순간을 찾는 단계도 숨긴 순간을 빼고 찾는다.
+    const baseHidden=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
     outer:
     for(const share of shares){
      if(shareId&&share.shareId!==shareId)continue;
@@ -555,7 +562,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
      if(!stored)continue;
      let tree;
-     try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;}
+     try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,baseHidden.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
      const found=tree.moments.find(m=>m.id===momentId);
      if(found){baseKey=keyOf(found);baseVideo=videoOf(found);break outer;}
     }
@@ -565,6 +572,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const docs=new Map(),roles=new Map();
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
+   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
+   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
    // 영상별: 담긴 사람 수(사람만)·AI 명예회원 담긴 수·대표 순간.
    const byVideo=new Map();
    for(const share of shares){
@@ -572,7 +581,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;}
+    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
     if(!tree.moments.length)continue;
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
@@ -619,12 +628,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    await primeHandles(shares.map(share=>share.subjectId),handleCache);
+   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
+   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
    for(const share of shares){
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;}
+    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     const aiTester=isAiTesterRole(role);
@@ -814,6 +825,74 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
    await refreshStageIndex(stageIndex,{productId,shareId:row.shareId},shareRepo);
    return {id:row.id,status:row.status,hidden:row.hidden,resolvedAt:row.resolvedAt};
+  },
+  // #2351 1단계: 신고 없이 관리자가 바로 숨기기·되돌리기. 권한은 기존 관리자 확인을 그대로 쓴다
+  // (AI 테스터 역할·주인·일반 회원은 403). 사유는 최대 500자, 처리 기록 행에 남긴다.
+  async hideTreeDirect(principal,shareId,{hidden,reason}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof hidden!=='boolean')throw new ApiError(400,'moderation_visibility_invalid','숨김 여부를 확인해 주세요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   if(typeof communityRepo.setShareHidden!=='function')throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+   const row=await communityRepo.setShareHidden({productId,shareId,hidden,actorSubjectId:principal.subjectId,reason:note||null});
+   if(!row)throw new ApiError(404,'share_not_found','공유 주소를 찾을 수 없어요.');
+   await refreshStageIndex(stageIndex,{productId,shareId},shareRepo);
+   return {targetType:'share',targetId:shareId,hidden:row.hidden,changed:row.changed};
+  },
+  async hideMomentDirect(principal,shareId,momentId,{hidden,reason}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof hidden!=='boolean')throw new ApiError(400,'moderation_visibility_invalid','숨김 여부를 확인해 주세요.');
+   if(!ITEM_ID.test(String(momentId||'')))throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   if(typeof communityRepo.setMomentHidden!=='function')throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+   // 공유 행에서 주인·트리를 찾는다 — 없는 공유는 순간을 찾을 수 없는 것과 같은 답이다.
+   const share=await shareRepo.load({productId,shareId});
+   if(!share||share.status!=='active')throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
+   const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
+   if(!stored)throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
+   let found=false;
+   try{
+    const tree=projectSharedTree(stored.doc,share.treeId,share.shareId).tree;
+    found=tree.moments.some(moment=>moment.id===momentId);
+   }catch{found=false;}
+   if(!found)throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
+   const row=await communityRepo.setMomentHidden({productId,subjectId:share.subjectId,treeId:share.treeId,momentId,hidden,actorSubjectId:principal.subjectId,reason:note||null});
+   await refreshStageIndex(stageIndex,{productId,shareId},shareRepo);
+   return {targetType:'moment',targetId:momentId,hidden:row.hidden,changed:row.changed};
+  },
+  async restoreCommentDirect(principal,commentId,{reason}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(!ITEM_ID.test(String(commentId||'')))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   if(typeof communityRepo.restoreComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
+   const row=await communityRepo.restoreComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
+   if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   return {targetType:'comment',targetId:commentId,hidden:false};
+  },
+  async hideCommentDirect(principal,commentId,{hidden,reason}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof hidden!=='boolean')throw new ApiError(400,'moderation_visibility_invalid','숨김 여부를 확인해 주세요.');
+   if(!ITEM_ID.test(String(commentId||'')))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   if(hidden===false){
+    if(typeof communityRepo.restoreComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
+    const row=await communityRepo.restoreComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
+    if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+    return {targetType:'comment',targetId:commentId,hidden:false};
+   }
+   // 댓글 숨김은 기존 관리자 숨김(deleteComment admin)을 그대로 쓴다. 사유는 저장소가 행에 남긴다.
+   const comment=await communityRepo.getComment({productId,commentId});
+   if(!comment||comment.status!=='visible')throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   const share=comment.targetKind==='moment'
+    ? (await publicMoment(comment.shareId,comment.momentId,principal.subjectId,'comment_blocked')).share
+    : await activeShare(comment.shareId,principal.subjectId,'comment_blocked');
+   const row=await communityRepo.deleteComment({productId,commentId,subjectId:principal.subjectId,admin:true,reason:note||null});
+   if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   void share;
+   return {targetType:'comment',targetId:commentId,hidden:true};
   }
  };
  // #1443 1단계 개인 페이지. 공개·소개·숨김·양쪽 차단·시험 계정 판단은 둘러보기 주인 목록(#1873)을 그대로 쓴다.
@@ -837,13 +916,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const rows=await Promise.all(cards.map(card=>shareRepo.load({productId,shareId:card.shareId})));
   const stored=await workspaceRepo.load({productId,subjectId:ownerSubjectId});
   const scan=stored?validateDocument(stored.doc):null;
+  // #2351: 개인 페이지 순간도 숨긴 순간을 뺀다(한 번의 조회로 묶는다).
+  const personHidden=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:rows.filter(row=>row&&row.subjectId===ownerSubjectId&&row.status==='active').map(row=>({subjectId:row.subjectId,treeId:row.treeId}))});
   const trees=[],candidates=[];
   let lastAt='',lastTreeAt='';
   cards.forEach((card,i)=>{
    const row=rows[i];
    let tree=null;
    if(scan&&row&&row.subjectId===ownerSubjectId&&row.status==='active'){
-    try{tree=projectSharedTreeFromScan(scan,row.treeId,card.shareId).tree;}catch{tree=null;}
+    try{tree=projectSharedTreeFromScan(scan,row.treeId,card.shareId,personHidden.get(`${ownerSubjectId}\0${row.treeId}`)).tree;}catch{tree=null;}
    }
    trees.push(personTree(card,tree));
    if(tree&&tree.updatedAt>lastTreeAt)lastTreeAt=tree.updatedAt;
@@ -977,6 +1058,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/admin/reports'&&method==='GET'){const who=await principal(request);return {status:200,body:{reports:await service.reports(who)},headers:NO_STORE};}
   const moderate=path.match(/^\/api\/community\/admin\/reports\/([^/]+)$/);
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}
+  // #2351 1단계: 신고 없이 바로 숨기기·되돌리기(관리자 전용). 본문은 {hidden:boolean, reason?:string(500자 이하)}.
+  const directMoment=path.match(/^\/api\/community\/admin\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/visibility$/);
+  if(directMoment&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideMomentDirect(who,directMoment[1],directMoment[2],body)},headers:NO_STORE};}
+  const directShare=path.match(/^\/api\/community\/admin\/shares\/([A-Za-z0-9_-]{20,64})\/visibility$/);
+  if(directShare&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideTreeDirect(who,directShare[1],body)},headers:NO_STORE};}
+  const directComment=path.match(/^\/api\/community\/admin\/comments\/([A-Za-z0-9_-]{1,80})\/visibility$/);
+  if(directComment&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideCommentDirect(who,directComment[1],body)},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
   if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||''});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);

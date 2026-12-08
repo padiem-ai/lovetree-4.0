@@ -25,7 +25,7 @@ async function transaction(pool, run, { readOnly = false } = {}) {
 }
 
 // 공개 투영이 파일 주소를 제거한다. 구간은 옛 문서를 읽으면서 보정되기 전의 값으로 엄격히 판정한다.
-function projectedMoments(rows) {
+function projectedMoments(rows, hiddenByTree = null) {
   const moments = [];
   let invalidTrees = 0;
   const seen = new Set(), ambiguous = new Set();
@@ -38,7 +38,8 @@ function projectedMoments(rows) {
     if (ambiguous.has(treeRevision({ subject_id, tree_id, source_revision }))) continue;
     let tree;
     try {
-      tree = projectSharedTree({ version: 1, trees: [tree_doc] }, tree_id).tree;
+      // #2351: 색인도 숨긴 순간을 빼고 만든다(조회 SQL 거름과 한 벌이다).
+      tree = projectSharedTree({ version: 1, trees: [tree_doc] }, tree_id, '', hiddenByTree?.get(`${subject_id}\0${tree_id}`)).tree;
     } catch (error) {
       if (!['stored_document_invalid', 'share_removed'].includes(error.code)) throw error;
       invalidTrees++;
@@ -110,6 +111,44 @@ async function currentSources(client, productId, { subjectId = null, candidates 
   return new Set(rows.map(treeRevision));
 }
 
+// #2351: 색인 갱신 때 그 소유자의 숨긴 순간을 한 번에 읽는다. 표가 없는 배포 구간에서는 빈 집합.
+async function hiddenForOwner(client, productId, subjectId) {
+  try {
+    const { rows } = await client.query(
+      `SELECT tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=$2`,
+      [productId, subjectId]);
+    const byTree = new Map();
+    for (const row of rows) {
+      const key = `${subjectId}\0${row.tree_id}`;
+      if (!byTree.has(key)) byTree.set(key, new Set());
+      byTree.get(key).add(row.moment_id);
+    }
+    return byTree;
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return new Map();
+    throw error;
+  }
+}
+
+// 전체 소유자 대상(#2351) — reconcile 전체와 audit이 한 번에 읽는다.
+async function hiddenForAll(client, productId) {
+  try {
+    const { rows } = await client.query(
+      `SELECT subject_id,tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1`,
+      [productId]);
+    const byTree = new Map();
+    for (const row of rows) {
+      const key = `${row.subject_id}\0${row.tree_id}`;
+      if (!byTree.has(key)) byTree.set(key, new Set());
+      byTree.get(key).add(row.moment_id);
+    }
+    return byTree;
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return new Map();
+    throw error;
+  }
+}
+
 async function reconcileOwner(pool, productId, subjectId) {
   return transaction(pool, async client => {
     // 저장/탈퇴와 경합해도 이 소유자의 현재 문서 하나만 잠근다. 늦은 훅이 전달한 문서는 쓰지 않는다.
@@ -120,7 +159,8 @@ async function reconcileOwner(pool, productId, subjectId) {
     if (!workspace.rowCount) return totals(); // workspace 삭제는 FK가 소속도 정리한다.
     const eligibility = eligibleStageTreesSql({ ownerParam: '$2' });
     const visible = await client.query(eligibility, [productId, subjectId]);
-    const { moments, invalidTrees } = projectedMoments(visible.rows);
+    const hiddenByTree = await hiddenForOwner(client, productId, subjectId);
+    const { moments, invalidTrees } = projectedMoments(visible.rows, hiddenByTree);
     const unassigned = await resolveKnownInputs(client, productId, moments);
     const groups = byVideo(unassigned);
     if (groups.length) {
@@ -155,7 +195,7 @@ export function createStageIndexRepo(pool) {
 
       // 모든 공개 입력을 영상·시작·끝 순으로 먼저 배정한다. 트리가 먼저 조회된 순서가 기준을 정하지 않는다.
       const visible = await pool.query(eligibleStageTreesSql({}), [productId]);
-      const { moments } = projectedMoments(visible.rows);
+      const { moments } = projectedMoments(visible.rows, await hiddenForAll(pool, productId));
       const unassigned = await resolveKnownInputs(pool, productId, moments);
       for (const group of byVideo(unassigned)) await registerCurrentInputs(pool, productId, group);
 
@@ -175,7 +215,7 @@ export function createStageIndexRepo(pool) {
     async audit({ productId }) {
       return transaction(pool, async client => {
         const visible = await client.query(eligibleStageTreesSql({}), [productId]);
-        const { moments, invalidTrees } = projectedMoments(visible.rows);
+        const { moments, invalidTrees } = projectedMoments(visible.rows, await hiddenForAll(client, productId));
         await resolveKnownInputs(client, productId, moments);
         const expected = moments.map(({ subject_id, tree_id, moment_id, source_revision, stage_id }) => ({
           subject_id, tree_id, moment_id, source_revision, stage_id

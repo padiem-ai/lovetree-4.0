@@ -49,7 +49,12 @@ export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = 
     ) p
     WHERE COALESCE(p.moment->>'visibility', '') <> 'private'
       AND COALESCE(p.moment->>'public', '') <> 'false'
-      AND COALESCE(p.moment->>'private', '') <> 'true'`;
+      AND COALESCE(p.moment->>'private', '') <> 'true'
+      AND NOT EXISTS (
+        SELECT 1 FROM lovetree_community_hidden_moments hm
+        WHERE hm.product_id = m.product_id AND hm.subject_id = m.subject_id
+          AND hm.tree_id = m.tree_id AND hm.moment_id = m.moment_id
+      )`;
 }
 
 // 서버 내부 결과. 소유자 키는 같은 로컬 tree_id를 사용하는 계정을 구분하는 데 쓴다.

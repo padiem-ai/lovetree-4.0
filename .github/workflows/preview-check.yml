@@ -2266,11 +2266,13 @@ jobs:
         timeout-minutes: 25
         env:
           LT_970_REQUIRE: '1'
+          LT_2351_REQUIRE: '1'
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs
+          node --test --test-concurrency=1 --test-name-pattern='^2351' tests/admin-view.test.mjs
           echo "표지·썸네일·관리자 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # B-04: 책 전체화면·작은 꼬리표 시험 연결(건너뜀=실패).
