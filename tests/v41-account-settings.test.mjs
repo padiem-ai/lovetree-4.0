@@ -581,6 +581,8 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         });
         await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
       await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => document.querySelector('#server')?.click?.());
       await page.waitForTimeout(1500);
       await page.evaluate(() => { document.querySelector('#server')?.click?.(); });
       await page.waitForTimeout(500);
