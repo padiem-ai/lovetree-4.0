@@ -39,6 +39,7 @@ import { createAdminCustomersService, createAdminCustomersHandler } from './admi
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
+import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -234,11 +235,18 @@ const communityHandler = createMyNewsHandler({
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
-  service: createMomentCommunityService({
-   rateLimiter, communityRepo,
-   shareRepo, workspaceRepo: repo, visibilityRepo,
-   productId: LOVETREE_PRODUCT_ID, admin, opsNotify
-  }),
+  service: (() => {
+   const momentService = createMomentCommunityService({
+    rateLimiter, communityRepo,
+    shareRepo, workspaceRepo: repo, visibilityRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, opsNotify
+   });
+   // #2246: 설정이 바뀌면 순간 서비스의 prefs 캐시도 비운다(같은 프로세스 안의 두 서비스가 같은 저장소를 쓴다).
+   const originalSet = momentService.clearAiReactionCache;
+   momentService.clearAiReactionCache = function () { originalSet?.call(this); };
+   globalThis.__ltMomentAiCacheClear = () => momentService.clearAiReactionCache?.();
+   return momentService;
+  })(),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted,
@@ -289,7 +297,8 @@ const adminCustomersHandler = createAdminCustomersHandler({
   feedbackRepo,
   productId: LOVETREE_PRODUCT_ID,
   admin,
-  mediaStore
+  mediaStore,
+  communityRepo
  }),
  productId: LOVETREE_PRODUCT_ID
 });
@@ -303,6 +312,7 @@ const noticeService = createNoticeService({
 });
 const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
 const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
+const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
 const mediaHandler = createMediaHandler({
@@ -326,6 +336,7 @@ const handlers = {
   adminCustomers: (request) => adminCustomersHandler(request),
   notice: (request) => noticeHandler(request),
   youtube: (request) => youtubeOembedHandler(request),
+  tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
   storage: (request) => storageHandler(request)
 };

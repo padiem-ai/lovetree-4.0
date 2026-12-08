@@ -1,6 +1,6 @@
 import {createSyncController} from './sync-controller.mjs';
 import {guardWorkspaceState,workspaceSkeletonOk} from './workspace-guard.mjs';
-import {serializeState,diffStateByTree,treeJson,refreshTreeJson} from './state-serial.mjs';
+import {serializeState,diffStateByTree} from './state-serial.mjs';
 import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
@@ -38,14 +38,10 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
  // 바뀌지 않은 트리는 다시 검증하지 않고 그대로 쓴다(저장 한 번에 문서 전체를 다시 검증하던 비용을 없앤다).
  // 세션 문서의 트리는 밖으로 나갈 때 복제되고 제자리에서 바뀌지 않는다.
- // #2373: 이 전제는 화면 사본이 제자리에서 바뀌면 깨진다 — 화면(tag-line)이 부모 모델 순간 객체의
- // keywords를 제자리에서 갈아끼우면(낡은 사본이 먼저 든 태그) 검증 끝난 트리가 낡은 검증 결과를 들고
- // 다음 저장이 그 낡은 글자로 견줘 태그 빼기를 흘려버린다. 그래서 검증 재사용은 글자가 마지막 검증과
- // 같은 트리만 넘긴다 — 글자가 달라진 트리는 다시 검증한다(바뀐 트리만 비례 비용).
- const known=new WeakMap();
+ const known=new WeakSet();
  function validateReusing(value){
   if(!value||value.version!==1||!Array.isArray(value.trees)||value.trees.length>MAX_TREES)return validateState(value);
-  const out=value.trees.map(tree=>known.get(tree)===refreshTreeJson(tree)?tree:validateState({version:1,trees:[tree],prefs:undefined}).trees[0]);
+  const out=value.trees.map(tree=>known.has(tree)?tree:validateState({version:1,trees:[tree],prefs:undefined}).trees[0]);
   const ids=new Set();let inboxSeen=false;
   for(let i=0;i<out.length;i++){
    let tree=out[i];
@@ -53,12 +49,12 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    ids.add(tree.id);
    if(tree.inbox){if(inboxSeen){tree={...tree,inbox:false};out[i]=tree;}else inboxSeen=true;}
   }
-  for(const tree of out)known.set(tree,refreshTreeJson(tree));
+  for(const tree of out)known.add(tree);
   return {version:1,trees:out,prefs:normalizePrefs(value.prefs)};
  }
  // 읽어 들인 상태(가드·저장본·보관본)는 이미 트리마다 검증됐다. 설정만 정리해 그대로 세션 문서로 삼는다.
  function adoptValidated(value){
-  for(const tree of value.trees)known.set(tree,refreshTreeJson(tree));
+  for(const tree of value.trees)known.add(tree);
   return {version:1,trees:value.trees,prefs:normalizePrefs(value.prefs)};
  }
  let document=EMPTY_STATE(),subject=null,bound=false,active=true,mismatch=false,themeMissing=false,migrateTheme=false;

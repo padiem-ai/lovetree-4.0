@@ -688,7 +688,7 @@ window.addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.data?.type !== MSG.tagsSaved || !event.data.ok) return;
   const moment = MOMENT_OF.get(event.data.momentId);
   if (!moment) return;
-  moment.keywords = Array.isArray(event.data.keywords) ? event.data.keywords : [];
+  MOMENT_OF.set(event.data.momentId, { ...moment, keywords: Array.isArray(event.data.keywords) ? [...event.data.keywords] : [] });
   const rebuilt = buildGraph([...MOMENT_OF.values()].map((m) => ({ ...m, keywords: Array.isArray(m.keywords) ? m.keywords : [] })));
   model.graph = rebuilt;
   if (selected?.type === 'moment' && !momentById(selected?.id)) selected = { type: null };

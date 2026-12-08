@@ -969,7 +969,7 @@ for(const [kind,batch] of [['기존',false],['묶음',true]]){
 
    queries=0;
    const guest=await read();
-   assert.equal(queries,6,'공유·숨김·숨긴 순간·공개·문서·순간 통계를 각각 한 번만 묻는다 (#2351)');
+   assert.equal(queries,7,'공유·숨김·숨긴 순간·공개·문서·순간 통계·AI 받기 설정(#2246)을 각각 한 번만 묻는다 (#2351)');
    assert.equal(guest.status,200);
    const expected={hearts:2,aiHearts:1,comments:2,hearted:false};
    if(batch){

@@ -9,6 +9,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTree } from '../public/v41/domain.mjs';
+import { freezeTreeDeep } from './helpers/freeze-tree.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUB = path.join(ROOT, 'public');
@@ -149,3 +150,56 @@ for (const [width, height, label] of [[390, 844, '휴대폰 390'], [1440, 900, '
     }
   });
 }
+
+// #2385: 셸 트리(세션 사본)를 얼린 뒤에도 태그 붙이기·저장 답 처리가 오류 없이 새 객체로 갈아끼운다.
+test('#2385 얼린 세션 객체: 태그 붙이기와 저장 답 처리에도 오류 없이 남는다(390·1440)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = baseTree();
+  const momentId = tree.moments[0].id;
+  await listenOnSafePort(server, '127.0.0.1', { port: TEST_PORT });
+  t.after(async () => { server.close(); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); });
+  const freezeSrc = freezeTreeDeep.toString();
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const { context, page, writes, state, problems } = await openBoard(browser, base, structuredClone(tree), { width, height });
+      try {
+        await page.evaluate((src) => { const freezeTreeDeep = eval(`(${src})`); freezeTreeDeep(window.LT41.tree); }, freezeSrc);
+        const frame = await attachTag(page, momentId);
+        const deadline = Date.now() + 15000;
+        while (Date.now() < deadline && writes.length === 0) await page.waitForTimeout(200);
+        assert.ok(writes.length > 0, `${width}: 얼린 객체에서도 태그 저장이 나간다`);
+        await page.waitForTimeout(1500);
+        assert.deepEqual(kwOf(state(), momentId), ['가수:시험'], `${width}: 서버 상태에 태그가 남는다`);
+        // 저장 답을 다시 흘려보낸다 — 순간·트리를 새 객체로 갈아끼우는 길을 얼린 채로 탄다.
+        await page.evaluate((src) => { const freezeTreeDeep = eval(`(${src})`); freezeTreeDeep(window.LT41.tree); }, freezeSrc);
+        let boardFrame = await (await page.$('#view')).contentFrame();
+        await boardFrame.evaluate((mid) => {
+          window.dispatchEvent(new MessageEvent('message', { origin: location.origin, data: { type: 'lt41-tags-saved', momentId: mid, keywords: ['가수:시험', '무대'], ok: true } }));
+        }, momentId);
+        await page.waitForTimeout(800);
+        const shellKw = await page.evaluate((mid) => window.LT41?.tree?.moments?.find(m => m.id === mid)?.keywords ?? [], momentId);
+        assert.deepEqual(shellKw, ['가수:시험', '무대'], `${width}: 저장 답으로 셸 트리가 새 객체로 교체된다`);
+        // 그래프 화면에서도 저장 답을 흘려보내도 오류가 없다.
+        await page.evaluate(() => { location.hash = '#my/graph'; });
+        await page.waitForTimeout(2500);
+        let graphFrame = page.frames().find(f => /track60-graph/.test(f.url()));
+        assert.ok(graphFrame, `${width}: 그래프 프레임이 열린다`);
+        await graphFrame.waitForFunction(() => !!(window.LT41?.tree?.moments?.length || window.parent?.LT41?.tree?.moments?.length), null, { timeout: 20000 });
+        await graphFrame.evaluate((src) => { const freezeTreeDeep = eval(`(${src})`); freezeTreeDeep(window.parent?.LT41?.tree || window.LT41?.tree); }, freezeSrc);
+        await graphFrame.evaluate((mid) => {
+          window.dispatchEvent(new MessageEvent('message', { origin: location.origin, data: { type: 'lt41-tags-saved', momentId: mid, keywords: ['가수:시험', '무대', '직캠'], ok: true } }));
+        }, momentId);
+        await page.waitForTimeout(800);
+        const fatal = problems.filter(p => !/404|503/.test(p));
+        assert.equal(fatal.length, 0, `${width}: 얼린 객체 화면 문제 없음 (${fatal.join(' | ') || '없음'})`);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    server.close();
+  }
+});

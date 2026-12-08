@@ -93,7 +93,7 @@ async function asAdmin(admin, principal) {
   return principal;
 }
 
-export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null }) {
+export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null }) {
   if (!repo || typeof repo.list !== 'function') throw new Error('admin customers repo가 필요합니다');
   if (!feedbackRepo || typeof feedbackRepo.listBySubject !== 'function') throw new Error('feedback repo가 필요합니다');
   if (!admin || typeof admin.roleFor !== 'function') throw new Error('admin roles가 필요합니다');
@@ -104,6 +104,17 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
       await asAdmin(admin, principal);
       const rows = await repo.list({ productId });
       return rows.map(accountRow);
+    },
+
+    // #2246: AI 반응 받기 설정별 회원 수 — 받음은 행이 없는 회원을 포함해 전체에서 뺀다.
+    async aiReactionCounts(principal) {
+      await asAdmin(admin, principal);
+      if (!communityRepo || typeof communityRepo.aiReactionPrefCounts !== 'function') return { on: 0, off: 0 };
+      const counts = await communityRepo.aiReactionPrefCounts({ productId });
+      const all = await repo.list({ productId });
+      const off = Number(counts?.off || 0);
+      const on = Math.max(0, (all?.length || 0) - off);
+      return { on, off };
     },
 
     async recentViews(principal, { limit } = {}) {
@@ -195,6 +206,9 @@ export function createAdminCustomersHandler({ authenticate, service, productId }
     }
     if (path === '/api/admin/customers/views') {
       return { status: 200, body: { ok: true, views: await service.recentViews(principal, { limit: Number(query?.get('limit')) || 20 }) }, headers: NO_STORE };
+    }
+    if (path === '/api/admin/customers/ai-reactions') {
+      return { status: 200, body: { ok: true, ...(await service.aiReactionCounts(principal)) }, headers: NO_STORE };
     }
     const item = path.match(/^\/api\/admin\/customers\/(sub_[A-Za-z0-9_-]{1,128})$/);
     if (item) {

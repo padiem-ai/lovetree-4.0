@@ -106,7 +106,8 @@
       {"file":"tests/v41-media-vertical.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-add.test.mjs","command":"LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행'","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-add.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-shell-dialogs.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FEEDBACK_631_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-shell-dialogs.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FEEDBACK_631_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-tiktok-detail-791.test.mjs","command":"LT_791_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-map-a": [
       {"file":"tests/save-state-1985.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_SAVE_1985_REQUIRE":"'1'"},"retry":[]},
@@ -121,7 +122,8 @@
       {"file":"tests/v41-map-open-book-518.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-map-relations-601.test.mjs","command":"LT_MAP_RELATIONS_REQUIRE=1 node --test --test-concurrency=1 > /tmp/map-relations.log 2>&1 & p2=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-map-theme-flow.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":6,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-network-toolbar-517.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-network-toolbar-517.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-shared-state-map-2290.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":3,"env":{"LT_SHARED_STATE_MAP_2290_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-moments": [
       {"file":"tests/v41-1286-moments.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
@@ -159,6 +161,7 @@
       {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-menu-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_2078_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-ai-reactions-setting-2246.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_AI_REACTIONS_2246_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-bookmark-import-screen.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOKMARK_IMPORT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-header-tabs-mobile.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-logo-home.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]},

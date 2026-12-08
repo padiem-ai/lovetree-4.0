@@ -42,7 +42,7 @@ const NEWS_SOURCES = `
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
    WHERE c.product_id = $1 AND c.status = 'visible'
      AND parent.status IN ('visible','deleted') AND parent.parent_id IS NULL`;
-const NEWS_FILTER = `
+const NEWS_FILTER_BASE = `
   JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
  WHERE n.actor <> $2 AND ${visibleSocialShareSql('n.actor')}
    AND (
@@ -54,7 +54,13 @@ const NEWS_FILTER = `
    )
    AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles tr
                     WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')`;
-const LINE_SQL = `
+// hideAi면 ai_customer가 남긴 것을 빼는 필터(서비스가 prefs를 보고 정한다).
+const NEWS_FILTER_AI = `
+   AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles ar
+                    WHERE ar.product_id = $1 AND ar.subject_id = n.actor AND ar.role = '${ROLE_AI_CUSTOMER}')`;
+const NEWS_FILTER = NEWS_FILTER_BASE;
+function lineSql(hideAi) {
+  return `
 WITH news AS (${NEWS_SOURCES})
 SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        n.kind, n.target_kind, n.share_id, s.tree_id, n.moment_id,
@@ -63,26 +69,29 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        max(n.created_at) AS last_at,
        (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body
   FROM news n
-  ${NEWS_FILTER}
+  ${NEWS_FILTER_BASE}${hideAi ? NEWS_FILTER_AI : ''}
  GROUP BY 1, 2, 3, 4, 5, 6
  ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id
  LIMIT $3`;
-const UNREAD_SQL = `
+}
+function unreadSql(hideAi) {
+  return `
 WITH news AS (${NEWS_SOURCES})
 SELECT count(*)::int AS unread_count
   FROM (SELECT 1
           FROM news n
-          ${NEWS_FILTER}
+          ${NEWS_FILTER_BASE}${hideAi ? NEWS_FILTER_AI : ''}
            AND ($3::timestamptz IS NULL OR n.created_at > $3::timestamptz)
          GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id) lines`;
+}
 
 export function createMyNewsRepo(base, pool) {
   return {
     ...base,
     // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음. 줄마다 count(사람+명예회원, 시험 계정 제외)와
     // aiCount(그중 명예회원 몫), 댓글 줄에는 가장 최근 본문(lastBody)을 함께 내려준다.
-    async listMyNewsLines({productId, subjectId, limit = 50, targets}) {
-      const {rows} = await pool.query(LINE_SQL, [productId, subjectId, limit, JSON.stringify(targets)]);
+    async listMyNewsLines({productId, subjectId, limit = 50, targets, hideAi = false}) {
+      const {rows} = await pool.query(lineSql(hideAi), [productId, subjectId, limit, JSON.stringify(targets)]);
       return rows.map((row) => ({
         id: `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
         day: row.day,
@@ -98,8 +107,8 @@ export function createMyNewsRepo(base, pool) {
       }));
     },
     // 안 읽은 줄 수 — 마지막 읽은 시각 이후에 새로 생긴 일이 있는 줄의 수(after 가 없으면 전부).
-    async unreadNewsCount({productId, subjectId, after = null, targets}) {
-      const {rows} = await pool.query(UNREAD_SQL, [productId, subjectId, after, JSON.stringify(targets)]);
+    async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false}) {
+      const {rows} = await pool.query(unreadSql(hideAi), [productId, subjectId, after, JSON.stringify(targets)]);
       return Number(rows[0]?.unread_count || 0);
     },
     // 읽음 표시 — 계정당 한 줄(표 PK). 시각은 뒤로 가지 않는다(두 창을 동시에 열어도 안전).
