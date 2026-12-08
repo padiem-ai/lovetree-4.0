@@ -1,10 +1,8 @@
-// #2318 보충: 순환 단계 시간(4초), 화면 밖 멈춤, 마우스·포커스 멈춤, reduced-motion, 첫 진입 CLS를 잰다.
+// #2318 보충 후속: 단계 시간 누적 오차, 화면 밖 멈춤, reduced-motion, 점 2개 미만 건너뜀을 잡는 시험.
 // LT_CYCLE_2318_REQUIRE=1일 때 브라우저 실측을 실행한다(건너뜀=실패 — CI 화면 잡 규칙과 같다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
-import {mkdir} from 'node:fs/promises';
-import {join} from 'node:path';
 import {createTree, addMoment} from '../src/domain.js';
 import {closeAll} from './helpers/close-all.mjs';
 import {startVisitWorld} from './helpers/visit-world-1929.mjs';
@@ -16,13 +14,17 @@ const stamp = '2026-11-20T00:00:00.000Z';
 const notes = ['공연장 불빛이 천천히 켜졌어요', '같이 부른 첫 소절을 기억해요', '조명이 바뀌던 순간이 남았어요', '기다린 만큼 반가웠어요', '밤공기가 오래 기억났어요', '다음 무대를 기다려요'];
 const emotions = ['설렘', '기쁨', '감동', '여운', '그리움', '편안함'];
 
-function publicTree(title, number) {
+function publicTree(title, number, xy) {
   const input = i => ({subject: '한 팬의 무대 기록', title: '무대 순간 ' + (i + 1), date: '2026-11-20', note: notes[i], emotion: emotions[i], url: 'https://youtu.be/' + String(3000 + number * 10 + i).padStart(11, '0')});
   let tree = createTree(input(0), stamp);
   for (let i = 1; i < 6; i++) tree = addMoment(tree, input(i), tree.moments.at(-1).id, stamp);
-  const xy = [[10, 35], [23, 10], [40, 26], [55, 48], [76, 33], [100, 78]];
-  return {...tree, title, coverMode: 'moment', coverMomentId: tree.moments[0].id, moments: tree.moments.map((m, i) => ({...m, x: xy[i][0], y: xy[i][1]}))};
+  return {...tree, title, coverMode: 'moment', coverMomentId: tree.moments[0].id, moments: tree.moments.map((m, i) => {
+    const p = xy ? xy[i] : null;
+    if (!p) { const {x, y, ...rest} = m; return rest; }
+    return {...m, x: p[0], y: p[1]};
+  })};
 }
+const XY = [[10, 35], [23, 10], [40, 26], [55, 48], [76, 33], [100, 78]];
 function poster(url) {
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270"><rect width="480" height="270" fill="#31234f"/></svg>';
 }
@@ -37,13 +39,17 @@ const viewOf = async (page, title) => {
   return await slot.count() ? await slot.getAttribute('data-cycle-view') : null;
 };
 
-test('#2318 순환: 단계마다 4초, 화면 밖·마우스·포커스에서 멈춤, reduced-motion에서 돌지 않음, CLS 0.01 이하', {
+test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖·마우스 멈춤, reduced-motion 없음, 점 2개 미만 건너뜀, CLS', {
   skip: !REQUIRE && !available,
   timeout: 300000
 }, async () => {
   assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
-  const title = '순환 확인 트리';
-  const world = await startVisitWorld({ownerShelf: [{tree: publicTree(title, 0), visibility: 'public'}]});
+  const withXY = '순환 확인 트리', onePoint = '점 하나 트리', noXY = '좌표 없는 트리';
+  const world = await startVisitWorld({ownerShelf: [
+    {tree: publicTree(withXY, 0, XY), visibility: 'public'},
+    {tree: publicTree(onePoint, 1, [[10, 35], null, null, null, null, null]), visibility: 'public'},
+    {tree: publicTree(noXY, 2, null), visibility: 'public'}
+  ]});
   let browser;
   try {
     browser = await chromium.launch({headless: true});
@@ -63,15 +69,24 @@ test('#2318 순환: 단계마다 4초, 화면 밖·마우스·포커스에서 �
         page.on('pageerror', e => errors.push(e.message.slice(0, 120)));
         await page.goto(world.origin + '/v41/#explore');
         await page.locator('.community-discover-cycle').first().waitFor({timeout: 30000});
-        const slot = cardOf(page, title).locator('.community-discover-cycle');
-        const views = await slot.getAttribute('data-cycle-views');
-        assert.equal(views, 'tree,board,map', width + 'px ' + theme + ': 단계 순서 ' + views);
-        // 단계마다 4초(±100ms, 가짜 시계)
+        const slot = cardOf(page, withXY).locator('.community-discover-cycle');
+        assert.equal(await slot.getAttribute('data-cycle-views'), 'tree,board,map', width + 'px ' + theme + ': 단계 순서');
+        // 단계마다 4초(±100ms) — 전환 처리에 일부러 시간을 벌어 누적 오차를 만든다.
+        // (전환마다 새로 4000ms를 더하면 이 벌어진 시간이 쌓여 뒤 단계가 밀린다.)
+        await page.evaluate(() => {
+          const orig = performance.now.bind(performance);
+          window.__slowNow = orig;
+          window.__busyUntil = 0;
+          const busy = () => { const end = performance.now() + 120; while (performance.now() < end) { /* 전환 처리 흉내 */ } };
+          window.__busy = busy;
+        });
         const marks = [];
         let last = await slot.getAttribute('data-cycle-view');
         marks.push({view: last, at: 0});
         for (let s = 0; s < 12; s++) {
+          // 전환이 일어날 시각에 맞춰 무거운 처리를 흉내 낸다(4초 경계마다).
           await page.clock.fastForward(1000);
+          if ((s + 1) % 4 === 0) await page.evaluate(() => window.__busy && window.__busy());
           const v = await slot.getAttribute('data-cycle-view');
           if (v !== last) { marks.push({view: v, at: (s + 1) * 1000}); last = v; }
         }
@@ -81,28 +96,27 @@ test('#2318 순환: 단계마다 4초, 화면 밖·마우스·포커스에서 �
           const gap = marks[i].at - marks[i - 1].at;
           assert.ok(Math.abs(gap - 4000) <= 100, width + 'px ' + theme + ': ' + marks[i - 1].view + '→' + marks[i].view + ' ' + gap + 'ms는 4000ms ±100ms여야 한다');
         }
-        // 첫 진입 CLS
         const cls = await page.evaluate(() => (window.cycleShifts || []).reduce((a, b) => a + b, 0));
         console.log('CLS w=' + width + ' theme=' + theme + ' ' + cls);
         assert.ok(cls <= 0.01, width + 'px ' + theme + ': 첫 진입 CLS ' + cls + '는 0.01 이하여야 한다');
+        // 점 2개 미만이면 지도를 건너뜀
+        assert.equal(await cardOf(page, onePoint).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board', width + 'px ' + theme + ': 점 하나는 지도를 건너뛴다');
+        assert.equal(await cardOf(page, noXY).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board', width + 'px ' + theme + ': 점 0개는 지도를 건너뛴다');
         assert.deepEqual(errors.filter(e => !/localStorage/.test(e)), []);
-        // 화면 밖이면 멈춤: 카드가 화면 밖에 있도록 패널을 내린다.
-        // (clock 아래에서는 IntersectionObserver가 실제 스크롤 프레임 뒤에 갱신되므로 짧게 기다린다.)
-        // 카드 한 장뿐인 시험 자료에서는 scrollTop만으로는 밖으로 나가므로 카드 자체를 아래로 민다.
+        // 화면 밖이면 멈춤
         await page.clock.resume();
-        const before = await viewOf(page, title);
+        const before = await viewOf(page, withXY);
         await page.evaluate(() => {
           const panel = document.querySelector('#community-panel');
-          const list = document.querySelector('#community-list') || panel;
+          const list = document.querySelector('#community-list');
           if (list) list.style.paddingBottom = '4000px';
           if (panel) panel.scrollTop = 3000;
         });
         await page.waitForTimeout(800);
         await page.clock.fastForward(5000);
-        const outside = await viewOf(page, title).catch(() => null);
+        const outside = await viewOf(page, withXY).catch(() => null);
         console.log('OUTSIDE w=' + width + ' theme=' + theme + ' before=' + before + ' outside=' + outside);
         assert.equal(outside, before, width + 'px ' + theme + ': 화면 밖이면 단계가 바뀌지 않아야 한다');
-        // 다시 들어오면 이어서 돈다
         await page.clock.resume();
         await page.evaluate(() => {
           const panel = document.querySelector('#community-panel');
@@ -111,27 +125,25 @@ test('#2318 순환: 단계마다 4초, 화면 밖·마우스·포커스에서 �
           if (panel) panel.scrollTop = 0;
         });
         await page.waitForTimeout(800);
-        const resumedAt = Date.now();
         let resumed = null;
         for (let i = 0; i < 20 && !resumed; i++) {
           await page.clock.fastForward(500);
-          const v = await viewOf(page, title);
+          const v = await viewOf(page, withXY);
           if (v && v !== before) resumed = v;
         }
         console.log('RESUME w=' + width + ' theme=' + theme + ' resumed=' + resumed);
         assert.ok(resumed && resumed !== before, width + 'px ' + theme + ': 다시 들어오면 이어서 돌아야 한다');
-        // 마우스 올림·포커스 중 멈춤
+        // 마우스 올림 중 멈춤
         await page.clock.resume();
-        await cardOf(page, title).hover().catch(() => {});
+        await cardOf(page, withXY).hover().catch(() => {});
         await page.waitForTimeout(500);
-        const heldView = await viewOf(page, title);
+        const heldView = await viewOf(page, withXY);
         await page.clock.fastForward(5000);
-        const heldAfter = await viewOf(page, title);
+        const heldAfter = await viewOf(page, withXY);
         assert.equal(heldAfter, heldView, width + 'px ' + theme + ': 마우스 올림 중에는 단계가 바뀌지 않아야 한다');
         assert.deepEqual(errors.filter(e => !/localStorage/.test(e)), []);
       } finally { await ctx.close(); }
     }
-    // reduced-motion에서는 돌지 않는다
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
       try {

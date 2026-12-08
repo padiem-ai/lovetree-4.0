@@ -119,10 +119,14 @@ async function checkPreview(page,art,view,width){
   }));
   assert.ok(visible.every(item=>item.loaded&&item.filter==='none'&&item.pictureBottom<=item.captionTop+0.5),'사진과 글이 겹치거나 흐려지지 않는다');
   if(view==='shelf'){
-    // 서재 미리보기는 최대 네 개만 보인다 — 보이는 네 개의 제목이 공개 트리 제목 중 일부인지 본다.
+    // #2318 보충: 서재 제목은 규칙으로 계산한 것과 정확히 같아야 한다(순서 포함).
+    // 규칙: 서버 둘러보기 후보를 최신순(createdAt 내림차순, 동률이면 shareId 내림차순)으로 정렬해
+    // (server/testing/memory-community-repo.js:8·109) 소개 켜짐·순간 3개 이상인 것 중 앞에서 네 개를 고른다
+    // (server/community-service.js:436-440, DISCOVER_SHELF_LIMIT=4).
+    // 시험 자료는 시작 시각이 이제 순서로 들어간 것부터 차례로 심어지므로 마지막에 심은 것부터 네 개다.
     const shelfTitles=await art.locator('.community-mini-book-title').allTextContents();
-    assert.equal(shelfTitles.length,4,'서재 미리보기는 네 개만 보인다');
-    assert.ok(shelfTitles.every(t=>[...names,'좌표 없는 트리','메모만 있는 트리'].includes(t)),'서재 제목이 공개 트리 제목이다: '+shelfTitles.join(','));
+    const expectedShelf=['메모만 있는 트리','좌표 없는 트리',names[3],names[2]];
+    assert.deepEqual(shelfTitles,expectedShelf,'서재 제목이 규칙으로 계산한 네 개와 순서까지 같아야 한다: '+shelfTitles.join(','));
     assert.equal(await page.getByText(privateTitle,{exact:true}).count(),0,'서재에 비공개 트리 이름이 나오지 않는다');
     assert.ok(visible[0].x<visible[1].x);
     assert.equal(visible[0].y===visible[2].y,width===1440);
