@@ -1308,7 +1308,8 @@ for (const width of [390, 1440]) {
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
       const restoreSeen = page.waitForRequest(r => r.url().includes('/api/account/restore'), { timeout: 8000 }).catch(() => null);
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent.includes('탈퇴 대기 중이에요'), null, { timeout: 8000 });
+      await page.waitForTimeout(2000);
       await page.click('#account-restore');
       await restoreSeen;
       await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
