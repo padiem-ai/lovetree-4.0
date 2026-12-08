@@ -319,7 +319,7 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 /* #2238 −/+ 보임: 머리 도구 줄의 '전체 보기' 옆에 늘 보인다(판 안의 .toolbar는 고급 모드에서만 보여 기본에서 숨었다).
    보이는 모양은 공통 도구 단추(36px, 둥근 pill)와 같고, 누르는 영역만 44×44로 넓힌다. 좁은 화면에서 넘치면 묶음째 ⋯ 메뉴로 간다. */
 .zoomGroup{display:flex;align-items:center;gap:4px;min-width:0}
-.lt-screen-toolbar .zoomGroup>button::before{content:'';position:absolute;left:0;right:0;top:-9px;bottom:0}
+.lt-screen-toolbar .zoomGroup>button::before{content:'';position:absolute;left:0;right:0;top:-9px;bottom:-9px}
 .zoomGroup .tool{width:36px;min-width:36px;padding:0;font-size:16px;background:var(--lt-glass-strong);border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);color:var(--lt-pearl)}
 .zoomGroup .zoomLabel{min-width:44px;text-align:center;line-height:36px;font-size:13px;color:var(--lt-pearl)}
 .zoomGroup #minusBtn::after,.zoomGroup #plusBtn::after{inset:-4px}
