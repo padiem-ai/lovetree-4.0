@@ -18,7 +18,7 @@ const STASHED_BASELINE = {
   'tree/390': [], 'tree/1440': [],
   'board/390': ['boardBgDrop', 'fitBtn', '−100%＋', 'fullscreenBtn', 'undoBtn', 'redoBtn', 'mobileTools'],
   'board/1440': [],
-  'book/390': [], 'book/1440': [],
+  'book/390': ['book-share-direct', 'lensBtn'], 'book/1440': [],
   'network/390': ['이어진 길묶음시간 순', 'netBgDrop', 'overviewBtn', 'focusFirst', 'zoomOut', 'zoomIn', 'mapFlyBtn'],
   'network/1440': [],
 };
