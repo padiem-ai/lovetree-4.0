@@ -415,3 +415,18 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
  html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::after{inset:-6px -4px -6px -6px}
  html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-more::after{inset:-6px -6px -6px -4px}
 }
+
+/* #2362: 보이는 36px는 그대로 두고 누름 영역만 위아래·옆으로 넓힌다. 위·아래 5px씩 더해
+   위쪽 9px·아래쪽 5px를 확보한다 — 도구 묶음의 위쪽 여유(9px)와 같은 자리라 줄 높이는 그대로다.
+   옆 단추와는 가운데에서 나누므로 누름 영역끼리 겹치지 않는다. 접기 판정은 보이는 폭만 쓰므로 접힌 개수는 그대로다. */
+.lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-left)>button:not(.lt-toolbar-tree-choice)::before,
+.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch,.bgDrop)>button::before,
+.lt-screen-toolbar .lt-toolbar-more::before{top:-9px;bottom:-5px}
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-switch,.boardModeSwitch)>button::before{top:-9px;bottom:-5px}
+/* 책 전환은 위쪽만 넓히던 규칙(#1526)이 있어 아래쪽까지 같은 자리에서 넓힌다. */
+html[data-v41-screen=book] .lt-screen-toolbar .lt-toolbar-tools #book-display-inline>button::before{top:-9px;bottom:-5px}
+/* 묶음 테두리가 아래 투명 여백을 자르지 않게 아래쪽 여유를 둔다(보이는 모양은 그대로). */
+.lt-screen-toolbar .lt-toolbar-tools{padding-bottom:5px;margin-bottom:-5px;overflow:visible}
+.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch){overflow:clip;overflow-clip-margin:9px 4px 5px}
+/* 트리 확대·축소는 보이는 36px 폭에서 가운데 44px로 넓힌다(이웃과 겹치지 않게 가운데에서 나눈다). */
+html[data-v41-screen=tree] .lt-toolbar-tools :is(#zoomOut,#zoomIn)::after{top:-9px;bottom:-5px}
