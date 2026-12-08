@@ -3621,8 +3621,8 @@ test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보
           return [...boxesOf('.card.video,.recent-card,.recent-media')].reduce((n, z) => n + hit(guide, z), 0);
         });
         assert.equal(overlap, 0, tag + ': 영상 카드와 겹치지 않는다');
-        // 사진(1440·390 × 밤·정원 중 대표 조합).
-        if ((width === 1440 && theme === 'night') || (width === 390 && theme === 'garden')) {
+        // 사진 4장: 1440·390 × 밤·정원(카드가 보이는 '순간 2개' 계정).
+        if (c.label === '순간 2개') {
           const dir = process.env.LT_2372_QA_DIR;
           if (dir) {
             const { mkdirSync } = await import('node:fs'); const { join } = await import('node:path');
