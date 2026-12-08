@@ -52,6 +52,7 @@ const measureDoc = () => {
     };
     const cx = (r.left + r.right) / 2;
     buttons.push({
+      inGroup: !!el.closest('.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch,.bgDrop'),
       id: el.id || '', label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20), where,
       visual: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
       hit: [Math.round((r.width + right - left) * 10) / 10, Math.round((r.height + bottom - top) * 10) / 10],
