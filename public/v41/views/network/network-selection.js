@@ -58,10 +58,9 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       groups.addEventListener('keydown', e => {
         if (e.key === 'Escape') { close(); more.focus(); }
       });
-      r.insertBefore(more, chips[0]);
-      r.insertBefore(groups, chips[0]);
+      r.appendChild(more);
+      r.appendChild(groups);
       for (const chip of chips) {
-        groups.append(chip);
         chip.addEventListener('click', () => {
           close();
           if (more.getClientRects().length) more.focus();
@@ -73,9 +72,42 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
   }
   // #2241: 아래 줄에는 묶음 단추만 남는다. 단추가 하나도 없으면(시간 순·작은 그물형·꼬리표 없는 묶음) 빈 알약 판이 남지 않게 줄째 접는다.
   // 전체 맞춤은 위 도구 줄의 ⤢(좁은 화면은 … 메뉴) 한 곳이 맡는다.
+  // #2290: 아래 줄에는 들어가는 단추까지만 보인다. 넘치는 단추만 … 메뉴로 접고, … 단추를 쓰지 않는 화면에서는 전부 줄에 둔다.
+  function fitRibbon() {
+    const rib = $('mobileRibbon');
+    if (!rib) return;
+    const more = rib.querySelector('.ribbon-more'), groups = rib.querySelector('.ribbon-groups');
+    const chips = [...rib.querySelectorAll('button[data-i]')];
+    if (!more || !groups || !chips.length) return;
+    if (getComputedStyle(more).display === 'none') {
+      chips.forEach(ch => rib.insertBefore(ch, more));
+      more.hidden = true;
+      groups.classList.remove('is-open');
+      more.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    chips.forEach(ch => rib.insertBefore(ch, more));
+    const cs = getComputedStyle(rib);
+    const avail = rib.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+    const gap = parseFloat(cs.columnGap || cs.gap) || 4;
+    const moreW = more.offsetWidth || 44;
+    let used = 0, visible = 0;
+    for (let i = 0; i < chips.length; i++) {
+      const need = chips[i].offsetWidth + (visible ? gap : 0);
+      const reserve = i < chips.length - 1 ? moreW + gap : 0;
+      if (used + need + reserve <= avail) { used += need; visible++; } else break;
+    }
+    chips.slice(visible).forEach(ch => groups.appendChild(ch));
+    more.hidden = visible >= chips.length;
+    if (!groups.querySelector('button')) { groups.classList.remove('is-open'); more.setAttribute('aria-expanded', 'false'); }
+  }
   function syncRibbonFit() {
     const rib = $('mobileRibbon');
-    if (rib) rib.hidden = !rib.querySelector('button');
+    if (!rib) return;
+    if (rib.querySelector('button[data-i]')) { rib.hidden = false; fitRibbon(); }
+    const more = rib.querySelector('.ribbon-more');
+    const hasVisible = !!rib.querySelector(':scope > button[data-i]') || (!!more && !more.hidden && getComputedStyle(more).display !== 'none');
+    rib.hidden = !hasVisible;
   }
   function syncRibbon() {
     document
