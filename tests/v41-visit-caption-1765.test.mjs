@@ -1242,6 +1242,7 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
 async function openVisit2347(page, base, view = 'book') {
   await page.goto(`${base}/v41/#visit/${SHARE2347}/${view}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.LT41?.visitReadOnly === true && !!document.querySelector('#lt-visitor-heart') && !!document.querySelector('#lt-visitor-social'), null, { timeout: 25000 });
+  await visitWindowReady(page);
 }
 
 
