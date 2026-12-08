@@ -18,7 +18,7 @@ function cleanText(value, max) {
   return text ? text.slice(0, max) : '';
 }
 
-/** 제목·채널로 기존 꼬리표에서 후보를 좁힌다(가수·노래·무대만, 최대 50개). */
+/** 제목·채널로 기존 태그에서 후보를 좁힌다(가수·노래·무대만, 최대 50개). */
 export function scoutTagCandidateList({ title = '', channel = '', knownTags = [] } = {}) {
   const text = [cleanText(title, 300), cleanText(channel, 120)].filter(Boolean).join(' ');
   const proposals = text ? suggestTagsFromTitle(text, { knownTags }).proposals : [];
@@ -73,26 +73,36 @@ export function sanitizeScoutDraft(raw, candidates) {
 
 const emptyDraft = (status) => ({ title: '', tags: [], new_tag_suggestions: [], emotions: [], status });
 
-/** 공용 창구를 부른다. 주소·키가 없거나 8초가 넘으면 unavailable이다. */
+/**
+ * 공용 창구를 부른다. 주소·키가 없으면 unavailable, 답이 제한 시간 안에 오지 않으면 timeout이다.
+ * 응답 status는 ok·partial·unavailable만 계약으로 받고 그 밖의 값은 unavailable로 본다.
+ */
 export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl = (...a) => fetch(...a), payload }) {
   if (!url || !key) return emptyDraft('unavailable');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs));
   try {
     const res = await fetchImpl(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      headers: {
+        'content-type': 'application/json',
+        'x-padiem-app-id': 'lovetree',
+        'x-padiem-app-key': String(key)
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
       redirect: 'error'
     });
     if (!res?.ok) return emptyDraft('unavailable');
     let data;
-    try { data = await res.json(); } catch { return emptyDraft('unavailable'); }
-    if (!data || typeof data !== 'object') return emptyDraft('unavailable');
+    try { data = await res.json(); } catch { return emptyDraft(timedOut ? 'timeout' : 'unavailable'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return emptyDraft('unavailable');
+    if (!['ok', 'partial', 'unavailable'].includes(data.status)) return emptyDraft('unavailable');
+    if (data.status === 'unavailable') return emptyDraft('unavailable');
     return sanitizeScoutDraft(data, payload.tag_candidates);
   } catch {
-    return emptyDraft('unavailable');
+    return emptyDraft(timedOut ? 'timeout' : 'unavailable');
   } finally {
     clearTimeout(timer);
   }

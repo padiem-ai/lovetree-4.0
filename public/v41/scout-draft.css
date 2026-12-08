@@ -28,6 +28,13 @@
   overscroll-behavior:contain;padding:2px 4px 12px;
 }
 #scout-panel .scout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;min-width:0}
+/* #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보이게 — DOM 순서는 그대로 두고 그리드 순서만 올린다. */
+#scout-panel .scout-fields>.scout-wide{order:1}
+#scout-panel .scout-fields>#scout-tree{order:2}
+#scout-panel .scout-fields>#scout-connect{order:3}
+#scout-panel .scout-fields>.scout-pair{order:4}
+#scout-panel .scout-fields>#scout-first-line{order:5}
+#scout-panel .scout-fields>#scout-note{order:6}
 #scout-panel .scout-wide{grid-column:1/-1}
 #scout-panel .scout-fields>label,#scout-panel .scout-pair>label{
   display:flex;flex-direction:column;gap:4px;min-width:0;

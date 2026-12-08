@@ -26,8 +26,9 @@ export function createScoutDraft(deps){
   };
   let revision=0,metaTitle='',metaVideoId='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
-  // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·꼬리표·감정·트리를 각각 기억한다.
+  // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
   let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
+  let aiDraftStatus='unavailable';
   let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
   function trees(){return deps.listTrees?.()||[]}
@@ -92,13 +93,21 @@ export function createScoutDraft(deps){
     paintSuggestions();
   }
 
-  // #2335: AI 초안 적용 — 사용자가 고친 칸(touched)은 덮지 않는다. 새 꼬리표는 따로 보이고 눌러야 붙는다.
+  // #2335: AI 초안 적용 — 사용자가 고친 칸(touched)은 덮지 않는다. 새 태그는 따로 보이고 눌러야 붙는다.
   function applyAiDraft(answer){
     aiDraft=answer;
+    aiDraftStatus=answer.status||'unavailable';
     const row=$('scout-ai-row'),statusEl=$('scout-ai-status'),tagsEl=$('scout-ai-tags'),emotionsEl=$('scout-ai-emotions');
     const newWrap=$('scout-new-tags-wrap'),newEl=$('scout-new-tags');
+    const notice=$('scout-ai-notice');
     if(!row)return;
-    if(answer.status==='unavailable'){row.hidden=true;if(statusEl)statusEl.textContent='';return;}
+    if(answer.status==='unavailable'||answer.status==='timeout'){
+      row.hidden=true;
+      if(statusEl)statusEl.textContent='';
+      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
+      return;
+    }
+    if(notice){notice.hidden=true;notice.textContent='';}
     row.hidden=false;
     if(statusEl)statusEl.textContent=answer.status==='partial'?'일부만 제안했어요. 직접 다듬어 담을 수 있어요.':'초안을 제안했어요. 확인해 주세요.';
     if(answer.title&&!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle||fields.title.value===aiAutoTitle)){
@@ -155,8 +164,25 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'||parsed.kind!=='youtube')return;
     const allTrees=trees();
     const knownTags=[...new Set(allTrees.flatMap(t=>(t.moments||[]).flatMap(m=>Array.isArray(m.keywords)?m.keywords:[])))];
-    const answer=await fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees},fetchImpl);
+    // 트리 이름은 창구에 넣지 않는다 — 영상 제목·채널·태그 후보만 보낸다.
+    const pending=fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees},fetchImpl);
+    let timeoutTimer=null;
+    const timedOut=new Promise(resolve=>{timeoutTimer=setTimeout(()=>resolve({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'timeout'}),8000);});
+    const answer=await Promise.race([pending,timedOut]);
+    clearTimeout(timeoutTimer);
     if(token!==revision||!$('scout-panel')?.open)return;
+    if(answer.status==='timeout'){
+      aiDraftStatus='timeout';
+      const notice=$('scout-ai-notice');
+      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
+      const row=$('scout-ai-row');if(row)row.hidden=true;
+      // 늦게 온 답은 아직 손대지 않은 칸만 채운다(같은 규칙으로 다시 적용).
+      pending.then(late=>{
+        if(token!==revision||!$('scout-panel')?.open)return;
+        if(late.status==='ok'||late.status==='partial')applyAiDraft(late);
+      }).catch(()=>{});
+      return;
+    }
     applyAiDraft(answer);
   }
 
@@ -187,8 +213,9 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
     const token=++revision;
     metaTitle='';metaVideoId='';
-    aiDraft=null;touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
+    aiDraft=null;aiDraftStatus='unavailable';touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
     const aiRow=$('scout-ai-row');if(aiRow)aiRow.hidden=true;
+    const aiNotice=$('scout-ai-notice');if(aiNotice){aiNotice.hidden=true;aiNotice.textContent='';}
     fields.url.value=parsed.value;fields.title.value=titleHint||'';
     autoTitle=fields.title.value;autoTags=scoutTagCandidates(autoTitle,trees()).join('\n');
     fields.tags.value=autoTags;
@@ -233,7 +260,7 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'){fields.error.textContent='영상 링크 주소를 확인해 주세요.';fields.url.focus();return false;}
     const tags=scoutKeywordsFromText(fields.tags.value);
     if(tags.dropped.length){
-      fields.error.textContent='꼬리표는 한 줄에 하나씩, 24자 이내로 적어 주세요. 중복도 확인해 주세요.';
+      fields.error.textContent='태그는 한 줄에 하나씩, 24자 이내로 적어 주세요. 중복도 확인해 주세요.';
       fields.tags.focus();return false;
     }
     const current=member.state();
@@ -250,6 +277,14 @@ export function createScoutDraft(deps){
       relation:picked&&fields.mode.value==='next'?picked.reason:'',
       ...(parsed.videoId===metaVideoId&&metaTitle?{mediaMetadata:{title:metaTitle}}:{})
     };
+    // #823 후속: 초안 상태에서 사용자가 고친 칸 이름과 초안 상태 — 글 내용은 넣지 않고 이름만 기록한다.
+    const editedFields=[];
+    if(touched.title)editedFields.push('title');
+    if(touched.tags)editedFields.push('tags');
+    if(touched.emotion)editedFields.push('emotion');
+    if(touched.tree===true||treeChosenByUser)editedFields.push('tree');
+    const draftStatus=['ok','partial','unavailable','timeout'].includes(aiDraftStatus)?aiDraftStatus:'unavailable';
+    const draftRecord={editedFields,draftStatus};
     try {
       // Validate the complete draft before any member write.
       validateMomentInput(raw);
@@ -266,11 +301,11 @@ export function createScoutDraft(deps){
         }
         if(tags.tags.length){
           const tagResult=deps.saveTags?.({treeId:result.treeId,momentId:result.momentId,keywords:tags.tags,quiet:true});
-          if(tagResult?.ok!==true)throw new Error('순간은 담았지만 꼬리표를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
+          if(tagResult?.ok!==true)throw new Error('순간은 담았지만 태그를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
         }
       }finally{deps.holdPanel?.('scout-panel',false);}
-      // #2335: 저장할 때 어느 칸을 고쳤는지 기록 자리만 둔다(보내는 건 다음 단계).
-      try{globalThis.localStorage?.setItem('lt41.scoutEdits.2335',JSON.stringify({title:touched.title,tags:touched.tags,emotion:touched.emotion,tree:touched.tree===true||treeChosenByUser,status:aiDraft?.status||'unavailable',at:new Date().toISOString()}));}catch{/* 기록 자리일 뿐 저장 실패면 무시 */}
+      // #823 후속: 고친 칸 이름과 초안 상태를 순간 메타에 남긴다(본문과 별도 칸). 실패하면 무시한다.
+      try{deps.recordScoutDraft?.({treeId:result.treeId,momentId:result.momentId,...draftRecord});}catch{/* 기록 실패는 저장을 막지 않는다 */}
       ++revision;
       deps.requestClose?.('scout-panel');
       deps.notify?.('확인한 내용으로 담았어요.');

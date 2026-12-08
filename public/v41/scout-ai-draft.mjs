@@ -2,17 +2,22 @@
 import { EMOTIONS } from './domain.mjs';
 import { scoutTagCandidates } from './scout-draft.mjs';
 
-export async function fetchScoutAiDraft({ video, knownTags = [], trees = [] }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+export async function fetchScoutAiDraft({ video, knownTags = [], trees = [], timeoutMs = 8000 }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs)) : null;
   try {
     const res = await fetchImpl('/api/scout/draft', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ video, known_tags: knownTags, locale: 'ko' })
+      body: JSON.stringify({ video, known_tags: knownTags, locale: 'ko' }),
+      ...(controller ? { signal: controller.signal } : {})
     });
-    if (!res?.ok) return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'unavailable' };
+    if (!res?.ok) return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: timedOut ? 'timeout' : 'unavailable' };
     const data = await res.json();
-    const status = ['ok', 'partial', 'unavailable'].includes(data?.status) ? data.status : 'unavailable';
-    // 후보 밖 꼬리표는 화면에 내지 않는다 — 제목·채널로 좁힌 후보와 대조한다(서버 검사가 먼저지만 이중으로 막는다).
+    const status = ['ok', 'partial', 'unavailable', 'timeout'].includes(data?.status) ? data.status : 'unavailable';
+    if (status === 'unavailable' || status === 'timeout') return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status };
+    // 후보 밖 태그는 화면에 내지 않는다 — 제목·채널로 좁힌 후보와 대조한다(서버 검사가 먼저지만 이중으로 막는다).
     const allowed = new Set(scoutTagCandidates([video?.title, video?.channel].filter(Boolean).join(' '), trees));
     const rawTags = Array.isArray(data?.tags) ? data.tags.filter(t => typeof t === 'string') : [];
     const tags = allowed.size ? rawTags.filter(t => allowed.has(t)) : rawTags;
@@ -25,6 +30,8 @@ export async function fetchScoutAiDraft({ video, knownTags = [], trees = [] }, f
       status: (tags.length !== rawTags.length || emotions.length !== (Array.isArray(data?.emotions) ? data.emotions.length : 0)) && status === 'ok' ? 'partial' : status
     };
   } catch {
-    return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'unavailable' };
+    return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: timedOut ? 'timeout' : 'unavailable' };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

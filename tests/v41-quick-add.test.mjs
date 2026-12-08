@@ -947,6 +947,53 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
   });
 });
 
+// #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).
+const REQUIRE823 = process.env.LT_823_REQUIRE === '1';
+test('#823 트리 칸은 처음 열 때 스크롤 없이 보인다(390·1440 밤·정원)', {skip:skip952||(REQUIRE823?undefined:'LT_823_REQUIRE=1 에서만 실행'),timeout:240000},async()=>{
+  for(const [width,height] of [[390,844],[1440,900]]){
+    for(const theme of ['night','garden']){
+      await withScoutBrowser({width,height,theme},async({page,state,errors})=>{
+        await openScoutForTest(page);
+        const boxes=await page.evaluate(()=>{
+          const panel=document.getElementById('scout-panel');
+          const scroller=panel.querySelector('.scout-scroll');
+          const footer=panel.querySelector('.scout-actions');
+          const rectOf=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height};};
+          const scrollRect=scroller.getBoundingClientRect();
+          const footerRect=footer.getBoundingClientRect();
+          const all={};
+          for(const sel of ['#scout-url','#scout-title-input','#scout-tags','#scout-start','#scout-end','#scout-emotion','#scout-date','#scout-tree','#scout-connect','#scout-note']){
+            const el=document.querySelector(sel);
+            const label=el?.closest('label');
+            all[sel]=label?rectOf(label):(el?rectOf(el):null);
+          }
+          // 스크롤 끝에서 마지막 칸이 고정 줄에 가리지 않는지
+          scroller.scrollTop=scroller.scrollHeight;
+          const noteEnd=rectOf(document.querySelector('#scout-note').closest('label'));
+          const scrollEndTop=scroller.getBoundingClientRect().top;
+          scroller.scrollTop=0;
+          const treeBox=all['#scout-tree'];
+          return {
+            scrollTop:scrollRect.top, scrollBottom:scrollRect.bottom,
+            footerTop:footerRect.top, footerBottom:footerRect.bottom,
+            tree:treeBox, all, noteEnd, noteEndTop:scrollEndTop,
+            scrollerScrollTop:scroller.scrollTop,
+          };
+        });
+        const label=width+'×'+height+' '+theme;
+        assert.ok(boxes.tree.bottom<=boxes.footerTop+1, label+' 스크롤 0에서 트리 아래끝이 고정 줄 윗끝 아래에 있음: '+JSON.stringify(boxes.tree)+' footerTop='+boxes.footerTop);
+        assert.ok(boxes.tree.top>=boxes.scrollTop-1, label+' 트리 윗끝이 스크롤 영역 윗끝 아래에 있음: top='+boxes.tree.top+' scrollTop='+boxes.scrollTop);
+        assert.ok(boxes.noteEnd.bottom<=boxes.footerTop+1, label+' 스크롤 끝에서 마지막 칸이 고정 줄에 가리지 않음: '+JSON.stringify(boxes.noteEnd)+' footerTop='+boxes.footerTop);
+        assert.ok(boxes.all['#scout-tree'] && boxes.all['#scout-connect'], label+' 트리·연결 칸 상자 '+JSON.stringify({tree:boxes.all['#scout-tree'],connect:boxes.all['#scout-connect']}));
+        if(width===1440){
+          assert.ok(Math.abs(boxes.all['#scout-tree'].top-boxes.all['#scout-connect'].top)<=1, label+' 넓은 화면에서 트리·연결이 나란히 있음');
+        }
+        assert.deepEqual(errors,[]);
+      });
+    }
+  }
+});
+
 test('#823 초안 390×844·1440×900 밤·정원: 버튼 44px·겹침·잘림, 캡처', {skip:skip952||undefined},async()=>{
   for(const [width,height] of [[390,844],[1440,900]]){
     for(const theme of ['night','garden']){

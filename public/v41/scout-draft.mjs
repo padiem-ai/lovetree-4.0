@@ -11,15 +11,22 @@ const savedTags=moment=>Array.isArray(moment?.keywords)?moment.keywords:[];
 const allTags=trees=>[...new Set(trees.flatMap(tree=>momentsOf(tree).flatMap(savedTags)))];
 const recentOf=tree=>String(tree?.updatedAt||tree?.createdAt||'');
 const momentRecent=moment=>String(moment?.createdAt||moment?.date||'');
-// #2335: 가장 최근에 담은 순간 — 도메인 latestMomentId와 같은 순서(날짜 먼저, 같은 날짜면 만든 시각). 순간이 없으면 빈 값.
+// #823 후속: 가장 최근에 담은 순간 — 순간 날짜가 아니라 만든 시각(createdAt)만 본다.
+// 만든 시각이 없거나 읽히지 않으면 그 순간은 ① 계산에 넣지 않는다(날짜로 대신하지 않는다).
+const createdAtMs=m=>{
+  const value=m?.createdAt;
+  if(typeof value!=='string'||!value.trim())return null;
+  const ms=Date.parse(value);
+  return Number.isNaN(ms)?null:ms;
+};
 const lastMomentAt=tree=>{
   let best=null;
   for(const m of momentsOf(tree)){
-    if(!best){best=m;continue;}
-    const byDate=String(m.date||'').localeCompare(String(best.date||''));
-    if(byDate>0||(byDate===0&&String(m.createdAt||'')>String(best.createdAt||'')))best=m;
+    const ms=createdAtMs(m);
+    if(ms===null)continue;
+    if(best===null||ms>best)best=ms;
   }
-  return best?String(best.date||best.createdAt||''):'' ;
+  return best===null?'':new Date(best).toISOString();
 };
 const rawRange=moment=>rangeFields({startSeconds:moment?.startSeconds,endSeconds:moment?.endSeconds},moment?.url||'');
 
@@ -35,7 +42,7 @@ export function scoutTagCandidates(title,trees=[]){
 }
 
 // Future suggestion provider seam. firstLine stays empty in this stage.
-// #2335: 미리 고를 트리 — ① 가장 최근에 순간을 담은 트리 ② 담은 적이 없으면 같은 가수 꼬리표가 가장 많은 트리 ③ 둘 다 없으면 기본값(목록 첫째).
+// #2335: 미리 고를 트리 — ① 가장 최근에 순간을 담은 트리 ② 담은 적이 없으면 같은 가수 태그가 가장 많은 트리 ③ 둘 다 없으면 기본값(목록 첫째).
 export function scoutDefaultTreeId(draft,{trees=[]}={}){
   const existing=Array.isArray(trees)?trees.filter(t=>t&&t.id):[];
   if(!existing.length)return '';

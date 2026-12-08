@@ -5,6 +5,8 @@ import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft } fr
 import { createFakeScoutDraftFetch } from '../server/testing/fake-scout-draft.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft } from '../public/v41/scout-ai-draft.mjs';
+import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
+import { projectPublicMoment } from '../server/public-projection.js';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -30,13 +32,13 @@ test('#2335 partial: 후보 밖·80자 초과·목록 밖·개수 초과는 버�
   const r = await h(req(VIDEO));
   assert.equal(r.body.status, 'partial');
   assert.ok(r.body.title.length <= 80);
-  assert.ok(!r.body.tags.includes('후보밖:없는꼬리표'));
+  assert.ok(!r.body.tags.includes('후보밖:없는태그'));
   assert.ok(!r.body.emotions.includes('목록밖감정'));
   assert.ok(r.body.new_tag_suggestions.length <= 3);
   assert.ok(r.body.emotions.length <= 2);
 });
 
-test('#2335 unavailable: 창구 없음·5xx·형식 틀림·느림은 unavailable이다', async () => {
+test('#2335 unavailable: 창구 없음·5xx·형식 틀림은 unavailable, 느림은 timeout이다', async () => {
   const h1 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: '', draftKey: '' });
   assert.equal((await h1(req(VIDEO))).body.status, 'unavailable');
   const h2 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'unavailable' }) });
@@ -44,19 +46,37 @@ test('#2335 unavailable: 창구 없음·5xx·형식 틀림·느림은 unavailabl
   const h3 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'malformed' }) });
   assert.equal((await h3(req(VIDEO))).body.status, 'unavailable');
   const h4 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 50, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 300 }) });
-  assert.equal((await h4(req(VIDEO))).body.status, 'unavailable');
+  assert.equal((await h4(req(VIDEO))).body.status, 'timeout');
 });
 
-test('#2335 sanitize는 후보 밖 꼬리표를 화면에 내지 않는다', () => {
+test('#2335 sanitize는 후보 밖 태그를 화면에 내지 않는다', () => {
   const out = sanitizeScoutDraft({ title: '가'.repeat(90), tags: ['a', 'b'], new_tag_suggestions: [], emotions: ['없는감정'], status: 'ok' }, [{ key: 'a' }]);
   assert.deepEqual(out.tags, ['a']);
   assert.equal(out.status, 'partial');
   assert.equal(out.title.length, 80);
 });
 
-// #2335 후속: 담을 트리 미리 고르기 — ① 가장 최근에 순간을 담은 트리 ② 없으면 같은 가수 꼬리표가 가장 많은 트리 ③ 둘 다 없으면 기본값.
+// #823 후속: 미리 고를 트리 ① — 순간 날짜가 아니라 마지막으로 담은 시각(createdAt) 기준이다.
+test('#823 트리 규칙 ① 담은 시각이 가장 최근인 트리가 골라진다(날짜 최신보다 먼저)', () => {
+  const a = { id: 'tree-A', moments: [{ id: 'a1', date: '2020-01-01', createdAt: '2026-12-01T00:00:00Z' }] };
+  const b = { id: 'tree-B', moments: [{ id: 'b1', date: '2026-11-01', createdAt: '2026-11-01T00:00:00Z' }] };
+  assert.equal(scoutDefaultTreeId({ keywords: [] }, { trees: [a, b] }), 'tree-A');
+  assert.equal(scoutDefaultTreeId({ keywords: [] }, { trees: [b, a] }), 'tree-A');
+});
+
+test('#823 트리 규칙 ① 만든 시각이 읽히지 않거나 없으면 날짜로 대신 고르지 않는다', () => {
+  // 만든 시각이 아예 없는 순간만 있으면 ①은 비어 ②·③으로 넘어간다.
+  const noCreated = { id: 'no-created', moments: [{ id: 'n1', date: '2026-12-01' }] };
+  const withCreated = { id: 'with-created', moments: [{ id: 'w1', date: '2020-01-01', createdAt: '2026-11-01T00:00:00Z' }] };
+  assert.equal(scoutDefaultTreeId({ keywords: [] }, { trees: [noCreated, withCreated] }), 'with-created');
+  // 만든 시각 형식이 깨진 값은 무시한다.
+  const broken = { id: 'broken', moments: [{ id: 'x1', date: '2026-12-01', createdAt: '방금-아님' }] };
+  assert.equal(scoutDefaultTreeId({ keywords: [] }, { trees: [broken, withCreated] }), 'with-created');
+});
+
+// #2335 후속: 담을 트리 미리 고르기 — ① 가장 최근에 순간을 담은 트리 ② 없으면 같은 가수 태그가 가장 많은 트리 ③ 둘 다 없으면 기본값.
 test('#2335 트리 규칙 ① 가장 최근에 순간을 담은 트리가 먼저다', () => {
-  // 순간을 담은 시각이 최근인 트리가, 같은 가수 꼬리표가 더 많은 트리보다 먼저다.
+  // 순간을 담은 시각이 최근인 트리가, 같은 가수 태그가 더 많은 트리보다 먼저다.
   const artistTree = { id: 'artist-tree', updatedAt: '2026-11-01T00:00:00Z', moments: [
     { id: 'a1', createdAt: '2026-11-01T00:00:00Z', keywords: ['가수:BTS'] },
     { id: 'a2', createdAt: '2026-11-02T00:00:00Z', keywords: ['가수:BTS'] },
@@ -67,7 +87,7 @@ test('#2335 트리 규칙 ① 가장 최근에 순간을 담은 트리가 먼저
   assert.equal(scoutDefaultTreeId({ keywords: ['가수:BTS'] }, { trees: [artistTree, recentTree] }), 'recent-tree');
 });
 
-test('#2335 트리 규칙 ② 담은 순간이 없으면 같은 가수 꼬리표가 가장 많은 트리다', () => {
+test('#2335 트리 규칙 ② 담은 순간이 없으면 같은 가수 태그가 가장 많은 트리다', () => {
   const few = { id: 'few', moments: [{ id: 'f1', keywords: ['가수:BTS'] }] };
   const many = { id: 'many', moments: [
     { id: 'm1', keywords: ['가수:BTS'] },
@@ -86,11 +106,101 @@ test('#2335 트리 규칙 ③ 둘 다 없으면 기본값(목록 첫째)이고 �
 });
 
 // #2335 되돌림 검사 대상: 화면 쪽 후보 거름 — 서버가 후보 밖을 흘려도 화면이 막는다.
-test('#2335 화면 fetchScoutAiDraft는 후보 밖 꼬리표를 화면에 내지 않는다', async () => {
+test('#2335 화면 fetchScoutAiDraft는 후보 밖 태그를 화면에 내지 않는다', async () => {
   const trees = [{ id: 't1', moments: [{ id: 'm1', keywords: ['가수:뉴진스', '노래:Super Shy', '무대:인기가요'] }] }];
-  const fake = async () => ({ ok: true, async json() { return { title: '초안', tags: ['가수:뉴진스', '후보밖:없는꼬리표'], new_tag_suggestions: [], emotions: ['설렘', '목록밖감정'], status: 'ok' }; } });
+  const fake = async () => ({ ok: true, async json() { return { title: '초안', tags: ['가수:뉴진스', '후보밖:없는태그'], new_tag_suggestions: [], emotions: ['설렘', '목록밖감정'], status: 'ok' }; } });
   const out = await fetchScoutAiDraft({ video: { id: 'x', title: '뉴진스 Super Shy 인기가요 무대', channel: '' }, knownTags: [], trees }, fake);
-  assert.ok(!out.tags.includes('후보밖:없는꼬리표'), out.tags.join(','));
+  assert.ok(!out.tags.includes('후보밖:없는태그'), out.tags.join(','));
   assert.ok(!out.emotions.includes('목록밖감정'), out.emotions.join(','));
   assert.equal(out.status, 'partial');
+});
+
+// #823 후속: Chat 창구 계약 — 헤더 두 개, status 세 가지, 이상한 응답, 8초 제한, 키가 새지 않음.
+test('#823 창구 헤더는 앱 이름과 키 두 개만 보내고 트리 이름은 보내지 않는다', async () => {
+  let seen = null;
+  const fetchImpl = async (url, init) => {
+    seen = { url, init };
+    return { ok: true, status: 200, async json() { return { title: '초안 제목', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
+  };
+  const h = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree',
+    draftUrl: 'https://draft.example/api/pilot/v1/tasks/scout_draft', draftKey: '시험키-1234',
+    fetchImpl
+  });
+  const r = await h(req({ video: { id: 'abcdefghijk', title: '뉴진스 Super Shy 인기가요 무대', channel: '뉴진스 공식' }, known_tags: ['가수:뉴진스'] }));
+  assert.equal(r.body.status, 'ok');
+  assert.equal(seen.url, 'https://draft.example/api/pilot/v1/tasks/scout_draft');
+  assert.equal(seen.init.headers['x-padiem-app-id'], 'lovetree');
+  assert.equal(seen.init.headers['x-padiem-app-key'], '시험키-1234');
+  assert.equal(seen.init.headers.authorization, undefined, 'Bearer 헤더는 보내지 않는다');
+  const sent = JSON.stringify(JSON.parse(seen.init.body));
+  assert.ok(!sent.includes('트리'), '트리 이름은 창구에 넣지 않는다: ' + sent);
+  assert.ok(!JSON.stringify(r.body).includes('시험키-1234'), '응답에 키가 없다');
+});
+
+test('#823 창구 status 세 가지를 처리한다(unavailable·이상한 값·형식 틀림)', async () => {
+  const mk = (fetchImpl) => createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl });
+  // unavailable 상태로 답하면 초안 없이 unavailable이다.
+  const unavail = await mk(async () => ({ ok: true, status: 200, async json() { return { title: 'x', tags: [], new_tag_suggestions: [], emotions: [], status: 'unavailable' }; } }))(req(VIDEO));
+  assert.equal(unavail.body.status, 'unavailable');
+  assert.equal(unavail.body.title, '');
+  // 계약에 없는 status 값은 unavailable로 본다.
+  const weird = await mk(async () => ({ ok: true, status: 200, async json() { return { title: 'x', tags: [], new_tag_suggestions: [], emotions: [], status: 'ready' }; } }))(req(VIDEO));
+  assert.equal(weird.body.status, 'unavailable');
+  // 응답이 객체가 아니면 unavailable이다.
+  const scalar = await mk(async () => ({ ok: true, status: 200, async json() { return '문자열'; } }))(req(VIDEO));
+  assert.equal(scalar.body.status, 'unavailable');
+  // partial은 온 칸만 남는다(기존 가짜 창구 partial).
+  const partial = await createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'partial' }) })(req(VIDEO));
+  assert.equal(partial.body.status, 'partial');
+  assert.ok(partial.body.tags.length >= 1);
+});
+
+test('#823 창구 8초가 넘으면 기다리지 않고 timeout으로 둔다(키가 응답에 없다)', async () => {
+  const h = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: '시험키-9999',
+    timeoutMs: 60, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 400 })
+  });
+  const started = Date.now();
+  const r = await h(req(VIDEO));
+  assert.equal(r.body.status, 'timeout');
+  assert.ok(Date.now() - started < 400, '제한 시간 안에 돌아온다');
+  assert.ok(!JSON.stringify(r.body).includes('시험키-9999'));
+});
+
+test('#823 화면 초안은 창구 timeout·이상한 응답을 unavailable로 이어 간다', async () => {
+  const trees = [{ id: 't1', moments: [{ id: 'm1', keywords: ['가수:뉴진스'] }] }];
+  const slow = async (url, init) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve({ ok: true, async json() { return { title: '늦은 제목', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } }), 300);
+    init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+  });
+  const out = await fetchScoutAiDraft({ video: { id: 'x', title: '뉴진스 무대', channel: '' }, knownTags: [], trees, timeoutMs: 50 }, slow);
+  assert.equal(out.status, 'timeout');
+  const weird = async () => ({ ok: true, async json() { return { title: 'x', status: '모름' }; } });
+  const out2 = await fetchScoutAiDraft({ video: { id: 'x', title: '뉴진스 무대', channel: '' }, knownTags: [], trees }, weird);
+  assert.equal(out2.status, 'unavailable');
+});
+
+// #823 후속: 고친 칸 기록 — 칸 이름과 상태만 남고 글 내용은 들어가지 않는다.
+test('#823 고친 칸 기록은 칸 이름과 상태만 남는다(글 내용 없음)', () => {
+  assert.deepEqual(normalizeScoutDraftRecord({ editedFields: ['title', 'note', 'tags', 'title'], draftStatus: 'partial' }),
+    { editedFields: ['title', 'tags'], draftStatus: 'partial' });
+  assert.deepEqual(normalizeScoutDraftRecord({ editedFields: 'title', draftStatus: '모름' }),
+    { editedFields: [], draftStatus: 'unavailable' });
+  assert.equal(normalizeScoutDraftRecord(null), null);
+  const input = validateMomentInput({
+    title: '시험 순간', note: '감상 글', emotion: '설렘', date: '2026-12-01', url: 'https://youtu.be/abc12345678',
+    scoutDraft: { editedFields: ['title', 'emotion'], draftStatus: 'ok' }
+  });
+  assert.deepEqual(input.scoutDraft, { editedFields: ['title', 'emotion'], draftStatus: 'ok' });
+  assert.ok(!JSON.stringify(input.scoutDraft).includes('감상 글'), '글 내용은 기록에 없다');
+});
+
+test('#823 고친 칸 기록은 저장본 검증에서 살아남고 공개 투영에는 나오지 않는다', () => {
+  const tree = createTree({ subject: '시험', title: '시험 트리', note: '', emotion: '설렘', date: '2026-12-01', url: 'https://youtu.be/abc12345678' }, '2026-12-01T00:00:00Z');
+  tree.moments[0].scoutDraft = { editedFields: ['tags'], draftStatus: 'partial' };
+  const checked = validateState({ version: 1, trees: [tree], prefs: {} });
+  assert.deepEqual(checked.trees[0].moments[0].scoutDraft, { editedFields: ['tags'], draftStatus: 'partial' });
+  const pub = projectPublicMoment(checked.trees[0].moments[0], new Set([checked.trees[0].moments[0].id]));
+  assert.equal('scoutDraft' in pub, false, '공개 응답에 초안 기록을 넣지 않는다');
 });
