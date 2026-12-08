@@ -22,7 +22,8 @@ export function parseSelectionRoute(hash = '') {
     const treeId = safe(new URLSearchParams(query).get('tree'));
     const momentId = safe(new URLSearchParams(query).get('moment'));
     const detail = new URLSearchParams(query).get('detail') === '1';
-    return {scope:'owner', view:viewName(path.slice(3)), treeId, momentId, ...(detail ? {detail:true} : {}), explicit:true};
+    const reel = new URLSearchParams(query).get('reel') === '1';
+    return {scope:'owner', view:viewName(path.slice(3)), treeId, momentId, ...(detail ? {detail:true} : {}), ...(reel ? {reel:true} : {}), explicit:true};
   }
   if (path.startsWith('share/')) {
     const parts = path.split('/');
@@ -33,9 +34,11 @@ export function parseSelectionRoute(hash = '') {
     // #1443 3단계(11-27 결정 6): 보기가 없는 #visit/<id>는 주인이 정한 첫 보기(openView)로 연다 — 빈 값을 넘긴다.
     const requested = VIEW_ALIASES.get(parts[2]) || parts[2] || '';
     const view = VISIT_VIEWS.has(requested) ? requested : requested ? 'book' : '';
-    return {scope:'public', kind:'visit', shareId:safe(parts[1]), view, explicit:true};
+    const reel = new URLSearchParams(query).get('reel') === '1';
+    return {scope:'public', kind:'visit', shareId:safe(parts[1]), view, ...(reel ? {reel:true} : {}), explicit:true};
   }
-  return {scope:'screen', view:viewName(path), treeId:null, momentId:null, explicit:VIEWS.has(VIEW_ALIASES.get(path) || path)};
+  const screenReel = new URLSearchParams(query).get('reel') === '1';
+  return {scope:'screen', view:viewName(path), treeId:null, momentId:null, ...(screenReel ? {reel:true} : {}), explicit:VIEWS.has(VIEW_ALIASES.get(path) || path)};
 }
 
 // A bare domain is an intentional visit to the landing page. A pending
@@ -63,12 +66,13 @@ export function visitSelectionRoute(shareId, view) {
 }
 
 // #1443 3단계: 방문 화면으로 들어가는 주소 한 벌. 보기를 비우면 주인이 정한 첫 보기, 순간을 주면 그 순간을 골라 연다.
-export function visitEntryRoute(shareId, {view = '', momentId = ''} = {}) {
+export function visitEntryRoute(shareId, {view = '', momentId = '', reel = false} = {}) {
   const id = safe(shareId);
   if (!id) return '';
   const screen = VIEW_ALIASES.get(view) || view;
   const moment = safe(momentId);
-  return `#visit/${encodeURIComponent(id)}${VISIT_VIEWS.has(screen) ? '/' + (screen === 'network' ? 'map' : screen) : ''}${moment ? '?moment=' + encodeURIComponent(moment) : ''}`;
+  const query = [moment ? 'moment=' + encodeURIComponent(moment) : '', reel ? 'reel=1' : ''].filter(Boolean).join('&');
+  return `#visit/${encodeURIComponent(id)}${VISIT_VIEWS.has(screen) ? '/' + (screen === 'network' ? 'map' : screen) : ''}${query ? '?' + query : ''}`;
 }
 
 export const isOwnerSelectionRoute = hash => parseSelectionRoute(hash).scope === 'owner';

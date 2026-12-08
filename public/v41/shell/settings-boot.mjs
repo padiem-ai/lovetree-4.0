@@ -367,8 +367,9 @@ async function openPublicRoute(route){
  if(route.kind!=='visit'&&route.shareId){
   const linkView=['tree','book','board','network'].includes(route.view)?route.view:'';
   const linkMoment=new URLSearchParams(location.hash.split('?')[1]||'').get('moment')||'';
-  const visitHash=visitEntryRoute(route.shareId,{view:linkView,momentId:linkMoment});
-  if(visitHash){history.replaceState(history.state,'',visitHash);deps.handledHash=visitHash;route={...route,kind:'visit',view:linkView};}
+  const linkReel=new URLSearchParams(location.hash.split('?')[1]||'').get('reel')==='1';
+  const visitHash=visitEntryRoute(route.shareId,{view:linkView,momentId:linkMoment,reel:linkReel});
+  if(visitHash){history.replaceState(history.state,'',visitHash);deps.handledHash=visitHash;route={...route,kind:'visit',view:linkView,...(linkReel?{reel:true}:{})};}
  }
  const requestedHash=location.hash;
  const visiting=route.kind==='visit',wasVisiting=isVisitMode();
