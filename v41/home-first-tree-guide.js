@@ -90,8 +90,12 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     return button;
   }
 
-  // 셸이 보낸 판정으로 다시 그린다. momentCount가 목표에 닿으면 '준비됐어요' 한 줄로 바꾸고
-  // 다음 방문부터는 보이지 않게 숨김을 지운다. 0~2개면 진행 줄과 세 입구를 보인다.
+  // 이 방문에서 카드(0~2개 안내)를 한 번이라도 보였는지. 새로고침하면 처음 상태로 돌아간다 —
+  // '준비됐어요'는 이 방문 중 순간이 3개가 되는 그 순간에만 보인다(처음부터 3개면 보이지 않는다).
+  let shownThisVisit = false;
+
+  // 셸이 보낸 판정으로 다시 그린다. 이 방문 중 카드를 보다가 momentCount가 목표에 닿으면
+  // '준비됐어요' 한 줄로 바꾸고 숨김을 지운다(다음 방문부터는 보이지 않는다). 0~2개면 진행 줄과 세 입구.
   function paint(state) {
     const momentCount = Number(state?.momentCount);
     const target = Number(state?.target) > 0 ? Number(state.target) : FIRST_TREE_GUIDE_TARGET;
@@ -99,6 +103,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     guide.replaceChildren();
     if (ready) {
       clearFirstTreeGuideSnooze(store);
+      if (!shownThisVisit) { guide.hidden = true; return guide; }
       const line = document.createElement('p');
       line.className = 'lt-first-tree-ready';
       line.textContent = '첫 트리가 준비됐어요';
@@ -107,6 +112,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
       return guide;
     }
     const wanted = state?.wanted === true;
+    if (wanted) shownThisVisit = true;
     guide.hidden = !wanted;
     if (!wanted) return guide;
 

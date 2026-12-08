@@ -3731,17 +3731,11 @@ test('#2372 첫 트리 안내 — 순간이 3개가 되는 순간 준비됐어�
       const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
       assert.equal(await card.locator('.lt-first-tree-progress').textContent(), '순간 2/3');
-      // 셸이 보낸 판정처럼 직접 그린다(3개가 된 상태).
-      await h.frame.evaluate(() => {
-        const root = document.querySelector('#orbit').shadowRoot;
-        root.querySelector('#lt-first-tree-guide').hidden = false;
-      });
-      const readyText = await h.page.evaluate(() => {
+      // 셸이 보낸 판정처럼 직접 그린다(순간이 3개가 된 상태).
+      await h.page.evaluate(type => {
         const f = document.getElementById('view');
-        f.contentWindow.postMessage({ type: MSG.firstTreeGuide, wanted: false, momentCount: 3, target: 3 }, location.origin);
-        return true;
-      });
-      assert.equal(readyText, true);
+        f.contentWindow.postMessage({ type, wanted: false, momentCount: 3, target: 3 }, location.origin);
+      }, MSG.firstTreeGuide);
       await h.page.waitForFunction(() => {
         const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
         return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes('첫 트리가 준비됐어요');
