@@ -122,7 +122,8 @@
       {"file":"tests/v41-map-open-book-518.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-map-relations-601.test.mjs","command":"LT_MAP_RELATIONS_REQUIRE=1 node --test --test-concurrency=1 > /tmp/map-relations.log 2>&1 & p2=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-map-theme-flow.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":6,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-network-toolbar-517.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-network-toolbar-517.test.mjs","command":"node --test --test-concurrency=1 > /tmp/map-517.log 2>&1 & p1=$!","timeoutMinutes":10,"env":{"LT_MAP_CONTRAST_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-shared-state-map-2290.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":3,"env":{"LT_SHARED_STATE_MAP_2290_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-moments": [
       {"file":"tests/v41-1286-moments.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}

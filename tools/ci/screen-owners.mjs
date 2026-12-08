@@ -83,6 +83,7 @@ export const TEST_OWNERS = {
   "tests/v41-map-contrast.test.mjs": ["map"],
   "tests/v41-map-fan-open.test.mjs": ["map"],
   "tests/v41-map-fly-2290.test.mjs": ["map"],
+  "tests/v41-shared-state-map-2290.test.mjs": ["map"],
   "tests/v41-map-open-book-518.test.mjs": ["map", "book"],
   "tests/v41-map-relations-601.test.mjs": ["map"],
   "tests/v41-map-theme-flow.test.mjs": ["map"],
