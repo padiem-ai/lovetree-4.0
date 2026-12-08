@@ -1,10 +1,10 @@
 // #2335: 스카우트 AI 초안 서버 길 + 가짜 창구 다섯 경우.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft } from '../server/scout-draft.js';
-import { createFakeScoutDraftFetch } from '../server/testing/fake-scout-draft.js';
+import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
+import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
-import { fetchScoutAiDraft } from '../public/v41/scout-ai-draft.mjs';
+import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
 import { projectPublicMoment } from '../server/public-projection.js';
 
@@ -238,5 +238,93 @@ test('#823 취소 신호는 cancelled로 남는다', async () => {
 test('#823 프록시 스카우트 대기는 45초 이상이다', async () => {
   const { SCOUT_PROXY_TIMEOUT_MS } = await import('../functions/_lib/proxy.js');
   assert.ok(SCOUT_PROXY_TIMEOUT_MS >= 45000);
+});
+
+// #823: 창구 계약 변환 — 한글 후보가 영문 type·순번 key가 되고 이름은 label로 간다.
+test('#823 변환은 한글 후보를 영문 계약 모양으로 바꾼다(칸·허용 글자·길이)', () => {
+  const candidates = [
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
+    { key: '가수:뉴진스', type: '가수', label: '뉴진스' },
+    { key: '노래:Super Shy', type: '노래', label: 'Super Shy' },
+    { key: '무대:인기가요 240524', type: '무대', label: '인기가요 240524' }
+  ];
+  const { wire, byWireKey } = toB14TagCandidates(candidates);
+  assert.equal(wire.length, 4);
+  assert.deepEqual(wire.map(w => w.type), ['singer', 'singer', 'song', 'stage']);
+  assert.deepEqual(wire.map(w => w.label), ['ILLIT', '뉴진스', 'Super Shy', '인기가요 240524']);
+  for (const w of wire) {
+    assert.deepEqual(Object.keys(w).sort(), ['key', 'label', 'type']);
+    assert.match(w.key, /^[A-Za-z0-9][A-Za-z0-9._:/@+\-]*$/);
+    assert.ok(w.key.length <= 96);
+    assert.ok(w.label.length >= 1 && w.label.length <= 200);
+  }
+  assert.equal(new Set(wire.map(w => w.key)).size, wire.length, '보낸 key는 후보 안에서 중복이 없다');
+  assert.equal(byWireKey.get(wire[0].key), '가수:ILLIT');
+  assert.equal(byWireKey.get(wire[3].key), '무대:인기가요 240524');
+  assert.deepEqual(validateB14TagCandidates(wire), []);
+  const longLabel = toB14TagCandidates([{ key: '노래:긴제목', type: '노래', label: '가'.repeat(250) }]).wire;
+  assert.equal(longLabel[0].label.length, 200);
+  assert.deepEqual(validateB14TagCandidates(longLabel), []);
+});
+
+// #823: 계약 가짜 창구 — 변환된 요청은 통과하고 옛 한글 모양은 422다. 되돌림까지 확인한다(변환을 빼면 실패).
+test('#823 계약대로 검사하는 가짜 창구를 통과하고 원래 태그로 되돌린다', async () => {
+  const fake = createFakeScoutDraftFetch({ mode: 'b14' });
+  const oldShape = await fake('https://draft.example/', { body: JSON.stringify({ tag_candidates: [{ key: '가수:ILLIT', type: '가수', label: 'ILLIT' }] }) });
+  assert.equal(oldShape.ok, false);
+  assert.equal(oldShape.status, 422);
+  const oldBody = await oldShape.json();
+  assert.equal(oldBody.error.code, 'invalid_tag_candidates');
+  assert.ok(oldBody.error.details.length >= 1);
+  assert.ok(oldBody.error.details.every(d => typeof d.field === 'string' && !('value' in d)));
+
+  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: fake });
+  const r = await h(req(VIDEO));
+  assert.equal(r.body.status, 'ok');
+  assert.ok(r.body.tags.length >= 1, JSON.stringify(r.body));
+  assert.ok(r.body.tags.every(t => /^(가수|노래|무대):/.test(t)), '답의 영문 key를 원래 태그로 되돌린다: ' + r.body.tags.join(','));
+});
+
+// #823: 되돌림 — 대응표에 없는 key는 버리고, 아는 key만 원래 태그가 된다.
+test('#823 답의 모르는 key는 버리고 아는 key만 원래 태그로 되돌린다', async () => {
+  const payload = {
+    video: { id: 'x', title: '뉴진스 무대', channel: '' },
+    tag_candidates: [
+      { key: '가수:뉴진스', type: '가수', label: '뉴진스' },
+      { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
+    ]
+  };
+  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: ['singer:c0', 'singer:c999', '가수:지어낸태그'], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
+  const out = await requestScoutDraft({ url: 'https://draft.example/', key: 'k', fetchImpl, payload });
+  assert.deepEqual(out.tags, ['가수:뉴진스']);
+});
+
+// #823: 실패 기록 — 상태 코드·창구 오류 코드·칸 이름만 남고 제목·키는 들어가지 않는다.
+test('#823 실패 기록은 코드와 칸 이름만 남긴다(제목·키 없음)', async () => {
+  assert.deepEqual(
+    describeScoutFailure({ error: { code: 'invalid_tag_candidates', details: [{ field: 'tag_candidates.0.key', message: '비밀제목' }] } }, 422),
+    { event: 'scout_draft_failed', httpStatus: 422, code: 'invalid_tag_candidates', fields: ['tag_candidates.0.key'] }
+  );
+  const originalError = console.error;
+  const lines = [];
+  console.error = (...args) => { lines.push(args.join(' ')); };
+  try {
+    const fetchImpl = async () => ({ ok: false, status: 422, async json() { return { error: { code: 'invalid_tag_candidates', details: [{ field: 'tag_candidates.0.type', message: '비밀제목이 들어간 설명' }] } }; } });
+    const out = await requestScoutDraft({ url: 'https://draft.example/', key: '비밀키-1234', fetchImpl, payload: { tag_candidates: [{ key: '가수:뉴진스', type: '가수', label: '뉴진스' }] } });
+    assert.equal(out.status, 'unavailable');
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(lines.length, 1, lines.join('\n'));
+  const parsed = JSON.parse(lines[0]);
+  assert.deepEqual(parsed, { event: 'scout_draft_failed', httpStatus: 422, code: 'invalid_tag_candidates', fields: ['tag_candidates.0.type'] });
+  assert.ok(!lines[0].includes('비밀제목'), '영상 제목·설명은 기록에 없다');
+  assert.ok(!lines[0].includes('비밀키'), '키는 기록에 없다');
+  assert.ok(!lines[0].includes('뉴진스'), '후보 키·이름은 기록에 없다');
+});
+
+// #823: AI를 부르지 않는 링크 안내 문구.
+test('#823 지원하지 않는 링크 안내 문구가 정해져 있다', () => {
+  assert.equal(SCOUT_UNSUPPORTED_LINK_NOTICE, '이 링크는 AI 초안을 지원하지 않아요. 직접 채워 주세요.');
 });
 

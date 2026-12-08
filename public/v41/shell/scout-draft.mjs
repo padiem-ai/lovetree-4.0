@@ -10,7 +10,7 @@ function shortenedTitle(value) {
 }
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
-import {fetchScoutAiDraft} from '../scout-ai-draft.mjs';
+import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
 
 export function createScoutDraft(deps){
@@ -195,9 +195,22 @@ export function createScoutDraft(deps){
     paintSuggestions();
   }
 
+  // #823: AI 초안을 부르지 않는 링크에서는 안내 한 줄만 보인다(새 모양은 만들지 않는다).
+  function showUnsupportedAiNotice(){
+    const notice=$('scout-ai-notice');
+    if(notice){notice.hidden=false;notice.textContent=SCOUT_UNSUPPORTED_LINK_NOTICE;}
+  }
+  function hideAiNotice(){
+    const notice=$('scout-ai-notice');
+    if(notice){notice.hidden=true;notice.textContent='';}
+  }
+
   async function readAiDraft(url,token){
     const parsed=parseQuickUrl(url,describe);
-    if(parsed.status!=='ok'||parsed.kind!=='youtube')return;
+    if(parsed.status!=='ok'||parsed.kind!=='youtube'){
+      if(parsed.status==='ok')showUnsupportedAiNotice();
+      return;
+    }
     const allTrees=trees();
     const knownTags=[...new Set(allTrees.flatMap(t=>(t.moments||[]).flatMap(m=>Array.isArray(m.keywords)?m.keywords:[])))];
     // 트리 이름은 창구에 넣지 않는다 — 영상 제목·채널·태그 후보만 보낸다.
@@ -212,13 +225,18 @@ export function createScoutDraft(deps){
 
   async function readVideoTitle(url,token){
     const parsed=parseQuickUrl(url,describe);
-    if(parsed.status!=='ok'||parsed.kind!=='youtube'||!parsed.videoId)return;
+    if(parsed.status!=='ok'||parsed.kind!=='youtube'||!parsed.videoId){
+      if(parsed.status==='ok')showUnsupportedAiNotice();
+      return;
+    }
+    hideAiNotice();
     let timer=null;
     const wait=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4000);});
     let metadata;
     try{metadata=await Promise.race([fetchVideoMetadata(parsed.videoId,fetchImpl),wait]);}
     finally{clearTimeout(timer);}
-    if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url||!metadata?.title)return;
+    if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url)return;
+    if(!metadata?.title){showUnsupportedAiNotice();return;}
     metaTitle=metadata.title;metaVideoId=parsed.videoId;
     if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
       // #2323: 자동 제목은 저장 제한(80자) 안으로 …를 붙여 자른다 — 긴 제목도 저장되게 한다.
@@ -498,6 +516,8 @@ export function createScoutDraft(deps){
         if(start!==null)fields.start.value=formatTimecode(start);
       }
       void readVideoTitle(parsed.value,revision);
+    }else{
+      hideAiNotice();
     }
     renderDuplicate();
   });

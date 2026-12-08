@@ -4,6 +4,8 @@ import { EMOTIONS } from './domain.mjs';
 import { scoutTagCandidates } from './scout-draft.mjs';
 
 export const SCOUT_CLIENT_TIMEOUT_MS = 45000;
+// #823: AI 초안을 부르지 않는 링크(틱톡·일반 링크)에서 보이는 안내 한 줄.
+export const SCOUT_UNSUPPORTED_LINK_NOTICE = '이 링크는 AI 초안을 지원하지 않아요. 직접 채워 주세요.';
 
 export async function fetchScoutAiDraft({ video, knownTags = [], trees = [], timeoutMs = SCOUT_CLIENT_TIMEOUT_MS, signal: callerSignal = null }, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
