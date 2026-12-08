@@ -12,13 +12,23 @@ const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,report
 // · 공개 숫자는 시험 계정(tester)을 빼고, AI 명예회원(ai_customer) 몫은 aiHearts로 함께 센다.
 export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false } = {}){
  void hasRealCustomers; // 운영 플래그 자리 — 순간 숫자는 tester만 빼면 되므로 지금은 쓰지 않는다.
- async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null}){
+ async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null,hideAi=false}){
   if(!momentIds.length)return new Map();
+  const aiTester = `'${ROLE_TESTER}'`;
+  const aiCustomer = `'${ROLE_AI_CUSTOMER}'`;
+  // #2246: hideAi면 ai_customer 몫을 hearts/comments에서 빼고 aiHearts도 0으로 한다.
+  const heartsExpr = hideAi
+    ? `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer})::int`
+    : `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester})::int`;
+  const aiHeartsExpr = hideAi ? `0` : `count(*) FILTER (WHERE r.role = ${aiCustomer})::int`;
+  const commentsCond = hideAi
+    ? `AND r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer}`
+    : `AND r.role IS DISTINCT FROM ${aiTester}`;
   const {rows}=await pool.query(
    `WITH reactions AS (
       SELECT x.moment_id,
-        count(*) FILTER (WHERE r.role IS DISTINCT FROM '${ROLE_TESTER}')::int AS hearts,
-        count(*) FILTER (WHERE r.role = '${ROLE_AI_CUSTOMER}')::int AS ai_hearts,
+        ${heartsExpr} AS hearts,
+        ${aiHeartsExpr} AS ai_hearts,
         bool_or(x.subject_id = $4) AS hearted
       FROM lovetree_community_reactions x
       LEFT JOIN lovetree_product_roles r USING (product_id, subject_id)
@@ -30,7 +40,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
       FROM lovetree_community_comments c
       LEFT JOIN lovetree_product_roles r USING (product_id, subject_id)
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=ANY($3::text[])
-        AND c.target_kind='moment' AND c.status='visible' AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+        AND c.target_kind='moment' AND c.status='visible' ${commentsCond}
       GROUP BY c.moment_id
     )
     SELECT ids.moment_id, reactions.hearts, reactions.ai_hearts, reactions.hearted, comments.total AS comments
@@ -62,15 +72,17 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
     [productId,shareId,subjectId,kind,momentId]
    );
   },
-  async listMomentComments({productId,shareId,momentId,limit=50}){
+  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false}){
    // #1846 2단계: 일반 댓글(최신순) + 고른 부모들의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다(부모 없는 답글은 내보내지 않는다). 시험 계정(tester) 거름은 부모·답글 모두 같다.
+   // #2246: hideAi면 ai_customer 댓글도 뺀다.
+   const aiOk = hideAi ? ` AND r.role IS DISTINCT FROM '${ROLE_AI_CUSTOMER}'` : '';
    const {rows:parents}=await pool.query(
     `SELECT c.*, r.role AS author_role
        FROM lovetree_community_comments c
        LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.parent_id IS NULL
-        AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+        AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments d
@@ -87,7 +99,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment'
         AND c.parent_id=ANY($4::text[]) AND c.status='visible'
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}
-        AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+        AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
       ORDER BY c.created_at ASC`,
     [productId,shareId,momentId,ids]
    );

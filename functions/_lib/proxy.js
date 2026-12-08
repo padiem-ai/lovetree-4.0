@@ -77,6 +77,8 @@ function communityMethods(path) {
   if(path==='/api/community/me/blocks')return new Set(['GET']);
   if(/^\/api\/community\/me\/blocks\/[^/]{1,64}$/.test(path))return new Set(['DELETE']);
   if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
+  // #2246: AI 회원 반응 받기 설정(본인 것만 읽고 쓴다).
+  if(path==='/api/community/me/ai-reactions')return new Set(['GET','PUT','POST']);
   if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
   if(MOMENT_STATS_LIST.test(path)||MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
@@ -115,6 +117,8 @@ const ALLOWED = new Map([
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],
+  // #2246: AI 회원 반응 받기 설정 — 로그인한 본인 것만 읽고 쓴다.
+  ['/api/community/me/ai-reactions', new Set(['GET', 'PUT', 'POST'])],
   // #1098 3단계 '내 소식' — 로그인한 사람의 목록(열면 읽음 표시)·안 읽은 수(읽기만).
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
@@ -144,6 +148,8 @@ const ALLOWED = new Map([
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],
+  // #2246: AI 반응 받기 설정별 회원 수(관리자만, 읽기만).
+  ['/api/admin/customers/ai-reactions', new Set(['GET'])],
   // #2010: AI 고객 페르소나 키 로그인 — POST만 넘긴다. 운영자 발급·목록·끊기 경로는 운영센터 화면이 생길 때까지 넘기지 않는다.
   ['/api/auth/persona-key', new Set(['POST'])],
   // #2247: 키 로그인 도구가 키를 보내기 전에 지금 로그인 상태를 묻는 읽기(GET만).
