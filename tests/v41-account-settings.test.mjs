@@ -1298,11 +1298,9 @@ for (const width of [390, 1440]) {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
       assert.equal(deletes, 1);
-      // 탈퇴 뒤 머리줄은 로그아웃 모양이다. 대기 안내 단추로 탈퇴 칸만 연다.
-      await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
-      await page.evaluate(() => { const tick = () => document.querySelector('#server')?.click?.(); tick(); setInterval(tick, 1000); });
-      await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 30000 });
-      await page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' }).first().click();
+      // 다시 연 설정은 서버에서 계정 상태를 다시 읽어 되살리기 단추를 정한다.
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
