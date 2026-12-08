@@ -28,6 +28,16 @@ async function boot(browser, { width, height, theme, signedIn = true, scope = 'a
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+    if (u.pathname === '/api/workspace') {
+      // 로그인한 시험 계정의 작업공간 — 기존 시험(bootScope)과 같은 모양.
+      const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
+      return signedIn
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) })
+        : route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' });
+    }
+    if (u.pathname === '/api/account') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: '시험계정' }) });
+    }
     if (u.pathname === '/api/public/moments') {
       const mine = scope === 'mine';
       const body = mine
@@ -54,16 +64,13 @@ async function boot(browser, { width, height, theme, signedIn = true, scope = 'a
     }
     return route.continue();
   });
-  if (signedIn) {
-    await ctx.addInitScript(() => {
-      try { localStorage.setItem('lt41.session', JSON.stringify({ member: true })); } catch {}
-    });
-  }
+  // (로그인 흉내는 위 라우트 한 곳에서 맡는다.)
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}/v41/#explore/moments`, { waitUntil: 'load' });
+    await page.goto(`${base}/v41/${signedIn ? '?account=1' : ''}#explore/moments`, { waitUntil: 'load' });
     await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 15000 });
+    if (signedIn) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
     return { server, ctx, page, base, calls };
   } catch (error) {
     await ctx.close();
@@ -73,7 +80,9 @@ async function boot(browser, { width, height, theme, signedIn = true, scope = 'a
 }
 
 async function openOwnerMenu(page) {
-  await page.locator('.moments-tree-owner').first().click();
+  // 390에서는 트리 주인 줄이 카드 아래 줄(.moments-card-tree)로 간다(기존 시험과 같은 규칙).
+  const width = page.viewportSize()?.width || 1440;
+  await page.locator(width <= 780 ? '.moments-card-tree' : '.moments-tree-owner').first().click();
   await page.waitForSelector('#moments-owner-menu:not([hidden])', { timeout: 10000 });
 }
 

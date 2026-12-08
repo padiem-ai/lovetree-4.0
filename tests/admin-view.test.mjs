@@ -910,7 +910,7 @@ test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보�
       await page.goto(`${base}/admin.html#board?kind=report`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-direct-act="hide-tree"]', { timeout: 10000 });
       const view = await page.evaluate(() => {
-        const card = document.querySelector('.lt-report-card');
+        const card = document.querySelector('[data-report="rep-2351"]');
         const btns = [...card.querySelectorAll('[data-direct-act]')].map(el => el.textContent.trim());
         const reason = card.querySelector('[data-direct-reason]');
         const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
@@ -940,6 +940,7 @@ test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보�
           minBtnH: Math.min(...sizes.filter(h => h > 0)) };
       });
       assert.ok(momentView.btns.includes('순간 숨기기') && momentView.btns.includes('순간 보이기'), `폭 ${width} 순간 단추`);
+      assert.deepEqual(momentView.btns, ['순간 숨기기', '순간 보이기', '트리 숨기기', '트리 보이기'], `폭 ${width} 순간 카드 단추`);
       assert.equal(momentView.momentId, 'moment-2351b');
       assert.ok(momentView.thumbSrc.includes('thumb.jpg'), '순간 썸네일');
       assert.equal(momentView.hasHideBar, true, '주소로 찾는 칸');
