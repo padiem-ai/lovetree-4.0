@@ -57,10 +57,10 @@ const measureDoc = () => {
       visual: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
       hit: [Math.round((r.width + right - left) * 10) / 10, Math.round((r.height + bottom - top) * 10) / 10],
       top: probe(cx, r.top - 4), // 보이는 가장자리 바깥 4px (위 여백 -9 안)
-      leftX: r.left - 3,
-      rightX: r.right + 3,
-      left: probe(r.left - 3, r.top + r.height / 2),
-      right: probe(r.right + 3, r.top + r.height / 2),
+      leftX: r.left - 2,
+      rightX: r.right + 2,
+      left: probe(r.left - 2, r.top + r.height / 2),
+      right: probe(r.right + 2, r.top + r.height / 2),
       below: probe(cx, r.bottom + 4),
 
     });
