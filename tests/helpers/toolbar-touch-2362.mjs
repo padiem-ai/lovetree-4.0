@@ -97,7 +97,7 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
       await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
       await page.waitForFunction(() => window.LT41?.trees?.length >= 1, null, { timeout: 25000 }).catch(() => {});
       for (const [name, file] of VIEWS) {
-        const sideProbe = name !== 'network';
+        const sideProbe = false; // 지도는 기존 #1694/#1514가 맡는다
         const frame = await openFrame(page, file);
         await page.waitForTimeout(600);
         const m = await frame.evaluate(measureDoc);
