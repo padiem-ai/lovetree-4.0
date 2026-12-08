@@ -3556,7 +3556,9 @@ async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUn
       if (snoozeUntil !== null) localStorage.setItem('lt41.firstTreeGuide.snoozedUntil', String(snoozeUntil));
     } catch {}
   }, { theme, snoozeUntil });
-  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'guide-2372-fake', writeSubjectBound: true, savedAt: '2026-12-09T00:00:00.000Z' };
+  let workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'guide-2372-fake', writeSubjectBound: true, savedAt: '2026-12-09T00:00:00.000Z' };
+  // 새 방문 전에 서버 기록을 바꾸는 길(시험 전용) — 실제로 순간을 더 담은 뒤 새로고침하는 흐름을 만든다.
+  const setTrees = next => { workspace = { ...workspace, revision: workspace.revision + 1, state: { ...workspace.state, trees: next } }; };
   await ctx.route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.origin !== base) return route.abort();
@@ -3572,7 +3574,7 @@ async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUn
   await frameLocator.locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
   const handle = await page.evaluateHandle(() => document.getElementById('view'));
   const frame = await handle.asElement().contentFrame();
-  return { server, ctx, page, frame, frameLocator };
+  return { server, ctx, page, frame, frameLocator, setTrees };
 }
 
 test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
@@ -3740,7 +3742,8 @@ test('#2372 첫 트리 안내 — 순간이 3개가 되는 순간 준비됐어�
         const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
         return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes('첫 트리가 준비됐어요');
       }, null, { timeout: 10000 });
-      // 다음 방문: 보이지 않는다(숨김은 지워져 있다).
+      // 다음 방문: 서버 기록도 3개가 된 뒤 새로고침 — 보이지 않는다.
+      h.setTrees([tree952({ subject: '세 개', count: 3 })]);
       await h.page.reload({ waitUntil: 'load' });
       await h.page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready', null, { timeout: 20000 });
       await h.page.waitForTimeout(600);
