@@ -14,7 +14,7 @@
     const api = globalThis.LTYouTubeId || globalThis.LTThumbFallback;
     return api && typeof api.youtubeStageThumbUrl === 'function' ? api.youtubeStageThumbUrl(id, stage) : '';
   };
-  const REAL_YT_TEST = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  const REAL_YT_TEST = '';
   function ytId(url=''){ return youtubeId(url); }
   function ytMax(url=''){ let id=ytId(url); return id?stageThumb(id,'maxresdefault'):''; }
   function ytHQ(url=''){ let id=ytId(url); return id?stageThumb(id,'hqdefault'):''; }
