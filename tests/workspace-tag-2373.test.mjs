@@ -79,21 +79,21 @@ test('#2373 서버: 태그를 빼면 서버에서도 빠진다(PUT·PATCH)', asy
   assert.deepEqual(kwOf((await get()).body.state, mid), [], 'PATCH로 뺀 태그가 서버에서 빠진다');
 });
 
-test('#2373 직렬화: 제자리에서 바뀐 트리도 지금 모습으로 견준다', () => {
+test('#2373·#2385 직렬화: 새 객체로 바뀐 트리는 지금 모습으로 견주고 되돌리면 빈 델타다', () => {
   const tree = createTree({ ...base, title: '시험 트리' }, CLOCK);
   const mid = tree.moments[0].id;
   const before = { version: 1, trees: [structuredClone(tree)], prefs: {} };
   const serialBefore = serializeState(before);
-  tree.moments[0].keywords = [TAG];
-  const after = { version: 1, trees: [tree], prefs: {} };
-  assert.ok(serializeState(after).includes(TAG), '제자리 변경 뒤 직렬화에 태그가 있다');
+  const taggedTree = { ...tree, moments: tree.moments.map(m => m.id === mid ? { ...m, keywords: [TAG] } : m) };
+  const after = { version: 1, trees: [taggedTree], prefs: {} };
+  assert.ok(serializeState(after).includes(TAG), '새 객체 직렬화에 태그가 있다');
   assert.notEqual(serializeState(after), serialBefore);
   const delta = diffStateByTree(before, after);
-  assert.equal(delta.trees.upsert.length, 1, '제자리 변경도 바뀐 트리로 낸다');
+  assert.equal(delta.trees.upsert.length, 1, '새 객체로 바뀐 트리도 바뀐 트리로 낸다');
   assert.deepEqual(kwOf({ trees: delta.trees.upsert }, mid), [TAG]);
   // 되돌리면 바뀜 없음
-  delete tree.moments[0].keywords;
-  assert.equal(diffStateByTree(before, after).trees.upsert.length, 0, '되돌리면 바뀐 트리가 없다');
+  const reverted = { ...tree, moments: tree.moments.map(m => ({ ...m })) };
+  assert.equal(diffStateByTree(before, { version: 1, trees: [reverted], prefs: {} }).trees.upsert.length, 0, '되돌리면 바뀐 트리가 없다');
 });
 
 // 실제 클라이언트(tag-save → member-session → sync-controller) + 실제 서버 핸들러 경유 시험 틀.
