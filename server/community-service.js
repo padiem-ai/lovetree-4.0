@@ -178,6 +178,14 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   const docs=await workspaceRepo.loadMany({productId,subjectIds:ids});
   for(const id of ids)cache.set(id,project(docs.get(id)??null));
  }
+ // 숨긴 순간 id는 후보 조회가 함께 내려 준 경우 그대로 쓰고, 없으면 기존 일괄 조회로 읽는다.
+ async function hiddenByTreeFor(shares){
+  if(shares.every(share=>Array.isArray(share.hiddenMomentIds))){
+   const separator=String.fromCharCode(0);
+   return new Map(shares.map(share=>[share.subjectId+separator+share.treeId,new Set(share.hiddenMomentIds)]));
+  }
+  return hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+ }
  // 목록·집계·명예회원 표시는 같은 요청 내 역할 판정을 재사용한다.
  function hiddenOwnerLookup(roleCache=new Map()){
   if(!admin)return async()=>false;
@@ -407,7 +415,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const allowed=await prepareCandidates(shares);
    await primeHandles(shares.map(share=>share.subjectId),handleCache);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 요약에 넘긴다.
-   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+   const hiddenByTree=await hiddenByTreeFor(shares);
    const summaryOptions={view,includeSearch:!!q,deferCard:true,hiddenMomentIds:hiddenByTree};
    const summaries=await Promise.all(candidates.map(async (entry,i)=>{
     // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071).
@@ -496,7 +504,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다(트리마다 조회하지 않는다).
-   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+   const hiddenByTree=await hiddenByTreeFor(shares);
    for(const share of shares){
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
@@ -554,7 +562,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const docs=new Map();
     await primeDocuments(shares,docs);
     // #2351: 기준 순간을 찾는 단계도 숨긴 순간을 빼고 찾는다.
-    const baseHidden=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+    const baseHidden=await hiddenByTreeFor(shares);
     outer:
     for(const share of shares){
      if(shareId&&share.shareId!==shareId)continue;
@@ -573,7 +581,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
-   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+   const hiddenByTree=await hiddenByTreeFor(shares);
    // 영상별: 담긴 사람 수(사람만)·AI 명예회원 담긴 수·대표 순간.
    const byVideo=new Map();
    for(const share of shares){
@@ -629,7 +637,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await primeRoles(shares,roles);
    await primeHandles(shares.map(share=>share.subjectId),handleCache);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
-   const hiddenByTree=await hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
+   const hiddenByTree=await hiddenByTreeFor(shares);
    for(const share of shares){
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}

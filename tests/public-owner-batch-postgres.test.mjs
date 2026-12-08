@@ -48,19 +48,16 @@ test('격리 PostgreSQL 공개 조회 후보 400장도 질의 상한을 지키�
   ]);
   const handle=f.makeHandler(false);
   const shares=await f.measure(()=>handle(paths.shares,{limit:'240'}));
-  assert.equal(shares.queries,4); // #2351 숨김 판정 조회 한 번
-  assert.equal(shares.response.body.totalVisible,240);assert.equal(shares.response.body.items.length,24);
+  assert.equal(shares.queries,3);assert.equal(shares.response.body.totalVisible,240);assert.equal(shares.response.body.items.length,24);
   const moments=await f.measure(()=>handle(paths.moments,{}));
-  assert.equal(moments.queries,4); // #2351
-  assert.equal(moments.response.body.total,1200);assert.equal(moments.response.body.items.length,30);
+  assert.equal(moments.queries,3);assert.equal(moments.response.body.total,1200);assert.equal(moments.response.body.items.length,30);
   const tag=await f.measure(()=>handle(paths.tags,{tag:'가수:검증그룹'}));
-  assert.equal(tag.queries,4); // #2351
-  assert.equal(tag.response.body.items.length,30);
+  assert.equal(tag.queries,3);assert.equal(tag.response.body.items.length,30);
   const cold=await f.measure(()=>handle(paths.stats));
   const warm=await f.measure(()=>handle(paths.stats));
   assert.equal(cold.queries,2);assert.equal(warm.queries,0);
   assertSameResponse(cold.response,warm.response,'공개 집계 캐시');
-  t.diagnostic('둘러보기 240장 4회, 순간·태그 400장 각각 4회, 집계 2회, 캐시 0회 (#2351 숨김 조회 포함)');
+  t.diagnostic('둘러보기 240장 3회, 순간·태그 400장 각각 3회, 집계 2회, 캐시 0회');
  }finally{await cleanup(pool,[productId]);await pool.end();}
 });
 

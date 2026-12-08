@@ -64,7 +64,7 @@ export const requests=[
  [paths.moments,{limit:'30'},viewer],
  [paths.tags,{tag:'가수:검증그룹'},viewer]
 ];
-export const ceiling=path=>path===paths.stats?2:4; // #2351: 숨긴 순간 판정 조회 한 번이 더해진다.
+export const ceiling=path=>path===paths.stats?2:3;
 export function assertSameResponse(before,after,context){
  assert.equal(before.status,200,context+' 기존 처리 상태');
  assert.equal(after.status,200,context+' 일괄 처리 상태');
