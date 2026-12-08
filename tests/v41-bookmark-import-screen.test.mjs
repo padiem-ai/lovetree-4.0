@@ -344,6 +344,42 @@ test('#822 한 번에 200개까지: 넘으면 200개만 골라 두고 안내하�
   }
 });
 
+test('#2371 붙여넣기: 실제로 붙여 넣고 골라 담기까지 클릭으로 확인한다(390·1280)', { skip: skip || !REQUIRE ? skip || 'LT_BOOKMARK_IMPORT_REQUIRE=1 일 때 실행' : false }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      const label = `${width}/night`;
+      const { ctx, page, errors } = await openContext(browser, { width, height, theme: 'night', trees: fixtureTrees() });
+      await page.goto(`${origin}/v41/?account=1#shelf`, { waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.waitForFunction(() => document.getElementById('bookmark-import-panel')?.open === true, null, { timeout: 10000 });
+      await measure(page, '#bookmark-import-panel', `${label} 붙여넣기 처음`);
+      await page.fill('#bookmark-import-paste', '오늘 본 영상\nhttps://www.youtube.com/watch?v=FAKEvid0001, https://youtu.be/FAKEvid0002\nhttps://www.youtube.com/watch?v=FAKEvid0001\nhttps://www.youtube.com/playlist?list=PLfake01');
+      await page.click('.bmi-paste-read');
+      await page.waitForFunction(viewShown('preview'), null, { timeout: 10000 });
+      const rows = await page.evaluate(() => [...document.querySelectorAll('#bookmark-import-panel .bmi-item')].map((el) => [el.querySelector('input').checked, el.querySelector('.bmi-title').textContent, el.querySelector('.bmi-badge')?.textContent || '']));
+      assert.equal(rows.length, 2, `${label}: 붙여넣은 영상 2개만 후보에 온다`);
+      assert.deepEqual(rows.map((r) => r[0]), [true, true], `${label}: 처음에는 모두 골라져 있다`);
+      assert.match(await page.locator('#bookmark-import-panel .bmi-summary').textContent(), /유튜브 영상 2개를 찾았어요/, `${label}: 찾은 것 요약`);
+      await measure(page, '#bookmark-import-panel', `${label} 붙여넣기 미리보기`);
+      await page.click('#bookmark-import-panel .bmi-save');
+      await page.waitForFunction(viewShown('done'), null, { timeout: 30000 });
+      const done = await page.evaluate(() => ({ title: document.querySelector('#bookmark-import-panel .bmi-done-title').textContent, moments: window.LT41.trees[0].moments.length }));
+      assert.equal(done.title, '✓ 2개를 ‘시험 트리’에 담았어요', `${label}: 붙여넣은 2개만 담긴다`);
+      assert.equal(done.moments, 4, `${label}: 저장 뒤 트리 순간 수 2 + 2`);
+      assert.deepEqual(errors, [], `${label}: 화면 오류 없음`);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
 test('#822 처음 온 팬 안내: 트리가 없는 내 계정의 빈 서재·첫 순간 안내에 입구 한 줄이 보이고, 누르면 새 트리로 담긴다', { skip: skip || !REQUIRE ? skip || 'LT_BOOKMARK_IMPORT_REQUIRE=1 일 때 실행' : false }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
