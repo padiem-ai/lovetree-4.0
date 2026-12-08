@@ -41,6 +41,7 @@ import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
+import { createAiAssistHandler } from './ai-assist.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
 import { createHandleRepo } from './db/handles-postgres.js';
@@ -77,6 +78,9 @@ const {
  LOVETREE_FEEDBACK_OUTBOX_SEND_NAME = '',
  LT_AI_DRAFT_URL = '',
  LT_AI_DRAFT_KEY = '',
+ LT_AI_ASSIST_URL = '',
+ LT_AI_ASSIST_KEY = '',
+ LT_AI_ASSIST_ENABLED = '',
   PORT = ''
 } = process.env;
 
@@ -315,6 +319,15 @@ const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedA
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
+// #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
+const aiAssistHandler = createAiAssistHandler({
+  authenticate: guardedAuthenticate,
+  productId: LOVETREE_PRODUCT_ID,
+  assistUrl: LT_AI_ASSIST_URL,
+  assistKey: LT_AI_ASSIST_KEY,
+  enabled: LT_AI_ASSIST_ENABLED === '1',
+  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? []
+});
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
  store: mediaStore,
@@ -338,6 +351,7 @@ const handlers = {
   youtube: (request) => youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
+  assist: (request) => aiAssistHandler(request),
   storage: (request) => storageHandler(request)
 };
 const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.stringify(entry));

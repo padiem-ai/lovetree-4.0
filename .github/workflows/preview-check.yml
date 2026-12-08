@@ -661,6 +661,8 @@ jobs:
           LT_791_REQUIRE=1 node --test --test-concurrency=1 tests/v41-tiktok-detail-791.test.mjs
           # #788: 안드로이드 공유로 담기 화면 — 이 잡에서 함께 잰다.
           LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행' tests/v41-quick-add.test.mjs
+          # #2380: AI에게 묻기 대화·제안 적용·취소·한도·꺼짐 — 이 잡에서 함께 잰다.
+          LT_2380_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='2380 실행' tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # 이슈 970: 트리 드롭다운(닫힘 길·초점 복귀·키보드)과 인증 화면 시안(전환·빈 칸 안내·오류 자리)을
