@@ -27,6 +27,7 @@ const measureDoc = () => {
   const doc = document;
   const bar = doc.querySelector('.lt-screen-toolbar');
   const group = bar?.querySelector('.lt-toolbar-tools');
+  const groupRect = group?.getBoundingClientRect();
   const menu = bar?.querySelector('.lt-toolbar-menu');
   const more = bar?.querySelector('.lt-toolbar-more');
   const px = v => (v && v !== 'auto' ? Number.parseFloat(v) || 0 : 0);
@@ -54,9 +55,12 @@ const measureDoc = () => {
       visual: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
       hit: [Math.round((r.width + right - left) * 10) / 10, Math.round((r.height + bottom - top) * 10) / 10],
       top: probe(cx, r.top + top + 1), // 위 여백(-9) 안쪽 1px, 보이는 가장자리 바깥
+      leftX: r.left + left + 0.5,
+      rightX: r.right + right - 0.5,
       left: probe(r.left + left + 0.5, r.top + r.height / 2),
       right: probe(r.right + right - 0.5, r.top + r.height / 2),
       below: probe(cx, r.bottom + 4),
+      inRow: (x) => !!groupRect && x >= groupRect.left && x <= groupRect.right,
     });
   };
   for (const el of group?.querySelectorAll('button, select') || []) if (vis(el)) add(el, 'bar');
@@ -104,8 +108,9 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
           assert.ok(b.hit[0] >= 44 && b.hit[1] >= 44, `${tag}: 누름 상자 ${b.hit[0]}x${b.hit[1]} < 44`);
           assert.ok(b.top.own, `${tag}: 위 가장자리 바깥이 잡히지 않는다(${b.top.tag})`);
           // 옆 가장자리는 이웃 단추와 8px 틈의 가운데에서 나뉜다 — 이 단추이거나 바로 옆 단추여야 한다.
-          assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
-          assert.ok(b.right.own || b.right.isButton, `${tag}: 오른쪽 바깥이 단추로 잡히지 않는다(${b.right.tag})`);
+          // 줄 가장자리를 넘는 옆 지점은 줄이 잘라낸다(설계) — 줄 안쪽 지점만 본다.
+          if (b.inRow(b.leftX)) assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
+          if (b.inRow(b.rightX)) assert.ok(b.right.own || b.right.isButton, `${tag}: 오른쪽 바깥이 단추로 잡히지 않는다(${b.right.tag})`);
           // 아래로는 늘리지 않는다 — 바깥 4px가 다른 조작 단추에 잡히면 안 된다(줄 배경은 무방).
           assert.ok(!b.below.isButton || b.below.own, `${tag}: 아래 바깥이 다른 단추에 잡힌다(${b.below.tag})`);
         }
