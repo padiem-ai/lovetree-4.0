@@ -398,7 +398,7 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
   }
 });
 
-test('4118 실행: 4.1.17을 본 사람에게 새 점과 4.1.18 최신 판이 나타나고 네 화면에서 줄이 넘치지 않는다', { skip }, async () => {
+test('4118 실행: 4.1.19를 본 사람에게 새 점과 4.1.20 최신 판이 나타나고 네 화면에서 줄이 넘치지 않는다', { skip }, async () => {
   const capture = process.env.LT_NEWS_4116_CAPTURE || '';
   if (capture) mkdirSync(capture, { recursive:true });
   const browser = await chromium.launch({ headless:true });
@@ -407,25 +407,25 @@ test('4118 실행: 4.1.17을 본 사람에게 새 점과 4.1.18 최신 판이 �
       const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
       try {
         await ctx.addInitScript(() => {
-          localStorage.setItem('lt41.updatesSeen','4.1.17');
+          localStorage.setItem('lt41.updatesSeen','4.1.19');
           localStorage.removeItem('lt41.updatesCardDay');
         });
         const page = await ctx.newPage();
         await page.goto(`${base}/host611`,{waitUntil:'load'});
         await page.evaluate(t => { document.documentElement.dataset.ltTheme = t; },theme);
         await page.locator('#updates-card').waitFor({state:'visible',timeout:8000});
-        assert.match(await page.locator('#updates-card-text').textContent(),/4\.1\.18/);
+        assert.match(await page.locator('#updates-card-text').textContent(),/4\.1\.20/);
         assert.equal(await page.locator('#account-avatar').evaluate(el=>el.classList.contains('has-dot')),true,
-          width+'/'+theme+': 4.1.17을 읽은 사람에게 다시 새 소식 점');
+          width+'/'+theme+': 4.1.19를 읽은 사람에게 다시 새 소식 점');
         await page.locator('#updates-view').click();
         const panel=page.locator('#updates-panel');
         await panel.waitFor({state:'visible',timeout:8000});
         const version=page.locator('#updates-list .updates-version').first();
-        assert.equal(await version.getAttribute('data-updates-version'),'4.1.18');
+        assert.equal(await version.getAttribute('data-updates-version'),'4.1.20');
         assert.equal(await version.getAttribute('data-active'),'true','최신 판 표시');
-        assert.match(await version.locator('h2').textContent(),/러브트리 4\.1\.18/);
+        assert.match(await version.locator('h2').textContent(),/러브트리 4\.1\.20/);
         const newestItems=version.locator('li');
-        assert.equal(await newestItems.count(),15,'확정 문구 열다섯 줄');
+        assert.equal(await newestItems.count(),11,'확정 문구 열한 줄');
         await page.waitForFunction(()=>!document.getElementById('account-avatar').classList.contains('has-dot'));
         const sizes=await page.evaluate(()=>{
           const panel=document.getElementById('updates-panel');
@@ -443,7 +443,7 @@ test('4118 실행: 4.1.17을 본 사람에게 새 점과 4.1.18 최신 판이 �
           await newestItems.last().scrollIntoViewIfNeeded();
           await page.screenshot({path:path.join(capture,'4117-'+width+'-'+theme+'-last.png'),animations:'disabled'});
         }
-        console.log('NEWS_4118_SCREEN',JSON.stringify({width,theme,latest:'4.1.18',rows:sizes.rows.length,overflow:sizes.overflow,
+        console.log('NEWS_4118_SCREEN',JSON.stringify({width,theme,latest:'4.1.20',rows:sizes.rows.length,overflow:sizes.overflow,
           wrapped:sizes.rows.filter(row=>Number.parseFloat(row.lineHeight)>0 && row.height>Number.parseFloat(row.lineHeight)*1.4).length}));
       } finally { await ctx.close(); }
     }
