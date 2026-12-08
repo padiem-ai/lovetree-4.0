@@ -19,6 +19,10 @@
 const MAX_START_SECONDS = 12 * 60 * 60;
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+// #791: 틱톡 영상 번호(19자리 숫자)와 짧은 주소 호스트. 짧은 주소는 번호가 없어 서버 oEmbed로 얻는다.
+const TIKTOK_HOSTS = new Set(['www.tiktok.com', 'tiktok.com', 'm.tiktok.com']);
+const TIKTOK_SHORT_HOSTS = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
+const TIKTOK_VIDEO_RE = /\/video\/(\d{19})(?:[/?#]|$)/;
 const MAX_URL_LENGTH = 2048;
 
 /** '83' · '1:23' · '1:02:03' · '1h2m3s' · 한국어 단위까지 → 초. 0 이하·형식 외는 null. */
@@ -81,9 +85,16 @@ function youtubeVideoId(parsed) {
   return null;
 }
 
+/** 긴 틱톡 주소(@아이디/video/번호)에서 영상 번호만 뽑는다. 그 밖은 null. */
+function tiktokVideoId(parsed) {
+  if (!parsed || !TIKTOK_HOSTS.has(parsed.hostname)) return null;
+  const match = TIKTOK_VIDEO_RE.exec(parsed.pathname || '');
+  return match ? match[1] : null;
+}
+
 /**
  * 입력 링크를 표시용 정보로 바꾼다. 원본은 그대로 두고(`original`), 여는 주소만 계산한다.
- * kind: 'youtube' | 'link' | 'invalid' | 'none'
+ * kind: 'youtube' | 'tiktok' | 'link' | 'invalid' | 'none'
  */
 function parseMomentLink(value = '') {
   const original = String(value ?? '').trim();
@@ -111,6 +122,21 @@ function parseMomentLink(value = '') {
     }
   }
 
+  // #791: 긴 틱톡 주소는 바로 틱톡으로 본다. 짧은 주소(vm·vt)는 번호가 없어 서버 oEmbed로 얻으므로
+  // 여기서는 일반 링크로 두고, 재생기 쪽이 서버 조회로 번호를 채울 때 kind를 바꾼다.
+  const tiktokId = tiktokVideoId(parsed);
+  if (tiktokId) {
+    const startSeconds = startFrom(parsed);
+    const userMatch = /^\/@([^/]+)\/video\//.exec(parsed.pathname || '');
+    const user = userMatch ? userMatch[1] : 'x';
+    return {
+      kind: 'tiktok', original, videoId: tiktokId, startSeconds, vertical: true,
+      openUrl: `https://www.tiktok.com/@${user}/video/${tiktokId}`,
+      label: startSeconds ? `TikTok 링크 · 시작 ${formatStart(startSeconds)}` : 'TikTok 링크',
+      actionLabel: 'TikTok에서 열기'
+    };
+  }
+
   return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };
 }
 
@@ -135,6 +161,7 @@ function describeLinkForField(value = '') {
   if (info.kind === 'none') return { tone: 'idle', text: '' };
   if (info.kind === 'invalid') return { tone: 'warn', text: `${info.label} 저장하려고 지우지는 않아요.` };
   if (info.kind === 'youtube') return { tone: 'ok', text: info.startSeconds ? `YouTube 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'YouTube 링크로 저장해요' };
+  if (info.kind === 'tiktok') return { tone: 'ok', text: info.startSeconds ? `TikTok 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'TikTok 링크로 저장해요' };
   return { tone: 'ok', text: `일반 링크로 저장해요 · ${info.label}` };
 }
 globalThis.LTMediaRules = {
@@ -144,6 +171,8 @@ globalThis.LTMediaRules = {
   formatStart,
   startFrom,
   youtubeVideoId,
+  tiktokVideoId,
+  tiktokShortUrl: (parsed) => parsed && TIKTOK_SHORT_HOSTS.has(parsed.hostname) ? parsed.href : '',
   parseMomentLink,
   UNRECOGNIZED_NOTE,
   mediaLinkView,
