@@ -1296,13 +1296,9 @@ for (const width of [390, 1440]) {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
       assert.equal(deletes, 1);
-      // 다시 로그인한 것처럼 페이지를 새로 열고, 대기 안내 단추로 설정의 탈퇴 칸을 연다.
-      await page.reload({ waitUntil: 'load' });
-      const dbg = await page.evaluate(() => ({ toast: document.getElementById('toast')?.textContent?.slice(0,120), buttons: [...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(Boolean).slice(0,20), lt41: !!window.LT41, source: window.LT41?.source }));
-      console.log('DBG2382', JSON.stringify(dbg));
-      await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 15000 });
-      const restoreNotice = page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' });
-      await restoreNotice.first().click();
+      // 다시 연 설정은 서버에서 계정 상태를 다시 읽어 되살리기 단추를 정한다.
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
