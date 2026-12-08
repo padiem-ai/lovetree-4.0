@@ -110,11 +110,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let draftGeneration = 0;
   let draftSessionEpoch = 0;
   let lastAcknowledgedSerial = null, lastAcknowledgedState = null;
-  // #2373: 승인본 글자는 그때의 모습으로 굳힌다. 승인 뒤 누군가 승인본 객체를 제자리에서 바꾸면
-  // (낡은 사본이 먼저 든 태그) 글자 캐시가 낡은 모습으로 굳어, 다음 견줌이 '바뀜 없음'이라 단정해
-  // 반대로 바뀐 칸(태그 빼기)을 통째로 흘려버린다. 승인본은 세션 문서와 객체를 나누므로 굳은 글자는
-  // JSON.parse로 푼 복사본이다 — 승인 뒤 제자리 변경이 글자에 닿지 않는다.
-  const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : JSON.parse(serial ?? serialize(state)); };
+  // #2385: 화면의 제자리 변경을 없애고 얼린 객체 시험으로 막았으므로 승인본은 세션 문서 참조 그대로 둔다.
+  // (큰 기록에서 승인마다 전체를 JSON.parse로 복사하면 저장 때마다 긴 작업이 생겨 두지 않는다.)
+  const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : state; };
   const deltaBetween = (ackSerial, ackState, nextSerial, nextState) => diffState && ackState
     ? diffState(ackState, nextState) : diffWorkspaceDelta(JSON.parse(ackSerial), JSON.parse(nextSerial));
   // #1914(28): 덮어쓰기의 기준 본문. 화면이 읽을 때와 같은 가드를 거쳐야 바뀌지 않은 트리가 같은 글자로 견줘진다.

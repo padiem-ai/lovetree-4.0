@@ -735,23 +735,19 @@
   resize();
   last = performance.now();
 
-  /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
-   lt41-moments-saved로 알린다 — 지도를 다시 띄우지 않고 점·선·묶음을 부모 LT41.tree에서 다시 읽어
-   결정적 배치로 같은 자리에 다시 그린다. 고른 순간·보기·배율·열린 상세 판은 그대로 둔다(재적재 0).
-   실제 기록(서버 트리) 기준 — 예시·공유는 읽기 전용이라 이 알림이 오지 않는다. */
+  /* #1001 (3) + #2286: 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)·꼬리표·이름 신호는
+     공용 저장소(LT41MomentStore)의 한 구독으로 받는다 — 지도를 다시 띄우지 않고 점·선·묶음을 부모
+     LT41.tree에서 다시 읽어 결정적 배치로 같은 자리에 다시 그린다(기존 새로고침 계약 유지).
+     고른 순간·보기·배율·열린 상세 판은 그대로 둔다(재적재 0).
+     실제 기록(서버 트리) 기준 — 예시·공유는 읽기 전용이라 이 알림이 오지 않는다. */
   addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); scheduleDraw(); });
   addEventListener('lt-title-display-changed', () => {
     if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected);
     refreshViewer();
     scheduleDraw();
   });
-  addEventListener('message', e => {
-    if (
-      e.origin !== location.origin ||
-      e.source !== window.parent ||
-      e.data?.type !== globalThis.LT41_MSG.momentsSaved
-    )
-      return;
+  function rebuildMapFromStore(change) {
+    if (!globalThis.LT41MomentStore?.snapshot?.()) return;
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
     flight.cancel();
     flight.sync();
@@ -895,5 +891,6 @@
     setupMobileRibbon();
     paintViewButtons();
     scheduleDraw();
-  });
+  }
+  globalThis.LT41MomentStore?.subscribe?.(rebuildMapFromStore);
 })();

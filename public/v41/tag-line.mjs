@@ -335,12 +335,15 @@ export function mountViewTagLine({ screen }) {
   addEventListener('message', (event) => {
     if (event.origin !== location.origin || event.data?.type !== MSG.tagsSaved) return;
     const c = context();
+    const tree = c?.tree;
     const moment = momentOf(event.data.momentId);
-    if (moment && Array.isArray(event.data.keywords)) {
+    if (moment && tree && Array.isArray(event.data.keywords)) {
       // 부모의 모델이 이미 바꿔 둔 값이 없으면(저장 실패) 답의 값으로 되돌려 놓는다.
-      const fresh = (c?.tree?.moments || []).find((m) => m.id === event.data.momentId);
+      const fresh = (tree.moments || []).find((m) => m.id === event.data.momentId);
       if (!fresh || !Array.isArray(fresh.keywords) || fresh.keywords.join('\u0000') !== event.data.keywords.join('\u0000')) {
-        moment.keywords = [...(event.data.keywords || [])];
+        // #2385: 순간·트리 객체를 제자리에서 바꾸지 않고 새 객체로 갈아끼운다(셸 상태 교체).
+        const replaced = { ...fresh, keywords: [...(event.data.keywords || [])] };
+        c.tree = { ...tree, moments: (tree.moments || []).map((m) => (m.id === event.data.momentId ? replaced : m)) };
       }
     }
     if (line && (event.data.momentId === line.momentId || event.data.momentId === context()?.momentId)) render();

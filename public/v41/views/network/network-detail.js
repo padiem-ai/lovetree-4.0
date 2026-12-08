@@ -141,6 +141,11 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const raw = LTDEMO.moments.find(moment => moment.id === n.id);
     const source = raw?.url || raw?.externalUrl || '';
     const descriptor = source && window.LTMedia?.describe(source);
+    if (descriptor?.kind === 'tiktok') {
+      // #791: 틱톡 크게 보기는 공용 빛상자로 연다(구간·신호는 media-preview가 맡는다).
+      window.LTMedia?.openLightbox?.(source, clean, true, { startSeconds: raw?.startSeconds, endSeconds: raw?.endSeconds });
+      return;
+    }
     if (descriptor?.kind === 'youtube' && descriptor.videoId) {
       // 사용자가 재생 표시 또는 크게 보기를 누른 뒤에만 iframe 하나를 만듭니다.
       void import('/v41/book-usability.mjs').then(({ embedUrl }) => {
