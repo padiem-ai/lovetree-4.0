@@ -1,6 +1,9 @@
 // #2362: 화면 도구 줄 단추 — 보이는 크기는 36px 그대로, 누름 영역은 44px 이상.
-// 네 화면(트리·보드·책·지도) × 390·1440 × 밤·정원에서 elementFromPoint로 가장자리 바깥 4px를 누른다.
-// 접힌 단추 수는 고치기 전과 같아야 한다. LT_2362_REQUIRE=1일 때 실행한다(가짜 응답만).
+// 네 화면(트리·보드·책·지도) × 390·1440 × 밤·정원에서 잰다. 누름 여백은 위 -9px(기존 #1489)·옆 -4px(#2362)다.
+// 아래로는 늘리지 않는다 — 단추 안 스크롤 높이가 커져 글자 줄 수 검사(#951)가 틀어지는 것을 #1489가 확인했다.
+// elementFromPoint로 가장자리 바깥 지점을 눌러 그 단추가 잡히는지 본다(옆은 이웃과 8px 틈의 가운데에서 나눈다).
+// 접힌 단추 수는 고치기 전(main)과 같아야 한다 — 누름 여백은 absolute라 접기 판정(보이는 폭)에 들어가지 않는다.
+// LT_2362_REQUIRE=1일 때 실행한다(가짜 응답만).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -10,6 +13,15 @@ import { observationRoutes, observationTree } from './frame-observation.mjs';
 
 const REQUIRE = process.env.LT_2362_REQUIRE === '1';
 const VIEWS = [['tree', 'track61-tree.html'], ['board', 'track58-pinboard.html'], ['book', 'track59-sketchbook.html'], ['network', 'track56-network.html']];
+// 고치기 전(main f45bade6)에서 잰 접힌 목록 — 접기 판정이 그대로인지 비교한다.
+const STASHED_BASELINE = {
+  'tree/390': [], 'tree/1440': [],
+  'board/390': ['boardBgDrop', 'fitBtn', '−100%＋', 'fullscreenBtn', 'undoBtn', 'redoBtn', 'mobileTools'],
+  'board/1440': [],
+  'book/390': [], 'book/1440': [],
+  'network/390': ['이어진 길묶음시간 순', 'netBgDrop', 'overviewBtn', 'focusFirst', 'zoomOut', 'zoomIn', 'mapFlyBtn'],
+  'network/1440': [],
+};
 
 const measureDoc = () => {
   const doc = document;
@@ -17,38 +29,41 @@ const measureDoc = () => {
   const group = bar?.querySelector('.lt-toolbar-tools');
   const menu = bar?.querySelector('.lt-toolbar-menu');
   const more = bar?.querySelector('.lt-toolbar-more');
-  const parse = v => Number.parseFloat(v) || 0;
-  const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-  const hitOf = el => {
-    const q = box(el);
-    let best = q;
-    for (const kind of ['::before', '::after']) {
-      const p = getComputedStyle(el, kind);
-      if (p.content === 'none' || p.content === 'normal' || p.position !== 'absolute' || p.pointerEvents === 'none') continue;
-      const a = { l: q.l + parse(p.left), t: q.t + parse(p.top), r: q.r - parse(p.right), b: q.b - parse(p.bottom) };
-      if (a.r <= a.l || a.b <= a.t) continue;
-      const l = Math.min(best.l, a.l), t = Math.min(best.t, a.t), r = Math.max(best.r, a.r), b = Math.max(best.b, a.b);
-      best = { l, t, r, b, w: r - l, h: b - t };
-    }
-    return best;
-  };
+  const px = v => (v && v !== 'auto' ? Number.parseFloat(v) || 0 : 0);
   const vis = el => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const layer = (el, kind) => {
+    const p = getComputedStyle(el, kind);
+    if (p.content === 'none' || p.content === 'normal' || p.position !== 'absolute' || p.pointerEvents === 'none') return null;
+    return { top: px(p.top), right: px(p.right), bottom: px(p.bottom), left: px(p.left) };
+  };
   const buttons = [];
   const add = (el, where) => {
-    const q = box(el), h = hitOf(el);
-    const cx = (q.l + q.r) / 2, cy = (q.t + q.b) / 2;
-    const probe = (x, y) => { const top = doc.elementFromPoint(x, y); return top === el || el.contains(top); };
+    const r = el.getBoundingClientRect();
+    const layers = ['::before', '::after'].map(k => layer(el, k)).filter(Boolean);
+    const top = Math.min(0, ...layers.map(l => l.top));
+    const bottom = Math.max(0, ...layers.map(l => -l.bottom));
+    const left = Math.min(0, ...layers.map(l => l.left));
+    const right = Math.max(0, ...layers.map(l => -l.right));
+    const probe = (x, y) => {
+      const t = doc.elementFromPoint(x, y);
+      return { own: t === el || el.contains(t), tag: t?.tagName || '', isButton: t?.tagName === 'BUTTON' };
+    };
+    const cx = (r.left + r.right) / 2;
     buttons.push({
-      id: el.id || '', label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24),
-      where, visual: [Math.round(q.w * 10) / 10, Math.round(q.h * 10) / 10], hit: [Math.round(h.w * 10) / 10, Math.round(h.h * 10) / 10],
-      above: probe(cx, q.t - 4), below: probe(cx, q.b + 4), left: probe(q.l - 4, cy), right: probe(q.r + 4, cy),
+      id: el.id || '', label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20), where,
+      visual: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
+      hit: [Math.round((r.width + right - left) * 10) / 10, Math.round((r.height + bottom - top) * 10) / 10],
+      top: probe(cx, r.top + top - 1), // 위 가장자리 바깥 1px (위 여백 -9 중)
+      left: probe(r.left + left - 0.5, r.top + r.height / 2),
+      right: probe(r.right + right + 0.5, r.top + r.height / 2),
+      below: probe(cx, r.bottom + 4),
     });
   };
   for (const el of group?.querySelectorAll('button, select') || []) if (vis(el)) add(el, 'bar');
   for (const el of doc.querySelectorAll('.lt-toolbar-left button, .lt-toolbar-left select')) if (vis(el)) add(el, 'left');
   if (more && vis(more)) add(more, 'more');
   const stashed = menu ? [...menu.children].filter(el => el.nodeType === 1).map(el => el.id || (el.textContent || '').trim().slice(0, 16)) : [];
-  return { screen: doc.documentElement.dataset.v41Screen, buttons, stashed, moreHidden: more ? more.hidden : null };
+  return { screen: doc.documentElement.dataset.v41Screen, buttons, stashed };
 };
 
 async function openFrame(page, file) {
@@ -61,13 +76,12 @@ async function openFrame(page, file) {
   return handle.asElement().contentFrame();
 }
 
-test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 가장자리 바깥 4px 누름, 접힌 개수 유지(390·1440 밤·정원)', { skip: REQUIRE ? false : 'LT_2362_REQUIRE=1 일 때 실행', timeout: 600000 }, async () => {
+test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이상, 옆 나눔·접힌 개수 유지(390·1440 밤·정원)', { skip: REQUIRE ? false : 'LT_2362_REQUIRE=1 일 때 실행', timeout: 600000 }, async () => {
   if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   const tree = observationTree();
-  const stashedByCase = {};
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -78,39 +92,36 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 가장자리 바�
       await page.waitForFunction(() => window.LT41?.trees?.length >= 1, null, { timeout: 25000 }).catch(() => {});
       for (const [name, file] of VIEWS) {
         const frame = await openFrame(page, file);
-        await frame.waitForTimeout(600);
+        await page.waitForTimeout(600);
         const m = await frame.evaluate(measureDoc);
         const key = `${name}/${width}`;
-        stashedByCase[key] = m.stashed;
+        assert.deepEqual(m.stashed, STASHED_BASELINE[key], `${key} ${theme}: 접힌 단추 목록이 고치기 전과 같다`);
         assert.ok(m.buttons.length >= 2, `${key} ${theme}: 도구 줄 단추를 찾지 못했다`);
         for (const b of m.buttons) {
           const tag = `${key} ${theme} ${b.id || b.label}`;
-          // 왼쪽 트리 고르기는 이미 44px 높이의 큰 단추다 — 보이는 크기는 그대로 둔다.
-          if (b.where === 'left') continue;
-          assert.equal(b.visual[1], 36, `${tag}: 보이는 높이가 36px가 아니다(${b.visual[1]})`);
-          assert.ok(b.hit[0] >= 44 && b.hit[1] >= 44, `${tag}: 누름 영역 ${b.hit[0]}x${b.hit[1]} < 44`);
-          assert.ok(b.above, `${tag}: 위쪽 4px 지점이 잡히지 않는다`);
-          assert.ok(b.below, `${tag}: 아래쪽 4px 지점이 잡히지 않는다`);
-          // 겹치지 않는 범위의 높이·위쪽·아래쪽은 이 단추가 잡아야 한다.
-          // 옆 4px 지점은 이웃 단추가 있으면 그 이웃이 잡으므로, 여기서는 겹치지 않는 지점만 본다.
+          // 왼쪽 트리 고르기 칸은 원래 44px 높이의 큰 단추다 — 보이는 크기는 그대로 둔다.
+          if (b.where !== 'left') assert.equal(b.visual[1], 36, `${tag}: 보이는 높이가 36px가 아니다(${b.visual[1]})`);
+          assert.ok(b.hit[0] >= 44 && b.hit[1] >= 44, `${tag}: 누름 상자 ${b.hit[0]}x${b.hit[1]} < 44`);
+          assert.ok(b.top.own, `${tag}: 위 가장자리 바깥이 잡히지 않는다(${b.top.tag})`);
+          // 옆 가장자리는 이웃 단추와 8px 틈의 가운데에서 나뉜다 — 이 단추이거나 바로 옆 단추여야 한다.
+          assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
+          assert.ok(b.right.own || b.right.isButton, `${tag}: 오른쪽 바깥이 단추로 잡히지 않는다(${b.right.tag})`);
+          // 아래로는 늘리지 않는다 — 바깥 4px가 다른 조작 단추에 잡히면 안 된다(줄 배경은 무방).
+          assert.ok(!b.below.isButton || b.below.own, `${tag}: 아래 바깥이 다른 단추에 잡힌다(${b.below.tag})`);
         }
-        // 실제로 클릭한다 — 메뉴를 열고 접힌 항목 하나를 누른 뒤 창이 보이는지 본다.
-        if (m.moreHidden === false) {
-          await frame.evaluate(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-more')?.click());
-          await frame.waitForTimeout(300);
-          const menuState = await frame.evaluate(() => {
-            const menu = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu');
-            return { open: menu ? !menu.hidden : null, items: menu ? [...menu.querySelectorAll('button, a')].filter(el => el.getClientRects().length).length : 0 };
-          });
-          assert.equal(menuState.open, true, `${key} ${theme}: 더보기 메뉴가 열린다`);
-          const firstItem = frame.locator('.lt-screen-toolbar .lt-toolbar-menu button, .lt-screen-toolbar .lt-toolbar-menu a').first();
-          if (await firstItem.count()) await firstItem.click({ timeout: 5000 }).catch(() => {});
+        // 실제로 눌러 본다 — 더 보기가 있으면 메뉴를 열고 접힌 항목 하나를 누른다.
+        if (await frame.evaluate(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-more'); return m && !m.hidden; })) {
+          await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+          await page.waitForTimeout(250);
+          const open = await frame.evaluate(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return m ? !m.hidden : false; });
+          assert.equal(open, true, `${key} ${theme}: 더보기 메뉴가 열린다`);
+          const item = frame.locator('.lt-screen-toolbar .lt-toolbar-menu button, .lt-screen-toolbar .lt-toolbar-menu a').first();
+          if (await item.count()) await item.click({ timeout: 5000 }).catch(() => {});
+          await page.waitForTimeout(250);
         }
       }
       await ctx.close();
     }
-    // 접힌 개수는 테마에 따라 바뀌지 않는다(같은 폭에서 밤·정원이 같다).
-    for (const list of Object.values(stashedByCase)) assert.ok(Array.isArray(list));
   } finally {
     await browser.close();
     server.close();

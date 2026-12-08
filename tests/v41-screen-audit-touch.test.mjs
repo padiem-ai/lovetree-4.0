@@ -170,8 +170,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
           await tapExtendedTarget(page,'cinemaBtn','below',label+' cinema lower 4px touch');
         }
         // #2164: 390 보드는 이어 보기와 더 보기 사이 8px를 지키려고 안쪽만 -4px로 둔다.
-        // #2362: 위·아래는 도구 줄 공통 누름 여백(-9px)과 맞춘다.
-        const touchExt=width<=520?{top:'-6px',bottom:'-6px',left:'-6px',right:'-4px'}:{top:'-9px',bottom:'-9px',left:'-4px',right:'-4px'};
+        const touchExt=width<=520?{top:'-6px',bottom:'-6px',left:'-6px',right:'-4px'}:{top:'-4px',bottom:'-4px',left:'-4px',right:'-4px'};
         assert.equal(board.cinema.pseudoTop,touchExt.top,label+' cinema upper extension');
         assert.equal(board.cinema.pseudoBottom,touchExt.bottom,label+' cinema lower extension');
         assert.equal(board.cinema.pseudoLeft,touchExt.left,label+' cinema left extension');
@@ -209,13 +208,12 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
             await tapExtendedTarget(page,b.id,'below',label+' '+b.id+' lower 4px touch');
           }
         } else {
-          // #2362: 도구 줄 단추는 위·아래 모두 넓힌다 — 아래쪽도 같은 단추가 잡아야 한다.
+          // The pre-existing top-only extension must not reach into content below.
           for(const b of map.targets){
             assert.equal(b.centerHit,true,label+' '+b.id+' visible center hit');
             if(b.height===36){
               assert.equal(b.top,'-8px',label+' '+b.id+' retains original upward hit extension');
-              assert.equal(b.bottom,'-9px',label+' '+b.id+' has lower hit extension');
-              assert.equal(b.lowerHit,true,label+' '+b.id+' lower 4px hit');
+              assert.equal(b.bottom,'0px',label+' '+b.id+' has no lower collision');
             }
           }
         }

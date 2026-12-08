@@ -222,7 +222,7 @@ async function hitMeasurement(frame,selector,expectedHeight){
   const cx=(hit.left+hit.right)/2,cy=(hit.top+hit.bottom)/2;
   return {
    selector,visible:{width:r.width,height:r.height},hit:{width:hit.right-hit.left,height:hit.bottom-hit.top},
-   topOwn:own(cx,hit.top+1.5),bottomOwn:own(cx,hit.bottom-1.5),leftOwn:own(hit.left+1.5,cy),rightOwn:own(hit.right-1.5,cy),
+   topOwn:own(cx,hit.top+.5),bottomOwn:own(cx,hit.bottom-.5),leftOwn:own(hit.left+1.5,cy),rightOwn:own(hit.right-1.5,cy),
    expectedHeight
   };
  },{selector,expectedHeight});
