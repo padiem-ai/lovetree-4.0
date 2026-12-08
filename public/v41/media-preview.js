@@ -298,6 +298,8 @@ function bindTiktokPlayer(frame,{start=0,end=0,onError=null}={}){
    const current=Number(typeof data.value==='number'?data.value:data.value?.currentTime);
    if(end>0&&Number.isFinite(current)&&current>=end&&!stopped){stopped=true;send('pause',undefined);}
   }else if(data.type==='onPlayerError'||data.type==='onError'){
+   const code=Number(typeof data.value==='number'?data.value:data.value?.errorCode);
+   if(code===2005||code===3002||code===1)return;
    onError?.();
   }
  };
