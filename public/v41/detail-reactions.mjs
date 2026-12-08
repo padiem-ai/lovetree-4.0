@@ -3,12 +3,13 @@
 // 셸(community-panel)은 부모 창에 같은 이름의 메시지 핸들러가 있어야만 동작한다.
 // 공개 트리(방문·내 공개 트리)일 때만 보이고, 비공개 내 트리에서는 자리도 만들지 않는다.
 import {createCommunityApi} from './community-api.mjs';
+import {MSG} from './frame-messages.mjs';
 import {currentPublicShare,ownPublicShare,ownTreeId} from './same-moment-appeal.mjs';
 
 const MOMENT_ID=/^[A-Za-z0-9_-]{1,80}$/;
 
 // 셸이 듣는 메시지 이름은 frame-messages.js의 momentComments와 같은 값을 쓴다.
-const MOMENT_COMMENTS='lt41-moment-comments';
+// 셸이 듣는 이름은 표 한 벌(MSG.momentComments)에서 읽는다.
 
 function countText(value){
  const n=Number(value);
@@ -89,7 +90,7 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
  comments.onclick=()=>{
   try{
    const top=win.parent!==win?win.parent:win;
-   top.postMessage({type:MOMENT_COMMENTS,shareId:resolved,momentId},top.location.origin);
+   top.postMessage({type:MSG.momentComments,shareId:resolved,momentId},top.location.origin);
   }catch{}
  };
  try{
