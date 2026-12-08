@@ -1094,7 +1094,7 @@ test('#823 초안 390×844·1440×900 밤·정원: 버튼 44px·겹침·잘림, 
           const panel=document.getElementById('scout-panel');
           const scroller=panel.querySelector('.scout-scroll');
           const footer=panel.querySelector('.scout-actions');
-          const buttons=[...panel.querySelectorAll('button')].filter(el=>!el.hidden);
+          const buttons=[...panel.querySelectorAll('button')].filter(el=>!el.hidden&&el.getClientRects().length>0);
           const rect=panel.getBoundingClientRect(),bar=footer.getBoundingClientRect();
           return {
             visible:panel.open,
