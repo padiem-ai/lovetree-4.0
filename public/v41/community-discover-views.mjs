@@ -130,3 +130,95 @@ export function renderDiscoverPreview(view,preview){
   if(!host.firstElementChild)host.append(make('span','community-discover-preview-empty','미리보기 자료가 없어요'));
   return host;
 }
+
+// #2318 둘러보기 카드 미리보기 순환(트리→보드→지도, 각 4초).
+// 앞 모양 그대로: opacity 300ms 전환, 화면에 보일 때만 돌고, 마우스·포커스·누름 중에는 멈추며,
+// reduced-motion이면 돌지 않고, 카드는 한 번 그린 뒤 자리 크기가 바뀌지 않는다(단계는 겹쳐 쌓고 opacity만 바꾼다).
+// 단계가 2개 미만이면 순환하지 않는다. 지도 단계는 점이 2개 미만이면 건너뛰고, 보드 단계는 카드 1개 미만이면 건너뛴다.
+const CYCLE_MS=4000;
+const cycleTimers=new WeakMap();
+function cycleStages(treeCover,previews){
+  const stages=[];
+  if(treeCover)stages.push({view:'tree',el:treeCover});
+  const boardMoments=previews?.board?.moments;
+  // 보드 단계는 영상이 하나라도 있어야 한다(글만 있는 보드는 트리 표지와 같은 내용이라 돌지 않는다).
+  if(Array.isArray(boardMoments)&&boardMoments.some(m=>m&&m.videoId))stages.push({view:'board',el:renderDiscoverPreview('board',previews.board)});
+  const points=previews?.map?.points;
+  const validPoints=Array.isArray(points)?points.filter(p=>p&&unitPoint(p)):[] ;
+  if(validPoints.length>=2)stages.push({view:'map',el:renderDiscoverPreview('map',previews.map)});
+  return stages;
+}
+export function startDiscoverPreviewCycle(article,treeCover,previews){
+  const stages=cycleStages(treeCover,previews);
+  // 단계가 하나뿐이거나 트리 단계가 없으면 순환하지 않는다(트리 표지가 0번 자리다).
+  if(stages.length<2||stages[0].view!=='tree')return null;
+  if(typeof document==='undefined'||typeof IntersectionObserver==='undefined')return null;
+  if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return null;
+  const slot=make('span','community-discover-cycle');
+  slot.dataset.cycleViews=stages.map(s=>s.view).join(',');
+  for(const stage of stages){
+    stage.el.dataset.cycleStage=stage.view;
+    stage.el.setAttribute('aria-hidden','true');
+    slot.append(stage.el);
+  }
+  article.prepend(slot);
+  stopDiscoverPreviewCycle(article);
+  let index=0;
+  let visible=false,held=false,timer=null,observer=null;
+  const paint=()=>{
+    stages.forEach((stage,i)=>{
+      const on=i===index;
+      stage.el.classList.toggle('is-cycle-on',on);
+      stage.el.setAttribute('aria-hidden',String(!on));
+    });
+    slot.dataset.cycleIndex=String(index);
+    slot.dataset.cycleView=stages[index].view;
+  };
+  const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
+  const schedule=()=>{
+    clear();
+    if(!visible||held||stages.length<2)return;
+    timer=setTimeout(()=>{
+      timer=null;
+      index=(index+1)%stages.length;
+      paint();
+      schedule();
+    },CYCLE_MS);
+  };
+  const hold=()=>{held=true;clear();};
+  const release=()=>{held=false;schedule();};
+  const onEnter=()=>hold();
+  const onLeave=()=>release();
+  const onFocus=()=>hold();
+  const onBlur=()=>release();
+  paint();
+  article.addEventListener('mouseenter',onEnter);
+  article.addEventListener('mouseleave',onLeave);
+  article.addEventListener('focusin',onFocus);
+  article.addEventListener('focusout',onBlur);
+  article.addEventListener('pointerdown',onEnter);
+  article.addEventListener('pointerup',onLeave);
+  article.addEventListener('pointercancel',onLeave);
+  observer=new IntersectionObserver(entries=>{
+    visible=entries.some(entry=>entry.isIntersecting);
+    if(visible)schedule();else clear();
+  },{threshold:0});
+  observer.observe(article);
+  const handle={slot,stages,stop(){
+    clear();
+    observer?.disconnect();
+    article.removeEventListener('mouseenter',onEnter);
+    article.removeEventListener('mouseleave',onLeave);
+    article.removeEventListener('focusin',onFocus);
+    article.removeEventListener('focusout',onBlur);
+    article.removeEventListener('pointerdown',onEnter);
+    article.removeEventListener('pointerup',onLeave);
+    article.removeEventListener('pointercancel',onLeave);
+    cycleTimers.delete(article);
+  }};
+  cycleTimers.set(article,handle);
+  return handle;
+}
+export function stopDiscoverPreviewCycle(article){
+  cycleTimers.get(article)?.stop();
+}

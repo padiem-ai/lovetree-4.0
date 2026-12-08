@@ -1377,10 +1377,21 @@ test('#1378 첫 화면 YouTube 재생 불가 시 iframe 제거·원본 링크', 
       try{
         await h.frame.locator('.recent-meta strong').click();
         await h.frame.locator('#mediaViewerHome.open').waitFor({state:'visible'});
-        await h.frame.locator('#mediaExternalHome').waitFor({state:'visible',timeout:15000});
+        await h.frame.locator('#mediaExternalHome').waitFor({state:'attached',timeout:15000});
         assert.equal(await h.frame.locator('#mediaVisualHome iframe').count(),0,'재생 불가에서 iframe 0');
         assert.equal(await h.frame.locator('#mediaPlayHome').isVisible(),false,'재생 단추 숨김');
         assert.match(await h.frame.locator('#mediaExternalHome').getAttribute('href'),/youtube\.com\/watch\?v=dQw4w9WgXcQ/,'원본 링크');
+        // #2333: 390에서는 외부 링크가 더 보기 메뉴 첫 항목에 있다 — 메뉴를 열어 문구와 동작을 확인한다.
+        await h.frame.locator('#mediaMoreHome').click();
+        await h.frame.locator('#mediaMoreMenuHome').waitFor({state:'visible',timeout:15000});
+        assert.match(await h.frame.locator('#mediaMoreMenuHome button').first().innerText(),/YouTube에서 보기/,'390에서는 더 보기 메뉴 첫 항목이 YouTube 링크다');
+        const menuPopup=h.page.waitForEvent('popup',{timeout:10000}).catch(()=>null);
+        await h.frame.locator('#mediaMoreMenuHome button').first().click();
+        const opened=await menuPopup;
+        assert.ok(opened,'390 메뉴의 YouTube 항목이 새 창을 연다');
+        await opened.waitForLoadState('domcontentloaded',{timeout:10000}).catch(()=>{});
+        const openedUrl=opened.url();
+        assert.ok(openedUrl.includes('youtube.com')||openedUrl.startsWith('chrome-error:'),'390 메뉴의 YouTube 항목이 원본 링크를 연다: '+openedUrl);
         await h.frame.locator('#mediaCloseHome').evaluate(el=>el.click());
         assert.equal(await h.frame.locator('#mediaVisualHome iframe').count(),0,'닫기 후 iframe 0');
       }finally{await close952(h);}
@@ -1685,7 +1696,8 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         check(facts.bodyVisible&&facts.body.includes('가짜 기록 메모'),`${tag}: 메모 표시`);
         check(facts.whyVisible&&facts.why.includes('첫 번째 길')&&facts.why.includes('다른 길'),`${tag}: 다음으로 간 이유 표시`);
         check(facts.tree.includes('시험 대상'),`${tag}: 트리 칩 표시`);
-        check(facts.externalVisible===(scene.external!==null),`${tag}: 출처 없음일 때 바깥 보기 단추 숨김`);
+        // #2333: 390에서는 외부 링크 단추를 단추 줄에서 숨기고 더 보기 메뉴에 둔다 — 보이는 것은 너비로 판정한다.
+        check(width>519?facts.externalVisible===(scene.external!==null):facts.externalVisible===false,`${tag}: 출처 없음일 때 바깥 보기 단추 숨김`);
         if(scene.external)check(facts.external===scene.external,`${tag}: 출처별 단추 문구 ${scene.external}`);
         check(facts.shell&&facts.close&&facts.close.width>=44&&facts.close.height>=44&&facts.shell.right-facts.close.right<=18&&facts.shell.top-facts.close.top<=18,`${tag}: ×는 창 오른쪽 위 안쪽`);
         const colors=theme==='night'?{background:'rgba(7, 7, 12, 0.9)',color:'rgb(245, 241, 233)',primary:'rgb(238, 233, 224)'}:{background:'rgba(255, 253, 248, 0.98)',color:'rgb(64, 53, 54)',primary:'rgb(64, 53, 54)'};

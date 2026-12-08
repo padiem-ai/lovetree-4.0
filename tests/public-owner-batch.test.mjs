@@ -45,9 +45,11 @@ test('#2270 보기를 빼면 기존 응답을 그대로 받고 트리를 고르�
  const legacy=await handle(paths.shares);
  assert.equal(legacy.status,200);
  assert.deepEqual(Object.keys(legacy.body).sort(),['groups','groupsAll','items','nextCursor','totalVisible']);
+ // #2318 순환 자료(previews)가 트리 보기 응답에 함께 실린다.
  assert.deepEqual(Object.keys(legacy.body.items[0]).sort(),[
-  'cover','emotions','entryMomentId','lastActivityAt','momentCount','saveCount','shareId','stats','subject','summary','title','view'
+  'cover','emotions','entryMomentId','lastActivityAt','momentCount','previews','saveCount','shareId','stats','subject','summary','title','view'
  ]);
+ assert.deepEqual(Object.keys(legacy.body.items[0].previews).sort(),['board','map']);
  const explicit=await handle(paths.shares,{view:'tree'});
  assert.deepEqual(explicit,{...legacy,body:{...legacy.body,items:legacy.body.items.map(card=>({
   ...card,visitUrl:'#visit/'+shareId(1)+'/tree',preview:null

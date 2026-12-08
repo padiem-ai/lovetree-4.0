@@ -3,6 +3,7 @@
 import {formatRange} from '/v41/domain.mjs';
 import {loadYouTubeIframeApi} from '/v41/segment-capture.mjs';
 import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
+import {youtubeContinueFromMoments} from '/v41/youtube-continue.mjs';
 import {escapeHtml, fallbackCardMarkup, thumbFallbackAttrs, thumbnailCandidates} from '/v41/thumb-fallback.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -383,7 +384,44 @@ function togglePlay() {
 function updateAvailability() {
   items = itemsForBook();
   playAllBtn.hidden = false;
+  paintYoutubeContinue();
   if (!items.length && open) closePlayback();
+}
+
+// #2251 1단계: 공용 더보기 메뉴에 유튜브 이어 보기 링크 하나를 넣는다(기존 '이어 보기'와 구분).
+// 순서는 책 화면에 보이는 순간 순서(playbackMoments) 그대로 넘긴다. 주소가 없으면 숨긴다.
+function paintYoutubeContinue() {
+  const bar = document.querySelector('.lt-screen-toolbar');
+  const menu = bar?.querySelector('.lt-toolbar-menu');
+  if (!bar || !menu) return;
+  let link = menu.querySelector('#bookYoutubeContinue');
+  let note = menu.querySelector('#bookYoutubeContinueNote');
+  const moments = (typeof window.__TRACK59__?.playbackMoments === 'function' ? window.__TRACK59__.playbackMoments() : []) || [];
+  const result = youtubeContinueFromMoments(moments);
+  if (!result.url) {
+    link?.remove();
+    note?.remove();
+    return;
+  }
+  if (!link) {
+    link = document.createElement('a');
+    link.id = 'bookYoutubeContinue';
+    link.className = 'lt-toolbar-youtube-continue';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '유튜브에서 이어 보기';
+    menu.append(link);
+  }
+  link.href = result.url;
+  if (result.truncated) {
+    if (!note) {
+      note = document.createElement('span');
+      note.id = 'bookYoutubeContinueNote';
+      note.className = 'lt-toolbar-youtube-note';
+      note.textContent = '앞의 50개만 이어 봅니다';
+      link.after(note);
+    }
+  } else note?.remove();
 }
 
 // #1365 2차: 첫 쪽을 그린 뒤 브라우저가 한가할 때 API를 미리 받는다.
@@ -424,6 +462,8 @@ function placePlayButton() {
 
 function wire() {
   updateAvailability();
+  // #2251: 메뉴를 열 때마다 최신 순서로 다시 그린다(reflow가 메뉴를 비우는 때 포함).
+  document.querySelector('.lt-toolbar-more')?.addEventListener('click', () => paintYoutubeContinue());
   placePlayButton();
   addEventListener('resize', placePlayButton);
   new MutationObserver(placePlayButton).observe(document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});

@@ -1052,7 +1052,13 @@ export function validateState(value) {
       if (m.mediaMetadata !== undefined && m.mediaMetadata !== null) {
         validated.mediaMetadata = normalizeStoredMediaMetadata(m.mediaMetadata);
       }
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom };
+      // #2251: 비공개 표식은 화면(특히 방문 책의 이어 보기)에서 빼는 데 쓰이므로 검증 후에도 남긴다.
+      const privacyMarks = {
+        ...(m.visibility === 'private' ? { visibility: 'private' } : {}),
+        ...(m.public === false ? { public: false } : {}),
+        ...(m.private === true ? { private: true } : {})
+      };
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom, ...privacyMarks };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { isPrivateMediaUrl, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
@@ -187,7 +187,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           const treeId = tree.id;
           if (!activeTrees.has(treeId)) continue;
           if (touched && !touched.has(treeId)) continue;
-          await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: tree.moments.length });
+          // #2344: 공유 행 개수는 보이는 순간 수다 — 비공개 표식 순간은 공개 투영에서 빠지므로 여기서도 뺀다.
+          await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: (tree.moments || []).filter(moment => !isPrivateMoment(moment)).length });
         }
       };
       if (shareRepo.withCurrentWorkspace) {

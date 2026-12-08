@@ -249,16 +249,23 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     placeShelfSearch();
     placeBoardReset();
     stashed = [];
-    menu.replaceChildren();
+    // #2251: 책 메뉴의 고정 항목(유튜브 이어 보기)은 접기 도구와 함께 지우지 않는다.
+    const fixedMenuItems = [...menu.children].filter((el) => el.id === 'bookYoutubeContinue' || el.id === 'bookYoutubeContinueNote');
+    menu.replaceChildren(...fixedMenuItems);
     menu.hidden = true;
     more.hidden = true;
+    // #2251: 고정 항목이 있으면 줄이 넘치지 않아도 더보기를 연다.
+    if (fixedMenuItems.length) more.hidden = false;
+    // #2342: 더보기(more) 단추가 보이면 그 폭만큼 줄이 좁아진다. 고정 항목 때문에 여는 경우에도
+    // 첫 판정부터 더보기 폭을 더해, 필수 전환(book-view-toggle)이 메뉴로 접히는 일을 막는다.
     if (screen === 'tree' || fits()) return;
+    more.hidden = false;
+    if (fits()) return;
     const items = [...group.children];
     const order = new Map(items.map((el, i) => [el, i]));
     const plays = items.filter((el) => isPlay(el));
-    // More button consumes row width. Show it before measuring stashed controls so
-    // the remaining buttons are fitted against the width users actually see.
-    more.hidden = false;
+    // More button consumes row width. It is already shown above (#2342) so the
+    // remaining buttons are fitted against the width users actually see.
     // 보기 전환·검색·새 트리는 먼저 지킨다 — 줄여도 되는 화면 도구부터 접는다.
     // #1694: '⋯ 더 보기' 단추(#netBgDrop)를 접으면 그 안에 다른 도구를 넣는 메뉴 자체가 사라진다 — 지도 도구 여섯 중 하나가 사라져 844×390에서 다섯만 남았다.
     const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct, #netBgDrop');
@@ -269,8 +276,15 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
         stashed.unshift(el);
       }
     };
+    // #2342: 비필수 도구를 먼저 접는다. 필수 전환(book-view-toggle)은 줄이 닿는 마지막에야 접는다 —
+    // 더보기 단추 폭이 더해진 뒤에도 전환이 메뉴로 사라지지 않게 한다(고정 항목의 더보기 열림과 함께).
     stash(items.filter((el) => !isPlay(el) && !essential(el)));
-    if (screen !== 'board' && !fits()) stash(items.filter((el) => !isPlay(el) && essential(el)));
+    if (screen !== 'board' && !fits()) {
+      const toggles = items.filter((el) => !isPlay(el) && el.matches('.view-toggle'));
+      const rest = items.filter((el) => !isPlay(el) && essential(el) && !el.matches('.view-toggle'));
+      stash(rest);
+      stash(toggles);
+    }
     for (let i = plays.length - 1; i >= 0 && !fits(); i -= 1) {
       const el = plays[i];
       menu.prepend(el);
@@ -281,6 +295,8 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // 되돌릴 때 원래 순서를 지킨다.
     stashed.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     more.hidden = stashed.length === 0;
+    // #2251: 고정 항목만 있어도 더보기를 연다.
+    if (fixedMenuItems.length) more.hidden = false;
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   if (boardMode && typeof MutationObserver === 'function') {
