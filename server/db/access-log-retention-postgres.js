@@ -14,6 +14,8 @@ export const ACCOUNT_DELETION_RETENTION_DAYS = 90;
 // #2351 3단계: 강제 탈퇴 회원의 자료는 90일 보관한 뒤 정리 작업이 지운다. 제재 행·차단 이메일 행은 1년 보관한다.
 export const FORCE_WITHDRAW_RETENTION_DAYS = 90;
 export const SANCTION_RETENTION_DAYS = 365;
+// #2382: 일반 탈퇴 이메일 해시(원문 없음)는 90일 보관한 뒤 지운다 — 탈퇴·재가입 반복을 세는 동안만 둔다.
+export const WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS = 90;
 
 // This allow-list contains operational request/audit metadata only. Content,
 // payment records are deliberately excluded. Account-deletion evidence used to be
@@ -257,6 +259,44 @@ export async function deleteExpiredSanctions(pool, {
     return { cutoff, deletedSanctions, deletedEmails };
   } catch (error) {
     if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deletedSanctions: 0, deletedEmails: 0 };
+    throw error;
+  }
+}
+
+// #2382: 90일이 지난 일반 탈퇴 이메일 해시 행을 배치로 지운다(기존 정리와 같은 상한·잠금 방식). 표가 없으면 0이다.
+export async function deleteExpiredWithdrawalEmailHashes(pool, {
+  now = new Date(),
+  batchSize = 500,
+  maxBatches = 4
+} = {}) {
+  if (!pool || typeof pool.query !== 'function') throw new TypeError('PostgreSQL query pool is required');
+  const current = now instanceof Date ? new Date(now) : new Date(now);
+  if (!Number.isFinite(current.getTime())) throw new RangeError('now must be a valid date');
+  boundedInteger(batchSize, 'batchSize', 1, 5000);
+  boundedInteger(maxBatches, 'maxBatches', 1, 20);
+  const cutoff = purgeCutoffIso(current, WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS);
+  const sql = `WITH expired AS (
+    SELECT id FROM lovetree_account_delete_email_hashes
+    WHERE requested_at <= $1
+    ORDER BY requested_at, id
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+  )
+  DELETE FROM lovetree_account_delete_email_hashes AS target USING expired
+  WHERE target.id = expired.id
+  RETURNING 1`;
+  let deleted = 0;
+  try {
+    for (let batch = 0; batch < maxBatches; batch += 1) {
+      const result = await pool.query(sql, [cutoff, batchSize]);
+      const removed = Number(result.rowCount ?? 0);
+      if (!Number.isSafeInteger(removed) || removed < 0 || removed > batchSize) throw new Error('withdrawal email hash cleanup returned an invalid batch count');
+      deleted += removed;
+      if (removed < batchSize) break;
+    }
+    return { cutoff, deleted };
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deleted: 0 };
     throw error;
   }
 }

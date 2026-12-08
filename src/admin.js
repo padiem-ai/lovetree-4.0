@@ -281,7 +281,7 @@ async function renderCustomers() {
         + list.rows.map((row, index) => {
           const name = row.displayName || row.handle || row.email.split('@')[0] || row.subjectMasked || '고객';
           return `<button type="button" class="lt-cust-row" role="row" tabindex="0" data-cust-index="${index}" data-cust-role="button" aria-label="${escapeText(name)} 자세히 보기">
-          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}</span>
+          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}${row.rejoinRepeat ? ' <span class="lt-badge" data-rejoin-repeat>탈퇴·재가입 반복</span>' : ''}</span>
           <span class="lt-cust-email" data-label="메일 연결">${row.hasEmail ? '있음' : '없음'}${row.email ? ' · ' + escapeText(row.email) : ''}</span>
           <span class="lt-badge" data-role="${escapeText(row.role || 'real')}">${escapeText(row.roleLabel)}</span>
           <span class="lt-cust-time" data-label="처음 본 시각">${escapeText(formatTime(row.firstSeenAt))}</span>
@@ -331,6 +331,7 @@ async function renderCustomerDetail(subjectId) {
     + field('마지막 로그인', escapeText(formatTime(c.lastLoginAt)))
     + field('마지막 활동', escapeText(formatTime(c.lastActivityAt)))
     + field('만 14세 확인', escapeText(formatTime(c.ageVerifiedAt)))
+    + (c.rejoinRepeat ? field('탈퇴·재가입 반복', '90일 안에 탈퇴 3번 이상이에요') : '')
     + field('고객 id', escapeText(c.subjectMasked || '—'))
     + `</dl></section>`;
   const momentRowHtml = (m) => `<li class="lt-cust-moment">

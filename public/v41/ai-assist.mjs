@@ -1,0 +1,126 @@
+// #2380: AI 상담 화면 쪽 한 벌 — 서버 길(/api/ai-assist)만 부르고 SSE를 읽는다.
+// 글자 조각은 오는 대로 호출자(onText)에 넘긴다. ': ping' 주석 줄은 무시한다.
+// 완료 이벤트(status·proposals)가 오면 그 값을 돌려준다. 대화 본문은 서버에 저장하지 않는다(화면 기억만).
+export const AI_ASSIST_CLIENT_TIMEOUT_MS = 45_000;
+const DONE_STATUSES = new Set(['ok', 'partial', 'unavailable', 'limited']);
+
+export async function fetchAiAssistStatus(fetchImpl = (...args) => globalThis.fetch(...args)) {
+  try {
+    const res = await fetchImpl('/api/ai-assist/status', { headers: { accept: 'application/json' } });
+    if (!res?.ok) return { enabled: false };
+    const data = await res.json();
+    return { enabled: data?.enabled === true };
+  } catch {
+    return { enabled: false };
+  }
+}
+
+function sanitizeProposals(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 80) : '';
+  const tags = (Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === 'string').map((t) => t.trim().slice(0, 24)).filter(Boolean) : []).slice(0, 20);
+  const memo = typeof raw.memo === 'string' ? raw.memo.slice(0, 500) : '';
+  const treeId = typeof raw.tree_id === 'string' ? raw.tree_id.trim().slice(0, 128) : '';
+  const proposals = {
+    ...(title ? { title } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(memo ? { memo } : {}),
+    ...(treeId ? { tree_id: treeId } : {})
+  };
+  return Object.keys(proposals).length ? proposals : null;
+}
+
+function fragmentText(eventName, data) {
+  if (eventName === 'error') return '';
+  try {
+    const json = JSON.parse(data);
+    const content = json?.choices?.[0]?.delta?.content;
+    if (typeof content === 'string') return content;
+    if (typeof json?.text === 'string') return json.text;
+    if (typeof json?.content === 'string') return json.content;
+    return '';
+  } catch {
+    return eventName === 'done' || eventName === 'complete' ? '' : data;
+  }
+}
+
+function donePayloadOf(eventName, data) {
+  if (eventName === 'error') return { status: 'unavailable' };
+  try {
+    const json = JSON.parse(data);
+    if (!json || typeof json !== 'object') return null;
+    const status = DONE_STATUSES.has(json.status) ? json.status : null;
+    const named = ['done', 'complete', 'completed', 'final', 'result'].includes(eventName);
+    if (!status && !named) return null;
+    return { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
+  } catch {
+    return null;
+  }
+}
+
+export async function streamAiAssist({ payload, signal: callerSignal = null, onText = null, timeoutMs = AI_ASSIST_CLIENT_TIMEOUT_MS }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  let cancelled = false;
+  const forwardAbort = () => { cancelled = true; controller?.abort(); };
+  if (callerSignal) {
+    if (callerSignal.aborted) cancelled = true;
+    else callerSignal.addEventListener?.('abort', forwardAbort, { once: true });
+  }
+  const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs)) : null;
+  let text = '';
+  let done = null;
+  try {
+    const res = await fetchImpl('/api/ai-assist', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(payload),
+      ...(controller ? { signal: controller.signal } : (callerSignal ? { signal: callerSignal } : {}))
+    });
+    if (res?.status === 503) {
+      let off = false;
+      try { const data = await res.json(); off = data?.error?.code === 'assist_off'; } catch { /* 무시 */ }
+      if (off) return { status: 'off', proposals: null, text: '' };
+    }
+    if (!res?.ok || !res.body) return { status: timedOut ? 'timeout' : 'unavailable', proposals: null, text: '' };
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const handleBlock = (block) => {
+      let eventName = '';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith(':')) continue; // ': ping' 주석 줄 무시
+        if (line.startsWith('event:')) eventName = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+      }
+      if (!dataLines.length) return;
+      const data = dataLines.join('\n');
+      if (data === '[DONE]') return;
+      const payloadDone = donePayloadOf(eventName, data);
+      if (payloadDone && !done) { done = payloadDone; return; }
+      const fragment = fragmentText(eventName, data);
+      if (fragment) { text += fragment; onText?.(fragment); }
+    };
+    for (;;) {
+      const { done: streamDone, value } = await reader.read();
+      if (streamDone) break;
+      buffer += decoder.decode(value, { stream: true });
+      let at;
+      while ((at = buffer.indexOf('\n\n')) >= 0) {
+        handleBlock(buffer.slice(0, at));
+        buffer = buffer.slice(at + 2);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) handleBlock(buffer);
+    if (done) return { status: done.status, proposals: done.proposals, text };
+    return { status: timedOut ? 'timeout' : (text ? 'ok' : 'unavailable'), proposals: null, text };
+  } catch {
+    if (cancelled) return { status: 'cancelled', proposals: null, text };
+    return { status: timedOut ? 'timeout' : 'unavailable', proposals: null, text };
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener?.('abort', forwardAbort);
+  }
+}

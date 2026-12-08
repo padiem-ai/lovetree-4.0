@@ -4,6 +4,7 @@ import {
   deleteExpiredAccountDeletionRecords,
   deleteExpiredGuestFeedback,
   deleteExpiredSanctions,
+  deleteExpiredWithdrawalEmailHashes,
   listExpiredForceWithdrawSubjects
 } from './db/access-log-retention-postgres.js';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -49,6 +50,8 @@ if (!databaseUrl || !productId) {
     }
     // 제재 행·차단 이메일 행은 1년 보관 뒤 지운다(위 강제 탈퇴 정리 뒤라 기록이 먼저 사라지지 않는다).
     const expiredSanctions = await deleteExpiredSanctions(pool);
+    // #2382: 일반 탈퇴 이메일 해시는 90일 보관 뒤 지운다(해시만 남고 원문은 없다).
+    const expiredWithdrawalHashes = await deleteExpiredWithdrawalEmailHashes(pool);
     console.log(JSON.stringify({
       event: 'lovetree_operational_log_retention',
       cutoff: result.cutoff,
@@ -58,7 +61,8 @@ if (!databaseUrl || !productId) {
       accountDeletions: accountDeletions.deleted,
       forceWithdrawals: { deleted: deletedForceWithdrawals },
       pendingDeletions: { deleted: deletedPending },
-      sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails }
+      sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails },
+      withdrawalEmailHashes: { deleted: expiredWithdrawalHashes.deleted }
     }));
   } catch {
     // Keep connection strings and driver details out of the journal.
