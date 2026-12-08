@@ -53,3 +53,10 @@ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-chips{disp
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-chips{grid-area:1/2;justify-self:end}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-chips{grid-area:1/2;justify-self:end}
 }
+
+/* #2347: 좁은 화면에서는 문패 글자를 한 줄로 접어 안내 줄 높이를 지키게 한다. */
+@media(max-width:600px){
+ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-plate-words{flex-wrap:nowrap}
+ .lt-plate-name{-webkit-line-clamp:1;line-clamp:1}
+ .lt-plate-details small{white-space:nowrap}
+}
