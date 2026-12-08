@@ -451,6 +451,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      const preview=shelves?{trees:shelves.get(share.subjectId)}:discoverPreview(summary.tree,view);
      Object.assign(card,discoverViewFields(share.shareId,view,preview));
     }
+    // #2318: 트리 보기 카드의 미리보기 순환(트리→보드→지도)에 쓸 보드·지도 미리보기를 함께 싣는다.
+    // 보드 보기 응답에서는 이미 preview에 보드가 있으므로, 트리 보기일 때만 더한다.
+    if(!view||view==='tree'){
+     card.previews={board:discoverPreview(summary.tree,'board'),map:discoverPreview(summary.tree,'map')};
+    }
     return card;
    }));
    // #784 '그룹 찾기' 창 + 칩 순서: 최종 결과가 아니라 가수 필터를 적용하기 전 목록을 센다 —

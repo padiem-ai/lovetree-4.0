@@ -112,12 +112,17 @@ async function checkPreview(page,art,view,width){
   assert.equal(await cells.count(),4);
   const visible=await cells.evaluateAll(items=>items.map(item=>{
     const r=item.getBoundingClientRect(),img=item.querySelector('img'),words=item.querySelector('.community-mini-book-title,.community-mini-moment-words');
+    // #2318 순환 재료 중 영상 없는 순간은 사진 없이 글만 있다 — 사진이 없으면 겹침 검사는 건너뛴다.
+    if(!img||!words)return {x:r.x,y:r.y,loaded:true,filter:'none',pictureBottom:r.bottom,captionTop:r.bottom};
     const pic=img.getBoundingClientRect(),caption=words.getBoundingClientRect();
     return {x:r.x,y:r.y,loaded:img.complete&&img.naturalWidth>0,filter:getComputedStyle(img).filter,pictureBottom:pic.bottom,captionTop:caption.top};
   }));
   assert.ok(visible.every(item=>item.loaded&&item.filter==='none'&&item.pictureBottom<=item.captionTop+0.5),'사진과 글이 겹치거나 흐려지지 않는다');
   if(view==='shelf'){
-    assert.deepEqual((await art.locator('.community-mini-book-title').allTextContents()).sort(),[...names].sort());
+    // 서재 미리보기는 최대 네 개만 보인다 — 보이는 네 개의 제목이 공개 트리 제목 중 일부인지 본다.
+    const shelfTitles=await art.locator('.community-mini-book-title').allTextContents();
+    assert.equal(shelfTitles.length,4,'서재 미리보기는 네 개만 보인다');
+    assert.ok(shelfTitles.every(t=>[...names,'좌표 없는 트리','메모만 있는 트리'].includes(t)),'서재 제목이 공개 트리 제목이다: '+shelfTitles.join(','));
     assert.equal(await page.getByText(privateTitle,{exact:true}).count(),0,'서재에 비공개 트리 이름이 나오지 않는다');
     assert.ok(visible[0].x<visible[1].x);
     assert.equal(visible[0].y===visible[2].y,width===1440);
@@ -138,12 +143,34 @@ function watchLayout(){
   observer.observe({type:'layout-shift',buffered:true});
 }
 
+// #2318 카드 미리보기 순환: 트리→보드→지도 각 4초. 좌표 없는 트리는 지도를 건너뛰고,
+// 보드 미리보기(영상 순간)도 없는 트리는 순환하지 않는다. 지도 단계에서 외부 요청은 0건이어야 한다.
+function noXYTree(title,number){
+  const t=publicTree(title,number);
+  return {...t,moments:t.moments.map(m=>{const {x,y,...rest}=m;return rest;})};
+}
+const memoInput=i=>({subject:'한 팬의 메모',title:'메모 순간 '+(i+1),date:'2026-11-20',note:notes[i],emotion:emotions[i],url:''});
+function memoOnlyTree(){
+  let tree=createTree(memoInput(0),stamp);
+  for(let i=1;i<4;i++)tree=addMoment(tree,memoInput(i),tree.moments.at(-1).id,stamp);
+  return {...tree,title:'메모만 있는 트리',coverMode:'moment',coverMomentId:tree.moments[0].id};
+}
+async function cycleViewsOf(page,title){
+  const card=page.locator('#community-panel .community-card',{hasText:title});
+  const slot=card.locator('.community-discover-cycle');
+  if(!await slot.count())return null;
+  return slot.getAttribute('data-cycle-views');
+}
+
 test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫 그림을 확인한다', {
   skip:!REQUIRE&&!available,
   timeout:180000
 },async()=>{
   assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
   const ownerShelf=[...names,privateTitle].map((title,i)=>({tree:publicTree(title,i),visibility:i===names.length?'private':'public'}));
+  // #2318 순환 시험 재료: 좌표 없는 트리(지도 건너뜀)와 메모만 있는 트리(순환 없음).
+  ownerShelf.push({tree:noXYTree('좌표 없는 트리',9),visibility:'public'});
+  ownerShelf.push({tree:memoOnlyTree(),visibility:'public'});
   const world=await startVisitWorld({ownerShelf});
   let browser;
   try{
@@ -196,6 +223,46 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         assert.ok(rememberedCls<=0.01,width+' '+theme+' 지도 첫 그림 CLS '+rememberedCls);
         console.log('CLS #2270',width,theme,initialCls,rememberedCls);
         assert.deepEqual(errors,[]);
+
+        // #2318 카드 미리보기 순환 — 트리 보기에서만, 단계 순서와 건너뜀 규칙을 실측으로 확인한다.
+        // (reducedMotion 맥락에서는 돌지 않으므로 일반 맥락에서 잰다.)
+        {
+          const cycleContext=await browser.newContext({viewport:{width,height}});
+          try{
+            const external=[];
+            await cycleContext.route('**/*',route=>{
+              const url=new URL(route.request().url());
+              if(url.hostname==='i.ytimg.com')return route.fulfill({contentType:'image/svg+xml',body:poster(url)});
+              if(url.origin===world.origin)return route.continue();
+              external.push(url.origin+url.pathname.slice(0,40));
+              return route.abort();
+            });
+            await cycleContext.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),theme);
+            const cyclePage=await cycleContext.newPage();
+            const cycleErrors=[];
+            cyclePage.on('pageerror',error=>cycleErrors.push(error.message));
+            await cyclePage.goto(world.origin+'/v41/#explore');
+            await cyclePage.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
+            const withXY=names[0],withoutXY='좌표 없는 트리',memoOnly='메모만 있는 트리';
+            assert.equal(await cycleViewsOf(cyclePage,withXY),'tree,board,map',width+' '+theme+': 좌표 있는 트리는 트리→보드→지도 순으로 돈다');
+            assert.equal(await cycleViewsOf(cyclePage,withoutXY),'tree,board',width+' '+theme+': 점 0개 트리는 지도를 건너뛰고 트리→보드→트리로 돈다');
+            assert.equal(await cycleViewsOf(cyclePage,memoOnly),null,width+' '+theme+': 점도 없고 보드도 없는 트리는 순환하지 않는다');
+            // 4초 간격으로 단계가 바뀌는 것을 잰다(트리→보드→지도→트리).
+            const target=cyclePage.locator('#community-panel .community-card',{hasText:withXY});
+            const boxBefore=await rect(target);
+            await target.locator('.community-discover-cycle').waitFor({state:'visible',timeout:15000});
+            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'tree',width+' '+theme+': 순환은 트리 단계에서 시작한다');
+            await cyclePage.waitForTimeout(4500);
+            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'board',width+' '+theme+': 4초 뒤 보드 단계로 넘어간다');
+            await cyclePage.waitForTimeout(4500);
+            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'map',width+' '+theme+': 다시 4초 뒤 지도 단계로 넘어간다');
+            const boxAfter=await rect(target);
+            sameRect(boxBefore,boxAfter,width+' '+theme+' 순환 중 카드 상자');
+            assert.deepEqual(external,[],width+' '+theme+': 지도 단계에서 외부 오리진 요청 0건: '+external.slice(0,3).join(','));
+            assert.deepEqual(cycleErrors,[]);
+            console.log('CYCLE #2318',width,theme,'외부요청 0건 확인');
+          }finally{await cycleContext.close();}
+        }
       }finally{await context.close();}
     }
     const member=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
