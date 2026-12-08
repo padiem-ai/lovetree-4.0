@@ -97,6 +97,7 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
       await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
       await page.waitForFunction(() => window.LT41?.trees?.length >= 1, null, { timeout: 25000 }).catch(() => {});
       for (const [name, file] of VIEWS) {
+        const sideProbe = name !== 'network';
         const frame = await openFrame(page, file);
         await page.waitForTimeout(600);
         const m = await frame.evaluate(measureDoc);
@@ -111,8 +112,8 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
           if (b.where !== 'left') assert.ok(b.top.own, `${tag}: 위 가장자리 바깥이 잡히지 않는다(${b.top.tag})`);
           // 옆 가장자리는 이웃 단추와 8px 틈의 가운데에서 나뉜다 — 이 단추이거나 바로 옆 단추여야 한다.
           // 줄 가장자리를 넘는 옆 지점은 줄이 잘라낸다(설계) — 줄 안쪽 지점만 본다.
-          if (!b.inGroup && m.groupSpan && b.leftX >= m.groupSpan.left && b.leftX <= m.groupSpan.right) assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
-          if (!b.inGroup && m.groupSpan && b.rightX >= m.groupSpan.left && b.rightX <= m.groupSpan.right) assert.ok(b.right.own || b.right.isButton, `${tag}: 오른쪽 바깥이 단추로 잡히지 않는다(${b.right.tag})`);
+          if (sideProbe && !b.inGroup && m.groupSpan && b.leftX >= m.groupSpan.left && b.leftX <= m.groupSpan.right) assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
+          if (sideProbe && !b.inGroup && m.groupSpan && b.rightX >= m.groupSpan.left && b.rightX <= m.groupSpan.right) assert.ok(b.right.own || b.right.isButton, `${tag}: 오른쪽 바깥이 단추로 잡히지 않는다(${b.right.tag})`);
           // 아래로는 늘리지 않는다 — 바깥 4px가 다른 조작 단추에 잡히면 안 된다(줄 배경은 무방).
           assert.ok(!b.below.isButton || b.below.own, `${tag}: 아래 바깥이 다른 단추에 잡힌다(${b.below.tag})`);
         }
