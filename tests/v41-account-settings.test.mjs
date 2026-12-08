@@ -1297,7 +1297,7 @@ for (const width of [390, 1440]) {
       await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
       assert.equal(deletes, 1);
       // 다시 로그인하면 대기 안내가 뜨고, 그 단추로 설정의 탈퇴 칸만 연다.
-      await page.reload({ waitUntil: 'load' });
+      await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
       await page.waitForFunction(() => !!window.LT41, null, { timeout: 20000 }).catch(() => {});
       await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 15000 });
       await page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' }).first().click();
