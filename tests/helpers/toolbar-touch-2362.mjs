@@ -56,11 +56,11 @@ const measureDoc = () => {
       id: el.id || '', label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20), where,
       visual: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
       hit: [Math.round((r.width + right - left) * 10) / 10, Math.round((r.height + bottom - top) * 10) / 10],
-      top: probe(cx, r.top + top + 1), // 위 여백(-9) 안쪽 1px, 보이는 가장자리 바깥
-      leftX: r.left + left + 0.5,
-      rightX: r.right + right - 0.5,
-      left: probe(r.left + left + 0.5, r.top + r.height / 2),
-      right: probe(r.right + right - 0.5, r.top + r.height / 2),
+      top: probe(cx, r.top - 4), // 보이는 가장자리 바깥 4px (위 여백 -9 안)
+      leftX: r.left - 3,
+      rightX: r.right + 3,
+      left: probe(r.left - 3, r.top + r.height / 2),
+      right: probe(r.right + 3, r.top + r.height / 2),
       below: probe(cx, r.bottom + 4),
 
     });
