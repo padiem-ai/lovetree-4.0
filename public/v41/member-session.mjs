@@ -218,7 +218,10 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       const before=new Map((tree.moments||[]).map(m=>[m.id,m]));
       const boardFields=['x','y','rot','pinStyle','cardStyle','color'];
       // 한마디(note): 빈 칸이면 보드가 바꾼 것이 아니므로 기존 값을 지킨다(보드 payload도 빈 칸을 싣지 않는다).
-      const mergedMoments=boardMoments.map(bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;return merged;});
+      // 부분 목록(바뀐 순간만 실은 payload)에서는 목록에 없는 기존 순간을 그대로 둔다 — 옛 모양(전체 목록)은 그대로 받는다.
+      const byId=new Map(boardMoments.map(bm=>[bm.id,bm]));
+      const mergedFor=bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;return merged;};
+      const mergedMoments=[...(tree.moments||[]).map(m=>byId.has(m.id)?mergedFor(byId.get(m.id)):m),...boardMoments.filter(bm=>!before.has(bm.id))];
       const next=validateReusing({version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
       document=next;
       const chosen=next.trees.find(t=>t.id===treeId);

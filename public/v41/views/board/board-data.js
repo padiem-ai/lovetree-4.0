@@ -115,10 +115,14 @@ function boardPayload() {
       };
     }
     // 기존 순간: 불러온 기준(_boardLoaded)과 달라진 칸만 싣는다.
+    // 자리(순서)는 불러온 값과 견주지 않고 지금 순서(orderPayload)와 견줘 — 순서로 저장한 트리에서는
+    // 순위가 곧 자리이므로 지금 순위를 그대로 싣는다(#619-6). 초기화(clearSavedBoardOrder)도 지금 값을 싣는다.
     const loaded = m._boardLoaded || {};
     const out = { id: m.id };
     const ord = orderPayload(m);
-    if (ord.x !== loaded.x || ord.y !== loaded.y || (ord.rot || 0) !== (loaded.rot || 0)) {
+    if (clearSavedBoardOrder || hasSavedBoardOrder) {
+      out.x = ord.x; out.y = ord.y; out.rot = ord.rot;
+    } else if (ord.x !== loaded.x || ord.y !== loaded.y || (ord.rot || 0) !== (loaded.rot || 0)) {
       out.x = ord.x; out.y = ord.y; out.rot = ord.rot;
     }
     const memo = m.memo || '';
