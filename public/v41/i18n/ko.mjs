@@ -1,3 +1,44 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
-export default {};
+export default {
+  // 공통
+  'common.login': '로그인',
+  'common.myAccount': '내 계정',
+  // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
+  'grammar.ro': '로',
+  'grammar.euro': '으로',
+
+  // 공통 머리글(header-state.mjs)
+  'header.accountMenuAria': '내 계정 메뉴, {who}{particle} 로그인됨',
+  'header.emptyInitial': '나',
+  'header.treePicker': '트리 고르기',
+  'header.treeNone': '트리 없음',
+  'header.treePrefix': '트리: {title}',
+  'header.treePickerAria': '{text}, 트리 바꾸기',
+  'header.unsavedDraft': '저장 안 된 기록',
+  'header.unsavedShort': '저장 안 됨',
+  'header.unsavedSyncing': '바뀐 내용을 서버에 저장하고 있어요. 잠시 뒤 저절로 저장돼요.',
+  'header.unsavedThrottled': '저장 요청이 잠시 많아요. 잠시 뒤 자동으로 다시 저장합니다.',
+  'header.unsavedFailed': '서버에 저장하지 못했어요. 저장 안내를 확인해 주세요.',
+  'header.writeStart': '처음 시작하기',
+  'header.writeNewTree': '새 트리 만들기',
+  'header.writeAddMoment': '순간 추가',
+  'header.homeFirstMoment': '＋ 첫 순간 추가',
+  'header.homeMoments': '순간 목록',
+  'header.homeBrowse': '둘러보기',
+  'header.homeShelf': '서재',
+  'header.homeGuide': '어떻게 쓰나요',
+  'header.tipRenameTitle': '트리 이름은 지금 바꿀 수 있어요',
+  'header.tipRenameBody': "'모아둔 순간'으로 자동 지었어요. 마음에 드는 이름으로 바꿔 보세요.",
+  'header.tipViewsTitle': '책·보드·지도로 다르게 봐요',
+  'header.tipViewsBody': '같은 기록을 책처럼, 카드처럼, 이어진 선처럼 볼 수 있어요.',
+  'header.themeSwitchAria': '{label} 테마로 바꾸기',
+  'header.bookList': '목록',
+  'header.book': '책',
+  'header.bookListAria': '목록으로 보기',
+  'header.bookAria': '책으로 보기',
+  'header.shelfCarousel': '회전',
+  'header.shelf': '선반',
+  'header.shelfCarouselAria': '회전 서재 보기',
+  'header.shelfAria': '선반 보기',
+};
