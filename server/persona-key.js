@@ -47,7 +47,7 @@ const sha256 = (text) => createHash('sha256').update(String(text), 'utf8').diges
  */
 export const PERSONA_SESSION_BLOCKED = Object.freeze([
   Object.freeze({ name: 'password_change', label: '비밀번호 바꾸기', paths: Object.freeze(['/api/account/password']) }),
-  Object.freeze({ name: 'account_delete', label: '탈퇴', paths: Object.freeze(['/api/account/delete']) }),
+  Object.freeze({ name: 'account_delete', label: '탈퇴', paths: Object.freeze(['/api/account/delete', '/api/account/restore']) }),
   Object.freeze({ name: 'payment', label: '결제', paths: Object.freeze(['/api/payments', '/api/billing']) })
 ]);
 
