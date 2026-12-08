@@ -38,7 +38,12 @@ export function hasPendingDraft(storage, subject = null) {
   } catch { return false; }
 }
 
-// #1815 보유 저장 1차: 마지막 서버 승인 본문과 지금 본문을 트리 단위로 견줘 바뀐 것만 낸다.
+// #2373: 확인본 트리가 마지막 승인 뒤 제자리에서 바뀌어(낡은 사본이 먼저 든 태그 등) 그 글자가 낡아 있으면
+// 견줌이 어긋난다. 승인 뒤에는 확인본 글자를 버리고(다음 push가 전체 PUT으로 다시 기준을 세운다) — 단, 낡은
+// 글자로 '바뀜 없음'이라 단정한 뒤의 판정은 되돌릴 수 없으므로, 승인 시점의 글자는 그때의 모습 그대로 굳힌다.
+// (treeJson 캐시는 WeakMap이라 승인본 객체를 그대로 들고 있으면 글자가 굳는다 — 승인본은 세션 문서와
+//  객체를 나누므로 굳은 글자가 곧 승인본 모습이다.)
+// 마지막 서버 승인 본문과 지금 본문을 트리 단위로 견줘 바뀐 것만 낸다.
 // 단일 트리 편집은 그 트리만, 옮기기처럼 여러 트리가 바뀌면 바뀐 트리만 들어간다.
 // 순서가 바꾸지 않은 순서와 다르면 treeOrder를 함께 보내고, 설정만 바뀌면 prefs만 보낸다.
 export function diffWorkspaceDelta(baseState, nextState) {
@@ -105,7 +110,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let draftGeneration = 0;
   let draftSessionEpoch = 0;
   let lastAcknowledgedSerial = null, lastAcknowledgedState = null;
-  const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : state; };
+  // #2373: 승인본 글자는 그때의 모습으로 굳힌다. 승인 뒤 누군가 승인본 객체를 제자리에서 바꾸면
+  // (낡은 사본이 먼저 든 태그) 글자 캐시가 낡은 모습으로 굳어, 다음 견줌이 '바뀜 없음'이라 단정해
+  // 반대로 바뀐 칸(태그 빼기)을 통째로 흘려버린다. 승인본은 세션 문서와 객체를 나누므로 굳은 글자는
+  // JSON.parse로 푼 복사본이다 — 승인 뒤 제자리 변경이 글자에 닿지 않는다.
+  const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : JSON.parse(serial ?? serialize(state)); };
   const deltaBetween = (ackSerial, ackState, nextSerial, nextState) => diffState && ackState
     ? diffState(ackState, nextState) : diffWorkspaceDelta(JSON.parse(ackSerial), JSON.parse(nextSerial));
   // #1914(28): 덮어쓰기의 기준 본문. 화면이 읽을 때와 같은 가드를 거쳐야 바뀌지 않은 트리가 같은 글자로 견줘진다.

@@ -18,7 +18,8 @@
       {"file":"tests/v41-board-theme-flow.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_417_REQUIRE":"'1'","LT_BOARD_467_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-unused-1722.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{},"retry":[]},
       {"file":"tests/v41-board-wide-view-536.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_WIDE_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-board-yt-overlap-553.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_YT_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-board-yt-overlap-553.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_YT_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-tag-save-2373.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TAG_2373_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-board-b": [
       {"file":"tests/v41-932-937-board-legend.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_932_937_REQUIRE":"'1'","LT_BOTTOM_LINKS_REQUIRE":"'1'"},"retry":[]},
