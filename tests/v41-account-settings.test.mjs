@@ -579,7 +579,8 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
           else if (request.method() === 'DELETE') { const key = parts[4] + '/' + decodeURIComponent(parts[5] || ''); serverWrites.push(key); serverItems.delete(key); }
           return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
         });
-        await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
+        await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
+      await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
       await page.waitForTimeout(1500);
       await page.evaluate(() => document.querySelector('#server')?.click?.());
         await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 20000 });
