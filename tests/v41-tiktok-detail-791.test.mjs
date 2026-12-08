@@ -1,5 +1,7 @@
 // #791: 순간 상세에서 틱톡 Embed Player 재생(시작·끝 구간 포함).
 // 실제 틱톡에는 붙지 않고 가짜 재생기 페이지가 postMessage 신호를 흉내 낸다.
+// 제품 코드는 https://www.tiktok.com 출처만 받으므로, 가짜 페이지는 같은 호스트로 라우팅해
+// 출처 검사를 그대로 통과시킨다. 명령 기록은 가짜 페이지가 부모 로그로 돌려준다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -13,29 +15,22 @@ try {
 } catch { skip = 'playwright 패키지가 없어 #791 화면 시험을 건너뜀'; }
 
 const VIDEO_ID = '7300000000000000001';
-const LONG_URL = `https://www.tiktok.com/@artist/video/${VIDEO_ID}`;
+const LONG_URL = 'https://www.tiktok.com/@artist/video/' + VIDEO_ID;
 const SHORT_URL = 'https://vm.tiktok.com/ZM8abc/';
 
-// 가짜 틱톡 재생기: 부모가 보낸 명령을 모아 두고, 준비·시간·오류 신호를 쏠 수 있게 한다.
-const FAKE_PLAYER = `<!doctype html><html><body><script>
-window.__cmds = [];
-window.addEventListener('message', e => {
-  if (e.origin !== location.origin) return;
-  window.__cmds.push(e.data);
-  parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin);
-});
-function send(type, value) {
-  parent.postMessage({ 'x-tiktok-player': true, type, value }, location.origin);
-}
-window.__tt = { send };
-send('onPlayerReady', undefined);
-</script></body></html>`;
+// 가짜 틱톡 재생기: 부모가 보낸 명령을 부모 로그로 돌려주고, 준비·시간·오류 신호를 쏠 수 있게 한다.
+const FAKE_PLAYER = '<!doctype html><html><body><script>' +
+  "window.__cmds = [];" +
+  "window.addEventListener('message', e => { if (e.origin !== location.origin) return; window.__cmds.push(e.data); parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin); });" +
+  "function send(t, v) { parent.postMessage({ 'x-tiktok-player': true, type: t, value: v }, location.origin); }" +
+  "window.__tt = { send }; send('onPlayerReady', undefined);" +
+  '</script></body></html>';
 
 const HOST = '<!doctype html><html><head><script>window.__ttLog=[];addEventListener("message",e=>{if(e.data&&e.data["x-tt-log"])window.__ttLog.push(e.data.data);});</script><meta charset="utf-8"><link rel="stylesheet" href="/v41/identity.css"></head>' +
   '<body data-record-source="server" data-member="in"><script src="/v41/html-escape.js"></script><script type="module" src="/v41/youtube-id.mjs"></script><script src="/v41/media-rules.js"></script><script src="/v41/media-preview.js"></script><div id="host"></div></body></html>';
 
 let server, base;
-test.before(async () => { server = await serve({ '/host-tiktok-791': HOST, '/fake-tiktok-player': FAKE_PLAYER }); base = `http://127.0.0.1:${server.address().port}`; });
+test.before(async () => { server = await serve({ '/host-tiktok-791': HOST, '/fake-tiktok-player': FAKE_PLAYER }); base = 'http://127.0.0.1:' + server.address().port; });
 test.after(() => new Promise((ok) => server.close(ok)));
 
 async function openPage(browser, width) {
@@ -43,7 +38,7 @@ async function openPage(browser, width) {
   const page = await ctx.newPage();
   await page.route('**/api/tiktok/oembed*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: VIDEO_ID, title: '영상', authorName: '올린 사람', thumbnailUrl: '' }) }));
   await page.route('https://www.tiktok.com/player/v1/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: FAKE_PLAYER }));
-  await page.goto(`${base}/host-tiktok-791`, { waitUntil: 'load' });
+  await page.goto(base + '/host-tiktok-791', { waitUntil: 'load' });
   return { ctx, page };
 }
 
@@ -63,9 +58,7 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         await frameEl.waitFor({ state: 'visible', timeout: 15000 });
         const frame = page.frames().find(f => f.url().includes('/player/v1/'));
         assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
-        // 준비 신호 뒤 seekTo(5)가 가야 한다.
         await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'seekTo' && c.value === 5), null, { timeout: 15000 });
-        // 다른 출처에서 온 onCurrentTime(99)은 무시한다(가짜 출처로 직접 쏴도 반응이 없어야 한다).
         await page.evaluate(() => {
           const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
           f.contentWindow.postMessage({ 'x-tiktok-player': true, type: 'onCurrentTime', value: { currentTime: 99, duration: 100 } }, 'https://evil.example');
@@ -73,13 +66,11 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         await page.waitForTimeout(600);
         let cmds = await page.evaluate(() => window.__ttLog || []);
         assert.ok(!cmds.some(c => c && c.type === 'pause'), width + ' 다른 출처 신호는 무시한다');
-        // 정상 출처(틱톡 호스트를 흉내 낸 가짜 페이지)에서 끝 시각을 넘긴 신호를 쏜다.
         await frame.evaluate(() => window.__tt.send('onCurrentTime', { currentTime: 13, duration: 60 }));
         await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'pause'), null, { timeout: 15000 });
         cmds = await page.evaluate(() => window.__ttLog || []);
         assert.ok(cmds.some(c => c && c.type === 'seekTo' && c.value === 5), width + ' seekTo(5)');
         assert.ok(cmds.some(c => c && c.type === 'pause'), width + ' 끝에서 pause');
-        // 세로 칸: 9:16이고 화면 안에 든다.
         const box = await frameEl.boundingBox();
         assert.ok(box && box.width > 0 && box.height > 0, width + ' 재생 칸 크기');
         const ratio = box.width / box.height;
@@ -100,8 +91,9 @@ test('#791 짧은 주소는 서버 조회로 번호를 얻어 재생한다', { s
       await page.evaluate((url) => {
         document.getElementById('host').innerHTML = LTMedia.markup(url, '틱톡 순간', null, 'm1', { source: 'server', owned: true }, { startSeconds: 3 });
       }, SHORT_URL);
+      await page.locator('[data-lt-play]').waitFor({ state: 'visible', timeout: 15000 });
       await page.locator('[data-lt-play]').click();
-      await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some(x => x.src.includes('/player/v1/' + '7300000000000000001')), null, { timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some(x => x.src.includes('/player/v1/7300000000000000001')), null, { timeout: 15000 });
       console.log('#791 tiktok short PASSED');
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
