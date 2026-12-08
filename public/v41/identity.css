@@ -665,6 +665,10 @@ dialog[data-lt-news-overlay] .close{width:44px;height:44px;border-radius:50%;fon
 /* 안내의 제목과 닫기 단추는 본문을 읽는 동안도 같은 자리에 둔다. */
 dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 
-/* #791: 틱톡 재생 틀은 세로 9:16 — 기존 상세 틀 안에서 높이가 화면을 넘지 않게 맞춘다. */
-.lt-media[data-lt-tiktok] .lt-media-body{height:min(360px,70vh)}
-.lt-media[data-lt-tiktok] .lt-yt-frame{width:auto;height:100%;max-width:100%;aspect-ratio:9/16}
+/* #791: 틱톡 재생 틀은 세로 9:16 — 칸 높이는 넓은 화면에서 화면 높이의 70%(최대 약 560px), 좁은 화면에서 화면 폭의 75%로 맞춘다. 상세 틀(.lt-media)의 안쪽 여백·테두리를 빼서 화면 폭 기준으로 맞춘다. 폭은 비율로 고정해 구간 단추가 붙어도 줄지 않게 한다. 틀 높이는 칸 높이에 재생 아래 줄(간격 6px+단추 줄 62px)을 더해 아래 줄이 잘리지 않게 한다. */
+.lt-media[data-lt-tiktok] .lt-media-body{height:auto}
+.lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-body{height:min(calc(560px + 68px),calc(70vh + 68px),calc(142vw + 20px))}
+.lt-media[data-lt-tiktok] .lt-yt-frame{width:min(100%,calc(560px * 9 / 16),calc(70vh * 9 / 16),calc((142vw - 48px) * 9 / 16));height:auto;max-width:100%;aspect-ratio:9/16}
+.lt-media[data-lt-tiktok] .yt-video-cell{width:100%;max-width:100%;min-height:0}
+.lt-media[data-lt-tiktok] .yt-video-stage{width:100%;flex:0 0 auto;align-items:center}
+.lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-toolbar{display:none}

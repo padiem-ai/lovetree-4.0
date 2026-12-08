@@ -329,11 +329,11 @@ async function playInPlace(root){
    if(embed&&inlineOnly&&rangeUsed&&Number.isSafeInteger(end))embed+='&end='+end;
   }
  }catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
- if(!embed){delete root.dataset.ltPlaying;if(status)status.textContent='바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';return;}
+ if(!embed){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';if(status)status.textContent='바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';return;}
  // #792 2단계: 추가·고치기 창의 미리보기만 IFrame API로 재생 위치를 읽는다. 다른 화면은 지금 그대로다.
  const segmentEditor=!!root.closest('#moment-form');
  if(segmentEditor)embed+=(embed.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
- if(!root.isConnected){delete root.dataset.ltPlaying;return;}
+ if(!root.isConnected){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';return;}
  const frame=document.createElement('iframe');
  frame.className='lt-yt-frame';frame.src=embed;frame.title=root.dataset.ltTitle||(m.kind==='tiktok'?'TikTok 영상':'YouTube 영상');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
@@ -343,6 +343,7 @@ async function playInPlace(root){
  // #791: 틱톡 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다. 오류면 원본 링크로 물러난다.
  const unbindTiktok=m.kind==='tiktok'?bindTiktokPlayer(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
   if(!root.isConnected)return;
+  delete root.dataset.ltTiktokPlaying;
   frame.remove();
   if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
   const link=document.createElement('a');link.href=m.openUrl||root.dataset.ltUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='TikTok에서 열기';body.append(link);
@@ -353,13 +354,16 @@ async function playInPlace(root){
   frame.remove=()=>{unbindTiktok();originalRemove();};
  }
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
+ let expandCell=null;
  if(inlineOnly){body.replaceChildren(frame);}
  else{
-  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');const cell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v)});cell.stage.append(frame);}
+  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v)});expandCell.stage.append(frame);}
   catch{body.replaceChildren(frame);}
  }
  if(segmentEditor)root.dispatchEvent(new CustomEvent('lt41:media-playing',{bubbles:true,detail:{frame,videoId:m.videoId,start}}));
- if(rangeUsed&&!fromStart){const again=document.createElement('button');again.type='button';again.className='lt-from-start';again.dataset.ltFromStart='';again.textContent='처음부터 보기';body.append(again);}
+ if(rangeUsed&&!fromStart){const again=document.createElement('button');again.type='button';again.className='lt-from-start';again.dataset.ltFromStart='';again.textContent='처음부터 보기';(expandCell?expandCell.row:body).append(again);}
+ // #791: 재생 줄(.lt-media-toolbar)과 재생 아래 줄(.yt-video-row)에 같은 단추가 두 벌로 남지 않게 재생 뒤에는 재생 줄을 숨긴다.
+ if(m.kind==='tiktok')root.dataset.ltTiktokPlaying='1';
  delete root.dataset.ltPlaying;
  delete root.dataset.ltFromStart;
  if(status)status.textContent='재생 중이에요. 아래 원본 링크로도 열 수 있어요.';

@@ -19,7 +19,7 @@ const LONG_URL = 'https://www.tiktok.com/@artist/video/' + VIDEO_ID;
 const SHORT_URL = 'https://vm.tiktok.com/ZM8abc/';
 
 // 가짜 틱톡 재생기: 부모가 보낸 명령을 부모 로그로 돌려주고, 준비·시간·오류 신호를 쏠 수 있게 한다.
-const FAKE_PLAYER = '<!doctype html><html><body><script>' +
+const FAKE_PLAYER = '<!doctype html><html><head><meta charset="utf-8"><title>가짜 틱톡 재생기</title></head><body><p>가짜 재생기</p><script>' +
   "window.__cmds = [];" +
   "window.addEventListener('message', e => { window.__cmds.push(e.data); parent.postMessage({ 'x-tt-log': true, data: e.data }, '*'); });" +
   "function send(t, v) { parent.postMessage({ 'x-tiktok-player': true, type: t, value: v }, '*'); }" +
@@ -37,7 +37,7 @@ async function openPage(browser, width) {
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   await page.route('**/api/tiktok/oembed*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: VIDEO_ID, title: '영상', authorName: '올린 사람', thumbnailUrl: '' }) }));
-  await page.route('https://www.tiktok.com/player/v1/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: FAKE_PLAYER }));
+  await page.route('https://www.tiktok.com/player/v1/**', route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_PLAYER }));
   await page.goto(base + '/host-tiktok-791', { waitUntil: 'load' });
   return { ctx, page };
 }
@@ -58,6 +58,8 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         await frameEl.waitFor({ state: 'visible', timeout: 15000 });
         const frame = page.frames().find(f => f.url().includes('/player/v1/'));
         assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
+        await frame.waitForLoadState('load');
+        await frame.waitForFunction(() => !!window.__tt, null, { timeout: 15000 });
         await frame.evaluate(() => window.__tt.send('onPlayerReady', undefined));
         await page.waitForFunction(() => document.querySelector('.lt-media-body iframe'), null, { timeout: 15000 });
         await page.evaluate(() => {
@@ -77,6 +79,27 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         const ratio = box.width / box.height;
         assert.ok(Math.abs(ratio - 9 / 16) < 0.05, width + ' 세로 비율 ' + ratio.toFixed(3));
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1, width + ' 화면 안에 든다');
+        // #791 칸 크기: 넓은 화면은 화면 높이의 70% 정도(최대 약 560px), 좁은 화면은 화면 폭의 70~80%. 상세 틀 안쪽 여백(좌우 13px씩) 때문에 폭은 화면 폭에서 약 26px 빠진 값으로 잰다.
+        const viewportHeight = width === 390 ? 844 : 900;
+        if (width === 390) {
+          const inner = width - 26;
+          assert.ok(box.width >= inner * 0.7 && box.width <= inner * 0.8 + 1, width + ' 칸 폭 상세 틀 안쪽의 70~80% ' + Math.round(box.width));
+        } else {
+          assert.ok(box.height >= viewportHeight * 0.6 && box.height <= 575, width + ' 칸 높이 화면 높이의 70% 정도 최대 약 560px ' + Math.round(box.height));
+        }
+        // #791 단추 한 벌: 재생 뒤에는 재생 단추가 없고 크게 보기 단추는 재생 아래 줄 한 벌만 보인다.
+        const buttons = await page.$$eval('.lt-media button', (els) => els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const st = getComputedStyle(el);
+          return { text: (el.textContent || '').trim(), play: el.hasAttribute('data-lt-play'), expand: el.hasAttribute('data-lt-expand'), ytExpand: el.classList.contains('yt-video-expand'), w: r.width, h: r.height, visible: st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0 };
+        }));
+        const visiblePlay = buttons.filter(b => b.play && b.visible);
+        const visibleExpand = buttons.filter(b => (b.expand || b.ytExpand) && b.visible);
+        assert.equal(visiblePlay.length, 0, width + ' 재생 뒤 재생 단추 없음 ' + JSON.stringify(buttons));
+        assert.equal(visibleExpand.length, 1, width + ' 크게 보기 단추 한 벌 ' + JSON.stringify(buttons));
+        assert.ok(visibleExpand[0].h >= 44 && visibleExpand[0].w >= 44, width + ' 크게 보기 누름 영역 44px 이상 ' + JSON.stringify(visibleExpand[0]));
+        const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth, document.body.scrollWidth - window.innerWidth));
+        assert.equal(overflow, 0, width + ' 가로 넘침 0');
         console.log('#791 tiktok detail', width, 'PASSED', JSON.stringify({ box, cmds: cmds.map(c => c && c.type) }));
       } finally { await ctx.close(); }
     }
@@ -113,6 +136,8 @@ test('#791 재생기 오류가 오면 틱톡에서 열기 링크로 물러난다
       const frameEl = page.locator('.lt-media-body iframe');
       await frameEl.waitFor({ state: 'visible', timeout: 15000 });
       const frame = page.frames().find(f => f.url().includes('/player/v1/'));
+      await frame.waitForLoadState('load');
+      await frame.waitForFunction(() => !!window.__tt, null, { timeout: 15000 });
       await frame.evaluate(() => window.__tt.send('onPlayerError', { errorCode: 1001, errorType: 'INVALID_VIDEO' }));
       await page.waitForFunction(() => !document.querySelector('.lt-media-body iframe') && document.body.innerText.includes('TikTok에서 열기'), null, { timeout: 15000 });
       console.log('#791 tiktok error fallback PASSED');
