@@ -52,7 +52,7 @@ function sampleState(title = '첫 목소리') {
   return { version: 1, trees: [grown] };
 }
 
-test('정상 탈퇴: 사용자 키가 있는 모든 표에서 그 사용자 행만 0이 되고 다른 사용자는 그대로다', async () => {
+test('정상 탈퇴는 대기로 두고, 30일 뒤 실제 삭제에서 모든 표가 지워진다', async () => {
   const repo = createMemoryAccountRepo();
   seedAll(repo);
   const media = { calls: 0, async removeAccount() { this.calls += 1; } };
@@ -60,8 +60,22 @@ test('정상 탈퇴: 사용자 키가 있는 모든 표에서 그 사용자 행�
 
   const response = await post(handle, { confirm: PHRASE });
   assert.equal(response.status, 200);
-  assert.equal(response.body.deleted, true);
-  assert.equal(media.calls, 1, '데이터 삭제 뒤 파일 정리를 한 번 호출한다');
+  assert.equal(response.body.pendingDeletion, true);
+  assert.equal(response.body.deleted, false);
+  assert.equal(media.calls, 0, '대기 중에는 파일을 지우지 않는다');
+  for (const entry of ACCOUNT_USER_TABLES) {
+    assert.equal(repo.rowCount(entry.table, USER), 1, entry.table + ' 대기 중 자료가 남아야 한다');
+    assert.equal(repo.rowCount(entry.table, OTHER), 1, entry.table + ' 의 다른 사용자 행이 지워졌다');
+  }
+  assert.equal(await account.isDeleted({ productId: PRODUCT, subjectId: USER }), false);
+  assert.ok(await repo.pendingDeletion({ productId: PRODUCT, subjectHash: subjectHash(USER) }));
+
+  const expired = await repo.listExpiredPendingDeletions({ productId: PRODUCT, now: new Date(Date.parse(CLOCK) + 31 * 24 * 60 * 60 * 1000) });
+  assert.equal(expired.length, 1);
+  assert.equal(expired[0].subjectId, USER);
+  const finalized = await account.finalizeExpiredPendingSubject({ subjectId: USER });
+  assert.equal(finalized.deleted, true);
+  assert.equal(media.calls, 1, '실제 삭제 뒤 파일 정리를 한 번 호출한다');
 
   for (const entry of ACCOUNT_USER_TABLES) {
     assert.equal(repo.rowCount(entry.table, USER), 0, entry.table + ' 에 탈퇴자 행이 남았다');
@@ -71,6 +85,7 @@ test('정상 탈퇴: 사용자 키가 있는 모든 표에서 그 사용자 행�
   const hash = subjectHash(USER);
   assert.equal(hash.length, 64);
   assert.equal(await repo.isDeleted({ productId: PRODUCT, subjectHash: hash }), true);
+  assert.equal(await repo.pendingDeletion({ productId: PRODUCT, subjectHash: hash }), null);
 });
 
 test('확인 값 불일치는 400이고 아무것도 지워지지 않는다', async () => {
@@ -114,13 +129,15 @@ test('중간 실패는 503이고 전부 되돌아간다', async () => {
   const repo = createMemoryAccountRepo();
   seedAll(repo);
   const before = JSON.stringify([...repo.snapshot().tables]);
-  repo.failNext('delete failed halfway');
   const media = { calls: 0, async removeAccount() { this.calls += 1; } };
-  const { handle } = build({ repo, mediaStore: media });
-
-  const response = await post(handle, { confirm: PHRASE });
-  assert.equal(response.status, 503);
-  assert.equal(response.body.error.code, 'account_delete_failed');
+  const { handle, account } = build({ repo, mediaStore: media });
+  await post(handle, { confirm: PHRASE });
+  repo.failNext('delete failed halfway');
+  await assert.rejects(() => account.finalizeExpiredPendingSubject({ subjectId: USER }), (error) => {
+    assert.equal(error.status, 503);
+    assert.equal(error.code, 'account_delete_failed');
+    return true;
+  });
   assert.equal(JSON.stringify([...repo.snapshot().tables]), before, '실패한 삭제가 일부 표에만 적용됐다');
   assert.equal(await repo.isDeleted({ productId: PRODUCT, subjectHash: subjectHash(USER) }), false);
   assert.equal(media.calls, 0, 'DB 삭제가 실패하면 파일도 지우지 않는다');
@@ -134,6 +151,12 @@ test('탈퇴한 계정의 옛 세션은 인증 경계에서 거부된다', async
   assert.equal((await guard({})).subjectId, USER);
 
   await post(build({ repo }).handle, { confirm: PHRASE });
+  await assert.rejects(() => guard({}), (error) => {
+    assert.equal(error.status, 403);
+    assert.equal(error.code, 'account_delete_pending');
+    return true;
+  });
+  await account.finalizeExpiredPendingSubject({ subjectId: USER });
 
   await assert.rejects(() => guard({}), (error) => {
     assert.ok(error instanceof ApiError);
@@ -193,8 +216,9 @@ test('이메일 없는 토큰은 "탈퇴합니다"가 정확히 일치할 때만
 
   const ok = await post(handle, { confirm: PHRASE });
   assert.equal(ok.status, 200);
-  assert.equal(ok.body.deleted, true);
-  assert.equal(repo.rowCount('lovetree_workspaces', USER), 0);
+  assert.equal(ok.body.pendingDeletion, true);
+  assert.equal(ok.body.deleted, false);
+  assert.equal(repo.rowCount('lovetree_workspaces', USER), 1);
   assert.equal(repo.rowCount('lovetree_workspaces', OTHER), 1);
 });
 
@@ -213,8 +237,11 @@ test('저장된 이메일이 확인 값이 되고, 삭제하면 함께 지워진
   // 대소문자·앞뒤 공백 차이만 인정한다.
   const ok = await post(handle, { confirm: '  owner@example.TEST ' });
   assert.equal(ok.status, 200);
-  assert.equal(ok.body.deleted, true);
-  assert.equal(await repo.emailFor({ productId: PRODUCT, subjectId: USER }), null, '삭제 시 저장된 이메일도 지운다');
+  assert.equal(ok.body.pendingDeletion, true);
+  assert.equal(await repo.emailFor({ productId: PRODUCT, subjectId: USER }), 'Owner@Example.test', '대기 중에는 이메일도 남는다');
+  const finalized = build({ repo }).account;
+  await finalized.finalizeExpiredPendingSubject({ subjectId: USER });
+  assert.equal(await repo.emailFor({ productId: PRODUCT, subjectId: USER }), null, '실제 삭제 시 저장된 이메일도 지운다');
 });
 
 test('GET /api/account는 확인 방식만 알려 주고 사용자 식별자를 내보내지 않는다', async () => {
@@ -448,10 +475,16 @@ test('failed shared unlink leaves the common link untouched and a deleted produc
     service, productId: PRODUCT, account, allowedOrigins: [ORIGIN]
   });
   const first = await post(handle, { confirm: PHRASE });
-  assert.equal(first.status, 503);
-  assert.equal(first.body.error.code, 'shared_account_unavailable');
+  assert.equal(first.status, 200);
+  assert.equal(first.body.pendingDeletion, true);
+  assert.equal(repo.rowCount('lovetree_workspaces', USER), 1);
+  await assert.rejects(() => guard({}), error => error.code === 'account_delete_pending');
+  await account.finalizeExpiredPendingSubject({ subjectId: USER });
   assert.equal(repo.rowCount('lovetree_workspaces', USER), 0);
   await assert.rejects(() => guard({}), error => error.code === 'account_deleted');
+  const failed = await post(handle, { confirm: PHRASE });
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.error.code, 'shared_account_unavailable');
 
   const retry = await post(handle, { confirm: PHRASE });
   assert.equal(retry.status, 200);
@@ -552,12 +585,19 @@ function buildWithIdentity(fake, { authenticate = null } = {}) {
     service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
     productId: PRODUCT, account, allowedOrigins: [ORIGIN]
   });
-  return { repo, handle, deleteAllCalls: () => deleteAllCalls };
+  return { repo, handle, deleteAllCalls: () => deleteAllCalls, account };
+}
+
+// #2382: 일반 탈퇴는 대기 행부터 남긴다. 실제 삭제 뒤 연결 해제 시험은 여기서 실제 삭제까지 끝낸다.
+async function finalizePending(account) {
+  return account.finalizeExpiredPendingSubject({ subjectId: USER });
 }
 
 test('#1977 연결 해제가 실패한 뒤 설정을 다시 열면 GET /api/account가 이어서 할 탈퇴를 알려 준다', async () => {
   const fake = fakeIdentity({ failRemoveTimes: 1 });
-  const { handle } = buildWithIdentity(fake);
+  const { handle, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   const first = await post(handle, { confirm: PHRASE });
   assert.equal(first.status, 503);
   assert.equal(first.body.error.code, 'shared_account_unavailable');
@@ -572,7 +612,9 @@ test('#1977 연결 해제가 실패한 뒤 설정을 다시 열면 GET /api/acco
 
 test('#1977 이어서 하기: 끝난 자료 삭제는 다시 하지 않고 연결 해제 단계부터 다시 한다', async () => {
   const fake = fakeIdentity({ failRemoveTimes: 1 });
-  const { handle, deleteAllCalls } = buildWithIdentity(fake);
+  const { handle, deleteAllCalls, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
   assert.equal(deleteAllCalls(), 1);
   const retry = await post(handle, { confirm: PHRASE });
@@ -590,7 +632,9 @@ test('#1977 이어서 하기: 끝난 자료 삭제는 다시 하지 않고 연�
 
 test('#1977 연결까지 모두 풀린 탈퇴는 GET /api/account가 401이다', async () => {
   const fake = fakeIdentity();
-  const { handle } = buildWithIdentity(fake);
+  const { handle, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, { confirm: PHRASE })).status, 200);
   const after = await getAccount(handle);
   assert.equal(after.status, 401);
@@ -599,7 +643,9 @@ test('#1977 연결까지 모두 풀린 탈퇴는 GET /api/account가 401이다',
 
 test('#1977 연결 상태를 확인하지 못하면 GET /api/account는 503이다(없는 것으로 치지 않는다)', async () => {
   const fake = fakeIdentity({ failRemoveTimes: 1 });
-  const { handle } = buildWithIdentity(fake);
+  const { handle, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
   fake.listFails = true;
   const unknown = await getAccount(handle);
@@ -679,7 +725,9 @@ const AUTH_ABORT = '/internal/account-delete/abort';
 for (const [mode, label] of [['error', '오류(503)'], ['timeout', '시간 초과'], ['timeout-after-done', '시간 초과(Auth 는 이미 파기)']]) {
   test('#1977-2 마지막 연결을 끊은 뒤 최종 파기가 ' + label + '로 실패하면 자료 삭제·연결 해제는 다시 하지 않고 마지막 정리만 다시 한다', async () => {
     const fake = fakeCommonAccount({ completeFailures: [mode] });
-    const { repo, handle, deleteAllCalls } = buildWithIdentity(fake);
+    const { repo, handle, deleteAllCalls, account } = buildWithIdentity(fake);
+    assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+    await finalizePending(account);
     const first = await post(handle, { confirm: PHRASE });
     assert.equal(first.status, 503);
     assert.equal(first.body.error.code, 'shared_account_final_pending');
@@ -719,7 +767,9 @@ for (const [mode, label] of [['error', '오류(503)'], ['timeout', '시간 초�
 
 test('#1977-2 마지막 정리를 다시 해도 실패하면 503 으로 남고, 그다음 시도에서 끝낸다', async () => {
   const fake = fakeCommonAccount({ completeFailures: ['error', 'timeout'] });
-  const { handle, deleteAllCalls } = buildWithIdentity(fake);
+  const { handle, deleteAllCalls, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
   fake.calls.length = 0;
   const again = await post(handle, { confirm: PHRASE });
@@ -744,7 +794,9 @@ test('#1977-2 Identity 가 공통 계정이 이미 없다(already_deleted)고 �
     if (new URL(url).pathname.endsWith('/list_active_product_links_for_subject')) fake.identitySubject = 'deleted';
     return response;
   };
-  const { handle } = buildWithIdentity(fake);
+  const { handle, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   const response = await post(handle, { confirm: PHRASE });
   assert.equal(response.status, 200);
   assert.equal(response.body.commonAccountDeleted, true);
@@ -754,7 +806,9 @@ test('#1977-2 Identity 가 공통 계정이 이미 없다(already_deleted)고 �
 
 test('#1977-2 다른 제품 연결이 남아 있으면 다시 눌러도 공통 계정은 지우지 않는다', async () => {
   const fake = fakeIdentity();
-  const { handle } = buildWithIdentity(fake);
+  const { handle, account } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, { confirm: PHRASE })).status, 200);
   // fakeIdentity 는 Auth 호출을 받지 않는다(받으면 실패). 다시 눌러도 Auth 최종 파기를 부르지 않아야 200 이다.
   const again = await post(handle, { confirm: PHRASE });
@@ -798,9 +852,11 @@ for (const [mode, label, options, pendingKey] of [
   test('#1977 ' + label + ' 뒤 세션이 끝나 다시 로그인해도 남은 단계를 알려 주고 같은 확인으로 그 단계만 끝낸다', async () => {
     const fake = fakeCommonAccount(options);
     const auth = withSessions(fake);
-    const { repo, handle, deleteAllCalls } = buildWithIdentity(fake, { authenticate: auth.authenticate });
+    const { repo, handle, deleteAllCalls, account: accountService } = buildWithIdentity(fake, { authenticate: auth.authenticate });
     const first = auth.login();
     assert.ok(first, '처음 로그인');
+    assert.equal((await handle(as(first, { method: 'POST', path: '/api/account/delete', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ confirm: PHRASE }) }))).body.pendingDeletion, true);
+    await finalizePending(accountService);
     const failed = await handle(as(first, { method: 'POST', path: '/api/account/delete', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ confirm: PHRASE }) }));
     assert.equal(failed.status, 503);
     assert.equal(failed.body.error.code, mode === 'unlink' ? 'shared_account_unavailable' : 'shared_account_final_pending');

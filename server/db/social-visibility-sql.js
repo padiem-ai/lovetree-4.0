@@ -45,7 +45,13 @@ export function suspendedOwnerSql(product = 's.product_id', subject = 's.subject
       AND (ms.ends_at IS NULL OR ms.ends_at>now()))`;
 }
 
-export const publicUnhiddenTreeSql = `${publicTreeSql} AND NOT ${hiddenTreeSql()} AND NOT ${suspendedOwnerSql()}`;
+// #2382: 일반 탈퇴 대기(30일 복구 기간) 중인 회원의 공개 트리도 모두 빠진다(같은 거름 방식).
+export function pendingDeletionOwnerSql(product = 's.product_id', subject = 's.subject_id') {
+  return `EXISTS (SELECT 1 FROM lovetree_account_delete_pending dp
+    WHERE dp.product_id=${product} AND dp.subject_id=${subject})`;
+}
+
+export const publicUnhiddenTreeSql = `${publicTreeSql} AND NOT ${hiddenTreeSql()} AND NOT ${suspendedOwnerSql()} AND NOT ${pendingDeletionOwnerSql()}`;
 export const publicUnhiddenShareSql = `${activeShareSql} AND ${publicUnhiddenTreeSql}`;
 
 export function visibleSocialShareSql(actor) {

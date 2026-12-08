@@ -33,10 +33,11 @@ export function createMemberRuntime(ctx){
    // #2033: 남은 단계가 없는 탈퇴(다 끝남 — 다른 제품 연결만 남아 공통 계정이 유지된 사람)는 이 물음에도 서버가 401 account_deleted 로 답한다.
    // 왜 들어가지지 않는지 알 수 있게 안내 한 줄만 띄운다(단추 없음). 그냥 로그아웃한 손님은 작업공간 읽기 코드가 달라 여기까지 오지 않는다.
    const finished=!answer.ok&&answer.status===401&&answer.code==='account_deleted';
+   const pendingDeletion=answer.ok&&answer.pendingDeletion===true;
    const unlink=answer.ok&&answer.pendingUnlink===true,finalOnly=answer.ok&&!unlink&&answer.pendingFinal===true;
-   if(!finished&&!unlink&&!finalOnly)return;
-   const text=finished?'탈퇴한 계정이에요. 러브트리 기록은 지워졌어요.':finalOnly?'탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.':'탈퇴가 끝나지 않았어요. 이어서 할까요?';
-   const label=finalOnly?'마지막 정리 다시 하기':'탈퇴 이어서 하기';
+   if(!finished&&!unlink&&!finalOnly&&!pendingDeletion)return;
+   const text=pendingDeletion?'탈퇴 대기 중이에요. 되살릴까요?':finished?'탈퇴한 계정이에요. 러브트리 기록은 지워졌어요.':finalOnly?'탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.':'탈퇴가 끝나지 않았어요. 이어서 할까요?';
+   const label=pendingDeletion?'되살리기':finalOnly?'마지막 정리 다시 하기':'탈퇴 이어서 하기';
    ctx.noticeQueue.request('withdrawalResume',{
     show:()=>{
      (0,ctx.notify)(text,finished?{hold:true}:{hold:true,action:{label,run:()=>void ctx.shellSettings?.openAccountSettings({section:'withdraw'})}});

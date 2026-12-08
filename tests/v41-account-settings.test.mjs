@@ -1247,3 +1247,54 @@ test('#2028 설정 셋을 연달아 바꿀 때 첫 저장이 늦게 실패해도
       assert.equal(await page.getAttribute(value, 'aria-checked'), 'true', value + ' 화면 값');
   } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
+
+// #2382: 탈퇴는 대기로 두고, 다시 열어 되살리기를 실제로 누른다(390·1440).
+for (const width of [390, 1440]) {
+  test('#2382 탈퇴 대기 뒤 되살리기 화면 흐름 (' + width + ')', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+    const browser = await chromium952.launch({ headless: true });
+    const { server, ctx, page } = await boot952(browser, { width });
+    try {
+      let pending = false;
+      let deletes = 0;
+      let restores = 0;
+      const accountBody = () => JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: false, ...(pending ? { pendingDeletion: true, pendingRequestedAt: '2026-12-08T10:00:00.000Z' } : {}) });
+      await page.route('**/api/account', async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await route.fulfill({ status: 200, contentType: 'application/json', body: accountBody() });
+      });
+      await page.route('**/api/account/delete', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        deletes += 1;
+        pending = true;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, pendingDeletion: true, requestedAt: '2026-12-08T10:00:00.000Z', deleted: false }) });
+      });
+      await page.route('**/api/account/restore', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        restores += 1;
+        pending = false;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, restored: true }) });
+      });
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
+      await page.click('#account-settings-more > summary');
+      await page.click('#account-settings-delete > summary');
+      assert.match(await page.locator('#account-settings-delete').innerText(), /바로 지우지 않고 30일 동안 보관해요/);
+      await page.fill('#account-confirm', '탈퇴합니다');
+      await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled);
+      await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+      await page.waitForSelector('#lt-confirm[open]');
+      await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
+      assert.equal(deletes, 1);
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
+      await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+      await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
+      assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
+      await page.click('#account-restore');
+      await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
+      assert.equal(restores, 1);
+    } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+  });
+}

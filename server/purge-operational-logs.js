@@ -36,6 +36,17 @@ if (!databaseUrl || !productId) {
       await accountService.forceDeleteSubject({ subjectId });
       deletedForceWithdrawals += 1;
     }
+    // #2382: 일반 탈퇴 대기 30일이 지난 회원은 기존 삭제 경로로 지운다. 연결 해제가 실패하면 대기 행을 남겨 다음 날 다시 시도한다.
+    const accountRepoForPurge = createAccountRepo(pool);
+    const expiredPending = typeof accountRepoForPurge.listExpiredPendingDeletions === 'function'
+      ? await accountRepoForPurge.listExpiredPendingDeletions({ productId })
+      : [];
+    let deletedPending = 0;
+    for (const { subjectId } of expiredPending) {
+      if (!subjectId) continue;
+      await accountService.forceDeleteSubject({ subjectId });
+      deletedPending += 1;
+    }
     // 제재 행·차단 이메일 행은 1년 보관 뒤 지운다(위 강제 탈퇴 정리 뒤라 기록이 먼저 사라지지 않는다).
     const expiredSanctions = await deleteExpiredSanctions(pool);
     console.log(JSON.stringify({
@@ -46,6 +57,7 @@ if (!databaseUrl || !productId) {
       guestFeedback: { replies: guestFeedback.deletedReplies, posts: guestFeedback.deletedPosts },
       accountDeletions: accountDeletions.deleted,
       forceWithdrawals: { deleted: deletedForceWithdrawals },
+      pendingDeletions: { deleted: deletedPending },
       sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails }
     }));
   } catch {

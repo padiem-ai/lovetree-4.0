@@ -63,7 +63,7 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
 // lovetree_community_member_sanctions: 제재·처리 기록은 강제 탈퇴 뒤에도 남긴다(#2351 3단계 결정).
-export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions']);
+export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions', 'lovetree_account_delete_pending']);
 
 // #1915(코드 리뷰 27): 남의 답글이 달린 댓글은 행을 지울 수 없다. 답글 행이 부모를 가리키는 참조 제약
 // (lovetree_community_comments_parent_fkey)에 삭제 규칙이 없어 DELETE 가 PostgreSQL 오류 23503 으로 막히고,
@@ -144,8 +144,68 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
     return result.rowCount > 0;
   }
 
+  // #2382: 일반 탈퇴 대기 행. 표가 없는(적용 전) 구간에서는 대기 없음으로 본다(42P01·42703).
+  async function pendingDeletion({ productId, subjectHash }) {
+    try {
+      const result = await pool.query(
+        'SELECT requested_at FROM lovetree_account_delete_pending WHERE product_id = $1 AND subject_hash = $2',
+        [productId, subjectHash]
+      );
+      if (result.rowCount === 0) return null;
+      const at = result.rows[0].requested_at;
+      return { requestedAt: at instanceof Date ? at.toISOString() : String(at) };
+    } catch (error) {
+      if (error && (error.code === '42P01' || error.code === '42703')) return null;
+      throw error;
+    }
+  }
+
+  async function requestPendingDeletion({ productId, subjectId, subjectHash, at = null }) {
+    await pool.query(
+      `INSERT INTO lovetree_account_delete_pending (product_id, subject_id, subject_hash, requested_at)
+       VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
+       ON CONFLICT (product_id, subject_hash) DO NOTHING`,
+      [productId, subjectId, subjectHash, at]
+    );
+    return pendingDeletion({ productId, subjectHash });
+  }
+
+  async function cancelPendingDeletion({ productId, subjectHash }) {
+    const result = await pool.query(
+      'DELETE FROM lovetree_account_delete_pending WHERE product_id = $1 AND subject_hash = $2',
+      [productId, subjectHash]
+    );
+    return result.rowCount > 0;
+  }
+
+  // #2382: 30일이 지난 대기 회원만 고른다(정리 작업용). 표가 없으면 빈 목록이다.
+  async function listExpiredPendingDeletions({ productId, now = new Date(), retentionDays = 30, limit = 100 } = {}) {
+    if (!pool || typeof pool.query !== 'function') throw new TypeError('PostgreSQL query pool is required');
+    const current = now instanceof Date ? new Date(now) : new Date(now);
+    if (!Number.isFinite(current.getTime())) throw new RangeError('now must be a valid date');
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new RangeError('limit must be an integer from 1 to 500');
+    const cutoff = new Date(current.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    try {
+      const { rows } = await pool.query(
+        `SELECT subject_id, subject_hash, requested_at FROM lovetree_account_delete_pending
+          WHERE product_id = $1 AND requested_at <= $2
+          ORDER BY requested_at, subject_hash
+          LIMIT $3`,
+        [productId, cutoff, limit]
+      );
+      return rows.map((row) => ({ subjectId: row.subject_id, subjectHash: row.subject_hash, requestedAt: row.requested_at instanceof Date ? row.requested_at.toISOString() : String(row.requested_at) }));
+    } catch (error) {
+      if (error && (error.code === '42P01' || error.code === '42703')) return [];
+      throw error;
+    }
+  }
+
   return {
     isDeleted,
+    pendingDeletion,
+    requestPendingDeletion,
+    cancelPendingDeletion,
+    listExpiredPendingDeletions,
     emailFor,
     createdAtFor,
     upsertEmail,

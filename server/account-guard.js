@@ -17,6 +17,13 @@ export function createDeletedAccountGuard({ authenticate, account, productId, sa
     if (await account.isDeleted(verified)) {
       throw new ApiError(401, 'account_deleted', '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.');
     }
+    // #2382: 탈퇴 대기(30일 복구 기간) 중이면 다른 API는 403이다. 되살리기 길만 허용한다.
+    const pending = typeof account.pendingDeletion === 'function'
+      ? await account.pendingDeletion(verified).catch(() => null)
+      : null;
+    if (pending) {
+      throw new ApiError(403, 'account_delete_pending', '탈퇴 대기 중이에요. 되살리려면 복구 안내에서 되살리기를 눌러 주세요.');
+    }
     const sanction = await currentSanctionOf(sanctions, { productId, subjectId: principal.subjectId });
     if (sanction?.kind === 'force_withdraw') {
       throw new ApiError(403, 'account_suspended', '강제 탈퇴된 계정이에요.');

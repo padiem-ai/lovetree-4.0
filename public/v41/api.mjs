@@ -200,6 +200,9 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     }),
     deleteAccount: (confirm) => call('/api/account/delete', {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ confirm })
+    }),
+    restoreAccount: () => call('/api/account/restore', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({})
     })
   };
 }
