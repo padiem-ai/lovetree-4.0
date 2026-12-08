@@ -607,7 +607,7 @@ test('#662 화면: 상세 판의 행동 단추를 실제 좌표 클릭으로 누
           const tag = (n) => n ? (n.id ? n.tagName + '#' + n.id : n.tagName + '.' + String(n.className).split(' ')[0]) : 'null';
           return { hit: top === b || b.contains(top), top: tag(top), x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
         });
-        if (!badge.skip) assert.equal(badge.hit, true, `${width}px: 테마 꼬리표가 다른 요소에 덮이지 않는다 (@${badge.x},${badge.y} 위: ${badge.top})`);
+        if (!badge.skip) assert.equal(badge.hit, true, `${width}px: 테마 태그가 다른 요소에 덮이지 않는다 (@${badge.x},${badge.y} 위: ${badge.top})`);
         assert.equal(problems.length, 0, `${width}px: 화면 문제 없음 (${problems.join(' | ') || '없음'})`);
       } finally { await context.close(); }
     }

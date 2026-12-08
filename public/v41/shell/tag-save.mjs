@@ -4,6 +4,7 @@ import { MSG } from '../frame-messages.mjs';
 // boardSync는 셸이 iframe을 다시 그리지 않는 길이라 상세를 연 채로 칩이 바뀐다 — 화면 사본은 lt41-tags-saved
 // 답과 lt41-tags-changed 이벤트로 각자 바꾼다. 서버는 같은 문서 규칙(validateState)으로 받는다.
 import { normalizeTags } from '../tags.mjs';
+import { normalizeScoutDraftRecord } from '../domain.mjs';
 import { momentsWithKeywords } from '../tag-model.mjs';
 
 export function createTagSave(deps) {
@@ -69,5 +70,24 @@ export function createTagSave(deps) {
     return { ok: true, changed: true };
   }
 
-  return { save, saveMoments };
+  // #823 후속: 초안에서 고친 칸 이름과 초안 상태를 순간 메타(scoutDraft)에 남긴다 — 글 내용은 넣지 않는다.
+  function recordScoutDraft({ treeId, momentId, editedFields, draftStatus } = {}) {
+    const scoutDraft = normalizeScoutDraftRecord({ editedFields, draftStatus });
+    if (!scoutDraft) return { ok: false, error: 'invalid' };
+    const member = getMember();
+    if (!member?.snapshot().owned || !member.snapshot().writable) return { ok: false, error: 'readonly' };
+    const tree = (getModel()?.trees || []).find((t) => t.id === treeId);
+    const moment = tree?.moments.find((m) => m.id === momentId);
+    if (!tree || !moment) return { ok: false, error: 'notfound' };
+    if (JSON.stringify(moment.scoutDraft || null) === JSON.stringify(scoutDraft)) return { ok: true, changed: false };
+    const moments = tree.moments.map((m) => (m.id === momentId ? { ...m, scoutDraft } : m));
+    try {
+      member.apply('boardSync', { moments }, { treeId });
+    } catch (error) {
+      return { ok: false, error: error?.message || '기록하지 못했어요.' };
+    }
+    return { ok: true, changed: true, scoutDraft };
+  }
+
+  return { save, saveMoments, recordScoutDraft };
 }

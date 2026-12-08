@@ -66,8 +66,8 @@ export const KNOWN = [
   { 화면: '공유 판·소개 꺼짐', 항목: '작은글자', 찾을: 'small "(마지막 순간|모아둔 순간)', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
   { 화면: '공유 판·소개 켜짐', 항목: '작은글자', 찾을: 'span.lt-fallback-action "제목 달기"', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
   { 화면: '공유 판·소개 켜짐', 항목: '작은글자', 찾을: 'small "(마지막 순간|모아둔 순간)', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
-  { 화면: '꼬리표 직접 붙이기', 항목: '작은글자', 찾을: 'span.lt-fallback-action "제목 달기"', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
-  { 화면: '꼬리표 직접 붙이기', 항목: '작은글자', 찾을: 'small "(마지막 순간|모아둔 순간)', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
+  { 화면: '태그 직접 붙이기', 항목: '작은글자', 찾을: 'span.lt-fallback-action "제목 달기"', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
+  { 화면: '태그 직접 붙이기', 항목: '작은글자', 찾을: 'small "(마지막 순간|모아둔 순간)', 이슈: '#548(12px 기준)·레거시 궤도 카드' },
   // #1495 '서재·둘러보기에 보임' 상태가 처음 잰 내 서재(회원) — 도구 줄 '전체 / 공개만' 칩 11px는 main 서재의 기존 모양(#1497 6번에서 고친다).
   { 화면: '서재·둘러보기에 보임', 항목: '작은글자', 찾을: 'button "(전체|공개만)"', 이슈: '#1497 6번(칩 누름 크기·글자)' },
 ];
@@ -193,7 +193,7 @@ export const graphTree = (() => {
     { title: '산책한 날', date: '2026-04-03', url: '', keywords: [] },
     { title: '창밖의 비', date: '2026-05-05', url: '', keywords: [] }
   ];
-  let t = createTree({ subject: '시험', title: '시험 트리(꼬리표)', note: '기록', emotion: '설렘', date: defs[0].date, url: defs[0].url }, '2026-11-15T00:00:00.000Z');
+  let t = createTree({ subject: '시험', title: '시험 트리(태그)', note: '기록', emotion: '설렘', date: defs[0].date, url: defs[0].url }, '2026-11-15T00:00:00.000Z');
   t.moments[0].keywords = defs[0].keywords;
   for (let i = 1; i < defs.length; i++) {
     t = addMoment(t, { subject: '시험', title: defs[i].title, note: '기록', emotion: '설렘', date: defs[i].date, url: defs[i].url }, t.moments[0].id, '2026-11-15T00:0' + Math.min(i, 9) + ':00.000Z');

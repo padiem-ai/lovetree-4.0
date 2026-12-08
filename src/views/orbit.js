@@ -543,8 +543,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
     const more=hidden>0?'<button type="button" class="indexTagMore" data-tag-more="' + esc(kindId) + '">더보기 ' + hidden + '</button>':'';
     return '<div class="indexTagKind"><span class="indexTagKindName">' + esc(f.label) + '</span><span class="indexTagChips">' + chips + more + '</span></div>';
    }).join('');
-   const pickedRow=picked?'<div class="indexTagPickedRow" role="group" aria-label="고른 꼬리표">' + picked + '</div>':'';
-   return '<div class="index-tag-filter"><p class="indexTagTitle">꼬리표로 찾기</p>' + pickedRow + kinds + '</div>';
+   const pickedRow=picked?'<div class="indexTagPickedRow" role="group" aria-label="고른 태그">' + picked + '</div>':'';
+   return '<div class="index-tag-filter"><p class="indexTagTitle">태그로 찾기</p>' + pickedRow + kinds + '</div>';
   };
   const chipTrees=orderedTrees(momentList?.trees||[],chipOrder);
   const chipDots=t=>t.color?`<span class="lt-tree-dot" style="--lt-tree-dot:${t.color}" aria-hidden="true"></span>`:'';
