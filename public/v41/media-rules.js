@@ -137,6 +137,10 @@ function parseMomentLink(value = '') {
     };
   }
 
+  if (TIKTOK_SHORT_HOSTS.has(parsed.hostname)) {
+    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기' };
+  }
+
   return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };
 }
 

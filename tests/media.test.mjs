@@ -152,9 +152,9 @@ test('#791 틱톡 긴 주소는 번호를 뽑고 짧은 주소와 아닌 주소�
   assert.equal(long.vertical, true);
   assert.equal(mediaLinkView('https://www.tiktok.com/@artist/video/7300000000000000001').text, 'TikTok에서 열기');
   const short = parseMomentLink('https://vm.tiktok.com/ZM8abc/');
-  assert.equal(short.kind, 'link');
+  assert.equal(short.kind, 'tiktok');
   const vt = parseMomentLink('https://vt.tiktok.com/ZM8abc/');
-  assert.equal(vt.kind, 'link');
+  assert.equal(vt.kind, 'tiktok');
   assert.equal(parseMomentLink('https://www.tiktok.com/@artist').kind, 'link');
   assert.equal(parseMomentLink('https://www.tiktok.com/video/123').kind, 'link');
   assert.equal(parseMomentLink('https://tiktok.com.evil.example/@a/video/7300000000000000001').kind, 'link');

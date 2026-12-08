@@ -343,6 +343,7 @@ async function playInPlace(root){
   if(!root.isConnected)return;
   frame.remove();
   if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
+  const link=document.createElement('a');link.href=m.openUrl||root.dataset.ltUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='TikTok에서 열기';body.append(link);
  }}):null;
  if(unbindTiktok){
   frame.addEventListener('load',()=>{if(start>0&&!fromStart)frame.contentWindow?.postMessage(tiktokMessage('seekTo',start),TIKTOK_ORIGIN);},{once:true});
