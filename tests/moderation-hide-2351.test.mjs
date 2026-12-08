@@ -183,7 +183,7 @@ test('#2351 주인 본인 응답에만 숨김 상태가 실리고 공개 응답�
 test('#2351 무대 SQL에 숨긴 순간 NOT EXISTS 거름이 들어 있다', () => {
   const sql = visibleStageMomentsSql();
   assert.ok(sql.includes('lovetree_community_hidden_moments'), '숨김 판정 표를 본다');
-  assert.ok(sql.includes('NOT EXISTS'), 'NOT EXISTS 거름');
+  assert.ok(sql.includes('AND NOT EXISTS'), 'NOT EXISTS 거름');
   assert.ok(sql.includes('hm.moment_id = m.moment_id'), '순간 id로 거른다');
 });
 
