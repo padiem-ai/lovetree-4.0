@@ -473,6 +473,11 @@ CREATE TABLE IF NOT EXISTS lovetree_community_reports (
 -- #1098 2단계(261122): 순간 댓글 신고는 같은 신고 표·운영센터 길을 쓰고, 어떤 댓글인지 comment_id 로 붙인다.
 -- 기존 신고(트리 신고)는 comment_id 없음(NULL) — 처리(숨기기)는 트리를 숨기던 기존 규칙 그대로다.
 DO $$ BEGIN ALTER TABLE lovetree_community_reports ADD COLUMN IF NOT EXISTS comment_id text; END $$;
+-- #2351 2단계: 순간 자체 신고는 moment_id 로 붙인다(마이그레이션 moment-report-261208와 같은 내용).
+-- 대상 종류는 moment_id 있으면 'moment', comment_id 있으면 'comment'(순간 댓글), 둘 다 없으면 'share'(트리)이다.
+DO $$ BEGIN ALTER TABLE lovetree_community_reports ADD COLUMN IF NOT EXISTS moment_id text; END $$;
+CREATE INDEX IF NOT EXISTS lovetree_community_reports_moment_idx
+  ON lovetree_community_reports (product_id, share_id, moment_id);
 
 CREATE TABLE IF NOT EXISTS lovetree_community_blocks (
   product_id text NOT NULL,

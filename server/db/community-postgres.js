@@ -9,7 +9,7 @@ const iso=value=>value instanceof Date?value.toISOString():value?String(value):n
 const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,createdAt:iso(value.created_at)});
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
-const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
+const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
 export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
@@ -326,14 +326,23 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    });
   },
   async createReport(input){
-   const {rows}=await pool.query(
-    `INSERT INTO lovetree_community_reports(product_id,report_id,share_id,reporter_subject_id,reason,client_key,comment_id)
-     VALUES($1,$2,$3,$4,$5,$6,$7)
+   // #2351 2단계: 순간 신고는 moment_id를 함께 넣는다. 칸이 없는 배포 구간(42703)에서는
+   // 옛 모양으로 다시 넣어 신고 자체는 살린다(순간 대상 정보는 적용 뒤부터 붙는다).
+   const run=async withMoment=>{
+    const base=`INSERT INTO lovetree_community_reports(product_id,report_id,share_id,reporter_subject_id,reason,client_key,comment_id${withMoment?',moment_id':''})
+     VALUES($1,$2,$3,$4,$5,$6,$7${withMoment?',$8':''})
      ON CONFLICT(product_id,reporter_subject_id,client_key) DO UPDATE SET client_key=EXCLUDED.client_key
-     RETURNING *`,
-    [input.productId,input.reportId,input.shareId,input.subjectId,input.reason,input.clientKey,input.commentId||null]
-   );
-   return reportRow(rows[0]);
+     RETURNING *`;
+    const args=[input.productId,input.reportId,input.shareId,input.subjectId,input.reason,input.clientKey,input.commentId||null];
+    if(withMoment)args.push(input.momentId||null);
+    const {rows}=await pool.query(base,args);
+    return reportRow(rows[0]);
+   };
+   try{return await run(!!input.momentId);}
+   catch(error){
+    if(input.momentId&&error&&(error.code==='42703'||error.code==='42P01'))return run(false);
+    throw error;
+   }
   },
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){
    // #1426: blocking physically drops follows in both directions, atomically.
@@ -375,8 +384,72 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   },
   async listReports({productId,limit=100}){
    // 순간 댓글 신고(comment_id 있음)는 트리 숨김이 아니라 그 댓글의 숨김 상태를 숨김 여부로 내려준다(#1098 2단계).
-   const {rows}=await pool.query(`SELECT r.*,CASE WHEN r.comment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_comments c WHERE c.product_id=r.product_id AND c.comment_id=r.comment_id AND c.status='hidden') ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden FROM lovetree_community_reports r WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`,[productId,limit]);
-   return rows.map(reportRow);
+   // #2351 2단계: 순간 신고(moment_id 있음)는 그 순간이 숨겨졌는지를 숨김 여부로 내려준다.
+   // moment_id 칸이 없는 배포 구간에서는 옛 질의로 다시 묻는다.
+   const withMoment=`SELECT r.*,CASE
+     WHEN r.comment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_comments c WHERE c.product_id=r.product_id AND c.comment_id=r.comment_id AND c.status='hidden')
+     WHEN r.moment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_hidden_moments h WHERE h.product_id=r.product_id AND h.moment_id=r.moment_id AND h.subject_id IN (SELECT subject_id FROM lovetree_shares s WHERE s.product_id=r.product_id AND s.share_id=r.share_id) AND h.tree_id IN (SELECT tree_id FROM lovetree_shares s WHERE s.product_id=r.product_id AND s.share_id=r.share_id))
+     ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden FROM lovetree_community_reports r WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`;
+   try{
+    const {rows}=await pool.query(withMoment,[productId,limit]);
+    return rows.map(reportRow);
+   }catch(error){
+    if(error&&(error.code==='42703'||error.code==='42P01')){
+     const {rows}=await pool.query(`SELECT r.*,CASE WHEN r.comment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_comments c WHERE c.product_id=r.product_id AND c.comment_id=r.comment_id AND c.status='hidden') ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden FROM lovetree_community_reports r WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`,[productId,limit]);
+     return rows.map(reportRow);
+    }
+    throw error;
+   }
+  },
+  // #2351 2단계: 순간 신고 처리 — 숨기면 그 순간만, 보이기는 순간 댓글 복원과 같이 두지 않고 숨기기만 한다.
+  // (보이기로 되돌리는 길은 1단계 직접 API(PATCH .../visibility)가 맡는다.)
+  async moderateMomentReport({productId,reportId,status,visibility,actorSubjectId,reason}){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
+       WHERE product_id=$1 AND report_id=$2 AND moment_id IS NOT NULL AND comment_id IS NULL RETURNING *`,
+     [productId,reportId,status,actorSubjectId]
+    );
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    const report=rows[0];
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,'report',$2,$3,$4,$5)`,
+     [productId,reportId,status,actorSubjectId,reason||null]
+    );
+    let hidden=false;
+    if(visibility==='hidden'){
+     const shareRows=await client.query(`SELECT subject_id,tree_id FROM lovetree_shares WHERE product_id=$1 AND share_id=$2`,[productId,report.share_id]);
+     const share=shareRows.rows[0];
+     if(share){
+      const changed=await client.query(
+       `INSERT INTO lovetree_community_hidden_moments(product_id,subject_id,tree_id,moment_id,hidden_by)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+       [productId,share.subject_id,share.tree_id,report.moment_id,actorSubjectId]
+      );
+      hidden=true;
+      if(changed.rowCount)await client.query(
+       `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+        VALUES($1,'moment',$2,'hide_moment',$3,$4)`,
+       [productId,report.moment_id,actorSubjectId,reason||null]
+      );
+     }
+    }else{
+     const shareRows=await client.query(`SELECT subject_id,tree_id FROM lovetree_shares WHERE product_id=$1 AND share_id=$2`,[productId,report.share_id]);
+     const share=shareRows.rows[0];
+     if(share){
+      const state=await client.query(
+       `SELECT 1 FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND moment_id=$4`,
+       [productId,share.subject_id,share.tree_id,report.moment_id]);
+      hidden=state.rows.length>0;
+     }
+    }
+    await client.query('COMMIT');
+    projection?.invalidateCounts();
+    return {id:report.report_id,status:report.status,hidden,resolvedAt:iso(report.resolved_at)};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){
    const client=await pool.connect();

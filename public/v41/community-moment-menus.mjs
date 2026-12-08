@@ -34,6 +34,12 @@ export function createMomentOwnerMenu(){
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
  // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
  const hideOwner=el('button','moments-owner-hide','이 사람 안 보기');hideOwner.type='button';
- ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
- return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner};
+ // #2351 2단계: 남의 순간만 신고한다 — 내 순간에는 만들지 않고, 신고 칸은 트리 신고와 같은 모양으로 그 아래에 편다.
+ const reportMoment=el('button','moments-owner-action','이 순간 신고하기');reportMoment.type='button';
+ const reportForm=el('form','community-report-form');reportForm.hidden=true;
+ const reportInput=el('input','');reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');
+ const reportButton=el('button','community-link','신고');reportButton.type='submit';
+ reportForm.append(reportInput,reportButton);
+ ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm);
+ return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput};
 }

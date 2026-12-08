@@ -41,7 +41,7 @@ const ADMIN_HIDE_SHARE = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}
 const ADMIN_HIDE_MOMENT = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 const ADMIN_HIDE_COMMENT = /^\/api\/community\/admin\/comments\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
-const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report)?$/;
+const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report|\/report)?$/;
 const MOMENT_STATS_LIST = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments$/;
 const MOMENT_STAGE = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/stage$/;
 const MOMENT_SAME = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/same-moment(?:\/trees)?$/;

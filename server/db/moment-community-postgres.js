@@ -2,7 +2,7 @@ import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
-const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
+const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 // #1098 2단계 — 순간 단위 ♡·댓글 저장소(덧붙이기).
 // 기존 community 저장소를 그대로 받아 위에 얹는다: 기존 메서드(트리 단위)는 한 줄도 바꾸지 않고 그대로 두고,
