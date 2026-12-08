@@ -4,6 +4,8 @@ import {formatRange} from '/v41/domain.mjs';
 import {loadYouTubeIframeApi} from '/v41/segment-capture.mjs';
 import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
 import {youtubeContinueFromMoments} from '/v41/youtube-continue.mjs';
+import {buildReelItems} from '/v41/reel.mjs';
+import {parseSelectionRoute} from '/v41/selection-location.mjs';
 import {escapeHtml, fallbackCardMarkup, thumbFallbackAttrs, thumbnailCandidates} from '/v41/thumb-fallback.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -12,6 +14,7 @@ const playAllBtn = $('#playAllBtn');
 if (!overlay || !playAllBtn) throw new Error('playback markup missing');
 
 let items = [];
+let playbackMode = 'book';
 let index = -1;
 let player = null;
 let token = 0;
@@ -46,6 +49,10 @@ const dateOf = (moment) => {
 const itemsForBook = () => {
   const moments = (typeof window.__TRACK59__?.playbackMoments === 'function' ? window.__TRACK59__.playbackMoments() : []) || [];
   return buildPlaybackQueue(moments, window.LTMedia?.describe, titleOf, dateOf);
+};
+const itemsForReel = () => {
+  const moments = (typeof window.__TRACK59__?.playbackMoments === 'function' ? window.__TRACK59__.playbackMoments() : []) || [];
+  return buildReelItems(moments, window.LTMedia?.describe, titleOf, dateOf);
 };
 const currentItem = () => items[index] || null;
 const setStatus = (text) => { const node = $('#pbStatus'); if (node) node.textContent = text || ''; };
@@ -99,6 +106,13 @@ function renderCurrent() {
   $('#pbTitle').textContent = item.title;
   $('#pbMeta').textContent = `${item.date || '날짜 없음'} · ${index + 1} / ${items.length}`;
   setRange(item);
+  // #2251 2단계: 릴에서는 지금 순간의 제목·한마디를 재생기 아래에 보인다(영상 위에 올리지 않는다).
+  const reelNote = $('#pbReelNote');
+  if (reelNote) {
+    const showReelNote = playbackMode === 'reel';
+    reelNote.hidden = !showReelNote;
+    if (showReelNote) reelNote.textContent = item.note ? `${item.title} · ${item.note}` : item.title;
+  }
   markChip();
   const previous = stepPlayable(items, index, -1);
   const next = stepPlayable(items, index, 1);
@@ -236,6 +250,7 @@ function closePlayback() {
   if (!open) return;
   closeBookHistory('playback');
   open = false;
+  playbackMode = 'book';
   token += 1;
   showPlayerRetry(false);
   skippedCount = 0;
@@ -285,8 +300,9 @@ function tick() {
   if (segmentReached(now2, item.end)) advance(1);
 }
 
-async function openPlayback() {
-  items = itemsForBook();
+async function openPlayback(mode = 'book') {
+  playbackMode = mode;
+  items = playbackMode === 'reel' ? itemsForReel() : itemsForBook();
   if (items.length) playAllBtn.hidden = false;
   const first = firstPlayable(items);
   if (first < 0) {
@@ -385,6 +401,7 @@ function updateAvailability() {
   items = itemsForBook();
   playAllBtn.hidden = false;
   paintYoutubeContinue();
+  paintReelItem();
   if (!items.length && open) closePlayback();
 }
 
@@ -424,6 +441,32 @@ function paintYoutubeContinue() {
   } else note?.remove();
 }
 
+// #2251 2단계: 공용 더보기 메뉴에 '릴로 보기' 하나를 유튜브 이어 보기 바로 위에 넣는다.
+// 낼 릴 순간이 없으면 항목을 숨긴다(메뉴에 남기지 않는다).
+function paintReelItem() {
+  const bar = document.querySelector('.lt-screen-toolbar');
+  const menu = bar?.querySelector('.lt-toolbar-menu');
+  if (!bar || !menu) return;
+  let item = menu.querySelector('#bookReelOpen');
+  const moments = (typeof window.__TRACK59__?.playbackMoments === 'function' ? window.__TRACK59__.playbackMoments() : []) || [];
+  const reelItems = buildReelItems(moments, window.LTMedia?.describe, titleOf, dateOf);
+  if (!reelItems.length) {
+    item?.remove();
+    return;
+  }
+  if (!item) {
+    item = document.createElement('button');
+    item.id = 'bookReelOpen';
+    item.type = 'button';
+    item.className = 'lt-toolbar-youtube-continue';
+    item.textContent = '릴로 보기';
+    item.addEventListener('click', () => { void openPlayback('reel'); });
+  }
+  const youtube = menu.querySelector('#bookYoutubeContinue');
+  if (youtube && item !== youtube) menu.insertBefore(item, youtube);
+  else menu.append(item);
+}
+
 // #1365 2차: 첫 쪽을 그린 뒤 브라우저가 한가할 때 API를 미리 받는다.
 // 첫 쪽이 그려지기 전에는 요청이 0번이고, 영상 순간이 없는 책은 미리 받지 않는다.
 // 이미 받기 시작했으면 같은 Promise를 다시 쓰므로 재생에서 요청이 늘지 않는다.
@@ -436,12 +479,42 @@ function armApiPrefetch() {
   if (typeof requestIdleCallback === 'function') requestIdleCallback(fetchWhenIdle, {timeout: 1500});
   else setTimeout(fetchWhenIdle, 0);
 }
+let reelAddressOpened = false;
+// #2251 2단계: 릴 주소(?reel=1)로 들어오면 첫 쪽이 그려진 뒤 릴을 한 번 연다.
+// 주소가 릴에서 벗어나면 다시 열 수 있게 표시를 푼다(hashchange에서 다시 본다).
+function reelRouteRequested() {
+  let hash = '';
+  try { hash = (window.parent !== window ? window.parent.location.hash : window.location.hash) || ''; } catch { hash = ''; }
+  if (!hash) { try { hash = window.location.hash || ''; } catch { hash = ''; } }
+  try { return parseSelectionRoute(hash)?.reel === true; } catch { return false; }
+}
+function openReelWhenReady() {
+  if (open) { reelAddressOpened = true; return; }
+  if (firstPageDrawn() && itemsForReel().length) {
+    reelAddressOpened = true;
+    void openPlayback('reel');
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (!firstPageDrawn() || !itemsForReel().length || open) return;
+    observer.disconnect();
+    reelAddressOpened = true;
+    void openPlayback('reel');
+  });
+  observer.observe(document.documentElement, {childList: true, subtree: true});
+}
+function maybeOpenReelFromAddress() {
+  if (!reelRouteRequested()) { reelAddressOpened = false; return; }
+  if (reelAddressOpened) return;
+  openReelWhenReady();
+}
 function watchFirstPage() {
-  if (firstPageDrawn()) { armApiPrefetch(); return; }
+  if (firstPageDrawn()) { armApiPrefetch(); maybeOpenReelFromAddress(); return; }
   const observer = new MutationObserver(() => {
     if (!firstPageDrawn()) return;
     observer.disconnect();
     armApiPrefetch();
+    maybeOpenReelFromAddress();
   });
   observer.observe(document.documentElement, {childList: true, subtree: true});
 }
@@ -463,13 +536,18 @@ function placePlayButton() {
 function wire() {
   updateAvailability();
   // #2251: 메뉴를 열 때마다 최신 순서로 다시 그린다(reflow가 메뉴를 비우는 때 포함).
-  document.querySelector('.lt-toolbar-more')?.addEventListener('click', () => paintYoutubeContinue());
+  document.querySelector('.lt-toolbar-more')?.addEventListener('click', () => { paintYoutubeContinue(); paintReelItem(); });
   placePlayButton();
   addEventListener('resize', placePlayButton);
   new MutationObserver(placePlayButton).observe(document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});
   addEventListener('load', armApiPrefetch, {once: true});
   watchFirstPage();
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
+  // #2251 2단계: 셸 주소가 릴 주소로 바뀌면(붙여 넣기·뒤로 가기) 같은 순서로 릴을 연다.
+  try {
+    const addressTarget = window.parent !== window ? window.parent : window;
+    addressTarget.addEventListener('hashchange', () => maybeOpenReelFromAddress());
+  } catch {}
   $('#pbClose').addEventListener('click', closePlayback);
   $('#pbCloseBottom').addEventListener('click', closePlayback);
   overlay.addEventListener('click', event => { if (event.target === overlay) closePlayback(); });
