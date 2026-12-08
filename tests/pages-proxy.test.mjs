@@ -955,3 +955,43 @@ test('#2010 페르소나 키 로그인 경로는 POST 만 통과시키고 운영
     assert.equal(blocked.calls.length, 0);
   }
 });
+
+test('#2380: AI 상담 SSE는 모으지 않고 그대로 넘기고 스트림 헤더를 보존한다', async () => {
+  const encoder = new TextEncoder();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const upstreamBody = new ReadableStream({
+    async start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"첫"}}]}\n\n'));
+      await gate;
+      controller.enqueue(encoder.encode('event: done\ndata: {"status":"ok","proposals":{}}\n\n'));
+      controller.close();
+    }
+  });
+  const fetcher = async () => new Response(upstreamBody, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
+  const proxy = createProxy({ fetcher });
+  const res = await onRequest(proxy, 'https://lovetree.example/api/ai-assist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /text\/event-stream/);
+  assert.equal(res.headers.get('cache-control'), 'no-cache, no-transform');
+  assert.equal(res.headers.get('x-accel-buffering'), 'no');
+  const reader = res.body.getReader();
+  const first = await reader.read();
+  assert.equal(first.done, false);
+  assert.match(new TextDecoder().decode(first.value), /첫/, '업스트림이 끝나기 전에 첫 조각을 받았다');
+  release();
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    rest += new TextDecoder().decode(value);
+  }
+  assert.match(rest, /"status":"ok"/);
+  const statusProxy = createProxy({ fetcher: recorder(new Response('{"ok":true,"enabled":true}', { headers: { 'content-type': 'application/json' } })) });
+  const statusRes = await onRequest(statusProxy, 'https://lovetree.example/api/ai-assist/status', { method: 'GET' });
+  assert.equal(statusRes.status, 200);
+  assert.deepEqual(await statusRes.json(), { ok: true, enabled: true });
+  const blocked = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  assert.equal((await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example/api/ai-assist', { method: 'GET' })).status, 405);
+  assert.equal(blocked.calls.length, 0);
+});

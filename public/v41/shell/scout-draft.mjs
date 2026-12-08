@@ -11,6 +11,7 @@ function shortenedTitle(value) {
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
 import {fetchScoutAiDraft} from '../scout-ai-draft.mjs';
+import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
 
 export function createScoutDraft(deps){
   const $=deps.$;
@@ -22,12 +23,17 @@ export function createScoutDraft(deps){
     start:$('scout-start'),end:$('scout-end'),emotion:$('scout-emotion'),
     date:$('scout-date'),tree:$('scout-tree'),connect:$('scout-connect'),
     mode:$('scout-connection-mode'),note:$('scout-note'),error:$('scout-error'),
-    duplicate:$('scout-duplicate'),firstLine:$('scout-first-line')
+    duplicate:$('scout-duplicate'),firstLine:$('scout-first-line'),
+    assistBox:$('assist-box'),assistOpen:$('assist-open'),assistChat:$('assist-chat'),
+    assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
+    assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
   };
   let revision=0,metaTitle='',metaVideoId='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
   let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
+  // #2380: AI 상담 대화는 화면에서만 들고 있다 — 창을 닫으면 지운다.
+  let assistHistory=[],assistProposals=null,assistController=null,assistNoteTouched=false,assistAutoMemo='';
   let aiDraftStatus='unavailable';
   let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
@@ -223,6 +229,130 @@ export function createScoutDraft(deps){
     void readAiDraft(url,token);
   }
 
+  // #2380: AI에게 묻기 — 서버가 꺼져 있으면(assist_off) 입구 자체를 보이지 않는다.
+  function resetAssist(){
+    try{assistController?.abort();}catch{}
+    assistController=null;assistHistory=[];assistProposals=null;assistNoteTouched=false;assistAutoMemo='';
+    if(fields.assistMessages)fields.assistMessages.replaceChildren();
+    if(fields.assistChat)fields.assistChat.hidden=true;
+    if(fields.assistWaiting)fields.assistWaiting.hidden=true;
+    if(fields.assistNotice){fields.assistNotice.hidden=true;fields.assistNotice.textContent='';}
+    if(fields.assistApply)fields.assistApply.hidden=true;
+    if(fields.assistInput)fields.assistInput.value='';
+  }
+  function probeAssist(){
+    if(!fields.assistBox)return;
+    fields.assistBox.hidden=true;
+    void fetchAiAssistStatus(fetchImpl).then(state=>{
+      if(state?.enabled&&$('scout-panel')?.open)fields.assistBox.hidden=false;
+    }).catch(()=>{});
+  }
+  function appendAssistTurn(role,text){
+    if(!fields.assistMessages)return null;
+    const p=doc.createElement('p');
+    p.className='assist-turn assist-turn-'+role;
+    p.textContent=text;
+    fields.assistMessages.append(p);
+    try{p.scrollIntoView?.({block:'nearest'});}catch{}
+    return p;
+  }
+  function assistPayload(messages){
+    const parsed=parseQuickUrl(fields.url.value,describe);
+    return {
+      messages,
+      video:{
+        url:fields.url.value.trim(),
+        id:parsed.status==='ok'?parsed.videoId||'':'',
+        title:metaTitle||fields.title.value.trim(),
+        channel:'',
+        startSeconds:fields.start.value.trim(),
+        endSeconds:fields.end.value.trim()
+      },
+      draft:{
+        title:fields.title.value.trim(),
+        tags:scoutKeywordsFromText(fields.tags.value).tags,
+        memo:fields.note.value,
+        emotion:fields.emotion.value,
+        tree_id:fields.tree.value
+      },
+      locale:'ko'
+    };
+  }
+  function showAssistNotice(text){
+    if(!fields.assistNotice)return;
+    fields.assistNotice.hidden=false;
+    fields.assistNotice.textContent=text;
+  }
+  async function askAssist(){
+    const question=(fields.assistInput?.value||'').trim();
+    if(!question){fields.assistInput?.focus();return;}
+    try{assistController?.abort();}catch{}
+    assistController=typeof AbortController!=='undefined'?new AbortController():null;
+    const userTurn={role:'user',text:question};
+    appendAssistTurn('user',question);
+    if(fields.assistInput)fields.assistInput.value='';
+    if(fields.assistWaiting)fields.assistWaiting.hidden=false;
+    if(fields.assistNotice){fields.assistNotice.hidden=true;fields.assistNotice.textContent='';}
+    if(fields.assistApply)fields.assistApply.hidden=true;
+    assistProposals=null;
+    let bubble=null;
+    const answer=await streamAiAssist({
+      payload:assistPayload([...assistHistory,userTurn]),
+      signal:assistController?.signal||null,
+      onText:(fragment)=>{
+        if($('scout-panel')?.open!==true)return;
+        if(!bubble)bubble=appendAssistTurn('assistant','');
+        if(bubble)bubble.textContent+=fragment;
+      }
+    },fetchImpl);
+    const wasBubble=bubble;
+    if(fields.assistWaiting)fields.assistWaiting.hidden=true;
+    assistController=null;
+    if($('scout-panel')?.open!==true)return;
+    if(answer.status==='off'){if(fields.assistBox)fields.assistBox.hidden=true;return;}
+    if(answer.status==='cancelled'){if(wasBubble&&!wasBubble.textContent.trim())wasBubble.remove();return;}
+    if(answer.status==='limited'){
+      showAssistNotice('오늘은 여기까지예요. 내일 다시 물어봐 주세요');
+      if(wasBubble&&!wasBubble.textContent.trim())wasBubble.remove();
+      assistHistory=[...assistHistory,userTurn];
+      return;
+    }
+    if(answer.status==='unavailable'||answer.status==='timeout'){
+      showAssistNotice('지금은 답할 수 없어요');
+      if(wasBubble&&!wasBubble.textContent.trim())wasBubble.remove();
+      assistHistory=[...assistHistory,userTurn];
+      return;
+    }
+    assistHistory=[...assistHistory,userTurn,{role:'assistant',text:answer.text||''}];
+    if(answer.proposals){
+      assistProposals=answer.proposals;
+      if(fields.assistApply)fields.assistApply.hidden=false;
+    }
+  }
+  // #2380: 제안 적용 — 스카우트와 같은 규칙으로 사용자가 고친 칸은 덮지 않는다. 저장은 하지 않는다.
+  function applyAssist(){
+    const proposal=assistProposals;
+    if(!proposal)return;
+    if(proposal.title&&!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle||fields.title.value===aiAutoTitle)){
+      fields.title.value=proposal.title.slice(0,80);aiAutoTitle=fields.title.value;autoTitle=fields.title.value;flashFilled(fields.title);
+    }
+    if(proposal.tags?.length&&!touched.tags){
+      const joined=proposal.tags.join('\n');
+      if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);
+      }
+    }
+    if(typeof proposal.memo==='string'&&proposal.memo&&!assistNoteTouched&&(!fields.note.value.trim()||fields.note.value===assistAutoMemo)){
+      fields.note.value=proposal.memo;assistAutoMemo=proposal.memo;flashFilled(fields.note);
+    }
+    if(proposal.tree_id&&!treeChosenByUser&&!touched.tree&&[...fields.tree.options].some(option=>option.value===proposal.tree_id)){
+      // paintSuggestions는 고르지 않은 트리를 기본값으로 되돌리므로 부르지 않는다 — 중복 안내만 갱신한다.
+      fields.tree.value=proposal.tree_id;flashFilled(fields.tree);
+    }
+    renderDuplicate();
+    if(fields.assistApply)fields.assistApply.hidden=true;
+  }
+
   function open({url,titleHint=''}={}){
     if(!deps.getMember()?.snapshot().writable||deps.getSource?.()!=='server'){
       deps.notify?.('내 기록을 편집할 수 있을 때 확인하고 담을 수 있어요.');return false;
@@ -249,6 +379,8 @@ export function createScoutDraft(deps){
     // This is an explicit handoff of the unsaved URL, not a save/discard of a member record.
     if($('write-panel')?.open)$('write-panel').close();
     deps.panel?.('scout-panel');
+    resetAssist();
+    probeAssist();
     fields.title.focus();
     void readVideoTitle(parsed.value,token);
     return true;
@@ -258,6 +390,7 @@ export function createScoutDraft(deps){
     event?.preventDefault?.();
     // #823: 저장하면 기다리던 초안 요청도 끊는다(늦은 답이 저장 뒤에 덮지 않는다).
     try{aiController?.abort();}catch{}
+    try{assistController?.abort();}catch{}
     stopAiWaiting();
     fields.error.textContent='';
     // #2323: 직접 쓴 긴 제목은 저장 전에 제목 칸 바로 아래에서 막는다(자동 제목은 이미 80자로 잘렸다).
@@ -394,5 +527,15 @@ export function createScoutDraft(deps){
     aiDraftStatus='cancelled';
     stopAiWaiting();
   });
+  // #2380: AI 상담 배선 — 대화는 화면에서만 들고 창을 닫으면 지운다.
+  fields.note?.addEventListener('input',()=>{assistNoteTouched=true;});
+  fields.assistOpen?.addEventListener('click',()=>{
+    if(fields.assistChat)fields.assistChat.hidden=false;
+    fields.assistInput?.focus();
+  });
+  fields.assistSend?.addEventListener('click',()=>{void askAssist();});
+  fields.assistCancel?.addEventListener('click',()=>{try{assistController?.abort();}catch{}});
+  fields.assistApply?.addEventListener('click',applyAssist);
+  $('scout-panel')?.addEventListener('close',resetAssist);
   return {open,save};
 }

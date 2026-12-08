@@ -75,6 +75,25 @@
 #scout-panel .scout-ai-filled{outline:2px solid var(--lt-gold);outline-offset:1px}
 #scout-panel .scout-ai-chips:empty{display:none}
 html[data-lt-theme=garden] #scout-panel .scout-ai-chips button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+/* #2380: AI에게 묻기 — 기존 칸·칩 단추 규칙(44px·13px 이상)만 쓴다. */
+#scout-panel .scout-fields>#assist-box{order:7}
+#scout-panel #assist-box button{min-height:44px;padding:8px 14px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;cursor:pointer}
+#scout-panel #assist-open{font-weight:600;color:var(--lt-gold);border-color:var(--lt-gold-line)}
+#scout-panel #assist-apply{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
+#scout-panel #assist-messages{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+#scout-panel #assist-messages:empty{display:none}
+#scout-panel .assist-turn{margin:0;font-size:14px;line-height:1.55;color:var(--lt-pearl);white-space:pre-wrap;overflow-wrap:anywhere}
+#scout-panel .assist-turn-user{color:var(--lt-muted)}
+#scout-panel #assist-waiting{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel #assist-waiting[hidden]{display:none}
+#scout-panel #assist-notice{margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel #assist-notice[hidden]{display:none}
+#scout-panel .assist-question{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.5;color:var(--lt-pearl)}
+#scout-panel .assist-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+html[data-lt-theme=garden] #scout-panel #assist-box button:not(#assist-apply){background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] #scout-panel #assist-open{color:var(--lt-gold);border-color:var(--lt-gold-line)}
+html[data-lt-theme=garden] #scout-panel .assist-question,
+html[data-lt-theme=garden] #scout-panel .assist-turn{color:var(--lt-ink)}
 #scout-panel .scout-actions-buttons{display:flex;justify-content:flex-end;gap:8px}
 #scout-panel .scout-actions button{min-height:44px;padding:8px 18px;border-radius:var(--lt-r-pill);font-size:14px;cursor:pointer}
 #scout-panel .scout-actions button:not(.primary){background:var(--lt-stage-2);border:1px solid var(--lt-line);color:var(--lt-pearl)}
