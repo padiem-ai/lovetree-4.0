@@ -1225,15 +1225,30 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
         try {
           const { page, frame } = await openTreePanelFixture(context, base, path, path === 'own' ? 'night' : 'garden');
           const stage = frame.locator('#stage');
+          if (width === 844 && path === 'visit') {
+            await frame.evaluate(async () => {
+              await document.fonts.ready;
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            });
+          }
           const closedBox = await stage.boundingBox();
           const first = frame.locator('#cards [data-id="m1"]');
           const second = frame.locator('#cards [data-id="m2"]');
           const panel = frame.locator('#treeDetail');
           await first.click();
+          if (width === 844 && path === 'visit') {
+            await panel.waitFor({ state: 'visible' });
+            await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          }
           assert.equal(await panel.isVisible(), true);
           const openBox = await stage.boundingBox();
           const panelBox = await panel.boundingBox();
           const toolbarBox = await frame.locator('.lt-screen-toolbar').boundingBox();
+          if (width === 844 && path === 'visit') {
+            assert.ok(panelBox.x >= -1 && panelBox.y >= -1 &&
+              panelBox.x + panelBox.width <= width + 1 && panelBox.y + panelBox.height <= height + 1,
+              '?? ?? ???? ?? ?? ?? ??? ??? ???');
+          }
           const overlap = Math.max(0, Math.min(openBox.x + openBox.width, panelBox.x + panelBox.width) - Math.max(openBox.x, panelBox.x))
             * Math.max(0, Math.min(openBox.y + openBox.height, panelBox.y + panelBox.height) - Math.max(openBox.y, panelBox.y));
           assert.equal(overlap, 0, '트리와 순간 판의 겹침은 0');
@@ -1309,12 +1324,15 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           assert.equal(await first.getAttribute('aria-pressed'), 'false');
           assert.equal(await second.getAttribute('aria-pressed'), 'true');
           await close.click();
+          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
           assert.equal(await panel.isVisible(), false);
           assert.deepEqual(await stage.boundingBox(), closedBox, '닫으면 트리가 전체 폭으로 돌아옴');
           assert.equal(await second.evaluate(node => node === document.activeElement), true, '닫은 뒤 마지막으로 고른 칸에 초점');
 
           await first.press('Enter');
+          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'visible' });
           await page.keyboard.press('Escape');
+          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
           assert.equal(await panel.isVisible(), false);
           assert.equal(await first.evaluate(node => node === document.activeElement), true, 'Esc로 닫은 뒤 첫 칸에 초점');
           await second.click();
