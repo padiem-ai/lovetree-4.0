@@ -130,7 +130,7 @@ test('안내 문구는 계약 그대로다(로컬1 INBOX_SUBJECT와 같은 어�
   assert.equal(DROP_READONLY_NOTICE, '서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.');
 });
 
-// #343 상태별 표시 규칙: 카드가 무엇을 그릴지·꼬리표·안내 줄 문구는 순수 함수가 정하고 표로 고정한다.
+// #343 상태별 표시 규칙: 카드가 무엇을 그릴지·태그·안내 줄 문구는 순수 함수가 정하고 표로 고정한다.
 test('previewState: 빈 값·지원 주소·지원 안 함을 미리보기 카드 상태로 나눈다', () => {
   const table = [
     [{ status: 'empty', kind: 'none' }, 'empty'],
@@ -844,9 +844,9 @@ function scoutFixture(){
     startSeconds:70,endSeconds:85},'2026-11-01T00:00:00Z');
   artist.moments[0].keywords=['가수:BTS','노래:Dynamite'];
   artist=addMoment(artist,{...input,title:'이어 볼 무대',url:'https://youtu.be/other234567',date:'2026-11-21'},
-    artist.moments[0].id,'2026-11-02T00:00:00Z');
+    artist.moments[0].id,'2026-12-02T00:00:00Z');
   artist.moments[1].keywords=['가수:BTS','노래:Dynamite'];
-  artist.updatedAt='2026-11-03T00:00:00Z';
+  artist.updatedAt='2026-12-02T00:00:00Z';
   const recent=createTree({...input,subject:'NewJeans',title:'다른 가수',url:'https://youtu.be/another00001'},
     '2026-12-01T00:00:00Z');
   recent.moments[0].keywords=['가수:NewJeans','노래:Super Shy'];
@@ -896,7 +896,7 @@ async function openScoutForTest(page){
     null,{timeout:8000});
 }
 
-test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어짐·꼬리표', {skip:skip952||undefined},async()=>{
+test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어짐·태그', {skip:skip952||undefined},async()=>{
   await withScoutBrowser({width:390,height:844},async({page,state,errors})=>{
     await openScoutForTest(page);
     assert.equal(state.puts.length,0,'초안 열기에는 서버 저장 없음');
@@ -905,9 +905,8 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
     assert.match(await page.locator('#scout-tags').inputValue(),/가수:BTS/);
     assert.match(await page.locator('#scout-tags').inputValue(),/노래:Dynamite/);
     assert.equal(await page.locator('#scout-first-line').isHidden(),true);
-    // #2335: 미리 고른 트리는 최근 날짜 순간 기준이라 겹치는 안내가 그대로 보인다.
+    // #823 후속: 미리 고른 트리는 담은 시각 기준이라 겹치는 BTS 영상이 든 트리가 먼저 골라지고 안내가 보인다.
     assert.equal(await page.locator('#scout-duplicate').isVisible(),true);
-    // #2335: 미리 고른 트리는 가장 최근 날짜 순간이 든 트리(BTS 트리, 순간 날짜 2026-11-21)가 먼저다.
     assert.match(await page.locator('#scout-tree option').first().textContent(),/BTS/);
     assert.match(await page.locator('#scout-connect option').nth(1).textContent(),/같은 노래/);
     await page.locator('#scout-cancel').click();
