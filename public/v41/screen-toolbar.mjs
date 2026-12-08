@@ -251,7 +251,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     placeBoardReset();
     stashed = [];
     // #2251: 책 메뉴의 고정 항목(유튜브 이어 보기)은 접기 도구와 함께 지우지 않는다.
-    const fixedMenuItems = [...menu.children].filter((el) => el.id === 'bookYoutubeContinue' || el.id === 'bookYoutubeContinueNote');
+    const fixedMenuItems = [...menu.children].filter((el) => el.id === 'bookYoutubeContinue' || el.id === 'bookYoutubeContinueNote' || el.id === 'bookReelOpen');
     menu.replaceChildren(...fixedMenuItems);
     menu.hidden = !menuWasOpen;
     more.hidden = true;
