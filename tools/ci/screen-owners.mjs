@@ -86,6 +86,7 @@ export const TEST_OWNERS = {
   "tests/v41-map-relations-601.test.mjs": ["map"],
   "tests/v41-map-theme-flow.test.mjs": ["map"],
   "tests/v41-media-vertical.test.mjs": ["home", "book", "board"],
+  "tests/v41-tiktok-detail-791.test.mjs": ["home", "book", "board"],
   "tests/v41-moment-detail-2230.test.mjs": ["home"],
   "tests/v41-detail-fan-picks-818.test.mjs": ["home"],
   "tests/v41-stale-sync-2329.test.mjs": ["home"],

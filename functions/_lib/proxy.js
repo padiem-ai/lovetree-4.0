@@ -131,6 +131,7 @@ const ALLOWED = new Map([
   ['/api/admin/feedback', new Set(['GET'])],
   ['/api/admin/journals', new Set(['GET'])],
   ['/api/youtube/oembed', new Set(['GET'])],
+  ['/api/tiktok/oembed', new Set(['GET'])],
   // #2335: 스카우트 초안 — POST만 넘긴다(서버가 공용 창구를 대신 부른다).
   ['/api/scout/draft', new Set(['POST'])],
   ['/api/notices', new Set(['GET'])],

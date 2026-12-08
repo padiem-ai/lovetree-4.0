@@ -3,6 +3,8 @@ import { parseAst } from 'vite';
 const property = node => node?.type === 'Literal' ? node.value : node?.name;
 const member = node => node?.type === 'MemberExpression' ? property(node.property) : undefined;
 const wireName = value => typeof value === 'string' && /^lt(?:41)?-/.test(value);
+// 틱톡 Embed Player 프로토콜 이름은 셸 표(MSG)가 아니다.
+const ticktokNames = new Set(['onPlayerReady', 'onCurrentTime', 'onPlayerError', 'onError', 'onStateChange', 'onMute', 'onVolumeChange', 'onImageChange']);
 const tables = new Set(['MSG', 'LT41_MSG', 'FRAME_MESSAGE_TYPES']);
 function stringValue(node) {
   if (node?.type === 'Literal') return node.value;
@@ -61,7 +63,7 @@ export function messageUsage(source, tableNames = new Set()) {
       const value = resolve(expr);
       if (!value) return;
       const literal = stringValue(value);
-      if (wireName(literal) || (direct && typeof literal === 'string')) literals.add(literal);
+      if (!ticktokNames.has(literal) && (wireName(literal) || (direct && typeof literal === 'string'))) literals.add(literal);
       const table = resolve(value.object);
       if (tables.has(table?.name) || tables.has(member(table))) {
         const key = member(value);

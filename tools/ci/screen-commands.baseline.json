@@ -106,7 +106,8 @@
       {"file":"tests/v41-media-vertical.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-add.test.mjs","command":"LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행'","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-add.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-shell-dialogs.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FEEDBACK_631_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-shell-dialogs.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FEEDBACK_631_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-tiktok-detail-791.test.mjs","command":"LT_791_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-map-a": [
       {"file":"tests/save-state-1985.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_SAVE_1985_REQUIRE":"'1'"},"retry":[]},
