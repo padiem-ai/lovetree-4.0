@@ -221,7 +221,7 @@ test('#2033 계정 탈퇴 확인 문구 입력칸은 안내 글 아랫줄에 설
   const browser = await chromium952.launch({ headless: true });
   try {
     for (const width of [1440, 390]) {
-      const { server, ctx, page } = await boot952(browser, { width });
+      const { server, ctx, page, base } = await boot952(browser, { width });
       try {
         await openSettings952(page);
         await page.click('#settings-tab-account');
@@ -580,7 +580,7 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
           return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
         });
         await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
-      await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
+      await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
       await page.waitForTimeout(1500);
       await page.evaluate(() => { document.querySelector('#server')?.click?.(); });
       await page.waitForTimeout(500);
