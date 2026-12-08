@@ -49,7 +49,7 @@ test('허브는 같은 값이 순간 2개 이상일 때만 — 1개뿐인 값은
   assert.deepEqual(a2.alsoHubIds, [], '1개뿐인 노래:With는 허브가 아니라 함께 속함에도 없다');
 });
 
-test('이름 없는 묶음은 만들지 않는다 — 값이 실질적으로 빈 꼬리표(점·기호뿐)는 허브 후보에서 뺀다(#854)', () => {
+test('이름 없는 묶음은 만들지 않는다 — 값이 실질적으로 빈 태그(점·기호뿐)는 허브 후보에서 뺀다(#854)', () => {
   // '가수: .'같은 꼬리표는 tagKey가 ''가 되어 범례에 이름 없는 색 점을 남겼다.
   const graph = buildGraph([
     M('b1', '2026-11-01', [artist('아이유'), artist('.')]),
@@ -61,7 +61,7 @@ test('이름 없는 묶음은 만들지 않는다 — 값이 실질적으로 빈
   assert.equal(b1.hubId, 'artist:아이유', '이름 없는 값은 소속으로도 섞지 않는다');
 });
 
-test('순간 10개: 꼬리표로 허브·1차 소속·함께 속함·선반이 만들어진다', () => {
+test('순간 10개: 태그로 허브·1차 소속·함께 속함·선반이 만들어진다', () => {
   const moments = [
     M('s1', '2026-11-05', [stage('쇼챔피언'), song('15-LOVE'), artist('RESCENE'), member('지우')]),
     M('s2', '2026-11-06', [stage('쇼챔피언'), song('15-LOVE')]),
@@ -88,7 +88,7 @@ test('순간 10개: 꼬리표로 허브·1차 소속·함께 속함·선반이 �
   assert.equal(c1.hubId, 'member:지우');
   assert.deepEqual(c1.alsoHubIds, []);
   const memberHub = graph.hubs.find((h) => h.kindId === 'member');
-  assert.deepEqual(memberHub.momentIds, ['c1', 'c2'], '멤버 묶음은 멤버 꼬리표만 달린 c1·c2');
+  assert.deepEqual(memberHub.momentIds, ['c1', 'c2'], '멤버 묶음은 멤버 태그만 달린 c1·c2');
   assert.deepEqual(memberHub.linkedIds, ['s1', 'c1', 'c2'], 's1은 무대 묶음에 살지만 이 값은 함께 가진다');
   // 꼬리표 없는 순간은 선반 목록으로.
   assert.deepEqual(graph.shelf, ['t1']);
@@ -140,7 +140,7 @@ test('1차 소속 우선순위: 노래가 가수보다, 무대가 노래보다 �
   assert.deepEqual(rescene.linkedIds, ['ag', 'g1', 'g2'], '대신 값을 함께 가진 순간과는 점선으로 이어진다');
 });
 
-test('꼬리표가 없는 순간만 선반에 간다 — 종류 없는 옛 꼬리표는 꼬리표다', () => {
+test('태그가 없는 순간만 선반에 간다 — 종류 없는 옛 태그는 태그다', () => {
   const graph = buildGraph([
     M('t1', '2026-11-01'),                                  // keywords 없음
     M('t2', '2026-11-02', []),                              // 빈 배열
@@ -150,11 +150,11 @@ test('꼬리표가 없는 순간만 선반에 간다 — 종류 없는 옛 꼬�
   ]);
   assert.deepEqual(graph.shelf, ['t1', 't2', 't3']);
   const l1 = graph.moments.find((m) => m.id === 'l1');
-  assert.equal(l1.hubId, null, '종류 없는 옛 꼬리표는 허브 재료가 아니다');
-  assert.deepEqual(graph.hubs, [], '종류 없는 옛 꼬리표로는 허브를 만들지 않는다');
+  assert.equal(l1.hubId, null, '종류 없는 옛 태그는 허브 재료가 아니다');
+  assert.deepEqual(graph.hubs, [], '종류 없는 옛 태그로는 허브를 만들지 않는다');
 });
 
-test('표기 차이는 하나의 허브로 센다(꼬리표 정리와 같은 tagKey)', () => {
+test('표기 차이는 하나의 허브로 센다(태그 정리와 같은 tagKey)', () => {
   const graph = buildGraph([
     M('p1', '2026-11-01', [song('Super Shy')]),
     M('p2', '2026-11-02', [song('super shy.')]),

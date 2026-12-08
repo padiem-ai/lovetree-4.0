@@ -173,17 +173,24 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
     });
     slot.dataset.cycleIndex=String(index);
     slot.dataset.cycleView=stages[index].view;
+    slot.dataset.cycleAt=String(Date.now());
   };
   const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
+  // #2318 보충: 단계마다 같은 4초를 보장하려면 재설정마다 새로 +4000ms를 하면 안 된다.
+  // 전환마다 누적 오차가 쌓여 지도 단계만 짧아 보였다 — 절대 시각 기준으로 다음 전환을 잡는다.
+  let nextAt=0;
   const schedule=()=>{
     clear();
     if(!visible||held||stages.length<2)return;
+    const now=Date.now();
+    if(!nextAt||nextAt<=now)nextAt=now+CYCLE_MS;
     timer=setTimeout(()=>{
       timer=null;
       index=(index+1)%stages.length;
       paint();
+      nextAt+=CYCLE_MS;
       schedule();
-    },CYCLE_MS);
+    },Math.max(0,nextAt-now));
   };
   const hold=()=>{held=true;clear();};
   const release=()=>{held=false;schedule();};

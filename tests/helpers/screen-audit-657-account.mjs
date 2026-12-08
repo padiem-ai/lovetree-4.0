@@ -96,7 +96,7 @@ export async function audit657Account({ page, context, take, base, width, height
       if (chips0 && chips0.chips.some((t) => t.includes('노래 · Super Shy'))) break;
       await page5b.waitForTimeout(400);
     }
-    assert.ok(chips0 && chips0.chips.some((t) => t.includes('노래 · Super Shy')), '꼬리표 칩에 노래 · Super Shy가 있다 — 실측=' + JSON.stringify(chips0));
+    assert.ok(chips0 && chips0.chips.some((t) => t.includes('노래 · Super Shy')), '태그 칩에 노래 · Super Shy가 있다 — 실측=' + JSON.stringify(chips0));
     assert.equal(chips0.rows, 5, `순간 목록에 다섯 개의 가짜 순간이 화면에 있다 — 실측=${JSON.stringify(chips0)}`);
     const listState = await frameEval(() => {
       const dialog = document.getElementById('orbit')?.shadowRoot?.querySelector('dialog[open]');
@@ -182,12 +182,12 @@ export async function audit657Account({ page, context, take, base, width, height
       if (f) await f.evaluate(() => { const sr = document.getElementById('orbit')?.shadowRoot; const b = sr && [...sr.querySelectorAll('.index-list .indexTagChip')].find((b) => b.textContent.includes('노래 · Super Shy')); if (b) b.click(); }).catch(() => {});
       await page5b.waitForTimeout(400);
     }
-    const pickDetail = `실측=${JSON.stringify(picked)}, 기다린 것: 열린 목록 창 + 고른 꼬리표 1개 이상 + 줄 수 감소 + 칩 높이 44px 이상`;
-    assert.ok(picked && picked.picked >= 1, '고른 꼬리표가 위에 모여 보인다 — ' + pickDetail);
+    const pickDetail = `실측=${JSON.stringify(picked)}, 기다린 것: 열린 목록 창 + 고른 태그 1개 이상 + 줄 수 감소 + 칩 높이 44px 이상`;
+    assert.ok(picked && picked.picked >= 1, '고른 태그가 위에 모여 보인다 — ' + pickDetail);
     assert.ok(picked.rows >= 1 && picked.rows < chips0.rows, '걸러 보기로 순간 수가 준다 — ' + pickDetail);
     assert.ok(picked.open, '칩을 잴 때 목록 창이 열려 있다 — ' + pickDetail);
     assert.ok(picked.minH >= 44, '칩 누름 영역 44px 이상 — ' + pickDetail);
-    await take(page5b, '순간 목록 꼬리표 걸러 보기');
+    await take(page5b, '순간 목록 태그 걸러 보기');
     await ctx5.unroute('**/api/workspace**', fiveMomentRoute);
     await page5b.close();
     // #627 PR B: 꼬리표 줄이 열린 상세(보드) — 확정 칩·직접 입력이 보이는 자리에서 겹침·잘림·작은 글자를 잰다.
@@ -198,7 +198,7 @@ export async function audit657Account({ page, context, take, base, width, height
     await frameOf(page6, /views\/track/);
     await page6.waitForTimeout(1500);
     const tagBoard = await frameOf(page6, /track58-pinboard/);
-    assert.ok(tagBoard, '보드 프레임이 열린다(꼬리표 줄 상태)');
+    assert.ok(tagBoard, '보드 프레임이 열린다(태그 줄 상태)');
     await tagBoard.waitForFunction(() => !!document.getElementById('dTags') && document.getElementById('dTags').childNodes.length > 0, null, { timeout: 10000 }).catch(() => {});
     await tagBoard.evaluate(() => selectMoment(LTDEMO.moments[0].id));
     await page6.waitForTimeout(600);
@@ -219,7 +219,7 @@ export async function audit657Account({ page, context, take, base, width, height
       toggle: !!document.querySelector('#dTags .lt-tagline-toggle'),
       row: !!document.querySelector('#dTags .lt-tagline-kind')
     }));
-    assert.deepStrictEqual(tagFolded, { toggle: true, row: false }, '꼬리표 직접 붙이기는 접힘이 기본이다 — [직접 붙이기]만 보인다');
+    assert.deepStrictEqual(tagFolded, { toggle: true, row: false }, '태그 직접 붙이기는 접힘이 기본이다 — [직접 붙이기]만 보인다');
     await tagBoard.evaluate(() => document.querySelector('#dTags .lt-tagline-toggle')?.click());
     await tagBoard.waitForFunction(() => !!document.querySelector('#dTags .lt-tagline-kind'), null, { timeout: 8000 });
     // 펼친 입력 줄이 실제로 보이는지 단정한다(숨김 클래스를 쓰면 검사기 겹침만으로는 못 잡는다 — 실측에서 잡았던 결함).
@@ -229,7 +229,7 @@ export async function audit657Account({ page, context, take, base, width, height
       const b = el.getBoundingClientRect();
       return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).display !== 'none';
     }));
-    assert.deepStrictEqual(tagInputSeen, [true, true, true], '펼친 꼬리표 입력 줄(갈래·내용·붙이기)이 상세 판에 보여야 한다');
+    assert.deepStrictEqual(tagInputSeen, [true, true, true], '펼친 태그 입력 줄(갈래·내용·붙이기)이 상세 판에 보여야 한다');
     // #627 2차: '보드 1440 판 폭' — 보드 iframe이 셸 내용 폭을 다 쓰는지, 보드 안 .app이 가로로 밀려
     // (숨은 가로 스크롤) 오른쪽에 검은 빈 자리가 생기지 않는지 단정한다. 스크롤을 부르는 동작을 해도
     // 판이 밀리지 않아야 한다(overflow:clip으로 스크롤 컨테이너가 아니게 만들었다).
@@ -247,7 +247,7 @@ export async function audit657Account({ page, context, take, base, width, height
     assert.equal(await tagBoard.evaluate(() => document.getElementById('app').scrollLeft), 0, '보드 .app은 가로 스크롤 컨테이너가 아니다(overflow:clip — 밀어도 안 밀린다)');
     await tagBoard.evaluate(() => document.getElementById('dTags').scrollIntoView({ block: 'center' }));
     await page6.waitForTimeout(200);
-    assert.equal(await tagBoard.evaluate(() => document.getElementById('app').scrollLeft), 0, '꼬리표 줄로 스크롤해도 보드 판이 가로로 밀리지 않는다');
+    assert.equal(await tagBoard.evaluate(() => document.getElementById('app').scrollLeft), 0, '태그 줄로 스크롤해도 보드 판이 가로로 밀리지 않는다');
     // #716: 390 두 줄 도구 줄 — 카드가 도구 줄 밑으로 들어가 꼬리표·제목이 비치지 않는다(교차 면적 0·바탕 알파 1),
     // 도구 줄이 옆으로 넘치거나 단추가 잘리지 않고, '선택한 순간' 고르기 칸도 도구 줄과 겹치지 않는다.
     if (width === 390) {
@@ -293,7 +293,7 @@ export async function audit657Account({ page, context, take, base, width, height
       assert.ok(bar.frameTop >= bar.headerBottom, `390 판이 도구 줄 아래끝(${bar.headerBottom}px)부터 시작한다(실제 ${bar.frameTop}px)`);
       assert.equal(bar.pickerOverlap, 0, `390 '선택한 순간' 고르기 칸이 도구 줄과 겹치지 않는다(겹침 ${bar.pickerOverlap}px)`);
     }
-    await take(page6, '꼬리표 줄이 열린 상세');
+    await take(page6, '태그 줄이 열린 상세');
     // #627 PR B: 꼬리표 정리 화면 — 목록·개수와 '제목에서 꼬리표 한 번에 제안받기'가 그려진 자리를 잰다.
     await clickToolbarTreeChoice(page6);
     await page6.waitForTimeout(400);
@@ -302,7 +302,7 @@ export async function audit657Account({ page, context, take, base, width, height
     await page6.waitForTimeout(300);
     await page6.evaluate(() => document.getElementById('tag-suggest-open')?.click());
     await page6.waitForTimeout(400);
-    await take(page6, '꼬리표 정리 화면');
+    await take(page6, '태그 정리 화면');
     // #627 후속: 책 쪽(카드)에도 확정 꾀리표가 그려지는지 단정한다 — 책 페이지는 book-extra.js가
     // momentContent를 덮어 써 paintTitle로 제목 줄을 다시 그리므로, 거기에 꾀리표가 없으면 책 카드에는
     // 끝내 보이지 않는다(실측에서 잡았던 결함). 첫 순간을 선택한 채 책으로 넘어가 칩을 센다.
@@ -411,7 +411,7 @@ export async function audit657Account({ page, context, take, base, width, height
       return Boolean(f && f.contentDocument?.body && f.contentDocument.body.dataset.ltView === 'tag');
     }, null, { timeout: 10000 });
     const mapAfterConc = await (await tripMapFrame('동심원 복귀: 지도 프레임')).evaluate(() => ({ view: document.body.dataset.ltView, concPressed: document.getElementById('viewConc')?.getAttribute('aria-pressed'), stored: localStorage.getItem('lt41.network.view') }));
-    assert.equal(mapAfterConc.view, 'tag', '그래프의 [묶음]으로 지도가 꼬리표 묶음 보기로 열린다');
+    assert.equal(mapAfterConc.view, 'tag', '그래프의 [묶음]으로 지도가 태그 묶음 보기로 열린다');
     assert.equal(mapAfterConc.concPressed, 'true', '묶음이 눌린 상태(aria-pressed=true)');
     assert.equal(mapAfterConc.stored, 'tag', '지도 보기 저장 키(lt41.network.view)가 바뀐다');
     await (await tripMapFrame('그물 복귀 누르기: 지도 프레임')).evaluate(() => document.getElementById('viewNet').click());

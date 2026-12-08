@@ -127,7 +127,7 @@ test('#1538 배선: 한 번 누르면 한 번만 처리하고 같은 요소에 �
   send('toolFit', 'click', undefined, ['fit:true']);
 });
 
-test('#1538 거르기: 꼬리표 선택·추가는 재배선해도 한 번만 반영한다', () => {
+test('#1538 거르기: 태그 선택·추가는 재배선해도 한 번만 반영한다', () => {
   const box = makeNode('editKeywordPicker');
   const add = makeNode('editAddKeyword');
   const input = makeNode('editCustomKeyword');
@@ -150,7 +150,7 @@ test('#1538 거르기: 꼬리표 선택·추가는 재배선해도 한 번만 �
   scope.window.bindKeywordPicker('edit', () => current++);
   vm.runInNewContext(filtersSource, scope);
   scope.window.bindKeywordPicker('edit', () => current++);
-  assert.equal(countHandlers([box,add]), 2, '재등록·스크립트 재실행에도 꼬리표·추가 리스너 두 개만 등록');
+  assert.equal(countHandlers([box,add]), 2, '재등록·스크립트 재실행에도 태그·추가 리스너 두 개만 등록');
   box.fire('click', chip);
   assert.equal(chip.classList.contains('on'), true);
   assert.equal(current, 1);

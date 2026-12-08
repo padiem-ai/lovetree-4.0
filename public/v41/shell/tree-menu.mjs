@@ -40,7 +40,7 @@ function renderTreeMenu(){
   ? `<button type="button" role="menuitem" class="tree-item tree-cleanup" data-tree-action="cleanup"><span class="tree-name">${inboxCountLabel(currentTree?.moments?.length||0)}개 정리하기</span></button>` : '';
  // #627 PR B: 기존 '정리' 옆에 두는 꼬리표 정리 입구(내 기록·쓸 수 있을 때만).
  const tagsRow=deps.source==='server'&&deps.member?.snapshot().owned&&deps.member.snapshot().writable
-  ? '<button type="button" role="menuitem" class="tree-item tree-tags" data-tree-action="tags"><span class="tree-name">꼬리표 정리</span></button>' : '';
+  ? '<button type="button" role="menuitem" class="tree-item tree-tags" data-tree-action="tags"><span class="tree-name">태그 정리</span></button>' : '';
  const manage=deps.source==='server'&&window.LT41&&deps.member?.snapshot().owned&&deps.member.snapshot().writable;
  // #394: 트리 드롭다운 맨 아래 "내 순간 전체 보기"(#380의 "내 트리 전체 보기" 자리 옆). 내 기록(서버)에서만 보인다.
  const momentsEntry=deps.source==='server'&&window.LT41?'<button type="button" role="menuitem" data-tree-action="moments">내 순간 전체 보기</button>':'';
@@ -59,7 +59,7 @@ function renderTreeMenu(){
  const actions='<div class="tree-actions" role="group" aria-label="'+treeName+'에서">'
   +'<button type="button" role="menuitem" data-tree-action="manage"><span class="tree-action-icon" aria-hidden="true">✎</span>이름·표지 바꾸기</button>'
   +'<button type="button" role="menuitem" data-tree-action="share"><span class="tree-action-icon" aria-hidden="true">↗</span>공유하기</button>'
-  +'<button type="button" role="menuitem" data-tree-action="tags"><span class="tree-action-icon" aria-hidden="true">#</span>꼬리표 정리</button>'
+  +'<button type="button" role="menuitem" data-tree-action="tags"><span class="tree-action-icon" aria-hidden="true">#</span>태그 정리</button>'
   +'<button type="button" role="menuitem" data-tree-action="cleanup"><span class="tree-action-icon" aria-hidden="true">✦</span>순간 정리'+(cleanCount>0?' ('+cleanCount+')':'')+'</button>'
   +'</div>';
  const viewsLinks='<div class="tree-views-links" role="group" aria-label="모두 보기"><button type="button" role="menuitem" data-tree-action="shelf">서재</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="moments">내 모든 순간</button></div>';

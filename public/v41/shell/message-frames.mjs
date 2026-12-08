@@ -81,7 +81,7 @@ export function watchFrameMessages(deps, openSharePanel) {
     // 답(lt41-tags-saved)을 보낸 화면에만 돌려 화면 사본이 칩을 다시 맞추게 한다. iframe을 다시 그리지 않는다.
     if (data?.type === MSG.tags) {
       const reply = (ok, keywords, error) => { try { event.source?.postMessage({type:MSG.tagsSaved, ok, momentId: data.momentId, keywords, error}, location.origin); } catch {} };
-      if (getSource() !== 'server' || !getMember()?.snapshot().writable) { reply(false, null, '읽어 보는 화면에서는 꼬리표를 바꿀 수 없어요.'); return; }
+      if (getSource() !== 'server' || !getMember()?.snapshot().writable) { reply(false, null, '읽어 보는 화면에서는 태그를 바꿀 수 없어요.'); return; }
       const saved = saveTags({ treeId: data.treeId, momentId: data.momentId, keywords: data.keywords, quiet: true });
       // 결함 ③(tags-sync): 저장이 실제로 바뀌었으면 tag-save가 열린 프레임 모두(부낸 화면 포함)에 알렸다 —
       // 같은 답을 두 번 보내지 않게 여기서는 실패·변화 없음일 때만 돌려준다.

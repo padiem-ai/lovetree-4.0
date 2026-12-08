@@ -19,7 +19,7 @@
  * 사용
  *   LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs [--product-only] [--no-screens] [--out <파일>]
  *   #1870: LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs --worst-case --no-screens
- *     → 글자 칸을 길게 채우고 연결 20개와 꼬리표 20개를 넣은 시험 자료를 잰다.
+ *     → 글자 칸을 길게 채우고 연결 20개와 태그 20개를 넣은 시험 자료를 잰다.
  *       기본 조합은 300×50 이고 작업공간 한도(WORKSPACE_MAX_BODY_BYTES)와 견준다.
  */
 

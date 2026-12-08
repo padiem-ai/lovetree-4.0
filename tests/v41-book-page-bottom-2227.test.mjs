@@ -159,7 +159,7 @@ test('#2227 2장: 두 쪽의 내용 아래 끝이 같은 기준선에 맞고, �
         else assert.equal(m.pill.text, '＋ 두 순간을 잇는 한마디', '연결이 없으면 잇는 한마디 단추가 보인다');
         // (5) 이야기 칸 — 메모 있음·없음이 섞인 자료: 첫 쪽은 메모, 둘째 쪽은 내 책 흐린 '이 순간에 한마디 적기'.
         assert.ok(pages[0].storyText.includes('시선이 멈췄다'), '메모가 이야기 칸에 보인다');
-        assert.ok(pages[0].storyText.includes('기록'), '꼬리표 칩이 이야기 칸에 있다');
+        assert.ok(pages[0].storyText.includes('기록'), '태그 칩이 이야기 칸에 있다');
         assert.ok(pages[1].invite, '메모가 없는 내 책에 적기 안내가 있다');
         assert.equal(pages[1].inviteLabel, 'm2', '적기 안내는 고치기와 같은 곳으로 간다');
       } finally { await s.ctx.close(); }

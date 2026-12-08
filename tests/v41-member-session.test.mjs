@@ -134,7 +134,7 @@ test('reparent preserves selection, descendants, links, retry, and reload',async
 // 그 안에 창이 닫히면(탭 닫기·앱 전환·휴대폰 화면 꺼짐) 칩은 '확정'으로 보였지만 요청은 나가지 않았다.
 // 페이지가 숨거나 닫히는 순간 flushOnHide()가 keepalive로 즉시 보낸다 — 재현은 순간 담기(boardSync와 같은
 // 저장 대기)로 하고, 숨김 신호 대신 셸이 부르는 것과 같은 flushOnHide()를 직접 누른다.
-test('담은 직후 꼬리표 확정 뒤 창이 닫혀도(숨겨져도) 아직 못 보낸 저장을 즉시 보낸다',async()=>{
+test('담은 직후 태그 확정 뒤 창이 닫혀도(숨겨져도) 아직 못 보낸 저장을 즉시 보낸다',async()=>{
   const {session,writes}=setup();
   await session.start();
   const made=session.apply('quickAdd',{url:'https://www.youtube.com/watch?v=gdZLi9oWNZg'});
