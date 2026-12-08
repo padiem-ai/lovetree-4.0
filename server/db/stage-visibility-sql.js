@@ -33,6 +33,7 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
 }
 
 // 소속 revision과 현재 공개 순간을 함께 확인한다. 표현에 필요한 제목·주소·구간만 투영한다.
+// #2344: 비공개 표식 순간은 무대에서도 뺀다(공개 투영의 isPrivateMoment와 같은 판정).
 export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = false } = {}) {
   const eligible = eligibleStageTreesSql({ viewerParam: true, forRanking, hasRealCustomers });
   return `SELECT m.stage_id, m.subject_id, m.tree_id, m.moment_id, m.source_revision, e.share_id, e.ai_tester,
@@ -45,7 +46,8 @@ export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = 
       SELECT t.moment FROM jsonb_array_elements(
         CASE WHEN jsonb_typeof(e.tree_doc->'moments')='array' THEN e.tree_doc->'moments' ELSE '[]'::jsonb END
       ) AS t(moment) WHERE t.moment->>'id'=m.moment_id LIMIT 1
-    ) p`;
+    ) p
+    WHERE NOT (p.moment->>'visibility' = 'private' OR p.moment->>'public' = 'false' OR p.moment->>'private' = 'true')`;
 }
 
 // 서버 내부 결과. 소유자 키는 같은 로컬 tree_id를 사용하는 계정을 구분하는 데 쓴다.
