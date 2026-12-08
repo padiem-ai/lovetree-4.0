@@ -47,7 +47,9 @@ export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = 
         CASE WHEN jsonb_typeof(e.tree_doc->'moments')='array' THEN e.tree_doc->'moments' ELSE '[]'::jsonb END
       ) AS t(moment) WHERE t.moment->>'id'=m.moment_id LIMIT 1
     ) p
-    WHERE NOT (p.moment->>'visibility' = 'private' OR p.moment->>'public' = 'false' OR p.moment->>'private' = 'true')`;
+    WHERE COALESCE(p.moment->>'visibility', '') <> 'private'
+      AND COALESCE(p.moment->>'public', '') <> 'false'
+      AND COALESCE(p.moment->>'private', '') <> 'true'`;
 }
 
 // 서버 내부 결과. 소유자 키는 같은 로컬 tree_id를 사용하는 계정을 구분하는 데 쓴다.
