@@ -226,6 +226,17 @@ function previewItem(row, view, data, shelf) {
   return [discoverItem(row, { ...data.card, ...discoverViewFields(row.share_id, view, preview) })];
 }
 
+// #2318: 트리 보기 카드의 미리보기 순환(트리→보드→지도)에 쓸 보드·지도 미리보기를 싣는다.
+// 트리 보기(view 없음) 응답에서는 색인 카드에 viewData가 실려 있지 않으므로, 저장된 viewData가 있을 때만 더한다.
+function cyclePreviews(row) {
+  try {
+    const parsed = JSON.parse(row.card_json);
+    const previews = parsed?.viewData?.previews;
+    if (!previews?.board || !previews?.map) return null;
+    return { board: previews.board, map: previews.map };
+  } catch { return null; }
+}
+
 async function previewItems(pool, input, page) {
   if (!page.length) return [];
   const { view } = input;
@@ -325,7 +336,12 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
         }
         const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
         const meta = await getCounts(input);
-        const items = input.view ? await previewItems(pool, input, page) : page.map(row => discoverItem(row));
+        const items = input.view ? await previewItems(pool, input, page) : page.map(row => {
+          const item = discoverItem(row);
+          const previews = cyclePreviews(row);
+          if (previews) item.previews = previews;
+          return item;
+        });
         return {
           ...meta,
           items,
