@@ -208,13 +208,17 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       if(!tree)throw new Error('트리를 선택해 주세요.');
       const boardMoments=Array.isArray(input?.moments)?input.moments:[];
       if(!boardMoments.length)throw new Error('보드 기록을 확인해 주세요.');
-      // #1044: 보드는 배치·모양·연결·한마디만 바꾼다. 보드 목록에 없는 구간·만든 시각은 기존 순간 값을 지킨다.
-      // #2345: 꼬리표 줄(tag-save)도 같은 boardSync를 쓰므로, 보드 자동 저장이 전체 moments를 보내면
-      //   그 사이 꼬리표 줄이 확정한 keywords를 보드 사본의 옛 값으로 되돌릴 수 있다. 보드는 꼬리표를
-      //   바꾸지 않는 입구이므로 기존 순간 값을 그대로 둔다(꼬리표 저장은 이 병합 위에서 그대로 남는다 —
-      //   tag-save가 준 moments의 keywords가 기존 값과 다르면 그 값이 이긴다).
+      // #1044·#2356: 보드는 배치·모양·한마디만 바꾼다. 보드 목록에 없는 구간·만든 시각은 기존 순간 값을 지킨다.
+      // #2356: 보드 자동 저장이 순간 전체를 다시 보내 그 사이 다른 입구(공용 수정 창·한마디·태그 줄 등)에서
+      //   확정한 제목·감정·날짜·주소·연결·태그를 옛 사본 값으로 되돌릴 수 있었다(#2345는 태그만 막았다).
+      //   이제 병합은 보드가 실제로 바꾸는 칸만 받아 바꾼다 — 배치(x·y·rot)·핀/카드 모양·색·한마디(note),
+      //   그리고 보드가 새로 이은 연결(parentId·relation·links)만. 나머지 칸은 기존 순간 값을 그대로 둔다.
+      //   태그 줄(tag-save)·태그 정리·담기 복사는 기존 순간에 keywords만 실어 보내므로 그대로 남는다.
+      //   옛 화면이 전체 moments를 보내도 같은 규칙이 적용돼(다른 탭에 옛 화면이 열려 있어도) 안전하다.
       const before=new Map((tree.moments||[]).map(m=>[m.id,m]));
-      const mergedMoments=boardMoments.map(bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old,...bm,startSeconds:old.startSeconds,endSeconds:old.endSeconds,createdAt:old.createdAt};if(!Object.hasOwn(bm,'keywords')||JSON.stringify(bm.keywords||[])===JSON.stringify(old.keywords||[]))merged.keywords=old.keywords;return merged;});
+      const boardFields=['x','y','rot','pinStyle','cardStyle','color'];
+      // 한마디(note): 빈 칸이면 보드가 바꾼 것이 아니므로 기존 값을 지킨다(보드 payload도 빈 칸을 싣지 않는다).
+      const mergedMoments=boardMoments.map(bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;return merged;});
       const next=validateReusing({version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
       document=next;
       const chosen=next.trees.find(t=>t.id===treeId);

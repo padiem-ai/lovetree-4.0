@@ -22,6 +22,7 @@ export const TEST_OWNERS = {
   "tests/v41-board-frame-height-2328.test.mjs": ["board"],
   "tests/v41-board-cursor-detail.test.mjs": ["board", "book"],
   "tests/v41-board-date-edit-608.test.mjs": ["board"],
+  "tests/v41-board-partial-save-2356.test.mjs": ["board"],
   "tests/v41-board-map-tree-title.test.mjs": ["board", "map"],
   "tests/v41-board-mobile-plus.test.mjs": ["board"],
   "tests/v41-board-order-619.test.mjs": ["board"],

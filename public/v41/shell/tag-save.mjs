@@ -36,7 +36,8 @@ export function createTagSave(deps) {
     const same = current.length === tags.length && current.every((v, i) => v === tags[i]);
     if (same) return { ok: true, keywords: current, changed: false };
     try {
-      member.apply('boardSync', { moments: momentsWithKeywords(tree, [{ momentId, keywords: tags }]) }, { treeId });
+      // #2356: 태그 저장은 바뀐 순간의 keywords만 실어 보낸다(나머지 순간·칸은 보내지 않는다).
+      member.apply('boardSync', { moments: [{ id: momentId, keywords: tags }] }, { treeId });
     } catch (error) {
       return { ok: false, error: error?.message || '저장하지 못했어요.' };
     }
@@ -55,7 +56,8 @@ export function createTagSave(deps) {
     // 바뀐 순간만 알린다(이름 바꾸기·합치기는 순간 전체를 넘겨도 꼬리표가 바뀐 것만 화면에 도달한다).
     const before = new Map(tree.moments.map((m) => [m.id, Array.isArray(m.keywords) ? m.keywords.join('\u0000') : '']));
     try {
-      member.apply('boardSync', { moments }, { treeId });
+      // #2356: 태그 저장은 바뀐 순간들의 keywords만 실어 보낸다(나머지 칸은 보내지 않는다).
+      member.apply('boardSync', { moments: moments.filter((m) => before.get(m.id) !== (Array.isArray(m?.keywords) ? m.keywords.join('\u0000') : '')).map((m) => ({ id: m.id, keywords: m.keywords })) }, { treeId });
     } catch (error) {
       return { ok: false, error: error?.message || '저장하지 못했어요.' };
     }

@@ -78,6 +78,9 @@ function domainDateText(v) {
 }
 
 function boardPayload() {
+  // #2356: 보드 저장은 불러온 뒤 보드 자신이 바꾼 칸만 보낸다. 제목·감정·날짜·주소·구간·연결·태그는
+  // 보드 사본이 낡아도 서버 값을 되돌리지 않게 싣지 않는다(받는 쪽 병합이 실린 칸만 바꾼다).
+  // 새로 추가한 순간(_boardKnown 없음)은 전체 칸으로 보내 새 순간이 온전히 저장되게 한다.
   const parentOf = id => {
     const c = connections.find(c => c.kind === 'parent' && c.b === id);
     return c ? c.a : null;
@@ -91,24 +94,47 @@ function boardPayload() {
   ];
   return moments.map(m => {
     const pc = connections.find(c => c.kind === 'parent' && c.b === m.id);
-    return {
-      id: m.id,
-      parentId: parentOf(m.id),
-      relation: pc ? pc.why || '' : '',
-      links: relatedOf(m.id),
-      title: m.title,
-      note: m.memo || '',
-      emotion: m.emotion || '설렘',
-      date: domainDateText(m.date),
-      url: m.url || '',
-      ...(m.mediaMetadata ? { mediaMetadata: m.mediaMetadata } : {}),
-      createdAt: m.createdAt || new Date().toISOString(),
-      ...orderPayload(m),
-      pinStyle: m.pinStyle,
-      cardStyle: m.cardStyle,
-      keywords: m.keywords || [],
-      color: m.color
-    };
+    if (!m._boardKnown) {
+      return {
+        id: m.id,
+        parentId: parentOf(m.id),
+        relation: pc ? pc.why || '' : '',
+        links: relatedOf(m.id),
+        title: m.title,
+        note: m.memo || '',
+        emotion: m.emotion || '설렘',
+        date: domainDateText(m.date),
+        url: m.url || '',
+        ...(m.mediaMetadata ? { mediaMetadata: m.mediaMetadata } : {}),
+        createdAt: m.createdAt || new Date().toISOString(),
+        ...orderPayload(m),
+        pinStyle: m.pinStyle,
+        cardStyle: m.cardStyle,
+        keywords: m.keywords || [],
+        color: m.color
+      };
+    }
+    // 기존 순간: 불러온 기준(_boardLoaded)과 달라진 칸만 싣는다.
+    const loaded = m._boardLoaded || {};
+    const out = { id: m.id };
+    const ord = orderPayload(m);
+    if (ord.x !== loaded.x || ord.y !== loaded.y || (ord.rot || 0) !== (loaded.rot || 0)) {
+      out.x = ord.x; out.y = ord.y; out.rot = ord.rot;
+    }
+    const memo = m.memo || '';
+    if (memo !== (loaded.memo || '')) out.note = memo;
+    if (m.pinStyle !== loaded.pinStyle) out.pinStyle = m.pinStyle;
+    if (m.cardStyle !== loaded.cardStyle) out.cardStyle = m.cardStyle;
+    if (m.color !== loaded.color) out.color = m.color;
+    const nowParent = parentOf(m.id);
+    const nowLinks = relatedOf(m.id);
+    const linksKey = v => [...v].sort().join('\u0000');
+    if (nowParent !== loaded.parentId || linksKey(nowLinks) !== linksKey(loaded.links || [])) {
+      out.parentId = nowParent;
+      out.relation = pc ? pc.why || '' : '';
+      out.links = nowLinks;
+    }
+    return out;
   });
 }
 

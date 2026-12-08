@@ -18,7 +18,7 @@
     boardPanel: fromView('lt41-board-panel', 'state'),
     treeDetail: fromView('lt41-tree-detail', 'open'),
     boardRestore: fromShell('lt41-board-restore', 'momentId, detailOpen, view?, scroll?, panel?, cinemaIndex?'),
-    boardSync: fromView('lt41-board-sync', 'treeId, moments'),
+    boardSync: fromView('lt41-board-sync', 'treeId, moments (바뀐 칸만 실어 보내도 병합이 기존 값을 지킨다)'),
     // 셸은 옛 화면에서 같은 이름으로 보낸 판 선택도 받는다.
     boardTheme: Object.freeze({ name: 'lt41-board-theme', from: '셸·화면', to: '화면·셸', payload: 'value' }),
     boardThemeChoice: fromView('lt41-board-theme-choice', 'value'),
