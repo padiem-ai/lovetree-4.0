@@ -160,6 +160,8 @@ export function createWritingRuntime(ctx){
       momentTitle:moment=>{const main=titleView(moment,(0,ctx.titleDisplayValue)()).main;return main||withoutAutoTitle(moment).title;},
       // #627 PR B: 담은 직후 안내의 꼬리표 줄이 눌렸을 때 — keywords만 기존 경로로 저장한다.
       saveTags:payload=>shellTags.save(payload),
+      // #823 후속: 초안 기록은 기존 저장 경로로 scoutDraft 메타만 남긴다.
+      recordScoutDraft:payload=>shellTags.recordScoutDraft(payload),
       // 2026-11-16 대표 요청: 처음 고르는 트리 설정(지금 보고 있는 트리/늘 같은 트리) — 바로 아래 한 벌.
       quickTargetPreference:()=>(0,ctx.quickTargetPreference)()
     });
@@ -318,6 +320,7 @@ export function createWritingRuntime(ctx){
       openCleanup:options=>shellCleanup.open(options),
       // #627 PR B: 화면(책·보드·지도)의 꼬리표 줄이 확인한 것을 저장하는 한 길.
       saveTags:payload=>shellTags.save(payload),
+      recordScoutDraft:payload=>shellTags.recordScoutDraft(payload),
       openMovePicker:options=>shellCleanup.openMove(options),
       sample:(selection,view)=>(0,ctx.sample)(selection,view),
       applyTheme:(theme)=>(0,ctx.applyTheme)(theme),

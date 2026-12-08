@@ -116,7 +116,7 @@ test('실패하면 이슈를 하나 연다 — 제목에 커밋 7자리, 본문�
   assert.match(listed.query, /branch=main/);
   assert.match(listed.query, /event=push/, 'main은 main push 실행만 앞선 실행으로 본다');
   assert.ok(body.includes(marker('fail', B)));
-  assert.deepEqual(Object.keys(writes[0].body).sort(), ['body', 'title'], '담당자·꼬리표를 붙이지 않는다');
+  assert.deepEqual(Object.keys(writes[0].body).sort(), ['body', 'title'], '담당자·태그를 붙이지 않는다');
 });
 
 test('같은 제목의 열린 이슈가 있으면 새로 열지 않고 댓글을 단다', async () => {

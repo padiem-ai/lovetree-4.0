@@ -354,7 +354,7 @@ test('기존 사용자 첫 화면·책·보드·지도·서재 — example.mjs �
 });
 
 // #1026 E 2단계: 창 전용 모듈을 동적으로 받아도 여는 단추의 첫 클릭이 사라지지 않는다(동작 검사).
-test('지연 창 모듈 — 정리·꼬리표 첫 클릭으로 창이 열린다', { skip: skip1010 || !REQUIRE1010 ? skip1010 || 'LT_HOME_1010_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+test('지연 창 모듈 — 정리·태그 첫 클릭으로 창이 열린다', { skip: skip1010 || !REQUIRE1010 ? skip1010 || 'LT_HOME_1010_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
   const browser = await chromium1010.launch({ headless: true });
   try {
     for (const [action, panelId, pickInbox] of [['tags', 'tag-panel', false], ['cleanup', 'cleanup-panel', true]]) {

@@ -217,7 +217,7 @@ test('#608 화면: 날짜를 바꾸면 카드 글·날짜순 자리가 바뀌고
   await context.close();
 });
 
-test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는다 — 열고·더하고·지우기', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+test('#736 편집 창은 고정 목록에 없는 태그를 지우지 않는다 — 열고·더하고·지우기', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const tree = chainTree(3);
   tree.moments[0].keywords = ['가수:PSY', '첫만남', '노래:Gangnam Style'];
@@ -251,12 +251,12 @@ test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는�
   const before1 = syncCount();
   await saveEdit();
   assert.ok(puts.length > before1, '공용 편집 저장이 PUT를 보낸다');
-  assert.deepEqual(await lastKeywords(), ['가수:PSY', '첫만남', '노래:Gangnam Style'], '① 저장만 해도 꼬리표가 그대로다');
+  assert.deepEqual(await lastKeywords(), ['가수:PSY', '첫만남', '노래:Gangnam Style'], '① 저장만 해도 태그가 그대로다');
 
   await frame.click('.card[data-id="m1"]');
   await frame.waitForSelector('#dTags [data-tag-raw="가수:PSY"]', { timeout: 5000 });
   const chipText = await frame.$eval('#dTags [data-tag-raw="가수:PSY"]', el => el.textContent.trim());
-  assert.match(chipText, /가수 · PSY/, '고정 목록에 없는 꼬리표도 종류 · 값으로 보인다');
+  assert.match(chipText, /가수 · PSY/, '고정 목록에 없는 태그도 종류 · 값으로 보인다');
 
   // ② 상세의 공용 꼬리표 줄에서 직접 붙이기 → 원래 것 + 새 것.
   await frame.click('#dTags .lt-tagline-toggle');
@@ -266,7 +266,7 @@ test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는�
   const answered2 = putAnswered(page);
   await frame.click('#dTags .lt-tagline-add');
   await saveSettled(page, answered2);
-  assert.ok(puts.length > before2, '꼬리표 붙이기가 PUT를 보낸다');
+  assert.ok(puts.length > before2, '태그 붙이기가 PUT를 보낸다');
   assert.deepEqual(await lastKeywords(), ['가수:PSY', '첫만남', '노래:Gangnam Style', '무대:인기가요 240524'], '② 원래 것 + 새 것');
 
   // ③ 확정 칩을 빼면 그것만 빠지고, 같은 공용 줄에서 다시 붙인다.
@@ -274,7 +274,7 @@ test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는�
   const answered3 = putAnswered(page);
   await frame.click('#dTags [data-tag-raw="가수:PSY"]');
   await saveSettled(page, answered3);
-  assert.ok(puts.length > before3, '꼬리표 빼기가 저장을 보낸다');
+  assert.ok(puts.length > before3, '태그 빼기가 저장을 보낸다');
   assert.deepEqual(await lastKeywords(), ['첫만남', '노래:Gangnam Style', '무대:인기가요 240524'], '③ 직접 지운 것만 빠진다');
   assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
   await context.close();

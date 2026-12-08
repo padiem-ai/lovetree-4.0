@@ -164,7 +164,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
               location.origin
             );
           } catch {}
-          toast('꼬리표 정리에서 제목으로 제안받을 수 있어요.');
+          toast('태그 정리에서 제목으로 제안받을 수 있어요.');
         };
     }
   }
@@ -353,7 +353,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   /* 보고마다 머리줄 설명 한 문장 — 이어진 길(#1095 현재 문장)·묶음·시간 순만 다르다. */
   const HERO_LINES = {
     network: '첫 순간에서 어떻게 이어졌는지 보는 지도예요',
-    tag: '같은 가수·노래·무대 꼬리표끼리 모아 보는 지도예요',
+    tag: '같은 가수·노래·무대 태그끼리 모아 보는 지도예요',
     time: '담은 날짜 순서대로 보는 지도예요'
   };
   function paintHero() {
@@ -386,7 +386,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     scheduleDraw();
     toast(
       v === 'tag'
-        ? '묶음 보기 — 같은 꼬리표끼리 거품으로 모읍니다.'
+        ? '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.'
         : v === 'time'
           ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
           : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'

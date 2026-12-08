@@ -100,7 +100,7 @@ test('모르는 순간 필드는 지우고 모르는 설정은 보존한다', ()
   const moment = cleaned.trees[0].moments.find(m => m.id === 'm1');
   assert.equal(Object.keys(moment).some(key => Object.prototype.hasOwnProperty.call(UNKNOWN_FIELDS, key)), false, '모르는 순간 필드는 출력에 남지 않는다');
   assert.equal(cleaned.prefs.junkPref, FIXED_STATE.prefs.junkPref, '모르는 설정 값은 다른 버전이 쓸 수 있게 보존한다');
-  assert.equal(moment.keywords.includes('k'.repeat(25)), false, '길이 한도를 넘은 꼬리표는 지운다');
+  assert.equal(moment.keywords.includes('k'.repeat(25)), false, '길이 한도를 넘은 태그는 지운다');
   assert.deepEqual(moment.keywords, ['가수:이름', '무대:쇼', 'k'.repeat(24)]);
 });
 

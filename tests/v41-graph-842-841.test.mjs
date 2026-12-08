@@ -28,7 +28,7 @@ function fixtureTree() {
   return tree;
 }
 
-test('#842·#841 v3 — 실제 셸의 꼬리표 정리 판 연결과 저장 뒤 묶음', { skip: skip || !REQUIRE ? skip || 'LT_GRAPH_842_REQUIRE=1 일 때 실행' : false }, async () => {
+test('#842·#841 v3 — 실제 셸의 태그 정리 판 연결과 저장 뒤 묶음', { skip: skip || !REQUIRE ? skip || 'LT_GRAPH_842_REQUIRE=1 일 때 실행' : false }, async () => {
   assert.ok(chromium && !skip, '브라우저 준비 실패: ' + (skip || '알 수 없음') + ' (REQUIRE=1에서는 건너뜀=실패)');
   assert.ok(existsSync(DIST_HOME), '빌드 결과(dist/v41/home.html)가 없다 — npm run build 뒤 실행(REQUIRE=1에서는 건너뜀=실패)');
   const server = await serve();
@@ -81,9 +81,9 @@ test('#842·#841 v3 — 실제 셸의 꼬리표 정리 판 연결과 저장 뒤 
     const mergeButtons = await page.locator('#tag-list button:text-is("합치기")').count();
     const suggestVisible = await page.locator('#tag-suggest-box').isVisible();
     const candidates = await page.locator('#tag-suggest-list input[type="checkbox"]').count();
-    assert.equal(panelOpen, true, '진짜 꼬리표 정리 판이 열림');
-    assert.equal(panelTitle, '꼬리표 정리');
-    assert.equal(renameButtons, 2, '이름 바꾸기 단추 = 꼬리표 수 2');
+    assert.equal(panelOpen, true, '진짜 태그 정리 판이 열림');
+    assert.equal(panelTitle, '태그 정리');
+    assert.equal(renameButtons, 2, '이름 바꾸기 단추 = 태그 수 2');
     assert.equal(mergeButtons, 2);
     assert.equal(suggestVisible, true, '제목에서 한 번에 제안받기 펼침');
     assert.ok(candidates >= 1, `후보 ${candidates}건`);
@@ -267,8 +267,8 @@ test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 �
     })) if(area>0.01)problems.push(label+'/'+stage+'/'+kind+': '+area.toFixed(1)+'px²');
     if(metrics.cut>0)problems.push(label+'/'+stage+'/글자 잘림 '+metrics.cut+'px');
     if(metrics.documentOverflow>1)problems.push(label+'/'+stage+'/가로 넘침 '+metrics.documentOverflow+'px');
-    if(metrics.visibleText!=='같은 가수·노래·무대 꼬리표가 붙은 순간이 2개 이상이면 여기에 묶여요.')problems.push(label+'/'+stage+'/문구 변경');
-    if(metrics.visibleCta!=='꼬리표 한 번에 제안받기')problems.push(label+'/'+stage+'/버튼 문구 변경');
+    if(metrics.visibleText!=='같은 가수·노래·무대 태그가 붙은 순간이 2개 이상이면 여기에 묶여요.')problems.push(label+'/'+stage+'/문구 변경');
+    if(metrics.visibleCta!=='태그 한 번에 제안받기')problems.push(label+'/'+stage+'/버튼 문구 변경');
    }
    if(errors.length)problems.push(label+'/pageerror '+errors.join(';'));
    console.log('GRAPH_1689',JSON.stringify({width,theme,graph:{overlap:before.overlapTextHead,headBottom:before.head?.bottom,textTop:before.text?.y},
@@ -284,11 +284,11 @@ test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 �
 
 // #1921 53: 꼬리표를 저장한 뒤 그래프가 새 묶음으로 다시 그려질 때 점이 무대 가운데 한 자리로 몰리지 않는다.
 // 그래프 화면 한 장을 셸 없이 연다(셸의 LT41 문맥을 같은 모양으로 심고, 셸의 저장 답 메시지를 같은 모양으로 보낸다).
-test('#1921 53: 꼬리표 저장 뒤 그래프 점이 제 묶음 고리에 남는다(가운데 몰림 0)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+test('#1921 53: 태그 저장 뒤 그래프 점이 제 묶음 고리에 남는다(가운데 몰림 0)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   assert.ok(chromium && !skip, '브라우저 준비 실패: ' + (skip || '알 수 없음'));
   let tree = createTree({ subject: '그래프 저장 시험', title: '그래프 저장 시험', note: '', emotion: '설렘', date: '2026-11-01', url: '' }, '2026-11-01T00:00:00Z');
   const add = (title, date, i) => { tree = addMoment(tree, { title, note: '', emotion: '설렘', date, url: '' }, tree.moments[0].id, `2026-11-01T00:00:0${i}Z`); };
-  add('두 번째 무대', '2026-11-02', 1); add('세 번째 노래', '2026-11-03', 2); add('네 번째 노래', '2026-11-04', 3); add('꼬리표 없는 순간', '2026-11-05', 4);
+  add('두 번째 무대', '2026-11-02', 1); add('세 번째 노래', '2026-11-03', 2); add('네 번째 노래', '2026-11-04', 3); add('태그 없는 순간', '2026-11-05', 4);
   tree.moments[0].keywords = ['가수:BTS']; tree.moments[1].keywords = ['가수:BTS'];
   tree.moments[2].keywords = ['노래:봄날']; tree.moments[3].keywords = ['노래:봄날'];
   const lonely = tree.moments[4].id;

@@ -402,7 +402,7 @@ test('자세히 판은 트리별 순간 전체(공개·비공개 모두)와 트�
   assert.equal(c.trees[0].moments.length, 2);
   const photo = c.trees[0].moments.find(m => m.id === 'm2');
   assert.equal(photo.uploaded, true, '올린 파일 순간은 uploaded로 표시한다');
-  assert.equal(c.trees[0].moments[0].keywords.join(','), '콘서트,MMA2026', '꼬리표를 함께 준다');
+  assert.equal(c.trees[0].moments[0].keywords.join(','), '콘서트,MMA2026', '태그를 함께 준다');
   assert.equal(c.trees[0].moments[0].note, '혼자 다녀왔어요', '메모 전문');
   assert.equal(c.ageVerifiedAt, null, '공용 로그인이 아직 나이 확인 시각을 주지 않는다');
 });
@@ -457,7 +457,7 @@ test('트리 공개 상표: 나만·링크 공유·둘러보기 소개', () => {
   assert.equal(treeVisibility([], 't'), '나만', '상표가 없으면 기본인 나만이다');
 });
 
-test('순간 줄은 제목·날짜·감정·꼬리표·주소·메모를 전부 담고 올린 파일을 표시한다', () => {
+test('순간 줄은 제목·날짜·감정·태그·주소·메모를 전부 담고 올린 파일을 표시한다', () => {
   const row = momentRow({ id: 'm1', title: '제목', date: '2026-11-02', createdAt: '2026-11-02T09:00:00.000Z', emotion: '설렘', keywords: ['a'], url: '/api/media/01234567-89ab-4cde-8f01-234567890abc.png', note: '메모' });
   assert.equal(row.uploaded, true);
   assert.equal(row.keywords.join(','), 'a');
