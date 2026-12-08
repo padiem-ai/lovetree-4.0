@@ -12,6 +12,7 @@ import { createShareService } from '../server/share-service.js';
 import { createMyNewsService } from '../server/my-news-service.js';
 import { createAccountService, subjectHash } from '../server/account-service.js';
 import { createAccountEmailStore } from '../server/account-email-store.js';
+import { createDeletedAccountGuard } from '../server/account-guard.js';
 import { assertCanWrite, currentSanctionOf } from '../server/member-sanctions.js';
 import { ApiError } from '../server/errors.js';
 
@@ -160,11 +161,18 @@ test('#2351 제재: 강제 탈퇴 뒤 공개 자료가 없고 기록은 남으�
   await d.accountRepo.upsertEmail({ productId: PRODUCT, subjectId: 'alice', email: 'alice@example.test' });
   await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'rep-2351-3', shareId: d.share.shareId, subjectId: 'bob', reason: '신고 사유', clientKey: 'rep-key-0001' });
   const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'force_withdraw', reason: '심각한 위반' });
-  assert.equal(applied.withdrawn, true);
+  // 보완 결정: 바로 지우지 않는다 — 자료는 90일 보관하고 그 안에는 되돌릴 수 있다.
+  assert.equal(applied.withdrawn, false);
+  assert.equal(applied.retainedUntil, new Date(CLOCK0 + 90 * 86400000).toISOString());
   assert.ok(applied.endsAt === null);
-  assert.equal(await d.accountRepo.emailFor({ productId: PRODUCT, subjectId: 'alice' }), null);
-  assert.equal(await d.accountRepo.isDeleted({ productId: PRODUCT, subjectHash: subjectHash('alice') }), true);
+  assert.equal(await d.accountRepo.emailFor({ productId: PRODUCT, subjectId: 'alice' }), 'alice@example.test', '자료는 보관된다');
+  assert.equal(await d.accountRepo.isDeleted({ productId: PRODUCT, subjectHash: subjectHash('alice') }), false);
   await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404);
+  const guard = createDeletedAccountGuard({
+    authenticate: async () => ({ productId: PRODUCT, subjectId: 'alice' }),
+    account: d.accountService, productId: PRODUCT, sanctions: d.communityRepo
+  });
+  await assert.rejects(() => guard({}), error => error.status === 403 && error.code === 'account_suspended');
   const history = await d.communityRepo.listSanctions({ productId: PRODUCT, subjectId: 'alice' });
   assert.equal(history[0].kind, 'force_withdraw');
   assert.ok(history[0].emailHash, '차단용 이메일 해시가 제재 행에 남는다');
@@ -188,6 +196,9 @@ test('#2351 제재: 강제 탈퇴 뒤 공개 자료가 없고 기록은 남으�
     body: JSON.stringify({ email: 'alice@example.test' })
   });
   assert.equal(rejoined.status, 200);
+  // 풀면 90일 보관 중이던 계정도 API를 다시 쓴다(자료가 살아 있다).
+  const restored = await guard({});
+  assert.equal(restored.subjectId, 'alice');
 });
 
 test('#2351 제재: 권한 — 관리자만 걸 수 있고 관리자·시험 계정 강제 탈퇴는 확인이 필요하다', async () => {
@@ -202,7 +213,8 @@ test('#2351 제재: 권한 — 관리자만 걸 수 있고 관리자·시험 계
   await assert.rejects(() => d.community.sanctionMember(adminPrincipal, 'admin', { kind: 'force_withdraw' }), needsConfirm);
   await assert.rejects(() => d.community.sanctionMember(adminPrincipal, 'tester1', { kind: 'force_withdraw' }), needsConfirm);
   const confirmed = await d.community.sanctionMember(adminPrincipal, 'ai1', { kind: 'force_withdraw', confirm: true });
-  assert.equal(confirmed.withdrawn, true);
+  assert.equal(confirmed.withdrawn, false);
+  assert.ok(confirmed.retainedUntil, '확인 뒤 강제 탈퇴도 90일 보관으로 남는다');
 });
 
 test('#2351 제재: 표가 없으면 제재 없음으로 읽는다(42P01 안전)', async () => {

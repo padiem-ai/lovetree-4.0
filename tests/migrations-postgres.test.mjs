@@ -1208,6 +1208,22 @@ test('#2351 회원 제재 저장소 — 걸기·이력·이메일 차단이 남�
     const audits = await pool.query(
       `SELECT action FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='member' ORDER BY id`, [productId]);
     assert.deepEqual(audits.rows.map(r => r.action), ['suspend_member', 'lift_sanction']);
+    // #2351 보완: 90일이 지난 미해제 강제 탈퇴만 정리 대상으로 고르고, 1년이 지난 행은 지운다.
+    const { listExpiredForceWithdrawSubjects, deleteExpiredSanctions } = await import('../server/db/access-log-retention-postgres.js');
+    const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+    await repo.applySanction({ productId, subjectId: 'purge-old', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(91) });
+    await repo.applySanction({ productId, subjectId: 'purge-recent', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(89) });
+    await repo.applySanction({ productId, subjectId: 'purge-lifted', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(91) });
+    await repo.applySanction({ productId, subjectId: 'purge-lifted', kind: 'lift', actorSubjectId: 'admin-sanction', at: daysAgo(90) });
+    assert.deepEqual((await listExpiredForceWithdrawSubjects(pool, { productId })).map(row => row.subjectId), ['purge-old'],
+      '89일은 남고 해제된 사람은 빠진다');
+    await repo.applySanction({ productId, subjectId: 'purge-history', kind: 'warn', actorSubjectId: 'admin-sanction', at: daysAgo(400) });
+    await accountRepo.blockSanctionedEmail({ productId, emailHash: 'b'.repeat(64), blockedBy: 'admin-sanction', at: daysAgo(400) });
+    const purged = await deleteExpiredSanctions(pool, {});
+    assert.equal(purged.deletedSanctions, 1);
+    assert.equal(purged.deletedEmails, 1);
+    assert.equal(await accountRepo.isSanctionedEmail({ productId, emailHash: 'b'.repeat(64) }), false);
+    assert.deepEqual(await repo.listSanctions({ productId, subjectId: 'purge-history' }), []);
   } finally {
     await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_community_sanctioned_emails WHERE product_id = $1', [productId]).catch(() => {});

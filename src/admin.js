@@ -503,6 +503,7 @@ function momentHideBar() {
 function memberSanctionBar() {
   return `<section class="lt-card" data-member-sanction-bar>
     <h2 class="lt-h2">회원 제재</h2>
+    <p class="lt-post-meta">강제 탈퇴 자료는 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능</p>
     <label class="lt-field">회원 id<input data-sanction-subject maxlength="128" placeholder="회원 id"></label>
     <label class="lt-field">사유<input data-sanction-reason maxlength="500" placeholder="사유 (선택)"></label>
     <label class="lt-field">기간(일)<input data-sanction-days inputmode="numeric" maxlength="5" placeholder="기본 기간"></label>
@@ -760,7 +761,7 @@ document.addEventListener('click', async (event) => {
     if (act === 'force_withdraw') {
       if (!bar?.dataset.confirmWithdraw) {
         if (bar) bar.dataset.confirmWithdraw = '1';
-        if (status) status.textContent = '한 번 더 누르면 강제 탈퇴합니다.';
+        if (status) status.textContent = '한 번 더 누르면 강제 탈퇴합니다. 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능해요.';
         return;
       }
       body.confirm = true;

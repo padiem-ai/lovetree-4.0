@@ -186,7 +186,7 @@ const accountDeletionRetentionTimer = setInterval(() => {
 accountDeletionRetentionTimer.unref?.();
 // 탈퇴한 계정의 옛 자격 증명은 계정 탈퇴 외 모든 API 경계에서 거부한다.
 const guardedAuthenticate = createAccountSeenAuth({
-  authenticate: createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID }),
+  authenticate: createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID, sanctions: communityRepo }),
   repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID,
   onError: () => console.warn('[lovetree-account-seen] 계정 관측 시각을 남기지 못했어요.')
 });

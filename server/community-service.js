@@ -960,13 +960,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
    const row=await communityRepo.applySanction({productId,subjectId,kind,reason:note||null,endsAt,emailHash,actorSubjectId:principal.subjectId,at:new Date(atMs).toISOString()});
    if(!row)throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
-   let withdrawn=false;
-   if(kind==='force_withdraw'&&accountService){
-    if(email)await accountService.blockSanctionedEmail({email,blockedBy:principal.subjectId,at:new Date(atMs).toISOString()});
-    await accountService.forceDeleteSubject({subjectId});
-    withdrawn=true;
+   // #2351 보완(대표 결정): 강제 탈퇴는 바로 지우지 않는다 — 자료는 90일 보관하고 매일 정리 작업이 지운다. 그 안에는 제재를 풀 수 있다.
+   let retainedUntil = null;
+   if (kind === 'force_withdraw') {
+     retainedUntil = new Date(atMs + 90 * 86400000).toISOString();
+     if (email && accountService?.blockSanctionedEmail)
+       await accountService.blockSanctionedEmail({ email, blockedBy: principal.subjectId, at: new Date(atMs).toISOString() });
    }
-   return {subjectId:row.subjectId,kind:row.kind,reason:row.reason,endsAt:row.endsAt,createdAt:row.createdAt,withdrawn};
+   return { subjectId: row.subjectId, kind: row.kind, reason: row.reason, endsAt: row.endsAt, createdAt: row.createdAt, withdrawn: false, retainedUntil };
   },
   async liftSanction(principal,subjectId,{reason}={}){
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
