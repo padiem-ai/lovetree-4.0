@@ -3568,9 +3568,11 @@ async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUn
   const page = await ctx.newPage();
   await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
   await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.body.dataset.member === 'in', null, { timeout: 20000 });
-  const frame = page.frameLocator('#view');
-  await frame.locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
-  return { server, ctx, page, frame };
+  const frameLocator = page.frameLocator('#view');
+  await frameLocator.locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
+  const handle = await page.evaluateHandle(() => document.getElementById('view'));
+  const frame = await handle.asElement().contentFrame();
+  return { server, ctx, page, frame, frameLocator };
 }
 
 test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
@@ -3586,7 +3588,7 @@ test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보
       const tag = `#2372 ${width} ${theme} ${c.label}`;
       const h = await boot2372(browser, { width, theme, trees: c.trees, userAgent: ANDROID_UA_2372 });
       try {
-        const card = h.frame.locator('#lt-first-tree-guide');
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
         if (c.progress === null) {
           await h.page.waitForTimeout(800);
           assert.equal(await card.isVisible().catch(() => false), false, tag + ': 순간 3개면 안내가 보이지 않는다');
@@ -3640,7 +3642,7 @@ test('#2372 첫 트리 안내 — 세 줄을 누르면 해당 입구가 열린�
     {
       const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
       try {
-        const card = h.frame.locator('#lt-first-tree-guide');
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
         await card.waitFor({ state: 'visible', timeout: 15000 });
         await card.locator('[data-act="easy"]').click();
         await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
@@ -3653,7 +3655,7 @@ test('#2372 첫 트리 안내 — 세 줄을 누르면 해당 입구가 열린�
     {
       const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
       try {
-        const card = h.frame.locator('#lt-first-tree-guide');
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
         await card.waitFor({ state: 'visible', timeout: 15000 });
         await card.locator('[data-act="install"]').click();
         await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
@@ -3667,7 +3669,7 @@ test('#2372 첫 트리 안내 — 세 줄을 누르면 해당 입구가 열린�
     {
       const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: IPHONE_UA_2372 });
       try {
-        const card = h.frame.locator('#lt-first-tree-guide');
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
         await card.waitFor({ state: 'visible', timeout: 15000 });
         await card.locator('[data-act="bookmark"]').click();
         await h.page.waitForSelector('#bookmark-import-panel[open]', { timeout: 20000 });
@@ -3683,7 +3685,7 @@ test('#2372 첫 트리 안내 — 아이폰에서는 공유 줄이 없고 북마
   try {
     const h = await boot2372(browser, { width: 390, theme: 'night', trees: [], userAgent: IPHONE_UA_2372 });
     try {
-      const card = h.frame.locator('#lt-first-tree-guide');
+      const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
       const rows = await card.locator('.lt-first-tree-row').evaluateAll(es => es.map(e => e.dataset.act));
       assert.deepEqual(rows, ['easy', 'bookmark'], '#2372 아이폰 줄 순서');
@@ -3698,7 +3700,7 @@ test('#2372 첫 트리 안내 — 나중에 숨김은 새로고침 뒤에도 숨
   try {
     const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
     try {
-      const card = h.frame.locator('#lt-first-tree-guide');
+      const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
       await card.getByRole('button', { name: '나중에' }).click();
       assert.equal(await card.isVisible().catch(() => false), false, '#2372 나중에를 누르면 숨는다');
@@ -3726,7 +3728,7 @@ test('#2372 첫 트리 안내 — 순간이 3개가 되는 순간 준비됐어�
     const two = tree952({ subject: '두 개', count: 2 });
     const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [two], userAgent: ANDROID_UA_2372 });
     try {
-      const card = h.frame.locator('#lt-first-tree-guide');
+      const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
       assert.equal(await card.locator('.lt-first-tree-progress').textContent(), '순간 2/3');
       // 셸이 보낸 판정처럼 직접 그린다(3개가 된 상태).

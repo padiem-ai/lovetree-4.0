@@ -12,7 +12,9 @@ import { INSTALL_HINT_TEXT, isAndroidChrome } from '../public/v41/quick-add.mjs'
 export const FIRST_TREE_GUIDE_ID = 'lt-first-tree-guide';
 
 const STYLE = `
-  .lt-first-tree-guide{box-sizing:border-box;width:min(500px,calc(100% - 32px));margin:16px auto 0;
+  /* 중심 무리(.center)는 궤도 끌기를 위해 pointer-events:none 이다 — 카드 안 단추만 눌리게 한다
+     (.center .actions button과 같은 규칙). 카드는 흐름 안에 그대로 두어 영상 위에 올리지 않는다. */
+  .lt-first-tree-guide{box-sizing:border-box;width:min(500px,calc(100% - 32px));margin:16px auto 0;pointer-events:auto;
     padding:14px 16px 10px;border:1px solid #856678;border-radius:13px;background:#18121d;color:#f5f1e9;
     box-shadow:0 7px 20px #0007;font:500 13px/1.55 var(--ui,system-ui,sans-serif);text-align:left}
   .lt-first-tree-guide .lt-first-tree-title{font:600 13px/1.4 var(--ui,system-ui,sans-serif)}
