@@ -72,7 +72,7 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   input.id = 'shelfMomentQuery';
   input.type = 'search';
   input.autocomplete = 'off';
-  input.placeholder = '제목·마음 한마디·꼬리표·영상 제목';
+  input.placeholder = '제목·마음 한마디·태그·영상 제목';
   input.setAttribute('aria-label', '내 순간 찾기');
   const count = element(doc, 'span', 'shelf-find-count');
   count.id = 'shelfMomentCount';

@@ -500,7 +500,7 @@ function drawDetail() {
     const kick = document.createElement('div'); kick.className = 'd-kicker'; kick.textContent = KIND_LABEL[h.kindId] + ' 묶음';
     const h2 = document.createElement('h2'); h2.textContent = h.value;
     const date = document.createElement('div'); date.className = 'd-date';
-    date.textContent = h.momentIds.length > 0 ? '묶음 순간 ' + h.momentIds.length + '개 · 관련 꼬리표 순간 ' + h.linkedIds.length + '개' : '묶음 없이 관련된 순간 ' + h.linkedIds.length + '개';
+    date.textContent = h.momentIds.length > 0 ? '묶음 순간 ' + h.momentIds.length + '개 · 관련 태그 순간 ' + h.linkedIds.length + '개' : '묶음 없이 관련된 순간 ' + h.linkedIds.length + '개';
     card.append(kick, h2, date);
     if (h.momentIds.length > 0) {
       const listhead = document.createElement('div'); listhead.className = 'd-listhead';
@@ -536,7 +536,7 @@ function drawDetail() {
   for (const [index, tag] of rawTags.entries()) {
     chips.appendChild(chipEl('', displayTags.tagTexts[index], KIND_COLOR[tag.kindId]));
   }
-  if (rawTags.length === 0) chips.appendChild(chipEl('꼬리표', '아직 없음', 'var(--lt-line)'));
+  if (rawTags.length === 0) chips.appendChild(chipEl('태그', '아직 없음', 'var(--lt-line)'));
   const memo = document.createElement('p'); memo.className = 'd-memo'; memo.textContent = memoOf(m);
   const nav = document.createElement('div'); nav.className = 'd-nav';
   for (const [label, mm] of [['발자취 이전', prevOf(m)], ['발자취 다음', nextOf(m)]]) {
@@ -558,7 +558,7 @@ const nextOf = (m) => { const i = model.graph.footprint.order.indexOf(m.id); ret
 const fansCache = new Map(); /* tag → 약속(성공만 — 걷기 매 칫발 다시 부르지 않게) */
 const fansShown = new Map(); /* 허브 id → 펼친 개수(상세 판이 다시 그려져도 '더 보기'를 기억) */
 function drawOtherFans(card, h) {
-  const title = OTHER_FANS[h.kindId] || '같은 꼬리표를 담은 다른 팬';
+  const title = OTHER_FANS[h.kindId] || '같은 태그를 담은 다른 팬';
   const head = document.createElement('div'); head.className = 'd-listhead d-fanshead'; head.textContent = title;
   const box = document.createElement('ul'); box.className = 'd-fans'; box.setAttribute('aria-label', title);
   card.append(head, box);
@@ -664,7 +664,7 @@ function showSuggestions() {
   const byMoment = new Map((requestSuggestions(untagged) || []).map((s) => [s.momentId, s.suggestions]));
   const card = document.getElementById('detailCard');
   card.replaceChildren();
-  const head = document.createElement('div'); head.className = 'd-kicker'; head.textContent = '아직 묶음에 안 든 순간 ' + untagged.length + ' — 꼬리표 한 번에 제안받기';
+  const head = document.createElement('div'); head.className = 'd-kicker'; head.textContent = '아직 묶음에 안 든 순간 ' + untagged.length + ' — 태그 한 번에 제안받기';
   const note = document.createElement('p'); note.className = 'd-memo'; note.textContent = '제안을 고르면 바로 붙어요.';
   const list = document.createElement('ul'); list.className = 'd-list';
   for (const moment of untagged) {
@@ -680,7 +680,7 @@ function showSuggestions() {
     b.addEventListener('click', () => { stopWalk(); selected = { type: 'moment', id: moment.id }; refresh(); });
     li.appendChild(b); list.appendChild(li);
   }
-  if (!untagged.length) { const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.textContent = '지금 제안할 꼬리표가 없어요'; li.appendChild(b); list.appendChild(li); }
+  if (!untagged.length) { const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.textContent = '지금 제안할 태그가 없어요'; li.appendChild(b); list.appendChild(li); }
   card.append(head, note, list);
 }
 document.getElementById('shelfHint').addEventListener('click', () => showSuggestions());
@@ -760,11 +760,11 @@ function drawEmptyNote() {
     rideWithRow();
     const p = document.createElement('p');
     p.className = 'g-empty-text';
-    p.textContent = '같은 가수·노래·무대 꼬리표가 붙은 순간이 2개 이상이면 여기에 묶여요.';
+    p.textContent = '같은 가수·노래·무대 태그가 붙은 순간이 2개 이상이면 여기에 묶여요.';
     const cta = document.createElement('button');
     cta.type = 'button';
     cta.className = 'g-empty-cta';
-    cta.textContent = '꼬리표 한 번에 제안받기';
+    cta.textContent = '태그 한 번에 제안받기';
     cta.addEventListener('click', () => showSuggestions());
     empty.replaceChildren(p, cta);
     empty.hidden = false;

@@ -761,7 +761,7 @@ test('#2241 1: 작은 그물형(순간 3·≤8)도 처음엔 맞춤 그대로, �
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
-test('#2241 4·5·#2121: 시간 순·묶음(꼬리표 없음) 보기에서 이름표가 줄 위에 얹히거나 겹치지 않고, 빈 안내 판은 점 줄 위에 앉으며, 마지막 순간이 판 안에 온전하다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+test('#2241 4·5·#2121: 시간 순·묶음(태그 없음) 보기에서 이름표가 줄 위에 얹히거나 겹치지 않고, 빈 안내 판은 점 줄 위에 앉으며, 마지막 순간이 판 안에 온전하다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -781,7 +781,7 @@ test('#2241 4·5·#2121: 시간 순·묶음(꼬리표 없음) 보기에서 이�
               assert.equal(labelsOnAxis(s.labels, s.dots), 0, `${tag}: 이름표가 점을 잇는 줄 위에 얹히지 않는다`);
               assert.equal(s.labels.filter(l => l.l < -0.5 || l.r > s.vw + 0.5 || l.t < 0 || l.b > s.vh).length, 0, `${tag}: 이름표가 화면 밖으로 잘리지 않는다`);
               if (view === 'tag') {
-                assert.ok(s.card, `${tag}: 꼬리표 없음 안내 판이 보인다`);
+                assert.ok(s.card, `${tag}: 태그 없음 안내 판이 보인다`);
                 assert.ok(s.card.l >= 0 && s.card.r <= s.vw && s.card.t >= 0 && s.card.b <= s.vh, `${tag}: 안내 판이 화면 안`);
                 // 폰 폭(390)에서 순간 60개는 여러 줄로 꺾여 안내 판 자리가 모자란다 — 이 경우는 이 단계에서 풀지 못한 한계로 남긴다(보고에 적음).
                 const hit = s.dots.filter(d => d.x + d.r > s.card.l && d.x - d.r < s.card.r && d.y + d.r > s.card.t && d.y - d.r < s.card.b);

@@ -125,7 +125,7 @@ test('#862 표지 이름 즉시 갱신·주제 빈 칸·정리 판 960px', { ski
       const head = document.querySelector('#tag-panel .panel-heading').getBoundingClientRect();
       const list = document.querySelector('#tag-panel .tag-manage-list').getBoundingClientRect();
       const text = document.getElementById('tag-panel').innerText;
-      return { head: { x: Math.round(head.left), w: Math.round(head.width) }, list: { x: Math.round(list.left), w: Math.round(list.width) }, emptyCount: (text.match(/아직 꼬리표가 없어요/g) || []).length };
+      return { head: { x: Math.round(head.left), w: Math.round(head.width) }, list: { x: Math.round(list.left), w: Math.round(list.width) }, emptyCount: (text.match(/아직 태그가 없어요/g) || []).length };
     });
     assert.ok(panel.head.w <= 960, `판 제목 폭 ${panel.head.w} <= 960`);
     assert.ok(panel.list.w <= 960, `목록 폭 ${panel.list.w} <= 960`);

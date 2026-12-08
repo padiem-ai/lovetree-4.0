@@ -663,7 +663,7 @@ test('의견 창 수치: 1440·390 밤·정원에서 창이 화면 안에 들어
         for (const row of before.rows) assert.ok(Math.abs(row.dy) <= 4, `${theme} ${viewport.width}: 상자와 글자 세로 차이 ${row.dy}px`);
         assert.ok(before.rows.every(row => row.height <= 40), '상자와 글자가 한 줄에 놓인다');
         assert.equal(before.category, '', '처음에는 아무것도 골라져 있지 않다');
-        assert.equal(before.eyebrow, 0, '작은 꼬리표를 뺐다');
+        assert.equal(before.eyebrow, 0, '작은 태그를 뺐다');
         assert.ok(before.gapToRight < 40 && before.gapToRight >= 0, `보내기 단추가 오른쪽(${before.gapToRight}px)`);
         assert.ok(before.sendAfterCancel, '보내기가 맨 오른쪽');
         assert.ok(!/undefined|null|NaN/.test(before.text), '창 글자에 undefined·null·NaN 없음');

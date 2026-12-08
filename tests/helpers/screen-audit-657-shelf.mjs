@@ -424,8 +424,8 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       assert.equal(folded.row, false, '직접 입력 칸은 접혀 있다');
       assert.equal(folded.toggle, true, '[직접 붙이기]만 보인다');
       assert.ok(folded.text.includes('가수·노래를 붙여 두면 나중에 저절로 묶여요'), '제안이 없을 때는 안내 한 줄이 보인다 — 실제 "' + folded.text + '"');
-      assert.ok(!/종류|꼬리표 값/.test(folded.text), '접힌 말에 개발 용어가 없다 — 실제 "' + folded.text + '"');
-      await take(pageTag, '꼬리표 직접 붙이기');
+      assert.ok(!/종류|태그 값/.test(folded.text), '접힌 말에 개발 용어가 없다 — 실제 "' + folded.text + '"');
+      await take(pageTag, '태그 직접 붙이기');
       await pageTag.screenshot({ path: screenAuditCapture('tagline-after-folded-' + width + '-' + theme + '.png'), animations: 'disabled', timeout: 10000 }).catch(() => {});
       await pageTag.evaluate(() => document.querySelector('#quick-tagline .lt-tagline-toggle')?.click());
       await pageTag.waitForFunction(() => !!document.querySelector('#quick-tagline .lt-tagline-kind'), null, { timeout: 8000 });
@@ -450,15 +450,15 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
         sel.dispatchEvent(new Event('change', { bubbles: true }));
         return placeholder;
       });
-      assert.equal(wordPlaceholder, '예: 입덕 순간, 무대, 직캠', '갈래 없음의 예시는 문장 꼬리표 예시로 보인다');
-      assert.ok(!/종류|꼬리표 값/.test(open.text), '펼친 말에도 개발 용어가 없다 — 실제 "' + open.text + '"');
+      assert.equal(wordPlaceholder, '예: 입덕 순간, 무대, 직캠', '갈래 없음의 예시는 문장 태그 예시로 보인다');
+      assert.ok(!/종류|태그 값/.test(open.text), '펼친 말에도 개발 용어가 없다 — 실제 "' + open.text + '"');
       await pageTag.screenshot({ path: screenAuditCapture('tagline-after-open-' + width + '-' + theme + '.png'), animations: 'disabled', timeout: 10000 }).catch(() => {});
       // 빈 값으로 [붙이기] → 오류 한 줄(칸 바로 아래).
       await pageTag.evaluate(() => document.querySelector('#quick-tagline .lt-tagline-add')?.click());
       await pageTag.waitForFunction(() => { const e = document.querySelector('#quick-tagline .lt-tagline-error'); return !!e && !e.hidden; }, null, { timeout: 8000 });
       const errText = await pageTag.evaluate(() => document.querySelector('#quick-tagline .lt-tagline-error')?.textContent || '');
       assert.equal(errText, '붙일 내용을 적어 주세요.', '빈 값 오류는 눌렀을 때만 한 줄로 보인다');
-      await take(pageTag, '꼬리표 직접 붙이기');
+      await take(pageTag, '태그 직접 붙이기');
       await pageTag.screenshot({ path: screenAuditCapture('tagline-after-error-' + width + '-' + theme + '.png'), animations: 'disabled', timeout: 10000 }).catch(() => {});
       // 'ILLIT' 붙이기 → 방금 담은 순간에 '가수:ILLIT' 저장(첫 순간이 아니다 — #742와 같은 순간 id).
       await pageTag.fill('#quick-tagline .lt-tagline-value', 'ILLIT');
@@ -469,7 +469,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       const addedNow = secondRound.find((id) => !firstRound.includes(id));
       assert.ok(addedNow, '두 번째 담기에서 새 순간 id를 가린다 — ' + JSON.stringify({ firstRound, secondRound }));
       const save = tagSaves[tagSaves.length - 1];
-      assert.ok(save && save.momentId === addedNow, '꼬리표는 방금 담은 순간에 저장된다(#742와 같은 순간 id) — 실제 ' + JSON.stringify(save));
+      assert.ok(save && save.momentId === addedNow, '태그는 방금 담은 순간에 저장된다(#742와 같은 순간 id) — 실제 ' + JSON.stringify(save));
       assert.deepEqual(save.keywords, ['가수:ILLIT'], '갈래와 값을 붙여 저장한다');
       await ctxTag.close();
     }

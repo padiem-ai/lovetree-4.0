@@ -76,7 +76,7 @@ test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 �
   assert.ok(singleFiles.includes('public/v41/account-email-format.mjs'), '계정 메일 표시 모듈을 설치해야 한다');
   assert.ok(singleFiles.includes('tools/accounts-recent.mjs'), '계정 최근 목록 도구를 설치해야 한다');
   assert.ok(singleFiles.includes('public/v41/auto-title.mjs'), '정본이 읽는 자동 제목 규칙도 함께 설치된다');
-  assert.ok(singleFiles.includes('public/v41/tags.mjs'), 'public/v41/tags.mjs는 꼬리표 판정 한 벌(#695) — 누락되면 운영 설치가 preflight에서 멈춘다');
+  assert.ok(singleFiles.includes('public/v41/tags.mjs'), 'public/v41/tags.mjs는 태그 판정 한 벌(#695) — 누락되면 운영 설치가 preflight에서 멈춘다');
   assert.ok(singleFiles.includes('public/v41/public-thumbnail.mjs'), 'public/v41/public-thumbnail.mjs는 공개 썸네일 판정 한 벌 — 설치 파일에 있어야 한다');
   assert.ok(singleFiles.includes('public/v41/youtube-id.mjs'), 'public/v41/youtube-id.mjs는 YouTube 표지 URL 판정 한 벌 — 설치 파일에 있어야 한다');
 

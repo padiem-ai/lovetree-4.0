@@ -154,7 +154,7 @@ test('북마크 파일이 아니면 읽지 않고, 영상이 없으면 까닭과
   assert.equal(isBookmarkFile('<!doctype netscape-bookmark-file-1>'), true, '대소문자를 가리지 않는다');
 });
 
-test('어긋난 구조도 멈추지 않고 읽는다: 닫히지 않은 꼬리표·속성 안의 >·글자 표기·이름 없는 폴더', () => {
+test('어긋난 구조도 멈추지 않고 읽는다: 닫히지 않은 태그·속성 안의 >·글자 표기·이름 없는 폴더', () => {
   const text = `${HEAD}<DL><p>
     <DT><H3 ADD_DATE="1">가수 &amp; 무대 &#44032;&#x1F600;</H3>
     <DL><p>

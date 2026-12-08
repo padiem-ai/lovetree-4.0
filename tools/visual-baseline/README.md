@@ -23,7 +23,7 @@ node tools/visual-baseline/visual-baseline.mjs compare --before /mnt/e/base-befo
 
 비교 기준은 저장소의 영구 PNG가 아니다. 미리보기 검사에서 `merge-base` 배포본(없으면 운영 대체)을 `before`, PR 미리보기를 `after`로 **매번 새로 캡처**해 만든다. 두 번 모두 같은 버전의 `tools/visual-baseline/visual-baseline.mjs capture`를 사용한다.
 
-캡처 브라우저는 `public-api-stub.mjs`의 고정 시험 응답을 같은 출처의 **GET 공개 API**에만 돌려준다. 숫자판의 `/api/community/stats`는 `{trees:17,moments:42}`이고, 공개 트리 목록·공개 순간 목록·꼬리표 순간 목록·인기 무대 목록은 항상 같은 시험 값이다. 쿼리나 실제 서버 상태와 무관하다. POST·PATCH·DELETE, 로그인/계정 API, 다른 출처 및 지정되지 않은 경로는 그대로 둔다.
+캡처 브라우저는 `public-api-stub.mjs`의 고정 시험 응답을 같은 출처의 **GET 공개 API**에만 돌려준다. 숫자판의 `/api/community/stats`는 `{trees:17,moments:42}`이고, 공개 트리 목록·공개 순간 목록·태그 순간 목록·인기 무대 목록은 항상 같은 시험 값이다. 쿼리나 실제 서버 상태와 무관하다. POST·PATCH·DELETE, 로그인/계정 API, 다른 출처 및 지정되지 않은 경로는 그대로 둔다.
 
 이 방식은 **비교용 브라우저에만** 적용된다. 운영 서비스·미리보기 배포 설정·Cloudflare Functions·저장소 연결에 영향을 주지 않으며, `preview-gate.mjs`의 503 분류도 그대로다.
 

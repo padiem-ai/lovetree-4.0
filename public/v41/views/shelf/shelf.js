@@ -408,7 +408,7 @@ import { VIEWS } from './shelf-views.mjs';
         /* #2236: 트리 고르기 창(#2234)과 같은 묶음 이름 — 이름·표지 바꾸기 / 꼬리표 정리 / 순간 정리(N).
         공유는 바깥 단추에 있으니 메뉴에서 뺐다. 각 항목은 그 트리로 열린다. */
         var momentCount=owner?(owner.momentCount??(Array.isArray(owner.chapters)?owner.chapters.length:0)):0;
-        menu.innerHTML='<button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">이름·표지 바꾸기</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">꼬리표 정리</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">순간 정리('+momentCount+')</button>';
+        menu.innerHTML='<button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">이름·표지 바꾸기</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">태그 정리</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">순간 정리('+momentCount+')</button>';
         document.body.append(menu);
         /* #2236: 메뉴는 ⋯ 바로 옆(아래)에 붙고, 아래가 모자라면 위로 연다. 서재 판(#shelfScreen) 안에
         가둬 다른 칸('최근 순간' 등)을 덮지 않고 화면 밖으로도 나가지 않는다. Esc·바깥 누르기로 닫는다. */
