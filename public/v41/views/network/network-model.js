@@ -833,7 +833,7 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || selected || c.only)) {
+      if (full.best && (full.bestScore === 0 || (selected && full.bestScore < 10) || c.only)) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;

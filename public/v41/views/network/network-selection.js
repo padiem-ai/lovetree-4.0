@@ -69,6 +69,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     }
     syncRibbon();
     syncRibbonFit();
+    // #2290: 글꼴이 늦게 도착하면 단추 너비가 달라질 수 있어 한 번 더 맞춘다.
+    try { document.fonts?.ready?.then(() => syncRibbonFit())?.catch(() => {}); } catch {}
+    try {
+      if (!r.dataset.fontFitWired) {
+        r.dataset.fontFitWired = '1';
+        document.fonts?.addEventListener?.('loadingdone', () => syncRibbonFit());
+      }
+    } catch {}
   }
   // #2241: 아래 줄에는 묶음 단추만 남는다. 단추가 하나도 없으면(시간 순·작은 그물형·꼬리표 없는 묶음) 빈 알약 판이 남지 않게 줄째 접는다.
   // 전체 맞춤은 위 도구 줄의 ⤢(좁은 화면은 … 메뉴) 한 곳이 맡는다.
@@ -79,13 +87,15 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     const more = rib.querySelector('.ribbon-more'), groups = rib.querySelector('.ribbon-groups');
     const chips = [...rib.querySelectorAll('button[data-i]')];
     if (!more || !groups || !chips.length) return;
-    if (getComputedStyle(more).display === 'none') {
+    const narrow = matchMedia('(max-width: 640px)').matches && !matchMedia('(max-height: 480px)').matches;
+    if (!narrow) {
       chips.forEach(ch => rib.insertBefore(ch, more));
       more.hidden = true;
       groups.classList.remove('is-open');
       more.setAttribute('aria-expanded', 'false');
       return;
     }
+    more.hidden = false;
     chips.forEach(ch => rib.insertBefore(ch, more));
     const cs = getComputedStyle(rib);
     const avail = rib.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
@@ -98,7 +108,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       if (used + need + reserve <= avail) { used += need; visible++; } else break;
     }
     chips.slice(visible).forEach(ch => groups.appendChild(ch));
-    more.hidden = visible >= chips.length;
+    // #2290: 글꼴 차이로 줄이 넘치면 보이는 단추를 줄여 넘침을 없앤다.
+    let guard = 0;
+    while (rib.scrollWidth > rib.clientWidth + 1 && guard++ < chips.length) {
+      const lastVisible = rib.querySelector(':scope > button[data-i]:last-of-type') || [...rib.querySelectorAll(':scope > button[data-i]')].pop();
+      if (!lastVisible) break;
+      groups.appendChild(lastVisible);
+    }
+    more.hidden = !groups.querySelector('button[data-i]');
     if (!groups.querySelector('button')) { groups.classList.remove('is-open'); more.setAttribute('aria-expanded', 'false'); }
   }
   function syncRibbonFit() {

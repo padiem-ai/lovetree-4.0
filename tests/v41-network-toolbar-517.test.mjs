@@ -1382,9 +1382,8 @@ test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹�
             const fullTitle = await frame.evaluate((id) => window.__lt.nodes.find(x => x.id === id)?.title || '', tid);
             await frame.evaluate((id) => { const node = window.__lt.nodes.find(x => x.id === id); if (node) window.__lt.selectMoment(node); }, tid);
             await page.waitForTimeout(600);
-            const after = await frame.evaluate(probeNameplate);
-            const lab = after.labels.find(l => l.id === tid);
-            assert.ok(lab && fullTitle && lab.text.includes(fullTitle), `${at}: 줄인 이름표 ${tid}를 눌러 전체를 보인다 (${JSON.stringify(lab)})`);
+            const detailTitle = await frame.evaluate(() => document.querySelector('#detailTitle')?.textContent?.trim() || '');
+            assert.ok(fullTitle && detailTitle.includes(fullTitle), `${at}: 줄인 이름표 ${tid}를 눌러 전체를 보인다 (상세 제목 ${JSON.stringify(detailTitle)})`);
             pressChecked = true;
           }
         }
