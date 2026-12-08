@@ -14,5 +14,6 @@ export function handlerForPath(path) {
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
   if (p === '/api/youtube/oembed') return 'youtube';
+  if (p === '/api/scout/draft') return 'scout';
  return 'storage';
 }

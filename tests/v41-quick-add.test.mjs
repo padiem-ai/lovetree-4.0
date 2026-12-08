@@ -130,7 +130,7 @@ test('안내 문구는 계약 그대로다(로컬1 INBOX_SUBJECT와 같은 어�
   assert.equal(DROP_READONLY_NOTICE, '서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.');
 });
 
-// #343 상태별 표시 규칙: 카드가 무엇을 그릴지·꼬리표·안내 줄 문구는 순수 함수가 정하고 표로 고정한다.
+// #343 상태별 표시 규칙: 카드가 무엇을 그릴지·태그·안내 줄 문구는 순수 함수가 정하고 표로 고정한다.
 test('previewState: 빈 값·지원 주소·지원 안 함을 미리보기 카드 상태로 나눈다', () => {
   const table = [
     [{ status: 'empty', kind: 'none' }, 'empty'],
@@ -802,7 +802,8 @@ test('952/1001 최종 실행: 쉬운 추가 뒤 자동 제목 보정 — 같은 
 });
 
 
-test('#823 순수 스카우트: 가수 태그 트리를 최근 트리보다 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+test('#823 순수 스카우트: 가장 최근에 담은 트리를 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+  // #2335: 미리 고르는 트리는 가장 최근에 순간을 담은 트리가 먼저다(옛 규칙은 같은 가수 우선이었다).
   const older={id:'artist-tree',title:'가수 트리',updatedAt:'2026-11-01T00:00:00Z',moments:[
     {id:'a1',title:'옛 노래 무대',createdAt:'2026-11-01T00:00:00Z',keywords:['가수:BTS','노래:Dynamite']},
     {id:'a2',title:'다른 곡 무대',createdAt:'2026-11-02T00:00:00Z',keywords:['가수:BTS','노래:Butter']},
@@ -814,8 +815,8 @@ test('#823 순수 스카우트: 가수 태그 트리를 최근 트리보다 먼�
   ]};
   const ideas=getScoutSuggestions({keywords:['가수:BTS','노래:Dynamite']},{trees:[newer,older]});
   assert.equal(ideas.firstLine,'','1단계에서는 AI 첫 문장 비움');
-  assert.deepEqual(ideas.treeCandidates.map(item=>item.treeId),['artist-tree','recent-tree']);
-  assert.equal(ideas.treeCandidates[0].reason,'같은 가수');
+  assert.deepEqual(ideas.treeCandidates.map(item=>item.treeId),['recent-tree','artist-tree']);
+  assert.equal(ideas.treeCandidates[0].reason,'최근에 담은 트리');
   assert.deepEqual(ideas.connectCandidates.map(item=>item.momentId),['a4','a1','a3']);
   assert.deepEqual(ideas.connectCandidates.map(item=>item.reason),['같은 노래','같은 노래','같은 가수']);
   assert.equal(getScoutSuggestions({keywords:['가수:없음']},{trees:[newer,older]}).treeCandidates[0].treeId,'recent-tree');
@@ -843,9 +844,9 @@ function scoutFixture(){
     startSeconds:70,endSeconds:85},'2026-11-01T00:00:00Z');
   artist.moments[0].keywords=['가수:BTS','노래:Dynamite'];
   artist=addMoment(artist,{...input,title:'이어 볼 무대',url:'https://youtu.be/other234567',date:'2026-11-21'},
-    artist.moments[0].id,'2026-11-02T00:00:00Z');
+    artist.moments[0].id,'2026-12-02T00:00:00Z');
   artist.moments[1].keywords=['가수:BTS','노래:Dynamite'];
-  artist.updatedAt='2026-11-03T00:00:00Z';
+  artist.updatedAt='2026-12-02T00:00:00Z';
   const recent=createTree({...input,subject:'NewJeans',title:'다른 가수',url:'https://youtu.be/another00001'},
     '2026-12-01T00:00:00Z');
   recent.moments[0].keywords=['가수:NewJeans','노래:Super Shy'];
@@ -904,6 +905,7 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
     assert.match(await page.locator('#scout-tags').inputValue(),/가수:BTS/);
     assert.match(await page.locator('#scout-tags').inputValue(),/노래:Dynamite/);
     assert.equal(await page.locator('#scout-first-line').isHidden(),true);
+    // #823 후속: 미리 고른 트리는 담은 시각 기준이라 겹치는 BTS 영상이 든 트리가 먼저 골라지고 안내가 보인다.
     assert.equal(await page.locator('#scout-duplicate').isVisible(),true);
     assert.match(await page.locator('#scout-tree option').first().textContent(),/BTS/);
     assert.match(await page.locator('#scout-connect option').nth(1).textContent(),/같은 노래/);
@@ -942,6 +944,53 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
       '서버로 보내는 정상 본문에도 수정한 순간이 있다');
     assert.deepEqual(errors,[]);
   });
+});
+
+// #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).
+const REQUIRE823 = process.env.LT_823_REQUIRE === '1';
+test('#823 트리 칸은 처음 열 때 스크롤 없이 보인다(390·1440 밤·정원)', {skip:skip952||(REQUIRE823?undefined:'LT_823_REQUIRE=1 에서만 실행'),timeout:240000},async()=>{
+  for(const [width,height] of [[390,844],[1440,900]]){
+    for(const theme of ['night','garden']){
+      await withScoutBrowser({width,height,theme},async({page,state,errors})=>{
+        await openScoutForTest(page);
+        const boxes=await page.evaluate(()=>{
+          const panel=document.getElementById('scout-panel');
+          const scroller=panel.querySelector('.scout-scroll');
+          const footer=panel.querySelector('.scout-actions');
+          const rectOf=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height};};
+          const scrollRect=scroller.getBoundingClientRect();
+          const footerRect=footer.getBoundingClientRect();
+          const all={};
+          for(const sel of ['#scout-url','#scout-title-input','#scout-tags','#scout-start','#scout-end','#scout-emotion','#scout-date','#scout-tree','#scout-connect','#scout-note']){
+            const el=document.querySelector(sel);
+            const label=el?.closest('label');
+            all[sel]=label?rectOf(label):(el?rectOf(el):null);
+          }
+          // 스크롤 끝에서 마지막 칸이 고정 줄에 가리지 않는지
+          scroller.scrollTop=scroller.scrollHeight;
+          const noteEnd=rectOf(document.querySelector('#scout-note').closest('label'));
+          const scrollEndTop=scroller.getBoundingClientRect().top;
+          scroller.scrollTop=0;
+          const treeBox=all['#scout-tree'];
+          return {
+            scrollTop:scrollRect.top, scrollBottom:scrollRect.bottom,
+            footerTop:footerRect.top, footerBottom:footerRect.bottom,
+            tree:treeBox, all, noteEnd, noteEndTop:scrollEndTop,
+            scrollerScrollTop:scroller.scrollTop,
+          };
+        });
+        const label=width+'×'+height+' '+theme;
+        assert.ok(boxes.tree.bottom<=boxes.footerTop+1, label+' 스크롤 0에서 트리 아래끝이 고정 줄 윗끝 아래에 있음: '+JSON.stringify(boxes.tree)+' footerTop='+boxes.footerTop);
+        assert.ok(boxes.tree.top>=boxes.scrollTop-1, label+' 트리 윗끝이 스크롤 영역 윗끝 아래에 있음: top='+boxes.tree.top+' scrollTop='+boxes.scrollTop);
+        assert.ok(boxes.noteEnd.bottom<=boxes.footerTop+1, label+' 스크롤 끝에서 마지막 칸이 고정 줄에 가리지 않음: '+JSON.stringify(boxes.noteEnd)+' footerTop='+boxes.footerTop);
+        assert.ok(boxes.all['#scout-tree'] && boxes.all['#scout-connect'], label+' 트리·연결 칸 상자 '+JSON.stringify({tree:boxes.all['#scout-tree'],connect:boxes.all['#scout-connect']}));
+        if(width===1440){
+          assert.ok(Math.abs(boxes.all['#scout-tree'].top-boxes.all['#scout-connect'].top)<=1, label+' 넓은 화면에서 트리·연결이 나란히 있음');
+        }
+        assert.deepEqual(errors,[]);
+      });
+    }
+  }
 });
 
 test('#823 초안 390×844·1440×900 밤·정원: 버튼 44px·겹침·잘림, 캡처', {skip:skip952||undefined},async()=>{

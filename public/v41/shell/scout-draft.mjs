@@ -9,7 +9,8 @@ function shortenedTitle(value) {
   return text || String(value || '').trim().slice(0, 80);
 }
 import {localDateOnly} from '../local-date.mjs';
-import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText} from '../scout-draft.mjs';
+import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
+import {fetchScoutAiDraft} from '../scout-ai-draft.mjs';
 
 export function createScoutDraft(deps){
   const $=deps.$;
@@ -25,6 +26,10 @@ export function createScoutDraft(deps){
   };
   let revision=0,metaTitle='',metaVideoId='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
+  // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
+  let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
+  let aiDraftStatus='unavailable';
+  let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
   function trees(){return deps.listTrees?.()||[]}
   function draft(){
@@ -52,7 +57,10 @@ export function createScoutDraft(deps){
         ?`${entry.name} · 같은 가수`:`${entry.name} · ${entry.reason}`;
       return option;
     }));
-    fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior:treeOptions[0].treeId;
+    // #2335: 미리 고른 트리는 scoutDefaultTreeId 규칙을 따른다(가장 최근에 담은 트리 우선). 사용자가 고른 트리는 유지한다.
+    const defaultTreeId=scoutDefaultTreeId(draft(),{trees:trees()});
+    fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior
+      :(treeOptions.some(item=>item.treeId===defaultTreeId)?defaultTreeId:treeOptions[0].treeId);
 
     connections=answer.connectCandidates;
     // An explicit choice survives a later title edit, provided the moment still exists.
@@ -85,6 +93,99 @@ export function createScoutDraft(deps){
     paintSuggestions();
   }
 
+  // #2335: AI 초안 적용 — 사용자가 고친 칸(touched)은 덮지 않는다. 새 태그는 따로 보이고 눌러야 붙는다.
+  function applyAiDraft(answer){
+    aiDraft=answer;
+    aiDraftStatus=answer.status||'unavailable';
+    const row=$('scout-ai-row'),statusEl=$('scout-ai-status'),tagsEl=$('scout-ai-tags'),emotionsEl=$('scout-ai-emotions');
+    const newWrap=$('scout-new-tags-wrap'),newEl=$('scout-new-tags');
+    const notice=$('scout-ai-notice');
+    if(!row)return;
+    if(answer.status==='unavailable'||answer.status==='timeout'){
+      row.hidden=true;
+      if(statusEl)statusEl.textContent='';
+      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
+      return;
+    }
+    if(notice){notice.hidden=true;notice.textContent='';}
+    row.hidden=false;
+    if(statusEl)statusEl.textContent=answer.status==='partial'?'일부만 제안했어요. 직접 다듬어 담을 수 있어요.':'초안을 제안했어요. 확인해 주세요.';
+    if(answer.title&&!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle||fields.title.value===aiAutoTitle)){
+      fields.title.value=answer.title.slice(0,80);aiAutoTitle=fields.title.value;autoTitle=fields.title.value;
+    }
+    if(answer.tags?.length&&!touched.tags){
+      const joined=answer.tags.join('\n');
+      if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;
+      }
+    }
+    if(answer.emotions?.length&&!touched.emotion){
+      if(!fields.emotion.value||fields.emotion.value===aiAutoEmotion){
+        fields.emotion.value=answer.emotions[0];aiAutoEmotion=answer.emotions[0];
+      }
+    }
+    if(tagsEl){
+      // 제안이 없을 때는 줄 자체를 숨긴다 — 빈 줄이 높이를 차지하지 않는다.
+      tagsEl.hidden=!answer.tags?.length;
+      tagsEl.replaceChildren(...(answer.tags||[]).map(tag=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=tag;
+        b.addEventListener('click',()=>{
+          const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+        });
+        return b;
+      }));
+    }
+    if(emotionsEl){
+      emotionsEl.hidden=!answer.emotions?.length;
+      emotionsEl.replaceChildren(...(answer.emotions||[]).map(emotion=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=emotion;
+        b.addEventListener('click',()=>{fields.emotion.value=emotion;touched.emotion=true;aiAutoEmotion=emotion;});
+        return b;
+      }));
+    }
+    if(newWrap&&newEl){
+      const list=answer.new_tag_suggestions||[];
+      newWrap.hidden=!list.length;
+      newEl.replaceChildren(...list.map(tag=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=tag;
+        b.addEventListener('click',()=>{
+          const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+        });
+        return b;
+      }));
+    }
+    paintSuggestions();
+  }
+
+  async function readAiDraft(url,token){
+    const parsed=parseQuickUrl(url,describe);
+    if(parsed.status!=='ok'||parsed.kind!=='youtube')return;
+    const allTrees=trees();
+    const knownTags=[...new Set(allTrees.flatMap(t=>(t.moments||[]).flatMap(m=>Array.isArray(m.keywords)?m.keywords:[])))];
+    // 트리 이름은 창구에 넣지 않는다 — 영상 제목·채널·태그 후보만 보낸다.
+    const pending=fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees},fetchImpl);
+    let timeoutTimer=null;
+    const timedOut=new Promise(resolve=>{timeoutTimer=setTimeout(()=>resolve({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'timeout'}),8000);});
+    const answer=await Promise.race([pending,timedOut]);
+    clearTimeout(timeoutTimer);
+    if(token!==revision||!$('scout-panel')?.open)return;
+    if(answer.status==='timeout'){
+      aiDraftStatus='timeout';
+      const notice=$('scout-ai-notice');
+      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
+      const row=$('scout-ai-row');if(row)row.hidden=true;
+      // 늦게 온 답은 아직 손대지 않은 칸만 채운다(같은 규칙으로 다시 적용).
+      pending.then(late=>{
+        if(token!==revision||!$('scout-panel')?.open)return;
+        if(late.status==='ok'||late.status==='partial')applyAiDraft(late);
+      }).catch(()=>{});
+      return;
+    }
+    applyAiDraft(answer);
+  }
+
   async function readVideoTitle(url,token){
     const parsed=parseQuickUrl(url,describe);
     if(parsed.status!=='ok'||parsed.kind!=='youtube'||!parsed.videoId)return;
@@ -95,12 +196,13 @@ export function createScoutDraft(deps){
     finally{clearTimeout(timer);}
     if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url||!metadata?.title)return;
     metaTitle=metadata.title;metaVideoId=parsed.videoId;
-    if(!fields.title.value.trim()||fields.title.value===autoTitle){
+    if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
       // #2323: 자동 제목은 저장 제한(80자) 안으로 …를 붙여 자른다 — 긴 제목도 저장되게 한다.
       fields.title.value=shortenedTitle(metadata.title);
       autoTitle=fields.title.value;
       refreshTagsIfAutomatic();
     }
+    void readAiDraft(url,token);
   }
 
   function open({url,titleHint=''}={}){
@@ -111,6 +213,9 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
     const token=++revision;
     metaTitle='';metaVideoId='';
+    aiDraft=null;aiDraftStatus='unavailable';touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
+    const aiRow=$('scout-ai-row');if(aiRow)aiRow.hidden=true;
+    const aiNotice=$('scout-ai-notice');if(aiNotice){aiNotice.hidden=true;aiNotice.textContent='';}
     fields.url.value=parsed.value;fields.title.value=titleHint||'';
     autoTitle=fields.title.value;autoTags=scoutTagCandidates(autoTitle,trees()).join('\n');
     fields.tags.value=autoTags;
@@ -172,6 +277,14 @@ export function createScoutDraft(deps){
       relation:picked&&fields.mode.value==='next'?picked.reason:'',
       ...(parsed.videoId===metaVideoId&&metaTitle?{mediaMetadata:{title:metaTitle}}:{})
     };
+    // #823 후속: 초안 상태에서 사용자가 고친 칸 이름과 초안 상태 — 글 내용은 넣지 않고 이름만 기록한다.
+    const editedFields=[];
+    if(touched.title)editedFields.push('title');
+    if(touched.tags)editedFields.push('tags');
+    if(touched.emotion)editedFields.push('emotion');
+    if(touched.tree===true||treeChosenByUser)editedFields.push('tree');
+    const draftStatus=['ok','partial','unavailable','timeout'].includes(aiDraftStatus)?aiDraftStatus:'unavailable';
+    const draftRecord={editedFields,draftStatus};
     try {
       // Validate the complete draft before any member write.
       validateMomentInput(raw);
@@ -191,6 +304,8 @@ export function createScoutDraft(deps){
           if(tagResult?.ok!==true)throw new Error('순간은 담았지만 태그를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
         }
       }finally{deps.holdPanel?.('scout-panel',false);}
+      // #823 후속: 고친 칸 이름과 초안 상태를 순간 메타에 남긴다(본문과 별도 칸). 실패하면 무시한다.
+      try{deps.recordScoutDraft?.({treeId:result.treeId,momentId:result.momentId,...draftRecord});}catch{/* 기록 실패는 저장을 막지 않는다 */}
       ++revision;
       deps.requestClose?.('scout-panel');
       deps.notify?.('확인한 내용으로 담았어요.');
@@ -232,12 +347,14 @@ export function createScoutDraft(deps){
     }
     renderDuplicate();
   });
+  fields.title.addEventListener('input',()=>{if(fields.title.value!==autoTitle&&fields.title.value!==aiAutoTitle)touched.title=true;});
   fields.title.addEventListener('change',refreshTagsIfAutomatic);
-  fields.tags.addEventListener('input',()=>paintSuggestions());
+  fields.tags.addEventListener('input',()=>{if(fields.tags.value!==autoTags&&fields.tags.value!==aiAutoTags)touched.tags=true;paintSuggestions();});
+  fields.emotion.addEventListener('change',()=>{touched.emotion=true;});
   fields.start.addEventListener('input',renderDuplicate);
   fields.end.addEventListener('input',renderDuplicate);
   fields.tree.addEventListener('change',()=>{
-    treeChosenByUser=true;
+    treeChosenByUser=true;touched.tree=true;
     const selected=connections.find(entry=>connectionId(entry)===fields.connect.value);
     if(selected&&selected.treeId!==fields.tree.value)fields.connect.value='';
     $('scout-connection-mode-row').hidden=!fields.connect.value;
