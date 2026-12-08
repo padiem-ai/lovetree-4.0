@@ -417,7 +417,7 @@ test('#951 ③④ 점 자리 썸네일(있음·깨짐·없음) + 이름표 말�
         await button.click();
       };
       await clickView('#viewConc');
-      assert.equal(await frame.evaluate(() => window.__lt.state.view), 'tag', `${width}: [묶음]을 누르면 꼬리표 묶음 보기`);
+      assert.equal(await frame.evaluate(() => window.__lt.state.view), 'tag', `${width}: [묶음]을 누르면 태그 묶음 보기`);
       await clickView('#viewNet');
       assert.equal(await frame.evaluate(() => window.__lt.state.view), 'network', `${width}: [이어진 길]을 누르면 그물 보기`);
       await context.close();
@@ -1142,7 +1142,7 @@ test('#1365 map 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip,
 
 // #1939 3: 꼬리표 없음 안내 카드는 밤·정원 모두 글자 4.5:1 이상이고, 단추는 44px 이상 알약(첫 화면 주 단추와 같은 값)이다.
 // 예전에는 흰 바탕(92%)을 박아 두어 밤 테마(밝은 제목 글자)에서 제목이 1.01:1로 안 보였고, 단추는 꾸밈 없는 회색 네모(166×25)였다.
-test('#1939 3 꼬리표 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·종이 × 1440·390 글자 4.5:1 이상, 단추 44px 알약', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#1939 3 태그 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·종이 × 1440·390 글자 4.5:1 이상, 단추 44px 알약', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;

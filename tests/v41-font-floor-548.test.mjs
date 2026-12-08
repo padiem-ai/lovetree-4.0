@@ -269,7 +269,7 @@ const bigEnough = (rows, pick, name) => {
   return found.filter((row) => row.hitW < 44 || row.hitH < 44).map((row) => `${name} ${row.hitW}×${row.hitH} (보이는 ${row.visW}×${row.visH}) ${row.text}`);
 };
 
-test('#1941 휴대폰 누름 영역 44×44px: 꼬리표 정리·감상 정보 판·아이디 입력·정리 창 체크 칸·선반 회전·트리 카드 둘레', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+test('#1941 휴대폰 누름 영역 44×44px: 태그 정리·감상 정보 판·아이디 입력·정리 창 체크 칸·선반 회전·트리 카드 둘레', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -285,11 +285,11 @@ test('#1941 휴대폰 누름 영역 44×44px: 꼬리표 정리·감상 정보 �
       await session.page.locator('[data-tree-action="tags"]').first().click();
       await session.page.waitForSelector('.tag-manage-row', { timeout: 10000 });
       let rows = await scanHits(session.page);
-      short.push(...bigEnough(rows, (r) => r.text === '이름 바꾸기', '꼬리표 정리 이름 바꾸기'), ...bigEnough(rows, (r) => r.text === '합치기', '꼬리표 정리 합치기'));
+      short.push(...bigEnough(rows, (r) => r.text === '이름 바꾸기', '태그 정리 이름 바꾸기'), ...bigEnough(rows, (r) => r.text === '합치기', '태그 정리 합치기'));
       await session.page.getByRole('button', { name: '이름 바꾸기' }).first().click();
       await session.page.waitForTimeout(300);
       rows = await scanHits(session.page);
-      short.push(...bigEnough(rows, (r) => r.sel.startsWith('input') && r.text === '새 꼬리표 이름', '꼬리표 이름 입력'), ...bigEnough(rows, (r) => r.text === '바꾸기', '꼬리표 바꾸기'), ...bigEnough(rows, (r) => r.text === '취소', '꼬리표 취소'));
+      short.push(...bigEnough(rows, (r) => r.sel.startsWith('input') && r.text === '새 태그 이름', '태그 이름 입력'), ...bigEnough(rows, (r) => r.text === '바꾸기', '태그 바꾸기'), ...bigEnough(rows, (r) => r.text === '취소', '태그 취소'));
     } finally { await session.ctx.close(); }
 
     // 서재 도구 줄 '선반|회전': 두 칸이 각각 44px 이상이고, 도구 줄은 한 줄(48px)을 넘지 않는다.

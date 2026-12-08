@@ -67,7 +67,7 @@ test('#1922 11 서버는 파일 이름에서 경로를 걷어 낸다', async () 
 });
 
 // 20번: 꼬리표 제안 정규식의 깨진 글자 자리에서도 낭말을 제대로 고른다.
-test('#1922 20 꼬리표 제안이 대문자 낭말과 무대 곡명을 제대로 가른다', () => {
+test('#1922 20 태그 제안이 대문자 낭말과 무대 곡명을 제대로 가른다', () => {
   const lone = suggestTagsFromTitle('DON’T').proposals.filter((p) => p.kindId === 'artist');
   assert.deepEqual(lone, [], '홀로 선 대문자 낭말을 가수로 권한다');
   const stage = suggestTagsFromTitle('BTS (방탄소년단) DON’T @ M COUNTDOWN').proposals;
@@ -76,13 +76,13 @@ test('#1922 20 꼬리표 제안이 대문자 낭말과 무대 곡명을 제대�
 });
 
 // 38번: 값이 같아도 종류가 다르면 다른 꼬리표다 — 붙이면 둘 다 남는다.
-test('#1922 38 종류가 다른 같은 값 꼬리표를 따로 다룬다', () => {
+test('#1922 38 종류가 다른 같은 값 태그를 따로 다룬다', () => {
   const both = toggledKeywords(['가수:제니'], '멤버:제니');
-  assert.deepEqual(both, ['가수:제니', '멤버:제니'], '붙이자 기존 꼬리표가 사라졌다');
+  assert.deepEqual(both, ['가수:제니', '멤버:제니'], '붙이자 기존 태그가 사라졌다');
   // 같은 종류의 같은 값은 예전처럼 눌러서 뺀다.
   assert.deepEqual(toggledKeywords(['가수:제니', '멤버:제니'], '가수:제니'), ['멤버:제니']);
   // 정리 창도 종류별로 다른 줄로 묶는다.
   const groups = tagInventory({moments: [{id: 'a', keywords: ['가수:제니', '멤버:제니']}]});
-  assert.equal(groups.length, 2, '서로 다른 꼬리표가 한 줄로 묶였다');
+  assert.equal(groups.length, 2, '서로 다른 태그가 한 줄로 묶였다');
   assert.deepEqual(groups.map((g) => g.kindId).sort(), ['artist', 'member']);
 });

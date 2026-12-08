@@ -172,7 +172,7 @@ test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 �
           const overlap = (a, b) => { if (!b || b.height <= 0) return 0; return ok(Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))); };
           return { items, r, panel, recentOverlap: overlap(r, rr) };
         });
-        assert.deepEqual(menu.items, ['이름·표지 바꾸기', '꼬리표 정리', '순간 정리(5)'], `${width}: 메뉴 항목은 정확히 셋이다`);
+        assert.deepEqual(menu.items, ['이름·표지 바꾸기', '태그 정리', '순간 정리(5)'], `${width}: 메뉴 항목은 정확히 셋이다`);
         assert.ok(!menu.items.some(t => t.includes('공유')), `${width}: 메뉴에 공유가 없다`);
         assert.ok(menu.r.left >= menu.panel.left - 0.5 && menu.r.right <= menu.panel.right + 0.5 && menu.r.top >= menu.panel.top - 0.5 && menu.r.bottom <= menu.panel.bottom + 0.5, `${width}: 메뉴가 서재 판 안에 있다 (${JSON.stringify(menu.r)} vs ${JSON.stringify(menu.panel)})`);
         assert.equal(menu.recentOverlap, 0, `${width}: 메뉴가 최근 순간 칸을 덮지 않는다`);

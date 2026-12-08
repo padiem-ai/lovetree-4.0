@@ -509,6 +509,17 @@ export function normalizeEmotion(value) {
   const custom = typeof value === 'string' ? value.trim() : '';
   return custom && custom.length <= 12 && !/[\u0000-\u001f]/.test(custom) ? custom : '설렘';
 }
+// #823 후속: 스카우트 초안 기록 — 사용자가 고친 칸 이름과 초안 상태만 남긴다(글 내용은 넣지 않는다).
+const SCOUT_DRAFT_FIELDS = ['title', 'tags', 'emotion', 'tree'];
+const SCOUT_DRAFT_STATUSES = ['ok', 'partial', 'unavailable', 'timeout'];
+export function normalizeScoutDraftRecord(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const editedFields = Array.isArray(value.editedFields)
+    ? [...new Set(value.editedFields.filter((name) => SCOUT_DRAFT_FIELDS.includes(name)))]
+    : [];
+  const draftStatus = SCOUT_DRAFT_STATUSES.includes(value.draftStatus) ? value.draftStatus : 'unavailable';
+  return { editedFields, draftStatus };
+}
 export function validateMomentInput(input) {
   const note = optionalText(input.note, '마음 한마디', 500);
   const url = safeUrl(input.url || '');
@@ -527,6 +538,8 @@ export function validateMomentInput(input) {
   const result = { title, note, emotion, date, relation, url, ...range };
   if (mediaMetadata) result.mediaMetadata = mediaMetadata;
   if (input.importedFrom === 'bookmark' || input.importedFrom === 'backup') result.importedFrom = input.importedFrom;
+  const scoutDraft = normalizeScoutDraftRecord(input.scoutDraft);
+  if (scoutDraft) result.scoutDraft = scoutDraft;
   return result;
 }
 // 기억 보드 배치(선택): 카드 위치·회전·핀/카드 모양·색·키워드. 없거나 형식이 틀리면 그 항목만 버린다.
@@ -594,6 +607,11 @@ export function editMoment(tree, id, input, clock = new Date().toISOString()) {
       else if (boardLayoutOf(input)[key]) edited[key] = boardLayoutOf(input)[key];
     }
     if (next.url !== m.url && !next.mediaMetadata) delete edited.mediaMetadata;
+    // #823 후속: 초안 기록은 넘겨준 때만 쓰고, 넘기지 않으면 고치기 저장으로 지우지 않는다.
+    if (Object.hasOwn(input, 'scoutDraft')) {
+      if (next.scoutDraft) edited.scoutDraft = next.scoutDraft;
+      else delete edited.scoutDraft;
+    }
     // #1922 6: 시작·끝을 비우고 저장하면 저장된 구간을 지운다(비운 값을 옛 값으로 되돌리지 않는다).
     for (const key of ['startSeconds', 'endSeconds']) {
       if (!Object.hasOwn(input, key)) continue;
@@ -1058,7 +1076,8 @@ export function validateState(value) {
         ...(m.public === false ? { public: false } : {}),
         ...(m.private === true ? { private: true } : {})
       };
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom, ...privacyMarks };
+      const scoutDraft = normalizeScoutDraftRecord(m.scoutDraft);
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom, ...(scoutDraft ? { scoutDraft } : {}), ...privacyMarks };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));

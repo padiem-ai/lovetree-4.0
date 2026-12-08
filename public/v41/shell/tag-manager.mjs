@@ -29,7 +29,7 @@ export function createTagManager(deps) {
 
   // 입구는 트리 ▾ 드롭다운의 '꼬리표 정리' 한 곳이다(기존 '정리' 옆).
   function open(opts = {}) {
-    if (getSource() !== 'server' || !writable()) { notify('내 기록을 불러온 뒤 꼬리표를 정리할 수 있어요.'); return false; }
+    if (getSource() !== 'server' || !writable()) { notify('내 기록을 불러온 뒤 태그를 정리할 수 있어요.'); return false; }
     const current = tree();
     if (!current) { notify('트리를 먼저 불러와 주세요.'); return false; }
     treeId = current.id;
@@ -45,14 +45,14 @@ export function createTagManager(deps) {
     if (!current || current.id !== treeId) return;
     const groups = tagInventory(current);
     $('tag-desc').textContent = groups.length
-      ? `이 트리에서 쓴 꼬리표 ${groups.length}종이에요. 이름을 바꾸면 모든 순간에 반영돼요.`
-      : '아래에서 제목으로 꼬리표를 제안받아 붙일 수 있어요.';
+      ? `이 트리에서 쓴 태그 ${groups.length}종이에요. 이름을 바꾸면 모든 순간에 반영돼요.`
+      : '아래에서 제목으로 태그를 제안받아 붙일 수 있어요.';
     const host = $('tag-list');
     host.replaceChildren();
     if (!groups.length) {
       const empty = document.createElement('p');
       empty.className = 'tag-suggest-empty';
-      empty.textContent = '아직 꼬리표가 없어요.';
+      empty.textContent = '아직 태그가 없어요.';
       host.append(empty);
     }
     for (const g of groups) {
@@ -94,7 +94,7 @@ export function createTagManager(deps) {
     const input = document.createElement('input');
     input.value = g.value;
     input.maxLength = 24;
-    input.setAttribute('aria-label', '새 꼬리표 이름');
+    input.setAttribute('aria-label', '새 태그 이름');
     const ok = document.createElement('button');
     ok.type = 'button';
     ok.textContent = '바꾸기';
@@ -105,7 +105,7 @@ export function createTagManager(deps) {
     const apply = () => {
       const result = renamedMoments(tree, g, input.value);
       if (result.error) { fail(result.error === 'long' ? TOO_LONG_TEXT : result.error === 'same' ? '같은 이름이에요.' : '값을 적어 주세요.'); return; }
-      const saved = saveMoments({ treeId, moments: result.moments, notice: '꼬리표 이름을 바꿨어요. 모든 순간에 반영했어요.' });
+      const saved = saveMoments({ treeId, moments: result.moments, notice: '태그 이름을 바꿨어요. 모든 순간에 반영했어요.' });
       if (!saved.ok) { fail(saved.error || '저장하지 못했어요.'); return; }
       editing = '';
       render();
@@ -121,9 +121,9 @@ export function createTagManager(deps) {
     const form = document.createElement('div');
     form.className = 'tag-manage-edit';
     const label = document.createElement('span');
-    label.textContent = '어떤 꼬리표로 합칠까요?';
+    label.textContent = '어떤 태그로 합칠까요?';
     const select = document.createElement('select');
-    select.setAttribute('aria-label', '합칠 꼬리표 고르기');
+    select.setAttribute('aria-label', '합칠 태그 고르기');
     for (const o of others) {
       const option = document.createElement('option');
       option.value = o.key;
@@ -140,8 +140,8 @@ export function createTagManager(deps) {
     ok.addEventListener('click', () => {
       const target = others.find((o) => o.key === select.value);
       const result = mergedMoments(tree, g, target);
-      if (result.error) { fail(result.error === 'same' ? '같은 꼬리표예요.' : '합칠 꼬리표를 골라 주세요.'); return; }
-      const saved = saveMoments({ treeId, moments: result.moments, notice: '두 꼬리표를 하나로 합쳤어요.' });
+      if (result.error) { fail(result.error === 'same' ? '같은 태그예요.' : '합칠 태그를 골라 주세요.'); return; }
+      const saved = saveMoments({ treeId, moments: result.moments, notice: '두 태그를 하나로 합쳤어요.' });
       if (!saved.ok) { fail(saved.error || '저장하지 못했어요.'); return; }
       merging = '';
       render();
@@ -162,7 +162,7 @@ export function createTagManager(deps) {
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.className = 'tag-suggest-empty';
-      empty.textContent = '제목에서 꼬리표로 쓸 만한 말을 찾지 못했어요. 순간 상세에서 직접 붙일 수 있어요.';
+      empty.textContent = '제목에서 태그로 쓸 만한 말을 찾지 못했어요. 순간 상세에서 직접 붙일 수 있어요.';
       host.append(empty);
       $('tag-suggest-save').hidden = true;
       return;
@@ -198,7 +198,7 @@ export function createTagManager(deps) {
       const cut = key.indexOf('\u0000');
       return { momentId: key.slice(0, cut), raw: key.slice(cut + 1) };
     });
-    const saved = saveMoments({ treeId, moments: momentsWithAddedTags(current, picks), notice: '확인한 꼬리표를 저장했어요.' });
+    const saved = saveMoments({ treeId, moments: momentsWithAddedTags(current, picks), notice: '확인한 태그를 저장했어요.' });
     if (!saved.ok) { fail(saved.error || '저장하지 못했어요.'); return; }
     picked = new Set();
     render();

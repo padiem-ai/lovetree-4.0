@@ -189,7 +189,7 @@ test('끌어다 놓기(#425 2번): 사진은 늘 자세한 추가로 가고, 주
   } finally { plain.restore(); }
 });
 
-test('미리보기: YouTube·Shorts는 썸네일+금테 꼬리표+제목, 링크는 꼬리표+제목, 지원 안 함은 같은 틀에 안내', () => {
+test('미리보기: YouTube·Shorts는 썸네일+금테 태그+제목, 링크는 태그+제목, 지원 안 함은 같은 틀에 안내', () => {
   const h = harness();
   try {
     h.els['quick-url'].value = URL_OK;
@@ -199,7 +199,7 @@ test('미리보기: YouTube·Shorts는 썸네일+금테 꼬리표+제목, 링크
     assert.equal(parts.media.children[0].tagName, 'img');
     assert.equal(parts.media.children[0].referrerPolicy, 'no-referrer');
     assert.equal(parts.media.children[0].src, 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg', '썸네일은 기존 describe 판정을 쓴다');
-    assert.equal(parts.tag.textContent, 'YOUTUBE', '금테 꼬리표');
+    assert.equal(parts.tag.textContent, 'YOUTUBE', '금테 태그');
     assert.equal(parts.title.textContent, FALLBACK_TITLE, 'oEmbed 전에는 저장 제목과 같은 기존 규칙');
     assert.equal(h.els['quick-submit'].disabled, false, '담을 수 있는 주소면 버튼이 눌린다');
     assert.equal(h.els['quick-paste'].textContent, QUICK_CLEAR_LABEL, '값이 생기면 알약은 지우기');
@@ -490,7 +490,7 @@ test('#739 담은 직후 제안 칩을 누르면 방금 담은 순간에 저장�
 //   예전에는 안내판이 담을 때의 (treeId, momentId)를 클로저로 계속 들고 가서
 //   옮겨진 순간에는 옛 트리로 저장(notfound — 칩만 붙고 꼬리표는 사라짐),
 //   지워진 순간에는 저장 자체가 어긋났고 칩은 성공한 모양으로 남았다(거짓 성공).
-test('하은2회차 ④: 안내판의 꼬리표는 지금 자리를 다시 찾아 저장한다 — 옮겨진 순간에도 잃지 않는다', async () => {
+test('하은2회차 ④: 안내판의 태그는 지금 자리를 다시 찾아 저장한다 — 옮겨진 순간에도 잃지 않는다', async () => {
   let trees = [
     { id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] },
     { id: 'tree-second', title: '두 번째 트리', moments: [] }
@@ -558,7 +558,7 @@ test('하은2회차 ④: 지워진 순간의 안내판에 붙이면 저장하지
 // ── 하은 2회차 손질 ②: '✓ 담았어요' 줄도 실패를 말해야 한다 ────────────────────────────────
 // 꼬리표 저장이 실패했는데 위 안내는 '✓ 담았어요'로 남아 고객에게 성공으로 보였다.
 // 실패를 알게 되면 그 줄을 '꼬리표를 붙이지 못했어요'로 바꾼다(창 안 안내·떠 있는 안내 두 모양 다).
-test('하은2회차 손질 ②: 꼬리표 저장이 실패하면 창 안 안내도 성공이라 말하지 않는다', async () => {
+test('하은2회차 손질 ②: 태그 저장이 실패하면 창 안 안내도 성공이라 말하지 않는다', async () => {
   let trees = [
     { id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] },
     { id: 'tree-second', title: '두 번째 트리', moments: [] }
@@ -578,11 +578,11 @@ test('하은2회차 손질 ②: 꼬리표 저장이 실패하면 창 안 안내�
     assert.match(h.els['quick-notice'].textContent, /담았어요/, '담기 직후에는 성공 안내다');
     trees = [{ id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] }, { id: 'tree-second', title: '두 번째 트리', moments: [] }];
     chipClick('가수:ILLIT'); // 지워진 순간 → 실패
-    assert.equal(h.els['quick-notice'].textContent, '꼬리표를 붙이지 못했어요', '성공 안내는 실패를 덮지 않는다');
+    assert.equal(h.els['quick-notice'].textContent, '태그를 붙이지 못했어요', '성공 안내는 실패를 덮지 않는다');
   } finally { h.restore(); }
 });
 
-test('하은2회차 손질 ②: 떠 있는 안내에서도 꼬리표 실패는 성공 안내를 덮는다', async () => {
+test('하은2회차 손질 ②: 떠 있는 안내에서도 태그 실패는 성공 안내를 덮는다', async () => {
   let trees = [
     { id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] },
     { id: 'tree-second', title: '두 번째 트리', moments: [] }
@@ -602,7 +602,7 @@ test('하은2회차 손질 ②: 떠 있는 안내에서도 꼬리표 실패는 �
     assert.match(h.els['quick-saved-text'].textContent, /담았어요/, '담기 직후에는 어디에 담았는지 알려 준다');
     trees = [{ id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] }, { id: 'tree-second', title: '두 번째 트리', moments: [] }];
     chipClick('가수:ILLIT');
-    assert.equal(h.els['quick-saved-text'].textContent, '꼬리표를 붙이지 못했어요', '떠 있는 안내도 성공이라 말하지 않는다');
+    assert.equal(h.els['quick-saved-text'].textContent, '태그를 붙이지 못했어요', '떠 있는 안내도 성공이라 말하지 않는다');
   } finally { h.restore(); }
 });
 

@@ -60,7 +60,7 @@ test('격리 PostgreSQL 공개 조회 후보 400장도 질의 상한을 지키�
   const warm=await f.measure(()=>handle(paths.stats));
   assert.equal(cold.queries,2);assert.equal(warm.queries,0);
   assertSameResponse(cold.response,warm.response,'공개 집계 캐시');
-  t.diagnostic('둘러보기 240장 4회, 순간·꼬리표 400장 각각 4회, 집계 2회, 캐시 0회 (#2351 숨김 조회 포함)');
+  t.diagnostic('둘러보기 240장 4회, 순간·태그 400장 각각 4회, 집계 2회, 캐시 0회 (#2351 숨김 조회 포함)');
  }finally{await cleanup(pool,[productId]);await pool.end();}
 });
 

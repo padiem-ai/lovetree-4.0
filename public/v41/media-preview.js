@@ -404,7 +404,7 @@ function paintSequenceDetails(overlay,m,details){
  }
  meta.replaceChildren(line,source);meta.hidden=false;
  if(!['youtube','video'].includes(m.kind)){
-  const extra=[(details.keywords||[]).length?'꼬리표: '+details.keywords.map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
+  const extra=[(details.keywords||[]).length?'태그: '+details.keywords.map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
   if(extra.length){const p=document.createElement('p');p.className='lt-lightbox-extra';p.textContent=extra.join(' · ');meta.append(p);}
  }
  for(const [cls,label,glyph] of [['prev','이전 순간','‹'],['next','다음 순간','›']]){
@@ -430,7 +430,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  if(sequence){
   paintSequenceDetails(overlay,m,details);
  }else if(details){
-  const rows=[details.head,details.source?'출처: '+details.source:'',details.url?'주소: '+details.url:'',(details.keywords||[]).length?'꼬리표: '+(details.keywords||[]).map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
+  const rows=[details.head,details.source?'출처: '+details.source:'',details.url?'주소: '+details.url:'',(details.keywords||[]).length?'태그: '+(details.keywords||[]).map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
   meta.textContent=rows.join('\n');meta.hidden=!rows.length;
  }
  document.body.append(overlay);

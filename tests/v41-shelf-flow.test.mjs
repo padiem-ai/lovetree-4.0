@@ -34,7 +34,7 @@ test('표지 색은 테마 변수를 순서대로 돌려 쓰고 이름은 표시
   assert.equal(treeTitleOf('그대로', null), '그대로');
 });
 
-test('책 설명·꼬리표·장 목록은 실제 기록에서 오고 note는 memo를 먼저 쓴다', () => {
+test('책 설명·태그·장 목록은 실제 기록에서 오고 note는 memo를 먼저 쓴다', () => {
   const book = shelfBook(tree(), 0, COVER_PALETTE, (v) => v);
   assert.equal(book.description, '좋아하는 대상 · 첫사랑');
   assert.deepEqual(book.tags, ['첫사랑']);
@@ -60,7 +60,7 @@ test('표지 아래 정보 줄은 "순간 N개 · 언제 담았는지" 하나다
   assert.equal(escapeShelf('<b>&"</b>'), '&lt;b&gt;&amp;&quot;&lt;/b&gt;');
 });
 
-test('검색은 이름·설명·꼬리표·장 제목을 보고 앞뒤 공백은 무시한다', () => {
+test('검색은 이름·설명·태그·장 제목을 보고 앞뒤 공백은 무시한다', () => {
   const books = buildShelf([tree(), tree({ id: 'tree2', title: '바다', subject: '여름', moments: [moment('s1', { title: '파도' })] })], COVER_PALETTE, (v) => v);
   const titles = (filter, query) => filterShelf(books, filter, query).map((b) => b.name);
   assert.deepEqual(titles('all', ''), ['첫사랑, 나의 순간들', '바다']);
@@ -732,7 +732,7 @@ test('#1839 내 순간 찾기 규칙 — 네 곳을 찾고, 띄어쓰기·대소
   // 제목·메모·꼬리표·영상 제목 네 곳을 모두 찾는다.
   assert.deepEqual(searchMyMoments(trees, '아이유').map((item) => item.momentId), ['a', 'c', 'b'], '제목 > 영상 제목 > 메모');
   assert.deepEqual(searchMyMoments(trees, '목소리').map((item) => item.momentId), ['b'], '마음 한마디(메모)');
-  assert.deepEqual(searchMyMoments(trees, '가수').map((item) => item.momentId), ['d'], '꼬리표 종류');
+  assert.deepEqual(searchMyMoments(trees, '가수').map((item) => item.momentId), ['d'], '태그 종류');
   assert.deepEqual(searchMyMoments(trees, '아이유 콘서트').map((item) => item.momentId), ['c'], '영상 제목');
   // 대소문자·띄어쓰기 무시.
   assert.deepEqual(searchMyMoments(trees, 'iu').map((item) => item.momentId), ['d']);
