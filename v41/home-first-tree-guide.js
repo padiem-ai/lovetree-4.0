@@ -44,6 +44,19 @@ const STYLE = `
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-later button{background:#fff7f0;color:#3b2832;border-color:#986476}
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-later button:hover,
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-later button:focus-visible{background:#f4e6e5}
+  .lt-first-tree-guide .lt-first-tree-foot{display:block}
+  /* 넓은 화면(781px 이상)에서만 컴팩트: 세 줄을 가로로 놓고(설명 줄은 숨김) 소개와 '나중에'를 한 줄에 둔다.
+     1440×900 첫 화면에서 카드 전체가 화면 안에 들어오게 하기 위함이다. 390 폭은 이 규칙을 받지 않는다.
+     누름 영역 44px·글자 13px·기존 토큰은 그대로다. */
+  @media(min-width:781px){
+    .lt-first-tree-guide{padding:10px 14px 8px;margin-top:12px}
+    .lt-first-tree-guide .lt-first-tree-rows{grid-template-columns:repeat(3,1fr);gap:2px;margin-top:4px}
+    .lt-first-tree-guide .lt-first-tree-row{justify-content:center;text-align:center;padding:6px 4px}
+    .lt-first-tree-guide .lt-first-tree-row .lt-first-tree-note{display:none}
+    .lt-first-tree-guide .lt-first-tree-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+    .lt-first-tree-guide .lt-first-tree-discover{margin-top:0;flex:1 1 auto}
+    .lt-first-tree-guide .lt-first-tree-later{margin-top:0;flex:0 0 auto}
+  }
 `;
 
 // 카드 한 장을 중심 무리(.actions) 아래에 붙인다. 이미 있으면 지우고 다시 그리지 않는다.
@@ -148,7 +161,12 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     });
     laterWrap.append(later);
 
-    guide.append(title, rows, discover, laterWrap);
+    // 소개 문장과 '나중에'는 한 묶음(footer)이다 — 좁은 화면에서는 위아래로, 넓은 화면에서는 한 줄로 놓는다.
+    const foot = document.createElement('div');
+    foot.className = 'lt-first-tree-foot';
+    foot.append(discover, laterWrap);
+
+    guide.append(title, rows, foot);
     return guide;
   }
 

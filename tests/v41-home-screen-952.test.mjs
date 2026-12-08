@@ -3612,6 +3612,17 @@ test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보
         // 누름 영역 44px 이상.
         const boxes = await card.locator('button').evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
         for (const b of boxes) assert.ok(b.h >= 44 && b.w >= 44, tag + ': 누름 영역 ' + JSON.stringify(b));
+        // 1440은 컴팩트: 세 줄 가로 배치, '나중에' 아래쪽 좌표가 화면 높이(900) 안.
+        // 390은 그대로: 세 줄 세로 배치, 설명 줄 보임.
+        const gridCols = await card.locator('.lt-first-tree-rows').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        if (width === 1440) {
+          assert.equal(gridCols, 3, tag + ': 1440은 세 줄 가로 배치');
+          const laterBox = await card.getByRole('button', { name: '나중에' }).boundingBox();
+          assert.ok(laterBox && laterBox.y + laterBox.height <= 900, tag + ': 나중에 단추 아래쪽이 첫 화면 안 ' + JSON.stringify(laterBox));
+        } else {
+          assert.equal(gridCols, 1, tag + ': 390은 세 줄 세로 배치 그대로');
+          assert.equal(await card.locator('.lt-first-tree-note').first().isVisible(), true, tag + ': 390은 설명 줄이 보인다');
+        }
         const overlap = await h.page.evaluate(() => {
           const f = document.getElementById('view'), sr = f?.contentDocument?.querySelector('#orbit')?.shadowRoot, fr = f.getBoundingClientRect();
           const boxesOf = sel => [...(sr?.querySelectorAll(sel) || [])].filter(e => e.getClientRects().length).map(e => { const b = e.getBoundingClientRect(); return { l: b.left + fr.left, t: b.top + fr.top, r: b.right + fr.left, b: b.bottom + fr.top }; });
