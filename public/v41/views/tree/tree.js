@@ -29,12 +29,9 @@ const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:
 // 화면 근처 카드만 DOM에 둔다. 있는 카드 노드는 순간 id별로 보관한다(tree-window.mjs).
 const cardStore = new Map();
 let lastView = null;
-// #1903 첫 보기(대표 결정 2026-12-03): 순간 30개 이하는 트리 전체를 한 화면에 맞춘다. 31개부터는 최근 순간 쪽에서 열고
-// '전체 보기'(도구 줄 #goFit)를 누르면 전체를 맞춘다. 사용자가 옮기거나 확대한 보기는 트리마다 기억해 다음에 먼저 쓴다(#2004 보드와 같은 방식).
-const FIRST_VIEW_FIT_MAX = 30;
-const RECENT_CARDS = 12;
+// #2237 첫 보기: 트리를 열면 크기와 관계없이 나무 전체를 한 화면에 맞춘다(작은 나무는 최대 2배까지 키워 화면을 채운다).
+// 도구 줄 #goFit(⤢ 맞춤)을 누르면 언제나 이 맞춤 자리로 돌아온다. 사용자가 옮기거나 확대한 보기는 트리마다 기억해 다음에 먼저 쓴다(#2004 보드와 같은 방식).
 const TREE_VIEW_KEY = 'lt41.treeView';
-let momentOrder = new Map();
 
 /* #1295 뒤로 가기: 순간 열기·상세는 기록하고, 접기·뿌리로·전체·확대·축소는 기록하지 않는다.
    기록하지 않는 동작은 같은 자리에서 여러 번 눌러도 기록이 쌓이지 않게 pushState를 쓰지 않는다. */
@@ -79,7 +76,6 @@ function restoreTree(st) {
   if (v) { state.scale = v.scale; state.tx = v.tx; state.ty = v.ty; state.mode = v.mode || 'free'; }
   if (state.mode === 'fit') fitAll(false);
   else if (state.mode === 'root') toRoot(false);
-  else if (state.mode === 'recent') toRecent(false);
   else applyNow();
   const shellMoment = st.lt41TreeShellMoment || state.pick || data.get?.();
   if (shellMoment) data.select?.(shellMoment, { noHistory: true });
@@ -339,43 +335,12 @@ function insets() {
 function fitAll(animate) {
   const b = state.layout.bounds, pad = insets();
   const w = view.w, h = view.h, below = 30;
-  const scale = clamp(Math.min((w - pad.side * 2) / b.width, (h - pad.top - pad.bottom) / (b.height + below)), 0.04, 1);
+  // #2237: 맞춤은 나무를 화면에 꽉 차게 한다 — 작은 나무도 2배까지 키워 폭이나 높이의 85% 이상을 쓴다(최소 0.04는 #1903과 같다).
+  const scale = clamp(Math.min((w - pad.side * 2) / b.width, (h - pad.top - pad.bottom) / (b.height + below)), 0.04, 2);
   state.scale = scale;
   state.tx = w / 2 - (b.minX + b.maxX) / 2 * scale;
   state.ty = pad.top + (h - pad.top - pad.bottom) / 2 - (b.minY + b.maxY + below) / 2 * scale;
   state.mode = 'fit';
-  if (animate) glide();
-  applyNow();
-}
-// 최근에 남긴 순간 카드(남긴 시각, 같으면 기록 순서). 접힌 묶음 안의 순간은 화면에 없으므로 빼고 고른다.
-function recentCards() {
-  const stamp = c => String(c.moment?.createdAt || c.moment?.date || '');
-  return state.layout.cards.filter(c => c.kind === 'moment')
-    .sort((a, b) => (stamp(a) === stamp(b) ? (momentOrder.get(b.id) ?? 0) - (momentOrder.get(a.id) ?? 0) : stamp(a) < stamp(b) ? 1 : -1))
-    .slice(0, RECENT_CARDS);
-}
-// 가장 작은 순간 카드도 누를 수 있는 크기(44px, #1525)가 되는 배율.
-const readableScale = () => Math.min(1, (TAP_TARGET + 0.5) / Math.min(...[state.sizes.card, state.sizes.noteCard].map(size => Math.min(size[0], size[1]))));
-function toRecent(animate) {
-  const recent = recentCards();
-  if (!recent.length) return fitAll(animate);
-  const pad = insets(), w = view.w - pad.side * 2, h = view.h - pad.top - pad.bottom;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const c of recent) { minX = Math.min(minX, c.x); maxX = Math.max(maxX, c.x + c.w); minY = Math.min(minY, c.y); maxY = Math.max(maxY, c.y + c.h); }
-  const scale = clamp(Math.min(w / (maxX - minX), h / (maxY - minY)), readableScale(), 1);
-  // 최근 카드 묶음이 한 화면에 들면 묶음 가운데를, 아니면 가장 최근 카드를 가운데에 둔다.
-  const fits = (maxX - minX) * scale <= w && (maxY - minY) * scale <= h, newest = recent[0];
-  const cx = fits ? (minX + maxX) / 2 : newest.cx, cy = fits ? (minY + maxY) / 2 : newest.y + newest.h / 2;
-  state.scale = scale;
-  state.tx = view.w / 2 - cx * scale;
-  state.ty = pad.top + h / 2 - cy * scale;
-  // 트리 바깥의 빈 자리를 보이지 않게 당긴다 — 최근 순간은 대개 가지 끝(위쪽)이라 가운데에 두면 화면 위쪽이 비었다(390에서 절반).
-  // 당기는 만큼은 빈 자리보다 작으므로 가장 최근 카드는 화면 안에 남는다.
-  const b = state.layout.bounds;
-  const pull = (near, far, lo, hi) => (near > lo && far > hi ? -Math.min(near - lo, far - hi) : far < hi && near < lo ? Math.min(hi - far, lo - near) : 0);
-  state.ty += pull(b.minY * scale + state.ty, b.maxY * scale + state.ty, pad.top, view.h - pad.bottom);
-  state.tx += pull(b.minX * scale + state.tx, b.maxX * scale + state.tx, pad.side, view.w - pad.side);
-  state.mode = 'recent';
   if (animate) glide();
   applyNow();
 }
@@ -388,7 +353,7 @@ function savedView() {
   if (entry.mode === 'fit' || entry.mode === 'root') return { mode: entry.mode };
   return entry.mode === 'free' && [entry.cx, entry.cy, entry.z].every(Number.isFinite) && entry.z > 0 ? entry : null;
 }
-// 사용자가 바꾼 보기(옮기기·확대·축소·뿌리로·전체 보기)만 기억한다. 첫 보기 규칙이 정한 최근 순간 쪽 보기는 기억하지 않는다.
+// 사용자가 바꾼 보기(옮기기·확대·축소·뿌리로·맞춤)만 기억한다. 첫 보기 규칙이 정한 맞춤 보기는 기억하지 않는다.
 let rememberTimer = 0;
 function rememberView() {
   if (!data.treeId || !['free', 'fit', 'root'].includes(state.mode)) return;
@@ -405,7 +370,7 @@ function rememberView() {
   }, 250);
 }
 const cardsShown = (tx, ty, z) => state.layout.cards.some(c => c.x * z + tx < view.w && (c.x + c.w) * z + tx > 0 && c.y * z + ty < view.h && (c.y + c.h) * z + ty > 0);
-// 첫 그림의 보기: 기억한 보기 → 30개 이하 전체 맞춤 → 그 위로는 최근 순간 쪽.
+// 첫 그림의 보기: 기억한 보기 → 없으면 나무 전체 맞춤(#2237).
 function startView() {
   const saved = savedView();
   if (saved?.mode === 'fit') return fitAll(false);
@@ -415,8 +380,7 @@ function startView() {
     // 기억한 자리에 카드가 하나도 보이지 않으면(트리가 바뀌었거나 화면 크기가 다르면) 이번 그림만 첫 보기 규칙으로 연다. 기억한 값은 그대로 둔다.
     if (cardsShown(tx, ty, z)) { state.scale = z; state.tx = tx; state.ty = ty; state.mode = 'free'; applyNow(); return; }
   }
-  if (state.root.size <= FIRST_VIEW_FIT_MAX) fitAll(false);
-  else toRecent(false);
+  fitAll(false);
 }
 function toRoot(animate) {
   // 뿌리 카드가 읽히는 크기(1배)로, 화면 아래 가운데에 온다.
@@ -607,11 +571,16 @@ $('goRoot').addEventListener('click', () => { toRoot(true); rememberView(); });
 $('goFit').addEventListener('click', () => { fitAll(true); rememberView(); });
 $('zoomIn').addEventListener('click', () => { glide(); zoomAt(1.3, ...center()); });
 $('zoomOut').addEventListener('click', () => { glide(); zoomAt(1 / 1.3, ...center()); });
+// #2237 전체 화면: 머리줄까지 숨기고 나무만 보인다. Esc와 같은 단추로 돌아온다(보드 #fullscreenBtn과 같은 방식).
+$('fullscreenBtn').addEventListener('click', () => { if (document.fullscreenElement) { document.exitFullscreen?.(); return; } (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.reject()).catch(() => {}); });
+document.addEventListener('fullscreenchange', () => { const btn = $('fullscreenBtn'); btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); });
+// 브라우저가 Esc를 화면에 전달하는 환경에서도 전체 화면이 나가지게 한다(브라우저가 가로채는 환경에서는 이 낭이 부르지 않는다).
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) document.exitFullscreen?.(); });
 
 
 const data=window.LTDEMO;
 const titleSource=el('span','',data.title||'트리');
-mountScreenToolbar({screen:'tree',titleFrom:titleSource,initialBar:document.querySelector('.lt-screen-toolbar'),tools:['goRoot','goFit','zoomOut','zoomIn'].map($)});
+mountScreenToolbar({screen:'tree',titleFrom:titleSource,initialBar:document.querySelector('.lt-screen-toolbar'),tools:['goRoot','goFit','zoomOut','zoomIn','fullscreenBtn'].map($)});
 function findMoment(id) {
   return data.moments.find(moment => String(moment.id) === id);
 }
@@ -731,7 +700,6 @@ function resizeStage() {
   if (before.narrow !== view.narrow || before.readable !== view.readable) draw();
   if (state.mode === 'fit') fitAll(false);
   else if (state.mode === 'root') toRoot(false);
-  else if (state.mode === 'recent') toRecent(false);
   else {
     state.tx += (view.w - before.w) / 2;
     state.ty += (view.h - before.h) / 2;
@@ -748,22 +716,20 @@ function load(){
    : wasDetailOpen?String(detailMoment.id):null;
  const moment=findMoment(openId);
  if(!moment)hideDetail();
- momentOrder=new Map(data.moments.map((m,i)=>[String(m.id),i]));
  const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:treeThumbAutoLoad(data.source)});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
  state.root=buildHierarchy(moments);
  if(!wasDetailOpen)state.expanded.clear();
  state.pick=moment ? String(moment.id) : null;
  $('treeEmpty').hidden=!!state.root;stage.hidden=!state.root;
- for(const id of ['goRoot','goFit','zoomOut','zoomIn'])$(id).disabled=!state.root;
+ for(const id of ['goRoot','goFit','zoomOut','zoomIn','fullscreenBtn'])$(id).disabled=!state.root;
  if(!state.root){state.layout=null;note.textContent='순간 0개';rememberTree();if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);return;}
  measure();draw();
- // #1903: 첫 그림은 첫 보기 규칙(기억한 보기 → 30개 이하 전체 맞춤 → 그 위로는 최근 순간 쪽, 카드는 누를 수 있는 크기 #1525).
+ // #2237: 첫 그림은 첫 보기 규칙(기억한 보기 → 나무 전체 맞춤).
  // 다시 읽을 때(저장·배경 갱신·미리보기 뒤 전체 문서)는 지금 보기 방식을 그대로 잇는다 — 사용자가 옮긴 보기는 그대로이고,
  // 자료가 같으면 같은 자리라 전체 문서가 와도 튀지 않는다.
  if(firstTreeLoad)startView();
  else if(state.mode==='fit')fitAll(false);
  else if(state.mode==='root')toRoot(false);
- else if(state.mode==='recent')toRecent(false);
  else applyNow();
  firstTreeLoad=false;
  if(moment){

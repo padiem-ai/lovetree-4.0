@@ -37,8 +37,9 @@ async function setup(browser,base,{width=390,height=844,theme='garden',count=40}
  }
  return{page,ctx,select};
 }
-// #1903(대표 결정 2026-12-03): 31개부터는 뿌리 대신 최근 순간 쪽에서 연다. 카드가 누를 수 있는 크기라는 #1605 기준은 그대로다.
-test('#1605 40개 첫 보기: 누를 수 있는 카드 크기이고 전체 맞춤은 전체 단추로만', {skip:missing},async t=>{
+// #2237(2026-12-09): 첫 보기는 #1903의 "31개부터 최근 순간 쪽" 규칙 없이 언제나 나무 전체 맞춤이다(#2237 시험이 85% 채움을 잰다).
+// 전체 맞춤이면 카드가 작아지는 것이 정상이라 예전의 "카드 44px" 첫 보기 기준은 첫 그림에서는 보지 않는다.
+test('#1605 40개 첫 보기: 나무 전체 맞춤이고 맞춤 단추로 다시 맞춘다', {skip:missing},async t=>{
  const server=await serve({}, {port});
  const browser=await chromium.launch({headless:true});
  t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server))});
@@ -51,11 +52,9 @@ test('#1605 40개 첫 보기: 누를 수 있는 카드 크기이고 전체 맞�
     const first=await f.locator('#cards').evaluate(el=>{
      const view=window.__LT_TREE_VIEW__;
      const cards=[...el.querySelectorAll('[data-kind="moment"]')];
-     const small=cards.filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44}).length;
-     return{mode:view.state.mode,scale:view.state.scale,cards:cards.length,small};
+     return{mode:view.state.mode,scale:view.state.scale,cards:cards.length};
     });
-    if(count>30){assert.equal(first.mode,'recent');assert.equal(first.small,0)}
-    else assert.equal(first.mode,'fit');
+    assert.equal(first.mode,'fit');
     await f.locator('#goFit').click();
     await page.waitForTimeout(50);
     const fitted=await f.locator('#cards').evaluate(()=>window.__LT_TREE_VIEW__.state.mode);

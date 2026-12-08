@@ -234,7 +234,7 @@ html[data-v41-screen=tree] .lt-toolbar-tools{flex:0 0 auto;overflow:visible}
  html[data-v41-screen=book] .lt-toolbar-tree-choice{min-width:84px}
  html[data-v41-screen=shelf] .lt-toolbar-title{flex:0 1 auto}
  html[data-v41-screen=shelf] .lt-toolbar-left{flex:0 1 auto;min-width:0}
- html[data-v41-screen=tree] .lt-toolbar-tree-choice{max-width:calc(100vw - 238px)}
+ html[data-v41-screen=tree] .lt-toolbar-tree-choice{max-width:calc(100vw - 260px)}
 }
 
 /* #1367: current tree remains legible in both themes. */
@@ -362,7 +362,7 @@ html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-swi
 /* #1782: 보이는 크기는 그대로 두고 누름 영역만 44px 이상으로 맞춘다.
    의사 요소는 내용·배경 없이 자리만 넓히므로 화면 모양은 바뀌지 않는다. */
 html[data-v41-screen] :is(#goRoot,#goFit){position:relative}
-html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit)::after{content:"";position:absolute;top:-4px;bottom:-4px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
+html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit,#fullscreenBtn)::after{content:"";position:absolute;top:-4px;bottom:-4px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button){position:relative}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button)::after{content:"";position:absolute;inset:-14px 0;pointer-events:auto}
 /* #1782: 갈림길 단추는 43px를 44px로 1px만 키운다(이웃 넘기기 단추를 가리지 않게 의사 요소를 쓰지 않는다). */
@@ -392,9 +392,9 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
    글꼴이 바뀌는 순간 단추가 좁아지면 그 왼쪽 단추들이 함께 밀린다. 값은 UI 글꼴로 그린 마지막 폭이라 다 그려진 모양은 그대로다.
    줄 바로 아래 자식일 때만 건다 — ⋯ 메뉴 안으로 접히거나 다른 자리로 옮겨진 단추(좁은 화면의 책 이어 보기)는 그대로다.
    무게를 :where()로 낮춰, 화면이 폭을 따로 정한 규칙(크리스마스 트리의 44px 칸 등)이 그대로 이긴다.
-   트리의 '전체 보기'(#1903에서 '전체'에서 바뀐 글자)도 같은 방식으로 잡는다. */
+   트리의 ⤢ 맞춤·⛶ 전체 화면(#2237)은 글자 대신 글리프 단추라 44px 정사각으로 잡는다 — 대체 글꼴에 따라 글리프 폭이 달라져도 자리가 변하지 않는다. */
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goRoot){width:59.72px}
-:where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goFit){width:74.22px}
+:where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goFit,#fullscreenBtn){width:44px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomOut){width:33.22px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomIn){width:38.19px}
 :where(html[data-v41-screen=shelf]) .lt-toolbar-tools>:where(#shelfNewTree){width:93.9px}
