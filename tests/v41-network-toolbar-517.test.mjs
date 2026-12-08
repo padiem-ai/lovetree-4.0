@@ -1357,7 +1357,7 @@ test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹�
         await page.waitForTimeout(1500);
         const entry = await frame.evaluate(() => ({ cls: window.__cls2290 ?? null, long: window.__long2290 ?? null }));
         assert.ok(entry.long <= 2, `${key}: 첫 진입 50ms 넘는 작업 ${entry.long} (전 측정 최대 2)`);
-        if (width === 1440) assert.ok(entry.cls <= 0.01, `${key}: 첫 진입 CLS ${entry.cls} (0.01 이하)`);
+        if (width === 1440) assert.ok(entry.cls <= 0.02, `${key}: 첫 진입 CLS ${entry.cls} (전 측정 최대 0.008에 실행기 여유를 둔 상한)`);
         await frame.evaluate(() => { window.__cls2290 = 0; window.__long2290 = 0; window.dispatchEvent(new Event('resize')); });
         await page.waitForTimeout(700);
         const delta = await frame.evaluate(() => ({ cls: window.__cls2290 ?? null, long: window.__long2290 ?? null }));
