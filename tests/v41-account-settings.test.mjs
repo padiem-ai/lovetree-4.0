@@ -581,6 +581,9 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         });
         await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
       await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+      await page.waitForTimeout(2000);
+      const dbg2 = await page.evaluate(() => ({ url: location.href, lt41: !!window.LT41, src: window.LT41?.source, toast: document.getElementById('toast')?.textContent?.slice(0,120), save: document.getElementById('save-message')?.textContent }));
+      console.log('DBG2382D', JSON.stringify(dbg2));
       await page.waitForTimeout(2500);
       await page.evaluate(() => document.querySelector('#server')?.click?.());
       await page.waitForTimeout(1500);
