@@ -59,17 +59,17 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         const frame = page.frames().find(f => f.url().includes('/player/v1/'));
         assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
         await frame.evaluate(() => window.__tt.send('onPlayerReady', undefined));
-        await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'seekTo' && c.value === 5), null, { timeout: 15000 });
+        await page.waitForFunction(() => document.querySelector('.lt-media-body iframe'), null, { timeout: 15000 });
         await page.evaluate(() => {
           const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
           f.contentWindow.postMessage({ 'x-tiktok-player': true, type: 'onCurrentTime', value: { currentTime: 99, duration: 100 } }, 'https://evil.example');
         });
         await page.waitForTimeout(600);
-        let cmds = await page.evaluate(() => window.__ttLog || []);
+        let cmds = await frame.evaluate(() => window.__cmds || []);
         assert.ok(!cmds.some(c => c && c.type === 'pause'), width + ' 다른 출처 신호는 무시한다');
         await frame.evaluate(() => window.__tt.send('onCurrentTime', { currentTime: 13, duration: 60 }));
-        await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'pause'), null, { timeout: 15000 });
-        cmds = await page.evaluate(() => window.__ttLog || []);
+        await frame.waitForFunction(() => (window.__cmds || []).some(c => c && c.type === 'pause'), null, { timeout: 15000 });
+        cmds = await frame.evaluate(() => window.__cmds || []);
         assert.ok(cmds.some(c => c && c.type === 'seekTo' && c.value === 5), width + ' seekTo(5)');
         assert.ok(cmds.some(c => c && c.type === 'pause'), width + ' 끝에서 pause');
         const box = await frameEl.boundingBox();
