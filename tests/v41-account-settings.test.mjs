@@ -1281,7 +1281,7 @@ for (const width of [390, 1440]) {
         if (pending) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_delete_pending', message: '탈퇴 대기 중이에요.' } }) });
         return route.fallback();
       });
-      await page.route('**/api/account/restore', async route => {
+      await page.route('**/api/account/restore', async route => { console.log('DBGRESTORE_HIT', route.request().method());
         if (route.request().method() !== 'POST') return route.fallback();
         restores += 1;
         pending = false;
@@ -1310,8 +1310,6 @@ for (const width of [390, 1440]) {
       const restoreSeen = page.waitForRequest(r => r.url().includes('/api/account/restore'), { timeout: 8000 }).catch(() => null);
       await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent.includes('탈퇴 대기 중이에요'), null, { timeout: 8000 });
       await page.waitForTimeout(2000);
-      const vis = await page.evaluate(() => { const el = document.getElementById('account-restore'); const r = el?.getBoundingClientRect(); return { hidden: el?.hidden, w: r?.width, h: r?.height, display: el ? getComputedStyle(el).display : null, onclick: typeof el?.onclick }; });
-      console.log('DBG2382V', JSON.stringify(vis));
       await page.click('#account-restore');
       await restoreSeen;
       await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
