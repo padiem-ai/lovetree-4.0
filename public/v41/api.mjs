@@ -24,7 +24,9 @@ export function guardVisitWrite(path, init = {}) {
   let host = globalThis;
   try { if (globalThis.parent && globalThis.parent !== globalThis && globalThis.parent.LT41) host = globalThis.parent; } catch { /* 다른 출처면 자기 창 */ }
   const visiting = !!host.LT41?.visitReadOnly && /^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(host.location?.hash||'');
-  if (social && visiting && host.LT41.tree?.id === social[1]) {
+  // #2347: 공유 번호(사회 경로의 id)는 트리 번호가 아니라 셸이 보관한 공유 번호와 비교한다.
+  const shareMatches = host.LT41.shareId === social?.[1] || host.LT41.tree?.id === social?.[1];
+  if (social && visiting && shareMatches) {
     const [, , moment, action, comment, query] = social;
     if (action === 'comments' && !query && (comment ? ['PATCH','DELETE'].includes(method) : method === 'POST')) return null;
     if (action === 'reaction' && !comment && ['PUT','DELETE'].includes(method) && (!query || method === 'DELETE')) return null;
