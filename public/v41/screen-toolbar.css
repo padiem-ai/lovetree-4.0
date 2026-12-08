@@ -351,7 +351,7 @@ html[data-v41-screen] .lt-toolbar-more::after{content:"";position:absolute;inset
 
 /* #1694: preserve the 390px cinema icon in ::after, extending only the hit surface in ::before. */
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn{position:relative}
-html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::before{content:"";position:absolute;inset:-4px;pointer-events:auto}
+html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::before{content:"";position:absolute;top:-9px;bottom:-9px;left:-4px;right:-4px;pointer-events:auto}
 /* #1694: the original toolbar clips the transparent 4px extension.
    Keep the displayed layout and expose the hit surface above the toolbar paint. */
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools{overflow:visible}
