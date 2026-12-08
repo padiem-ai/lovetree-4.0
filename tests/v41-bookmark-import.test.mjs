@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   BOOKMARK_SCAN_MAX, NO_FOLDER_LABEL, UNNAMED_FOLDER_LABEL, READ_NOT_BOOKMARK, READ_NO_VIDEO,
   isBookmarkFile, parseBookmarkHtml, classifyBookmarkUrl, cleanBookmarkTitle, bookmarkDate, folderLabel,
-  collectBookmarkVideos, readBookmarkVideos, folderGroups, foundSummaryText,
+  collectBookmarkVideos, readBookmarkVideos, readPastedVideos, folderGroups, foundSummaryText,
   existingVideoTrees, defaultPicked, scopeState, pickScope, pickOne, createTitleQueue, pickedCountText,
   NEW_TREE_VALUE, importOrder, saveBlockText, momentInputFor, saveBookmarkVideos, waitForSync, progressText, savedSummaryText,
   SYNC_DONE, SYNC_PENDING, SYNC_FAILED, SAVE_FAILED_TEXT, BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
@@ -547,6 +547,38 @@ test('한 번에 담는 상한은 200개다: 넘으면 앞에서부터 200개만
   assert.equal(saveBlockText({ count: 201, target: NEW_TREE_VALUE, trees: [], newName: '새 트리' }), limitRefusedText());
   assert.equal(saveBlockText({ count: 200, target: NEW_TREE_VALUE, trees: [], newName: '새 트리' }), '');
   assert.equal(saveBlockText({ count: 4, target: NEW_TREE_VALUE, trees: [], newName: '새 트리', max: 3 }), limitRefusedText(3));
+});
+
+test('#2371 붙여넣은 글에서 영상 주소만 뽑고 중복을 합치며 재생목록은 개수만 센다', () => {
+  const text = [
+    '오늘 본 영상들 모음',
+    'https://www.youtube.com/watch?v=FAKEvid0001',
+    'https://youtu.be/FAKEvid0002?t=42, https://www.youtube.com/shorts/FAKEvid0003',
+    'https://www.youtube.com/watch?v=FAKEvid0001', // 중복
+    'https://www.youtube.com/playlist?list=PLfake01',
+    'https://example.com/watch?v=FAKEvid0009',
+    'https://www.youtube.com/@fakechannel/videos',
+  ].join('\n');
+  const read = readPastedVideos(text, { now: NOW });
+  assert.equal(read.ok, true);
+  assert.deepEqual(read.videos.map((v) => v.videoId), ['FAKEvid0001', 'FAKEvid0002', 'FAKEvid0003']);
+  assert.equal(read.playlistCount, 1);
+  assert.equal(read.channelCount, 1);
+  assert.equal(read.duplicateCount, 1);
+  assert.equal(read.videos.every((v) => v.date === TODAY && v.dated === false), true);
+  // 201개 이상이면 찾은 것은 모두 두고 고르는 쪽 상한이 막는다(기존 판정 그대로).
+  const many = Array.from({ length: 201 }, (_, i) => `https://www.youtube.com/watch?v=FAKEvid${String(i).padStart(4, '0')}`).join('\n');
+  const readMany = readPastedVideos(many, { now: NOW });
+  assert.equal(readMany.videos.length, 201);
+  const picked = defaultPicked(readMany.videos, new Map(), BOOKMARK_IMPORT_MAX);
+  assert.equal(picked.length, 200);
+  // 이미 있는 영상은 기본으로 빠진다.
+  const existing = new Map([[read.videos[0].id, '이미 있는 트리']]);
+  assert.equal(defaultPicked(read.videos, existing, Infinity).includes(read.videos[0].id), false);
+  // 영상이 없으면 까닭을 돌려준다.
+  const none = readPastedVideos('주소 없음\nhttps://example.com/a', { now: NOW });
+  assert.equal(none.ok, false);
+  assert.equal(none.videos.length, 0);
 });
 
 test('#1759 북마크에서 담은 순간 입력에는 출처가 남는다', () => {

@@ -4,7 +4,7 @@
 // 스타일은 bookmark-import.css 한 장을 그때 싣는다. 북마크에서 온 글자는 textContent로만 넣는다.
 // 북마크 파일은 이 브라우저 안에서만 읽는다(서버로 보내는 요청이 없다). 읽은 뒤 파일 내용은 붙들지 않는다.
 import {
-  BOOKMARK_FILE_MAX_BYTES, READ_NOT_BOOKMARK, readBookmarkVideos, foundSummaryText, folderGroups,
+  BOOKMARK_FILE_MAX_BYTES, READ_NOT_BOOKMARK, readBookmarkVideos, readPastedVideos, foundSummaryText, folderGroups,
   existingVideoTrees, defaultPicked, scopeState, pickScope, pickOne, createTitleQueue, pickedCountText,
   NEW_TREE_VALUE, TREE_NAME_MAX, saveBlockText, saveBookmarkVideos, waitForSync, progressText, savedSummaryText, SYNC_DONE, SYNC_FAILED,
   BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
@@ -47,6 +47,11 @@ export const BOOKMARK_TEXT = Object.freeze({
   ],
   tooLarge: '파일이 너무 커요. 20MB까지 읽을 수 있어요.',
   unreadable: '파일을 읽지 못했어요. 다시 골라 주세요.',
+  pasteLabel: '주소 붙여넣기',
+  pasteHint: '여러 유튜브 주소를 붙여 넣으면 영상 주소만 뽑아요.',
+  pastePlaceholder: 'https://www.youtube.com/watch?v=… 를 줄마다 붙여 넣으세요',
+  pasteRead: '붙여넣은 주소 읽기',
+  pasteNoVideo: '붙여넣은 글에는 유튜브 영상 주소가 없어요.',
   notBookmark: '브라우저에서 내보낸 북마크 파일이 아닌 것 같아요. 아래 방법으로 내보낸 파일을 골라 주세요.',
   noVideo: '이 북마크 파일에는 유튜브 영상 주소가 없어요.',
   truncated: '북마크가 아주 많아 앞에서부터 읽을 수 있는 만큼만 읽었어요.',
@@ -139,6 +144,9 @@ export function createBookmarkImport(deps = {}) {
   refs.pick = make('button', { type: 'button', class: 'primary bmi-pick', text: BOOKMARK_TEXT.pick });
   refs.file = make('input', { type: 'file', accept: '.html,.htm,text/html', hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
   refs.dropHint = make('span', { class: 'bmi-drop-hint', text: BOOKMARK_TEXT.dropHint });
+  refs.pasteLabel = make('label', { class: 'bmi-paste-label', for: 'bookmark-import-paste', text: BOOKMARK_TEXT.pasteLabel });
+  refs.paste = make('textarea', { id: 'bookmark-import-paste', class: 'bmi-paste', rows: '4', placeholder: BOOKMARK_TEXT.pastePlaceholder, 'aria-label': BOOKMARK_TEXT.pasteLabel });
+  refs.pasteRead = make('button', { type: 'button', class: 'bmi-paste-read', text: BOOKMARK_TEXT.pasteRead });
   refs.error = make('p', { class: 'bmi-error', role: 'alert', id: 'bookmark-import-error' });
   refs.status = make('p', { class: 'bmi-status', role: 'status' });
   refs.start = make('div', { class: 'bmi-start' },
@@ -147,6 +155,11 @@ export function createBookmarkImport(deps = {}) {
       refs.pick,
       make('p', { class: 'bmi-pick-hint' }, make('span', { text: `${BOOKMARK_TEXT.pickHint} ` }), refs.dropHint),
       refs.file),
+    make('div', { class: 'bmi-paste-box' },
+      refs.pasteLabel,
+      refs.paste,
+      make('p', { class: 'bmi-paste-hint', text: BOOKMARK_TEXT.pasteHint }),
+      refs.pasteRead),
     refs.status,
     refs.error,
     make('details', { class: 'bmi-help' },
@@ -486,6 +499,17 @@ export function createBookmarkImport(deps = {}) {
     refs.another.focus?.();
   }
 
+  // 붙여넣은 글에서 유튜브 영상 목록으로 바꾼다. 글자는 이 함수 밖으로 나가지 않는다.
+  function readPaste() {
+    if (state.reading) return false;
+    setError('');
+    const result = readPastedVideos(refs.paste.value || '');
+    if (!result.ok) { setError(result.videos.length ? '' : BOOKMARK_TEXT.pasteNoVideo); if (!result.videos.length) return false; }
+    startPreview(result);
+    refs.another.focus?.();
+    return true;
+  }
+
   // 파일 하나를 읽어 유튜브 영상 목록으로 바꾼다. 읽은 글자는 이 함수 밖으로 나가지 않는다.
   async function readFile(file) {
     if (!file || state.reading) return false;
@@ -543,6 +567,8 @@ export function createBookmarkImport(deps = {}) {
   }
 
   refs.close.addEventListener('click', close);
+  refs.pasteRead.addEventListener('click', () => { void readPaste(); });
+  refs.paste.addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault?.(); void readPaste(); } });
   refs.pick.addEventListener('click', () => { refs.file.click?.(); });
   refs.file.addEventListener('change', () => {
     const file = refs.file.files?.[0] || null;
@@ -615,5 +641,5 @@ export function createBookmarkImport(deps = {}) {
     view.addEventListener('popstate', () => { if (wasTop && dialog.open && state.view === 'done') close(); wasTop = false; });
   }
 
-  return { open, close, readFile, startSave, retryFailed, isOpen: () => !!dialog.open, state: () => ({ view: state.view, count: state.result?.videos.length || 0, reading: state.reading, picked: [...state.picked] }), outcome: () => state.outcome, titles, refs };
+  return { open, close, readFile, readPaste, startSave, retryFailed, isOpen: () => !!dialog.open, state: () => ({ view: state.view, count: state.result?.videos.length || 0, reading: state.reading, picked: [...state.picked] }), outcome: () => state.outcome, titles, refs };
 }
