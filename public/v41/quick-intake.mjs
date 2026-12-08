@@ -203,7 +203,10 @@ export function createPendingSlot(storage = defaultPendingStorage()) {
   const read = () => { try { const raw = storage?.getItem(PENDING_KEY); return raw ? { url: String(raw) } : null; } catch { return null; } };
   const write = (url) => { try { storage?.setItem(PENDING_KEY, String(url)); } catch { /* 보관 못 해도 로그인 흐름은 간다 */ } };
   const clear = () => { try { storage?.removeItem(PENDING_KEY); } catch { /* 지울 수 없으면 세션 수명에 맡긴다 */ } };
-  return { read, write, clear };
+  // #788: 주소 없는 공유 — 빈 값 하나를 맡겨 세션 확정 뒤 빈 창과 안내를 연다.
+  const writeShareNotFound = () => { try { storage?.setItem(PENDING_KEY, ''); } catch { /* 보관 못 해도 흐름은 간다 */ } };
+  const readShareNotFound = () => { try { return storage?.getItem(PENDING_KEY) === ''; } catch { return false; } };
+  return { read, write, clear, writeShareNotFound, readShareNotFound };
 }
 
 // 이 주소로 이미 로그인을 시작했는지 — 같은 값이면 로그인 화면으로 두 번 보내지 않는다(고리 차단, #342 후속).
