@@ -40,6 +40,9 @@ function normalize(kind, value) {
  */
 export const DELETE_PENDING_RETENTION_DAYS = 30;
 
+// #2382: 같은 이메일 해시로 90일 안에 탈퇴가 이만큼 이상이면 운영센터에 표시만 한다(막지 않는다).
+export const REJOIN_REPEAT_THRESHOLD = 3;
+
 export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date() }) {
   if (!repo || typeof repo.deleteAll !== 'function' || typeof repo.isDeleted !== 'function') throw new Error('account repo가 필요합니다.');
 
@@ -79,6 +82,17 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
     if (typeof repo.pendingDeletion !== 'function') return null;
     try { return await repo.pendingDeletion({ productId, subjectHash: subjectHash(principal.subjectId) }); }
     catch (error) { logServerError(error, 'account-delete'); throw new ApiError(503, 'account_delete_failed', '탈퇴 상태를 확인하지 못했습니다. 다시 시도해 주세요.'); }
+  }
+
+  // #2382: 탈퇴 이메일 해시 1행을 남긴다. 기록이 실패해도 탈퇴를 막지 않는다(탈퇴가 먼저다).
+  async function recordWithdrawalEmail(principal, at = null) {
+    const email = typeof principal?.email === 'string' ? principal.email.trim() : '';
+    if (!email || typeof repo.recordWithdrawalEmailHash !== 'function') return;
+    try {
+      await repo.recordWithdrawalEmailHash({ productId, emailHash: emailHashOf(email), at: at || now().toISOString() });
+    } catch (error) {
+      logServerError(error, 'account-delete');
+    }
   }
 
   async function deleteLocalData(principal, knownDeleted = null) {
@@ -176,9 +190,12 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       // 이미 지워진 계정의 재시도(resumed)는 기존 경로를 그대로 끝낸다.
       if (!resumed) {
         if (typeof repo.requestPendingDeletion !== 'function') {
+          await recordWithdrawalEmail(principal);
           return deleteLocalData(principal, resumed);
         }
         const pending = await repo.requestPendingDeletion({ productId, subjectId: principal.subjectId, subjectHash: subjectHash(principal.subjectId), at: now().toISOString() });
+        // #2382: 새 대기 행이 생긴 탈퇴만 한 번 센다(이미 대기 중 다시 누른 것은 세지 않는다). 재가입은 막지 않는다.
+        if (pending?.created === true) await recordWithdrawalEmail(principal, pending.requestedAt);
         return {
           pendingDeletion: true,
           requestedAt: pending?.requestedAt ?? now().toISOString(),
@@ -199,6 +216,17 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       const principal = principalOf({ productId, subjectId: canonicalSubjectId });
       if (admin && await admin.roleFor(principal) === 'admin') {
         throw new ApiError(403, 'account_delete_admin_blocked', '관리자 권한이 있는 계정은 이 경로로 탈퇴할 수 없습니다.');
+      }
+      // #2382: Chat 내부 탈퇴도 같은 세기 대상에 넣는다. 다만 일반 탈퇴 대기로 이미 센 같은 탈퇴는 한 번만 센다.
+      // 응답 모양과 즉시 삭제 동작은 그대로다 — 기록은 지우기 전에 이메일만 읽어 남긴다.
+      let countedPending = false;
+      try { countedPending = !!(await readPending(principal)); } catch { countedPending = false; }
+      if (!countedPending) {
+        let email = principal.email;
+        if (!email && typeof repo.emailFor === 'function') {
+          try { email = await repo.emailFor({ productId, subjectId: principal.subjectId }); } catch { email = null; }
+        }
+        if (email) await recordWithdrawalEmail({ ...principal, email });
       }
       const result = await deleteLocalData(principal);
       if (result.mediaCleaned === false) {

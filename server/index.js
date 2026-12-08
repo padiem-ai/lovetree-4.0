@@ -298,7 +298,8 @@ const adminCustomersHandler = createAdminCustomersHandler({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   mediaStore,
-  communityRepo
+  communityRepo,
+  withdrawalRepo: accountRepo
  }),
  productId: LOVETREE_PRODUCT_ID
 });

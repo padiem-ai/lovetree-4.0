@@ -646,6 +646,11 @@ test('고객 화면 모델은 가린 메일과 계정 번호, 트리 공개 상�
   assert.equal(detail.feedback[0].kind, 'journal');
   assert.equal(detail.ageVerifiedAt, null, '만 14세 확인 시각은 자리만 둔다(화면은 —)');
   assert.equal(customerDetailModel({ok: false}).error, true);
+  // #2382: 탈퇴·재가입 반복 표시는 서버가 참으로 줄 때만 모델이 전한다(없으면 거짓).
+  assert.equal(customerRows({ok: true, payload: {customers: [{rejoinRepeat: true}]}}).rows[0].rejoinRepeat, true);
+  assert.equal(customerRows({ok: true, payload: {customers: [{}]}}).rows[0].rejoinRepeat, false);
+  assert.equal(customerDetailModel({ok: true, payload: {ok: true, customer: {rejoinRepeat: true, trees: [], media: [], feedback: []}}}).rejoinRepeat, true);
+  assert.equal(customerDetailModel({ok: true, payload: {ok: true, customer: {trees: [], media: [], feedback: []}}}).rejoinRepeat, false);
 
   const views = customerViewRows({ok: true, payload: {ok: true, views: [
     {id: '3', adminMasked: 'sub_…aa11', customerEmail: 'boram@example.com', customerName: '보람', viewedAt: '2026-11-16T09:00:00.000Z'}
@@ -1076,6 +1081,52 @@ test('970 실행: 관리자 화면 — 비관리자 차단(가짜 응답)·관�
     assert.equal(list.posts, 2, '관리자는 목록을 본다(가짜 2건)');
     assert.ok(list.titles.some(t => t.includes('가짜 의견 1')) && list.titles.some(t => t.includes('가짜 의견 2')), `가짜 데이터 제목이 보인다: ${list.titles.join(' · ')}`);
     await ctx2.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+// #2382: 고객 목록에서 탈퇴·재가입 반복인 고객에게만 한 줄 표시가 보인다(가짜 응답). 390·1440 두 폭.
+const REQUIRE2382 = process.env.LT_2382_REQUIRE === '1';
+test('2382 운영센터: 탈퇴·재가입 반복 표시가 해당 고객에게만 보인다(390·1440)', { skip: adminSkip || !REQUIRE2382 ? adminSkip || 'LT_2382_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  if (adminSkip) assert.fail(`건너뜀=실패 — ${adminSkip}`);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await adminChromium.launch({ headless: true,
+    ...(process.env.LT_ADMIN_BROWSER_EXE ? { executablePath: process.env.LT_ADMIN_BROWSER_EXE } : {}) });
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      await ctx.route('**/api/admin/session', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated: true, admin: true }) }));
+      await ctx.route('**/api/admin/feedback', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, feedback: [] }) }));
+      await ctx.route('**/api/admin/journals', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, journals: [] }) }));
+      await ctx.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: { checkedAt: '2026-12-08T00:00:00Z', window: { days: 7, since: '2026-12-01T00:00:00Z' }, accounts: { total: 2, real: 2, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } }, trees: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [], public: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] }, featured: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] } }, moments: { total: 0, real: 0, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } } } }) }));
+      await ctx.route('**/api/admin/customers/views*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, views: [] }) }));
+      await ctx.route(/^https?:\/\/[^/]+\/api\/admin\/customers\/sub_/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, customer: {
+        subjectId: 'sub_repeat2382aa11', subjectMasked: 'sub_…aa11', email: 'repeat2382@example.com', hasEmail: true,
+        displayName: '반복고객', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', firstSeenAt: '2026-11-01T00:00:00Z',
+        lastSeenAt: '2026-12-08T00:00:00Z', lastLoginAt: '2026-12-08T00:00:00Z', lastActivityAt: '2026-12-08T00:00:00Z',
+        ageVerifiedAt: null, rejoinRepeat: true, trees: [], media: [], feedback: []
+      } }) }));
+      await ctx.route('**/api/admin/customers', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, customers: [
+        { subjectId: 'sub_repeat2382aa11', subjectMasked: 'sub_…aa11', email: 'repeat2382@example.com', hasEmail: true, displayName: '반복고객', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', firstSeenAt: '2026-11-01T00:00:00Z', lastLoginAt: '2026-12-08T00:00:00Z', lastActivityAt: '2026-12-08T00:00:00Z', treeCount: 0, momentCount: 0, rejoinRepeat: true },
+        { subjectId: 'sub_normal2382bb22', subjectMasked: 'sub_…bb22', email: 'normal2382@example.com', hasEmail: true, displayName: '보통고객', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', firstSeenAt: '2026-11-01T00:00:00Z', lastLoginAt: '2026-12-08T00:00:00Z', lastActivityAt: '2026-12-08T00:00:00Z', treeCount: 0, momentCount: 0, rejoinRepeat: false }
+      ] }) }));
+      const page = await ctx.newPage();
+      await page.goto(`${base}/admin.html#customers`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.lt-cust-row', { timeout: 10000 });
+      const badges = await page.evaluate(() => [...document.querySelectorAll('[data-rejoin-repeat]')].map(el => el.textContent.trim()));
+      assert.deepEqual(badges, ['탈퇴·재가입 반복'], `폭 ${width} 반복 고객에게만 표시`);
+      await page.locator('.lt-cust-row').first().click();
+      await page.waitForSelector('[data-back-customers]', { timeout: 10000 });
+      const detailText = await page.locator('.lt-cust-fields').textContent();
+      assert.match(detailText, /탈퇴·재가입 반복/, `폭 ${width} 자세히 판 한 줄`);
+      assert.match(detailText, /90일 안에 탈퇴 3번 이상/, `폭 ${width} 자세히 판 설명`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1), false, `폭 ${width} 가로 넘침 없음`);
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();
