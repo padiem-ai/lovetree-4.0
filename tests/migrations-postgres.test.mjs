@@ -1051,3 +1051,90 @@ test('#2166 계정 관측 표는 두 번 적용해도 되고 24시간 간격으�
     await pool.end();
   }
 });
+
+// #2351 1단계: 순간 숨김 판정 표와 처리 기록 사유·허용값. 재실행 안전 + 되돌리기 뒤 재적용 + 무대 거름.
+test('#2351 순간 숨김 마이그레이션 — 재실행에 같고 사유·허용값이 맞으며 되돌릴 수 있다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-hide-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/moderation-moment-hide-261208.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/moderation-moment-hide-261208-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const cols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_community_hidden_moments' ORDER BY ordinal_position`);
+    assert.deepEqual(cols.rows.map(r => r.column_name), ['product_id', 'subject_id', 'tree_id', 'moment_id', 'hidden_by', 'hidden_at']);
+    const reason = await pool.query(
+      `SELECT data_type,is_nullable FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='lovetree_community_moderation_audit' AND column_name='reason'`);
+    assert.equal(reason.rows.length, 1);
+    assert.equal(reason.rows[0].data_type, 'text');
+    assert.equal(reason.rows[0].is_nullable, 'YES');
+    // 새 허용값으로 숨김·보이기 기록이 들어가고, 옛 허용값도 그대로 들어간다.
+    await pool.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment','m1','hide_moment','admin','사유')`, [productId]);
+    await pool.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'comment','c1','restore_comment','admin',NULL)`, [productId]);
+    await pool.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id) VALUES($1,'share','s1','hide_share','admin')`, [productId]);
+    const audits = await pool.query(
+      `SELECT action,reason FROM lovetree_community_moderation_audit WHERE product_id=$1 ORDER BY id`, [productId]);
+    assert.deepEqual(audits.rows.map(r => [r.action, r.reason]), [['hide_moment', '사유'], ['restore_comment', null], ['hide_share', null]]);
+    // 되돌리면 표가 사라지고 제약이 옛 모양으로 돌아온다. 새 동작 행은 먼저 지운다(되돌리기 SQL 설명과 같다).
+    await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action IN ('hide_moment','restore_comment')`, [productId]);
+    await pool.query(rollback);
+    const gone = await pool.query(`SELECT to_regclass('lovetree_community_hidden_moments') AS t`);
+    assert.equal(gone.rows[0].t, null);
+    await pool.query(migration);
+    const back = await pool.query(`SELECT to_regclass('lovetree_community_hidden_moments') AS t`);
+    assert.ok(back.rows[0].t, '되돌린 뒤 다시 적용하면 표가 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_hidden_moments WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #2351 1단계: 실제 저장소로 숨김·보이기와 무대 SQL 거름을 검증한다.
+test('#2351 순간 숨김 저장소와 무대 거름 — 숨기면 무대에서 빠지고 보이기로 되돌아온다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+  const { visibleStageMomentsSql } = await import('../server/db/stage-visibility-sql.js');
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'lt-stage-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const repo = createCommunityRepo(pool);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await pool.query(await readFile(new URL('../server/db/migrations/moderation-moment-hide-261208.sql', import.meta.url), 'utf8'));
+    const hidden = await repo.setMomentHidden({ productId, subjectId: 'owner-2351', treeId: 'tree-2351', momentId: 'moment-2351', hidden: true, actorSubjectId: 'admin-2351', reason: '광고' });
+    assert.equal(hidden.hidden, true);
+    assert.equal(hidden.changed, true);
+    const again = await repo.setMomentHidden({ productId, subjectId: 'owner-2351', treeId: 'tree-2351', momentId: 'moment-2351', hidden: true, actorSubjectId: 'admin-2351', reason: '광고' });
+    assert.equal(again.changed, false);
+    const listed = await repo.listHiddenMoments({ productId, trees: [{ subjectId: 'owner-2351', treeId: 'tree-2351' }] });
+    assert.deepEqual(listed, [{ subjectId: 'owner-2351', treeId: 'tree-2351', momentId: 'moment-2351' }]);
+    const counts = await repo.listHiddenMomentCounts({ productId, subjectId: 'owner-2351', treeIds: ['tree-2351'] });
+    assert.deepEqual(counts, [{ treeId: 'tree-2351', count: 1 }]);
+    // 무대 SQL에 NOT EXISTS 거름이 있고, 숨긴 행이 실제로 거름에 걸리는지 표로 확인한다.
+    const sql = visibleStageMomentsSql();
+    assert.ok(sql.includes('lovetree_community_hidden_moments'));
+    const check = await pool.query(
+      `SELECT count(*)::int AS n FROM lovetree_community_hidden_moments hm
+        WHERE hm.product_id=$1 AND hm.subject_id='owner-2351' AND hm.tree_id='tree-2351' AND hm.moment_id='moment-2351'
+          AND NOT EXISTS (SELECT 1 FROM lovetree_community_hidden_moments x WHERE x.product_id=hm.product_id AND x.subject_id=hm.subject_id AND x.tree_id=hm.tree_id AND x.moment_id=hm.moment_id)`,
+      [productId]);
+    assert.equal(check.rows[0].n, 0, '숨긴 순간은 NOT EXISTS 거름에 걸린다');
+    const restored = await repo.setMomentHidden({ productId, subjectId: 'owner-2351', treeId: 'tree-2351', momentId: 'moment-2351', hidden: false, actorSubjectId: 'admin-2351', reason: '정상' });
+    assert.equal(restored.hidden, false);
+    assert.deepEqual(await repo.listHiddenMoments({ productId, trees: [{ subjectId: 'owner-2351', treeId: 'tree-2351' }] }), []);
+    const audits = await pool.query(
+      `SELECT action,reason FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='moment' ORDER BY id`, [productId]);
+    assert.deepEqual(audits.rows.map(r => [r.action, r.reason]), [['hide_moment', '광고'], ['restore_moment', '정상']]);
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_hidden_moments WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

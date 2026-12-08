@@ -322,13 +322,14 @@ jobs:
           echo "보드 트리 제목·판 테마 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # #608: 보드 순간 수정 창에서 날짜를 바꾸는 시험 — 책과 같은 규칙·경로, 날짜순 재배치·내 배치 유지.
       # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다. 건너뜀=실패.
+      # #2356: 같은 단계에서 보드 칸 부분 저장 시험도 돈다(다른 입구에서 고친 칸이 보드 저장에 되돌지 않음).
       - name: 보드 날짜 수정 시험(건너뜀=실패 — #608)
         env:
           LT_BOARD_608_REQUIRE: '1'
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs
+          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs tests/v41-board-partial-save-2356.test.mjs
           echo "보드 날짜 수정 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #1722: 이름을 찾던 보드 시험을 바꾼 동작 시험(쌓인 카드·고른 길 강조, 움직이는 동안 핀 장식 멈춤).
@@ -2278,6 +2279,18 @@ jobs:
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs
           echo "표지·썸네일·관리자 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2351 1단계: 운영센터 바로 숨기기 단추·사유 입력(390·1440 — 가짜 응답, 건너뜀=실패).
+      - name: 공통 소유 — 운영센터 바로 숨기기 화면 시험(건너뜀=실패 — 이슈 2351)
+        timeout-minutes: 6
+        env:
+          LT_2351_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 --test-name-pattern='^2351' tests/admin-view.test.mjs
+          echo "운영센터 바로 숨기기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # B-04: 책 전체화면·작은 꼬리표 시험 연결(건너뜀=실패).
 

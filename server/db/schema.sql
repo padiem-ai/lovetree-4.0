@@ -510,8 +510,9 @@ CREATE TABLE IF NOT EXISTS lovetree_community_moderation_audit (
   report_id text,
   target_type text NOT NULL DEFAULT 'report' CHECK (target_type IN ('report','share','comment')),
   target_id text,
-  action text NOT NULL CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment')),
+  action text NOT NULL CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment')),
   actor_subject_id text NOT NULL,
+  reason text,
   changed_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE lovetree_community_moderation_audit ALTER COLUMN report_id DROP NOT NULL;
@@ -523,6 +524,25 @@ ALTER TABLE lovetree_community_moderation_audit DROP CONSTRAINT IF EXISTS lovetr
 ALTER TABLE lovetree_community_moderation_audit ADD CONSTRAINT lovetree_community_moderation_audit_target_type_check CHECK (target_type IN ('report','share','comment'));
 CREATE INDEX IF NOT EXISTS lovetree_community_moderation_audit_retention_idx
   ON lovetree_community_moderation_audit (changed_at, id);
+-- #2351 1단계: 사유 칸과 순간 대상·복원 동작을 더한다(마이그레이션 moderation-moment-hide-261208와 같은 내용).
+ALTER TABLE lovetree_community_moderation_audit ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE lovetree_community_moderation_audit DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_action_check;
+ALTER TABLE lovetree_community_moderation_audit ADD CONSTRAINT lovetree_community_moderation_audit_action_check CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment'));
+ALTER TABLE lovetree_community_moderation_audit DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_target_type_check;
+ALTER TABLE lovetree_community_moderation_audit ADD CONSTRAINT lovetree_community_moderation_audit_target_type_check CHECK (target_type IN ('report','share','comment','moment'));
+
+-- #2351 1단계: 순간 하나를 숨긴 판정 표(트리 숨김 표와 같은 모양). 저장 문서에는 표식을 넣지 않는다.
+CREATE TABLE IF NOT EXISTS lovetree_community_hidden_moments (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  tree_id text NOT NULL,
+  moment_id text NOT NULL,
+  hidden_by text NOT NULL,
+  hidden_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, tree_id, moment_id)
+);
+CREATE INDEX IF NOT EXISTS lovetree_community_hidden_moments_tree_idx
+  ON lovetree_community_hidden_moments (product_id, subject_id, tree_id);
 
 -- 2026-11-03 계정 탈퇴. 남기는 기록은 사용자 id 해시와 시각뿐이다(이메일·subject 원문 저장 금지).
 -- 이 행이 있으면 그 계정의 옛 세션은 인증 경계에서 거부되고, 저장·공유·커뮤니티 데이터는 남지 않는다.

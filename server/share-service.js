@@ -16,6 +16,7 @@ import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
 import { isHiddenShare } from './hidden-share.js';
+import { hiddenMomentIds, hiddenMomentIdsForTrees, hiddenStatusForTrees } from './hidden-moments.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 import { hasPersonaSessionCookie } from './persona-key.js';
 
@@ -47,30 +48,31 @@ function publicTreeResponse(body, visitRequest) {
 }
 function cleanView(value) { return VIEWS.has(value) ? value : 'book'; }
 // #1067: 이미 검증한 주인 문서 사본으로 트리 공개 사본을 만든다(요청 안에서만 재사용).
-export function projectSharedTreeFromScan(scan, treeId, publicId = '') {
+export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null) {
   // #986: 저장된 문서에 격리 트리가 섞여 있어도, 읽을 수 있는 트리의 공유는 그대로 동작한다.
   // 문서 전체를 검사하면 트리 하나 때문에 공유 만들기·공개 읽기·커뮤니티 카드가 함께 실패한다.
   if (!scan) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
   const source = scan.state.trees.find(tree => tree.id === treeId);
   if (!source) throw new ApiError(410, 'share_removed', '공유된 트리가 삭제되었거나 더 이상 존재하지 않아요.');
   const omittedPrivateMedia = source.moments.filter(moment => isPrivateMediaUrl(moment.url) || isPrivateMediaUrl(moment.mediaMetadata?.thumbnail)).length;
-  const tree = projectPublicTree(source);
+  // #2351: 관리자 숨김 순간도 공개 사본에서 뺀다(집합을 넘긴 쪽이 판정 표를 읽는다).
+  const tree = projectPublicTree(source, hiddenMomentIdSet);
   tree.id = publicId || source.id;
   // #425 2번: 올린 사진 표지(coverMode=photo)는 공개 응답에서만 디자인 표지로,
   // 디자인이 없으면 기본 색 표지로 바꾼다. 저장본은 건드리지 않는다.
   if (coverModeOf(source) === 'photo') tree.coverMode = normalizeCoverDesign(source.coverDesign) ? 'design' : 'basic';
   return { tree, omittedPrivateMedia };
 }
-export function projectSharedTree(document, treeId, publicId = '') {
-  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId);
+export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null) {
+  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId, hiddenMomentIdSet);
 }
 // #1924 42번: 트리 하나만 쓰는 공개 읽기(순간 ♡·댓글 요청마다)는 문서 전체가 아니라 그 트리만 검증한다.
 // 같은 보정 규칙(readStoredTree)이다. 그 트리를 바로 읽지 못하면(없음·읽을 수 없음·문서 뼈대 어긋남) 드문 길이므로
 // 같은 id의 뒤쪽 사본까지 보는 전체 읽기로 넘겨 응답(410·500)을 전과 똑같이 둔다.
-export function projectSharedTreeOnly(document, treeId, publicId = '') {
+export function projectSharedTreeOnly(document, treeId, publicId = '', hiddenMomentIdSet = null) {
   const found = readStoredTree(document, treeId);
-  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId);
-  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId);
+  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId, hiddenMomentIdSet);
+  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId, hiddenMomentIdSet);
 }
 function selectEntry(tree, value) {
   if (typeof value === 'string' && RECORD_ID.test(value) && tree.moments.some(moment => moment.id === value)) return value;
@@ -282,7 +284,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     if (!stored) throw new ApiError(410, 'share_removed', '공유된 트리가 삭제되었거나 더 이상 존재하지 않아요.');
     // #1924 42번: 검증한 주인 문서(scan)를 돌려줘 방문 읽기의 서재 후보가 문서를 트리마다 다시 검증하지 않게 한다.
     const scan = readStoredDocument(stored.doc);
-    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId);
+    // #2351: 숨긴 순간은 공개 사본에서 뺀다(판정 표는 트리당 한 번만 읽는다).
+    const hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: row.subjectId, treeId: row.treeId });
+    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId, hiddenIds);
     if (!tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
     const aiTester = await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true;
     return { tree, omittedPrivateMedia, aiTester, stored, scan };
@@ -425,6 +429,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         const publicIds = visibilityRepo?.publicTreeIds
           ? await visibilityRepo.publicTreeIds({ productId, subjectId: row.subjectId, treeIds: ownCandidates.map(candidate => candidate.treeId) })
           : null;
+        // #2351: 서재 후보들의 숨긴 순간을 한 번에 읽어 후보마다 넘긴다.
+        const shelfHidden = await hiddenMomentIdsForTrees(communityRepo, {
+          productId,
+          trees: ownCandidates.map(candidate => ({ subjectId: candidate.subjectId, treeId: candidate.treeId }))
+        });
         for (const candidate of ownCandidates) {
           if (shelf.length >= 24) break;
           // The fallback list must obey the same eligibility as the community discovery list.
@@ -433,7 +442,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           if (!summaries && await isHiddenShare(communityRepo, { ...candidate, productId })) continue;
           if (publicIds ? !publicIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) !== 'public') continue;
           let projected;
-          try { projected = projectSharedTreeFromScan(scan, candidate.treeId, candidate.shareId); }
+          try { projected = projectSharedTreeFromScan(scan, candidate.treeId, candidate.shareId, shelfHidden.get(`${candidate.subjectId}\0${candidate.treeId}`)); }
           catch { continue; }
           if (!projected.tree.moments.length) continue;
           shelf.push(shelfItem(projected.tree, candidate.shareId));
@@ -497,7 +506,17 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!TREE_ID.test(treeId || '')) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const stored = await workspaceRepo.load({ productId, subjectId });
       if (!stored) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
-      return { treeId, visibility: await treeVisibility(subjectId, treeId), discover: (await treeDiscover(subjectId, treeId)).discover };
+      // #2351: 주인 본인 응답에만 운영 숨김 상태를 실어 화면이 안내 줄을 그린다(공개 응답에는 넣지 않는다).
+      const rows = await shareRepo.list({ productId, subjectId, activeOnly: true });
+      const hiddenByTree = new Map();
+      for (const row of rows) {
+        if (row.treeId !== treeId || row.status !== 'active') continue;
+        if (!hiddenByTree.has(row.shareId)) hiddenByTree.set(row.shareId, await isHiddenShare(communityRepo, { ...row, productId }));
+      }
+      const hiddenStatus = (await hiddenStatusForTrees(communityRepo, { productId, subjectId, treeIds: [treeId] })).get(treeId);
+      return { treeId, visibility: await treeVisibility(subjectId, treeId), discover: (await treeDiscover(subjectId, treeId)).discover,
+        moderationHidden: [...hiddenByTree.values()].some(Boolean),
+        hiddenMomentCount: hiddenStatus?.hiddenMomentCount || 0 };
     },
     // 둘러보기 소개 켜기·끄기(2026-11-16 대표 결정). 본인 트리만, 무료다.
     // 응답에 지금 상태를 돌려준다 — 화면은 응답값으로 스위치를 세운다.

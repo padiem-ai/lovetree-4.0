@@ -122,19 +122,24 @@ test('#608 책 경로(editMoment)와 보드 경로(boardSync)가 같은 날짜�
   // 책의 '수정' 경로: 날짜를 바꾸면 그 날짜가 그대로 기록된다.
   session.apply('edit', { subject: '별', title: '처음', note: '기억할 마음', date: '2026-11-14', emotion: '설렘', url: '' }, root);
   assert.equal(session.state().trees[0].moments[0].date, '2026-11-14', '책 수정 경로가 바꾼 날짜');
-  // 보드 경로: 보드가 보낸 moments(날짜를 바꾼 것)를 boardSync가 validateState로 받아들인다.
+  // 보드 경로(#2356): 보드는 날짜를 바꾸지 않는다 — 보드가 보낸 moments의 날짜는 병합이 무시하고,
+  // 보드가 실제로 바꾸는 자리(x)만 받아 저장한다. 잘못된 날짜를 실어 보내도 기존 날짜를 지킨다.
   const moments = structuredClone(session.state().trees[0].moments);
   moments[0].date = '2026-12-31';
+  moments[0].x = 123;
   session.apply('boardSync', { moments }, root);
-  assert.equal(session.state().trees[0].moments[0].date, '2026-12-31', '보드 저장 경로가 바꾼 날짜');
+  assert.equal(session.state().trees[0].moments[0].date, '2026-11-14', '보드 저장이 날짜를 되돌리지 않는다');
+  assert.equal(session.state().trees[0].moments[0].x, 123, '보드 저장 경로가 바꾼 자리');
   validateState(session.state());
-  // 거르기도 같다: 형식·실제 날짜가 아니면 책·보드 어느 경로로도 저장되지 않는다.
+  // 거르기도 같다: 형식·실제 날짜가 아니면 책 경로로는 저장되지 않는다.
   // (빈 문자열은 도메인이 #547대로 '오늘'로 채우므로 거르지 않는다 — 보드 창은 책의 required 입력처럼 빈 채 저장을 막는다.)
+  // 보드 경로는 #2356 병합이 날짜 칸을 무시하므로 잘못된 날짜를 실어도 기존 날짜를 그대로 둔다.
   for (const bad of ['2026-13-40', '2026.11.14', '2026-2-3']) {
     assert.throws(() => session.apply('edit', { subject: '별', title: '처음', note: '기억할 마음', date: bad, emotion: '설렘', url: '' }, root), `책 경로가 잘못된 날짜(${bad})를 거른다`);
     const badMoments = structuredClone(session.state().trees[0].moments);
     badMoments[0].date = bad;
-    assert.throws(() => session.apply('boardSync', { moments: badMoments }, root), `보드 경로가 잘못된 날짜(${bad})를 거른다`);
+    session.apply('boardSync', { moments: badMoments }, root);
+    assert.equal(session.state().trees[0].moments[0].date, '2026-11-14', `보드 경로가 잘못된 날짜(${bad})를 기존 날짜로 둔다`);
   }
 });
 

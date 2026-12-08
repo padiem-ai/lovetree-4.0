@@ -86,6 +86,27 @@ addEventListener('message', e => {
 });
 
 let connections = projectBoardConnections();
+// #2356: 보드 저장이 보낼 칸을 고르기 위한 기준 — 불러온 순간마다 _boardKnown과
+// 불러온 당시 칸(_boardLoaded)을 적어 둔다. 보드는 기준과 달라진 칸만 보낸다.
+// 기준은 board-data.js의 boardPayload가 읽으므로 두 파일이 같은 모양을 쓴다.
+function stampBoardLoaded() {
+  for (const m of moments) {
+    m._boardKnown = true;
+    const pc = connections.find(c => c.kind === 'parent' && c.b === m.id);
+    m._boardLoaded = {
+      x: m.savedXY && m.savedPos ? m.savedXY.x : m.x,
+      y: m.savedXY && m.savedPos ? m.savedXY.y : m.y,
+      rot: m.rot || 0,
+      memo: m.memo || '',
+      pinStyle: m.pinStyle,
+      cardStyle: m.cardStyle,
+      color: m.color,
+      parentId: pc ? pc.a : null,
+      links: [...new Set(connections.filter(c => c.kind === 'related' && (c.a === m.id || c.b === m.id)).map(c => (c.a === m.id ? c.b : c.a)))]
+    };
+  }
+}
+stampBoardLoaded();
 
 // #1058: 보내기가 던지면 조용히 넘기지 않고 보드 알림 줄에 실패를 알린다(성공은 #905 규칙으로 알리지 않는다).
 let boardSaveSequence = 0;

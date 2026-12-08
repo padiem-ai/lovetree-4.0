@@ -82,9 +82,17 @@ export function projectPublicMoment(moment, momentIds) {
   return out;
 }
 
-export function projectPublicTree(source) {
+// #2351 1단계: 관리자가 숨긴 순간도 공개 투영에서 뺀다. 판정 표(lovetree_community_hidden_moments)를
+// 읽는 쪽이 id 집합으로 넘긴다 — 이 함수는 동기 그대로 둔다. 집합이 없으면 아무것도 숨기지 않는다.
+export function isHiddenMoment(moment, hiddenIds) {
+  return !!moment && !!hiddenIds && typeof hiddenIds.has === 'function' && hiddenIds.has(moment.id);
+}
+
+export function projectPublicTree(source, hiddenMomentIds) {
   // #2344: 비공개 표식 순간은 공개 사본에서 뺀다. 남은 것만으로 id 집합을 만들어 links·경로를 함께 거른다.
-  const moments = (Array.isArray(source?.moments) ? source.moments : []).filter(moment => !isPrivateMoment(moment));
+  // #2351: 관리자 숨김 순간도 같은 자리에서 뺀다.
+  const moments = (Array.isArray(source?.moments) ? source.moments : [])
+    .filter(moment => !isPrivateMoment(moment) && !isHiddenMoment(moment, hiddenMomentIds));
   const momentIds = new Set(moments.map(moment => moment?.id).filter(id => typeof id === 'string'));
   // 표지 순간의 id는 남긴 순간에만 둔다 — 빠진 순간 id가 남으면 화면이 없는 표지를 찾는다.
   const keptCoverMomentId = momentIds.has(text(source?.coverMomentId)) ? text(source?.coverMomentId) : '';

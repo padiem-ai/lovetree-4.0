@@ -22,6 +22,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
     table: 'lovetree_community_hidden_shares',
     where: 'hidden_by = $2 OR share_id IN (SELECT share_id FROM lovetree_shares WHERE product_id = $1 AND subject_id = $2)'
   },
+  // #2351 1단계: 순간 숨김 판정 행도 계정 기록이다 — 주인 본인 몫(subject_id)과 숨긴 사람 몫(hidden_by)을 함께 지운다.
+  { table: 'lovetree_community_hidden_moments', where: 'subject_id = $2 OR hidden_by = $2' },
   { table: 'lovetree_community_moderation_audit', where: 'actor_subject_id = $2' },
   // #1098 3단계: 내 소식 읽음 시각 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_community_my_news_reads', where: 'subject_id = $2' },

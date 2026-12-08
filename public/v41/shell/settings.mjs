@@ -129,6 +129,9 @@ async function paintSettingsUsage(){
 // 못 읽은 것을 '나만 보기'로 보이면 공개 트리를 비공개로 믿게 된다.
 const visibilityByTreeId=new Map();
 const visibilityLookupFailed=new Set();
+// #2351 1단계: 주인 본인만 아는 운영 숨김 상태. 서버가 본인 응답에만 실어 준다(공개 응답에는 없음).
+const moderationHiddenByTreeId=new Map();
+const hiddenMomentCountByTreeId=new Map();
 function escapeTreeName(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function paintTreeVisibilityList(){
  const box=$('settings-tree-visibility-list');if(!box)return;
@@ -138,13 +141,18 @@ function paintTreeVisibilityList(){
  for(const tree of trees){
   const visibility=visibilityByTreeId.get(tree.id)||'';
   const failed=visibilityLookupFailed.has(tree.id);
+  const moderationHidden=moderationHiddenByTreeId.get(tree.id)===true;
+  const hiddenMomentCount=hiddenMomentCountByTreeId.get(tree.id)||0;
   const row=document.createElement('div');
   row.className='settings-row';
   row.setAttribute('role','group');
   row.setAttribute('aria-label', '트리 공개 '+(tree.title||''));
   row.dataset.treeId=tree.id;
   const count=Array.isArray(tree.moments)?tree.moments.length:0;
-  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개'+(failed?' · 공개 여부를 불러오지 못했어요':'')+'</small></span><div class="settings-choice">'+
+  const hiddenNote=moderationHidden
+    ? ' · 운영 정책으로 숨겨짐'
+    : hiddenMomentCount>0 ? ' · 숨긴 순간 '+hiddenMomentCount+'개 (운영 정책으로 숨겨짐)' : '';
+  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개'+(failed?' · 공개 여부를 불러오지 못했어요':'')+(hiddenNote?'<span class="lt-state-strip" role="status">'+escapeTreeName(hiddenNote)+'</span>':'')+'</small></span><div class="settings-choice">'+
    '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'">공개</button>'+
    '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'">나만 보기</button></div>';
   box.append(row);
@@ -178,9 +186,12 @@ async function loadTreeVisibility(){
  const trees=Array.isArray(deps.model?.trees)?deps.model.trees:[];
  if(!trees.length){paintTreeVisibilityList();return;}
  for(const tree of trees){
-  const answer=await shareApi.getTreeVisibility(tree.id).then(a=>(a.ok?a.visibility:null)).catch(()=>null);
-  if(answer==='private'||answer==='public'){visibilityByTreeId.set(tree.id,answer);visibilityLookupFailed.delete(tree.id);}
+  const answer=await shareApi.getTreeVisibility(tree.id).then(a=>a).catch(()=>null);
+  const visibility=answer?.ok?answer.visibility:null;
+  if(visibility==='private'||visibility==='public'){visibilityByTreeId.set(tree.id,visibility);visibilityLookupFailed.delete(tree.id);}
   else{visibilityByTreeId.delete(tree.id);visibilityLookupFailed.add(tree.id);}
+  moderationHiddenByTreeId.set(tree.id,answer?.moderationHidden===true);
+  hiddenMomentCountByTreeId.set(tree.id,Number.isFinite(answer?.hiddenMomentCount)?answer.hiddenMomentCount:0);
  }
  paintTreeVisibilityList();
 }
@@ -191,11 +202,17 @@ async function paintTreeManagerVisibility(){
  const treeId=window.LT41?.tree?.id;if(!treeId)return;
  const read=++treeManagerRead;
  paintTreeManagerChoice('');
- const answer=await shareApi.getTreeVisibility(treeId).then(a=>(a.ok?a.visibility:null)).catch(()=>null);
+ const answer=await shareApi.getTreeVisibility(treeId).then(a=>a).catch(()=>null);
+ const visibility=answer?.ok?answer.visibility:null;
  if(read!==treeManagerRead||window.LT41?.tree?.id!==treeId)return;
- if(answer==='public'||answer==='private'){
-  visibilityByTreeId.set(treeId,answer);visibilityLookupFailed.delete(treeId);
-  paintTreeManagerChoice(answer);paintTreeVisibilityList();
+ if(visibility==='public'||visibility==='private'){
+  visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+  moderationHiddenByTreeId.set(treeId,answer.moderationHidden===true);
+  hiddenMomentCountByTreeId.set(treeId,Number.isFinite(answer.hiddenMomentCount)?answer.hiddenMomentCount:0);
+  const hiddenNote=answer.moderationHidden===true
+    ? '운영 정책으로 숨겨짐'
+    : (Number.isFinite(answer.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? '숨긴 순간 '+answer.hiddenMomentCount+'개 (운영 정책으로 숨겨짐)' : '');
+  paintTreeManagerChoice(visibility,hiddenNote);paintTreeVisibilityList();
  }else paintTreeManagerChoice('','지금 공개 여부를 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.');
 }
 for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
