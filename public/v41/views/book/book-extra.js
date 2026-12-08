@@ -239,6 +239,11 @@ function placeDetail(id,card){
  detailAnchor=card;
  card.classList.add('detail-open');card.setAttribute('tabindex','-1');
  mountStageButton(m);
+ // #2347: 반응 줄은 단추 줄(.detail-actions) 바로 아래 — 공용 한 벌을 쓴다.
+ void import('/v41/detail-reactions.mjs').then(({mountDetailReactions})=>{
+  const anchor=document.querySelector('.page-detail .detail-actions, #detailSide .detail-actions');
+  if(anchor)mountDetailReactions({anchor,momentId:m.id});
+ }).catch(()=>{});
 }
 const originalShowDetail=showDetail;
 showDetail=function(id){

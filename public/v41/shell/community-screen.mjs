@@ -124,6 +124,8 @@ export function createCommunityScreen(deps) {
       }
     }
     document.addEventListener('lt41-visit-community',openVisit);
+    // #2347: 공감 칩은 창을 열지 않고 모듈만 데운다 — 신호는 창 모듈이 받으며 여기서 다시 보내지 않는다(두 번 켜지는 것을 막는다).
+    document.addEventListener('lt41-visit-heart',()=>{void mountPanel().catch(()=>{});});
     warmOnIntent(button,load);
     window.addEventListener('hashchange',warmVisit);
     warmVisit();

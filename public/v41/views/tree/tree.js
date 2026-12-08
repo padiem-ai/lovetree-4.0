@@ -689,6 +689,11 @@ function showDetail(moment) {
     if(detailMoment?.id!==moment.id||detail.hidden)return;
     mountSameMomentSlot({anchor:document.getElementById('treeDetailNote'),momentId:moment.id});
   }).catch(()=>{});
+  // #2347: 반응 줄은 단추 줄(.ts-detail-actions) 바로 아래 — 공용 한 벌을 쓴다.
+  void import('/v41/detail-reactions.mjs').then(({mountDetailReactions})=>{
+    if(detailMoment?.id!==moment.id||detail.hidden)return;
+    mountDetailReactions({anchor:document.querySelector('#treeDetail .ts-detail-actions'),momentId:moment.id});
+  }).catch(()=>{});
   if (mediaChanged) renderDetailMedia(moment);
   if (changed) detailScroll.scrollTop = 0;
 }

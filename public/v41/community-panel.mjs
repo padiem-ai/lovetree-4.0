@@ -672,7 +672,7 @@ if(Array.isArray(state.list)){draw();return;}
   // #1929: 공유 주소로 연 감상 화면(#share)에서도 같은 창을 연다. 로그아웃이면 창 대신 공통 로그인 안내로 간다.
   if(!own&&!(visit?.visitReadOnly||visit?.source==='share')||!visit?.tree||preview.open)return;
   if(!own&&!visit.visitReadOnly&&!canHide()){requireLogin?.({force:true});return;}
-  const {tree}=visit,momentId=own?own.momentId:visit.momentId;
+  const {tree}=visit,momentId=own?own.momentId:(typeof event?.detail?.momentId==='string'&&event.detail.momentId?event.detail.momentId:visit.momentId);
   // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
   const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
   const item={shareId:own?own.shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,visiting:!own&&visit.visitReadOnly===true,
@@ -693,6 +693,37 @@ if(Array.isArray(state.list)){draw();return;}
   if(!answer.ok){message.textContent=loginMessage(answer);return;}
   item.stats=answer.stats||{};
   renderPreview(item);
+ });
+ // #2347: 안내 줄 공감 칩 — 창을 열지 않고 트리 공감만 켜고 끈다. 로그인 안 했으면 창 대신 로그인 안내.
+ document.addEventListener?.('lt41-visit-heart',async event=>{
+  const visit=globalThis.LT41;
+  const shareId=String(event?.detail?.shareId||'').trim();
+  if(!visit?.visitReadOnly&&visit?.source!=='share'||!shareId)return;
+  // #2347: 칩은 낙관적으로 바로 켜고 끈다 — 서버가 막으면 되돌린다(순간 공감과 같은 규칙).
+  const chip0=document.getElementById?.('lt-visitor-heart');
+  const prevPressed=chip0?.getAttribute('aria-pressed');
+  const prevText=chip0?.textContent;
+  if(chip0){const on=prevPressed!=='true';chip0.setAttribute('aria-pressed',String(on));chip0.textContent=on?'♥'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():''):'♡'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():'');}
+  if(!canHide()){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}requireLogin?.({force:true});return;}
+  const current=visit.visitStats||globalThis.LT41_VISIT_STATS||{};
+  const mine=new Set(Array.isArray(current.mine)?current.mine:[]);
+  const heartActive=mine.has('heart')||(current.hearted===true&&!current.mine);
+  const answer=await api.react(shareId,!heartActive,'heart');
+  if(answer.code==='login_required'){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}return;}
+  if(!answer.ok){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}message(loginMessage(answer));return;}
+  const stats=answer.stats||{};
+  visit.visitStats=stats;globalThis.LT41_VISIT_STATS=stats;
+  if(visitItem&&visitItem.shareId===shareId)visitItem.stats=stats;
+  const chip=document.getElementById?.('lt-visitor-heart');
+  if(chip){
+   const nowMine=new Set(Array.isArray(stats.mine)?stats.mine:[]);
+   const nowActive=nowMine.has('heart')||(stats.hearted===true&&!stats.mine);
+   const total=Object.values(stats.reactions||{}).reduce((sum,value)=>sum+Number(value||0),0)||Number(stats.hearts||0);
+   chip.setAttribute('aria-pressed',String(nowActive));
+   chip.setAttribute('aria-label','공감 '+Number(stats.hearts||0)+'개'+(nowActive?' · 내가 공감했어요':''));
+   chip.textContent=(nowActive?'♥':'♡')+(Number(stats.hearts||0)>0?' '+Number(stats.hearts||0):'');
+   chip.dataset.ltReactions=String(total);
+  }
  });
  globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
  function openPreview(item){delete preview.dataset.ltReturn;selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
