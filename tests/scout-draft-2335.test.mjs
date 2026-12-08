@@ -115,7 +115,7 @@ test('#2335 화면 fetchScoutAiDraft는 후보 밖 태그를 화면에 내지 �
   assert.equal(out.status, 'partial');
 });
 
-// #823 후속: Chat 창구 계약 — 헤더 두 개, status 세 가지, 이상한 응답, 8초 제한, 키가 새지 않음.
+// #823 후속: Chat 창구 계약 — 헤더 두 개, status 세 가지, 이상한 응답, 45초 제한, 키가 새지 않음.
 test('#823 창구 헤더는 앱 이름과 키 두 개만 보내고 트리 이름은 보내지 않는다', async () => {
   let seen = null;
   const fetchImpl = async (url, init) => {
@@ -156,7 +156,7 @@ test('#823 창구 status 세 가지를 처리한다(unavailable·이상한 값·
   assert.ok(partial.body.tags.length >= 1);
 });
 
-test('#823 창구 8초가 넘으면 기다리지 않고 timeout으로 둔다(키가 응답에 없다)', async () => {
+test('#823 창구 제한 시간을 넘으면 기다리지 않고 timeout으로 둔다(키가 응답에 없다)', async () => {
   const h = createScoutDraftHandler({
     authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: '시험키-9999',
     timeoutMs: 60, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 400 })
@@ -204,3 +204,39 @@ test('#823 고친 칸 기록은 저장본 검증에서 살아남고 공개 투�
   const pub = projectPublicMoment(checked.trees[0].moments[0], new Set([checked.trees[0].moments[0].id]));
   assert.equal('scoutDraft' in pub, false, '공개 응답에 초안 기록을 넣지 않는다');
 });
+
+
+test('#823 서버 대기는 45초다', async () => {
+  const { SCOUT_TIMEOUT_MS } = await import('../server/scout-draft.js');
+  assert.equal(SCOUT_TIMEOUT_MS, 45000);
+});
+
+test('#823 화면 대기는 45초다', async () => {
+  const { SCOUT_CLIENT_TIMEOUT_MS } = await import('../public/v41/scout-ai-draft.mjs');
+  assert.equal(SCOUT_CLIENT_TIMEOUT_MS, 45000);
+});
+
+test('#823 30초 지연 가짜 창구는 제한 안에 ok이고 50초는 timeout이다', async () => {
+  const h30 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 45000, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 30 }) });
+  assert.equal((await h30(req(VIDEO))).body.status, 'ok');
+  const h50 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 45, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 50000 }) });
+  assert.equal((await h50(req(VIDEO))).body.status, 'timeout');
+});
+
+test('#823 취소 신호는 cancelled로 남는다', async () => {
+  const controller = new AbortController();
+  const slow = async (url, init) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve({ ok: true, async json() { return { title: '늦은 제목', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } }), 300);
+    init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+  });
+  const pending = fetchScoutAiDraft({ video: { id: 'x', title: '뉴진스 무대', channel: '' }, knownTags: [], trees: [], signal: controller.signal }, slow);
+  controller.abort();
+  const out = await pending;
+  assert.equal(out.status, 'cancelled');
+});
+
+test('#823 프록시 스카우트 대기는 45초 이상이다', async () => {
+  const { SCOUT_PROXY_TIMEOUT_MS } = await import('../functions/_lib/proxy.js');
+  assert.ok(SCOUT_PROXY_TIMEOUT_MS >= 45000);
+});
+

@@ -511,7 +511,7 @@ export function normalizeEmotion(value) {
 }
 // #823 후속: 스카우트 초안 기록 — 사용자가 고친 칸 이름과 초안 상태만 남긴다(글 내용은 넣지 않는다).
 const SCOUT_DRAFT_FIELDS = ['title', 'tags', 'emotion', 'tree'];
-const SCOUT_DRAFT_STATUSES = ['ok', 'partial', 'unavailable', 'timeout'];
+const SCOUT_DRAFT_STATUSES = ['ok', 'partial', 'unavailable', 'timeout', 'cancelled'];
 export function normalizeScoutDraftRecord(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const editedFields = Array.isArray(value.editedFields)

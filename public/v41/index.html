@@ -86,7 +86,7 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <div class="panel-heading"><div><span class="eyebrow">담기 전 확인</span><h2 id="scout-title">확인하고 담기</h2></div><button type="button" class="close" data-close="scout-panel" aria-label="확인하고 담기 닫기">×</button></div>
 <p class="scout-intro">아직 담지 않았어요. 제목과 감상을 고친 뒤 아래의 저장을 눌러야 담겨요.</p>
 <p id="scout-duplicate" class="scout-duplicate" role="status" hidden></p>
-<p id="scout-ai-notice" class="scout-duplicate" role="status" hidden></p>
+<div id="scout-ai-waiting" class="scout-ai-waiting" hidden><p id="scout-ai-notice" role="status">AI가 초안을 만들고 있어요… 보통 10~30초 걸려요</p><span id="scout-ai-elapsed" class="scout-ai-elapsed">0초</span><button type="button" id="scout-ai-cancel">취소</button></div>
 <form id="scout-form" novalidate>
 <div class="scout-scroll">
 <div class="scout-fields">

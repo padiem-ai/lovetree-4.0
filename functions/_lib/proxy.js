@@ -268,8 +268,10 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
 }
 
 // #1924: 서버가 먼저 끝나게 프록시의 대기 시간을 35초·미디어 65초로 둔다.
+// #823: 스카우트 초안은 서버 45초 + 여유를 더해 50초로 둔다(경로별 예외).
 export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
 export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
+export const SCOUT_PROXY_TIMEOUT_MS = 50_000;
 export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
@@ -327,11 +329,12 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const controller = new AbortController();
     const cancel = { current: null };
     let expired = false;
+    const scoutDraft = incoming.pathname === '/api/scout/draft';
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs));
+    }, Math.max(0, scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
     const timedOut = () => expired;
 
     try {

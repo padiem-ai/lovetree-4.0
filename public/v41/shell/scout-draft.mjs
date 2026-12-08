@@ -93,10 +93,34 @@ export function createScoutDraft(deps){
     paintSuggestions();
   }
 
+  let aiWaitTimer=null, aiController=null, aiWaitStartedAt=0;
+  function stopAiWaiting(){
+    if(aiWaitTimer){clearInterval(aiWaitTimer);aiWaitTimer=null;}
+    const waiting=$('scout-ai-waiting');if(waiting)waiting.hidden=true;
+    const elapsedEl=$('scout-ai-elapsed');if(elapsedEl)elapsedEl.textContent='0초';
+  }
+  function startAiWaiting(){
+    stopAiWaiting();
+    const waiting=$('scout-ai-waiting'),elapsedEl=$('scout-ai-elapsed');
+    if(!waiting)return;
+    waiting.hidden=false;
+    aiWaitStartedAt=Date.now();
+    if(elapsedEl)elapsedEl.textContent='0초';
+    aiWaitTimer=setInterval(()=>{
+      const secs=Math.max(0,Math.floor((Date.now()-aiWaitStartedAt)/1000));
+      if(elapsedEl)elapsedEl.textContent=secs+'초';
+    },1000);
+  }
+  function flashFilled(el){
+    if(!el)return;
+    el.classList?.add('scout-ai-filled');
+    setTimeout(()=>{try{el.classList?.remove('scout-ai-filled');}catch{}},3000);
+  }
   // #2335: AI 초안 적용 — 사용자가 고친 칸(touched)은 덮지 않는다. 새 태그는 따로 보이고 눌러야 붙는다.
   function applyAiDraft(answer){
     aiDraft=answer;
     aiDraftStatus=answer.status||'unavailable';
+    stopAiWaiting();
     const row=$('scout-ai-row'),statusEl=$('scout-ai-status'),tagsEl=$('scout-ai-tags'),emotionsEl=$('scout-ai-emotions');
     const newWrap=$('scout-new-tags-wrap'),newEl=$('scout-new-tags');
     const notice=$('scout-ai-notice');
@@ -104,24 +128,30 @@ export function createScoutDraft(deps){
     if(answer.status==='unavailable'||answer.status==='timeout'){
       row.hidden=true;
       if(statusEl)statusEl.textContent='';
-      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
+      if(notice){notice.hidden=false;notice.textContent='지금은 AI 초안을 만들 수 없어요. 직접 채워 주세요';}
+      return;
+    }
+    if(answer.status==='cancelled'){
+      row.hidden=true;
+      if(statusEl)statusEl.textContent='';
+      if(notice){notice.hidden=true;notice.textContent='';}
       return;
     }
     if(notice){notice.hidden=true;notice.textContent='';}
     row.hidden=false;
     if(statusEl)statusEl.textContent=answer.status==='partial'?'일부만 제안했어요. 직접 다듬어 담을 수 있어요.':'초안을 제안했어요. 확인해 주세요.';
     if(answer.title&&!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle||fields.title.value===aiAutoTitle)){
-      fields.title.value=answer.title.slice(0,80);aiAutoTitle=fields.title.value;autoTitle=fields.title.value;
+      fields.title.value=answer.title.slice(0,80);aiAutoTitle=fields.title.value;autoTitle=fields.title.value;flashFilled(fields.title);
     }
     if(answer.tags?.length&&!touched.tags){
       const joined=answer.tags.join('\n');
       if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
-        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);
       }
     }
     if(answer.emotions?.length&&!touched.emotion){
       if(!fields.emotion.value||fields.emotion.value===aiAutoEmotion){
-        fields.emotion.value=answer.emotions[0];aiAutoEmotion=answer.emotions[0];
+        fields.emotion.value=answer.emotions[0];aiAutoEmotion=answer.emotions[0];flashFilled(fields.emotion);
       }
     }
     if(tagsEl){
@@ -165,24 +195,12 @@ export function createScoutDraft(deps){
     const allTrees=trees();
     const knownTags=[...new Set(allTrees.flatMap(t=>(t.moments||[]).flatMap(m=>Array.isArray(m.keywords)?m.keywords:[])))];
     // 트리 이름은 창구에 넣지 않는다 — 영상 제목·채널·태그 후보만 보낸다.
-    const pending=fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees},fetchImpl);
-    let timeoutTimer=null;
-    const timedOut=new Promise(resolve=>{timeoutTimer=setTimeout(()=>resolve({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'timeout'}),8000);});
-    const answer=await Promise.race([pending,timedOut]);
-    clearTimeout(timeoutTimer);
+    try{if(aiController)aiController.abort();}catch{}
+    aiController=typeof AbortController!=='undefined'?new AbortController():null;
+    startAiWaiting();
+    const answer=await fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees,signal:aiController?.signal||null},fetchImpl);
+    stopAiWaiting();
     if(token!==revision||!$('scout-panel')?.open)return;
-    if(answer.status==='timeout'){
-      aiDraftStatus='timeout';
-      const notice=$('scout-ai-notice');
-      if(notice){notice.hidden=false;notice.textContent='지금은 자동 초안을 만들 수 없어요.';}
-      const row=$('scout-ai-row');if(row)row.hidden=true;
-      // 늦게 온 답은 아직 손대지 않은 칸만 채운다(같은 규칙으로 다시 적용).
-      pending.then(late=>{
-        if(token!==revision||!$('scout-panel')?.open)return;
-        if(late.status==='ok'||late.status==='partial')applyAiDraft(late);
-      }).catch(()=>{});
-      return;
-    }
     applyAiDraft(answer);
   }
 
@@ -238,6 +256,9 @@ export function createScoutDraft(deps){
 
   function save(event){
     event?.preventDefault?.();
+    // #823: 저장하면 기다리던 초안 요청도 끊는다(늦은 답이 저장 뒤에 덮지 않는다).
+    try{aiController?.abort();}catch{}
+    stopAiWaiting();
     fields.error.textContent='';
     // #2323: 직접 쓴 긴 제목은 저장 전에 제목 칸 바로 아래에서 막는다(자동 제목은 이미 80자로 잘렸다).
     {
@@ -283,7 +304,7 @@ export function createScoutDraft(deps){
     if(touched.tags)editedFields.push('tags');
     if(touched.emotion)editedFields.push('emotion');
     if(touched.tree===true||treeChosenByUser)editedFields.push('tree');
-    const draftStatus=['ok','partial','unavailable','timeout'].includes(aiDraftStatus)?aiDraftStatus:'unavailable';
+    const draftStatus=['ok','partial','unavailable','timeout','cancelled'].includes(aiDraftStatus)?aiDraftStatus:'unavailable';
     const draftRecord={editedFields,draftStatus};
     try {
       // Validate the complete draft before any member write.
@@ -368,5 +389,10 @@ export function createScoutDraft(deps){
   });
   $('scout-form').addEventListener('submit',save);
   $('scout-cancel').addEventListener('click',()=>deps.requestClose?.('scout-panel'));
+  $('scout-ai-cancel')?.addEventListener('click',()=>{
+    try{aiController?.abort();}catch{}
+    aiDraftStatus='cancelled';
+    stopAiWaiting();
+  });
   return {open,save};
 }
