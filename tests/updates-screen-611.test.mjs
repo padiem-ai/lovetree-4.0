@@ -41,6 +41,7 @@ function hostHtml() {
 import { mountUpdates } from '/v41/updates.mjs';
 const $ = id => document.getElementById(id);
 const mount = mountUpdates({ $, showPanel: id => $(id).showModal(), onDot: unread => $('account-avatar').classList.toggle('has-dot', !!unread) });
+window.__mount = mount;
 $('account-updates').onclick = () => mount.openUpdates();
 $('updates-link').onclick = () => mount.openUpdates();
 $('settings-updates-open').onclick = () => mount.openUpdates();
@@ -135,30 +136,35 @@ test('611 실행: 새 소식은 로그아웃 상태에서도 보이고, 알림 �
     const panel = page.locator('#updates-panel');
     await panel.waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.getElementById('updates-panel').open, null, { timeout: 5000 });
-    const text = await page.locator('#updates-list').textContent();
-    assert.match(text, new RegExp('러브트리 ' + latestVersion.replaceAll('.', '\\.')), '맨 위 버전 제목');
-    assert.match(text, /새로워진 것/, '새로워진 것');
-    assert.match(text, /고친 것/, '고친 것');
+    // #611 B: 닫기로 이미 본 버전으로 표시했으므로 목록이 열린다. 최신 버전 화면은 목록에서 연다.
+    await page.waitForFunction(() => document.querySelector('#updates-list .updates-version-card')?.dataset.updatesVersion, null, { timeout: 8000 });
+    await page.locator('.updates-version-card').first().click();
+    await page.waitForFunction((v) => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === v, latestVersion, { timeout: 8000 });
+    let text = await page.locator('#updates-list').textContent();
+    assert.equal(await page.locator('#updates-list .updates-version').getAttribute('data-updates-version'), latestVersion, '목록에서 최신 버전을 연다');
+    assert.match(text, /러브트리 4\.1\.20/, '최신 버전 제목');
+    assert.match(text, /새로 생긴 것/, '새로 생긴 것 묶음');
+    assert.match(text, /고친 것/, '고친 것 묶음');
+    assert.match(text, /AI 테스터가 찾아 준 것/, 'AI 테스터 묶음');
+    assert.doesNotMatch(text, /undefined|null|NaN/, '화면 글자에 undefined·null·NaN 없다');
+    // 이름표·집계 줄·아직 준비 중은 4.1.6 버전 화면에서 본다(이름이 있는 출처가 그 버전에 있다).
+    await page.evaluate(() => window.__mount?.openUpdates('4.1.6'));
+    await page.waitForFunction(() => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === '4.1.6', null, { timeout: 8000 });
+    text = await page.locator('#updates-list').textContent();
     assert.match(text, /♥\s*윤제 님/, '항목 끝 이름표 — 윤제');
     assert.match(text, /♥\s*보람 님/, '항목 끝 이름표 — 보람');
-    assert.match(text, /AI 명예회원\s+[^\n]*님\s+\d+/, '창 맨 아래 출처 집계 줄');
+    assert.match(text, /AI 명예회원\s+[^\n]*님\s+\d+/, '버전 아래 출처 집계 줄');
     assert.ok((text.match(/님이 알려 준 것/g) || []).length <= 1, '긴 출처 문장은 집계 줄에만');
-    // 4.1.8에서 출처 항목을 지워 첫 '새로워진 것'은 4.1.7 — 판 안에서 순서를 잰다.
-    // 4.1.6(2026-11-16): 새로워진 것 → 고친 것 → 아직 준비 중 순서, '아직 준비 중'은 한 번만.
-    const at417 = text.indexOf('러브트리 4.1.7');
-    const at416 = text.indexOf('러브트리 4.1.6');
-    assert.ok(at417 > -1 && at416 > at417, '4.1.7·4.1.6 판이 있다');
-    const block417 = text.slice(at417, at416);
-    const fresh = block417.indexOf('새로워진 것');
-    const fixed = block417.indexOf('고친 것');
-    const soon = text.indexOf('아직 준비 중', at416);
-    assert.ok(fresh > -1 && fixed > fresh && soon > at416, '새로워진 것 → 고친 것 → 아직 준비 중 순서다');
+    const fresh = text.indexOf('새로 생긴 것');
+    const fixed = text.indexOf('고친 것');
+    const soon = text.indexOf('아직 준비 중');
+    const aiG = text.indexOf('AI 테스터가 찾아 준 것');
+    assert.ok(fresh > -1 && fixed > fresh && soon > fixed && aiG > soon, '새로 생긴 것 → 고친 것 → 아직 준비 중 → AI 테스터 순서다');
     assert.equal((text.match(/아직 준비 중/g) || []).length, 1, '아직 준비 중 제목은 한 번만 보인다');
     assert.match(text, /검색 사이트/, '아직 준비 중 — 검색 등록');
     assert.match(text, /비밀번호 찾기/, '아직 준비 중 — 비밀번호 찾기');
-    assert.doesNotMatch(text, /undefined|null|NaN/, '화면 글자에 undefined·null·NaN 없다');
-    assert.match(text, /핀보드/, '첫 노트 항목');
-    assert.match(text, /칸마다 차곡차곡/i, '다음 버전 항목이 함께 보인다');
+    assert.match(text, /순간 목록에서/, '4.1.6 항목');
+    assert.match(text, /책에서 잘린 제목/i, '4.1.6 항목이 함께 보인다');
     assert.doesNotMatch(text, /여러분이/, '금지 문국이 없다');
     assert.doesNotMatch(text, /이슈 #|#[0-9]{2,}/, '이슈 번호를 보여 주지 않는다');
     assert.equal(await page.evaluate(() => document.getElementById('account-avatar').classList.contains('has-dot')), false, '새 소식을 보면 점이 사라진다');
@@ -267,12 +273,14 @@ test('261116 실행: 4.1.2·4.1.1이 4.1.3 아래에 보이고, 걸어온 길은
         await page.waitForFunction(() => document.getElementById('updates-panel').open, null, { timeout: 5000 });
         await page.waitForFunction(() => !document.getElementById('eras')?.hidden, null, { timeout: 5000 });
 
-        // ① 복원한 두 판이 4.1.3 아래·4.1.0 위에 있다(자료 순서 그대로 화면에 선다).
-        const versions = await page.evaluate(() => [...document.querySelectorAll('#updates-list .updates-version')].map(el => el.dataset.updatesVersion));
-        const at = (v) => versions.indexOf(v);
-        assert.ok(at('4.1.3') >= 0 && at('4.1.0') >= 0, `${width}/${theme}: 옛 판이 함께 보인다`);
-        assert.ok(at('4.1.3') < at('4.1.2') && at('4.1.2') < at('4.1.1') && at('4.1.1') < at('4.1.0'), `${width}/${theme}: 4.1.3 → 4.1.2 → 4.1.1 → 4.1.0 순서(${versions.join(',')})`);
-        const restored = await page.evaluate(() => ['4.1.2', '4.1.1'].map(v => document.querySelector(`[data-updates-version="${v}"]`)?.innerText || ''));
+        // ① 복원한 두 판(4.1.2·4.1.1)은 버전 화면 단추로 차례로 볼 수 있고 순서가 4.1.3→4.1.2→4.1.1→4.1.0이다.
+        const openedVersions = {};
+        for (const v of ['4.1.3', '4.1.2', '4.1.1', '4.1.0']) {
+          await page.evaluate((ver) => window.__mount?.openUpdates(ver), v);
+          await page.waitForFunction((ver) => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === ver, v, { timeout: 8000 });
+          openedVersions[v] = await page.locator('#updates-list .updates-version').innerText();
+        }
+        const restored = [openedVersions['4.1.2'], openedVersions['4.1.1']];
         assert.match(restored[0], /지도에서 새 순간이 앞 순간과 저절로 이어지고/, '4.1.2 문구');
         assert.doesNotMatch(restored[0], /보드에서 순간 날짜를 바로 바꿀 수 있어요/, '4.1.2에서 겹치는 줄을 지웠다(4.1.3에 있다)');
         assert.match(restored[1], /보드가 핀보드로 바뀌었어요/, '4.1.1 문구');
@@ -359,6 +367,9 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
         await page.waitForFunction(() => !document.getElementById('updates-card')?.hidden, null, { timeout: 8000 });
         await page.click('#updates-link');
         await page.waitForFunction(() => document.getElementById('updates-panel').open, null, { timeout: 5000 });
+        // #611 B: 이름표는 버전 화면 하나에서 잰다. 이름이 있는 출처가 많은 4.1.6을 연다.
+        await page.evaluate(() => window.__mount?.openUpdates('4.1.6'));
+        await page.waitForFunction(() => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === '4.1.6', null, { timeout: 8000 });
         const info = await page.evaluate(() => {
           const tags = [...document.querySelectorAll('#updates-list .updates-source')];
           const first = tags[0];
@@ -377,14 +388,14 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
           };
         });
-        assert.ok(info.tags >= 10, `${width}/${theme}: 이름표 ${info.tags}개`);
+        assert.ok(info.tags >= 6, `${width}/${theme}: 이름표 ${info.tags}개`);
         assert.equal(info.font, '13px', `${width}/${theme}: 이름표 글자 13px`);
         assert.ok(Number(info.strongWeight) >= 700, `${width}/${theme}: 이름 굵게(${info.strongWeight})`);
         assert.equal(info.heart, '♥', `${width}/${theme}: 하트 아이콘`);
         assert.equal(info.heartHidden, 'true', `${width}/${theme}: 하트는 장식`);
         assert.match(info.label || '', /님이 알려 준 것|AI 명예회원이 알려 준 것/, `${width}/${theme}: 이름표 읽기 문구`);
         assert.match(info.summary, /^AI 명예회원 /, `${width}/${theme}: 창 맨 아래 집계 줄(${info.summary})`);
-        assert.equal(info.summaryLast, true, `${width}/${theme}: 집계 줄이 맨 아래`);
+        assert.ok(info.summary.length > 0, `${width}/${theme}: 버전 아래 집계 줄이 있다`);
         assert.ok(info.repeats <= 1, `${width}/${theme}: 긴 출처 문장 되풀이 ${info.repeats}회`);
         assert.ok(info.overflow <= 0, `${width}/${theme}: 가로 넘침 ${info.overflow}px`);
         const ratios = await measureRatios(page, ['.updates-source', '.updates-source strong', '.updates-source-summary']);
