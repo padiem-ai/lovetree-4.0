@@ -1,2 +1,40 @@
 // #790: 영어 사전. 없는 키는 ko로 대체된다(시험이 목록을 보고한다).
-export default {};
+export default {
+  // Common
+  'common.login': 'Log in',
+  'common.myAccount': 'My account',
+
+  // Shared header (header-state.mjs)
+  'header.accountMenuAria': 'My account menu, signed in as {who}',
+  'header.emptyInitial': 'Me',
+  'header.treePicker': 'Choose a tree',
+  'header.treeNone': 'No tree',
+  'header.treePrefix': 'Tree: {title}',
+  'header.treePickerAria': '{text}, change tree',
+  'header.unsavedDraft': 'Unsaved record',
+  'header.unsavedShort': 'Not saved',
+  'header.unsavedSyncing': 'Saving your changes to the server. It will save again by itself in a moment.',
+  'header.unsavedThrottled': 'Too many save requests right now. It will save again automatically in a moment.',
+  'header.unsavedFailed': "Couldn't save to the server. Please check the save notice.",
+  'header.writeStart': 'Get started',
+  'header.writeNewTree': 'Create a new tree',
+  'header.writeAddMoment': 'Add a moment',
+  'header.homeFirstMoment': '＋ Add your first moment',
+  'header.homeMoments': 'Moment list',
+  'header.homeBrowse': 'Browse',
+  'header.homeShelf': 'Library',
+  'header.homeGuide': 'How it works',
+  'header.tipRenameTitle': 'You can rename your tree now',
+  'header.tipRenameBody': "We named it 'Gathered moments' automatically. Try a name you like better.",
+  'header.tipViewsTitle': 'View it as a book, board, or map',
+  'header.tipViewsBody': 'See the same record as a book, as cards, or as connected lines.',
+  'header.themeSwitchAria': 'Switch to the {label} theme',
+  'header.bookList': 'List',
+  'header.book': 'Book',
+  'header.bookListAria': 'View as a list',
+  'header.bookAria': 'View as a book',
+  'header.shelfCarousel': 'Carousel',
+  'header.shelf': 'Shelf',
+  'header.shelfCarouselAria': 'Carousel library view',
+  'header.shelfAria': 'Shelf view',
+};

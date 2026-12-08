@@ -1,8 +1,10 @@
 // 4.1 상단 메뉴 배치(대표 결정 2026-11-07)의 표시 규칙만 담는 순수 모듈.
 // DOM·인증·저장을 건드리지 않는다. 셸(shell.mjs)과 첫 화면(v41/home.js)이 같은 규칙을 쓰고,
 // 시험은 이 함수들만 호출한다.
+// #790: 화면 문구는 ko 사전(public/v41/i18n/ko.mjs)에서 온다. ko가 기본이라 한국어 화면은 그대로다.
 
 import './theme-registry.js';
+import {t} from './i18n/index.mjs';
 
 const themeRegistry = () => globalThis.LT41_THEME_REGISTRY;
 export const THEMES = themeRegistry().themes;
@@ -13,12 +15,12 @@ export function themeTone(value) { return themeRegistry().tone(value); }
 const clean = value => (typeof value === 'string' ? value.trim() : '');
 
 // '으로/로' 조사 선택. 한글은 받침, 라틴 문자는 흔한 발음(모음 끝)만 구분한다.
-// 로그인 라벨은 이메일 또는 '내 계정'이라 이 정도면 충분하다.
+// 로그인 라벨은 이메일 또는 '내 계정'이라 이 정도면 충분하다. 조사 글자는 ko 사전의 grammar.* 에 있다.
 function roParticle(value) {
   const last = Array.from(clean(value)).pop() || '';
   const code = last.codePointAt(0) || 0;
-  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 === 0 ? '로' : '으로';
-  return /[aeiouyAEIOUY]$/.test(last) ? '로' : '으로';
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 === 0 ? t('grammar.ro') : t('grammar.euro');
+  return /[aeiouyAEIOUY]$/.test(last) ? t('grammar.ro') : t('grammar.euro');
 }
 
 // 로그인 상태의 계정 표시: 글자 알약 대신 첫 글자 동그라미.
@@ -27,22 +29,22 @@ function roParticle(value) {
 // 화면 읽기 프로그램에만 전달한다. 긴 아이디가 한 줄을 넘지 않게 하는 것이 목적이다.
 // 로그아웃 상태는 기존 "로그인" 알약을 그대로 쓴다(모양이 확실히 달라야 한다).
 function shortAccountLabel(address) {
-  if (!address || address === '내 계정') return '내 계정';
+  if (!address || address === t('common.myAccount')) return t('common.myAccount');
   const id = address.split('@')[0] || address;
   return id.slice(0, 4) + '…';
 }
 export function accountPresentation({ owned = false, email = '', name = '' } = {}) {
-  if (!owned) return { mode: 'login', label: '로그인', initial: '', ariaLabel: null, title: '로그인' };
+  if (!owned) return { mode: 'login', label: t('common.login'), initial: '', ariaLabel: null, title: t('common.login') };
   const address = clean(email);
-  // 이름·이메일이 아직 없으면(공통 로그인이 이메일을 주기 전) 점 대신 '나'를 보여 준다.
+  // 이름·이메일이 아직 없으면(공통 로그인이 이메일을 주기 전) 점 대신 초기 글자를 보여 준다.
   const letter = firstLetter(clean(name) || address);
-  const initial = letter === '·' ? '나' : letter;
-  const who = address || '내 계정';
+  const initial = letter === '·' ? t('header.emptyInitial') : letter;
+  const who = address || t('common.myAccount');
   return {
     mode: 'avatar',
     label: shortAccountLabel(who),
     initial,
-    ariaLabel: `내 계정 메뉴, ${who}${roParticle(who)} 로그인됨`,
+    ariaLabel: t('header.accountMenuAria', { who, particle: roParticle(who) }),
     title: who
   };
 }
@@ -57,27 +59,29 @@ export function firstLetter(value) {
 // 트리 선택 버튼 문구: 트리가 열려 있으면 그 이름, 없으면 "트리 고르기".
 export function treePickerLabel(treeTitle) {
   const title = clean(treeTitle);
-  return title || '트리 고르기';
+  return title || t('header.treePicker');
 }
 
 // 트리 선택 버튼의 전체 글자(스크린리더·안내용). 로그인 상태에서 "트리: <이름>"이다.
 // 로그아웃이면 예시 트리가 열려 있어도 "트리 고르기"다(내 트리가 아니다).
 // 브라우저에만 남은 미저장 기록이 있으면 "저장 안 된 기록"으로 구분해 보여 준다.
 export function treePickerText({ owned = false, treeTitle = '', pendingDraft = false, treeCount = 1 } = {}) {
-  if (!owned) return pendingDraft ? '저장 안 된 기록' : '트리 고르기';
-  if (!pendingDraft && Number(treeCount) === 0) return '트리 없음';
+  if (!owned) return pendingDraft ? t('header.unsavedDraft') : t('header.treePicker');
+  if (!pendingDraft && Number(treeCount) === 0) return t('header.treeNone');
   const title = clean(treeTitle);
-  return title ? `트리: ${title}` : '트리 고르기';
+  return title ? t('header.treePrefix', { title }) : t('header.treePicker');
 }
 
-// 단추 안에 보이는 글자 — '트리:'는 단추 밖 고정 글자이므로 이름만 남긴다(#1090).
+// 단추 안에 보이는 글자 — 접두('트리:'/'Tree:')는 단추 밖 고정 글자이므로 이름만 남긴다(#1090).
 export function treePickerVisible(options = {}) {
-  return treePickerText(options).replace(/^트리: /, '');
+  const text = treePickerText(options);
+  const prefix = t('header.treePrefix', { title: '' });
+  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
 }
 
 // 스크린리더가 읽는 이름 — 밖의 '트리'와 단추의 동작을 함께 적는다.
 export function treePickerAriaLabel(options = {}) {
-  return `${treePickerText(options)}, 트리 바꾸기`;
+  return t('header.treePickerAria', { text: treePickerText(options) });
 }
 
 // #1231 + #1236: 서재·책·보드·지도 화면 이동은 계정 권한과 무관한 탐색이다.
@@ -121,8 +125,8 @@ export const TIPS_KEY = 'lt41.tips.firstTree';
 // [이름 바꾸기] 단추를 둔다 — 자동 이름('모아둔 순간')이 마음에 안 들면 만든 직후 바로 바꾸게.
 // '여기서 순간을 더 남겨요' 항목은 그림(549-mock-na-390.png)에서 뺐다 — ＋ 순간 추가는 머리에 늘 보인다.
 export const FIRST_TREE_TIPS = Object.freeze([
-  { id: 'rename', anchor: 'tree-manager', title: '트리 이름은 지금 바꿀 수 있어요', body: "'모아둔 순간'으로 자동 지었어요. 마음에 드는 이름으로 바꿔 보세요." },
-  { id: 'views', anchor: 'tree-views', title: '책·보드·지도로 다르게 봐요', body: '같은 기록을 책처럼, 카드처럼, 이어진 선처럼 볼 수 있어요.' }
+  { id: 'rename', anchor: 'tree-manager', title: t('header.tipRenameTitle'), body: t('header.tipRenameBody') },
+  { id: 'views', anchor: 'tree-views', title: t('header.tipViewsTitle'), body: t('header.tipViewsBody') }
 ]);
 
 export function readTipsSeen(storage) {
@@ -155,27 +159,29 @@ export function tipsWanted({ owned = false, treeCount = 0, seen = false, source 
 // 띠가 숨어 있는 동안(저장 중)에만 이 문구를 쓴다.
 export function unsavedNoticeText(phase = '') {
   return phase === 'syncing'
-    ? '바뀐 내용을 서버에 저장하고 있어요. 잠시 뒤 저절로 저장돼요.'
+    ? t('header.unsavedSyncing')
     : phase === 'throttled'
-      ? '저장 요청이 잠시 많아요. 잠시 뒤 자동으로 다시 저장합니다.'
-      : '서버에 저장하지 못했어요. 저장 안내를 확인해 주세요.';
+      ? t('header.unsavedThrottled')
+      : t('header.unsavedFailed');
 }
 
 // 헤더 주 버튼(#write-menu) 문구. 첫 화면 가운데 첫 버튼과 어긋나지 않게 같은 규칙을 쓴다.
 // 이슈 644 3번: '미저장 기록'은 '저장 안 됨'으로 부른다 — 누르면 같은 설명을 연다.
 export function writeMenuLabel({ owned = false, dirty = false, reading = false, hasTree = false } = {}) {
-  if (!owned) return '처음 시작하기';
-  if (dirty) return '저장 안 됨';
-  if (!hasTree) return '새 트리 만들기';
-  if (reading) return '순간 추가';
-  return '순간 추가';
+  if (!owned) return t('header.writeStart');
+  if (dirty) return t('header.unsavedShort');
+  if (!hasTree) return t('header.writeNewTree');
+  if (reading) return t('header.writeAddMoment');
+  return t('header.writeAddMoment');
 }
 
 // #942: 내 순간 0개와 기록이 있는 사람의 첫 화면을 구분한다.
 export function homeCenterState({ member = 'out', treeCount = 0, momentCount = treeCount } = {}) {
   const signedIn = member === 'in';
   const hasMoments = signedIn && Number(momentCount) > 0;
-  const labels = hasMoments ? [['moments','순간 목록'],['community','둘러보기'],['trees','서재']] : [['start','＋ 첫 순간 추가'],['community','둘러보기'],['guide','어떻게 쓰나요']];
+  const labels = hasMoments
+    ? [['moments', t('header.homeMoments')], ['community', t('header.homeBrowse')], ['trees', t('header.homeShelf')]]
+    : [['start', t('header.homeFirstMoment')], ['community', t('header.homeBrowse')], ['guide', t('header.homeGuide')]];
   return {
     state: !signedIn ? 'out' : hasMoments ? 'in-trees' : 'in-empty',
     buttons: labels.map(([key,label],i)=>({key,label,emphasis:!hasMoments&&i===0,disabled:false}))
@@ -256,7 +262,7 @@ export function themeButtonLabel(theme) {
 }
 
 export function themeButtonAriaLabel(theme) {
-  return `${followingTheme(theme).label} 테마로 바꾸기`;
+  return t('header.themeSwitchAria', { label: followingTheme(theme).label });
 }
 
 // 머리줄 원형 단추는 '누르면 갈 곳'을 그림으로 보여 준다(밤이면 ☀, 정원이면 ☾).
@@ -308,11 +314,11 @@ export function bookDisplayVisible({ current = '' } = {}) {
 
 // 버튼 글자는 지금 고른 보기를 쓴다(책/목록 두 칸을 함께 거느른다).
 export function bookDisplayLabel(value) {
-  return normalizeBookDisplay(value) === BOOK_DISPLAY_LIST ? '목록' : '책';
+  return normalizeBookDisplay(value) === BOOK_DISPLAY_LIST ? t('header.bookList') : t('header.book');
 }
 
 export function bookDisplayAriaLabel(value) {
-  return normalizeBookDisplay(value) === BOOK_DISPLAY_LIST ? '목록으로 보기' : '책으로 보기';
+  return normalizeBookDisplay(value) === BOOK_DISPLAY_LIST ? t('header.bookListAria') : t('header.bookAria');
 }
 
 export function bookDisplayPressed(value) {
@@ -342,10 +348,10 @@ export function shelfViewVisible({ current = '' } = {}) {
   return current === 'track32-bookshelf.html';
 }
 export function shelfViewLabel(value) {
-  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? '회전' : '선반';
+  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? t('header.shelfCarousel') : t('header.shelf');
 }
 export function shelfViewAriaLabel(value) {
-  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? '회전 서재 보기' : '선반 보기';
+  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? t('header.shelfCarouselAria') : t('header.shelfAria');
 }
 export function shelfViewPressed(value) {
   return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL;
