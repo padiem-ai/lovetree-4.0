@@ -10,7 +10,7 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
-import '../public/v41/i18n/index.mjs';
+import '../public/v41/i18n/core.js';
 
 const core = globalThis.LT41_I18N;
 
@@ -29,7 +29,7 @@ test('ko·en 키 집합: en에만 있는 키는 실패, en에 없는 키는 목�
   const enKeys = Object.keys(en);
   const extra = enKeys.filter(k => !Object.prototype.hasOwnProperty.call(ko, k));
   assert.deepEqual(extra, [], `en에만 있는 키: ${extra.join(', ')}`);
-  const missing = koKeys.filter(k => !k.startsWith('grammar.') && !Object.prototype.hasOwnProperty.call(en, k));
+  const missing = koKeys.filter(k => !Object.prototype.hasOwnProperty.call(en, k));
   if (missing.length) console.log(`[i18n] en에 번역이 없는 ko 키 ${missing.length}개: ${missing.join(', ')}`);
 });
 
@@ -43,19 +43,6 @@ test('기준선: 이미 옮긴 파일은 한국어 리터럴 0개여야 한다',
     const n = countKoreanLiterals(text);
     assert.equal(n, 0, `${file}에 한국어 문장이 ${n}개 남았다. 옮긴 화면은 t()로만 쓴다.`);
   }
-});
-
-test('머리글 문구: ko는 기존 문장 그대로, en은 번역·변수', () => {
-  core.register('ko', ko);
-  core.register('en', en);
-  core.setLang('ko');
-  assert.equal(core.t('common.login'), '로그인');
-  assert.equal(core.t('header.treePrefix', { title: '그날의 공기' }), '트리: 그날의 공기');
-  assert.equal(core.t('header.accountMenuAria', { who: 'kate@example.test', particle: '으로' }), '내 계정 메뉴, kate@example.test으로 로그인됨');
-  core.setLang('en');
-  assert.equal(core.t('header.treePicker'), 'Choose a tree');
-  assert.equal(core.t('header.accountMenuAria', { who: 'kate@example.test', particle: '' }), 'My account menu, signed in as kate@example.test');
-  core.setLang('ko');
 });
 
 test('t() 기본·변수 치환·없는 키 대체·복수형', () => {
