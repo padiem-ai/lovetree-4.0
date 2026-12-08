@@ -427,6 +427,6 @@ html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-swi
 html[data-v41-screen=book] .lt-screen-toolbar .lt-toolbar-tools #book-display-inline>button::before{top:-9px;bottom:-9px}
 /* 묶음 테두리가 아래 투명 여백을 자르지 않게 아래쪽 여유를 둔다(보이는 모양은 그대로). */
 .lt-screen-toolbar .lt-toolbar-tools{padding-bottom:9px;margin-bottom:-9px;overflow:visible}
-.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch){overflow:clip;overflow-clip-margin:9px 4px}
+.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch){overflow:clip;overflow-clip-margin:9px 4px 9px}
 /* 트리 확대·축소는 보이는 36px 폭에서 가운데 44px로 넓힌다(이웃과 겹치지 않게 가운데에서 나눈다). */
 html[data-v41-screen=tree] .lt-toolbar-tools :is(#zoomOut,#zoomIn)::after{top:-9px;bottom:-9px}
