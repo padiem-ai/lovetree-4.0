@@ -22,6 +22,7 @@ window.__cmds = [];
 window.addEventListener('message', e => {
   if (e.origin !== location.origin) return;
   window.__cmds.push(e.data);
+  parent.postMessage({ 'x-tt-log': true, data: e.data }, location.origin);
 });
 function send(type, value) {
   parent.postMessage({ 'x-tiktok-player': true, type, value }, location.origin);
@@ -30,7 +31,7 @@ window.__tt = { send };
 send('onPlayerReady', undefined);
 </script></body></html>`;
 
-const HOST = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/v41/identity.css"></head>' +
+const HOST = '<!doctype html><html><head><script>window.__ttLog=[];addEventListener("message",e=>{if(e.data&&e.data["x-tt-log"])window.__ttLog.push(e.data.data);});</script><meta charset="utf-8"><link rel="stylesheet" href="/v41/identity.css"></head>' +
   '<body data-record-source="server" data-member="in"><script src="/v41/html-escape.js"></script><script type="module" src="/v41/youtube-id.mjs"></script><script src="/v41/media-rules.js"></script><script src="/v41/media-preview.js"></script><div id="host"></div></body></html>';
 
 let server, base;
@@ -63,25 +64,19 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         const frame = page.frames().find(f => f.url().includes('/player/v1/'));
         assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
         // 준비 신호 뒤 seekTo(5)가 가야 한다.
-        await page.waitForFunction(() => {
-          const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
-          return f && f.contentWindow?.__cmds?.some(c => c && c.type === 'seekTo' && c.value === 5);
-        }, null, { timeout: 15000 });
+        await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'seekTo' && c.value === 5), null, { timeout: 15000 });
         // 다른 출처에서 온 onCurrentTime(99)은 무시한다(가짜 출처로 직접 쏴도 반응이 없어야 한다).
         await page.evaluate(() => {
           const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
           f.contentWindow.postMessage({ 'x-tiktok-player': true, type: 'onCurrentTime', value: { currentTime: 99, duration: 100 } }, 'https://evil.example');
         });
         await page.waitForTimeout(600);
-        let cmds = await frame.evaluate(() => window.__cmds);
+        let cmds = await page.evaluate(() => window.__ttLog || []);
         assert.ok(!cmds.some(c => c && c.type === 'pause'), width + ' 다른 출처 신호는 무시한다');
         // 정상 출처(틱톡 호스트를 흉내 낸 가짜 페이지)에서 끝 시각을 넘긴 신호를 쏜다.
         await frame.evaluate(() => window.__tt.send('onCurrentTime', { currentTime: 13, duration: 60 }));
-        await page.waitForFunction(() => {
-          const f = [...document.querySelectorAll('iframe')].find(x => x.src.includes('/player/v1/'));
-          return f && f.contentWindow?.__cmds?.some(c => c && c.type === 'pause');
-        }, null, { timeout: 15000 });
-        cmds = await frame.evaluate(() => window.__cmds);
+        await page.waitForFunction(() => (window.__ttLog || []).some(c => c && c.type === 'pause'), null, { timeout: 15000 });
+        cmds = await page.evaluate(() => window.__ttLog || []);
         assert.ok(cmds.some(c => c && c.type === 'seekTo' && c.value === 5), width + ' seekTo(5)');
         assert.ok(cmds.some(c => c && c.type === 'pause'), width + ' 끝에서 pause');
         // 세로 칸: 9:16이고 화면 안에 든다.
