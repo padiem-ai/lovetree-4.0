@@ -653,7 +653,7 @@ test('#1525 트리 보기 글자·누름 영역·올림·고르기 창 수치', 
     try {
       const measured = await frame.evaluate(() => {
         const box = element => element.getBoundingClientRect();
-        const tools = [...document.querySelectorAll('#goRoot,#goFit,#zoomOut,#zoomIn')].map(element => {
+        const tools = [...document.querySelectorAll('#goRoot,#goFit,#zoomOut,#zoomIn,#fullscreenBtn')].map(element => {
           const rect = box(element), before = getComputedStyle(element, '::before');
           return { id: element.id, width: rect.width, height: rect.height, hitWidth: Math.max(rect.width, parseFloat(before.width) || 0), hitHeight: rect.height + Math.max(0, -parseFloat(before.top || 0)) };
         });
@@ -723,45 +723,45 @@ function firstViewProbe(newestId) {
     whole: inside({ x: b.minX, y: b.minY, w: b.width, h: b.height }),
     minCard: Math.min(...drawn.map(q => Math.min(q.width, q.height))),
     view: { tx: S.tx, ty: S.ty, scale: S.scale },
-    goFit: { text: goFit.textContent.trim(), visible: r.width > 0 && getComputedStyle(goFit).visibility !== 'hidden', hitWidth: Math.max(r.width, parseFloat(before.width) || 0), hitHeight: r.height + Math.max(0, -parseFloat(before.top || 0)) }
+    goFit: { text: goFit.textContent.trim(), label: goFit.getAttribute('aria-label'), visible: r.width > 0 && getComputedStyle(goFit).visibility !== 'hidden', hitWidth: Math.max(r.width, parseFloat(before.width) || 0), hitHeight: r.height + Math.max(0, -parseFloat(before.top || 0)) }
   };
 }
-test('#1903 트리 첫 보기: 순간 10·30·52·300개 × 390·1440 밤 — 보이는 카드·맞춤·전체 보기 단추', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+test('#2237 트리 첫 보기: 순간 10·30·52·300개 × 390·1440 밤 — 나무 전체 맞춤과 ⤢ 맞춤 단추', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { serve } = await import('./helpers/screen-audit.mjs');
   const server = await serve();
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); server.close(); });
   const base = `http://127.0.0.1:${server.address().port}`;
+  // #2237(2026-12-09): 첫 보기 규칙이 바뀌었다 — #1903의 "31개부터는 최근 순간 쪽"을 없애고 언제나 나무 전체를 맞춘다.
+  // 작은 나무는 최대 2배까지 키워 화면을 채운다(폭이나 높이 85% 이상). 맞춤 배율의 아래 끝 0.04는 #1903 때와 같다.
+  // 전체 맞춤이면 카드가 작아지는 것이 정상이라 예전의 "카드 44px" 첫 보기 기준은 첫 그림에서는 보지 않는다(#1525는 도구 줄을 잰다).
   for (const count of [10, 30, 52, 300]) for (const width of [390, 1440]) await t.test(`${count}개 ${width}`, async () => {
     const { page, frame, context } = await openShellTree(browser, base, width, 'night', count, 'branchy');
     try {
       const first = await frame.evaluate(firstViewProbe, 'm' + count);
-      const label = `${count}개 ${width}: ` + JSON.stringify({ mode: first.mode, shown: first.shown, total: first.total, newest: first.newestShown, whole: first.whole, minCard: first.minCard, goFit: first.goFit });
-      assert.deepEqual([first.goFit.text, first.goFit.visible], ['전체 보기', true], label + ' — 도구 줄의 전체 보기 단추');
-      assert.ok(first.goFit.hitWidth >= 44 && first.goFit.hitHeight >= 44, label + ' — 전체 보기 누름 영역 44×44');
-      if (count <= 30) {
-        assert.equal(first.mode, 'fit', label);
-        assert.equal(first.whole, true, label + ' — 트리 전체가 한 화면에 든다');
-        assert.equal(first.shown, count, label + ' — 순간 카드가 모두 보인다');
-        return;
-      }
-      assert.equal(first.mode, 'recent', label + ' — 최근 순간 쪽에서 연다');
-      assert.equal(first.newestShown, true, label + ' — 가장 최근 순간 카드가 화면 안에 있다');
-      assert.equal(first.whole, false, label + ' — 전체 맞춤이 아니다');
-      assert.ok(first.shown >= 5 && first.shown < count, label + ' — 보이는 카드 ' + first.shown + '장');
-      assert.ok(first.minCard >= 44, label + ' — 카드는 누를 수 있는 크기');
-      assert.ok(first.topGap <= 28.5, label + ' — 트리 위쪽에 빈 띠가 없다(위 여백 ' + first.topGap + 'px)');
+      const label = `${count}개 ${width}: ` + JSON.stringify({ mode: first.mode, shown: first.shown, total: first.total, whole: first.whole, view: first.view, goFit: first.goFit });
+      assert.deepEqual([first.goFit.text, first.goFit.label, first.goFit.visible], ['⤢', '맞춤', true], label + ' — 도구 줄의 ⤢ 맞춤 단추');
+      assert.ok(first.goFit.hitWidth >= 44 && first.goFit.hitHeight >= 44, label + ' — 맞춤 누름 영역 44×44');
+      assert.equal(first.mode, 'fit', label + ' — 첫 그림은 나무 전체 맞춤이다');
+      // 맞춤은 배율을 0.04 아래로 내리지 않는다(#1903 때와 같다) — 그보다 큰 트리는 그 배율에서 가운데에 둔다.
+      assert.ok(first.whole || first.view.scale <= 0.0401, label + ' — 트리 전체가 한 화면에 든다(가장 작은 배율이면 그 배율)');
+      if (first.whole) assert.equal(first.shown, count, label + ' — 순간 카드가 모두 보인다');
       await frame.locator('#stage').focus();
       await page.keyboard.press('0');
       await page.waitForTimeout(50);
-      assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'recent', '키보드 0으로는 전체 맞춤하지 않는다');
+      const afterKey = await frame.evaluate(() => { const S = window.__LT_TREE_VIEW__.state; return { mode: S.mode, tx: S.tx, ty: S.ty, scale: S.scale }; });
+      assert.equal(afterKey.mode, 'fit', '키보드 0은 맞춤을 바꾸지 않는다');
+      assert.deepEqual([afterKey.tx, afterKey.ty, afterKey.scale], [first.view.tx, first.view.ty, first.view.scale], '키보드 0으로는 보기가 변하지 않는다');
+      // 뿌리로 → ⤢ 맞춤: 처음 맞춤 자리(이동·확대값)로 ±1px 안에서 돌아온다(#2237).
+      await frame.locator('#goRoot').click();
+      await page.waitForTimeout(400);
+      assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'root', label + ' — 뿌리로는 뿌리 보기다');
       await frame.locator('#goFit').click();
       await page.waitForTimeout(400);
       const fitted = await frame.evaluate(firstViewProbe, 'm' + count);
       assert.equal(fitted.mode, 'fit', label);
-      // 전체 맞춤은 배율을 0.04 아래로 내리지 않는다(예전과 같다) — 그보다 큰 트리는 그 배율에서 가운데에 둔다.
-      assert.ok(fitted.whole || fitted.view.scale <= 0.0401, label + ' — 전체 보기를 누르면 트리 전체가 한 화면에 든다(가장 작은 배율이면 그 배율) ' + JSON.stringify(fitted.view));
+      for (const key of ['tx', 'ty', 'scale']) assert.ok(Math.abs(fitted.view[key] - first.view[key]) <= 1, label + ` — ${key} 복귀 ${first.view[key]} → ${fitted.view[key]}`);
     } finally { await context.close(); }
   });
 });
@@ -791,11 +791,11 @@ test('#1903 트리 보기: 다시 읽어도 같은 자리, 사용자가 옮긴 �
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lt41.treeView') || '{}').t6 || null);
     let frame = await shownTreeFrame(page);
     const first = await viewOf(frame);
-    assert.equal(first.mode, 'recent');
+    assert.equal(first.mode, 'fit');
     await refresh();
     await page.waitForTimeout(300);
     const again = await viewOf(frame);
-    assert.equal(again.mode, 'recent');
+    assert.equal(again.mode, 'fit');
     near(first, again, ['tx', 'ty', 'scale'], '같은 기록을 다시 읽어도 첫 보기 자리가 같다');
     assert.equal(await saved(), null, '첫 보기 규칙이 정한 보기는 기억하지 않는다');
 
@@ -832,7 +832,7 @@ test('#1903 트리 보기: 다시 읽어도 같은 자리, 사용자가 옮긴 �
     await page.evaluate(entry => localStorage.setItem('lt41.treeView', JSON.stringify({ t6: entry })), away);
     await page.reload({ waitUntil: 'load' });
     frame = await shownTreeFrame(page);
-    assert.equal((await viewOf(frame)).mode, 'recent', '기억한 자리에 카드가 없으면 이번만 첫 보기 규칙으로 연다');
+    assert.equal((await viewOf(frame)).mode, 'fit', '기억한 자리에 카드가 없으면 이번만 첫 보기 규칙으로 연다');
     assert.deepEqual(await saved(), away, '기억한 값은 그대로 둔다');
   } finally { await context.close(); }
 });

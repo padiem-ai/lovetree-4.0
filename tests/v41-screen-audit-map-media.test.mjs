@@ -175,7 +175,7 @@ test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 �
   // [줄 바로 아래 자식 고르개, 자리(x)도 보는가]
   const targets = {
     shelf: [['#shelf-view-inline', true], ['#shelfNewTree', true]],
-    tree: [['#goRoot', true], ['#goFit', true], ['#zoomOut', true], ['#zoomIn', true]],
+    tree: [['#goRoot', true], ['#goFit', true], ['#zoomOut', true], ['#zoomIn', true], ['#fullscreenBtn', true]],
     book: [['#book-display-inline', true], ['#book-view-toggle', true], ['#lensBtn', true], ['#playAllBtn', true]],
     network: [['.view-switch', true], ['#focusFirst', true], ['#mapPlayBtn', true], ['#mapFlyBtn', true]]
   };
