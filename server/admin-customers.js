@@ -3,6 +3,9 @@ import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { ROLE_ADMIN } from './admin-roles.js';
 import { maskAccountEmail } from '../public/v41/account-email-format.mjs';
+import { emailHashOf } from './member-sanctions.js';
+import { REJOIN_REPEAT_THRESHOLD } from './account-service.js';
+import { WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS } from './db/access-log-retention-postgres.js';
 
 /**
  * 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다).
@@ -66,7 +69,7 @@ export function treeRow(tree, markers) {
   };
 }
 
-export function accountRow(entry) {
+export function accountRow(entry, { rejoinRepeat = false } = {}) {
   return {
     // 자세히 판을 여는 내부 식별자. 화면 글자에는 쓰지 않는다(보이는 것은 가린 id 하나뿐이다).
     subjectId: String(entry?.subjectId ?? ''),
@@ -83,7 +86,9 @@ export function accountRow(entry) {
     lastLoginAt: entry?.lastLoginAt ?? null,
     lastActivityAt: entry?.lastActivityAt ?? null,
     treeCount: Number(entry?.treeCount) || 0,
-    momentCount: Number(entry?.momentCount) || 0
+    momentCount: Number(entry?.momentCount) || 0,
+    // #2382: 같은 이메일 해시로 90일 안에 탈퇴 3번 이상이면 참 — 표시만 하고(막지 않고) 해시 원문은 내려 보내지 않는다.
+    rejoinRepeat: rejoinRepeat === true
   };
 }
 
@@ -93,17 +98,37 @@ async function asAdmin(admin, principal) {
   return principal;
 }
 
-export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null }) {
+export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null, withdrawalRepo = null, now = () => new Date() }) {
   if (!repo || typeof repo.list !== 'function') throw new Error('admin customers repo가 필요합니다');
   if (!feedbackRepo || typeof feedbackRepo.listBySubject !== 'function') throw new Error('feedback repo가 필요합니다');
   if (!admin || typeof admin.roleFor !== 'function') throw new Error('admin roles가 필요합니다');
   if (typeof productId !== 'string' || !productId) throw new Error('productId가 필요합니다');
 
+  // #2382: 이메일 해시별 최근 90일 탈퇴 횟수 — 세기 저장소가 없으면 빈 지도(표시 없음)다.
+  async function withdrawalCountsFor(emails) {
+    const counts = new Map();
+    if (!withdrawalRepo || typeof withdrawalRepo.withdrawalEmailHashCounts !== 'function') return counts;
+    const hashes = [...new Set((Array.isArray(emails) ? emails : []).map((email) => (typeof email === 'string' && email.trim() ? emailHashOf(email) : null)).filter(Boolean))];
+    if (hashes.length === 0) return counts;
+    const since = new Date(now().getTime() - WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    try {
+      const found = await withdrawalRepo.withdrawalEmailHashCounts({ productId, emailHashes: hashes, since });
+      if (found instanceof Map) for (const [hash, n] of found) counts.set(hash, Number(n) || 0);
+    } catch { /* 세기 실패가 고객 목록을 막지 않는다 */ }
+    return counts;
+  }
+
+  const isRejoinRepeat = (counts, email) => {
+    if (typeof email !== 'string' || !email.trim()) return false;
+    return (counts.get(emailHashOf(email)) || 0) >= REJOIN_REPEAT_THRESHOLD;
+  };
+
   return {
     async list(principal) {
       await asAdmin(admin, principal);
       const rows = await repo.list({ productId });
-      return rows.map(accountRow);
+      const counts = await withdrawalCountsFor(rows.map((row) => row?.email));
+      return rows.map((row) => accountRow(row, { rejoinRepeat: isRejoinRepeat(counts, row?.email) }));
     },
 
     // #2246: AI 반응 받기 설정별 회원 수 — 받음은 행이 없는 회원을 포함해 전체에서 뺀다.
@@ -153,12 +178,13 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
         createdAt: row.createdAt,
         replyCount: Number(row.replyCount) || 0
       }));
+      const detailCounts = await withdrawalCountsFor([entry.email]);
       await repo.recordView({ productId, customerSubjectId: subjectId, adminSubjectId: principal.subjectId }).catch(() => {});
       const media = mediaStore && typeof mediaStore.list === 'function'
         ? await mediaStore.list({ productId, subjectId }).catch(() => ({ items: [] }))
         : { items: [] };
       return {
-        ...accountRow(entry),
+        ...accountRow(entry, { rejoinRepeat: isRejoinRepeat(detailCounts, entry.email) }),
         ageVerifiedAt: null, // 공용 로그인이 아직 나이 확인 시각을 주지 않는다 — 자리는 둔다(화면은 '—').
         trees,
         media: (media.items ?? []).map((item) => ({

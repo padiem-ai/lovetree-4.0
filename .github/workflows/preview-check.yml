@@ -2330,6 +2330,18 @@ jobs:
           node --test --test-concurrency=1 --test-name-pattern='^2351' tests/admin-view.test.mjs
           echo "운영센터 바로 숨기기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2382: 운영센터 고객 탭 탈퇴·재가입 반복 표시(390·1440 — 가짜 응답, 건너뜀=실패).
+      - name: 공통 소유 — 운영센터 탈퇴·재가입 반복 화면 시험(건너뜀=실패 — 이슈 2382)
+        timeout-minutes: 6
+        env:
+          LT_2382_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 --test-name-pattern='^2382' tests/admin-view.test.mjs
+          echo "운영센터 탈퇴·재가입 반복 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # B-04: 책 전체화면·작은 꼬리표 시험 연결(건너뜀=실패).
 
 

@@ -8,10 +8,12 @@ import {
   FORCE_WITHDRAW_RETENTION_DAYS,
   GUEST_FEEDBACK_RETENTION_DAYS,
   SANCTION_RETENTION_DAYS,
+  WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS,
   deleteExpiredAccessLogs,
   deleteExpiredAccountDeletionRecords,
   deleteExpiredGuestFeedback,
   deleteExpiredSanctions,
+  deleteExpiredWithdrawalEmailHashes,
   listExpiredForceWithdrawSubjects
 } from '../server/db/access-log-retention-postgres.js';
 
@@ -267,4 +269,42 @@ test('1년이 지난 제재 행과 차단 이메일 행을 배치로 지운다',
   assert.equal(result.deletedEmails, 1);
   assert.ok(calls[0].sql.includes('lovetree_community_member_sanctions'), '제재 행부터 지운다');
   assert.ok(calls[1].sql.includes('lovetree_community_sanctioned_emails'), '다음에 차단 이메일 행을 지운다');
+});
+
+test('#2382 89일 지난 이메일 해시는 남고 90일·91일 지난 해시는 지운다', async () => {
+  assert.equal(WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS, 90);
+  const day = 24 * 60 * 60 * 1000;
+  const at = (daysAgo) => new Date(now.getTime() - daysAgo * day).toISOString();
+  let rows = [
+    { id: 1, requested_at: at(89) },
+    { id: 2, requested_at: at(90) },
+    { id: 3, requested_at: at(91) }
+  ];
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      assert.match(sql, /lovetree_account_delete_email_hashes/);
+      assert.match(sql, /requested_at <= \$1/);
+      assert.match(sql, /FOR UPDATE SKIP LOCKED/);
+      assert.deepEqual(params, [at(90), 500]);
+      const expired = rows.filter((row) => Date.parse(row.requested_at) <= Date.parse(params[0]));
+      rows = rows.filter((row) => !expired.includes(row));
+      return { rowCount: expired.length };
+    }
+  };
+  const result = await deleteExpiredWithdrawalEmailHashes(pool, { now });
+  assert.deepEqual(result, { cutoff: at(90), deleted: 2 });
+  assert.deepEqual(rows.map((row) => row.id), [1], '89일 지난 해시만 남는다');
+  assert.equal(calls.length, 1, '한 배치에 다 지우면 더 부르지 않는다');
+});
+
+test('#2382 이메일 해시 표가 없으면 정리 결과는 0이다', async () => {
+  const pool = {
+    async query() {
+      throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
+    }
+  };
+  const result = await deleteExpiredWithdrawalEmailHashes(pool, { now });
+  assert.equal(result.deleted, 0);
 });

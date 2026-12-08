@@ -541,7 +541,8 @@ export function customerRows(response) {
     lastLoginAt: row?.lastLoginAt ?? null,
     lastActivityAt: row?.lastActivityAt ?? null,
     treeCount: Number(row?.treeCount) || 0,
-    momentCount: Number(row?.momentCount) || 0
+    momentCount: Number(row?.momentCount) || 0,
+    rejoinRepeat: row?.rejoinRepeat === true
   }));
   const missing = rows.filter(row => !row.hasEmail).length;
   return {error: false, rows, emailWarning: missing ? '메일 연결이 안 된 계정 ' + missing + '개' : ''};
@@ -565,6 +566,7 @@ export function customerDetailModel(response) {
     lastLoginAt: raw.lastLoginAt ?? null,
     lastActivityAt: raw.lastActivityAt ?? null,
     ageVerifiedAt: raw.ageVerifiedAt ?? null,
+    rejoinRepeat: raw.rejoinRepeat === true,
     trees: (Array.isArray(raw.trees) ? raw.trees : []).map(tree => ({
       id: String(tree?.id ?? ''),
       title: String(tree?.title ?? ''),
