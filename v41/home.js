@@ -14,6 +14,7 @@ import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
 import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
 import {mountHomeFirstGuide} from './home-first-guide.js';
+import {mountFirstTreeGuide, ownFirstTreeGuideState} from './home-first-tree-guide.js';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
@@ -812,6 +813,29 @@ globalThis.LT41MomentStore?.subscribe?.(change=>{
  if(!globalThis.LT41MomentStore?.snapshot?.())return;
  if(change.reason!=='moments'&&change.reason!=='trees'&&change.reason!=='tags')return;
  refreshCountsFromParent();
+});
+// #2372: 처음 온 팬 안내 카드 — 로그인한 회원 가운데 트리가 없거나 순간 합이 0~2개인 사람에게만
+// 중심 무리 아래에 한 장을 둔다. 첫 여정(#231)·첫 방문 안내(#2174)·첫 트리 말풍선(#213)과 겹치지 않게
+// 이 카드는 셸이 보낸 현재 판정을 그리고, 셸이 없으면 첫 화면이 같은 규칙으로 스스로 정한다.
+// 로그아웃 첫 화면(예시 화면)은 건드리지 않는다 — 회원 판정이 아니면 카드는 숨은 채로 남는다.
+const firstTreeGuide=mountFirstTreeGuide({
+ shadowRoot:shadow,
+ onOpen:act=>{try{parent.postMessage({type:MSG.firstTreeGuideOpen,act},location.origin)}catch{}},
+});
+if(firstTreeGuide){
+ try{
+  const standalone=parent===window||!parent.document?.getElementById?.('view');
+  if(standalone)firstTreeGuide.paint(ownFirstTreeGuideState({trees:context.trees,ownedSource:context.source}));
+ }catch{}
+ parent.postMessage({type:MSG.firstTreeGuideReady},location.origin);
+}
+addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.source!==parent)return;
+ if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
+});
+addEventListener('visibilitychange',()=>{
+ if(document.hidden||!firstTreeGuide)return;
+ try{parent.postMessage({type:MSG.firstTreeGuideReady},location.origin)}catch{}
 });
 // #776 규칙: 테마는 머리줄 #theme-toggle 하나로 통일 — 첫 화면 ◐ 빠른 단추는 두지 않는다.
 // 로그아웃은 내 순간이 없으므로 '순간 목록' 입구도 두지 않는다(예시 카드는 '감상 예시' 안내 그대로).
