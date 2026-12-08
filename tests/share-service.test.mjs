@@ -951,3 +951,74 @@ test('#1924 42번 트리 하나만 읽는 공개 사본은 전체 읽기와 같�
  }
  assert.throws(()=>projectSharedTreeOnly({version:2,trees:[]},first.id),error=>error.status===500,'문서 뼈대가 어긋나면 같은 500');
 });
+
+// #2344: 비공개 표식 순간은 공개 투영에서 빠진다(표식 3종). 미디어 주소만 비공개인 순간은 남는다.
+test('#2344 공개 투영은 비공개 표식 순간을 빼고 links·경로·표지를 남은 순간으로 맞춘다',()=>{
+ const tree=createTree({subject:'윤슬',title:'첫 장면',note:'첫 한마디',emotion:'설렘',date:'2026-11-01',url:'https://example.com/public'},CLOCK);
+ const vis=addMoment(tree,{title:'숨긴제목VIS',note:'숨긴한마디VIS',emotion:'설렘',date:'2026-11-02',url:'https://example.com/vis-secret'},tree.moments[0].id,CLOCK);
+ const pub=addMoment(vis,{title:'숨긴제목PUB',note:'숨긴한마디PUB',emotion:'위로',date:'2026-11-03',url:'https://example.com/pub-secret'},vis.moments.at(-1).id,CLOCK);
+ const priv=addMoment(pub,{title:'숨긴제목PRIV',note:'숨긴한마디PRIV',emotion:'기쁨',date:'2026-11-04',url:'https://example.com/priv-secret'},pub.moments.at(-1).id,CLOCK);
+ const media=addMoment(priv,{title:'미디어순간',note:'미디어한마디',emotion:'설렘',date:'2026-11-05',url:'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg'},priv.moments.at(-1).id,CLOCK);
+ const source=structuredClone(media);
+ const ids={vis:source.moments[1].id,pub:source.moments[2].id,priv:source.moments[3].id,media:source.moments[4].id};
+ Object.assign(source.moments[1],{visibility:'private',links:[source.moments[0].id,ids.pub]});
+ Object.assign(source.moments[2],{public:false,links:[ids.priv]});
+ Object.assign(source.moments[3],{private:true,links:[ids.media]});
+ Object.assign(source.moments[0],{links:[ids.vis,ids.media]});
+ Object.assign(source.moments[4],{links:[ids.priv,source.moments[0].id]});
+ source.coverMomentId=ids.vis;
+ source.paths=[{id:'path1',title:'공개길',reflection:'감상',momentIds:[source.moments[0].id,ids.vis,ids.pub,ids.media],createdAt:CLOCK,updatedAt:CLOCK,public:true},
+  {id:'path2',title:'숨긴길',reflection:'',momentIds:[ids.priv],createdAt:CLOCK,updatedAt:CLOCK,public:false}];
+ const {tree:projected}=projectSharedTree({version:1,trees:[source]},source.id,'pub');
+ // 남은 순간은 첫 순간과 미디어 순간 둘뿐 — 개수는 보이는 순간 수와 같다.
+ assert.deepEqual(projected.moments.map(m=>m.id),[source.moments[0].id,ids.media],'남은 순간');
+ assert.equal(projected.moments.length,2,'보이는 순간 수');
+ // 표식 순간들의 id·제목·한마디·주소가 응답 전체에 없다(id는 남은 순간에 없고 다른 값과 겹치지 않는다).
+ const body=JSON.stringify(projected);
+ const keptIds=new Set(projected.moments.map(m=>m.id));
+ for(const [id,title,note,url] of [[ids.vis,'숨긴제목VIS','숨긴한마디VIS','example.com/vis-secret'],[ids.pub,'숨긴제목PUB','숨긴한마디PUB','example.com/pub-secret'],[ids.priv,'숨긴제목PRIV','숨긴한마디PRIV','example.com/priv-secret']]){
+  assert.equal(keptIds.has(id),false,'남은 순간에 표식 id 없음');
+  for(const value of [title,note,url])assert.equal(body.includes(value),false,'빠진 값 '+value);
+ }
+ // links와 공개 길의 momentIds는 남은 순간만 가리킨다.
+ assert.deepEqual(projected.moments[0].links,[ids.media],'첫 순간 links');
+ assert.deepEqual(projected.moments[1].links,[source.moments[0].id],'미디어 순간 links');
+ assert.equal(projected.paths.length,1,'공개 길 하나');
+ assert.deepEqual(projected.paths[0].momentIds,[source.moments[0].id,ids.media],'공개 길 momentIds');
+ // 표지가 빠진 순간이었으면 비운다(화면이 첫 순간을 표지로 대신한다).
+ assert.equal(projected.coverMomentId,'','표지 순간이 빠지면 빈 값');
+ // 미디어 주소만 비공개인 순간은 남고 주소만 비어 있다(기존 규칙 유지).
+ assert.equal(projected.moments[1].title,'미디어순간');
+ assert.equal(projected.moments[1].url,'','미디어 주소는 비운다');
+ assert.equal(body.includes('/api/media/'),false,'미디어 주소가 없다');
+ // 저장본 원본은 바뀌지 않는다.
+ assert.equal(source.moments.length,5,'저장본 순간 수는 그대로');
+ assert.equal(source.moments[1].title,'숨긴제목VIS','저장본 제목은 그대로');
+});
+
+// #2344: shares·visits HTTP 응답에 표식 순간이 없고, 담은 복사가 막힌다.
+test('#2344 공개 읽기 응답에 표식 순간이 없고 담기 복사도 막힌다',async()=>{
+ const tree=createTree({subject:'윤슬',title:'첫 장면',note:'첫 한마디',emotion:'설렘',date:'2026-11-01',url:'https://example.com/public'},CLOCK);
+ const grown=addMoment(tree,{title:'숨긴담기제목',note:'숨긴담기한마디',emotion:'설렘',date:'2026-11-02',url:'https://example.com/hidden'},tree.moments[0].id,CLOCK);
+ const secret={...grown.moments.at(-1),visibility:'private'};
+ const source={...grown,moments:[grown.moments[0],secret],coverMomentId:secret.id};
+ const {handle,shareRepo,workspaceRepo}=await setup({version:1,trees:[source]});
+ const shareId='2344probe2344probe2344';
+ await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId,treeId:source.id,entryMomentId:source.moments[0].id,view:'book',momentCount:source.moments.length});
+ const secretId=secret.id;
+ for(const path of [`/api/public/shares/${shareId}`,`/api/public/visits/${shareId}`]){
+  const read=await request(handle,'GET',path);
+  assert.equal(read.status,200,path);
+  const body=JSON.stringify(read.body);
+  for(const value of [secretId,'숨긴담기제목','숨긴담기한마디','example.com/hidden'])assert.equal(body.includes(value),false,path+' 빠진 값 '+value);
+  assert.equal(read.body.tree.moments.length,1,path+' 보이는 순간 수');
+  if(read.body.visit)assert.equal(read.body.visit.momentCount,1,path+' 방문 순간 수');
+ }
+ // 담기 복사: 표식 순간은 투영본에 없어 404다.
+ const saved=await handle({method:'POST',path:`/api/visits/${shareId}/moments/${secretId}/save`,headers:{account:'alice','content-type':'application/json','idempotency-key':'2344-save-key-0001'},body:JSON.stringify({treeId:source.id,expectedRevision:0,expectedSubject:'alice'})});
+ assert.equal(saved.status,404,'표식 순간 담기 상태');
+ assert.equal(saved.body.error.code,'moment_not_found','표식 순간 담기 코드');
+ // 저장본에는 그대로 있다.
+ const stored=await workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ assert.equal(stored.doc.trees[0].moments.length,2,'저장본 순간 수는 그대로');
+});

@@ -3,7 +3,7 @@ import { parseTag, tagKey, isChannelLikeArtist } from '../public/v41/tags.mjs';
 import { isVerticalMoment, youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { videoShelfCover } from './share-service.js';
-import { isPrivateMediaUrl, projectPublicMoment } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, projectPublicMoment } from './public-projection.js';
 import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
 
 export const DISCOVER_VIEWS = new Set(['tree', 'shelf', 'board', 'map']);
@@ -63,7 +63,8 @@ export function discoverCardFields(tree, share, view = null) {
 }
 
 function privateMoment(moment) {
-  return moment.visibility === 'private' || moment.public === false || moment.private === true
+  // #2344: 표식 판정은 공개 투영과 한 벌이다. 미리보기 규칙(미디어 주소만이어도 뺀다)은 그대로 둔다.
+  return isPrivateMoment(moment)
     || isPrivateMediaUrl(moment.url) || isPrivateMediaUrl(moment.externalUrl)
     || isPrivateMediaUrl(moment.mediaMetadata?.thumbnail);
 }
@@ -89,7 +90,10 @@ function mapPreview(moments) {
 
 function discoverTree(scan, share, forPreview) {
   const source = scan?.state?.trees?.find(tree => tree.id === share.treeId);
-  if (!source || source.moments.length < (forPreview ? DISCOVER_MIN_MOMENTS : 1)) return null;
+  if (!source) return null;
+  // #2344: 소개 기준 개수는 보이는(표식 없는) 순간 수다 — 원본 전체 개수로 세면 표식만 든 트리도 소개된다.
+  const visibleCount = source.moments.filter(moment => !isPrivateMoment(moment)).length;
+  if (visibleCount < (forPreview ? DISCOVER_MIN_MOMENTS : 1)) return null;
   if (!forPreview) return source;
 
   // 공개 사본은 비공개 첨부 주소와 원본의 공개 표식을 지운다. 미리보기에서는 해당 순간 자체를 뺀다.

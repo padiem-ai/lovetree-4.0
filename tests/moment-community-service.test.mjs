@@ -396,3 +396,20 @@ test('순간 댓글 신고는 저장 뒤 rp- 번호로 알리고, 시험 계정 
  assert.deepEqual(sent.map(body=>[body.kind,body.audience,body.source_id,body.title]),[['feedback_new','real','rp-rep-1','[신고] 새 신고 1건']]);
  assert.equal(JSON.stringify(sent).includes('신고 사유 본문'),false);
 });
+
+test('#2344 비공개 표식 순간은 공감·댓글·통계에서 없는 순간으로 닫힌다',async()=>{
+ const {handle,tree,workspaceRepo}=await setup();
+ const secondId=tree.moments[1].id;
+ // 저장본의 둘째 순간에 표식을 직접 넣는다(제품 경로가 아니라 저장본에 들어온 경우).
+ const stored=await workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ const marked=structuredClone(stored.doc);
+ marked.trees.find(t=>t.id===tree.id).moments.find(m=>m.id===secondId).visibility='private';
+ await workspaceRepo.commit({productId:PRODUCT,subjectId:'alice',doc:marked,expectedRevision:stored.revision,clientKey:'2344-mark',requestHash:'m'.repeat(64)});
+ assert.equal((await call(handle,'GET',momentPath(secondId))).status,404,'표식 순간 통계는 없음');
+ assert.equal((await call(handle,'PUT',momentPath(secondId,'/reaction'),{account:'bob'})).status,404,'표식 순간 공감은 없음');
+ assert.equal((await call(handle,'GET',momentPath(secondId,'/comments'))).status,404,'표식 순간 댓글은 없음');
+ const list=await call(handle,'GET',`/api/community/shares/${SHARE}/moments`);
+ assert.equal(list.status,200);
+ assert.equal(list.body.stats.some(row=>row.momentId===secondId),false,'공감 목록에 표식 순간 없음');
+ assert.equal(list.body.stats.some(row=>row.momentId===tree.moments[0].id),true,'공개 순간은 남음');
+});
