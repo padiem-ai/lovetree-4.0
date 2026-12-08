@@ -57,6 +57,10 @@ const STYLE = `
     .lt-first-tree-guide .lt-first-tree-discover{margin-top:0;flex:1 1 auto}
     .lt-first-tree-guide .lt-first-tree-later{margin-top:0;flex:0 0 auto}
   }
+  /* 낮은 가로 화면과 아주 좁은 세로 화면에서는 카드를 접는다 — 이 화면들은 문서 끝에서 조작줄·숫자판이
+     손가락으로 닿아야 한다는 기존 계약(#1601·#1605)이 있고, 카드가 문서 마지막에 붙으면 그 자리를 밀어낸다.
+     390 폭(390×844)·1440 폭은 이 규칙을 받지 않는다. */
+  @media(max-height:520px),(max-width:360px){.lt-first-tree-guide{display:none}}
 `;
 
 // 카드 한 장을 중심 무리(.actions) 아래에 붙인다. 이미 있으면 지우고 다시 그리지 않는다.
