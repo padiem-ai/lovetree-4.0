@@ -549,6 +549,40 @@ CREATE TABLE IF NOT EXISTS lovetree_community_hidden_moments (
 CREATE INDEX IF NOT EXISTS lovetree_community_hidden_moments_tree_idx
   ON lovetree_community_hidden_moments (product_id, subject_id, tree_id);
 
+-- #2351 3단계: 회원 제재 상태와 강제 탈퇴 이메일 차단(마이그레이션 member-sanctions-261208와 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_community_member_sanctions (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('warn','restrict_write','suspend','suspend_permanent','force_withdraw','lift')),
+  reason text,
+  ends_at timestamptz,
+  email_hash char(64),
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lovetree_community_member_sanctions_subject_idx
+  ON lovetree_community_member_sanctions (product_id, subject_id, id DESC);
+CREATE TABLE IF NOT EXISTS lovetree_community_sanctioned_emails (
+  product_id text NOT NULL,
+  email_hash char(64) NOT NULL,
+  blocked_by text NOT NULL,
+  blocked_at timestamptz NOT NULL DEFAULT now(),
+  lifted_at timestamptz,
+  lifted_by text,
+  PRIMARY KEY (product_id, email_hash)
+);
+ALTER TABLE lovetree_community_moderation_audit
+  DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_action_check;
+ALTER TABLE lovetree_community_moderation_audit
+  ADD CONSTRAINT lovetree_community_moderation_audit_action_check
+  CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment','warn_member','restrict_write','suspend_member','suspend_permanent','force_withdraw','lift_sanction'));
+ALTER TABLE lovetree_community_moderation_audit
+  DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_target_type_check;
+ALTER TABLE lovetree_community_moderation_audit
+  ADD CONSTRAINT lovetree_community_moderation_audit_target_type_check
+  CHECK (target_type IN ('report','share','comment','moment','member'));
+
 -- 2026-11-03 계정 탈퇴. 남기는 기록은 사용자 id 해시와 시각뿐이다(이메일·subject 원문 저장 금지).
 -- 이 행이 있으면 그 계정의 옛 세션은 인증 경계에서 거부되고, 저장·공유·커뮤니티 데이터는 남지 않는다.
 CREATE TABLE IF NOT EXISTS lovetree_account_deletions (

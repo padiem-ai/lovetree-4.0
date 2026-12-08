@@ -1,6 +1,7 @@
 import {readStoredDocument} from './workspace-service.js';
 import {projectPublicTree} from './public-projection.js';
 import {hiddenMomentIdsForTrees} from './hidden-moments.js';
+import {sanctionNoticeText} from './member-sanctions.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 
@@ -28,7 +29,7 @@ function publicLine(line, owner = null) {
     count: line.count,
     aiCount: line.aiCount,
     lastAt: line.lastAt,
-    ...((line.kind === 'comment' || line.kind === 'reply') ? {lastBody: line.lastBody} : {}),
+    ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
     ...(owner ? {owner} : {})
   };
 }
@@ -58,21 +59,52 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       return [tree.id, tree.moments.map(moment => moment.id)];
     }));
   }
+  // #2351 3단계: 제재 소식 줄 — 제재 행을 한 줄씩 덧붙인다(표가 없는 구간에서는 없음).
+  async function sanctionLines(subjectId) {
+    if (typeof communityRepo?.listSanctions !== 'function') return [];
+    let rows = [];
+    try { rows = await communityRepo.listSanctions({ productId, subjectId }); }
+    catch (error) {
+      if (error && (error.code === '42P01' || error.code === '42703')) return [];
+      throw error;
+    }
+    return rows.map(row => ({
+      id: `sanction|${row.id}`,
+      day: new Date(new Date(row.createdAt).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      kind: 'sanction',
+      targetKind: 'member',
+      shareId: '',
+      treeId: '',
+      momentId: '',
+      count: 1,
+      aiCount: 0,
+      lastAt: row.createdAt,
+      lastBody: sanctionNoticeText(row)
+    }));
+  }
   return {
     // 목록을 여는 순간이 곧 읽음이다 — 먼저 읽은 시각을 남기고 목록을 읽는다. lastReadAt 은 저장된 시각(동시에
     // 연 다른 창이 더 새 시각을 남겼다면 그 시각)이다.
     async list(subjectId) {
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
-      const lines = await communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId)});
+      const [existingLines, sanctionRows] = await Promise.all([
+        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId)}),
+        sanctionLines(subjectId)
+      ]);
+      const lines = [...existingLines, ...sanctionRows]
+        .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
+        .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwners(subjectId, lines);
       return {lines: lines.map(line => publicLine(line, line.kind === 'reply' && owners.has(line.shareId) ? {handle: owners.get(line.shareId)} : null)), lastReadAt: lastReadAt ?? at};
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
-      const unreadCount = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId)});
-      return {unreadCount};
+      const base = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId)});
+      const sanctionUnread = (await sanctionLines(subjectId))
+        .filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
+      return {unreadCount: base + sanctionUnread};
     }
   };
 }

@@ -708,7 +708,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         }
       });
     const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView() });
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';

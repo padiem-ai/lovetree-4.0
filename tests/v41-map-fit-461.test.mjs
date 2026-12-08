@@ -143,3 +143,44 @@ test('#1259 시작 순간 이름표는 선분과 교차하지 않는 방향에 �
  assert.equal(out.length,1,'시작 제목을 유지한다');
  assert.ok(out[0].rect.r<200||out[0].rect.b<147||out[0].rect.t>163,'교차하지 않는 방향');
 });
+
+test('#2290 이름표는 자기 점에서 8px 이내의 자리 중 선·점과 가장 덜 겹치는 곳에 놓인다', () => {
+  const bounds = { x: 0, y: 0, w: 400, h: 300 };
+  const c = { id: 't', text: '순간 47', x: 200, y: 150, r: 5, w: 60, h: 16, dir: { x: 1, y: 0 } };
+  const obstacles = [{ id: 't', x: 200, y: 150, r: 5 }, { id: 'block', x: 240, y: 150, r: 10 }];
+  const segments = [{ a: { x: 200, y: 150 }, b: { x: 380, y: 150 }, pad: 3 }];
+  const out = M.placeLabels([c], obstacles, bounds, { segments, clamp: true });
+  assert.equal(out.length, 1);
+  const r = out[0].rect;
+  const cx = Math.max(r.l, Math.min(200, r.r)), cy = Math.max(r.t, Math.min(150, r.b));
+  assert.ok(Math.hypot(200 - cx, 150 - cy) - 5 <= 8, `점 가장자리에서 8px 이내(${Math.round(Math.hypot(200 - cx, 150 - cy) - 5)})`);
+  assert.ok(r.r < 197 || r.t > 153 || r.b < 147, `오른쪽 선 위에 놓지 않는다(${JSON.stringify(r)})`);
+});
+
+test('#2290 모든 자리가 겹치면 줄여서 …로 붙이고, 선택하면 전체 이름표를 보인다', () => {
+  const bounds = { x: 0, y: 0, w: 300, h: 200 };
+  const c = { id: 't', text: '아주 긴 이름표 텍스트', x: 150, y: 100, r: 5, w: 120, h: 16, dir: { x: 1, y: 0 } };
+  const obstacles = [
+    { id: 't', x: 150, y: 100, r: 5 },
+    { id: 'r', x: 185, y: 100, r: 10 }, { id: 'l', x: 110, y: 100, r: 10 },
+    { id: 'a', x: 150, y: 75, r: 10 }, { id: 'b', x: 150, y: 125, r: 10 }
+  ];
+  const out = M.placeLabels([c], obstacles, bounds);
+  assert.equal(out.length, 1, '줄인 이름표가 남는다');
+  assert.equal(out[0].text, '…');
+  assert.equal(out[0].truncated, true);
+  const rect = out[0].rect;
+  assert.ok(rect.l >= 0 && rect.r <= 300 && rect.t >= 0 && rect.b <= 200, '줄인 이름표도 상자 안');
+  const cx = Math.max(rect.l, Math.min(150, rect.r)), cy = Math.max(rect.t, Math.min(100, rect.b));
+  assert.ok(Math.hypot(150 - cx, 100 - cy) - 5 <= 8, '줄인 이름표도 점에서 8px 이내');
+  // 선택한 순간은 선을 젓는 정도만 겹치면 전체 이름표를 그대로 보인다.
+  const c2 = { id: 's', text: '선택한 긴 이름표', x: 60, y: 100, r: 5, w: 120, h: 16, dir: { x: 1, y: 0 } };
+  const seg = [{ a: { x: 60, y: 100 }, b: { x: 290, y: 100 }, pad: 3 }];
+  const obs2 = [{ id: 's', x: 60, y: 100, r: 5 }, { id: 'a', x: 60, y: 75, r: 10 }, { id: 'b', x: 60, y: 125, r: 10 }];
+  const sel = M.placeLabels([c2], obs2, bounds, { segments: seg, selectedId: 's' });
+  assert.equal(sel.length, 1);
+  assert.equal(sel[0].text, '선택한 긴 이름표', '선택하면 전체를 보인다');
+  assert.ok(!sel[0].truncated);
+  const unsel = M.placeLabels([c2], obs2, bounds, { segments: seg });
+  assert.equal(unsel[0].text, '…', '선택하지 않으면 가장 덜 겹치는 자리에서 줄여 보인다');
+});

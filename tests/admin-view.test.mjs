@@ -957,6 +957,77 @@ test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보�
   }
 });
 
+// #2351 3단계: 회원 제재 칸 — 걸기·풀기·이력 단추와 입력(가짜 응답). 390·1440 두 폭.
+test('2351 운영센터: 회원 제재 칸에 걸기·풀기·이력 단추와 입력이 있다(390·1440)', { skip: adminSkip || !REQUIRE2351 ? adminSkip || 'LT_2351_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  if (adminSkip) assert.fail(`건너뜀=실패 — ${adminSkip}`);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await adminChromium.launch({ headless: true,
+    ...(process.env.LT_ADMIN_BROWSER_EXE ? { executablePath: process.env.LT_ADMIN_BROWSER_EXE } : {}) });
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      await ctx.route('**/api/admin/session', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated: true, admin: true }) }));
+      await ctx.route('**/api/admin/feedback', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, feedback: [] }) }));
+      await ctx.route('**/api/admin/journals', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, journals: [] }) }));
+      await ctx.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: { checkedAt: '2026-12-08T00:00:00Z', window: { days: 7, since: '2026-12-01T00:00:00Z' }, accounts: { total: 1, real: 1, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } }, trees: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [], public: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [] }, featured: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] } }, moments: { total: 3, real: 3, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } } } }) }));
+      await ctx.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reports: [] }) }));
+      const sanctionCalls = [];
+      await ctx.route('**/api/community/admin/members/**', async r => {
+        sanctionCalls.push({ url: r.request().url(), method: r.request().method(), body: r.request().postData() });
+        if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sanctions: { current: { kind: 'suspend', endsAt: '2026-12-08T00:00:00.000Z' }, history: [{ kind: 'suspend', reason: '반복 위반', endsAt: '2026-12-08T00:00:00.000Z', createdBy: 'admin-1', createdAt: '2026-11-08T00:00:00.000Z' }], emailBlocked: false } }) });
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sanction: { kind: 'restrict_write' } }) });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/admin.html#board?kind=report`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-member-sanction-bar]', { timeout: 10000 });
+      const view = await page.evaluate(() => {
+        const bar = document.querySelector('[data-member-sanction-bar]');
+        const btns = [...bar.querySelectorAll('[data-sanction-act]')];
+        return {
+          btns: btns.map(el => el.textContent.trim()),
+          minBtnH: Math.min(...btns.map(el => Math.round(el.getBoundingClientRect().height))),
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+          hasSubject: !!bar.querySelector('[data-sanction-subject]'),
+          hasReason: !!bar.querySelector('[data-sanction-reason]'),
+          hasDays: !!bar.querySelector('[data-sanction-days]'),
+        };
+      });
+      assert.deepEqual(view.btns, ['경고', '쓰기 제한', '정지', '영구 정지', '강제 탈퇴', '풀기', '이력 보기'], `폭 ${width} 제재 단추`);
+      assert.ok(view.hasSubject && view.hasReason && view.hasDays, `폭 ${width} 회원·사유·기간 입력`);
+      assert.ok(view.minBtnH >= 44, `폭 ${width} 단추 누름 높이 ${view.minBtnH}`);
+      assert.equal(view.overflow, false, `폭 ${width} 가로 넘침 없음`);
+      await page.fill('[data-sanction-subject]', 'sub_target_1');
+      await page.fill('[data-sanction-reason]', '시험 사유');
+      await page.fill('[data-sanction-days]', '7');
+      await page.click('[data-sanction-act="restrict_write"]');
+      await page.waitForTimeout(800);
+      assert.equal(sanctionCalls.length, 1, '쓰기 제한 API 한 번');
+      assert.match(sanctionCalls[0].url, /\/members\/sub_target_1\/sanctions$/, '제재 주소');
+      assert.deepEqual(JSON.parse(sanctionCalls[0].body), { kind: 'restrict_write', reason: '시험 사유', days: 7 });
+      await page.click('[data-sanction-act="history"]');
+      await page.waitForTimeout(800);
+      const historyText = await page.evaluate(() => document.querySelector('[data-sanction-history]')?.textContent || '');
+      assert.match(historyText, /정지/, '이력에 종전 정지가 보인다');
+      assert.match(historyText, /반복 위반/, '이력에 사유가 보인다');
+      await page.click('[data-sanction-act="force_withdraw"]');
+      await page.waitForTimeout(400);
+      assert.equal(sanctionCalls.length, 2, '강제 탈퇴 첫 클릭은 요청 없음');
+      const confirmText = await page.evaluate(() => document.querySelector('[data-sanction-status]')?.textContent || '');
+      assert.match(confirmText, /한 번 더/, '강제 탈퇴 확인 안내');
+      await page.click('[data-sanction-act="force_withdraw"]');
+      await page.waitForTimeout(800);
+      assert.equal(sanctionCalls.length, 3, '강제 탈퇴 두 번째 클릭에서 요청');
+      assert.deepEqual(JSON.parse(sanctionCalls[2].body), { kind: 'force_withdraw', reason: '시험 사유', days: 7, confirm: true });
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 // 이슈 970: 관리자 화면 진입 — 관리자가 아니면 들어갈 수 없고(가짜 응답), 관리자면 목록이 보인다.
 // 운영 API·운영 계정 금지 — 세션·고객 글 모두 가짜 응답이다. LT_970_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 const REQUIRE970 = process.env.LT_970_REQUIRE === '1';

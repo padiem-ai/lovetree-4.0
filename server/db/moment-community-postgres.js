@@ -1,4 +1,5 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { suspendedOwnerSql } from './social-visibility-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
@@ -70,6 +71,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
        LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.parent_id IS NULL
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments d
            WHERE d.product_id=c.product_id AND d.parent_id=c.comment_id AND d.status='visible')))
@@ -84,6 +86,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
        LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment'
         AND c.parent_id=ANY($4::text[]) AND c.status='visible'
+        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
       ORDER BY c.created_at ASC`,
     [productId,shareId,momentId,ids]

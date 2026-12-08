@@ -759,6 +759,8 @@ window.LT56Model = (() => {
   }
 
   // #461 이름표 자리 고르기: 우선순위 순서대로, 상자 안 + 다른 이름표·점과 겹치지 않는 자리에만 붙인다(못 붙이면 뺀다).
+  // #2290: 자기 점 가장자리에서 8px 이내인 네 자리(위·아래·왼쪽·오른쪽)만 후보로 삼고, 선·다른 점·이름표와 겹치는 정도를 점수화해 가장 적은 자리를 고른다.
+  // 그래도 겹치면 이름표를 '…'로 줄여 붙이고(선택된 이름표는 전체를 그대로 둔다), 그 자리가 없으면 뺀다.
   // cands: [{id, text, x, y, r, w, h, dir:{x,y}}] — dir은 바깥 방향(그쪽 자리를 먼저 본다). 점 기준 오른쪽·왼쪽·위·아래 네 자리.
   // obstacles: [{id, x, y, r}] 그려진 점·묶음 점. 결과: [{id, text, x, y, rect}] — x,y는 왼쪽 정렬 글자 기준선.
   function placeLabels(cands, obstacles, bounds, opts = {}) {
@@ -785,58 +787,87 @@ window.LT56Model = (() => {
       }
       return true;
     };
+    const edgeDist = (rect, c) => {
+      const x = Math.max(rect.l, Math.min(c.x, rect.r)), y = Math.max(rect.t, Math.min(c.y, rect.b));
+      return Math.hypot(c.x - x, c.y - y) - c.r;
+    };
+    const scoreOf = (rect, c) => {
+      let s = 0;
+      for (const r of rects) if (overlaps(rect, r)) s += 10;
+      for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += 10; }
+      for (const e of opts.segments || []) if (crosses(rect, e)) s += 3;
+      return s;
+    };
     for (const c of cands) {
-      const spots = {
-        right: { l: c.x + c.r + g, t: c.y - c.h / 2 },
-        left: { l: c.x - c.r - g - c.w, t: c.y - c.h / 2 },
-        above: { l: c.x - c.w / 2, t: c.y - c.r - g - c.h },
-        below: { l: c.x - c.w / 2, t: c.y + c.r + g }
-      };
       const dx = c.dir?.x ?? 1, dy = c.dir?.y ?? 0;
       const first = dx > 0.35 ? 'right' : dx < -0.35 ? 'left' : dy < 0 ? 'above' : 'below';
-      // #2241: 한 줄에 놓인 점(시간 순·꼬리표 없는 묶음)은 이름표를 줄 위·아래에만 둔다 — 옆 자리는 줄 위에 글자가 얹힌다.
-      const order = opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, ...['right', 'left', 'above', 'below'].filter(k => k !== first)];
-      const candidates = (c.only ? [first] : order).map(key => spots[key]);
-      // 시작 이름표는 좁은 화면에서도 전체 제목을 유지하도록 위아래 자리의 가로 위치를 맞춘다.
-      if (c.avoidEdges && !c.only) {
-        for (const distance of [0, 12, 28, 48, 72, 100, 140]) {
-          for (const key of ['above', 'below']) {
-            const t = spots[key].t + (key === 'above' ? -distance : distance);
-            const l = Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - c.w));
-            candidates.push({ l, t });
+      const order = c.only ? [first] : opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, ...['right', 'left', 'above', 'below'].filter(k => k !== first)];
+      const spotsFor = w => ({
+        right: { l: c.x + c.r + g, t: c.y - c.h / 2 },
+        left: { l: c.x - c.r - g - w, t: c.y - c.h / 2 },
+        above: { l: c.x - w / 2, t: c.y - c.r - g - c.h },
+        below: { l: c.x - w / 2, t: c.y + c.r + g }
+      });
+      const inBounds = r => r.l >= bounds.x && r.r <= bounds.x + bounds.w && r.t >= bounds.y && r.b <= bounds.y + bounds.h;
+      const own = obstacles.find(o => o.id === c.id) || { id: c.id, x: c.x, y: c.y, r: c.r };
+      const buildCandidates = w => {
+        const spots = spotsFor(w);
+        const list = order.map(key => { const s = spots[key]; return { l: s.l, t: s.t, r: s.l + w, b: s.t + c.h }; });
+        if (opts.clamp && !c.only && w <= bounds.w && c.h <= bounds.h) {
+          for (const r of [...list]) {
+            const cl = Math.max(bounds.x, Math.min(r.l, bounds.x + bounds.w - w));
+            const ct = Math.max(bounds.y, Math.min(r.t, bounds.y + bounds.h - c.h));
+            if (cl === r.l && ct === r.t) continue;
+            list.push({ l: cl, t: ct, r: cl + w, b: ct + c.h });
           }
         }
-      }
-      if (opts.clamp && !c.only && c.w <= bounds.w && c.h <= bounds.h) {
-        for (const key of opts.vertical ? order : ['right', 'left', 'above', 'below']) {
-          candidates.push({
-            l: Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - c.w)),
-            t: Math.max(bounds.y, Math.min(spots[key].t, bounds.y + bounds.h - c.h))
-          });
-        }
-        const length = Math.hypot(dx, dy) || 1;
-        const ux = dx / length, uy = dy / length;
-        for (const distance of opts.vertical ? [] : [0, 12, 28]) {
-          for (const side of [-1, 1]) {
-            const ax = c.x + ux * (c.r + g + distance) - uy * side * 24;
-            const ay = c.y + uy * (c.r + g + distance) + ux * side * 24;
-            candidates.push({
-              l: ux >= 0 ? ax : ax - c.w,
-              t: uy >= 0 ? ay : ay - c.h
-            });
+        const near = list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8);
+        // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
+        if (c.avoidEdges && w === c.w) {
+          const far = [];
+          for (const distance of [12, 28, 48, 72, 100, 140]) {
+            for (const key of ['above', 'below']) {
+              const t = spots[key].t + (key === 'above' ? -distance : distance);
+              const l = Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - w));
+              far.push({ l, t, r: l + w, b: t + c.h });
+            }
           }
+          const length = Math.hypot(dx, dy) || 1;
+          const ux = dx / length, uy = dy / length;
+          for (const distance of [0, 12, 28]) {
+            for (const side of [-1, 1]) {
+              const ax = c.x + ux * (c.r + g + distance) - uy * side * 24;
+              const ay = c.y + uy * (c.r + g + distance) + ux * side * 24;
+              const l = ux >= 0 ? ax : ax - w;
+              const t = uy >= 0 ? ay : ay - c.h;
+              far.push({ l, t, r: l + w, b: t + c.h });
+            }
+          }
+          near.push(...far.filter(r => inBounds(r) && !onDot(r, own)));
         }
+        return near;
+      };
+      const pickBest = w => {
+        let best = null, bestScore = Infinity;
+        for (const rect of buildCandidates(w)) {
+          const s = scoreOf(rect, c);
+          if (s < bestScore) { best = rect; bestScore = s; if (s === 0) break; }
+        }
+        return { best, bestScore };
+      };
+      const selected = opts.selectedId != null && c.id === opts.selectedId;
+      const full = pickBest(c.w);
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < 10) || c.only)) {
+        rects.push(full.best);
+        out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
+        continue;
       }
-      for (const s of candidates) {
-        const rect = { l: s.l, t: s.t, r: s.l + c.w, b: s.t + c.h };
-        if (rect.l < bounds.x || rect.r > bounds.x + bounds.w || rect.t < bounds.y || rect.b > bounds.y + bounds.h) continue;
-        if (rects.some(r => overlaps(rect, r))) continue;
-        if (obstacles.some(o => onDot(rect, o))) continue;
-        if (c.avoidEdges && (opts.segments || []).some(e => crosses(rect, e))) continue;
-        rects.push(rect);
-        out.push({ id: c.id, text: c.text, x: rect.l, y: rect.t + (c.lineH || c.h) * 0.77, rect, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
-        break;
-      }
+      if (c.only) continue;
+      const tw = c.tw || c.lineH || Math.max(12, c.h || 12);
+      const cut = pickBest(tw);
+      if (!cut.best || cut.bestScore >= 10) continue;
+      rects.push(cut.best);
+      out.push({ id: c.id, text: '…', x: cut.best.l, y: cut.best.t + (c.lineH || c.h) * 0.77, rect: cut.best, tw, truncated: true, lines: ['…'], lineH: c.lineH || c.h });
     }
     return out;
   }

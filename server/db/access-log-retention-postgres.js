@@ -11,6 +11,9 @@ export const ACCESS_LOG_RETENTION_DAYS = 90;
 //    subject로 다시 로그인하면 새 세션이며, 계정 데이터는 탈퇴 때 이미 전부 지워져 되살릴 것이 없다.
 export const GUEST_FEEDBACK_RETENTION_DAYS = 183;
 export const ACCOUNT_DELETION_RETENTION_DAYS = 90;
+// #2351 3단계: 강제 탈퇴 회원의 자료는 90일 보관한 뒤 정리 작업이 지운다. 제재 행·차단 이메일 행은 1년 보관한다.
+export const FORCE_WITHDRAW_RETENTION_DAYS = 90;
+export const SANCTION_RETENTION_DAYS = 365;
 
 // This allow-list contains operational request/audit metadata only. Content,
 // payment records are deliberately excluded. Account-deletion evidence used to be
@@ -181,4 +184,79 @@ export async function deleteExpiredAccountDeletionRecords(pool, { now = new Date
     [cutoff]
   );
   return { table: 'lovetree_account_deletions', cutoff, deleted: Number(result.rowCount ?? 0) };
+}
+
+// #2351 3단계: 90일이 지난 미해제 강제 탈퇴 회원만 고른다(가장 최근 제재 행이 강제 탈퇴인 사람).
+// 표가 없는(적용 전) 구간에서는 빈 목록이다. 반환값은 subject 목록뿐이고 정리 작업이 건수만 남긴다.
+export async function listExpiredForceWithdrawSubjects(pool, {
+  now = new Date(),
+  limit = 100,
+  productId = ''
+} = {}) {
+  if (!pool || typeof pool.query !== 'function') throw new TypeError('PostgreSQL query pool is required');
+  const current = now instanceof Date ? new Date(now) : new Date(now);
+  if (!Number.isFinite(current.getTime())) throw new RangeError('now must be a valid date');
+  boundedInteger(limit, 'limit', 1, 500);
+  const cutoff = purgeCutoffIso(current, FORCE_WITHDRAW_RETENTION_DAYS);
+  try {
+    const { rows } = await pool.query(
+      `SELECT s.subject_id FROM lovetree_community_member_sanctions s
+        WHERE s.product_id=$3 AND s.kind = 'force_withdraw' AND s.created_at <= $1
+          AND NOT EXISTS (SELECT 1 FROM lovetree_community_member_sanctions later
+            WHERE later.product_id = s.product_id AND later.subject_id = s.subject_id AND later.id > s.id)
+        ORDER BY s.created_at, s.id
+        LIMIT $2`,
+      [cutoff, limit, productId]
+    );
+    return rows.map((row) => ({ subjectId: row.subject_id }));
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return [];
+    throw error;
+  }
+}
+
+// #2351 3단계: 1년이 지난 제재 행과 차단 이메일 행을 배치로 지운다(기존 정리와 같은 상한·잠금 방식).
+export async function deleteExpiredSanctions(pool, {
+  now = new Date(),
+  batchSize = 500,
+  maxBatches = 4
+} = {}) {
+  if (!pool || typeof pool.query !== 'function') throw new TypeError('PostgreSQL query pool is required');
+  const current = now instanceof Date ? new Date(now) : new Date(now);
+  if (!Number.isFinite(current.getTime())) throw new RangeError('now must be a valid date');
+  boundedInteger(batchSize, 'batchSize', 1, 5000);
+  boundedInteger(maxBatches, 'maxBatches', 1, 20);
+  const cutoff = purgeCutoffIso(current, SANCTION_RETENTION_DAYS);
+
+  async function deleteBatches(table, timestamp, keyColumns) {
+    const join = keyColumns.map((column) => `target.${column} = expired.${column}`).join(' AND ');
+    const sql = `WITH expired AS (
+      SELECT ${keyColumns.join(', ')} FROM ${table}
+      WHERE ${timestamp} <= $1
+      ORDER BY ${timestamp}, ${keyColumns.join(', ')}
+      LIMIT $2
+      FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM ${table} AS target USING expired
+    WHERE ${join}
+    RETURNING 1`;
+    let count = 0;
+    for (let batch = 0; batch < maxBatches; batch += 1) {
+      const result = await pool.query(sql, [cutoff, batchSize]);
+      const removed = Number(result.rowCount ?? 0);
+      if (!Number.isSafeInteger(removed) || removed < 0 || removed > batchSize) throw new Error('sanction cleanup returned an invalid batch count');
+      count += removed;
+      if (removed < batchSize) break;
+    }
+    return count;
+  }
+
+  try {
+    const deletedSanctions = await deleteBatches('lovetree_community_member_sanctions', 'created_at', ['id']);
+    const deletedEmails = await deleteBatches('lovetree_community_sanctioned_emails', 'blocked_at', ['product_id', 'email_hash']);
+    return { cutoff, deletedSanctions, deletedEmails };
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deletedSanctions: 0, deletedEmails: 0 };
+    throw error;
+  }
 }

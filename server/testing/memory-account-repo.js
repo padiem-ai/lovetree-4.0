@@ -10,6 +10,7 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
   // 이메일은 계정 하나당 한 값. 중복 없이 마지막 로그인 값이 남는다.
   // 2026-11-15 (#655 2차): createdAt = 첫 로그인 시각(가입일). 두 번째 로그인부터는 updatedAt 만 바뀐다.
   const emails = new Map();
+  const sanctionedEmails = new Map();
   let tick = 0;
   const stamp = () => new Date(Date.UTC(2026, 10, 15) + (tick += 1) * 1000).toISOString();
   let fail = failOn;
@@ -42,6 +43,20 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
       // 첫 로그인에서만 createdAt 이 찍힌다(PG 의 ON CONFLICT DO UPDATE 에서 created_at 이 빠진 것과 같다).
       emails.set(key, { email: email.trim(), createdAt: previous ? previous.createdAt : now, updatedAt: now });
       return email.trim();
+    },
+    async isSanctionedEmail({ productId, emailHash }) {
+      const row = sanctionedEmails.get(productId + '\u0000' + emailHash);
+      return !!row && !row.liftedAt;
+    },
+    async blockSanctionedEmail({ productId, emailHash, blockedBy, at = null }) {
+      if (!productId || !emailHash || !blockedBy) return;
+      sanctionedEmails.set(productId + '\u0000' + emailHash, { blockedBy, blockedAt: at ? String(at) : stamp(), liftedAt: null, liftedBy: null });
+    },
+    async liftSanctionedEmail({ productId, emailHash, liftedBy, at = null }) {
+      const row = sanctionedEmails.get(productId + '\u0000' + emailHash);
+      if (!row || row.liftedAt) return;
+      row.liftedAt = at ? String(at) : stamp();
+      row.liftedBy = liftedBy || null;
     },
     /** 가입일 확인·집계용(#655 2차). 로그인한 적 있는 계정만 들어 있다. */
     async accounts({ productId }) {

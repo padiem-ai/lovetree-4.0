@@ -5,10 +5,14 @@ import {
   ACCESS_LOG_RETENTION_DAYS,
   ACCESS_LOG_RETENTION_TARGETS,
   ACCOUNT_DELETION_RETENTION_DAYS,
+  FORCE_WITHDRAW_RETENTION_DAYS,
   GUEST_FEEDBACK_RETENTION_DAYS,
+  SANCTION_RETENTION_DAYS,
   deleteExpiredAccessLogs,
   deleteExpiredAccountDeletionRecords,
-  deleteExpiredGuestFeedback
+  deleteExpiredGuestFeedback,
+  deleteExpiredSanctions,
+  listExpiredForceWithdrawSubjects
 } from '../server/db/access-log-retention-postgres.js';
 
 const now = new Date('2026-11-03T12:00:00.000Z');
@@ -207,4 +211,60 @@ test('182일 게스트 의견·로그인 의견은 게스트 삭제 대상이 �
   assert.equal(result.deletedReplies, 0, '로그인 의견의 답글도 지워지지 않는다');
   assert.deepEqual(rows.lovetree_feedback.map((row) => row.id), [1, 2], '두 의견 모두 남는다');
   assert.deepEqual(rows.lovetree_feedback_replies.map((row) => row.id), [9], '답글도 남는다');
+});
+
+// #2351 3단계 보완: 강제 탈퇴 자료는 90일 보관 뒤 정리 작업이 고른다(해제한 사람은 제외).
+test('90일이 지난 미해제 강제 탈퇴만 정리 대상으로 고른다', async () => {
+  const cutoff90 = new Date(now.getTime() - FORCE_WITHDRAW_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const seen = [];
+  const pool = {
+    async query(sql, params) {
+      seen.push({ sql, params });
+      assert.match(sql, /kind = 'force_withdraw' AND s\.created_at <= \$1/);
+      assert.match(sql, /NOT EXISTS \(SELECT 1 FROM lovetree_community_member_sanctions later/);
+      assert.deepEqual(params, [cutoff90, 100, 'prod-1'], '매개변수는 기한·한도·제품뿐이다(subject는 묻지 않는다)');
+      return { rows: [{ subject_id: 'sub_old' }] };
+    }
+  };
+  const result = await listExpiredForceWithdrawSubjects(pool, { now, productId: 'prod-1' });
+  assert.deepEqual(result, [{ subjectId: 'sub_old' }]);
+  assert.equal(seen.length, 1);
+});
+
+test('제재 표가 없으면 강제 탈퇴 정리 대상은 비어 있다', async () => {
+  const pool = {
+    async query() {
+      throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
+    }
+  };
+  assert.deepEqual(await listExpiredForceWithdrawSubjects(pool, { now, productId: 'prod-1' }), []);
+  assert.deepEqual(await deleteExpiredSanctions(pool, { now }), {
+    cutoff: new Date(now.getTime() - SANCTION_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    deletedSanctions: 0,
+    deletedEmails: 0
+  });
+});
+
+test('1년이 지난 제재 행과 차단 이메일 행을 배치로 지운다', async () => {
+  const cutoff365 = new Date(now.getTime() - SANCTION_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const calls = [];
+  let sanctionBatches = 0;
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      assert.match(sql, /FOR UPDATE SKIP LOCKED/);
+      assert.deepEqual(params, [cutoff365, 500]);
+      if (/lovetree_community_member_sanctions/.test(sql)) {
+        sanctionBatches += 1;
+        return { rowCount: sanctionBatches === 1 ? 2 : 0 };
+      }
+      return { rowCount: 1 };
+    }
+  };
+  const result = await deleteExpiredSanctions(pool, { now });
+  assert.equal(result.cutoff, cutoff365);
+  assert.equal(result.deletedSanctions, 2);
+  assert.equal(result.deletedEmails, 1);
+  assert.ok(calls[0].sql.includes('lovetree_community_member_sanctions'), '제재 행부터 지운다');
+  assert.ok(calls[1].sql.includes('lovetree_community_sanctioned_emails'), '다음에 차단 이메일 행을 지운다');
 });

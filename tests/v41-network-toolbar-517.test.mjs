@@ -107,9 +107,28 @@ const mapHost1939HTML = () => {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:'server',writable:true,tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}],exampleMedia:${JSON.stringify(media)},momentId:'m1'};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>`;
 };
 EXTRA_ROUTES['/map-host-1939.html'] = mapHost1939HTML();
+// #2290 이름표 측정용 호스트: 순간 수만 바꾸는 사슬(꼬리표 없음 — 묶음 보기는 안내 판이 된다).
+const nameplateHostHTML = (n) => {
+  const emotions = ['설렘', '위로', '그리움', '벅참'];
+  const ids = Array.from({ length: n }, (_, i) => `m${String(i + 1).padStart(2, '0')}`);
+  const dateOf = i => { const d = new Date(Date.UTC(2026, 0, 1 + i * 3)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; };
+  const tree = {
+    id: 't1', title: '시험 트리',
+    moments: ids.map((id, i) => ({ id, title: `순간 ${i + 1}`, date: dateOf(i), emotion: emotions[i % 4], note: '공연의 한 장면', url: '', parentId: i ? ids[i - 1] : null, relation: '', keywords: [], mediaMetadata: null })),
+    edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '' }))
+  };
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:'server',writable:true,owned:true,momentId:'m01',prefs:{},tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}]};location.hash='#network';</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
+};
 async function serve() {
   const server = createServer(async (req, res) => {
-    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    const clean = decodeURIComponent(url.pathname);
+    if (clean === '/nameplate-host.html') {
+      const count = Math.max(1, Math.min(300, parseInt(url.searchParams.get('n') || '12', 10) || 12));
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(nameplateHostHTML(count));
+      return;
+    }
     if (EXTRA_ROUTES[clean]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(EXTRA_ROUTES[clean]); return; }
     for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
       if (path.relative(ROOT, file).startsWith('..')) continue;
@@ -1237,6 +1256,139 @@ test('#1939 27 지도 시작 이름표는 낱말 가운데서 줄을 바꾸지 �
       for (const word of LABEL_1939_TITLE.split(/\s+/)) assert.ok(seen.has(word), `${width}: 제목 낱말 "${word}"이 이름표에 그대로 있다`);
       assert.deepEqual(errors, [], `${width}: 페이지 오류`);
       await context.close();
+    }
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// #2290 이름표 정리: 자기 점에서 8px 이내, 선·다른 점·이름표와 겹치지 않게(줄여서 …로 보이는 이름표는 겹침 판정에서 뺀다),
+// 안내 판이 점을 덮지 않게, 390 아래 줄은 보이는 단추 2개 이상. 첫 진입 CLS는 넓은 화면에서, 좁은 화면에서는
+// 직접 호스트의 첫 그림 자리 잡기가 섞여 있어 안정 뒤 크기 조정으로 잰다(전 측정에서 전환 중 긴 작업은 없었다).
+test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹침 없음·390 아래 줄 2개 이상', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const probeNameplate = () => {
+    const lt = window.__lt;
+    const dots = lt.dots(), hubs = lt.hubs(), labels = lt.labels(), segs = lt.edgeSegments();
+    const points = [...dots, ...hubs];
+    const byId = new Map(points.map(p => [p.id, { ...p, ownR: p.r + (p.first ? 9 : 0) }]));
+    const isTrunc = l => !!l.truncated || l.text === '…' || (l.lines || []).join('') === '…';
+    let maxDist = 0;
+    for (const l of labels) {
+      const own = byId.get(l.id);
+      if (!own) continue;
+      const r = l.rect;
+      const x = Math.max(r.l, Math.min(own.x, r.r)), y = Math.max(r.t, Math.min(own.y, r.b));
+      const d = Math.hypot(own.x - x, own.y - y) - own.ownR;
+      if (d > maxDist) maxDist = d;
+    }
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    let pairs = 0;
+    const pairsList = [];
+    for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+      if (isTrunc(labels[i]) || isTrunc(labels[j])) continue;
+      if (hit(labels[i].rect, labels[j].rect)) { pairs++; pairsList.push([labels[i].id, labels[j].id]); }
+    }
+    const circleHit = (p, rect) => { const x = Math.max(rect.l, Math.min(p.x, rect.r)), y = Math.max(rect.t, Math.min(p.y, rect.b)); return Math.hypot(p.x - x, p.y - y) < p.r; };
+    const crosses = (r, e) => {
+      const pad = e.pad ?? 3;
+      let lo = 0, hi = 1;
+      const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
+      for (const [start, delta, min, max] of [[e.a.x, dx, r.l - pad, r.r + pad], [e.a.y, dy, r.t - pad, r.b + pad]]) {
+        if (!delta) { if (start < min || start > max) return false; continue; }
+        const t1 = (min - start) / delta, t2 = (max - start) / delta;
+        lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+        if (lo > hi) return false;
+      }
+      return true;
+    };
+    let dotsHit = 0, segsHit = 0;
+    for (const l of labels) {
+      if (isTrunc(l)) continue;
+      if (points.some(p => p.id !== l.id && circleHit(p, l.rect))) dotsHit++;
+      if (segs.some(s => crosses(l.rect, s))) segsHit++;
+    }
+    const panel = document.getElementById('tagEmpty');
+    let panelOverlap = 0;
+    if (panel && !panel.hidden && panel.getClientRects().length) {
+      const pr = panel.getBoundingClientRect();
+      const prect = { l: pr.left, t: pr.top, r: pr.right, b: pr.bottom };
+      panelOverlap = points.filter(p => circleHit(p, prect)).length;
+    }
+    const rib = document.getElementById('mobileRibbon');
+    const visChip = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+    return {
+      maxDist: Math.round(maxDist * 10) / 10, pairs, pairsList: pairsList.slice(0, 3), dotsHit, segs: segsHit, panelOverlap,
+      ribbonChips: rib ? [...rib.querySelectorAll('button[data-i]')].filter(visChip).length : 0,
+      truncatedIds: labels.filter(isTrunc).map(l => l.id),
+      labels: labels.map(l => ({ id: l.id, text: l.text }))
+    };
+  };
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    let pressChecked = false;
+    for (const n of [12, 60]) for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const key = `${n}개·${width}·${theme}`;
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await context.addInitScript((t) => {
+          if (location.pathname.includes('track56') || location.pathname === '/') { try { localStorage.setItem('lt41.theme', t.theme); localStorage.setItem('lt41.boardTheme', t.board); } catch {} }
+          if (location.pathname.includes('track56-network')) {
+            window.__cls2290 = 0; window.__long2290 = 0;
+            try {
+              new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls2290 += e.value; }).observe({ type: 'layout-shift', buffered: true });
+              new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.duration > 50) window.__long2290++; }).observe({ type: 'longtask', buffered: true });
+            } catch {}
+          }
+        }, { theme, board: theme === 'garden' ? 'paper' : 'night' });
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(String(e.message || e)));
+        await page.goto(`${base}/nameplate-host.html?n=${n}`, { waitUntil: 'load' });
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => f !== page.mainFrame() && /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+        assert.ok(frame, `${key}: 지도 프레임이 열린다`);
+        await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+        await frame.evaluate(() => document.fonts.ready).catch(() => {});
+        await page.waitForTimeout(1500);
+        const entry = await frame.evaluate(() => ({ cls: window.__cls2290 ?? null, long: window.__long2290 ?? null }));
+        assert.ok(entry.long <= 2, `${key}: 첫 진입 50ms 넘는 작업 ${entry.long} (전 측정 최대 2)`);
+        if (width === 1440) assert.ok(entry.cls <= 0.02, `${key}: 첫 진입 CLS ${entry.cls} (전 측정 최대 0.008에 실행기 여유를 둔 상한)`);
+        await frame.evaluate(() => { window.__cls2290 = 0; window.__long2290 = 0; window.dispatchEvent(new Event('resize')); });
+        await page.waitForTimeout(700);
+        const delta = await frame.evaluate(() => ({ cls: window.__cls2290 ?? null, long: window.__long2290 ?? null }));
+        assert.ok(delta.cls <= 0.01, `${key}: 안정 뒤 크기 조정 CLS ${delta.cls} (0.01 이하)`);
+        assert.ok(delta.long <= 1, `${key}: 안정 뒤 크기 조정 50ms 넘는 작업 ${delta.long}`);
+        const viewButtons = { network: 'viewNet', tag: 'viewConc', time: 'viewGraph' };
+        for (const view of ['network', 'tag', 'time']) {
+          await frame.evaluate((id) => document.getElementById(id)?.click(), viewButtons[view]);
+          await frame.waitForFunction((v) => window.__lt?.state?.view === v, view, { timeout: 8000 });
+          await page.waitForTimeout(700);
+          const m = await frame.evaluate(probeNameplate);
+          const at = `${key}·${view}`;
+          assert.ok(m, `${at}: 지도를 읽지 못함`);
+          assert.ok(m.maxDist <= 8, `${at}: 이름표-점 거리 최대 ${m.maxDist}px (8px 이하)`);
+          assert.equal(m.pairs, 0, `${at}: 이름표끼리 겹침 ${m.pairs} ${JSON.stringify(m.pairsList)}`);
+          assert.equal(m.dotsHit, 0, `${at}: 이름표가 다른 점을 덮음 ${m.dotsHit}`);
+          assert.equal(m.segs, 0, `${at}: 이름표가 선 위에 걸림 ${m.segs}`);
+          assert.equal(m.panelOverlap, 0, `${at}: 안내 판이 점을 덮음 ${m.panelOverlap}`);
+          if (width === 390 && view === 'network') assert.ok(m.ribbonChips >= 2, `${at}: 아래 줄 보이는 단추 ${m.ribbonChips}개 (2개 이상)`);
+          if (!pressChecked && m.truncatedIds.length) {
+            const tid = m.truncatedIds[0];
+            const fullTitle = await frame.evaluate((id) => window.__lt.nodes.find(x => x.id === id)?.title || '', tid);
+            await frame.evaluate((id) => { const node = window.__lt.nodes.find(x => x.id === id); if (node) window.__lt.selectMoment(node); }, tid);
+            await page.waitForTimeout(600);
+            const detailTitle = await frame.evaluate(() => document.querySelector('#detailTitle')?.textContent?.trim() || '');
+            assert.ok(fullTitle && detailTitle.includes(fullTitle), `${at}: 줄인 이름표 ${tid}를 눌러 전체를 보인다 (상세 제목 ${JSON.stringify(detailTitle)})`);
+            pressChecked = true;
+          }
+        }
+        assert.deepEqual(errors, [], `${key}: 페이지 오류 ${errors.join(' | ')}`);
+      } finally { await context.close(); }
     }
   } finally {
     await browser?.close();

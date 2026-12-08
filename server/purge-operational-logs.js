@@ -2,11 +2,17 @@ import { createPool } from './db/postgres.js';
 import {
   deleteExpiredAccessLogs,
   deleteExpiredAccountDeletionRecords,
-  deleteExpiredGuestFeedback
+  deleteExpiredGuestFeedback,
+  deleteExpiredSanctions,
+  listExpiredForceWithdrawSubjects
 } from './db/access-log-retention-postgres.js';
+import { createAccountRepo } from './db/account-postgres.js';
+import { createAccountService } from './account-service.js';
+import { createPrivateMediaStore } from './private-media.js';
 
 const databaseUrl = process.env.LOVETREE_DATABASE_URL;
-if (!databaseUrl) {
+const productId = process.env.LOVETREE_PRODUCT_ID || '';
+if (!databaseUrl || !productId) {
   console.error('LOVETREE_LOG_RETENTION=CONFIG_MISSING');
   process.exitCode = 1;
 } else {
@@ -16,13 +22,31 @@ if (!databaseUrl) {
     // 2026-11-16 대표 결정: 로그인 없이 보낸 의견 6개월(183일)·탈퇴 처리 기록 90일 — 보관 최소화(GDPR).
     const guestFeedback = await deleteExpiredGuestFeedback(pool);
     const accountDeletions = await deleteExpiredAccountDeletionRecords(pool);
+    // #2351 3단계 보완(대표 결정): 강제 탈퇴 자료는 90일 보관 뒤 이 작업이 지운다(미디어 포함).
+    // 해제한 회원은 고르지 않는다 — 가장 최근 제재 행이 강제 탈퇴인 사람만 고른다. 로그에는 건수만 남긴다.
+    const accountService = createAccountService({
+      repo: createAccountRepo(pool),
+      productId,
+      admin: null,
+      mediaStore: process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null
+    });
+    const expiredForceWithdrawals = await listExpiredForceWithdrawSubjects(pool, { productId });
+    let deletedForceWithdrawals = 0;
+    for (const { subjectId } of expiredForceWithdrawals) {
+      await accountService.forceDeleteSubject({ subjectId });
+      deletedForceWithdrawals += 1;
+    }
+    // 제재 행·차단 이메일 행은 1년 보관 뒤 지운다(위 강제 탈퇴 정리 뒤라 기록이 먼저 사라지지 않는다).
+    const expiredSanctions = await deleteExpiredSanctions(pool);
     console.log(JSON.stringify({
       event: 'lovetree_operational_log_retention',
       cutoff: result.cutoff,
       deleted: result.deleted,
       // 건수만 남긴다 — 의견 내용·subject_hash 같은 값은 저널에 적지 않는다.
       guestFeedback: { replies: guestFeedback.deletedReplies, posts: guestFeedback.deletedPosts },
-      accountDeletions: accountDeletions.deleted
+      accountDeletions: accountDeletions.deleted,
+      forceWithdrawals: { deleted: deletedForceWithdrawals },
+      sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails }
     }));
   } catch {
     // Keep connection strings and driver details out of the journal.

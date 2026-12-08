@@ -147,12 +147,6 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (!el) return;
     const show = state.view === 'tag' && !!TAGFIT?.empty;
     el.hidden = !show;
-    // #2241: 안내 판은 순간 점이 놓인 맨 윗줄을 덮지 않게 그 위(이름표 자리 56px 위)에 앉힌다.
-    if (show) {
-      const ys = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.y)).map(n => n.y * state.scale + state.ty);
-      const lineTop = ys.length ? Math.min(...ys) : BOX.y + BOX.h / 2;
-      el.style.setProperty('--lt-tag-empty-top', Math.max(BOX.y, Math.round(lineTop - 56 - el.offsetHeight)) + 'px');
-    }
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
       const b = el.querySelector('button');
@@ -167,6 +161,29 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
           toast('태그 정리에서 제목으로 제안받을 수 있어요.');
         };
     }
+    if (!show) return;
+    /* #2290: 안내 판이 순간 점을 덮지 않게 윗줄 위·아래 빈자리 중 겹치지 않는 곳에 둔다. 두 자리 다 겹치면 접는다. */
+    const panelH = el.offsetHeight || 152;
+    const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y)).map(n => ({ x: n.x * state.scale + state.tx, y: n.y * state.scale + state.ty, r: 8 }));
+    const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : BOX.y + BOX.h / 2;
+    const candidates = [Math.round(lineTop - 56 - panelH), Math.min(BOX.y + BOX.h + 8, vh - panelH)];
+    /* 판 상자는 바꾼 위치 변수를 바로 읽으면 옛 자리로 읽히는 경우가 있어 계산으로 잰다. */
+    const mainRect = document.getElementById('mapMain')?.getBoundingClientRect();
+    const panelW = el.offsetWidth || Math.min(360, Math.max(0, vw - 40));
+    const panelL = mainRect ? mainRect.left + mainRect.width / 2 - panelW / 2 : (vw - panelW) / 2;
+    const panelBase = mainRect ? mainRect.top : 0;
+    let placed = false;
+    for (const top of candidates) {
+      const frameTop = Math.max(BOX.y, Math.round(top));
+      el.style.setProperty('--lt-tag-empty-top', (frameTop - panelBase) + 'px');
+      const rect = { l: panelL, t: frameTop, r: panelL + panelW, b: frameTop + panelH };
+      const hit = pts.some(p => {
+        const x = Math.max(rect.l, Math.min(p.x, rect.r)), y = Math.max(rect.t, Math.min(p.y, rect.b));
+        return Math.hypot(p.x - x, p.y - y) < p.r;
+      });
+      if (!hit) { placed = true; break; }
+    }
+    el.hidden = !placed;
   }
   function applyPoints(fit) {
     if (!fit) return;

@@ -1,7 +1,7 @@
 import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
 import {
-  blockedPairSql, DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, discoverTreeJoinsSql, hiddenTreeSql, joinedDiscoverOptInSql
+  blockedPairSql, DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, discoverTreeJoinsSql, hiddenTreeSql, joinedDiscoverOptInSql, suspendedOwnerSql
 } from './social-visibility-sql.js';
 
 // 현재 공개된 원본과 소개 동의가 판단 기준이다. 영구 무대와 저장된 소속만으로 공개할 수 없다.
@@ -21,6 +21,7 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
         AND ${joinedDiscoverOptInSql} AND ${visibleRole}
         ${ownerParam ? 'AND s.subject_id = $2' : ''}
         AND NOT ${hiddenTreeSql()}
+        AND NOT ${suspendedOwnerSql()}
         ${viewerParam ? `AND NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')}` : ''}
       ORDER BY s.subject_id, s.tree_id, s.created_at DESC, s.share_id DESC
     ) picked

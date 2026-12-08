@@ -1072,6 +1072,7 @@ jobs:
         run: |
           start=$(date +%s)
           node --test --test-concurrency=1 tests/updates-screen-611.test.mjs
+          LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1 tests/updates-screen-b-611.test.mjs
           echo "새 소식 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #1098 3단계: 내 소식 화면 — 계정 단추 점(0이면 숨김)·계정 메뉴 입구·목록 창(최신순 묶음)·읽음 뒤

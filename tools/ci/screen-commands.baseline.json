@@ -155,6 +155,7 @@
     ],
     "screen-shell-extra": [
       {"file":"tests/updates-screen-611.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_UPDATES_611_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/updates-screen-b-611.test.mjs","command":"LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_UPDATES_611_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-menu-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_2078_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
