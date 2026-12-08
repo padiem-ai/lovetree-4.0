@@ -312,6 +312,97 @@ test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 
   } finally { await browser.close(); }
 });
 
+// #788: 공유로 들어오면 url·text에서 주소를 찾아 담기 창을 열고, 없으면 빈 창과 안내를 보인다.
+// 로그인 전이면 로그인 뒤 같은 링크로 이어 열어준다(가짜 응답만으로 시험한다).
+const REQUIRE788 = process.env.LT_788_REQUIRE === '1';
+test('788 실행: 공유 주소로 담기 창이 열리고, 주소가 없으면 빈 창과 안내가 보인다(390·1440 밤·정원)', { skip: skip952 || !REQUIRE788 ? skip952 || 'LT_788_REQUIRE=1 에서만 실행' : undefined, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip952}`);
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  const workspaceBody = JSON.stringify({ revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' });
+  const SHARED = 'https://youtu.be/jNQXAC9IVRw';
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      // 1) 로그인한 상태 — text에 주소가 있어도 창에 채워진다.
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      await ctx.route('**/api/**', (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname.startsWith('/api/workspace')) return route.fulfill({ status: 200, contentType: 'application/json', body: workspaceBody });
+        if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: '검사기계정' }) });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/?account=1&qtext=${encodeURIComponent('이 영상 담아줘 ' + SHARED)}&qtitle=제목`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+      await page.waitForFunction(() => !!document.getElementById('quick-url')?.value, null, { timeout: 15000 });
+      const got = await page.evaluate(() => ({
+        url: document.getElementById('quick-url').value,
+        open: document.getElementById('write-panel')?.open === true,
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      }));
+      assert.equal(got.url, SHARED, `폭 ${width} ${theme} text의 주소가 채워진다`);
+      assert.equal(got.open, true, '담기 창이 열린다');
+      assert.equal(got.overflow, false, `폭 ${width} 가로 넘침 없음`);
+      await ctx.close();
+    }
+    // 2) 주소가 없는 공유 — 빈 창과 안내.
+    for (const [width, theme] of [[390, 'night'], [1440, 'garden']]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      await ctx.route('**/api/**', (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname.startsWith('/api/workspace')) return route.fulfill({ status: 200, contentType: 'application/json', body: workspaceBody });
+        if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: '검사기계정' }) });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/?account=1&qtext=${encodeURIComponent('주소 없는 공유 문구')}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+      await page.waitForFunction(() => !document.getElementById('quick-demo-note')?.hidden, null, { timeout: 15000 });
+      const got = await page.evaluate(() => ({
+        url: document.getElementById('quick-url').value,
+        note: document.getElementById('quick-demo-note').textContent.trim(),
+        noteHidden: document.getElementById('quick-demo-note').hidden,
+        open: document.getElementById('write-panel')?.open === true,
+      }));
+      assert.equal(got.url, '', `폭 ${width} 주소가 없으면 칸은 빈 채로`);
+      assert.equal(got.open, true, '빈 담기 창이 열린다');
+      assert.equal(got.noteHidden, false, '안내 줄이 보인다');
+      assert.equal(got.note, '공유된 내용에서 영상 주소를 찾지 못했어요');
+      await ctx.close();
+    }
+    // 3) 로그인 전 — 로그인 뒤 같은 링크로 이어 열린다(가짜 흐름: 401 확정 후 서명된 상태로 다시 연다).
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+      let signedIn = false;
+      await ctx.route('**/api/**', (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname.startsWith('/api/workspace')) {
+          return signedIn
+            ? route.fulfill({ status: 200, contentType: 'application/json', body: workspaceBody })
+            : route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' });
+        }
+        if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: '검사기계정' }) });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/?qtext=${encodeURIComponent('공유 ' + SHARED)}`, { waitUntil: 'load' });
+      await page.waitForTimeout(1500);
+      signedIn = true;
+      // 로그인에서 돌아온 뒤와 같이 같은 주소를 다시 싣는다(새로고침만으로는 공유 값이 이미 지워져 있다).
+      await page.goto(`${base}/v41/?qtext=${encodeURIComponent('공유 ' + SHARED)}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+      await page.waitForFunction(() => !!document.getElementById('quick-url')?.value, null, { timeout: 15000 });
+      const got = await page.evaluate(() => document.getElementById('quick-url').value);
+      assert.equal(got, SHARED, '로그인 뒤 같은 링크로 이어 열린다');
+      await ctx.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 // #788: 공유로 받은 주소가 정원 테마에서도 채워지고, 글자·저장 단추 대비가 4.5:1 이상이다(390).
 test('788 실행: 공유로 받은 주소 창은 정원 테마에서도 주소가 채워지고 글자 대비가 4.5:1 이상이다(390)', { skip: skip952 || !REQUIRE952 ? skip952 || 'LT_MEDIA_952_REQUIRE=1 에서만 실행' : undefined }, async () => {
   if (skip952) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip952}`);
