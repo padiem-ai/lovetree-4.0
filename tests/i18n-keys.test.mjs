@@ -14,7 +14,9 @@ import '../public/v41/i18n/core.js';
 
 const core = globalThis.LT41_I18N;
 
-function countKoreanLiterals(text) {
+function countKoreanLiterals(source) {
+  // 주석 속 인용('트리:' 같은 말)은 세지 않는다. 문자열 리터럴만 센다.
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
   let n = 0;
   const re = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
   let m;
