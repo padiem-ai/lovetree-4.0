@@ -944,15 +944,20 @@ function scoutFixture(){
   return {version:1,trees:[recent,artist],prefs:{}};
 }
 
-async function withScoutBrowser({width=390,height=844,theme='night'},run){
+async function withScoutBrowser({width=390,height=844,theme='night',scoutReply=null},run){
   const server=await serve({});
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium952.launch({headless:true});
   try{
     const ctx=await browser.newContext({viewport:{width,height},colorScheme:theme==='garden'?'light':'dark',acceptDownloads:true,reducedMotion:'reduce'});
     await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t)},theme);
-    const state={revision:1,stored:scoutFixture(),puts:[]};
+    const state={revision:1,stored:scoutFixture(),puts:[],scoutAborted:false,scoutRequests:0};
     await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+    await ctx.route('**/api/scout/draft',async r=>{
+      state.scoutRequests++;
+      if(!scoutReply)return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'unavailable'})});
+      return scoutReply(r,state);
+    });
     await ctx.route('**/api/youtube/oembed**',r=>r.fulfill({status:200,contentType:'application/json',
       body:JSON.stringify({title:'BTS - Dynamite | Music Bank',authorName:'시험 채널'})}));
     await ctx.route('**/api/workspace**',r=>{
@@ -1123,6 +1128,76 @@ test('#823 초안 390×844·1440×900 밤·정원: 버튼 44px·겹침·잘림, 
   }
 });
 
+
+// #823: AI 기다림 안내·취소·늦은 답 — 실제로 눌러서 확인한다(390·1440).
+test('#823 AI 기다림 안내·취소·고친 칸 덮지 않기·만들 수 없음(390·1440)', {skip:skip952||undefined,timeout:240000},async()=>{
+  const slowOk=(r,state)=>{
+    const body={title:'늦게 온 AI 제목',tags:['가수:BTS'],new_tag_suggestions:[],emotions:['벅참'],status:'ok'};
+    const timer=setTimeout(()=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)}).catch(()=>{}),900);
+    r.request().on('close',()=>{});
+    return body;
+  };
+  for(const width of [390,1440]){
+    const height=width===390?844:900;
+    // 늦은 답: 기다리는 동안 제목을 고치면 늦은 답이 덮지 않고 빈 칸(감정)만 채운다.
+    await withScoutBrowser({width,height,scoutReply:slowOk},async({page,state,errors})=>{
+      await openScoutForTest(page);
+      await page.waitForSelector('#scout-ai-waiting:not([hidden])',{timeout:8000});
+      assert.match(await page.locator('#scout-ai-waiting').textContent(),/AI가 초안을 만들고 있어요/);
+      assert.equal(await page.locator('#scout-ai-waiting .scout-ai-waiting-text').isVisible(),true,'기다림 안내가 눈에 보인다');
+      await page.locator('#scout-title-input').fill('내가 고친 제목');
+      assert.equal(await page.locator('#scout-ai-elapsed').textContent().then(t=>t.trim()),'0초');
+      await page.waitForFunction(()=>document.getElementById('scout-ai-waiting')?.hidden===true,null,{timeout:10000});
+      assert.equal(await page.locator('#scout-title-input').inputValue(),'내가 고친 제목','늦은 답이 고친 칸을 덮지 않는다');
+      assert.equal(await page.locator('#scout-emotion').inputValue(),'벅참','늦은 답이 빈 칸만 채운다');
+      assert.deepEqual(errors,[]);
+    });
+    // 취소: 기다리던 요청이 끊기고 안내가 사라지며 규칙 초안은 그대로 둔다.
+    const never=(r,state)=>{
+      const req=r.request();
+      req.on('close',()=>{state.scoutAborted=true;});
+      req.signal?.()?.addEventListener?.('abort',()=>{state.scoutAborted=true;});
+      return new Promise(()=>{});
+    };
+    await withScoutBrowser({width,height,scoutReply:never},async({page,state,errors})=>{
+      await openScoutForTest(page);
+      const ruleTitle=await page.locator('#scout-title-input').inputValue();
+      await page.waitForSelector('#scout-ai-waiting:not([hidden])',{timeout:8000});
+      await page.locator('#scout-ai-cancel').click();
+      await page.waitForFunction(()=>document.getElementById('scout-ai-waiting')?.hidden===true,null,{timeout:8000});
+      assert.equal(await page.locator('#scout-title-input').inputValue(),ruleTitle,'취소해도 규칙 초안은 그대로 둔다');
+      assert.equal(await page.evaluate(()=>document.getElementById('scout-ai-notice').hidden),true,'취소하면 안내가 사라진다');
+      await page.waitForFunction(()=>window.__scoutAborted===true,null,{timeout:5000}).catch(()=>{});
+      await page.waitForTimeout(300);
+      assert.ok(state.scoutRequests>=1,'초안 요청을 보냈다');
+      assert.deepEqual(errors,[]);
+    });
+    // unavailable: 만들 수 없으면 안내 한 줄을 보인다.
+    const unavail=(r)=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'unavailable'})});
+    await withScoutBrowser({width,height,scoutReply:unavail},async({page,errors})=>{
+      await openScoutForTest(page);
+      await page.waitForFunction(()=>{const n=document.getElementById('scout-ai-notice');return n&&!n.hidden&&n.textContent.includes('지금은 AI 초안을 만들 수 없어요');},null,{timeout:10000});
+      assert.equal(await page.locator('#scout-ai-waiting').isHidden(),true);
+      assert.equal(await page.locator('#scout-ai-notice').isVisible(),true,'만들 수 없음 안내가 눈에 보인다');
+      assert.match(await page.locator('#scout-ai-notice').textContent(),/직접 채워 주세요/);
+      assert.deepEqual(errors,[]);
+    });
+    // 저장: 기다리는 중에 저장을 누르면 요청을 끊고 저장한다.
+    let saved=0;
+    await withScoutBrowser({width,height,scoutReply:never},async({page,state,errors})=>{
+      await openScoutForTest(page);
+      await page.waitForSelector('#scout-ai-waiting:not([hidden])',{timeout:8000});
+      await page.locator('#scout-save').click();
+      await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open,null,{timeout:8000});
+      const deadline=Date.now()+6000;
+      while(!state.puts.length&&Date.now()<deadline)await page.waitForTimeout(100);
+      assert.ok(state.puts.length>=1,'기다리는 중 저장할 수 있다');
+      saved=state.puts.length;
+      assert.deepEqual(errors,[]);
+    });
+    assert.ok(saved>=1);
+  }
+});
 
 test('#823 관련 연결 선택은 저장 뒤 양방향 링크가 되고 초안 열기만으로 저장되지 않는다',{skip:skip952||undefined},async()=>{
   await withScoutBrowser({width:1440,height:900,theme:'garden'},async({page,state,errors})=>{
