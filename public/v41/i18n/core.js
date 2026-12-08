@@ -79,11 +79,11 @@
       if (currentCache) return currentCache;
       return readStored();
     },
-    setLang: function (value) {
+    setLang: function (value, persist) {
       var next = normalize(value);
       var prev = api.getLang();
       currentCache = next;
-      writeStored(null, next);
+      if (persist !== false) writeStored(null, next);
       if (prev !== next) {
         listeners.slice().forEach(function (fn) { try { fn(next, prev); } catch (e) {} });
       }

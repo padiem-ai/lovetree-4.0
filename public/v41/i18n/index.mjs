@@ -17,7 +17,8 @@ function langFromQuery(search) {
 
 try {
   const fromQuery = langFromQuery(typeof location !== 'undefined' ? location.search : '');
-  if (fromQuery) api.setLang(fromQuery);
+  // ?lang= 는 개발용 — 기기에 저장하지 않는다(단추가 없어 되돌리기 어려워지지 않게).
+  if (fromQuery) api.setLang(fromQuery, false);
 } catch {}
 
 export const LT_I18N = api;
