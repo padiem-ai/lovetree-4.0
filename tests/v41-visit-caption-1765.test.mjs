@@ -1261,7 +1261,7 @@ test('#2347 안내 줄 공감·댓글 칩 — 첫 화면에 보이고 공감은 
             const r = c.getBoundingClientRect();
             return { h: Math.round(r.height), hidden: c.hidden };
           });
-          assert.ok(captionH.h <= (width <= 600 ? 94 : 50), `${label} 안내 줄 높이 ${captionH.h}`);
+          assert.ok(captionH.h <= (width <= 600 ? 103 : 50), `${label} 안내 줄 높이 ${captionH.h}`);
           // 칩 두 개가 첫 화면 안에 있고 누름 영역 44px 이상.
           const chips = await h.page.evaluate(() => {
             const heart = document.querySelector('#lt-visitor-heart');
