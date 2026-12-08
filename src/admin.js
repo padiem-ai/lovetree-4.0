@@ -413,7 +413,7 @@ async function renderList() {
     ${catRow ? `<div class="lt-tabs lt-cat-row" role="group" aria-label="갈래">${catRow}</div>` : ''}
     ${statusRow ? `<div class="lt-tabs lt-status-row" role="group" aria-label="상태">${statusRow}</div>` : ''}
     ${route.unanswered ? '<p class="lt-post-meta">답글 0인 글만 보는 중 · <button type="button" class="lt-btn" data-clear-filter="board">조건 지우기</button></p>' : ''}
-    ${route.kind === 'report' ? momentHideBar() : ''}
+    ${route.kind === 'report' ? momentHideBar() + memberSanctionBar() : ''}
     <div class="lt-post-list">${list}</div>
   </div>`;
 }
@@ -496,6 +496,36 @@ function momentHideBar() {
     </div>
     <p class="lt-status" data-moment-hide-status role="status"></p>
   </section>`;
+}
+
+// #2351 3단계: 회원 제재 칸 — 기존 카드 모양 그대로, 회원 id·사유·기간으로 단계별 단추를 둔다.
+// 강제 탈퇴는 한 번 더 누르면 확인으로 보낸다(관리자·시험 계정 확인 값은 서버가 요구한다).
+function memberSanctionBar() {
+  return `<section class="lt-card" data-member-sanction-bar>
+    <h2 class="lt-h2">회원 제재</h2>
+    <p class="lt-post-meta">강제 탈퇴 자료는 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능</p>
+    <label class="lt-field">회원 id<input data-sanction-subject maxlength="128" placeholder="회원 id"></label>
+    <label class="lt-field">사유<input data-sanction-reason maxlength="500" placeholder="사유 (선택)"></label>
+    <label class="lt-field">기간(일)<input data-sanction-days inputmode="numeric" maxlength="5" placeholder="기본 기간"></label>
+    <div class="lt-actions">
+      <button type="button" class="lt-btn" data-sanction-act="warn">경고</button>
+      <button type="button" class="lt-btn" data-sanction-act="restrict_write">쓰기 제한</button>
+      <button type="button" class="lt-btn" data-sanction-act="suspend">정지</button>
+      <button type="button" class="lt-btn" data-sanction-act="suspend_permanent">영구 정지</button>
+      <button type="button" class="lt-btn" data-sanction-act="force_withdraw">강제 탈퇴</button>
+      <button type="button" class="lt-btn" data-sanction-act="lift">풀기</button>
+      <button type="button" class="lt-btn" data-sanction-act="history">이력 보기</button>
+    </div>
+    <p class="lt-status" data-sanction-status role="status"></p>
+    <div data-sanction-history></div>
+  </section>`;
+}
+
+function sanctionHistoryText(row) {
+  const label = { warn: '경고', restrict_write: '쓰기 제한', suspend: '정지', suspend_permanent: '영구 정지', force_withdraw: '강제 탈퇴', lift: '제재 해제' }[row.kind] || row.kind || '';
+  const until = row.endsAt ? ` ${String(row.endsAt).slice(0, 10)}까지` : '';
+  const reason = row.reason ? ` · ${row.reason}` : '';
+  return `${label}${until} · ${formatTime(row.createdAt)}${row.createdBy ? ` · 처리자 ${row.createdBy}` : ''}${reason}`;
 }
 
 async function renderDetail(id) {
@@ -699,6 +729,46 @@ document.addEventListener('click', async (event) => {
     const res = await read('/api/community/admin/shares/' + encodeURIComponent(shareId) + '/moments/' + encodeURIComponent(momentId) + '/visibility',
       {method: 'PATCH', body: JSON.stringify({hidden: momentHideAct.dataset.momentHideAct === 'hide', reason})});
     if (status) status.textContent = res.ok ? '순간을 ' + (momentHideAct.dataset.momentHideAct === 'hide' ? '숨겼어요.' : '다시 보였어요.') : '순간을 찾지 못했어요.';
+    return;
+  }
+  // #2351 3단계: 회원 제재 걸기·풀기·이력 — 기존 카드 입력에서 읽어 제재 API를 탄다.
+  const sanctionAct = event.target.closest('[data-sanction-act]');
+  if (sanctionAct) {
+    const bar = sanctionAct.closest('[data-member-sanction-bar]');
+    const subjectId = bar?.querySelector('[data-sanction-subject]')?.value?.trim() || '';
+    const reason = bar?.querySelector('[data-sanction-reason]')?.value?.trim() || '';
+    const daysRaw = bar?.querySelector('[data-sanction-days]')?.value?.trim() || '';
+    const status = bar?.querySelector('[data-sanction-status]');
+    const historyBox = bar?.querySelector('[data-sanction-history]');
+    const act = sanctionAct.dataset.sanctionAct;
+    if (!subjectId) { if (status) status.textContent = '회원 id를 넣어 주세요.'; return; }
+    if (act === 'history') {
+      const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions');
+      const data = res.payload?.sanctions || {};
+      const rows = Array.isArray(data.history) ? data.history : [];
+      if (historyBox) historyBox.innerHTML = rows.length ? rows.map(row => `<p class="lt-post-meta">${escapeText(sanctionHistoryText(row))}</p>`).join('') : '<p class="lt-empty">제재 이력이 없어요.</p>';
+      if (status) status.textContent = res.ok ? '' : '이력을 불러오지 못했어요.';
+      return;
+    }
+    if (act === 'lift') {
+      const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions/lift', {method: 'POST', body: JSON.stringify({reason})});
+      if (bar) delete bar.dataset.confirmWithdraw;
+      if (status) status.textContent = res.ok ? '제재를 풀었어요.' : '제재를 풀지 못했어요.';
+      return;
+    }
+    const body = {kind: act, reason};
+    if (daysRaw) body.days = Number(daysRaw);
+    if (act === 'force_withdraw') {
+      if (!bar?.dataset.confirmWithdraw) {
+        if (bar) bar.dataset.confirmWithdraw = '1';
+        if (status) status.textContent = '한 번 더 누르면 강제 탈퇴합니다. 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능해요.';
+        return;
+      }
+      body.confirm = true;
+      if (bar) delete bar.dataset.confirmWithdraw;
+    }
+    const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions', {method: 'POST', body: JSON.stringify(body)});
+    if (status) status.textContent = res.ok ? '제재를 걸었어요.' : (res.payload?.error?.message || '제재를 걸지 못했어요.');
     return;
   }
   const tab = event.target.closest('[data-tab]');

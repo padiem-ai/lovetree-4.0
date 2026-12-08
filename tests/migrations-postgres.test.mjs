@@ -1139,6 +1139,99 @@ test('#2351 순간 숨김 저장소와 무대 거름 — 숨기면 무대에서 
   }
 });
 
+// #2351 3단계: 회원 제재 표와 이메일 차단 표 — 재실행 안전 + 되돌리기 뒤 재적용.
+test('#2351 회원 제재 마이그레이션 — 재실행에 같고 새 허용값이 맞으며 되돌릴 수 있다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-sanction-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/member-sanctions-261208.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/member-sanctions-261208-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const sanctionCols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_community_member_sanctions' ORDER BY ordinal_position`);
+    assert.deepEqual(sanctionCols.rows.map(r => r.column_name), ['id', 'product_id', 'subject_id', 'kind', 'reason', 'ends_at', 'email_hash', 'created_by', 'created_at']);
+    const emailCols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_community_sanctioned_emails' ORDER BY ordinal_position`);
+    assert.deepEqual(emailCols.rows.map(r => r.column_name), ['product_id', 'email_hash', 'blocked_by', 'blocked_at', 'lifted_at', 'lifted_by']);
+    await pool.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'member','owner-sanction','suspend_member','admin-sanction','반복 위반')`, [productId]);
+    await pool.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'member','owner-sanction','lift_sanction','admin-sanction',NULL)`, [productId]);
+    await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action IN ('suspend_member','lift_sanction')`, [productId]);
+    await pool.query(rollback);
+    const gone = await pool.query(`SELECT to_regclass('lovetree_community_member_sanctions') AS t, to_regclass('lovetree_community_sanctioned_emails') AS e`);
+    assert.equal(gone.rows[0].t, null);
+    assert.equal(gone.rows[0].e, null);
+    await pool.query(migration);
+    const back = await pool.query(`SELECT to_regclass('lovetree_community_member_sanctions') AS t`);
+    assert.ok(back.rows[0].t, '되돌린 뒤 다시 적용하면 표가 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_sanctioned_emails WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #2351 3단계: 실제 저장소로 제재 걸기·이력·이메일 차단과 공개 거름 문구를 검증한다.
+test('#2351 회원 제재 저장소 — 걸기·이력·이메일 차단이 남는다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+  const { createAccountRepo } = await import('../server/db/account-postgres.js');
+  const { publicUnhiddenTreeSql } = await import('../server/db/social-visibility-sql.js');
+  const { visibleStageMomentsSql } = await import('../server/db/stage-visibility-sql.js');
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'lt-sanction-repo-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const repo = createCommunityRepo(pool);
+  const accountRepo = createAccountRepo(pool);
+  const at = new Date().toISOString();
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await pool.query(await readFile(new URL('../server/db/migrations/member-sanctions-261208.sql', import.meta.url), 'utf8'));
+    const applied = await repo.applySanction({ productId, subjectId: 'owner-sanction', kind: 'suspend', reason: '반복 위반', endsAt: new Date(Date.now() + 30 * 86400000).toISOString(), actorSubjectId: 'admin-sanction', at });
+    assert.equal(applied.kind, 'suspend');
+    assert.equal((await repo.currentSanction({ productId, subjectId: 'owner-sanction' })).kind, 'suspend');
+    assert.equal((await repo.listSanctions({ productId, subjectId: 'owner-sanction' })).length, 1);
+    assert.ok(publicUnhiddenTreeSql.includes('lovetree_community_member_sanctions'), '공개 트리 거름에 제재 판정이 있다');
+    assert.ok(visibleStageMomentsSql().includes('lovetree_community_member_sanctions'), '무대 거름에 제재 판정이 있다');
+    const emailHash = 'a'.repeat(64);
+    assert.equal(await accountRepo.isSanctionedEmail({ productId, emailHash }), false);
+    await accountRepo.blockSanctionedEmail({ productId, emailHash, blockedBy: 'admin-sanction', at });
+    assert.equal(await accountRepo.isSanctionedEmail({ productId, emailHash }), true);
+    await accountRepo.liftSanctionedEmail({ productId, emailHash, liftedBy: 'admin-sanction', at });
+    assert.equal(await accountRepo.isSanctionedEmail({ productId, emailHash }), false);
+    await repo.applySanction({ productId, subjectId: 'owner-sanction', kind: 'lift', actorSubjectId: 'admin-sanction', at });
+    assert.equal((await repo.currentSanction({ productId, subjectId: 'owner-sanction' })).kind, 'lift');
+    const audits = await pool.query(
+      `SELECT action FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='member' ORDER BY id`, [productId]);
+    assert.deepEqual(audits.rows.map(r => r.action), ['suspend_member', 'lift_sanction']);
+    // #2351 보완: 90일이 지난 미해제 강제 탈퇴만 정리 대상으로 고르고, 1년이 지난 행은 지운다.
+    const { listExpiredForceWithdrawSubjects, deleteExpiredSanctions } = await import('../server/db/access-log-retention-postgres.js');
+    const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+    await repo.applySanction({ productId, subjectId: 'purge-old', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(91) });
+    await repo.applySanction({ productId, subjectId: 'purge-recent', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(89) });
+    await repo.applySanction({ productId, subjectId: 'purge-lifted', kind: 'force_withdraw', actorSubjectId: 'admin-sanction', at: daysAgo(91) });
+    await repo.applySanction({ productId, subjectId: 'purge-lifted', kind: 'lift', actorSubjectId: 'admin-sanction', at: daysAgo(90) });
+    assert.deepEqual((await listExpiredForceWithdrawSubjects(pool, { productId })).map(row => row.subjectId), ['purge-old'],
+      '89일은 남고 해제된 사람은 빠진다');
+    await repo.applySanction({ productId, subjectId: 'purge-history', kind: 'warn', actorSubjectId: 'admin-sanction', at: daysAgo(400) });
+    await accountRepo.blockSanctionedEmail({ productId, emailHash: 'b'.repeat(64), blockedBy: 'admin-sanction', at: daysAgo(400) });
+    const purged = await deleteExpiredSanctions(pool, {});
+    assert.equal(purged.deletedSanctions, 1);
+    assert.equal(purged.deletedEmails, 1);
+    assert.equal(await accountRepo.isSanctionedEmail({ productId, emailHash: 'b'.repeat(64) }), false);
+    assert.deepEqual(await repo.listSanctions({ productId, subjectId: 'purge-history' }), []);
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_sanctioned_emails WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
 // #2351 2단계: 순간 신고 moment_id 칸 — 재실행 안전 + 되돌리기 뒤 재적용 + 저장소 신고·처리·목록.
 test('#2351b 순간 신고 마이그레이션과 저장소 — 신고·처리·목록이 순간을 가리킨다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);

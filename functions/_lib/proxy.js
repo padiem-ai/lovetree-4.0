@@ -40,6 +40,9 @@ const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{
 const ADMIN_HIDE_SHARE = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}\/visibility$/;
 const ADMIN_HIDE_MOMENT = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 const ADMIN_HIDE_COMMENT = /^\/api\/community\/admin\/comments\/[A-Za-z0-9_-]{1,80}\/visibility$/;
+// #2351 3단계: 회원 제재 걸기·풀기·이력(관리자 전용).
+const ADMIN_SANCTION = /^\/api\/community\/admin\/members\/[A-Za-z0-9_-]{1,128}\/sanctions$/;
+const ADMIN_SANCTION_LIFT = /^\/api\/community\/admin\/members\/[A-Za-z0-9_-]{1,128}\/sanctions\/lift$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report|\/report)?$/;
 const MOMENT_STATS_LIST = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments$/;
@@ -89,6 +92,8 @@ function communityMethods(path) {
   if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);
+  if(ADMIN_SANCTION_LIFT.test(path))return new Set(['POST']);
+  if(ADMIN_SANCTION.test(path))return new Set(['GET','POST']);
   return null;
 }
 const ALLOWED = new Map([

@@ -1,4 +1,5 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
 
 const compareText = (first, second) => {
   const a = String(first), b = String(second);
@@ -14,7 +15,7 @@ const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[];
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -45,6 +46,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   return statsById;
  }
  const key=(...parts)=>parts.join('\0'),copy=value=>structuredClone(value);
+ // #2351 3단계: 가장 최근 제재 행이 정지·영구 정지·강제 탈퇴이고 아직 기간 안이면 공개에서 뺀다.
+ const isPublicSuspendedOwner=(productId,subjectId)=>{
+  const rows=sanctions.filter(row=>row.productId===productId&&row.subjectId===subjectId);
+  const latest=rows.at(-1)||null;
+  const active=effectiveSanction(latest,Date.parse(now()));
+  return !!active&&PUBLIC_HIDDEN_KINDS.has(active.kind);
+ };
  const reactionKeys=()=>[...reactionSet];
  // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
@@ -73,6 +81,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    // 숨김도 (계정, 트리) 범위로만 판정한다 — 한 계정의 숨김이 같은 tree_id의 다른 계정에 번지지 않게(B-08).
    for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
    if(hiddenAny)continue;
+   if(isPublicSuspendedOwner(productId,row.subjectId))continue;
    if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
    if(blocks.has(key(productId,viewerSubjectId,row.subjectId))||blocks.has(key(productId,row.subjectId,viewerSubjectId)))continue;
    yield row;
@@ -114,6 +123,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1544: 운영 숨김 판정 — 둘러보기 후보 판정(candidates)과 같은 (제품, 주인, 트리) 기준이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    if(hiddenShares.has(key(productId,shareId)))return true;
+   if(isPublicSuspendedOwner(productId,subjectId))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
   // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).
@@ -157,6 +167,22 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    audits.push({productId,targetType:'comment',targetId:commentId,action:'restore_comment',actorSubjectId,reason:reason||null});
    return copy(row);
   },
+  // #2351 3단계: 제재 행 읽기·넣기 — PostgreSQL 저장소와 같은 모양.
+  async currentSanction({productId,subjectId}){
+   const rows=sanctions.filter(row=>row.productId===productId&&row.subjectId===subjectId);
+   return rows.length?copy(rows.at(-1)):null;
+  },
+  async listSanctions({productId,subjectId}){
+   return sanctions.filter(row=>row.productId===productId&&row.subjectId===subjectId).reverse().map(copy);
+  },
+  async applySanction({productId,subjectId,kind,reason=null,endsAt=null,emailHash=null,actorSubjectId,at=null}){
+   const action=sanctionActionFor(kind);
+   if(!action)return null;
+   const row={id:sanctions.length?Math.max(...sanctions.map(value=>value.id))+1:1,productId,subjectId,kind,reason:reason||null,endsAt:endsAt||null,emailHash:emailHash||null,createdBy:actorSubjectId,createdAt:at||now()};
+   sanctions.push(row);
+   audits.push({productId,targetType:'member',targetId:subjectId,action,actorSubjectId,reason:reason||null});
+   return copy(row);
+  },
   auditRows(){return audits.map(copy);},
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
   // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
@@ -185,6 +211,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     // 숨김도 (계정, 트리) 범위로만 판정한다 — 한 계정의 숨김이 같은 tree_id의 다른 계정에 번지지 않게(B-08).
     for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
     if(hiddenAny)continue;
+    if(isPublicSuspendedOwner(productId,row.subjectId))continue;
     if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
     if(viewerSubjectId&&row.subjectId===viewerSubjectId)continue;
     if(viewerSubjectId&&(blocks.has(key(productId,viewerSubjectId,row.subjectId))||blocks.has(key(productId,row.subjectId,viewerSubjectId))))continue;
@@ -226,6 +253,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async visibleSocialShare(share,actor){
    return share.status==='active' && !await this.isHiddenShare(share)
+    && !isPublicSuspendedOwner(share.productId,share.subjectId)
     && !await isPrivateTree?.(share.productId,share.subjectId,share.treeId)
     && !await this.isBlocked({productId:share.productId,blockerSubjectId:actor,blockedSubjectId:share.subjectId});
   },
@@ -235,11 +263,12 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async listComments({productId,shareId,limit,before=null,beforeId=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
    const rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
-   const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible'))))
+   const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible')))
+    &&!isPublicSuspendedOwner(productId,v.subjectId))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
     .sort((a,b)=>compareText(b.createdAt,a.createdAt)||compareText(b.id,a.id)).slice(0,limit);
    const ids=new Set(parents.map(v=>v.id));
-   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')].map(copy);
+   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible'&&!isPublicSuspendedOwner(productId,v.subjectId))].map(copy);
   },
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
@@ -281,7 +310,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     for(const row of ordered){
      if(rows.length>=max)break;
      const role=await roleFor?.({productId,subjectId:row.subjectId});
-     if(role!==ROLE_TESTER)rows.push({...copy(row),aiTester:role===ROLE_AI_CUSTOMER});
+     if(role!==ROLE_TESTER&&!isPublicSuspendedOwner(productId,row.subjectId))rows.push({...copy(row),aiTester:role===ROLE_AI_CUSTOMER});
     }
     return rows;
    };

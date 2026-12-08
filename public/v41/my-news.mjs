@@ -10,7 +10,7 @@ import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
-export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기' };
+export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한' };
 
 export function newsLineLabel(line) {
   const label = NEWS_KIND_LABEL[String(line?.kind || '')];
@@ -83,12 +83,13 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     }
     const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
     const ai = newsAiLabel(line);
-    const last = (line?.kind === 'comment' || line?.kind === 'reply') && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
+    const last = (line?.kind === 'comment' || line?.kind === 'reply' || line?.kind === 'sanction') && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
     const targetRow = target ? `<span class="my-news-target">${esc(target)}</span>` : '';
     // #1443: 남의 트리에서 받은 답글 줄에만 서버가 그 트리 주인의 공개 아이디를 준다 — 개인 페이지 연결.
     const owner = line?.kind === 'reply' ? personHandle(line?.owner?.handle) : '';
     const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">@${esc(owner)}의 트리</a>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
+    const appeal = line?.kind === 'sanction' ? `<button type="button" class="my-news-action" data-news-appeal>이의 신청</button>` : '';
     const targetAttrs = line?.treeId
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
         (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +
@@ -97,7 +98,7 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
         (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
-    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}</li>`;
+    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}${appeal}</li>`;
   }).join('');
   return `<ul class="my-news-rows" aria-label="내 소식 목록">${items}</ul>`;
 }
@@ -107,7 +108,7 @@ export const MY_NEWS_PANEL_ID = 'my-news-panel';
 export const MY_NEWS_NOT_READY_TEXT = '내 소식을 불러오지 못했어요. ' + STATE_TEXT.failedDetail;
 
 /** 셸 배선. fetchNews·fetchCount는 시험에서 갈아 낀다(운영값은 shell.mjs가 community-api의 두 경로를 넘긴다). */
-export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, onOpenOwner = null, document: doc = globalThis.document } = {}) {
+export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, onOpenOwner = null, onAppeal = null, document: doc = globalThis.document } = {}) {
   const readNews = typeof fetchNews === 'function' ? fetchNews : async () => null;
   const readCount = typeof fetchCount === 'function' ? fetchCount : async () => null;
   const $id = id => (typeof $ === 'function' ? $(id) : doc?.getElementById?.(id)) || null;
@@ -152,6 +153,11 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
   const listEl = $id('my-news-list');
   if (listEl && typeof listEl.addEventListener === 'function') {
     listEl.addEventListener('click', event => {
+      const appeal = event.target?.closest?.('[data-news-appeal]');
+      if (appeal) {
+        if (typeof onAppeal === 'function') onAppeal();
+        return;
+      }
       const owner = event.target?.closest?.('[data-news-owner]');
       if (owner) {
         if (typeof onOpenOwner === 'function') { event.preventDefault(); onOpenOwner(owner.dataset.newsOwner); }

@@ -1,6 +1,7 @@
 import {
-  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, publicUnhiddenTreeSql, visibleSocialShareSql
+  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
 } from './social-visibility-sql.js';
+import { sanctionActionFor } from '../member-sanctions.js';
 import {lockFollowPair} from './follows-postgres.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
@@ -10,6 +11,7 @@ const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
+const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
 export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
@@ -166,13 +168,27 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // #1544: 운영 숨김 판정 — 둘러보기·무대와 같은 (제품, 주인, 트리) 기준이다.
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
-   const {rows}=await pool.query(
-    `SELECT 1 WHERE EXISTS (
-       SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
-     ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
-    [productId,shareId,subjectId,treeId]
-   );
-   return rows.length>0;
+   // #2351 3단계: 정지·영구 정지·강제 탈퇴 중인 주인도 숨김과 같이 본다(같은 조회 안에서 판정해 횟수를 늘리지 않는다).
+   const suspended = `EXISTS (SELECT 1 FROM lovetree_community_member_sanctions ms WHERE ms.product_id=$1 AND ms.subject_id=$3 AND ms.id=(SELECT max(id) FROM lovetree_community_member_sanctions WHERE product_id=$1 AND subject_id=$3) AND ms.kind IN ('suspend','suspend_permanent','force_withdraw') AND (ms.ends_at IS NULL OR ms.ends_at>now()))`;
+   try{
+    const {rows}=await pool.query(
+     `SELECT 1 WHERE EXISTS (
+        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
+      ) OR ${hiddenTreeSql('$1', '$3', '$4')} OR ${suspended}`,
+     [productId,shareId,subjectId,treeId]
+    );
+    return rows.length>0;
+   }catch(error){
+    // 제재 표가 없는(적용 전) 구간에서는 옛 판정만으로 묻는다.
+    if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;
+    const {rows}=await pool.query(
+     `SELECT 1 WHERE EXISTS (
+        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
+      ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
+     [productId,shareId,subjectId,treeId]
+    );
+    return rows.length>0;
+   }
   },
    async stats({productId,shareId,viewerSubjectId=null}){
    const {rows}=await pool.query(
@@ -269,6 +285,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
+        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
     [productId,shareId,limit,before,beforeId]
@@ -279,6 +296,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT r.* FROM lovetree_community_comments r
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND r.status='visible'
+        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')}
       ORDER BY r.created_at ASC`,
     [productId,shareId,ids]
    );
@@ -555,6 +573,48 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
    });
+  },
+  // #2351 3단계: 회원 제재 판정 읽기 — 가장 최근 행 한 줄. 표가 없는 구간에서는 null(제재 없음).
+  async currentSanction({productId,subjectId}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT * FROM lovetree_community_member_sanctions WHERE product_id=$1 AND subject_id=$2 ORDER BY id DESC LIMIT 1`,
+     [productId,subjectId]);
+    return rows[0]?sanctionRow(rows[0]):null;
+   }catch(error){
+    if(error&&(error.code==='42P01'||error.code==='42703'))return null;
+    throw error;
+   }
+  },
+  async listSanctions({productId,subjectId}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT * FROM lovetree_community_member_sanctions WHERE product_id=$1 AND subject_id=$2 ORDER BY id DESC`,
+     [productId,subjectId]);
+    return rows.map(sanctionRow);
+   }catch(error){
+    if(error&&(error.code==='42P01'||error.code==='42703'))return [];
+    throw error;
+   }
+  },
+  // 제재 한 행과 처리 기록을 같은 거래로 남긴다. 강제 탈퇴 이메일 해시는 제재 행에 함께 남긴다.
+  async applySanction({productId,subjectId,kind,reason=null,endsAt=null,emailHash=null,actorSubjectId,at=null}){
+   const action=sanctionActionFor(kind);
+   if(!action)return null;
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const {rows}=await client.query(
+     `INSERT INTO lovetree_community_member_sanctions(product_id,subject_id,kind,reason,ends_at,email_hash,created_by,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz,now())) RETURNING *`,
+     [productId,subjectId,kind,reason||null,endsAt,emailHash,actorSubjectId,at]);
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,'member',$2,$3,$4,$5)`,
+     [productId,subjectId,action,actorSubjectId,reason||null]);
+    await client.query('COMMIT');
+    return sanctionRow(rows[0]);
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   }
  };
 }
