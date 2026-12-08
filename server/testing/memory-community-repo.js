@@ -15,14 +15,14 @@ const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[];
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],aiReactionPrefs=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
  // #1098 2단계: 순간 단위 반응은 별도 묶음 — 트리 단위 숫자(reactionSet)와 절대 섞이지 않게 한다.
  // 키는 product\0share\0moment\0subject\0kind. 순간 반응 종류는 ♡(heart) 하나다.
  const momentReactions=new Set();
- async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null}){
+ async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null,hideAi=false}){
   const statsById=new Map(momentIds.map(id=>[id,{hearts:0,aiHearts:0,comments:0,hearted:false}]));
   if(!statsById.size)return statsById;
   const scope=key(productId,shareId)+'\0';
@@ -35,13 +35,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(viewerSubjectId&&subjectId===viewerSubjectId)stats.hearted=true;
    const accountRole=await role(subjectId);
    if(accountRole===ROLE_TESTER)continue;
+   if(accountRole===ROLE_AI_CUSTOMER){if(!hideAi){stats.hearts+=1;stats.aiHearts+=1;}continue;}
    stats.hearts+=1;
-   if(accountRole===ROLE_AI_CUSTOMER)stats.aiHearts+=1;
   }
   for(const comment of comments.values()){
    if(comment.productId!==productId||comment.shareId!==shareId||comment.targetKind!=='moment'||comment.status!=='visible')continue;
    const stats=statsById.get(comment.momentId);
-   if(stats&&await role(comment.subjectId)!==ROLE_TESTER)stats.comments+=1;
+   if(!stats)continue;
+   const cr=await role(comment.subjectId);
+   if(cr===ROLE_TESTER)continue;
+   if(cr===ROLE_AI_CUSTOMER&&hideAi)continue;
+   stats.comments+=1;
   }
   return statsById;
  }
@@ -219,14 +223,26 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    }
    return out;
   },
-  async stats({productId,shareId,viewerSubjectId}){
+  async stats({productId,shareId,viewerSubjectId,hideAi=false}){
    const prefix=key(productId,shareId)+'\0';
-   const reqs=reactionKeys().filter(v=>v.startsWith(prefix));
+   const isAi=async subjectId=>hideAi&&roleFor?await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER:false;
+   const reqsAll=reactionKeys().filter(v=>v.startsWith(prefix));
+   const reqs=[];
+   for(const v of reqsAll){if(await isAi(v.split('\0')[2]))continue;reqs.push(v);}
+   const favAll=[...favorites].filter(v=>v.startsWith(prefix));
+   const favs=[];
+   for(const v of favAll){if(await isAi(v.split('\0')[2]))continue;favs.push(v);}
    const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
    for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
    const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
-   return {favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.status==='visible'&&v.targetKind!=='moment').length,favored:favorites.has(key(productId,shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,shareId,viewerSubjectId,'heart')),reactions,mine};
+   let commentCount=0;
+   for(const v of comments.values()){
+    if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
+    if(await isAi(v.subjectId))continue;
+    commentCount+=1;
+   }
+   return {favorites:favs.length,hearts:heartCount,comments:commentCount,favored:favorites.has(key(productId,shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,shareId,viewerSubjectId,'heart')),reactions,mine};
   },
   async setFavorite({productId,shareId,subjectId,enabled}){const value=key(productId,shareId,subjectId);if(enabled){favorites.add(value);favoriteTimes.set(value,now());}else{favorites.delete(value);favoriteTimes.delete(value);}},
   // 투표 기록(#824) — append-only 메모리 모형. 이미 있으면 새 표로 세지 않는다(1인 1표 영구).
@@ -260,9 +276,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return blocks.has(key(productId,blockerSubjectId,blockedSubjectId))||blocks.has(key(productId,blockedSubjectId,blockerSubjectId));},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit,before=null,beforeId=null}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
-   const rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
+   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
+   if(hideAi&&roleFor){const kept=[];for(const v of rows){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}rows=kept;}
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible')))
     &&!isPublicSuspendedOwner(productId,v.subjectId))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
@@ -288,6 +305,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));await onBlock?.(productId,blockerSubjectId,blockedSubjectId);},
   async unblockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.delete(key(productId,blockerSubjectId,blockedSubjectId));},
   async listBlockedSubjects({productId,blockerSubjectId}){return [...blocks].map(v=>v.split('\0')).filter(([p,b])=>p===productId&&b===blockerSubjectId).map(([,,blocked])=>blocked);},
+  // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).
+  // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).
+  async getAiReactionPref({productId,subjectId}){const v=aiReactionPrefs.get(key(productId,subjectId));return v===undefined?true:v;},
+  async setAiReactionPref({productId,subjectId,receiveAi}){aiReactionPrefs.set(key(productId,subjectId),receiveAi===true);return receiveAi===true;},
+  async aiReactionPrefCounts({productId}){let on=0,off=0;for(const [k,v] of aiReactionPrefs){if(!k.startsWith(productId+'\0'))continue;if(v)on+=1;else off+=1;}return {on,off};},
   async listViewerHides({productId,subjectId}){return [...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId).sort((a,b)=>b.at-a.at).map(v=>({kind:v.kind,id:v.itemId,title:v.title,at:v.at}));},
   async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){viewerHides.set(key(productId,subjectId,kind,itemId),{productId,subjectId,kind,itemId,title,at:new Date(hiddenAt).getTime()});},
   async deleteViewerHide({productId,subjectId,kind,itemId}){viewerHides.delete(key(productId,subjectId,kind,itemId));},
@@ -303,8 +325,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listMomentComments({productId,shareId,momentId,limit=50}){
-   const all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
+  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false}){
+   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
+   if(hideAi&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
     const rows=[];
     for(const row of ordered){
@@ -400,8 +423,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   }
   return events;
  },
- async listMyNewsLines({productId,subjectId,limit=50,targets}){
-  const events=await this.listNewsEvents({productId,subjectId,targets});
+ async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
+  let events=await this.listNewsEvents({productId,subjectId,targets});
+  if(hideAi)events=events.filter(e=>!e.isAi);
   const lines=new Map();
   for(const event of events){
    const id=newsLineId(event);
@@ -415,8 +439,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    .sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt))||String(b.day).localeCompare(String(a.day))||a.kind.localeCompare(b.kind)||a.targetKind.localeCompare(b.targetKind)||a.shareId.localeCompare(b.shareId)||a.momentId.localeCompare(b.momentId))
    .slice(0,limit).map(copy);
  },
- async unreadNewsCount({productId,subjectId,after=null,targets}){
-  const events=await this.listNewsEvents({productId,subjectId,targets});
+ async unreadNewsCount({productId,subjectId,after=null,targets,hideAi=false}){
+  let events=await this.listNewsEvents({productId,subjectId,targets});
+  if(hideAi)events=events.filter(e=>!e.isAi);
   const cutoff=after?Date.parse(after):null;
   const ids=new Set();
   for(const event of events){

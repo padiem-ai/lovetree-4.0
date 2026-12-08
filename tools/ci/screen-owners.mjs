@@ -5,6 +5,7 @@ export const TEST_OWNERS = {
   "tests/save-state-1985.test.mjs": ["shell"],
   "tests/updates-card-611-followup.test.mjs": ["explore/settings", "book"],
   "tests/updates-screen-611.test.mjs": ["explore/settings"],
+  "tests/v41-ai-reactions-setting-2246.test.mjs": ["explore/settings"],
   "tests/updates-screen-b-611.test.mjs": ["explore/settings"],
   "tests/v41-1284-home.test.mjs": ["home"],
   "tests/v41-1286-moments.test.mjs": ["explore/settings"],

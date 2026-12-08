@@ -55,36 +55,53 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   if(!admin)return null;
   try{return await admin.roleFor({productId,subjectId});}catch{return null;}
  }
+ // #2246: 받는 쪽(공유 주인)이 안 받음이고 보내는 쪽이 AI 고객이면 거절한다.
+ async function assertAiReactionsAllowed(ownerSubjectId,actorSubjectId){
+  if(!ownerSubjectId||ownerSubjectId===actorSubjectId)return;
+  if(!isAiTesterRole(await roleOf(actorSubjectId)))return;
+  if(typeof communityRepo.getAiReactionPref!=='function')return;
+  const receive=await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId});
+  if(receive===false)throw new ApiError(403,'ai_reactions_off','이 회원은 AI 반응을 받지 않아요');
+ }
+ async function hideAiFor(ownerSubjectId){
+  if(!ownerSubjectId||typeof communityRepo.getAiReactionPref!=='function')return false;
+  return await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false;
+ }
  return {
   // 순간 ♡·댓글 공개 숫자(읽기) — 시험 계정 몫은 빠져 있고, AI 명예회원 몫은 aiHearts로 구분된다.
   async stats({viewerSubjectId=null,shareId,momentId}){
-   await publicMoment(shareId,momentId,viewerSubjectId);
-   return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId}));
+   const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
+   const hideAi=await hideAiFor(share.subjectId);
+   return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId,hideAi}));
   },
   async statsForShare({viewerSubjectId=null,shareId}){
-   const {tree}=await publicTree(shareId,viewerSubjectId);
+   const {tree,share}=await publicTree(shareId,viewerSubjectId);
    const momentIds=tree.moments.map(moment=>moment.id).filter(id=>ITEM_ID.test(id));
-   const stats=await communityRepo.momentStatsForIds({productId,shareId,momentIds,viewerSubjectId});
+   const hideAi=await hideAiFor(share.subjectId);
+   const stats=await communityRepo.momentStatsForIds({productId,shareId,momentIds,viewerSubjectId,hideAi});
    return momentIds.map(momentId=>({momentId,...projectPublicMomentStats(stats.get(momentId))}));
   },
   async react(subjectId,shareId,momentId,enabled,kind='heart'){
    // 순간 반응 종류는 ♡ 하나 — 다른 종은 트리 반응(7종)과 달리 받지 않는다.
-   await publicMoment(shareId,momentId,subjectId,'reaction_blocked');
+   const {share}=await publicMoment(shareId,momentId,subjectId,'reaction_blocked');
    if(kind!=='heart')throw new ApiError(400,'reaction_kind_invalid','순간 반응은 공감(♡)만 남길 수 있어요.');
    await rate(subjectId,'reaction',40);
-   if(enabled)await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
+   if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId);}
    await communityRepo.setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind:'heart'});
-   return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId}));
+   const hideAi=await hideAiFor(share.subjectId);
+   return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId,hideAi}));
   },
   async comments(shareId,momentId,viewerSubjectId){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
-   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT});
+   const hideAi=await hideAiFor(share.subjectId);
+   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi});
    return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate,share.subjectId));
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
+   await assertAiReactionsAllowed(share.subjectId,subjectId);
    await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);

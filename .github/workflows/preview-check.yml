@@ -1082,6 +1082,12 @@ jobs:
           node --test --test-concurrency=1 tests/updates-screen-611.test.mjs
           LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1 tests/updates-screen-b-611.test.mjs
           echo "새 소식 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: AI 반응 받기 설정 화면 시험(건너뜀=실패 — #2246)
+        env:
+          LT_AI_REACTIONS_2246_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-ai-reactions-setting-2246.test.mjs
 
       # #1098 3단계: 내 소식 화면 — 계정 단추 점(0이면 숨김)·계정 메뉴 입구·목록 창(최신순 묶음)·읽음 뒤
       # 점 지움·불러오기 실패 안내 한 줄·키보드 열기·Esc 닫기·접근성 이름·폭 360·768·1280 × 밤/정원에서
