@@ -114,7 +114,7 @@ test('#791 재생기 오류가 오면 틱톡에서 열기 링크로 물러난다
       await frameEl.waitFor({ state: 'visible', timeout: 15000 });
       const frame = page.frames().find(f => f.url().includes('/player/v1/'));
       await frame.evaluate(() => window.__tt.send('onPlayerError', { errorCode: 1001, errorType: 'INVALID_VIDEO' }));
-      await page.waitForFunction(() => document.querySelector('.lt-media a[href*="tiktok.com"]')?.textContent.includes('TikTok'), null, { timeout: 15000 });
+      await page.waitForFunction(() => !document.querySelector('.lt-media-body iframe') && document.body.innerText.includes('TikTok에서 열기'), null, { timeout: 15000 });
       console.log('#791 tiktok error fallback PASSED');
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
