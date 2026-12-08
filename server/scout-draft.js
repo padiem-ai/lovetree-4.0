@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
@@ -40,14 +41,24 @@ export function scoutTagCandidateList({ title = '', channel = '', knownTags = []
 }
 
 /**
- * #823: 보내기 직전 변환 — 후보마다 영문 type과 순번 key를 새로 만들고 원래 key와의 대응표를 돌려준다.
+ * #823: 보내는 key는 후보 순번이 아니라 후보 내용으로 정한다 — type + ':h' + 원래 key SHA-256 앞 10자리.
+ * 창구가 영상별로 저장해 재사용해도 같은 후보는 누구에게나 같은 key고, 다른 후보는 다른 key다.
+ */
+export function b14WireKey(type, originalKey) {
+  const digest = createHash('sha256').update(String(originalKey)).digest('hex').slice(0, 10);
+  return type + ':h' + digest;
+}
+
+/**
+ * #823: 보내기 직전 변환 — 후보마다 영문 type과 내용 해시 key를 만들고 원래 key와의 대응표를 돌려준다.
  * 보내는 칸은 key·type·label 세 개뿐이고, label은 원래 이름(한글 가능), 200자 이하로 자른다.
+ * 한 요청 안에서 해시 key가 겹치면 뒤의 것을 버린다(중복 key 금지 계약).
  */
 export function toB14TagCandidates(candidates) {
   const wire = [];
   const byWireKey = new Map();
   const list = Array.isArray(candidates) ? candidates : [];
-  list.slice(0, SCOUT_MAX_CANDIDATES).forEach((candidate, index) => {
+  list.slice(0, SCOUT_MAX_CANDIDATES).forEach((candidate) => {
     const originalKey = typeof candidate?.key === 'string' ? candidate.key.trim() : '';
     if (!originalKey) return;
     const parsed = parseTag(originalKey);
@@ -60,7 +71,8 @@ export function toB14TagCandidates(candidates) {
       : (parsed?.value || '');
     const label = labelText.replace(/\s+/g, ' ').slice(0, 200);
     if (!label) return;
-    const wireKey = type + ':c' + index;
+    const wireKey = b14WireKey(type, originalKey);
+    if (byWireKey.has(wireKey)) return;
     wire.push({ key: wireKey, type, label });
     byWireKey.set(wireKey, originalKey);
   });
