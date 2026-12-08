@@ -362,7 +362,7 @@ html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-swi
 /* #1782: 보이는 크기는 그대로 두고 누름 영역만 44px 이상으로 맞춘다.
    의사 요소는 내용·배경 없이 자리만 넓히므로 화면 모양은 바뀌지 않는다. */
 html[data-v41-screen] :is(#goRoot,#goFit){position:relative}
-html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit)::after{content:"";position:absolute;top:-4px;bottom:-4px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
+html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit)::after{content:"";position:absolute;top:-9px;bottom:-5px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button){position:relative}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button)::after{content:"";position:absolute;inset:-14px 0;pointer-events:auto}
 /* #1782: 갈림길 단추는 43px를 44px로 1px만 키운다(이웃 넘기기 단추를 가리지 않게 의사 요소를 쓰지 않는다). */
