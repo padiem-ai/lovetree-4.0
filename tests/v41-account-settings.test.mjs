@@ -1268,6 +1268,10 @@ for (const width of [390, 1440]) {
         pending = true;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, pendingDeletion: true, requestedAt: '2026-12-08T10:00:00.000Z', deleted: false }) });
       });
+      await page.route('**/api/workspace*', async route => {
+        if (pending) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_delete_pending', message: '탈퇴 대기 중이에요.' } }) });
+        return route.fallback();
+      });
       await page.route('**/api/account/restore', async route => {
         if (route.request().method() !== 'POST') return route.fallback();
         restores += 1;
