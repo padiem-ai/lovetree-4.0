@@ -25,6 +25,7 @@
       {"file":"tests/v41-932-937-board-legend.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_932_937_REQUIRE":"'1'","LT_BOTTOM_LINKS_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-bottom-links-850.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_932_937_REQUIRE":"'1'","LT_BOTTOM_LINKS_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-orbit-535-float-overlap.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_ORBIT535_DIAG_DIR":"./test-results/orbit535-diag","LT_ORBIT535_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-tree-firstfit-2237.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_2237_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-layout-777.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TREE_777_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-book": [

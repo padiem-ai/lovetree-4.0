@@ -121,6 +121,7 @@ export const TEST_OWNERS = {
   "tests/v41-token-color-886.test.mjs": ["common"],
   "tests/v41-topmenu-885.test.mjs": ["shell", "board", "book", "shelf", "map"],
   "tests/v41-tree-layout-777.test.mjs": ["shell", "book"],
+  "tests/v41-tree-firstfit-2237.test.mjs": ["shell"],
   "tests/v41-tree-line-view-row.test.mjs": ["book", "board", "shelf", "map", "shell"],
   "tests/v41-tree-rename-tips-571.test.mjs": ["shell", "book"],
   "tests/v41-tree-tag-small-862.test.mjs": ["shell"],
