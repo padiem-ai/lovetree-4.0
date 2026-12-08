@@ -13,6 +13,7 @@ import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIdsForTrees} from './hidden-moments.js';
+import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,assertCanWrite,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
@@ -118,7 +119,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -217,7 +218,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   if(!result)throw new ApiError(404,'stage_not_found','공개 무대를 찾을 수 없어요.');
   return result;
  }
- const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId,now});
  // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
  // 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
 const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
@@ -708,6 +709,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
    async favorite(subjectId,shareId,enabled){
     await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
+    if(enabled)await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
     let counted=null;
     if(enabled){
      counted=await countsForRanking(subjectId);
@@ -727,6 +729,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await activeShare(shareId,subjectId,'reaction_blocked');
    if(!isReactionKind(kind))throw new ApiError(400,'reaction_kind_invalid','지원하지 않는 반응이에요.');
    await rate(subjectId,'reaction',40);
+   if(enabled)await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await communityRepo.setReaction({productId,shareId,subjectId,kind,enabled});
    // #824 결정 7: 담기·공감 응답 모양을 같게 — 화면이 카드를 다시 그릴 때 이번 주 표 수가 사라지지 않게 한다.
    const stats=await communityRepo.stats({productId,shareId,viewerSubjectId:subjectId});
@@ -756,6 +759,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   },
   async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
+   await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
@@ -929,6 +933,65 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
    void share;
    return {targetType:'comment',targetId:commentId,hidden:true};
+  },
+  // #2351 3단계: 회원 제재 걸기·풀기·이력 — 관리자만(기존 관리자 확인 재사용). 제재는 사람만 건다(AI 자동 제재 없음).
+  async sanctionMember(principal,subjectId,{kind,reason,days,confirm}={}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(!SANCTION_KINDS.includes(kind))throw new ApiError(400,'sanction_kind_invalid','제재 종류를 확인해 주세요.');
+   if(typeof subjectId!=='string'||!subjectId||subjectId.length>128)throw new ApiError(400,'sanction_target_invalid','회원을 확인해 주세요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   let overrideDays=null;
+   if(days!==undefined&&days!==null&&days!==''){
+    overrideDays=Number(days);
+    if(!Number.isSafeInteger(overrideDays)||overrideDays<1||overrideDays>3650)throw new ApiError(400,'sanction_days_invalid','기간을 확인해 주세요.');
+   }
+   if(typeof communityRepo.applySanction!=='function')throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
+   const atMs=now();
+   const effectiveDays=overrideDays??SANCTION_DEFAULT_DAYS[kind];
+   const endsAt=effectiveDays?new Date(atMs+effectiveDays*86400000).toISOString():null;
+   let email=null,emailHash=null;
+   if(kind==='force_withdraw'){
+    const targetRole=await admin.roleFor({productId,subjectId});
+    if((targetRole==='admin'||targetRole==='ai_customer'||targetRole==='tester')&&confirm!==true)
+     throw new ApiError(400,'sanction_confirm_required','관리자·시험 계정은 한 번 더 확인한 뒤 강제 탈퇴할 수 있어요.');
+    email=accountService?.emailForSubject?await accountService.emailForSubject(subjectId):null;
+    emailHash=email?emailHashOf(email):null;
+   }
+   const row=await communityRepo.applySanction({productId,subjectId,kind,reason:note||null,endsAt,emailHash,actorSubjectId:principal.subjectId,at:new Date(atMs).toISOString()});
+   if(!row)throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
+   let withdrawn=false;
+   if(kind==='force_withdraw'&&accountService){
+    if(email)await accountService.blockSanctionedEmail({email,blockedBy:principal.subjectId,at:new Date(atMs).toISOString()});
+    await accountService.forceDeleteSubject({subjectId});
+    withdrawn=true;
+   }
+   return {subjectId:row.subjectId,kind:row.kind,reason:row.reason,endsAt:row.endsAt,createdAt:row.createdAt,withdrawn};
+  },
+  async liftSanction(principal,subjectId,{reason}={}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof communityRepo.applySanction!=='function'||typeof communityRepo.listSanctions!=='function')throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   const atMs=now();
+   const history=await communityRepo.listSanctions({productId,subjectId});
+   const latest=history[0]||null;
+   const active=effectiveSanction(latest,atMs);
+   if(!active)return {subjectId,lifted:false,previousKind:latest?.kind||null};
+   const row=await communityRepo.applySanction({productId,subjectId,kind:'lift',reason:note||null,endsAt:null,emailHash:latest.emailHash||null,actorSubjectId:principal.subjectId,at:new Date(atMs).toISOString()});
+   if(active.kind==='force_withdraw'&&latest.emailHash&&accountService?.liftSanctionedEmailByHash)
+    await accountService.liftSanctionedEmailByHash({emailHash:latest.emailHash,liftedBy:principal.subjectId,at:new Date(atMs).toISOString()});
+   return {subjectId,lifted:true,previousKind:active.kind,endsAt:row?.endsAt??null};
+  },
+  async memberSanctions(principal,subjectId){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof communityRepo.listSanctions!=='function')return {current:null,history:[],emailBlocked:false};
+   const history=await communityRepo.listSanctions({productId,subjectId});
+   const current=effectiveSanction(history[0]||null,now());
+   const forced=history.find(row=>row.kind==='force_withdraw');
+   let emailBlocked=false;
+   if(forced?.emailHash&&accountService?.isSanctionedEmailByHash)emailBlocked=await accountService.isSanctionedEmailByHash({emailHash:forced.emailHash})===true;
+   return {current,history,emailBlocked};
   }
  };
  // #1443 1단계 개인 페이지. 공개·소개·숨김·양쪽 차단·시험 계정 판단은 둘러보기 주인 목록(#1873)을 그대로 쓴다.
@@ -1104,6 +1167,11 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(directShare&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideTreeDirect(who,directShare[1],body)},headers:NO_STORE};}
   const directComment=path.match(/^\/api\/community\/admin\/comments\/([A-Za-z0-9_-]{1,80})\/visibility$/);
   if(directComment&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideCommentDirect(who,directComment[1],body)},headers:NO_STORE};}
+  const memberSanctionLift=path.match(/^\/api\/community\/admin\/members\/([A-Za-z0-9_-]{1,128})\/sanctions\/lift$/);
+  if(memberSanctionLift&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{sanction:await service.liftSanction(who,memberSanctionLift[1],body)},headers:NO_STORE};}
+  const memberSanction=path.match(/^\/api\/community\/admin\/members\/([A-Za-z0-9_-]{1,128})\/sanctions$/);
+  if(memberSanction&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{sanction:await service.sanctionMember(who,memberSanction[1],body)},headers:NO_STORE};}
+  if(memberSanction&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.memberSanctions(who,memberSanction[1])},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
   if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||''});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);

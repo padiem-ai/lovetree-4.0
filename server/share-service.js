@@ -17,6 +17,7 @@ import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
 import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds, hiddenMomentIdsForTrees, hiddenStatusForTrees } from './hidden-moments.js';
+import { assertCanWrite } from './member-sanctions.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 import { hasPersonaSessionCookie } from './persona-key.js';
 
@@ -277,7 +278,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
       ...REQUEST_RATE_LIMITS.visitRead
     });
-    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
+    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId, now}, shareId);
   }
   async function sharedTree(row) {
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });
@@ -355,6 +356,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       if (existing.subjectId !== subjectId) throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 바꿀 수 없어요.');
       if (existing.status !== 'active') throw new ApiError(409, 'share_revoked', '취소된 공유는 발견에 공개할 수 없어요.');
+      if (discoverable) await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       const changed = await shareRepo.setDiscoverable({ productId, subjectId, shareId, discoverable });
       return shareSummary(changed);
     },
@@ -369,6 +371,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shareSummary(row);
     },
     async saveVisitTree(subjectId, shareId, input, key, workspace) {
+      await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       await rateRequest(rateLimiter, {productId, scope:'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave});
       checkVisitTreeSave(input, subjectId, key);
       const row = await publicShareRow(shareId, {subjectId});
@@ -377,6 +380,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now, sourceOwnerId:row.subjectId, sourceTreeId:row.treeId});
     },
     async saveVisitMoment(subjectId, shareId, momentId, input, key, workspace) {
+      await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       await rateRequest(rateLimiter, { productId, scope: 'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave });
       checkVisitSave(input, subjectId, key);
       const row = await publicShareRow(shareId, { subjectId });
@@ -527,6 +531,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async setTreeDiscover(subjectId, treeId, discover) {
       if (typeof discover !== 'boolean') throw new ApiError(400, 'discover_invalid', '소개 설정 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
+      if (discover) await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       if (discoverRepo) await discoverRepo.set({ productId, subjectId, treeId, discover });
       await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);

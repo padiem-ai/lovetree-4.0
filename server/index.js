@@ -247,7 +247,7 @@ const communityHandler = createMyNewsHandler({
     rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo, opsNotify,
+    productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify,
     // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
     readVisit: input => shareService.readVisit(input.shareId, input.visitor),
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.

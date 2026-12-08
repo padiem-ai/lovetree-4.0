@@ -148,6 +148,38 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
     emailFor,
     createdAtFor,
     upsertEmail,
+    // #2351 3단계: 강제 탈퇴 이메일 차단 — 표가 없는 구간에서는 차단 없음으로 본다.
+    async isSanctionedEmail({ productId, emailHash }) {
+      try {
+        const result = await pool.query(
+          'SELECT 1 FROM lovetree_community_sanctioned_emails WHERE product_id = $1 AND email_hash = $2 AND lifted_at IS NULL',
+          [productId, emailHash]
+        );
+        return result.rowCount > 0;
+      } catch (error) {
+        if (error && (error.code === '42P01' || error.code === '42703')) return false;
+        throw error;
+      }
+    },
+    async blockSanctionedEmail({ productId, emailHash, blockedBy, at = null }) {
+      if (!productId || !emailHash || !blockedBy) return;
+      await pool.query(
+        `INSERT INTO lovetree_community_sanctioned_emails (product_id, email_hash, blocked_by, blocked_at)
+         VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
+         ON CONFLICT (product_id, email_hash) DO UPDATE
+           SET blocked_by = EXCLUDED.blocked_by, blocked_at = EXCLUDED.blocked_at, lifted_at = NULL, lifted_by = NULL`,
+        [productId, emailHash, blockedBy, at]
+      );
+    },
+    async liftSanctionedEmail({ productId, emailHash, liftedBy, at = null }) {
+      if (!productId || !emailHash) return;
+      await pool.query(
+        `UPDATE lovetree_community_sanctioned_emails
+          SET lifted_at = COALESCE($3::timestamptz, now()), lifted_by = $4
+          WHERE product_id = $1 AND email_hash = $2 AND lifted_at IS NULL`,
+        [productId, emailHash, at, liftedBy || null]
+      );
+    },
     async deleteAll({ productId, subjectId, subjectHash, at = null }) {
       const client = await pool.connect();
       try {

@@ -36,7 +36,16 @@ export function blockedPairSql(product, first, second) {
       OR (b.blocker_subject_id=${second} AND b.blocked_subject_id=${first})))`;
 }
 
-export const publicUnhiddenTreeSql = `${publicTreeSql} AND NOT ${hiddenTreeSql()}`;
+// #2351 3단계: 정지·영구 정지·강제 탈퇴 중인 회원의 공개 트리는 모두 빠진다(가장 최근 제재 행으로 판정).
+export function suspendedOwnerSql(product = 's.product_id', subject = 's.subject_id') {
+  return `EXISTS (SELECT 1 FROM lovetree_community_member_sanctions ms
+    WHERE ms.product_id=${product} AND ms.subject_id=${subject}
+      AND ms.id=(SELECT max(id) FROM lovetree_community_member_sanctions WHERE product_id=${product} AND subject_id=${subject})
+      AND ms.kind IN ('suspend','suspend_permanent','force_withdraw')
+      AND (ms.ends_at IS NULL OR ms.ends_at>now()))`;
+}
+
+export const publicUnhiddenTreeSql = `${publicTreeSql} AND NOT ${hiddenTreeSql()} AND NOT ${suspendedOwnerSql()}`;
 export const publicUnhiddenShareSql = `${activeShareSql} AND ${publicUnhiddenTreeSql}`;
 
 export function visibleSocialShareSql(actor) {

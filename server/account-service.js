@@ -2,6 +2,7 @@ import { logServerError } from './error-log.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
+import { emailHashOf } from './member-sanctions.js';
 
 export const MAX_CONFIRM_LENGTH = 320;
 export const DELETE_CONFIRMATION_PHRASE = '탈퇴합니다';
@@ -153,6 +154,39 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       if (admin && await admin.roleFor(principal) === 'admin') {
         throw new ApiError(403, 'account_delete_admin_blocked', '관리자 권한이 있는 계정은 이 경로로 탈퇴할 수 없습니다.');
       }
+      const result = await deleteLocalData(principal);
+      if (result.mediaCleaned === false) {
+        throw new ApiError(503, 'account_delete_media_failed', '미디어 파일 정리를 완료하지 못했습니다. 다시 시도해 주세요.');
+      }
+      return result;
+    },
+
+    // #2351 3단계: 제재 서비스가 쓰는 계정 이메일·강제 탈퇴 도우미. 관리자·확인 검사는 호출 쪽(제재 API)이 맡는다.
+    async emailForSubject(subjectId) {
+      if (!subjectId || typeof repo.emailFor !== 'function') return null;
+      try { return await repo.emailFor({ productId, subjectId }); } catch { return null; }
+    },
+
+    async blockSanctionedEmail({ email, blockedBy, at = null }) {
+      if (!email || typeof repo.blockSanctionedEmail !== 'function') return false;
+      await repo.blockSanctionedEmail({ productId, emailHash: emailHashOf(email), blockedBy, at: at || now().toISOString() });
+      return true;
+    },
+
+    async isSanctionedEmailByHash({ emailHash }) {
+      if (!emailHash || typeof repo.isSanctionedEmail !== 'function') return false;
+      try { return await repo.isSanctionedEmail({ productId, emailHash }) === true; } catch { return false; }
+    },
+
+    async liftSanctionedEmailByHash({ emailHash, liftedBy, at = null }) {
+      if (!emailHash || typeof repo.liftSanctionedEmail !== 'function') return false;
+      await repo.liftSanctionedEmail({ productId, emailHash, liftedBy, at: at || now().toISOString() });
+      return true;
+    },
+
+    // 관리자 제재로 자료를 지우는 길 — 확인 값 검사는 제재 API가 이미 마쳤다(일반 탈퇴 확인 문구는 쓰지 않는다).
+    async forceDeleteSubject({ subjectId }) {
+      const principal = principalOf({ productId, subjectId });
       const result = await deleteLocalData(principal);
       if (result.mediaCleaned === false) {
         throw new ApiError(503, 'account_delete_media_failed', '미디어 파일 정리를 완료하지 못했습니다. 다시 시도해 주세요.');

@@ -7,6 +7,7 @@ import {projectPublicMomentStats} from './public-projection.js';
 import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {isAiTesterRole} from './admin-roles.js';
 import {replyParentComment} from './comment-reply.js';
+import {assertCanWrite} from './member-sanctions.js';
 
 // #1098 2단계 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙 — 코드는 옮기지 않고 규칙만 가져왔다).
 // · 트리와 그 순간이 둘 다 공개일 때만 남이 쓸 수 있다. 4.1에는 순간 단위 공개 값이 없으므로
@@ -47,7 +48,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
- const {publicTree,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ const {publicTree,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId,now});
  // 순간 댓글 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
  const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
  async function roleOf(subjectId){
@@ -71,6 +72,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    await publicMoment(shareId,momentId,subjectId,'reaction_blocked');
    if(kind!=='heart')throw new ApiError(400,'reaction_kind_invalid','순간 반응은 공감(♡)만 남길 수 있어요.');
    await rate(subjectId,'reaction',40);
+   if(enabled)await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await communityRepo.setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind:'heart'});
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId}));
   },
@@ -83,6 +85,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
+   await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
