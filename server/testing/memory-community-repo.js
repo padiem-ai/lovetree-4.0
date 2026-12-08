@@ -14,7 +14,7 @@ const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),audits=[],votes=new Map(),viewerHides=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -116,6 +116,48 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(hiddenShares.has(key(productId,shareId)))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
+  // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).
+  async listHiddenMoments({productId,trees=[]}){
+   const wanted=new Map(trees.map(tree=>[key(tree.subjectId,tree.treeId),tree]));
+   const rows=[];
+   for(const value of hiddenMoments){
+    const [p,subjectId,treeId,momentId]=value.split('\0');
+    if(p!==productId||!wanted.has(key(subjectId,treeId)))continue;
+    rows.push({subjectId,treeId,momentId});
+   }
+   return rows;
+  },
+  async listHiddenMomentCounts({productId,subjectId,treeIds=[]}){
+   const wanted=new Set(treeIds),counts=new Map();
+   for(const value of hiddenMoments){
+    const [p,s,t]=value.split('\0');
+    if(p!==productId||s!==subjectId||!wanted.has(t))continue;
+    counts.set(t,(counts.get(t)||0)+1);
+   }
+   return [...counts.entries()].map(([treeId,count])=>({treeId,count}));
+  },
+  // 신고 없이 바로 숨기기·되돌리기(관리자 전용 판정은 서비스가 맡는다).
+  async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
+   const share=(this.shares||[]).find(row=>row.productId===productId&&row.shareId===shareId)||null;
+   const k=key(productId,shareId),changed=hidden?!hiddenShares.has(k):hiddenShares.has(k);
+   if(hidden)hiddenShares.add(k);else hiddenShares.delete(k);
+   if(changed)audits.push({productId,targetType:'share',targetId:shareId,action:hidden?'hide_share':'restore_share',actorSubjectId,reason:reason||null});
+   return share?{shareId,subjectId:share.subjectId,treeId:share.treeId,hidden,changed}:null;
+  },
+  async setMomentHidden({productId,subjectId,treeId,momentId,hidden,actorSubjectId,reason=null}){
+   const k=key(productId,subjectId,treeId,momentId),changed=hidden?!hiddenMoments.has(k):hiddenMoments.has(k);
+   if(hidden)hiddenMoments.add(k);else hiddenMoments.delete(k);
+   if(changed)audits.push({productId,targetType:'moment',targetId:momentId,action:hidden?'hide_moment':'restore_moment',actorSubjectId,reason:reason||null});
+   return {subjectId,treeId,momentId,hidden,changed};
+  },
+  async restoreComment({productId,commentId,actorSubjectId,reason=null}){
+   const row=comments.get(key(productId,commentId));
+   if(!row||row.status!=='hidden')return null;
+   row.status='visible';row.updatedAt=now();
+   audits.push({productId,targetType:'comment',targetId:commentId,action:'restore_comment',actorSubjectId,reason:reason||null});
+   return copy(row);
+  },
+  auditRows(){return audits.map(copy);},
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
   // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
   // (둘러보기 목록과 같은 조건). isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다.
@@ -204,13 +246,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
   // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
   // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
-  async deleteComment({productId,commentId,subjectId,admin=false}){
+  async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
    const row=comments.get(key(productId,commentId));
    if(!row||row.status!=='visible')return null;
    const isOwner=(this.shares||[]).some(share=>share.productId===productId&&share.shareId===row.shareId&&share.subjectId===subjectId);
    if(!admin&&row.subjectId!==subjectId&&!isOwner)return null;
    row.status=admin?'hidden':'deleted';row.updatedAt=now();
-   if(admin)audits.push({productId,targetType:'comment',targetId:commentId,action:'hide_comment',actorSubjectId:subjectId});
+   if(admin)audits.push({productId,targetType:'comment',targetId:commentId,action:'hide_comment',actorSubjectId:subjectId,reason:reason||null});
    return copy(row);
   },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return copy(row);},
@@ -341,6 +383,6 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   return newsReads.get(value)??null;
  },
  async lastNewsReadAt({productId,subjectId}){return newsReads.get(key(productId,subjectId))??null;},
-  inspect(){return {favorites:[...favorites],reactions:[...reactionSet],momentReactions:[...momentReactions],comments:[...comments.values()].map(copy),reports:[...reports.values()].map(copy),blocks:[...blocks],hiddenShares:[...hiddenShares],audits:audits.map(copy),newsReads:[...newsReads.entries()].map(([value,at])=>({value,at}))};}
+  inspect(){return {favorites:[...favorites],reactions:[...reactionSet],momentReactions:[...momentReactions],comments:[...comments.values()].map(copy),reports:[...reports.values()].map(copy),blocks:[...blocks],hiddenShares:[...hiddenShares],hiddenMoments:[...hiddenMoments],audits:audits.map(copy),newsReads:[...newsReads.entries()].map(([value,at])=>({value,at}))};}
  };
 }

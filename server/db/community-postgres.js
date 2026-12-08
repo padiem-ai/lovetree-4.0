@@ -65,7 +65,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const orderSql=(sort==='popular'&&weekSince)?`week_votes DESC, ${baseOrder}`:baseOrder;
    const rankOwners = sort === 'popular';
    const params=weekSince?[productId,viewerSubjectId,limit,ownerSubjectId,weekSince,weekUntil]:[productId,viewerSubjectId,limit,ownerSubjectId];
-   const {rows}=await pool.query(
+   // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
+   const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
+   const runQuery=withHidden=>pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
        SELECT DISTINCT ON (s.subject_id, s.tree_id) s.*
@@ -84,15 +86,19 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       -- 담긴 횟수(#1323): 목록 질의 한 번에 내려 보낸다 — 트리마다 따로 묻지 않는다.
       (SELECT c.save_count FROM lovetree_tree_save_counts c
         WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)) AS save_count,
-      ${treeSummaryStatsSql}
+      ${treeSummaryStatsSql}${withHidden?hiddenSelect:''}
      FROM picked s
      WHERE ${publicUnhiddenTreeSql}
        AND ($2::text IS NULL OR NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')})
      ORDER BY ${orderSql} LIMIT $3`,
     params
    );
+   // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 숨김 칸 없이 다시 묻는다.
+   let rows;
+   try{({rows}=await runQuery(true));}
+   catch(error){if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;({rows}=await runQuery(false));}
    return rows.map(row=>{
-    const share=shareRow(row);
+    const share={...shareRow(row),hiddenMomentIds:Array.isArray(row.hidden_moment_ids)?row.hidden_moment_ids.filter(id=>typeof id==='string'):[]};
     const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
     if(row.reactions_json&&typeof row.reactions_json==='object')for(const [kind,n] of Object.entries(row.reactions_json))if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]=Number(n)||0;
     const stats={favorites:Number(row.fav_count||0),hearts:Number(row.heart_count||0),comments:Number(row.comment_count||0),favored:!!row.favored,hearted:!!row.hearted,weeklyFavorites:Number(row.week_votes||0),reactions,mine:Array.isArray(row.mine_kinds)?row.mine_kinds.filter(Boolean):[]};
@@ -129,9 +135,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
   async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
    const followedSql=followOnly?followedOwnersSql:'';
-   const {rows}=await pool.query(
+   // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
+   const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
+   const runQuery=withHidden=>pool.query(
     `WITH picked AS (
-       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*
+       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*${withHidden?hiddenSelect:''}
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($5::text IS NULL OR s.subject_id=$5)
@@ -149,7 +157,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId]
    );
-   return rows.map(shareRow);
+   // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 숨김 칸 없이 다시 묻는다.
+   let rows;
+   try{({rows}=await runQuery(true));}
+   catch(error){if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;({rows}=await runQuery(false));}
+   return rows.map(row=>({...shareRow(row),hiddenMomentIds:Array.isArray(row.hidden_moment_ids)?row.hidden_moment_ids.filter(id=>typeof id==='string'):[]}));
   },
   // #1544: 운영 숨김 판정 — 둘러보기·무대와 같은 (제품, 주인, 트리) 기준이다.
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.
@@ -293,7 +305,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET body=$4,updated_at=now(),edited_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible' AND subject_id=$3 RETURNING *`,[productId,commentId,subjectId,body]);
    return commentRow(rows[0]);
   },
-  async deleteComment({productId,commentId,subjectId,admin=false}){
+  async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
    return orderedWrite(productId,async (client,order)=>{
     const {rows}=admin
      ? await client.query(`UPDATE lovetree_community_comments SET status='hidden',updated_at=now()
@@ -305,6 +317,10 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(!row)return null;
     if(admin)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id)
       VALUES($1,'comment',$2,'hide_comment',$3)`,[productId,commentId,subjectId]);
+    // #2351: 직접 숨기기(deleteComment admin 경유)도 사유를 받으면 행에 남긴다 — 없으면 옛 모양 그대로다.
+    if(admin&&reason)await client.query(`UPDATE lovetree_community_moderation_audit SET reason=$4
+      WHERE id=(SELECT max(id) FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='comment' AND target_id=$2 AND action='hide_comment' AND actor_subject_id=$3)`,
+      [productId,commentId,subjectId,reason]);
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
    });
@@ -381,6 +397,91 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     projection?.invalidateCounts();
     return reportRow({...rows[0],is_hidden:hidden});
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2351 1단계: 순간 숨김 판정 읽기 — 트리 목록 한 번 조회. 표가 없는 배포 구간(42P01)에서는 빈 목록.
+  async listHiddenMoments({productId,trees=[]}){
+   const wanted=[...new Map((Array.isArray(trees)?trees:[])
+     .filter(tree=>tree&&typeof tree.subjectId==='string'&&typeof tree.treeId==='string')
+     .map(tree=>[`${tree.subjectId}\0${tree.treeId}`,tree])).values()];
+   if(!wanted.length)return [];
+   try{
+    const {rows}=await pool.query(
+     `SELECT subject_id,tree_id,moment_id FROM lovetree_community_hidden_moments
+       WHERE product_id=$1 AND (subject_id,tree_id) IN (SELECT unnest($2::text[]),unnest($3::text[]))`,
+     [productId,wanted.map(tree=>tree.subjectId),wanted.map(tree=>tree.treeId)]);
+    return rows.map(row=>({subjectId:row.subject_id,treeId:row.tree_id,momentId:row.moment_id}));
+   }catch(error){
+    if(error&&(error.code==='42P01'||error.code==='42703'))return [];
+    throw error;
+   }
+  },
+  async listHiddenMomentCounts({productId,subjectId,treeIds=[]}){
+   const ids=[...new Set((Array.isArray(treeIds)?treeIds:[]).filter(id=>typeof id==='string'))];
+   if(!ids.length)return [];
+   try{
+    const {rows}=await pool.query(
+     `SELECT tree_id,count(*)::int AS count FROM lovetree_community_hidden_moments
+       WHERE product_id=$1 AND subject_id=$2 AND tree_id=ANY($3::text[]) GROUP BY tree_id`,
+     [productId,subjectId,ids]);
+    return rows.map(row=>({treeId:row.tree_id,count:Number(row.count)||0}));
+   }catch(error){
+    if(error&&(error.code==='42P01'||error.code==='42703'))return [];
+    throw error;
+   }
+  },
+  // #2351 1단계: 신고 없이 트리 숨기기·보이기 — 기존 hidden_shares 판정을 그대로 쓰고 처리 기록에 사유를 남긴다.
+  async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const {rows}=await client.query(`SELECT share_id,subject_id,tree_id FROM lovetree_shares WHERE product_id=$1 AND share_id=$2`,[productId,shareId]);
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    const share=rows[0];
+    let changed;
+    if(hidden){
+     changed=await client.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[productId,shareId,actorSubjectId]);
+    }else{
+     changed=await client.query(`DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1 AND share_id=$2`,[productId,shareId]);
+    }
+    if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
+     [productId,shareId,hidden?'hide_share':'restore_share',actorSubjectId,reason||null]);
+    await client.query('COMMIT');
+    projection?.invalidateCounts();
+    return {shareId,subjectId:share.subject_id,treeId:share.tree_id,hidden:!!hidden,changed:changed.rowCount>0};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2351 1단계: 순간 하나 숨기기·보이기 — 판정 표와 처리 기록을 같은 거래로 남긴다.
+  async setMomentHidden({productId,subjectId,treeId,momentId,hidden,actorSubjectId,reason=null}){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    let changed;
+    if(hidden){
+     changed=await client.query(`INSERT INTO lovetree_community_hidden_moments(product_id,subject_id,tree_id,moment_id,hidden_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [productId,subjectId,treeId,momentId,actorSubjectId]);
+    }else{
+     changed=await client.query(`DELETE FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND moment_id=$4`,
+      [productId,subjectId,treeId,momentId]);
+    }
+    if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment',$2,$3,$4,$5)`,
+     [productId,momentId,hidden?'hide_moment':'restore_moment',actorSubjectId,reason||null]);
+    await client.query('COMMIT');
+    projection?.invalidateCounts();
+    return {subjectId,treeId,momentId,hidden:!!hidden,changed:changed.rowCount>0};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2351 1단계: 관리자 숨김 댓글을 보이기로 되돌린다. hidden이 아니면 null(되돌릴 것이 없음).
+  async restoreComment({productId,commentId,actorSubjectId,reason=null}){
+   return orderedWrite(productId,async (client,order)=>{
+    const {rows}=await client.query(`UPDATE lovetree_community_comments SET status='visible',updated_at=now()
+      WHERE product_id=$1 AND comment_id=$2 AND status='hidden' RETURNING *`,[productId,commentId]);
+    const row=rows[0];
+    if(!row)return null;
+    await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,'comment',$2,'restore_comment',$3,$4)`,[productId,commentId,actorSubjectId,reason||null]);
+    if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
+    return commentRow(row);
+   });
   }
  };
 }

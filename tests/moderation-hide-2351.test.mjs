@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTree, addMoment } from '../src/domain.js';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
+import { createCommunityService, createCommunityHandler } from '../server/community-service.js';
+import { createShareService } from '../server/share-service.js';
+import { createSocialAccess } from '../server/social-access.js';
+import { projectPublicTree } from '../server/public-projection.js';
+import { visibleStageMomentsSql } from '../server/db/stage-visibility-sql.js';
+import { ApiError } from '../server/errors.js';
+
+const PRODUCT = 'lovetree-test';
+const principal = subjectId => ({ productId: PRODUCT, subjectId });
+const CLOCK = '2026-11-01T00:00:00.000Z';
+const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+function sampleTree() {
+  let tree = createTree({ subject: '윤슬', title: '첫 무대', note: '첫 마음', emotion: '설렘', date: '2026-11-01', url: VIDEO }, CLOCK);
+  const root = tree.moments[0].id;
+  tree = addMoment(tree, { title: '둘째 무대', note: '둘째 마음', url: VIDEO, date: '2026-11-02', vertical: true }, root, CLOCK);
+  tree = addMoment(tree, { title: '셋째 무대', note: '셋째 마음', url: VIDEO, date: '2026-11-03' }, root, CLOCK);
+  // 태그는 보드 배치로 들어가는 칸이라 저장 검증 뒤에 붙는다(기존 시험과 같은 모양).
+  return { ...tree, moments: tree.moments.map(m => ({ ...m, keywords: ['노래:테스트곡'] })) };
+}
+
+async function setup(extra = {}) {
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT });
+  const tree = sampleTree();
+  await workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2351' });
+  const shareRepo = createMemoryShareRepo();
+  let share = await shareRepo.create({ productId: PRODUCT, shareId: 's'.repeat(24), subjectId: 'alice', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+  share = await shareRepo.setDiscoverable({ productId: PRODUCT, subjectId: 'alice', shareId: share.shareId, discoverable: true });
+  const communityRepo = createMemoryCommunityRepo({ now: () => CLOCK });
+  communityRepo.seedShares([share]);
+  const admin = extra.admin || { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
+  const community = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin, makeId: () => 'c'.repeat(24), now: () => Date.UTC(2026, 10, 1) });
+  const shares = createShareService({ shareRepo, workspaceRepo, communityRepo, productId: PRODUCT, admin });
+  const authenticate = async request => {
+    const subjectId = request.headers?.account;
+    if (!subjectId) throw new ApiError(401, 'unauthenticated', 'login');
+    return principal(subjectId);
+  };
+  const handler = createCommunityHandler({ authenticate, service: community, productId: PRODUCT });
+  const access = createSocialAccess({ shareRepo, communityRepo, workspaceRepo, productId: PRODUCT });
+  return { tree, workspaceRepo, workspace, shareRepo, share, communityRepo, community, shares, handler, access, authenticate };
+}
+
+const call = (handle, method, path, { body, account } = {}) => handle({
+  method, path, query: new URLSearchParams(),
+  headers: { ...(account ? { account } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+  body: body ? JSON.stringify(body) : ''
+});
+
+const adminPrincipal = principal('admin');
+const hiddenAuditOf = (repo, action) => repo.auditRows().filter(row => row.action === action);
+
+test('#2351 공개 투영은 숨긴 순간 id 집합이 있을 때만 빼고 links·표지·개수를 남은 순간 기준으로 맞춘다', () => {
+  const tree = sampleTree();
+  const [first, second] = tree.moments;
+  const source = { ...tree, coverMomentId: second.id, paths: [{ id: 'p1', title: '길', reflection: '', momentIds: [first.id, second.id], public: true, createdAt: CLOCK, updatedAt: CLOCK }] };
+  const hidden = projectPublicTree(source, new Set([second.id]));
+  assert.equal(hidden.moments.length, 2);
+  assert.ok(!hidden.moments.some(m => m.id === second.id));
+  assert.equal(hidden.coverMomentId, '');
+  assert.deepEqual(hidden.paths[0].momentIds, [first.id]);
+  const all = projectPublicTree(source);
+  assert.equal(all.moments.length, 3);
+  assert.equal(all.coverMomentId, second.id);
+});
+
+test('#2351 관리자가 순간을 숨기면 공개 읽기·태그·피드·순간 공감에서 빠지고 주인 저장에도 그대로이며 보이기로 되돌아온다', async () => {
+  const d = await setup();
+  const target = d.tree.moments[1];
+  const before = await d.shares.read(d.share.shareId, {});
+  assert.equal(before.tree.moments.length, 3);
+
+  const result = await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: true, reason: '광고성 링크' });
+  assert.equal(result.hidden, true);
+  assert.deepEqual(hiddenAuditOf(d.communityRepo, 'hide_moment').map(r => ({ targetType: r.targetType, targetId: r.targetId, actorSubjectId: r.actorSubjectId, reason: r.reason })),
+    [{ targetType: 'moment', targetId: target.id, actorSubjectId: 'admin', reason: '광고성 링크' }]);
+
+  const after = await d.shares.read(d.share.shareId, {});
+  assert.equal(after.tree.moments.length, 2);
+  assert.ok(!after.tree.moments.some(m => m.id === target.id));
+
+  const visit = await d.shares.readVisit(d.share.shareId, {});
+  assert.equal(visit.body.tree.moments.length, 2);
+  assert.equal(visit.body.visit.momentCount, 2);
+
+  const tags = await d.community.tagMoments({ tag: '노래:테스트곡', viewerSubjectId: null });
+  // 같은 영상 기준으로 한 번씩만 세는 피드·태그 규칙상 세로 순간 하나만 남을 수 있다 — 숨긴 순간은 없어야 한다.
+  assert.ok(!tags.items.some(item => item.id === target.id));
+  assert.ok(tags.items.length >= 1);
+
+  const feed = await d.community.moments({ viewerSubjectId: null, orientation: 'all' });
+  assert.ok(!feed.items.some(item => item.id === target.id));
+  assert.ok(feed.items.length >= 1);
+  assert.ok(!feed.items.some(item => item.id === target.id));
+
+  // 순간 공감·댓글·담기 복사는 숨긴 순간을 찾지 못한다(같은 404).
+  await assert.rejects(() => d.access.publicMoment(d.share.shareId, target.id, null), error => error.status === 404 && error.code === 'moment_not_found');
+
+  // 주인 저장에도 숨김이 그대로다 — 저장 문서에 표식이 없고 클라이언트가 지울 수 없다.
+  const stored = await d.workspaceRepo.load({ productId: PRODUCT, subjectId: 'alice' });
+  const revived = stored.doc.trees[0].moments.find(m => m.id === target.id);
+  assert.equal(revived.adminHidden, undefined);
+  await d.workspace.write(principal('alice'), { state: stored.doc, expectedRevision: stored.revision, clientKey: 'owner-save-2351' });
+  const afterSave = await d.shares.read(d.share.shareId, {});
+  assert.equal(afterSave.tree.moments.length, 2);
+
+  const restored = await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: false, reason: '정상 확인' });
+  assert.equal(restored.hidden, false);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'restore_moment').length, 1);
+  const back = await d.shares.read(d.share.shareId, {});
+  assert.equal(back.tree.moments.length, 3);
+});
+
+test('#2351 트리 숨김·보이기와 댓글 숨김·보이기도 같은 API·기록으로 동작한다', async () => {
+  const d = await setup();
+  const treeResult = await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '신고 반복' });
+  assert.equal(treeResult.hidden, true);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_share')[0].reason, '신고 반복');
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404);
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: false, reason: '복구' });
+  const back = await d.shares.read(d.share.shareId, {});
+  assert.equal(back.tree.moments.length, 3);
+
+  const created = await d.communityRepo.createComment({ productId: PRODUCT, commentId: 'comment-2351-a', shareId: d.share.shareId, subjectId: 'bob', body: '댓글', clientKey: 'ck-2351-a' });
+  const hidden = await d.community.hideCommentDirect(adminPrincipal, created.id, { hidden: true, reason: '욕설' });
+  assert.equal(hidden.hidden, true);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_comment').at(-1).reason, '욕설');
+  const listed = await d.community.commentsPage(d.share.shareId, null);
+  assert.ok(!listed.comments.some(c => c.id === created.id));
+  const restored = await d.community.restoreCommentDirect(adminPrincipal, created.id, { reason: '오해 해소' });
+  assert.equal(restored.hidden, false);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'restore_comment').length, 1);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'restore_comment')[0].reason, '오해 해소');
+  const listedAfter = await d.community.commentsPage(d.share.shareId, null);
+  assert.ok(listedAfter.comments.some(c => c.id === created.id));
+});
+
+test('#2351 관리자 아닌 계정(주인 포함)과 AI 테스터 역할은 숨기기·보이기 API가 403이다', async () => {
+  const d = await setup();
+  const target = d.tree.moments[0].id;
+  for (const account of ['alice', 'bob', 'tester1', 'ai1']) {
+    await assert.rejects(() => d.community.hideMomentDirect(principal(account), d.share.shareId, target, { hidden: true, reason: 'x' }),
+      error => error.status === 403 && error.code === 'admin_forbidden', account);
+    await assert.rejects(() => d.community.hideTreeDirect(principal(account), d.share.shareId, { hidden: true, reason: 'x' }),
+      error => error.status === 403, account);
+    await assert.rejects(() => d.community.restoreCommentDirect(principal(account), 'comment-2351-a', { reason: 'x' }),
+      error => error.status === 403, account);
+  }
+  // 핸들러도 같은 답이다.
+  const denied = await call(d.handler, 'PATCH', `/api/community/admin/shares/${d.share.shareId}/moments/${target}/visibility`, { account: 'alice', body: { hidden: true, reason: 'x' } });
+  assert.equal(denied.status, 403);
+  const allowed = await call(d.handler, 'PATCH', `/api/community/admin/shares/${d.share.shareId}/moments/${target}/visibility`, { account: 'admin', body: { hidden: true, reason: '직접 확인' } });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.body.moderation.hidden, true);
+  // 사유가 500자를 넘으면 받지 않는다.
+  await assert.rejects(() => d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target, { hidden: true, reason: '가'.repeat(501) }),
+    error => error.status === 400 && error.code === 'moderation_reason_invalid');
+});
+
+test('#2351 주인 본인 응답에만 숨김 상태가 실리고 공개 응답에는 없다', async () => {
+  const d = await setup();
+  const target = d.tree.moments[1].id;
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target, { hidden: true, reason: 'x' });
+  const own = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(own.moderationHidden, false);
+  assert.equal(own.hiddenMomentCount, 1);
+  const pub = await d.shares.read(d.share.shareId, {});
+  assert.equal(pub.moderationHidden, undefined);
+  assert.equal(pub.hiddenMomentCount, undefined);
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: 'x' });
+  const ownHiddenTree = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(ownHiddenTree.moderationHidden, true);
+});
+
+test('#2351 무대 SQL에 숨긴 순간 NOT EXISTS 거름이 들어 있다', () => {
+  const sql = visibleStageMomentsSql();
+  assert.ok(sql.includes('lovetree_community_hidden_moments'), '숨김 판정 표를 본다');
+  assert.ok(sql.includes('AND NOT EXISTS'), 'NOT EXISTS 거름');
+  assert.ok(sql.includes('hm.moment_id = m.moment_id'), '순간 id로 거른다');
+});
+
+test('#2351 판정 저장소가 없을 때(적용 전) 공개 읽기가 정상 동작한다', async () => {
+  const d = await setup();
+  const stripped = { ...d.communityRepo };
+  delete stripped.listHiddenMoments;
+  delete stripped.listHiddenMomentCounts;
+  const shares = createShareService({ shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, communityRepo: stripped, productId: PRODUCT, admin: { roleFor: async () => null } });
+  const read = await shares.read(d.share.shareId, {});
+  assert.equal(read.tree.moments.length, 3);
+});

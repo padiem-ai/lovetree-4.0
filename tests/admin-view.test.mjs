@@ -883,6 +883,58 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
   }
 });
 
+// #2351 1단계: 신고 카드의 바로 숨기기 단추와 사유 입력이 보인다(가짜 응답). 390·1440 두 폭.
+const REQUIRE2351 = process.env.LT_2351_REQUIRE === '1';
+test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보이기 단추와 사유 입력이 있다(390·1440)', { skip: adminSkip || !REQUIRE2351 ? adminSkip || 'LT_2351_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  if (adminSkip) assert.fail(`건너뜀=실패 — ${adminSkip}`);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await adminChromium.launch({ headless: true,
+    ...(process.env.LT_ADMIN_BROWSER_EXE ? { executablePath: process.env.LT_ADMIN_BROWSER_EXE } : {}) });
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      await ctx.route('**/api/admin/session', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated: true, admin: true }) }));
+      await ctx.route('**/api/admin/feedback', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, feedback: [] }) }));
+      await ctx.route('**/api/admin/journals', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, journals: [] }) }));
+      await ctx.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: { checkedAt: '2026-12-08T00:00:00Z', window: { days: 7, since: '2026-12-01T00:00:00Z' }, accounts: { total: 1, real: 1, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } }, trees: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [], public: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [] }, featured: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] } }, moments: { total: 3, real: 3, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } } } }) }));
+      let directCalls = [];
+      await ctx.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reports: [
+        { id: 'rep-2351', status: 'open', hidden: false, reason: '시험 신고', shareId: 'share-2351-aaaaaaaaaaaa', commentId: 'comment-2351', createdAt: '2026-12-08T09:00:00Z' }
+      ] }) }));
+      await ctx.route('**/api/community/admin/shares/**/visibility', r => { directCalls.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, moderation: { hidden: true } }) }); });
+      await ctx.route('**/api/community/admin/reports/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, report: { id: 'rep-2351', status: 'resolved', hidden: true } }) }));
+      const page = await ctx.newPage();
+      await page.goto(`${base}/admin.html#board?kind=report`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-direct-act="hide-tree"]', { timeout: 10000 });
+      const view = await page.evaluate(() => {
+        const card = document.querySelector('.lt-report-card');
+        const btns = [...card.querySelectorAll('[data-direct-act]')].map(el => el.textContent.trim());
+        const reason = card.querySelector('[data-direct-reason]');
+        const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+        return { btns, hasReason: !!reason, reasonMax: reason?.getAttribute('maxlength'), overflow,
+          shareId: card.querySelector('[data-direct-act="hide-tree"]')?.dataset.share || '',
+          commentId: card.querySelector('[data-direct-act="hide-comment"]')?.dataset.comment || '' };
+      });
+      assert.deepEqual(view.btns, ['트리 숨기기', '트리 보이기', '댓글 숨기기', '댓글 보이기'], `폭 ${width} 단추 네 개`);
+      assert.equal(view.hasReason, true, `폭 ${width} 사유 입력`);
+      assert.equal(view.reasonMax, '500', '사유 상한 500');
+      assert.equal(view.shareId, 'share-2351-aaaaaaaaaaaa');
+      assert.equal(view.commentId, 'comment-2351');
+      assert.equal(view.overflow, false, `폭 ${width} 가로 넘침 없음`);
+      await page.fill('[data-direct-reason]', '직접 확인한 사유');
+      await page.click('[data-direct-act="hide-tree"]');
+      await page.waitForTimeout(800);
+      assert.equal(directCalls.length, 1, '트리 숨기기 API 한 번');
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 // 이슈 970: 관리자 화면 진입 — 관리자가 아니면 들어갈 수 없고(가짜 응답), 관리자면 목록이 보인다.
 // 운영 API·운영 계정 금지 — 세션·고객 글 모두 가짜 응답이다. LT_970_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 const REQUIRE970 = process.env.LT_970_REQUIRE === '1';

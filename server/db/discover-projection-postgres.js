@@ -130,13 +130,29 @@ export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSumm
           'SELECT doc, revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=$2', scope.slice(0,2)
         );
         const scan = workspace ? readStoredDocument(workspace.doc) : null;
+        // #2351: 색인 요약도 숨긴 순간을 뺀다(한 번의 조회로 묶는다). 표가 없는 배포 구간에서는 빈 집합.
+        let hiddenByTree = null;
+        try {
+          const { rows: hiddenRows } = await client.query(
+            `SELECT tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=$2`,
+            [productId, subjectId]);
+          hiddenByTree = new Map(shares.map(share => [share.tree_id, new Set()]));
+          for (const row of hiddenRows) {
+            const set = hiddenByTree.get(row.tree_id);
+            if (set) set.add(row.moment_id);
+          }
+        } catch (error) {
+          if (!(error && (error.code === '42P01' || error.code === '42703'))) throw error;
+          hiddenByTree = null;
+        }
         const summaries = [];
         for (const share of shares) {
-          const source = { treeId: share.tree_id, entryMomentId: share.entry_moment_id, view: share.initial_view };
-          const summary = scan && project(scan, source);
+          const source = { treeId: share.tree_id, entryMomentId: share.entry_moment_id, view: share.initial_view, subjectId };
+          const hiddenIds = hiddenByTree?.get(share.tree_id) || null;
+          const summary = scan && project(scan, source, { hiddenMomentIds: hiddenIds });
           if (!summary) continue;
           // 미리보기는 공개 카드와 같은 원본 판 번호로 저장한다.
-          const viewData = buildDiscoverViews(scan, source);
+          const viewData = buildDiscoverViews(scan, source, null, hiddenIds);
           summaries.push({
             share_id: share.share_id,
             card_json: JSON.stringify({ ...summary.card, viewData }),

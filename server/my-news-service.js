@@ -1,5 +1,6 @@
 import {readStoredDocument} from './workspace-service.js';
 import {projectPublicTree} from './public-projection.js';
+import {hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 
@@ -48,8 +49,12 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
   async function visibleTargets(subjectId) {
     const stored = await workspaceRepo.load({productId, subjectId});
     const trees = stored && readStoredDocument(stored.doc)?.state.trees;
+    // #2351: 숨긴 순간은 공개에서 빠지므로 그 순간 알림도 없다(판정 표는 한 번에 읽는다).
+    const hiddenByTree = await hiddenMomentIdsForTrees(communityRepo, {
+      productId, trees: (trees || []).map(source => ({ subjectId, treeId: source.id }))
+    });
     return Object.fromEntries((trees || []).map(source => {
-      const tree = projectPublicTree(source);
+      const tree = projectPublicTree(source, hiddenByTree.get(`${subjectId}\0${source.id}`));
       return [tree.id, tree.moments.map(moment => moment.id)];
     }));
   }

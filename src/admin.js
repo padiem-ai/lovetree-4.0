@@ -449,18 +449,26 @@ function renderJournalTab(journals) {
 }
 
 /** 신고 카드 — 고객 글과 같은 .lt-post 모양에 신고 탭의 처리 단추를 그대로 둔다. */
+// #2351 1단계: 신고 없이 바로 숨기기·되돌리기도 같은 카드에 단추만 둔다(새 모양 없음).
 function reportCard(report) {
   const stateLabel = report.status === 'open' ? '검토 대기' : report.status === 'resolved' ? '처리 완료' : '기각';
   const visibility = report.hidden ? '발견 숨김' : '발견 노출';
   const hide = report.hidden ? 'disabled' : '';
   const restore = !report.hidden && report.status === 'dismissed' ? 'disabled' : '';
+  const shareId = escapeText(report.shareId || '');
   return `<article class="lt-post lt-report-card" data-report="${escapeText(report.id)}">
     <div class="lt-post-top"><span class="lt-badge">${escapeText(stateLabel)}</span><span class="lt-badge">${escapeText(visibility)}</span><span class="lt-post-date">${escapeText(formatTime(report.createdAt))}</span></div>
     <h3 class="lt-post-title">${escapeText(String(report.reason || '').slice(0, 90) || '신고')}</h3>
-    <div class="lt-post-meta">공유 ${escapeText(report.shareId)}</div>
+    <div class="lt-post-meta">공유 ${shareId}</div>
     <div class="lt-actions">
       <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>검토 완료·발견 숨김</button>
       <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>신고 기각·발견 복구</button>
+    </div>
+    <label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
+    <div class="lt-actions">
+      <button type="button" class="lt-btn" data-direct-act="hide-tree" data-share="${shareId}">트리 숨기기</button>
+      <button type="button" class="lt-btn" data-direct-act="show-tree" data-share="${shareId}">트리 보이기</button>
+      ${report.commentId ? `<button type="button" class="lt-btn" data-direct-act="hide-comment" data-comment="${escapeText(report.commentId)}">댓글 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-comment" data-comment="${escapeText(report.commentId)}">댓글 보이기</button>` : ''}
     </div>
   </article>`;
 }
@@ -631,6 +639,19 @@ document.addEventListener('click', async (event) => {
     const hide = reportAct.dataset.reportAct === 'hide';
     const res = await read('/api/community/admin/reports/' + encodeURIComponent(reportAct.dataset.id), {method: 'PATCH', body: JSON.stringify({status: hide ? 'resolved' : 'dismissed', visibility: hide ? 'hidden' : 'visible'})});
     if (res.ok) await render(); // 신고 카드는 고객 글 목록에 있으므로 목록을 다시 그린다.
+    return;
+  }
+  // #2351 1단계: 신고 없이 바로 숨기기·보이기(사유는 같은 카드의 입력에서 읽는다).
+  const directAct = event.target.closest('[data-direct-act]');
+  if (directAct) {
+    const card = directAct.closest('.lt-report-card');
+    const reason = card?.querySelector('[data-direct-reason]')?.value?.trim() || '';
+    const hidden = directAct.dataset.directAct.startsWith('hide');
+    const path = directAct.dataset.share
+      ? '/api/community/admin/shares/' + encodeURIComponent(directAct.dataset.share) + '/visibility'
+      : '/api/community/admin/comments/' + encodeURIComponent(directAct.dataset.comment || '') + '/visibility';
+    const res = await read(path, {method: 'PATCH', body: JSON.stringify({hidden, reason})});
+    if (res.ok) await render();
     return;
   }
   const tab = event.target.closest('[data-tab]');
