@@ -258,11 +258,15 @@ async function loadCustomerMedia(root) {
 }
 
 async function renderCustomers() {
-  const [statsRes, listRes, viewsRes] = await Promise.all([
+  const [statsRes, listRes, viewsRes, aiRes] = await Promise.all([
     read('/api/admin/stats'),
     read('/api/admin/customers'),
-    read('/api/admin/customers/views?limit=20')
+    read('/api/admin/customers/views?limit=20'),
+    read('/api/admin/customers/ai-reactions').catch(() => null)
   ]);
+  // #2246: AI 반응 받기 설정별 회원 수 한 줄.
+  const aiLine = aiRes?.ok && Number.isSafeInteger(aiRes.payload?.on) && Number.isSafeInteger(aiRes.payload?.off)
+    ? `<p class="lt-empty">AI 회원의 반응 받기: 받음 ${escapeText(aiRes.payload.on)}명 · 안 받음 ${escapeText(aiRes.payload.off)}명</p>` : '';
   const summary = customerSummaryCards(statsRes);
   const list = customerRows(listRes);
   const views = customerViewRows(viewsRes);
@@ -295,6 +299,7 @@ async function renderCustomers() {
       : '<p class="lt-empty">아직 열람 기록이 없습니다.</p>');
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
     <div class="lt-board-head"><h1 class="lt-h1">고객</h1></div>
+    ${aiLine}
     ${cards}
     <section class="lt-card"><h2 class="lt-h2">고객 목록</h2>${list.emailWarning ? '<p class="lt-sub" role="alert">' + escapeText(list.emailWarning) + '</p>' : ''}<div class="lt-cust-list">${rows}</div></section>
     <section class="lt-card"><h2 class="lt-h2">열람 기록 · 최근 20</h2><p class="lt-sub">누가(관리자)·언제·어느 고객을 열었는지 — 90일 뒤 자동으로 지워진다</p><div class="lt-cust-views">${viewRows}</div></section>

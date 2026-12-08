@@ -104,14 +104,15 @@ let defaultPinStyle = 'pearl',
 
 // #619-6: 꾸밈 카드 스타일(필름의 검은 테두리 등)은 예시 보드에서만 돌아가며 붙인다.
 // 서버 기록은 사람이 고른 스타일이 없으면 기본(photo)으로 둔다 — 마지막 열에 검은 테두리 카드가 섞이던 원인.
-moments.forEach((m, i) => {
-  m.keywords = m.keywords || [];
-  m.pinStyle = m.pinStyle || LT_PIN_STYLES[i % LT_PIN_STYLES.length];
-  m.cardStyle = m.cardStyle || (exampleBoard ? LT_CARD_STYLES[i % LT_CARD_STYLES.length] : 'photo');
-  m.privacy = m.privacy || 'PRIVATE';
-  if (m.type === 'youtube') m.thumbnailUrl = youtubeThumbUrl(m.url || '');
-  m.createdOrder = m.createdOrder || i + 1;
-});
+moments = moments.map((m, i) => ({
+  ...m,
+  keywords: m.keywords || [],
+  pinStyle: m.pinStyle || LT_PIN_STYLES[i % LT_PIN_STYLES.length],
+  cardStyle: m.cardStyle || (exampleBoard ? LT_CARD_STYLES[i % LT_CARD_STYLES.length] : 'photo'),
+  privacy: m.privacy || 'PRIVATE',
+  ...(m.type === 'youtube' ? { thumbnailUrl: youtubeThumbUrl(m.url || '') } : {}),
+  createdOrder: m.createdOrder || i + 1,
+}));
 
 // #1059: 사본을 걷어내고 정본(youtube-id.mjs → globalThis.LTYouTubeId)을 부른다. 전역 스크립트 화면은 LTMedia를 거친다.
 function youtubeId(url = '') {

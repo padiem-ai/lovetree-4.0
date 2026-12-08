@@ -203,6 +203,19 @@ export function collectBookmarkVideos(entries, { now = new Date() } = {}) {
 }
 
 /**
+ * 붙여넣은 글에서 유튜브 영상 주소를 뽑는다(#2371). 줄바꿈·공백·쉼표로 나뉜 조각마다 기존 classifyBookmarkUrl로 가른다.
+ * 같은 영상·같은 장면(#876)은 하나로 합치고, 재생목록·채널 주소는 개수만 센다.
+ * 돌려주는 값은 readBookmarkVideos와 같은 모양이다(제목·폴더·날짜 없이 오늘로 담는다).
+ */
+export function readPastedVideos(text, options = {}) {
+  const source = String(text ?? '');
+  const entries = source.split(/[\s,]+/).filter(Boolean).map((href) => ({ href, title: '', addDate: '', folderPath: [] }));
+  const collected = collectBookmarkVideos(entries, options);
+  if (!collected.videos.length) return { ok: false, reason: READ_NO_VIDEO, ...collected, truncated: false };
+  return { ok: true, reason: '', ...collected, truncated: false };
+}
+
+/**
  * 파일 글자 → 유튜브 영상 목록. 북마크 파일이 아니거나 영상이 없으면 ok:false와 까닭을 돌려준다.
  */
 export function readBookmarkVideos(text, options = {}) {

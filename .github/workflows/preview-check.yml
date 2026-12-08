@@ -658,6 +658,7 @@ jobs:
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs
+          LT_791_REQUIRE=1 node --test --test-concurrency=1 tests/v41-tiktok-detail-791.test.mjs
           # #788: 안드로이드 공유로 담기 화면 — 이 잡에서 함께 잰다.
           LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행' tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
@@ -1082,6 +1083,12 @@ jobs:
           node --test --test-concurrency=1 tests/updates-screen-611.test.mjs
           LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1 tests/updates-screen-b-611.test.mjs
           echo "새 소식 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: AI 반응 받기 설정 화면 시험(건너뜀=실패 — #2246)
+        env:
+          LT_AI_REACTIONS_2246_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-ai-reactions-setting-2246.test.mjs
 
       # #1098 3단계: 내 소식 화면 — 계정 단추 점(0이면 숨김)·계정 메뉴 입구·목록 창(최신순 묶음)·읽음 뒤
       # 점 지움·불러오기 실패 안내 한 줄·키보드 열기·Esc 닫기·접근성 이름·폭 360·768·1280 × 밤/정원에서
@@ -1778,6 +1785,14 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           node --test --test-concurrency=1 tests/v41-map-fly-2290.test.mjs
+      - name: 지도 공용 상태 시험 (#2290)
+        timeout-minutes: 3
+        env:
+          LT_SHARED_STATE_MAP_2290_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-shared-state-map-2290.test.mjs
       # #996: 그래프 꼬리표 판(#842·#841) 시험을 CI에서 실제로 돌린다 — 빈 무대 수리 뒤 간헐 실패가
       # 사라졌는지 여기서 잰다. 첫 화면은 vite 번들이라 먼저 build 한다. 건너뜀=실패.
       - name: 그래프 꼬리표 판 시험(건너뜀=실패 — #842·#841·#996)
