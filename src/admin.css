@@ -124,6 +124,7 @@ body {
 .lt-post-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lt-post-title { font-size: 15px; font-weight: 600; margin: 2px 0; overflow-wrap: anywhere; }
 .lt-post-meta { display: flex; gap: 12px; color: var(--lt-muted); font-size: 12px; }
+.lt-post-thumb img { width: 120px; max-width: 100%; border-radius: var(--lt-r-card); display: block; }
 .lt-post-date { color: var(--lt-muted); font-size: 12px; margin-left: auto; }
 .lt-post-row { grid-template-columns: auto 1fr auto; align-items: center; }
 /* '고치는 일' 탭 고객 글 줄(대표 요청 2026-11-16): 제목 칸이 남은 폭을 다 가져가고 줄바꿈하고,

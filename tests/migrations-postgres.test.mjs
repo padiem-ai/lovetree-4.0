@@ -1138,3 +1138,77 @@ test('#2351 순간 숨김 저장소와 무대 거름 — 숨기면 무대에서 
     await pool.end();
   }
 });
+
+// #2351 2단계: 순간 신고 moment_id 칸 — 재실행 안전 + 되돌리기 뒤 재적용 + 저장소 신고·처리·목록.
+test('#2351b 순간 신고 마이그레이션과 저장소 — 신고·처리·목록이 순간을 가리킨다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'lt-mrep-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const shareId = 's'.repeat(24);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/moment-report-261208.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/moment-report-261208-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const col = await pool.query(
+      `SELECT data_type,is_nullable FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='lovetree_community_reports' AND column_name='moment_id'`);
+    assert.equal(col.rows.length, 1);
+    assert.equal(col.rows[0].data_type, 'text');
+    assert.equal(col.rows[0].is_nullable, 'YES');
+    const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+    const repo = createCommunityRepo(pool);
+    // 공유 행을 하나 깔아 순간 처리(순간 숨김)가 주인을 찾게 한다.
+    await pool.query(
+      `INSERT INTO lovetree_workspaces(product_id,subject_id,doc,revision) VALUES($1,'owner-2351b',$2::jsonb,1)
+       ON CONFLICT(product_id,subject_id) DO NOTHING`,
+      [productId, JSON.stringify({ version: 1, trees: [] })]);
+    await pool.query(
+      `INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,status,moment_count)
+       VALUES($1,$2,'owner-2351b','tree-2351b','moment-2351b','book','active',1)
+       ON CONFLICT(product_id,share_id) DO NOTHING`,
+      [productId, shareId]);
+    const made = await repo.createReport({ productId, reportId: 'rep-2351b-1', shareId, subjectId: 'bob-2351b', reason: '이상한 영상', clientKey: 'key-2351b-1', momentId: 'moment-2351b' });
+    assert.equal(made.targetKind, 'moment');
+    assert.equal(made.momentId, 'moment-2351b');
+    // 같은 키 재요청은 한 번으로 센다.
+    const again = await repo.createReport({ productId, reportId: 'rep-2351b-2', shareId, subjectId: 'bob-2351b', reason: '이상한 영상', clientKey: 'key-2351b-1', momentId: 'moment-2351b' });
+    assert.equal(again.id, made.id);
+    const listed = await repo.listReports({ productId, limit: 10 });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].targetKind, 'moment');
+    assert.equal(listed[0].hidden, false);
+    const done = await repo.moderateMomentReport({ productId, reportId: made.id, status: 'resolved', visibility: 'hidden', actorSubjectId: 'admin-2351b', reason: '광고 확인' });
+    assert.equal(done.hidden, true);
+    const hiddenRows = await pool.query(
+      `SELECT count(*)::int AS n FROM lovetree_community_hidden_moments WHERE product_id=$1 AND moment_id='moment-2351b'`, [productId]);
+    assert.equal(hiddenRows.rows[0].n, 1, '순간 신고 처리가 순간을 숨긴다');
+    const audits = await pool.query(
+      `SELECT action,reason FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='moment' ORDER BY id`, [productId]);
+    assert.deepEqual(audits.rows.map(r => [r.action, r.reason]), [['hide_moment', '광고 확인']]);
+    const listedAfter = await repo.listReports({ productId, limit: 10 });
+    assert.equal(listedAfter[0].hidden, true, '목록의 숨김 여부가 순간 숨김을 보인다');
+    // 되돌리기 뒤 다시 적용해도 같은 모양이다.
+    await pool.query('DELETE FROM lovetree_community_reports WHERE product_id=$1', [productId]);
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1', [productId]);
+    await pool.query('DELETE FROM lovetree_community_hidden_moments WHERE product_id=$1', [productId]);
+    await pool.query(rollback);
+    const gone = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='lovetree_community_reports' AND column_name='moment_id'`);
+    assert.equal(gone.rows.length, 0);
+    await pool.query(migration);
+    const back = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='lovetree_community_reports' AND column_name='moment_id'`);
+    assert.equal(back.rows.length, 1);
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_reports WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_hidden_moments WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_shares WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

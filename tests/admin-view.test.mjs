@@ -901,7 +901,8 @@ test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보�
       await ctx.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: { checkedAt: '2026-12-08T00:00:00Z', window: { days: 7, since: '2026-12-01T00:00:00Z' }, accounts: { total: 1, real: 1, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } }, trees: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [], public: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [] }, featured: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] } }, moments: { total: 3, real: 3, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } } } }) }));
       let directCalls = [];
       await ctx.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reports: [
-        { id: 'rep-2351', status: 'open', hidden: false, reason: '시험 신고', shareId: 'share-2351-aaaaaaaaaaaa', commentId: 'comment-2351', createdAt: '2026-12-08T09:00:00Z' }
+        { id: 'rep-2351', status: 'open', hidden: false, reason: '시험 신고', shareId: 'share-2351-aaaaaaaaaaaa', commentId: 'comment-2351', createdAt: '2026-12-08T09:00:00Z' },
+        { id: 'rep-2351b', status: 'open', hidden: false, reason: '순간 신고 이유', shareId: 'share-2351b-cccccccccccc', momentId: 'moment-2351b', momentTitle: '신고 대상 순간', treeTitle: '팬 트리', thumbnailUrl: 'https://example.test/thumb.jpg', reportCount: 2, createdAt: '2026-12-08T10:00:00Z' }
       ] }) }));
       await ctx.route('**/api/community/admin/shares/**/visibility', r => { directCalls.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, moderation: { hidden: true } }) }); });
       await ctx.route('**/api/community/admin/reports/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, report: { id: 'rep-2351', status: 'resolved', hidden: true } }) }));
@@ -927,6 +928,26 @@ test('2351 운영센터: 신고 카드에 트리·댓글 바로 숨기기·보�
       await page.click('[data-direct-act="hide-tree"]');
       await page.waitForTimeout(800);
       assert.equal(directCalls.length, 1, '트리 숨기기 API 한 번');
+      // #2351 2단계: 순간 신고 카드와 주소로 찾는 칸.
+      const momentView = await page.evaluate(() => {
+        const card = document.querySelector('[data-report="rep-2351b"]');
+        const btns = [...card.querySelectorAll('[data-direct-act]')].map(el => el.textContent.trim());
+        const thumb = card.querySelector('.lt-post-thumb img');
+        const hideBar = document.querySelector('[data-moment-hide-bar]');
+        const sizes = [...card.querySelectorAll('button')].map(el => Math.round(el.getBoundingClientRect().height));
+        return { btns, thumbSrc: thumb?.getAttribute('src') || '', hasHideBar: !!hideBar,
+          momentId: card.querySelector('[data-direct-act="hide-moment"]')?.dataset.moment || '',
+          minBtnH: Math.min(...sizes.filter(h => h > 0)) };
+      });
+      assert.ok(momentView.btns.includes('순간 숨기기') && momentView.btns.includes('순간 보이기'), `폭 ${width} 순간 단추`);
+      assert.equal(momentView.momentId, 'moment-2351b');
+      assert.ok(momentView.thumbSrc.includes('thumb.jpg'), '순간 썸네일');
+      assert.equal(momentView.hasHideBar, true, '주소로 찾는 칸');
+      assert.ok(momentView.minBtnH >= 40, `단추 누름 높이 ${momentView.minBtnH}`);
+      await page.fill('[data-moment-hide-target]', 'https://lovetree.padiem.net/t/share-2351b-cccccccccccc?momentId=moment-2351b');
+      await page.click('[data-moment-hide-act="hide"]');
+      await page.waitForTimeout(800);
+      assert.equal(directCalls.length, 2, '순간 숨기기 API 한 번 더');
       await ctx.close();
     }
   } finally {
