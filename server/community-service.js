@@ -478,7 +478,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 여기서 정하고, 비공개 미디어 주소 거름은 공개 읽기 경로(projectSharedTree)를 그대로 쓴다.
   async tagMoments({tag='',viewerSubjectId=null}={}){
    const parsed=parseTag(clean(tag,28));
-   if(!parsed||parsed.kindId===null||!parsed.value)throw new ApiError(400,'tag_invalid','꼬리표 형식을 확인해 주세요(종류:값).');
+   if(!parsed||parsed.kindId===null||!parsed.value)throw new ApiError(400,'tag_invalid','태그 형식을 확인해 주세요(종류:값).');
    const valueKey=tagKey(parsed.value);
    const matches=(raw)=>{const p=parseTag(raw);return !!p&&p.kindId===parsed.kindId&&tagKey(p.value)===valueKey;};
    // 공개 공유 행을 스캔한 뒤(최근 것부터 상한 400행) 문서에서 순간을 걸러 낸다 — 지금 규모(수십~수백 트리)에서

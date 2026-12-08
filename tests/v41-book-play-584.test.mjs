@@ -355,7 +355,7 @@ test('#800 실행: 빈 카드 탭은 창을 열지 않고, 한마디 저장·다
       assert.ok(metaState.copyHeight > 0 && metaState.copyScroll <= metaState.copyHeight + 1, '날짜·구간·감정은 한 줄');
       assert.ok(metaState.editWidth > 0 && metaState.editHeight >= 44, '고치기 손잡이는 보이고 44px 이상');
       assert.ok(metaState.centerDelta <= 2, '정보와 고치기 중심선이 맞는다');
-      assert.deepEqual(await frame.locator('#mobileContent .moment-title').evaluate(el => [...el.children].map(child => child.className)), ['moment-meta', 'moment-heading', 'video-title', 'moment-story'], '정보 줄·제목·메모 순서(#2227: 메모·꼬리표는 이야기 칸 안에 있다)');
+      assert.deepEqual(await frame.locator('#mobileContent .moment-title').evaluate(el => [...el.children].map(child => child.className)), ['moment-meta', 'moment-heading', 'video-title', 'moment-story'], '정보 줄·제목·메모 순서(#2227: 메모·태그는 이야기 칸 안에 있다)');
       const more = frame.locator('#mobileContent [data-note-more]');
       assert.equal(await more.count(), 1, '긴 메모에 더 보기가 있다');
       await more.click();

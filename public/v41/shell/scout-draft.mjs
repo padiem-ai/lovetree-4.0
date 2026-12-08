@@ -155,7 +155,7 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'){fields.error.textContent='영상 링크 주소를 확인해 주세요.';fields.url.focus();return false;}
     const tags=scoutKeywordsFromText(fields.tags.value);
     if(tags.dropped.length){
-      fields.error.textContent='꼬리표는 한 줄에 하나씩, 24자 이내로 적어 주세요. 중복도 확인해 주세요.';
+      fields.error.textContent='태그는 한 줄에 하나씩, 24자 이내로 적어 주세요. 중복도 확인해 주세요.';
       fields.tags.focus();return false;
     }
     const current=member.state();
@@ -188,7 +188,7 @@ export function createScoutDraft(deps){
         }
         if(tags.tags.length){
           const tagResult=deps.saveTags?.({treeId:result.treeId,momentId:result.momentId,keywords:tags.tags,quiet:true});
-          if(tagResult?.ok!==true)throw new Error('순간은 담았지만 꼬리표를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
+          if(tagResult?.ok!==true)throw new Error('순간은 담았지만 태그를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
         }
       }finally{deps.holdPanel?.('scout-panel',false);}
       ++revision;

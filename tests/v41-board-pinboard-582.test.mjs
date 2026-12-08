@@ -791,7 +791,7 @@ test('#1529 390: 접힌 도구 줄을 통해 두 종류의 거르기 사용', { 
   if (!await frame.locator('#mobileTools').isVisible()) await frame.locator('.lt-toolbar-more').click();
   await frame.locator('#mobileTools').click();
   await frame.locator('#keywordFilter').selectOption('여행');
-  assert.equal(await frame.locator('.card:not(.filteredOut)').count(), 4, '꼬리표 조건 결과 4장');
+  assert.equal(await frame.locator('.card:not(.filteredOut)').count(), 4, '태그 조건 결과 4장');
   await frame.locator('#keywordFilter').selectOption('all');
   await frame.locator('#mediaFilter').selectOption('video');
   assert.equal(await frame.locator('.card:not(.filteredOut)').count(), 7, '영상 조건 결과 7장');

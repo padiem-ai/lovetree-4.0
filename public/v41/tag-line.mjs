@@ -19,7 +19,7 @@ const MANUAL_TOGGLE = '직접 붙이기';
 
 function chipHTML(tag) {
   const cls = tag.state === 'confirmed' ? 'is-confirmed' : 'is-proposal';
-  const title = tag.state === 'confirmed' ? '누르면 꼬리표를 뗀다' : '누르면 꼬리표를 붙인다';
+  const title = tag.state === 'confirmed' ? '누르면 태그를 뗀다' : '누르면 태그를 붙인다';
   // #1288: 올림에서만 뜨는 설명은 접근 이름으로 옮긴다(칩 글자는 이미 화면에 보인다).
   const proposal = tag.state !== 'confirmed';
   const status = proposal ? '<span class="lt-tag-chip-state" aria-hidden="true">추천</span>' : '';
@@ -27,7 +27,7 @@ function chipHTML(tag) {
 }
 
 // 꼬리표 줄 하나를 host에 그린다. update(moment)로 같은 자리에 다시 그리고, destroy로 지운다.
-export function renderTagLine({ host, doc = document, moment, knownTags = [], writable = false, onCommit, emptyText = '아직 꼬리표가 없어요', errorReserve = 0, undoMs = 5000 }) {
+export function renderTagLine({ host, doc = document, moment, knownTags = [], writable = false, onCommit, emptyText = '아직 태그가 없어요', errorReserve = 0, undoMs = 5000 }) {
   // #739: 눌러 듣는 귀는 이 줄 인스턴스에 묶는다 — destroy로 함께 거둔다. 안 그러면 같은 host에 줄을
   // 다시 그릴 때(쉬운 추가 연속 담기) 옛 줄의 귀가 살아 남아 옛 순간에 저장하고, 같은 칩을 다시 누르면
   // 옛 줄이 해제 저장해 어디에도 남지 않는다(하은 1회차 실측 — 세 순간 모두 keywords []).
@@ -56,15 +56,15 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
     const manual = !state.manualOpen
       ? `<div class="lt-tagline-manual">${guide}<button type="button" class="lt-tagline-toggle${chips.length ? ' is-link' : ''}">${MANUAL_TOGGLE}</button></div>`
       : `<div class="lt-tagline-manual">${guide}`
-          + `<div class="lt-tagline-input" role="group" aria-label="꼬리표 직접 붙이기">`
-          + `<select class="lt-tagline-kind" aria-label="붙일 꼬리표의 갈래">${kinds}</select>`
-          + `<input class="lt-tagline-value" maxlength="${valueLimit(state.kind)}" autocomplete="off" placeholder="${esc(KIND_PLACEHOLDER[state.kind] || '')}" aria-label="붙일 꼬리표 내용">`
+          + `<div class="lt-tagline-input" role="group" aria-label="태그 직접 붙이기">`
+          + `<select class="lt-tagline-kind" aria-label="붙일 태그의 갈래">${kinds}</select>`
+          + `<input class="lt-tagline-value" maxlength="${valueLimit(state.kind)}" autocomplete="off" placeholder="${esc(KIND_PLACEHOLDER[state.kind] || '')}" aria-label="붙일 태그 내용">`
           + `<button type="button" class="lt-tagline-add">붙이기</button></div></div>`;
     // '꼬리표' 낱말은 줄 안에 한 번만 보인다(#754 이후) — 빈 상태에서는 라벨을 숨기고
     // '아직 꼬리표가 없어요' 빈 문구만 그린다. 칩이 보일 때만 라벨이 나란히 붙는다.
-    const undoLine = state.undo ? `<p class="lt-tagline-undo" role="status"><span>꼬리표를 뺐어요</span><button type="button" class="lt-tagline-undo-btn">되돌리기</button></p>` : '';
+    const undoLine = state.undo ? `<p class="lt-tagline-undo" role="status"><span>태그를 뺐어요</span><button type="button" class="lt-tagline-undo-btn">되돌리기</button></p>` : '';
     host.innerHTML = `<div class="lt-tagline">`
-      + (chips.length ? `<span class="lt-tagline-name">꼬리표</span><span class="lt-tagline-chips">${chips.map(chipHTML).join('')}</span>`
+      + (chips.length ? `<span class="lt-tagline-name">태그</span><span class="lt-tagline-chips">${chips.map(chipHTML).join('')}</span>`
         : `<span class="lt-tagline-empty">${esc(emptyText)}</span>`)
       + undoLine
       + (writable ? manual : '')

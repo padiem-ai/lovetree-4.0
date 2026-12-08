@@ -198,7 +198,7 @@ test('#1025 순간 보기 — iframe 2개 이하·10회 넘기기 같은 영상 
         assert.equal(await panel.locator(".moments-rail .is-sound").isVisible(),true,"별도 상단 소리 단추 표시");
         assert.ok(bounds.railTop >= 0 && bounds.railBottom <= bounds.viewport, `${width}·${theme}: 단추가 화면 밖 — ${JSON.stringify(bounds)}`);
         const tags = await panel.locator('.moments-tags').textContent();
-        assert.ok(!tags.includes(':'), `${width}·${theme}: 꼬리표 머리말을 뺀 값만 — ${tags}`);
+        assert.ok(!tags.includes(':'), `${width}·${theme}: 태그 머리말을 뺀 값만 — ${tags}`);
         // #1354 실제 정보 판 텍스트/바탕 대비를 검사한다(4.5:1 유지).
         const lum=v=>{
           const c=String(v).match(/[\d.]+/g).slice(0,3).map(Number);

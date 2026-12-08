@@ -486,9 +486,9 @@ test('#627: 둘러보기 검색은 트리 순간의 제목(영상 제목 포함)
   assert.equal(JSON.stringify(list.body).includes('searchText'),false);
  }
  const artistSearch=await call(handle,'GET','/api/community/shares',{query:'q=IVE'});
- assert.equal(artistSearch.body.items.length,1,'가수 꼬리표도 검색한다');
+ assert.equal(artistSearch.body.items.length,1,'가수 태그도 검색한다');
  const artistGroup=await call(handle,'GET','/api/community/shares',{query:'artist=IVE'});
- assert.equal(artistGroup.body.items.length,1,'가수 그룹은 붙인 꼬리표와 정확히 맞춘다');
+ assert.equal(artistGroup.body.items.length,1,'가수 그룹은 붙인 태그와 정확히 맞춘다');
  assert.equal((await call(handle,'GET','/api/community/shares',{query:'artist=ITZY'})).body.items.length,0);
  assert.equal(artistGroup.body.items[0].cover.type,'youtube');
  assert.equal(artistGroup.body.items[0].cover.vertical,true);
@@ -767,7 +767,7 @@ test('#1843 owner 조건은 공개 목록 요청 상한과 페이지 나누기�
 
 const tagCall=(handle,tag,account)=>call(handle,'GET','/api/public/tag-moments',{query:'tag='+encodeURIComponent(tag),account});
 
-test('tag-moments: 같은 꼬리표의 공개 순간만 나오고 내 것·비공개·숨김·차단·표기 차이를 한 벌로 판정한다',async()=>{
+test('tag-moments: 같은 태그의 공개 순간만 나오고 내 것·비공개·숨김·차단·표기 차이를 한 벌로 판정한다',async()=>{
  const song=v=>'노래:'+v;
  const data=await tagSetup({
   accounts:[
@@ -780,7 +780,7 @@ test('tag-moments: 같은 꼬리표의 공개 순간만 나오고 내 것·비�
    {subject:'s4',trees:[{title:'숨김 트리',moments:[{title:'신고 처리된 순간',date:'2026-11-02',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
    {subject:'s5',trees:[{title:'내가 차단한 트리',moments:[{title:'차단된 순간',date:'2026-11-04',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
    {subject:'s6',trees:[{title:'나를 차단한 트리',moments:[{title:'역차단된 순간',date:'2026-11-04',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
-   {subject:'s7',trees:[{title:'다른 꼬리표 트리',moments:[{title:'다른 노래',date:'2026-11-06',url:TAG_URL,keywords:[song('Drama')]}]}]},
+   {subject:'s7',trees:[{title:'다른 태그 트리',moments:[{title:'다른 노래',date:'2026-11-06',url:TAG_URL,keywords:[song('Drama')]}]}]},
    {subject:'viewer',trees:[{title:'내 트리',moments:[{title:'내 순간',date:'2026-11-07',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
   ],
   privateTreeId:'tree-private-1',
@@ -795,13 +795,13 @@ test('tag-moments: 같은 꼬리표의 공개 순간만 나오고 내 것·비�
  const mine=await tagCall(data.handle,'노래:Super Shy','viewer');
  assert.equal(mine.status,200);
  const titles=mine.body.items.map(item=>item.title);
- assert.deepEqual(titles,['최신 무대','예전 무대','표기 다른 순간'],'무대 날짜 최신 먼저, 표기 차이(super shy.)도 같은 꼬리표다');
+ assert.deepEqual(titles,['최신 무대','예전 무대','표기 다른 순간'],'무대 날짜 최신 먼저, 표기 차이(super shy.)도 같은 태그다');
  assert.equal(JSON.stringify(mine.body).includes('내 순간'),false,'요청한 사람 자신의 순간은 뺀다');
  assert.equal(JSON.stringify(mine.body).includes('숨은 기록'),false,'비공개 트리는 뺀다');
  assert.equal(JSON.stringify(mine.body).includes('신고 처리된 순간'),false,'숨김(신고 처리) 트리는 뺀다');
  assert.equal(JSON.stringify(mine.body).includes('차단된 순간'),false,'내가 차단한 트리는 뺀다');
  assert.equal(JSON.stringify(mine.body).includes('역차단된 순간'),false,'나를 차단한 트리도 뺀다(양방향)');
- assert.equal(JSON.stringify(mine.body).includes('다른 노래'),false,'다른 꼬리표 값은 뺀다');
+ assert.equal(JSON.stringify(mine.body).includes('다른 노래'),false,'다른 태그 값은 뺀다');
  // 로그아웃으로 부르면 내 것 제외·차단이 사라진다(공개 경로, 요청자가 없어 차단 관계도 없다).
  const anonymous=await tagCall(data.handle,'노래:Super Shy');
  assert.equal(anonymous.status,200);
@@ -888,9 +888,9 @@ test('tag-moments: 개수 제한 30 — 그 이상 담아도 30개만 무대 날
  assert.equal(JSON.stringify(res.body).includes('순간 34'),true,'가장 최신부터 채운다');
 });
 
-test('tag-moments: 종류 없는 꼬리표·빈 값은 400',async()=>{
+test('tag-moments: 종류 없는 태그·빈 값은 400',async()=>{
  const data=await tagSetup({accounts:[{subject:'s1',trees:[{title:'트리',moments:[{title:'순간',date:'2026-11-01',url:TAG_URL,keywords:['무대']}]}]}]});
- assert.equal((await tagCall(data.handle,'무대')).status,400,'종류 표시가 없는 옛 꼬리표는 이 경로에서 받지 않는다');
+ assert.equal((await tagCall(data.handle,'무대')).status,400,'종류 표시가 없는 옛 태그는 이 경로에서 받지 않는다');
  assert.equal((await tagCall(data.handle,'')).status,400);
  assert.equal((await tagCall(data.handle,'노래:')).status,400);
 });
@@ -1025,7 +1025,7 @@ test('moments: 공개 세로 순간만 무작위로 나오고 비공개·가로�
  assert.equal(new Set(shuffled).size,3,'무작위 순서에도 같은 영상 중복 0');
 });
 
-test('moments: 이미 본 영상 id 제외·가수 꼬리표 거르기·상한을 지킨다',async()=>{
+test('moments: 이미 본 영상 id 제외·가수 태그 거르기·상한을 지킨다',async()=>{
  const d=momentsSetup();
  await d.save('alice','트리',[
   {title:'가수A 쇼츠',url:SHORTS_URL('aaaa1111111'),keywords:['가수:가수A']},
@@ -1041,11 +1041,11 @@ test('moments: 이미 본 영상 id 제외·가수 꼬리표 거르기·상한�
  const excluded=await momentsCall(d.service,'limit=30&exclude=aaaa1111111,cccc3333333');
  assert.deepEqual(excluded.items.map(i=>i.title),['가수B 쇼츠'],'본 영상 id 두 개 제외');
  const tagged=await momentsCall(d.service,'limit=30&tag='+encodeURIComponent('가수:가수A'));
- assert.equal(tagged.total,2,'가수 꼬리표로 거른다');
+ assert.equal(tagged.total,2,'가수 태그로 거른다');
  assert.ok(tagged.items.every(i=>i.keywords.includes('가수:가수A')));
 });
 
-test('moments 2단계: 가수 꼬리표 상위 6개와 구간 값을 함께 준다',async()=>{
+test('moments 2단계: 가수 태그 상위 6개와 구간 값을 함께 준다',async()=>{
  const d=momentsSetup();
  const artists=['가수A','가수B','가수C','가수D','가수E','가수F','가수G'];
  const rows=artists.map((name,i)=>[
@@ -1193,7 +1193,7 @@ test('담기: 공개 순간을 고른 트리에 복사해도 원본 공개 트�
  assert.ok(moment,'고른 트리에 새 순간이 생겼다');
  assert.equal(tree.title,originalTitle,'원본 공개 트리(대상 트리의 기존 값)는 그대로');
  assert.equal(moment.url,item.url);assert.equal(moment.title,item.title);
- assert.deepEqual(moment.keywords,item.keywords,'꼬리표 복사');
+ assert.deepEqual(moment.keywords,item.keywords,'태그 복사');
  assert.equal(moment.startSeconds,5);assert.equal(moment.endSeconds,20,'구간 복사');
  assert.ok(moment.note.startsWith('원래 출처: 원본 공개 트리'),'출처 표시: '+moment.note);
  assert.doesNotMatch(moment.note,/원래 마음 글/,'원래 마음 글은 비운다');

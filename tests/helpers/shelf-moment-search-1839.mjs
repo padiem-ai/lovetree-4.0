@@ -119,9 +119,9 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
         const results = frame.locator('#shelfMomentResults');
         await results.waitFor();
         await frame.locator('.shelf-find-card').first().waitFor();
-        assert.equal(await frame.locator('.shelf-find-title').first().textContent(), '아이유의 봄', tag + ' 꼬리표·제목 찾기 첫 카드');
+        assert.equal(await frame.locator('.shelf-find-title').first().textContent(), '아이유의 봄', tag + ' 태그·제목 찾기 첫 카드');
         const found = await frame.locator('.shelf-find-card').count();
-        assert.ok(found >= 4, tag + ' 제목·메모·꼬리표·영상 제목이 모두 걸린다 (' + found + ')');
+        assert.ok(found >= 4, tag + ' 제목·메모·태그·영상 제목이 모두 걸린다 (' + found + ')');
         const firstCard = frame.locator('.shelf-find-card').first();
         const cardBox = await firstCard.boundingBox();
         assert.ok(cardBox.height >= 44, tag + ' 카드 높이 44 이상 (' + Math.round(cardBox.height) + ')');

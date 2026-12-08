@@ -802,7 +802,7 @@ test('952/1001 최종 실행: 쉬운 추가 뒤 자동 제목 보정 — 같은 
 });
 
 
-test('#823 순수 스카우트: 가수 꼬리표 트리를 최근 트리보다 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+test('#823 순수 스카우트: 가수 태그 트리를 최근 트리보다 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
   const older={id:'artist-tree',title:'가수 트리',updatedAt:'2026-11-01T00:00:00Z',moments:[
     {id:'a1',title:'옛 노래 무대',createdAt:'2026-11-01T00:00:00Z',keywords:['가수:BTS','노래:Dynamite']},
     {id:'a2',title:'다른 곡 무대',createdAt:'2026-11-02T00:00:00Z',keywords:['가수:BTS','노래:Butter']},
@@ -895,7 +895,7 @@ async function openScoutForTest(page){
     null,{timeout:8000});
 }
 
-test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어짐·꼬리표', {skip:skip952||undefined},async()=>{
+test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어짐·태그', {skip:skip952||undefined},async()=>{
   await withScoutBrowser({width:390,height:844},async({page,state,errors})=>{
     await openScoutForTest(page);
     assert.equal(state.puts.length,0,'초안 열기에는 서버 저장 없음');

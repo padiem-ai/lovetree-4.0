@@ -42,7 +42,7 @@ test('종류 목록은 한 곳(TAG_KINDS)에 있고, 접두어를 붙여 만들�
 test('종류 표시가 없는 기존 keywords는 그대로 읽힌다(뒤로 호환)', () => {
   for (const legacy of ['무대', '여행', '팬심', 'Super Shy', '노래', '활동기']) {
     const p = parseTag(legacy);
-    assert.equal(p.kindId, null, `${legacy}는 종류 없는 꼬리표다`);
+    assert.equal(p.kindId, null, `${legacy}는 종류 없는 태그다`);
     assert.equal(p.value, legacy);
   }
   // '노래' 같은 낱말 자체는 접두어가 아니다 — 값이 비어 종류 없는 꼬리표다.
@@ -71,7 +71,7 @@ test('정리(검사)는 서버 규칙 그대로: 길이·제어문자·중복·�
   assert.equal(tagKey('Ｓuper　Shy.'), tagKey('super shy'));
 });
 
-test('도메인이 꼬리표 형식을 그대로 받아 저장한다(기존 keywords와 섞여도)', () => {
+test('도메인이 태그 형식을 그대로 받아 저장한다(기존 keywords와 섞여도)', () => {
   const tree = createTree(input());
   const second = addMoment(tree, input('둘째 마음'), tree.moments[0].id);
   const state = stateOf(second.tree ?? second);
@@ -79,7 +79,7 @@ test('도메인이 꼬리표 형식을 그대로 받아 저장한다(기존 keyw
   moments[0].keywords = ['무대', '여행', '노래:Super Shy', '멤버:카리나', '무대:인기가요 240524', '감정:설렘', '활동기:2024 여름'];
   const out = validateState(state).trees[0].moments[0].keywords;
   assert.deepEqual(out, ['무대', '여행', '노래:Super Shy', '멤버:카리나', '무대:인기가요 240524', '감정:설렘', '활동기:2024 여름'],
-    '기존 낱말과 종류 표시 꼬리표가 함께 저장된다');
+    '기존 낱말과 종류 표시 태그가 함께 저장된다');
   // 도메인의 옛 규칙도 그대로다: 24자 넘는 키워드는 여전히 버려진다.
   moments[0].keywords = ['x'.repeat(25), '노래:Super Shy'];
   const strict = validateState(state).trees[0].moments[0].keywords;
@@ -132,7 +132,7 @@ const TITLES = [
   ['투바투 \'가면무도회\' Dance Practice', ['song:가면무도회']],
   ['뉴진스 \'How Sweet\' Performance Video', ['song:How Sweet']],
   ['잇지 \'마.피.아. In the morning\' 직캠 4K', ['song:마.피.아. In the morning']],
-  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이', 'stage:콘서트'], '무대 꼬리표에는 날짜를 붙이지 않는다(2차 규칙)'],
+  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이', 'stage:콘서트'], '무대 태그에는 날짜를 붙이지 않는다(2차 규칙)'],
   ['세븐틴 호시 직캠 \'아낄없이\' 991299', ['song:아낄없이'], '달·날이 실제 범위가 아닌 6자리는 날짜로 읽지 않는다'],
   // 임시 폴더에 남긴 캡처 자료에서 온 실제 제목 3개:
   ['[쇼챔 MIX직캠] RESCENE(리센느) - With | Show Champion | EP.618', ['artist:RESCENE', 'stage:쇼챔피언'], '영문(한글) 꼬꼬에서 가수를 영문으로 하나만, 파이프 섞인 덩어리는 노래로 제안하지 않는다'],
@@ -185,7 +185,7 @@ test('제목 해석: 여러 영상 제목 형태에서 가수·멤버·노래·�
     assert.deepEqual(got, expected, why ? `${title} — ${why}` : title);
   }
   // 이 제목에서 'artist:' 꼬리표는 RESCENE 하나뿐이다 — 곡명·방송 이름·편집 표시가 가수로 새지 않는다.
-  assert.deepEqual(brief(suggestTagsFromTitle('RESCENE (리센느) - With | Show! MusicCore | MBC261107방송')).filter((p) => p.startsWith('artist:')), ['artist:RESCENE'], '가수 꼬리표는 RESCENE 하나');
+  assert.deepEqual(brief(suggestTagsFromTitle('RESCENE (리센느) - With | Show! MusicCore | MBC261107방송')).filter((p) => p.startsWith('artist:')), ['artist:RESCENE'], '가수 태그는 RESCENE 하나');
   // 무대 꼬리표에는 날짜 숫자가 섞이지 않는다(2차 규칙 — 방송 이름만 남긴다).
   for (const [title] of TITLES) {
     for (const p of suggestTagsFromTitle(title).proposals) {
@@ -255,7 +255,7 @@ test('직캠 문맥의 괄호 크레딧(채널 이름)은 가수로 제안하지
   assert.ok(!noise.proposals.some((p) => p.kindId === 'artist'), '채널 이름 낱말을 가수로 권하지 않는다');
 });
 
-test('#935: 채널 이름은 칩 집계에서 가수로 세지 않는다(저장된 꼬리표는 그대로)', () => {
+test('#935: 채널 이름은 칩 집계에서 가수로 세지 않는다(저장된 태그는 그대로)', () => {
   assert.equal(isChannelLikeArtist('RIIZE Choreography'), true, '무용 채널');
   assert.equal(isChannelLikeArtist('RIIZE Official'), true, '공식 채널');
   assert.equal(isChannelLikeArtist('라이즈 직캠 채널'), true, '직캠 채널');
@@ -267,7 +267,7 @@ test('#935: 채널 이름은 칩 집계에서 가수로 세지 않는다(저장�
   }
 });
 
-test('재사용 제안: 내가 쓴 꼬리표가 먼저고, 제목 규칙이 그 뒤를 잇는다', () => {
+test('재사용 제안: 내가 쓴 태그가 먼저고, 제목 규칙이 그 뒤를 잇는다', () => {
   // 멤버는 재사용(이미 쓴 꼬리표)과 확실한 모양(꼬꼬 짝·직캠 문맥의 가수 확정)에서만 찾는다.
   const fancam = '[직캠] 뉴진스 혜인 \'Super Shy\' (NewJeans Hyein Fancam) @인기가요 23716';
   const withMember = suggestTagsFromTitle(fancam, { knownTags: ['멤버:혜인', '감정:설렘'] });
@@ -282,7 +282,7 @@ test('재사용 제안: 내가 쓴 꼬리표가 먼저고, 제목 규칙이 그 
   assert.equal(plain.proposals[0].how, 'reuse');
   // 제목에 없는 꼬리표는 제안하지 않는다.
   const none = suggestTagsFromTitle('뉴진스 \'ETA\' @인기가요', { knownTags: ['멤버:카리나', '노래:Drama'] });
-  assert.ok(!brief(none).some((s) => s.includes('카리나') || s.includes('Drama')), '제목과 맞지 않는 꼬리표는 건너뛴다');
+  assert.ok(!brief(none).some((s) => s.includes('카리나') || s.includes('Drama')), '제목과 맞지 않는 태그는 건너뛴다');
 });
 
 // ── 2단계(#627): 가수·멤버 구분 — 그래프 보기에서 가수와 멤버는 다른 큰 점이다 ─────────────────
@@ -333,12 +333,12 @@ test('제목 해석의 한계(문서화한 대로) — 멤버 사전이 없으�
 });
 
 // ── #627 2차: 가수 종류와 제목 해석 다듬기 ─────────────────────────────────────────
-test('#856: 값이 실질적으로 빈 꼬리표는 카드·상세 칩에도 보이지 않는다(데이터는 그대로)', () => {
+test('#856: 값이 실질적으로 빈 태그는 카드·상세 칩에도 보이지 않는다(데이터는 그대로)', () => {
   // '가수: .'처럼 tagKey가 ''가 되는 값은 지도 그래프에서 이미 숨긴다 — 카드·상세 칩도 같은 판정을 쓴다.
   const keywords = ['가수:아이유', '가수: .', '노래:Love wins'];
   assert.deepEqual(cardTags(keywords).map((t) => t.value), ['아이유', 'Love wins'], "'.' 칩은 카드에 없다");
   const line = tagLineChips({ keywords, title: '' });
-  assert.deepEqual(line.confirmed.map((c) => c.value), ['아이유', 'Love wins'], '상세 꼬리표 줄에도 이름 없는 칩은 없다');
+  assert.deepEqual(line.confirmed.map((c) => c.value), ['아이유', 'Love wins'], '상세 태그 줄에도 이름 없는 칩은 없다');
   // 칩을 숨긴다고 저장 값이 줄지 않는다 — 이 함수들은 화면에 보일 목록만 정한다.
   assert.equal(keywords.length, 3);
 });
@@ -347,7 +347,7 @@ test('A-20: 값 입력 한도는 종류 표시를 뺀 24자 예산이다', () =>
   assert.equal(valueLimit(''), TAG_MAX_LENGTH, '종류 없음이면 값 24자');
   assert.equal(valueLimit('song'), 21, '노래: 표시 3자를 뺀다');
   assert.equal(valueLimit('era'), 20, '활동기: 표시 4자를 뺀다');
-  assert.equal(makeTag('era', 'x'.repeat(valueLimit('era')))?.length, TAG_MAX_LENGTH, '최대 길이로 넣은 꼬리표가 저장된다');
+  assert.equal(makeTag('era', 'x'.repeat(valueLimit('era')))?.length, TAG_MAX_LENGTH, '최대 길이로 넣은 태그가 저장된다');
 });
 
 test('가수 종류: 접두어는 3자라 값 예산이 21자로 노래·멤버와 같다(24자 한도는 그대로)', () => {
@@ -407,7 +407,7 @@ const realTreeOf = (keywordsList = []) => {
   return made;
 };
 
-test('카드 칩: 확정 꼬리표를 가수 → 노래 → 멤버 → 무대 순서로 1~3개만 보인다', () => {
+test('카드 칩: 확정 태그를 가수 → 노래 → 멤버 → 무대 순서로 1~3개만 보인다', () => {
   const all = ['감정:설렘', '무대:인기가요', '멤버:카리나', '노래:Supernova', '가수:aespa', '활동기:2024 여름', '여행'];
   const got = cardTags(all);
   assert.deepEqual(got.map((t) => t.value), ['aespa', 'Supernova', '카리나'], '가수 → 노래 → 멤버가 먼저다(무대는 4번째 자리라 3개에 못 들어간다)');
@@ -421,7 +421,7 @@ test('카드 칩: 확정 꼬리표를 가수 → 노래 → 멤버 → 무대 �
   assert.equal(chipText(cardTags(['여행'])[0]), '#여행');
 });
 
-test('꼬리표 줄: 흐린 칩은 제안, 진한 칩은 확정 — 눌러 확정하기 전에는 keywords가 바뀌지 않는다', () => {
+test('태그 줄: 흐린 칩은 제안, 진한 칩은 확정 — 눌러 확정하기 전에는 keywords가 바뀌지 않는다', () => {
   const line = tagLineChips({
     keywords: ['노래:Supernova'],
     title: '에스파 카리나 직캠 \'Supernova\' (aespa Karina Fancam) @뮤직뱅크 240524',
@@ -442,7 +442,7 @@ test('꼬리표 줄: 흐린 칩은 제안, 진한 칩은 확정 — 눌러 확�
   assert.deepEqual(empty.proposals.map((p) => p.value), ['How Sweet']);
 });
 
-test('꼬리표 줄: 누르면 확정되고 다시 누르면 해제된다(서버 규칙으로 정리된 결과)', () => {
+test('태그 줄: 누르면 확정되고 다시 누르면 해제된다(서버 규칙으로 정리된 결과)', () => {
   let kws = ['노래:Supernova'];
   kws = toggledKeywords(kws, '멤버:카리나');
   assert.deepEqual(kws, ['노래:Supernova', '멤버:카리나'], '확정');
@@ -493,15 +493,15 @@ test('24자를 넘어 붙일 수 없는 후보는 제안에 보이지 않는다(
   assert.deepEqual(toggledKeywords([], ''), []);
 });
 
-test('꼬리표 정리: 목록과 개수는 표기 차이를 하나로 묶어 센다', () => {
+test('태그 정리: 목록과 개수는 표기 차이를 하나로 묶어 센다', () => {
   const tree = realTreeOf([['노래:Super Shy', '무대'], ['노래:super shy', '노래:ETA'], []]);
   const groups = tagInventory(tree);
   const shy = groups.find((g) => g.value === 'Super Shy');
-  assert.equal(shy.count, 2, '대소문자 차이는 같은 꼬리표다');
+  assert.equal(shy.count, 2, '대소문자 차이는 같은 태그다');
   assert.deepEqual(shy.momentIds, [tree.moments[0].id, tree.moments[1].id]);
   assert.ok(shy.raws.has('노래:Super Shy') && shy.raws.has('노래:super shy'), '묶음의 모든 표기를 함께 바꾸기 위해 모아 둔다');
   assert.equal(groups.find((g) => g.value === 'ETA').count, 1);
-  assert.equal(groups.length, 3, '꼬리표 없는 순간은 목록에 없다');
+  assert.equal(groups.length, 3, '태그 없는 순간은 목록에 없다');
 });
 
 test('이름 바꾸기: 모든 순간에 반영되고 서버 규칙을 통과한다 — 옛 keywords는 그대로 보존된다', () => {
@@ -510,9 +510,9 @@ test('이름 바꾸기: 모든 순간에 반영되고 서버 규칙을 통과한
   const result = renamedMoments(tree, group, 'Super Shy!');
   assert.equal(result.error, undefined);
   const [m1, m2, m3] = result.moments;
-  assert.deepEqual(m1.keywords, ['무대', '여행', '노래:Super Shy!'], '바뀐 꼬리표만 바뀐다');
+  assert.deepEqual(m1.keywords, ['무대', '여행', '노래:Super Shy!'], '바뀐 태그만 바뀐다');
   assert.deepEqual(m2.keywords, ['노래:Super Shy!'], '묶음의 모든 표기가 함께 바뀐다');
-  assert.equal(m3, tree.moments[2], '그 꼬리표가 없는 순간은 한 글자도 바뀌지 않는다');
+  assert.equal(m3, tree.moments[2], '그 태그가 없는 순간은 한 글자도 바뀌지 않는다');
   // 바뀐 결과는 서버 규칙을 그대로 통과한다(기존 저장 경로로 저장 가능).
   const state = validateState(stateOf({ ...tree, moments: result.moments }));
   assert.deepEqual(state.trees[0].moments[1].keywords, ['노래:Super Shy!']);
@@ -520,14 +520,14 @@ test('이름 바꾸기: 모든 순간에 반영되고 서버 규칙을 통과한
   // 24자를 넘거나 비었거나 같은 이름이면 바꾸지 않는다.
   assert.deepEqual(renamedMoments(tree, group, 'x'.repeat(25)), { error: 'long' });
   assert.deepEqual(renamedMoments(tree, group, '   '), { error: 'empty' });
-  assert.deepEqual(renamedMoments(tree, group, 'Super shy'), { error: 'same' }, '표기 차이뿐인 이름은 같은 꼬리표다');
+  assert.deepEqual(renamedMoments(tree, group, 'Super shy'), { error: 'same' }, '표기 차이뿐인 이름은 같은 태그다');
   // 종류 없는 옛 꼬리표는 종류 없이 바꾼다.
   const plain = tagInventory(tree).find((g) => g.value === '무대');
   const plainOut = renamedMoments(tree, plain, '무대 일기');
-  assert.deepEqual(plainOut.moments[0].keywords, ['여행', '노래:Super Shy', '무대 일기'], '종류 없는 옛 꼬리표는 종류 없이 바꾼다(순서는 검사 규칙이 유지한다)');
+  assert.deepEqual(plainOut.moments[0].keywords, ['여행', '노래:Super Shy', '무대 일기'], '종류 없는 옛 태그는 종류 없이 바꾼다(순서는 검사 규칙이 유지한다)');
 });
 
-test('합치기: 한 꼬리표를 다른 꼬리표로 바꿔 모든 순간에 반영한다', () => {
+test('합치기: 한 태그를 다른 태그로 바꿔 모든 순간에 반영한다', () => {
   const tree = realTreeOf([['노래:Super Shy', '무대'], ['노래:super shy', '노래:ETA']]);
   const groups = tagInventory(tree);
   const shy = groups.find((g) => g.value === 'Super Shy');
@@ -536,7 +536,7 @@ test('합치기: 한 꼬리표를 다른 꼬리표로 바꿔 모든 순간에 �
   assert.deepEqual(result.moments[0].keywords, ['무대', '노래:ETA']);
   assert.deepEqual(result.moments[1].keywords, ['노래:ETA']);
   assert.deepEqual(validateState(stateOf({ ...tree, moments: result.moments })).trees[0].moments[1].keywords, ['노래:ETA']);
-  assert.deepEqual(mergedMoments(tree, shy, shy), { error: 'same' }, '같은 꼬리표로는 합치지 않는다');
+  assert.deepEqual(mergedMoments(tree, shy, shy), { error: 'same' }, '같은 태그로는 합치지 않는다');
 });
 
 test('저장에 쓸 moments 계산: 지정한 순간의 keywords만 바뀌고 나머지는 그대로다', () => {
@@ -551,14 +551,14 @@ test('저장에 쓸 moments 계산: 지정한 순간의 keywords만 바뀌고 �
   assert.deepEqual(clean.keywords ?? [], []);
 });
 
-test('제목에서 꼬리표 한 번에 제안받기: 꼬리표 없는 순간만, 제안일 뿐 — 확인한 것만 저장값이 된다', () => {
+test('제목에서 태그 한 번에 제안받기: 태그 없는 순간만, 제안일 뿐 — 확인한 것만 저장값이 된다', () => {
   const tree = realTreeOf();
   tree.moments[0].title = '에스파 카리나 직캠 \'Supernova\' (aespa Karina Fancam) @뮤직뱅크 240524';
   tree.moments[1].title = '뉴진스 \'How Sweet\' Performance Video';
   tree.moments[0].keywords = [];
   tree.moments[1].keywords = ['노래:Drama', '멤버:카리나'];
   const rows = suggestForTree(tree);
-  assert.deepEqual(rows.map((r) => r.momentId), [tree.moments[0].id], '꼬리표 없는 순간만 제안받는다');
+  assert.deepEqual(rows.map((r) => r.momentId), [tree.moments[0].id], '태그 없는 순간만 제안받는다');
   assert.deepEqual(rows[0].proposals.map((p) => p.kindId), ['member', 'song', 'stage'], '재사용(멤버)이 먼저다');
   // 확인한 것만 저장값이 된다 — 고르지 않은 순간·제안은 한 글자도 바뀌지 않는다.
   const picks = [
@@ -606,13 +606,13 @@ test('결함 ③: 셸이 직접 저장해도 열린 화면마다 lt41-tags-saved
   }
 });
 
-test('#905: 꼬리표 자동 저장(칩 붙이기)은 성공 알림이 없다 — 직접 누른 꼬리표 관리 동작만 문구를 넘긴다', () => {
+test('#905: 태그 자동 저장(칩 붙이기)은 성공 알림이 없다 — 직접 누른 태그 관리 동작만 문구를 넘긴다', () => {
   const { save, saveMoments, tree, notes } = tagSaveOf([['노래:Supernova'], []]);
   const out = save({ treeId: tree.id, momentId: tree.moments[1].id, keywords: ['무대:뮤직뱅크'] });
   assert.equal(out.ok, true);
   assert.deepEqual(notes, [], '#905: 기본 notice 는 없다 — 칩 붙이기는 조용히 저장된다');
-  saveMoments({ treeId: tree.id, moments: tree.moments, notice: '꼬리표 이름을 바꿨어요. 모든 순간에 반영했어요.' });
-  assert.deepEqual(notes, ['꼬리표 이름을 바꿨어요. 모든 순간에 반영했어요.'], '직접 누른 동작이 넘긴 문구는 그대로 알린다');
+  saveMoments({ treeId: tree.id, moments: tree.moments, notice: '태그 이름을 바꿨어요. 모든 순간에 반영했어요.' });
+  assert.deepEqual(notes, ['태그 이름을 바꿨어요. 모든 순간에 반영했어요.'], '직접 누른 동작이 넘긴 문구는 그대로 알린다');
 });
 
 test('결함 ③: 같은 값 저장·읽기 전용·못 찾은 순간은 아무것도 알리지 않는다', () => {
@@ -627,13 +627,13 @@ test('결함 ③: 같은 값 저장·읽기 전용·못 찾은 순간은 아무�
   assert.equal(nf.posted.length, 0);
 });
 
-test('결함 ③: 이름 바꾸기·합치기는 꼬리표가 실제로 바뀐 순간만 알린다', () => {
+test('결함 ③: 이름 바꾸기·합치기는 태그가 실제로 바뀐 순간만 알린다', () => {
   // 묶음(대소문자 차이)이 두 순간에 걸쳐 있고 셋째 순간은 그 꼬리표가 없다.
   const { saveMoments, tree, posted } = tagSaveOf([['무대', '노래:Super Shy'], ['노래:super shy', '노래:ETA'], ['노래:ETA']]);
   const group = tagInventory(tree).find((g) => g.value === 'Super Shy');
   const out = saveMoments({ treeId: tree.id, moments: renamedMoments(tree, group, 'Super Shy!').moments, notice: '' });
   assert.equal(out.ok, true);
-  assert.deepEqual([...new Set(posted.map((p) => p.msg.momentId))], [tree.moments[0].id, tree.moments[1].id], '그 꼬리표가 없던 셋째 순간은 알리지 않는다(프레임마다 한 번씩이라 겹친다)');
+  assert.deepEqual([...new Set(posted.map((p) => p.msg.momentId))], [tree.moments[0].id, tree.moments[1].id], '그 태그가 없던 셋째 순간은 알리지 않는다(프레임마다 한 번씩이라 겹친다)');
   assert.ok(posted.every((p) => p.msg.type === 'lt41-tags-saved' && p.msg.ok === true));
   assert.deepEqual(posted[0].msg.keywords, ['무대', '노래:Super Shy!']);
   // 합치기도 같다 — 합쳐진 순간만.
@@ -647,7 +647,7 @@ test('결함 ③: 이름 바꾸기·합치기는 꼬리표가 실제로 바뀐 �
 
 // ── suggestForMoments(#627 후속): 여러 순간 한꺼번에 제안 — 재사용 우선·빠진 종류만·한도. 저장은 없다.
 
-test('suggestForMoments — 한꺼번에 제안: 트리에서 이미 쓴 꼬리표(재사용)를 먼저 권한다', () => {
+test('suggestForMoments — 한꺼번에 제안: 트리에서 이미 쓴 태그(재사용)를 먼저 권한다', () => {
   const tree = [
     { id: 'a0', title: '다른 순간', keywords: ['노래:With', '가수:RESCENE'] },
     { id: 'a1', title: 'RESCENE 콘서트 With', keywords: [] },
@@ -697,7 +697,7 @@ test('suggestForMoments — 순간 300개 계산은 30개에 비해 제곱으로
     small: () => suggestForMoments(moments.slice(0, 30)),
     big: () => suggestForMoments(moments),
   });
-  assert.equal(result.length, 300, '꼬리표가 아예 없는 순간·가수만 있는 순간 모두 빠진 종류 제안이 있다');
+  assert.equal(result.length, 300, '태그가 아예 없는 순간·가수만 있는 순간 모두 빠진 종류 제안이 있다');
   assert.ok(result.every((r) => r.suggestions.includes('노래:Super Shy') && r.suggestions.length >= 2), '노래·무대는 제목 규칙으로 권한다');
   // 절대 ms 대신 같은 실행의 30개와 비교한다(#728 CI windows 러너에서 50ms 한도가 88.5ms로 흔들렸다).
   assert.ok(ratio <= TIMING_RATIO_LIMIT, `300개/30개 비율 ${ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (30개 ${smallMs.toFixed(2)}ms · 300개 ${bigMs.toFixed(1)}ms)`);
@@ -725,9 +725,9 @@ test('tagFacets — 종류별로 모으고 같은 값(표기 차이)은 한 칸,
     { key: 'eta', value: 'ETA', count: 1 },
   ], "'Super Shy'·'super shy.'은 tagKey로 한 칸이고, 표시 값은 가장 많이 쓴 표기다");
   assert.deepEqual(facets[facets.length - 1], { kindId: null, label: '그 밖', tags: [{ key: '무대', value: '무대', count: 1 }] },
-    '종류 없는 옛 꼬리표는 마지막 그 밖 묶음이다');
+    '종류 없는 옛 태그는 마지막 그 밖 묶음이다');
   assert.deepEqual(JSON.parse(JSON.stringify(facets)), facets, '결과는 JSON 그대로 넘길 수 있는 평범한 배열·객체다');
-  assert.deepEqual(tagFacets([]), [], '꼬리표가 없으면 빈 배열 — 화면은 줄을 숨긴다');
+  assert.deepEqual(tagFacets([]), [], '태그가 없으면 빈 배열 — 화면은 줄을 숨긴다');
   assert.deepEqual(tagFacets([{ id: 'x', keywords: [] }]), []);
 });
 
@@ -739,26 +739,26 @@ test('filterMomentsByTags — 여러 개 고르면 모두 붙은 순간만(그�
     { id: 'd', keywords: ['멤버:카리나'] },
     { id: 'e', keywords: [] },
   ];
-  assert.deepEqual(filterMomentsByTags(moments, []).map((m) => m.id), ['a', 'b', 'c', 'd', 'e'], '빈 선택은 전부(꼬리표 없는 순간도)');
+  assert.deepEqual(filterMomentsByTags(moments, []).map((m) => m.id), ['a', 'b', 'c', 'd', 'e'], '빈 선택은 전부(태그 없는 순간도)');
   assert.deepEqual(filterMomentsByTags(moments, ['super shy']).map((m) => m.id), ['a', 'b', 'c']);
   assert.deepEqual(filterMomentsByTags(moments, ['Super Shy.']).map((m) => m.id), ['a', 'b', 'c'], '선택 열쇠도 표기 차이를 무시한다');
   assert.deepEqual(filterMomentsByTags(moments, ['super shy', '카리나']).map((m) => m.id), ['a', 'b'], '둘 다 붙은 순간만(그리고)');
   assert.deepEqual(filterMomentsByTags(moments, ['노래:Super Shy', '멤버:카리나']).map((m) => m.id), ['a', 'b'], '종류가 붙은 저장값을 골라도 같은 열쇠다');
-  assert.deepEqual(filterMomentsByTags(moments, ['없는 꼬리표']), [], '없는 꼬리표를 고르면 빈 목록');
+  assert.deepEqual(filterMomentsByTags(moments, ['없는 태그']), [], '없는 태그를 고르면 빈 목록');
   assert.equal(moments.length, 5, '원래 배열은 그대로다');
 });
 
-test('matchMomentText — 제목·마음·꼬리표 값에서 찾고, 꼬리표는 표기 차이를 무시한다', () => {
+test('matchMomentText — 제목·마음·태그 값에서 찾고, 태그는 표기 차이를 무시한다', () => {
   const moment = { title: 'Super Shy 무대', note: '카리나의 손짓이 오래 남았다', keywords: ['가수:NewJeans', '멤버:카리나'] };
   assert.equal(matchMomentText(moment, 'super shy'), true, '제목 대소문자 무시');
   assert.equal(matchMomentText(moment, '손짓'), true, '마음 한마디');
-  assert.equal(matchMomentText(moment, '카리나.'), true, '꼬리표 값(마침표 차이 무시)');
-assert.equal(matchMomentText(moment, 'newjeans'), true, '꼬리표 값 대소문자 무시');
+  assert.equal(matchMomentText(moment, '카리나.'), true, '태그 값(마침표 차이 무시)');
+assert.equal(matchMomentText(moment, 'newjeans'), true, '태그 값 대소문자 무시');
   assert.equal(matchMomentText(moment, '멤버:카리나'), true, '검색어에 종류 표시가 붙어도 값으로 찾는다');
   assert.equal(matchMomentText(moment, '노래'), false, '종류 표시는 값이 아니다');
   assert.equal(matchMomentText(moment, '없는말'), false);
   assert.equal(matchMomentText(moment, ''), true, '빈 검색어는 모두 맞는다');
-  assert.equal(matchMomentText({ title: '', note: '', keywords: [] }, '무대'), false, '꼬리표 없는 순간에도 안전하다');
+  assert.equal(matchMomentText({ title: '', note: '', keywords: [] }, '무대'), false, '태그 없는 순간에도 안전하다');
 });
 
 test('tagFacets·filterMomentsByTags·matchMomentText — 순간 300개 계산은 30개에 비해 제곱으로 느려지지 않는다', () => {
@@ -775,14 +775,14 @@ test('tagFacets·filterMomentsByTags·matchMomentText — 순간 300개 계산�
   });
   const { smallMs, bigMs, ratio, last } = timingRatio({ small: () => measure(moments.slice(0, 30)), big: () => measure(moments) });
   const { facets, filtered, matched } = last;
-  assert.equal(filtered.length, 300, '모두 두 꼬리표를 가진다');
+  assert.equal(filtered.length, 300, '모두 두 태그를 가진다');
   assert.equal(matched.length, 300);
   assert.equal(facets.find((f) => f.kindId === 'song').tags[0].count, 300);
   // 절대 ms 대신 같은 실행의 30개와 비교한다(#728 CI windows 러너 흔들림, #731).
   assert.ok(ratio <= TIMING_RATIO_LIMIT, `300개/30개 비율 ${ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (30개 ${smallMs.toFixed(2)}ms · 300개 ${bigMs.toFixed(1)}ms)`);
-  assert.ok(bigMs <= TIMING_CEILING_MS, `300순간 꼬리표 걸러 보기 ${bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
+  assert.ok(bigMs <= TIMING_CEILING_MS, `300순간 태그 걸러 보기 ${bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
   const counted = countRatio({ small: { fn: measure, list: moments.slice(0, 30) }, big: { fn: measure, list: moments } });
-  assert.ok(counted.ratio <= TIMING_RATIO_LIMIT, `꼬리표 입력 읽기 300개/30개 ${counted.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (${counted.smallCount} → ${counted.bigCount})`);
+  assert.ok(counted.ratio <= TIMING_RATIO_LIMIT, `태그 입력 읽기 300개/30개 ${counted.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (${counted.smallCount} → ${counted.bigCount})`);
 });
 
 // ── #735: 보드에서 붙인 꼬리표가 트리 첫 순간에 저장되던 결함 ─────────────────────────────
@@ -791,7 +791,7 @@ test('tagFacets·filterMomentsByTags·matchMomentText — 순간 300개 계산�
 // 고침: renderTagLine의 commit은 onCommit에 (keywords, 지금 보고 있는 순간 id)를 함께 넘기고,
 //       상세 전체를 관찰해 같은 제목의 다른 카드로 바꿔도 다시 읽는다.
 
-test('#735: 꼬리표 줄은 onCommit에 지금 보고 있는 순간 id를 넘긴다(처음 만든 순간이 아니다)', () => {
+test('#735: 태그 줄은 onCommit에 지금 보고 있는 순간 id를 넘긴다(처음 만든 순간이 아니다)', () => {
   const host = fakeEl({ querySelector: () => null });
   const commits = [];
   const line = renderTagLine({
@@ -874,7 +874,7 @@ function tagLineHarness({ screen, moments }) {
   return { api, LT41, sent, observers, clickChip, openMoment, restore, host };
 }
 
-test('#735: 보드에서 카드 A를 열고 카드 B로 바꾼 뒤 꼬리표를 붙이면 B에만 저장한다(A·첫 순간은 그대로)', () => {
+test('#735: 보드에서 카드 A를 열고 카드 B로 바꾼 뒤 태그를 붙이면 B에만 저장한다(A·첫 순간은 그대로)', () => {
   const moments = [
     { id: 'm1', title: '첫 순간', keywords: [] },
     { id: 'mA', title: '카드 A', keywords: [] },
@@ -882,15 +882,15 @@ test('#735: 보드에서 카드 A를 열고 카드 B로 바꾼 뒤 꼬리표를 
   ];
   const h = tagLineHarness({ screen: 'board', moments });
   try {
-    assert.ok(h.host, '꼬리표 줄이 상세에 붙는다');
+    assert.ok(h.host, '태그 줄이 상세에 붙는다');
     // 처음 열린 순간(m1)에서 줄이 만들어진다 — 옛 결함에서는 이 id가 저장 끝까지 갔다.
     h.openMoment('mB');
     h.clickChip('노래:Supernova');
     assert.deepEqual(h.sent.map((s) => s.msg), [
       { type: 'lt41-tags', treeId: 't1', momentId: 'mB', keywords: ['노래:Supernova'] }
     ], '저장 요청은 카드 B(mB)로 한 번만 간다');
-    assert.deepEqual(h.LT41.tree.moments[0].keywords, [], '첫 순간(m1)의 꼬리표는 그대로다');
-    assert.deepEqual(h.LT41.tree.moments[1].keywords, [], '카드 A(mA)의 꼬리표는 그대로다');
+    assert.deepEqual(h.LT41.tree.moments[0].keywords, [], '첫 순간(m1)의 태그는 그대로다');
+    assert.deepEqual(h.LT41.tree.moments[1].keywords, [], '카드 A(mA)의 태그는 그대로다');
   } finally { h.restore(); }
 });
 
@@ -917,7 +917,7 @@ test('#735: 책·지도 화면도 같은 모양이다 — 바꾼 순간에만 �
     ];
     const h = tagLineHarness({ screen, moments });
     try {
-      assert.ok(h.host, screen + ': 꼬리표 줄이 상세에 붙는다');
+      assert.ok(h.host, screen + ': 태그 줄이 상세에 붙는다');
       h.openMoment('mA');
       h.clickChip('무대:뮤직뱅크');
       assert.deepEqual(h.sent.map((s) => s.msg), [
@@ -928,7 +928,7 @@ test('#735: 책·지도 화면도 같은 모양이다 — 바꾼 순간에만 �
   }
 });
 
-test('#739: 거둔 꼬리표 줄(destroy)은 눌러도 저장하지 않는다 — 쉬운 추가 연속 담기의 옛 줄이 하는 일이다', () => {
+test('#739: 거둔 태그 줄(destroy)은 눌러도 저장하지 않는다 — 쉬운 추가 연속 담기의 옛 줄이 하는 일이다', () => {
   const host = fakeEl({ querySelector: () => null, replaceChildren() {}, hidden: false });
   const commits = [];
   const line = renderTagLine({
@@ -950,22 +950,22 @@ test('#739: 거둔 꼬리표 줄(destroy)은 눌러도 저장하지 않는다 �
 const visibleTextOf = (html) => String(html).replace(/<[^>]*>/g, ' ');
 const wordCount = (html, word) => visibleTextOf(html).split(word).length - 1;
 
-test('꼬리표 줄: 빈 상태에서는 라벨을 숨기고 빈 문구만 — 꼬리표 낱말이 줄 안에 한 번', () => {
+test('태그 줄: 빈 상태에서는 라벨을 숨기고 빈 문구만 — 태그 낱말이 줄 안에 한 번', () => {
   // 쉬운 추가 직후(칩이 아직 없는 빈 상태): 예전에는 '꼬리표  아직 꼬리표가 없어요'로 두 번 보였다.
   const host = fakeEl();
   renderTagLine({ host, doc: {}, moment: { id: 'm1', title: '', keywords: [] }, knownTags: [], writable: true });
   assert.ok(host.innerHTML.includes('lt-tagline-empty'), '빈 문구가 보인다');
   assert.ok(!host.innerHTML.includes('lt-tagline-name'), '빈 상태에서는 라벨을 숨긴다');
-  assert.equal(wordCount(host.innerHTML, '꼬리표'), 1, '보이는 글자에 꼬리표는 한 번');
-  assert.ok(host.innerHTML.includes('아직 꼬리표가 없어요'));
+  assert.equal(wordCount(host.innerHTML, '태그'), 1, '보이는 글자에 태그는 한 번');
+  assert.ok(host.innerHTML.includes('아직 태그가 없어요'));
 });
 
-test('꼬리표 줄: 칩이 보일 때는 라벨이 한 번 있고 빈 문구는 없다', () => {
+test('태그 줄: 칩이 보일 때는 라벨이 한 번 있고 빈 문구는 없다', () => {
   const host = fakeEl();
   renderTagLine({ host, doc: {}, moment: { id: 'm2', title: '', keywords: ['여행'] }, knownTags: [], writable: true });
   assert.ok(host.innerHTML.includes('lt-tagline-chips'), '확정 칩이 보인다');
   assert.ok(!host.innerHTML.includes('lt-tagline-empty'), '칩이 있으면 빈 문구를 내지 않는다');
-  assert.equal(wordCount(host.innerHTML, '꼬리표'), 1, '보이는 글자에 꼬리표는 한 번');
+  assert.equal(wordCount(host.innerHTML, '태그'), 1, '보이는 글자에 태그는 한 번');
 });
 
 // ── 하은 2회차(261116) ④: 꼬리표 줄의 거짓 성공을 없앤다 ─────────────────────────────────
@@ -1082,17 +1082,17 @@ test('#37: 확정 칩을 다시 눌러 빼면 되돌리기 알림을 보여 주�
   // 확정 칩을 다시 누른다(빼기) — 저장은 된다.
   host.dispatch('click', { target: { closest: (sel) => sel === '[data-tag-raw]' ? { dataset: { tagRaw: '가수:윤슬' } } : null } });
   assert.deepEqual(commits, [{ keywords: [], momentId: 'm1' }], '빼기도 저장된다');
-  assert.ok(String(host.innerHTML).includes('꼬리표를 뺐어요'), '조용히 지우지 않고 알린다');
+  assert.ok(String(host.innerHTML).includes('태그를 뺐어요'), '조용히 지우지 않고 알린다');
   assert.ok(String(host.innerHTML).includes('되돌리기'), '되돌리기 길을 함께 보인다');
   // 되돌리기를 누른다 — 다시 붙여 저장한다.
   host.dispatch('click', { target: { closest: (sel) => sel === '.lt-tagline-undo-btn' ? { dataset: {} } : null } });
   assert.deepEqual(commits[1], { keywords: ['가수:윤슬'], momentId: 'm1' }, '되돌리기로 다시 붙여 저장한다');
-  assert.equal(String(host.innerHTML).includes('꼬리표를 뺐어요'), false, '되돌렸으면 알림을 거둔다');
+  assert.equal(String(host.innerHTML).includes('태그를 뺐어요'), false, '되돌렸으면 알림을 거둔다');
   // 붙이기(되돌리기가 아닌 길)로는 알림을 다시 띄우지 않는다.
   host.dispatch('click', { target: { closest: (sel) => sel === '[data-tag-raw]' ? { dataset: { tagRaw: '가수:윤슬' } } : null } });
   assert.deepEqual(commits[2], { keywords: [], momentId: 'm1' });
   await new Promise((ok) => setTimeout(ok, 60));
-  assert.equal(String(host.innerHTML).includes('꼬리표를 뺐어요'), false, '5초(시험에선 30ms)가 지나면 알림은 스스로 거둔다');
+  assert.equal(String(host.innerHTML).includes('태그를 뺐어요'), false, '5초(시험에선 30ms)가 지나면 알림은 스스로 거둔다');
 });
 
 // #37: 다른 순간으로 바뀌면(update) 방금 뺐다는 알림은 그 순간의 이야기라 거둔다.
@@ -1108,9 +1108,9 @@ test('#37: 순간을 바꾸면 되돌리기 알림을 거둔다', () => {
     onCommit: (keywords, momentId) => commits.push({ keywords, momentId }),
   });
   host.dispatch('click', { target: { closest: (sel) => sel === '[data-tag-raw]' ? { dataset: { tagRaw: '가수:윤슬' } } : null } });
-  assert.ok(String(host.innerHTML).includes('꼬리표를 뺐어요'));
+  assert.ok(String(host.innerHTML).includes('태그를 뺐어요'));
   line.update({ id: 'm2', title: '다음 순간', keywords: [] });
-  assert.equal(String(host.innerHTML).includes('꼬리표를 뺐어요'), false, '다른 순간의 알림을 가져 가지 않는다');
+  assert.equal(String(host.innerHTML).includes('태그를 뺐어요'), false, '다른 순간의 알림을 가져 가지 않는다');
   assert.equal(line.momentId, 'm2');
 });
 

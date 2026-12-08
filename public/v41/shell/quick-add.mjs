@@ -200,9 +200,9 @@ export function createQuickAdd(deps) {
         if (trees && !tree) return tagSaveFailure({ ok: false, error: '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.' });
         const saved = deps.saveTags({ treeId: (tree || trees?.find((t) => t.id === result.treeId))?.id || result.treeId, momentId, keywords });
         if (saved?.ok === false) {
-          return tagSaveFailure({ ...saved, error: saved.error === 'readonly' ? '지금은 꼬리표를 바꿀 수 없어요.'
+          return tagSaveFailure({ ...saved, error: saved.error === 'readonly' ? '지금은 태그를 바꿀 수 없어요.'
             : saved.error === 'notfound' ? '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.'
-            : '꼬리표를 저장하지 못했어요. 다시 시도해 주세요.' });
+            : '태그를 저장하지 못했어요. 다시 시도해 주세요.' });
         }
         lightSavedNotice(result);
         return saved;
@@ -212,7 +212,7 @@ export function createQuickAdd(deps) {
     // 하은 2회차 손질 ②(261116): 꼬리표 저장이 실패하면 '✓ 담았어요' 안내가 성공을 말하면 안 된다 —
     // 창 안 안내·떠 있는 안내 두 모양 다 실패를 말한다.
     function tagSaveFailure(saved) {
-      const text = '꼬리표를 붙이지 못했어요';
+      const text = '태그를 붙이지 못했어요';
       if ($('write-panel').open) {
         const notice = $('quick-notice');
         if (notice) { notice.textContent = text; notice.hidden = false; }

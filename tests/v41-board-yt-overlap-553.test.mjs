@@ -455,10 +455,10 @@ test('#1273 2번 화면: 크게 보기에 영어 라벨과 빈 한마디 줄이 
     await frame.waitForSelector('.lt-lightbox', { timeout: 5000 });
     const text = await frame.locator('.lt-lightbox').innerText();
     assert.match(text, /1 \/ 1/);
-    assert.match(text, /꼬리표: #가수:BTS/);
+    assert.match(text, /태그: #가수:BTS/);
     await frame.evaluate(() => LTMedia.openLightbox('', '시험', null, {head:'사진', source:'내 기록', url:'https://example.test/v', keywords:['가수:BTS'], memo:'좋아요'}));
     const full = await frame.locator('.lt-lightbox-meta').innerText();
-    for (const value of ['출처: 내 기록','주소: https://example.test/v','꼬리표: #가수:BTS','마음 한마디: 좋아요']) assert.ok(full.includes(value), value);
+    for (const value of ['출처: 내 기록','주소: https://example.test/v','태그: #가수:BTS','마음 한마디: 좋아요']) assert.ok(full.includes(value), value);
     await frame.evaluate(() => LTMedia.openLightbox('', '시험', null, {head:'사진', source:'', url:'', keywords:[], memo:''}));
     assert.equal(await frame.locator('.lt-lightbox-meta').innerText(), '사진');
     assert.doesNotMatch(text, /PROVENANCE|VIEWER|Keywords:|URL:|Source:|Note:/, `영어 라벨 없음: ${text}`);
