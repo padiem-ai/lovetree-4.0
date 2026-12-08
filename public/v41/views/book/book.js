@@ -202,6 +202,12 @@ function fitPageMedia(el){
  if(!frames.length)return;
  frames.forEach(f=>{f.style.height='';delete f.dataset.ltFit}); // 지난 번에 줄인 높이를 지우고 자연 크기에서 다시 잰다
  let excess=el.scrollHeight-el.clientHeight;
+ /* #2348: 이야기 끝 표시를 감춘 상태로 넘침을 재고 줄이는 동안에도 감춘 채로 둔다. */
+ const storyEnd2348=el.querySelector('.story-end');
+ const storyDisplay2348=storyEnd2348?storyEnd2348.style.display:'';
+ if(storyEnd2348)storyEnd2348.style.display='none';
+ try{
+ excess=el.scrollHeight-el.clientHeight;
  if(excess<=4)return;
  for(const f of frames){
   if(excess<=4)break;
@@ -211,8 +217,17 @@ function fitPageMedia(el){
   f.style.height=next+'px';f.dataset.ltFit='min';
   excess=el.scrollHeight-el.clientHeight;
  }
+ }finally{
+  if(storyEnd2348)storyEnd2348.style.display=storyDisplay2348;
+ }
 }
-function markOverflowPages(root){const els=(root||document).querySelectorAll('.page-content,.mobile-content');let mobileOverflows=false;els.forEach(el=>{if(!el.classList.contains('mobile-content'))fitPageMedia(el);const over=el.scrollHeight-el.clientHeight>4;el.classList.toggle('lt-overflow',over);if(over&&el.classList.contains('mobile-content')&&el.closest('#mobilePage'))mobileOverflows=true});bookWrap.classList.toggle('lt-page-scroll',mobileOverflows);window.__TRACK59__?.overflowRejudge?.observe(els)}
+function pageOverflowsExcludingStoryEnd(el){
+ /* #2348: 이야기 끝 표시는 페이지 아래 여백에 들어가므로 넘침으로 보지 않는다. */
+ const se=el.classList.contains('page-content')?el.querySelector('.story-end'):null;
+ if(!se)return el.scrollHeight-el.clientHeight>4;
+ const d=se.style.display;se.style.display='none';const over=el.scrollHeight-el.clientHeight>4;se.style.display=d;return over;
+}
+function markOverflowPages(root){const els=(root||document).querySelectorAll('.page-content,.mobile-content');let mobileOverflows=false;els.forEach(el=>{if(!el.classList.contains('mobile-content'))fitPageMedia(el);const over=pageOverflowsExcludingStoryEnd(el);el.classList.toggle('lt-overflow',over);if(over&&el.classList.contains('mobile-content')&&el.closest('#mobilePage'))mobileOverflows=true});bookWrap.classList.toggle('lt-page-scroll',mobileOverflows);window.__TRACK59__?.overflowRejudge?.observe(els)}
 function connectionSummary(id){return LT59Model.connectionSummary(id,LTDEMO.moments,LTDEMO.edges)} function updateConnectionSummary(id){$('#whyMargin').innerHTML=`<span>연결 이유 · 실제 연결</span>${esc(connectionSummary(id))}`} function metadataFor(id){const at=stepIndex().get(id);if(at===undefined)return undefined;const step=pageSteps()[at];return {...SPREADS[step.spread][step.side],spread:step.spread,side:step.side}}function metaWhy(m){const c=customConnections.find(c=>c.targetMomentId===m.id);const source=LTDEMO.moments.find(x=>x.id===m.id);return c?.why||source?.whyNext||'다음 순간에 대한 설명이 없습니다.'}
 /* #537: 보기 모드(한 장/두 장)와 화면 모양(휴대폰/넓은 화면)은 따로 정한다 — 폰 폭에서만 휴대폰 모양이다.
    넘기는 단위도 모드를 따른다: 한 장은 순간 하나(1/26 … 26/26), 두 장은 펼침면 하나(1/13 … 13/13).
@@ -292,7 +307,7 @@ function hideLens(){overBook=false;$('#lens').classList.remove('active');$('#len
 /* #393 3: 넘김 동안 매 프레임 하는 일은 transform·opacity뿐이다. 아래 페이지 그림·clip-path·drop-shadow는
    prepareTurn에서 한 번 끝내고, 그림자·어둠·광은 미리 만든 층의 opacity로만 움직인다(innerHTML·filter·clip-path 재계산 없음). */
 /* #635 PR B: 책장 넘기기 힌트 상자(.turn-why)는 쪽 가운데 글 위에 떠 있다(390 감상에서 특히). 감상 화면에서는 아예 내지 않는다 — 내 트리는 넘기는 동안의 힌트로 그대로 둔다. */
-function setTurnProgress(p){if(!turn)return;p=Math.max(0,Math.min(1,p));turn.progress=p;const sh=$('#flipSheet'),dir=turn.dir;$('#turnWhy').classList.toggle('show',p>.16&&!LTDEMO.readOnly);bookWrap.classList.toggle('turning',p>.04);if(smoothTurn()){sh.style.opacity=(1-p).toFixed(3);return}const {deg,bend}=LT59Model.turnAngle(p,dir);sh.style.transform=`rotateY(${deg}deg) rotateZ(${dir==='next'?-bend:bend}deg)`;sh.classList.toggle('curl',p>.05&&p<.95);if(turn.frontFace)turn.frontFace.style.opacity=(1-p*.92).toFixed(3);if(turn.backFace)turn.backFace.style.opacity=(.08+p*.92).toFixed(3);if(turn.shadowLayer)turn.shadowLayer.style.opacity=(.18+.5*Math.sin(Math.PI*p)).toFixed(3);if(turn.shadeLayer)turn.shadeLayer.style.opacity=p.toFixed(3);if(turn.sheenLayer)turn.sheenLayer.style.opacity=(1-p).toFixed(3)}
+function setTurnProgress(p){if(!turn)return;p=Math.max(0,Math.min(1,p));turn.progress=p;const sh=$('#flipSheet'),dir=turn.dir;$('#turnWhy').classList.toggle('show',p>.16&&!LTDEMO.readOnly);if(turn.target>=pageCount()-1)$('#turnWhy').classList.remove('show');/*#2348 마지막 위치로 넘기는 동안에는 안내를 띄우지 않는다*/bookWrap.classList.toggle('turning',p>.04);if(smoothTurn()){sh.style.opacity=(1-p).toFixed(3);return}const {deg,bend}=LT59Model.turnAngle(p,dir);sh.style.transform=`rotateY(${deg}deg) rotateZ(${dir==='next'?-bend:bend}deg)`;sh.classList.toggle('curl',p>.05&&p<.95);if(turn.frontFace)turn.frontFace.style.opacity=(1-p*.92).toFixed(3);if(turn.backFace)turn.backFace.style.opacity=(.08+p*.92).toFixed(3);if(turn.shadowLayer)turn.shadowLayer.style.opacity=(.18+.5*Math.sin(Math.PI*p)).toFixed(3);if(turn.shadeLayer)turn.shadeLayer.style.opacity=p.toFixed(3);if(turn.sheenLayer)turn.sheenLayer.style.opacity=(1-p).toFixed(3)}
 /* #1468: 넘김 중(책 가장자리 끌기·넘기는 중·착지 그리기)인가 — prepareTurn이 막는 상태와 같다. */
 const midTurn=()=>machineState==='PAGE_DRAGGING'||machineState==='PAGE_COMMITTING'||machineState==='LANDING';
 function prepareTurn(dir,target=null,whyOverride=null){if(midTurn())return false;hideLens();const total=pageCount();const t=target??(dir==='next'?(single()?current+1:(SPREADS[current].nextOverride??current+1)):(single()?current-1:(SPREADS[current].prevOverride??current-1)));if(t<0||t>=total)return false;machineState='PAGE_DRAGGING';turn={dir,target:t,progress:0,startX:0,lastX:0,moved:false,drag:false};const sh=$('#flipSheet'),front=$('#flipFront'),back=$('#flipBack');sh.className=`flip-sheet active ${dir}${smoothTurn()?' reduced':''}`;sh.style.opacity='';const phone=phoneSession(),curPos=current,cur=SPREADS[spreadOfPos(curPos)],tar=SPREADS[spreadOfPos(t)],curM=single()?momentAtPos(curPos):null,tarM=single()?momentAtPos(t):null;

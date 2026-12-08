@@ -40,7 +40,15 @@ if (REQUIRE && !existsSync(path.join(ROOT, 'v41', 'home.html'))) skip = `빌드 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 function serve() {
   const server = createServer(async (req, res) => {
-    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    const clean = decodeURIComponent(url.pathname);
+    if (clean === '/story-end-host.html') {
+      const count = Math.max(1, Math.min(9, parseInt(url.searchParams.get('n') || '3', 10) || 3));
+      const owned = url.searchParams.get('mode') !== 'visit';
+      res.writeHead(200, { 'content-type': MIME['.html'] });
+      res.end(hostHTML(owned ? 'server' : 'share', owned, storyEndTree(count)));
+      return;
+    }
     if (EXTRA_ROUTES[clean]) { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(EXTRA_ROUTES[clean]); return; }
     for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
       if (path.relative(ROOT, file).startsWith('..')) continue;
@@ -81,6 +89,18 @@ const hostHTML = (source, owned, contentTree = tree) => `<!doctype html><html la
 <script>window.LT41={source:${JSON.stringify(source)},writable:${owned},owned:${owned},momentId:'m1',prefs:{},tree:${JSON.stringify(contentTree)},trees:[${JSON.stringify(contentTree)}]};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
 <iframe src="/v41/views/track59-sketchbook.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
+// #2348 시험 트리: 순간 수만 바꾸는 사슬(가짜 자료, 외부 요청 없음).
+function storyEndTree(count) {
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: 'm' + (i + 1), title: (i + 1) + '번째 순간', date: '2026-11-0' + (i + 1), emotion: '설렘',
+    note: (i + 1) + '번째 글', parentId: i === 0 ? null : 'm' + i, relation: '', url: '', mediaMetadata: null,
+    x: null, y: null, rot: 0, color: 'rose', keywords: [], privacy: 'public',
+    createdAt: '2026-11-28T00:00:00.000Z', links: []
+  }));
+  const edges = Array.from({ length: Math.max(0, count - 1) }, (_, i) => ({ id: 'e' + (i + 2), kind: 'parent', from: 'm' + (i + 1), to: 'm' + (i + 2), reason: '' }));
+  return { id: 't1', title: '시험 트리', subject: '시험 트리', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-11-28T00:00:00.000Z', updatedAt: '2026-11-28T00:00:00.000Z', moments, edges };
+}
+
 // 첫 화면 호스트: 로그아웃 상태(셸이 home.html을 iframe으로 여는 것과 같은 틀).
 const homeHostHTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>첫 화면 호스트</title></head><body data-member="out" data-record-source="file" data-tree-count="0">
 <script>window.LT41={source:'file',member:'out',treeCount:0,trees:[],prefs:{}};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
@@ -92,8 +112,8 @@ const shot = (page, name) => { mkdirSync(CAPTURE_DIR, { recursive: true }); retu
 // 시험 서버는 공유 응답과 같은 자료(트리·시작 순간·보기)를 방문 모양으로 감싸 준다.
 const asVisit = (body) => ({ ok: true, visit: { shareId: body.share.id, view: body.share.view || 'book', entryMomentId: body.share.entryMomentId, prefs: {}, ...(body.share.owner ? { owner: body.share.owner } : {}), aiTester: body.aiTester === true, omittedPrivateMedia: body.omittedPrivateMedia || 0 }, tree: body.tree, shelf: [] });
 
-async function openBook(browser, url, { width = 1440, height = 900, theme = 'night', route = null } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+async function openBook(browser, url, { width = 1440, height = 900, theme = 'night', route = null, mobile = false, motion = 'reduce' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion: motion });
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (route) await context.route('**://i.ytimg.com/**', route);
   const problems = [];
@@ -1815,5 +1835,129 @@ test('#2162 손님 책 긴 제목 두 줄과 펼치기 (1440·390, 밤·정원)'
   } finally {
     delete EXTRA_ROUTES[fixturePath];
     await closeAll(() => browser?.close(), () => closeServer(server));
+  }
+});
+
+// #2348: 마지막 위치에만 이야기 끝 표시가 하나 보이고, 처음으로 단추로 첫 펼침면에 간다.
+test('#2348 화면: 마지막 위치에만 이야기 끝 표시가 하나 보인다', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 화면 시험 건너뜀이 실패다 — ${skip}`);
+  const storyEndProbe = (frame) => frame.evaluate(() => {
+    const seen = (el) => {
+      if (!el || el.closest('#lens,#mobileLensStage,.flip-sheet')) return false;
+      for (let node = el; node; node = node.parentElement) {
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    };
+    const info = (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+    const ends = [...document.querySelectorAll('.story-end')].filter(seen).map((el) => ({ ...info(el), text: (el.textContent || '').replace(/\s+/g, ' ').trim(), inRight: !!el.closest('#rightPage'), inMobile: !!el.closest('#mobileContent'), insideMoment: !!el.closest('[data-moment]') }));
+    const firstButtons = [...document.querySelectorAll('[data-story-end-first]')].filter(seen).map((el) => ({ ...info(el), text: (el.textContent || '').trim(), aria: el.getAttribute('aria-label') || '', tabIndex: el.tabIndex }));
+    const cards = [...document.querySelectorAll('[data-moment]')].filter(seen).map(info);
+    let overlaps = 0;
+    for (const end of ends) for (const card of cards) {
+      const ox = Math.min(end.right, card.right) - Math.max(end.left, card.left);
+      const oy = Math.min(end.bottom, card.bottom) - Math.max(end.top, card.top);
+      if (ox > 0 && oy > 0) overlaps++;
+    }
+    return { ends, firstButtons, overlaps, nextPageVisible: [...document.querySelectorAll('.next-page')].filter(seen).length, nextMomentVisible: [...document.querySelectorAll('[data-next-moment]')].filter(seen).length, state: window.__TRACK59__ ? window.__TRACK59__.getState() : null };
+  });
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const n of [1, 2, 3, 4, 5]) for (const [width, height, mobile] of [[390, 844, true], [1440, 900, false]]) for (const theme of ['night', 'garden']) for (const mode of ['own', 'visit']) {
+      const key = `${n}개·${width}·${theme}·${mode}`;
+      const { context, page, frame, problems } = await openBook(browser, `${base}/story-end-host.html?n=${n}&mode=${mode}`, { width, height, theme, mobile, route: (r) => r.abort() });
+      try {
+        const firstProbe = await storyEndProbe(frame);
+        assert.ok(firstProbe.state, `${key}: 책 상태를 읽지 못함`);
+        assert.equal(firstProbe.ends.length, firstProbe.state.total === 1 ? 1 : 0, `${key}: 첫 위치 이야기 끝 개수 ${JSON.stringify(firstProbe.ends)}`);
+        for (let step = 0; step < 12; step++) {
+          const next = frame.locator('#nextBtn');
+          if (await next.isDisabled()) break;
+          await next.click();
+          await frame.waitForTimeout(350);
+        }
+        const atLast = await storyEndProbe(frame);
+        assert.equal(atLast.state.page, atLast.state.total - 1, `${key}: 마지막 위치가 아님 ${JSON.stringify(atLast.state)}`);
+        assert.equal(atLast.ends.length, 1, `${key}: 이야기 끝이 하나여야 함 ${JSON.stringify(atLast.ends)}`);
+        assert.ok(atLast.ends[0].text.includes('이야기 끝'), `${key}: 이야기 끝 글자 ${atLast.ends[0].text}`);
+        if (width === 1440 && n % 2 === 1) assert.equal(atLast.ends[0].inRight, true, `${key}: 홀수 두 장은 오른쪽 쪽에 둔다`);
+        if (width === 390) assert.equal(atLast.ends[0].inMobile, true, `${key}: 한 장은 휴대폰 쪽에 둔다`);
+        assert.equal(atLast.ends[0].insideMoment, false, `${key}: 순간 카드 안에 두지 않는다`);
+        assert.equal(atLast.overlaps, 0, `${key}: 순간 카드와 겹침 ${atLast.overlaps}건`);
+        if (mode === 'own' && n % 2 === 1) {
+          assert.equal(atLast.nextPageVisible, 1, `${key}: 내 책 홀수의 다음 순간 추가 칸`);
+          assert.equal(atLast.nextMomentVisible, 1, `${key}: 내 책 홀수의 다음 순간 추가 단추`);
+        }
+        if (mode === 'visit') {
+          assert.equal(atLast.nextPageVisible, 0, `${key}: 방문에는 다음 안내 칸이 없음`);
+          assert.equal(atLast.nextMomentVisible, 0, `${key}: 방문에는 다음 순간 추가 단추가 없음`);
+        }
+        assert.equal(atLast.firstButtons.length, 1, `${key}: 처음으로 단추가 하나여야 함`);
+        const firstButton = atLast.firstButtons[0];
+        assert.equal(firstButton.text, '처음으로', `${key}: 처음으로 글자`);
+        assert.equal(firstButton.aria, '처음으로', `${key}: 처음으로 낭독 이름`);
+        assert.ok(firstButton.tabIndex >= 0, `${key}: 처음으로 단추에 키보드로 닿음`);
+        assert.ok(firstButton.w >= 44 && firstButton.h >= 44, `${key}: 처음으로 누름 영역 ${Math.round(firstButton.w)}x${Math.round(firstButton.h)}`);
+        const contrast = await measureContrast(page, frame, '.story-end-text');
+        assert.ok(contrast, `${key}: 대비를 재지 못함`);
+        assert.ok(contrast.ratio >= 4.5, `${key}: 대비 ${contrast.ratio}:1 (${contrast.color} on ${contrast.bg})`);
+        await frame.locator('[data-story-end-first]').first().press('Enter');
+        await frame.waitForFunction(() => window.__TRACK59__.getState().page === 0, null, { timeout: 5000 });
+        const afterFirst = await storyEndProbe(frame);
+        assert.equal(afterFirst.state.page, 0, `${key}: 처음으로를 누르면 첫 펼침면`);
+        assert.equal(afterFirst.ends.length, atLast.state.total === 1 ? 1 : 0, `${key}: 첫 위치 이야기 끝 개수(누른 뒤)`);
+        assert.deepEqual(problems, [], `${key}: 화면 오류 ${problems.join(' | ')}`);
+      } finally { await context.close(); }
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+test('#2348 화면: 마지막 넘김에서는 책장 넘기기 안내가 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 화면 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, mobile, n] of [[390, 844, true, 3], [1440, 900, false, 5]]) {
+      const { context, frame, problems } = await openBook(browser, `${base}/story-end-host.html?n=${n}&mode=own`, { width, height, theme: 'night', mobile, motion: 'no-preference', route: (r) => r.abort() });
+      try {
+        for (let step = 0; step < 12; step++) {
+          const st = await frame.evaluate(() => window.__TRACK59__.getState());
+          if (st.page >= st.total - 1) break;
+          const isFinal = st.page === st.total - 2;
+          await frame.evaluate(() => {
+            const el = document.querySelector('#turnWhy');
+            window.__turnSeen2348 = false;
+            window.__turnObs2348 = new MutationObserver(() => { if (el.classList.contains('show')) window.__turnSeen2348 = true; });
+            window.__turnObs2348.observe(el, { attributes: true, attributeFilter: ['class'] });
+            window.__turnTimer2348 = setInterval(() => { if (el.classList.contains('show')) window.__turnSeen2348 = true; }, 5);
+          });
+          await frame.locator('#nextBtn').click();
+          await frame.waitForTimeout(700);
+          const seen = await frame.evaluate(() => {
+            const v = !!window.__turnSeen2348;
+            if (window.__turnObs2348) window.__turnObs2348.disconnect();
+            if (window.__turnTimer2348) clearInterval(window.__turnTimer2348);
+            return v;
+          });
+          assert.equal(seen, !isFinal, `${width}: ${isFinal ? '마지막' : '다른'} 넘김의 책장 넘기기 안내`);
+        }
+        const endState = await frame.evaluate(() => window.__TRACK59__.getState());
+        assert.equal(endState.page, endState.total - 1, `${width}: 마지막 위치까지 넘기지 못함`);
+        assert.deepEqual(problems, [], `${width}: 화면 오류 ${problems.join(' | ')}`);
+      } finally { await context.close(); }
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
   }
 });
