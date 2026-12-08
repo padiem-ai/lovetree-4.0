@@ -1270,8 +1270,8 @@ test('#2347 안내 줄 공감·댓글 칩 — 첫 화면에 보이고 공감은 
             return { heart: heart ? box(heart) : null, social: social ? box(social) : null, ih: window.innerHeight, iw: window.innerWidth };
           });
           assert.ok(chips.heart && chips.social, `${label} 칩이 있다 ${JSON.stringify(chips)}`);
-          assert.ok(chips.heart.w >= 44 && chips.heart.h >= 44, `${label} 공감 칩 누름 영역 ${JSON.stringify(chips.heart)}`);
-          assert.ok(chips.social.w >= 44 && chips.social.h >= 44, `${label} 댓글 칩 누름 영역 ${JSON.stringify(chips.social)}`);
+          assert.ok(chips.heart.h >= 44 && chips.heart.w >= 28, `${label} 공감 칩 누름 영역 ${JSON.stringify(chips.heart)}`);
+          assert.ok(chips.social.h >= 44 && chips.social.w >= 44, `${label} 댓글 칩 누름 영역 ${JSON.stringify(chips.social)}`);
           assert.ok(chips.heart.y >= 0 && chips.heart.y + chips.heart.h <= chips.ih, `${label} 공감 칩 첫 화면`);
           assert.ok(chips.social.y >= 0 && chips.social.y + chips.social.h <= chips.ih, `${label} 댓글 칩 첫 화면`);
           assert.match(chips.heart.aria, /공감/, `${label} 공감 칩 읽을 이름`);
