@@ -150,6 +150,7 @@ html[data-v41-screen=book] button.story-end-first:focus-visible{outline:2px soli
 html[data-v41-screen=book] .next-page .story-end{margin-top:0;padding-top:0}
 html[data-v41-screen=book] .story-end-page{position:absolute;inset:0 0 56px;display:flex;align-items:center;justify-content:center;padding:24px 18px;box-sizing:border-box}
 html[data-v41-screen=book] .story-end-page .story-end{margin-top:0}
+html[data-v41-screen=book] .story-end-bar{position:absolute;left:0;right:0;bottom:10px;margin-top:0}
 /* #393 5: 다른 트리 보기 — 마지막 장 아래쪽에 다른 트리 표지 2~3개. 다른 트리가 없으면 아예 그리지 않는다. */
 html[data-v41-screen=book] .other-trees{display:grid;gap:8px;margin-top:4px}
 html[data-v41-screen=book] .other-trees>b{font-family:var(--lt-reading);font-size:13px;color:var(--lt-muted)}

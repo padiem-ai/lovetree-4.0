@@ -138,13 +138,14 @@ function requestNextMoment(parentId){
  window.parent.postMessage({...nextMomentMessage(parentId)},location.origin);
 }
 /* #2348: 마지막 위치 표시. 새 쪽은 만들지 않고 지금 쪽 흐름이나 빈 오른쪽 쪽에 둔다. */
-function storyEndMarkup(){
- return '<div class="story-end"><span class="story-end-mark" aria-hidden="true"></span><span class="story-end-text">'+t(END_PAGE_COPY)+'</span><button type="button" class="story-end-first" data-story-end-first aria-label="'+t(END_PAGE_ACTION)+'">'+t(END_PAGE_ACTION)+'</button></div>';
+function storyEndMarkup(bar){
+ return '<div class="story-end'+(bar?' story-end-bar':'')+'"><span class="story-end-mark" aria-hidden="true"></span><span class="story-end-text">'+t(END_PAGE_COPY)+'</span><button type="button" class="story-end-first" data-story-end-first aria-label="'+t(END_PAGE_ACTION)+'">'+t(END_PAGE_ACTION)+'</button></div>';
 }
 function appendStoryEnd(host){
  if(!host)return;
  const flow=host.querySelector('.page-content')||host;
- flow.insertAdjacentHTML('beforeend',storyEndMarkup());
+ /* #2348: 두 장·넓은 한 장의 쪽에서는 아래 여백에 고정해 넘침 높이에 더하지 않고, 휴대폰 한 장에서는 흐름에 둔다. */
+ flow.insertAdjacentHTML('beforeend',storyEndMarkup(flow.classList.contains('page-content')));
  try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
 }
 /* 6. 상세 카드: 오른쪽 페이지가 비면 오른쪽 페이지에, 아니면 카드 옆 작은 패널로. */
