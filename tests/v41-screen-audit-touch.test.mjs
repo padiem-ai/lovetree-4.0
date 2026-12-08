@@ -170,7 +170,8 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
           await tapExtendedTarget(page,'cinemaBtn','below',label+' cinema lower 4px touch');
         }
         // #2164: 390 보드는 이어 보기와 더 보기 사이 8px를 지키려고 안쪽만 -4px로 둔다.
-        const touchExt=width<=520?{top:'-6px',bottom:'-6px',left:'-6px',right:'-4px'}:{top:'-4px',bottom:'-4px',left:'-4px',right:'-4px'};
+        // #2362: 위·아래는 도구 줄 공통 누름 여백(-9px)과 맞춘다.
+        const touchExt=width<=520?{top:'-6px',bottom:'-6px',left:'-6px',right:'-4px'}:{top:'-9px',bottom:'-9px',left:'-4px',right:'-4px'};
         assert.equal(board.cinema.pseudoTop,touchExt.top,label+' cinema upper extension');
         assert.equal(board.cinema.pseudoBottom,touchExt.bottom,label+' cinema lower extension');
         assert.equal(board.cinema.pseudoLeft,touchExt.left,label+' cinema left extension');
