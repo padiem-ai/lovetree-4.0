@@ -2,7 +2,7 @@
 // 판정·문구·추적은 ../quick-intake.mjs의 순수 함수가 맡는다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url, mediaMetadata?}))을 그대로 부른다 — 화면은 이름만 쓴다.
 import {
-  QUICK_INVALID_ERROR, QUICK_SAVED_TEXT, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, extractDropUrl, parseQuickUrl,
+  QUICK_INVALID_ERROR, QUICK_SAVED_TEXT, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, SHARE_NOT_FOUND_NOTICE, extractDropUrl, parseQuickUrl,
 } from '../quick-add.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {
@@ -130,7 +130,17 @@ export function createQuickIntake(deps) {
 
   function flush() {
     const pending = slot.read();
-    if (!pending?.url) return;
+    if (!pending?.url) {
+      // #788: 주소 없는 공유 — 세션이 확정되면 빈 창과 안내를 연다. 확정 전이면 자리를 지킨다.
+      if (slot.readShareNotFound?.()) {
+        const snap = deps.getMember?.()?.snapshot?.();
+        if (snap?.owned === true && deps.getSource?.() === 'server') {
+          slot.clear();
+          if (deps.openQuickWithUrl) deps.openQuickWithUrl('', { shareNotFound: true });
+        }
+      }
+      return;
+    }
     if (deps.getSource?.() === 'share') { slot.clear(); return; }
     intakeSave(pending.url, 'share');
   }
@@ -142,8 +152,15 @@ export function createQuickIntake(deps) {
     stripParam(found);                              // 한 번만 통하는 값 — 먼저 지운다
     if (intakeValueProblem(found.url, found.text, found.title)) { notify(QUICK_INVALID_ERROR); return; }   // #788: 긴 값·스크립트 섞인 값은 통째로 막는다
     const candidate = resolveIntakeCandidate(found);
-    if (!candidate) {                               // 세 값이 다 비었으면 소비만, 나머지는 안 쓸 주소다
-      if ([found.url, found.text, found.title].some((value) => value !== '')) notify(QUICK_INVALID_ERROR);
+    if (!candidate) {                               // 주소가 없으면 빈 담기 창을 열고 안내만 한다(쓰지 않는 값은 소비만)
+      if ([found.url, found.text, found.title].some((value) => value !== '')) {
+        // 세션이 확정되기 전에는 창을 열지 않고 안내만 남긴다 — 확정되면 flush가 같은 창을 연다.
+        const snap = deps.getMember?.()?.snapshot?.();
+        const ready = snap?.owned === true && deps.getSource?.() === 'server';
+        if (deps.openQuickWithUrl && ready) deps.openQuickWithUrl('', { shareNotFound: true });
+        else if (deps.openQuickWithUrl) slot.writeShareNotFound?.();
+        else notify(SHARE_NOT_FOUND_NOTICE);
+      }
       return;
     }
     const cls = classifyIntake(candidate, describe);

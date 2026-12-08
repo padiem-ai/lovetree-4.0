@@ -790,6 +790,25 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 #updates-panel{z-index:4}
 /* #972: 새 소식의 제목·공지·연혁·닫기를 다른 전체 창의 본문 폭에 맞춘다. */
 .updates-surface>.panel-heading,.updates-surface>.updates-list,.updates-surface>#eras,.updates-surface>.updates-foot{max-width:960px;margin-left:auto;margin-right:auto}
+/* #611 B: 버전 카드 목록·페이지·버전 화면 내비게이션 — 기존 카드 토큰만 쓴다. */
+.updates-version-cards{display:grid;gap:10px}
+.updates-version-card{display:grid;gap:6px;width:100%;min-height:44px;padding:14px 16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass);color:var(--lt-pearl);text-align:left;cursor:pointer;font:inherit}
+.updates-version-card:hover,.updates-version-card:focus-visible{border-color:var(--lt-gold-line)}
+.updates-version-card-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.updates-version-card-head strong{font-size:19px}
+.updates-version-card-head span{font-size:13px;color:var(--lt-muted)}
+.updates-version-card-line{font-size:14px;line-height:1.6;color:var(--lt-pearl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.updates-version-card-counts{font-size:13px;color:var(--lt-muted)}
+.updates-pages{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;flex-wrap:wrap}
+.updates-page-btn{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:14px;cursor:pointer}
+.updates-page-cur{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:14px;font-weight:700}
+.updates-page-off{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--lt-muted);font-size:14px}
+.updates-version-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.updates-version-nav-top{margin-top:0;margin-bottom:12px}
+.updates-back-btn,.updates-nav-btn,.updates-more-btn{min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-gold);font-size:14px;font-weight:600;cursor:pointer}
+.updates-nav-btn{border-color:var(--lt-line);color:var(--lt-pearl)}
+.updates-nav-off{min-height:44px;display:inline-flex;align-items:center;color:var(--lt-muted);font-size:14px}
+.updates-more-btn{border-color:var(--lt-line);color:var(--lt-pearl)}
 .updates-version{border:1px solid var(--lt-line);border-radius:var(--lt-r-card);padding:16px;background:var(--lt-glass)}
 .updates-version[data-active="true"]{border-color:var(--lt-gold-line)}
 .updates-version-title{font-size:19px;margin:0}

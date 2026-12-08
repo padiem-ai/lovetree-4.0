@@ -134,6 +134,8 @@ export function dropRoute({ source = 'example', owned = false, writable = false,
 // #788 미리보기 체험: 서버가 없는 미리보기에서만 공유 주소를 창에 채워 보여준다.
 // 운영 주소(lovetree.padiem.net)에서는 절대 켜지지 않는다.
 export const SHARE_DEMO_NOTICE = '체험 — 실제 담기는 로그인 뒤';
+// #788: 공유 값에서 영상 주소를 찾지 못했을 때 담기 화면에 띄우는 안내(기존 안내 줄 모양을 쓴다).
+export const SHARE_NOT_FOUND_NOTICE = '공유된 내용에서 영상 주소를 찾지 못했어요';
 export const SHARE_DEMO_SUBMIT_NOTICE = '체험에서는 담기지 않아요. 로그인한 뒤 다시 시도해 주세요.';
 export function isShareDemoHost(hostname = '') {
   const host = String(hostname ?? '').toLowerCase();

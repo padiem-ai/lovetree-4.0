@@ -80,26 +80,109 @@ import { escapeHtml as esc } from './html-escape.mjs'; // A-15: 글자 막기 �
 /** 노트 목록을 쉬운 말 한 줄씩으로 그리는 조각. 버전·날짜·새로워진 것·고친 것·아직 준비 중 그대로만 쓴다.
  *  2026-11-17 대표 결정: AI 명예회원 출처는 항목 끝 이름표(하트 + '○○ 님', 13px)로만 붙이고,
  *  같은 긴 문장을 항목마다 되풀이하지 않는다. 창 맨 아래에는 출처별 개수를 한 줄로 모은다. */
-export function renderUpdates(updates, activeVersion = '') {
-  const entries = (Array.isArray(updates) ? updates : [])
+export const UPDATES_PAGE_SIZE = 5;
+export const UPDATES_GROUP_LIMIT = 6;
+
+function sortedEntries(updates) {
+  return (Array.isArray(updates) ? updates : [])
     .filter(entry => validVersion(entry?.version))
     .slice()
     .sort((a, b) => compareVersions(b.version, a.version));
-  if (!entries.length) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
-  const tag = item => {
-    const label = sourceLabel(item);
-    if (!label) return '';
-    if (item.source !== 'ai_tester') return `<small class="updates-source-user">${esc(label)}</small>`;
-    const who = String(item.tester ?? '').trim();
-    const aria = who ? `${who} 님이 알려 준 것` : 'AI 명예회원이 알려 준 것';
-    return `<span class="updates-source" aria-label="${esc(aria)}"><span class="updates-heart" aria-hidden="true">♥</span><strong>${esc(label)}</strong></span>`;
+}
+
+function itemTag(item) {
+  const label = sourceLabel(item);
+  if (!label) return '';
+  if (item.source !== 'ai_tester') return `<small class="updates-source-user">${esc(label)}</small>`;
+  const who = String(item.tester ?? '').trim();
+  const aria = who ? `${who} 님이 알려 준 것` : 'AI 명예회원이 알려 준 것';
+  return `<span class="updates-source" aria-label="${esc(aria)}"><span class="updates-heart" aria-hidden="true">♥</span><strong>${esc(label)}</strong></span>`;
+}
+
+function countsOf(entry) {
+  const items = Array.isArray(entry?.items) ? entry.items : [];
+  return {
+    fresh: items.filter(i => i?.kind === 'new').length,
+    fixes: items.filter(i => i?.kind === 'fix').length,
+    ai: items.filter(i => i?.source === 'ai_tester').length
   };
+}
+
+function firstLine(entry) {
+  const items = Array.isArray(entry?.items) ? entry.items : [];
+  const first = items.find(i => i?.text) || items[0];
+  return String(first?.text || '').trim();
+}
+
+/** 목록 페이지 조각: 버전 카드 5개씩, 페이지 번호로 넘긴다. */
+export function renderUpdatesList(updates, page = 1) {
+  const entries = sortedEntries(updates);
+  if (!entries.length) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
+  const totalPages = Math.max(1, Math.ceil(entries.length / UPDATES_PAGE_SIZE));
+  const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const slice = entries.slice((current - 1) * UPDATES_PAGE_SIZE, current * UPDATES_PAGE_SIZE);
+  const cards = slice.map(entry => {
+    const c = countsOf(entry);
+    return `<button type="button" class="updates-version-card" data-updates-version="${esc(entry.version)}">
+      <span class="updates-version-card-head"><strong>러브트리 ${esc(entry.version)}</strong><span>${esc(entry.date || '')}</span></span>
+      <span class="updates-version-card-line">${esc(firstLine(entry))}</span>
+      <span class="updates-version-card-counts">새로 생긴 것 ${c.fresh} · 고친 것 ${c.fixes} · AI 테스터가 찾아 준 것 ${c.ai}</span>
+    </button>`;
+  }).join('');
+  const nums = Array.from({length: totalPages}, (_, i) => i + 1)
+    .map(n => n === current
+      ? `<span class="updates-page-cur" aria-current="page">${n}</span>`
+      : `<button type="button" class="updates-page-btn" data-updates-page="${n}">${n}</button>`).join('');
+  const prevBtn = current > 1 ? `<button type="button" class="updates-page-btn" data-updates-page="${current - 1}">이전</button>` : '<span class="updates-page-off">이전</span>';
+  const nextBtn = current < totalPages ? `<button type="button" class="updates-page-btn" data-updates-page="${current + 1}">다음</button>` : '<span class="updates-page-off">다음</span>';
+  return `<div class="updates-version-cards">${cards}</div><nav class="updates-pages" aria-label="새 소식 페이지">${prevBtn}${nums}${nextBtn}</nav>`;
+}
+
+/** 버전 하나만 보이는 조각: kind·source 묶음, 6개 넘는 묶음은 접는다. */
+export function renderUpdatesVersion(updates, version, expanded = new Set()) {
+  const entries = sortedEntries(updates);
+  const entry = entries.find(e => e.version === version) || entries[0];
+  if (!entry) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
+  const idx = entries.indexOf(entry);
+  const prevEntry = entries[idx + 1] || null;
+  const nextEntry = entries[idx - 1] || null;
+  const group = (title, rows, key) => {
+    if (!rows.length) return '';
+    const open = expanded.has(key);
+    const shown = open ? rows : rows.slice(0, UPDATES_GROUP_LIMIT);
+    const lines = shown.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
+    const more = !open && rows.length > UPDATES_GROUP_LIMIT
+      ? `<button type="button" class="updates-more-btn" data-updates-expand="${esc(key)}">더 보기 (${rows.length - UPDATES_GROUP_LIMIT}개)</button>` : '';
+    return `<section class="updates-kind"><h3>${esc(title)}</h3><ul>${lines}</ul>${more}</section>`;
+  };
+  const items = Array.isArray(entry.items) ? entry.items : [];
+  const byKind = kind => items.filter(i => i?.kind === kind);
+  const bySource = items.filter(i => i?.source === 'ai_tester');
+  const groups = group('새로 생긴 것', byKind('new'), 'new')
+    + group('고친 것', byKind('fix'), 'fix')
+    + group('아직 준비 중', byKind('soon'), 'soon')
+    + group('AI 테스터가 찾아 준 것', bySource, 'ai');
+  const prevBtn = prevEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(prevEntry.version)}">이전 버전</button>` : '<span class="updates-nav-off">이전 버전</span>';
+  const nextBtn = nextEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(nextEntry.version)}">다음 버전</button>` : '<span class="updates-nav-off">다음 버전</span>';
+  const summary = sourceSummary(bySource);
+  return `<div class="updates-version-nav updates-version-nav-top">
+      <button type="button" class="updates-back-btn" data-updates-back="1">목록으로</button>
+    </div><section class="updates-version" data-updates-version="${esc(entry.version)}" data-active="true">
+      <h2 class="updates-version-title">러브트리 ${esc(entry.version)} <span>${esc(entry.date || '')}</span></h2>${groups}
+    </section>${summary ? `<p class="updates-source-summary">${esc(summary)}</p>` : ''}
+    <div class="updates-version-nav"><button type="button" class="updates-back-btn" data-updates-back="1">목록으로</button>${prevBtn}${nextBtn}</div>`;
+}
+
+/** 옛 모양(전부 한 페이지) — 기존 시험·호출을 위해 남긴다. */
+export function renderUpdates(updates, activeVersion = '') {
+  const entries = sortedEntries(updates);
+  if (!entries.length) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
   const sections = entries.map(entry => {
     const groups = [['new', '새로워진 것'], ['fix', '고친 것'], ['soon', '아직 준비 중']]
       .map(([kind, title]) => {
         const rows = (Array.isArray(entry.items) ? entry.items : []).filter(item => item?.kind === kind);
         if (!rows.length) return '';
-        const lines = rows.map(item => `<li>${esc(item.text)}${tag(item)}</li>`).join('');
+        const lines = rows.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
         return `<section class="updates-kind"><h3>${esc(title)}</h3><ul>${lines}</ul></section>`;
       }).join('');
     return `<section class="updates-version" data-updates-version="${esc(entry.version)}"${activeVersion === entry.version ? ' data-active="true"' : ''}>
@@ -233,34 +316,114 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     box.hidden = false;
   }
 
+  let currentPage = 1;
+  const expandedGroups = new Set();
+
+  function paintList(list) {
+    const host = $('updates-list');
+    if (host) host.innerHTML = renderUpdatesList(list, currentPage);
+  }
+  function paintVersion(list, version) {
+    const host = $('updates-list');
+    if (host) host.innerHTML = renderUpdatesVersion(list, version, expandedGroups);
+  }
+  function markCurrent(version, latest) {
+    const seenBefore = readSeen(store);
+    if (!seenBefore || compareVersions(version, seenBefore) > 0) markSeen(store, version);
+    const seen = readSeen(store);
+    const newer = !!latest && compareVersions(latest.version, seen || '') > 0;
+    if (typeof onDot === 'function') onDot(newer);
+    hideCard();
+  }
+
   async function openUpdates(version) {
     const list = await ensure();
     const latest = latestEntry(list);
     const explicit = validVersion(version);
-    const target = explicit ? version.trim() : (latest?.version || '');
-    const host = $('updates-list');
-    if (host) host.innerHTML = renderUpdates(list, target);
-    void openEras();
+    // 명시 버전이 없을 때: 안 본 최신 버전이 있으면 그 버전 화면을, 다 봤으면 목록을 연다.
+    // (호출부가 버전을 골라 열면 그 버전 화면을 연다.)
+    // 주소 버전(#updates/4.1.19)이 있으면 그 버전을 연다.
+    // 명시 버전·주소 버전이 없으면: 아직 안 본 최신 버전이 있으면 그 버전 화면을, 다 봤으면 목록을 연다.
+    let fromHash = '';
+    try {
+      const m = /#updates\/([\d.]+)/.exec(globalThis.location?.hash || '');
+      if (m && validVersion(m[1])) fromHash = m[1].trim();
+    } catch {}
+    const wanted = explicit ? version.trim() : fromHash;
+    const seen = readSeen(store);
+    const unseenLatest = latest && (!seen || compareVersions(latest.version, seen) > 0) ? latest.version : '';
+    if (wanted) {
+      expandedGroups.clear();
+      paintVersion(list, wanted);
+      if (typeof showPanel === 'function') showPanel('updates-panel');
+      else { const panel = $('updates-panel'); if (panel) openDialog(panel); }
+      if (validVersion(wanted)) markCurrent(wanted, latest);
+      void openEras();
+      return wanted;
+    }
+    if (unseenLatest) {
+      expandedGroups.clear();
+      paintVersion(list, unseenLatest);
+      if (typeof showPanel === 'function') showPanel('updates-panel');
+      else { const panel = $('updates-panel'); if (panel) openDialog(panel); }
+      markCurrent(unseenLatest, latest);
+      void openEras();
+      return unseenLatest;
+    }
+    currentPage = 1;
+    paintList(list);
     if (typeof showPanel === 'function') showPanel('updates-panel');
     else { const panel = $('updates-panel'); if (panel) openDialog(panel); }
-    if (target) {
-      // 이미 더 새로운 판까지 읽었으면 옛 소식을 열어도 읽음을 뒤로 돌리지 않는다(새 소식 점이 다시 켜지는 것을 막는다).
-      const seenBefore = readSeen(store);
-      if (!seenBefore || compareVersions(target, seenBefore) > 0) markSeen(store, target);
-      const seen = readSeen(store);
-      const newer = !!latest && compareVersions(latest.version, seen || '') > 0;
-      if (typeof onDot === 'function') onDot(newer);
-      hideCard();
-      // 새 소식 창 닫기(261116): 입구에서 그냥 열었으면 맨 위에서 연다 — 최신 버전은 어차피 목록 맨 위라
-      // 여기로 굳이 굴리면 머리줄(✕)이 창 위로 밀려나 #764의 '닫기가 안 보인다'가 됐다. 굴리는 것은
-      // 답변 알림처럼 특정 버전을 골라 열 때만 한다.
-      if (explicit) {
-        const section = globalThis.document?.querySelector?.(`[data-updates-version="${target}"]`);
-        if (section) section.scrollIntoView?.({ block: 'start' });
-      }
-    }
-    return target;
+    void openEras();
+    return '';
   }
+
+  function wireList() {
+    const host = $('updates-list');
+    if (!host || !host.dataset || host.dataset.wired === '1') return;
+    host.dataset.wired = '1';
+    host.addEventListener('click', async event => {
+      const card = event.target.closest?.('[data-updates-version]');
+      const pageBtn = event.target.closest?.('[data-updates-page]');
+      const backBtn = event.target.closest?.('[data-updates-back]');
+      const gotoBtn = event.target.closest?.('[data-updates-goto]');
+      const expandBtn = event.target.closest?.('[data-updates-expand]');
+      if (expandBtn) {
+        expandedGroups.add(expandBtn.dataset.updatesExpand);
+        const list = await ensure();
+        const current = host.querySelector('[data-updates-version]')?.dataset?.updatesVersion || latestEntry(list)?.version || '';
+        paintVersion(list, current);
+        return;
+      }
+      if (backBtn) {
+        const list = await ensure();
+        paintList(list);
+        return;
+      }
+      if (gotoBtn) {
+        const list = await ensure();
+        expandedGroups.clear();
+        paintVersion(list, gotoBtn.dataset.updatesGoto);
+        const latest = latestEntry(list);
+        markCurrent(gotoBtn.dataset.updatesGoto, latest);
+        return;
+      }
+      if (pageBtn) {
+        currentPage = Number(pageBtn.dataset.updatesPage) || 1;
+        const list = await ensure();
+        paintList(list);
+        return;
+      }
+      if (card) {
+        const list = await ensure();
+        expandedGroups.clear();
+        paintVersion(list, card.dataset.updatesVersion);
+        const latest = latestEntry(list);
+        markCurrent(card.dataset.updatesVersion, latest);
+      }
+    });
+  }
+  wireList();
 
   // '걸어온 길' 제목 줄은 접기/펴기 단추다 — 화면 읽기 프로그램에도 열림 상태를 알린다(aria-expanded).
   const erasBox = $('eras');
