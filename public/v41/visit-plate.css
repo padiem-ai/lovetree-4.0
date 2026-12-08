@@ -9,7 +9,7 @@ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-moments{grid-area:1/3;justify-self:end}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-moments{grid-area:1/3}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visit-exit{grid-area:1/5}
-body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-social{grid-area:1/2}
+body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-chips{grid-area:1/2}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-plate-words{grid-area:1/1;display:flex;align-items:center;gap:8px;min-width:0;white-space:normal;overflow:hidden}
 .lt-plate-words .lt-plate-cover{flex:0 0 28px;position:relative;display:grid;place-items:center;width:28px;height:38px;overflow:hidden;border-radius:3px 6px 6px 3px;background:var(--lt-visit-tint,var(--lt-cover-1));color:var(--lt-cover-ink);font:700 14px/1 var(--lt-ui)}
 .lt-plate-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -24,9 +24,9 @@ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.visitor-own
 @media(max-width:999px){body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.visitor-owner>.visitor-owner-note{flex-basis:100%}}
 @media(max-width:999px){body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.visitor-owner>.visitor-owner-link{flex-basis:auto}}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.visitor-owner{grid-area:1/2;justify-self:start}
-body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-social{grid-area:1/2;justify-self:end}
-body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-social{grid-area:1/4}
-body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-social{grid-area:1/3}
+body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-chips{grid-area:1/2;justify-self:end}
+body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-chips{grid-area:1/4}
+body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-chips{grid-area:1/3}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visit-exit{grid-area:1/3;box-sizing:border-box}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visit-exit{grid-area:1/4}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
@@ -35,13 +35,13 @@ body.owner-visit-screen #stage>iframe{top:0;height:100%}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]){grid-template-columns:minmax(0,1fr) auto auto}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.visitor-owner{grid-area:2/1/3/4}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.visitor-owner{grid-area:2/1/3/5}
- body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-social{grid-area:1/2}
+ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visitor-chips{grid-area:1/2}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner>.lt-visit-exit{grid-area:1/3}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visit-exit{padding:0 8px}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-area:1/3}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visit-exit{grid-area:1/4}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments){grid-template-columns:minmax(0,1fr) auto auto auto}
- body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-social{grid-area:1/2}
+ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-chips{grid-area:1/2}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-area:1/3}
  body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]):has(>.lt-visitor-moments)>.lt-visit-exit{grid-area:1/4}
 }

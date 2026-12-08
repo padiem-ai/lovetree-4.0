@@ -199,7 +199,11 @@ function renderHeaderLayout({publicReading,tree}) {
       social.setAttribute('aria-label','댓글 '+(Number.isFinite(commentCount)?commentCount:0)+'개 열기');
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
-      label.append(heart,social);
+      // #2347: 두 칩을 한 묶음으로 나란히 둔다 — 문패 그리드의 어느 열에도 겹쳐 들어가지 않는다.
+      const chips=document.createElement('span');
+      chips.className='lt-visitor-chips';
+      chips.append(heart,social);
+      label.append(chips);
     }
     if(plate){
       // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.

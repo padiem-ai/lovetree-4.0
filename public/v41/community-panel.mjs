@@ -699,13 +699,18 @@ if(Array.isArray(state.list)){draw();return;}
   const visit=globalThis.LT41;
   const shareId=String(event?.detail?.shareId||'').trim();
   if(!visit?.visitReadOnly&&visit?.source!=='share'||!shareId)return;
-  if(!canHide()){requireLogin?.({force:true});return;}
+  // #2347: 칩은 낙관적으로 바로 켜고 끈다 — 서버가 막으면 되돌린다(순간 공감과 같은 규칙).
+  const chip0=document.getElementById?.('lt-visitor-heart');
+  const prevPressed=chip0?.getAttribute('aria-pressed');
+  const prevText=chip0?.textContent;
+  if(chip0){const on=prevPressed!=='true';chip0.setAttribute('aria-pressed',String(on));chip0.textContent=on?'♥'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():''):'♡'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():'');}
+  if(!canHide()){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}requireLogin?.({force:true});return;}
   const current=visit.visitStats||globalThis.LT41_VISIT_STATS||{};
   const mine=new Set(Array.isArray(current.mine)?current.mine:[]);
   const heartActive=mine.has('heart')||(current.hearted===true&&!current.mine);
   const answer=await api.react(shareId,!heartActive,'heart');
-  if(answer.code==='login_required')return;
-  if(!answer.ok){message(loginMessage(answer));return;}
+  if(answer.code==='login_required'){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}return;}
+  if(!answer.ok){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}message(loginMessage(answer));return;}
   const stats=answer.stats||{};
   visit.visitStats=stats;globalThis.LT41_VISIT_STATS=stats;
   if(visitItem&&visitItem.shareId===shareId)visitItem.stats=stats;
