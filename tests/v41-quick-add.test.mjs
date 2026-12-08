@@ -392,7 +392,8 @@ test('788 실행: 공유 주소로 담기 창이 열리고, 주소가 없으면 
       await page.goto(`${base}/v41/?qtext=${encodeURIComponent('공유 ' + SHARED)}`, { waitUntil: 'load' });
       await page.waitForTimeout(1500);
       signedIn = true;
-      await page.reload({ waitUntil: 'load' });
+      // 로그인에서 돌아온 뒤와 같이 같은 주소를 다시 싣는다(새로고침만으로는 공유 값이 이미 지워져 있다).
+      await page.goto(`${base}/v41/?qtext=${encodeURIComponent('공유 ' + SHARED)}`, { waitUntil: 'load' });
       await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
       await page.waitForFunction(() => !!document.getElementById('quick-url')?.value, null, { timeout: 15000 });
       const got = await page.evaluate(() => document.getElementById('quick-url').value);
