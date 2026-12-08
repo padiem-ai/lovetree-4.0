@@ -362,7 +362,7 @@ html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-swi
 /* #1782: 보이는 크기는 그대로 두고 누름 영역만 44px 이상으로 맞춘다.
    의사 요소는 내용·배경 없이 자리만 넓히므로 화면 모양은 바뀌지 않는다. */
 html[data-v41-screen] :is(#goRoot,#goFit){position:relative}
-html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit)::after{content:"";position:absolute;top:-9px;bottom:-5px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
+html[data-v41-screen=tree] :is(#zoomOut,#zoomIn,#goRoot,#goFit)::after{content:"";position:absolute;top:-9px;bottom:-9px;left:50%;right:auto;width:44px;transform:translateX(-50%);pointer-events:auto}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button){position:relative}
 html[data-v41-screen=book] :is(.media-source-link,.moment-title-button)::after{content:"";position:absolute;inset:-14px 0;pointer-events:auto}
 /* #1782: 갈림길 단추는 43px를 44px로 1px만 키운다(이웃 넘기기 단추를 가리지 않게 의사 요소를 쓰지 않는다). */
@@ -421,12 +421,12 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
    옆 단추와는 가운데에서 나누므로 누름 영역끼리 겹치지 않는다. 접기 판정은 보이는 폭만 쓰므로 접힌 개수는 그대로다. */
 .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-left)>button:not(.lt-toolbar-tree-choice)::before,
 .lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch,.bgDrop)>button::before,
-.lt-screen-toolbar .lt-toolbar-more::before{top:-9px;bottom:-5px}
-html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-switch,.boardModeSwitch)>button::before{top:-9px;bottom:-5px}
+.lt-screen-toolbar .lt-toolbar-more::before{top:-9px;bottom:-9px}
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools :is(.view-switch,.boardModeSwitch)>button::before{top:-9px;bottom:-9px}
 /* 책 전환은 위쪽만 넓히던 규칙(#1526)이 있어 아래쪽까지 같은 자리에서 넓힌다. */
-html[data-v41-screen=book] .lt-screen-toolbar .lt-toolbar-tools #book-display-inline>button::before{top:-9px;bottom:-5px}
+html[data-v41-screen=book] .lt-screen-toolbar .lt-toolbar-tools #book-display-inline>button::before{top:-9px;bottom:-9px}
 /* 묶음 테두리가 아래 투명 여백을 자르지 않게 아래쪽 여유를 둔다(보이는 모양은 그대로). */
-.lt-screen-toolbar .lt-toolbar-tools{padding-bottom:5px;margin-bottom:-5px;overflow:visible}
-.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch){overflow:clip;overflow-clip-margin:9px 4px 5px}
+.lt-screen-toolbar .lt-toolbar-tools{padding-bottom:9px;margin-bottom:-9px;overflow:visible}
+.lt-screen-toolbar .lt-toolbar-tools :is(.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch){overflow:clip;overflow-clip-margin:9px 4px}
 /* 트리 확대·축소는 보이는 36px 폭에서 가운데 44px로 넓힌다(이웃과 겹치지 않게 가운데에서 나눈다). */
-html[data-v41-screen=tree] .lt-toolbar-tools :is(#zoomOut,#zoomIn)::after{top:-9px;bottom:-5px}
+html[data-v41-screen=tree] .lt-toolbar-tools :is(#zoomOut,#zoomIn)::after{top:-9px;bottom:-9px}
