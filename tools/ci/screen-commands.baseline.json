@@ -126,6 +126,7 @@
       {"file":"tests/v41-explore-1918.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_1918_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-card-count-pad-2235.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_CARD_PAD_2235_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-card-story-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_CARD_STORY_2270_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-explore-cycle-2318.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_CYCLE_2318_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-1025.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-orientation-2271.test.mjs","command":"LT_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
