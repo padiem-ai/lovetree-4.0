@@ -664,3 +664,7 @@ dialog[data-lt-news-overlay] .close{width:44px;height:44px;border-radius:50%;fon
 @media(max-width:520px){dialog[data-lt-news-overlay]{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
 /* 안내의 제목과 닫기 단추는 본문을 읽는 동안도 같은 자리에 둔다. */
 dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
+
+/* #791: 틱톡 재생 틀은 세로 9:16 — 기존 상세 틀 안에서 높이가 화면을 넘지 않게 맞춘다. */
+.lt-media[data-lt-tiktok] .lt-media-body{height:min(360px,70vh)}
+.lt-media[data-lt-tiktok] .lt-yt-frame{width:auto;height:100%;max-width:100%;aspect-ratio:9/16}
