@@ -233,10 +233,18 @@ async function assertAiReactionsAllowed(ownerSubjectId,actorSubjectId){
  const receive=await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId});
  if(receive===false)throw new ApiError(403,'ai_reactions_off','이 회원은 AI 반응을 받지 않아요');
 }
+// #2246: prefs를 한 번만 묻는다(설정을 바꾼 뒤에는 캐시를 비운다).
+const hideAiCache=new Map();
 async function hideAiFor(ownerSubjectId){
  if(!ownerSubjectId||typeof communityRepo.getAiReactionPref!=='function')return false;
- return await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false;
+ if(hideAiCache.has(ownerSubjectId))return hideAiCache.get(ownerSubjectId);
+ const pending=(async()=>await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false)();
+ hideAiCache.set(ownerSubjectId,pending);
+ const value=await pending;
+ hideAiCache.set(ownerSubjectId,value);
+ return value;
 }
+function clearHideAiCache(){hideAiCache.clear();}
 const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
  async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
@@ -744,7 +752,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   async favorites(subjectId){return communityRepo.listFavorites({productId,subjectId});},
   // #2246: AI 반응 받기 설정(본인 것만). 행이 없으면 기본 받음이다.
   async aiReactionPref(subjectId){return typeof communityRepo.getAiReactionPref==='function'?await communityRepo.getAiReactionPref({productId,subjectId}):true;},
-  async setAiReactionPref(subjectId,receiveAi){return typeof communityRepo.setAiReactionPref==='function'?await communityRepo.setAiReactionPref({productId,subjectId,receiveAi}):receiveAi;},
+  async setAiReactionPref(subjectId,receiveAi){const value=typeof communityRepo.setAiReactionPref==='function'?await communityRepo.setAiReactionPref({productId,subjectId,receiveAi}):receiveAi;clearHideAiCache();try{globalThis.__ltMomentAiCacheClear?.();}catch{}return value;},
   async react(subjectId,shareId,enabled,kind='heart'){
    const share=await activeShare(shareId,subjectId,'reaction_blocked');
    if(!isReactionKind(kind))throw new ApiError(400,'reaction_kind_invalid','지원하지 않는 반응이에요.');

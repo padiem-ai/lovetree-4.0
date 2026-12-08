@@ -63,11 +63,21 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   const receive=await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId});
   if(receive===false)throw new ApiError(403,'ai_reactions_off','이 회원은 AI 반응을 받지 않아요');
  }
+ // #2246: prefs를 한 번만 묻는다(없으면 받음으로 본다). 설정 변경 뒤에는 캐시를 비운다(서비스가 바꾼다).
+ const hideAiCache=new Map();
+ function clearHideAiCache(){hideAiCache.clear();}
  async function hideAiFor(ownerSubjectId){
   if(!ownerSubjectId||typeof communityRepo.getAiReactionPref!=='function')return false;
-  return await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false;
+  if(hideAiCache.has(ownerSubjectId))return hideAiCache.get(ownerSubjectId);
+  const pending=(async()=>await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false)();
+  hideAiCache.set(ownerSubjectId,pending);
+  const value=await pending;
+  hideAiCache.set(ownerSubjectId,value);
+  return value;
  }
  return {
+  // #2246: 설정 길은 커뮤니티 서비스가 맡지만, 같은 주인 캐시는 여기서도 비운다.
+  clearAiReactionCache(){clearHideAiCache();},
   // 순간 ♡·댓글 공개 숫자(읽기) — 시험 계정 몫은 빠져 있고, AI 명예회원 몫은 aiHearts로 구분된다.
   async stats({viewerSubjectId=null,shareId,momentId}){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
