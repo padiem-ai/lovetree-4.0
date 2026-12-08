@@ -5,7 +5,7 @@ import { WORKSPACE_RESPONSE_LIMIT_BYTES } from './response-limits.js';
 import { ROLE_ADMIN } from './admin-roles.js';
 import { parsePrincipal } from './principal.js';
 import { OPS_INGEST_PATH } from './proxy-proof.js';
-import { SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS } from './request-timeouts.js';
+import { SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS, SERVER_ASSIST_TIMEOUT_MS } from './request-timeouts.js';
 import { retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -317,6 +317,7 @@ export function createNodeHandler(requestHandler, {
   bodyReadTimeoutMs = DEFAULT_BODY_READ_TIMEOUT_MS,
   requestTimeoutMs = SERVER_REQUEST_TIMEOUT_MS,
   mediaRequestTimeoutMs = SERVER_MEDIA_TIMEOUT_MS,
+  assistRequestTimeoutMs = SERVER_ASSIST_TIMEOUT_MS,
   afterResponse = null,
   afterResponseConcurrency = DEFAULT_AFTER_RESPONSE_CONCURRENCY,
   afterResponseQueueLimit = DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT,
@@ -381,7 +382,8 @@ export function createNodeHandler(requestHandler, {
     const bytes = Buffer.concat(chunks);
     // 본문 읽기를 포함한 전체 요청 기한. 일반 요청은 30초, 미디어는 최대 60초로
     // 프록시(35/65초)가 먼저 끊지 않게 서버가 JSON 오류를 확정한다.
-    const budgetMs = media ? mediaRequestTimeoutMs : requestTimeoutMs;
+    const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status';
+    const budgetMs = assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
     const remainingMs = Math.max(0, budgetMs - (Date.now() - startedAt));
     let deadline;
     const expired = new Promise(resolve => {
@@ -399,6 +401,26 @@ export function createNodeHandler(requestHandler, {
     } finally { clearTimeout(deadline); }
     if (res.destroyed || res.writableEnded) return;
     res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(result.headers ?? {}) });
+    // #2380: SSE 스트림은 다 모으지 않고 조각이 오는 대로 흘려보낸다. 받는 쪽이 끊기면 업스트림도 함께 끊는다.
+    if (result.stream) {
+      const reader = result.stream.getReader();
+      const cancelReader = () => { reader.cancel().catch(() => {}); };
+      req.on('close', cancelReader);
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (res.destroyed || res.writableEnded) { cancelReader(); break; }
+          if (!res.write(value)) await new Promise((resolve) => { res.once('drain', resolve); res.once('close', resolve); });
+        }
+      } catch {
+        // 업스트림이 중간에 끊겼다 — 받은 데까지만 내보내고 조용히 닫는다.
+      } finally {
+        req.off?.('close', cancelReader);
+        if (!res.writableEnded && !res.destroyed) res.end();
+      }
+      return;
+    }
     // 요청별 뒤처리는 200과 304 모두 응답을 내보낸 뒤 실행한다.
     if (typeof result.afterResponse === 'function') {
       res.once('finish', () => { afterResponseQueue.enqueue(result.afterResponse); });

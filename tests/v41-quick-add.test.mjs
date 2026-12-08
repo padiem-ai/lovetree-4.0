@@ -20,6 +20,7 @@ import { createQuickAdd } from '../public/v41/shell/quick-add.mjs';
 import { quickAdd, cacheMomentMediaMetadata, validateState, createTree, addMoment } from '../public/v41/domain.mjs';
 import {scoutTagCandidates,getScoutSuggestions,findScoutDuplicate,scoutKeywordsFromText} from '../public/v41/scout-draft.mjs';
 import {mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import { quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_FIRST_TREE_LINE } from '../public/v41/quick-add.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본 등록을 vm 시험에도 적용한다.
@@ -944,19 +945,28 @@ function scoutFixture(){
   return {version:1,trees:[recent,artist],prefs:{}};
 }
 
-async function withScoutBrowser({width=390,height=844,theme='night',scoutReply=null},run){
+async function withScoutBrowser({width=390,height=844,theme='night',scoutReply=null,assistEnabled=false,assistFulfill=null},run){
   const server=await serve({});
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium952.launch({headless:true});
   try{
     const ctx=await browser.newContext({viewport:{width,height},colorScheme:theme==='garden'?'light':'dark',acceptDownloads:true,reducedMotion:'reduce'});
     await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t)},theme);
-    const state={revision:1,stored:scoutFixture(),puts:[],scoutAborted:false,scoutRequests:0};
+    const state={revision:1,stored:scoutFixture(),puts:[],scoutAborted:false,scoutRequests:0,assistRequests:0};
     await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
     await ctx.route('**/api/scout/draft',async r=>{
       state.scoutRequests++;
       if(!scoutReply)return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({title:'',tags:[],new_tag_suggestions:[],emotions:[],status:'unavailable'})});
       return scoutReply(r,state);
+    });
+    // #2380: AI 상담 상태·스트림(가짜 응답). 기본은 스위치 꺼짐이라 입구가 보이지 않는다.
+    await ctx.route('**/api/ai-assist/status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,enabled:assistEnabled})}));
+    await ctx.route('**/api/ai-assist',async r=>{
+      if(new URL(r.request().url()).pathname.endsWith('/status'))
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,enabled:assistEnabled})});
+      state.assistRequests++;
+      if(assistFulfill)return assistFulfill(r,state);
+      return r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'assist_off',message:'AI에게 묻기는 지금 켜져 있지 않아요.'}})});
     });
     await ctx.route('**/api/youtube/oembed**',r=>r.fulfill({status:200,contentType:'application/json',
       body:JSON.stringify({title:'BTS - Dynamite | Music Bank',authorName:'시험 채널'})}));
@@ -1270,4 +1280,93 @@ test('#788 홈 화면 추가 안내는 안드로이드 크롬·설치 전에 처
   const installed = harness638({ hintStorage: storage, userAgent: agent, standalone: true });
   installed.api.openQuick();
   assert.equal(installed.els['quick-install-hint'].hidden, true, '이미 설치했으면 숨는다');
+});
+
+// #2380: AI에게 묻기 — 묻고 글자가 오고 제안 적용(손대지 않은 칸만)·취소·한도 문구·꺼짐 숨김.
+const REQUIRE2380 = process.env.LT_2380_REQUIRE === '1';
+const assistSseBody = (status, proposals) => [
+  ': ping',
+  'data: {"choices":[{"delta":{"content":"이 영상은 최신 트리가 어울려요."}}]}',
+  `event: done\ndata: ${JSON.stringify({ status, rank: 1, elapsed_ms: 900, proposals })}`,
+  ''
+].join('\n\n');
+test('2380 실행: AI에게 묻기 대화와 제안 적용·취소·한도·꺼짐(390·1440)', {skip:skip952||(REQUIRE2380?undefined:'LT_2380_REQUIRE=1 에서만 실행'),timeout:300000}, async () => {
+  const shotDir = path.join(tmpdir(), 'lt-2380-screens');
+  await mkdir(shotDir, { recursive: true });
+  for (const width of [390, 1440]) {
+    let proposalTreeId = '';
+    await withScoutBrowser({ width, height: width === 390 ? 844 : 900, assistEnabled: true,
+      assistFulfill: async (r) => {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody('ok', {
+          title: 'AI가 제안한 제목', tags: ['가수:AI가수'], memo: 'AI가 같이 쓴 메모', tree_id: proposalTreeId
+        }) });
+      } }, async ({ page, state, errors }) => {
+      await openScoutForTest(page);
+      assert.equal(await page.locator('#assist-box').isVisible(), true, '스위치가 켜져 있으면 입구가 보인다');
+      const currentTree = await page.locator('#scout-tree').inputValue();
+      proposalTreeId = await page.evaluate((selected) => {
+        const ids = [...document.querySelectorAll('#scout-tree option')].map((o) => o.value).filter(Boolean);
+        return ids.find((id) => id !== selected) || '';
+      }, currentTree);
+      assert.ok(proposalTreeId, '제안할 다른 트리가 있다');
+      await page.locator('#scout-title-input').fill('내가 고친 제목');
+      await page.locator('#assist-open').click();
+      await page.locator('#assist-input').fill('이 영상은 어느 트리가 좋아요?');
+      await page.locator('#assist-send').click();
+      await page.waitForSelector('#assist-waiting:not([hidden])', { timeout: 8000 });
+      assert.match(await page.locator('#assist-waiting').textContent(), /답을 쓰고 있어요/);
+      await page.waitForFunction(() => document.querySelector('#assist-apply')?.hidden === false, null, { timeout: 10000 });
+      assert.match(await page.locator('#assist-messages').textContent(), /이 영상은 최신 트리가 어울려요/);
+      assert.equal(state.assistRequests, 1);
+      await page.locator('#assist-apply').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shotDir, `assist-done-${width}.png`) });
+      await page.locator('#assist-apply').click();
+      assert.equal(await page.locator('#scout-title-input').inputValue(), '내가 고친 제목', '고친 제목은 덮지 않는다');
+      assert.equal(await page.locator('#scout-note').inputValue(), 'AI가 같이 쓴 메모', '손대지 않은 메모 칸은 채운다');
+      assert.match(await page.locator('#scout-tags').inputValue(), /가수:AI가수/, '손대지 않은 태그 칸은 제안으로 채운다');
+      assert.equal(await page.locator('#scout-tree').inputValue(), proposalTreeId, '고르지 않은 트리는 제안 트리로 바꾼다');
+      assert.equal(state.puts.length, 0, '적용은 저장하지 않는다');
+      assert.deepEqual(errors, []);
+    });
+  }
+  // 취소: 기다리는 동안 취소 단추를 누르면 요청이 끊기고 답이 오지 않는다.
+  await withScoutBrowser({ width: 390, assistEnabled: true,
+    assistFulfill: async (r) => {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      try { return await r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody('ok', { title: '늦은 제안' }) }); }
+      catch { return undefined; }
+    } }, async ({ page, state }) => {
+    await openScoutForTest(page);
+    await page.locator('#assist-open').click();
+    await page.locator('#assist-input').fill('천천히 답해 주세요');
+    await page.locator('#assist-send').click();
+    await page.waitForSelector('#assist-waiting:not([hidden])', { timeout: 8000 });
+    await page.locator('#assist-cancel').click();
+    await page.waitForFunction(() => document.querySelector('#assist-waiting')?.hidden === true, null, { timeout: 8000 });
+    assert.equal(await page.locator('#assist-apply').isHidden(), true, '취소 뒤에는 적용 단추가 없다');
+    assert.equal(state.puts.length, 0);
+  });
+  // 한도와 unavailable 문구.
+  for (const [status, expected] of [
+    ['limited', '오늘은 여기까지예요. 내일 다시 물어봐 주세요'],
+    ['unavailable', '지금은 답할 수 없어요']
+  ]) {
+    await withScoutBrowser({ width: 390, assistEnabled: true,
+      assistFulfill: async (r) => r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody(status, {}) }) },
+      async ({ page }) => {
+        await openScoutForTest(page);
+        await page.locator('#assist-open').click();
+        await page.locator('#assist-input').fill('물어봐요');
+        await page.locator('#assist-send').click();
+        await page.waitForFunction((text) => document.querySelector('#assist-notice')?.textContent === text, expected, { timeout: 10000 });
+        assert.equal(await page.locator('#assist-apply').isHidden(), true);
+        if (status === 'limited') await page.screenshot({ path: path.join(shotDir, 'assist-limited-390.png') });
+      });
+  }
+  // 스위치가 꺼져 있으면 입구 자체가 보이지 않는다.
+  await withScoutBrowser({ width: 390, assistEnabled: false }, async ({ page }) => {
+    await openScoutForTest(page);
+    assert.equal(await page.locator('#assist-box').isHidden(), true, '꺼져 있으면 AI에게 묻기 입구가 보이지 않는다');
+  });
 });

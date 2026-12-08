@@ -12,6 +12,7 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
   const emails = new Map();
   const sanctionedEmails = new Map();
   const pending = new Map();
+  const withdrawalHashes = [];
   let tick = 0;
   const stamp = () => new Date(Date.UTC(2026, 10, 15) + (tick += 1) * 1000).toISOString();
   let fail = failOn;
@@ -36,8 +37,10 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
     },
     async requestPendingDeletion({ productId, subjectId, subjectHash, at = null }) {
       const key = productId + '\u0000' + subjectHash;
-      if (!pending.has(key)) pending.set(key, { subjectId, requestedAt: at ? String(at) : stamp() });
-      return this.pendingDeletion({ productId, subjectHash });
+      const created = !pending.has(key);
+      if (created) pending.set(key, { subjectId, requestedAt: at ? String(at) : stamp() });
+      const row = await this.pendingDeletion({ productId, subjectHash });
+      return row ? { ...row, created } : null;
     },
     async cancelPendingDeletion({ productId, subjectHash }) {
       return pending.delete(productId + '\u0000' + subjectHash);
@@ -80,6 +83,26 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
       if (!row || row.liftedAt) return;
       row.liftedAt = at ? String(at) : stamp();
       row.liftedBy = liftedBy || null;
+    },
+    // #2382: 일반 탈퇴 이메일 해시 기록 대역. 원문은 받지 않고 해시만 쌓는다.
+    async recordWithdrawalEmailHash({ productId, emailHash, at = null }) {
+      if (!productId || !/^[a-f0-9]{64}$/.test(emailHash ?? '')) return;
+      withdrawalHashes.push({ productId, emailHash, requestedAt: at ? String(at) : stamp() });
+    },
+    async withdrawalEmailHashCounts({ productId, emailHashes, since }) {
+      const counts = new Map();
+      if (!productId || !Array.isArray(emailHashes) || !since) return counts;
+      const wanted = new Set(emailHashes);
+      const sinceMs = Date.parse(since);
+      for (const row of withdrawalHashes) {
+        if (row.productId !== productId || !wanted.has(row.emailHash)) continue;
+        if (!(Date.parse(row.requestedAt) > sinceMs)) continue;
+        counts.set(row.emailHash, (counts.get(row.emailHash) || 0) + 1);
+      }
+      return counts;
+    },
+    withdrawalHashRows() {
+      return withdrawalHashes.map((row) => ({ ...row }));
     },
     /** 가입일 확인·집계용(#655 2차). 로그인한 적 있는 계정만 들어 있다. */
     async accounts({ productId }) {

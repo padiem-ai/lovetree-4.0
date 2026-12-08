@@ -1305,3 +1305,46 @@ test('#2351b 순간 신고 마이그레이션과 저장소 — 신고·처리·�
     await pool.end();
   }
 });
+
+// #2382: 일반 탈퇴 이메일 해시 표 — 재실행 안전 + 되돌리기 뒤 재적용 + 기록·세기·90일 정리.
+test('#2382 탈퇴 이메일 해시 마이그레이션과 저장소 — 세 번 세고 90일 지난 행을 지운다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-whash-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/account-delete-email-hash-261209.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/account-delete-email-hash-261209-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'lovetree_account_delete_email_hashes'
+        ORDER BY ordinal_position`
+    );
+    assert.deepEqual(columns.rows.map(row => row.column_name), ['id', 'product_id', 'email_hash', 'requested_at']);
+    const repo = createAccountRepo(pool);
+    const emailHash = 'c'.repeat(64);
+    const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+    await repo.recordWithdrawalEmailHash({ productId, emailHash, at: daysAgo(89) });
+    await repo.recordWithdrawalEmailHash({ productId, emailHash, at: daysAgo(10) });
+    await repo.recordWithdrawalEmailHash({ productId, emailHash, at: daysAgo(1) });
+    const since = new Date(Date.now() - 90 * 86400000).toISOString();
+    assert.equal((await repo.withdrawalEmailHashCounts({ productId, emailHashes: [emailHash], since })).get(emailHash), 3);
+    assert.equal(await repo.isSanctionedEmail({ productId, emailHash }), false, '세기 해시는 재가입을 막지 않는다');
+    await repo.recordWithdrawalEmailHash({ productId, emailHash, at: daysAgo(91) });
+    const { deleteExpiredWithdrawalEmailHashes } = await import('../server/db/access-log-retention-postgres.js');
+    const purged = await deleteExpiredWithdrawalEmailHashes(pool, {});
+    assert.equal(purged.deleted, 1, '91일 지난 해시만 지운다');
+    assert.equal((await repo.withdrawalEmailHashCounts({ productId, emailHashes: [emailHash], since })).get(emailHash), 3, '89일 해시는 남는다');
+    await pool.query(rollback);
+    const gone = await pool.query(
+      `SELECT to_regclass('public.lovetree_account_delete_email_hashes') AS name`
+    );
+    assert.equal(gone.rows[0].name, null, '되돌리면 표가 없다');
+    await pool.query(migration);
+  } finally {
+    await pool.query('DELETE FROM lovetree_account_delete_email_hashes WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

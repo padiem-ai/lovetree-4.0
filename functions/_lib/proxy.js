@@ -139,6 +139,9 @@ const ALLOWED = new Map([
   ['/api/tiktok/oembed', new Set(['GET'])],
   // #2335: 스카우트 초안 — POST만 넘긴다(서버가 공용 창구를 대신 부른다).
   ['/api/scout/draft', new Set(['POST'])],
+  // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
+  ['/api/ai-assist', new Set(['POST'])],
+  ['/api/ai-assist/status', new Set(['GET'])],
   ['/api/notices', new Set(['GET'])],
   ['/api/notices/active', new Set(['GET'])],
   ['/api/admin/notices', new Set(['GET', 'POST'])],
@@ -162,7 +165,7 @@ const ALLOWED = new Map([
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 // #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
 const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match'];
-const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after'];
+const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after', 'x-accel-buffering'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.
 export { DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES };
@@ -280,6 +283,8 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
 export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
 export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
 export const SCOUT_PROXY_TIMEOUT_MS = 50_000;
+// #2380: AI 상담 스트림도 서버 45초 + 여유를 더해 50초로 둔다(스트림을 모으지 않고 그대로 넘긴다).
+export const ASSIST_PROXY_TIMEOUT_MS = 50_000;
 export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
@@ -338,11 +343,12 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const cancel = { current: null };
     let expired = false;
     const scoutDraft = incoming.pathname === '/api/scout/draft';
+    const assistChat = incoming.pathname === '/api/ai-assist';
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
+    }, Math.max(0, assistChat ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
     const timedOut = () => expired;
 
     try {
@@ -375,12 +381,26 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       const stageVoteDeleted = upstream.status === 204 && request.method === 'DELETE' && STAGE_VOTE.test(incoming.pathname);
       const mediaBinary = (MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname)) && request.method === 'GET' && upstream.ok && /^(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|webm))(?:;|$)/.test(type);
       const invalid = type.includes('text/html')
-        || (incoming.pathname.startsWith('/api/') && !stageVoteDeleted && !(type.includes('application/json') || (media && mediaBinary)));
+        || (incoming.pathname.startsWith('/api/') && !stageVoteDeleted && !(type.includes('application/json') || (media && mediaBinary) || (assistChat && type.includes('text/event-stream'))));
       if (invalid) {
         await upstream.body?.cancel().catch(() => {});
         return jsonError(502, 'upstream_invalid_response', type.includes('text/html')
           ? '서버가 문서가 아닌 응답을 보냈어요.'
           : '서버 응답 형식이 예상과 달라요.');
+      }
+
+      // #2380: AI 상담 SSE는 본문을 모으지 않고 스트림 그대로 넘긴다. 기한은 서버(45초)가 먼저 끊고,
+      // 이 프록시의 안전 타이머가 50초에 업스트림을 끊는다(헤더를 받은 뒤에도 기다림).
+      if (assistChat && upstream.ok && type.includes('text/event-stream') && upstream.body) {
+        const streamTimer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(0, Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS)));
+        streamTimer.unref?.();
+        const streamOut = new Headers();
+        for (const name of RESPONSE_HEADERS) {
+          const value = upstream.headers.get(name);
+          if (value) streamOut.set(name, value);
+        }
+        for (const cookie of (typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [])) streamOut.append('set-cookie', cookie);
+        return new Response(upstream.body, { status: upstream.status, headers: streamOut });
       }
 
       const workspaceRead = incoming.pathname === '/api/workspace' && request.method === 'GET';
