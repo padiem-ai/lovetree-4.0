@@ -202,6 +202,12 @@ function fitPageMedia(el){
  if(!frames.length)return;
  frames.forEach(f=>{f.style.height='';delete f.dataset.ltFit}); // 지난 번에 줄인 높이를 지우고 자연 크기에서 다시 잰다
  let excess=el.scrollHeight-el.clientHeight;
+ /* #2348: 이야기 끝 표시를 감춘 상태로 넘침을 재고 줄이는 동안에도 감춘 채로 둔다. */
+ const storyEnd2348=el.querySelector('.story-end');
+ const storyDisplay2348=storyEnd2348?storyEnd2348.style.display:'';
+ if(storyEnd2348)storyEnd2348.style.display='none';
+ try{
+ excess=el.scrollHeight-el.clientHeight;
  if(excess<=4)return;
  for(const f of frames){
   if(excess<=4)break;
@@ -211,8 +217,17 @@ function fitPageMedia(el){
   f.style.height=next+'px';f.dataset.ltFit='min';
   excess=el.scrollHeight-el.clientHeight;
  }
+ }finally{
+  if(storyEnd2348)storyEnd2348.style.display=storyDisplay2348;
+ }
 }
-function markOverflowPages(root){const els=(root||document).querySelectorAll('.page-content,.mobile-content');let mobileOverflows=false;els.forEach(el=>{if(!el.classList.contains('mobile-content'))fitPageMedia(el);const over=el.scrollHeight-el.clientHeight>4;el.classList.toggle('lt-overflow',over);if(over&&el.classList.contains('mobile-content')&&el.closest('#mobilePage'))mobileOverflows=true});bookWrap.classList.toggle('lt-page-scroll',mobileOverflows);window.__TRACK59__?.overflowRejudge?.observe(els)}
+function pageOverflowsExcludingStoryEnd(el){
+ /* #2348: 이야기 끝 표시는 페이지 아래 여백에 들어가므로 넘침으로 보지 않는다. */
+ const se=el.classList.contains('page-content')?el.querySelector('.story-end'):null;
+ if(!se)return el.scrollHeight-el.clientHeight>4;
+ const d=se.style.display;se.style.display='none';const over=el.scrollHeight-el.clientHeight>4;se.style.display=d;return over;
+}
+function markOverflowPages(root){const els=(root||document).querySelectorAll('.page-content,.mobile-content');let mobileOverflows=false;els.forEach(el=>{if(!el.classList.contains('mobile-content'))fitPageMedia(el);const over=pageOverflowsExcludingStoryEnd(el);el.classList.toggle('lt-overflow',over);if(over&&el.classList.contains('mobile-content')&&el.closest('#mobilePage'))mobileOverflows=true});bookWrap.classList.toggle('lt-page-scroll',mobileOverflows);window.__TRACK59__?.overflowRejudge?.observe(els)}
 function connectionSummary(id){return LT59Model.connectionSummary(id,LTDEMO.moments,LTDEMO.edges)} function updateConnectionSummary(id){$('#whyMargin').innerHTML=`<span>연결 이유 · 실제 연결</span>${esc(connectionSummary(id))}`} function metadataFor(id){const at=stepIndex().get(id);if(at===undefined)return undefined;const step=pageSteps()[at];return {...SPREADS[step.spread][step.side],spread:step.spread,side:step.side}}function metaWhy(m){const c=customConnections.find(c=>c.targetMomentId===m.id);const source=LTDEMO.moments.find(x=>x.id===m.id);return c?.why||source?.whyNext||'다음 순간에 대한 설명이 없습니다.'}
 /* #537: 보기 모드(한 장/두 장)와 화면 모양(휴대폰/넓은 화면)은 따로 정한다 — 폰 폭에서만 휴대폰 모양이다.
    넘기는 단위도 모드를 따른다: 한 장은 순간 하나(1/26 … 26/26), 두 장은 펼침면 하나(1/13 … 13/13).
