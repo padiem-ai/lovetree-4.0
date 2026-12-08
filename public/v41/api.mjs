@@ -147,6 +147,7 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         pendingUnlink: payload?.pendingUnlink === true,
         pendingDeletion: payload?.pendingDeletion === true,
         pendingRequestedAt: typeof payload?.pendingRequestedAt === 'string' ? payload.pendingRequestedAt : null,
+        restored: payload?.restored === true,
         // #1977 두 번째 항목: 자료·연결은 지웠고 공통 계정 마지막 정리만 남은 탈퇴인지(설정 창이 '마지막 정리 다시 하기'를 보인다).
         pendingFinal: payload?.pendingFinal === true,
         commonAccountDeleted: payload?.commonAccountDeleted === true,

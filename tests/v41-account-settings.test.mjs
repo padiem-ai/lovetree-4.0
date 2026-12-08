@@ -1281,7 +1281,7 @@ for (const width of [390, 1440]) {
         if (pending) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_delete_pending', message: '탈퇴 대기 중이에요.' } }) });
         return route.fallback();
       });
-      await page.route('**/api/account/restore', async route => { console.log('DBGRESTORE_HIT', route.request().method());
+      await page.route('**/api/account/restore', async route => { 
         if (route.request().method() !== 'POST') return route.fallback();
         restores += 1;
         pending = false;
