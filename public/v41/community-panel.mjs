@@ -1,6 +1,6 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
 import {communityBody} from './panel-templates/community.mjs';
-import {createDiscoverViewPicker,renderDiscoverPreview} from './community-discover-views.mjs';
+import {createDiscoverViewPicker,renderDiscoverPreview,startDiscoverPreviewCycle} from './community-discover-views.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
@@ -711,7 +711,11 @@ if(Array.isArray(state.list)){draw();return;}
    // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
    cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
   }
-  article.append(cover,el('h3','community-card-title',titleText));
+  // #2318: 트리 보기일 때만 카드 미리보기를 트리→보드→지도 순으로 돌린다(단계가 2개 미만이면 그대로 둔다).
+  // 순환이 시작되면 표지는 이미 순환 칸 안에 있으므로 따로 붙이지 않는다.
+  const cycled=isTree?startDiscoverPreviewCycle(article,cover,item.previews):null;
+  if(!cycled)article.append(cover);
+  article.append(el('h3','community-card-title',titleText));
   if(!isTree&&(mine||item.aiTester===true)){
    const labels=el('div','community-discover-card-labels');
    if(mine)labels.append(el('span','community-cover-badge community-own','내 트리'));

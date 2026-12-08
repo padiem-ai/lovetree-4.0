@@ -18,6 +18,12 @@ export function projectPublicVisitPrefs(value, shelfShareIds) {
 const text = value => typeof value === 'string' ? value : '';
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+// #2344: 순간 단위 비공개 표식. 제품에서는 만들 수 없으나, 저장본에 들어온 표식은 공개 투영에서 순간 자체를 뺀다.
+// 미디어 주소 규칙(/api/media/)은 별도다 — 그 순간은 남기고 주소만 비운다(projectPublicMoment).
+export function isPrivateMoment(moment) {
+  return !!moment && (moment.visibility === 'private' || moment.public === false || moment.private === true);
+}
+
 export function isPrivateMediaUrl(value) {
   if (typeof value !== 'string' || !value) return false;
   try { return new URL(value, 'https://lovetree.invalid').pathname.startsWith('/api/media/'); }
@@ -77,14 +83,17 @@ export function projectPublicMoment(moment, momentIds) {
 }
 
 export function projectPublicTree(source) {
-  const moments = Array.isArray(source?.moments) ? source.moments : [];
+  // #2344: 비공개 표식 순간은 공개 사본에서 뺀다. 남은 것만으로 id 집합을 만들어 links·경로를 함께 거른다.
+  const moments = (Array.isArray(source?.moments) ? source.moments : []).filter(moment => !isPrivateMoment(moment));
   const momentIds = new Set(moments.map(moment => moment?.id).filter(id => typeof id === 'string'));
+  // 표지 순간의 id는 남긴 순간에만 둔다 — 빠진 순간 id가 남으면 화면이 없는 표지를 찾는다.
+  const keptCoverMomentId = momentIds.has(text(source?.coverMomentId)) ? text(source?.coverMomentId) : '';
   const tree = {
     id: text(source?.id),
     subject: text(source?.subject),
     title: text(source?.title),
     openView: text(source?.openView),
-    coverMomentId: text(source?.coverMomentId),
+    coverMomentId: keptCoverMomentId,
     coverDesign: text(source?.coverDesign),
     createdAt: text(source?.createdAt),
     updatedAt: text(source?.updatedAt),

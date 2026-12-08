@@ -1592,3 +1592,34 @@ test('#1918 36번 이 트리만: 13개가 넘는 트리도 트리 길 순서로 
  const all=await momentsCall(d.service,'limit=30');
  assert.equal(all.total,31,'전체 범위는 그대로 모든 공개 세로 순간');
 });
+
+// #2344: 표식 순간은 꼬리표·팬 추천·순간 피드·개인 페이지에 나오지 않는다.
+test('#2344 표식 순간은 공개 순간 목록들에서 빠진다',async()=>{
+ const d=momentsSetup();
+ const saved=await d.save('alice','표식 트리',[
+  {title:'공개 쇼츠',url:SHORTS_URL('aaaa1111111'),keywords:['가수:가수A','노래:노래한곡']},
+  {title:'숨긴 쇼츠',url:SHORTS_URL('bbbb2222222'),keywords:['가수:가수A','노래:노래한곡']},
+  {title:'또 다른 쇼츠',url:SHORTS_URL('cccc3333333'),keywords:['가수:가수A','노래:노래한곡']}
+ ]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ d.seed();
+ // 저장본의 둘째 순간에 표식을 넣는다.
+ const stored=await d.workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ const marked=structuredClone(stored.doc);
+ const treeDoc=marked.trees.find(t=>t.id===saved.tree.id);
+ const secretMoment=treeDoc.moments.find(m=>m.title==='숨긴 쇼츠');
+ Object.assign(secretMoment,{visibility:'private'});
+ await d.workspaceRepo.commit({productId:PRODUCT,subjectId:'alice',doc:marked,expectedRevision:stored.revision,clientKey:'2344-mark-feed',requestHash:'n'.repeat(64)});
+ const feed=await momentsCall(d.service,'limit=30&shareId='+saved.shareId);
+ assert.deepEqual(feed.items.map(i=>i.title).sort(),['공개 쇼츠','또 다른 쇼츠'],'순간 피드에 표식 순간 없음');
+ const tagged=await d.service.tagMoments({tag:'가수:가수A',viewerSubjectId:null});
+ assert.equal(tagged.items.some(item=>item.title==='숨긴 쇼츠'),false,'꼬리표 목록에 표식 순간 없음');
+ assert.equal(tagged.items.some(item=>item.title==='공개 쇼츠'),true,'공개 순간은 남음');
+ const picks=await d.service.fanPicks({momentId:saved.tree.moments[0].id,shareId:saved.shareId,tag:'노래한곡',viewerSubjectId:null});
+ assert.equal(picks.items.some(item=>item.title==='숨긴 쇼츠'),false,'팬 추천에 표식 순간 없음');
+ const dis=await d.service.discover({query:'표식 트리',viewerSubjectId:null});
+ const card=dis.items.find(item=>item.shareId===saved.shareId);
+ assert.ok(card,'둘러보기 카드가 있다');
+ assert.equal(card.momentCount,3,'카드 개수는 보이는 순간 수(공개 3개, 껍질은 세로가 아니라 카드에 안 셈)');
+ assert.equal(JSON.stringify(card).includes('숨긴 쇼츠'),false,'카드에 표식 순간 제목 없음');
+});

@@ -209,8 +209,12 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       const boardMoments=Array.isArray(input?.moments)?input.moments:[];
       if(!boardMoments.length)throw new Error('보드 기록을 확인해 주세요.');
       // #1044: 보드는 배치·모양·연결·한마디만 바꾼다. 보드 목록에 없는 구간·만든 시각은 기존 순간 값을 지킨다.
+      // #2345: 꼬리표 줄(tag-save)도 같은 boardSync를 쓰므로, 보드 자동 저장이 전체 moments를 보내면
+      //   그 사이 꼬리표 줄이 확정한 keywords를 보드 사본의 옛 값으로 되돌릴 수 있다. 보드는 꼬리표를
+      //   바꾸지 않는 입구이므로 기존 순간 값을 그대로 둔다(꼬리표 저장은 이 병합 위에서 그대로 남는다 —
+      //   tag-save가 준 moments의 keywords가 기존 값과 다르면 그 값이 이긴다).
       const before=new Map((tree.moments||[]).map(m=>[m.id,m]));
-      const mergedMoments=boardMoments.map(bm=>{const old=before.get(bm.id);return old?{...old,...bm,startSeconds:old.startSeconds,endSeconds:old.endSeconds,createdAt:old.createdAt}:bm;});
+      const mergedMoments=boardMoments.map(bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old,...bm,startSeconds:old.startSeconds,endSeconds:old.endSeconds,createdAt:old.createdAt};if(!Object.hasOwn(bm,'keywords')||JSON.stringify(bm.keywords||[])===JSON.stringify(old.keywords||[]))merged.keywords=old.keywords;return merged;});
       const next=validateReusing({version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
       document=next;
       const chosen=next.trees.find(t=>t.id===treeId);

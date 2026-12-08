@@ -431,6 +431,65 @@ test('#2200 나가기 확인: 프레임만 바뀌면 맨 위 문서가 막고 �
   await context.close();
 });
 
+// #2345: 보드 자동 저장(persistBoard)이 방금 확정한 꼬리표를 옛 사본 값으로 되돌리지 않는다.
+// 꼬리표 줄(tag-save)도 같은 boardSync를 쓰므로, 답이 돌아오기 전에 카드 끌기·마음 저장 등이
+// 전체 moments를 다시 보내면 그 순간의 keywords가 꼬리표 저장을 덮었다. 고침: boardSync 병합에서
+// 보드가 보낸 keywords가 기존 값과 같으면(보드는 꼬리표를 바꾸지 않는다) 기존 값을 지킨다.
+for (const [width, height, label] of [[390, 844, '휴대폰'], [1440, 900, '넓은 화면']]) {
+  test(`#2345 화면(${label}): 꼬리표 붙인 직후 보드 저장이 와도 꼬리표가 남는다`, { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+    if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+    const tree = chainTree(3);
+    tree.moments[0].note = ''; // 마음 입력칸은 비어 있는 순간에서만 보인다
+    const server = await serve();
+    const browser = await chromium.launch({ headless: true });
+    t.after(async () => { await browser.close(); server.close(); });
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const { context, page, frame, problems, puts } = await openShellEditHost(browser, base, tree, { width, height });
+
+    const lastKeywords = () => {
+      const saved = puts.at(-1)?.state.trees[0].moments.find((x) => x.id === 'm1');
+      return saved ? (saved.keywords || []) : null;
+    };
+    const waitPuts = async (before) => {
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline && puts.length <= before) await page.waitForTimeout(100);
+      assert.ok(puts.length > before, '저장이 PUT를 보낸다');
+    };
+
+    // ① 꼬리표 줄에서 직접 붙이기 — 원래 꼬리표가 서버 상태에 남는다.
+    await frame.click('.card[data-id="m1"]');
+    await frame.waitForSelector('#dTags .lt-tagline-toggle', { timeout: 5000 });
+    await frame.click('#dTags .lt-tagline-toggle');
+    await frame.selectOption('#dTags .lt-tagline-kind', 'song');
+    await frame.fill('#dTags .lt-tagline-value', 'Whiplash');
+    const before1 = puts.length;
+    await frame.click('#dTags .lt-tagline-add');
+    const firstDeadline = Date.now() + 10000;
+    while (Date.now() < firstDeadline && puts.length <= before1) await page.waitForTimeout(100);
+    assert.ok(puts.length > before1, '① 꼬리표 줄 저장이 PUT를 보낸다');
+    assert.deepEqual(await lastKeywords(), ['노래:Whiplash'], '① 꼬리표 줄 저장이 서버 상태에 남는다');
+
+    // ② 같은 틱에 보드 자동 저장(persistBoard 강제) — 보드 사본의 옛 keywords가 꼬리표를 덮지 않는다.
+    // 보드 자동 저장은 900ms 디바운스로 보낸다 — 첫 저장이 끝나면 '서버와 같음'이라 조용히 끝나므로,
+    // 두 번째 저장은 보드 마음 저장(dHeartSave)으로 보낸다: 태그를 붙인 직후(답이 돌아오기 전)에 눌러
+    // 마지막 문서가 옛 keywords를 들고 나가는 순서를 재현한다.
+    await frame.fill('#dHeartInput', '보드 마음');
+    await frame.click('#dHeartSave');
+    const afterHeart = await page.evaluate(() => window.LT41?.tree?.moments?.find((m) => m.id === 'm1')?.keywords || null);
+    assert.ok(Array.isArray(afterHeart), '② 보드 마음 저장 뒤에도 셸 모델이 있다');
+    await waitPuts(puts.length - 1 >= 0 ? puts.length - 1 : 0).catch(() => {});
+    await page.waitForTimeout(1500);
+    assert.deepEqual(await lastKeywords(), ['노래:Whiplash'], '② 보드 저장이 꼬리표를 되돌리지 않는다');
+
+    // ③ 새로고침 뒤에도 서버 상태에 남는다.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(treeId => window.LT41?.tree?.id === treeId, tree.id, { timeout: 20000 });
+    assert.deepEqual(await page.evaluate(() => window.LT41?.tree?.moments?.find((m) => m.id === 'm1')?.keywords || null), ['노래:Whiplash'], '③ 새로고침 뒤에도 꼬리표가 남는다');
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  });
+}
+
 test('#2200 나가기 확인: 맨 위 문서만 바뀌면 막고, 둘 다 깨끗하면 막지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const tree = chainTree(2);
