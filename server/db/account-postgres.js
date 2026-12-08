@@ -65,7 +65,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
 // lovetree_community_member_sanctions: 제재·처리 기록은 강제 탈퇴 뒤에도 남긴다(#2351 3단계 결정).
-export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions', 'lovetree_account_delete_pending']);
+// lovetree_account_delete_email_hashes: 일반 탈퇴 이메일 해시만 남는다(subject 키 없음, #2382). 90일 뒤 정리 작업이 지운다.
+export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions', 'lovetree_account_delete_pending', 'lovetree_account_delete_email_hashes']);
 
 // #1915(코드 리뷰 27): 남의 답글이 달린 댓글은 행을 지울 수 없다. 답글 행이 부모를 가리키는 참조 제약
 // (lovetree_community_comments_parent_fkey)에 삭제 규칙이 없어 DELETE 가 PostgreSQL 오류 23503 으로 막히고,
@@ -162,14 +163,21 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
     }
   }
 
+  // #2382: created 는 이번 호출이 새 대기 행을 만들었는가 — 이미 대기 중인 탈퇴를 다시 눌러도 한 번으로만 세기 위함이다.
   async function requestPendingDeletion({ productId, subjectId, subjectHash, at = null }) {
-    await pool.query(
+    const inserted = await pool.query(
       `INSERT INTO lovetree_account_delete_pending (product_id, subject_id, subject_hash, requested_at)
        VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
-       ON CONFLICT (product_id, subject_hash) DO NOTHING`,
+       ON CONFLICT (product_id, subject_hash) DO NOTHING
+       RETURNING requested_at`,
       [productId, subjectId, subjectHash, at]
     );
-    return pendingDeletion({ productId, subjectHash });
+    if (inserted.rowCount > 0) {
+      const at = inserted.rows[0].requested_at;
+      return { requestedAt: at instanceof Date ? at.toISOString() : String(at), created: true };
+    }
+    const existing = await pendingDeletion({ productId, subjectHash });
+    return existing ? { ...existing, created: false } : null;
   }
 
   async function cancelPendingDeletion({ productId, subjectHash }) {
@@ -242,6 +250,39 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
           WHERE product_id = $1 AND email_hash = $2 AND lifted_at IS NULL`,
         [productId, emailHash, at, liftedBy || null]
       );
+    },
+    // #2382: 일반 탈퇴 이메일 해시 1행 추가. 이메일 원문은 받지 않는다(해시만). 표가 없는 구간에서는 조용히 건너뛴다.
+    async recordWithdrawalEmailHash({ productId, emailHash, at = null }) {
+      if (!productId || !/^[a-f0-9]{64}$/.test(emailHash ?? '')) return;
+      try {
+        await pool.query(
+          `INSERT INTO lovetree_account_delete_email_hashes (product_id, email_hash, requested_at)
+           VALUES ($1, $2, COALESCE($3::timestamptz, now()))`,
+          [productId, emailHash, at]
+        );
+      } catch (error) {
+        if (error && (error.code === '42P01' || error.code === '42703')) return;
+        throw error;
+      }
+    },
+    // #2382: 해시별 최근 탈퇴 횟수(since 이후). 운영센터 표시용 — 반환은 해시쓰기 건수뿐이다.
+    async withdrawalEmailHashCounts({ productId, emailHashes, since }) {
+      const counts = new Map();
+      const hashes = [...new Set((Array.isArray(emailHashes) ? emailHashes : []).filter((hash) => /^[a-f0-9]{64}$/.test(hash ?? '')))];
+      if (!productId || hashes.length === 0 || !since) return counts;
+      try {
+        const result = await pool.query(
+          `SELECT email_hash, count(*)::int AS n FROM lovetree_account_delete_email_hashes
+            WHERE product_id = $1 AND email_hash = ANY($2::char(64)[]) AND requested_at > $3
+            GROUP BY email_hash`,
+          [productId, hashes, since]
+        );
+        for (const row of result.rows) counts.set(row.email_hash, Number(row.n) || 0);
+      } catch (error) {
+        if (error && (error.code === '42P01' || error.code === '42703')) return counts;
+        throw error;
+      }
+      return counts;
     },
     async deleteAll({ productId, subjectId, subjectHash, at = null }) {
       const client = await pool.connect();
