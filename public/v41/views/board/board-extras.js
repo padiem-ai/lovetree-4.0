@@ -718,6 +718,8 @@ globalThis.LT41MomentStore?.subscribe?.(change => {
     !!LT58Model.orderOfMoments(LTDEMO.moments) || moments.some(m => m.savedPos);
   clearSavedBoardOrder = false;
   connections = projectBoardConnections();
+  // #2356: 다시 실린 순간은 새 기준(_boardKnown·_boardLoaded)으로 적는다.
+  stampBoardLoaded();
   replayPath = projectReplayPath();
   const sameTree = LTDEMO.treeId === previousTreeId;
   undoStack = sameTree ? undoStack.filter(entry => entry.order) : [];

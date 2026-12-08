@@ -41,7 +41,8 @@ export function createCommunityMount(deps, panelLinks) {
       const tree = (getModel()?.trees || []).find(t => t.id === treeId);
       if (!tree?.moments?.length) return {ok:false,reason:'tree'};
       const copied = copyPublicMoment(tree, item, location.origin);
-      try { member.apply('boardSync', {moments: copied.moments}, {treeId, momentId: copied.momentId}); }
+      // #2356: 담기는 새 순간 하나만 실어 보낸다(기존 순간들은 병합이 그대로 둔다).
+      try { member.apply('boardSync', {moments: copied.moments.filter((m)=>m.id===copied.copiedId)}, {treeId, momentId: copied.momentId}); }
       catch { return {ok:false,reason:'save'}; }
       return {ok:true,treeId};
     },
