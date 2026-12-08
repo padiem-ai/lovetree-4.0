@@ -667,6 +667,8 @@ export function createQuickAdd(deps) {
   return {
     openWrite,
     openQuick,
+    // #2372: 첫 트리 안내의 '휴대폰 공유로 담기' 줄이 부른다 — 기존 설치 안내(#788 판정 한 벌)를 그대로 보인다.
+    showInstallHint: maybeShowInstallHint,
     submitQuick,
     renderPreview,
     renderTreeLine,
