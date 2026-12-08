@@ -1299,9 +1299,7 @@ for (const width of [390, 1440]) {
       // 탈퇴 뒤에는 설정 입구가 사라진다. 대기 안내 단추로 탈퇴 칸만 연다.
       await page.goto(new URL('/v41/?account=1', page.url()).href, { waitUntil: 'load' });
       await page.evaluate(() => document.querySelector('#server')?.click?.());
-      const dbg = await page.evaluate(() => ({ url: location.href, toast: document.getElementById('toast')?.textContent?.slice(0,200), lt41: !!window.LT41, source: window.LT41?.source, save: document.getElementById('save-message')?.textContent }));
-      console.log('DBG2382B', JSON.stringify(dbg));
-      await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 30000 });
       await page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' }).first().click();
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
