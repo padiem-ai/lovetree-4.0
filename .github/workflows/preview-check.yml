@@ -1779,6 +1779,14 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           node --test --test-concurrency=1 tests/v41-map-fly-2290.test.mjs
+      - name: 지도 공용 상태 시험 (#2290)
+        timeout-minutes: 3
+        env:
+          LT_SHARED_STATE_MAP_2290_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-shared-state-map-2290.test.mjs
       # #996: 그래프 꼬리표 판(#842·#841) 시험을 CI에서 실제로 돌린다 — 빈 무대 수리 뒤 간헐 실패가
       # 사라졌는지 여기서 잰다. 첫 화면은 vite 번들이라 먼저 build 한다. 건너뜀=실패.
       - name: 그래프 꼬리표 판 시험(건너뜀=실패 — #842·#841·#996)
