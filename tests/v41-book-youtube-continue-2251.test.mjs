@@ -48,22 +48,54 @@ async function withBrowser(run) {
 
 async function openMenuAndRead(page) {
   const frame = page.frameLocator('#view');
-  // 공용 더보기 단추가 열릴 때까지 기다린다(줄이 넘칠 때만 생긴다). 390에서는 넘친다.
+  // #2374: 고정 항목이 있으면 넓은 화면에서도 더보기 단추가 보여야 한다. 존재만으로 보지 않고 실제 상자로 잰다.
   await frame.locator('.lt-toolbar-more').waitFor({ state: 'visible', timeout: 15000 });
+  const moreBox = await frame.locator('.lt-toolbar-more').boundingBox();
+  const moreVisible = !!moreBox && moreBox.width >= 36 && moreBox.height >= 36;
   await frame.locator('.lt-toolbar-more').click();
   const menu = frame.locator('.lt-toolbar-menu');
   await menu.waitFor({ state: 'visible', timeout: 10000 });
+  // #2374: 연 뒤 크기 변화가 다시 와도 메뉴와 항목이 보이는지 본다(reflow가 메뉴를 닫지 않아야 한다).
+  const cur = page.viewportSize();
+  if (cur) await page.setViewportSize({ width: cur.width - 10, height: cur.height });
+  await menu.waitFor({ state: 'visible', timeout: 10000 });
   const link = menu.locator('#bookYoutubeContinue');
   const exists = (await link.count()) > 0;
-  if (!exists) return { exists: false };
+  if (!exists) return { exists: false, moreVisible, moreBox };
+  await link.waitFor({ state: 'visible', timeout: 10000 });
+  const linkBox = await link.boundingBox();
   const href = await link.getAttribute('href');
   const target = await link.getAttribute('target');
   const rel = await link.getAttribute('rel');
   const text = (await link.innerText()).trim();
   const noteEl = menu.locator('#bookYoutubeContinueNote');
   const note = (await noteEl.count()) > 0 ? (await noteEl.innerText()).trim() : '';
-  return { exists: true, href, target, rel, text, note };
+  return { exists: true, href, target, rel, text, note, moreVisible, moreBox, linkBox };
 }
+
+test('#2374 책 더보기: 넓은 화면에서도 단추가 보이고 메뉴 안 항목이 실제로 보인다(390·1440 밤·정원)', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, tree: ytTree(), touch: width === 390 });
+        try {
+          const result = await openMenuAndRead(page);
+          assert.equal(result.exists, true, `${width} ${theme} 더보기 메뉴에 항목이 있어야 합니다.`);
+          assert.equal(result.moreVisible, true, `${width} ${theme} 더보기 단추 상자가 보여야 합니다 — ${JSON.stringify(result.moreBox)}`);
+          assert.ok(result.linkBox && result.linkBox.width > 0 && result.linkBox.height > 0, `${width} ${theme} 항목 상자가 0이 아니어야 합니다 — ${JSON.stringify(result.linkBox)}`);
+          assert.equal(result.href, BASE + IDS.join(','), `${width} ${theme} href가 순서대로 정확히 맞아야 합니다.`);
+          assert.equal(result.target, '_blank', `${width} ${theme} 새 탭이어야 합니다.`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
+  });
+});
 
 test('#2251 책 더보기: 내 책에서 순서대로 이어 보기 주소가 정확히 붙는다(390·1280)', {
   skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
