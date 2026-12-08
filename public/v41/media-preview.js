@@ -295,7 +295,7 @@ function bindTiktokPlayer(frame,{start=0,end=0,onError=null}={}){
   if(data.type==='onPlayerReady'){
    if(start>0)send('seekTo',start);
   }else if(data.type==='onCurrentTime'){
-   const current=Number(data.value?.currentTime);
+   const current=Number(typeof data.value==='number'?data.value:data.value?.currentTime);
    if(end>0&&Number.isFinite(current)&&current>=end&&!stopped){stopped=true;send('pause',undefined);}
   }else if(data.type==='onPlayerError'||data.type==='onError'){
    onError?.();
@@ -345,6 +345,7 @@ async function playInPlace(root){
   if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
  }}):null;
  if(unbindTiktok){
+  frame.addEventListener('load',()=>{if(start>0&&!fromStart)frame.contentWindow?.postMessage(tiktokMessage('seekTo',start),TIKTOK_ORIGIN);},{once:true});
   const originalRemove=frame.remove.bind(frame);
   frame.remove=()=>{unbindTiktok();originalRemove();};
  }
