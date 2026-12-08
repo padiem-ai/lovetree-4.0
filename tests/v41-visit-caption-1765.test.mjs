@@ -1200,20 +1200,20 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
     if (!u.pathname.startsWith('/api/')) return route.continue();
     calls.push({ method, path: u.pathname });
     if (u.pathname === '/api/public/visits/' + SHARE2347) {
-      return json({ ok: true, visit: { shareId: SHARE2347, view: 'book', entryMomentId: 'm1', momentCount: 3, prefs: {}, owner: { handle: 'owner2347', treeCount: 1 } }, tree: visitTree2347, shelf: [{ shareId: SHARE2347, title: visitTree2347.title, openView: 'book', momentCount: 3 }], stats: stats() });
+      return json({ ok: true, visit: { shareId: SHARE2347, view: 'book', entryMomentId: 'm1', momentCount: 3, prefs: {}, owner: { handle: 'owner2347', treeCount: 1 } }, tree: visitTree2347, shelf: [{ shareId: SHARE2347, title: visitTree2347.title, openView: 'book', momentCount: 3 }], stats: stats2347() });
     }
     if (u.pathname === '/api/public/shares/' + SHARE2347) {
-      return json({ ok: true, share: { id: SHARE2347, view: 'book', entryMomentId: 'm1' }, tree: visitTree2347, stats: stats() });
+      return json({ ok: true, share: { id: SHARE2347, view: 'book', entryMomentId: 'm1' }, tree: visitTree2347, stats: stats2347() });
     }
     if (u.pathname === '/api/community/shares' && method === 'GET') {
-      return json({ ok: true, items: [{ shareId: SHARE2347, title: visitTree2347.title, subject: '시험', createdAt: TIME2347, view: 'book', cover: { momentId: 'm1', title: '첫 순간', type: 'memo' }, stats: stats(), owner: { handle: 'owner2347', treeCount: 1 } }], totalVisible: 1, nextCursor: '' });
+      return json({ ok: true, items: [{ shareId: SHARE2347, title: visitTree2347.title, subject: '시험', createdAt: TIME2347, view: 'book', cover: { momentId: 'm1', title: '첫 순간', type: 'memo' }, stats: stats2347(), owner: { handle: 'owner2347', treeCount: 1 } }], totalVisible: 1, nextCursor: '' });
     }
-    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/stats' && method === 'GET') return json({ ok: true, stats: stats() });
+    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/stats' && method === 'GET') return json({ ok: true, stats: stats2347() });
     if (new RegExp('^/api/community/shares/' + SHARE2347 + '/reaction$').test(u.pathname)) {
       if (!signedIn) return json({ ok: false, error: { code: 'login_required', message: '로그인해 주세요.' } }, 401);
       hearted = !hearted;
       hearts += hearted ? 1 : -1;
-      return json({ ok: true, stats: stats() });
+      return json({ ok: true, stats: stats2347() });
     }
     if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+/reaction$').test(u.pathname)) {
       if (!signedIn) return json({ ok: false, error: { code: 'login_required', message: '로그인해 주세요.' } }, 401);
