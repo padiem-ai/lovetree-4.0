@@ -821,7 +821,31 @@ window.LT56Model = (() => {
             list.push({ l: cl, t: ct, r: cl + w, b: ct + c.h });
           }
         }
-        return list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8);
+        const near = list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8);
+        // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
+        if (c.avoidEdges && w === c.w) {
+          const far = [];
+          for (const distance of [12, 28, 48, 72, 100, 140]) {
+            for (const key of ['above', 'below']) {
+              const t = spots[key].t + (key === 'above' ? -distance : distance);
+              const l = Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - w));
+              far.push({ l, t, r: l + w, b: t + c.h });
+            }
+          }
+          const length = Math.hypot(dx, dy) || 1;
+          const ux = dx / length, uy = dy / length;
+          for (const distance of [0, 12, 28]) {
+            for (const side of [-1, 1]) {
+              const ax = c.x + ux * (c.r + g + distance) - uy * side * 24;
+              const ay = c.y + uy * (c.r + g + distance) + ux * side * 24;
+              const l = ux >= 0 ? ax : ax - w;
+              const t = uy >= 0 ? ay : ay - c.h;
+              far.push({ l, t, r: l + w, b: t + c.h });
+            }
+          }
+          near.push(...far.filter(r => inBounds(r) && !onDot(r, own)));
+        }
+        return near;
       };
       const pickBest = w => {
         let best = null, bestScore = Infinity;
@@ -833,7 +857,7 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || (selected && full.bestScore < 10) || c.only)) {
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < 10) || c.only)) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;
