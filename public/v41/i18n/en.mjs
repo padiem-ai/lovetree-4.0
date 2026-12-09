@@ -69,6 +69,6 @@ export default {
   'scout.newTags': 'New tag suggestions',
 
   // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
-  'firstTree.smallLine': 'Add your first moment to start your tree',
+  'firstTree.smallLine': 'Add a moment to get started',
   'firstTree.makeFirst': 'Make your first tree',
 };

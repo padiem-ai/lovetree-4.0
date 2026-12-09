@@ -73,6 +73,6 @@ export default {
   'scout.newTags': '새 태그 제안',
 
   // 첫 트리 안내(v41/home-first-tree-guide.js) — 좁은·낮은 화면의 한 줄 안내
-  'firstTree.smallLine': '첫 순간을 담아 트리를 시작해 보세요',
+  'firstTree.smallLine': '첫 순간을 담아 보세요',
   'firstTree.makeFirst': '첫 트리 만들기',
 };
