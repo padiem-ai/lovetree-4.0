@@ -186,6 +186,8 @@ export function createSegmentCapture({ player = null, form, scope = document, on
     try {
       const answer = await fetchImpl('/api/youtube/scene-candidates?v=' + encodeURIComponent(id), { headers: { accept: 'application/json' } });
       if (destroyed) return;
+      // 서버 경로가 아직 없으면(404) 후보 줄과 안내를 모두 숨긴다. 정상 경로에서의 실패만 안내한다.
+      if (answer?.status === 404) return;
       if (!answer?.ok) throw new Error('scenes-unavailable');
       const data = await answer.json();
       if (destroyed) return;

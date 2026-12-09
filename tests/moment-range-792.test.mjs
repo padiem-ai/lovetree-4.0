@@ -301,4 +301,12 @@ test('#1316 장면 후보 실패 때는 안내만 보이고 후보가 없으면 
   assert.equal(empty.scenesStatus.hidden, true, '짧은 영상은 안내 문구를 쓰지 않는다');
   assert.equal(empty.scenesStatus.textContent, '');
   empty.controller.destroy();
+
+  const missing = sceneHarness(async () => ({ ok: false, status: 404, async json() { return {}; } }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(missing.scenesHost.hidden, true, '서버 경로가 없으면 후보 줄을 숨긴다');
+  assert.equal(missing.scenesStatus.hidden, true, '서버 경로가 없으면 안내 문구를 쓰지 않는다');
+  assert.equal(missing.scenesStatus.textContent, '');
+  assert.equal(missing.sceneList.children.length, 0);
+  missing.controller.destroy();
 });
