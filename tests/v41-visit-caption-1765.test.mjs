@@ -1183,7 +1183,7 @@ const visitTree2347 = {
   ]
 };
 
-async function boot2347(browser, width, height, { theme = 'night', signedIn = true } = {}) {
+async function boot2347(browser, width, height, { theme = 'night', signedIn = true, delayDetailCssMs = 0 } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -1191,12 +1191,16 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
   let hearted = false;
   let hearts = 5;
   await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
-  await ctx.route('**/*', route => {
+  await ctx.route('**/*', async route => {
     const u = new URL(route.request().url());
     const method = route.request().method();
     if (u.origin !== base) return route.abort();
     const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(obj) });
     const stats2347 = () => ({ hearts, favorites: 4, comments: 2, reactions: { heart: hearts, like: 0 }, hearted, favored: false, mine: hearted ? ['heart'] : [] });
+    if (u.pathname.endsWith('/detail-reactions.css') && delayDetailCssMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, delayDetailCssMs));
+      return route.continue();
+    }
     if (!u.pathname.startsWith('/api/')) return route.continue();
     calls.push({ method, path: u.pathname });
     if (u.pathname === '/api/public/visits/' + SHARE2347) {
@@ -1338,8 +1342,29 @@ test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 �
           await openVisit2347(h.page, h.base, 'board');
           const frame = h.page.frame({ url: /track58-pinboard/ });
           assert.ok(frame, `${label} 보드 화면이 열렸다`);
-          await frame.waitForSelector('#detail .lt-detail-reactions, #detail.open', { timeout: 20000 }).catch(() => {});
-          await frame.waitForSelector('#detail .lt-detail-reactions', { timeout: 20000 });
+          // #2412: 존재만 기다리면 CSS가 늦게 와 박스가 미완 상태로 잰다 — 두 칩의 박스가 44 이상이 될 때까지 기다린다.
+          await frame.waitForFunction(() => {
+            const heart = document.querySelector('#detail [data-lt-detail-heart]');
+            const comments = document.querySelector('#detail [data-lt-detail-comments]');
+            if (!heart || !comments) return false;
+            const hr = heart.getBoundingClientRect(), cr = comments.getBoundingClientRect();
+            return hr.width >= 44 && hr.height >= 44 && cr.width >= 44 && cr.height >= 44;
+          }, null, { timeout: 20000 }).catch(async error => {
+            const diag = await frame.evaluate(() => {
+              const heart = document.querySelector('#detail [data-lt-detail-heart]');
+              const comments = document.querySelector('#detail [data-lt-detail-comments]');
+              const style = heart ? getComputedStyle(heart) : null;
+              const link = document.querySelector('#lt-detail-reactions-style');
+              return {
+                computedMinWidth: style?.minWidth || null,
+                computedMinHeight: style?.minHeight || null,
+                cssLoaded: !!link && [...document.styleSheets].some(sheet => (sheet.href || '').includes('detail-reactions.css')),
+                viewport: { width: innerWidth, height: innerHeight }
+              };
+            }).catch(() => null);
+            console.log('DETAIL_CHIP_DIAG ' + JSON.stringify({ label, diag }));
+            throw error;
+          });
           const line = await frame.evaluate(() => {
             const row = document.querySelector('#detail .lt-detail-reactions');
             const heart = document.querySelector('#detail [data-lt-detail-heart]');
@@ -1356,6 +1381,35 @@ test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 �
           // 대비: 반응 줄 글자색과 배경.
           const rows = (await scanText(frame.page())).filter(row => row.text && /공감|댓글|♡|💬/.test(row.text));
           console.log('#2347 board detail', label, 'PASSED', JSON.stringify({ line, contrastRows: rows.length }));
+          // #2412 가짜 조건: detail-reactions.css가 늦게 와도 기본 CSS 크기로 44를 넘겨 잰다.
+          if (!h._delayChecked) {
+            h._delayChecked = true;
+            const delayed = await boot2347(browser, width, height, { theme, signedIn: true, delayDetailCssMs: 3000 });
+            try {
+              await openVisit2347(delayed.page, delayed.base, 'board');
+              const dframe = delayed.page.frame({ url: /track58-pinboard/ });
+              assert.ok(dframe, `${label} 늦은 CSS 조건에서도 보드 화면이 열렸다`);
+              await dframe.waitForFunction(() => {
+                const heart = document.querySelector('#detail [data-lt-detail-heart]');
+                const comments = document.querySelector('#detail [data-lt-detail-comments]');
+                if (!heart || !comments) return false;
+                const hr = heart.getBoundingClientRect(), cr = comments.getBoundingClientRect();
+                return hr.width >= 44 && hr.height >= 44 && cr.width >= 44 && cr.height >= 44;
+              }, null, { timeout: 20000 });
+              const dbox = await dframe.evaluate(() => {
+                const heart = document.querySelector('#detail [data-lt-detail-heart]');
+                const comments = document.querySelector('#detail [data-lt-detail-comments]');
+                const box = el => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+                return { heart: box(heart), comments: box(comments), minHeight: getComputedStyle(heart).minHeight };
+              });
+              assert.ok(dbox.heart.w >= 44 && dbox.heart.h >= 44, `${label} 늦은 CSS 상세 공감 누름 영역 ${JSON.stringify(dbox.heart)}`);
+              assert.ok(dbox.comments.w >= 44 && dbox.comments.h >= 44, `${label} 늦은 CSS 상세 댓글 누름 영역 ${JSON.stringify(dbox.comments)}`);
+              console.log('#2412 delayed detail css', label, 'PASSED', JSON.stringify(dbox));
+            } finally {
+              await delayed.ctx.close();
+              await new Promise(ok => delayed.server.close(ok));
+            }
+          }
         } finally {
           await h.ctx.close();
           await new Promise(ok => h.server.close(ok));
