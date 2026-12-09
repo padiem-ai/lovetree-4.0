@@ -395,6 +395,7 @@ test('#2369 화면: 자동 칩은 배지와 함께 보이고 사용자 같은 �
     const withAuto = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
       width, height, theme: 'night', fixtureVideo: true, autoTagsBody: fakeAuto
     });
+    await withAuto.page.evaluate(() => { window.LT41.source = 'server'; });
     await withAuto.frame.click('.card[data-id="m1"]');
     await withAuto.frame.waitForFunction(() => document.querySelector('#dTags .lt-tag-chip.is-auto')?.textContent.includes('자동노래'), null, { timeout: 10000 });
     const m1 = await withAuto.frame.evaluate(() => {
@@ -430,6 +431,7 @@ test('#2369 화면: 자동 칩은 배지와 함께 보이고 사용자 같은 �
     const withoutAuto = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
       width, height, theme: 'night', fixtureVideo: true, autoTagsBody: {}
     });
+    await withoutAuto.page.evaluate(() => { window.LT41.source = 'server'; });
     await withoutAuto.frame.click('.card[data-id="m1"]');
     await withoutAuto.frame.waitForFunction(() => document.querySelector('#dTags .lt-tag-chip.is-confirmed'), null, { timeout: 10000 });
     await withoutAuto.page.waitForTimeout(600);
