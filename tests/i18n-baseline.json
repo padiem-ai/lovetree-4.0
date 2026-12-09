@@ -6,6 +6,7 @@
     "public/v41/shell/login-notice.mjs",
     "public/v41/share-link.mjs",
     "public/v41/account-email-format.mjs",
-    "public/v41/tree-open-view.mjs"
+    "public/v41/tree-open-view.mjs",
+    "public/v41/shell/theme.mjs"
   ]
 }
