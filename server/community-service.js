@@ -18,6 +18,7 @@ import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,ROLE_AI_CUSTOMER,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
+import {assertAiReviewTarget} from './ai-auto-moderation.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
 import {isVerticalMoment,youtubeIdFrom,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
@@ -120,7 +121,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -797,8 +798,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    // #1846 2단계: 답글은 같은 트리의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
    const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'tree',momentId:''});
-   const row=await communityRepo.createComment({productId,commentId:makeId(),shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   const commentId=makeId();
+   const row=await communityRepo.createComment({productId,commentId,shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
    if(row.shareId!==shareId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
+   if(row.id===commentId)autoModeration?.reviewComment(row);
    return publicComment(row,subjectId,false,share.subjectId);
   },
   async updateComment(subjectId,commentId,body,scope){
@@ -809,6 +812,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.updateComment({productId,commentId,subjectId,body:text});
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
+   // #2351 4단계: 고친 댓글은 내용 해시가 달라지므로 새 판단이다. 저장 응답은 기다리지 않는다.
+   autoModeration?.reviewComment(row);
    return publicComment(row,subjectId,false,share.subjectId);
   },
   async deleteComment(subjectId,commentId,scope){
@@ -822,7 +827,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
    return {deleted:true};
   },
-  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
   // 여러 번 신고해도 client_key 유일 제약으로 한 번으로 셈(기존 트리 신고 규칙과 같다).
   // 로그인한 누구나 쓸 수 있고, 남의 순간일 때만 화면에 보인다(서버는 내 순간 신고도 받지 않는다).
@@ -835,8 +840,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
    const {share}=await publicMoment(shareId,momentId,subjectId,'community_blocked');
    if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_moment','내 순간은 신고할 수 없어요.');
-   const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key,momentId});
+   const reportId=makeId();
+   const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key,momentId});
    notifyReportSaved(subjectId,row.id);
+   if(row.id===reportId)autoModeration?.reviewReport(row);
    return {id:row.id,status:row.status,createdAt:row.createdAt};
   },
   async block(subjectId,shareId){const share=await activeShare(shareId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','내 공개 트리는 차단할 수 없어요.');await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:true};},
@@ -868,6 +875,23 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   },
   async clearViewerHides(subjectId){await communityRepo.clearViewerHides({productId,subjectId});return {ok:true};},
   async reports(principal){if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');return communityRepo.listReports({productId,limit:100});},
+  // #2351 4단계: 자동 판단 목록도 사람의 기존 숨기기·복원 경로와 같은 권한을 쓴다.
+  async aiReviews(principal){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(!autoModeration)throw new ApiError(503,'moderation_unavailable','자동 판단 기능을 사용할 수 없어요.');
+   return autoModeration.listReviews();
+  },
+  async resolveAiReview(principal,targetType,targetId,{action,reason}={}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(!autoModeration)throw new ApiError(503,'moderation_unavailable','자동 판단 기능을 사용할 수 없어요.');
+   assertAiReviewTarget(targetType,targetId);
+   if(action!=='keep')throw new ApiError(400,'moderation_status_invalid','처리 상태를 확인해 주세요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   const row=await autoModeration.resolveReview({targetType,targetId,actorSubjectId:principal.subjectId,reason:note});
+   if(!row)throw new ApiError(404,'ai_review_not_found','확인할 판단을 찾을 수 없어요.');
+   return row;
+  },
   async moderate(principal,reportId,{status,visibility,reason}){
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
    if(!['resolved','dismissed'].includes(status))throw new ApiError(400,'moderation_status_invalid','처리 상태를 확인해 주세요.');
@@ -1209,6 +1233,9 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   const momentReport=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/report$/);
   if(momentReport&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{report:await service.reportMoment(who.subjectId,momentReport[1],momentReport[2],body.reason,clientKey(request))},headers:NO_STORE};}
   if(path==='/api/community/admin/reports'&&method==='GET'){const who=await principal(request);return {status:200,body:{reports:await service.reports(who)},headers:NO_STORE};}
+  if(path==='/api/community/admin/ai-reviews'&&method==='GET'){const who=await principal(request);return {status:200,body:{reviews:await service.aiReviews(who)},headers:NO_STORE};}
+  const aiReview=path.match(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/([A-Za-z0-9_-]{1,128})\/resolve$/);
+  if(aiReview&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{review:await service.resolveAiReview(who,aiReview[1],aiReview[2],body)},headers:NO_STORE};}
   const moderate=path.match(/^\/api\/community\/admin\/reports\/([^/]+)$/);
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}
   // #2351 1단계: 신고 없이 바로 숨기기·되돌리기(관리자 전용). 본문은 {hidden:boolean, reason?:string(500자 이하)}.

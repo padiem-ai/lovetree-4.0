@@ -47,6 +47,7 @@ import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
+import { createAutoModerator, readAiModerationSettings } from './ai-auto-moderation.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
 import { createHandleRepo } from './db/handles-postgres.js';
@@ -140,6 +141,21 @@ const requestLimitRetentionTimer = setInterval(() => {
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
+const aiModerationSettings = readAiModerationSettings(process.env);
+const autoModeration = createAutoModerator({
+  communityRepo,
+  shareRepo,
+  workspaceRepo: repo,
+  visibilityRepo,
+  stageIndex,
+  discoverProjection,
+  productId: LOVETREE_PRODUCT_ID,
+  enabled: aiModerationSettings.enabled,
+  url: aiModerationSettings.url,
+  key: aiModerationSettings.key,
+  timeoutMs: aiModerationSettings.timeoutMs,
+  dailyLimit: aiModerationSettings.dailyLimit
+});
 const shareService = createShareService({
   visitCounts,
   shareRepo,
@@ -154,7 +170,8 @@ const shareService = createShareService({
   admin,
   handleRepo,
   rateLimiter,
-  videoAutoTagsRepo
+  videoAutoTagsRepo,
+  autoModeration
 });
 const service = createWorkspaceService({
   repo,
@@ -251,7 +268,7 @@ const communityHandler = createMyNewsHandler({
    const momentService = createMomentCommunityService({
     rateLimiter, communityRepo,
     shareRepo, workspaceRepo: repo, visibilityRepo,
-    productId: LOVETREE_PRODUCT_ID, admin, opsNotify
+    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
    });
    // #2246: 설정이 바뀌면 순간 서비스의 prefs 캐시도 비운다(같은 프로세스 안의 두 서비스가 같은 저장소를 쓴다).
    const originalSet = momentService.clearAiReactionCache;
@@ -267,7 +284,7 @@ const communityHandler = createMyNewsHandler({
     rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify,
+    productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration,
     // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
     readVisit: input => shareService.readVisit(input.shareId, input.visitor),
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
