@@ -1,0 +1,22 @@
+[Unit]
+Description=LoveTree 4.0 nightly video auto-tag batch
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/opt/padiem/lovetree-api/.env
+
+[Service]
+Type=oneshot
+User=lovetree-api
+Group=lovetree-api
+WorkingDirectory=/opt/padiem/lovetree-api
+EnvironmentFile=/opt/padiem/lovetree-api/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/flock -n /var/lib/lovetree-api/video-auto-tags.lock /usr/local/bin/node /opt/padiem/lovetree-api/server/run-video-auto-tags.js
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lovetree-api
+RestrictSUIDSGID=true
+LockPersonality=true

@@ -132,14 +132,15 @@ export function createVideoAutoTagsRepo(pool, { catalogVersion = SCOUT_CATALOG_V
       return mapRow(rows[0]);
     },
 
-    /** 지금 물어야 할 행만 순서대로 돌려준다 — 대기 행, 재시도 시각이 지난 실패 행, 카탈로그가 바뀐 행. */
+    /** 지금 물어야 할 행만 순서대로 돌려준다 — 대기 행, 재시도 시각이 지난 실패 행, 카탈로그가 바뀐 행.
+     *  실패를 거듭한 행(attempts 3 초과)은 카탈로그가 바뀌어 대기 상태로 되돌아오기 전까지 다시 묻지 않는다. */
     async listDue({ now = new Date(), limit = 2, catalogVersion: wanted = version } = {}) {
       const wantedLimit = Number.isInteger(limit) && limit >= 1 && limit <= 50 ? limit : 2;
       const { rows } = await pool.query(
         `SELECT ${COLUMNS} FROM lovetree_video_auto_tags
          WHERE catalog_version <> $2
             OR status = 'pending'
-            OR (status = 'unavailable' AND next_attempt_at <= $1)
+            OR (status = 'unavailable' AND attempts <= 3 AND next_attempt_at <= $1)
          ORDER BY (next_attempt_at IS NOT NULL), next_attempt_at, updated_at, video_id
          LIMIT $3::integer`,
         [now, wanted, wantedLimit]

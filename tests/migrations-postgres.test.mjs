@@ -1403,6 +1403,11 @@ test('#2369 영상 자동 태그 표와 저장소 — 저장·재시도 대기·
     assert.deepEqual(dueLater.map(r => r.videoId), [videoB]);
     const failedAgain = await repo.recordFailure({ videoId: videoB, now: new Date(+now + VIDEO_AUTO_TAG_RETRY_MS) });
     assert.equal(failedAgain.attempts, 2);
+    // attempts가 3을 넘으면 재시도 시각이 지나도 다시 묻지 않는다.
+    await repo.recordFailure({ videoId: videoB, now: new Date(+now + 2 * VIDEO_AUTO_TAG_RETRY_MS) });
+    const failedFourth = await repo.recordFailure({ videoId: videoB, now: new Date(+now + 3 * VIDEO_AUTO_TAG_RETRY_MS) });
+    assert.equal(failedFourth.attempts, 4);
+    assert.deepEqual((await repo.listDue({ now: new Date(+now + 60 * VIDEO_AUTO_TAG_RETRY_MS), limit: 10 })).map(r => r.videoId), []);
 
     // 카탈로그가 바뀌면 끝난 행도 다시 묻는 목록에 들어가고, 대기 행으로 되돌아간다.
     assert.deepEqual((await repo.listDue({ now, limit: 10, catalogVersion: 'tags-2' })).map(r => r.videoId).sort(), [videoA, videoB].sort());
