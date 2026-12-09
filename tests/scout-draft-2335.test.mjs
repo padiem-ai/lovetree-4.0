@@ -7,6 +7,7 @@ import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/t
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-auto-tags-read.js';
+import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags } from '../public/v41/video-auto-tags.mjs';
 import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
@@ -668,5 +669,29 @@ test('#2369 공개 투영은 자동 태그만 붙이고 회원 정보는 내지 
   assert.deepEqual(projected.moments[0].autoTags, [wire]);
   assert.equal('autoTags' in projected.moments[1], false, '끝나지 않은 행은 붙지 않는다');
   assert.deepEqual(cleanPublicAutoTags([{ ...wire, subjectId: 'x' }]), [], '추가 칸이 있는 항목은 버려진다');
+});
+
+// #2369 PR2: 화면 가져오기 — 세션 캐시, 실패는 빈 목록, 잘못된 모양은 버린다.
+test('#2369 화면 가져오기는 세션 캐시를 쓰고 실패하면 빈 목록이다', async () => {
+  clearVideoAutoTagsCache();
+  const wire = { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magnetic' };
+  let calls = 0;
+  const fakeFetch = async (url, init) => {
+    calls += 1;
+    assert.equal(url, '/api/video-auto-tags');
+    assert.deepEqual(JSON.parse(init.body), { video_ids: ['vidA0000001', 'vidB0000002'] });
+    return { ok: true, async json() { return { tags: { vidA0000001: [wire, { key: 'bad', type: 'song', label: '나쁨' }] } }; } };
+  };
+  const first = await fetchVideoAutoTags(['vidA0000001', 'vidB0000002', '짧음'], fakeFetch);
+  assert.equal(calls, 1, '없는 영상만 한 번에 묻는다');
+  assert.deepEqual(first.get('vidA0000001'), [wire]);
+  assert.deepEqual(first.get('vidB0000002'), []);
+  assert.deepEqual(cachedVideoAutoTags('vidA0000001'), [wire]);
+  await fetchVideoAutoTags(['vidA0000001'], fakeFetch);
+  assert.equal(calls, 1, '세션 안에서 다시 묻지 않는다');
+  const failed = await fetchVideoAutoTags(['vidC0000003'], async () => ({ ok: false, status: 503, async json() { return {}; } }));
+  assert.deepEqual(failed.get('vidC0000003'), [], '실패하면 빈 목록(자동 칩 없음)이다');
+  assert.deepEqual(cleanAutoTags([wire, { ...wire, extra: 1 }]), [wire]);
+  clearVideoAutoTagsCache();
 });
 

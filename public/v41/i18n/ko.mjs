@@ -42,4 +42,7 @@ export default {
   'header.shelf': '선반',
   'header.shelfCarouselAria': '회전 서재 보기',
   'header.shelfAria': '선반 보기',
+
+  // 태그(tag-line.mjs) — #2369 자동 태그 배지
+  'tag.autoBadge': '자동',
 };
