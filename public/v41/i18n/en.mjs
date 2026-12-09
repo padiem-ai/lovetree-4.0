@@ -20,6 +20,7 @@ export default {
   'common.loginAgain': 'Log in again',
   'common.shareCopyFailed': "Couldn't copy. Please check the address with Open preview.",
   'common.emailMasked': 'Hidden',
+  'common.momentLimit': 'A tree can hold up to {limit} moments.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
