@@ -454,6 +454,68 @@ test('#2369 화면: 자동 칩은 배지와 함께 보이고 사용자 같은 �
   }
 });
 
+// #2369: 방문 화면에서는 요청하지 않는다 — 서버 투영의 autoTags를 그대로 칩으로 그리고, 없으면 칩 없이 같은 높이.
+test('#2369 방문 화면: 투영 자동 태그는 칩으로 그리고 읽기 요청은 0건이다', { skip: REQUIRE ? false : skip }, async (t) => {
+  const projectedWire = { key: 'song:h98fedcba76', type: 'song', label: '투영노래' };
+  const treeWithProjection = {
+    ...tagDetailTree,
+    moments: tagDetailTree.moments.map((m) => m.id === 'm1' ? { ...m, autoTags: [projectedWire] } : m)
+  };
+  const treeWithoutProjection = {
+    ...tagDetailTree,
+    moments: tagDetailTree.moments.map((m) => {
+      const { autoTags: _drop, ...rest } = m;
+      return rest;
+    })
+  };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); });
+  async function openVisit(tree) {
+    const server = await serve({ '/host.html': hostHTML(tree) });
+    t.after(async () => { server.close(); });
+    let readRequests = 0;
+    const opened = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
+      fixtureVideo: true,
+      autoTagsBody: () => {
+        readRequests += 1;
+        return { 'aqz-KE-bpKQ': [{ key: 'song:h98fedcba76', type: 'song', label: '요청으로온노래' }] };
+      }
+    });
+    // 방문 문맥: 셸이 videoAutoTags를 켜지 않은 상태(투영만 쓴다).
+    await opened.page.evaluate(() => { window.LT41.source = 'share'; window.LT41.videoAutoTags = false; });
+    await opened.frame.click('.card[data-id="m1"]');
+    await opened.frame.waitForFunction(() => document.querySelector('#dTags .lt-tagline'), null, { timeout: 10000 });
+    await opened.page.waitForTimeout(500);
+    return { ...opened, readRequests: () => readRequests };
+  }
+  const withProjection = await openVisit(treeWithProjection);
+  const sum1 = await withProjection.frame.evaluate(() => {
+    const chips = [...document.querySelectorAll('#dTags .lt-tag-chip.is-auto')];
+    const host = document.querySelector('#dTags .lt-tagline');
+    return {
+      autoCount: chips.length,
+      autoText: chips.map((el) => el.textContent.trim()).join('|'),
+      height: host ? Math.round(host.getBoundingClientRect().height) : 0
+    };
+  });
+  assert.ok(sum1.autoCount >= 1, '투영 자동 태그로 칩이 실제로 그려진다: ' + JSON.stringify(sum1));
+  assert.ok(sum1.autoText.includes('투영노래') && sum1.autoText.length > '투영노래'.length, '칩 글자가 비어 있지 않다: ' + sum1.autoText);
+  assert.ok(!sum1.autoText.includes('요청으로온노래'), '읽기 응답이 아니라 투영을 그렸다');
+  assert.equal(withProjection.readRequests(), 0, '/api/video-auto-tags 요청이 0건이다');
+  assert.deepEqual(withProjection.problems, [], '화면 오류 없음: ' + withProjection.problems.join(' | '));
+  await withProjection.context.close();
+
+  const withoutProjection = await openVisit(treeWithoutProjection);
+  const sum2 = await withoutProjection.frame.evaluate(() => ({
+    autoCount: document.querySelectorAll('#dTags .lt-tag-chip.is-auto').length,
+    height: Math.round(document.querySelector('#dTags .lt-tagline')?.getBoundingClientRect().height || 0)
+  }));
+  assert.equal(sum2.autoCount, 0, '투영에 자동 태그가 없으면 칩이 없다');
+  assert.equal(sum2.height, sum1.height, `투영이 없어도 줄 높이가 같다(없음 ${sum2.height} vs 있음 ${sum1.height})`);
+  assert.equal(withoutProjection.readRequests(), 0, '투영이 없어도 요청하지 않는다');
+  await withoutProjection.context.close();
+});
+
 test('6. 화면: 판 제목(기억 보드·설명 줄)은 무대 밖 고정 머리글 — 화면 왼쪽에서 잘리지 않는다(#856)', { skip: REQUIRE ? false : skip }, async (t) => {
   // #856: 제목이 팬(이동)하는 무대(#world) 안에 있으면 맞춤·초점 계산이 왼쪽으로 밀 때 화면 끝에서 잘렸다.
   const tree = chainTree(6);
