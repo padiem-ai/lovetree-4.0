@@ -57,7 +57,7 @@ export function mountBookmarkEntry({ $, document: doc = globalThis.document, onO
   return button;
 }
 
-// 재생목록 가져오기 입구 — 북마크 입구 바로 아래에 같은 모양 한 줄을 둔다. 창 모듈은 그때 받는다(shell/playlist-import.mjs).
+// 재생목록 가져오기 입구 — 북마크 입구 바로 위에 같은 모양 한 줄을 둔다. 창 모듈은 그때 받는다(shell/playlist-import.mjs).
 export const PLAYLIST_ENTRY_ID = 'playlist-import-open';
 export const PLAYLIST_ENTRY_LEAD = '유튜브 재생목록에 모아 둔 영상이 있나요?';
 export const PLAYLIST_ENTRY_LABEL = '재생목록에서 가져오기';

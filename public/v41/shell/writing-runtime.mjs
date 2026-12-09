@@ -192,8 +192,7 @@ export function createWritingRuntime(ctx){
       // '트리 보러 가기': 담은 트리의 책을 연다(messages.mjs의 책 열기와 같은 길).
       openBook:(treeId,momentId)=>{ctx.current='track59-sketchbook.html';(0,ctx.choose)(treeId,momentId);(0,ctx.writeLocation)();}
     })));
-    mountBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
-    // #822 1단계: 재생목록에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 북마크 입구 바로 아래에 둔다.
+    // #822 1단계: 재생목록에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 북마크 입구 바로 위에 둔다.
     shellPlaylistImport=(0,ctx.lazyPanel)(()=>import('./playlist-import.mjs').then(m=>m.createPlaylistImport({
       $:ctx.$,
       getMember:()=>ctx.member,
@@ -212,6 +211,7 @@ export function createWritingRuntime(ctx){
       openBook:(treeId,momentId)=>{ctx.current='track59-sketchbook.html';(0,ctx.choose)(treeId,momentId);(0,ctx.writeLocation)();}
     })));
     mountPlaylistEntry({$:ctx.$,onOpen:()=>shellPlaylistImport.open()});
+    mountBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
     // #822 6단계: 처음 온 팬 안내 — 트리가 없는 내 계정의 빈 화면(빈 서재·첫 순간 안내)에 같은 입구 한 줄.
     // 보일지 말지는 빈 화면을 그리는 곳(workspace-runtime paintEmptyForScreen)이 정한다.
     bookmarkEmptyEntry=mountEmptyBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
