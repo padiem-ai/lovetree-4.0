@@ -15,6 +15,7 @@ import {accountPresentation, treePickerText} from '../public/v41/header-state.mj
 import {loginPromptText, loginPromptButton} from '../public/v41/shell/login-prompt.mjs';
 import {loginNoticeText, loginNoticeButton} from '../public/v41/shell/login-notice.mjs';
 import {shareCopyFailure} from '../public/v41/share-link.mjs';
+import {maskAccountEmail} from '../public/v41/account-email-format.mjs';
 
 const core = globalThis.LT41_I18N;
 
@@ -90,6 +91,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(loginNoticeText(), '로그인이 끊겼어요. 다시 로그인해 주세요.');
   assert.equal(loginNoticeButton(), '다시 로그인');
   assert.equal(shareCopyFailure(), '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.');
+  assert.equal(maskAccountEmail('not-an-email'), '가림', '메일 형식이 아닌 값의 가림 말은 기존 그대로');
+  assert.equal(maskAccountEmail('bee@example.com'), 'b…@example.com', '정상 메일 가림은 언어와 무관하게 그대로');
   core.setLang('en');
   assert.equal(accountPresentation({owned: false}).label, 'Log in');
   assert.equal(treePickerText({owned: false}), 'Choose a tree');
@@ -98,6 +101,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(loginNoticeText(), "You've been logged out. Please log in again.");
   assert.equal(loginNoticeButton(), 'Log in again');
   assert.equal(shareCopyFailure(), "Couldn't copy. Please check the address with Open preview.");
+  assert.equal(maskAccountEmail('not-an-email'), 'Masked');
+  assert.equal(maskAccountEmail('bee@example.com'), 'b…@example.com');
   core.setLang('ko');
 });
 

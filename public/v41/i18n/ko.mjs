@@ -51,4 +51,7 @@ export default {
 
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',
+
+  // 계정 메일 표시(account-email-format.mjs) — 메일 형식이 아닌 값에 보이는 가림 말
+  'account.emailMasked': '가림',
 };

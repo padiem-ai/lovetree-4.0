@@ -47,4 +47,7 @@ export default {
 
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
+
+  // Account email display (account-email-format.mjs)
+  'account.emailMasked': 'Masked',
 };
