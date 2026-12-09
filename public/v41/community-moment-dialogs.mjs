@@ -4,7 +4,7 @@ import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {momentFeedKey} from './community-moments-media.mjs';
-import {shareUrlFor,SHARE_COPY_FAILURE} from './share-link.mjs';
+import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
 
 export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,notify,memberLogin,hasOwnTree,onStartRecord,onAddToTree,onOpenShare,addButton,commentsButton,current,api,when,handleOf,momentStats,paintCounts,resumeAfterComments}){
  // 담기 창 — 기존 트리 고르기 창이 따로 없어 이 보기 안에 작은 창을 둔다(트리 목록은 셸 모델을 쓴다).
@@ -164,7 +164,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
    if(globalThis.navigator?.clipboard?.writeText)await navigator.clipboard.writeText(url);
    else{const box=el('textarea');box.value=url;document.body.append(box);box.select();document.execCommand?.('copy');box.remove();}
    notify?.('주소를 복사했어요');
-  }catch{notify?.(SHARE_COPY_FAILURE);}
+  }catch{notify?.(shareCopyFailure());}
  }
  return {addDialog,commentsDialog,openAddDialog,openComments,closeComments,copyShare};
 }

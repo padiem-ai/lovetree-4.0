@@ -3,7 +3,7 @@ import {formatDisplayDate} from '../book-usability.mjs';
 import {thumbnailCandidates} from '../thumb-fallback.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
-import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
+import {shareUrlFor,shareCopyFailure} from '../share-link.mjs';
 import {lazyPanelStyle} from './lazy-panel.mjs';
 
 // #1865 3단계: 공유·공개 상태가 바뀌면 내 화면이 기억한 '내 공개 트리 주소'를 지워 다음 화면이 새로 묻게 한다.
@@ -70,7 +70,7 @@ export function createSharePanel(deps) {
     try {
       await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');
       $('share-feedback').textContent = '공유 주소를 복사했어요.';
-    } catch { $('share-feedback').textContent = SHARE_COPY_FAILURE; }
+    } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   $('share-start-new').onclick = () => {
     shareNewMode = true;
@@ -143,7 +143,7 @@ export function createSharePanel(deps) {
             await navigator.clipboard.writeText(shareUrlFor(item.id, item.view));
             $('share-feedback').textContent = '공유 주소를 복사했어요.';
           } catch {
-            $('share-feedback').textContent = SHARE_COPY_FAILURE;
+            $('share-feedback').textContent = shareCopyFailure();
           }
         };
         const revoke = document.createElement('button');

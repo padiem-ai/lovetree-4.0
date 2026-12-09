@@ -6,6 +6,7 @@ export default {
   'common.loginPrompt': 'Log in to use this feature.',
   'common.loginNotice': "You've been logged out. Please log in again.",
   'common.loginAgain': 'Log in again',
+  'common.shareCopyFailed': "Couldn't copy. Please check the address with Open preview.",
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

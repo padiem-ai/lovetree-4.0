@@ -7,7 +7,7 @@ import { createWorkspaceService } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createShareHandler, createShareService } from '../server/share-service.js';
-import { shareUrlFor, SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
+import { shareUrlFor, shareCopyFailure } from '../public/v41/share-link.mjs';
 
 function fakeElement(extra = {}) {
   const node = {
@@ -162,7 +162,7 @@ test('복사가 막히면 공유 판의 실패 안내 문구를 그대로 보여
     await h.messages.openSharePanel();
     const copy = h.els['share-list'].children[0].children[1].children[0];
     await copy.onclick();
-    assert.equal(h.els['share-feedback'].textContent, SHARE_COPY_FAILURE);
+    assert.equal(h.els['share-feedback'].textContent, shareCopyFailure());
   } finally { h.restore(); }
 });
 
@@ -174,7 +174,7 @@ test('#1540 공유 주소는 보기와 화면에 관계없이 같은 주소를 �
     assert.equal(book, 'https://lovetree-4-0.pages.dev/t/share-same-00000001');
     assert.equal(shareUrlFor('share-same-00000001', 'board'), book, '보기가 달라도 주소는 같다');
     assert.equal(shareUrlFor('share-same-00000001', 'network'), book, '지도도 같은 주소다');
-    assert.match(SHARE_COPY_FAILURE, /복사하지 못했어요/);
+    assert.match(shareCopyFailure(), /복사하지 못했어요/);
   } finally {
     if (saved) globalThis.location = saved; else delete globalThis.location;
   }
