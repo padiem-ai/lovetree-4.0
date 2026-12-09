@@ -39,6 +39,7 @@ import { createAdminCustomersService, createAdminCustomersHandler } from './admi
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
+import { createYoutubeDataClient } from './youtube-data.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
 import { createAiAssistHandler } from './ai-assist.js';
@@ -118,7 +119,10 @@ const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: dis
 const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
-const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
+// #2407: YouTube 하루 사용량은 호출부 클라이언트의 메모리 집계만 읽는다(읽기 계약은 호출부가 정한다).
+// 상한을 뚫지 않도록 서버 시작 때 오늘 사용량을 이어 세는 것은 집계 표가 승인된 뒤의 일이다(이번 PR 범위 밖).
+const youtubeDataClient = createYoutubeDataClient({});
+const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
 const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
