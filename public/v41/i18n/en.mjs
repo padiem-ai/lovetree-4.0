@@ -24,6 +24,10 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Panel (video-dup.mjs)
+  'panel.videoDupView': 'View that moment',
+  'panel.videoDupSkip': 'Skip',
+  'panel.videoDupContinue': 'Add anyway',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

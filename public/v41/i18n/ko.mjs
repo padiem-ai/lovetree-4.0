@@ -25,6 +25,10 @@ export default {
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
   // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 패널(video-dup.mjs)
+  'panel.videoDupView': '그 순간 보기',
+  'panel.videoDupSkip': '건너뛰기',
+  'panel.videoDupContinue': '그래도 넣기',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
