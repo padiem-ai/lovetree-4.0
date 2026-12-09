@@ -8,6 +8,7 @@ export default {
   'common.loginNotice': '로그인이 끊겼어요. 다시 로그인해 주세요.',
   'common.loginAgain': '다시 로그인',
   'common.shareCopyFailed': '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.',
+  'common.emailMasked': '가림',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
