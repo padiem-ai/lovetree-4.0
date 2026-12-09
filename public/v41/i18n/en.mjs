@@ -37,4 +37,7 @@ export default {
   'header.shelf': 'Shelf',
   'header.shelfCarouselAria': 'Carousel library view',
   'header.shelfAria': 'Shelf view',
+
+  // Tags (tag-line.mjs) — #2369 auto tag badge
+  'tag.autoBadge': 'Auto',
 };
