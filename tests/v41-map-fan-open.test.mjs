@@ -938,6 +938,129 @@ test('#2290 후속: 390 셸 묶음 60에서 안내 띠·안내 판·+ 단추가 
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
+test('#2290 후속: 좁은 화면에서도 아래 줄 첫 단추는 보이고 …만 남지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // 긴 묶음 이름: 첫 단추가 더보기 폭까지 합하면 넘치지만 단추 하나로는 들어가는 너비(200px)에서 잰다.
+    const shape = flatN(60);
+    for (const m of [...shape.moments, ...shape.demo]) m.emotion = '아주긴묶음입니다';
+    const { ctx, page, errors } = await openShape(browser, base, { shape, width: 200, height: 844, theme: 'night' });
+    try {
+      const m = await page.evaluate(() => {
+        const rib = document.getElementById('mobileRibbon');
+        const chips = [...document.querySelectorAll('#mobileRibbon > button[data-i]')].map(b => b.textContent);
+        const more = document.querySelector('#mobileRibbon .ribbon-more');
+        return {
+          ribbonHidden: rib?.hidden, chips,
+          moreHidden: more?.hidden,
+          firstWidth: rib?.querySelector('button[data-i]')?.offsetWidth || 0
+        };
+      });
+      assert.ok(m.chips.length >= 1, `아래 줄에 보이는 단추가 최소 하나 있다(${JSON.stringify(m)})`);
+      assert.equal(m.ribbonHidden, false, '아래 줄이 숨겨지지 않는다');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#2290 후속: 844×390 셸 지도에서 배경 단추와 넘침 단추가 구분되고, 390에서도 확대가 된다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const stamp = '2026-06-01T00:00:00.000Z';
+    const shape = flatN(60);
+    const moments = shape.moments.map((m, i) => ({
+      id: m.id, parentId: m.parentId, links: [], title: m.title, note: m.note || '',
+      relation: i ? '이어서 찾아봄' : '', emotion: m.emotion,
+      date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+      url: '', startSeconds: i * 10, endSeconds: i * 10 + 30, createdAt: stamp
+    }));
+    const shellState = validateState({ version: 1, trees: [{ id: 'repro-tree', title: '공연의 기억', subject: '시험 공연', moments, createdAt: stamp, updatedAt: stamp }] });
+    async function openShellMap(width, height) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', serviceWorkers: 'block' });
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.boardTheme', 'night'); } catch {} });
+      await ctx.route('**/*', request => {
+        const { origin, pathname } = new URL(request.request().url());
+        if (origin !== base) return request.abort();
+        if (pathname === '/api/workspace') return request.fulfill({ json: { revision: 1, savedAt: stamp, writeSubjectBound: true, state: shellState, subject: 'repro' } });
+        if (pathname === '/api/account') return request.fulfill({ json: { ok: true, subject: 'repro' } });
+        if (pathname.startsWith('/api/')) return request.fulfill({ json: { ok: true, items: [], shares: [] } });
+        return request.continue();
+      });
+      const page = await ctx.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(String(e.message || e)));
+      await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 30000 });
+      await page.evaluate(() => document.querySelector('[data-view="track56-network.html"]')?.click());
+      await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); try { return !!f && /track56-network/.test(f.contentWindow.location.href); } catch { return false; } }, null, { timeout: 20000 });
+      const frame = await (await page.$('#view:not([hidden])')).contentFrame();
+      await frame.waitForFunction(() => !!window.__lt?.dots?.().length, null, { timeout: 20000 });
+      await frame.waitForTimeout(400);
+      return { ctx, page, frame, errors };
+    }
+    {
+      const { ctx, frame, errors } = await openShellMap(844, 390);
+      try {
+        const m = await frame.evaluate(() => {
+          const vis = el => !!el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+          const bg = document.getElementById('netBgBtn'), more = document.querySelector('.lt-toolbar-more');
+          return { bgText: bg?.textContent.trim(), bgVisible: vis(bg), moreText: more?.textContent.trim(), moreVisible: vis(more) };
+        });
+        assert.equal(m.bgText, '배경', '배경 메뉴 단추는 글자로 구분된다');
+        assert.equal(m.moreText, '…', '넘침 단추는 …이다');
+        assert.equal(m.moreVisible, true, '넘침 단추가 보인다');
+        // 두 단추가 나란히 보일 때는 배경 단추 글자가 …와 구분되고, 배경 단추가 메뉴에 접혔으면 …는 하나만 보인다.
+        assert.ok(!(m.bgVisible && m.moreVisible && (m.bgText === '⋯' || m.bgText === '…')), '… 두 개가 나란히 보이지 않는다');
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+    {
+      const { ctx, frame, errors } = await openShellMap(390, 844);
+      try {
+        // 작은 화면 확대 확인: 확대 단추는 … 메뉴에 있어도 눌러 배율을 키울 수 있다(트리 확대 단추와 같은 동작).
+        const m = await frame.evaluate(() => {
+          const lt = window.__lt, before = lt.state.scale;
+          const zoomIn = document.getElementById('zoomIn');
+          const inMenu = !!zoomIn?.closest('.lt-toolbar-menu');
+          if (inMenu) document.querySelector('.lt-toolbar-more')?.click();
+          return { before, inMenu };
+        });
+        await frame.evaluate(() => document.getElementById('zoomIn')?.click());
+        const after = await frame.evaluate(() => window.__lt.state.scale);
+        assert.ok(after > m.before, `390에서 확대가 배율을 키운다(${m.before} → ${after})`);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#2290 후속: ⛶ 전체 화면 단추가 트리처럼 동작한다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, errors } = await openShape(browser, base, { shape: flatN(60), width: 1440, theme: 'garden' });
+    try {
+      const btn = page.locator('#fullscreenBtn');
+      assert.match(await btn.getAttribute('aria-label') || '', /^전체 화면 —/, '처음에는 전체 화면 안내다');
+      await btn.click();
+      await page.waitForFunction(() => document.fullscreenElement === document.documentElement, null, { timeout: 5000 });
+      assert.equal(await btn.getAttribute('aria-pressed'), 'true', '전체 화면에서 눌린 상태다');
+      assert.match(await btn.getAttribute('aria-label') || '', /창으로/, '전체 화면에서는 창으로 안내다');
+      await btn.click();
+      await page.waitForFunction(() => document.fullscreenElement == null, null, { timeout: 5000 });
+      assert.equal(await btn.getAttribute('aria-pressed'), 'false', '창으로 돌아오면 눌리지 않은 상태다');
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.evaluate(() => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }).catch(() => {});
+      await ctx.close();
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
 test('#2241 2·3·#1655 1: 첫 순간 보기·−·＋가 ⤢ 옆 위 도구 줄에 있고(화면 안·누름 44px·옛 아래 줄·숨은 판 없음), 밤 바탕은 테마를 따른다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;

@@ -30,6 +30,8 @@ export default {
   // 책 유튜브 안내(book-youtube-availability.mjs)
   'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
   'book.watchOnYoutube': 'YouTube에서 보기',
+  // 셸(navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
   // 보드 안내(board-layout.js·board-plus.js)
   'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
   'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',

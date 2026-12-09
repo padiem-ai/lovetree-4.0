@@ -29,6 +29,8 @@ export default {
   // Book YouTube notice (book-youtube-availability.mjs)
   'book.youtubeUnavailable': "This video can't be played here.",
   'book.watchOnYoutube': 'Watch on YouTube',
+  // Shell (navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',

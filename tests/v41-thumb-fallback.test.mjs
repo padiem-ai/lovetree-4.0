@@ -58,6 +58,25 @@ test('#429 후보 순서: 저장된 썸네일 주소 → [세로 원본] → hqd
     'https://i.ytimg.com/vi/9NXOCr-T8LU/mqdefault.jpg',
   ]);
 
+  // 3b) 가로 영상에 저장된 oardefault는 hqdefault로 바꾼다(없는 주소 404 방지), 세로는 그대로 둔다
+  const savedOarHorizontal = thumbnailCandidates({
+    url: 'https://www.youtube.com/watch?v=abc123DEF45',
+    mediaMetadata: { thumbnail: 'https://i.ytimg.com/vi/abc123DEF45/oardefault.jpg' },
+  });
+  assert.deepEqual(savedOarHorizontal, [
+    'https://i.ytimg.com/vi/abc123DEF45/hqdefault.jpg',
+    'https://i.ytimg.com/vi/abc123DEF45/mqdefault.jpg',
+  ]);
+  const savedOarVertical = thumbnailCandidates({
+    url: 'https://www.youtube.com/shorts/abc123DEF45',
+    mediaMetadata: { thumbnail: 'https://i.ytimg.com/vi/abc123DEF45/oardefault.jpg' },
+  });
+  assert.deepEqual(savedOarVertical, [
+    'https://i.ytimg.com/vi/abc123DEF45/oardefault.jpg',
+    'https://i.ytimg.com/vi/abc123DEF45/hqdefault.jpg',
+    'https://i.ytimg.com/vi/abc123DEF45/mqdefault.jpg',
+  ]);
+
   // 4) 공유·예시·로그아웃(autoLoad=false)이나 일반 사이트 링크는 외부 요청 0
   assert.deepEqual(thumbnailCandidates({ url: 'https://youtu.be/abc123DEF45' }, { autoLoad: false }), []);
   assert.deepEqual(thumbnailCandidates({ url: 'https://blog.example.com/post/1' }, { autoLoad: true }), []);
