@@ -88,12 +88,13 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <p id="scout-duplicate" class="scout-duplicate" role="status" hidden></p>
 <p id="scout-ai-notice" class="scout-ai-notice" role="status" hidden></p>
 <div id="scout-ai-waiting" class="scout-ai-waiting" hidden><span class="scout-ai-waiting-text">AI가 초안을 만들고 있어요… 보통 10~30초 걸려요</span><span id="scout-ai-elapsed" class="scout-ai-elapsed">0초</span><button type="button" id="scout-ai-cancel">취소</button></div>
+<div id="assist-box" class="scout-wide" hidden><button type="button" id="assist-open">AI 도우미에게 묻기</button><div id="assist-chat" hidden><div id="assist-messages" aria-live="polite"></div><p id="assist-waiting" hidden><span>답을 쓰고 있어요…</span><button type="button" id="assist-cancel">취소</button></p><p id="assist-notice" role="status" hidden></p><label class="assist-question">묻고 싶은 말<textarea id="assist-input" rows="2" maxlength="2000" placeholder="예: 이 영상은 어느 트리에 담는 게 좋을까요?"></textarea></label><div class="assist-actions"><button type="button" id="assist-send">묻기</button><button type="button" id="assist-apply" hidden>이대로 칸에 넣기</button></div></div></div>
 <form id="scout-form" novalidate>
 <div class="scout-scroll">
 <div class="scout-fields">
 <label class="scout-wide">영상 링크<input id="scout-url" type="url" maxlength="2048" autocomplete="off" spellcheck="false" required></label>
 <label class="scout-wide">순간 제목<input id="scout-title-input" maxlength="80" autocomplete="off" placeholder="제목을 직접 적거나 고쳐 주세요"></label><p id="scout-title-error" class="scout-wide scout-title-error" role="alert" aria-live="assertive" hidden></p>
-<label class="scout-wide">태그 후보 · 한 줄에 하나씩<textarea id="scout-tags" rows="2" spellcheck="false" placeholder="가수:...&#10;노래:...&#10;무대:..."></textarea></label>
+<label class="scout-wide">태그 후보 · 한 줄에 하나씩<textarea id="scout-tags" rows="3" spellcheck="false" placeholder="가수:...&#10;노래:...&#10;무대:..."></textarea></label>
 <div id="scout-ai-row" class="scout-wide" hidden><p id="scout-ai-status" role="status"></p><div id="scout-ai-tags" class="scout-ai-chips" hidden></div><div id="scout-ai-emotions" class="scout-ai-chips" hidden></div><div id="scout-new-tags-wrap" hidden><p class="scout-ai-sub" id="scout-new-tags-label">새 태그 제안</p><div id="scout-new-tags" class="scout-ai-chips"></div></div></div>
 <div class="scout-pair"><label>시작 시간<input id="scout-start" inputmode="numeric" placeholder="1:30" autocomplete="off"></label><label>끝 시간 · 선택<input id="scout-end" inputmode="numeric" placeholder="끝 없이" autocomplete="off"></label></div>
 <div class="scout-pair"><label>감정<select id="scout-emotion"><option value="">고르지 않음 (저장 시 설렘)</option><option>설렘</option><option>위로</option><option>벅참</option><option>그리움</option><option>고마움</option><option>즐거움</option></select></label><label>무대 날짜<input id="scout-date" type="date" required></label></div>
@@ -102,7 +103,6 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <label id="scout-connection-mode-row" hidden>연결 방식<select id="scout-connection-mode"><option value="next">이 순간 다음에 이어 붙이기</option><option value="related">관련 연결로 붙이기</option></select></label>
 <div id="scout-first-line" class="scout-wide" hidden aria-live="polite"></div>
 <label class="scout-wide">마음 한마디 · 선택<textarea id="scout-note" rows="2" maxlength="500" placeholder="나중에 기억하고 싶은 마음을 적어 주세요"></textarea></label>
-<div id="assist-box" class="scout-wide" hidden><button type="button" id="assist-open">AI에게 묻기</button><div id="assist-chat" hidden><div id="assist-messages" aria-live="polite"></div><p id="assist-waiting" hidden><span>답을 쓰고 있어요…</span><button type="button" id="assist-cancel">취소</button></p><p id="assist-notice" role="status" hidden></p><label class="assist-question">묻고 싶은 말<textarea id="assist-input" rows="2" maxlength="2000" placeholder="예: 이 영상은 어느 트리에 담는 게 좋을까요?"></textarea></label><div class="assist-actions"><button type="button" id="assist-send">묻기</button><button type="button" id="assist-apply" hidden>이대로 칸에 넣기</button></div></div></div>
 </div></div>
 <footer class="scout-actions"><p id="scout-error" role="alert" aria-live="assertive"></p><div class="scout-actions-buttons"><button id="scout-cancel" type="button">취소</button><button id="scout-save" class="primary" type="submit">확인하고 저장</button></div></footer>
 </form></div></dialog>

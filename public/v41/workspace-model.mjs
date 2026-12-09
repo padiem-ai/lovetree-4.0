@@ -1,11 +1,12 @@
 import { validateState } from './domain.mjs';
+import {t} from './i18n/index.mjs';
 
 // Read-only projection. No example records, inferred media, or write-back mapping.
 // validated: 호출한 쪽이 이미 검증을 마친 상태(회원 세션이 만든 기록)이면 다시 검증하지 않는다.
 // 파일·공유·예시처럼 밖에서 온 기록은 기본값대로 검증한다.
 export function workspaceModel(document, selection = {}, { validated = false } = {}) {
   if (!document || !Number.isSafeInteger(document.revision) || document.revision < 0)
-    throw new Error('저장 번호를 확인할 수 없어요.');
+    throw new Error(t('common.revisionCheckFailed'));
   const state = validated ? document.state : validateState(document.state);
   const trees = state.trees.map(tree => ({
     ...tree,

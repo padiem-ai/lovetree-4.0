@@ -1208,6 +1208,9 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
     if (u.pathname === '/api/public/shares/' + SHARE2347) {
       return json({ ok: true, share: { id: SHARE2347, view: 'book', entryMomentId: 'm1' }, tree: visitTree2347, stats: stats2347() });
     }
+    if (u.pathname === '/api/community/me/public-trees') {
+      return json({ ok: true, trees: [{ treeId: 't2347', shareId: SHARE2347 }] });
+    }
     if (u.pathname === '/api/community/shares' && method === 'GET') {
       return json({ ok: true, items: [{ shareId: SHARE2347, title: visitTree2347.title, subject: '시험', createdAt: TIME2347, view: 'book', cover: { momentId: 'm1', title: '첫 순간', type: 'memo' }, stats: stats2347(), owner: { handle: 'owner2347', treeCount: 1 } }], totalVisible: 1, nextCursor: '' });
     }
@@ -1457,6 +1460,44 @@ test('#2347 방문 댓글은 공유 번호로 가고 쓴 뒤 칩 수가 바로 �
     } finally {
       await h2.ctx.close();
       await new Promise(ok => h2.server.close(ok));
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// 내 트리 보드 상세의 댓글 칩도 그 순간의 댓글·답글 창을 연다(주인이 받은 댓글에 답하는 길).
+test('#2347 내 트리 보드 상세 댓글 칩으로 순간 댓글·답글 창이 열린다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot2347(browser, 390, 844, { theme: 'night', signedIn: true });
+    try {
+      await h.page.goto(`${h.base}/v41/#my/board`, { waitUntil: 'load' });
+      await h.page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 30000 });
+      const frame = h.page.frame({ url: /track58-pinboard/ });
+      assert.ok(frame, '내 보드 화면이 열렸다');
+      await frame.waitForSelector('#cardLayer .card', { timeout: 20000 });
+      await frame.click('#cardLayer .card');
+      await frame.waitForSelector('#detail [data-lt-detail-comments]', { timeout: 20000 });
+      await visitWindowReady(h.page);
+      // 카드 클릭 뒤 주소의 moment가 늦게 반영되며 hashchange가 오면 열린 댓글 창이 닫힌다 — 반영을 기다린 뒤에 누른다.
+      await h.page.waitForFunction(() => location.hash.includes('moment='), null, { timeout: 10000 }).catch(() => {});
+      await h.page.waitForTimeout(500);
+      await frame.click('#detail [data-lt-detail-comments]');
+      await h.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      await h.page.waitForSelector('.community-moment-comments-toggle', { timeout: 20000 });
+      // 주인 문맥에서는 순간 댓글 폼이 처음부터 펼쳐져 있다(방문 문맥은 토글로 연다).
+      await h.page.waitForSelector('.community-moment-comments form textarea', { timeout: 20000 });
+      await h.page.fill('.community-moment-comments form textarea', '내 순간에 남긴 답글');
+      await h.page.click('.community-moment-comments form button[type="submit"]');
+      await h.page.waitForFunction(() => (document.querySelector('.community-moment-comments')?.innerText || '').includes('내 순간에 남긴 답글'), null, { timeout: 20000 });
+      assert.ok(h.calls.some(c => c.method === 'POST' && c.path === '/api/community/shares/' + SHARE2347 + '/moments/m1/comments'), `공유 번호로 보낸다 ${JSON.stringify(h.calls)}`);
+      assert.equal(h.state().momentCommentCount, 1, '모의 서버에 순간 댓글이 쌓였다');
+      console.log('#2347 own moment comment', 'PASSED', JSON.stringify({ state: h.state() }));
+    } finally {
+      await h.ctx.close();
+      await new Promise(ok => h.server.close(ok));
     }
   } finally {
     await browser.close();

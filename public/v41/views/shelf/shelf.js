@@ -5,7 +5,7 @@ import { MSG, isShellMessage } from '../../frame-messages.mjs';
 import {
   COVER_PALETTE, bookMeta, bookMetaShort, buildShelf,
   escapeShelf, filterShelf, findBook, lastMomentDate as lastMomentDateOf,
-  recentChapters, resolveShelfIndex, resumeCard, resumeName, shelfBook, shelfRowLayout,
+  recentChapters, resolveShelfIndex, resumeCard, resumeName, shelfBook, shelfRotationLayout, shelfRowLayout,
   treeTitleOf, visitShelfBooks, youtubeId as youtubeIdOf
 } from './shelf-model.mjs';
 import { shelfOrder } from '../../inbox-model.mjs';
@@ -129,6 +129,10 @@ import { VIEWS } from './shelf-views.mjs';
          var viewport=$('#shelfViewport');if(viewport)viewport.dataset.shelfView=shelfView();
          paintShelfViewInline();paintShelfFilterInline();
         var railWidth=($('#shelfRail')&&$('#shelfRail').clientWidth)||0;
+        // 회전 보기 카드는 만들 때부터 자리 변수(--x 등)를 달고 그린다 — 가운데 겹침에서 날아가는 첫 비행이 보이지 않게.
+        var rotLayout=shelfView()==='carousel'?shelfRotationLayout(list.length,railWidth):null;
+        var rotCenter=rotLayout?rotLayout.centerFor(state.shelfIndex):0;
+        var cardStyle=function(index){return rotLayout?' style="--x:'+rotLayout.xOf(index,rotCenter)+'px;--rot:'+rotLayout.rotate(index,rotCenter)+'deg;--alpha:1;--scale:'+rotLayout.scale(index,rotCenter)+';--z:'+rotLayout.depth(index,rotCenter)+'px;--y:0px"':'';};
         // #944: 시작은 첫 책 왼쪽 끝이 책장 안쪽 여백. 고른 책이 뒤쪽이면 보이게만 최소로 민다.
         // #1366: 선반은 그리드가 모든 책을 보여 주므로 캐러셀 넘김 값을 쓰지 않는다.
         state.shelfOffset=shelfView()==='shelf'?0:shelfRowLayout(list.length, railWidth).offsetFor(state.shelfIndex, state.shelfOffset||0);
@@ -164,13 +168,13 @@ import { VIEWS } from './shelf-views.mjs';
             var coverImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             var reflectImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             // #2266 결정 A: 누름 영역은 표지만. 글자 줄은 따로 여는 단추, 순서는 표지 → 공유 → ⋯ → 글자 줄(눈으로 읽는 순서와 같다).
-            return '<article class="book-card is-try-cover" data-book-index="'+index+'"><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기"'+designAttr+'>'+coverImg+'</button>'+
+            return '<article class="book-card is-try-cover" data-book-index="'+index+'"'+cardStyle(index)+'><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기"'+designAttr+'>'+coverImg+'</button>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               (visiting?'':bookActions)+
               '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">'+discoverText+'</button>':'')+'</article>';
           }
-          return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
+          return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
             '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>찾는 책이 없어요.</strong><span>트리 이름·좋아하는 대상·순간 제목으로 검색해 보세요.</span></div>');

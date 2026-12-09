@@ -5,6 +5,7 @@ import {memberLoginUrl} from '../member-entry.mjs';
 import {readTheme, writeTheme, normalizeTheme, nextTheme, themeButtonLabel, themeButtonAriaLabel, themeIconGlyph, themePressed, appliedTheme, applyThemeAttribute, paintPolicyLinks, THEMES, DEFAULT_THEME} from '../header-state.mjs';
 import {isVisitMode,readVisitTheme,setVisitTheme} from '../visit-mode.mjs';
 import {themedViewFor} from './navigation.mjs';
+import {t} from '../i18n/index.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -21,7 +22,7 @@ export function renderThemeChoices() {
         for (const sibling of views.children) sibling.setAttribute('aria-checked', String(sibling === button));
         const notice = $('settings-cleanup-storage-note');
         notice.hidden = saved;
-        notice.textContent = saved ? '' : '저장할 수 없어 이번 접속에서만 적용해요.';
+        notice.textContent = saved ? '' : t('settings.themeSessionOnly');
       };
       views.append(button);
     }

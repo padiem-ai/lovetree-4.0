@@ -149,13 +149,25 @@ function probeVertical(url) {
   const id = m.videoId;
   if (verticalProbed.has(id)) return Promise.resolve(verticalProbed.get(id));
   if (verticalPending.has(id)) return verticalPending.get(id);
-  const p = new Promise((resolve) => {
+  const probeByImage = () => new Promise((resolve) => {
     if (typeof Image === 'undefined') return resolve(false);
     const img = new Image();
     img.onload = () => resolve(verticalFromProbe({ width: img.naturalWidth, height: img.naturalHeight }));
     img.onerror = () => resolve(false);
     img.src = stageThumb(id, 'oardefault');
   });
+  // 실측은 서버가 대신 한다 — 가로 영상의 oardefault 404가 화면 콘솔에 남지 않는다.
+  // 서버를 부르지 못하면 옛 Image 실측으로 물러난다(그때만 404가 남을 수 있다).
+  const p = (async () => {
+    try {
+      if (typeof fetch !== 'function') return await probeByImage();
+      const res = await fetch('/api/public/youtube-thumb/' + encodeURIComponent(id));
+      if (!res.ok) return await probeByImage();
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data !== 'object') return await probeByImage();
+      return verticalFromProbe(data);
+    } catch { return probeByImage(); }
+  })();
   verticalPending.set(id, p);
   return p.then((v) => { verticalProbed.set(id, v); verticalPending.delete(id); return v; });
 }

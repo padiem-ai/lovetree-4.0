@@ -29,6 +29,8 @@ export function createScoutDraft(deps){
     assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
     assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
   };
+  // #2450 B: 입구 표기는 사전으로 둔다(도우미임이 드러나게).
+  if(fields.assistOpen)fields.assistOpen.textContent=t('scout.assistOpen');
   let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
@@ -51,7 +53,14 @@ export function createScoutDraft(deps){
     fields.duplicate.textContent=found?'이 트리에 같은 영상의 겹치는 순간이 이미 있어요. 내용을 확인하고 담아 주세요.':'';
   }
   const connectionId=row=>JSON.stringify([row.treeId,row.momentId]);
+  // 태그 칸 높이는 줄 수에 맞춘다(최소 3줄·최대 6줄). 넘으면 칸 안에서 넘긴다.
+  function fitTagsBox(){
+    const lines=fields.tags.value.split('\n').length;
+    fields.tags.rows=Math.min(6,Math.max(3,lines));
+  }
+
   function paintSuggestions({keepTree=true}={}){
+    fitTagsBox();
     const prior=keepTree&&treeChosenByUser?fields.tree.value:'';
     const previousConnection=fields.connect.value;
     const pinned=connections.find(entry=>connectionId(entry)===previousConnection);
@@ -365,7 +374,7 @@ export function createScoutDraft(deps){
     if(proposal.tags?.length&&!touched.tags){
       const joined=proposal.tags.join('\n');
       if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
-        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);fitTagsBox();
       }
     }
     if(typeof proposal.memo==='string'&&proposal.memo&&!assistNoteTouched&&(!fields.note.value.trim()||fields.note.value===assistAutoMemo)){

@@ -6,8 +6,10 @@ import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-re
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
 import { createCommunityService, createCommunityHandler } from '../server/community-service.js';
+import { createMomentCommunityService } from '../server/moment-community-service.js';
 import { createShareService } from '../server/share-service.js';
 import { ApiError } from '../server/errors.js';
+import { AI_MODERATION_ACTOR, createAutoModerator, shouldStartAiModeration } from '../server/ai-auto-moderation.js';
 
 const PRODUCT = 'lovetree-test';
 const principal = subjectId => ({ productId: PRODUCT, subjectId });
@@ -29,7 +31,7 @@ async function setup(extra = {}) {
   const shareRepo = createMemoryShareRepo();
   let share = await shareRepo.create({ productId: PRODUCT, shareId: 's'.repeat(24), subjectId: 'alice', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 2 });
   share = await shareRepo.setDiscoverable({ productId: PRODUCT, subjectId: 'alice', shareId: share.shareId, discoverable: true });
-  const communityRepo = createMemoryCommunityRepo({ now: () => CLOCK });
+  const communityRepo = createMemoryCommunityRepo({ now: extra.now || (() => CLOCK) });
   communityRepo.seedShares([share]);
   const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
   let n = 0;
@@ -156,4 +158,149 @@ test('#2351b 순간 댓글 신고와 트리 신고는 종전대로 동작한다(
   const kinds = Object.fromEntries(reports.map(r => [r.id, r.targetKind]));
   assert.equal(kinds[treeReport.id] || reports.find(r => r.shareId === d.share.shareId && !r.commentId && !r.momentId)?.targetKind, 'share');
   assert.equal(reports.find(r => r.id === row.id).targetKind, 'comment');
+});
+
+function sharedClock(start = CLOCK) {
+  let stamp = start;
+  return { now: () => stamp, set(value) { stamp = value; } };
+}
+
+function allowDecision(payload) {
+  return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'allow', category: 'none', confidence: 0.99 } };
+}
+
+function scripted(decide) {
+  const calls = [];
+  const judge = async payload => {
+    calls.push(structuredClone(payload));
+    return decide(payload, calls.length);
+  };
+  return { calls, judge };
+}
+
+async function aiSetup({ judge, clock } = {}) {
+  const stamp = clock || sharedClock();
+  const base = await setup({ now: stamp.now });
+  let n = 0;
+  const moderator = createAutoModerator({
+    communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo,
+    productId: PRODUCT, enabled: true, autoHide: true, judge, dailyLimit: 20, maxConcurrent: 1, now: stamp.now,
+    makeId: () => 'attempt' + String(++n).padStart(8, '0')
+  });
+  let idn = 0;
+  const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : null };
+  const community = createCommunityService({
+    communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo,
+    productId: PRODUCT, admin, makeId: () => 'r' + String(++idn).padStart(23, '0'), now: () => Date.parse(stamp.now()), autoModeration: moderator
+  });
+  const moments = createMomentCommunityService({
+    communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo,
+    productId: PRODUCT, admin, makeId: () => 'm' + String(++idn).padStart(23, '0'), now: () => Date.parse(stamp.now()), autoModeration: moderator
+  });
+  return { ...base, clock: stamp, moderator, community, moments };
+}
+
+test('#2351 4단계 같은 해시의 완료 판단은 신고로도 다시 부르지 않고 실패·사람 처리 뒤 신고는 다시 판단한다', () => {
+  const hash = 'a'.repeat(64);
+  const ai = { actorSubjectId: AI_MODERATION_ACTOR };
+  const human = { actorSubjectId: 'admin' };
+  const previous = (state, contentHash = hash) => ({ state, contentHash });
+  for (const state of ['allow', 'review', 'hidden']) {
+    assert.equal(shouldStartAiModeration({ latest: ai, previous: previous(state), contentHash: hash, trigger: 'report' }), false, state);
+    assert.equal(shouldStartAiModeration({ latest: ai, previous: previous(state), contentHash: hash, trigger: 'publish' }), false, state);
+  }
+  assert.equal(shouldStartAiModeration({ latest: ai, previous: previous('error'), contentHash: hash, trigger: 'report' }), true);
+  assert.equal(shouldStartAiModeration({ latest: ai, previous: previous('error'), contentHash: hash, trigger: 'publish' }), false);
+  assert.equal(shouldStartAiModeration({ latest: human, previous: previous('allow'), contentHash: hash, trigger: 'report' }), true);
+  assert.equal(shouldStartAiModeration({ latest: human, previous: previous('allow'), contentHash: hash, trigger: 'publish' }), false);
+  assert.equal(shouldStartAiModeration({ latest: human, previous: previous('allow', 'b'.repeat(64)), contentHash: hash, trigger: 'publish' }), true);
+  assert.equal(shouldStartAiModeration({ latest: human, previous: null, contentHash: hash, trigger: 'publish' }), true);
+  assert.equal(shouldStartAiModeration({ latest: null, previous: null, contentHash: hash, trigger: 'publish' }), true);
+});
+
+test('#2351 4단계 실패 뒤 신고는 다시 판단하고 신고 이유·계정은 판단 요청에 넣지 않는다', async () => {
+  const reason = '신고이유-유출금지-2351b';
+  const { calls, judge } = scripted(() => ({ status: 'unavailable' }));
+  const d = await aiSetup({ judge });
+  const momentId = d.tree.moments[1].id;
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  const afterPublish = calls.length;
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, afterPublish, '실패 뒤 저장 이벤트는 다시 부르지 않는다');
+  await d.community.report('bob', d.share.shareId, reason, 'key-report-share-2351b');
+  await d.community.reportMoment('carol', d.share.shareId, momentId, reason, 'key-report-moment-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, afterPublish + 2);
+  const retried = calls.slice(afterPublish);
+  assert.deepEqual(retried.map(item => item.target.target_type).sort(), ['moment', 'share']);
+  assert.equal(JSON.stringify(retried).includes(reason), false);
+  assert.equal(JSON.stringify(retried).includes('bob'), false);
+  assert.equal(JSON.stringify(retried).includes('carol'), false);
+  assert.equal(JSON.stringify(retried).includes('@'), false);
+});
+
+test('#2351 4단계 허용·검토·숨김은 같은 내용 신고로 다시 부르지 않고 사람 확인 뒤 신고만 다시 판단한다', async () => {
+  const { calls, judge } = scripted(payload => {
+    if (payload.target.text.includes('둘째')) return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'review', category: 'hate', confidence: 0.99 } };
+    return allowDecision(payload);
+  });
+  const d = await aiSetup({ judge });
+  const momentId = d.tree.moments[1].id;
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  const settled = calls.length;
+  await d.community.reportMoment('bob', d.share.shareId, momentId, '같은 내용 신고', 'key-same-hash-2351b');
+  await d.community.report('carol', d.share.shareId, '트리도 같은 내용', 'key-same-share-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, settled, '완료된 같은 해시는 신고해도 다시 부르지 않는다');
+  await d.community.resolveAiReview(adminPrincipal, 'moment', momentId, { action: 'keep', reason: '사람 확인' });
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, settled, '사람이 본 같은 내용은 저장만으로 다시 부르지 않는다');
+  await d.community.reportMoment('bob', d.share.shareId, momentId, '사람 처리 뒤 신고', 'key-human-report-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, settled + 1);
+  assert.equal(calls.at(-1).target.target_id, momentId);
+  assert.equal(JSON.stringify(calls.at(-1)).includes('사람 처리 뒤 신고'), false);
+  const hidden = scripted(payload => {
+    if (payload.target.target_type === 'moment') return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'hide', category: 'spam', confidence: 0.99 } };
+    return allowDecision(payload);
+  });
+  const gone = await aiSetup({ judge: hidden.judge });
+  await gone.moderator.reviewPublicTree(gone.share.shareId);
+  await gone.moderator.waitForIdle();
+  const before = hidden.calls.length;
+  assert.equal(gone.moderator.reviewReport({ shareId: gone.share.shareId, targetKind: 'moment', momentId: gone.tree.moments[0].id }), true);
+  await gone.moderator.waitForIdle();
+  assert.equal(hidden.calls.length, before, '이미 숨긴 대상은 신고가 와도 판단하지 않는다');
+});
+
+test('#2351 4단계 순간 댓글 신고도 실패 뒤에만 다시 판단하고 댓글 본문만 보낸다', async () => {
+  const reason = '댓글신고-유출금지-2351b';
+  let failed = 0;
+  const { calls, judge } = scripted(payload => {
+    if (payload.target.target_type === 'comment') {
+      failed += 1;
+      if (failed === 1) return { status: 'unavailable' };
+    }
+    return allowDecision(payload);
+  });
+  const d = await aiSetup({ judge });
+  const momentId = d.tree.moments[0].id;
+  const comment = await d.moments.comment('bob', d.share.shareId, momentId, '댓글 본문만 보낸다', 'key-moment-comment-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.filter(item => item.target.target_type === 'comment').length, 1);
+  assert.equal(calls.at(-1).target.text, '댓글 본문만 보낸다');
+  assert.equal(calls.at(-1).target.url, '');
+  assert.deepEqual(Object.keys(calls.at(-1)).sort(), ['locale', 'mode', 'policy_version', 'target']);
+  await d.moments.comment('bob', d.share.shareId, momentId, '같은 키', 'key-moment-comment-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.filter(item => item.target.target_type === 'comment').length, 1, '같은 저장 키는 다시 판단하지 않는다');
+  await d.moments.reportComment('carol', d.share.shareId, momentId, comment.id, reason, 'key-comment-report-2351b');
+  await d.moderator.waitForIdle();
+  assert.equal(calls.filter(item => item.target.target_type === 'comment').length, 2);
+  assert.equal(JSON.stringify(calls.at(-1)).includes(reason), false);
+  assert.equal(JSON.stringify(calls.at(-1)).includes('carol'), false);
 });

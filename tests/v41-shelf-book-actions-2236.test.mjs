@@ -254,3 +254,131 @@ test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·�
     }
   } finally { await browser.close(); server.close(); }
 });
+
+// 서재에 들어와 다시 그릴 때 책 문구가 가운데 겹쳐 날아가지 않고 처음부터 자리에 있다(12-10 운영 확인).
+test('서재: 다시 그려도 책 문구가 겹치지 않고 자리가 곧바로 정해진다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // 다시 그리는 순간부터 700ms 동안 프레임 안에서 계속 재어 비행 중 겹침도 잡는다.
+      const seen = await frame.evaluate(() => new Promise((done) => {
+        const titles = () => [...document.querySelectorAll('#shelfRail .book-card-meta-title')].slice(0, 2).map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        const rows = [];
+        const t0 = performance.now();
+        const lap = () => {
+          const pair = titles();
+          let overlap = false;
+          if (pair.length === 2) {
+            const [a, b] = pair;
+            overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          }
+          rows.push({ ms: Math.round(performance.now() - t0), overlap, first: pair[0] || null });
+          if (performance.now() - t0 < 700) requestAnimationFrame(lap);
+          else done(rows);
+        };
+        document.querySelector('#searchInput')?.dispatchEvent(new Event('input', { bubbles: true }));
+        requestAnimationFrame(lap);
+      }));
+      assert.ok(seen.length >= 5, '비행 구간을 여러 번 쟀다: ' + seen.length);
+      assert.equal(seen.some((row) => row.overlap), false, '다시 그린 뒤 700ms 동안 문구가 겹치지 않는다: ' + JSON.stringify(seen.filter((row) => row.overlap).slice(0, 3)));
+      const first = seen[0].first;
+      const last = seen[seen.length - 1].first;
+      assert.ok(first && last, '책 제목 자리가 보인다');
+      assert.deepEqual(
+        { x: last.x, y: last.y },
+        { x: first.x, y: first.y },
+        '처음 잰 자리와 700ms 뒤 자리가 같다 (첫 ' + JSON.stringify(first) + ' 마지막 ' + JSON.stringify(last) + ')'
+      );
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#261210 회전 보기에서 옆 책을 누르면 가운데로만 오고 리더는 열리지 않으며 공유 쌍에 닿는다', { timeout: 180000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      await frame.locator('[data-shelf-view="carousel"]').first().click();
+      await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'carousel', null, { timeout: 10000 });
+      await page.waitForTimeout(700);
+      const centerIdx = await frame.evaluate(() => {
+        const cards = [...document.querySelectorAll('.book-card')];
+        return cards.findIndex(c => c.classList.contains('is-center'));
+      });
+      const sideIdx = centerIdx === 0 ? 1 : 0;
+      assert.ok(centerIdx >= 0 && sideIdx !== centerIdx, '옆 책이 있다');
+      // 옆 책 표지를 실제로 누른다(사용자 길).
+      await frame.locator(`[data-book-index="${sideIdx}"] .book-cover`).first().click({ timeout: 10000 });
+      await page.waitForTimeout(1200);
+      const after = await frame.evaluate((idx) => {
+        const card = document.querySelector(`[data-book-index="${idx}"]`);
+        return {
+          centered: !!card?.classList.contains('is-center'),
+          readerOpen: !!document.querySelector('.reader-screen.active'),
+        };
+      }, sideIdx);
+      assert.equal(after.centered, true, '옆 책을 누르면 그 책이 가운데가 된다');
+      assert.equal(after.readerOpen, false, '한 번 눌러서는 리더가 열리지 않는다(공유 쌍에 닿을 수 있다)');
+      // 가운데가 된 책의 공유 단추를 실제로 누를 수 있고 판이 열린다.
+      const shareHit = await frame.evaluate((idx) => {
+        const btn = document.querySelector(`[data-book-index="${idx}"] [data-share-tree]`);
+        if (!btn) return { btn: false };
+        const r = btn.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { btn: true, hitOk: !!hit && btn.contains(hit), w: Math.round(r.width), h: Math.round(r.height) };
+      }, sideIdx);
+      assert.equal(shareHit.hitOk, true, `공유 단추 맞대기가 단추를 가리킨다 ${JSON.stringify(shareHit)}`);
+      assert.ok(shareHit.h >= 44, `공유 단추 누름 높이 44px 이상 (${shareHit.h}px)`);
+      // 가운데 책의 공유 단추를 실제로 누를 수 있고 판이 열린다.
+      await frame.locator(`[data-book-index="${sideIdx}"] [data-share-tree]`).first().click({ timeout: 10000 });
+      await page.waitForFunction(() => {
+        const panel = document.getElementById('share-panel');
+        return !!panel && (panel.open === true || panel.style.display !== 'none');
+      }, null, { timeout: 15000 });
+      await page.locator('#share-panel [data-close="share-panel"]').click({ timeout: 10000 });
+      await page.waitForFunction(() => {
+        const panel = document.getElementById('share-panel');
+        return !!panel && panel.open !== true;
+      }, null, { timeout: 10000 });
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#261210 회전 보기에서 가운데 책을 한 번 더 누르면 리더가 열린다', { timeout: 180000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      await frame.locator('[data-shelf-view="carousel"]').first().click();
+      await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'carousel', null, { timeout: 10000 });
+      await page.waitForTimeout(700);
+      const centerIdx = await frame.evaluate(() => {
+        const cards = [...document.querySelectorAll('.book-card')];
+        return cards.findIndex(c => c.classList.contains('is-center'));
+      });
+      const sideIdx = centerIdx === 0 ? 1 : 0;
+      assert.ok(centerIdx >= 0 && sideIdx !== centerIdx, '옆 책이 있다');
+      await frame.locator(`[data-book-index="${sideIdx}"] .book-cover`).first().click({ timeout: 10000 });
+      await page.waitForTimeout(1200);
+      assert.equal(await frame.evaluate((idx) => !!document.querySelector(`[data-book-index="${idx}"]`)?.classList.contains('is-center'), sideIdx), true, '한 번 눌러서는 가운데로만 온다');
+      assert.equal(await frame.evaluate(() => !!document.querySelector('.reader-screen.active')), false, '한 번 눌러서는 리더가 열리지 않는다');
+      await frame.locator(`[data-book-index="${sideIdx}"] .book-cover`).first().click({ timeout: 10000 });
+      await frame.waitForFunction(() => !!document.querySelector('.reader-screen.active'), null, { timeout: 10000 });
+      assert.equal(await frame.evaluate(() => !!document.querySelector('.reader-screen.active')), true, '가운데 책을 다시 누르면 리더가 열린다');
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});

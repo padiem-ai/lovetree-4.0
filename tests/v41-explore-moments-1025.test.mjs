@@ -650,6 +650,8 @@ test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤�
    if (width === 390 && await page.locator('.moments-toolbar .moments-info-button').isVisible()) await page.locator('.moments-toolbar .moments-info-button').click();
    await page.locator('#community-moments-panel .moments-rail-button[aria-label="담기"]').click();
    await page.locator('.moments-add-dialog:not([hidden])').waitFor();
+   const addBg=await page.locator('.moments-add-dialog').evaluate(el=>{const cs=getComputedStyle(el);const mm=/rgba\(([^)]+)\)/.exec(cs.backgroundColor);return {bg:cs.backgroundColor,alpha:mm?parseFloat(mm[1].split(',').pop()):1};});
+   assert.equal(addBg.alpha,1,width+' 담기 창 배경 알파 1 (실측 배경색 '+addBg.bg+')');
    await back();
    assert.equal(await page.locator('.moments-add-dialog').evaluate(el=>el.hidden),true,width+' 담기 창 한 번 뒤로 가기');
    assert.equal((await navState()).hash,'#explore/moments',width+' 담기 창 화면 유지');

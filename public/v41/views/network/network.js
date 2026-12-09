@@ -505,6 +505,19 @@
     scheduleDraw();
   };
   $('overviewBtn').onclick = () => overview();
+  // #2290: 전체 화면은 트리(#2396)와 같은 방식 — 머리줄을 숨기고 지도만 크게 본다. Esc와 같은 단추로 돌아온다.
+  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+  $('fullscreenBtn')?.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen?.();
+      else await document.documentElement.requestFullscreen?.();
+    } catch {}
+    syncFullscreenBtn();
+  });
+  document.addEventListener('fullscreenchange', syncFullscreenBtn);
+  try { parent.document.addEventListener('fullscreenchange', syncFullscreenBtn); } catch {}
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
+  syncFullscreenBtn();
   $('focusFirst').onclick = () => selectMoment(FIRST, true);
   $('viewNet').onclick = () => setView('network');
   $('viewConc').onclick = () => setView('tag');
@@ -678,8 +691,16 @@
     // ResizeObserver는 크기만 보므로, 위치 변수 변화도 배치 갱신 대상으로 삼는다.
     const root = document.documentElement;
     let toolbarTop = root.style.getPropertyValue('--lt-toolbar-top');
+    // #2290 후속: 셸이 넘긴 ＋ 단추 자리(--lt-fab-end-space)가 바뀌면 아래 여백이 달라지므로 다시 맞춘다.
+    let fabEndSpace = root.style.getPropertyValue('--lt-fab-end-space');
     let positionCheckQueued = false;
     new MutationObserver(() => {
+      const fabNext = root.style.getPropertyValue('--lt-fab-end-space');
+      if (fabNext !== fabEndSpace) {
+        fabEndSpace = fabNext;
+        check(true);
+        return;
+      }
       const next = root.style.getPropertyValue('--lt-toolbar-top');
       if (next === toolbarTop) return;
       toolbarTop = next;

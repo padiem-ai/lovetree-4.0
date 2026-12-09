@@ -1025,6 +1025,22 @@ test('moments: 공개 세로 순간만 무작위로 나오고 비공개·가로�
  assert.equal(new Set(shuffled).size,3,'무작위 순서에도 같은 영상 중복 0');
 });
 
+test('moments: 가로 영상 썸네일은 hqdefault, 세로만 oardefault (없는 주소 404 방지)',async()=>{
+ const d=momentsSetup();
+ await d.save('alice','가로세로 트리',[
+  {title:'가로 무대',url:WATCH_URL('dddd4444444')},
+  {title:'세로 쇼츠',url:SHORTS_URL('aaaa1111111')},
+ ]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ d.seed();
+ const all=await momentsCall(d.service,'limit=30&orientation=all');
+ const land=all.items.find(i=>i.title==='가로 무대');
+ assert.ok(land,'가로 순간 포함: '+all.items.map(i=>i.title).join(','));
+ assert.ok(land.thumbnail.includes('/hqdefault.jpg')&&!land.thumbnail.includes('oardefault.jpg'),'가로 썸네일은 hqdefault: '+land.thumbnail);
+ const port=all.items.find(i=>i.title==='세로 쇼츠');
+ assert.ok(port&&port.thumbnail.includes('/oardefault.jpg'),'세로 썸네일은 oardefault: '+(port&&port.thumbnail));
+});
+
 test('moments: 이미 본 영상 id 제외·가수 태그 거르기·상한을 지킨다',async()=>{
  const d=momentsSetup();
  await d.save('alice','트리',[

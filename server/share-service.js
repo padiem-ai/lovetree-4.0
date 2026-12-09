@@ -130,7 +130,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null }) {
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
   async function refreshDiscover(subjectId, treeId) {
     try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
@@ -337,6 +337,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         await refreshStages(subjectId);
       }
       await refreshDiscover(subjectId, preview.tree.id);
+      if (outcome.status === 'created') void autoModeration?.reviewPublicTree(outcome.share.shareId);
       return { share: shareSummary(outcome.share), preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -486,6 +487,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async afterSave(subjectId, changedTreeIds = null) {
       await hideStaleShares(subjectId);
       await refreshStages(subjectId);
+      void autoModeration?.reviewOwnerPublicTrees(subjectId, changedTreeIds);
       beginVisibleSync(subjectId, changedTreeIds);
     },
     // 표식이 있는 계정의 다음 저장·조회 요청에서 보임 동기화를 다시 시도한다. 응답을 기다리지 않는다.
@@ -507,6 +509,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId, visibility });
       await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
+      if (visibility === 'public') void autoModeration?.reviewOwnerPublicTrees(subjectId, [treeId]);
       return { treeId, visibility, discover: (await treeDiscover(subjectId, treeId)).discover };
     },
     async getTreeVisibility(subjectId, treeId) {

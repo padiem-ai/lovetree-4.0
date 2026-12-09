@@ -22,6 +22,19 @@ export default {
   'common.shareCopyFailed': '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.',
   'common.emailMasked': '가림',
   'common.momentLimit': '한 트리에는 {limit}개의 순간까지 담을 수 있어요.',
+  'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
+  // 설정 테마(theme.mjs)
+  'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 보드(board-wiring.js)
+  'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 책 유튜브 안내(book-youtube-availability.mjs)
+  'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
+  'book.watchOnYoutube': 'YouTube에서 보기',
+  // 셸(navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
+  // 보드 안내(board-layout.js·board-plus.js)
+  'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
+  'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
@@ -68,4 +81,10 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+  'scout.assistOpen': 'AI 도우미에게 묻기',
+
+  // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
+  'playlist.unavailable': '지금은 불러올 수 없어요.',
+  'playlist.notPublic': '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.',
+  'playlist.mixUnsupported': '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.',
 };

@@ -81,11 +81,21 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
     // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
     const balance = state.mobile ? wholePx(Math.min(topInset - vh * .16, vh - topInset - 152)) : 0;
+    /* #2290 후속: 셸의 ＋ 단추가 지도 아래쪽을 덮지 않게, 셸이 넘긴 --lt-fab-end-space만큼 아래를 비운다(직접 연 화면에서는 0).
+       값은 calc() 문자열로 오므로 실제 높이로 재어 읽는다. */
+    const fabReserve = vh >= 600 ? (() => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--lt-fab-end-space,0px)';
+      document.documentElement.appendChild(probe);
+      const h = probe.offsetHeight;
+      probe.remove();
+      return wholePx(h);
+    })() : 0;
     return {
       top: topInset,
       left: wholePx(left ? left.right : 0),
       right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft)),
-      bottom: wholePx(Math.max(bottomInset, balance))
+      bottom: wholePx(Math.max(bottomInset, balance) + fabReserve)
     };
   }
   function layoutNetwork() {
@@ -162,9 +172,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
         };
     }
     if (!show) return;
-    /* #2290: 안내 판이 순간 점을 덮지 않게 윗줄 위·아래 빈자리 중 겹치지 않는 곳에 둔다. 두 자리 다 겹치면 접는다. */
+    /* #2290: 안내 판이 순간 점을 덮지 않게 윗줄 위·아래 빈자리 중 겹치지 않는 곳에 둔다. 두 자리 다 겹치면 접는다.
+       #2290 후속: 검사에 이름표 상자도 함께 본다(판이 아래쪽 이름표를 덮는 경우 방지). */
     const panelH = el.offsetHeight || 152;
     const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y)).map(n => ({ x: n.x * state.scale + state.tx, y: n.y * state.scale + state.ty, r: 8 }));
+    const labelRects = (() => { try { return (typeof renderer !== 'undefined' ? (renderer.labels?.() || []) : []).map(l => l?.rect).filter(Boolean); } catch { return []; } })();
     const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : BOX.y + BOX.h / 2;
     const candidates = [Math.round(lineTop - 56 - panelH), Math.min(BOX.y + BOX.h + 8, vh - panelH)];
     /* 판 상자는 바꾼 위치 변수를 바로 읽으면 옛 자리로 읽히는 경우가 있어 계산으로 잰다. */
@@ -177,10 +189,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       const frameTop = Math.max(BOX.y, Math.round(top));
       el.style.setProperty('--lt-tag-empty-top', (frameTop - panelBase) + 'px');
       const rect = { l: panelL, t: frameTop, r: panelL + panelW, b: frameTop + panelH };
-      const hit = pts.some(p => {
+      const hitDot = pts.some(p => {
         const x = Math.max(rect.l, Math.min(p.x, rect.r)), y = Math.max(rect.t, Math.min(p.y, rect.b));
         return Math.hypot(p.x - x, p.y - y) < p.r;
       });
+      const hitLabel = labelRects.some(r => rect.l < r.r && rect.r > r.l && rect.t < r.b && rect.b > r.t);
+      const hit = hitDot || hitLabel;
       if (!hit) { placed = true; break; }
     }
     el.hidden = !placed;
@@ -401,13 +415,15 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     paintTagEmpty();
     setupMobileRibbon();
     scheduleDraw();
-    toast(
-      v === 'tag'
-        ? '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.'
-        : v === 'time'
-          ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
-          : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'
-    );
+    // #2290 후속: 안내 판이 떠 있으면 보기 전환 안내 띠를 띄우지 않는다(판 문구가 같은 안내를 하고, 띠가 판 글자를 덮는다).
+    if (v !== 'tag' || $('tagEmpty')?.hidden !== false)
+      toast(
+        v === 'tag'
+          ? '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.'
+          : v === 'time'
+            ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
+            : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'
+      );
   }
   // 확대해서 한 점을 지도 상자 가운데로. 배율은 전체 보기(1) 기준 배수다.
   function centerOn(n, scale) {

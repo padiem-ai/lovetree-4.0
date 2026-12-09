@@ -274,7 +274,20 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
       const h = await boot1010(browser, { width, theme, motion: true });
       try {
         await h.frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none'); }, null, { timeout: 20000 });
-        await h.page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden && c.getBoundingClientRect().width > 0; }, null, { timeout: 8000 });
+        // 새 소식 카드는 안내 줄 큐(#353)를 탄다 — 토스트가 먼저 떠 있으면 카드 글자가 차 있어도
+        // 큐가 풀릴 때까지 숨겨진다. 궤도 준비 시각부터 재지 않고 카드 글자 → 보이는 순서로 기다린다.
+        const updatesCardState = () => h.page.evaluate(() => {
+          const c = document.getElementById('updates-card');
+          const t = document.getElementById('updates-card-text');
+          const toast = document.getElementById('toast');
+          return { hidden: c?.hidden ?? null, width: c?.getBoundingClientRect().width || 0, text: t?.textContent || '', toastHidden: toast?.hidden ?? null };
+        }).catch(() => null);
+        try {
+          await h.page.waitForFunction(() => { const t = document.getElementById('updates-card-text'); return t && t.textContent.trim().length > 0; }, null, { timeout: 20000 });
+        } catch { assert.fail(`${width}·${theme}: 새 소식 카드 글자가 차기를 기다렸지만 상태 ${JSON.stringify(await updatesCardState())}`); }
+        try {
+          await h.page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden && c.getBoundingClientRect().width > 0; }, null, { timeout: 15000 });
+        } catch { assert.fail(`${width}·${theme}: 새 소식 카드가 보이기를 기다렸지만 상태 ${JSON.stringify(await updatesCardState())}`); }
         await h.page.waitForTimeout(1200);
         const crossed = await h.frame.evaluate(() => {
           const root = document.getElementById('orbit').shadowRoot;

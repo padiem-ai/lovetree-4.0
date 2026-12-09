@@ -32,6 +32,8 @@ const VISIT_TREE_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/tree\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
 // #1443 개인 페이지 — 공개 아이디로 읽는 공개 읽기(GET만, 로그인 없이).
 const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}(?:\/visit)?$/;
+// 썸네일 실측 공개 읽기(GET만, 로그인 없이) — 서버가 가로·세로를 대신 재므로 가로 영상 404가 화면 콘솔에 남지 않는다.
+const YOUTUBE_THUMB_ITEM = /^\/api\/public\/youtube-thumb\/[A-Za-z0-9_-]{11}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
 const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
@@ -96,6 +98,8 @@ function communityMethods(path) {
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);
   if(ADMIN_SANCTION_LIFT.test(path))return new Set(['POST']);
   if(ADMIN_SANCTION.test(path))return new Set(['GET','POST']);
+  // #2351 4단계: 자동 판단 확인 완료. 목록 GET는 ALLOWED, 이 경로는 POST만 넘긴다.
+  if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
   return null;
 }
 const ALLOWED = new Map([
@@ -124,6 +128,8 @@ const ALLOWED = new Map([
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
   ['/api/community/admin/reports', new Set(['GET'])],
+  // #2351 4단계: 자동 판단 확인 대기 목록. GET만 넘긴다.
+  ['/api/community/admin/ai-reviews', new Set(['GET'])],
   // #627 3단계 '다른 팬 보기' — 같은 꼬리표의 공개 순간(GET만).
   ['/api/public/tag-moments', new Set(['GET'])],
   // #1025: 공개 세로 순간 무작위 조회(GET만, 로그인 없이 읽는다).
@@ -304,6 +310,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (TREE_DISCOVER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (publicRead ? new Set(['GET']) : null)
+      || (YOUTUBE_THUMB_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
       || (VISIT_MOMENT_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
       || (VISIT_TREE_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
       || (ADMIN_FEEDBACK_ITEM.test(incoming.pathname) ? new Set(['GET','PATCH']) : null)
