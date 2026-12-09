@@ -57,6 +57,28 @@ export function mountBookmarkEntry({ $, document: doc = globalThis.document, onO
   return button;
 }
 
+// 재생목록 가져오기 입구 — 북마크 입구 바로 위에 같은 모양 한 줄을 둔다. 창 모듈은 그때 받는다(shell/playlist-import.mjs).
+export const PLAYLIST_ENTRY_ID = 'playlist-import-open';
+export const PLAYLIST_ENTRY_LEAD = '유튜브 재생목록에 모아 둔 영상이 있나요?';
+export const PLAYLIST_ENTRY_LABEL = '재생목록에서 가져오기';
+export function mountPlaylistEntry({ $, document: doc = globalThis.document, onOpen } = {}) {
+  const host = $?.('write-easy');
+  if (!host?.append || !doc?.createElement) return null;
+  const line = doc.createElement('p');
+  line.className = 'quick-drop-hint playlist-entry';
+  const lead = doc.createElement('span');
+  lead.textContent = `${PLAYLIST_ENTRY_LEAD} `;
+  const button = doc.createElement('button');
+  button.type = 'button';
+  button.id = PLAYLIST_ENTRY_ID;
+  button.className = 'quick-refine';
+  button.textContent = PLAYLIST_ENTRY_LABEL;
+  button.addEventListener('click', () => { onOpen?.(); });
+  line.append(lead, button);
+  host.append(line);
+  return button;
+}
+
 // #822 6단계: 처음 온 팬 안내 — 트리가 아직 없는 내 계정의 빈 화면(빈 서재, 첫 순간 안내)에 같은 한 줄을 둔다.
 // 빈 화면 마크업(index.html #empty)은 건드리지 않고 여기서 한 줄을 붙인다. 모양은 가져오기 창과 같은 스타일 한 장을
 // 쓰므로, 줄을 처음 보일 때 그 한 장을 싣고 다 실린 뒤에 보인다(셸 첫 화면이 받는 파일은 늘지 않는다).
