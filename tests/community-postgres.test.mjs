@@ -466,7 +466,9 @@ test('운영센터 전체 숫자 집계: 계정·트리·순간·공개·둘러�
     featuredReal:1,featuredAi:1,featuredTester:0,
     treesTitles:['나무 t1','나무 t2','나무 t3','나무 t4'],
     publicTitles:['나무 t1','나무 t2','나무 t4'],
-    featuredTitles:['나무 t1','나무 t4']
+    featuredTitles:['나무 t1','나무 t4'],
+    // #2407: 이 시험 자료에는 seen·탈퇴 행이 없어 접속자·탈퇴는 모두 0이다(메모리 모형과 같은 뜻).
+    activeToday:0,activeWindow:0,withdrawalsRequested:0,withdrawalsCompleted:0
   });
 
   // 같은 자료를 메모리 저장소로도 쌓아 두 구현이 같은 숫자를 내는지 본다(계약이 갈라지면 여기서 걸린다).
@@ -1273,6 +1275,10 @@ test('#1876 검색과 가수 칩은 전체 공개 트리를 세고, 같은 날�
     const guest = await service.discover({ query:'공개 조건 확인' });
     assert.deepEqual(guest.items.map(item=>item.shareId),[15,11,10].map(discoverShare));
     assert.equal(guest.items[0].aiTester,true);
+    // #2318 보충: 트리 보기 응답에도 순환 재료(previews)가 실린다 — 색인 경로에서도 카드 순환이 돈다.
+    const treeViewPage = await service.discover({ ...option, query:'오래된무대', view:'tree' });
+    assert.ok(treeViewPage.items.length>0,'트리 보기 항목이 있다');
+    assert.ok(treeViewPage.items.every(item=>item.previews?.board&&item.previews?.map),'트리 보기에도 순환 미리보기가 있다: '+JSON.stringify(treeViewPage.items.map(item=>item.shareId)));
     assert.deepEqual((await service.discover({...option,query:'공개 조건 확인',sort:'popular'})).items,[]);
     // 외부 변경이 캐시에 반영되는 상한은 60초. 카드의 공개 판정은 매번 현재 자료를 확인한다.
     await pool.query('DELETE FROM lovetree_tree_visibility WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3',[productId,owner,first.id]);

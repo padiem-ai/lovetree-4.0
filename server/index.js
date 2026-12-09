@@ -44,7 +44,7 @@ import { createYoutubeDataClient } from './youtube-data.js';
 import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
-import { createVideoAutoTagsRepo } from './db/video-auto-tags-postgres.js';
+import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
@@ -123,7 +123,8 @@ const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: dis
 const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
-const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
+// #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
+// 인스턴스는 새로 만들지 않는다. 생성이 섦으므로 adminStats 선언은 클라이언트 선언 뒤에 둔다.
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
 const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
@@ -213,11 +214,11 @@ const storageHandler = createApiHandler({
   productId: LOVETREE_PRODUCT_ID,
   maxBodyBytes,
   admin,
-  adminStats,
   account: accountService,
   handleService,
   allowedOrigins: publicOrigins,
-  proxyProofTrusted
+  proxyProofTrusted,
+  getAdminStats: () => adminStats
 });
 const personaKeyHandler = createPersonaKeyHandler({
   authenticate: guardedAuthenticate,
@@ -328,11 +329,14 @@ const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedA
 const youtubeDataClient = createYoutubeDataClient();
 // #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
 const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
+// #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
+const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 // #1316: 장면 후보 — 같은 공용 인스턴스를 받는다.
 const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient });
+// #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool) });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,

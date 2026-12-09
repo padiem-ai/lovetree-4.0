@@ -444,7 +444,27 @@ export function statsCards(response) {
       ? {key, label, error: true}
       : {key, label, total: real + aiTester + tester, real, aiTester, tester, ...(TREE_KEYS.has(key) ? {titles: titleList(value?.titles)} : {})};
   });
-  return {error: cards.every(card => card.error), cards};
+  return {error: cards.every(card => card.error), cards, usage: usageCards(stats, num)};
+}
+
+/** #2407 사용량 카드 — 계정 구분 없이 전체 건수만. 유튜브 임계는 호출부가 돌려준 상한(cap)으로만 잰다. */
+function usageCards(stats, num) {
+  const usage = stats?.usage;
+  const activeToday = num(usage?.activeToday);
+  const requested = num(usage?.withdrawals?.requested);
+  const completed = num(usage?.withdrawals?.completed);
+  const youtube = usage?.youtube && typeof usage.youtube === 'object' ? usage.youtube : null;
+  const totalUnits = youtube ? num(youtube.totalUnits) : null;
+  const cap = youtube ? num(youtube.cap) : null;
+  const percent = totalUnits !== null && cap !== null && cap > 0 ? Math.floor((totalUnits / cap) * 100) : null;
+  return {
+    activeToday: activeToday === null ? {error: true} : {value: activeToday},
+    activeWindow: num(usage?.activeWindow),
+    withdrawals: requested === null || completed === null ? {error: true} : {requested, completed},
+    youtube: !youtube || totalUnits === null || cap === null
+      ? {error: true}
+      : {totalUnits, cap, percent, blocked: youtube.blocked === true}
+  };
 }
 
 

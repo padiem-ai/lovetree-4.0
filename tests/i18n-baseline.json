@@ -4,6 +4,8 @@
     "public/v41/header-state.mjs",
     "public/v41/shell/login-prompt.mjs",
     "public/v41/shell/login-notice.mjs",
-    "public/v41/share-link.mjs"
+    "public/v41/share-link.mjs",
+    "public/v41/account-email-format.mjs",
+    "public/v41/tree-open-view.mjs"
   ]
 }

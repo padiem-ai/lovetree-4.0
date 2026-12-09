@@ -1,5 +1,17 @@
 // #790: 영어 사전. 없는 키는 ko로 대체된다(시험이 목록을 보고한다).
 export default {
+  // Admin usage (#2407)
+  'admin.usage.activeToday': 'Active today',
+  'admin.usage.activeWindow': 'Active in last {days} days',
+  'admin.usage.withdrawalsRequested': 'Withdrawal requests',
+  'admin.usage.withdrawalsCompleted': 'Withdrawals completed',
+  'admin.usage.withdrawals': 'Requests {requested} · completed {completed}',
+  'admin.usage.youtube': "YouTube API units today",
+  'admin.usage.youtubeDetail': '{used} of {cap} cap used',
+  'admin.usage.youtubeHalf': 'Past half of the daily cap',
+  'admin.usage.youtubeEighty': 'Past 80% of the daily cap',
+  'admin.usage.youtubeBlocked': 'Daily cap reached for today',
+  'admin.usage.unavailable': 'Could not load usage',
   // Common
   'common.login': 'Log in',
   'common.myAccount': 'My account',
@@ -7,6 +19,8 @@ export default {
   'common.loginNotice': "You've been logged out. Please log in again.",
   'common.loginAgain': 'Log in again',
   'common.shareCopyFailed': "Couldn't copy. Please check the address with Open preview.",
+  'common.emailMasked': 'Hidden',
+  'common.momentLimit': 'A tree can hold up to {limit} moments.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -47,4 +61,7 @@ export default {
 
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
+
+  // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
+  'scout.newTags': 'New tag suggestions',
 };

@@ -143,3 +143,47 @@ test('#1939 27 휴대폰 순간 고치기 창: 단추가 두 줄로 꺾여도 �
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+// 순간 추가 창(#write-panel) 배경은 dialog 기본값인 --lt-glass-strong(밤 알파 .9·정원 .98)으로는 반투명이라
+// 뒤 화면(책의 재생 단추·제목 글자)이 창 안에 비쳤다. 겹침 순서(dialog 최상위층)·흐림(backdrop-filter 없음)이 아니라
+// 배경 알파가 원인이므로, 계산된 배경색의 알파가 1인지 숫자로 잰다.
+test('순간 추가 창 배경은 뒤 화면을 비치지 않는다(밤 1440·390, 정원 1440)', { skip: skip || !REQUIRE ? skip || 'LT_WRITE_PANEL_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night'], [1440, 900, 'garden']]) {
+      const tag = `${width}·${theme}`;
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
+      await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+      await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [fixtureTree()], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      await page.goto(`${origin}/v41/?account=1#my/book`, { waitUntil: 'load' });
+      await page.waitForFunction(() => window.LT41?.source === 'server' && !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      if (await page.locator('#write-menu').isVisible()) await page.click('#write-menu');
+      else await page.click('#mobile-add');
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+      await page.evaluate(() => {
+        for (const d of document.querySelectorAll('dialog[open]')) {
+          if (d.id !== 'write-panel') d.close();
+        }
+      });
+      const m = await page.evaluate(() => {
+        const cs = getComputedStyle(document.getElementById('write-panel'));
+        const mm = /rgba\(([^)]+)\)/.exec(cs.backgroundColor);
+        const alpha = mm ? parseFloat(mm[1].split(',').pop()) : 1;
+        return { bg: cs.backgroundColor, alpha };
+      });
+      assert.equal(m.alpha, 1, `${tag} 창 배경 알파 1 (실측 배경색 ${m.bg})`);
+      assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

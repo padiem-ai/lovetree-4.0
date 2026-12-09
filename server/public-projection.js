@@ -1,6 +1,7 @@
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { normalizePrefs } from '../public/v41/domain.mjs';
 import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
+import { groupableAutoTags } from '../public/v41/video-auto-tags.mjs';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
 export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'coverScene', 'createdAt', 'updatedAt', 'moments', 'paths']);
@@ -68,20 +69,28 @@ export function cleanPublicAutoTags(tags) {
   return out;
 }
 
-/** #2369: 트리 순간의 영상 id들로 끝난 자동 태그만 한 번에 읽는다. 표가 없거나 비면 빈 지도다. */
+/** #2369: 트리 순간의 영상 id들로 끝난 자동 태그만 한 번에 읽는다. 표가 없거나 비면 빈 지도다.
+ *  #2369 후속: 읽는 자리에서 같은 노래 묶음 자격을 거른다 — 영상 제목(미디어 제목 우선, 없으면 순간 제목)에
+ *  정규화한 곡명이 들어 있는 노래 태그만 남긴다. 저장된 태그는 바꾸지 않는다. */
 export async function loadAutoTagsForMoments(repo, moments) {
   const out = new Map();
   if (!repo || typeof repo.getMany !== 'function') return out;
-  const ids = [...new Set((Array.isArray(moments) ? moments : [])
-    .map(moment => youtubeIdFrom(moment?.url || moment?.externalUrl || ''))
-    .filter(Boolean))];
+  const titleById = new Map();
+  for (const moment of Array.isArray(moments) ? moments : []) {
+    const id = youtubeIdFrom(moment?.url || moment?.externalUrl || '');
+    if (!id || titleById.has(id)) continue;
+    const title = text(moment?.mediaMetadata?.title) || text(moment?.title);
+    if (title) titleById.set(id, title);
+    else titleById.set(id, '');
+  }
+  const ids = [...titleById.keys()];
   if (!ids.length) return out;
   try {
     const rows = await repo.getMany(ids);
     for (const id of ids) {
       const row = rows?.get?.(id);
       if (row?.status !== 'done') continue;
-      const tags = cleanPublicAutoTags(row.tags);
+      const tags = groupableAutoTags(cleanPublicAutoTags(row.tags), titleById.get(id) || '');
       if (tags.length) out.set(id, tags);
     }
   } catch { /* 자동 태그는 없어도 공개 읽기는 그대로 둔다 */ }

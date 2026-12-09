@@ -5,6 +5,7 @@ import {commentHead} from './community-comment-head.mjs';
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {momentFeedKey} from './community-moments-media.mjs';
 import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
+import {MSG} from './frame-messages.mjs';
 
 export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,notify,memberLogin,hasOwnTree,onStartRecord,onAddToTree,onOpenShare,addButton,commentsButton,current,api,when,handleOf,momentStats,paintCounts,resumeAfterComments}){
  // 담기 창 — 기존 트리 고르기 창이 따로 없어 이 보기 안에 작은 창을 둔다(트리 목록은 셸 모델을 쓴다).
@@ -114,6 +115,12 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   commentsList.replaceChildren(...(threads.length?threadNodes({threads,rowFor:paintCommentsRow,formFor:paintCommentForm,requireLogin}):[emptyComments()]));
   commentsTitle.textContent=Number(list.length)>=3?`댓글 ${list.length}`:'댓글';
   momentStats.comments=list.length;paintCounts();
+  // 상세 판 안 칩도 같은 수로 맞춘다 — 셸에서 쓴 댓글 수를 화면 쪽 반응 줄(#view)에 알린다.
+  try{
+   const done=current();
+   const targetFrame=globalThis.document?.getElementById?.('view');
+   if(done?.shareId&&done?.id&&targetFrame?.contentWindow)targetFrame.contentWindow.postMessage({type:MSG.momentStats,shareId:done.shareId,momentId:done.id,comments:momentStats.comments,hearts:momentStats.hearts,hearted:momentStats.hearted},globalThis.location.origin);
+  }catch{}
  };
  async function openComments(){
   const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentComments!=='function')return;

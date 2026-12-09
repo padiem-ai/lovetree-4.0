@@ -286,7 +286,7 @@ test('운영센터 전체 숫자(#655 2차): 계정·트리·순간·공개·둘
   for (const word of ['sub_', '@', 'email', 'name', 'subject', 'subjectId', 'tester_sub', 'role']) assert.ok(!text.includes(word), `응답에 ${word} 가 실렸다`);
   assert.ok(text.includes('"tester":1'), '시험 계정 숫자는 응답에 있다(운영센터 전용)');
   const keys = new Set(Object.keys(stats));
-  assert.deepEqual([...keys].sort(), ['accounts', 'checkedAt', 'moments', 'trees', 'window']);
+  assert.deepEqual([...keys].sort(), ['accounts', 'checkedAt', 'moments', 'trees', 'usage', 'window']);
 
   // 관리자가 아니면 403, 로그인 확인이 없으면 401, GET 이 아니면 405.
   const refused = await made.handle({ method: 'GET', path: '/api/admin/stats', ...made.as('sess_member') });
@@ -311,6 +311,32 @@ test('운영센터 전체 숫자: 집계 저장소가 망가지면 503으로 닫
   const response = await handle({ method: 'GET', path: '/api/admin/stats', ...made.as('sess_admin') });
   assert.equal(response.status, 503);
   assert.equal(response.body.error.code, 'admin_stats_unavailable');
+});
+
+test('#2407 사용량 필드: 접속자·탈퇴 나눔과 유튜브 usage()/quota() 읽기를 그대로 싣는다', async () => {
+  const repo = {
+    async aggregate() {
+      return {
+        accountsReal: 1, treesReal: 1, momentsReal: 1,
+        activeToday: 4, activeWindow: 9, withdrawalsRequested: 2, withdrawalsCompleted: 1
+      };
+    }
+  };
+  const youtubeClient = {
+    usage: () => ({ date: '2026-12-09', totalUnits: 4500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: { videos: { requests: 10, calls: 2, units: 2, cacheHits: 8 }, playlistItems: { requests: 3, calls: 3, units: 3, cacheHits: 0 }, commentThreads: { requests: 0, calls: 0, units: 0, cacheHits: 0 } } }),
+    quota: () => ({ date: '2026-12-09', used: 4500, cap: 9000, remaining: 4500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z' })
+  };
+  const service = createAdminStatsService({ repo, productId: PRODUCT, youtubeClient });
+  const stats = await service.stats();
+  assert.equal(stats.usage.activeToday, 4);
+  assert.equal(stats.usage.activeWindow, 9);
+  assert.deepEqual(stats.usage.withdrawals, { requested: 2, completed: 1 });
+  assert.equal(stats.usage.youtube.totalUnits, 4500);
+  assert.equal(stats.usage.youtube.cap, 9000, '상한은 호출부가 돌려준 값');
+  assert.equal(stats.usage.youtube.kinds.videos.units, 2);
+  // 호출부가 없으면 지어내지 않고 null로 둔다.
+  const without = await createAdminStatsService({ repo, productId: PRODUCT }).stats();
+  assert.equal(without.usage.youtube, null);
 });
 
 test('시험 계정 부여 도구(#671): 이메일 목록을 다듬고, tester 만 받고, 이메일·subject 를 출력하지 않는다', () => {

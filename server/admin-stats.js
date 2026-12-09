@@ -42,7 +42,34 @@ function titles(value) {
     : [];
 }
 
-export function createAdminStatsService({ repo, productId, now = () => new Date(), windowDays = STATS_WINDOW_DAYS } = {}) {
+/** #2407: YouTube 사용량은 호출부(server/youtube-data.js)의 usage()·quota()만 읽는다 — 새 계약을 만들지 않는다. */
+function youtubeUsageOf(client) {
+  if (!client || typeof client.usage !== 'function' || typeof client.quota !== 'function') return null;
+  let usage;
+  let quota;
+  try { usage = client.usage(); quota = client.quota(); } catch { return null; }
+  const kindOf = (value) => ({
+    requests: count(value?.requests),
+    calls: count(value?.calls),
+    units: count(value?.units),
+    cacheHits: count(value?.cacheHits)
+  });
+  return {
+    date: typeof usage?.date === 'string' && usage.date ? usage.date : '',
+    totalUnits: count(usage?.totalUnits),
+    cap: count(quota?.cap),
+    remaining: count(quota?.remaining),
+    blocked: quota?.blocked === true || usage?.blocked === true,
+    resetsAt: typeof usage?.resetsAt === 'string' ? usage.resetsAt : (typeof quota?.resetsAt === 'string' ? quota.resetsAt : ''),
+    kinds: {
+      videos: kindOf(usage?.kinds?.videos),
+      playlistItems: kindOf(usage?.kinds?.playlistItems),
+      commentThreads: kindOf(usage?.kinds?.commentThreads)
+    }
+  };
+}
+
+export function createAdminStatsService({ repo, productId, now = () => new Date(), windowDays = STATS_WINDOW_DAYS, youtubeClient = null } = {}) {
   if (!productId || typeof productId !== 'string') throw new Error('제품 ID가 필요합니다.');
   if (!repo || typeof repo.aggregate !== 'function') throw new Error('숫자 저장소가 필요합니다.');
   const days = Number.isSafeInteger(windowDays) && windowDays > 0 ? windowDays : STATS_WINDOW_DAYS;
@@ -60,7 +87,7 @@ export function createAdminStatsService({ repo, productId, now = () => new Date(
       if (!Number.isFinite(at.getTime())) throw new ApiError(503, 'admin_stats_unavailable', '숫자를 세지 못했어요.');
       const since = new Date(at.getTime() - days * DAY_MS).toISOString();
       let raw;
-      try { raw = await repo.aggregate({ productId, since }); }
+      try { raw = await repo.aggregate({ productId, since, now: at.toISOString() }); }
       catch { throw new ApiError(503, 'admin_stats_unavailable', '숫자를 세지 못했어요.'); }
       const row = raw && typeof raw === 'object' ? raw : {};
       return {
@@ -80,6 +107,16 @@ export function createAdminStatsService({ repo, productId, now = () => new Date(
         moments: {
           ...split(row.momentsReal, row.momentsAi, row.momentsTester),
           new: split(row.momentsNewReal, row.momentsNewAi, row.momentsNewTester)
+        },
+        // #2407 사용량(전체 건수만 — 계정 구분 없음). 없는 저장소·호출부에서는 null로 두어 지어내지 않는다.
+        usage: {
+          activeToday: count(row.activeToday),
+          activeWindow: count(row.activeWindow),
+          withdrawals: {
+            requested: count(row.withdrawalsRequested),
+            completed: count(row.withdrawalsCompleted)
+          },
+          youtube: youtubeUsageOf(youtubeClient)
         }
       };
     }

@@ -7,6 +7,7 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
   // rows: Map<table, Array<{productId, subjects: string[]}>> — 사용자 키가 여러 개인 표도 subjects로 표현한다.
   const tables = rows ?? new Map();
   const deletions = new Set();
+  const deletionTimes = new Map();
   // 이메일은 계정 하나당 한 값. 중복 없이 마지막 로그인 값이 남는다.
   // 2026-11-15 (#655 2차): createdAt = 첫 로그인 시각(가입일). 두 번째 로그인부터는 updatedAt 만 바뀐다.
   const emails = new Map();
@@ -30,6 +31,19 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
     },
     async isDeleted({ productId, subjectHash }) {
       return deletions.has(productId + '\u0000' + subjectHash);
+    },
+    // #2407 시험용: 탈퇴 신청·실삭제 행을 시각과 함께 내놓는다(집계 시험이 같은 뜻으로 센다).
+    async pendingRows({ productId }) {
+      const prefix = productId + '\u0000';
+      return [...pending.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, row]) => ({ subjectHash: key.slice(prefix.length), requestedAt: row.requestedAt }));
+    },
+    async deletionRows({ productId }) {
+      const prefix = productId + '\u0000';
+      return [...deletionTimes.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, deletedAt]) => ({ subjectHash: key.slice(prefix.length), deletedAt }));
     },
     async pendingDeletion({ productId, subjectHash }) {
       const row = pending.get(productId + '\u0000' + subjectHash);
@@ -141,6 +155,7 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
         // 이메일도 사용자 키 표로 함께 지운다(ACCOUNT_USER_TABLES와 동일 계약).
         emails.delete(productId + '\u0000' + subjectId);
         deletions.add(productId + '\u0000' + subjectHash);
+        deletionTimes.set(productId + '\u0000' + subjectHash, at ? String(at) : stamp());
         return { deleted: true, deletedAt: at, tables: counts };
       } catch (error) {
         tables.clear();

@@ -1,6 +1,18 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
+  // 운영센터 사용량(#2407) — 새 문구는 t()로만 넣는다.
+  'admin.usage.activeToday': '오늘 접속자',
+  'admin.usage.activeWindow': '최근 {days}일 접속자',
+  'admin.usage.withdrawalsRequested': '탈퇴 신청',
+  'admin.usage.withdrawalsCompleted': '탈퇴 완료',
+  'admin.usage.withdrawals': '탈퇴 신청 {requested} · 완료 {completed}',
+  'admin.usage.youtube': 'YouTube API 오늘 사용량',
+  'admin.usage.youtubeDetail': '상한 {cap} 중 {used} 사용',
+  'admin.usage.youtubeHalf': '상한의 절반을 넘었어요',
+  'admin.usage.youtubeEighty': '상한의 80%를 넘었어요',
+  'admin.usage.youtubeBlocked': '오늘 한도를 다 썼어요',
+  'admin.usage.unavailable': '사용량을 불러오지 못했어요',
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',
@@ -8,6 +20,8 @@ export default {
   'common.loginNotice': '로그인이 끊겼어요. 다시 로그인해 주세요.',
   'common.loginAgain': '다시 로그인',
   'common.shareCopyFailed': '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.',
+  'common.emailMasked': '가림',
+  'common.momentLimit': '한 트리에는 {limit}개의 순간까지 담을 수 있어요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
@@ -51,4 +65,7 @@ export default {
 
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',
+
+  // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
+  'scout.newTags': '새 태그 제안',
 };

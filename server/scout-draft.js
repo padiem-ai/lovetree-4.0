@@ -30,11 +30,41 @@ export function scoutTagCandidateList({ title = '', channel = '', knownTags = []
   const seen = new Set();
   const out = [];
   for (const p of proposals) {
-    if (!CANDIDATE_KINDS.has(p.kindId)) continue;
+    // #823: 너무 긴 값(tooLong)은 raw가 없는 제안이다 — 원래 key가 없으면 변환에서 빠지므로 후보에도 넣지 않는다.
+    if (!CANDIDATE_KINDS.has(p.kindId) || p.tooLong || !p.raw) continue;
     const key = p.kindId + '|' + tagKey(p.value);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ key: p.raw, type: KIND_LABEL[p.kindId], label: p.value });
+    if (out.length >= SCOUT_MAX_CANDIDATES) break;
+  }
+  return out;
+}
+
+const SITE_TAG_KIND = { '가수': '가수', '노래': '노래', singer: '가수', song: '노래' };
+
+/**
+ * #823: 사이트 전체 가수·노래 태그 중 그 영상 제목·채널에 이름이 들어 있는 것을 후보로 더한다.
+ * rows는 {key,type,label} 모양만 받는다(태그 이름만 — 회원 정보는 넣지 않는다).
+ * 회원 자기 후보와 겹치면 회원 후보를 먼저 두고 사이트 후보를 버린다. 가수·노래만 본다.
+ */
+export function siteTagCandidatesFromRows(rows, title = '', channel = '', ownCandidates = []) {
+  const hay = [cleanText(title, 300), cleanText(channel, 120)].filter(Boolean).join(' ').toLowerCase();
+  if (!hay || !Array.isArray(rows)) return [];
+  const seen = new Set((Array.isArray(ownCandidates) ? ownCandidates : [])
+    .map((c) => String(c?.type ?? '') + '|' + tagKey(String(c?.label ?? ''))));
+  const out = [];
+  for (const row of rows) {
+    const type = SITE_TAG_KIND[String(row?.type ?? '')];
+    if (!type) continue;
+    const label = cleanText(typeof row?.label === 'string' ? row.label : '', 200);
+    if (!label || label.length < 2 || label.length > 24) continue;
+    if (!hay.includes(label.toLowerCase())) continue;
+    const key = String(row?.key ?? '').trim() || type + ':' + label;
+    const seenKey = type + '|' + tagKey(label);
+    if (seen.has(seenKey)) continue;
+    seen.add(seenKey);
+    out.push({ key, type, label });
     if (out.length >= SCOUT_MAX_CANDIDATES) break;
   }
   return out;
@@ -221,7 +251,7 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
   }
 }
 
-export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client } = {}) {
+export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   return async function request(req) {
     try {
@@ -242,7 +272,14 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
         } catch { /* 채우지 못해도 초안 흐름을 막지 않는다 */ }
       }
       const knownTags = Array.isArray(body?.known_tags) ? body.known_tags.filter(t => typeof t === 'string').slice(0, 500) : [];
-      const candidates = scoutTagCandidateList({ title, channel, knownTags });
+      const ownCandidates = scoutTagCandidateList({ title, channel, knownTags });
+      // #823: 회원 후보가 비어도 사이트 전체 가수·노래 태그가 후보가 된다. 못 불러오면 회원 후보만 쓴다.
+      let siteRows = [];
+      if (typeof siteTagsProvider === 'function') {
+        try { siteRows = await siteTagsProvider(); } catch { siteRows = []; }
+      }
+      const candidates = [...ownCandidates, ...siteTagCandidatesFromRows(siteRows, title, channel, ownCandidates)]
+        .slice(0, SCOUT_MAX_CANDIDATES);
       const payload = {
         video: { id: videoId, title, channel },
         tag_candidates: candidates,

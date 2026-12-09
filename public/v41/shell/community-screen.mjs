@@ -108,6 +108,7 @@ export function createCommunityScreen(deps) {
       const factory=await load();
       mount(factory,shareContext);
       document.removeEventListener('lt41-visit-community',openVisit);
+      document.removeEventListener('lt41-visit-heart',heartVisit);
       window.removeEventListener('hashchange',warmVisit);
     });
     function warmVisit() {
@@ -124,8 +125,18 @@ export function createCommunityScreen(deps) {
       }
     }
     document.addEventListener('lt41-visit-community',openVisit);
-    // #2347: 공감 칩은 창을 열지 않고 모듈만 데운다 — 신호는 창 모듈이 받으며 여기서 다시 보내지 않는다(두 번 켜지는 것을 막는다).
-    document.addEventListener('lt41-visit-heart',()=>{void mountPanel().catch(()=>{});});
+    // #2347: 공감 칩 신호도 창 모듈이 붙을 때까지 기다려 다시 보낸다 — 모듈이 오기 전에 누른 첫 클릭이 사라지지 않게(댓글 칩과 같은 규칙).
+    // 모듈이 붙으면 위에서 이 듣는 쪽을 떼므로 두 번 켜지지 않고, 그 뒤의 클릭은 창 모듈이 바로 받는다.
+    async function heartVisit(event) {
+      const hash=location.hash;
+      try {
+        await mountPanel();
+        if (location.hash===hash) document.dispatchEvent(new CustomEvent(event.type,{detail:event.detail}));
+      } catch {
+        notify('공감을 불러오지 못했어요. 다시 눌러 주세요.');
+      }
+    }
+    document.addEventListener('lt41-visit-heart',heartVisit);
     warmOnIntent(button,load);
     window.addEventListener('hashchange',warmVisit);
     warmVisit();

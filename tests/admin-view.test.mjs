@@ -388,6 +388,29 @@ test('#655 2차 전체 숫자 카드 — 실제 사용자·AI 테스터·시험 
 
 });
 
+test('#2407 사용량 카드 — 전체 건수만 읽고 유튜브 임계 비율을 상한으로만 잰다', () => {
+  const payload = {ok: true, payload: {ok: true, stats: {
+    accounts: {total: 2, real: 2, aiTester: 0, tester: 0, new: {total: 0, real: 0, aiTester: 0, tester: 0}},
+    trees: {total: 1, real: 1, aiTester: 0, tester: 0, titles: [], public: {total: 0, real: 0, aiTester: 0, tester: 0, titles: []}, featured: {total: 0, real: 0, aiTester: 0, tester: 0, titles: []}},
+    moments: {total: 1, real: 1, aiTester: 0, tester: 0, new: {total: 0, real: 0, aiTester: 0, tester: 0}},
+    usage: {
+      activeToday: 3, activeWindow: 8,
+      withdrawals: {requested: 2, completed: 1},
+      youtube: {date: '2026-12-09', totalUnits: 5000, cap: 9000, remaining: 4000, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: {}}
+    }
+  }}};
+  const model = statsCards(payload);
+  assert.deepEqual(model.usage.activeToday, {value: 3});
+  assert.equal(model.usage.activeWindow, 8);
+  assert.deepEqual(model.usage.withdrawals, {requested: 2, completed: 1});
+  assert.equal(model.usage.youtube.percent, 55, '상한 9000 중 5000은 55%');
+  assert.equal(model.usage.youtube.blocked, false);
+  // 사용량 필드가 없는 옛 응답에서는 사용량만 실패로 두어 지어내지 않는다.
+  const legacy = statsCards({ok: true, payload: {ok: true, stats: {accounts: {total: 1, real: 1, aiTester: 0, tester: 0}, trees: {}, moments: {}}}});
+  assert.equal(legacy.usage.youtube.error, true);
+  assert.equal(legacy.usage.activeToday.error, true);
+});
+
 test('journal_date가 비어 있으면 만든 시각을 한국 시각 날짜로 읽는다(UTC 자름이 아니다)', () => {
   // 2026-11-14T19:28:00Z = 한국 시각 2026-11-15 04:28.
   const rows = journalRowsByCustomer([
@@ -859,10 +882,10 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
           if (width === 1440) assert.equal(got.width, 1180, `${name}·${theme} 본문 폭 1180`);
           else assert.ok(got.width >= 330 && got.width <= 390, `${name}·${theme} 390에서 꽉 참(실제 ${got.width})`);
           if (name === 'overview') {
-            assert.equal(got.statCount, 4, '숫자 카드 4장');
+            assert.equal(got.statCount, 7, '숫자 카드 4장 + 사용량 3장(#2407)');
             assert.equal(got.todoCount, 3, '할 일 카드 3장');
             if (width === 1440) {
-              assert.equal(got.statRows, 1, '1440에서 숫자 4장 한 줄');
+              assert.equal(got.statRows, 2, '1440에서 숫자 4장 + 사용량 3장이 두 줄(#2407)');
               assert.equal(got.todoRows, 1, '1440에서 할 일 3장 한 줄');
             }
           }
