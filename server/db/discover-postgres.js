@@ -222,14 +222,16 @@ function previewSourcesQuery(input, page) {
 }
 
 // #2351 후속: 옛 행 폴백도 숨긴 순간을 빼고 미리보기를 만든다. 판정 표가 없는 배포 구간에서는 빈 집합.
+// 질의 모양은 공유 행 목록과 같은 동적 자리($1·$2)로 두어 가짜 저장소 시험까지 같은 길을 탄다.
 async function legacyHiddenByTree(pool, input, page) {
   const owners = [...new Set(page.map(row => row.subject_id))];
   const byTree = new Map();
   if (!owners.length) return byTree;
   try {
-    const { rows } = await pool.query(
-      `SELECT subject_id,tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=ANY($2::text[])`,
-      [input.productId, owners]);
+    const { rows } = await pool.query({
+      text: `SELECT subject_id,tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=ANY($2::text[])`,
+      values: [input.productId, owners]
+    });
     for (const row of rows) {
       const key = `${row.subject_id}\0${row.tree_id}`;
       if (!byTree.has(key)) byTree.set(key, new Set());
