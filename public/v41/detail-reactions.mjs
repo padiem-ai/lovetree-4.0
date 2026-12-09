@@ -112,7 +112,11 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
  comments.onclick=()=>{
   try{
    const top=win.parent!==win?win.parent:win;
-   top.postMessage({type:MSG.momentComments,shareId:resolved,momentId},top.location.origin);
+   const detail={type:MSG.momentComments,shareId:resolved,momentId};
+   // 내 트리 문맥이면 셸이 주인 길로 여는 데 쓰는 트리 번호를 함께 보낸다(방문 문맥에서는 비어 있다).
+   const treeId=ownTreeId(win);
+   if(treeId)detail.treeId=treeId;
+   top.postMessage(detail,top.location.origin);
   }catch{}
  };
  try{

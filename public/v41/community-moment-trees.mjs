@@ -13,7 +13,10 @@ export function videoThumbnailCandidates(videoId,{vertical=false,raw=''}={}){
  const add=url=>{if(url&&!list.includes(url))list.push(url);};
  if(videoId&&!vertical){add(youtubeStageThumbUrl(videoId,'mqdefault'));add(youtubeStageThumbUrl(videoId,'maxresdefault'));}
  if(videoId&&vertical)add(youtubeStageThumbUrl(videoId,'oardefault'));
- add(raw);
+ // 가로 영상에 저장된 oardefault는 없는 주소라 404가 남는다 — hqdefault로 바꾼다(공용 후보와 같은 규칙).
+ const rawId=videoId||youtubeIdFrom(raw);
+ const savedRaw=raw&&rawId&&!vertical&&/\/oardefault\.(?:jpg|webp)(?:[?#]|$)/i.test(raw)?youtubeStageThumbUrl(rawId,'hqdefault'):raw;
+ add(savedRaw);
  if(videoId)for(const stage of ['mqdefault','maxresdefault','hqdefault'])add(youtubeStageThumbUrl(videoId,stage));
  return list;
 }

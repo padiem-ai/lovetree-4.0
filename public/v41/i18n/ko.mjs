@@ -25,8 +25,15 @@ export default {
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
   // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 패널(video-dup.mjs)
+  'panel.videoDupView': '그 순간 보기',
+  'panel.videoDupSkip': '건너뛰기',
+  'panel.videoDupContinue': '그래도 넣기',
   // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 책 유튜브 안내(book-youtube-availability.mjs)
+  'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
+  'book.watchOnYoutube': 'YouTube에서 보기',
   // 셸(navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
   // 보드 안내(board-layout.js·board-plus.js)
@@ -78,6 +85,7 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+  'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
   'playlist.unavailable': '지금은 불러올 수 없어요.',

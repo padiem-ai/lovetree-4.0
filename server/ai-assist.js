@@ -111,15 +111,27 @@ function assistVideoUrl(value) {
   return url.length >= 1 && url.length <= 2048 && /^https?:\/\/\S+$/.test(url) ? url : '';
 }
 
-/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문(맨 위 4칸)을 만든다. */
-export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '' } = {}) {
+const ASSIST_LOCALES = new Set(['ko', 'en', 'ja', 'th']);
+
+/** 브라우저 locale은 ko·en·ja·th만 본다. en-US처럼 지역이 붙으면 앞부분(en)만 쓰고, 형식이 아닌 값은 보내지 않는다. */
+function assistLocale(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (!/^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$/.test(text)) return '';
+  const primary = text.split(/[-_]/)[0].toLowerCase();
+  return ASSIST_LOCALES.has(primary) ? primary : '';
+}
+
+/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문을 만든다. locale은 스위치가 켜졌을 때만 맨 위에 넣는다. */
+export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false } = {}) {
   const video = body?.video && typeof body.video === 'object' ? body.video : {};
   const draft = body?.draft && typeof body.draft === 'object' ? body.draft : {};
   const start = assistSegmentSeconds(video.startSeconds ?? video.start_seconds ?? video.start ?? draft.start) ?? 0;
   const parsedEnd = assistSegmentSeconds(video.endSeconds ?? video.end_seconds ?? video.end ?? draft.end) ?? 0;
   const end = Math.max(start, parsedEnd);
   const treeIdRaw = typeof draft.tree_id === 'string' ? draft.tree_id.trim() : (typeof draft.treeId === 'string' ? draft.treeId.trim() : '');
-  return {
+  const locale = localeEnabled ? assistLocale(body?.locale) : '';
+  const payload = {
     mode: 'capture',
     user_hash: assistUserHash(subjectId, userHashSecret),
     messages: assistMessages(body?.messages),
@@ -141,6 +153,8 @@ export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashS
       trees: assistTreeSummaries(trees)
     }
   };
+  if (locale) payload.locale = locale;
+  return payload;
 }
 
 // 업스트림 본문 스트림을 그대로 감싼다. 기한이 지나면 업스트림을 끊고 우리 스트림도 조용히 닫는다.
@@ -192,7 +206,8 @@ export function createAiAssistHandler({
   fetchImpl = (...args) => fetch(...args),
   loadTrees = null,
   youtubeClient = null,
-  userHashSecret = ''
+  userHashSecret = '',
+  localeEnabled = false
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
@@ -231,7 +246,7 @@ export function createAiAssistHandler({
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret });
+      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled });
       const controller = new AbortController();
       const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
       timer.unref?.();
