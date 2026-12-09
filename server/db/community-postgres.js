@@ -12,6 +12,7 @@ const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
+const moderationAuditRow=value=>value&&({id:Number(value.id),productId:value.product_id,reportId:value.report_id||null,targetType:value.target_type,targetId:value.target_id,action:value.action,actorSubjectId:value.actor_subject_id,reason:value.reason||null,changedAt:iso(value.changed_at)});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
 export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
@@ -625,6 +626,65 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
    });
+  },
+  // #2351 4단계: AI 판단 시작을 감사 표에 예약한다. 제품·KST 날짜별 잠금 안에서 세므로
+  // 동시 요청과 재시작이 겹쳐도 실제 AI 호출 수가 하루 상한을 넘지 않는다.
+  async reserveAiModerationAttempt({productId,targetType,targetId,actorSubjectId,reason,dayStart,dayEnd,dailyLimit}){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[productId+'\0'+dayStart]);
+    const counted=await client.query(
+     `SELECT count(*)::int AS n FROM lovetree_community_moderation_audit
+       WHERE product_id=$1 AND actor_subject_id=$2 AND changed_at>=$3::timestamptz AND changed_at<$4::timestamptz
+        AND reason LIKE '%"source":"ai_auto"%' AND reason LIKE '%"state":"judging"%'`,
+     [productId,actorSubjectId,dayStart,dayEnd]
+    );
+    if(Number(counted.rows[0]?.n||0)>=dailyLimit){await client.query('ROLLBACK');return {reserved:false};}
+    const inserted=await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+       VALUES($1,$2,$3,'dismissed',$4,$5) RETURNING id,changed_at`,
+     [productId,targetType,targetId,actorSubjectId,reason]
+    );
+    await client.query('COMMIT');
+    return {reserved:true,id:Number(inserted.rows[0].id),changedAt:iso(inserted.rows[0].changed_at)};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
+   const {rows}=await pool.query(
+    `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id,changed_at`,
+    [productId,targetType,targetId,action,actorSubjectId,reason]
+   );
+   return {id:Number(rows[0].id),changedAt:iso(rows[0].changed_at)};
+  },
+  async latestModerationAudit({productId,targetType,targetId}){
+   const {rows}=await pool.query(
+    `SELECT * FROM lovetree_community_moderation_audit
+      WHERE product_id=$1 AND target_type=$2 AND target_id=$3 ORDER BY changed_at DESC,id DESC LIMIT 1`,
+    [productId,targetType,targetId]
+   );
+   return moderationAuditRow(rows[0]);
+  },
+  async latestAiModerationAudit({productId,targetType,targetId,actorSubjectId}){
+   const {rows}=await pool.query(
+    `SELECT * FROM lovetree_community_moderation_audit
+      WHERE product_id=$1 AND target_type=$2 AND target_id=$3 AND actor_subject_id=$4
+      ORDER BY changed_at DESC,id DESC LIMIT 1`,
+    [productId,targetType,targetId,actorSubjectId]
+   );
+   return moderationAuditRow(rows[0]);
+  },
+  async listLatestAiModerationAudits({productId,actorSubjectId,limit=100}){
+   const {rows}=await pool.query(
+    `WITH latest AS (
+       SELECT DISTINCT ON (target_type,target_id) * FROM lovetree_community_moderation_audit
+        WHERE product_id=$1 AND target_type IN ('share','moment','comment') AND target_id IS NOT NULL
+        ORDER BY target_type,target_id,changed_at DESC,id DESC
+     ) SELECT * FROM latest WHERE actor_subject_id=$2 ORDER BY changed_at DESC,id DESC LIMIT $3`,
+    [productId,actorSubjectId,limit]
+   );
+   return rows.map(moderationAuditRow);
   },
   // #2351 3단계: 회원 제재 판정 읽기 — 가장 최근 행 한 줄. 표가 없는 구간에서는 null(제재 없음).
   async currentSanction({productId,subjectId}){

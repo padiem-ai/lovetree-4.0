@@ -96,6 +96,8 @@ function communityMethods(path) {
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);
   if(ADMIN_SANCTION_LIFT.test(path))return new Set(['POST']);
   if(ADMIN_SANCTION.test(path))return new Set(['GET','POST']);
+  // #2351 4단계: 자동 판단 확인 완료. 목록 GET는 ALLOWED, 이 경로는 POST만 넘긴다.
+  if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
   return null;
 }
 const ALLOWED = new Map([
@@ -124,6 +126,8 @@ const ALLOWED = new Map([
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
   ['/api/community/admin/reports', new Set(['GET'])],
+  // #2351 4단계: 자동 판단 확인 대기 목록. GET만 넘긴다.
+  ['/api/community/admin/ai-reviews', new Set(['GET'])],
   // #627 3단계 '다른 팬 보기' — 같은 꼬리표의 공개 순간(GET만).
   ['/api/public/tag-moments', new Set(['GET'])],
   // #1025: 공개 세로 순간 무작위 조회(GET만, 로그인 없이 읽는다).

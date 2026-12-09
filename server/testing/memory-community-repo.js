@@ -175,6 +175,40 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    audits.push({productId,targetType:'comment',targetId:commentId,action:'restore_comment',actorSubjectId,reason:reason||null});
    return copy(row);
   },
+  // #2351 4단계: PostgreSQL 예약·최신 감사 조회와 같은 모양의 메모리 저장소.
+  async reserveAiModerationAttempt({productId,targetType,targetId,actorSubjectId,reason,dayStart,dayEnd,dailyLimit}){
+   const start=Date.parse(dayStart),end=Date.parse(dayEnd);
+   const used=audits.filter(row=>row.productId===productId&&row.actorSubjectId===actorSubjectId&&Date.parse(row.changedAt||now())>=start&&Date.parse(row.changedAt||now())<end)
+    .filter(row=>{try{const data=JSON.parse(row.reason||'{}');return data.source==='ai_auto'&&data.state==='judging';}catch{return false;}}).length;
+   if(used>=dailyLimit)return {reserved:false};
+   const changedAt=now();
+   const row={id:audits.length+1,productId,targetType,targetId,action:'dismissed',actorSubjectId,reason,changedAt};
+   audits.push(row);
+   return {reserved:true,id:row.id,changedAt};
+  },
+  async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
+   const row={id:audits.length+1,productId,targetType,targetId,action,actorSubjectId,reason,changedAt:now()};
+   audits.push(row);
+   return {id:row.id,changedAt:row.changedAt};
+  },
+  async latestModerationAudit({productId,targetType,targetId}){
+   const row=audits.findLast(value=>value.productId===productId&&value.targetType===targetType&&value.targetId===targetId);
+   return row?copy(row):null;
+  },
+  async latestAiModerationAudit({productId,targetType,targetId,actorSubjectId}){
+   const row=audits.findLast(value=>value.productId===productId&&value.targetType===targetType&&value.targetId===targetId&&value.actorSubjectId===actorSubjectId);
+   return row?copy(row):null;
+  },
+  async listLatestAiModerationAudits({productId,actorSubjectId,limit=100}){
+   const latest=new Map();
+   for(const row of audits){
+    if(row.productId!==productId||!['share','moment','comment'].includes(row.targetType)||!row.targetId)continue;
+    latest.set(key(row.targetType,row.targetId),row);
+   }
+   return [...latest.values()].filter(row=>row.actorSubjectId===actorSubjectId)
+    .sort((a,b)=>String(b.changedAt||'').localeCompare(String(a.changedAt||''))||Number(b.id||0)-Number(a.id||0))
+    .slice(0,limit).map(copy);
+  },
   // #2351 3단계: 제재 행 읽기·넣기 — PostgreSQL 저장소와 같은 모양.
   async currentSanction({productId,subjectId}){
    const rows=sanctions.filter(row=>row.productId===productId&&row.subjectId===subjectId);
