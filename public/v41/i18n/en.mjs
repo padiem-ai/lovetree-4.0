@@ -19,6 +19,7 @@ export default {
   'common.loginNotice': "You've been logged out. Please log in again.",
   'common.loginAgain': 'Log in again',
   'common.shareCopyFailed': "Couldn't copy. Please check the address with Open preview.",
+  'common.emailMasked': 'Hidden',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -59,4 +60,7 @@ export default {
 
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
+
+  // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
+  'scout.newTags': 'New tag suggestions',
 };

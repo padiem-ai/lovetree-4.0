@@ -81,6 +81,12 @@ fi
 if [[ -f "$source_root/public/v41/account-email-format.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/account-email-format.mjs" "$app/public/v41/account-email-format.mjs"
 fi
+# 메일 표시 규칙이 읽는 사전 묶음(#790)을 함께 설치한다(없으면 서버 import가 깨진다).
+install -d -m 0755 "$app/public/v41/i18n"
+install -m 0644 "$source_root/public/v41/i18n/index.mjs" "$app/public/v41/i18n/index.mjs"
+install -m 0644 "$source_root/public/v41/i18n/core.js" "$app/public/v41/i18n/core.js"
+install -m 0644 "$source_root/public/v41/i18n/ko.mjs" "$app/public/v41/i18n/ko.mjs"
+install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.mjs"
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 install -m 0644 "$source_root/public/v41/theme-registry.js" "$app/public/v41/theme-registry.js"
 if [[ -f "$source_root/public/v41/public-thumbnail.mjs" ]]; then

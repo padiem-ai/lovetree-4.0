@@ -146,6 +146,51 @@ export function createVideoAutoTagsRepo(pool, { catalogVersion = SCOUT_CATALOG_V
         [now, wanted, wantedLimit]
       );
       return rows.map(mapRow);
-    }
+    },
   };
+}
+
+const SITE_TAG_TYPE_KO = { singer: '가수', song: '노래' };
+
+/**
+ * #823: 사이트 전체 가수·노래 태그 이름만 모은다 — 자동 태그 표의 끝난 행과 공개 트리 순간 태그.
+ * 회원 정보는 넣지 않고 태그 이름 {key,type,label}만 돌려준다. 원래 key(가수:이름)로 되돌려 합친다.
+ */
+export async function loadSiteTagRows(pool, { limit = 2000 } = {}) {
+  const wanted = Number.isInteger(limit) && limit >= 1 && limit <= 10000 ? limit : 2000;
+  const byKey = new Map();
+  const push = (type, label) => {
+    const ko = SITE_TAG_TYPE_KO[type] || (type === '가수' || type === '노래' ? type : null);
+    const name = typeof label === 'string' ? label.trim() : '';
+    if (!ko || !name || name.length > 24) return;
+    const key = ko + ':' + name;
+    if (!byKey.has(key)) byKey.set(key, { key, type: ko, label: name });
+  };
+  const { rows: autoRows } = await pool.query(
+    `SELECT DISTINCT tag->>'type' AS type, tag->>'label' AS label
+     FROM lovetree_video_auto_tags, jsonb_array_elements(tags) AS tag
+     WHERE status = 'done' AND tag->>'type' IN ('singer', 'song') LIMIT $1::integer`,
+    [wanted]
+  );
+  for (const row of autoRows) push(row.type, row.label);
+  const { rows: momentRows } = await pool.query(
+    `SELECT DISTINCT kw AS label
+     FROM lovetree_workspaces w
+     JOIN lovetree_tree_visibility v
+       ON v.product_id = w.product_id AND v.subject_id = w.subject_id AND v.visibility = 'public'
+     , jsonb_array_elements(w.doc->'trees') AS tree
+     , jsonb_array_elements(tree->'moments') AS moment
+     , jsonb_array_elements_text(moment->'keywords') AS kw
+     WHERE tree->>'id' = v.tree_id
+       AND (moment->>'visibility' IS DISTINCT FROM 'private')
+       AND (kw LIKE '가수:%' OR kw LIKE '노래:%')
+     LIMIT $1::integer`,
+    [wanted]
+  );
+  for (const row of momentRows) {
+    const text = String(row.label || '');
+    const sep = text.indexOf(':');
+    if (sep > 0) push(text.slice(0, sep), text.slice(sep + 1));
+  }
+  return [...byKey.values()];
 }
