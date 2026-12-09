@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { youtubeVideoId, exposedMetadata, createYoutubeOembedClient, createYoutubeOembedHandler } from '../server/youtube-oembed.js';
+import { youtubeVideoId, exposedMetadata, createYoutubeOembedClient, createYoutubeOembedHandler, jpegSize, createYoutubeThumbSizeClient } from '../server/youtube-oembed.js';
 import { ApiError } from '../server/errors.js';
 
 const ID = 'abcdefghijk';
@@ -146,6 +146,41 @@ test('oEmbed 경로는 인증을 요구하고 GET만 받으며 id를 서버에�
   assert.equal(watch.headers['x-content-type-options'], 'nosniff');
   assert.equal((await call('GET', '/api/youtube/oembed', { account: 'bob', query: { url: 'https://youtu.be/abcdefghijk?t=90' } })).status, 200);
   assert.deepEqual(seen, [ID, ID]);
+});
+
+const jpegBytes = (width, height) => new Uint8Array([
+  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08,
+  (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff, width & 0xff,
+  0x03, 1, 0x22, 0x00, 2, 0x11, 0x01, 3, 0x11, 0x01, 0xff, 0xd9,
+]);
+const jpegResponse = (bytes, status = 200) => ({
+  ok: status >= 200 && status < 300, status,
+  async arrayBuffer() { return new Uint8Array(bytes).buffer; },
+});
+
+test('jpegSize는 SOF에서 가로·세로를 읽고 그림 아닌 바이트는 null이다', () => {
+  assert.deepEqual(jpegSize(jpegBytes(720, 1280)), { width: 720, height: 1280 });
+  assert.deepEqual(jpegSize(jpegBytes(1280, 720)), { width: 1280, height: 720 });
+  assert.equal(jpegSize(new Uint8Array([0x47, 0x49, 0x46, 0x38])), null);
+  assert.equal(jpegSize(new Uint8Array([])), null);
+});
+
+test('썸네일 실측: 세로는 vertical, 가로 주소 없음은 missing, 결과는 캐시한다', async () => {
+  let calls = 0;
+  const vertical = createYoutubeThumbSizeClient({ fetchImpl: async (url) => {
+    calls += 1;
+    assert.equal(url, `https://i.ytimg.com/vi/${ID}/oardefault.jpg`);
+    return jpegResponse(jpegBytes(720, 1280));
+  } });
+  assert.deepEqual(await vertical.measure(ID), { videoId: ID, width: 720, height: 1280, vertical: true, cached: false });
+  assert.deepEqual(await vertical.measure(ID), { videoId: ID, width: 720, height: 1280, vertical: true, cached: true });
+  assert.equal(calls, 1);
+
+  const missing = createYoutubeThumbSizeClient({ fetchImpl: async () => jpegResponse(new Uint8Array([]), 404) });
+  assert.deepEqual(await missing.measure(ID), { videoId: ID, missing: true, cached: false });
+
+  const down = createYoutubeThumbSizeClient({ fetchImpl: async () => { throw new Error('down'); } });
+  await assert.rejects(() => down.measure(ID), (error) => error instanceof ApiError && error.code === 'youtube_unreachable' && error.status === 502);
 });
 
 test('oEmbed 핸들러는 다른 경로와 다른 제품 세션을 거부한다', async () => {

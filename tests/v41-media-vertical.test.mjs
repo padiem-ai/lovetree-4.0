@@ -231,3 +231,32 @@ test('#1038 실행: watch 쇼츠를 저장값으로 다시 열면 처음부터 �
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
 });
+
+test('#261210 실측: 서버 판정으로 가로 영상 oardefault 404 없이 가로 판정한다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    const { ctx, page } = await mediaPage952(browser);
+    try {
+      const consoleErrors = [];
+      let thumbHits = 0;
+      page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+      await page.route('**/api/public/youtube-thumb/abc123DEF45', (route) => {
+        thumbHits += 1;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: 'abc123DEF45', missing: true }) });
+      });
+      const result = await page.evaluate(async (url) => {
+        const host = document.getElementById('host');
+        host.innerHTML = '<div class="clipping moment" data-moment="m1"><button class="yt-play" data-yt-play="abc123DEF45" data-yt-vertical="0"></button></div>';
+        const el = host.querySelector('.yt-play');
+        window.LTDEMO = { moments: [{ id: 'm1', url }] };
+        LTMedia.upgradeVerticals(document);
+        await new Promise(r => setTimeout(r, 800));
+        return { vertical: el.dataset.ytVertical, cls: el.className };
+      }, WATCH);
+      assert.equal(result.vertical, '0', '서버가 없음으로 답하면 가로로 판정한다');
+      assert.doesNotMatch(result.cls, /is-vertical/, '가로 칸 그대로다');
+      assert.ok(thumbHits >= 1, '서버 실측 경로를 불렀다');
+      assert.deepEqual(consoleErrors.filter(t => /Failed to load resource/.test(t)), [], '실측 404가 콘솔 오류로 남지 않는다: ' + consoleErrors.join(' | '));
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); }
+});
