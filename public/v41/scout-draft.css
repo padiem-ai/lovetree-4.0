@@ -76,11 +76,12 @@
 #scout-panel .scout-ai-chips:empty{display:none}
 html[data-lt-theme=garden] #scout-panel .scout-ai-chips button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 /* #2380: AI에게 묻기 — 기존 칸·칩 단추 규칙(44px·13px 이상)만 쓴다. */
-#scout-panel .scout-fields>#assist-box{order:7}
+/* #2450 B: 입구는 칸 목록 위 고정 영역에 두어 390에서도 스크롤 없이 보이고, 대화가 열리면 그 영역이 커진다. */
+#scout-panel #assist-box{flex:0 0 auto;margin:0 0 8px}
 #scout-panel #assist-box button{min-height:44px;padding:8px 14px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;cursor:pointer}
 #scout-panel #assist-open{font-weight:600;color:var(--lt-gold);border-color:var(--lt-gold-line)}
 #scout-panel #assist-apply{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
-#scout-panel #assist-messages{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+#scout-panel #assist-messages{display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:180px;overflow:auto}
 #scout-panel #assist-messages:empty{display:none}
 #scout-panel .assist-turn{margin:0;font-size:14px;line-height:1.55;color:var(--lt-pearl);white-space:pre-wrap;overflow-wrap:anywhere}
 #scout-panel .assist-turn-user{color:var(--lt-muted)}

@@ -29,6 +29,8 @@ export function createScoutDraft(deps){
     assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
     assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
   };
+  // #2450 B: 입구 표기는 사전으로 둔다(도우미임이 드러나게).
+  if(fields.assistOpen)fields.assistOpen.textContent=t('scout.assistOpen');
   let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
