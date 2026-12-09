@@ -86,10 +86,14 @@ export const treeThumbAutoLoad = (source) => source === 'server' || source === '
 export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, currentOrigin = globalThis.location?.origin } = {}) {
   const local = localOrPrivatePhoto(moment, currentOrigin);
   if (!autoLoad) return local ? [local] : [];
-  const saved = safeYoutubeThumb(moment?.mediaMetadata?.thumbnail || moment?.mediaMetadata?.thumbnailUrl);
+  const savedRaw = safeYoutubeThumb(moment?.mediaMetadata?.thumbnail || moment?.mediaMetadata?.thumbnailUrl);
   const url = trimText(moment?.url) || trimText(moment?.externalUrl);
-  const videoId = youtubeIdFrom(url) || youtubeIdFrom(saved);
+  const videoId = youtubeIdFrom(url) || youtubeIdFrom(savedRaw);
   const isVert = vertical === null ? isVerticalMoment(moment) : !!vertical;
+  // 저장 주소가 가로 영상의 oardefault면 없는 주소라 404가 남는다 — hqdefault로 바꾼다.
+  const saved = savedRaw && videoId && !isVert && /\/oardefault\.(?:jpg|webp)(?:[?#]|$)/i.test(savedRaw)
+    ? youtubeStageThumbUrl(videoId, 'hqdefault')
+    : savedRaw;
   const list = local ? [local] : [];
   if (videoId && isVert) list.push(youtubeStageThumbUrl(videoId, 'oardefault'));
   if (saved) list.push(saved);

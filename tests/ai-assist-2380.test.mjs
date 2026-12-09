@@ -30,6 +30,7 @@ function buildHandler(overrides = {}) {
     assistUrl: 'https://assist.example/api/pilot/v1/tasks/lovetree_assistant',
     assistKey: '시험키',
     enabled: true,
+    localeEnabled: overrides.localeEnabled === true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
     fetchImpl: fake,
     youtubeClient: overrides.youtubeClient || null,
@@ -276,4 +277,36 @@ test('#2380 빈 채널은 유튜브로 채우고 그래도 비면 보내지 않�
   assert.equal(blocked.body.error.code, 'assist_unavailable');
   assert.equal(blocked.body.error.message, '지금은 쓸 수 없어요');
   assert.equal(empty.fake.state.calls.length, 0, '채널이 비면 업스트림을 부르지 않는다');
+});
+
+// ---- locale 전달(LT_AI_ASSIST_LOCALE, 기본 꺼짐): Chat 배포 전에는 모르는 필드를 막는다 ----
+
+async function sentPayload(overrides, locale) {
+  const { handler, fake } = buildHandler(overrides);
+  const result = await handler(postReq({ ...postBody, locale }));
+  assert.equal(result.status, 200);
+  const reader = result.stream.getReader();
+  for (;;) { const { done } = await reader.read(); if (done) break; }
+  return fake.state.payloads[0];
+}
+
+test('#2380 locale 스위치 꺼짐이면 본문에 locale이 없다', async () => {
+  const payload = await sentPayload({}, 'en');
+  assert.equal('locale' in payload, false, '꺼짐이면 브라우저 locale을 보내지 않는다');
+  const direct = buildAssistPayload({ subjectId: SUBJECT, body: { ...postBody, locale: 'en' }, trees: TREES });
+  assert.equal('locale' in direct, false);
+});
+
+test('#2380 locale 스위치 켜짐이면 허용 언어가 들어가고 나머지는 빠진다', async () => {
+  for (const locale of ['ko', 'en', 'ja', 'th']) {
+    const payload = await sentPayload({ localeEnabled: true }, locale);
+    assert.equal(payload.locale, locale);
+  }
+  assert.equal('locale' in await sentPayload({ localeEnabled: true }, 'fr'), false, '허용 밖 언어는 보내지 않는다');
+  assert.equal('locale' in await sentPayload({ localeEnabled: true }, 'en-US 이상한 값'), false, '형식이 아닌 값은 보내지 않는다');
+});
+
+test('#2380 locale 켜짐에서 en-US는 en으로 줄여 보낸다', async () => {
+  const payload = await sentPayload({ localeEnabled: true }, 'en-US');
+  assert.equal(payload.locale, 'en');
 });
