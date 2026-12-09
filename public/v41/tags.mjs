@@ -152,6 +152,61 @@ const SONG_TAIL_RIGHT_AFTER = /^\s*(?:\([^()]*\)\s*)?(?:M\/V|MV|Official (Music 
 const followsSongTail = (text, at) => SONG_TAIL_RIGHT_AFTER.test(String(text ?? '').slice(at));
 // 곡명으로 오해하면 안 되는 흔한 한글 낱말(무대·영상 종류).
 const KOREAN_NON_SONG = new Set(['무대', '직캠', '팬캠', '뮤직뱅크', '인기가요', '쇼', '공연', '하이라이트', '모음', '영상', '커버', '라이브', '퍼포먼스']);
+// 곡명 뒤에 붙는 일반 꼬리말 — 곡명에 섞지 않는다('마그네틱 챌린지' → '마그네틱', #2450 쇼츠).
+const SONG_TAIL_GENERIC = new Set([
+  '챌린지', 'challenge', '커버', 'cover', '라이브', 'live', '모음', '실황', '편집',
+  '하이라이트', '공연', '무대', '콘서트', 'concert', '퍼포먼스', 'performance'
+]);
+function stripSongTailGeneric(value) {
+  const words = String(value ?? '').trim().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && SONG_TAIL_GENERIC.has(tagKey(words.at(-1)))) words.pop();
+  return words.join(' ');
+}
+
+// 해시태그에서 노래 후보를 뽑을 때 곡으로 치지 않는 일반 해시태그(#2450 쇼츠).
+// 장르 단어(POP·K-POP 등)는 #2433의 거름과 같은 뜻으로 여기서도 빼고, 가수·무대 해시태그는 호출 쪽에서 거른다.
+const HASHTAG_GENERIC = new Set([
+  'shorts', '쇼츠', '직캠', '팬캠', 'fancam', '챌린지', 'challenge', '댄스', 'dance',
+  'live', '라이브', 'mv', 'm/v', 'official', 'pop', 'k-pop', 'kpop', '케이팝', '팝',
+  'music', '뮤직', 'video', '비디오', '뮤직비디오', 'song', '노래', '음악',
+  'cover', '커버', 'concert', '콘서트', 'stage', '무대', '공연', '퍼포먼스', 'performance',
+  '하이라이트', '모음', '영상', '편집', '실황', '클립', '안무', '연습', 'practice', 'choreography'
+]);
+
+// 제목의 해시태그 중 노래 후보 첫 번째를 돌려준다(없으면 빈 값).
+// 소문자만으로 된 영문 해시태그(#aespa 같은 가수 이름)는 단정하지 않는다 — 이미 쓴 노래 태그의 재사용과
+// 사이트 노래 태그 후보가 맞는 경우를 맡기고, 여기서는 대문자·한글 해시태그만 본다.
+// 한글 해시태그 양옆에 가수 해시태그가 붙으면 한글 쪽은 가수 이름 표기로 본다('#아일릿 #ILLIT'·'#ILLIT #아일릿').
+function hashtagSongValue(t, skipKeys, titleArtistKeys = new Set()) {
+  const text = String(t ?? '');
+  const plainFolded = ' ' + tagKey(text.replace(/#[^\s#]+/g, ' ')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+  const tags = [...text.matchAll(/#([^\s#]+)/g)]
+    .map((m) => {
+      const value = cleanText(m[1]).replace(/^[^A-Za-z0-9가-힣]+/, '').replace(/[^A-Za-z0-9가-힣&'’-]+$/, '');
+      return { value, folded: tagKey(value), index: m.index, end: m.index + m[0].length };
+    })
+    .filter((x) => x.value);
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    if (tag.value.length < 2 || tag.value.length > TAG_MAX_LENGTH) continue;
+    if (!/[A-Za-z가-힣]/.test(tag.value)) continue;
+    if (HASHTAG_GENERIC.has(tag.folded) || skipKeys.has(tag.folded)) continue;
+    if (stageOfToken(tag.value) || findStage('#' + tag.value)) continue;
+    if (/^[a-z][a-z0-9&'’-]*$/.test(tag.value)) continue;
+    if (/[가-힣]/.test(tag.value)) {
+      const next = tags[i + 1];
+      const prev = tags[i - 1];
+      if (next && /^\s*$/.test(text.slice(tag.end, next.index)) && skipKeys.has(next.folded)) continue;
+      if (prev && /^\s*$/.test(text.slice(prev.end, tag.index)) && skipKeys.has(prev.folded)) continue;
+    }
+    // 바로 뒤 해시태그가 제목 본문에도 가수로 나온 단어면 이쪽도 가수 이름 해시태그로 본다('#Billlie #EUNOIA' — 본문에 EUNOIA).
+    const after = tags[i + 1];
+    if (after && /^\s*$/.test(text.slice(tag.end, after.index)) && titleArtistKeys.has(after.folded)
+      && plainFolded.includes(' ' + after.folded + ' ')) continue;
+    return tag.value;
+  }
+  return '';
+}
 // 직캠 표시는 노래 제목 뒤에 붙는 대상이 아니라 찍은 대상의 표시라 값에서 벗긴다.
 const CAM_MARKS = /\s*(세로직캠|가로직캠|직캠|팬캠|fancam|fan cam)\s*$/gi;
 
@@ -559,8 +614,9 @@ function findSong(t) {
     if (/직캠|팬캠|fancam/i.test(v)) return null;
     if (/#shorts|쇼츠|\b4k\b|\b60fps\b|\b2160p\b|\b1080p\b|\b60p\b/i.test(v)) return null;
     if (DATE6.test(v) || DATE8.test(v)) return null;
-    if (findStage(v)) return null;
-    return v;
+    const dashSong = stripSongTailGeneric(v);
+    if (findStage(dashSong)) return null;
+    return dashSong;
   }
   // 3) 따옴표·붙임표가 없어도 '곡명 + Official MV' 모양은 곡명이다. 괄호는 곡명의 한글 표기로 보고
   //    덜어 낸 뒤, 남은 마지막 낱말이 홀로 선 대문자 영문 또는 한글 실행일 때만 곡명으로 삼는다.
@@ -570,12 +626,13 @@ function findSong(t) {
     const last = before.split(/\s+/).filter(Boolean).at(-1) || '';
     if (isCapsName(last)) return last; // FIRE
     const koRun = before.match(/[가-힣]+(?:\s+[가-힣]+)*$/)?.[0]?.trim() || '';
-    if (koRun && koRun.length <= TAG_MAX_LENGTH && !KOREAN_NON_SONG.has(koRun)) return koRun; // 봄날·피 땀 눈물
+    const koSong = stripSongTailGeneric(koRun);
+    if (koSong && koSong.length <= TAG_MAX_LENGTH && !KOREAN_NON_SONG.has(koSong)) return koSong; // 봄날·피 땀 눈물
     // 첫 글자만 대문자인 영문 곡명(Dynamite·How Sweet)은 뒤쪽 낱말 이음까지 곡명으로 본다.
     const parts = before.split(/\s+/).filter(Boolean);
     const titleWords = [];
     for (let i = parts.length - 1; i >= 0 && /^[A-Z][a-z][A-Za-z0-9'’-]*$/.test(parts[i]); i -= 1) titleWords.unshift(parts[i]);
-    if (titleWords.length && titleWords.length <= 3) return titleWords.join(' ');
+    if (titleWords.length && titleWords.length <= 3) return stripSongTailGeneric(titleWords.join(' '));
   }
   // An unquoted performance clip can place one song word after a confirmed
   // artist alias, before its broadcast stage label.
@@ -589,7 +646,8 @@ function findSong(t) {
   const rest = t.replace(/\([^()]*\)/g, ' ').replace(NOISE, '').trim();
   const koTail = rest.match(/(?:^|\s)([가-힣]+(?:\s+[가-힣]+)*)$/)?.[1]?.trim() || '';
   const head = koTail ? rest.slice(0, rest.length - koTail.length) : '';
-  if (koTail && head.trim() && /[A-Z]{2,}/.test(head) && !findStage(koTail) && !KOREAN_NON_SONG.has(koTail) && !/직캠|팬캠|fancam/i.test(rest) && koTail.length <= TAG_MAX_LENGTH) return koTail;
+  const koSong = stripSongTailGeneric(koTail);
+  if (koSong && head.trim() && /[A-Z]{2,}/.test(head) && !findStage(koSong) && !KOREAN_NON_SONG.has(koSong) && !/직캠|팬캠|fancam/i.test(rest) && koSong.length <= TAG_MAX_LENGTH) return koSong;
   return null;
 }
 
@@ -627,9 +685,16 @@ export function suggestTagsFromTitle(title, options = {}) {
     ...artists.map((name) => tagKey(name)),
     ...proposals.filter((p) => p.how === 'reuse' && p.kindId === 'artist').map((p) => tagKey(p.value)),
   ]);
+  // #2450 쇼츠: 제목 규칙으로 곡명을 못 찾았고 이미 쓴 노래 태그도 없으면 해시태그 곡명을 노래 후보로 본다.
+  const reuseNonSongKeys = proposals.filter((p) => p.how === 'reuse' && p.kindId !== 'song').map((p) => tagKey(p.value));
+  const hashtagSkipKeys = new Set([...artistKeys, ...reuseNonSongKeys]);
+  const hashtagSong = !song && !proposals.some((p) => p.kindId === 'song' && !p.tooLong)
+    ? hashtagSongValue(t, hashtagSkipKeys, new Set(artists.map((name) => tagKey(name))))
+    : '';
   for (const name of artists) push('artist', name, 'title');
   for (const name of findMembers(t, artistKeys)) push('member', name, 'title');
   if (song) push('song', song, 'title');
+  else if (hashtagSong) push('song', hashtagSong, 'title');
   const stage = findStage(t);
   if (stage) push('stage', stage, 'title'); // 261111·240524 같은 날짜는 무대 꼬리표에 붙이지 않는다
 

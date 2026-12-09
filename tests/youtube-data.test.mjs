@@ -359,12 +359,59 @@ test('미리보기는 잘못된 주소면 부르지 않고, 공통 실패는 같
 
   const limited = await playlistHandler(client)(playlistRequest(`https://www.youtube.com/playlist?list=${PLAYLIST}`));
   assert.equal(limited.status, 503);
-  assert.deepEqual(limited.body, { error: { code: 'youtube_unavailable', message: YOUTUBE_UNAVAILABLE_MESSAGE } });
+  assert.deepEqual(limited.body, { error: { code: 'youtube_unavailable', message: YOUTUBE_UNAVAILABLE_MESSAGE, details: { reason: 'quota' } } });
   assert.equal(calls, 1);
 
   const loggedOut = await playlistHandler(client, async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); })(playlistRequest(`https://www.youtube.com/playlist?list=${PLAYLIST}`));
   assert.equal(loggedOut.status, 401);
   assert.equal(calls, 1);
+});
+
+// #822: 공개로 읽을 수 없는 재생목록은 이유 코드로 나눈다(가짜 구글 답 — 본문에 키·글을 넣어 새지 않는지 본다).
+const MIX = `RD${VID1}`;
+const googleError = (status, reason) => jsonResponse({ error: { code: status, message: `google said ${FAKE_KEY}`, errors: [{ reason, message: 'google detail' }] } }, status);
+
+test('#822 재생목록을 읽을 수 없다는 구글 답은 not_found·mix로 나누고, 그 밖은 지금처럼 공통 실패로 둔다', async () => {
+  const rows = [
+    [PLAYLIST, googleError(404, 'playlistNotFound'), 404, 'youtube_playlist', 'not_found'],
+    [PLAYLIST, googleError(400, 'invalid'), 404, 'youtube_playlist', 'not_found'],
+    [PLAYLIST, googleError(403, 'playlistItemsNotAccessible'), 404, 'youtube_playlist', 'not_found'],
+    [MIX, googleError(404, 'playlistNotFound'), 404, 'youtube_playlist', 'mix'],
+    [MIX, googleError(400, 'invalid'), 404, 'youtube_playlist', 'mix'],
+    [PLAYLIST, googleError(400, 'keyInvalid'), 503, 'youtube_unavailable', 'upstream'],
+    [PLAYLIST, googleError(500, 'backendError'), 503, 'youtube_unavailable', 'upstream'],
+    [MIX, googleError(403, 'quotaExceeded'), 503, 'youtube_unavailable', 'quota'],
+  ];
+  for (const [playlistId, answer, status, code, reason] of rows) {
+    const client = createYoutubeDataClient({ fetchImpl: async () => answer });
+    await assert.rejects(() => client.playlistItemsPage({ playlistId }), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.deepEqual([error.status, error.code, error.details], [status, code, { reason }], `${playlistId} ${answer.status}`);
+      const printed = JSON.stringify([error.message, error.details]);
+      assert.ok(!printed.includes(FAKE_KEY) && !printed.includes('google'), printed);
+      return true;
+    });
+  }
+  // 같은 404라도 영상 읽기는 재생목록 안내로 바꾸지 않는다.
+  const videosOnly = createYoutubeDataClient({ fetchImpl: async () => googleError(404, 'videoNotFound') });
+  await assert.rejects(() => videosOnly.videos([VID1]), (error) => assertUnavailable(error) && error.details.reason === 'upstream');
+});
+
+test('#822 미리보기 실패 응답에는 이유 코드만 싣고 구글 본문·키는 싣지 않는다', async () => {
+  const rows = [
+    [`https://www.youtube.com/playlist?list=${PLAYLIST}`, googleError(404, 'playlistNotFound'), 404, 'youtube_playlist', 'not_found'],
+    [`https://www.youtube.com/watch?v=${VID1}&list=${MIX}&start_radio=1`, googleError(404, 'playlistNotFound'), 404, 'youtube_playlist', 'mix'],
+    [`https://www.youtube.com/playlist?list=${PLAYLIST}`, googleError(500, 'backendError'), 503, 'youtube_unavailable', 'upstream'],
+  ];
+  for (const [address, answer, status, code, reason] of rows) {
+    const response = await playlistHandler(createYoutubeDataClient({ fetchImpl: async () => answer }))(playlistRequest(address));
+    assert.equal(response.status, status, address);
+    assert.deepEqual(Object.keys(response.body.error).sort(), ['code', 'details', 'message']);
+    assert.equal(response.body.error.code, code);
+    assert.deepEqual(response.body.error.details, { reason });
+    const printed = JSON.stringify(response.body);
+    assert.ok(!printed.includes(FAKE_KEY) && !printed.includes('google'), printed);
+  }
 });
 
 // ---- 사용량 집계(#2407 읽기 함수) — 건수만 세고 내용은 남기지 않는다 ----

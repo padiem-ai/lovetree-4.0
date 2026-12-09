@@ -28,6 +28,9 @@ export default {
   'board.themeChanged': 'Switched to the {name} theme.',
   // Shell (navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
+  // Board hints (board-layout.js, board-plus.js)
+  'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
+  'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -71,4 +74,9 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+
+  // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
+  'playlist.unavailable': 'Not available right now.',
+  'playlist.notPublic': "This doesn't look like a public playlist. Please check the address.",
+  'playlist.mixUnsupported': "Mixes can't be loaded. Please paste a playlist address (list=…).",
 };
