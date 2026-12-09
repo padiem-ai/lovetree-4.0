@@ -655,6 +655,7 @@ jobs:
           start=$(date +%s)
           npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-home-1010.test.mjs
+          LT_2372_GUIDE_REQUIRE=1 node --test --test-concurrency=1 tests/v41-first-tree-guide.test.mjs
           echo "첫 화면 기존 사용자 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #611: 새 소식(업데이트 노트) 화면 — 알림 카드 한 번만·계정 단추 점·로그아웃 입구·출처 문구.

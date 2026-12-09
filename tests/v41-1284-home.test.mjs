@@ -337,7 +337,9 @@ test('#1605 첫 화면 세로 새 소식은 문서 끝 내용을 가리지 않�
     let after=before;
     // 띠가 덮는 위치가 아니라 프레임 안쪽에서 실제 손가락 입력을 보낸다.
     const box=await page.locator('#view').boundingBox();
-    const bottom=Math.min(box.y+box.height-32,before.notice?before.notice.top-16:Infinity);
+    let bottom=box.y+box.height-32;
+    const centerX=box.x+box.width/2;
+    if(before.notice&&bottom>=before.notice.top&&bottom<=before.notice.bottom&&centerX>=before.notice.left&&centerX<=before.notice.right)bottom=Math.max(box.y+33,before.notice.top-16);
     for(let i=0;i<5;i++){
      await swipe(page,{x:box.x+box.width/2,y:bottom},{x:box.x+box.width/2,y:box.y+32});
      after=await landscapeState(page);
