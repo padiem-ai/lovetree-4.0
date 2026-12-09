@@ -34,13 +34,15 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-stats .lt-stat').length === 7 && document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 20000 });
     await pageAdm.waitForTimeout(400);
     const adminCards = await pageAdm.evaluate(() => {
-      const stat = [...document.querySelectorAll('.lt-stats .lt-stat')];
+      // #2407: 사용량 칸(읽기 전용 .lt-usage-static)은 전체 숫자 카드 수·누름 단정에서 뺀다.
+      const stat = [...document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)')];
+      const usageCells = [...document.querySelectorAll('.lt-stats .lt-stat.lt-usage-static')];
       const todo = [...document.querySelectorAll('.lt-ov-cards .lt-ov-card')];
       const all = [...stat, ...todo];
       const rects = all.map((el) => el.getBoundingClientRect());
       const flat = (el) => el.textContent.replace(/\s+/g, ' ').trim();
       return {
-        statCount: stat.length, todoCount: todo.length,
+        statCount: stat.length, todoCount: todo.length, usageCount: usageCells.length,
         statTops: [...new Set(stat.map((el) => Math.round(el.getBoundingClientRect().top)))],
         todoTops: [...new Set(todo.map((el) => Math.round(el.getBoundingClientRect().top)))],
         minW: Math.round(Math.min(...rects.map((r) => r.width))), minH: Math.round(Math.min(...rects.map((r) => r.height))),
@@ -52,6 +54,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       };
     });
     assert.equal(adminCards.statCount, 4, '전체 숫자 카드 4개');
+    assert.equal(adminCards.usageCount, 3, '사용량 칸 3개(#2407)');
     assert.equal(adminCards.todoCount, 3, '처리할 일 카드 3개');
     if (width >= 1440) {
       assert.equal(adminCards.statTops.length, 1, `전체 숫자 카드가 한 줄이다(카드 위 좌표 ${JSON.stringify(adminCards.statTops)})`);
