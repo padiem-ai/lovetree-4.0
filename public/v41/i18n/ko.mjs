@@ -1,6 +1,18 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
+  // 운영센터 사용량(#2407) — 새 문구는 t()로만 넣는다.
+  'admin.usage.activeToday': '오늘 접속자',
+  'admin.usage.activeWindow': '최근 {days}일 접속자',
+  'admin.usage.withdrawalsRequested': '탈퇴 신청',
+  'admin.usage.withdrawalsCompleted': '탈퇴 완료',
+  'admin.usage.withdrawals': '탈퇴 신청 {requested} · 완료 {completed}',
+  'admin.usage.youtube': 'YouTube API 오늘 사용량',
+  'admin.usage.youtubeDetail': '상한 {cap} 중 {used} 사용',
+  'admin.usage.youtubeHalf': '상한의 절반을 넘었어요',
+  'admin.usage.youtubeEighty': '상한의 80%를 넘었어요',
+  'admin.usage.youtubeBlocked': '오늘 한도를 다 썼어요',
+  'admin.usage.unavailable': '사용량을 불러오지 못했어요',
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',

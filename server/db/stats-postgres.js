@@ -28,7 +28,11 @@ const NUMERIC_FIELDS = [
   'treesReal', 'treesAi', 'treesTester',
   'momentsReal', 'momentsAi', 'momentsTester', 'momentsNewReal', 'momentsNewAi', 'momentsNewTester',
   'publicReal', 'publicAi', 'publicTester',
-  'featuredReal', 'featuredAi', 'featuredTester'
+  'featuredReal', 'featuredAi', 'featuredTester',
+  // #2407: 접속자는 계정 구분 없이 전체 건수만 센다(사용량 카드 계약).
+  'activeToday', 'activeWindow',
+  // #2407: 탈퇴는 신청(deletion pending)과 실삭제(deletions)를 나눠 센다. 두 표 모두 이미 있다.
+  'withdrawalsRequested', 'withdrawalsCompleted'
 ];
 
 const SQL = `
@@ -121,6 +125,21 @@ doc_tree AS (
          COALESCE(NULLIF(t->>'title', ''), t->>'subject', '') AS title
   FROM docs d CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.doc->'trees', '[]'::jsonb)) AS t
 ),
+usage_row AS (
+  -- #2407: 접속자 = seen 표에서 마지막으로 본 시각이 오늘(집계 시각 기준 자정~) / 창 안에 있는 계정.
+  -- 탈퇴 신청 = pending 표 requested_at이 창 안, 실삭제 = deletions 표 deleted_at이 창 안.
+  -- 표가 아직 없는 배포 구간에서는 이 한 질의가 통째로 실패하므로(42P01), 표가 없는 구간을 위해
+  -- 개수는 0으로 두는 대신 질의 자체를 분리하지 않는다 — 스키마가 항상 함께 배포되는 전제다.
+  SELECT
+    (SELECT count(*) FROM lovetree_account_seen s
+      WHERE s.product_id = $1 AND s.last_seen_at >= date_trunc('day', $3::timestamptz))::int AS "activeToday",
+    (SELECT count(*) FROM lovetree_account_seen s
+      WHERE s.product_id = $1 AND s.last_seen_at >= $2::timestamptz)::int AS "activeWindow",
+    (SELECT count(*) FROM lovetree_account_delete_pending p
+      WHERE p.product_id = $1 AND p.requested_at >= $2::timestamptz)::int AS "withdrawalsRequested",
+    (SELECT count(*) FROM lovetree_account_deletions d
+      WHERE d.product_id = $1 AND d.deleted_at >= $2::timestamptz)::int AS "withdrawalsCompleted"
+),
 title_row AS (
   SELECT
     (SELECT COALESCE(jsonb_agg(title), '[]'::jsonb) FROM (
@@ -137,13 +156,13 @@ title_row AS (
       WHERE c.title <> '' ORDER BY c.title, c.tree_id LIMIT 20
     ) names) AS "featuredTitles"
 )
-SELECT * FROM account_row, tree_row, public_row, featured_row, title_row
+SELECT * FROM account_row, tree_row, public_row, featured_row, title_row, usage_row
 `;
 
 export function createStatsRepo(pool) {
   return {
-    async aggregate({ productId, since } = {}) {
-      const result = await pool.query(SQL, [productId, since]);
+    async aggregate({ productId, since, now = null } = {}) {
+      const result = await pool.query(SQL, [productId, since, now ?? since]);
       const row = result.rows[0] ?? {};
       const out = {};
       for (const field of NUMERIC_FIELDS) {

@@ -25,7 +25,7 @@ export function createMemoryStatsRepo({
   if (!shareRepo || typeof shareRepo.allForProduct !== 'function') throw new Error('shareRepo.allForProduct 가 필요합니다.');
 
   return {
-    async aggregate({ productId, since } = {}) {
+    async aggregate({ productId, since, now = null } = {}) {
       const sinceMs = atOf(since);
       const documents = await workspaceRepo.documents({ productId });
       const allShares = await shareRepo.allForProduct({ productId });
@@ -67,10 +67,18 @@ export function createMemoryStatsRepo({
 
       const legacy = await accountRepo?.accounts?.({ productId }) ?? [];
       const accounts = new Map(legacy.map(row => [row.subjectId, atOf(row.createdAt)]));
+      // #2407: 접속자는 마지막으로 본 시각(lastSeenAt)으로 센다 — 오늘 / 창 안.
+      const nowMs = atOf(now ?? since);
+      const dayStartMs = nowMs === null ? null : Date.parse(new Date(nowMs).toISOString().slice(0, 10) + 'T00:00:00.000Z');
+      let activeToday = 0;
+      let activeWindow = 0;
       for (const row of await accountSeen?.listRecent({ productId }) ?? []) {
         const prior = accounts.get(row.subjectId);
         const observed = atOf(row.firstSeenAt);
         accounts.set(row.subjectId, prior == null || observed == null ? prior ?? observed : Math.min(prior, observed));
+        const last = atOf(row.lastSeenAt);
+        if (last !== null && dayStartMs !== null && last >= dayStartMs) activeToday += 1;
+        if (last !== null && sinceMs !== null && last >= sinceMs) activeWindow += 1;
       }
       for (const [subjectId, created] of accounts) {
         const group = where({ subjectId });
@@ -116,8 +124,23 @@ export function createMemoryStatsRepo({
       const publicCount = countTrees(publicTrees);
       const featuredCount = countTrees(featuredTrees);
 
+      // #2407: 탈퇴 신청(대기 행 requestedAt)·실삭제(deletions 시각)는 회원 저장소가 남긴 행에서 센다.
+      const withdrawalCounts = await (async () => {
+        if (!accountRepo) return { requested: 0, completed: 0 };
+        const pendingRows = accountRepo.pendingRows ? await accountRepo.pendingRows({ productId }) : [];
+        const deletionRows = accountRepo.deletionRows ? await accountRepo.deletionRows({ productId }) : [];
+        const inWindow = (value) => { const at = atOf(value); return at !== null && sinceMs !== null && at >= sinceMs; };
+        return {
+          requested: pendingRows.filter((row) => inWindow(row.requestedAt)).length,
+          completed: deletionRows.filter((row) => inWindow(row.deletedAt)).length
+        };
+      })();
+
       return {
         ...totals,
+        activeToday, activeWindow,
+        withdrawalsRequested: withdrawalCounts.requested,
+        withdrawalsCompleted: withdrawalCounts.completed,
         publicReal: publicCount.Real, publicAi: publicCount.Ai, publicTester: publicCount.Tester,
         featuredReal: featuredCount.Real, featuredAi: featuredCount.Ai, featuredTester: featuredCount.Tester,
         treesTitles: allTreeTitles,

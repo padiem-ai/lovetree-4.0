@@ -247,6 +247,11 @@ body {
 .lt-stat-mean { font-size: 12px; font-weight: 600; color: var(--lt-gold); }
 .lt-stat-others { font-size: 12px; color: var(--lt-muted); font-variant-numeric: tabular-nums; }
 .lt-stat-fail { font-size: 12px; color: var(--lt-rose-ink); }
+/* #2407: 사용량 카드는 누르지 않는 읽기 전용 칸. 임계 배지는 숫자만 알린다. */
+.lt-usage-static { cursor: default; }
+.lt-usage-static:hover { border-color: var(--lt-line); }
+.lt-usage-badge { justify-self: start; font-size: 12px; font-weight: 600; color: var(--lt-gold); border: 1px solid var(--lt-gold-line); border-radius: var(--lt-r-pill); padding: 2px 8px; }
+.lt-usage-badge.is-danger { color: var(--lt-rose-ink); border-color: var(--lt-rose-ink); }
 /* #743: 카드 아래 펼치는 내역 — 갈래 수 + (트리 계열은) 제목 목록. 이메일·subject는 싣지 않는다. */
 .lt-stat-detail { display: grid; gap: 8px; padding: 12px 16px 14px; border: 1px solid var(--lt-gold-line); border-top: 0; border-radius: 0 0 var(--lt-r-panel) var(--lt-r-panel); background: var(--lt-glass); }
 .lt-stat-detail[hidden] { display: none; }

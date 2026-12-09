@@ -3,6 +3,7 @@ import './admin.css';
 import {
   applyThemeAttribute, nextTheme, readTheme, themeButtonAriaLabel, themeButtonLabel, themePressed, writeTheme
 } from '../public/v41/header-state.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 import {
   GITHUB_REPO, KIND_LABEL, STATUS_LABEL, STATUS_ORDER, PERSONA_FIELDS, PENDING_STATUS,
   escapeText, richParagraph, formatTime, parseHash, viewHash, viewToTab, tabClickFilters,
@@ -219,10 +220,31 @@ async function renderOverview() {
   const statsRow = statModel.error
     ? '<section class="lt-ov-section"><h2 class="lt-ov-heading">전체 숫자</h2><div class="lt-stats" aria-label="전체 숫자"><p class="lt-empty">불러오지 못했어요</p></div></section>'
     : `<section class="lt-ov-section"><h2 class="lt-ov-heading">전체 숫자</h2><div class="lt-stats" role="group" aria-label="전체 숫자 · 실제 고객 / AI 명예회원 / 시험 계정">${statModel.cards.map(statCell).join('')}</div></section>`;
+  // #2407 사용량 줄 — 전체 건수만(계정 구분 없음). 유튜브 임계 배지는 숫자만 표시한다.
+  const usage = statModel.usage;
+  const usageCell = (value, label, note = '') => value && typeof value === 'object' && !value.error && Number.isSafeInteger(value.value)
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(value.value)}</span><span class="lt-stat-label">${escapeText(label)}</span>${note ? `<span class="lt-stat-others">${escapeText(note)}</span>` : ''}</div></div>`
+    : `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="lt-stat-fail">${escapeText(t('admin.usage.unavailable'))}</span></div></div>`;
+  const youtubeBadge = (item) => {
+    if (!item || item.error) return '';
+    if (item.blocked) return `<span class="lt-usage-badge is-danger">${escapeText(t('admin.usage.youtubeBlocked'))}</span>`;
+    if (item.percent !== null && item.percent >= 80) return `<span class="lt-usage-badge is-danger">${escapeText(t('admin.usage.youtubeEighty'))}</span>`;
+    if (item.percent !== null && item.percent >= 50) return `<span class="lt-usage-badge">${escapeText(t('admin.usage.youtubeHalf'))}</span>`;
+    return '';
+  };
+  const windowDays = statsRes?.payload?.stats?.window?.days;
+  const usageWithdrawals = usage?.withdrawals && !usage.withdrawals.error
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.withdrawals.requested)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.withdrawalsRequested'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.withdrawals', { requested: usage.withdrawals.requested, completed: usage.withdrawals.completed }))}</span></div></div>`
+    : usageCell(null, t('admin.usage.withdrawalsRequested'));
+  const youtubeCell = usage?.youtube && !usage.youtube.error
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.youtubeDetail', { used: usage.youtube.totalUnits, cap: usage.youtube.cap }))}</span>${youtubeBadge(usage.youtube)}</div></div>`
+    : usageCell(null, t('admin.usage.youtube'));
+  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}</div></section>`;
   const todoCards = `<section class="lt-ov-section"><h2 class="lt-ov-heading">처리할 일</h2><div class="lt-ov-cards" role="group" aria-label="처리할 일 숫자">${cards}</div></section>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board is-overview">
     <div class="lt-board-head"><h1 class="lt-h1">한눈에</h1><p class="lt-sub">지금 쌓인 처리할 일 · 숫자를 누르면 그 탭이 그 조건으로 열리고, 탭이 없는 숫자는 내역이 펼쳐집니다</p></div>
     ${statsRow}
+    ${statModel.error ? '' : usageRow}
     ${todoCards}
     ${journalSection}
     <section class="lt-card"><h2 class="lt-h2">오늘 할 일 · 답 안 단 글 오래된 순</h2><div class="lt-post-list">${todosBlock}</div></section>
