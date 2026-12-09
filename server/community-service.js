@@ -84,7 +84,7 @@ function feedMomentItem(moment,tree,shareId,aiTester,videoId,owner=null){
   treeTitle:tree.title,
   title:moment.title,
   url:moment.url||'',
-  thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||(videoId?youtubeStageThumbUrl(videoId,'oardefault'):'')||'',
+  thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||(videoId?youtubeStageThumbUrl(videoId,isVerticalMoment(moment)?'oardefault':'hqdefault'):'')||'',
   note:moment.note||'',
   emotion:moment.emotion||'',
   date:moment.date||'',
