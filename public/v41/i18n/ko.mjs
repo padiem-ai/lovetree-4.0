@@ -73,4 +73,9 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+
+  // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
+  'playlist.unavailable': '지금은 불러올 수 없어요.',
+  'playlist.notPublic': '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.',
+  'playlist.mixUnsupported': '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.',
 };
