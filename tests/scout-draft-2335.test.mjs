@@ -11,7 +11,7 @@ import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-a
 import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags } from '../public/v41/video-auto-tags.mjs';
 import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
-import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
+import { scoutDefaultTreeId, getScoutSuggestions, visibleScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
@@ -897,5 +897,13 @@ test('#823: 회원 후보가 없어도 사이트 태그로 후보가 생겨 창�
     siteTagsProvider: async () => { throw new Error('down'); },
   });
   assert.equal((await broken(req({ video: { id: 'abcdefghijk', title: '제목만 있는 영상', channel: '' }, known_tags: [] }))).status, 200);
+});
+
+test('#823: 이미 태그 후보 칸에 있는 태그는 새 태그 제안에서 빠진다', () => {
+  const tagsText = '가수:ILLIT\n노래:마그네틱';
+  assert.deepEqual(visibleScoutSuggestions(['ILLIT', '마그네틱', '새노래'], tagsText), ['새노래']);
+  assert.deepEqual(visibleScoutSuggestions(['가수:ILLIT', 'newJeans'], tagsText), ['newJeans']);
+  assert.deepEqual(visibleScoutSuggestions(['ILLIT', 'illit'], ''), ['ILLIT']);
+  assert.deepEqual(visibleScoutSuggestions([], tagsText), []);
 });
 
