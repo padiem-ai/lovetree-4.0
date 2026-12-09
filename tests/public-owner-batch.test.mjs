@@ -173,7 +173,8 @@ test('#2270 색인 목록은 새 요약을 쓰고 예전 요약은 요청당 한
     const result=await listing.list({...scope,view,limit});
     assert.equal(result.items.length,limit,view);
     assert.equal(result.items[0].visitUrl,'#visit/'+shareId(1)+'/'+view);
-    const expected=indexed&&view!=='shelf'?2:3;
+    // #2351 후속: 옛 행 폴백이 숨긴 순간 판정 표를 한 번 더 묻는다 — 새 요약·선반(폴백 없음)은 그대로다.
+    const expected=indexed&&view!=='shelf'?2:(indexed?3:4);
     assert.equal(queries,expected,view+' '+limit+'장');
     queries=0;
     assert.deepEqual(await listing.list({...scope,view,limit}),result);

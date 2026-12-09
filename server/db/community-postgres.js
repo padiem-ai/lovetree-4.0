@@ -582,6 +582,26 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     }
     if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment',$2,$3,$4,$5)`,
      [productId,momentId,hidden?'hide_moment':'restore_moment',actorSubjectId,reason||null]);
+    // #2351 후속: 판정이 바뀐 뒤 같은 거래에서 공유 행 개수를 다시 센다. 비공개 표식까지 빼는 규칙은
+    // 저장 훅(share-service)과 같은 한 벌을 쓰되, 여기서는 투영 없이 문서 순간 수에서 판정 행만 뺀다.
+    if(changed.rowCount){
+     const counted=await client.query(
+      `SELECT COALESCE(count(*) FILTER (
+         WHERE COALESCE(m->>'visibility','')<>'private'
+           AND COALESCE(m->>'public','')<>'false'
+           AND COALESCE(m->>'private','')<>'true'
+           AND NOT EXISTS (SELECT 1 FROM lovetree_community_hidden_moments h
+             WHERE h.product_id=$1 AND h.subject_id=$2 AND h.tree_id=$3 AND h.moment_id=(m->>'id')))
+       ,0)::int AS n
+       FROM lovetree_workspaces w
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(w.doc->'trees')='array' THEN w.doc->'trees' ELSE '[]'::jsonb END) t(tree_doc)
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t.tree_doc->'moments')='array' THEN t.tree_doc->'moments' ELSE '[]'::jsonb END) m
+       WHERE w.product_id=$1 AND w.subject_id=$2 AND t.tree_doc->>'id'=$3`,
+      [productId,subjectId,treeId]);
+     await client.query(`UPDATE lovetree_shares SET moment_count=$4, updated_at=now()
+       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'`,
+      [productId,subjectId,treeId,Number(counted.rows[0]?.n||0)]);
+    }
     await client.query('COMMIT');
     projection?.invalidateCounts();
     return {subjectId,treeId,momentId,hidden:!!hidden,changed:changed.rowCount>0};
