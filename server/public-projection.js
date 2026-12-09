@@ -120,7 +120,7 @@ export function projectPublicMoment(moment, momentIds, autoTags = null) {
   if (keywords.length) out.keywords = keywords;
   const cleanedAutoTags = cleanPublicAutoTags(autoTags);
   if (cleanedAutoTags.length) out.autoTags = cleanedAutoTags;
-  if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup') out.importedFrom = moment.importedFrom;
+  if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup' || moment?.importedFrom === 'playlist') out.importedFrom = moment.importedFrom;
   return out;
 }
 

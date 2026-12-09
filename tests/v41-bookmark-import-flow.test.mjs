@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 // #822 1단계 북마크에서 가져오기: 창 연결은 createBookmarkImport를 가짜 DOM으로 직접 불러 본다(docs/TESTING.md).
 // 판정·추출 계산은 tests/v41-bookmark-import.test.mjs가 표로 고정한다. 시험 자료는 가짜 북마크 파일뿐이다.
 import { createBookmarkImport, BOOKMARK_PANEL_ID, BOOKMARK_TEXT, noVideoText, saveLabel, failedTitle, continueLabel } from '../public/v41/shell/bookmark-import.mjs';
-import { mountBookmarkEntry, mountEmptyBookmarkEntry, ensureBookmarkStyle, BOOKMARK_ENTRY_ID, BOOKMARK_EMPTY_ID, BOOKMARK_ENTRY_LABEL, BOOKMARK_ENTRY_LEAD, BOOKMARK_STYLE_HREF } from '../public/v41/shell/write-panel.mjs';
+import { mountBookmarkEntry, mountEmptyBookmarkEntry, ensureBookmarkStyle, BOOKMARK_ENTRY_ID, BOOKMARK_EMPTY_ID, BOOKMARK_ENTRY_LABEL, BOOKMARK_ENTRY_LEAD, BOOKMARK_STYLE_HREF, mountPlaylistEntry, PLAYLIST_ENTRY_ID, PLAYLIST_ENTRY_LABEL, PLAYLIST_ENTRY_LEAD } from '../public/v41/shell/write-panel.mjs';
+import { createPlaylistImport, PLAYLIST_PANEL_ID, PLAYLIST_TEXT } from '../public/v41/shell/playlist-import.mjs';
 import { BOOKMARK_FILE_MAX_BYTES, NEW_TREE_VALUE, limitNoteText, limitRefusedText } from '../public/v41/bookmark-import.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createTree, addMoment, latestMomentId, MAX_MOMENTS } from '../public/v41/domain.mjs';
@@ -752,4 +753,126 @@ test('스타일 한 장은 문서마다 한 번만 싣는다', async () => {
   links[0].dispatch('load', {});
   await first;
   await ensureBookmarkStyle(null);
+});
+
+// ---- 재생목록 가져오기(#822 1단계) 창 흐름 — 미리보기는 가짜 응답으로만 받는다 ----
+
+async function playlistHarness({ trees = TREES(), answer, flakyApply = false } = {}) {
+  const doc = fakeDocument();
+  const { session, writes } = await startSession(trees);
+  const calls = { preview: [], notify: [], hold: [], refresh: 0, openBook: [] };
+  const member = flakyApply
+    ? { ...session, apply: (...args) => { if (String(args[1]?.url || '').includes('NEWvid00002')) throw new Error('담을 수 없어요.'); return session.apply(...args); } }
+    : session;
+  const api = createPlaylistImport({
+    document: doc,
+    $: (id) => doc.getElementById(id),
+    getMember: () => member,
+    getSource: () => 'server',
+    notify: (text) => calls.notify.push(text),
+    openLoginStart: () => {},
+    resumeMember: () => {},
+    openSettingsData: () => {},
+    ensureStyle: () => {},
+    listTrees: () => session.state().trees,
+    dateStyle: () => 'dot',
+    currentTreeId: () => session.state().trees[0]?.id || '',
+    quickTargetPreference: () => null,
+    holdPanel: (id, on) => calls.hold.push([id, on]),
+    refreshScreen: () => { calls.refresh += 1; },
+    openBook: (treeId, momentId) => calls.openBook.push([treeId, momentId]),
+    pause: () => Promise.resolve(),
+    syncPollMs: 1,
+    syncWaitMs: 50,
+    fetchPreview: async (url) => { calls.preview.push(url); return answer; },
+  });
+  return { api, doc, calls, session, writes, refs: api.refs };
+}
+
+const PLAYLIST_PREVIEW = {
+  ok: true,
+  preview: {
+    playlistId: 'PLtest00000000000000000000000001',
+    totalResults: 4, skipped: 1, missing: 0, truncated: false,
+    items: [
+      { videoId: 'FAKEvid0003', title: '이미 담은 영상', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/FAKEvid0003/hqdefault.jpg', uploadDate: '2024-01-03' },
+      { videoId: 'NEWvid00001', title: '새 영상 둘', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/NEWvid00001/hqdefault.jpg', uploadDate: '2024-01-02' },
+      { videoId: 'NEWvid00002', title: '새 영상 하나', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/NEWvid00002/hqdefault.jpg', uploadDate: '2024-01-01' }
+    ]
+  }
+};
+
+test('재생목록 입구 한 줄을 만들고, 누르면 여는 일만 부른다', async () => {
+  const doc = fakeDocument();
+  const host = doc.createElement('section');
+  let opened = 0;
+  const button = mountPlaylistEntry({ $: (id) => (id === 'write-easy' ? host : null), document: doc, onOpen: () => { opened += 1; } });
+  assert.equal(host.children.length, 1);
+  assert.equal(fakeText(host), `${PLAYLIST_ENTRY_LEAD} ${PLAYLIST_ENTRY_LABEL}`);
+  assert.equal(button.id, PLAYLIST_ENTRY_ID);
+  button.dispatch('click', {});
+  assert.equal(opened, 1);
+});
+
+test('재생목록 주소로 미리보고 고른 것만 업로드 날짜로 한 번에 담는다', async () => {
+  const h = await playlistHarness({ answer: PLAYLIST_PREVIEW });
+  assert.equal(await h.api.open(), true);
+  assert.equal(h.refs.dialog.id, PLAYLIST_PANEL_ID);
+  h.refs.url.value = 'https://www.youtube.com/playlist?list=PLtest00000000000000000000000001';
+  assert.equal(await h.api.readUrl(), true);
+  assert.deepEqual(h.calls.preview, ['https://www.youtube.com/playlist?list=PLtest00000000000000000000000001']);
+  assert.equal(h.api.state().view, 'preview');
+  assert.equal(h.api.state().count, 3);
+  assert.deepEqual([...h.api.state().picked].sort(), ['NEWvid00001', 'NEWvid00002']);
+  assert.match(h.refs.summary.textContent, /3개/);
+  const itemLabels = fakeFind(h.refs.groups, (n) => n.tagName === 'LABEL' && String(n.className).startsWith('bmi-item'));
+  assert.equal(itemLabels.length, 3);
+  assert.match(itemLabels[0].className, /is-existing/);
+  await h.api.startSave();
+  const outcome = h.api.outcome();
+  assert.equal(outcome.saved.length, 2);
+  assert.equal(outcome.failed.length, 0);
+  assert.equal(outcome.treeId, 'tree-1');
+  assert.match(h.refs.doneTitle.textContent, /2개/);
+  const savedMoments = h.session.state().trees[0].moments.filter((m) => m.importedFrom === 'playlist');
+  assert.deepEqual(savedMoments.map((m) => m.date), ['2024-01-01', '2024-01-02']);
+  assert.equal(savedMoments.every((m) => !('startSeconds' in m) && !('endSeconds' in m)), true);
+  assert.equal(savedMoments[1].mediaMetadata.title, '새 영상 둘');
+  assert.equal(h.writes.length > 0, true);
+  assert.equal(h.calls.refresh, 1);
+  h.session.dispose();
+});
+
+test('재생목록 담기에서 실패한 영상은 목록에 남긴다', async () => {
+  const h = await playlistHarness({ answer: PLAYLIST_PREVIEW, flakyApply: true });
+  await h.api.open();
+  h.refs.url.value = 'https://www.youtube.com/playlist?list=PLtest00000000000000000000000001';
+  assert.equal(await h.api.readUrl(), true);
+  await h.api.startSave();
+  const outcome = h.api.outcome();
+  assert.equal(outcome.saved.length, 1);
+  assert.equal(outcome.failed.length, 1);
+  assert.equal(outcome.failed[0].video.videoId, 'NEWvid00002');
+  assert.equal(h.refs.failed.hidden, false);
+  assert.equal(h.refs.failedList.children.length, 1);
+  assert.match(h.refs.failedList.children[0].children[0].textContent, /새 영상 하나/);
+  h.session.dispose();
+});
+
+test('재생목록 주소가 비었거나 미리보기가 실패하면 그 안내만 보인다', async () => {
+  const blank = await playlistHarness({ answer: PLAYLIST_PREVIEW });
+  await blank.api.open();
+  blank.refs.url.value = '   ';
+  assert.equal(await blank.api.readUrl(), false);
+  assert.equal(blank.refs.error.textContent, PLAYLIST_TEXT.badUrlEmpty);
+  assert.equal(blank.api.state().view, 'start');
+  blank.session.dispose();
+
+  const refused = await playlistHarness({ answer: { ok: false, message: '지금은 불러올 수 없어요.' } });
+  await refused.api.open();
+  refused.refs.url.value = 'https://www.youtube.com/playlist?list=PLtest00000000000000000000000001';
+  assert.equal(await refused.api.readUrl(), false);
+  assert.equal(refused.refs.error.textContent, '지금은 불러올 수 없어요.');
+  assert.equal(refused.api.state().view, 'start');
+  refused.session.dispose();
 });
