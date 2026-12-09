@@ -4,11 +4,21 @@
 // 영상이 올라온 날(uploadDate)을 쓴다. 구간(startSeconds·endSeconds)은 넣지 않는다.
 import { youtubeIdFrom } from './youtube-id.mjs';
 import { suggestMomentTitle } from './domain.mjs';
+import { t } from './i18n/index.mjs';
 
 // 한 번에 담는 수의 상한 — 북마크 가져오기와 같은 수로 둔다. 넘게는 고를 수 없고, 담은 뒤 남은 것을 이어서 고른다.
 export const PLAYLIST_IMPORT_MAX = 200;
 
-export const PLAYLIST_UNAVAILABLE_TEXT = '지금은 불러올 수 없어요.';
+// 서버가 넘긴 이유 코드(error.details.reason)별 안내 키. 그 밖의 실패(한도·연결 등)는 공통 안내 하나다.
+const FAILURE_KEYS = new Map([
+  ['mix', 'playlist.mixUnsupported'],
+  ['not_found', 'playlist.notPublic'],
+]);
+
+/** 실패 이유 코드에 맞는 안내 한 줄. 모르는 이유·이유 없음은 공통 안내. */
+export function playlistFailureText(reason = '') {
+  return t(FAILURE_KEYS.get(reason) || 'playlist.unavailable');
+}
 
 /**
  * 서버 미리보기 응답을 담을 수 있는 영상 목록으로 바꾼다.
@@ -51,23 +61,26 @@ export function playlistSummaryText({ videos = [], skippedCount = 0, duplicateCo
 }
 
 /**
- * 재생목록 주소로 서버 미리보기를 받는다. 실패는 서버 안내 문구(없으면 공통 안내)만 돌려준다.
+ * 재생목록 주소로 서버 미리보기를 받는다. 실패는 안내 한 줄만 돌려준다 — 믹스·공개로 읽을 수 없는 목록은
+ * 이유 코드별 안내, 공통 실패(youtube_unavailable)는 공통 안내, 그 밖(주소 모양·로그인)은 서버 안내.
  * 주소 글자는 이 요청 밖으로 나가지 않는다.
  */
 export async function fetchPlaylistPreview(address, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const value = String(address ?? '').trim();
-  if (!value) return { ok: false, message: PLAYLIST_UNAVAILABLE_TEXT };
+  if (!value) return { ok: false, message: playlistFailureText() };
   try {
     const answer = await fetchImpl(`/api/youtube/playlist?url=${encodeURIComponent(value)}`, { headers: { accept: 'application/json' } });
     const data = await answer?.json?.().catch(() => null);
     if (!answer?.ok) {
-      const message = typeof data?.error?.message === 'string' && data.error.message.trim() ? data.error.message.trim() : PLAYLIST_UNAVAILABLE_TEXT;
-      return { ok: false, message };
+      const reason = typeof data?.error?.details?.reason === 'string' ? data.error.details.reason : '';
+      if (FAILURE_KEYS.has(reason)) return { ok: false, reason, message: playlistFailureText(reason) };
+      const own = data?.error?.code !== 'youtube_unavailable' && typeof data?.error?.message === 'string' ? data.error.message.trim() : '';
+      return { ok: false, message: own || playlistFailureText() };
     }
-    if (!data || !Array.isArray(data.items)) return { ok: false, message: PLAYLIST_UNAVAILABLE_TEXT };
+    if (!data || !Array.isArray(data.items)) return { ok: false, message: playlistFailureText() };
     return { ok: true, preview: data };
   } catch {
-    return { ok: false, message: PLAYLIST_UNAVAILABLE_TEXT };
+    return { ok: false, message: playlistFailureText() };
   }
 }
 

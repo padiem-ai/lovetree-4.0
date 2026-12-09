@@ -9,6 +9,7 @@
     "public/v41/tree-open-view.mjs",
     "public/v41/workspace-model.mjs",
     "public/v41/shell/theme.mjs",
+    "public/v41/views/board/board-wiring.js",
     "public/v41/panel-templates/video-dup.mjs"
   ]
 }

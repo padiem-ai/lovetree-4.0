@@ -28,6 +28,8 @@ export default {
   'panel.videoDupView': 'View that moment',
   'panel.videoDupSkip': 'Skip',
   'panel.videoDupContinue': 'Add anyway',
+  // Board (board-wiring.js)
+  'board.themeChanged': 'Switched to the {name} theme.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -71,4 +73,9 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+
+  // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
+  'playlist.unavailable': 'Not available right now.',
+  'playlist.notPublic': "This doesn't look like a public playlist. Please check the address.",
+  'playlist.mixUnsupported': "Mixes can't be loaded. Please paste a playlist address (list=…).",
 };

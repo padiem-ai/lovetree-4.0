@@ -29,6 +29,8 @@ export default {
   'panel.videoDupView': '그 순간 보기',
   'panel.videoDupSkip': '건너뛰기',
   'panel.videoDupContinue': '그래도 넣기',
+  // 보드(board-wiring.js)
+  'board.themeChanged': '{name} 테마로 바꿨어요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
@@ -75,4 +77,9 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+
+  // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
+  'playlist.unavailable': '지금은 불러올 수 없어요.',
+  'playlist.notPublic': '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.',
+  'playlist.mixUnsupported': '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.',
 };

@@ -23,15 +23,60 @@ function cleanText(value, max) {
   return text ? text.slice(0, max) : '';
 }
 
+// #2450: 제목의 대문자 낱말은 그 자체로 가수라는 근거가 되지 않는다.
+// 실제 가수 표기가 많은 '가수 - 곡'·한글 병기·따옴표 곡명·채널 일치만 제목 해석 근거로 인정한다.
+const foldedWords = (value) => ' ' + tagKey(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+const containsWholeName = (text, name) => foldedWords(text).includes(foldedWords(name));
+
+// 괄호 안 설명만으로 된 일반 낱말 — 가수 병기가 아니다('SONOROUS (모음)'·'JELLO (커버)').
+const GENERIC_PAREN_WORDS = new Set([
+  '모음', '모음집', '커버', '직캠', '팬캠', '라이브', '교차편집', '편집', '영상', '무대', '공연',
+  '콘서트', '하이라이트', '실황', '방송', '클립', '퍼포먼스', '댄스', '연습', '안무',
+  'live', 'cover', 'fancam', 'stage', 'concert', 'performance', 'dance', 'practice', 'choreography'
+]);
+const isGenericParen = (inner) => {
+  const words = tagKey(inner).split(' ').filter(Boolean);
+  return words.length > 0 && words.every((w) => GENERIC_PAREN_WORDS.has(w));
+};
+
+// 후보와 붙은 병기만 근거로 본다: 'BTS (방탄소년단)'·'RESCENE(리센느)'처럼 후보 바로 뒤 한글 괄호,
+// 또는 '아이유 (IU)'·'뉴진스 (NewJeans)'처럼 한글 바로 뒤 괄호 안 후보. 설명 괄호가 멀리 있어도 근거가 아니다.
+function hasPairedParenEvidence(text, name) {
+  for (const m of text.matchAll(/\(([^()]*)\)/g)) {
+    const inner = m[1];
+    if (!inner.trim() || isGenericParen(inner)) continue;
+    const before = text.slice(0, m.index);
+    const nameFolded = foldedWords(name);
+    if (/[가-힣]/.test(inner) && foldedWords(before).endsWith(nameFolded)) return true;
+    if (foldedWords(inner) === nameFolded && /[가-힣]\s*$/.test(before)
+      && !/(직캠|팬캠)\s*$/.test(before)) return true;
+  }
+  return false;
+}
+
+function hasArtistEvidence(title, channel, name) {
+  if (containsWholeName(channel, name)) return true;
+  const text = cleanText(title, 300);
+  const dash = /\s[-–—]\s+/.exec(text);
+  if (dash && text.slice(dash.index + dash[0].length).trim()
+    && containsWholeName(text.slice(0, dash.index), name)) return true;
+  const quoteAt = text.search(/['‘“"]/);
+  if (quoteAt >= 0 && containsWholeName(text.slice(0, quoteAt), name)) return true;
+  return hasPairedParenEvidence(text, name);
+}
+
 /** 제목·채널로 기존 태그에서 후보를 좁힌다(가수·노래·무대만, 최대 50개). */
 export function scoutTagCandidateList({ title = '', channel = '', knownTags = [] } = {}) {
-  const text = [cleanText(title, 300), cleanText(channel, 120)].filter(Boolean).join(' ');
+  const titleText = cleanText(title, 300);
+  const channelText = cleanText(channel, 120);
+  const text = [titleText, channelText].filter(Boolean).join(' ');
   const proposals = text ? suggestTagsFromTitle(text, { knownTags }).proposals : [];
   const seen = new Set();
   const out = [];
   for (const p of proposals) {
     // #823: 너무 긴 값(tooLong)은 raw가 없는 제안이다 — 원래 key가 없으면 변환에서 빠지므로 후보에도 넣지 않는다.
     if (!CANDIDATE_KINDS.has(p.kindId) || p.tooLong || !p.raw) continue;
+    if (p.kindId === 'artist' && p.how !== 'reuse' && !hasArtistEvidence(titleText, channelText, p.value)) continue;
     const key = p.kindId + '|' + tagKey(p.value);
     if (seen.has(key)) continue;
     seen.add(key);

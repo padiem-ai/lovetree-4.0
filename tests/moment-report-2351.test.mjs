@@ -184,7 +184,7 @@ async function aiSetup({ judge, clock } = {}) {
   let n = 0;
   const moderator = createAutoModerator({
     communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo,
-    productId: PRODUCT, enabled: true, judge, dailyLimit: 20, maxConcurrent: 1, now: stamp.now,
+    productId: PRODUCT, enabled: true, autoHide: true, judge, dailyLimit: 20, maxConcurrent: 1, now: stamp.now,
     makeId: () => 'attempt' + String(++n).padStart(8, '0')
   });
   let idn = 0;
