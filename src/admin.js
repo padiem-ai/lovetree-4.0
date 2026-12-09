@@ -241,7 +241,7 @@ async function renderOverview() {
     : usageCell(null, t('admin.usage.youtube'));
   // #2407 1단계: 사용량 엔드포인트의 새 칸 — 없는 항목은 이유(not_tracked 등)만 보이고 숫자를 지어내지 않는다.
   const extraUsage = endpointUsageCards(usageRes);
-  const usageNullCell = (label, reason) => `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="lt-stat-fail">${escapeText(reason === 'not_tracked' ? t('admin.usage.notTracked') : t('admin.usage.unavailable'))}</span></div></div>`;
+  const usageNullCell = (label, reason) => `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="${reason === 'not_tracked' ? 'lt-stat-others' : 'lt-stat-fail'}">${escapeText(reason === 'not_tracked' ? t('admin.usage.notTracked') : t('admin.usage.unavailable'))}</span></div></div>`;
   const extraCell = (item, label, note = '') => {
     if (!item || item.error) return usageCell(null, label);
     if (item.value === null) return usageNullCell(label, item.reason);
