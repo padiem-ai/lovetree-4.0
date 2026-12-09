@@ -465,8 +465,8 @@
         },
         "boxShadow": "none",
         "background": {
-          "night": { "background": "rgba(7, 7, 12, 0.9)", "backgroundImage": "none" },
-          "garden": { "background": "rgba(255, 253, 248, 0.98)", "backgroundImage": "none" }
+          "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "linear-gradient(rgba(7, 7, 12, 0.9), rgba(7, 7, 12, 0.9)), none" },
+          "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "linear-gradient(rgba(255, 253, 248, 0.98), rgba(255, 253, 248, 0.98)), none" }
         },
         "backdrop": {
           "night": {

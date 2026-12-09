@@ -783,11 +783,11 @@ test('#2241 4·5·#2121: 시간 순·묶음(태그 없음) 보기에서 이름�
               if (view === 'tag') {
                 assert.ok(s.card, `${tag}: 태그 없음 안내 판이 보인다`);
                 assert.ok(s.card.l >= 0 && s.card.r <= s.vw && s.card.t >= 0 && s.card.b <= s.vh, `${tag}: 안내 판이 화면 안`);
-                // 폰 폭(390)에서 순간 60개는 여러 줄로 꺾여 안내 판 자리가 모자란다 — 이 경우는 이 단계에서 풀지 못한 한계로 남긴다(보고에 적음).
+                // #2290 후속: 폰 폭 60개에서도 안내 판이 점·이름표를 덮지 않는다(자리 검사가 이름표도 본다).
                 const hit = s.dots.filter(d => d.x + d.r > s.card.l && d.x - d.r < s.card.r && d.y + d.r > s.card.t && d.y - d.r < s.card.b);
-                if (!(width === 390 && shape.moments.length > 12)) assert.equal(hit.length, 0, `${tag}: 안내 판이 순간 점을 덮지 않는다(${hit.length}개)`);
+                assert.equal(hit.length, 0, `${tag}: 안내 판이 순간 점을 덮지 않는다(${hit.length}개)`);
                 const cover = s.labels.filter(l => l.l < s.card.r && l.r > s.card.l && l.t < s.card.b && l.b > s.card.t);
-                if (!(width === 390 && shape.moments.length > 12)) assert.equal(cover.length, 0, `${tag}: 안내 판이 이름표를 덮지 않는다(${cover.map(l => l.text).join(' / ')})`);
+                assert.equal(cover.length, 0, `${tag}: 안내 판이 이름표를 덮지 않는다(${cover.map(l => l.text).join(' / ')})`);
                 const lineY = Math.min(...s.dots.map(d => d.y));
                 if (!(width === 390 && shape.moments.length > 12)) assert.ok(s.card.b <= lineY - 24, `${tag}: 안내 판 아래 끝(${Math.round(s.card.b)})이 점 줄(${Math.round(lineY)}) 위에 있다`);
               }
@@ -804,6 +804,137 @@ test('#2241 4·5·#2121: 시간 순·묶음(태그 없음) 보기에서 이름�
         assert.deepEqual(errors, []);
       }
     }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#2290 후속: 1440 정원·밤 60 그물에서 이름표가 점에서 8px 이내이고 선에서 6px 이상 떨어지며 대표 이름표가 붙는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['garden', 'night']) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape: flatN(60), width: 1440, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const lt = window.__lt, dots = lt.dots(), labels = lt.labels(), segs = lt.edgeSegments();
+          const byId = new Map(dots.map(d => [d.id, d]));
+          const ptRect = (r, x, y) => Math.hypot(x - Math.max(r.l, Math.min(x, r.r)), y - Math.max(r.t, Math.min(y, r.b)));
+          const ptSeg = (px, py, a, b) => {
+            const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len2));
+            return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+          };
+          const crosses = (r, e) => {
+            const pad = e.pad ?? 3;
+            let lo = 0, hi = 1;
+            const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
+            for (const [start, delta, min, max] of [[e.a.x, dx, r.l - pad, r.r + pad], [e.a.y, dy, r.t - pad, r.b + pad]]) {
+              if (!delta) { if (start < min || start > max) return false; continue; }
+              const t1 = (min - start) / delta, t2 = (max - start) / delta;
+              lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+              if (lo > hi) return false;
+            }
+            return true;
+          };
+          const bad = [];
+          const textOf = {};
+          for (const l of labels) {
+            textOf[l.id] = l.text;
+            const d = byId.get(l.id);
+            if (!d) continue;
+            const r = l.rect;
+            const dist = ptRect(r, d.x, d.y) - d.r;
+            let minSeg = Infinity;
+            for (const e of segs) {
+              const sd = crosses(r, e) ? 0 : Math.min(ptRect(r, e.a.x, e.a.y), ptRect(r, e.b.x, e.b.y),
+                ptSeg(r.l, r.t, e.a, e.b), ptSeg(r.r, r.t, e.a, e.b), ptSeg(r.l, r.b, e.a, e.b), ptSeg(r.r, r.b, e.a, e.b));
+              if (sd < minSeg) minSeg = sd;
+            }
+            if (dist > 8.5 || minSeg < 6) bad.push(`${l.id}(${l.text}) 점거리 ${dist.toFixed(1)} 선거리 ${minSeg.toFixed(1)}`);
+          }
+          return { bad, textOf, scale: lt.state.scale };
+        });
+        const tag = `1440 ${theme} 순간 60 그물`;
+        assert.equal(m.scale, 1, `${tag}: 맞춤 상태`);
+        assert.deepEqual(m.bad, [], `${tag}: 이름표가 점에서 떨어지거나 선에 걸리지 않는다: ${m.bad.join(' / ')}`);
+        assert.equal(m.textOf.m47, '순간 47 이름이 조금 긴 제목', `${tag}: 대표 순간 47 이름표가 전체로 붙는다`);
+        assert.equal(m.textOf.m17, '콘서트 전날 메모', `${tag}: 대표 순간 17 이름표가 전체로 붙는다`);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#2290 후속: 390 셸 묶음 60에서 안내 띠·안내 판·+ 단추가 서로, 그리고 점과 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const stamp = '2026-06-01T00:00:00.000Z';
+    const moments = flatN(60).moments.map((m, i) => ({
+      id: m.id, parentId: m.parentId, links: [], title: m.title, note: m.note || '',
+      relation: i ? '이어서 찾아봄' : '', emotion: m.emotion,
+      date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+      url: '', startSeconds: i * 10, endSeconds: i * 10 + 30, createdAt: stamp
+    }));
+    const shellState = validateState({ version: 1, trees: [{ id: 'repro-tree', title: '공연의 기억', subject: '시험 공연', moments, createdAt: stamp, updatedAt: stamp }] });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'ko-KR', serviceWorkers: 'block' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.boardTheme', 'night'); } catch {} });
+    await ctx.route('**/*', request => {
+      const { origin, pathname } = new URL(request.request().url());
+      if (origin !== base) return request.abort();
+      if (pathname === '/api/workspace') return request.fulfill({ json: { revision: 1, savedAt: stamp, writeSubjectBound: true, state: shellState, subject: 'repro' } });
+      if (pathname === '/api/account') return request.fulfill({ json: { ok: true, subject: 'repro' } });
+      if (pathname.startsWith('/api/')) return request.fulfill({ json: { ok: true, items: [], shares: [] } });
+      return request.continue();
+    });
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(String(e.message || e)));
+    try {
+      await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 30000 });
+      await page.evaluate(() => document.querySelector('[data-view="track56-network.html"]')?.click());
+      await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); try { return !!f && /track56-network/.test(f.contentWindow.location.href); } catch { return false; } }, null, { timeout: 20000 });
+      const frameEl = await page.$('#view:not([hidden])');
+      const frame = await frameEl.contentFrame();
+      await frame.waitForFunction(() => !!window.__lt?.dots?.().length, null, { timeout: 20000 });
+      await frame.evaluate(() => document.getElementById('viewConc')?.click());
+      await frame.waitForTimeout(500);
+      const m = await page.evaluate(() => {
+        const f = document.querySelector('#view:not([hidden])');
+        const fr = f.getBoundingClientRect(), cs = getComputedStyle(f);
+        const ox = fr.left + f.clientLeft + parseFloat(cs.paddingLeft), oy = fr.top + f.clientTop + parseFloat(cs.paddingTop);
+        const fw = f.contentWindow, lt = fw.__lt;
+        const dots = lt.dots().map(d => ({ id: d.id, x: ox + d.x, y: oy + d.y, r: d.r }));
+        const rectOf = el => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0 || r.width === 0
+            ? null : { l: ox + r.left, t: oy + r.top, r: ox + r.right, b: oy + r.bottom };
+        };
+        const fabEl = document.getElementById('mobile-add');
+        const fabR = fabEl ? fabEl.getBoundingClientRect() : null;
+        const fab = fabR && fabR.width > 0 && getComputedStyle(fabEl).display !== 'none' ? { l: fabR.left, t: fabR.top, r: fabR.right, b: fabR.bottom } : null;
+        const toast = rectOf(fw.document.getElementById('toast'));
+        const panel = rectOf(fw.document.getElementById('tagEmpty'));
+        const overlap = (a, b) => !!(a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+        const dotHit = rect => rect ? dots.filter(d => d.x + d.r > rect.l && d.x - d.r < rect.r && d.y + d.r > rect.t && d.y - d.r < rect.b).map(d => d.id) : [];
+        return {
+          view: lt.state.view, fab, toast, panel,
+          toastPanel: overlap(toast, panel), fabPanel: overlap(fab, panel),
+          fabDots: dotHit(fab), toastDots: dotHit(toast), panelDots: dotHit(panel)
+        };
+      });
+      assert.equal(m.view, 'tag', '묶음 보기 상태');
+      assert.ok(m.panel, '안내 판이 보인다');
+      assert.ok(m.fab, '+ 단추가 보인다');
+      assert.equal(m.toastPanel, false, '안내 띠가 안내 판과 겹치지 않는다');
+      assert.equal(m.fabPanel, false, '+ 단추가 안내 판과 겹치지 않는다');
+      assert.deepEqual(m.fabDots, [], `+ 단추가 점을 덮지 않는다(${m.fabDots.join(',')})`);
+      assert.deepEqual(m.toastDots, [], `안내 띠가 점을 덮지 않는다(${m.toastDots.join(',')})`);
+      assert.deepEqual(m.panelDots, [], `안내 판이 점을 덮지 않는다(${m.panelDots.join(',')})`);
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 

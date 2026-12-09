@@ -84,7 +84,7 @@
 .moments-owner-end p{margin:0}
 .moments-owner-end .moments-owner-return{min-height:44px}
 .moments-rail-svg{width:24px;height:24px;display:block;color:currentColor}
-.moments-add-dialog{position:fixed;z-index:60;inset:0;margin:auto;width:min(420px,92vw);height:fit-content;max-height:80dvh;padding:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-glass-strong);color:var(--lt-pearl);overflow:auto}
+.moments-add-dialog{position:fixed;z-index:60;inset:0;margin:auto;width:min(420px,92vw);height:fit-content;max-height:80dvh;padding:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:linear-gradient(var(--lt-glass-strong),var(--lt-glass-strong)),var(--lt-stage);color:var(--lt-pearl);overflow:auto}
 .moments-add-dialog[hidden]{display:none}
 .moments-add-title{margin:0 0 12px;font-size:17px}
 .moments-add-close{position:absolute;right:10px;top:8px;min-width:44px;min-height:44px;border:0;background:none;color:inherit;font-size:20px;cursor:pointer}

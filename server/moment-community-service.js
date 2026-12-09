@@ -44,7 +44,7 @@ function publicComment(row,viewer,isAiAuthor=false,canModerate=false,ownerId=nul
  return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람',...(isAiAuthor&&!removed?{aiTester:true}:{})};
 }
 
-export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null}){
+export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -118,8 +118,10 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    // #1846 2단계: 답글은 같은 순간의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
    const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'moment',momentId});
-   const row=await communityRepo.createMomentComment({productId,commentId:makeId(),shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   const commentId=makeId();
+   const row=await communityRepo.createMomentComment({productId,commentId,shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
    if(row.shareId!==shareId||row.momentId!==momentId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
+   if(row.id===commentId)autoModeration?.reviewComment(row);
    return publicComment(row,subjectId,isAiTesterRole(await roleOf(subjectId)),false,share.subjectId);
   },
   // 순간 댓글 신고 — 트리 신고와 같은 신고 표(client_key 중복 방지 포함)로 들어가고,
@@ -132,7 +134,9 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
    const target=await communityRepo.getComment?.({productId,commentId});
    if(!target||target.status!=='visible'||target.shareId!==shareId||target.momentId!==momentId||target.targetKind!=='moment')throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
-   const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key,commentId});notifyReportSaved(subjectId,row.id);
+   const reportId=makeId();
+   const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key,commentId});notifyReportSaved(subjectId,row.id);
+   if(row.id===reportId)autoModeration?.reviewReport(row);
    return {id:row.id,status:row.status,createdAt:row.createdAt};
   }
  };

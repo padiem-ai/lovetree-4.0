@@ -1052,6 +1052,25 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
   });
 });
 
+// 담기 전 확인 창 배경 알파 시험(#2444)과 태그 칸 높이 시험(#2448)은 같은 앵커에 붙어 함께 둔다.
+// 담기 전 확인 창(#scout-panel)은 자체 배경이 없어 dialog 기본값인 유리 토큰(밤 알파 .9·정원 .98)을 쓰므로
+// 배경 알파가 1인지 숫자로 잰다(순간 추가 창의 같은 비침 문제).
+test('#823 후속: 담기 전 확인 창 배경은 뒤 화면을 비치지 않는다(밤 1440·390, 정원 1440)', {skip:skip952||undefined,timeout:240000},async()=>{
+  for(const [width,height,theme] of [[1440,900,'night'],[390,844,'night'],[1440,900,'garden']]){
+    await withScoutBrowser({width,height,theme},async({page,errors})=>{
+      await openScoutForTest(page);
+      const m=await page.evaluate(()=>{
+        const cs=getComputedStyle(document.getElementById('scout-panel'));
+        const mm=/rgba\(([^)]+)\)/.exec(cs.backgroundColor);
+        return {bg:cs.backgroundColor,alpha:mm?parseFloat(mm[1].split(',').pop()):1};
+      });
+      assert.equal(m.alpha,1,`${width}·${theme} 확인 창 배경 알파 1 (실측 배경색 ${m.bg})`);
+      assert.deepEqual(errors,[]);
+    });
+  }
+});
+
+// 태그 칸 높이 시험(#2448, 최신 main에서 병합됨).
 // 태그 칸(#scout-tags, rows=2)이 낮아 세 번째 줄이 반쯤 잘렸다. 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다.
 test('#823 후속: 태그 칸은 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다', {skip:skip952||undefined,timeout:240000},async()=>{
   await withScoutBrowser({width:390,height:844},async({page,errors})=>{
@@ -1074,6 +1093,7 @@ test('#823 후속: 태그 칸은 줄 수에 맞춰 늘고(최소 3줄·최대 6�
     assert.ok(m.scrollHeight>m.clientHeight,'넘긴 줄은 칸 안에서 넘긴다');
     assert.deepEqual(errors,[]);
   });
+// 태그 칸 높이 시험 끝.
 });
 
 // #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).

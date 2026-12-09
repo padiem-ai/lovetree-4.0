@@ -127,6 +127,81 @@ export function createYoutubeOembedClient({ fetchImpl = (...args) => fetch(...ar
   };
 }
 
+const THUMB_ORIGINAL_ENDPOINT = 'https://i.ytimg.com/vi/';
+
+/** JPEG 바이트에서 SOF 마커의 가로·세로를 읽는다. 그림이 아니면 null. */
+export function jpegSize(bytes) {
+  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes ?? []);
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 4 <= buf.length) {
+    if (buf[i] !== 0xff) { i += 1; continue; }
+    let marker = buf[i + 1];
+    while (marker === 0xff && i + 2 < buf.length) { i += 1; marker = buf[i + 1]; }
+    if (marker === 0xd8) { i += 2; continue; }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+    const len = (buf[i + 2] << 8) | buf[i + 3];
+    if (len < 2) return null;
+    if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+      if (i + 9 > buf.length) return null;
+      return { width: (buf[i + 7] << 8) | buf[i + 8], height: (buf[i + 5] << 8) | buf[i + 6] };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** 세로 원본 썸네일(oardefault) 실측 — 서버가 대신 불러 가로 영상 404가 화면 콘솔에 남지 않게 한다. */
+export function createYoutubeThumbSizeClient({ fetchImpl = (...args) => fetch(...args), timeoutMs = DEFAULT_TIMEOUT_MS, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = {}) {
+  const cache = new Map();
+
+  function read(videoId) {
+    const hit = cache.get(videoId);
+    if (!hit) return null;
+    if (hit.expiresAt <= now()) { cache.delete(videoId); return null; }
+    return hit.value;
+  }
+
+  function remember(videoId, value) {
+    if (cache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(videoId, { expiresAt: now() + ttlMs, value });
+  }
+
+  return {
+    async measure(videoId) {
+      const cached = read(videoId);
+      if (cached) return { ...cached, cached: true };
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+      let response;
+      try {
+        response = await fetchImpl(`${THUMB_ORIGINAL_ENDPOINT}${videoId}/oardefault.jpg`, { redirect: 'error', signal: controller.signal });
+      } catch {
+        throw new ApiError(502, 'youtube_unreachable', '영상 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!response.ok) {
+        const value = { videoId, missing: true };
+        remember(videoId, value);
+        return { ...value, cached: false };
+      }
+      let dims;
+      try { dims = jpegSize(new Uint8Array(await response.arrayBuffer())); }
+      catch { throw new ApiError(502, 'youtube_metadata', '영상 정보 형식을 알아보지 못했어요.'); }
+      if (!dims) throw new ApiError(502, 'youtube_metadata', '영상 정보 형식을 알아보지 못했어요.');
+      const value = { videoId, width: dims.width, height: dims.height, vertical: dims.height > dims.width };
+      remember(videoId, value);
+      return { ...value, cached: false };
+    },
+    size: () => cache.size
+  };
+}
+
 export function createYoutubeOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now } = {}) {
   const resolved = client ?? createYoutubeOembedClient({ fetchImpl, timeoutMs, ttlMs, now });
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_TTL_MS;

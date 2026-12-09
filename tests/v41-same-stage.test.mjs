@@ -99,31 +99,33 @@ test('findSameStage — 표기 차이는 tags.mjs tagKey로 하나로 센다', (
   assert.equal(groups[0].song, 'Super Shy', '표시 값은 처음 본 원본 값');
 });
 
-test('300개 순간 계산은 30개에 비해 제곱으로 느려지지 않는다', () => {
+test('3000개 순간 계산은 300개에 비해 제곱으로 느려지지 않는다', () => {
   const moments = [];
-  for (let i = 0; i < 300; i += 1) {
+  for (let i = 0; i < 3000; i += 1) {
     moments.push({
       id: `m${i}`,
-      url: `https://youtu.be/v${String(i % 150).padStart(10, '0')}`, // 150개 영상 × 2번
+      url: `https://youtu.be/v${String(i % 1500).padStart(10, '0')}`, // 1500개 영상 × 2번
       date: i % 4 < 2 ? '2024-01-05' : '2024-01-12',
       keywords: [`무대:${i % 2 ? '인기가요' : '뮤직뱅크'}`, '노래:Super Shy'],
     });
   }
-  const dup = timingRatio({ small: () => findDuplicates(moments.slice(0, 30)), big: () => findDuplicates(moments) });
-  const stage = timingRatio({ small: () => findSameStage(moments.slice(0, 30)), big: () => findSameStage(moments) });
+  // 기준 입력 300개(한 번에 1ms 안팎) — 30개(0.1ms 안팎)는 시계 해상도·스케줄 흔들림에 비율이 밀린다.
+  // 묶음 재기 창도 100ms로 잡아 한 번의 튐이 중앙값 비율을 흔들지 못하게 한다(#2451 재발 방지).
+  const dup = timingRatio({ small: () => findDuplicates(moments.slice(0, 300)), big: () => findDuplicates(moments), minMs: 100 });
+  const stage = timingRatio({ small: () => findSameStage(moments.slice(0, 300)), big: () => findSameStage(moments), minMs: 100 });
   const duplicates = dup.last;
   const sameStage = stage.last;
-  assert.equal(duplicates.length, 150, '같은 영상 묶음 150개');
+  assert.equal(duplicates.length, 1500, '같은 영상 묶음 1500개');
   assert.equal(sameStage.length, 4, '같은 무대 묶음 4개(무대 2 × 날짜 2)');
-  // 절대 ms 대신 같은 실행의 30개와 비교한다(#728 CI windows 러너 흔들림, #731).
-  assert.ok(dup.ratio <= TIMING_RATIO_LIMIT, `findDuplicates 300개/30개 비율 ${dup.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (30개 ${dup.smallMs.toFixed(2)}ms · 300개 ${dup.bigMs.toFixed(1)}ms)`);
-  assert.ok(dup.bigMs <= TIMING_CEILING_MS, `findDuplicates 300개 ${dup.bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
-  assert.ok(stage.ratio <= TIMING_RATIO_LIMIT, `findSameStage 300개/30개 비율 ${stage.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (30개 ${stage.smallMs.toFixed(2)}ms · 300개 ${stage.bigMs.toFixed(1)}ms)`);
-  assert.ok(stage.bigMs <= TIMING_CEILING_MS, `findSameStage 300개 ${stage.bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
+  // 절대 ms 대신 같은 실행의 300개와 비교한다(#728 CI windows 러너 흔들림, #731).
+  assert.ok(dup.ratio <= TIMING_RATIO_LIMIT, `findDuplicates 3000개/300개 비율 ${dup.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (300개 ${dup.smallMs.toFixed(2)}ms · 3000개 ${dup.bigMs.toFixed(1)}ms)`);
+  assert.ok(dup.bigMs <= TIMING_CEILING_MS, `findDuplicates 3000개 ${dup.bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
+  assert.ok(stage.ratio <= TIMING_RATIO_LIMIT, `findSameStage 3000개/300개 비율 ${stage.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (300개 ${stage.smallMs.toFixed(2)}ms · 3000개 ${stage.bigMs.toFixed(1)}ms)`);
+  assert.ok(stage.bigMs <= TIMING_CEILING_MS, `findSameStage 3000개 ${stage.bigMs.toFixed(1)}ms ≤ ${TIMING_CEILING_MS}ms`);
   // 시간과 무관하게 입력 읽기 횟수도 선형이어야 한다(제곱 구현이면 약 100배).
   for (const [name, fn] of [['findDuplicates', findDuplicates], ['findSameStage', findSameStage]]) {
-    const counted = countRatio({ small: { fn, list: moments.slice(0, 30) }, big: { fn, list: moments } });
-    assert.ok(counted.ratio <= TIMING_RATIO_LIMIT, `${name} 입력 읽기 300개/30개 ${counted.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (${counted.smallCount} → ${counted.bigCount})`);
+    const counted = countRatio({ small: { fn, list: moments.slice(0, 300) }, big: { fn, list: moments } });
+    assert.ok(counted.ratio <= TIMING_RATIO_LIMIT, `${name} 입력 읽기 3000개/300개 ${counted.ratio.toFixed(1)}배 ≤ ${TIMING_RATIO_LIMIT}배 (${counted.smallCount} → ${counted.bigCount})`);
   }
 });
 
