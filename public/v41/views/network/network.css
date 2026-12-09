@@ -386,15 +386,15 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 /* #1694: 데스크톱 상단 보기·맞춤 단추는 표시 크기를 유지하고 누름 높이만 44px. */
 @media(min-width:641px){
  html[data-v41-screen=network] .topbar .view-switch{overflow:visible}
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn,#mapFlyBtn){position:relative}
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn,#mapFlyBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn){position:relative}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 }
 
 /* #1694: 좁은 화면에서 이어 보기 단추가 도구 메뉴로 옮겨져도 누름 높이 보장. */
 @media(max-width:640px){html[data-v41-screen=network] #mapPlayBtn{position:relative}html[data-v41-screen=network] #mapPlayBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}html[data-v41-screen=network] #mapFlyBtn{position:relative}html[data-v41-screen=network] #mapFlyBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}}
 /* #1694: only the short landscape map toolbar has free space above and below. */
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn,#mapFlyBtn)::after{inset:-4px 0}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn)::after{inset:-4px 0}
 }
 
 /* #1794: 세로가 짧은 화면에서는 아래쪽 도구 줄이 지도 노드를 덮는다.

@@ -135,3 +135,17 @@ test('언어 저장·읽기(기기 storage 가역, 접근 막힘 폴백)', () =>
   assert.equal(core.readStored(blocked), 'ko', '막힌 저장소는 ko로 본다');
   assert.equal(core.writeStored(blocked, 'en'), false);
 });
+
+// #790: navigation-runtime 업로드 차단 안내(shell.navigationRuntime.uploadBlocked)는 ko에서 기존 글자 그대로, en에서는 영어로 나온다.
+test('셸 navigation-runtime 업로드 차단 안내는 en에서 영어로 나온다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.setLang('ko');
+  assert.equal(core.t('shell.navigationRuntime.uploadBlocked'), '파일 전송을 마치거나 취소해 주세요.');
+  core.setLang('en');
+  try {
+    assert.equal(core.t('shell.navigationRuntime.uploadBlocked'), 'Finish or cancel the file transfer first.');
+  } finally {
+    core.setLang('ko');
+  }
+});
