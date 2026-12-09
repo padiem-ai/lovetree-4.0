@@ -63,6 +63,15 @@ test('#393 가로 영상 마크업: 가로 틀 유지·잘림 없는 썸네일·
  assert.match(meta,/data-lt-candidates="[^"]*hqdefault\.jpg[^"]*mqdefault\.jpg/);
 });
 
+test('#261210 후속: 가로 영상에 저장된 oardefault 썸네일은 첫 화면 후보에서 hqdefault로 바뀐다',()=>{
+ const saved='https://i.ytimg.com/vi/abc123DEF45/oardefault.jpg';
+ const html=media.markup(WATCH,'가로 저장',{thumbnail:saved},'m1',OWNER);
+ assert.match(html,/src="https:\/\/i\.ytimg\.com\/vi\/abc123DEF45\/hqdefault\.jpg"/,'저장 주소가 아니라 hqdefault가 먼저다');
+ assert.doesNotMatch(html,/oardefault\.jpg/,'가로 후보·마크업에 oardefault가 없다');
+ const vert=media.markup(WATCH,'세로 저장',{thumbnail:saved,width:1080,height:1920},'m1',OWNER);
+ assert.match(vert,/src="https:\/\/i\.ytimg\.com\/vi\/abc123DEF45\/oardefault\.jpg"/,'세로면 oardefault가 먼저다');
+});
+
 test('#393 공유·예시·로그아웃: 누르기 전 외부 요청 0 그대로 — 크게 보기는 눌렀을 때만 연다',()=>{
  for(const ctx of [{source:'share',owned:true},{source:'example',owned:true},{source:'server',owned:false},undefined]){
   const html=media.markup(SHORTS,'제목',null,'m1',ctx);
