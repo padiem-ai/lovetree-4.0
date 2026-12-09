@@ -28,7 +28,7 @@ export function createScoutDraft(deps){
     assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
     assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
   };
-  let revision=0,metaTitle='',metaVideoId='',autoTitle='',autoTags='';
+  let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
   let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
@@ -217,7 +217,7 @@ export function createScoutDraft(deps){
     try{if(aiController)aiController.abort();}catch{}
     aiController=typeof AbortController!=='undefined'?new AbortController():null;
     startAiWaiting();
-    const answer=await fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees,signal:aiController?.signal||null},fetchImpl);
+    const answer=await fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:metaChannel},knownTags,trees:allTrees,signal:aiController?.signal||null},fetchImpl);
     stopAiWaiting();
     if(token!==revision||!$('scout-panel')?.open)return;
     applyAiDraft(answer);
@@ -237,7 +237,7 @@ export function createScoutDraft(deps){
     finally{clearTimeout(timer);}
     if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url)return;
     if(!metadata?.title){showUnsupportedAiNotice();return;}
-    metaTitle=metadata.title;metaVideoId=parsed.videoId;
+    metaTitle=metadata.title;metaVideoId=parsed.videoId;metaChannel=typeof metadata.channel==='string'?metadata.channel:'';
     if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
       // #2323: 자동 제목은 저장 제한(80자) 안으로 …를 붙여 자른다 — 긴 제목도 저장되게 한다.
       fields.title.value=shortenedTitle(metadata.title);
@@ -282,7 +282,7 @@ export function createScoutDraft(deps){
         url:fields.url.value.trim(),
         id:parsed.status==='ok'?parsed.videoId||'':'',
         title:metaTitle||fields.title.value.trim(),
-        channel:'',
+        channel:metaChannel,
         startSeconds:fields.start.value.trim(),
         endSeconds:fields.end.value.trim()
       },
@@ -378,7 +378,7 @@ export function createScoutDraft(deps){
     const parsed=parseQuickUrl(url,describe);
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
     const token=++revision;
-    metaTitle='';metaVideoId='';
+    metaTitle='';metaVideoId='';metaChannel='';
     aiDraft=null;aiDraftStatus='unavailable';touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
     const aiRow=$('scout-ai-row');if(aiRow)aiRow.hidden=true;
     const aiNotice=$('scout-ai-notice');if(aiNotice){aiNotice.hidden=true;aiNotice.textContent='';}
@@ -509,7 +509,7 @@ export function createScoutDraft(deps){
   fields.url.addEventListener('change',()=>{
     const url=fields.url.value.trim();
     const parsed=parseQuickUrl(url,describe);
-    ++revision;metaTitle='';metaVideoId='';
+    ++revision;metaTitle='';metaVideoId='';metaChannel='';
     if(parsed.status==='ok'){
       if(!fields.start.value.trim()){
         const start=fillStartFromUrl(parsed.value,'');
