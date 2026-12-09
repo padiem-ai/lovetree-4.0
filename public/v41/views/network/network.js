@@ -505,6 +505,19 @@
     scheduleDraw();
   };
   $('overviewBtn').onclick = () => overview();
+  // #2290: 전체 화면은 트리(#2396)와 같은 방식 — 머리줄을 숨기고 지도만 크게 본다. Esc와 같은 단추로 돌아온다.
+  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+  $('fullscreenBtn')?.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen?.();
+      else await document.documentElement.requestFullscreen?.();
+    } catch {}
+    syncFullscreenBtn();
+  });
+  document.addEventListener('fullscreenchange', syncFullscreenBtn);
+  try { parent.document.addEventListener('fullscreenchange', syncFullscreenBtn); } catch {}
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
+  syncFullscreenBtn();
   $('focusFirst').onclick = () => selectMoment(FIRST, true);
   $('viewNet').onclick = () => setView('network');
   $('viewConc').onclick = () => setView('tag');

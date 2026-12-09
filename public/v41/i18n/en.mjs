@@ -30,6 +30,11 @@ export default {
   'panel.videoDupContinue': 'Add anyway',
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Shell (navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
+  // Board hints (board-layout.js, board-plus.js)
+  'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
+  'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
