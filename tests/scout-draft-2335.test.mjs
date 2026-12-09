@@ -7,7 +7,7 @@ import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/t
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-auto-tags-read.js';
-import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags } from '../public/v41/video-auto-tags.mjs';
+import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags, songTagGroupable, groupableAutoTags } from '../public/v41/video-auto-tags.mjs';
 import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
@@ -775,5 +775,60 @@ test('#2369 화면 가져오기는 세션 캐시를 쓰고 실패하면 빈 목�
   assert.deepEqual(failed.get('vidC0000003'), [], '실패하면 빈 목록(자동 칩 없음)이다');
   assert.deepEqual(cleanAutoTags([wire, { ...wire, extra: 1 }]), [wire]);
   clearVideoAutoTagsCache();
+});
+
+// #2369 후속: 노래 태그가 같은 노래 묶음 자격을 얻는 조건 — 제목(정규화 뒤)에 곡명이 들어 있을 때만,
+// 장르·일반 단어(POP·K-POP·MV·Live)는 제목에 있어도 묶지 않고, 'POP!'처럼 표기까지 제목에 있는 곡명은 살린다.
+// 저장된 태그는 바꾸지 않는다(읽는 쪽에서 거른다).
+test('#2369 노래 태그는 제목에 들어 있을 때만 같은 노래 묶음 자격이 된다', () => {
+  assert.equal(songTagGroupable('Super Shy', 'NewJeans Super Shy Official MV'), true, '제목에 곡명이 그대로 있다');
+  assert.equal(songTagGroupable('super shy.', '뉴진스 SUPER SHY 무대'), true, '표기 차이(대문자·마침표)는 정규화로 같다');
+  assert.equal(songTagGroupable('Magnetic', 'ILLIT 무대 모음'), false, '제목에 없는 곡명은 묶지 않는다');
+  assert.equal(songTagGroupable('POP', 'K-POP 댄스 메들리 POP'), false, '장르 단어 POP은 제목에 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('K-POP', 'K-POP 무대'), false, '장르 단어 K-POP은 묶지 않는다');
+  assert.equal(songTagGroupable('MV', 'Super Shy MV'), false, '영상 표시 MV는 묶지 않는다');
+  assert.equal(songTagGroupable('Live', '콘서트 Live 실황'), false, '일반 단어 Live는 묶지 않는다');
+  assert.equal(songTagGroupable('Official', 'Official Video'), false, '일반 단어 Official은 묶지 않는다');
+  assert.equal(songTagGroupable('POP!', '방탄소년단 POP! 무대'), true, 'POP!은 제목 표기까지 같으면 실제 곡명으로 산다');
+  assert.equal(songTagGroupable('POP!', 'POP 메들리'), false, 'POP!은 제목에 POP!으로 없으면 묶지 않는다');
+  assert.equal(songTagGroupable('Sup', 'Super Shy 무대'), false, '낱말 일부만 제목에 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('슈퍼', '슈퍼샤이 무대'), false, '한글 낱말 일부만 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('Super Shy', ''), false, '영상 제목이 없으면 자격을 판단할 수 없어 묶지 않는다');
+  assert.equal(songTagGroupable('', 'Super Shy 무대'), false, '빈 곡명은 묶지 않는다');
+});
+
+test('#2369 묶음 걸름은 노래만 제목으로 거르고 가수·무대 태그는 그대로 둔다', () => {
+  const singer = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const song = { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magnetic' };
+  const pop = { key: b14WireKey('song', '노래:POP'), type: 'song', label: 'POP' };
+  const stage = { key: b14WireKey('stage', '무대:인기가요'), type: 'stage', label: '인기가요' };
+  assert.deepEqual(
+    groupableAutoTags([singer, song, pop, stage], 'ILLIT Magnetic 인기가요 무대'),
+    [singer, song, stage],
+    '제목에 있는 Magnetic은 살고 장르 단어 POP은 빠진다'
+  );
+  assert.deepEqual(groupableAutoTags([singer, song], ''), [singer], '제목이 없어도 가수는 남고 노래는 빠진다');
+  assert.deepEqual(groupableAutoTags(null, 'Magnetic'), [], '목록이 없으면 빈 목록이다');
+});
+
+test('#2369 공개 읽기는 자격 없는 노래 태그를 거르고 저장값은 그대로 둔다', async () => {
+  const singer = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const pop = { key: b14WireKey('song', '노래:POP'), type: 'song', label: 'POP' };
+  const song = { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magnetic' };
+  const stored = [singer, pop, song];
+  const repo = {
+    async getMany() {
+      return new Map([
+        ['vidA0000001', { status: 'done', tags: stored }]
+      ]);
+    }
+  };
+  const moments = [{
+    id: 'm1', url: 'https://youtu.be/vidA0000001', title: '내가 고친 제목',
+    mediaMetadata: { title: 'ILLIT Magnetic K-POP 무대' }
+  }];
+  const autoTags = await loadAutoTagsForMoments(repo, moments);
+  assert.deepEqual(autoTags.get('vidA0000001'), [singer, song], '영상 제목으로 거르면 POP만 빠진다');
+  assert.deepEqual(stored, [singer, pop, song], '저장된 자동 태그는 바뀌지 않는다');
 });
 
