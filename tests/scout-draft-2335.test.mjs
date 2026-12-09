@@ -941,3 +941,30 @@ test('#823: 이미 태그 후보 칸에 있는 태그는 새 태그 제안에서
   assert.deepEqual(visibleScoutSuggestions([], tagsText), []);
 });
 
+// ---- #2450: 제목의 대문자 일반 단어는 근거 없이 가수 후보로 단정하지 않는다 ----
+
+test('#2450 일반 영어 단어는 빼고 근거 있는 실제 가수는 후보에 남긴다', () => {
+  for (const word of ['SONOROUS', 'JELLO']) {
+    const out = scoutTagCandidateList({ title: word + ' #shorts', channel: '영상 모음', knownTags: [] });
+    assert.equal(out.some((c) => c.type === '가수' && c.label === word), false, word);
+  }
+  const cases = [
+    { title: 'BTS - Dynamite', artist: 'BTS' },
+    { title: 'IVE - LOVE DIVE', artist: 'IVE' },
+    { title: 'ILLIT - Magnetic', artist: 'ILLIT' },
+    { title: 'aespa - Drama', artist: 'aespa', knownTags: ['가수:aespa'] },
+    { title: 'BTS (방탄소년단) FIRE Official MV', artist: 'BTS' },
+  ];
+  for (const { title, artist, knownTags = [] } of cases) {
+    const out = scoutTagCandidateList({ title, channel: '', knownTags });
+    assert.ok(out.some((c) => c.type === '가수' && c.label === artist), title + ': ' + JSON.stringify(out));
+  }
+});
+
+test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안으로만 남는다', () => {
+  const out = sanitizeScoutDraft({ title: 'JELLO', tags: ['가수:JELLO'], new_tag_suggestions: ['JELLO'], emotions: [], status: 'ok' }, []);
+  assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
+  assert.deepEqual(out.new_tag_suggestions, ['JELLO']);
+  assert.deepEqual(visibleScoutSuggestions(out.new_tag_suggestions, ''), ['JELLO'], '새 태그는 눌러서 고르는 제안으로 보인다');
+});
+
