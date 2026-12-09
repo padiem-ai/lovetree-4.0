@@ -300,3 +300,38 @@ test('서재: 다시 그려도 책 문구가 겹치지 않고 자리가 곧바�
     } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
+
+// 공유 단추를 누르기 직전에 Escape를 누르면, 아직 열리지 않은 공유 판이 뒤늦게 열리지 않는다.
+// 스타일을 불러오는 동안의 Escape는 원래 사라져 판만 열렸고, 셸이 그 누름을 기억해 취소한다.
+test('#261210 공유 단추를 누르기 직전 Escape면 공유 판이 열리지 않는다', { timeout: 180000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      await frame.locator('[data-shelf-view="carousel"]').first().click();
+      await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'carousel', null, { timeout: 10000 });
+      await page.waitForTimeout(700);
+      const centerIdx = await frame.evaluate(() => {
+        const cards = [...document.querySelectorAll('.book-card')];
+        return cards.findIndex(c => c.classList.contains('is-center'));
+      });
+      assert.ok(centerIdx >= 0, '가운데 책이 있다');
+      const shareBtn = frame.locator(`[data-book-index="${centerIdx}"] [data-share-tree]`).first();
+      // 누르기 직전 Escape(화면 문서에서 실제로 눌린 것으로 보낸다).
+      await frame.evaluate(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      await shareBtn.click({ timeout: 10000 });
+      await page.waitForTimeout(1800);
+      assert.equal(await page.evaluate(() => document.getElementById('share-panel')?.open === true), false, '직전 Escape가 있으면 공유 판이 열리지 않는다');
+      // 기억이 지나간 뒤에는 평소처럼 열린다.
+      await page.waitForTimeout(1200);
+      await shareBtn.click({ timeout: 10000 });
+      await page.waitForFunction(() => document.getElementById('share-panel')?.open === true, null, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => document.getElementById('share-panel')?.open === true), true, '시간이 지나면 공유 판이 열린다');
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});

@@ -225,8 +225,9 @@ export function createSharePanel(deps) {
       const hash = location.hash;
       try { await loadingStyle; }
       catch { notify('공유 창 모양을 불러오지 못했어요. 다시 열어 주세요.'); return; }
+      // 불러오는 동안 Escape를 눌렀으면 이 열기를 취소한다(닫으려던 누름이 사라져 뒤늦게 열리는 것 방지).
       if (location.hash !== hash || getSource() !== 'server' || !getMember()?.snapshot().owned ||
-          getMember().snapshot().dirty || !window.LT41) return;
+          getMember().snapshot().dirty || !window.LT41 || deps.escapePressedRecently?.()) return;
     }
     const tree = window.LT41.tree;
     $('share-moment').replaceChildren();
