@@ -838,9 +838,9 @@ test('#1847 다음 순간은 지금 보는 범위(특정 트리) 안에서만 �
       const frame = await currentPlayer(h.page);
       await waitSubscribed(frame);
       await frame.evaluate(() => window.__state(0));
-      await h.page.waitForTimeout(2500);
-      assert.equal(await momentId(h.page), IDS[2], '트리 밖의 순간으로 넘어가지 않는다');
-      assert.match(await h.page.locator('.moments-card-position').textContent(), /3\/3/, '트리 안 3/3에 머문다');
+      await h.page.waitForFunction(() => !document.querySelector('.moments-owner-end')?.hidden, null, { timeout: 10000 });
+      assert.equal(await momentId(h.page), '', '트리 밖의 순간으로 넘어가지 않고 끝 화면에 머문다');
+      assert.match(await panel.locator('.moments-owner-end p').textContent(), /이 트리의 순간을 모두 봤어요/, '트리 끝 화면 문구');
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });
@@ -1043,8 +1043,9 @@ test('#1845 2번 트리와 가수를 함께 고르면 그 트리 안의 그 가�
       const frame = await currentPlayer(page);
       await waitSubscribed(frame);
       await frame.evaluate(() => window.__state(0));
-      await page.waitForTimeout(2500);
-      assert.equal(await momentId(page), IDS[2], '끝나도 트리 밖(IDS[4]…)이나 다른 가수로 나가지 않는다');
+      await page.waitForFunction(() => !document.querySelector('.moments-owner-end')?.hidden, null, { timeout: 10000 });
+      assert.equal(await momentId(page), '', '끝나도 트리 밖(IDS[4]…)이나 다른 가수로 나가지 않고 끝 화면에 머문다');
+      assert.match(await panel.locator('.moments-owner-end p').textContent(), /이 트리의 순간을 모두 봤어요/, '트리+가수 끝 화면 문구');
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });
@@ -1879,7 +1880,9 @@ test('#1918 36번 이 트리 순간만 보기: 세로 영상 30개 트리에서 
         }
         await page.keyboard.press('ArrowDown');
         try { await waitMoment(page, before); } catch { break; }
-        seen.push(await momentId(page));
+        const nowId = await momentId(page);
+        if (nowId === '') break; // 이야기 끝 화면: 순간으로 세지 않는다
+        seen.push(nowId);
       }
       assert.equal(new Set(seen).size, seen.length, '같은 순간을 두 번 보이지 않는다: ' + seen.join(','));
       assert.equal(seen.length, 30, '30개를 건너뛰지 않고 모두 본다: ' + seen.length);
