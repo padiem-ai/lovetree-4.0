@@ -12,7 +12,7 @@ import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
-import {hiddenMomentIdsForTrees} from './hidden-moments.js';
+import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,assertCanWrite,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,ROLE_AI_CUSTOMER,isAiTesterRole,aiTesterFor} from './admin-roles.js';
@@ -929,6 +929,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }catch{found=false;}
    if(!found)throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
    const row=await communityRepo.setMomentHidden({productId,subjectId:share.subjectId,treeId:share.treeId,momentId,hidden,actorSubjectId:principal.subjectId,reason:note||null});
+   // #2351 후속: 공유 행 개수를 남은 공개 순간 수로 다시 맞춰 후보 자격·합계가 부풀지 않게 한다.
+   if(row?.changed&&typeof shareRepo.updateMomentCount==='function'){
+    const visible=await hiddenMomentIds(communityRepo,{productId,subjectId:share.subjectId,treeId:share.treeId});
+    try{
+     const tree=projectSharedTree(stored.doc,share.treeId,share.shareId,visible).tree;
+     await shareRepo.updateMomentCount({productId,subjectId:share.subjectId,treeId:share.treeId,momentCount:tree.moments.length});
+    }catch{/* 개수 맞추기는 실패해도 숨김 판정을 되돌리지 않는다 */}
+   }
    await refreshStageIndex(stageIndex,{productId,shareId},shareRepo);
    return {targetType:'moment',targetId:momentId,hidden:row.hidden,changed:row.changed};
   },
