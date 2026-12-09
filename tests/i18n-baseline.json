@@ -2,6 +2,7 @@
   "counts": {},
   "migrated": [
     "public/v41/header-state.mjs",
-    "public/v41/shell/login-prompt.mjs"
+    "public/v41/shell/login-prompt.mjs",
+    "public/v41/shell/login-notice.mjs"
   ]
 }

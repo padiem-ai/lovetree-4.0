@@ -3,7 +3,7 @@ import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {settleHeaderAuth} from './header-initial.mjs';
 import {settleHomeTitleHint} from '../home-title-state.mjs';
 import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
-import {LOGIN_NOTICE_PARAM, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON, loginNoticeFrom} from "./login-notice.mjs";
+import {LOGIN_NOTICE_PARAM, loginNoticeText, loginNoticeButton, loginNoticeFrom} from "./login-notice.mjs";
 import {unreadableTreeBackupNotice} from "./notice-runtime.mjs";
 import {isPersonHash,isPersonVisitHash,parsePersonHash} from "../person-route.mjs";
 import {uploadsEnabled} from "../private-upload.mjs";
@@ -101,7 +101,7 @@ export function createBootRuntime(ctx){
      // 첫 화면의 다른 안내(새 소식 띠·첫 트리 안내)보다 먼저 보인다 — 그 쪽이 뜨며 토스트를 감추지 못하게 한다.
      ctx.noticeQueue.request('loginNotice',{
       show:()=>{
-       (0,ctx.notify)(LOGIN_NOTICE_TEXT,{hold:true,action:{label:LOGIN_NOTICE_BUTTON,run:()=>(0,ctx.openLoginStart)('first')}});
+       (0,ctx.notify)(loginNoticeText(),{hold:true,action:{label:loginNoticeButton(),run:()=>(0,ctx.openLoginStart)('first')}});
        setTimeout(()=>ctx.noticeQueue.release('loginNotice'),NOTICE_HIDE_MS+50);
       },
       hide:ctx.hideToast
