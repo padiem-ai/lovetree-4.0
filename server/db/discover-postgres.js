@@ -246,7 +246,10 @@ async function legacyHiddenByTree(pool, input, page) {
 function previewItem(row, view, data, shelf) {
   if (!data) return [];
   const preview = view === 'shelf' ? { trees: shelf ?? [] } : data.previews[view];
-  return [discoverItem(row, { ...data.card, ...discoverViewFields(row.share_id, view, preview) })];
+  const item = discoverItem(row, { ...data.card, ...discoverViewFields(row.share_id, view, preview) });
+  // #2318 보충: 트리 보기 응답에도 순환 재료(보드·지도 미리보기)를 싣는다 — 색인 경로에서도 카드 순환이 돌게.
+  if (view === 'tree' && data.previews?.board && data.previews?.map) item.previews = { board: data.previews.board, map: data.previews.map };
+  return [item];
 }
 
 // #2318: 트리 보기 카드의 미리보기 순환(트리→보드→지도)에 쓸 보드·지도 미리보기를 싣는다.
@@ -282,7 +285,7 @@ async function previewItems(pool, input, page) {
         const scan = readStoredDocument({ version: 1, trees: row.trees });
         legacy.set(row.share_id, buildDiscoverViews(scan, {
           treeId: row.tree_id, entryMomentId: row.entry_moment_id, view: row.initial_view
-        }, view, hiddenByTree.get(`${row.subject_id}\0${row.tree_id}`) || null));
+        }, view === 'tree' ? null : view, hiddenByTree.get(`${row.subject_id}\0${row.tree_id}`) || null));
       }
       data = legacy.get(row.share_id);
     }

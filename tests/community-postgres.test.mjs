@@ -1275,6 +1275,10 @@ test('#1876 검색과 가수 칩은 전체 공개 트리를 세고, 같은 날�
     const guest = await service.discover({ query:'공개 조건 확인' });
     assert.deepEqual(guest.items.map(item=>item.shareId),[15,11,10].map(discoverShare));
     assert.equal(guest.items[0].aiTester,true);
+    // #2318 보충: 트리 보기 응답에도 순환 재료(previews)가 실린다 — 색인 경로에서도 카드 순환이 돈다.
+    const treeViewPage = await service.discover({ ...option, query:'오래된무대', view:'tree' });
+    assert.ok(treeViewPage.items.length>0,'트리 보기 항목이 있다');
+    assert.ok(treeViewPage.items.every(item=>item.previews?.board&&item.previews?.map),'트리 보기에도 순환 미리보기가 있다: '+JSON.stringify(treeViewPage.items.map(item=>item.shareId)));
     assert.deepEqual((await service.discover({...option,query:'공개 조건 확인',sort:'popular'})).items,[]);
     // 외부 변경이 캐시에 반영되는 상한은 60초. 카드의 공개 판정은 매번 현재 자료를 확인한다.
     await pool.query('DELETE FROM lovetree_tree_visibility WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3',[productId,owner,first.id]);

@@ -104,6 +104,11 @@ function mapPreview(host,preview){
   const plot=make('span','community-mini-map-plot');
   plot.setAttribute('aria-hidden','true');
   const points=Array.isArray(preview.points)?preview.points.filter(point=>point&&unitPoint(point)).slice(0,6):[];
+  // 점이 둘이 미만이면 빈 그림이 아니라 안내를 남긴다(순환에서 지도를 건너뛰는 것과 같은 기준).
+  if(points.length<2){
+    host.append(make('span','community-discover-preview-empty','미리보기 자료가 없어요'),make('span','community-mini-map-counts','순간 '+moments+' · 연결 '+connections));
+    return;
+  }
   // 응답에는 연결의 양 끝이 없다. 점을 받은 순서로 잇는 작은 그림이고, 실제 연결 수는 아래에 표시한다.
   for(let i=1;i<points.length&&i<=connections;i++){
     const edge=make('span','community-mini-map-edge');
@@ -132,7 +137,8 @@ export function renderDiscoverPreview(view,preview){
 }
 
 // #2318 둘러보기 카드 미리보기 순환(트리→보드→지도, 각 4초).
-// 앞 모양 그대로: opacity 300ms 전환, 화면에 보일 때만 돌고, 마우스·포커스·누름 중에는 멈추며,
+// 보충(12-10 운영): PC에서 올리면 바로 다음 단계로 넘어가고 올려 둔 채로도 돌며, 휴대폰에서 누르면 넘어가되 바로 열지 않고 시간 안에 다시 누르면 연다.
+// opacity 300ms 전환, 화면에 보일 때만 돌고, 포커스·마우스 누름 중에는 멈추며,
 // reduced-motion이면 돌지 않고, 카드는 한 번 그린 뒤 자리 크기가 바뀌지 않는다(단계는 겹쳐 쌓고 opacity만 바꾼다).
 // 단계가 2개 미만이면 순환하지 않는다. 지도 단계는 점이 2개 미만이면 건너뛰고, 보드 단계는 카드 1개 미만이면 건너뛴다.
 const CYCLE_MS=4000;
@@ -194,18 +200,54 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
   };
   const hold=()=>{held=true;clear();};
   const release=()=>{held=false;schedule();};
-  const onEnter=()=>hold();
-  const onLeave=()=>release();
+  const advance=()=>{
+    index=(index+1)%stages.length;
+    paint();
+    nextAt=Date.now()+CYCLE_MS;
+    schedule();
+  };
+  let tapAdvancedAt=0;
+  let suppressClick=false;
+  // PC: 올리면 바로 다음 단계로 넘어간다(올려 둔 채로는 자동 순환이 그대로 돈다). 누른 뒤 닿는 호환 마우스 입장도 한 번만 센다.
+  const onEnter=()=>{if(Date.now()-tapAdvancedAt<500)return;advance();};
+  const onLeave=()=>{};
   const onFocus=()=>hold();
   const onBlur=()=>release();
+  const onPointerDown=event=>{
+    if(event.pointerType==='touch'||event.pointerType==='pen')return;
+    hold();
+  };
+  const onPointerUp=event=>{
+    if(event.pointerType==='touch'||event.pointerType==='pen'){
+      if(!event.target?.closest?.('.community-discover-cycle'))return;
+      // 휴대폰: 누르면 다음 단계로 넘어간다. 바로 이어진 같은 누름의 열기는 막고, 시간 안에 다시 누르면 연다.
+      if(Date.now()-tapAdvancedAt<CYCLE_MS)return;
+      tapAdvancedAt=Date.now();
+      suppressClick=true;
+      advance();
+      return;
+    }
+    release();
+  };
+  const onPointerCancel=event=>{
+    if(event.pointerType==='touch'||event.pointerType==='pen'){suppressClick=false;return;}
+    release();
+  };
+  const onClickCapture=event=>{
+    if(!suppressClick)return;
+    suppressClick=false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   paint();
   article.addEventListener('mouseenter',onEnter);
   article.addEventListener('mouseleave',onLeave);
   article.addEventListener('focusin',onFocus);
   article.addEventListener('focusout',onBlur);
-  article.addEventListener('pointerdown',onEnter);
-  article.addEventListener('pointerup',onLeave);
-  article.addEventListener('pointercancel',onLeave);
+  article.addEventListener('pointerdown',onPointerDown);
+  article.addEventListener('pointerup',onPointerUp);
+  article.addEventListener('pointercancel',onPointerCancel);
+  slot.addEventListener('click',onClickCapture,true);
   observer=new IntersectionObserver(entries=>{
     visible=entries.some(entry=>entry.isIntersecting);
     if(visible)schedule();else clear();
@@ -218,9 +260,10 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
     article.removeEventListener('mouseleave',onLeave);
     article.removeEventListener('focusin',onFocus);
     article.removeEventListener('focusout',onBlur);
-    article.removeEventListener('pointerdown',onEnter);
-    article.removeEventListener('pointerup',onLeave);
-    article.removeEventListener('pointercancel',onLeave);
+    article.removeEventListener('pointerdown',onPointerDown);
+    article.removeEventListener('pointerup',onPointerUp);
+    article.removeEventListener('pointercancel',onPointerCancel);
+    slot.removeEventListener('click',onClickCapture,true);
     cycleTimers.delete(article);
   }};
   cycleTimers.set(article,handle);
