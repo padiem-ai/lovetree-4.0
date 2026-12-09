@@ -159,8 +159,10 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       // 앱의 상세 진입 함수로 연다(사용 경로가 도달하는 같은 함수 — 카드 탭은 읽기 동작이라 상세를 열지 않는다).
       await frame.evaluate((id) => __TRACK59__.showDetail(id), openerId);
       await frame.waitForFunction(() => { const p = document.getElementById('detailSide'); return p && !p.hidden && p.getClientRects().length > 0; }, null, { timeout: 6000 });
-      await page.waitForTimeout(250);
-      assert.ok((await focusAt()).startsWith('detailSide:'), `${width}·${theme}: 상세 판이 열리면 창 안 첫 단추(닫기)로 초점이 가야 함`);
+      // 초점은 공용 규칙(view-a11y)이 관찰 뒤 0ms 타이머로 옮긴다 — 고정 대기 대신 초점 조건 자체를 기다린다.
+      try {
+        await frame.waitForFunction(() => !!document.activeElement?.closest?.('#detailSide'), null, { timeout: 8000 });
+      } catch { assert.fail(`${width}·${theme}: 상세 판이 열리면 창 안 첫 단추(닫기)로 초점이 가야 함(지금: ${await focusAt()})`); }
       firstOut(await walk('detailSide', 'Tab'), 'detailSide', '상세 판', 'Tab');
       firstOut(await walk('detailSide', 'Shift+Tab'), 'detailSide', '상세 판', 'Shift+Tab');
       await page.keyboard.press('Escape');
@@ -180,8 +182,9 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       firstOut(await walk('viewer', 'Shift+Tab'), 'viewer', '크게 보기 창', 'Shift+Tab');
       await frame.evaluate(() => document.getElementById('viewerClose').click());
       await frame.waitForFunction(() => !document.getElementById('viewer').classList.contains('open'), null, { timeout: 5000 });
-      await page.waitForTimeout(150);
-      assert.ok((await focusAt()).startsWith('detailSide:'), `${width}·${theme}: 크게 보기 창을 닫으면 열던 단추(상세 판 안)로 초점이 돌아와야 함`);
+      try {
+        await frame.waitForFunction(() => !!document.activeElement?.closest?.('#detailSide'), null, { timeout: 8000 });
+      } catch { assert.fail(`${width}·${theme}: 크게 보기 창을 닫으면 열던 단추(상세 판 안)로 초점이 돌아와야 함(지금: ${await focusAt()})`); }
 
       // ── 재생 창(#playback): '이어 보기' 단추(화면 도구 줄로 옮겨진 노드)로 열고 Esc로 닫는다.
       const playClicked = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) { b.click(); return true; } return false; });
@@ -196,9 +199,14 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       await frame.waitForFunction(() => document.activeElement?.id === 'pbCloseBottom', null, { timeout: 5000 });
       await page.keyboard.press('Escape');
       await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
-      await page.waitForTimeout(150);
-      const playBack = await focusAt();
-      assert.ok(playBack === 'top:playAllBtn' || playBack === 'frame-out:playAllBtn' || playBack.startsWith('frame-out:'), `${width}·${theme}: 재생 창을 닫으면 이어 보기 단추로 초점이 돌아와야 함(지금: ${playBack})`);
+      const playBackOk = (v) => v === 'top:playAllBtn' || v === 'frame-out:playAllBtn' || String(v).startsWith('frame-out:');
+      let playBack = await focusAt();
+      const playDeadline = Date.now() + 8000;
+      while (!playBackOk(playBack) && Date.now() < playDeadline) {
+        await page.waitForTimeout(100);
+        playBack = await focusAt();
+      }
+      assert.ok(playBackOk(playBack), `${width}·${theme}: 재생 창을 닫으면 이어 보기 단추로 초점이 돌아와야 함(지금: ${playBack})`);
 
       assert.deepEqual(errors, [], `${width}·${theme}: 화면 오류 ${errors.join(' | ')}`);
       await ctx.close();
