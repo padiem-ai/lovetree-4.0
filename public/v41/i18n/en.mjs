@@ -3,6 +3,7 @@ export default {
   // Common
   'common.login': 'Log in',
   'common.myAccount': 'My account',
+  'common.loginPrompt': 'Log in to use this feature.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

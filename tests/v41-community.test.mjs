@@ -138,7 +138,7 @@ test('#792 ⑤ 인기 무대 빈 안내는 한 곳에서 온다', () => {
 });
 
 test('#1781 로그아웃 쓰기는 요청 전에 막고 한 안내를 부른다', async () => {
-  const {LOGIN_PROMPT_TEXT} = await import('../public/v41/shell/login-prompt.mjs');
+  const {loginPromptText} = await import('../public/v41/shell/login-prompt.mjs');
   let fetches = 0, prompts = 0;
   const api = createCommunityApi({
     fetchImpl: async () => { fetches += 1; return {status: 200, ok: true, json: async () => ({ok: true})}; },
@@ -161,7 +161,7 @@ test('#1781 로그아웃 쓰기는 요청 전에 막고 한 안내를 부른다'
     const answer = await write();
     assert.equal(answer.ok, false);
     assert.equal(answer.code, 'login_required', '모든 쓰기 입구가 같은 코드를 돌려준다');
-    assert.equal(answer.message, LOGIN_PROMPT_TEXT, '모든 쓰기 입구가 같은 문구를 돌려준다');
+    assert.equal(answer.message, loginPromptText(), '모든 쓰기 입구가 같은 문구를 돌려준다');
   }
   assert.equal(fetches, 0, '쓰기 요청 0건');
   assert.equal(prompts, writes.length, '쓰기마다 같은 안내를 한 번 부른다');
