@@ -865,6 +865,79 @@ test('#2290 후속: 1440 정원·밤 60 그물에서 이름표가 점에서 8px 
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
+test('#2290 후속: 390 셸 묶음 60에서 안내 띠·안내 판·+ 단추가 서로, 그리고 점과 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const stamp = '2026-06-01T00:00:00.000Z';
+    const moments = flatN(60).moments.map((m, i) => ({
+      id: m.id, parentId: m.parentId, links: [], title: m.title, note: m.note || '',
+      relation: i ? '이어서 찾아봄' : '', emotion: m.emotion,
+      date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+      url: '', startSeconds: i * 10, endSeconds: i * 10 + 30, createdAt: stamp
+    }));
+    const shellState = validateState({ version: 1, trees: [{ id: 'repro-tree', title: '공연의 기억', subject: '시험 공연', moments, createdAt: stamp, updatedAt: stamp }] });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'ko-KR', serviceWorkers: 'block' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.boardTheme', 'night'); } catch {} });
+    await ctx.route('**/*', request => {
+      const { origin, pathname } = new URL(request.request().url());
+      if (origin !== base) return request.abort();
+      if (pathname === '/api/workspace') return request.fulfill({ json: { revision: 1, savedAt: stamp, writeSubjectBound: true, state: shellState, subject: 'repro' } });
+      if (pathname === '/api/account') return request.fulfill({ json: { ok: true, subject: 'repro' } });
+      if (pathname.startsWith('/api/')) return request.fulfill({ json: { ok: true, items: [], shares: [] } });
+      return request.continue();
+    });
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(String(e.message || e)));
+    try {
+      await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 30000 });
+      await page.evaluate(() => document.querySelector('[data-view="track56-network.html"]')?.click());
+      await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); try { return !!f && /track56-network/.test(f.contentWindow.location.href); } catch { return false; } }, null, { timeout: 20000 });
+      const frameEl = await page.$('#view:not([hidden])');
+      const frame = await frameEl.contentFrame();
+      await frame.waitForFunction(() => !!window.__lt?.dots?.().length, null, { timeout: 20000 });
+      await frame.evaluate(() => document.getElementById('viewConc')?.click());
+      await frame.waitForTimeout(500);
+      const m = await page.evaluate(() => {
+        const f = document.querySelector('#view:not([hidden])');
+        const fr = f.getBoundingClientRect(), cs = getComputedStyle(f);
+        const ox = fr.left + f.clientLeft + parseFloat(cs.paddingLeft), oy = fr.top + f.clientTop + parseFloat(cs.paddingTop);
+        const fw = f.contentWindow, lt = fw.__lt;
+        const dots = lt.dots().map(d => ({ id: d.id, x: ox + d.x, y: oy + d.y, r: d.r }));
+        const rectOf = el => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0 || r.width === 0
+            ? null : { l: ox + r.left, t: oy + r.top, r: ox + r.right, b: oy + r.bottom };
+        };
+        const fabEl = document.getElementById('mobile-add');
+        const fabR = fabEl ? fabEl.getBoundingClientRect() : null;
+        const fab = fabR && fabR.width > 0 && getComputedStyle(fabEl).display !== 'none' ? { l: fabR.left, t: fabR.top, r: fabR.right, b: fabR.bottom } : null;
+        const toast = rectOf(fw.document.getElementById('toast'));
+        const panel = rectOf(fw.document.getElementById('tagEmpty'));
+        const overlap = (a, b) => !!(a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+        const dotHit = rect => rect ? dots.filter(d => d.x + d.r > rect.l && d.x - d.r < rect.r && d.y + d.r > rect.t && d.y - d.r < rect.b).map(d => d.id) : [];
+        return {
+          view: lt.state.view, fab, toast, panel,
+          toastPanel: overlap(toast, panel), fabPanel: overlap(fab, panel),
+          fabDots: dotHit(fab), toastDots: dotHit(toast), panelDots: dotHit(panel)
+        };
+      });
+      assert.equal(m.view, 'tag', '묶음 보기 상태');
+      assert.ok(m.panel, '안내 판이 보인다');
+      assert.ok(m.fab, '+ 단추가 보인다');
+      assert.equal(m.toastPanel, false, '안내 띠가 안내 판과 겹치지 않는다');
+      assert.equal(m.fabPanel, false, '+ 단추가 안내 판과 겹치지 않는다');
+      assert.deepEqual(m.fabDots, [], `+ 단추가 점을 덮지 않는다(${m.fabDots.join(',')})`);
+      assert.deepEqual(m.toastDots, [], `안내 띠가 점을 덮지 않는다(${m.toastDots.join(',')})`);
+      assert.deepEqual(m.panelDots, [], `안내 판이 점을 덮지 않는다(${m.panelDots.join(',')})`);
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
 test('#2241 2·3·#1655 1: 첫 순간 보기·−·＋가 ⤢ 옆 위 도구 줄에 있고(화면 안·누름 44px·옛 아래 줄·숨은 판 없음), 밤 바탕은 테마를 따른다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;

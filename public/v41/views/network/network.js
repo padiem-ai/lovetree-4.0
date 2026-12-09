@@ -678,8 +678,16 @@
     // ResizeObserver는 크기만 보므로, 위치 변수 변화도 배치 갱신 대상으로 삼는다.
     const root = document.documentElement;
     let toolbarTop = root.style.getPropertyValue('--lt-toolbar-top');
+    // #2290 후속: 셸이 넘긴 ＋ 단추 자리(--lt-fab-end-space)가 바뀌면 아래 여백이 달라지므로 다시 맞춘다.
+    let fabEndSpace = root.style.getPropertyValue('--lt-fab-end-space');
     let positionCheckQueued = false;
     new MutationObserver(() => {
+      const fabNext = root.style.getPropertyValue('--lt-fab-end-space');
+      if (fabNext !== fabEndSpace) {
+        fabEndSpace = fabNext;
+        check(true);
+        return;
+      }
       const next = root.style.getPropertyValue('--lt-toolbar-top');
       if (next === toolbarTop) return;
       toolbarTop = next;
