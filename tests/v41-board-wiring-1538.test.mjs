@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import '../public/v41/i18n/core.js';
+import koDict from '../public/v41/i18n/ko.mjs';
+import enDict from '../public/v41/i18n/en.mjs';
+globalThis.LT41_I18N.register('ko', koDict);
+globalThis.LT41_I18N.register('en', enDict);
+globalThis.LT41_I18N.setLang('ko');
 
 const read = file => readFileSync(new URL('../public/v41/views/board/' + file, import.meta.url), 'utf8');
 const wiringSource = read('board-wiring.js');
@@ -61,7 +67,7 @@ test('#1538 배선: 한 번 누르면 한 번만 처리하고 같은 요소에 �
   const calls = [];
   const c = { id: 'c1', a: 'a', b: 'b' };
   const context = {
-    window: {}, document, $, innerWidth: 390, connections: [c],
+    window: { LT41_I18N: globalThis.LT41_I18N }, document, $, innerWidth: 390, connections: [c],
     defaultPinStyle: 'pearl', defaultCardStyle: 'photo',
     moveViaConnection: x => calls.push('move:' + x.id),
     pulseConnection(x, after) { calls.push('pulse:' + x.id); after?.(); },
@@ -203,4 +209,34 @@ test('#1722 selecting a route highlights its visible cards, not a removed helper
   result.ids=['m3'];
   scope.window.highlightPath('m3');
   assert.deepEqual(cards.map(card=>card.classList.contains('pathMember')),[false,false,true]);
+});
+
+// #790: 테마 토스트(board.themeChanged)는 ko에서 기존 글자 그대로, en에서는 영어로 나온다.
+test('#790 보드 테마 토스트는 en에서 영어로 나온다', () => {
+  const nodes = new Map();
+  const doc = makeNode('document');
+  doc.body = { dataset: {} };
+  doc.querySelectorAll = selector => selector === '.themeBtn' ? [themeBtn] : [];
+  const themeBtn = Object.assign(makeNode('themeBtn'), { textContent: '정원' });
+  themeBtn.dataset.theme = 'garden';
+  themeBtn.closest = selector => selector === '.themeBtn' ? themeBtn : null;
+  const calls = [];
+  globalThis.LT41_I18N.setLang('en');
+  try {
+    const context = {
+      window: { LT41_I18N: globalThis.LT41_I18N }, document: doc,
+      $: selector => selector === '#themeGrid' ? nodes.get('themeGrid') : undefined,
+      innerWidth: 390, connections: [],
+      paintThemeBadge: () => calls.push('badge'),
+      toast: text => calls.push('toast:' + text),
+    };
+    context.window.LT58Board = undefined;
+    const grid = makeNode('themeGrid');
+    nodes.set('themeGrid', grid);
+    vm.runInNewContext(wiringSource, context);
+    grid.fire('click', themeBtn);
+    assert.deepEqual(calls, ['badge', 'toast:Switched to the 정원 theme.']);
+  } finally {
+    globalThis.LT41_I18N.setLang('ko');
+  }
 });

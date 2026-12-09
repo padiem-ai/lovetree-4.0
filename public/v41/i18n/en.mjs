@@ -24,6 +24,8 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Board (board-wiring.js)
+  'board.themeChanged': 'Switched to the {name} theme.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
