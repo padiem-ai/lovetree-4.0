@@ -47,6 +47,21 @@ test('역할이 있으면 등급과 상관없이 한도가 없다', () => {
   assert.equal(entitlementFor({ role: 'admin', tier: 'beta', now: at }).unlimited, true);
 });
 
+test('표에 이상한 값이 들어가면 free 한도로 돌아간다', () => {
+  for (const bad of [undefined, NaN, 'x']) {
+    assert.deepEqual(
+      entitlementFor({ tier: 'beta', now: at, limits: { free: 20, beta: bad } }),
+      { tier: 'beta', limit: 20, unlimited: false },
+      String(bad)
+    );
+  }
+  assert.deepEqual(
+    entitlementFor({ tier: 'beta', now: at, limits: { free: 'x', beta: undefined } }),
+    { tier: 'beta', limit: 20, unlimited: false },
+    'free 값마저 이상하면 기본 free 한도로 닫는다'
+  );
+});
+
 test('등급 행이 있는데 표에 그 등급이 없으면 free 한도로 떨어진다', () => {
   assert.deepEqual(
     entitlementFor({ tier: 'beta', now: at, limits: { free: 7 } }),

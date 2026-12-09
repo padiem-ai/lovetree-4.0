@@ -40,7 +40,10 @@ export function entitlementFor({ role = null, tier = null, expiresAt = null, now
   const effectiveTier = expires !== null && at !== null && expires <= at ? 'free' : wanted;
   if (ROLES.includes(role)) return { tier: effectiveTier, limit: null, unlimited: true };
   const table = limits && typeof limits === 'object' ? limits : TIER_LIMITS;
-  const raw = effectiveTier in table ? table[effectiveTier] : table.free;
-  const limit = Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null;
+  // 표의 null만 무제한이다. undefined·NaN·글자 같은 이상한 값은 free 한도로 닫는다(fail closed).
+  const limitOf = (value) => (value === null ? null : Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined);
+  let limit = limitOf(effectiveTier in table ? table[effectiveTier] : undefined);
+  if (limit === undefined) limit = limitOf(table.free);
+  if (limit === undefined) limit = TIER_LIMITS.free;
   return { tier: effectiveTier, limit, unlimited: limit === null };
 }
