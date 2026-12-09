@@ -27,6 +27,8 @@ export default {
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
   // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 셸(navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',

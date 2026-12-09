@@ -26,6 +26,8 @@ export default {
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Shell (navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
