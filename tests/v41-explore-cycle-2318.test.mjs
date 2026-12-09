@@ -1,4 +1,4 @@
-// #2318 보충 후속: 단계 시간 누적 오차, 화면 밖 멈춤, reduced-motion, 점 2개 미만 건너뜀을 잡는 시험.
+// #2318 보충 후속: 단계 시간 누적 오차, 화면 밖 멈춤, 마우스 올림은 넘어감, reduced-motion, 점 2개 미만 건너뜀을 잡는 시험.
 // LT_CYCLE_2318_REQUIRE=1일 때 브라우저 실측을 실행한다(건너뜀=실패 — CI 화면 잡 규칙과 같다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ const viewOf = async (page, title) => {
   return await slot.count() ? await slot.getAttribute('data-cycle-view') : null;
 };
 
-test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖·마우스 멈춤, reduced-motion 없음, 점 2개 미만 건너뜀, CLS', {
+test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·마우스 올림은 넘어감, reduced-motion 없음, 점 2개 미만 건너뜀, CLS', {
   skip: !REQUIRE && !available,
   timeout: 300000
 }, async () => {
@@ -133,14 +133,17 @@ test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖·마우�
         }
         console.log('RESUME w=' + width + ' theme=' + theme + ' resumed=' + resumed);
         assert.ok(resumed && resumed !== before, width + 'px ' + theme + ': 다시 들어오면 이어서 돌아야 한다');
-        // 마우스 올림 중 멈춤
+        // 마우스를 올리면 바로 다음 단계로 넘어가고, 올려 둔 채로도 자동 순환이 이어진다.
         await page.clock.resume();
+        const preHover = await viewOf(page, withXY);
         await cardOf(page, withXY).hover().catch(() => {});
         await page.waitForTimeout(500);
         const heldView = await viewOf(page, withXY);
+        const stagesOrder = ['tree', 'board', 'map'];
+        assert.equal(heldView, stagesOrder[(stagesOrder.indexOf(preHover) + 1) % 3], width + 'px ' + theme + ': 마우스를 올리면 바로 다음 단계로 넘어가야 한다');
         await page.clock.fastForward(5000);
         const heldAfter = await viewOf(page, withXY);
-        assert.equal(heldAfter, heldView, width + 'px ' + theme + ': 마우스 올림 중에는 단계가 바뀌지 않아야 한다');
+        assert.equal(heldAfter, stagesOrder[(stagesOrder.indexOf(heldView) + 1) % 3], width + 'px ' + theme + ': 올려 둔 채로도 다음 단계로 넘어가야 한다');
         assert.deepEqual(errors.filter(e => !/localStorage/.test(e)), []);
       } finally { await ctx.close(); }
     }
