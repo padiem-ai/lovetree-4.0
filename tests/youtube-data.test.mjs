@@ -1,0 +1,443 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createYoutubeDataClient,
+  exposedVideo,
+  youtubePlaylistId,
+  YOUTUBE_UNAVAILABLE_MESSAGE
+} from '../server/youtube-data.js';
+import { ApiError } from '../server/errors.js';
+
+const FAKE_KEY = 'fake-test-key-do-not-print';
+process.env.LT_YOUTUBE_API_KEY = FAKE_KEY;
+
+const pacificToday = (t = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(t);
+
+const VID1 = 'abcdefghijk';
+const VID2 = '12345678901';
+const VID3 = 'xyzXYZ123-_';
+const PLAYLIST = 'PL1234567890abcdefghijklmnopqrstuv';
+
+const jsonResponse = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, async json() { return data; } });
+
+function videoItem(id, extra = {}) {
+  return {
+    id,
+    snippet: {
+      title: `영상 ${id}`,
+      channelTitle: '채널',
+      publishedAt: '2024-03-05T12:34:56Z',
+      categoryId: '10',
+      tags: ['노래', '라이브'],
+      thumbnails: { high: { url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` } },
+      ...extra.snippet
+    },
+    contentDetails: { duration: 'PT3M25S', ...extra.contentDetails }
+  };
+}
+
+function fakeFetch(routes) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), init });
+    const parsed = new URL(url);
+    const handler = routes[parsed.pathname];
+    if (!handler) return jsonResponse({}, 404);
+    return handler(parsed, init);
+  };
+  return { calls, fetchImpl };
+}
+
+function assertUnavailable(error) {
+  assert.ok(error instanceof ApiError);
+  assert.equal(error.status, 503);
+  assert.equal(error.code, 'youtube_unavailable');
+  assert.equal(error.message, YOUTUBE_UNAVAILABLE_MESSAGE);
+  assert.ok(!JSON.stringify([error.code, error.message, error.details]).includes(FAKE_KEY));
+  return true;
+}
+
+test('재생목록 주소에서 id만 뽑고, 닮은 호스트·영상 주소는 막는다', () => {
+  assert.equal(youtubePlaylistId(`https://www.youtube.com/playlist?list=${PLAYLIST}`), PLAYLIST);
+  assert.equal(youtubePlaylistId(`https://www.youtube.com/watch?v=${VID1}&list=${PLAYLIST}`), PLAYLIST);
+  assert.equal(youtubePlaylistId(`https://music.youtube.com/playlist?list=${PLAYLIST}`), PLAYLIST);
+  assert.equal(youtubePlaylistId(PLAYLIST), PLAYLIST);
+  for (const bad of [
+    '',
+    `https://www.youtube.com/watch?v=${VID1}`,
+    `https://youtube.com.evil.example/playlist?list=${PLAYLIST}`,
+    `http://www.youtube.com/playlist?list=${PLAYLIST}`,
+    'https://www.youtube.com/playlist?list=bad id!',
+    VID1
+  ]) {
+    assert.equal(youtubePlaylistId(bad), null, bad);
+  }
+});
+
+test('videos.list는 모아 부르고 제목·채널·업로드 날짜·길이만 남긴다', async () => {
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => {
+      const ids = url.searchParams.get('id').split(',');
+      return jsonResponse({ items: ids.map((id) => videoItem(id)) });
+    }
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  const [first] = await client.videos([VID1, VID2]);
+  assert.deepEqual(first, {
+    videoId: VID1,
+    title: `영상 ${VID1}`,
+    channelTitle: '채널',
+    publishedAt: '2024-03-05T12:34:56Z',
+    uploadDate: '2024-03-05',
+    thumbnailUrl: `https://i.ytimg.com/vi/${VID1}/hqdefault.jpg`,
+    durationSeconds: 205,
+    categoryId: '10',
+    tags: ['노래', '라이브'],
+    cached: false
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(new URL(calls[0].url).pathname, '/youtube/v3/videos');
+  assert.equal(new URL(calls[0].url).searchParams.get('id'), `${VID1},${VID2}`);
+  assert.equal(calls[0].init.headers['x-goog-api-key'], FAKE_KEY);
+  assert.ok(!calls[0].url.includes(FAKE_KEY));
+  const quota = client.quota();
+  assert.equal(quota.date, pacificToday());
+  assert.equal(quota.used, 1);
+  assert.equal(quota.cap, 9000);
+  assert.equal(quota.remaining, 8999);
+  assert.equal(quota.blocked, false);
+  assert.match(quota.resetsAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+});
+
+test('영상 정보는 id별로 캐시되고, 캐시 만료 뒤에는 다시 부른다', async () => {
+  let clock = Date.parse('2026-12-09T00:00:00Z');
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const client = createYoutubeDataClient({ fetchImpl, ttlMs: 1000, now: () => clock });
+  assert.equal((await client.videos([VID1]))[0].cached, false);
+  assert.equal((await client.videos([VID1]))[0].cached, true);
+  assert.equal(calls.length, 1);
+  assert.equal(client.quota().used, 1);
+  clock += 2000;
+  assert.equal((await client.videos([VID1]))[0].cached, false);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await client.videos([]), []);
+  assert.deepEqual(await client.videos(['bad-id']), []);
+  assert.equal(calls.length, 2);
+});
+
+test('키가 없으면 호출하지 않고 같은 안내로 끝낸다', async () => {
+  const saved = process.env.LT_YOUTUBE_API_KEY;
+  delete process.env.LT_YOUTUBE_API_KEY;
+  try {
+    const { calls, fetchImpl } = fakeFetch({ '/youtube/v3/videos': () => jsonResponse({ items: [] }) });
+    const client = createYoutubeDataClient({ fetchImpl });
+    await assert.rejects(() => client.videos([VID1]), assertUnavailable);
+    assert.equal(calls.length, 0);
+    assert.equal(client.quota().used, 0);
+  } finally {
+    process.env.LT_YOUTUBE_API_KEY = saved;
+  }
+});
+
+test('하루 상한에 닿으면 더 부르지 않고, 날짜가 바뀌면 다시 쓸 수 있다', async () => {
+  let clock = Date.parse('2026-12-09T07:00:00Z');
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const client = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 1, now: () => clock });
+  await client.videos([VID1]);
+  await assert.rejects(() => client.videos([VID2]), assertUnavailable);
+  assert.equal(calls.length, 1);
+  clock = Date.parse('2026-12-09T08:00:01Z');
+  await client.videos([VID2]);
+  assert.equal(calls.length, 2);
+  assert.equal(client.quota().used, 1);
+});
+
+test('위쪽 실패·연결 실패는 캐시하지 않고 같은 안내로 끝낸다', async () => {
+  let fail = true;
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': () => (fail ? jsonResponse({ error: { message: 'boom' } }, 500) : jsonResponse({ items: [videoItem(VID1)] }))
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  await assert.rejects(() => client.videos([VID1]), assertUnavailable);
+  fail = false;
+  assert.equal((await client.videos([VID1]))[0].videoId, VID1);
+  assert.equal(calls.length, 2);
+  assert.equal(client.size(), 1);
+
+  const broken = createYoutubeDataClient({ fetchImpl: async () => { throw new Error('down'); } });
+  await assert.rejects(() => broken.videos([VID1]), assertUnavailable);
+});
+
+test('썸네일은 https ytimg만 남기고, 잘못된 길이는 null로 둔다', () => {
+  const bad = exposedVideo({
+    id: VID1,
+    snippet: { title: 'x', publishedAt: 'not-a-date', thumbnails: { high: { url: 'http://i.ytimg.com/vi/x/hq.jpg' }, maxres: { url: 'https://evil.example/x.jpg' } } },
+    contentDetails: { duration: 'P1D' }
+  });
+  assert.equal(bad.thumbnailUrl, '');
+  assert.equal(bad.uploadDate, '');
+  assert.equal(bad.durationSeconds, null);
+  assert.equal(exposedVideo(videoItem(VID2, { contentDetails: { duration: 'PT1H2M3S' } })).durationSeconds, 3723);
+  assert.equal(exposedVideo({ id: 'bad', snippet: {} }), null);
+});
+
+function playlistItem(videoId, title, position) {
+  return {
+    snippet: {
+      title,
+      position,
+      resourceId: { videoId },
+      thumbnails: { high: { url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` } }
+    },
+    contentDetails: { videoId }
+  };
+}
+
+test('playlistItems.list는 페이지를 넘겨 모두 모으고 지운·비공개 항목은 건너뛴다', async () => {
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/playlistItems': (url) => {
+      assert.equal(url.searchParams.get('playlistId'), PLAYLIST);
+      if (!url.searchParams.get('pageToken')) {
+        return jsonResponse({
+          pageInfo: { totalResults: 3 },
+          nextPageToken: 'PAGE2',
+          items: [playlistItem(VID1, '첫 영상', 0), playlistItem(VID3, 'Deleted video', 1)]
+        });
+      }
+      return jsonResponse({ pageInfo: { totalResults: 3 }, items: [playlistItem(VID2, '둘째 영상', 2)] });
+    }
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  const result = await client.playlistItems({ playlistId: `https://www.youtube.com/playlist?list=${PLAYLIST}` });
+  assert.deepEqual(result.items.map((item) => item.videoId), [VID1, VID2]);
+  assert.equal(result.items[0].title, '첫 영상');
+  assert.equal(result.skipped, 1);
+  assert.equal(result.totalResults, 3);
+  assert.equal(result.truncated, false);
+  assert.equal(calls.length, 2);
+  assert.equal(client.quota().used, 2);
+  await assert.rejects(
+    () => client.playlistItemsPage({ playlistId: `https://www.youtube.com/watch?v=${VID1}` }),
+    (error) => error instanceof ApiError && error.status === 400 && error.code === 'youtube_playlist'
+  );
+  assert.equal(calls.length, 2);
+});
+
+test('commentThreads.list는 본문·좋아요·시간만 남기고 작성자는 남기지 않는다', async () => {
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/commentThreads': (url) => {
+      assert.equal(url.searchParams.get('videoId'), VID1);
+      assert.equal(url.searchParams.get('order'), 'time');
+      return jsonResponse({
+        pageInfo: { totalResults: 1 },
+        items: [{
+          id: 'thread1',
+          snippet: {
+            totalReplyCount: 2,
+            topLevelComment: {
+              id: 'comment1',
+              snippet: {
+                textOriginal: '2:13 여기 좋아요',
+                textDisplay: '2:13 여기 좋아요',
+                authorDisplayName: '누군가',
+                likeCount: 7,
+                publishedAt: '2024-03-06T00:00:00Z',
+                updatedAt: '2024-03-06T00:00:00Z'
+              }
+            }
+          }
+        }]
+      });
+    }
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  const result = await client.commentThreads({ videoId: `https://www.youtube.com/watch?v=${VID1}`, order: 'time' });
+  assert.equal(result.items.length, 1);
+  assert.deepEqual(Object.keys(result.items[0]).sort(), ['commentId', 'likeCount', 'publishedAt', 'text', 'totalReplyCount', 'updatedAt']);
+  assert.equal(result.items[0].text, '2:13 여기 좋아요');
+  assert.equal(result.items[0].likeCount, 7);
+  assert.equal(result.items[0].totalReplyCount, 2);
+  assert.ok(!JSON.stringify(result).includes('누군가'));
+  assert.equal(calls.length, 1);
+  await assert.rejects(
+    () => client.commentThreads({ videoId: 'bad' }),
+    (error) => error instanceof ApiError && error.status === 400 && error.code === 'youtube_id'
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('실제로 부르는 경로는 세 가지뿐이다', async () => {
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) }),
+    '/youtube/v3/playlistItems': () => jsonResponse({ pageInfo: { totalResults: 0 }, items: [] }),
+    '/youtube/v3/commentThreads': () => jsonResponse({ pageInfo: { totalResults: 0 }, items: [] })
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  await client.videos([VID1]);
+  await client.playlistItemsPage({ playlistId: PLAYLIST });
+  await client.commentThreads({ videoId: VID1 });
+  const paths = new Set(calls.map((call) => new URL(call.url).pathname));
+  assert.deepEqual([...paths].sort(), ['/youtube/v3/commentThreads', '/youtube/v3/playlistItems', '/youtube/v3/videos']);
+  for (const call of calls) assert.ok(!call.url.includes(FAKE_KEY));
+});
+// ---- 사용량 집계(#2407 읽기 함수) — 건수만 세고 내용은 남기지 않는다 ----
+
+test('호출 종류별 요청·호출·단위·캐시 적중을 하루 집계로 읽는다', async () => {
+  const { fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) }),
+    '/youtube/v3/playlistItems': (url) => (url.searchParams.get('pageToken')
+      ? jsonResponse({ pageInfo: { totalResults: 2 }, items: [playlistItem(VID2, '둘째 영상', 1)] })
+      : jsonResponse({ pageInfo: { totalResults: 2 }, nextPageToken: 'PAGE2', items: [playlistItem(VID1, '첫 영상', 0)] })),
+    '/youtube/v3/commentThreads': () => jsonResponse({
+      pageInfo: { totalResults: 1 },
+      items: [{
+        id: 'thread1',
+        snippet: {
+          totalReplyCount: 0,
+          topLevelComment: { id: 'comment1', snippet: { textOriginal: '2:13 여기 좋아요', likeCount: 3, publishedAt: '2024-03-06T00:00:00Z', updatedAt: '2024-03-06T00:00:00Z' } }
+        }
+      }]
+    })
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  await client.videos([VID1, VID2]);
+  await client.videos([VID1, VID3]);
+  await client.playlistItems({ playlistId: PLAYLIST });
+  await client.commentThreads({ videoId: VID1 });
+
+  const usage = client.usage();
+  assert.equal(usage.date, pacificToday());
+  assert.equal(usage.totalUnits, 5);
+  assert.equal(usage.totalUnits, client.quota().used);
+  assert.deepEqual(usage.kinds.videos, { requests: 2, calls: 2, units: 2, cacheHits: 1 });
+  assert.deepEqual(usage.kinds.playlistItems, { requests: 2, calls: 2, units: 2, cacheHits: 0 });
+  assert.deepEqual(usage.kinds.commentThreads, { requests: 1, calls: 1, units: 1, cacheHits: 0 });
+  const printed = JSON.stringify(usage);
+  assert.ok(!printed.includes('영상'));
+  assert.ok(!printed.includes('2:13'));
+  usage.kinds.videos.calls = 999;
+  assert.equal(client.usage().kinds.videos.calls, 2);
+});
+
+test('한도에 막힌 요청은 단위에 안 세고, 날짜가 바뀌면 집계도 다시 시작한다', async () => {
+  let clock = Date.parse('2026-12-09T07:30:00Z');
+  const { fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const client = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 1, now: () => clock });
+  await client.videos([VID1]);
+  await assert.rejects(() => client.videos([VID2]), assertUnavailable);
+  assert.deepEqual(client.usage().kinds.videos, { requests: 2, calls: 1, units: 1, cacheHits: 0 });
+  assert.equal(client.usage().totalUnits, 1);
+  clock = Date.parse('2026-12-09T08:30:00Z');
+  const nextDay = client.usage();
+  assert.equal(nextDay.date, '2026-12-09');
+  assert.deepEqual(nextDay.kinds.videos, { requests: 0, calls: 0, units: 0, cacheHits: 0 });
+  assert.equal(nextDay.totalUnits, 0);
+});
+
+// ---- 태평양 시간 하루 기준·기본 상한·한도 잠금 ----
+
+test('기본 상한은 9000이고 환경 변수로 조정하며 직접 준 값이 먼저다', () => {
+  const saved = process.env.LT_YOUTUBE_DAILY_CAP;
+  const fetchImpl = async () => jsonResponse({ items: [] });
+  try {
+    delete process.env.LT_YOUTUBE_DAILY_CAP;
+    assert.equal(createYoutubeDataClient({ fetchImpl }).quota().cap, 9000);
+    process.env.LT_YOUTUBE_DAILY_CAP = '2';
+    assert.equal(createYoutubeDataClient({ fetchImpl }).quota().cap, 2);
+    assert.equal(createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 5 }).quota().cap, 5);
+    process.env.LT_YOUTUBE_DAILY_CAP = 'abc';
+    assert.equal(createYoutubeDataClient({ fetchImpl }).quota().cap, 9000);
+    process.env.LT_YOUTUBE_DAILY_CAP = '0';
+    assert.equal(createYoutubeDataClient({ fetchImpl }).quota().cap, 9000);
+  } finally {
+    if (saved === undefined) delete process.env.LT_YOUTUBE_DAILY_CAP;
+    else process.env.LT_YOUTUBE_DAILY_CAP = saved;
+  }
+});
+
+test('하루는 태평양 자정으로 바뀌고 UTC 날짜만 바뀌어서는 바뀌지 않는다', async () => {
+  const videosRoute = (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) });
+  let summerClock = Date.parse('2026-07-01T06:30:00Z');
+  const summer = fakeFetch({ '/youtube/v3/videos': videosRoute });
+  const summerClient = createYoutubeDataClient({ fetchImpl: summer.fetchImpl, dailyQuotaCap: 1, now: () => summerClock });
+  await summerClient.videos([VID1]);
+  summerClock = Date.parse('2026-07-01T07:30:00Z');
+  await summerClient.videos([VID2]);
+  assert.equal(summer.calls.length, 2);
+  assert.equal(summerClient.quota().date, '2026-07-01');
+
+  let winterClock = Date.parse('2026-12-09T23:00:00Z');
+  const winter = fakeFetch({ '/youtube/v3/videos': videosRoute });
+  const winterClient = createYoutubeDataClient({ fetchImpl: winter.fetchImpl, dailyQuotaCap: 1, now: () => winterClock });
+  await winterClient.videos([VID1]);
+  winterClock = Date.parse('2026-12-10T01:00:00Z');
+  await assert.rejects(() => winterClient.videos([VID2]), assertUnavailable);
+  assert.equal(winter.calls.length, 1);
+  assert.equal(winterClient.quota().date, '2026-12-09');
+});
+
+test('다음 리셋 시각은 겨울·여름 태평양 자정을 ISO 시각으로 돌려준다', () => {
+  const fetchImpl = async () => jsonResponse({ items: [] });
+  const winter = createYoutubeDataClient({ fetchImpl, now: () => Date.parse('2026-12-09T20:00:00Z') });
+  assert.equal(winter.quota().date, '2026-12-09');
+  assert.equal(winter.quota().resetsAt, '2026-12-10T08:00:00.000Z');
+  assert.equal(winter.usage().resetsAt, '2026-12-10T08:00:00.000Z');
+  const summer = createYoutubeDataClient({ fetchImpl, now: () => Date.parse('2026-07-01T19:00:00Z') });
+  assert.equal(summer.quota().date, '2026-07-01');
+  assert.equal(summer.quota().resetsAt, '2026-07-02T07:00:00.000Z');
+  assert.equal(summer.usage().resetsAt, '2026-07-02T07:00:00.000Z');
+});
+
+test('구글 한도 초과 답을 받으면 그날은 더 부르지 않고 다음 태평양 날에 푼다', async () => {
+  let clock = Date.parse('2026-12-09T20:00:00Z');
+  let limited = true;
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => (limited
+      ? jsonResponse({ error: { code: 403, message: 'upstream body must not leak', errors: [{ domain: 'youtube.quota', reason: 'quotaExceeded', message: 'quota' }] } }, 403)
+      : jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) }))
+  });
+  const client = createYoutubeDataClient({ fetchImpl, now: () => clock });
+  await assert.rejects(() => client.videos([VID1]), (error) => {
+    assertUnavailable(error);
+    assert.equal(error.details.reason, 'quota');
+    assert.ok(!JSON.stringify([error.code, error.message, error.details]).includes('upstream body'));
+    return true;
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(client.quota().blocked, true);
+  assert.equal(client.quota().remaining, 0);
+  assert.equal(client.usage().blocked, true);
+  limited = false;
+  await assert.rejects(() => client.videos([VID2]), assertUnavailable);
+  assert.equal(calls.length, 1);
+  clock = Date.parse('2026-12-10T08:00:01Z');
+  assert.equal((await client.videos([VID2]))[0].videoId, VID2);
+  assert.equal(calls.length, 2);
+  assert.equal(client.quota().blocked, false);
+});
+
+test('한도 초과가 아닌 403은 잠그지 않고 429는 한도 초과로 잠근다', async () => {
+  const forbidden = fakeFetch({
+    '/youtube/v3/videos': () => jsonResponse({ error: { code: 403, errors: [{ reason: 'forbidden' }] } }, 403)
+  });
+  const first = createYoutubeDataClient({ fetchImpl: forbidden.fetchImpl });
+  await assert.rejects(() => first.videos([VID1]), assertUnavailable);
+  await assert.rejects(() => first.videos([VID1]), assertUnavailable);
+  assert.equal(forbidden.calls.length, 2);
+  assert.equal(first.quota().blocked, false);
+
+  const throttled = fakeFetch({
+    '/youtube/v3/videos': () => jsonResponse({ error: { code: 429, errors: [{ reason: 'quotaExceeded' }] } }, 429)
+  });
+  const second = createYoutubeDataClient({ fetchImpl: throttled.fetchImpl });
+  await assert.rejects(() => second.videos([VID1]), assertUnavailable);
+  await assert.rejects(() => second.videos([VID2]), assertUnavailable);
+  assert.equal(throttled.calls.length, 1);
+  assert.equal(second.usage().blocked, true);
+});
