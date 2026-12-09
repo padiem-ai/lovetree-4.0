@@ -4,6 +4,8 @@ export default {
   'common.login': 'Log in',
   'common.myAccount': 'My account',
   'common.loginPrompt': 'Log in to use this feature.',
+  'common.loginNotice': "You've been logged out. Please log in again.",
+  'common.loginAgain': 'Log in again',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -41,4 +43,7 @@ export default {
   'segment.scenesTitle': 'Capture this scene',
   'segment.scenesUnavailable': 'Not available right now.',
   'header.shelfAria': 'Shelf view',
+
+  // Tags (tag-line.mjs) — #2369 auto tag badge
+  'tag.autoBadge': 'Auto',
 };

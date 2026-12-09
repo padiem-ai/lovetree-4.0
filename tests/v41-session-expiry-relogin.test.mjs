@@ -1,4 +1,4 @@
-import {loginNoticeFrom, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON} from '../public/v41/shell/login-notice.mjs';
+import {loginNoticeFrom, loginNoticeText, loginNoticeButton} from '../public/v41/shell/login-notice.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorkspaceApi, setMemberRefreshStarted} from '../public/v41/api.mjs';
@@ -134,6 +134,6 @@ test('#1175 로그인 실패 표지는 한 줄 안내와 다시 로그인 단추
   assert.equal(loginNoticeFrom('?account=1&loginNotice=1'), true);
   assert.equal(loginNoticeFrom('?loginNotice=2'), false);
   assert.equal(loginNoticeFrom(''), false);
-  assert.match(LOGIN_NOTICE_TEXT, /로그인이 끊겼어요/);
-  assert.equal(LOGIN_NOTICE_BUTTON, '다시 로그인');
+  assert.match(loginNoticeText(), /로그인이 끊겼어요/);
+  assert.equal(loginNoticeButton(), '다시 로그인');
 });
