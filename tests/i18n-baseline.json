@@ -8,6 +8,7 @@
     "public/v41/account-email-format.mjs",
     "public/v41/tree-open-view.mjs",
     "public/v41/workspace-model.mjs",
-    "public/v41/shell/theme.mjs"
+    "public/v41/shell/theme.mjs",
+    "public/v41/views/board/board-layout.js"
   ]
 }
