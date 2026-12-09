@@ -9,6 +9,7 @@ export default {
   'common.loginAgain': '다시 로그인',
   'common.shareCopyFailed': '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.',
   'common.emailMasked': '가림',
+  'common.momentLimit': '한 트리에는 {limit}개의 순간까지 담을 수 있어요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
