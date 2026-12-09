@@ -357,10 +357,9 @@ export function mountViewTagLine({ screen }) {
     }
     shownId = moment.id;
     // #2369: 아직 모르면 한 번만 묻고, 같은 순간이 그대로면 자동 칩을 덧붙여 다시 그린다.
-    // 실제로 서버에 닿는 셸 문맥(server·share)에서만 묻는다 — 정적 시험 화면에서는 요청 자체를 하지 않는다.
+    // 셸이 자동 태그 읽기를 명시한 문맥(videoAutoTags)에서만 묻는다 — 정적 시험 화면에서는 요청 자체를 하지 않는다.
     const videoId = youtubeIdFrom(moment?.url || moment?.externalUrl || '');
-    const serverBacked = c?.source === 'server' || c?.source === 'share';
-    if (serverBacked && videoId && !(Array.isArray(moment.autoTags) && moment.autoTags.length) && cachedVideoAutoTags(videoId) === null) {
+    if (c?.videoAutoTags === true && videoId && !(Array.isArray(moment.autoTags) && moment.autoTags.length) && cachedVideoAutoTags(videoId) === null) {
       fetchVideoAutoTags([videoId]).then(() => {
         if (line && shownId === moment.id) line.setAutoTags(cachedVideoAutoTags(videoId) || []);
       }).catch(() => {});
