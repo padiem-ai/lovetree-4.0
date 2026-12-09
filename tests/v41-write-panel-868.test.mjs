@@ -187,3 +187,29 @@ test('순간 추가 창 배경은 뒤 화면을 비치지 않는다(밤 1440·39
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+// 닫기 확인 창(dialog.lt-close-confirm)도 유리 토큰 알파를 배경으로 써서 같은 비침이 생긴다 — 배경 알파를 잰다.
+test('닫기 확인 창 배경은 뒤 화면을 비치지 않는다(밤·정원 1440)', { skip: skip || !REQUIRE ? skip || 'LT_WRITE_PANEL_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      const { ctx, page, errors } = await openEdit(browser, origin, 1440, 900, theme);
+      await page.fill('#moment-form textarea[name="note"]', '고치는 중인 메모');
+      await page.click('#editor-cancel');
+      await page.waitForSelector('dialog.lt-close-confirm[open]', { timeout: 10000 });
+      const m = await page.evaluate(() => {
+        const cs = getComputedStyle(document.querySelector('dialog.lt-close-confirm'));
+        const mm = /rgba\(([^)]+)\)/.exec(cs.backgroundColor);
+        return { bg: cs.backgroundColor, alpha: mm ? parseFloat(mm[1].split(',').pop()) : 1 };
+      });
+      assert.equal(m.alpha, 1, `${theme} 닫기 확인 창 배경 알파 1 (실측 배경색 ${m.bg})`);
+      assert.deepEqual(errors, [], theme + ' 화면 오류 없음');
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

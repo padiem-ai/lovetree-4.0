@@ -1052,6 +1052,23 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
   });
 });
 
+// 담기 전 확인 창(#scout-panel)은 자체 배경이 없어 dialog 기본값인 유리 토큰(밤 알파 .9·정원 .98)을 쓰므로
+// 배경 알파가 1인지 숫자로 잰다(순간 추가 창의 같은 비침 문제).
+test('#823 후속: 담기 전 확인 창 배경은 뒤 화면을 비치지 않는다(밤 1440·390, 정원 1440)', {skip:skip952||undefined,timeout:240000},async()=>{
+  for(const [width,height,theme] of [[1440,900,'night'],[390,844,'night'],[1440,900,'garden']]){
+    await withScoutBrowser({width,height,theme},async({page,errors})=>{
+      await openScoutForTest(page);
+      const m=await page.evaluate(()=>{
+        const cs=getComputedStyle(document.getElementById('scout-panel'));
+        const mm=/rgba\(([^)]+)\)/.exec(cs.backgroundColor);
+        return {bg:cs.backgroundColor,alpha:mm?parseFloat(mm[1].split(',').pop()):1};
+      });
+      assert.equal(m.alpha,1,`${width}·${theme} 확인 창 배경 알파 1 (실측 배경색 ${m.bg})`);
+      assert.deepEqual(errors,[]);
+    });
+  }
+});
+
 // #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).
 const REQUIRE823 = process.env.LT_823_REQUIRE === '1';
 test('#823 트리 칸은 처음 열 때 스크롤 없이 보인다(390·1440 밤·정원)', {skip:skip952||(REQUIRE823?undefined:'LT_823_REQUIRE=1 에서만 실행'),timeout:240000},async()=>{
