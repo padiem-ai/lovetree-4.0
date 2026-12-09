@@ -21,6 +21,7 @@ export default {
   'common.shareCopyFailed': "Couldn't copy. Please check the address with Open preview.",
   'common.emailMasked': 'Hidden',
   'common.momentLimit': 'A tree can hold up to {limit} moments.',
+  'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
 

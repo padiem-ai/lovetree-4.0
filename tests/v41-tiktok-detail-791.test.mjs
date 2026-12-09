@@ -33,6 +33,18 @@ let server, base;
 test.before(async () => { server = await serve({ '/host-tiktok-791': HOST, '/fake-tiktok-player': FAKE_PLAYER }); base = 'http://127.0.0.1:' + server.address().port; });
 test.after(() => new Promise((ok) => server.close(ok)));
 
+// iframe 요소가 보여도 Playwright의 프레임 목록에는 탐색이 시작된 뒤에야 들어간다.
+// 요소만 보고 바로 찾으면 undefined가 될 수 있어 프레임 등록을 기다린다.
+async function waitForPlayerFrame(page, timeout = 15000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const frame = page.frames().find(f => f.url().includes('/player/v1/'));
+    if (frame) return frame;
+    await page.waitForTimeout(100);
+  }
+  assert.fail('틱톡 재생기 프레임을 찾지 못했다: ' + page.frames().map(f => f.url()).join(' | '));
+}
+
 async function openPage(browser, width) {
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
@@ -56,8 +68,7 @@ test('#791 상세 재생: 준비 신호에 seekTo, 끝 시각 넘으면 pause, �
         await page.locator('[data-lt-play]').click();
         const frameEl = page.locator('.lt-media-body iframe');
         await frameEl.waitFor({ state: 'visible', timeout: 15000 });
-        const frame = page.frames().find(f => f.url().includes('/player/v1/'));
-        assert.ok(frame, width + ' 틱톡 재생기 틀이 열렸다');
+        const frame = await waitForPlayerFrame(page);
         await frame.waitForLoadState('load');
         await frame.waitForFunction(() => !!window.__tt, null, { timeout: 15000 });
         await frame.evaluate(() => window.__tt.send('onPlayerReady', undefined));
@@ -180,7 +191,7 @@ test('#791 재생기 오류가 오면 틱톡에서 열기 링크로 물러난다
       await page.locator('[data-lt-play]').click();
       const frameEl = page.locator('.lt-media-body iframe');
       await frameEl.waitFor({ state: 'visible', timeout: 15000 });
-      const frame = page.frames().find(f => f.url().includes('/player/v1/'));
+      const frame = await waitForPlayerFrame(page);
       await frame.waitForLoadState('load');
       await frame.waitForFunction(() => !!window.__tt, null, { timeout: 15000 });
       await frame.evaluate(() => window.__tt.send('onPlayerError', { errorCode: 1001, errorType: 'INVALID_VIDEO' }));

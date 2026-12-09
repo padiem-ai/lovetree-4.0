@@ -300,3 +300,99 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
     }finally{await member.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
+
+// #2318 보충(12-10 운영 확인): PC에서 마우스를 올리면 단계가 넘어가고 올려 둔 채로도 돈다.
+test('#2318 보충 PC: 올리면 순환 단계가 넘어간다', {
+  skip:!REQUIRE&&!available,
+  timeout:240000
+},async()=>{
+  assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
+  const world=await startVisitWorld({ownerShelf:[{tree:publicTree(names[0],0),visibility:'public'}]});
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const ctx=await browser.newContext({viewport:{width:1440,height:900}});
+    try{
+      await blockRemote(ctx,world.origin);
+      await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
+      const page=await ctx.newPage();
+      const errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.goto(world.origin+'/v41/#explore');
+      await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
+      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','좌표 있는 트리는 세 단계로 돈다');
+      const waitView=async want=>{
+        await page.waitForFunction(([title,want])=>[...document.querySelectorAll('#community-panel .community-card')].some(card=>card.textContent.includes(title)&&card.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view')===want),[names[0],want],{timeout:15000,polling:100});
+      };
+      await waitView('board');
+      await page.locator('#community-panel .community-card',{hasText:names[0]}).hover();
+      await waitView('map');
+      await waitView('tree');
+      assert.deepEqual(errors,[]);
+      console.log('CYCLE-HOVER #2318 보충 PASSED');
+    }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>world.close());}
+});
+
+// #2318 보충(12-10 운영 확인): 휴대폰에서 카드를 누르면 단계가 넘어가고 바로 열지 않으며, 두 번째 누름에서 연다.
+test('#2318 보충 휴대폰: 누르면 순환이 넘어가고 바로 열지 않는다', {
+  skip:!REQUIRE&&!available,
+  timeout:240000
+},async()=>{
+  assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
+  const world=await startVisitWorld({ownerShelf:[{tree:publicTree(names[0],0),visibility:'public'}]});
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    try{
+      await blockRemote(ctx,world.origin);
+      await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
+      const page=await ctx.newPage();
+      const errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.goto(world.origin+'/v41/#explore');
+      await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
+      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','좌표 있는 트리는 세 단계로 돈다');
+      const cover=page.locator('#community-panel .community-card',{hasText:names[0]}).locator('.community-discover-cycle');
+      await cover.tap();
+      await page.waitForFunction(([title])=>[...document.querySelectorAll('#community-panel .community-card')].some(card=>card.textContent.includes(title)&&card.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view')==='board'),[names[0]],{timeout:15000,polling:100});
+      assert.equal(new URL(page.url()).hash.startsWith('#visit/'),false,'첫 누름에서는 열지 않는다');
+      assert.equal(await page.evaluate(()=>document.querySelector('#community-preview')?.open===true),false,'첫 누름에서는 미리보기를 열지 않는다');
+      await cover.tap();
+      await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:20000,polling:100});
+      assert.deepEqual(errors,[]);
+      console.log('CYCLE-TAP #2318 보충 PASSED');
+    }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>world.close());}
+});
+
+// #2318 보충(12-10 운영 확인): 점이 부족한 트리는 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다.
+test('#2318 보충 지도: 점이 부족하면 지도 칸 대신 첫 그림을 둔다', {
+  skip:!REQUIRE&&!available,
+  timeout:240000
+},async()=>{
+  assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
+  const world=await startVisitWorld({ownerShelf:[{tree:noXYTree('좌표 없는 트리',9),visibility:'public'}]});
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    try{
+      await blockRemote(ctx,world.origin);
+      await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
+      const page=await ctx.newPage();
+      const errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.goto(world.origin+'/v41/#explore');
+      await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
+      await chooseView(page,1440,'map','지도');
+      const card=page.locator('#community-panel .community-card',{hasText:'좌표 없는 트리'});
+      await card.locator('.community-cover').waitFor({timeout:20000});
+      assert.equal(await card.locator('[data-preview-view="map"]').count(),0,'지도 칸을 그리지 않는다');
+      assert.ok(!(await card.textContent()).includes('미리보기 자료가 없어요'),'안내 칸도 보이지 않는다');
+      assert.deepEqual(errors,[]);
+      console.log('MAP-SPARSE #2318 보충 PASSED');
+    }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>world.close());}
+});

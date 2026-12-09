@@ -1052,6 +1052,30 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
   });
 });
 
+// 태그 칸(#scout-tags, rows=2)이 낮아 세 번째 줄이 반쯤 잘렸다. 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다.
+test('#823 후속: 태그 칸은 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다', {skip:skip952||undefined,timeout:240000},async()=>{
+  await withScoutBrowser({width:390,height:844},async({page,errors})=>{
+    await openScoutForTest(page);
+    const measure=()=>page.evaluate(()=>{
+      const el=document.getElementById('scout-tags');
+      return {rows:el.rows,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight};
+    });
+    const three='가수:BTS\n노래:Dynamite\n무대:뮤직뱅크';
+    await page.locator('#scout-tags').fill(three);
+    let m=await measure();
+    assert.ok(m.scrollHeight<=m.clientHeight+1,`태그 3줄이 칸 안에 다 보인다 (rows ${m.rows}, ${m.scrollHeight}/${m.clientHeight}px)`);
+    const six=[three,'무대:인기가요','노래:Butter','장면:76초'].join('\n');
+    await page.locator('#scout-tags').fill(six);
+    m=await measure();
+    assert.ok(m.scrollHeight<=m.clientHeight+1,`태그 6줄이 칸 안에 다 보인다 (rows ${m.rows}, ${m.scrollHeight}/${m.clientHeight}px)`);
+    await page.locator('#scout-tags').fill(six+'\n장면:80초\n장면:90초');
+    m=await measure();
+    assert.equal(m.rows,6,'태그 8줄이면 칸은 6줄에서 멈춘다');
+    assert.ok(m.scrollHeight>m.clientHeight,'넘긴 줄은 칸 안에서 넘긴다');
+    assert.deepEqual(errors,[]);
+  });
+});
+
 // #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).
 const REQUIRE823 = process.env.LT_823_REQUIRE === '1';
 test('#823 트리 칸은 처음 열 때 스크롤 없이 보인다(390·1440 밤·정원)', {skip:skip952||(REQUIRE823?undefined:'LT_823_REQUIRE=1 에서만 실행'),timeout:240000},async()=>{

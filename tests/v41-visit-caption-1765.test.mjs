@@ -1190,13 +1190,16 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
   const calls = [];
   let hearted = false;
   let hearts = 5;
+  const treeComments2347 = [];
+  const momentComments2347 = [];
+  const pubComment2347 = (id, body) => ({ id, parentId: '', deleted: false, body, createdAt: TIME2347, updatedAt: TIME2347, edited: false, mine: true, canDelete: true, canEdit: true, isOwner: false, authorLabel: '나' });
   await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
   await ctx.route('**/*', route => {
     const u = new URL(route.request().url());
     const method = route.request().method();
     if (u.origin !== base) return route.abort();
     const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(obj) });
-    const stats2347 = () => ({ hearts, favorites: 4, comments: 2, reactions: { heart: hearts, like: 0 }, hearted, favored: false, mine: hearted ? ['heart'] : [] });
+    const stats2347 = () => ({ hearts, favorites: 4, comments: treeComments2347.length, reactions: { heart: hearts, like: 0 }, hearted, favored: false, mine: hearted ? ['heart'] : [] });
     if (!u.pathname.startsWith('/api/')) return route.continue();
     calls.push({ method, path: u.pathname });
     if (u.pathname === '/api/public/visits/' + SHARE2347) {
@@ -1220,12 +1223,24 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
       return json({ ok: true, hearts: 4, comments: 1, hearted: true });
     }
     if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+$').test(u.pathname) && method === 'GET') {
-      return json({ ok: true, hearts: 4, comments: 1, hearted: false });
+      return json({ ok: true, hearts: 4, comments: momentComments2347.length, hearted: false });
     }
     if (new RegExp('^/api/community/shares/' + SHARE2347 + '/moments/[^/]+/comments$').test(u.pathname)) {
-      return json({ ok: true, comments: [] });
+      if (method === 'GET') return json({ ok: true, comments: momentComments2347 });
+      let posted = {};
+      try { posted = route.request().postDataJSON() || {}; } catch { posted = {}; }
+      const comment = pubComment2347('mc2347-' + (momentComments2347.length + 1), String(posted.body || '순간 댓글'));
+      momentComments2347.push(comment);
+      return json({ ok: true, comment }, 201);
     }
-    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/comments' && method === 'GET') return json({ ok: true, comments: [] });
+    if (u.pathname === '/api/community/shares/' + SHARE2347 + '/comments') {
+      if (method === 'GET') return json({ ok: true, comments: treeComments2347 });
+      let posted = {};
+      try { posted = route.request().postDataJSON() || {}; } catch { posted = {}; }
+      const comment = pubComment2347('tc2347-' + (treeComments2347.length + 1), String(posted.body || '트리 댓글'));
+      treeComments2347.push(comment);
+      return json({ ok: true, comment }, 201);
+    }
     if (u.pathname === '/api/account') {
       return signedIn ? json({ ok: true, subject: 'fixture2347' }) : json({ ok: false }, 401);
     }
@@ -1236,7 +1251,7 @@ async function boot2347(browser, width, height, { theme = 'night', signedIn = tr
     return json({ ok: true, items: [], shares: [] });
   });
   const page = await ctx.newPage();
-  return { server, ctx, page, base, calls, state: () => ({ hearted, hearts }) };
+  return { server, ctx, page, base, calls, state: () => ({ hearted, hearts, treeCommentCount: treeComments2347.length, momentCommentCount: momentComments2347.length }) };
 }
 
 async function openVisit2347(page, base, view = 'book') {
@@ -1388,6 +1403,60 @@ test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 �
           await new Promise(ok => h.server.close(ok));
         }
       }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+
+// 방문 댓글은 트리 번호가 아니라 공유 번호로 가야 하고, 쓴 뒤 칩 수가 바로 오른다(트리 안내 줄·순간 상세 줄 둘 다).
+test('#2347 방문 댓글은 공유 번호로 가고 쓴 뒤 칩 수가 바로 오른다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // 트리 댓글: 안내 줄 댓글 칩에서 미리보기를 열고 남긴다.
+    const h = await boot2347(browser, 390, 844, { theme: 'night', signedIn: true });
+    try {
+      await openVisit2347(h.page, h.base, 'book');
+      const chipText = () => h.page.evaluate(() => document.querySelector('#lt-visitor-social')?.textContent.trim() || '');
+      assert.equal(await chipText(), '💬 댓글', '처음에는 댓글 수가 없다');
+      await h.page.click('#lt-visitor-social');
+      await h.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      await h.page.fill('.community-preview-comments .community-comment-form textarea', '방문 댓글 하나');
+      await h.page.click('.community-preview-comments .community-comment-form button[type="submit"]');
+      await h.page.waitForFunction(() => (document.querySelector('.community-preview-comments')?.innerText || '').includes('방문 댓글 하나'), null, { timeout: 20000 });
+      assert.equal(h.state().treeCommentCount, 1, '모의 서버에 트리 댓글이 쌓였다');
+      assert.ok(h.calls.some(c => c.method === 'POST' && c.path === '/api/community/shares/' + SHARE2347 + '/comments'), `공유 번호로 보낸다 ${JSON.stringify(h.calls)}`);
+      assert.ok(!h.calls.some(c => c.method === 'POST' && c.path.includes('/shares/t2347/')), `트리 번호로는 보내지 않는다 ${JSON.stringify(h.calls)}`);
+      assert.equal(await chipText(), '💬 댓글 1', '쓴 뒤 안내 줄 칩 수가 바로 오른다');
+      console.log('#2347 visit tree comment', 'PASSED', JSON.stringify({ chip: await chipText(), state: h.state() }));
+    } finally {
+      await h.ctx.close();
+      await new Promise(ok => h.server.close(ok));
+    }
+    // 순간 댓글: 보드 상세 반응 줄 댓글 칩에서 미리보기를 열고 그 순간에 남긴다.
+    const h2 = await boot2347(browser, 390, 844, { theme: 'night', signedIn: true });
+    try {
+      await openVisit2347(h2.page, h2.base, 'board');
+      const frame = h2.page.frame({ url: /track58-pinboard/ });
+      assert.ok(frame, '보드 화면이 열렸다');
+      await frame.waitForSelector('#detail [data-lt-detail-comments]', { timeout: 20000 });
+      assert.equal(await frame.evaluate(() => document.querySelector('#detail [data-lt-detail-comments]')?.textContent.trim()), '💬 댓글', '처음에는 순간 댓글 수가 없다');
+      await frame.click('#detail [data-lt-detail-comments]');
+      await h2.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      await h2.page.waitForSelector('.community-moment-comments-toggle', { timeout: 20000 });
+      await h2.page.click('.community-moment-comments-toggle');
+      await h2.page.fill('.community-moment-comments form textarea', '순간에 남긴 댓글');
+      await h2.page.click('.community-moment-comments form button[type="submit"]');
+      await h2.page.waitForFunction(() => (document.querySelector('.community-moment-comments')?.innerText || '').includes('순간에 남긴 댓글'), null, { timeout: 20000 });
+      assert.ok(h2.calls.some(c => c.method === 'POST' && c.path === '/api/community/shares/' + SHARE2347 + '/moments/m1/comments'), `공유 번호로 보낸다 ${JSON.stringify(h2.calls)}`);
+      await frame.waitForFunction(() => document.querySelector('#detail [data-lt-detail-comments]')?.textContent.trim() === '💬 댓글 1', null, { timeout: 20000 });
+      assert.equal(h2.state().momentCommentCount, 1, '모의 서버에 순간 댓글이 쌓였다');
+      console.log('#2347 visit moment comment', 'PASSED', JSON.stringify({ state: h2.state() }));
+    } finally {
+      await h2.ctx.close();
+      await new Promise(ok => h2.server.close(ok));
     }
   } finally {
     await browser.close();

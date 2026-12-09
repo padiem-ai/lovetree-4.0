@@ -51,6 +51,8 @@
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),
     // #2347: 상세 판의 그 순간 댓글 열기 — 셸이 방문·공개 댓글 창을 그 순간으로 연다.
     momentComments: fromView('lt41-moment-comments', 'shareId, momentId'),
+    // 셸에서 쓴 순간 댓글·반응 수를 상세 판 칩에 알린다(댓글을 쓴 뒤 칩 수가 낡지 않게).
+    momentStats: fromShell('lt41-moment-stats', 'shareId, momentId, comments, hearts?, hearted?'),
     momentsOpened: fromView('lt41-moments-opened', '없음'),
     momentsSaved: fromShell('lt41-moments-saved', 'treeId, momentId'),
     motion: fromShell('lt41-motion', 'paused'),
