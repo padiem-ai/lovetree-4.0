@@ -6,6 +6,8 @@ import { YOUTUBE_VIDEO_ID, youtubeVideoId } from './youtube-oembed.js';
 // - 키는 LT_YOUTUBE_API_KEY 환경 변수에서만 읽고, 헤더로만 보낸다. 키를 로그·오류·반환값에 넣지 않는다.
 // - 호출은 videos.list, playlistItems.list, commentThreads.list 세 가지만 쓴다(search.list는 쓰지 않는다).
 // - 하루 사용 단위 상한을 세고, 영상 정보는 영상 id별로 캐시한다(캐시 적중은 단위를 쓰지 않는다).
+// - 호출할 때마다 종류별 요청·호출·단위·캐시 적중 수만 집계한다(영상 제목·댓글 원문·사용자 정보는 남기지 않는다).
+//   집계 읽기는 usage()가 맡는다 — 관리자 사용량 화면(#2407)이 같은 값을 읽는다.
 // - 키 없음·한도 초과·어떤 실패든 사용 흐름을 막지 않도록 같은 안내("지금은 불러올 수 없어요.")로 끝낸다.
 //   응답 코드는 숨기지 않되 위로 올리는 오류에는 upstream 본문이나 키를 넣지 않는다(details.reason만 둔다).
 
@@ -142,10 +144,26 @@ export function createYoutubeDataClient({
   const cache = new Map();
   let quotaDay = '';
   let quotaUsed = 0;
+  const emptyUsage = () => ({
+    videos: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
+    playlistItems: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
+    commentThreads: { requests: 0, calls: 0, units: 0, cacheHits: 0 }
+  });
+  let dailyUsage = emptyUsage();
 
   function rollQuotaDay() {
     const day = new Date(now()).toISOString().slice(0, 10);
-    if (day !== quotaDay) { quotaDay = day; quotaUsed = 0; }
+    if (day !== quotaDay) { quotaDay = day; quotaUsed = 0; dailyUsage = emptyUsage(); }
+  }
+
+  function recordRequest(kind) {
+    rollQuotaDay();
+    dailyUsage[kind].requests += 1;
+  }
+
+  function recordCall(kind) {
+    dailyUsage[kind].calls += 1;
+    dailyUsage[kind].units += 1;
   }
 
   function readCache(videoId) {
@@ -169,6 +187,7 @@ export function createYoutubeDataClient({
     rollQuotaDay();
     if (quotaUsed >= cap) throw unavailable('quota');
     quotaUsed += 1;
+    recordCall(endpoint);
 
     const query = new URLSearchParams(params);
     const controller = new AbortController();
@@ -196,11 +215,12 @@ export function createYoutubeDataClient({
     if (!Array.isArray(ids)) return [];
     const wanted = [...new Set(ids.map(safeId).filter(Boolean))];
     if (!wanted.length) return [];
+    recordRequest('videos');
     const found = new Map();
     const missing = [];
     for (const videoId of wanted) {
       const hit = readCache(videoId);
-      if (hit) found.set(videoId, { ...hit, cached: true });
+      if (hit) { found.set(videoId, { ...hit, cached: true }); dailyUsage.videos.cacheHits += 1; }
       else missing.push(videoId);
     }
     for (let i = 0; i < missing.length; i += VIDEOS_BATCH) {
@@ -219,6 +239,7 @@ export function createYoutubeDataClient({
   async function playlistItemsPage({ playlistId, pageToken = '' } = {}) {
     const id = youtubePlaylistId(playlistId);
     if (!id) throw new ApiError(400, 'youtube_playlist', '재생목록 주소를 확인해 주세요.');
+    recordRequest('playlistItems');
     const params = { part: 'snippet,contentDetails', playlistId: id, maxResults: '50' };
     const token = String(pageToken ?? '').trim();
     if (token) params.pageToken = token;
@@ -257,6 +278,7 @@ export function createYoutubeDataClient({
   async function commentThreads({ videoId, pageToken = '', maxResults = 100, order = 'relevance' } = {}) {
     const id = safeId(videoId) ?? youtubeVideoId(videoId);
     if (!id) throw new ApiError(400, 'youtube_id', 'YouTube 영상 주소나 11자리 영상 id가 필요해요.');
+    recordRequest('commentThreads');
     const count = Number.isFinite(maxResults) ? Math.min(100, Math.max(1, Math.floor(maxResults))) : 100;
     const params = {
       part: 'snippet',
@@ -284,6 +306,19 @@ export function createYoutubeDataClient({
     quota() {
       rollQuotaDay();
       return { date: quotaDay, used: quotaUsed, cap, remaining: Math.max(0, cap - quotaUsed) };
+    },
+    // 오늘치 집계 읽기(#2407 관리자 사용량 화면용). 사본을 돌려줘 읽는 쪽이 안을 바꿔도 집계가 흔들리지 않는다.
+    usage() {
+      rollQuotaDay();
+      return {
+        date: quotaDay,
+        totalUnits: quotaUsed,
+        kinds: {
+          videos: { ...dailyUsage.videos },
+          playlistItems: { ...dailyUsage.playlistItems },
+          commentThreads: { ...dailyUsage.commentThreads }
+        }
+      };
     },
     size: () => cache.size
   };
