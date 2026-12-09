@@ -1,17 +1,19 @@
 import { ApiError } from './errors.js';
 import { logServerError } from './error-log.js';
 import { parsePrincipal } from './principal.js';
-import { createYoutubeDataClient, youtubePlaylistId } from './youtube-data.js';
+import { youtubePlaylistId } from './youtube-data.js';
 
 // 공개 재생목록 미리보기 — 주소 하나를 받아 담을 수 있는 영상 목록만 돌려준다(#822 1단계).
 // - 읽기는 공통 호출부(server/youtube-data.js)만 거친다: playlistItems로 목록을 받고 videos로
 //   업로드 날짜를 채운다. 키 없음·한도 초과·비공개 목록 같은 실패는 공통 안내로 끝낸다.
 // - 업로드 날짜를 못 받은 영상(지워짐·비공개 등)은 목록에 넣지 않고 missing으로 센다.
 //   날짜가 있어야 순간으로 저장할 수 있다(날짜를 오늘로 지어내지 않는다).
+// - 클라이언트는 만들지 않는다. 서버가 만든 인스턴스 하나를 넘겨받아야 하루 상한과 캐시를 함께 센다(시험은 가짜 클라이언트를 넘긴다).
 const ERROR_HEADERS = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
 
 export function createYoutubePlaylistHandler({ authenticate, productId, client } = {}) {
-  const resolved = client ?? createYoutubeDataClient();
+  if (!client) throw new Error('youtube client가 필요합니다.');
+  const resolved = client;
 
   return async function request(request) {
     try {

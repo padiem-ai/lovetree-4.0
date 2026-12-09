@@ -515,3 +515,35 @@ test('한도 초과가 아닌 403은 잠그지 않고 429는 한도 초과로 �
   assert.equal(throttled.calls.length, 1);
   assert.equal(second.usage().blocked, true);
 });
+
+test('두 미리보기 핸들러가 클라이언트 하나를 나눠 쓰면 사용량과 상한을 함께 본다', async () => {
+  assert.throws(
+    () => createYoutubePlaylistHandler({ authenticate: async () => ({ productId: 'lovetree-test', subjectId: 'bob' }), productId: 'lovetree-test' }),
+    /youtube client가 필요합니다/
+  );
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/playlistItems': () => jsonResponse({ pageInfo: { totalResults: 1 }, items: [playlistItem(VID1, '첫 영상', 0)] }),
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const shared = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 3 });
+  const first = playlistHandler(shared);
+  const second = playlistHandler(shared);
+  const address = `https://www.youtube.com/playlist?list=${PLAYLIST}`;
+
+  assert.equal((await first(playlistRequest(address))).status, 200);
+  assert.equal(shared.usage().totalUnits, 2);
+  assert.equal(shared.usage().kinds.playlistItems.units, 1);
+  assert.equal(shared.usage().kinds.videos.units, 1);
+
+  assert.equal((await second(playlistRequest(address))).status, 200);
+  assert.equal(shared.usage().totalUnits, 3);
+  assert.equal(shared.usage().kinds.playlistItems.units, 2);
+  assert.equal(shared.usage().kinds.videos.cacheHits, 1);
+  assert.equal(calls.length, 3);
+
+  const blocked = await second(playlistRequest(address));
+  assert.equal(blocked.status, 503);
+  assert.equal(blocked.body.error.message, YOUTUBE_UNAVAILABLE_MESSAGE);
+  assert.equal(shared.usage().totalUnits, 3);
+  assert.equal(calls.length, 3);
+});
