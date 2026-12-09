@@ -7,6 +7,7 @@ import {
   YOUTUBE_UNAVAILABLE_MESSAGE
 } from '../server/youtube-data.js';
 import { ApiError } from '../server/errors.js';
+import { createYoutubePlaylistHandler } from '../server/youtube-playlist.js';
 
 const FAKE_KEY = 'fake-test-key-do-not-print';
 process.env.LT_YOUTUBE_API_KEY = FAKE_KEY;
@@ -275,4 +276,77 @@ test('실제로 부르는 경로는 세 가지뿐이다', async () => {
   const paths = new Set(calls.map((call) => new URL(call.url).pathname));
   assert.deepEqual([...paths].sort(), ['/youtube/v3/commentThreads', '/youtube/v3/playlistItems', '/youtube/v3/videos']);
   for (const call of calls) assert.ok(!call.url.includes(FAKE_KEY));
+});
+
+// ---- 재생목록 미리보기 핸들러(#822 1단계) — 클라이언트는 가짜로만 세운다 ----
+
+function playlistHandler(client, authenticate) {
+  return createYoutubePlaylistHandler({
+    productId: 'lovetree-test',
+    client,
+    authenticate: authenticate ?? (async () => ({ productId: 'lovetree-test', subjectId: 'bob' }))
+  });
+}
+
+const playlistRequest = (url) => ({ path: '/api/youtube/playlist', method: 'GET', query: new URLSearchParams({ url }) });
+
+test('미리보기는 목록과 영상 정보를 합치고, 날짜 없는 영상은 missing으로 센다', async () => {
+  const seen = [];
+  const client = {
+    async playlistItems({ playlistId }) {
+      seen.push(['playlistItems', playlistId]);
+      return {
+        items: [
+          { videoId: VID1, title: '목록의 제목', thumbnailUrl: 'https://i.ytimg.com/vi/x/list.jpg', position: 0 },
+          { videoId: VID2, title: '둘째', thumbnailUrl: '', position: 1 },
+          { videoId: VID3, title: '셋째', thumbnailUrl: '', position: 2 }
+        ],
+        skipped: 2,
+        totalResults: 5,
+        truncated: false
+      };
+    },
+    async videos(ids) {
+      seen.push(['videos', ids]);
+      return [
+        { videoId: VID1, title: '영상 제목', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/x/hq.jpg', uploadDate: '2024-03-05' },
+        { videoId: VID2, title: '날짜 없음', channelTitle: '', thumbnailUrl: '', uploadDate: '' }
+      ];
+    }
+  };
+  const answer = await playlistHandler(client)(playlistRequest(`https://www.youtube.com/playlist?list=${PLAYLIST}`));
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body.playlistId, PLAYLIST);
+  assert.equal(answer.body.totalResults, 5);
+  assert.equal(answer.body.skipped, 2);
+  assert.equal(answer.body.missing, 2);
+  assert.deepEqual(answer.body.items, [{
+    videoId: VID1,
+    title: '영상 제목',
+    channelTitle: '채널',
+    thumbnailUrl: 'https://i.ytimg.com/vi/x/hq.jpg',
+    uploadDate: '2024-03-05'
+  }]);
+  assert.deepEqual(seen, [['playlistItems', PLAYLIST], ['videos', [VID1, VID2, VID3]]]);
+});
+
+test('미리보기는 잘못된 주소면 부르지 않고, 공통 실패는 같은 안내로 전한다', async () => {
+  let calls = 0;
+  const client = {
+    async playlistItems() { calls += 1; throw new ApiError(503, 'youtube_unavailable', YOUTUBE_UNAVAILABLE_MESSAGE, { reason: 'quota' }); },
+    async videos() { calls += 1; return []; }
+  };
+  const bad = await playlistHandler(client)(playlistRequest(`https://www.youtube.com/watch?v=${VID1}`));
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'youtube_playlist');
+  assert.equal(calls, 0);
+
+  const limited = await playlistHandler(client)(playlistRequest(`https://www.youtube.com/playlist?list=${PLAYLIST}`));
+  assert.equal(limited.status, 503);
+  assert.deepEqual(limited.body, { error: { code: 'youtube_unavailable', message: YOUTUBE_UNAVAILABLE_MESSAGE } });
+  assert.equal(calls, 1);
+
+  const loggedOut = await playlistHandler(client, async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); })(playlistRequest(`https://www.youtube.com/playlist?list=${PLAYLIST}`));
+  assert.equal(loggedOut.status, 401);
+  assert.equal(calls, 1);
 });

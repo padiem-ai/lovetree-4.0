@@ -78,7 +78,7 @@ export function projectPublicMoment(moment, momentIds) {
     ? [...new Set(moment.keywords.filter(value => typeof value === 'string' && value.length > 0 && value.length <= 24 && !/[\u0000-\u001f]/.test(value)))].slice(0, 20)
     : [];
   if (keywords.length) out.keywords = keywords;
-  if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup') out.importedFrom = moment.importedFrom;
+  if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup' || moment?.importedFrom === 'playlist') out.importedFrom = moment.importedFrom;
   return out;
 }
 

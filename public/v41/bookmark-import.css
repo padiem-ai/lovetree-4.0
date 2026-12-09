@@ -15,6 +15,7 @@
 .bmi-paste-box{display:grid;gap:8px;margin-top:16px}
 .bmi-paste-label{font-size:14px;font-weight:600;color:var(--lt-pearl)}
 .bmi-paste{display:block;width:100%;box-sizing:border-box;min-height:96px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--lt-pearl) 26%,transparent);border-radius:12px;background:color-mix(in srgb,var(--lt-pearl) 4%,transparent);color:var(--lt-pearl);font-size:15px;line-height:1.4}
+.bmi .bmi-url{min-height:48px}
 .bmi-paste::placeholder{color:var(--lt-muted)}
 .bmi-paste-hint{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
 .bmi-paste-read{justify-self:start;min-height:44px;padding:0 18px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:14px;font-weight:600;cursor:pointer}
