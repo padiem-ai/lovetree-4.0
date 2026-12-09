@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
+import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
+import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
@@ -371,5 +373,215 @@ test('#823 실패 기록은 코드와 칸 이름만 남긴다(제목·키 없음
 // #823: AI를 부르지 않는 링크 안내 문구.
 test('#823 지원하지 않는 링크 안내 문구가 정해져 있다', () => {
   assert.equal(SCOUT_UNSUPPORTED_LINK_NOTICE, '이 링크는 AI 초안을 지원하지 않아요. 직접 채워 주세요.');
+});
+
+// #2369 1단계: 가짜 창구 답을 영상별 자동 태그 저장 모양({key,type,label})으로만 남긴다.
+test('#2369 창구 답은 해시 key 모양으로만 저장되고 계약 밖은 버려진다', async () => {
+  const candidates = [
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
+    { key: '노래:Magnetic', type: '노래', label: 'Magnetic' }
+  ];
+  const { wire } = toB14TagCandidates(candidates);
+  const fake = createFakeScoutDraftFetch({ mode: 'b14' });
+  const res = await fake('https://draft.example/', { body: JSON.stringify({ tag_candidates: wire }) });
+  assert.equal(res.ok, true, '해시 key 후보는 계약 검사를 통과한다');
+  const data = await res.json();
+  const stored = sanitizeVideoAutoTags(data.tags.map(key => wire.find(w => w.key === key)));
+  assert.deepEqual(stored, wire.slice(0, 2).map(w => ({ key: w.key, type: w.type, label: w.label })));
+  for (const item of stored) assert.match(item.key, /^(singer|song|stage):h[0-9a-f]{10}$/);
+  const mixed = sanitizeVideoAutoTags([
+    wire[0],
+    { key: '노래:Super Shy', type: '노래', label: 'Super Shy' },
+    { key: wire[1].key, type: 'singer', label: '타입이 어긋남' },
+    { ...wire[1], extra: '칸' },
+    wire[0],
+    { key: wire[1].key, type: wire[1].type, label: '가'.repeat(201) }
+  ]);
+  assert.deepEqual(mixed, [wire[0]], '한글 key·타입 불일치·추가 칸·중복·긴 label은 버려진다');
+  assert.equal(VIDEO_AUTO_TAG_RETRY_MS, 60000, '실패 뒤 재시도는 1분 뒤다');
+});
+
+// #2369 (가): 밤 일괄 처리 — 가짜 저장소와 가짜 창구로 흐름만 확인한다(운영 DB·실제 창구 없음).
+function fakeAutoTagRepo(seed = []) {
+  const version = 'tags-1';
+  const rows = new Map(seed.map((row) => [row.videoId, {
+    tags: [], status: 'pending', attempts: 0, catalogVersion: version, nextAttemptAt: null,
+    checkedAt: null, updatedAt: null, ...row
+  }]));
+  return {
+    rows,
+    async ensurePending(videoId, { catalogVersion = version, now = new Date() } = {}) {
+      let row = rows.get(videoId);
+      if (!row) {
+        row = { videoId, tags: [], status: 'pending', attempts: 0, catalogVersion, nextAttemptAt: null, checkedAt: null, updatedAt: now.toISOString() };
+        rows.set(videoId, row);
+        return { ...row };
+      }
+      if (row.catalogVersion !== catalogVersion) {
+        row = { ...row, status: 'pending', tags: [], attempts: 0, catalogVersion, nextAttemptAt: null, updatedAt: now.toISOString() };
+        rows.set(videoId, row);
+      }
+      return { ...row };
+    },
+    async listDue({ now = new Date(), limit = 1, catalogVersion = version } = {}) {
+      const at = new Date(now).getTime();
+      return [...rows.values()]
+        .filter((row) => row.catalogVersion !== catalogVersion
+          || row.status === 'pending'
+          || (row.status === 'unavailable' && row.attempts <= 3 && row.nextAttemptAt && new Date(row.nextAttemptAt).getTime() <= at))
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    },
+    async saveResult({ videoId, tags, catalogVersion = version, now = new Date() } = {}) {
+      const row = { ...(rows.get(videoId) || {}), videoId, tags, status: 'done', catalogVersion, nextAttemptAt: null, checkedAt: now.toISOString(), updatedAt: now.toISOString() };
+      rows.set(videoId, row);
+      return { ...row };
+    },
+    async recordFailure({ videoId, catalogVersion = version, now = new Date(), retryAfterMs = VIDEO_AUTO_TAG_RETRY_MS } = {}) {
+      const prev = rows.get(videoId) || { attempts: 0 };
+      const row = {
+        ...prev, videoId, status: 'unavailable', attempts: (prev.attempts || 0) + 1, catalogVersion,
+        nextAttemptAt: new Date(new Date(now).getTime() + retryAfterMs).toISOString(), updatedAt: new Date(now).toISOString()
+      };
+      rows.set(videoId, row);
+      return { ...row };
+    }
+  };
+}
+
+test('#2369 밤 배치: 문서에서는 영상 id만 뽑고 상한·원제목만 보낸다', async () => {
+  const doc = {
+    trees: [{
+      id: 'tree-secret-name',
+      title: '비밀 트리 이름',
+      moments: [
+        { id: 'm1', url: 'https://youtu.be/vidA0000001', title: '내가 고친 제목', note: '비밀 글' },
+        { id: 'm2', url: 'https://www.youtube.com/watch?v=vidB0000002', title: '다른 고친 제목' },
+        { id: 'm3', url: 'https://example.com/not-video' }
+      ]
+    }]
+  };
+  const ids = collectVideoIdsFromDoc(doc);
+  assert.deepEqual([...ids].sort(), ['vidA0000001', 'vidB0000002']);
+  assert.ok(!JSON.stringify([...ids]).includes('비밀'), '문서에서 제목·글·트리 이름은 뽑지 않는다');
+
+  const titles = {
+    vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' },
+    vidB0000002: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널B' },
+    vidC0000003: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널C' }
+  };
+  const sentBodies = [];
+  const b14 = createFakeScoutDraftFetch({ mode: 'b14' });
+  const fetchImpl = async (url, init) => {
+    sentBodies.push(JSON.parse(init.body));
+    return b14(url, init);
+  };
+  const repo = fakeAutoTagRepo();
+  const now = new Date('2026-12-09T02:30:00.000Z');
+  const result = await runVideoAutoTagsBatch({
+    enabled: true,
+    videoIds: ['vidA0000001', 'vidB0000002', 'vidC0000003'],
+    repo, draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
+    youtubeVideos: async (idsArg) => idsArg.map((id) => ({ videoId: id, ...titles[id] })),
+    nightlyMax: 2, now: () => now
+  });
+  assert.equal(result.disabled, false);
+  assert.equal(result.enqueued, 3);
+  assert.equal(result.asked, 2, '하룻밤 상한 2개에서 멈춘다');
+  assert.equal(result.saved, 2);
+  assert.equal(sentBodies.length, 2);
+  for (const body of sentBodies) {
+    assert.equal(body.video.title, titles[body.video.id].title, 'AI에는 videos.list 원제목만 간다');
+    assert.equal(body.video.channel, titles[body.video.id].channelTitle);
+    const wireJson = JSON.stringify(body);
+    assert.ok(!wireJson.includes('비밀 트리 이름'), '트리 이름은 보내지 않는다');
+    assert.ok(!wireJson.includes('내가 고친 제목'), '회원이 고친 제목은 보내지 않는다');
+    assert.ok(!wireJson.includes('subject'), '회원 id는 보내지 않는다');
+  }
+  assert.equal(repo.rows.get('vidC0000003').status, 'pending', '상한에 걸린 셋째 영상은 묻지 않았다');
+  assert.ok(repo.rows.get('vidA0000001').tags.every((t) => /^(singer|song|stage):h[0-9a-f]{10}$/.test(t.key)));
+});
+
+test('#2369 밤 배치: 스위치가 꺼져 있으면 묻지 않고 attempts가 넘으면 다시 묻지 않는다', async () => {
+  const past = new Date('2026-12-09T00:00:00.000Z').toISOString();
+  const repo = fakeAutoTagRepo([
+    { videoId: 'vidOld00001', status: 'unavailable', attempts: 4, nextAttemptAt: past }
+  ]);
+  let asks = 0;
+  const fetchImpl = async () => { asks += 1; throw new Error('불러서는 안 된다'); };
+  const youtubeVideos = async () => { asks += 1; throw new Error('불러서는 안 된다'); };
+  const off = await runVideoAutoTagsBatch({
+    enabled: false, videoIds: ['vidOld00001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos
+  });
+  assert.equal(off.disabled, true);
+  assert.equal(asks, 0, '스위치가 꺼져 있으면 아무것도 묻지 않는다');
+  const on = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidOld00001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+    now: () => new Date('2026-12-09T02:30:00.000Z')
+  });
+  assert.equal(on.asked, 0, 'attempts가 3을 넘은 행은 다시 묻지 않는다');
+  assert.equal(asks, 0);
+});
+
+test('#2369 밤 배치: 실패하면 1분 뒤로 미루고 원제목이 없으면 묻지 않는다', async () => {
+  const now = new Date('2026-12-09T02:30:00.000Z');
+  const repo = fakeAutoTagRepo();
+  let draftCalls = 0;
+  const fetchImpl = async () => {
+    draftCalls += 1;
+    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
+  };
+  const titles = { vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' } };
+  const result = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidA0000001', 'vidX0000009'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
+    youtubeVideos: async (idsArg) => idsArg.filter((id) => titles[id]).map((id) => ({ videoId: id, ...titles[id] })),
+    nightlyMax: 10, now: () => now
+  });
+  assert.equal(result.failed, 2);
+  assert.equal(result.noTitle, 1, '원제목이 없는 영상은 스카우트에 묻지 않는다');
+  assert.equal(draftCalls, 1);
+  const failedRow = repo.rows.get('vidA0000001');
+  assert.equal(failedRow.status, 'unavailable');
+  assert.equal(failedRow.attempts, 1);
+  assert.equal(failedRow.nextAttemptAt, new Date(+now + VIDEO_AUTO_TAG_RETRY_MS).toISOString(), '실패하면 1분 뒤로 미룬다');
+  assert.equal(parseNightlyMax(undefined), 30);
+  assert.equal(parseNightlyMax('2'), 2);
+  assert.equal(parseNightlyMax('0'), 30);
+  assert.equal(parseNightlyMax('abc'), 30);
+});
+
+// #2369 (가): 가짜 창구로 계속 실패시켜도 네 번째 실패 뒤에는 다섯 번째로 묻지 않는다.
+test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 묻지 않는다', async () => {
+  const repo = fakeAutoTagRepo();
+  let draftCalls = 0;
+  const fetchImpl = async () => {
+    draftCalls += 1;
+    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
+  };
+  const youtubeVideos = async (idsArg) => idsArg.map((id) => ({
+    videoId: id, title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A'
+  }));
+  const base = new Date('2026-12-09T02:30:00.000Z');
+  for (let round = 0; round < 4; round += 1) {
+    const result = await runVideoAutoTagsBatch({
+      enabled: true, videoIds: ['vidA0000001'], repo,
+      draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+      nightlyMax: 10, now: () => new Date(+base + round * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+    });
+    assert.equal(result.asked, 1, round + 1 + '번째 밤에는 묻는다');
+    assert.equal(result.failed, 1);
+  }
+  assert.equal(repo.rows.get('vidA0000001').attempts, 4);
+  assert.equal(draftCalls, 4);
+  const fifth = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidA0000001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+    nightlyMax: 10, now: () => new Date(+base + 10 * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+  });
+  assert.equal(fifth.asked, 0, 'attempts가 3을 넘으면 다섯 번째로 묻지 않는다');
+  assert.equal(draftCalls, 4, '가짜 창구를 더 부르지 않는다');
 });
 

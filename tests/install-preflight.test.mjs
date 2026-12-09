@@ -103,3 +103,18 @@ test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 �
   assert.match(toolResult.stdout, /LOVETREE_IMPORT_PREFLIGHT=PASS/);
 
 });
+
+// #2369: 밤 일괄 처리 타이머(02:30)와 서비스(flock), install.sh 설치 줄이 함께 있다.
+test('#2369 밤 자동 태그 타이머와 서비스, 설치 줄이 있다', async () => {
+  const script = await readFile(installShPath, 'utf8');
+  assert.match(script, /auto_tags_unit=lovetree-video-auto-tags\.service/);
+  assert.match(script, /auto_tags_timer=lovetree-video-auto-tags\.timer/);
+  assert.match(script, /install -m 0644 "\$here\/\$auto_tags_unit" "\/etc\/systemd\/system\/\$auto_tags_unit"/);
+  assert.match(script, /install -m 0644 "\$here\/\$auto_tags_timer" "\/etc\/systemd\/system\/\$auto_tags_timer"/);
+  const timer = await readFile(new URL('../deploy/host-com2/lovetree-api/lovetree-video-auto-tags.timer', import.meta.url), 'utf8');
+  assert.match(timer, /OnCalendar=\*-\*-\* 02:30:00/);
+  assert.match(timer, /Unit=lovetree-video-auto-tags\.service/);
+  const service = await readFile(new URL('../deploy/host-com2/lovetree-api/lovetree-video-auto-tags.service', import.meta.url), 'utf8');
+  assert.match(service, /ExecStart=\/usr\/bin\/flock -n .*server\/run-video-auto-tags\.js/);
+  assert.match(service, /Type=oneshot/);
+});

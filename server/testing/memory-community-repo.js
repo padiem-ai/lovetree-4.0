@@ -161,6 +161,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setMomentHidden({productId,subjectId,treeId,momentId,hidden,actorSubjectId,reason=null}){
    const k=key(productId,subjectId,treeId,momentId),changed=hidden?!hiddenMoments.has(k):hiddenMoments.has(k);
    if(hidden)hiddenMoments.add(k);else hiddenMoments.delete(k);
+   // #2351 후속: 운영 저장소와 같은 거래에서 공유 행 개수를 다시 맞춘다(후보 자격·합계가 부풀지 않게).
+   if(changed)for(const row of this.shares||[])if(row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&row.status==='active')row.momentCount=Math.max(0,Number(row.momentCount||0)+(hidden?-1:1));
    if(changed)audits.push({productId,targetType:'moment',targetId:momentId,action:hidden?'hide_moment':'restore_moment',actorSubjectId,reason:reason||null});
    return {subjectId,treeId,momentId,hidden,changed};
   },
