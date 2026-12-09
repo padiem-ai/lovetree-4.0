@@ -14,6 +14,8 @@ import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 import { createAccountRepo } from '../server/db/account-postgres.js';
 import { createShareShowPendingRepo } from '../server/db/share-show-pending-postgres.js';
+import { createVideoAutoTagsRepo, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
+import { b14WireKey, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
 
 /**
  * 실제 PostgreSQL에서만 도는 migration 실행 시험.
@@ -1345,6 +1347,79 @@ test('#2382 탈퇴 이메일 해시 마이그레이션과 저장소 — 세 번 
     await pool.query(migration);
   } finally {
     await pool.query('DELETE FROM lovetree_account_delete_email_hashes WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #2369 1단계: 영상별 자동 태그 표 — 재실행 안전, 읽고 쓰기, 실패 뒤 1분 대기, 카탈로그 변경 시 다시 묻기, 되돌리기.
+test('#2369 영상 자동 태그 표와 저장소 — 저장·재시도 대기·카탈로그 변경·되돌리기', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+  const videoA = 'autoA' + suffix;
+  const videoB = 'autoB' + suffix;
+  const repo = createVideoAutoTagsRepo(pool);
+  const now = new Date('2026-12-09T03:00:00.000Z');
+  const wireTags = [
+    { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' },
+    { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magneti' + 'c' }
+  ];
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/video-auto-tags-261209.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/video-auto-tags-261209-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const cols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_video_auto_tags' ORDER BY ordinal_position`);
+    assert.deepEqual(cols.rows.map(r => r.column_name), [
+      'video_id', 'tags', 'status', 'attempts', 'catalog_version', 'next_attempt_at', 'checked_at', 'updated_at'
+    ]);
+    const idx = await pool.query(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='lovetree_video_auto_tags'`);
+    assert.ok(idx.rows.some(r => r.indexdef.includes('(status, next_attempt_at)')), '일괄 처리용 색인이 있다');
+
+    // 대기 행을 만들고, 성공 결과를 창구 모양 그대로 저장한다.
+    const pending = await repo.ensurePending(videoA, { now });
+    assert.equal(pending.status, 'pending');
+    assert.equal(pending.catalogVersion, SCOUT_CATALOG_VERSION);
+    const saved = await repo.saveResult({ videoId: videoA, tags: [...wireTags, { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }], now });
+    assert.equal(saved.status, 'done');
+    assert.deepEqual(saved.tags, wireTags, '계약 밖 모양은 저장하지 않고 창구 모양만 남는다');
+    assert.equal(saved.checkedAt, now.toISOString());
+    assert.deepEqual(await repo.get(videoA), saved);
+    assert.equal(await repo.get('없는영상' + suffix), null);
+    const many = await repo.getMany([videoA, videoB]);
+    assert.equal(many.get(videoA).status, 'done');
+    assert.equal(many.has(videoB), false);
+
+    // 실패하면 1분 뒤까지는 묻지 않고, 시각이 지나면 다시 묻는 목록에 들어간다.
+    const failed = await repo.recordFailure({ videoId: videoB, now });
+    assert.equal(failed.status, 'unavailable');
+    assert.equal(failed.attempts, 1);
+    assert.equal(failed.nextAttemptAt, new Date(+now + VIDEO_AUTO_TAG_RETRY_MS).toISOString());
+    assert.deepEqual((await repo.listDue({ now, limit: 10 })).map(r => r.videoId), []);
+    const dueLater = await repo.listDue({ now: new Date(+now + VIDEO_AUTO_TAG_RETRY_MS), limit: 10 });
+    assert.deepEqual(dueLater.map(r => r.videoId), [videoB]);
+    const failedAgain = await repo.recordFailure({ videoId: videoB, now: new Date(+now + VIDEO_AUTO_TAG_RETRY_MS) });
+    assert.equal(failedAgain.attempts, 2);
+
+    // 카탈로그가 바뀌면 끝난 행도 다시 묻는 목록에 들어가고, 대기 행으로 되돌아간다.
+    assert.deepEqual((await repo.listDue({ now, limit: 10, catalogVersion: 'tags-2' })).map(r => r.videoId).sort(), [videoA, videoB].sort());
+    const reset = await repo.ensurePending(videoA, { catalogVersion: 'tags-2', now: new Date(+now + 1000) });
+    assert.equal(reset.status, 'pending');
+    assert.equal(reset.catalogVersion, 'tags-2');
+    assert.deepEqual(reset.tags, []);
+
+    // 되돌리면 표가 사라지고, 다시 적용하면 돌아온다.
+    await pool.query(rollback);
+    const gone = await pool.query(`SELECT to_regclass('public.lovetree_video_auto_tags') AS name`);
+    assert.equal(gone.rows[0].name, null, '되돌리면 표가 없다');
+    await pool.query(migration);
+    const back = await pool.query(`SELECT to_regclass('public.lovetree_video_auto_tags') AS name`);
+    assert.ok(back.rows[0].name, '되돌린 뒤 다시 적용하면 표가 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_video_auto_tags WHERE video_id IN ($1, $2)', [videoA, videoB]).catch(() => {});
     await pool.end();
   }
 });
