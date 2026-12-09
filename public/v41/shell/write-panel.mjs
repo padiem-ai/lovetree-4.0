@@ -178,6 +178,8 @@ export function createWritePanel(deps) {
   }
 
   function open(tab) {
+    // 열 때마다 보이는 화면을 다시 읽는다 — 주소창·키보드 상태가 바뀌어도 창 위끝이 어긋나지 않게.
+    syncViewport();
     const dialog = $('write-panel');
     if (!dialog.open) { openDialog(dialog); deps.onModalShown?.(); }
     show(tab ?? readWriteTab(storage));
