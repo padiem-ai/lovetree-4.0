@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
+import { createScoutDraftHandler, scoutTagCandidateList, siteTagCandidatesFromRows, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
 import { createYoutubeDataClient } from '../server/youtube-data.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
@@ -835,5 +835,67 @@ test('캐시 적중이면 유튜브 단위를 쓰지 않고, 채우지 못하면
     client: { videos: async () => { throw new Error('down'); } }
   });
   assert.equal((await failing(req(body))).body.status, 'unavailable');
+});
+
+// ---- #823: 후보 보강 — tooLong 유령 후보 제외와 사이트 전체 가수·노래 후보 ----
+
+test('#823: 너무 긴 제목 제안은 raw가 없어 후보에 넣지 않는다', () => {
+  const longTitle = '가나다라마바사아자차카타파하거너더러머버서어저처커터퍼허';
+  const list = scoutTagCandidateList({ title: longTitle, channel: '', knownTags: [] });
+  assert.ok(list.every((c) => typeof c.key === 'string' && c.key.length > 0), '빈 key 후보가 없어야 한다');
+  assert.equal(list.length, 0);
+});
+
+test('#823: 사이트 태그는 제목·채널에 이름이 든 가수·노래만 후보가 된다', () => {
+  const rows = [
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
+    { key: '노래:마그네틱', type: '노래', label: '마그네틱' },
+    { key: '가수:다른가수', type: '가수', label: '다른가수' },
+    { key: '무대:뮤직뱅크', type: '무대', label: '뮤직뱅크' },
+    { key: '가수:ILLIT', type: 'singer', label: 'illit' },
+  ];
+  const out = siteTagCandidatesFromRows(rows, 'ILLIT 마그네틱 뮤직비디오', '');
+  assert.deepEqual(out.map((c) => c.key), ['가수:ILLIT', '노래:마그네틱']);
+  const own = [{ key: '가수:ILLIT', type: '가수', label: 'ILLIT' }];
+  assert.deepEqual(siteTagCandidatesFromRows(rows, 'ILLIT 마그네틱', '', own).map((c) => c.key), ['노래:마그네틱']);
+});
+
+test('#823: 회원 후보가 없어도 사이트 태그로 후보가 생겨 창구 답이 원래 태그로 돌아온다', async () => {
+  const sent = [];
+  const upstream = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    const illit = body.tag_candidates.find((c) => c.label === 'ILLIT');
+    return {
+      ok: true, status: 200,
+      async json() {
+        return {
+          title: '', emotions: [], status: 'ok',
+          tags: illit ? [{ key: illit.key, type: illit.type, label: 'ILLIT' }] : [],
+          new_tag_suggestions: [],
+        };
+      },
+    };
+  };
+  const h = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: upstream,
+    siteTagsProvider: async () => [
+      { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
+      { key: '노래:마그네틱', type: '노래', label: '마그네틱' },
+    ],
+  });
+  const res = await h(req({ video: { id: 'abcdefghijk', title: 'ILLIT 마그네틱 뮤직비디오', channel: '채널' }, known_tags: [] }));
+  assert.equal(res.body.status, 'ok');
+  assert.ok(sent[0].tag_candidates.some((c) => c.label === 'ILLIT' && /^singer:h[0-9a-f]{10}$/.test(c.key)), '사이트 가수가 해시 key 후보로 간다');
+  assert.ok(res.body.tags.includes('가수:ILLIT'), JSON.stringify(res.body.tags));
+
+  // 사이트 태그를 못 불러와도 회원 후보 흐름은 막히지 않는다.
+  const broken = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: upstream,
+    siteTagsProvider: async () => { throw new Error('down'); },
+  });
+  assert.equal((await broken(req({ video: { id: 'abcdefghijk', title: '제목만 있는 영상', channel: '' }, known_tags: [] }))).status, 200);
 });
 

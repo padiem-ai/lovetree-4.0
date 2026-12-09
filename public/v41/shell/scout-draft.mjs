@@ -11,6 +11,7 @@ function shortenedTitle(value) {
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
 import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
+import {t} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
 
 export function createScoutDraft(deps){
@@ -181,6 +182,8 @@ export function createScoutDraft(deps){
       }));
     }
     if(newWrap&&newEl){
+      const newLabel=$('scout-new-tags-label');
+      if(newLabel) newLabel.textContent=t('scout.newTags');
       const list=answer.new_tag_suggestions||[];
       newWrap.hidden=!list.length;
       newEl.replaceChildren(...list.map(tag=>{
