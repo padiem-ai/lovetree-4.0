@@ -10,6 +10,8 @@ import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-dra
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
 import { projectPublicMoment } from '../server/public-projection.js';
+import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
+import { fakeDocument, fakeEl } from './helpers/fake-dom.mjs';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -583,5 +585,85 @@ test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 �
   });
   assert.equal(fifth.asked, 0, 'attempts가 3을 넘으면 다섯 번째로 묻지 않는다');
   assert.equal(draftCalls, 4, '가짜 창구를 더 부르지 않는다');
+});
+
+// ---- 화면이 초안·상담 요청에 넣는 채널 (가짜 창구로 본문만 본다) ----
+
+function scoutShellHarness(authorName) {
+  const doc = fakeDocument();
+  const els = new Map();
+  const make = (id) => {
+    const el = fakeEl({
+      id, value: '', children: [],
+      append(...kids) { for (const kid of kids) { if (kid && typeof kid === 'object') kid.parentNode = el; el.children.push(kid); } },
+      replaceChildren(...kids) { el.children = []; el.append(...kids); },
+      scrollIntoView() {}
+    });
+    els.set(id, el);
+    return el;
+  };
+  for (const id of [
+    'scout-url', 'scout-title-input', 'scout-tags', 'scout-start', 'scout-end', 'scout-emotion', 'scout-date',
+    'scout-tree', 'scout-connect', 'scout-connection-mode', 'scout-note', 'scout-error', 'scout-duplicate',
+    'scout-first-line', 'assist-box', 'assist-open', 'assist-chat', 'assist-messages', 'assist-waiting',
+    'assist-cancel', 'assist-notice', 'assist-input', 'assist-send', 'assist-apply',
+    'scout-form', 'scout-cancel', 'scout-ai-cancel', 'scout-panel', 'scout-ai-row', 'scout-ai-status',
+    'scout-ai-tags', 'scout-ai-emotions', 'scout-new-tags-wrap', 'scout-new-tags', 'scout-ai-notice',
+    'scout-ai-waiting', 'scout-ai-elapsed', 'scout-title-error', 'scout-connection-mode-row', 'write-panel'
+  ]) make(id);
+  const bodies = { draft: null, assist: null };
+  const fetchImpl = async (url, init) => {
+    const u = String(url);
+    if (u.includes('/api/youtube/oembed')) {
+      return { ok: true, json: async () => ({ title: '영상 제목', authorName, thumbnailUrl: '' }) };
+    }
+    if (u.includes('/api/scout/draft')) {
+      bodies.draft = JSON.parse(init.body);
+      return { ok: true, json: async () => ({ status: 'ok', title: '', tags: [], new_tag_suggestions: [], emotions: [] }) };
+    }
+    if (u.endsWith('/api/ai-assist') && init?.body) {
+      bodies.assist = JSON.parse(init.body);
+      return { ok: false, json: async () => ({}) };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  const describe = (url) => (String(url).includes('youtube.com/watch')
+    ? { kind: 'youtube', openUrl: url, videoId: 'abcdefghijk', label: 'YouTube', loadUrl: '' }
+    : { kind: 'none', openUrl: '' });
+  const api = createScoutDraft({
+    $: (id) => els.get(id) || null,
+    document: doc,
+    describe,
+    fetchImpl,
+    listTrees: () => [],
+    getMember: () => ({ snapshot: () => ({ writable: true }) }),
+    getSource: () => 'server',
+    notify: () => {},
+    panel: () => { els.get('scout-panel').open = true; },
+    requestClose: () => {}
+  });
+  return { api, els, bodies };
+}
+
+async function waitForBody(getBody) {
+  for (let i = 0; i < 300 && !getBody(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+test('스카우트 초안·상담 요청에 가져온 채널이 들어가고 없으면 빈 문자열이다', async () => {
+  const withChannel = scoutShellHarness('테스트 채널');
+  assert.equal(withChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  await waitForBody(() => withChannel.bodies.draft);
+  assert.equal(withChannel.bodies.draft?.video?.channel, '테스트 채널');
+  assert.equal(withChannel.bodies.draft?.video?.title, '영상 제목');
+
+  withChannel.els.get('assist-input').value = '이 영상 어때요?';
+  withChannel.els.get('assist-send').dispatch('click', {});
+  await waitForBody(() => withChannel.bodies.assist);
+  assert.equal(withChannel.bodies.assist?.video?.channel, '테스트 채널');
+
+  const noChannel = scoutShellHarness('');
+  assert.equal(noChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  await waitForBody(() => noChannel.bodies.draft);
+  assert.equal(noChannel.bodies.draft?.video?.channel, '');
 });
 
