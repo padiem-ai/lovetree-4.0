@@ -13,9 +13,10 @@ export function handlerForPath(path) {
  if (p === '/api/feedback' || p === '/api/ops-feedback/ingest' || p.startsWith('/api/admin/feedback') || p.startsWith('/api/admin/journals') || p === '/api/board' || p.startsWith('/api/board/') || p.startsWith('/api/admin/persona/')) return 'feedback';
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
-  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates') return 'youtube';
+  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist') return 'youtube';
   if (p === '/api/tiktok/oembed') return 'tiktok';
   if (p === '/api/scout/draft') return 'scout';
+  if (p === '/api/video-auto-tags') return 'videoAutoTags';
   if (p === '/api/ai-assist' || p === '/api/ai-assist/status') return 'assist';
  return 'storage';
 }

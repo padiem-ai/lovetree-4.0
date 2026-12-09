@@ -453,8 +453,9 @@ export function momentInputFor(video, videoTitle = '') {
  * - 날짜순으로 담고, 방금 담은 순간 다음에 이어 붙인다(쉬운 추가를 하나씩 한 것과 같은 한 줄).
  * - 새 트리는 첫 영상으로 만들고(apply('new')), 나머지는 그 트리에 잇는다. 하나가 실패해도 멈추지 않고 실패 목록에 적는다.
  * - titleFor(video)는 영상 제목(없으면 '')을 돌려준다. onProgress({ done, total, video })는 하나 담기 전후에 불린다.
+ * - momentInput(video, videoTitle)로 저장 입력을 만든다(기본값은 북마크 입력; 재생목록은 playlist-import.mjs가 맡는다).
  */
-export async function saveBookmarkVideos({ videos, target = {}, apply, titleFor = async () => '', onProgress = () => {}, pause = () => Promise.resolve() } = {}) {
+export async function saveBookmarkVideos({ videos, target = {}, apply, titleFor = async () => '', momentInput = momentInputFor, onProgress = () => {}, pause = () => Promise.resolve() } = {}) {
   const ordered = importOrder(videos);
   let treeId = target.treeId || '';
   let parentId = treeId ? (target.afterMomentId || '') : '';
@@ -466,7 +467,7 @@ export async function saveBookmarkVideos({ videos, target = {}, apply, titleFor 
     await pause();
     let videoTitle = '';
     try { videoTitle = String((await titleFor(video)) || ''); } catch { videoTitle = ''; }
-    const input = momentInputFor(video, videoTitle);
+    const input = momentInput(video, videoTitle);
     try {
       const result = treeId
         ? apply('add', input, { treeId, momentId: parentId }, MODEL_ONLY)

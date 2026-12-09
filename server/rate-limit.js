@@ -22,6 +22,11 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   shareCreate: Object.freeze({
     account: Object.freeze([{limit:5,windowMs:10_000},{limit:10,windowMs:60_000}]),
     ip: Object.freeze([{limit:10,windowMs:10_000},{limit:40,windowMs:60_000}])
+  }),
+  // #2369: 영상별 자동 태그 읽기 — 화면 열기당 한 번이 정상 사용이다.
+  videoAutoTagsRead: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}]),
+    ip: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
   })
 });
 
