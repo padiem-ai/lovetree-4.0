@@ -6,10 +6,12 @@ import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
+import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-auto-tags-read.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
+import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
-import { projectPublicMoment } from '../server/public-projection.js';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl } from './helpers/fake-dom.mjs';
 
@@ -665,5 +667,88 @@ test('스카우트 초안·상담 요청에 가져온 채널이 들어가고 없
   assert.equal(noChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
   await waitForBody(() => noChannel.bodies.draft);
   assert.equal(noChannel.bodies.draft?.video?.channel, '');
+});
+
+// #2369 PR1: 자동 태그 읽기 API — 로그인·11자 id·done 행만·빈 표는 빈 목록·제한 10초 10회.
+test('#2369 자동 태그 읽기는 done 행만 돌려주고 형식이 아닌 id는 버린다', async () => {
+  const wire = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const repo = {
+    async getMany(ids) {
+      const out = new Map();
+      if (ids.includes('vidA0000001')) out.set('vidA0000001', { status: 'done', tags: [wire, { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }] });
+      if (ids.includes('vidB0000002')) out.set('vidB0000002', { status: 'pending', tags: [wire] });
+      return out;
+    }
+  };
+  const h = createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo });
+  const r = await h({
+    path: '/api/video-auto-tags', method: 'POST',
+    body: JSON.stringify({ video_ids: ['vidA0000001', 'vidB0000002', '짧음', 'vidA0000001', 42, 'vidA0000001x'] })
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { tags: { vidA0000001: [wire] } }, 'pending 행과 계약 밖 id는 없다');
+  const empty = await createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo: null })({
+    path: '/api/video-auto-tags', method: 'POST', body: JSON.stringify({ video_ids: ['vidA0000001'] })
+  });
+  assert.deepEqual(empty.body, { tags: {} }, '저장소가 없으면 빈 목록이고 오류가 아니다');
+  assert.deepEqual(validVideoIds(['vidA0000001', 'a'.repeat(11), 'vidA0000001']), ['vidA0000001', 'a'.repeat(11)]);
+  assert.equal(validVideoIds(Array.from({ length: 60 }, (_, i) => 'v' + String(i).padStart(10, '0'))).length, 50, '50개에서 자른다');
+  assert.deepEqual(REQUEST_RATE_LIMITS.videoAutoTagsRead.account, [
+    { limit: 10, windowMs: 10_000 }, { limit: 30, windowMs: 60_000 }
+  ]);
+});
+
+test('#2369 자동 태그 읽기 제한: 10초에 10회를 넘으면 429다', async () => {
+  const rateLimiter = createRateLimiter({ now: () => 1700000000000 });
+  const h = createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo: null, rateLimiter });
+  const call = () => h({ path: '/api/video-auto-tags', method: 'POST', body: JSON.stringify({ video_ids: [] }) });
+  for (let i = 0; i < 10; i += 1) assert.equal((await call()).status, 200);
+  const limited = await call();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'rate_limited');
+  assert.ok(Number(limited.headers['retry-after']) >= 1);
+});
+
+// #2369 PR1: 공개 투영 — 자동 태그는 세 칸만 붙고 회원 정보·내부 id는 새지 않는다.
+test('#2369 공개 투영은 자동 태그만 붙이고 회원 정보는 내지 않는다', async () => {
+  const wire = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const secret = {
+    id: 'm1', parentId: null, title: '공개 순간', url: 'https://youtu.be/vidA0000001',
+    keywords: ['가수:ILLIT'], subjectId: 'secret-subject-1', email: 'secret@example.test',
+    scoutDraft: { editedFields: ['tags'], draftStatus: 'partial' }
+  };
+  const out = projectPublicMoment(secret, new Set(['m1']), [
+    wire,
+    { key: 'song:h0000000000', type: 'song', label: '가짜', extra: '버려짐' },
+    { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
+  ]);
+  assert.deepEqual(out.autoTags, [wire]);
+  assert.deepEqual(Object.keys(out.autoTags[0]).sort(), ['key', 'label', 'type']);
+  assert.ok(Object.keys(out).every((key) => PUBLIC_MOMENT_FIELDS.includes(key)), '허용 칸만 나간다: ' + Object.keys(out).join(','));
+  const serialized = JSON.stringify(out);
+  assert.ok(!serialized.includes('secret-subject'), '회원 id가 없다');
+  assert.ok(!serialized.includes('example.test'), '이메일이 없다');
+  assert.ok(!serialized.includes('editedFields'), '초안 기록이 없다');
+  assert.ok(!('autoTags' in projectPublicMoment(secret, new Set(['m1']))), '자동 태그를 넘기지 않으면 칸이 없다');
+
+  const repo = {
+    async getMany() {
+      return new Map([
+        ['vidA0000001', { status: 'done', tags: [wire] }],
+        ['vidB0000002', { status: 'unavailable', tags: [wire] }]
+      ]);
+    }
+  };
+  const tree = {
+    id: 't1', subject: '시험 트리', moments: [
+      secret,
+      { ...secret, id: 'm2', url: 'https://youtu.be/vidB0000002', keywords: [] }
+    ]
+  };
+  const autoTags = await loadAutoTagsForMoments(repo, tree.moments);
+  const projected = projectPublicTree(tree, null, autoTags);
+  assert.deepEqual(projected.moments[0].autoTags, [wire]);
+  assert.equal('autoTags' in projected.moments[1], false, '끝나지 않은 행은 붙지 않는다');
+  assert.deepEqual(cleanPublicAutoTags([{ ...wire, subjectId: 'x' }]), [], '추가 칸이 있는 항목은 버려진다');
 });
 
