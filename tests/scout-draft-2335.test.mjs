@@ -8,14 +8,17 @@ import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/t
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-auto-tags-read.js';
-import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags } from '../public/v41/video-auto-tags.mjs';
+import { fetchVideoAutoTags, cachedVideoAutoTags, clearVideoAutoTagsCache, cleanAutoTags, songTagGroupable, groupableAutoTags } from '../public/v41/video-auto-tags.mjs';
 import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
-import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
+import { scoutDefaultTreeId, getScoutSuggestions, visibleScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl } from './helpers/fake-dom.mjs';
+import { parseQuickUrl } from '../public/v41/quick-add.mjs';
+import { youtubeVideoId } from '../server/youtube-oembed.js';
+import '../public/v41/media-rules.js';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -631,9 +634,12 @@ function scoutShellHarness(authorName) {
     }
     return { ok: false, json: async () => ({}) };
   };
-  const describe = (url) => (String(url).includes('youtube.com/watch')
-    ? { kind: 'youtube', openUrl: url, videoId: 'abcdefghijk', label: 'YouTube', loadUrl: '' }
-    : { kind: 'none', openUrl: '' });
+  // 실제 LTMedia.describe와 같은 계약으로 푼다(media-rules 정본 한 벌).
+  const describe = (url) => {
+    const link = globalThis.LTMediaRules.parseMomentLink(url);
+    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
+    return { ...link, loadUrl: link.loadUrl || '' };
+  };
   const api = createScoutDraft({
     $: (id) => els.get(id) || null,
     document: doc,
@@ -669,6 +675,34 @@ test('스카우트 초안·상담 요청에 가져온 채널이 들어가고 없
   assert.equal(noChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
   await waitForBody(() => noChannel.bodies.draft);
   assert.equal(noChannel.bodies.draft?.video?.channel, '');
+});
+
+// #823 운영 관측: 쇼츠 주소 세 모양도 같은 길로 가고 지원하지 않는 링크 안내가 뜨지 않는다.
+test('#823 쇼츠 주소 세 모양은 스카우트 초안 길로 가고 안내가 뜨지 않는다', async () => {
+  const realDescribe = (url) => {
+    const link = globalThis.LTMediaRules.parseMomentLink(url);
+    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
+    return { ...link, loadUrl: link.loadUrl || '' };
+  };
+  for (const url of [
+    'https://www.youtube.com/shorts/abcdefghijk',
+    'https://m.youtube.com/shorts/abcdefghijk',
+    'https://youtu.be/abcdefghijk'
+  ]) {
+    const parsed = parseQuickUrl(url, realDescribe);
+    assert.equal(parsed.status, 'ok', url);
+    assert.equal(parsed.kind, 'youtube', url);
+    assert.equal(parsed.videoId, 'abcdefghijk', url);
+    assert.equal(youtubeVideoId(url), 'abcdefghijk', url);
+
+    const h = scoutShellHarness('테스트 채널');
+    assert.equal(h.api.open({ url }), true, url);
+    await waitForBody(() => h.bodies.draft);
+    assert.equal(h.bodies.draft?.video?.id, 'abcdefghijk', url);
+    assert.equal(h.bodies.draft?.video?.title, '영상 제목', url);
+    assert.equal(h.bodies.draft?.video?.channel, '테스트 채널', url);
+    assert.equal(h.els.get('scout-ai-notice').hidden, true, url);
+  }
 });
 
 // #2369 PR1: 자동 태그 읽기 API — 로그인·11자 id·done 행만·빈 표는 빈 목록·제한 10초 10회.
@@ -776,6 +810,61 @@ test('#2369 화면 가져오기는 세션 캐시를 쓰고 실패하면 빈 목�
   assert.deepEqual(failed.get('vidC0000003'), [], '실패하면 빈 목록(자동 칩 없음)이다');
   assert.deepEqual(cleanAutoTags([wire, { ...wire, extra: 1 }]), [wire]);
   clearVideoAutoTagsCache();
+});
+
+// #2369 후속: 노래 태그가 같은 노래 묶음 자격을 얻는 조건 — 제목(정규화 뒤)에 곡명이 들어 있을 때만,
+// 장르·일반 단어(POP·K-POP·MV·Live)는 제목에 있어도 묶지 않고, 'POP!'처럼 표기까지 제목에 있는 곡명은 살린다.
+// 저장된 태그는 바꾸지 않는다(읽는 쪽에서 거른다).
+test('#2369 노래 태그는 제목에 들어 있을 때만 같은 노래 묶음 자격이 된다', () => {
+  assert.equal(songTagGroupable('Super Shy', 'NewJeans Super Shy Official MV'), true, '제목에 곡명이 그대로 있다');
+  assert.equal(songTagGroupable('super shy.', '뉴진스 SUPER SHY 무대'), true, '표기 차이(대문자·마침표)는 정규화로 같다');
+  assert.equal(songTagGroupable('Magnetic', 'ILLIT 무대 모음'), false, '제목에 없는 곡명은 묶지 않는다');
+  assert.equal(songTagGroupable('POP', 'K-POP 댄스 메들리 POP'), false, '장르 단어 POP은 제목에 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('K-POP', 'K-POP 무대'), false, '장르 단어 K-POP은 묶지 않는다');
+  assert.equal(songTagGroupable('MV', 'Super Shy MV'), false, '영상 표시 MV는 묶지 않는다');
+  assert.equal(songTagGroupable('Live', '콘서트 Live 실황'), false, '일반 단어 Live는 묶지 않는다');
+  assert.equal(songTagGroupable('Official', 'Official Video'), false, '일반 단어 Official은 묶지 않는다');
+  assert.equal(songTagGroupable('POP!', '방탄소년단 POP! 무대'), true, 'POP!은 제목 표기까지 같으면 실제 곡명으로 산다');
+  assert.equal(songTagGroupable('POP!', 'POP 메들리'), false, 'POP!은 제목에 POP!으로 없으면 묶지 않는다');
+  assert.equal(songTagGroupable('Sup', 'Super Shy 무대'), false, '낱말 일부만 제목에 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('슈퍼', '슈퍼샤이 무대'), false, '한글 낱말 일부만 있어도 묶지 않는다');
+  assert.equal(songTagGroupable('Super Shy', ''), false, '영상 제목이 없으면 자격을 판단할 수 없어 묶지 않는다');
+  assert.equal(songTagGroupable('', 'Super Shy 무대'), false, '빈 곡명은 묶지 않는다');
+});
+
+test('#2369 묶음 걸름은 노래만 제목으로 거르고 가수·무대 태그는 그대로 둔다', () => {
+  const singer = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const song = { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magnetic' };
+  const pop = { key: b14WireKey('song', '노래:POP'), type: 'song', label: 'POP' };
+  const stage = { key: b14WireKey('stage', '무대:인기가요'), type: 'stage', label: '인기가요' };
+  assert.deepEqual(
+    groupableAutoTags([singer, song, pop, stage], 'ILLIT Magnetic 인기가요 무대'),
+    [singer, song, stage],
+    '제목에 있는 Magnetic은 살고 장르 단어 POP은 빠진다'
+  );
+  assert.deepEqual(groupableAutoTags([singer, song], ''), [singer], '제목이 없어도 가수는 남고 노래는 빠진다');
+  assert.deepEqual(groupableAutoTags(null, 'Magnetic'), [], '목록이 없으면 빈 목록이다');
+});
+
+test('#2369 공개 읽기는 자격 없는 노래 태그를 거르고 저장값은 그대로 둔다', async () => {
+  const singer = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const pop = { key: b14WireKey('song', '노래:POP'), type: 'song', label: 'POP' };
+  const song = { key: b14WireKey('song', '노래:Magnetic'), type: 'song', label: 'Magnetic' };
+  const stored = [singer, pop, song];
+  const repo = {
+    async getMany() {
+      return new Map([
+        ['vidA0000001', { status: 'done', tags: stored }]
+      ]);
+    }
+  };
+  const moments = [{
+    id: 'm1', url: 'https://youtu.be/vidA0000001', title: '내가 고친 제목',
+    mediaMetadata: { title: 'ILLIT Magnetic K-POP 무대' }
+  }];
+  const autoTags = await loadAutoTagsForMoments(repo, moments);
+  assert.deepEqual(autoTags.get('vidA0000001'), [singer, song], '영상 제목으로 거르면 POP만 빠진다');
+  assert.deepEqual(stored, [singer, pop, song], '저장된 자동 태그는 바뀌지 않는다');
 });
 
 // ---- 채널이 빈 요청은 서버가 넘겨받은 공용 클라이언트로 채운다(없으면 빈 문자열 그대로) ----
@@ -897,5 +986,13 @@ test('#823: 회원 후보가 없어도 사이트 태그로 후보가 생겨 창�
     siteTagsProvider: async () => { throw new Error('down'); },
   });
   assert.equal((await broken(req({ video: { id: 'abcdefghijk', title: '제목만 있는 영상', channel: '' }, known_tags: [] }))).status, 200);
+});
+
+test('#823: 이미 태그 후보 칸에 있는 태그는 새 태그 제안에서 빠진다', () => {
+  const tagsText = '가수:ILLIT\n노래:마그네틱';
+  assert.deepEqual(visibleScoutSuggestions(['ILLIT', '마그네틱', '새노래'], tagsText), ['새노래']);
+  assert.deepEqual(visibleScoutSuggestions(['가수:ILLIT', 'newJeans'], tagsText), ['newJeans']);
+  assert.deepEqual(visibleScoutSuggestions(['ILLIT', 'illit'], ''), ['ILLIT']);
+  assert.deepEqual(visibleScoutSuggestions([], tagsText), []);
 });
 

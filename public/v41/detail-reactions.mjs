@@ -3,7 +3,7 @@
 // 셸(community-panel)은 부모 창에 같은 이름의 메시지 핸들러가 있어야만 동작한다.
 // 공개 트리(방문·내 공개 트리)일 때만 보이고, 비공개 내 트리에서는 자리도 만들지 않는다.
 import {createCommunityApi} from './community-api.mjs';
-import {MSG} from './frame-messages.mjs';
+import {MSG,isShellMessage} from './frame-messages.mjs';
 import {currentPublicShare,ownPublicShare,ownTreeId} from './same-moment-appeal.mjs';
 
 const MOMENT_ID=/^[A-Za-z0-9_-]{1,80}$/;
@@ -82,6 +82,18 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
   comments.textContent='💬 댓글'+(total?' '+total:'');
   comments.setAttribute('aria-label','이 순간 댓글 '+((total||'0'))+'개 열기');
  };
+ // 셸에서 쓴 댓글·반응 수를 받으면 이 줄의 칩도 같은 수로 다시 그린다(쓴 뒤 칩 수가 낡지 않게).
+ const onStatsMessage=event=>{
+  if(!line.isConnected){win.removeEventListener?.('message',onStatsMessage);return;}
+  if(!isShellMessage(event))return;
+  const data=event.data;
+  if(data.type!==MSG.momentStats||data.shareId!==resolved||data.momentId!==momentId)return;
+  if(Number.isFinite(Number(data.comments)))line.dataset.comments=String(Math.max(0,Number(data.comments)||0));
+  if(Number.isFinite(Number(data.hearts)))line.dataset.hearts=String(Math.max(0,Number(data.hearts)||0));
+  if('hearted' in data)line.dataset.hearted=String(data.hearted===true);
+  paint();
+ };
+ win.addEventListener?.('message',onStatsMessage);
  heart.onclick=async()=>{
   const enabled=heart.getAttribute('aria-pressed')!=='true';
   heart.disabled=true;

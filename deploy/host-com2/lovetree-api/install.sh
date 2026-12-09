@@ -88,6 +88,10 @@ install -m 0644 "$source_root/public/v41/i18n/core.js" "$app/public/v41/i18n/cor
 install -m 0644 "$source_root/public/v41/i18n/ko.mjs" "$app/public/v41/i18n/ko.mjs"
 install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.mjs"
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
+# 서버 공개 읽기가 같은 노래 묶음 자격 판정에 쓰는 모듈(video-auto-tags.mjs, tags.mjs를 읽는다). 이전 소스로 되돌릴 때는 없다.
+if [[ -f "$source_root/public/v41/video-auto-tags.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/video-auto-tags.mjs" "$app/public/v41/video-auto-tags.mjs"
+fi
 install -m 0644 "$source_root/public/v41/theme-registry.js" "$app/public/v41/theme-registry.js"
 if [[ -f "$source_root/public/v41/public-thumbnail.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/public-thumbnail.mjs" "$app/public/v41/public-thumbnail.mjs"

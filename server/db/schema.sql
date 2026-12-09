@@ -86,6 +86,32 @@ CREATE TABLE IF NOT EXISTS lovetree_product_role_audit (
 CREATE INDEX IF NOT EXISTS lovetree_product_role_audit_retention_idx
   ON lovetree_product_role_audit (changed_at, id);
 
+-- 회원 등급(member-tiers-261209.sql과 같은 모양). 표에 없는 계정은 free로 본다.
+CREATE TABLE IF NOT EXISTS lovetree_product_tiers (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  tier text NOT NULL CHECK (tier IN ('beta', 'plus', 'pro', 'max')),
+  granted_by text,
+  expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id)
+);
+
+CREATE TABLE IF NOT EXISTS lovetree_product_tier_audit (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  action text NOT NULL CHECK (action IN ('assign', 'revoke')),
+  previous_tier text,
+  tier text,
+  actor_subject_id text,
+  reason text,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lovetree_product_tier_audit_retention_idx
+  ON lovetree_product_tier_audit (changed_at, id);
+
 -- 4.1 명시적 공유(#120). 개인 문서 자체는 복제하지 않고 소유자 문서의 트리 하나를 가리킨다.
 -- 공개 읽기는 매 요청마다 최신 소유 문서에서 해당 트리만 투영하므로 취소·삭제가 즉시 반영된다.
 CREATE TABLE IF NOT EXISTS lovetree_shares (

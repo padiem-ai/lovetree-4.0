@@ -16,6 +16,8 @@ import {loginPromptText, loginPromptButton} from '../public/v41/shell/login-prom
 import {loginNoticeText, loginNoticeButton} from '../public/v41/shell/login-notice.mjs';
 import {shareCopyFailure} from '../public/v41/share-link.mjs';
 import {maskAccountEmail} from '../public/v41/account-email-format.mjs';
+import {momentLimitMessage} from '../public/v41/tree-open-view.mjs';
+import {workspaceModel} from '../public/v41/workspace-model.mjs';
 
 const core = globalThis.LT41_I18N;
 
@@ -94,6 +96,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(maskAccountEmail('not-an-email'), '가림');
   assert.equal(maskAccountEmail('bob@example.com'), 'b…@example.com');
   assert.equal(maskAccountEmail(''), '');
+  assert.equal(momentLimitMessage(100000), '한 트리에는 100000개의 순간까지 담을 수 있어요.');
+  assert.throws(() => workspaceModel(null), {message: '저장 번호를 확인할 수 없어요.'});
   core.setLang('en');
   assert.equal(accountPresentation({owned: false}).label, 'Log in');
   assert.equal(treePickerText({owned: false}), 'Choose a tree');
@@ -105,6 +109,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(maskAccountEmail('not-an-email'), 'Hidden');
   assert.equal(maskAccountEmail('bob@example.com'), 'b…@example.com');
   assert.equal(maskAccountEmail(''), '');
+  assert.equal(momentLimitMessage(100000), 'A tree can hold up to 100000 moments.');
+  assert.throws(() => workspaceModel(null), {message: "Couldn't check the save number."});
   core.setLang('ko');
 });
 

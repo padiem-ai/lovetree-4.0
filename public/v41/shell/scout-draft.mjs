@@ -9,7 +9,7 @@ function shortenedTitle(value) {
   return text || String(value || '').trim().slice(0, 80);
 }
 import {localDateOnly} from '../local-date.mjs';
-import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
+import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId,visibleScoutSuggestions} from '../scout-draft.mjs';
 import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
 import {t} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
@@ -51,7 +51,14 @@ export function createScoutDraft(deps){
     fields.duplicate.textContent=found?'이 트리에 같은 영상의 겹치는 순간이 이미 있어요. 내용을 확인하고 담아 주세요.':'';
   }
   const connectionId=row=>JSON.stringify([row.treeId,row.momentId]);
+  // 태그 칸 높이는 줄 수에 맞춘다(최소 3줄·최대 6줄). 넘으면 칸 안에서 넘긴다.
+  function fitTagsBox(){
+    const lines=fields.tags.value.split('\n').length;
+    fields.tags.rows=Math.min(6,Math.max(3,lines));
+  }
+
   function paintSuggestions({keepTree=true}={}){
+    fitTagsBox();
     const prior=keepTree&&treeChosenByUser?fields.tree.value:'';
     const previousConnection=fields.connect.value;
     const pinned=connections.find(entry=>connectionId(entry)===previousConnection);
@@ -184,13 +191,18 @@ export function createScoutDraft(deps){
     if(newWrap&&newEl){
       const newLabel=$('scout-new-tags-label');
       if(newLabel) newLabel.textContent=t('scout.newTags');
-      const list=answer.new_tag_suggestions||[];
+      // #823: 이미 태그 후보 칸에 들어 있는 태그는 제안에서 빼고 보여 준다.
+      const list=visibleScoutSuggestions(answer.new_tag_suggestions||[],fields.tags.value);
       newWrap.hidden=!list.length;
       newEl.replaceChildren(...list.map(tag=>{
         const b=doc.createElement('button');b.type='button';b.textContent=tag;
         b.addEventListener('click',()=>{
+          const current=visibleScoutSuggestions([tag],fields.tags.value);
+          if(!current.length)return;
           const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
-          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+          fields.tags.value=[...lines,tag].join('\n');touched.tags=true;b.remove();
+          if(!newEl.children.length)newWrap.hidden=true;
+          paintSuggestions();
         });
         return b;
       }));
@@ -360,7 +372,7 @@ export function createScoutDraft(deps){
     if(proposal.tags?.length&&!touched.tags){
       const joined=proposal.tags.join('\n');
       if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
-        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;flashFilled(fields.tags);fitTagsBox();
       }
     }
     if(typeof proposal.memo==='string'&&proposal.memo&&!assistNoteTouched&&(!fields.note.value.trim()||fields.note.value===assistAutoMemo)){

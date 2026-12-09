@@ -1052,6 +1052,7 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
   });
 });
 
+// 담기 전 확인 창 배경 알파 시험(#2444)과 태그 칸 높이 시험(#2448)은 같은 앵커에 붙어 함께 둔다.
 // 담기 전 확인 창(#scout-panel)은 자체 배경이 없어 dialog 기본값인 유리 토큰(밤 알파 .9·정원 .98)을 쓰므로
 // 배경 알파가 1인지 숫자로 잰다(순간 추가 창의 같은 비침 문제).
 test('#823 후속: 담기 전 확인 창 배경은 뒤 화면을 비치지 않는다(밤 1440·390, 정원 1440)', {skip:skip952||undefined,timeout:240000},async()=>{
@@ -1067,6 +1068,32 @@ test('#823 후속: 담기 전 확인 창 배경은 뒤 화면을 비치지 않�
       assert.deepEqual(errors,[]);
     });
   }
+});
+
+// 태그 칸 높이 시험(#2448, 최신 main에서 병합됨).
+// 태그 칸(#scout-tags, rows=2)이 낮아 세 번째 줄이 반쯤 잘렸다. 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다.
+test('#823 후속: 태그 칸은 줄 수에 맞춰 늘고(최소 3줄·최대 6줄) 넘으면 칸 안에서 넘긴다', {skip:skip952||undefined,timeout:240000},async()=>{
+  await withScoutBrowser({width:390,height:844},async({page,errors})=>{
+    await openScoutForTest(page);
+    const measure=()=>page.evaluate(()=>{
+      const el=document.getElementById('scout-tags');
+      return {rows:el.rows,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight};
+    });
+    const three='가수:BTS\n노래:Dynamite\n무대:뮤직뱅크';
+    await page.locator('#scout-tags').fill(three);
+    let m=await measure();
+    assert.ok(m.scrollHeight<=m.clientHeight+1,`태그 3줄이 칸 안에 다 보인다 (rows ${m.rows}, ${m.scrollHeight}/${m.clientHeight}px)`);
+    const six=[three,'무대:인기가요','노래:Butter','장면:76초'].join('\n');
+    await page.locator('#scout-tags').fill(six);
+    m=await measure();
+    assert.ok(m.scrollHeight<=m.clientHeight+1,`태그 6줄이 칸 안에 다 보인다 (rows ${m.rows}, ${m.scrollHeight}/${m.clientHeight}px)`);
+    await page.locator('#scout-tags').fill(six+'\n장면:80초\n장면:90초');
+    m=await measure();
+    assert.equal(m.rows,6,'태그 8줄이면 칸은 6줄에서 멈춘다');
+    assert.ok(m.scrollHeight>m.clientHeight,'넘긴 줄은 칸 안에서 넘긴다');
+    assert.deepEqual(errors,[]);
+  });
+// 태그 칸 높이 시험 끝.
 });
 
 // #823 후속: 처음 열었을 때 스크롤 없이 트리 칸이 보여야 한다(스크롤 0 기준 상자 조건).
