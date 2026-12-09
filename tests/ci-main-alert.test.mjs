@@ -400,38 +400,36 @@ test('연습은 같은 가지의 수동 실행을 앞선 실행으로 보고, �
 });
 
 // ---- #1925: 묶어 돌려도 순서가 뒤바뀌지 않는다 ----
-// GitHub 동시성 그룹(진행 중인 것을 취소하지 않음)의 동작을 그대로 옮긴 것: 도는 실행 하나 + 기다리는 실행 하나,
-// 새 실행이 오면 기다리던 실행은 취소되고 새 실행이 그 자리에 선다.
+// GitHub 동시성 그룹(PR·main push는 cancel-in-progress)의 동작을 그대로 옮긴 것: 도는 실행 하나,
+// 새 실행이 오면 도는 실행을 취소하고 새 실행이 바로 시작한다 — 가장 최근 main만 끝까지 돈다.
 function batchModel(pushList, minutesOf) {
   const order = [], replaced = [];
-  let running = null, pending = null;
-  const finish = () => {
-    const end = running.start + minutesOf(running.sha);
+  let running = null;
+  const finish = end => {
     order.push({ sha: running.sha, start: running.start, end });
-    running = pending ? { sha: pending.sha, start: end } : null;
-    pending = null;
+    running = null;
   };
   for (const push of [...pushList].sort((a, b) => a.at - b.at)) {
-    while (running && running.start + minutesOf(running.sha) <= push.at) finish();
-    if (!running) running = { sha: push.sha, start: push.at };
-    else { if (pending) replaced.push(pending.sha); pending = push; }
+    if (running && running.start + minutesOf(running.sha) <= push.at) finish(running.start + minutesOf(running.sha));
+    if (running) replaced.push(running.sha);
+    running = { sha: push.sha, start: push.at };
   }
-  while (running) finish();
+  if (running) finish(running.start + minutesOf(running.sha));
   return { order, replaced };
 }
 const E = '$' + '{{';
 const GROUP_LINE = "  group: " + E + " github.event_name == 'push' && 'preview-check-main-push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail') && 'preview-check-main-rehearsal') || format('preview-check-{0}', github.event.pull_request.number || github.run_id) }}";
-const CANCEL_LINE = "  cancel-in-progress: " + E + " github.event_name == 'pull_request' }}";
+const CANCEL_LINE = "  cancel-in-progress: " + E + " github.event_name == 'pull_request' || github.event_name == 'push' }}";
 // 위 두 줄의 식을 그대로 옮긴 계산.
 const groupOf = e => e.event_name === 'push' ? 'preview-check-main-push'
   : (e.event_name === 'workflow_dispatch' && ['run', 'fail'].includes(e.main_alert)) ? 'preview-check-main-rehearsal'
   : 'preview-check-' + (e.pr || e.run_id);
-const cancelsRunning = e => e.event_name === 'pull_request';
+const cancelsRunning = e => e.event_name === 'pull_request' || e.event_name === 'push';
 
 test('main push 실행은 전용 그룹 하나에서 한 번에 하나만 돌고, PR 실행의 그룹은 전과 같다', () => {
   assert.ok(workflow.includes('\nconcurrency:\n' + GROUP_LINE + '\n' + CANCEL_LINE + '\n'), '워크플로 동시성 그룹');
   assert.equal(groupOf({ event_name: 'push', run_id: 1 }), groupOf({ event_name: 'push', run_id: 2 }), 'main push는 실행이 달라도 같은 그룹이다');
-  assert.equal(cancelsRunning({ event_name: 'push' }), false, '도는 main 실행을 취소하지 않는다(기다리는 실행만 가장 새 것으로 바뀐다)');
+  assert.equal(cancelsRunning({ event_name: 'push' }), true, '도는 main 실행도 새 push가 취소한다(가장 최근 main만 끝까지 돈다)');
   assert.equal(groupOf({ event_name: 'pull_request', pr: 7, run_id: 3 }), 'preview-check-7', 'PR 그룹 이름은 전과 같다');
   assert.equal(cancelsRunning({ event_name: 'pull_request' }), true, 'PR은 전처럼 앞 실행을 취소한다');
   assert.notEqual(groupOf({ event_name: 'schedule', run_id: 4 }), groupOf({ event_name: 'schedule', run_id: 5 }), '예약 실행은 서로 무관하다');
@@ -444,8 +442,8 @@ test('main push 실행은 전용 그룹 하나에서 한 번에 하나만 돌고
 test('묶어 돌려도 순서가 뒤바뀌지 않는다 — 겹쳐 돌지 않고, 커밋 순서대로 끝나며, 마지막 커밋은 반드시 돈다', () => {
   const pushList = [0, 3, 5, 9, 31, 33].map((at, i) => ({ sha: 'c' + (i + 1), at }));
   const steady = batchModel(pushList, () => 27);
-  assert.deepEqual(steady.order.map(r => r.sha), ['c1', 'c4', 'c6']);
-  assert.deepEqual(steady.replaced, ['c2', 'c3', 'c5'], '기다리다 바뀐 커밋은 따로 돌지 않는다');
+  assert.deepEqual(steady.order.map(r => r.sha), ['c6']);
+  assert.deepEqual(steady.replaced, ['c1', 'c2', 'c3', 'c4', 'c5'], '새 push가 앞 실행을 취소한다 — 가장 최근 main만 끝까지 돈다');
   // 앞 실행이 길고 뒤 실행이 짧아도 끝나는 순서는 커밋 순서다(병합마다 나란히 돌리면 뒤집힐 수 있던 경우).
   for (const model of [steady, batchModel(pushList, sha => sha === 'c1' ? 40 : 2), batchModel(pushList, sha => sha === 'c1' ? 1 : 30)]) {
     const shas = model.order.map(r => r.sha);
