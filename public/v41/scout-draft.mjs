@@ -132,3 +132,27 @@ export function scoutKeywordsFromText(text){
   const answer=normalizeTags(items);
   return answer;
 }
+
+// #823: 이미 태그 후보 칸에 들어 있는 태그는 새 태그 제안에서 빼고 보여 준다(값 기준으로 겹침을 본다).
+export function visibleScoutSuggestions(suggestions, tagsText){
+  const existing=new Set();
+  for(const line of String(tagsText||'').split(/\r?\n/)){
+    const text=line.trim();
+    if(!text)continue;
+    existing.add(tagKey(text));
+    const parsed=parseTag(text);
+    if(parsed)existing.add(tagKey(parsed.value));
+  }
+  const seen=new Set();
+  const out=[];
+  for(const item of Array.isArray(suggestions)?suggestions:[]){
+    const text=typeof item==='string'?item.trim():'';
+    if(!text)continue;
+    const parsed=parseTag(text);
+    const valueKey=tagKey(parsed?parsed.value:text);
+    if(existing.has(tagKey(text))||existing.has(valueKey)||seen.has(valueKey))continue;
+    seen.add(valueKey);
+    out.push(text);
+  }
+  return out;
+}

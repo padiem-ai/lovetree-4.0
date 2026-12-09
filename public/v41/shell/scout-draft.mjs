@@ -9,7 +9,7 @@ function shortenedTitle(value) {
   return text || String(value || '').trim().slice(0, 80);
 }
 import {localDateOnly} from '../local-date.mjs';
-import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
+import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId,visibleScoutSuggestions} from '../scout-draft.mjs';
 import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
 import {t} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
@@ -184,13 +184,18 @@ export function createScoutDraft(deps){
     if(newWrap&&newEl){
       const newLabel=$('scout-new-tags-label');
       if(newLabel) newLabel.textContent=t('scout.newTags');
-      const list=answer.new_tag_suggestions||[];
+      // #823: 이미 태그 후보 칸에 들어 있는 태그는 제안에서 빼고 보여 준다.
+      const list=visibleScoutSuggestions(answer.new_tag_suggestions||[],fields.tags.value);
       newWrap.hidden=!list.length;
       newEl.replaceChildren(...list.map(tag=>{
         const b=doc.createElement('button');b.type='button';b.textContent=tag;
         b.addEventListener('click',()=>{
+          const current=visibleScoutSuggestions([tag],fields.tags.value);
+          if(!current.length)return;
           const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
-          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+          fields.tags.value=[...lines,tag].join('\n');touched.tags=true;b.remove();
+          if(!newEl.children.length)newWrap.hidden=true;
+          paintSuggestions();
         });
         return b;
       }));
