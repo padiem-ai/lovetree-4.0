@@ -26,6 +26,9 @@ export default {
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Book YouTube notice (book-youtube-availability.mjs)
+  'book.youtubeUnavailable': "This video can't be played here.",
+  'book.watchOnYoutube': 'Watch on YouTube',
   // Shell (navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
   // Board hints (board-layout.js, board-plus.js)

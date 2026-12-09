@@ -10,6 +10,7 @@
     "public/v41/workspace-model.mjs",
     "public/v41/shell/theme.mjs",
     "public/v41/views/board/board-wiring.js",
+    "public/v41/views/book/book-youtube-availability.mjs",
     "public/v41/shell/navigation-runtime.mjs",
     "public/v41/views/board/board-layout.js"
   ]

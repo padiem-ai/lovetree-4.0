@@ -27,6 +27,9 @@ export default {
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
   // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 책 유튜브 안내(book-youtube-availability.mjs)
+  'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
+  'book.watchOnYoutube': 'YouTube에서 보기',
   // 셸(navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
   // 보드 안내(board-layout.js·board-plus.js)
