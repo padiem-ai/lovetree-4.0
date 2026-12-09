@@ -1039,6 +1039,51 @@ test('#2450 괄호 설명은 가수 근거가 아니고 실제 병기만 근거�
   }
 });
 
+// ---- #2450 쇼츠: 해시태그 곡명에서 노래 후보를 뽑고 일반 해시태그는 곡으로 치지 않는다 ----
+
+test('#2450 쇼츠 해시태그 곡명이 노래 후보가 되고 가수·일반 해시태그는 곡이 아니다', () => {
+  const pick = (title, knownTags = []) => scoutTagCandidateList({ title, channel: '', knownTags });
+  const songsOf = (list) => list.filter((c) => c.type === '노래').map((c) => c.label);
+
+  assert.deepEqual(songsOf(pick('#Supernova #aespa')), ['Supernova']);
+  assert.deepEqual(songsOf(pick('카리나 직캠 #슈퍼노바')), ['슈퍼노바']);
+  assert.deepEqual(songsOf(pick('#Supernova #shorts #직캠 #fancam #챌린지 #POP #Live')), ['Supernova']);
+  assert.deepEqual(songsOf(pick('#ILLIT #Magnetic')), ['Magnetic'], '가수 해시태그는 곡이 아니다');
+  assert.ok(!songsOf(pick('#aespa')).includes('aespa'), '가수 이름 해시태그는 곡으로 치지 않는다');
+});
+
+test('#2450 쇼츠 챌린지 꼬리말은 곡명에 섞이지 않고 곡이 없으면 만들지 않는다', () => {
+  const songsOf = (list) => list.filter((c) => c.type === '노래').map((c) => c.label);
+  const challenge = scoutTagCandidateList({ title: 'ILLIT 마그네틱 챌린지 #shorts', channel: '', knownTags: [] });
+  assert.deepEqual(songsOf(challenge), ['마그네틱']);
+  const noSong = scoutTagCandidateList({ title: '오늘의 카리나 #shorts', channel: '', knownTags: [] });
+  assert.deepEqual(songsOf(noSong), [], '곡명이 없으면 노래 태그를 만들지 않는다');
+});
+
+test('#2450 사이트에 있는 노래 태그와 맞는 해시태그는 노래 후보로 우선한다', async () => {
+  const rows = [
+    { key: '노래:Supernova', type: '노래', label: 'Supernova' },
+    { key: '가수:aespa', type: '가수', label: 'aespa' },
+  ];
+  const fromSite = siteTagCandidatesFromRows(rows, '#Supernova #aespa', '');
+  assert.ok(fromSite.some((c) => c.type === '노래' && c.label === 'Supernova'), JSON.stringify(fromSite));
+
+  const sent = [];
+  const upstream = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
+  };
+  const h = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: upstream,
+    siteTagsProvider: async () => rows,
+  });
+  const res = await h(req({ video: { id: 'abcdefghijk', title: '#Supernova #aespa', channel: '' }, known_tags: [] }));
+  assert.equal(res.body.status, 'ok');
+  const supernovaSongs = sent[0].tag_candidates.filter((c) => c.type === 'song' && c.label === 'Supernova');
+  assert.equal(supernovaSongs.length, 1, '해시태그 곡 후보가 중복 없이 하나만 간다: ' + JSON.stringify(sent[0].tag_candidates));
+});
+
 test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안으로만 남는다', () => {
   const out = sanitizeScoutDraft({ title: 'JELLO', tags: ['가수:JELLO'], new_tag_suggestions: ['JELLO'], emotions: [], status: 'ok' }, []);
   assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
