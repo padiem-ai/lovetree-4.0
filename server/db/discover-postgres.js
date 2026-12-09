@@ -221,6 +221,28 @@ function previewSourcesQuery(input, page) {
   };
 }
 
+// #2351 후속: 옛 행 폴백도 숨긴 순간을 빼고 미리보기를 만든다. 판정 표가 없는 배포 구간에서는 빈 집합.
+// 질의 모양은 공유 행 목록과 같은 동적 자리($1·$2)로 두어 가짜 저장소 시험까지 같은 길을 탄다.
+async function legacyHiddenByTree(pool, input, page) {
+  const owners = [...new Set(page.map(row => row.subject_id))];
+  const byTree = new Map();
+  if (!owners.length) return byTree;
+  try {
+    const { rows } = await pool.query({
+      text: `SELECT subject_id,tree_id,moment_id FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=ANY($2::text[])`,
+      values: [input.productId, owners]
+    });
+    for (const row of rows) {
+      const key = `${row.subject_id}\0${row.tree_id}`;
+      if (!byTree.has(key)) byTree.set(key, new Set());
+      byTree.get(key).add(row.moment_id);
+    }
+  } catch (error) {
+    if (!(error && (error.code === '42P01' || error.code === '42703'))) throw error;
+  }
+  return byTree;
+}
+
 function previewItem(row, view, data, shelf) {
   if (!data) return [];
   const preview = view === 'shelf' ? { trees: shelf ?? [] } : data.previews[view];
@@ -249,6 +271,8 @@ async function previewItems(pool, input, page) {
   }
   const { rows } = await pool.query(previewSourcesQuery(input, page));
   const selected = new Map(), shelves = new Map(), legacy = new Map();
+  // #2351 후속: 옛 행을 다시 만들 때 숨긴 순간 집합을 함께 넘긴다(판정 표 한 번 조회).
+  const hiddenByTree = await legacyHiddenByTree(pool, input, rows.filter(row => !Object.hasOwn(JSON.parse(row.card_json), 'viewData')));
   for (const row of rows) {
     const summary = JSON.parse(row.card_json);
     let data = summary.viewData;
@@ -258,7 +282,7 @@ async function previewItems(pool, input, page) {
         const scan = readStoredDocument({ version: 1, trees: row.trees });
         legacy.set(row.share_id, buildDiscoverViews(scan, {
           treeId: row.tree_id, entryMomentId: row.entry_moment_id, view: row.initial_view
-        }, view));
+        }, view, hiddenByTree.get(`${row.subject_id}\0${row.tree_id}`) || null));
       }
       data = legacy.get(row.share_id);
     }

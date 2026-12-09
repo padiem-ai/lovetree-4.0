@@ -547,6 +547,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    }
   },
   // #2351 1단계: 신고 없이 트리 숨기기·보이기 — 기존 hidden_shares 판정을 그대로 쓰고 처리 기록에 사유를 남긴다.
+  // #2351 후속(트리 숨김 전체): 판정은 읽는 쪽에서 (product_id, subject_id, tree_id)로 본다. 숨길 때는
+  // 지금 주소 한 행만 넣고, 복원할 때는 그 트리의 행을 모두 지운다 — 새로 만든 주소도 막히고 함께 열린다.
   async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
    const client=await pool.connect();
    try{
@@ -558,7 +560,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(hidden){
      changed=await client.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[productId,shareId,actorSubjectId]);
     }else{
-     changed=await client.query(`DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1 AND share_id=$2`,[productId,shareId]);
+     changed=await client.query(
+      `DELETE FROM lovetree_community_hidden_shares h USING lovetree_shares s
+       WHERE h.product_id=$1 AND h.share_id=s.share_id AND s.product_id=$1
+         AND s.subject_id=$3 AND s.tree_id=$4`,
+      [productId,shareId,share.subject_id,share.tree_id]);
     }
     if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
      [productId,shareId,hidden?'hide_share':'restore_share',actorSubjectId,reason||null]);
@@ -582,6 +588,26 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     }
     if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment',$2,$3,$4,$5)`,
      [productId,momentId,hidden?'hide_moment':'restore_moment',actorSubjectId,reason||null]);
+    // #2351 후속: 판정이 바뀐 뒤 같은 거래에서 공유 행 개수를 다시 센다. 비공개 표식까지 빼는 규칙은
+    // 저장 훅(share-service)과 같은 한 벌을 쓰되, 여기서는 투영 없이 문서 순간 수에서 판정 행만 뺀다.
+    if(changed.rowCount){
+     const counted=await client.query(
+      `SELECT COALESCE(count(*) FILTER (
+         WHERE COALESCE(m->>'visibility','')<>'private'
+           AND COALESCE(m->>'public','')<>'false'
+           AND COALESCE(m->>'private','')<>'true'
+           AND NOT EXISTS (SELECT 1 FROM lovetree_community_hidden_moments h
+             WHERE h.product_id=$1 AND h.subject_id=$2 AND h.tree_id=$3 AND h.moment_id=(m->>'id')))
+       ,0)::int AS n
+       FROM lovetree_workspaces w
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(w.doc->'trees')='array' THEN w.doc->'trees' ELSE '[]'::jsonb END) t(tree_doc)
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t.tree_doc->'moments')='array' THEN t.tree_doc->'moments' ELSE '[]'::jsonb END) m
+       WHERE w.product_id=$1 AND w.subject_id=$2 AND t.tree_doc->>'id'=$3`,
+      [productId,subjectId,treeId]);
+     await client.query(`UPDATE lovetree_shares SET moment_count=$4, updated_at=now()
+       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'`,
+      [productId,subjectId,treeId,Number(counted.rows[0]?.n||0)]);
+    }
     await client.query('COMMIT');
     projection?.invalidateCounts();
     return {subjectId,treeId,momentId,hidden:!!hidden,changed:changed.rowCount>0};

@@ -537,7 +537,7 @@ export function validateMomentInput(input) {
   const range = validateRange(input, url);
   const result = { title, note, emotion, date, relation, url, ...range };
   if (mediaMetadata) result.mediaMetadata = mediaMetadata;
-  if (input.importedFrom === 'bookmark' || input.importedFrom === 'backup') result.importedFrom = input.importedFrom;
+  if (input.importedFrom === 'bookmark' || input.importedFrom === 'backup' || input.importedFrom === 'playlist') result.importedFrom = input.importedFrom;
   const scoutDraft = normalizeScoutDraftRecord(input.scoutDraft);
   if (scoutDraft) result.scoutDraft = scoutDraft;
   return result;
@@ -1060,7 +1060,7 @@ export function validateState(value) {
       delete clean.startSeconds; delete clean.endSeconds;
       // #1439: 복사한 순간은 원본 순간 id(copiedFrom)를 남긴다. 원본은 다른 트리에 있거나 지워졌을 수 있어 모양만 본다.
       const copiedFrom = idValid(m.copiedFrom) && m.copiedFrom !== m.id ? { copiedFrom: m.copiedFrom } : {};
-      const importedFrom = m.importedFrom === 'bookmark' || m.importedFrom === 'backup' ? { importedFrom: m.importedFrom } : {};
+      const importedFrom = m.importedFrom === 'bookmark' || m.importedFrom === 'backup' || m.importedFrom === 'playlist' ? { importedFrom: m.importedFrom } : {};
       const source = m.visitSource;
       const visitSource = source && typeof source.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) && idValid(source.momentId)
         ? { visitSource: { shareId: source.shareId, momentId: source.momentId, label: '한 팬의 러브트리' } } : {};

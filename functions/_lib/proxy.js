@@ -136,9 +136,12 @@ const ALLOWED = new Map([
   ['/api/admin/feedback', new Set(['GET'])],
   ['/api/admin/journals', new Set(['GET'])],
   ['/api/youtube/oembed', new Set(['GET'])],
+  ['/api/youtube/playlist', new Set(['GET'])],
   ['/api/tiktok/oembed', new Set(['GET'])],
   // #2335: 스카우트 초안 — POST만 넘긴다(서버가 공용 창구를 대신 부른다).
   ['/api/scout/draft', new Set(['POST'])],
+  // #2369: 영상별 자동 태그 읽기 — POST만 넘긴다(로그인 필요, 끝난 행만 돌려준다).
+  ['/api/video-auto-tags', new Set(['POST'])],
   // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
   ['/api/ai-assist', new Set(['POST'])],
   ['/api/ai-assist/status', new Set(['GET'])],

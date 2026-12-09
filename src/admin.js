@@ -507,6 +507,7 @@ function reportCard(report) {
       ${momentButtons}
       <button type="button" class="lt-btn" data-direct-act="hide-tree" data-share="${shareId}">트리 숨기기</button>
       <button type="button" class="lt-btn" data-direct-act="show-tree" data-share="${shareId}">트리 보이기</button>
+      <span class="lt-post-meta">이 트리의 모든 공개 주소가 막힙니다.</span>
       ${report.commentId ? `<button type="button" class="lt-btn" data-direct-act="hide-comment" data-comment="${escapeText(report.commentId)}">댓글 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-comment" data-comment="${escapeText(report.commentId)}">댓글 보이기</button>` : ''}
     </div>
   </article>`;

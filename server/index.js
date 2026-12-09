@@ -39,8 +39,12 @@ import { createAdminCustomersService, createAdminCustomersHandler } from './admi
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
+import { createYoutubePlaylistHandler } from './youtube-playlist.js';
+import { createYoutubeDataClient } from './youtube-data.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
+import { createVideoAutoTagsRepo } from './db/video-auto-tags-postgres.js';
+import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -137,6 +141,7 @@ const requestLimitRetentionTimer = setInterval(() => {
   void shareRepo.prunePreviews().catch(() => {});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
+const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 const shareService = createShareService({
   visitCounts,
   shareRepo,
@@ -150,7 +155,8 @@ const shareService = createShareService({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   handleRepo,
-  rateLimiter
+  rateLimiter,
+  videoAutoTagsRepo
 });
 const service = createWorkspaceService({
   repo,
@@ -321,9 +327,18 @@ const noticeService = createNoticeService({
 });
 const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
 const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
+// 유튜브 데이터 클라이언트는 하나만 만든다 — 핸들러마다 새로 만들면 하루 상한이 갈라져 구글 한도를 넘을 수 있다.
+const youtubeDataClient = createYoutubeDataClient();
+// #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
+const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
+// #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
+const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
+  repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
+});
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
@@ -353,9 +368,10 @@ const handlers = {
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   notice: (request) => noticeHandler(request),
-  youtube: (request) => youtubeOembedHandler(request),
+  youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
+  videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   assist: (request) => aiAssistHandler(request),
   storage: (request) => storageHandler(request)
 };

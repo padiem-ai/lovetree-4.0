@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { isPrivateMediaUrl, isPrivateMoment, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
@@ -49,7 +49,7 @@ function publicTreeResponse(body, visitRequest) {
 }
 function cleanView(value) { return VIEWS.has(value) ? value : 'book'; }
 // #1067: 이미 검증한 주인 문서 사본으로 트리 공개 사본을 만든다(요청 안에서만 재사용).
-export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null) {
+export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
   // #986: 저장된 문서에 격리 트리가 섞여 있어도, 읽을 수 있는 트리의 공유는 그대로 동작한다.
   // 문서 전체를 검사하면 트리 하나 때문에 공유 만들기·공개 읽기·커뮤니티 카드가 함께 실패한다.
   if (!scan) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
@@ -57,23 +57,23 @@ export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMom
   if (!source) throw new ApiError(410, 'share_removed', '공유된 트리가 삭제되었거나 더 이상 존재하지 않아요.');
   const omittedPrivateMedia = source.moments.filter(moment => isPrivateMediaUrl(moment.url) || isPrivateMediaUrl(moment.mediaMetadata?.thumbnail)).length;
   // #2351: 관리자 숨김 순간도 공개 사본에서 뺀다(집합을 넘긴 쪽이 판정 표를 읽는다).
-  const tree = projectPublicTree(source, hiddenMomentIdSet);
+  const tree = projectPublicTree(source, hiddenMomentIdSet, autoTagsByVideoId);
   tree.id = publicId || source.id;
   // #425 2번: 올린 사진 표지(coverMode=photo)는 공개 응답에서만 디자인 표지로,
   // 디자인이 없으면 기본 색 표지로 바꾼다. 저장본은 건드리지 않는다.
   if (coverModeOf(source) === 'photo') tree.coverMode = normalizeCoverDesign(source.coverDesign) ? 'design' : 'basic';
   return { tree, omittedPrivateMedia };
 }
-export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null) {
-  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId, hiddenMomentIdSet);
+export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
+  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
 }
 // #1924 42번: 트리 하나만 쓰는 공개 읽기(순간 ♡·댓글 요청마다)는 문서 전체가 아니라 그 트리만 검증한다.
 // 같은 보정 규칙(readStoredTree)이다. 그 트리를 바로 읽지 못하면(없음·읽을 수 없음·문서 뼈대 어긋남) 드문 길이므로
 // 같은 id의 뒤쪽 사본까지 보는 전체 읽기로 넘겨 응답(410·500)을 전과 똑같이 둔다.
-export function projectSharedTreeOnly(document, treeId, publicId = '', hiddenMomentIdSet = null) {
+export function projectSharedTreeOnly(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
   const found = readStoredTree(document, treeId);
-  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId, hiddenMomentIdSet);
-  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId, hiddenMomentIdSet);
+  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
+  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
 }
 function selectEntry(tree, value) {
   if (typeof value === 'string' && RECORD_ID.test(value) && tree.moments.some(moment => moment.id === value)) return value;
@@ -130,7 +130,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null }) {
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
   async function refreshDiscover(subjectId, treeId) {
     try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
@@ -287,7 +287,10 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     const scan = readStoredDocument(stored.doc);
     // #2351: 숨긴 순간은 공개 사본에서 뺀다(판정 표는 트리당 한 번만 읽는다).
     const hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: row.subjectId, treeId: row.treeId });
-    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId, hiddenIds);
+    // #2369: 공개 사본에는 서버가 영상별 자동 태그를 붙인다(끝난 행만, 실패하면 없이 둔다).
+    const sourceTree = scan.state.trees.find(tree => tree.id === row.treeId);
+    const autoTags = await loadAutoTagsForMoments(videoAutoTagsRepo, sourceTree?.moments || []);
+    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId, hiddenIds, autoTags);
     if (!tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
     const aiTester = await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true;
     return { tree, omittedPrivateMedia, aiTester, stored, scan };

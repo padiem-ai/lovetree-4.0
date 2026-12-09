@@ -16,6 +16,7 @@ export default {
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',
+  'common.loginPrompt': '로그인하면 이 기능을 사용할 수 있어요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
