@@ -76,6 +76,25 @@ export default {
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',
 
+  // #2440 둘러보기 지역·나라 고르기
+  'discover.world': '전 세계',
+  'discover.myCountry': '내 나라',
+  'discover.pickCountry': '설정에서 나라를 골라 주세요. 내 나라로 둘러보려면 나라가 필요해요.',
+  'discover.openSettings': '설정 열기',
+  'settings.country': '내 나라',
+  'settings.countryDesc': '내 나라 둘러보기에만 쓰여요. 공개 화면에는 보이지 않아요.',
+  'country.none': '선택 안 함',
+  'country.kr': '대한민국',
+  'country.us': '미국',
+  'country.jp': '일본',
+  'country.th': '태국',
+  'country.ph': '필리핀',
+  'country.id': '인도네시아',
+  'country.vn': '베트남',
+  'country.tw': '대만',
+  'settings.countrySaved': '나라를 저장했어요. 내 나라 둘러보기에 반영돼요.',
+  'settings.countryFailed': '나라를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
 

@@ -30,6 +30,7 @@ import {mountMomentList} from './community-moment-list.mjs';
 import {askAppConfirm} from './confirm.mjs';
 import {openDialog,closeDialog} from './dialog-host.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
+import {t} from './i18n/index.mjs';
 const MY_ARTISTS_KEY='lt41.myArtists';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
@@ -38,7 +39,7 @@ const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
-export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null,getShareContext=watchCommunityShare()}){
+export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,onOpenSettings=null,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null,getShareContext=watchCommunityShare()}){
  let visitItem=null;
  let dupTitles=new Set();
  const canHide=writeMember||isMember;
@@ -191,6 +192,12 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
  let treesLoaded=false;
+ // #2440: 지역 고르기 — 기본 전 세계. 고른 값은 이 기기에만 기억한다(설정 국가는 계정 prefs).
+ const REGION_KEY='lt41.discover.region';
+ let discoverRegion='all';
+ try{discoverRegion=localStorage.getItem(REGION_KEY)==='mine'?'mine':'all';}catch{}
+ let regionNeedsCountry=false;
+ const saveDiscoverRegion=value=>{discoverRegion=value==='mine'?'mine':'all';try{localStorage.setItem(REGION_KEY,discoverRegion);}catch{}};
  // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
  let ownerHandle=ownerHash(),ownerCount=0;
  const canFollow=()=>communityFollows?.isMember()??isMember();
@@ -205,9 +212,30 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  treeScopeOptions.append(...treeScopeButtons);
  treeScope.append(treeScopeTrigger,treeScopeOptions);
+ // #2440: 지역 고르기(전 세계/내 나라) — 범위 칩과 같은 메뉴 모양. 트리 탭에서만 보인다.
+ const regionScope=el('details','community-tree-scope community-region-scope'),regionScopeTrigger=el('summary','community-tree-scope-trigger');
+ const regionScopeOptions=el('div','community-tree-scope-options');
+ const regionScopes=[['all',()=>t('discover.world')],['mine',()=>t('discover.myCountry')]];
+ const regionScopeButtons=regionScopes.map(([value,textOf])=>{
+  const option=el('button','community-tree-scope-option',textOf());option.type='button';
+  option.onclick=()=>{regionScope.open=false;regionScopeTrigger.focus();if(discoverRegion!==value){saveDiscoverRegion(value);paintRegionScope();if(currentTab==='trees')void load(false);}};
+  return option;
+ });
+ regionScopeOptions.append(...regionScopeButtons);
+ regionScope.append(regionScopeTrigger,regionScopeOptions);
+ function paintRegionScope(){
+  const label='지역: '+(discoverRegion==='mine'?t('discover.myCountry'):t('discover.world'));
+  regionScopeTrigger.textContent=label+' ▾';
+  regionScopeTrigger.setAttribute('aria-label',label);
+  regionScope.classList.toggle('is-filtered',discoverRegion==='mine');
+  regionScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(regionScopes[index][0]===discoverRegion)));
+ }
+ regionScope.addEventListener('toggle',()=>{if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);});
+ paintRegionScope();
  // #1963: 보는 범위는 칩 줄(트리·순간·찾기·정렬·즐겨찾기) 안의 칩이다. 따로 한 줄로 두면 회원 확인 뒤에 결과 앞에 끼어
  // 결과를 52px 밀었다(CLS 0.0098~0.0108). 트리 보기에서는 즐겨찾기 다음, 줄 맨 끝 칩이다.
  momentsMenu.before(treeScope);
+momentsMenu.before(regionScope);
  // 휴대폰에서는 '범위' 알약으로 찾기 앞 빈자리에 두고, 줄이 꽉 차면 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다(is-crowded).
  const narrowRow=typeof matchMedia==='function'?matchMedia('(max-width:780px)'):null;
  function fitTopRow(){
@@ -240,7 +268,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  }
  treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
  // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
- topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);},{passive:true});
+ topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
  narrowRow?.addEventListener?.('change',fitTopRow);
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
@@ -818,10 +846,10 @@ if(Array.isArray(state.list)){draw();return;}
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
    // #784: 그룹을 골라 공개 트리가 없을 때 빈 안내를 두 번 겹치지 않는다 — 가운데 카드만 남긴다.
-   const emptyText=treeFollowing?(noFollows?NO_FOLLOWS:'팔로우한 사람들의 볼 수 있는 공개 트리가 없어요.'):ownerHandle?(ownerCount?'선택한 검색·가수 조건과 맞는 공개 트리가 없어요.':'이 공개 아이디로 볼 수 있는 트리가 없어요.'):(selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.');
-   const empty=el('div','community-empty'),text=el('p','',emptyText),share=el('button','community-primary',canShare?'내 트리 공유하기':'첫 트리 만들기');
-   share.type='button';share.onclick=canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.());
-   empty.append(text);if(!treeFollowing)empty.append(share);list.append(empty);
+   const emptyText=regionNeedsCountry?t('discover.pickCountry'):treeFollowing?(noFollows?NO_FOLLOWS:'팔로우한 사람들의 볼 수 있는 공개 트리가 없어요.'):ownerHandle?(ownerCount?'선택한 검색·가수 조건과 맞는 공개 트리가 없어요.':'이 공개 아이디로 볼 수 있는 트리가 없어요.'):(selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.');
+   const empty=el('div','community-empty'),text=el('p','',emptyText),share=el('button','community-primary',regionNeedsCountry?t('discover.openSettings'):(canShare?'내 트리 공유하기':'첫 트리 만들기'));
+   share.type='button';share.onclick=regionNeedsCountry?(()=>{(onOpenSettings||memberLogin)?.();}):(canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.()));
+   empty.append(text);if(regionNeedsCountry||!treeFollowing)empty.append(share);list.append(empty);
   }
   if (!loading) painted('trees', () => !loading && !!list.firstElementChild);
   if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected)repaintPreview(selected,focusedAction);}
@@ -830,8 +858,9 @@ if(Array.isArray(state.list)){draw();return;}
   if(append&&loading)return;
   const requestId=++loadId;loading=true;more.disabled=true;message('공개 트리를 불러오는 중이에요.');
   if(!append){items=[];cursor='';render();}
-  const q=query.value.trim(),owner=ownerHandle,follow=treeFollowing;
-  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view()});
+  const q=query.value.trim(),owner=ownerHandle,follow=treeFollowing,region=discoverRegion;
+  if(!append)regionNeedsCountry=false;
+  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:region==='mine'?'mine':''});
   const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
@@ -841,7 +870,7 @@ if(Array.isArray(state.list)){draw();return;}
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
    if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:'공개 트리',retry:()=>{void load(false);}}}));
    return;}
-  treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
+  treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){
    publicGroups=Array.isArray(answer.groups)?answer.groups:[];
@@ -849,7 +878,7 @@ if(Array.isArray(state.list)){draw();return;}
    if(!q&&!owner&&!follow)artistCatalog=groupIndex();
   }
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
-  if((ownerHandle||selectedArtist||treeFollowing)&&!answer.totalVisible)message('');
+  if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`공개된 트리 ${answer.totalVisible}개를 찾았어요. ${(sortSelect?.value==='popular')?'많이 담긴 순서예요.':'새로 공개된 순서예요.'}`:'아직 공개된 트리가 없어요. 트리를 공개하면 여기에 나타나요.');
   render();
  }
@@ -863,6 +892,7 @@ if(Array.isArray(state.list)){draw();return;}
    treeScope.open=false;
    paintTreeScope();
    const momentsOn=which==='moments';
+   regionScope.hidden=momentsOn;
    if(treeTab){treeTab.setAttribute('aria-selected',String(!momentsOn));treeTab.tabIndex=momentsOn?-1:0;}
    if(momentsTab){momentsTab.setAttribute('aria-selected',String(momentsOn));momentsTab.tabIndex=momentsOn?0:-1;}
    if(treePanel)treePanel.hidden=momentsOn;

@@ -671,6 +671,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
+ /* #2440: 지역 칩은 좁은 화면에서 '범위' 칩과 구분되게 '지역' 알약으로 보인다. */
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-tree-scope-trigger::before{content:'지역';font-size:13px}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
  #community-panel .community-top-row.is-crowded::-webkit-scrollbar{display:none}
  #community-panel .community-top-row.is-crowded .community-tree-scope{order:1;margin-inline-start:0}

@@ -1,7 +1,7 @@
 import {loadPublicShare} from './public-share-access.js';
 import { logServerError } from './error-log.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { coverModeOf, normalizeCoverDesign } from '../public/v41/domain.mjs';
+import { coverModeOf, normalizeCountry, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
@@ -193,6 +193,13 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           // #2344: 공유 행 개수는 보이는 순간 수다 — 비공개 표식 순간은 공개 투영에서 빠지므로 여기서도 뺀다.
           await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: (tree.moments || []).filter(moment => !isPrivateMoment(moment)).length });
         }
+        // #2440: 나라 설정을 저장하면 그 회원의 활성 공유 행을 함께 맞춘다(둘러보기 지역 고르기 전용).
+        if (typeof shares.updateOwnerCountry === 'function') {
+          const countryCode = normalizeCountry(scan.state.prefs?.country);
+          if (existing.some(row => (row.ownerCountryCode || '') !== countryCode)) {
+            await shares.updateOwnerCountry({ productId, subjectId, countryCode });
+          }
+        }
       };
       if (shareRepo.withCurrentWorkspace) {
         await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares) => {
@@ -318,12 +325,15 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         throw new ApiError(409, 'share_preview_stale', '공개 내용이 바뀌었어요. 다시 미리 본 뒤 링크를 만들어 주세요.');
       const tokenHash = createHash('sha256').update(input.previewToken).digest('hex');
       const requestHash = previewHash(subjectId, preview);
+      // #2440: 새 공유 행에도 주인 나라를 넣는다(서버 내부 전용 — 공유 요약·공개 응답에는 넣지 않는다).
+      const ownerDoc = await workspaceRepo.load({ productId, subjectId }).catch(() => null);
+      const ownerCountryCode = normalizeCountry(readStoredDocument(ownerDoc?.doc)?.state?.prefs?.country);
       let outcome;
       for (let attempt = 0; attempt < 4 && (!outcome || outcome.status === 'collision'); attempt += 1) {
         outcome = await shareRepo.createShareWithPreview({
           productId, subjectId, shareId: makeId(), treeId: preview.tree.id,
           entryMomentId: preview.entryMomentId, view: preview.view,
-          momentCount: preview.tree.moments.length, tokenHash, requestHash, now: now()
+          momentCount: preview.tree.moments.length, tokenHash, requestHash, now: now(), ownerCountryCode
         });
       }
       if (!outcome || outcome.status === 'collision') throw new ApiError(503, 'share_unavailable', '공유 주소를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.');

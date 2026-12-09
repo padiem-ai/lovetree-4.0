@@ -1022,3 +1022,32 @@ test('#2344 공개 읽기 응답에 표식 순간이 없고 담기 복사도 막
  const stored=await workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
  assert.equal(stored.doc.trees[0].moments.length,2,'저장본 순간 수는 그대로');
 });
+
+// #2440: 나라 설정을 저장하면 활성 공유 행의 ownerCountryCode도 맞추고, 공개 응답에는 나라가 없다.
+test('#2440 나라 저장 시 공유 행 동기화와 공개 응답에 나라 없음',async()=>{
+ const {handle,workspace,workspaceRepo,shareRepo,service}=await setup({version:1,trees:[first],prefs:{country:'kr'}});
+ const shareId='2440countrytest2440cou';
+ const share=await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId,treeId:first.id,entryMomentId:first.moments[0].id,view:'book',momentCount:first.moments.length});
+ assert.equal(share.ownerCountryCode||'','', '행 만들 때 나라를 넣지 않으면 비어 있다');
+ // 저장 성공 뒤 동기화(afterSave)가 나라를 공유 행에 넣는다.
+ await service.afterSave('alice');
+ await service.waitForShowSync();
+ const synced=await shareRepo.load({productId:PRODUCT,shareId});
+ assert.equal(synced.ownerCountryCode,'kr','저장 뒤 공유 행 나라가 설정과 같다');
+ // 나라를 비우면(미설정으로 저장) 공유 행도 비워진다.
+ const stored=await workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ const cleared={...stored.doc,prefs:{...(stored.doc.prefs||{}),country:''}};
+ await workspace.write(principal('alice'),{state:cleared,expectedRevision:stored.revision,clientKey:'2440-clear-country'});
+ await service.afterSave('alice');
+ await service.waitForShowSync();
+ const emptied=await shareRepo.load({productId:PRODUCT,shareId});
+ assert.equal(emptied.ownerCountryCode||'','','미설정으로 저장하면 공유 행도 비워진다');
+ // 공개 방문 응답에 나라 칸·값이 새지 않는다.
+ const read=await request(handle,'GET','/api/public/visits/'+shareId);
+ assert.equal(read.status,200);
+ const body=JSON.stringify(read.body);
+ assert.equal(body.includes('ownerCountryCode'),false,'공개 응답에 나라 칸 이름이 없다');
+ assert.equal(body.includes('"country"'),false,'공개 응답에 country 칸이 없다');
+ assert.equal(Object.hasOwn(read.body.visit,'country'),false);
+ assert.equal(Object.hasOwn(read.body.visit,'ownerCountryCode'),false);
+});
