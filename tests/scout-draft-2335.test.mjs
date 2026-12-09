@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
+import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
@@ -371,5 +372,31 @@ test('#823 실패 기록은 코드와 칸 이름만 남긴다(제목·키 없음
 // #823: AI를 부르지 않는 링크 안내 문구.
 test('#823 지원하지 않는 링크 안내 문구가 정해져 있다', () => {
   assert.equal(SCOUT_UNSUPPORTED_LINK_NOTICE, '이 링크는 AI 초안을 지원하지 않아요. 직접 채워 주세요.');
+});
+
+// #2369 1단계: 가짜 창구 답을 영상별 자동 태그 저장 모양({key,type,label})으로만 남긴다.
+test('#2369 창구 답은 해시 key 모양으로만 저장되고 계약 밖은 버려진다', async () => {
+  const candidates = [
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
+    { key: '노래:Magnetic', type: '노래', label: 'Magnetic' }
+  ];
+  const { wire } = toB14TagCandidates(candidates);
+  const fake = createFakeScoutDraftFetch({ mode: 'b14' });
+  const res = await fake('https://draft.example/', { body: JSON.stringify({ tag_candidates: wire }) });
+  assert.equal(res.ok, true, '해시 key 후보는 계약 검사를 통과한다');
+  const data = await res.json();
+  const stored = sanitizeVideoAutoTags(data.tags.map(key => wire.find(w => w.key === key)));
+  assert.deepEqual(stored, wire.slice(0, 2).map(w => ({ key: w.key, type: w.type, label: w.label })));
+  for (const item of stored) assert.match(item.key, /^(singer|song|stage):h[0-9a-f]{10}$/);
+  const mixed = sanitizeVideoAutoTags([
+    wire[0],
+    { key: '노래:Super Shy', type: '노래', label: 'Super Shy' },
+    { key: wire[1].key, type: 'singer', label: '타입이 어긋남' },
+    { ...wire[1], extra: '칸' },
+    wire[0],
+    { key: wire[1].key, type: wire[1].type, label: '가'.repeat(201) }
+  ]);
+  assert.deepEqual(mixed, [wire[0]], '한글 key·타입 불일치·추가 칸·중복·긴 label은 버려진다');
+  assert.equal(VIDEO_AUTO_TAG_RETRY_MS, 60000, '실패 뒤 재시도는 1분 뒤다');
 });
 
