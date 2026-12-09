@@ -394,6 +394,15 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    // #1918 15번: 제목 수는 서버가 센 전체 수를 쓴다(목록은 최신 50개씩 나눠 받는다).
 if(heading)heading.textContent=smallCountLabel('댓글',Math.max(list.length,Number(item.stats?.comments)||0));
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
+   // 방문 안내 줄 댓글 칩도 같은 수로 맞춘다 — 쓴 직후에도 단추 수가 어긋나지 않게(새로고침 때와 같은 값을 칩에 바로 반영한다).
+   if(item===visitItem){
+    const total=Math.max(0,Number(item.stats?.comments)||0);
+    const visitNow=globalThis.LT41;
+    if(visitNow?.visitStats&&typeof visitNow.visitStats==='object')visitNow.visitStats.comments=total;
+    if(globalThis.LT41_VISIT_STATS&&typeof globalThis.LT41_VISIT_STATS==='object')globalThis.LT41_VISIT_STATS.comments=total;
+    const socialChip=document.getElementById?.('lt-visitor-social');
+    if(socialChip){socialChip.textContent='💬 댓글'+(total>0?' '+total:'');socialChip.setAttribute('aria-label','댓글 '+total+'개 열기');}
+   }
    // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
    const rowFor=(comment,{isReply=false}={})=>{
     const row=el('article','community-comment'+(isReply?' is-reply':''));
@@ -675,7 +684,7 @@ if(Array.isArray(state.list)){draw();return;}
   const {tree}=visit,momentId=own?own.momentId:(typeof event?.detail?.momentId==='string'&&event.detail.momentId?event.detail.momentId:visit.momentId);
   // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
   const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
-  const item={shareId:own?own.shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,visiting:!own&&visit.visitReadOnly===true,
+  const item={shareId:own?own.shareId:(event?.detail?.shareId||visit.shareId||getShareContext()||tree.id),title:tree.title,subject:tree.subject,createdAt:tree.createdAt,visiting:!own&&visit.visitReadOnly===true,
    moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{}),...(own&&momentId?{openMoment:momentId}:{})};
   visitItem=item;
   commentStates.clear();

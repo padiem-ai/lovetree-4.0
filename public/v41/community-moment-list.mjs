@@ -11,6 +11,7 @@ import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·쇼츠 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {readTheme} from './header-state.mjs';
+import {MSG} from './frame-messages.mjs';
 
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
 const importLabel=value=>IMPORT_LABELS[value]||'';
@@ -87,13 +88,15 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    if(answer.code==='login_required'){
     heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';return;
    }
-   if(answer.ok&&Number.isFinite(answer.hearts)){state.hearts=Number(answer.hearts);state.aiHearts=Number.isFinite(answer.aiHearts)?Number(answer.aiHearts):0;state.hearted=!!answer.hearted;paintHeart();note.hidden=true;return;}
+   if(answer.ok&&Number.isFinite(answer.hearts)){state.hearts=Number(answer.hearts);state.aiHearts=Number.isFinite(answer.aiHearts)?Number(answer.aiHearts):0;state.hearted=!!answer.hearted;paintHeart();notifyStats();note.hidden=true;return;}
    heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';
    showNote(serverMessage(answer,'공감을 남기지 못했어요.'),answer.status===401);
   };
   const toggle=el('button','community-mini community-moment-comments-toggle');
   toggle.type='button';toggle.dataset.communityAction='moment-comments';toggle.dataset.momentId=moment.id;
   const paintToggle=(expanded)=>{toggle.textContent='';toggle.append(el('span','community-moment-comments-label',countLabel('댓글',state.comments)));toggle.setAttribute('aria-expanded',String(expanded));};
+  // 셸에서 쓴 댓글·반응 수를 상세 판 칩에 알린다 — 화면 쪽 반응 줄(#view)이 낡은 수를 보이지 않게.
+  const notifyStats=()=>{try{const f=globalThis.document?.getElementById?.('view');if(f?.contentWindow)f.contentWindow.postMessage({type:MSG.momentStats,shareId,momentId:moment.id,comments:state.comments,hearts:state.hearts,hearted:state.hearted},globalThis.location.origin);}catch{}};
   paintToggle(false);
   const box=el('div','community-moment-comments');box.hidden=true;
   const commentHost=el('div','community-comment-host');
@@ -131,7 +134,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
     const answer=await api.momentComment(shareId,moment.id,input.value,comment.id);
     submit.disabled=false;
     if(!answer.ok){if(answer.code==='login_required')return;showNote(serverMessage(answer,'답글을 남기지 못했어요.'),answer.status===401);return;}
-    if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);}
+    if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);notifyStats();}
    };
    return write;
   };
@@ -143,7 +146,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   const reloadComments=async()=>{
    const answer=await api.momentComments(shareId,moment.id);
    if(!answer.ok||!Array.isArray(answer.comments)){showNote(serverMessage(answer,'댓글을 불러오지 못했어요.'),answer.status===401);return false;}
-   commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);box.dataset.loaded='1';return true;
+   commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);notifyStats();box.dataset.loaded='1';return true;
   };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini','댓글 남기기');
   input.maxLength=1000;input.required=true;input.placeholder='이 순간에 남길 말을 적어 주세요.';submit.type='submit';
@@ -161,7 +164,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    }
    input.value='';note.hidden=true;
    // 서버가 돌려 준 그 댓글을 그 자리에 더한다(POST 응답 {comment}) — 트리 댓글 묶음과는 섞이지 않는다.
-   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);}
+   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);notifyStats();}
   };
   toggle.onclick=async()=>{
    const open=box.hidden;
