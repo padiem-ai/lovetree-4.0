@@ -29,6 +29,14 @@ export default {
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
+  // Board cards and detail (board-card-window.js, board-cards.js, board-detail.js)
+  'board.untitledMoment': 'Untitled moment',
+  'board.dropHereHint': 'Drag a moment here to place it',
+  'board.dragToMove': 'Drag to move',
+  'board.firstMoment': 'First moment',
+  'board.enterValidYoutubeUrl': 'Enter a valid YouTube URL',
+  'board.youtubePreview': 'YouTube preview',
+  'board.watchVideoLarge': 'Watch video large',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

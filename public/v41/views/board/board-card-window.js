@@ -13,8 +13,8 @@ function titleInfo(m) {
   // #2256: 제목 규칙(LTTitle)이 아직 도착하지 않은 첫 그림에서는 저장 제목을 그대로 보인다 —
   // 규칙이 오면 'lt-title-ready'에서 카드를 다시 그려 자동 문구를 거른다. 규칙보다 먼저 그리는
   // 첫 그림에서 마음 한마디·'이름 없는 순간'으로 대신 그리면 정상 제목이 잠깐 사라진다.
-  if (!v) return { main: m?.title || note || '이름 없는 순간', sub: '' };
-  return { main: v.main || note || '이름 없는 순간', sub: v.sub || '' };
+  if (!v) return { main: m?.title || note || window.LT41_I18N?.t('board.untitledMoment') || '', sub: '' };
+  return { main: v.main || note || window.LT41_I18N?.t('board.untitledMoment') || '', sub: v.sub || '' };
 }
 
 function titleMain(m) {
@@ -297,10 +297,15 @@ function updateEmptyHint() {
     emptyHint.id = 'boardEmptyHint';
     emptyHint.className = 'board-empty-hint';
     emptyHint.setAttribute('aria-hidden', 'true');
-    emptyHint.innerHTML = '<span>순간을 끌어 여기에 놓아 보세요</span>';
+    const hintSpan = document.createElement('span');
+    hintSpan.textContent = window.LT41_I18N?.t('board.dropHereHint') ?? '';
+    emptyHint.appendChild(hintSpan);
     emptyHint.hidden = true;
     cardLayer.appendChild(emptyHint);
   }
+  const hintLabel = window.LT41_I18N?.t('board.dropHereHint');
+  const hintSpanNow = emptyHint.querySelector('span');
+  if (hintLabel && hintSpanNow) hintSpanNow.textContent = hintLabel;
   if (!boardSaveEnabled() || mobileBoardScroll() || cinema || !moments.length) {
     emptyHint.hidden = true;
     return;

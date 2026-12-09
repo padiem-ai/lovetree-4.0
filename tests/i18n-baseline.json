@@ -10,6 +10,9 @@
     "public/v41/workspace-model.mjs",
     "public/v41/shell/theme.mjs",
     "public/v41/views/board/board-wiring.js",
-    "public/v41/views/board/board-layout.js"
+    "public/v41/views/board/board-layout.js",
+    "public/v41/views/board/board-card-window.js",
+    "public/v41/views/board/board-cards.js",
+    "public/v41/views/board/board-detail.js"
   ]
 }
