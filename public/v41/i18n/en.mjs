@@ -29,6 +29,27 @@ export default {
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
+  // Board fullscreen, model and cinema (board.js, board-model.js, board-cinema.js)
+  'board.exitFullscreenText': 'Window',
+  'board.enterFullscreenText': 'Full screen',
+  'board.exitFullscreenAria': 'Window — show the header again',
+  'board.enterFullscreenAria': 'Full screen — hide the header and enlarge the board',
+  'board.readOnlyConnection': "Read-only: connections can't be changed.",
+  'board.noNextConnected': 'No moment is connected next',
+  'board.firstMoment': 'First moment',
+  'board.selectedMoment': 'SELECTED moment',
+  'board.nextMoment': 'NEXT moment',
+  'board.connectionReason': 'Connection reason',
+  'board.branchOpened': 'Another path opened here too.',
+  'board.pause': 'Pause',
+  'board.resume': 'Continue',
+  'board.enteredFromCinema': 'Entered the memory board from this Cinema scene.',
+  // Tree (xmas-tree.mjs)
+  'tree.firstMoment': 'First moment',
+  'tree.untitled': 'Untitled',
+  'tree.selectedPrefix': 'Selected moment · ',
+  'tree.firstPrefix': 'First moment · ',
+  'tree.momentCount': 'Moment {done}/{total}',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

@@ -330,7 +330,7 @@ window.LT58Model = (() => {
 
   // 지우기 허용 판단: 실제 기록(읽기 전용)이면 안내 문구를 함께 준다. (#582: 보드에서 줄을 만들거나 지우지 않으므로 연결 지우기는 지도가 맡는다)
   function editGuard(canEdit) {
-    return canEdit ? { blocked: false, message: '' } : { blocked: true, message: '읽기 전용에서는 연결을 변경할 수 없어요.' };
+    return canEdit ? { blocked: false, message: '' } : { blocked: true, message: window.LT41_I18N?.t('board.readOnlyConnection') ?? '' };
   }
 
 
@@ -359,7 +359,7 @@ window.LT58Model = (() => {
   function detailButtonState(ins, outs) {
     return {
       nextDisabled: outs.length === 0,
-      nextTitle: outs.length ? '' : '다음으로 연결된 순간이 없어요',
+      nextTitle: outs.length ? '' : window.LT41_I18N?.t('board.noNextConnected') ?? '',
       prevDisabled: ins.length === 0
     };
   }
@@ -371,14 +371,14 @@ window.LT58Model = (() => {
       beats.push({
         type: 'moment',
         id,
-        label: i === 0 ? (moments.find((m) => m.id === id)?.first ? '첫 순간' : 'SELECTED 순간') : 'NEXT 순간',
+        label: i === 0 ? (moments.find((m) => m.id === id)?.first ? window.LT41_I18N?.t('board.firstMoment') : window.LT41_I18N?.t('board.selectedMoment')) : window.LT41_I18N?.t('board.nextMoment'),
         dur: i === 0 ? 2200 : 1800
       });
       if (i < path.length - 1) {
         const c = connections.find((x) => x.a === id && x.b === path[i + 1]);
         if (c) {
           beats.push({ type: 'connection', cid: c.id, id, label: 'CONNECTION TRAVEL', dur: 2300 });
-          beats.push({ type: 'why', cid: c.id, id, label: '연결 이유', dur: 1300 });
+          beats.push({ type: 'why', cid: c.id, id, label: window.LT41_I18N?.t('board.connectionReason'), dur: 1300 });
         }
         if (connections.filter((c2) => c2.a === id).length > 1) beats.push({ type: 'branch', id, label: 'BRANCH CUE', dur: 1200 });
       }

@@ -101,11 +101,11 @@
       g?.classList.add('selectedPath');
       if (beat.type === 'why') {
         let c = connections.find(x => x.id === beat.cid);
-        $('#cinemaCaption').textContent = c?.why || '연결 이유';
+        $('#cinemaCaption').textContent = c?.why || window.LT41_I18N?.t('board.connectionReason') || '';
         $('#cinemaCaption').classList.add('show');
       }
     } else if (beat.type === 'branch') {
-      $('#cinemaCaption').textContent = '여기서 다른 경로도 열렸어요.';
+      $('#cinemaCaption').textContent = window.LT41_I18N?.t('board.branchOpened') ?? '';
       $('#cinemaCaption').classList.add('show');
       cinemaV11.focused = beat.id;
     } else if (beat.type === 'bloom') {
@@ -187,7 +187,7 @@
     $('#cinemaOverlay').classList.add('active');
     $('#cinemaTitle').classList.add('show');
     $('#cinemaControls').classList.add('show');
-    $('#cinPlay').textContent = '일시정지';
+    const playLabel = window.LT41_I18N?.t('board.pause'); if (playLabel) $('#cinPlay').textContent = playLabel;
     headerFade(true);
     enterBeatVisual(cinemaV11.beats[cinemaV11.index]);
     cinemaV11.raf = requestAnimationFrame(cinemaTick);
@@ -230,7 +230,7 @@
     $('#cinemaFromMoment')?.addEventListener('click', () => startCinemaV11(0, selected));
     $('#cinPlay')?.addEventListener('click', () => {
       cinemaV11.paused = !cinemaV11.paused;
-      $('#cinPlay').textContent = cinemaV11.paused ? '계속 보기' : '일시정지';
+      const playToggleLabel = window.LT41_I18N?.t(cinemaV11.paused ? 'board.resume' : 'board.pause'); if (playToggleLabel) $('#cinPlay').textContent = playToggleLabel;
       cinemaV11.last = performance.now();
     });
     $('#cinPrev')?.addEventListener('click', () => setCinemaPosition(cinemaV11.index - 1, 0));
@@ -244,7 +244,7 @@
         idx = Math.floor(pos),
         p = pos - idx;
       cinemaV11.paused = true;
-      $('#cinPlay').textContent = '계속 보기';
+      const resumeLabel = window.LT41_I18N?.t('board.resume'); if (resumeLabel) $('#cinPlay').textContent = resumeLabel;
       setCinemaPosition(idx, p);
     });
     $('#enterBeat')?.addEventListener('click', () => {
@@ -253,7 +253,7 @@
       if (id) {
         focusBoardMoment(id);
         selectMoment(id, true);
-        toast('Cinema의 이 장면에서 기억 보드로 들어왔어요.');
+        toast(window.LT41_I18N?.t('board.enteredFromCinema') ?? '');
       }
     });
     $('#walkAgain')?.addEventListener('click', () => startCinemaV11(0, cinemaV11.fromMoment, false));
