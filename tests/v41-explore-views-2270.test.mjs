@@ -367,8 +367,8 @@ test('#2318 보충 휴대폰: 누르면 순환이 넘어가고 바로 열지 않
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
 
-// #2318 보충(12-10 운영 확인): 점이 부족한 트리의 지도 보기에는 빈 그림 대신 자료 없음 안내가 보인다.
-test('#2318 보충 지도: 점이 부족하면 빈 그림 대신 안내가 보인다', {
+// #2318 보충(12-10 운영 확인): 점이 부족한 트리는 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다.
+test('#2318 보충 지도: 점이 부족하면 지도 칸 대신 첫 그림을 둔다', {
   skip:!REQUIRE&&!available,
   timeout:240000
 },async()=>{
@@ -387,10 +387,10 @@ test('#2318 보충 지도: 점이 부족하면 빈 그림 대신 안내가 보�
       await page.goto(world.origin+'/v41/#explore');
       await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
       await chooseView(page,1440,'map','지도');
-      const art=page.locator('#community-panel .community-card',{hasText:'좌표 없는 트리'}).locator('[data-preview-view="map"]');
-      await art.waitFor({timeout:20000});
-      assert.equal(await art.locator('.community-mini-map-dot').count(),0,'점이 없다');
-      assert.ok((await art.textContent()).includes('미리보기 자료가 없어요'),'빈 그림 대신 안내가 보인다: '+(await art.textContent()));
+      const card=page.locator('#community-panel .community-card',{hasText:'좌표 없는 트리'});
+      await card.locator('.community-cover').waitFor({timeout:20000});
+      assert.equal(await card.locator('[data-preview-view="map"]').count(),0,'지도 칸을 그리지 않는다');
+      assert.ok(!(await card.textContent()).includes('미리보기 자료가 없어요'),'안내 칸도 보이지 않는다');
       assert.deepEqual(errors,[]);
       console.log('MAP-SPARSE #2318 보충 PASSED');
     }finally{await ctx.close();}

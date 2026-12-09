@@ -104,11 +104,6 @@ function mapPreview(host,preview){
   const plot=make('span','community-mini-map-plot');
   plot.setAttribute('aria-hidden','true');
   const points=Array.isArray(preview.points)?preview.points.filter(point=>point&&unitPoint(point)).slice(0,6):[];
-  // 점이 둘이 미만이면 빈 그림이 아니라 안내를 남긴다(순환에서 지도를 건너뛰는 것과 같은 기준).
-  if(points.length<2){
-    host.append(make('span','community-discover-preview-empty','미리보기 자료가 없어요'),make('span','community-mini-map-counts','순간 '+moments+' · 연결 '+connections));
-    return;
-  }
   // 응답에는 연결의 양 끝이 없다. 점을 받은 순서로 잇는 작은 그림이고, 실제 연결 수는 아래에 표시한다.
   for(let i=1;i<points.length&&i<=connections;i++){
     const edge=make('span','community-mini-map-edge');

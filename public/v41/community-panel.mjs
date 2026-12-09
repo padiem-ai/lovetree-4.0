@@ -737,7 +737,10 @@ if(Array.isArray(state.list)){draw();return;}
   const article=el('button','community-card');article.type='button';article.dataset.shareId=item.shareId;
   article.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?' 내 트리.':''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
   const view=discoverViews.view(),isTree=view==='tree';
-  const cover=isTree?renderCover(item):renderDiscoverPreview(view,item.preview);
+  // #2318 보충: 지점(지도 점)이 둘이 미만이면 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다 — 순환에서 빼는 것과 같은 규칙.
+  const mapPoints=item.preview?.points;
+  const mapSparse=view==='map'&&!(Array.isArray(mapPoints)&&mapPoints.filter(p=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<=1&&Number.isFinite(p.y)&&p.y>=0&&p.y<=1).length>=2);
+  const cover=isTree||mapSparse?renderCover(item):renderDiscoverPreview(view,item.preview);
   if(mine&&isTree){
    // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
    cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
