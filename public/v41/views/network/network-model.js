@@ -830,7 +830,12 @@ window.LT56Model = (() => {
             list.push({ l: cl, t: ct, r: cl + w, b: ct + c.h });
           }
         }
-        const near = list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8);
+        // #2290 후속: 대각선 자리는 위·아래·왼쪽·오른쪽 자리 중 하나라도 상자 안에 들 때만 후보로 본다 — 상자를 넘는 이름표를 대각선으로 살려 넣지 않는다.
+        const cardinalFits = ['right', 'left', 'above', 'below'].some(key => {
+          const s = spots[key];
+          return inBounds({ l: s.l, t: s.t, r: s.l + w, b: s.t + c.h });
+        });
+        const near = cardinalFits ? list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8) : [];
         // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
         if (c.avoidEdges && w === c.w) {
           const far = [];
