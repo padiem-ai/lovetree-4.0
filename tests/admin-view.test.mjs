@@ -885,7 +885,7 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
             assert.equal(got.statCount, 7, '숫자 카드 4장 + 사용량 3장(#2407)');
             assert.equal(got.todoCount, 3, '할 일 카드 3장');
             if (width === 1440) {
-              assert.equal(got.statRows, 1, '1440에서 숫자 4장 한 줄');
+              assert.equal(got.statRows, 2, '1440에서 숫자 4장 + 사용량 3장이 두 줄(#2407)');
               assert.equal(got.todoRows, 1, '1440에서 할 일 3장 한 줄');
             }
           }
