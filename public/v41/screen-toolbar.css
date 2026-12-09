@@ -415,3 +415,10 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
  html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::after{inset:-6px -4px -6px -6px}
  html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-more::after{inset:-6px -6px -6px -4px}
 }
+
+/* 390 트리 화면: 도구 줄 간격이 칩의 몫을 빼앗아 긴 이름이 최소 폭(112px)에서 말줄임됐다.
+   칩은 화면 안에 두고 이름은 말줄임으로 줄이며 전체 이름은 title에 남긴다(screen-toolbar.mjs). */
+@media(max-width:600px){
+ html[data-v41-screen=tree] .lt-screen-toolbar{gap:6px}
+ html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools{gap:4px}
+}
