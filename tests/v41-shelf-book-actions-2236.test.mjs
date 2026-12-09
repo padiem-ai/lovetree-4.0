@@ -254,3 +254,49 @@ test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·�
     }
   } finally { await browser.close(); server.close(); }
 });
+
+// 서재에 들어와 다시 그릴 때 책 문구가 가운데 겹쳐 날아가지 않고 처음부터 자리에 있다(12-10 운영 확인).
+test('서재: 다시 그려도 책 문구가 겹치지 않고 자리가 곧바로 정해진다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // 다시 그리는 순간부터 700ms 동안 프레임 안에서 계속 재어 비행 중 겹침도 잡는다.
+      const seen = await frame.evaluate(() => new Promise((done) => {
+        const titles = () => [...document.querySelectorAll('#shelfRail .book-card-meta-title')].slice(0, 2).map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        const rows = [];
+        const t0 = performance.now();
+        const lap = () => {
+          const pair = titles();
+          let overlap = false;
+          if (pair.length === 2) {
+            const [a, b] = pair;
+            overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          }
+          rows.push({ ms: Math.round(performance.now() - t0), overlap, first: pair[0] || null });
+          if (performance.now() - t0 < 700) requestAnimationFrame(lap);
+          else done(rows);
+        };
+        document.querySelector('#searchInput')?.dispatchEvent(new Event('input', { bubbles: true }));
+        requestAnimationFrame(lap);
+      }));
+      assert.ok(seen.length >= 5, '비행 구간을 여러 번 쟀다: ' + seen.length);
+      assert.equal(seen.some((row) => row.overlap), false, '다시 그린 뒤 700ms 동안 문구가 겹치지 않는다: ' + JSON.stringify(seen.filter((row) => row.overlap).slice(0, 3)));
+      const first = seen[0].first;
+      const last = seen[seen.length - 1].first;
+      assert.ok(first && last, '책 제목 자리가 보인다');
+      assert.deepEqual(
+        { x: last.x, y: last.y },
+        { x: first.x, y: first.y },
+        '처음 잰 자리와 700ms 뒤 자리가 같다 (첫 ' + JSON.stringify(first) + ' 마지막 ' + JSON.stringify(last) + ')'
+      );
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});
