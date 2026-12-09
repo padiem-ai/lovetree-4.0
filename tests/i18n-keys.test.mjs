@@ -116,6 +116,16 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   core.setLang('ko');
 });
 
+test('책 유튜브 안내(book.*) ko·en 문구', () => {
+  core.setLang('ko');
+  assert.equal(core.t('book.youtubeUnavailable'), '이 영상은 여기서 재생할 수 없습니다.');
+  assert.equal(core.t('book.watchOnYoutube'), 'YouTube에서 보기');
+  core.setLang('en');
+  assert.equal(core.t('book.youtubeUnavailable'), "This video can't be played here.");
+  assert.equal(core.t('book.watchOnYoutube'), 'Watch on YouTube');
+  core.setLang('ko');
+});
+
 test('언어 저장·읽기(기기 storage 가역, 접근 막힘 폴백)', () => {
   const store = new Map();
   const storage = {

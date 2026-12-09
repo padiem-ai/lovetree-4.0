@@ -26,6 +26,9 @@ export default {
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Book YouTube notice (book-youtube-availability.mjs)
+  'book.youtubeUnavailable': "This video can't be played here.",
+  'book.watchOnYoutube': 'Watch on YouTube',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
