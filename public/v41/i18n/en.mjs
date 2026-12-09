@@ -67,4 +67,8 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+
+  // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
+  'firstTree.smallLine': 'Add your first moment to start your tree',
+  'firstTree.makeFirst': 'Make your first tree',
 };

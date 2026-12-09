@@ -7,6 +7,9 @@ import {
   totalMomentCount, firstTreeGuideState, progressText, readSnoozedUntil,
   snoozeFirstTreeGuide, clearFirstTreeGuideSnooze,
 } from '../public/v41/first-tree-guide.mjs';
+import { existsSync } from 'node:fs';
+import { serve } from './helpers/screen-audit.mjs';
+import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const treeWith = count => ({ id: 't' + count, moments: Array.from({ length: count }, (_, i) => ({ id: 'm' + i })) });
 const NOW = Date.parse('2026-12-09T00:00:00.000Z');
@@ -88,4 +91,101 @@ test('#2372 저장소가 막히면 숨김을 주장하지 않는다', () => {
   assert.equal(clearFirstTreeGuideSnooze(blocked), false);
   assert.equal(readSnoozedUntil(null), 0);
   assert.equal(readSnoozedUntil({ getItem: () => '쓰레기' }), 0);
+});
+
+// ── 좁은·낮은 화면의 한 줄 안내(#2372 후속) ──────────────────────────────
+// 360 이하 폭·520 이하 높이에서는 카드 전체가 숨겨져 처음 온 팬이 아무 안내도 받지 못했다.
+// 이제는 한 줄 안내와 '첫 트리 만들기' 단추만 보이고, 단추를 누르면 기존 카드(세 입구)로 펼쳐진다.
+const GUIDE_REQUIRE = process.env.LT_2372_GUIDE_REQUIRE === '1';
+let chromiumGuide = null;
+let skipGuide = false;
+try {
+  ({ chromium: chromiumGuide } = await import('playwright'));
+  if (!existsSync(chromiumGuide.executablePath())) skipGuide = 'Playwright chromium이 설치되어 있지 않아 실행 시험을 건너뜀';
+} catch {
+  skipGuide = 'playwright 패키지가 없어 실행 시험을 건너뜀';
+}
+if (GUIDE_REQUIRE && !existsSync(new URL('../dist/v41/home.html', import.meta.url))) skipGuide = '빌드 결과가 없어 실행 시험을 건너뜀';
+
+function guideTree(count) {
+  const input = (i) => ({ subject: '한 개', title: '시험 순간 ' + (i + 1), date: '2026-11-' + String(i + 1).padStart(2, '0'), emotion: '설렘', note: '화면 확인용 가짜 기록' });
+  const clock = (i) => '2026-11-' + String(i + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  let t = createTree(input(0), clock(0));
+  for (let i = 1; i < count; i++) t = addMoment(t, input(i), t.moments[0].id, clock(i));
+  return t;
+}
+
+async function bootGuide(browser, { width, height, theme }) {
+  const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  await ctx.addInitScript((th) => {
+    try {
+      localStorage.setItem('lt41.theme', th);
+      localStorage.setItem('lt41.updatesSeen', '999.0.0');
+      localStorage.setItem('lt41.tips.firstTree', '1');
+    } catch {}
+  }, theme);
+  const workspace = { revision: 1, state: { version: 1, trees: [guideTree(1)], prefs: {} }, subject: 'guide-2372-fake', writeSubjectBound: true, savedAt: '2026-12-09T00:00:00.000Z' };
+  await ctx.route('**/*', (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== base) return route.abort();
+    if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+    if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, subject: 'guide-2372-fake' }) });
+    if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
+  await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.body.dataset.member === 'in', null, { timeout: 20000 });
+  const frameLocator = page.frameLocator('#view');
+  await frameLocator.locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
+  return { server, ctx, page, frameLocator };
+}
+
+const guideOverlapVideo = (page) => page.evaluate(() => {
+  const f = document.getElementById('view'), sr = f?.contentDocument?.querySelector('#orbit')?.shadowRoot, fr = f.getBoundingClientRect();
+  const boxesOf = sel => [...(sr?.querySelectorAll(sel) || [])].filter(e => e.getClientRects().length).map(e => { const b = e.getBoundingClientRect(); return { l: b.left + fr.left, t: b.top + fr.top, r: b.right + fr.left, b: b.bottom + fr.top }; });
+  const guide = boxesOf('#lt-first-tree-guide')[0];
+  if (!guide) return -1;
+  const hit = (a, z) => Math.max(0, Math.min(a.r, z.r) - Math.max(a.l, z.l)) * Math.max(0, Math.min(a.b, z.b) - Math.max(a.t, z.t));
+  return [...boxesOf('.card.video,.recent-card,.recent-media')].reduce((n, z) => n + hit(guide, z), 0);
+});
+
+test('#2372 좁은·낮은 화면에서는 한 줄 안내와 단추만 보이고 눌러 펴면 기존 카드가 열린다', { skip: GUIDE_REQUIRE ? false : skipGuide, timeout: 300000 }, async () => {
+  if (skipGuide) assert.fail(skipGuide);
+  const browser = await chromiumGuide.launch({ headless: true });
+  try {
+    for (const { width, height, compact } of [
+      { width: 360, height: 640, compact: true },
+      { width: 844, height: 390, compact: true },
+      { width: 1440, height: 900, compact: false }
+    ]) {
+      const tag = `#2372 ${width}×${height}`;
+      const h = await bootGuide(browser, { width, height, theme: 'night' });
+      try {
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await guideOverlapVideo(h.page), 0, tag + ': 영상 카드와 겹치지 않는다');
+        if (compact) {
+          await card.locator('.lt-first-tree-compact').waitFor({ state: 'visible', timeout: 15000 });
+          assert.equal(await card.locator('.lt-first-tree-row').first().isVisible().catch(() => false), false, tag + ': 접힌 상태에서는 세 입구가 보이지 않는다');
+          const cta = card.locator('.lt-first-tree-cta');
+          await cta.scrollIntoViewIfNeeded();
+          const box = await cta.boundingBox();
+          assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, tag + ': 첫 트리 만들기 단추가 화면 안에 있다 ' + JSON.stringify(box));
+          await cta.click();
+          await card.locator('.lt-first-tree-row[data-act="easy"]').waitFor({ state: 'visible', timeout: 15000 });
+          assert.equal(await guideOverlapVideo(h.page), 0, tag + ': 펼친 뒤에도 영상 카드와 겹치지 않는다');
+          if (width === 360) {
+            await card.locator('.lt-first-tree-row[data-act="easy"]').click();
+            await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+          }
+        } else {
+          assert.equal(await card.locator('.lt-first-tree-compact').isVisible().catch(() => false), false, tag + ': 넓은 화면에서는 한 줄 안내가 보이지 않는다');
+          assert.equal(await card.locator('.lt-first-tree-row').first().isVisible(), true, tag + ': 넓은 화면에서는 카드가 그대로 보인다');
+        }
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
 });
