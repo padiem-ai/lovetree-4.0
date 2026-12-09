@@ -39,7 +39,7 @@
       document.body.dataset.theme = b.dataset.theme;
       document.querySelectorAll('.themeBtn').forEach(x => x.classList.toggle('active', x === b));
       paintThemeBadge();
-      toast(`${b.textContent} 테마로 바꿨어요.`);
+      toast(window.LT41_I18N?.t('board.themeChanged', { name: b.textContent }) ?? b.textContent);
     });
     $('#defaultPin')?.addEventListener('change', e => (defaultPinStyle = e.target.value));
     $('#defaultCard')?.addEventListener('change', e => (defaultCardStyle = e.target.value));

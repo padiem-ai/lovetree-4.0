@@ -12,7 +12,7 @@ import {
   NEW_TREE_VALUE, importOrder, saveBlockText, momentInputFor, saveBookmarkVideos, waitForSync, progressText, savedSummaryText,
   SYNC_DONE, SYNC_PENDING, SYNC_FAILED, SAVE_FAILED_TEXT, BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
 } from '../public/v41/bookmark-import.mjs';
-import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlaylistPreview, momentInputForPlaylist, PLAYLIST_UNAVAILABLE_TEXT } from '../public/v41/playlist-import.mjs';
+import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlaylistPreview, momentInputForPlaylist, playlistFailureText } from '../public/v41/playlist-import.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createTree, addMoment, latestMomentId, validateState, MAX_MOMENTS, MAX_TREES } from '../public/v41/domain.mjs';
 
@@ -635,7 +635,24 @@ test('재생목록 미리보기 요청은 실패를 서버 안내로만 돌려�
   }));
   assert.deepEqual(refused, { ok: false, message: '지금은 불러올 수 없어요.' });
   const broken = await fetchPlaylistPreview('https://www.youtube.com/playlist?list=PLx', async () => { throw new Error('down'); });
-  assert.deepEqual(broken, { ok: false, message: PLAYLIST_UNAVAILABLE_TEXT });
+  assert.deepEqual(broken, { ok: false, message: '지금은 불러올 수 없어요.' });
+});
+
+test('#822 재생목록 미리보기 실패는 서버 이유 코드로 안내를 나눈다(믹스·공개 아님·그 밖)', async () => {
+  const refusedWith = (status, error) => async () => ({ ok: false, status, json: async () => ({ error }) });
+  const address = 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk';
+  const mix = await fetchPlaylistPreview(address, refusedWith(404, { code: 'youtube_playlist', message: '재생목록 주소를 확인해 주세요.', details: { reason: 'mix' } }));
+  assert.deepEqual(mix, { ok: false, reason: 'mix', message: '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.' });
+  const hidden = await fetchPlaylistPreview(address, refusedWith(404, { code: 'youtube_playlist', message: '재생목록 주소를 확인해 주세요.', details: { reason: 'not_found' } }));
+  assert.deepEqual(hidden, { ok: false, reason: 'not_found', message: '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.' });
+  for (const reason of ['quota', 'upstream', 'unreachable', 'no_key', 'format', 'constructor', '']) {
+    const other = await fetchPlaylistPreview(address, refusedWith(503, { code: 'youtube_unavailable', message: 'server text', details: { reason } }));
+    assert.deepEqual(other, { ok: false, message: '지금은 불러올 수 없어요.' }, reason || '(이유 없음)');
+  }
+  // 이유 코드가 없는 주소 모양 확인(400)은 지금처럼 서버 안내를 그대로 보인다.
+  const badAddress = await fetchPlaylistPreview('https://www.youtube.com/watch?v=abcdefghijk', refusedWith(400, { code: 'youtube_playlist', message: '재생목록 주소를 확인해 주세요.' }));
+  assert.deepEqual(badAddress, { ok: false, message: '재생목록 주소를 확인해 주세요.' });
+  assert.equal(playlistFailureText('toString'), '지금은 불러올 수 없어요.');
 });
 
 test('재생목록 순간 입력은 업로드 날짜와 출처만 더하고 구간은 넣지 않는다', () => {

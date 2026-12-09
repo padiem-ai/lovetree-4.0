@@ -367,8 +367,8 @@ function boardSafeArea() {
   const hint = $('#board-more-hint');
   if (hint && innerWidth >= 700 && !cinema && boardMoreHintVisible()) {
     hint.hidden = false;
-    const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
-    if (hint.textContent !== label) hint.textContent = label;
+    const label = window.LT41_I18N?.t(mobileBoardScroll() ? 'board.moreHintScroll' : 'board.moreHintDrag');
+    if (label && hint.textContent !== label) hint.textContent = label;
     const hr = hint.getBoundingClientRect(), vr = viewport.getBoundingClientRect();
     if (hr.height > 0) bottom = Math.max(bottom, vr.bottom - hr.top + 4);
   }
