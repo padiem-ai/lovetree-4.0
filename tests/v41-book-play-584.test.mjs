@@ -1257,7 +1257,7 @@ test('#1288 그림만 있는 단추는 접근 이름이 있다(예외는 이유�
   for (const [id, reason] of Object.entries(ALLOW)) assert.ok(reason.length > 0, `${id}: 예외 이유가 있다`);
   // #1760: 확대 단추는 이제 글자가 있어 그림-only 목록에서 빠졌다. 소스 글자 단정은 동작 시험으로 옮겼다(책 초점 시험의 확대 글자·이름 검사).
   assert.match(read('public/v41/views/track56-network.html'), /aria-label="전체 맞춤"[^>]*>⤢/, '전체 맞춤 접근 이름');
-  assert.match(read('public/v41/views/track56-network.html'), /aria-label="더 보기"[^>]*>⋯/, '더 보기 접근 이름');
+  assert.match(read('public/v41/views/track56-network.html'), /id="netBgBtn"[^>]*aria-label="배경 메뉴"[^>]*>배경<\/button>/, '배경 메뉴 접근 이름');
 });
 
 test('#1378 크게 보기: 390·1440 × 밤·정원, 공용 유튜브 9지점·크기·자동재생', { skip, timeout: 240000 }, async () => {

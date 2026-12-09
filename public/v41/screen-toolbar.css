@@ -213,7 +213,7 @@ html[data-v41-screen=network] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolb
   background:transparent;color:var(--lt-gold);border:1px solid var(--lt-gold);
 }
 
-html[data-v41-screen=network] body .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn){background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-pearl);box-shadow:none}
+html[data-v41-screen=network] body .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn){background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-pearl);box-shadow:none}
 
 /* #1367 PR 2: reserved thumbnail, text ellipsis and a 44px unified hit target. */
 .lt-toolbar-tree-choice{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:112px;max-width:clamp(112px,25vw,300px);height:44px;min-height:44px;padding:4px 8px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:600 14px/1.3 var(--lt-ui);text-align:left;white-space:nowrap;cursor:default}
