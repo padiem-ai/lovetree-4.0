@@ -16,6 +16,7 @@ export function handlerForPath(path) {
   if (p === '/api/youtube/oembed' || p === '/api/youtube/playlist') return 'youtube';
   if (p === '/api/tiktok/oembed') return 'tiktok';
   if (p === '/api/scout/draft') return 'scout';
+  if (p === '/api/video-auto-tags') return 'videoAutoTags';
   if (p === '/api/ai-assist' || p === '/api/ai-assist/status') return 'assist';
  return 'storage';
 }

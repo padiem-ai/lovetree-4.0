@@ -43,6 +43,8 @@ import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
+import { createVideoAutoTagsRepo } from './db/video-auto-tags-postgres.js';
+import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -135,6 +137,7 @@ const requestLimitRetentionTimer = setInterval(() => {
   void shareRepo.prunePreviews().catch(() => {});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
+const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 const shareService = createShareService({
   visitCounts,
   shareRepo,
@@ -148,7 +151,8 @@ const shareService = createShareService({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   handleRepo,
-  rateLimiter
+  rateLimiter,
+  videoAutoTagsRepo
 });
 const service = createWorkspaceService({
   repo,
@@ -326,6 +330,11 @@ const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guar
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
+// #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
+const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
+  repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
+});
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
@@ -358,6 +367,7 @@ const handlers = {
   youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
+  videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   assist: (request) => aiAssistHandler(request),
   storage: (request) => storageHandler(request)
 };

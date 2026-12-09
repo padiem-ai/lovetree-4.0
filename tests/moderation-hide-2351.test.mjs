@@ -92,14 +92,13 @@ test('#2351 관리자가 순간을 숨기면 공개 읽기·태그·피드·순�
   assert.equal(visit.body.visit.momentCount, 2);
 
   const tags = await d.community.tagMoments({ tag: '노래:테스트곡', viewerSubjectId: null });
-  // 같은 영상 기준으로 한 번씩만 세는 피드·태그 규칙상 세로 순간 하나만 남을 수 있다 — 숨긴 순간은 없어야 한다.
+  // #2351 후속: 순간을 숨기면 공유 행 개수가 2가 되어 후보 자격(3개 이상)에서 빠진다 — 숨긴 순간은 물론 목록에도 없다.
   assert.ok(!tags.items.some(item => item.id === target.id));
-  assert.ok(tags.items.length >= 1);
+  assert.equal(tags.items.length, 0);
 
   const feed = await d.community.moments({ viewerSubjectId: null, orientation: 'all' });
   assert.ok(!feed.items.some(item => item.id === target.id));
-  assert.ok(feed.items.length >= 1);
-  assert.ok(!feed.items.some(item => item.id === target.id));
+  assert.equal(feed.items.length, 0);
 
   // 순간 공감·댓글·담기 복사는 숨긴 순간을 찾지 못한다(같은 404).
   await assert.rejects(() => d.access.publicMoment(d.share.shareId, target.id, null), error => error.status === 404 && error.code === 'moment_not_found');
@@ -117,6 +116,40 @@ test('#2351 관리자가 순간을 숨기면 공개 읽기·태그·피드·순�
   assert.equal(hiddenAuditOf(d.communityRepo, 'restore_moment').length, 1);
   const back = await d.shares.read(d.share.shareId, {});
   assert.equal(back.tree.moments.length, 3);
+});
+
+test('#2351 트리 숨김은 그 트리의 모든 주소를 막고 복원하면 모두 열리며 다른 트리는 그대로다', async () => {
+  const d = await setup();
+  const shareB = 'b'.repeat(24);
+  const otherTreeShare = 'o'.repeat(24);
+  // 같은 트리의 둘째 주소와 다른 트리의 주소(다른 주인 문서 없이 공유 행만으로 판정한다).
+  const b = await d.shareRepo.create({ productId: PRODUCT, shareId: shareB, subjectId: 'alice', treeId: d.tree.id, entryMomentId: d.tree.moments[0].id, view: 'book', momentCount: 3 });
+  const other = await d.shareRepo.create({ productId: PRODUCT, shareId: otherTreeShare, subjectId: 'bob', treeId: 'other-tree-2351', entryMomentId: 'other-moment', view: 'book', momentCount: 3 });
+  d.communityRepo.seedShares([d.share, b, other]);
+
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '트리 전체 숨김' });
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404, '주소 A');
+  await assert.rejects(() => d.shares.read(shareB, {}), error => error.status === 404, '주소 B도 같은 트리라 막힌다');
+  const own = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(own.moderationHidden, true, '주인 본인 응답도 같은 트리 기준으로 숨김이다');
+
+  // 숨긴 뒤 새로 만든 주소 C도 막힌다.
+  const shareC = 'c'.repeat(24);
+  const c = await d.shareRepo.create({ productId: PRODUCT, shareId: shareC, subjectId: 'alice', treeId: d.tree.id, entryMomentId: d.tree.moments[0].id, view: 'book', momentCount: 3 });
+  d.communityRepo.seedShares([d.share, b, other, c]);
+  await assert.rejects(() => d.shares.read(shareC, {}), error => error.status === 404, '새 주소 C도 막힌다');
+
+  // 다른 트리·주인은 영향이 없다(판정만 본다 — 문서가 없는 트리는 읽지 않는다).
+  assert.equal(await d.communityRepo.isHiddenShare({ productId: PRODUCT, shareId: otherTreeShare, subjectId: 'bob', treeId: 'other-tree-2351' }), false);
+
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: false, reason: '복원' });
+  assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3, '주소 A가 열린다');
+  assert.equal((await d.shares.read(shareB, {})).tree.moments.length, 3, '주소 B가 열린다');
+  assert.equal((await d.shares.read(shareC, {})).tree.moments.length, 3, '새 주소 C가 열린다');
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_share').filter(row => row.reason === '트리 전체 숨김').length, 1);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'restore_share').filter(row => row.reason === '복원').length, 1);
+  const ownAfter = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(ownAfter.moderationHidden, false);
 });
 
 test('#2351 트리 숨김·보이기와 댓글 숨김·보이기도 같은 API·기록으로 동작한다', async () => {
@@ -185,6 +218,52 @@ test('#2351 무대 SQL에 숨긴 순간 NOT EXISTS 거름이 들어 있다', () 
   assert.ok(sql.includes('lovetree_community_hidden_moments'), '숨김 판정 표를 본다');
   assert.ok(sql.includes('AND NOT EXISTS'), 'NOT EXISTS 거름');
   assert.ok(sql.includes('hm.moment_id = m.moment_id'), '순간 id로 거른다');
+});
+
+test('#2351 후속 순간 숨김은 공유 행 개수·둘러보기 후보·합계를 줄이고 복원하면 되돌린다', async () => {
+  const d = await setup();
+  const target = d.tree.moments[1];
+  assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 3);
+  const beforeTotals = await d.community.discoverTotals();
+  assert.equal(beforeTotals.trees, 1);
+  assert.equal(beforeTotals.moments, 3);
+  const beforeList = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
+  assert.ok(beforeList.some(row => row.share.shareId === d.share.shareId));
+
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: true, reason: '광고성 링크' });
+  assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 2);
+  const hiddenList = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
+  assert.ok(!hiddenList.some(row => row.share.shareId === d.share.shareId), '순간 3개 중 1개를 숨기면 후보에서 빠진다');
+  // discoverTotals는 1분 캐시를 쓰므로 서비스 시간을 밀어 다시 센다.
+  const laterCommunity = createCommunityService({ communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, productId: PRODUCT, admin: { roleFor: async () => 'admin' }, makeId: () => 'x'.repeat(24), now: () => Date.UTC(2026, 10, 1) + 120_000 });
+  const hiddenTotals = await laterCommunity.discoverTotals();
+  assert.equal(hiddenTotals.trees, 0);
+  assert.equal(hiddenTotals.moments, 0);
+
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: false, reason: '정상 확인' });
+  assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 3);
+  const restoredList = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
+  assert.ok(restoredList.some(row => row.share.shareId === d.share.shareId), '복원하면 후보로 돌아온다');
+  const restoredTotals = await createCommunityService({ communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, productId: PRODUCT, admin: { roleFor: async () => 'admin' }, makeId: () => 'y'.repeat(24), now: () => Date.UTC(2026, 10, 1) + 240_000 }).discoverTotals();
+  assert.equal(restoredTotals.trees, 1);
+  assert.equal(restoredTotals.moments, 3);
+});
+
+test('#2351 후속 옛 행 미리보기 폴백은 숨긴 순간을 빼고 만든다', async () => {
+  const { buildDiscoverViews } = await import('../server/discover-card.js');
+  // 미리보기 최소 개수는 3이라 순간을 하나 더해 숨긴 뒤에도 남는 것으로 본다.
+  let tree = sampleTree();
+  tree = addMoment(tree, { title: '넷째 무대', note: '넷째 마음', url: VIDEO, date: '2026-11-04', vertical: true }, tree.moments[0].id, CLOCK);
+  const [first, second] = tree.moments;
+  const scan = { state: { trees: [tree] } };
+  const share = { subjectId: 'alice', treeId: tree.id, entryMomentId: first.id, view: 'book' };
+  const withHidden = buildDiscoverViews(scan, share, 'board', new Set([second.id]));
+  assert.ok(withHidden);
+  assert.equal(withHidden.card.momentCount, 3);
+  assert.ok(!withHidden.previews.board.moments.some(m => m.note === second.note), '숨긴 순간의 미리보기가 남지 않는다');
+  assert.ok(withHidden.previews.board.moments.length >= 1);
+  const withoutHidden = buildDiscoverViews(scan, share, 'board', null);
+  assert.equal(withoutHidden.card.momentCount, 4);
 });
 
 test('#2351 판정 저장소가 없을 때(적용 전) 공개 읽기가 정상 동작한다', async () => {

@@ -5,10 +5,13 @@ import { createHash } from 'node:crypto';
 import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
+import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
+import { createVideoAutoTagsReadHandler, validVideoIds } from '../server/video-auto-tags-read.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
+import { PUBLIC_MOMENT_FIELDS, cleanPublicAutoTags, loadAutoTagsForMoments, projectPublicMoment, projectPublicTree } from '../server/public-projection.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
-import { projectPublicMoment } from '../server/public-projection.js';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -398,5 +401,272 @@ test('#2369 창구 답은 해시 key 모양으로만 저장되고 계약 밖은 
   ]);
   assert.deepEqual(mixed, [wire[0]], '한글 key·타입 불일치·추가 칸·중복·긴 label은 버려진다');
   assert.equal(VIDEO_AUTO_TAG_RETRY_MS, 60000, '실패 뒤 재시도는 1분 뒤다');
+});
+
+// #2369 (가): 밤 일괄 처리 — 가짜 저장소와 가짜 창구로 흐름만 확인한다(운영 DB·실제 창구 없음).
+function fakeAutoTagRepo(seed = []) {
+  const version = 'tags-1';
+  const rows = new Map(seed.map((row) => [row.videoId, {
+    tags: [], status: 'pending', attempts: 0, catalogVersion: version, nextAttemptAt: null,
+    checkedAt: null, updatedAt: null, ...row
+  }]));
+  return {
+    rows,
+    async ensurePending(videoId, { catalogVersion = version, now = new Date() } = {}) {
+      let row = rows.get(videoId);
+      if (!row) {
+        row = { videoId, tags: [], status: 'pending', attempts: 0, catalogVersion, nextAttemptAt: null, checkedAt: null, updatedAt: now.toISOString() };
+        rows.set(videoId, row);
+        return { ...row };
+      }
+      if (row.catalogVersion !== catalogVersion) {
+        row = { ...row, status: 'pending', tags: [], attempts: 0, catalogVersion, nextAttemptAt: null, updatedAt: now.toISOString() };
+        rows.set(videoId, row);
+      }
+      return { ...row };
+    },
+    async listDue({ now = new Date(), limit = 1, catalogVersion = version } = {}) {
+      const at = new Date(now).getTime();
+      return [...rows.values()]
+        .filter((row) => row.catalogVersion !== catalogVersion
+          || row.status === 'pending'
+          || (row.status === 'unavailable' && row.attempts <= 3 && row.nextAttemptAt && new Date(row.nextAttemptAt).getTime() <= at))
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    },
+    async saveResult({ videoId, tags, catalogVersion = version, now = new Date() } = {}) {
+      const row = { ...(rows.get(videoId) || {}), videoId, tags, status: 'done', catalogVersion, nextAttemptAt: null, checkedAt: now.toISOString(), updatedAt: now.toISOString() };
+      rows.set(videoId, row);
+      return { ...row };
+    },
+    async recordFailure({ videoId, catalogVersion = version, now = new Date(), retryAfterMs = VIDEO_AUTO_TAG_RETRY_MS } = {}) {
+      const prev = rows.get(videoId) || { attempts: 0 };
+      const row = {
+        ...prev, videoId, status: 'unavailable', attempts: (prev.attempts || 0) + 1, catalogVersion,
+        nextAttemptAt: new Date(new Date(now).getTime() + retryAfterMs).toISOString(), updatedAt: new Date(now).toISOString()
+      };
+      rows.set(videoId, row);
+      return { ...row };
+    }
+  };
+}
+
+test('#2369 밤 배치: 문서에서는 영상 id만 뽑고 상한·원제목만 보낸다', async () => {
+  const doc = {
+    trees: [{
+      id: 'tree-secret-name',
+      title: '비밀 트리 이름',
+      moments: [
+        { id: 'm1', url: 'https://youtu.be/vidA0000001', title: '내가 고친 제목', note: '비밀 글' },
+        { id: 'm2', url: 'https://www.youtube.com/watch?v=vidB0000002', title: '다른 고친 제목' },
+        { id: 'm3', url: 'https://example.com/not-video' }
+      ]
+    }]
+  };
+  const ids = collectVideoIdsFromDoc(doc);
+  assert.deepEqual([...ids].sort(), ['vidA0000001', 'vidB0000002']);
+  assert.ok(!JSON.stringify([...ids]).includes('비밀'), '문서에서 제목·글·트리 이름은 뽑지 않는다');
+
+  const titles = {
+    vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' },
+    vidB0000002: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널B' },
+    vidC0000003: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널C' }
+  };
+  const sentBodies = [];
+  const b14 = createFakeScoutDraftFetch({ mode: 'b14' });
+  const fetchImpl = async (url, init) => {
+    sentBodies.push(JSON.parse(init.body));
+    return b14(url, init);
+  };
+  const repo = fakeAutoTagRepo();
+  const now = new Date('2026-12-09T02:30:00.000Z');
+  const result = await runVideoAutoTagsBatch({
+    enabled: true,
+    videoIds: ['vidA0000001', 'vidB0000002', 'vidC0000003'],
+    repo, draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
+    youtubeVideos: async (idsArg) => idsArg.map((id) => ({ videoId: id, ...titles[id] })),
+    nightlyMax: 2, now: () => now
+  });
+  assert.equal(result.disabled, false);
+  assert.equal(result.enqueued, 3);
+  assert.equal(result.asked, 2, '하룻밤 상한 2개에서 멈춘다');
+  assert.equal(result.saved, 2);
+  assert.equal(sentBodies.length, 2);
+  for (const body of sentBodies) {
+    assert.equal(body.video.title, titles[body.video.id].title, 'AI에는 videos.list 원제목만 간다');
+    assert.equal(body.video.channel, titles[body.video.id].channelTitle);
+    const wireJson = JSON.stringify(body);
+    assert.ok(!wireJson.includes('비밀 트리 이름'), '트리 이름은 보내지 않는다');
+    assert.ok(!wireJson.includes('내가 고친 제목'), '회원이 고친 제목은 보내지 않는다');
+    assert.ok(!wireJson.includes('subject'), '회원 id는 보내지 않는다');
+  }
+  assert.equal(repo.rows.get('vidC0000003').status, 'pending', '상한에 걸린 셋째 영상은 묻지 않았다');
+  assert.ok(repo.rows.get('vidA0000001').tags.every((t) => /^(singer|song|stage):h[0-9a-f]{10}$/.test(t.key)));
+});
+
+test('#2369 밤 배치: 스위치가 꺼져 있으면 묻지 않고 attempts가 넘으면 다시 묻지 않는다', async () => {
+  const past = new Date('2026-12-09T00:00:00.000Z').toISOString();
+  const repo = fakeAutoTagRepo([
+    { videoId: 'vidOld00001', status: 'unavailable', attempts: 4, nextAttemptAt: past }
+  ]);
+  let asks = 0;
+  const fetchImpl = async () => { asks += 1; throw new Error('불러서는 안 된다'); };
+  const youtubeVideos = async () => { asks += 1; throw new Error('불러서는 안 된다'); };
+  const off = await runVideoAutoTagsBatch({
+    enabled: false, videoIds: ['vidOld00001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos
+  });
+  assert.equal(off.disabled, true);
+  assert.equal(asks, 0, '스위치가 꺼져 있으면 아무것도 묻지 않는다');
+  const on = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidOld00001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+    now: () => new Date('2026-12-09T02:30:00.000Z')
+  });
+  assert.equal(on.asked, 0, 'attempts가 3을 넘은 행은 다시 묻지 않는다');
+  assert.equal(asks, 0);
+});
+
+test('#2369 밤 배치: 실패하면 1분 뒤로 미루고 원제목이 없으면 묻지 않는다', async () => {
+  const now = new Date('2026-12-09T02:30:00.000Z');
+  const repo = fakeAutoTagRepo();
+  let draftCalls = 0;
+  const fetchImpl = async () => {
+    draftCalls += 1;
+    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
+  };
+  const titles = { vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' } };
+  const result = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidA0000001', 'vidX0000009'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
+    youtubeVideos: async (idsArg) => idsArg.filter((id) => titles[id]).map((id) => ({ videoId: id, ...titles[id] })),
+    nightlyMax: 10, now: () => now
+  });
+  assert.equal(result.failed, 2);
+  assert.equal(result.noTitle, 1, '원제목이 없는 영상은 스카우트에 묻지 않는다');
+  assert.equal(draftCalls, 1);
+  const failedRow = repo.rows.get('vidA0000001');
+  assert.equal(failedRow.status, 'unavailable');
+  assert.equal(failedRow.attempts, 1);
+  assert.equal(failedRow.nextAttemptAt, new Date(+now + VIDEO_AUTO_TAG_RETRY_MS).toISOString(), '실패하면 1분 뒤로 미룬다');
+  assert.equal(parseNightlyMax(undefined), 30);
+  assert.equal(parseNightlyMax('2'), 2);
+  assert.equal(parseNightlyMax('0'), 30);
+  assert.equal(parseNightlyMax('abc'), 30);
+});
+
+// #2369 (가): 가짜 창구로 계속 실패시켜도 네 번째 실패 뒤에는 다섯 번째로 묻지 않는다.
+test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 묻지 않는다', async () => {
+  const repo = fakeAutoTagRepo();
+  let draftCalls = 0;
+  const fetchImpl = async () => {
+    draftCalls += 1;
+    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
+  };
+  const youtubeVideos = async (idsArg) => idsArg.map((id) => ({
+    videoId: id, title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A'
+  }));
+  const base = new Date('2026-12-09T02:30:00.000Z');
+  for (let round = 0; round < 4; round += 1) {
+    const result = await runVideoAutoTagsBatch({
+      enabled: true, videoIds: ['vidA0000001'], repo,
+      draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+      nightlyMax: 10, now: () => new Date(+base + round * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+    });
+    assert.equal(result.asked, 1, round + 1 + '번째 밤에는 묻는다');
+    assert.equal(result.failed, 1);
+  }
+  assert.equal(repo.rows.get('vidA0000001').attempts, 4);
+  assert.equal(draftCalls, 4);
+  const fifth = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidA0000001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+    nightlyMax: 10, now: () => new Date(+base + 10 * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+  });
+  assert.equal(fifth.asked, 0, 'attempts가 3을 넘으면 다섯 번째로 묻지 않는다');
+  assert.equal(draftCalls, 4, '가짜 창구를 더 부르지 않는다');
+});
+
+// #2369 PR1: 자동 태그 읽기 API — 로그인·11자 id·done 행만·빈 표는 빈 목록·제한 10초 10회.
+test('#2369 자동 태그 읽기는 done 행만 돌려주고 형식이 아닌 id는 버린다', async () => {
+  const wire = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const repo = {
+    async getMany(ids) {
+      const out = new Map();
+      if (ids.includes('vidA0000001')) out.set('vidA0000001', { status: 'done', tags: [wire, { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }] });
+      if (ids.includes('vidB0000002')) out.set('vidB0000002', { status: 'pending', tags: [wire] });
+      return out;
+    }
+  };
+  const h = createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo });
+  const r = await h({
+    path: '/api/video-auto-tags', method: 'POST',
+    body: JSON.stringify({ video_ids: ['vidA0000001', 'vidB0000002', '짧음', 'vidA0000001', 42, 'vidA0000001x'] })
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { tags: { vidA0000001: [wire] } }, 'pending 행과 계약 밖 id는 없다');
+  const empty = await createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo: null })({
+    path: '/api/video-auto-tags', method: 'POST', body: JSON.stringify({ video_ids: ['vidA0000001'] })
+  });
+  assert.deepEqual(empty.body, { tags: {} }, '저장소가 없으면 빈 목록이고 오류가 아니다');
+  assert.deepEqual(validVideoIds(['vidA0000001', 'a'.repeat(11), 'vidA0000001']), ['vidA0000001', 'a'.repeat(11)]);
+  assert.equal(validVideoIds(Array.from({ length: 60 }, (_, i) => 'v' + String(i).padStart(10, '0'))).length, 50, '50개에서 자른다');
+  assert.deepEqual(REQUEST_RATE_LIMITS.videoAutoTagsRead.account, [
+    { limit: 10, windowMs: 10_000 }, { limit: 30, windowMs: 60_000 }
+  ]);
+});
+
+test('#2369 자동 태그 읽기 제한: 10초에 10회를 넘으면 429다', async () => {
+  const rateLimiter = createRateLimiter({ now: () => 1700000000000 });
+  const h = createVideoAutoTagsReadHandler({ authenticate: auth, productId: 'lovetree', repo: null, rateLimiter });
+  const call = () => h({ path: '/api/video-auto-tags', method: 'POST', body: JSON.stringify({ video_ids: [] }) });
+  for (let i = 0; i < 10; i += 1) assert.equal((await call()).status, 200);
+  const limited = await call();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'rate_limited');
+  assert.ok(Number(limited.headers['retry-after']) >= 1);
+});
+
+// #2369 PR1: 공개 투영 — 자동 태그는 세 칸만 붙고 회원 정보·내부 id는 새지 않는다.
+test('#2369 공개 투영은 자동 태그만 붙이고 회원 정보는 내지 않는다', async () => {
+  const wire = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
+  const secret = {
+    id: 'm1', parentId: null, title: '공개 순간', url: 'https://youtu.be/vidA0000001',
+    keywords: ['가수:ILLIT'], subjectId: 'secret-subject-1', email: 'secret@example.test',
+    scoutDraft: { editedFields: ['tags'], draftStatus: 'partial' }
+  };
+  const out = projectPublicMoment(secret, new Set(['m1']), [
+    wire,
+    { key: 'song:h0000000000', type: 'song', label: '가짜', extra: '버려짐' },
+    { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
+  ]);
+  assert.deepEqual(out.autoTags, [wire]);
+  assert.deepEqual(Object.keys(out.autoTags[0]).sort(), ['key', 'label', 'type']);
+  assert.ok(Object.keys(out).every((key) => PUBLIC_MOMENT_FIELDS.includes(key)), '허용 칸만 나간다: ' + Object.keys(out).join(','));
+  const serialized = JSON.stringify(out);
+  assert.ok(!serialized.includes('secret-subject'), '회원 id가 없다');
+  assert.ok(!serialized.includes('example.test'), '이메일이 없다');
+  assert.ok(!serialized.includes('editedFields'), '초안 기록이 없다');
+  assert.ok(!('autoTags' in projectPublicMoment(secret, new Set(['m1']))), '자동 태그를 넘기지 않으면 칸이 없다');
+
+  const repo = {
+    async getMany() {
+      return new Map([
+        ['vidA0000001', { status: 'done', tags: [wire] }],
+        ['vidB0000002', { status: 'unavailable', tags: [wire] }]
+      ]);
+    }
+  };
+  const tree = {
+    id: 't1', subject: '시험 트리', moments: [
+      secret,
+      { ...secret, id: 'm2', url: 'https://youtu.be/vidB0000002', keywords: [] }
+    ]
+  };
+  const autoTags = await loadAutoTagsForMoments(repo, tree.moments);
+  const projected = projectPublicTree(tree, null, autoTags);
+  assert.deepEqual(projected.moments[0].autoTags, [wire]);
+  assert.equal('autoTags' in projected.moments[1], false, '끝나지 않은 행은 붙지 않는다');
+  assert.deepEqual(cleanPublicAutoTags([{ ...wire, subjectId: 'x' }]), [], '추가 칸이 있는 항목은 버려진다');
 });
 

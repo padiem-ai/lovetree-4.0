@@ -1,9 +1,10 @@
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { normalizePrefs } from '../public/v41/domain.mjs';
+import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
 export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'coverScene', 'createdAt', 'updatedAt', 'moments', 'paths']);
-export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt']);
+export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt', 'autoTags']);
 export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'momentIds', 'createdAt', 'updatedAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
@@ -48,7 +49,46 @@ function publicMediaMetadata(metadata, url) {
   return Object.keys(out).length ? out : undefined;
 }
 
-export function projectPublicMoment(moment, momentIds) {
+// #2369: 자동 태그는 공개 영상 정보로 만든 전역 태그다 — key·type·label 세 칸만 내보내고 그 밖은 버린다.
+const AUTO_TAG_TYPES = new Set(['singer', 'song', 'stage']);
+export function cleanPublicAutoTags(tags) {
+  const out = [];
+  const seen = new Set();
+  for (const item of Array.isArray(tags) ? tags : []) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    if (Object.keys(item).sort().join(',') !== 'key,label,type') continue;
+    const type = typeof item.type === 'string' ? item.type : '';
+    const key = typeof item.key === 'string' ? item.key.trim() : '';
+    const label = typeof item.label === 'string' ? item.label.trim().replace(/\s+/g, ' ') : '';
+    if (!AUTO_TAG_TYPES.has(type) || !new RegExp('^' + type + ':h[0-9a-f]{10}$').test(key)) continue;
+    if (!label || label.length > 200 || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, type, label });
+  }
+  return out;
+}
+
+/** #2369: 트리 순간의 영상 id들로 끝난 자동 태그만 한 번에 읽는다. 표가 없거나 비면 빈 지도다. */
+export async function loadAutoTagsForMoments(repo, moments) {
+  const out = new Map();
+  if (!repo || typeof repo.getMany !== 'function') return out;
+  const ids = [...new Set((Array.isArray(moments) ? moments : [])
+    .map(moment => youtubeIdFrom(moment?.url || moment?.externalUrl || ''))
+    .filter(Boolean))];
+  if (!ids.length) return out;
+  try {
+    const rows = await repo.getMany(ids);
+    for (const id of ids) {
+      const row = rows?.get?.(id);
+      if (row?.status !== 'done') continue;
+      const tags = cleanPublicAutoTags(row.tags);
+      if (tags.length) out.set(id, tags);
+    }
+  } catch { /* 자동 태그는 없어도 공개 읽기는 그대로 둔다 */ }
+  return out;
+}
+
+export function projectPublicMoment(moment, momentIds, autoTags = null) {
   const out = {
     id: text(moment?.id),
     parentId: moment?.parentId === null ? null : text(moment?.parentId),
@@ -78,6 +118,8 @@ export function projectPublicMoment(moment, momentIds) {
     ? [...new Set(moment.keywords.filter(value => typeof value === 'string' && value.length > 0 && value.length <= 24 && !/[\u0000-\u001f]/.test(value)))].slice(0, 20)
     : [];
   if (keywords.length) out.keywords = keywords;
+  const cleanedAutoTags = cleanPublicAutoTags(autoTags);
+  if (cleanedAutoTags.length) out.autoTags = cleanedAutoTags;
   if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup' || moment?.importedFrom === 'playlist') out.importedFrom = moment.importedFrom;
   return out;
 }
@@ -88,7 +130,7 @@ export function isHiddenMoment(moment, hiddenIds) {
   return !!moment && !!hiddenIds && typeof hiddenIds.has === 'function' && hiddenIds.has(moment.id);
 }
 
-export function projectPublicTree(source, hiddenMomentIds) {
+export function projectPublicTree(source, hiddenMomentIds, autoTagsByVideoId = null) {
   // #2344: 비공개 표식 순간은 공개 사본에서 뺀다. 남은 것만으로 id 집합을 만들어 links·경로를 함께 거른다.
   // #2351: 관리자 숨김 순간도 같은 자리에서 뺀다.
   const moments = (Array.isArray(source?.moments) ? source.moments : [])
@@ -105,7 +147,11 @@ export function projectPublicTree(source, hiddenMomentIds) {
     coverDesign: text(source?.coverDesign),
     createdAt: text(source?.createdAt),
     updatedAt: text(source?.updatedAt),
-    moments: moments.map(moment => projectPublicMoment(moment, momentIds))
+    moments: moments.map(moment => projectPublicMoment(
+      moment,
+      momentIds,
+      autoTagsByVideoId?.get?.(youtubeIdFrom(moment?.url || moment?.externalUrl || '')) || null
+    ))
   };
   if (typeof source?.coverMode === 'string') tree.coverMode = source.coverMode;
   // #2017: 표지 장면 번호(1~3)만 그대로 내보낸다. 표지 순간이 공개 쪽에서 그릴 수 없으면 화면이 자동 표지로 대신한다.
