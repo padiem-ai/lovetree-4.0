@@ -882,7 +882,7 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
           if (width === 1440) assert.equal(got.width, 1180, `${name}·${theme} 본문 폭 1180`);
           else assert.ok(got.width >= 330 && got.width <= 390, `${name}·${theme} 390에서 꽉 참(실제 ${got.width})`);
           if (name === 'overview') {
-            assert.equal(got.statCount, 4, '숫자 카드 4장');
+            assert.equal(got.statCount, 7, '숫자 카드 4장 + 사용량 3장(#2407)');
             assert.equal(got.todoCount, 3, '할 일 카드 3장');
             if (width === 1440) {
               assert.equal(got.statRows, 1, '1440에서 숫자 4장 한 줄');
