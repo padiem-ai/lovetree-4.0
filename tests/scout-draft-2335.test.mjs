@@ -553,3 +553,35 @@ test('#2369 밤 배치: 실패하면 1분 뒤로 미루고 원제목이 없으�
   assert.equal(parseNightlyMax('abc'), 30);
 });
 
+// #2369 (가): 가짜 창구로 계속 실패시켜도 네 번째 실패 뒤에는 다섯 번째로 묻지 않는다.
+test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 묻지 않는다', async () => {
+  const repo = fakeAutoTagRepo();
+  let draftCalls = 0;
+  const fetchImpl = async () => {
+    draftCalls += 1;
+    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
+  };
+  const youtubeVideos = async (idsArg) => idsArg.map((id) => ({
+    videoId: id, title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A'
+  }));
+  const base = new Date('2026-12-09T02:30:00.000Z');
+  for (let round = 0; round < 4; round += 1) {
+    const result = await runVideoAutoTagsBatch({
+      enabled: true, videoIds: ['vidA0000001'], repo,
+      draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+      nightlyMax: 10, now: () => new Date(+base + round * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+    });
+    assert.equal(result.asked, 1, round + 1 + '번째 밤에는 묻는다');
+    assert.equal(result.failed, 1);
+  }
+  assert.equal(repo.rows.get('vidA0000001').attempts, 4);
+  assert.equal(draftCalls, 4);
+  const fifth = await runVideoAutoTagsBatch({
+    enabled: true, videoIds: ['vidA0000001'], repo,
+    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
+    nightlyMax: 10, now: () => new Date(+base + 10 * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
+  });
+  assert.equal(fifth.asked, 0, 'attempts가 3을 넘으면 다섯 번째로 묻지 않는다');
+  assert.equal(draftCalls, 4, '가짜 창구를 더 부르지 않는다');
+});
+
