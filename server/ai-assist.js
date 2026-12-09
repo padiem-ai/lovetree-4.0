@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
@@ -36,12 +37,36 @@ export function assistSegmentSeconds(value) {
   return parts.reduce((total, part) => total * 60 + Number(part), 0);
 }
 
+// Chat 계약(#2380 후속): messages 항목은 role·content만 쓴다 — 빈 글은 빼고 2000자로 자른다.
 function assistMessages(raw) {
   const turns = (Array.isArray(raw) ? raw : [])
     .filter((turn) => turn && typeof turn === 'object' && (turn.role === 'user' || turn.role === 'assistant'))
-    .map((turn) => ({ role: turn.role, text: String(turn.text ?? turn.content ?? '').slice(0, ASSIST_MESSAGE_MAX_CHARS) }))
-    .filter((turn) => turn.text.trim());
+    .map((turn) => ({ role: turn.role, content: String(turn.content ?? turn.text ?? '').slice(0, ASSIST_MESSAGE_MAX_CHARS) }))
+    .filter((turn) => turn.content.trim());
   return turns.slice(-ASSIST_MAX_MESSAGES);
+}
+
+const ASSIST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+
+/** user_hash: 서버 비밀값 HMAC-SHA256 16진수(없으면 기존 subjectHash). 원본 id는 보내지 않는다. */
+export function assistUserHash(subjectId, secret = '') {
+  const id = String(subjectId ?? '');
+  const key = typeof secret === 'string' ? secret : '';
+  return key ? createHmac('sha256', key).update(id, 'utf8').digest('hex') : subjectHash(id);
+}
+
+function assistTags(raw, max) {
+  const seen = new Set();
+  const out = [];
+  for (const tag of Array.isArray(raw) ? raw : []) {
+    if (typeof tag !== 'string') continue;
+    const value = tag.trim().slice(0, 100);
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 /** 내 트리 요약 최대 20개 — 이름·자주 쓴 태그 상위 5개·순간 수. 다른 사람 자료는 오지 않는다(서버가 본인 문서에서 만든다). */
@@ -50,6 +75,8 @@ export function assistTreeSummaries(trees) {
   const out = [];
   for (const tree of list) {
     if (!tree || typeof tree !== 'object' || !tree.id) continue;
+    const id = String(tree.id);
+    if (!ASSIST_ID_RE.test(id)) continue;
     const moments = Array.isArray(tree.moments) ? tree.moments : [];
     const counts = new Map();
     for (const moment of moments) {
@@ -58,12 +85,16 @@ export function assistTreeSummaries(trees) {
         if (key) counts.set(key, (counts.get(key) || 0) + 1);
       }
     }
-    const topTags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, ASSIST_TREE_TAGS).map(([tag]) => tag.slice(0, 24));
+    const topTags = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag]) => tag.slice(0, 100))
+      .filter(Boolean)
+      .slice(0, ASSIST_TREE_TAGS);
     out.push({
-      id: String(tree.id).slice(0, 128),
-      name: cleanText(tree.title || tree.subject || '트리', 120) || '트리',
+      id,
+      name: cleanText(tree.title || tree.subject || '트리', 200) || '트리',
       tags: topTags,
-      moment_count: moments.length
+      moment_count: Math.min(moments.length, 1_000_000)
     });
     if (out.length >= ASSIST_MAX_TREES) break;
   }
@@ -75,34 +106,40 @@ function readBody(request) {
   try { return JSON.parse(raw || '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
 }
 
-/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 창구에 보낼 본문을 만든다. */
-export function buildAssistPayload({ subjectId, body = {}, trees = [] } = {}) {
+function assistVideoUrl(value) {
+  const url = typeof value === 'string' ? value.trim() : '';
+  return url.length >= 1 && url.length <= 2048 && /^https?:\/\/\S+$/.test(url) ? url : '';
+}
+
+/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문(맨 위 4칸)을 만든다. */
+export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '' } = {}) {
   const video = body?.video && typeof body.video === 'object' ? body.video : {};
   const draft = body?.draft && typeof body.draft === 'object' ? body.draft : {};
-  const url = cleanText(video.url, 2048);
-  const startSeconds = assistSegmentSeconds(video.startSeconds ?? video.start ?? draft.start);
-  const endSeconds = assistSegmentSeconds(video.endSeconds ?? video.end ?? draft.end);
+  const start = assistSegmentSeconds(video.startSeconds ?? video.start_seconds ?? video.start ?? draft.start) ?? 0;
+  const parsedEnd = assistSegmentSeconds(video.endSeconds ?? video.end_seconds ?? video.end ?? draft.end) ?? 0;
+  const end = Math.max(start, parsedEnd);
+  const treeIdRaw = typeof draft.tree_id === 'string' ? draft.tree_id.trim() : (typeof draft.treeId === 'string' ? draft.treeId.trim() : '');
   return {
     mode: 'capture',
-    user_id: subjectId ? subjectHash(subjectId) : '',
+    user_hash: assistUserHash(subjectId, userHashSecret),
     messages: assistMessages(body?.messages),
-    video: {
-      ...(url ? { url } : {}),
-      id: cleanText(video.id, 32),
-      title: cleanText(video.title, 300),
-      channel: cleanText(video.channel, 120),
-      ...(startSeconds !== null ? { start_seconds: startSeconds } : {}),
-      ...(endSeconds !== null ? { end_seconds: endSeconds } : {})
-    },
-    draft: {
-      title: cleanText(draft.title, 300),
-      tags: (Array.isArray(draft.tags) ? draft.tags : []).filter((tag) => typeof tag === 'string').map((tag) => tag.trim().slice(0, 24)).filter(Boolean).slice(0, 20),
-      memo: typeof draft.memo === 'string' ? draft.memo.slice(0, 2000) : '',
-      ...(draft.emotion ? { emotion: cleanText(draft.emotion, 24) } : {}),
-      ...(draft.tree_id ? { tree_id: cleanText(draft.tree_id, 128) } : {})
-    },
-    trees: assistTreeSummaries(trees),
-    locale: typeof body?.locale === 'string' && body.locale.trim() ? body.locale.trim().slice(0, 16) : 'ko'
+    capture: {
+      video: {
+        url: assistVideoUrl(video.url),
+        id: cleanText(video.id, 200),
+        title: cleanText(video.title, 200),
+        channel: cleanText(video.channel, 200),
+        start_seconds: start,
+        end_seconds: end
+      },
+      draft: {
+        title: cleanText(draft.title, 80),
+        tags: assistTags(draft.tags, 50),
+        memo: typeof draft.memo === 'string' ? draft.memo.slice(0, 4000) : '',
+        tree_id: treeIdRaw && ASSIST_ID_RE.test(treeIdRaw) ? treeIdRaw : null
+      },
+      trees: assistTreeSummaries(trees)
+    }
   };
 }
 
@@ -153,7 +190,9 @@ export function createAiAssistHandler({
   enabled = false,
   timeoutMs = ASSIST_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
-  loadTrees = null
+  loadTrees = null,
+  youtubeClient = null,
+  userHashSecret = ''
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
@@ -179,7 +218,20 @@ export function createAiAssistHandler({
         try { trees = await loadTrees({ productId, subjectId: principal.subjectId }); }
         catch (error) { logServerError(error, 'lovetree-assist'); trees = []; }
       }
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body, trees });
+      // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
+      const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
+      let channel = cleanText(videoIn.channel, 200);
+      if (!channel && youtubeClient && typeof youtubeClient.videos === 'function') {
+        try {
+          const metas = await youtubeClient.videos([String(videoIn.id ?? '')]);
+          channel = cleanText(metas?.[0]?.channelTitle, 200);
+        } catch { /* 채우지 못해도 아래에서 끝낸다 */ }
+      }
+      if (!channel) {
+        return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
+      }
+      const filledBody = { ...body, video: { ...videoIn, channel } };
+      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret });
       const controller = new AbortController();
       const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
       timer.unref?.();
