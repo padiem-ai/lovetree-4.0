@@ -113,7 +113,12 @@ function bindRail(ctx, policy) {
     drag.active = false; rail.classList.remove('dragging');
     if (moved) policy.onEnd(ctx, { dx: dx, startIndex: startIndex, rail: rail, velocity: velocity });
     else if (longFired) { /* 길게 누르기: ⋯만 보이고 책은 열지 않는다 */ }
-    else if (downIndex !== null) ctx.open(downIndex);
+    else if (downIndex !== null) {
+      // 회전 보기: 옆 책을 누르면 가운데로만 옮기고 책은 열지 않는다 — 공유·⋯ 쌍은 가운데 책에만 보여서,
+      // 곧바로 열면 리더가 서재를 덮어 쌍에 닿을 수 없다. 이미 가운데면 연다.
+      if (policy.tapCentersOnly && downIndex !== startIndex) { ctx.setCenter(downIndex); ctx.save(); ctx.relayout(); }
+      else ctx.open(downIndex);
+    }
     drag.downIndex = null;
     if (!longFired) lpTarget = null;
   }
@@ -212,6 +217,7 @@ var carousel = defineView('carousel', function (ctx) {
   if (center === ctx.center()) return;
   ctx.setCenter(center); ctx.save(); ctx.relayout();
 }, {
+  tapCentersOnly: true,
   onMove: function (ctx, dx, rail) { setDragX(rail, dx); },
   onEnd: function (ctx, e) {
     var list = ctx.books();

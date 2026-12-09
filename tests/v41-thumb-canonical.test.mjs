@@ -35,10 +35,21 @@ test('공용 후보: 세로 영상은 oardefault가 먼저다(잘림 없음)', (
 });
 
 test('공용 후보: 저장된 썸네일이 있으면 그것이 먼저다', () => {
-  const saved = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/oardefault.jpg';
+  const saved = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg';
   const list = thumbnailCandidates({ url: VIDEO, mediaMetadata: { thumbnail: saved } }, { autoLoad: true });
   assert.equal(list[0], saved, '저장 주소가 첫 후보다');
   assert.equal(list.length, new Set(list).size, '중복이 없다');
+});
+
+// #261210 후속: 가로 영상에 저장된 oardefault는 없는 주소라 404가 남는다 — 세로가 아닐 때 hqdefault로 바꾼다.
+test('공용 후보: 가로 영상에 저장된 oardefault는 hqdefault로 바꾼다', () => {
+  const saved = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/oardefault.jpg';
+  const list = thumbnailCandidates({ url: VIDEO, mediaMetadata: { thumbnail: saved } }, { autoLoad: true });
+  assert.equal(list[0], 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', '가로는 hqdefault가 먼저다');
+  assert.ok(!list.includes(saved), '가로 후보에 oardefault가 없다');
+  assert.equal(list.length, new Set(list).size, '중복이 없다');
+  const verticalList = thumbnailCandidates({ url: VIDEO, mediaMetadata: { thumbnail: saved } }, { vertical: true, autoLoad: true });
+  assert.equal(verticalList[0], saved, '세로면 저장 주소가 그대로 먼저다');
 });
 
 test('공용 단계: 그림이 깨지면 다음 후보로 내려가고, 다 떨어지면 글 카드로 간다', () => {
