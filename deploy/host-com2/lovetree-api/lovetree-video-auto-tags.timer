@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily LoveTree 4.0 video auto-tag batch (02:30 KST)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=lovetree-video-auto-tags.service
+
+[Install]
+WantedBy=timers.target
