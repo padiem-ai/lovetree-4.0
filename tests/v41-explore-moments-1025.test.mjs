@@ -2342,3 +2342,51 @@ test('#1963 보는 범위 칩: 회원·손님 CLS 0.01 이하, 결과 목록 시
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('#261210 트리 순간을 끝까지 넘기면 이야기 끝 화면이 나온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const treeItems = [items[0], items[1]].map(item => ({ ...item, shareId: items[0].shareId }));
+    const shots = process.env.LT_STORY_END_SHOT_DIR;
+    if (shots) mkdirSync(shots, { recursive: true });
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const { ctx, page, server } = await boot(browser, { width, height, theme: 'night' });
+      try {
+        await ctx.route('**/api/public/moments?*', route => {
+          const query = new URL(route.request().url()).searchParams;
+          const exclude = new Set((query.get('exclude') || '').split(',').filter(Boolean));
+          const matched = treeItems.filter(i => !exclude.has(i.videoId));
+          return route.fulfill({ json: { items: matched.slice(0, 2), total: matched.length, groups: GROUPS } });
+        });
+        await ctx.route('**/api/public/shares/*', route => route.fulfill({
+          json: { ok: true, tree: { id: treeItems[0].shareId, title: '시험 트리', owner: treeItems[0].owner, moments: treeItems } },
+        }));
+        const panel = page.locator('#community-moments-panel');
+        const stage = panel.locator('.moments-stage');
+        const returnButton = panel.getByRole('button', { name: '전체로 돌아가기' });
+        const waitFor = id => page.waitForFunction(value => {
+          const s = document.querySelector('#community-moments-panel .moments-stage');
+          return !s.hidden && s.dataset.ltMomentsId === value;
+        }, id, { timeout: 15000 });
+        const treeRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get('shareId') === treeItems[0].shareId, { timeout: 15000 });
+        await page.evaluate(id => { location.hash = '#explore/moments?scope=tree&share=' + encodeURIComponent(id) + '&artist='; }, treeItems[0].shareId);
+        await treeRequest;
+        await waitFor(treeItems[0].videoId);
+        await page.keyboard.press('ArrowDown');
+        await waitFor(treeItems[1].videoId);
+        await page.keyboard.press('ArrowDown');
+        await returnButton.waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await panel.locator('.moments-owner-end p').textContent(), '이 트리의 순간을 모두 봤어요.');
+        assert.equal(await stage.isVisible(), false);
+        assert.equal(await stage.locator('iframe').count(), 0);
+        const box = await returnButton.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= height);
+        if (shots) await page.screenshot({ path: join(shots, `${width}x${height}-night-tree-end.png`), animations: 'disabled' });
+        await returnButton.click();
+        await waitFor(treeItems[0].videoId);
+        await page.waitForFunction(() => !document.querySelector('.moments-scope-trigger')?.classList.contains('is-tree'), null, { timeout: 10000 });
+      } finally { await ctx.close(); await new Promise(resolve => server.close(resolve)); }
+    }
+  } finally { await browser.close(); }
+});
