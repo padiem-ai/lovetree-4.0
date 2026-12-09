@@ -6,8 +6,13 @@ import {
   extractCommentTimes,
   clusterTimes,
   parseDescriptionChapters,
-  buildSceneCandidates
+  buildSceneCandidates,
+  createSceneCandidatesHandler,
+  SCENE_FEATURE_DAILY_UNIT_CAP,
+  SCENE_MEMBER_DAILY_LIMIT
 } from '../server/youtube-scene-candidates.js';
+import { createRateLimiter } from '../server/rate-limit.js';
+import { ApiError } from '../server/errors.js';
 
 test('댓글 글에서 시간 표시를 순서대로 초로 뽑는다', () => {
   assert.deepEqual(extractCommentTimes('2:13 여기 최고'), [133]);
@@ -115,6 +120,154 @@ test('영상 길이를 알면 그 뒤의 표시는 후보에서 빠진다', () =
     durationSeconds: 600
   });
   assert.deepEqual(candidates.map((candidate) => candidate.startSeconds), [599, 0]);
+});
+
+// ---- 2단계 핸들러: 공용 클라이언트를 받아 후보를 만들고 상한을 지킨다 ----
+
+const authenticate = async (request) => (request?.memberId ? { productId: 'lovetree', subjectId: request.memberId } : null);
+const sceneRequest = (id, memberId = 'member1') => ({
+  path: '/api/youtube/scene-candidates',
+  method: 'GET',
+  query: new URLSearchParams(`v=${id}`),
+  memberId
+});
+
+function fakeDataClient({ durationSeconds = 900, description = '', commentTexts = [], commentError = null, unitsPerVideo = 1 } = {}) {
+  const calls = { videos: 0, commentThreads: 0 };
+  let units = 0;
+  return {
+    calls,
+    async videos(ids) {
+      calls.videos += 1;
+      units += unitsPerVideo;
+      return ids.map((id) => ({ videoId: id, durationSeconds, description }));
+    },
+    async commentThreads() {
+      calls.commentThreads += 1;
+      units += 1;
+      if (commentError) throw commentError;
+      return { items: commentTexts.map((text) => ({ text })), nextPageToken: '' };
+    },
+    usage() { return { totalUnits: units }; },
+    quota() { return { blocked: false }; }
+  };
+}
+
+test('핸들러는 로그인이 필요하고 긴 영상 후보만 돌려주며 원문은 응답에 없다', async () => {
+  const client = fakeDataClient({
+    description: '0:00 시작\n2:13 핵심 장면\n설명원문표시12345',
+    commentTexts: ['2:13 댓글원문표시67890', '2:20 동의']
+  });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
+  assert.equal((await handler(sceneRequest('abcdefghijk', ''))).status, 401);
+  assert.equal((await handler(sceneRequest('짧다'))).status, 400);
+
+  const first = await handler(sceneRequest('abcdefghijk'));
+  assert.equal(first.status, 200);
+  assert.deepEqual(Object.keys(first.body).sort(), ['cached', 'candidates', 'durationSeconds', 'videoId']);
+  assert.equal(first.body.cached, false);
+  assert.deepEqual(first.body.candidates[0], {
+    startSeconds: 133, mentions: 2, lastSeconds: 140, sources: ['comments', 'chapters'], title: '핵심 장면'
+  });
+  const serialized = JSON.stringify(first.body);
+  assert.ok(!serialized.includes('설명원문표시12345'), '설명 원문은 응답에 없다');
+  assert.ok(!serialized.includes('댓글원문표시67890'), '댓글 원문은 응답에 없다');
+
+  const second = await handler(sceneRequest('abcdefghijk'));
+  assert.equal(second.body.cached, true);
+  assert.equal(client.calls.videos, 1, '캐시 적중은 다시 부르지 않는다');
+});
+
+test('댓글은 최대 3쪽까지만 보고 짧은 영상에서는 댓글을 부르지 않는다', async () => {
+  const pages = { '': 'p2', p2: 'p3', p3: 'p4', p4: 'p5', p5: '' };
+  const calls = { commentThreads: 0 };
+  let units = 0;
+  const pagedClient = {
+    async videos(ids) { units += 1; return ids.map((id) => ({ videoId: id, durationSeconds: 900, description: '' })); },
+    async commentThreads({ pageToken = '' }) {
+      calls.commentThreads += 1;
+      units += 1;
+      return { items: [{ text: '1:00 첫 쪽' }], nextPageToken: pages[pageToken] || '' };
+    },
+    usage() { return { totalUnits: units }; },
+    quota() { return { blocked: false }; }
+  };
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: pagedClient });
+  assert.equal((await handler(sceneRequest('abcdefghijk'))).status, 200);
+  assert.equal(calls.commentThreads, 3, '최대 3쪽');
+
+  const shortClient = fakeDataClient({ durationSeconds: 45, description: '0:00 시작\n0:10 다음' });
+  const shortHandler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: shortClient });
+  const short = await shortHandler(sceneRequest('12345678901'));
+  assert.equal(short.status, 200);
+  assert.deepEqual(short.body.candidates, [], '쇼츠급 영상은 후보가 없다');
+  assert.equal(shortClient.calls.commentThreads, 0, '짧은 영상은 댓글을 부르지 않는다');
+});
+
+test('댓글 호출이 실패해도 챕터로 후보를 만들고, 둘 다 없으면 안내로 끝낸다', async () => {
+  const client = fakeDataClient({
+    description: '0:00 시작\n2:13 핵심 장면',
+    commentError: new ApiError(503, 'youtube_unavailable', '지금은 불러올 수 없어요.')
+  });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
+  const answer = await handler(sceneRequest('abcdefghijk'));
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body.candidates.map((candidate) => [candidate.startSeconds, candidate.sources]), [
+    [0, ['chapters']],
+    [133, ['chapters']]
+  ]);
+
+  const noClient = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: null });
+  const unavailable = await noClient(sceneRequest('abcdefghijk'));
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.error.message, '지금은 불러올 수 없어요.');
+});
+
+test('캐시 없는 영상은 회원당 하루 20개까지이고 다른 회원·다음 날에는 다시 된다', async () => {
+  assert.equal(SCENE_MEMBER_DAILY_LIMIT, 20);
+  let clock = Date.parse('2026-12-09T12:00:00Z');
+  const client = fakeDataClient({ durationSeconds: 100, description: '' });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, now: () => clock });
+  const idOf = (n) => String(n).padStart(11, '0');
+  for (let i = 1; i <= 20; i += 1) {
+    assert.equal((await handler(sceneRequest(idOf(i)))).status, 200, `${i}번째 영상`);
+  }
+  const over = await handler(sceneRequest(idOf(21)));
+  assert.equal(over.status, 503);
+  assert.equal(over.body.error.message, '지금은 불러올 수 없어요.');
+  assert.equal((await handler(sceneRequest(idOf(21), 'member2'))).status, 200, '다른 회원은 자기 몫이 있다');
+  clock += 36 * 60 * 60 * 1000;
+  assert.equal((await handler(sceneRequest(idOf(22)))).status, 200, '태평양 날짜가 바뀌면 다시 된다');
+});
+
+test('장면 후보 기능 전체는 하루 3000단위까지만 쓴다', async () => {
+  assert.equal(SCENE_FEATURE_DAILY_UNIT_CAP, 3000);
+  const client = fakeDataClient({ durationSeconds: 100, description: '', unitsPerVideo: 1500 });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
+  assert.equal((await handler(sceneRequest('00000000001'))).status, 200);
+  assert.equal((await handler(sceneRequest('00000000002'))).status, 200);
+  const over = await handler(sceneRequest('00000000003'));
+  assert.equal(over.status, 503);
+  assert.equal(over.body.error.message, '지금은 불러올 수 없어요.');
+  assert.equal(client.calls.videos, 2, '한도를 넘는 요청은 호출부를 부르지 않는다');
+});
+
+test('회원당 요청 제한 10초 10회를 넘기면 429로 막는다', async () => {
+  const fixed = Date.parse('2026-12-09T00:00:00Z');
+  const client = fakeDataClient({ durationSeconds: 900, description: '0:00 시작' });
+  const handler = createSceneCandidatesHandler({
+    authenticate,
+    productId: 'lovetree',
+    client,
+    limiter: createRateLimiter({ now: () => fixed }),
+    now: () => fixed
+  });
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await handler(sceneRequest('abcdefghijk'))).status, 200, `${i + 1}번째 요청`);
+  }
+  const over = await handler(sceneRequest('abcdefghijk'));
+  assert.equal(over.status, 429);
+  assert.equal(over.body.error.code, 'rate_limited');
 });
 
 test('후보에는 시간 집계만 있고 댓글 원문·작성자는 없다', () => {

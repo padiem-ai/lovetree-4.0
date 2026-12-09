@@ -41,6 +41,7 @@ import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
+import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo } from './db/video-auto-tags-postgres.js';
@@ -330,6 +331,8 @@ const youtubeDataClient = createYoutubeDataClient();
 const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
 // #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
+// #1316: 장면 후보 — 같은 공용 인스턴스를 받는다.
+const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
@@ -367,7 +370,7 @@ const handlers = {
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   notice: (request) => noticeHandler(request),
-  youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : youtubeOembedHandler(request),
+  youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),

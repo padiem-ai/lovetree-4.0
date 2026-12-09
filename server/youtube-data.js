@@ -31,6 +31,7 @@ const MAX_PLAYLIST_ITEMS = 5000;
 const MAX_TITLE = 200;
 const MAX_CHANNEL = 120;
 const MAX_COMMENT_TEXT = 2000;
+const MAX_DESCRIPTION = 5000;
 const PLACEHOLDER_TITLES = new Set(['Deleted video', 'Private video']);
 
 function unavailable(reason) {
@@ -106,6 +107,8 @@ export function exposedVideo(item) {
     durationSeconds: durationSecondsOf(item?.contentDetails?.duration),
     categoryId: safeText(snippet.categoryId, 20),
     tags,
+    // #1316: 설명 원문은 호출부 안에서만 챕터 추출에 쓰고, 후보 응답·캐시에는 챕터만 남긴다.
+    description: safeText(snippet.description, MAX_DESCRIPTION),
     cached: false
   };
 }
