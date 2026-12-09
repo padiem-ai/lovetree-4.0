@@ -65,7 +65,7 @@ AI는 회원 등급을 바꾸지 않고 경고·쓰기 제한·정지·탈퇴를
   "source": "ai_auto",
   "attempt": "판단 시작 기록 식별자",
   "state": "judging | review | allow | hidden | error",
-  "verdict": "hide | review | allow | unavailable",
+  "verdict": "hide | review | allow | unavailable | limited",
   "category": "sexual | violence | hate | spam | none",
   "confidence": 0.99,
   "contentHash": "공개 입력의 SHA-256",
