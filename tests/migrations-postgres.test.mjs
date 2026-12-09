@@ -1428,3 +1428,36 @@ test('#2369 영상 자동 태그 표와 저장소 — 저장·재시도 대기·
     await pool.end();
   }
 });
+
+// 회원 등급 표: 두 번 적용해도 멀쩡하고, free 행은 막히며, 되돌리면 사라졌다가 다시 적용된다.
+test('회원 등급 migration은 재적용·되돌리기·재적용이 된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const migration = await readFile(new URL('../server/db/migrations/member-tiers-261209.sql', import.meta.url), 'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/member-tiers-261209-rollback.sql', import.meta.url), 'utf8');
+  const productId = 'lt-tier-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await pool.query(migration);
+    await pool.query(migration);
+    await pool.query('INSERT INTO lovetree_product_tiers(product_id,subject_id,tier) VALUES ($1,$2,$3)', [productId, 'sub_tier', 'beta']);
+    await assert.rejects(
+      pool.query('INSERT INTO lovetree_product_tiers(product_id,subject_id,tier) VALUES ($1,$2,$3)', [productId, 'sub_free', 'free']),
+      (error) => error.code === '23514',
+      '등급 행은 beta 이상만 받는다'
+    );
+    await pool.query(
+      'INSERT INTO lovetree_product_tier_audit(product_id,subject_id,action,previous_tier,tier,actor_subject_id,reason) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [productId, 'sub_tier', 'assign', 'free', 'beta', 'sub_admin', '시험 지정']
+    );
+    await pool.query(rollback);
+    const gone = await pool.query(`SELECT to_regclass('public.lovetree_product_tiers') AS tiers, to_regclass('public.lovetree_product_tier_audit') AS audit`);
+    assert.deepEqual([gone.rows[0].tiers, gone.rows[0].audit], [null, null], '되돌리면 두 표가 없다');
+    await pool.query(migration);
+    const back = await pool.query(`SELECT to_regclass('public.lovetree_product_tiers') AS tiers, to_regclass('public.lovetree_product_tier_audit') AS audit`);
+    assert.ok(back.rows[0].tiers && back.rows[0].audit, '되돌린 뒤 다시 적용하면 두 표가 있다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_product_tier_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_product_tiers WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
