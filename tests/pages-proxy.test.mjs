@@ -921,6 +921,22 @@ test('#1443 개인 페이지 공개 읽기는 GET만 넘기고 브라우저가 �
   }
 });
 
+test('썸네일 실측 공개 읽기는 GET만 넘긴다', async () => {
+  const base = 'https://lovetree.example';
+  const path = '/api/public/youtube-thumb/abcdefghijk';
+  const fetcher = recorder(new Response('{"videoId":"abcdefghijk","missing":true}', { headers: { 'content-type': 'application/json' } }));
+  const response = await onRequest(createProxy({ fetcher }), base + path, { method: 'GET' });
+  assert.equal(response.status, 200, path);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  for (const [badPath, method, status] of [[path, 'POST', 405], ['/api/public/youtube-thumb/short', 'GET', 404]]) {
+    const blocked = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const refused = await onRequest(createProxy({ fetcher: blocked }), base + badPath, { method });
+    assert.equal(refused.status, status, method + ' ' + badPath);
+    assert.equal(blocked.calls.length, 0);
+  }
+});
+
 // #2010 ⑥: AI 고객 페르소나 키 로그인 경로는 POST 만 넘긴다. 서버가 준 세션 쿠키는 그대로 지나가고,
 // 운영자 발급·목록·끊기 경로는 (운영센터 화면이 생길 때까지) 넘기지 않는다.
 test('#2010 페르소나 키 로그인 경로는 POST 만 통과시키고 운영자 키 경로는 넘기지 않는다', async () => {
