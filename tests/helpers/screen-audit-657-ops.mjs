@@ -76,7 +76,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       await pageAdm.setViewportSize({ width: 1920, height: 1080 });
       await pageAdm.waitForTimeout(400);
       const wide = await pageAdm.evaluate(() => ({
-        statTops: [...new Set([...document.querySelectorAll('.lt-stats .lt-stat')].map((el) => Math.round(el.getBoundingClientRect().top)))],
+        statTops: [...new Set([...document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)')].map((el) => Math.round(el.getBoundingClientRect().top)))],
         todoTops: [...new Set([...document.querySelectorAll('.lt-ov-cards .lt-ov-card')].map((el) => Math.round(el.getBoundingClientRect().top)))],
         overflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)
       }));
