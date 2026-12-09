@@ -117,9 +117,10 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
   // #2407: 통계 서비스는 클라이언트 선언 뒤에 생기므로 핸들러 생성 시점에는 없을 수 있다 — 필요할 때 게터로 읽는다.
   const currentAdminStats = () => (typeof getAdminStats === 'function' ? (getAdminStats() ?? adminStats) : adminStats);
+  const currentAdminUsage = () => (typeof getAdminUsage === 'function' ? (getAdminUsage() ?? adminUsage) : adminUsage);
   async function handle(request) {
     const { method = 'GET', path = '', body = '' } = request ?? {};
     const text = typeof body === 'string' ? body : String(body);
@@ -256,6 +257,17 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       const statsService = currentAdminStats();
       if (!statsService) throw new ApiError(503, 'admin_stats_unavailable', '숫자를 아직 켜지 않았어요.');
       return { status: 200, body: { ok: true, stats: await statsService.stats() }, headers: ACCOUNT_NO_STORE };
+    }
+
+    // 운영센터 사용량 1단계 (#2407). 권한 판정은 위와 같은 자리를 쓴다 — 읽기 전용이라 GET만 연다.
+    if (path === '/api/admin/usage') {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      if (!admin) throw new ApiError(503, 'admin_roles_unavailable', '역할 확인을 아직 켜지 않았어요.');
+      const role = await admin.roleFor(principal);
+      if (role !== ROLE_ADMIN) throw new ApiError(403, 'admin_forbidden', '관리자만 볼 수 있어요.');
+      const usageService = currentAdminUsage();
+      if (!usageService) throw new ApiError(503, 'admin_usage_unavailable', '숫자를 아직 켜지 않았어요.');
+      return { status: 200, body: { ok: true, usage: await usageService.usage() }, headers: ACCOUNT_NO_STORE };
     }
 
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');

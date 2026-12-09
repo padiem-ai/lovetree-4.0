@@ -13,6 +13,13 @@ export default {
   'admin.usage.youtubeEighty': '상한의 80%를 넘었어요',
   'admin.usage.youtubeBlocked': '오늘 한도를 다 썼어요',
   'admin.usage.unavailable': '사용량을 불러오지 못했어요',
+  'admin.usage.notTracked': '아직 세지 않아요',
+  'admin.usage.members': '전체 회원',
+  'admin.usage.membersToday': '오늘 가입 {today}',
+  'admin.usage.aiAutoModeration': 'AI 자동 검토 오늘',
+  'admin.usage.aiAssist': '도우미 오늘',
+  'admin.usage.aiLimit': '상한 {limit}',
+  'admin.usage.searches': '검색 오늘',
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',

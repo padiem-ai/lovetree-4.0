@@ -12,6 +12,13 @@ export default {
   'admin.usage.youtubeEighty': 'Past 80% of the daily cap',
   'admin.usage.youtubeBlocked': 'Daily cap reached for today',
   'admin.usage.unavailable': 'Could not load usage',
+  'admin.usage.notTracked': 'Not tracked yet',
+  'admin.usage.members': 'All members',
+  'admin.usage.membersToday': '{today} joined today',
+  'admin.usage.aiAutoModeration': 'AI auto-review today',
+  'admin.usage.aiAssist': 'Assistant today',
+  'admin.usage.aiLimit': 'Cap {limit}',
+  'admin.usage.searches': 'Searches today',
   // Common
   'common.login': 'Log in',
   'common.myAccount': 'My account',

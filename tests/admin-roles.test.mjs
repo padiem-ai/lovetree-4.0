@@ -7,6 +7,9 @@ import { createModelAdminRoleStore } from '../server/testing/model-admin-role-st
 import { createAdminRoleService, ROLE_ADMIN, ROLE_AI_CUSTOMER, ROLE_TESTER, isAiTesterRole, aiTesterFor } from '../server/admin-roles.js';
 import { parseRoleArgs, emailList, mask } from '../tools/admin-role.mjs';
 import { createAdminStatsService } from '../server/admin-stats.js';
+import { createAdminUsageService } from '../server/admin-usage.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
+import { AI_MODERATION_ACTOR, aiModerationDayRange } from '../server/ai-auto-moderation.js';
 import { createMemoryStatsRepo } from '../server/testing/memory-stats-repo.js';
 import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
@@ -28,13 +31,13 @@ function fakeAuthenticate(sessions) {
     if (!row || row.state === 'revoked' || row.productId !== PRODUCT || !(Date.parse(row.expiresAt) > Date.now())) {
       throw new ApiError(401, 'unauthenticated', '로그인 확인을 하지 못했어요.');
     }
-    return Object.freeze({ productId: PRODUCT, subjectId: row.subjectId });
+    return Object.freeze({ productId: PRODUCT, subjectId: row.subjectId, ...(row.personaKeyId ? { personaKeyId: row.personaKeyId } : {}) });
   };
 }
 
 function build({
   sessions = new Map(), roleStore = createModelAdminRoleStore(), withAdmin = true,
-  shareRepo = null, visibilityRepo = null, statsNow = null
+  shareRepo = null, visibilityRepo = null, statsNow = null, usageService = null
 } = {}) {
   const authenticate = fakeAuthenticate(sessions);
   const admin = withAdmin ? createAdminRoleService({ store: roleStore, productId: PRODUCT }) : null;
@@ -50,13 +53,13 @@ function build({
       })
     : null;
   const service = createWorkspaceService({ repo, productId: PRODUCT });
-  const handleFor = (statsService) => createApiHandler({ authenticate, service, productId: PRODUCT, admin, adminStats: statsService });
+  const handleFor = (statsService, usage = usageService) => createApiHandler({ authenticate, service, productId: PRODUCT, admin, adminStats: statsService, adminUsage: usage });
   const handle = handleFor(adminStats);
   const as = (sessionId) => ({ headers: { cookie: `lt_test_auth=${sessionId}` } });
   // 숫자 시험용: 저장 경로(문서 쓰기)와 다른 집계 서비스를 끼운 핸들러.
   let writes = 0;
   const writeDoc = (subjectId, doc) => repo.commit({ productId: PRODUCT, subjectId, doc, expectedRevision: 0, clientKey: `stats-${subjectId}-${++writes}`, requestHash: 'a'.repeat(64) });
-  return { handle, admin, roleStore, accountRepo, as, writeDoc, handleWithStats: handleFor };
+  return { handle, admin, roleStore, accountRepo, as, writeDoc, handleWithStats: (service) => handleFor(service), handleWithUsage: (usage) => handleFor(adminStats, usage) };
 }
 
 const ok = (response) => ({ status: response.status, body: response.body });
@@ -337,6 +340,101 @@ test('#2407 사용량 필드: 접속자·탈퇴 나눔과 유튜브 usage()/quot
   // 호출부가 없으면 지어내지 않고 null로 둔다.
   const without = await createAdminStatsService({ repo, productId: PRODUCT }).stats();
   assert.equal(without.usage.youtube, null);
+});
+
+// #2407 1단계: GET /api/admin/usage 서비스 — 지금 있는 값만 싣고 없는 항목은 null+reason으로 둔다(새 표·마이그레이션 없음).
+test('#2407 사용량 서비스: 유튜브·회원(한국 오늘)·접속자·AI 자동검토를 싣고 검색·도우미는 not_tracked다', async () => {
+  const nowDate = new Date('2026-12-10T02:00:00.000Z'); // 한국 12월 10일 11:00
+  const range = aiModerationDayRange(nowDate);
+  const aggregateCalls = [];
+  const repo = {
+    async aggregate({ since }) {
+      aggregateCalls.push(since);
+      if (since === '1970-01-01T00:00:00.000Z') {
+        return { accountsReal: 10, accountsAi: 2, accountsTester: 1, accountsNewReal: 13, accountsNewAi: 2, accountsNewTester: 1, activeToday: 5 };
+      }
+      return { accountsReal: 10, accountsAi: 2, accountsTester: 1, accountsNewReal: 3, accountsNewAi: 1, accountsNewTester: 0, activeToday: 5 };
+    }
+  };
+  const youtubeClient = {
+    usage: () => ({ date: '2026-12-09', totalUnits: 4500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: { videos: { requests: 10, calls: 2, units: 2, cacheHits: 8 }, playlistItems: { requests: 3, calls: 3, units: 3, cacheHits: 0 }, commentThreads: { requests: 0, calls: 0, units: 0, cacheHits: 0 } } }),
+    quota: () => ({ date: '2026-12-09', used: 4500, cap: 9000, remaining: 4500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z' })
+  };
+  const countArgs = [];
+  const communityRepo = {
+    async countAiModerationAttempts(args) { countArgs.push(args); return 7; }
+  };
+  const service = createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate, youtubeClient, communityRepo, aiModerationLimit: 100 });
+  const usage = await service.usage();
+  assert.equal(usage.members.total, 13, '전체 회원은 계정 합(실제+AI+시험)');
+  assert.equal(usage.members.today, 4, '오늘 가입은 한국 날짜 자정 이후 새 계정 합');
+  assert.deepEqual(aggregateCalls, ['1970-01-01T00:00:00.000Z', range.dayStart], '오늘 집계의 since는 한국 자정');
+  assert.equal(usage.visitors.today, 5, '접속자는 이미 세는 activeToday를 그대로 쓴다');
+  assert.deepEqual(usage.searches, { today: null, reason: 'not_tracked' });
+  assert.deepEqual(usage.ai.assist, { today: null, reason: 'not_tracked' });
+  assert.deepEqual(usage.ai.autoModeration, { today: 7, limit: 100 });
+  assert.deepEqual(countArgs, [{ productId: PRODUCT, actorSubjectId: AI_MODERATION_ACTOR, dayStart: range.dayStart, dayEnd: range.dayEnd }]);
+  assert.equal(usage.youtube.totalUnits, 4500);
+  assert.equal(usage.youtube.cap, 9000);
+  assert.equal(usage.youtube.resetsAt, '2026-12-10T08:00:00.000Z');
+  const text = JSON.stringify(usage);
+  for (const word of ['@', 'sub_', 'email', 'subjectId']) assert.ok(!text.includes(word), `응답에 ${word} 가 실렸다`);
+});
+
+test('#2407 사용량 서비스: 자동검토 카운터가 없거나 실패하면 오늘 횟수만 null+reason이고 나머지는 선다', async () => {
+  const repo = { async aggregate() { return { accountsReal: 1, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 1 }; } };
+  const missing = await createAdminUsageService({ repo, productId: PRODUCT, aiModerationLimit: 100 }).usage();
+  assert.deepEqual(missing.ai.autoModeration, { today: null, limit: 100, reason: 'unavailable' });
+  assert.equal(missing.members.total, 1);
+  const broken = await createAdminUsageService({
+    repo, productId: PRODUCT, aiModerationLimit: 100,
+    communityRepo: { async countAiModerationAttempts() { throw new Error('집계 실패'); } }
+  }).usage();
+  assert.deepEqual(broken.ai.autoModeration, { today: null, limit: 100, reason: 'unavailable' });
+  await assert.rejects(
+    () => createAdminUsageService({ repo: { async aggregate() { throw new Error('집계 실패'); } }, productId: PRODUCT }).usage(),
+    (error) => error.status === 503 && error.code === 'admin_usage_unavailable'
+  );
+});
+
+test('#2407 자동검토 오늘 횟수: 메모리 저장소 카운터가 그날 예약 행만 센다', async () => {
+  const repo = createMemoryCommunityRepo({ now: () => '2026-12-10T02:00:00.000Z' });
+  const { dayStart, dayEnd } = aiModerationDayRange(new Date('2026-12-10T02:00:00.000Z'));
+  const judging = JSON.stringify({ source: 'ai_auto', state: 'judging', verdict: 'unavailable' });
+  await repo.reserveAiModerationAttempt({ productId: PRODUCT, targetType: 'share', targetId: 's1', actorSubjectId: AI_MODERATION_ACTOR, reason: judging, dayStart, dayEnd, dailyLimit: 100 });
+  await repo.reserveAiModerationAttempt({ productId: PRODUCT, targetType: 'moment', targetId: 'm1', actorSubjectId: AI_MODERATION_ACTOR, reason: judging, dayStart, dayEnd, dailyLimit: 100 });
+  await repo.recordAiModerationAudit({ productId: PRODUCT, targetType: 'share', targetId: 's2', action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR, reason: JSON.stringify({ source: 'ai_auto', state: 'done' }) });
+  await repo.recordAiModerationAudit({ productId: PRODUCT, targetType: 'share', targetId: 's3', action: 'dismissed', actorSubjectId: '사람', reason: judging });
+  assert.equal(await repo.countAiModerationAttempts({ productId: PRODUCT, actorSubjectId: AI_MODERATION_ACTOR, dayStart, dayEnd }), 2);
+});
+
+test('#2407 GET /api/admin/usage: 관리자·키 세션은 200, 일반 사용자는 403, 미인증은 401, POST는 405', async () => {
+  const sessions = new Map([
+    ['sess_admin', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE }],
+    ['sess_key', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE, personaKeyId: 'pk_readonly' }],
+    ['sess_member', { productId: PRODUCT, subjectId: MEMBER_SUBJECT, state: 'active', expiresAt: FUTURE }]
+  ]);
+  const repo = { async aggregate() { return { accountsReal: 2, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 2 }; } };
+  const usageService = createAdminUsageService({ repo, productId: PRODUCT, aiModerationLimit: 100 });
+  const made = build({ sessions, usageService });
+  await made.roleStore.assign({ productId: PRODUCT, subjectId: ADMIN_SUBJECT, role: ROLE_ADMIN, grantedBy: null });
+
+  for (const label of ['sess_admin', 'sess_key']) {
+    const response = await made.handle({ method: 'GET', path: '/api/admin/usage', ...made.as(label) });
+    assert.equal(response.status, 200, label);
+    assert.equal(response.body.ok, true);
+    assert.equal(response.body.usage.members.total, 2);
+    assert.deepEqual(response.body.usage.searches, { today: null, reason: 'not_tracked' });
+    const text = JSON.stringify(response.body);
+    assert.ok(!text.includes('@') && !text.includes(ADMIN_SUBJECT), '개인정보가 응답에 실렸다');
+  }
+  const refused = await made.handle({ method: 'GET', path: '/api/admin/usage', ...made.as('sess_member') });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, 'admin_forbidden');
+  const anonymous = await made.handle({ method: 'GET', path: '/api/admin/usage' });
+  assert.equal(anonymous.status, 401);
+  const wrongMethod = await made.handle({ method: 'POST', path: '/api/admin/usage', ...made.as('sess_admin') });
+  assert.equal(wrongMethod.status, 405);
 });
 
 test('시험 계정 부여 도구(#671): 이메일 목록을 다듬고, tester 만 받고, 이메일·subject 를 출력하지 않는다', () => {
