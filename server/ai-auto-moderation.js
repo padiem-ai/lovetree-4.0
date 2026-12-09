@@ -24,8 +24,34 @@ function text(value, max) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max) : '';
 }
 
+const TARGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+
 function targetTypeOf(value) {
   return TARGET_TYPES.has(value) ? value : null;
+}
+
+function contractTargetId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return TARGET_ID_PATTERN.test(id) ? id : '';
+}
+
+function contractUrl(value) {
+  const url = text(value, 2_048);
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+
+function contractTags(value) {
+  const seen = new Set();
+  const tags = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    if (typeof item !== 'string') continue;
+    const tag = text(item, 100);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    tags.push(tag);
+    if (tags.length >= 20) break;
+  }
+  return tags;
 }
 
 function idOf(value) {
@@ -41,7 +67,7 @@ export function readAiModerationReason(value) {
     return {
       attempt: text(data.attempt, 80),
       state: ['judging', 'review', 'allow', 'hidden', 'error'].includes(data.state) ? data.state : 'error',
-      verdict: ['hide', 'review', 'allow', 'unavailable'].includes(data.verdict) ? data.verdict : 'unavailable',
+      verdict: ['hide', 'review', 'allow', 'unavailable', 'limited'].includes(data.verdict) ? data.verdict : 'unavailable',
       category: CATEGORIES.has(data.category) ? data.category : 'none',
       confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence) ? data.confidence : null,
       contentHash: /^[0-9a-f]{64}$/.test(data.contentHash || '') ? data.contentHash : '',
@@ -82,6 +108,8 @@ export function shouldStartAiModeration({ latest, previous, contentHash, trigger
     return previous.contentHash !== contentHash;
   }
   if (!previous || !same) return true;
+  // 창구 하루 상한(limited)은 완료 판정이 아니다. 대기로 남겨 두었다가 다음 판단 이벤트(다음 날 포함)에 다시 시작한다.
+  if (previous.state === 'review' && previous.verdict === 'limited') return true;
   if (previous.state === 'error') return trigger === 'report';
   if (previous.state === 'allow' || previous.state === 'review' || previous.state === 'hidden') return false;
   return true;
@@ -92,6 +120,7 @@ export function readAiModerationSettings(env = {}) {
   const timeout = Number(env.LT_AI_MODERATION_TIMEOUT_MS);
   return {
     enabled: env.LT_AI_MODERATION_ENABLED === '1',
+    autoHide: env.LT_AI_MODERATION_AUTO_HIDE === '1',
     url: typeof env.LT_AI_MODERATION_URL === 'string' ? env.LT_AI_MODERATION_URL : '',
     key: typeof env.LT_AI_MODERATION_KEY === 'string' ? env.LT_AI_MODERATION_KEY : '',
     dailyLimit: Number.isInteger(daily) && daily >= 1 && daily <= 10_000 ? daily : AI_MODERATION_DAILY_LIMIT,
@@ -105,16 +134,14 @@ export function buildAiModerationPayload(target) {
     mode: 'community_moderation',
     policy_version: AI_MODERATION_POLICY,
     target: {
-      target_id: idOf(target?.target_id),
+      target_id: contractTargetId(target?.target_id),
       target_type: targetTypeOf(target?.target_type),
-      title: text(target?.title, 300),
-      text: text(target?.text, 2_000),
-      url: text(target?.url, 2_048),
-      video_title: text(target?.video_title, 300),
-      video_channel: text(target?.video_channel, 120),
-      tags: (Array.isArray(target?.tags) ? target.tags : [])
-        .filter(value => typeof value === 'string')
-        .map(value => text(value, 24)).filter(Boolean).slice(0, 20)
+      title: text(target?.title, 200),
+      text: text(target?.text, 4_000),
+      url: contractUrl(target?.url),
+      video_title: text(target?.video_title, 200),
+      video_channel: text(target?.video_channel, 200),
+      tags: contractTags(target?.tags)
     },
     locale: 'ko'
   };
@@ -126,7 +153,7 @@ function aiTarget(loaded) {
       target_id: loaded.comment.id,
       target_type: 'comment',
       title: '',
-      text: text(loaded.comment.body, 2_000),
+      text: text(loaded.comment.body, 4_000),
       url: '',
       video_title: '',
       video_channel: '',
@@ -138,19 +165,19 @@ function aiTarget(loaded) {
     return {
       target_id: moment.id,
       target_type: 'moment',
-      title: text(moment.title, 300),
-      text: text(moment.note, 2_000),
+      title: text(moment.title, 200),
+      text: text(moment.note, 4_000),
       url: text(moment.url, 2_048),
-      video_title: text(moment.mediaMetadata?.title, 300),
-      video_channel: text(moment.mediaMetadata?.channel, 120),
-      tags: Array.isArray(moment.keywords) ? moment.keywords.slice(0, 20) : []
+      video_title: text(moment.mediaMetadata?.title, 200),
+      video_channel: text(moment.mediaMetadata?.channel, 200),
+      tags: Array.isArray(moment.keywords) ? moment.keywords : []
     };
   }
   // 트리 판단에는 트리 자체의 이름만 넣는다. 어느 한 순간의 위반으로 전체 트리를 숨기지 않기 위해서다.
   return {
     target_id: loaded.share.shareId,
     target_type: 'share',
-    title: text(loaded.tree.title || loaded.tree.subject, 300),
+    title: text(loaded.tree.title || loaded.tree.subject, 200),
     text: '',
     url: '',
     video_title: '',
@@ -161,6 +188,7 @@ function aiTarget(loaded) {
 
 /** 응답의 모양과 정책 조건을 모두 검사한다. 이 결과에 hide가 있을 때만 실제 숨김을 시도할 수 있다. */
 export function sanitizeAiModerationDecision(raw, targetId) {
+  if (raw?.status === 'limited') return { verdict: 'limited', category: 'none', confidence: null };
   if (raw?.status !== 'ok' || !raw.decision || typeof raw.decision !== 'object' || Array.isArray(raw.decision)) {
     return { verdict: 'unavailable', category: 'none', confidence: null };
   }
@@ -198,6 +226,7 @@ export function createHttpModerationJudge({ url = '', key = '', timeoutMs = AI_M
         signal: controller.signal,
         redirect: 'error'
       });
+      if (response?.status === 429) return { status: 'limited' };
       if (!response?.ok) return { status: 'unavailable' };
       return await response.json();
     } catch { return { status: 'unavailable' }; }
@@ -221,6 +250,7 @@ export function createAutoModerator({
   discoverProjection = null,
   productId,
   enabled = false,
+  autoHide = false,
   judge = null,
   url = '',
   key = '',
@@ -326,6 +356,9 @@ export function createAutoModerator({
       if (!loaded) return;
       treeId = loaded.share.treeId;
       const payload = buildAiModerationPayload(aiTarget(loaded));
+      // Chat 계약: 내용 칸 셋이 모두 비었거나 대상 id·종류가 계약 모양이 아니면 보내지 않는다. 판단 기록(대기)도 만들지 않는다.
+      if (!TARGET_ID_PATTERN.test(payload.target.target_id) || !TARGET_TYPES.has(payload.target.target_type)
+        || !(payload.target.title || payload.target.text || payload.target.video_title)) return;
       contentHash = createHash('sha256').update(JSON.stringify(payload.target)).digest('hex');
       const latest = await communityRepo.latestModerationAudit({ productId, targetType: item.targetType, targetId: item.targetId });
       const latestAi = typeof communityRepo.latestAiModerationAudit === 'function'
@@ -359,7 +392,7 @@ export function createAutoModerator({
         finished = true;
         return;
       }
-      if (decision.verdict === 'hide') {
+      if (decision.verdict === 'hide' && autoHide) {
         const reason = auditReason({ attempt, state: 'hidden', verdict: 'hide', category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId });
         const changed = await applyHide(loaded, reason);
         // 이미 다른 작업이 먼저 숨겼다면 hide_* 행이 생기지 않는다. 숨긴 것으로 적지 않고 시작 예약만 닫는다.
@@ -375,7 +408,8 @@ export function createAutoModerator({
         await afterHide(loaded);
         return;
       }
-      const state = decision.verdict === 'allow' ? 'allow' : decision.verdict === 'review' ? 'review' : 'error';
+      // 자동 숨김이 꺼졌을 때의 hide, 일반 review, 창구 상한 limited는 모두 확인 대기로 기록한다(limited는 verdict로 구분해 다시 시작할 수 있다).
+      const state = decision.verdict === 'allow' ? 'allow' : decision.verdict === 'unavailable' ? 'error' : 'review';
       await communityRepo.recordAiModerationAudit({
         productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
         reason: auditReason({ attempt, state, verdict: decision.verdict, category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId })
@@ -446,6 +480,7 @@ export function createAutoModerator({
           state: autoHidden ? 'auto_hidden' : 'review',
           source: 'ai_auto',
           actorLabel: AI_MODERATION_ACTOR_LABEL,
+          verdict: data.verdict,
           category: data.category,
           confidence: data.confidence,
           changedAt: row.changedAt || null,
