@@ -30,8 +30,8 @@ function scheduleBoardMoreHint() {
     const more = boardMoreHintVisible();
     hint.hidden = !more;
     if (more) {
-      const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
-      if (hint.textContent !== label) hint.textContent = label;
+      const label = window.LT41_I18N?.t(mobileBoardScroll() ? 'board.moreHintScroll' : 'board.moreHintDrag');
+      if (label && hint.textContent !== label) hint.textContent = label;
     }
   });
 }

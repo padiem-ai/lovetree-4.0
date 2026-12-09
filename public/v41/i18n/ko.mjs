@@ -25,6 +25,9 @@ export default {
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
   // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 보드 안내(board-layout.js·board-plus.js)
+  'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
+  'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
