@@ -783,11 +783,11 @@ test('#2241 4·5·#2121: 시간 순·묶음(태그 없음) 보기에서 이름�
               if (view === 'tag') {
                 assert.ok(s.card, `${tag}: 태그 없음 안내 판이 보인다`);
                 assert.ok(s.card.l >= 0 && s.card.r <= s.vw && s.card.t >= 0 && s.card.b <= s.vh, `${tag}: 안내 판이 화면 안`);
-                // 폰 폭(390)에서 순간 60개는 여러 줄로 꺾여 안내 판 자리가 모자란다 — 이 경우는 이 단계에서 풀지 못한 한계로 남긴다(보고에 적음).
+                // #2290 후속: 폰 폭 60개에서도 안내 판이 점·이름표를 덮지 않는다(자리 검사가 이름표도 본다).
                 const hit = s.dots.filter(d => d.x + d.r > s.card.l && d.x - d.r < s.card.r && d.y + d.r > s.card.t && d.y - d.r < s.card.b);
-                if (!(width === 390 && shape.moments.length > 12)) assert.equal(hit.length, 0, `${tag}: 안내 판이 순간 점을 덮지 않는다(${hit.length}개)`);
+                assert.equal(hit.length, 0, `${tag}: 안내 판이 순간 점을 덮지 않는다(${hit.length}개)`);
                 const cover = s.labels.filter(l => l.l < s.card.r && l.r > s.card.l && l.t < s.card.b && l.b > s.card.t);
-                if (!(width === 390 && shape.moments.length > 12)) assert.equal(cover.length, 0, `${tag}: 안내 판이 이름표를 덮지 않는다(${cover.map(l => l.text).join(' / ')})`);
+                assert.equal(cover.length, 0, `${tag}: 안내 판이 이름표를 덮지 않는다(${cover.map(l => l.text).join(' / ')})`);
                 const lineY = Math.min(...s.dots.map(d => d.y));
                 if (!(width === 390 && shape.moments.length > 12)) assert.ok(s.card.b <= lineY - 24, `${tag}: 안내 판 아래 끝(${Math.round(s.card.b)})이 점 줄(${Math.round(lineY)}) 위에 있다`);
               }
@@ -803,6 +803,64 @@ test('#2241 4·5·#2121: 시간 순·묶음(태그 없음) 보기에서 이름�
         } finally { await ctx.close(); }
         assert.deepEqual(errors, []);
       }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#2290 후속: 1440 정원·밤 60 그물에서 이름표가 점에서 8px 이내이고 선에서 6px 이상 떨어지며 대표 이름표가 붙는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['garden', 'night']) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape: flatN(60), width: 1440, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const lt = window.__lt, dots = lt.dots(), labels = lt.labels(), segs = lt.edgeSegments();
+          const byId = new Map(dots.map(d => [d.id, d]));
+          const ptRect = (r, x, y) => Math.hypot(x - Math.max(r.l, Math.min(x, r.r)), y - Math.max(r.t, Math.min(y, r.b)));
+          const ptSeg = (px, py, a, b) => {
+            const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len2));
+            return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+          };
+          const crosses = (r, e) => {
+            const pad = e.pad ?? 3;
+            let lo = 0, hi = 1;
+            const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
+            for (const [start, delta, min, max] of [[e.a.x, dx, r.l - pad, r.r + pad], [e.a.y, dy, r.t - pad, r.b + pad]]) {
+              if (!delta) { if (start < min || start > max) return false; continue; }
+              const t1 = (min - start) / delta, t2 = (max - start) / delta;
+              lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+              if (lo > hi) return false;
+            }
+            return true;
+          };
+          const bad = [];
+          const textOf = {};
+          for (const l of labels) {
+            textOf[l.id] = l.text;
+            const d = byId.get(l.id);
+            if (!d) continue;
+            const r = l.rect;
+            const dist = ptRect(r, d.x, d.y) - d.r;
+            let minSeg = Infinity;
+            for (const e of segs) {
+              const sd = crosses(r, e) ? 0 : Math.min(ptRect(r, e.a.x, e.a.y), ptRect(r, e.b.x, e.b.y),
+                ptSeg(r.l, r.t, e.a, e.b), ptSeg(r.r, r.t, e.a, e.b), ptSeg(r.l, r.b, e.a, e.b), ptSeg(r.r, r.b, e.a, e.b));
+              if (sd < minSeg) minSeg = sd;
+            }
+            if (dist > 8.5 || minSeg < 6) bad.push(`${l.id}(${l.text}) 점거리 ${dist.toFixed(1)} 선거리 ${minSeg.toFixed(1)}`);
+          }
+          return { bad, textOf, scale: lt.state.scale };
+        });
+        const tag = `1440 ${theme} 순간 60 그물`;
+        assert.equal(m.scale, 1, `${tag}: 맞춤 상태`);
+        assert.deepEqual(m.bad, [], `${tag}: 이름표가 점에서 떨어지거나 선에 걸리지 않는다: ${m.bad.join(' / ')}`);
+        assert.equal(m.textOf.m47, '순간 47 이름이 조금 긴 제목', `${tag}: 대표 순간 47 이름표가 전체로 붙는다`);
+        assert.equal(m.textOf.m17, '콘서트 전날 메모', `${tag}: 대표 순간 17 이름표가 전체로 붙는다`);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });

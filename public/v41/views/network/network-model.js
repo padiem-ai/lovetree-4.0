@@ -760,7 +760,8 @@ window.LT56Model = (() => {
 
   // #461 이름표 자리 고르기: 우선순위 순서대로, 상자 안 + 다른 이름표·점과 겹치지 않는 자리에만 붙인다(못 붙이면 뺀다).
   // #2290: 자기 점 가장자리에서 8px 이내인 네 자리(위·아래·왼쪽·오른쪽)만 후보로 삼고, 선·다른 점·이름표와 겹치는 정도를 점수화해 가장 적은 자리를 고른다.
-  // 그래도 겹치면 이름표를 '…'로 줄여 붙이고(선택된 이름표는 전체를 그대로 둔다), 그 자리가 없으면 뺀다.
+  // #2290 후속: 선이 이름표 상자에서 6px 이내로 스치는 것도 걸린 것으로 센다(샘플 구간 사이를 스치는 이웃 선 방지).
+  // 그래도 겹치면 이름표를 '…'로 줄여 붙이되(선택된 이름표는 전체를 그대로 둔다), 줄인 이름표도 완전히 겹치지 않을 때만 붙이고 그 자리가 없으면 뺀다.
   // cands: [{id, text, x, y, r, w, h, dir:{x,y}}] — dir은 바깥 방향(그쪽 자리를 먼저 본다). 점 기준 오른쪽·왼쪽·위·아래 네 자리.
   // obstacles: [{id, x, y, r}] 그려진 점·묶음 점. 결과: [{id, text, x, y, rect}] — x,y는 왼쪽 정렬 글자 기준선.
   function placeLabels(cands, obstacles, bounds, opts = {}) {
@@ -795,18 +796,26 @@ window.LT56Model = (() => {
       let s = 0;
       for (const r of rects) if (overlaps(rect, r)) s += 10;
       for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += 10; }
-      for (const e of opts.segments || []) if (crosses(rect, e)) s += 3;
+      // #2290 후속: 상자를 3px 넓혀 선과 닿는지 본다(crosses가 선 두께만큼 더 넓힌다 — 스치는 선까지 걸린 것으로 셈).
+      const near = { l: rect.l - 3, t: rect.t - 3, r: rect.r + 3, b: rect.b + 3 };
+      for (const e of opts.segments || []) if (crosses(near, e)) s += 3;
       return s;
     };
     for (const c of cands) {
       const dx = c.dir?.x ?? 1, dy = c.dir?.y ?? 0;
       const first = dx > 0.35 ? 'right' : dx < -0.35 ? 'left' : dy < 0 ? 'above' : 'below';
-      const order = c.only ? [first] : opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, ...['right', 'left', 'above', 'below'].filter(k => k !== first)];
+      // #2290 후속: 바깥 방향 대각선 자리도 후보로 본다(이웃 선을 스치지 않고 전체 이름표를 둘 자리가 생긴다).
+      const diag = (dy < 0 ? 'n' : 's') + (dx >= 0 ? 'e' : 'w');
+      const order = c.only ? [first] : opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, diag, ...['right', 'left', 'above', 'below'].filter(k => k !== first), ...['ne', 'nw', 'se', 'sw'].filter(k => k !== diag)];
       const spotsFor = w => ({
         right: { l: c.x + c.r + g, t: c.y - c.h / 2 },
         left: { l: c.x - c.r - g - w, t: c.y - c.h / 2 },
         above: { l: c.x - w / 2, t: c.y - c.r - g - c.h },
-        below: { l: c.x - w / 2, t: c.y + c.r + g }
+        below: { l: c.x - w / 2, t: c.y + c.r + g },
+        ne: { l: c.x + c.r + g, t: c.y - c.r - g - c.h },
+        nw: { l: c.x - c.r - g - w, t: c.y - c.r - g - c.h },
+        se: { l: c.x + c.r + g, t: c.y + c.r + g },
+        sw: { l: c.x - c.r - g - w, t: c.y + c.r + g }
       });
       const inBounds = r => r.l >= bounds.x && r.r <= bounds.x + bounds.w && r.t >= bounds.y && r.b <= bounds.y + bounds.h;
       const own = obstacles.find(o => o.id === c.id) || { id: c.id, x: c.x, y: c.y, r: c.r };
@@ -865,7 +874,7 @@ window.LT56Model = (() => {
       if (c.only) continue;
       const tw = c.tw || c.lineH || Math.max(12, c.h || 12);
       const cut = pickBest(tw);
-      if (!cut.best || cut.bestScore >= 10) continue;
+      if (!cut.best || cut.bestScore !== 0) continue;
       rects.push(cut.best);
       out.push({ id: c.id, text: '…', x: cut.best.l, y: cut.best.t + (c.lineH || c.h) * 0.77, rect: cut.best, tw, truncated: true, lines: ['…'], lineH: c.lineH || c.h });
     }

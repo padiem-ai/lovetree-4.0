@@ -366,6 +366,33 @@ test('#1273 3번 시작 이름표는 이어진 선 위에 얹히지 않는다', 
   assert.match(SCREEN, /n\.first \? \{ x: 0, y: -1 \} : dirOf\(p, centerOf\(n\)\)/, '화면도 시작 이름표를 위쪽부터 잡는다');
 });
 
+test('#2290 후속: 선이 이름표 가장자리를 스치는 자리는 걸린 것으로 보고 피한다', () => {
+  // 위쪽 자리는 선(y=170)에 5px 스치고, 왼쪽 자리는 다른 점이 막는다 — 아래쪽 자리가 유일하게 완전히 비어 있다.
+  const out = M.placeLabels(
+    [{ id: 'a', text: '시험 이름표', x: 200, y: 200, r: 5, w: 100, h: 16, dir: { x: 0, y: -1 } }],
+    [{ id: 'a', x: 200, y: 200, r: 5 }, { id: 'b', x: 120, y: 200, r: 5 }],
+    { x: 0, y: 0, w: 400, h: 400 },
+    { segments: [{ a: { x: 0, y: 170 }, b: { x: 400, y: 170 }, pad: 3 }], gap: 4, space: 2 }
+  );
+  assert.equal(out.length, 1, '이름표가 붙는다');
+  assert.equal(out[0].text, '시험 이름표', '전체 이름표가 붙는다');
+  assert.ok(out[0].rect.t - 170 >= 6, `선이 이름표에서 6px 이상 떨어진다(${JSON.stringify(out[0].rect)})`);
+});
+
+test('#2290 후속: 줄인 이름표(…)도 선·점에 완전히 겹치지 않을 때만 붙고, 아니면 뺀다', () => {
+  const blockers = [
+    { id: 'nw', x: 183, y: 183, r: 5 }, { id: 'ne', x: 217, y: 183, r: 5 },
+    { id: 'sw', x: 183, y: 217, r: 5 }, { id: 'se', x: 217, y: 217, r: 5 }
+  ];
+  const out = M.placeLabels(
+    [{ id: 'a', text: '시험 이름표', x: 200, y: 200, r: 5, w: 100, h: 16, dir: { x: 0, y: -1 } }],
+    [{ id: 'a', x: 200, y: 200, r: 5 }, ...blockers],
+    { x: 0, y: 0, w: 400, h: 400 },
+    { segments: [{ a: { x: 200, y: 0 }, b: { x: 200, y: 400 }, pad: 3 }, { a: { x: 0, y: 200 }, b: { x: 400, y: 200 }, pad: 3 }], gap: 4, space: 2 }
+  );
+  assert.deepEqual(out, [], '모든 자리가 선·점에 걸리면 줄인 이름표도 붙이지 않는다');
+});
+
 test('#1574 짧은 가로 화면의 남은 지도 상자를 유지한다', () => {
   const box = M.fitBox(844, 390, { top: 118, bottom: 162, right: 414 }, 16);
   assert.deepEqual(box, { x: 16, y: 134, w: 398, h: 78 });

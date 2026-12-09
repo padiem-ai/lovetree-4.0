@@ -162,9 +162,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
         };
     }
     if (!show) return;
-    /* #2290: 안내 판이 순간 점을 덮지 않게 윗줄 위·아래 빈자리 중 겹치지 않는 곳에 둔다. 두 자리 다 겹치면 접는다. */
+    /* #2290: 안내 판이 순간 점을 덮지 않게 윗줄 위·아래 빈자리 중 겹치지 않는 곳에 둔다. 두 자리 다 겹치면 접는다.
+       #2290 후속: 검사에 이름표 상자도 함께 본다(판이 아래쪽 이름표를 덮는 경우 방지). */
     const panelH = el.offsetHeight || 152;
     const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y)).map(n => ({ x: n.x * state.scale + state.tx, y: n.y * state.scale + state.ty, r: 8 }));
+    const labelRects = (() => { try { return (typeof renderer !== 'undefined' ? (renderer.labels?.() || []) : []).map(l => l?.rect).filter(Boolean); } catch { return []; } })();
     const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : BOX.y + BOX.h / 2;
     const candidates = [Math.round(lineTop - 56 - panelH), Math.min(BOX.y + BOX.h + 8, vh - panelH)];
     /* 판 상자는 바꾼 위치 변수를 바로 읽으면 옛 자리로 읽히는 경우가 있어 계산으로 잰다. */
@@ -177,10 +179,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       const frameTop = Math.max(BOX.y, Math.round(top));
       el.style.setProperty('--lt-tag-empty-top', (frameTop - panelBase) + 'px');
       const rect = { l: panelL, t: frameTop, r: panelL + panelW, b: frameTop + panelH };
-      const hit = pts.some(p => {
+      const hitDot = pts.some(p => {
         const x = Math.max(rect.l, Math.min(p.x, rect.r)), y = Math.max(rect.t, Math.min(p.y, rect.b));
         return Math.hypot(p.x - x, p.y - y) < p.r;
       });
+      const hitLabel = labelRects.some(r => rect.l < r.r && rect.r > r.l && rect.t < r.b && rect.b > r.t);
+      const hit = hitDot || hitLabel;
       if (!hit) { placed = true; break; }
     }
     el.hidden = !placed;
