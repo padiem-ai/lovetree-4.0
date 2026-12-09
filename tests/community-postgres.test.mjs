@@ -466,7 +466,9 @@ test('운영센터 전체 숫자 집계: 계정·트리·순간·공개·둘러�
     featuredReal:1,featuredAi:1,featuredTester:0,
     treesTitles:['나무 t1','나무 t2','나무 t3','나무 t4'],
     publicTitles:['나무 t1','나무 t2','나무 t4'],
-    featuredTitles:['나무 t1','나무 t4']
+    featuredTitles:['나무 t1','나무 t4'],
+    // #2407: 이 시험 자료에는 seen·탈퇴 행이 없어 접속자·탈퇴는 모두 0이다(메모리 모형과 같은 뜻).
+    activeToday:0,activeWindow:0,withdrawalsRequested:0,withdrawalsCompleted:0
   });
 
   // 같은 자료를 메모리 저장소로도 쌓아 두 구현이 같은 숫자를 내는지 본다(계약이 갈라지면 여기서 걸린다).
