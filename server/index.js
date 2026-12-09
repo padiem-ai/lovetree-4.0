@@ -213,11 +213,11 @@ const storageHandler = createApiHandler({
   productId: LOVETREE_PRODUCT_ID,
   maxBodyBytes,
   admin,
-  adminStats,
   account: accountService,
   handleService,
   allowedOrigins: publicOrigins,
-  proxyProofTrusted
+  proxyProofTrusted,
+  getAdminStats: () => adminStats
 });
 const personaKeyHandler = createPersonaKeyHandler({
   authenticate: guardedAuthenticate,
