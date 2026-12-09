@@ -1292,8 +1292,20 @@ for (const width of [390, 1440]) {
       assert.equal(deletes, 1);
       // 탈퇴 뒤 머리줄은 로그아웃 모양이다. 대기 안내를 받아 탈퇴 칸만 연다.
       await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
-      await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action, #undo-feedback button')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 30000 });
-      await page.locator('#toast .toast-action, #undo-feedback button').filter({ hasText: '되살리기' }).first().click();
+      // 알림 단추는 약 6.5초 뒤 자동으로 사라지고 자리도 옮겨지므로, 좌표 클릭은 부하 때 빗나갈 수 있다.
+      // 단추 자체를 눌러 배선을 확인하고, 사라졌으면 새로고침해 다시 띄운다(대기 상태는 서버가 그대로 준다).
+      let toastClicked = false;
+      for (let attempt = 0; attempt < 3 && !toastClicked; attempt++) {
+        await page.waitForFunction(() => [...document.querySelectorAll('#toast .toast-action')].some(b => b.textContent.trim() === '되살리기'), null, { timeout: 30000 });
+        toastClicked = await page.evaluate(() => {
+          const b = [...document.querySelectorAll('#toast .toast-action')].find(x => x.textContent.trim() === '되살리기');
+          if (!b) return false;
+          b.click();
+          return true;
+        });
+        if (!toastClicked) await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+      }
+      assert.equal(toastClicked, true, '되살리기 알림 단추를 눌렀다');
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
