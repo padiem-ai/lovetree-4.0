@@ -5,6 +5,8 @@ export default {
   'common.login': '로그인',
   'common.myAccount': '내 계정',
   'common.loginPrompt': '로그인하면 이 기능을 사용할 수 있어요.',
+  'common.loginNotice': '로그인이 끊겼어요. 다시 로그인해 주세요.',
+  'common.loginAgain': '다시 로그인',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
@@ -42,4 +44,7 @@ export default {
   'header.shelf': '선반',
   'header.shelfCarouselAria': '회전 서재 보기',
   'header.shelfAria': '선반 보기',
+
+  // 태그(tag-line.mjs) — #2369 자동 태그 배지
+  'tag.autoBadge': '자동',
 };

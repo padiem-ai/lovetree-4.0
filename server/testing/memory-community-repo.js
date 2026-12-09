@@ -153,8 +153,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // 신고 없이 바로 숨기기·되돌리기(관리자 전용 판정은 서비스가 맡는다).
   async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
    const share=(this.shares||[]).find(row=>row.productId===productId&&row.shareId===shareId)||null;
-   const k=key(productId,shareId),changed=hidden?!hiddenShares.has(k):hiddenShares.has(k);
-   if(hidden)hiddenShares.add(k);else hiddenShares.delete(k);
+   // #2351 후속(트리 숨김 전체): 복원하면 그 트리의 숨김 행을 모두 지운다. 판정은 isHiddenShare가 트리 키로 본다.
+   const siblings=share?(this.shares||[]).filter(row=>row.productId===productId&&row.subjectId===share.subjectId&&row.treeId===share.treeId).map(row=>key(productId,row.shareId)):[key(productId,shareId)];
+   const k=key(productId,shareId),changed=hidden?!hiddenShares.has(k):siblings.some(v=>hiddenShares.has(v));
+   if(hidden)hiddenShares.add(k);else for(const v of siblings)hiddenShares.delete(v);
    if(changed)audits.push({productId,targetType:'share',targetId:shareId,action:hidden?'hide_share':'restore_share',actorSubjectId,reason:reason||null});
    return share?{shareId,subjectId:share.subjectId,treeId:share.treeId,hidden,changed}:null;
   },

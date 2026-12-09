@@ -4,7 +4,7 @@ import {titleView, withoutAutoTitle} from "../book-usability.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {createQuickAdd} from "./quick-add.mjs";
 import {warmWhenIdle} from "./lazy-panel.mjs";
-import {createWritePanel, readWriteTab, writeWriteTab, mountBookmarkEntry, mountEmptyBookmarkEntry} from "./write-panel.mjs";
+import {createWritePanel, readWriteTab, writeWriteTab, mountBookmarkEntry, mountEmptyBookmarkEntry, mountPlaylistEntry} from "./write-panel.mjs";
 import {createQuickIntake} from "./quick-intake.mjs";
 import {shareDemoWanted} from "../quick-add.mjs";
 import {createMessages, lastShelfTreeId} from "./messages.mjs";
@@ -16,7 +16,7 @@ import {firstTreeGuideState, readSnoozedUntil} from "../first-tree-guide.mjs";
 import {MSG} from "../frame-messages.mjs";
 
 export function createWritingRuntime(ctx){
-  let shellWrite, shellVideoDup, uploads, shellPanels, shellTags, shellTagManager, shellQuick, shellIntake, shellCleanup, shellJourney, shellMessages, shellBookmarkImport, bookmarkEmptyEntry;
+  let shellWrite, shellVideoDup, uploads, shellPanels, shellTags, shellTagManager, shellQuick, shellIntake, shellCleanup, shellJourney, shellMessages, shellBookmarkImport, bookmarkEmptyEntry, shellPlaylistImport;
   function openEditor(mode,parentId=''){
     // #1443 2단계: 방문 읽기 전용 신호 하나에서 편집 입구를 막는다(기본 트리 고르기 같은 곁동작도 하지 않는다).
     if(isVisitMode()){ (0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.'); return; }
@@ -192,6 +192,25 @@ export function createWritingRuntime(ctx){
       // '트리 보러 가기': 담은 트리의 책을 연다(messages.mjs의 책 열기와 같은 길).
       openBook:(treeId,momentId)=>{ctx.current='track59-sketchbook.html';(0,ctx.choose)(treeId,momentId);(0,ctx.writeLocation)();}
     })));
+    // #822 1단계: 재생목록에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 북마크 입구 바로 위에 둔다.
+    shellPlaylistImport=(0,ctx.lazyPanel)(()=>import('./playlist-import.mjs').then(m=>m.createPlaylistImport({
+      $:ctx.$,
+      getMember:()=>ctx.member,
+      getSource:()=>ctx.source,
+      notify:text=>(0,ctx.notify)(text),
+      openSettingsData:intent=>(0,ctx.openAccountData)(intent),
+      resumeMember:intent=>(0,ctx.resumeMember)(intent),
+      openLoginStart:intent=>(0,ctx.openLoginStart)(intent),
+      onModalShown:()=>(0,ctx.tipsFollowDialogs)(),
+      listTrees:()=>(Array.isArray(window.LT41?.trees)?window.LT41.trees:[]),
+      dateStyle:()=>(0,ctx.currentDateStyle)(),
+      currentTreeId:()=>window.LT41?.tree?.id||'',
+      quickTargetPreference:()=>(0,ctx.quickTargetPreference)(),
+      holdPanel:(id,on)=>ctx.shellDialogs.holdPanel(id,on),
+      refreshScreen:()=>{const id=window.LT41?.tree?.id;if(id)(0,ctx.choose)(id,window.LT41.momentId);},
+      openBook:(treeId,momentId)=>{ctx.current='track59-sketchbook.html';(0,ctx.choose)(treeId,momentId);(0,ctx.writeLocation)();}
+    })));
+    mountPlaylistEntry({$:ctx.$,onOpen:()=>shellPlaylistImport.open()});
     mountBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
     // #822 6단계: 처음 온 팬 안내 — 트리가 없는 내 계정의 빈 화면(빈 서재·첫 순간 안내)에 같은 입구 한 줄.
     // 보일지 말지는 빈 화면을 그리는 곳(workspace-runtime paintEmptyForScreen)이 정한다.

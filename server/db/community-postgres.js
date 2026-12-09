@@ -547,6 +547,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    }
   },
   // #2351 1단계: 신고 없이 트리 숨기기·보이기 — 기존 hidden_shares 판정을 그대로 쓰고 처리 기록에 사유를 남긴다.
+  // #2351 후속(트리 숨김 전체): 판정은 읽는 쪽에서 (product_id, subject_id, tree_id)로 본다. 숨길 때는
+  // 지금 주소 한 행만 넣고, 복원할 때는 그 트리의 행을 모두 지운다 — 새로 만든 주소도 막히고 함께 열린다.
   async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
    const client=await pool.connect();
    try{
@@ -558,7 +560,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(hidden){
      changed=await client.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[productId,shareId,actorSubjectId]);
     }else{
-     changed=await client.query(`DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1 AND share_id=$2`,[productId,shareId]);
+     changed=await client.query(
+      `DELETE FROM lovetree_community_hidden_shares h USING lovetree_shares s
+       WHERE h.product_id=$1 AND h.share_id=s.share_id AND s.product_id=$1
+         AND s.subject_id=$3 AND s.tree_id=$4`,
+      [productId,shareId,share.subject_id,share.tree_id]);
     }
     if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
      [productId,shareId,hidden?'hide_share':'restore_share',actorSubjectId,reason||null]);
