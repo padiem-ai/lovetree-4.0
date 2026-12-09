@@ -48,6 +48,22 @@ export function observationRoutes(tree) {
 
 const THUMB = route => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') });
 
+// #2410: 책 관측 대기 시간 초과 때만 남은 초점·착지 순간을 출력한다(통과할 때는 아무것도 내지 않는다).
+export function bookWaitDiagnostic(snapshot, now = Date.now()) {
+  const focused = Array.isArray(snapshot?.focused) ? snapshot.focused.length : 0;
+  const landed = Array.isArray(snapshot?.landed) ? snapshot.landed.length : 0;
+  const lastSeenAt = Number.isFinite(snapshot?.lastSeenAt) ? snapshot.lastSeenAt : null;
+  return {
+    focused,
+    landed,
+    focusedItems: (snapshot?.focused || []).map(item => ({ id: item.id || '', classes: item.classes || '' })),
+    landedItems: (snapshot?.landed || []).map(item => ({ id: item.id || '', classes: item.classes || '' })),
+    lastSeenAt,
+    now,
+    waitedMs: lastSeenAt === null ? null : now - lastSeenAt
+  };
+}
+
 export async function settleObservation(page, predicate, arg = null, { freezeClock = false } = {}) {
   await page.waitForFunction(predicate, arg, { timeout: 30000 });
   if (freezeClock) await page.clock.fastForward(0);
@@ -121,7 +137,34 @@ async function finishBookObservation(page) {
     const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
     frame.contentWindow.dispatchEvent(new frame.contentWindow.Event('lt41-tagline-ready'));
   });
-  await page.waitForFunction(() => { const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length); const doc = frame?.contentDocument; return !!doc?.querySelector('.moment') && !doc.querySelector('.moment.focused') && !doc.querySelector('.moment.landed'); }, null, { timeout: 30000 });
+  const bookWaitStartedAt = Date.now();
+  try {
+    await page.waitForFunction(() => { const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length); const doc = frame?.contentDocument; return !!doc?.querySelector('.moment') && !doc.querySelector('.moment.focused') && !doc.querySelector('.moment.landed'); }, null, { timeout: 30000 });
+  } catch (error) {
+    // #2410: 실패 때만 남은 순간을 출력한다 — 판정과 동작은 바꾸지 않는다.
+    const snapshot = await page.evaluate(() => {
+      const now = Date.now();
+      const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+      const doc = frame?.contentDocument;
+      const items = selector => doc ? [...doc.querySelectorAll(selector)].map(element => ({
+        id: element.id || '',
+        classes: String(element.className || '')
+      })) : [];
+      const focused = items('.moment.focused');
+      const landed = items('.moment.landed');
+      return {
+        focused,
+        landed,
+        moments: doc ? doc.querySelectorAll('.moment').length : 0,
+        lastSeenAt: (focused.length || landed.length) ? now : null,
+        now,
+        frameFound: !!frame
+      };
+    }).catch(() => null);
+    const diagnostic = bookWaitDiagnostic(snapshot, Date.now());
+    console.log('BOOK_WAIT_TIMEOUT_DIAG ' + JSON.stringify({ ...diagnostic, waitedSinceWaitStartMs: Date.now() - bookWaitStartedAt }));
+    throw error;
+  }
   await page.evaluate(() => {
     const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length), doc = frame.contentDocument;
     const clean = () => doc.querySelectorAll('.moment.focused,.moment.landed').forEach(element => element.classList.remove('focused', 'landed'));

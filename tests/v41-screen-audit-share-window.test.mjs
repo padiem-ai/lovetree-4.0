@@ -287,6 +287,27 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
           await page.waitForTimeout(100);
         }
         assert.ok(geometry?.width>=44&&geometry?.height>=44,'현재 책 공유 단추의 실제 누름 영역 '+JSON.stringify(geometry));
+        // #2410: 겹침 단정이 실패할 때만 두 요소의 사각형과 글꼴 상태를 출력한다 — 통과할 때는 아무것도 내지 않는다.
+        if(geometry.coverOverlap!==false||geometry.metaOverlap!==false){
+          const overlapDiag=await page.evaluate(()=>{
+            const rectOf=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
+            const nameOf=e=>e?(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\s+/).join('.'):''):null;
+            const entry=document.querySelector('.book-card .book-share-direct');
+            const card=entry?.closest('.book-card');
+            const cover=card?.querySelector('.book-cover');
+            const meta=card?.querySelector('.book-card-meta');
+            let fontsStatus=null;
+            try{fontsStatus=entry?.ownerDocument?.fonts?.status||document.fonts?.status||null;}catch{fontsStatus=null;}
+            return {
+              viewport:{width:innerWidth,height:innerHeight},
+              fontsStatus,
+              entry:nameOf(entry),entryRect:rectOf(entry),
+              cover:nameOf(cover),coverRect:rectOf(cover),
+              meta:nameOf(meta),metaRect:rectOf(meta)
+            };
+          }).catch(()=>null);
+          console.log('SHARE_OVERLAP_DIAG '+JSON.stringify({width,theme,geometry,diag:overlapDiag}));
+        }
         assert.equal(geometry.coverOverlap,false,'표지 위 공유 겹침');assert.equal(geometry.metaOverlap,false,'책 이름·날짜 위 공유 겹침');
         entry=findEntry();
         await waitAttachedVisible(entry,'서재 공유 단추(첫 누름 전)');
