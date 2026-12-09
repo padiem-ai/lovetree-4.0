@@ -36,5 +36,8 @@ export default {
   'header.shelfCarousel': 'Carousel',
   'header.shelf': 'Shelf',
   'header.shelfCarouselAria': 'Carousel library view',
+  // Scene candidates in the range picker(segment-capture.mjs, #1316)
+  'segment.scenesTitle': 'Capture this scene',
+  'segment.scenesUnavailable': 'Not available right now.',
   'header.shelfAria': 'Shelf view',
 };

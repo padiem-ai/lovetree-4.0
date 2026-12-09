@@ -2,6 +2,7 @@
 // 계산은 순수 함수로 두고, 화면 연결은 createSegmentCapture가 맡는다. 저장 규칙은 바꾸지 않는다 —
 // 결과는 지금의 시작·끝 칸 값과 같은 경로로 저장된다.
 import { formatTimecode, parseTimecode } from './domain.mjs';
+import { t } from './i18n/index.mjs';
 
 export const CAPTURE_DEFAULT_SECONDS = 10;
 
@@ -73,7 +74,7 @@ export function loadYouTubeIframeApi(timeoutMs = 8000) {
  * 재생기와 시작·끝 칸을 잇는다. 반환값이 null이면 화면에 필요한 요소가 없어 연결하지 않은 것이다.
  * 오류·재생 불가면 호출 쪽(panels)이 이 컨트롤을 버리고 단추 묶음을 숨긴다.
  */
-export function createSegmentCapture({ player = null, form, scope = document, onChange = () => {} } = {}) {
+export function createSegmentCapture({ player = null, form, scope = document, onChange = () => {}, videoId = '', fetchImpl = (...args) => fetch(...args) } = {}) {
   // #1097: 재생기 없이도 길이 칩은 칸 값을 채운다 — 재생기는 반복 미리보기에서만 필요하다.
   const find = (id) => { try { return scope?.querySelector?.(`#${id}`) || document.getElementById?.(id) || null; } catch { return null; } };
   const block = find('segment-capture');
@@ -82,6 +83,9 @@ export function createSegmentCapture({ player = null, form, scope = document, on
   const loopInput = find('segment-loop');
   const status = find('segment-status');
   const captureButton = find('segment-capture-start');
+  const scenesHost = find('segment-scenes');
+  const sceneList = find('segment-scene-list');
+  const scenesStatus = find('segment-scenes-status');
   if (!block || !startInput || !endInput || !loopInput) return null;
 
   const durationButtons = [...block.querySelectorAll('[data-segment-duration]')];
@@ -170,6 +174,53 @@ export function createSegmentCapture({ player = null, form, scope = document, on
 
   const timer = setInterval(tick, 250);
   setDuration(CAPTURE_DEFAULT_SECONDS);
+
+  // #1316: 긴 영상의 좋은 장면 후보. 실패해도 담기 흐름은 막지 않고, 후보가 없으면(짧은 영상 포함)
+  // 안내 없이 줄만 숨긴다. 실패·한도 초과일 때만 안내 문구를 보인다.
+  const loadScenes = async () => {
+    const id = String(videoId || '').trim();
+    if (destroyed || !scenesHost || !sceneList || !id) return;
+    sceneList.replaceChildren?.();
+    scenesHost.hidden = true;
+    if (scenesStatus) { scenesStatus.hidden = true; scenesStatus.textContent = ''; }
+    try {
+      const answer = await fetchImpl('/api/youtube/scene-candidates?v=' + encodeURIComponent(id), { headers: { accept: 'application/json' } });
+      if (destroyed) return;
+      if (!answer?.ok) throw new Error('scenes-unavailable');
+      const data = await answer.json();
+      if (destroyed) return;
+      const candidates = (Array.isArray(data?.candidates) ? data.candidates : [])
+        .filter((candidate) => Number.isSafeInteger(candidate?.startSeconds) && candidate.startSeconds >= 0);
+      if (!candidates.length) return;
+      const doc = scope?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!doc?.createElement) return;
+      const titleEl = scenesHost.querySelector?.('.segment-scenes-title');
+      if (titleEl) titleEl.textContent = t('segment.scenesTitle');
+      sceneList.replaceChildren();
+      let shown = 0;
+      for (const candidate of candidates) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'segment-scene-chip';
+        button.textContent = candidate.title ? `${formatTimecode(candidate.startSeconds)} ${candidate.title}` : formatTimecode(candidate.startSeconds);
+        button.addEventListener('click', () => {
+          startInput.value = formatTimecode(candidate.startSeconds);
+          onChange();
+          seekTo(candidate.startSeconds);
+          play();
+        }, { signal });
+        sceneList.appendChild(button);
+        shown += 1;
+      }
+      if (shown) scenesHost.hidden = false;
+    } catch {
+      if (destroyed || !scenesStatus) return;
+      scenesStatus.textContent = t('segment.scenesUnavailable');
+      scenesStatus.hidden = false;
+      scenesHost.hidden = false;
+    }
+  };
+  void loadScenes();
 
   return {
     destroy() {

@@ -506,7 +506,7 @@ export function createPanels(deps) {
           onReady: () => {
             if (token !== segmentToken || !frame.isConnected) return;
             segmentPlayer = player;
-            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: draft.capture});
+            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: draft.capture, videoId: player.getVideoData?.().video_id || ''});
             if (block) { block.hidden = !segmentCapture; block.dataset.segmentState = segmentCapture ? 'ready' : 'no-ui'; }
           },
           // 재생할 수 없는 영상(권한·삭제·오류 153 등)은 단추를 숨기고 글자 입력만 남긴다.
@@ -603,7 +603,7 @@ export function createPanels(deps) {
     // #1097: 구간 칩(5/10/15초·끝까지·반복 미리보기)은 재생을 누르기 전부터 보인다 — 재생기가 없이도 칸을 채운다.
     if (info.kind === 'youtube' && !segmentCapture) {
       try {
-        segmentCapture = createSegmentCapture({form: $('moment-form'), scope: document});
+        segmentCapture = createSegmentCapture({form: $('moment-form'), scope: document, videoId: info.videoId || ''});
         const block = $('segment-capture');
         if (block) block.hidden = !segmentCapture;
       } catch { segmentCapture = null; }
