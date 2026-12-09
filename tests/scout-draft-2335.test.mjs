@@ -16,6 +16,9 @@ import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/
 import { normalizeScoutDraftRecord, validateState, validateMomentInput, createTree } from '../public/v41/domain.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl } from './helpers/fake-dom.mjs';
+import { parseQuickUrl } from '../public/v41/quick-add.mjs';
+import { youtubeVideoId } from '../server/youtube-oembed.js';
+import '../public/v41/media-rules.js';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -631,9 +634,12 @@ function scoutShellHarness(authorName) {
     }
     return { ok: false, json: async () => ({}) };
   };
-  const describe = (url) => (String(url).includes('youtube.com/watch')
-    ? { kind: 'youtube', openUrl: url, videoId: 'abcdefghijk', label: 'YouTube', loadUrl: '' }
-    : { kind: 'none', openUrl: '' });
+  // 실제 LTMedia.describe와 같은 계약으로 푼다(media-rules 정본 한 벌).
+  const describe = (url) => {
+    const link = globalThis.LTMediaRules.parseMomentLink(url);
+    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
+    return { ...link, loadUrl: link.loadUrl || '' };
+  };
   const api = createScoutDraft({
     $: (id) => els.get(id) || null,
     document: doc,
@@ -669,6 +675,34 @@ test('스카우트 초안·상담 요청에 가져온 채널이 들어가고 없
   assert.equal(noChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
   await waitForBody(() => noChannel.bodies.draft);
   assert.equal(noChannel.bodies.draft?.video?.channel, '');
+});
+
+// #823 운영 관측: 쇼츠 주소 세 모양도 같은 길로 가고 지원하지 않는 링크 안내가 뜨지 않는다.
+test('#823 쇼츠 주소 세 모양은 스카우트 초안 길로 가고 안내가 뜨지 않는다', async () => {
+  const realDescribe = (url) => {
+    const link = globalThis.LTMediaRules.parseMomentLink(url);
+    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
+    return { ...link, loadUrl: link.loadUrl || '' };
+  };
+  for (const url of [
+    'https://www.youtube.com/shorts/abcdefghijk',
+    'https://m.youtube.com/shorts/abcdefghijk',
+    'https://youtu.be/abcdefghijk'
+  ]) {
+    const parsed = parseQuickUrl(url, realDescribe);
+    assert.equal(parsed.status, 'ok', url);
+    assert.equal(parsed.kind, 'youtube', url);
+    assert.equal(parsed.videoId, 'abcdefghijk', url);
+    assert.equal(youtubeVideoId(url), 'abcdefghijk', url);
+
+    const h = scoutShellHarness('테스트 채널');
+    assert.equal(h.api.open({ url }), true, url);
+    await waitForBody(() => h.bodies.draft);
+    assert.equal(h.bodies.draft?.video?.id, 'abcdefghijk', url);
+    assert.equal(h.bodies.draft?.video?.title, '영상 제목', url);
+    assert.equal(h.bodies.draft?.video?.channel, '테스트 채널', url);
+    assert.equal(h.els.get('scout-ai-notice').hidden, true, url);
+  }
 });
 
 // #2369 PR1: 자동 태그 읽기 API — 로그인·11자 id·done 행만·빈 표는 빈 목록·제한 10초 10회.
