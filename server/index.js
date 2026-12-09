@@ -122,11 +122,8 @@ const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: dis
 const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
-// #2407: YouTube 하루 사용량은 호출부 클라이언트의 메모리 집계만 읽는다(읽기 계약은 호출부가 정한다).
-// 호출부 인스턴스는 여기서 새로 만들지 않는다 — 재생목록 가져오기(#2408)가 만든 youtubeDataClient를
-// 그대로 넘겨야 실제 호출이 쌓인 집계를 읽는다. 상한을 뚫지 않도록 서버 시작 때 오늘 사용량을
-// 이어 세는 것은 집계 표가 승인된 뒤의 일이다(이번 PR 범위 밖).
-const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
+// #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
+// 인스턴스는 새로 만들지 않는다. 생성이 섦으므로 adminStats 선언은 클라이언트 선언 뒤에 둔다.
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
 const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
@@ -331,6 +328,8 @@ const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedA
 const youtubeDataClient = createYoutubeDataClient();
 // #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
 const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
+// #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
+const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
