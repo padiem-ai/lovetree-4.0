@@ -24,12 +24,14 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       checkedAt: '2026-11-16T00:00:00.000Z', window: { days: 7, since: '2026-11-09T00:00:00.000Z' },
       accounts: { total: 8, real: 2, aiTester: 4, tester: 2, new: { total: 3, real: 1, aiTester: 1, tester: 1 } },
       trees: { total: 9, real: 4, aiTester: 3, tester: 2, titles: ['가을 노래', '겨울 산책', '봄의 기록'], public: { total: 3, real: 2, aiTester: 1, tester: 0, titles: ['가을 노래', '봄의 기록'] }, featured: { total: 1, real: 1, aiTester: 0, tester: 0, titles: ['가을 노래'] } },
-      moments: { total: 40, real: 21, aiTester: 12, tester: 7, new: { total: 6, real: 3, aiTester: 2, tester: 1 } }
+      moments: { total: 40, real: 21, aiTester: 12, tester: 7, new: { total: 6, real: 3, aiTester: 2, tester: 1 } },
+      // #2407: 사용량 줄이 함께 그려지므로 모형 응답에도 같은 모양을 둔다(없으면 카드는 실패 칸이 된다).
+      usage: { activeToday: 3, activeWindow: 8, withdrawals: { requested: 2, completed: 1 }, youtube: { date: '2026-12-09', totalUnits: 500, cap: 9000, remaining: 8500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: {} } }
     } }) }));
     await ctxAdm.route('**://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ number: 736, title: '시험 이슈', state: 'open' }) }));
     const pageAdm = await ctxAdm.newPage();
     await pageAdm.goto(`${base}/admin.html`, { waitUntil: 'load' });
-    await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-stats .lt-stat').length === 4 && document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 20000 });
+    await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-stats .lt-stat').length === 7 && document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 20000 });
     await pageAdm.waitForTimeout(400);
     const adminCards = await pageAdm.evaluate(() => {
       const stat = [...document.querySelectorAll('.lt-stats .lt-stat')];
