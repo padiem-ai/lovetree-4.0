@@ -202,7 +202,7 @@ test('#462 ＋ 순간 추가는 늘 새 순간이다 — 직전에 연 "이 순�
   } finally { h.restore(); }
 });
 
-test('#462 키보드: 보이는 화면 높이·위치를 창에 넘긴다(모바일 CSS가 쓴다)', () => {
+test('#462 키보드: 보이는 화면 높이·위치를 창에 넘긴다(모바일 CSS가 쓴다)', async () => {
   assert.equal(viewportBox(null), null);
   assert.equal(viewportBox({height: 0}), null);
   assert.deepEqual(viewportBox({height: 507.6, offsetTop: -3}), {top: 0, height: 508});
@@ -218,6 +218,18 @@ test('#462 키보드: 보이는 화면 높이·위치를 창에 넘긴다(모바
     viewport.offsetTop = 30;
     viewport.fire('scroll');
     assert.equal(vars['--lt-vv-top'], '30px', '보이는 화면이 밀리면 창도 따라간다');
+    // 사건 없이 보이는 화면만 바뀐 채로 열어도(주소창·키보드) 창 위끝이 옛 값으로 남지 않는다.
+    viewport.height = 500;
+    viewport.offsetTop = 44;
+    h.write.open('detailed');
+    assert.equal(vars['--lt-vv-h'], '500px', '패널 열기 때 다시 읽는다');
+    assert.equal(vars['--lt-vv-top'], '44px', '패널 열기 때 위끝도 다시 읽는다');
+    h.dialog.close();
+    viewport.height = 620;
+    viewport.offsetTop = 12;
+    await h.panels.openEditor('edit', 'm1');
+    assert.equal(vars['--lt-vv-h'], '620px', '수정 창 열기 때도 다시 읽는다');
+    assert.equal(vars['--lt-vv-top'], '12px', '수정 창 열기 때도 위끝을 다시 읽는다');
   } finally { h.restore(); }
   const css = readFileSync(new URL('../public/v41/shell.css', import.meta.url), 'utf8');
   const mobile = css.slice(css.indexOf('@media(max-width:780px){\n /* 이슈 462'));
@@ -226,6 +238,7 @@ test('#462 키보드: 보이는 화면 높이·위치를 창에 넘긴다(모바
   assert.match(mobile, /#moment-form>\.button-row\{position:sticky;bottom:0;/, '저장하기·취소는 창 아래에 붙는다');
   assert.match(mobile, /\.write-tabs \[role=tab\]\{min-height:44px\}/, '탭 누름 영역 44px');
   assert.match(mobile, /\.quick-preview\[data-state=empty\]\{display:flex;height:120px\}/, '주소를 넣기 전 빈 미리보기 칸은 120px로 낮게 보여 준다');
+  assert.match(css, /#write-panel>\.panel-heading\{padding-top:env\(safe-area-inset-top,0px\)\}/, '노치 기기에서 제목 줄이 안전 영역 아래로 내려간다');
 });
 
 test('#462 끌어다 놓기를 못 하는 기기에서는 끌어다 놓기 안내를 보이지도 읽지도 않는다', () => {
