@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { diffLeaves, deriveScreens, parseOptions, plan, replaceValues } from '../tools/baseline-frames.mjs';
+import { bookWaitDiagnostic } from './helpers/frame-observation.mjs';
 
 const oldText = readFileSync(new URL('./fixtures/frame-observation-baseline.json', import.meta.url), 'utf8');
 const old = JSON.parse(oldText);
@@ -318,6 +319,29 @@ test('#1469 부분 관측은 선택한 조건만 검사하고 나머지 기준�
 
   const tree = deriveScreens(filteredReport(old, { screen: 'tree', width: '390' }), old, '부분', { screen: 'tree', width: '390' }).screens;
   assert.deepEqual(tree.tree, old.screens.tree);
+});
+
+test('#2410 책 관측 대기 진단은 실패 때만 남은 순간과 경과를 내고 통과 때 값은 비어 있다', () => {
+  const now = 1700000000000;
+  // 가짜로 실패시킨 모양: 초점·착지 순간이 남은 채 시간 초과가 난 경우.
+  const failed = bookWaitDiagnostic({
+    focused: [{ id: 'm-focused', classes: 'moment focused' }],
+    landed: [{ id: 'm-landed', classes: 'moment landed' }],
+    lastSeenAt: now - 30000
+  }, now);
+  assert.equal(failed.focused, 1);
+  assert.equal(failed.landed, 1);
+  assert.deepEqual(failed.focusedItems, [{ id: 'm-focused', classes: 'moment focused' }]);
+  assert.deepEqual(failed.landedItems, [{ id: 'm-landed', classes: 'moment landed' }]);
+  assert.equal(failed.waitedMs, 30000);
+
+  // 통과한 모양: 남은 순간이 없고 경과도 없다 — 출력할 진단이 비어 있다.
+  const passed = bookWaitDiagnostic({ focused: [], landed: [], lastSeenAt: null }, now);
+  assert.equal(passed.focused, 0);
+  assert.equal(passed.landed, 0);
+  assert.equal(passed.waitedMs, null);
+  assert.deepEqual(passed.focusedItems, []);
+  assert.deepEqual(passed.landedItems, []);
 });
 
 test('#1469 화면 하나·폭 하나를 다시 뽑으면 선택한 항목만 바뀐다', () => {
