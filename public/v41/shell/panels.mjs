@@ -376,6 +376,8 @@ export function createPanels(deps) {
     if (mode === 'new') { openFirstJourney(); return; }
     if (formDirty() && !restoreEditor && !(await askAppConfirm('현재 입력을 비우고 작업을 바꿀까요?'))) return;
     const applied = applyEditorMode(mode, parentId);
+    // 열 때마다 보이는 화면을 다시 읽는다 — 주소창·키보드 상태가 바뀌어도 창 위끝이 어긋나지 않게.
+    dwrite?.syncViewport?.();
     panel('write-panel');
     if (applied) beginDraft();
     // #898: 창을 열 때는 맨 위부터 — 쉬운 추가에서 내용을 읽다가 '지금 다듬기'로 넘어오면 스크롤이 중간에 남고,
