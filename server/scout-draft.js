@@ -221,7 +221,7 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
   }
 }
 
-export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl } = {}) {
+export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   return async function request(req) {
     try {
@@ -231,8 +231,16 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
       const body = readBody(req);
       const video = body?.video && typeof body.video === 'object' ? body.video : {};
       const title = cleanText(video.title, 300);
-      const channel = cleanText(video.channel, 120);
+      let channel = cleanText(video.channel, 120);
       const videoId = cleanText(video.id, 32);
+      // 채널이 비면 넘겨받은 공용 클라이언트의 영상 정보(캐시 포함)로 한 번만 채운다. 못 채우면 빈 문자열 그대로 둔다.
+      if (!channel && client && videoId) {
+        try {
+          const metas = await client.videos([videoId]);
+          const found = cleanText(metas?.[0]?.channelTitle, 120);
+          if (found) channel = found;
+        } catch { /* 채우지 못해도 초안 흐름을 막지 않는다 */ }
+      }
       const knownTags = Array.isArray(body?.known_tags) ? body.known_tags.filter(t => typeof t === 'string').slice(0, 500) : [];
       const candidates = scoutTagCandidateList({ title, channel, knownTags });
       const payload = {

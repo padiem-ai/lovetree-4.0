@@ -332,7 +332,7 @@ const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guar
 const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY });
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,

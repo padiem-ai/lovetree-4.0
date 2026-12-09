@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
+import { createYoutubeDataClient } from '../server/youtube-data.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
 import { collectVideoIdsFromDoc, parseNightlyMax, runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
@@ -830,5 +831,64 @@ test('#2369 공개 읽기는 자격 없는 노래 태그를 거르고 저장값�
   const autoTags = await loadAutoTagsForMoments(repo, moments);
   assert.deepEqual(autoTags.get('vidA0000001'), [singer, song], '영상 제목으로 거르면 POP만 빠진다');
   assert.deepEqual(stored, [singer, pop, song], '저장된 자동 태그는 바뀌지 않는다');
+});
+
+// ---- 채널이 빈 요청은 서버가 넘겨받은 공용 클라이언트로 채운다(없으면 빈 문자열 그대로) ----
+
+test('채널이 비면 채워서 창구에 보내고, 있으면 유튜브를 부르지 않는다', async () => {
+  const sent = [];
+  const upstream = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
+  };
+  let videoCalls = 0;
+  const fakeClient = {
+    videos: async (ids) => {
+      videoCalls += 1;
+      assert.deepEqual(ids, ['abcdefghijk']);
+      return [{ channelTitle: '채워진 채널' }];
+    }
+  };
+  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: upstream, client: fakeClient });
+  const empty = { video: { id: 'abcdefghijk', title: '뉴진스 Super Shy 인기가요 무대', channel: '' }, known_tags: [] };
+  assert.equal((await h(req(empty))).body.status, 'ok');
+  assert.equal(videoCalls, 1);
+  assert.equal(sent[0].video.channel, '채워진 채널');
+  const filled = { video: { ...empty.video, channel: '이미 있는 채널' }, known_tags: [] };
+  assert.equal((await h(req(filled))).body.status, 'ok');
+  assert.equal(videoCalls, 1, '채널이 있으면 유튜브를 부르지 않는다');
+  assert.equal(sent[1].video.channel, '이미 있는 채널');
+});
+
+test('캐시 적중이면 유튜브 단위를 쓰지 않고, 채우지 못하면 빈 문자열 안내로 끝난다', async () => {
+  let googleCalls = 0;
+  const googleFetch = async () => {
+    googleCalls += 1;
+    return {
+      ok: true, status: 200,
+      async json() {
+        return { items: [{ id: 'abcdefghijk', snippet: { title: '제목', channelTitle: '실제 채널', publishedAt: '2024-01-01T00:00:00Z', thumbnails: {} }, contentDetails: { duration: 'PT1M' } }] };
+      }
+    };
+  };
+  const client = createYoutubeDataClient({ fetchImpl: googleFetch, apiKey: '시험키' });
+  const upstream = async () => ({ ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
+  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: upstream, client });
+  const body = { video: { id: 'abcdefghijk', title: '제목', channel: '' }, known_tags: [] };
+  assert.equal((await h(req(body))).body.status, 'ok');
+  assert.equal(client.usage().kinds.videos.units, 1, '빈 채널은 1단위만 쓴다');
+  assert.equal(googleCalls, 1);
+  assert.equal((await h(req(body))).body.status, 'ok');
+  assert.equal(client.usage().kinds.videos.units, 1, '캐시 적중이면 단위를 쓰지 않는다');
+  assert.equal(client.usage().kinds.videos.cacheHits, 1);
+  assert.equal(googleCalls, 1);
+
+  // 채우기 실패 + 창구 거절이면 지금과 같은 unavailable 안내로 끝난다(흐름을 막지 않는다).
+  const failing = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: async () => ({ ok: false, status: 422, async json() { return { error: { code: 'scout_request_invalid', errors: [{ field: 'video.channel' }] } }; } }),
+    client: { videos: async () => { throw new Error('down'); } }
+  });
+  assert.equal((await failing(req(body))).body.status, 'unavailable');
 });
 
