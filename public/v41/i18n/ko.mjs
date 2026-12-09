@@ -25,6 +25,8 @@ export default {
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
   // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 보드(board-wiring.js)
+  'board.themeChanged': '{name} 테마로 바꿨어요.',
   // 보드 안내(board-layout.js·board-plus.js)
   'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
   'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',

@@ -151,6 +151,7 @@ const autoModeration = createAutoModerator({
   discoverProjection,
   productId: LOVETREE_PRODUCT_ID,
   enabled: aiModerationSettings.enabled,
+  autoHide: aiModerationSettings.autoHide,
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
   timeoutMs: aiModerationSettings.timeoutMs,

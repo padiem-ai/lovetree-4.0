@@ -24,6 +24,8 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Board (board-wiring.js)
+  'board.themeChanged': 'Switched to the {name} theme.',
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',

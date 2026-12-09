@@ -302,13 +302,14 @@ function scripted(decide) {
   return { calls, judge };
 }
 
-async function aiSetup({ enabled = true, judge, dailyLimit = 100, maxConcurrent = 1, clock, visibilityRepo = null, url = '', key = '', fetchImpl } = {}) {
+async function aiSetup({ enabled = true, autoHide = true, judge, dailyLimit = 100, maxConcurrent = 1, clock, visibilityRepo = null, url = '', key = '', fetchImpl } = {}) {
   const stamp = clock || sharedClock();
   const base = await setup({ now: stamp.now });
   let n = 0;
+  // 기존 숨김 단정은 자동 숨김 켜짐으로 본다. 판단만 기록 시험은 autoHide:false를 명시한다.
   const moderator = createAutoModerator({
     communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo, visibilityRepo,
-    productId: PRODUCT, enabled, judge, url, key, fetchImpl, dailyLimit, maxConcurrent, now: stamp.now,
+    productId: PRODUCT, enabled, autoHide, judge, url, key, fetchImpl, dailyLimit, maxConcurrent, now: stamp.now,
     makeId: () => 'attempt' + String(++n).padStart(8, '0')
   });
   const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
@@ -587,4 +588,117 @@ test('#2351 4단계 창구 주소나 키가 없으면 fetch 없이 확인 대기
   assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3);
   assert.ok(aiRows(d.communityRepo, 'judging').length > 0);
   assert.ok(aiRows(d.communityRepo, 'error').length > 0);
+});
+
+test('#2351 Chat 계약 길이·태그·중복·주소 모양에 맞게 자르고 상한 응답과 자동 숨김 스위치를 구분한다', async () => {
+  const payload = buildAiModerationPayload({
+    target_id: 'Moment-1._:/@+x', target_type: 'moment',
+    title: '제'.repeat(250), text: '본'.repeat(5_000), url: 'https://example.test/' + 'a'.repeat(3_000),
+    video_title: '영'.repeat(300), video_channel: '채'.repeat(250),
+    tags: ['가'.repeat(150), '중복', '중복', '나'.repeat(101), '', 42, ...Array.from({ length: 25 }, (_, i) => 'tag' + i)],
+    email: 'fan2351@example.test', phone: '010-0000-2351phone', address: '주소-2351addr', name: '이름-2351name', subjectId: 'alice2351'
+  });
+  assert.deepEqual(Object.keys(payload).sort(), ['locale', 'mode', 'policy_version', 'target']);
+  assert.deepEqual(Object.keys(payload.target).sort(), TARGET_KEYS);
+  assert.equal(payload.target.target_id, 'Moment-1._:/@+x');
+  assert.equal(payload.target.title.length, 200);
+  assert.equal(payload.target.text.length, 4_000);
+  assert.equal(payload.target.video_title.length, 200);
+  assert.equal(payload.target.video_channel.length, 200);
+  assert.equal(payload.target.url.length, 2_048);
+  assert.ok(payload.target.url.startsWith('https://example.test/'));
+  assert.equal(payload.target.tags.length, 20);
+  assert.equal(payload.target.tags[0].length, 100);
+  assert.equal(payload.target.tags[2].length, 100);
+  assert.equal(payload.target.tags.filter(tag => tag === '중복').length, 1);
+  for (const token of ['fan2351@example.test', '010-0000-2351phone', '주소-2351addr', '이름-2351name', 'alice2351']) {
+    assert.equal(JSON.stringify(payload).includes(token), false, token);
+  }
+  for (const badId of ['', '-시작불가', '한글아이디', '공백 포함', 'a'.repeat(129)]) {
+    assert.equal(buildAiModerationPayload({ target_id: badId, target_type: 'moment', title: '제목' }).target.target_id, '', badId);
+  }
+  for (const badUrl of ['', 'ftp://example.test/x', 'javascript:alert(1)', '//example.test/x']) {
+    assert.equal(buildAiModerationPayload({ target_id: 'm1', target_type: 'moment', title: '제목', url: badUrl }).target.url, '', badUrl);
+  }
+  assert.equal(buildAiModerationPayload({ target_id: 'm1', target_type: 'moment', title: '제목', url: 'http://example.test/a' }).target.url, 'http://example.test/a');
+  assert.deepEqual(sanitizeAiModerationDecision({ status: 'limited' }, 'm1'), { verdict: 'limited', category: 'none', confidence: null });
+  assert.equal(readAiModerationSettings({}).autoHide, false);
+  assert.equal(readAiModerationSettings({ LT_AI_MODERATION_AUTO_HIDE: '1' }).autoHide, true);
+  assert.equal(readAiModerationSettings({ LT_AI_MODERATION_AUTO_HIDE: 'true' }).autoHide, false);
+  const limitedJudge = createHttpModerationJudge({ url: 'https://judge.test/moderation', key: 'k2351', fetchImpl: async () => ({ ok: false, status: 429 }) });
+  assert.deepEqual(await limitedJudge(payload), { status: 'limited' });
+});
+
+test('#2351 Chat 계약 제목·본문·영상 제목이 모두 비면 보내지 않고 대기 기록도 만들지 않는다', async () => {
+  const { calls, judge } = scripted(payload => allowDecision(payload));
+  const d = await aiSetup({ judge, maxConcurrent: 1 });
+  // 저장 검증을 거치지 않은 옛 행을 본뜬 공백 댓글: 본문이 비어 판단할 내용이 없다.
+  const empty = await d.communityRepo.createComment({ productId: PRODUCT, commentId: 'comment-2351-empty', shareId: d.share.shareId, subjectId: 'bob', body: '   ', clientKey: 'ck-2351-empty' });
+  assert.equal(d.moderator.reviewComment(empty), true);
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, 0, '빈 내용은 판단기에 보내지 않는다');
+  assert.equal(aiRows(d.communityRepo).some(row => row.targetId === empty.id), false, '빈 내용은 판단 기록도 없다');
+  assert.equal((await d.moderator.listReviews()).some(item => item.targetId === empty.id), false);
+  const normal = await d.communityRepo.createComment({ productId: PRODUCT, commentId: 'comment-2351-normal', shareId: d.share.shareId, subjectId: 'bob', body: '평범한 댓글', clientKey: 'ck-2351-normal' });
+  assert.equal(d.moderator.reviewComment(normal), true);
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, 1, '내용이 있는 댓글은 판단한다');
+  assert.equal(calls[0].target.target_id, normal.id);
+  assert.equal(calls[0].target.text, '평범한 댓글');
+});
+
+test('#2351 Chat 계약 하루 상한 응답은 숨기지 않고 대기로 남겨 다음 날 다시 판단한다', async () => {
+  let limited = true;
+  const { calls, judge } = scripted(payload => limited ? { status: 'limited' } : allowDecision(payload));
+  const clock = sharedClock('2026-11-01T14:00:00.000Z');
+  const d = await aiSetup({ judge, clock, maxConcurrent: 1 });
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  const first = calls.length;
+  assert.equal(first, 4, '트리·순간 셋을 판단한다');
+  assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3, '상한 응답으로 숨기지 않는다');
+  assert.equal(d.communityRepo.auditRows().some(row => ['hide_moment', 'hide_share', 'hide_comment'].includes(row.action)), false);
+  assert.equal(aiRows(d.communityRepo, 'error').length, 0);
+  const limitedRows = aiRows(d.communityRepo, 'review').filter(row => JSON.parse(row.reason).verdict === 'limited');
+  assert.equal(limitedRows.length, first);
+  const reviews = await d.moderator.listReviews();
+  assert.equal(reviews.length, first);
+  assert.ok(reviews.every(item => item.verdict === 'limited' && item.state === 'review'));
+  limited = false;
+  clock.set('2026-11-01T15:00:00.000Z');
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  assert.equal(calls.length, first * 2, '한국 날짜가 바뀌면 다시 판단한다');
+  assert.equal((await d.moderator.listReviews()).length, 0, 'allow로 끝나면 대기에서 빠진다');
+  assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3);
+});
+
+test('#2351 판단만 기록 자동 숨김이 0이면 hide 판정도 숨기지 않고 기록만 남긴다', async () => {
+  const { judge } = scripted(payload => {
+    if (payload.target.text.includes('둘째')) return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'hide', category: 'spam', confidence: 0.99 } };
+    return allowDecision(payload);
+  });
+  const d = await aiSetup({ judge, autoHide: false, maxConcurrent: 1 });
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  const target = d.tree.moments[1];
+  assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3, '숨기지 않는다');
+  assert.equal(d.communityRepo.auditRows().some(row => row.action === 'hide_moment'), false);
+  const recorded = aiRows(d.communityRepo, 'review').filter(row => row.targetId === target.id);
+  assert.equal(recorded.length, 1);
+  const reason = JSON.parse(recorded[0].reason);
+  assert.equal(reason.state, 'review');
+  assert.equal(reason.verdict, 'hide');
+  assert.equal(reason.category, 'spam');
+  assert.equal(reason.confidence, 0.99);
+  const item = (await d.moderator.listReviews()).find(review => review.targetId === target.id);
+  assert.ok(item, '관리자 확인 대기에서 보인다');
+  assert.equal(item.state, 'review');
+  assert.equal(item.verdict, 'hide');
+  assert.equal(item.category, 'spam');
+  assert.equal(item.confidence, 0.99);
+  const viaHandler = await call(d.handler, 'GET', '/api/community/admin/ai-reviews', { account: 'admin' });
+  assert.equal(viaHandler.status, 200);
+  assert.ok(viaHandler.body.reviews.some(review => review.targetId === target.id && review.verdict === 'hide'));
+  assert.equal((await call(d.handler, 'GET', '/api/community/admin/ai-reviews', { account: 'alice' })).status, 403);
 });
