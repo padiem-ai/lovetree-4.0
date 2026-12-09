@@ -10,7 +10,8 @@ import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {tagKey} from './tags.mjs';
-import {youtubeIdFrom,youtubeStageThumbUrl} from './youtube-id.mjs';
+import {youtubeIdFrom} from './youtube-id.mjs';
+import {videoThumbnailCandidates} from './community-moment-trees.mjs';
 import {setThumbnailCandidates} from './thumb-fallback.mjs';
 // #480 L13: 둘러보기 카드·댓글의 날짜도 책·보드·지도와 같은 한 벌로 적는다.
 import {formatDisplayDate} from './book-usability.mjs';
@@ -484,13 +485,8 @@ if(Array.isArray(state.list)){draw();return;}
   // #1330: 위아래 띠 없는 썸네일(mqdefault·maxresdefault)을 먼저 쓰고, 없을 때만 나머지로 내려간다.
   const raw=item.cover?.thumbnailUrl||item.cover?.url||'';
   const youtubeId=youtubeIdFrom(item.cover?.url||'')||youtubeIdFrom(raw);
-  const candidates=[];
-  const add=url=>{if(url&&!candidates.includes(url))candidates.push(url)};
-  // 가로는 띠 없는 썸네일을 먼저, 세로는 서버가 준 세로 원본을 먼저 쓴다.
-  if(youtubeId&&!vertical){add(youtubeStageThumbUrl(youtubeId,'mqdefault'));add(youtubeStageThumbUrl(youtubeId,'maxresdefault'));}
-  if(youtubeId&&vertical)add(youtubeStageThumbUrl(youtubeId,'oardefault'));
-  add(raw);
-  if(youtubeId){add(youtubeStageThumbUrl(youtubeId,'mqdefault'));add(youtubeStageThumbUrl(youtubeId,'maxresdefault'));add(youtubeStageThumbUrl(youtubeId,'hqdefault'));}
+  // 가로는 띠 없는 썸네일을 먼저, 세로는 서버가 준 세로 원본을 먼저 쓴다(같은 영상 트리 표지와 한 벌).
+  const candidates=videoThumbnailCandidates(youtubeId,{vertical,raw});
   if(candidates.length){
    // #1026 묶음 D: 칸은 처음부터 같은 크기로 잡혀 있다(community-cover의 aspect-ratio).
    // 사진은 다 받은 뒤에만 0.2초로 나타난다 — 반쯤 내려온 그림이나 빈 칸→일부→완성 단계가 보이지 않는다.

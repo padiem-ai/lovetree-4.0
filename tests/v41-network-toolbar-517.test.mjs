@@ -311,7 +311,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           })()
         };
       });
-      assert.deepEqual(m.controls, ['focusFirst', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 9개`);
+      assert.deepEqual(m.controls, ['focusFirst', 'fullscreenBtn', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 10개`);
       assert.deepEqual(m.heights, [m.heights[0]], `${width}: 위 단추 높이 모두 같음(${m.heights})`);
       assert.ok(m.oneLineAll, `${width}: 위 단추 글자 줄 수 1`);
       assert.deepEqual(m.overlaps, [], `${width}: 위 단추끼리 겹침 없음(${m.overlaps})`);

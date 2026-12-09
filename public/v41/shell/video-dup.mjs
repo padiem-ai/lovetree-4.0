@@ -16,7 +16,7 @@ export function createVideoDup(deps) {
   const $ = deps.$;
   const doc = deps.document || globalThis.document;
   const dialog = $('video-dup-panel');
-  if (!$('video-dup-text')) dialog.insertAdjacentHTML('beforeend', videoDuplicateBody);
+  if (!$('video-dup-text')) dialog.insertAdjacentHTML('beforeend', videoDuplicateBody());
   // 창을 열어 둔 동안의 담기 동작 — [그래도 담기]가 부른다. 닫기(×·Esc·뒤로가기)로 창이 닫히면
   // 'close'에서 버리고 다음 담기 때 새로 물어본다(한 번 알려 주기의 '한 번'은 담기마다 다시 산다).
   let pending = null;

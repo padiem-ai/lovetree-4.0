@@ -87,6 +87,7 @@ const {
  LT_AI_ASSIST_URL = '',
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
+ LT_AI_ASSIST_LOCALE = '',
   PORT = ''
 } = process.env;
 
@@ -151,6 +152,7 @@ const autoModeration = createAutoModerator({
   discoverProjection,
   productId: LOVETREE_PRODUCT_ID,
   enabled: aiModerationSettings.enabled,
+  autoHide: aiModerationSettings.autoHide,
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
   timeoutMs: aiModerationSettings.timeoutMs,
@@ -366,6 +368,7 @@ const aiAssistHandler = createAiAssistHandler({
   assistUrl: LT_AI_ASSIST_URL,
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
+  localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET

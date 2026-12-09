@@ -12,6 +12,7 @@ import {createDialogs} from "./dialogs.mjs";
 import {openDialog} from "../dialog-host.mjs";
 import {createLocation} from "./location.mjs";
 import {createCommunityFollows} from "../community-follows.mjs";
+import {t} from "../i18n/index.mjs";
 
 export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
@@ -171,7 +172,7 @@ export function createNavigationRuntime(ctx){
       isCleanupDirty:()=>ctx.shellCleanup.dirty(),
       // 편집기 규칙이 공통 틀보다 우선한다: 업로드 중에는 Esc·바깥 클릭·× 모두 닫지 않고 이유를 알린다.
       // 빠른 추가의 사진 올리기도 같은 규칙을 쓴다(업로드가 끝나면 곧바로 담기므로 중간에 닫으면 사라진다).
-      panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?'파일 전송을 마치거나 취소해 주세요.':'',
+      panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?t('shell.navigationRuntime.uploadBlocked'):'',
       openCommunity:dialog=>ctx.shellCommunityScreen?.open?.(dialog),
       closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
       // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다는 뜻 — 닫기 위해 모듈을 읽지 않는다.

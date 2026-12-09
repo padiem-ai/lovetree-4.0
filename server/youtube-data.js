@@ -14,6 +14,8 @@ import { YOUTUBE_VIDEO_ID, youtubeVideoId } from './youtube-oembed.js';
 //   집계 읽기는 usage()가 맡는다 — 관리자 사용량 화면(#2407)이 같은 값을 읽는다.
 // - 키 없음·한도 초과·어떤 실패든 사용 흐름을 막지 않도록 같은 안내("지금은 불러올 수 없어요.")로 끝낸다.
 //   응답 코드는 숨기지 않되 위로 올리는 오류에는 upstream 본문이나 키를 넣지 않는다(details.reason만 둔다).
+// - 단 재생목록을 공개로 읽을 수 없다는 구글 답(없는 목록·잘못된 id·비공개)은 404 youtube_playlist로 나누고
+//   details.reason에 not_found(믹스 RD…는 mix)만 둔다 — 화면이 주소를 고치라고 알릴 수 있게 한다(#822).
 
 const ENDPOINT_BASE = 'https://www.googleapis.com/youtube/v3';
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
@@ -185,14 +187,36 @@ function envDailyCap() {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 }
 
-/** 구글 한도 초과 답인지(403 quotaExceeded·dailyLimitExceeded, 429). 본문은 읽되 위로 올리지 않는다. */
-async function isQuotaExceededResponse(response) {
-  if (response?.status === 429) return true;
-  if (response?.status !== 403) return false;
+/** 구글 오류 답에서 이유 낱말(error.errors[].reason·error.details[].reason)만 읽는다. 본문은 위로 올리지 않는다. */
+async function upstreamReasons(response) {
   let data;
-  try { data = await response.json(); } catch { return false; }
-  const reasons = Array.isArray(data?.error?.errors) ? data.error.errors.map((e) => e?.reason) : [];
-  return reasons.includes('quotaExceeded') || reasons.includes('dailyLimitExceeded');
+  try { data = await response.json(); } catch { return []; }
+  const error = data?.error ?? {};
+  const entries = [...(Array.isArray(error.errors) ? error.errors : []), ...(Array.isArray(error.details) ? error.details : [])];
+  return entries.map((entry) => (typeof entry?.reason === 'string' ? entry.reason : '')).filter(Boolean);
+}
+
+/** 구글 한도 초과 답인지(403 quotaExceeded·dailyLimitExceeded, 429). */
+function isQuotaExceeded(status, reasons) {
+  if (status === 429) return true;
+  return status === 403 && (reasons.includes('quotaExceeded') || reasons.includes('dailyLimitExceeded'));
+}
+
+// 재생목록을 공개로 읽을 수 없다는 구글 답(#822): 없는 목록(404 playlistNotFound)·받지 않는 id(400 invalid…)·
+// 비공개 목록(403 playlistItemsNotAccessible)·읽기를 지원하지 않는 목록(playlistOperationUnsupported).
+// 키 문제는 목록 탓이 아니므로 빼고 upstream으로 둔다.
+const PLAYLIST_UNREADABLE_REASONS = new Set(['playlistNotFound', 'playlistItemsNotAccessible', 'playlistOperationUnsupported', 'invalid', 'invalidValue', 'invalidParameter']);
+const KEY_PROBLEM_REASONS = new Set(['keyInvalid', 'keyExpired', 'API_KEY_INVALID', 'API_KEY_EXPIRED']);
+
+function isPlaylistUnreadable(status, reasons) {
+  if (reasons.some((reason) => KEY_PROBLEM_REASONS.has(reason))) return false;
+  return status === 404 || reasons.some((reason) => PLAYLIST_UNREADABLE_REASONS.has(reason));
+}
+
+// 믹스(list=RD…)는 유튜브가 영상마다 그때그때 만드는 목록이라 API로 읽을 수 없다 — 따로 알린다.
+function playlistUnreadable(playlistId) {
+  const reason = String(playlistId ?? '').startsWith('RD') ? 'mix' : 'not_found';
+  return new ApiError(404, 'youtube_playlist', '재생목록 주소를 확인해 주세요.', { reason });
 }
 
 export function createYoutubeDataClient({
@@ -275,7 +299,10 @@ export function createYoutubeDataClient({
       clearTimeout(timer);
     }
     if (!response?.ok) {
-      if (await isQuotaExceededResponse(response)) { quotaBlocked = true; throw unavailable('quota'); }
+      const status = response?.status;
+      const reasons = response ? await upstreamReasons(response) : [];
+      if (isQuotaExceeded(status, reasons)) { quotaBlocked = true; throw unavailable('quota'); }
+      if (endpoint === 'playlistItems' && isPlaylistUnreadable(status, reasons)) throw playlistUnreadable(params.playlistId);
       throw unavailable('upstream');
     }
     let data;

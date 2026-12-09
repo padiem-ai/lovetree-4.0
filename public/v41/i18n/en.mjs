@@ -24,6 +24,20 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Panel (video-dup.mjs)
+  'panel.videoDupView': 'View that moment',
+  'panel.videoDupSkip': 'Skip',
+  'panel.videoDupContinue': 'Add anyway',
+  // Board (board-wiring.js)
+  'board.themeChanged': 'Switched to the {name} theme.',
+  // Book YouTube notice (book-youtube-availability.mjs)
+  'book.youtubeUnavailable': "This video can't be played here.",
+  'book.watchOnYoutube': 'Watch on YouTube',
+  // Shell (navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
+  // Board hints (board-layout.js, board-plus.js)
+  'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
+  'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -67,8 +81,13 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
-
   // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
   'firstTree.smallLine': 'Add a moment to get started',
   'firstTree.makeFirst': 'Make your first tree',
+  'scout.assistOpen': 'Ask the AI assistant',
+
+  // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
+  'playlist.unavailable': 'Not available right now.',
+  'playlist.notPublic': "This doesn't look like a public playlist. Please check the address.",
+  'playlist.mixUnsupported': "Mixes can't be loaded. Please paste a playlist address (list=…).",
 };
