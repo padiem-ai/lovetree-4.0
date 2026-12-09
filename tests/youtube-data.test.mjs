@@ -75,7 +75,7 @@ test('재생목록 주소에서 id만 뽑고, 닮은 호스트·영상 주소는
   }
 });
 
-test('videos.list는 모아 부르고 제목·채널·업로드 날짜·길이만 남긴다', async () => {
+test('videos.list는 모아 부르고 제목·채널·업로드 날짜·길이·설명만 남긴다', async () => {
   const { calls, fetchImpl } = fakeFetch({
     '/youtube/v3/videos': (url) => {
       const ids = url.searchParams.get('id').split(',');
@@ -94,6 +94,7 @@ test('videos.list는 모아 부르고 제목·채널·업로드 날짜·길이�
     durationSeconds: 205,
     categoryId: '10',
     tags: ['노래', '라이브'],
+    description: '',
     cached: false
   });
   assert.equal(calls.length, 1);
@@ -108,6 +109,14 @@ test('videos.list는 모아 부르고 제목·채널·업로드 날짜·길이�
   assert.equal(quota.remaining, 8999);
   assert.equal(quota.blocked, false);
   assert.match(quota.resetsAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+});
+
+test('#1316 설명은 5000자까지만 남기고 나머지는 버린다', () => {
+  const withDescription = exposedVideo(videoItem(VID1, { snippet: { description: '0:00 시작\n2:13 핵심' } }));
+  assert.equal(withDescription.description, '0:00 시작\n2:13 핵심');
+  const long = exposedVideo(videoItem(VID1, { snippet: { description: '가'.repeat(6000) } }));
+  assert.equal(long.description.length, 5000);
+  assert.equal(exposedVideo(videoItem(VID1)).description, '');
 });
 
 test('영상 정보는 id별로 캐시되고, 캐시 만료 뒤에는 다시 부른다', async () => {

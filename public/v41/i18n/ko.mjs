@@ -43,6 +43,9 @@ export default {
   'header.shelfCarousel': '회전',
   'header.shelf': '선반',
   'header.shelfCarouselAria': '회전 서재 보기',
+  // 구간 장면 후보(segment-capture.mjs, #1316)
+  'segment.scenesTitle': '이 장면 담기',
+  'segment.scenesUnavailable': '지금은 불러올 수 없어요.',
   'header.shelfAria': '선반 보기',
 
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
