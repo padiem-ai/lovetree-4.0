@@ -19,7 +19,7 @@ export function createFakeAiAssistFetch({ mode = 'ok', gate = null } = {}) {
     state.payloads.push(payload);
     const onAbort = () => { state.aborted = true; };
     init?.signal?.addEventListener?.('abort', onAbort, { once: true });
-    const trees = Array.isArray(payload.trees) ? payload.trees : [];
+    const trees = Array.isArray(payload.capture?.trees) ? payload.capture.trees : [];
     const firstTreeId = trees[0]?.id || '';
     const donePayload = (status, proposals = {}) => ({ status, rank: 1, elapsed_ms: 12, proposals });
     const stream = new ReadableStream({

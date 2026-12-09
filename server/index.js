@@ -349,7 +349,9 @@ const aiAssistHandler = createAiAssistHandler({
   assistUrl: LT_AI_ASSIST_URL,
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
-  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? []
+  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  youtubeClient: youtubeDataClient,
+  userHashSecret: LOVETREE_PROXY_SECRET
 });
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,

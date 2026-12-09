@@ -32,6 +32,8 @@ function buildHandler(overrides = {}) {
     enabled: true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
     fetchImpl: fake,
+    youtubeClient: overrides.youtubeClient || null,
+    userHashSecret: overrides.userHashSecret || '',
     loadTrees: async ({ subjectId }) => {
       assert.equal(subjectId, SUBJECT, '트리 요약은 로그인한 본인 것만 읽는다');
       return TREES;
@@ -124,13 +126,13 @@ test('#2380 보내는 맥락에 이메일·남의 자료가 없고 해시 id와 
   const serialized = JSON.stringify(payload);
   assert.equal(serialized.includes('@'), false, '이메일 같은 개인정보가 없다');
   assert.equal(serialized.includes(SUBJECT), false, 'subject 원문이 없다');
-  assert.equal(payload.user_id, subjectHash(SUBJECT), '해시 id 하나만 보낸다');
+  assert.match(payload.user_hash, /^[0-9a-f]{64}$/, 'user_hash는 16진수 해시만 보낸다');
   assert.equal(payload.mode, 'capture');
   assert.equal(payload.messages.length, 8, '최근 8턴만 보낸다');
-  assert.ok(payload.messages.every((turn) => turn.text.length <= 2000), '턴마다 2,000자 이내');
-  assert.equal(payload.video.start_seconds, 76);
-  assert.equal(payload.video.end_seconds, 85);
-  assert.deepEqual(payload.trees, [{ id: 'tree-assist-1', name: '시험 트리', tags: ['가수:시험가수', '노래:시험곡', '무대:시험무대'], moment_count: 3 }]);
+  assert.ok(payload.messages.every((turn) => turn.content.length <= 2000 && !('text' in turn)), '턴마다 content만, 2,000자 이내');
+  assert.equal(payload.capture.video.start_seconds, 76);
+  assert.equal(payload.capture.video.end_seconds, 85);
+  assert.deepEqual(payload.capture.trees, [{ id: 'tree-assist-1', name: '시험 트리', tags: ['가수:시험가수', '노래:시험곡', '무대:시험무대'], moment_count: 3 }]);
 });
 
 test('#2380 트리 요약은 최대 20개까지만 만든다', () => {
@@ -188,8 +190,90 @@ test('#2380 화면 모듈 취소하면 cancelled로 끝난다', async () => {
 
 test('#2380 페이로드 조립은 초안 칸과 영상을 계약 모양으로 바꾼다', () => {
   const payload = buildAssistPayload({ subjectId: SUBJECT, body: postBody, trees: TREES });
-  assert.equal(payload.draft.tree_id, 'tree-assist-1');
-  assert.deepEqual(payload.draft.tags, ['가수:시험가수']);
-  assert.equal(payload.video.id, 'abc12345678');
-  assert.equal(payload.user_id, subjectHash(SUBJECT));
+  assert.equal(payload.capture.draft.tree_id, 'tree-assist-1');
+  assert.deepEqual(payload.capture.draft.tags, ['가수:시험가수']);
+  assert.equal(payload.capture.video.id, 'abc12345678');
+  assert.equal(payload.user_hash, subjectHash(SUBJECT));
+});
+
+// ---- Chat 계약(#2380 후속): 맨 위 4칸·금지 칸·길이 자르기·빈 채널 ----
+
+const FORBIDDEN_KEYS = new Set(['email', 'phone', 'address', 'birth', 'password', 'secret', 'contact', 'profile', 'friend', 'family', 'real_name']);
+function collectKeys(value, out = []) {
+  if (Array.isArray(value)) { for (const item of value) collectKeys(item, out); }
+  else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) { out.push(k); collectKeys(v, out); }
+  }
+  return out;
+}
+
+test('#2380 Chat 계약: 맨 위 정확히 4칸이고 금지 칸이 어느 깊이에도 없다', () => {
+  const payload = buildAssistPayload({ subjectId: SUBJECT, body: postBody, trees: TREES });
+  assert.deepEqual(Object.keys(payload).sort(), ['capture', 'messages', 'mode', 'user_hash']);
+  assert.deepEqual(Object.keys(payload.capture).sort(), ['draft', 'trees', 'video']);
+  assert.deepEqual(Object.keys(payload.capture.video).sort(), ['channel', 'end_seconds', 'id', 'start_seconds', 'title', 'url']);
+  assert.deepEqual(Object.keys(payload.capture.draft).sort(), ['memo', 'tags', 'title', 'tree_id']);
+  assert.equal(collectKeys(payload).some((k) => FORBIDDEN_KEYS.has(k)), false, '금지 칸이 없어야 한다');
+  assert.equal('locale' in payload, false);
+  assert.equal('user_id' in payload, false);
+});
+
+test('#2380 Chat 계약: user_hash는 비밀값 HMAC 16진수이고 비밀값이 다르면 달라진다', () => {
+  const a = buildAssistPayload({ subjectId: SUBJECT, body: postBody, trees: [], userHashSecret: '시험비밀' });
+  const b = buildAssistPayload({ subjectId: SUBJECT, body: postBody, trees: [], userHashSecret: '다른비밀' });
+  assert.match(a.user_hash, /^[0-9a-f]{32,128}$/);
+  assert.notEqual(a.user_hash, subjectHash(SUBJECT));
+  assert.notEqual(a.user_hash, b.user_hash);
+});
+
+test('#2380 Chat 계약: 메시지 빈 글은 빼고 자르고 빈 목록도 허용한다', () => {
+  const payload = buildAssistPayload({
+    subjectId: SUBJECT,
+    body: { messages: [{ role: 'user', content: '   ' }, { role: 'assistant', content: '가'.repeat(3000) }, { role: 'user', text: '둘째' }], video: postBody.video, draft: {} },
+    trees: []
+  });
+  assert.deepEqual(payload.messages.map((m) => m.role), ['assistant', 'user']);
+  assert.equal(payload.messages[0].content.length, 2000);
+  assert.deepEqual(buildAssistPayload({ subjectId: SUBJECT, body: { messages: [] }, trees: [] }).messages, []);
+});
+
+test('#2380 Chat 계약: 길이 자르기와 구간 기본값, 중복 태그 제거를 지킨다', () => {
+  const payload = buildAssistPayload({
+    subjectId: SUBJECT,
+    body: {
+      messages: [],
+      video: { url: 'https://www.youtube.com/watch?v=abc12345678', id: 'abc12345678', title: '제목', channel: '채널' },
+      draft: { title: '가'.repeat(120), tags: [' 같은태그 ', '같은태그', '', '나'.repeat(150), ...Array.from({ length: 60 }, (_, i) => '태그' + i)], memo: '나'.repeat(5000), tree_id: '잘못된 tree id!' }
+    },
+    trees: [{ id: '잘못된 id', title: '버려짐', moments: [] }, { id: 'tree-ok-1', title: '가'.repeat(250), moments: [{ keywords: ['가'.repeat(150)] }] }]
+  });
+  assert.equal(payload.capture.video.start_seconds, 0);
+  assert.equal(payload.capture.video.end_seconds, 0);
+  assert.equal(payload.capture.draft.title.length, 80);
+  assert.equal(payload.capture.draft.memo.length, 4000);
+  assert.equal(payload.capture.draft.tree_id, null);
+  assert.equal(payload.capture.draft.tags[0], '같은태그');
+  assert.equal(payload.capture.draft.tags.length, 50);
+  assert.ok(payload.capture.draft.tags.every((t) => t.length <= 100));
+  assert.equal(payload.capture.trees.length, 1, '형식이 아닌 트리 id는 버린다');
+  assert.equal(payload.capture.trees[0].name.length, 200);
+  assert.equal(payload.capture.trees[0].tags[0].length, 100);
+});
+
+test('#2380 빈 채널은 유튜브로 채우고 그래도 비면 보내지 않는다', async () => {
+  const fillClient = { videos: async (ids) => { assert.deepEqual(ids, ['abc12345678']); return [{ videoId: 'abc12345678', channelTitle: '채워진 채널' }]; } };
+  const filled = buildHandler({ youtubeClient: fillClient });
+  const noChannel = { ...postBody, video: { ...postBody.video, channel: '' } };
+  const ok = await filled.handler(postReq(noChannel));
+  assert.equal(ok.status, 200);
+  assert.equal(filled.fake.state.payloads[0].capture.video.channel, '채워진 채널');
+  assert.equal(filled.fake.state.calls.length, 1);
+
+  const emptyClient = { videos: async () => [] };
+  const empty = buildHandler({ youtubeClient: emptyClient });
+  const blocked = await empty.handler(postReq(noChannel));
+  assert.equal(blocked.status, 503);
+  assert.equal(blocked.body.error.code, 'assist_unavailable');
+  assert.equal(blocked.body.error.message, '지금은 쓸 수 없어요');
+  assert.equal(empty.fake.state.calls.length, 0, '채널이 비면 업스트림을 부르지 않는다');
 });
