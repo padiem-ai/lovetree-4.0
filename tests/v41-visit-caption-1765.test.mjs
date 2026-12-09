@@ -1343,28 +1343,42 @@ test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 �
           const frame = h.page.frame({ url: /track58-pinboard/ });
           assert.ok(frame, `${label} 보드 화면이 열렸다`);
           // #2412: 존재만 기다리면 CSS가 늦게 와 박스가 미완 상태로 잰다 — 두 칩의 박스가 44 이상이 될 때까지 기다린다.
-          await frame.waitForFunction(() => {
-            const heart = document.querySelector('#detail [data-lt-detail-heart]');
-            const comments = document.querySelector('#detail [data-lt-detail-comments]');
-            if (!heart || !comments) return false;
-            const hr = heart.getBoundingClientRect(), cr = comments.getBoundingClientRect();
-            return hr.width >= 44 && hr.height >= 44 && cr.width >= 44 && cr.height >= 44;
-          }, null, { timeout: 20000 }).catch(async error => {
-            const diag = await frame.evaluate(() => {
+          // main(#2425)은 스타일을 읽은 뒤 보이게 했고, 여기는 실패 때 진단까지 함께 남긴다.
+          await frame.waitForSelector('#detail .lt-detail-reactions, #detail.open', { timeout: 20000 }).catch(() => {});
+          await frame.waitForSelector('#detail .lt-detail-reactions', { timeout: 20000 });
+          try {
+            await frame.waitForFunction(() => {
               const heart = document.querySelector('#detail [data-lt-detail-heart]');
               const comments = document.querySelector('#detail [data-lt-detail-comments]');
-              const style = heart ? getComputedStyle(heart) : null;
-              const link = document.querySelector('#lt-detail-reactions-style');
+              if (!heart || !comments) return false;
+              const hr = heart.getBoundingClientRect();
+              const cr = comments.getBoundingClientRect();
+              return hr.width >= 44 && hr.height >= 44 && cr.width >= 44 && cr.height >= 44;
+            }, null, { timeout: 20000 });
+          } catch (error) {
+            const diagnostic = await frame.evaluate(() => {
+              const info = (el) => {
+                if (!el) return null;
+                const cs = getComputedStyle(el);
+                return { minHeight: cs.minHeight, height: cs.height, minWidth: cs.minWidth, rectH: Math.round(el.getBoundingClientRect().height) };
+              };
+              const sheets = [...document.styleSheets].map((sheet) => {
+                try { return { href: sheet.href, rules: sheet.cssRules.length }; } catch { return { href: sheet.href, rules: 'denied' }; }
+              });
+              const style = info(document.querySelector('#detail [data-lt-detail-heart]'));
               return {
+                heart: style,
+                comments: info(document.querySelector('#detail [data-lt-detail-comments]')),
                 computedMinWidth: style?.minWidth || null,
                 computedMinHeight: style?.minHeight || null,
-                cssLoaded: !!link && [...document.styleSheets].some(sheet => (sheet.href || '').includes('detail-reactions.css')),
-                viewport: { width: innerWidth, height: innerHeight }
+                cssLoaded: [...document.styleSheets].some(sheet => (sheet.href || '').includes('detail-reactions.css')),
+                viewport: { width: innerWidth, height: innerHeight },
+                sheets
               };
             }).catch(() => null);
-            console.log('DETAIL_CHIP_DIAG ' + JSON.stringify({ label, diag }));
-            throw error;
-          });
+            console.log('DETAIL_CHIP_DIAG ' + JSON.stringify({ label, diag: diagnostic }));
+            assert.fail(`${label} 상세 반응 칩 누름 영역이 안정되지 않았다 ${JSON.stringify(diagnostic)}`);
+          }
           const line = await frame.evaluate(() => {
             const row = document.querySelector('#detail .lt-detail-reactions');
             const heart = document.querySelector('#detail [data-lt-detail-heart]');
