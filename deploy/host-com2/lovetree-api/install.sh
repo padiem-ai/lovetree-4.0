@@ -81,6 +81,14 @@ fi
 if [[ -f "$source_root/public/v41/account-email-format.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/account-email-format.mjs" "$app/public/v41/account-email-format.mjs"
 fi
+# 계정 메일 표시(account-email-format.mjs)가 읽는 언어 실행 파일(#790). 옛 소스로 되돌릴 때는 없다.
+if [[ -f "$source_root/public/v41/i18n/index.mjs" ]]; then
+  install -d -m 0755 "$app/public/v41/i18n"
+  install -m 0644 "$source_root/public/v41/i18n/index.mjs" "$app/public/v41/i18n/index.mjs"
+  install -m 0644 "$source_root/public/v41/i18n/core.js" "$app/public/v41/i18n/core.js"
+  install -m 0644 "$source_root/public/v41/i18n/ko.mjs" "$app/public/v41/i18n/ko.mjs"
+  install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.mjs"
+fi
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 install -m 0644 "$source_root/public/v41/theme-registry.js" "$app/public/v41/theme-registry.js"
 if [[ -f "$source_root/public/v41/public-thumbnail.mjs" ]]; then
