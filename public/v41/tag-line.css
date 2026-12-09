@@ -15,6 +15,8 @@
   font-size:12px;line-height:1.4;font-family:inherit;text-align:left;overflow-wrap:anywhere}
 button.lt-tag-chip{cursor:pointer;border:1px solid var(--lt-gold-line);background:transparent;color:var(--lt-gold);min-height:24px;font-size:13px}
 button.lt-tag-chip:hover{border-color:var(--lt-gold-deep)}
+/* #2369: 자동 칩은 단추와 같은 상자 크기여야 자동 태그 유무가 줄 높이를 바꾸지 않는다. */
+.lt-tag-chip.is-auto{border:1px solid var(--lt-gold-line);background:transparent;color:var(--lt-gold);min-height:24px;font-size:13px;cursor:default}
 .lt-tag-chip.is-confirmed{background:var(--lt-gold);border:1px solid var(--lt-gold);color:var(--lt-stage)}
 
 /* 카드 위 칩(보드·책) — 종이 위 올려 쓴다. 확정된 꼬리표만 1~3개, 12px 이상(#627). */

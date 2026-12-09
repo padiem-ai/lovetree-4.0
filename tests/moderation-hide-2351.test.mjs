@@ -118,6 +118,40 @@ test('#2351 관리자가 순간을 숨기면 공개 읽기·태그·피드·순�
   assert.equal(back.tree.moments.length, 3);
 });
 
+test('#2351 트리 숨김은 그 트리의 모든 주소를 막고 복원하면 모두 열리며 다른 트리는 그대로다', async () => {
+  const d = await setup();
+  const shareB = 'b'.repeat(24);
+  const otherTreeShare = 'o'.repeat(24);
+  // 같은 트리의 둘째 주소와 다른 트리의 주소(다른 주인 문서 없이 공유 행만으로 판정한다).
+  const b = await d.shareRepo.create({ productId: PRODUCT, shareId: shareB, subjectId: 'alice', treeId: d.tree.id, entryMomentId: d.tree.moments[0].id, view: 'book', momentCount: 3 });
+  const other = await d.shareRepo.create({ productId: PRODUCT, shareId: otherTreeShare, subjectId: 'bob', treeId: 'other-tree-2351', entryMomentId: 'other-moment', view: 'book', momentCount: 3 });
+  d.communityRepo.seedShares([d.share, b, other]);
+
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '트리 전체 숨김' });
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404, '주소 A');
+  await assert.rejects(() => d.shares.read(shareB, {}), error => error.status === 404, '주소 B도 같은 트리라 막힌다');
+  const own = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(own.moderationHidden, true, '주인 본인 응답도 같은 트리 기준으로 숨김이다');
+
+  // 숨긴 뒤 새로 만든 주소 C도 막힌다.
+  const shareC = 'c'.repeat(24);
+  const c = await d.shareRepo.create({ productId: PRODUCT, shareId: shareC, subjectId: 'alice', treeId: d.tree.id, entryMomentId: d.tree.moments[0].id, view: 'book', momentCount: 3 });
+  d.communityRepo.seedShares([d.share, b, other, c]);
+  await assert.rejects(() => d.shares.read(shareC, {}), error => error.status === 404, '새 주소 C도 막힌다');
+
+  // 다른 트리·주인은 영향이 없다(판정만 본다 — 문서가 없는 트리는 읽지 않는다).
+  assert.equal(await d.communityRepo.isHiddenShare({ productId: PRODUCT, shareId: otherTreeShare, subjectId: 'bob', treeId: 'other-tree-2351' }), false);
+
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: false, reason: '복원' });
+  assert.equal((await d.shares.read(d.share.shareId, {})).tree.moments.length, 3, '주소 A가 열린다');
+  assert.equal((await d.shares.read(shareB, {})).tree.moments.length, 3, '주소 B가 열린다');
+  assert.equal((await d.shares.read(shareC, {})).tree.moments.length, 3, '새 주소 C가 열린다');
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_share').filter(row => row.reason === '트리 전체 숨김').length, 1);
+  assert.equal(hiddenAuditOf(d.communityRepo, 'restore_share').filter(row => row.reason === '복원').length, 1);
+  const ownAfter = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(ownAfter.moderationHidden, false);
+});
+
 test('#2351 트리 숨김·보이기와 댓글 숨김·보이기도 같은 API·기록으로 동작한다', async () => {
   const d = await setup();
   const treeResult = await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '신고 반복' });

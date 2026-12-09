@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
+import { shareCopyFailure } from '../public/v41/share-link.mjs';
 import { MSG } from '../public/v41/frame-messages.mjs';
 
 const REQUIRE952 = process.env.LT_HOME_952_REQUIRE === '1';
@@ -462,7 +462,7 @@ test('#1540 첫 화면 ⋯ 공유는 실패 안내로 공유 판과 같은 문�
       });
       await h.frame.locator('#mediaMoreHome').click();
       await h.frame.locator('#mediaMoreMenuHome button').filter({ hasText: '공유' }).click();
-      await h.frame.getByText(SHARE_COPY_FAILURE).waitFor({ state: 'visible', timeout: 5000 });
+      await h.frame.getByText(shareCopyFailure()).waitFor({ state: 'visible', timeout: 5000 });
     } finally { await close952(h); }
   } finally { await browser.close(); }
 });

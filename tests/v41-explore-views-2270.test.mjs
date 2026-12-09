@@ -252,14 +252,21 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
             assert.equal(await cycleViewsOf(cyclePage,withoutXY),'tree,board',width+' '+theme+': 점 0개 트리는 지도를 건너뛰고 트리→보드→트리로 돈다');
             assert.equal(await cycleViewsOf(cyclePage,memoOnly),null,width+' '+theme+': 점도 없고 보드도 없는 트리는 순환하지 않는다');
             // 4초 간격으로 단계가 바뀌는 것을 잰다(트리→보드→지도→트리).
+            // 실제 시간을 기다린 뒤 그 순간 값을 단정하지 않는다 — 러너가 바쁠 때 단계 전환이 단정보다 늦어진다(#2410).
+            // 단계가 바뀌기를 기다려 순서대로 보고, 간격 자체가 제품 기능이라 그대로 둔다.
             const target=cyclePage.locator('#community-panel .community-card',{hasText:withXY});
             const boxBefore=await rect(target);
-            await target.locator('.community-discover-cycle').waitFor({state:'visible',timeout:15000});
-            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'tree',width+' '+theme+': 순환은 트리 단계에서 시작한다');
-            await cyclePage.waitForTimeout(4500);
-            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'board',width+' '+theme+': 4초 뒤 보드 단계로 넘어간다');
-            await cyclePage.waitForTimeout(4500);
-            assert.equal(await target.locator('.community-discover-cycle').getAttribute('data-cycle-view'),'map',width+' '+theme+': 다시 4초 뒤 지도 단계로 넘어간다');
+            const cycleSlot=target.locator('.community-discover-cycle');
+            await cycleSlot.waitFor({state:'visible',timeout:15000});
+            // 값을 넘기는 방식은 저장소 시험 방식과 같다(요소 자체를 인자로 넘기지 않는다).
+            const cycleViewIs=async want=>{
+              await cyclePage.waitForFunction(
+                ([title,want])=>[...document.querySelectorAll('#community-panel .community-card')].some(card=>card.textContent.includes(title)&&card.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view')===want),
+                [withXY,want], {timeout:15000, polling:100});
+            };
+            await cycleViewIs('tree');
+            await cycleViewIs('board');
+            await cycleViewIs('map');
             const boxAfter=await rect(target);
             sameRect(boxBefore,boxAfter,width+' '+theme+' 순환 중 카드 상자');
             assert.deepEqual(external,[],width+' '+theme+': 지도 단계에서 외부 오리진 요청 0건: '+external.slice(0,3).join(','));

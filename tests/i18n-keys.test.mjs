@@ -11,6 +11,10 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
 import '../public/v41/i18n/core.js';
+import {accountPresentation, treePickerText} from '../public/v41/header-state.mjs';
+import {loginPromptText, loginPromptButton} from '../public/v41/shell/login-prompt.mjs';
+import {loginNoticeText, loginNoticeButton} from '../public/v41/shell/login-notice.mjs';
+import {shareCopyFailure} from '../public/v41/share-link.mjs';
 
 const core = globalThis.LT41_I18N;
 
@@ -71,6 +75,29 @@ test('t() 기본·변수 치환·없는 키 대체·복수형', () => {
   assert.equal(core.t('test.count', { count: 1 }), '1 moment', 'en은 Intl.PluralRules one');
   assert.equal(core.t('test.count', { count: 3 }), '3 moments', 'en은 Intl.PluralRules other');
   assert.equal(core.t('test.onlyKo'), '한국어만 있어요', 'en에 없으면 ko로 대체한다');
+  core.setLang('ko');
+});
+
+test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 그대로)', () => {
+  // 앞 시험이 시험용 사전으로 갈아끼웠으므로 실제 사전을 되돌린다.
+  core.register('ko', ko);
+  core.register('en', en);
+  core.setLang('ko');
+  assert.equal(accountPresentation({owned: false}).label, '로그인');
+  assert.equal(treePickerText({owned: false}), '트리 고르기');
+  assert.equal(loginPromptText(), '로그인하면 이 기능을 사용할 수 있어요.');
+  assert.equal(loginPromptButton(), '로그인');
+  assert.equal(loginNoticeText(), '로그인이 끊겼어요. 다시 로그인해 주세요.');
+  assert.equal(loginNoticeButton(), '다시 로그인');
+  assert.equal(shareCopyFailure(), '복사하지 못했어요. 열어 보기로 주소를 확인해 주세요.');
+  core.setLang('en');
+  assert.equal(accountPresentation({owned: false}).label, 'Log in');
+  assert.equal(treePickerText({owned: false}), 'Choose a tree');
+  assert.equal(loginPromptText(), 'Log in to use this feature.');
+  assert.equal(loginPromptButton(), 'Log in');
+  assert.equal(loginNoticeText(), "You've been logged out. Please log in again.");
+  assert.equal(loginNoticeButton(), 'Log in again');
+  assert.equal(shareCopyFailure(), "Couldn't copy. Please check the address with Open preview.");
   core.setLang('ko');
 });
 

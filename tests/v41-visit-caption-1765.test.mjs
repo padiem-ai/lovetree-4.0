@@ -1340,6 +1340,33 @@ test('#2347 보드 상세 판에 반응 줄이 보이고 그 순간에 대해 �
           assert.ok(frame, `${label} 보드 화면이 열렸다`);
           await frame.waitForSelector('#detail .lt-detail-reactions, #detail.open', { timeout: 20000 }).catch(() => {});
           await frame.waitForSelector('#detail .lt-detail-reactions', { timeout: 20000 });
+          try {
+            await frame.waitForFunction(() => {
+              const heart = document.querySelector('#detail [data-lt-detail-heart]');
+              const comments = document.querySelector('#detail [data-lt-detail-comments]');
+              if (!heart || !comments) return false;
+              const hr = heart.getBoundingClientRect();
+              const cr = comments.getBoundingClientRect();
+              return hr.width >= 44 && hr.height >= 44 && cr.width >= 44 && cr.height >= 44;
+            }, null, { timeout: 20000 });
+          } catch {
+            const diagnostic = await frame.evaluate(() => {
+              const info = (el) => {
+                if (!el) return null;
+                const cs = getComputedStyle(el);
+                return { minHeight: cs.minHeight, height: cs.height, minWidth: cs.minWidth, rectH: Math.round(el.getBoundingClientRect().height) };
+              };
+              const sheets = [...document.styleSheets].map((sheet) => {
+                try { return { href: sheet.href, rules: sheet.cssRules.length }; } catch { return { href: sheet.href, rules: 'denied' }; }
+              });
+              return {
+                heart: info(document.querySelector('#detail [data-lt-detail-heart]')),
+                comments: info(document.querySelector('#detail [data-lt-detail-comments]')),
+                sheets
+              };
+            }).catch(() => null);
+            assert.fail(`${label} 상세 반응 칩 누름 영역이 안정되지 않았다 ${JSON.stringify(diagnostic)}`);
+          }
           const line = await frame.evaluate(() => {
             const row = document.querySelector('#detail .lt-detail-reactions');
             const heart = document.querySelector('#detail [data-lt-detail-heart]');

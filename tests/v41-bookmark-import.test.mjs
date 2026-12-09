@@ -12,6 +12,7 @@ import {
   NEW_TREE_VALUE, importOrder, saveBlockText, momentInputFor, saveBookmarkVideos, waitForSync, progressText, savedSummaryText,
   SYNC_DONE, SYNC_PENDING, SYNC_FAILED, SAVE_FAILED_TEXT, BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
 } from '../public/v41/bookmark-import.mjs';
+import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlaylistPreview, momentInputForPlaylist, PLAYLIST_UNAVAILABLE_TEXT } from '../public/v41/playlist-import.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createTree, addMoment, latestMomentId, validateState, MAX_MOMENTS, MAX_TREES } from '../public/v41/domain.mjs';
 
@@ -587,4 +588,90 @@ test('#1759 북마크에서 담은 순간 입력에는 출처가 남는다', () 
  let tree=createTree({subject:'윤슬',title:'첫 트리',note:'',emotion:'설렘',date:'2026-11-30',url:''},'2026-11-30T00:00:00.000Z');
  tree=addMoment(tree,{...value,title:'가져온 순간'},tree.moments[0].id,'2026-11-30T00:00:01.000Z');
  assert.equal(validateState({version:1,trees:[tree]}).trees[0].moments[1].importedFrom,'bookmark');
+});
+
+// ---- 재생목록 가져오기(#822 1단계) 순수 계산 — 서버 미리보기 응답만으로 판정한다 ----
+
+test('재생목록 미리보기는 날짜가 맞고 id가 맞는 것만 남기고 같은 영상을 모은다', () => {
+  const parsed = playlistVideosOf({
+    skipped: 2, missing: 1, truncated: true,
+    items: [
+      { videoId: 'abcdefghijk', title: '첫 영상', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hq.jpg', uploadDate: '2024-03-05' },
+      { videoId: 'abcdefghijk', title: '같은 영상', channelTitle: '', thumbnailUrl: '', uploadDate: '2024-03-05' },
+      { videoId: 'bad', title: '잘못된 id', uploadDate: '2024-01-01' },
+      { videoId: '12345678901', title: '날짜 이상', uploadDate: '언제' },
+      { videoId: 'xyzXYZ123-_', title: '', uploadDate: '2025-01-02' }
+    ]
+  });
+  assert.equal(parsed.videos.length, 2);
+  assert.equal(parsed.duplicateCount, 1);
+  assert.equal(parsed.skippedCount, 3);
+  assert.equal(parsed.truncated, true);
+  assert.deepEqual(parsed.videos[0], {
+    id: 'abcdefghijk',
+    videoId: 'abcdefghijk',
+    url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    title: '첫 영상',
+    channelTitle: '채널',
+    thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hq.jpg',
+    date: '2024-03-05'
+  });
+  assert.match(playlistSummaryText(parsed), /2개/);
+  assert.match(playlistSummaryText(parsed), /3개/);
+  assert.equal(PLAYLIST_IMPORT_MAX, 200);
+});
+
+test('재생목록 미리보기 요청은 실패를 서버 안내로만 돌려준다', async () => {
+  const seen = [];
+  const ok = await fetchPlaylistPreview('https://www.youtube.com/playlist?list=PLx', async (url) => {
+    seen.push(String(url));
+    return { ok: true, json: async () => ({ items: [] }) };
+  });
+  assert.equal(ok.ok, true);
+  assert.match(seen[0], /^\/api\/youtube\/playlist\?url=/);
+  const refused = await fetchPlaylistPreview('https://www.youtube.com/playlist?list=PLx', async () => ({
+    ok: false,
+    json: async () => ({ error: { message: '지금은 불러올 수 없어요.' } })
+  }));
+  assert.deepEqual(refused, { ok: false, message: '지금은 불러올 수 없어요.' });
+  const broken = await fetchPlaylistPreview('https://www.youtube.com/playlist?list=PLx', async () => { throw new Error('down'); });
+  assert.deepEqual(broken, { ok: false, message: PLAYLIST_UNAVAILABLE_TEXT });
+});
+
+test('재생목록 순간 입력은 업로드 날짜와 출처만 더하고 구간은 넣지 않는다', () => {
+  const input = momentInputForPlaylist({
+    url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    date: '2024-03-05',
+    title: '영상 제목',
+    channelTitle: '채널',
+    thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hq.jpg'
+  });
+  assert.equal(input.importedFrom, 'playlist');
+  assert.equal(input.date, '2024-03-05');
+  assert.equal(input.mediaMetadata.title, '영상 제목');
+  assert.equal(input.mediaMetadata.channel, '채널');
+  assert.equal(Object.hasOwn(input, 'startSeconds'), false);
+  let tree = createTree({ subject: '새상', title: '첫 트리', note: '', emotion: '좋음', date: '2026-11-30', url: '' }, '2026-11-30T00:00:00.000Z');
+  tree = addMoment(tree, input, tree.moments[0].id, '2026-11-30T00:00:01.000Z');
+  const saved = validateState({ version: 1, trees: [tree] }).trees[0].moments[1];
+  assert.equal(saved.importedFrom, 'playlist');
+  assert.equal(saved.date, '2024-03-05');
+  assert.equal(saved.mediaMetadata.title, '영상 제목');
+});
+
+test('한 번에 담기는 저장 입력을 바꿔 낄 수 있고 날짜순으로 잇는다', async () => {
+  const applied = [];
+  const outcome = await saveBookmarkVideos({
+    videos: [
+      { id: 'b', videoId: '12345678901', url: 'https://www.youtube.com/watch?v=12345678901', title: '둘째', date: '2024-02-02' },
+      { id: 'a', videoId: 'abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk', title: '첫째', date: '2024-01-01' }
+    ],
+    target: { treeId: 'tree-1', afterMomentId: 'm0' },
+    apply: (kind, input, at) => { applied.push({ kind, input, at }); return { treeId: 'tree-1', momentId: `saved-${applied.length}` }; },
+    momentInput: (video) => ({ url: video.url, date: video.date, importedFrom: 'playlist', marker: video.videoId })
+  });
+  assert.equal(outcome.saved.length, 2);
+  assert.deepEqual(applied.map((entry) => entry.input.marker), ['abcdefghijk', '12345678901']);
+  assert.deepEqual(applied.map((entry) => entry.input.importedFrom), ['playlist', 'playlist']);
+  assert.equal(outcome.lastMomentId, 'saved-2');
 });

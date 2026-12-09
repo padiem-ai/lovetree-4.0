@@ -16,13 +16,21 @@ function countText(value){
  return Number.isFinite(n)&&n>0?String(n):'';
 }
 
-let styleReady=false;
+let stylePromise=null;
 function ensureStyle(doc){
- if(styleReady||!doc?.head?.append)return;
- styleReady=true;
- const link=doc.createElement('link');
- link.id='lt-detail-reactions-style';link.rel='stylesheet';link.href='/v41/detail-reactions.css';
- doc.head.append(link);
+ if(!doc?.head?.append)return Promise.resolve();
+ if(stylePromise)return stylePromise;
+ stylePromise=new Promise(resolve=>{
+  const existing=doc.getElementById?.('lt-detail-reactions-style');
+  if(existing){resolve();return;}
+  const link=doc.createElement('link');
+  link.id='lt-detail-reactions-style';link.rel='stylesheet';link.href='/v41/detail-reactions.css';
+  link.addEventListener?.('load',resolve,{once:true});
+  link.addEventListener?.('error',resolve,{once:true});
+  doc.head.append(link);
+  if(link.sheet)resolve();
+ });
+ return stylePromise;
 }
 
 // 공개 주소(방문·내 공개 트리)를 확인한 뒤에만 줄을 그린다. 확인 전에는 아무것도 만들지 않는다.
@@ -35,7 +43,9 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
   try{resolved=await ownPublicShare(win,api||createCommunityApi());}catch{resolved='';}
  }
  if(!resolved||!anchor.isConnected)return null;
- ensureStyle(doc);
+ // 스타일이 닿기 전에 칩을 만들면 누름 영역이 준비되지 않은 채로 재어진다. 읽힌 뒤에 만든다.
+ await ensureStyle(doc);
+ if(!anchor.isConnected)return null;
  let slot=anchor.nextElementSibling?.classList?.contains('lt-detail-reactions-slot')?anchor.nextElementSibling:null;
  if(!slot){
   slot=doc.createElement('div');

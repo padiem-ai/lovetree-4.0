@@ -64,7 +64,7 @@ addEventListener('message',e=>{if(e.data&&e.data.type==='lt41-tags')(window.__ta
 </script>
 <iframe src="/v41/views/track58-pinboard.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
-async function openHost(browser, url, { width = 1440, height = 900, theme, fixtureVideo = false } = {}) {
+async function openHost(browser, url, { width = 1440, height = 900, theme, fixtureVideo = false, autoTagsBody = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   if (theme) await context.addInitScript(theme => localStorage.setItem('lt41.theme', theme), theme);
   if (fixtureVideo) {
@@ -75,6 +75,14 @@ async function openHost(browser, url, { width = 1440, height = 900, theme, fixtu
       if (target.hostname === 'i.ytimg.com') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="black"/></svg>' });
       if (target.hostname === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<title>시험 영상</title>' });
       return route.abort();
+    });
+  }
+  if (autoTagsBody !== null) {
+    await context.route('**/api/video-auto-tags', (route) => {
+      let requested = {};
+      try { requested = route.request().postDataJSON() || {}; } catch {}
+      const tags = typeof autoTagsBody === 'function' ? autoTagsBody(requested) : autoTagsBody;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tags: tags || {} }) });
     });
   }
   const problems = [];
@@ -364,6 +372,148 @@ test('5. 화면: 카드를 바꿔 누르면 상세 판이 그 순간으로 바�
   assert.ok(messages.every((m) => !m.keywords.includes('가수:아이유')), 'A의 태그가 저장 시도에 섞이지 않는다: ' + JSON.stringify(messages));
   const keywords = await page.evaluate(() => window.LT41.tree.moments.map((m) => ({ id: m.id, keywords: m.keywords })));
   assert.deepEqual(keywords.find((m) => m.id === 'm1').keywords, ['가수:아이유'], 'A의 태그는 그대로다(변경 0건)');
+});
+
+// #2369: 자동 태그는 '자동' 배지 칩으로 보이고, 사용자가 같은 종류를 달았으면 그 종류는 숨긴다. 캡처는 LT_2369_CAPTURE_DIR가 있을 때만 찍는다.
+test('#2369 화면: 자동 칩은 배지와 함께 보이고 사용자 같은 종류는 숨겨진다', { skip: REQUIRE ? false : skip }, async (t) => {
+  const fakeAuto = {
+    'aqz-KE-bpKQ': [
+      { key: 'singer:h01234abcde', type: 'singer', label: '아이유자동가수' },
+      { key: 'song:h98fedcba76', type: 'song', label: '자동노래' }
+    ],
+    'M7lc1UVf-VE': [
+      { key: 'song:h98fedcba76', type: 'song', label: '자동노래' },
+      { key: 'stage:h01234abcde', type: 'stage', label: '자동무대' }
+    ]
+  };
+  const captureDir = process.env.LT_2369_CAPTURE_DIR;
+  for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const browser = await chromium.launch();
+    const server = await serve({ '/host.html': hostHTML(tagDetailTree) });
+    t.after(async () => { await browser.close(); server.close(); });
+    // 자동 칩이 있는 화면.
+    const withAuto = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
+      width, height, theme: 'night', fixtureVideo: true, autoTagsBody: fakeAuto
+    });
+    await withAuto.page.evaluate(() => { window.LT41.videoAutoTags = true; });
+    await withAuto.frame.click('.card[data-id="m1"]');
+    await withAuto.frame.waitForFunction(() => document.querySelector('#dTags .lt-tag-chip.is-auto')?.textContent.includes('자동노래'), null, { timeout: 10000 });
+    const m1 = await withAuto.frame.evaluate(() => {
+      const chips = [...document.querySelectorAll('#dTags .lt-tag-chip')];
+      const auto = chips.find((el) => el.classList.contains('is-auto'));
+      const confirmed = chips.find((el) => el.classList.contains('is-confirmed'));
+      return {
+        texts: chips.map((el) => el.textContent.trim()),
+        autoTag: auto?.tagName || '',
+        autoBadge: auto?.querySelector('.lt-tag-chip-state')?.textContent || '',
+        autoHeight: auto ? Math.round(auto.getBoundingClientRect().height) : 0,
+        confirmedHeight: confirmed ? Math.round(confirmed.getBoundingClientRect().height) : 0,
+        hasSingerAuto: chips.some((el) => el.textContent.includes('아이유자동가수'))
+      };
+    });
+    assert.equal(m1.autoTag, 'SPAN', '자동 칩은 단추가 아니다: ' + JSON.stringify(m1));
+    assert.equal(m1.autoBadge, '자동', '자동 배지가 보인다');
+    assert.equal(m1.hasSingerAuto, false, '사용자가 가수를 달았으므로 자동 가수는 숨겨진다');
+    assert.ok(Math.abs(m1.autoHeight - m1.confirmedHeight) <= 1, `자동 칩 높이가 확정 칩과 같다(자동 ${m1.autoHeight} vs 확정 ${m1.confirmedHeight})`);
+    // 자동 칩을 눌러도 저장 시도가 생기지 않는다.
+    await withAuto.frame.click('#dTags .lt-tag-chip.is-auto');
+    await withAuto.page.waitForTimeout(400);
+    const messages = await withAuto.page.evaluate(() => window.__tagMessages || []);
+    assert.deepEqual(messages, [], '자동 칩을 눌러도 저장을 시작하지 않는다');
+    assert.deepEqual(withAuto.problems, [], '화면 오류 없음: ' + withAuto.problems.join(' | '));
+    if (captureDir) {
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(captureDir, { recursive: true });
+      await withAuto.page.screenshot({ path: path.join(captureDir, `auto-${width}x${height}-night.png`) });
+    }
+    await withAuto.context.close();
+    // 자동 태그가 없는 화면 — 같은 순간에서도 줄 높이가 숫자 그대로인지 본다.
+    const withoutAuto = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
+      width, height, theme: 'night', fixtureVideo: true, autoTagsBody: {}
+    });
+    await withoutAuto.page.evaluate(() => { window.LT41.videoAutoTags = true; });
+    await withoutAuto.frame.click('.card[data-id="m1"]');
+    await withoutAuto.frame.waitForFunction(() => document.querySelector('#dTags .lt-tag-chip.is-confirmed'), null, { timeout: 10000 });
+    await withoutAuto.page.waitForTimeout(600);
+    const plain = await withoutAuto.frame.evaluate(() => {
+      const host = document.querySelector('#dTags .lt-tagline');
+      const confirmed = document.querySelector('#dTags .lt-tag-chip.is-confirmed');
+      return {
+        height: host ? Math.round(host.getBoundingClientRect().height) : 0,
+        confirmedHeight: confirmed ? Math.round(confirmed.getBoundingClientRect().height) : 0,
+        autoCount: document.querySelectorAll('#dTags .lt-tag-chip.is-auto').length
+      };
+    });
+    assert.equal(plain.autoCount, 0, '자동 태그가 없으면 자동 칩이 없다');
+    assert.ok(Math.abs(plain.confirmedHeight - m1.confirmedHeight) <= 1, `자동 칩이 없어도 확정 칩 높이가 같다(${plain.confirmedHeight} vs ${m1.confirmedHeight})`);
+    if (captureDir) {
+      await withoutAuto.page.screenshot({ path: path.join(captureDir, `noauto-${width}x${height}-night.png`) });
+    }
+    await withoutAuto.context.close();
+    await browser.close();
+  }
+});
+
+// #2369: 방문 화면에서는 요청하지 않는다 — 서버 투영의 autoTags를 그대로 칩으로 그리고, 없으면 칩 없이 같은 높이.
+test('#2369 방문 화면: 투영 자동 태그는 칩으로 그리고 읽기 요청은 0건이다', { skip: REQUIRE ? false : skip }, async (t) => {
+  const projectedWire = { key: 'song:h98fedcba76', type: 'song', label: '투영노래' };
+  const treeWithProjection = {
+    ...tagDetailTree,
+    moments: tagDetailTree.moments.map((m) => m.id === 'm1' ? { ...m, autoTags: [projectedWire] } : m)
+  };
+  const treeWithoutProjection = {
+    ...tagDetailTree,
+    moments: tagDetailTree.moments.map((m) => {
+      const { autoTags: _drop, ...rest } = m;
+      return rest;
+    })
+  };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); });
+  async function openVisit(tree) {
+    const server = await serve({ '/host.html': hostHTML(tree) });
+    t.after(async () => { server.close(); });
+    let readRequests = 0;
+    const opened = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, {
+      fixtureVideo: true,
+      autoTagsBody: () => {
+        readRequests += 1;
+        return { 'aqz-KE-bpKQ': [{ key: 'song:h98fedcba76', type: 'song', label: '요청으로온노래' }] };
+      }
+    });
+    // 방문 문맥: 셸이 videoAutoTags를 켜지 않은 상태(투영만 쓴다).
+    await opened.page.evaluate(() => { window.LT41.source = 'share'; window.LT41.videoAutoTags = false; });
+    await opened.frame.click('.card[data-id="m1"]');
+    await opened.frame.waitForFunction(() => document.querySelector('#dTags .lt-tagline'), null, { timeout: 10000 });
+    await opened.page.waitForTimeout(500);
+    return { ...opened, readRequests: () => readRequests };
+  }
+  const withProjection = await openVisit(treeWithProjection);
+  const sum1 = await withProjection.frame.evaluate(() => {
+    const chips = [...document.querySelectorAll('#dTags .lt-tag-chip.is-auto')];
+    const host = document.querySelector('#dTags .lt-tagline');
+    return {
+      autoCount: chips.length,
+      autoText: chips.map((el) => el.textContent.trim()).join('|'),
+      height: host ? Math.round(host.getBoundingClientRect().height) : 0
+    };
+  });
+  assert.ok(sum1.autoCount >= 1, '투영 자동 태그로 칩이 실제로 그려진다: ' + JSON.stringify(sum1));
+  assert.ok(sum1.autoText.includes('투영노래') && sum1.autoText.length > '투영노래'.length, '칩 글자가 비어 있지 않다: ' + sum1.autoText);
+  assert.ok(!sum1.autoText.includes('요청으로온노래'), '읽기 응답이 아니라 투영을 그렸다');
+  assert.equal(withProjection.readRequests(), 0, '/api/video-auto-tags 요청이 0건이다');
+  assert.deepEqual(withProjection.problems, [], '화면 오류 없음: ' + withProjection.problems.join(' | '));
+  await withProjection.context.close();
+
+  const withoutProjection = await openVisit(treeWithoutProjection);
+  const sum2 = await withoutProjection.frame.evaluate(() => ({
+    autoCount: document.querySelectorAll('#dTags .lt-tag-chip.is-auto').length,
+    height: Math.round(document.querySelector('#dTags .lt-tagline')?.getBoundingClientRect().height || 0)
+  }));
+  assert.equal(sum2.autoCount, 0, '투영에 자동 태그가 없으면 칩이 없다');
+  assert.equal(sum2.height, sum1.height, `투영이 없어도 줄 높이가 같다(없음 ${sum2.height} vs 있음 ${sum1.height})`);
+  assert.equal(withoutProjection.readRequests(), 0, '투영이 없어도 요청하지 않는다');
+  await withoutProjection.context.close();
 });
 
 test('6. 화면: 판 제목(기억 보드·설명 줄)은 무대 밖 고정 머리글 — 화면 왼쪽에서 잘리지 않는다(#856)', { skip: REQUIRE ? false : skip }, async (t) => {

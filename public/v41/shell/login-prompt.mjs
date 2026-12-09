@@ -1,7 +1,8 @@
 import {loginUrlWithTheme, readTheme} from '../header-state.mjs';
+import {t} from '../i18n/index.mjs';
 
-export const LOGIN_PROMPT_TEXT = '로그인하면 이 기능을 사용할 수 있어요.';
-export const LOGIN_PROMPT_BUTTON = '로그인';
+export function loginPromptText() { return t('common.loginPrompt'); }
+export function loginPromptButton() { return t('common.login'); }
 export const LOGIN_PROMPT_CLASS = 'lt-login-action';
 
 export function loginPromptHref(next, theme) {
@@ -17,7 +18,7 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
  };
  const go = typeof assign === 'function' ? assign : href => { try { globalThis.location.assign(href); } catch {} };
  let lastHref = '', lastNext = '';
- const action = () => ({label: LOGIN_PROMPT_BUTTON, href: lastHref, next: lastNext, className: LOGIN_PROMPT_CLASS, run: () => go(lastHref)});
+ const action = () => ({label: loginPromptButton(), href: lastHref, next: lastNext, className: LOGIN_PROMPT_CLASS, run: () => go(lastHref)});
  function paintInDialog(target) {
   if (typeof document === 'undefined') return false;
   const dialogs = [...document.querySelectorAll('dialog[open]')];
@@ -32,7 +33,7 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
   }
   const spec = action();
   const span = document.createElement('span');
-  span.textContent = LOGIN_PROMPT_TEXT;
+  span.textContent = loginPromptText();
   const link = document.createElement('a');
   link.className = `toast-action ${LOGIN_PROMPT_CLASS}`;
   link.href = spec.href;
@@ -46,8 +47,8 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
   if (!force&&isMember()) return false;
   lastNext = urlOf();
   lastHref = loginPromptHref(lastNext, themeOf());
-  if (!paintInDialog(host)) notify?.(LOGIN_PROMPT_TEXT, {hold: true, action: action()});
+  if (!paintInDialog(host)) notify?.(loginPromptText(), {hold: true, action: action()});
   return true;
  }
- return {requireLogin, isMember, href: () => lastHref, next: () => lastNext, text: LOGIN_PROMPT_TEXT};
+ return {requireLogin, isMember, href: () => lastHref, next: () => lastNext, text: loginPromptText()};
 }
