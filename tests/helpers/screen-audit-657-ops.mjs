@@ -3,7 +3,8 @@ import { COMMUNITY_CARDS, MINE_POSTS, THUMB, clickToolbarTreeChoice, firstTree, 
 // #657 17 상태 화면 검사 — 화면별 단계(시험 본문에서 그대로 옮김, 단정·기다리는 값·기준값 불변).
 export async function audit657Ops({ page, context, take, base, width, height, theme, rows, browser, frameOf, auditSelected }) {
     if (auditSelected('common')) {
-    // 2026-11-17: 운영센터 '한눈에' — 숫자 4장·할 일 3장이 1440·1920에서 각각 한 줄, 390은 줄바꿈(가로 넘침 0),
+    // 2026-11-17: 운영센터 '한눈에' — 숫자 4장·할 일 4장이 1440·1920에서 각각 한 줄, 390은 줄바꿈(가로 넘침 0),
+    // (#2351 3단계: 처리할 일에 이의 신청 대기 카드가 넷째로 더해져 3→4장)
     // 모든 카드가 같은 누름 모양(role·tabindex·44px 이상)이고, 탭이 있는 카드는 그 탭을 조건으로 열며
     // 탭이 없는 카드는 내역을 펼친다(다시 누르면 접힘). 관리자 세션은 가짜 API(응답 모형)로 만든다.
     const ctxAdm = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -20,6 +21,8 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     await ctxAdm.route('**/api/community/admin/reports', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reports: [
       { id: 'r1', status: 'open', reason: '시험 신고', shareId: 'share-1', createdAt: '2026-11-14T10:00:00.000Z', hidden: false }
     ] }) }));
+    // #2351 3단계: 한눈에가 이의 신청 대기를 세는 새 경로 — 모형이 없으면 넷째 카드가 실패 카드(비활성)가 된다.
+    await ctxAdm.route('**/api/community/admin/sanctions', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sanctions: { current: [], appeals: [] } }) }));
     await ctxAdm.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: {
       checkedAt: '2026-11-16T00:00:00.000Z', window: { days: 7, since: '2026-11-09T00:00:00.000Z' },
       accounts: { total: 8, real: 2, aiTester: 4, tester: 2, new: { total: 3, real: 1, aiTester: 1, tester: 1 } },
@@ -49,7 +52,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       while (Date.now() < deadline) {
         last = await adminSignature().catch(() => null);
         const key = JSON.stringify(last);
-        if (last && last.stat === 4 && last.usage === 7 && last.todo === 3) {
+        if (last && last.stat === 4 && last.usage === 7 && last.todo === 4) {
           stable = key === prev ? stable + 1 : 0;
           if (stable >= 2) return last;
         } else stable = 0;
@@ -81,15 +84,15 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     });
     assert.equal(adminCards.statCount, 4, '전체 숫자 카드 4개');
     assert.equal(adminCards.usageCount, 7, '사용량 칸 7개(#2407: 기존 3 + 회원·자동검토·도우미·검색)');
-    assert.equal(adminCards.todoCount, 3, '처리할 일 카드 3개');
+    assert.equal(adminCards.todoCount, 4, '처리할 일 카드 4개');
     if (width >= 1440) {
       assert.equal(adminCards.statTops.length, 1, `전체 숫자 카드가 한 줄이다(카드 위 좌표 ${JSON.stringify(adminCards.statTops)})`);
       assert.equal(adminCards.todoTops.length, 1, `처리할 일 카드가 한 줄이다(카드 위 좌표 ${JSON.stringify(adminCards.todoTops)})`);
     }
     assert.equal(adminCards.overflow, 0, `운영센터 가로 넘침 0(실제 ${adminCards.overflow}px)`);
     assert.ok(adminCards.minH >= 44 && adminCards.minW >= 44, `카드 누름 영역 44px 이상(최소 ${adminCards.minW}×${adminCards.minH}px)`);
-    assert.deepEqual(adminCards.roles, Array(7).fill('button'), '모든 카드가 role=button이다');
-    assert.deepEqual(adminCards.tabs, Array(7).fill('0'), '모든 카드가 tabindex=0이다(키보드로 연다)');
+    assert.deepEqual(adminCards.roles, Array(8).fill('button'), '모든 카드가 role=button이다');
+    assert.deepEqual(adminCards.tabs, Array(8).fill('0'), '모든 카드가 tabindex=0이다(키보드로 연다)');
     assert.deepEqual(adminCards.cursors, ['pointer'], `모든 카드가 같은 누름 모양(커서 ${JSON.stringify(adminCards.cursors)})`);
     // 숫자 뜻: 큰 숫자가 '실제 고객'이고, 전체 = 실제 + AI + 시험을 카드 안에 함께 적는다.
     assert.ok(adminCards.firstStatText.includes('실제 고객'), `큰 숫자가 무엇을 세는지 카드 안에 적는다(실측: ${adminCards.firstStatText})`);
@@ -137,7 +140,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     // 탭이 있는 카드는 그 탭을 해당 조건으로 걸러 연다(주소에 조건이 남는다).
     const jump = async (selector) => {
       await pageAdm.evaluate(() => { location.hash = '#overview'; });
-      await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 8000 });
+      await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 4, null, { timeout: 8000 });
       await pageAdm.click(selector);
       await pageAdm.waitForFunction(() => location.hash !== '#overview', null, { timeout: 8000 });
       await pageAdm.waitForTimeout(200);
@@ -153,7 +156,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     assert.equal(await pageAdm.locator('[data-ov-view="issues"]').count(), 0, '고치는 일 카드 없음');
     // 키보드(Space)로도 남은 카드가 열린다.
     await pageAdm.evaluate(() => { location.hash = '#overview'; });
-    await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 8000 });
+    await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 4, null, { timeout: 8000 });
     await pageAdm.focus('[data-ov-view="board"][data-ov-status="pending"]');
     await pageAdm.keyboard.press(' ');
     await pageAdm.waitForFunction(() => location.hash.startsWith('#board?status='), null, { timeout: 8000 });
