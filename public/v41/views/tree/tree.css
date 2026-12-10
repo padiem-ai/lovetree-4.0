@@ -331,6 +331,8 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
+  /* 휴대폰: 길을 고정해 보는 동안은 칩 줄을 접어 길 막대를 낮게 둔다(아래 판의 이어진 순간이 스크롤 없이 보이게). 풀면 칩이 돌아온다. */
+  .ts-pathbar[data-view=view] .ts-pathbar-chips{display:none}
   .ts-pathbar-form{grid-template-columns:minmax(0,1fr) auto}
   .ts-pathbar-form .ts-field:not(.ts-field-emotion){grid-column:1/-1}
 }
@@ -382,7 +384,9 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 @media(max-height:400px){.ts-play .ts-play-hint{display:none}}
 
 /* 지금 재생 중인 카드: 금색 테가 또렷하고, 앞 카드에서 이어진 가지를 따라 빛이 흘러온다(흐림 없이 선의 밝기만). */
-.ts-card.is-playing{border-color:var(--ts-path);box-shadow:0 0 0 3px var(--ts-path),0 0 36px var(--lt-gold-glow),var(--ts-card-shadow)}
+/* 테는 outline으로 그린다 — 작게 맞춘 보기(data-lod=far)는 카드의 box-shadow를 꺼서 그림자 테가 사라진다. */
+.ts-card.is-playing{border-color:var(--ts-path);outline:4px solid var(--ts-path);outline-offset:3px;box-shadow:0 0 36px var(--lt-gold-glow),var(--ts-card-shadow)}
+.ts-stage[data-lod=far] .ts-card.is-playing{box-shadow:0 0 28px var(--lt-gold-glow)}
 .ts-card.is-playing::after{border-color:var(--ts-path);opacity:1}
 .ts-flow-line{fill:none;stroke:var(--ts-path);stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;animation:ts-flow .7s linear var(--ts-at,0ms) both}
 @keyframes ts-flow{to{stroke-dashoffset:-1}}

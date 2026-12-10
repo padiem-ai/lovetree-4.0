@@ -27,7 +27,14 @@ export function createTreePaths(ctx) {
 
   const paths = () => (Array.isArray(data.paths) ? data.paths : []);
   const labelOf = (path, i) => path.title || t('tree.path.untitled', { n: i + 1 });
-  const setNotice = (text) => { notice = text || ''; statusEl.textContent = notice; };
+  let noticeTimer = 0;
+  // fade: 성공 안내는 4초 뒤 사라진다(길 막대를 낮게 둔다). 한도·실패 안내는 남는다.
+  const setNotice = (text, { fade = false } = {}) => {
+    clearTimeout(noticeTimer);
+    notice = text || '';
+    statusEl.textContent = notice;
+    if (fade && notice) noticeTimer = setTimeout(() => { if (notice === text) { notice = ''; renderBar(); } }, 4000);
+  };
 
   /* ── 글자(ko·en 사전) ── */
   function paintWords() {
@@ -88,6 +95,7 @@ export function createTreePaths(ctx) {
       return chip;
     }));
     const viewing = !!pinned && pinned.mode === 'view';
+    bar.dataset.view = pinned ? pinned.mode : 'list';
     main.hidden = !viewing;
     form.hidden = !(pinned && pinned.mode === 'form');
     if (viewing) {
@@ -177,7 +185,7 @@ export function createTreePaths(ctx) {
     if (path?.id) data.paths = [...paths().filter((item) => item.id !== path.id), path]; else ctx.refreshPaths();
     if (!pinned) { renderBar(); return; }
     Object.assign(pinned, { pathId: path?.id || '', title: path?.title || '', reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
-    setNotice(t('tree.path.pinned'));
+    setNotice(t('tree.path.pinned'), { fade: true });
     renderBar();
     $('treePathPlay').focus({ preventScroll: true });
   }
@@ -197,7 +205,7 @@ export function createTreePaths(ctx) {
     if (!message.ok) { setNotice(message.error || t('tree.path.deleteFailed')); renderBar(); return; }
     data.paths = paths().filter((item) => item.id !== message.pathId);
     unpin();
-    setNotice(t('tree.path.deleted'));
+    setNotice(t('tree.path.deleted'), { fade: true });
     renderBar();
   }
 
