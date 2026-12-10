@@ -672,7 +672,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[productId+'\0'+dayStart]);
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[productId+'|'+dayStart]);
     const counted=await client.query(
      `SELECT count(*)::int AS n FROM lovetree_community_moderation_audit
        WHERE product_id=$1 AND actor_subject_id=$2 AND changed_at>=$3::timestamptz AND changed_at<$4::timestamptz
