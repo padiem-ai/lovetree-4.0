@@ -631,3 +631,34 @@ for (const appTheme of ['night', 'garden']) {
     } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
   });
 }
+
+// #2535 D9: 예비 프레임(#view-next)은 숨은 채 불러와 너비가 0이다. 그때 너비를 한 번 보고 끝내면
+// 방문 보드·지도에 요약 판이 영영 안 붙는다 — 늦게 보여도 판이 붙고, 제목은 남의 트리 기준이다.
+test('#2535 D9: 숨은 프레임에서 늦게 열린 방문 보드에도 요약 판이 붙는다(1440·390 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(String(skip));
+  const tree = chainTree(3);
+  const server = await serve({ '/__hidden-host.html': '<!doctype html><html><body style="margin:0"><iframe id="f" src="/v41/views/track58-pinboard.html" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>' });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden']]) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await context.addInitScript(({ tree, theme }) => {
+        try { localStorage.setItem('lt41.theme', theme); } catch {}
+        window.LT41 = { tree, source: 'server', writable: false, momentId: tree.moments[0].id, prefs: {} };
+      }, { tree, theme });
+      const page = await context.newPage();
+      await page.goto(base + '/__hidden-host.html', { waitUntil: 'load' });
+      await page.waitForTimeout(1800);
+      await page.evaluate(() => { document.getElementById('f').style.display = 'block'; });
+      if (width >= 1200) {
+        await page.waitForFunction(() => document.querySelector('#f')?.contentDocument?.querySelector('.lt1359-info h2')?.textContent === '이 트리 한눈에', null, { timeout: 15000 });
+      } else {
+        await page.waitForTimeout(1500);
+        const panel = await page.evaluate(() => !!document.querySelector('#f')?.contentDocument?.querySelector('.lt1359-info'));
+        assert.equal(panel, false, '390에서는 요약 판을 그리지 않는다(설계대로)');
+      }
+      await context.close();
+    }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+});
