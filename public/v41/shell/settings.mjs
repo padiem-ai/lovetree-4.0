@@ -260,19 +260,22 @@ paintShareControls();
 // #2440: 나라 고르기 — prefs.country(ISO 두 자리 소문자 또는 없음)에 저장한다. 저장하면 서버가 active 공유 행도 맞춘다.
 const COUNTRY_OPTIONS=['','kr','us','jp','th','ph','id','vn','tw'];
 function paintCountryControls(){
- const sel=$('set-country');if(!sel)return;
+ const host=$('set-country-choice');if(!host)return;
  const label=$('settings-country-label');if(label)label.textContent=t('settings.country');
  const desc=$('settings-country-desc');if(desc)desc.textContent=t('settings.countryDesc');
  const current=normalizeCountry(savedPrefs().country);
- sel.replaceChildren(...COUNTRY_OPTIONS.map(code=>{const o=document.createElement('option');o.value=code;o.textContent=code?t(`country.${code}`):t('country.none');return o;}));
- sel.value=COUNTRY_OPTIONS.includes(current)?current:'';
+ host.replaceChildren(...COUNTRY_OPTIONS.map(code=>{
+  const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');
+  b.setAttribute('aria-checked',String(code===current));b.dataset.country=code;
+  b.textContent=code?t(`country.${code}`):t('country.none');
+  b.onclick=()=>{
+   if(!deps.member?.snapshot().owned){notify('로그인한 뒤 나라를 바꿀 수 있어요.');paintCountryControls();return;}
+   try{deps.member.apply('setPrefs',{country:normalizeCountry(code)});}catch(e){notify(t('settings.countryFailed'));paintCountryControls();return;}
+   paintCountryControls();notify(t('settings.countrySaved'));
+  };
+  return b;
+ }));
 }
-$("set-country")?.addEventListener("change",()=>{
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 나라를 바꿀 수 있어요.');paintCountryControls();return;}
- const value=normalizeCountry($("set-country").value);
- try{deps.member.apply('setPrefs',{country:value});}catch(e){notify(t('settings.countryFailed'));paintCountryControls();return;}
- paintCountryControls();notify(t('settings.countrySaved'));
-});
 paintCountryControls();
 function paintShareControls(){
  const view=currentShareView();

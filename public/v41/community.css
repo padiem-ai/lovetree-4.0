@@ -650,32 +650,33 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .community-owner-all:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 /* #1963: 보는 범위는 칩 줄 안의 칩이다(모양·색은 줄의 다른 칩과 같다). 데스크톱은 줄 맨 끝, 휴대폰은 '범위' 알약(쇼츠 줄과 같은 모양)으로
    찾기 앞 빈자리에 두고, 줄이 꽉 차면(is-crowded) 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다. 쇼츠 보기·찾기 중에는 숨긴다. */
-#community-panel .community-tree-scope{position:relative;flex:0 0 auto;margin:0;padding:0;border:0}
-#community-panel .community-top-row:is(.is-moments,.is-searching) .community-tree-scope{display:none}
-#community-panel .community-tree-scope-trigger{display:flex;align-items:center;list-style:none;cursor:pointer}
-#community-panel .community-tree-scope-trigger::-webkit-details-marker{display:none}
+#community-panel .community-tree-scope,#community-panel .community-region-scope{position:relative;flex:0 0 auto;margin:0;padding:0;border:0}
+#community-panel .community-top-row:is(.is-moments,.is-searching) .community-tree-scope,#community-panel .community-top-row:is(.is-moments,.is-searching) .community-region-scope{display:none}
+#community-panel .community-tree-scope-trigger,#community-panel .community-region-trigger{display:flex;align-items:center;list-style:none;cursor:pointer}
+#community-panel .community-tree-scope-trigger::-webkit-details-marker,#community-panel .community-region-trigger::-webkit-details-marker{display:none}
 /* 닫힌 범위 목록은 상자도 두지 않는다(칩 줄 안이라, 닫힌 목록의 단추가 줄 단추처럼 잡히지 않게). */
-#community-panel .community-tree-scope:not([open]) .community-tree-scope-options{display:none}
-#community-panel .community-tree-scope-trigger,#community-panel .community-tree-scope-option{
+#community-panel .community-tree-scope:not([open]) .community-tree-scope-options,#community-panel .community-region-scope:not([open]) .community-region-options{display:none}
+#community-panel .community-tree-scope-trigger,#community-panel .community-tree-scope-option,#community-panel .community-region-trigger,#community-panel .community-region-option{
  min-height:44px;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
  background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px
 }
-#community-panel .community-tree-scope-options{
+#community-panel .community-tree-scope-options,#community-panel .community-region-options{
  position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:9;display:grid;gap:4px;min-width:max(100%,128px);padding:4px;
  border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-bg)
 }
-#community-panel .community-tree-scope-option[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+#community-panel .community-tree-scope-option[aria-pressed=true],#community-panel .community-region-option[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 @media(max-width:780px){
  #community-panel .community-top-row:not(.is-moments) .community-tabs{order:-2}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope{order:-1;margin-inline-start:auto}
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope{order:-1}
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
- /* #2440: 지역 칩은 좁은 화면에서 '범위' 칩과 구분되게 '지역' 알약으로 보인다. */
- #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-tree-scope-trigger::before{content:'지역';font-size:13px}
+ /* #2440: 지역 칩은 좁은 화면에서도 글자를 그대로 보여 준다(0px 알약으로 바꾸지 않는다). */
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
  #community-panel .community-top-row.is-crowded::-webkit-scrollbar{display:none}
- #community-panel .community-top-row.is-crowded .community-tree-scope{order:1;margin-inline-start:0}
+ #community-panel .community-top-row.is-crowded .community-tree-scope,#community-panel .community-top-row.is-crowded .community-region-scope{order:1;margin-inline-start:0}
 }
 
 /* #1858: 펼친 두 칸은 기존 세 열 바깥에 둬 영상과 조작 줄의 치수를 보존한다. */
@@ -774,7 +775,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-top-row:not(.is-moments) .community-tabs{height:48px}
 /* #1942 9번: 탭의 크기·쉬는 모양은 트리·순간 두 보기에서 같다(순간 보기만 88×48 금색 채움이었다). */
 #community-panel .community-top-row .community-tabs button,
-#community-panel .community-top-row:not(.is-moments) :is(.community-search-toggle,.community-search-close,.community-sort-trigger,.community-favorites-toggle,.community-tree-scope-trigger),
+#community-panel .community-top-row:not(.is-moments) :is(.community-search-toggle,.community-search-close,.community-sort-trigger,.community-favorites-toggle,.community-tree-scope-trigger,.community-region-trigger),
 #community-panel .community-favorites button{
  box-sizing:border-box;min-width:44px;min-height:44px;height:44px;
  border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);
@@ -788,11 +789,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-top-row:not(.is-moments) .community-search-toggle{margin-inline-start:8px}
 @media(max-width:780px){#community-panel .community-top-row:not(.is-moments) .community-search-toggle{margin-inline-start:auto}}
 #community-panel .community-search-toggle .community-search-icon{inset-inline-start:50%;transform:translate(-50%,-50%);stroke:currentColor}
-#community-panel .community-top-row:not(.is-moments) :is(.community-tabs button,.community-search-toggle,.community-search-close,.community-sort-trigger,.community-favorites-toggle,.community-tree-scope-trigger):hover,
+#community-panel .community-top-row:not(.is-moments) :is(.community-tabs button,.community-search-toggle,.community-search-close,.community-sort-trigger,.community-favorites-toggle,.community-tree-scope-trigger,.community-region-trigger):hover,
 #community-panel .community-favorites button:hover{
  background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink);
 }
-#community-panel .community-top-row:not(.is-moments) :is(.community-favorites-toggle.is-filtered,.community-tree-scope.is-filtered .community-tree-scope-trigger),
+#community-panel .community-top-row:not(.is-moments) :is(.community-favorites-toggle.is-filtered,.community-tree-scope.is-filtered .community-tree-scope-trigger,.community-region-scope.is-filtered .community-region-trigger),
 #community-panel .community-favorites button[aria-pressed=true]{
  background:transparent;border-color:var(--lt-gold);color:var(--lt-gold);box-shadow:none;
 }

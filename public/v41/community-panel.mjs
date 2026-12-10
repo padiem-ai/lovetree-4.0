@@ -213,11 +213,11 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  treeScopeOptions.append(...treeScopeButtons);
  treeScope.append(treeScopeTrigger,treeScopeOptions);
  // #2440: 지역 고르기(전 세계/내 나라) — 범위 칩과 같은 메뉴 모양. 트리 탭에서만 보인다.
- const regionScope=el('details','community-tree-scope community-region-scope'),regionScopeTrigger=el('summary','community-tree-scope-trigger');
- const regionScopeOptions=el('div','community-tree-scope-options');
+ const regionScope=el('details','community-region-scope'),regionScopeTrigger=el('summary','community-region-trigger');
+ const regionScopeOptions=el('div','community-region-options');
  const regionScopes=[['all',()=>t('discover.world')],['mine',()=>t('discover.myCountry')]];
  const regionScopeButtons=regionScopes.map(([value,textOf])=>{
-  const option=el('button','community-tree-scope-option',textOf());option.type='button';
+  const option=el('button','community-region-option',textOf());option.type='button';
   option.onclick=()=>{regionScope.open=false;regionScopeTrigger.focus();if(discoverRegion!==value){saveDiscoverRegion(value);paintRegionScope();if(currentTab==='trees')void load(false);}};
   return option;
  });
