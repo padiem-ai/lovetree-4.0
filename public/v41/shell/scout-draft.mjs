@@ -291,7 +291,7 @@ export function createScoutDraft(deps){
     try{p.scrollIntoView?.({block:'nearest'});}catch{}
     return p;
   }
-  // #2380: 상담 locale은 화면 언어 순으로만 정한다 — 사전에 저장된 언어, ?lang, 문서 lang 순으로 보고 ko·en·ja·th 밖이면 보내지 않는다.
+  // #2380: 상담 locale은 화면 언어 순으로만 정한다 — 사전에 저장된 언어, ?lang, 문서 lang 순으로 보고 ko·en·ja·th 밖이면 보내지 않는다. 답 언어는 서버가 마지막 질문 글자와 나라 설정으로 다시 정하므로 이 값은 참고용이다.
   function assistLocale(){
     let stored='';
     try{stored=globalThis.localStorage?.getItem(LT_I18N?.STORAGE_KEY||'lt41.lang')||'';}catch{stored='';}

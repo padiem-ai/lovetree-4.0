@@ -117,30 +117,55 @@ function assistVideoUrl(value) {
   return url.length >= 1 && url.length <= 2048 && /^https?:\/\/\S+$/.test(url) ? url : '';
 }
 
-const ASSIST_LOCALES = new Set(['ko', 'en', 'ja', 'th']);
-
-/** 브라우저 locale은 ko·en·ja·th만 본다. en-US처럼 지역이 붙으면 앞부분(en)만 쓰고, 형식이 아닌 값은 보내지 않는다. */
-function assistLocale(value) {
-  if (typeof value !== 'string') return '';
-  const text = value.trim();
-  if (!/^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$/.test(text)) return '';
-  const primary = text.split(/[-_]/)[0].toLowerCase();
-  return ASSIST_LOCALES.has(primary) ? primary : '';
+// #2380 답 언어 순서: ① 마지막 user 메시지의 글자, ② 회원 설정 나라, ③ 한국어. 브라우저 locale은 쓰지 않는다.
+function assistScriptLocale(text) {
+  if (typeof text !== 'string' || !text) return '';
+  const counts = { ko: 0, ja: 0, th: 0, en: 0 };
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if ((cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0x1100 && cp <= 0x11ff) || (cp >= 0x3130 && cp <= 0x318f)) counts.ko++;
+    else if ((cp >= 0x3040 && cp <= 0x30ff) || (cp >= 0x31f0 && cp <= 0x31ff)) counts.ja++;
+    else if (cp >= 0x0e00 && cp <= 0x0e7f) counts.th++;
+    else if ((cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a)) counts.en++;
+  }
+  let best = '';
+  let bestCount = 0;
+  for (const loc of ['ko', 'ja', 'th', 'en']) {
+    if (counts[loc] > bestCount) { best = loc; bestCount = counts[loc]; }
+  }
+  return best;
 }
 
-/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문을 만든다. locale은 스위치가 켜졌을 때만 맨 위에 넣는다. */
-export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false } = {}) {
+export function assistReplyLocale(messages, country) {
+  const list = Array.isArray(messages) ? messages : [];
+  let lastUser = '';
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role === 'user') { lastUser = typeof list[i].content === 'string' ? list[i].content : ''; break; }
+  }
+  const byScript = assistScriptLocale(lastUser);
+  if (byScript) return byScript;
+  const code = typeof country === 'string' ? country.trim().toLowerCase() : '';
+  if (!code) return 'ko';
+  if (code === 'kr') return 'ko';
+  if (code === 'jp') return 'ja';
+  if (code === 'th') return 'th';
+  return 'en';
+}
+
+/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문을 만든다. locale은 스위치가 켜졌을 때만 맨 위에 넣고 서버가 정한다. */
+export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false, country = '' } = {}) {
   const video = body?.video && typeof body.video === 'object' ? body.video : {};
   const draft = body?.draft && typeof body.draft === 'object' ? body.draft : {};
   const start = assistSegmentSeconds(video.startSeconds ?? video.start_seconds ?? video.start ?? draft.start) ?? 0;
   const parsedEnd = assistSegmentSeconds(video.endSeconds ?? video.end_seconds ?? video.end ?? draft.end) ?? 0;
   const end = Math.max(start, parsedEnd);
   const treeIdRaw = typeof draft.tree_id === 'string' ? draft.tree_id.trim() : (typeof draft.treeId === 'string' ? draft.treeId.trim() : '');
-  const locale = localeEnabled ? assistLocale(body?.locale) : '';
+  const messages = assistMessages(body?.messages);
+  const locale = localeEnabled ? assistReplyLocale(messages, country) : '';
   const payload = {
     mode: 'capture',
     user_hash: assistUserHash(subjectId, userHashSecret),
-    messages: assistMessages(body?.messages),
+    messages,
     capture: {
       video: {
         url: assistVideoUrl(video.url),
@@ -211,6 +236,7 @@ export function createAiAssistHandler({
   timeoutMs = ASSIST_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
   loadTrees = null,
+  loadCountry = null,
   youtubeClient = null,
   userHashSecret = '',
   localeEnabled = false
@@ -239,6 +265,11 @@ export function createAiAssistHandler({
         try { trees = await loadTrees({ productId, subjectId: principal.subjectId }); }
         catch (error) { logServerError(error, 'lovetree-assist'); trees = []; }
       }
+      let country = '';
+      if (localeEnabled && typeof loadCountry === 'function') {
+        try { country = await loadCountry({ productId, subjectId: principal.subjectId }); }
+        catch (error) { logServerError(error, 'lovetree-assist'); country = ''; }
+      }
       // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
       const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
       let channel = cleanText(videoIn.channel, 200);
@@ -257,7 +288,7 @@ export function createAiAssistHandler({
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled });
+      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country });
       const controller = new AbortController();
       const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
       timer.unref?.();

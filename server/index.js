@@ -25,7 +25,7 @@ import { createStatsRepo } from './db/stats-postgres.js';
 import { resolveListen } from './listen-config.js';
 import { retiredLogin } from './retired-login.js';
 import { createApiHandler, createNodeHandler } from './http.js';
-import { createWorkspaceService } from './workspace-service.js';
+import { createWorkspaceService, readStoredDocument } from './workspace-service.js';
 import { createShareService, createShareHandler } from './share-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
@@ -374,6 +374,7 @@ const aiAssistHandler = createAiAssistHandler({
   enabled: LT_AI_ASSIST_ENABLED === '1',
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET
 });
