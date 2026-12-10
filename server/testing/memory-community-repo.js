@@ -186,6 +186,12 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    audits.push(row);
    return {reserved:true,id:row.id,changedAt};
   },
+  // #2407: 오늘 자동 검토 예약 횟수 읽기 — 예약할 때 세는 조건과 같은 뜻으로 센다.
+  async countAiModerationAttempts({productId,actorSubjectId,dayStart,dayEnd}){
+   const start=Date.parse(dayStart),end=Date.parse(dayEnd);
+   return audits.filter(row=>row.productId===productId&&row.actorSubjectId===actorSubjectId&&Date.parse(row.changedAt||now())>=start&&Date.parse(row.changedAt||now())<end)
+    .filter(row=>{try{const data=JSON.parse(row.reason||'{}');return data.source==='ai_auto'&&data.state==='judging';}catch{return false;}}).length;
+  },
   async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
    const row={id:audits.length+1,productId,targetType,targetId,action,actorSubjectId,reason,changedAt:now()};
    audits.push(row);
