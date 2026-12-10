@@ -193,7 +193,7 @@ let soundButton=null;
  const ownerEnd=el('div','moments-owner-end');ownerEnd.hidden=true;
  const ownerEndNote=el('p');ownerEndNote.setAttribute('role','status');
  const ownerReturn=el('button','moments-owner-return','전체로 돌아가기');ownerReturn.type='button';
- ownerReturn.onclick=()=>{if(followScope)changeFollowScope(false);else changeOwnerScope('');};
+ ownerReturn.onclick=()=>{if(followScope)changeFollowScope(false);else if(!ownerScope&&scope==='tree'){treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');}else changeOwnerScope('');};
  ownerEnd.append(ownerEndNote,ownerReturn);
 
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(toolbar);
@@ -671,7 +671,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    stage.hidden=true;empty.hidden=true;closeComments();
    ownerEndNote.textContent=followScope
     ? (items.length?'팔로우한 사람들의 순간을 모두 봤어요.':noFollows?NO_FOLLOWS:'팔로우한 사람들의 볼 수 있는 순간이 없어요.')
-    : (items.length?'이 사람의 순간을 모두 봤어요.':'이 사람의 볼 수 있는 순간이 없어요.');
+    : (!ownerScope&&scope==='tree'
+      ? (items.length?'이 트리의 순간을 모두 봤어요.':'이 트리의 볼 수 있는 순간이 없어요.')
+      : (items.length?'이 사람의 순간을 모두 봤어요.':'이 사람의 볼 수 있는 순간이 없어요.'));
    ownerEnd.hidden=false;
    if(focusWasInStage)ownerReturn.focus();
    return;
@@ -874,7 +876,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
      const at=items.indexOf(from);
      if(at<0||at+1>=items.length){
-      if((ownerScope||followScope)&&at===index){ownerFinished=true;render();}
+      if((viewingScope==='owner'||viewingScope==='follow'||viewingScope==='tree')&&at===index){ownerFinished=true;render();}
       else paintPreviews();
       return;
      }
