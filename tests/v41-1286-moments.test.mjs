@@ -1289,7 +1289,8 @@ test('#1859 사진 글 선택·6초·손대면 멈춤·반복·기기 기억(390
         await toggle.click();
         await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===id&&!document.querySelector('.moments-stage').hidden,IDS[0],{timeout:15000});
         for(const id of IDS.slice(1,4))await move(next,id);
-        const start=Date.now();
+        // 경과 시간은 단조 시계로 잰다(Date.now는 자체 실행기 WSL2에서 3.585초씩 뛰어 6.0초가 9.6초로 보였다)
+        const start=performance.now();
         await move(next,still1859(1).videoId);
         assert.equal(await stage.getAttribute('data-lt-moment-kind'),'still',key+' 네 영상 뒤 사진 글');
         assert.equal(await panel.locator('.moments-frame:not(.moments-next)').count(),0,key+' 사진 글에 재생 iframe 없음');
@@ -1305,7 +1306,7 @@ test('#1859 사진 글 선택·6초·손대면 멈춤·반복·기기 기억(390
         }
         if(capture)await page.screenshot({path:join(capture,key+'-still.png')});
         await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===id,IDS[4],{timeout:9000});
-        const elapsed=Date.now()-start;
+        const elapsed=Math.round(performance.now()-start);
         assert.ok(elapsed>=5500&&elapsed<9000,key+' 6초 자동 이동 '+elapsed);
         await move(prev,still1859(1).videoId);
         if(width===390&&theme==='night')await page.locator('.moments-info-button').click();

@@ -209,10 +209,10 @@ test('resolveMediaMetadata: 실패·예외·빈 제목은 빈 값(주소만 저�
 
 test('resolveMediaMetadata: 제목이 늦으면 상한 시간 뒤 빈 값으로 끝난다(저장을 막지 않음)', async () => {
   const never = () => new Promise(() => {});
-  const started = Date.now();
+  const started = performance.now(); // 경과 시간은 단조 시계로 잰다(벽시계는 실행기에서 뛴다)
   const result = await resolveMediaMetadata(YT, { describe: describeYouTube, fetchImpl: never, timeoutMs: 20 });
   assert.deepEqual(result, {});
-  assert.ok(Date.now() - started < 1000, '상한(20ms) 뒤 돌아온다');
+  assert.ok(performance.now() - started < 1000, '상한(20ms) 뒤 돌아온다');
 });
 
 test('resolveMediaMetadata: YouTube가 아니면 oEmbed를 부르지 않는다', async () => {

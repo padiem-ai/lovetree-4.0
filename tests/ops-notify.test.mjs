@@ -166,7 +166,7 @@ test('시험 4: 받는 문이 응답하지 않아도 의견 저장은 바로 성
   const notify = createOpsNotifier({ env: ENV, fetchImpl: hangingFetch(), setTimer: clock.setTimer, clearTimer: clock.clearTimer });
   const { service, feedbackRepo } = serviceWith(notify, { real: null });
   let guard;
-  const started = Date.now();
+  const started = performance.now(); // 경과 시간은 단조 시계로 잰다(벽시계는 실행기에서 뛴다)
   const saved = await Promise.race([
     service.submit(opinion('real')),
     new Promise((_resolve, reject) => { guard = setTimeout(() => reject(new Error('저장이 받는 문을 기다렸습니다')), 1000); })
@@ -174,7 +174,7 @@ test('시험 4: 받는 문이 응답하지 않아도 의견 저장은 바로 성
   clearTimeout(guard);
   assert.equal(saved.status, 'received');
   assert.equal(feedbackRepo.rows.length, 1);
-  assert.ok(Date.now() - started < 1000);
+  assert.ok(performance.now() - started < 1000);
   // 3초 시간 초과가 나도 저장 결과는 그대로이고, 30초 뒤 다시 보내기만 남는다.
   await clock.fire(3000);
   assert.deepEqual(clock.waiting(), [30000]);
