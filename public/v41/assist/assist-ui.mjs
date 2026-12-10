@@ -38,6 +38,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       event.stopPropagation();
       if (kind === 'panel') closePanel(); else closeMini();
     });
+    // 글 위를 눌러도 초점이 판 안에 있게 한다 — 그래야 Esc가 판에 닿는다.
+    root.setAttribute('tabindex', '-1');
+    root.addEventListener('pointerdown', (event) => { if (!event.target.closest?.('button,input,textarea,select,a,label,[tabindex]:not(#' + id + ')')) root.focus({ preventScroll: true }); });
     root.querySelector('.lt-assist-close').addEventListener('click', () => (kind === 'panel' ? closePanel() : closeMini()));
     if (kind === 'mini') root.querySelector('.lt-assist-expand').addEventListener('click', () => expandMini());
     else root.querySelector('.lt-assist-size').addEventListener('click', () => { size = size === 'full' ? 'half' : 'full'; applyMode(); });
