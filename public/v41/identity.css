@@ -64,7 +64,7 @@
 }
 body{font-family:var(--lt-ui)}
 /* Shared controls override legacy screen-specific fonts. */
-button,input,select,textarea,summary{font-family:var(--lt-ui)!important}
+button:not(.lt-translate-menu-item):not(.lt-translate-toggle):not([data-translation-lang-choice]),input,select,textarea,summary{font-family:var(--lt-ui)!important}
 .hero h1,.card h3,.cover-title,.book-title,.moment-title h3,.note-piece,.letter,.clipping,.archive-piece{font-family:var(--lt-font-display)}
 .hero h1,.card h3,.moment-title h3,.note-piece h2,.letter h2,.clipping h2{font-weight:400}
 /* The shell owns the sole service mark; each view keeps its own tools. */

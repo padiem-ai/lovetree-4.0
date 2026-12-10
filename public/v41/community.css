@@ -953,13 +953,20 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .lt-translate-badge{display:block;width:fit-content;justify-self:start;margin:6px 0 2px;padding:1px 8px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);color:inherit;font-size:12px;font-weight:600;line-height:1.5;text-shadow:none}
 .lt-translate-note{flex:1 1 100%;color:inherit;font-size:12px;line-height:1.45}
 /* #2530: 번역 언어 고르기 칩·목록. 색은 둘러싼 글자색을 따라가고(새 색 없음), 누름 영역은 44px 이상으로 둔다. */
-.lt-translate-picker{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin-left:2px;padding:0 6px;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;pointer-events:auto}
+.lt-translate-picker{display:inline-flex;align-items:center;justify-content:flex-start;min-width:44px;min-height:44px;margin-left:0;padding:0 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;pointer-events:auto}
 .lt-translate-picker:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:var(--lt-r-pill,999px)}
 .lt-translate-menu{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px 6px;margin:4px 0 2px;padding:8px;border:1px solid currentColor;border-radius:var(--lt-r-card,14px);color:inherit}
 .lt-translate-menu[hidden]{display:none}
 .lt-translate-menu-item{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-pill,999px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer;pointer-events:auto}
 .lt-translate-menu-item[aria-checked="true"]{font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .lt-translate-menu-item:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+/* #2530: 목록 이름·칩 글자가 언어별 글꼴을 실제로 쓰게 한다. 위 규칙들의 font:inherit보다 무게가 높아 순서에 밀리지 않는다(번들 순서와 무관). */
+.lt-translate-menu-item:lang(ja),.lt-translate-toggle:lang(ja){font-family:var(--lt-font-ja)}
+.lt-translate-menu-item:lang(zh),.lt-translate-toggle:lang(zh){font-family:var(--lt-font-zh)}
+.lt-translate-menu-item:lang(th),.lt-translate-toggle:lang(th){font-family:var(--lt-font-th)}
+[data-translation-lang-choice]:lang(ja){font-family:var(--lt-font-ja)}
+[data-translation-lang-choice]:lang(zh){font-family:var(--lt-font-zh)}
+[data-translation-lang-choice]:lang(th){font-family:var(--lt-font-th)}
 .lt-translate-custom-row{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
 .lt-translate-custom-label{font-size:12px;font-weight:600}
 .lt-translate-custom{flex:1 1 140px;min-width:0;min-height:44px;padding:0 10px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);background:transparent;color:inherit;font:inherit;font-size:14px;pointer-events:auto}

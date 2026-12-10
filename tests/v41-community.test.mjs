@@ -832,6 +832,46 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    assert.ok(parseFloat(after)>=12,`${code} 글꼴 크기가 12px 이상이다`);
    await ctx.close();
   }
+  // #2530 넓은 화면: 목록 언어 이름의 글자 크기가 모두 같고, 칩 화살표가 글자에서 8px 이내에 붙는다.
+  for(const vp of [{width:1440,height:900},{width:390,height:844}]){
+   const ctx=await browser.newContext({viewport:vp});
+   const page=await ctx.newPage();
+   await page.route('**/api/**',route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+    if(p==='/api/text-translations/status')return json({ok:true,enabled:true});
+    if(p==='/api/community/shares'&&req.method()==='GET')return json({ok:true,totalVisible:1,groups:[],groupsAll:[],nextCursor:null,items:[{shareId:'capshare00000000000001',title:'Midnight stage',subject:'Moonlit garden',summary:'',emotions:[],momentCount:1,entryMomentId:'m0',view:'book',cover:null,createdAt:'2026-12-10T00:00:00.000Z',lastActivityAt:'2026-12-10T01:00:00.000Z',stats:{},saveCount:0,owner:{handle:'gardener-0001'}}]});
+    if(p.endsWith('/comments')&&req.method()==='GET')return json({ok:true,comments:[{id:'cmtcap0001',body:'This stage was really beautiful tonight, thank you.',subjectId:'other0001',authorLabel:'꽃님',owner:{handle:'gardener-0002'},createdAt:'2026-12-11T00:00:00.000Z',edited:false,canEdit:false,canDelete:false,status:'visible'}]});
+    if(p.endsWith('/moments'))return json({ok:true,moments:[]});
+    return json({ok:true,items:[],comments:[],moments:[],stats:{}});
+   });
+   await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
+   await page.locator('#open-btn').click();
+   await page.waitForSelector('#community-panel[open]',{timeout:15000});
+   await page.locator('.community-card').first().click();
+   const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
+   await commentP.waitFor({timeout:20000});
+   const box=page.locator('xpath=//p[contains(.,"beautiful tonight")]/following-sibling::*[contains(@class,"lt-translate")]').first();
+   await box.locator('.lt-translate-picker').first().click();
+   const info=await page.evaluate(()=>{
+    const p=[...document.querySelectorAll('#community-preview p')].find(n=>n.textContent.includes('beautiful tonight'));
+    const b=p.nextElementSibling;
+    const toggle=b.querySelector('.lt-translate-toggle');
+    const picker=b.querySelector('.lt-translate-picker');
+    const range=document.createRange();range.selectNodeContents(picker);
+    const glyph=range.getClientRects()[0];
+    const tr=toggle.getBoundingClientRect();
+    return {
+     gap:glyph.left-tr.right,
+     items:[...b.querySelectorAll('.lt-translate-menu-item')].map(i=>({lang:i.getAttribute('lang'),size:getComputedStyle(i).fontSize,family:getComputedStyle(i).fontFamily}))
+    };
+   });
+   assert.ok(info.gap<=8&&info.gap>=-2,`넓이 ${vp.width}: 화살표 간격 ${info.gap}px가 8px 이하이다`);
+   assert.equal(new Set(info.items.map(i=>i.size)).size,1,`넓이 ${vp.width}: 목록 이름 글자 크기가 모두 같다 ${JSON.stringify(info.items.map(i=>i.size))}`);
+   const jaItem=info.items.find(i=>i.lang==='ja');
+   assert.ok(/Hiragino|Yu Gothic|Noto Sans JP/.test(jaItem.family),`넓이 ${vp.width}: 일본어 이름이 언어별 글꼴을 쓴다 (${jaItem.family})`);
+   await ctx.close();
+  }
  }finally{
   await browser.close().catch(()=>{});
   server.close();
