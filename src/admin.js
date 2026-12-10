@@ -283,8 +283,9 @@ async function renderOverview() {
       }
       const cells = row.values.map((value, index) => {
         if (value === null || value === undefined) return '<td>—</td>';
-        const warn = row.warnings?.[index] ? ` <span class="lt-usage-badge">${escapeText(t('admin.usage.youtubeOverHalf'))}</span>` : '';
-        return `<td>${escapeText(value)}${warn}</td>`;
+        // 경고 배지는 숫자 아래 줄에 두어 날짜 칸 폭이 배지 때문에 벌어지지 않게 한다.
+        if (row.warnings?.[index]) return `<td><span class="lt-usage-cellval">${escapeText(value)}</span><span class="lt-usage-badge">${escapeText(t('admin.usage.youtubeOverHalf'))}</span></td>`;
+        return `<td>${escapeText(value)}</td>`;
       }).join('');
       parts.push(`<tr><th scope="row">${escapeText(t(`admin.usage.metric.${row.metric}`))}</th>${cells}</tr>`);
     }

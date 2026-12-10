@@ -254,7 +254,10 @@ body {
 .lt-usage-badge.is-danger { color: var(--lt-rose-ink); border-color: var(--lt-rose-ink); }
 /* #2407 2단계: 날짜별 사용량 표 — 기존 칸 모양(var(--lt-glass)·var(--lt-line))만 쓴다. */
 .lt-usage-daily-scroll { overflow-x: auto; border: 1px solid var(--lt-gold-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); }
-.lt-usage-daily { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lt-usage-daily { border-collapse: collapse; table-layout: fixed; min-width: 40rem; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lt-usage-daily thead th:first-child { width: 11rem; }
+.lt-usage-daily td .lt-usage-cellval { display: block; }
+.lt-usage-daily td .lt-usage-badge { display: inline-block; margin-top: 2px; }
 .lt-usage-daily th, .lt-usage-daily td { padding: 8px 10px; text-align: right; color: var(--lt-pearl); border-bottom: 1px solid var(--lt-line); white-space: nowrap; }
 .lt-usage-daily thead th { color: var(--lt-muted); font-weight: 600; }
 .lt-usage-daily th:first-child { text-align: left; color: var(--lt-muted); font-weight: 600; }
