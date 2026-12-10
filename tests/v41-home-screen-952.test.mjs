@@ -11,6 +11,7 @@
 // LT_HOME_952_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 import test from 'node:test';
 import { closeAll } from './helpers/close-all.mjs';
+import { clickCommunityTab } from './helpers/community-tab.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
@@ -2412,7 +2413,7 @@ test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도�
           await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 20000 });
           if (width === 390) {
             // 순간 보기에서는 머리줄을 숨기므로(#1354), 방문자는 둘러보기의 [트리] 보기를 거쳐 ☰ 메뉴로 간다.
-            await page.locator('#community-tab-trees').click();
+            await clickCommunityTab(page,'trees');
             await page.locator('#mobile-more').waitFor({ state: 'visible', timeout: 10000 });
             await page.locator('#mobile-more').click();
             await page.locator('#header-overflow button', { hasText: new RegExp('^' + label + '$') }).first().click();

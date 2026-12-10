@@ -1,4 +1,5 @@
-// #2318 보충 후속: 단계 시간 누적 오차, 화면 밖 멈춤, 마우스 올림은 넘어감, reduced-motion, 점 2개 미만 건너뜀을 잡는 시험.
+// #2318 보충 후속 + #2543: 단계 시간 누적 오차, 화면 밖 멈춤, reduced-motion, 점 2개 미만 건너뜀을 잡는 시험.
+// #2543으로 자동 순환은 기본 꺼짐이고 '돌려 보기'를 켜야 돌며, 호버·탭 전진은 없다.
 // LT_CYCLE_2318_REQUIRE=1일 때 브라우저 실측을 실행한다(건너뜀=실패 — CI 화면 잡 규칙과 같다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ const viewOf = async (page, title) => {
   return await slot.count() ? await slot.getAttribute('data-cycle-view') : null;
 };
 
-test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·마우스 올림은 넘어감, reduced-motion 없음, 점 2개 미만 건너뜀, CLS', {
+test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·호버 전진 없음, reduced-motion 없음, 점 2개 미만 건너뜀, CLS', {
   skip: !REQUIRE && !available,
   timeout: 300000
 }, async () => {
@@ -68,6 +69,16 @@ test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·
         const errors = [];
         page.on('pageerror', e => errors.push(e.message.slice(0, 120)));
         await page.goto(world.origin + '/v41/#explore');
+        await page.locator('#community-panel .community-card').first().waitFor({timeout: 30000});
+        // #2543: 기본값은 꺼짐 — 순환 칸이 없고 켜기 단추도 꺼져 있다. 켜야 돈다.
+        assert.equal(await page.locator('.community-discover-cycle').count(), 0, width + 'px ' + theme + ': 기본값에서는 순환 칸이 없어야 한다');
+        if (width === 390) {
+          await page.locator('.community-discover-view-menu-button').click();
+          await page.locator('.community-discover-rotate-item').click();
+        } else {
+          assert.equal(await page.locator('.community-discover-rotate-toggle').getAttribute('aria-pressed'), 'false', width + 'px ' + theme + ': 돌려 보기 기본값은 꺼짐');
+          await page.locator('.community-discover-rotate-toggle').click();
+        }
         await page.locator('.community-discover-cycle').first().waitFor({timeout: 30000});
         const slot = cardOf(page, withXY).locator('.community-discover-cycle');
         assert.equal(await slot.getAttribute('data-cycle-views'), 'tree,board,map', width + 'px ' + theme + ': 단계 순서');
@@ -99,9 +110,9 @@ test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·
         const cls = await page.evaluate(() => (window.cycleShifts || []).reduce((a, b) => a + b, 0));
         console.log('CLS w=' + width + ' theme=' + theme + ' ' + cls);
         assert.ok(cls <= 0.01, width + 'px ' + theme + ': 첫 진입 CLS ' + cls + '는 0.01 이하여야 한다');
-        // 점 2개 미만이면 지도를 건너뜀
-        assert.equal(await cardOf(page, onePoint).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board', width + 'px ' + theme + ': 점 하나는 지도를 건너뛴다');
-        assert.equal(await cardOf(page, noXY).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board', width + 'px ' + theme + ': 점 0개는 지도를 건너뛴다');
+        // #2543: 저장 자리가 부족해도 서버가 자동으로 잇는다 — 점 하나·0개 트리도 지도 단계가 들어간다.
+        assert.equal(await cardOf(page, onePoint).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board,map', width + 'px ' + theme + ': 점 하나도 자동으로 잇는다');
+        assert.equal(await cardOf(page, noXY).locator('.community-discover-cycle').getAttribute('data-cycle-views').catch(() => null), 'tree,board,map', width + 'px ' + theme + ': 점 0개도 자동으로 잇는다');
         assert.deepEqual(errors.filter(e => !/localStorage/.test(e)), []);
         // 화면 밖이면 멈춤
         await page.clock.resume();
@@ -133,17 +144,17 @@ test('#2318 순환: 단계마다 4초(누적 오차 없음), 화면 밖 멈춤·
         }
         console.log('RESUME w=' + width + ' theme=' + theme + ' resumed=' + resumed);
         assert.ok(resumed && resumed !== before, width + 'px ' + theme + ': 다시 들어오면 이어서 돌아야 한다');
-        // 마우스를 올리면 바로 다음 단계로 넘어가고, 올려 둔 채로도 자동 순환이 이어진다.
+        // #2543: 마우스를 올려도 바로 넘어가지 않는다(호버 전진 제거). 올려 둔 채 자동 순환은 이어진다.
         await page.clock.resume();
         const preHover = await viewOf(page, withXY);
-        await cardOf(page, withXY).hover().catch(() => {});
-        await page.waitForTimeout(500);
-        const heldView = await viewOf(page, withXY);
-        const stagesOrder = ['tree', 'board', 'map'];
-        assert.equal(heldView, stagesOrder[(stagesOrder.indexOf(preHover) + 1) % 3], width + 'px ' + theme + ': 마우스를 올리면 바로 다음 단계로 넘어가야 한다');
+        await page.evaluate(title => {
+          const card = [...document.querySelectorAll('#community-panel .community-card')].find(c => c.textContent.includes(title));
+          card?.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
+        }, withXY);
+        assert.equal(await viewOf(page, withXY), preHover, width + 'px ' + theme + ': 마우스를 올려도 바로 넘어가지 않아야 한다');
         await page.clock.fastForward(5000);
         const heldAfter = await viewOf(page, withXY);
-        assert.equal(heldAfter, stagesOrder[(stagesOrder.indexOf(heldView) + 1) % 3], width + 'px ' + theme + ': 올려 둔 채로도 다음 단계로 넘어가야 한다');
+        assert.notEqual(heldAfter, preHover, width + 'px ' + theme + ': 올려 둔 채로 자동 순환이 이어져야 한다');
         assert.deepEqual(errors.filter(e => !/localStorage/.test(e)), []);
       } finally { await ctx.close(); }
     }

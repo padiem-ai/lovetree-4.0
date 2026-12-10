@@ -72,7 +72,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const treePanel=dialog.querySelector('#community-tree-panel'),momentsPanel=dialog.querySelector('#community-moments-panel');
  // 트리 목록의 검색·정렬·즐겨찾기와 쇼츠 조작 단추는 같은 탭 줄을 쓴다.
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
- toolbarTabs.before(topRow);
+ // #2543: 제목 → ※ 표시 → 위쪽 줄 → 카드 차례. 위쪽 줄을 ※ 표시 바로 뒤에 둔다.
+ const treeNote=dialog.querySelector('#community-tree-panel .panel-note');
+ if(treeNote)treeNote.after(topRow);else toolbarTabs.before(topRow);
  if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
@@ -97,27 +99,85 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  favoritesToggle.type='button';
  favoritesToggle.setAttribute('aria-label','즐겨찾기');favoritesToggle.setAttribute('aria-haspopup','dialog');
  favoritesToggle.setAttribute('aria-controls','community-favorites');favoritesToggle.setAttribute('aria-expanded','false');
- const discoverViews=createDiscoverViewPicker(()=>{
-  if(treeScope.open&&treeScope.contains(discoverViews.element)){
-   treeScope.open=false;
-   treeScopeTrigger.focus();
-  }
-  void load(false);
+ // #2543: '돌려 보기'는 기본 꺼짐. 켜기 단추를 바꾸면 카드를 다시 그려 순환을 켜고 끈다.
+ const discoverViews=createDiscoverViewPicker(()=>{void load(false);},()=>{void load(false);});
+ // #2543 보충: 휴대폰에서는 [트리·순간]도 정렬 단추와 같은 접은 단추 + 같은 모양 목록이다.
+ const mobileTabsWrap=el('div','community-mobile-tabs');
+ const mobileTabsButton=el('button','community-mobile-tabs-button');
+ mobileTabsButton.type='button';
+ mobileTabsButton.setAttribute('aria-label','보기');
+ mobileTabsButton.setAttribute('aria-haspopup','menu');
+ mobileTabsButton.setAttribute('aria-expanded','false');
+ const mobileTabsMenu=el('div','community-sort-menu community-mobile-tabs-menu');
+ mobileTabsMenu.setAttribute('role','menu');
+ mobileTabsMenu.setAttribute('aria-label','보기');
+ mobileTabsMenu.hidden=true;
+ const mobileTabItems=[['trees','트리',treeTab],['moments','순간',momentsTab]];
+ const mobileTabOptions=mobileTabItems.map(([value,label,tab])=>{
+  const option=el('button','community-sort-option',label);
+  option.type='button';
+  option.setAttribute('role','menuitemradio');
+  option.dataset.tab=value;
+  option.onclick=()=>{closeMobileTabs();tab?.click();mobileTabsButton.focus();};
+  mobileTabsMenu.append(option);
+  return option;
  });
- topRow.append(toolbarTabs,discoverViews.element,searchToggle,form,searchClose,sortLabel,favoritesToggle,momentsMenu);
+ mobileTabsWrap.append(mobileTabsButton,mobileTabsMenu);
+ function paintMobileTabs(){
+  const momentsOn=currentTab==='moments';
+  mobileTabsButton.textContent=(momentsOn?'순간':'트리')+' ▾';
+  mobileTabOptions.forEach((option,index)=>{
+   const on=mobileTabItems[index][0]===currentTab;
+   option.setAttribute('aria-checked',String(on));
+   option.classList.toggle('is-selected',on);
+   option.textContent=(on?'✓  ':'')+mobileTabItems[index][1];
+  });
+ }
+ function closeMobileTabs(){
+  if(mobileTabsMenu.hidden)return;
+  mobileTabsMenu.hidden=true;
+  mobileTabsButton.setAttribute('aria-expanded','false');
+ }
+ function openMobileTabs(){
+  paintMobileTabs();
+  mobileTabsMenu.hidden=false;
+  mobileTabsButton.setAttribute('aria-expanded','true');
+  pinMenu(mobileTabsMenu,mobileTabsButton,128);
+  const options=[...mobileTabsMenu.querySelectorAll('.community-sort-option')];
+  (options.find(option=>option.getAttribute('aria-checked')==='true')||options[0])?.focus();
+ }
+ mobileTabsButton.onclick=()=>{mobileTabsMenu.hidden?openMobileTabs():closeMobileTabs();};
+ mobileTabsButton.addEventListener('keydown',event=>{
+  if(event.key==='ArrowDown'||event.key==='Enter'||event.key===' '){event.preventDefault();openMobileTabs();}
+ });
+ mobileTabsMenu.addEventListener('keydown',event=>{
+  const options=[...mobileTabsMenu.querySelectorAll('.community-sort-option')];
+  const index=options.indexOf(document.activeElement);
+  if(event.key==='Escape'){event.preventDefault();closeMobileTabs();mobileTabsButton.focus();}
+  else if(event.key==='Tab'){closeMobileTabs();}
+  else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+   event.preventDefault();
+   const next=event.key==='ArrowDown'?(index+1)%options.length:(index-1+options.length)%options.length;
+   options[next]?.focus();
+  }else if(event.key==='Home'){event.preventDefault();options[0]?.focus();}
+  else if(event.key==='End'){event.preventDefault();options[options.length-1]?.focus();}
+ });
+ dialog.addEventListener('pointerdown',event=>{if(!mobileTabsMenu.hidden&&!mobileTabsWrap.contains(event.target))closeMobileTabs();});
+ mobileTabsButton.addEventListener('blur',()=>{setTimeout(()=>{if(!mobileTabsWrap.contains(document.activeElement))closeMobileTabs();},0);});
+ topRow.append(toolbarTabs,mobileTabsWrap,discoverViews.element,searchToggle,form,searchClose,favoritesToggle,sortLabel,momentsMenu);
  const searchClear=el('button','community-search-clear','⌫');
  searchClear.type='button';searchClear.setAttribute('aria-label','찾기 지우기');
  form.append(searchClear);
  sortSelect.setAttribute('aria-hidden','true');sortSelect.tabIndex=-1;
  const popularOption=sortSelect?.querySelector('option[value=popular]');
- if(popularOption)popularOption.textContent='많이 담긴 순';
+ if(popularOption)popularOption.textContent='많이 담긴';
  // 값은 기존 select에 남겨 API·설정 계약을 유지하고, 실제 고르는 판은 화면 안에서 그린다.
  const sortButton=el('button','community-sort-trigger');
  sortButton.type='button';sortButton.setAttribute('aria-label','정렬');
  sortButton.setAttribute('aria-haspopup','listbox');sortButton.setAttribute('aria-expanded','false');
  const sortMenu=el('div','community-sort-menu');
  sortMenu.id='community-sort-menu';sortMenu.setAttribute('role','listbox');sortMenu.setAttribute('aria-label','정렬 선택');sortMenu.hidden=true;
- const sortItems=[['newest','최신순'],['popular','많이 담긴 순']];
+ const sortItems=[['newest','최신'],['popular','많이 담긴']];
  let sortActive=0;
  const sortOptions=sortItems.map(([value,label])=>{
   const option=el('button','community-sort-option');option.type='button';option.dataset.sort=value;
@@ -241,10 +301,7 @@ momentsMenu.before(regionScope);
  // 휴대폰에서는 '범위' 알약으로 찾기 앞 빈자리에 두고, 줄이 꽉 차면 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다(is-crowded).
  const narrowRow=typeof matchMedia==='function'?matchMedia('(max-width:780px)'):null;
  function fitTopRow(){
-  const pickerInScope=treeScopeOptions.contains(discoverViews.element);
-  if(narrowRow?.matches&&!treeScope.hidden){
-   if(!pickerInScope)treeScopeOptions.append(discoverViews.element);
-  }else if(pickerInScope)searchToggle.before(discoverViews.element);
+  // #2543 보충: 휴대폰 피커도 위쪽 줄에 접은 단추로 남는다(범위 목록으로 옮기지 않는다).
   topRow.classList.remove('is-crowded');
   const crowdable=!!narrowRow?.matches&&!topRow.classList.contains('is-moments')&&!topRow.classList.contains('is-searching');
   if(crowdable&&topRow.scrollWidth>topRow.clientWidth+1)topRow.classList.add('is-crowded');
@@ -270,7 +327,7 @@ momentsMenu.before(regionScope);
  }
  treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
  // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
- topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
+ topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(!mobileTabsMenu.hidden)pinMenu(mobileTabsMenu,mobileTabsButton,128);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
  narrowRow?.addEventListener?.('change',fitTopRow);
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
@@ -791,9 +848,9 @@ if(Array.isArray(state.list)){draw();return;}
    // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
    cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
   }
-  // #2318: 트리 보기일 때만 카드 미리보기를 트리→보드→지도 순으로 돌린다(단계가 2개 미만이면 그대로 둔다).
+  // #2318·#2543: 트리 보기에서 '돌려 보기'를 켰을 때만 미리보기를 트리→보드→지도 순으로 돌린다(기본 꺼짐).
   // 순환이 시작되면 표지는 이미 순환 칸 안에 있으므로 따로 붙이지 않는다.
-  const cycled=isTree?startDiscoverPreviewCycle(article,cover,item.previews):null;
+  const cycled=isTree&&discoverViews.rotateOn()?startDiscoverPreviewCycle(article,cover,item.previews):null;
   if(!cycled)article.append(cover);
   article.append(el('h3','community-card-title',titleText));
   if(!isTree&&(mine||item.aiTester===true)){
@@ -885,6 +942,7 @@ if(Array.isArray(state.list)){draw();return;}
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
    if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:'공개 트리',retry:()=>{void load(false);}}}));
    return;}
+  const prevCount=append?items.length:0;
   treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){
@@ -896,6 +954,16 @@ if(Array.isArray(state.list)){draw();return;}
   if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`공개된 트리 ${answer.totalVisible}개를 찾았어요. ${(sortSelect?.value==='popular')?'많이 담긴 순서예요.':'새로 공개된 순서예요.'}`:'아직 공개된 트리가 없어요. 트리를 공개하면 여기에 나타나요.');
   render();
+  // #2543 7번: '다음 공개 트리 보기' 뒤에는 새 첫 카드로 내려가고 초점도 그 카드로 옮긴다.
+  if(append){
+   const firstNew=list.children[prevCount];
+   if(firstNew){
+    firstNew.scrollIntoView({block:'start'});
+    const target=firstNew.querySelector('.community-card-open')||firstNew;
+    if(target.tabIndex<0)target.tabIndex=-1;
+    target.focus?.({preventScroll:true});
+   }
+  }
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);
@@ -910,7 +978,10 @@ if(Array.isArray(state.list)){draw();return;}
    regionScope.hidden=momentsOn;
    if(treeTab){treeTab.setAttribute('aria-selected',String(!momentsOn));treeTab.tabIndex=momentsOn?-1:0;}
    if(momentsTab){momentsTab.setAttribute('aria-selected',String(momentsOn));momentsTab.tabIndex=momentsOn?0:-1;}
+   paintMobileTabs();
    if(treePanel)treePanel.hidden=momentsOn;
+   // #2543: 위쪽 줄은 트리 판 안에서 ※ 표시 뒤에 두되, 순간 화면에서는 판 밖에 둬 숨지 않게 한다.
+   if(momentsOn)treePanel?.before(topRow);else if(treeNote)treeNote.after(topRow);
    if(momentsPanel)momentsPanel.hidden=!momentsOn;
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);

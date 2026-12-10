@@ -22,6 +22,12 @@ const A=item('첫 순간','a1111111111','2026-11-03');
 const B=item('다음 순간','b2222222222','2026-11-01','첫 순간');
 const C=item('마지막 순간','c3333333333','2026-11-02','다음 순간');
 const visible=[C,A,B];
+// #2543 보충: 휴대폰 [트리·순간]은 접은 단추 + 목록으로 고른다. PC는 펼친 탭 단추를 그대로 누른다.
+const clickTab=async(page,which)=>{
+ const narrow=await page.evaluate(()=>matchMedia('(max-width: 780px)').matches).catch(()=>false);
+ if(narrow){await page.locator('.community-mobile-tabs-button').click();await page.locator(`.community-mobile-tabs-menu .community-sort-option[data-tab="${which}"]`).click();}
+ else await page.locator(which==='moments'?'#community-tab-moments':'#community-tab-trees').click();
+};
 const reply=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
 const embed='<html><meta charset="utf-8"><style>html,body{height:100%;margin:0;background:radial-gradient(ellipse at 45% 38%,#775c89,#29283f 52%,#0e1221 90%)}body:after{content:"모의 영상";display:block;text-align:center;padding-top:45vh;color:#f1e7fc;font:16px sans-serif}</style><script>window.__commands=[];window.addEventListener("message",e=>{let d;try{d=typeof e.data==="string"?JSON.parse(e.data):e.data}catch{return}if(d?.event!=="command")return;window.__commands.push(d.func);if(d.func==="mute"||d.func==="unMute")parent.postMessage(JSON.stringify({event:"infoDelivery",info:{muted:d.func==="mute",playerState:1}}),"*")});</script></html>';
 
@@ -119,13 +125,13 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
    try{
     await page.goto('http://127.0.0.1:'+PORT+'/v41/#explore',{waitUntil:'load'});
     await page.locator('#community-panel[open]').waitFor({state:'visible',timeout:20000});
-    const treeRect=await rect(page.locator('.community-tabs'));
+    const treeRect=await rect(width<=780?page.locator('.community-mobile-tabs-button'):page.locator('.community-tabs'));
     if(SHOTS){mkdirSync(SHOTS,{recursive:true});await page.screenshot({path:join(SHOTS,width+'-'+theme+'-trees.png'),animations:'disabled'});}
-    await page.locator('#community-tab-moments').click();
+    await clickTab(page,'moments');
     await page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId,null,{timeout:15000});
     if(SHOTS)await page.screenshot({path:join(SHOTS,width+'-'+theme+'-moments.png'),animations:'disabled'});
     if(ONLY)continue;
-    const momentTabs=await rect(page.locator('.community-tabs'));
+    const momentTabs=await rect(width<=780?page.locator('.community-mobile-tabs-button'):page.locator('.community-tabs'));
     assert.equal(treeRect.height,48,key+' 트리 탭 줄');
     assert.equal(momentTabs.height,48,key+' 순간 탭 줄');
     assert.ok(Math.abs(treeRect.x-momentTabs.x)<=1,key+' 탭 시작 위치');
@@ -308,7 +314,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     await page.reload({waitUntil:'load'});await waitTitle(B.title);
     await resetAll();await waitTitle(A.title);
     await openOwner();await hideMenu.locator('.moments-owner-hide').nth(0).click();await waitTitle(X.title);
-    await page.locator('#community-tab-trees').click();
+    await clickTab(page,'trees');
     try{await page.locator('.community-card[data-share-id="'+X.shareId+'"]').waitFor({state:'visible'});}catch(error){console.log('TREE_DIAG',await page.locator('#community-panel').innerText());throw error;}
     assert.equal(await page.locator('.community-card[data-share-id="'+A.shareId+'"]').count(),0);
     await page.locator('.community-search-toggle').click();
@@ -316,7 +322,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     await page.locator('#community-query').press('Enter');
     await page.locator('.community-card[data-share-id="'+A.shareId+'"]').waitFor({state:'visible'});
     await page.locator('.community-search-close').click();
-    await page.locator('#community-tab-moments').click();await waitTitle(X.title);
+    await clickTab(page,'moments');await waitTitle(X.title);
     await resetAll();await waitTitle(A.title);
     await page.addInitScript(()=>{const storage=Storage.prototype;const get=storage.getItem,set=storage.setItem;storage.getItem=function(k){if(k==='lt41.viewerHide')throw Error('denied');return get.call(this,k);};storage.setItem=function(k,v){if(k==='lt41.viewerHide')throw Error('denied');return set.call(this,k,v);};});
     await page.reload({waitUntil:'load'});await waitTitle(A.title);
@@ -360,7 +366,7 @@ test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약
       const menu=rect(document.querySelector('.moments-menu-button'));
       const toolbar=rect(row.querySelector('.moments-toolbar'));
       const scopeControl=rect(row.querySelector('.moments-scope-control'));
-      const tab=rect(row.querySelector('#community-tab-moments'));
+      const tab=rect(row.querySelector('.community-mobile-tabs-button')||row.querySelector('#community-tab-moments'));
       return {row:rect(row),card:rect(document.querySelector('.moments-card')),media:rect(document.querySelector('.moments-media')),orientation:document.querySelector('.moments-media')?.dataset.orientation||'portrait',stage:rect(document.querySelector('.moments-stage')),menu,toolbar,scopeControl,tab,rowClient:row.clientWidth,rowScroll:row.scrollWidth,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,buttons,overlaps,headerVisibility:getComputedStyle(document.querySelector('.app-header')).visibility};
      });
      console.log('#1863',key,scope,JSON.stringify(m));
@@ -381,7 +387,8 @@ test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약
       check(m.card.y===48,'390 영상 시작 '+m.card.y);
       check(m.menu.x===332&&m.menu.w===44&&m.menu.h===44,'390 ☰ '+JSON.stringify(m.menu));
       check(m.rowClient===374&&m.rowScroll===374,'390 줄 너비 '+m.rowClient+'/'+m.rowScroll);
-      check(m.tab.w===44,'390 탭 폭 '+m.tab.w);
+      // #2543 보충: 휴대폰 탭은 접은 단추('순간 ▾')라 옛 44px 탭보다 넓다 — 44px 이상이면 된다.
+      check(m.tab.w>=44,'390 탭(접은 단추) 폭 '+m.tab.w);
       check(m.toolbar.x>=m.tab.right&&m.toolbar.right<=m.scopeControl.x,'390 도구·범위 배치 '+JSON.stringify({toolbar:m.toolbar,scope:m.scopeControl}));
       if(scope==='tree')check(m.scopeControl.w===88,'390 기존 범위 그룹 폭 '+m.scopeControl.w);
      }

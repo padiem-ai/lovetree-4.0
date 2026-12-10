@@ -230,7 +230,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* 둘러보기: 탭·검색·정렬을 고정 높이의 한 줄로. 색은 기존 토큰만 사용한다. */
 /* #1766: 한 줄의 높이를 48px로 맞춘다(작은 쪽을 올려 맞추고, 누름 영역은 44px 이상 유지). */
-#community-panel .community-top-row{position:relative;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px}
+#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px;background:var(--lt-stage)}
 #community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:48px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
 #community-panel .community-top-row .community-tabs button{height:48px;min-height:48px}
 #community-panel .community-top-row #community-search-form{position:relative;display:flex;flex:0 0 108px;align-items:center;gap:0;min-width:0;max-width:100%;height:48px;margin:0 0 0 auto;padding:0}
@@ -952,3 +952,15 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .lt-translate-toggle:disabled{cursor:progress;text-decoration:none}
 .lt-translate-badge{display:block;width:fit-content;justify-self:start;margin:6px 0 2px;padding:1px 8px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);color:inherit;font-size:12px;font-weight:600;line-height:1.5;text-shadow:none}
 .lt-translate-note{flex:1 1 100%;color:inherit;font-size:12px;line-height:1.45}
+
+/* #2543: 안내문은 ※만 주황. 휴대폰 [트리·순간]은 정렬 단추와 같은 접은 단추로 바꾼다(PC는 펼친 탭 그대로). */
+#community-panel .panel-note .community-note-mark{color:var(--lt-accent-orange)}
+#community-panel .community-mobile-tabs{display:none;position:relative;flex:0 0 auto}
+#community-panel .community-mobile-tabs-button{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
+#community-panel .community-mobile-tabs-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+#community-panel .community-mobile-tabs-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink);cursor:pointer}
+@media(max-width:780px){
+ #community-panel .community-top-row .community-mobile-tabs{display:block}
+ #community-panel:has(#community-tab-trees) .community-top-row .community-tabs,
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{display:none}
+}

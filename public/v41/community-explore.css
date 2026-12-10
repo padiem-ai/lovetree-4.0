@@ -116,28 +116,34 @@
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
 
-/* #2270: 보는 사람의 카드 보기. 검색과 순간 보기에서는 접고, 좁은 범위 메뉴 안에서는 선택 목록을 쓴다. */
+/* #2270·#2543: 카드 보기 피커. '카드 보기' 글자는 없고, 뒤쪽 보기 이름은 '표지'. 검색과 순간 보기에서는 접는다.
+   휴대폰은 정렬 단추와 같은 접은 단추 + 같은 모양 목록이다. PC는 펼친 단추와 '돌려 보기' 켜기 단추. */
 #community-panel .community-discover-picker{display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0}
-#community-panel .community-discover-view-heading{color:var(--lt-role-text-strong);white-space:nowrap;font-size:13px}
 #community-panel .community-top-row:is(.is-moments,.is-searching) .community-discover-picker{display:none}
 #community-panel .community-discover-view-buttons{display:inline-flex;align-items:center;gap:0;height:48px;padding:0;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill)}
 #community-panel .community-discover-view-button{box-sizing:border-box;width:54px;height:44px;padding:0;border:0;border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-role-text-strong);font:inherit;font-size:14px;cursor:pointer}
 #community-panel .community-discover-view-button[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:600}
 #community-panel .community-discover-view-button:not([aria-pressed=true]):hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
-#community-panel .community-discover-view-button:focus-visible,#community-panel .community-discover-view-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
-#community-panel .community-discover-view-compact,#community-panel .community-discover-view-label{display:none}
+#community-panel .community-discover-view-button:focus-visible,#community-panel .community-discover-rotate-toggle:focus-visible,#community-panel .community-discover-view-menu-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+#community-panel .community-discover-rotate-toggle{box-sizing:border-box;height:48px;padding:0 14px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-role-text-strong);font:inherit;font-size:13px;cursor:pointer}
+#community-panel .community-discover-rotate-toggle[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:600}
+#community-panel .community-discover-rotate-toggle:not([aria-pressed=true]):hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#community-panel .community-discover-view-mobile{display:none;position:relative}
+#community-panel .community-discover-view-menu-button{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
+#community-panel .community-discover-view-menu-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink)}
 @media(max-width:780px){
- #community-panel :is(.community-discover-view-heading,.community-discover-view-buttons){display:none}
- #community-panel .community-discover-view-compact{display:block}
- #community-panel .community-discover-view-select{box-sizing:border-box;width:62px;min-height:44px;padding:0 5px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:13px;cursor:pointer}
- #community-panel .community-tree-scope-options .community-discover-view-compact{display:grid;gap:4px;padding:4px 6px;color:var(--lt-role-text-strong);font-size:13px}
- #community-panel .community-tree-scope-options .community-discover-view-label{display:block}
- #community-panel .community-tree-scope-options .community-discover-view-select{width:100%;padding-inline:9px}
+ #community-panel :is(.community-discover-view-buttons,.community-discover-rotate-toggle){display:none}
+ #community-panel .community-discover-view-mobile{display:block}
 }
 
 /* #2270: 기존 표지와 같은 크기의 칸을 먼저 잡고, 영상과 글은 각자 자리를 쓴다. */
 #community-panel .community-discover-preview{box-sizing:border-box;display:grid;min-width:0;min-height:0;width:100%;aspect-ratio:.95;overflow:hidden;gap:8px;padding:10px;background:var(--lt-stage);color:var(--lt-role-text-strong)}
-#community-panel .community-discover-preview[data-preview-view=shelf]{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+/* #2543 서재: 책을 선반에 세운다. 권 수가 적을수록 책이 커진다(flex 동일 분할). */
+#community-panel .community-discover-preview[data-preview-view=shelf]{display:flex;align-items:flex-end;position:relative;padding-bottom:18px}
+#community-panel .community-discover-preview[data-preview-view=shelf]:not(:has(.community-mini-book))::after{display:none}
+#community-panel .community-discover-preview[data-preview-view=shelf]::after{content:"";position:absolute;inset-inline:8px;bottom:8px;height:6px;border-radius:2px;background:var(--lt-role-accent-bg)}
+#community-panel .community-discover-preview[data-preview-view=shelf] .community-mini-book{flex:1 1 0;min-width:0;display:flex;flex-direction:column;height:100%}
+#community-panel .community-discover-preview[data-preview-view=shelf] .community-mini-cover{aspect-ratio:auto;flex:1 1 auto;min-height:0}
 #community-panel .community-discover-preview[data-preview-view=board]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 #community-panel .community-mini-book{display:grid;min-width:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-inline-start:4px solid var(--lt-role-accent-bg);border-radius:4px;background:var(--lt-paper);color:var(--lt-ink)}
 #community-panel .community-mini-cover{position:relative;display:block;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--lt-role-accent-bg) 20%,var(--lt-stage-2))}
@@ -160,7 +166,7 @@
 #community-panel .community-discover-card-labels{display:flex;flex-wrap:wrap;gap:4px;margin:4px 14px 0}
 @media(max-width:780px){
  #community-panel .community-discover-preview{gap:6px;padding:8px}
- #community-panel .community-discover-preview[data-preview-view=shelf]{grid-template-columns:repeat(2,minmax(0,1fr));align-content:center}
+ #community-panel .community-discover-preview[data-preview-view=shelf]{padding-bottom:16px}
  #community-panel .community-mini-book .community-mini-cover{aspect-ratio:16/9}
  #community-panel .community-discover-card-labels{margin-inline:10px}
 }
