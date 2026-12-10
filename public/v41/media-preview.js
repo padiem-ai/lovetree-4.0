@@ -75,7 +75,12 @@ function safeSavedYoutubeThumb(value) {
   } catch { return ''; }
 }
 function youtubeCandidates(videoId, vertical = false, mediaMetadata = null, preferWide = false) {
-  const saved = safeSavedYoutubeThumb(mediaMetadata?.thumbnail || mediaMetadata?.thumbnailUrl);
+  const savedRaw = safeSavedYoutubeThumb(mediaMetadata?.thumbnail || mediaMetadata?.thumbnailUrl);
+  // 가로 영상에 저장된 oardefault는 없는 주소라 404가 남는다 — hqdefault로 바꾼다(공용 후보와 같은 규칙).
+  const savedId = videoId || (savedRaw.match(/\/vi\/([A-Za-z0-9_-]{11})\//)?.[1] || '');
+  const saved = savedRaw && savedId && !vertical && /\/oardefault\.(?:jpg|webp)(?:[?#]|$)/i.test(savedRaw)
+    ? stageThumb(savedId, 'hqdefault')
+    : savedRaw;
   const list = [];
   if (videoId && vertical) list.push(youtubeThumbUrl(videoId, true));
   if (videoId && !vertical && preferWide) {

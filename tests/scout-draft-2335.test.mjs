@@ -596,8 +596,9 @@ test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 �
 
 // ---- 화면이 초안·상담 요청에 넣는 채널 (가짜 창구로 본문만 본다) ----
 
-function scoutShellHarness(authorName) {
+function scoutShellHarness(authorName, options = {}) {
   const doc = fakeDocument();
+  if (options.docLang !== undefined) doc.documentElement = { lang: options.docLang };
   const els = new Map();
   const make = (id) => {
     const el = fakeEl({
@@ -652,7 +653,7 @@ function scoutShellHarness(authorName) {
     panel: () => { els.get('scout-panel').open = true; },
     requestClose: () => {}
   });
-  return { api, els, bodies };
+  return { api, els, bodies, doc };
 }
 
 async function waitForBody(getBody) {
@@ -675,6 +676,50 @@ test('스카우트 초안·상담 요청에 가져온 채널이 들어가고 없
   assert.equal(noChannel.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
   await waitForBody(() => noChannel.bodies.draft);
   assert.equal(noChannel.bodies.draft?.video?.channel, '');
+});
+
+test('#2380 상담 locale은 저장된 사전 언어·?lang·문서 lang 순이고 허용 밖이면 보이지 않는다', async () => {
+  const savedLocation = globalThis.location;
+  const savedStorage = globalThis.localStorage;
+  const setGlobals = ({ query = '', stored } = {}) => {
+    globalThis.location = { search: query };
+    if (stored === undefined) {
+      try { delete globalThis.localStorage; } catch { globalThis.localStorage = undefined; }
+    } else {
+      globalThis.localStorage = { getItem: () => stored };
+    }
+  };
+  const askAssist = async (options) => {
+    const h = scoutShellHarness('테스트 채널', options);
+    assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+    await waitForBody(() => h.bodies.draft);
+    h.els.get('assist-input').value = '이 영상 어때요?';
+    h.els.get('assist-send').dispatch('click', {});
+    await waitForBody(() => h.bodies.assist);
+    return h.bodies.assist;
+  };
+  try {
+    setGlobals({ stored: undefined, query: '' });
+    assert.equal((await askAssist({ docLang: 'ko' }))?.locale, 'ko');
+
+    setGlobals({ stored: 'en-US', query: '?lang=ja' });
+    assert.equal((await askAssist({ docLang: 'ko' }))?.locale, 'en', '저장된 사전 언어가 ?lang보다 먼저다');
+
+    setGlobals({ stored: undefined, query: '?lang=ja-JP' });
+    assert.equal((await askAssist({ docLang: 'ko' }))?.locale, 'ja');
+
+    setGlobals({ stored: undefined, query: '' });
+    assert.equal((await askAssist({ docLang: 'th-TH' }))?.locale, 'th');
+
+    setGlobals({ stored: undefined, query: '?lang=fr' });
+    const outside = await askAssist({ docLang: 'fr' });
+    assert.equal('locale' in outside, false, 'ko·en·ja·th 밖이면 locale을 보내지 않는다');
+  } finally {
+    if (savedLocation === undefined) { try { delete globalThis.location; } catch { globalThis.location = undefined; } }
+    else globalThis.location = savedLocation;
+    if (savedStorage === undefined) { try { delete globalThis.localStorage; } catch { globalThis.localStorage = undefined; } }
+    else globalThis.localStorage = savedStorage;
+  }
 });
 
 // #823 운영 관측: 쇼츠 주소 세 모양도 같은 길로 가고 지원하지 않는 링크 안내가 뜨지 않는다.

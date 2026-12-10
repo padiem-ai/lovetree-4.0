@@ -29,7 +29,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
   const values = [input.productId, input.viewerSubjectId ?? null];
   if (includeWeek) values.push(input.weekSince);
   const bind = value => '$' + values.push(value);
-  const { ownerHandle, query, emotion, artistKey, sort, hasRealCustomers, followOnly } = input;
+  const { ownerHandle, query, emotion, artistKey, sort, hasRealCustomers, followOnly, countryCode } = input;
   const role = `(SELECT role FROM lovetree_product_roles WHERE product_id=$1 AND subject_id=p.subject_id)`;
   const rankOwners = sort === 'popular' && hasRealCustomers;
   const where = `p.product_id=$1 AND p.subject_id COLLATE "C" ~ '${ROLE_SUBJECT_PATTERN.source}'
@@ -50,7 +50,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
       AND NOT (${rankingOwnerSql(rankOwners,'role')}))
     AND (p.share_id IN (
       SELECT DISTINCT ON (subject_id,tree_id) share_id FROM lovetree_shares s
-      WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
+      WHERE s.product_id=$1 AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
       ORDER BY subject_id,tree_id,created_at DESC,share_id DESC)) IS TRUE`
       : `AND p.workspace_revision=(SELECT revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=p.subject_id)
     AND p.discover_at=(SELECT updated_at FROM lovetree_tree_discover
@@ -59,7 +59,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
       WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND visibility='public')
     AND ${rankingOwnerSql(rankOwners,role)}
     AND p.share_id=(SELECT share_id FROM lovetree_shares s
-      WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id AND ${discoverShareCandidateSql}
+      WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
       ORDER BY created_at DESC, share_id DESC LIMIT 1)`}
     AND (p.subject_id,p.tree_id) NOT IN (${hiddenTreeKeysSql('$1')})
     AND NOT ${suspendedOwnerSql('p.product_id', 'p.subject_id')} AND NOT ${pendingDeletionOwnerSql('p.product_id', 'p.subject_id')}

@@ -159,6 +159,8 @@ const ALLOWED = new Map([
   ['/api/admin/roles', new Set(['GET'])],
   // 운영센터 '한눈에' 숫자(#671 후속) — 서버 경로는 있었지만 프록시 허용 목록에 없어 404였다. GET만 넘긴다.
   ['/api/admin/stats', new Set(['GET'])],
+  // #2407 1단계: 운영센터 사용량 읽기 — GET만 넘긴다.
+  ['/api/admin/usage', new Set(['GET'])],
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],

@@ -20,6 +20,7 @@ import { createSameMomentRepo } from './db/same-moment-postgres.js';
 import { createAdminRoleRepo } from './db/admin-roles-postgres.js';
 import { createAdminRoleService } from './admin-roles.js';
 import { createAdminStatsService } from './admin-stats.js';
+import { createAdminUsageService } from './admin-usage.js';
 import { createStatsRepo } from './db/stats-postgres.js';
 import { resolveListen } from './listen-config.js';
 import { retiredLogin } from './retired-login.js';
@@ -87,6 +88,7 @@ const {
  LT_AI_ASSIST_URL = '',
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
+ LT_AI_ASSIST_LOCALE = '',
   PORT = ''
 } = process.env;
 
@@ -236,7 +238,8 @@ const storageHandler = createApiHandler({
   handleService,
   allowedOrigins: publicOrigins,
   proxyProofTrusted,
-  getAdminStats: () => adminStats
+  getAdminStats: () => adminStats,
+  getAdminUsage: () => adminUsage
 });
 const personaKeyHandler = createPersonaKeyHandler({
   authenticate: guardedAuthenticate,
@@ -349,6 +352,8 @@ const youtubeDataClient = createYoutubeDataClient();
 const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
 // #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
+// #2407 1단계: 사용량 엔드포인트는 같은 집계 저장소와 공용 클라이언트, 자동 검토 예약 카운터만 읽는다.
+const adminUsage = createAdminUsageService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient, communityRepo, aiModerationLimit: aiModerationSettings.dailyLimit });
 // #1316: 장면 후보 — 같은 공용 인스턴스를 받는다.
 const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
@@ -367,6 +372,7 @@ const aiAssistHandler = createAiAssistHandler({
   assistUrl: LT_AI_ASSIST_URL,
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
+  localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET

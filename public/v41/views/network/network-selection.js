@@ -104,13 +104,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     let used = 0, visible = 0;
     for (let i = 0; i < chips.length; i++) {
       const need = chips[i].offsetWidth + (visible ? gap : 0);
-      const reserve = i < chips.length - 1 ? moreW + gap : 0;
+      /* #2290 후속: 첫 단추는 더보기 폭을 빼지 않고 들어가는지만 본다 — 아래 줄이 '…'만 남아 무엇인지 알 수 없게 하지 않는다. */
+      const reserve = i < chips.length - 1 && visible ? moreW + gap : 0;
       if (used + need + reserve <= avail) { used += need; visible++; } else break;
     }
     chips.slice(visible).forEach(ch => groups.appendChild(ch));
-    // #2290: 글꼴 차이로 줄이 넘치면 보이는 단추를 줄여 넘침을 없앤다.
+    // #2290: 글꼴 차이로 줄이 넘치면 보이는 단추를 줄여 넘침을 없앤다(단, 마지막 하나는 남긴다).
     let guard = 0;
-    while (rib.scrollWidth > rib.clientWidth + 1 && guard++ < chips.length) {
+    while (rib.scrollWidth > rib.clientWidth + 1 && guard++ < chips.length && rib.querySelectorAll(':scope > button[data-i]').length > 1) {
       const lastVisible = rib.querySelector(':scope > button[data-i]:last-of-type') || [...rib.querySelectorAll(':scope > button[data-i]')].pop();
       if (!lastVisible) break;
       groups.appendChild(lastVisible);

@@ -23,12 +23,12 @@
   function originalUrl(m){ return m?.sourceUrl || m?.url || ''; }
   function ytMediaHTML(url, extra=''){
     let id=ytId(url), fallback=V12_FALLBACK(url||'VIDEO');
-    if(!id) return `<div class="ytThumbWrap"><img src="${fallback}" alt="YouTube preview"><span class="ytLoadState fail">유효한 YouTube URL을 입력하세요</span>${extra}</div>`;
+    if(!id) return `<div class="ytThumbWrap"><img src="${fallback}" alt="YouTube preview"><span class="ytLoadState fail">${window.LT41_I18N?.t('board.enterValidYoutubeUrl') ?? ''}</span>${extra}</div>`;
     const api=window.LTThumbFallback;
     const moment={url};
     const candidates=api?.thumbnailCandidates(moment)||[ytHQ(url)];
     const attrs=api?.thumbFallbackAttrs(moment,{candidates,mode:'cover'})||'';
-    return `<div class="ytThumbWrap"><img src="${esc(candidates[0])}"${attrs} alt="" referrerpolicy="no-referrer"><span class="ytLoadState">YouTube 미리보기</span><span class="ytSourceBadge">YOUTUBE</span>${extra}</div>`;
+    return `<div class="ytThumbWrap"><img src="${esc(candidates[0])}"${attrs} alt="" referrerpolicy="no-referrer"><span class="ytLoadState">${window.LT41_I18N?.t('board.youtubePreview') ?? ''}</span><span class="ytSourceBadge">YOUTUBE</span>${extra}</div>`;
   }
   window.__LT58YT={id:ytId,max:ytMax,hq:ytHQ,embed:ytEmbed,mediaHTML:ytMediaHTML,isYtMoment,originalUrl};
   const board=(window.LT58Board=window.LT58Board||{});
@@ -68,7 +68,7 @@
   // #627: 꼬리표 저장은 iframe을 다시 그리지 않는 길(boardSync)이라 답으로 카드 사본의 keywords만 바꾼다.
   addEventListener('lt41-tags-changed',e=>{const d=e.detail||{};const idx=moments.findIndex(x=>x.id===d.momentId);const m=idx>=0?moments[idx]:null;if(m&&Array.isArray(d.keywords)&&(m.keywords||[]).join('\u0000')!==d.keywords.join('\u0000')){moments[idx]={...m,keywords:[...d.keywords]};renderCards()}});
   // #1378: 공용 썸네일·대체 그림은 유지하며 재생 클릭은 크게 보기로 이동합니다.
-  const labelBoardYoutube=()=>$('#cardLayer').querySelectorAll('.card .lt-media [data-lt-play]').forEach(b=>b.setAttribute('aria-label','영상 크게 보기'));
+  const labelBoardYoutube=()=>{const l=window.LT41_I18N?.t('board.watchVideoLarge'); if(l) $('#cardLayer').querySelectorAll('.card .lt-media [data-lt-play]').forEach(b=>b.setAttribute('aria-label',l));};
   labelBoardYoutube();
   new MutationObserver(labelBoardYoutube).observe($('#cardLayer'),{childList:true,subtree:true});
   let boardYoutubePointer=null;

@@ -1364,6 +1364,11 @@ test('2380 실행: AI에게 묻기 대화와 제안 적용·취소·한도·꺼�
       } }, async ({ page, state, errors }) => {
       await openScoutForTest(page);
       assert.equal(await page.locator('#assist-box').isVisible(), true, '스위치가 켜져 있으면 입구가 보인다');
+      // #2450 B: 입구 단추는 스크롤 없이 보여야 한다 — 390·1440 모두 단추 전체가 뷰포트 안에 있다.
+      const openBox = await page.locator('#assist-open').boundingBox();
+      assert.ok(openBox && openBox.y >= 0 && openBox.y + openBox.height <= (width === 390 ? 844 : 900),
+        `AI 도우미 입구가 뷰포트 안에 있다(${width}): ${JSON.stringify(openBox)}`);
+      assert.match(await page.locator('#assist-open').textContent(), /도우미/, '입구 표기가 도우미임이 드러난다');
       const currentTree = await page.locator('#scout-tree').inputValue();
       proposalTreeId = await page.evaluate((selected) => {
         const ids = [...document.querySelectorAll('#scout-tree option')].map((o) => o.value).filter(Boolean);

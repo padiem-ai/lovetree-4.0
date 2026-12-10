@@ -43,7 +43,7 @@ function titles(value) {
 }
 
 /** #2407: YouTube 사용량은 호출부(server/youtube-data.js)의 usage()·quota()만 읽는다 — 새 계약을 만들지 않는다. */
-function youtubeUsageOf(client) {
+export function youtubeUsageOf(client) {
   if (!client || typeof client.usage !== 'function' || typeof client.quota !== 'function') return null;
   let usage;
   let quota;
