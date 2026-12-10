@@ -207,7 +207,8 @@ test('#1346 첫 화면은 손가락으로 안쪽 문서를 끝까지 스크롤�
     if(capture)await page.screenshot({path:path.join(OUT,stem+'-before.png')});
     await swipeUp(page);
     let after=await touchState(page);
-    for(let i=0;i<4&&after.actions.bottom>after.insideClient+1;i++){await swipeUp(page);after=await touchState(page);}
+    // 안내 줄이 문서 끝에 붙으면 단추만 보고 멈추면 끝에 닿기 전에 멈춘다 — 스크롤이 더 늘지 않을 때까지 민다.
+    for(let i=0;i<10;i++){const prevScroll=after.insideScroll;await swipeUp(page);after=await touchState(page);if(after.insideScroll===prevScroll)break;}
     if(capture)await page.screenshot({path:path.join(OUT,stem+'-after.png')});
     // #1314 이후 844×390은 궤도, 390 세로는 리본이다. 궤도 위상 확인은 가로 궤도에서만 하고, 리본에서는 가로로 끌어도 세로 스크롤이 없는지만 본다.
     if(member&&width===844&&height===390&&scene.type==='landscape'){
@@ -337,7 +338,9 @@ test('#1605 첫 화면 세로 새 소식은 문서 끝 내용을 가리지 않�
     let after=before;
     // 띠가 덮는 위치가 아니라 프레임 안쪽에서 실제 손가락 입력을 보낸다.
     const box=await page.locator('#view').boundingBox();
-    const bottom=Math.min(box.y+box.height-32,before.notice?before.notice.top-16:Infinity);
+    let bottom=box.y+box.height-32;
+    const centerX=box.x+box.width/2;
+    if(before.notice&&bottom>=before.notice.top&&bottom<=before.notice.bottom&&centerX>=before.notice.left&&centerX<=before.notice.right)bottom=Math.max(box.y+33,before.notice.top-16);
     for(let i=0;i<5;i++){
      await swipe(page,{x:box.x+box.width/2,y:bottom},{x:box.x+box.width/2,y:box.y+32});
      after=await landscapeState(page);

@@ -3610,7 +3610,7 @@ test('#2372 첫 트리 안내 카드 — 순간 0·2개는 보이고 3개는 보
         assert.ok(style.position !== 'absolute' && style.position !== 'fixed', tag + ': 흐름 안에 있다');
         assert.equal(style.backdropFilter, 'none', tag + ': 흐림 없음');
         // 누름 영역 44px 이상.
-        const boxes = await card.locator('button').evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+        const boxes = await card.locator('button').evaluateAll(es => es.filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
         for (const b of boxes) assert.ok(b.h >= 44 && b.w >= 44, tag + ': 누름 영역 ' + JSON.stringify(b));
         // 1440은 컴팩트: 세 줄 가로 배치, '나중에' 아래쪽 좌표가 화면 높이(900) 안.
         // 390은 그대로: 세 줄 세로 배치, 설명 줄 보임.

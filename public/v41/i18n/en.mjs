@@ -107,6 +107,9 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+  // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
+  'firstTree.smallLine': 'Add a moment to get started',
+  'firstTree.makeFirst': 'Make your first tree',
   'scout.assistOpen': 'Ask the AI assistant',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code

@@ -8,6 +8,7 @@ import {
   readSnoozedUntil, snoozeFirstTreeGuide, clearFirstTreeGuideSnooze,
 } from '../public/v41/first-tree-guide.mjs';
 import { INSTALL_HINT_TEXT, isAndroidChrome } from '../public/v41/quick-add.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 
 export const FIRST_TREE_GUIDE_ID = 'lt-first-tree-guide';
 
@@ -45,6 +46,17 @@ const STYLE = `
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-later button:hover,
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-later button:focus-visible{background:#f4e6e5}
   .lt-first-tree-guide .lt-first-tree-foot{display:block}
+  .lt-first-tree-guide .lt-first-tree-compact{display:none}
+  .lt-first-tree-guide .lt-first-tree-compact-line{flex:1 1 auto;font:500 13px/1.45 var(--ui,system-ui,sans-serif)}
+  .lt-first-tree-guide .lt-first-tree-cta{flex:0 0 auto;min-width:44px;min-height:44px;padding:7px 11px;
+    border:1px solid #c69da5;border-radius:999px;background:#483747;color:#f5f1e9;cursor:pointer;
+    font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
+  .lt-first-tree-guide .lt-first-tree-cta:hover,.lt-first-tree-guide .lt-first-tree-cta:focus-visible{
+    border-color:#fff0d6;background:#302433}
+  .lt-first-tree-guide .lt-first-tree-cta:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
+  :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-cta{background:#f4e6e5;color:#3b2832;border-color:#986476}
+  :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-cta:hover,
+  :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-cta:focus-visible{background:#fff7f0}
   /* 넓은 화면(781px 이상)에서만 컴팩트: 세 줄을 가로로 놓고(설명 줄은 숨김) 소개와 '나중에'를 한 줄에 둔다.
      1440×900 첫 화면에서 카드 전체가 화면 안에 들어오게 하기 위함이다. 390 폭은 이 규칙을 받지 않는다.
      누름 영역 44px·글자 13px·기존 토큰은 그대로다. */
@@ -57,10 +69,23 @@ const STYLE = `
     .lt-first-tree-guide .lt-first-tree-discover{margin-top:0;flex:1 1 auto}
     .lt-first-tree-guide .lt-first-tree-later{margin-top:0;flex:0 0 auto}
   }
-  /* 낮은 가로 화면과 아주 좁은 세로 화면에서는 카드를 접는다 — 이 화면들은 문서 끝에서 조작줄·숫자판이
-     손가락으로 닿아야 한다는 기존 계약(#1601·#1605)이 있고, 카드가 문서 마지막에 붙으면 그 자리를 밀어낸다.
+  /* 낮은 가로 화면과 아주 좁은 세로 화면에서는 카드 전체를 숨기지 않고 한 줄 안내로 접는다 —
+     이 화면들은 문서 끝에서 조작줄·숫자판이 손가락으로 닿아야 한다는 기존 계약(#1601·#1605)이 있고,
+     카드가 문서 마지막에 붙으면 그 자리를 밀어낸다. '첫 트리 만들기'를 누르면 기존 카드(세 입구)로 펼쳐진다.
      390 폭(390×844)·1440 폭은 이 규칙을 받지 않는다. */
-  @media(max-height:520px),(max-width:360px){.lt-first-tree-guide{display:none}}
+  @media(max-height:520px),(max-width:360px){
+    .lt-first-tree-guide{padding:8px 12px 6px;margin-top:10px}
+    .lt-first-tree-guide .lt-first-tree-title,
+    .lt-first-tree-guide .lt-first-tree-rows,
+    .lt-first-tree-guide .lt-first-tree-discover{display:none}
+    .lt-first-tree-guide .lt-first-tree-compact{display:flex;align-items:center;gap:8px}
+    .lt-first-tree-guide .lt-first-tree-foot{display:flex;justify-content:flex-end;margin-top:2px}
+    .lt-first-tree-guide.lt-first-tree-expanded{padding:14px 16px 10px}
+    .lt-first-tree-guide.lt-first-tree-expanded .lt-first-tree-title{display:block}
+    .lt-first-tree-guide.lt-first-tree-expanded .lt-first-tree-rows{display:grid}
+    .lt-first-tree-guide.lt-first-tree-expanded .lt-first-tree-discover{display:block}
+    .lt-first-tree-guide.lt-first-tree-expanded .lt-first-tree-compact{display:none}
+  }
 `;
 
 // 카드 한 장을 중심 무리(.actions) 아래에 붙인다. 이미 있으면 지우고 다시 그리지 않는다.
@@ -170,7 +195,20 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     foot.className = 'lt-first-tree-foot';
     foot.append(discover, laterWrap);
 
-    guide.append(title, rows, foot);
+    // 좁은·낮은 화면의 한 줄 안내 — '첫 트리 만들기'를 누르면 기존 카드(세 입구)로 펼쳐진다.
+    const compact = document.createElement('div');
+    compact.className = 'lt-first-tree-compact';
+    const compactLine = document.createElement('span');
+    compactLine.className = 'lt-first-tree-compact-line';
+    compactLine.textContent = t('firstTree.smallLine');
+    const cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'lt-first-tree-cta';
+    cta.textContent = t('firstTree.makeFirst');
+    cta.addEventListener('click', () => guide.classList.add('lt-first-tree-expanded'));
+    compact.append(compactLine, cta);
+
+    guide.append(title, compact, rows, foot);
     return guide;
   }
 

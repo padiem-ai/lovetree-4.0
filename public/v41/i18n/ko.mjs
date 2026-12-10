@@ -111,6 +111,9 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+  // 첫 트리 안내(v41/home-first-tree-guide.js) — 좁은·낮은 화면의 한 줄 안내
+  'firstTree.smallLine': '첫 순간을 담아 보세요',
+  'firstTree.makeFirst': '첫 트리 만들기',
   'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
