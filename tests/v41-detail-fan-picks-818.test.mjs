@@ -98,6 +98,9 @@ test('#818 추천 칸: 단추 줄 아래에 겹치지 않고 있으면 보이고
           const ext = btnOf('#mediaExternalHome');
           assert.ok(ext && ext.w === 0, width + 'px ' + theme + ': 영상 순간에서도 외부 단추는 390 단추 줄 안에 보이지 않아야 합니다(더 보기 메뉴에 있다): ' + JSON.stringify(ext));
         }
+        // #2368: 같은 노래 줄은 이 가로채기가 있어도 버그 없이 숨겨진다(실제 응답 길은 서버 시험이 본다).
+        const sameSongHidden = await frame.locator('#mediaSameSongSectionHome').evaluate(el => el.hidden === true).catch(() => false);
+        assert.equal(sameSongHidden, true, width + 'px ' + theme + ': 같은 노래 줄은 응답이 없으면 숨겨진다');
         assert.equal(info.title, '다른 팬이 많이 담은 무대');
         assert.ok(info.cards.length >= 2, width + 'px ' + theme + ': 추천 카드가 두 장이어야 한다');
         assert.ok(info.cards.some(c => /팬 2명이 담았어요/.test(c.text)), width + 'px ' + theme + ': 팬 2명 숫자가 서버 값과 같아야 한다 ' + JSON.stringify(info.cards));
@@ -108,6 +111,61 @@ test('#818 추천 칸: 단추 줄 아래에 겹치지 않고 있으면 보이고
         const hash = await page.evaluate(() => location.hash);
         console.log('CLICK_HASH w=' + width + ' theme=' + theme + ' ' + hash);
         assert.ok(hash.includes('other-moment-1'), width + 'px ' + theme + ': 누르면 방문 화면에서 그 순간이 열려야 한다 ' + hash);
+        assert.deepEqual(errors.filter(e2 => !/localStorage/.test(e2)), []);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise(r => server.close(r));
+  }
+});
+
+// #2368 1단계 화면: 같은 노래 줄 — 응답이 있으면 보이고 누르면 그 순간을 열고, 없으면 숨겨진다.
+test('#2368 같은 노래 줄: 있으면 보이고 없으면 숨겨진다', {
+  skip: !REQUIRE ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless: true});
+  try {
+    for (const [width, height, theme] of [[390, 844, 'night'], [390, 844, 'garden'], [1440, 900, 'night']]) {
+      const tree = buildTree('기준 트리', [
+        {title: FIRST_TITLE, url: V('base1111111'), keywords: ['노래:슈퍼샤이']},
+        {title: MID_TITLE, url: V('base2222222'), keywords: ['노래:슈퍼샤이']}
+      ]);
+      const {ctx, page} = await openShellState(browser, base, {kind: 'member', screen: 'home', width, height, theme, tree});
+      try {
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message.slice(0, 120)));
+        await ctx.route('**/api/public/same-song-moments*', route => route.fulfill({json: {
+          items: [
+            {shareId: 's'.repeat(24), momentId: 'same-moment-1', videoId: 'aaaa1111111', title: '같은 노래 무대 A', thumbnail: 'https://i.ytimg.com/vi/aaaa1111111/mqdefault.jpg', owner: {handle: 'fan_a'}},
+            {shareId: 't'.repeat(24), momentId: 'same-moment-2', videoId: 'bbbb2222222', title: '같은 노래 무대 B', thumbnail: 'https://i.ytimg.com/vi/bbbb2222222/mqdefault.jpg', owner: {handle: 'fan_b'}}
+          ]
+        }}));
+        await ctx.route('**/api/public/fan-picks*', route => route.fulfill({json: {items: []}}));
+        const frame = page.frameLocator('#view');
+        await frame.locator('.recent-card').waitFor({state: 'visible', timeout: 15000});
+        await frame.locator('.recent-card', {hasText: MID_TITLE}).first().locator('.recent-meta strong').click();
+        await frame.locator('#mediaViewerHome.open').waitFor({state: 'visible', timeout: 15000});
+        await page.waitForTimeout(2500);
+        const info = await frame.locator('#mediaSameSongSectionHome').evaluate(sec => {
+          const cards = [...sec.querySelectorAll('.media-pick-card')].map(c => {
+            const r = c.getBoundingClientRect();
+            return {text: (c.textContent || '').replace(/\s+/g, ' ').trim(), right: Math.round(r.right)};
+          });
+          return {hidden: sec.hidden, title: sec.querySelector('h4')?.textContent || '', cards};
+        }).catch(e => ({err: String(e).slice(0, 150)}));
+        console.log('SAMESONG w=' + width + ' theme=' + theme + ' ' + JSON.stringify(info).slice(0, 500));
+        assert.equal(info.hidden, false, width + 'px ' + theme + ': 같은 노래 줄이 보여야 한다 ' + JSON.stringify(info));
+        assert.equal(info.cards.length, 2, width + 'px ' + theme + ': 같은 노래 카드가 두 장이다');
+        for (const c of info.cards) assert.ok(c.right <= width + 1, width + 'px ' + theme + ': 카드 오른쪽 끝이 화면 안이다');
+        await frame.locator('#mediaSameSongSectionHome .media-pick-card').first().click();
+        await page.waitForTimeout(2500);
+        const hash = await page.evaluate(() => location.hash);
+        assert.ok(hash.includes('same-moment-1'), width + 'px ' + theme + ': 누르면 그 순간이 열린다 ' + hash);
         assert.deepEqual(errors.filter(e2 => !/localStorage/.test(e2)), []);
       } finally { await ctx.close(); }
     }

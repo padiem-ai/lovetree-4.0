@@ -37,6 +37,10 @@ export default {
   'panel.videoDupContinue': 'Add anyway',
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Moment view (home.js)
+  'moment.sameSongTitle': 'Other stages of the same song',
+  'moment.sameSongStage': 'Stage',
+  'moment.sameSongBy': 'Stage by @{handle}',
   // Book YouTube notice (book-youtube-availability.mjs)
   'book.youtubeUnavailable': "This video can't be played here.",
   'book.watchOnYoutube': 'Watch on YouTube',

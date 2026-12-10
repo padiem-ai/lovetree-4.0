@@ -38,6 +38,10 @@ export default {
   'panel.videoDupContinue': '그래도 넣기',
   // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 순간 보기(home.js)
+  'moment.sameSongTitle': '같은 노래 다른 무대',
+  'moment.sameSongStage': '무대',
+  'moment.sameSongBy': '{handle} 님의 무대',
   // 책 유튜브 안내(book-youtube-availability.mjs)
   'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
   'book.watchOnYoutube': 'YouTube에서 보기',
