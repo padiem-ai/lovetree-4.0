@@ -200,11 +200,10 @@ test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)
     await again.close();
     // 체크한 글만 저장한다: 같은 카드에서 트리 소개만 체크하고 저장하면 나머지 두 칸은 그대로다.
     await page.locator('button[data-feature="intro"]').click();
-    await page.locator('.lt-a2ui-textfield').nth(3).waitFor();
     const second = page.locator('.lt-assist-msg[data-kind=card]').last();
+    await second.locator('.lt-a2ui-textfield').first().waitFor();
     await second.locator('.lt-a2ui-textfield textarea').first().fill('둘째 소개');
-    await second.locator('.lt-a2ui-checkbox').nth(1).click();
-    await second.locator('.lt-a2ui-checkbox').nth(2).click();
+    await second.locator('.lt-a2ui-checkbox').nth(0).click(); // 세 칸이 이미 저장돼 있어 기본은 모두 체크 해제 — 트리 소개만 체크한다
     await second.locator('.lt-a2ui-button[data-variant=primary]').click();
     assert.match(await logText(page), /소개글 1개를 저장했어요/);
     await saved();
@@ -236,7 +235,7 @@ test('#2501 공유 한 줄: 쓰기 가능한 내 트리에서만 보이고, 고�
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), url, l + ' 링크만 복사는 그대로(주소만)');
         await page.locator('#share-line').fill('새로 쓴 한 줄');
         await page.locator('#share-line-copy').click();
-        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '새로 쓴 한 줄\n' + url, l + ' 한 줄과 함께 복사');
+        assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), '새로 쓴 한 줄\n' + url, l + ' 한 줄과 함께 복사');
         await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
         assert.equal(savedTree(record).shareLine, '새로 쓴 한 줄', l + ' 복사하면서 고친 한 줄도 저장된다');
         await page.locator('#share-line').fill('');
