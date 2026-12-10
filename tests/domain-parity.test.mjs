@@ -113,6 +113,21 @@ for (const [name, domain] of [['서버', server], ['브라우저', screen]]) {
     assert.equal(Object.keys(prefs).filter(key => key.startsWith('future-')).length, domain.MAX_UNKNOWN_PREFS);
   });
 
+  test('#2440 ' + name + ': 나라는 ISO 두 자리 소문자만 받고 미설정이면 기본값을 만들지 않는다', () => {
+    assert.equal(domain.normalizeCountry('kr'), 'kr');
+    assert.equal(domain.normalizeCountry('us'), 'us');
+    for (const invalid of ['', 'KR', 'k', 'kor', 'k1', '1k', null, undefined, 7, {}, []]) {
+      assert.equal(domain.normalizeCountry(invalid), '', String(invalid));
+    }
+    // 설정에 고르기 전에는 country 키 자체가 없다(기본값 없음).
+    assert.equal(Object.hasOwn(domain.normalizePrefs({}), 'country'), false);
+    assert.equal(domain.normalizePrefs({ country: 'jp' }).country, 'jp');
+    assert.equal(domain.normalizePrefs({ country: '일본' }).country, '');
+    assert.equal(domain.normalizePrefs({ country: 'JP' }).country, '');
+    // 되돌림 검사: 검증이 새 값으로 바뀌면 위 단정이 실패해야 한다.
+    assert.equal(domain.normalizePrefs({ country: 'th' }).country, 'th');
+  });
+
   test('#1718 ' + name + ': 첫 화면 카드·보드 판의 허용 값과 기본값을 같은 규칙으로 검사한다', () => {
     assert.deepEqual(domain.HOME_CARD_MODES, ['example', 'popular', 'mine', 'mix']);
     assert.deepEqual(domain.BOARD_THEMES, ['auto', 'night', 'paper']);

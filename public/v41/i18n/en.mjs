@@ -79,6 +79,25 @@ export default {
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
 
+  // #2440 discover region · country picker
+  'discover.world': 'Worldwide',
+  'discover.myCountry': 'My country',
+  'discover.pickCountry': 'Pick your country in Settings to browse your country.',
+  'discover.openSettings': 'Open settings',
+  'settings.country': 'My country',
+  'settings.countryDesc': 'Used only for My country browsing. Never shown on public pages.',
+  'country.none': 'Not selected',
+  'country.kr': 'South Korea',
+  'country.us': 'United States',
+  'country.jp': 'Japan',
+  'country.th': 'Thailand',
+  'country.ph': 'Philippines',
+  'country.id': 'Indonesia',
+  'country.vn': 'Vietnam',
+  'country.tw': 'Taiwan',
+  'settings.countrySaved': 'Country saved. It applies to My country browsing.',
+  'settings.countryFailed': 'Could not save your country. Please try again shortly.',
+
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
   'scout.assistOpen': 'Ask the AI assistant',
