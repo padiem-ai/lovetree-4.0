@@ -61,6 +61,14 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
       x: box.x + (box.w - (side ? width + 16 : 0)) / 2,
       y: box.y + (box.h - (side ? 0 : Math.min(172, box.h / 2))) / 2
     };
+    // 아래 판에서는 도착 원 윗부분이 위 안내 줄(알약) 아래에서 시작하게 한다 — 원 중심만으로는 글꼴·줄 수에 따라 걸친다.
+    if (!side) {
+      const heroBottom = document.querySelector('.hero p')?.getBoundingClientRect().bottom;
+      if (Number.isFinite(heroBottom)) {
+        const minY = heroBottom + 8 + flight.thumb / 2;
+        if (flight.focus.y < minY) flight.focus.y = minY;
+      }
+    }
   }
 
   function paintScene(node, index, count) {

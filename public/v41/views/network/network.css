@@ -56,6 +56,8 @@ body[data-lt-view=time] .left-rail{bottom:auto}
 .pill:hover,.pill:focus-visible{outline:none;border-color:rgba(79,70,91,.28);background:#fff;color:#26242d}
 .hero{position:absolute;left:50%;top:68px;transform:translateX(-50%);z-index:16;text-align:center;pointer-events:none;width:min(800px,calc(100vw - 52px));transition:opacity .28s ease,transform .28s ease}.hero.dim{opacity:.07;transform:translateX(-50%) translateY(-14px)}
 .eyebrow{font-size:12px;letter-spacing:.23em;color:rgba(50,45,57,.38);margin-bottom:8px}.hero h1{margin:0;font-weight:650;font-size:clamp(28px,3.25vw,48px);letter-spacing:-.055em;line-height:1.07;color:#2b2831}.hero p{margin:9px auto 0;max-width:680px;font-size:12px;line-height:1.66;color:rgba(50,45,57,.72)}
+/* 안내 글자는 확대해도 지도 선이 글자 뒤를 지나가지 않게 판 바탕(알약)을 항상 깐다 — 좁은 화면만 깔던 것을 넓은 화면까지 넓힌다. */
+.hero p{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--lt-map-bg-top)}
 /* #951 ⑥: 왼쪽 레일은 범례 하나만 남는다(탐색 판은 아래 단추 줄로) — 범례가 숨으면 레일 폭도 0이 되어 지도가 왼쪽을 더 쓴다. */
 .left-rail{position:absolute;left:18px;top:114px;bottom:20px;z-index:26;width:max-content;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}.legend{pointer-events:auto;border:1px solid rgba(76,68,86,.11);border-radius:20px;background:rgba(255,255,255,.96);padding:13px;box-shadow:0 14px 40px rgba(69,56,76,.06)}.legend{width:222px}
 .legend h3{font-size:13px;letter-spacing:.14em;color:rgba(47,43,52,.42);margin:0 0 9px}.legend-row{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12px;color:rgba(47,43,52,.64)}.legend-row[hidden]{display:none}/* flex가 hidden 기본 none을 덮어 이름 없는 점이 남는 것을 막는다 */.swatch{width:7px;height:7px;border-radius:50%}/* 묶음 색 점(이전 인라인 background를 클래스로 — 행 번호(data-g)로 켠다) */
@@ -139,8 +141,8 @@ html[data-v41-screen=network] .top-actions .view-switch .pill{padding:0 5px;font
     머리 아래 끝(--lt-picker-top)을 따른다(도구 줄이 한 줄이든 두 줄이든 겹침 0). */
  html[data-v41-screen=network] .lt-moment-picker{top:var(--lt-picker-top,118px)}
  /* #517 후속: 390 동심원에서 안내 문구가 지도 링 위에 투명 배경으로 얹혀 글자 대비가 1.62~2.83:1로 떨어졌다.
-    여백을 줄이면 위의 선택 패널과 겹치므로, 안내 문구에 판 바탕을 주어 지도 위에서도 읽히게 한다(밤·정원 같은 규칙). */
- .hero p{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--lt-map-bg-top)}
+    여백을 줄이면 위의 선택 패널과 겹치므로, 안내 문구에 판 바탕을 주어 지도 위에서도 읽히게 한다(밤·정원 같은 규칙).
+    판 바탕 규칙 자체는 기본 규칙으로 옮겨 넓은 화면에서도 같은 모양이다. */
  .detail{left:6px;right:6px;top:auto;bottom:6px;width:auto;max-height:67svh;border-radius:23px 23px 17px 17px;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom));transform:translateY(calc(100% + 40px))}.detail.open{transform:translateY(0);z-index:35}.detail h2{font-size:21px}.path-actions{grid-template-columns:1fr}.action{min-height:48px}
   /* #638: 390 - the control ribbon overlapped the shell's 'new news / send feedback' links row; raise it above.
      묶음 단추 이름을 줄여도 한 줄에 다 담지 못하므로(첫 순간 보기·−·＋·묶음 4개·전체 보기) 두 줄로 쌓는다 — 잘림 0.

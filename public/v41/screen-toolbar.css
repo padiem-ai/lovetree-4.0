@@ -136,6 +136,8 @@ html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch>button{
 }
 html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch{flex:0 0 auto;width:auto;flex-wrap:nowrap}
 html[data-v41-screen=network] .lt-screen-toolbar .view-switch{box-sizing:border-box;display:flex;flex:0 0 200px;width:200px;min-width:200px}
+/* ⋯ 메뉴(세로 줄)에서는 flex-basis 200px가 높이 200px가 되어 묶음이 큰 원으로 보인다 — 메뉴 안에서는 줄 너비로 일반 묶음 모양을 쓴다. */
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch{flex:0 0 auto;width:100%;min-width:0}
 html[data-v41-screen=network] .lt-screen-toolbar .view-switch .pill{flex:1 1 0;min-width:0;padding:0 5px;text-align:center}
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>button.headbtn{height:36px;min-height:36px}
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #fitBtn{height:36px;min-height:36px}

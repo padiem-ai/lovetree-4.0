@@ -451,6 +451,9 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 #quick-saved img{width:56px;height:34px;object-fit:cover;border-radius:6px;flex:0 0 auto}
 #quick-saved span{min-width:0;overflow-wrap:anywhere}
 #quick-saved button{min-height:44px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.1);color:var(--lt-gold);white-space:nowrap}
+/* 정원에서는 --lt-pearl이 어두운 잉크라 어두운 띠 바탕 위에서 글자가 묻힌다 — 토스트(#toast)와 같은 규칙으로 종이색 글자를 쓴다. */
+html[data-lt-theme=garden] #quick-saved{color:var(--lt-paper)}
+html[data-lt-theme=garden] #quick-saved button{color:var(--lt-paper)}
 @media(max-width:780px){#quick-saved{flex-wrap:wrap;justify-content:center;width:calc(100% - 24px)}}
 /* 이슈 327 2부: 모아둔 순간 표시·정리 창. 계산은 inbox-model.mjs, 여기는 자리만 잡는다. */
 #cleanup-panel fieldset{border:0;border-top:1px solid var(--line);margin:22px 0 0;padding:18px 0 0}

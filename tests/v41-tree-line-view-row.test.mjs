@@ -468,3 +468,49 @@ test('#1249 지도 390: 하단 한 줄, 묶음 선택 가능, 전체 맞춤은 �
     }
   }finally{await browser.close();await new Promise(r=>server.close(r));}
 });
+
+// 지도 안내 줄 바탕·⋯ 메뉴 묶음 모양: 확대해도 선이 안내 글자 뒤를 지나가지 않게 알약 바탕을 깔고(밤·정원·넓은 화면),
+// ⋯ 메뉴 안의 보기 묶음은 큰 원이 아니라 일반 묶음 단추 모양이어야 한다.
+test('지도 안내 알약 바탕과 ⋯ 메뉴 보기 묶음 모양(1440·390 × 밤·정원)', { skip, timeout: 180000 }, async () => {
+  const tree={id:'t1',title:'시험용',moments:[1,2,3].map(i=>({id:'m'+i,title:'시험 순간 '+i,type:'memo',date:'2026-0'+i+'-01',note:'가짜 기록',first:i===1})),edges:[{from:'m1',to:'m2',kind:'parent'},{from:'m2',to:'m3',kind:'parent'}]};
+  const host=`<html><body style="margin:0" data-member="in" data-record-source="server"><script>window.LT41=${JSON.stringify({source:'server',writable:true,owned:true,momentId:'m1',prefs:{},tree,trees:[tree]})};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
+  const server=await serve({'/map-hero-host.html':host}),base='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({headless:true});
+  try{
+    for(const theme of ['night','garden']) for(const width of [1440,390]){
+      const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844}});
+      try{
+        await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+        await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue();});
+        const page=await ctx.newPage();
+        await page.goto(base+'/map-hero-host.html',{waitUntil:'load',timeout:20000});
+        const frame=page.frames().find(f=>f!==page.mainFrame());
+        await frame.waitForFunction(()=>window.__lt?.dots?.()?.length>0);
+        await frame.evaluate(()=>document.fonts.ready);
+        const label=theme+'/'+width;
+        const hero=await frame.evaluate(()=>{
+          const p=document.querySelector('.hero p'),cs=getComputedStyle(p);
+          const nums=s=>(s.match(/[\d.]+/g)||[]).map(Number);
+          const fg=nums(cs.color),bg=nums(cs.backgroundColor);
+          const lum=c=>c.map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
+          const a=fg[3]??1,eff=fg.slice(0,3).map((v,i)=>Math.round(a*v+(1-a)*bg[i]));
+          const [hi,lo]=[lum(eff),lum(bg.slice(0,3))].sort((x,y)=>y-x);
+          return {bg:cs.backgroundColor,bgAlpha:bg[3]??1,contrast:(hi+0.05)/(lo+0.05),text:p.textContent};
+        });
+        assert.equal(hero.bgAlpha,1,label+' 안내 알약 바탕이 불투명하다 ('+hero.bg+')');
+        assert.ok(hero.contrast>=4.5,label+' 안내 글자 대비 4.5:1 이상 ('+hero.contrast.toFixed(2)+':1)');
+        if(width===390){
+          await frame.locator('.lt-toolbar-more').click();
+          await frame.locator('.lt-toolbar-menu .view-switch').waitFor({state:'visible',timeout:5000});
+          const sw=await frame.evaluate(()=>{
+            const el=document.querySelector('.lt-toolbar-menu .view-switch'),r=el.getBoundingClientRect();
+            const btns=[...el.querySelectorAll('button')].map(b=>{const br=b.getBoundingClientRect();return {w:br.width,h:br.height}});
+            return {w:r.width,h:r.height,ratio:r.width/Math.max(1,r.height),btns};
+          });
+          assert.ok(sw.h<=48&&sw.ratio>=2.5,label+' ⋯ 메뉴 보기 묶음이 큰 원이 아니다 ('+sw.w.toFixed(0)+'×'+sw.h.toFixed(0)+')');
+          assert.ok(sw.btns.every(b=>b.h>=36&&b.w>=44),label+' 메뉴 묶음 단추 크기가 줄지 않았다 '+JSON.stringify(sw.btns));
+        }
+      }finally{await ctx.close();}
+    }
+  }finally{await browser.close();await new Promise(r=>server.close(r));}
+});

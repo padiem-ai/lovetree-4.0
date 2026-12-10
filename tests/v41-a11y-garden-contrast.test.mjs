@@ -289,3 +289,23 @@ test('#1982 고치기 전 색 짝은 기준 미달이었다(수정 근거)', () 
   assert.ok(rgbContrast(fixed('#98505e'), fixed('#5f404f')) < 4.5, '정원 갈림길 아이콘 #98505e on #5f404f 는 미달이어야 한다');
   assert.ok(rgbContrast(fixed('#5e7053'), fixed('#d8dad1')) < 4.5, '정원 안내 줄 #5e7053 on #d8dad1 는 미달이어야 한다');
 });
+
+// 홈 390 정원 '확인한 내용으로 담았어요' 띠(#quick-saved): 어두운 띠 바탕은 테마와 같고 글자만 바뀐다.
+// 정원에서 --lt-pearl은 어두운 잉크라 그대로 쓰면 1.7:1로 묻힌다 — 토스트(#toast)와 같은 규칙으로 --lt-paper를 쓴다.
+test('담았어요 띠(#quick-saved)는 밤·정원 모두 어두운 바탕에서 4.5:1을 넘는다', () => {
+  const barRule = shellCss.match(/html\[data-lt-theme=garden\] #quick-saved\{[^}]*\}/)[0];
+  const btnRule = shellCss.match(/html\[data-lt-theme=garden\] #quick-saved button\{[^}]*\}/)[0];
+  assert.ok(barRule.includes('var(--lt-paper)'), '정원 띠 글자는 --lt-paper를 쓴다: ' + barRule);
+  assert.ok(btnRule.includes('var(--lt-paper)'), '정원 띠 단추 글자는 --lt-paper를 쓴다: ' + btnRule);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(barRule + btnRule), false, '새 hex 색을 쓰지 않는다');
+  for (const theme of ['night', 'garden']) {
+    const stage = tokenColor('--lt-stage', theme);
+    const barBg = over({ r: 7, g: 7, b: 12, a: 0.94 }, stage);
+    const fg = theme === 'garden' ? tokenColor('--lt-paper', theme) : tokenColor('--lt-pearl', theme);
+    const ratio = rgbContrast(fg, barBg);
+    assert.ok(ratio >= 4.5, theme + ' 담았어요 띠 글자 = ' + ratio.toFixed(2) + ':1');
+  }
+  // 고치기 전: 정원 --lt-pearl(어두운 잉크)을 그대로 쓰면 같은 바탕에서 미달이었다(수정 근거).
+  const oldBar = over({ r: 7, g: 7, b: 12, a: 0.94 }, tokenColor('--lt-stage', 'garden'));
+  assert.ok(rgbContrast(tokenColor('--lt-pearl', 'garden'), oldBar) < 4.5, '정원 --lt-pearl 그대로는 미달이어야 한다');
+});
