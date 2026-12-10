@@ -461,8 +461,8 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
    묶음 단추는 다른 화면 단추와 같은 알약 바탕을 갖는다. 색·모서리는 토큰만 쓴다. */
 html[data-v41-screen=network] :is(.legend,.mobile-ribbon){border-radius:var(--lt-r-panel)}
 html[data-lt-theme=garden][data-v41-screen=network] :is(.legend,.mobile-ribbon){border-color:var(--lt-gold-line);background:var(--lt-glass-strong);box-shadow:var(--lt-garden-shadow)}
-html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=night]) .mobile-ribbon button[data-i]{border:1px solid var(--lt-line);background:var(--lt-paper);color:var(--lt-ink)}
-html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=night]) .mobile-ribbon button[data-i].active{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
+html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=night]) .mobile-ribbon button[data-i]{background:var(--lt-paper);box-shadow:inset 0 0 0 1px var(--lt-line);color:var(--lt-ink)}
+html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=night]) .mobile-ribbon button[data-i].active{background:var(--lt-primary);box-shadow:none;color:var(--lt-primary-ink)}
 /* 아래 묶음 단추에 범례와 같은 묶음 색 점을 달아 두 카드가 같은 말을 한다(이어진 길 보기만 — 묶음·시간 보기는 묶는 기준이 다르다)(휴대폰 폭은 단추 폭이 늘지 않게 점을 뺀다). */
 @media(min-width:641px){
   html[data-v41-screen=network] body[data-lt-view=network] .mobile-ribbon button[data-i]{display:inline-flex;align-items:center;gap:8px}

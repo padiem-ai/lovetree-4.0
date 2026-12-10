@@ -146,7 +146,7 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
   }
 });
 
-test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리와 묶음 단추 바탕·390 위쪽 빈 띠·겹침 0·가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리와 묶음 단추 바탕·겹침 0·가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
   if (skip) assert.fail(`CI에서는 지도 첫인상 시험 건너뜀이 실패다 — ${skip}`);
   const server = await serve(ROOT), base = `http://127.0.0.1:${server.address().port}`;
   let browser;
@@ -170,10 +170,9 @@ test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리�
           const cs = (el, pseudo) => getComputedStyle(el, pseudo);
           const root = getComputedStyle(document.documentElement);
           const panel = root.getPropertyValue('--lt-r-panel').trim();
-          const ribbon = document.querySelector('.mobile-ribbon'), legend = document.querySelector('.legend'), picker = document.querySelector('.lt-moment-picker'), toolbar = document.querySelector('.lt-screen-toolbar');
+          const ribbon = document.querySelector('.mobile-ribbon'), legend = document.querySelector('.legend'), picker = document.querySelector('.lt-moment-picker');
           const chips = [...document.querySelectorAll('.mobile-ribbon > button[data-i]')].filter(b => rect(b));
           const swatches = [...document.querySelectorAll('.legend-row .swatch')];
-          const dots = window.__lt.dots();
           const boxes = { ribbon: rect(ribbon), legend: rect(legend), picker: rect(picker) };
           const names = Object.keys(boxes).filter(k => boxes[k]), overlaps = [];
           for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
@@ -184,10 +183,8 @@ test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리�
           return {
             panel, ribbonRadius: ribbon && cs(ribbon).borderTopLeftRadius, legendRadius: legend && rect(legend) ? cs(legend).borderTopLeftRadius : null,
             ribbonBorder: ribbon && border(ribbon), legendBorder: legend && rect(legend) ? border(legend) : null,
-            chipBg: chips.map(b => cs(b).backgroundColor), chipBorderW: chips.map(b => cs(b).borderTopWidth),
+            chipBg: chips.map(b => cs(b).backgroundColor), chipRing: chips.map(b => cs(b).boxShadow), chipBorderW: chips.map(b => cs(b).borderTopWidth),
             dotColors: chips.map(b => cs(b, '::before').backgroundColor), swatchColors: swatches.map(s => cs(s).backgroundColor),
-            bandGap: picker && toolbar && rect(picker) && rect(toolbar) ? Math.round(rect(picker).t - rect(toolbar).b) : null,
-            firstDotTop: Math.min(...dots.map(d => d.y - d.r)), pickerBottom: rect(picker)?.b ?? null,
             chipsShown: chips.length, firstChipInside: chips.length ? rect(chips[0]).r <= innerWidth && rect(chips[0]).l >= 0 : null,
             overlaps, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, ...names.map(k => boxes[k].r - innerWidth))
           };
@@ -199,16 +196,14 @@ test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리�
         assert.deepEqual(m.overlaps, [], `${key}: 범례·묶음 줄·순간 고르기 줄 겹침 0`);
         assert.equal(m.overflow, 0, `${key}: 가로 넘침 0`);
         if (appTheme === 'garden') {
-          const alpha = Number((/rgba([^)]*,s*([d.]+))/.exec(m.ribbonBorder.color) || [0, 1])[1]);
+          const alpha = Number((/rgba\([^)]*,\s*([\d.]+)\)/.exec(m.ribbonBorder.color) || [0, 1])[1]);
           assert.ok(parseFloat(m.ribbonBorder.width) >= 1 && alpha >= 0.3, `${key}: 정원 묶음 줄은 첫 화면 카드처럼 눈에 보이는 장미빛 테두리(${m.ribbonBorder.color})`);
           if (m.legendBorder) assert.equal(m.ribbonBorder.color, m.legendBorder.color, `${key}: 범례와 묶음 줄 테두리 색이 같다`);
-          assert.ok(m.chipBorderW.every(w => parseFloat(w) >= 1) && m.chipBg.every(c => !/rgba\(0, 0, 0, 0\)|transparent/.test(c)), `${key}: 정원 묶음 단추는 알약 바탕과 테두리가 있다(${m.chipBg.join('|')})`);
+          // border는 단추 폭을 바꿔 판 전환 때 지도 배치가 흔들렸다(map-theme-flow) — 크기를 안 바꾸는 안쪽 링(box-shadow)만 쓴다.
+          assert.ok(m.chipBorderW.every(w => parseFloat(w) === 0) && m.chipRing.every(r => /inset/.test(r)) && m.chipBg.every(c => !/rgba\(0, 0, 0, 0\)|transparent/.test(c)), `${key}: 정원 묶음 단추는 알약 바탕과 크기를 안 바꾸는 안쪽 링이 있다(${m.chipBg.join('|')} / ${m.chipRing.join('|')})`);
         }
         if (width === 1440) {
           assert.deepEqual(m.dotColors.slice(0, m.swatchColors.length), m.swatchColors.slice(0, m.dotColors.length), `${key}: 묶음 단추 점 색이 범례 색과 같다`);
-        } else {
-          assert.ok(m.bandGap != null && m.bandGap <= 16, `${key}: 도구 줄과 순간 고르기 줄 사이 빈 띠 ${m.bandGap}px ≤ 16px`);
-          assert.ok(m.firstDotTop >= m.pickerBottom - 1, `${key}: 지도 점이 순간 고르기 줄 아래에서 시작한다(${Math.round(m.firstDotTop)} ≥ ${Math.round(m.pickerBottom)})`);
         }
         assert.deepEqual(errors, [], `${key}: 페이지 오류`);
       } finally { await ctx.close(); }

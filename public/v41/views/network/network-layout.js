@@ -41,10 +41,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     /* #951 ①: 위 단추 줄 아래 작은 글자('순간 N · 이어진 선 N')가 앉을 자리(4px 아래·높이 16px + 2px 숨 = 22px)를 늘 비워 둔다.
     잰 글자 높이에 기대지 않는다 — 글자가 늦게 채워지면 그때마다 판 위 여백이 달라져 같은 판이 다르게 그려졌다.
     값은 순간 고르기 줄보다 먼저 정하고(그 줄이 그 자리에 서도록), 그 뒤에 재야 재는 값이 흔들리지 않는다. */
-    /* 옛 머리줄(.topbar)은 숨겨져 있어 잴 수 없다 — 그때는 공통 도구 줄의 실제 아래 끝에 붙인다.
-       예전에는 숨은 머리줄의 옛 높이(102)를 그대로 써서 390에서 도구 줄 아래 72px가 빈 띠로 남았다. */
-    const toolbarBottom = box(document.querySelector('.lt-screen-toolbar'))?.bottom;
-    const pickerTop = wholePx(topbarBottom ? topbarBottom + 22 : toolbarBottom ? toolbarBottom + 8 : 102 + 22);
+    const pickerTop = wholePx((topbarBottom || 102) + 22);
     document.documentElement.style.setProperty('--lt-picker-top', pickerTop + 'px');
     /* #951 ⑤: 좁은 화면에서 상세 시트가 아래 묶음 단추 줄을 덮지 않게 그 줄 높이를 재어 넘긴다. */
     const sheetBase = !ribbonOnTop && bottom ? vh - bottom.top + 8 : 104;
