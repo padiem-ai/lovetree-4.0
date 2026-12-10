@@ -8,6 +8,7 @@ import { validateMomentInput as browserValidate, quickAdd as browserQuickAdd } f
 import * as server from '../src/moment-range.js';
 import * as browser from '../public/v41/domain.mjs';
 import {CAPTURE_DEFAULT_SECONDS, capturedRange, endForDuration, endTextForDuration, loopBoundaryReached, createSegmentCapture} from '../public/v41/segment-capture.mjs';
+import { fakeDocument, fakeFind, fakeText } from './helpers/fake-dom.mjs';
 
 const BASE = { title: '기억할 순간', date: '2026-11-17', url: '' };
 const START_ERROR = '시작 시간은 01:30 또는 01:02:30 형식으로 적어 주세요.';
@@ -226,7 +227,8 @@ test('#1316 쉬운 추가는 주소의 시작 초를 일반 추가와 같은 해
   assert.equal(normal.moments.at(-1).startSeconds, 95, '일반 추가는 명시한 시작 초를 지킨다');
 });
 
-// #1316: 장면 후보 줄 — 누르면 시작 칸과 재생 위치가 그 초로 가고, 실패는 안내만 남긴다.
+// #1316: 장면 후보 줄(다른 팬들이 담은 장면·영상 챕터) — 누르면 시작 칸과 재생 위치가 그 초로 가고,
+// 실패·빈 결과·경로 없음은 안내 없이 줄만 숨긴다(담기 흐름은 그대로).
 function sceneHarness(fetchImpl) {
   const makeEl = (extra = {}) => {
     const listeners = new Map();
@@ -236,9 +238,6 @@ function sceneHarness(fetchImpl) {
       setAttribute() {},
       querySelectorAll() { return []; },
       querySelector() { return null; },
-      replaceChildren() { this.children = []; },
-      appendChild(child) { this.children.push(child); },
-      fire(type) { for (const fn of listeners.get(type) || []) fn({}); },
       ...extra
     };
   };
@@ -246,67 +245,61 @@ function sceneHarness(fetchImpl) {
   const durations = ['5', '10', '15', 'none'].map((value) => makeEl({ dataset: { segmentDuration: value } }));
   const block = makeEl();
   block.querySelectorAll = () => durations;
-  const titleEl = makeEl();
-  const scenesHost = makeEl({ hidden: true });
-  scenesHost.querySelector = (selector) => (selector === '.segment-scenes-title' ? titleEl : null);
-  const sceneList = makeEl();
-  const scenesStatus = makeEl({ hidden: true });
+  const sceneDoc = fakeDocument();
+  const scenesHost = sceneDoc.createElement('div');
+  scenesHost.hidden = true;
   const byId = {
     'segment-capture': block, 'segment-loop': loop, 'segment-status': status, 'segment-capture-start': capture,
-    'segment-scenes': scenesHost, 'segment-scene-list': sceneList, 'segment-scenes-status': scenesStatus
+    'segment-scenes': scenesHost
   };
-  const scope = {
-    querySelector: (selector) => byId[selector.slice(1)] || null,
-    ownerDocument: { createElement: (tag) => makeEl({ tagName: tag }) }
-  };
+  const scope = { querySelector: (selector) => byId[selector.slice(1)] || null, ownerDocument: sceneDoc };
   let time = 0, plays = 0;
   const seeks = [];
   const player = { getCurrentTime: () => time, seekTo: (seconds) => { seeks.push(seconds); time = seconds; }, playVideo: () => { plays += 1; } };
   const controller = createSegmentCapture({ player, form: { elements: { startSeconds: start, endSeconds: end } }, scope, videoId: 'abcdefghijk', fetchImpl });
-  return { controller, start, titleEl, scenesHost, sceneList, scenesStatus, seeks, plays: () => plays };
+  const buttons = () => fakeFind(scenesHost, (node) => node.tagName === 'BUTTON');
+  return { controller, start, end, scenesHost, buttons, seeks, plays: () => plays };
 }
 
-test('#1316 장면 후보를 누르면 시작 칸과 재생 위치가 그 초로 간다', async () => {
+test('#1316 장면 후보를 누르면 시작 칸과 재생 위치가 그 초로 가고 끝 칸은 그대로다', async () => {
   const fetchImpl = async (url) => {
     assert.equal(url, '/api/youtube/scene-candidates?v=abcdefghijk');
-    return { ok: true, async json() { return { candidates: [{ startSeconds: 133, title: '핵심 장면' }, { startSeconds: 600, title: '' }] }; } };
+    return { ok: true, async json() { return { fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: [{ startSeconds: 0, title: '도입' }, { startSeconds: 600, title: '후반' }] }; } };
   };
   const h = sceneHarness(fetchImpl);
-  assert.ok(h.controller, '컨트롤을 연결한다');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(h.titleEl.textContent, '이 장면 담기');
-  assert.equal(h.scenesHost.hidden, false, '후보 줄을 보인다');
-  assert.equal(h.sceneList.children.length, 2);
-  assert.equal(h.sceneList.children[0].textContent, '2:13 핵심 장면');
-  assert.equal(h.sceneList.children[1].textContent, '10:00');
-  h.sceneList.children[0].fire('click');
-  assert.equal(h.start.value, '2:13', '시작 칸에 그 초를 넣는다');
-  assert.deepEqual(h.seeks, [133], '재생 위치를 그곳으로 옮긴다');
-  assert.ok(h.plays() >= 1, '바로 미리 본다');
-  h.controller.destroy();
+  try {
+    assert.ok(h.controller, '컨트롤을 연결한다');
+    h.end.value = '2:40';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(h.scenesHost.hidden, false, '후보 줄을 보인다');
+    const text = fakeText(h.scenesHost);
+    assert.ok(text.includes('다른 팬들이 담은 장면') && text.includes('영상 챕터'), text);
+    assert.deepEqual(h.buttons().map((button) => button.textContent), ['다른 팬 3명이 2:13부터 담았어요', '0:00 도입', '10:00 후반']);
+    h.buttons()[0].click();
+    assert.equal(h.start.value, '2:13', '시작 칸에 그 초를 넣는다');
+    assert.equal(h.end.value, '2:40', '끝은 사용자가 정한다');
+    assert.deepEqual(h.seeks, [133], '재생 위치를 그곳으로 옮긴다');
+    assert.ok(h.plays() >= 1, '바로 미리 본다');
+  } finally {
+    h.controller.destroy(); // 단정이 깨져도 250ms 타이머를 남기지 않는다
+  }
 });
 
-test('#1316 장면 후보 실패 때는 안내만 보이고 후보가 없으면 조용히 숨는다', async () => {
-  const failed = sceneHarness(async () => ({ ok: false, status: 503, async json() { return {}; } }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(failed.scenesStatus.textContent, '지금은 불러올 수 없어요.');
-  assert.equal(failed.scenesStatus.hidden, false, '실패 안내를 보인다');
-  assert.equal(failed.sceneList.children.length, 0, '후보 단추는 없다');
-  assert.equal(failed.start.value, '', '담기 칸은 건드리지 않는다');
-  failed.controller.destroy();
-
-  const empty = sceneHarness(async () => ({ ok: true, async json() { return { candidates: [] }; } }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(empty.scenesHost.hidden, true, '후보가 없으면 줄을 숨긴다');
-  assert.equal(empty.scenesStatus.hidden, true, '짧은 영상은 안내 문구를 쓰지 않는다');
-  assert.equal(empty.scenesStatus.textContent, '');
-  empty.controller.destroy();
-
-  const missing = sceneHarness(async () => ({ ok: false, status: 404, async json() { return {}; } }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(missing.scenesHost.hidden, true, '서버 경로가 없으면 후보 줄을 숨긴다');
-  assert.equal(missing.scenesStatus.hidden, true, '서버 경로가 없으면 안내 문구를 쓰지 않는다');
-  assert.equal(missing.scenesStatus.textContent, '');
-  assert.equal(missing.sceneList.children.length, 0);
-  missing.controller.destroy();
+test('#1316 장면 후보 실패·빈 결과·경로 없음은 안내 없이 줄만 숨긴다', async () => {
+  for (const [name, answer] of [
+    ['실패', { ok: false, status: 503, async json() { return {}; } }],
+    ['빈 결과', { ok: true, async json() { return { fanScenes: [], chapters: [] }; } }],
+    ['경로 없음', { ok: false, status: 404, async json() { return {}; } }]
+  ]) {
+    const h = sceneHarness(async () => answer);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(h.scenesHost.hidden, true, name);
+      assert.equal(h.buttons().length, 0, name);
+      assert.equal(fakeText(h.scenesHost), '', name);
+      assert.equal(h.start.value, '', name + ': 담기 칸은 건드리지 않는다');
+    } finally {
+      h.controller.destroy();
+    }
+  }
 });
