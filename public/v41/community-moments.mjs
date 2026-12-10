@@ -190,11 +190,20 @@ let soundButton=null;
 
  const empty=el('p','moments-empty','아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.');
  empty.hidden=true;
+ // 이야기 끝 화면: 첫·마지막 순간 작은 그림, 이름, 본 순간 수, 다시 보기·돌아가기·담기. 안내 문장 p는 하나만 둔다(시험이 읽는다).
  const ownerEnd=el('div','moments-owner-end');ownerEnd.hidden=true;
+ const endPics=el('div','moments-end-pics');
+ const endEyebrow=el('div','moments-end-eyebrow','이야기 끝');
+ const endTitle=el('div','moments-end-title');
  const ownerEndNote=el('p');ownerEndNote.setAttribute('role','status');
+ const endCount=el('div','moments-end-count');
+ const endActions=el('div','moments-end-actions');
+ const endRestart=el('button','moments-end-restart','처음부터 다시');endRestart.type='button';
  const ownerReturn=el('button','moments-owner-return','전체로 돌아가기');ownerReturn.type='button';
+ const endTree=el('a','moments-end-tree','이 트리 담기');endTree.hidden=true;
  ownerReturn.onclick=()=>{if(followScope)changeFollowScope(false);else if(!ownerScope&&scope==='tree'){treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');}else changeOwnerScope('');};
- ownerEnd.append(ownerEndNote,ownerReturn);
+ endActions.append(endRestart,ownerReturn);
+ ownerEnd.append(endPics,endEyebrow,endTitle,ownerEndNote,endCount,endActions,endTree);
 
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(toolbar);
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(scopeChips);
@@ -658,6 +667,49 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   render();
   if(!current()&&!loading)void load();
  }
+ // 끝 화면의 작은 그림 한 칸. 그림이 끝내 안 뜨면 칸만 남긴다(깨진 그림 아이콘을 보이지 않는다).
+ function endPic(item,caption){
+  const figure=el('figure','moments-end-pic'),art=el('div','moments-end-art');
+  const img=el('img','moments-end-img');img.alt=item.title||caption;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+  const videoId=playableMomentVideoId(item);
+  setThumbnailCandidates(img,momentThumbnails(item,videoId),{video:!!videoId,vertical:item.vertical!==false,onResult:({status})=>{figure.classList.toggle('is-empty',status==='fallback');}});
+  art.append(img);figure.append(art,el('figcaption','moments-end-caption',caption));
+  return figure;
+ }
+ let endTurn=0;
+ // 세 번째 단추: 남의 트리는 '이 트리 담기'(방문 화면의 '트리째 담기'로 간다), 내 공개 트리는 '내 트리에서 열기'.
+ function paintEndTree(item){
+  const turn=++endTurn;
+  endTree.hidden=!item||!item.shareId;
+  if(endTree.hidden)return;
+  endTree.textContent='이 트리 담기';
+  endTree.href=visitEntryRoute(item.shareId);
+  endTree.onclick=null;
+  if(!isMember())return;
+  void myPublicShares(globalThis.window,api||undefined).then(trees=>{
+   if(turn!==endTurn||ownerEnd.hidden||![...trees.values()].includes(String(item.shareId)))return;
+   endTree.textContent='내 트리에서 열기';
+   endTree.onclick=event=>{
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    if(onOpenOwnMoment?.(item))event.preventDefault();
+   };
+  },()=>{});
+ }
+ function paintEnd(){
+  const count=items.length,tree=!ownerScope&&!followScope&&scope==='tree';
+  endPics.replaceChildren(...(count>1?[endPic(items[0],'첫 순간'),endPic(items[count-1],'마지막 순간')]:count?[endPic(items[0],'하나뿐인 순간')]:[]));
+  endPics.hidden=!count;
+  endTitle.textContent=followScope?'팔로우한 사람들':ownerScope?'@'+ownerScope:(treeTitle||items[0]?.treeTitle||'');
+  endTitle.hidden=!endTitle.textContent;
+  endCount.textContent=count?'본 순간 '+count+'개':'';endCount.hidden=!count;
+  endRestart.hidden=!count;
+  paintEndTree(tree&&count?items[0]:null);
+ }
+ endRestart.onclick=()=>{
+  if(!items.length)return;
+  ownerFinished=false;ownerEnd.hidden=true;nextAfterLoad=null;index=0;
+  render();
+ };
  function render(){
   if(!panelActive)return;
   stillTimer.stop();
@@ -674,6 +726,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     : (!ownerScope&&scope==='tree'
       ? (items.length?'이 트리의 순간을 모두 봤어요.':'이 트리의 볼 수 있는 순간이 없어요.')
       : (items.length?'이 사람의 순간을 모두 봤어요.':'이 사람의 볼 수 있는 순간이 없어요.'));
+   paintEnd();
    ownerEnd.hidden=false;
    if(focusWasInStage)ownerReturn.focus();
    return;
