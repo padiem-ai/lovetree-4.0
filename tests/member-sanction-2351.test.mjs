@@ -226,3 +226,264 @@ test('#2351 제재: 표가 없으면 제재 없음으로 읽는다(42P01 안전)
   assert.equal(await currentSanctionOf(stub, { productId: PRODUCT, subjectId: 'alice', at: CLOCK0 }), null);
   await assertCanWrite(stub, { productId: PRODUCT, subjectId: 'alice', at: CLOCK0 });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #2351 3단계 보완: 겹친 제재·쓰기 막기 한 곳(로그인 경계)·자동 해제 경계·보기 전용 키·이의 신청·내 소식 끝 줄.
+import { createCommunityHandler } from '../server/community-service.js';
+import { sanctionWriteRoute, sanctionNewsEvents, ADMIN_READ_KEY_HEADER } from '../server/member-sanctions.js';
+import { ACCOUNT_PRESERVED_TABLES } from '../server/db/account-postgres.js';
+
+const DAY = 86400000;
+const httpRequest = (method, path, body = undefined, headers = {}) => ({
+  method, path, query: new URLSearchParams(),
+  headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+  body: body === undefined ? '' : JSON.stringify(body)
+});
+function guardFor(d, subjectId) {
+  return createDeletedAccountGuard({
+    authenticate: async () => ({ productId: PRODUCT, subjectId }),
+    account: d.accountService, productId: PRODUCT, sanctions: d.communityRepo, now
+  });
+}
+const blockedAt = async (guard, request) => {
+  try { await guard(request); return null; } catch (error) { return error; }
+};
+
+test('#2351 보완: 겹친 제재 — 살아 있는 제재보다 가벼운 단계는 409, 같은 단계는 기간을 바꾸고, 풀면 다시 걸 수 있다', async () => {
+  const d = await setup();
+  const weaker = error => error instanceof ApiError && error.status === 409 && error.code === 'sanction_weaker_than_current';
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend_permanent', reason: '반복 위반' });
+  await assert.rejects(() => d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'warn' }), weaker, '영구 정지 뒤 경고가 정지를 풀면 안 된다');
+  await assert.rejects(() => d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend' }), weaker);
+  assert.equal((await currentSanctionOf(d.communityRepo, { productId: PRODUCT, subjectId: 'alice', at: now() })).kind, 'suspend_permanent');
+  // 더 무거운 단계는 바로 덮는다
+  const forced = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'force_withdraw', reason: '심각' });
+  assert.equal(forced.kind, 'force_withdraw');
+  // 같은 단계는 새 기간으로 바꾼다(줄이기 포함)
+  const first = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend' });
+  const shorter = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', days: 3 });
+  assert.notEqual(shorter.endsAt, first.endsAt);
+  assert.equal(shorter.endsAt, new Date(CLOCK0 + 3 * DAY).toISOString());
+  await assert.rejects(() => d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'restrict_write' }), weaker);
+  await d.community.liftSanction(adminPrincipal, 'bob', { reason: '낮추기' });
+  const lowered = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'restrict_write' });
+  assert.equal(lowered.kind, 'restrict_write');
+  // 기간이 끝난 제재는 살아 있지 않으므로 가벼운 단계도 걸린다
+  clockMs += 8 * DAY;
+  const warned = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'warn' });
+  assert.equal(warned.kind, 'warn');
+});
+
+test('#2351 보완: 쓰기 막기는 로그인 경계 한 곳에서 — 막는 경로만 403, 읽기·끄기·신고·내 기록 저장은 통과', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'restrict_write', reason: '스팸 댓글' });
+  const guard = guardFor(d, 'alice');
+  const blocked = [
+    httpRequest('POST', '/api/shares', { treeId: 't' }),
+    httpRequest('PUT', '/api/shares/' + 'a'.repeat(24) + '/discovery'),
+    httpRequest('PUT', '/api/trees/t1/visibility', { visibility: 'public' }),
+    httpRequest('PUT', '/api/trees/t1/discover', { discover: true }),
+    httpRequest('POST', '/api/visits/' + 'b'.repeat(24) + '/moments/m1/save', {}),
+    httpRequest('POST', '/api/visits/' + 'b'.repeat(24) + '/tree/save', {}),
+    httpRequest('POST', '/api/community/shares/' + 'b'.repeat(24) + '/comments', { body: '댓글' }),
+    httpRequest('POST', '/api/community/shares/' + 'b'.repeat(24) + '/moments/m1/comments', { body: '댓글' }),
+    httpRequest('PATCH', '/api/community/comments/c1', { body: '고침' }),
+    httpRequest('PUT', '/api/community/shares/' + 'b'.repeat(24) + '/reaction', { kind: 'heart' }),
+    httpRequest('PUT', '/api/community/shares/' + 'b'.repeat(24) + '/moments/m1/reaction', { kind: 'heart' }),
+    httpRequest('PUT', '/api/community/shares/' + 'b'.repeat(24) + '/favorite'),
+    httpRequest('PUT', '/api/community/stages/stage1/vote')
+  ];
+  for (const request of blocked) {
+    const error = await blockedAt(guard, request);
+    assert.ok(isRestricted(error), request.method + ' ' + request.path + ' 는 막힌다');
+    assert.equal(error.details.sanctionKind, 'restrict_write');
+    assert.equal(error.details.endsAt, new Date(CLOCK0 + 7 * DAY).toISOString(), '화면이 언제까지인지 안내할 끝 시각을 싣는다');
+    assert.ok(!('reason' in error.details), '사유·처리자는 오류에 싣지 않는다');
+  }
+  const allowed = [
+    httpRequest('GET', '/api/community/shares'),
+    httpRequest('GET', '/api/workspace'),
+    httpRequest('PUT', '/api/workspace', { state: {} }),
+    httpRequest('DELETE', '/api/community/shares/' + 'b'.repeat(24) + '/favorite'),
+    httpRequest('DELETE', '/api/shares/' + 'a'.repeat(24) + '/discovery'),
+    httpRequest('DELETE', '/api/community/comments/c1'),
+    httpRequest('PUT', '/api/trees/t1/visibility', { visibility: 'private' }),
+    httpRequest('PUT', '/api/trees/t1/discover', { discover: false }),
+    httpRequest('POST', '/api/community/shares/' + 'b'.repeat(24) + '/report', { reason: '신고' }),
+    httpRequest('PUT', '/api/community/follows/someone'),
+    httpRequest('GET', '/api/community/me/sanction'),
+    httpRequest('POST', '/api/community/me/sanction/appeal', { body: '억울해요' })
+  ];
+  for (const request of allowed) {
+    const error = await blockedAt(guard, request);
+    assert.equal(error, null, request.method + ' ' + request.path + ' 는 통과한다');
+  }
+  // 경고는 아무것도 막지 않는다
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'warn', reason: '주의' });
+  assert.equal(await blockedAt(guardFor(d, 'bob'), blocked[6]), null);
+  // 정지도 같은 표로 막는다
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend' });
+  assert.ok(isRestricted(await blockedAt(guardFor(d, 'bob'), blocked[0])));
+  assert.equal(sanctionWriteRoute(httpRequest('PUT', '/api/trees/t1/visibility', '{깨진')), null, '깨진 본문은 막는 판정에 걸리지 않는다(서비스가 400으로 거절)');
+});
+
+test('#2351 보완: 자동 해제 시각 경계 — 끝 시각 1ms 전까지 막고 끝 시각에는 풀린다(경계·서비스·공개 거름이 같은 판정)', async () => {
+  const d = await setup();
+  const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'restrict_write' });
+  const end = Date.parse(applied.endsAt);
+  const guard = guardFor(d, 'alice');
+  const write = httpRequest('POST', '/api/community/shares/' + 'b'.repeat(24) + '/comments', { body: '댓글' });
+  clockMs = end - 1;
+  assert.ok(isRestricted(await blockedAt(guard, write)), '끝 1ms 전은 아직 제한');
+  await assert.rejects(() => d.community.comment('alice', d.bobShare.shareId, '댓글', key()), isRestricted);
+  clockMs = end;
+  assert.equal(await blockedAt(guard, write), null, '끝 시각에는 풀린다');
+  assert.ok((await d.community.comment('alice', d.bobShare.shareId, '풀렸어요', key())).id);
+  // 정지의 공개 거름도 같은 경계
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', days: 1 });
+  const suspendEnd = clockMs + DAY;
+  clockMs = suspendEnd - 1;
+  assert.ok(!(await d.community.discover({ viewerSubjectId: null })).items.some(item => item.shareId === d.bobShare.shareId));
+  clockMs = suspendEnd;
+  assert.ok((await d.community.discover({ viewerSubjectId: null })).items.some(item => item.shareId === d.bobShare.shareId));
+});
+
+test('#2351 보완: 보기 전용 관리자 키는 제재·이의 신청 관리자 경로에서 늘 403(관리자 세션과 함께 와도)', async () => {
+  const d = await setup();
+  const handler = createCommunityHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId: 'admin' }), service: d.community, productId: PRODUCT });
+  const viewKey = { [ADMIN_READ_KEY_HEADER]: 'view-only-key' };
+  const routes = [
+    httpRequest('POST', '/api/community/admin/members/alice/sanctions', { kind: 'warn' }, viewKey),
+    httpRequest('POST', '/api/community/admin/members/alice/sanctions/lift', {}, viewKey),
+    httpRequest('GET', '/api/community/admin/members/alice/sanctions', undefined, viewKey),
+    httpRequest('GET', '/api/community/admin/sanctions', undefined, viewKey),
+    httpRequest('POST', '/api/community/admin/sanction-appeals/1/decide', { accept: true }, viewKey)
+  ];
+  for (const request of routes) {
+    const response = await handler(request);
+    assert.equal(response.status, 403, request.method + ' ' + request.path);
+    assert.equal(response.body.error.code, 'admin_read_only_key');
+  }
+  assert.equal((await d.communityRepo.listSanctions({ productId: PRODUCT, subjectId: 'alice' })).length, 0, '키로는 아무 제재도 남지 않는다');
+  // 키 없이 관리자 세션이면 그대로 된다
+  const ok = await handler(httpRequest('POST', '/api/community/admin/members/alice/sanctions', { kind: 'warn' }));
+  assert.equal(ok.status, 201);
+  // 관리자가 아니면 403 admin_forbidden
+  const member = createCommunityHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId: 'bob' }), service: d.community, productId: PRODUCT });
+  assert.equal((await member(httpRequest('GET', '/api/community/admin/sanctions'))).body.error.code, 'admin_forbidden');
+});
+
+test('#2351 보완: 이의 신청 — 한 번만, 관리자 목록에 오고, 거절은 사유 필수·받아들이면 제재가 풀리고 내 소식에 결과가 남는다', async () => {
+  const d = await setup();
+  const handler = subjectId => createCommunityHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId }), service: d.community, productId: PRODUCT });
+  assert.deepEqual(await d.community.mySanction('alice'), { sanction: null });
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '이의' }), error => error.status === 404);
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  const mine = (await handler('alice')(httpRequest('GET', '/api/community/me/sanction'))).body.sanction;
+  assert.equal(mine.kind, 'suspend');
+  assert.equal(mine.reason, '운영 정책 위반');
+  assert.equal(mine.canAppeal, true);
+  assert.ok(!('createdBy' in mine) && !('emailHash' in mine), '처리자·이메일 해시는 본인에게도 내리지 않는다');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '   ' }), error => error.status === 400 && error.code === 'appeal_body_invalid');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: 'x'.repeat(1001) }), error => error.code === 'appeal_body_invalid');
+  const sent = await handler('alice')(httpRequest('POST', '/api/community/me/sanction/appeal', { body: '오해가 있었어요', sanctionId: mine.id }));
+  assert.equal(sent.status, 201);
+  assert.equal(sent.body.appeal.status, 'open');
+  const again = await handler('alice')(httpRequest('POST', '/api/community/me/sanction/appeal', { body: '한 번 더' }));
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'appeal_exists');
+  assert.equal((await d.community.mySanction('alice')).sanction.appeal.status, 'open');
+  // 관리자 목록
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  assert.equal(overview.current.length, 1);
+  assert.equal(overview.current[0].subjectId, 'alice');
+  assert.equal(overview.current[0].openAppealId, sent.body.appeal.id);
+  assert.equal(overview.appeals[0].body, '오해가 있었어요');
+  assert.equal(overview.appeals[0].sanctionKind, 'suspend');
+  await assert.rejects(() => d.community.sanctionOverview(principal('bob')), error => error.code === 'admin_forbidden');
+  await assert.rejects(() => d.community.decideAppeal(principal('bob'), sent.body.appeal.id, { accept: true }), error => error.code === 'admin_forbidden');
+  // 거절: 사유 필수, 제재는 그대로, 결과가 내 소식에
+  await assert.rejects(() => d.community.decideAppeal(adminPrincipal, sent.body.appeal.id, { accept: false }), error => error.code === 'appeal_reason_required');
+  clockMs += 1000;
+  const rejected = await d.community.decideAppeal(adminPrincipal, sent.body.appeal.id, { accept: false, reason: '신고가 여러 건 확인됨' });
+  assert.equal(rejected.appeal.status, 'rejected');
+  assert.equal(rejected.lifted, false);
+  await assert.rejects(() => d.community.decideAppeal(adminPrincipal, sent.body.appeal.id, { accept: true }), error => error.status === 409 && error.code === 'appeal_decided');
+  await assert.rejects(() => d.community.comment('alice', d.bobShare.shareId, '댓글', key()), isRestricted);
+  const audits = d.communityRepo.auditRows().filter(row => row.targetId === 'alice' && row.action === 'appeal_rejected');
+  assert.equal(audits.length, 1, '거절도 처리 기록(누가·언제·왜)에 남는다');
+  assert.equal(audits[0].reason, '신고가 여러 건 확인됨');
+  const news = await d.myNews.list('alice');
+  const result = news.lines.find(line => line.sanction?.phase === 'appeal');
+  assert.equal(result.sanction.kind, 'rejected');
+  assert.equal(result.sanction.reason, '신고가 여러 건 확인됨');
+  // 새 제재(같은 단계 다시)에는 다시 이의 신청을 낼 수 있고, 받아들이면 풀린다
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', days: 10, reason: '기간 조정' });
+  const second = await d.community.appealSanction('alice', { body: '다시 봐 주세요' });
+  clockMs += 1000;
+  const accepted = await d.community.decideAppeal(adminPrincipal, second.appeal.id, { accept: true, reason: '확인 결과 오해' });
+  assert.equal(accepted.lifted, true);
+  assert.equal(await d.community.mySanction('alice').then(value => value.sanction), null);
+  assert.ok((await d.community.comment('alice', d.bobShare.shareId, '돌아왔어요', key())).id);
+  assert.equal((await d.community.sanctionOverview(adminPrincipal)).current.length, 0);
+  const lines = (await d.myNews.list('alice')).lines.filter(line => line.kind === 'sanction');
+  assert.ok(lines.some(line => line.sanction.phase === 'appeal' && line.sanction.kind === 'accepted'));
+  assert.ok(lines.some(line => line.sanction.phase === 'lift'));
+});
+
+test('#2351 보완: 내 소식 — 기간이 끝나면 끝 줄이 그 시각에 생기고 안 읽은 수에 든다(풀기로 먼저 끝난 행에는 없다)', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'restrict_write', reason: '스팸 댓글' });
+  const start = await d.myNews.list('alice');
+  const startLine = start.lines.find(line => line.kind === 'sanction');
+  assert.equal(startLine.sanction.phase, 'start');
+  assert.equal(startLine.sanction.kind, 'restrict_write');
+  assert.equal(startLine.sanction.reason, '스팸 댓글');
+  assert.equal(startLine.sanction.endsAt, new Date(CLOCK0 + 7 * DAY).toISOString());
+  assert.equal((await d.myNews.unread('alice')).unreadCount, 0, '목록을 열었으니 읽음');
+  clockMs = CLOCK0 + 7 * DAY - 1;
+  assert.ok(!(await d.myNews.list('alice')).lines.some(line => line.sanction?.phase === 'end'), '끝나기 전에는 끝 줄이 없다');
+  clockMs = CLOCK0 + 8 * DAY;
+  assert.equal((await d.myNews.unread('alice')).unreadCount, 1, '끝 줄이 안 읽은 수에 든다');
+  const ended = (await d.myNews.list('alice')).lines.find(line => line.sanction?.phase === 'end');
+  assert.equal(ended.lastAt, new Date(CLOCK0 + 7 * DAY).toISOString());
+  assert.match(ended.lastBody, /쓰기 제한 기간이 끝났어요/);
+  // 풀기로 먼저 끝난 제재는 끝 줄 대신 풀림 줄만
+  const events = sanctionNewsEvents([
+    { id: 1, kind: 'suspend', endsAt: new Date(CLOCK0 + 30 * DAY).toISOString(), createdAt: new Date(CLOCK0).toISOString() },
+    { id: 2, kind: 'lift', endsAt: null, createdAt: new Date(CLOCK0 + DAY).toISOString() }
+  ], [], CLOCK0 + 40 * DAY);
+  assert.deepEqual(events.map(event => event.phase), ['start', 'lift']);
+});
+
+test('#2351 보완: 강제 탈퇴 — 내 제재·이의 신청 두 길만 열리고, 90일 뒤 자료를 지워도 제재·이의·신고 기록과 이메일 차단은 남는다', async () => {
+  const d = await setup();
+  await d.accountRepo.upsertEmail({ productId: PRODUCT, subjectId: 'alice', email: 'alice@example.test' });
+  await d.community.comment('alice', d.bobShare.shareId, '남긴 댓글', key());
+  await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'rep-2351-fw', shareId: d.share.shareId, subjectId: 'bob', reason: '신고', clientKey: 'rep-key-fw01' });
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'force_withdraw', reason: '심각한 위반' });
+  const guard = guardFor(d, 'alice');
+  assert.equal((await blockedAt(guard, httpRequest('GET', '/api/workspace'))).code, 'account_suspended');
+  assert.equal(await blockedAt(guard, httpRequest('GET', '/api/community/me/sanction')), null);
+  assert.equal(await blockedAt(guard, httpRequest('POST', '/api/community/me/sanction/appeal', { body: '다시 봐 주세요' })), null);
+  await d.community.appealSanction('alice', { body: '다시 봐 주세요' });
+  // 공개 트리·댓글은 즉시 빠진다
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404);
+  assert.ok(!(await d.community.commentsPage(d.bobShare.shareId, null)).comments.some(row => row.body === '남긴 댓글'));
+  // 90일 정리(일반 탈퇴와 같은 삭제 길)
+  clockMs += 91 * DAY;
+  await d.accountService.forceDeleteSubject({ subjectId: 'alice' });
+  assert.equal(await d.accountRepo.emailFor({ productId: PRODUCT, subjectId: 'alice' }), null, '계정 자료는 지워진다');
+  assert.equal((await d.communityRepo.listSanctions({ productId: PRODUCT, subjectId: 'alice' }))[0].kind, 'force_withdraw', '제재 기록은 남는다');
+  assert.equal((await d.communityRepo.listAppeals({ productId: PRODUCT, subjectId: 'alice' })).length, 1, '이의 신청도 남는다');
+  assert.ok((await d.communityRepo.listReports({ productId: PRODUCT, limit: 10 })).some(row => row.id === 'rep-2351-fw'), '신고 기록은 남는다');
+  assert.ok(ACCOUNT_PRESERVED_TABLES.includes('lovetree_community_sanction_appeals'), '탈퇴 정리가 이의 표를 지우지 않는다');
+  const blockedJoin = await d.emailStore({ method: 'POST', path: '/internal/account/email', headers: { authorization: 'Bearer good-token' }, body: JSON.stringify({ email: 'alice@example.test' }) });
+  assert.equal(blockedJoin.status, 403, '같은 이메일 재가입은 막힌다');
+  assert.equal((await d.community.memberSanctions(adminPrincipal, 'alice')).emailBlocked, true);
+  // 관리자가 풀면 다시 가입할 수 있다
+  await d.community.liftSanction(adminPrincipal, 'alice', { reason: '재가입 허용' });
+  assert.equal((await d.community.memberSanctions(adminPrincipal, 'alice')).emailBlocked, false);
+  const rejoin = await d.emailStore({ method: 'POST', path: '/internal/account/email', headers: { authorization: 'Bearer good-token' }, body: JSON.stringify({ email: 'alice@example.test' }) });
+  assert.equal(rejoin.status, 200);
+});

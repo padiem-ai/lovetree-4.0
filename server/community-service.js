@@ -13,7 +13,7 @@ import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
-import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,assertCanWrite,effectiveSanction,emailHashOf} from './member-sanctions.js';
+import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
@@ -1084,6 +1084,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
    if(typeof communityRepo.applySanction!=='function')throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
    const atMs=now();
+   // #2351 3단계 보완: 겹친 제재 — 살아 있는 제재보다 가벼운 단계는 409(먼저 풀고 다시 건다). 같은 단계는 새 기간으로 바꾼다.
+   if(typeof communityRepo.listSanctions==='function'){
+    const history=await communityRepo.listSanctions({productId,subjectId});
+    assertNotWeaker(effectiveSanction(history[0]||null,atMs),kind);
+   }
    const effectiveDays=overrideDays??SANCTION_DEFAULT_DAYS[kind];
    const endsAt=effectiveDays?new Date(atMs+effectiveDays*86400000).toISOString():null;
    let email=null,emailHash=null;
@@ -1129,6 +1134,78 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    let emailBlocked=false;
    if(forced?.emailHash&&accountService?.isSanctionedEmailByHash)emailBlocked=await accountService.isSanctionedEmailByHash({emailHash:forced.emailHash})===true;
    return {current,history,emailBlocked};
+  },
+  // #2351 3단계 보완: 회원 본인의 지금 제재(본인 것만, 요청 인자로 다른 회원을 고르지 못한다). 화면 안내가 이 값으로 그린다.
+  // 처리자·이메일 해시는 내보내지 않는다. 경고도 살아 있는 동안 돌려준다(화면은 경고를 막는 안내로 쓰지 않는다).
+  async mySanction(subjectId){
+   if(typeof communityRepo.listSanctions!=='function')return {sanction:null};
+   const history=await communityRepo.listSanctions({productId,subjectId});
+   const active=effectiveSanction(history[0]||null,now());
+   if(!active)return {sanction:null};
+   const appeal=typeof communityRepo.appealForSanction==='function'?await communityRepo.appealForSanction({productId,sanctionId:active.id}):null;
+   return {sanction:{
+    id:active.id,kind:active.kind,reason:active.reason||null,startsAt:active.createdAt,endsAt:active.endsAt||null,
+    // 강제 탈퇴는 90일 보관 뒤 지운다(sanctionMember·정리 작업과 같은 90일) — 화면이 지워지는 날을 알린다.
+    retainedUntil:active.kind==='force_withdraw'?new Date(Date.parse(active.createdAt)+90*86400000).toISOString():null,
+    appeal:appeal?{status:appeal.status,createdAt:appeal.createdAt,decidedAt:appeal.decidedAt||null,decisionReason:appeal.decisionReason||null}:null,
+    canAppeal:!appeal&&typeof communityRepo.createAppeal==='function'
+   }};
+  },
+  // 이의 신청 — 지금 살아 있는 제재 하나에 한 번만(표의 유일 조건이 같은 일을 한 번 더 지킨다).
+  async appealSanction(subjectId,{body,sanctionId}={}){
+   const text=typeof body==='string'?body.trim():'';
+   if(!text||text.length>APPEAL_BODY_MAX)throw new ApiError(400,'appeal_body_invalid','이의 신청 내용은 1~1000자로 적어 주세요.');
+   if(typeof communityRepo.createAppeal!=='function'||typeof communityRepo.listSanctions!=='function')throw new ApiError(503,'moderation_unavailable','이의 신청을 받을 수 없어요.');
+   await rate(subjectId,'sanction-appeal',5);
+   const history=await communityRepo.listSanctions({productId,subjectId});
+   const active=effectiveSanction(history[0]||null,now());
+   if(!active)throw new ApiError(404,'sanction_not_found','이의 신청할 제재가 없어요.');
+   if(sanctionId!==undefined&&sanctionId!==null&&Number(sanctionId)!==active.id)throw new ApiError(409,'sanction_changed','제재가 바뀌었어요. 다시 열어 주세요.');
+   const row=await communityRepo.createAppeal({productId,subjectId,sanctionId:active.id,body:text,at:new Date(now()).toISOString()});
+   if(!row)throw new ApiError(409,'appeal_exists','이 제재에는 이미 이의 신청을 보냈어요.');
+   return {appeal:{id:row.id,status:row.status,createdAt:row.createdAt}};
+  },
+  // 운영센터 '제재' 탭 — 지금 살아 있는 제재(경고·해제 제외)와 이의 신청 목록. 관리자만.
+  async sanctionOverview(principal){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof communityRepo.listActiveSanctions!=='function')return {current:[],appeals:[]};
+   const at=new Date(now()).toISOString();
+   const [current,appeals]=await Promise.all([
+    communityRepo.listActiveSanctions({productId,at,limit:200}),
+    typeof communityRepo.listAppeals==='function'?communityRepo.listAppeals({productId,limit:200}):[]
+   ]);
+   const subjectIds=[...new Set([...current,...appeals].map(row=>row.subjectId))];
+   let handles=new Map();
+   if(subjectIds.length&&typeof handleRepo?.handlesFor==='function'){try{handles=await handleRepo.handlesFor({productId,subjectIds});}catch{handles=new Map();}}
+   const handleOf=id=>handles.get(id)?.handle||'';
+   const openBySanction=new Map(appeals.filter(row=>row.status==='open').map(row=>[row.sanctionId,row.id]));
+   return {
+    current:current.map(row=>({id:row.id,subjectId:row.subjectId,handle:handleOf(row.subjectId),kind:row.kind,reason:row.reason||null,endsAt:row.endsAt||null,createdAt:row.createdAt,createdBy:row.createdBy,openAppealId:openBySanction.get(row.id)||null})),
+    appeals:appeals.map(row=>({id:row.id,subjectId:row.subjectId,handle:handleOf(row.subjectId),sanctionId:row.sanctionId,sanctionKind:row.sanctionKind||null,body:row.body,status:row.status,createdAt:row.createdAt,decidedAt:row.decidedAt||null,decidedBy:row.decidedBy||null,decisionReason:row.decisionReason||null}))
+   };
+  },
+  // 이의 신청 처리 — 받아들이면 그 제재를 기존 풀기 한 벌로 풀고, 거절하면 사유를 남긴다(사유 필수). 결정은 한 번뿐.
+  async decideAppeal(principal,appealId,{accept,reason}={}){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   if(typeof accept!=='boolean')throw new ApiError(400,'appeal_decision_invalid','받아들일지 거절할지 골라 주세요.');
+   const note=typeof reason==='string'?reason.trim():'';
+   if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   if(!accept&&!note)throw new ApiError(400,'appeal_reason_required','거절 사유를 적어 주세요.');
+   if(typeof communityRepo.getAppeal!=='function'||typeof communityRepo.decideAppeal!=='function')throw new ApiError(503,'moderation_unavailable','이의 신청 기능을 사용할 수 없어요.');
+   const id=Number(appealId);
+   const appeal=Number.isSafeInteger(id)&&id>0?await communityRepo.getAppeal({productId,appealId:id}):null;
+   if(!appeal)throw new ApiError(404,'appeal_not_found','이의 신청을 찾을 수 없어요.');
+   if(appeal.status!=='open')throw new ApiError(409,'appeal_decided','이미 처리한 이의 신청이에요.');
+   let lifted=false;
+   if(accept){
+    // 먼저 풀고 나서 결정을 남긴다 — 결정 저장이 실패해도 다시 누르면 풀기는 빈 동작이고 결정만 남는다.
+    const history=await communityRepo.listSanctions({productId,subjectId:appeal.subjectId});
+    const active=effectiveSanction(history[0]||null,now());
+    if(active&&active.id===appeal.sanctionId)lifted=(await service.liftSanction(principal,appeal.subjectId,{reason:note})).lifted===true;
+   }
+   const row=await communityRepo.decideAppeal({productId,appealId:id,status:accept?'accepted':'rejected',reason:note||null,actorSubjectId:principal.subjectId,at:new Date(now()).toISOString()});
+   if(!row)throw new ApiError(409,'appeal_decided','이미 처리한 이의 신청이에요.');
+   return {appeal:{id:row.id,status:row.status,decidedAt:row.decidedAt,decisionReason:row.decisionReason||null},lifted};
   }
  };
  // #1443 1단계 개인 페이지. 공개·소개·숨김·양쪽 차단·시험 계정 판단은 둘러보기 주인 목록(#1873)을 그대로 쓴다.
@@ -1326,6 +1403,14 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(directShare&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideTreeDirect(who,directShare[1],body)},headers:NO_STORE};}
   const directComment=path.match(/^\/api\/community\/admin\/comments\/([A-Za-z0-9_-]{1,80})\/visibility$/);
   if(directComment&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideCommentDirect(who,directComment[1],body)},headers:NO_STORE};}
+  // #2351 3단계 보완: 보기 전용 관리자 키(#2508 사용량 읽기 키)는 커뮤니티 관리자 경로를 하나도 열지 않는다 — 늘 403.
+  if(path.startsWith('/api/community/admin/')&&request?.headers?.[ADMIN_READ_KEY_HEADER])throw new ApiError(403,'admin_read_only_key','보기 전용 키로는 이 관리자 기능을 쓸 수 없어요.');
+  if(path==='/api/community/admin/sanctions'&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.sanctionOverview(who)},headers:NO_STORE};}
+  const appealDecide=path.match(/^\/api\/community\/admin\/sanction-appeals\/([0-9]{1,18})\/decide$/);
+  if(appealDecide&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:await service.decideAppeal(who,appealDecide[1],body),headers:NO_STORE};}
+  // 회원 본인의 제재·이의 신청(로그인 필수, 본인 것만).
+  if(path==='/api/community/me/sanction'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.mySanction(who.subjectId),headers:NO_STORE};}
+  if(path==='/api/community/me/sanction/appeal'&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:await service.appealSanction(who.subjectId,body),headers:NO_STORE};}
   const memberSanctionLift=path.match(/^\/api\/community\/admin\/members\/([A-Za-z0-9_-]{1,128})\/sanctions\/lift$/);
   if(memberSanctionLift&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{sanction:await service.liftSanction(who,memberSanctionLift[1],body)},headers:NO_STORE};}
   const memberSanction=path.match(/^\/api\/community\/admin\/members\/([A-Za-z0-9_-]{1,128})\/sanctions$/);

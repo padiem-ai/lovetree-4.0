@@ -22,7 +22,7 @@ const hiddenNewsEvent = (hideAi, event) => {
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],aiReactionPrefs=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -237,6 +237,42 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const row={id:sanctions.length?Math.max(...sanctions.map(value=>value.id))+1:1,productId,subjectId,kind,reason:reason||null,endsAt:endsAt||null,emailHash:emailHash||null,createdBy:actorSubjectId,createdAt:at||now()};
    sanctions.push(row);
    audits.push({productId,targetType:'member',targetId:subjectId,action,actorSubjectId,reason:reason||null});
+   return copy(row);
+  },
+  // #2351 3단계 보완: 살아 있는 제재 목록·이의 신청 — PostgreSQL 저장소와 같은 모양.
+  async listActiveSanctions({productId,at=null,limit=200}){
+   const atMs=Date.parse(at||now());
+   const latest=new Map();
+   for(const row of sanctions)if(row.productId===productId)latest.set(row.subjectId,row);
+   return [...latest.values()].filter(row=>row.kind!=='lift'&&row.kind!=='warn'&&(!row.endsAt||Date.parse(row.endsAt)>atMs))
+    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id).slice(0,limit).map(copy);
+  },
+  async appealForSanction({productId,sanctionId}){
+   const row=appeals.find(item=>item.productId===productId&&item.sanctionId===sanctionId);
+   return row?copy(row):null;
+  },
+  async createAppeal({productId,subjectId,sanctionId,body,at=null}){
+   if(appeals.some(item=>item.productId===productId&&item.sanctionId===sanctionId))return null;
+   const row={id:appeals.length?Math.max(...appeals.map(item=>item.id))+1:1,productId,subjectId,sanctionId,body,status:'open',decisionReason:null,decidedBy:null,decidedAt:null,createdAt:at||now()};
+   appeals.push(row);
+   return copy(row);
+  },
+  async getAppeal({productId,appealId}){
+   const row=appeals.find(item=>item.productId===productId&&item.id===Number(appealId));
+   return row?copy(row):null;
+  },
+  async listAppeals({productId,subjectId=null,limit=200}){
+   const kindOf=id=>sanctions.find(row=>row.productId===productId&&row.id===id)?.kind||null;
+   return appeals.filter(item=>item.productId===productId&&(!subjectId||item.subjectId===subjectId))
+    .sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id)
+    .slice(0,limit).map(item=>({...copy(item),sanctionKind:kindOf(item.sanctionId)}));
+  },
+  async decideAppeal({productId,appealId,status,reason=null,actorSubjectId,at=null}){
+   const action=status==='accepted'?'appeal_accepted':status==='rejected'?'appeal_rejected':null;
+   const row=appeals.find(item=>item.productId===productId&&item.id===Number(appealId));
+   if(!action||!row||row.status!=='open')return null;
+   Object.assign(row,{status,decisionReason:reason||null,decidedBy:actorSubjectId,decidedAt:at||now()});
+   audits.push({productId,targetType:'member',targetId:row.subjectId,action,actorSubjectId,reason:reason||null});
    return copy(row);
   },
   auditRows(){return audits.map(copy);},

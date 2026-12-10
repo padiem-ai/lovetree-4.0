@@ -1,5 +1,6 @@
 import {refreshUnauthorized, memberRefreshAllowed, guardVisitWrite} from './api.mjs';
 import {loginPromptText} from './shell/login-prompt.mjs';
+import {noticeIfWriteRestricted} from './write-restricted.mjs';
 
 export function publicOwnerHandle(owner){
   const handle=typeof owner?.handle==='string'?owner.handle.trim().toLowerCase():'';
@@ -16,7 +17,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
       requireLogin();
       return {ok:false,status:0,code:'login_required',message:loginPromptText()};
     }
-   try{const request=()=>fetchImpl(path,{...init,credentials:'same-origin',headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{}),...(init.headers||{})}});let response=await request();if(response.status===401)response=await refreshUnauthorized({fetchImpl,request,response,canRefresh:memberRefreshAllowed});const body=await response.json().catch(()=>({}));if(!response.ok)return {ok:false,status:response.status,code:body?.error?.code||'request_failed',message:body?.error?.message||''};return {ok:true,status:response.status,...body};}catch(error){return {ok:false,status:0,code:error?.name==='AbortError'?'timeout':'offline',message:''};}}
+   try{const request=()=>fetchImpl(path,{...init,credentials:'same-origin',headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{}),...(init.headers||{})}});let response=await request();if(response.status===401)response=await refreshUnauthorized({fetchImpl,request,response,canRefresh:memberRefreshAllowed});const body=await response.json().catch(()=>({}));if(!response.ok){noticeIfWriteRestricted(body?.error?.code,{path});return {ok:false,status:response.status,code:body?.error?.code||'request_failed',message:body?.error?.message||''};}return {ok:true,status:response.status,...body};}catch(error){return {ok:false,status:0,code:error?.name==='AbortError'?'timeout':'offline',message:''};}}
  const key=prefix=>prefix+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
  const stagePath=id=>'/api/community/stages/'+encodeURIComponent(id);
  const commentPath=(id,scope)=>{

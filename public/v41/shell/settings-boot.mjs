@@ -153,7 +153,15 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  const loadLists=loadOnce(()=>import('../record-settings-lists.mjs'));
  warmOnIntent($('account-open-settings'),loadLists);
  const mountLists=loadOnce(async()=> (await loadLists()).mountRecordSettingsLists({$,notify}));
- const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onAppeal:()=>{shellDialogs.requestClose('my-news-panel');feedbackDialog.open();},onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
+ // #2351 3단계: 회원 제재 안내(쓰기 제한 창·정지 안내 화면·이의 신청 칸). 첫 신호(회원 확인·강제 탈퇴 확인·쓰기 거절)에 코드를 받는다 —
+ // 손님은 신호가 없어 요청도 없다. 받은 뒤의 신호는 안내 모듈이 직접 듣는다.
+ const loadSanctionNotice=loadOnce(async()=>(await import('../sanction-notice.mjs')).mountSanctionNotice({logout:()=>$('logout')?.click()}));
+ const SANCTION_SIGNALS=['lt41:member-synced','lt41:sanction-check','lt41:write-restricted'];
+ let sanctionStarted=false;
+ const firstSanctionSignal=event=>{if(sanctionStarted)return;sanctionStarted=true;void loadSanctionNotice().then(notice=>notice.check(event.type==='lt41:member-synced'?{}:{force:true})).catch(()=>{sanctionStarted=false;});};
+ for(const name of SANCTION_SIGNALS)window.addEventListener(name,firstSanctionSignal);
+ if(document.documentElement.dataset.ltSanctionCheck==='1')firstSanctionSignal({type:'lt41:sanction-check'});
+ const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onAppeal:()=>{shellDialogs.requestClose('my-news-panel');void loadSanctionNotice().then(notice=>notice.openAppeal()).then(opened=>{if(!opened)feedbackDialog.open();}).catch(()=>feedbackDialog.open());},onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
    if(commentsShareId)document.dispatchEvent(new CustomEvent('lt41-visit-community',{detail:{shareId:commentsShareId,treeId,momentId}}));

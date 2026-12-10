@@ -1,4 +1,5 @@
 import { maskAccountEmail } from '../public/v41/account-email-format.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 
 /**
  * 운영센터 화면의 순수 조각(#564). DOM·가져오기 없이 node 시험에서 바로 쓴다.
@@ -22,6 +23,8 @@ export const MENU_TABS = [
   {view: 'board', label: '의견', kind: 'opinion', countKey: 'opinion'},
   {view: 'board', label: '사용 일지', kind: 'journal'},
   {view: 'board', label: '신고', kind: 'report'},
+  // #2351 3단계: 회원 제재 탭(이름은 사전 — 화면 언어를 따른다).
+  {view: 'sanctions', get label() { return t('admin.sanctions.tab'); }},
   {view: 'issues', label: '고치는 일'}
 ];
 // '받음'은 운영센터에서 '새 글'로 부른다(#570 2). 서버 값 received 는 그대로고, 고객 쪽 표시는 따로 있다.
@@ -68,6 +71,7 @@ export function parseHash(hash) {
   const issueState = ['open', 'closed'].includes(params.get('status')) ? params.get('status') : '';
   if (name === 'overview') return {view: 'overview', id: null, status: '', kind: ''};
   if (name === 'customers') return {view: 'customers', id: null, status: '', kind: ''};
+  if (name === 'sanctions') return {view: 'sanctions', id: null, status: '', kind: ''};
   // 운영센터 고객 정보(261116): #customer/<subject> — 주소에는 내부 식별자가 남지만 화면 글자는 가린 id만 본다.
   if (name === 'customer' && id) return {view: 'customer', id, status: '', kind: ''};
   if (name === 'feedback' && id) return {view: 'feedback', id, status: '', kind: ''};
@@ -105,6 +109,7 @@ export function viewHash(view, id = null, filters = {}) {
   }
   if (view === 'feedback' && id != null) return '#feedback/' + encodeURIComponent(id);
   if (view === 'customers') return '#customers';
+  if (view === 'sanctions') return '#sanctions';
   if (view === 'customer' && id != null) return '#customer/' + encodeURIComponent(id);
   if (view === 'persona' && id != null) return '#persona/' + encodeURIComponent(id);
   // 2026-11-17: 없어진 탭으로 가는 주소는 더 만들지 않고 고객 글 거르기로 쓴다.
@@ -123,6 +128,7 @@ export function viewHash(view, id = null, filters = {}) {
 export function viewToTab(view) {
   if (view === 'customers' || view === 'customer') return 'customers';
   if (view === 'overview') return 'overview';
+  if (view === 'sanctions') return 'sanctions';
   return 'board'; // 고객 글·상세·페르소나와 옛 주소(일지·신고·고치는 일) 전부 고객 글 탭 소속
 }
 

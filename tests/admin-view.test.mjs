@@ -82,9 +82,13 @@ test('상단 탭 여섯을 누르면 각자의 화면·거르기로 열린다(#8
   assert.deepEqual([byLabel['사용 일지'].route.view, byLabel['사용 일지'].route.kind], ['board', 'journal']);
   assert.deepEqual([byLabel['신고'].route.view, byLabel['신고'].route.kind], ['board', 'report']);
   assert.equal(byLabel['고치는 일'].route.view, 'issues');
+  // #2351 3단계: '제재' 탭(이름은 사전)이 #sanctions로 열린다.
+  assert.equal(byLabel['제재'].route.view, 'sanctions');
+  assert.equal(byLabel['제재'].hash, '#sanctions');
   // 탭 주소가 서로 달라야 한다(전부 #board로 붙던 것이 회귀).
   const hashes = new Set(MENU_TABS.map((t) => click(t).hash));
-  assert.equal(hashes.size, 6, '6탭의 주소가 모두 달라야 한다');
+  assert.equal(hashes.size, MENU_TABS.length, '탭의 주소가 모두 달라야 한다');
+  assert.equal(MENU_TABS.length, 7);
 });
 
 test('글·페르소나 화면은 고객 글 탭이 눌려 있다', () => {
@@ -550,7 +554,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.goto(`${base}/admin.html#board`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.lt-post', { timeout: 8000 });
     const opinion = await read();
-    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', '고치는 일'], '탭 여섯(#888) — 의견 탭에 새 글 3');
+    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', '제재', '고치는 일'], '탭 일곱(#888 + #2351 제재) — 의견 탭에 새 글 3');
     assert.equal(opinion.activeTab, '의견');
     assert.deepEqual(opinion.catChips.map(c => c.label), ['전체', '고장·불편', '요청'], '갈래 칩은 의견 탭 안에');
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
@@ -710,8 +714,8 @@ test('없는 시각(null·빈 값)은 —로 보이고 1970년으로 찍히지 �
 });
 
 // 2026-11-17 운영센터 탭 셋 + 고객 글 한 줄 거르기.
-test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·고치는 일 여섯이다(#888, 2026-11-18)', () => {
-  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', '고치는 일']);
+test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·제재·고치는 일 일곱이다(#888, 2026-11-18 · #2351 3단계 제재 탭)', () => {
+  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', '제재', '고치는 일']);
   assert.deepEqual(MENU_TABS.filter(t => t.kind).map(t => t.kind), ['opinion', 'journal', 'report']);
   assert.deepEqual(MENU_TABS.find(t => t.view === 'issues').label, '고치는 일');
 });

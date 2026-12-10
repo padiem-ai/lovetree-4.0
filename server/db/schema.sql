@@ -602,11 +602,29 @@ CREATE TABLE IF NOT EXISTS lovetree_community_sanctioned_emails (
   lifted_by text,
   PRIMARY KEY (product_id, email_hash)
 );
+-- #2351 3단계 보완: 제재 이의 신청(마이그레이션 member-sanctions-appeals-261210와 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_community_sanction_appeals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  sanction_id bigint NOT NULL,
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected')),
+  decision_reason text CHECK (decision_reason IS NULL OR char_length(decision_reason) <= 500),
+  decided_by text,
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (product_id, sanction_id)
+);
+CREATE INDEX IF NOT EXISTS lovetree_community_sanction_appeals_list_idx
+  ON lovetree_community_sanction_appeals (product_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_community_sanction_appeals_subject_idx
+  ON lovetree_community_sanction_appeals (product_id, subject_id, id DESC);
 ALTER TABLE lovetree_community_moderation_audit
   DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_action_check;
 ALTER TABLE lovetree_community_moderation_audit
   ADD CONSTRAINT lovetree_community_moderation_audit_action_check
-  CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment','warn_member','restrict_write','suspend_member','suspend_permanent','force_withdraw','lift_sanction'));
+  CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment','warn_member','restrict_write','suspend_member','suspend_permanent','force_withdraw','lift_sanction','appeal_accepted','appeal_rejected'));
 ALTER TABLE lovetree_community_moderation_audit
   DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_target_type_check;
 ALTER TABLE lovetree_community_moderation_audit

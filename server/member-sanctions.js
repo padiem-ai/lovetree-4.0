@@ -7,6 +7,13 @@ export const SANCTION_KINDS = ['warn', 'restrict_write', 'suspend', 'suspend_per
 export const WRITE_BLOCKED_KINDS = new Set(['restrict_write', 'suspend', 'suspend_permanent', 'force_withdraw']);
 export const PUBLIC_HIDDEN_KINDS = new Set(['suspend', 'suspend_permanent', 'force_withdraw']);
 export const SANCTION_DEFAULT_DAYS = { warn: 0, restrict_write: 7, suspend: 30, suspend_permanent: null, force_withdraw: null };
+// 겹친 제재의 우선순위 — 무거운 순서. 한 회원에게 살아 있는 제재는 늘 하나(가장 최근 행)이고,
+// 살아 있는 제재보다 가벼운 제재는 걸지 않는다(먼저 풀고 다시 건다). 같은 단계는 새 행이 기간을 바꾼다.
+export const SANCTION_RANK = { warn: 1, restrict_write: 2, suspend: 3, suspend_permanent: 4, force_withdraw: 5 };
+// 이의 신청 글 길이 상한(표의 CHECK와 같은 값).
+export const APPEAL_BODY_MAX = 1000;
+// #2508 보기 전용 관리자 키 머리말. 이 키는 사용량 읽기만 연다 — 제재·이의 신청 관리자 경로에서는 늘 403이다.
+export const ADMIN_READ_KEY_HEADER = 'x-lovetree-usage-key';
 const KIND_LABEL = { warn: '경고', restrict_write: '쓰기 제한', suspend: '정지', suspend_permanent: '영구 정지', force_withdraw: '강제 탈퇴', lift: '제재 해제' };
 const KIND_ACTION = {
   warn: 'warn_member',
@@ -58,11 +65,85 @@ export async function assertCanWrite(communityRepo, { productId, subjectId, at }
 }
 
 // 내 소식 한 줄 문구 — 무엇이 왜, 언제까지. 사유가 없으면 사유 부분만 뺀다.
-export function sanctionNoticeText(row) {
+export function sanctionNoticeText(row, phase = 'start') {
   if (!row) return '';
   const label = KIND_LABEL[row.kind] || '제재';
+  if (phase === 'appeal') return row.kind === 'accepted' ? '이의 신청을 받아들였어요. 제재가 풀렸어요.' : `이의 신청을 받아들이지 않았어요.${row.reason ? ` 사유: ${row.reason}` : ''}`;
   if (row.kind === 'lift') return '제재가 풀렸어요.';
+  if (phase === 'end') return `${label} 기간이 끝났어요.`;
   const until = row.endsAt ? ` ${String(row.endsAt).slice(0, 10)}까지` : '';
   const reason = row.reason ? ` 사유: ${row.reason}` : '';
   return `${label} 제재를 받았어요${until}.${reason}`;
+}
+
+// 지금 살아 있는 제재보다 가벼운 단계를 걸려 하면 거절한다 — 가장 최근 행이 판정이므로, 가벼운 행이 덮으면
+// 무거운 제재가 조용히 풀리기 때문이다(예: 영구 정지 뒤 경고). 같은 단계·더 무거운 단계는 그대로 건다.
+export function assertNotWeaker(active, kind) {
+  if (!active || active.kind === 'lift') return;
+  if ((SANCTION_RANK[kind] || 0) < (SANCTION_RANK[active.kind] || 0)) {
+    throw new ApiError(409, 'sanction_weaker_than_current', '지금 걸린 제재보다 가벼운 제재는 걸 수 없어요. 먼저 풀고 다시 걸어 주세요.', { currentKind: active.kind });
+  }
+}
+
+// 쓰기 제한 이상에서 막는 요청 — 메서드·경로 표 한 벌. 로그인 확인 경계(account-guard)가 모든 API 앞에서 이 표로 판정한다.
+// 끄기·지우기(DELETE, 소개 끄기, 비공개로 돌리기)와 신고·차단·팔로우·내 비공개 기록 저장은 막지 않는다.
+const bodyFlag = (request, name) => {
+  try { return JSON.parse(typeof request?.body === 'string' ? request.body : String(request?.body || ''))?.[name]; }
+  catch { return undefined; }
+};
+export const SANCTION_WRITE_ROUTES = Object.freeze([
+  { name: 'share_create', method: 'POST', path: /^\/api\/shares$/ },
+  { name: 'share_discover_on', method: 'PUT', path: /^\/api\/shares\/[^/]+\/discovery$/ },
+  { name: 'tree_public_on', method: 'PUT', path: /^\/api\/trees\/[^/]+\/visibility$/, when: request => bodyFlag(request, 'visibility') === 'public' },
+  { name: 'tree_discover_on', method: 'PUT', path: /^\/api\/trees\/[^/]+\/discover$/, when: request => bodyFlag(request, 'discover') === true },
+  { name: 'visit_save', method: 'POST', path: /^\/api\/visits\/[^/]+\/(?:tree|moments\/[^/]+)\/save$/ },
+  { name: 'comment_write', method: 'POST', path: /^\/api\/community\/shares\/[^/]+\/(?:moments\/[^/]+\/)?comments$/ },
+  { name: 'comment_edit', method: 'PATCH', path: /^\/api\/community\/(?:shares\/[^/]+\/(?:moments\/[^/]+\/)?)?comments\/[^/]+$/ },
+  { name: 'reaction', method: 'PUT', path: /^\/api\/community\/shares\/[^/]+\/(?:moments\/[^/]+\/)?reaction$/ },
+  { name: 'favorite', method: 'PUT', path: /^\/api\/community\/shares\/[^/]+\/favorite$/ },
+  { name: 'stage_vote', method: 'PUT', path: /^\/api\/community\/stages\/[^/]+\/vote$/ }
+]);
+
+export function sanctionWriteRoute(request) {
+  const method = String(request?.method || 'GET').toUpperCase();
+  const path = String(request?.path || '');
+  return SANCTION_WRITE_ROUTES.find(route => route.method === method && route.path.test(path) && (!route.when || route.when(request))) || null;
+}
+
+// 강제 탈퇴(90일 보관 중)여도 열어 두는 본인 경로 — 내 제재 보기와 이의 신청 하나뿐이다.
+export const SANCTION_SELF_PATHS = Object.freeze(['/api/community/me/sanction', '/api/community/me/sanction/appeal']);
+export const isSanctionSelfPath = request => SANCTION_SELF_PATHS.includes(String(request?.path || ''));
+
+// 경계 판정 한 곳: 이 요청을 지금 제재가 막는가. 막으면 기존 오류 모양(403 member_write_restricted)으로 거절하고,
+// 화면이 무엇을 왜 언제까지 막는지 안내할 수 있게 종류와 끝 시각만 덧붙인다(사유·처리자는 싣지 않는다).
+export function assertRequestAllowed(sanction, request) {
+  if (!sanction || !WRITE_BLOCKED_KINDS.has(sanction.kind)) return;
+  const route = sanctionWriteRoute(request);
+  if (!route) return;
+  throw new ApiError(403, 'member_write_restricted', '활동이 제한되어 있어요.', { sanctionKind: sanction.kind, endsAt: sanction.endsAt || null, action: route.name });
+}
+
+// 내 소식 줄 재료 — 제재 행·이의 신청을 시작·끝·풀림·이의 결과 줄로 바꾼다(문구는 화면 사전이 만든다).
+// 끝 줄은 기간이 지나 저절로 풀린 행에만 생긴다: 끝나기 전에 다른 행(풀기·새 제재)이 덮었으면 끝 줄이 없다.
+export function sanctionNewsEvents(rows = [], appeals = [], atMs = Date.now()) {
+  const ordered = [...rows].sort((a, b) => Number(a.id) - Number(b.id));
+  const events = [];
+  ordered.forEach((row, index) => {
+    if (row.kind === 'lift') {
+      events.push({ id: `sanction|${row.id}`, phase: 'lift', kind: 'lift', at: row.createdAt, endsAt: null, reason: row.reason || null, sanctionId: row.id });
+      return;
+    }
+    events.push({ id: `sanction|${row.id}`, phase: 'start', kind: row.kind, at: row.createdAt, endsAt: row.endsAt || null, reason: row.reason || null, sanctionId: row.id });
+    if (!row.endsAt) return;
+    const end = Date.parse(row.endsAt);
+    if (!Number.isFinite(end) || end > atMs) return;
+    const next = ordered[index + 1];
+    if (next && Date.parse(next.createdAt) <= end) return;
+    events.push({ id: `sanction-end|${row.id}`, phase: 'end', kind: row.kind, at: new Date(end).toISOString(), endsAt: row.endsAt, reason: null, sanctionId: row.id });
+  });
+  for (const appeal of appeals) {
+    if (!appeal || appeal.status === 'open' || !appeal.decidedAt) continue;
+    events.push({ id: `appeal|${appeal.id}`, phase: 'appeal', kind: appeal.status, at: appeal.decidedAt, endsAt: null, reason: appeal.decisionReason || null, sanctionId: appeal.sanctionId });
+  }
+  return events;
 }

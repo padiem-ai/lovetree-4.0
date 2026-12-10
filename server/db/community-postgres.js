@@ -14,6 +14,9 @@ const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
+// #2351 3단계 보완: 이의 신청 행. 제재 종류는 목록에서만 함께 읽는다(sanction_kind).
+const appealRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,sanctionId:Number(value.sanction_id),sanctionKind:value.sanction_kind||null,body:value.body,status:value.status,decisionReason:value.decision_reason||null,decidedBy:value.decided_by||null,decidedAt:iso(value.decided_at),createdAt:iso(value.created_at)});
+const missingTable=error=>!!error&&(error.code==='42P01'||error.code==='42703');
 const moderationAuditRow=value=>value&&({id:Number(value.id),productId:value.product_id,reportId:value.report_id||null,targetType:value.target_type,targetId:value.target_id,action:value.action,actorSubjectId:value.actor_subject_id,reason:value.reason||null,changedAt:iso(value.changed_at)});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
@@ -775,6 +778,76 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      [productId,subjectId,action,actorSubjectId,reason||null]);
     await client.query('COMMIT');
     return sanctionRow(rows[0]);
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2351 3단계 보완: 지금 살아 있는 제재 목록 — 회원마다 가장 최근 행이 경고·해제가 아니고 기간 안인 것만(판정과 같은 규칙).
+  async listActiveSanctions({productId,at=null,limit=200}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT * FROM (
+        SELECT DISTINCT ON (subject_id) * FROM lovetree_community_member_sanctions
+         WHERE product_id=$1 ORDER BY subject_id,id DESC
+      ) latest
+      WHERE kind NOT IN ('lift','warn') AND (ends_at IS NULL OR ends_at>COALESCE($2::timestamptz,now()))
+      ORDER BY created_at DESC,id DESC LIMIT $3`,
+     [productId,at,limit]);
+    return rows.map(sanctionRow);
+   }catch(error){if(missingTable(error))return [];throw error;}
+  },
+  async appealForSanction({productId,sanctionId}){
+   try{
+    const {rows}=await pool.query(`SELECT * FROM lovetree_community_sanction_appeals WHERE product_id=$1 AND sanction_id=$2`,[productId,sanctionId]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))return null;throw error;}
+  },
+  // 한 제재에 한 번 — 같은 제재에 두 번째 글은 null(유일 조건이 막는다).
+  async createAppeal({productId,subjectId,sanctionId,body,at=null}){
+   try{
+    const {rows}=await pool.query(
+     `INSERT INTO lovetree_community_sanction_appeals(product_id,subject_id,sanction_id,body,created_at)
+      VALUES($1,$2,$3,$4,COALESCE($5::timestamptz,now()))
+      ON CONFLICT (product_id,sanction_id) DO NOTHING RETURNING *`,
+     [productId,subjectId,sanctionId,body,at]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))throw new ApiError(503,'moderation_unavailable','이의 신청을 받을 수 없어요.');throw error;}
+  },
+  async getAppeal({productId,appealId}){
+   try{
+    const {rows}=await pool.query(`SELECT * FROM lovetree_community_sanction_appeals WHERE product_id=$1 AND id=$2`,[productId,appealId]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))return null;throw error;}
+  },
+  // 목록 — 기다리는 것 먼저, 그다음 최신 순. subjectId를 주면 그 회원 것만(내 소식의 결과 줄).
+  async listAppeals({productId,subjectId=null,limit=200}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT a.*,s.kind AS sanction_kind FROM lovetree_community_sanction_appeals a
+       LEFT JOIN lovetree_community_member_sanctions s ON s.product_id=a.product_id AND s.id=a.sanction_id
+      WHERE a.product_id=$1 AND ($2::text IS NULL OR a.subject_id=$2)
+      ORDER BY (a.status='open') DESC,a.created_at DESC,a.id DESC LIMIT $3`,
+     [productId,subjectId,limit]);
+    return rows.map(appealRow);
+   }catch(error){if(missingTable(error))return [];throw error;}
+  },
+  // 결정은 한 번 — 기다리는 행만 바꾸고, 같은 거래로 처리 기록(누가·언제·왜)을 남긴다.
+  async decideAppeal({productId,appealId,status,reason=null,actorSubjectId,at=null}){
+   const action=status==='accepted'?'appeal_accepted':status==='rejected'?'appeal_rejected':null;
+   if(!action)return null;
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_sanction_appeals
+         SET status=$3,decision_reason=$4,decided_by=$5,decided_at=COALESCE($6::timestamptz,now())
+       WHERE product_id=$1 AND id=$2 AND status='open' RETURNING *`,
+     [productId,appealId,status,reason||null,actorSubjectId,at]);
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,'member',$2,$3,$4,$5)`,
+     [productId,rows[0].subject_id,action,actorSubjectId,reason||null]);
+    await client.query('COMMIT');
+    return appealRow(rows[0]);
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   }
  };

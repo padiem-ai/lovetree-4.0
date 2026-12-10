@@ -1,7 +1,7 @@
 import {readStoredDocument} from './workspace-service.js';
 import {projectPublicTree} from './public-projection.js';
 import {hiddenMomentIdsForTrees} from './hidden-moments.js';
-import {sanctionNoticeText} from './member-sanctions.js';
+import {sanctionNoticeText, sanctionNewsEvents} from './member-sanctions.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {aiHideMaskFor,normalizeHideAi} from './ai-reaction-settings.js';
@@ -31,6 +31,8 @@ function publicLine(line, owner = null) {
     aiCount: line.aiCount,
     lastAt: line.lastAt,
     ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
+    // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
+    ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
     ...(owner ? {owner} : {})
   };
 }
@@ -66,17 +68,21 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     }));
   }
   // #2351 3단계: 제재 소식 줄 — 제재 행을 한 줄씩 덧붙인다(표가 없는 구간에서는 없음).
+  // 보완: 시작·기간 끝(저절로 풀림)·풀림·이의 신청 결과를 각각 한 줄로. 끝 줄은 끝난 시각에 생겨 그때 안 읽은 수에 든다.
   async function sanctionLines(subjectId) {
     if (typeof communityRepo?.listSanctions !== 'function') return [];
     let rows = [];
-    try { rows = await communityRepo.listSanctions({ productId, subjectId }); }
-    catch (error) {
+    let appeals = [];
+    try {
+      rows = await communityRepo.listSanctions({ productId, subjectId });
+      if (typeof communityRepo.listAppeals === 'function') appeals = await communityRepo.listAppeals({ productId, subjectId, limit: NEWS_LINE_LIMIT });
+    } catch (error) {
       if (error && (error.code === '42P01' || error.code === '42703')) return [];
       throw error;
     }
-    return rows.map(row => ({
-      id: `sanction|${row.id}`,
-      day: new Date(new Date(row.createdAt).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    return sanctionNewsEvents(rows, appeals, now()).map(event => ({
+      id: event.id,
+      day: new Date(new Date(event.at).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
       kind: 'sanction',
       targetKind: 'member',
       shareId: '',
@@ -84,8 +90,9 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       momentId: '',
       count: 1,
       aiCount: 0,
-      lastAt: row.createdAt,
-      lastBody: sanctionNoticeText(row)
+      lastAt: event.at,
+      lastBody: sanctionNoticeText({ kind: event.kind, endsAt: event.endsAt, reason: event.reason }, event.phase),
+      sanction: { phase: event.phase, kind: event.kind, endsAt: event.endsAt, reason: event.reason, sanctionId: event.sanctionId }
     }));
   }
   return {
