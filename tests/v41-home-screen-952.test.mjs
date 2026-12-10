@@ -3562,6 +3562,15 @@ async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUn
   await ctx.route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.origin !== base) return route.abort();
+    if (u.pathname === '/api/workspace' && route.request().method() !== 'GET') {
+      // 실제 담기 흐름이 닿을 수 있게 저장 본문을 기록으로 받는다(#2372 알림 시험).
+      try {
+        const body = JSON.parse(route.request().postData() || '{}');
+        if (body && body.state && Array.isArray(body.state.trees)) workspace = { ...workspace, revision: workspace.revision + 1, state: body.state };
+        else workspace = { ...workspace, revision: workspace.revision + 1 };
+      } catch { workspace = { ...workspace, revision: workspace.revision + 1 }; }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revision: workspace.revision, state: workspace.state, subject: workspace.subject, writeSubjectBound: true, savedAt: '2026-12-09T00:00:00.000Z' }) });
+    }
     if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
     if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, subject: 'guide-2372-fake' }) });
     if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
@@ -3734,7 +3743,7 @@ test('#2372 첫 트리 안내 — 나중에 숨김은 새로고침 뒤에도 숨
   } finally { await browser.close(); }
 });
 
-test('#2372 첫 트리 안내 — 순간이 최소 수에 닿는 순간 준비됐어요로 바뀌고 다음 방문에 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+test('#2372 첫 트리 안내 — 순간이 최소 수에 닿으면 카드가 닫히고 질문 없이 다음 방문에도 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
   try {
@@ -3751,7 +3760,8 @@ test('#2372 첫 트리 안내 — 순간이 최소 수에 닿는 순간 준비�
       }, MSG.firstTreeGuide);
       await h.page.waitForFunction(() => {
         const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
-        return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes('첫 트리가 준비됐어요');
+        const el = sr?.querySelector('#lt-first-tree-guide');
+        return !!el && el.hidden && !sr.querySelector('#lt-first-tree-guide .lt-first-tree-publish-btn') && !sr.querySelector('#lt-first-tree-guide .lt-first-tree-ready');
       }, null, { timeout: 10000 });
       // 다음 방문: 서버 기록도 3개가 된 뒤 새로고침 — 보이지 않는다.
       h.setTrees([tree952({ subject: '세 개', count: 3 })]);
@@ -3768,71 +3778,151 @@ test('#2372 첫 트리 안내 — 순간이 최소 수에 닿는 순간 준비�
   } finally { await browser.close(); }
 });
 
-test('#2372 공개 질문 — 최소 수에 닿으면 묻고 고른 뒤에 닫히며 처음부터 기준 이상이면 묻지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+// #2372 결정 변경(2026-12-10): 공개 질문 대신 첫 트리 생김 알림(토스트) 한 번.
+const CREATED_NOTICE_2372 = '첫 트리가 생겼어요';
+
+async function dipViaScout2372(h, url, { viaGuide = true } = {}) {
+  if (viaGuide) {
+    await h.frameLocator.locator('#lt-first-tree-guide [data-act="easy"]').click();
+  } else {
+    await h.page.locator('#write-menu').click();
+  }
+  await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+  await h.page.locator('#quick-url').fill(url);
+  await h.page.waitForFunction(() => !document.getElementById('quick-scout')?.disabled, null, { timeout: 15000 });
+  await h.page.locator('#quick-scout').click();
+  await h.page.waitForSelector('#scout-panel[open]', { timeout: 15000 });
+  await h.page.waitForTimeout(1500);
+  const titleNow = await h.page.locator('#scout-title-input').inputValue().catch(() => '');
+  if (!titleNow.trim()) await h.page.locator('#scout-title-input').fill('시험 순간 2372');
+  await h.page.locator('#scout-save').click();
+  await h.page.waitForFunction(() => !document.getElementById('scout-panel')?.open, null, { timeout: 20000 });
+}
+
+async function toastState2372(h) {
+  return h.page.evaluate(() => {
+    const el = document.getElementById('toast');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const bodyCs = getComputedStyle(document.body);
+    return { hidden: el.hidden, text: (el.textContent || '').trim(), fontSize: cs.fontSize, color: cs.color, background: cs.backgroundColor, bodyBackground: bodyCs.backgroundColor };
+  });
+}
+
+async function waitNotice2372(h, timeout = 20000) {
+  await h.page.waitForFunction((needle) => {
+    const el = document.getElementById('toast');
+    return !!el && !el.hidden && (el.textContent || '').includes(needle);
+  }, CREATED_NOTICE_2372, { timeout });
+}
+
+function parseColor2372(value) {
+  const m = /rgba?\(([^)]+)\)/.exec(value || '');
+  if (!m) return null;
+  const parts = m[1].split(',').map((s) => Number(s.trim()));
+  return { rgb: parts.slice(0, 3), a: parts.length > 3 ? parts[3] : 1 };
+}
+
+function contrastRatio2372(fgValue, bgValue, underValue) {
+  const fg = parseColor2372(fgValue);
+  const bg = parseColor2372(bgValue);
+  const under = parseColor2372(underValue) || { rgb: [0, 0, 0], a: 1 };
+  if (!fg || !bg) return 0;
+  const effBg = bg.rgb.map((c, i) => Math.round(c * bg.a + under.rgb[i] * (1 - bg.a)));
+  const lum = (rgb) => rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  }).reduce((acc, v, i) => acc + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const l1 = lum(fg.rgb);
+  const l2 = lum(effBg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('#2372 첫 트리 알림 — 쉬운 추가 스카우트로 2개째를 담으면 한 번 뜨고 질문은 없으며 다시 담아도 다시 뜨지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
   try {
-    // 공개 고르기: 질문이 뜨고, 고르면 안내 한 줄 뒤에 닫힌다.
     const one = tree952({ subject: '한 개', count: 1 });
     const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [one], userAgent: ANDROID_UA_2372 });
     try {
       const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
-      await h.page.evaluate(({ type, treeId }) => {
-        const f = document.getElementById('view');
-        f.contentWindow.postMessage({ type, wanted: false, momentCount: 2, target: 2, candidateTreeId: treeId }, location.origin);
-      }, { type: MSG.firstTreeGuide, treeId: one.id });
-      const buttons = card.locator('.lt-first-tree-publish-btn');
-      await buttons.first().waitFor({ state: 'visible', timeout: 10000 });
-      assert.ok((await card.textContent()).includes('이 트리를 공개할까요?'), '#2372 2개 도달 시 공개를 묻는다');
-      // 질문 글자와 두 단추는 한 줄에서 세로 가운데가 맞는다(첫 화면 .center p의 위 여백·줄 높이를 받지 않는다).
-      const align = await h.page.evaluate(() => {
-        const sr = document.querySelector('#view').contentDocument.querySelector('#orbit').shadowRoot;
-        const mid = el => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-        const line = sr.querySelector('#lt-first-tree-guide .lt-first-tree-publish-line');
-        const btns = [...sr.querySelectorAll('#lt-first-tree-guide .lt-first-tree-publish-btn')];
-        const cs = getComputedStyle(line);
-        return { marginTop: cs.marginTop, fontSize: cs.fontSize, lineMid: mid(line), btnMids: btns.map(mid), lineTop: line.getBoundingClientRect().top, btnTops: btns.map(b => b.getBoundingClientRect().top) };
-      });
-      assert.equal(align.marginTop, '0px', '#2372 공개 질문 글자에 첫 화면 문단 위 여백이 붙지 않는다');
-      assert.equal(align.fontSize, '13px', '#2372 공개 질문 글자는 카드 글자 크기(13px)다');
-      assert.equal(new Set(align.btnTops.map(v => Math.round(v))).size, 1, '#2372 공개·나만 보기 단추가 한 줄에 있다');
-      for (const b of align.btnMids) assert.ok(Math.abs(align.lineMid - b) <= 1.5, `#2372 질문 글자와 단추의 세로 가운데 차이 ${(align.lineMid - b).toFixed(1)}px`);
-      await buttons.first().click();
-      await h.page.waitForFunction((text) => {
-        const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
-        return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes(text);
-      }, '이제 둘러보기에 소개돼요', { timeout: 10000 });
-    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
-
-    // 나만 보기 고르기: 바꾸는 곳을 한 줄로 알린다.
-    const h2 = await boot2372(browser, { width: 1440, theme: 'night', trees: [one], userAgent: ANDROID_UA_2372 });
-    try {
-      const card2 = h2.frameLocator.locator('#lt-first-tree-guide');
-      await card2.waitFor({ state: 'visible', timeout: 15000 });
-      await h2.page.evaluate(({ type, treeId }) => {
-        const f = document.getElementById('view');
-        f.contentWindow.postMessage({ type, wanted: false, momentCount: 2, target: 2, candidateTreeId: treeId }, location.origin);
-      }, { type: MSG.firstTreeGuide, treeId: one.id });
-      const buttons2 = card2.locator('.lt-first-tree-publish-btn');
-      await buttons2.nth(1).waitFor({ state: 'visible', timeout: 10000 });
-      await buttons2.nth(1).click();
-      await h2.page.waitForFunction((text) => {
-        const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
-        return sr?.querySelector('#lt-first-tree-guide .lt-first-tree-ready')?.textContent?.includes(text);
-      }, '나중에 트리 공유에서 바꿀 수 있어요', { timeout: 10000 });
-    } finally { await h2.ctx.close(); await new Promise(r => h2.server.close(r)); }
-
-    // 처음부터 기준 이상인 계정: 묻지 않는다.
-    const h3 = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '두 개', count: 2 })], userAgent: ANDROID_UA_2372 });
-    try {
-      await h3.page.waitForTimeout(800);
-      const hidden = await h3.page.evaluate(() => {
+      assert.equal(await card.locator('.lt-first-tree-progress').textContent(), '순간 1/2');
+      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
+      await waitNotice2372(h);
+      const shown = await toastState2372(h);
+      assert.ok(shown.text.includes('첫 트리가 생겼어요'), '#2372 첫 트리 알림이 뜬다: ' + shown.text);
+      assert.ok(shown.text.includes('둘러보기에 소개될 수 있어요'), '#2372 알림에 공개 안내가 있다');
+      const after = await h.page.evaluate(() => {
         const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
         const el = sr?.querySelector('#lt-first-tree-guide');
-        return !el || el.hidden;
+        return {
+          publishBtns: sr?.querySelectorAll('.lt-first-tree-publish-btn').length || 0,
+          cardHidden: !el || el.hidden,
+          noticeMarked: localStorage.getItem('lt41.firstTreeGuide.createdNotifiedAt') !== null,
+          noticeTextInHome: (sr?.querySelector('#lt-first-tree-guide')?.textContent || '').includes('이 트리를 공개할까요?'),
+        };
       });
-      assert.equal(hidden, true, '#2372 처음부터 2개 이상이면 공개 질문이 없다');
-    } finally { await h3.ctx.close(); await new Promise(r => h3.server.close(r)); }
+      assert.equal(after.publishBtns, 0, '#2372 공개 질문 단추는 없다');
+      assert.equal(after.noticeTextInHome, false, '#2372 공개 질문 문구는 없다');
+      assert.equal(after.cardHidden, true, '#2372 2개 도달 뒤 안내 카드가 닫힌다');
+      assert.equal(after.noticeMarked, true, '#2372 알림을 보낸 기록이 남는다');
+      // 다시 들어오면(새로고침) 알림이 다시 뜨지 않는다.
+      await h.page.reload({ waitUntil: 'load' });
+      await h.page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.body.dataset.member === 'in', null, { timeout: 20000 });
+      await h.page.waitForTimeout(2000);
+      let again = await toastState2372(h);
+      assert.ok(!(again && !again.hidden && again.text.includes(CREATED_NOTICE_2372)), '#2372 새로고침 뒤 알림이 다시 뜨지 않는다');
+      // 3개째를 평소 길로 담아도 다시 뜨지 않는다(스카우트 자체 토스트는 달라도 알림 문구는 없어야 한다).
+      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=76', { viaGuide: false });
+      await h.page.waitForTimeout(3000);
+      again = await toastState2372(h);
+      assert.ok(!(again && again.text.includes(CREATED_NOTICE_2372)), '#2372 3개째 담기 뒤에도 알림이 다시 뜨지 않는다: ' + (again && again.text));
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 알림 — 처음부터 기준 이상인 계정은 담아도 알리지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '두 개', count: 2 })], userAgent: ANDROID_UA_2372 });
+    try {
+      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: false });
+      await h.page.waitForTimeout(3000);
+      const st = await toastState2372(h);
+      assert.ok(!(st && st.text.includes(CREATED_NOTICE_2372)), '#2372 튜토리얼이 끝난 뒤 담을 때는 알림이 뜨지 않는다: ' + (st && st.text));
+      const marked = await h.page.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.createdNotifiedAt'));
+      assert.equal(marked, null, '#2372 기준 이상 계정에는 알림 기록도 남지 않는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#2372 첫 트리 알림 — 1440·390 × 밤·정원 화면에서 글자 12px 이상·대비 4.5:1', { skip: REQUIRE952 ? false : skip952, timeout: 600000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) for (const theme of ['night', 'garden']) {
+      const tag = `#2372 ${width} ${theme}`;
+      const h = await boot2372(browser, { width, theme, trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
+      try {
+        await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
+        await waitNotice2372(h);
+        const st = await toastState2372(h);
+        assert.ok(st && !st.hidden && st.text.includes(CREATED_NOTICE_2372), tag + ': 알림이 보인다');
+        const fontPx = Number.parseFloat(st.fontSize);
+        assert.ok(fontPx >= 12, tag + ': 알림 글자 크기 ' + st.fontSize);
+        const ratio = contrastRatio2372(st.color, st.background, st.bodyBackground);
+        assert.ok(ratio >= 4.5, tag + ': 알림 대비 ' + ratio.toFixed(2) + ' (color=' + st.color + ' bg=' + st.background + ')');
+        const qaDir = process.env.LT_2372_QA_DIR;
+        if (qaDir) {
+          const { mkdirSync } = await import('node:fs'); const { join } = await import('node:path');
+          mkdirSync(qaDir, { recursive: true });
+          const file = join(qaDir, `lt2372-notice-${width}-${theme}.png`);
+          await h.page.screenshot({ path: file });
+          console.log('LT2372_QA ' + file);
+        }
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
   } finally { await browser.close(); }
 });

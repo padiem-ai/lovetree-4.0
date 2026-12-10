@@ -149,3 +149,37 @@ export async function revealFlyButton(page) {
   }
   return button;
 }
+
+// #2240 갈림길 트리: 첫 순간(m1)에서 두 갈래가 나뉜다. 배열 순서와 날짜 순서가 다르고(m2가 먼저 적혔지만 m3이 먼저 남긴 순간),
+// m4↔m5 관련 연결이 가로지른다. 이어짐 순서의 정답은 forkOrder다.
+export const forkOrder = ['m1', 'm3', 'm5', 'm6', 'm2', 'm4'];
+const forkSpec = [
+  ['m1', null, '2026-01-01', '첫 순간, 길이 갈라지는 곳'],
+  ['m2', 'm1', '2026-01-09', '늦게 남긴 갈래의 시작'],
+  ['m3', 'm1', '2026-01-03', '먼저 남긴 갈래의 시작'],
+  ['m4', 'm2', '2026-01-10', '늦은 갈래의 끝'],
+  ['m5', 'm3', '2026-01-04', '먼저 갈래의 첫 잎'],
+  ['m6', 'm3', '2026-01-05', '먼저 갈래의 둘째 잎']
+];
+export function forkTree() {
+  const moments = forkSpec.map(([id, parentId, date, title], i) => ({
+    id, title, date, emotion: '설렘', note: notes[i % notes.length], parentId,
+    url: 'https://www.youtube.com/watch?v=' + (i === 0 ? videoId : 'padiem' + String(i + 1).padStart(5, '0'))
+  }));
+  const edges = [
+    ...moments.filter(m => m.parentId).map(m => ({ from: m.parentId, to: m.id, kind: 'parent' })),
+    { from: 'm4', to: 'm5', kind: 'related' }
+  ];
+  return { id: 'flight-fork-test', title: '갈림길이 있는 트리', subject: '공연', moments, edges };
+}
+
+// #2240 60순간 트리(이동 한 번에 막히는 시간 측정용): 둘씩 갈라지는 이진 트리, 날짜는 담은 순서대로.
+export function sixtyTree(count = 60) {
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: 'n' + i, title: '순간 ' + (i + 1), date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    emotion: '설렘', note: notes[i % notes.length], parentId: i ? 'n' + Math.floor((i - 1) / 2) : null,
+    url: 'https://www.youtube.com/watch?v=padiem' + String(i + 1).padStart(5, '0')
+  }));
+  const edges = moments.filter(m => m.parentId).map(m => ({ from: m.parentId, to: m.id, kind: 'parent' }));
+  return { id: 'flight-sixty-test', title: '예순 순간', subject: '공연', moments, edges };
+}

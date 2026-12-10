@@ -1,7 +1,8 @@
-import { emailHashOf } from './member-sanctions.js';
+import { sanctionEmailHashCandidates } from './member-sanctions.js';
 
 /** 내부 전용: 검증된 access 토큰이 인증한 계정의 이메일을 모아 둔다. */
-export function createAccountEmailStore({ repo, productId, verify, now = () => new Date(), onAccountSeen = null }) {
+// emailHashSecret: 재가입 막기 해시(HMAC)의 서버 비밀값 — 계정 서비스와 같은 값(LOVETREE_PROXY_SECRET)이어야 한다.
+export function createAccountEmailStore({ repo, productId, verify, now = () => new Date(), onAccountSeen = null, emailHashSecret = '' }) {
   if (!repo || typeof repo.upsertEmail !== 'function' || typeof repo.emailFor !== 'function') throw new Error('account repo가 필요합니다');
   if (typeof verify !== 'function') throw new Error('토큰 검증기가 필요합니다');
 
@@ -59,7 +60,12 @@ export function createAccountEmailStore({ repo, productId, verify, now = () => n
     // #2351 3단계: 강제 탈퇴로 막힌 이메일이면 새 계정으로는 맡지 않는다(이미 있는 계정 행은 그대로 둔다).
     if (!(typeof stored === 'string' && stored.trim()) && typeof repo.isSanctionedEmail === 'function') {
       let blocked = false;
-      try { blocked = await repo.isSanctionedEmail({ productId, emailHash: emailHashOf(email) }); }
+      // 새 해시(HMAC)와 옛 해시(SHA-256, #2377 시기의 행) 둘 다 본다 — 옛 행은 1년 정리로 저절로 사라진다.
+      try {
+        for (const emailHash of sanctionEmailHashCandidates(email, emailHashSecret)) {
+          if (await repo.isSanctionedEmail({ productId, emailHash })) { blocked = true; break; }
+        }
+      }
       catch { return { status: 503, body: { error: { code: 'account_email_unavailable', message: '이메일을 확인하지 못했어요. 다시 로그인하면 채워집니다.' } } }; }
       if (blocked) return { status: 403, body: { error: { code: 'account_email_blocked', message: '이 이메일로는 다시 가입할 수 없어요.' } } };
     }

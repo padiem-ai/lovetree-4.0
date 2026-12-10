@@ -611,7 +611,7 @@ test('#2372 진행 줄 — 순간 n/2', () => {
   assert.equal(progressText(9), '순간 2/2');
 });
 
-test('#2372 공개 질문 후보 — 순간 2개인 트리만 고르고 1+1로는 고르지 않는다', () => {
+test('#2372 알림 대상 후보 — 순간 2개인 트리만 고르고 1+1로는 고르지 않는다', () => {
   const base = { owned: true, source: 'server', now: NOW2372 };
   const one = firstTreeGuideState({ ...base, trees: [treeWith2372(1)] });
   assert.equal(one.wanted, true);
@@ -624,7 +624,7 @@ test('#2372 공개 질문 후보 — 순간 2개인 트리만 고르고 1+1로�
   assert.equal(split.candidateTreeId, '');
 });
 
-test('#2372 답 기록 — 한 번 답하면 기기에 남고 저장소가 막혀도 안전하다', async () => {
+test('#2372 알림 기록 — 한 번 보내면 기기에 남고 저장소가 막혀도 안전하다', async () => {
   const guide = await import('../public/v41/first-tree-guide.mjs');
   const store = new Map();
   const storage = {
@@ -632,15 +632,35 @@ test('#2372 답 기록 — 한 번 답하면 기기에 남고 저장소가 막�
     setItem: (key, value) => store.set(key, value),
     removeItem: key => store.delete(key),
   };
-  assert.equal(guide.readFirstTreeGuideAnswered(storage), 0);
-  const marked = guide.markFirstTreeGuideAnswered(storage, NOW2372);
+  assert.equal(guide.readFirstTreeGuideNotified(storage), 0);
+  const marked = guide.markFirstTreeGuideNotified(storage, NOW2372);
   assert.equal(marked.stored, true);
-  assert.equal(guide.readFirstTreeGuideAnswered(storage), NOW2372);
+  assert.equal(guide.readFirstTreeGuideNotified(storage), NOW2372);
   const blocked = {
     getItem() { throw new Error('blocked'); },
     setItem() { throw new Error('blocked'); },
     removeItem() { throw new Error('blocked'); },
   };
-  assert.equal(guide.readFirstTreeGuideAnswered(blocked), 0);
-  assert.equal(guide.markFirstTreeGuideAnswered(blocked, NOW2372).stored, false);
+  assert.equal(guide.readFirstTreeGuideNotified(blocked), 0);
+  assert.equal(guide.markFirstTreeGuideNotified(blocked, NOW2372).stored, false);
+});
+
+test('#2372 첫 트리 알림 판정 — 기준을 처음 넘는 순간에만 한 번', async () => {
+  const guide = await import('../public/v41/first-tree-guide.mjs');
+  const base = { owned: true, source: 'server', now: NOW2372 };
+  const at = (trees) => guide.firstTreeGuideState({ ...base, trees });
+  const two = at([treeWith2372(2)]);
+  // 셸을 켠 뒤 첫 판정(기준선)은 알리지 않는다 — 처음부터 기준 이상인 계정 보호.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: null, state: two, notifiedAt: 0 }), false);
+  // 1개에서 2개로 처음 닿으면 한 번.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 1, state: two, notifiedAt: 0 }), true);
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: two, notifiedAt: 0 }), true);
+  // 이미 알렸으면 다시 띄우지 않는다.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 1, state: two, notifiedAt: NOW2372 }), false);
+  // 3개째(이미 기준 이상에서 담기)는 알리지 않는다.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 2, state: at([treeWith2372(3)]), notifiedAt: 0 }), false);
+  // 아직 기준 미만이면 알리지 않는다.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: at([treeWith2372(1)]), notifiedAt: 0 }), false);
+  // 1+1로 순간 합만 기준에 닿고 한 트리가 2개가 아니면 알리지 않는다.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 1, state: at([treeWith2372(1), { id: 'u1', moments: [{ id: 'x' }] }]), notifiedAt: 0 }), false);
 });

@@ -462,11 +462,11 @@ test('#2241 지도 전체 맞춤은 위 도구 줄 한 곳(1440 줄 안·390 …
 });
 
 // #1919 2: 넓은 화면(1440×900) 지도에서 ⋯ 메뉴가 '내 트리 한눈에' 판의 제목을 가리지 않는다. 메뉴는 제목 아래에 열리고 항목은 그대로다.
-const mapHostPage = (tree) => '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:"server",writable:true,owned:true,tree:' + JSON.stringify(tree) + ',trees:[' + JSON.stringify(tree) + '],exampleMedia:{},momentId:"m1"};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>';
-async function serveMapHost(tree) {
+const mapHostPage = (tree, own = true) => '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:"' + (own ? 'server' : 'share') + '",writable:' + own + ',owned:' + own + ',tree:' + JSON.stringify(tree) + ',trees:[' + JSON.stringify(tree) + '],exampleMedia:{},momentId:"m1"};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>';
+async function serveMapHost(tree, own = true) {
   const server = createServer(async (req, res) => {
     const clean = decodeURIComponent((req.url || '/').split('?')[0]);
-    if (clean === '/__map-host.html') { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(mapHostPage(tree)); return; }
+    if (clean === '/__map-host.html') { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(mapHostPage(tree, own)); return; }
     for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
       if (path.relative(ROOT, file).startsWith('..')) continue;
       try {
@@ -527,3 +527,165 @@ for (const appTheme of ['night', 'garden']) {
     } finally { await browser.close(); server.close(); }
   });
 }
+
+// #2165 ①②: 남의 트리(공유 손님)에서는 요약 판 제목이 '내 트리 한눈에'가 아니고, 시간 순 이름표가 요약 판 아래에 들어가지 않는다.
+for (const appTheme of ['night', 'garden']) {
+  test(`#2165 1440×900 ${appTheme}: 남의 트리 판 제목은 '이 트리 한눈에'이고 시간 순 이름표가 판과 겹치지 않는다`, { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+    if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+    const ids = ['m1', 'm2', 'm3', 'm4', 'm5'];
+    const titles = ['Super Shy 무대 직캠 풀영상', 'Ditto 직캠 무대 뒤풀이 현장', 'OMG 앵콜 무대 풀영상 직캠', 'Hype Boy 무대 의상 비하인드', 'Attention 마지막 인사 장면'];
+    const tree = { id: 't1', title: '남의 트리 무대 모음', subject: '뉴진스', owned: false,
+      moments: ids.map((id, i) => ({ id, title: titles[i], date: '2026-11-' + String(10 + i).padStart(2, '0'), emotion: '설렘', note: '공연', url: '', parentId: i ? ids[i - 1] : null })),
+      edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' })) };
+    const server = await serveMapHost(tree, false);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.momentInfoOpen', '0'); } catch {} }, appTheme);
+        const page = await context.newPage();
+        await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+        assert.ok(frame, '지도 프레임이 열린다');
+        await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+        await frame.waitForSelector('.lt1359-info h2', { timeout: 10000 });
+        const title = await frame.evaluate(() => document.querySelector('.lt1359-info h2')?.textContent?.trim() || '');
+        assert.equal(title, '이 트리 한눈에', '남의 트리에서는 판 제목이 방문 상태에 맞는다');
+        await frame.click('#viewGraph');
+        await page.waitForTimeout(1500);
+        const g = await frame.evaluate(() => {
+          const lt = window.__lt, labels = lt.labels();
+          const panel = document.querySelector('.lt1359-info');
+          const pr = panel?.getBoundingClientRect();
+          const prect = pr ? { l: pr.left, t: pr.top, r: pr.right, b: pr.bottom } : null;
+          const ov = (a, b) => !!(a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+          return {
+            view: lt.state.view,
+            panelShown: !!prect,
+            labelCount: labels.length,
+            covered: labels.filter(lb => ov(lb.rect, prect)).map(lb => String(lb.text || '').slice(0, 30)),
+          };
+        });
+        assert.equal(g.view, 'time', '시간 순 보기 상태');
+        assert.equal(g.panelShown, true, '요약 판이 보인다');
+        assert.ok(g.labelCount > 0, '시간 순 이름표가 있다');
+        assert.deepEqual(g.covered, [], `요약 판이 이름표를 덮지 않는다: ${g.covered.join(', ')}`);
+      } finally { await context.close(); }
+    } finally { await browser.close(); server.close(); }
+  });
+}
+
+// #2165 ⑤: 시간 순 지도에서 점 중심에서 20px 위를 눌러도 같은 순간이 열리고, 가까운 점은 중심으로 누르면 각각 열린다.
+test('#2165 시간 순: 점 중심에서 20px 위를 눌러도 그 순간이 열린다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const ids = ['m1', 'm2', 'm3', 'm4', 'm5'];
+  const titles = ['첫 무대 직캠', '두 번째 무대 직캠', '세 번째 무대 직캠', '네 번째 무대 직캠', '다섯 번째 무대 직캠'];
+  const tree = { id: 't1', title: '시간 순 시험 트리', subject: '뉴진스', owned: true,
+    moments: ids.map((id, i) => ({ id, title: titles[i], date: '2026-11-' + String(10 + i).padStart(2, '0'), emotion: '설렘', note: '공연', url: '', parentId: i ? ids[i - 1] : null })),
+    edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' })) };
+  const server = await serveMapHost(tree, true);
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+      assert.ok(frame, '지도 프레임이 열린다');
+      await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+      await frame.click('#viewGraph');
+      await page.waitForTimeout(1500);
+      const pick = await frame.evaluate(() => {
+        const dots = window.__lt.dots();
+        let best = null;
+        for (const d of dots) {
+          let minD = Infinity;
+          for (const q of dots) { if (q !== d) minD = Math.min(minD, Math.hypot(d.x - q.x, d.y - q.y)); }
+          if (!best || minD > best.minNeighbor) best = { ...d, minNeighbor: minD };
+        }
+        return best;
+      });
+      assert.ok(pick && pick.minNeighbor > 60, `고립된 점이 있다: ${JSON.stringify(pick)}`);
+      const detailTitle = async () => frame.evaluate(() => document.getElementById('detail')?.classList.contains('open')
+        ? (document.getElementById('detailTitle')?.textContent?.trim() || '') : '');
+      const expectTitle = titles[ids.indexOf(pick.id)];
+      await page.mouse.click(pick.x, pick.y);
+      await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
+      assert.equal(await detailTitle(), expectTitle, '점 중심을 누르면 그 순간이 열린다');
+      await frame.click('#detailClose');
+      await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') !== true, null, { timeout: 10000 });
+      // 닫기 단추는 선택을 풀지 않는다(선택된 점을 다시 누르면 해제되는 기존 전환) — 빈 곳을 눌러 선택을 풀고 잰다.
+      const clearPt = await frame.evaluate((id) => { const d = window.__lt.dots().find(x => x.id === id); return d ? { x: d.x, y: d.y + 180 } : null; }, pick.id);
+      await page.mouse.click(clearPt.x, clearPt.y);
+      await frame.waitForFunction(() => !window.__lt.state.selected, null, { timeout: 10000 });
+      // 상세 판을 닫으면 지도가 전체 맞춤으로 돌아오며 점 자리가 애니메이션으로 움직인다 — 멈춘 뒤의 중심에서 잰다.
+      let settled = null;
+      for (let i = 0; i < 40 && !settled; i++) {
+        const cur = await frame.evaluate((id) => { const d = window.__lt.dots().find(x => x.id === id); return d ? { x: d.x, y: d.y } : null; }, pick.id);
+        await page.waitForTimeout(300);
+        const again = await frame.evaluate((id) => { const d = window.__lt.dots().find(x => x.id === id); return d ? { x: d.x, y: d.y } : null; }, pick.id);
+        if (cur && again && Math.abs(cur.x - again.x) < 1 && Math.abs(cur.y - again.y) < 1) settled = again;
+      }
+      assert.ok(settled, '상세를 닫은 뒤 점 자리가 멈춘다');
+      await page.mouse.click(settled.x, settled.y - 20);
+      await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
+      assert.equal(await detailTitle(), expectTitle, '중심에서 20px 위를 눌러도 같은 순간이 열린다');
+    } finally { await context.close(); }
+  } finally { await browser.close(); server.close(); }
+});
+
+// #2165: 재생 단추 이름은 위쪽 '처음부터 이어 보기'·상세 '여기부터 이어 보기' 하나로 통일되고,
+// 남의 트리 상세에서는 마음 줄 이름표가 '내가 남긴 마음'이 아니라 '남긴 마음'으로 보인다(내 트리는 그대로).
+test('#2165 재생 단추 이름 통일과 남긴 마음 이름표(방문은 남긴 마음·내 트리는 내가 남긴 마음)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const ids = ['m1', 'm2', 'm3'];
+  const tree = { id: 't1', title: '단추 이름 시험 트리', subject: '뉴진스', owned: false,
+    moments: ids.map((id, i) => ({ id, title: '시험 순간 ' + (i + 1), date: '2026-11-' + String(10 + i).padStart(2, '0'), emotion: '설렘', note: '무대 뒤풀이 메모 ' + (i + 1), url: '', parentId: i ? ids[i - 1] : null })),
+    edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' })) };
+  const checkHost = async (own, width) => {
+    const server = await serveMapHost(tree, own);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, reducedMotion: 'reduce' });
+      try {
+        const page = await context.newPage();
+        await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+        assert.ok(frame, '지도 프레임이 열린다');
+        await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+        await page.waitForTimeout(1000);
+        const names = await frame.evaluate(() => ({
+          top: document.getElementById('mapPlayBtn')?.textContent?.trim() || '',
+          topAria: document.getElementById('mapPlayBtn')?.getAttribute('aria-label') || '',
+        }));
+        assert.equal(names.top, '▶ 처음부터 이어 보기', `${width}px ${own ? '내' : '남의'} 트리 위쪽 단추 이름`);
+        assert.ok(names.topAria.startsWith('처음부터 이어 보기'), '위쪽 단추 설명도 새 이름으로 시작한다');
+        await frame.evaluate(() => { const lt = window.__lt; const n = lt.nodes.find(x => x.id === 'm2'); if (n) lt.selectMoment(n, true); });
+        await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
+        const detail = await frame.evaluate(() => {
+          const cin = document.getElementById('cinemaFromMoment');
+          const r = cin?.getBoundingClientRect();
+          return {
+            label: document.getElementById('detailNoteLabel')?.textContent?.trim() || '',
+            cinema: cin?.textContent?.trim() || '',
+            cinemaH: r ? Math.round(r.height) : 0,
+            cinemaOverflow: cin ? cin.scrollWidth - cin.clientWidth : 999,
+          };
+        });
+        assert.equal(detail.cinema, '▶ 여기부터 이어 보기', `${width}px 상세 재생 단추 이름`);
+        assert.ok(detail.cinemaH >= 44, `${width}px 상세 단추 높이 44 이상(${detail.cinemaH})`);
+        assert.ok(detail.cinemaOverflow <= 1, `${width}px 상세 단추 글자가 넘치지 않는다(넘침 ${detail.cinemaOverflow}px)`);
+        assert.equal(detail.label, own ? '내가 남긴 마음' : '남긴 마음', `${width}px ${own ? '내' : '남의'} 트리 마음 줄 이름표`);
+      } finally { await context.close(); }
+    } finally { await browser.close(); server.close(); }
+  };
+  await checkHost(false, 1440);
+  await checkHost(true, 1440);
+  await checkHost(false, 390);
+});

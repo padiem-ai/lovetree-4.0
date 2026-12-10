@@ -72,6 +72,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const detailLeft = detailEl
       ? detailEl.offsetLeft + (detailEl.offsetParent?.getBoundingClientRect().left || 0)
       : null;
+    /* #2165 ①: 넓은 화면 요약 판(.lt1359-info)이 떠 있을 때도 그 왼쪽 끝만큼 오른쪽 여백에 넣는다 —
+       상세 판을 비키는 것과 같은 결로, 시간 순·이어진 길 이름표가 판 아래로 들어가지 않는다. */
+    const infoRect = box(document.querySelector('.lt1359-info'));
+    const infoLeft = infoRect ? infoRect.left : null;
     const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
     if (toolbar) tops.push(toolbar);
     if (ribbonOnTop) tops.push(bottom);
@@ -94,7 +98,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     return {
       top: topInset,
       left: wholePx(left ? left.right : 0),
-      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft)),
+      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft, infoLeft == null ? 0 : vw - infoLeft)),
       bottom: wholePx(Math.max(bottomInset, balance) + fabReserve)
     };
   }
@@ -406,6 +410,29 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (p && p.textContent !== before) resize();
   }
   addEventListener('load', () => { repaintHero(); globalThis.LT41_I18N?.onLangChange?.(repaintHero); }, { once: true });
+  /* #2165 재생 단추 이름 통일(지도·보드 공용 키 map.playFromStart/map.playFromHere): 위쪽은 처음부터, 상세는 그 순간부터.
+     사전이 아직 안 붙은 첫 그림에서는 HTML의 같은 한국어 이름을 그대로 둔다(heroLine 결). */
+  function playName(key, fallback) {
+    const text = globalThis.LT41_I18N?.t?.(key);
+    return text && text !== key ? text : fallback;
+  }
+  function repaintPlay() {
+    const top = $('mapPlayBtn');
+    if (top) {
+      const name = playName('map.playFromStart', '▶ 처음부터 이어 보기');
+      top.textContent = name;
+      top.setAttribute('aria-label', playName('map.playFromStartAria', '처음부터 이어 보기 — 첫 순간부터 지나온 길을 재생합니다'));
+    }
+    const from = $('cinemaFromMoment');
+    if (from) {
+      const name = playName('map.playFromHere', '▶ 여기부터 이어 보기');
+      from.textContent = name;
+      const aria = playName('map.playFromHereAria', '여기부터 이어 보기 — 이 순간부터 이어진 길을 재생합니다');
+      from.setAttribute('aria-label', aria);
+      from.dataset.ltTip = aria;
+    }
+  }
+  addEventListener('load', () => { repaintPlay(); globalThis.LT41_I18N?.onLangChange?.(repaintPlay); }, { once: true });
   function setView(v) {
     v = normView(v);
     if (state.view === v) return;

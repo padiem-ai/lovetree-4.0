@@ -119,6 +119,8 @@ export function createMemberRuntime(ctx){
    }
    if(status.phase==='login'&&!status.dirty)settleHomeTitleHint(false,0,localStorage);
    if(status.phase==='login'&&(status.code==='account_deleted'||status.code==='account_delete_pending'))void offerWithdrawalResume(ctx.loadGeneration);
+   // #2351 3단계: 강제 탈퇴 계정은 제재 안내 화면(이의 신청 칸)으로 알린다 — 안내 모듈이 늦게 받아져도 표식으로 이어 본다.
+   if(status.phase==='login'&&status.code==='account_suspended'){const root=globalThis.document?.documentElement;if(root)root.dataset.ltSanctionCheck='1';try{globalThis.dispatchEvent?.(new CustomEvent('lt41:sanction-check'));}catch{}}
    if(status.phase==='synced'){
     // #1845: 로그인 확인이 화면보다 늦게 끝나는 경우가 있다 — 확인됐음을 알려, 로그인 상태에 기대는 화면(둘러보기 순간 판의 기억한 범위)이 그때 맞추게 한다.
     try{globalThis.dispatchEvent?.(new CustomEvent('lt41:member-synced'));}catch{}
@@ -197,7 +199,7 @@ export function createMemberRuntime(ctx){
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
-    if(meta?.board||meta?.tree||meta?.moment){const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{};
+    if(meta?.board||meta?.tree||meta?.moment){const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));ctx.model=projected;(0,ctx.sendFirstTreeGuide)?.();if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{};
      // #1871: 미리보기는 서버가 주인을 확인하고 내준 기록이다. 확인이 끝나기 전에도 썸네일을 내 기록처럼 그린다(media-preview의 mediaContext).
      ctx.ownerVerified=snapshot.preview===true;
      const active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();

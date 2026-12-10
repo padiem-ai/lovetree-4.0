@@ -61,7 +61,7 @@ if (!databaseUrl || !productId) {
       accountDeletions: accountDeletions.deleted,
       forceWithdrawals: { deleted: deletedForceWithdrawals },
       pendingDeletions: { deleted: deletedPending },
-      sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails },
+      sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails, deletedAppeals: expiredSanctions.deletedAppeals ?? 0 },
       withdrawalEmailHashes: { deleted: expiredWithdrawalHashes.deleted }
     }));
   } catch {

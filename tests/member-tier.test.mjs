@@ -1,7 +1,7 @@
 // 회원 등급 판정: 한도는 등급 표에서만 읽고, 역할이 있으면 한도가 없다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entitlementFor, TIERS, TIER_LIMITS } from '../server/member-tier.js';
+import { entitlementFor, TIERS, TIER_LIMITS, TRANSLATION_TIER_LIMITS } from '../server/member-tier.js';
 
 const NOW = Date.parse('2026-12-09T00:00:00Z');
 const at = () => NOW;
@@ -67,4 +67,16 @@ test('등급 행이 있는데 표에 그 등급이 없으면 free 한도로 떨�
     entitlementFor({ tier: 'beta', now: at, limits: { free: 7 } }),
     { tier: 'beta', limit: 7, unlimited: false }
   );
+});
+
+// #2441 사용자 글 번역 한도: 같은 판정 함수에 번역 전용 표를 넘겨 쓴다(대표 결정 12-10).
+test('#2441 번역 한도 표: free 10, plus·pro·max 500, beta 무제한, 역할은 무제한', () => {
+  const limits = TRANSLATION_TIER_LIMITS;
+  assert.deepEqual(entitlementFor({ now: at, limits }), { tier: 'free', limit: 10, unlimited: false });
+  for (const tier of ['plus', 'pro', 'max']) assert.deepEqual(entitlementFor({ tier, now: at, limits }), { tier, limit: 500, unlimited: false }, tier);
+  assert.deepEqual(entitlementFor({ tier: 'beta', now: at, limits }), { tier: 'beta', limit: null, unlimited: true });
+  for (const role of ['admin', 'ai_customer']) assert.equal(entitlementFor({ role, now: at, limits }).unlimited, true, role);
+  assert.deepEqual(entitlementFor({ tier: 'plus', expiresAt: new Date(NOW - 1), now: at, limits }), { tier: 'free', limit: 10, unlimited: false }, '만료되면 free');
+  assert.equal(TIER_LIMITS.free, 20, '회원 AI 상담 한도와는 따로다');
+  assert.throws(() => { TRANSLATION_TIER_LIMITS.free = 99; }, TypeError, '표는 고정이다');
 });

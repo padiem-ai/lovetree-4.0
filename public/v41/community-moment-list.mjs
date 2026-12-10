@@ -10,6 +10,7 @@ import {memberLoginUrl} from './member-entry.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·쇼츠 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
+import {attachTextTranslation} from './text-translation.mjs';
 import {readTheme} from './header-state.mjs';
 import {MSG} from './frame-messages.mjs';
 
@@ -106,7 +107,10 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    const item=el('article','community-comment'+(isReply?' is-reply':''));
    const edited=comment.edited?' · 수정됨':'';
    item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`,ownerHandle:shareOwner}));
-   item.append(el('p','',comment.body));
+   const bodyNode=el('p','',comment.body);
+   item.append(bodyNode);
+   // #2441: 공개 글 옆 '번역 보기'(본문 글자만 바꿔 보인다).
+   attachTextTranslation({api,requireLogin,textNode:bodyNode,source:{kind:'comment',id:comment.id,shareId,text:comment.body}});
    if(comment.canDelete){
     // #1929: 트리 댓글과 같은 단추 줄(.community-comment-tools) 안에 둔다 — 줄 밖에 두면 삭제만 가로로 늘어난다.
     const tools=el('div','community-comment-tools');

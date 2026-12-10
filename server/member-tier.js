@@ -17,6 +17,16 @@ export const TIER_LIMITS = Object.freeze({
   max: null
 });
 
+// #2441 사용자 글 번역의 하루 새 번역 횟수(대표 결정 12-10). 저장된 번역을 읽는 것은 세지 않는다.
+// free 10회, 유료(plus·pro·max)는 남용만 막는 높은 상한 500회, beta는 무제한이다. admin·ai_customer 등 역할은 entitlementFor가 한도 없음으로 본다.
+export const TRANSLATION_TIER_LIMITS = Object.freeze({
+  free: 10,
+  beta: null,
+  plus: 500,
+  pro: 500,
+  max: 500
+});
+
 function toTime(value) {
   if (value === null || value === undefined || value === '') return null;
   if (value instanceof Date) {

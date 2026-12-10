@@ -40,6 +40,8 @@ export function guardVisitWrite(path, init = {}) {
   if (visiting && ['PUT','DELETE'].includes(method)
       && (/^\/api\/community\/stages\/[A-Za-z0-9_-]{1,128}\/vote$/.test(path) || /^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/?#]{1,256}$/.test(path))) return null;
   if (method === 'POST' && /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/(?:tree|moments\/[A-Za-z0-9_-]{1,80})\/save$/.test(path)) return null;
+  // #2441: 번역은 방문한 트리의 기록을 바꾸지 않고 공개 글을 읽는 도구이므로 방문 중에도 보낸다.
+  if (method === 'POST' && path === '/api/text-translations') return null;
   if (['PUT','DELETE'].includes(method)&&/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path)
       &&globalThis.LT41?.visitReadOnly&&/^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) return null;
   try { console.warn('[LT41] 방문은 읽기 전용이에요. 저장 요청을 보내지 않았어요.', {method, path}); } catch {}

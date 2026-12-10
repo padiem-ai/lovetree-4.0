@@ -99,6 +99,13 @@
       // #1919 9번: 저장할 수 없는 보드(공유 주소로 연 방문자)에는 마음 적기 칸·'마음 저장'을 내지 않는다 — 적어도 저장되지 않는다.
       // 남긴 마음이 없으면 그 줄(이름표 포함)을 통째로 접는다.
       const _canWrite = canEditBoard;
+      // #2165: 남의 트리(방문·공유·예시)에서는 마음 줄 이름표를 '내가 남긴 마음'이 아니라 '남긴 마음'으로 쓴다.
+      const _heartLabel = $('#dHeartLabel');
+      if (_heartLabel) {
+        const _noteKey = _canWrite ? 'detail.momentNoteMine' : 'detail.momentNoteOther';
+        const _noteText = window.LT41_I18N?.t?.(_noteKey);
+        _heartLabel.textContent = _noteText && _noteText !== _noteKey ? _noteText : (_canWrite ? '내가 남긴 마음' : '남긴 마음');
+      }
       if (_heart) {
         if (m.memo) {
           _heart.hidden = false;
@@ -139,6 +146,14 @@
       const _st = LT58Model.detailButtonState(ins, outs);
       const _cin = $('#cinemaFromMoment');
       if (_cin) {
+        // #2165: 상세 재생 단추 이름은 사전 키(map.playFromHere)로 맞춘다 — 사전이 없으면 HTML의 같은 한국어 이름을 둔다.
+        const _here = window.LT41_I18N?.t?.('map.playFromHere');
+        if (_here && _here !== 'map.playFromHere') {
+          _cin.textContent = _here;
+          const _aria = `${_here.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
+          _cin.setAttribute('aria-label', _aria);
+          _cin.dataset.ltTip = _aria;
+        }
         // 다음 연결이 없어도 선택한 순간 자체는 감상할 수 있다.
         _cin.disabled = !m;
         _cin.title = _st.nextDisabled ? '이 순간을 감상합니다' : '';

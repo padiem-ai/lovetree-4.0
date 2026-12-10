@@ -82,9 +82,13 @@ test('상단 탭 여섯을 누르면 각자의 화면·거르기로 열린다(#8
   assert.deepEqual([byLabel['사용 일지'].route.view, byLabel['사용 일지'].route.kind], ['board', 'journal']);
   assert.deepEqual([byLabel['신고'].route.view, byLabel['신고'].route.kind], ['board', 'report']);
   assert.equal(byLabel['고치는 일'].route.view, 'issues');
+  // #2351 3단계: '제재' 탭(이름은 사전)이 #sanctions로 열린다.
+  assert.equal(byLabel['제재'].route.view, 'sanctions');
+  assert.equal(byLabel['제재'].hash, '#sanctions');
   // 탭 주소가 서로 달라야 한다(전부 #board로 붙던 것이 회귀).
   const hashes = new Set(MENU_TABS.map((t) => click(t).hash));
-  assert.equal(hashes.size, 6, '6탭의 주소가 모두 달라야 한다');
+  assert.equal(hashes.size, MENU_TABS.length, '탭의 주소가 모두 달라야 한다');
+  assert.equal(MENU_TABS.length, 7);
 });
 
 test('글·페르소나 화면은 고객 글 탭이 눌려 있다', () => {
@@ -591,6 +595,12 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await context.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, reports: [
       {id: 'r1', status: 'open', hidden: false, reason: '둘러보기 신고 내용', shareId: 'sh_1', createdAt: '2026-11-18T13:00:00Z'}
     ]}) }));
+    // #2351 3단계: 기다리는 이의 신청 2건·처리된 1건 → '이의 신청 대기' 카드는 2.
+    await context.route('**/api/community/admin/sanctions', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({sanctions: {current: [], appeals: [
+      {id: 1, subjectId: 'sub_a', handle: '', sanctionId: 1, sanctionKind: 'suspend', body: '이의', status: 'open', createdAt: '2026-11-18T09:00:00Z'},
+      {id: 2, subjectId: 'sub_b', handle: '', sanctionId: 2, sanctionKind: 'restrict_write', body: '이의', status: 'open', createdAt: '2026-11-18T10:00:00Z'},
+      {id: 3, subjectId: 'sub_c', handle: '', sanctionId: 3, sanctionKind: 'suspend', body: '이의', status: 'rejected', createdAt: '2026-11-17T10:00:00Z', decidedAt: '2026-11-18T10:00:00Z', decidedBy: 'sub_x', decisionReason: '확인'}
+    ]}}) }));
     await context.route('**/api/admin/usage*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     const page = await context.newPage();
     const read = () => page.evaluate(() => ({
@@ -620,7 +630,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.goto(`${base}/admin.html#board`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.lt-post', { timeout: 8000 });
     const opinion = await read();
-    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', '고치는 일'], '탭 여섯(#888) — 의견 탭에 새 글 3');
+    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', '제재', '고치는 일'], '탭 일곱(#888 + #2351 제재) — 의견 탭에 새 글 3');
     assert.equal(opinion.activeTab, '의견');
     assert.deepEqual(opinion.catChips.map(c => c.label), ['전체', '고장·불편', '요청'], '갈래 칩은 의견 탭 안에');
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
@@ -699,7 +709,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       journalRows: [...document.querySelectorAll('.lt-card')].filter(sec => (sec.querySelector('.lt-h2')?.textContent || '').includes('사용 일지')).flatMap(sec => [...sec.querySelectorAll('.lt-post-row')].map(r => r.textContent.replace(/\s+/g, ' ').trim())),
       statFail: Boolean(document.querySelector('.lt-ov-fail'))
     }));
-    assert.deepEqual(ov.cards, ['4', '4', '1'], '할 일 4·답 안 단 글 4(의견만 — 일지 0)·신고 대기 1');
+    assert.deepEqual(ov.cards, ['4', '4', '1', '2'], '할 일 4·답 안 단 글 4(의견만 — 일지 0)·신고 대기 1·이의 신청 대기 2(#2351 3단계)');
     assert.equal(ov.todos.filter(title => title.startsWith('일지')).length, 0, '오늘 할 일에 일지 없다');
     assert.deepEqual(ov.journalRows, ['가나다최근 2026-11-18다시 올 4점', '라마바최근 2026-11-17다시 올 2점'],
       '사용 일지 · 고객별 최근 기록은 /api/admin/journals 응답을 그대로 보여 준다(#843 때 함께 빠지지 않는다)');
@@ -780,8 +790,8 @@ test('없는 시각(null·빈 값)은 —로 보이고 1970년으로 찍히지 �
 });
 
 // 2026-11-17 운영센터 탭 셋 + 고객 글 한 줄 거르기.
-test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·고치는 일 여섯이다(#888, 2026-11-18)', () => {
-  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', '고치는 일']);
+test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·제재·고치는 일 일곱이다(#888, 2026-11-18 · #2351 3단계 제재 탭)', () => {
+  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', '제재', '고치는 일']);
   assert.deepEqual(MENU_TABS.filter(t => t.kind).map(t => t.kind), ['opinion', 'journal', 'report']);
   assert.deepEqual(MENU_TABS.find(t => t.view === 'issues').label, '고치는 일');
 });
@@ -973,10 +983,10 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
           else assert.ok(got.width >= 330 && got.width <= 390, `${name}·${theme} 390에서 꽉 참(실제 ${got.width})`);
           if (name === 'overview') {
             assert.equal(got.statCount, 11, '숫자 카드 4장 + 사용량 7장(#2407 1단계)');
-            assert.equal(got.todoCount, 3, '할 일 카드 3장');
+            assert.equal(got.todoCount, 4, '할 일 카드 4장(이의 신청 대기 포함, #2351 3단계)');
             if (width === 1440) {
               assert.equal(got.statRows, 3, '1440에서 숫자 4장 + 사용량 7장이 세 줄(#2407 1단계)');
-              assert.equal(got.todoRows, 1, '1440에서 할 일 3장 한 줄');
+              assert.equal(got.todoRows, 1, '1440에서 할 일 4장 한 줄');
             }
           }
           if (name === 'customers') {
@@ -1092,8 +1102,11 @@ test('2351 운영센터: 회원 제재 칸에 걸기·풀기·이력 단추와 �
       await ctx.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: { checkedAt: '2026-12-08T00:00:00Z', window: { days: 7, since: '2026-12-01T00:00:00Z' }, accounts: { total: 1, real: 1, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } }, trees: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [], public: { total: 1, real: 1, aiTester: 0, tester: 0, titles: [] }, featured: { total: 0, real: 0, aiTester: 0, tester: 0, titles: [] } }, moments: { total: 3, real: 3, aiTester: 0, tester: 0, new: { total: 0, real: 0, aiTester: 0, tester: 0 } } } }) }));
       await ctx.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reports: [] }) }));
       const sanctionCalls = [];
+      let weakerOnce = false;
       await ctx.route('**/api/community/admin/members/**', async r => {
         sanctionCalls.push({ url: r.request().url(), method: r.request().method(), body: r.request().postData() });
+        // #2351 3단계: 더 가벼운 제재는 409 — 관리자 화면이 '먼저 풀고 다시 걸기'를 알린다.
+        if (weakerOnce && r.request().method() === 'POST') return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'sanction_weaker_than_current', message: '지금 걸린 제재보다 가벼운 제재는 걸 수 없어요.', currentKind: 'suspend_permanent' } }) });
         if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sanctions: { current: { kind: 'suspend', endsAt: '2026-12-08T00:00:00.000Z' }, history: [{ kind: 'suspend', reason: '반복 위반', endsAt: '2026-12-08T00:00:00.000Z', createdBy: 'admin-1', createdAt: '2026-11-08T00:00:00.000Z' }], emailBlocked: false } }) });
         return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sanction: { kind: 'restrict_write' } }) });
       });
@@ -1138,6 +1151,13 @@ test('2351 운영센터: 회원 제재 칸에 걸기·풀기·이력 단추와 �
       await page.waitForTimeout(800);
       assert.equal(sanctionCalls.length, 3, '강제 탈퇴 두 번째 클릭에서 요청');
       assert.deepEqual(JSON.parse(sanctionCalls[2].body), { kind: 'force_withdraw', reason: '시험 사유', days: 7, confirm: true });
+      // 더 가벼운 제재(409) — 이유를 사전 문구로 알리고 '풀기' 길을 안내한다.
+      weakerOnce = true;
+      await page.click('[data-sanction-act="warn"]');
+      await page.waitForFunction(() => /먼저/.test(document.querySelector('[data-sanction-status]')?.textContent || ''), null, { timeout: 5000 });
+      const weakerText = await page.evaluate(() => document.querySelector('[data-sanction-status]')?.textContent || '');
+      assert.match(weakerText, /영구 정지/, '지금 걸린 제재 이름이 보인다');
+      assert.match(weakerText, /먼저 \[풀기\]로 풀고 다시 걸어/, '먼저 풀고 다시 걸기 안내');
       await ctx.close();
     }
   } finally {

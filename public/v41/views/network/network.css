@@ -334,6 +334,8 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .map-meta{color:va
 .detail .ctaRow{flex:0 0 auto;display:flex;gap:8px;align-items:center;flex-wrap:nowrap;padding:12px 18px calc(12px + env(safe-area-inset-bottom, 0px));border-top:1px solid rgba(75,67,84,.10)}
 .ctaRow .miniBtn{height:44px;min-height:44px;padding:0 12px;border-radius:12px;font-size:13px;font-weight:700;border:1px solid rgba(75,67,84,.16);background:rgba(255,255,255,.72);color:inherit;cursor:pointer}
 .ctaRow .miniBtn.accent{flex:1 1 0;min-width:0;white-space:nowrap;border-color:rgba(199,154,78,.5);background:rgba(246,216,146,.26)}
+/* #2165: 상세 재생 단추 이름이 길어져 크게 보기 쪽은 글자 폭만큼만 차지하고 남은 폭을 재생 단추에 준다(글자 넘침 방지). */
+.ctaRow #detailOpen{flex:0 1 auto}
 .moreWrap{position:relative;flex:0 0 auto}
 .moreMenu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:186px;display:grid;gap:2px;padding:6px;border:1px solid rgba(75,67,84,.16);border-radius:14px;background:var(--lt-map-panel,#fffdf9);box-shadow:0 14px 40px rgba(55,44,64,.28);z-index:6}
 .moreMenu[hidden]{display:none}
@@ -440,6 +442,7 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 .map-flight-side .map-flight-thumb{width:100%;height:156px}
 .map-flight-thumb img{display:block;width:100%;height:100%;object-fit:contain}
 .map-flight-step{font-size:12px;color:var(--lt-role-text-muted);font-variant-numeric:tabular-nums}
+.map-flight-date{display:block;margin:0 0 6px;font-size:12px;color:var(--lt-role-text-muted);font-variant-numeric:tabular-nums}
 .map-flight h2,.map-flight p{margin:3px 0 6px;overflow-wrap:anywhere}
 .map-flight h2{font-size:16px;line-height:1.25}
 .map-flight p{font-size:13px;line-height:1.4}

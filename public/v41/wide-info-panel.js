@@ -7,6 +7,19 @@
   document.documentElement.classList.add('lt1359-wide');
   document.documentElement.classList.toggle('lt1359-sparse', sparse);
   if (!sparse) return;
+  // #2165 ②: 남의 트리(공유·방문·예시)에서는 판 제목을 '내 트리'가 아니라 '이 트리'로 쓴다.
+  // 소유 판정은 보드 도구 줄과 같은 한 벌(parent LT41의 source·writable·demoData)이며, 사전 키(map.widePanel*)가 붙으면 그 값을 쓰고 아니면 같은 한국어 문장을 쓴다.
+  const ownTree = () => {
+    try {
+      const lt41 = globalThis.parent?.LT41 || globalThis.LT41 || null;
+      return !!(lt41 && lt41.source === 'server' && lt41.writable === true && lt41.tree && !lt41.tree.demoData);
+    } catch { return false; }
+  };
+  const panelTitle = () => {
+    const key = ownTree() ? 'map.widePanelMine' : 'map.widePanelOther';
+    const text = globalThis.LT41_I18N?.t?.(key);
+    return text && text !== key ? text : (ownTree() ? '내 트리 한눈에' : '이 트리 한눈에');
+  };
   const mount = () => {
     const app = document.querySelector('.app');
     if (!app || app.querySelector('.lt1359-info')) return;
@@ -14,7 +27,8 @@
     panel.className = 'lt1359-info';
     panel.setAttribute('aria-label', '트리와 최근 순간 안내');
     const header = document.createElement('h2');
-    header.textContent = '내 트리 한눈에';
+    header.textContent = panelTitle();
+    header.dataset.ltWideTitle = '1';
     const count = document.createElement('p');
     count.textContent = '기록한 순간 ' + data.length + '개';
     const heading = document.createElement('h3');
@@ -44,6 +58,9 @@
     panel.append(header, count, heading, list, hint);
     app.append(panel);
   };
+  // 사전 모듈이 늦게 붙거나 언어가 바뀌면 제목만 다시 쓴다(지도 안내 줄 repaintHero와 같은 결).
+  const retitle = () => { const h = document.querySelector('.lt1359-info h2[data-lt-wide-title]'); if (h) h.textContent = panelTitle(); };
+  addEventListener('load', () => { retitle(); globalThis.LT41_I18N?.onLangChange?.(retitle); }, { once: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
   else mount();
 })();

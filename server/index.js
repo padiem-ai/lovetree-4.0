@@ -50,6 +50,8 @@ import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
+import { createTextTranslationHandler, createTextTranslationService } from './text-translation.js';
+import { createTranslationRepo } from './db/translations-postgres.js';
 import { createAiReactionSettingsReader } from './ai-reaction-settings.js';
 import { createAutoModerator, readAiModerationSettings } from './ai-auto-moderation.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
@@ -92,6 +94,9 @@ const {
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
  LT_AI_ASSIST_LOCALE = '',
+ LT_AI_TRANSLATE_ENABLED = '',
+ LT_AI_TRANSLATE_URL = '',
+ LT_AI_TRANSLATE_KEY = '',
   PORT = ''
 } = process.env;
 
@@ -196,7 +201,12 @@ const shareService = createShareService({
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
-  onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds),
+  onCommit: async ({ subjectId, changedTreeIds }) => {
+    // #2441: 트리·순간을 지운 저장 직후, 같은 요청 안에서 그 글의 번역 행을 바로 지운다(번역 표가 아직 없으면 조용히 건너뜀).
+    try { await translationService.purgeDeletedWorkspaceSources({ subjectId }); }
+    catch (error) { if (error?.code !== '42P01') console.error('[lovetree-translate] 삭제 뒤 번역 정리 실패'); }
+    return shareService.afterSave(subjectId, changedTreeIds);
+  },
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
   rateLimiter,
   // #2407 2단계: 새로 담긴 순간 수만 센다(수정·삭제는 세지 않는다).
@@ -210,7 +220,10 @@ const authenticate = withPersonaGuard(createSharedAccessAuth({ enabled: true, le
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool, { discoverProjection });
 const accountSeenRepo = createAccountSeenRepo(pool);
-const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
+// #2351 3단계: 재가입 막기 이메일 해시는 서버 비밀값 HMAC(대표 결정 12-10) — AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 쓴다.
+// 비밀값이 비어 있으면 옛 SHA-256으로 남는다 — 조용히 약해지지 않게 시작할 때 한 줄 알린다(값은 적지 않는다).
+if (!LOVETREE_PROXY_SECRET) console.warn('[lovetree-sanction-email] LOVETREE_PROXY_SECRET 없음 — 재가입 막기 해시가 옛 SHA-256으로 남아요.');
+const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
   productId: LOVETREE_PRODUCT_ID,
@@ -228,6 +241,7 @@ const trustedAccountEmail = createAccountEmailStore({
   repo: accountRepo,
   productId: LOVETREE_PRODUCT_ID,
   verify: createVerifier({ audience: LOVETREE_PRODUCT_ID }),
+  emailHashSecret: LOVETREE_PROXY_SECRET,
   // 2026-11-30: 첫 로그인 때 공개 아이디가 없으면 랜덤으로 만든다(실패해도 로그인은 그대로).
   onAccountSeen: ({ subjectId }) => handleService.ensureHandle(subjectId)
 });
@@ -395,6 +409,30 @@ const aiAssistHandler = createAiAssistHandler({
   userHashSecret: LOVETREE_PROXY_SECRET,
   onUsage: recordUsage
 });
+// #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
+// 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
+const translationRepo = createTranslationRepo(pool);
+const translationService = createTextTranslationService({
+  repo: translationRepo,
+  shareRepo,
+  communityRepo,
+  workspaceRepo: repo,
+  visibilityRepo,
+  productId: LOVETREE_PRODUCT_ID,
+  admin,
+  rateLimiter,
+  // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
+  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET }
+});
+const textTranslationHandler = createTextTranslationHandler({
+  authenticate: guardedAuthenticate,
+  productId: LOVETREE_PRODUCT_ID,
+  service: translationService
+});
+// 오래된 번역·지난 날 횟수 줄 정리 — 표가 아직 없으면 조용히 건너뛴다.
+void translationService.prune().catch(() => {});
+const translationRetentionTimer = setInterval(() => { void translationService.prune().catch(() => {}); }, 60 * 60 * 1000);
+translationRetentionTimer.unref?.();
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
  store: mediaStore,
@@ -427,6 +465,7 @@ const handlers = {
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   // #2407 3단계: 도우미 세기는 ai-assist 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   assist: (request) => aiAssistHandler(request),
+  translate: (request) => textTranslationHandler(request),
   storage: (request) => storageHandler(request)
 };
 const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.stringify(entry));
@@ -464,6 +503,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     stopping = true;
     clearInterval(visitRetentionTimer);
     clearInterval(requestLimitRetentionTimer);
+    clearInterval(translationRetentionTimer);
     clearInterval(accountEmailTimer);
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
