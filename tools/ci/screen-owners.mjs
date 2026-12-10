@@ -157,7 +157,9 @@ export const SCREEN_STYLE_OWNERS = Object.freeze({
 
 export const PANEL_TEMPLATE_SOURCES = Object.freeze([
   [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
-  [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/community\.mjs$/, ['explore/settings']],
+  // record-lists는 설정 목록뿐 아니라 계정 설정 시험(A3)이 여는 보드 화면 검증에도 닿는다.
+  [/^public\/v41\/panel-templates\/record-lists\.mjs$/, ['explore/settings', 'board']],
   [/^public\/v41\/panel-templates\/cleanup\.mjs$/, ['board', 'shell']],
   [/^public\/v41\/panel-templates\/(?:tags|video-dup)\.mjs$/, ['shell']]
 ]);
