@@ -40,7 +40,9 @@ const STYLE = `
   /* 공개 질문·답 뒤 안내 줄은 카드 안 가운데에 세로로 맞춘다(빈 위 공간 없이). */
   .lt-first-tree-guide.lt-first-tree-centered{display:flex;flex-direction:column;justify-content:center}
   .lt-first-tree-publish{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
-  .lt-first-tree-publish-line{font:600 13px/1.5 var(--ui,system-ui,sans-serif);margin:0}
+  /* 첫 화면의 .center p(src/views/orbit-source.css·orbit.js — 위 여백 17px·큰 글자·줄 높이 1.8)가 이 줄을 덮어
+     글자가 단추보다 아래로 처졌다. 카드 범위로 구체성을 올려 단추와 한 줄 세로 가운데에 둔다. */
+  .lt-first-tree-guide .lt-first-tree-publish-line{font:600 13px/1.5 var(--ui,system-ui,sans-serif);margin:0}
   .lt-first-tree-publish-btn{min-width:44px;min-height:44px;padding:7px 14px;border:1px solid #c69da5;border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
   .lt-first-tree-publish-btn:hover,.lt-first-tree-publish-btn:focus-visible{border-color:#fff0d6;background:#483747}
   .lt-first-tree-publish-btn:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
