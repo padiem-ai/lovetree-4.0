@@ -94,6 +94,9 @@ export default {
   'board.watchVideoLarge': 'Watch video large',
   // #2509: map 'path' view guide line.
   'map.heroNetwork': 'Groups are linked by one line each. Tap a moment to see its whole path.',
+  // #2165: wide-screen summary panel title — own tree vs visiting someone else's tree.
+  'map.widePanelMine': 'My tree at a glance',
+  'map.widePanelOther': 'This tree at a glance',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',

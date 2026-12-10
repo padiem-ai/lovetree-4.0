@@ -72,6 +72,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const detailLeft = detailEl
       ? detailEl.offsetLeft + (detailEl.offsetParent?.getBoundingClientRect().left || 0)
       : null;
+    /* #2165 ①: 넓은 화면 요약 판(.lt1359-info)이 떠 있을 때도 그 왼쪽 끝만큼 오른쪽 여백에 넣는다 —
+       상세 판을 비키는 것과 같은 결로, 시간 순·이어진 길 이름표가 판 아래로 들어가지 않는다. */
+    const infoRect = box(document.querySelector('.lt1359-info'));
+    const infoLeft = infoRect ? infoRect.left : null;
     const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
     if (toolbar) tops.push(toolbar);
     if (ribbonOnTop) tops.push(bottom);
@@ -94,7 +98,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     return {
       top: topInset,
       left: wholePx(left ? left.right : 0),
-      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft)),
+      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft, infoLeft == null ? 0 : vw - infoLeft)),
       bottom: wholePx(Math.max(bottomInset, balance) + fabReserve)
     };
   }
