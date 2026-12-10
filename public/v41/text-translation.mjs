@@ -175,7 +175,7 @@ export function createTranslationController({ api, getScreenLang = getLang, requ
     if (answer?.ok === true && typeof answer.translated_text === 'string' && answer.translated_text) {
       // 원문 언어가 대상 언어와 같으면 창구가 원문을 그대로 돌려준다(서버는 그것도 저장한다) — 번역된 것처럼 보이지 않게 안내만 한다.
       if (answer.source_language && (answer.source_language === lang || (answer.target_lang && answer.source_language === answer.target_lang))) return { ok: false, reason: 'same' };
-      return { ok: true, text: answer.translated_text, sourceLanguage: answer.source_language || '', targetLang: lang, cached: answer.cached === true };
+      return { ok: true, text: answer.translated_text, sourceLanguage: answer.source_language || '', targetLang: /^[a-z]{2,3}$/.test(String(answer.target_lang ?? '')) ? answer.target_lang : lang, cached: answer.cached === true };
     }
     const reason = answer?.ok === true ? 'unavailable' : failureReason(answer);
     // 공통 로그인 안내는 api 가 이미 띄웠으면(login_required) 다시 띄우지 않는다.
@@ -250,6 +250,7 @@ export function createTextTranslation({ controller, textNode }) {
     const item = make('button', 'lt-translate-menu-item');
     item.type = 'button';
     item.setAttribute('data-translation-lang-code', preset.code);
+    item.setAttribute('lang', preset.code);
     item.setAttribute('role', 'menuitemradio');
     item.addEventListener('click', () => chooseLang(preset.code));
     return item;
@@ -285,6 +286,8 @@ export function createTextTranslation({ controller, textNode }) {
     toggle.textContent = phase === 'busy' ? t('translation.loading') : showing ? t('translation.original') : retry ? t('translation.retry') : `${t('translation.show')} · ${label}`;
     if (phase === 'busy') toggle.setAttribute('aria-busy', 'true'); else toggle.removeAttribute('aria-busy');
     toggle.disabled = phase === 'busy';
+    const targetCode = /^[a-z]{2,3}$/.test(targetNow()) ? targetNow() : '';
+    if (targetCode) toggle.setAttribute('lang', targetCode); else toggle.removeAttribute?.('lang');
     picker.textContent = '▾';
     picker.setAttribute('aria-label', t('translation.pickLanguage'));
     customLabel.textContent = t('translation.customLanguage');
@@ -303,7 +306,10 @@ export function createTextTranslation({ controller, textNode }) {
   };
   const show = () => {
     textNode.textContent = translated.text;
-    textNode.lang = translated.targetLang;
+    // #2530: 번역문 요소에 언어를 붙여 맞는 글꼴이 고르게 한다(코드일 때만).
+    const code = /^[a-z]{2,3}$/.test(String(translated.targetLang ?? '')) ? translated.targetLang : '';
+    if (code) { textNode.setAttribute?.('lang', code); textNode.lang = code; }
+    else textNode.removeAttribute?.('lang');
     showing = true;
   };
   const say = (key) => { note.textContent = key ? t(key) : ''; note.hidden = !key; };

@@ -578,7 +578,7 @@ function paintTranslationLang(){
   box.dataset.ready='1';
   for(const preset of TRANSLATION_LANG_PRESETS){
    const b=document.createElement('button');b.type='button';b.dataset.translationLangChoice=preset.code;
-   b.setAttribute('role','radio');b.textContent=translationLangLabel(preset.code);
+   b.setAttribute('role','radio');b.setAttribute('lang',preset.code);b.textContent=translationLangLabel(preset.code);
    b.onclick=()=>chooseTranslationLang(preset.code);
    box.append(b);
   }

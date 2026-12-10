@@ -724,6 +724,32 @@ test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 �
  }finally{delete globalThis.localStorage;}
 });
 
+test('#2530 번역문 요소에 lang이 붙고 원문으로 돌아오면 지워진다 — 목록 이름에도 lang',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi({answers:[{ok:true,translated_text:'こんにちは、ありがとう。',source_language:'en',target_lang:'ja'}]});
+  const {control,body}=mounted(api);
+  await tick();
+  const {picker,menu,toggle}=parts(control);
+  await picker.click();
+  const langOf=code=>menu.children.find(n=>n.attrs?.get('data-translation-lang-code')===code)?.attrs?.get('lang');
+  assert.equal(langOf('ja'),'ja');
+  assert.equal(langOf('zh'),'zh');
+  assert.equal(langOf('th'),'th');
+  await menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja').click();
+  await tick();
+  assert.equal(toggle.attrs?.get('lang'),'ja','칩에도 대상 언어 lang이 붙는다');
+  await toggle.click();
+  assert.equal(body.textContent,'こんにちは、ありがとう。');
+  assert.equal(body.attrs?.get('lang'),'ja','번역문 요소에 lang이 붙는다');
+  await toggle.click();
+  assert.equal(body.textContent,'Hello there my friend');
+  assert.equal(body.attrs?.get('lang'),undefined,'원문으로 돌아오면 lang이 지워진다');
+ }finally{delete globalThis.localStorage;}
+});
+
 test('#2530 고른 언어가 있으면 그 언어 기준으로 단추를 보인다 — 한국어 글도 영어로 고르면 보인다',async()=>{
  setLang('ko');
  const storage=fakeStorage();
@@ -735,4 +761,79 @@ test('#2530 고른 언어가 있으면 그 언어 기준으로 단추를 보인�
   assert.equal(control.element.hidden,false,'한국어 글도 고른 영어로는 번역할 수 있다');
   assert.equal(parts(control).toggle.textContent,'번역 보기 · English');
  }finally{delete globalThis.localStorage;}
+});
+
+// #2530 화면: ja·zh·th 번역문 요소에 lang이 붙고 계산된 글꼴 크기가 번역 전 글과 같은지(12px 이상).
+test('#2530 화면: ja·zh·th 번역문 lang 속성과 글꼴 크기',async(t)=>{
+ let chromium=null;
+ try{({chromium}=await import('playwright'));}catch{return t.skip('playwright 없음');}
+ const {existsSync}=await import('node:fs');
+ if(!existsSync(chromium.executablePath()))return t.skip('Chromium 없음');
+ const {createServer}=await import('node:http');
+ const {createReadStream}=await import('node:fs');
+ const {stat}=await import('node:fs/promises');
+ const pathMod=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const {listenOnSafePort}=await import('./helpers/safe-port.mjs');
+ const ROOT=pathMod.resolve(fileURLToPath(new URL('..',import.meta.url)));
+ const PUB=pathMod.join(ROOT,'public');
+ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json'};
+ const PROBE=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head>
+<body><main id="stage"><button id="open-btn" type="button">둘러보기</button>
+<dialog id="community-panel"><header><button data-close="community-panel" type="button">×</button></header>
+<div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div>
+<form id="community-search-form"><label for="community-query">가수·노래·무대 찾기</label><input id="community-query" type="search" maxlength="80" placeholder="가수·노래·무대 찾기" autocomplete="off"><label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label><button type="submit">찾기</button></form>
+<p id="community-feedback" role="status"></p><section id="community-list" aria-live="polite"></section>
+<button id="community-more" type="button" hidden>다음 공개 트리 보기</button><dialog id="community-preview"></dialog></dialog></main>
+<script type="module">import {mountCommunity} from '/v41/community-panel.mjs';
+mountCommunity({button:document.getElementById('open-btn'),dialog:document.getElementById('community-panel'),onOpenShare:()=>{},onStartRecord:()=>{},onShareOwn:()=>{},hasOwnTree:()=>false});</script></body></html>`;
+ const server=createServer(async(req,res)=>{
+  const clean=decodeURIComponent((req.url||'/').split('?')[0]);
+  if(clean==='/probe'){res.writeHead(200,{'content-type':MIME['.html']});res.end(PROBE);return;}
+  const file=pathMod.join(PUB,clean);
+  try{const st=await stat(file);if(!st.isFile()){res.writeHead(404);res.end();return;}res.writeHead(200,{'content-type':MIME[pathMod.extname(file)]||'application/octet-stream'});createReadStream(file).pipe(res);}catch{res.writeHead(404);res.end();}
+ });
+ await listenOnSafePort(server);
+ const port=server.address().port;
+ const TEXTS={ja:'今日は本当に素敵な舞台でした。',zh:'今晚的舞台真的很美，谢谢分享。',th:'เวทีคืนนี้สวยมาก ขอบคุณที่แบ่งปัน'};
+ const browser=await chromium.launch();
+ try{
+  for(const code of ['ja','zh','th']){
+   const ctx=await browser.newContext({viewport:{width:390,height:844}});
+   const page=await ctx.newPage();
+   await page.route('**/api/**',route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+    if(p==='/api/text-translations/status')return json({ok:true,enabled:true});
+    if(p==='/api/text-translations'&&req.method()==='POST'){
+     const body=JSON.parse(req.postData()||'{}');
+     return json({status:'ok',translated_text:TEXTS[body.target_lang]||TEXTS.ja,source_language:'en',target_lang:body.target_lang,target_lang_name:body.target_lang,cached:false,label:'AI'});
+    }
+    if(p==='/api/community/shares'&&req.method()==='GET')return json({ok:true,totalVisible:1,groups:[],groupsAll:[],nextCursor:null,items:[{shareId:'capshare00000000000001',title:'Midnight stage',subject:'Moonlit garden',summary:'',emotions:[],momentCount:1,entryMomentId:'m0',view:'book',cover:null,createdAt:'2026-12-10T00:00:00.000Z',lastActivityAt:'2026-12-10T01:00:00.000Z',stats:{},saveCount:0,owner:{handle:'gardener-0001'}}]});
+    if(p.endsWith('/comments')&&req.method()==='GET')return json({ok:true,comments:[{id:'cmtcap0001',body:'This stage was really beautiful tonight, thank you.',subjectId:'other0001',authorLabel:'꽃님',owner:{handle:'gardener-0002'},createdAt:'2026-12-11T00:00:00.000Z',edited:false,canEdit:false,canDelete:false,status:'visible'}]});
+    if(p.endsWith('/moments'))return json({ok:true,moments:[]});
+    return json({ok:true,items:[],comments:[],moments:[],stats:{}});
+   });
+   await page.addInitScript(c=>{try{localStorage.setItem('lt41.translationLang',c);}catch{}},code);
+   await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
+   await page.locator('#open-btn').click();
+   await page.waitForSelector('#community-panel[open]',{timeout:15000});
+   await page.locator('.community-card').first().click();
+   const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
+   await commentP.waitFor({timeout:20000});
+   const before=await commentP.evaluate(el=>getComputedStyle(el).fontSize);
+   const box=page.locator('xpath=//p[contains(.,"beautiful tonight")]/following-sibling::*[contains(@class,"lt-translate")]').first();
+   await box.locator('.lt-translate-toggle').click();
+   const translatedP=page.locator('#community-preview p',{hasText:TEXTS[code]}).first();
+   await translatedP.waitFor({timeout:20000});
+   assert.equal(await translatedP.getAttribute('lang'),code,`${code} 번역문에 lang이 붙는다`);
+   const after=await translatedP.evaluate(el=>getComputedStyle(el).fontSize);
+   assert.equal(after,before,`${code} 번역문의 글꼴 크기가 번역 전 글과 같다`);
+   assert.ok(parseFloat(after)>=12,`${code} 글꼴 크기가 12px 이상이다`);
+   await ctx.close();
+  }
+ }finally{
+  await browser.close().catch(()=>{});
+  server.close();
+ }
 });
