@@ -1,6 +1,8 @@
 
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
 import { WINDOW_CARD_LIMIT, viewRect, windowOf, stillInside, hits, edgeBox, syncOrdered } from './tree-window.mjs';
+import { LIT_DRAW_MS, LIT_BREATHE_MS, LIT_BREATHES, LIT_TOTAL_MS, polyLength, pointAlong, pathEdges, drawPlan } from './tree-lit.mjs';
+import { t } from '/v41/i18n/index.mjs';
 import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, mountThumbFallback, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
@@ -12,7 +14,9 @@ const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 mountThumbFallback(document);
 const stage = $('stage'), world = $('world'), cardsEl = $('cards'), note = $('note');
-const layers = { ground: $('ground'), leaves: $('leaves'), limbs: $('limbs'), lit: $('lit') };
+const layers = { ground: $('ground'), leaves: $('leaves'), limbs: $('limbs'), peek: $('peek'), lit: $('lit') };
+// #2237 단계 2: 💬 점(연결 한마디)은 나무 좌표에 두고 화면 크기는 거꾸로 맞춘다. 미리보기 카드는 무대 좌표(확대와 무관).
+const marks = $('marks'), peekCard = $('treePeek'), litMask = $('tsLitMask');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // 시안 두 개: 자리 규칙은 같고 가지 그리는 법만 다르다(굵은 가지에 맞춰 가지 띠가 조금 넓고 높다).
@@ -25,7 +29,8 @@ const SIZES = {
   narrow: { card: [92, 88, 52], rootCard: [112, 106, 68], noteCard: [92, 60, 0], chip: [68, 34] }
 };
 
-const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:1,tx:0,ty:0,pick:null,mode:'fit',windowed:false,keepId:null,byId:null,index:null,infoOf:null,wood:[],path:new Set() };
+const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:1,tx:0,ty:0,pick:null,mode:'fit',windowed:false,keepId:null,byId:null,index:null,infoOf:null,wood:[],path:new Set(),
+  nodes:null,edgeTo:null,fanOut:null,litStart:0,litFor:null,litTimer:0 };
 // 화면 근처 카드만 DOM에 둔다. 있는 카드 노드는 순간 id별로 보관한다(tree-window.mjs).
 const cardStore = new Map();
 let lastView = null;
@@ -148,6 +153,10 @@ function draw() {
   state.index = new Map(layout.cards.map((c, i) => [c.id, i]));
   state.wood = woodOf(layout, style);
   state.infoOf = new Map(state.wood.map((info) => [info.e.to, info]));
+  state.edgeTo = new Map(layout.edges.map((e) => [e.to, e]));
+  state.fanOut = new Map();
+  for (const e of layout.edges) state.fanOut.set(e.from, (state.fanOut.get(e.from) || 0) + 1);
+  hidePeek();
   perf.layoutMs = performance.now() - t0;
   const drawStart = performance.now();
   try { performance.measure('lt41:layout', { start: t0, end: drawStart }); } catch { /* 측정 실패는 그리기에 영향을 주지 않는다 */ }
@@ -190,7 +199,7 @@ function makeCard(c) {
     // 카드 폭에 늘 들어가도록 감정은 색 점으로만, 낱말은 고른 순간 안내와 풍선말·읽어 주는 이름에 둔다.
     meta.append(el('i', 'ts-emo'), document.createTextNode(dateText(m)));
     if(!m.thumb)cap.append(kindIcon(m.kind));
-    node.title = `${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`;
+    // #2237: 브라우저 기본 말풍선(title)은 두지 않는다 — 올리면 0.3초 뒤 미리보기 카드가 뜬다(읽어 주는 이름은 아래 aria-label).
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
@@ -281,14 +290,184 @@ function syncCards(win) {
   syncOrdered(cardsEl, items, (c) => c.id, cardStore, (c) => [makeCard(c)]);
   markCards();
 }
-function drawLit(win) {
-  const lit = document.createDocumentFragment();
-  for (const pid of state.path) {
-    const info = state.infoOf.get(pid);
-    if (info && (!win || hits(info.box, win))) lit.append(svg('path', 'ts-lit', { d: ribbonOf(info) }));
-  }
-  layers.lit.replaceChildren(lit);
+/* ── #2237 빛나는 길: 눌렀을 때 뿌리부터 그려지고(약 0.8초, 갈림마다 잠깐 머묾) 두세 번 숨 쉬듯 반짝인 뒤 은은하게 남는다 ── */
+const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const centerOf = (info) => info.pts || (info.pts = branchPoints(info.e, STYLE.curve, 14));
+const lineD = (pts) => 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
+function litChain() {
+  if (!state.pick || !state.edgeTo) return [];
+  return pathEdges(state.pick, state.edgeTo).map((e) => state.infoOf.get(e.to)).filter(Boolean);
 }
+// 누름(들어가기)에서만 그리기를 건다. 움직임 줄이기 설정이면 바로 켜진 채로 둔다.
+function armLit(id) {
+  clearTimeout(state.litTimer);
+  state.litTimer = 0;
+  if (!id || motionQuery.matches) { state.litStart = 0; state.litFor = null; return; }
+  state.litStart = performance.now();
+  state.litFor = id;
+  state.litTimer = setTimeout(settleLit, LIT_TOTAL_MS + 40);
+}
+function settleLit() {
+  state.litStart = 0;
+  state.litTimer = 0;
+  litMask.replaceChildren();
+  layers.lit.removeAttribute('mask');
+  stage.dataset.lit = state.pick ? 'steady' : 'off';
+}
+function drawLit(win) {
+  const chain = litChain();
+  const halos = document.createDocumentFragment(), ribbons = document.createDocumentFragment(), reveal = document.createDocumentFragment();
+  // 다시 그려도(창 이동·크기 바꿈) 애니메이션이 처음부터 시작하지 않게 지난 시간만큼 앞당겨 잇는다.
+  const elapsed = state.litStart && state.litFor === state.pick ? performance.now() - state.litStart : Infinity;
+  const playing = elapsed < LIT_TOTAL_MS;
+  const plan = playing && elapsed < LIT_DRAW_MS
+    ? drawPlan(chain.map((info) => polyLength(centerOf(info))), chain.map((info) => (state.fanOut.get(info.e.from) || 0) > 1))
+    : null;
+  chain.forEach((info, i) => {
+    if (win && !hits(info.box, win)) return;
+    const pts = centerOf(info);
+    halos.append(svg('path', 'ts-halo', { d: lineD(pts), 'stroke-width': (info.w[0] + 10).toFixed(1) }));
+    ribbons.append(svg('path', 'ts-lit', { d: ribbonOf(info) }));
+    if (plan) {
+      const line = svg('path', 'ts-lit-reveal', { d: lineD(pts), pathLength: 1, 'stroke-width': (info.w[0] + 16).toFixed(1) });
+      line.style.setProperty('--ts-at', Math.round(plan[i].at - elapsed) + 'ms');
+      line.style.setProperty('--ts-for', Math.max(1, Math.round(plan[i].dur)) + 'ms');
+      reveal.append(line);
+    }
+  });
+  litMask.replaceChildren(reveal);
+  if (plan) layers.lit.setAttribute('mask', 'url(#tsLitMask)'); else layers.lit.removeAttribute('mask');
+  // 반짝임 시작·1회 길이·횟수는 tree-lit.mjs 상수 한 곳에서 CSS로 넘긴다.
+  stage.style.setProperty('--ts-breathe-at', (playing ? Math.round(LIT_DRAW_MS - elapsed) : 0) + 'ms');
+  stage.style.setProperty('--ts-breathe-ms', LIT_BREATHE_MS + 'ms');
+  stage.style.setProperty('--ts-breathes', String(LIT_BREATHES));
+  stage.dataset.lit = !state.pick ? 'off' : playing ? 'play' : 'steady';
+  halos.append(ribbons);
+  layers.lit.replaceChildren(halos);
+  drawWhyDots(chain, plan, elapsed);
+}
+// 빛나는 길의 가지 마디마다 💬 점 — 연결 한마디(자식 순간의 relation)가 있는 마디만. 올리면(초점·누름) 그 한마디가 뜬다.
+function drawWhyDots(chain, plan, elapsed) {
+  const frag = document.createDocumentFragment();
+  chain.forEach((info, i) => {
+    const why = String(state.byId.get(info.e.to)?.moment?.relation || '').trim();
+    if (!why) return;
+    const [x, y] = pointAlong(centerOf(info), 0.5);
+    const dot = el('button', 'ts-why-dot');
+    dot.type = 'button';
+    dot.dataset.whyFor = info.e.to;
+    dot.style.setProperty('--x', x.toFixed(1) + 'px');
+    dot.style.setProperty('--y', y.toFixed(1) + 'px');
+    if (plan) dot.style.setProperty('--ts-at', Math.round(plan[i].at + plan[i].dur / 2 - elapsed) + 'ms');
+    dot.setAttribute('aria-label', t('tree.why.dot', { text: why }));
+    const icon = el('span', 'ts-why-icon', '💬');
+    icon.setAttribute('aria-hidden', 'true');
+    const tip = el('span', 'ts-why-tip', why);
+    tip.setAttribute('aria-hidden', 'true');
+    dot.append(icon, tip);
+    frag.append(dot);
+  });
+  marks.replaceChildren(frag);
+}
+
+/* ── #2237 올렸을 때(둘러보기): 0.3초 뒤 미리보기 카드 + 뿌리에서 그 순간까지 옅은 금색 길(애니메이션 없음) ── */
+const PEEK_DELAY_MS = 300, PRESS_MS = 450;
+// 올리기·누르기·이전/다음·닫기 한 번의 동기 작업 시간을 'lt41:tree-…' 구간으로 남긴다(시험이 50ms 넘는 작업이 0인지 본다).
+function timed(name, fn) {
+  return (...args) => {
+    const t0 = performance.now();
+    try { return fn(...args); } finally { try { performance.measure('lt41:tree-' + name, { start: t0, end: performance.now() }); } catch { /* 측정 실패는 동작에 영향을 주지 않는다 */ } }
+  };
+}
+// 점 칸(44px) 안의 점 — 점이 많지 않아(한마디 있는 마디만) 누를 때마다 훑어도 가볍다.
+function dotAt(x, y) {
+  let best = null, bestDistance = Infinity;
+  for (const dot of marks.children) {
+    const r = dot.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+    const distance = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+    if (distance < bestDistance) { best = dot; bestDistance = distance; }
+  }
+  return best;
+}
+let hotDot = null;
+function setHotDot(dot) {
+  if (dot === hotDot) return;
+  hotDot?.classList.remove('is-hot');
+  hotDot = dot;
+  hotDot?.classList.add('is-hot');
+}
+stage.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || !marks.firstElementChild) { if (hotDot) setHotDot(null); return; }
+  setHotDot(drag?.live || cardNearPoint(e.clientX, e.clientY) ? null : dotAt(e.clientX, e.clientY));
+});
+stage.addEventListener('pointerleave', () => setHotDot(null));
+let peekTimer = 0, peekId = null;
+function hidePeek() {
+  clearTimeout(peekTimer);
+  peekTimer = 0;
+  if (peekId === null && peekCard.hidden) return;
+  peekId = null;
+  peekCard.hidden = true;
+  peekCard.replaceChildren();
+  layers.peek.replaceChildren();
+}
+function showPeek(id) {
+  const c = state.byId?.get(id), node = cardStore.get(id)?.[0];
+  if (!c || c.kind !== 'moment' || !node?.isConnected) return;
+  peekId = id;
+  const frag = document.createDocumentFragment();
+  for (let at = c; at && at.parentId != null; at = state.byId.get(at.parentId)) {
+    const info = state.infoOf.get(at.id);
+    if (info) frag.append(svg('path', 'ts-peek', { d: ribbonOf(info) }));
+  }
+  layers.peek.replaceChildren(frag);
+  fillPeek(c.moment);
+  placePeek(node);
+}
+function fillPeek(m) {
+  const parts = [];
+  if (m.thumb) {
+    const box = el('span', 'ts-peek-thumb');
+    const img = el('img');
+    img.alt = ''; img.decoding = 'async'; img.draggable = false;
+    box.append(img);
+    const video = isVideoMoment(m);
+    setThumbnailCandidates(img, m.thumbs, { video, vertical: isVerticalMoment(m), onResult: ({ status }) => { if (!video && status === 'fallback') box.remove(); } });
+    parts.push(box);
+  }
+  parts.push(el('strong', 'ts-peek-title', titleMain(m)));
+  parts.push(el('span', 'ts-peek-meta', [dateText(m), m.emotion].filter(Boolean).join(' · ')));
+  const memo = String(m.memo || '').split('\n').map((s) => s.trim()).find(Boolean);
+  if (memo) parts.push(el('span', 'ts-peek-memo', memo));
+  peekCard.replaceChildren(...parts);
+}
+// 순간 바로 위에 둔다. 위에 자리가 없으면 아래, 무대 밖으로는 나가지 않는다(판·영상 위로 올라가지 않는다).
+function placePeek(node) {
+  peekCard.hidden = false;
+  const s = stage.getBoundingClientRect(), r = node.getBoundingClientRect();
+  const w = peekCard.offsetWidth, h = peekCard.offsetHeight, gap = 10, m = 8;
+  const x = clamp(r.left - s.left + r.width / 2 - w / 2, m, Math.max(m, s.width - w - m));
+  let y = r.top - s.top - h - gap;
+  if (y < m) y = Math.min(r.bottom - s.top + gap, s.height - h - m);
+  peekCard.style.setProperty('--peek-x', Math.round(x) + 'px');
+  peekCard.style.setProperty('--peek-y', Math.round(Math.max(m, y)) + 'px');
+}
+showPeek = timed('peek', showPeek);
+cardsEl.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse' || drag?.live || pointers.size > 1) return;
+  const node = e.target.closest?.('.ts-card[data-kind="moment"]');
+  if (!node || node.dataset.id === peekId) return;
+  clearTimeout(peekTimer);
+  const id = node.dataset.id;
+  peekTimer = setTimeout(() => { peekTimer = 0; if (cardStore.get(id)?.[0]?.matches(':hover')) showPeek(id); }, PEEK_DELAY_MS);
+});
+cardsEl.addEventListener('pointerout', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const node = e.target.closest?.('.ts-card[data-kind="moment"]');
+  if (!node || node.contains(e.relatedTarget)) return;
+  hidePeek();
+});
 // 창이 화면을 덮는 자리를 벗어날 때만 다시 맞춘다(끌기 중 프레임마다 DOM을 건드리지 않는다).
 function refresh(force = false) {
   if (!state.layout) return;
@@ -313,6 +492,7 @@ let frame = 0;
 function applyNow() {
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
   world.style.transform = `translate3d(${state.tx}px,${state.ty}px,0) scale(${state.scale})`;
+  world.style.setProperty('--ts-z', String(state.scale));
   const lod = state.sizes.card[0] * state.scale < 62 ? 'far' : 'near';
   if (stage.dataset.lod !== lod) stage.dataset.lod = lod;
   // 읽을 수 있는 확대 범위에서는 무대의 축소 배율을 글자 크기에만 보상한다.
@@ -470,8 +650,29 @@ function endPointer(e) {
 }
 stage.addEventListener('pointerup', endPointer);
 stage.addEventListener('pointercancel', endPointer);
+// #2237 휴대폰: 올리기 대신 길게 누르기로 미리보기 카드를 연다. 손을 떼도 다음 누름까지 남고, 뒤따르는 누름(click)은 판을 열지 않는다.
+let press = null, pressShown = false, pressBlockUntil = 0;
+const endPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+stage.addEventListener('pointerdown', (e) => {
+  hidePeek();
+  endPress();
+  if (e.pointerType === 'mouse' || e.button > 0) return;
+  const node = e.target.closest?.('.ts-card[data-kind="moment"]');
+  if (!node) return;
+  const id = node.dataset.id;
+  pressShown = false;
+  press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => { press = null; pressShown = true; showPeek(id); }, PRESS_MS) };
+});
+stage.addEventListener('pointermove', (e) => {
+  if (press && e.pointerId === press.pointer && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) endPress();
+});
+// 손을 뗀 뒤 따로 늦게 오는 누름(click)도 막는다 — 터치의 click은 pointerup과 다른 작업으로 올 수 있다.
+stage.addEventListener('pointerup', () => { endPress(); if (pressShown) { pressShown = false; pressBlockUntil = performance.now() + 600; } });
+stage.addEventListener('pointercancel', () => { endPress(); pressShown = false; });
+stage.addEventListener('contextmenu', (e) => { if (e.target.closest?.('.ts-card')) e.preventDefault(); });
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
+  hidePeek();
   const box = stage.getBoundingClientRect();
   zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - box.left, e.clientY - box.top);
 }, { passive: false });
@@ -493,15 +694,24 @@ function cardNearPoint(x, y) {
 }
 stage.addEventListener('click', (e) => {
   if (suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
+  if (pressBlockUntil && performance.now() < pressBlockUntil) { pressBlockUntil = 0; e.preventDefault(); e.stopPropagation(); return; }
+  pressBlockUntil = 0;
   const node = e.target.closest('[data-id]') || (e.detail > 0 ? cardNearPoint(e.clientX, e.clientY) : null);
-  if (!node) return;
+  if (!node) {
+    // 💬 점: 카드 둘레 44px 밖의 빈 곳에서 점 칸(44px)을 누르면 한마디를 펴고 접는다. 카드가 먼저다.
+    const why = e.detail > 0 ? dotAt(e.clientX, e.clientY) : null;
+    if (why) {
+      for (const other of marks.querySelectorAll('.ts-why-dot.is-open')) if (other !== why) other.classList.remove('is-open');
+      why.classList.toggle('is-open');
+    }
+    return;
+  }
   if (node.dataset.kind === 'moment') {
     const moment = findMoment(node.dataset.id);
     if (!moment) return;
     const first = detail.hidden;
     if (first) rememberTree();
-    showDetail(moment);
-    if (first && state.mode === 'free') keepCardVisible(node);
+    showDetail(moment, { play: true });
     // 셸의 현재 순간은 이어서 보기에 쓰고, 뒤로 가기 기록은 판을 열 때 한 번만 쌓는다.
     data.select?.(moment.id, { noHistory: true });
     if (first) pushTree('detail');
@@ -594,13 +804,172 @@ mountScreenToolbar({screen:'tree',titleFrom:titleSource,initialBar:document.quer
 function findMoment(id) {
   return data.moments.find(moment => String(moment.id) === id);
 }
+// #2237 오른쪽 판 — 첫 화면 순간 자세히 창(#2230)과 같은 내용: 영상·제목·날짜·감정·메모·꼬리표·이어진 순간(이전/다음)·왜 이어졌나·책·보드·지도·YouTube.
+// 글자는 ko 사전 키(t)로 쓴다. 짧은 화면(높이 400px 이하)에서는 아래 칸(이어진 순간·단추)을 본문 스크롤 맨 위로 옮겨 기록이 끝까지 보이게 한다.
+// 휴대폰 세로(폭 699px 이하)는 아래 판이 낮아 단추 줄만 고정하고, 이어진 순간은 기록 아래(본문 끝)에 둔다.
+const detailFoot = $('treeDetailFoot'), detailPath = $('treeDetailPath'), detailActions = detailFoot.querySelector('.ts-detail-actions');
+const footQuery = matchMedia('(max-height: 400px)'), narrowQuery = matchMedia('(max-width: 699px)');
+// 짧은 화면: 단추 줄이 본문 맨 위(전과 같은 자리), 이어진 순간이 그 아래, 기록은 맨 끝 — 끝까지 내리면 기록이 다 보인다.
+function placeFoot() {
+  if (footQuery.matches) {
+    detailScroll.prepend(detailActions, detailPath);
+    detailFoot.hidden = true;
+    return;
+  }
+  detailFoot.hidden = false;
+  if (narrowQuery.matches) { detailFoot.replaceChildren(detailActions); detailScroll.append(detailPath); }
+  else detailFoot.replaceChildren(detailPath, detailActions);
+}
+footQuery.addEventListener?.('change', placeFoot);
+narrowQuery.addEventListener?.('change', placeFoot);
+placeFoot();
+function paintPanelWords() {
+  $('treeDetailPathTitle').textContent = t('tree.panel.path');
+  $('openMoment').textContent = t('tree.panel.book');
+  for (const [id, word, name] of [['treeDetailBoard', 'tree.panel.board', 'tree.panel.boardAria'], ['treeDetailMap', 'tree.panel.map', 'tree.panel.mapAria']]) {
+    $(id).textContent = t(word);
+    $(id).setAttribute('aria-label', t(name));
+  }
+}
+paintPanelWords();
+// 내 트리(쓰기 가능)일 때만 연결 한마디를 남길 수 있다. 방문·공유·예시는 읽기만 한다.
+const canWrite = () => !!data.writable && !data.readOnly && !data.visitReadOnly;
+// #1903에서 옮김: '이 트리를 만든 사람'(내 트리 = 나, 공개 트리 = 공개 아이디)과 '영상 채널'을 따로 적는다.
+function treeMaker() {
+  try {
+    const shell = parent.LT41;
+    if (shell?.source === 'server' && !shell.visitReadOnly) return t('tree.panel.me');
+    const handle = String(parent.document.body?.dataset?.ltPublicOwner || '').trim();
+    if (handle) return handle.startsWith('@') ? handle : '@' + handle;
+  } catch {}
+  return '';
+}
+function renderPeople(moment) {
+  const host = $('treeDetailPeople');
+  host.replaceChildren();
+  const rows = [];
+  const maker = treeMaker();
+  if (maker) rows.push(['tree', t('tree.panel.treeMaker'), maker]);
+  const channel = isVideoMoment(moment) ? String(moment.mediaMetadata?.channel || moment.mediaMetadata?.authorName || '').trim() : '';
+  if (channel) rows.push(['channel', t('tree.panel.channel'), channel]);
+  for (const [kind, key, value] of rows) {
+    const row = el('p', 'ts-person');
+    row.dataset.kind = kind;
+    row.append(el('span', 'ts-person-key', key), el('span', 'ts-person-value', value));
+    host.append(row);
+  }
+  host.hidden = !rows.length;
+}
+// 이전 = 바로 아래 가지(부모), 다음 = 바로 위 가지(첫 자식). 없는 쪽은 흐린 칸으로 자리를 지킨다(#2230과 같은 규칙).
+function fillPathCell(host, dir, target, branchCount) {
+  host.replaceChildren();
+  host.dataset.dir = dir;
+  if (!target) { host.append(el('p', 'ts-path-empty', t(dir === 'prev' ? 'tree.panel.first' : 'tree.panel.last'))); return; }
+  const m = target.moment;
+  const button = el('button', 'ts-path-btn');
+  button.type = 'button';
+  button.dataset.go = String(target.id);
+  button.dataset.dir = dir;
+  button.setAttribute('aria-label', t(dir === 'prev' ? 'tree.panel.prevAria' : 'tree.panel.nextAria', { title: fullTitle(m) }));
+  const thumb = el('span', 'ts-path-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  if (m.thumb) {
+    const img = el('img');
+    img.alt = ''; img.decoding = 'async'; img.draggable = false;
+    thumb.append(img);
+    setThumbnailCandidates(img, m.thumbs, { video: isVideoMoment(m), vertical: isVerticalMoment(m) });
+  } else thumb.append(kindIcon(m.kind));
+  const copy = el('span', 'ts-path-copy');
+  copy.append(el('span', 'ts-path-dir', t(dir === 'prev' ? 'tree.panel.prev' : 'tree.panel.next')), el('span', 'ts-path-name', titleMain(m)));
+  // 갈림길 수는 누르는 곳이 아니라 표시다(#2227) — 단추 안 작은 글자로만 둔다.
+  if (dir === 'next' && branchCount > 1) copy.append(el('span', 'ts-path-branch', t('tree.panel.branches', { count: branchCount })));
+  button.append(thumb, copy);
+  host.append(button);
+}
+let whyRequest = null;
+function renderWhy(moment, parentNode) {
+  const host = $('treeDetailWhy');
+  host.replaceChildren();
+  delete host.dataset.state;
+  host.hidden = !parentNode;
+  if (!parentNode) return;
+  const why = String(moment.relation || '').trim();
+  const mark = el('span', 'ts-why-mark', '💬');
+  mark.setAttribute('aria-hidden', 'true');
+  if (why) {
+    host.dataset.state = 'text';
+    host.append(mark, el('span', 'ts-why-label', t('tree.panel.why')), el('span', 'ts-why-text', why));
+    return;
+  }
+  if (!canWrite()) { host.hidden = true; return; }
+  host.dataset.state = 'add';
+  const add = el('button', 'ts-why-add');
+  add.type = 'button';
+  add.append(mark, document.createTextNode(t('tree.panel.whyAdd')));
+  add.addEventListener('click', () => openWhyEditor(String(parentNode.id), String(moment.id)));
+  host.append(add);
+}
+// 책의 '두 순간 사이에 한마디'와 같은 자료·같은 저장 길(MSG.storySave)을 쓴다. 새 칸을 만들지 않는다.
+function openWhyEditor(fromMomentId, momentId) {
+  const host = $('treeDetailWhy');
+  host.replaceChildren();
+  host.dataset.state = 'edit';
+  const form = el('form', 'ts-why-form');
+  const input = el('input');
+  input.name = 'relation'; input.maxLength = 100; input.autocomplete = 'off';
+  input.placeholder = t('tree.panel.whyInput');
+  input.setAttribute('aria-label', t('tree.panel.whyInput'));
+  const save = el('button', 'ts-detail-control is-primary', t('tree.panel.whySave'));
+  save.type = 'submit';
+  const cancel = el('button', 'ts-detail-control', t('tree.panel.whyCancel'));
+  cancel.type = 'button';
+  const status = el('p', 'ts-why-status');
+  status.setAttribute('role', 'status');
+  cancel.addEventListener('click', () => { whyRequest = null; if (detailMoment) renderPath(detailMoment); });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const relation = input.value.trim();
+    if (!relation) { input.focus(); return; }
+    if (relation.length > 100) { status.textContent = t('tree.panel.whyTooLong'); return; }
+    whyRequest = { treeId: String(data.treeId || ''), fromMomentId, momentId };
+    save.disabled = true;
+    parent.postMessage({ type: MSG.storySave, ...whyRequest, relation }, location.origin);
+  });
+  form.append(input, save, cancel, status);
+  host.append(form);
+  input.focus({ preventScroll: true });
+}
+function setRelation(id, relation) {
+  const moment = findMoment(id);
+  if (moment) moment.relation = relation;
+  const node = state.nodes?.get(id);
+  if (node?.moment) node.moment.relation = relation;
+  if (detailMoment) renderPath(detailMoment);
+  refresh(true);
+}
+function renderPath(moment) {
+  const node = state.nodes?.get(String(moment.id));
+  const parentNode = node?.parent || null;
+  fillPathCell($('treeDetailPrev'), 'prev', parentNode, 0);
+  fillPathCell($('treeDetailNext'), 'next', node?.children?.[0] || null, node?.children?.length || 0);
+  renderWhy(moment, parentNode);
+}
 function renderDetailText(moment) {
   const title = $('treeDetailTitle');
   title.textContent = titleMain(moment);
   title.title = title.textContent;
   const note = $('treeDetailNote');
-  note.textContent = [dateText(moment), moment.emotion, moment.memo, ...displayFor(moment).tagTexts].filter(Boolean).join(' · ');
+  const shown = displayFor(moment);
+  $('treeDetailMeta').textContent = [shown.date, moment.emotion].filter(Boolean).join(' · ');
+  const memo = $('treeDetailMemo');
+  memo.textContent = String(moment.memo || '');
+  memo.hidden = !memo.textContent;
+  const tags = $('treeDetailTags');
+  tags.replaceChildren(...shown.tagTexts.map((text) => el('span', 'ts-tag', text)));
+  tags.hidden = !shown.tagTexts.length;
   note.hidden = !note.textContent;
+  renderPeople(moment);
+  renderPath(moment);
 }
 function renderDetailMedia(moment) {
   const url = moment.externalUrl || moment.url || '';
@@ -609,6 +978,9 @@ function renderDetailMedia(moment) {
   link.hidden = !media.openUrl || !!media.privateFile;
   if (link.hidden) link.removeAttribute('href');
   else link.href = media.openUrl;
+  // 단추 줄: YouTube는 짧은 이름(읽어 주는 이름은 길게), 그 밖은 원래 이름(원본 링크 열기 등).
+  link.textContent = media.kind === 'youtube' ? t('tree.panel.youtube') : (media.actionLabel || t('tree.panel.source'));
+  if (media.kind === 'youtube') link.setAttribute('aria-label', t('tree.panel.youtubeAria')); else link.removeAttribute('aria-label');
 
   const candidates = thumbnailCandidates(moment, { autoLoad: treeThumbAutoLoad(data.source) });
   const image = candidates.length ? el('img') : null;
@@ -655,15 +1027,38 @@ function renderDetailMedia(moment) {
   preview.append(body, status);
   detailMedia.append(preview);
 }
-function showDetail(moment) {
+// 화면 밖(접힌 묶음 안)의 순간이면 그 위 갈림을 펼쳐 카드가 생기게 한다.
+function revealInLayout(id) {
+  if (!state.layout || state.byId?.has(id) || !state.nodes?.has(id)) return;
+  for (let n = state.nodes.get(id).parent; n; n = n.parent) state.expanded.add(n.id);
+  draw();
+  applyNow();
+}
+// 판이 열리거나 순간을 옮긴 뒤 고른 순간이 무대 밖이면 안으로 데려온다(맞춤 보기는 이미 전체가 보인다).
+function bringPickIntoView() {
+  const card = state.pick ? ensureCard(state.pick) : null;
+  if (!card) return;
+  const r = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), m = 12;
+  if (r.left >= s.left + m && r.right <= s.right - m && r.top >= s.top + m && r.bottom <= s.bottom - m) return;
+  glide();
+  keepCardVisible(card);
+  rememberView();
+}
+function showDetail(moment, { play = false } = {}) {
   const previous = detailMoment;
   const changed = previous?.id !== moment.id;
   const mediaChanged = changed || ['externalUrl', 'url', 'image', 'startSeconds', 'endSeconds'].some(key => previous[key] !== moment[key]);
+  const id = String(moment.id);
   detailMoment = moment;
+  hidePeek();
   detail.hidden = false;
   resizeStage();
-  setPick(String(moment.id));
+  revealInLayout(id);
+  // 누름(들어가기)만 선을 그린다. 다시 읽기·뒤로 가기는 바로 켜진 채로 둔다.
+  if (play) armLit(id); else if (state.litFor !== id) armLit(null);
+  setPick(id);
   renderDetailText(moment);
+  bringPickIntoView();
   // #1865: read-only public overlap line in the tree's moment detail panel.
   void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
     if(detailMoment?.id!==moment.id||detail.hidden)return;
@@ -686,13 +1081,20 @@ function closeDetail() {
   if (detail.hidden) return;
   const id = String(detailMoment.id);
   hideDetail();
+  whyRequest = null;
+  armLit(null);
   setPick(null);
   resizeStage();
+  // #2237: Esc·×로 닫으면 맞춤 자리로 돌아온다.
+  fitAll(true);
+  rememberView();
   focusMoment(id);
   // 닫기는 현재 기록만 갱신한다. 셸에는 고른 순간이 남아 책에서 이어 볼 수 있다.
   rememberTree();
   parent.postMessage({ type: MSG.treeDetail, open: false }, location.origin);
 }
+showDetail = timed('detail', showDetail);
+closeDetail = timed('close', closeDetail);
 detailClose.addEventListener('click', closeDetail);
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || detail.hidden || document.fullscreenElement) return;
@@ -702,6 +1104,38 @@ document.addEventListener('keydown', event => {
 $('openMoment').addEventListener('click', () => {
   if (detailMoment) parent.postMessage({ type: MSG.openBook, treeId: data.treeId, id: detailMoment.id }, location.origin);
 });
+// #2230과 같은 길: 내 트리는 주소(#my/board·#my/network)로 그 순간에 초점을 맞춰 열고, 방문·공유는 셸의 화면 이동으로 연다.
+function openIn(view) {
+  if (!detailMoment) return;
+  const id = String(detailMoment.id), treeId = String(data.treeId || '');
+  let own = false;
+  try { const shell = parent.LT41; own = shell?.source === 'server' && !shell.visitReadOnly && !!shell.trees?.some((tree) => tree.id === treeId); } catch {}
+  const enc = encodeURIComponent;
+  if (own) {
+    parent.location.hash = view === 'board' ? `#my/board?tree=${enc(treeId)}&moment=${enc(id)}&detail=1` : `#my/network?tree=${enc(treeId)}&moment=${enc(id)}`;
+    return;
+  }
+  data.select?.(id, { noHistory: true });
+  parent.postMessage({ type: MSG.navigate, view: view === 'board' ? 'track58-pinboard.html' : 'track56-network.html' }, location.origin);
+}
+$('treeDetailBoard').addEventListener('click', () => openIn('board'));
+$('treeDetailMap').addEventListener('click', () => openIn('network'));
+// 이전/다음: 나무의 초점과 빛나는 길이 그 순간으로 따라간다. 누른 쪽 단추에 초점을 남겨 이어서 누를 수 있게 한다.
+function goToMoment(id) {
+  const moment = findMoment(id);
+  if (!moment) return;
+  showDetail(moment, { play: true });
+  data.select?.(moment.id, { noHistory: true });
+  rememberTree();
+}
+$('treeDetailPath').addEventListener('click', (event) => {
+  const button = event.target.closest('.ts-path-btn');
+  if (!button) return;
+  const dir = button.dataset.dir;
+  goToMoment(button.dataset.go);
+  ($(dir === 'prev' ? 'treeDetailPrev' : 'treeDetailNext').querySelector('.ts-path-btn') || detailClose).focus({ preventScroll: true });
+});
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hidePeek(); }, true);
 function resizeStage() {
   const before = { ...view };
   measure();
@@ -728,6 +1162,8 @@ function load(){
  if(!moment)hideDetail();
  const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:treeThumbAutoLoad(data.source)});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
  state.root=buildHierarchy(moments);
+ state.nodes=new Map();
+ for(const stack=state.root?[state.root]:[];stack.length;){const n=stack.pop();state.nodes.set(String(n.id),n);stack.push(...n.children);}
  if(!wasDetailOpen)state.expanded.clear();
  state.pick=moment ? String(moment.id) : null;
  $('treeEmpty').hidden=!!state.root;stage.hidden=!state.root;
@@ -771,6 +1207,15 @@ addEventListener('message',e=>{
   if(detailMoment)renderDetailText(detailMoment);
   return;
  }
+ // #2237 오른쪽 판의 연결 한마디 저장 결과(책과 같은 MSG.storySaved).
+ if(e.data.type===MSG.storySaved){
+  const request=whyRequest;
+  if(!request||e.data.treeId!==request.treeId||e.data.fromMomentId!==request.fromMomentId||e.data.momentId!==request.momentId)return;
+  whyRequest=null;
+  if(!e.data.ok){const host=$('treeDetailWhy');const status=host.querySelector('.ts-why-status');if(status)status.textContent=e.data.error||t('tree.panel.whyFailed');const save=host.querySelector('button[type="submit"]');if(save)save.disabled=false;return;}
+  setRelation(request.momentId,String(e.data.relation||''));
+  return;
+ }
  // 회원 상태가 배경에서 바뀐 알림(treesSaved)도 저장 알림(momentsSaved)처럼 이 문서에서 다시 그린다 — 셸이 프레임을 갈지 않는다(#1109).
  if((e.data.type===MSG.momentsSaved||(e.data.type===MSG.treesSaved&&e.data.background))&&data.refresh()){titleSource.textContent=data.title;load();}
 });
@@ -778,4 +1223,4 @@ load();
 globalThis.LT41_viewPainted?.('tree', visible =>
   visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (detail.hidden || visible('#treeDetail:not([hidden])'))));
 perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
-window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot};
+window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot,timing:{drawMs:LIT_DRAW_MS,totalMs:LIT_TOTAL_MS}};
