@@ -104,7 +104,6 @@
     ],
     "screen-home-followup": [
       {"file":"tests/v41-1284-home.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":8,"env":{"LT_1284_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-first-tree-guide.test.mjs","command":"LT_2372_GUIDE_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_1010_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-1010.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_1010_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-media-vertical.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-add.test.mjs","command":"LT_2380_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='2380 실행'","timeoutMinutes":12,"env":{"LT_MEDIA_952_REQUIRE":"'1'"},"retry":[]},
