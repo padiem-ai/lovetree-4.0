@@ -57,8 +57,9 @@ const LOADED = { cards: 4, loading: false, busy: false, empty: false, feedback: 
 test('카드 수: 태그가 아니라 #community-list 안의 .community-card 를 센다', () => {
   assert.equal(COMMUNITY_CARD_SELECTOR, '#community-list .community-card');
   assert.equal(COMMUNITY_LOADING_TEXT, '불러오는 중');
-  // 실제 마크업: 카드는 article 이 아니라 button 이고, 목록 컨테이너 id는 community-list 다.
-  assert.match(PANEL, /el\('button','community-card'\)/);
+  // 실제 마크업: 카드는 article 이 아니라 button(같은 이름 카드만 div + 덮개 단추 — #2504)이고, 목록 컨테이너 id는 community-list 다.
+  assert.match(PANEL, /'community-card'/);
+  assert.doesNotMatch(PANEL, /el\('article','community-card'\)/);
   assert.match(PANEL, /querySelector\('#community-list'\)/);
   // 제품 화면 코드도 같은 식으로 카드를 기다린다 — 검사기만 다른 식을 쓰지 않게 한다.
   assert.match(STAGE_LOADING, /#community-list \.community-card/);

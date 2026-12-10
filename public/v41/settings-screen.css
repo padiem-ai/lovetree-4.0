@@ -65,6 +65,10 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
 .settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
+/* #2504: 팔로우한 사람 목록의 @아이디는 사람 페이지로 가는 링크 — 누름 영역 44px 이상. */
+.settings-person-link{display:flex;align-items:center;min-height:44px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+.settings-person-link:hover{color:var(--lt-role-hover-ink)}
+.settings-person-link:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px;border-radius:var(--lt-r-card)}
 #account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
 .settings-choice button[role=switch]{min-width:76px;justify-content:center}
 .settings-viewer-hide-list{max-width:600px}

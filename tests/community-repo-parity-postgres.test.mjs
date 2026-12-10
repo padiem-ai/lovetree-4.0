@@ -23,7 +23,7 @@ const share = (subjectId, options = {}) => ({
 const shares = [
   share('alpha'), share('beta', { createdAt: date(2) }), share('zeta'),
   share('blocked'), share('reverse'), share('hidden'), share('private', { publicTree: false }),
-  share('off', { discover: false }), share('few', { momentCount: 2 }), share('revoked', { status: 'revoked' })
+  share('off', { discover: false }), share('few', { momentCount: 1 }), share('revoked', { status: 'revoked' })
 ];
 const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
 const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;

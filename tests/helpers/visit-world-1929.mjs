@@ -32,9 +32,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 export const WORLD_ACCOUNTS = Object.freeze({
   owner: { handle: 'owner-garden', signupDaysAgo: 90, email: 'owner@example.test' },
-  visitor: { handle: 'visitor-pearl', signupDaysAgo: 30, email: 'visitor@example.test' },
+  visitor: { handle: 'visitor_pearl', signupDaysAgo: 30, email: 'visitor@example.test' },
   newbie: { handle: 'newbie-leaf', signupDaysAgo: 0, email: 'newbie@example.test' },
-  third: { handle: 'third-moon', signupDaysAgo: 30, email: 'third@example.test' }
+  third: { handle: 'third_moon', signupDaysAgo: 30, email: 'third@example.test' }
 });
 
 // dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.

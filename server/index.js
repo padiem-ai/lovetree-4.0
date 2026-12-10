@@ -21,6 +21,8 @@ import { createAdminRoleRepo } from './db/admin-roles-postgres.js';
 import { createAdminRoleService } from './admin-roles.js';
 import { createAdminStatsService } from './admin-stats.js';
 import { createAdminUsageService } from './admin-usage.js';
+import { createUsageDailyRepo } from './db/usage-daily-postgres.js';
+import { createUsageCounter } from './usage-daily.js';
 import { createStatsRepo } from './db/stats-postgres.js';
 import { resolveListen } from './listen-config.js';
 import { retiredLogin } from './retired-login.js';
@@ -113,7 +115,7 @@ const repo = createWorkspaceRepo(pool);
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
 // #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
-// moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=3 으로 거른다.
+// moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=최소 순간 수(DISCOVER_MIN_MOMENTS)로 거른다.
 // 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).
 const shareRepo = createShareRepo(pool);
 const stageIndex = createStageIndexRepo(pool);
@@ -146,6 +148,13 @@ const requestLimitRetentionTimer = setInterval(() => {
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
+// #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
+const usageDailyRepo = createUsageDailyRepo(pool);
+const usageCounter = createUsageCounter({
+  repo: usageDailyRepo,
+  productId: LOVETREE_PRODUCT_ID,
+  onFlushError: () => { console.warn('[lovetree-usage] 사용량 내보내기 실패'); }
+});
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
   communityRepo,
@@ -178,14 +187,17 @@ const shareService = createShareService({
   handleRepo,
   rateLimiter,
   videoAutoTagsRepo,
-  autoModeration
+  autoModeration,
+  onVisibilityPublic: () => usageCounter.record('visibility_public')
 });
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
   onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds),
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
-  rateLimiter
+  rateLimiter,
+  // #2407 2단계: 새로 담긴 순간 수만 센다(수정·삭제는 세지 않는다).
+  onMomentsAdded: (count) => usageCounter.record('moment_add', count)
 });
 // #2010: AI 고객 페르소나 키. 키 세션은 일반 회원과 같은 인증 사슬을 지나고, 막는 셋(비밀번호 바꾸기·탈퇴·결제)은
 // withPersonaGuard 한 곳에서 닫는다 — 탈퇴 전용 인증(accountDeleteAuthenticate)도 같은 함수라 함께 막힌다.
@@ -247,7 +259,9 @@ const storageHandler = createApiHandler({
   allowedOrigins: publicOrigins,
   proxyProofTrusted,
   getAdminStats: () => adminStats,
-  getAdminUsage: () => adminUsage
+  getAdminUsage: () => adminUsage,
+  // #2407 2단계: 화면 열기 세기.
+  usageCounter
 });
 const personaKeyHandler = createPersonaKeyHandler({
   authenticate: guardedAuthenticate,
@@ -354,7 +368,8 @@ const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guar
 // #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 // #2407 1단계: 사용량 엔드포인트는 같은 집계 저장소와 공용 클라이언트, 자동 검토 예약 카운터만 읽는다.
-const adminUsage = createAdminUsageService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient, communityRepo, aiModerationLimit: aiModerationSettings.dailyLimit });
+// #2407 2단계: 날짜별 사용량 표도 함께 읽는다(없으면 days 구간은 빈 배열로 둔다).
+const adminUsage = createAdminUsageService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient, communityRepo, aiModerationLimit: aiModerationSettings.dailyLimit, usageRepo: usageDailyRepo });
 // #1316: 장면 후보 — 같은 공용 인스턴스를 받는다.
 const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
@@ -394,8 +409,17 @@ const handlers = {
   auth: () => retiredLogin(),
   personaKey: (request) => personaKeyHandler(request),
   media: (request) => mediaHandler(request),
-  share: (request) => shareHandler(request),
-  community: (request) => communityHandler(request),
+  // #2407 2단계: 성공한 요청만 세고, 세는 실패는 응답 흐름에 영향을 주지 않는다.
+  share: async (request) => {
+    const result = await shareHandler(request);
+    try { if (request?.method === 'POST' && request?.path === '/api/shares' && result?.status === 201) usageCounter.record('share_create'); } catch { /* 무시 */ }
+    return result;
+  },
+  community: async (request) => {
+    const result = await communityHandler(request);
+    try { if (request?.method === 'GET' && request?.path === '/api/community/shares' && result?.status === 200 && String(request?.query?.get?.('q') ?? '').trim()) usageCounter.record('explore_search'); } catch { /* 무시 */ }
+    return result;
+  },
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   notice: (request) => noticeHandler(request),
@@ -403,7 +427,11 @@ const handlers = {
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
-  assist: (request) => aiAssistHandler(request),
+  assist: async (request) => {
+    const result = await aiAssistHandler(request);
+    try { if (request?.method === 'POST' && request?.path === '/api/ai-assist' && result?.status === 200) usageCounter.record('ai_assist'); } catch { /* 무시 */ }
+    return result;
+  },
   storage: (request) => storageHandler(request)
 };
 const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.stringify(entry));

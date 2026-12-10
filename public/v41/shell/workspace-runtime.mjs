@@ -10,6 +10,7 @@ import {askAppConfirm} from "../confirm.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {isPersonHash} from "../person-route.mjs";
 import {failedText,STATE_TEXT} from "../state-notice.mjs";
+import {recordView,metricForScreenFile} from "./usage-views.mjs";
 
 export function createWorkspaceRuntime(ctx){
   let shellConnections, mapMetaText, mountConnectionTool, setConnectionCount, connectionDirty, links, motionPaused, shellTreeTips, anyDialogOpen, tipsFollowDialogs, closeTreeTips, accountMenuOpen, tipsFollowAccountMenu, showTreeTips, syncTreeTips, navBar, narrowNav, onExploreRoute;
@@ -21,6 +22,8 @@ export function createWorkspaceRuntime(ctx){
 
   function show(file,write=true,treeKey='',fromHeaderTab=false){
    if(file==='src064-orbit.html')ctx.shellStageLoading.start('home');else ctx.shellStageLoading.cancel();
+   // #2407 2단계: 다른 화면으로 넘어갈 때만 열기로 센다(같은 화면 다시 그리기·저장은 세지 않는다).
+   if(ctx.current!==file){const metric=metricForScreenFile(file);if(metric)recordView(metric);}
    return ctx.shellScreens.show(file,write,treeKey,fromHeaderTab);
   }
 

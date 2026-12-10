@@ -494,6 +494,25 @@ export function endpointUsageCards(response) {
   };
 }
 
+/** #2407 2단계: 날짜별 사용량 표 모델 — 없는 칸은 0으로 두고, 응답이 없으면 {error: true}. */
+export const USAGE_DAILY_METRICS = ['ai_assist', 'explore_search', 'translate', 'view_tree', 'view_board', 'view_book', 'view_map', 'view_shelf', 'view_explore', 'moment_add', 'share_create', 'visibility_public'];
+
+export function dailyUsageTable(response) {
+  const usage = response?.ok && response.payload?.ok ? response.payload.usage : null;
+  const daily = usage?.daily;
+  if (!daily || typeof daily !== 'object' || !daily.byMetric || typeof daily.byMetric !== 'object') return {error: true};
+  const num = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const firstSeries = USAGE_DAILY_METRICS.map(metric => daily.byMetric[metric]).find(series => Array.isArray(series) && series.length);
+  const columns = firstSeries ? firstSeries.map(entry => String(entry.day || '')) : [];
+  if (!columns.length) return {error: true};
+  const rows = USAGE_DAILY_METRICS.map(metric => {
+    const series = Array.isArray(daily.byMetric[metric]) ? daily.byMetric[metric] : [];
+    const byDay = new Map(series.map(entry => [String(entry.day || ''), num(entry.count)]));
+    return {metric, values: columns.map(day => byDay.get(day) ?? 0)};
+  });
+  return {error: false, columns, rows};
+}
+
 
 
 /** '오늘 할 일'(#655): 답이 없는 글(답글 0) 중 오래된 순 5개. 닫은 글은 처리가 끝난 것이므로 세지 않는다.

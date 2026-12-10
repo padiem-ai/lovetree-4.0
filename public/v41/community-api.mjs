@@ -77,6 +77,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   publicShare:shareId=>call('/api/public/shares/'+encodeURIComponent(shareId)),
   // #1443 개인 페이지 — 공개 아이디로 그 사람의 공개 트리·최근 공개 순간을 읽는다(로그인 없이).
   person:handle=>call('/api/public/people/'+encodeURIComponent(handle)),
+  // #2504 사람 페이지 '순간 모두 보기' — 공개 순간을 12개씩 이어 받는다(cursor는 서버가 준 표식 그대로).
+  personMoments:(handle,cursor='')=>call('/api/public/people/'+encodeURIComponent(handle)+'/moments'+(cursor?'?'+new URLSearchParams({cursor}):'')),
   momentStatsList:shareId=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments'),
   momentStats:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)),
   momentReact:(shareId,momentId,enabled)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/reaction',{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind:'heart'}):undefined}),

@@ -11,6 +11,7 @@ import {openDialog} from '../dialog-host.mjs';
 import {isPersonVisitHash} from '../person-route.mjs';
 import {isPublicSelectionRoute} from '../selection-location.mjs';
 import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
+import {recordView} from './usage-views.mjs';
 
 // 창이 아직 불러와지지 않았어도 방문한 공유 트리는 '이 트리만' 범위에서 쓸 수 있다.
 export function watchCommunityShare(window=globalThis.window) {
@@ -85,6 +86,8 @@ export function createCommunityScreen(deps) {
   function startExplore() {
     if (opening) return;
     opening=true;
+    // #2407 2단계: 둘러보기 열기를 센다(1초 안 중복은 무시한다).
+    recordView('view_explore');
     // #1924: 둘러보기 창 내용은 panel-templates/에 있고 열 때 붙인다 — 스타일을 기다리는 동안에도
     // 탭이 쉘 모양으로 서 있게, 창을 열기 시작할 때 내용부터 붙인다.
     attachCommunityBody(dialog);

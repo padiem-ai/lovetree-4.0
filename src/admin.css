@@ -252,6 +252,13 @@ body {
 .lt-usage-static:hover { border-color: var(--lt-line); }
 .lt-usage-badge { justify-self: start; font-size: 12px; font-weight: 600; color: var(--lt-gold); border: 1px solid var(--lt-gold-line); border-radius: var(--lt-r-pill); padding: 2px 8px; }
 .lt-usage-badge.is-danger { color: var(--lt-rose-ink); border-color: var(--lt-rose-ink); }
+/* #2407 2단계: 날짜별 사용량 표 — 기존 칸 모양(var(--lt-glass)·var(--lt-line))만 쓴다. */
+.lt-usage-daily-scroll { overflow-x: auto; border: 1px solid var(--lt-gold-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); }
+.lt-usage-daily { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lt-usage-daily th, .lt-usage-daily td { padding: 8px 10px; text-align: right; color: var(--lt-pearl); border-bottom: 1px solid var(--lt-line); white-space: nowrap; }
+.lt-usage-daily thead th { color: var(--lt-muted); font-weight: 600; }
+.lt-usage-daily th:first-child { text-align: left; color: var(--lt-muted); font-weight: 600; }
+.lt-usage-daily tbody tr:last-child th, .lt-usage-daily tbody tr:last-child td { border-bottom: 0; }
 /* #743: 카드 아래 펼치는 내역 — 갈래 수 + (트리 계열은) 제목 목록. 이메일·subject는 싣지 않는다. */
 .lt-stat-detail { display: grid; gap: 8px; padding: 12px 16px 14px; border: 1px solid var(--lt-gold-line); border-top: 0; border-radius: 0 0 var(--lt-r-panel) var(--lt-r-panel); background: var(--lt-glass); }
 .lt-stat-detail[hidden] { display: none; }

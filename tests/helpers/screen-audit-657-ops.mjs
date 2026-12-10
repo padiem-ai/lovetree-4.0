@@ -32,7 +32,8 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       usage: { activeToday: 3, activeWindow: 8, withdrawals: { requested: 2, completed: 1 }, youtube: { date: '2026-12-09', totalUnits: 500, cap: 9000, remaining: 8500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: {} } }
     } }) }));
     // #2407 1단계: 사용량 엔드포인트 모형 — 없는 항목(검색·도우미)은 not_tracked 그대로 둔다.
-    await ctxAdm.route('**/api/admin/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, usage: { checkedAt: '2026-11-16T00:00:00.000Z', youtube: null, members: { total: 8, today: 2 }, visitors: { today: 3 }, searches: { today: null, reason: 'not_tracked' }, ai: { assist: { today: null, reason: 'not_tracked' }, autoModeration: { today: 4, limit: 100 } } } }) }));
+    // (#2508: 요청이 ?days=7을 붙이므로 주소 뒤를 *로 열어 모형이 실제로 맞게 한다.)
+    await ctxAdm.route('**/api/admin/usage*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, usage: { checkedAt: '2026-11-16T00:00:00.000Z', youtube: null, members: { total: 8, today: 2 }, visitors: { today: 3 }, searches: { today: null, reason: 'not_tracked' }, ai: { assist: { today: null, reason: 'not_tracked' }, autoModeration: { today: 4, limit: 100 } } } }) }));
     await ctxAdm.route('**://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ number: 736, title: '시험 이슈', state: 'open' }) }));
     const pageAdm = await ctxAdm.newPage();
     await pageAdm.goto(`${base}/admin.html`, { waitUntil: 'load' });

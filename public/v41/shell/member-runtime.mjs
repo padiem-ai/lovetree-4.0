@@ -152,7 +152,7 @@ export function createMemberRuntime(ctx){
       }).catch(error=>report(error,'새 소식 확인'));
      }
     }
-    // #1495(2026-11-27 대표 결정): 소개 물음 창 대신 내 소식에 한 줄 — 조건은 창과 같다(쓰기 가능한 계정, 순간 3개 이상,
+    // #1495(2026-11-27 대표 결정): 소개 물음 창 대신 내 소식에 한 줄 — 조건은 창과 같다(쓰기 가능한 계정, 순간 최소 수 이상,
     // 아직 소개 안 함, 2026-11-30부터 공유되어 공개인 트리만). 화면을 막지 않고 트리마다 한 번만 남긴다. 떠 있던 첫 공개 안내(#538)는 공유 판 설명으로 옮겨 띄우지 않는다.
     if(status.writable)void ctx.offerDiscover?.(newlyReachedTrees(null,(0,ctx.countTreeMoments)()).map(row=>row.treeId));
    }

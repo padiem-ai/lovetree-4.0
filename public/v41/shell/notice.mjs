@@ -3,6 +3,7 @@
 // 결과 안내는 한 번뿐이다. 그래서 결과 안내는 holdMs 동안 지키고, 그동안 상태 안내는 덮지 않는다.
 // 시계·타이머를 주입해 시험에서 실제로 기다리지 않는다.
 import { paintStateActions } from '../state-notice.mjs';
+import { DISCOVER_MIN_MOMENTS } from '../first-tree-guide.mjs';
 
 export const NOTICE_HOLD_MS = 3000;
 export const NOTICE_HIDE_MS = 6500;
@@ -16,12 +17,13 @@ export function syncedNoticeText({ writable = false, momentCount = 0 } = {}) {
   return momentCount > 0 ? '내 기록을 불러왔어요.' : '반가워요. 첫 순간을 남겨 보세요.';
 }
 
-// 순간 3개 도달 감지(2026-11-30 #1813: 자동 공개가 아니다). 소개 줄(내 소식)을 남길 후보를 고른다.
+// 순간 최소 수 도달 감지(2026-11-30 #1813: 자동 공개가 아니다). 소개 줄(내 소식)을 남길 후보를 고른다.
 // 줄은 공유되어 공개된 트리에만 띄운다(discover-runtime.mjs 의 공유 확인).
-export const DISCOVER_MIN_MOMENTS = 3;
+// 기준값은 한 벌(public/v41/first-tree-guide.mjs) — 이 파일은 호출부·시험 호환을 위해 다시 내보낸다.
+export { DISCOVER_MIN_MOMENTS };
 // 직전 기기 스냅샷(before: {트리 아이디: 순간 수})과 저장 뒤(after)를 비교해
-// 순간 3개에 처음 도달한 트리만 돌려준다. before에 없던 트리는 이 기기에서 처음
-// 관측한 것이므로 prev=0으로 본다(기기 첫 관측이 3개 이상이면 대상).
+// 최소 순간 수에 처음 도달한 트리만 돌려준다. before에 없던 트리는 이 기기에서 처음
+// 관측한 것이므로 prev=0으로 본다(기기 첫 관측이 기준 이상이면 대상).
 export function newlyReachedTrees(before, after, minCount = DISCOVER_MIN_MOMENTS) {
   const rows = [];
   for (const [treeId, count] of Object.entries(after || {})) {

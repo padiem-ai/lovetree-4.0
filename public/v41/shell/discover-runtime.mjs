@@ -1,5 +1,5 @@
 // 둘러보기 소개 상태와 내 소식의 소개 한 줄(#1495).
-// 2026-11-27 대표 결정: 순간이 3개가 될 때 뜨던 소개 물음 창은 없앴다. 같은 조건(쓰기 가능한 계정·순간 3개 이상·
+// 2026-11-27 대표 결정: 순간이 최소 수에 닿을 때 뜨던 소개 물음 창은 없앴다. 같은 조건(쓰기 가능한 계정·순간 최소 수 이상·
 // 아직 소개 안 함)이면 내 소식에 트리마다 한 줄을 남기고, [소개하기]는 창의 '소개하기'와 같은 저장(PUT /api/trees/<id>/discover)이다.
 // 옛 물음 기록(lt41.discoverAsked)은 그대로 두고 읽지 않는다. 떠 있던 첫 공개 안내(#538)도 공유 판 설명으로 옮겨 없앴다.
 import {localDateOnly} from '../local-date.mjs';
@@ -33,7 +33,7 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
    try{const type=globalThis.LT41_MSG?.discoverState;if(type)for(const frame of (ctx.frames?.()||[]))frame.contentWindow?.postMessage(batch?{type,trees:out,batch:true}:{type,trees:out},globalThis.location?.origin);}catch{}
   }
 
-  // #1446 조건 그대로: 서버 저장이 확인된 뒤(status=synced) 쓰기 가능한 계정에서 순간 3개 이상 트리 중 아직 줄을 남기지 않은 것.
+  // #1446 조건 그대로: 서버 저장이 확인된 뒤(status=synced) 쓰기 가능한 계정에서 순간 최소 수 이상 트리 중 아직 줄을 남기지 않은 것.
   // 이미 소개 중이면 줄 없이 기록만, 확인에 실패하면 기록하지 않아 다음 저장 때 다시 본다.
   // 공유 주소로 이동한 뒤 늦게 온 응답은 이전 계정의 줄을 남기지 않는다.
   // 2026-11-30(#1813): 소개 줄은 공유된 공개 트리에만 띄운다 — 살아 있는 공유 주소가 있고 공개 상태여야 한다.

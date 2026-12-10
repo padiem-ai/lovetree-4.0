@@ -10,7 +10,7 @@ import {
   tabClickFilters,
   BOARD_KIND_TABS, BOARD_STATUS_TABS, BOARD_CAT_TABS, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
-  statusChangeMessage, buildIssueUrl, issueLink, escapeText, statsCards, endpointUsageCards,
+  statusChangeMessage, buildIssueUrl, issueLink, escapeText, statsCards, endpointUsageCards, dailyUsageTable,
   journalsSummary, journalRowsByCustomer, journalStage, journalListRows, journalCustomerOptions, sortRowsByCreated,
   isPendingStatus, overviewModel, overviewTodos,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
@@ -433,6 +433,24 @@ test('#2407 1단계 사용량 카드 — 회원·자동검토 숫자를 읽고 �
   assert.equal(empty.assist.error, true);
 });
 
+test('#2407 2단계 날짜별 표 모델 — 날짜 칸을 맞추고 없는 칸은 0, 응답이 없으면 실패로 둔다', () => {
+  const days = ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'];
+  const series = (values) => days.map((day, index) => ({day, count: values[index] ?? 0}));
+  const model = dailyUsageTable({ok: true, payload: {ok: true, usage: {daily: {days: 7, byMetric: {
+    view_tree: series([0, 1, 0, 0, 3, 0, 2]),
+    ai_assist: series([0, 0, 0, 0, 0, 0, 5])
+  }}}}});
+  assert.equal(model.error, false);
+  assert.deepEqual(model.columns, days);
+  const treeRow = model.rows.find(row => row.metric === 'view_tree');
+  assert.deepEqual(treeRow.values, [0, 1, 0, 0, 3, 0, 2]);
+  assert.deepEqual(model.rows.find(row => row.metric === 'ai_assist').values, [0, 0, 0, 0, 0, 0, 5]);
+  // 서버가 보내지 않은 종류도 0으로 맞춘다.
+  assert.deepEqual(model.rows.find(row => row.metric === 'moment_add').values, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(dailyUsageTable({ok: false, payload: null}).error, true);
+  assert.equal(dailyUsageTable({ok: true, payload: {ok: true, usage: {}}}).error, true);
+});
+
 test('journal_date가 비어 있으면 만든 시각을 한국 시각 날짜로 읽는다(UTC 자름이 아니다)', () => {
   // 2026-11-14T19:28:00Z = 한국 시각 2026-11-15 04:28.
   const rows = journalRowsByCustomer([
@@ -531,7 +549,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       {id: 2, subjectId: 'sub_b', handle: '', sanctionId: 2, sanctionKind: 'restrict_write', body: '이의', status: 'open', createdAt: '2026-11-18T10:00:00Z'},
       {id: 3, subjectId: 'sub_c', handle: '', sanctionId: 3, sanctionKind: 'suspend', body: '이의', status: 'rejected', createdAt: '2026-11-17T10:00:00Z', decidedAt: '2026-11-18T10:00:00Z', decidedBy: 'sub_x', decisionReason: '확인'}
     ]}}) }));
-    await context.route('**/api/admin/usage', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
+    await context.route('**/api/admin/usage*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     const page = await context.newPage();
     const read = () => page.evaluate(() => ({
       tabs: [...document.querySelectorAll('header nav [data-tab]')].map(b => b.textContent.trim()),
@@ -876,7 +894,7 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
     await context.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, stats: {checkedAt: '2026-11-18T00:00:00Z', window: {days: 7, since: '2026-11-11T00:00:00Z'}, accounts: {total: 8, real: 2, aiTester: 4, tester: 2, new: {total: 3, real: 1, aiTester: 1, tester: 1}}, trees: {total: 9, real: 4, aiTester: 3, tester: 2, titles: [], public: {total: 3, real: 2, aiTester: 1, tester: 0, titles: []}, featured: {total: 1, real: 1, aiTester: 0, tester: 0, titles: []}}, moments: {total: 40, real: 21, aiTester: 12, tester: 7, new: {total: 6, real: 3, aiTester: 2, tester: 1}}}}) }));
     await context.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, reports: [{id: 'r1', status: 'open', hidden: false, reason: '신고', shareId: 'sh_1', createdAt: '2026-11-16T12:00:00Z'}]}) }));
     await context.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stats) }));
-    await context.route('**/api/admin/usage', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
+    await context.route('**/api/admin/usage*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     await context.route('**/api/admin/customers/views*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, views: []}) }));
     await context.route('**/api/admin/customers', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, customers: [
       {subjectId: 's1', subjectMasked: 'sub_…1111', email: 'fan@example.com', displayName: '', role: 'real', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', lastLoginAt: '', lastActivityAt: '', treeCount: 1, momentCount: 3},

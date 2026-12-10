@@ -443,15 +443,16 @@ test('#2372 순간 합 — 트리 없음과 빈 트리는 0, 여러 트리를 �
   assert.equal(totalMomentCount([{ moments: null }, {}, treeWith2372(2)]), 2);
 });
 
-test('#2372 대상 판정 — 순간 0개와 2개는 보이고 3개는 보이지 않는다', () => {
+test('#2372 대상 판정 — 순간 0개와 1개는 보이고 2개는 보이지 않는다', () => {
   const base = { owned: true, source: 'server', now: NOW2372 };
-  assert.deepEqual(firstTreeGuideState({ ...base, trees: [] }), { wanted: true, momentCount: 0, target: 3, snoozed: false });
+  assert.deepEqual(firstTreeGuideState({ ...base, trees: [] }), { wanted: true, momentCount: 0, target: 2, snoozed: false, candidateTreeId: '' });
   assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(0)] }).wanted, true);
-  assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(2)] }).wanted, true);
-  assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(1), treeWith2372(1)] }).wanted, true);
-  const three = firstTreeGuideState({ ...base, trees: [treeWith2372(3)] });
-  assert.equal(three.wanted, false);
-  assert.equal(three.momentCount, 3);
+  assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(1)] }).wanted, true);
+  const two = firstTreeGuideState({ ...base, trees: [treeWith2372(2)] });
+  assert.equal(two.wanted, false);
+  assert.equal(two.momentCount, 2);
+  assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(1), treeWith2372(1)] }).wanted, false);
+  assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(3)] }).wanted, false);
   assert.equal(firstTreeGuideState({ ...base, trees: [treeWith2372(4)] }).wanted, false);
 });
 
@@ -462,14 +463,14 @@ test('#2372 대상 판정 — 로그아웃·예시·공유는 보이지 않는�
   assert.equal(firstTreeGuideState({ owned: true, source: '', trees: [], now: NOW2372 }).wanted, false);
 });
 
-test('#2372 진행 줄 — 순간 n/3', () => {
-  assert.equal(progressText(0), '순간 0/3');
-  assert.equal(progressText(1), '순간 1/3');
-  assert.equal(progressText(2), '순간 2/3');
-  assert.equal(progressText(3), '순간 3/3');
-  assert.equal(progressText(9), '순간 3/3');
-  assert.equal(progressText(-1), '순간 0/3');
-  assert.equal(FIRST_TREE_GUIDE_TARGET, 3);
+test('#2372 진행 줄 — 순간 n/2', () => {
+  assert.equal(progressText(0), '순간 0/2');
+  assert.equal(progressText(1), '순간 1/2');
+  assert.equal(progressText(2), '순간 2/2');
+  assert.equal(progressText(3), '순간 2/2');
+  assert.equal(progressText(9), '순간 2/2');
+  assert.equal(progressText(-1), '순간 0/2');
+  assert.equal(FIRST_TREE_GUIDE_TARGET, 2);
 });
 
 test('#2372 나중에 숨김 — 7일 동안 숨고 지난 뒤 다시 보인다', () => {
@@ -594,4 +595,52 @@ test('#2372 좁은·낮은 화면에서는 한 줄 안내와 단추만 보이고
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
     }
   } finally { await browser.close(); }
+});
+
+// ── #2372 2개 기준(2026-12-10 대표 결정) ──────────────────────────────
+test('#2372 최소 순간 수 상수 하나 — DISCOVER_MIN_MOMENTS=2이고 안내 목표와 같다', async () => {
+  const guide = await import('../public/v41/first-tree-guide.mjs');
+  assert.equal(guide.DISCOVER_MIN_MOMENTS, 2);
+  assert.equal(guide.FIRST_TREE_GUIDE_TARGET, guide.DISCOVER_MIN_MOMENTS);
+});
+
+test('#2372 진행 줄 — 순간 n/2', () => {
+  assert.equal(progressText(0), '순간 0/2');
+  assert.equal(progressText(1), '순간 1/2');
+  assert.equal(progressText(2), '순간 2/2');
+  assert.equal(progressText(9), '순간 2/2');
+});
+
+test('#2372 공개 질문 후보 — 순간 2개인 트리만 고르고 1+1로는 고르지 않는다', () => {
+  const base = { owned: true, source: 'server', now: NOW2372 };
+  const one = firstTreeGuideState({ ...base, trees: [treeWith2372(1)] });
+  assert.equal(one.wanted, true);
+  assert.equal(one.candidateTreeId, '');
+  const two = firstTreeGuideState({ ...base, trees: [treeWith2372(2)] });
+  assert.equal(two.wanted, false);
+  assert.equal(two.candidateTreeId, 't2');
+  const split = firstTreeGuideState({ ...base, trees: [treeWith2372(1), { id: 'u1', moments: [{ id: 'x' }] }] });
+  assert.equal(split.wanted, false);
+  assert.equal(split.candidateTreeId, '');
+});
+
+test('#2372 답 기록 — 한 번 답하면 기기에 남고 저장소가 막혀도 안전하다', async () => {
+  const guide = await import('../public/v41/first-tree-guide.mjs');
+  const store = new Map();
+  const storage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  };
+  assert.equal(guide.readFirstTreeGuideAnswered(storage), 0);
+  const marked = guide.markFirstTreeGuideAnswered(storage, NOW2372);
+  assert.equal(marked.stored, true);
+  assert.equal(guide.readFirstTreeGuideAnswered(storage), NOW2372);
+  const blocked = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+    removeItem() { throw new Error('blocked'); },
+  };
+  assert.equal(guide.readFirstTreeGuideAnswered(blocked), 0);
+  assert.equal(guide.markFirstTreeGuideAnswered(blocked, NOW2372).stored, false);
 });
