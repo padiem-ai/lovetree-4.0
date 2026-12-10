@@ -166,7 +166,7 @@ async function render() {
 async function renderOverview() {
   // #655 2차: 맨 위 전체 숫자는 서버가 집계한다(계정·트리·순간·공개·둘러보기·AI 명예회원).
   // 이 응답이 실패해도 나머지 카드는 그대로 그린다 — 그 줄만 '불러오지 못했어요'.
-  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage')]);
+  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes, sanctionsRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage'), read('/api/community/admin/sanctions')]);
   const posts = feedbackRes.ok && Array.isArray(feedbackRes.payload?.feedback) ? feedbackRes.payload.feedback : [];
   // 고치는 일: 고객 글의 연결 이슈 상태만('고치는 일' 탭과 같은 공개 읽기 경로). 하나가 실패해도 나머지 카드는 그린다.
   const numbers = linkedIssueNumbers(posts);
@@ -184,16 +184,17 @@ async function renderOverview() {
       else if (result.status === 'rejected') issuesOk = false;
     });
   }
-  const model = overviewModel({feedback: feedbackRes, journals: journalsRes, reports: reportsRes, issues: {ok: issuesOk, states}});
-  const fb = model.feedbackCard, rp = model.reportCard, is = model.issueCard, jr = model.journalCard;
+  const model = overviewModel({feedback: feedbackRes, journals: journalsRes, reports: reportsRes, issues: {ok: issuesOk, states}, sanctions: sanctionsRes});
+  const fb = model.feedbackCard, rp = model.reportCard, is = model.issueCard, jr = model.journalCard, ap = model.appealCard;
   const card = (value, label, view, status = '', failed = false, unanswered = false) => failed
     ? `<button type="button" class="lt-ov-card" role="button" tabindex="0" disabled><span class="lt-ov-value">—</span><span class="lt-ov-label">${escapeText(label)}</span><span class="lt-ov-fail">불러오지 못했어요</span></button>`
     : `<button type="button" class="lt-ov-card" role="button" tabindex="0" data-ov-view="${escapeText(view)}"${status ? ` data-ov-status="${escapeText(status)}"` : ''}${unanswered ? ' data-ov-unanswered="1"' : ''}><span class="lt-ov-value">${escapeText(value)}</span><span class="lt-ov-label">${escapeText(label)}</span></button>`;
-  // 2026-11-17: 처리할 일 카드 세 장 — 할 일·답 안 단 글·신고 대기.
+  // 2026-11-17: 처리할 일 카드 — 할 일·답 안 단 글·신고 대기. #2351 3단계: 이의 신청 대기를 넷째로 더한다('제재' 탭으로 연다).
   const cards = [
     card(fb.pending, '할 일', 'board', PENDING_STATUS, Boolean(fb.error)),
     card(fb.unanswered, '답 안 단 글', 'board', '', Boolean(fb.error), true),
-    card(rp.pending, '신고 대기', 'reports', PENDING_STATUS, Boolean(rp.error))
+    card(rp.pending, '신고 대기', 'reports', PENDING_STATUS, Boolean(rp.error)),
+    card(ap.pending, t('admin.sanctions.appealCard'), 'sanctions', '', Boolean(ap.error))
   ].join('');
   const journalSection = jr.error
     ? `<section class="lt-card"><h2 class="lt-h2">사용 일지</h2><p class="lt-empty">불러오지 못했어요</p></section>`
@@ -796,7 +797,11 @@ document.addEventListener('click', async (event) => {
     }
     const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions', {method: 'POST', body: JSON.stringify(body)});
     if (res.ok && route.view === 'sanctions') { await renderSanctions(subjectId); return; }
-    if (status) status.textContent = res.ok ? t('admin.sanctions.applied') : (res.payload?.error?.message || t('admin.sanctions.applyFailed'));
+    // #2351 3단계: 더 가벼운 제재(409)는 '먼저 풀고 다시 걸기'를 사전 문구로 알린다.
+    const weaker = res.payload?.error?.code === 'sanction_weaker_than_current';
+    if (status) status.textContent = res.ok ? t('admin.sanctions.applied')
+      : weaker ? t('admin.sanctions.weakerThanCurrent', {kind: t('sanction.kind.' + (res.payload.error.currentKind || 'suspend'))})
+        : (res.payload?.error?.message || t('admin.sanctions.applyFailed'));
     return;
   }
   // #2351 3단계: 지금 걸린 제재의 '이 회원 고르기' — 걸기·풀기 칸에 회원 id를 채우고 그 칸으로 옮긴다.

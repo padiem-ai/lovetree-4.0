@@ -327,3 +327,43 @@ test('#1924 순간 댓글은 시험 계정 글을 거른 뒤 요청한 개수와
     [['newer', false], ['older', false], ['early-reply', false], ['late-reply', true]]
   ]);
 });
+
+// #2351 3단계(대표 결정 12-10): 정지·영구 정지 중인 회원이 남긴 공감·즐겨찾기는 남의 숫자에서 빠지고, 풀리면 다시 센다.
+// 공개 숨김과 같은 경계(suspendedOwnerSql)를 쓰므로 쓰기 제한은 빼지 않는다. 본인 표시(favored·hearted·mine)는 그대로다.
+test('#2351 정지 회원의 공감·즐겨찾기는 숫자에서 빠지고 풀면 다시 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, communityRepo }) => {
+    const shareId = shareKey('alpha');
+    const moment = { productId, shareId, momentId: 'root' };
+    for (const subjectId of ['reader', 'beta']) {
+      await communityRepo.setFavorite({ productId, shareId, subjectId, enabled: true });
+      await communityRepo.setReaction({ productId, shareId, subjectId, enabled: true });
+      await communityRepo.setMomentReaction({ ...moment, subjectId, enabled: true });
+    }
+    const read = async viewerSubjectId => {
+      const stats = await communityRepo.stats({ productId, shareId, viewerSubjectId });
+      const summary = (await communityRepo.listDiscoverableSummaries({ productId, ownerSubjectId: 'alpha', viewerSubjectId }))[0].stats;
+      const momentStats = await communityRepo.momentStats({ ...moment, viewerSubjectId });
+      return {
+        favorites: stats.favorites, hearts: stats.hearts, heartKind: stats.reactions.heart, listFavorites: summary.favorites, listHearts: summary.hearts,
+        momentHearts: momentStats.hearts, favored: stats.favored, hearted: stats.hearted, mine: stats.mine, momentHearted: momentStats.hearted
+      };
+    };
+    const sanction = kind => communityRepo.applySanction({ productId, subjectId: 'reader', kind, reason: '시험', actorSubjectId: 'admin' });
+    const before = await read('beta');
+    await sanction('suspend_permanent');
+    const during = await read('beta');
+    const duringOwn = await read('reader');
+    await sanction('lift');
+    const after = await read('beta');
+    await sanction('restrict_write');
+    const restricted = await read('beta');
+    return { before, during, duringOwn, after, restricted };
+  });
+  const counts = row => [row.favorites, row.hearts, row.heartKind, row.listFavorites, row.listHearts, row.momentHearts];
+  assert.deepEqual(counts(result.before), [2, 2, 2, 2, 2, 2]);
+  assert.deepEqual(counts(result.during), [1, 1, 1, 1, 1, 1], '정지 중에는 정지 회원 몫이 빠진다');
+  assert.deepEqual(counts(result.duringOwn), [1, 1, 1, 1, 1, 1], '본인에게도 남의 숫자는 같다');
+  assert.deepEqual([result.duringOwn.favored, result.duringOwn.hearted, result.duringOwn.mine, result.duringOwn.momentHearted], [true, true, ['heart'], true], '본인 표시는 그대로');
+  assert.deepEqual(counts(result.after), [2, 2, 2, 2, 2, 2], '풀리면 다시 센다');
+  assert.deepEqual(counts(result.restricted), [2, 2, 2, 2, 2, 2], '쓰기 제한은 숫자를 빼지 않는다');
+});

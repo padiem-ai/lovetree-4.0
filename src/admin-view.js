@@ -514,7 +514,7 @@ export function overviewTodos(posts, limit = 5) {
  * 하나가 실패하면 그 카드만 {error:true}를 내고 나머지는 그대로 계산한다(화면은 카드마다 따로 그린다).
  * issues는 {ok, states} — states는 연결 이슈 번호 → 'open'/'closed'(GitHub 공개 읽기 결과).
  */
-export function overviewModel({feedback, journals, reports, issues} = {}) {
+export function overviewModel({feedback, journals, reports, issues, sanctions} = {}) {
   const posts = feedback?.ok && Array.isArray(feedback.payload?.feedback) ? feedback.payload.feedback : null;
   const journalRows = journals?.ok && Array.isArray(journals.payload?.journals) ? journalRowsByCustomer(journals.payload.journals) : null;
   const reportRows = reports?.ok && Array.isArray(reports.payload?.reports) ? reports.payload.reports : null;
@@ -545,7 +545,10 @@ export function overviewModel({feedback, journals, reports, issues} = {}) {
         rows: journalRows.slice(0, 6).map(row => ({name: row.name, subjectId: row.subjectId, lastDay: row.lastDay, latestScore: row.latestScore}))
       }
     : {error: true};
-  return {feedbackCard, reportCard, issueCard, journalCard, todos: overviewTodos(posts)};
+  // #2351 3단계(대표 결정 12-10): 기다리는 이의 신청도 처리할 일 숫자에 더한다(외부 알림은 없다).
+  const appealRows = sanctions?.ok && Array.isArray(sanctions.payload?.sanctions?.appeals) ? sanctions.payload.sanctions.appeals : null;
+  const appealCard = appealRows ? {pending: appealRows.filter(row => row?.status === 'open').length} : {error: true};
+  return {feedbackCard, reportCard, issueCard, journalCard, appealCard, todos: overviewTodos(posts)};
 }
 
 // ---- 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다) ----

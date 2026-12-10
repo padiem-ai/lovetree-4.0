@@ -243,4 +243,6 @@ export default {
   'admin.sanctions.decideFailed': 'Couldn\'t save the decision.',
   'admin.sanctions.decidedLine': 'Decided {time} · {who}',
   'admin.sanctions.loadFailed': 'Couldn\'t load sanctions.',
+  'admin.sanctions.appealCard': 'Appeals waiting',
+  'admin.sanctions.weakerThanCurrent': 'A lighter sanction than the current one ({kind}) can\'t be applied. Lift it first, then apply again.',
 };

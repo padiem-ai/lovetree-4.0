@@ -36,7 +36,7 @@ function sampleTree(subject = '윤슬') {
   return { ...tree, moments: tree.moments.map(m => ({ ...m, keywords: ['노래:테스트곡'] })) };
 }
 
-async function setup() {
+async function setup({ emailHashSecret = '' } = {}) {
   clockMs = CLOCK0;
   seq = 0;
   const workspaceRepo = createMemoryWorkspaceRepo();
@@ -54,15 +54,15 @@ async function setup() {
   communityRepo.seedShares([share, bobShare]);
   const accountRepo = createMemoryAccountRepo();
   const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
-  const accountService = createAccountService({ repo: accountRepo, productId: PRODUCT, admin, mediaStore: null, now: () => new Date(clockMs) });
+  const accountService = createAccountService({ repo: accountRepo, productId: PRODUCT, admin, mediaStore: null, now: () => new Date(clockMs), emailHashSecret });
   const community = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin, accountService, makeId: () => testId('cid'), now });
   const momentCommunity = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin, makeId: () => testId('mid'), now });
   const shares = createShareService({ shareRepo, workspaceRepo, communityRepo, productId: PRODUCT, admin, now });
   const myNews = createMyNewsService({ communityRepo, workspaceRepo, productId: PRODUCT, shareRepo, now });
   const emailStore = createAccountEmailStore({
     repo: accountRepo, productId: PRODUCT,
-    verify: async (token) => { if (token === 'good-token') return { accountId: 'sub_newcomer' }; throw new Error('bad token'); },
-    now: () => new Date(clockMs)
+    verify: async (token) => { if (token === 'good-token') return { accountId: 'sub_newcomer' }; if (token === 'second-token') return { accountId: 'sub_second' }; throw new Error('bad token'); },
+    now: () => new Date(clockMs), emailHashSecret
   });
   return { tree, bobTree, workspaceRepo, shareRepo, share, bobShare, communityRepo, accountRepo, accountService, community, momentCommunity, shares, myNews, emailStore };
 }
@@ -486,4 +486,102 @@ test('#2351 보완: 강제 탈퇴 — 내 제재·이의 신청 두 길만 열�
   assert.equal((await d.community.memberSanctions(adminPrincipal, 'alice')).emailBlocked, false);
   const rejoin = await d.emailStore({ method: 'POST', path: '/internal/account/email', headers: { authorization: 'Bearer good-token' }, body: JSON.stringify({ email: 'alice@example.test' }) });
   assert.equal(rejoin.status, 200);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #2351 3단계 대표 결정(12-10): 재가입 막기 HMAC 해시·정지 회원의 공감·즐겨찾기 숫자 빼기·정지 중 모든 쓰기 막기.
+import { emailHashOf, sanctionEmailHash, sanctionEmailHashCandidates } from '../server/member-sanctions.js';
+
+const signUp = (d, email, token = 'good-token') => d.emailStore({ method: 'POST', path: '/internal/account/email', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify({ email }) });
+
+test('#2351 결정(12-10): 재가입 막기 해시는 서버 비밀값 HMAC — 저장값은 SHA-256과 다르고, 옛 SHA-256 행도 막으며, 풀면 다시 가입된다', async () => {
+  const secret = 'test-proxy-secret-2351-hmac';
+  const d = await setup({ emailHashSecret: secret });
+  const email = 'Alice@Example.test ';
+  await d.accountRepo.upsertEmail({ productId: PRODUCT, subjectId: 'alice', email: 'alice@example.test' });
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'force_withdraw', reason: '심각한 위반' });
+  const stored = (await d.communityRepo.listSanctions({ productId: PRODUCT, subjectId: 'alice' }))[0].emailHash;
+  assert.equal(stored, sanctionEmailHash(email, secret), '대소문자·앞뒤 빈칸을 고른 뒤 HMAC으로 남긴다');
+  assert.notEqual(stored, emailHashOf(email), '키 없는 SHA-256은 남기지 않는다');
+  assert.notEqual(sanctionEmailHash(email, 'other-secret'), stored, '비밀값이 다르면 맞춰 볼 수 없다');
+  assert.equal(await d.accountRepo.isSanctionedEmail({ productId: PRODUCT, emailHash: stored }), true);
+  assert.equal(await d.accountRepo.isSanctionedEmail({ productId: PRODUCT, emailHash: emailHashOf(email) }), false);
+  assert.equal((await signUp(d, 'alice@example.test')).status, 403, '같은 이메일 새 가입은 막힌다');
+  // #2377 시기의 옛 SHA-256 행(운영에 있으면)도 같은 이메일을 막는다 — 가입 때 두 해시를 모두 본다.
+  await d.accountRepo.blockSanctionedEmail({ productId: PRODUCT, emailHash: emailHashOf('legacy@example.test'), blockedBy: 'admin' });
+  assert.deepEqual(sanctionEmailHashCandidates('legacy@example.test', secret), [sanctionEmailHash('legacy@example.test', secret), emailHashOf('legacy@example.test')]);
+  const legacy = await signUp(d, 'legacy@example.test', 'second-token');
+  assert.equal(legacy.status, 403);
+  assert.equal(legacy.body.error.code, 'account_email_blocked');
+  // 관리자가 풀면 막기도 풀린다(제재 행의 HMAC 값으로 푼다).
+  await d.community.liftSanction(adminPrincipal, 'alice', { reason: '재가입 허용' });
+  assert.equal((await d.community.memberSanctions(adminPrincipal, 'alice')).emailBlocked, false);
+  assert.equal((await signUp(d, 'alice@example.test')).status, 200);
+  // 비밀값이 없는 곳(로컬·시험)은 옛 해시로 남긴다.
+  assert.equal(sanctionEmailHash(email, ''), emailHashOf(email));
+});
+
+test('#2351 결정(12-10): 정지 중인 회원의 공감·즐겨찾기는 남의 숫자·내 소식에서 빠지고, 풀리면 다시 센다(본인 표시는 그대로)', async () => {
+  const d = await setup();
+  const momentId = d.tree.moments[0].id;
+  await d.community.favorite('bob', d.share.shareId, true);
+  await d.community.react('bob', d.share.shareId, true, 'heart');
+  await d.momentCommunity.react('bob', d.share.shareId, momentId, true);
+  const counts = async viewer => {
+    const stats = await d.communityRepo.stats({ productId: PRODUCT, shareId: d.share.shareId, viewerSubjectId: viewer });
+    const summary = (await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: viewer, limit: 50 })).find(row => row.share.shareId === d.share.shareId);
+    const moment = await d.communityRepo.momentStats({ productId: PRODUCT, shareId: d.share.shareId, momentId, viewerSubjectId: viewer });
+    return { favorites: stats.favorites, hearts: stats.hearts, heartKind: stats.reactions.heart, listFavorites: summary.stats.favorites, listHearts: summary.stats.hearts, momentHearts: moment.hearts, favored: stats.favored, hearted: stats.hearted, mine: stats.mine, momentHearted: moment.hearted };
+  };
+  const before = await counts(null);
+  assert.deepEqual([before.favorites, before.hearts, before.heartKind, before.listFavorites, before.listHearts, before.momentHearts], [1, 1, 1, 1, 1, 1]);
+  const newsBefore = (await d.myNews.list('alice')).lines.filter(line => line.kind === 'heart' || line.kind === 'favorite');
+  assert.ok(newsBefore.length >= 2, '정지 전에는 내 소식에 ♡·담기 줄이 있다');
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', reason: '스팸' });
+  const during = await counts(null);
+  assert.deepEqual([during.favorites, during.hearts, during.heartKind, during.listFavorites, during.listHearts, during.momentHearts], [0, 0, 0, 0, 0, 0], '정지 중에는 남의 숫자에서 빠진다');
+  const own = await counts('bob');
+  assert.deepEqual([own.favored, own.hearted, own.mine, own.momentHearted], [true, true, ['heart'], true], '본인 표시는 그대로');
+  assert.equal((await d.myNews.list('alice')).lines.filter(line => line.kind === 'heart' || line.kind === 'favorite').length, 0, '정지 회원의 ♡·담기는 내 소식에서도 빠진다');
+  await d.community.liftSanction(adminPrincipal, 'bob', { reason: '확인 완료' });
+  const after = await counts(null);
+  assert.deepEqual([after.favorites, after.hearts, after.heartKind, after.listFavorites, after.listHearts, after.momentHearts], [1, 1, 1, 1, 1, 1], '풀리면 다시 센다');
+  // 쓰기 제한(정지 아님)은 숫자를 빼지 않는다(공개 숨김과 같은 경계).
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'restrict_write' });
+  assert.equal((await counts(null)).favorites, 1);
+});
+
+test('#2351 결정(12-10): 정지·영구 정지 중에는 내 비공개 기록 저장까지 모든 쓰기가 경계에서 막히고, 읽기·내 제재·이의 신청만 열린다', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', reason: '반복 위반' });
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend_permanent', reason: '반복 위반' });
+  for (const who of ['bob', 'alice']) {
+    const guard = guardFor(d, who);
+    for (const request of [
+      httpRequest('PUT', '/api/workspace', { state: {} }),
+      httpRequest('PATCH', '/api/workspace', { trees: [] }),
+      httpRequest('POST', '/api/media', {}),
+      httpRequest('DELETE', '/api/community/shares/' + 'b'.repeat(24) + '/favorite'),
+      httpRequest('PUT', '/api/community/follows/someone'),
+      httpRequest('POST', '/api/feedback', { body: '의견' }),
+      httpRequest('POST', '/api/community/shares/' + 'b'.repeat(24) + '/report', { reason: '신고' })
+    ]) {
+      const error = await blockedAt(guard, request);
+      assert.ok(isRestricted(error), who + ' ' + request.method + ' ' + request.path + ' 는 정지 중 막힌다');
+      assert.equal(error.details.action, 'suspended');
+    }
+    for (const request of [
+      httpRequest('GET', '/api/workspace'),
+      httpRequest('GET', '/api/community/my-news'),
+      httpRequest('GET', '/api/community/me/sanction'),
+      httpRequest('POST', '/api/community/me/sanction/appeal', { body: '다시 봐 주세요' })
+    ]) assert.equal(await blockedAt(guard, request), null, who + ' ' + request.method + ' ' + request.path + ' 는 열려 있다');
+  }
+  // 쓰기 제한은 지금처럼 공개 쓰기만 막는다 — 내 비공개 기록 저장은 된다.
+  await d.community.liftSanction(adminPrincipal, 'bob', {});
+  await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'restrict_write' });
+  assert.equal(await blockedAt(guardFor(d, 'bob'), httpRequest('PUT', '/api/workspace', { state: {} })), null);
+  // 정지가 끝나면 다시 저장된다.
+  clockMs += 31 * DAY;
+  assert.equal(await blockedAt(guardFor(d, 'alice'), httpRequest('PUT', '/api/workspace', { state: {} })) !== null, true, '영구 정지는 끝나지 않는다');
 });

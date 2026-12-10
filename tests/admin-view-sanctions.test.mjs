@@ -48,3 +48,17 @@ test('#2351 제재 탭: 지금 걸린 제재·이의 신청(기다림 먼저)·�
     assert.equal(MENU_TABS.find(tab => tab.view === 'sanctions').label, 'Sanctions');
   } finally { setAdminLang('ko'); }
 });
+
+// #2351 3단계(대표 결정 12-10): 이의 신청은 운영센터 '처리할 일' 숫자에 더한다(외부 알림 없음).
+import { overviewModel } from '../src/admin-view.js';
+
+test('#2351 처리할 일: 기다리는 이의 신청만 세고, 못 읽으면 그 카드만 실패로 둔다', () => {
+  const ok = payload => ({ ok: true, payload });
+  const base = { feedback: ok({ feedback: [] }), journals: ok({ journals: [] }), reports: ok({ reports: [] }), issues: { ok: true, states: new Map() } };
+  const appeals = [{ status: 'open' }, { status: 'open' }, { status: 'accepted' }, { status: 'rejected' }];
+  assert.deepEqual(overviewModel({ ...base, sanctions: ok({ sanctions: { current: [], appeals } }) }).appealCard, { pending: 2 });
+  assert.deepEqual(overviewModel({ ...base, sanctions: ok({ sanctions: { current: [], appeals: [] } }) }).appealCard, { pending: 0 });
+  assert.deepEqual(overviewModel({ ...base, sanctions: { ok: false, status: 403, payload: null } }).appealCard, { error: true });
+  assert.deepEqual(overviewModel(base).appealCard, { error: true }, '제재 응답이 없으면 실패 카드');
+  assert.deepEqual(overviewModel({ ...base, sanctions: ok({ sanctions: { current: [], appeals } }) }).reportCard, { pending: 0, total: 0 }, '다른 카드는 그대로');
+});

@@ -20,14 +20,17 @@ const missingTable=error=>!!error&&(error.code==='42P01'||error.code==='42703');
 const moderationAuditRow=value=>value&&({id:Number(value.id),productId:value.product_id,reportId:value.report_id||null,targetType:value.target_type,targetId:value.target_id,action:value.action,actorSubjectId:value.actor_subject_id,reason:value.reason||null,changedAt:iso(value.changed_at)});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
-export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
+// #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 공감·즐겨찾기는 남의 숫자에서 뺀다(풀리면 다시 센다).
+// 공개 숨김과 같은 경계(suspendedOwnerSql)를 남긴 사람 칸에 건다. 내 것(favored·hearted·mine)은 그대로 본다.
+const liveActorSql = alias => `NOT ${suspendedOwnerSql(`${alias}.product_id`, `${alias}.subject_id`)}`;
+export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites fv WHERE fv.product_id=s.product_id AND fv.share_id=s.share_id AND ${liveActorSql('fv')}) AS fav_count,
       (SELECT count(*)::int FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS comment_count,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND kind='heart') AS heart_count,
+      (SELECT count(*)::int FROM lovetree_community_reactions rx WHERE rx.product_id=s.product_id AND rx.share_id=s.share_id AND rx.target_kind='tree' AND rx.kind='heart' AND ${liveActorSql('rx')}) AS heart_count,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2::text) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree' AND kind='heart') AS hearted,
       (SELECT COALESCE(jsonb_object_agg(kind,kind_count),'{}'::jsonb) FROM (
-        SELECT kind, count(*)::int AS kind_count FROM lovetree_community_reactions
-        WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' GROUP BY kind
+        SELECT rk.kind, count(*)::int AS kind_count FROM lovetree_community_reactions rk
+        WHERE rk.product_id=s.product_id AND rk.share_id=s.share_id AND rk.target_kind='tree' AND ${liveActorSql('rk')} GROUP BY rk.kind
       ) t) AS reactions_json,
       (SELECT COALESCE(array_agg(kind ORDER BY kind),'{}') FROM lovetree_community_reactions
         WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree') AS mine_kinds`;
@@ -94,7 +97,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      )
      SELECT s.*${weekSelect},
       (SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS last_activity_at,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree') AS reacts_count,
+      (SELECT count(*)::int FROM lovetree_community_reactions rc WHERE rc.product_id=s.product_id AND rc.share_id=s.share_id AND rc.target_kind='tree' AND ${liveActorSql('rc')}) AS reacts_count,
       -- 담긴 횟수(#1323): 목록 질의 한 번에 내려 보낸다 — 트리마다 따로 묻지 않는다.
       (SELECT c.save_count FROM lovetree_tree_save_counts c
         WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)) AS save_count,
@@ -208,8 +211,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const aiOk=on=>on?` AND (__ar.role IS DISTINCT FROM 'ai_customer')`:'';
    const {rows}=await pool.query(
     `SELECT
-      (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2${aiOk(hide.favorites)}) AS favorites,
-      (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart'${aiOk(hide.reactions)}) AS hearts,
+      (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2 AND ${liveActorSql('f')}${aiOk(hide.favorites)}) AS favorites,
+      (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart' AND ${liveActorSql('r')}${aiOk(hide.reactions)}) AS hearts,
       (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}) AS comments,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND target_kind='tree' AND kind='heart') AS hearted`,
@@ -217,7 +220,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    const row=rows[0]||{};
    const counts=await pool.query(
-    `SELECT r.kind,count(*)::int AS n FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'${aiOk(hide.reactions)} GROUP BY r.kind`,
+    `SELECT r.kind,count(*)::int AS n FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND ${liveActorSql('r')}${aiOk(hide.reactions)} GROUP BY r.kind`,
     [productId,shareId]
    );
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};

@@ -247,4 +247,6 @@ export default {
   'admin.sanctions.decideFailed': '처리하지 못했어요.',
   'admin.sanctions.decidedLine': '{time} 처리 · {who}',
   'admin.sanctions.loadFailed': '제재 목록을 불러오지 못했어요.',
+  'admin.sanctions.appealCard': '이의 신청 대기',
+  'admin.sanctions.weakerThanCurrent': '지금 걸린 제재({kind})보다 가벼운 제재는 걸 수 없어요. 먼저 [풀기]로 풀고 다시 걸어 주세요.',
 };

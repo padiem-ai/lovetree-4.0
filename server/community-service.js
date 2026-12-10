@@ -1097,7 +1097,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if((targetRole==='admin'||targetRole==='ai_customer'||targetRole==='tester')&&confirm!==true)
      throw new ApiError(400,'sanction_confirm_required','관리자·시험 계정은 한 번 더 확인한 뒤 강제 탈퇴할 수 있어요.');
     email=accountService?.emailForSubject?await accountService.emailForSubject(subjectId):null;
-    emailHash=email?emailHashOf(email):null;
+    // 재가입 막기 해시는 계정 서비스 한 벌(서버 비밀값 HMAC)로 만든다 — 차단 행과 제재 행이 같은 값을 갖는다.
+    emailHash=email?(accountService?.sanctionEmailHash?accountService.sanctionEmailHash(email):emailHashOf(email)):null;
    }
    const row=await communityRepo.applySanction({productId,subjectId,kind,reason:note||null,endsAt,emailHash,actorSubjectId:principal.subjectId,at:new Date(atMs).toISOString()});
    if(!row)throw new ApiError(503,'moderation_unavailable','제재 기능을 사용할 수 없어요.');
@@ -1106,7 +1107,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if (kind === 'force_withdraw') {
      retainedUntil = new Date(atMs + 90 * 86400000).toISOString();
      if (email && accountService?.blockSanctionedEmail)
-       await accountService.blockSanctionedEmail({ email, blockedBy: principal.subjectId, at: new Date(atMs).toISOString() });
+       await accountService.blockSanctionedEmail({ email, emailHash, blockedBy: principal.subjectId, at: new Date(atMs).toISOString() });
    }
    return { subjectId: row.subjectId, kind: row.kind, reason: row.reason, endsAt: row.endsAt, createdAt: row.createdAt, withdrawn: false, retainedUntil };
   },

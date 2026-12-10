@@ -1057,6 +1057,30 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
   } finally { await pool.end(); }
 });
 
+// #2351 3단계(대표 결정 12-10): 정지 중인 회원이 남긴 담기·♡는 내 소식 줄과 안 읽은 수에서도 빠지고, 풀리면 돌아온다.
+test('#2351 정지 회원의 담기·♡는 내 소식에서 빠지고 풀면 돌아온다', {skip}, async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:3});
+  try {
+    await applySchema(pool);
+    const productId='lt-'+suffix();
+    const {tree,shareId}=await publishStageTestTree(pool,productId,'alice',[{url:stageTestUrl}]);
+    const base=createCommunityRepo(pool);
+    const communityRepo=createMyNewsRepo(createMomentCommunityRepo(base,pool),pool);
+    const news=createMyNewsService({communityRepo,workspaceRepo:createWorkspaceRepo(pool),productId});
+    await createTreeVisibilityRepo(pool).set({productId,subjectId:'alice',treeId:tree.id,visibility:'public'});
+    await communityRepo.setFavorite({productId,shareId,subjectId:'bob',enabled:true});
+    await communityRepo.setReaction({productId,shareId,subjectId:'bob',enabled:true});
+    const count=async()=>(await news.list('alice')).lines.filter(line=>line.kind==='favorite'||line.kind==='heart').length;
+    assert.equal(await count(),2);
+    await communityRepo.applySanction({productId,subjectId:'bob',kind:'suspend',reason:'스팸',endsAt:new Date(Date.now()+86400000).toISOString(),actorSubjectId:'admin'});
+    assert.equal(await count(),0);
+    assert.equal((await news.unread('alice')).unreadCount,0);
+    await communityRepo.applySanction({productId,subjectId:'bob',kind:'lift',actorSubjectId:'admin'});
+    assert.equal(await count(),2);
+  } finally { await pool.end(); }
+});
+
 test('PostgreSQL에서 댓글은 작성자·트리 주인·운영자만 지우고 운영자는 숨김과 감사 기록을 남긴다', {skip}, async()=>{
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool=await createPool(DATABASE_URL,{max:4}),productId='lt-'+suffix();

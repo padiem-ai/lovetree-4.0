@@ -41,6 +41,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const stats=statsById.get(momentId);
    if(!stats||kind!=='heart')continue;
    if(viewerSubjectId&&subjectId===viewerSubjectId)stats.hearted=true;
+   // #2351 3단계: 정지·영구 정지·강제 탈퇴 회원의 ♡는 숫자에서 뺀다(PostgreSQL과 같은 경계).
+   if(isPublicSuspendedOwner(productId,subjectId))continue;
    const accountRole=await role(subjectId);
    if(accountRole===ROLE_TESTER)continue;
    if(accountRole===ROLE_AI_CUSTOMER){if(!hide.reactions){stats.hearts+=1;stats.aiHearts+=1;}continue;}
@@ -114,15 +116,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
    const out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
-    const reqs=reactionKeys().filter(v=>v.startsWith(prefix));
+    // #2351 3단계: 숫자는 정지 중이 아닌 회원 것만 센다. 내 표시(mine·favored·hearted)는 그대로.
+    const allReqs=reactionKeys().filter(v=>v.startsWith(prefix));
+    const reqs=allReqs.filter(v=>!isPublicSuspendedOwner(productId,v.split('\0')[2]));
     const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
     const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
     for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
-    const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
+    const mine=allReqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
     const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===share.shareId&&v.status==='visible'&&v.targetKind!=='moment');
     const lastActivityAt=visible.map(v=>v.createdAt).sort(compareTime).at(-1)??share.createdAt;
     const weekFavorites=weekCounts[share.shareId]||0;
-    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
+    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)&&!isPublicSuspendedOwner(productId,v.split('\0')[2])).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
    });
    const rankByVotes=sort==='popular'&&weekSince;
    out.sort((a,b)=>{
@@ -317,14 +321,16 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const isAi=async(subjectId,hidden)=>hidden&&roleFor?await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER:false;
    const reqsAll=reactionKeys().filter(v=>v.startsWith(prefix));
    const reqs=[];
-   for(const v of reqsAll){if(await isAi(v.split('\0')[2],hide.reactions))continue;reqs.push(v);}
+   // #2351 3단계: 정지 중인 회원이 남긴 것은 숫자에서 뺀다(내 표시 mine은 아래에서 따로 본다).
+   for(const v of reqsAll){if(isPublicSuspendedOwner(productId,v.split('\0')[2]))continue;if(await isAi(v.split('\0')[2],hide.reactions))continue;reqs.push(v);}
    const favAll=[...favorites].filter(v=>v.startsWith(prefix));
    const favs=[];
-   for(const v of favAll){if(await isAi(v.split('\0')[2],hide.favorites))continue;favs.push(v);}
+   for(const v of favAll){if(isPublicSuspendedOwner(productId,v.split('\0')[2]))continue;if(await isAi(v.split('\0')[2],hide.favorites))continue;favs.push(v);}
    const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
    for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
-   const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
+   // 내 표시는 정지 거름을 받지 않는다(PostgreSQL의 mine 질의와 같게) — AI 거름은 지금처럼 둔다.
+   const mine=reqsAll.filter(v=>reqs.includes(v)||isPublicSuspendedOwner(productId,v.split('\0')[2])).filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
    let commentCount=0;
    for(const v of comments.values()){
     if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
@@ -487,6 +493,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   const push=async row=>{
    const share=shares.get(row.shareId);
    if(!share||row.actor===subjectId||!await this.visibleSocialShare(share,row.actor))return;
+   // #2351 3단계: 정지 중인 회원이 남긴 ♡·댓글·담기는 소식에 세지 않는다(PostgreSQL과 같은 경계).
+   if(isPublicSuspendedOwner(productId,row.actor))return;
    const replyToMe=row.kind==='reply'&&row.replyTo===subjectId;
    const ownNews=share.subjectId===subjectId&&row.kind!=='reply'
     && !(row.kind==='comment'&&row.replyTo===subjectId)

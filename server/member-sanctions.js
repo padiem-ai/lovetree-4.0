@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { ApiError } from './errors.js';
 
 // #2351 3단계: 회원 제재 판정 한 벌 — 서비스(쓰기 제한 판정)·내 소식 문구·이메일 차단 해시가 같이 쓴다.
@@ -28,8 +28,24 @@ export function sanctionActionFor(kind) {
   return KIND_ACTION[kind] || null;
 }
 
+const normalizeEmail = email => String(email || '').trim().toLowerCase();
+
+// 옛 이메일 해시(#2377): 키 없는 SHA-256. 남아 있는 옛 차단 행 비교와 #2382 탈퇴 이메일 해시(재가입 반복 세기)가 쓴다.
 export function emailHashOf(email) {
-  return createHash('sha256').update(String(email || '').trim().toLowerCase(), 'utf8').digest('hex');
+  return createHash('sha256').update(normalizeEmail(email), 'utf8').digest('hex');
+}
+
+// 재가입 막기 해시(대표 결정 12-10): 서버 비밀값을 섞은 HMAC-SHA256 — DB만 새어서는 이메일 후보를 맞춰 볼 수 없다.
+// 비밀값은 AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 재사용한다. 비밀값이 없으면(로컬·시험) 옛 해시로 남긴다.
+export const SANCTION_EMAIL_HASH_LABEL = 'lovetree-sanction-email:';
+export function sanctionEmailHash(email, secret = '') {
+  if (!secret) return emailHashOf(email);
+  return createHmac('sha256', String(secret)).update(SANCTION_EMAIL_HASH_LABEL + normalizeEmail(email), 'utf8').digest('hex');
+}
+
+// 가입 때 확인하는 해시 — 새 해시(HMAC)와 옛 해시(SHA-256) 둘 다. 옛 차단 행이 남아 있어도(최대 1년) 같은 이메일이 막힌다.
+export function sanctionEmailHashCandidates(email, secret = '') {
+  return [...new Set([sanctionEmailHash(email, secret), emailHashOf(email)])];
 }
 
 // 가장 최근 제재 행이 지금도 유효한지 — 해제 행·기간 지난 행이면 null(제재 없음).
@@ -114,10 +130,22 @@ export function sanctionWriteRoute(request) {
 export const SANCTION_SELF_PATHS = Object.freeze(['/api/community/me/sanction', '/api/community/me/sanction/appeal']);
 export const isSanctionSelfPath = request => SANCTION_SELF_PATHS.includes(String(request?.path || ''));
 
+// 정지·영구 정지(대표 결정 12-10): 내 비공개 기록 저장까지 모든 쓰기를 막는다. 열어 두는 것은 읽기(GET·HEAD·OPTIONS)와
+// 내 제재 보기·이의 신청뿐이다(로그아웃은 Pages 인증 함수가 맡아 이 경계를 지나지 않는다).
+export const SUSPENDED_KINDS = new Set(['suspend', 'suspend_permanent']);
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+export function suspendedWriteBlocked(sanction, request) {
+  if (!sanction || !SUSPENDED_KINDS.has(sanction.kind)) return false;
+  return !READ_METHODS.has(String(request?.method || 'GET').toUpperCase()) && !isSanctionSelfPath(request);
+}
+
 // 경계 판정 한 곳: 이 요청을 지금 제재가 막는가. 막으면 기존 오류 모양(403 member_write_restricted)으로 거절하고,
 // 화면이 무엇을 왜 언제까지 막는지 안내할 수 있게 종류와 끝 시각만 덧붙인다(사유·처리자는 싣지 않는다).
 export function assertRequestAllowed(sanction, request) {
   if (!sanction || !WRITE_BLOCKED_KINDS.has(sanction.kind)) return;
+  if (suspendedWriteBlocked(sanction, request)) {
+    throw new ApiError(403, 'member_write_restricted', '활동이 제한되어 있어요.', { sanctionKind: sanction.kind, endsAt: sanction.endsAt || null, action: 'suspended' });
+  }
   const route = sanctionWriteRoute(request);
   if (!route) return;
   throw new ApiError(403, 'member_write_restricted', '활동이 제한되어 있어요.', { sanctionKind: sanction.kind, endsAt: sanction.endsAt || null, action: route.name });
