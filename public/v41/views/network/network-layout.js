@@ -381,17 +381,31 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     $('viewConc')?.setAttribute('aria-pressed', String(state.view === 'tag'));
     $('viewGraph')?.setAttribute('aria-pressed', String(state.view === 'time'));
   }
-  /* 보고마다 머리줄 설명 한 문장 — 이어진 길(#1095 현재 문장)·묶음·시간 순만 다르다. */
+  /* 보고마다 머리줄 설명 한 문장 — 이어진 길·묶음·시간 순만 다르다.
+     #2509(대표 결정 12-10): 이어진 길은 묶음 사이 선을 대표 선만 그리므로 그 사실과 길을 보는 방법을 알린다(사전 map.heroNetwork).
+     사전이 아직 안 붙은 첫 그림(모듈보다 먼저 도는 일반 스크립트)에서는 같은 한국어 문장을 쓴다. */
+  const HERO_KEYS = { network: 'map.heroNetwork' };
   const HERO_LINES = {
-    network: '첫 순간에서 어떻게 이어졌는지 보는 지도예요',
+    network: '묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.',
     tag: '같은 가수·노래·무대 태그끼리 모아 보는 지도예요',
     time: '담은 날짜 순서대로 보는 지도예요'
   };
+  function heroLine(view) {
+    const key = HERO_KEYS[view], text = key ? globalThis.LT41_I18N?.t?.(key) : '';
+    return text && text !== key ? text : HERO_LINES[view];
+  }
   function paintHero() {
     const p = document.querySelector('.hero p');
     // #1285 4번: 시간 순에서는 가운데 줄에서 떨어진 '여기서 시작'을 제목 줄로 옮긴다.
-    if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (HERO_LINES[state.view] || HERO_LINES.network);
+    if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (heroLine(state.view) || heroLine('network'));
   }
+  /* #2509: 사전 모듈이 붙은 뒤(load)·언어를 바꾼 뒤 안내 줄을 다시 쓴다. 글이 바뀌어 줄 수가 달라지면 지도 상자를 다시 잰다(안내 줄 아래 끝이 위 여백이다). */
+  function repaintHero() {
+    const p = document.querySelector('.hero p'), before = p?.textContent;
+    paintHero();
+    if (p && p.textContent !== before) resize();
+  }
+  addEventListener('load', () => { repaintHero(); globalThis.LT41_I18N?.onLangChange?.(repaintHero); }, { once: true });
   function setView(v) {
     v = normView(v);
     if (state.view === v) return;

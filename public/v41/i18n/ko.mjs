@@ -78,6 +78,8 @@ export default {
   'board.enterValidYoutubeUrl': '유효한 YouTube URL을 입력하세요',
   'board.youtubePreview': 'YouTube 미리보기',
   'board.watchVideoLarge': '영상 크게 보기',
+  // #2509: 지도 '이어진 길' 보기 위 안내 줄(묶음 사이는 대표 선만).
+  'map.heroNetwork': '묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',

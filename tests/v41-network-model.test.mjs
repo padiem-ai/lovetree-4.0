@@ -122,7 +122,7 @@ test('8. 화면은 같은 계산을 다시 구현하지 않고 한 벌을 부른
   assert.doesNotMatch(SCREEN, /requestAnimationFrame\(loop\)/);
   assert.match(SCREEN, /function scheduleDraw\(\)/);
   // #366: 한 줄 안내·보기 전환 버튼·연결 이유 툴팁·기기 기억이 화면 문서·코드에 있다.
-  assert.ok(HTML.includes('첫 순간에서 어떻게 이어졌는지 보는 지도예요'), '맨 위 한 줄 안내');
+  assert.ok(HTML.includes('묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.'), '맨 위 한 줄 안내(#2509 대표 결정 문구)');
   assert.ok(HTML.includes('id="viewNet"') && HTML.includes('id="viewConc"'), '보기 방식 고르기 버튼');
   assert.ok(HTML.includes('id="edgeTip"'), '연결 이유 툴팁');
   assert.match(SCREEN, /lt41\.network\.view/, '보기 선택은 이 기기에 기억된다');
@@ -633,4 +633,13 @@ test('#2509 성긴 지도(점 2~3개): 첫 순간 옆 두 점을 잇는 선이 �
     const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3;
     assert.ok(Math.abs(cx - (box.x + box.w / 2)) < 1e-6 && Math.abs(cy - (box.y + box.h / 2)) < 1e-6, '무리 가운데가 상자 가운데');
   }
+});
+
+// #2509 대표 결정(12-10): '이어진 길' 보기 안내 줄은 묶음 사이 대표 선과 길 보는 법을 알린다 — ko 사전 키와 en 짝을 둔다.
+test('#2509 이어진 길 안내 줄 문구는 ko·en 사전 키로 있고, 첫 그림의 한국어 문장과 같다', async () => {
+  const ko = (await import('../public/v41/i18n/ko.mjs')).default, en = (await import('../public/v41/i18n/en.mjs')).default;
+  const sentence = '묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.';
+  assert.equal(ko['map.heroNetwork'], sentence);
+  assert.ok(typeof en['map.heroNetwork'] === 'string' && en['map.heroNetwork'].length > 10 && en['map.heroNetwork'] !== sentence, 'en 짝');
+  assert.ok(HTML.includes(sentence + '</p'), '사전이 붙기 전 첫 그림도 같은 문장');
 });
