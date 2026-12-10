@@ -19,7 +19,7 @@ import {createMomentTrees} from './community-moment-trees.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {collectPages} from './community-paging.mjs';
 import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
-import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
+import {publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
@@ -156,7 +156,7 @@ let soundButton=null;
  globalThis.matchMedia?.('(max-width:780px)')?.addEventListener?.('change',placeOrientation);
  const cardTree=el('button','moments-card-tree');cardTree.type='button';cardTree.setAttribute('aria-label','트리 주인과 트리 이름');
  card.append(cardTree);
- const {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput}=createMomentOwnerMenu();
+ const {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput}=createMomentOwnerMenu();
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
@@ -736,21 +736,16 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    resumePlayback={item,seconds:playbackTime};
    closeOwnerMenu();
   };
-  ownerMoments.hidden=ownerTrees.hidden=ownerPage.hidden=!handle;
+  ownerMoments.hidden=ownerPage.hidden=!handle;
   if(handle){ownerPage.href=personHash(handle);ownerPage.textContent='@'+handle+' 페이지';}else{ownerPage.removeAttribute('href');ownerPage.textContent='';}
-  // 개인 페이지에 갔다가 뒤로 오면 보던 순간·재생 위치로 돌아온다(#1843 '이 사람의 다른 트리'와 같은 기억).
+  // 사람 페이지에 갔다가 뒤로 오면 보던 순간·재생 위치로 돌아온다.
+  // #2504: 예전의 '이 사람의 다른 트리'(둘러보기 주인 걸러보기)는 사람 페이지가 그 사람의 공개 트리 전부를 보여 주므로 이 줄 하나로 합쳤다 — 같은 곳으로 가는 줄이 둘이었다.
   ownerPage.onclick=event=>{
    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
    resumePlayback={item,seconds:playbackTime};
    closeOwnerMenu();
   };
   ownerMoments.disabled=handle===ownerScope;
-  if(handle)ownerTrees.href=ownerExploreUrl(handle);else ownerTrees.removeAttribute('href');
-  ownerTrees.onclick=event=>{
-   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-   resumePlayback={item,seconds:playbackTime};
-   closeOwnerMenu();
-  };
   ownerMoments.onclick=()=>{
    if(!ownerScope){
     ownerReturnFeed={scope,following:followScope,shareId:scopeShareId,tag:activeTag,includeStill,items,seen:new Set(seen),mixer:stillMixer,treeMomentOrder,treeMomentTotal,viewed:new Set(viewed),previewHasMore,playback:{item,seconds:playbackTime}};

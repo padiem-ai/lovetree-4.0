@@ -1989,7 +1989,10 @@ test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위
     await recordTime();
     const baseline=await video.boundingBox();
     await openMenu();
-    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).waitFor({timeout:15000});
+    // #2504: 예전 '이 사람의 다른 트리'는 사람 페이지로 가는 '@아이디 페이지' 한 줄로 합쳤다(같은 곳으로 가는 줄이 둘이었다).
+    await menu.getByRole('link',{name:'@'+handle+' 페이지'}).waitFor({timeout:15000});
+    assert.equal(await menu.getByRole('link',{name:'이 사람의 다른 트리'}).count(),0,'메뉴에 같은 곳으로 가는 줄이 하나만 있다');
+    assert.equal(await menu.getByRole('link',{name:'@'+handle+' 페이지'}).getAttribute('href'),'#u/'+handle);
     await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0);
     assert.deepEqual(await video.boundingBox(),baseline);
     const bounds=await menu.boundingBox();
@@ -2002,8 +2005,9 @@ test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위
      }
     }
     await shot('shorts-owner-menu');
-    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).click();
-    await page.locator('.community-owner-label').getByText('@'+handle+'의 공개 트리 · 2개',{exact:true}).waitFor({timeout:15000});
+    await menu.getByRole('link',{name:'@'+handle+' 페이지'}).click();
+    await page.waitForFunction(owner=>location.hash==='#u/'+owner,handle,{timeout:15000});
+    await page.locator('#person-page').waitFor({timeout:15000});
     await page.goBack();
     await waitMoment(rows[1].videoId);
     assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'),'18');
