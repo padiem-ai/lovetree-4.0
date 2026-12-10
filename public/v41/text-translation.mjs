@@ -109,6 +109,8 @@ export function createTranslationController({ api, getScreenLang = getLang, requ
       if (isPending(answer)) return { ok: false, reason: 'pending' };
     }
     if (answer?.ok === true && typeof answer.translated_text === 'string' && answer.translated_text) {
+      // 원문 언어가 대상 언어와 같으면 창구가 원문을 그대로 돌려준다(서버는 그것도 저장한다) — 번역된 것처럼 보이지 않게 안내만 한다.
+      if (answer.source_language && answer.source_language === lang) return { ok: false, reason: 'same' };
       return { ok: true, text: answer.translated_text, sourceLanguage: answer.source_language || '', targetLang: lang, cached: answer.cached === true };
     }
     const reason = answer?.ok === true ? 'unavailable' : failureReason(answer);

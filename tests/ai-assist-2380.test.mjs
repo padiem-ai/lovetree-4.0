@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, ASSIST_TIMEOUT_MS } from '../server/ai-assist.js';
+import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, assistUserHash, ASSIST_TIMEOUT_MS } from '../server/ai-assist.js';
 import { createFakeAiAssistFetch } from '../server/testing/fake-ai-assist.js';
 import { subjectHash } from '../server/account-service.js';
 import { ApiError } from '../server/errors.js';
@@ -14,7 +14,7 @@ import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-vi
 import { createMemoryTranslationRepo } from '../server/testing/memory-translation-repo.js';
 import { createRateLimiter } from '../server/rate-limit.js';
 import { TRANSLATION_TIER_LIMITS } from '../server/member-tier.js';
-import { createTextTranslationHandler, createTextTranslationService, kstDay, secondsUntilKstMidnight, sourceHashOf, TRANSLATOR_VERSION } from '../server/text-translation.js';
+import { createTextTranslationHandler, createTextTranslationService, kstDay, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATOR_VERSION } from '../server/text-translation.js';
 
 const PRODUCT = 'lovetree-4-0';
 const SUBJECT = 'sub_assist2380aa11';
@@ -382,9 +382,10 @@ const T_CLOCK = '2026-12-10T00:00:00.000Z';
 const T_PHOTO = 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg';
 
 function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text, target) => '[' + target + '] ' + text } = {}) {
-  const state = { calls: 0, payloads: [], headers: [] };
-  async function fetchImpl(_url, init) {
+  const state = { calls: 0, payloads: [], headers: [], urls: [] };
+  async function fetchImpl(url, init) {
     state.calls += 1;
+    state.urls.push(String(url));
     const payload = JSON.parse(init.body);
     state.payloads.push(payload);
     state.headers.push(init.headers);
@@ -392,17 +393,23 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
     if (mode === 'http500') return new Response('boom', { status: 500 });
     if (mode === 'html') return new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } });
     if (mode === 'limited') return Response.json({ status: 'limited' });
-    if (mode === 'drop-url') return Response.json({ status: 'ok', result: { source_language: language, translated_text: 'link removed' } });
-    if (mode === 'wrong-target') return Response.json({ status: 'ok', result: { source_language: language, target_language: 'ja', translated_text: 'x' } });
-    return Response.json({ status: 'ok', result: { source_language: language, translated_text: translate(payload.text, payload.target_language) } });
+    if (mode === 'unavailable') return Response.json({ status: 'unavailable' });
+    if (mode === 'bad-request') return Response.json({ error: { code: 'translate_request_invalid', details: [{ field: 'source_text', reason: 'too_long' }] } }, { status: 400 });
+    if (mode === 'drop-url') return Response.json({ status: 'ok', translated_text: 'link removed', detected_lang: language });
+    if (mode === 'no-lang') return Response.json({ status: 'ok', translated_text: 'x' });
+    // 원문 언어가 target 과 같으면 Chat 이 원문을 ok 로 돌려준다.
+    if (mode === 'same-language') return Response.json({ status: 'ok', translated_text: payload.source_text, detected_lang: payload.target_lang });
+    return Response.json({ status: 'ok', translated_text: translate(payload.source_text, payload.target_lang), detected_lang: language });
   }
   return { fetchImpl, state };
 }
 
-async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined } = {}) {
+async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined, gatewayUrl = 'https://translate.example/api/pilot', userHashSecret = 'proxy-secret-for-test' } = {}) {
   const clock = { at: T_NOW };
   const workspaceRepo = createMemoryWorkspaceRepo();
-  const workspace = createWorkspaceService({ repo: workspaceRepo, productId: T_PRODUCT });
+  // 저장 직후 훅(index.js 의 onCommit 과 같은 모양) — 서비스가 만들어진 뒤부터 번역 정리를 부른다.
+  const hook = { service: null };
+  const workspace = createWorkspaceService({ repo: workspaceRepo, productId: T_PRODUCT, onCommit: async ({ subjectId }) => { if (hook.service) await hook.service.purgeDeletedWorkspaceSources({ subjectId }); } });
   let tree = createTree({ subject: 'Moonlit garden', title: 'First light', note: 'a quiet evening', emotion: '설렘', date: '2026-12-01', url: T_PHOTO }, T_CLOCK);
   tree = addMoment(tree, { type: 'note', title: 'Second moment', note: 'follow-up' }, tree.moments[0].id, T_CLOCK);
   await workspace.write({ productId: T_PRODUCT, subjectId: 'alice' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed' });
@@ -421,9 +428,10 @@ async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rat
   const logs = [];
   const service = createTextTranslationService({
     repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo, productId: T_PRODUCT, admin: { roleFor }, rateLimiter,
-    gateway: { enabled, url: 'https://translate.example/api/pilot/v1/tasks/lovetree_assistant', key: gatewayKey, fetchImpl: b14.fetchImpl, timeoutMs },
+    gateway: { enabled, url: gatewayUrl, key: gatewayKey, fetchImpl: b14.fetchImpl, timeoutMs, userHashSecret },
     now: () => clock.at, makeId: (() => { let n = 0; return () => 'req-' + (n += 1); })(), log: (record) => logs.push(record)
   });
+  hook.service = service;
   const authenticate = async (request) => {
     const subjectId = request.headers?.account;
     if (!subjectId) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
@@ -550,32 +558,75 @@ test('#2441 공개가 아닌 글은 거절한다 — 비공개 트리·숨긴 �
   assert.equal(w.b14.state.calls, calls, '거절된 요청은 B14를 부르지 않는다');
 });
 
-test('#2441 B14 요청에는 번역할 글과 대상 언어만 간다 — 계정·글쓴이·공유 정보와 브라우저가 보낸 글은 넣지 않는다', async () => {
+test('#2441 B14 요청 본문의 최상위 키는 Chat 약속 다섯 개 안에만 있다 — 남는 키 없음, 계정·글쓴이·공유 정보 없음', async () => {
+  const PROMISED = ['user_hash', 'content_type', 'source_text', 'target_lang', 'source_lang'];
   const w = await translateWorld();
   const response = await w.ask('bob', 'comment', 'cmt1', { text: '브라우저가 보낸 다른 글', source_hash: 'f'.repeat(64), author: 'carol', email: 'a@b.test' });
   assert.equal(response.status, 200);
   const [payload] = w.b14.state.payloads;
-  assert.deepEqual(Object.keys(payload).sort(), ['locale', 'mode', 'operation', 'prompt_version', 'request_id', 'source_language', 'target_language', 'text']);
-  assert.equal(payload.mode, 'translate');
-  assert.equal(payload.operation, 'translate');
-  assert.equal(payload.text, 'Comment number 1 says hello', '서버가 지금 다시 읽은 원문을 쓴다');
-  assert.equal(payload.target_language, 'ko');
-  assert.equal(payload.source_language, 'und', '글자 규칙으로 모르면 und');
+  assert.deepEqual(Object.keys(payload).filter((key) => !PROMISED.includes(key)), [], '약속 밖 키가 남았다(Chat 은 모르는 필드를 400으로 거절한다)');
+  assert.deepEqual(Object.keys(payload).sort(), ['content_type', 'source_text', 'target_lang', 'user_hash'], '모르면 source_lang 은 넣지 않는다');
+  for (const gone of ['mode', 'operation', 'request_id', 'prompt_version', 'locale', 'source_language', 'target_language', 'text']) assert.equal(gone in payload, false, gone + ' 는 보내지 않는다');
+  assert.equal(payload.source_text, 'Comment number 1 says hello', '서버가 지금 다시 읽은 원문을 쓴다');
+  assert.equal(payload.target_lang, 'ko');
+  assert.equal(payload.content_type, 'comment');
+  assert.match(payload.user_hash, /^[0-9a-f]{32,128}$/);
+  assert.equal(payload.user_hash, assistUserHash('bob', 'proxy-secret-for-test'), '도우미 창구와 같은 HMAC 방식(요청한 사람의 요약값)');
+  assert.notEqual(payload.user_hash, subjectHash('bob'), '비밀값이 있으면 그냥 SHA-256 이 아니다');
   const sent = JSON.stringify(payload);
-  for (const secret of ['bob', 'carol', 'alice', T_PRODUCT, T_SHARE, 'test-key', 'cmt1']) assert.equal(sent.includes(secret), false, secret + '는 요청 본문에 없다');
+  for (const secret of ['bob', 'carol', 'alice', T_PRODUCT, T_SHARE, 'test-key', 'cmt1', 'proxy-secret-for-test']) assert.equal(sent.includes(secret), false, secret + '는 요청 본문에 없다');
   assert.equal(w.b14.state.headers[0]['x-padiem-app-key'], 'test-key', '키는 머리말로만 간다');
+  assert.equal(w.b14.state.headers[0]['x-padiem-app-id'], 'lovetree');
   assert.equal(JSON.stringify(w.logs).includes('says hello'), false, '로그에 원문을 남기지 않는다');
+  // 글 종류: 제목(트리·순간)은 title, 댓글은 comment
+  await w.ask('bob', 'tree_title', w.tree.id);
+  await w.ask('bob', 'moment_title', w.tree.moments[1].id);
+  assert.deepEqual(w.b14.state.payloads.map((p) => p.content_type), ['comment', 'title', 'title']);
+  for (const p of w.b14.state.payloads) assert.deepEqual(Object.keys(p).filter((key) => !PROMISED.includes(key)), []);
+  // 주소: 창구 주소에는 과제 경로를 붙이고, 이미 전체 주소면 그대로 쓴다
+  assert.equal(w.b14.state.urls[0], 'https://translate.example/api/pilot/v1/tasks/translate');
+  assert.equal(translateEndpoint('https://translate.example/'), 'https://translate.example/v1/tasks/translate');
+  assert.equal(translateEndpoint('https://translate.example/v1/tasks/translate'), 'https://translate.example/v1/tasks/translate');
+  const full = await translateWorld({ gatewayUrl: 'https://translate.example/v1/tasks/translate' });
+  await full.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual(full.b14.state.urls, ['https://translate.example/v1/tasks/translate']);
+  // 비밀값이 없으면 도우미 창구처럼 계정 요약 SHA-256(64자 16진수)을 쓴다
+  const plain = await translateWorld({ userHashSecret: '' });
+  await plain.ask('bob', 'comment', 'cmt1');
+  assert.equal(plain.b14.state.payloads[0].user_hash, subjectHash('bob'));
 });
 
-test('#2441 B14 실패·형식 오류·주소 손실은 저장하지 않고 예약 횟수를 되돌린다 — 다시 누르면 된다', async () => {
-  for (const mode of ['http500', 'html', 'limited', 'wrong-target']) {
+test('#2441 B14 응답 네 가지: ok 만 저장·1회, unavailable·limited·400·형식 오류·주소 손실은 저장도 횟수도 없다', async () => {
+  const w0 = await translateWorld();
+  const ok = await w0.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual([ok.status, ok.body.source_language, ok.body.translated_text], [200, 'en', '[ko] Comment number 1 says hello']);
+  assert.equal([...w0.repo.rows.values()].filter((row) => row.status === 'ready').length, 1, 'ok 는 캐시에 저장한다');
+  assert.deepEqual(await usedBy(w0, 'bob'), { pending: 0, used: 1 }, 'ok 는 횟수를 1 센다');
+  const expected = {
+    unavailable: [502, 'translate_unavailable'], limited: [503, 'translate_limited'], 'bad-request': [502, 'translate_request_invalid'],
+    http500: [502, 'translate_unavailable'], html: [502, 'translate_invalid_response'], 'no-lang': [502, 'translate_invalid_response']
+  };
+  for (const [mode, [status, code]] of Object.entries(expected)) {
     const w = await translateWorld({ b14: fakeB14({ mode }) });
     const failed = await w.ask('bob', 'comment', 'cmt1');
-    assert.equal(failed.status, 502, mode);
-    assert.match(failed.body.error.code, /^translate_(unavailable|invalid_response)$/, mode);
-    assert.equal(w.repo.rows.size, 0, mode + ': 대기·완료 줄이 남지 않는다');
-    assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 }, mode + ': 횟수를 쓰지 않는다');
+    assert.deepEqual([failed.status, failed.body.error.code], [status, code], mode);
+    assert.equal(w.repo.rows.size, 0, mode + ': 대기·완료 줄이 남지 않는다(캐시하지 않는다)');
+    assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 }, mode + ': 횟수를 세지 않는다');
+    assert.equal(w.logs.at(-1).result, code, mode + ': 로그에는 결과 코드만');
+    // 다시 누르면 새로 시도한다(실패를 기억하지 않는다)
+    assert.equal((await w.ask('bob', 'comment', 'cmt1')).status, status, mode);
+    assert.equal(w.b14.state.calls, 2, mode);
   }
+  const bad = await translateWorld({ b14: fakeB14({ mode: 'bad-request' }) });
+  await bad.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual(bad.logs.at(-1).invalid, ['source_text:too_long'], '400 은 어느 칸이 왜 틀렸는지만 로그에 남긴다');
+  // 원문 언어가 target 과 같으면 Chat 이 원문을 ok 로 돌려준다 — 그것도 저장하고 센다
+  const same = await translateWorld({ b14: fakeB14({ mode: 'same-language' }) });
+  const echoed = await same.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual([echoed.status, echoed.body.source_language, echoed.body.target_lang, echoed.body.translated_text], [200, 'ko', 'ko', 'Comment number 1 says hello']);
+  assert.deepEqual(await usedBy(same, 'bob'), { pending: 0, used: 1 });
+  assert.equal((await same.ask('dave', 'comment', 'cmt1')).body.cached, true, '원문을 돌려준 결과도 캐시된다');
+  assert.equal(same.b14.state.calls, 1);
   const w = await translateWorld({ b14: fakeB14({ mode: 'drop-url' }), comments: 0 });
   await w.communityRepo.createComment({ productId: T_PRODUCT, commentId: 'link', shareId: T_SHARE, subjectId: 'carol', body: 'see https://example.com/a?x=1 now', clientKey: 'lk' });
   assert.equal((await w.ask('bob', 'comment', 'link')).status, 502, '원문 주소가 사라진 번역은 저장하지 않는다');
@@ -586,6 +637,25 @@ test('#2441 B14 실패·형식 오류·주소 손실은 저장하지 않고 예�
   assert.deepEqual([slow.status, slow.body.error.code], [504, 'translate_timeout']);
   assert.equal(hang.repo.rows.size, 0);
   assert.deepEqual(await usedBy(hang, 'bob'), { pending: 0, used: 0 });
+});
+
+test('#2441 트리·순간을 지우면 저장 직후 그 번역 행이 바로 지워진다 — 남은 글·남의 번역·댓글 번역은 그대로', async () => {
+  const w = await translateWorld({ comments: 1 });
+  const [first, second] = w.tree.moments;
+  for (const [kind, id] of [['tree_title', w.tree.id], ['moment_title', first.id], ['moment_title', second.id], ['comment', 'cmt1']]) assert.equal((await w.ask('bob', kind, id)).status, 200, kind);
+  assert.equal(w.repo.rows.size, 4);
+  const stored = await w.workspace.read({ productId: T_PRODUCT, subjectId: 'alice' });
+  const kept = { ...stored.state, trees: [{ ...w.tree, moments: w.tree.moments.filter((moment) => moment.id !== second.id) }] };
+  // 순간 하나를 지운 저장 → 그 순간 번역만 사라진다
+  await w.workspace.write({ productId: T_PRODUCT, subjectId: 'alice' }, { state: kept, expectedRevision: stored.revision, clientKey: 'delete-moment' });
+  const left = [...w.repo.rows.values()].map((row) => row.sourceKind + ':' + row.sourceId).sort();
+  assert.deepEqual(left, ['comment:cmt1', 'moment_title:' + first.id, 'tree_title:' + w.tree.id].sort());
+  // 트리를 통째로 지운 저장 → 트리 제목·순간 번역이 사라지고, 댓글 번역(글쓴이가 따로 있다)은 그대로다
+  const after = await w.workspace.read({ productId: T_PRODUCT, subjectId: 'alice' });
+  await w.workspace.write({ productId: T_PRODUCT, subjectId: 'alice' }, { state: { ...after.state, trees: [] }, expectedRevision: after.revision, clientKey: 'delete-tree' });
+  assert.deepEqual([...w.repo.rows.values()].map((row) => row.sourceKind), ['comment']);
+  // 번역 행이 없는 글쓴이의 저장은 문서를 읽지 않고 끝난다
+  assert.equal(await w.service.purgeDeletedWorkspaceSources({ subjectId: 'nobody' }), 0);
 });
 
 test('#2441 같은 글을 동시에 누르면 B14는 한 번만 불리고 나머지는 202 대기 — 끝나면 모두 같은 번역을 읽는다', async () => {

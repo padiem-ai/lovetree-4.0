@@ -184,7 +184,12 @@ const shareService = createShareService({
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
-  onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds),
+  onCommit: async ({ subjectId, changedTreeIds }) => {
+    // #2441: 트리·순간을 지운 저장 직후, 같은 요청 안에서 그 글의 번역 행을 바로 지운다(번역 표가 아직 없으면 조용히 건너뜀).
+    try { await translationService.purgeDeletedWorkspaceSources({ subjectId }); }
+    catch (error) { if (error?.code !== '42P01') console.error('[lovetree-translate] 삭제 뒤 번역 정리 실패'); }
+    return shareService.afterSave(subjectId, changedTreeIds);
+  },
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
   rateLimiter
 });
@@ -394,7 +399,8 @@ const translationService = createTextTranslationService({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   rateLimiter,
-  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY }
+  // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
+  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET }
 });
 const textTranslationHandler = createTextTranslationHandler({
   authenticate: guardedAuthenticate,

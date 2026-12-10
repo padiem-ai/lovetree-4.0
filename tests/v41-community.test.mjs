@@ -644,3 +644,26 @@ test('#2441 api: 번역 요청은 글 번호·종류·언어만 싣고, 방문(�
  }finally{setVisitMode(false);}
  assert.equal(attachTextTranslation({api:{},textNode:{},source}),null,'번역 메서드가 없는 api에는 아무것도 붙이지 않는다');
 });
+
+test('#2441 트리 제목도 같은 부품으로 붙는다 — 공유 번호로 가리키고, 원문 언어가 대상과 같다고 돌아오면 번역된 것처럼 보이지 않는다',async()=>{
+ setLang('ko');
+ const api=fakeTranslateApi();
+ const tree={kind:'tree_title',id:'s'.repeat(24),shareId:'s'.repeat(24),text:'Midnight stage notes'};
+ const {body,control}=mounted(api,tree.text);
+ control.bind(tree);
+ await tick();
+ assert.equal(control.element.hidden,false,'영어 트리 제목은 한국어 화면에서 단추가 보인다');
+ await parts(control).toggle.click();
+ assert.deepEqual(api.calls.translate.at(-1),{kind:'tree_title',id:tree.id,shareId:tree.shareId,lang:'ko'});
+ assert.equal(body.textContent.startsWith('[번역]'),true);
+ // Chat 은 원문 언어가 target 과 같으면 원문을 ok 로 돌려준다(detected_lang === target_lang) — 번역된 것처럼 'AI 번역'을 붙이지 않는다.
+ const echoApi=fakeTranslateApi({answers:[{ok:true,status:'ok',translated_text:'Midnight stage notes',source_language:'ko',target_lang:'ko',cached:false,label:'AI'}]});
+ const echoed=mounted(echoApi,tree.text);
+ echoed.control.bind(tree);await tick();
+ const echoParts=parts(echoed.control);
+ await echoParts.toggle.click();
+ assert.equal(echoed.body.textContent,'Midnight stage notes','원문 그대로');
+ assert.equal(echoParts.badge.hidden,true,'AI 번역 표시 없음');
+ assert.equal(echoParts.note.textContent,'이미 내 화면 언어로 쓴 글이에요.');
+ assert.equal(echoed.control.element.hidden,true,'할 일이 없으니 단추 줄을 접는다');
+});

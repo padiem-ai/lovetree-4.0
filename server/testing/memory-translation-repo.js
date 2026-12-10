@@ -50,6 +50,21 @@ export function createMemoryTranslationRepo({ now = () => Date.now(), tiers = ne
       }
       return removed;
     },
+    async listWorkspaceSources({ productId, authorSubjectId }) {
+      const seen = new Map();
+      for (const row of rows.values()) {
+        if (row.productId === productId && row.authorSubjectId === authorSubjectId && row.sourceKind !== 'comment') seen.set(row.sourceKind + '\u0000' + row.sourceId, { sourceKind: row.sourceKind, sourceId: row.sourceId });
+      }
+      return [...seen.values()];
+    },
+    async purgeSources({ productId, authorSubjectId, sources }) {
+      let removed = 0;
+      const gone = new Set((sources || []).map((source) => source.sourceKind + '\u0000' + source.sourceId));
+      for (const [id, row] of rows) {
+        if (row.productId === productId && row.authorSubjectId === authorSubjectId && gone.has(row.sourceKind + '\u0000' + row.sourceId)) { rows.delete(id); removed += 1; }
+      }
+      return removed;
+    },
     async reserveUsage(input) {
       const { limit } = input;
       if (!Number.isFinite(limit) || limit <= 0) return false;

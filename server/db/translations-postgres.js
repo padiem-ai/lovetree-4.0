@@ -88,6 +88,33 @@ export function createTranslationRepo(pool) {
       return tr.rowCount + de.rowCount;
     },
 
+    /** 이 글쓴이의 트리 제목·순간 번역이 걸린 글 목록(트리·순간 삭제 뒤 정리 대조용). 댓글은 담지 않는다. */
+    async listWorkspaceSources({ productId, authorSubjectId }) {
+      const { rows } = await pool.query(
+        `SELECT DISTINCT source_kind, source_id FROM lovetree_text_translations
+          WHERE product_id = $1 AND author_subject_id = $2 AND source_kind IN ('tree_title','moment_title','moment_note')`,
+        [productId, authorSubjectId]
+      );
+      return rows.map((row) => ({ sourceKind: row.source_kind, sourceId: row.source_id }));
+    },
+
+    /** 지워진 글(종류·번호 쌍)의 번역·판별 행을 바로 지운다. */
+    async purgeSources({ productId, authorSubjectId, sources }) {
+      if (!sources?.length) return 0;
+      const kinds = sources.map((source) => source.sourceKind);
+      const ids = sources.map((source) => source.sourceId);
+      let removed = 0;
+      for (const table of ['lovetree_text_translations', 'lovetree_text_language_detections']) {
+        const result = await pool.query(
+          `DELETE FROM ${table} t USING unnest($3::text[], $4::text[]) AS gone(kind, id)
+            WHERE t.product_id = $1 AND t.author_subject_id = $2 AND t.source_kind = gone.kind AND t.source_id = gone.id`,
+          [productId, authorSubjectId, kinds, ids]
+        );
+        removed += result.rowCount;
+      }
+      return removed;
+    },
+
     /** 하루 새 번역 횟수 예약. (대기+사용) 이 상한 미만일 때만 대기를 1 올리고 true. */
     async reserveUsage({ productId, usageDay, subjectHash, limit }) {
       if (!Number.isFinite(limit) || limit <= 0) return false;

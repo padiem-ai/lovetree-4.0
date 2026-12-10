@@ -689,6 +689,8 @@ if(Array.isArray(state.list)){draw();return;}
   body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,voteNote,saveBox,commentSection,momentSection);
   if(item!==visitItem)body.append(choices,startHelp);
   body.append(status);
+  // #2441: 공개 트리 머리의 제목 옆 '번역 보기'(공유 번호로 트리를 가리킨다 — 서버가 내부 트리 번호로 바꾼다).
+  attachTextTranslation({api,requireLogin,textNode:title,source:{kind:'tree_title',id:item.shareId,shareId:item.shareId,text:displayTreeTitle(item.title)}});
   if(item===visitItem)preview.replaceChildren(head,body);
   else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.

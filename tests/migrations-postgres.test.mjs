@@ -1568,6 +1568,17 @@ test('#2441 번역 표 3개 migration은 재적용·제약·되돌리기·재적
     assert.deepEqual(await repo.findReady(key), { sourceLanguage: 'en', translatedText: '안녕' });
     assert.equal((await repo.claim(key)).state, 'ready');
     assert.equal(await repo.purgeStale({ productId, authorSubjectId: 'sub_a', sourceKind: 'comment', sourceId: 'live', keepHash: 'c'.repeat(64) }), 1);
+    // 트리·순간을 지운 뒤의 정리: 목록(댓글 제외)과 종류·번호 쌍 삭제
+    for (const [kind, id] of [['tree_title', 'tree-1'], ['moment_title', 'moment-1'], ['moment_title', 'moment-2']]) {
+      const claimKey = { ...key, sourceKind: kind, sourceId: id };
+      assert.equal((await repo.claim(claimKey)).claimed, true);
+      await repo.complete(claimKey, { sourceLanguage: 'en', translatedText: '번역' });
+    }
+    const listed = await repo.listWorkspaceSources({ productId, authorSubjectId: 'sub_a' });
+    assert.deepEqual(listed.map((s) => s.sourceKind + ':' + s.sourceId).sort(), ['moment_title:moment-1', 'moment_title:moment-2', 'tree_title:tree-1'], '댓글 줄은 목록에 없다');
+    assert.equal(await repo.purgeSources({ productId, authorSubjectId: 'sub_a', sources: [{ sourceKind: 'moment_title', sourceId: 'moment-1' }, { sourceKind: 'tree_title', sourceId: 'tree-1' }] }), 2);
+    assert.deepEqual((await repo.listWorkspaceSources({ productId, authorSubjectId: 'sub_a' })).map((s) => s.sourceId), ['moment-2']);
+    assert.equal(await repo.purgeSources({ productId, authorSubjectId: 'sub_b', sources: [{ sourceKind: 'moment_title', sourceId: 'moment-2' }] }), 0, '다른 글쓴이 것은 지우지 않는다');
     const day = { productId, usageDay: '2026-12-10', subjectHash: 'd'.repeat(64) };
     assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);
     assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);

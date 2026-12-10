@@ -5,6 +5,7 @@ import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
 import { entitlementFor, TRANSLATION_TIER_LIMITS } from './member-tier.js';
 import { createSocialAccess } from './social-access.js';
+import { assistUserHash } from './ai-assist.js';
 import { retryAfterHeaders } from './rate-limit.js';
 
 // #2441 사용자 글 AI 번역 1단계 — 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, mode:'translate').
@@ -20,10 +21,12 @@ export const TRANSLATE_TIMEOUT_MS = 45_000;
 export const TRANSLATE_SOURCE_KINDS = Object.freeze(['tree_title', 'moment_title', 'comment']);
 export const TRANSLATE_TARGET_LANGS = Object.freeze(['ko', 'en']);
 export const TRANSLATOR_VERSION = 'b14-translate-v1';
-export const TRANSLATE_PROMPT_VERSION = 'b14-translate-v1';
 export const TRANSLATE_LEASE_SECONDS = 60;
 export const TRANSLATE_MAX_RESPONSE_BYTES = 32 * 1024;
 export const TRANSLATE_MAX_OUTPUT_CHARS = 4000;
+export const TRANSLATE_MAX_INPUT_CHARS = 4000;
+export const TRANSLATE_TASK_PATH = '/v1/tasks/translate';
+const SOURCE_LANGS = new Set(['ko', 'en', 'ja', 'th']);
 // 번역 요청 자체의 짧은 시간 제한(저장된 번역을 읽는 요청도 DB를 쓰므로 함께 센다).
 export const TRANSLATE_RATE_PER_MINUTE = 30;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -62,35 +65,40 @@ function urlsIn(text) {
 }
 
 class GatewayError extends Error {
-  constructor(code) { super(code); this.code = code; }
+  constructor(code, fields = []) { super(code); this.code = code; this.fields = fields; }
+}
+
+/** 환경값이 창구 주소만 주면 번역 과제 경로를 붙이고, 이미 전체 주소(…/v1/tasks/translate)면 그대로 쓴다. */
+export function translateEndpoint(url) {
+  const base = String(url ?? '').trim().replace(/\/+$/, '');
+  return base.endsWith(TRANSLATE_TASK_PATH) ? base : base + TRANSLATE_TASK_PATH;
 }
 
 /**
- * B14 번역 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 모았다(Chat 약속이 확정되면 여기만 고친다).
- * 요청(JSON): mode, operation, request_id, prompt_version, text, source_language, target_language, locale.
- *   · text 는 서버가 지금 다시 읽은 공개 원문이다. 브라우저가 보낸 글·글쓴이·계정 정보는 넣지 않는다.
- *   · source_language 는 모르면 'und'.
- * 응답(JSON): { status:'ok', result:{ source_language, translated_text, confidence? , target_language? } }.
- * 성공이 아닌 모든 경우(limited·unavailable·timeout·HTTP 오류·모양 불일치)는 GatewayError 로 던진다 — 저장하지 않는다.
+ * B14 번역 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 모았다(Chat #9698 확정 약속).
+ * 요청: POST {창구}/v1/tasks/translate, 앱 키 머리(x-padiem-app-id·x-padiem-app-key), JSON 최상위 필드는 이 다섯뿐이다.
+ *   user_hash(요청한 사람의 HMAC 요약 16진수 32~128자) · content_type('title'|'comment') · source_text(1~4000자) · target_lang('ko'|'en')
+ *   · source_lang(선택 'ko'|'en'|'ja'|'th' — 모르면 넣지 않는다). 그 밖의 필드는 Chat이 400으로 거절하므로 더하지 않는다.
+ *   source_text 는 서버가 지금 다시 읽은 공개 원문이다. 글쓴이·공유·브라우저가 보낸 글은 넣지 않는다.
+ * 응답(JSON 한 번, 스트림 아님): 200 {status:'ok', translated_text, detected_lang} / 200 {status:'unavailable'} / 200 {status:'limited'}
+ *   / 400 {error:{code:'translate_request_invalid', details:[{field,reason}]}}. ok 만 성공이고 나머지는 모두 GatewayError 로 던진다 — 저장도 횟수도 없다.
+ *   원문 언어가 target 과 같으면 Chat이 원문을 ok 로 돌려준다(그대로 성공으로 다룬다).
  */
-export async function requestB14Translation({ url, key, fetchImpl = (...args) => fetch(...args), timeoutMs = TRANSLATE_TIMEOUT_MS, requestId, text, sourceLanguage = 'und', targetLanguage }) {
-  const payload = {
-    mode: 'translate',
-    operation: 'translate',
-    request_id: requestId,
-    prompt_version: TRANSLATE_PROMPT_VERSION,
-    text,
-    source_language: sourceLanguage,
-    target_language: targetLanguage,
-    locale: targetLanguage
-  };
+export async function requestB14Translation({ url, key, fetchImpl = (...args) => fetch(...args), timeoutMs = TRANSLATE_TIMEOUT_MS, userHash, contentType, text, targetLanguage, sourceLanguage = null }) {
+  const body = String(text ?? '');
+  if (!/^[0-9a-f]{32,128}$/.test(String(userHash ?? '')) || !['title', 'comment'].includes(contentType)
+    || !TRANSLATE_TARGET_LANGS.includes(targetLanguage) || !body.trim() || body.length > TRANSLATE_MAX_INPUT_CHARS) {
+    throw new GatewayError('translate_request_invalid');
+  }
+  const payload = { user_hash: userHash, content_type: contentType, source_text: body, target_lang: targetLanguage };
+  if (SOURCE_LANGS.has(sourceLanguage)) payload.source_lang = sourceLanguage;
   const controller = new AbortController();
   // 타이머는 아래 finally 에서 반드시 해제한다(그래서 unref 하지 않는다 — 응답이 없는 호출에서도 기한이 지켜진다).
   const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
   let response;
   let raw;
   try {
-    response = await fetchImpl(url, {
+    response = await fetchImpl(translateEndpoint(url), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -102,8 +110,7 @@ export async function requestB14Translation({ url, key, fetchImpl = (...args) =>
       signal: controller.signal,
       redirect: 'error'
     });
-    if (!response?.ok) throw new GatewayError('translate_unavailable');
-    if (!String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
+    if (response?.ok && !String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
     raw = await response.text();
   } catch (error) {
     if (error instanceof GatewayError) throw error;
@@ -111,19 +118,28 @@ export async function requestB14Translation({ url, key, fetchImpl = (...args) =>
   } finally {
     clearTimeout(timer);
   }
+  if (response.status === 400) {
+    // 어느 칸이 왜 틀렸는지만 로그에 남긴다(글 내용은 남기지 않는다).
+    let fields = [];
+    try {
+      const details = JSON.parse(raw)?.error?.details;
+      fields = (Array.isArray(details) ? details : []).slice(0, 5).map((d) => String(d?.field ?? '').replace(/[^\w.-]/g, '').slice(0, 40) + ':' + String(d?.reason ?? '').replace(/[^\w.-]/g, '').slice(0, 40));
+    } catch { /* 무시 */ }
+    throw new GatewayError('translate_request_invalid', fields);
+  }
+  if (!response.ok) throw new GatewayError('translate_unavailable');
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > TRANSLATE_MAX_RESPONSE_BYTES) throw new GatewayError('translate_invalid_response');
   let data;
   try { data = JSON.parse(raw); } catch { throw new GatewayError('translate_invalid_response'); }
-  if (!data || data.status !== 'ok' || !data.result || typeof data.result !== 'object' || Array.isArray(data.result)) throw new GatewayError('translate_invalid_response');
-  const result = data.result;
-  const language = typeof result.source_language === 'string' ? result.source_language.trim().toLowerCase() : '';
+  if (data?.status === 'unavailable') throw new GatewayError('translate_unavailable');
+  if (data?.status === 'limited') throw new GatewayError('translate_limited');
+  if (!data || data.status !== 'ok') throw new GatewayError('translate_invalid_response');
+  const language = typeof data.detected_lang === 'string' ? data.detected_lang.trim().toLowerCase() : '';
   if (!LANG_CODE.test(language)) throw new GatewayError('translate_invalid_response');
-  if (sourceLanguage !== 'und' && language !== sourceLanguage) throw new GatewayError('translate_invalid_response');
-  if (result.target_language !== undefined && result.target_language !== targetLanguage) throw new GatewayError('translate_invalid_response');
-  const translated = typeof result.translated_text === 'string' ? result.translated_text.normalize('NFC') : '';
+  const translated = typeof data.translated_text === 'string' ? data.translated_text.normalize('NFC') : '';
   if (!translated.trim() || translated.length > TRANSLATE_MAX_OUTPUT_CHARS || CONTROL_CHARS.test(translated)) throw new GatewayError('translate_invalid_response');
   // 원문 안의 주소는 번역문에도 그대로 있어야 한다(없어지면 이번 요청은 실패로 두고 다시 만들지 않는다).
-  for (const link of urlsIn(text)) if (!translated.includes(link)) throw new GatewayError('translate_invalid_response');
+  for (const link of urlsIn(body)) if (!translated.includes(link)) throw new GatewayError('translate_invalid_response');
   return { sourceLanguage: language, translatedText: translated };
 }
 
@@ -131,7 +147,10 @@ const GATEWAY_FAILURES = Object.freeze({
   translate_unreachable: [502, '지금은 번역할 수 없어요.'],
   translate_unavailable: [502, '지금은 번역할 수 없어요.'],
   translate_invalid_response: [502, '지금은 번역할 수 없어요.'],
-  translate_timeout: [504, '번역이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.']
+  translate_timeout: [504, '번역이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.'],
+  // Chat 이 limited·unavailable·400 을 돌려준 경우도 화면에는 같은 '지금은 번역할 수 없어요'다(저장·횟수 없음).
+  translate_limited: [503, '지금은 번역할 수 없어요.'],
+  translate_request_invalid: [502, '지금은 번역할 수 없어요.']
 });
 
 export function createTextTranslationService({
@@ -233,14 +252,17 @@ export function createTextTranslationService({
           }
         }
         let out;
+        const requestId = makeId();
         try {
           out = await requestB14Translation({
             url: gateway.url, key: gateway.key, fetchImpl: gateway.fetchImpl, timeoutMs: gateway.timeoutMs ?? TRANSLATE_TIMEOUT_MS,
-            requestId: makeId(), text: source.text, targetLanguage: targetLang
+            // 요청한 사람은 도우미 창구와 같은 HMAC 요약값으로만 알린다(글쓴이 정보는 넣지 않는다).
+            userHash: assistUserHash(subjectId, gateway.userHashSecret ?? ''),
+            contentType: kind === 'comment' ? 'comment' : 'title', text: source.text, targetLanguage: targetLang
           });
         } catch (error) {
           const [status, message] = GATEWAY_FAILURES[error?.code] || GATEWAY_FAILURES.translate_unavailable;
-          log({ result: error?.code || 'translate_unavailable', kind, target: targetLang, chars: source.text.length, ms: now() - started });
+          log({ requestId, result: error?.code || 'translate_unavailable', kind, target: targetLang, chars: source.text.length, ms: now() - started, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
           throw new ApiError(status, error?.code in GATEWAY_FAILURES ? error.code : 'translate_unavailable', message);
         }
         // B14를 불렀으니 비용이 났다 — 저장 직전 재확인이 실패해도 한 번으로 센다.
@@ -249,13 +271,31 @@ export function createTextTranslationService({
         const again = await readSource({ kind, sourceId: id, shareId, viewer: subjectId });
         if (sourceHashOf(again.text) !== sourceHash) throw new ApiError(409, 'translation_source_changed', '글이 바뀌어 새로 번역해야 해요.');
         await repo.complete(key, { sourceLanguage: out.sourceLanguage, translatedText: out.translatedText });
-        log({ result: 'ok', kind, target: targetLang, chars: source.text.length, ms: now() - started, cached: false });
+        log({ requestId, result: 'ok', kind, target: targetLang, chars: source.text.length, ms: now() - started, cached: false });
         return result({ sourceLanguage: out.sourceLanguage, translatedText: out.translatedText }, targetLang, false);
       } catch (error) {
         if (reserved && !committed) await repo.releaseUsage(usage).catch(() => {});
         await repo.release(key).catch(() => {});
         throw error;
       }
+    },
+
+    /**
+     * 트리·순간을 지운 저장 직후 호출한다(같은 요청 안) — 지금 저장된 문서에 더 이상 없는 트리 제목·순간 번역 행을 바로 지운다.
+     * 이 글쓴이의 번역 행이 없으면 문서를 읽지 않고 끝낸다. 문서는 보관본 전체(격리 트리 포함)를 기준으로 본다.
+     */
+    async purgeDeletedWorkspaceSources({ subjectId }) {
+      const rows = await repo.listWorkspaceSources({ productId, authorSubjectId: subjectId });
+      if (!rows.length) return 0;
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      const trees = new Set();
+      const moments = new Set();
+      for (const tree of Array.isArray(stored?.doc?.trees) ? stored.doc.trees : []) {
+        trees.add(tree?.id);
+        for (const moment of Array.isArray(tree?.moments) ? tree.moments : []) moments.add(moment?.id);
+      }
+      const gone = rows.filter((row) => !(row.sourceKind === 'tree_title' ? trees : moments).has(row.sourceId));
+      return gone.length ? repo.purgeSources({ productId, authorSubjectId: subjectId, sources: gone }) : 0;
     },
 
     /** 오래된 번역·지난 날 횟수 줄 정리(개수만 돌려준다). */
