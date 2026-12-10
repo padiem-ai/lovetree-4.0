@@ -1,4 +1,5 @@
 import {refreshUnauthorized, memberRefreshAllowed, guardVisitWrite} from './api.mjs';
+import {noticeIfWriteRestricted} from './write-restricted.mjs';
 const TIMEOUT=8_000;
 export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
   async function call(path,init={}) {
@@ -8,6 +9,7 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
     try {
       const request=()=>fetchImpl(path,{credentials:'same-origin',headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{})},...init,signal:controller.signal});let response=await request();if(response.status===401&&!path.startsWith('/api/public/'))response=await refreshUnauthorized({fetchImpl,request,response,signal:controller.signal,canRefresh:memberRefreshAllowed});
       const text=await response.text();let payload=null;try{payload=text?JSON.parse(text):null;}catch{}
+      if(!response.ok)noticeIfWriteRestricted(payload?.error?.code,{path});
       return {ok:response.ok,status:response.status,code:payload?.error?.code||null,message:payload?.error?.message||null,...(payload&&typeof payload==='object'?payload:{})};
     } catch(error) {
       return {ok:false,status:0,code:error?.name==='AbortError'?'timeout':'network',message:null};

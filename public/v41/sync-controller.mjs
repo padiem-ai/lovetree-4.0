@@ -411,6 +411,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       if (result.code === 'account_delete_pending') {
         return emit(status({phase:'login',actions:actions.login,code:'account_delete_pending'}));
       }
+      // #2351 3단계: 강제 탈퇴(90일 보관 중) 계정 — '서버를 확인하지 못했어요' 대신 제재 안내 화면이 맡는다.
+      if (result.code === 'account_suspended') {
+        return emit(status({phase:'login',actions:actions.login,code:'account_suspended'}));
+      }
       return emit(status({phase:'offline',detail:'서버를 확인하지 못했어요. 다시 시도해 주세요.',actions:[...actions.retry,...actions.login]}));
     }
     owned = true; revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0; activeSubject = result.subject || null;

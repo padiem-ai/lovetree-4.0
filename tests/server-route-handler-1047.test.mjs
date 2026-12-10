@@ -18,6 +18,8 @@ const EXPECTED = new Map([
   ['/api/workspace', 'storage'], ['/api/shares', 'share'], ['/api/shares/preview', 'share'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'],
   ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
+  // #2351 3단계 보완: 제재 탭 목록·내 제재 보기·이의 신청도 커뮤니티 핸들러가 받는다.
+  ['/api/community/admin/sanctions', 'community'], ['/api/community/me/sanction', 'community'], ['/api/community/me/sanction/appeal', 'community'],
   ['/api/community/my-news', 'community'], ['/api/community/my-news/unread-count', 'community'],
   ['/api/public/tag-moments', 'community'], ['/api/public/moments', 'community'], ['/api/public/youtube-thumb/abcdefghijk', 'community'],
   ['/api/feedback', 'feedback'], ['/api/ops-feedback/ingest', 'feedback'], ['/api/board', 'feedback'], ['/api/board/mine', 'feedback'],
