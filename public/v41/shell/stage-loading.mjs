@@ -28,14 +28,18 @@ export function createStageLoading(deps) {
     if (kind === 'explore') {
       const panel = document.querySelector('#community-panel[open]');
       if (!panel) return false;
-      if (panel.querySelector('#community-list .community-card')) return true;
+      // 빈 목록의 안내 카드도 그려진 상태다 — 카드가 없어도 겹침이 풀려야 한다(#2494).
+      if (panel.querySelector('#community-list .community-card, #community-list .community-empty')) return true;
       const title = panel.querySelector('.moments-title');
       return !!title && !!(title.textContent || '').trim();
     }
     return false;
   }
+  // 실패 안내가 떠 있는 동안은 준비 완료로 걷지 않는다 — 빠른 오류 응답에서 안내가 사라지지 않게(#2494).
+  const failureShowing = () => !!(failedBox && !failedBox.hidden);
   function show() {
     if (!active || !el) return;
+    if (failureShowing()) return;
     if (contentReady()) { ready(); return; }
     el.hidden = false;
     if (deps.isMotionOff?.()) el.classList.add('is-still');
@@ -43,6 +47,7 @@ export function createStageLoading(deps) {
   }
   function showSlow() {
     if (!active || !text || !retry) return;
+    if (failureShowing()) return;
     if (contentReady()) { ready(); return; }
     text.hidden = true;
     retry.hidden = false;
@@ -55,6 +60,7 @@ export function createStageLoading(deps) {
     if (!el) return;
     el.classList.remove('is-on');
     const done = () => {
+      if (failureShowing()) return;
       resetFailure();
       el.hidden = true;
       if (text) text.hidden = false;
@@ -110,7 +116,7 @@ export function createStageLoading(deps) {
     if (contentReady()) { ready(); return; }
     delayTimer = setTimeout(show, 800);
     slowTimer = setTimeout(showSlow, 10000);
-    pollTimer = setInterval(() => { if (contentReady()) ready(); }, 120);
+    pollTimer = setInterval(() => { if (!failureShowing() && contentReady()) ready(); }, 120);
   }
   if (retry) retry.onclick = () => { try { location.reload(); } catch {} };
   return { start, ready, cancel, fail };
