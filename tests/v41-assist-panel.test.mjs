@@ -165,39 +165,51 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
   }, () => ({ answers: { 'tree-tidy': (body, record) => { record.n = (record.n || 0) + 1; return record.n === 1 ? { http: { delay: 4000, body: tidyReply(['m4']) } } : tidyReply(['m4', 'm5', 'm6']); } } }));
 });
 
-test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)·길이 상한·저장된 글이 있으면 기본 체크 해제·다시 불러와도 남음·공유 창 한 줄에 채워짐', { skip: SKIP, timeout: 300000 }, async (t) => {
+test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)·길이 상한·저장된 글이 있으면 기본 체크 해제·세 종류 모두 다시 불러와도 남음·공유 창 한 줄에 채워짐', { skip: SKIP, timeout: 300000 }, async (t) => {
   await each(t, async ({ page, record, context }, combo) => {
     const l = label(combo);
+    const saved = () => page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
     await openPanel(page);
     await page.locator('button[data-feature="intro"]').click();
     await page.locator('.lt-a2ui-textfield').first().waitFor();
     assert.deepEqual(record.assistCalls.map((c) => [c.lane, c.body]), [['intro', { tree_id: 't1' }]]);
     assert.equal(await page.locator('.lt-a2ui-checkbox').count(), 3);
-    assert.deepEqual(await page.locator('.lt-a2ui-checkbox .lt-a2ui-label').allInnerTexts(), ['트리 소개', '책 첫 장 글', '공유 한 줄'].map((s, i) => (i === 2 ? '공유 한 줄 · 저장된 글을 바꿔요' : s)), l + ' 이미 저장된 한 줄은 바꾼다고 알린다');
+    assert.deepEqual(await page.locator('.lt-a2ui-checkbox .lt-a2ui-label').allInnerTexts(), ['트리 소개', '책 첫 장 글', '공유 한 줄 · 저장된 글을 바꿔요'], l + ' 이미 저장된 한 줄은 바꾼다고 알린다');
     assert.deepEqual(await page.locator('.lt-a2ui-checkbox input').evaluateAll((els) => els.map((el) => el.checked)), [true, true, false], l + ' 저장된 글이 있는 칸은 기본으로 체크하지 않는다');
     const save = page.locator('.lt-a2ui-button[data-variant=primary]');
     // 길이 상한: 공유 한 줄 80자. 체크하고 81자를 쓰면 안내와 함께 저장이 꺼진다.
-    await page.locator('.lt-a2ui-checkbox input').nth(2).evaluate((el) => el.click());
+    await page.locator('.lt-a2ui-checkbox').nth(2).click();
     const line = page.locator('.lt-a2ui-textfield input');
     await line.fill('가'.repeat(81));
     assert.match(await page.locator('.lt-a2ui-problem').filter({ hasText: '80자' }).first().innerText(), /80자까지 쓸 수 있어요/);
     assert.equal(await save.isDisabled(), true, l + ' 상한을 넘으면 저장이 꺼진다');
     await line.fill('  고친 한 줄입니다  ');
     assert.equal(await save.isEnabled(), true);
-    await page.locator('.lt-a2ui-checkbox input').nth(1).evaluate((el) => el.click()); // 책 첫 장 글은 쓰지 않는다
     await page.waitForTimeout(1300);
     assert.equal(putsWithMoments(record).length, 0, l + ' 저장 전에는 문서를 바꾸지 않는다');
     await save.click();
-    assert.match(await logText(page), /소개글 2개를 저장했어요/);
-    await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+    assert.match(await logText(page), /소개글 3개를 저장했어요/);
+    await saved();
     const tree = savedTree(record);
-    assert.deepEqual([tree.intro, tree.bookOpening, tree.shareLine], ['에이의 무대를 모은 나무예요.', undefined, '고친 한 줄입니다'], l + ' 체크한 둘만, 사용자가 고친 글로 ' + JSON.stringify([tree.intro, tree.bookOpening, tree.shareLine]));
-    // 다시 불러와도 남아 있다(새 창에서 같은 문서)
+    assert.deepEqual([tree.intro, tree.bookOpening, tree.shareLine], ['에이의 무대를 모은 나무예요.', '첫 소절이 시작되던 날부터 이 책은 시작돼요.', '고친 한 줄입니다'], l + ' 세 칸 모두, 한 줄은 사용자가 고친 글로 ' + JSON.stringify([tree.intro, tree.bookOpening, tree.shareLine]));
+    // 다시 불러와도 세 종류가 남아 있다(새 창에서 같은 문서)
     const again = await context.newPage();
     await again.goto(page.url(), { waitUntil: 'load' });
     await again.waitForFunction(() => window.LT41?.tree?.id === 't1', null, { timeout: 20000 });
-    assert.deepEqual(await again.evaluate(() => [window.LT41.tree.intro, window.LT41.tree.bookOpening, window.LT41.tree.shareLine]), ['에이의 무대를 모은 나무예요.', undefined, '고친 한 줄입니다'], l + ' 다시 불러와도 남는다');
+    assert.deepEqual(await again.evaluate(() => [window.LT41.tree.intro, window.LT41.tree.bookOpening, window.LT41.tree.shareLine]), ['에이의 무대를 모은 나무예요.', '첫 소절이 시작되던 날부터 이 책은 시작돼요.', '고친 한 줄입니다'], l + ' 세 종류 모두 다시 불러와도 남는다');
     await again.close();
+    // 체크한 글만 저장한다: 같은 카드에서 트리 소개만 체크하고 저장하면 나머지 두 칸은 그대로다.
+    await page.locator('button[data-feature="intro"]').click();
+    await page.locator('.lt-a2ui-textfield').nth(3).waitFor();
+    const second = page.locator('.lt-assist-msg[data-kind=card]').last();
+    await second.locator('.lt-a2ui-textfield textarea').first().fill('둘째 소개');
+    await second.locator('.lt-a2ui-checkbox').nth(1).click();
+    await second.locator('.lt-a2ui-checkbox').nth(2).click();
+    await second.locator('.lt-a2ui-button[data-variant=primary]').click();
+    assert.match(await logText(page), /소개글 1개를 저장했어요/);
+    await saved();
+    const after = savedTree(record);
+    assert.deepEqual([after.intro, after.bookOpening, after.shareLine], ['둘째 소개', '첫 소절이 시작되던 날부터 이 책은 시작돼요.', '고친 한 줄입니다'], l + ' 체크한 칸만 바뀐다');
     // 공유 창의 '공유 한 줄' 칸에 기본으로 채워진다.
     await page.keyboard.press('Escape');
     await page.waitForTimeout(450); // 공유 창은 바로 앞의 Esc(300ms 안)를 '열기 취소'로 읽는다
@@ -205,6 +217,34 @@ test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)
     await page.locator('#share-panel[open]').waitFor();
     assert.equal(await page.locator('#share-line').inputValue(), '고친 한 줄입니다', l + ' 공유 창의 한 줄 기본값');
   }, () => ({ answers: { intro: introReply() }, workspace: assistWorkspace({ tree: { shareLine: '예전 한 줄' } }) }));
+});
+
+test('#2501 공유 한 줄: 쓰기 가능한 내 트리에서만 보이고, 고치면 저장되며, 한 줄과 함께 복사는 "한 줄 + 줄바꿈 + 주소"를 복사한다(링크만 복사는 그대로)', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const shares = [{ id: 'abcdefghijklmnopqrstuvwx', treeId: 't1', view: 'book', status: 'active', origin: 'manual', createdAt: '2026-01-02T00:00:00.000Z' }];
+      const run = await openAssist(browser, base, { width, height, theme, touch: width < 600, shares, workspace: assistWorkspace({ tree: { shareLine: '기본 한 줄' } }) });
+      try {
+        const { page, record } = run, l = width + ' ' + theme;
+        await page.locator('#share-menu').evaluate((b) => b.click());
+        await page.locator('#share-panel[open]').waitFor();
+        assert.equal(await page.locator('#share-line').inputValue(), '기본 한 줄', l + ' 저장된 한 줄이 기본 문구로');
+        await page.locator('#share-current:not([hidden])').waitFor();
+        assert.equal(await page.locator('#share-line-copy').isEnabled(), true, l + ' 만든 주소가 있으면 복사 단추가 켜진다');
+        const url = await page.locator('#share-current-url').innerText();
+        await page.locator('#share-current-copy').click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), url, l + ' 링크만 복사는 그대로(주소만)');
+        await page.locator('#share-line').fill('새로 쓴 한 줄');
+        await page.locator('#share-line-copy').click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '새로 쓴 한 줄\n' + url, l + ' 한 줄과 함께 복사');
+        await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+        assert.equal(savedTree(record).shareLine, '새로 쓴 한 줄', l + ' 복사하면서 고친 한 줄도 저장된다');
+        await page.locator('#share-line').fill('');
+        await page.locator('#share-line-copy').click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), url, l + ' 한 줄을 비우면 주소만 복사');
+      } finally { await run.context.close(); }
+    }
+  });
 });
 
 test('#2501 안내 한 줄: limited·unavailable·꺼짐·400·500은 한 줄 안내만 보이고 화면을 막지 않는다 · partial은 정상 제안', { skip: SKIP, timeout: 300000 }, async (t) => {

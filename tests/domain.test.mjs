@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
+import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment, editTreeBlurbs, TREE_BLURB_LIMITS } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -433,4 +433,30 @@ test('#1960 상한 상향: 예전 한도(트리 50·길 5·연결 20·순간 300
   assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], moments: Array(MAX_MOMENTS + 1).fill(saved.trees[0].moments[0]) }] }), /100000개의 순간/);
   assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], paths: Array(MAX_PATHS + 1).fill(saved.trees[0].paths[0]) }] }), new RegExp(`${MAX_PATHS}개`));
   assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], moments: saved.trees[0].moments.map((m, i) => i === 0 ? { ...m, links: Array(MAX_LINKS + 1).fill(saved.trees[0].moments[1].id) } : m) }] }), /관련 순간 데이터가 올바르지 않아요/);
+});
+
+test('#2501 소개글 세 칸: 트리 소개 300·책 첫 장 600·공유 한 줄 80자(코드 포인트), 빈 글은 지움, 한 줄은 줄바꿈 없이, 저장 검증·옛 트리 모양 그대로', () => {
+  const stamp = '2026-12-11T00:00:00.000Z';
+  const base = createTree(input('소개글 시험'));
+  assert.deepEqual(['intro', 'bookOpening', 'shareLine'].map((key) => key in base), [false, false, false], '옛 트리에는 키 자체가 없다(migration 없음)');
+  assert.deepEqual(TREE_BLURB_LIMITS, { intro: 300, bookOpening: 600, shareLine: 80 });
+  const edited = editTreeBlurbs(base, { intro: '  소개  ', bookOpening: '첫 장\r\n둘째 줄', shareLine: '한 줄\n이어서' }, stamp);
+  assert.deepEqual([edited.intro, edited.bookOpening, edited.shareLine, edited.updatedAt], ['소개', '첫 장\n둘째 줄', '한 줄 이어서', stamp], '앞뒤 공백을 벗기고 줄바꿈을 맞추며 한 줄은 한 줄로');
+  assert.equal(editTreeBlurbs(edited, { intro: '소개' }, 'later'), edited, '바뀐 것이 없으면 같은 트리');
+  const partial = editTreeBlurbs(edited, { shareLine: '새 한 줄' }, stamp);
+  assert.deepEqual([partial.intro, partial.shareLine], ['소개', '새 한 줄'], '넘긴 칸만 바꾼다');
+  const cleared = editTreeBlurbs(partial, { intro: '' }, stamp);
+  assert.equal('intro' in cleared, false, '빈 글은 그 칸을 지운다');
+  assert.equal(editTreeBlurbs(base, { intro: '가'.repeat(300), bookOpening: '나'.repeat(600), shareLine: '다'.repeat(80) }, stamp).shareLine.length, 80);
+  assert.throws(() => editTreeBlurbs(base, { intro: '가'.repeat(301) }, stamp), /300자/);
+  assert.throws(() => editTreeBlurbs(base, { bookOpening: '가'.repeat(601) }, stamp), /600자/);
+  assert.throws(() => editTreeBlurbs(base, { shareLine: '가'.repeat(81) }, stamp), /80자/);
+  assert.doesNotThrow(() => editTreeBlurbs(base, { shareLine: '😀'.repeat(80) }, stamp), '글자 수는 코드 포인트로 센다(창구와 같다)');
+  assert.throws(() => editTreeBlurbs(base, { intro: 'a\u0000b' }, stamp), /쓸 수 없는 글자/);
+  assert.throws(() => editTreeBlurbs(base, { intro: 7 }, stamp), /올바르지/);
+  const saved = validateState({ version: 1, trees: [edited] }).trees[0];
+  assert.deepEqual([saved.intro, saved.bookOpening, saved.shareLine], ['소개', '첫 장\n둘째 줄', '한 줄 이어서'], '저장 검증을 지나도 남는다');
+  assert.throws(() => validateState({ version: 1, trees: [{ ...edited, shareLine: '가'.repeat(81) }] }), /80자/, '저장 검증도 상한을 지킨다');
+  assert.equal(editTree(edited, { title: '이름 바꿈', subject: edited.subject }, stamp).intro, '소개', '이름·표지를 고쳐도 소개글은 그대로');
+  assert.equal(validateState({ version: 1, trees: [base] }).trees[0].intro, undefined);
 });

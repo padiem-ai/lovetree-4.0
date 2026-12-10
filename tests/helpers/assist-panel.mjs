@@ -15,9 +15,10 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 }
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
-export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true } = {}) {
+export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, shares = [] } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
   const record = { puts: [], assistCalls: [], workspace };
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -33,6 +34,7 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
     }
     if (url.pathname === '/api/workspace') return route.fulfill(json(workspace));
     if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled }));
+    if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
     const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro)$/)?.[1];
     if (lane) {
       const sent = route.request().postDataJSON();

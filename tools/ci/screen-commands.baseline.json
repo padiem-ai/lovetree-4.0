@@ -150,6 +150,7 @@
     ],
     "screen-shell": [
       {"file":"tests/v41-970-cleanup-fab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-panel.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-dialog-unify-1109.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DIALOG_UNIFY_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-card-1077.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_CARD_1077_REQUIRE":"'1'"},"retry":[]},

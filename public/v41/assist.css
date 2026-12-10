@@ -1,7 +1,10 @@
 /* #2501 AI 도우미: 머리줄 ✦ 단추 · 도우미 판 · 작은 대화창 · A2UI 카드. 색·모서리는 --lt-* 변수만, 흐림 효과 없음, 누름 영역 44px 이상. */
 
 /* 머리줄 단추: 다른 머리줄 단추(.header-actions>button)와 같은 모양을 물려받고, 좁은 화면에서는 ✦만 남긴다. */
-.header-actions>#assist-toggle[hidden]{display:none}
+/* 첫 그림부터 자리를 정한다: 로그인 표식·흔적(data-lt-auth-hint=in)이 있으면 처음부터 보여 머리줄이 뒤늦게 밀리지 않고,
+   그렇지 않으면 셸이 내 서버 기록을 확인한 뒤(data-lt-shown) 보인다. 방문 머리줄·확인 결과 '없음'(hidden)에서는 숨는다. */
+.header-actions>#assist-toggle{display:none}
+html[data-lt-auth-hint=in]:not([data-lt-visit-head]) .header-actions>#assist-toggle:not([hidden]),.header-actions>#assist-toggle[data-lt-shown]:not([hidden]){display:flex}
 .lt-assist-toggle{gap:6px;min-width:44px}
 .lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);color:var(--lt-gold)}
 @media(max-width:1020px){.header-actions>#assist-toggle .lt-assist-toggle-label{display:none}.header-actions>#assist-toggle{padding-inline:0;width:44px}}
