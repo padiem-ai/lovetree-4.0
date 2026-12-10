@@ -22,6 +22,12 @@ async function assertScene(page, id, title, baseline) {
     const right = rightDock ? panel.getBoundingClientRect().left - 16 : bounds.x + bounds.w;
     const bottom = bounds.y + bounds.h - (rightDock ? 0 : Math.min(172, bounds.h / 2));
     const target = { x: (bounds.x + right) / 2, y: (bounds.y + bottom) / 2 };
+    // 아래 판에서는 도착 원이 위 안내 줄(알약) 아래에서 시작한다 — 중심이 그 아래로 밀려도 같은 자리로 본다.
+    if (!rightDock) {
+      const heroBottom = document.querySelector('.hero p')?.getBoundingClientRect().bottom;
+      const dotTr = map.dots().find(d => d.id === id)?.tr || 0;
+      if (heroBottom) target.y = Math.max(target.y, heroBottom + 8 + dotTr);
+    }
     const ratio = Math.max(0, ...map.dots().map(dot => dot.tr || 0)) * 2 / window.innerWidth;
     return { dot: map.dots().find(dot => dot.id === id), target, scale: map.state.scale, ratio };
   }, id);
@@ -188,11 +194,26 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
           const dots = lt.dots();
           const top = dots.reduce((a, b) => ((b.tr || 0) > (a.tr || 0) ? b : a), dots[0]);
           const lineBottom = Math.max(...lt.edgeSegments().flatMap(s => [s.a.y, s.b.y]));
-          return { panelTop: panel.top, panelBottom: panel.bottom, thumbBottom: top.y + top.tr,
-            lineBottom, twoThirds: (window.innerHeight * 2) / 3, vh: window.innerHeight };
+          const heroBottom = document.querySelector('.hero p')?.getBoundingClientRect().bottom;
+          return { panelTop: panel.top, panelBottom: panel.bottom, thumbBottom: top.y + top.tr, thumbTop: top.y - top.tr,
+            heroBottom, lineBottom, twoThirds: (window.innerHeight * 2) / 3, vh: window.innerHeight };
         });
         assert.ok(clearance.panelTop >= clearance.twoThirds, '390 판이 화면 아래 1/3 안에 든다');
         assert.ok(clearance.panelBottom <= clearance.vh, '390 판이 화면 안에 든다');
+        assert.ok(clearance.thumbTop >= clearance.heroBottom + 7.5, '390 도착 원이 안내 줄 아래에서 시작한다 (원 윗부분 ' + clearance.thumbTop.toFixed(1) + ' ≥ 안내 줄 아래 ' + clearance.heroBottom.toFixed(1) + ' + 8)');
+        const labelClear = await page.evaluate(() => {
+          const lt = window.__lt;
+          const dots = lt.dots();
+          const dot = dots.reduce((a, b) => ((b.tr || 0) > (a.tr || 0) ? b : a), dots[0]);
+          const label = lt.labels().find(l => l.id === dot.id);
+          if (!label?.rect) return { found: false };
+          const { l, t, r, b } = label.rect;
+          const overlapW = Math.max(0, Math.min(r, dot.x + dot.tr) - Math.max(l, dot.x - dot.tr));
+          const overlapH = Math.max(0, Math.min(b, dot.y + dot.tr) - Math.max(t, dot.y - dot.tr));
+          return { found: true, overlap: overlapW * overlapH, rect: label.rect, circle: { x: dot.x, y: dot.y, tr: dot.tr } };
+        });
+        assert.ok(labelClear.found, '390 도착 순간 이름표가 있다');
+        assert.equal(labelClear.overlap, 0, '390 이름표 상자가 도착 원과 겹치지 않는다 ' + JSON.stringify(labelClear));
         assert.ok(clearance.thumbBottom <= clearance.panelTop, '390 판이 도착 썸네일을 가리지 않는다');
         assert.ok(clearance.lineBottom <= clearance.panelTop, '390 판이 이어진 선을 가리지 않는다');
         const next = await immediate(page.locator('#mapFlyNext'));
