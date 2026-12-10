@@ -2,6 +2,8 @@
    색·모서리는 identity.css의 --lt-* 토큰만 쓴다(밤·정원 두 테마가 같은 규칙을 탄다). 틀은 공통 가운데 카드(data-lt-panel=card). */
 #bookmark-import-panel{width:min(720px,94vw)}
 #bookmark-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+/* 재생목록 창도 같은 틀 — 목록(.bmi-scroll)이 스크롤되고 담기 줄(.bmi-foot)은 항상 보인다(#2450 A). */
+#playlist-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .bmi .eyebrow{color:var(--lt-gold)}
 .bmi-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 2px 22px}
 .bmi input[type=file]{display:none}

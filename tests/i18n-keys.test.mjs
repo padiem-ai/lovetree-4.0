@@ -18,6 +18,7 @@ import {shareCopyFailure} from '../public/v41/share-link.mjs';
 import {maskAccountEmail} from '../public/v41/account-email-format.mjs';
 import {momentLimitMessage} from '../public/v41/tree-open-view.mjs';
 import {workspaceModel} from '../public/v41/workspace-model.mjs';
+import {videoDuplicateBody} from '../public/v41/panel-templates/video-dup.mjs';
 
 const core = globalThis.LT41_I18N;
 
@@ -99,6 +100,7 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(momentLimitMessage(100000), '한 트리에는 100000개의 순간까지 담을 수 있어요.');
   assert.throws(() => workspaceModel(null), {message: '저장 번호를 확인할 수 없어요.'});
   assert.equal(core.t('settings.themeSessionOnly'), '저장할 수 없어 이번 접속에서만 적용해요.');
+  assert.equal(videoDuplicateBody(), '<p id="video-dup-text" class="panel-note"></p><div class="button-row"><button id="video-dup-view" type="button">그 순간 보기</button><button id="video-dup-skip" type="button">건너뛰기</button><button id="video-dup-continue" class="primary" type="button">그래도 넣기</button></div>');
   assert.equal(core.t('board.moreHintScroll'), '아래에도 순간이 있어요. 스크롤해 보세요.');
   assert.equal(core.t('board.moreHintDrag'), '아래에도 순간이 있어요. 빈 판을 끌어 보세요.');
   assert.equal(core.t('board.untitledMoment'), '이름 없는 순간');
@@ -122,6 +124,7 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(momentLimitMessage(100000), 'A tree can hold up to 100000 moments.');
   assert.throws(() => workspaceModel(null), {message: "Couldn't check the save number."});
   assert.equal(core.t('settings.themeSessionOnly'), "Couldn't save, so this will only apply for this session.");
+  assert.equal(videoDuplicateBody(), '<p id="video-dup-text" class="panel-note"></p><div class="button-row"><button id="video-dup-view" type="button">View that moment</button><button id="video-dup-skip" type="button">Skip</button><button id="video-dup-continue" class="primary" type="button">Add anyway</button></div>');
   assert.equal(core.t('board.moreHintScroll'), 'There are moments below too. Scroll to see them.');
   assert.equal(core.t('board.moreHintDrag'), 'There are moments below too. Drag the empty board to see them.');
   assert.equal(core.t('board.untitledMoment'), 'Untitled moment');
@@ -131,6 +134,16 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(core.t('board.enterValidYoutubeUrl'), 'Enter a valid YouTube URL');
   assert.equal(core.t('board.youtubePreview'), 'YouTube preview');
   assert.equal(core.t('board.watchVideoLarge'), 'Watch video large');
+  core.setLang('ko');
+});
+
+test('책 유튜브 안내(book.*) ko·en 문구', () => {
+  core.setLang('ko');
+  assert.equal(core.t('book.youtubeUnavailable'), '이 영상은 여기서 재생할 수 없습니다.');
+  assert.equal(core.t('book.watchOnYoutube'), 'YouTube에서 보기');
+  core.setLang('en');
+  assert.equal(core.t('book.youtubeUnavailable'), "This video can't be played here.");
+  assert.equal(core.t('book.watchOnYoutube'), 'Watch on YouTube');
   core.setLang('ko');
 });
 
@@ -148,4 +161,18 @@ test('언어 저장·읽기(기기 storage 가역, 접근 막힘 폴백)', () =>
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.equal(core.readStored(blocked), 'ko', '막힌 저장소는 ko로 본다');
   assert.equal(core.writeStored(blocked, 'en'), false);
+});
+
+// #790: navigation-runtime 업로드 차단 안내(shell.navigationRuntime.uploadBlocked)는 ko에서 기존 글자 그대로, en에서는 영어로 나온다.
+test('셸 navigation-runtime 업로드 차단 안내는 en에서 영어로 나온다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.setLang('ko');
+  assert.equal(core.t('shell.navigationRuntime.uploadBlocked'), '파일 전송을 마치거나 취소해 주세요.');
+  core.setLang('en');
+  try {
+    assert.equal(core.t('shell.navigationRuntime.uploadBlocked'), 'Finish or cancel the file transfer first.');
+  } finally {
+    core.setLang('ko');
+  }
 });

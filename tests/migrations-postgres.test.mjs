@@ -1461,3 +1461,51 @@ test('회원 등급 migration은 재적용·되돌리기·재적용이 된다', 
     await pool.end();
   }
 });
+
+// #2440: 공유 행 주인 나라 칸 — 기존 행은 NULL, 두 번 적용해도 멀쩡하고, 되돌리면 칸·색인이 사라졌다가 다시 적용된다.
+test('#2440 공유 주인 나라 migration은 재적용·되돌리기·재적용이 되고 기존 행은 NULL이다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const migration = await readFile(new URL('../server/db/migrations/share-owner-country-261210.sql', import.meta.url), 'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/share-owner-country-261210-rollback.sql', import.meta.url), 'utf8');
+  const productId = 'lt-country-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const shareId = 'country' + randomUUID().replaceAll('-', '').slice(0, 14);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await pool.query('DELETE FROM lovetree_shares WHERE product_id = $1', [productId]);
+    await pool.query(
+      'INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view) VALUES ($1,$2,$3,$4,$5,$6)',
+      [productId, shareId, 'sub_country', 'tree_country', 'moment_country', 'book']
+    );
+    await pool.query(migration);
+    await pool.query(migration);
+    const col = await pool.query(
+      `SELECT data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_shares' AND column_name='owner_country_code'`);
+    assert.equal(col.rows[0]?.data_type, 'text', '나라 칸이 있다');
+    assert.equal(col.rows[0]?.is_nullable, 'YES', '나라 칸은 NULL 허용(미설정)');
+    const idx = await pool.query(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='lovetree_shares' AND indexname='lovetree_shares_country_idx'`);
+    assert.ok(idx.rows[0]?.indexdef.includes('(product_id, owner_country_code)'), '지역 색인이 있다');
+    assert.ok(idx.rows[0]?.indexdef.includes("WHERE (status = 'active'::text)"), '활성 행만 색인한다');
+    const existing = await pool.query('SELECT owner_country_code FROM lovetree_shares WHERE product_id = $1 AND share_id = $2', [productId, shareId]);
+    assert.equal(existing.rows[0].owner_country_code, null, '기존 행은 NULL 그대로다');
+    await pool.query('UPDATE lovetree_shares SET owner_country_code = $3 WHERE product_id = $1 AND share_id = $2', [productId, shareId, 'kr']);
+    const updated = await pool.query('SELECT owner_country_code FROM lovetree_shares WHERE product_id = $1 AND share_id = $2', [productId, shareId]);
+    assert.equal(updated.rows[0].owner_country_code, 'kr');
+
+    await pool.query(rollback);
+    const gone = await pool.query(
+      `SELECT to_regclass('public.lovetree_shares_country_idx') AS idx`);
+    const goneCol = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_shares' AND column_name='owner_country_code'`);
+    assert.equal(gone.rows[0].idx, null, '되돌리면 색인이 없다');
+    assert.equal(goneCol.rows.length, 0, '되돌리면 나라 칸이 없다');
+    await pool.query(migration);
+    const back = await pool.query(
+      `SELECT to_regclass('public.lovetree_shares_country_idx') AS idx`);
+    assert.ok(back.rows[0].idx, '되돌린 뒤 다시 적용하면 색인이 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_shares WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

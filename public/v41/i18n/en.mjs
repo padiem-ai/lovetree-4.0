@@ -24,8 +24,17 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Panel (video-dup.mjs)
+  'panel.videoDupView': 'View that moment',
+  'panel.videoDupSkip': 'Skip',
+  'panel.videoDupContinue': 'Add anyway',
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Book YouTube notice (book-youtube-availability.mjs)
+  'book.youtubeUnavailable': "This video can't be played here.",
+  'book.watchOnYoutube': 'Watch on YouTube',
+  // Shell (navigation-runtime.mjs)
+  'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
@@ -78,8 +87,28 @@ export default {
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
 
+  // #2440 discover region · country picker
+  'discover.world': 'Worldwide',
+  'discover.myCountry': 'My country',
+  'discover.pickCountry': 'Pick your country in Settings to browse your country.',
+  'discover.openSettings': 'Open settings',
+  'settings.country': 'My country',
+  'settings.countryDesc': 'Used only for My country browsing. Never shown on public pages.',
+  'country.none': 'Not selected',
+  'country.kr': 'South Korea',
+  'country.us': 'United States',
+  'country.jp': 'Japan',
+  'country.th': 'Thailand',
+  'country.ph': 'Philippines',
+  'country.id': 'Indonesia',
+  'country.vn': 'Vietnam',
+  'country.tw': 'Taiwan',
+  'settings.countrySaved': 'Country saved. It applies to My country browsing.',
+  'settings.countryFailed': 'Could not save your country. Please try again shortly.',
+
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+  'scout.assistOpen': 'Ask the AI assistant',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
   'playlist.unavailable': 'Not available right now.',

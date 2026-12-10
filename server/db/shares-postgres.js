@@ -7,7 +7,9 @@ const row = value => value && ({
   entryMomentId: value.entry_moment_id, view: value.initial_view, status: value.status,
   createdAt: iso(value.created_at), revokedAt: iso(value.revoked_at),
   discoverable: value.discoverable === true, discoverableAt: iso(value.discoverable_at),
-  origin: value.origin || 'owner', momentCount: Number(value.moment_count ?? 0)
+  origin: value.origin || 'owner', momentCount: Number(value.moment_count ?? 0),
+  // #2440: 주인 나라(서버 내부 전용 — 공유 요약·공개 응답에는 넣지 않는다).
+  ownerCountryCode: value.owner_country_code || ''
 });
 async function withTransaction(pool, work) {
   if (typeof pool.transaction === 'function') return pool.transaction(work);
@@ -46,9 +48,9 @@ export function createShareRepo(pool) {
     },
     async create(input) {
       const result = await pool.query(
-        `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
-        [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0]
+        `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
+        [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
       );
       return row(result.rows[0]);
     },
@@ -78,9 +80,9 @@ export function createShareRepo(pool) {
           return existing.rows[0] ? {status:'replayed',share:row(existing.rows[0])} : {status:'missing'};
         }
         const inserted = await client.query(
-          `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count)
-           VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
-          [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0]
+          `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
+          [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
         );
         if (!inserted.rows[0]) return {status:'collision'};
         await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash,input.shareId]);
@@ -141,6 +143,15 @@ export function createShareRepo(pool) {
         `UPDATE lovetree_shares SET moment_count=$4, updated_at=now()
          WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'`,
         [productId,subjectId,treeId,momentCount]
+      );
+      return result.rowCount;
+    },
+    // #2440: 나라 설정을 저장하면 그 회원의 활성 공유 행을 함께 맞춘다(같은 값이면 건드리지 않는다).
+    async updateOwnerCountry({productId,subjectId,countryCode}) {
+      const result = await pool.query(
+        `UPDATE lovetree_shares SET owner_country_code=$3, updated_at=now()
+         WHERE product_id=$1 AND subject_id=$2 AND status='active' AND owner_country_code IS DISTINCT FROM $3`,
+        [productId,subjectId,countryCode || null]
       );
       return result.rowCount;
     },
