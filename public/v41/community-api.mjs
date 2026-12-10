@@ -97,6 +97,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   // #2246: AI 회원 반응 받기 설정(서버 저장, 기본 받음).
   aiReactions:()=>call('/api/community/me/ai-reactions'),
   setAiReactions:(receiveAi)=>call('/api/community/me/ai-reactions',{method:'PUT',body:JSON.stringify({receiveAi})}),
+  // #2249: 받는 범위(all=모두 받기, no_comments=댓글은 빼기). 바뀐 칸만 보낸다.
+  setAiReactionScope:(scope)=>call('/api/community/me/ai-reactions',{method:'PUT',body:JSON.stringify({scope})}),
   // #1098 3단계 내 소식 — #1159에서 만든 두 읽기 경로만 쓴다(새 서버 경로 없음). 목록을 열면 서버가 읽음 표시를 남긴다.
   myNews:()=>guardVisitWrite('/api/community/my-news',{method:'POST'}) || call('/api/community/my-news'),
   myNewsUnread:()=>call('/api/community/my-news/unread-count')

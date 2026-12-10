@@ -301,7 +301,7 @@ async function renderCustomers() {
   ]);
   // #2246: AI 반응 받기 설정별 회원 수 한 줄.
   const aiLine = aiRes?.ok && Number.isSafeInteger(aiRes.payload?.on) && Number.isSafeInteger(aiRes.payload?.off)
-    ? `<p class="lt-empty">AI 회원의 반응 받기: 받음 ${escapeText(aiRes.payload.on)}명 · 안 받음 ${escapeText(aiRes.payload.off)}명</p>` : '';
+    ? `<p class="lt-empty">AI 회원의 반응 받기: 받음 ${escapeText(aiRes.payload.on)}명${Number.isSafeInteger(aiRes.payload.noComments) ? `(그중 댓글은 빼기 ${escapeText(aiRes.payload.noComments)}명)` : ''} · 안 받음 ${escapeText(aiRes.payload.off)}명</p>` : '';
   const summary = customerSummaryCards(statsRes);
   const list = customerRows(listRes);
   const views = customerViewRows(viewsRes);

@@ -1,5 +1,6 @@
 import {visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
 const iso = (value) => (value instanceof Date ? value.toISOString() : value ? String(value) : null);
 
@@ -54,11 +55,15 @@ const NEWS_FILTER_BASE = `
    )
    AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles tr
                     WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')`;
-// hideAi면 ai_customer가 남긴 것을 빼는 필터(서비스가 prefs를 보고 정한다).
-const NEWS_FILTER_AI = `
-   AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles ar
-                    WHERE ar.product_id = $1 AND ar.subject_id = n.actor AND ar.role = '${ROLE_AI_CUSTOMER}')`;
-const NEWS_FILTER = NEWS_FILTER_BASE;
+// hideAi(#2246·#2249)면 주인이 막은 종류의 ai_customer 소식 줄을 뺀다(서비스가 설정을 보고 정한다).
+// 종류는 서버 상수라 SQL에 그대로 적는다: 공감=heart, 담기=favorite, 댓글=comment·reply.
+function newsFilterAi(hideAi) {
+  const hide = normalizeHideAi(hideAi);
+  if (!anyHidden(hide)) return '';
+  const kinds = [...(hide.reactions ? ['heart'] : []), ...(hide.favorites ? ['favorite'] : []), ...(hide.comments ? ['comment', 'reply'] : [])];
+  return `
+   AND NOT (n.is_ai AND n.kind IN (${kinds.map((kind) => `'${kind}'`).join(', ')}))`;
+}
 function lineSql(hideAi) {
   return `
 WITH news AS (${NEWS_SOURCES})
@@ -69,7 +74,7 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        max(n.created_at) AS last_at,
        (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body
   FROM news n
-  ${NEWS_FILTER_BASE}${hideAi ? NEWS_FILTER_AI : ''}
+  ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
  GROUP BY 1, 2, 3, 4, 5, 6
  ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id
  LIMIT $3`;
@@ -80,7 +85,7 @@ WITH news AS (${NEWS_SOURCES})
 SELECT count(*)::int AS unread_count
   FROM (SELECT 1
           FROM news n
-          ${NEWS_FILTER_BASE}${hideAi ? NEWS_FILTER_AI : ''}
+          ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
            AND ($3::timestamptz IS NULL OR n.created_at > $3::timestamptz)
          GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id) lines`;
 }
