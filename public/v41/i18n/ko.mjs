@@ -129,6 +129,8 @@ export default {
   // #2165 재생 단추 이름(지도·보드 공용): 위쪽은 처음부터, 순간 상세는 그 순간부터.
   'map.playFromStart': '▶ 처음부터 이어 보기',
   'map.playFromHere': '▶ 여기부터 이어 보기',
+  'map.playFromStartAria': '처음부터 이어 보기 — 첫 순간부터 지나온 길을 재생합니다',
+  'map.playFromHereAria': '여기부터 이어 보기 — 이 순간부터 이어진 길을 재생합니다',
   // 순간 상세의 마음 줄 이름표 — 내 트리일 때와 남의 트리를 방문할 때를 가른다.
   'detail.momentNoteMine': '내가 남긴 마음',
   'detail.momentNoteOther': '남긴 마음',

@@ -128,6 +128,8 @@ export default {
   // #2165 play button names (shared by map and board).
   'map.playFromStart': 'Play from start',
   'map.playFromHere': 'Play from here',
+  'map.playFromStartAria': 'Play from start — plays the path from the first moment',
+  'map.playFromHereAria': 'Play from here — plays the path from this moment',
   // Moment detail note label — own tree vs visiting someone else's tree.
   'detail.momentNoteMine': 'My note',
   'detail.momentNoteOther': 'Note left',

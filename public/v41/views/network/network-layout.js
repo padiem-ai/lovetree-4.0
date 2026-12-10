@@ -421,13 +421,13 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (top) {
       const name = playName('map.playFromStart', '▶ 처음부터 이어 보기');
       top.textContent = name;
-      top.setAttribute('aria-label', `${name.replace(/^▶\s*/, '')} — 첫 순간부터 지나온 길을 재생합니다`);
+      top.setAttribute('aria-label', playName('map.playFromStartAria', '처음부터 이어 보기 — 첫 순간부터 지나온 길을 재생합니다'));
     }
     const from = $('cinemaFromMoment');
     if (from) {
       const name = playName('map.playFromHere', '▶ 여기부터 이어 보기');
       from.textContent = name;
-      const aria = `${name.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
+      const aria = playName('map.playFromHereAria', '여기부터 이어 보기 — 이 순간부터 이어진 길을 재생합니다');
       from.setAttribute('aria-label', aria);
       from.dataset.ltTip = aria;
     }

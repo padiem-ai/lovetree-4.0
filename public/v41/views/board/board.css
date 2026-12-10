@@ -29,8 +29,8 @@ html[data-v41-screen=board]{
   :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>:is(#undoBtn,#redoBtn){width:70.95px}
 }
 @media(min-width:601px){
-  /* #2165: 단추 이름이 '▶ 처음부터 이어 보기'로 길어져 마지막 폭을 다시 잰다. */
-  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{width:121.59px}
+  /* #2165: 단추 이름이 '▶ 처음부터 이어 보기'로 길어져 마지막 폭을 다시 잡는다(대체 글꼴에서도 잘리지 않는 폭). */
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{width:154px}
 }
 @media(max-width:600px){
   :where(html[data-v41-screen=board]) .lt-screen-toolbar{gap:8px;padding:0 10px}

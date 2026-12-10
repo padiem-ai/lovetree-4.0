@@ -221,7 +221,8 @@
     const start = nameOf('map.playFromStart'), here = nameOf('map.playFromHere');
     const btn = $('#cinemaBtn');
     if (btn && start) {
-      btn.setAttribute('aria-label', start.replace(/^▶\s*/, ''));
+      const aria = nameOf('map.playFromStartAria');
+      if (aria) btn.setAttribute('aria-label', aria);
       const label = btn.querySelector('.lt-cinema-label');
       if (label) label.textContent = start;
     }
@@ -230,9 +231,11 @@
     const from = $('#cinemaFromMoment');
     if (from && here) {
       from.textContent = here;
-      const aria = `${here.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
-      from.setAttribute('aria-label', aria);
-      from.dataset.ltTip = aria;
+      const aria = nameOf('map.playFromHereAria');
+      if (aria) {
+        from.setAttribute('aria-label', aria);
+        from.dataset.ltTip = aria;
+      }
     }
   }
 

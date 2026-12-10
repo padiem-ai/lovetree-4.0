@@ -168,7 +168,8 @@ test('화면 줄 E2E: 방문자 책·보드·지도는 공통 줄을 쓰고 쓰�
             displayLabels: [...row.querySelectorAll('#book-display-inline button')].map((button) => button.textContent.trim()),
             titleCount: [...document.querySelectorAll('.lt-toolbar-tree-name')].filter((title) => visible(title) && title.textContent.trim() === '리센느').length,
             writeCount: writes.length,
-            playCount: [...document.querySelectorAll('button')].filter((button) => visible(button) && /이어\s*보기/.test(button.textContent)).length,
+            // #2165: 상세 판의 '여기부터 이어 보기'까지 세면 둘이라, 줄 위쪽 단추만 센다(상세 단추는 별도 입구).
+            playCount: [...document.querySelectorAll('button')].filter((button) => visible(button) && /이어\s*보기/.test(button.textContent) && !button.closest('#detail')).length,
             overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
             buttonHeights: [...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().height)))].sort((a, b) => a - b),
             buttonDetails: buttons.map((button) => ({ text: button.textContent.trim(), id: button.id, className: button.className, height: Math.round(button.getBoundingClientRect().height) })),
