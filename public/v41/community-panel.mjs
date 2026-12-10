@@ -222,7 +222,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  treeScopeOptions.append(...treeScopeButtons);
  treeScope.append(treeScopeTrigger,treeScopeOptions);
- // #2440 2단계: 지역 고르기(전 세계/내 나라/나라 목록) — 범위 칩과 같은 메뉴 모양. 트리·순간 탭 모두에서 보인다.
+ // #2440 2단계: 지역 고르기(전 세계/내 나라/나라 목록) — 범위 칩과 같은 메뉴 모양. 트리 탭에서 보인다.
  const regionScope=el('details','community-region-scope'),regionScopeTrigger=el('summary','community-region-trigger');
  const regionScopeOptions=el('div','community-region-options');
  const regionCountryName=code=>{try{return new Intl.DisplayNames([document.documentElement.lang||'ko'],{type:'region'}).of(code.toUpperCase())||code.toUpperCase();}catch{return code.toUpperCase();}};
@@ -950,7 +950,8 @@ if(Array.isArray(state.list)){draw();return;}
    treeScope.open=false;
    paintTreeScope();
    const momentsOn=which==='moments';
-   // #2440 ③: 지역 고르기는 순간 탭에서도 보인다(랜덤 순간도 고른 지역을 따른다).
+   // #2440: 지역 칩은 트리 탭에서만 보인다. 순간 탭의 랜덤 순간은 고른 지역을 그대로 따른다(③).
+   regionScope.hidden=momentsOn;
    if(treeTab){treeTab.setAttribute('aria-selected',String(!momentsOn));treeTab.tabIndex=momentsOn?-1:0;}
    if(momentsTab){momentsTab.setAttribute('aria-selected',String(momentsOn));momentsTab.tabIndex=momentsOn?0:-1;}
    if(treePanel)treePanel.hidden=momentsOn;

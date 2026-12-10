@@ -670,9 +670,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #1963: 보는 범위는 칩 줄 안의 칩이다(모양·색은 줄의 다른 칩과 같다). 데스크톱은 줄 맨 끝, 휴대폰은 '범위' 알약(쇼츠 줄과 같은 모양)으로
    찾기 앞 빈자리에 두고, 줄이 꽉 차면(is-crowded) 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다. 쇼츠 보기·찾기 중에는 숨긴다. */
 #community-panel .community-tree-scope,#community-panel .community-region-scope{position:relative;flex:0 0 auto;margin:0;padding:0;border:0}
-#community-panel .community-top-row:is(.is-moments,.is-searching) .community-tree-scope{display:none}
-/* #2440 ③: 지역 칩은 순간 보기에서도 보이고, 찾기 중만 감춘다. */
-#community-panel .community-top-row.is-searching .community-region-scope{display:none}
+#community-panel .community-top-row:is(.is-moments,.is-searching) .community-tree-scope,#community-panel .community-top-row:is(.is-moments,.is-searching) .community-region-scope{display:none}
 #community-panel .community-tree-scope-trigger,#community-panel .community-region-trigger{display:flex;align-items:center;list-style:none;cursor:pointer}
 #community-panel .community-tree-scope-trigger::-webkit-details-marker,#community-panel .community-region-trigger::-webkit-details-marker{display:none}
 /* 닫힌 범위 목록은 상자도 두지 않는다(칩 줄 안이라, 닫힌 목록의 단추가 줄 단추처럼 잡히지 않게). */
@@ -818,16 +816,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 }
 #community-panel .community-top-row:not(.is-moments) :is(.community-favorites-toggle.is-filtered,.community-tree-scope.is-filtered .community-tree-scope-trigger,.community-region-scope.is-filtered .community-region-trigger),
 #community-panel .community-favorites button[aria-pressed=true]{
- background:transparent;border-color:var(--lt-gold);color:var(--lt-gold);box-shadow:none;
-}
-/* #2440 ③: 순간 보기에서도 지역 칩은 같은 높이·띠를 쓴다. */
-#community-panel .community-top-row.is-moments .community-region-trigger{
- box-sizing:border-box;min-width:44px;min-height:44px;height:44px;padding:0 12px;
- border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);
- background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);
- font-size:13px;cursor:pointer;white-space:nowrap;
-}
-#community-panel .community-top-row.is-moments .community-region-scope.is-filtered .community-region-trigger{
  background:transparent;border-color:var(--lt-gold);color:var(--lt-gold);box-shadow:none;
 }
 #community-panel .community-top-row.is-moments :is(.community-search-toggle,.community-search-close,.community-favorites-toggle),
