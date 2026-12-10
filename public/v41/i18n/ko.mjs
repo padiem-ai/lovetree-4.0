@@ -230,9 +230,11 @@ export default {
   'header.shelfCarousel': '회전',
   'header.shelf': '선반',
   'header.shelfCarouselAria': '회전 서재 보기',
-  // 구간 장면 후보(segment-capture.mjs, #1316)
-  'segment.scenesTitle': '이 장면 담기',
-  'segment.scenesUnavailable': '지금은 불러올 수 없어요.',
+  // 긴 영상 장면 후보(scene-picks.mjs, #1316) — 누가 담았는지는 보이지 않고 사람 수만
+  'scenes.fanTitle': '다른 팬들이 담은 장면',
+  'scenes.fanItem': '다른 팬 {count}명이 {time}부터 담았어요',
+  'scenes.chapterTitle': '영상 챕터',
+  'scenes.chapterItem': '{time} {title}',
   'header.shelfAria': '선반 보기',
 
   // 태그(tag-line.mjs) — #2369 자동 태그 배지

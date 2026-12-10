@@ -35,6 +35,8 @@
 #scout-panel .scout-fields>.scout-pair{order:4}
 #scout-panel .scout-fields>#scout-first-line{order:5}
 #scout-panel .scout-fields>#scout-note{order:6}
+/* #1316: 장면 후보 줄은 시작·끝 칸 바로 위에 둔다(DOM에서 시작·끝 칸 앞, 같은 순서 값). */
+#scout-panel .scout-fields>.scout-scenes{order:4}
 #scout-panel .scout-wide{grid-column:1/-1}
 #scout-panel .scout-fields>label,#scout-panel .scout-pair>label{
   display:flex;flex-direction:column;gap:4px;min-width:0;

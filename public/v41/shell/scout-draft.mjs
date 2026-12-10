@@ -13,6 +13,7 @@ import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsF
 import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
 import {t,LT_I18N} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
+import {createScenePicks} from '../scene-picks.mjs';
 
 export function createScoutDraft(deps){
   const $=deps.$;
@@ -40,6 +41,8 @@ export function createScoutDraft(deps){
   let aiDraftStatus='unavailable';
   let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
+  // #1316: 긴 영상 장면 후보 — 누르면 시작 칸만 채운다(끝은 사용자가 정한다). 실패·빈 결과면 줄만 숨는다.
+  const scenes=createScenePicks({host:$('scout-scenes'),startField:fields.start,doc,fetchImpl,onPicked:()=>{renderDuplicate();flashFilled(fields.start);}});
   function trees(){return deps.listTrees?.()||[]}
   function draft(){
     return {url:fields.url.value.trim(),title:fields.title.value.trim(),
@@ -432,6 +435,7 @@ export function createScoutDraft(deps){
     probeAssist();
     fields.title.focus();
     void readVideoTitle(parsed.value,token);
+    void scenes.load(parsed.value,parsed.videoId);
     return true;
   }
 
@@ -547,8 +551,10 @@ export function createScoutDraft(deps){
         if(start!==null)fields.start.value=formatTimecode(start);
       }
       void readVideoTitle(parsed.value,revision);
+      void scenes.load(parsed.value,parsed.videoId);
     }else{
       hideAiNotice();
+      scenes.clear();
     }
     renderDuplicate();
   });
@@ -588,5 +594,6 @@ export function createScoutDraft(deps){
   fields.assistCancel?.addEventListener('click',()=>{try{assistController?.abort();}catch{}});
   fields.assistApply?.addEventListener('click',applyAssist);
   $('scout-panel')?.addEventListener('close',resetAssist);
+  $('scout-panel')?.addEventListener('close',()=>scenes.clear());
   return {open,save};
 }
