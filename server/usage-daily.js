@@ -27,6 +27,12 @@ export const USAGE_METRICS = Object.freeze([
   'ai_moderation',
   'ai_moderation_unavailable',
   'ai_moderation_limit',
+  // 번역(#2441 병합 뒤): 새 번역·캐시 적중·한도(로컬 429+창구 limited)·꺼짐·그 밖 실패.
+  'translate_ok',
+  'translate_cached',
+  'translate_limited',
+  'translate_unavailable',
+  'translate_failed',
   // YouTube API: 실제 호출 단위(종류별 포함)·캐시 적중·한도 걸림·그 밖 실패.
   'youtube_units',
   'youtube_units_videos',

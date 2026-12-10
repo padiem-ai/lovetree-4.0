@@ -470,6 +470,7 @@ test('#2407 3단계 날짜별 표 모델 — 묶음·50% 경고·모르는 칸',
   assert.equal(rowOf('playlist_import').bundle, 'import');
   assert.equal(rowOf('explore_search_empty').bundle, 'search');
   assert.equal(rowOf('scout_ok').bundle, 'ai');
+  assert.equal(rowOf('translate_ok').bundle, 'ai', '번역 나누기도 AI 묶음에 있다');
   assert.deepEqual(rowOf('youtube_units').warnings, [false, false, false, true, true, false, false], '상한의 절반을 넘는 날만 경고한다(딱 절반은 아님)');
   assert.deepEqual(rowOf('member_signup').values, [null, null, null, null, null, null, null], '빈 묶음은 모르는 칸으로 둔다');
   assert.deepEqual(rowOf('visitors').values, [0, 0, 0, 0, 0, 0, 0], '서버가 보내지 않은 종류는 종전대로 0이다');

@@ -317,7 +317,9 @@ function jsonBody(request) {
   }
 }
 
-export function createTextTranslationHandler({ authenticate, productId, service } = {}) {
+export function createTextTranslationHandler({ authenticate, productId, service, onUsage = null } = {}) {
+  // #2407 3단계: 번역 결과 개수만 넘긴다(원문·번역 결과·user_hash는 넘기지 않는다). 실패해도 번역을 막지 않는다.
+  const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const off = () => ({
     status: 503,
     body: { error: { code: 'translate_off', message: '번역은 지금 켜져 있지 않아요.' } },
@@ -335,7 +337,7 @@ export function createTextTranslationHandler({ authenticate, productId, service 
       if (path !== TRANSLATE_PATH) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
-      if (!service.enabled()) return off();
+      if (!service.enabled()) { emitUsage('translate_unavailable'); return off(); }
       const body = jsonBody(req);
       const out = await service.translate({
         subjectId: principal.subjectId,
@@ -347,11 +349,17 @@ export function createTextTranslationHandler({ authenticate, productId, service 
       if (out.pending) {
         return { status: 202, body: { status: 'pending', code: 'translation_pending', retry_after_seconds: 3 }, headers: { ...NO_STORE, 'retry-after': '3' } };
       }
+      emitUsage(out.cached ? 'translate_cached' : 'translate_ok');
       return { status: 200, body: out, headers: NO_STORE };
     } catch (error) {
       if (error instanceof ApiError) {
+        // #2407 3단계: 한도·꺼짐·창구 실패만 이름으로 나눈다(검증 오류 400 등은 세지 않는다).
+        if (error.code === 'translation_limit' || error.code === 'translate_limited') emitUsage('translate_limited');
+        else if (error.code === 'translate_unavailable' || error.code === 'translate_off') emitUsage('translate_unavailable');
+        else if (['translate_unreachable', 'translate_invalid_response', 'translate_timeout', 'translate_request_invalid'].includes(error.code)) emitUsage('translate_failed');
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }
+      emitUsage('translate_failed');
       logServerError(error, 'lovetree-translate');
       return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
     }

@@ -427,7 +427,8 @@ const translationService = createTextTranslationService({
 const textTranslationHandler = createTextTranslationHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,
-  service: translationService
+  service: translationService,
+  onUsage: recordUsage
 });
 // 오래된 번역·지난 날 횟수 줄 정리 — 표가 아직 없으면 조용히 건너뛴다.
 void translationService.prune().catch(() => {});

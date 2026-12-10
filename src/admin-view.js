@@ -510,7 +510,7 @@ export function endpointUsageCards(response) {
 /** #2407 3단계: 묶음(사람·AI·YouTube·검색·가져오기·보기) 순서로 줄을 나눈다. */
 export const USAGE_DAILY_GROUPS = Object.freeze([
   ['people', Object.freeze(['visitors', 'member_signup', 'withdrawal_requested', 'withdrawal_completed'])],
-  ['ai', Object.freeze(['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed', 'translate', 'ai_moderation', 'ai_moderation_unavailable', 'ai_moderation_limit'])],
+  ['ai', Object.freeze(['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed', 'translate', 'translate_ok', 'translate_cached', 'translate_limited', 'translate_unavailable', 'translate_failed', 'ai_moderation', 'ai_moderation_unavailable', 'ai_moderation_limit'])],
   ['youtube', Object.freeze(['youtube_units', 'youtube_units_videos', 'youtube_units_playlist', 'youtube_units_comments', 'youtube_cache_hits', 'youtube_quota', 'youtube_failed'])],
   ['search', Object.freeze(['explore_search', 'explore_search_empty'])],
   ['import', Object.freeze(['playlist_import', 'playlist_import_failed'])],
