@@ -5,7 +5,8 @@ import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
-import {HOME_CARD_MODES} from '../domain.mjs';
+import {HOME_CARD_MODES,normalizeCountry} from '../domain.mjs';
+import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -46,7 +47,7 @@ async function openAccountSettings({section=''}={}){
  if(!withdrawalOnly){
  paintSettingsProfile();
  fillProfileForm();
- paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();
+ paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();
  void mountLists().then(refresh=>{
   if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
  }).catch(()=>{
@@ -256,6 +257,26 @@ if(treeManagerShare)treeManagerShare.onclick=()=>{
 // <dialog>는 'open' 이벤트를 쏘지 않는다 — 열림 표시(open 속성)가 켜질 때마다 서버 상태를 읽는다(#1916 1��).
 try{const manager=$('tree-manager');if(manager)new MutationObserver(()=>{if(manager.open)void paintTreeManagerVisibility();}).observe(manager,{attributes:true,attributeFilter:['open']});}catch{}
 paintShareControls();
+// #2440: 나라 고르기 — prefs.country(ISO 두 자리 소문자 또는 없음)에 저장한다. 저장하면 서버가 active 공유 행도 맞춘다.
+const COUNTRY_OPTIONS=['','kr','us','jp','th','ph','id','vn','tw'];
+function paintCountryControls(){
+ const host=$('set-country-choice');if(!host)return;
+ const label=$('settings-country-label');if(label)label.textContent=t('settings.country');
+ const desc=$('settings-country-desc');if(desc)desc.textContent=t('settings.countryDesc');
+ const current=normalizeCountry(savedPrefs().country);
+ host.replaceChildren(...COUNTRY_OPTIONS.map(code=>{
+  const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');
+  b.setAttribute('aria-checked',String(code===current));b.dataset.country=code;
+  b.textContent=code?t(`country.${code}`):t('country.none');
+  b.onclick=()=>{
+   if(!deps.member?.snapshot().owned){notify('로그인한 뒤 나라를 바꿀 수 있어요.');paintCountryControls();return;}
+   try{deps.member.apply('setPrefs',{country:normalizeCountry(code)});}catch(e){notify(t('settings.countryFailed'));paintCountryControls();return;}
+   paintCountryControls();notify(t('settings.countrySaved'));
+  };
+  return b;
+ }));
+}
+paintCountryControls();
 function paintShareControls(){
  const view=currentShareView();
  for(const b of document.querySelectorAll('[data-share-view]'))b.setAttribute('aria-checked',String(b.dataset.shareView===view));
