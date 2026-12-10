@@ -296,9 +296,24 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
     // (최근 댓글 created_at, 없으면 s.created_at) DESC, s.created_at DESC, s.share_id DESC.
     // 시험 자료의 공유 아이디는 도우미가 만드는 값(shareextra2…·shareextra4…)이라 내림차순이면 visitor가 앞선다.
     // 그래서 차례를 고정하지 않고, 같은 이름 두 트리에 공개 아이디가 하나씩 붙는지를 본다.
-    assert.deepEqual([...state.handles].sort(),['@third-moon','@visitor-pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
+    assert.deepEqual([...state.handles].sort(),['@third_moon','@visitor_pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
     assert.equal(state.aiHints,1,width+'/'+theme+' AI 카드에 뜻 줄이 있다');
     assert.equal(state.overflow,0,width+'/'+theme+' 가로 넘침 0');
+    // #2504: 같은 이름 카드의 @아이디는 사람 페이지(#u/아이디)로 가는 별도 링크다. 카드 전체 단추(덮개)와 겹쳐도 링크가 위에서 눌리고,
+    // 단추 안에 링크·단추를 넣지 않으며(중첩 0), 누름 영역은 44px 이상이다. 같은 이름이 아닌 카드는 지금처럼 단추 하나다.
+    const handleLinks=await page.evaluate(()=>[...document.querySelectorAll('#community-list .community-card-handle-link')].map(link=>{
+     const box=link.getBoundingClientRect(),card=link.closest('.community-card');
+     return {text:link.textContent,href:link.getAttribute('href'),tag:link.tagName,width:Math.round(box.width),height:Math.round(box.height),insideButton:!!link.closest('button'),cardTag:card.tagName,
+      openers:card.querySelectorAll(':scope > button.community-card-open').length,nested:card.querySelectorAll('button button,button a,a a').length,
+      onTop:document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===link};
+    }));
+    assert.deepEqual(handleLinks.map(item=>[item.text,item.href]).sort(),[['@third_moon','#u/third_moon'],['@visitor_pearl','#u/visitor_pearl']],width+'/'+theme+' @아이디 링크는 #u/아이디');
+    for(const link of handleLinks){
+     assert.equal(link.tag,'A',width+'/'+theme+' 링크는 a');
+     assert.ok(link.width>=44&&link.height>=44,width+'/'+theme+' @아이디 누름 영역 44px 이상 '+link.width+'x'+link.height);
+     assert.deepEqual([link.insideButton,link.cardTag,link.openers,link.nested,link.onTop],[false,'DIV',1,0,true],width+'/'+theme+' 단추 안에 링크를 넣지 않고 덮개 단추 하나, 링크가 위');
+    }
+    assert.equal(await page.locator('#community-list button.community-card').count(),1,width+'/'+theme+' 같은 이름이 아닌 카드는 지금처럼 단추 하나');
     if(state.handleStyle.length){
      const style=state.handleStyle[0];
      assert.ok(style.size>=(width>=1000?14:12)-0.1,width+'/'+theme+' 공개 아이디 글자 크기 '+style.size);
@@ -318,6 +333,18 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
     await page.evaluate(()=>document.activeElement?.blur());
     await page.waitForTimeout(50);
     assert.equal(await hint.isVisible(),false,width+'/'+theme+' 초점이 나가면 뜻을 거둔다');
+    if(width===390&&theme==='night'){
+     // #2504: 카드의 나머지(덮개 단추)를 누르면 지금처럼 그 트리 방문으로 간다.
+     await page.locator('#community-list .community-card-split .community-card-open').first().click();
+     await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:15000});
+    }
+    if(width===1440&&theme==='night'){
+     // #2504: @아이디를 누르면 그 사람의 사람 페이지가 열린다(카드는 열리지 않는다).
+     await page.locator('#community-list .community-card-handle-link').first().click();
+     await page.waitForFunction(()=>/^#u\/(third_moon|visitor_pearl)$/.test(location.hash),null,{timeout:15000});
+     await page.locator('#person-page #person-title').waitFor({timeout:20000});
+     assert.equal(await page.evaluate(()=>document.querySelector('#person-page').open),true,'사람 페이지가 열렸다');
+    }
    }finally{await ctx.close();}
   }
  }finally{await browser.close();await world.close();}

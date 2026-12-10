@@ -905,7 +905,8 @@ test('방문 소셜 판의 상태 조회와 댓글 관리가 프록시를 통과
 
 test('#1443 개인 페이지 공개 읽기는 GET만 넘기고 브라우저가 보낸 x-forwarded-for를 믿지 않는다', async () => {
   const base = 'https://lovetree.example';
-  for (const path of ['/api/public/people/tree_keeper', '/api/public/people/gardener-4821', '/api/public/people/TREE_KEEPER']) {
+  // #2504: 사람 페이지 '순간 모두 보기'(…/moments?cursor=)도 같은 공개 읽기다.
+  for (const path of ['/api/public/people/tree_keeper', '/api/public/people/gardener-4821', '/api/public/people/TREE_KEEPER', '/api/public/people/tree_keeper/moments', '/api/public/people/tree_keeper/moments?cursor=abc_-1&limit=12']) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }));
     const response = await onRequest(createProxy({ fetcher }), base + path, { method: 'GET', headers: { 'x-forwarded-for': '203.0.113.9' } });
     assert.equal(response.status, 200, path);
@@ -913,7 +914,7 @@ test('#1443 개인 페이지 공개 읽기는 GET만 넘기고 브라우저가 �
     assert.equal(fetcher.calls[0].url, UPSTREAM + path);
     assert.equal(fetcher.calls[0].headers['x-lovetree-client-ip'], undefined, '공개 읽기는 브라우저가 붙인 주소를 넘기지 않는다');
   }
-  for (const [path, method, status] of [['/api/public/people/tree_keeper', 'POST', 405], ['/api/public/people/tree_keeper', 'DELETE', 405], ['/api/public/people/tree_keeper/trees', 'GET', 404], ['/api/public/people/' + 'a'.repeat(65), 'GET', 404], ['/api/public/people/bad.name', 'GET', 404]]) {
+  for (const [path, method, status] of [['/api/public/people/tree_keeper', 'POST', 405], ['/api/public/people/tree_keeper', 'DELETE', 405], ['/api/public/people/tree_keeper/moments', 'POST', 405], ['/api/public/people/tree_keeper/trees', 'GET', 404], ['/api/public/people/' + 'a'.repeat(65), 'GET', 404], ['/api/public/people/bad.name', 'GET', 404]]) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const response = await onRequest(createProxy({ fetcher }), base + path, { method });
     assert.equal(response.status, status, method + ' ' + path);

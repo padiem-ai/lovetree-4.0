@@ -1502,12 +1502,13 @@ test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아�
  assert.match(guest.headers['cache-control'],/no-store/);
  const body=guest.body;
  assert.deepEqual(Object.keys(body),['person','trees','moments']);
- assert.deepEqual(body.person,{handle:'tree_keeper',treeCount:2,lastMomentDate:'2026-11-01'});
+ assert.deepEqual(body.person,{handle:'tree_keeper',treeCount:2,lastMomentDate:'2026-11-01',momentCount:6});
  assert.deepEqual(body.trees.map(tree=>tree.title).sort(),['공개 둘','공개 하나']);
  for(const tree of body.trees){
-  assert.deepEqual(Object.keys(tree),['shareId','title','subject','momentCount','view','cover']);
+  assert.deepEqual(Object.keys(tree),['shareId','title','subject','momentCount','view','lastMomentDate','cover']);
   assert.deepEqual(Object.keys(tree.cover),['thumbnailUrl','type','vertical']);
   assert.equal(tree.momentCount,3);
+  assert.equal(tree.lastMomentDate,'2026-11-01','#2504 트리 카드의 마지막 순간 날짜');
  }
  assert.ok(body.moments.length>0&&body.moments.length<=6);
  for(const moment of body.moments){
@@ -1542,6 +1543,74 @@ test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아�
  assert.deepEqual((await read('tree_keeper')).body,missing.body);
  assert.equal((await read('new_keeper')).status,200);
 });
+
+test('#2504 사람 페이지 순간 모두 보기: 공개 순간만 쪽으로 이어 받고 중복·빠짐 없이 날짜 순이며 없는 사람은 같은 404',async()=>{
+ const ownerId='internal-owner-2504',quietId='internal-quiet-2504';
+ const handles={[ownerId]:'page_keeper',[quietId]:'quiet_keeper'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(id=>handles[id]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:'owner-2504@example.com'}]))
+ };
+ const many=(title,count,prefix)=>({title,moments:Array.from({length:count},(_,i)=>({title:prefix+' '+String(i+1).padStart(2,'0'),url:'',date:'2026-09-'+String(i+1).padStart(2,'0'),keywords:[]}))});
+ let privateId='',offId='';
+ const d=await tagSetup({
+  accounts:[
+   {subject:ownerId,trees:[many('공개 많은 트리',15,'공개 순간'),many('비공개 트리',4,'비공개-순간'),many('소개끈 트리',4,'소개끈-순간')]},
+   {subject:quietId,trees:[many('조용한 트리',4,'조용한-순간')]}
+  ],
+  isPrivateTree:(p,s,t)=>t===privateId||s===quietId,
+  handleRepo
+ });
+ privateId=d.shareRows[1].treeId;offId=d.shareRows[2].treeId;
+ await d.discoverRepo.set({productId:PRODUCT,subjectId:ownerId,treeId:offId,discover:false});
+ const read=(path,account)=>{const [pathname,query='']=path.split('?');return call(d.handle,'GET','/api/public/people/'+pathname,{account,query});};
+ const first=await read('page_keeper');
+ assert.equal(first.status,200);
+ assert.equal(first.body.person.momentCount,15,'순간 수는 공개 트리의 공개 순간만 센다(비공개·소개 끈 트리의 8개는 빠진다)');
+ assert.equal(first.body.moments.length,6,'첫 응답은 최근 순간 6개');
+ assert.equal(typeof first.body.momentsCursor,'string');
+ assert.deepEqual(first.body.moments.map(moment=>moment.title),['공개 순간 15','공개 순간 14','공개 순간 13','공개 순간 12','공개 순간 11','공개 순간 10']);
+ // 이어 받기: 첫 응답의 이어받기 표식으로 나머지 9개.
+ const rest=await read('page_keeper/moments?cursor='+encodeURIComponent(first.body.momentsCursor));
+ assert.equal(rest.status,200);
+ assert.match(rest.headers['cache-control'],/no-store/);
+ assert.deepEqual(Object.keys(rest.body),['handle','momentCount','moments','nextCursor']);
+ assert.equal(rest.body.handle,'page_keeper');
+ assert.equal(rest.body.momentCount,15);
+ assert.deepEqual(rest.body.moments.map(moment=>moment.title),Array.from({length:9},(_,i)=>'공개 순간 '+String(9-i).padStart(2,'0')));
+ assert.equal(rest.body.nextCursor,'','다 받았으면 표식이 비어 있다');
+ // 작은 쪽으로 끝까지 돌아도 중복·빠짐이 없다.
+ const seen=[...first.body.moments.map(moment=>moment.momentId)];
+ let cursor=first.body.momentsCursor,turns=0;
+ while(cursor&&turns<10){
+  const page=await read('page_keeper/moments?limit=4&cursor='+encodeURIComponent(cursor));
+  assert.equal(page.status,200);
+  assert.ok(page.body.moments.length<=4);
+  seen.push(...page.body.moments.map(moment=>moment.momentId));
+  cursor=page.body.nextCursor;turns+=1;
+ }
+ assert.equal(seen.length,15);
+ assert.equal(new Set(seen).size,15,'중복 없음');
+ assert.equal(turns,3,'9개를 4개씩 3번');
+ // 표식 없이 부르면 처음부터(최신 12개), 쪽 크기는 24를 넘지 않는다.
+ assert.equal((await read('page_keeper/moments')).body.moments.length,12);
+ assert.equal((await read('page_keeper/moments?limit=999')).body.moments.length,15);
+ // 순간 응답에도 내부 id·비공개·소개 끈 트리·이메일이 없다.
+ const text=JSON.stringify([first.body,rest.body]);
+ for(const value of [ownerId,'internal-owner-2504','비공개-순간','소개끈-순간','비공개 트리','소개끈 트리','owner-2504@example.com','"note"','"subjectId"','"email"'])
+  assert.ok(!text.includes(value),value+' 는 사람 페이지 순간 응답에 없어야 한다');
+ for(const moment of rest.body.moments)assert.deepEqual(Object.keys(moment),['shareId','momentId','title','treeTitle','date','thumbnail','vertical']);
+ // 깨진·남의 표식은 400, 없는 사람·공개 0개·형식 틀림은 사람 페이지와 같은 404.
+ for(const bad of ['!!!','AAAA','e30','x'.repeat(300)]){
+  const answer=await read('page_keeper/moments?cursor='+encodeURIComponent(bad));
+  assert.equal(answer.status,400,bad.slice(0,10));
+  assert.equal(answer.body.error.code,'invalid_cursor');
+ }
+ const missing=await read('missing_keeper');
+ for(const path of ['missing_keeper/moments','quiet_keeper/moments','ab/moments','admin/moments']){
+  const answer=await read(path);
+  assert.deepEqual({status:answer.status,body:answer.body},{status:404,body:missing.body},path);
+ }});
 
 
 test('#1443 2단계 방문: 사람 아이디의 공개 트리를 좁게 읽고 주인 테마·차단·방문 수 계약을 고정한다',async()=>{

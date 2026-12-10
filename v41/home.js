@@ -10,6 +10,8 @@ import {fetchPopularCards} from './home-popular.js';
 import {createHomeActions} from './home-actions.js';
 import {homePresentation} from './home-presentation.js';
 import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
+// #2504: 같은 노래 다른 무대 카드의 '{아이디} 님'은 사람 페이지(#u/아이디)로 간다.
+import {personHash} from '../public/v41/person-route.mjs';
 // #2135: 숫자 이름은 다른 화면과 같은 낱말(모아둔 순간)을 쓴다.
 import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
@@ -287,23 +289,37 @@ function paintHomeViewer(moment){
     if(!items.length)return;
     list.replaceChildren();
     for(const item of items){
-     const btn=document.createElement('button');btn.type='button';btn.className='media-pick-card';
-     if(item.shareId)btn.dataset.shareId=item.shareId;
-     if(item.momentId)btn.dataset.momentId=item.momentId;
+     // #2504: 카드는 틀(div) 하나에 ‘그 순간 열기’ 단추와 ‘{아이디} 님의 무대’ 링크를 나란히 둔다.
+     // 이름은 그 사람의 사람 페이지(#u/아이디)로, 카드 나머지는 지금처럼 그 순간으로 간다(단추 안에 링크를 넣지 않는다).
+     const card=document.createElement('div');card.className='media-pick-card media-pick-split';
+     if(item.shareId)card.dataset.shareId=item.shareId;
+     if(item.momentId)card.dataset.momentId=item.momentId;
+     const btn=document.createElement('button');btn.type='button';btn.className='media-pick-open';
      const thumb=document.createElement('span');thumb.className='media-pick-thumb';
      if(item.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.src=item.thumbnail;thumb.append(im);}
-     const copy=document.createElement('span');copy.className='media-pick-copy';
      const ttl=document.createElement('span');ttl.className='media-pick-title';ttl.textContent=item.title||t('moment.sameSongStage');
-     const why=document.createElement('span');why.className='media-pick-why';
-     why.textContent=item.owner?.handle?t('moment.sameSongBy',{handle:item.owner.handle}):'';
-     copy.append(ttl,why);btn.append(thumb,copy);
-     btn.setAttribute('aria-label',`${item.title||t('moment.sameSongStage')}. ${why.textContent}`.trim());
+     btn.append(thumb,ttl);
+     btn.setAttribute('aria-label',item.title||t('moment.sameSongStage'));
      btn.onclick=()=>{
       const route=item.shareId?visitEntryRoute(item.shareId,{momentId:item.momentId||'',view:'book'}):'';
       closeHomeViewer();
       if(route)parent.location.hash=route;
      };
-     list.append(btn);
+     card.append(btn);
+     const personRoute=personHash(item.owner?.handle||'');
+     if(personRoute){
+      const owner=document.createElement('a');owner.className='media-pick-owner';
+      owner.textContent=t('moment.sameSongBy',{handle:item.owner.handle});
+      owner.href='/v41/'+personRoute;
+      owner.onclick=event=>{
+       if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+       event.preventDefault();
+       closeHomeViewer();
+       parent.location.hash=personRoute;
+      };
+      card.append(owner);
+     }
+     list.append(card);
     }
     section.hidden=false;
    }).catch(()=>{});
