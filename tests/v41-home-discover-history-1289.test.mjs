@@ -144,8 +144,8 @@ test('#1478 보이는지 확인이나 누르기가 실패해도 시험을 멈추
  const raced=fakeAskPage({visible:true,clickError:true});
  assert.equal(await dismissDiscoverAskIfOpen(raced),true);
 });
-test('#1478 줄 후보는 순간 3개 이상 트리뿐 — 2개 이하·빈 트리만 있으면 남기지 않는다',()=>{
- assert.deepEqual(newlyReachedTrees(null,{a:1,b:2}),[]);
+test('#1478 줄 후보는 순간 최소 수 이상 트리뿐 — 1개 이하·빈 트리만 있으면 남기지 않는다',()=>{
+ assert.deepEqual(newlyReachedTrees(null,{a:1,b:1}),[]);
  assert.deepEqual(newlyReachedTrees(null,{}),[]);
- assert.deepEqual(newlyReachedTrees(null,{a:2,b:3}).map(row=>row.treeId),['b']);
+ assert.deepEqual(newlyReachedTrees(null,{a:1,b:2}).map(row=>row.treeId),['b']);
 });

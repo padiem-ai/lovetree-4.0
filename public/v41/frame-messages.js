@@ -32,10 +32,11 @@
     discoverState: fromShell('lt41-discover-state', 'trees'),
     example: fromView('lt41-example', 'view, momentId'),
     homeCards: fromShell('lt41-home-cards', 'mode'),
-    // #2372: 처음 온 팬 안내 — 셸이 판정(wanted·momentCount·target·snoozed)을 보내고, 첫 화면은 준비와 입구 열기를 돌려준다.
-    firstTreeGuide: fromShell('lt41-first-tree-guide', 'wanted, momentCount, target, snoozed'),
+    // #2372: 처음 온 팬 안내 — 셸이 판정(wanted·momentCount·target·snoozed·candidateTreeId)을 보내고, 첫 화면은 준비와 입구 열기, 공개 고르기를 돌려준다.
+    firstTreeGuide: fromShell('lt41-first-tree-guide', 'wanted, momentCount, target, snoozed, candidateTreeId?'),
     firstTreeGuideOpen: fromView('lt41-first-tree-guide-open', 'act'),
     firstTreeGuideReady: fromView('lt41-first-tree-guide-ready', '없음'),
+    firstTreeGuidePublish: fromView('lt41-first-tree-guide-publish', 'treeId, choice'),
     homeMoment: fromView('lt41-home-moment', 'value'),
     homeMomentSet: fromShell('lt41-home-moment-set', 'value'),
     journeyClose: fromView('lt41-journey-close', '없음'),

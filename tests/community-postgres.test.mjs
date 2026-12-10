@@ -49,7 +49,7 @@ test('#1843 공개 아이디로 고른 주인을 SQL 조회에서 먼저 거르�
  assert.equal(calls.length,1);
  assert.deepEqual(calls[0].params,['test',null,240,'owner-internal','2026-11-30T00:00:00Z','2026-12-07T00:00:00Z']);
  assert.match(calls[0].sql,/AND \(\$4::text IS NULL OR s\.subject_id=\$4\)/);
- for(const fragment of ["s.status='active'","s.moment_count>=3","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks","LIMIT $3"])assert.ok(calls[0].sql.includes(fragment),fragment);
+ for(const fragment of ["s.status='active'","s.moment_count>=2","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks","LIMIT $3"])assert.ok(calls[0].sql.includes(fragment),fragment);
  assert.match(calls[0].sql,/v.voted_at >= \$5/);
  assert.match(calls[0].sql,/v.voted_at < \$6/);
  calls.length=0;

@@ -1,5 +1,8 @@
 // 공유 행의 별칭은 s다. 인자에는 호출 쿼리가 정한 열이나 바인딩 자리만 전달한다.
-export const DISCOVER_MIN_MOMENTS = 3;
+// 최소 순간 수는 화면 판정과 한 벌이다(public/v41/first-tree-guide.mjs).
+import { DISCOVER_MIN_MOMENTS } from '../../public/v41/first-tree-guide.mjs';
+
+export { DISCOVER_MIN_MOMENTS };
 export const activeShareSql = "s.status='active'";
 export const discoverMomentCountSql = `s.moment_count>=${DISCOVER_MIN_MOMENTS}`;
 export const discoverShareCandidateSql = `${activeShareSql} AND ${discoverMomentCountSql}`;

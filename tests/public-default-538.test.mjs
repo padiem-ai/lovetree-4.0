@@ -213,20 +213,20 @@ test('기존에 둘러보기에 나오던 트리는 migration(백필) 뒤에도 
   assert.equal((await h.browse()).items.length, 1, 'migration 뒤에도 기존 공개 트리는 목록에 나온다');
 });
 
-test('순간 2개면 둘러보기에 나오지 않고, 3개부터 나온다 — 직접 올린 사진만 있는 순간도 센다', async () => {
+test('순간 1개면 둘러보기에 나오지 않고, 2개부터 나온다 — 직접 올린 사진만 있는 순간도 센다', async () => {
   const h = await setup();
-  let tree = treeWithMoments(2, { url: MEDIA });
+  let tree = treeWithMoments(1, { url: MEDIA });
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2' });
   await h.waitForShowSync();
   await ownerShareId(h, tree);
-  await h.discoverOn(tree); // 이 시험은 나열 조건(3개 경계)을 보는 것 — 소개를 켠다
-  assert.deepEqual((await h.browse()).items, [], '순간 2개는 소개 대상이 아니다');
+  await h.discoverOn(tree); // 이 시험은 나열 조건(2개 경계)을 보는 것 — 소개를 켠다
+  assert.deepEqual((await h.browse()).items, [], '순간 1개는 소개 대상이 아니다');
   tree = addMoment(tree, { subject: '윤슬', title: '직접 찍은 순간', note: '사진만', emotion: '고마움', date: '2026-11-03', url: MEDIA }, tree.moments[0].id, CLOCK);
-  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 1, clientKey: 'add-3' });
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 1, clientKey: 'add-2' });
   await h.waitForShowSync();
   const items = (await h.browse()).items;
   assert.equal(items.length, 1, '직접 올린 사진만 있는 순간도 순간 수에 센다');
-  assert.equal(items[0].momentCount, 3);
+  assert.equal(items[0].momentCount, 2);
   assert.equal(items[0].cover.url, '', '공개 카드 대표 그림은 올린 사진을 쓰지 않는다(#427 전까지)');
 });
 
@@ -325,14 +325,20 @@ test('moment_count는 저장 때마다 갱신된다 — 순간 추가·삭제·�
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 1, clientKey: 'remove-1' });
   await h.waitForShowSync();
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 2, '삭제 뒤 2로 갱신');
-  assert.deepEqual((await h.browse()).items, [], '2개가 되면 둘러보기에서 내려간다');
+  assert.equal((await h.browse()).items.length, 1, '최소 수(2개)면 둘러보기에 그대로 나온다');
+
+  tree = removeMoment(tree, tree.moments.at(-1).id, CLOCK);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 2, clientKey: 'remove-2' });
+  await h.waitForShowSync();
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 1, '또 삭제 뒤 1로 갱신');
+  assert.deepEqual((await h.browse()).items, [], '1개가 되면 둘러보기에서 내려간다');
 
   tree = addMoment(tree, { subject: '윤슬', title: '다시 추가', note: '기록', emotion: '벅참', date: '2026-11-04', url: '' }, tree.moments[0].id, CLOCK);
   tree = addMoment(tree, { subject: '윤슬', title: '또 추가', note: '기록', emotion: '즐거움', date: '2026-11-05', url: '' }, tree.moments[0].id, CLOCK);
-  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 2, clientKey: 'add-2' });
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 3, clientKey: 'add-2' });
   await h.waitForShowSync();
-  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 4, '추가 뒤 4로 갱신');
-  assert.equal((await h.browse()).items.length, 1, '다시 3개 이상이면 소개된다');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 3, '추가 뒤 3으로 갱신');
+  assert.equal((await h.browse()).items.length, 1, '다시 최소 수 이상이면 소개된다');
 });
 
 test('순간이 1→0→1로 바뀌면 공유 수·공개 읽기·둘러보기가 함께 따라간다', async () => {

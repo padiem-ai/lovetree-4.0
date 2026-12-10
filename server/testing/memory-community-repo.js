@@ -1,5 +1,6 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
+import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
 
 const compareText = (first, second) => {
   const a = String(first), b = String(second);
@@ -58,7 +59,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   return !!active&&PUBLIC_HIDDEN_KINDS.has(active.kind);
  };
  const reactionKeys=()=>[...reactionSet];
- // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
+ // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=DISCOVER_MIN_MOMENTS(직접 올린 사진만 있는 순간도 센다)이고,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
  // 트리당 최신 행 하나를 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
@@ -69,7 +70,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(row.productId!==productId||row.status!=='active')continue;
    if(ownerSubjectId&&row.subjectId!==ownerSubjectId)continue;
    if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
-   if(Number(row.momentCount??0)<3)continue;
+   if(Number(row.momentCount??0)<DISCOVER_MIN_MOMENTS)continue;
    if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
    if(forRanking && roleFor){
     const role=await roleFor({productId,subjectId:row.subjectId});
@@ -233,7 +234,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   auditRows(){return audits.map(copy);},
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
-  // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
+  // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건). isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다.
   async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
    if(followOnly&&(!viewerSubjectId||!isFollowed))return [];
@@ -245,7 +246,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(target&&(row.subjectId!==target.subjectId||row.treeId!==target.treeId))continue;
     if(ownerSubjectId!==null&&row.subjectId!==ownerSubjectId)continue;
     if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
-    if(Number(row.momentCount??0)<3)continue;
+    if(Number(row.momentCount??0)<DISCOVER_MIN_MOMENTS)continue;
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
     const prev=picked.get(pk);
