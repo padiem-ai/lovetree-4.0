@@ -29,7 +29,7 @@ test('화면 줄: 보드는 머리 띠·기억 보드 제목을 걷어내고 빈
   const html = read('public/v41/views/track58-pinboard.html');
   assert.ok(!html.includes('boardTitle'), '기억 보드 제목·설명은 없어야 한다');
   assert.ok(html.includes('id="boardEmptyGuide"'), '빈 보드 안내 한 줄이 있다');
-  assert.ok(html.includes('▶ 이어 보기'), '보드 줄 오른쪽에 이어 보기가 있다');
+  assert.ok(html.includes('▶ 처음부터 이어 보기'), '보드 줄 오른쪽에 처음부터 이어 보기가 있다');
   assert.ok(!html.includes('▶ 시네마 보기'), '띠 너머 시네마 보기 이름은 없어야 한다');
 });
 

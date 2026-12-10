@@ -622,7 +622,7 @@ test('#951 ⑤ 지도 상세 판: 보드와 같은 틀(제목·사진·마음·�
           assert.ok(m.basic.includes('·'), `${tag}: 날짜·감정·트리 줄(${m.basic})`);
           assert.ok(!/undefined|null|NaN/.test(m.basic + m.note), `${tag}: 판 글자에 빈 값 없음`);
           assert.equal(m.hScroll, 0, `${tag}: 판 안에서 옆으로 넘치지 않는다`);
-          assert.deepEqual(m.btns.map((b) => b.text), ['크게 보기', '여기부터 시네마', '⋯ 더 보기'], `${tag}: 단추 세 개`);
+          assert.deepEqual(m.btns.map((b) => b.text), ['크게 보기', '▶ 여기부터 이어 보기', '⋯ 더 보기'], `${tag}: 단추 세 개`);
           assert.deepEqual(m.btns.map((b) => Math.round(b.h)), [44, 44, 44], `${tag}: 단추 높이 44`);
           assert.ok(m.actsInsidePanel, `${tag}: 단추 줄은 판 안(굴리는 영역 밖)에 붙는다`);
           assert.ok(m.btns.every((b) => b.l >= m.panel.l - 1 && b.r <= m.panel.r + 1), `${tag}: 단추가 판 밖으로 나가지 않는다`);

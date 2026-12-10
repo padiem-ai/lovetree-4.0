@@ -425,7 +425,7 @@ test('#601 화면: 카드 높이 상한·마지막 줄이 판 안, 상세는 플
     assert.equal(detail.hasAutoplay === false, true, '상세 플레이어는 autoplay 속성이 없다');
     assert.equal(detail.heartInputShown && detail.heartSaveShown, true, '마음이 비어 있으면 입력칸과 저장 단추가 보인다');
     assert.match(detail.basic, /설렘/, '감정이 보인다');
-    assert.deepEqual(detail.actions, [true, true, true], '할 일 고정 줄: 크게 보기·여기부터 시네마·⋯ 더 보기(#891)');
+    assert.deepEqual(detail.actions, [true, true, true], '할 일 고정 줄: 크게 보기·▶ 여기부터 이어 보기·⋯ 더 보기(#891)');
     assert.deepEqual(detail.moreItems, [true, true, true], '더 보기 메뉴: 수정·지도에서 관계 보기·다른 트리로 옮기기');
     assert.equal(detail.ytLink, true, "'YouTube ↗' 작은 링크가 있다(#891)");
     // #952: 카드 모양(CSS 글자) 대신 화면에서 잰다 — 제목 2줄 말줄임·큰 썸네일·세로 영상 높이 상한.
@@ -583,7 +583,7 @@ test('#662 화면: 상세 판의 행동 단추를 실제 좌표 클릭으로 누
         await page.mouse.click(mb.x, mb.y);
         await page.waitForTimeout(400);
         assert.equal(await page.evaluate(() => window.LT41_MESSAGES.some((m) => m.type === 'lt41-open-network')), true, `${width}px: '지도에서 관계 보기'를 실제 클릭으로 누르면 셸에 요청이 간다`);
-        // 여기부터 시네마 → 시네마가 켜진다(상세가 닫히므로 마지막에 누른다).
+        // 여기부터 이어 보기 → 재생 화면이 켜진다(상세가 닫히므로 마지막에 누른다).
         const cm = await center('cinemaFromMoment');
         const cinemaHit = await frame.evaluate(({x,y}) => {
           const b = document.getElementById('cinemaFromMoment');
@@ -593,7 +593,7 @@ test('#662 화면: 상세 판의 행동 단추를 실제 좌표 클릭으로 누
         assert.deepEqual(cinemaHit, {enabled:true,hit:true}, width + ': 마지막 순간도 감상 가능하고 클릭 좌표가 단추에 닿음');
         await page.mouse.click(cm.x, cm.y);
         await page.waitForTimeout(800);
-        assert.equal(await frame.evaluate(() => document.getElementById('cinemaOverlay').classList.contains('active')), true, `${width}px: '여기부터 시네마'를 실제 클릭으로 누르면 시네마가 켜진다`);
+        assert.equal(await frame.evaluate(() => document.getElementById('cinemaOverlay').classList.contains('active')), true, `${width}px: '여기부터 이어 보기'를 실제 클릭으로 누르면 재생 화면이 켜진다`);
         await frame.evaluate(() => document.getElementById('cinExit').click());
         await page.waitForTimeout(500);
         // 테마 꼬리표가 상세 판에 덮이지 않았는지.

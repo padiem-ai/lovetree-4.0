@@ -401,7 +401,8 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#book-view-toggle){width:92.16px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#lensBtn){width:71.49px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#playAllBtn){width:88.91px}
-:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:84.91px}
+/* #2165: 단추 이름이 '▶ 처음부터 이어 보기'로 길어져 마지막 폭을 다시 잰다(보드와 같은 값). */
+:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:121.59px}
 
 /* #2081: 방문 서재는 읽기 전용 도구 줄의 안쪽 여백도 처음부터 맞춘다. */
 html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}

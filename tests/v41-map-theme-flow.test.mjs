@@ -637,3 +637,55 @@ test('#2165 시간 순: 점 중심에서 20px 위를 눌러도 그 순간이 열
     } finally { await context.close(); }
   } finally { await browser.close(); server.close(); }
 });
+
+// #2165: 재생 단추 이름은 위쪽 '처음부터 이어 보기'·상세 '여기부터 이어 보기' 하나로 통일되고,
+// 남의 트리 상세에서는 마음 줄 이름표가 '내가 남긴 마음'이 아니라 '남긴 마음'으로 보인다(내 트리는 그대로).
+test('#2165 재생 단추 이름 통일과 남긴 마음 이름표(방문은 남긴 마음·내 트리는 내가 남긴 마음)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const ids = ['m1', 'm2', 'm3'];
+  const tree = { id: 't1', title: '단추 이름 시험 트리', subject: '뉴진스', owned: false,
+    moments: ids.map((id, i) => ({ id, title: '시험 순간 ' + (i + 1), date: '2026-11-' + String(10 + i).padStart(2, '0'), emotion: '설렘', note: '무대 뒤풀이 메모 ' + (i + 1), url: '', parentId: i ? ids[i - 1] : null })),
+    edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' })) };
+  const checkHost = async (own, width) => {
+    const server = await serveMapHost(tree, own);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, reducedMotion: 'reduce' });
+      try {
+        const page = await context.newPage();
+        await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+        assert.ok(frame, '지도 프레임이 열린다');
+        await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+        await page.waitForTimeout(1000);
+        const names = await frame.evaluate(() => ({
+          top: document.getElementById('mapPlayBtn')?.textContent?.trim() || '',
+          topAria: document.getElementById('mapPlayBtn')?.getAttribute('aria-label') || '',
+        }));
+        assert.equal(names.top, '▶ 처음부터 이어 보기', `${width}px ${own ? '내' : '남의'} 트리 위쪽 단추 이름`);
+        assert.ok(names.topAria.startsWith('처음부터 이어 보기'), '위쪽 단추 설명도 새 이름으로 시작한다');
+        await frame.evaluate(() => { const lt = window.__lt; const n = lt.nodes.find(x => x.id === 'm2'); if (n) lt.selectMoment(n, true); });
+        await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
+        const detail = await frame.evaluate(() => {
+          const cin = document.getElementById('cinemaFromMoment');
+          const r = cin?.getBoundingClientRect();
+          return {
+            label: document.getElementById('detailNoteLabel')?.textContent?.trim() || '',
+            cinema: cin?.textContent?.trim() || '',
+            cinemaH: r ? Math.round(r.height) : 0,
+            cinemaOverflow: cin ? cin.scrollWidth - cin.clientWidth : 999,
+          };
+        });
+        assert.equal(detail.cinema, '▶ 여기부터 이어 보기', `${width}px 상세 재생 단추 이름`);
+        assert.ok(detail.cinemaH >= 44, `${width}px 상세 단추 높이 44 이상(${detail.cinemaH})`);
+        assert.ok(detail.cinemaOverflow <= 1, `${width}px 상세 단추 글자가 넘치지 않는다(넘침 ${detail.cinemaOverflow}px)`);
+        assert.equal(detail.label, own ? '내가 남긴 마음' : '남긴 마음', `${width}px ${own ? '내' : '남의'} 트리 마음 줄 이름표`);
+      } finally { await context.close(); }
+    } finally { await browser.close(); server.close(); }
+  };
+  await checkHost(false, 1440);
+  await checkHost(true, 1440);
+  await checkHost(false, 390);
+});

@@ -410,6 +410,29 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (p && p.textContent !== before) resize();
   }
   addEventListener('load', () => { repaintHero(); globalThis.LT41_I18N?.onLangChange?.(repaintHero); }, { once: true });
+  /* #2165 재생 단추 이름 통일(지도·보드 공용 키 map.playFromStart/map.playFromHere): 위쪽은 처음부터, 상세는 그 순간부터.
+     사전이 아직 안 붙은 첫 그림에서는 HTML의 같은 한국어 이름을 그대로 둔다(heroLine 결). */
+  function playName(key, fallback) {
+    const text = globalThis.LT41_I18N?.t?.(key);
+    return text && text !== key ? text : fallback;
+  }
+  function repaintPlay() {
+    const top = $('mapPlayBtn');
+    if (top) {
+      const name = playName('map.playFromStart', '▶ 처음부터 이어 보기');
+      top.textContent = name;
+      top.setAttribute('aria-label', `${name.replace(/^▶\s*/, '')} — 첫 순간부터 지나온 길을 재생합니다`);
+    }
+    const from = $('cinemaFromMoment');
+    if (from) {
+      const name = playName('map.playFromHere', '▶ 여기부터 이어 보기');
+      from.textContent = name;
+      const aria = `${name.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
+      from.setAttribute('aria-label', aria);
+      from.dataset.ltTip = aria;
+    }
+  }
+  addEventListener('load', () => { repaintPlay(); globalThis.LT41_I18N?.onLangChange?.(repaintPlay); }, { once: true });
   function setView(v) {
     v = normView(v);
     if (state.view === v) return;

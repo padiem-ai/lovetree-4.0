@@ -215,7 +215,30 @@
     dismissCinemaV11();
   }
 
+  // #2165 재생 단추 이름 통일(지도와 공용 사전 키 map.playFromStart/map.playFromHere): 위쪽·넓은 도구 단추는 처음부터, 상세 단추는 여기부터 이어 보기다.
+  function repaintBoardPlay() {
+    const nameOf = key => { const text = window.LT41_I18N?.t?.(key); return text && text !== key ? text : null; };
+    const start = nameOf('map.playFromStart'), here = nameOf('map.playFromHere');
+    const btn = $('#cinemaBtn');
+    if (btn && start) {
+      btn.setAttribute('aria-label', start.replace(/^▶\s*/, ''));
+      const label = btn.querySelector('.lt-cinema-label');
+      if (label) label.textContent = start;
+    }
+    const tool = $('#toolCinema');
+    if (tool && start) tool.textContent = start;
+    const from = $('#cinemaFromMoment');
+    if (from && here) {
+      from.textContent = here;
+      const aria = `${here.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
+      from.setAttribute('aria-label', aria);
+      from.dataset.ltTip = aria;
+    }
+  }
+
   function bindCinemaControls() {
+    repaintBoardPlay();
+    addEventListener('load', () => { repaintBoardPlay(); window.LT41_I18N?.onLangChange?.(repaintBoardPlay); }, { once: true });
     // 영화관의 화면 덮개는 장면 표시용이며, 조작 초점은 공용 규칙에 등록된 #cinemaControls가 가진다.
     $('#cinemaOverlay')?.addEventListener('click', event => {
       if (!cinemaV11.active || event.target.closest?.('.finalCard')) return;

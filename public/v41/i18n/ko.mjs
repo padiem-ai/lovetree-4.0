@@ -79,7 +79,7 @@ export default {
   'board.branchOpened': '여기서 다른 경로도 열렸어요.',
   'board.pause': '일시정지',
   'board.resume': '계속 보기',
-  'board.enteredFromCinema': 'Cinema의 이 장면에서 기억 보드로 들어왔어요.',
+  'board.enteredFromCinema': '이 장면에서 기억 보드로 들어왔어요.',
   // 트리(xmas-tree.mjs)
   'tree.firstMoment': '첫 순간',
   'tree.untitled': '제목 없음',
@@ -98,6 +98,12 @@ export default {
   // #2165: 넓은 화면 요약 판 제목 — 내 트리일 때와 남의 트리를 방문할 때를 가른다.
   'map.widePanelMine': '내 트리 한눈에',
   'map.widePanelOther': '이 트리 한눈에',
+  // #2165 재생 단추 이름(지도·보드 공용): 위쪽은 처음부터, 순간 상세는 그 순간부터.
+  'map.playFromStart': '▶ 처음부터 이어 보기',
+  'map.playFromHere': '▶ 여기부터 이어 보기',
+  // 순간 상세의 마음 줄 이름표 — 내 트리일 때와 남의 트리를 방문할 때를 가른다.
+  'detail.momentNoteMine': '내가 남긴 마음',
+  'detail.momentNoteOther': '남긴 마음',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
