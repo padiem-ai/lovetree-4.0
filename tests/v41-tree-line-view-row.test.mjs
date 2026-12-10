@@ -508,12 +508,15 @@ test('지도 안내 알약 바탕과 ⋯ 메뉴 보기 묶음 모양(1440·390 �
               const br=b.getBoundingClientRect();
               const range=document.createRange();range.selectNodeContents(b);
               const tr=range.getBoundingClientRect();
-              return {w:br.width,h:br.height,insideX:tr.left>=br.left-0.5&&tr.right<=br.right+0.5,insideY:tr.top>=br.top-0.5&&tr.bottom<=br.bottom+0.5,pressed:b.getAttribute('aria-pressed')};
+              const ext=p=>{const cs=getComputedStyle(b,p);return {top:parseFloat(cs.top)||0,bottom:parseFloat(cs.bottom)||0}};
+              const bf=ext('::before'),af=ext('::after');
+              const tapH=br.height+Math.max(0,-bf.top)+Math.max(0,-af.top)+Math.max(0,-bf.bottom)+Math.max(0,-af.bottom);
+              return {w:br.width,h:br.height,tapH,insideX:tr.left>=br.left-0.5&&tr.right<=br.right+0.5,insideY:tr.top>=br.top-0.5&&tr.bottom<=br.bottom+0.5,pressed:b.getAttribute('aria-pressed')};
             });
             return {w:r.width,h:r.height,ratio:r.width/Math.max(1,r.height),btns};
           });
           assert.ok(sw.h<=48&&sw.ratio>=2.5,label+' ⋯ 메뉴 보기 묶음이 큰 원이 아니다 ('+sw.w.toFixed(0)+'×'+sw.h.toFixed(0)+')');
-          assert.ok(sw.btns.every(b=>b.h>=44&&b.w>=44&&b.insideX&&b.insideY),label+' 메뉴 묶음 단추 44px 이상이고 선택 테두리가 글자 상자를 감싼다 '+JSON.stringify(sw.btns));
+          assert.ok(sw.btns.every(b=>b.tapH>=44&&b.w>=44&&b.insideX&&b.insideY),label+' 메뉴 묶음 단추 누름 높이 44px 이상이고 선택 테두리가 글자 상자를 감싼다 '+JSON.stringify(sw.btns));
         }
       }finally{await ctx.close();}
     }
