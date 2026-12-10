@@ -150,6 +150,12 @@ export default {
   // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
   'firstTree.smallLine': 'Add a moment to get started',
   'firstTree.makeFirst': 'Make your first tree',
+  'firstTree.discoverHint': 'When your tree has {count} moments, it can be featured in Explore',
+  'firstTree.publishQuestion': 'Make this tree public?',
+  'firstTree.publishPublic': 'Make public',
+  'firstTree.publishPrivate': 'Keep private',
+  'firstTree.publishedLine': 'It can now be featured in Explore',
+  'firstTree.privateLine': 'You can change this later in tree sharing',
   'scout.assistOpen': 'Ask the AI assistant',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code

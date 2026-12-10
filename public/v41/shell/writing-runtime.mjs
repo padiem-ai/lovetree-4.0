@@ -237,6 +237,22 @@ export function createWritingRuntime(ctx){
       if (event.origin !== location.origin || event.source !== (0,ctx.$)('view')?.contentWindow) return;
       const data = event.data;
       if (data?.type === MSG.firstTreeGuideReady) { sendFirstTreeGuide(); return; }
+      if (data?.type === MSG.firstTreeGuidePublish) {
+        // #2372: 카드의 공개 고르기 — 공개를 골랐을 때만 기존 공개 전환 길(공개 상태 + 둘러보기 소개)을 그대로 부른다.
+        // 나만 보기는 아무것도 바꾸지 않는다(자동 공개 없음).
+        const treeId = typeof data.treeId === 'string' ? data.treeId : '';
+        if (treeId && data.choice === 'public') {
+          void (async () => {
+            try {
+              await ctx.shareApi?.setTreeVisibility?.(treeId, 'public');
+              await ctx.shareApi?.setTreeDiscover?.(treeId, true);
+              ctx.rememberDiscover?.(treeId, true);
+              try {(0,ctx.$)('view')?.contentWindow?.postMessage({type: MSG.firstTreeGuidePublished, treeId}, location.origin);} catch {}
+            } catch { /* 실패 안내와 재시도는 기존 공유 판의 몫이다 */ }
+          })();
+        }
+        return;
+      }
       if (data?.type !== MSG.firstTreeGuideOpen) return;
       const act = data.act;
       if (act === 'easy') {

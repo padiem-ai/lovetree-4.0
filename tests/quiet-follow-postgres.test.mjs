@@ -26,7 +26,7 @@ test('#1426 PostgreSQL은 팔로우 저장을 직렬화하고 공개 트리와 �
  assert.match(one.calls[2].sql,/pg_advisory_xact_lock/);
  const insert=one.calls.find(row=>row.sql.includes('INSERT INTO lovetree_community_follows'));
  assert.ok(insert);
- for(const condition of ["s.status='active'","s.moment_count>=3","d.discover=true","v.visibility='public'","lovetree_community_hidden_shares","ON CONFLICT DO NOTHING"])assert.match(insert.sql,new RegExp(condition.replaceAll('(','\\(').replaceAll(')','\\)')),'insert rechecks '+condition);
+ for(const condition of ["s.status='active'","s.moment_count>=2","d.discover=true","v.visibility='public'","lovetree_community_hidden_shares","ON CONFLICT DO NOTHING"])assert.match(insert.sql,new RegExp(condition.replaceAll('(','\\(').replaceAll(')','\\)')),'insert rechecks '+condition);
  assert.deepEqual(insert.params,['lt-test','viewer','owner']);
  assert.equal(one.calls.at(-1).sql,'COMMIT');
 
@@ -67,7 +67,7 @@ test('#1426 SQL follows filter applies inside candidate query before LIMIT, and 
   assert.match(sql,/f\.follower_subject_id=\$2/);
   assert.match(sql,/f\.followee_subject_id=s\.subject_id/);
   assert.ok(sql.indexOf('lovetree_community_follows f')<sql.lastIndexOf('LIMIT $3'),'filter before upper bound');
-  for(const fragment of ["s.status='active'","s.moment_count>=3","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks"])assert.ok(sql.includes(fragment),fragment);
+  for(const fragment of ["s.status='active'","s.moment_count>=2","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks"])assert.ok(sql.includes(fragment),fragment);
   assert.equal(params[1],'viewer');
  }
  const copy=fakeDb(),plain=createCommunityRepo(copy.pool);
