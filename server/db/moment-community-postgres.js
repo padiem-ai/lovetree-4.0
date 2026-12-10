@@ -19,10 +19,13 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
   const aiCustomer = `'${ROLE_AI_CUSTOMER}'`;
   // #2246·#2249: 주인이 막은 종류만 ai_customer 몫을 뺀다 — 공감을 막으면 hearts·aiHearts, 댓글을 막으면 comments.
   const hide = normalizeHideAi(hideAi);
+  // #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 회원의 ♡는 숫자에서 뺀다(공개 숨김과 같은 경계, 풀리면 다시 센다).
+  // 내가 누른 표시(hearted)는 그대로 본다.
+  const live = `NOT ${suspendedOwnerSql('x.product_id', 'x.subject_id')}`;
   const heartsExpr = hide.reactions
-    ? `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer})::int`
-    : `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester})::int`;
-  const aiHeartsExpr = hide.reactions ? `0` : `count(*) FILTER (WHERE r.role = ${aiCustomer})::int`;
+    ? `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer} AND ${live})::int`
+    : `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester} AND ${live})::int`;
+  const aiHeartsExpr = hide.reactions ? `0` : `count(*) FILTER (WHERE r.role = ${aiCustomer} AND ${live})::int`;
   const commentsCond = hide.comments
     ? `AND r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer}`
     : `AND r.role IS DISTINCT FROM ${aiTester}`;

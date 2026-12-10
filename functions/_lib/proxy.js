@@ -45,6 +45,8 @@ const ADMIN_HIDE_COMMENT = /^\/api\/community\/admin\/comments\/[A-Za-z0-9_-]{1,
 // #2351 3단계: 회원 제재 걸기·풀기·이력(관리자 전용).
 const ADMIN_SANCTION = /^\/api\/community\/admin\/members\/[A-Za-z0-9_-]{1,128}\/sanctions$/;
 const ADMIN_SANCTION_LIFT = /^\/api\/community\/admin\/members\/[A-Za-z0-9_-]{1,128}\/sanctions\/lift$/;
+// #2351 3단계 보완: 이의 신청 처리(관리자 POST 전용).
+const ADMIN_APPEAL_DECIDE = /^\/api\/community\/admin\/sanction-appeals\/[0-9]{1,18}\/decide$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report|\/report)?$/;
 const MOMENT_STATS_LIST = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments$/;
@@ -98,6 +100,7 @@ function communityMethods(path) {
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);
   if(ADMIN_SANCTION_LIFT.test(path))return new Set(['POST']);
   if(ADMIN_SANCTION.test(path))return new Set(['GET','POST']);
+  if(ADMIN_APPEAL_DECIDE.test(path))return new Set(['POST']);
   // #2351 4단계: 자동 판단 확인 완료. 목록 GET는 ALLOWED, 이 경로는 POST만 넘긴다.
   if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
   return null;
@@ -128,6 +131,10 @@ const ALLOWED = new Map([
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
   ['/api/community/admin/reports', new Set(['GET'])],
+  // #2351 3단계 보완: 운영센터 '제재' 탭 목록(GET만), 회원 본인의 제재 보기(GET)·이의 신청(POST).
+  ['/api/community/admin/sanctions', new Set(['GET'])],
+  ['/api/community/me/sanction', new Set(['GET'])],
+  ['/api/community/me/sanction/appeal', new Set(['POST'])],
   // #2351 4단계: 자동 판단 확인 대기 목록. GET만 넘긴다.
   ['/api/community/admin/ai-reviews', new Set(['GET'])],
   // #627 3단계 '다른 팬 보기' — 같은 꼬리표의 공개 순간(GET만).
@@ -152,6 +159,9 @@ const ALLOWED = new Map([
   // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
   ['/api/ai-assist', new Set(['POST'])],
   ['/api/ai-assist/status', new Set(['GET'])],
+  // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 번역 요청은 POST, 켜져 있는지는 GET만 넘긴다.
+  ['/api/text-translations', new Set(['POST'])],
+  ['/api/text-translations/status', new Set(['GET'])],
   ['/api/notices', new Set(['GET'])],
   ['/api/notices/active', new Set(['GET'])],
   ['/api/admin/notices', new Set(['GET', 'POST'])],
@@ -359,11 +369,13 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     let expired = false;
     const scoutDraft = incoming.pathname === '/api/scout/draft';
     const assistChat = incoming.pathname === '/api/ai-assist';
+    // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
+    const textTranslation = incoming.pathname === '/api/text-translations';
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, assistChat ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
+    }, Math.max(0, assistChat || textTranslation ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
     const timedOut = () => expired;
 
     try {

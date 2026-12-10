@@ -60,6 +60,10 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_product_role_audit', where: 'subject_id = $2 OR actor_subject_id = $2' },
   { table: 'lovetree_product_tiers', where: 'subject_id = $2' },
   { table: 'lovetree_product_tier_audit', where: 'subject_id = $2 OR actor_subject_id = $2' },
+  // #2441: 이 사람이 쓴 글의 번역·언어 판별(글쓴이 키)과, 이 사람이 새 번역을 요청한 하루 횟수(계정 번호의 SHA-256 요약값)를 함께 지운다.
+  { table: 'lovetree_text_translations', where: 'author_subject_id = $2' },
+  { table: 'lovetree_text_language_detections', where: 'author_subject_id = $2' },
+  { table: 'lovetree_translation_daily_usage', where: "subject_hash = encode(sha256(convert_to($2, 'UTF8')), 'hex')" },
   // #1063: 운영센터 고객 열람 기록도 탈퇴하는 고객의 행을 함께 없앤다(90일 보관 대상과 별개).
   { table: 'lovetree_admin_customer_views', where: 'customer_subject_id = $2' }
 ]);
@@ -67,8 +71,9 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
 // lovetree_community_member_sanctions: 제재·처리 기록은 강제 탈퇴 뒤에도 남긴다(#2351 3단계 결정).
+// lovetree_community_sanction_appeals: 이의 신청도 제재 기록과 함께 남고 1년 뒤 정리 작업이 지운다(#2351 3단계 보완).
 // lovetree_account_delete_email_hashes: 일반 탈퇴 이메일 해시만 남는다(subject 키 없음, #2382). 90일 뒤 정리 작업이 지운다.
-export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions', 'lovetree_account_delete_pending', 'lovetree_account_delete_email_hashes']);
+export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit', 'lovetree_community_member_sanctions', 'lovetree_community_sanction_appeals', 'lovetree_account_delete_pending', 'lovetree_account_delete_email_hashes']);
 
 // #1915(코드 리뷰 27): 남의 답글이 달린 댓글은 행을 지울 수 없다. 답글 행이 부모를 가리키는 참조 제약
 // (lovetree_community_comments_parent_fkey)에 삭제 규칙이 없어 DELETE 가 PostgreSQL 오류 23503 으로 막히고,

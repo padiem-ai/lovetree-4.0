@@ -12,7 +12,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       if (!shouldDrawNode(n)) continue;
       const hub = hubs.includes(n),
         d = Math.hypot(w.x - n.x, w.y - n.y) * state.scale,
-        hit = hub ? 16 : n.kind === 'anchor' ? 18 : Math.max(12, dotRadius(n) + 6);
+        // #2165 ⑤: 순간 점의 누름 반지름은 최소 22px(지름 44px)로 넓힌다. 고르는 점은 아래에서 가장 가까운 점 하나만 고르므로(bd 비교) 겹치는 누름 영역에서도 각 점의 중심은 자기 점이 선택된다.
+        hit = hub ? 16 : n.kind === 'anchor' ? 18 : Math.max(22, dotRadius(n) + 6);
       if (d < hit && d < bd) {
         best = n;
         bd = d;

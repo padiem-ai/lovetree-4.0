@@ -1,4 +1,4 @@
-import {visibleSocialShareSql} from './social-visibility-sql.js';
+import {suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
@@ -46,6 +46,8 @@ const NEWS_SOURCES = `
 const NEWS_FILTER_BASE = `
   JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
  WHERE n.actor <> $2 AND ${visibleSocialShareSql('n.actor')}
+   -- #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 ♡·댓글·담기는 소식에도 세지 않는다(풀리면 다시 보인다).
+   AND NOT ${suspendedOwnerSql('$1', 'n.actor')}
    AND (
      (s.subject_id = $2 AND n.kind <> 'reply'
        AND (n.kind <> 'comment' OR n.reply_to IS DISTINCT FROM $2)

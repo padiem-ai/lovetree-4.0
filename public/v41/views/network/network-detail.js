@@ -1,7 +1,7 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
 function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayback,selectMoment,dismissBranchChooser }) {
-  /* #951 ⑤: 순간 상세 판 — 보드(#891·#662)와 같은 틀을 쓴다. 판 안: 제목·사진/영상·내가 남긴 마음·날짜와 트리·이어진 순간.
-   아래 고정 줄: 크게 보기·여기부터 시네마·⋯ 더 보기. 지도에서 새로 만들지 않고 보드 판의 규칙(한 벌 스크롤·44px 줄)을 그대로 따른다. */
+  /* #951 ⑤: 순간 상세 판 — 보드(#891·#662)와 같은 틀을 쓴다. 판 안: 제목·사진/영상·남긴 마음 이름표·날짜와 트리·이어진 순간.
+   아래 고정 줄: 크게 보기·여기부터 이어 보기·⋯ 더 보기. 지도에서 새로 만들지 않고 보드 판의 규칙(한 벌 스크롤·44px 줄)을 그대로 따른다. */
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
@@ -62,6 +62,19 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
       if (ytUrl) $('detailYtLink').href = ytUrl;
     }
     const heart = $('detailNote');
+    /* #2165: 남의 트리(방문·공유·예시)에서는 마음 줄 이름표를 '내가 남긴 마음'이 아니라 '남긴 마음'으로 쓴다.
+       소유 판정은 요약 판(wide-info-panel.js)과 같은 한 벌(parent LT41 source·writable·demoData)이다. */
+    const noteLabel = $('detailNoteLabel');
+    if (noteLabel) {
+      let own = false;
+      try {
+        const lt41 = globalThis.parent?.LT41 || globalThis.LT41 || null;
+        own = !!(lt41 && lt41.source === 'server' && lt41.writable === true && lt41.tree && !lt41.tree.demoData);
+      } catch {}
+      const key = own ? 'detail.momentNoteMine' : 'detail.momentNoteOther';
+      const text = globalThis.LT41_I18N?.t?.(key);
+      noteLabel.textContent = text && text !== key ? text : (own ? '내가 남긴 마음' : '남긴 마음');
+    }
     heart.textContent = n.note || '';
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
@@ -82,7 +95,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     $('dConn').innerHTML = pick.length
       ? pick.slice(0, 3).map(row).join('')
       : '<span class="connNone">이어진 순간이 아직 없어요</span>';
-    /* '여기부터 시네마'는 이 순간에서 이어진 길이 있을 때만 — 보드의 detailButtonState와 같은 뜻이다. */
+    /* '여기부터 이어 보기'는 이 순간에서 이어진 길이 있을 때만 — 보드의 detailButtonState와 같은 뜻이다. */
     const cin = $('cinemaFromMoment'),
       canGo = outs.length > 0;
     cin.disabled = !canGo;

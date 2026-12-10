@@ -6,6 +6,7 @@ import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
+import {attachTextTranslation} from './text-translation.mjs';
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
@@ -437,6 +438,8 @@ if(heading)heading.textContent=smallCountLabel('댓글',Math.max(list.length,Num
     const row=el('article','community-comment'+(isReply?' is-reply':''));
     const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`,ownerHandle:publicOwnerHandle(item.owner)}),body=el('p','',comment.body);
     row.append(head,body);
+    // #2441: 공개 글 옆 '번역 보기' — 본문 글자만 바꿔 보이고 원문·수정·삭제 흐름은 그대로다.
+    attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
     if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
@@ -686,6 +689,8 @@ if(Array.isArray(state.list)){draw();return;}
   body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,voteNote,saveBox,commentSection,momentSection);
   if(item!==visitItem)body.append(choices,startHelp);
   body.append(status);
+  // #2441: 공개 트리 머리의 제목 옆 '번역 보기'(공유 번호로 트리를 가리킨다 — 서버가 내부 트리 번호로 바꾼다).
+  attachTextTranslation({api,requireLogin,textNode:title,source:{kind:'tree_title',id:item.shareId,shareId:item.shareId,text:displayTreeTitle(item.title)}});
   if(item===visitItem)preview.replaceChildren(head,body);
   else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.

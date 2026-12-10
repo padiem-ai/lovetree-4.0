@@ -3,6 +3,7 @@ import {createAddWait} from './moment-add-wait.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
+import {attachTextTranslation} from './text-translation.mjs';
 import {momentFeedKey} from './community-moments-media.mjs';
 import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
 import {MSG} from './frame-messages.mjs';
@@ -76,7 +77,10 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const paintCommentsRow=(comment,{isReply=false}={})=>{
   const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
   item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`,ownerHandle:handleOf(current())}));
-  item.append(el('p','',comment.body));
+  const bodyNode=el('p','',comment.body);
+  item.append(bodyNode);
+  // #2441: 공개 글 옆 '번역 보기'(본문 글자만 바꿔 보인다).
+  attachTextTranslation({api,requireLogin,textNode:bodyNode,source:{kind:'comment',id:comment.id,shareId:current()?.shareId,text:comment.body}});
   if(comment.canDelete){
    const remove=el('button','community-link','삭제'),target=current();
    remove.type='button';

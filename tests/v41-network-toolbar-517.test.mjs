@@ -279,6 +279,9 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           pickerTop: vis(picker) ? rect(picker).t : null,
           compact: window.__lt.compact(), edgeMax: Math.max(0, ...window.__lt.edgeLen()),
           cx: Math.round(cx), cy: Math.round(cy), missing, dots: dots.length,
+          // #2165 ①: 요약 판이 떠 있으면 배치 영역(BOX)이 판 왼쪽으로 잡히므로 중심 기준은 화면이 아니라 BOX 가운데다.
+          bcx: Math.round(window.__lt.box().x + window.__lt.box().w / 2), bcy: Math.round(window.__lt.box().y + window.__lt.box().h / 2),
+          panelShown: !!document.querySelector('.lt1359-info'),
           switchFit: !!swRect && swRect.right <= innerWidth + 1 && visibleSwitch.every((b) => b.l >= (swRect.left - 1) && b.r <= swRect.right + 1 && b.t >= swRect.top - 1 && b.b <= swRect.bottom + 1),
           overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, ...boxes.map((b) => Math.max(0, b.r - innerWidth))),
           // CTO 지적(11-19): 390에서 트리 선택 단추가 보기 방식 묶음에 가려 '뉴진'만 보였다 — 겹침 0과 네 글자 보임을 함께 잰다.
@@ -341,7 +344,8 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       assert.ok(m.compact, `${width}: 순간 3개는 작은 무리 배치`);
       assert.ok(m.edgeMax <= 240, `${width}: 선 최대 길이 ≤240px(${m.edgeMax})`);
       const tolX = m.vw * 0.10, tolY = m.vh * 0.10;
-      assert.ok(Math.abs(m.cx - m.vw / 2) <= tolX && Math.abs(m.cy - m.vh / 2) <= tolY, `${width}: 무리 중심이 화면 가운데 ±10%(${m.cx},${m.cy})`);
+      const expectCx = m.panelShown ? m.bcx : m.vw / 2, expectCy = m.panelShown ? m.bcy : m.vh / 2;
+      assert.ok(Math.abs(m.cx - expectCx) <= tolX && Math.abs(m.cy - expectCy) <= tolY, `${width}: 무리 중심이 가운데 ±10%(${m.cx},${m.cy})/기준(${expectCx},${expectCy})`);
       assert.deepEqual(m.missing, [], `${width}: 이름표 없는 순간 0(${m.dots}개)`);
       // ⋯ 안: 배경(테마 따라가기·종이·밤)과 사용법이 함께 있고, 배경을 고르면 판 속성이 따라온다.
       await frame.click('#netBgBtn');
@@ -618,7 +622,7 @@ test('#951 ⑤ 지도 상세 판: 보드와 같은 틀(제목·사진·마음·�
           assert.ok(m.basic.includes('·'), `${tag}: 날짜·감정·트리 줄(${m.basic})`);
           assert.ok(!/undefined|null|NaN/.test(m.basic + m.note), `${tag}: 판 글자에 빈 값 없음`);
           assert.equal(m.hScroll, 0, `${tag}: 판 안에서 옆으로 넘치지 않는다`);
-          assert.deepEqual(m.btns.map((b) => b.text), ['크게 보기', '여기부터 시네마', '⋯ 더 보기'], `${tag}: 단추 세 개`);
+          assert.deepEqual(m.btns.map((b) => b.text), ['크게 보기', '▶ 여기부터 이어 보기', '⋯ 더 보기'], `${tag}: 단추 세 개`);
           assert.deepEqual(m.btns.map((b) => Math.round(b.h)), [44, 44, 44], `${tag}: 단추 높이 44`);
           assert.ok(m.actsInsidePanel, `${tag}: 단추 줄은 판 안(굴리는 영역 밖)에 붙는다`);
           assert.ok(m.btns.every((b) => b.l >= m.panel.l - 1 && b.r <= m.panel.r + 1), `${tag}: 단추가 판 밖으로 나가지 않는다`);

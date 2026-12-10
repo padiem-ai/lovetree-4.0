@@ -243,7 +243,8 @@ test('제재 표가 없으면 강제 탈퇴 정리 대상은 비어 있다', asy
   assert.deepEqual(await deleteExpiredSanctions(pool, { now }), {
     cutoff: new Date(now.getTime() - SANCTION_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString(),
     deletedSanctions: 0,
-    deletedEmails: 0
+    deletedEmails: 0,
+    deletedAppeals: 0
   });
 });
 
@@ -269,6 +270,9 @@ test('1년이 지난 제재 행과 차단 이메일 행을 배치로 지운다',
   assert.equal(result.deletedEmails, 1);
   assert.ok(calls[0].sql.includes('lovetree_community_member_sanctions'), '제재 행부터 지운다');
   assert.ok(calls[1].sql.includes('lovetree_community_sanctioned_emails'), '다음에 차단 이메일 행을 지운다');
+  // #2351 3단계 보완: 이의 신청 행도 같은 1년으로 지운다.
+  assert.equal(result.deletedAppeals, 1);
+  assert.ok(calls[2].sql.includes('lovetree_community_sanction_appeals'), '마지막에 이의 신청 행을 지운다');
 });
 
 test('#2382 89일 지난 이메일 해시는 남고 90일·91일 지난 해시는 지운다', async () => {
