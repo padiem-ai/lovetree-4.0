@@ -1,5 +1,7 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight }) {
+// #1096: 잇기 모듈이 없거나 꺼져 있을 때의 빈 연결(기존 입력은 그대로 돈다).
+const NO_CONNECT = Object.freeze({ active: false, dragging: false, pointerDown: () => false, pointerMove: () => false, pointerUp: () => false, cancelDrag() {}, tap: () => false, keyDown: () => false });
+function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight,connect=NO_CONNECT }) {
   let {BOX,vw,vh}=initialBounds;
   function zoomAt(f, cx = vw / 2, cy = vh / 2) {
     cancelFlight();
@@ -86,6 +88,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touchPts.size === 1) state.pinched = false;
     if (touchPts.size === 2) {
+      connect.cancelDrag();
       pinch = pinchOf();
       state.pinched = true;
       state.drag = false;
@@ -94,6 +97,13 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
       return;
     }
     if (touchPts.size > 2) return;
+    // #1096 잇기를 켠 상태에서 점 위에서 시작한 끌기는 이동이 아니라 잇기다(휴대폰 폭은 두 번 누르기).
+    if (connect.pointerDown(e)) {
+      state.drag = false;
+      canvas.setPointerCapture(e.pointerId);
+      hideEdgeTip();
+      return;
+    }
     state.drag = true;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
@@ -116,6 +126,10 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
       return;
     }
     if (state.pinched) return;
+    if (connect.pointerMove(e)) {
+      hideEdgeTip();
+      return;
+    }
     if (state.drag) {
       state.tx += e.clientX - state.lastX;
       state.ty += e.clientY - state.lastY;
@@ -150,12 +164,18 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
   });
   canvas.addEventListener('pointerup', e => {
     endPointer(e);
+    if (connect.pointerUp(e)) {
+      state.drag = false;
+      return;
+    }
     const dx = Math.abs(e.clientX - state.downX),
       dy = Math.abs(e.clientY - state.downY);
     state.drag = false;
     if (state.pinched) return;
     if (dx < 7 && dy < 7) {
       const h = hitTest(e.clientX, e.clientY);
+      // #1096 잇기를 켠 동안 점·선·빈 곳 누르기는 잇기가 맡는다(상세 판을 열지 않는다).
+      if (connect.tap(h, { x: e.clientX, y: e.clientY })) return;
       if (h && TAG_CLUSTERS.includes(h)) selectTagCluster(h);
       else if (h && CLUSTERS.includes(h)) selectCluster(h);
       else if (h?.kind === 'moment') {
@@ -181,6 +201,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
   });
   canvas.addEventListener('pointercancel', e => {
     endPointer(e);
+    connect.cancelDrag();
     state.drag = false;
     hideEdgeTip();
     scheduleDraw();
@@ -238,6 +259,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     scheduleDraw();
   }
   canvas.addEventListener('keydown', e => {
+    if (connect.keyDown(e)) return;
     const list = kbNodes();
     if (!list.length) return;
     const key = e.key;
@@ -281,5 +303,5 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     },
     { passive: false }
   );
-  return {zoomAt,syncBounds(bounds){({BOX,vw,vh}=bounds);}};
+  return {zoomAt,edgeAt,syncBounds(bounds){({BOX,vw,vh}=bounds);}};
 }

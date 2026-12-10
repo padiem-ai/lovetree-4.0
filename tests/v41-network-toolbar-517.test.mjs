@@ -314,7 +314,8 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           })()
         };
       });
-      assert.deepEqual(m.controls, ['focusFirst', 'fullscreenBtn', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 10개`);
+      // #1096: 내 트리(이 호스트는 writable)에서만 '잇기' 단추가 하나 더 있다 — 읽기 전용 화면에는 없다(map-relations 시험이 따로 확인).
+      assert.deepEqual(m.controls, ['focusFirst', 'fullscreenBtn', 'mapConnectBtn', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 11개(내 트리의 잇기 포함)`);
       assert.deepEqual(m.heights, [m.heights[0]], `${width}: 위 단추 높이 모두 같음(${m.heights})`);
       assert.ok(m.oneLineAll, `${width}: 위 단추 글자 줄 수 1`);
       assert.deepEqual(m.overlaps, [], `${width}: 위 단추끼리 겹침 없음(${m.overlaps})`);
