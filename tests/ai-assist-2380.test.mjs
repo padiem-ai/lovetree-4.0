@@ -279,6 +279,39 @@ test('#2380 빈 채널은 유튜브로 채우고 그래도 비면 보내지 않�
   assert.equal(empty.fake.state.calls.length, 0, '채널이 비면 업스트림을 부르지 않는다');
 });
 
+test('#2380 채널을 못 채우면 channel_missing 한 줄만 남기고 본문·키는 싣지 않는다', async () => {
+  const noChannel = { ...postBody, video: { ...postBody.video, channel: '' } };
+  const cases = [
+    {
+      client: { videos: async () => { const error = new Error('youtube unavailable'); error.code = 'youtube_unavailable'; error.details = { reason: 'quota' }; throw error; } },
+      reason: 'quota'
+    },
+    { client: { videos: async () => [] }, reason: 'empty' }
+  ];
+  for (const { client, reason } of cases) {
+    const logs = [];
+    const originalError = console.error;
+    console.error = (...args) => { logs.push(args.map(String).join(' ')); };
+    let blocked;
+    try {
+      const { handler, fake } = buildHandler({ youtubeClient: client });
+      blocked = await handler(postReq(noChannel));
+      assert.equal(fake.state.calls.length, 0, '채널이 비면 업스트림을 부르지 않는다');
+    } finally { console.error = originalError; }
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.body.error.code, 'assist_unavailable');
+    assert.equal(logs.length, 1, '기록은 한 줄만 남긴다');
+    const record = JSON.parse(logs[0]);
+    assert.equal(record.scope, 'lovetree-assist');
+    assert.equal(record.code, 'channel_missing');
+    assert.match(record.message, /channel missing/);
+    assert.match(record.message, new RegExp(reason));
+    assert.equal(logs[0].includes('시험 영상'), false, '영상 본문을 싣지 않는다');
+    assert.equal(logs[0].includes('이 영상 어느 트리가 좋아요'), false, '질문 본문을 싣지 않는다');
+    assert.equal(logs[0].includes('시험키'), false, '도우미 키를 싣지 않는다');
+  }
+});
+
 // ---- locale 전달(LT_AI_ASSIST_LOCALE, 기본 꺼짐): Chat 배포 전에는 모르는 필드를 막는다 ----
 
 async function sentPayload(overrides, locale) {

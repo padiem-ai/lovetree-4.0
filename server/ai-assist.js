@@ -26,6 +26,12 @@ function cleanText(value, max) {
   return text ? text.slice(0, max) : '';
 }
 
+// #2380: 유튜브로 채널을 채우지 못한 사유는 짧은 코드만 남긴다(키·본문은 싣지 않는다).
+function assistYoutubeReason(error) {
+  const raw = String(error?.details?.reason ?? error?.code ?? error?.name ?? '');
+  return /^[a-z0-9_-]{1,32}$/.test(raw) ? raw : 'unknown';
+}
+
 // 시작·끝 칸("1:30" 같은 표기)과 초(숫자)를 모두 초 단위 숫자로 바꾼다. 못 읽으면 null이다.
 export function assistSegmentSeconds(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.floor(value);
@@ -236,13 +242,18 @@ export function createAiAssistHandler({
       // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
       const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
       let channel = cleanText(videoIn.channel, 200);
+      let channelReason = channel ? '' : 'no_client';
       if (!channel && youtubeClient && typeof youtubeClient.videos === 'function') {
         try {
           const metas = await youtubeClient.videos([String(videoIn.id ?? '')]);
           channel = cleanText(metas?.[0]?.channelTitle, 200);
-        } catch { /* 채우지 못해도 아래에서 끝낸다 */ }
+          if (!channel) channelReason = 'empty';
+        } catch (error) { channelReason = assistYoutubeReason(error); /* 채우지 못해도 아래에서 끝낸다 */ }
       }
       if (!channel) {
+        const missing = new Error(`assist channel missing youtube failure ${channelReason || 'unknown'}`);
+        missing.code = 'channel_missing';
+        logServerError(missing, 'lovetree-assist');
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
