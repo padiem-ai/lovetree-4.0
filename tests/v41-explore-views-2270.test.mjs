@@ -396,3 +396,59 @@ test('#2318 보충 지도: 점이 부족하면 지도 칸 대신 첫 그림을 �
     }finally{await ctx.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
+
+test('#2494 빈 목록·오류에서도 로딩 겹침이 풀린다', {
+  skip:!REQUIRE&&!available,
+  timeout:180000
+},async()=>{
+  assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
+  const world=await startVisitWorld({ownerShelf:[{tree:publicTree(names[0],0),visibility:'public'}]});
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const output=process.env.LT_DISCOVER_2270_CAPTURES;
+    if(output)await mkdir(output,{recursive:true});
+    const openExplore=(page)=>page.evaluate(()=>{location.hash='#explore';});
+    // 응답이 빠르면 겹침이 켜지기 전에 꺼질 수 있다 — 켜진 뒤 안착을 기다리는 대신 잠시 두고 꺼짐만 본다.
+    for(const width of [390,1440]){
+      const context=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      try{
+        await blockRemote(context,world.origin);
+        await context.addCookies([world.cookie('owner')]);
+        await context.route('**/api/community/shares?*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,items:[],totalVisible:0,nextCursor:null,groups:[],groupsAll:[]})}));
+        await context.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
+        const page=await context.newPage();
+        const errors=[];
+        page.on('pageerror',error=>errors.push(error.message));
+        await page.goto(world.origin+'/v41/?account=1');
+        await page.waitForFunction(()=>document.documentElement.dataset.ltAuthPhase==='ready'&&document.body.dataset.member==='in',null,{timeout:20000});
+        await openExplore(page);
+        await page.waitForTimeout(1500);
+        await page.locator('#community-panel .community-empty').waitFor({state:'visible',timeout:15000});
+        await page.waitForFunction(()=>document.querySelector('#stage-loading')?.hidden===true,null,{timeout:10000});
+        assert.match(await page.locator('#community-panel .community-empty').textContent(),/아직 보여 줄 공개 트리가 없어요/);
+        if(output)await page.screenshot({path:join(output,'2494-'+width+'-night-empty.png'),animations:'disabled'});
+        assert.deepEqual(errors,[]);
+      }finally{await context.close();}
+    }
+    { // 오류 응답: 뼈대 대신 실패 안내가 보이고 뼈대는 사라진다.
+      const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      try{
+        await blockRemote(context,world.origin);
+        await context.addCookies([world.cookie('owner')]);
+        await context.route('**/api/community/shares?*',route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'boom',message:'서버가 아파요.'}})}));
+        await context.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
+        const page=await context.newPage();
+        const errors=[];
+        page.on('pageerror',error=>errors.push(error.message));
+        await page.goto(world.origin+'/v41/?account=1');
+        await page.waitForFunction(()=>document.documentElement.dataset.ltAuthPhase==='ready'&&document.body.dataset.member==='in',null,{timeout:20000});
+        await openExplore(page);
+        await page.waitForTimeout(1500);
+        await page.waitForFunction(()=>{const b=document.querySelector('#stage-loading-failed');return !!b&&!b.hidden&&!!b.textContent.trim();},null,{timeout:15000});
+        assert.equal(await page.evaluate(()=>document.querySelector('.stage-loading-frame')?.hidden===true),true);
+        assert.deepEqual(errors,[]);
+      }finally{await context.close();}
+    }
+  }finally{await closeAll(()=>browser?.close(),()=>world.close());}
+});
