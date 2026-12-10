@@ -39,6 +39,9 @@ import { createFeedbackOutboxRepo } from './db/feedback-outbox-postgres.js';
 import { createFeedbackOutboxDispatcher } from './feedback-outbox-dispatcher.js';
 import { createAdminCustomersRepo } from './db/admin-customers-postgres.js';
 import { createAdminCustomersService, createAdminCustomersHandler } from './admin-customers.js';
+import { createAdminTierHandler, createAdminTierService } from './admin-tier.js';
+import { createMemberTierRepo } from './db/member-tiers-postgres.js';
+import { createUnlimitedResolver } from './member-tier.js';
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
@@ -133,6 +136,9 @@ const rankingPolicy = { hasRealCustomers: hasRealCustomersFromEnv(process.env) }
 const discoverListing = createDiscoverListing(pool, rankingPolicy);
 const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: discoverListing.invalidateCounts });
 const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
+// #2528: 무제한 판정(관리자·AI 고객·베타 표시)은 member-tier.js 의 isUnlimited 한 곳이다. 한도를 세는 서비스는 모두 이 읽기 도구를 받는다.
+const memberTierRepo = createMemberTierRepo(pool);
+const unlimited = createUnlimitedResolver({ admin, tierRepo: memberTierRepo, productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
 // #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
@@ -221,7 +227,7 @@ const accountSeenRepo = createAccountSeenRepo(pool);
 // #2351 3단계: 재가입 막기 이메일 해시는 서버 비밀값 HMAC(대표 결정 12-10) — AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 쓴다.
 // 비밀값이 비어 있으면 옛 SHA-256으로 남는다 — 조용히 약해지지 않게 시작할 때 한 줄 알린다(값은 적지 않는다).
 if (!LOVETREE_PROXY_SECRET) console.warn('[lovetree-sanction-email] LOVETREE_PROXY_SECRET 없음 — 재가입 막기 해시가 옛 SHA-256으로 남아요.');
-const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET });
+const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET, unlimited });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
   productId: LOVETREE_PRODUCT_ID,
@@ -300,7 +306,7 @@ const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
   // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -360,8 +366,15 @@ const adminCustomersHandler = createAdminCustomersHandler({
   admin,
   mediaStore,
   communityRepo,
-  withdrawalRepo: accountRepo
+  withdrawalRepo: accountRepo,
+  tierRepo: memberTierRepo
  }),
+ productId: LOVETREE_PRODUCT_ID
+});
+// #2528: 운영센터 '등급 정하기' — 관리자만 정하며, 기록은 등급 이력 표에 남는다(새 표 없음).
+const adminTierHandler = createAdminTierHandler({
+ authenticate: guardedAuthenticate,
+ service: createAdminTierService({ repo: memberTierRepo, customersRepo: createAdminCustomersRepo(pool), productId: LOVETREE_PRODUCT_ID, admin }),
  productId: LOVETREE_PRODUCT_ID
 });
 const noticeRepo = createNoticeRepo(pool);
@@ -386,7 +399,7 @@ const adminUsage = createAdminUsageService({ repo: createStatsRepo(pool), produc
 // #1316: 장면 후보 — 챕터는 같은 공용 인스턴스(캐시·하루 상한)로, 팬 장면은 커뮤니티 공개 판정으로 만든다.
 // AI 명예회원 순간은 기본으로 세지 않는다. LT_SCENE_PICKS_INCLUDE_AI=1은 시험·확인용으로만 켠다.
 const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({
-  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter,
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter, unlimited,
   fanScenes: (input) => communityService.sceneFanPicks(input),
   includeAi: process.env.LT_SCENE_PICKS_INCLUDE_AI === '1'
 });
@@ -410,7 +423,8 @@ const aiAssistHandler = createAiAssistHandler({
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
   youtubeClient: youtubeDataClient,
-  userHashSecret: LOVETREE_PROXY_SECRET
+  userHashSecret: LOVETREE_PROXY_SECRET,
+  unlimited
 });
 // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.
 const aiAssistJsonHandler = createAssistJsonHandler({
@@ -453,6 +467,7 @@ const mediaHandler = createMediaHandler({
  store: mediaStore,
  // #2022: 기본 꺼짐. 운영 설정을 건드리지 않아도 새 업로드는 막힌다.
  uploadsEnabled: process.env.LOVETREE_UPLOADS_ENABLED === '1',
+ unlimited,
  publicOrigin: process.env.LOVETREE_PUBLIC_ORIGIN,
  additionalPublicOrigins: (process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',').map(x=>x.trim()).filter(Boolean)
 });
@@ -476,6 +491,7 @@ const handlers = {
   },
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
+  adminTier: (request) => adminTierHandler(request),
   notice: (request) => noticeHandler(request),
   youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),

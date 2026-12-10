@@ -1,4 +1,4 @@
--- 회원 등급: 표에 없는 계정은 free로 본다. 행이 있는 계정만 지정된 등급(beta 이상)을 갖는다.
+-- 회원 등급: 표에 없는 계정은 free로 본다. 행이 있는 계정만 지정된 등급을 갖는다. 옛 beta 행은 코드가 max로 읽는다.
 -- 역할 표(lovetree_product_roles)는 운영 권한이고 이 표는 이용 범위다. 두 표는 섞지 않는다.
 CREATE TABLE IF NOT EXISTS lovetree_product_tiers (
   product_id text NOT NULL,
