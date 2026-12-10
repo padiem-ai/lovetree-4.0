@@ -27,12 +27,12 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
 
   return {
     seed,
-    follow({ productId, followerSubjectId, followeeSubjectId }) {
+    follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false }) {
       return write(async () => {
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         const rows = rowsFor(productId, followerSubjectId);
         if (rows?.has(followeeSubjectId)) return { createdAt: rows.get(followeeSubjectId) };
-        if ((rows?.size ?? 0) >= FOLLOW_LIMIT) return { limitReached: true };
+        if (!unlimited && (rows?.size ?? 0) >= FOLLOW_LIMIT) return { limitReached: true };
         const shares = await communityRepo.listDiscoverable({ productId, ownerSubjectId: followeeSubjectId, limit: 1 });
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         if (shares.length === 0) return { unavailable: true };

@@ -7,6 +7,7 @@ import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createMemoryFollowRepo} from '../server/testing/memory-follow-repo.js';
 import {FOLLOW_LIMIT} from '../server/db/follows-postgres.js';
+import {createUnlimitedResolver} from '../server/member-tier.js';
 import { createMemoryTreeDiscoverRepo } from '../server/testing/memory-tree-discover-repo.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {createShareService} from '../server/share-service.js';
@@ -583,7 +584,7 @@ test('discover uses batched summaries, excludes blocked/hidden/deleted, and leak
 
 // ── #627 3단계 '다른 팬 보기': GET /api/public/tag-moments (화면 없음 — 서버 규칙만) ──────────
 const TAG_URL='https://example.com/video/zena.mp4';
-async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,withFollows=false}={}){
+async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,withFollows=false,unlimited=null}={}){
  // accounts: [{subject, trees:[{title, moments:[{title, date, url, keywords, mediaMetadata?}]}]}]
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const shareRepo=createMemoryShareRepo();
@@ -633,7 +634,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  }
  for(const [a,b] of blocks)await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:a,blockedSubjectId:b});
  const adminStub=admin||{roleFor:async value=>aiSubjects.includes(value.subjectId)?'ai_customer':(testerSubjects.includes(value.subjectId)?'tester':null)};
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo,unlimited});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  return {communityRepo,shareRepo,discoverRepo,workspaceRepo,followRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
 }
@@ -1849,4 +1850,21 @@ test('#2372 둘러보기 기준 2개 — 순간 2개 트리는 나오고 1개는
  assert.equal((await call(handle,'GET','/api/community/shares')).body.items.length,1,'순간 2개면 둘러보기에 나온다');
  row.momentCount=1;
  assert.deepEqual((await call(handle,'GET','/api/community/shares')).body.items,[],'순간 1개면 둘러보기에 나오지 않는다');
+});
+
+test('#2528 팔로우 수 한도는 일반 회원에게만 걸리고 관리자·AI 고객·옛 beta 행(Max로 읽음) 회원은 같은 지점을 지나간다',async()=>{
+ const standing={root:['admin',null],robot:['ai_customer',null],betty:[null,'beta']};
+ const unlimited=createUnlimitedResolver({admin:{roleFor:async({subjectId})=>standing[subjectId]?.[0]??null},tierRepo:{tierFor:async({subjectId})=>standing[subjectId]?.[1]?{tier:standing[subjectId][1],expiresAt:null}:null},productId:PRODUCT});
+ for(const [who,passes] of [['plain',false],['root',true],['robot',true],['betty',true]]){
+  const handles={[who]:'fan_100','other-internal':'fan_101'};
+  const toSubject=Object.fromEntries(Object.entries(handles).map(([subject,handle])=>[handle,subject]));
+  const handleRepo={subjectForHandle:async({handle})=>toSubject[handle]||null,handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]).filter(([,value])=>value.handle))};
+  const accounts=[who,'other-internal'].map((subject,i)=>({subject,trees:[{title:'tree '+i,moments:[{title:'a '+i,date:'2026-11-05',url:'',keywords:[]}]}]}));
+  const data=await tagSetup({accounts,handleRepo,withFollows:true,unlimited});
+  const follow=()=>call(data.handle,'PUT','/api/community/follows/fan_101',{account:who});
+  for(let i=0;i<FOLLOW_LIMIT;i++)data.followRepo.seed({productId:PRODUCT,followerSubjectId:who,followeeSubjectId:'limit-'+i});
+  const answer=await follow();
+  if(passes)assert.deepEqual([answer.status,answer.body.following],[200,true],who+'는 한도를 지나간다');
+  else assert.deepEqual([answer.status,answer.body.error.code],[429,'follow_limit_reached'],who+'는 한도에서 막힌다');
+ }
 });
