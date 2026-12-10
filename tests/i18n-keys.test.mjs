@@ -116,7 +116,7 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(core.t('board.branchOpened'), '여기서 다른 경로도 열렸어요.');
   assert.equal(core.t('board.pause'), '일시정지');
   assert.equal(core.t('board.resume'), '계속 보기');
-  assert.equal(core.t('board.enteredFromCinema'), 'Cinema의 이 장면에서 기억 보드로 들어왔어요.');
+  assert.equal(core.t('board.enteredFromCinema'), '이 장면에서 기억 보드로 들어왔어요.');
   assert.equal(core.t('tree.firstMoment'), '첫 순간');
   assert.equal(core.t('tree.untitled'), '제목 없음');
   assert.equal(core.t('tree.selectedPrefix'), '선택한 순간 · ');
@@ -158,7 +158,7 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(core.t('board.branchOpened'), 'Another path opened here too.');
   assert.equal(core.t('board.pause'), 'Pause');
   assert.equal(core.t('board.resume'), 'Continue');
-  assert.equal(core.t('board.enteredFromCinema'), 'Entered the memory board from this Cinema scene.');
+  assert.equal(core.t('board.enteredFromCinema'), 'Entered the memory board from this scene.');
   assert.equal(core.t('tree.firstMoment'), 'First moment');
   assert.equal(core.t('tree.untitled'), 'Untitled');
   assert.equal(core.t('tree.selectedPrefix'), 'Selected moment · ');

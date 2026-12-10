@@ -612,10 +612,14 @@
   (function () {
     if (!('MutationObserver' in window)) return;
     let had = !!document.querySelector('.lt-moment-picker');
+    // #2165 ①: 요약 판이 늦게 붙거나 사라지면 오른쪽 여백이 바뀌므로 그때도 다시 맞춘다.
+    let hadPanel = !!document.querySelector('.lt1359-info');
     const ob = new MutationObserver(() => {
       const has = !!document.querySelector('.lt-moment-picker');
-      if (has !== had) {
+      const hasPanel = !!document.querySelector('.lt1359-info');
+      if (has !== had || hasPanel !== hadPanel) {
         had = has;
+        hadPanel = hasPanel;
         resize();
       }
     });
