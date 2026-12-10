@@ -60,6 +60,10 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_product_role_audit', where: 'subject_id = $2 OR actor_subject_id = $2' },
   { table: 'lovetree_product_tiers', where: 'subject_id = $2' },
   { table: 'lovetree_product_tier_audit', where: 'subject_id = $2 OR actor_subject_id = $2' },
+  // #2441: 이 사람이 쓴 글의 번역·언어 판별(글쓴이 키)과, 이 사람이 새 번역을 요청한 하루 횟수(계정 번호의 SHA-256 요약값)를 함께 지운다.
+  { table: 'lovetree_text_translations', where: 'author_subject_id = $2' },
+  { table: 'lovetree_text_language_detections', where: 'author_subject_id = $2' },
+  { table: 'lovetree_translation_daily_usage', where: "subject_hash = encode(sha256(convert_to($2, 'UTF8')), 'hex')" },
   // #1063: 운영센터 고객 열람 기록도 탈퇴하는 고객의 행을 함께 없앤다(90일 보관 대상과 별개).
   { table: 'lovetree_admin_customer_views', where: 'customer_subject_id = $2' }
 ]);

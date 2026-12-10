@@ -148,4 +148,18 @@ export default {
   'playlist.unavailable': 'Not available right now.',
   'playlist.notPublic': "This doesn't look like a public playlist. Please check the address.",
   'playlist.mixUnsupported': "Mixes can't be loaded. Please paste a playlist address (list=…).",
+
+  // User text AI translation (text-translation.mjs, #2441) — "Translate" next to public text. New copy goes through t() only.
+  'translation.show': 'Translate',
+  'translation.original': 'View original',
+  'translation.badge': 'AI translation',
+  'translation.loading': 'Translating…',
+  'translation.retry': 'Try translation again',
+  'translation.unavailable': "Translation is unavailable right now. You can still read the original.",
+  'translation.pending': 'Another request is translating this. Please try again shortly.',
+  'translation.limit': "You've used all of today's translations. Please try again tomorrow.",
+  'translation.rate': 'Too many requests. Please try again shortly.',
+  'translation.sourceChanged': 'The original changed and needs a new translation.',
+  'translation.sameLanguage': 'This text is already in your display language.',
+  'translation.disclosure': 'This text is sent to AI to be translated. The original is unchanged.',
 };

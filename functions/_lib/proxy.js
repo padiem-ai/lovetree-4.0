@@ -152,6 +152,9 @@ const ALLOWED = new Map([
   // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
   ['/api/ai-assist', new Set(['POST'])],
   ['/api/ai-assist/status', new Set(['GET'])],
+  // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 번역 요청은 POST, 켜져 있는지는 GET만 넘긴다.
+  ['/api/text-translations', new Set(['POST'])],
+  ['/api/text-translations/status', new Set(['GET'])],
   ['/api/notices', new Set(['GET'])],
   ['/api/notices/active', new Set(['GET'])],
   ['/api/admin/notices', new Set(['GET', 'POST'])],
@@ -357,11 +360,13 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     let expired = false;
     const scoutDraft = incoming.pathname === '/api/scout/draft';
     const assistChat = incoming.pathname === '/api/ai-assist';
+    // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
+    const textTranslation = incoming.pathname === '/api/text-translations';
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, assistChat ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
+    }, Math.max(0, assistChat || textTranslation ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
     const timedOut = () => expired;
 
     try {

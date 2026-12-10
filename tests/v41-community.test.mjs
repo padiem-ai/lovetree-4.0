@@ -1,5 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {createCommunityApi} from '../public/v41/community-api.mjs';
 import {createProxy} from '../functions/_lib/proxy.js';
+import {detectScriptLanguage,offersTranslation,createTranslationController,attachTextTranslation,failureReason} from '../public/v41/text-translation.mjs';
+import {guardVisitWrite} from '../public/v41/api.mjs';
+import {setVisitMode} from '../public/v41/visit-mode.mjs';
+import {setLang} from '../public/v41/i18n/index.mjs';
 test('community client uses fixed same-origin routes and idempotency headers',async()=>{
  const calls=[],fetchImpl=async(url,init={})=>{calls.push({url,init});return new Response(JSON.stringify(url.includes('/comments')?{comments:[]}:{items:[],stats:{},report:{}}),{headers:{'content-type':'application/json'}});},api=createCommunityApi({fetchImpl});
  await api.discover({q:'윤슬',artist:'ILLIT',owner:'fan_123',limit:12});await api.favorite('s'.repeat(24),true);await api.react('s'.repeat(24),false);await api.comments('s'.repeat(24));await api.comment('s'.repeat(24),'hello');await api.report('s'.repeat(24),'check');await api.block('s'.repeat(24));
@@ -432,4 +436,211 @@ test('#1924 42번 공개 순간 목록의 통계를 한 번만 묻고 각 순간
  }finally{
   if(hadDocument)globalThis.document=before;else delete globalThis.document;
  }
+});
+
+// ───────── #2441 사용자 글 AI 번역(화면) — 글자 종류로 단추 노출, 컨트롤러, 단추 줄 동작 ─────────
+test('#2441 번역 단추는 글 언어가 내 화면 언어와 다르다고 확실할 때만 보인다 — 같은 언어면 숨긴다',()=>{
+ const kinds={ko:'사랑해요 정말로 고마워요',en:'I really love this song so much',ja:'大好きです、ありがとう',kana:'ありがとうございます',zh:'谢谢你的支持和喜欢',th:'รักนะจ๊ะ ขอบคุณมาก',ru:'Привет друг мой',short:'ok',url:'https://example.com/a?x=1',mixed:'사랑 love 愛 ありがとう'};
+ assert.deepEqual(Object.fromEntries(Object.entries(kinds).map(([name,text])=>[name,detectScriptLanguage(text)])),{ko:'ko',en:'latin',ja:'ja',kana:'ja',zh:'zh',th:'th',ru:'other',short:'short',url:'short',mixed:'mixed'});
+ // 화면 ko: 한글 글은 숨기고, 영어·일본어·태국어·러시아어는 보인다. 짧은 글·여러 글자가 섞인 글은 단정하지 않으니 숨긴다.
+ const ko=Object.fromEntries(Object.entries(kinds).map(([name,text])=>[name,offersTranslation(text,'ko')]));
+ assert.deepEqual(ko,{ko:false,en:true,ja:true,kana:true,zh:true,th:true,ru:true,short:false,url:false,mixed:false});
+ // 화면 en: 라틴 글은 영어인지 알 수 없어 숨기고(AI 언어 판별은 다음 단계), 한글·일본어·중국어·태국어는 보인다.
+ const en=Object.fromEntries(Object.entries(kinds).map(([name,text])=>[name,offersTranslation(text,'en')]));
+ assert.deepEqual(en,{ko:true,en:false,ja:true,kana:true,zh:true,th:true,ru:true,short:false,url:false,mixed:false});
+ assert.equal(offersTranslation('I love you so much','fr'),false,'지원하지 않는 화면 언어에는 보이지 않는다');
+ assert.equal(offersTranslation('see https://example.com/long-address-here','en'),false,'주소는 글자로 세지 않는다');
+});
+
+function fakeTranslateApi({enabled=true,answers=null,calls={status:0,translate:[]}}={}){
+ const queue=answers||[];
+ return {calls,
+  translationStatus:async()=>{calls.status+=1;return {ok:true,status:200,enabled};},
+  translateText:async(input)=>{calls.translate.push(input);const next=queue.length?queue.shift():{ok:true,status:'ok',translated_text:'[번역] '+input.id,source_language:'en',target_lang:input.lang,cached:false,label:'AI'};return typeof next==='function'?next(input):next;}};
+}
+const source={kind:'comment',id:'cmt1',shareId:'s'.repeat(24),text:'Hello there my friend'};
+
+test('#2441 컨트롤러: 켜짐은 한 번만 묻고, 같은 언어·짧은 글은 켜짐도 묻지 않는다',async()=>{
+ setLang('ko');
+ const api=fakeTranslateApi();
+ const controller=createTranslationController({api});
+ assert.equal(await controller.eligible({...source,text:'안녕하세요 정말 반가워요'}),false);
+ assert.equal(await controller.eligible({...source,text:'ok'}),false);
+ assert.equal(await controller.eligible({...source,shareId:''}),false,'공유 번호가 없는 내 글은 번역하지 않는다');
+ assert.equal(api.calls.status,0,'보일 필요가 없는 글은 켜짐을 묻지 않는다');
+ assert.equal(await controller.eligible(source),true);
+ assert.equal(await controller.eligible({...source,id:'cmt2'}),true);
+ assert.equal(api.calls.status,1,'켜짐은 한 번만 묻는다');
+ assert.equal(await createTranslationController({api:fakeTranslateApi({enabled:false})}).eligible(source),false,'꺼져 있으면 단추를 보이지 않는다');
+ const broken={translationStatus:async()=>({ok:false,status:0,code:'offline'}),translateText:async()=>({})};
+ assert.equal(await createTranslationController({api:broken}).eligible(source),false,'켜짐을 못 읽으면 숨긴다');
+});
+
+test('#2441 컨트롤러: 저장된 번역·같은 글 동시 요청은 한 번만 보내고, 응답을 이유 하나로 줄인다',async()=>{
+ setLang('ko');
+ const api=fakeTranslateApi();
+ const controller=createTranslationController({api});
+ const [a,b]=await Promise.all([controller.translate(source),controller.translate(source)]);
+ assert.deepEqual([a.ok,b.ok,a.text],[true,true,'[번역] cmt1']);
+ assert.equal(api.calls.translate.length,1,'같은 글 동시 요청은 하나로 합친다');
+ await controller.translate(source);
+ assert.equal(api.calls.translate.length,1,'한 번 받은 번역은 화면에서 다시 요청하지 않는다');
+ assert.deepEqual(api.calls.translate[0],{kind:'comment',id:'cmt1',shareId:source.shareId,lang:'ko'});
+ setLang('en');
+ await controller.translate(source);
+ assert.equal(api.calls.translate.at(-1).lang,'en','화면 언어가 바뀌면 그 언어로 새로 요청한다');
+ setLang('ko');
+ const reasons=[[{ok:false,status:401,code:'unauthenticated'},'login'],[{ok:false,status:0,code:'login_required'},'login'],[{ok:false,status:503,code:'translate_off'},'off'],[{ok:false,status:429,code:'translation_limit'},'limit'],[{ok:false,status:429,code:'rate_limited'},'rate'],[{ok:false,status:409,code:'translation_source_changed'},'changed'],[{ok:false,status:422,code:'translation_same_language'},'same'],[{ok:false,status:502,code:'translate_unavailable'},'unavailable'],[{ok:false,status:404,code:'share_not_found'},'unavailable'],[{ok:false,status:0,code:'offline'},'unavailable']];
+ for(const [answer,reason] of reasons){
+  assert.equal(failureReason(answer),reason,answer.code);
+  const result=await createTranslationController({api:fakeTranslateApi({answers:[answer]})}).translate({...source,id:'x'+reason});
+  assert.deepEqual([result.ok,result.reason],[false,reason],answer.code);
+ }
+ let asked=0;
+ const guard=createTranslationController({api:fakeTranslateApi({answers:[{ok:false,status:401,code:'unauthenticated'}]}),requireLogin:()=>{asked+=1;}});
+ await guard.translate(source);
+ const handled=createTranslationController({api:fakeTranslateApi({answers:[{ok:false,status:0,code:'login_required'}]}),requireLogin:()=>{asked+=1;}});
+ await handled.translate(source);
+ assert.equal(asked,1,'로그인 안내는 api가 이미 띄웠으면 다시 띄우지 않는다(401만 컨트롤러가 띄운다)');
+});
+
+test('#2441 컨트롤러: 다른 요청이 번역 중(202)이면 한 번만 다시 묻고, 그래도 대기면 안내만 한다',async()=>{
+ const waited=[];
+ const sleep=async ms=>{waited.push(ms);};
+ const pending={ok:true,status:'pending',code:'translation_pending',retry_after_seconds:3};
+ const settles=createTranslationController({api:fakeTranslateApi({answers:[pending]}),sleep});
+ assert.equal((await settles.translate(source)).ok,true);
+ assert.deepEqual(waited,[3000]);
+ const stuck=createTranslationController({api:fakeTranslateApi({answers:[pending,pending]}),sleep});
+ assert.deepEqual(await stuck.translate({...source,id:'again'}),{ok:false,reason:'pending'});
+});
+
+// 아주 작은 가짜 DOM — 단추 줄의 동작(번역·원문 토글·늦은 응답·언어 변경)만 본다.
+function fakeDom(){
+ const doc={root:null};
+ class Node{
+  constructor(tag){this.tag=tag;this.ownerDocument=doc;this.children=[];this.parent=null;this.className='';this.hidden=false;this.textContent='';this.title='';this.type='';this.disabled=false;this.lang='';this.attrs=new Map();this.handlers=[];}
+  setAttribute(k,v){this.attrs.set(k,String(v));}
+  removeAttribute(k){this.attrs.delete(k);if(k==='lang')this.lang='';}
+  append(...nodes){for(const n of nodes){n.remove();n.parent=this;this.children.push(n);}}
+  before(n){n.remove();n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),0,n);}
+  after(n){n.remove();n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this)+1,0,n);}
+  remove(){if(!this.parent)return;this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}
+  get isConnected(){let p=this;while(p.parent)p=p.parent;return p===doc.root;}
+  addEventListener(type,fn){if(type==='click')this.handlers.push(fn);}
+  async click(){for(const fn of this.handlers)await fn();}
+ }
+ doc.createElement=tag=>new Node(tag);
+ doc.root=new Node('root');
+ return doc;
+}
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+function mounted(api,text='Hello there my friend'){
+ const doc=fakeDom(),row=doc.createElement('article'),body=doc.createElement('p');
+ body.textContent=text;row.append(body);doc.root.append(row);
+ const control=attachTextTranslation({api,textNode:body,source:{...source,text}});
+ return {doc,row,body,control};
+}
+const parts=control=>{const [toggle,note]=control.element.children;return {toggle,note,badge:control.element.parent.children.find(n=>n.className==='lt-translate-badge')};};
+
+test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 보기 토글, 원문은 그대로 복원된다',async()=>{
+ setLang('ko');
+ const api=fakeTranslateApi();
+ const {body,control}=mounted(api);
+ await tick();
+ const {toggle,badge}=parts(control);
+ assert.equal(control.element.hidden,false,'영어 글은 한국어 화면에서 단추가 보인다');
+ assert.equal(toggle.textContent,'번역 보기');
+ assert.equal(badge.hidden,true);
+ await toggle.click();
+ assert.equal(body.textContent,'[번역] cmt1');
+ assert.equal(body.lang,'ko','번역문 요소에 대상 언어를 표시한다');
+ assert.equal(badge.hidden,false);assert.equal(badge.textContent,'AI 번역');
+ assert.equal(toggle.textContent,'원문 보기');
+ await toggle.click();
+ assert.equal(body.textContent,'Hello there my friend','원문 복원');
+ assert.equal(body.lang,'');assert.equal(badge.hidden,true);assert.equal(toggle.textContent,'번역 보기');
+ await toggle.click();
+ assert.equal(body.textContent,'[번역] cmt1');
+ assert.equal(api.calls.translate.length,1,'토글을 반복해도 다시 요청하지 않는다');
+});
+
+test('#2441 단추 줄: 같은 언어 글·꺼짐·공유 없는 글에는 단추가 없다',async()=>{
+ setLang('ko');
+ assert.equal(mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루').control.element.hidden,true,'한국어 글은 한국어 화면에서 숨긴다');
+ const off=mounted(fakeTranslateApi({enabled:false}));await tick();
+ assert.equal(off.control.element.hidden,true,'기능이 꺼져 있으면 숨긴다');
+ setLang('en');
+ assert.equal(mounted(fakeTranslateApi(),'Hello there my friend').control.element.hidden,true,'영어 화면에서 라틴 글은 숨긴다');
+ const korean=mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루');await tick();
+ assert.equal(korean.control.element.hidden,false,'영어 화면에서 한국어 글은 보인다');
+ assert.equal(parts(korean.control).toggle.textContent,'Translate');
+ setLang('ko');
+ const noShare=mounted(fakeTranslateApi());noShare.control.bind({...source,shareId:''});await tick();
+ assert.equal(noShare.control.element.hidden,true);
+});
+
+test('#2441 단추 줄: 실패하면 원문이 그대로 남고 안내 줄만 바뀐다 — 한도·꺼짐·같은 언어',async()=>{
+ setLang('ko');
+ for(const [answer,noteText,hidden,label] of [[{ok:false,status:502,code:'translate_unavailable'},'지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',false,'다시 번역'],[{ok:false,status:429,code:'translation_limit'},'오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',false,'번역 보기'],[{ok:false,status:422,code:'translation_same_language'},'이미 내 화면 언어로 쓴 글이에요.',true,'번역 보기']]){
+  const {body,control}=mounted(fakeTranslateApi({answers:[answer]}));
+  await tick();
+  const {toggle,note}=parts(control);
+  await toggle.click();
+  assert.equal(body.textContent,'Hello there my friend','원문 유지');
+  assert.equal(note.textContent,noteText);assert.equal(note.hidden,false);assert.equal(note.attrs.get('role'),'status');
+  assert.equal(control.element.hidden,hidden,answer.code);
+  assert.equal(toggle.textContent,label,answer.code);
+  assert.equal(toggle.disabled,false);
+ }
+});
+
+test('#2441 단추 줄: 글이 바뀌거나 화면 언어가 바뀌면 옛 응답·옛 번역을 그리지 않는다',async()=>{
+ setLang('ko');
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const api=fakeTranslateApi({answers:[async()=>{await gate;return {ok:true,status:'ok',translated_text:'늦은 번역',source_language:'en',target_lang:'ko'};}]});
+ const {body,control}=mounted(api);
+ await tick();
+ const {toggle}=parts(control);
+ const pressing=toggle.click();
+ await tick();
+ assert.equal(toggle.textContent,'번역하고 있어요…');assert.equal(toggle.attrs.get('aria-busy'),'true');assert.equal(toggle.disabled,true);
+ body.textContent='Edited comment text';
+ control.bind({...source,text:'Edited comment text'}); // 글이 바뀌었다(수정)
+ release();await pressing;
+ assert.equal(body.textContent,'Edited comment text','늦게 온 옛 응답은 그리지 않는다');
+ // 번역을 보이는 중에 화면 언어가 바뀌면 원문으로 되돌리고 새 언어로 단추를 다시 정한다.
+ const shown=mounted(fakeTranslateApi());await tick();
+ await parts(shown.control).toggle.click();
+ assert.equal(shown.body.textContent,'[번역] cmt1');
+ setLang('en');
+ assert.equal(shown.body.textContent,'Hello there my friend','언어가 바뀌면 원문으로 돌아온다');
+ await tick();
+ assert.equal(shown.control.element.hidden,true,'영어 화면에서는 영어 글에 단추가 없다');
+ setLang('ko');
+ await tick();
+ assert.equal(shown.control.element.hidden,false);
+});
+
+test('#2441 api: 번역 요청은 글 번호·종류·언어만 싣고, 방문(읽기 전용) 중에도 막히지 않는다',async()=>{
+ const calls=[],fetchImpl=async(url,init={})=>{calls.push({url,init});return new Response('{"ok":true,"enabled":true}',{headers:{'content-type':'application/json'}});};
+ const api=createCommunityApi({fetchImpl});
+ await api.translationStatus();
+ await api.translateText({kind:'moment_title',id:'m1',shareId:'s'.repeat(24),lang:'en'});
+ assert.deepEqual([calls[0].url,calls[0].init.method??'GET'],['/api/text-translations/status','GET']);
+ assert.equal(calls[1].url,'/api/text-translations');
+ assert.equal(calls[1].init.method,'POST');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{source_kind:'moment_title',source_id:'m1',share_id:'s'.repeat(24),target_lang:'en'});
+ let asked=0;
+ const guarded=createCommunityApi({fetchImpl,requireLogin:()=>{asked+=1;},isMember:()=>false});
+ const loggedOut=await guarded.translateText({kind:'comment',id:'c1',shareId:'s'.repeat(24),lang:'ko'});
+ assert.deepEqual([loggedOut.ok,loggedOut.code,asked],[false,'login_required',1],'로그아웃이면 요청을 보내지 않고 공통 로그인 안내');
+ assert.equal(calls.length,2);
+ setVisitMode(true);
+ try{
+  assert.equal(guardVisitWrite('/api/text-translations',{method:'POST'}),null,'방문 중에도 번역은 보낸다');
+  assert.equal(guardVisitWrite('/api/workspace',{method:'PUT'})?.code,'visit_read_only','다른 쓰기는 그대로 막힌다');
+ }finally{setVisitMode(false);}
+ assert.equal(attachTextTranslation({api:{},textNode:{},source}),null,'번역 메서드가 없는 api에는 아무것도 붙이지 않는다');
 });

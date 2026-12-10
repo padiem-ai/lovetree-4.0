@@ -397,7 +397,8 @@ export function createNodeHandler(requestHandler, {
     const bytes = Buffer.concat(chunks);
     // 본문 읽기를 포함한 전체 요청 기한. 일반 요청은 30초, 미디어는 최대 60초로
     // 프록시(35/65초)가 먼저 끊지 않게 서버가 JSON 오류를 확정한다.
-    const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status';
+    // #2441: 번역 요청도 창구 대기(최대 45초)가 있어 상담과 같은 기한을 쓴다.
+    const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status' || requestPath === '/api/text-translations' || requestPath === '/api/text-translations/status';
     const budgetMs = assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
     const remainingMs = Math.max(0, budgetMs - (Date.now() - startedAt));
     let deadline;

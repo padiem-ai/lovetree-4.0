@@ -82,6 +82,9 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   momentComments:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments'),
   momentComment:(shareId,momentId,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments',{method:'POST',headers:{'idempotency-key':key('moment-comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   editComment:(id,body,scope)=>call(commentPath(id,scope),{method:'PATCH',body:JSON.stringify({body})}),
+  // #2441: 사용자 글 AI 번역 — 켜져 있는지(읽기)와 번역 요청(로그인 필요, 누를 때만). 요청에는 글 번호·종류·대상 언어만 싣는다.
+  translationStatus:()=>call('/api/text-translations/status'),
+  translateText:({kind,id,shareId,lang})=>call('/api/text-translations',{method:'POST',body:JSON.stringify({source_kind:kind,source_id:id,share_id:shareId,target_lang:lang})}),
   report:(id,reason)=>call('/api/community/shares/'+encodeURIComponent(id)+'/report',{method:'POST',headers:{'idempotency-key':key('report')},body:JSON.stringify({reason})}),
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다(로그인 필수, 서버가 막는다).
   reportMoment:(shareId,momentId,reason)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/report',{method:'POST',headers:{'idempotency-key':key('moment-report')},body:JSON.stringify({reason})}),

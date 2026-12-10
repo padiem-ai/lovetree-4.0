@@ -48,6 +48,8 @@ import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
+import { createTextTranslationHandler, createTextTranslationService } from './text-translation.js';
+import { createTranslationRepo } from './db/translations-postgres.js';
 import { createAutoModerator, readAiModerationSettings } from './ai-auto-moderation.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -89,6 +91,9 @@ const {
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
  LT_AI_ASSIST_LOCALE = '',
+ LT_AI_TRANSLATE_ENABLED = '',
+ LT_AI_TRANSLATE_URL = '',
+ LT_AI_TRANSLATE_KEY = '',
   PORT = ''
 } = process.env;
 
@@ -377,6 +382,29 @@ const aiAssistHandler = createAiAssistHandler({
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET
 });
+// #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
+// 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
+const translationRepo = createTranslationRepo(pool);
+const translationService = createTextTranslationService({
+  repo: translationRepo,
+  shareRepo,
+  communityRepo,
+  workspaceRepo: repo,
+  visibilityRepo,
+  productId: LOVETREE_PRODUCT_ID,
+  admin,
+  rateLimiter,
+  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY }
+});
+const textTranslationHandler = createTextTranslationHandler({
+  authenticate: guardedAuthenticate,
+  productId: LOVETREE_PRODUCT_ID,
+  service: translationService
+});
+// 오래된 번역·지난 날 횟수 줄 정리 — 표가 아직 없으면 조용히 건너뛴다.
+void translationService.prune().catch(() => {});
+const translationRetentionTimer = setInterval(() => { void translationService.prune().catch(() => {}); }, 60 * 60 * 1000);
+translationRetentionTimer.unref?.();
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
  store: mediaStore,
@@ -402,6 +430,7 @@ const handlers = {
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   assist: (request) => aiAssistHandler(request),
+  translate: (request) => textTranslationHandler(request),
   storage: (request) => storageHandler(request)
 };
 const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.stringify(entry));
@@ -439,6 +468,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     stopping = true;
     clearInterval(visitRetentionTimer);
     clearInterval(requestLimitRetentionTimer);
+    clearInterval(translationRetentionTimer);
     clearInterval(accountEmailTimer);
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();

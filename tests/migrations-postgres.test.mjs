@@ -1,4 +1,5 @@
 import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createTranslationRepo } from '../server/db/translations-postgres.js';
 import { createDiscoverListing } from '../server/db/discover-postgres.js';
 import { createDiscoverProjectionRepo } from '../server/db/discover-projection-postgres.js';
 import test from 'node:test';
@@ -1506,6 +1507,83 @@ test('#2440 공유 주인 나라 migration은 재적용·되돌리기·재적용
     assert.ok(back.rows[0].idx, '되돌린 뒤 다시 적용하면 색인이 돌아온다');
   } finally {
     await pool.query('DELETE FROM lovetree_shares WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #2441 사용자 글 번역 표 3개: 두 번 적용해도 멀쩡하고, 줄 모양 제약이 막으며, 되돌리면 사라졌다가 다시 적용된다.
+test('#2441 번역 표 3개 migration은 재적용·제약·되돌리기·재적용이 된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const migration = await readFile(new URL('../server/db/migrations/text-translations-261210.sql', import.meta.url), 'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/text-translations-261210-rollback.sql', import.meta.url), 'utf8');
+  const productId = 'lt-translate-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const hash = 'a'.repeat(64);
+  const tables = ['lovetree_text_language_detections', 'lovetree_text_translations', 'lovetree_translation_daily_usage'];
+  const present = async () => (await pool.query(
+    `SELECT to_regclass('public.lovetree_text_language_detections') AS d, to_regclass('public.lovetree_text_translations') AS t, to_regclass('public.lovetree_translation_daily_usage') AS u`
+  )).rows[0];
+  const insertTranslation = (values) => pool.query(
+    `INSERT INTO lovetree_text_translations (product_id, author_subject_id, source_kind, source_id, source_hash, target_lang, status, translated_text, source_language, lease_expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, values
+  );
+  try {
+    await pool.query(migration);
+    await pool.query(migration);
+    // 만드는 중(pending)은 임대가 있어야 하고, 끝난(ready) 줄은 번역문·원문 언어가 있어야 한다.
+    await insertTranslation([productId, 'sub_a', 'comment', 'c1', hash, 'ko', 'pending', null, null, new Date(Date.now() + 60_000)]);
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'comment', 'c2', hash, 'ko', 'pending', null, null, null]), (error) => error.code === '23514', '임대 없는 pending');
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'comment', 'c3', hash, 'ko', 'ready', null, 'en', null]), (error) => error.code === '23514', '번역문 없는 ready');
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'comment', 'c4', hash, 'ko', 'ready', '번역', null, null]), (error) => error.code === '23514', '원문 언어 없는 ready');
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'post', 'c5', hash, 'ko', 'ready', '번역', 'en', null]), (error) => error.code === '23514', '허용 밖 글 종류');
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'comment', 'c6', hash, 'KOR', 'ready', '번역', 'en', null]), (error) => error.code === '23514', '언어 코드는 소문자 2~3자');
+    await insertTranslation([productId, 'sub_a', 'comment', 'c7', hash, 'ko', 'ready', '번역', 'en', null]);
+    await assert.rejects(insertTranslation([productId, 'sub_a', 'comment', 'c7', hash, 'ko', 'ready', '또 번역', 'en', null]), (error) => error.code === '23505', '같은 키는 한 줄만');
+    // 언어 판별: und 는 확신 없음, 그 밖은 0~1
+    const detect = (language, confidence) => pool.query(
+      'INSERT INTO lovetree_text_language_detections (product_id, author_subject_id, source_kind, source_id, source_hash, source_language, confidence) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [productId, 'sub_a', 'comment', 'd-' + language + '-' + confidence, hash, language, confidence]
+    );
+    await detect('ja', 0.97);
+    await detect('und', null);
+    await assert.rejects(detect('ja', 1.5), (error) => error.code === '23514', '확신은 0~1');
+    await assert.rejects(detect('und', 0.5), (error) => error.code === '23514', 'und 는 확신 없음');
+    // 하루 횟수: 요청자 줄은 SHA-256 요약값 64자
+    const usage = (scope, subjectHash) => pool.query(
+      'INSERT INTO lovetree_translation_daily_usage (product_id, usage_day, scope, subject_hash) VALUES ($1, $2, $3, $4)',
+      [productId, '2026-12-10', scope, subjectHash]
+    );
+    await usage('requester', 'b'.repeat(64));
+    await usage('site', '');
+    await assert.rejects(usage('requester', 'short'), (error) => error.code === '23514', '요약값 64자');
+    await assert.rejects(usage('site', 'b'.repeat(64)), (error) => error.code === '23514', '사이트 줄은 요약값이 없다');
+    await assert.rejects(usage('team', ''), (error) => error.code === '23514', '허용 밖 범위');
+    // 번역 키 저장소(실제 SQL): 임대 얻기·끝내기·하루 횟수 예약
+    const repo = createTranslationRepo(pool);
+    const key = { productId, authorSubjectId: 'sub_a', sourceKind: 'comment', sourceId: 'live', sourceHash: hash, targetLang: 'ko', translatorVersion: 'b14-translate-v1' };
+    assert.deepEqual(await repo.claim(key), { claimed: true });
+    assert.deepEqual(await repo.claim(key), { claimed: false, state: 'pending' });
+    assert.equal(await repo.findReady(key), null);
+    assert.equal(await repo.complete(key, { sourceLanguage: 'en', translatedText: '안녕' }), true);
+    assert.deepEqual(await repo.findReady(key), { sourceLanguage: 'en', translatedText: '안녕' });
+    assert.equal((await repo.claim(key)).state, 'ready');
+    assert.equal(await repo.purgeStale({ productId, authorSubjectId: 'sub_a', sourceKind: 'comment', sourceId: 'live', keepHash: 'c'.repeat(64) }), 1);
+    const day = { productId, usageDay: '2026-12-10', subjectHash: 'd'.repeat(64) };
+    assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);
+    assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);
+    assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), false, '대기+사용이 상한이면 막는다');
+    await repo.commitUsage(day);
+    await repo.releaseUsage(day);
+    assert.deepEqual(await repo.usageOf(day), { pending: 0, used: 1 });
+    assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);
+
+    await pool.query(rollback);
+    assert.deepEqual(await present(), { d: null, t: null, u: null }, '되돌리면 세 표가 없다');
+    await pool.query(migration);
+    const back = await present();
+    assert.ok(back.d && back.t && back.u, '되돌린 뒤 다시 적용하면 세 표가 있다');
+  } finally {
+    for (const table of tables) await pool.query('DELETE FROM ' + table + ' WHERE product_id = $1', [productId]).catch(() => {});
     await pool.end();
   }
 });

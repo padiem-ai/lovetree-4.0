@@ -152,4 +152,18 @@ export default {
   'playlist.unavailable': '지금은 불러올 수 없어요.',
   'playlist.notPublic': '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.',
   'playlist.mixUnsupported': '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.',
+
+  // 사용자 글 AI 번역(text-translation.mjs, #2441) — 공개 글 옆 '번역 보기'. 새 문구는 t()로만 넣는다.
+  'translation.show': '번역 보기',
+  'translation.original': '원문 보기',
+  'translation.badge': 'AI 번역',
+  'translation.loading': '번역하고 있어요…',
+  'translation.retry': '다시 번역',
+  'translation.unavailable': '지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',
+  'translation.pending': '다른 요청이 번역하는 중이에요. 잠시 뒤 다시 눌러 주세요.',
+  'translation.limit': '오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',
+  'translation.rate': '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.',
+  'translation.sourceChanged': '원문이 바뀌어 새로 번역해야 해요.',
+  'translation.sameLanguage': '이미 내 화면 언어로 쓴 글이에요.',
+  'translation.disclosure': '이 글을 AI에 보내 번역해요. 원문은 바뀌지 않아요.',
 };
