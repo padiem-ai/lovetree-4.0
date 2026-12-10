@@ -136,6 +136,14 @@ export default {
   'country.tw': 'Taiwan',
   'settings.countrySaved': 'Country saved. It applies to My country browsing.',
   'settings.countryFailed': 'Could not save your country. Please try again shortly.',
+  // #2249: which AI member reactions to receive.
+  'settings.aiScope': 'AI reactions to receive',
+  'settings.aiScopeAll': 'Receive all',
+  'settings.aiScopeNoComments': 'No comments',
+  'settings.aiScopeDesc': '“Receive all” gets hearts, comments and saves. “No comments” gets only hearts and saves, with no AI comments. AI comments you already received are hidden, not deleted.',
+  'settings.aiScopeSavedAll': 'You will receive all AI member reactions: hearts, comments and saves.',
+  'settings.aiScopeSavedNoComments': 'You will receive AI hearts and saves, but not AI comments.',
+  'settings.aiScopeFailed': 'Could not change which reactions you receive. Please try again shortly.',
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',

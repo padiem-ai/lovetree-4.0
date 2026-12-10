@@ -134,12 +134,14 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
     // #2246: AI 반응 받기 설정별 회원 수 — 받음은 행이 없는 회원을 포함해 전체에서 뺀다.
     async aiReactionCounts(principal) {
       await asAdmin(admin, principal);
-      if (!communityRepo || typeof communityRepo.aiReactionPrefCounts !== 'function') return { on: 0, off: 0 };
+      if (!communityRepo || typeof communityRepo.aiReactionPrefCounts !== 'function') return { on: 0, off: 0, noComments: 0 };
       const counts = await communityRepo.aiReactionPrefCounts({ productId });
       const all = await repo.list({ productId });
       const off = Number(counts?.off || 0);
       const on = Math.max(0, (all?.length || 0) - off);
-      return { on, off };
+      // #2249: 받는 회원 중 '댓글은 빼기'를 고른 수(받음 안의 일부). 행이 없는 회원은 모두 받기다.
+      const noComments = Math.min(on, Number(counts?.noComments || 0));
+      return { on, off, noComments };
     },
 
     async recentViews(principal, { limit } = {}) {

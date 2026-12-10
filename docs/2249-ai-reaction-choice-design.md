@@ -1,6 +1,8 @@
 # #2249 아이디어 2 — AI 반응 받는 방식 고르기 설계 (1단계)
 
-기준: `main` `1f584a83`. 관련 이슈: #2249(AI 센터 상시 이슈) 아이디어 2, #2246(받기/안 받기, 닫힘·병합), #2380(AI 도우미 창), #2441(번역). 이 문서는 설계와 저장 위치 판단까지다. 구현은 §9의 대표 결정 뒤에 한다.
+기준: `main` `1f584a83`. 관련 이슈: #2249(AI 센터 상시 이슈) 아이디어 2, #2246(받기/안 받기, 닫힘·병합), #2380(AI 도우미 창), #2441(번역).
+
+**상태(2026-12-10 대표 결정 16:56 반영):** 2단계(받는 범위)는 PR #2500에서 구현한다. 결정은 §9에 적었다 — 칸 추가(migration 승인), 선택지 두 개, 계정 하나에 한 값, 트리 담기 포함, 줄이면 해당 종류 숨김. §2~§8의 현재 구현 위치는 기준 SHA(1f584a83)의 줄 번호이고, 이번에 바꾼 곳은 §10에 모았다. 운영 DB 적용은 CTO가 백업 뒤에 한다.
 
 ## 1. 대표 결정 요약
 
@@ -11,7 +13,7 @@
   2. 받기를 고르면 '자세히 정하기' → AI 도우미 창(#2380)이 대화로 묻는다(무엇을·말투·길이·빈도·받지 않을 것).
 - 원칙: 대화 결과는 정해진 설정 칸으로 정리해 보여 주고 회원이 확인한 뒤 저장한다(대화 원문은 저장하지 않음). 대화 없이 같은 설정을 고르는 간단한 화면도 둔다. 서버가 지킨다. 언제든 바꾼다. 저장 칸이 필요하면 migration은 대표 허락 뒤. 운영센터에서 설정별 회원 수를 본다.
 - 시작 조건: 도우미 창(#2380) 운영 켜짐. 시험 기간인 지금은 모두와 주고받는다.
-- 아직 안 정해진 것(대표): 막는 범위(전부/댓글만), 트리별 선택 여부 → §9.
+- 12-10 16:56에 정해진 것(막는 범위·트리별 선택 등)은 §9.
 
 ## 2. 지금 구현(#2246, PR #2389)과 AI 반응이 붙는 길
 
@@ -39,35 +41,33 @@ AI 반응을 만드는 모델은 러브트리 서버 안에 없다. AI 고객은
 AI 회원의 공감·댓글·담기 받기
   AI 회원의 반응                      [ 받음 ]      ← 1단계(지금 있음)
   ─ 받음일 때만 보임 ─
-  어떤 반응을 받을까요?                              ← 2단계(이 문서)
-   (●) 모두 받기      공감·댓글·담기
-   ( ) 댓글은 빼기    공감·담기만
-   ( ) 댓글만 받기    공감·담기는 빼기
-  [ 자세히 정하기 — AI 도우미와 이야기 ]             ← 3단계(#2380 운영 켜짐일 때만)
+  AI 반응의 범위                      [모두 받기] [댓글은 빼기]   ← 2단계(이번 구현)
+  (한 줄 설명: 이미 받은 AI 댓글은 지우지 않고 숨겨요)
+  [ 자세히 정하기 — AI 도우미와 이야기 ]             ← 3단계(#2380 운영 켜짐일 때만, 아직 없음)
 ```
 
 - 1단계 스위치가 꺼지면 2단계 줄은 접힌다(값은 보관, 다시 켜면 마지막 선택으로 돌아온다).
-- 2단계는 고르는 즉시 저장한다(한 번 누름). 저장 결과 줄은 `aria-live`로 읽는다. 선택 칩 규격(보이는 높이 36·누름 44)과 기존 `--lt-*` 토큰만 쓴다. 새 `!important`·인라인 style은 없다.
-- 선택지를 '숫자'가 아니라 종류로 둔 이유: 서버가 지킬 수 있는 것은 어떤 종류의 반응이 들어오느냐다. 말투·길이·빈도는 서버가 셀 수 없는 안내라 도우미 대화(3단계)에서 정한다. '숫자는 사람 것만, 말은 AI도'(댓글만)와 '조용히 공감만'(댓글은 빼기)이 서로 다른 실제 취향이다.
-- 문구는 ko 사전 키 + en 한 벌로 넣는다(#790). 서버 오류는 코드(`ai_reactions_off`, 새 `ai_reactions_scope`)로 화면이 문구를 고른다.
+- 2단계는 고르는 즉시 저장한다(한 번 누름). 저장 결과는 기존 알림 줄(notify)과 오류 줄(`role=alert`)로 알린다. 선택 칩 규격(보이는 높이 36·누름 44)과 기존 `--lt-*` 토큰만 쓴다. 새 `!important`·인라인 style은 없다.
+- 선택지는 '숫자'가 아니라 종류다. 서버가 지킬 수 있는 것은 어떤 종류의 반응이 들어오느냐다. 말투·길이·빈도는 서버가 셀 수 없는 안내라 도우미 대화(3단계)에서 정한다. 대표 결정으로 선택지는 '모두 받기 / 댓글은 빼기(공감·담기만)' 두 개다.
+- 문구는 ko 사전 키(`settings.aiScope*`) + en 한 벌이다(#790). 서버 오류 코드는 `ai_reactions_off`(지금 그대로)와 새 `ai_reactions_scope`다.
 
 ## 4. 서버가 지키는 방식
 
-`assertAiReactionsAllowed(owner, actor, kind)`에 반응 종류 `heart|favorite|comment`(틈 1을 포함하면 `save`)를 더한다.
+반응 종류는 `reaction`(공감) · `favorite`(담기) · `comment`(댓글·답글) · `save`(트리 담기)다. 거절·집계는 `server/ai-reaction-settings.js` 한 곳이 맡고 트리·순간·담기 서비스가 설정 읽기 한 벌을 나눠 쓴다.
 
 | 주인 설정 | 새 반응 | 이미 받은 AI 반응 |
 | --- | --- | --- |
-| 안 받음 | 전부 403 `ai_reactions_off`(지금 그대로) | 전부 숨김(지금 그대로) |
+| 안 받음 | 공감·담기·댓글 전부 403 `ai_reactions_off` | 전부 숨김(1단계 그대로) |
 | 모두 받기 | 막지 않음 | 보임 |
-| 댓글은 빼기 | 댓글·답글 403 `ai_reactions_scope` | AI 댓글 숨김, 공감·담기는 보임 |
-| 댓글만 받기 | 공감·담기 403 `ai_reactions_scope` | AI 공감·담기를 숫자에서 뺌, 댓글은 보임 |
+| 댓글은 빼기 | 댓글·답글 403 `ai_reactions_scope` | AI 댓글만 숨김, 공감·담기는 보임 |
 
-- 숨기되 지우지 않는다. 설정을 되돌리면 그대로 돌아온다(1단계와 같은 규칙).
-- 사람 반응은 어떤 설정이어도 그대로다. 보내는 쪽 검사는 지금처럼 `ai_customer` 역할만 본다.
-- `getAiReactionPref`는 boolean 대신 `{receiveAi, scope}`를 돌려준다. `hideAi`는 종류별 세 칸(`hearts`·`favorites`·`comments`)으로 나눈다. `stats` SQL은 이미 세 부분 질문이라 칸별로 조건만 나누면 된다.
-- API: `GET`은 `{receiveAi, scope}`. `PUT`은 `{receiveAi?, scope?}`이고 둘 중 하나는 있어야 한다. 모르는 값은 400 `ai_reaction_pref_invalid`. 옛 화면이 `{receiveAi}`만 보내도 그대로 동작한다.
-- 운영센터 집계: 받음/안 받음에 더해 범위별 회원 수(모두·댓글은 빼기·댓글만). 행이 없는 회원은 '모두 받기'로 센다.
-- 캐시: 만료(약 60초)를 더해 프로세스가 둘 이상이어도 틀린 값이 오래 남지 않게 한다(틈 2).
+- 숨기되 지우지 않는다. 설정을 되돌리면 그대로 돌아온다(1단계와 같은 규칙). 사람 반응은 어떤 설정이어도 그대로다. 보내는 쪽 검사는 `ai_customer` 역할만 본다.
+- **트리 담기(`save`)**: AI 고객이 트리를 담는 것 자체는 거절하지 않는다(담는 일은 AI 고객 자기 서재의 일이다). 주인이 **안 받음**이면 주인 트리의 담긴 횟수(`save_count`)를 올리지 않는다. 받음·댓글은 빼기에서는 센다(담기는 받는 종류). 사람의 담기는 늘 센다. 한계: 담긴 횟수는 합친 숫자라 이미 올라간 AI 몫을 나중에 뺄 수 없다 — 새로 올리지 않는 쪽으로만 지킨다.
+- 저장소의 `hideAi`는 true(옛 호출, 전부) 또는 `{reactions, favorites, comments}`다. `stats`·댓글 목록·순간 통계·내 소식 줄 SQL이 종류별로 거른다.
+- API: `GET`은 `{receiveAi, scope}`. `PUT`은 `{receiveAi?, scope?}`이고 둘 중 하나는 있어야 한다. 모르는 값은 400 `ai_reaction_pref_invalid`. 옛 화면의 `{receiveAi}`만도 그대로 된다(범위는 남는다).
+- 운영센터 집계: `{on, off, noComments}` — 받는 회원 중 댓글은 빼기를 고른 수를 한 줄에 더한다. 행이 없는 회원은 받음·모두 받기다.
+- 캐시: 설정 읽기에 만료 5분을 두었고, 이 서버에서 저장하면 그 회원 것을 바로 비운다. 서버가 둘 이상이면 다른 서버는 최대 5분 뒤 새 값을 본다.
+- migration 적용 전에도 동작한다: `scope` 칸이 없으면(`42703`) 받음/안 받음은 그대로, 범위는 모두 받기로 보고, 범위 저장만 503 `ai_reaction_scope_unavailable`이다.
 
 ## 5. 저장 위치 판단: prefs 키로 되는가, 새 표가 필요한가
 
@@ -83,14 +83,14 @@ AI 회원의 공감·댓글·담기 받기
   4. 나라(#2440)도 목록에서 쓰려고 표 칸(`owner_country_code`)을 따로 두었고 migration이 필요했다. 이번 값은 처음부터 목록·내 소식 필터에 쓰인다.
 - 대표가 migration을 허락하지 않을 때의 대안으로 남긴다. 그때는 새 반응 거절만 문서의 값을 읽어 켜고, 이미 받은 것 숨김은 범위 설정에는 적용하지 않는다.
 
-### B. 기존 표 `lovetree_ai_reaction_prefs`에 칸 하나 추가 — 권장
+### B. 기존 표 `lovetree_ai_reaction_prefs`에 칸 하나 추가 — 채택(대표 승인 12-10)
 
-`scope text NOT NULL DEFAULT 'all' CHECK (scope IN ('all','no_comments','comments_only'))`. 새 표가 아니고 기존 읽기·쓰기·삭제 길(`community-postgres.js:322-333`, `account-postgres.js:20`)을 그대로 쓴다.
+`scope text NOT NULL DEFAULT 'all' CHECK (scope IN ('all','no_comments'))`. 새 표가 아니고 기존 읽기·쓰기·삭제 길(`community-postgres.js:322-333`, `account-postgres.js:20`)을 그대로 쓴다.
 
 - 기존 행은 `all`로 채워지고 행이 없는 회원은 앱층이 `all`로 본다 → 기본값 받음과 같다.
 - `DEFAULT` 상수 칸 추가라 짧게 끝나고 되돌릴 수 있다(`DROP COLUMN`). 표가 작다.
 - 코드가 새 칸을 읽기 전에 migration이 먼저 들어가야 한다. 구현 PR은 칸이 없으면(`42703`) `all`로 물러나는 방어를 둔다(`server/db/postgres.js:113`의 `42P01` 방어와 같은 방식).
-- 초안: `server/db/migrations/ai-reaction-scope-261210.sql`, 되돌리기 `server/db/rollbacks/ai-reaction-scope-261210-rollback.sql`, `schema.sql` 동기화. 이 PR은 새 칸을 쓰는 코드를 넣지 않는다(칸만 있어도 지금 코드는 영향이 없다).
+- 파일: `server/db/migrations/ai-reaction-scope-261210.sql`, 되돌리기 `server/db/rollbacks/ai-reaction-scope-261210-rollback.sql`, `schema.sql` 동기화. 이 migration이 있는 PR은 레인이 병합하지 않고, 운영 DB 적용은 CTO가 백업 뒤에 한다.
 
 ## 6. 도우미 대화(#2380)와 잇는 방법
 
@@ -105,17 +105,22 @@ AI 회원의 공감·댓글·담기 받기
 - 새 회원·기존 회원 모두 `받음` + `all`(모두 받기). 12-08 결정 그대로다.
 - 설정 한 번 눌러 안 받음. 가입 직후 한 번 묻는 자리는 #2246 후속(실제 서비스 시작 때)이며 이번에 만들지 않는다.
 
-## 8. 시험과 확인 계획(구현 PR)
+## 8. 시험과 확인
 
-- 서버: `tests/ai-reactions-2246.test.mjs`에 범위별 거절·숨김·되돌림·옛 PUT 호환을 더한다(새 시험 파일을 만들지 않는다). `tests/migrations-postgres.test.mjs`의 '마이그레이션 재실행' 시험이 새 migration을 자동으로 같이 돈다.
-- 화면: `tests/v41-account-settings.test.mjs`에 스위치 끔→2단계 접힘, 고르기→저장 호출, 문구에 `undefined`·`null` 없음, 누름 영역 44 이상을 수치로 더한다.
-- 캡처(눈으로 확인): 1440 밤·390 밤·390 정원, 설정 화면의 AI 반응 칸을 `lovetree-sc`의 `sc-<번호>`에 올린다. 병합 전에 보고한다.
+- 서버: `tests/ai-reactions-2246.test.mjs`(범위별 거절·종류별 숨김·되돌림·설정 길·캐시 만료와 저장 시 비우기·AI 고객 트리 담기 `save_count`), `tests/my-news-service.test.mjs`(소식 줄·안 읽은 수의 종류별 숨김). PostgreSQL 쪽은 `tests/ai-reactions-postgres.test.mjs`(범위 칸·CHECK·집계·SQL 종류별 숨김) — CI의 PostgreSQL 잡이 돌린다. 이 migration은 `tests/migrations-postgres.test.mjs`의 '마이그레이션 재실행'이 자동으로 같이 돈다.
+- 화면: `tests/v41-ai-reactions-setting-2246.test.mjs`(`LT_AI_REACTIONS_2246_REQUIRE=1`)에 범위 칩의 보임·접힘·저장·새로고침 유지·크기(116×44)·글자(13px)·칸 밖 나감 없음·`undefined` 없음을 수치로 더했다.
+- 캡처(눈으로 확인): 설정 1440 밤·390 밤·390 정원과 1440 밤 안 받음을 `lovetree-sc`의 `sc-2500`에 올린다.
 
-## 9. 대표 결정이 필요한 것
+## 9. 대표 결정(2026-12-10 16:56, #2249 댓글)
 
-1. **저장 위치**: B(`scope` 칸 하나, migration 허락) 권장. 허락하지 않으면 A로 가되 §5의 한계를 받아들인다.
-2. **2단계 선택지**: '모두 / 댓글은 빼기 / 댓글만' 세 개로 할지, 두 개('모두 / 댓글은 빼기')로 줄일지.
-3. **트리별 선택**: 지금은 계정 하나에 한 값이다(권장). 트리마다 따로 고르면 키가 `(회원, 트리)`가 되어 migration이 한 번 더 든다.
-4. **'담기'에 트리 담기(`save_count`)를 넣을지**(§2 틈 1). 넣으면 안 받음일 때 AI 고객의 담기도 막힌다.
-5. **'받지 않음' 범위의 숨김 규칙**: 범위로 줄일 때도 이미 받은 AI 반응을 숨길지(§4 표의 안, 권장).
-6. 3단계의 `detail` 칸은 도우미 모드가 정해진 뒤 별도 migration으로 올린다.
+1. **저장 위치**: `scope` 칸 추가 — migration 승인.
+2. **선택지**: 두 개 — 모두 받기 / 댓글은 빼기(공감·담기만).
+3. **트리별 선택**: 하지 않는다. 계정 하나에 한 값.
+4. **담기**: AI 고객의 트리 담기(`save_count`)도 '안 받음'에 포함해 막는다 → §4(담기는 허용, 횟수는 올리지 않음).
+5. **줄이면 숨김**: 범위를 줄이면 이미 받은 해당 종류는 숨긴다(지우지 않음).
+6. 3단계의 `detail` 칸은 도우미 모드가 정해진 뒤 별도 migration으로 올린다(이번에 넣지 않는다).
+
+## 10. 이번 구현에서 바꾼 곳(#2500)
+
+- 서버: `server/ai-reaction-settings.js`(새 — 설정 읽기·만료·저장·거절 판정), `community-service.js`·`moment-community-service.js`·`share-service.js`·`visit-tree-save.js`·`my-news-service.js`·`admin-customers.js`·`index.js`(공유 읽기 한 벌 연결, `__ltMomentAiCacheClear` 전역 지움), `db/community-postgres.js`·`db/moment-community-postgres.js`·`db/my-news-postgres.js`, 메모리 저장소 `testing/memory-community-repo.js`.
+- 화면: `public/v41/index.html`(범위 줄), `shell/settings.mjs`, `community-api.mjs`, `i18n/ko.mjs`·`en.mjs`, 운영센터 `src/admin.js`(범위 수 한 줄). 새 CSS·`!important`·인라인 style 없음(기존 `.settings-row`·`.settings-choice` 선택 칩 그대로).

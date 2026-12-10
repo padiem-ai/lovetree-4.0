@@ -1,4 +1,5 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { normalizeHideAi } from '../ai-reaction-settings.js';
 import { pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
@@ -16,12 +17,13 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
   if(!momentIds.length)return new Map();
   const aiTester = `'${ROLE_TESTER}'`;
   const aiCustomer = `'${ROLE_AI_CUSTOMER}'`;
-  // #2246: hideAi면 ai_customer 몫을 hearts/comments에서 빼고 aiHearts도 0으로 한다.
-  const heartsExpr = hideAi
+  // #2246·#2249: 주인이 막은 종류만 ai_customer 몫을 뺀다 — 공감을 막으면 hearts·aiHearts, 댓글을 막으면 comments.
+  const hide = normalizeHideAi(hideAi);
+  const heartsExpr = hide.reactions
     ? `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer})::int`
     : `count(*) FILTER (WHERE r.role IS DISTINCT FROM ${aiTester})::int`;
-  const aiHeartsExpr = hideAi ? `0` : `count(*) FILTER (WHERE r.role = ${aiCustomer})::int`;
-  const commentsCond = hideAi
+  const aiHeartsExpr = hide.reactions ? `0` : `count(*) FILTER (WHERE r.role = ${aiCustomer})::int`;
+  const commentsCond = hide.comments
     ? `AND r.role IS DISTINCT FROM ${aiTester} AND r.role IS DISTINCT FROM ${aiCustomer}`
     : `AND r.role IS DISTINCT FROM ${aiTester}`;
   const {rows}=await pool.query(
@@ -75,8 +77,8 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
   async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false}){
    // #1846 2단계: 일반 댓글(최신순) + 고른 부모들의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다(부모 없는 답글은 내보내지 않는다). 시험 계정(tester) 거름은 부모·답글 모두 같다.
-   // #2246: hideAi면 ai_customer 댓글도 뺀다.
-   const aiOk = hideAi ? ` AND r.role IS DISTINCT FROM '${ROLE_AI_CUSTOMER}'` : '';
+   // #2246·#2249: 댓글을 막은 주인이면 ai_customer 댓글도 뺀다.
+   const aiOk = normalizeHideAi(hideAi).comments ? ` AND r.role IS DISTINCT FROM '${ROLE_AI_CUSTOMER}'` : '';
    const {rows:parents}=await pool.query(
     `SELECT c.*, r.role AS author_role
        FROM lovetree_community_comments c

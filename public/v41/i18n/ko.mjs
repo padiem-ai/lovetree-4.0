@@ -140,6 +140,14 @@ export default {
   'country.tw': '대만',
   'settings.countrySaved': '나라를 저장했어요. 내 나라 둘러보기에 반영돼요.',
   'settings.countryFailed': '나라를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+  // #2249: AI 회원 반응 받는 범위.
+  'settings.aiScope': 'AI 반응의 범위',
+  'settings.aiScopeAll': '모두 받기',
+  'settings.aiScopeNoComments': '댓글은 빼기',
+  'settings.aiScopeDesc': '‘모두 받기’는 공감·댓글·담기를 받아요. ‘댓글은 빼기’는 공감·담기만 받고 AI 댓글은 받지 않아요. 이미 받은 AI 댓글은 지우지 않고 숨겨요.',
+  'settings.aiScopeSavedAll': 'AI 회원의 공감·댓글·담기를 모두 받기로 했어요.',
+  'settings.aiScopeSavedNoComments': 'AI 회원의 댓글은 받지 않고 공감·담기만 받기로 했어요.',
+  'settings.aiScopeFailed': '받는 범위를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.',
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',

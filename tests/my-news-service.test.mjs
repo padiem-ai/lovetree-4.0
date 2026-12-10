@@ -175,6 +175,24 @@ test('AI 명예회원이 남긴 소식은 aiCount로 구분된다',async()=>{
  assert.equal(commentLine.aiCount,1);
 });
 
+test('받는 범위(#2249): 댓글은 빼기면 AI 댓글 소식 줄만 숨고 공감 줄은 남으며, 안 받음이면 AI 줄이 모두 숨고, 되돌리면 돌아온다',async()=>{
+ const {handle,tree}=await setup({roles:{ai:'ai_customer'}});
+ const own=tree.moments[0].id;
+ await call(handle,'PUT',momentPath(own,'/reaction'),{account:'ai'});
+ await call(handle,'POST',momentPath(own,'/comments'),{account:'ai',key:'ai-key-0002',body:{body:'명예회원 댓글'}});
+ const kinds=async()=>(await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines.map(line=>line.kind).sort();
+ const setPref=body=>call(handle,'PUT','/api/community/me/ai-reactions',{account:'alice',body});
+ const unread=async()=>(await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount;
+ assert.equal(await unread(),2,'목록을 열기 전 안 읽은 줄(공감·댓글)');
+ assert.equal((await setPref({scope:'no_comments'})).status,200);
+ assert.equal(await unread(),1,'안 읽은 수도 같은 기준이다 — AI 댓글 줄이 빠진다');
+ assert.deepEqual(await kinds(),['heart'],'AI 댓글 줄만 숨는다');
+ assert.equal((await setPref({receiveAi:false})).status,200);
+ assert.deepEqual(await kinds(),[],'안 받음이면 AI 줄이 모두 숨는다');
+ assert.equal((await setPref({receiveAi:true,scope:'all'})).status,200);
+ assert.deepEqual(await kinds(),['comment','heart'],'지우지 않았으니 돌아온다');
+});
+
 test('내 소식 경로는 로그인이 필요하고, 다른 메서드·나머지 커뮤니티 경로는 기존 길로 간다',async()=>{
  const {handle,tree}=await setup();
  const own=tree.moments[0].id;

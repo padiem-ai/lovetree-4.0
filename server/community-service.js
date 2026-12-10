@@ -15,10 +15,11 @@ import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,assertCanWrite,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
-import {ROLE_TESTER,ROLE_UNKNOWN,ROLE_AI_CUSTOMER,isAiTesterRole,aiTesterFor} from './admin-roles.js';
+import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
+import {createAiReactionGuard,createAiReactionSettingsReader,isAiReactionScope} from './ai-reaction-settings.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
 import {groupableAutoTags, cleanAutoTags} from '../public/v41/video-auto-tags.mjs';
@@ -123,7 +124,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -226,29 +227,13 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
  // 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
 const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
-// #2246: 받는 쪽(공유 주인)이 안 받음이고 보내는 쪽이 AI 고객이면 거절한다. 화면 숨김이 아니라 서버에서 막는다.
-async function assertAiReactionsAllowed(ownerSubjectId,actorSubjectId){
- if(!ownerSubjectId||ownerSubjectId===actorSubjectId)return;
- if(!admin)return;
- let role=null;
- try{role=await admin.roleFor({productId,subjectId:actorSubjectId});}catch{return;}
- if(role!==ROLE_AI_CUSTOMER)return;
- if(typeof communityRepo.getAiReactionPref!=='function')return;
- const receive=await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId});
- if(receive===false)throw new ApiError(403,'ai_reactions_off','이 회원은 AI 반응을 받지 않아요');
-}
-// #2246: prefs를 한 번만 묻는다(설정을 바꾼 뒤에는 캐시를 비운다).
-const hideAiCache=new Map();
-async function hideAiFor(ownerSubjectId){
- if(!ownerSubjectId||typeof communityRepo.getAiReactionPref!=='function')return false;
- if(hideAiCache.has(ownerSubjectId))return hideAiCache.get(ownerSubjectId);
- const pending=(async()=>await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false)();
- hideAiCache.set(ownerSubjectId,pending);
- const value=await pending;
- hideAiCache.set(ownerSubjectId,value);
- return value;
-}
-function clearHideAiCache(){hideAiCache.clear();}
+// #2246·#2249: 받는 쪽(공유 주인)이 막은 종류를 AI 고객이 남기려 하면 서버가 거절한다(화면 숨김이 아니다).
+// 설정은 서비스들이 나눠 쓰는 한 벌(만료·저장 시 비우기 포함)로 읽는다.
+const aiSettingsReader=aiReactionSettings||createAiReactionSettingsReader({communityRepo,productId,now});
+const aiGuard=createAiReactionGuard({reader:aiSettingsReader,roleFor:async subjectId=>admin?await admin.roleFor({productId,subjectId}):null});
+const assertAiReactionsAllowed=(ownerSubjectId,actorSubjectId,kind)=>aiGuard.assert(ownerSubjectId,actorSubjectId,kind);
+// 이미 받은 AI 반응 중 숨길 종류(지우지 않는다) — 저장소 hideAi 인자로 내려간다.
+const hideAiFor=ownerSubjectId=>aiGuard.hideFor(ownerSubjectId);
 const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
  async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
@@ -820,7 +805,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
    async favorite(subjectId,shareId,enabled){
     const share=await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
-    if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId);}
+    if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId,'favorite');}
     let counted=null;
     if(enabled){
      counted=await countsForRanking(subjectId);
@@ -837,14 +822,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return {...projectPublicStats(stats),voted,weeklyFavorites,counted};
   },
   async favorites(subjectId){return communityRepo.listFavorites({productId,subjectId});},
-  // #2246: AI 반응 받기 설정(본인 것만). 행이 없으면 기본 받음이다.
-  async aiReactionPref(subjectId){return typeof communityRepo.getAiReactionPref==='function'?await communityRepo.getAiReactionPref({productId,subjectId}):true;},
-  async setAiReactionPref(subjectId,receiveAi){const value=typeof communityRepo.setAiReactionPref==='function'?await communityRepo.setAiReactionPref({productId,subjectId,receiveAi}):receiveAi;clearHideAiCache();try{globalThis.__ltMomentAiCacheClear?.();}catch{}return value;},
+  // #2246·#2249: AI 반응 받기 설정(본인 것만). 행이 없으면 기본(받음·모두 받기)이다.
+  async aiReactionSettings(subjectId){return aiSettingsReader.get(subjectId);},
+  // 바뀐 칸만 보낸다. 저장하면 그 회원의 설정 캐시를 바로 비운다.
+  async setAiReactionSettings(subjectId,patch){return aiSettingsReader.save(subjectId,patch);},
   async react(subjectId,shareId,enabled,kind='heart'){
    const share=await activeShare(shareId,subjectId,'reaction_blocked');
    if(!isReactionKind(kind))throw new ApiError(400,'reaction_kind_invalid','지원하지 않는 반응이에요.');
    await rate(subjectId,'reaction',40);
-   if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId);}
+   if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId,'reaction');}
    await communityRepo.setReaction({productId,shareId,subjectId,kind,enabled});
    // #824 결정 7: 담기·공감 응답 모양을 같게 — 화면이 카드를 다시 그릴 때 이번 주 표 수가 사라지지 않게 한다.
    const hideAi=await hideAiFor(share.subjectId);
@@ -877,7 +863,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   },
   async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
-   await assertAiReactionsAllowed(share.subjectId,subjectId);
+   await assertAiReactionsAllowed(share.subjectId,subjectId,'comment');
    await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
@@ -1314,9 +1300,16 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    const body=jsonBody(request);return {status:200,body:await service.setViewerHide(who.subjectId,viewerHide[1],itemId,{title:typeof body?.title==='string'?body.title:'',at:Number(body?.at)}),headers:NO_STORE};
   }
   if(path==='/api/community/me/favorites'&&method==='GET'){const who=await principal(request);return {status:200,body:{shareIds:await service.favorites(who.subjectId)},headers:NO_STORE};}
-  // #2246: AI 회원 반응 받기 설정(로그인 전용, 본인 것만). 기본값은 받음이다.
-  if(path==='/api/community/me/ai-reactions'&&method==='GET'){const who=await principal(request);const receiveAi=typeof service.aiReactionPref==='function'?await service.aiReactionPref(who.subjectId):true;return {status:200,body:{receiveAi},headers:NO_STORE};}
-  if(path==='/api/community/me/ai-reactions'&&(method==='PUT'||method==='POST')){const who=await principal(request),body=jsonBody(request);if(typeof body?.receiveAi!=='boolean')throw new ApiError(400,'ai_reaction_pref_invalid','받기 여부를 확인해 주세요.');const receiveAi=typeof service.setAiReactionPref==='function'?await service.setAiReactionPref(who.subjectId,body.receiveAi):body.receiveAi;return {status:200,body:{receiveAi},headers:NO_STORE};}
+  // #2246·#2249: AI 회원 반응 받기 설정(로그인 전용, 본인 것만). 기본값은 받음·모두 받기다.
+  // PUT은 {receiveAi?, scope?} — 바뀐 칸만 보내면 되고 둘 중 하나는 있어야 한다(옛 화면의 {receiveAi}만도 그대로 된다).
+  if(path==='/api/community/me/ai-reactions'&&method==='GET'){const who=await principal(request);const settings=await service.aiReactionSettings(who.subjectId);return {status:200,body:{receiveAi:settings.receiveAi,scope:settings.scope},headers:NO_STORE};}
+  if(path==='/api/community/me/ai-reactions'&&(method==='PUT'||method==='POST')){
+   const who=await principal(request),body=jsonBody(request);
+   const hasReceive=body&&Object.hasOwn(body,'receiveAi'),hasScope=body&&Object.hasOwn(body,'scope');
+   if((!hasReceive&&!hasScope)||(hasReceive&&typeof body.receiveAi!=='boolean')||(hasScope&&!isAiReactionScope(body.scope)))throw new ApiError(400,'ai_reaction_pref_invalid','받기 설정을 확인해 주세요.');
+   const settings=await service.setAiReactionSettings(who.subjectId,{...(hasReceive?{receiveAi:body.receiveAi}:{}),...(hasScope?{scope:body.scope}:{})});
+   return {status:200,body:{receiveAi:settings.receiveAi,scope:settings.scope},headers:NO_STORE};
+  }
   // #2351 2단계: 순간 자체 신고(로그인 필수). 순간 댓글 신고 경로는 순간 핸들러가 먼저 맡는다.
   const momentReport=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/report$/);
   if(momentReport&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{report:await service.reportMoment(who.subjectId,momentReport[1],momentReport[2],body.reason,clientKey(request))},headers:NO_STORE};}
