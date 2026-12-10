@@ -18,7 +18,7 @@ export const TEST_OWNERS = {
   "tests/v41-a11y-shell-names.test.mjs": ["common"],
   "tests/v41-a11y-views.test.mjs": ["common"],
   "tests/v41-account-menu-2078.test.mjs": ["shell", "explore/settings"],
-  "tests/v41-account-settings.test.mjs": ["explore/settings"],
+  "tests/v41-account-settings.test.mjs": ["explore/settings", "board"],
   "tests/v41-auth-skin.test.mjs": ["shell"],
   "tests/v41-board-card-contrast.test.mjs": ["board"],
   "tests/v41-board-frame-height-2328.test.mjs": ["board"],
