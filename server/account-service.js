@@ -1,3 +1,4 @@
+import { isUnlimited } from './member-tier.js';
 import { logServerError } from './error-log.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { ApiError } from './errors.js';
@@ -45,7 +46,7 @@ export const DELETE_PENDING_RETENTION_DAYS = 30;
 export const REJOIN_REPEAT_THRESHOLD = 3;
 
 // emailHashSecret: 재가입 막기 이메일 해시(HMAC)의 서버 비밀값(#2351 3단계 대표 결정 12-10 — LOVETREE_PROXY_SECRET 재사용).
-export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '', tierFor = null }) {
+export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '', tierFor = null, unlimited = null }) {
   if (!repo || typeof repo.deleteAll !== 'function' || typeof repo.isDeleted !== 'function') throw new Error('account repo가 필요합니다.');
 
   function principalOf(verified) {
@@ -134,7 +135,7 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       const expected = confirmation(principal);
       const role = admin ? await admin.roleFor(principal) : null;
       const pending = await readPending(principal);
-      // #2542: 등급 배지용 값 — 기존 판정 함수(entitlementFor)로 읽는다. 등급 행을 못 읽으면 무료로 본다(배지가 거짓말하지 않게).
+      // #2542·#2528: 등급 배지용 값 — 회원 등급 판정(member-tier)으로 읽는다(베타·AI 고객·시험 계정은 max, 관리자 역할은 admin). 등급 행을 못 읽으면 무료로 본다(배지가 거짓말하지 않게).
       let tier = 'free';
       try {
         const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
@@ -147,6 +148,8 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
         aiCustomer: role === 'ai_customer',
         admin: role === 'admin',
         tier,
+        // #2528: 화면은 이 값만 따른다(관리자·AI 고객·베타 표시 회원은 한도를 보이지 않고 막지 않는다).
+        unlimited: unlimited ? await unlimited.isUnlimited(principal.subjectId).catch(() => false) : isUnlimited({ role }),
         deleted: await repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }),
         ...(pending ? { pendingDeletion: true, pendingRequestedAt: pending.requestedAt } : {})
       };

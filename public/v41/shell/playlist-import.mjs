@@ -16,6 +16,7 @@ import { formatDisplayDate } from '../book-usability.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
 import { latestMomentId } from '../domain.mjs';
 import { openDialog } from '../dialog-host.mjs';
+import { isUnlimitedMember } from '../unlimited-state.mjs';
 
 export const PLAYLIST_PANEL_ID = 'playlist-import-panel';
 
@@ -72,7 +73,9 @@ export function createPlaylistImport(deps = {}) {
   const fetchImpl = deps.fetchImpl || ((...args) => globalThis.fetch(...args));
   const fetchPreview = deps.fetchPreview || fetchPlaylistPreview;
   const pause = deps.pause || (() => new Promise((resolve) => setTimeout(resolve, 0)));
-  const maxPick = deps.maxPick ?? PLAYLIST_IMPORT_MAX;
+  // #2528: 서버가 무제한이라고 알린 회원은 한 번에 담는 수에 상한이 없다. 열 때마다 서버 값을 다시 읽는다.
+  const pickMaxNow = () => deps.maxPick ?? (isUnlimitedMember() ? Number.POSITIVE_INFINITY : PLAYLIST_IMPORT_MAX);
+  let maxPick = pickMaxNow();
   // view: start(주소 넣기) → preview(미리보기·고르기) → saving(담는 중) → done(마침)
   const state = { view: 'start', result: null, reading: false, existing: new Map(), picked: new Set(), target: '', outcome: null };
   let opener = null;
@@ -435,6 +438,7 @@ export function createPlaylistImport(deps = {}) {
 
   async function open() {
     if (!ensureWritable()) return false;
+    maxPick = pickMaxNow();
     await ensureStyle();
     if (!dialog.open) {
       opener = doc.activeElement || null;

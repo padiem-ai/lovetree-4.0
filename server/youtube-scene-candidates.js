@@ -86,7 +86,8 @@ export function createSceneCandidatesHandler({
   now = () => Date.now(),
   ttlMs = SCENE_CACHE_TTL_MS,
   memberDailyLimit = SCENE_MEMBER_DAILY_LIMIT,
-  featureDailyUnitCap = SCENE_FEATURE_DAILY_UNIT_CAP
+  featureDailyUnitCap = SCENE_FEATURE_DAILY_UNIT_CAP,
+  unlimited = null
 } = {}) {
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : SCENE_CACHE_TTL_MS;
   const memberCap = Number.isFinite(memberDailyLimit) && memberDailyLimit > 0 ? Math.floor(memberDailyLimit) : SCENE_MEMBER_DAILY_LIMIT;
@@ -130,10 +131,15 @@ export function createSceneCandidatesHandler({
     rollDay(pacificDayKeyOf(now()));
     if (!client || featureUsed >= featureCap) return null;
     try { if (client.quota?.()?.blocked) return null; } catch { return null; }
-    const memberKey = `${quotaDay}\0${subjectId}`;
-    const memberUsed = memberCounts.get(memberKey) || 0;
-    if (memberUsed >= memberCap) return null;
-    memberCounts.set(memberKey, memberUsed + 1);
+    // #2528: 관리자·AI 고객·베타 표시 회원은 하루 횟수를 세지도 막지도 않는다. 기능 전체 단위 상한(featureCap)과
+    // 호출부 쿼터는 공급처 보호라 모두에게 그대로 걸린다.
+    const open = unlimited ? await unlimited.isUnlimited(subjectId).catch(() => false) : false;
+    if (!open) {
+      const memberKey = `${quotaDay}\0${subjectId}`;
+      const memberUsed = memberCounts.get(memberKey) || 0;
+      if (memberUsed >= memberCap) return null;
+      memberCounts.set(memberKey, memberUsed + 1);
+    }
     const before = unitsNow();
     let video = null;
     try {

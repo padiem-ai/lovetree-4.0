@@ -1,5 +1,6 @@
 import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
+import { setUnlimited } from './unlimited-state.mjs';
 // #1924: 서버(30초)·프록시(35초)보다 늦게 끊는다. 미디어는 70초.
 export const DEFAULT_REQUEST_TIMEOUT_MS = 40_000;
 export const DEFAULT_LONG_REQUEST_TIMEOUT_MS = 70_000;
@@ -145,6 +146,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         aiCustomer: payload?.aiCustomer === true,
         admin: payload?.admin === true,
         tier: typeof payload?.tier === 'string' ? payload.tier : null,
+        // #2528: 서버가 정한 무제한 여부. 화면은 이 값만 따른다(unlimited-state.mjs).
+        unlimited: payload?.unlimited === true,
         deleted: payload?.deleted === true,
         // #1977: 탈퇴 기록은 있지만 공통 로그인 연결이 남아 이어서 끝낼 탈퇴인지(설정 창이 '이어서 하기'를 보인다).
         pendingUnlink: payload?.pendingUnlink === true,
@@ -192,7 +195,7 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
       method: 'PATCH', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(delta)
     }, { requiresRevision: true, keepalive: options?.keepalive === true }),
     logout: () => call('/auth/logout', { method: 'POST', headers: { accept: 'application/json' } }),
-    account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }),
+    account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }).then((answer) => { setUnlimited(answer?.ok === true && answer.unlimited === true); return answer; }),
     // #2001: 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는다(작업공간을 읽지 않는다). 시간 제한은 부르는 쪽이 정한다.
     subject: async (requestTimeout = SUBJECT_TIMEOUT_MS) => {
       // 미리 보낸 요청의 답이 있으면 그것을 쓴다. 401 만 로그인 갱신 길을 거치는 보통 요청으로 한 번 더 묻는다(접근 쿠키가 만료됐어도 갱신하면 살아난다).

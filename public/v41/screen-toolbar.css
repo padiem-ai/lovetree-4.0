@@ -136,6 +136,12 @@ html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch>button{
 }
 html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch{flex:0 0 auto;width:auto;flex-wrap:nowrap}
 html[data-v41-screen=network] .lt-screen-toolbar .view-switch{box-sizing:border-box;display:flex;flex:0 0 200px;width:200px;min-width:200px}
+/* ⋯ 메뉴(세로 줄)에서는 flex-basis 200px가 높이 200px가 되어 묶음이 큰 원으로 보인다 — 메뉴 안에서는 줄 너비로 일반 묶음 모양을 쓴다. */
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch{flex:0 0 auto;width:100%;min-width:0}
+/* 메뉴 안 세 칸은 각자 글자 폭에 맞는 칸을 갖는다 — 칸을 나눠 쓰면 선택 테두리(1px)가 글자보다 작아 '길' 같은 글자가 밖으로 나간다.
+   높이는 도구 줄과 같은 36px로 두고, 누름 영역은 확장(::before)으로 44px를 쓴다. */
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch .pill{flex:0 0 auto;width:auto;min-width:0;padding:0 12px;white-space:nowrap;position:relative}
+html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch>button::before{content:'';position:absolute;left:0;right:0;top:-4px;bottom:-4px;pointer-events:auto}
 html[data-v41-screen=network] .lt-screen-toolbar .view-switch .pill{flex:1 1 0;min-width:0;padding:0 5px;text-align:center}
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>button.headbtn{height:36px;min-height:36px}
 html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #fitBtn{height:36px;min-height:36px}
@@ -212,6 +218,7 @@ html[data-v41-screen=network] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolb
 html[data-v41-screen=network] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .view-switch .pill[aria-pressed=true]{
   background:transparent;color:var(--lt-gold);border:1px solid var(--lt-gold);
 }
+
 
 html[data-v41-screen=network] body .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn){background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-pearl);box-shadow:none}
 

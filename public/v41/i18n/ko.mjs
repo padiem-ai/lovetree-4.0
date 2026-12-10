@@ -16,7 +16,6 @@ export default {
   'account.home': '첫 화면으로',
   'account.logout': '로그아웃',
   'account.tierFree': 'Free',
-  'account.tierBeta': 'Beta',
   'account.tierPlus': 'Plus',
   'account.tierPro': 'Pro',
   'account.tierMax': 'Max',

@@ -13,6 +13,7 @@ import {
   SCENE_MIN_DURATION_SECONDS
 } from '../server/youtube-scene-candidates.js';
 import { createRateLimiter } from '../server/rate-limit.js';
+import { createUnlimitedResolver } from '../server/member-tier.js';
 import { ApiError } from '../server/errors.js';
 import { cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
@@ -429,4 +430,40 @@ test('담기 확인 창: 후보 조회가 실패하거나 비어도 창은 열�
     assert.equal(h.els.get('scout-scenes').hidden, true);
     assert.equal(h.els.get('scout-start').value, '1:35', '주소의 시작 초 채움은 그대로');
   }
+});
+
+const sceneIdOf = (n) => String(n).padStart(11, '0');
+// #2528: 하루 횟수(회원 20회)는 일반 회원에게만 걸린다. 기능 전체 단위 상한(공급처 보호)과 요청 속도 제한은 모두에게 그대로다.
+const standingOf = { rootA: ['admin', null], robotB: ['ai_customer', null], betaC: [null, 'beta'] };
+const standingResolver = () => createUnlimitedResolver({
+  admin: { roleFor: async ({ subjectId }) => standingOf[subjectId]?.[0] ?? null },
+  tierRepo: { tierFor: async ({ subjectId }) => (standingOf[subjectId]?.[1] ? { tier: standingOf[subjectId][1], expiresAt: null } : null) },
+  productId: 'lovetree'
+});
+
+test('#2528 장면 후보: 일반 회원은 하루 횟수에서 챕터만 막히고 관리자·AI 고객·옛 beta 행(Max로 읽음) 회원은 같은 지점을 지나간다', async () => {
+  for (const [who, passes] of [['member1', false], ['rootA', true], ['robotB', true], ['betaC', true]]) {
+    const client = fakeDataClient();
+    const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn, unlimited: standingResolver(), memberDailyLimit: 3 });
+    const chapterCounts = [];
+    for (let i = 0; i < 5; i += 1) chapterCounts.push((await handler(sceneRequest(sceneIdOf(300 + i), who))).body.chapters.length);
+    assert.deepEqual(chapterCounts, passes ? [3, 3, 3, 3, 3] : [3, 3, 3, 0, 0], who);
+    assert.equal(client.calls.videos, passes ? 5 : 3, who + ': 막힌 요청은 호출부를 부르지 않는다');
+  }
+  const noResolver = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: fakeDataClient(), fanScenes: fakeFans().fn, memberDailyLimit: 1 });
+  assert.equal((await noResolver(sceneRequest(sceneIdOf(310), 'rootA'))).body.chapters.length, 3);
+  assert.deepEqual((await noResolver(sceneRequest(sceneIdOf(311), 'rootA'))).body.chapters, [], '판정 도구가 없으면 모두 일반 회원처럼 센다');
+});
+
+test('#2528 장면 후보: 기능 전체 단위 상한과 요청 속도 제한은 세 그룹에도 그대로 걸린다', async () => {
+  const client = fakeDataClient({ unitsPerVideo: 1500 });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn, unlimited: standingResolver() });
+  assert.equal((await handler(sceneRequest(sceneIdOf(320), 'rootA'))).body.chapters.length, 3);
+  assert.equal((await handler(sceneRequest(sceneIdOf(321), 'robotB'))).body.chapters.length, 3);
+  assert.deepEqual((await handler(sceneRequest(sceneIdOf(322), 'betaC'))).body.chapters, [], '3000단위를 넘으면 무제한 회원도 챕터를 못 읽는다');
+  assert.equal(client.calls.videos, 2, '호출부를 더 부르지 않는다');
+  const fixed = Date.parse('2026-12-09T00:00:00Z');
+  const fast = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: fakeDataClient(), fanScenes: fakeFans().fn, unlimited: standingResolver(), limiter: createRateLimiter({ now: () => fixed }), now: () => fixed });
+  for (let i = 0; i < 10; i += 1) assert.equal((await fast(sceneRequest('abcdefghijk', 'rootA'))).status, 200);
+  assert.equal((await fast(sceneRequest('abcdefghijk', 'rootA'))).status, 429, '속도 제한은 관리자에게도 걸린다');
 });

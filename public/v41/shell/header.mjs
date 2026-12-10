@@ -377,7 +377,7 @@ function renderAccount(){
 // #2542: 계정 메뉴 이름은 ko·en 사전 키로만 그린다(묶음 이름 없이 구분선만). 등급 배지는 서버가 준 tier·admin만 쓴다.
 function tierBadgeText(){
  if(accountAdmin)return t('account.tierAdmin');
- const key={free:'account.tierFree',beta:'account.tierBeta',plus:'account.tierPlus',pro:'account.tierPro',max:'account.tierMax'}[accountTier];
+ const key={free:'account.tierFree',plus:'account.tierPlus',pro:'account.tierPro',max:'account.tierMax'}[accountTier];
  return key?t(key):'';
 }
 function paintAccountMenuLabels(){
