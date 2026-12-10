@@ -5,7 +5,7 @@ import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {isVisitMode} from './visit-mode.mjs';
-import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs} from './domain.mjs';
+import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,editTreeBlurbs,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs} from './domain.mjs';
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
 function sessionDraftStorage(){try{return globalThis.sessionStorage||null;}catch{return null;}}
 function sessionCacheStorage(){try{return globalThis.localStorage||null;}catch{return null;}}
@@ -251,6 +251,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    else {if(!tree)throw Error('트리를 선택해 주세요.');let next;
     if(action==='add'){next=addMoment(tree,input,momentId);momentId=next.moments.at(-1).id;}
     else if(action==='editTree')next=editTree(tree,input);
+    // #2501: 소개글 세 자리(트리 소개·책 첫 장 글·공유 한 줄)만 바꾼다 — 이름·표지는 건드리지 않는다.
+    else if(action==='editTreeBlurbs')next=editTreeBlurbs(tree,input);
     else if(action==='edit')next=editMoment(tree,momentId,input);
     else if(action==='cacheMediaMetadata'){next=cacheMomentMediaMetadata(tree,momentId,input.url,input.mediaMetadata);if(next===tree)return {treeId,momentId,changed:false};}
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
@@ -268,7 +270,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1001 (a): 호출부가 metaHint를 주면 그 길로(한마디 저장={moment:true}) — 화면을 다시 띄우지 않아 답이 살아있는 문서에 도착한다.
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
-   const modelOnly=metaHint??(action==='editTree'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
+   const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
    onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
  }
  function hasMoment(treeId,momentId){

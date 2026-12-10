@@ -54,6 +54,8 @@ export function createWritingRuntime(ctx){
     shellPanels:{get:()=>shellPanels,set:value=>{shellPanels=value;}},
     openEditor:{value:openEditor},
     shellTagManager:{get:()=>shellTagManager,set:value=>{shellTagManager=value;}},
+    // #2501: 도우미가 태그를 한 번에 저장할 때 같은 저장 길(saveMoments)을 쓴다.
+    shellTags:{get:()=>shellTags},
     shellQuick:{get:()=>shellQuick,set:value=>{shellQuick=value;}},
     bookmarkEmptyEntry:{get:()=>bookmarkEmptyEntry},
     shellIntake:{get:()=>shellIntake,set:value=>{shellIntake=value;}},

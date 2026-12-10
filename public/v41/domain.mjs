@@ -572,6 +572,35 @@ export function createTree(input, clock = new Date().toISOString()) {
   // #212: 자동 접미사(", 나의 순간들")는 더 붙이지 않는다. 표시 단계 규칙은 tree-name.mjs.
   return { id: newId(), subject, title: subject, openView: normalizeTreeOpenView(input.openView), coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [moment] };
 }
+// #2501: 소개글 세 자리 — 트리 소개(300자)·책 첫 장 글(600자)·공유 한 줄(80자). 트리 문서의 선택 칸이라 없으면 키 자체를 두지 않는다(옛 트리 모양 그대로, migration 없음).
+// 글자 수는 코드 포인트로 센다(AI 창구와 같은 셈법). 공유 한 줄은 줄바꿈 없이 한 줄이다.
+export const TREE_BLURB_LIMITS = Object.freeze({ intro: 300, bookOpening: 600, shareLine: 80 });
+export function normalizeTreeBlurb(key, value) {
+  const max = TREE_BLURB_LIMITS[key];
+  if (!max) throw new Error('지원하지 않는 소개글이에요.');
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string') throw new Error('소개글이 올바르지 않아요.');
+  let text = value.replace(/\r\n?/g, '\n').trim();
+  if (key === 'shareLine') text = text.replace(/\s*\n\s*/g, ' ');
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text)) throw new Error('소개글에 쓸 수 없는 글자가 있어요.');
+  if (Array.from(text).length > max) throw new Error(`글은 ${max}자까지 쓸 수 있어요.`);
+  return text;
+}
+// 넘긴 칸만 바꾼다(없는 칸은 그대로). 빈 글을 넘기면 그 칸을 지운다. 바뀐 것이 없으면 같은 트리를 돌려준다.
+export function editTreeBlurbs(tree, input, clock = new Date().toISOString()) {
+  const next = { ...tree };
+  let changed = false;
+  for (const key of Object.keys(TREE_BLURB_LIMITS)) {
+    if (input?.[key] === undefined) continue;
+    const text = normalizeTreeBlurb(key, input[key]);
+    if ((tree[key] || '') === text) continue;
+    changed = true;
+    if (text) next[key] = text; else delete next[key];
+  }
+  if (!changed) return tree;
+  next.updatedAt = clock;
+  return next;
+}
 export function editTree(tree, input, clock = new Date().toISOString()) {
   const title = requireText(input.title, '트리 이름', 100);
   const subject = requireText(input.subject, '좋아하는 대상', 60);
@@ -1112,6 +1141,10 @@ export function validateState(value) {
     if (coverMode) out.coverMode = coverMode;
     const coverScene = normalizeCoverScene(tree.coverScene);
     if (coverScene) out.coverScene = coverScene;
+    for (const key of Object.keys(TREE_BLURB_LIMITS)) {
+      const blurb = normalizeTreeBlurb(key, tree[key]);
+      if (blurb) out[key] = blurb;
+    }
     if (tree.paths !== undefined) out.paths = normalizePaths(tree.paths, new Set(moments.map(moment => moment.id)));
     const provenance = tree.visitSource;
     if (provenance && typeof provenance === 'object' && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {

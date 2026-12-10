@@ -294,6 +294,9 @@ function flowNavigation(){
   const ownRecords=owned&&getSource()==='server';
   const hasMoments=ownRecords&&(getModel()?.trees||[]).some(t=>t.moments?.length>0);
   document.body.classList.toggle('home-existing',home&&hasMoments);
+  // #2501: 도우미 단추는 내 서버 기록을 보는 회원에게만 보인다(방문·예시·로그아웃에는 없다).
+  const assistToggle=$('assist-toggle');
+  if(assistToggle)assistToggle.hidden=!(ownRecords&&!publicReading);
   $('write-menu').hidden=!parts.write||publicReading||(home&&!ownRecords);$('share-menu').hidden=!parts.share||getSource()!=='server'||!window.LT41;
   // 261117 대표 결정: 좁은 화면에서는 '+ 순간 추가'를 '+'로 줄여 위 메뉴(테마 단추 포함)가 넘치지 않게 한다 —
   // 이름은 aria-label이 지킨다. 저장 안 됨('저장 안 됨')은 짧아 그대로다.

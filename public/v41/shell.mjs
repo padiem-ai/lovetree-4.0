@@ -8,6 +8,7 @@ import {createNavigationMenu} from "./shell/navigation-menu.mjs";
 import {createSessionState} from "./shell/session-state.mjs";
 import {createNotices} from "./notices.mjs";
 import {createWritingRuntime} from "./shell/writing-runtime.mjs";
+import {createAssistRuntime} from "./shell/assist-runtime.mjs";
 import {createNavigationRuntime} from "./shell/navigation-runtime.mjs";
 import {createFrameSheet} from "./shell/frame-sheet.mjs";
 import {createWorkspaceRuntime} from "./shell/workspace-runtime.mjs";
@@ -38,6 +39,7 @@ const modules=[
   createSessionState(ctx),
   createNotices(ctx),
   createWritingRuntime(ctx),
+  createAssistRuntime(ctx),
   createNavigationRuntime(ctx),
   createFrameSheet(ctx),
   createWorkspaceRuntime(ctx),

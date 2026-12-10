@@ -1,0 +1,211 @@
+// #2501: 도우미 판(PC 오른쪽 약 400px · 휴대폰 아래 반/전체)과 작은 대화창 — 같은 대화 기록·같은 엔진을 쓰는 두 겉모습.
+// 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
+export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.('(max-width:780px)').matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
+  const views = { panel: null, mini: null };
+  let size = 'half'; // 휴대폰 판: half | full
+  let opener = null;
+  let miniAnchor = null;
+  let miniFeatures = null;
+  let miniExpand = null;
+  let lastCount = 0;
+
+  const h = (tag, attrs = {}, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key === 'class') node.className = value; else if (key === 'text') node.textContent = value; else node.setAttribute(key, value === true ? '' : String(value));
+    }
+    for (const kid of kids) if (kid) node.append(kid);
+    return node;
+  };
+
+  function build(kind) {
+    const id = kind === 'panel' ? 'assist-panel' : 'assist-mini';
+    const titleId = id + '-title';
+    const root = h(kind === 'panel' ? 'aside' : 'div', { id, class: 'lt-assist lt-assist-' + kind, 'aria-labelledby': titleId, hidden: true });
+    if (kind === 'mini') root.setAttribute('role', 'dialog');
+    const title = h('h2', { id: titleId, tabindex: '-1' }, h('span', { 'aria-hidden': 'true', class: 'lt-assist-mark', text: '✦' }), h('span', { text: ' ' + t(kind === 'panel' ? 'assist.title' : 'assist.mini.title') }));
+    const head = h('header', { class: 'lt-assist-head' }, title);
+    if (kind === 'mini') head.append(h('button', { type: 'button', class: 'lt-assist-expand', text: t('assist.mini.expand') }));
+    else head.append(h('button', { type: 'button', class: 'lt-assist-size', 'aria-pressed': 'false', 'aria-label': t('assist.size.full'), text: '⤢' }));
+    head.append(h('button', { type: 'button', class: 'lt-assist-close', 'aria-label': t(kind === 'panel' ? 'assist.close' : 'assist.mini.close'), text: '×' }));
+    const log = h('div', { class: 'lt-assist-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('assist.log'), tabindex: '0' });
+    const suggest = h('div', { class: 'lt-assist-suggest', role: 'group', 'aria-label': t('assist.suggest.group') });
+    root.append(head, h('p', { class: 'lt-assist-privacy', text: t('assist.privacy') }), log, suggest);
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (kind === 'panel') closePanel(); else closeMini();
+    });
+    root.querySelector('.lt-assist-close').addEventListener('click', () => (kind === 'panel' ? closePanel() : closeMini()));
+    if (kind === 'mini') root.querySelector('.lt-assist-expand').addEventListener('click', () => expandMini());
+    else root.querySelector('.lt-assist-size').addEventListener('click', () => { size = size === 'full' ? 'half' : 'full'; applyMode(); });
+    suggest.addEventListener('click', (event) => {
+      const button = event.target.closest?.('button[data-feature]');
+      if (button && !button.disabled) void engine.run(button.dataset.feature);
+    });
+    log.addEventListener('click', (event) => {
+      if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
+    });
+    (kind === 'panel' ? stage : (miniAnchor?.closest?.('dialog[open]') || document.body)).append(root);
+    return { root, log, suggest, title, kind };
+  }
+
+  function ensure(kind) {
+    if (!views[kind]) views[kind] = build(kind);
+    if (kind === 'mini') {
+      const host = miniAnchor?.closest?.('dialog[open]') || document.body;
+      if (views.mini.root.parentElement !== host) host.append(views.mini.root);
+    }
+    return views[kind];
+  }
+
+  function messageNode(message) {
+    const role = message.role === 'user' ? 'user' : 'assistant';
+    const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
+    if (message.kind === 'pending') {
+      box.append(h('p', { role: 'status', text: t('assist.pending') }), h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
+      box.setAttribute('aria-busy', 'true');
+    } else if (message.kind === 'card' && message.surface) {
+      engine.ensureSurface(message);
+      const card = a2ui.element(message.surface.id);
+      if (card) box.append(card);
+    } else {
+      box.append(h('p', { text: message.text || '' }));
+    }
+    return box;
+  }
+
+  function greeting() {
+    const ctx = getContext();
+    const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
+    return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
+  }
+
+  function renderView(view, { features = null } = {}) {
+    const messages = store.list();
+    const nodes = [greeting(), ...messages.map(messageNode)];
+    view.log.replaceChildren(...nodes);
+    if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
+    const busy = engine.isRunning();
+    const entries = engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
+    const buttons = entries.map(({ feature, availability }) => {
+      const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': feature.id, text: feature.label() });
+      if (busy || !availability.ok) button.disabled = true;
+      if (!availability.ok && availability.reason) button.title = availability.reason;
+      return button;
+    });
+    const reasons = entries.filter((entry) => !entry.availability.ok).map((entry) => entry.availability.reason);
+    view.suggest.replaceChildren(...[
+      h('p', { class: 'lt-assist-suggest-title', text: t('assist.suggest.title') }),
+      h('div', { class: 'lt-assist-suggest-list' }, ...buttons),
+      reasons.length ? h('p', { class: 'lt-assist-reason', text: [...new Set(reasons)].join(' ') }) : null
+    ].filter(Boolean));
+  }
+
+  function render() {
+    if (views.panel && !views.panel.root.hidden) renderView(views.panel);
+    if (views.mini && !views.mini.root.hidden) renderView(views.mini, { features: miniFeatures });
+    lastCount = store.list().length;
+  }
+
+  function applyMode() {
+    const view = views.panel;
+    if (!view || view.root.hidden) return;
+    const mode = isPhone() ? size : 'side';
+    document.body.setAttribute('data-lt-assist', mode);
+    view.root.dataset.mode = mode;
+    const button = view.root.querySelector('.lt-assist-size');
+    button.setAttribute('aria-pressed', String(mode === 'full'));
+    button.setAttribute('aria-label', t(mode === 'full' ? 'assist.size.half' : 'assist.size.full'));
+    view.root.setAttribute('aria-modal', 'false');
+  }
+
+  function setToggle(open) {
+    toggleButton?.setAttribute('aria-expanded', String(open));
+  }
+
+  function openPanel({ from = null } = {}) {
+    closeMini({ restoreFocus: false });
+    const view = ensure('panel');
+    opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
+    view.root.hidden = false;
+    document.body.classList.add('lt-assist-open');
+    applyMode();
+    renderView(view);
+    setToggle(true);
+    view.title.focus({ preventScroll: true });
+  }
+
+  function closePanel({ restoreFocus = true } = {}) {
+    const view = views.panel;
+    if (!view || view.root.hidden) return;
+    view.root.hidden = true;
+    document.body.classList.remove('lt-assist-open');
+    document.body.removeAttribute('data-lt-assist');
+    setToggle(false);
+    const target = opener?.isConnected && opener.getClientRects().length ? opener : toggleButton;
+    opener = null;
+    if (restoreFocus) target?.focus({ preventScroll: true });
+  }
+
+  function togglePanel(from) { if (views.panel && !views.panel.root.hidden) closePanel(); else openPanel({ from }); }
+
+  // 단추 오른쪽에 자리가 있으면 그 옆에, 없으면(오른쪽 끝 단추) 단추 아래에 오른쪽 끝을 맞춰 단추 줄을 가리지 않게 연다.
+  function placeMini(view, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const width = Math.min(360, globalThis.innerWidth - 16);
+    const height = Math.min(440, globalThis.innerHeight - 16);
+    const beside = globalThis.innerWidth - rect.right - 12 >= width;
+    const left = beside ? rect.right + 12 : rect.right - width;
+    const below = rect.bottom + 8 + height <= globalThis.innerHeight - 8;
+    const top = beside ? rect.top : below ? rect.bottom + 8 : rect.top - 8 - height;
+    view.root.style.setProperty('--lt-assist-mini-left', Math.round(Math.max(8, Math.min(left, globalThis.innerWidth - width - 8))) + 'px');
+    view.root.style.setProperty('--lt-assist-mini-top', Math.round(Math.max(8, Math.min(top, globalThis.innerHeight - height - 8))) + 'px');
+  }
+
+  /** anchor 단추 옆에 작은 대화창을 연다. features: 이 자리에서 보일 제안(없으면 전부). */
+  function openMini({ anchor, features = null, onExpand = null } = {}) {
+    if (!anchor) return;
+    closePanel({ restoreFocus: false });
+    miniAnchor = anchor;
+    miniFeatures = features;
+    miniExpand = onExpand;
+    const view = ensure('mini');
+    view.root.hidden = false;
+    placeMini(view, anchor);
+    anchor.setAttribute('aria-expanded', 'true');
+    renderView(view, { features });
+    (view.suggest.querySelector('button:not(:disabled)') || view.title).focus({ preventScroll: true });
+  }
+
+  function closeMini({ restoreFocus = true } = {}) {
+    const view = views.mini;
+    if (!view || view.root.hidden) return;
+    view.root.hidden = true;
+    miniAnchor?.setAttribute('aria-expanded', 'false');
+    const anchor = miniAnchor;
+    miniAnchor = null;
+    if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
+  }
+
+  /** '크게 보기': 같은 대화 그대로 도우미 판으로 이어 간다. 모달 창 안의 자리라면 그 창을 먼저 닫게 한다. */
+  function expandMini() {
+    const anchor = miniAnchor;
+    closeMini({ restoreFocus: false });
+    try { miniExpand?.(anchor); } catch { /* 무시 */ }
+    openPanel({ from: anchor });
+  }
+
+  store.subscribe(render);
+  engine.onChange(render);
+  globalThis.matchMedia?.('(max-width:780px)').addEventListener?.('change', applyMode);
+
+  return {
+    openPanel, closePanel, togglePanel, openMini, closeMini, expandMini, render,
+    isPanelOpen: () => !!views.panel && !views.panel.root.hidden,
+    isMiniOpen: () => !!views.mini && !views.mini.root.hidden,
+    elements: () => ({ panel: views.panel?.root || null, mini: views.mini?.root || null })
+  };
+}
