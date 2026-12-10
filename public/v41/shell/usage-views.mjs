@@ -16,6 +16,11 @@ export function metricForScreenFile(file) {
   return FILE_METRICS[file] || null;
 }
 
+// 로그인 판정은 셸 표식(document.body.dataset.member)을 그대로 쓴다.
+function isLoggedIn() {
+  return globalThis.document?.body?.dataset?.member === 'in';
+}
+
 let queue = [];
 let timer = null;
 const lastSentAt = new Map(); // metric -> 마지막으로 큐에 넣은 시각(ms)
@@ -28,6 +33,7 @@ function schedule() {
 
 export function recordView(metric, nowMs = Date.now()) {
   if (!VIEW_METRICS.has(metric)) return false;
+  if (!isLoggedIn()) return false;
   const last = lastSentAt.get(metric) || 0;
   if (nowMs - last < 1000) return false;
   lastSentAt.set(metric, nowMs);
@@ -40,6 +46,7 @@ export function recordView(metric, nowMs = Date.now()) {
 export async function flushUsageViews() {
   if (timer) { clearTimeout(timer); timer = null; }
   if (!queue.length) return 0;
+  if (!isLoggedIn()) { queue = []; return 0; }
   const items = queue;
   queue = [];
   const views = {};

@@ -356,6 +356,8 @@ test('#2407 화면 열기 세기: 파일 이름 매핑과 묶음 보내기, 1초
 
   const sent = [];
   const savedFetch = globalThis.fetch;
+  const savedDocument = globalThis.document;
+  globalThis.document = { body: { dataset: { member: 'in' } } };
   globalThis.fetch = async (url, init) => { sent.push({ url, init }); return { ok: true, status: 200 }; };
   try {
     const t0 = 1_000_000;
@@ -375,5 +377,37 @@ test('#2407 화면 열기 세기: 파일 이름 매핑과 묶음 보내기, 1초
   } finally {
     globalThis.fetch = savedFetch;
     await flushUsageViews();
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
+  }
+});
+
+test('#2407 화면 열기 세기: 로그인하지 않았으면 보내지 않고 로그인하면 보낸다', async () => {
+  const sent = [];
+  const savedFetch = globalThis.fetch;
+  const savedDocument = globalThis.document;
+  const body = { dataset: { member: 'out' } };
+  globalThis.document = { body };
+  globalThis.fetch = async (url, init) => { sent.push({ url, init }); return { ok: true, status: 200 }; };
+  try {
+    const t0 = 2_000_000;
+    assert.equal(recordView('view_tree', t0), false, '로그아웃 방문자의 열기는 세지 않는다');
+    assert.equal(await flushUsageViews(), 0);
+    assert.equal(sent.length, 0, '로그아웃이면 요청을 보내지 않는다');
+    body.dataset.member = 'in';
+    assert.equal(recordView('view_tree', t0 + 5000), true, '로그인하면 센다');
+    assert.equal(await flushUsageViews(), 1);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, '/api/usage/views');
+    assert.deepEqual(JSON.parse(sent[0].init.body), { views: { view_tree: 1 } });
+    assert.equal(recordView('view_board', t0 + 10000), true);
+    body.dataset.member = 'out';
+    assert.equal(await flushUsageViews(), 0, '보내기 전에 로그아웃이면 보내지 않는다');
+    assert.equal(sent.length, 1);
+  } finally {
+    globalThis.fetch = savedFetch;
+    await flushUsageViews();
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
   }
 });

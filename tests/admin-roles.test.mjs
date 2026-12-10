@@ -573,6 +573,8 @@ test('#2407 2단계 HTTP: 보기 전용 관리자 키 days=7 200·일반 회원 
   assert.equal(anonymous.status, 401, '세션이 없으면 읽지 못한다');
   const adminPost = await handle({ method: 'POST', path: '/api/admin/usage', ...as('sess_admin'), body: '{}' });
   assert.equal(adminPost.status, 405, '사용량은 GET만 연다');
+  const anonymousViews = await handle({ method: 'POST', path: '/api/usage/views', body: JSON.stringify({ views: { view_tree: 5 } }) });
+  assert.equal(anonymousViews.status, 401, '세션 없으면 화면 열기를 세지 않는다');
   const text = JSON.stringify(byKey.body);
   assert.ok(!text.includes('@') && !text.includes(ADMIN_SUBJECT), '개인정보가 응답에 실렸다');
 
