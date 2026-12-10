@@ -357,6 +357,7 @@ export function createWritingRuntime(ctx){
       rememberDiscover:(treeId,discover)=>ctx.rememberDiscover?.(treeId,discover),
       notify:(text,options)=>(0,ctx.notify)(text,options),
       panel:id=>(0,ctx.panel)(id),
+      escapePressedRecently:(since)=>(0,ctx.shellDialogs.escapePressedRecently)(since),
       openSettingsData:intent=>(0,ctx.openAccountData)(intent),
       show:(file,write)=>(0,ctx.show)(file,write),
       links:()=>(0,ctx.links)(),

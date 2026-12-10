@@ -1064,6 +1064,9 @@ html:not([data-lt-theme=garden]) #community-panel .community-empty{--lt-paper:va
 #community-panel #community-more{display:block;min-height:44px;margin:22px auto;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink)}
 #community-panel #community-more[hidden]{display:none}
 #community-preview{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;width:min(620px,calc(100vw - 40px));height:auto;min-height:0;max-height:min(80dvh,900px);padding:0;overflow:auto;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--lt-ink);box-shadow:0 20px 60px color-mix(in srgb,var(--lt-stage) 50%,transparent)}
+/* 밤 테마: 다른 창과 달리 이 창만 종이색이 밝게 남지 않도록 유리·무대 색을 따른다.
+   안쪽 규칙이 쓰는 종이 토큰을 이 창 안에서만 밤 토큰으로 바꿔 글자·테두리까지 함께 찾는다. */
+html:not([data-lt-theme=garden]) #community-preview{--lt-paper:var(--lt-stage-2);--lt-ink:var(--lt-pearl);--lt-line-paper:var(--lt-line);background:linear-gradient(var(--lt-glass-strong),var(--lt-glass-strong)),var(--lt-stage);color:var(--lt-pearl)}
 #community-preview:not([open]){display:none}
 #community-preview::backdrop{background:color-mix(in srgb,var(--lt-stage) 72%,transparent)}
 body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:none}

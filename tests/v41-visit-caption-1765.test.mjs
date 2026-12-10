@@ -1466,6 +1466,48 @@ test('#2347 방문 댓글은 공유 번호로 가고 쓴 뒤 칩 수가 바로 �
   }
 });
 
+// 댓글·반응 창은 밤 테마에서 다른 창과 같은 어두운 색이고, 정원에서는 종이색을 유지한다(수치로 잰다).
+test('#261210 댓글·반응 창 배경은 밤에 어둡고 정원에 밝다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const lumOf = (rgb) => {
+    const m = String(rgb).match(/[\d.]+/g) || [];
+    const [r, g, b] = m.slice(0, 3).map(Number);
+    const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [theme, dark] of [['night', true], ['garden', false]]) {
+      const h = await boot2347(browser, 390, 844, { theme, signedIn: true });
+      try {
+        await openVisit2347(h.page, h.base, 'book');
+        await h.page.click('#lt-visitor-social');
+        await h.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+        await h.page.waitForTimeout(600);
+        const measured = await h.page.evaluate(() => {
+          const preview = document.getElementById('community-preview');
+          const cs = getComputedStyle(preview);
+          const title = preview.querySelector('h3, .community-preview-kicker');
+          const tcs = title ? getComputedStyle(title) : cs;
+          return { bg: cs.backgroundColor, fg: tcs.color };
+        });
+        const bgLum = lumOf(measured.bg);
+        const fgLum = lumOf(measured.fg);
+        const contrast = (Math.max(bgLum, fgLum) + 0.05) / (Math.min(bgLum, fgLum) + 0.05);
+        if (dark) assert.ok(bgLum < 0.25, `밤 댓글·반응 창 배경이 어둡다 (휘도 ${bgLum.toFixed(3)}, ${measured.bg})`);
+        else assert.ok(bgLum > 0.7, `정원 댓글·반응 창 배경이 종이색 밝기다 (휘도 ${bgLum.toFixed(3)}, ${measured.bg})`);
+        assert.ok(contrast >= 4.5, `댓글·반응 창 글자 대비 4.5 이상 (${theme}, ${contrast.toFixed(2)})`);
+        console.log('#261210 preview theme', theme, 'PASSED', JSON.stringify({ ...measured, bgLum: Number(bgLum.toFixed(3)), contrast: Number(contrast.toFixed(2)) }));
+      } finally {
+        await h.ctx.close();
+        await new Promise(ok => h.server.close(ok));
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 // 내 트리 보드 상세의 댓글 칩도 그 순간의 댓글·답글 창을 연다(주인이 받은 댓글에 답하는 길).
 test('#2347 내 트리 보드 상세 댓글 칩으로 순간 댓글·답글 창이 열린다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
