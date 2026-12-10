@@ -161,6 +161,8 @@ const ALLOWED = new Map([
   ['/api/admin/stats', new Set(['GET'])],
   // #2407 1단계: 운영센터 사용량 읽기 — GET만 넘긴다.
   ['/api/admin/usage', new Set(['GET'])],
+  // #2407 2단계: 화면 열기 세기 — POST만 넘긴다(개인 단위 기록 없이 합계만).
+  ['/api/usage/views', new Set(['POST'])],
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],
@@ -176,7 +178,7 @@ const ALLOWED = new Map([
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 // #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
-const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match'];
+const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match', 'x-lovetree-usage-key'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after', 'x-accel-buffering'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.
