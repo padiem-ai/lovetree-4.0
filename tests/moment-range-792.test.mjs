@@ -267,19 +267,22 @@ test('#1316 장면 후보를 누르면 시작 칸과 재생 위치가 그 초로
     return { ok: true, async json() { return { fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: [{ startSeconds: 0, title: '도입' }, { startSeconds: 600, title: '후반' }] }; } };
   };
   const h = sceneHarness(fetchImpl);
-  assert.ok(h.controller, '컨트롤을 연결한다');
-  h.end.value = '2:40';
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(h.scenesHost.hidden, false, '후보 줄을 보인다');
-  const text = fakeText(h.scenesHost);
-  assert.ok(text.includes('다른 팬들이 담은 장면') && text.includes('영상 챕터'), text);
-  assert.deepEqual(h.buttons().map((button) => button.textContent), ['다른 팬 3명이 2:13부터 담았어요', '0:00 도입', '10:00 후반']);
-  h.buttons()[0].click();
-  assert.equal(h.start.value, '2:13', '시작 칸에 그 초를 넣는다');
-  assert.equal(h.end.value, '2:40', '끝은 사용자가 정한다');
-  assert.deepEqual(h.seeks, [133], '재생 위치를 그곳으로 옮긴다');
-  assert.ok(h.plays() >= 1, '바로 미리 본다');
-  h.controller.destroy();
+  try {
+    assert.ok(h.controller, '컨트롤을 연결한다');
+    h.end.value = '2:40';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(h.scenesHost.hidden, false, '후보 줄을 보인다');
+    const text = fakeText(h.scenesHost);
+    assert.ok(text.includes('다른 팬들이 담은 장면') && text.includes('영상 챕터'), text);
+    assert.deepEqual(h.buttons().map((button) => button.textContent), ['다른 팬 3명이 2:13부터 담았어요', '0:00 도입', '10:00 후반']);
+    h.buttons()[0].click();
+    assert.equal(h.start.value, '2:13', '시작 칸에 그 초를 넣는다');
+    assert.equal(h.end.value, '2:40', '끝은 사용자가 정한다');
+    assert.deepEqual(h.seeks, [133], '재생 위치를 그곳으로 옮긴다');
+    assert.ok(h.plays() >= 1, '바로 미리 본다');
+  } finally {
+    h.controller.destroy(); // 단정이 깨져도 250ms 타이머를 남기지 않는다
+  }
 });
 
 test('#1316 장면 후보 실패·빈 결과·경로 없음은 안내 없이 줄만 숨긴다', async () => {
@@ -289,11 +292,14 @@ test('#1316 장면 후보 실패·빈 결과·경로 없음은 안내 없이 줄
     ['경로 없음', { ok: false, status: 404, async json() { return {}; } }]
   ]) {
     const h = sceneHarness(async () => answer);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(h.scenesHost.hidden, true, name);
-    assert.equal(h.buttons().length, 0, name);
-    assert.equal(fakeText(h.scenesHost), '', name);
-    assert.equal(h.start.value, '', name + ': 담기 칸은 건드리지 않는다');
-    h.controller.destroy();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(h.scenesHost.hidden, true, name);
+      assert.equal(h.buttons().length, 0, name);
+      assert.equal(fakeText(h.scenesHost), '', name);
+      assert.equal(h.start.value, '', name + ': 담기 칸은 건드리지 않는다');
+    } finally {
+      h.controller.destroy();
+    }
   }
 });
