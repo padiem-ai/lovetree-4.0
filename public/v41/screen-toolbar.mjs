@@ -80,6 +80,7 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
     const current = source()?.tree;
     const value = String((screen === 'shelf' ? current?.title : titleFrom?.textContent || current?.title) || current?.subject || '\uD2B8\uB9AC').trim() || '\uD2B8\uB9AC';
     name.textContent = value;
+    name.title = value;
     if (!own) return;
     const initial = Array.from(value)[0] || '\uD2B8';
     thumb.replaceChildren(document.createTextNode(initial));
@@ -113,6 +114,7 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
   if (!own && titleFrom && typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       name.textContent = String(titleFrom.textContent || source()?.tree?.title || '').trim();
+      name.title = name.textContent;
     }).observe(titleFrom, {childList:true,characterData:true,subtree:true});
   }
   return refresh;
