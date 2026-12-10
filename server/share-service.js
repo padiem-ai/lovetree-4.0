@@ -21,6 +21,7 @@ import { hiddenMomentIds, hiddenMomentIdsForTrees, hiddenStatusForTrees } from '
 import { assertCanWrite } from './member-sanctions.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 import { hasPersonaSessionCookie } from './persona-key.js';
+import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
 
 const SHARE_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -436,7 +437,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           : null;
         // An entry that is not in the discovery listing keeps a one-tree shelf.
         const entry = summaries?.find(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId);
-        const introduced = summaries ? !!entry : Number(row.momentCount ?? 0) >= 3;
+        const introduced = summaries ? !!entry : Number(row.momentCount ?? 0) >= DISCOVER_MIN_MOMENTS;
         // 즐겨찾기와 공감은 공유 주소별 집계다. 방문자 개인 상태는 공개 방문 응답에 넣지 않는다.
         if (entry?.share.shareId === row.shareId && entry.stats) {
           const { favorites, hearts, comments, reactions } = entry.stats;

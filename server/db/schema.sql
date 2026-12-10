@@ -138,7 +138,7 @@ CREATE INDEX IF NOT EXISTS lovetree_shares_owner_idx
 -- 2026-11-30 새 트리는 나만 보기(#1813). 링크는 공유 행과 공개 행(lovetree_tree_visibility)이 함께 있을 때만 열린다.
 -- origin: 'owner'=주인이 만든 링크, 'auto'=2026-11-30 이전 자동 공개 행(새로 만들지 않는다. 남은 활성 행은 migrations/tree-private-default-261130.sql 이 주인 행으로 바꾸거나 거둔다).
 -- moment_count: 저장 성공 뒤 같은 훅에서 갱신되는 순간 수(직접 올린 사진만 있는 순간도 센다).
--- 둘러보기 조건은 moment_count>=3 이고, discoverable 열은 참조하지 않는다(되돌리기에 대비해 보존).
+-- 둘러보기 조건은 moment_count>=최소 순간 수(DISCOVER_MIN_MOMENTS)이고, discoverable 열은 참조하지 않는다(되돌리기에 대비해 보존).
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'owner';
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS moment_count integer NOT NULL DEFAULT 0;
 -- #2440: 주인 나라(둘러보기 지역 고르기 전용, 공개 응답에는 넣지 않는다). 기존 행은 NULL(미설정).
@@ -179,7 +179,7 @@ CREATE TABLE IF NOT EXISTS lovetree_tree_discover (
   PRIMARY KEY (product_id, subject_id, tree_id)
 );
 
--- 기존 공유 행의 순간 수를 저장 문서에서 채운다(둘러보기 조건 moment_count>=3).
+-- 기존 공유 행의 순간 수를 저장 문서에서 채운다(둘러보기 조건 moment_count>=최소 순간 수).
 UPDATE lovetree_shares s
 SET moment_count = c.cnt, updated_at = now()
 FROM (
@@ -967,7 +967,7 @@ END
 $$;
 CREATE INDEX IF NOT EXISTS lovetree_discover_share_pick_idx
   ON lovetree_shares (product_id, subject_id, tree_id, created_at DESC, share_id DESC)
-  WHERE status='active' AND moment_count>=3;
+  WHERE status='active' AND moment_count>=2;
 
 -- 주간 득표가 있는 공유의 정렬 키만 둔다. 이번 주에 0표인 공유는 최신순 색인에서 읽는다.
 CREATE TABLE IF NOT EXISTS lovetree_discover_week_rank (

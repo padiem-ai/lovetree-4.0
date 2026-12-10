@@ -317,7 +317,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(totalsCache&&at-totalsCache.at<60_000)return totalsCache.value;
    let value;
    if(typeof communityRepo.listDiscoverableSummaries==='function'){
-    // 목록을 고르는 같은 함수로 센다 — 공개·소개 켬·순간 3개 이상·숨김·비공개 제외와
+    // 목록을 고르는 같은 함수로 센다 — 공개·소개 켬·순간 최소 수 이상·숨김·비공개 제외와
     // 시험 계정·역할 모름 거름이 첫 화면 숫자에도 그대로 적용된다.
     const rows=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId:null,limit:240});
     const roleCache=new Map();

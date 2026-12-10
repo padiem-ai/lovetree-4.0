@@ -80,7 +80,7 @@ export function createSharePanel(deps) {
   function renderShareList(shares = shareRowsCache) {
     const host = $('share-list'), treeId = window.LT41?.tree.id;
     host.replaceChildren();
-    // #538: 둘러보기 소개는 서버가 자동으로 판단한다(공개 && 순간 3개 이상). 소유자 목록에는
+    // #538: 둘러보기 소개는 서버가 자동으로 판단한다(공개 && 순간 최소 수 이상). 소유자 목록에는
     // 주인이 만든 링크만 보여 주고, 예전 자동 공개 행(origin='auto')은 숨긴다(2026-11-30부터 새로 만들지 않는다) — 공개 상태는 위의 안내가 대신한다.
     const selected = shares.filter(item => item.treeId === treeId && item.origin !== 'auto');
     paintShareActive(selected);

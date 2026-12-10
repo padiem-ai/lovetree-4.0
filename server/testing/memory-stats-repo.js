@@ -10,6 +10,8 @@
  * 고객 글·역할을 읽어 센다(숫자를 손으로 넣지 않는다).
  */
 
+import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const subjectOf = (row) => String(row?.subjectId ?? '');
@@ -87,7 +89,7 @@ export function createMemoryStatsRepo({
       }
 
       // 공개 트리 = 활성 공유 행이 있고 비공개가 아닌 트리(중복 제거). 둘러보기 소개는 같은 조건에
-      // 순간 3개 이상 + 소개 켬(2026-11-16 대표 결정 — 기본 꺼짐) + 숨김 없음 — discovery SQL 과 같은 뜻.
+      // 순간 최소 수 이상 + 소개 켬(2026-11-16 대표 결정 — 기본 꺼짐) + 숨김 없음 — discovery SQL 과 같은 뜻.
       // #743: 펼침 내역의 제목 목록(최대 20)이 같은 근거를 쓰게 — 지도 값에 갈래 이름과 트리 제목을 함께 둔다.
       const publicTrees = new Map();
       const featuredTrees = new Map();
@@ -103,7 +105,7 @@ export function createMemoryStatsRepo({
         const discoverOn = discoverRepo ? await discoverRepo.isOn(productId, subjectOf(share), share.treeId) : true;
         // 숨김은 공유 행 하나가 아니라 트리 전체에 걸린다 — 같은 트리의 다른 행이 숨겨졌으면 그 트리도 빠진다(SQL 과 같은 규칙).
         const hidden = allShares.some((other) => other.treeId === share.treeId && subjectOf(other) === subjectOf(share) && hiddenShares.has(`${productId}\u0000${other.shareId}`));
-        if (Number(share.momentCount ?? 0) >= 3 && discoverOn && !hidden) {
+        if (Number(share.momentCount ?? 0) >= DISCOVER_MIN_MOMENTS && discoverOn && !hidden) {
           featuredTrees.set(key, { group: where(share), title: treeTitleOf(subjectOf(share), share.treeId) });
         }
       }

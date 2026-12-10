@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, auditPage, failuresOf } from './helpers/screen-audit.mjs';
 import { waitForShownScreen } from './helpers/visible-frame.mjs';
+import { scanText, neededRatio } from './helpers/contrast-scan.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { shareCopyFailure } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
@@ -2352,8 +2353,8 @@ test('#261210 트리 순간을 끝까지 넘기면 이야기 끝 화면이 나�
     const treeItems = [items[0], items[1]].map(item => ({ ...item, shareId: items[0].shareId }));
     const shots = process.env.LT_STORY_END_SHOT_DIR;
     if (shots) mkdirSync(shots, { recursive: true });
-    for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const { ctx, page, server } = await boot(browser, { width, height, theme: 'night' });
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night'], [390, 844, 'garden']]) {
+      const { ctx, page, server } = await boot(browser, { width, height, theme });
       try {
         await ctx.route('**/api/public/moments?*', route => {
           const query = new URL(route.request().url()).searchParams;
@@ -2384,7 +2385,47 @@ test('#261210 트리 순간을 끝까지 넘기면 이야기 끝 화면이 나�
         assert.equal(await stage.locator('iframe').count(), 0);
         const box = await returnButton.boundingBox();
         assert.ok(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= height);
-        if (shots) await page.screenshot({ path: join(shots, `${width}x${height}-night-tree-end.png`), animations: 'disabled' });
+        if (shots) await page.screenshot({ path: join(shots, `${width}x${height}-${theme}-tree-end.png`), animations: 'disabled' });
+        // 끝 화면 구성: 이름·본 순간 수·첫/마지막 순간 그림(실제로 그려짐)·단추 셋.
+        const end = panel.locator('.moments-owner-end');
+        assert.equal((await end.locator('.moments-end-title').textContent()).trim(), '시험 트리', `${width}-${theme} 트리 이름`);
+        assert.equal((await end.locator('.moments-end-count').textContent()).trim(), '본 순간 2개', `${width}-${theme} 본 순간 수`);
+        assert.deepEqual(await end.locator('.moments-end-caption').allTextContents(), ['첫 순간', '마지막 순간']);
+        await page.waitForFunction(() => { const imgs = [...document.querySelectorAll('.moments-owner-end .moments-end-img')]; return imgs.length === 2 && imgs.every(img => img.complete && img.naturalWidth > 0); }, null, { timeout: 10000 });
+        const treeLink = end.locator('a.moments-end-tree');
+        assert.equal((await treeLink.textContent()).trim(), '이 트리 담기');
+        assert.equal(await treeLink.getAttribute('href'), '#visit/' + treeItems[0].shareId, '남의 트리는 방문 화면(트리째 담기)으로 간다');
+        // 수치 판정: 겹침 0·카드 안·390 가로 넘침 0·누름 영역 44 이상.
+        const geometry = await page.evaluate(() => {
+          const card = document.querySelector('.moments-owner-end').getBoundingClientRect();
+          const parts = [...document.querySelectorAll('.moments-owner-end .moments-end-art, .moments-end-caption, .moments-end-eyebrow, .moments-end-title, .moments-owner-end p, .moments-end-count, .moments-end-restart, .moments-owner-return, .moments-end-tree')]
+            .filter(node => node.getClientRects().length)
+            .map(node => { const r = node.getBoundingClientRect(); return { name: node.className || node.tagName, l: r.left, t: r.top, r: r.right, b: r.bottom, button: node.matches('button,a') }; });
+          const overlaps = [];
+          for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+            const w = Math.min(parts[i].r, parts[j].r) - Math.max(parts[i].l, parts[j].l), h = Math.min(parts[i].b, parts[j].b) - Math.max(parts[i].t, parts[j].t);
+            if (w > 1 && h > 1) overlaps.push(parts[i].name + ' × ' + parts[j].name);
+          }
+          const outside = parts.filter(p => p.l < card.left - 1 || p.r > card.right + 1 || p.t < card.top - 1 || p.b > card.bottom + 1).map(p => p.name);
+          return { overlaps, outside, small: parts.filter(p => p.button && (p.b - p.t < 44 || p.r - p.l < 44)).map(p => p.name), scrollOver: document.documentElement.scrollWidth - window.innerWidth, cardOver: document.querySelector('.moments-owner-end').scrollWidth - document.querySelector('.moments-owner-end').clientWidth, bottom: card.bottom };
+        });
+        assert.deepEqual(geometry.overlaps, [], `${width}-${theme} 겹침 0`);
+        assert.deepEqual(geometry.outside, [], `${width}-${theme} 모두 카드 안`);
+        assert.deepEqual(geometry.small, [], `${width}-${theme} 단추·링크 누름 영역 44 이상`);
+        assert.ok(geometry.scrollOver <= 0 && geometry.cardOver <= 0, `${width}-${theme} 가로 넘침 0`);
+        assert.ok(geometry.bottom <= height, `${width}-${theme} 카드가 화면 아래로 넘지 않음`);
+        const rows = await scanText(page, { selectors: ['.moments-owner-end', '.moments-owner-end *'] });
+        assert.ok(rows.length >= 8, `${width}-${theme} 끝 화면 글자를 읽었다(${rows.length})`);
+        const weak = rows.filter(row => row.ratio === null || row.ratio < neededRatio(row)).map(row => `${row.text} ${row.ratio}:1`);
+        assert.deepEqual(weak, [], `${width}-${theme} 글자 대비 4.5:1 이상`);
+        // 처음부터 다시: 첫 순간으로 돌아가 끝 화면이 사라지고, 다시 끝까지 넘기면 끝 화면이 다시 나온다.
+        await panel.getByRole('button', { name: '처음부터 다시' }).click();
+        await waitFor(treeItems[0].videoId);
+        assert.equal(await end.isVisible(), false, '다시 보기 중에는 끝 화면이 없다');
+        await page.keyboard.press('ArrowDown');
+        await waitFor(treeItems[1].videoId);
+        await page.keyboard.press('ArrowDown');
+        await returnButton.waitFor({ state: 'visible', timeout: 15000 });
         await returnButton.click();
         await waitFor(treeItems[0].videoId);
         await page.waitForFunction(() => !document.querySelector('.moments-scope-trigger')?.classList.contains('is-tree'), null, { timeout: 10000 });

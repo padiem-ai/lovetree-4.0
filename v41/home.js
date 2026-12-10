@@ -15,6 +15,7 @@ import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
 import {mountHomeFirstGuide} from './home-first-guide.js';
 import {mountFirstTreeGuide, ownFirstTreeGuideState} from './home-first-tree-guide.js';
+import {DISCOVER_MIN_MOMENTS} from '../public/v41/first-tree-guide.mjs';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
@@ -473,7 +474,7 @@ guideDialog.id='guidePanel';
 guideDialog.setAttribute('aria-label','어떻게 쓰나요');
 /* 단추는 오른쪽 아래로 모으고(justify-content:flex-end), 주 단추('첫 순간 추가')를 오른쪽 끝에 둔다 — 탭 순서도 보이는 순서와 같게 DOM 순서를 바꾼다. */
 /* #1942 30번: 닫기는 다른 창과 같은 44px 동그라미 ×(공통 .close 규칙), 주 단추 이름은 순간이 있으면 '순간 추가'. */
-guideDialog.innerHTML=`<button class="close" data-do="guide-close" aria-label="안내 닫기">×</button><div class="guide-body"><h2 tabindex="-1">어떻게 쓰나요</h2><ol class="guide-list"><li>좋아하는 영상 링크를 붙여 넣으면 순간이 바로 담겨요</li><li>순간들은 트리로 묶여요(그룹·주제별로 여러 개)</li><li>책·보드·지도로 내 기록을 다시 봐요</li><li>순간이 3개 이상이면 둘러보기에서 다른 팬도 볼 수 있어요(이름·아이디는 보이지 않아요)</li></ol><div class="detail-buttons"><button data-do="guide-community">둘러보기</button><button class="primary-cta" data-do="guide-new">${hasMoments?'순간 추가':'첫 순간 추가'}</button></div><div class="guide-policy"><a href="https://auth.padiem.net/privacy#lovetree" target="_blank" rel="noopener">개인정보 처리방침</a><a href="https://auth.padiem.net/terms" target="_blank" rel="noopener">이용약관</a></div></div></div>`;
+guideDialog.innerHTML=`<button class="close" data-do="guide-close" aria-label="안내 닫기">×</button><div class="guide-body"><h2 tabindex="-1">어떻게 쓰나요</h2><ol class="guide-list"><li>좋아하는 영상 링크를 붙여 넣으면 순간이 바로 담겨요</li><li>순간들은 트리로 묶여요(그룹·주제별로 여러 개)</li><li>책·보드·지도로 내 기록을 다시 봐요</li><li>순간이 ${DISCOVER_MIN_MOMENTS}개 이상이면 둘러보기에서 다른 팬도 볼 수 있어요(이름·아이디는 보이지 않아요)</li></ol><div class="detail-buttons"><button data-do="guide-community">둘러보기</button><button class="primary-cta" data-do="guide-new">${hasMoments?'순간 추가':'첫 순간 추가'}</button></div><div class="guide-policy"><a href="https://auth.padiem.net/privacy#lovetree" target="_blank" rel="noopener">개인정보 처리방침</a><a href="https://auth.padiem.net/terms" target="_blank" rel="noopener">이용약관</a></div></div></div>`;
 paintPolicyLinks(guideDialog,readTheme(localStorage));
 shadow.append(guideDialog);
 const guideStyle=document.createElement('style');
@@ -677,6 +678,18 @@ const totalCount=momentList?.entries?.length||0;
 const openMoments=()=>orbit?.index?.('all');
 const openTrees=()=>bridge.actions.navigate('trees');
 const openPublicTrees=()=>bridge.actions.navigate('trees','public');
+// #2372: 공개 트리 수는 처음 한 번만 읽으면 카드에서 공개를 고른 뒤에도 0에 머문다 — 공개 전환이 끝나면 다시 읽는다.
+function refreshPublicTreeCount(){(async()=>{try{
+ const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
+ if(!answer.ok)return;
+ const body=await answer.json();
+ const ids=new Set((Array.isArray(body?.shares)?body.shares:[]).filter(s=>s?.status==='active').map(s=>s.treeId).filter(Boolean));
+ const n=ids.size;
+ showCount('trees',[
+  {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
+  {name:`내 공개 트리`,count:n,label:`내 공개 트리 ${n}개, 서재 공개만 보기로 이동`,action:openPublicTrees}
+ ]);
+}catch{ /* 공개 트리 수를 못 받으면 둘째 줄은 빈 자리로 둔다. */ }})();}
 if(hasMoments){
  showCount('moments',[
   {name:`순간`,count:totalCount,label:`내 순간 ${totalCount}개 목록 열기`,action:openMoments},
@@ -687,17 +700,7 @@ if(hasMoments){
   // #2122: 응답 전에는 0이라고 단정하지 않고 숫자 자리를 예약한다.
   {name:`내 공개 트리`,count:null,label:'내 공개 트리 수 확인 중',action:openPublicTrees}
  ]);
- (async()=>{try{
-  const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
-  if(!answer.ok)return;
-  const body=await answer.json();
-  const ids=new Set((Array.isArray(body?.shares)?body.shares:[]).filter(s=>s?.status==='active').map(s=>s.treeId).filter(Boolean));
-  const n=ids.size;
-  showCount('trees',[
-   {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
-   {name:`내 공개 트리`,count:n,label:`내 공개 트리 ${n}개, 서재 공개만 보기로 이동`,action:openPublicTrees}
-  ]);
- }catch{ /* 공개 트리 수를 못 받으면 둘째 줄은 빈 자리로 둔다. */ }})();
+ refreshPublicTreeCount();
 }
 (async()=>{const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);try{
  const answer=await fetch('/api/community/stats',{headers:{accept:'application/json'},signal:ctrl.signal});
@@ -862,6 +865,7 @@ globalThis.LT41MomentStore?.subscribe?.(change=>{
 const firstTreeGuide=mountFirstTreeGuide({
  shadowRoot:shadow,
  onOpen:act=>{try{parent.postMessage({type:MSG.firstTreeGuideOpen,act},location.origin)}catch{}},
+ onPublishChoice:(choice,treeId)=>{try{parent.postMessage({type:MSG.firstTreeGuidePublish,treeId,choice},location.origin)}catch{}},
 });
 if(firstTreeGuide){
  try{
@@ -873,6 +877,7 @@ if(firstTreeGuide){
 addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
  if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
+ if(event.data?.type===MSG.firstTreeGuidePublished)refreshPublicTreeCount();
 });
 addEventListener('visibilitychange',()=>{
  if(document.hidden||!firstTreeGuide)return;
