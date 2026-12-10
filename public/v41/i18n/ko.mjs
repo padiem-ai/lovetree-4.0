@@ -13,6 +13,13 @@ export default {
   'admin.usage.youtubeEighty': '상한의 80%를 넘었어요',
   'admin.usage.youtubeBlocked': '오늘 한도를 다 썼어요',
   'admin.usage.unavailable': '사용량을 불러오지 못했어요',
+  'admin.usage.notTracked': '아직 세지 않아요',
+  'admin.usage.members': '전체 회원',
+  'admin.usage.membersToday': '오늘 가입 {today}',
+  'admin.usage.aiAutoModeration': 'AI 자동 검토 오늘',
+  'admin.usage.aiAssist': '도우미 오늘',
+  'admin.usage.aiLimit': '상한 {limit}',
+  'admin.usage.searches': '검색 오늘',
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',
@@ -39,6 +46,34 @@ export default {
   // 보드 안내(board-layout.js·board-plus.js)
   'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
   'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',
+  // 보드 전체 화면·모델·시네마(board.js·board-model.js·board-cinema.js)
+  'board.exitFullscreenText': '창으로',
+  'board.enterFullscreenText': '전체 화면',
+  'board.exitFullscreenAria': '창으로 — 머리줄을 다시 보입니다',
+  'board.enterFullscreenAria': '전체 화면 — 머리줄을 숨기고 보드를 크게 봅니다',
+  'board.readOnlyConnection': '읽기 전용에서는 연결을 변경할 수 없어요.',
+  'board.noNextConnected': '다음으로 연결된 순간이 없어요',
+  'board.firstMoment': '첫 순간',
+  'board.selectedMoment': 'SELECTED 순간',
+  'board.nextMoment': 'NEXT 순간',
+  'board.connectionReason': '연결 이유',
+  'board.branchOpened': '여기서 다른 경로도 열렸어요.',
+  'board.pause': '일시정지',
+  'board.resume': '계속 보기',
+  'board.enteredFromCinema': 'Cinema의 이 장면에서 기억 보드로 들어왔어요.',
+  // 트리(xmas-tree.mjs)
+  'tree.firstMoment': '첫 순간',
+  'tree.untitled': '제목 없음',
+  'tree.selectedPrefix': '선택한 순간 · ',
+  'tree.firstPrefix': '첫 순간 · ',
+  'tree.momentCount': '순간 {done}/{total}개',
+  // 보드 카드·상세(board-card-window.js·board-cards.js·board-detail.js)
+  'board.untitledMoment': '이름 없는 순간',
+  'board.dropHereHint': '순간을 끌어 여기에 놓아 보세요',
+  'board.dragToMove': '끌어서 자리 옮기기',
+  'board.enterValidYoutubeUrl': '유효한 YouTube URL을 입력하세요',
+  'board.youtubePreview': 'YouTube 미리보기',
+  'board.watchVideoLarge': '영상 크게 보기',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
@@ -104,6 +139,9 @@ export default {
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+  // 첫 트리 안내(v41/home-first-tree-guide.js) — 좁은·낮은 화면의 한 줄 안내
+  'firstTree.smallLine': '첫 순간을 담아 보세요',
+  'firstTree.makeFirst': '첫 트리 만들기',
   'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내

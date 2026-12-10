@@ -12,6 +12,13 @@ export default {
   'admin.usage.youtubeEighty': 'Past 80% of the daily cap',
   'admin.usage.youtubeBlocked': 'Daily cap reached for today',
   'admin.usage.unavailable': 'Could not load usage',
+  'admin.usage.notTracked': 'Not tracked yet',
+  'admin.usage.members': 'All members',
+  'admin.usage.membersToday': '{today} joined today',
+  'admin.usage.aiAutoModeration': 'AI auto-review today',
+  'admin.usage.aiAssist': 'Assistant today',
+  'admin.usage.aiLimit': 'Cap {limit}',
+  'admin.usage.searches': 'Searches today',
   // Common
   'common.login': 'Log in',
   'common.myAccount': 'My account',
@@ -38,6 +45,34 @@ export default {
   // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
+  // Board fullscreen, model and cinema (board.js, board-model.js, board-cinema.js)
+  'board.exitFullscreenText': 'Window',
+  'board.enterFullscreenText': 'Full screen',
+  'board.exitFullscreenAria': 'Window — show the header again',
+  'board.enterFullscreenAria': 'Full screen — hide the header and enlarge the board',
+  'board.readOnlyConnection': "Read-only: connections can't be changed.",
+  'board.noNextConnected': 'No moment is connected next',
+  'board.firstMoment': 'First moment',
+  'board.selectedMoment': 'SELECTED moment',
+  'board.nextMoment': 'NEXT moment',
+  'board.connectionReason': 'Connection reason',
+  'board.branchOpened': 'Another path opened here too.',
+  'board.pause': 'Pause',
+  'board.resume': 'Continue',
+  'board.enteredFromCinema': 'Entered the memory board from this Cinema scene.',
+  // Tree (xmas-tree.mjs)
+  'tree.firstMoment': 'First moment',
+  'tree.untitled': 'Untitled',
+  'tree.selectedPrefix': 'Selected moment · ',
+  'tree.firstPrefix': 'First moment · ',
+  'tree.momentCount': 'Moment {done}/{total}',
+  // Board cards and detail (board-card-window.js, board-cards.js, board-detail.js)
+  'board.untitledMoment': 'Untitled moment',
+  'board.dropHereHint': 'Drag a moment here to place it',
+  'board.dragToMove': 'Drag to move',
+  'board.enterValidYoutubeUrl': 'Enter a valid YouTube URL',
+  'board.youtubePreview': 'YouTube preview',
+  'board.watchVideoLarge': 'Watch video large',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
@@ -100,6 +135,9 @@ export default {
 
   // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
+  // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
+  'firstTree.smallLine': 'Add a moment to get started',
+  'firstTree.makeFirst': 'Make your first tree',
   'scout.assistOpen': 'Ask the AI assistant',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code

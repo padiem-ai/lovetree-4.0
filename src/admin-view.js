@@ -467,6 +467,27 @@ function usageCards(stats, num) {
   };
 }
 
+/** #2407 1단계: /api/admin/usage 응답 카드 모델 — 숫자만 읽고 지어내지 않는다.
+ *  오늘 횟수가 null이면 {value: null, reason}으로 두고, 응답 자체가 없으면 {error: true}로 둔다. */
+export function endpointUsageCards(response) {
+  const num = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+  const usage = response?.ok && response.payload?.ok ? response.payload.usage : null;
+  const counted = (item) => {
+    if (!item || typeof item !== 'object') return {error: true};
+    if (item.today === null) return {value: null, reason: typeof item.reason === 'string' && item.reason ? item.reason : 'unavailable'};
+    const value = num(item.today);
+    return value === null ? {error: true} : {value};
+  };
+  const auto = counted(usage?.ai?.autoModeration);
+  return {
+    membersTotal: num(usage?.members?.total),
+    membersToday: num(usage?.members?.today),
+    autoModeration: auto.error ? {error: true} : {...auto, limit: num(usage?.ai?.autoModeration?.limit)},
+    assist: counted(usage?.ai?.assist),
+    searches: counted(usage?.searches)
+  };
+}
+
 
 
 /** '오늘 할 일'(#655): 답이 없는 글(답글 0) 중 오래된 순 5개. 닫은 글은 처리가 끝난 것이므로 세지 않는다.

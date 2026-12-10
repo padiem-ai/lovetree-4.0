@@ -110,7 +110,7 @@ test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () =
   assert.match(workflow, /types:\s*\[[^\]]*opened[^\]]*synchronize[^\]]*reopened[^\]]*ready_for_review[^\]]*\]/);
   // #1925: main push 전용 그룹이 생겨 식이 길어졌다. PR 실행의 그룹(preview-check-<PR 번호>)과 앞 실행 취소는 그대로다.
   assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
-  assert.ok(workflow.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
+  assert.ok(workflow.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"));
   assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/);
   assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });

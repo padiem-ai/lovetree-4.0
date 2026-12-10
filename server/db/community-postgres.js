@@ -655,6 +655,16 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return {reserved:true,id:Number(inserted.rows[0].id),changedAt:iso(inserted.rows[0].changed_at)};
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
+  // #2407: 오늘 자동 검토 예약 횟수 읽기 — 예약할 때 세는 그 조건 그대로 센다(쓰기는 하지 않는다).
+  async countAiModerationAttempts({productId,actorSubjectId,dayStart,dayEnd}){
+   const {rows}=await pool.query(
+    `SELECT count(*)::int AS n FROM lovetree_community_moderation_audit
+      WHERE product_id=$1 AND actor_subject_id=$2 AND changed_at>=$3::timestamptz AND changed_at<$4::timestamptz
+       AND reason LIKE '%"source":"ai_auto"%' AND reason LIKE '%"state":"judging"%'`,
+    [productId,actorSubjectId,dayStart,dayEnd]
+   );
+   return Number(rows[0]?.n||0);
+  },
   async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
    const {rows}=await pool.query(
     `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)

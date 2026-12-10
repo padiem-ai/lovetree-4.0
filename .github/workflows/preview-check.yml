@@ -30,14 +30,11 @@ permissions:
   checks: read
   pull-requests: read
 
-# PR은 지금처럼 같은 PR의 앞 실행을 취소한다(그룹 preview-check-<PR 번호>). 예약·보통 수동 실행은 실행마다 그룹이 달라 서로 무관하다.
-# #1925: main push 실행은 전용 그룹 하나를 쓴다 — 한 번에 하나만 돌고, 도는 동안 온 push는 마지막 것 하나만 기다렸다가 돈다
-# (취소하지 않는 그룹에서 기다리는 실행은 가장 새 것으로 바뀐다). 병합마다 전체를 돌리면 호스트 실행기 20칸이 모자라
-# PR 검사가 줄을 선다(같은 57.5시간 기록 계산: PR 전체 실행 P90 27분 → 62분). 묶어 돌리면 실패 이슈에 '마지막 통과 뒤 들어간 PR 목록'이 적힌다.
-# 알림 길 확인용 수동 실행(main_alert=run·fail)은 같은 방식의 연습 그룹을 따로 쓴다 — 실제 main 실행과 섞이지 않는다.
+# PR은 같은 PR의 앞 실행을 취소한다(그룹 preview-check-<PR 번호>). main push도 전용 그룹 하나에서 새 push가 오면 앞 실행을 취소한다 — 가장 최근 main만 끝까지 돈다(대기 줄이기).
+# 예약·보통 수동 실행은 실행마다 그룹이 달라 서로 무관하다. 알림 길 확인용 수동 실행(main_alert=run·fail)은 연습 그룹을 따로 써서 실제 main 실행과 섞이지 않으며 취소하지 않는다.
 concurrency:
   group: ${{ github.event_name == 'push' && 'preview-check-main-push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail') && 'preview-check-main-rehearsal') || format('preview-check-{0}', github.event.pull_request.number || github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   # 검토 준비 PR은 바뀐 파일로 필요한 화면 잡과 미리보기 배포 검사를 고른다.

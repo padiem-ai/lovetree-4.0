@@ -11,7 +11,7 @@ const REQUIRE = process.env.LT_2237_REQUIRE === '1';
 const QA_DIR = process.env.LT_2237_QA_DIR || '';
 
 // shape: 'chain'(한 줄) 또는 'branchy'(앞선 순간 여섯 가운데 하나에 달리는 갈림 — #1903 심기와 같은 심기).
-const treeWorkspace = (count = 6, shape = 'chain') => {
+const treeWorkspace = (count = 6, shape = 'chain', title = '사슬 6') => {
   let seed = 1903 + count;
   const parentOf = i => {
     if (shape !== 'branchy' || i < 2) return 'm' + i;
@@ -28,7 +28,7 @@ const treeWorkspace = (count = 6, shape = 'chain') => {
     };
   });
   return { revision: 1, subject: 'trial-subject', writeSubjectBound: true, state: { version: 1, prefs: {}, trees: [{
-    id: 't6', subject: '시험 사용자', title: '사슬 6', coverMomentId: '', inbox: false,
+    id: 't6', subject: '시험 사용자', title, coverMomentId: '', inbox: false,
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-06T00:00:00.000Z', moments
   }] } };
 };
@@ -48,11 +48,11 @@ function fitProbe() {
   };
 }
 
-async function openTree(browser, base, { width, height, theme, count, shape }) {
+async function openTree(browser, base, { width, height, theme, count, shape, title }) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(t => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   const page = await context.newPage();
-  const workspace = treeWorkspace(count, shape);
+  const workspace = treeWorkspace(count, shape, title);
   await page.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }));
   await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
   await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
@@ -134,6 +134,39 @@ test('#2237 전체 화면: ⛶로 머리줄까지 숨기고 Esc·같은 단추�
       const resized = await frame.evaluate(fitProbe);
       assert.equal(resized.mode, 'fit', `${width}: 창을 바꾸면 맞춤이다`);
       assert.equal(resized.inside, true, `${width}: 창을 바꿔도 나무가 무대 안에 있다 ` + JSON.stringify(resized));
+    } finally { await context.close(); }
+  }
+});
+
+// 390 트리 화면: 긴 트리 이름 칩이 화면 밖에 나가지 않고, 말줄임으로 줄이며 전체 이름은 title에 남는다.
+test('#2237 후속 390 트리 이름 칩은 긴 이름에도 화면 안에 있고 전체 이름이 남는다', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 300000 }, async (t) => {
+  if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  for (const title of ['ABCDEFGHIJKLMNOPQRSTUVWXYZ1234', '가나다라마바사아자차카타파하거']) {
+    const { frame, context } = await openTree(browser, base, { width: 390, height: 844, theme: 'night', count: 3, shape: 'chain', title });
+    try {
+      const probe = await frame.evaluate(() => {
+        const chip = document.querySelector('.lt-toolbar-tree-choice');
+        const name = document.querySelector('.lt-toolbar-tree-name');
+        const tools = document.querySelector('.lt-toolbar-tools');
+        const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
+        return {
+          chip: box(chip), name: box(name), tools: box(tools),
+          title: name.title, text: name.textContent,
+          overflow: getComputedStyle(name).textOverflow,
+          scrollW: name.scrollWidth, clientW: name.clientWidth
+        };
+      });
+      const label = `${title.length}자 이름: ` + JSON.stringify(probe);
+      assert.ok(probe.chip.right <= 390, label + ' — 칩 오른쪽 끝이 뷰포트(390) 안에 있다');
+      assert.ok(probe.tools.right <= 390, label + ' — 도구 줄 오른쪽 끝도 뷰포트 안에 있다');
+      assert.ok(probe.chip.width >= 120, label + ' — 칩이 최소 폭(112)에 묶여 이름이 과하게 잘리지 않는다');
+      assert.equal(probe.overflow, 'ellipsis', label + ' — 넘치는 이름은 말줄임이다');
+      assert.ok(probe.scrollW > probe.clientW, label + ' — 긴 이름은 실제로 말줄임으로 줄어든다');
+      assert.equal(probe.title, title, label + ' — 전체 이름이 title에 남는다');
     } finally { await context.close(); }
   }
 });

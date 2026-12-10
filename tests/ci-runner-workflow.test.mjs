@@ -43,7 +43,7 @@ test('실행기·브라우저 준비 변경은 기존 화면 시험 명령과 �
 test('PR 번호로 실행을 묶고 앞 실행을 취소한다',()=>{
   // #1925: main push 전용 그룹이 더해졌다. PR 실행의 그룹 이름과 앞 실행 취소는 그대로다.
   assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
-  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
+  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"));
 });
 
 test('실행기 선택 실패·취소 시에도 선택된 화면 잡이 GitHub 기본 실행기를 쓴다', () => {

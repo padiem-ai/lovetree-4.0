@@ -45,7 +45,10 @@ test('읽기 전용에서는 바꾸지 않는다(정렬 되돌리기도 같은 �
   // 안내 문구는 계산 한 벌(board-model.js)이 갖고, 화면은 그 문구를 그대로 띄운다.
   // #582: 줄 지우기는 사라졌지만 판 자리 바꾸기(끌어 꽂기·정렬 되돌리기)는 같은 가드를 쓴다.
   const MODEL = fs.readFileSync(new URL('../public/v41/views/board/board-model.js', import.meta.url), 'utf8');
-  assert.match(MODEL, /'읽기 전용에서는 연결을 변경할 수 없어요\.'/);
+  // #790: 문구는 사전(ko)으로 옮겼다 — 키를 쓰고 한국어 값이 그대로인지 본다.
+  assert.match(MODEL, /window\.LT41_I18N\?\.t\('board\.readOnlyConnection'\)/);
+  const KO = fs.readFileSync(new URL('../public/v41/i18n/ko.mjs', import.meta.url), 'utf8');
+  assert.match(KO, /'board\.readOnlyConnection':\s*'읽기 전용에서는 연결을 변경할 수 없어요\.'/);
   assert.match(SERVER, /if\s*\(guard\.blocked\)\s*\{\s*toast\(guard\.message\);/);
   assert.match(SERVER, /LT58Model\.editGuard\(canEditBoard\)/);
   assert.doesNotMatch(SERVER, /LT58Model\.removeConnection/);
