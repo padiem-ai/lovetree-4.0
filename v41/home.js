@@ -678,6 +678,18 @@ const totalCount=momentList?.entries?.length||0;
 const openMoments=()=>orbit?.index?.('all');
 const openTrees=()=>bridge.actions.navigate('trees');
 const openPublicTrees=()=>bridge.actions.navigate('trees','public');
+// #2372: 공개 트리 수는 처음 한 번만 읽으면 카드에서 공개를 고른 뒤에도 0에 머문다 — 공개 전환이 끝나면 다시 읽는다.
+function refreshPublicTreeCount(){(async()=>{try{
+ const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
+ if(!answer.ok)return;
+ const body=await answer.json();
+ const ids=new Set((Array.isArray(body?.shares)?body.shares:[]).filter(s=>s?.status==='active').map(s=>s.treeId).filter(Boolean));
+ const n=ids.size;
+ showCount('trees',[
+  {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
+  {name:`내 공개 트리`,count:n,label:`내 공개 트리 ${n}개, 서재 공개만 보기로 이동`,action:openPublicTrees}
+ ]);
+}catch{ /* 공개 트리 수를 못 받으면 둘째 줄은 빈 자리로 둔다. */ }})();}
 if(hasMoments){
  showCount('moments',[
   {name:`순간`,count:totalCount,label:`내 순간 ${totalCount}개 목록 열기`,action:openMoments},
@@ -688,17 +700,7 @@ if(hasMoments){
   // #2122: 응답 전에는 0이라고 단정하지 않고 숫자 자리를 예약한다.
   {name:`내 공개 트리`,count:null,label:'내 공개 트리 수 확인 중',action:openPublicTrees}
  ]);
- (async()=>{try{
-  const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
-  if(!answer.ok)return;
-  const body=await answer.json();
-  const ids=new Set((Array.isArray(body?.shares)?body.shares:[]).filter(s=>s?.status==='active').map(s=>s.treeId).filter(Boolean));
-  const n=ids.size;
-  showCount('trees',[
-   {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
-   {name:`내 공개 트리`,count:n,label:`내 공개 트리 ${n}개, 서재 공개만 보기로 이동`,action:openPublicTrees}
-  ]);
- }catch{ /* 공개 트리 수를 못 받으면 둘째 줄은 빈 자리로 둔다. */ }})();
+ refreshPublicTreeCount();
 }
 (async()=>{const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);try{
  const answer=await fetch('/api/community/stats',{headers:{accept:'application/json'},signal:ctrl.signal});
@@ -875,6 +877,7 @@ if(firstTreeGuide){
 addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
  if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
+ if(event.data?.type===MSG.firstTreeGuidePublished)refreshPublicTreeCount();
 });
 addEventListener('visibilitychange',()=>{
  if(document.hidden||!firstTreeGuide)return;

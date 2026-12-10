@@ -37,6 +37,8 @@
     firstTreeGuideOpen: fromView('lt41-first-tree-guide-open', 'act'),
     firstTreeGuideReady: fromView('lt41-first-tree-guide-ready', '없음'),
     firstTreeGuidePublish: fromView('lt41-first-tree-guide-publish', 'treeId, choice'),
+    // #2372: 카드에서 공개를 골라 공개 전환이 끝나면 셸이 첫 화면에 알린다(공개 트리 수를 다시 읽게).
+    firstTreeGuidePublished: fromShell('lt41-first-tree-guide-published', 'treeId'),
     homeMoment: fromView('lt41-home-moment', 'value'),
     homeMomentSet: fromShell('lt41-home-moment-set', 'value'),
     journeyClose: fromView('lt41-journey-close', '없음'),

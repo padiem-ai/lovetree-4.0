@@ -247,6 +247,7 @@ export function createWritingRuntime(ctx){
               await ctx.shareApi?.setTreeVisibility?.(treeId, 'public');
               await ctx.shareApi?.setTreeDiscover?.(treeId, true);
               ctx.rememberDiscover?.(treeId, true);
+              try {(0,ctx.$)('view')?.contentWindow?.postMessage({type: MSG.firstTreeGuidePublished, treeId}, location.origin);} catch {}
             } catch { /* 실패 안내와 재시도는 기존 공유 판의 몫이다 */ }
           })();
         }

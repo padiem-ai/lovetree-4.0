@@ -36,7 +36,9 @@ const STYLE = `
   .lt-first-tree-guide .lt-first-tree-later button:hover,.lt-first-tree-guide .lt-first-tree-later button:focus-visible{
     border-color:#fff0d6;background:#483747}
   .lt-first-tree-guide .lt-first-tree-later button:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
-  .lt-first-tree-guide .lt-first-tree-ready{font:600 14px/1.55 var(--ui,system-ui,sans-serif)}
+  .lt-first-tree-guide .lt-first-tree-ready{font:600 14px/1.55 var(--ui,system-ui,sans-serif);margin:0}
+  /* 공개 질문·답 뒤 안내 줄은 카드 안 가운데에 세로로 맞춘다(빈 위 공간 없이). */
+  .lt-first-tree-guide.lt-first-tree-centered{display:flex;flex-direction:column;justify-content:center}
   .lt-first-tree-publish{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
   .lt-first-tree-publish-line{font:600 13px/1.5 var(--ui,system-ui,sans-serif);margin:0}
   .lt-first-tree-publish-btn{min-width:44px;min-height:44px;padding:7px 14px;border:1px solid #c69da5;border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
@@ -154,6 +156,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     line.className = 'lt-first-tree-ready';
     line.textContent = choice === 'public' ? t('firstTree.publishedLine') : t('firstTree.privateLine');
     guide.append(line);
+    guide.classList.add('lt-first-tree-centered');
     guide.hidden = false;
     closingShown = true;
     if (typeof setTimeout === 'function') setTimeout(() => { guide.hidden = true; }, 2500);
@@ -177,6 +180,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     priv.addEventListener('click', () => answerPublish('private', treeId));
     wrap.append(line, pub, priv);
     guide.append(wrap);
+    guide.classList.add('lt-first-tree-centered');
     guide.hidden = false;
   }
 
@@ -188,6 +192,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     const target = Number(state?.target) > 0 ? Number(state.target) : FIRST_TREE_GUIDE_TARGET;
     const ready = Number.isFinite(momentCount) && momentCount >= target;
     if (ready && closingShown) { guide.hidden = false; return guide; }
+    guide.classList.remove('lt-first-tree-centered');
     guide.replaceChildren();
     if (ready) {
       clearFirstTreeGuideSnooze(store);
