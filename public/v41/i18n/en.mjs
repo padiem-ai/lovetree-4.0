@@ -207,11 +207,7 @@ export default {
   'firstTree.smallLine': 'Add a moment to get started',
   'firstTree.makeFirst': 'Make your first tree',
   'firstTree.discoverHint': 'When your tree has {count} moments, it can be featured in Explore',
-  'firstTree.publishQuestion': 'Make this tree public?',
-  'firstTree.publishPublic': 'Make public',
-  'firstTree.publishPrivate': 'Keep private',
-  'firstTree.publishedLine': 'It can now be featured in Explore',
-  'firstTree.privateLine': 'You can change this later in tree sharing',
+  'firstTree.createdNotice': 'Your first tree is ready. Making it public can feature it in Explore. You can change this in tree settings.',
   'scout.assistOpen': 'Ask the AI assistant',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code

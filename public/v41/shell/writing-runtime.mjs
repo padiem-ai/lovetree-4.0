@@ -12,7 +12,8 @@ import {createTagSave} from "./tag-save.mjs";
 import {paintLoginLinks,paintThemeControls,applyTheme as applyThemeFor,toggleTheme as toggleThemeFor} from "./theme.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
-import {firstTreeGuideState, readSnoozedUntil} from "../first-tree-guide.mjs";
+import {firstTreeGuideState, readSnoozedUntil, readFirstTreeGuideNotified, markFirstTreeGuideNotified, firstTreeNoticeDue} from "../first-tree-guide.mjs";
+import {t} from '../i18n/index.mjs';
 import {MSG} from "../frame-messages.mjs";
 
 export function createWritingRuntime(ctx){
@@ -222,6 +223,8 @@ export function createWritingRuntime(ctx){
     // 쉬운 추가는 write 창 한 길, 북마크 가져오기는 shellBookmarkImport.open() 한 길,
     // 홈 화면 안내는 기존 설치 안내 한 줄을 쉬운 추가 창 아래에 띄우는 길 그대로다.
     // '나중에' 숨김과 순간 합은 셸·첫 화면이 같은 로직(public/v41/first-tree-guide.mjs)으로 함께 정한다.
+    // 셸이 직전에 본 순간 합 — 이 셸에서 기준을 처음 넘는 순간에만 첫 트리 생김 알림을 띄운다.
+    let firstTreeGuidePrevCount = null;
     function sendFirstTreeGuide() {
       let state;
       try {
@@ -230,29 +233,31 @@ export function createWritingRuntime(ctx){
           trees: ctx.model?.trees || [], snoozedUntil: readSnoozedUntil(localStorage), now: Date.now(),
         });
       } catch { return; }
+      // #2372 결정 변경: 공개 질문 대신 가벼운 알림 한 번(토스트, 기기별 1회). 저장 직후 재전송
+      // (member-runtime의 모델 갱신 훅)이 이 함수를 부르므로 담는 즉시 판단한다. 표시는 조금 늦춘다 —
+      // 같은 저장의 결과 토스트('확인한 내용으로 담았어요')가 먼저 잠깐 보이고, 뒤이어 이 알림이
+      // hold로 덮어 보여야 둘 다 읽힌다(같은 토스트를 같은 순간 덮으면 알림이 묻힌다).
+      const prevCount = firstTreeGuidePrevCount;
+      firstTreeGuidePrevCount = state.momentCount;
+      if (firstTreeNoticeDue({ prevCount, state, notifiedAt: readFirstTreeGuideNotified(localStorage) })) {
+        const showNotice = () => {
+          if (readFirstTreeGuideNotified(localStorage) > 0) return;
+          markFirstTreeGuideNotified(localStorage, Date.now());
+          (0,ctx.notify)(t('firstTree.createdNotice'), { hold: true });
+        };
+        if (typeof setTimeout === 'function') setTimeout(showNotice, 700);
+        else showNotice();
+      }
       const message = {type: MSG.firstTreeGuide, ...state};
       try {(0,ctx.$)('view')?.contentWindow?.postMessage(message, location.origin);} catch {}
     }
+    Object.defineProperties(ctx, {
+      sendFirstTreeGuide: { value: sendFirstTreeGuide },
+    });
     window.addEventListener('message', event => {
       if (event.origin !== location.origin || event.source !== (0,ctx.$)('view')?.contentWindow) return;
       const data = event.data;
       if (data?.type === MSG.firstTreeGuideReady) { sendFirstTreeGuide(); return; }
-      if (data?.type === MSG.firstTreeGuidePublish) {
-        // #2372: 카드의 공개 고르기 — 공개를 골랐을 때만 기존 공개 전환 길(공개 상태 + 둘러보기 소개)을 그대로 부른다.
-        // 나만 보기는 아무것도 바꾸지 않는다(자동 공개 없음).
-        const treeId = typeof data.treeId === 'string' ? data.treeId : '';
-        if (treeId && data.choice === 'public') {
-          void (async () => {
-            try {
-              await ctx.shareApi?.setTreeVisibility?.(treeId, 'public');
-              await ctx.shareApi?.setTreeDiscover?.(treeId, true);
-              ctx.rememberDiscover?.(treeId, true);
-              try {(0,ctx.$)('view')?.contentWindow?.postMessage({type: MSG.firstTreeGuidePublished, treeId}, location.origin);} catch {}
-            } catch { /* 실패 안내와 재시도는 기존 공유 판의 몫이다 */ }
-          })();
-        }
-        return;
-      }
       if (data?.type !== MSG.firstTreeGuideOpen) return;
       const act = data.act;
       if (act === 'easy') {
@@ -268,7 +273,8 @@ export function createWritingRuntime(ctx){
         shellQuick.showInstallHint?.();
       }
     });
-    // 첫 화면이 준비될 때마다 현재 판정을 다시 보낸다(로그인 확정·저장 뒤·화면 전환 포함).
+    // 첫 화면이 준비될 때마다 현재 판정을 다시 보낸다. 저장 뒤 재전송은 member-runtime의
+    // 모델 갱신 훅(ctx.sendFirstTreeGuide)이 맡는다 — 담는 즉시 카드 진행 줄과 알림이 맞는다.
     window.addEventListener('lt41-frame-revealed', sendFirstTreeGuide);
     window.addEventListener(MSG.viewReady, sendFirstTreeGuide);
 
