@@ -172,11 +172,7 @@ export default {
   'firstTree.smallLine': '첫 순간을 담아 보세요',
   'firstTree.makeFirst': '첫 트리 만들기',
   'firstTree.discoverHint': '순간이 {count}개가 되면 둘러보기에 내 트리가 소개될 수 있어요',
-  'firstTree.publishQuestion': '이 트리를 공개할까요?',
-  'firstTree.publishPublic': '공개',
-  'firstTree.publishPrivate': '나만 보기',
-  'firstTree.publishedLine': '이제 둘러보기에 소개돼요',
-  'firstTree.privateLine': '나중에 트리 공유에서 바꿀 수 있어요',
+  'firstTree.createdNotice': '첫 트리가 생겼어요. 공개하면 둘러보기에 소개될 수 있어요. 트리 설정에서 바꿀 수 있어요.',
   'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내

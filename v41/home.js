@@ -881,7 +881,6 @@ globalThis.LT41MomentStore?.subscribe?.(change=>{
 const firstTreeGuide=mountFirstTreeGuide({
  shadowRoot:shadow,
  onOpen:act=>{try{parent.postMessage({type:MSG.firstTreeGuideOpen,act},location.origin)}catch{}},
- onPublishChoice:(choice,treeId)=>{try{parent.postMessage({type:MSG.firstTreeGuidePublish,treeId,choice},location.origin)}catch{}},
 });
 if(firstTreeGuide){
  try{
@@ -893,7 +892,6 @@ if(firstTreeGuide){
 addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
  if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
- if(event.data?.type===MSG.firstTreeGuidePublished)refreshPublicTreeCount();
 });
 addEventListener('visibilitychange',()=>{
  if(document.hidden||!firstTreeGuide)return;

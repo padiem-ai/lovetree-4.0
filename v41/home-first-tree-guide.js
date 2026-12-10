@@ -6,7 +6,6 @@
 import {
   FIRST_TREE_GUIDE_TARGET, firstTreeGuideState, progressText,
   readSnoozedUntil, snoozeFirstTreeGuide, clearFirstTreeGuideSnooze,
-  readFirstTreeGuideAnswered, markFirstTreeGuideAnswered,
 } from '../public/v41/first-tree-guide.mjs';
 import { INSTALL_HINT_TEXT, isAndroidChrome } from '../public/v41/quick-add.mjs';
 import { t } from '../public/v41/i18n/index.mjs';
@@ -36,18 +35,7 @@ const STYLE = `
   .lt-first-tree-guide .lt-first-tree-later button:hover,.lt-first-tree-guide .lt-first-tree-later button:focus-visible{
     border-color:#fff0d6;background:#483747}
   .lt-first-tree-guide .lt-first-tree-later button:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
-  .lt-first-tree-guide .lt-first-tree-ready{font:600 14px/1.55 var(--ui,system-ui,sans-serif);margin:0}
-  /* 공개 질문·답 뒤 안내 줄은 카드 안 가운데에 세로로 맞춘다(빈 위 공간 없이). */
-  .lt-first-tree-guide.lt-first-tree-centered{display:flex;flex-direction:column;justify-content:center}
-  .lt-first-tree-publish{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
-  /* 첫 화면의 .center p(src/views/orbit-source.css·orbit.js — 위 여백 17px·큰 글자·줄 높이 1.8)가 이 줄을 덮어
-     글자가 단추보다 아래로 처졌다. 카드 범위로 구체성을 올려 단추와 한 줄 세로 가운데에 둔다. */
-  .lt-first-tree-guide .lt-first-tree-publish-line{font:600 13px/1.5 var(--ui,system-ui,sans-serif);margin:0}
-  .lt-first-tree-publish-btn{min-width:44px;min-height:44px;padding:7px 14px;border:1px solid #c69da5;border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
-  .lt-first-tree-publish-btn:hover,.lt-first-tree-publish-btn:focus-visible{border-color:#fff0d6;background:#483747}
-  .lt-first-tree-publish-btn:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
-  :host([data-lt-theme=garden]) .lt-first-tree-publish-btn{background:#fff7f0;color:#3b2832;border-color:#986476}
-  :host([data-lt-theme=garden]) .lt-first-tree-publish-btn:hover,:host([data-lt-theme=garden]) .lt-first-tree-publish-btn:focus-visible{background:#f4e6e5}
+
   :host([data-lt-theme=garden]) .lt-first-tree-guide{background:#fff8ee;color:#3b2832;border-color:#986476;box-shadow:0 7px 18px #49322f24}
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-progress{color:#9c3d5c}
   :host([data-lt-theme=garden]) .lt-first-tree-guide .lt-first-tree-row:hover,
@@ -102,7 +90,7 @@ const STYLE = `
 
 // 카드 한 장을 중심 무리(.actions) 아래에 붙인다. 이미 있으면 지우고 다시 그리지 않는다.
 // state는 셸이 보낸 판정(firstTreeGuideState 모양) — 없으면 셸 없이도 첫 화면이 스스로 정한다.
-export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () => Date.now(), onOpen, onLater, onPublishChoice } = {}) {
+export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () => Date.now(), onOpen, onLater } = {}) {
   const actions = shadowRoot?.querySelector('.center .actions');
   if (!actions) return null;
   if (shadowRoot.querySelector('#' + FIRST_TREE_GUIDE_ID)) return shadowRoot.querySelector('#' + FIRST_TREE_GUIDE_ID);
@@ -144,77 +132,20 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     return button;
   }
 
-  // 이 방문에서 카드(0~1개 안내)를 한 번이라도 보였는지. 새로고침하면 처음 상태로 돌아간다 —
-  // '준비됐어요'와 공개 질문은 이 방문 중 순간이 최소 수에 닿는 그 순간에만 보인다(처음부터 기준 이상이면 보이지 않는다).
-  let shownThisVisit = false;
-  // 공개를 고른 뒤의 안내 한 줄을 그리는 중이면, 이어지는 판정 갱신에도 그 줄을 그대로 둔다.
-  let closingShown = false;
-
-  function answerPublish(choice, treeId) {
-    markFirstTreeGuideAnswered(store, now());
-    try { onPublishChoice?.(choice, treeId); } catch { /* 답변은 남았으니 카드만 닫는다 */ }
-    guide.replaceChildren();
-    const line = document.createElement('p');
-    line.className = 'lt-first-tree-ready';
-    line.textContent = choice === 'public' ? t('firstTree.publishedLine') : t('firstTree.privateLine');
-    guide.append(line);
-    guide.classList.add('lt-first-tree-centered');
-    guide.hidden = false;
-    closingShown = true;
-    if (typeof setTimeout === 'function') setTimeout(() => { guide.hidden = true; }, 2500);
-  }
-
-  function paintPublishQuestion(treeId) {
-    const wrap = document.createElement('div');
-    wrap.className = 'lt-first-tree-publish';
-    const line = document.createElement('p');
-    line.className = 'lt-first-tree-publish-line';
-    line.textContent = t('firstTree.publishQuestion');
-    const pub = document.createElement('button');
-    pub.type = 'button';
-    pub.className = 'lt-first-tree-publish-btn';
-    pub.textContent = t('firstTree.publishPublic');
-    pub.addEventListener('click', () => answerPublish('public', treeId));
-    const priv = document.createElement('button');
-    priv.type = 'button';
-    priv.className = 'lt-first-tree-publish-btn';
-    priv.textContent = t('firstTree.publishPrivate');
-    priv.addEventListener('click', () => answerPublish('private', treeId));
-    wrap.append(line, pub, priv);
-    guide.append(wrap);
-    guide.classList.add('lt-first-tree-centered');
-    guide.hidden = false;
-  }
-
-  // 셸이 보낸 판정으로 다시 그린다. 이 방문 중 카드를 보다가 momentCount가 목표에 닿으면
-  // 숨김을 지우고, 기준 이상 트리가 있으면 공개 고르기를 묻는다(다음 방문부터는 보이지 않는다).
-  // 이미 기준 이상인 계정(처음부터)은 묻지 않는다. 0~1개면 진행 줄과 세 입구.
+  // 셸이 보낸 판정으로 다시 그린다. 순간 합이 목표에 닿으면 숨김을 지우고 카드를 닫는다
+  // — 첫 트리 생김 알림은 셸 토스트가 맡는다(공개 질문은 띄우지 않는다, #2372 결정 변경).
+  // 0~1개면 진행 줄과 세 입구.
   function paint(state) {
     const momentCount = Number(state?.momentCount);
     const target = Number(state?.target) > 0 ? Number(state.target) : FIRST_TREE_GUIDE_TARGET;
     const ready = Number.isFinite(momentCount) && momentCount >= target;
-    if (ready && closingShown) { guide.hidden = false; return guide; }
-    guide.classList.remove('lt-first-tree-centered');
     guide.replaceChildren();
     if (ready) {
       clearFirstTreeGuideSnooze(store);
-      if (!shownThisVisit) { guide.hidden = true; return guide; }
-      const treeId = typeof state?.candidateTreeId === 'string' ? state.candidateTreeId : '';
-      const answered = closingShown || readFirstTreeGuideAnswered(store) > 0;
-      if (treeId && !answered && onPublishChoice) {
-        paintPublishQuestion(treeId);
-        return guide;
-      }
-      if (answered) { guide.hidden = true; return guide; }
-      const line = document.createElement('p');
-      line.className = 'lt-first-tree-ready';
-      line.textContent = '첫 트리가 준비됐어요';
-      guide.append(line);
-      guide.hidden = false;
+      guide.hidden = true;
       return guide;
     }
     const wanted = state?.wanted === true;
-    if (wanted) shownThisVisit = true;
     guide.hidden = !wanted;
     if (!wanted) return guide;
 
