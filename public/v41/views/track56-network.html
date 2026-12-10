@@ -24,15 +24,16 @@
    <div class="map-flight-info">
     <div id="mapFlyStep" class="map-flight-step"></div>
     <h2 id="mapFlyTitle" aria-live="polite"></h2>
+    <time id="mapFlyDate" class="map-flight-date" hidden></time>
     <p id="mapFlyNote"></p>
     <button type="button" id="mapFlyOpen">이 순간 보기</button>
    </div>
   </div>
   <div class="map-flight-controls" role="group" aria-label="이동 조작">
-   <button type="button" id="mapFlyPrevious">이전</button>
-   <button type="button" id="mapFlyNext">다음</button>
-   <button type="button" id="mapFlyPause">멈춤</button>
-   <button type="button" id="mapFlyEnd">끝내기</button>
+   <button type="button" id="mapFlyPrevious" aria-keyshortcuts="ArrowLeft">이전</button>
+   <button type="button" id="mapFlyNext" aria-keyshortcuts="ArrowRight">다음</button>
+   <button type="button" id="mapFlyPause" aria-keyshortcuts="Space">멈춤</button>
+   <button type="button" id="mapFlyEnd" aria-keyshortcuts="Escape">끝내기</button>
   </div>
  </section>
  <div id="ltViewer" aria-hidden="true"><div class="modal" role="dialog" aria-modal="true" aria-label="크게 보기"><div class="detail-label">순간</div><h2 id="vTitle">순간</h2><div id="viewerMedia"></div><div id="vMeta"></div><div class="modalActions"><button class="miniBtn accent" id="closeViewer" type="button" data-lt-initial-focus>지도로 돌아가기</button></div></div></div>
