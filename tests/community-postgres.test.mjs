@@ -24,6 +24,7 @@ import {lockVideo} from '../server/db/stage-assignments-postgres.js';
 import {stageKeyForMoment} from '../src/stage-key.js';
 import {listVisibleStageMoments} from '../server/db/stage-visibility-sql.js';
 import {createCommunityRepo} from '../server/db/community-postgres.js';
+import {AI_MODERATION_ACTOR,aiModerationDayRange} from '../server/ai-auto-moderation.js';
 import {createHandleRepo} from '../server/db/handles-postgres.js';
 import {createMomentCommunityRepo} from '../server/db/moment-community-postgres.js';
 import {createTreeVisibilityRepo} from '../server/db/tree-visibility-postgres.js';
@@ -1377,4 +1378,26 @@ test('#1876 공유와 문서를 갱신하고 실패 시 닫으며 댓글, 주간
       (SELECT count(*)::int FROM lovetree_discover_week_rank WHERE product_id=$1) AS ranks`,[productId]);
     assert.deepEqual(counts,{cards:0,ranks:0});
   } finally { await pool.end(); }
+});
+
+test('#2351 AI 판단 예약 잠금 키가 실제 PostgreSQL에서 오류 없이 judging 행을 남긴다', {skip}, async ()=>{
+ assertIsolatedTestDatabase(DATABASE_URL);
+ const pool=await createPool(DATABASE_URL,{max:2});
+ const productId='lt-'+suffix();
+ try{
+  await applySchema(pool);
+  const repo=createCommunityRepo(pool);
+  const targetId='comment-'+suffix();
+  const reason=JSON.stringify({v:1,source:'ai_auto',attempt:'attempt-test2351',state:'judging',verdict:'unavailable',category:'none',confidence:null,contentHash:'a'.repeat(64),shareId:'share-test2351',treeId:'tree-test2351'});
+  const {dayStart,dayEnd}=aiModerationDayRange(new Date());
+  const reserved=await repo.reserveAiModerationAttempt({productId,targetType:'comment',targetId,actorSubjectId:AI_MODERATION_ACTOR,reason,dayStart,dayEnd,dailyLimit:100});
+  assert.equal(reserved.reserved,true);
+  const {rows}=await pool.query('SELECT action,reason FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_id=$2',[productId,targetId]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].action,'dismissed');
+  assert.equal(JSON.parse(rows[0].reason).state,'judging');
+ } finally {
+  await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1',[productId]).catch(()=>{});
+  await pool.end();
+ }
 });

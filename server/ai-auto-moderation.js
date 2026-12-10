@@ -303,6 +303,17 @@ export function createAutoModerator({
     return { ...loaded, comment, hidden: comment.status === 'hidden' };
   }
 
+  // 예약·판단 실패를 조용히 끝내지 않는다: 대상 종류·id·오류 코드만 한 줄로 남긴다(본문·키는 넣지 않는다).
+  function logModerationFailure(target, error) {
+    const code = String(error?.code || error?.name || 'Error').replace(/[^\w.-]/g, '').slice(0, 80) || 'Error';
+    console.error(JSON.stringify({
+      event: 'ai_moderation_failed',
+      targetType: String(target?.targetType || ''),
+      targetId: String(target?.targetId || ''),
+      code
+    }));
+  }
+
   function emit(target) {
     if (!enabled || !TARGET_TYPES.has(target.targetType)) return false;
     const identity = `${target.targetType}\0${target.shareId}\0${target.targetId}`;
@@ -317,7 +328,7 @@ export function createAutoModerator({
     while (enabled && running < maxConcurrent && queue.length) {
       const item = queue.shift();
       running += 1;
-      const task = processTarget(item).catch(() => {}).finally(() => {
+      const task = processTarget(item).catch((error) => logModerationFailure(item, error)).finally(() => {
         running -= 1;
         pending.delete(item.identity);
         pump();
@@ -415,7 +426,8 @@ export function createAutoModerator({
         reason: auditReason({ attempt, state, verdict: decision.verdict, category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId })
       });
       finished = true;
-    } catch {
+    } catch (error) {
+      logModerationFailure(item, error);
       if (reserved && !finished) {
         try {
           await communityRepo.recordAiModerationAudit({
@@ -441,12 +453,12 @@ export function createAutoModerator({
     reviewPublicTree(shareId) {
       if (!enabled || !shareId) return Promise.resolve(false);
       return track((async () => {
-        const loaded = await loadTarget('share', shareId, shareId).catch(() => null);
+        const loaded = await loadTarget('share', shareId, shareId).catch((error) => { logModerationFailure({ targetType: 'share', targetId: shareId }, error); return null; });
         if (!loaded) return false;
         emit({ targetType: 'share', shareId, targetId: shareId });
         for (const moment of loaded.tree.moments) emit({ targetType: 'moment', shareId, targetId: moment.id });
         return true;
-      })().catch(() => false));
+      })().catch((error) => { logModerationFailure({ targetType: 'share', targetId: shareId }, error); return false; }));
     },
     reviewOwnerPublicTrees(subjectId, changedTreeIds = null) {
       if (!enabled || !subjectId || (changedTreeIds && !changedTreeIds.length)) return Promise.resolve(false);
@@ -460,7 +472,7 @@ export function createAutoModerator({
         }
         for (const share of selected.values()) await api.reviewPublicTree(share.shareId);
         return selected.size > 0;
-      })().catch(() => false));
+      })().catch((error) => { logModerationFailure({ targetType: 'owner', targetId: subjectId }, error); return false; }));
     },
     async listReviews({ limit = 100 } = {}) {
       if (typeof communityRepo.listLatestAiModerationAudits !== 'function') return [];

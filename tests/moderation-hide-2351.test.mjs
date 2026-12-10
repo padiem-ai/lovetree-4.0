@@ -707,3 +707,32 @@ test('#2351 판단만 기록 자동 숨김이 0이면 hide 판정도 숨기지 �
   assert.ok(viaHandler.body.reviews.some(review => review.targetId === target.id && review.verdict === 'hide'));
   assert.equal((await call(d.handler, 'GET', '/api/community/admin/ai-reviews', { account: 'alice' })).status, 403);
 });
+
+test('#2351 예약 저장소가 던지면 실패 한 줄을 남기고 댓글은 그대로 저장된다', async () => {
+  const { calls, judge } = scripted(payload => allowDecision(payload));
+  const d = await aiSetup({ judge, maxConcurrent: 1 });
+  const failure = new Error('예약 실패 본문노출금지');
+  failure.code = 'TESTXX';
+  d.communityRepo.reserveAiModerationAttempt = async () => { throw failure; };
+  const lines = [];
+  const originalError = console.error;
+  console.error = (...args) => { lines.push(args.map(String).join(' ')); };
+  let created;
+  try {
+    created = await d.community.comment('bob', d.share.shareId, '평범한 응원', 'key-reserve-fail-2351');
+    await d.moderator.waitForIdle();
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(created.body, '평범한 응원');
+  assert.equal(calls.length, 0, '예약이 실패하면 판단을 부르지 않는다');
+  assert.equal((await d.community.commentsPage(d.share.shareId, null)).comments.some(comment => comment.id === created.id), true);
+  const failureLines = lines.filter(line => line.includes('ai_moderation_failed'));
+  assert.equal(failureLines.length, 1);
+  const record = JSON.parse(failureLines[0]);
+  assert.equal(record.targetType, 'comment');
+  assert.equal(record.targetId, created.id);
+  assert.equal(record.code, 'TESTXX');
+  assert.equal(failureLines[0].includes('본문노출금지'), false);
+  assert.equal(failureLines[0].includes('평범한 응원'), false);
+});
