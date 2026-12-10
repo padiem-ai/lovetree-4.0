@@ -523,42 +523,60 @@ test('#2407 2단계 사용량 서비스: 오늘 값과 7일 배열을 채운다'
   assert.deepEqual(without.searches, { today: null, reason: 'not_tracked' });
 });
 
-// #2407 2단계 권한: 일반 회원은 403, 보기 전용 키는 세션 없이 200, 틀린 키는 401. 화면 열기 받기는 합계만 센다.
-test('#2407 2단계 HTTP: 읽기 키 권한과 화면 열기 받기', async () => {
+// #2407 2단계 권한: 1단계와 같은 관리자 게이트를 쓴다(새 키·헤더 없음). 보기 전용 관리자 키(키 세션)는 days=7 200,
+// 일반 회원은 403. days를 붙여도 유튜브 사용량 값이 응답에 남는다. 화면 열기 받기는 합계만 센다.
+test('#2407 2단계 HTTP: 보기 전용 관리자 키 days=7 200·일반 회원 403·유튜브 값 유지·화면 열기 받기', async () => {
   const sessions = new Map([
     ['sess_admin', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE }],
+    ['sess_key', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE, personaKeyId: 'pk_readonly' }],
     ['sess_member', { productId: PRODUCT, subjectId: MEMBER_SUBJECT, state: 'active', expiresAt: FUTURE }]
   ]);
   const roleStore = createModelAdminRoleStore();
   const admin = createAdminRoleService({ store: roleStore, productId: PRODUCT });
   await roleStore.assign({ productId: PRODUCT, subjectId: ADMIN_SUBJECT, role: ROLE_ADMIN, grantedBy: null });
   const statsRepoFake = { async aggregate() { return { accountsReal: 2, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 2 }; } };
+  const youtubeClient = {
+    usage: () => ({ date: '2026-12-10', totalUnits: 4321, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: { videos: { requests: 5, calls: 4, units: 4, cacheHits: 1 } } }),
+    quota: () => ({ cap: 9000, remaining: 4679, blocked: false })
+  };
   const usageRepo = createMemoryUsageDailyRepo();
   const counter = createUsageCounter({ repo: usageRepo, productId: PRODUCT });
-  const usageService = createAdminUsageService({ repo: statsRepoFake, productId: PRODUCT, usageRepo });
+  const usageService = createAdminUsageService({ repo: statsRepoFake, productId: PRODUCT, usageRepo, youtubeClient });
   const handle = createApiHandler({
     authenticate: fakeAuthenticate(sessions),
     service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
-    productId: PRODUCT, admin, adminUsage: usageService,
-    adminUsageReadKey: 'test-read-key', usageCounter: counter
+    productId: PRODUCT, admin, adminUsage: usageService, usageCounter: counter
   });
+  const as = (label) => ({ headers: { cookie: `lt_test_auth=${label}` } });
 
-  const member = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), headers: { cookie: 'lt_test_auth=sess_member' } });
-  assert.equal(member.status, 403, '일반 회원은 사용량을 못 본다');
-
-  const byKey = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), headers: { 'x-lovetree-usage-key': 'test-read-key' } });
-  assert.equal(byKey.status, 200, '보기 전용 키는 세션 없이 읽는다');
+  const byKey = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), ...as('sess_key') });
+  assert.equal(byKey.status, 200, '보기 전용 관리자 키는 관리자 게이트를 지나 7일 표를 읽는다');
   assert.equal(byKey.body.usage.daily.days, 7);
+  assert.equal(byKey.body.usage.daily.byMetric.view_tree.length, 7);
+  assert.equal(byKey.body.usage.youtube.totalUnits, 4321, 'days를 붙여도 유튜브 사용량이 남는다');
+  assert.equal(byKey.body.usage.youtube.cap, 9000);
+  assert.equal(byKey.body.usage.youtube.remaining, 4679);
+  assert.equal(byKey.body.usage.youtube.kinds.videos.units, 4);
 
-  const wrongKey = await handle({ method: 'GET', path: '/api/admin/usage', headers: { 'x-lovetree-usage-key': 'wrong' } });
-  assert.equal(wrongKey.status, 401, '틀린 키는 인증 실패다');
+  const byAdmin30 = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=30'), ...as('sess_admin') });
+  assert.equal(byAdmin30.status, 200);
+  assert.equal(byAdmin30.body.usage.daily.days, 30);
+  assert.equal(byAdmin30.body.usage.youtube.totalUnits, 4321);
+  const plain = await handle({ method: 'GET', path: '/api/admin/usage', ...as('sess_admin') });
+  assert.equal(plain.body.usage.daily, undefined, 'days가 없으면 1단계 모양 그대로다');
+  assert.equal(plain.body.usage.youtube.totalUnits, 4321);
 
-  const keyPost = await handle({ method: 'POST', path: '/api/admin/usage', headers: { 'x-lovetree-usage-key': 'test-read-key' }, body: '{}' });
-  assert.equal(keyPost.status, 401, '읽기 키만으로 쓸 수는 없다(세션 없음)');
-  const adminPost = await handle({ method: 'POST', path: '/api/admin/usage', headers: { cookie: 'lt_test_auth=sess_admin' }, body: '{}' });
+  const member = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), ...as('sess_member') });
+  assert.equal(member.status, 403, '일반 회원은 사용량을 못 본다');
+  assert.equal(member.body.error.code, 'admin_forbidden');
+  const anonymous = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7') });
+  assert.equal(anonymous.status, 401, '세션이 없으면 읽지 못한다');
+  const adminPost = await handle({ method: 'POST', path: '/api/admin/usage', ...as('sess_admin'), body: '{}' });
   assert.equal(adminPost.status, 405, '사용량은 GET만 연다');
+  const text = JSON.stringify(byKey.body);
+  assert.ok(!text.includes('@') && !text.includes(ADMIN_SUBJECT), '개인정보가 응답에 실렸다');
 
-  const views = await handle({ method: 'POST', path: '/api/usage/views', headers: { cookie: 'lt_test_auth=sess_member' }, body: JSON.stringify({ views: { view_tree: 2, view_book: 1, ai_assist: 9 } }) });
+  const views = await handle({ method: 'POST', path: '/api/usage/views', ...as('sess_member'), body: JSON.stringify({ views: { view_tree: 2, view_book: 1, ai_assist: 9 } }) });
   assert.equal(views.status, 200);
   assert.deepEqual(views.body.recorded, { view_tree: 2, view_book: 1 });
   await counter.flush();
@@ -567,6 +585,6 @@ test('#2407 2단계 HTTP: 읽기 키 권한과 화면 열기 받기', async () =
     (await usageRepo.dailySeries({ productId: PRODUCT, fromDay: today, toDay: today })).sort((a, b) => a.metric.localeCompare(b.metric)),
     [{ day: today, metric: 'view_book', count: 1 }, { day: today, metric: 'view_tree', count: 2 }]
   );
-  const viewsGet = await handle({ method: 'GET', path: '/api/usage/views', headers: { cookie: 'lt_test_auth=sess_member' } });
+  const viewsGet = await handle({ method: 'GET', path: '/api/usage/views', ...as('sess_member') });
   assert.equal(viewsGet.status, 405);
 });

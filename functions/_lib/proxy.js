@@ -178,7 +178,7 @@ const ALLOWED = new Map([
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 // #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
-const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match', 'x-lovetree-usage-key'];
+const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after', 'x-accel-buffering'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.

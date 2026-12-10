@@ -252,8 +252,7 @@ const storageHandler = createApiHandler({
   proxyProofTrusted,
   getAdminStats: () => adminStats,
   getAdminUsage: () => adminUsage,
-  // #2407 2단계: 보기 전용 읽기 키(환경 변수에만 둔다)와 화면 열기 세기.
-  adminUsageReadKey: process.env.LT_ADMIN_USAGE_READ_KEY || null,
+  // #2407 2단계: 화면 열기 세기.
   usageCounter
 });
 const personaKeyHandler = createPersonaKeyHandler({

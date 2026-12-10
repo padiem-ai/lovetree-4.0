@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { logServerError } from './error-log.js';
 import { MAX_MEDIA_BYTES } from './private-media.js';
 import { ApiError } from './errors.js';
@@ -118,7 +117,7 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false, adminUsageReadKey = null, usageCounter = null }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false, usageCounter = null }) {
   // #2407: 통계 서비스는 클라이언트 선언 뒤에 생기므로 핸들러 생성 시점에는 없을 수 있다 — 필요할 때 게터로 읽는다.
   const currentAdminStats = () => (typeof getAdminStats === 'function' ? (getAdminStats() ?? adminStats) : adminStats);
   const currentAdminUsage = () => (typeof getAdminUsage === 'function' ? (getAdminUsage() ?? adminUsage) : adminUsage);
@@ -137,19 +136,9 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     const authForRequest = (deleteEndpoint || restoreEndpoint || accountReadEndpoint) && typeof accountDeleteAuthenticate === 'function'
       ? accountDeleteAuthenticate
       : authenticate;
-    // #2407 2단계: 보기 전용 사용량 키 — 사용량 읽기에서만 세션 대신 키로 받는다(쓰기는 불가).
-    const usageReadKeyOk = path === '/api/admin/usage' && method === 'GET' && !!adminUsageReadKey
-      && (() => {
-        const given = String(request?.headers?.['x-lovetree-usage-key'] ?? '');
-        if (!given) return false;
-        const digest = value => createHash('sha256').update(String(value)).digest();
-        return timingSafeEqual(digest(given), digest(adminUsageReadKey));
-      })();
-    if (!usageReadKeyOk) {
-      try { verified = await authForRequest(request ?? {}); }
-      catch (error) { if (error instanceof ApiError) throw error; throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제를 만났어요.'); }
-    }
-    const principal = usageReadKeyOk ? null : parsePrincipal(verified, productId);
+    try { verified = await authForRequest(request ?? {}); }
+    catch (error) { if (error instanceof ApiError) throw error; throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제를 만났어요.'); }
+    const principal = parsePrincipal(verified, productId);
 
     // #2001: 화면이 기기 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는다. 계정 식별자 하나만 답하고
     // 이름·이메일·기록은 싣지 않는다. 위 인증(탈퇴 기록 대조 포함)이 이미 끝난 뒤라 이 길은 DB 를 더 읽지 않는다.
@@ -271,14 +260,12 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     }
 
     // 운영센터 사용량 (#2407). 권한 판정은 위와 같은 자리를 쓴다 — 읽기 전용이라 GET만 연다.
-    // 보기 전용 키(x-lovetree-usage-key)가 맞으면 세션·역할 없이 읽기만 허용한다(2단계).
+    // 2단계의 days=7|30도 같은 게이트다: 키 세션도 위 인증 사슬을 지난 뒤 이 역할 확인을 받는다(별도 키·헤더 없음).
     if (path === '/api/admin/usage') {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-      if (!usageReadKeyOk) {
-        if (!admin) throw new ApiError(503, 'admin_roles_unavailable', '역할 확인을 아직 켜지 않았어요.');
-        const role = await admin.roleFor(principal);
-        if (role !== ROLE_ADMIN) throw new ApiError(403, 'admin_forbidden', '관리자만 볼 수 있어요.');
-      }
+      if (!admin) throw new ApiError(503, 'admin_roles_unavailable', '역할 확인을 아직 켜지 않았어요.');
+      const role = await admin.roleFor(principal);
+      if (role !== ROLE_ADMIN) throw new ApiError(403, 'admin_forbidden', '관리자만 볼 수 있어요.');
       const usageService = currentAdminUsage();
       if (!usageService) throw new ApiError(503, 'admin_usage_unavailable', '숫자를 아직 켜지 않았어요.');
       const daysParam = request?.query?.get('days');
