@@ -7,7 +7,7 @@
 export const DISCOVER_MIN_MOMENTS = 2;
 export const FIRST_TREE_GUIDE_TARGET = DISCOVER_MIN_MOMENTS;
 export const FIRST_TREE_GUIDE_SNOOZE_KEY = 'lt41.firstTreeGuide.snoozedUntil';
-export const FIRST_TREE_GUIDE_ANSWERED_KEY = 'lt41.firstTreeGuide.answeredAt';
+export const FIRST_TREE_GUIDE_NOTICE_KEY = 'lt41.firstTreeGuide.createdNotifiedAt';
 export const FIRST_TREE_GUIDE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 모든 트리의 순간 합. 트리가 없으면 0. 모르는 값은 0으로 본다.
@@ -24,7 +24,7 @@ export function totalMomentCount(trees) {
 // 안내를 보여 줄지: 로그인 회원 + 순간 최소 수 미만 + '나중에' 숨김이 지난 사람만.
 // 시각(now)은 주입받는다 — 시험이 7일 뒤를 직접 만들 수 있게 한다.
 // candidateTreeId: 기준 이상 순간을 담은 트리 가운데 순간이 가장 많은 트리(같은 수면 앞쪽) —
-// 카드의 공개 질문 대상이다. 없으면 빈 글자.
+// '첫 트리가 생겼어요' 알림의 대상이다. 없으면 빈 글자.
 export function firstTreeGuideState({ owned = false, source = '', trees = [], snoozedUntil = 0, now = Date.now() } = {}) {
   const momentCount = totalMomentCount(trees);
   const snoozed = Number(snoozedUntil) > Number(now);
@@ -81,22 +81,38 @@ export function clearFirstTreeGuideSnooze(storage) {
   }
 }
 
-// 공개 질문에 답하면 다시 묻지 않는다: 답한 시각을 기기에 남긴다(숨김과 같은 저장 방식).
-export function readFirstTreeGuideAnswered(storage) {
+// 첫 트리 생김 알림을 이미 보냈으면 다시 보내지 않는다: 보낸 시각을 기기에 남긴다(숨김과 같은 저장 방식).
+export function readFirstTreeGuideNotified(storage) {
   try {
-    const value = Number(storage?.getItem?.(FIRST_TREE_GUIDE_ANSWERED_KEY));
+    const value = Number(storage?.getItem?.(FIRST_TREE_GUIDE_NOTICE_KEY));
     return Number.isFinite(value) && value > 0 ? value : 0;
   } catch {
     return 0;
   }
 }
 
-export function markFirstTreeGuideAnswered(storage, now = Date.now()) {
+export function markFirstTreeGuideNotified(storage, now = Date.now()) {
   const at = Number(now);
   try {
-    storage?.setItem?.(FIRST_TREE_GUIDE_ANSWERED_KEY, String(at));
+    storage?.setItem?.(FIRST_TREE_GUIDE_NOTICE_KEY, String(at));
     return { at, stored: true };
   } catch {
     return { at, stored: false };
   }
+}
+
+// 알림을 띄울지: 셸이 직전에 본 순간 합(prevCount)이 기준 미만이었다가 지금 기준 이상이 되고,
+// 기준 이상 순간을 담은 트리가 있으며, 아직 알린 적이 없을 때만. 셸을 처음 켠 뒤 첫 판정
+// (prevCount=null)은 기준선만 정하고 알리지 않는다 — 이미 기준 이상인 계정이 다시 들어올 때
+// 알리지 않기 위해서다.
+export function firstTreeNoticeDue({ prevCount = null, state = null, notifiedAt = 0 } = {}) {
+  if (prevCount === null || prevCount === undefined) return false;
+  const prev = Number(prevCount);
+  const target = Number(state?.target) > 0 ? Number(state.target) : FIRST_TREE_GUIDE_TARGET;
+  const count = Number(state?.momentCount);
+  if (!Number.isFinite(prev) || !Number.isFinite(count)) return false;
+  if (!(prev < target && count >= target)) return false;
+  if (typeof state?.candidateTreeId !== 'string' || !state.candidateTreeId) return false;
+  if (Number(notifiedAt) > 0) return false;
+  return true;
 }

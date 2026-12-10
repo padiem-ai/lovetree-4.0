@@ -10,6 +10,7 @@ import {
   collectBookmarkVideos, readBookmarkVideos, readPastedVideos, folderGroups, foundSummaryText,
   existingVideoTrees, defaultPicked, scopeState, pickScope, pickOne, createTitleQueue, pickedCountText,
   NEW_TREE_VALUE, importOrder, saveBlockText, momentInputFor, saveBookmarkVideos, waitForSync, progressText, savedSummaryText,
+  buildBookmarkGroups, applyGroupEdits, saveBookmarkGroups, BOOKMARK_PER_TREE_DEFAULT, BOOKMARK_CHANNEL_PENDING_LABEL,
   SYNC_DONE, SYNC_PENDING, SYNC_FAILED, SAVE_FAILED_TEXT, BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
 } from '../public/v41/bookmark-import.mjs';
 import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlaylistPreview, momentInputForPlaylist, playlistFailureText } from '../public/v41/playlist-import.mjs';
@@ -691,4 +692,133 @@ test('한 번에 담기는 저장 입력을 바꿔 낄 수 있고 날짜순으�
   assert.deepEqual(applied.map((entry) => entry.input.marker), ['abcdefghijk', '12345678901']);
   assert.deepEqual(applied.map((entry) => entry.input.importedFrom), ['playlist', 'playlist']);
   assert.equal(outcome.lastMomentId, 'saved-2');
+});
+
+// #2520 1단계: 규칙 묶음 세 방식 + 미리보기 고치기 + 묶음 저장(기존 저장 길만 쓴다).
+const groupFixtureHtml = () => fileOf(`
+    <DT><H3 ADD_DATE="1700000000">음악</H3>
+    <DL><p>
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid001', '첫 곡', '1710471600')}
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid002', '둘째 곡', '1710558000')}
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid003', '셋째 곡', '1710644400')}
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid006', '여섯째 곡', '1710903600')}
+    </DL><p>
+    <DT><H3 ADD_DATE="1700000100">무대</H3>
+    <DL><p>
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid004', '무대 곡', '1710817200')}
+        ${anchor('https://www.youtube.com/watch?v=GROUPvid005', '무대 둘', '1710990000')}
+    </DL><p>
+    ${anchor('https://www.youtube.com/watch?v=GROUPvid007', '폴더 없는 곡', '1711076400')}
+`);
+const groupChannels = { GROUPvid001: '가수 갑', GROUPvid002: '가수 을', GROUPvid003: '가수 갑', GROUPvid006: '가수 을', GROUPvid004: '가수 갑' };
+const groupChannelOf = (video) => groupChannels[video.videoId] || '';
+
+test('#2520 규칙 묶음: 가짜 파일 하나로 세 방식의 트리 수·이름·가지 모양·순간 수를 확인한다', () => {
+  const read = readBookmarkVideos(groupFixtureHtml(), { now: NOW });
+  assert.equal(read.ok, true);
+  assert.equal(read.videos.length, 7);
+  const byVideoId = new Map(read.videos.map((v) => [v.videoId, v]));
+  const chronological = importOrder(read.videos).map((v) => v.id);
+
+  const single = buildBookmarkGroups(read.videos, { mode: 'single', baseName: '내 북마크', channelOf: groupChannelOf });
+  assert.equal(single.trees.length, 1);
+  assert.equal(single.trees[0].name, '내 북마크');
+  assert.deepEqual(single.trees[0].branches, [{ name: '내 북마크', keys: chronological }]);
+
+  const counted = buildBookmarkGroups(read.videos, { mode: 'count', perTree: 3, baseName: '내 북마크', channelOf: groupChannelOf });
+  assert.deepEqual(counted.trees.map((t) => t.name), ['내 북마크 1', '내 북마크 2', '내 북마크 3']);
+  assert.deepEqual(counted.trees.map((t) => t.branches[0].keys.length), [3, 3, 1]);
+  assert.deepEqual(counted.trees.flatMap((t) => t.branches.flatMap((b) => b.keys)), chronological);
+  assert.deepEqual(counted.trees.map((t) => t.branches.map((b) => b.name)), [['내 북마크 1'], ['내 북마크 2'], ['내 북마크 3']]);
+
+  const folder = buildBookmarkGroups(read.videos, { mode: 'folder', channelOf: groupChannelOf });
+  assert.deepEqual(folder.trees.map((t) => t.name), ['음악', '무대', NO_FOLDER_LABEL]);
+  assert.deepEqual(folder.trees[0].branches, [
+    { name: '가수 갑', keys: [byVideoId.get('GROUPvid001').id, byVideoId.get('GROUPvid003').id] },
+    { name: '가수 을', keys: [byVideoId.get('GROUPvid002').id, byVideoId.get('GROUPvid006').id] },
+  ]);
+  assert.deepEqual(folder.trees[1].branches, [
+    { name: '가수 갑', keys: [byVideoId.get('GROUPvid004').id] },
+    { name: BOOKMARK_CHANNEL_PENDING_LABEL, keys: [byVideoId.get('GROUPvid005').id] },
+  ]);
+  assert.deepEqual(folder.trees[2].branches, [
+    { name: BOOKMARK_CHANNEL_PENDING_LABEL, keys: [byVideoId.get('GROUPvid007').id] },
+  ]);
+  assert.equal(folder.trees.flatMap((t) => t.branches.flatMap((b) => b.keys)).length, 7);
+});
+
+test('#2520 트리당 개수 경계: 기본 50개로 50·51·100개를 나눈다', () => {
+  assert.equal(BOOKMARK_PER_TREE_DEFAULT, 50);
+  const many = (count) => collectBookmarkVideos(Array.from({ length: count }, (_, i) => ({
+    href: `https://www.youtube.com/watch?v=BOUND${String(i).padStart(5, '0')}x`,
+    title: `영상 ${i}`,
+    addDate: String(1710471600 + i * 86400),
+    folderPath: [],
+  }))).videos;
+  const fifty = buildBookmarkGroups(many(50), { mode: 'count' });
+  assert.equal(fifty.trees.length, 1);
+  assert.equal(fifty.trees[0].branches[0].keys.length, 50);
+  assert.equal(fifty.trees[0].name, '가져온 북마크');
+  const fiftyOne = buildBookmarkGroups(many(51), { mode: 'count' });
+  assert.deepEqual(fiftyOne.trees.map((t) => t.name), ['가져온 북마크 1', '가져온 북마크 2']);
+  assert.deepEqual(fiftyOne.trees.map((t) => t.branches[0].keys.length), [50, 1]);
+  const hundred = buildBookmarkGroups(many(100), { mode: 'count' });
+  assert.equal(hundred.trees.length, 2);
+  assert.deepEqual(hundred.trees.map((t) => t.branches[0].keys.length), [50, 50]);
+});
+
+test('#2520 미리보기 고치기: 이름 바꾸기와 두 묶음 합치기가 모양에 그대로 반영된다', () => {
+  const read = readBookmarkVideos(groupFixtureHtml(), { now: NOW });
+  const folder = buildBookmarkGroups(read.videos, { mode: 'folder', channelOf: groupChannelOf });
+  const musicKey = folder.trees[0].key;
+  const stageKey = folder.trees[1].key;
+  const edited = applyGroupEdits(folder, { renames: { [musicKey]: '우리 음악' }, merges: [[musicKey, stageKey]] });
+  assert.equal(edited.trees.length, 2);
+  assert.equal(edited.trees[0].name, '우리 음악');
+  assert.deepEqual(edited.trees[0].branches.map((b) => [b.name, b.keys.length]), [
+    ['가수 갑', 3],
+    ['가수 을', 2],
+    [BOOKMARK_CHANNEL_PENDING_LABEL, 1],
+  ]);
+  assert.equal(edited.trees[1].name, NO_FOLDER_LABEL);
+  assert.equal(edited.trees.flatMap((t) => t.branches.flatMap((b) => b.keys)).length, 7);
+});
+
+test('#2520 묶음 저장: 트리마다 새로 만들고 가지는 첫 순간에서 갈라지며 실패는 남긴다', async () => {
+  const read = readBookmarkVideos(groupFixtureHtml(), { now: NOW });
+  const groups = buildBookmarkGroups(read.videos, { mode: 'folder', channelOf: groupChannelOf });
+  const calls = [];
+  const progress = [];
+  const outcome = await saveBookmarkGroups({
+    groups,
+    videos: read.videos,
+    onProgress: (p) => progress.push({ ...p }),
+    momentInput: (video) => ({ url: video.url, date: video.date, marker: video.videoId }),
+    apply: (kind, input, at) => {
+      calls.push({ kind, input, at });
+      if (input.marker === 'GROUPvid002') throw new Error('가짜 실패');
+      const momentId = `m${calls.length}`;
+      return kind === 'new' ? { treeId: `tree-${input.subject}`, momentId } : { treeId: at.treeId, momentId };
+    },
+  });
+  assert.deepEqual(calls.filter((c) => c.kind === 'new').map((c) => c.input.subject), ['음악', '무대', NO_FOLDER_LABEL]);
+  assert.equal(outcome.trees.length, 3);
+  assert.equal(outcome.saved.length, 6);
+  assert.equal(outcome.failed.length, 1);
+  assert.equal(outcome.failed[0].video.videoId, 'GROUPvid002');
+  assert.equal(outcome.failed[0].treeName, '음악');
+  assert.equal(outcome.failed[0].branchName, '가수 을');
+  assert.equal(progress[progress.length - 1].total, 7);
+  assert.equal(progress[progress.length - 1].done, 7);
+  // 가지 안은 앞 순간에 잇고, 다음 가지의 첫 순간은 트리의 첫 순간(새로 만들기 결과)에 잇는다.
+  const savedByMarker = new Map();
+  for (const entry of outcome.saved) savedByMarker.set(entry.video.videoId, entry.momentId);
+  const stageNewAt = calls.findIndex((c) => c.kind === 'new' && c.input.subject === '무대');
+  const stageRootId = `m${stageNewAt + 1}`;
+  const stageBranchFirst = calls.find((c) => c.input.marker === 'GROUPvid005');
+  assert.equal(stageBranchFirst.kind, 'add');
+  assert.equal(stageBranchFirst.at.treeId, 'tree-무대');
+  assert.equal(stageBranchFirst.at.momentId, stageRootId);
+  const secondInBranch = calls.find((c) => c.input.marker === 'GROUPvid003');
+  assert.equal(secondInBranch.at.momentId, savedByMarker.get('GROUPvid001'));
 });
