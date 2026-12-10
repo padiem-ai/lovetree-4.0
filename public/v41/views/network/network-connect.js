@@ -329,10 +329,10 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
   // 누르기(끌지 않음): 점은 두 번 누르기의 시작·끝, 선은 끊기 창, 빈 곳은 진행 중인 것을 접는다. 켠 동안은 상세 판을 열지 않는다.
   function tap(h, pointer) {
     if (!on) return false;
-    // 점 눌림 범위는 넓어서(지름 44px) 작은 지도에서는 선 위가 점 범위에 들기도 한다 — 점 바깥(점 반지름+8px)을 눌렀고 그 자리에 선이 있으면 선을 고른다.
+    // 점 눌림 범위는 넓어서(지름 44px) 작은 지도에서는 선 위가 점 범위에 들기도 한다 — 보이는 점 반지름 안쪽을 눌렀을 때만 점으로 보고, 그 바깥에서 선 위에 있으면 선을 고른다.
     if (h && h.kind === 'moment') {
       const p = w2s(h.x, h.y);
-      const beside = pointer && Math.hypot(pointer.x - p.x, pointer.y - p.y) > dotRadius(h) + 8;
+      const beside = pointer && Math.hypot(pointer.x - p.x, pointer.y - p.y) > dotRadius(h);
       const edgeHere = beside ? edgeAt(pointer.x, pointer.y) : null;
       if (edgeHere) { openEdge(edgeHere); return true; }
       momentTapped(h.id);

@@ -857,7 +857,7 @@ test('#1096 ⑦ 이어진 길·묶음 보기 × 1440·390 × 밤·정원: 창의
   }
 });
 
-test('#1096 ⑧ 60순간에서 끌기 중에도 프레임이 막히지 않고, 끌어 놓으면 창이 뜬다', CONNECT_RUN, async () => {
+test('#1096 ⑧ 60순간에서 끌기 중에도 프레임이 막히지 않고, 끌어 놓으면 창이 뜬다', CONNECT_RUN, async t => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { tree, ids } = connectBigTree(60);
   const h = await openConnectMap(chromium, { tree, reducedMotion: 'no-preference' });
@@ -869,15 +869,18 @@ test('#1096 ⑧ 60순간에서 끌기 중에도 프레임이 막히지 않고, �
     await h.page.mouse.move(a.x, a.y);
     await h.page.mouse.down();
     for (let i = 1; i <= 90; i += 1) await h.page.mouse.move(a.x + (b.x - a.x) * i / 90, a.y + (b.y - a.y) * i / 90);
-    // 끄는 동안 그리기 한 번의 값: 점 60개·선 59개·끄는 선과 고리가 있는 판을 직접 다시 그려 잰다.
-    const cost = await h.frame.evaluate(() => { const t = []; for (let i = 0; i < 40; i += 1) { const s = performance.now(); window.__lt.draw(); t.push(performance.now() - s); } t.sort((x, y) => x - y); return { p50: t[20], p95: t[38], max: t[39] }; });
     const peek = await peekOf(h.frame);
     await h.page.mouse.up();
+    // 프레임 간격은 끌기 구간만 본다. 그리기 비용 측정은 끌어 놓은 뒤(창이 열린 상태 — 끄는 선·고리 겹그림 포함)에 하며, 측정 자체가 끄는 동안을 막지 않게 간격 거두기를 먼저 끝낸다.
     const gaps = await h.frame.evaluate(() => { cancelAnimationFrame(window.__raf); return window.__gaps.slice(2); });
     await h.frame.waitForSelector('#mapConnectCard:not([hidden])');
+    const cost = await h.frame.evaluate(() => { const t = []; for (let i = 0; i < 40; i += 1) { const s = performance.now(); window.__lt.draw(); t.push(performance.now() - s); } t.sort((x, y) => x - y); return { p50: t[20], p95: t[38], max: t[39] }; });
+    const maxGap = Math.max(...gaps);
+    t.diagnostic(`⑧ 끌기 프레임 간격 최대 ${maxGap.toFixed(1)}ms (프레임 ${gaps.length}개), 그리기 한 번 p50 ${cost.p50.toFixed(1)}ms · p95 ${cost.p95.toFixed(1)}ms · max ${cost.max.toFixed(1)}ms`);
     assert.equal(peek.on, true);
     assert.ok(cost.p95 < 40, `그리기 한 번 p95 ${cost.p95.toFixed(1)}ms < 40ms (p50 ${cost.p50.toFixed(1)}, max ${cost.max.toFixed(1)})`);
-    assert.ok(Math.max(...gaps) < 500, `끄는 동안 가장 긴 프레임 간격 ${Math.max(...gaps).toFixed(0)}ms < 500ms (프레임 ${gaps.length}개)`);
+    // 원래 기준은 '100ms 넘는 막힘 없음'이다(500ms로 잡혀 있던 것을 맞춘다).
+    assert.ok(maxGap < 100, `끄는 동안 가장 긴 프레임 간격 ${maxGap.toFixed(0)}ms < 100ms (프레임 ${gaps.length}개)`);
     assert.equal(h.rec.puts.length, 0, '끌기만으로는 저장 0회');
     assert.equal(h.rec.navs.length, 0);
   } finally { await h.close(); }
@@ -889,12 +892,15 @@ test('#1096 ⑨ 키보드: 점을 고르고(Enter) 다시 Enter로 대상 모드
   const h = await openConnectMap(chromium, { tree });
   try {
     await h.connectOn();
-    // 방향키는 점을 옮겨 가며 고른다(상세 판은 열지 않는다). 몇 번째 점인지 세어 그만큼 누른다.
+    // 방향키는 점을 옮겨 가며 고른다(상세 판은 열지 않는다). Home에서 시작해 선택이 목표에 닿을 때까지만 누른다(횟수를 세어 맞히지 않는다).
     const walkTo = async (id) => {
       await h.frame.evaluate(() => document.getElementById('stage').focus());
-      const steps = await h.frame.evaluate(target => { const list = window.__lt.nodes.filter(n => n.kind === 'moment'); return list.findIndex(n => n.id === target) + 1; }, id);
+      const total = await h.frame.evaluate(() => window.__lt.nodes.filter(n => n.kind === 'moment').length);
       await h.frame.locator('#stage').press('Home');
-      for (let i = 1; i < steps; i += 1) await h.frame.locator('#stage').press('ArrowRight');
+      for (let i = 0; i < total; i += 1) {
+        if (await h.frame.evaluate(target => window.__lt.state.selected?.id, id) === id) break;
+        await h.frame.locator('#stage').press('ArrowRight');
+      }
       assert.equal(await h.frame.evaluate(() => window.__lt.state.selected?.id), id, '방향키로 그 점을 골랐다');
     };
     await walkTo(ids.e);
@@ -922,7 +928,8 @@ test('#1096 ⑩ 글·색·모양 규칙: 사전 키(ko·en 모두), --lt-* 변�
   const js = read('public/v41/views/network/network-connect.js'), css = read('public/v41/views/network/network-connect.css');
   const html = read('public/v41/views/track56-network.html'), shell = read('public/v41/shell/map-connect.mjs');
   const ko = (await import('../public/v41/i18n/ko.mjs')).default, en = (await import('../public/v41/i18n/en.mjs')).default;
-  const wanted = new Set([...js.matchAll(/tx\('(map\.connect\.[A-Za-z.]+)'/g)].map(m => m[1]).filter(key => !key.endsWith('.')));
+  // 동적 접두(map.connect.block.+code·done.+kind·err.+code)는 키가 아니므로 정규식이 잡지 않는다(끝이 점으로 끝나면 안 잡히게 세그먼트 단위로 맞춘다). 접두는 아래에서 코드별로 펼친다.
+  const wanted = new Set([...js.matchAll(/tx\('(map\.connect(?:\.[A-Za-z]+)+)'/g)].map(m => m[1]));
   for (const key of ['reparent', 'link', 'unlink']) wanted.add('map.connect.done.' + key);
   for (const key of ['self', 'root', 'cycle', 'linked', 'failed']) wanted.add('map.connect.block.' + key);
   for (const key of ['failed', 'readonly', 'notfound', 'cycle', 'root', 'self', 'linked', 'max', 'reason']) wanted.add('map.connect.err.' + key);
