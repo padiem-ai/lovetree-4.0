@@ -2274,3 +2274,61 @@ test('#791 책·서재·보드 틱톡 썸네일: 있으면 그림이 세로 칸�
     await new Promise((resolve) => auditServer.close(resolve));
   }
 });
+
+// #791 후속: 보드 첫 틱톡 카드의 '첫 순간' 글자가 썸네일 위에 겹치지 않고, 상세 판의 틱톡 썸네일은 세로 칸(가운데 정렬)이다.
+test('#791 보드 첫 카드 첫 순간 문구와 상세 판 세로 틱톡 칸(1440·390 × 밤·정원)', { skip, timeout: 240000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  // 실제 저장 순간처럼 세로 실측값 없이 썸네일만 있는 모양으로 잰다(세로 칸은 틱톡 종류 자체로 정해진다).
+  const baseTree = ttThumbTree();
+  const tree = { ...baseTree, moments: baseTree.moments.map((m) => ({ ...m, mediaMetadata: m.mediaMetadata ? { ...m.mediaMetadata, vertical: undefined } : m.mediaMetadata })) };
+  const byTitle = (title) => tree.moments.find((m) => m.title === title).id;
+  const auditServer = await serveAudit({});
+  const auditBase = 'http://127.0.0.1:' + auditServer.address().port;
+  try {
+    for (const theme of ['night', 'garden']) for (const width of [1440, 390]) {
+      const label = width + ' ' + theme;
+      const opened = await openShellState(browser, auditBase, { kind: 'member', screen: 'board', width, height: width === 390 ? 844 : 900, theme, tree });
+      await opened.ctx.route('**p16-common-sign.tiktokcdn.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: VERTICAL_PNG }));
+      await opened.page.reload({ waitUntil: 'load', timeout: 30000 });
+      const frame = await (await opened.page.locator('#view').elementHandle()).contentFrame();
+      try {
+        const firstId = byTitle('첫 틱톡 순간');
+        await frame.waitForFunction((id) => {
+          const img = document.querySelector('.card[data-id="' + id + '"] .lt-tiktok-preview img');
+          return !!img && img.complete && img.naturalWidth > 0;
+        }, firstId, { timeout: 15000 });
+        const tagInfo = await frame.evaluate((id) => {
+          const card = document.querySelector('.card[data-id="' + id + '"]');
+          const tag = card?.querySelector('.firstTag');
+          const thumb = card?.querySelector('.lt-tiktok-preview')?.getBoundingClientRect();
+          const tr = tag?.getBoundingClientRect();
+          const overlap = !!(tag && thumb && tr.width > 0 && tr.height > 0 && tr.left < thumb.right && tr.right > thumb.left && tr.top < thumb.bottom && tr.bottom > thumb.top);
+          return { display: tag ? getComputedStyle(tag).display : 'missing', overlap };
+        }, firstId);
+        assert.equal(tagInfo.display, 'none', label + ' 틱톡 썸네일 카드에서는 첫 순간 문구가 보이지 않는다: ' + JSON.stringify(tagInfo));
+        assert.equal(tagInfo.overlap, false, label + ' 첫 순간 문구가 썸네일과 겹치지 않는다');
+        await frame.evaluate((id) => document.querySelector('.card[data-id="' + id + '"]').click(), firstId);
+        await frame.locator('.detailPlayer .lt-tiktok-preview').waitFor({ state: 'visible', timeout: 15000 });
+        const cell = await frame.evaluate(() => {
+          const prev = document.querySelector('.detailPlayer .lt-tiktok-preview');
+          const body = document.querySelector('.detailPlayer .lt-media-body');
+          const pr = prev?.getBoundingClientRect(), br = body?.getBoundingClientRect();
+          return {
+            ratio: pr && pr.width ? pr.height / pr.width : 0,
+            h: pr?.height || 0, w: pr?.width || 0,
+            leftGap: pr && br ? pr.left - br.left : null,
+            rightGap: pr && br ? br.right - pr.right : null
+          };
+        });
+        assert.ok(cell.ratio >= 1.6 && cell.ratio <= 1.95, label + ' 상세 판 틱톡 칸은 세로 비율이다: ' + JSON.stringify(cell));
+        assert.ok(cell.leftGap >= 8 && cell.rightGap >= 8, label + ' 상세 판 틱톡 칸은 가운데 정렬되어 양옆 여백이 있다: ' + JSON.stringify(cell));
+      } finally {
+        await opened.ctx.close();
+      }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+    auditServer.closeAllConnections?.();
+    await new Promise((resolve) => auditServer.close(resolve));
+  }
+});
