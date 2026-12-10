@@ -601,8 +601,11 @@ nav .tree-frame{scroll-snap-align:center}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
 .app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}
 #header-overflow.lt-fold-compact .lt-fold-group{grid-template-columns:none}
-.lt-fold-news{grid-template-columns:repeat(3,minmax(0,1fr))}
-.lt-fold-footer{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.lt-fold-news{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lt-fold-footer{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* #2542 보충: 로그인 필요 화면의 자물쇠 표시와, 새 소식 점은 글자 바로 옆에 붙인다. */
+.lt-fold-lock{margin-left:4px;font-size:12px}
+#header-overflow .lt-updates-entry.has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--lt-rose-ink);flex:none}
 #header-overflow .lt-fold-account{display:flex;align-items:center;gap:10px;font-weight:600}
 .lt-fold-account .account-initial{width:32px;height:32px}
 .lt-fold-account-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -628,6 +631,10 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  /* 이슈 457 3번: .main-nav가 더 안 자라(flex:0 0 auto) 트리 틀이 없으면(로그인·트리 0개) nav 내용이
     줄어 계정·☰가 로고 바로 옆에 붙는다. 오른쪽 끝에 고정해 트리 틀 유무와 상관없이 같은 자리에 있게 한다. */
   .header-actions{gap:6px;margin-left:auto}
+  /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree 4.1 ……… [☀] [C] 순서다. */
+  .header-actions{display:contents}
+  #mobile-more{order:-1}
+  .account-slot{margin-left:auto}
   /* 머리줄 테마 단추(44px)를 넣고도 390에서 가로 넘침 0 — 간격·여백을 조인다. */
   @media(max-width:520px){.app-header{gap:4px;padding-inline:8px}.header-actions{gap:4px;flex:0 0 auto}.main-nav{flex:1 1 auto;min-width:0;overflow:hidden}}
  .tree-popover{position:fixed;left:10px;right:10px;top:60px;min-width:0;max-height:70vh}
@@ -1519,8 +1526,12 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 @media(min-width:781px){.app-header .account-slot>#account-avatar{box-sizing:border-box;width:80px;min-width:80px;border-radius:var(--lt-r-pill)}}
 
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
- html .app-header .header-actions,html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
- html .app-header .header-actions>.account-slot,html body .app-header .header-actions>#write-menu{display:none}
+ /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree … [☀][C] 순서 — 계정 칸을 숨기지 않고 머리줄을 한 줄 flex로 둔다. */
+ html .app-header .header-actions{display:contents}
+ html body .app-header .header-actions>#write-menu{display:none}
+ html .app-header{display:flex;align-items:center;gap:8px}
+ html .app-header #theme-toggle{margin-left:auto}
+ html .app-header .header-actions>.account-slot{flex:0 0 80px;width:80px;justify-content:flex-end}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}
@@ -1722,7 +1733,7 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
   background:var(--lt-rose);width:8px;height:8px;border-radius:50%;
 }
 #header-overflow .lt-updates-entry.has-dot::after{
-  content:'';display:inline-block;flex:0 0 8px;margin-left:auto;
+  content:'';display:inline-block;flex:0 0 8px;margin-left:6px;
 }
 #mobile-more.has-updates-dot{position:relative}
 #mobile-more.has-updates-dot::after{

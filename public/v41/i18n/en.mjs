@@ -1,5 +1,25 @@
 // #790: 영어 사전. 없는 키는 ko로 대체된다(시험이 목록을 보고한다).
 export default {
+  // #2542: account menu labels and tier badge.
+  'account.myReactions': 'My reactions',
+  'account.myReactionsNote': 'likes & comments',
+  'account.myPosts': 'My posts',
+  'account.lovetreeUpdates': 'Lovetree updates',
+  'account.notices': 'Notices',
+  'account.guide': 'Help',
+  'account.sendFeedback': 'Send feedback',
+  'account.settings': 'Settings',
+  'account.opsCenter': 'Ops center',
+  'account.tryView': 'Try view',
+  'account.todayJournal': "Today's journal",
+  'account.home': 'Home',
+  'account.logout': 'Log out',
+  'account.tierFree': 'Free',
+  'account.tierBeta': 'Beta',
+  'account.tierPlus': 'Plus',
+  'account.tierPro': 'Pro',
+  'account.tierMax': 'Max',
+  'account.tierAdmin': 'Admin',
   // Admin usage (#2407)
   'admin.usage.activeToday': 'Active today',
   'admin.usage.activeWindow': 'Active in last {days} days',

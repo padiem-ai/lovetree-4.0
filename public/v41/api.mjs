@@ -144,6 +144,7 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         email: typeof payload?.email === 'string' ? payload.email : null,
         aiCustomer: payload?.aiCustomer === true,
         admin: payload?.admin === true,
+        tier: typeof payload?.tier === 'string' ? payload.tier : null,
         deleted: payload?.deleted === true,
         // #1977: 탈퇴 기록은 있지만 공통 로그인 연결이 남아 이어서 끝낼 탈퇴인지(설정 창이 '이어서 하기'를 보인다).
         pendingUnlink: payload?.pendingUnlink === true,

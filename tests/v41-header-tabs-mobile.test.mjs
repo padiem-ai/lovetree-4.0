@@ -64,10 +64,11 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
       items: [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.classList.contains('lt-fold-account') ? '내 계정' : (b.querySelector('.lt-menu-label > span') || b).textContent.trim()),
       current: [...document.querySelectorAll('#header-overflow [role=menuitem]')].find((b) => b.getAttribute('aria-current') === 'true')?.textContent.trim() || null
     }));
+    // #2542 보충: 휴대폰 이동판에서는 계정 줄(내 계정·내 글 반응·내 의견·일지)과 로그인을 뺀다 — 계정 동그라미가 맡는다. 맨 아래는 약관 줄이다.
     assert.deepEqual(
       menu.items,
-      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '내 의견', '의견 보내기', '오늘 사용 일지', '새 소식', '공지', '도움말', '개인정보 처리방침', '이용약관', '로그아웃'],
-      '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리)'
+      ['첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '새 소식', '공지', '도움말', '의견 보내기', '개인정보 처리방침', '이용약관'],
+      '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리, #2542 보충으로 계정 줄은 계정 메뉴로)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
 
@@ -324,8 +325,9 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 잘못된 이름은 버리고 켠 이름만 기억');
         await openMenu();
         const trySelector = `#${menuId} .lt-try-toggle`;
-        const tryText = () => page.evaluate((selector) => document.querySelector(selector)?.textContent.trim() || '', trySelector);
-        assert.equal(await tryText(), '시험 보기 켜짐 · 끄기', width + ': 켜져 있으면 켜짐 문구');
+        // #2542: 상태는 문구가 아니라 스위치(aria-checked)·손잡이로 보인다.
+        const tryChecked = () => page.evaluate((selector) => document.querySelector(selector)?.getAttribute('aria-checked') || '', trySelector);
+        assert.equal(await tryChecked(), 'true', width + ': 켜져 있으면 스위치가 켜짐');
         // 볼던 화면(주소·해시) 그대로 두고 끈다 — 다시 불러오지 않는다.
         const urlBefore = page.url();
         await page.locator(trySelector).click();
@@ -334,14 +336,14 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), null, width + ': 누륵면 모두 꺼진다');
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try.last')), '["cover-thumb"]', width + ': 끄기 전 이름을 기억한다');
         await openMenu();
-        assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 꺼져 있으면 꺼짐 문구');
+        assert.equal(await tryChecked(), 'false', width + ': 꺼져 있으면 스위치가 꺼짐');
         // 다시 켜면 기억한 이름들이 돌아온다.
         await page.locator(trySelector).click();
         await page.waitForTimeout(600);
         assert.equal(page.url(), urlBefore, width + ': 켤 때도 주소·해시가 그대로다');
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 기억한 이름을 다시 켠다');
         await openMenu();
-        assert.equal(await tryText(), '시험 보기 켜짐 · 끄기', width + ': 다시 켜짐 문구');
+        assert.equal(await tryChecked(), 'true', width + ': 다시 켜면 스위치가 켜짐');
       } finally { await ctx.close(); }
     }
   } finally {
@@ -375,14 +377,14 @@ test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜
           await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, `#${menuId} .lt-try-toggle`, { timeout: 20000 });
         };
         const trySelector = `#${menuId} .lt-try-toggle`;
-        const tryText = () => page.evaluate((selector) => document.querySelector(selector)?.textContent.trim() || '', trySelector);
+        const tryChecked = () => page.evaluate((selector) => document.querySelector(selector)?.getAttribute('aria-checked') || '', trySelector);
         const stored = () => page.evaluate(() => ({ now: localStorage.getItem('lt41.try'), last: localStorage.getItem('lt41.try.last') }));
 
         await page.goto(`${base}/v41/?account=1#my/shelf`, { waitUntil: 'load' });
         await openMenu();
         // 켜기 전: 저장이 비어 있고 문구는 꺼짐이다.
         assert.deepEqual(await stored(), { now: null, last: null }, width + ': 새 브라우저에는 시험 보기 저장이 없다');
-        assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 켜기 전 꺼짐 문구');
+        assert.equal(await tryChecked(), 'false', width + ': 켜기 전 스위치가 꺼짐');
 
         // 켜기 → 켜짐 표시 + 기본 시제품이 기억된다.
         const urlBefore = page.url();
@@ -390,7 +392,7 @@ test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜
         await page.waitForTimeout(700);
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 켜면 기본 시제품을 기억한다');
         await openMenu();
-        assert.equal(await tryText(), '시험 보기 켜짐 · 끄기', width + ': 켜면 켜짐 문구');
+        assert.equal(await tryChecked(), 'true', width + ': 켜면 스위치가 켜짐');
         assert.equal(page.url(), urlBefore, width + ': 켜도 보던 화면 주소가 그대로다');
 
         // 끄기 → 꺼짐 표시 + 저장이 비고, 끄기 전 이름은 기억된다.
@@ -398,7 +400,7 @@ test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜
         await page.waitForTimeout(700);
         assert.deepEqual(await stored(), { now: null, last: '["cover-thumb"]' }, width + ': 끄면 저장이 비고 끈 이름을 기억한다');
         await openMenu();
-        assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 끄면 꺼짐 문구');
+        assert.equal(await tryChecked(), 'false', width + ': 끄면 스위치가 꺼짐');
         assert.equal(page.url(), urlBefore, width + ': 꺼도 보던 화면 주소가 그대로다');
       } finally { await ctx.close(); }
     }
@@ -434,7 +436,7 @@ test('#2078 7번 시험 보기 토글: 꺼져 있어도 메뉴에 줄이 있다(
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await openMenu();
         assert.equal(await page.locator(`#${menuId} .lt-try-toggle`).count(), 1, width + ': 꺼져 있어도 시험 보기 줄이 있다');
-        assert.equal(await page.evaluate((selector) => document.querySelector(selector)?.textContent.trim(), `#${menuId} .lt-try-toggle`), '시험 보기 꺼짐 · 켜기', width + ': 꺼짐 문구');
+        assert.equal(await page.evaluate((selector) => document.querySelector(selector)?.getAttribute('aria-checked'), `#${menuId} .lt-try-toggle`), 'false', width + ': 꺼져 있으면 스위치가 꺼짐(#2542)');
       } finally { await ctx.close(); }
     }
   } finally {
@@ -525,6 +527,142 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
           assert.equal(frames.some((frame) => frame.write || frame.avatar), false, key + " 손님에게 '순간 추가'·계정 동그라미가 보이지 않는다");
         }
       } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => closeServer(server));
+  }
+});
+
+// #2542 보충: 휴대폰 머리줄 순서 [☰] LoveTree … [☀][C], 손님은 C 자리에 로그인, 내 글 반응 점은 C에 붙는다(390 × 밤·정원).
+test('#2542 휴대폰 머리줄 순서·로그인 단추·내 글 반응 점(390 × 밤·정원)', { skip: skip952 || undefined, timeout: 300000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium952.launch({ headless: true });
+    for (const theme of ['night', 'garden']) {
+      const m = await openShellState(browser, base, { kind: 'member', width: 390, height: 844, theme, touch: true, notices: [{ id: 'n1' }] });
+      try {
+        const { page } = m;
+        await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 10000 });
+        // 러브트리 새 소식 점은 ☰에 붙고(#2542 보충), 내 글 반응이 없으면 동그라미에는 붙지 않는다.
+        await page.waitForFunction(() => document.getElementById('mobile-more')?.classList.contains('has-updates-dot'), null, { timeout: 10000 });
+        const ord = await page.evaluate(() => {
+          const r = (id) => document.getElementById(id)?.getBoundingClientRect();
+          const brandEl = document.querySelector('.app-header .brand-word');
+          const box = (id) => { const b = r(id); return b ? { w: b.width, h: b.height } : null; };
+          return {
+            more: r('mobile-more')?.left, brand: brandEl?.getBoundingClientRect().left, themeB: r('theme-toggle')?.left, avatar: r('account-avatar')?.left,
+            avatarDot: document.getElementById('account-avatar')?.classList.contains('has-dot'),
+            sizes: { more: box('mobile-more'), theme: box('theme-toggle'), avatar: box('account-avatar') }
+          };
+        });
+        assert.ok(ord.more < ord.brand && ord.brand < ord.themeB && ord.themeB < ord.avatar, theme + ' 회원 머리줄 순서 ☰ < 브랜드 < ☀ < C(#2542 보충)');
+        assert.equal(ord.avatarDot, false, theme + ' 새 소식만 있을 때는 동그라미에 점이 없다(점은 ☰에)');
+        for (const [name, s] of Object.entries(ord.sizes)) assert.ok(s && s.w >= 44 && s.h >= 44, theme + ' ' + name + ' 누름 영역 44px 이상');
+      } finally { await m.ctx.close(); }
+
+      const g = await openShellState(browser, base, { kind: 'guest', width: 390, height: 844, theme, touch: true });
+      try {
+        const { page } = g;
+        await page.waitForFunction(() => !!document.getElementById('account-entry')?.getClientRects().length, null, { timeout: 10000 });
+        const ord = await page.evaluate(() => {
+          const r = (id) => document.getElementById(id)?.getBoundingClientRect();
+          const brandEl = document.querySelector('.app-header .brand-word');
+          const login = r('account-entry');
+          return {
+            more: r('mobile-more')?.left, brand: brandEl?.getBoundingClientRect().left, themeB: r('theme-toggle')?.left, loginX: login?.left,
+            loginBox: login ? { w: login.width, h: login.height } : null,
+            avatarVisible: !!document.getElementById('account-avatar')?.getClientRects().length
+          };
+        });
+        assert.ok(ord.more < ord.brand && ord.brand < ord.themeB && ord.themeB < ord.loginX, theme + ' 손님 머리줄 순서 ☰ < 브랜드 < ☀ < 로그인(#2542 보충)');
+        assert.equal(ord.avatarVisible, false, theme + ' 손님에게 계정 동그라미가 없다');
+        assert.ok(ord.loginBox && ord.loginBox.w >= 44 && ord.loginBox.h >= 44, theme + ' 로그인 단추 44px 이상');
+      } finally { await g.ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => closeServer(server));
+  }
+});
+
+// #2542 보충: 휴대폰 ☰ 이동판 — 묶음 이름 없이 구분선만, 화면 일곱 칸 같은 진하기, 로그인 필요한 화면은 자물쇠, '+ 순간 추가' 분리 줄, 맨 아래 약관(390 × 밤·정원 × 로그인·로그아웃).
+test('#2542 휴대폰 ☰ 이동판: 로그인·로그아웃 각각(390 × 밤·정원)', { skip: skip952 || undefined, timeout: 300000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium952.launch({ headless: true });
+    const foldOf = async (page) => page.evaluate(() => {
+      const panel = document.getElementById('header-overflow');
+      const items = [...panel.querySelectorAll('[role="menuitem"]')].filter((el) => el.getClientRects().length);
+      const byText = (label) => items.find((el) => el.textContent.trim().startsWith(label));
+      const news = byText('새 소식');
+      return {
+        texts: items.map((el) => el.textContent.trim()),
+        groupNames: [...panel.querySelectorAll('.lt-fold-group')].filter((el) => el.getClientRects().length).map((el) => el.getAttribute('aria-label')),
+        problems: items.filter((el) => {
+          const s = el.getAttribute('aria-label') || '';
+          return el.textContent.includes('🔒') || s.includes('(로그인 필요)');
+        }).map((el) => el.textContent.trim()),
+        addSection: byText('＋ 순간 추가')?.closest('.lt-fold-group')?.className,
+        newsLabel: news?.getAttribute('aria-label'),
+        currentLabels: items.filter((el) => el.getAttribute('aria-current') === 'true').map((el) => el.textContent.trim()),
+        shortRows: items.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.textContent.trim())
+      };
+    });
+    for (const theme of ['night', 'garden']) {
+      // 로그인 상태: 자물쇠 없음, 지금 화면(책)에만 표시, 새 소식 점 판정 유지.
+      const m = await openShellState(browser, base, { kind: 'member', width: 390, height: 844, theme, touch: true, notices: [{ id: 'n1' }] });
+      try {
+        const { page } = m;
+        await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 10000 });
+        await page.click('#mobile-more');
+        await page.waitForFunction(() => [...document.querySelectorAll('#header-overflow [role="menuitem"]')].filter((el) => el.getClientRects().length).length > 5, null, { timeout: 8000 });
+        const got = await foldOf(page);
+        assert.deepEqual(got.texts.slice(0, 7), ['첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도'], theme + ' 로그인 이동판 앞 일곱 칸 순서(#2542 보충)');
+        assert.deepEqual(got.problems, [], theme + ' 로그인 상태에서는 자물쇠가 없다');
+        assert.deepEqual(got.currentLabels, ['책'], theme + ' 지금 화면(책)에만 현재 표시가 있다');
+        assert.ok(got.addSection?.includes('lt-fold-add'), theme + " '+ 순간 추가'는 분리된 단추 줄이다");
+        assert.ok((got.newsLabel || '').startsWith('러브트리 새 소식'), theme + ' 새 소식 줄 이름이 러브트리 새 소식이다');
+        assert.deepEqual(got.groupNames.filter(Boolean), [], theme + ' 이동판에 묶음 이름이 없다');
+        assert.deepEqual(got.texts.slice(-2), ['개인정보 처리방침', '이용약관'], theme + ' 이동판 맨 아래는 약관 줄이다');
+        assert.equal(got.texts.includes('로그인'), false, theme + ' 이동판에 로그인이 없다');
+        assert.equal(got.texts.includes('로그아웃'), false, theme + ' 이동판에 로그아웃이 없다');
+        assert.deepEqual(got.shortRows, [], theme + ' 이동판 줄 44px 미만 없음');
+      } finally { await m.ctx.close(); }
+
+      // 로그아웃 상태: 다섯 화면에 자물쇠, '+ 순간 추가'와 자물쇠 줄을 누르면 로그인으로 간다.
+      const g = await openShellState(browser, base, { kind: 'guest', width: 390, height: 844, theme, touch: true });
+      try {
+        const { page } = g;
+        await page.waitForFunction(() => !!document.getElementById('account-entry')?.getClientRects().length, null, { timeout: 10000 });
+        await page.click('#mobile-more');
+        await page.waitForFunction(() => [...document.querySelectorAll('#header-overflow [role="menuitem"]')].filter((el) => el.getClientRects().length).length > 5, null, { timeout: 8000 });
+        const got = await foldOf(page);
+        assert.deepEqual(got.problems, ['서재🔒', '트리🔒', '보드🔒', '책🔒', '지도🔒'], theme + ' 로그아웃 이동판 다섯 화면에 자물쇠(#2542 보충)');
+        assert.deepEqual(got.texts.slice(-2), ['개인정보 처리방침', '이용약관'], theme + ' 로그아웃 이동판 맨 아래도 약관 줄이다');
+        assert.deepEqual(got.shortRows, [], theme + ' 로그아웃 이동판 줄 44px 미만 없음');
+        // '+ 순간 추가'를 누르면 로그인 안내가 뜬다.
+        await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role="menuitem"]')].find((el) => el.textContent.trim().startsWith('＋ 순간 추가'))?.click());
+        await page.waitForFunction(() => !!(document.querySelector('.lt-login-prompt') || document.querySelector('.lt-login-action')), null, { timeout: 8000 });
+        // 자물쇠 줄을 누르면 로그인 시작 주소로 이동한다(화면을 열지 않는다).
+        await page.click('#mobile-more');
+        await page.waitForFunction(() => [...document.querySelectorAll('#header-overflow [role="menuitem"]')].filter((el) => el.getClientRects().length).length > 5, null, { timeout: 8000 });
+        const before = page.url();
+        await Promise.allSettled([
+          page.waitForURL((u) => u.toString() !== before, { timeout: 8000 }),
+          page.evaluate(() => [...document.querySelectorAll('#header-overflow [role="menuitem"]')].find((el) => el.textContent.includes('서재'))?.click())
+        ]);
+        const moved = page.url() !== before || !!(await page.evaluate(() => document.querySelector('.lt-login-prompt') || document.querySelector('.lt-login-action')).catch(() => null));
+        assert.equal(moved, true, theme + ' 자물쇠 줄을 누르면 로그인으로 이동하거나 안내가 뜬다');
+      } finally { await g.ctx.close(); }
     }
   } finally {
     await closeAll(() => browser.close(), () => closeServer(server));
