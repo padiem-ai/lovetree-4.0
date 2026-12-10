@@ -96,7 +96,7 @@ export function createSharePanel(deps) {
     catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   // 도우미가 소개글을 저장하면 열려 있는 공유 창의 한 줄도 같이 바뀐다.
-  window.addEventListener('lt41-blurbs-saved', paintShareLine);
+  globalThis.addEventListener?.('lt41-blurbs-saved', paintShareLine);
   $('share-current-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');

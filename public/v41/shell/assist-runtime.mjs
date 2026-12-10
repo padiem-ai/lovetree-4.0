@@ -32,7 +32,7 @@ export function createAssistRuntime(ctx) {
 
   async function load() {
     if (assist) return assist;
-    loading ??= import('../assist/assist-boot.mjs').then(({ createAssist }) => {
+    loading ??= import('../assist/assist-boot.mjs').then((boot) => { const { createAssist } = boot;
       assist = createAssist({
         getContext: context, t, toggleButton: ctx.$('assist-toggle'), subject: ctx.member?.snapshot?.().subject || '',
         storage: (() => { try { return globalThis.sessionStorage; } catch { return null; } })()
