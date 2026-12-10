@@ -483,6 +483,168 @@ export async function saveBookmarkVideos({ videos, target = {}, apply, titleFor 
   return { treeId, lastMomentId: parentId, saved, failed };
 }
 
+// #2520 1단계: 규칙으로 묶는다. 묶음 자료 모양은 하나로 고정한다(2단계 AI 결과도 같은 모양으로 들어온다):
+// { trees: [{ name, branches: [{ name, keys: [] }] }] } — keys는 영상 이름표(id)다.
+// 트리의 key는 미리보기에서 고칠 때 쓰는 묶음 신원이며 저장할 때는 쓰지 않는다.
+export const BOOKMARK_PER_TREE_DEFAULT = 50;
+export const BOOKMARK_CHANNEL_PENDING_LABEL = '채널 확인 중';
+export const BOOKMARK_GROUP_DEFAULT_NAME = '가져온 북마크';
+export const BOOKMARK_GROUP_MODES = ['single', 'count', 'folder'];
+
+function groupBranch(name, keys) {
+  return { name, keys };
+}
+
+/** 담을 방식 셋으로 묶는다. 한 트리(지금 방식) · 트리당 개수씩 나누기(기본 50) · 폴더별 트리+채널별 가지. */
+export function buildBookmarkGroups(videos, { mode = 'single', perTree = BOOKMARK_PER_TREE_DEFAULT, baseName = '', channelOf = null, channelPendingLabel = BOOKMARK_CHANNEL_PENDING_LABEL } = {}) {
+  const ordered = importOrder(Array.isArray(videos) ? videos : []);
+  const base = String(baseName || '').trim() || BOOKMARK_GROUP_DEFAULT_NAME;
+  if (mode === 'count') {
+    let size = Math.floor(Number(perTree));
+    if (!Number.isFinite(size) || size < 1) size = BOOKMARK_PER_TREE_DEFAULT;
+    const trees = [];
+    for (let i = 0; i < ordered.length; i += size) {
+      const index = trees.length;
+      const name = ordered.length > size ? `${base} ${index + 1}` : base;
+      trees.push({ key: `count:${index}`, name, branches: [groupBranch(name, ordered.slice(i, i + size).map((video) => video.id))] });
+    }
+    return { trees };
+  }
+  if (mode === 'folder') {
+    const channelName = (video) => {
+      let channel = '';
+      try { channel = String((typeof channelOf === 'function' ? channelOf(video) : '') || video?.channel || '').trim(); } catch { channel = ''; }
+      return channel || channelPendingLabel;
+    };
+    return {
+      trees: folderGroups(ordered).map((group) => {
+        const branches = [];
+        const byChannel = new Map();
+        for (const video of group.videos) {
+          const name = channelName(video);
+          if (!byChannel.has(name)) {
+            const branch = groupBranch(name, []);
+            byChannel.set(name, branch);
+            branches.push(branch);
+          }
+          byChannel.get(name).keys.push(video.id);
+        }
+        return { key: `folder:${group.key}`, name: group.label, branches };
+      }),
+    };
+  }
+  return { trees: ordered.length ? [{ key: 'single', name: base, branches: [groupBranch(base, ordered.map((video) => video.id))] }] : [] };
+}
+
+/** 미리보기에서 고친 것(이름 바꾸기·두 묶음 합치기)을 묶음 모양에 반영한다. 합친 묶음은 첫 묶음 이름·신원을 살리고 가지는 이름별로 합친다. */
+export function applyGroupEdits(groups, { renames = {}, merges = [] } = {}) {
+  const source = Array.isArray(groups?.trees) ? groups.trees : [];
+  const cloned = source.map((tree, index) => ({
+    key: tree?.key || `tree:${index}`,
+    name: String(tree?.name || ''),
+    branches: (Array.isArray(tree?.branches) ? tree.branches : []).map((branch) => ({ name: String(branch?.name || ''), keys: [...(Array.isArray(branch?.keys) ? branch.keys : [])] })),
+  }));
+  const rootOf = new Map(cloned.map((tree) => [tree.key, tree.key]));
+  const find = (key) => {
+    let root = key;
+    while (rootOf.get(root) !== root) root = rootOf.get(root);
+    return root;
+  };
+  for (const pair of Array.isArray(merges) ? merges : []) {
+    const [a, b] = Array.isArray(pair) ? pair : [];
+    if (!rootOf.has(a) || !rootOf.has(b)) continue;
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) rootOf.set(rb, ra);
+  }
+  const order = [];
+  const byRoot = new Map();
+  for (const tree of cloned) {
+    const root = find(tree.key);
+    if (!byRoot.has(root)) {
+      byRoot.set(root, []);
+      order.push(root);
+    }
+    byRoot.get(root).push(tree);
+  }
+  const trees = order.map((root) => {
+    const members = byRoot.get(root);
+    const branches = [];
+    const byName = new Map();
+    for (const member of members) {
+      for (const branch of member.branches) {
+        if (!byName.has(branch.name)) {
+          const merged = { name: branch.name, keys: [] };
+          byName.set(branch.name, merged);
+          branches.push(merged);
+        }
+        const target = byName.get(branch.name);
+        for (const key of branch.keys) if (!target.keys.includes(key)) target.keys.push(key);
+      }
+    }
+    const renamed = String(renames?.[root] ?? '').trim();
+    return { key: root, name: renamed || members[0].name, branches };
+  });
+  return { trees };
+}
+
+/** 묶음 모양대로 기존 저장 길(apply)로만 담는다. 트리마다 새로 만들고, 가지는 트리의 첫 순간에서 갈라지며, 가지는 앞 순간에 잇는다. 실패해도 나머지는 계속 담고 실패 목록에 남긴다. */
+export async function saveBookmarkGroups({ groups, videos, apply, titleFor = null, momentInput = momentInputFor, onProgress = null, pause = () => Promise.resolve() } = {}) {
+  const byId = new Map((Array.isArray(videos) ? videos : []).map((video) => [video.id, video]));
+  const treesIn = Array.isArray(groups?.trees) ? groups.trees : [];
+  const total = treesIn.reduce((sum, tree) => sum + (Array.isArray(tree?.branches) ? tree.branches : []).reduce((branchSum, branch) => branchSum + (Array.isArray(branch?.keys) ? branch.keys.filter((key) => byId.has(key)).length : 0), 0), 0);
+  let done = 0;
+  const saved = [];
+  const failed = [];
+  const trees = [];
+  for (const treeIn of treesIn) {
+    const name = String(treeIn?.name || '').trim();
+    const target = treeIn?.target || null;
+    let treeId = target?.treeId || '';
+    let rootMomentId = target?.rootMomentId || '';
+    const branchLast = { ...(target?.branchLast || {}) };
+    const treeSaved = [];
+    const treeFailed = [];
+    const branches = Array.isArray(treeIn?.branches) ? treeIn.branches : [];
+    for (let branchIndex = 0; branchIndex < branches.length; branchIndex += 1) {
+      const branch = branches[branchIndex];
+      const branchName = String(branch?.name || '');
+      let prev = branchIndex === 0 ? (target?.afterMomentId || '') : (branchLast[branchName] || rootMomentId || target?.afterMomentId || '');
+      for (const key of Array.isArray(branch?.keys) ? branch.keys : []) {
+        const video = byId.get(key);
+        if (!video) continue;
+        let videoTitle = '';
+        try { videoTitle = String((await titleFor?.(video)) || ''); } catch { videoTitle = ''; }
+        const input = momentInput(video, videoTitle);
+        try {
+          let result;
+          if (!treeId) {
+            result = await apply('new', { subject: name, ...input });
+            treeId = result?.treeId || '';
+            if (!rootMomentId) rootMomentId = result?.momentId || '';
+          } else {
+            result = await apply('add', input, { treeId, momentId: prev }, MODEL_ONLY);
+          }
+          const entry = { video, momentId: result?.momentId || '', treeId, treeName: name, branchName };
+          treeSaved.push(entry);
+          saved.push(entry);
+          prev = entry.momentId;
+          if (entry.momentId) branchLast[branchName] = entry.momentId;
+        } catch (error) {
+          const entry = { video, reason: typeof error?.message === 'string' && error.message ? error.message : SAVE_FAILED_TEXT, treeName: name, branchName };
+          treeFailed.push(entry);
+          failed.push(entry);
+        }
+        done += 1;
+        onProgress?.({ done, total, video });
+        await pause();
+      }
+    }
+    trees.push({ name, treeId, rootMomentId, branchLast, saved: treeSaved, failed: treeFailed });
+  }
+  return { trees, saved, failed, treeId: trees.find((tree) => tree.saved.length)?.treeId || '' };
+}
+
 export const SYNC_DONE = 'synced';
 export const SYNC_PENDING = 'pending';
 export const SYNC_FAILED = 'failed';
