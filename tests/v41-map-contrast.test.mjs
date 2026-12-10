@@ -145,3 +145,71 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리와 묶음 단추 바탕·겹침 0·가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`CI에서는 지도 첫인상 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT), base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, appTheme] of [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden']]) {
+      const key = `${width}-${appTheme}`;
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+      try {
+        await ctx.addInitScript(theme => { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.network.view', 'network'); }, appTheme);
+        const page = await ctx.newPage(), errors = [];
+        page.on('pageerror', e => errors.push(String(e.message || e)));
+        await page.goto(`${base}/v41/#network`, { waitUntil: 'load' });
+        await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => f.contentWindow?.__lt?.dots?.().length > 0), null, { timeout: 30000, polling: 100 });
+        const frame = page.frames().find(f => /track56-network/.test(f.url()));
+        assert.ok(frame, `${key}: 지도 프레임을 찾지 못함`);
+        await frame.evaluate(() => document.fonts.ready);
+        await settleMap(frame);
+        const m = await frame.evaluate(() => {
+          const rect = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+          const cs = (el, pseudo) => getComputedStyle(el, pseudo);
+          const root = getComputedStyle(document.documentElement);
+          const panel = root.getPropertyValue('--lt-r-panel').trim();
+          const ribbon = document.querySelector('.mobile-ribbon'), legend = document.querySelector('.legend'), picker = document.querySelector('.lt-moment-picker');
+          const chips = [...document.querySelectorAll('.mobile-ribbon > button[data-i]')].filter(b => rect(b));
+          const swatches = [...document.querySelectorAll('.legend-row .swatch')];
+          const boxes = { ribbon: rect(ribbon), legend: rect(legend), picker: rect(picker) };
+          const names = Object.keys(boxes).filter(k => boxes[k]), overlaps = [];
+          for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+            const a = boxes[names[i]], b = boxes[names[j]];
+            if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1) overlaps.push(names[i] + '×' + names[j]);
+          }
+          const border = el => ({ color: cs(el).borderTopColor, width: cs(el).borderTopWidth });
+          return {
+            panel, ribbonRadius: ribbon && cs(ribbon).borderTopLeftRadius, legendRadius: legend && rect(legend) ? cs(legend).borderTopLeftRadius : null,
+            ribbonBorder: ribbon && border(ribbon), legendBorder: legend && rect(legend) ? border(legend) : null,
+            chipBg: chips.map(b => cs(b).backgroundColor), chipRing: chips.map(b => cs(b).boxShadow), chipBorderW: chips.map(b => cs(b).borderTopWidth),
+            dotColors: chips.map(b => cs(b, '::before').backgroundColor), swatchColors: swatches.map(s => cs(s).backgroundColor),
+            chipsShown: chips.length, firstChipInside: chips.length ? rect(chips[0]).r <= innerWidth && rect(chips[0]).l >= 0 : null,
+            overlaps, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, ...names.map(k => boxes[k].r - innerWidth))
+          };
+        });
+        assert.equal(m.ribbonRadius, m.panel, `${key}: 묶음 줄 모서리가 판 모서리 토큰과 같다`);
+        if (m.legendRadius) assert.equal(m.legendRadius, m.panel, `${key}: 범례 모서리가 묶음 줄과 같다`);
+        assert.ok(m.chipsShown >= 2, `${key}: 아래 묶음 단추가 둘 이상 보인다(${m.chipsShown})`);
+        assert.ok(m.firstChipInside, `${key}: 첫 묶음 단추는 화면 안에 온전히 있다`);
+        assert.deepEqual(m.overlaps, [], `${key}: 범례·묶음 줄·순간 고르기 줄 겹침 0`);
+        assert.equal(m.overflow, 0, `${key}: 가로 넘침 0`);
+        if (appTheme === 'garden') {
+          const alpha = Number((/rgba\([^)]*,\s*([\d.]+)\)/.exec(m.ribbonBorder.color) || [0, 1])[1]);
+          assert.ok(parseFloat(m.ribbonBorder.width) >= 1 && alpha >= 0.3, `${key}: 정원 묶음 줄은 첫 화면 카드처럼 눈에 보이는 장미빛 테두리(${m.ribbonBorder.color})`);
+          if (m.legendBorder) assert.equal(m.ribbonBorder.color, m.legendBorder.color, `${key}: 범례와 묶음 줄 테두리 색이 같다`);
+          // border는 단추 폭을 바꿔 판 전환 때 지도 배치가 흔들렸다(map-theme-flow) — 크기를 안 바꾸는 안쪽 링(box-shadow)만 쓴다.
+          assert.ok(m.chipBorderW.every(w => parseFloat(w) === 0) && m.chipRing.every(r => /inset/.test(r)) && m.chipBg.every(c => !/rgba\(0, 0, 0, 0\)|transparent/.test(c)), `${key}: 정원 묶음 단추는 알약 바탕과 크기를 안 바꾸는 안쪽 링이 있다(${m.chipBg.join('|')} / ${m.chipRing.join('|')})`);
+        }
+        if (width === 1440) {
+          assert.deepEqual(m.dotColors.slice(0, m.swatchColors.length), m.swatchColors.slice(0, m.dotColors.length), `${key}: 묶음 단추 점 색이 범례 색과 같다`);
+        }
+        assert.deepEqual(errors, [], `${key}: 페이지 오류`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    await new Promise(resolve => server.close(resolve));
+  }
+});
