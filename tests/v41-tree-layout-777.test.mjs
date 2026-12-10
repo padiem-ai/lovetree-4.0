@@ -1275,9 +1275,10 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           }
 
           const close = frame.getByRole('button', { name: '순간 닫기', exact: true });
-          const bookButton = panel.getByRole('button', { name: '책에서 보기' });
+          // #2237 단계 2: 판 단추 줄은 첫 화면 자세히 창(#2230)과 같은 이름 '책에서 이어 보기'다.
+          const bookButton = panel.getByRole('button', { name: '책에서 이어 보기' });
           const bookBox = await bookButton.boundingBox();
-          assert.ok(bookBox.y + bookBox.height <= panelBox.y + panelBox.height, '책에서 보기 단추가 판 안에 보인다');
+          assert.ok(bookBox.y + bookBox.height <= panelBox.y + panelBox.height, '책에서 이어 보기 단추가 판 안에 보인다');
           const closeBox = await close.boundingBox();
           assert.equal(closeBox.width, 44);
           assert.equal(closeBox.height, 44);

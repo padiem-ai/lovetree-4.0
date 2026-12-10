@@ -354,9 +354,9 @@ test('헤더만 오고 본문이 멈추면 기한에 끊고 업스트림 읽기�
     cancel() { cancelled = true; }
   }), { status: 200, headers: { 'content-type': 'application/json' } });
   const proxy = createProxy({ fetcher: async () => stalled(), timeoutMs: 30 });
-  const started = Date.now();
+  const started = performance.now(); // 경과 시간은 단조 시계로 잰다(벽시계는 실행기에서 뛴다)
   const response = await onRequest(proxy, 'https://lovetree.example/api/workspace');
-  const elapsed = Date.now() - started;
+  const elapsed = Math.round(performance.now() - started);
   assert.equal(response.status, 504);
   assert.equal((await response.json()).error.code, 'upstream_timeout');
   assert.equal(cancelled, true, '기한 초과 시 업스트림 읽기를 실제로 취소한다');
