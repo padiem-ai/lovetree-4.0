@@ -765,6 +765,42 @@ window.LT56Model = (() => {
       return ca !== cb ? ca - cb : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     }).map(m => m.id);
   }
+  // #2240 날아가며 보기 순서 — #2509 묶음 안 고리 순서와 같은 '이어짐 순서'다. 부모 연결로 숲을 만들고 첫 순간의 갈래부터
+  // 깊이 우선으로 센다. 갈림길에서는 날짜가 빠른 자식부터 한 갈래를 끝까지 본 뒤 다음 갈래로 넘어간다.
+  // 관련 연결(related)은 갈래가 아니라 가로지르는 선이라 순서를 정하지 않는다. 첫 순간에 닿지 않는 갈래는 뿌리를 날짜 순으로,
+  // 아무 연결이 없는 순간은 맨 뒤에 날짜 순으로 붙인다(빠짐없이). 같은 데이터면 같은 순서이고, 깊은 사슬에서도 넘치지 않게 스택으로 센다.
+  function flightOrder(moments, edges) {
+    moments = Array.isArray(moments) ? moments : [];
+    edges = Array.isArray(edges) ? edges : [];
+    const dated = timeOrder(moments);
+    const rank = new Map(dated.map((id, i) => [id, i]));
+    const kids = new Map(), hasParent = new Set();
+    for (const e of edges) {
+      if (e?.kind !== 'parent' || e.from === e.to || !rank.has(e.from) || !rank.has(e.to) || hasParent.has(e.to)) continue;
+      hasParent.add(e.to);
+      if (!kids.has(e.from)) kids.set(e.from, []);
+      kids.get(e.from).push(e.to);
+    }
+    for (const list of kids.values()) list.sort((a, b) => rank.get(a) - rank.get(b));
+    const seq = [], seen = new Set();
+    const visit = start => {
+      const stack = [start];
+      while (stack.length) {
+        const id = stack.pop();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        seq.push(id);
+        const list = kids.get(id) || [];
+        for (let i = list.length - 1; i >= 0; i--) stack.push(list[i]);
+      }
+    };
+    // 첫 순간에 이어진 갈래가 있으면 거기서 시작한다. 이어진 길이 없는 트리(순간마다 따로)는 날짜 순서로 본다(#2296).
+    const { firstId } = treeLevels(moments, edges);
+    if (firstId && kids.has(firstId)) visit(firstId);
+    for (const id of dated) if (!hasParent.has(id) && kids.has(id)) visit(id);
+    for (const id of dated) visit(id); // 연결이 없는 순간과 고리처럼 닿지 않는 이상 데이터
+    return seq;
+  }
   function timeLayout(moments, opts = {}) {
     const box = opts.box || { x: 0, y: 0, w: opts.width || 1200, h: opts.height || 800 };
     const maxR = opts.dotR ?? 5, gap = opts.gap ?? 8, inset = opts.inset ?? 16;
@@ -1010,5 +1046,5 @@ window.LT56Model = (() => {
     return out;
   }
 
-  return { branchPoint, groupSizeFor, shortTitle, clusterSpan, emotionGroups, monthGroups, pickGroups, labelTitle, fitBox, gridFor, bezierGeometry, routeEdges, bezierPoint, treeLevels, originPath, pathEmphasis, relationText, networkLayout, concentricLayout, placeLabels, tagGroups, tagLayout, timeOrder, timeLayout };
+  return { branchPoint, groupSizeFor, shortTitle, clusterSpan, emotionGroups, monthGroups, pickGroups, labelTitle, fitBox, gridFor, bezierGeometry, routeEdges, bezierPoint, treeLevels, originPath, pathEmphasis, relationText, networkLayout, concentricLayout, placeLabels, tagGroups, tagLayout, timeOrder, flightOrder, timeLayout };
 })();

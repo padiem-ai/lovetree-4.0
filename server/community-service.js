@@ -28,6 +28,7 @@ import {normalizeCountry} from '../public/v41/domain.mjs';
 import {createYoutubeThumbSizeClient} from './youtube-oembed.js';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
+import {groupFanScenes,momentStartSeconds} from './scene-fan-picks.js';
 
 export const REACTION_KINDS=PUBLIC_REACTION_KINDS;
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
@@ -725,6 +726,38 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
    items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.shareId).localeCompare(String(b.shareId)));
    return {items:items.slice(0,want)};
+  },
+  // #1316 1단계(대표 11-26 방향 바꿈): 같은 영상에서 다른 팬들이 담은 시작 초를 묶어 '몇 명'만 돌려준다(읽기 전용·새 표 없음).
+  // 재료는 #818·#2368과 같은 공개 조회 — 둘러보기 소개를 켠 공개 트리(비공개·운영 숨김·제재·탈퇴 대기·양방향 차단·본인 제외)를
+  // 공개 사본(projectSharedTree: 비공개 순간·숨긴 순간 제외)으로 읽는다. 시험 계정·역할 모름은 늘 빼고,
+  // AI 명예회원(ai_customer)은 includeAi(LT_SCENE_PICKS_INCLUDE_AI=1, 시험·확인용 — 기본 꺼짐)일 때만 센다.
+  // 응답에는 대표 초와 사람 수만 넣는다 — 누가 담았는지(subjectId·handle)는 넣지 않는다.
+  async sceneFanPicks({videoId='',viewerSubjectId=null,includeAi=false,durationSeconds=null}={}){
+   const vid=String(videoId||'').trim();
+   if(!/^[A-Za-z0-9_-]{11}$/.test(vid))return {items:[]};
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   const docs=new Map(),roles=new Map();
+   await primeDocuments(shares,docs);
+   await primeRoles(shares,roles);
+   const hiddenByTree=await hiddenByTreeFor(shares);
+   const entries=[];
+   for(const share of shares){
+    if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
+    const role=admin?await listedRole(share.subjectId,roles):null;
+    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    if(isAiTesterRole(role)&&includeAi!==true)continue;
+    let stored=docs.get(share.subjectId);
+    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+    if(!stored)continue;
+    let tree;
+    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+    for(const moment of tree.moments){
+     if((youtubeIdFrom(moment.url||'')||'')!==vid)continue;
+     const startSeconds=momentStartSeconds(moment);
+     if(startSeconds!==null)entries.push({subjectId:share.subjectId,startSeconds});
+    }
+   }
+   return {items:groupFanScenes(entries,{excludeSubjectId:viewerSubjectId,durationSeconds})};
   },
   // #1025 1단계: 공개 순간 중 '세로 영상'만 무작위로 내려준다.
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,

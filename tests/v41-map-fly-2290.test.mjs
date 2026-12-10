@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { flightTree, openFlightMap, revealFlyButton, serveFlightMap, videoId } from './helpers/map-flight-fixture.mjs';
+import { flightTree, forkOrder, forkTree, openFlightMap, revealFlyButton, serveFlightMap, sixtyTree, videoId } from './helpers/map-flight-fixture.mjs';
+import { neededRatio, scanText } from './helpers/contrast-scan.mjs';
 
 const REQUIRE = process.env.LT_MAP_FLY_REQUIRE === '1';
 const noBrowser = !REQUIRE && !chromium.executablePath();
@@ -245,6 +246,229 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         assert.deepEqual(landscape.errors, []);
       } finally {
         await landscape.context.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+// ---- #2240 날아가며 보기: 갈림길 순서·조작·맞춤 복귀·움직임 줄이기·누름 영역·대비 (1440·390 × 밤·정원) ----
+const MATRIX = [[1440, 'night'], [1440, 'garden'], [390, 'night'], [390, 'garden']];
+const fork = Object.fromEntries(forkTree().moments.map(m => [m.id, m]));
+const dotsOf = page => page.evaluate(() => Object.fromEntries(window.__lt.dots().map(d => [d.id, { x: d.x, y: d.y }])));
+const phaseOf = page => page.locator('#mapFlight').getAttribute('data-phase');
+const toScene = (page, id) => page.waitForFunction(title =>
+  document.querySelector('#mapFlight')?.dataset.phase === 'scene' && document.querySelector('#mapFlyTitle')?.textContent === title,
+fork[id].title, { timeout: 8000 });
+const tapSize = locator => locator.evaluate(el => {
+  const box = el.getBoundingClientRect();
+  const extra = side => Math.max(0, -(parseFloat(getComputedStyle(el, '::after')[side]) || 0));
+  return { w: box.width, h: box.height + extra('top') + extra('bottom') };
+});
+const dateRe = iso => { const [y, m, d] = iso.split('-').map(Number); return new RegExp(y + '\\D+0?' + m + '\\D+0?' + d); };
+function assertSameDots(before, after, label) {
+  assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort(), label + ' 같은 점들');
+  for (const [id, p] of Object.entries(before)) {
+    assert.ok(Math.abs(after[id].x - p.x) <= 1 && Math.abs(after[id].y - p.y) <= 1,
+      label + ' ' + id + ' 맞춤 자리 ±1px (전 ' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ' → 후 ' + after[id].x.toFixed(1) + ',' + after[id].y.toFixed(1) + ')');
+  }
+}
+const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+test('#2240 날아가며 보기: 첫 순간에서 시작해 갈림길을 이어짐 순서로 돈다 — 날짜·조작·스페이스·맞춤 복귀·누름 영역·대비 (1440·390 × 밤·정원)', {
+  skip: noBrowser, timeout: 240000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      for (const [width, theme] of MATRIX) {
+        const label = width + ' ' + theme;
+        const run = await openFlightMap(browser, server, { width, theme, tree: forkTree() });
+        try {
+          const { page, requests } = run;
+          const fit = await dotsOf(page);
+          const launch = await revealFlyButton(page);
+          assert.equal(await launch.count(), 1, label + ' 도구 줄에 날아가며 보기 단추 하나');
+          assert.match(await launch.textContent(), /날아가며 보기/);
+          assert.equal(await page.locator('#mapPlayBtn').count(), 1, label + ' 기존 이어 보기 단추는 그대로');
+          const entry = await tapSize(launch);
+          assert.ok(entry.w >= 44 && entry.h >= 44, label + ' 시작 단추 누름 영역 44×44 이상 ' + JSON.stringify(entry));
+
+          // 시작: 뿌리(첫 순간)로 날아가 카드 제목과 날짜가 보인다. 이동 시간은 한 곳의 상수에서 온다.
+          await launch.evaluate(el => el.click());
+          const timing = await page.evaluate(() => ({
+            duration: window.__lt.state.flight.leg.duration, moveMs: LT56_FLIGHT_TIMING.moveMs, frozen: Object.isFrozen(LT56_FLIGHT_TIMING)
+          }));
+          assert.equal(timing.duration, timing.moveMs, label + ' 이동 시간은 상수 한 곳(moveMs)에서 온다');
+          assert.ok(timing.frozen, label + ' 시간 상수는 고정');
+          await toScene(page, 'm1');
+          assert.equal(await page.evaluate(() => window.__lt.state.flight.wait), await page.evaluate(() => LT56_FLIGHT_TIMING.dwellMs), label + ' 머무는 시간은 상수 한 곳(dwellMs)에서 온다');
+          assert.equal(await page.locator('#mapFlyStep').textContent(), '1 / 6');
+          assert.equal(await page.locator('#mapFlyDate').isVisible(), true, label + ' 카드에 날짜가 보인다');
+          assert.match(await page.locator('#mapFlyDate').textContent(), dateRe(fork.m1.date));
+          assert.equal(await page.locator('#mapFlyDate').getAttribute('datetime'), fork.m1.date);
+
+          // 영상 위에 아무것도 없고, 흐림 효과가 없다.
+          assert.equal(await page.locator('video, iframe').count(), 0, label + ' 재생기 0개');
+          assert.equal(requests.length, 0, label + ' 영상 요청 0건');
+          await assertNoMediaOverlap(page, '#mapFlyThumb img', '#mapFlight h2, #mapFlight time, #mapFlight p, #mapFlyStep, #mapFlight button');
+          const blurred = await page.evaluate(() => [...document.querySelectorAll('#mapFlight, #mapFlight *')].filter(el => {
+            const style = getComputedStyle(el);
+            return (style.filter && style.filter !== 'none') || (style.backdropFilter && style.backdropFilter !== 'none');
+          }).map(el => el.id || el.tagName));
+          assert.deepEqual(blurred, [], label + ' 흐림 효과 없음');
+
+          // 스페이스: 멈춤·계속. 초점이 어느 단추에 있어도 그 단추가 눌리지 않고 한 번만 바뀐다.
+          assert.equal(await page.locator('#mapFlyPause').evaluate(el => document.activeElement === el), true, label + ' 시작하면 멈춤 단추에 초점');
+          await page.keyboard.press('Space');
+          assert.equal(await page.locator('#mapFlyPause').textContent(), '계속', label + ' 스페이스로 멈춤(한 번만 바뀜)');
+          await page.locator('#mapFlyNext').focus();
+          await page.keyboard.press('Space');
+          assert.equal(await page.locator('#mapFlyPause').textContent(), '멈춤', label + ' 스페이스로 계속');
+          await page.keyboard.press('Space');
+          assert.equal(await page.locator('#mapFlyPause').textContent(), '계속');
+          assert.equal(await page.locator('#mapFlyTitle').textContent(), fork.m1.title, label + ' 다음 단추에 초점이 있어도 스페이스는 넘기지 않는다');
+          assert.equal(await phaseOf(page), 'scene');
+
+          // 누름 영역 44px와 대비 4.5:1·글자 12px (멈춘 장면에서 실제로 그려진 모습으로 잰다).
+          for (const id of ['mapFlyPrevious', 'mapFlyNext', 'mapFlyPause', 'mapFlyEnd', 'mapFlyOpen']) {
+            const size = await tapSize(page.locator('#' + id));
+            assert.ok(size.w >= 44 && size.h >= 44, label + ' #' + id + ' 누름 영역 44×44 이상 ' + JSON.stringify(size));
+          }
+          // (꺼진 단추는 대비 기준 밖이다. 첫 순간의 '이전'은 꺼져 있어, 단추가 모두 켜진 가운데 장면에서 한 번 더 잰다.)
+          const assertReadable = async (need, where) => {
+            const rows = await scanText(page, { selectors: ['#mapFlight h2', '#mapFlight time', '#mapFlight p', '#mapFlyStep', '#mapFlight button:enabled'] });
+            assert.ok(rows.some(row => row.sel.startsWith('time')), label + ' ' + where + ' 날짜 글자도 잰다');
+            assert.ok(rows.length >= need, label + ' ' + where + ' 장면 글자 ' + need + '줄 이상 ' + rows.length);
+            for (const row of rows) {
+              assert.equal(row.covered, false, label + ' ' + where + ' ' + row.sel + ' 가려지지 않음');
+              assert.ok(row.fs >= 12, label + ' ' + where + ' ' + row.sel + ' 글자 12px 이상 ' + row.fs);
+              assert.ok(row.ratio >= neededRatio(row), label + ' ' + where + ' ' + row.sel + ' 대비 ' + row.ratio + ' (' + row.fg + ' / ' + row.bg + ')');
+            }
+          };
+          await assertReadable(8, '첫 장면');
+
+          // 다음(→·단추), 이전(←·단추): 이어짐 순서 m1 → m3 → m5 → m6 → m2 → m4. 갈림길은 날짜가 빠른 가지부터, 끝에 닿으면 다음 가지.
+          await page.keyboard.press('ArrowRight');
+          await toScene(page, forkOrder[1]);
+          await page.locator('#mapFlyNext').click();
+          await toScene(page, forkOrder[2]);
+          await page.keyboard.press('ArrowRight');
+          await toScene(page, forkOrder[3]);
+          await page.locator('#mapFlyNext').click();
+          await toScene(page, forkOrder[4]);
+          assert.match(await page.locator('#mapFlyDate').textContent(), dateRe(fork[forkOrder[4]].date), label + ' 도착한 순간의 날짜');
+          assert.equal(await page.locator('#mapFlyStep').textContent(), '5 / 6');
+          assert.equal(await page.locator('#mapFlyPause').textContent(), '계속', label + ' 멈춘 채로도 직접 넘긴 장면에 간다');
+          await page.keyboard.press('ArrowLeft');
+          await toScene(page, forkOrder[3]);
+          await page.locator('#mapFlyPrevious').click();
+          await toScene(page, forkOrder[2]);
+          await page.keyboard.press('ArrowRight');
+          await toScene(page, forkOrder[3]);
+          assert.equal(await page.locator('#mapFlight button:disabled').count(), 0, label + ' 가운데 장면은 단추가 모두 켜져 있다');
+          await assertReadable(9, '가운데 장면');
+
+          // Esc: 맞춤 자리로 돌아온다(±1px). 초점은 시작 단추(접힌 단추는 더 보기)로.
+          await page.keyboard.press('Escape');
+          await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 5000 });
+          await settle(page);
+          assertSameDots(fit, await dotsOf(page), label + ' Esc 뒤');
+          assert.equal(await page.evaluate(() => {
+            const active = document.activeElement;
+            return active === document.querySelector('#mapFlyBtn') || active === document.querySelector('.lt-toolbar-more');
+          }), true, label + ' 초점 복귀');
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('#2240 날아가며 보기: 움직임 줄이기가 켜져 있으면 애니메이션 없이 바로 넘어가고, 끝까지 가면 맞춤 자리로 돌아온다 (1440·390 × 밤·정원)', {
+  skip: noBrowser, timeout: 180000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      for (const [width, theme] of MATRIX) {
+        const label = width + ' ' + theme + ' 움직임 줄이기';
+        const run = await openFlightMap(browser, server, { width, theme, tree: forkTree(), reducedMotion: 'reduce' });
+        try {
+          const { page } = run;
+          const fit = await dotsOf(page);
+          const launch = await revealFlyButton(page);
+          const now = await launch.evaluate(el => {
+            el.click();
+            return { phase: document.querySelector('#mapFlight').dataset.phase, moving: !!window.__lt.state.flight.leg, title: document.querySelector('#mapFlyTitle').textContent };
+          });
+          assert.equal(now.phase, 'scene', label + ' 시작하면 바로 첫 장면');
+          assert.equal(now.moving, false, label + ' 이동 애니메이션 없음');
+          assert.equal(now.title, fork.m1.title);
+          for (const id of forkOrder.slice(1)) {
+            await page.keyboard.press('ArrowRight');
+            const after = await page.evaluate(() => ({
+              phase: document.querySelector('#mapFlight').dataset.phase, moving: !!window.__lt.state.flight.leg,
+              title: document.querySelector('#mapFlyTitle').textContent
+            }));
+            assert.deepEqual(after, { phase: 'scene', moving: false, title: fork[id].title }, label + ' ' + id + '로 바로 넘어감');
+          }
+          await page.keyboard.press('ArrowRight');
+          await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 3000 });
+          await settle(page);
+          assertSameDots(fit, await dotsOf(page), label + ' 끝까지 간 뒤');
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('#2240 날아가며 보기: 60순간에서 시작과 이동 한 번이 100ms 넘게 화면을 막지 않는다', { skip: noBrowser, timeout: 120000 }, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      for (const [width, theme] of [[1440, 'night'], [390, 'garden']]) {
+        const label = width + ' ' + theme + ' 60순간';
+        const run = await openFlightMap(browser, server, { width, theme, tree: sixtyTree() });
+        try {
+          const { page } = run;
+          await page.evaluate(() => {
+            window.__blocked = [];
+            new PerformanceObserver(list => { for (const entry of list.getEntries()) window.__blocked.push(entry.duration); }).observe({ type: 'longtask' });
+          });
+          const click = locator => locator.evaluate(el => { const t = performance.now(); el.click(); return performance.now() - t; });
+          const handler = [await click(await revealFlyButton(page))];
+          for (let i = 0; i < 6; i += 1) {
+            await page.waitForFunction(() => document.querySelector('#mapFlight')?.dataset.phase === 'scene', null, { timeout: 8000 });
+            handler.push(await click(page.locator('#mapFlyNext')));
+          }
+          await page.waitForFunction(() => document.querySelector('#mapFlight')?.dataset.phase === 'scene', null, { timeout: 8000 });
+          const blocked = await page.evaluate(() => window.__blocked);
+          assert.ok(Math.max(...handler) < 100, label + ' 시작·다음 누름 처리 최대 ' + Math.max(...handler).toFixed(1) + 'ms');
+          assert.deepEqual(blocked.filter(ms => ms >= 100), [], label + ' 100ms 넘게 막힌 작업 0 (' + blocked.length + '개 중)');
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
       }
     } finally {
       await browser.close();
