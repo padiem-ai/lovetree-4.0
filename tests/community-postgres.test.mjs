@@ -250,9 +250,9 @@ test('공개 무대 읽기는 원본 revision·소개·공개·별칭 숨김·�
     await sharing.afterSave(context.subjectId);
     await sharing.waitForShowSync();
     assert.deepEqual(await owners({ stageId }), ['honor', 'owner']);
-    await replaceTree({ ...tree, moments: tree.moments.slice(0, 2) });
+    await replaceTree({ ...tree, moments: tree.moments.slice(0, 1) });
     await repo.reconcile(context);
-    assert.deepEqual(await owners(), ['honor'], '공유 행의 moment_count가 아직 3이어도 원본이 2면 제외한다');
+    assert.deepEqual(await owners(), ['honor'], '공유 행의 moment_count가 아직 3이어도 원본이 1이면 제외한다');
   } finally { await pool.end(); }
 });
 test('community rows are independent, idempotent and auditable',{skip},async()=>{
@@ -380,7 +380,7 @@ test('browse reaction counts keep every kind and deletes remove only the request
   assert.equal(heartOff.stats.reactions.heart,1);
  }finally{await pool.end();}
 });
-test('#538 둘러보기 SQL: 소개 켬 + 순간 3개 이상·트리당 한 행·비공개 제외·숨김은 트리 단위(261116 대표 결정)',{skip},async()=>{
+test('#538 둘러보기 SQL: 소개 켬 + 순간 최소 수 이상·트리당 한 행·비공개 제외·숨김은 트리 단위(261116 대표 결정)',{skip},async()=>{
  assertIsolatedTestDatabase(DATABASE_URL);const pool=await createPool(DATABASE_URL,{max:3});
  try{
   await applySchema(pool);const repo=createCommunityRepo(pool),visibility=createTreeVisibilityRepo(pool),discover=createTreeDiscoverRepo(pool),tag=suffix(),productId='lt-'+tag;
@@ -393,13 +393,13 @@ test('#538 둘러보기 SQL: 소개 켬 + 순간 3개 이상·트리당 한 행�
   const listedTrees=async()=>(await repo.listDiscoverable({productId})).map(row=>row.treeId).sort();
   await insert(sid('auto3'),'own-a','tree-a',{});await discover.set({productId,subjectId:'own-a',treeId:'tree-a',discover:true}); // 켬 → 나온다
   await insert(sid('own3'),'own-b','tree-b',{origin:'owner',discoverable:true});await discover.set({productId,subjectId:'own-b',treeId:'tree-b',discover:true}); // 옛 스위치 행도 소개 표가 켜져야 나온다
-  await insert(sid('two'),'own-c','tree-c',{momentCount:2});await discover.set({productId,subjectId:'own-c',treeId:'tree-c',discover:true}); // 2개 → 안 나온다
+  await insert(sid('two'),'own-c','tree-c',{momentCount:1});await discover.set({productId,subjectId:'own-c',treeId:'tree-c',discover:true}); // 1개 → 안 나온다
   await insert(sid('off'),'own-f','tree-f',{});                             // 기본 꺼짐 → 안 나온다
   await insert(sid('priv'),'own-d','tree-d',{});await discover.set({productId,subjectId:'own-d',treeId:'tree-d',discover:true}); // 켜도 비공개는 안 나온다
   await visibility.set({productId,subjectId:'own-d',treeId:'tree-d',visibility:'private'});
   await insert(sid('dupO'),'own-e','tree-e',{origin:'owner',discoverable:true});await discover.set({productId,subjectId:'own-e',treeId:'tree-e',discover:true}); // 같은 트리에
   await insert(sid('dupA'),'own-e','tree-e',{});                            // 같은 트리의 둘째 행 → 한 행만
-  assert.deepEqual(await listedTrees(),['tree-a','tree-b','tree-e'],'2개·비공개·소개 꺼짐은 빠지고 트리당 한 행만');
+  assert.deepEqual(await listedTrees(),['tree-a','tree-b','tree-e'],'1개·비공개·소개 꺼짐은 빠지고 트리당 한 행만');
   const dup=(await repo.listDiscoverable({productId})).find(row=>row.treeId==='tree-e');
   assert.equal(dup.shareId,sid('dupA'),'트리당 가장 나중에 만든 행을 고른다');
   // 숨김은 트리 단위: 자동 행을 숨겨도 같은 트리의 옛 행으로 다시 나오지 않는다.
@@ -1182,14 +1182,14 @@ test('#1876 검색과 가수 칩은 전체 공개 트리를 세고, 같은 날�
       add(i, who, tree);
     }
     const exclusions = {
-      5: { visibility: 'private' }, 6: { discover: false }, 7: { count: 2 },
+      5: { visibility: 'private' }, 6: { discover: false }, 7: { count: 1 },
       8: { status: 'revoked' }, 9: {}, 10: {}, 11: {}, 12: {}, 13: {}, 14: {}, 15: {}
     };
     for (const [n, extra] of Object.entries(exclusions)) {
       const id = Number(n);
       const who = id === 14 ? 'unverified-owner' : discoverSubject(id);
       const tree = discoverTree({ title: '공개 조건 확인 ' + id, artist: '다른가수' });
-      if (id === 7) tree.moments.pop();
+      if (id === 7) { tree.moments.pop(); tree.moments.pop(); }
       workspaces.push([who, id === 13 ? [{ ...tree, moments: [] }] : [tree]]);
       add(id, who, tree, late, extra);
       if (id === 9) add(90, who, tree, early, { status: 'revoked' });
