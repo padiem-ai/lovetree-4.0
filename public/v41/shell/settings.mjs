@@ -149,7 +149,8 @@ async function paintSettingsUsage(){
  if(!$('settings-usage'))return;
  const data=answer?.media;
  // 2026-11-16: 값이 온전할 때만 채운다(숫자·목록이 비면 NaN·undefined 글자가 화면에 남는다 — 흔적 값 넷 기준선).
- if(!answer?.ok||!data||typeof data.usedBytes!=='number'||typeof data.quotaBytes!=='number'||!Array.isArray(data.items)||typeof data.maxItems!=='number'){el.hidden=true;el.textContent='';return;}
+ const bounded=typeof data?.quotaBytes==='number'&&typeof data?.maxItems==='number',open=data?.unlimited===true&&data.quotaBytes===null&&data.maxItems===null;
+ if(!answer?.ok||!data||typeof data.usedBytes!=='number'||!(bounded||open)||!Array.isArray(data.items)){el.hidden=true;el.textContent='';return;}
  el.textContent=mediaUsageText(data.usedBytes,data.quotaBytes,data.items.length,data.maxItems);
 }
 // #538: 트리 공개는 트리마다 고른다(전 트리 일괄 변경은 실수 위험이라 하지 않는다 — #830 후속).
