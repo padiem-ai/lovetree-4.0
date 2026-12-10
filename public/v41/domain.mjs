@@ -178,8 +178,10 @@ export const MAX_MOMENTS = DEFAULT_TREE_MOMENT_LIMIT;
 export const MOMENT_LIMIT_MESSAGE = momentLimitMessage(MAX_MOMENTS);
 export const MAX_TREES = 10_000;
 export const MAX_LINKS = 1_000;
-// #2237 단계 3(대표 결정 12-10): 한 트리에 길은 20개까지. 넘으면 저장에서 거절하고 화면이 안내한다.
+// #2237 단계 3(대표 결정 12-10): 사용자가 한 트리에 만들 수 있는 길은 20개까지. createPath와 화면이 막고 안내한다.
 export const MAX_PATHS = 20;
+// 저장 검증 상한은 그대로 넉넉하다(#1964 '사실상 없앤다'). 날짜순 담기가 길을 자동으로 만들어 20개를 넘는 옛 문서가 있을 수 있어, 그 문서가 격리되지 않게 한다.
+export const MAX_PATHS_STORED = 10_000;
 export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
@@ -384,7 +386,7 @@ function pathEmotion(value) {
 }
 export function normalizePaths(value, moments) {
   if (value === undefined) return undefined; // 이전 문서에는 새 필드를 심지 않는다.
-  if (!Array.isArray(value) || value.length > MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
+  if (!Array.isArray(value) || value.length > MAX_PATHS_STORED) throw new Error(`한 트리에 길은 ${MAX_PATHS_STORED}개까지 담을 수 있어요.`);
   const ids = moments instanceof Set ? moments : new Set(moments.map(moment => moment.id));
   const seen = new Set();
   return value.map(path => {

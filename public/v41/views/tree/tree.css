@@ -303,7 +303,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 /* ── #2237 단계 3: 길 고정·길 막대·의도 입력·길 재생 ───────────────────────────────────── */
 /* 길 막대는 길이 있거나 고정했을 때만 나타난다. 나타나면 무대 위에 한 줄로 앉고(영상·나무 위에 올라타지 않는다) 무대는 남은 높이에 맞춰진다. */
 .ts-workspace:has(.ts-pathbar:not([hidden])){display:flex;flex-direction:column}
-.ts-workspace:has(.ts-pathbar:not([hidden])) .ts-layout{flex:1 1 0;height:auto;min-height:0}
+.ts-workspace:has(.ts-pathbar:not([hidden])) .ts-layout{flex:1 1 0;width:100%;height:auto;min-height:0}
 .ts-pathbar{flex:0 0 auto;display:grid;gap:6px;max-height:55%;overflow:auto;padding:8px 16px;border-block-end:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:var(--lt-ui)}
 .ts-pathbar[hidden],.ts-pathbar [hidden]{display:none}
 .ts-pathbar-chips{display:flex;gap:8px;overflow-x:auto;padding-block:2px;scrollbar-width:thin}
@@ -331,8 +331,8 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
-  .ts-pathbar-form{grid-template-columns:minmax(0,1fr)}
-  .ts-pathbar-formactions .ts-path-control{flex:1 1 0}
+  .ts-pathbar-form{grid-template-columns:minmax(0,1fr) auto}
+  .ts-pathbar-form .ts-field:not(.ts-field-emotion){grid-column:1/-1}
 }
 
 /* 판의 '이 길 고정'(내 트리) / '이 길 재생'(읽기 전용): 제목 줄 안, × 왼쪽. 보이지 않을 때는 머리줄 모양이 그대로다. */
@@ -342,15 +342,30 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 
 /* 길 재생 칸: 판과 같은 자리(오른쪽, 휴대폰은 아래)를 쓴다. 재생 중에는 순간 판을 잠시 가린다. 유튜브 재생기 위에는 아무것도 올리지 않는다. */
 .ts-layout[data-play=on] #treeDetail{display:none}
-.ts-play .ts-play-reflection{margin:0 0 10px;font:14px/1.5 var(--lt-ui)}
-.ts-play-stage{width:min(100%,max(208px,calc(100cqh * 16 / 9)));aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+/* 영상 칸은 스크롤 밖에 고정이다 — 순서 목록을 눌러 스크롤해도 영상이 밀려 나가지 않는다. 휴대폰은 재생 칸을 70%로 키운다. */
+.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto}
+.ts-play-top{min-width:0;padding:0 16px 8px}
+.ts-play .ts-play-reflection{margin:0 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.5 var(--lt-ui)}
+.ts-play-stage{width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+@media(max-width:699px){
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,72%)}
+  /* 휴대폰 재생 중: 길 막대는 제목과 ×만 남기고(제목·감상은 재생 칸 위에 이미 있다), 영상은 왼쪽·글은 오른쪽에 둬서 순서 목록이 보이게 한다. */
+  .ts-workspace:has(.ts-layout[data-play=on]) :is(.ts-pathbar-chips,.ts-pathbar-meta,.ts-pathbar-reflection,.ts-pathbar-status,#treePathPlay,#treePathDelete){display:none}
+  .ts-play-top{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;padding-inline:12px}
+  .ts-play-top>*{grid-column:2}
+  .ts-play-top>.ts-play-stage{grid-column:1;grid-row:1/span 4;width:176px}
+  .ts-play .ts-play-now{margin-top:0}
+  .ts-play .ts-detail-header{padding:8px 12px 4px}
+  .ts-play .ts-detail-scroll{padding-inline:12px}
+  .ts-play .ts-play-hint{display:none}
+}
+@media(max-height:400px){.ts-play-stage{width:min(100%,160px)}}
 .ts-play-stage>div,.ts-play-stage iframe{display:block;width:100%;height:100%;border:0}
 .ts-play .ts-play-notice{margin:8px 0 0;font-size:13px;line-height:1.45}
 .ts-play .ts-play-notice a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .ts-play .ts-play-original{display:inline-flex;align-items:center;min-height:44px}
 .ts-play #treePlayRetry{margin-top:8px}
-.ts-play .ts-play-now{margin:10px 0 0;font:600 13px/1.4 var(--lt-ui);overflow-wrap:anywhere}
-.ts-play .ts-path-title{margin-top:12px}
+.ts-play .ts-play-now{margin:8px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 13px/1.4 var(--lt-ui);overflow-wrap:anywhere}
 .ts-play-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
 .ts-play-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);
   background:var(--lt-stage);color:var(--lt-pearl);font:13px/1.3 var(--lt-ui);text-align:left;cursor:pointer}

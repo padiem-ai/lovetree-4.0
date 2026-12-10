@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
+import { S2_PARENTS, S2_WHY, S2_VIDEOS, stage2Workspace, openStage2, contrastProbe } from './helpers/tree-2237.mjs';
 import { validateState, createPath, removePath, removeMoment, MAX_PATHS } from '../public/v41/domain.mjs';
 import { chainIds, livePathIds, pathRoom, limitSeconds, playItemOf, NO_END_ADVANCE_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
 
@@ -177,99 +178,7 @@ test('#2237 후속 390 트리 이름 칩은 긴 이름에도 화면 안에 있�
 // ── #2237 단계 2: 올리기·누르기 구분, 금색 길 그리기, 오른쪽 판, 연결 이유 ─────────────────────────────
 // 이슈 '확인' 목록: title 말풍선 없음·미리보기 카드, 길 강조에 애니메이션 없음, 누르면 그리기→반짝임 2~3회→고정,
 // reduced-motion 즉시 고정, 판 열림 뒤 고른 순간이 화면 안, 이전/다음이 위·아래 가지, 💬 점 수 = 한마디 있는 마디 수.
-// 나무(12개): m1 뿌리 → m2 → m3 → m4 → m7 → m8, 갈림 m2(m3·m5), m3(m4·m9), m7(m8·m11). 한마디는 m2·m4·m7·m11에만 있다.
-const S2_PARENTS = [null, 'm1', 'm2', 'm3', 'm2', 'm5', 'm4', 'm7', 'm3', 'm9', 'm7', 'm11'];
-const S2_WHY = { m2: '처음 무대를 보고 다음 무대가 궁금해서', m4: '같은 노래 다른 날', m7: '댓글을 따라 찾아봤어요', m11: '팬캠으로 다시 보고 싶어서' };
-const S2_VIDEOS = ['dQw4w9WgXcQ', '9bZkp7q19f0', 'kJQP7kiw5Fk', 'JGwWNGJdvx8'];
-function stage2Workspace(count = 12, { patch = {}, paths } = {}) {
-  const moments = Array.from({ length: count }, (_, i) => {
-    const id = 'm' + (i + 1), date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), video = i % 3 !== 2;
-    // 12개 넘는 나무(성능 시험)는 앞선 여섯 순간 가운데 하나에 달리는 갈림으로 늘린다.
-    const parentId = i === 0 ? null : i < S2_PARENTS.length ? S2_PARENTS[i] : 'm' + (i - ((i * 7) % Math.min(i, 6)));
-    return {
-      id, parentId, relation: S2_WHY[id] || (i >= 12 && i % 4 === 0 ? '이어서 본 무대' : ''), title: video ? '무대 ' + (i + 1) + ' — 긴 제목이 두 줄까지 보이는지 확인하는 순간' : '메모 ' + (i + 1),
-      date, emotion: ['설렘', '벅참', '그리움'][i % 3], note: '처음 들은 목소리 ' + (i + 1) + '\n둘째 줄', type: video ? 'video' : 'memo',
-      url: video ? 'https://www.youtube.com/watch?v=' + S2_VIDEOS[i % 4] : '', keywords: i % 2 ? ['직캠', '콘서트'] : [], createdOrder: i + 1, links: [],
-      createdAt: date + 'T00:00:00.000Z', ...(video ? { mediaMetadata: { title: '무대 영상 ' + (i + 1), channel: '공식 채널 ' + (i % 2 + 1) } } : {})
-    };
-  });
-  return { revision: 1, subject: 'trial-subject', writeSubjectBound: true, state: { version: 1, prefs: {}, trees: [{
-    id: 't6', subject: '시험 사용자', title: '단계 2 나무', coverMomentId: '', inbox: false,
-    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-06T00:00:00.000Z', moments: moments.map(m => ({ ...m, ...(patch[m.id] || {}) })), ...(paths ? { paths } : {})
-  }] } };
-}
-// workspaceOptions: { patch: { m3: {...} }, paths } — 순간·길을 바꿔 시험 자료를 만든다. save: 저장(PUT)을 받아 문서에 반영한다(다시 불러올 수 있다). clock: 가짜 시계.
-// 유튜브 재생기(IFrame API)는 가짜로 대신한다(installFakeYouTube) — 영상 시각은 가짜 시계를 따른다.
-async function openStage2(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', count = 12, touch = false, visit = false, workspaceOptions = {}, save = false, clock = false, store = null } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
-  await context.addInitScript(t => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
-  const workspace = store?.workspace || stage2Workspace(count, workspaceOptions);
-  const saved = store || { workspace, puts: [] };
-  await context.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.hostname === 'www.youtube.com' && url.pathname === '/iframe_api') return route.fulfill({ contentType: 'text/javascript', body: '(' + installFakeYouTube.toString() + ')();' });
-    if (url.hostname.endsWith('.ytimg.com')) return route.fulfill({ path: 'public/og/lovetree-card.png' });
-    if (url.origin !== base) return route.abort();
-    if (url.pathname === '/api/workspace' && !visit && save && route.request().method() === 'PUT') {
-      const body = route.request().postDataJSON();
-      saved.puts.push(body);
-      workspace.state = body.state || body.document || workspace.state;
-      workspace.revision += 1;
-      return route.fulfill({ json: { revision: workspace.revision, subject: workspace.subject, writeSubjectBound: true, savedAt: '2026-01-07T00:00:00.000Z', state: workspace.state } });
-    }
-    if (url.pathname === '/api/workspace' && !visit) return route.fulfill({ json: workspace });
-    if (url.pathname.startsWith('/api/public/visits/')) return route.fulfill({ json: { visit: { shareId: 'panel-test', view: 'tree', entryMomentId: 'm1', prefs: {} }, tree: { ...workspace.state.trees[0], id: 'panel-test' }, shelf: [] } });
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } });
-    return route.continue();
-  });
-  const page = await context.newPage();
-  if (clock) await page.clock.install();
-  await page.goto(base + (visit ? '/v41/#visit/panel-test/tree' : '/v41/?account=1'), { waitUntil: 'load' });
-  if (!visit) {
-    await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
-    await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
-  }
-  await page.waitForFunction(({ n, visit }) => { const view = document.querySelector('#view'); return view?.contentDocument?.querySelectorAll('#cards [data-kind="moment"]').length >= Math.min(n, 12) && (!visit || view.contentWindow.LTDEMO?.visitReadOnly === true); }, { n: count, visit }, { timeout: 20000 });
-  await page.waitForTimeout(400);
-  return { context, page, frame: await (await page.$('#view')).contentFrame(), store: saved };
-}
-// 가짜 유튜브 재생기: 공식 IFrame API와 같은 이름(Player·playVideo·pauseVideo·loadVideoById·getCurrentTime·getPlayerState)만 흉내 낸다.
-// 영상 시각은 Date.now()를 따라 흘러 가짜 시계로 앞당길 수 있고, window.__yt.loads에 실은 영상·시작·끝이 순서대로 남는다. emitEnded()는 영상이 끝난 알림이다.
-function installFakeYouTube() {
-  const reg = window.__yt = { players: [], loads: [], last() { return this.players[this.players.length - 1]; } };
-  class Player {
-    constructor(el, opts) {
-      this.opts = opts; this.state = -1; this.offset = Number(opts.playerVars?.start) || 0; this.t0 = 0;
-      const iframe = document.createElement('iframe');
-      iframe.src = 'about:blank'; iframe.title = 'YouTube'; iframe.dataset.video = opts.videoId;
-      el.replaceWith(iframe); this.iframe = iframe;
-      reg.players.push(this);
-      reg.loads.push({ video: opts.videoId, start: this.offset, end: opts.playerVars?.end ?? null });
-      setTimeout(() => opts.events.onReady({ target: this }), 0);
-    }
-    _set(state) { this.state = state; this.opts.events.onStateChange({ data: state, target: this }); }
-    playVideo() { if (this.state === 1) return; this.t0 = Date.now(); this._set(1); }
-    pauseVideo() { if (this.state !== 1) return; this.offset = this.getCurrentTime(); this._set(2); }
-    getPlayerState() { return this.state; }
-    getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
-    loadVideoById(arg) { this.offset = arg.startSeconds || 0; this.iframe.dataset.video = arg.videoId; reg.loads.push({ video: arg.videoId, start: this.offset, end: arg.endSeconds ?? null }); this.t0 = Date.now(); this._set(1); }
-    getIframe() { return this.iframe; }
-    emitEnded() { this._set(0); }
-    destroy() { this.iframe.remove(); }
-  }
-  window.YT = { Player };
-  setTimeout(() => window.onYouTubeIframeAPIReady?.(), 0);
-}
-// 글자색과 그 뒤 첫 불투명 배경의 대비(WCAG).
-function contrastProbe(selectors) {
-  const rgb = css => (css.match(/[\d.]+/g) || []).map(Number);
-  const lum = ([r, g, b]) => [r, g, b].map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
-  const bgOf = el => { for (let at = el; at; at = at.parentElement) { const c = rgb(getComputedStyle(at).backgroundColor); if (c.length >= 3 && (c[3] ?? 1) >= .95) return c; } return [255, 255, 255]; };
-  return selectors.flatMap(sel => [...document.querySelectorAll(sel)].filter(el => el.getClientRects().length && el.textContent.trim()).map(el => {
-    const a = lum(rgb(getComputedStyle(el).color)), b = lum(bgOf(el));
-    return { sel, text: el.textContent.trim().slice(0, 20), ratio: Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 100) / 100, size: parseFloat(getComputedStyle(el).fontSize) };
-  }));
-}
+// 시험 자료(나무 12개: m1 뿌리 → m2 → m3 → m4 → m7 → m8)·가짜 유튜브 재생기·openStage2·contrastProbe는 tests/helpers/tree-2237.mjs에 있다.
 const pathDepth = id => { let n = 0; for (let at = id; S2_PARENTS[Number(at.slice(1)) - 1]; at = S2_PARENTS[Number(at.slice(1)) - 1]) n++; return n; };
 const whyOnPath = id => { let n = 0; for (let at = id; S2_PARENTS[Number(at.slice(1)) - 1]; at = S2_PARENTS[Number(at.slice(1)) - 1]) if (S2_WHY[at]) n++; return n; };
 
@@ -618,18 +527,20 @@ const PATH_COMBOS = [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'ni
 const SEED_PATH = i => ({ id: 'seed' + i, title: '길 ' + i, reflection: '', momentIds: ['m1', 'm2'], createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', public: false });
 const storedPaths = store => store.workspace.state.trees[0].paths || [];
 const until = async (fn, what, ms = 12000) => { const end = Date.now() + ms; for (;;) { const value = await fn(); if (value) return value; if (Date.now() > end) throw new Error('기다리다 시간 초과: ' + what); await new Promise(resolve => setTimeout(resolve, 100)); } };
-// 카드 둘레 60px 밖의 빈 무대 자리(바깥 여백). 카드 둘레 44px는 카드로 치므로 그 밖에서 고른다.
+// 카드·💬 점(44px 칸)에서 가장 먼 빈 무대 자리(바깥 여백). 카드로 치는 자리는 카드 칸과 44px 이하 카드의 둘레 22px라 12px 넘게 떨어진 곳이면 된다.
 const blankPoint = frame => frame.evaluate(() => {
   const s = document.getElementById('stage').getBoundingClientRect();
   const rects = [...document.querySelectorAll('#cards .ts-card, #cards .ts-chip, .ts-why-dot')].map(e => e.getBoundingClientRect());
-  for (let y = s.top + 24; y < s.bottom - 24; y += 20) for (let x = s.left + 24; x < s.right - 24; x += 20) {
-    if (rects.every(r => x < r.left - 60 || x > r.right + 60 || y < r.top - 60 || y > r.bottom + 60)) return { x, y };
+  let best = null;
+  for (let y = s.top + 12; y < s.bottom - 12; y += 8) for (let x = s.left + 12; x < s.right - 12; x += 8) {
+    const gap = Math.min(...rects.map(r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))));
+    if (!best || gap > best.gap) best = { x, y, gap };
   }
-  return null;
+  return best && best.gap >= 12 ? { x: best.x, y: best.y } : null;
 });
 async function pagePoint(page, p) { const o = await page.evaluate(() => { const r = document.querySelector('#view').getBoundingClientRect(); return { x: r.left, y: r.top }; }); return { x: o.x + p.x, y: o.y + p.y }; }
 async function clickBlank(page, frame) { const p = await blankPoint(frame); assert.ok(p, '바깥 여백 자리가 있다'); const q = await pagePoint(page, p); await page.mouse.click(q.x, q.y); }
-async function dragBlank(page, frame) { const p = await blankPoint(frame); assert.ok(p, '바깥 여백 자리가 있다'); const q = await pagePoint(page, p); await page.mouse.move(q.x, q.y); await page.mouse.down(); await page.mouse.move(q.x + 30, q.y + 20, { steps: 6 }); await page.mouse.up(); }
+async function dragBlank(page, frame) { const p = await blankPoint(frame); assert.ok(p, '바깥 여백 자리가 있다'); const q = await pagePoint(page, p); await page.mouse.move(q.x, q.y); await page.mouse.down(); await page.mouse.move(q.x + 30, q.y + 20, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(80); }
 const pathProbe = frame => frame.evaluate(() => {
   const v = window.__LT_TREE_VIEW__, doc = document, show = id => !doc.getElementById(id).hidden;
   return {
@@ -700,9 +611,11 @@ async function scenarioPin(browser, base, [width, height, theme]) {
     await frame.locator('#treePathTitleInput').fill('첫 무대에서 지금까지');
     await frame.locator('#treePathReflectionInput').fill('다시 봐도 설레요');
     await frame.locator('#treePathEmotion').selectOption('벅참');
+    if (QA_DIR) await page.screenshot({ path: QA_DIR + '/path-form-' + width + '-' + theme + '.png' });
     await frame.locator('#treePathSubmit').click();
     await frame.locator('#treePathMain:not([hidden])').waitFor();
     await until(() => storedPaths(store).length === 1, '길 저장');
+    if (QA_DIR) await page.screenshot({ path: QA_DIR + '/path-pinned-' + width + '-' + theme + '.png' });
     const saved = storedPaths(store)[0];
     assert.deepEqual(saved.momentIds, CHAIN_M8, label + '순간 id 순서는 뿌리부터 고른 순간까지');
     assert.deepEqual([saved.title, saved.reflection, saved.emotion, saved.public], ['첫 무대에서 지금까지', '다시 봐도 설레요', '벅참', false], label + '제목·감상·감정');
@@ -765,9 +678,10 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
     assert.equal(head.names.length, 6, label);
     [1, 2, 3, 4, 7, 8].forEach((n, i) => assert.match(head.names[i], new RegExp('(무대|메모) ' + n + '( |$)'), label + '순서 ' + (i + 1) + ': ' + head.names[i]));
     assert.equal(head.prevOff, true, label + '첫 순간에 이전 없음');
+    if (QA_DIR) await page.screenshot({ path: QA_DIR + '/path-play-' + width + '-' + theme + '.png' });
     assert.equal(await playIndex(frame), 0, label);
     assert.equal(await playingCard(frame), 'm1', label + '지금 재생 중인 카드');
-    assert.equal(await cardInStage(frame, 'm1'), true, label + '화면이 그 카드를 따라간다(m1)');
+    await until(() => cardInStage(frame, 'm1'), label + '화면이 그 카드를 따라간다(m1)');
     // 다음: 빛이 흐르고 카드가 바뀐다 · 재생 못 하는 m3은 건너뛰고 안내를 남긴다
     await frame.locator('#treePlayNext').click();
     assert.deepEqual([await playIndex(frame), await playingCard(frame)], [1, 'm2'], label);
@@ -781,9 +695,10 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
     assert.match(note.text, /이 칸은 여기서 재생할 수 없어요 · 원래 영상 보기/, label);
     assert.equal(note.href, 'https://example.com/clip', label + '원래 영상 보기 링크');
     assert.deepEqual(await frame.evaluate(() => window.__yt.loads.map(l => l.video)), [S2_VIDEOS[0], S2_VIDEOS[1], S2_VIDEOS[3]], label + '영상은 순서대로 한 재생기에 실린다');
-    assert.equal(await cardInStage(frame, 'm4'), true, label + '화면이 따라간다(m4)');
+    await until(() => cardInStage(frame, 'm4'), label + '화면이 따라간다(m4)');
     await frame.locator('#treePlayList .ts-play-item').nth(5).click();
-    assert.deepEqual([await playIndex(frame), await playingCard(frame), await cardInStage(frame, 'm8')], [5, 'm8', true], label + '순서 목록을 눌러 옮긴다');
+    assert.deepEqual([await playIndex(frame), await playingCard(frame)], [5, 'm8'], label + '순서 목록을 눌러 옮긴다');
+    await until(() => cardInStage(frame, 'm8'), label + '화면이 따라간다(m8)');
     await frame.locator('#treePlayPrev').click();
     assert.deepEqual([await playIndex(frame), await playingCard(frame)], [4, 'm7'], label + '이전');
     await frame.locator('#treePlayRestart').click();
@@ -794,16 +709,18 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
     const quality = await frame.evaluate(() => {
       const visible = el => el.getClientRects().length > 0;
       const f = document.querySelector('#treePlayStage iframe'), fr = f.getBoundingClientRect();
-      const over = [...document.querySelectorAll('body *')].filter(el => visible(el) && el !== f && !f.contains(el) && !el.contains(f)).filter(el => {
-        const r = el.getBoundingClientRect();
-        return r.width && r.height && r.right > fr.left + 1 && r.left < fr.right - 1 && r.bottom > fr.top + 1 && r.top < fr.bottom - 1;
-      }).map(el => el.id || el.className);
+      // 재생기 칸 안 15곳을 찍어 맨 위에 보이는 것이 모두 재생기인지 본다(클립된 목록은 겹침이 아니다).
+      const over = [];
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
+        const at = document.elementFromPoint(fr.left + fr.width * (i + 0.5) / 5, fr.top + fr.height * (j + 0.5) / 3);
+        if (at !== f) over.push(at ? (at.id || at.className || at.tagName) : 'none');
+      }
       const small = [...document.querySelectorAll('#treePlay button, #treePathBar button, #treePathBar a, .ts-play-switch')].filter(visible).map(el => { const r = el.getBoundingClientRect(); return [el.id || el.className, Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => w < 44 || h < 44);
       const blur = [...document.querySelectorAll('#treePlay, #treePlay *, #treePathBar, #treePathBar *, .ts-card.is-playing')].filter(el => { const cs = getComputedStyle(el); return cs.filter !== 'none' || cs.backdropFilter !== 'none'; }).map(el => el.id || el.className);
       return { top: document.elementFromPoint(fr.left + fr.width / 2, fr.top + fr.height / 2) === f, over, small, blur, onlyChild: f.parentElement.children.length };
     });
     assert.equal(quality.top, true, label + '재생기가 맨 위에 보인다');
-    assert.deepEqual(quality.over, [], label + '재생기 위에 겹친 글·단추 0');
+    assert.deepEqual(quality.over, [], label + '재생기 위에 겹친 글·단추 0: ' + JSON.stringify(quality.over));
     assert.equal(quality.onlyChild, 1, label + '재생기 칸에는 재생기뿐');
     assert.deepEqual(quality.small, [], label + '누름 영역 44px 이상');
     assert.deepEqual(quality.blur, [], label + '흐림 없음');
@@ -861,7 +778,7 @@ async function scenarioSave(browser, base, [width, height, theme]) {
     await first.frame.locator('#treePathClose').click();
     await pinPath(first.frame, 'm5');   // 제목·감상·감정을 모두 비워도 된다
     await until(() => storedPaths(first.store).length === 2, '길 둘 저장');
-    assert.deepEqual(storedPaths(first.store).map(p => [p.title, p.momentIds.length]), [['다시 볼 길', 6], ['', 4]], label);
+    assert.deepEqual(storedPaths(first.store).map(p => [p.title, p.momentIds.length]), [['다시 볼 길', 6], ['', 3]], label);
     assert.equal('emotion' in storedPaths(first.store)[1], false, label + '감정을 안 고르면 키를 두지 않는다');
   } finally { await first.context.close(); }
   const again = await openStage2(browser, base, { width, height, theme, save: true, store: first.store });
@@ -869,7 +786,7 @@ async function scenarioSave(browser, base, [width, height, theme]) {
     const s = await pathProbe(again.frame);
     assert.deepEqual([s.bar, s.chips.length, s.main], [true, 2, false], label + '다시 불러오면 길이 칩으로 있다 ' + JSON.stringify(s));
     assert.match(s.chips[0], /다시 볼 길 · 6/, label);
-    assert.match(s.chips[1], /이름 없는 길 2 · 4/, label + '이름이 없으면 기본 이름');
+    assert.match(s.chips[1], /이름 없는 길 2 · 3/, label + '이름이 없으면 기본 이름');
     await again.frame.locator('.ts-path-chip').first().click();
     const v = await pathProbe(again.frame);
     assert.deepEqual([v.pinned, v.main, v.ribbons, v.title, v.reflection], [true, true, 5, '다시 볼 길', '같은 노래 다른 날'], label + JSON.stringify(v));
@@ -922,9 +839,9 @@ async function scenarioReadonly(browser, base, [width, height, theme]) {
     assert.deepEqual([s.pinned, s.title, s.reflection, s.del], [true, '공개한 길', '함께 걸어 봐요', false], label + '저장된 공개 길도 재생만 ' + JSON.stringify(s));
     await frame.locator('#treePathPlay').click();
     await frame.locator('#treePlay:not([hidden])').waitFor();
+    assert.equal(sent.length, 0, label + '화면은 저장을 부탁하지 않는다');
     const reply = await askShell(frame, { type: 'lt41-path-save', treeId: 'panel-test', momentIds: ['m1', 'm2'], title: '몰래' });
     assert.deepEqual([reply.ok, reply.code], [false, 'readonly'], label + '셸이 읽기 전용에서는 저장을 거절한다 ' + JSON.stringify(reply));
-    assert.equal(sent.length, 0, label + '화면은 저장을 부탁하지 않는다');
     assert.equal(store.puts.length, 0, label + '저장 요청 0');
   } finally { await context.close(); }
 }
@@ -972,7 +889,8 @@ test('#2237 단계 3 성능: 순간 60개 트리에서 고정·풀기·재생·�
     const mine = await frame.evaluate(() => performance.getEntriesByType('measure').filter(m => m.name.startsWith('lt41:tree-')).map(m => [m.name.slice(10), Math.round(m.duration * 10) / 10]));
     const names = new Set(mine.map(([name]) => name));
     for (const name of ['pin', 'play', 'step', 'unpin']) assert.ok(names.has(name), name + ' 구간이 재어진다 ' + JSON.stringify(mine));
-    assert.deepEqual(mine.filter(([, ms]) => ms > 50), [], '50ms 넘는 작업: ' + JSON.stringify(mine));
+    // 이 단계가 더한 조작(고정·풀기·재생·이전/다음)만 잰다 — 순간 판 열기(detail)·닫기는 단계 2 시험이 잰다.
+    assert.deepEqual(mine.filter(([name, ms]) => ['pin', 'unpin', 'play', 'step'].includes(name) && ms > 50), [], '50ms 넘는 작업: ' + JSON.stringify(mine));
   } finally { await context.close(); }
 });
 
@@ -1005,7 +923,8 @@ test('#2237 단계 3 길 자료: 20개까지·21번째 거절·감정은 선택�
   for (let i = 0; i < 20; i++) tree = createPath(tree, { title: '길 ' + i, momentIds: ['m1', 'm2'] }, '2026-02-01T00:00:00.000Z', () => 'p' + i);
   assert.equal(tree.paths.length, 20);
   assert.throws(() => createPath(tree, { title: '스물한 번째', momentIds: ['m1'] }, '2026-02-01T00:00:00.000Z', () => 'p21'), /길은 20개까지/, '21번째 길은 도메인이 막는다');
-  assert.throws(() => validateState({ ...state, trees: [{ ...tree, paths: [...tree.paths, { ...tree.paths[0], id: 'p21' }] }] }), /길은 20개까지/, '저장 검증도 21개를 거절한다');
+  // 저장 검증은 옛 문서(날짜순 담기가 만든 길 포함)가 격리되지 않게 넉넉하다(#1964, MAX_PATHS_STORED).
+  assert.equal(validateState({ ...state, trees: [{ ...tree, paths: [...tree.paths, { ...tree.paths[0], id: 'p21' }] }] }).trees[0].paths.length, 21, '이미 있는 21개 문서는 격리되지 않는다');
   assert.equal(validateState({ ...state, trees: [tree] }).trees[0].paths.length, 20, '20개는 저장된다');
   const base = state.trees[0];
   const withEmotion = createPath(base, { title: '감정', momentIds: ['m1', 'm2'], emotion: '벅참' }, '2026-02-01T00:00:00.000Z', () => 'e1').paths[0];

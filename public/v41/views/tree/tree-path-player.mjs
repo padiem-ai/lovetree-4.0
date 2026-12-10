@@ -114,14 +114,25 @@ export function createPathPlayer({ host, items, watchToEnd = false, onItem = () 
     onState('done');
   }
 
+  // 지나쳐 가는 재생 못 하는 칸마다 알린다(안내는 가장 가까운 칸 하나가 남는다).
+  function announceSkips(from, to, delta) {
+    for (let i = from + delta; delta > 0 ? i < to : i > to; i += delta) if (items[i]?.unavailable) onSkip(items[i]);
+  }
   function advance(delta) {
     const next = stepPlayable(items, index, delta);
+    announceSkips(index, next < 0 ? (delta > 0 ? items.length : -1) : next, delta);
     if (next < 0) { if (delta > 0) finish(); else if (items[index]) load(index); return; }
     load(next);
   }
 
   return {
-    start(from = 0) { const first = firstPlayable(items.slice(from)); if (first < 0) { finish(); return false; } load(from + first); return true; },
+    start(from = 0) {
+      const first = firstPlayable(items.slice(from));
+      if (first < 0) { finish(); return false; }
+      announceSkips(from - 1, from + first, 1);
+      load(from + first);
+      return true;
+    },
     next() { advance(1); },
     prev() { advance(-1); },
     jump(i) { if (items[i] && !items[i].unavailable) load(i); },

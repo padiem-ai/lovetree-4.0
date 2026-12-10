@@ -101,12 +101,14 @@
     <h2 id="treePlayTitle"></h2>
     <button class="ts-detail-control ts-detail-close" id="treePlayClose" type="button" aria-label="재생 닫기"><span aria-hidden="true">×</span></button>
   </header>
-  <div class="ts-detail-scroll" id="treePlayScroll" tabindex="0" role="group" aria-label="길 재생">
+  <div class="ts-play-top" id="treePlayTop">
     <p class="ts-play-reflection" id="treePlayReflection" hidden></p>
     <div class="ts-play-stage" id="treePlayStage"><div id="treePlayer"></div></div>
     <p class="ts-play-notice" id="treePlayNotice" role="status" hidden></p>
     <button class="ts-detail-control" id="treePlayRetry" type="button" hidden>다시 시도</button>
     <p class="ts-play-now" id="treePlayNow" aria-live="polite"></p>
+  </div>
+  <div class="ts-detail-scroll" id="treePlayScroll" tabindex="0" role="group" aria-label="재생 순서">
     <h3 class="ts-path-title" id="treePlayListLabel">재생 순서</h3>
     <ol class="ts-play-list" id="treePlayList" aria-labelledby="treePlayListLabel"></ol>
   </div>

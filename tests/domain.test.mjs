@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
+import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, MAX_PATHS_STORED, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -390,7 +390,7 @@ test('#1428: 같은 트리 참조와 길 한도, 길 중복, 올바른 공개 �
   const base = createTree(input());
   const id = base.moments[0].id;
   const STAMP = '2026-12-01T00:00:00.000Z';
-  // 길 한도는 10000이다 — 마지막 한 칸을 남긴 트리를 바로 만들어 createPath 한 번으로 한도에 닿게 한다.
+  // 길 만들기 한도는 20개다(#2237 단계 3) — 마지막 한 칸을 남긴 트리를 바로 만들어 createPath 한 번으로 한도에 닿게 한다.
   const nearFull = { ...base, paths: Array.from({ length: MAX_PATHS - 1 }, (_, i) => ({ id: `p${i}`, title: '', reflection: '', momentIds: [id], createdAt: STAMP, updatedAt: STAMP, public: false })) };
   const tree = createPath(nearFull, {momentIds:[id]}, STAMP, ()=>'p-last');
   assert.equal(tree.paths.length, MAX_PATHS);
@@ -399,7 +399,8 @@ test('#1428: 같은 트리 참조와 길 한도, 길 중복, 올바른 공개 �
   assert.throws(()=>createPath(base,{momentIds:[id,id]},'2026-12-01T00:00:00.000Z',()=> 'p-dup'),/중복/);
   assert.throws(()=>createPath(base,{momentIds:Array(MAX_PATH_MOMENTS + 1).fill(id)},'2026-12-01T00:00:00.000Z',()=> 'p-over'),/순간 수/);
   assert.throws(()=>createPath(base,{momentIds:[id],public:'true'},'2026-12-01T00:00:00.000Z',()=> 'p-flag'),/공개 상태/);
-  assert.throws(()=>validateState(stateOf({...tree, paths:[...tree.paths,tree.paths[0]]})),new RegExp(`${MAX_PATHS}개`));
+  // 저장 검증은 옛 문서(날짜순 담기가 만든 길 포함)가 격리되지 않게 만들기 한도를 넘어도 받는다(#1964).
+  assert.equal(validateState(stateOf({...tree, paths:[...tree.paths,{...tree.paths[0],id:'p-extra'}]})).trees[0].paths.length, MAX_PATHS + 1);
   assert.throws(()=>validateState(stateOf({...tree, paths:[tree.paths[0],tree.paths[0]]})),/중복/);
   assert.equal(Object.hasOwn(validateState(stateOf(base)).trees[0],'paths'),false,'옛 기록 호환');
 });
@@ -415,7 +416,8 @@ test('#1428: 백업으로 가져온 길의 ID와 순간 참조를 새 ID로 바�
 });
 
 test('#1960 상한 상향: 예전 한도(트리 50·길 5·연결 20·순간 3000)를 넘는 값이 통과하고 새 한도에서 막힌다', () => {
-  assert.deepEqual([MAX_TREES, MAX_PATHS, MAX_LINKS, MAX_MOMENTS], [10_000, 10_000, 1_000, 100_000]);
+  assert.deepEqual([MAX_TREES, MAX_PATHS_STORED, MAX_LINKS, MAX_MOMENTS], [10_000, 10_000, 1_000, 100_000], '저장 검증 상한');
+  assert.equal(MAX_PATHS, 20, '길 만들기는 한 트리에 20개까지(#2237 단계 3, 대표 결정 12-10)');
   assert.equal(MAX_PATH_MOMENTS, MAX_MOMENTS);
   assert.match(MOMENT_LIMIT_MESSAGE, /100000개의 순간/);
   const stamp = '2026-12-01T00:00:00.000Z';
@@ -431,6 +433,6 @@ test('#1960 상한 상향: 예전 한도(트리 50·길 5·연결 20·순간 300
   assert.equal(saved.trees[0].moments[0].links.length, 21, '연결 21개가 통과한다');
   assert.throws(() => validateState({ version: 1, trees: Array(MAX_TREES + 1).fill(saved.trees[0]) }), /지원하지 않는 러브트리 파일이에요/);
   assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], moments: Array(MAX_MOMENTS + 1).fill(saved.trees[0].moments[0]) }] }), /100000개의 순간/);
-  assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], paths: Array(MAX_PATHS + 1).fill(saved.trees[0].paths[0]) }] }), new RegExp(`${MAX_PATHS}개`));
+  assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], paths: Array(MAX_PATHS_STORED + 1).fill(saved.trees[0].paths[0]) }] }), new RegExp(`${MAX_PATHS_STORED}개`));
   assert.throws(() => validateState({ version: 1, trees: [{ ...saved.trees[0], moments: saved.trees[0].moments.map((m, i) => i === 0 ? { ...m, links: Array(MAX_LINKS + 1).fill(saved.trees[0].moments[1].id) } : m) }] }), /관련 순간 데이터가 올바르지 않아요/);
 });
