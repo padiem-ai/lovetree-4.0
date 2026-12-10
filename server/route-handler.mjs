@@ -11,6 +11,8 @@ export function handlerForPath(path) {
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments' || p.startsWith('/api/public/people/') || p.startsWith('/api/public/youtube-thumb/')) return 'community';
  if (p === '/api/feedback' || p === '/api/ops-feedback/ingest' || p.startsWith('/api/admin/feedback') || p.startsWith('/api/admin/journals') || p === '/api/board' || p.startsWith('/api/board/') || p.startsWith('/api/admin/persona/')) return 'feedback';
+  // #2528: 운영센터 '베타' 표시(붙이기·떼기)는 읽기 전용인 고객 정보 핸들러와 따로 둔다.
+  if (/^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/beta$/.test(p)) return 'adminBeta';
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
   if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist') return 'youtube';

@@ -8,6 +8,7 @@ import { mountBookmarkEntry, mountEmptyBookmarkEntry, ensureBookmarkStyle, BOOKM
 import { createPlaylistImport, PLAYLIST_PANEL_ID, PLAYLIST_TEXT } from '../public/v41/shell/playlist-import.mjs';
 import { BOOKMARK_FILE_MAX_BYTES, NEW_TREE_VALUE, limitNoteText, limitRefusedText } from '../public/v41/bookmark-import.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
+import { setUnlimited } from '../public/v41/unlimited-state.mjs';
 import { createTree, addMoment, latestMomentId, MAX_MOMENTS } from '../public/v41/domain.mjs';
 import { DROP_READONLY_NOTICE } from '../public/v41/quick-add.mjs';
 import { fakeDocument, fakeText, fakeFind, fakeEl } from './helpers/fake-dom.mjs';
@@ -915,4 +916,55 @@ test('#2520 폴더별 담기: 이름을 고치고 묶음을 합쳐 빼면 그 �
   assert.equal(session.state().trees.some((tree) => tree.subject === '폴더 없음'), false);
   assert.equal(writes.at(-1).state.trees.find((tree) => tree.subject === '우리 음악').moments.length, 3, '서버로 간 마지막 저장에도 그대로');
   session.dispose();
+});
+
+// ---- #2528: 서버가 무제한이라고 알린 회원(관리자·AI 고객·베타 표시)은 한 번에 담는 수에 상한이 없다 ----
+
+test('#2528 북마크: 서버가 무제한이라고 알린 회원은 230개를 상한 없이 고르고 한 번에 담는다', async () => {
+  const { session } = await startSession([seedTree('첫 트리')]);
+  setUnlimited(true);
+  try {
+    const h = harness({ session, titleLimit: 0, titleOf: () => null, titleWaitMs: 1 });
+    await h.api.open();
+    await h.api.readFile(fileOf(manyBookmarks(230)));
+    assert.equal(h.api.state().picked.length, 230, '200개에서 멈추지 않는다');
+    assert.deepEqual([h.refs.count.textContent, h.refs.limit.hidden], ['230개 고름', true], '상한 안내가 없다');
+    await h.api.startSave();
+    assert.equal(session.state().trees[0].moments.length, 231, '한 번에 1 + 230');
+    assert.equal(h.refs.more.hidden, true, '이어서 담을 것이 남지 않는다');
+  } finally { setUnlimited(false); session.dispose(); }
+});
+
+test('#2528 북마크: 상한은 열 때마다 서버 값을 다시 읽는다 — 처음엔 일반 회원이다가 값이 바뀐 뒤 다시 열면 풀린다', async () => {
+  const { session } = await startSession([seedTree('첫 트리')]);
+  try {
+    const h = harness({ session, titleLimit: 0, titleOf: () => null, titleWaitMs: 1 });
+    await h.api.open();
+    await h.api.readFile(fileOf(manyBookmarks(230)));
+    assert.equal(h.api.state().picked.length, 200, '일반 회원은 200개에서 멈춘다');
+    setUnlimited(true);
+    await h.api.open();
+    await h.api.readFile(fileOf(manyBookmarks(230)));
+    assert.equal(h.api.state().picked.length, 230, '다시 열면 서버 값을 따른다');
+    setUnlimited(false);
+    await h.api.open();
+    await h.api.readFile(fileOf(manyBookmarks(230)));
+    assert.equal(h.api.state().picked.length, 200, '값이 거짓으로 돌아오면 다시 200개다');
+  } finally { setUnlimited(false); session.dispose(); }
+});
+
+test('#2528 재생목록: 일반 회원은 200개에서 멈추고 서버가 무제한이라고 알린 회원은 230개를 모두 고른다', async () => {
+  const items = Array.from({ length: 230 }, (_, i) => ({ videoId: 'NEW' + String(i).padStart(8, '0'), title: '새 영상 ' + i, channelTitle: '채널', thumbnailUrl: '', uploadDate: '2024-01-01' }));
+  const answer = { ok: true, preview: { playlistId: 'PLtest00000000000000000000000001', totalResults: 230, skipped: 0, missing: 0, truncated: false, items } };
+  for (const [unlimited, expected] of [[false, 200], [true, 230]]) {
+    setUnlimited(unlimited);
+    try {
+      const h = await playlistHarness({ answer });
+      await h.api.open();
+      h.refs.url.value = 'https://www.youtube.com/playlist?list=PLtest00000000000000000000000001';
+      await h.api.readUrl();
+      assert.equal([...h.api.state().picked].length, expected, unlimited ? '무제한' : '일반 회원');
+      h.session.dispose();
+    } finally { setUnlimited(false); }
+  }
 });

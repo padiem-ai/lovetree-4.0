@@ -611,7 +611,8 @@ export function customerRows(response) {
     lastActivityAt: row?.lastActivityAt ?? null,
     treeCount: Number(row?.treeCount) || 0,
     momentCount: Number(row?.momentCount) || 0,
-    rejoinRepeat: row?.rejoinRepeat === true
+    rejoinRepeat: row?.rejoinRepeat === true,
+    beta: row?.beta === true
   }));
   const missing = rows.filter(row => !row.hasEmail).length;
   return {error: false, rows, emailWarning: missing ? '메일 연결이 안 된 계정 ' + missing + '개' : ''};
@@ -636,6 +637,16 @@ export function customerDetailModel(response) {
     lastActivityAt: raw.lastActivityAt ?? null,
     ageVerifiedAt: raw.ageVerifiedAt ?? null,
     rejoinRepeat: raw.rejoinRepeat === true,
+    role: String(raw.role ?? ''),
+    beta: raw.beta === true,
+    betaSince: raw.betaSince ?? null,
+    betaByMasked: String(raw.betaByMasked ?? ''),
+    betaHistory: (Array.isArray(raw.betaHistory) ? raw.betaHistory : []).map(entry => ({
+      action: entry?.action === 'revoke' ? 'revoke' : 'assign',
+      at: entry?.at ?? null,
+      byMasked: String(entry?.byMasked ?? ''),
+      reason: String(entry?.reason ?? '')
+    })),
     trees: (Array.isArray(raw.trees) ? raw.trees : []).map(tree => ({
       id: String(tree?.id ?? ''),
       title: String(tree?.title ?? ''),
@@ -670,6 +681,43 @@ export function customerDetailModel(response) {
       replyCount: Number(row?.replyCount) || 0
     }))
   };
+}
+
+// #2528 운영센터 '베타' 표시. 역할(관리자·AI 명예회원·시험 계정)이 있는 계정은 역할만으로 이미 한도가 없다.
+export const BETA_ROLES = Object.freeze(['admin', 'ai_customer', 'tester']);
+export const BETA_ACTION_LABEL = Object.freeze({assign: '붙임', revoke: '뗌'});
+export const BETA_REASON_MAX = 200;
+
+/** 고객 자세히 판의 '베타 표시' 카드 모양. 판정은 서버 한 곳이 하고, 화면은 서버가 준 값만 보여 준다. */
+export function betaCardModel(customer) {
+  const c = customer || {};
+  const byRole = BETA_ROLES.includes(c.role);
+  const on = c.beta === true;
+  return {
+    on,
+    byRole,
+    canToggle: !byRole,
+    stateText: byRole ? '역할로 이미 모든 한도가 없어요' : (on ? '베타 표시 켜짐 — 모든 한도가 없어요' : '베타 표시 없음 — 일반 회원 한도를 받아요'),
+    action: on ? 'off' : 'on',
+    buttonLabel: on ? '베타 떼기' : '베타 붙이기',
+    since: on ? c.betaSince ?? null : null,
+    byMasked: on ? c.betaByMasked || '' : '',
+    history: (Array.isArray(c.betaHistory) ? c.betaHistory : []).map(entry => ({
+      actionLabel: BETA_ACTION_LABEL[entry?.action] ?? BETA_ACTION_LABEL.assign,
+      at: entry?.at ?? null,
+      byMasked: String(entry?.byMasked ?? ''),
+      reason: String(entry?.reason ?? '')
+    }))
+  };
+}
+
+/** 베타 단추를 누른 뒤 서버 답을 사람 말로. 실패 이유는 서버 문구를 그대로 쓴다. */
+export function betaResultText(res, action) {
+  if (res?.ok && res.payload?.ok) {
+    if (res.payload.changed === false) return action === 'on' ? '이미 베타 표시가 있어요' : '이미 베타 표시가 없어요';
+    return action === 'on' ? '베타 표시를 붙였어요' : '베타 표시를 뗐어요';
+  }
+  return String(res?.payload?.error?.message || '베타 표시를 바꾸지 못했어요');
 }
 
 /** 열람 기록 줄 — 누가(관리자, 가린 id)·언제·어느 고객(이메일·이름). */

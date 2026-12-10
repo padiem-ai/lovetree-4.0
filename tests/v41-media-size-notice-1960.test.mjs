@@ -7,7 +7,7 @@ import {
   IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, MEDIA_QUOTA_BYTES, MEDIA_MAX_ITEMS,
   IMAGE_LIMIT_LABEL, MEDIA_LIMIT_LABEL, MEDIA_QUOTA_LABEL,
   SIZE_PROBLEM, MEDIA_SIZE_MESSAGE, MEDIA_NOTE_KEEP, MEDIA_NOTE_LIMIT,
-  mediaUsageText, mediaUsageRange
+  mediaUsageText, mediaUsageRange, mediaNoteKeep, MEDIA_NOTE_KEEP_UNLIMITED
 } from '../public/v41/media-limits.mjs';
 import {
   IMAGE_LIMIT_BYTES as SERVER_IMAGE_LIMIT_BYTES,
@@ -69,4 +69,15 @@ test('#1960 화면 두 곳이 정본에서 값을 가져오고 1000 기준 계�
   assert.ok(!upload.includes('*1024*1024'));
   assert.ok(!upload.includes('4.2MB') && !upload.includes('8.4MB') && !upload.includes('105MB'));
   assert.ok(!settings.includes('/1000000'));
+});
+
+// #2528: 서버가 한도를 비워 알린 회원(무제한)에게는 한도 없음으로 적고, 파일 하나의 크기 안내는 그대로다.
+test('#2528 한도를 비워 알리면 사용량은 한도 없음으로 적고, 보관 안내에서 개수·용량 한도 말을 뺀다', () => {
+  assert.equal(mediaUsageText(5 * 1024 * 1024, null, 3, null), '5 MB 사용 · 3개 · 한도 없음');
+  assert.equal(mediaUsageRange(5 * 1024 * 1024, null, 3, null), '5 MB · 3개 · 한도 없음');
+  assert.equal(mediaUsageText(0, MEDIA_QUOTA_BYTES, 0, MEDIA_MAX_ITEMS), '0 MB / 100 MB 사용 · 0 / 200개', '일반 회원 표기는 그대로다');
+  assert.equal(mediaNoteKeep(false), MEDIA_NOTE_KEEP);
+  assert.equal(mediaNoteKeep(true), MEDIA_NOTE_KEEP_UNLIMITED);
+  assert.ok(MEDIA_NOTE_KEEP.includes(MEDIA_QUOTA_LABEL) && !MEDIA_NOTE_KEEP_UNLIMITED.includes(MEDIA_QUOTA_LABEL) && !MEDIA_NOTE_KEEP_UNLIMITED.includes(String(MEDIA_MAX_ITEMS)));
+  assert.ok(MEDIA_NOTE_KEEP_UNLIMITED.includes(IMAGE_LIMIT_LABEL), '사진 한 장의 크기 안내는 남는다');
 });

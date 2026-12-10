@@ -6,6 +6,8 @@ import { maskAccountEmail } from '../public/v41/account-email-format.mjs';
 import { emailHashOf } from './member-sanctions.js';
 import { REJOIN_REPEAT_THRESHOLD } from './account-service.js';
 import { WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS } from './db/access-log-retention-postgres.js';
+import { hasBetaMark } from './member-tier.js';
+import { betaView } from './admin-beta.js';
 
 /**
  * 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다).
@@ -88,7 +90,9 @@ export function accountRow(entry, { rejoinRepeat = false } = {}) {
     treeCount: Number(entry?.treeCount) || 0,
     momentCount: Number(entry?.momentCount) || 0,
     // #2382: 같은 이메일 해시로 90일 안에 탈퇴 3번 이상이면 참 — 표시만 하고(막지 않고) 해시 원문은 내려 보내지 않는다.
-    rejoinRepeat: rejoinRepeat === true
+    rejoinRepeat: rejoinRepeat === true,
+    // #2528: 운영센터 '베타' 표시. 등급 표의 beta 행이 만료 전일 때만 참이다.
+    beta: hasBetaMark({ tier: entry?.tier, expiresAt: entry?.tierExpiresAt })
   };
 }
 
@@ -98,7 +102,7 @@ async function asAdmin(admin, principal) {
   return principal;
 }
 
-export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null, withdrawalRepo = null, now = () => new Date() }) {
+export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null, withdrawalRepo = null, tierRepo = null, now = () => new Date() }) {
   if (!repo || typeof repo.list !== 'function') throw new Error('admin customers repo가 필요합니다');
   if (!feedbackRepo || typeof feedbackRepo.listBySubject !== 'function') throw new Error('feedback repo가 필요합니다');
   if (!admin || typeof admin.roleFor !== 'function') throw new Error('admin roles가 필요합니다');
@@ -185,8 +189,20 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
       const media = mediaStore && typeof mediaStore.list === 'function'
         ? await mediaStore.list({ productId, subjectId }).catch(() => ({ items: [] }))
         : { items: [] };
+      // #2528: 베타 표시를 붙이고 뗀 최근 기록. 읽지 못해도 자세히 판은 열린다.
+      let betaState = { since: null, byMasked: '', history: [] };
+      if (tierRepo && typeof tierRepo.tierFor === 'function') {
+        try {
+          const row = await tierRepo.tierFor({ productId, subjectId });
+          const history = await tierRepo.historyOf({ productId, subjectId, limit: 10 });
+          betaState = betaView({ row, history, now: () => now().getTime() });
+        } catch { /* 기록을 못 읽어도 열람은 막지 않는다 */ }
+      }
       return {
         ...accountRow(entry, { rejoinRepeat: isRejoinRepeat(detailCounts, entry.email) }),
+        betaSince: betaState.since ?? null,
+        betaByMasked: betaState.byMasked ?? '',
+        betaHistory: betaState.history ?? [],
         ageVerifiedAt: null, // 공용 로그인이 아직 나이 확인 시각을 주지 않는다 — 자리는 둔다(화면은 '—').
         trees,
         media: (media.items ?? []).map((item) => ({

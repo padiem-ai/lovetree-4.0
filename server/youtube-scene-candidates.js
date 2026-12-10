@@ -165,7 +165,8 @@ export function createSceneCandidatesHandler({
   ttlMs = SCENE_CACHE_TTL_MS,
   memberDailyLimit = SCENE_MEMBER_DAILY_LIMIT,
   featureDailyUnitCap = SCENE_FEATURE_DAILY_UNIT_CAP,
-  maxCommentPages = SCENE_MAX_COMMENT_PAGES
+  maxCommentPages = SCENE_MAX_COMMENT_PAGES,
+  unlimited = null
 } = {}) {
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : SCENE_CACHE_TTL_MS;
   const memberCap = Number.isFinite(memberDailyLimit) && memberDailyLimit > 0 ? Math.floor(memberDailyLimit) : SCENE_MEMBER_DAILY_LIMIT;
@@ -228,10 +229,15 @@ export function createSceneCandidatesHandler({
       if (!client) throw sceneUnavailable('unavailable');
       if (featureUsed >= featureCap) throw sceneUnavailable('quota');
       try { if (client.quota?.()?.blocked) throw sceneUnavailable('quota'); } catch (error) { if (error instanceof ApiError) throw error; }
-      const memberKey = `${day}\0${principal.subjectId}`;
-      const memberUsed = memberCounts.get(memberKey) || 0;
-      if (memberUsed >= memberCap) throw sceneUnavailable('member_limit');
-      memberCounts.set(memberKey, memberUsed + 1);
+      // #2528: 관리자·AI 고객·베타 표시 회원은 하루 횟수를 세지도 막지도 않는다. 기능 전체 단위 상한(featureCap)과
+      // 호출부 쿼터는 공급처 보호라 모두에게 그대로 걸린다.
+      const open = unlimited ? await unlimited.isUnlimited(principal.subjectId).catch(() => false) : false;
+      if (!open) {
+        const memberKey = `${day}\0${principal.subjectId}`;
+        const memberUsed = memberCounts.get(memberKey) || 0;
+        if (memberUsed >= memberCap) throw sceneUnavailable('member_limit');
+        memberCounts.set(memberKey, memberUsed + 1);
+      }
 
       const before = unitsNow();
       const finishUnits = () => {
