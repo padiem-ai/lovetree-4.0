@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FALLBACK_SECONDS, playbackItemOf, buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_PAUSED, STATUS_BUFFERING, STATUS_SKIPPED } from '../public/v41/playback-core.mjs';
+import { bindTiktokFrame, createTiktokQueuePlayer, tiktokEmbedUrl, TIKTOK_ORIGIN } from '../public/v41/tiktok-player.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const MP = read('public/v41/media-preview.js');
@@ -770,6 +771,144 @@ test('792-3: 상태 문구 — 재생 중엔 지금 구간 재생 중, 건너뛸
   assert.equal(playbackStatusOf(undefined), null);
   assert.notEqual(STATUS_BUFFERING, STATUS_PLAYING, '불러오는 중 문구가 재생 중에 남지 않게 다른 글자');
   assert.match(STATUS_SKIPPED, /볼 수 없는 순간을 건너뛰었어요/);
+});
+
+/* ── #791 틱톡: 대기열 항목 + 가짜 재생기로 끝·다음·오류 ──────────── */
+const TT791_ID = '7300000000000000001';
+const ttDescribe = (url) => {
+  if (/tiktok\.com\/@[^/]+\/video\/(\d{19})/.test(url)) return { kind: 'tiktok', videoId: TT791_ID, vertical: true, openUrl: url };
+  if (/^(https:\/\/)?(vm|vt)\.tiktok\.com\//.test(url)) return { kind: 'tiktok', videoId: '', vertical: true, openUrl: url };
+  if (/youtu/.test(url)) return { kind: 'youtube', videoId: 'M7lc1UVf-VE', vertical: false, openUrl: url };
+  return { kind: 'link', openUrl: url };
+};
+const fakeTiktokWin = () => {
+  const listeners = new Set();
+  return {
+    listeners,
+    addEventListener: (type, fn) => { if (type === 'message') listeners.add(fn); },
+    removeEventListener: (type, fn) => { if (type === 'message') listeners.delete(fn); },
+    emit: (event) => { for (const fn of [...listeners]) fn(event); }
+  };
+};
+const fakeTiktokFrame = () => ({
+  contentWindow: { posted: [], postMessage(message, origin) { this.posted.push([message, origin]); } }
+});
+const ttSend = (win, frame, type, value, extra = {}) => win.emit({
+  source: frame.contentWindow, origin: TIKTOK_ORIGIN,
+  data: { 'x-tiktok-player': true, type, value }, ...extra
+});
+
+test('#791 대기열: 틱톡 긴 주소·저장 칸은 바로 재생 항목이 되고 짧은 주소는 조회가 필요로 남는다', () => {
+  const items = buildPlaybackQueue([
+    { id: '긴주소', title: '긴주소', date: '2026-12-11', url: 'https://www.tiktok.com/@artist/video/' + TT791_ID, startSeconds: 3, endSeconds: 9 },
+    { id: '짧은주소', title: '짧은주소', date: '2026-12-11', url: 'https://vm.tiktok.com/ZM8abc/' },
+    { id: '저장칸', title: '저장칸', date: '2026-12-11', url: 'https://vm.tiktok.com/ZM8abc/', platform: 'tiktok', videoId: TT791_ID }
+  ], ttDescribe, pbTitle, pbDate);
+  assert.deepEqual(items.map((i) => [i.id, i.platform, i.videoId, i.needsResolve === true]), [
+    ['긴주소', 'tiktok', TT791_ID, false],
+    ['짧은주소', 'tiktok', '', true],
+    ['저장칸', 'tiktok', TT791_ID, false]
+  ]);
+  assert.equal(items[1].url, 'https://vm.tiktok.com/ZM8abc/', '조회가 필요한 항목은 원래 주소를 들고 간다');
+  assert.deepEqual([items[0].start, items[0].end], [3, 9]);
+});
+
+test('#791 가짜 재생기 끝: 준비하면 시작 위치로 옮기고 끝 시각에서 멈추며 끝남은 한 번만 알린다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  let ended = 0; const times = [];
+  bindTiktokFrame(frame, { start: 5, end: 10, win, onTime: (now, total) => times.push([now, total]), onEnded: () => { ended += 1; } });
+  ttSend(win, frame, 'onPlayerReady', undefined);
+  assert.deepEqual(frame.contentWindow.posted.map(([m]) => [m.type, m.value]), [['seekTo', 5]], '준비 신호에 시작 위치로 옮긴다');
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 9, duration: 12 });
+  assert.deepEqual(times, [[9, 12]]);
+  assert.equal(ended, 0, '끝 전에는 끝나지 않는다');
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 10, duration: 12 });
+  assert.equal(ended, 1, '끝 시각에 닿으면 끝난다');
+  assert.deepEqual(frame.contentWindow.posted.at(-1)[0], { 'x-tiktok-player': true, type: 'pause', value: undefined });
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 11, duration: 12 });
+  ttSend(win, frame, 'onStateChange', { state: 0 });
+  assert.equal(ended, 1, '끝남 신호가 겹쳐도 한 번만 알린다');
+});
+
+test('#791 가짜 재생기 끝: 상태 0도 끝이며 상태·시각은 그대로 전달된다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  let ended = 0; const states = [];
+  const session = bindTiktokFrame(frame, { win, onState: (s) => states.push(s), onEnded: () => { ended += 1; } });
+  ttSend(win, frame, 'onPlayerReady', undefined);
+  assert.equal(frame.contentWindow.posted.length, 0, 'start·autoplay가 없으면 보내는 것이 없다');
+  ttSend(win, frame, 'onStateChange', { state: 1 });
+  ttSend(win, frame, 'onStateChange', { state: 2 });
+  assert.deepEqual(states, [1, 2]);
+  assert.equal(session.state(), 2);
+  ttSend(win, frame, 'onStateChange', { state: 0 });
+  assert.equal(ended, 1);
+  session.destroy();
+  ttSend(win, frame, 'onStateChange', { state: 1 });
+  assert.deepEqual(states, [1, 2, 0], '끊으면 뒤 신호는 오지 않는다');
+  assert.equal(win.listeners.size, 0);
+});
+
+test('#791 가짜 재생기 오류: 막지 않는 오류는 건너뛰고 진짜 오류만 알리며 남의 신호는 받지 않는다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  const errors = [];
+  bindTiktokFrame(frame, { win, onError: (code) => errors.push(code) });
+  for (const code of [1, 2005, 3002]) ttSend(win, frame, 'onPlayerError', { errorCode: code });
+  assert.deepEqual(errors, [], '막지 않는 오류는 재생을 막지 않는다');
+  ttSend(win, frame, 'onPlayerError', { errorCode: 999 });
+  assert.deepEqual(errors, [999]);
+  ttSend(win, frame, 'onPlayerError', { errorCode: 1000 }, { origin: 'https://evil.example' });
+  ttSend(win, frame, 'onPlayerError', { errorCode: 1001 }, { source: {} });
+  win.emit({ source: frame.contentWindow, origin: TIKTOK_ORIGIN, data: { type: 'onPlayerError', value: { errorCode: 1002 } } });
+  assert.deepEqual(errors, [999], '출처·틀·표식이 틀린 신호는 받지 않는다');
+});
+
+test('#791 이어 보기 재생기 다음: 새 영상을 부르면 이전 틀을 걷고 시작·끝을 지키며 끝·오류를 알린다', () => {
+  const win = fakeTiktokWin();
+  const made = [];
+  const doc = {
+    createElement: () => {
+      const el = {
+        className: '', id: '', src: '', title: '', allow: '', removed: false, attrs: {},
+        contentWindow: { posted: [], postMessage(message, origin) { this.posted.push([message, origin]); } },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        remove() { this.removed = true; }
+      };
+      made.push(el);
+      return el;
+    }
+  };
+  const host = { children: [], replaceChildren(...nodes) { this.children = nodes; } };
+  const states = []; const errors = [];
+  const player = createTiktokQueuePlayer(host, { win, doc, onStateChange: (e) => states.push(e.data), onError: (e) => errors.push(e.data) });
+  assert.equal(player.platform, 'tiktok');
+  assert.equal(tiktokEmbedUrl(TT791_ID), 'https://www.tiktok.com/player/v1/' + TT791_ID);
+  assert.equal(tiktokEmbedUrl('123'), '');
+  player.loadVideoById({ videoId: TT791_ID, startSeconds: 3, endSeconds: 9 });
+  const first = made[0];
+  assert.equal(first.src, 'https://www.tiktok.com/player/v1/' + TT791_ID + '?autoplay=1');
+  assert.deepEqual(host.children, [first]);
+  ttSend(win, first, 'onPlayerReady', undefined);
+  assert.deepEqual(first.contentWindow.posted.map(([m]) => m.type), ['seekTo', 'play'], '준비하면 시작 위치로 옮기고 자동 재생한다');
+  player.seekTo(7);
+  player.pauseVideo();
+  assert.deepEqual(first.contentWindow.posted.map(([m]) => [m.type, m.value]).slice(-2), [['seekTo', 7], ['pause', undefined]]);
+  ttSend(win, first, 'onStateChange', { state: 1 });
+  ttSend(win, first, 'onCurrentTime', { currentTime: 9, duration: 30 });
+  assert.deepEqual(states, [1, 0], '끝 시각 도달을 끝남(0)으로 한 번만 알린다');
+  player.loadVideoById({ videoId: '7300000000000000002', startSeconds: 0, endSeconds: 0 });
+  assert.equal(first.removed, true, '다음 영상을 부르면 이전 틀을 걷는다');
+  assert.deepEqual(host.children, [made[1]]);
+  assert.equal(player.getIframe(), made[1]);
+  ttSend(win, made[1], 'onPlayerError', { errorCode: 3002 });
+  assert.deepEqual(errors, [], '막지 않는 오류는 다음 영상으로 넘어가지 않는다');
+  ttSend(win, made[1], 'onPlayerError', { errorCode: 555 });
+  assert.deepEqual(errors, [555]);
+  player.destroy();
+  assert.equal(made[1].removed, true);
+  assert.equal(player.getIframe(), null);
 });
 
 // #1001 (a): 책 '한마디'(storySave) 저장 — 답이 살아있는 화면에 도착하고 프레임은 다시 뜨지 않는다.
