@@ -255,7 +255,7 @@ export function createDialogs(deps) {
   document.addEventListener('keydown', rememberEscape, true);
   // 트리 고르기 목록이 닫히면 그 누름은 목록이 이미 쓴 것이다 — 기억을 지워 뒤의 열기를 취소하지 않게 한다.
   const treePopover = document.getElementById('tree-popover');
-  if (treePopover) new MutationObserver(() => { if (treePopover.hidden) lastEscapeAt = 0; }).observe(treePopover, { attributes: true, attributeFilter: ['hidden'] });
+  if (treePopover && typeof MutationObserver === 'function') new MutationObserver(() => { if (treePopover.hidden) lastEscapeAt = 0; }).observe(treePopover, { attributes: true, attributeFilter: ['hidden'] });
   const escapeBoundDocs = new WeakSet();
   function bindEscapeFrame(frame) {
     try {
