@@ -368,4 +368,11 @@ export default {
   'person.momentsMoreFailed': "Couldn't load more moments. Tap to try again.",
   'person.momentUntitled': 'Untitled moment',
   'person.treeUntitled': 'Tree',
+  // #791 TikTok add & playback (moment-source.mjs, tiktok-player.mjs, add dialog)
+  'source.openOn': 'Open on {name}',
+  'tiktok.frameTitle': 'TikTok video',
+  'tiktok.titleNeeded': 'Please add a title. We could not load this video\'s title.',
+  'tiktok.playFailed': 'Cannot play it here. Open it from the original link below.',
+  'tiktok.previewTitle': 'TikTok video',
+  'tiktok.previewNote': 'The TikTok player opens when you press play.',
 };

@@ -725,7 +725,7 @@ const pbTitle = (m) => m.title || '순간';
 const pbDate = (m) => m.date || '';
 const pbMoment = (id, extra = {}) => ({ id, title: id, date: '2026-11-17', url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', ...extra });
 
-test('792-3: YouTube 순간만 책 순서대로 담고, 구간이 없으면 시작+30초', () => {
+test('792-3: 재생할 수 있는 영상 순간만 책 순서대로 담고, 구간이 없으면 시작+30초', () => {
   assert.equal(FALLBACK_SECONDS, 30);
   const items = buildPlaybackQueue([
     pbMoment('입덕', { startSeconds: 90, endSeconds: 100 }),
@@ -734,10 +734,12 @@ test('792-3: YouTube 순간만 책 순서대로 담고, 구간이 없으면 시�
     { id: '사진', title: '사진', url: '', kind: 'photo' }
   ], pbDescribe, pbTitle, pbDate);
   assert.deepEqual(items.map((i) => i.title), ['입덕', '끝 없이']);
-  assert.deepEqual(items[0], { id: '입덕', videoId: 'M7lc1UVf-VE', title: '입덕', date: '2026-11-17', start: 90, end: 100, duration: 10, fallback: false, unavailable: false });
+  // #791: 항목에 재생기 이름(platform)이 붙는다 — 유튜브 항목의 나머지 칸은 그대로다.
+  assert.deepEqual(items[0], { id: '입덕', videoId: 'M7lc1UVf-VE', platform: 'youtube', title: '입덕', date: '2026-11-17', start: 90, end: 100, duration: 10, fallback: false, unavailable: false });
   assert.equal(items[1].start, 42);
   assert.equal(items[1].end, 72, '끝이 없으면 시작+30초');
   assert.equal(items[1].fallback, true);
+  // 영상 번호가 19자리가 아닌 틱톡 주소는 틱톡 영상으로 보지 않는다(일반 링크).
   assert.equal(playbackItemOf({ id: 'x', url: 'https://www.tiktok.com/@a/video/1' }, pbDescribe), null);
 });
 

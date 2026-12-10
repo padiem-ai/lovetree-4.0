@@ -372,4 +372,11 @@ export default {
   'person.momentsMoreFailed': '순간을 더 불러오지 못했어요. 다시 눌러 보세요.',
   'person.momentUntitled': '제목 없는 순간',
   'person.treeUntitled': '트리',
+  // #791 틱톡 담기·재생(moment-source.mjs, tiktok-player.mjs, 담기 창)
+  'source.openOn': '{name}에서 열기',
+  'tiktok.frameTitle': 'TikTok 영상',
+  'tiktok.titleNeeded': '제목을 적어 주세요. 이 영상의 제목을 불러오지 못했어요.',
+  'tiktok.playFailed': '바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.',
+  'tiktok.previewTitle': 'TikTok 영상',
+  'tiktok.previewNote': '재생을 누르면 TikTok 재생기가 열려요.',
 };
