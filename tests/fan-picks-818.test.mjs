@@ -20,9 +20,11 @@ function setup() {
     let tree = createTree({subject: '좋아하는 대상', title, note: '기록', emotion: '설렘', date: '2026-11-01', url: moments[0].url}, CLOCK);
     tree = editTree(tree, {title, subject: tree.subject, coverMomentId: ''});
     tree.moments[0].title = moments[0].title; tree.moments[0].keywords = moments[0].keywords || [];
+    if (moments[0].startSeconds !== undefined) tree.moments[0].startSeconds = moments[0].startSeconds; // #1316
     for (const m of moments.slice(1)) {
       tree = addMoment(tree, {title: m.title, note: '기록', emotion: '설렘', date: '2026-11-01', url: m.url}, tree.moments[0].id, CLOCK);
       tree.moments.at(-1).keywords = m.keywords || [];
+      if (m.startSeconds !== undefined) tree.moments.at(-1).startSeconds = m.startSeconds; // #1316
     }
     while (tree.moments.length < 3) tree = addMoment(tree, {title: '담은 순간', note: '기록', emotion: '설렘', date: '2026-11-01', url: ''}, tree.moments[0].id, CLOCK);
     await workspace.write(principal(subject), {state: {version: 1, trees: [tree]}, expectedRevision: 0, clientKey: 'seed-' + subject + '-' + (++n)});
@@ -113,4 +115,39 @@ test('#2368 같은 노래 다른 공개 순간: 같은 노래 셋 중 기준 제
   // 같은 노래가 없으면 빈 목록(줄 숨김과 같다).
   const empty = await service.sameSongMoments({ momentId: '없는순간', shareId: base.shareId, viewerSubjectId: null });
   assert.deepEqual(empty.items, [], '없는 기준 순간이면 빈 목록');
+});
+
+// #1316 1단계(대표 11-26 방향 바꿈): 같은 영상에서 다른 팬들이 담은 장면 — #818과 같은 공개 재료, 응답은 시작 초·사람 수만.
+test('#1316 다른 팬들이 담은 장면: 비공개·숨긴 순간·제재·시험·AI 명예회원·다른 영상·본인은 세지 않는다', async () => {
+  const d = setup();
+  const S = V('scene111111');
+  const saveAt = (who, title, starts) => d.save(who, title, starts.map((s, i) => ({ title: title + ' ' + (i + 1), url: S, startSeconds: s })));
+  await saveAt('alice', '앨리스 트리', [132, 133]); // 같은 사람이 두 번 담아도 한 표
+  await saveAt('bob', '밥 트리', [133]);
+  await saveAt('carol', '캐럴 트리', [138]);
+  const priv = await saveAt('erin', '비공개 트리', [134]);
+  const hid = await saveAt('frank', '숨긴 순간 트리', [135, 900, 950, 1000]); // 숨긴 뒤에도 트리는 둘러보기에 남는다
+  await saveAt('gina', '제재 트리', [136]);
+  await saveAt('honor', '명예 트리', [135]);
+  await saveAt('qa', '시험 트리', [135]);
+  await d.save('yan', '다른 영상 트리', [{ title: '다른 영상', url: V('other111111'), startSeconds: 134 }]);
+  d.setPrivate(priv.tree.id);
+  for (const row of d.rows) await d.discoverRepo.set({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId, discover: true });
+  d.seed();
+  await d.communityRepo.setMomentHidden({ productId: PRODUCT, subjectId: 'frank', treeId: hid.tree.id, momentId: hid.tree.moments[0].id, hidden: true, actorSubjectId: 'admin' });
+  await d.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'gina', kind: 'suspend_permanent', actorSubjectId: 'admin' });
+  const roles = { honor: 'ai_customer', qa: 'tester' };
+  const service = createCommunityService({
+    communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, productId: PRODUCT,
+    admin: { roleFor: async v => roles[v.subjectId] || null }
+  });
+  const visitor = await service.sceneFanPicks({ videoId: 'scene111111', viewerSubjectId: null });
+  assert.deepEqual(visitor.items, [{ startSeconds: 133, fanCount: 3 }], '앨리스(132)·밥(133)·캐럴(138)만 — 대표 2:13');
+  const withAi = await service.sceneFanPicks({ videoId: 'scene111111', viewerSubjectId: null, includeAi: true });
+  assert.deepEqual(withAi.items, [{ startSeconds: 133, fanCount: 4 }], '시험·확인용 설정이 켜졌을 때만 AI 명예회원도 센다(시험 계정은 그래도 뺀다)');
+  const mine = await service.sceneFanPicks({ videoId: 'scene111111', viewerSubjectId: 'alice' });
+  assert.deepEqual(mine.items, [], '본인이 보면 다른 팬은 2명이라 후보가 없다');
+  const raw = JSON.stringify([visitor, withAi]);
+  for (const who of ['alice', 'bob', 'carol', 'erin', 'frank', 'gina', 'honor', 'qa', 'subjectId', 'handle', 'shareId']) assert.ok(!raw.includes(who), '담은 사람 정보 없음: ' + who);
+  assert.deepEqual((await service.sceneFanPicks({ videoId: '짧다' })).items, [], '영상 id 형식이 아니면 빈 목록');
 });

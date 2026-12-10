@@ -1,138 +1,138 @@
-// #1316 1단계: 댓글 시간 표시·근처 묶음·설명 챕터를 글만으로 후보로 만든다.
-// 외부 호출 없이 입력 글만으로 계약(초 변환·묶음 순서·챕터·엉뚱한 글 거부)을 확인한다.
+// #1316 1단계(대표 11-26 방향 바꿈): 긴 영상에서 담을 장면 후보 — 다른 팬들이 담은 장면(공개 순간의 시작 초 묶음)과
+// 영상 설명 챕터(원래 순서 그대로). 유튜브 댓글 시간 집계는 정책(YouTube 개발자 정책 E.4.h·E.2.a) 때문에 하지 않는다 —
+// 핸들러가 commentThreads를 부르지 않는 것까지 지킨다. 외부 호출 없이 가짜 클라이언트·가짜 문서로 확인한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { groupFanScenes, momentStartSeconds, SCENE_FAN_WINDOW_SECONDS, SCENE_MIN_FANS, SCENE_FAN_LIMIT } from '../server/scene-fan-picks.js';
 import {
-  extractCommentTimes,
-  clusterTimes,
   parseDescriptionChapters,
-  buildSceneCandidates,
   createSceneCandidatesHandler,
+  cleanFanScenes,
   SCENE_FEATURE_DAILY_UNIT_CAP,
-  SCENE_MEMBER_DAILY_LIMIT
+  SCENE_MEMBER_DAILY_LIMIT,
+  SCENE_MIN_DURATION_SECONDS
 } from '../server/youtube-scene-candidates.js';
 import { createRateLimiter } from '../server/rate-limit.js';
 import { ApiError } from '../server/errors.js';
+import { cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
+import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
+import { fakeDocument, fakeEl, fakeFind, fakeText } from './helpers/fake-dom.mjs';
+import '../public/v41/media-rules.js';
 
-test('댓글 글에서 시간 표시를 순서대로 초로 뽑는다', () => {
-  assert.deepEqual(extractCommentTimes('2:13 여기 최고'), [133]);
-  assert.deepEqual(extractCommentTimes('처음엔 0:07, 나중에 1:02:13 꼭 봐'), [7, 3733]);
-  assert.deepEqual(extractCommentTimes('(12:05)부터 다시'), [725]);
-  assert.deepEqual(extractCommentTimes('12:00:00 끝'), [43200]);
+const at = (subjectId, startSeconds) => ({ subjectId, startSeconds });
+
+// ---- 묶기·기준 숫자 ----
+
+test('기준 숫자: 8초 안 묶기·3명 이상·최대 5개·10분 이상 영상', () => {
+  assert.equal(SCENE_FAN_WINDOW_SECONDS, 8);
+  assert.equal(SCENE_MIN_FANS, 3);
+  assert.equal(SCENE_FAN_LIMIT, 5);
+  assert.equal(SCENE_MIN_DURATION_SECONDS, 600);
 });
 
-test('시간 표시가 엉뚱한 글은 후보가 되지 않는다', () => {
-  assert.deepEqual(extractCommentTimes('16:9 영상이랑 4:3 비교'), []);
-  assert.deepEqual(extractCommentTimes('2026:12:09에 올라온 영상'), []);
-  assert.deepEqual(extractCommentTimes('1:60초나 12:00:01은 잘못된 표시'), []);
-  assert.deepEqual(extractCommentTimes('1:2:3:4는 형식이 아니다'), []);
-  assert.deepEqual(extractCommentTimes('시간 없는 평범한 댓글'), []);
-  assert.deepEqual(extractCommentTimes(''), []);
-  assert.deepEqual(extractCommentTimes(null), []);
-  assert.deepEqual(extractCommentTimes(undefined), []);
-  assert.deepEqual(extractCommentTimes(133), []);
+test('묶기 경계: 첫 초 + 8초까지(양 끝 포함)는 한 묶음, 9초 뒤는 다음 묶음, 사슬로 잇지 않는다', () => {
+  assert.deepEqual(groupFanScenes([at('a', 100), at('b', 104), at('c', 108)]), [{ startSeconds: 104, fanCount: 3 }], '8초 안');
+  assert.deepEqual(groupFanScenes([at('a', 100), at('b', 104), at('c', 109)]), [], '9초는 밖 — 2명·1명으로 나뉜다');
+  assert.deepEqual(groupFanScenes([at('a', 100), at('b', 108), at('c', 116)]), [], '0·8·16초를 한 묶음으로 잇지 않는다');
+  assert.deepEqual(groupFanScenes([at('a', 120), at('b', 126), at('c', 128)]), [{ startSeconds: 126, fanCount: 3 }]);
+  assert.deepEqual(groupFanScenes([at('a', 120), at('b', 128), at('c', 136)]), [], '120~128 두 명, 136 한 명');
 });
 
-test('가까운 시간은 한 묶음이 되고 많이 언급된 순서로 정렬된다', () => {
-  const candidates = clusterTimes([600, 133, 140, 605, 150, 900]);
-  assert.deepEqual(candidates, [
-    { startSeconds: 133, lastSeconds: 150, mentions: 3 },
-    { startSeconds: 600, lastSeconds: 605, mentions: 2 },
-    { startSeconds: 900, lastSeconds: 900, mentions: 1 }
-  ]);
+test('같은 사람은 한 묶음에서 한 번(가장 이른 초)만 세고, 대표 초는 실제로 담은 초의 중앙값이다', () => {
+  const entries = [at('가', 132), at('가', 133), at('나', 133), at('다', 138)];
+  assert.deepEqual(groupFanScenes(entries), [{ startSeconds: 133, fanCount: 3 }]);
+  assert.deepEqual(groupFanScenes([...entries].reverse()), [{ startSeconds: 133, fanCount: 3 }], '입력 순서가 달라도 같다');
+  assert.deepEqual(groupFanScenes([at('가', 100), at('가', 101), at('가', 102), at('나', 103)]), [], '한 사람이 여러 번 담아도 3명이 아니다');
+  // 짝수면 앞쪽 값: 100·102·104·106 → 102
+  assert.deepEqual(groupFanScenes([at('a', 100), at('b', 102), at('c', 104), at('d', 106)]), [{ startSeconds: 102, fanCount: 4 }]);
+  // 같은 세 사람이 다른 장면에도 담으면 그 장면도 따로 3명이다.
+  const twoScenes = [...entries, at('가', 389), at('나', 390), at('다', 393)];
+  assert.deepEqual(groupFanScenes(twoScenes), [{ startSeconds: 133, fanCount: 3 }, { startSeconds: 390, fanCount: 3 }]);
 });
 
-test('묶음 기준 너머는 새 묶음이 되고 기준과 횟수·길이를 줄 수 있다', () => {
-  assert.deepEqual(clusterTimes([100, 130, 161]), [
-    { startSeconds: 100, lastSeconds: 130, mentions: 2 },
-    { startSeconds: 161, lastSeconds: 161, mentions: 1 }
-  ]);
-  assert.deepEqual(clusterTimes([100, 130, 161], { minMentions: 2 }), [
-    { startSeconds: 100, lastSeconds: 130, mentions: 2 }
-  ]);
-  assert.equal(clusterTimes([100, 130, 161], { limit: 1 }).length, 1);
-  assert.deepEqual(clusterTimes(null), []);
-  assert.deepEqual(clusterTimes(['133', -1, 12.5]), []);
+test('3명 기준: 서로 다른 두 사람은 후보가 아니고 세 사람부터 보인다', () => {
+  assert.deepEqual(groupFanScenes([at('a', 200), at('b', 201)]), []);
+  assert.deepEqual(groupFanScenes([at('a', 200), at('b', 201), at('c', 202)]), [{ startSeconds: 201, fanCount: 3 }]);
 });
 
-test('설명에서 챕터 목록을 뽑고 순서가 거꾸로인 줄은 건너뛴다', () => {
+test('내 순간은 묶기 전에 빼서 경계·대표 초·사람 수에 영향을 주지 않는다', () => {
+  const entries = [at('me', 100), at('a', 105), at('b', 108), at('c', 110)];
+  assert.deepEqual(groupFanScenes(entries), [{ startSeconds: 105, fanCount: 3 }], '나를 세면 100~108 묶음');
+  assert.deepEqual(groupFanScenes(entries, { excludeSubjectId: 'me' }), [{ startSeconds: 108, fanCount: 3 }], '나를 빼면 105~113 묶음');
+  assert.deepEqual(groupFanScenes([at('가', 132), at('나', 133), at('다', 138)], { excludeSubjectId: '가' }), [], '본인이 보면 다른 사람 2명');
+});
+
+test('최대 5개, 사람 수 많은 순 → 같으면 이른 시각 순', () => {
+  const crowd = (start, count) => Array.from({ length: count }, (_, i) => at(`p${start}-${i}`, start + (i % 3)));
+  const entries = [...crowd(100, 3), ...crowd(200, 4), ...crowd(300, 3), ...crowd(400, 5), ...crowd(500, 3), ...crowd(600, 3)];
+  const out = groupFanScenes(entries);
+  assert.equal(out.length, 5, '여섯 묶음 중 다섯');
+  assert.deepEqual(out.map((scene) => scene.fanCount), [5, 4, 3, 3, 3]);
+  assert.deepEqual(out.map((scene) => Math.floor(scene.startSeconds / 100) * 100), [400, 200, 100, 300, 500], '600초 묶음이 여섯 번째로 빠진다');
+});
+
+test('0초·음수·소수·12시간 초과·영상 길이 이상·주인 없는 값은 재료가 아니다', () => {
+  const junk = [at('a', 0), at('b', -3), at('c', 12.5), at('d', 43201), at('', 300), { startSeconds: 300 }, null];
+  assert.deepEqual(groupFanScenes([...junk, at('x', 300), at('y', 301)]), []);
+  const tail = [at('a', 590), at('b', 592), at('c', 595)];
+  assert.deepEqual(groupFanScenes(tail, { durationSeconds: 600 }), [{ startSeconds: 592, fanCount: 3 }]);
+  assert.deepEqual(groupFanScenes(tail, { durationSeconds: 593 }), [], '길이 이상인 초는 뺀다');
+  assert.deepEqual(groupFanScenes(null), []);
+});
+
+test('순간의 시작 초: 저장한 시작(0 포함)이 먼저, 시간 칸 없는 옛 기록만 주소의 t, 0초는 재료가 아니다', () => {
+  assert.equal(momentStartSeconds({ startSeconds: 133, url: 'https://youtu.be/abcdefghijk?t=15' }), 133);
+  assert.equal(momentStartSeconds({ startSeconds: 0, url: 'https://youtu.be/abcdefghijk?t=15' }), null, '명시한 0초가 주소보다 먼저');
+  assert.equal(momentStartSeconds({ startSeconds: 0, endSeconds: 30, url: 'https://youtu.be/abcdefghijk' }), null, '끝만 지정');
+  assert.equal(momentStartSeconds({ url: 'https://youtu.be/abcdefghijk?t=95' }), 95, '옛 기록은 주소의 t');
+  assert.equal(momentStartSeconds({ url: 'https://youtu.be/abcdefghijk' }), null, '시간 없음');
+  assert.equal(momentStartSeconds({ startSeconds: '2:13' }), 133);
+  assert.equal(momentStartSeconds(null), null);
+});
+
+// ---- 챕터 ----
+
+test('챕터는 원래 순서 그대로, 유튜브 챕터 규칙(0:00 시작·오름차순·3개 이상·10초 이상)을 지킬 때만', () => {
   const description = [
-    '긴 영상의 설명입니다.',
+    '긴 영상의 설명입니다. 12:00에 올렸어요.',
     '0:00 도입부',
     '2:13 - 핵심 장면',
     '12:05 후반부',
-    '3:21 순서가 거꾸로인 줄',
-    '13:40 · 마무리'
+    '1:02:13 · 마무리'
   ].join('\n');
   assert.deepEqual(parseDescriptionChapters(description), [
     { startSeconds: 0, title: '도입부' },
     { startSeconds: 133, title: '핵심 장면' },
     { startSeconds: 725, title: '후반부' },
-    { startSeconds: 820, title: '마무리' }
+    { startSeconds: 3733, title: '마무리' }
   ]);
-  assert.deepEqual(parseDescriptionChapters('챕터 없는 설명'), []);
+  assert.deepEqual(parseDescriptionChapters(description, { durationSeconds: 3800 }).length, 4);
+});
+
+test('형식이 틀린 설명은 통째로 무시한다(빈 목록)', () => {
+  const bad = {
+    '0:00으로 시작하지 않음': '0:10 도입\n2:00 중간\n5:00 끝',
+    '3개 미만': '0:00 도입\n2:00 끝',
+    '순서가 거꾸로': '0:00 도입\n5:00 중간\n3:21 거꾸로\n8:00 끝',
+    '10초 미만 간격': '0:00 도입\n0:05 너무 짧음\n5:00 끝',
+    '잘못된 시간': '0:00 도입\n1:60 틀린 시간\n5:00 끝',
+    '챕터 없음': '그냥 설명',
+    '빈 값': ''
+  };
+  for (const [name, text] of Object.entries(bad)) assert.deepEqual(parseDescriptionChapters(text), [], name);
+  assert.deepEqual(parseDescriptionChapters('0:00 a\n1:00 b\n9:55 c', { durationSeconds: 600 }), [], '마지막 장도 10초 이상');
   assert.deepEqual(parseDescriptionChapters(null), []);
 });
 
-test('댓글이 많은 영상: 묶음 후보가 언급 횟수 순으로 온다', () => {
-  const candidates = buildSceneCandidates({
-    commentTexts: [
-      '2:13 여기 진짜 최고',
-      '2:20 이 구간 또 보고 싶다',
-      '10:00부터 시작!',
-      '10:05 명장면',
-      '2:14 동의합니다',
-      '시간 없는 댓글'
-    ],
-    description: '0:00 도입\n2:13 핵심 장면\n10:00 후반부'
-  });
-  assert.deepEqual(candidates, [
-    { startSeconds: 133, mentions: 3, lastSeconds: 140, sources: ['comments', 'chapters'], title: '핵심 장면' },
-    { startSeconds: 600, mentions: 2, lastSeconds: 605, sources: ['comments', 'chapters'], title: '후반부' },
-    { startSeconds: 0, mentions: 0, lastSeconds: 0, sources: ['chapters'], title: '도입' }
-  ]);
-});
-
-test('댓글이 적은 영상: 한 댓글의 시간도 후보가 된다', () => {
-  assert.deepEqual(buildSceneCandidates({ commentTexts: ['1:30 여기'] }), [
-    { startSeconds: 90, mentions: 1, lastSeconds: 90, sources: ['comments'], title: '' }
-  ]);
-  assert.deepEqual(buildSceneCandidates({}), []);
-  assert.deepEqual(buildSceneCandidates({ commentTexts: '시간만 있는 문자열' }), []);
-});
-
-test('챕터만 있는 영상: 설명 챕터가 후보가 된다', () => {
-  const candidates = buildSceneCandidates({
-    commentTexts: [],
-    description: '0:00 시작\n5:00 중간\n20:00 끝부분'
-  });
-  assert.deepEqual(candidates, [
-    { startSeconds: 0, mentions: 0, lastSeconds: 0, sources: ['chapters'], title: '시작' },
-    { startSeconds: 300, mentions: 0, lastSeconds: 300, sources: ['chapters'], title: '중간' },
-    { startSeconds: 1200, mentions: 0, lastSeconds: 1200, sources: ['chapters'], title: '끝부분' }
-  ]);
-});
-
-test('영상 길이를 알면 그 뒤의 표시는 후보에서 빠진다', () => {
-  const candidates = buildSceneCandidates({
-    commentTexts: ['9:59 마지막 장면', '10:00 정확히 끝', '11:00 넘어간다'],
-    description: '0:00 시작\n9:59 마지막\n11:00 넘어간다',
-    durationSeconds: 600
-  });
-  assert.deepEqual(candidates.map((candidate) => candidate.startSeconds), [599, 0]);
-});
-
-// ---- 2단계 핸들러: 공용 클라이언트를 받아 후보를 만들고 상한을 지킨다 ----
+// ---- 서버 핸들러 ----
 
 const authenticate = async (request) => (request?.memberId ? { productId: 'lovetree', subjectId: request.memberId } : null);
-const sceneRequest = (id, memberId = 'member1') => ({
-  path: '/api/youtube/scene-candidates',
-  method: 'GET',
-  query: new URLSearchParams(`v=${id}`),
-  memberId
+const sceneRequest = (id, memberId = 'member1', method = 'GET', path = '/api/youtube/scene-candidates') => ({
+  path, method, query: new URLSearchParams(`v=${id}`), memberId
 });
+const CHAPTERS = '0:00 시작\n2:13 핵심 장면\n10:00 후반\n설명원문표시12345';
 
-function fakeDataClient({ durationSeconds = 900, description = '', commentTexts = [], commentError = null, unitsPerVideo = 1 } = {}) {
+function fakeDataClient({ durationSeconds = 3600, description = CHAPTERS, videoError = null, unitsPerVideo = 1, blocked = false } = {}) {
   const calls = { videos: 0, commentThreads: 0 };
   let units = 0;
   return {
@@ -140,142 +140,292 @@ function fakeDataClient({ durationSeconds = 900, description = '', commentTexts 
     async videos(ids) {
       calls.videos += 1;
       units += unitsPerVideo;
+      if (videoError) throw videoError;
       return ids.map((id) => ({ videoId: id, durationSeconds, description }));
     },
-    async commentThreads() {
-      calls.commentThreads += 1;
-      units += 1;
-      if (commentError) throw commentError;
-      return { items: commentTexts.map((text) => ({ text })), nextPageToken: '' };
-    },
+    async commentThreads() { calls.commentThreads += 1; units += 1; return { items: [], nextPageToken: '' }; },
     usage() { return { totalUnits: units }; },
-    quota() { return { blocked: false }; }
+    quota() { return { blocked }; }
   };
 }
 
-test('핸들러는 로그인이 필요하고 긴 영상 후보만 돌려주며 원문은 응답에 없다', async () => {
-  const client = fakeDataClient({
-    description: '0:00 시작\n2:13 핵심 장면\n설명원문표시12345',
-    commentTexts: ['2:13 댓글원문표시67890', '2:20 동의']
-  });
-  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
+function fakeFans(items = [{ startSeconds: 133, fanCount: 3 }]) {
+  const calls = [];
+  return { calls, fn: async (input) => { calls.push(input); return { items }; } };
+}
+
+test('로그인·주소·방법·경로를 확인한다', async () => {
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: fakeDataClient(), fanScenes: fakeFans().fn });
   assert.equal((await handler(sceneRequest('abcdefghijk', ''))).status, 401);
   assert.equal((await handler(sceneRequest('짧다'))).status, 400);
-
-  const first = await handler(sceneRequest('abcdefghijk'));
-  assert.equal(first.status, 200);
-  assert.deepEqual(Object.keys(first.body).sort(), ['cached', 'candidates', 'durationSeconds', 'videoId']);
-  assert.equal(first.body.cached, false);
-  assert.deepEqual(first.body.candidates[0], {
-    startSeconds: 133, mentions: 2, lastSeconds: 140, sources: ['comments', 'chapters'], title: '핵심 장면'
-  });
-  const serialized = JSON.stringify(first.body);
-  assert.ok(!serialized.includes('설명원문표시12345'), '설명 원문은 응답에 없다');
-  assert.ok(!serialized.includes('댓글원문표시67890'), '댓글 원문은 응답에 없다');
-
-  const second = await handler(sceneRequest('abcdefghijk'));
-  assert.equal(second.body.cached, true);
-  assert.equal(client.calls.videos, 1, '캐시 적중은 다시 부르지 않는다');
+  assert.equal((await handler(sceneRequest('abcdefghijk', 'member1', 'POST'))).status, 405);
+  assert.equal((await handler(sceneRequest('abcdefghijk', 'member1', 'GET', '/api/youtube/scene-other'))).status, 404);
 });
 
-test('댓글은 최대 3쪽까지만 보고 짧은 영상에서는 댓글을 부르지 않는다', async () => {
-  const pages = { '': 'p2', p2: 'p3', p3: 'p4', p4: 'p5', p5: '' };
-  const calls = { commentThreads: 0 };
-  let units = 0;
-  const pagedClient = {
-    async videos(ids) { units += 1; return ids.map((id) => ({ videoId: id, durationSeconds: 900, description: '' })); },
-    async commentThreads({ pageToken = '' }) {
-      calls.commentThreads += 1;
-      units += 1;
-      return { items: [{ text: '1:00 첫 쪽' }], nextPageToken: pages[pageToken] || '' };
-    },
-    usage() { return { totalUnits: units }; },
-    quota() { return { blocked: false }; }
-  };
-  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: pagedClient });
-  assert.equal((await handler(sceneRequest('abcdefghijk'))).status, 200);
-  assert.equal(calls.commentThreads, 3, '최대 3쪽');
-
-  const shortClient = fakeDataClient({ durationSeconds: 45, description: '0:00 시작\n0:10 다음' });
-  const shortHandler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: shortClient });
-  const short = await shortHandler(sceneRequest('12345678901'));
-  assert.equal(short.status, 200);
-  assert.deepEqual(short.body.candidates, [], '쇼츠급 영상은 후보가 없다');
-  assert.equal(shortClient.calls.commentThreads, 0, '짧은 영상은 댓글을 부르지 않는다');
-});
-
-test('댓글 호출이 실패해도 챕터로 후보를 만들고, 둘 다 없으면 안내로 끝낸다', async () => {
-  const client = fakeDataClient({
-    description: '0:00 시작\n2:13 핵심 장면',
-    commentError: new ApiError(503, 'youtube_unavailable', '지금은 불러올 수 없어요.')
-  });
-  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
+test('긴 영상: 팬 장면과 챕터를 주고, 댓글은 부르지 않으며 원문·담은 사람은 응답에 없다', async () => {
+  const client = fakeDataClient();
+  const fans = { calls: [], fn: async (input) => { fans.calls.push(input); return { items: [{ startSeconds: 133, fanCount: 3, subjectId: 'sub_secret', handle: 'who' }] }; } };
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fans.fn });
   const answer = await handler(sceneRequest('abcdefghijk'));
   assert.equal(answer.status, 200);
-  assert.deepEqual(answer.body.candidates.map((candidate) => [candidate.startSeconds, candidate.sources]), [
-    [0, ['chapters']],
-    [133, ['chapters']]
-  ]);
-
-  const noClient = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: null });
-  const unavailable = await noClient(sceneRequest('abcdefghijk'));
-  assert.equal(unavailable.status, 503);
-  assert.equal(unavailable.body.error.message, '지금은 불러올 수 없어요.');
+  assert.equal(answer.headers['cache-control'], 'private, no-store', '보는 사람마다 다른 답이라 저장하지 않는다');
+  assert.deepEqual(Object.keys(answer.body).sort(), ['chapters', 'durationSeconds', 'fanScenes', 'videoId']);
+  assert.deepEqual(answer.body.fanScenes, [{ startSeconds: 133, fanCount: 3 }]);
+  assert.deepEqual(answer.body.chapters.map((chapter) => chapter.startSeconds), [0, 133, 600], '원래 순서');
+  assert.deepEqual(fans.calls[0], { videoId: 'abcdefghijk', viewerSubjectId: 'member1', includeAi: false, durationSeconds: 3600 });
+  assert.equal(client.calls.commentThreads, 0, '댓글 시간 집계는 하지 않는다');
+  const raw = JSON.stringify(answer.body);
+  for (const secret of ['설명원문표시12345', 'sub_secret', '"who"', 'subjectId', 'handle']) assert.ok(!raw.includes(secret), secret);
+  await handler(sceneRequest('abcdefghijk'));
+  assert.equal(client.calls.videos, 1, '챕터는 캐시 — 다시 부르지 않는다');
+  assert.equal(fans.calls.length, 2, '팬 장면은 매번 새로 센다(공개 철회·차단 즉시 반영)');
 });
 
-test('캐시 없는 영상은 회원당 하루 20개까지이고 다른 회원·다음 날에는 다시 된다', async () => {
+test('짧은 영상(10분 미만)은 후보가 없고 팬 장면도 세지 않는다', async () => {
+  const fans = fakeFans();
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: fakeDataClient({ durationSeconds: 599 }), fanScenes: fans.fn });
+  const answer = await handler(sceneRequest('abcdefghijk'));
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body.fanScenes, []);
+  assert.deepEqual(answer.body.chapters, []);
+  assert.equal(fans.calls.length, 0);
+});
+
+test('유튜브가 실패·키 없음·한도면 챕터만 비우고 팬 장면과 담기 흐름(200)은 그대로다', async () => {
+  const cases = {
+    '호출 실패': fakeDataClient({ videoError: new ApiError(503, 'youtube_unavailable', '지금은 불러올 수 없어요.', { reason: 'unreachable' }) }),
+    '알 수 없는 오류': fakeDataClient({ videoError: new Error('boom') }),
+    '한도 막힘': fakeDataClient({ blocked: true }),
+    '키 없음(클라이언트 없음)': null
+  };
+  for (const [name, client] of Object.entries(cases)) {
+    const fans = fakeFans();
+    const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fans.fn });
+    const answer = await handler(sceneRequest('abcdefghijk'));
+    assert.equal(answer.status, 200, name);
+    assert.deepEqual(answer.body.chapters, [], name);
+    assert.equal(answer.body.durationSeconds, null, name);
+    assert.deepEqual(answer.body.fanScenes, [{ startSeconds: 133, fanCount: 3 }], name + ': 팬 장면은 키 없이 된다');
+  }
+  const broken = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: fakeDataClient(), fanScenes: async () => { throw new Error('db down'); } });
+  const answer = await broken(sceneRequest('abcdefghijk'));
+  assert.equal(answer.status, 200, '팬 장면 실패도 담기 흐름을 막지 않는다');
+  assert.deepEqual(answer.body.fanScenes, []);
+  assert.equal(answer.body.chapters.length, 3);
+});
+
+test('AI 명예회원 포함 여부는 설정값을 그대로 넘긴다(기본 꺼짐)', async () => {
+  const fans = fakeFans();
+  await createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: null, fanScenes: fans.fn })(sceneRequest('abcdefghijk'));
+  await createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: null, fanScenes: fans.fn, includeAi: true })(sceneRequest('abcdefghijk'));
+  await createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client: null, fanScenes: fans.fn, includeAi: '1' })(sceneRequest('abcdefghijk'));
+  assert.deepEqual(fans.calls.map((call) => call.includeAi), [false, true, false], '참(true)일 때만 켠다');
+});
+
+test('캐시 없는 영상은 회원당 하루 20개까지 챕터를 읽고, 넘으면 챕터만 비운다', async () => {
   assert.equal(SCENE_MEMBER_DAILY_LIMIT, 20);
   let clock = Date.parse('2026-12-09T12:00:00Z');
-  const client = fakeDataClient({ durationSeconds: 100, description: '' });
-  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, now: () => clock });
+  const client = fakeDataClient();
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn, now: () => clock });
   const idOf = (n) => String(n).padStart(11, '0');
-  for (let i = 1; i <= 20; i += 1) {
-    assert.equal((await handler(sceneRequest(idOf(i)))).status, 200, `${i}번째 영상`);
-  }
+  for (let i = 1; i <= 20; i += 1) assert.equal((await handler(sceneRequest(idOf(i)))).body.chapters.length, 3, `${i}번째 영상`);
   const over = await handler(sceneRequest(idOf(21)));
-  assert.equal(over.status, 503);
-  assert.equal(over.body.error.message, '지금은 불러올 수 없어요.');
-  assert.equal((await handler(sceneRequest(idOf(21), 'member2'))).status, 200, '다른 회원은 자기 몫이 있다');
+  assert.equal(over.status, 200);
+  assert.deepEqual(over.body.chapters, []);
+  assert.equal(over.body.fanScenes.length, 1, '팬 장면은 남는다');
+  assert.equal((await handler(sceneRequest(idOf(21), 'member2'))).body.chapters.length, 3, '다른 회원은 자기 몫이 있다');
   clock += 36 * 60 * 60 * 1000;
-  assert.equal((await handler(sceneRequest(idOf(22)))).status, 200, '태평양 날짜가 바뀌면 다시 된다');
+  assert.equal((await handler(sceneRequest(idOf(22)))).body.chapters.length, 3, '태평양 날짜가 바뀌면 다시 된다');
 });
 
-test('장면 후보 기능 전체는 하루 3000단위까지만 쓴다', async () => {
+test('장면 후보 기능 전체는 하루 3000단위까지만 쓰고 넘으면 호출부를 부르지 않는다', async () => {
   assert.equal(SCENE_FEATURE_DAILY_UNIT_CAP, 3000);
-  const client = fakeDataClient({ durationSeconds: 100, description: '', unitsPerVideo: 1500 });
-  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client });
-  assert.equal((await handler(sceneRequest('00000000001'))).status, 200);
-  assert.equal((await handler(sceneRequest('00000000002'))).status, 200);
+  const client = fakeDataClient({ unitsPerVideo: 1500 });
+  const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn });
+  assert.equal((await handler(sceneRequest('00000000001'))).body.chapters.length, 3);
+  assert.equal((await handler(sceneRequest('00000000002'))).body.chapters.length, 3);
   const over = await handler(sceneRequest('00000000003'));
-  assert.equal(over.status, 503);
-  assert.equal(over.body.error.message, '지금은 불러올 수 없어요.');
-  assert.equal(client.calls.videos, 2, '한도를 넘는 요청은 호출부를 부르지 않는다');
+  assert.equal(over.status, 200);
+  assert.deepEqual(over.body.chapters, []);
+  assert.equal(client.calls.videos, 2);
 });
 
 test('회원당 요청 제한 10초 10회를 넘기면 429로 막는다', async () => {
   const fixed = Date.parse('2026-12-09T00:00:00Z');
-  const client = fakeDataClient({ durationSeconds: 900, description: '0:00 시작' });
   const handler = createSceneCandidatesHandler({
-    authenticate,
-    productId: 'lovetree',
-    client,
-    limiter: createRateLimiter({ now: () => fixed }),
-    now: () => fixed
+    authenticate, productId: 'lovetree', client: fakeDataClient(), fanScenes: fakeFans().fn,
+    limiter: createRateLimiter({ now: () => fixed }), now: () => fixed
   });
-  for (let i = 0; i < 10; i += 1) {
-    assert.equal((await handler(sceneRequest('abcdefghijk'))).status, 200, `${i + 1}번째 요청`);
-  }
+  for (let i = 0; i < 10; i += 1) assert.equal((await handler(sceneRequest('abcdefghijk'))).status, 200, `${i + 1}번째 요청`);
   const over = await handler(sceneRequest('abcdefghijk'));
   assert.equal(over.status, 429);
   assert.equal(over.body.error.code, 'rate_limited');
 });
 
-test('후보에는 시간 집계만 있고 댓글 원문·작성자는 없다', () => {
-  const candidates = buildSceneCandidates({
-    commentTexts: ['2:13 닉네임처럼 보이는 글'],
-    description: '0:00 시작\n2:13 핵심'
+test('서비스가 엉뚱한 칸을 실어 보내도 시작 초·사람 수만 남고 5개까지다', () => {
+  const many = Array.from({ length: 7 }, (_, i) => ({ startSeconds: 100 + i * 20, fanCount: 3, owners: ['x'] }));
+  assert.equal(cleanFanScenes({ items: many }).length, 5);
+  assert.deepEqual(Object.keys(cleanFanScenes({ items: many })[0]).sort(), ['fanCount', 'startSeconds']);
+  assert.deepEqual(cleanFanScenes([{ startSeconds: 0, fanCount: 3 }, { startSeconds: 5, fanCount: 0 }, null]), []);
+});
+
+// ---- 화면: 후보 줄 ----
+
+const PICKS = {
+  fanScenes: [{ startSeconds: 133, fanCount: 3 }, { startSeconds: 390, fanCount: 4 }],
+  chapters: [{ startSeconds: 0, title: '도입' }, { startSeconds: 600, title: '후반' }]
+};
+const okJson = (body) => ({ ok: true, status: 200, async json() { return body; } });
+const buttonsOf = (host) => fakeFind(host, (node) => node.tagName === 'BUTTON');
+
+test('후보 줄: 팬 장면은 사람 수만, 챕터는 원래 순서 그대로 보인다', () => {
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  host.hidden = true;
+  const picked = [];
+  const shown = renderScenePicks(host, PICKS, { doc, onPick: (seconds, kind) => picked.push([seconds, kind]) });
+  assert.equal(shown, 4);
+  assert.equal(host.hidden, false);
+  const text = fakeText(host);
+  assert.ok(text.includes('다른 팬들이 담은 장면'));
+  assert.ok(text.includes('영상 챕터'));
+  assert.deepEqual(buttonsOf(host).map((button) => button.textContent), [
+    '다른 팬 3명이 2:13부터 담았어요', '다른 팬 4명이 6:30부터 담았어요', '0:00 도입', '10:00 후반'
+  ]);
+  buttonsOf(host)[3].click();
+  assert.deepEqual(picked, [[600, 'chapter']]);
+  assert.equal(renderScenePicks(host, { fanScenes: [], chapters: [] }, { doc }), 0);
+  assert.equal(host.hidden, true, '후보가 없으면 줄을 숨긴다');
+  for (const bad of [/undefined/, /null/, /NaN/]) assert.ok(!bad.test(text));
+});
+
+test('응답 정리·쇼츠 판정·실패는 빈 후보', async () => {
+  assert.deepEqual(cleanScenePicks({ fanScenes: [{ startSeconds: 133, fanCount: 3, subjectId: 'x' }, { startSeconds: 0, fanCount: 3 }], chapters: [{ startSeconds: 5, title: ' ' }] }), {
+    fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: []
   });
-  for (const candidate of candidates) {
-    assert.deepEqual(Object.keys(candidate).sort(), ['lastSeconds', 'mentions', 'sources', 'startSeconds', 'title']);
+  assert.equal(isShortsUrl('https://www.youtube.com/shorts/abcdefghijk'), true);
+  assert.equal(isShortsUrl('https://www.youtube.com/watch?v=abcdefghijk'), false);
+  const urls = [];
+  assert.deepEqual(await fetchScenePicks('abcdefghijk', async (url) => { urls.push(url); return okJson(PICKS); }), cleanScenePicks(PICKS));
+  assert.deepEqual(urls, ['/api/youtube/scene-candidates?v=abcdefghijk']);
+  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => ({ ok: false, status: 503, async json() { return {}; } })), { fanScenes: [], chapters: [] });
+  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => { throw new Error('offline'); }), { fanScenes: [], chapters: [] });
+  assert.deepEqual(await fetchScenePicks('bad', async () => okJson(PICKS)), { fanScenes: [], chapters: [] });
+});
+
+test('후보를 누르면 시작 칸만 채우고, 늦은 답·실패·쇼츠는 줄을 비운 채 둔다', async () => {
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  const start = fakeEl({ value: '' });
+  const end = fakeEl({ value: '1:00' });
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  let calls = 0;
+  const picks = createScenePicks({ host, startField: start, doc, fetchImpl: async () => { calls += 1; return calls === 1 ? slow : okJson(PICKS); } });
+  const first = picks.load('https://www.youtube.com/watch?v=aaaaaaaaaaa', 'aaaaaaaaaaa');
+  assert.equal(await picks.load('https://www.youtube.com/watch?v=abcdefghijk', 'abcdefghijk'), 4);
+  release(okJson({ fanScenes: [{ startSeconds: 999, fanCount: 9 }], chapters: [] }));
+  assert.equal(await first, 0, '앞 주소의 늦은 답은 버린다');
+  assert.equal(buttonsOf(host).length, 4);
+  buttonsOf(host)[0].click();
+  assert.equal(start.value, '2:13', '시작 칸을 그 초로');
+  assert.equal(end.value, '1:00', '끝은 사용자가 정한다 — 건드리지 않는다');
+
+  const failedHost = doc.createElement('div');
+  const failedStart = fakeEl({ value: '' });
+  const failed = createScenePicks({ host: failedHost, startField: failedStart, doc, fetchImpl: async () => ({ ok: false, status: 503, async json() { return {}; } }) });
+  assert.equal(await failed.load('https://www.youtube.com/watch?v=abcdefghijk', 'abcdefghijk'), 0);
+  assert.equal(failedHost.hidden, true);
+  assert.equal(failedStart.value, '');
+
+  let shortsCalls = 0;
+  const shorts = createScenePicks({ host: doc.createElement('div'), startField: fakeEl({ value: '' }), doc, fetchImpl: async () => { shortsCalls += 1; return okJson(PICKS); } });
+  assert.equal(await shorts.load('https://www.youtube.com/shorts/abcdefghijk', 'abcdefghijk'), 0);
+  assert.equal(shortsCalls, 0, '쇼츠는 묻지 않는다');
+});
+
+// ---- 화면: 담기 확인 창(shell/scout-draft.mjs)에 실제로 이어졌는지 ----
+
+function scoutHarness(sceneAnswer) {
+  const doc = fakeDocument();
+  const els = new Map();
+  const make = (id) => {
+    const el = fakeEl({
+      id, value: '', children: [],
+      append(...kids) { for (const kid of kids) { if (kid && typeof kid === 'object') kid.parentNode = el; el.children.push(kid); } },
+      replaceChildren(...kids) { el.children = []; el.append(...kids); },
+      scrollIntoView() {}
+    });
+    els.set(id, el);
+    return el;
+  };
+  for (const id of [
+    'scout-url', 'scout-title-input', 'scout-tags', 'scout-start', 'scout-end', 'scout-emotion', 'scout-date',
+    'scout-tree', 'scout-connect', 'scout-connection-mode', 'scout-note', 'scout-error', 'scout-duplicate',
+    'scout-first-line', 'assist-box', 'assist-open', 'assist-chat', 'assist-messages', 'assist-waiting',
+    'assist-cancel', 'assist-notice', 'assist-input', 'assist-send', 'assist-apply',
+    'scout-form', 'scout-cancel', 'scout-ai-cancel', 'scout-panel', 'scout-ai-row', 'scout-ai-status',
+    'scout-ai-tags', 'scout-ai-emotions', 'scout-new-tags-wrap', 'scout-new-tags', 'scout-ai-notice',
+    'scout-ai-waiting', 'scout-ai-elapsed', 'scout-title-error', 'scout-connection-mode-row', 'write-panel', 'scout-scenes'
+  ]) make(id);
+  els.get('scout-scenes').hidden = true;
+  const sceneUrls = [];
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.startsWith('/api/youtube/scene-candidates')) { sceneUrls.push(u); return sceneAnswer(); }
+    if (u.includes('/api/youtube/oembed')) return okJson({ title: '긴 공연 영상', authorName: '', thumbnailUrl: '' });
+    return { ok: false, status: 404, async json() { return {}; } };
+  };
+  const describe = (url) => {
+    const link = globalThis.LTMediaRules.parseMomentLink(url);
+    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
+    return { ...link, loadUrl: link.loadUrl || '' };
+  };
+  const api = createScoutDraft({
+    $: (id) => els.get(id) || null, document: doc, describe, fetchImpl,
+    listTrees: () => [],
+    getMember: () => ({ snapshot: () => ({ writable: true }) }),
+    getSource: () => 'server',
+    notify: () => {},
+    panel: () => { els.get('scout-panel').open = true; },
+    requestClose: () => {}
+  });
+  return { api, els, sceneUrls };
+}
+
+async function settle(check) {
+  for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+test('담기 확인 창: 긴 영상 주소면 후보가 보이고, 누르면 시작 칸이 그 초로 채워지며 끝은 비운 채 둔다', async () => {
+  const h = scoutHarness(() => okJson(PICKS));
+  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  const host = h.els.get('scout-scenes');
+  await settle(() => host.hidden === false);
+  assert.deepEqual(h.sceneUrls, ['/api/youtube/scene-candidates?v=abcdefghijk']);
+  assert.equal(buttonsOf(host).length, 4);
+  assert.equal(h.els.get('scout-start').value, '', '후보가 도착해도 칸을 바꾸지 않는다');
+  buttonsOf(host)[1].click();
+  assert.equal(h.els.get('scout-start').value, '6:30');
+  assert.equal(h.els.get('scout-end').value, '', '끝 시간은 사용자가 정한다');
+  h.els.get('scout-start').value = '7:00';
+  assert.equal(h.els.get('scout-start').value, '7:00', '후보를 고른 뒤에도 직접 고칠 수 있다');
+  h.els.get('scout-panel').dispatch('close', {}); // 실제 dialog.close()가 보내는 close 귀
+  assert.equal(host.hidden, true, '창을 닫으면 줄을 비운다');
+  assert.equal(host.children.length, 0);
+});
+
+test('담기 확인 창: 후보 조회가 실패하거나 비어도 창은 열리고 칸은 그대로다', async () => {
+  for (const answer of [
+    () => ({ ok: false, status: 503, async json() { return {}; } }),
+    () => okJson({ fanScenes: [], chapters: [] }),
+    () => { throw new Error('offline'); }
+  ]) {
+    const h = scoutHarness(answer);
+    assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk&t=95' }), true);
+    await settle(() => h.sceneUrls.length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(h.els.get('scout-scenes').hidden, true);
+    assert.equal(h.els.get('scout-start').value, '1:35', '주소의 시작 초 채움은 그대로');
   }
 });

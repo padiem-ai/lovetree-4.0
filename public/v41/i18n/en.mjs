@@ -110,9 +110,11 @@ export default {
   'header.shelfCarousel': 'Carousel',
   'header.shelf': 'Shelf',
   'header.shelfCarouselAria': 'Carousel library view',
-  // Scene candidates in the range picker(segment-capture.mjs, #1316)
-  'segment.scenesTitle': 'Capture this scene',
-  'segment.scenesUnavailable': 'Not available right now.',
+  // Long-video scene candidates (scene-picks.mjs, #1316) — counts only, never who saved them
+  'scenes.fanTitle': 'Scenes other fans saved',
+  'scenes.fanItem': '{count} other fans saved from {time}',
+  'scenes.chapterTitle': 'Video chapters',
+  'scenes.chapterItem': '{time} {title}',
   'header.shelfAria': 'Shelf view',
 
   // Tags (tag-line.mjs) — #2369 auto tag badge

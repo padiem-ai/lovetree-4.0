@@ -1176,13 +1176,19 @@ html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{backgrou
 #moment-form .segment-loop input{display:inline-block;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--lt-gold-deep);flex:0 0 auto}
 #moment-form .segment-status{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
 #moment-form .segment-status[hidden]{display:none}
-.segment-scenes{display:grid;gap:8px}
-.segment-scenes[hidden]{display:none}
-.segment-scenes-title{margin:0;font-size:13px;font-weight:600;color:var(--lt-pearl)}
-.segment-scene-list{display:flex;flex-wrap:wrap;gap:6px}
-#moment-form .segment-scene-chip{min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
-#moment-form .segment-scene-chip:hover{border-color:var(--lt-gold-line);color:var(--lt-gold)}
-#moment-form .segment-scene-chip:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+/* #1316: 긴 영상 장면 후보 — 다른 팬들이 담은 장면·영상 챕터(담기 확인 창·자세한 추가 공용). 색은 --lt-* 토큰만, 누름 영역 44px·글자 13px. */
+.scene-picks{display:grid;gap:10px;min-width:0}
+.scene-picks[hidden]{display:none}
+.scene-picks-group{display:grid;gap:6px;min-width:0}
+.scene-picks-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.scene-picks-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+#scout-panel .scene-pick,#moment-form .scene-pick{box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
+#scout-panel .scene-pick:hover,#moment-form .scene-pick:hover{border-color:var(--lt-gold)}
+#scout-panel .scene-pick:focus-visible,#moment-form .scene-pick:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+html[data-lt-theme=garden] .scene-picks-title{color:var(--lt-ink)}
+html[data-lt-theme=garden] #scout-panel .scene-pick,html[data-lt-theme=garden] #moment-form .scene-pick{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,html[data-lt-theme=garden] #moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
 html[data-lt-theme=garden] .segment-capture{border-color:var(--lt-line-paper);background:rgba(255,253,248,.72)}
 html[data-lt-theme=garden] #moment-form .segment-durations button{background:rgba(255,253,248,.9);color:var(--lt-ink)}
 html[data-lt-theme=garden] #moment-form .segment-durations button[aria-pressed=true]{background:rgba(200,110,121,.14);color:var(--lt-gold-ink)}
