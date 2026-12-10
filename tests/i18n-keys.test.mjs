@@ -103,6 +103,13 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(videoDuplicateBody(), '<p id="video-dup-text" class="panel-note"></p><div class="button-row"><button id="video-dup-view" type="button">그 순간 보기</button><button id="video-dup-skip" type="button">건너뛰기</button><button id="video-dup-continue" class="primary" type="button">그래도 넣기</button></div>');
   assert.equal(core.t('board.moreHintScroll'), '아래에도 순간이 있어요. 스크롤해 보세요.');
   assert.equal(core.t('board.moreHintDrag'), '아래에도 순간이 있어요. 빈 판을 끌어 보세요.');
+  assert.equal(core.t('board.untitledMoment'), '이름 없는 순간');
+  assert.equal(core.t('board.dropHereHint'), '순간을 끌어 여기에 놓아 보세요');
+  assert.equal(core.t('board.dragToMove'), '끌어서 자리 옮기기');
+  assert.equal(core.t('board.firstMoment'), '첫 순간');
+  assert.equal(core.t('board.enterValidYoutubeUrl'), '유효한 YouTube URL을 입력하세요');
+  assert.equal(core.t('board.youtubePreview'), 'YouTube 미리보기');
+  assert.equal(core.t('board.watchVideoLarge'), '영상 크게 보기');
   core.setLang('en');
   assert.equal(accountPresentation({owned: false}).label, 'Log in');
   assert.equal(treePickerText({owned: false}), 'Choose a tree');
@@ -120,6 +127,13 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(videoDuplicateBody(), '<p id="video-dup-text" class="panel-note"></p><div class="button-row"><button id="video-dup-view" type="button">View that moment</button><button id="video-dup-skip" type="button">Skip</button><button id="video-dup-continue" class="primary" type="button">Add anyway</button></div>');
   assert.equal(core.t('board.moreHintScroll'), 'There are moments below too. Scroll to see them.');
   assert.equal(core.t('board.moreHintDrag'), 'There are moments below too. Drag the empty board to see them.');
+  assert.equal(core.t('board.untitledMoment'), 'Untitled moment');
+  assert.equal(core.t('board.dropHereHint'), 'Drag a moment here to place it');
+  assert.equal(core.t('board.dragToMove'), 'Drag to move');
+  assert.equal(core.t('board.firstMoment'), 'First moment');
+  assert.equal(core.t('board.enterValidYoutubeUrl'), 'Enter a valid YouTube URL');
+  assert.equal(core.t('board.youtubePreview'), 'YouTube preview');
+  assert.equal(core.t('board.watchVideoLarge'), 'Watch video large');
   core.setLang('ko');
 });
 

@@ -46,6 +46,14 @@ export default {
   // 보드 안내(board-layout.js·board-plus.js)
   'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
   'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',
+  // 보드 카드·상세(board-card-window.js·board-cards.js·board-detail.js)
+  'board.untitledMoment': '이름 없는 순간',
+  'board.dropHereHint': '순간을 끌어 여기에 놓아 보세요',
+  'board.dragToMove': '끌어서 자리 옮기기',
+  'board.firstMoment': '첫 순간',
+  'board.enterValidYoutubeUrl': '유효한 YouTube URL을 입력하세요',
+  'board.youtubePreview': 'YouTube 미리보기',
+  'board.watchVideoLarge': '영상 크게 보기',
   // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
