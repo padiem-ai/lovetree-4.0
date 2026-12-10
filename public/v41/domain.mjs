@@ -178,7 +178,8 @@ export const MAX_MOMENTS = DEFAULT_TREE_MOMENT_LIMIT;
 export const MOMENT_LIMIT_MESSAGE = momentLimitMessage(MAX_MOMENTS);
 export const MAX_TREES = 10_000;
 export const MAX_LINKS = 1_000;
-export const MAX_PATHS = 10_000;
+// #2237 단계 3(대표 결정 12-10): 한 트리에 길은 20개까지. 넘으면 저장에서 거절하고 화면이 안내한다.
+export const MAX_PATHS = 20;
 export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
@@ -365,11 +366,21 @@ export function normalizePath(value, momentIds) {
     id: value.id,
     title: optionalText(value.title, '길 제목', 100),
     reflection: optionalText(value.reflection, '길 감상', 500),
+    // #2237 단계 3: 길을 고정할 때 고르는 감정(선택). 비어 있으면 키 자체를 두지 않는다(옛 문서와 같은 모양).
+    ...pathEmotion(value.emotion),
     momentIds: [...value.momentIds],
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     public: published
   };
+}
+function pathEmotion(value) {
+  if (value === undefined || value === null || value === '') return {};
+  if (typeof value !== 'string') throw new Error('길 감정을 확인해 주세요.');
+  const emotion = value.trim();
+  if (!emotion) return {};
+  if (!EMOTIONS.includes(emotion) && (emotion.length > 12 || /[\u0000-\u001f]/.test(emotion))) throw new Error('길 감정을 확인해 주세요.');
+  return { emotion };
 }
 export function normalizePaths(value, moments) {
   if (value === undefined) return undefined; // 이전 문서에는 새 필드를 심지 않는다.
@@ -387,11 +398,16 @@ export function createPath(tree, input = {}, clock = new Date().toISOString(), m
   const current = tree.paths || [];
   if (current.length >= MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
   const path = normalizePath({
-    id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '',
+    id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '', emotion: input.emotion,
     momentIds: input.momentIds ?? [], createdAt: clock, updatedAt: clock, public: input.public ?? false
   }, new Set(tree.moments.map(moment => moment.id)));
   if (current.some(item => item.id === path.id)) throw new Error('길 식별자가 중복돼요.');
   return { ...tree, paths: [...current, path], updatedAt: clock };
+}
+// #2237 단계 3: 길을 지운다. 순간·연결은 건드리지 않는다.
+export function removePath(tree, pathId, clock = new Date().toISOString()) {
+  if (!tree.paths?.some(item => item.id === pathId)) throw new Error('길을 찾을 수 없어요.');
+  return { ...tree, paths: tree.paths.filter(item => item.id !== pathId), updatedAt: clock };
 }
 export function reorderPath(tree, pathId, momentIds, clock = new Date().toISOString()) {
   const path = tree.paths?.find(item => item.id === pathId);

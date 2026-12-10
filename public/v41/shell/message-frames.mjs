@@ -88,6 +88,32 @@ export function watchFrameMessages(deps, openSharePanel) {
       if (!saved.ok || !saved.changed) reply(saved.ok, saved.ok ? saved.keywords : null, saved.error);
       return;
     }
+    // #2237 단계 3: 길 저장·삭제. 내 트리(쓰기 가능)에서만 받고, 저장은 기존 작업 공간 길(member.apply)로 한다.
+    // 모델 전용 갱신({tree:true})이라 트리 화면을 다시 띄우지 않는다. 한도(20개)·검증은 도메인이 한 곳에서 거절한다.
+    if (data?.type === MSG.pathSave || data?.type === MSG.pathDelete) {
+      const saving = data.type === MSG.pathSave;
+      const treeId = typeof data.treeId === 'string' ? data.treeId : '';
+      const pathId = typeof data.pathId === 'string' ? data.pathId : '';
+      const reply = (ok, extra = {}) => { try { event.source?.postMessage(saving ? {type:MSG.pathSaved, ok, treeId, error:'', ...extra} : {type:MSG.pathDeleted, ok, treeId, pathId, error:'', ...extra}, location.origin); } catch {} };
+      const member = getMember();
+      if (getSource() !== 'server' || !member?.snapshot().writable || window.LT41?.visitReadOnly === true) { reply(false, {error:'읽기 전용 화면에서는 길을 저장할 수 없어요.', code:'readonly'}); return; }
+      if (!getModel()?.trees?.some(item => item.id === treeId)) { reply(false, {error:'트리를 찾지 못했어요.', code:'notfound'}); return; }
+      try {
+        if (saving) {
+          const text = value => typeof value === 'string' ? value.trim() : '';
+          const made = member.apply('pathCreate', {
+            momentIds: Array.isArray(data.momentIds) ? data.momentIds.filter(id => typeof id === 'string') : [],
+            title: text(data.title), reflection: text(data.reflection), emotion: text(data.emotion)
+          }, {treeId}, {tree:true});
+          const path = getModel()?.trees?.find(item => item.id === treeId)?.paths?.find(item => item.id === made.pathId) || window.LT41?.tree?.paths?.find(item => item.id === made.pathId) || null;
+          reply(true, {path});
+        } else {
+          member.apply('pathRemove', {pathId}, {treeId}, {tree:true});
+          reply(true);
+        }
+      } catch (error) { reply(false, {error:error?.message || '저장하지 못했어요.', code:/길은 \d+개까지/.test(error?.message || '') ? 'limit' : 'failed'}); }
+      return;
+    }
     if (data?.type === MSG.storySave) {
       const treeId = typeof data.treeId === 'string' ? data.treeId : '';
       const fromMomentId = typeof data.fromMomentId === 'string' ? data.fromMomentId : '';

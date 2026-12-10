@@ -5,7 +5,7 @@ import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {isVisitMode} from './visit-mode.mjs';
-import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs} from './domain.mjs';
+import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath} from './domain.mjs';
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
 function sessionDraftStorage(){try{return globalThis.sessionStorage||null;}catch{return null;}}
 function sessionCacheStorage(){try{return globalThis.localStorage||null;}catch{return null;}}
@@ -202,7 +202,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      sync.markLocalSave();
      return {changed:true};
    }
-    let trees=[...document.trees],tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId;
+    let trees=[...document.trees],tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId,pathId='';
     // 4.1 기억 보드: 화면이 만든 순간·연결·배치를 통째로 받아 저장한다(셸은 iframe을 다시 그리지 않는다).
     if(action==='boardSync'){
       if(!tree)throw new Error('트리를 선택해 주세요.');
@@ -259,6 +259,9 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
     else if(action==='link')next=linkMoments(tree,momentId,input.targetId);
     else if(action==='unlink')next=unlinkMoments(tree,momentId,input.targetId);
     else if(action==='deleteTree'){trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
+    // #2237 단계 3: 길 목록(tree.paths)에 길을 더하거나 지운다. 순간·연결은 건드리지 않는다.
+    else if(action==='pathCreate'){next=createPath(tree,input);pathId=next.paths.at(-1).id;}
+    else if(action==='pathRemove')next=removePath(tree,input.pathId);
     else throw Error('지원하지 않는 작업이에요.');
     if(next)trees=trees.map(t=>t.id===tree.id?next:t);
    }
@@ -269,7 +272,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
    const modelOnly=metaHint??(action==='editTree'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
-   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
+   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:{treeId,momentId};
  }
  function hasMoment(treeId,momentId){
    return document.trees.find(tree=>tree.id===treeId)?.moments.some(moment=>moment.id===momentId)??false;

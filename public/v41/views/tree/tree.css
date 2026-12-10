@@ -299,3 +299,78 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 @media(prefers-reduced-motion:reduce){
   .ts-lit-reveal,.ts-stage[data-lit=play] .ts-halo,.ts-stage[data-lit=play] .ts-why-dot,.ts-detail:not([hidden]){animation:none}
 }
+
+/* ── #2237 단계 3: 길 고정·길 막대·의도 입력·길 재생 ───────────────────────────────────── */
+/* 길 막대는 길이 있거나 고정했을 때만 나타난다. 나타나면 무대 위에 한 줄로 앉고(영상·나무 위에 올라타지 않는다) 무대는 남은 높이에 맞춰진다. */
+.ts-workspace:has(.ts-pathbar:not([hidden])){display:flex;flex-direction:column}
+.ts-workspace:has(.ts-pathbar:not([hidden])) .ts-layout{flex:1 1 0;height:auto;min-height:0}
+.ts-pathbar{flex:0 0 auto;display:grid;gap:6px;max-height:55%;overflow:auto;padding:8px 16px;border-block-end:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:var(--lt-ui)}
+.ts-pathbar[hidden],.ts-pathbar [hidden]{display:none}
+.ts-pathbar-chips{display:flex;gap:8px;overflow-x:auto;padding-block:2px;scrollbar-width:thin}
+.ts-path-chip,.ts-path-control{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-stage-2);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);white-space:nowrap;cursor:pointer}
+.ts-path-chip{flex:0 0 auto;max-width:240px;justify-content:flex-start}
+.ts-path-chip{overflow:hidden;text-overflow:ellipsis;display:block;line-height:42px}
+.ts-path-chip[aria-pressed=true],.ts-path-control.is-primary{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
+.ts-path-chip:disabled,.ts-path-control:disabled{cursor:default;opacity:.7}
+.ts-path-chip:hover:not(:disabled),.ts-path-control:hover:not(:disabled){border-color:var(--lt-role-accent-bg)}
+.ts-path-chip:focus-visible,.ts-path-control:focus-visible,.ts-field input:focus-visible,.ts-field select:focus-visible,.ts-play-item:focus-visible,.ts-play-switch input:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.ts-pathbar-main{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px}
+.ts-pathbar-text{min-width:0;display:grid;gap:2px}
+.ts-pathbar-title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:650 15px/1.35 var(--lt-ui)}
+.ts-pathbar-meta{font-size:12px;line-height:1.3;color:var(--ts-soft-ink)}
+.ts-pathbar-reflection{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font:13px/1.4 var(--lt-ui)}
+.ts-pathbar-actions{display:flex;gap:8px}
+.ts-pathbar .ts-pathbar-close{width:44px;padding:0;font-size:23px;line-height:1}
+.ts-pathbar-confirm{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+/* 의도 입력: 제목 한 줄·감상 한 줄·감정(선택). 비워도 된다. */
+.ts-pathbar-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.ts-field{display:grid;gap:2px;min-width:0;font-size:12px;line-height:1.3;color:var(--ts-soft-ink)}
+.ts-field input,.ts-field select{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:14px/1.3 var(--lt-ui)}
+.ts-pathbar-formactions{display:flex;gap:8px}
+.ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
+@media(max-width:699px){
+  .ts-pathbar{padding:8px 12px}
+  .ts-pathbar-form{grid-template-columns:minmax(0,1fr)}
+  .ts-pathbar-formactions .ts-path-control{flex:1 1 0}
+}
+
+/* 판의 '이 길 고정'(내 트리) / '이 길 재생'(읽기 전용): 제목 줄 안, × 왼쪽. 보이지 않을 때는 머리줄 모양이 그대로다. */
+.ts-detail .ts-detail-control[hidden]{display:none}
+.ts-detail .ts-detail-pin{white-space:nowrap;padding:0 12px}
+.ts-detail-header:has(.ts-detail-pin:not([hidden])){grid-template-columns:minmax(0,1fr) auto 44px}
+
+/* 길 재생 칸: 판과 같은 자리(오른쪽, 휴대폰은 아래)를 쓴다. 재생 중에는 순간 판을 잠시 가린다. 유튜브 재생기 위에는 아무것도 올리지 않는다. */
+.ts-layout[data-play=on] #treeDetail{display:none}
+.ts-play .ts-play-reflection{margin:0 0 10px;font:14px/1.5 var(--lt-ui)}
+.ts-play-stage{width:min(100%,max(208px,calc(100cqh * 16 / 9)));aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.ts-play-stage>div,.ts-play-stage iframe{display:block;width:100%;height:100%;border:0}
+.ts-play .ts-play-notice{margin:8px 0 0;font-size:13px;line-height:1.45}
+.ts-play .ts-play-notice a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.ts-play .ts-play-original{display:inline-flex;align-items:center;min-height:44px}
+.ts-play #treePlayRetry{margin-top:8px}
+.ts-play .ts-play-now{margin:10px 0 0;font:600 13px/1.4 var(--lt-ui);overflow-wrap:anywhere}
+.ts-play .ts-path-title{margin-top:12px}
+.ts-play-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
+.ts-play-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);
+  background:var(--lt-stage);color:var(--lt-pearl);font:13px/1.3 var(--lt-ui);text-align:left;cursor:pointer}
+.ts-play-item:hover{border-color:var(--lt-role-accent-bg)}
+.ts-play-item[aria-current=step]{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:650}
+.ts-play-row.is-skipped .ts-play-item{border-style:dashed}
+.ts-play-no{font-variant-numeric:tabular-nums}
+.ts-play-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ts-play-flag{font-size:12px}
+.ts-play-foot{gap:6px}
+.ts-play-switch{display:flex;align-items:center;gap:10px;min-height:44px;font:600 13px/1.3 var(--lt-ui);cursor:pointer}
+.ts-play-switch input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:var(--lt-primary)}
+.ts-play .ts-play-hint{margin:0;font-size:12px;line-height:1.4;color:var(--ts-soft-ink)}
+@media(max-height:400px){.ts-play .ts-play-hint{display:none}}
+
+/* 지금 재생 중인 카드: 금색 테가 또렷하고, 앞 카드에서 이어진 가지를 따라 빛이 흘러온다(흐림 없이 선의 밝기만). */
+.ts-card.is-playing{border-color:var(--ts-path);box-shadow:0 0 0 3px var(--ts-path),0 0 36px var(--lt-gold-glow),var(--ts-card-shadow)}
+.ts-card.is-playing::after{border-color:var(--ts-path);opacity:1}
+.ts-flow-line{fill:none;stroke:var(--ts-path);stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;animation:ts-flow .7s linear var(--ts-at,0ms) both}
+@keyframes ts-flow{to{stroke-dashoffset:-1}}
+@media(prefers-reduced-motion:reduce){
+  .ts-flow-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0;opacity:.9}
+}
