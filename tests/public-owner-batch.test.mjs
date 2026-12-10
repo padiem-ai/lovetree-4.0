@@ -117,9 +117,10 @@ test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴�
   if(view==='board')assert.deepEqual(card.preview,{moments:[0,3,4,5].map(i=>({
    videoId:videoId(i),emotion:'설렘',note:i===0?'🌱'.repeat(80):'공개 한마디 '+i
   }))});
+  // #2543: 선은 실제 연결의 양 끝(edges)을 그대로 싣는다.
   if(view==='map')assert.deepEqual(card.preview,{momentCount:7,connectionCount:6,points:[
    {x:0,y:0},{x:0.43,y:0.43},{x:0.57,y:0.57},{x:0.71,y:0.71},{x:0.86,y:0.86},{x:1,y:1}
-  ]});
+  ],edges:[{from:0,to:1},{from:0,to:2},{from:0,to:3},{from:0,to:4},{from:0,to:5}]});
  }
  const query=await handle(paths.shares,{view:'board',q:'숨긴 순간 이름'},viewer);
  assert.deepEqual(query.body.items,[]);

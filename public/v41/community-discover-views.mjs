@@ -121,7 +121,7 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
     }else if(event.key==='Home'){event.preventDefault();options[0]?.focus();}
     else if(event.key==='End'){event.preventDefault();options[options.length-1]?.focus();}
   };
-  if(typeof document!=='undefined')document.addEventListener('pointerdown',event=>{
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{
     if(!mobileMenu.hidden&&!mobile.contains(event.target))closeMenu();
   });
   element.append(buttons,rotateButton,mobile);

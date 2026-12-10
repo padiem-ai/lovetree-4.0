@@ -74,7 +74,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
  // #2543: 제목 → ※ 표시 → 위쪽 줄 → 카드 차례. 위쪽 줄을 ※ 표시 바로 뒤에 둔다.
  const treeNote=dialog.querySelector('#community-tree-panel .panel-note');
- if(treeNote)treeNote.after(topRow);else toolbarTabs.before(topRow);
+ if(treeNote&&typeof treeNote.after==='function')treeNote.after(topRow);else toolbarTabs.before(topRow);
  if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
@@ -981,7 +981,7 @@ if(Array.isArray(state.list)){draw();return;}
    paintMobileTabs();
    if(treePanel)treePanel.hidden=momentsOn;
    // #2543: 위쪽 줄은 트리 판 안에서 ※ 표시 뒤에 두되, 순간 화면에서는 판 밖에 둬 숨지 않게 한다.
-   if(momentsOn)treePanel?.before(topRow);else if(treeNote)treeNote.after(topRow);
+   if(momentsOn)treePanel?.before(topRow);else if(treeNote&&typeof treeNote.after==='function')treeNote.after(topRow);
    if(momentsPanel)momentsPanel.hidden=!momentsOn;
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);

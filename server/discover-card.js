@@ -119,14 +119,14 @@ function mapPreview(moments) {
     chosen = [0];
     points = [{x: 0.5, y: 0.5}];
   } else if (storedIndexes.length) {
-    // 저장된 점은 종전 상대 배치 그대로 두고, 나머지는 연결 순서로 남은 자리를 둘레에 채운다.
-    const stored = storedIndexes.map(index => storedAt(index));
+    // 저장된 점은 종전 상대 배치 그대로 두고(고른 점들 사이의 상대 위치), 나머지는 연결 순서로 남은 자리를 둘레에 채운다.
+    const stored = storedIndexes.slice(0, MAP_POINT_LIMIT).map(index => storedAt(index));
     const left = Math.min(...stored.map(point => point.x));
     const top = Math.min(...stored.map(point => point.y));
     const width = Math.max(...stored.map(point => point.x)) - left;
     const height = Math.max(...stored.map(point => point.y)) - top;
     const relative = (value, min, span) => span ? Math.round((value - min) / span * 100) / 100 : 0.5;
-    const byIndex = new Map(storedIndexes.map((index, order) => [index, {
+    const byIndex = new Map(storedIndexes.slice(0, MAP_POINT_LIMIT).map((index, order) => [index, {
       x: relative(stored[order].x, left, width), y: relative(stored[order].y, top, height)
     }]));
     const rest = bfsOrder(storedIndexes[0]).filter(index => !byIndex.has(index));
