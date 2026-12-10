@@ -24,8 +24,15 @@ export default {
   'common.revisionCheckFailed': "Couldn't check the save number.",
   // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
+  // Panel (video-dup.mjs)
+  'panel.videoDupView': 'View that moment',
+  'panel.videoDupSkip': 'Skip',
+  'panel.videoDupContinue': 'Add anyway',
   // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
+  // Book YouTube notice (book-youtube-availability.mjs)
+  'book.youtubeUnavailable': "This video can't be played here.",
+  'book.watchOnYoutube': 'Watch on YouTube',
   // Shell (navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
   // Board hints (board-layout.js, board-plus.js)
