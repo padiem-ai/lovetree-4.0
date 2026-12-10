@@ -4,7 +4,8 @@ import {formatDisplayDate} from './book-usability.mjs';
 import {mediaAssetUrl} from './youtube-id.mjs'; // A-11: 올린 사진 주소도 정본 한 벌에서 만든다.
 import {askAppConfirm} from './confirm.mjs';
 // #1960: 사진·영상 크기와 보관 한도는 서버와 같은 정본에서 읽는다(media-limits.mjs).
-import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, SIZE_PROBLEM, MEDIA_NOTE_KEEP, MEDIA_NOTE_LIMIT, mediaUsageRange} from './media-limits.mjs';
+import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, SIZE_PROBLEM, MEDIA_NOTE_KEEP, mediaNoteKeep, MEDIA_NOTE_LIMIT, mediaUsageRange} from './media-limits.mjs';
+import {isUnlimitedMember} from './unlimited-state.mjs';
 // #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다(대표 결정 2026-12-03). 기본은 꺼짐이고,
 // 화면 시험이 켜서 확인할 때만 `window.LT41_UPLOADS_ENABLED=true` 로 연다. 서버는 같은 뜻의
 // 설정(LOVETREE_UPLOADS_ENABLED, 기본 꺼짐)으로 새 업로드를 거부한다.
@@ -35,7 +36,7 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  const api=createWorkspaceApi(),slot=form.querySelector('[data-media-slot]');
  if(!uploadsEnabled()){if(slot){if(typeof slot.replaceChildren==='function')slot.replaceChildren();else slot.innerHTML='';slot.hidden=true;}return {openAssets(){},reset(){},get busy(){return false;}};}
  const slotMarkup=imagesOnly
-  ?`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>${fileLabel} · 고른 파일 없음</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note">${MEDIA_NOTE_KEEP}</p>`
+  ?`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>${fileLabel} · 고른 파일 없음</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note">${mediaNoteKeep(isUnlimitedMember())}</p>`
   :`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>사진·영상</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note media-limit-note">${MEDIA_NOTE_LIMIT}</p>`;
  slot.innerHTML=slotMarkup;
  const $=s=>slot.querySelector(s),A=s=>assets.querySelector(s),fileInput=$('[data-media-file]'),fileName=$('[data-file-name]'),status=$('[data-upload-status]'),stop=$('[data-stop]'),submit=form.querySelector('[type=submit]');
@@ -115,7 +116,7 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  function renderAssets(data,subject){
   const host=A('[data-assets]');if(!host)return;
   // 용량은 화면·서버가 같은 정본(media-limits.mjs)의 1MB=1024×1024 규칙으로 적는다.
-  A('[data-usage]').textContent=mediaUsageRange(data.usedBytes||0,data.quotaBytes||0,data.items.length,data.maxItems);
+  A('[data-usage]').textContent=mediaUsageRange(data.usedBytes||0,data.quotaBytes===null?null:(data.quotaBytes||0),data.items.length,data.maxItems===null?null:data.maxItems);
   const fill=A('[data-usage-fill]');if(fill?.style?.setProperty)fill.style.setProperty('--fill',(data.quotaBytes>0?Math.min(100,Math.round(data.usedBytes/data.quotaBytes*100)):0)+'%');
   const items=(data.items||[]).filter(assetFiltered);
   if(!items.length){host.textContent=(data.items||[]).length?'이 보기에서는 파일이 없어요.':'보관한 파일이 없어요.';return;}

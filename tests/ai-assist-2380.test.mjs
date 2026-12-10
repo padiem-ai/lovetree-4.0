@@ -13,7 +13,8 @@ import { createMemoryCommunityRepo } from '../server/testing/memory-community-re
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import { createMemoryTranslationRepo } from '../server/testing/memory-translation-repo.js';
 import { createRateLimiter } from '../server/rate-limit.js';
-import { TRANSLATION_TIER_LIMITS } from '../server/member-tier.js';
+import { TRANSLATION_TIER_LIMITS, createUnlimitedResolver } from '../server/member-tier.js';
+import { createUserTierSupport } from '../server/b14-user-tier.js';
 import { createTextTranslationHandler, createTextTranslationService, kstDay, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATOR_VERSION } from '../server/text-translation.js';
 
 const PRODUCT = 'lovetree-4-0';
@@ -45,6 +46,8 @@ function buildHandler(overrides = {}) {
     fetchImpl: fake,
     youtubeClient: overrides.youtubeClient || null,
     userHashSecret: overrides.userHashSecret || '',
+    ...(overrides.unlimited ? { unlimited: overrides.unlimited } : {}),
+    ...(overrides.userTierSupport ? { userTierSupport: overrides.userTierSupport } : {}),
     loadCountry: overrides.loadCountry || null,
     loadTrees: async ({ subjectId }) => {
       assert.equal(subjectId, SUBJECT, '트리 요약은 로그인한 본인 것만 읽는다');
@@ -429,6 +432,8 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
     state.payloads.push(payload);
     state.headers.push(init.headers);
     if (gate) await gate;
+    // #2528: 아직 user_tier 를 모르는 창구는 그 필드를 모르는 필드로 400 거절한다(Chat 의 unknown_field).
+    if (mode === 'tier-unknown' && 'user_tier' in payload) return Response.json({ error: { code: 'translate_request_invalid', details: [{ field: 'user_tier', reason: 'unknown_field' }] } }, { status: 400 });
     if (mode === 'http500') return new Response('boom', { status: 500 });
     if (mode === 'html') return new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } });
     if (mode === 'limited') return Response.json({ status: 'limited' });
@@ -527,9 +532,9 @@ test('#2441 free는 하루 10회까지 새 번역이고 11번째는 429와 안�
   assert.equal((await w.ask('bob', 'comment', 'cmt12')).status, 200, '다음 날은 다시 새 번역이 된다');
 });
 
-test('#2441 plus·pro·max는 500회, beta·admin·ai_customer는 무제한이다', async () => {
+test('#2441 plus·pro는 500회, max·옛 beta 행·admin·ai_customer는 무제한이다', async () => {
   // 저장된 번역을 읽는 것은 세지 않으므로, 한도 경계는 서로 다른 글(새 번역)로 잰다.
-  for (const tier of ['plus', 'pro', 'max']) {
+  for (const tier of ['plus', 'pro']) {
     const w = await translateWorld({ comments: 2 });
     const who = 'paid-' + tier;
     w.repo.setTier(who, tier);
@@ -541,7 +546,7 @@ test('#2441 plus·pro·max는 500회, beta·admin·ai_customer는 무제한이�
     assert.equal(over.body.error.limit, 500);
     assert.equal(w.b14.state.calls, 1, tier + ': 막힌 요청은 B14를 부르지 않는다');
   }
-  for (const [who, setup] of [['betty', (w) => w.repo.setTier('betty', 'beta')], ['root', () => {}], ['robot', () => {}]]) {
+  for (const [who, setup] of [['betty', (w) => w.repo.setTier('betty', 'beta')], ['maxy', (w) => w.repo.setTier('maxy', 'max')], ['root', () => {}], ['robot', () => {}]]) {
     const w = await translateWorld({ comments: 12, roles: { root: 'admin', robot: 'ai_customer' } });
     setup(w);
     for (let i = 1; i <= 12; i += 1) assert.equal((await w.ask(who, 'comment', 'cmt' + i)).status, 200, who + ' ' + i);
@@ -597,14 +602,15 @@ test('#2441 공개가 아닌 글은 거절한다 — 비공개 트리·숨긴 �
   assert.equal(w.b14.state.calls, calls, '거절된 요청은 B14를 부르지 않는다');
 });
 
-test('#2441 B14 요청 본문의 최상위 키는 Chat 약속 다섯 개 안에만 있다 — 남는 키 없음, 계정·글쓴이·공유 정보 없음', async () => {
-  const PROMISED = ['user_hash', 'content_type', 'source_text', 'target_lang', 'source_lang'];
+test('#2441 B14 요청 본문의 최상위 키는 Chat 약속 여섯 개 안에만 있다(#2528 user_tier 포함) — 남는 키 없음, 계정·글쓴이·공유 정보 없음', async () => {
+  const PROMISED = ['user_hash', 'content_type', 'source_text', 'target_lang', 'source_lang', 'user_tier'];
   const w = await translateWorld();
   const response = await w.ask('bob', 'comment', 'cmt1', { text: '브라우저가 보낸 다른 글', source_hash: 'f'.repeat(64), author: 'carol', email: 'a@b.test' });
   assert.equal(response.status, 200);
   const [payload] = w.b14.state.payloads;
   assert.deepEqual(Object.keys(payload).filter((key) => !PROMISED.includes(key)), [], '약속 밖 키가 남았다(Chat 은 모르는 필드를 400으로 거절한다)');
-  assert.deepEqual(Object.keys(payload).sort(), ['content_type', 'source_text', 'target_lang', 'user_hash'], '모르면 source_lang 은 넣지 않는다');
+  assert.deepEqual(Object.keys(payload).sort(), ['content_type', 'source_text', 'target_lang', 'user_hash', 'user_tier'], '모르면 source_lang 은 넣지 않는다');
+  assert.equal(payload.user_tier, 'free', '일반 회원은 free 로 알린다(#2528)');
   for (const gone of ['mode', 'operation', 'request_id', 'prompt_version', 'locale', 'source_language', 'target_language', 'text']) assert.equal(gone in payload, false, gone + ' 는 보내지 않는다');
   assert.equal(payload.source_text, 'Comment number 1 says hello', '서버가 지금 다시 읽은 원문을 쓴다');
   assert.equal(payload.target_lang, 'ko');
@@ -764,4 +770,98 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   let limited = 0;
   for (let i = 0; i < 40; i += 1) if ((await w.ask('bob', 'comment', 'en1')).status === 429) limited += 1;
   assert.ok(limited > 0, '저장된 번역을 읽는 요청도 분당 횟수를 센다(DB 보호)');
+});
+
+// ---- #2528 B14 창구에 실는 user_tier (대표 결정 12-11 04:54: free·plus·pro·max·admin) ----
+
+test('#2528 번역: B14에는 서버가 회원 정보로 정한 user_tier 를 싣고, 브라우저가 보낸 값은 쓰지 않는다', async () => {
+  const roles = { root: 'admin', robot: 'ai_customer' };
+  const expected = [['bob', 'free'], ['root', 'admin'], ['robot', 'max'], ['betty', 'max'], ['plusy', 'plus']];
+  for (const [who, tier] of expected) {
+    const w = await translateWorld({ roles });
+    w.repo.setTier('betty', 'beta');
+    w.repo.setTier('plusy', 'plus');
+    const response = await w.ask(who, 'comment', 'cmt1', { user_tier: 'admin', userTier: 'admin', tier: 'admin' });
+    assert.equal(response.status, 200, who);
+    assert.equal(w.b14.state.payloads[0].user_tier, tier, who + ' → ' + tier);
+  }
+  // 만료된 옛 beta 행은 free 다.
+  const old = await translateWorld();
+  old.repo.setTier('late', 'beta', new Date(T_NOW - 1));
+  await old.ask('late', 'comment', 'cmt1');
+  assert.equal(old.b14.state.payloads[0].user_tier, 'free');
+});
+
+test('#2528 번역: B14가 user_tier 를 아직 모르면 필드 없이 한 번 다시 보내고, 한동안은 처음부터 빼며, 시간이 지나면 다시 싣는다', async () => {
+  const b14 = fakeB14({ mode: 'tier-unknown' });
+  const w = await translateWorld({ comments: 3, b14 });
+  const sent = () => b14.state.payloads.map((payload) => 'user_tier' in payload);
+  assert.equal((await w.ask('bob', 'comment', 'cmt1')).status, 200, '구버전 창구에서도 번역은 된다');
+  assert.deepEqual(sent(), [true, false], '첫 시도는 필드를 싣고, 거절되면 필드 없이 한 번 다시 보낸다');
+  assert.equal((await w.ask('bob', 'comment', 'cmt2')).status, 200);
+  assert.deepEqual(sent(), [true, false, false], '한동안은 처음부터 뺀다');
+  w.clock.at += 6 * 60 * 1000;
+  assert.equal((await w.ask('bob', 'comment', 'cmt3')).status, 200);
+  assert.deepEqual(sent(), [true, false, false, true, false], '시간이 지나면 창구가 배포됐는지 다시 확인한다');
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 3 }, '다시 보낸 호출도 새 번역 한 번으로만 센다');
+});
+
+test('#2528 번역: user_tier 와 상관없는 400 은 다시 보내지 않는다', async () => {
+  const b14 = fakeB14({ mode: 'bad-request' });
+  const w = await translateWorld({ b14 });
+  const response = await w.ask('bob', 'comment', 'cmt1');
+  assert.equal(response.status, 502);
+  assert.equal(b14.state.calls, 1, '다른 까닭의 400 은 한 번만 보낸다');
+});
+
+test('#2528 도우미: 창구에는 서버가 정한 user_tier 를 싣고, 브라우저가 보낸 값은 쓰지 않는다', async () => {
+  const cases = [[null, null, 'free'], ['admin', null, 'admin'], ['ai_customer', null, 'max'], [null, { tier: 'beta', expiresAt: null }, 'max'], [null, { tier: 'plus', expiresAt: null }, 'plus']];
+  for (const [role, tierRow, expected] of cases) {
+    const unlimited = createUnlimitedResolver({ admin: { roleFor: async () => role }, tierRepo: { tierFor: async () => tierRow }, productId: PRODUCT });
+    const { handler, fake } = buildHandler({ unlimited });
+    const forged = { ...postBody, user_tier: 'admin', userTier: 'admin', draft: { ...postBody.draft, user_tier: 'admin' } };
+    const result = await handler(postReq(forged));
+    assert.equal(result.status, 200);
+    assert.equal(fake.state.payloads[0].user_tier, expected, String(role) + '/' + JSON.stringify(tierRow));
+  }
+  const broken = createUnlimitedResolver({ admin: { roleFor: async () => { throw new Error('x'); } }, tierRepo: { tierFor: async () => { throw new Error('y'); } }, productId: PRODUCT });
+  const { handler, fake } = buildHandler({ unlimited: broken });
+  await handler(postReq(postBody));
+  assert.equal(fake.state.payloads[0].user_tier, 'free', '읽지 못하면 free 로 닫는다');
+  const plain = buildHandler();
+  await plain.handler(postReq(postBody));
+  assert.equal('user_tier' in plain.fake.state.payloads[0], false, '판정 도구가 없으면 옛 모양 그대로다');
+});
+
+test('#2528 도우미: user_tier 를 아직 모르는 창구는 한 번만 다시 보내고 한동안 필드를 빼며, 다른 까닭의 400 은 다시 보내지 않는다', async () => {
+  let clock = 1_000_000;
+  const support = createUserTierSupport({ now: () => clock });
+  const inner = createFakeAiAssistFetch();
+  const seen = [];
+  const unknownTier = { error: { code: 'lovetree_request_invalid', message: 'invalid', details: [{ field: 'user_tier', reason: 'unknown_field' }] } };
+  const oldGateway = async (url, init) => {
+    const payload = JSON.parse(init.body);
+    seen.push('user_tier' in payload);
+    if ('user_tier' in payload) return new Response(JSON.stringify(unknownTier), { status: 400, headers: { 'content-type': 'application/json' } });
+    return inner(url, init);
+  };
+  const unlimited = createUnlimitedResolver({ admin: { roleFor: async () => 'admin' }, tierRepo: null, productId: PRODUCT });
+  const { handler } = buildHandler({ fake: oldGateway, unlimited, userTierSupport: support });
+  assert.equal((await handler(postReq(postBody))).status, 200, '구버전 창구에서도 상담은 된다');
+  assert.deepEqual(seen, [true, false]);
+  assert.equal((await handler(postReq(postBody))).status, 200);
+  assert.deepEqual(seen, [true, false, false], '한동안은 처음부터 뺀다');
+  clock += 6 * 60 * 1000;
+  assert.equal((await handler(postReq(postBody))).status, 200);
+  assert.deepEqual(seen, [true, false, false, true, false], '시간이 지나면 다시 확인한다');
+
+  const other = [];
+  const otherReason = async (url, init) => {
+    other.push(1);
+    return new Response(JSON.stringify({ error: { code: 'lovetree_request_invalid', details: [{ field: 'messages', reason: 'too_long' }] } }), { status: 400, headers: { 'content-type': 'application/json' } });
+  };
+  const second = buildHandler({ fake: otherReason, unlimited });
+  const failed = await second.handler(postReq(postBody));
+  assert.equal(failed.status, 502);
+  assert.equal(other.length, 1, 'user_tier 와 상관없는 400 은 한 번만 보낸다');
 });
