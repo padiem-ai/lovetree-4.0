@@ -92,6 +92,8 @@ export default {
   'board.enterValidYoutubeUrl': 'Enter a valid YouTube URL',
   'board.youtubePreview': 'YouTube preview',
   'board.watchVideoLarge': 'Watch video large',
+  // #2509: map 'path' view guide line.
+  'map.heroNetwork': 'Groups are linked by one line each. Tap a moment to see its whole path.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
