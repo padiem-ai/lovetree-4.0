@@ -14,6 +14,7 @@ import { ACCOUNT_IDENTITIES_SQL } from './account-seen-postgres.js';
  *   · 트리 공개 상태 = lovetree_tree_visibility('private' → 나만) · lovetree_shares(활성 → 링크 공유)
  *     · lovetree_tree_discover(true → 둘러보기 소개).
  *   · 구분 = lovetree_product_roles.role('ai_customer' → AI 명예회원, 'tester' → 시험, 없음 → 실제 고객).
+ *   · 회원 등급 = lovetree_product_tiers.tier(만료 전). 옛 'beta' 값은 서버가 max로 읽는다(#2528).
  *
  * subject는 자세히 판을 여는 내부 식별자로만 쓰고 화면 글자에는 가린 id만 보인다(server/admin-customers.js 의
  * maskSubjectId). 메일은 서비스에서 가린 뒤 화면에 내려 준다.
@@ -25,14 +26,16 @@ const ACCOUNT_FIELDS_SQL = `
 SELECT a.subject_id, e.email, h.handle, e.created_at AS joined_at, e.updated_at AS last_login_at,
        LEAST(s.first_seen_at, e.created_at) AS first_seen_at,
        GREATEST(s.last_seen_at, e.updated_at) AS last_seen_at,
-       w.saved_at AS last_activity_at, r.role`;
+       w.saved_at AS last_activity_at, r.role,
+       mt.tier AS tier, mt.expires_at AS tier_expires_at`;
 
 const ACCOUNT_JOINS_SQL = `
 LEFT JOIN lovetree_account_seen s ON s.product_id = $1 AND s.subject_id = a.subject_id
 LEFT JOIN lovetree_account_emails e ON e.product_id = $1 AND e.subject_id = a.subject_id
 LEFT JOIN lovetree_account_handles h ON h.product_id = $1 AND h.subject_id = a.subject_id
 LEFT JOIN lovetree_workspaces w ON w.product_id = $1 AND w.subject_id = a.subject_id
-LEFT JOIN lovetree_product_roles r ON r.product_id = $1 AND r.subject_id = a.subject_id`;
+LEFT JOIN lovetree_product_roles r ON r.product_id = $1 AND r.subject_id = a.subject_id
+LEFT JOIN lovetree_product_tiers mt ON mt.product_id = $1 AND mt.subject_id = a.subject_id`;
 
 const ACCOUNT_LIST_SQL = `
 ${ACCOUNT_FIELDS_SQL},
@@ -91,6 +94,8 @@ export function createAdminCustomersRepo(pool) {
         lastSeenAt: iso(row.last_seen_at),
         displayName: row.display_name || '',
         role: row.role ?? null,
+        tier: row.tier ?? null,
+        tierExpiresAt: iso(row.tier_expires_at),
         joinedAt: iso(row.joined_at),
         lastLoginAt: iso(row.last_login_at),
         lastActivityAt: iso(row.last_activity_at),
@@ -112,6 +117,8 @@ export function createAdminCustomersRepo(pool) {
         lastSeenAt: iso(row.last_seen_at),
         displayName: row.doc?.prefs?.displayName || '',
         role: row.role ?? null,
+        tier: row.tier ?? null,
+        tierExpiresAt: iso(row.tier_expires_at),
         joinedAt: iso(row.joined_at),
         lastLoginAt: iso(row.last_login_at),
         lastActivityAt: iso(row.last_activity_at),

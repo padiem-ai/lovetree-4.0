@@ -161,3 +161,29 @@ test('#1549 미디어 올리기 쓰기 경로: 출처·주인 머리말 거부�
  const badBytes=await handle({...base,headers:{...base.headers,'x-lovetree-upload-id':randomUUID()},rawBody:Buffer.from('<html/>')});
  assert.equal(badBytes.status,415);assert.equal(badBytes.body.error.code,'media_signature');
 });
+
+test('#2528 보관 개수·용량 한도는 일반 회원에게만 걸리고 파일 하나의 크기는 모두에게 걸린다',async t=>{
+ const {store}=await setup(t,{maxItems:2,quotaBytes:png.length*2});
+ for(let i=0;i<2;i+=1)await store.put(A,{id:randomUUID(),mime:'image/png',bytes:png});
+ await assert.rejects(store.put(A,{id:randomUUID(),mime:'image/png',bytes:png}),{status:413,code:'media_quota'});
+ const open=await store.put(A,{id:randomUUID(),mime:'image/png',bytes:png,unlimited:true});
+ assert.ok(open.id,'무제한 회원은 개수·용량 한도를 지나간다');
+ const listed=await store.list(A,{unlimited:true});
+ assert.deepEqual([listed.quotaBytes,listed.maxItems,listed.unlimited,listed.items.length],[null,null,true,3],'화면이 따를 값은 서버가 비워 알린다');
+ const normal=await store.list(A);
+ assert.deepEqual([normal.maxItems,normal.quotaBytes,'unlimited' in normal],[2,png.length*2,false]);
+ await assert.rejects(store.put(A,{id:randomUUID(),mime:'image/png',bytes:Buffer.concat([png,Buffer.alloc(IMAGE_LIMIT_BYTES)]),unlimited:true}),{status:413,code:'media_size'});
+});
+test('#2528 보관 파일 창구는 판정 도구가 무제한이라고 답한 회원에게만 한도를 비워 알린다',async()=>{
+ const seen=[];
+ const store={list:async(principal,options={})=>{seen.push([principal.subjectId,options.unlimited===true]);return {items:[],usedBytes:0,quotaBytes:options.unlimited?null:100,maxItems:options.unlimited?null:2};}};
+ const unlimited={isUnlimited:async subjectId=>subjectId===A.subjectId};
+ const make=who=>createMediaHandler({authenticate:async()=>who,productId:A.productId,store,publicOrigin:'https://front.test',unlimited});
+ const open=await make(A)({path:'/api/media',method:'GET',headers:{}});
+ const plain=await make(B)({path:'/api/media',method:'GET',headers:{}});
+ assert.deepEqual([open.body.quotaBytes,open.body.maxItems],[null,null]);
+ assert.deepEqual([plain.body.quotaBytes,plain.body.maxItems],[100,2]);
+ assert.deepEqual(seen,[[A.subjectId,true],[B.subjectId,false]]);
+ const broken=createMediaHandler({authenticate:async()=>A,productId:A.productId,store,publicOrigin:'https://front.test',unlimited:{isUnlimited:async()=>{throw new Error('저장소 오류');}}});
+ assert.equal((await broken({path:'/api/media',method:'GET',headers:{}})).body.maxItems,2,'판정을 못 읽으면 일반 회원 한도로 닫는다');
+});
