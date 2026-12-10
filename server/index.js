@@ -295,6 +295,17 @@ const shareHandler = createShareHandler({
 // 운영 알림 송신기 한 벌(#2039): 신고(커뮤니티)와 의견(피드백)이 함께 쓴다.
 const opsNotify = createOpsNotifier();
 const checkAccountEmail = createAccountEmailMonitor({ repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID, notifier: opsNotify });
+// #1316: 장면 후보(팬 장면)도 둘러보기와 같은 공개 판정을 쓰도록 커뮤니티 서비스 한 벌을 이름으로 둔다.
+const communityService = createCommunityService({
+  rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+  sameMomentRepo: createSameMomentRepo(pool),
+  shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo,
+  // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
+  readVisit: input => shareService.readVisit(input.shareId, input.visitor),
+  // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
+  signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
+});
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
@@ -310,16 +321,7 @@ const communityHandler = createMyNewsHandler({
   fallback: createCommunityHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted,
    authenticate: guardedAuthenticate,
-   service: createCommunityService({
-    rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
-    sameMomentRepo: createSameMomentRepo(pool),
-    shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo,
-    // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
-    readVisit: input => shareService.readVisit(input.shareId, input.visitor),
-    // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
-    signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
-   }),
+   service: communityService,
    productId: LOVETREE_PRODUCT_ID
   })
  })
@@ -381,8 +383,13 @@ const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), produc
 // #2407 1단계: 사용량 엔드포인트는 같은 집계 저장소와 공용 클라이언트, 자동 검토 예약 카운터만 읽는다.
 // #2407 2단계: 날짜별 사용량 표도 함께 읽는다(없으면 days 구간은 빈 배열로 둔다).
 const adminUsage = createAdminUsageService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient, communityRepo, aiModerationLimit: aiModerationSettings.dailyLimit, usageRepo: usageDailyRepo });
-// #1316: 장면 후보 — 같은 공용 인스턴스를 받는다.
-const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter });
+// #1316: 장면 후보 — 챕터는 같은 공용 인스턴스(캐시·하루 상한)로, 팬 장면은 커뮤니티 공개 판정으로 만든다.
+// AI 명예회원 순간은 기본으로 세지 않는다. LT_SCENE_PICKS_INCLUDE_AI=1은 시험·확인용으로만 켠다.
+const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter,
+  fanScenes: (input) => communityService.sceneFanPicks(input),
+  includeAi: process.env.LT_SCENE_PICKS_INCLUDE_AI === '1'
+});
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
