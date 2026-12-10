@@ -239,9 +239,12 @@ export function createAiAssistHandler({
   loadCountry = null,
   youtubeClient = null,
   userHashSecret = '',
-  localeEnabled = false
+  localeEnabled = false,
+  // #2407 3단계: 호출 결과 개수만 넘긴다(대화 본문·user_hash는 넘기지 않는다). 실패해도 흐름을 막지 않는다.
+  onUsage = null
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+  const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
   const assistOff = () => ({
     status: 503,
@@ -258,7 +261,7 @@ export function createAiAssistHandler({
       }
       if (path !== ASSIST_PATH) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-      if (!isEnabled()) return assistOff();
+      if (!isEnabled()) { emitUsage('ai_assist_unavailable'); return assistOff(); }
       const body = readBody(req);
       let trees = [];
       if (typeof loadTrees === 'function') {
@@ -285,6 +288,7 @@ export function createAiAssistHandler({
         const missing = new Error(`assist channel missing youtube failure ${channelReason || 'unknown'}`);
         missing.code = 'channel_missing';
         logServerError(missing, 'lovetree-assist');
+        emitUsage('ai_assist_unavailable');
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
@@ -308,13 +312,16 @@ export function createAiAssistHandler({
         });
       } catch {
         clearTimeout(timer);
+        emitUsage('ai_assist_failed');
         return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
       }
       if (!upstream?.ok || !upstream.body) {
         clearTimeout(timer);
         try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
+        emitUsage('ai_assist_failed');
         return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
       }
+      emitUsage('ai_assist');
       const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs });
       clearTimeout(timer);
       return { status: 200, headers: { ...headers, ...STREAM_HEADERS }, stream };

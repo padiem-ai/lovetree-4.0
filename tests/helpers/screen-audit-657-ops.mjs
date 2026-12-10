@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { USAGE_DAILY_METRICS } from '../../src/admin-view.js';
 import { COMMUNITY_CARDS, MINE_POSTS, THUMB, clickToolbarTreeChoice, firstTree, fiveMomentTree, graphTree, join, lowerToast, raiseToast, readyFrame, screenAuditCapture, test, thumbTree, tree } from './screen-audit-fixtures.mjs';
 // #657 17 상태 화면 검사 — 화면별 단계(시험 본문에서 그대로 옮김, 단정·기다리는 값·기준값 불변).
 export async function audit657Ops({ page, context, take, base, width, height, theme, rows, browser, frameOf, auditSelected }) {
@@ -26,10 +27,26 @@ export async function audit657Ops({ page, context, take, base, width, height, th
       trees: { total: 9, real: 4, aiTester: 3, tester: 2, titles: ['가을 노래', '겨울 산책', '봄의 기록'], public: { total: 3, real: 2, aiTester: 1, tester: 0, titles: ['가을 노래', '봄의 기록'] }, featured: { total: 1, real: 1, aiTester: 0, tester: 0, titles: ['가을 노래'] } },
       moments: { total: 40, real: 21, aiTester: 12, tester: 7, new: { total: 6, real: 3, aiTester: 2, tester: 1 } },
       // #2407: 사용량 줄이 함께 그려지므로 모형 응답에도 같은 모양을 둔다(없으면 카드는 실패 칸이 된다).
-      usage: { activeToday: 3, activeWindow: 8, withdrawals: { requested: 2, completed: 1 }, youtube: { date: '2026-12-09', totalUnits: 500, cap: 9000, remaining: 8500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: {} } }
+      usage: { activeToday: 3, activeWindow: 8, withdrawals: { requested: 2, completed: 1 }, youtube: { date: '2026-12-09', totalUnits: 500, cap: 9000, remaining: 8500, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: { videos: { requests: 3, calls: 2, units: 2, cacheHits: 1 }, playlistItems: { requests: 1, calls: 1, units: 1, cacheHits: 0 }, commentThreads: { requests: 0, calls: 0, units: 0, cacheHits: 0 } } } }
     } }) }));
-    // #2407 1단계: 사용량 엔드포인트 모형 — 없는 항목(검색·도우미)은 not_tracked 그대로 둔다.
-    await ctxAdm.route('**/api/admin/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, usage: { checkedAt: '2026-11-16T00:00:00.000Z', youtube: null, members: { total: 8, today: 2 }, visitors: { today: 3 }, searches: { today: null, reason: 'not_tracked' }, ai: { assist: { today: null, reason: 'not_tracked' }, autoModeration: { today: 4, limit: 100 } } } }) }));
+    // #2407 1단계·3단계: 사용량 엔드포인트 모형 — 7일 표(daily)와 검색 결과 없음 오늘 횟수까지 같은 모양으로 둔다.
+    // 마지막 날 YouTube 단위(5000)가 상한 9000의 절반을 넘어 50% 경고 배지가 떠야 한다.
+    const usageDaysMock = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16'];
+    const mockSeries = (values = []) => usageDaysMock.map((day, index) => ({ day, count: values[index] ?? 0 }));
+    const mockByMetric = Object.fromEntries(USAGE_DAILY_METRICS.map((metric) => [metric, mockSeries()]));
+    Object.assign(mockByMetric, {
+      visitors: mockSeries([2, 3, 1, 0, 4, 2, 3]),
+      member_signup: mockSeries([0, 1, 0, 0, 2, 0, 1]),
+      withdrawal_requested: mockSeries([0, 0, 1, 0, 0, 1, 0]),
+      withdrawal_completed: mockSeries([0, 0, 0, 1, 0, 0, 0]),
+      ai_assist: mockSeries([1, 0, 2, 0, 0, 3, 3]),
+      explore_search: mockSeries([2, 1, 4, 0, 3, 2, 6]),
+      explore_search_empty: mockSeries([0, 0, 1, 0, 1, 0, 2]),
+      youtube_units: mockSeries([100, 250, 0, 300, 800, 1200, 5000]),
+      playlist_import: mockSeries([0, 1, 0, 0, 0, 2, 1]),
+      view_tree: mockSeries([3, 1, 0, 2, 1, 0, 4])
+    });
+    await ctxAdm.route('**/api/admin/usage*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, usage: { checkedAt: '2026-11-16T00:00:00.000Z', youtube: { date: '2026-11-16', totalUnits: 500, cap: 9000, remaining: 8500, blocked: false, resetsAt: '2026-11-17T08:00:00.000Z', kinds: {} }, members: { total: 8, today: 2 }, visitors: { today: 3 }, searches: { today: 6, emptyToday: 2 }, ai: { assist: { today: 3 }, autoModeration: { today: 4, limit: 100 } }, daily: { days: 7, fromDay: '2026-11-10', toDay: '2026-11-16', youtubeCap: 9000, byMetric: mockByMetric } } }) }));
     await ctxAdm.route('**://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ number: 736, title: '시험 이슈', state: 'open' }) }));
     const pageAdm = await ctxAdm.newPage();
     await pageAdm.goto(`${base}/admin.html`, { waitUntil: 'load' });
@@ -95,6 +112,16 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     assert.ok(adminCards.firstStatText.includes('실제 고객'), `큰 숫자가 무엇을 세는지 카드 안에 적는다(실측: ${adminCards.firstStatText})`);
     assert.ok(adminCards.firstStatText.includes('전체 8') && adminCards.firstStatText.includes('AI 4') && adminCards.firstStatText.includes('시험 2'), `전체 = 실제+AI+시험을 함께 적는다(실측: ${adminCards.firstStatText})`);
     assert.ok(adminCards.treeCardText.includes('전체 3'), `공개 트리 카드도 전체를 함께 적는다(실측: ${adminCards.treeCardText})`);
+    // #2407 3단계: 7일 표에 묶음 머리행(6묶음)과 metric 줄이 모두 있고, 상한의 절반을 넘은
+    // YouTube 하루 단위 칸에만 경고 배지가 붙는다.
+    const dailyInfo = await pageAdm.evaluate(() => ({
+      groups: document.querySelectorAll('.lt-usage-daily .lt-usage-group th').length,
+      rows: document.querySelectorAll('.lt-usage-daily tbody tr').length,
+      badges: document.querySelectorAll('.lt-usage-daily .lt-usage-badge').length
+    }));
+    assert.equal(dailyInfo.groups, 6, '7일 표 묶음 머리행 6개(사람·AI·YouTube·검색·가져오기·보기)');
+    assert.equal(dailyInfo.rows, USAGE_DAILY_METRICS.length + 6, '7일 표 줄 수 = metric + 묶음 머리행');
+    assert.ok(dailyInfo.badges >= 1, 'YouTube 하루 사용 50% 초과 칸에 경고 배지가 있다');
     await take(pageAdm, '운영센터 한눈에');
 
     // 1920에서도 두 묶음이 각각 한 줄이다(#743 대표 요청).

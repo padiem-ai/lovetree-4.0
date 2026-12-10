@@ -39,6 +39,34 @@ test('#2335 ok: 후보 안에서만 제안하고 상태가 ok다', async () => {
   assert.ok(r.body.tags.length >= 1);
 });
 
+// #2407 3단계: 스카우트 결과 나누기가 이름만으로 오른다. 제목·채널·영상 id는 넘기지 않고,
+// 세기가 던져도 초안은 그대로 온다.
+test('#2407 3단계 스카우트 계측: ok·partial·unavailable·timeout·failed가 1씩 오른다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const mk = (fetchImpl, extra = {}) => createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, onUsage, ...extra });
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'ok' }))(req(VIDEO))).body.status, 'ok');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'partial' }))(req(VIDEO))).body.status, 'partial');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'unavailable' }))(req(VIDEO))).body.status, 'unavailable');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'slow', delayMs: 300 }), { timeoutMs: 50 })(req(VIDEO))).body.status, 'timeout');
+  const failed = await createScoutDraftHandler({
+    authenticate: async () => { throw new Error('auth down'); },
+    productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', onUsage
+  })(req(VIDEO));
+  assert.equal(failed.status, 502);
+  assert.deepEqual(recorded, ['scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed']);
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('뉴진스') && !joined.includes('abcdefghijk'), '제목·영상 id가 세기에 실렸다');
+  const throwing = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: createFakeScoutDraftFetch({ mode: 'ok' }),
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  const r = await throwing(req(VIDEO));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'ok', '세기 실패가 초안을 막지 않는다');
+});
+
 test('#2335 partial: 후보 밖·80자 초과·목록 밖·개수 초과는 버려진다', async () => {
   const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'partial' }) });
   const r = await h(req(VIDEO));

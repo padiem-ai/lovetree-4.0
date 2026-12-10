@@ -32,8 +32,9 @@ function buildHandler(overrides = {}) {
     enabled: true,
     localeEnabled: overrides.localeEnabled === true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
-    fetchImpl: fake,
+    fetchImpl: overrides.fetchImpl || fake,
     youtubeClient: overrides.youtubeClient || null,
+    onUsage: overrides.onUsage || null,
     userHashSecret: overrides.userHashSecret || '',
     loadCountry: overrides.loadCountry || null,
     loadTrees: async ({ subjectId }) => {
@@ -64,6 +65,27 @@ test('#2380 로그인하지 않으면 401이고 상태 읽기도 막힌다', asy
   assert.equal(ask.status, 401);
   const status = await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' });
   assert.equal(status.status, 401);
+});
+
+// #2407 3단계: 도우미 성공·실패·꺼짐이 이름만으로 오른다. 대화 본문·user_hash는 넘기지 않고,
+// 세기가 던져도 응답은 그대로다.
+test('#2407 3단계 도우미 계측: 성공·실패·꺼짐이 1씩 오르고 내용은 실리지 않는다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const ok = buildHandler({ onUsage });
+  assert.equal((await ok.handler(postReq(postBody))).status, 200);
+  const failed = buildHandler({ onUsage, fetchImpl: async () => { throw new Error('upstream down'); } });
+  assert.equal((await failed.handler(postReq(postBody))).status, 502);
+  const noChannel = buildHandler({ onUsage });
+  const noChannelBody = { ...postBody, video: { ...postBody.video, channel: '' } };
+  assert.equal((await noChannel.handler(postReq(noChannelBody))).status, 503);
+  const off = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://x.example', assistKey: 'k', enabled: false, fetchImpl: createFakeAiAssistFetch(), onUsage });
+  assert.equal((await off(postReq(postBody))).status, 503);
+  assert.deepEqual(recorded, ['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'ai_assist_unavailable']);
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('이 영상 어느 트리') && !joined.includes('시험 영상') && !joined.includes(SUBJECT), '대화·제목·식별자가 세기에 실렸다');
+  const throwing = buildHandler({ onUsage: () => { throw new Error('counter down'); } });
+  assert.equal((await throwing.handler(postReq(postBody))).status, 200, '세기 실패가 응답을 막지 않는다');
 });
 
 test('#2380 스위치가 꺼져 있으면 503 assist_off이고 상태는 enabled 거짓이다', async () => {

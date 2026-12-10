@@ -236,8 +236,14 @@ async function renderOverview() {
   const usageWithdrawals = usage?.withdrawals && !usage.withdrawals.error
     ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.withdrawals.requested)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.withdrawalsRequested'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.withdrawals', { requested: usage.withdrawals.requested, completed: usage.withdrawals.completed }))}</span></div></div>`
     : usageCell(null, t('admin.usage.withdrawalsRequested'));
+  const youtubeDetail = (!usage?.youtube || usage.youtube.error) ? '' : usage.youtube.percent !== null && usage.youtube.percent !== undefined
+    ? t('admin.usage.youtubeDetailPercent', {used: usage.youtube.totalUnits, cap: usage.youtube.cap, percent: usage.youtube.percent})
+    : t('admin.usage.youtubeDetail', {used: usage.youtube.totalUnits, cap: usage.youtube.cap});
+  const youtubeKinds = usage?.youtube?.kinds
+    ? `<span class="lt-stat-others">${escapeText(t('admin.usage.youtubeKinds', {videos: usage.youtube.kinds.videosCalls, playlist: usage.youtube.kinds.playlistCalls, comments: usage.youtube.kinds.commentsCalls, cache: usage.youtube.kinds.cacheHits}))}</span>`
+    : '';
   const youtubeCell = usage?.youtube && !usage.youtube.error
-    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.youtubeDetail', { used: usage.youtube.totalUnits, cap: usage.youtube.cap }))}</span>${youtubeBadge(usage.youtube)}</div></div>`
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(youtubeDetail)}</span>${youtubeKinds}${youtubeBadge(usage.youtube)}</div></div>`
     : usageCell(null, t('admin.usage.youtube'));
   // #2407 1단계: 사용량 엔드포인트의 새 칸 — 없는 항목은 이유(not_tracked 등)만 보이고 숫자를 지어내지 않는다.
   const extraUsage = endpointUsageCards(usageRes);
@@ -252,12 +258,38 @@ async function renderOverview() {
     : usageCell({value: extraUsage.membersTotal}, t('admin.usage.members'), extraUsage.membersToday === null ? '' : t('admin.usage.membersToday', {today: extraUsage.membersToday}));
   const autoModNote = !extraUsage.autoModeration.error && extraUsage.autoModeration.value !== null && extraUsage.autoModeration.limit !== null
     ? t('admin.usage.aiLimit', {limit: extraUsage.autoModeration.limit}) : '';
-  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}${membersCell}${extraCell(extraUsage.autoModeration, t('admin.usage.aiAutoModeration'), autoModNote)}${extraCell(extraUsage.assist, t('admin.usage.aiAssist'))}${extraCell(extraUsage.searches, t('admin.usage.searches'))}</div></section>`;
+  // #2407 3단계: 검색 결과 없음 비율은 오늘 검색·빈 결과 횟수가 함께 있을 때만 보인다.
+  const searchesNote = extraUsage.searches && !extraUsage.searches.error && extraUsage.searches.value !== null && extraUsage.searches.emptyToday !== null && extraUsage.searches.emptyToday !== undefined
+    ? (extraUsage.searches.value > 0
+      ? t('admin.usage.searchEmptyRate', {empty: extraUsage.searches.emptyToday, percent: Math.round((extraUsage.searches.emptyToday / extraUsage.searches.value) * 100)})
+      : t('admin.usage.searchEmptyCount', {empty: extraUsage.searches.emptyToday}))
+    : '';
+  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}${membersCell}${extraCell(extraUsage.autoModeration, t('admin.usage.aiAutoModeration'), autoModNote)}${extraCell(extraUsage.assist, t('admin.usage.aiAssist'))}${extraCell(extraUsage.searches, t('admin.usage.searches'), searchesNote)}</div></section>`;
   // #2407 2단계: 최근 7일 날짜별 사용량 표 — 합계만 보인다(개인 단위 없음).
+  // #2407 3단계: 묶음 머리행을 넣어 사람·AI·YouTube·검색·가져오기 칸을 나눈다. 모르는 칸은 '—',
+  // YouTube 하루 단위가 상한의 절반을 넘으면 그 칸에 경고 배지를 단다.
   const dailyTable = dailyUsageTable(usageRes);
+  const dailyBody = (() => {
+    if (dailyTable.error) return '';
+    const parts = [];
+    let lastBundle = null;
+    for (const row of dailyTable.rows) {
+      if (row.bundle !== lastBundle) {
+        parts.push(`<tr class="lt-usage-group"><th scope="row" colspan="${dailyTable.columns.length + 1}">${escapeText(t(`admin.usage.bundle.${row.bundle}`))}</th></tr>`);
+        lastBundle = row.bundle;
+      }
+      const cells = row.values.map((value, index) => {
+        if (value === null || value === undefined) return '<td>—</td>';
+        const warn = row.warnings?.[index] ? ` <span class="lt-usage-badge">${escapeText(t('admin.usage.youtubeOverHalf'))}</span>` : '';
+        return `<td>${escapeText(value)}${warn}</td>`;
+      }).join('');
+      parts.push(`<tr><th scope="row">${escapeText(t(`admin.usage.metric.${row.metric}`))}</th>${cells}</tr>`);
+    }
+    return parts.join('');
+  })();
   const dailySection = dailyTable.error
     ? `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><p class="lt-empty">${escapeText(t('admin.usage.unavailable'))}</p></section>`
-    : `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><div class="lt-usage-daily-scroll"><table class="lt-usage-daily"><thead><tr><th scope="col">${escapeText(t('admin.usage.dailyMetric'))}</th>${dailyTable.columns.map(day => `<th scope="col">${escapeText(day.slice(5))}</th>`).join('')}</tr></thead><tbody>${dailyTable.rows.map(row => `<tr><th scope="row">${escapeText(t(`admin.usage.metric.${row.metric}`))}</th>${row.values.map(value => `<td>${escapeText(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+    : `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><div class="lt-usage-daily-scroll"><table class="lt-usage-daily"><thead><tr><th scope="col">${escapeText(t('admin.usage.dailyMetric'))}</th>${dailyTable.columns.map(day => `<th scope="col">${escapeText(day.slice(5))}</th>`).join('')}</tr></thead><tbody>${dailyBody}</tbody></table></div></section>`;
   const todoCards = `<section class="lt-ov-section"><h2 class="lt-ov-heading">처리할 일</h2><div class="lt-ov-cards" role="group" aria-label="처리할 일 숫자">${cards}</div></section>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board is-overview">
     <div class="lt-board-head"><h1 class="lt-h1">한눈에</h1><p class="lt-sub">지금 쌓인 처리할 일 · 숫자를 누르면 그 탭이 그 조건으로 열리고, 탭이 없는 숫자는 내역이 펼쳐집니다</p></div>

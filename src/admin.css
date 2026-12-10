@@ -259,6 +259,8 @@ body {
 .lt-usage-daily thead th { color: var(--lt-muted); font-weight: 600; }
 .lt-usage-daily th:first-child { text-align: left; color: var(--lt-muted); font-weight: 600; }
 .lt-usage-daily tbody tr:last-child th, .lt-usage-daily tbody tr:last-child td { border-bottom: 0; }
+/* #2407 3단계: 묶음 머리행 — 토큰만 쓴다(금색 글자 대비는 밤·정원 모두 기존 배지와 같은 규칙). */
+.lt-usage-daily .lt-usage-group th { text-align: left; color: var(--lt-gold); background: var(--lt-glass-strong); font-weight: 700; }
 /* #743: 카드 아래 펼치는 내역 — 갈래 수 + (트리 계열은) 제목 목록. 이메일·subject는 싣지 않는다. */
 .lt-stat-detail { display: grid; gap: 8px; padding: 12px 16px 14px; border: 1px solid var(--lt-gold-line); border-top: 0; border-radius: 0 0 var(--lt-r-panel) var(--lt-r-panel); background: var(--lt-glass); }
 .lt-stat-detail[hidden] { display: none; }

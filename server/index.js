@@ -155,6 +155,8 @@ const usageCounter = createUsageCounter({
   productId: LOVETREE_PRODUCT_ID,
   onFlushError: () => { console.warn('[lovetree-usage] 사용량 내보내기 실패'); }
 });
+// #2407 3단계: 호출 지점은 개수 이름만 넘긴다. 세기 실패는 원래 기능을 막지 않는다.
+const recordUsage = (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } };
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
   communityRepo,
@@ -169,7 +171,8 @@ const autoModeration = createAutoModerator({
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
   timeoutMs: aiModerationSettings.timeoutMs,
-  dailyLimit: aiModerationSettings.dailyLimit
+  dailyLimit: aiModerationSettings.dailyLimit,
+  onUsage: recordUsage
 });
 const shareService = createShareService({
   visitCounts,
@@ -237,7 +240,8 @@ accountDeletionRetentionTimer.unref?.();
 const guardedAuthenticate = createAccountSeenAuth({
   authenticate: createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID, sanctions: communityRepo }),
   repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID,
-  onError: () => console.warn('[lovetree-account-seen] 계정 관측 시각을 남기지 못했어요.')
+  onError: () => console.warn('[lovetree-account-seen] 계정 관측 시각을 남기지 못했어요.'),
+  onUsage: recordUsage
 });
 const publicOrigins = [process.env.LOVETREE_PUBLIC_ORIGIN, ...(process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',')]
   .map((origin) => String(origin || '').trim()).filter(Boolean);
@@ -293,8 +297,8 @@ const communityHandler = createMyNewsHandler({
   }),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
-   rateLimiter, clientIpTrusted: proxyProofTrusted,
-   authenticate: guardedAuthenticate,
+  rateLimiter, clientIpTrusted: proxyProofTrusted, onUsage: recordUsage,
+  authenticate: guardedAuthenticate,
    service: createCommunityService({
     rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
@@ -358,9 +362,9 @@ const noticeService = createNoticeService({
 const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
 const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // 유튜브 데이터 클라이언트는 하나만 만든다 — 핸들러마다 새로 만들면 하루 상한이 갈라져 구글 한도를 넘을 수 있다.
-const youtubeDataClient = createYoutubeDataClient();
+const youtubeDataClient = createYoutubeDataClient({ onUsage: recordUsage });
 // #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
-const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient });
+const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, onUsage: recordUsage });
 // #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 // #2407 1단계: 사용량 엔드포인트는 같은 집계 저장소와 공용 클라이언트, 자동 검토 예약 카운터만 읽는다.
@@ -371,7 +375,7 @@ const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({ authenticat
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool) });
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
@@ -388,7 +392,8 @@ const aiAssistHandler = createAiAssistHandler({
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
   youtubeClient: youtubeDataClient,
-  userHashSecret: LOVETREE_PROXY_SECRET
+  userHashSecret: LOVETREE_PROXY_SECRET,
+  onUsage: recordUsage
 });
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
@@ -411,11 +416,8 @@ const handlers = {
     try { if (request?.method === 'POST' && request?.path === '/api/shares' && result?.status === 201) usageCounter.record('share_create'); } catch { /* 무시 */ }
     return result;
   },
-  community: async (request) => {
-    const result = await communityHandler(request);
-    try { if (request?.method === 'GET' && request?.path === '/api/community/shares' && result?.status === 200 && String(request?.query?.get?.('q') ?? '').trim()) usageCounter.record('explore_search'); } catch { /* 무시 */ }
-    return result;
-  },
+  // #2407 3단계: 검색 세기는 커뮤니티 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
+  community: (request) => communityHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   notice: (request) => noticeHandler(request),
@@ -423,11 +425,8 @@ const handlers = {
   tiktok: (request) => tiktokOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
-  assist: async (request) => {
-    const result = await aiAssistHandler(request);
-    try { if (request?.method === 'POST' && request?.path === '/api/ai-assist' && result?.status === 200) usageCounter.record('ai_assist'); } catch { /* 무시 */ }
-    return result;
-  },
+  // #2407 3단계: 도우미 세기는 ai-assist 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
+  assist: (request) => aiAssistHandler(request),
   storage: (request) => storageHandler(request)
 };
 const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.stringify(entry));

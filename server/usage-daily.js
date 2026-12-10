@@ -12,7 +12,34 @@ export const USAGE_METRICS = Object.freeze([
   'view_explore',
   'moment_add',       // 순간 담기
   'share_create',     // 공유 만들기
-  'visibility_public' // 공개로 바꾸기
+  'visibility_public', // 공개로 바꾸기
+  // #2407 3단계: 묶음별로 빠진 숫자를 같은 표에 metric 이름만 더해 센다(새 표·migration 없음).
+  // 사람: 접속 기록이 실제로 쓰인 날만 센다(24시간 쓰로틀 그대로 — 일별 고유 방문자 근사).
+  'visitors',
+  // AI: 도우미 실패·꺼짐, 스카우트 결과 나누기, 댓글 자동 검토 호출·꺼짐·한도.
+  'ai_assist_failed',
+  'ai_assist_unavailable',
+  'scout_ok',
+  'scout_partial',
+  'scout_unavailable',
+  'scout_timeout',
+  'scout_failed',
+  'ai_moderation',
+  'ai_moderation_unavailable',
+  'ai_moderation_limit',
+  // YouTube API: 실제 호출 단위(종류별 포함)·캐시 적중·한도 걸림·그 밖 실패.
+  'youtube_units',
+  'youtube_units_videos',
+  'youtube_units_playlist',
+  'youtube_units_comments',
+  'youtube_cache_hits',
+  'youtube_quota',
+  'youtube_failed',
+  // 검색: 결과 없음(빈 목록) 횟수 — 검색어 원문은 세지 않는다.
+  'explore_search_empty',
+  // 가져오기: 재생목록 가져오기 성공·실패.
+  'playlist_import',
+  'playlist_import_failed'
 ]);
 const METRIC_SET = new Set(USAGE_METRICS);
 export const VIEW_METRICS = Object.freeze(USAGE_METRICS.filter(metric => metric.startsWith('view_')));
