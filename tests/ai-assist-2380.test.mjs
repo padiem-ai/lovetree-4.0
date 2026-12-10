@@ -164,6 +164,25 @@ test('#2380 화면 모듈은 조각을 오는 대로 전하고 ping을 무시하
   assert.deepEqual(answer.proposals, { title: '제안 제목', tree_id: 'tree-assist-1' });
 });
 
+test('#2380 화면 모듈은 Chat delta 문자열 조각과 complete도 읽는다', async () => {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('event: delta\ndata: {"delta":"첫 "}\n\n'));
+      controller.enqueue(encoder.encode('event: delta\ndata: {"delta":"둘째"}\n\n'));
+      controller.enqueue(encoder.encode('event: complete\ndata: {"status":"ok","rank":1,"elapsed_ms":12,"proposals":{"title":"제안 제목","tree_id":"tree-assist-1"}}\n\n'));
+      controller.close();
+    }
+  });
+  const fragments = [];
+  const fetchImpl = async () => ({ ok: true, status: 200, body });
+  const answer = await streamAiAssist({ payload: { messages: [] }, onText: (fragment) => { fragments.push(fragment); } }, fetchImpl);
+  assert.deepEqual(fragments, ['첫 ', '둘째']);
+  assert.equal(answer.status, 'ok');
+  assert.equal(answer.text, '첫 둘째');
+  assert.deepEqual(answer.proposals, { title: '제안 제목', tree_id: 'tree-assist-1' });
+});
+
 test('#2380 화면 모듈은 limited와 assist_off를 구분한다', async () => {
   const limitedFetch = createFakeAiAssistFetch({ mode: 'limited' });
   const limited = await streamAiAssist({ payload: postBody }, limitedFetch);
