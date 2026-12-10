@@ -155,12 +155,26 @@ export default {
   'country.tw': '대만',
   'settings.countrySaved': '나라를 저장했어요. 내 나라 둘러보기에 반영돼요.',
   'settings.countryFailed': '나라를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+  // #2249: AI 회원 반응 받는 범위.
+  'settings.aiScope': 'AI 반응의 범위',
+  'settings.aiScopeAll': '모두 받기',
+  'settings.aiScopeNoComments': '댓글은 빼기',
+  'settings.aiScopeDesc': '‘모두 받기’는 공감·댓글·담기를 받아요. ‘댓글은 빼기’는 공감·담기만 받고 AI 댓글은 받지 않아요. 이미 받은 AI 댓글은 지우지 않고 숨겨요.',
+  'settings.aiScopeSavedAll': 'AI 회원의 공감·댓글·담기를 모두 받기로 했어요.',
+  'settings.aiScopeSavedNoComments': 'AI 회원의 댓글은 받지 않고 공감·담기만 받기로 했어요.',
+  'settings.aiScopeFailed': '받는 범위를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.',
 
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
   // 첫 트리 안내(v41/home-first-tree-guide.js) — 좁은·낮은 화면의 한 줄 안내
   'firstTree.smallLine': '첫 순간을 담아 보세요',
   'firstTree.makeFirst': '첫 트리 만들기',
+  'firstTree.discoverHint': '순간이 {count}개가 되면 둘러보기에 내 트리가 소개될 수 있어요',
+  'firstTree.publishQuestion': '이 트리를 공개할까요?',
+  'firstTree.publishPublic': '공개',
+  'firstTree.publishPrivate': '나만 보기',
+  'firstTree.publishedLine': '이제 둘러보기에 소개돼요',
+  'firstTree.privateLine': '나중에 트리 공유에서 바꿀 수 있어요',
   'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내

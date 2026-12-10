@@ -1704,7 +1704,7 @@ test('#1935 휴대폰 쇼츠: 여섯 화면 크기 × 세로·가로 영상·사
 // ── #1918 쇼츠 동작(12·13·14·22·36·41). 재생기는 시험 대역(FAKE_PLAYER), 서버는 모의 응답만 쓴다. ──
 const item1918 = (n, extra = {}) => ({ ...items[n % items.length], id: 'moment-1918-' + n, videoId: 'k' + String(n).padStart(10, '0'), shareId: 'share1918' + String(n).padStart(12, '0'), title: '순간 ' + n, thumbnail: 'https://i.ytimg.com/vi/k' + String(n).padStart(10, '0') + '/oardefault.jpg', vertical: true, startSeconds: null, endSeconds: null, ...extra });
 const LIST_1918 = Array.from({ length: 12 }, (_, i) => item1918(i + 1));
-async function boot1918(browser, { width = 390, height = 844, list = LIST_1918, member = false, trees = null, viaHome = false, scope = null, my = null, tree = null, reactDelay = 0, sameMoment = null } = {}) {
+async function boot1918(browser, { width = 390, height = 844, list = LIST_1918, member = false, trees = null, viaHome = false, scope = null, my = null, tree = null, reactDelay = 0, sameMoment = null, publicTrees = null } = {}) {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -1719,6 +1719,7 @@ async function boot1918(browser, { width = 390, height = 844, list = LIST_1918, 
     }
     if (member && u.pathname === '/api/workspace') return route.fulfill({ json: { revision: ownTrees.length ? 1 : 0, state: { version: 1, trees: ownTrees }, subject: 'test-1918', writeSubjectBound: true } });
     if (u.pathname === '/api/community/me/moments') return route.fulfill({ json: { items: my || [], total: (my || []).length, groups: [] } });
+    if (publicTrees && u.pathname === '/api/community/me/public-trees') return route.fulfill({ json: { ok: true, trees: publicTrees } });
     if (u.pathname === '/api/public/moments') {
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const rest = list.filter(i => !exclude.has(i.videoId) && !exclude.has(i.id));
@@ -2157,4 +2158,32 @@ test('#1963 쇼츠 390 손님·회원: 첫 그림 뒤 영상 판 이동 0, 영�
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('#261210 회원이 공개 트리를 끝까지 넘기면 끝 화면 셋째 줄이 내 트리·남의 트리에 맞게 나온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const shareId = 'tree261210' + 'o'.repeat(12);
+    const list = [200, 201].map(n => item1918(n, { shareId, date: '2026-10-0' + (n - 199) }));
+    const tree = { shareId, title: '공개 트리', moments: list.map(x => ({ id: x.id, parentId: null, date: x.date, title: x.title, url: x.url, vertical: true })) };
+    // 내 공개 트리 목록에 이 공유가 있으면 '내 트리에서 열기', 없으면 남의 트리라 '이 트리 담기'.
+    for (const [mine, label] of [[true, '내 트리에서 열기'], [false, '이 트리 담기']]) {
+      const publicTrees = [{ treeId: 'own-tree-261210', shareId: mine ? shareId : 'tree261210' + 'p'.repeat(12) }];
+      const h = await boot1918(browser, { width: 1440, height: 900, member: true, list, tree, scope: { scope: 'tree', shareId }, publicTrees });
+      try {
+        const page = h.page, panel = page.locator('#community-moments-panel');
+        const first = await momentId(page);
+        await page.keyboard.press('ArrowDown');
+        await waitMoment(page, first);
+        await page.keyboard.press('ArrowDown');
+        await page.waitForFunction(() => !document.querySelector('.moments-owner-end')?.hidden, null, { timeout: 10000 });
+        const link = panel.locator('.moments-owner-end a.moments-end-tree');
+        await link.filter({ hasText: label }).waitFor({ timeout: 10000 });
+        assert.equal((await link.textContent()).trim(), label, mine ? '내 공개 트리' : '남의 공개 트리');
+        assert.equal(await link.getAttribute('href'), '#visit/' + shareId, '내 트리를 못 열어도 방문 화면으로 이어진다');
+        assert.equal(await panel.locator('.moments-owner-end .moments-end-count').textContent(), '본 순간 2개');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
 });

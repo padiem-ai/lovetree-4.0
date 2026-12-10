@@ -6,6 +6,7 @@ import {createSocialAccess} from './social-access.js';
 import {projectPublicMomentStats} from './public-projection.js';
 import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {isAiTesterRole} from './admin-roles.js';
+import {createAiReactionGuard,createAiReactionSettingsReader} from './ai-reaction-settings.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertCanWrite} from './member-sanctions.js';
 
@@ -44,7 +45,7 @@ function publicComment(row,viewer,isAiAuthor=false,canModerate=false,ownerId=nul
  return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람',...(isAiAuthor&&!removed?{aiTester:true}:{})};
 }
 
-export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null}){
+export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null,aiReactionSettings=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -55,29 +56,12 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   if(!admin)return null;
   try{return await admin.roleFor({productId,subjectId});}catch{return null;}
  }
- // #2246: 받는 쪽(공유 주인)이 안 받음이고 보내는 쪽이 AI 고객이면 거절한다.
- async function assertAiReactionsAllowed(ownerSubjectId,actorSubjectId){
-  if(!ownerSubjectId||ownerSubjectId===actorSubjectId)return;
-  if(!isAiTesterRole(await roleOf(actorSubjectId)))return;
-  if(typeof communityRepo.getAiReactionPref!=='function')return;
-  const receive=await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId});
-  if(receive===false)throw new ApiError(403,'ai_reactions_off','이 회원은 AI 반응을 받지 않아요');
- }
- // #2246: prefs를 한 번만 묻는다(없으면 받음으로 본다). 설정 변경 뒤에는 캐시를 비운다(서비스가 바꾼다).
- const hideAiCache=new Map();
- function clearHideAiCache(){hideAiCache.clear();}
- async function hideAiFor(ownerSubjectId){
-  if(!ownerSubjectId||typeof communityRepo.getAiReactionPref!=='function')return false;
-  if(hideAiCache.has(ownerSubjectId))return hideAiCache.get(ownerSubjectId);
-  const pending=(async()=>await communityRepo.getAiReactionPref({productId,subjectId:ownerSubjectId})===false)();
-  hideAiCache.set(ownerSubjectId,pending);
-  const value=await pending;
-  hideAiCache.set(ownerSubjectId,value);
-  return value;
- }
+ // #2246·#2249: 받는 쪽(공유 주인)이 막은 종류를 AI 고객이 남기려 하면 거절하고, 이미 받은 것은 종류별로 숨긴다.
+ // 설정은 트리 서비스와 나눠 쓰는 한 벌(만료·저장 시 비우기 포함)로 읽는다.
+ const aiGuard=createAiReactionGuard({reader:aiReactionSettings||createAiReactionSettingsReader({communityRepo,productId,now}),roleFor:roleOf});
+ const assertAiReactionsAllowed=(ownerSubjectId,actorSubjectId,kind)=>aiGuard.assert(ownerSubjectId,actorSubjectId,kind);
+ const hideAiFor=ownerSubjectId=>aiGuard.hideFor(ownerSubjectId);
  return {
-  // #2246: 설정 길은 커뮤니티 서비스가 맡지만, 같은 주인 캐시는 여기서도 비운다.
-  clearAiReactionCache(){clearHideAiCache();},
   // 순간 ♡·댓글 공개 숫자(읽기) — 시험 계정 몫은 빠져 있고, AI 명예회원 몫은 aiHearts로 구분된다.
   async stats({viewerSubjectId=null,shareId,momentId}){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
@@ -96,7 +80,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const {share}=await publicMoment(shareId,momentId,subjectId,'reaction_blocked');
    if(kind!=='heart')throw new ApiError(400,'reaction_kind_invalid','순간 반응은 공감(♡)만 남길 수 있어요.');
    await rate(subjectId,'reaction',40);
-   if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId);}
+   if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId,'reaction');}
    await communityRepo.setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind:'heart'});
    const hideAi=await hideAiFor(share.subjectId);
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId,hideAi}));
@@ -111,7 +95,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
-   await assertAiReactionsAllowed(share.subjectId,subjectId);
+   await assertAiReactionsAllowed(share.subjectId,subjectId,'comment');
    await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);

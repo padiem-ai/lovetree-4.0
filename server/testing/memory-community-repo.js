@@ -1,5 +1,7 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
 import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
+import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
 
 const compareText = (first, second) => {
   const a = String(first), b = String(second);
@@ -12,6 +14,12 @@ const newestShareFirst = (a, b) => compareTime(b.createdAt, a.createdAt) || comp
 // 9시간을 더한 UTC 날짜가 곧 서울 날짜다(feedback-service의 seoulDate·#824 주 경계와 같은 기준).
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
+// #2249: 주인이 막은 종류의 AI 소식만 뺀다(공감=heart, 담기=favorite, 댓글=comment·reply).
+const hiddenNewsEvent = (hideAi, event) => {
+  if (!event.isAi) return false;
+  const hide = normalizeHideAi(hideAi);
+  return event.kind === 'heart' ? hide.reactions : event.kind === 'favorite' ? hide.favorites : hide.comments;
+};
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
@@ -23,6 +31,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // 키는 product\0share\0moment\0subject\0kind. 순간 반응 종류는 ♡(heart) 하나다.
  const momentReactions=new Set();
  async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null,hideAi=false}){
+  const hide=normalizeHideAi(hideAi);
   const statsById=new Map(momentIds.map(id=>[id,{hearts:0,aiHearts:0,comments:0,hearted:false}]));
   if(!statsById.size)return statsById;
   const scope=key(productId,shareId)+'\0';
@@ -35,7 +44,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(viewerSubjectId&&subjectId===viewerSubjectId)stats.hearted=true;
    const accountRole=await role(subjectId);
    if(accountRole===ROLE_TESTER)continue;
-   if(accountRole===ROLE_AI_CUSTOMER){if(!hideAi){stats.hearts+=1;stats.aiHearts+=1;}continue;}
+   if(accountRole===ROLE_AI_CUSTOMER){if(!hide.reactions){stats.hearts+=1;stats.aiHearts+=1;}continue;}
    stats.hearts+=1;
   }
   for(const comment of comments.values()){
@@ -44,7 +53,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(!stats)continue;
    const cr=await role(comment.subjectId);
    if(cr===ROLE_TESTER)continue;
-   if(cr===ROLE_AI_CUSTOMER&&hideAi)continue;
+   if(cr===ROLE_AI_CUSTOMER&&hide.comments)continue;
    stats.comments+=1;
   }
   return statsById;
@@ -58,7 +67,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   return !!active&&PUBLIC_HIDDEN_KINDS.has(active.kind);
  };
  const reactionKeys=()=>[...reactionSet];
- // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
+ // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=DISCOVER_MIN_MOMENTS(직접 올린 사진만 있는 순간도 센다)이고,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
  // 트리당 최신 행 하나를 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
@@ -69,7 +78,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(row.productId!==productId||row.status!=='active')continue;
    if(ownerSubjectId&&row.subjectId!==ownerSubjectId)continue;
    if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
-   if(Number(row.momentCount??0)<3)continue;
+   if(Number(row.momentCount??0)<DISCOVER_MIN_MOMENTS)continue;
    if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
    if(forRanking && roleFor){
     const role=await roleFor({productId,subjectId:row.subjectId});
@@ -233,7 +242,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   auditRows(){return audits.map(copy);},
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
-  // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
+  // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건). isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다.
   async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
    if(followOnly&&(!viewerSubjectId||!isFollowed))return [];
@@ -245,7 +254,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(target&&(row.subjectId!==target.subjectId||row.treeId!==target.treeId))continue;
     if(ownerSubjectId!==null&&row.subjectId!==ownerSubjectId)continue;
     if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
-    if(Number(row.momentCount??0)<3)continue;
+    if(Number(row.momentCount??0)<DISCOVER_MIN_MOMENTS)continue;
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
     const prev=picked.get(pk);
@@ -269,13 +278,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async stats({productId,shareId,viewerSubjectId,hideAi=false}){
    const prefix=key(productId,shareId)+'\0';
-   const isAi=async subjectId=>hideAi&&roleFor?await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER:false;
+   const hide=normalizeHideAi(hideAi);
+   const isAi=async(subjectId,hidden)=>hidden&&roleFor?await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER:false;
    const reqsAll=reactionKeys().filter(v=>v.startsWith(prefix));
    const reqs=[];
-   for(const v of reqsAll){if(await isAi(v.split('\0')[2]))continue;reqs.push(v);}
+   for(const v of reqsAll){if(await isAi(v.split('\0')[2],hide.reactions))continue;reqs.push(v);}
    const favAll=[...favorites].filter(v=>v.startsWith(prefix));
    const favs=[];
-   for(const v of favAll){if(await isAi(v.split('\0')[2]))continue;favs.push(v);}
+   for(const v of favAll){if(await isAi(v.split('\0')[2],hide.favorites))continue;favs.push(v);}
    const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
    for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
@@ -283,7 +293,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    let commentCount=0;
    for(const v of comments.values()){
     if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
-    if(await isAi(v.subjectId))continue;
+    if(await isAi(v.subjectId,hide.comments))continue;
     commentCount+=1;
    }
    return {favorites:favs.length,hearts:heartCount,comments:commentCount,favored:favorites.has(key(productId,shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,shareId,viewerSubjectId,'heart')),reactions,mine};
@@ -323,7 +333,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
    let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
-   if(hideAi&&roleFor){const kept=[];for(const v of rows){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}rows=kept;}
+   if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of rows){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}rows=kept;}
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible')))
     &&!isPublicSuspendedOwner(productId,v.subjectId))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
@@ -351,9 +361,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async listBlockedSubjects({productId,blockerSubjectId}){return [...blocks].map(v=>v.split('\0')).filter(([p,b])=>p===productId&&b===blockerSubjectId).map(([,,blocked])=>blocked);},
   // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).
   // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).
-  async getAiReactionPref({productId,subjectId}){const v=aiReactionPrefs.get(key(productId,subjectId));return v===undefined?true:v;},
-  async setAiReactionPref({productId,subjectId,receiveAi}){aiReactionPrefs.set(key(productId,subjectId),receiveAi===true);return receiveAi===true;},
-  async aiReactionPrefCounts({productId}){let on=0,off=0;for(const [k,v] of aiReactionPrefs){if(!k.startsWith(productId+'\0'))continue;if(v)on+=1;else off+=1;}return {on,off};},
+  async getAiReactionSettings({productId,subjectId}){return normalizeAiReactionSettings(aiReactionPrefs.get(key(productId,subjectId)));},
+  async setAiReactionSettings({productId,subjectId,receiveAi,scope}){const next=normalizeAiReactionSettings({...normalizeAiReactionSettings(aiReactionPrefs.get(key(productId,subjectId))),...(receiveAi===undefined?{}:{receiveAi}),...(scope===undefined?{}:{scope})});aiReactionPrefs.set(key(productId,subjectId),next);return {...next};},
+  async aiReactionPrefCounts({productId}){let on=0,off=0,noComments=0;for(const [k,v] of aiReactionPrefs){if(!k.startsWith(productId+'\0'))continue;if(!v.receiveAi)off+=1;else{on+=1;if(v.scope==='no_comments')noComments+=1;}}return {on,off,noComments};},
   async listViewerHides({productId,subjectId}){return [...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId).sort((a,b)=>b.at-a.at).map(v=>({kind:v.kind,id:v.itemId,title:v.title,at:v.at}));},
   async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){viewerHides.set(key(productId,subjectId,kind,itemId),{productId,subjectId,kind,itemId,title,at:new Date(hiddenAt).getTime()});},
   async deleteViewerHide({productId,subjectId,kind,itemId}){viewerHides.delete(key(productId,subjectId,kind,itemId));},
@@ -371,7 +381,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false}){
    let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
-   if(hideAi&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
+   if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
     const rows=[];
     for(const row of ordered){
@@ -469,7 +479,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  },
  async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
-  if(hideAi)events=events.filter(e=>!e.isAi);
+  events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
   const lines=new Map();
   for(const event of events){
    const id=newsLineId(event);
@@ -485,7 +495,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  },
  async unreadNewsCount({productId,subjectId,after=null,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
-  if(hideAi)events=events.filter(e=>!e.isAi);
+  events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
   const cutoff=after?Date.parse(after):null;
   const ids=new Set();
   for(const event of events){

@@ -736,6 +736,16 @@ test('#2025 판정 명령: PR은 좁혀 고르고, 지워진 파일이 있으면
   assert.equal(run(['server/index.js'], 'full').jobs, 'all');
 });
 
+test('매핑 보탬: 보드 루트 파일은 보드 묶음, 서버 전용 파일은 화면 잡 0개, 사전은 전부', () => {
+  assert.equal(pickScreens(['public/v41/board.css']), 'board');
+  const boardJobs = picked(['public/v41/board.css']);
+  assert.ok(Array.isArray(boardJobs) && boardJobs.length < ALL_JOBS.length, '보드 루트 파일은 전부보다 적게 고른다: ' + boardJobs);
+  assert.ok(boardJobs.includes('screen-board') && boardJobs.includes('screen-board-b'), '보드 잡 둘을 고른다');
+  assert.equal(pickJobs(['server/index.js']), 'none', '화면 시험이 읽지 않는 서버 파일은 화면 잡 0개');
+  assert.equal(pickJobs(['public/v41/i18n/ko.mjs']), 'all', '한글 사전은 전부');
+  assert.equal(pickJobs(['public/v41/i18n/en.mjs']), 'all', '영어 사전은 전부');
+});
+
 test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 검사기가 받는 값이다 — none 을 내지 않는다', () => {
   // 공통 잡은 screens 를 LT_SCREEN_AUDIT_SCREENS 로 받아 화면 공통 검사기(tests/v41-screen-audit-common.test.mjs)에 넘긴다.
   // 검사기는 'all' 이나 영역 이름만 받고, 그 밖의 값('none' 포함)이면 실패한다. 받는 값은 검사기 파일에서 그대로 읽는다.

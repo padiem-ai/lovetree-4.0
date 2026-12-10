@@ -4,6 +4,7 @@ import {hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {sanctionNoticeText} from './member-sanctions.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
+import {aiHideMaskFor,normalizeHideAi} from './ai-reaction-settings.js';
 
 // #1098 3단계 — 내 소식 서버 규칙(이번엔 서버만 — 상단 계정 단추 점·목록 창 화면은 다른 작업이 맡는다).
 //  · 내 트리(공유 행)와 그 순간에 새로 남겨진 ♡·댓글·담기를 하루(KST) 단위로 묶어 한 줄로 내려준다.
@@ -35,6 +36,11 @@ function publicLine(line, owner = null) {
 }
 
 export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null}) {
+  // #2249: 내 소식 목록을 여는 사람이 곧 주인이다 — 그 사람의 설정에서 숨길 종류를 정한다(설정을 못 읽으면 숨기지 않는다).
+  async function aiHideFor(subjectId) {
+    if (typeof communityRepo.getAiReactionSettings !== 'function') return normalizeHideAi(false);
+    return aiHideMaskFor(await communityRepo.getAiReactionSettings({productId, subjectId}));
+  }
   // #1443: 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공개 아이디를 붙인다(개인 페이지 입구).
   // 줄은 이미 공개·차단 조건을 통과한 것만 오고, 답글 쓴 사람의 계정 정보는 여전히 내려가지 않는다.
   async function replyOwners(subjectId, lines) {
@@ -88,9 +94,8 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     async list(subjectId) {
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
-      // #2246: 안 받음인 회원은 AI가 남긴 소식 줄을 숨긴다(지우지 않는다 — 다시 켜면 돌아온다).
-      const hideAi = typeof communityRepo.getAiReactionPref === 'function'
-        ? await communityRepo.getAiReactionPref({productId, subjectId}) === false : false;
+      // #2246·#2249: 막은 종류의 AI 소식 줄을 숨긴다(안 받음=전부, 댓글은 빼기=댓글·답글만; 지우지 않는다 — 다시 켜면 돌아온다).
+      const hideAi = await aiHideFor(subjectId);
       const [existingLines, sanctionRows] = await Promise.all([
         communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
         sanctionLines(subjectId)
@@ -104,8 +109,7 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
-      const hideAi = typeof communityRepo.getAiReactionPref === 'function'
-        ? await communityRepo.getAiReactionPref({productId, subjectId}) === false : false;
+      const hideAi = await aiHideFor(subjectId);
       const base = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi});
       const sanctionUnread = (await sanctionLines(subjectId))
         .filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;

@@ -27,7 +27,7 @@ import { createStatsRepo } from './db/stats-postgres.js';
 import { resolveListen } from './listen-config.js';
 import { retiredLogin } from './retired-login.js';
 import { createApiHandler, createNodeHandler } from './http.js';
-import { createWorkspaceService } from './workspace-service.js';
+import { createWorkspaceService, readStoredDocument } from './workspace-service.js';
 import { createShareService, createShareHandler } from './share-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
@@ -50,6 +50,7 @@ import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
+import { createAiReactionSettingsReader } from './ai-reaction-settings.js';
 import { createAutoModerator, readAiModerationSettings } from './ai-auto-moderation.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
@@ -114,7 +115,7 @@ const repo = createWorkspaceRepo(pool);
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
 // #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
-// moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=3 으로 거른다.
+// moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=최소 순간 수(DISCOVER_MIN_MOMENTS)로 거른다.
 // 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).
 const shareRepo = createShareRepo(pool);
 const stageIndex = createStageIndexRepo(pool);
@@ -131,6 +132,8 @@ const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageI
 // #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
 // 인스턴스는 새로 만들지 않는다. 생성이 섦으므로 adminStats 선언은 클라이언트 선언 뒤에 둔다.
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
+// #2249: AI 반응 받기 설정 읽기(만료 포함) 한 벌 — 트리·순간·담기 서비스가 나눠 쓰고, 저장하면 한 번에 비운다.
+const aiReactionSettings = createAiReactionSettingsReader({ communityRepo, productId: LOVETREE_PRODUCT_ID });
 const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
 const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool), shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, secret: LOVETREE_PROXY_SECRET });
@@ -170,6 +173,7 @@ const autoModeration = createAutoModerator({
 });
 const shareService = createShareService({
   visitCounts,
+  aiReactionSettings,
   shareRepo,
   communityRepo,
   stageIndex,
@@ -282,24 +286,17 @@ const communityHandler = createMyNewsHandler({
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
-  service: (() => {
-   const momentService = createMomentCommunityService({
-    rateLimiter, communityRepo,
-    shareRepo, workspaceRepo: repo, visibilityRepo,
-    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
-   });
-   // #2246: 설정이 바뀌면 순간 서비스의 prefs 캐시도 비운다(같은 프로세스 안의 두 서비스가 같은 저장소를 쓴다).
-   const originalSet = momentService.clearAiReactionCache;
-   momentService.clearAiReactionCache = function () { originalSet?.call(this); };
-   globalThis.__ltMomentAiCacheClear = () => momentService.clearAiReactionCache?.();
-   return momentService;
-  })(),
+  service: createMomentCommunityService({
+   rateLimiter, communityRepo, aiReactionSettings,
+   shareRepo, workspaceRepo: repo, visibilityRepo,
+   productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
+  }),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted,
    authenticate: guardedAuthenticate,
    service: createCommunityService({
-    rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+    rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
     productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo,
@@ -389,6 +386,7 @@ const aiAssistHandler = createAiAssistHandler({
   enabled: LT_AI_ASSIST_ENABLED === '1',
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET
 });

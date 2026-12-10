@@ -128,7 +128,8 @@ export function prepareVisitTree({ state, source, shareId, handle = '', input, c
     : [...state.trees,updated]},treeId:updated.id,copied:moments.length,skipped};
 }
 
-export async function saveProjectedTree({workspace,repo,principal,shareId,source,handle,input,key,now,sourceOwnerId,sourceTreeId}) {
+// countSave=false면 담기는 그대로 하되 원본 트리의 담긴 횟수는 올리지 않는다(#2249 — 주인이 AI 반응을 막은 경우의 AI 고객 담기).
+export async function saveProjectedTree({workspace,repo,principal,shareId,source,handle,input,key,now,sourceOwnerId,sourceTreeId,countSave=true}) {
   const clientKey='visit-tree.'+hash(key);
   const treeId=input.treeId || 'visit-'+hash(JSON.stringify([principal.productId,principal.subjectId,shareId,key])).slice(0,32);
   const operationHash=hash(JSON.stringify(['visit-tree',shareId,input]));
@@ -145,7 +146,7 @@ export async function saveProjectedTree({workspace,repo,principal,shareId,source
   if (!result.copied) return {treeId:result.treeId,revision:current.revision,savedAt:current.savedAt,copied:0,skipped:result.skipped};
   const saved=await workspace.write(principal,{state:result.state,expectedRevision:current.revision,clientKey},{
     operationHash,allowVisitTreeSource:true,
-    treeSaveCount:{subjectId:sourceOwnerId,treeId:sourceTreeId}
+    treeSaveCount:countSave?{subjectId:sourceOwnerId,treeId:sourceTreeId}:null
   });
   return {treeId:result.treeId,copied:result.copied,skipped:result.skipped,...saved};
 }

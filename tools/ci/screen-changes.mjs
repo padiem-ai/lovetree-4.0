@@ -64,6 +64,7 @@ function isScreenTool(file) {
 export const SCREENS = ['home','board','book','shelf','map','shell','explore/settings'];
 export const AREA_SOURCES = [
   ...PANEL_TEMPLATE_SOURCES,
+  [/^public\/v41\/board/, ['board']],
   [/^src\/views\/orbit[^/]*\.(js|css|json)$/, ['home']],
   // 트리 상세는 별도 작업 잡이 없으며, 트리 시험을 포함한 책/셸 소유 잡을 고른다.
   [/^public\/v41\/views\/tree\//, ['shell','book']],
@@ -228,6 +229,7 @@ function analyze(changedFiles, jobTests, root) {
     // #2025 문서: 읽는 화면 시험이 있으면 그 시험만, 없으면 화면 잡을 일으키지 않는다.
     if (isDocument(f)) { dependentScreenTests(f, jobTests, root).forEach(x => tests.add(x)); continue; }
     // #2025 서버: 실제로 있는 파일만 가린다. 그 파일을 불러 쓰는 화면 시험만 고른다.
+    // 화면 시험이 읽지 않는 서버 파일은 화면 잡을 일으키지 않는다(서버 시험은 Check 잡이 돌린다).
     if (f.startsWith('server/') && exists(f, root)) { dependentScreenTests(f, jobTests, root).forEach(x => tests.add(x)); continue; }
     // #2025 시험 쪽: 불러 쓰는 화면 시험이 있으면 그 시험만. 화면 잡이 돌리지도 불러 쓰지도 않는 시험 파일과,
     // 그런 시험만 불러 쓰는 도우미는 화면 잡과 무관하다(Check 잡이 돌린다). 쓰임을 모르는 파일은 전부.

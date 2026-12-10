@@ -81,9 +81,10 @@ test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴�
   data.shares[i-1].subjectId=owner(1);
  }
  for(const i of [5,7])data.shares[i-1].createdAt=new Date(Date.parse(clock)+100000).toISOString();
- data.docs.get(owner(14)).trees[0].moments.length=2;
- data.docs.get(owner(15)).trees[0].moments.length=2;
- data.shares[14].momentCount=2;
+ data.docs.get(owner(14)).trees[0].moments.length=1;
+ data.docs.get(owner(15)).trees[0].moments.length=1;
+ data.shares[13].momentCount=1;
+ data.shares[14].momentCount=1;
  data.docs.get(owner(1)).trees.find(tree=>tree.id==='tree-20').title='긴'.repeat(70);
 
  const fixture=await memoryFixture(20,true,{data});

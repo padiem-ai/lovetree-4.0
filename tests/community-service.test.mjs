@@ -1677,3 +1677,12 @@ test('#2440 region=mine은 내 나라 공유만 고르고 미설정이면 needsC
  assert.equal(viaHttp.status,200);
  assert.deepEqual(viaHttp.body.items.map(item=>item.shareId),['s'.repeat(24)],'HTTP region=mine도 같은 필터다');
 });
+
+test('#2372 둘러보기 기준 2개 — 순간 2개 트리는 나오고 1개는 나오지 않는다',async()=>{
+ const {handle,communityRepo}=await setup();
+ const row=communityRepo.shares[0];
+ row.momentCount=2;
+ assert.equal((await call(handle,'GET','/api/community/shares')).body.items.length,1,'순간 2개면 둘러보기에 나온다');
+ row.momentCount=1;
+ assert.deepEqual((await call(handle,'GET','/api/community/shares')).body.items,[],'순간 1개면 둘러보기에 나오지 않는다');
+});

@@ -10,7 +10,7 @@
  *   · 트리·순간 = `lovetree_workspaces.doc` 의 trees/moments 배열 길이 합(문서당 한 번).
  *   · 새 순간 = 순간의 `createdAt`(ISO 글자)이 창 안인 것. ISO-8601 UTC 글자라 글자 비교로 충분하다.
  *   · 공개 트리 = 활성 공유 행이 있고 공개 상태 행(public)이 있는 트리(중복 제거).
- *   · 둘러보기 소개 = 공개 트리 중 둘러보기 조건과 같은 것 — 활성 공유 행의 moment_count>=3 이고
+ *   · 둘러보기 소개 = 공개 트리 중 둘러보기 조건과 같은 것 — 활성 공유 행의 moment_count>=DISCOVER_MIN_MOMENTS 이고
  *     (주인이 소개를 켠 행), 숨김 처리된 공유 행이 없는 트리(community-postgres 의
  *     `listDiscoverable` 과 같은 조건).
  *   · AI 명예회원 = `lovetree_product_roles.role='ai_customer'` 인 subject. 시험 계정 =
