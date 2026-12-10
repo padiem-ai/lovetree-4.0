@@ -10,6 +10,7 @@ import {embedSrc,YT_ORIGIN,command} from './community-moment-player.mjs';
 import {WIDE_PREVIEW_COUNT,momentThumbnails,createMomentPreviews} from './community-moment-preview.mjs';
 import {createMomentReactions} from './community-moment-reactions.mjs';
 import {createMomentDialogs} from './community-moment-dialogs.mjs';
+import {attachTextTranslation} from './text-translation.mjs';
 import {BAND_PX,createMomentLayout} from './community-moment-layout.mjs';
 import {bindMomentNavigation,bindMomentInput} from './community-moment-input.mjs';
 import {createMomentScopeControl,createMomentOwnerMenu} from './community-moment-menus.mjs';
@@ -83,6 +84,8 @@ let soundButton=null;
   const sizeButton=el('button','moments-size-toggle');sizeButton.type='button';sizeButton.hidden=true;
   toolbar.append(endButton,infoButton,sizeButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
+ // #2441: 순간 제목 옆 '번역 보기' — 제목 줄은 순간을 넘겨도 재사용되므로 한 번 붙이고 항목마다 bind 로 갱신한다.
+ const titleTranslation=attachTextTranslation({api,requireLogin,textNode:titleLine,source:null});
  const progress=el('div','moments-progress');const progressFill=el('span','moments-progress-fill');
  const playerProgress=el('progress','moments-progress-native');playerProgress.max=100;playerProgress.value=0;playerProgress.setAttribute('aria-label','재생 진행');
  progress.append(progressFill,playerProgress);
@@ -813,6 +816,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   cardPosition.textContent=treeTotal?(items.length?index+1:0)+'/'+treeTotal:'';
   treeLine.append(treeName);
   titleLine.textContent=item.title||'';
+  titleTranslation?.bind({kind:'moment_title',id:item.id,shareId:item.shareId,text:item.title||''});
   // 꼬리표는 '가수:아이유' 같은 머리말을 뺀 값만 — 기존 parseTag 한 벌을 그대로 쓴다.
   tagLine.textContent=(item.keywords||[]).slice(0,4).map(raw=>parseTag(raw)?.value||raw).filter(Boolean).join(' · ');
   noteLine.textContent=item.note||'';

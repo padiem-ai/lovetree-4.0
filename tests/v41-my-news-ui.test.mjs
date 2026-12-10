@@ -275,3 +275,121 @@ test('#1443 답글 줄의 @아이디를 누르면 줄 열기가 아니라 개인
   listeners.click({ target: target('line'), preventDefault() {} });
   assert.equal(opened.length, 1);
 });
+
+// #2351 3단계: 제재 줄 문구(사전)·이의 신청 단추 자리·제재 안내 창(쓰기 제한·정지 안내 화면)의 모양과 여는 규칙.
+import { sanctionNewsText, sanctionLineCanAppeal, sanctionNoticeModel, sanctionUntil } from '../public/v41/sanction-text.mjs';
+import { mountSanctionNotice, sanctionNoticeHtml, SANCTION_SEEN_KEY } from '../public/v41/sanction-notice.mjs';
+import { announceWriteRestricted, noticeIfWriteRestricted } from '../public/v41/write-restricted.mjs';
+import { setLang } from '../public/v41/i18n/index.mjs';
+
+const SANCTION_LINE = (phase, kind, extra = {}) => ({ id: 'sanction|' + phase, day: '2026-12-10', kind: 'sanction', targetKind: 'member', count: 1, aiCount: 0, lastBody: '옛 한 줄', sanction: { phase, kind, endsAt: null, reason: null, ...extra } });
+
+test('#2351 내 소식 제재 줄 — 시작·끝·풀림·이의 결과를 사전 문구로, 이의 신청 단추는 시작 줄에만', () => {
+  setLang('ko');
+  try {
+    const start = SANCTION_LINE('start', 'restrict_write', { endsAt: '2026-12-17T09:00:00.000Z', reason: '스팸 댓글' });
+    assert.match(sanctionNewsText(start), /^쓰기 제한 제재를 받았어요 \(.+까지\)\. 사유: 스팸 댓글$/);
+    assert.equal(sanctionNewsText(SANCTION_LINE('start', 'suspend_permanent')), '영구 정지 제재를 받았어요 (끝나는 날 없음).');
+    assert.equal(sanctionNewsText(SANCTION_LINE('start', 'warn', { reason: '주의' })), '경고를 받았어요. 사유: 주의');
+    assert.equal(sanctionNewsText(SANCTION_LINE('end', 'restrict_write')), '쓰기 제한 기간이 끝났어요.');
+    assert.equal(sanctionNewsText(SANCTION_LINE('lift', 'lift')), '제재가 풀렸어요.');
+    assert.equal(sanctionNewsText(SANCTION_LINE('appeal', 'rejected', { reason: '신고 여러 건' })), '이의 신청을 받아들이지 않았어요. 사유: 신고 여러 건');
+    assert.equal(sanctionNewsText(SANCTION_LINE('appeal', 'accepted')), '이의 신청을 받아들였어요. 제재가 풀렸어요.');
+    assert.equal(sanctionNewsText({ kind: 'sanction', lastBody: '옛 줄' }), '옛 줄', '재료가 없는 옛 줄은 서버 한 줄');
+    assert.equal(sanctionLineCanAppeal(start), true);
+    assert.equal(sanctionLineCanAppeal(SANCTION_LINE('end', 'restrict_write')), false);
+    assert.equal(sanctionLineCanAppeal(SANCTION_LINE('appeal', 'rejected')), false);
+    const html = renderMyNews([start, SANCTION_LINE('end', 'suspend')]);
+    assert.equal((html.match(/data-news-appeal/g) || []).length, 1, '이의 신청 단추는 시작 줄 하나에만');
+    assert.match(html, /정지 기간이 끝났어요/);
+    setLang('en');
+    assert.equal(sanctionNewsText(SANCTION_LINE('end', 'suspend')), 'Suspension has ended.');
+    assert.equal(sanctionUntil(null), 'No end date');
+  } finally { setLang('ko'); }
+});
+
+test('#2351 제재 안내 모양 — 쓰기 제한은 무엇·왜·언제까지, 정지·영구 정지·강제 탈퇴는 안내 화면, 경고·없음은 창 없음', () => {
+  setLang('ko');
+  const restrict = sanctionNoticeModel({ id: 4, kind: 'restrict_write', reason: '스팸 댓글', endsAt: '2026-12-17T09:00:00.000Z', canAppeal: true });
+  assert.equal(restrict.mode, 'restrict');
+  assert.deepEqual(restrict.rows.map(row => row.key), ['what', 'why', 'until', 'allowed']);
+  assert.match(restrict.rows[2].value, /까지$/);
+  assert.equal(restrict.appealState, 'can');
+  const suspend = sanctionNoticeModel({ id: 5, kind: 'suspend', reason: '', endsAt: '2027-01-09T09:00:00.000Z', appeal: { status: 'open' } });
+  assert.equal(suspend.mode, 'screen');
+  assert.equal(suspend.title, '계정이 정지되어 있어요');
+  assert.equal(suspend.rows[0].value, '운영 정책 위반', '사유가 없으면 기본 문구');
+  assert.equal(suspend.appealState, 'open');
+  const forced = sanctionNoticeModel({ id: 6, kind: 'force_withdraw', reason: '심각한 위반', retainedUntil: '2027-03-10T09:00:00.000Z', appeal: { status: 'rejected', decisionReason: '확인됨' } });
+  assert.equal(forced.mode, 'screen');
+  assert.match(forced.lead, /2027/);
+  assert.equal(forced.appealText, '이의 신청을 받아들이지 않았어요. 사유: 확인됨');
+  assert.equal(sanctionNoticeModel({ id: 7, kind: 'warn' }), null);
+  assert.equal(sanctionNoticeModel({ id: 7, kind: 'warn' }, { includeWarn: true }).mode, 'warn');
+  assert.equal(sanctionNoticeModel(null), null);
+  const html = sanctionNoticeHtml(restrict);
+  assert.match(html, /data-sanction-appeal-send/);
+  assert.match(html, /data-sanction-close/);
+  assert.ok(!/data-sanction-logout/.test(html), '쓰기 제한 창에는 로그아웃 단추가 없다');
+  const screenHtml = sanctionNoticeHtml(suspend);
+  assert.match(screenHtml, /data-sanction-logout/);
+  assert.ok(!/data-sanction-close/.test(screenHtml), '정지 안내 화면은 닫는 단추가 없다');
+  assert.ok(!/data-sanction-appeal-send/.test(screenHtml), '이미 이의 신청을 보냈으면 보내기 칸이 없다');
+  assert.ok(!/undefined|null|NaN/.test(html + screenHtml), '화면 글자에 undefined·null·NaN이 없다');
+});
+
+function fakeNoticeDom() {
+  const make = tag => ({
+    tagName: tag, dataset: {}, attrs: {}, children: [], innerHTML: '', open: false, listeners: {}, modal: 0,
+    setAttribute(key, value) { this.attrs[key] = value; }, removeAttribute(key) { delete this.attrs[key]; },
+    addEventListener(type, fn) { this.listeners[type] = fn; }, showModal() { this.open = true; this.modal += 1; },
+    close() { this.open = false; this.listeners.close?.(); }, querySelector() { return null; }, append(child) { this.children.push(child); }
+  });
+  return { head: make('head'), body: make('body'), documentElement: make('html'), createElement: make, getElementById: () => null };
+}
+const jsonResponse = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+test('#2351 제재 안내 창 — 쓰기 제한은 한 번만 저절로 열고, 쓰기 거절 신호에는 다시 연다. 정지 화면은 Esc로 닫히지 않는다', async () => {
+  setLang('ko');
+  const doc = fakeNoticeDom();
+  const win = new EventTarget();
+  const store = new Map();
+  const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+  let answer = jsonResponse(401, { error: { code: 'unauthenticated' } });
+  let reads = 0;
+  const notice = mountSanctionNotice({ document: doc, win, storage, fetchImpl: async () => { reads += 1; return answer; } });
+  assert.equal(await notice.check(), null, '손님·실패는 창이 없다');
+  assert.equal(doc.body.children.length, 0);
+  answer = jsonResponse(200, { sanction: { id: 4, kind: 'restrict_write', reason: '스팸 댓글', endsAt: '2026-12-17T09:00:00.000Z', canAppeal: true } });
+  await notice.check();
+  const dialog = doc.body.children[0];
+  assert.equal(dialog.open, true);
+  assert.equal(dialog.dataset.mode, 'restrict');
+  assert.match(dialog.innerHTML, /쓰기가 잠시 제한되어 있어요/);
+  assert.equal(store.get(SANCTION_SEEN_KEY), '4');
+  dialog.close();
+  await notice.check();
+  assert.equal(dialog.open, false, '본 쓰기 제한 안내는 저절로 다시 열지 않는다');
+  noticeIfWriteRestricted('member_write_restricted');
+  announceWriteRestricted();
+  win.dispatchEvent(new CustomEvent('lt41:write-restricted'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(dialog.open, true, '쓰기 거절 신호에는 다시 연다');
+  answer = jsonResponse(200, { sanction: { id: 5, kind: 'suspend', reason: '반복 위반', endsAt: '2027-01-09T09:00:00.000Z', canAppeal: true } });
+  await notice.check();
+  assert.equal(dialog.dataset.mode, 'screen');
+  assert.match(dialog.innerHTML, /계정이 정지되어 있어요/);
+  let prevented = false;
+  dialog.listeners.cancel({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, '정지 안내 화면은 Esc(cancel)로 닫히지 않는다');
+  answer = jsonResponse(200, { sanction: { id: 7, kind: 'warn', reason: '주의' } });
+  assert.equal(await notice.openAppeal(), true, '경고도 내 소식 이의 신청 단추로 창을 연다');
+  assert.equal(dialog.dataset.mode, 'warn');
+  answer = jsonResponse(200, { sanction: null });
+  assert.equal(await notice.openAppeal(), false, '살아 있는 제재가 없으면 false(부르는 쪽이 의견 창을 연다)');
+  const before = reads;
+  win.dispatchEvent(new CustomEvent('lt41:member-synced'));
+  win.dispatchEvent(new CustomEvent('lt41:member-synced'));
+  assert.equal(reads, before, '방금 확인했으면 회원 확인 신호로 다시 묻지 않는다(1분에 한 번)');
+  notice.dispose();
+});

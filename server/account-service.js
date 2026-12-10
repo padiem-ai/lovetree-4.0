@@ -2,7 +2,7 @@ import { logServerError } from './error-log.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
-import { emailHashOf } from './member-sanctions.js';
+import { emailHashOf, sanctionEmailHash } from './member-sanctions.js';
 
 export const MAX_CONFIRM_LENGTH = 320;
 export const DELETE_CONFIRMATION_PHRASE = '탈퇴합니다';
@@ -43,7 +43,8 @@ export const DELETE_PENDING_RETENTION_DAYS = 30;
 // #2382: 같은 이메일 해시로 90일 안에 탈퇴가 이만큼 이상이면 운영센터에 표시만 한다(막지 않는다).
 export const REJOIN_REPEAT_THRESHOLD = 3;
 
-export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date() }) {
+// emailHashSecret: 재가입 막기 이메일 해시(HMAC)의 서버 비밀값(#2351 3단계 대표 결정 12-10 — LOVETREE_PROXY_SECRET 재사용).
+export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '' }) {
   if (!repo || typeof repo.deleteAll !== 'function' || typeof repo.isDeleted !== 'function') throw new Error('account repo가 필요합니다.');
 
   function principalOf(verified) {
@@ -241,9 +242,15 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       try { return await repo.emailFor({ productId, subjectId }); } catch { return null; }
     },
 
-    async blockSanctionedEmail({ email, blockedBy, at = null }) {
-      if (!email || typeof repo.blockSanctionedEmail !== 'function') return false;
-      await repo.blockSanctionedEmail({ productId, emailHash: emailHashOf(email), blockedBy, at: at || now().toISOString() });
+    // 재가입 막기 해시 한 벌 — 제재 행(email_hash)과 차단 행이 같은 값을 쓰게 제재 서비스도 이 함수로 만든다.
+    sanctionEmailHash(email) {
+      return email ? sanctionEmailHash(email, emailHashSecret) : null;
+    },
+
+    async blockSanctionedEmail({ email, emailHash = null, blockedBy, at = null }) {
+      const hash = emailHash || (email ? sanctionEmailHash(email, emailHashSecret) : null);
+      if (!hash || typeof repo.blockSanctionedEmail !== 'function') return false;
+      await repo.blockSanctionedEmail({ productId, emailHash: hash, blockedBy, at: at || now().toISOString() });
       return true;
     },
 

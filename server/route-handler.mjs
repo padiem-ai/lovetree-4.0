@@ -18,5 +18,7 @@ export function handlerForPath(path) {
   if (p === '/api/scout/draft') return 'scout';
   if (p === '/api/video-auto-tags') return 'videoAutoTags';
   if (p === '/api/ai-assist' || p === '/api/ai-assist/status') return 'assist';
+  // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 켜져 있는지 읽기(GET)와 번역 요청(POST).
+  if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
  return 'storage';
 }

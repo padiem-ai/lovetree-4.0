@@ -218,6 +218,7 @@ export async function listExpiredForceWithdrawSubjects(pool, {
 }
 
 // #2351 3단계: 1년이 지난 제재 행과 차단 이메일 행을 배치로 지운다(기존 정리와 같은 상한·잠금 방식).
+// 보완: 이의 신청 행도 같은 1년으로 지운다. 이의 표가 아직 없는(적용 전) 구간에서는 0건으로 본다.
 export async function deleteExpiredSanctions(pool, {
   now = new Date(),
   batchSize = 500,
@@ -256,9 +257,12 @@ export async function deleteExpiredSanctions(pool, {
   try {
     const deletedSanctions = await deleteBatches('lovetree_community_member_sanctions', 'created_at', ['id']);
     const deletedEmails = await deleteBatches('lovetree_community_sanctioned_emails', 'blocked_at', ['product_id', 'email_hash']);
-    return { cutoff, deletedSanctions, deletedEmails };
+    let deletedAppeals = 0;
+    try { deletedAppeals = await deleteBatches('lovetree_community_sanction_appeals', 'created_at', ['id']); }
+    catch (error) { if (!(error && (error.code === '42P01' || error.code === '42703'))) throw error; }
+    return { cutoff, deletedSanctions, deletedEmails, deletedAppeals };
   } catch (error) {
-    if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deletedSanctions: 0, deletedEmails: 0 };
+    if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deletedSanctions: 0, deletedEmails: 0, deletedAppeals: 0 };
     throw error;
   }
 }

@@ -885,3 +885,11 @@ for (const [mode, label, options, pendingKey] of [
     assert.equal(auth.login(), null, '끝나면 다시 로그인할 수 없다');
   });
 }
+
+test('#2441 번역 표 3개는 탈퇴 때 함께 지우는 목록에 있다 — 글쓴이 키 두 표와 요청자 요약값 횟수 표', () => {
+  const byTable = new Map(ACCOUNT_USER_TABLES.map((entry) => [entry.table, entry.where]));
+  assert.equal(byTable.get('lovetree_text_translations'), 'author_subject_id = $2');
+  assert.equal(byTable.get('lovetree_text_language_detections'), 'author_subject_id = $2');
+  assert.match(byTable.get('lovetree_translation_daily_usage'), /subject_hash = encode\(sha256\(convert_to\(\$2, 'UTF8'\)\), 'hex'\)/, '계정 번호의 SHA-256 요약값(subjectHash 와 같은 계산)으로 찾는다');
+  assert.equal(subjectHash(USER).length, 64);
+});

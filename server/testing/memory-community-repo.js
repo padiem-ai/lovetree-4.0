@@ -23,7 +23,7 @@ const hiddenNewsEvent = (hideAi, event) => {
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],aiReactionPrefs=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -42,6 +42,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const stats=statsById.get(momentId);
    if(!stats||kind!=='heart')continue;
    if(viewerSubjectId&&subjectId===viewerSubjectId)stats.hearted=true;
+   // #2351 3단계: 정지·영구 정지·강제 탈퇴 회원의 ♡는 숫자에서 뺀다(PostgreSQL과 같은 경계).
+   if(isPublicSuspendedOwner(productId,subjectId))continue;
    const accountRole=await role(subjectId);
    if(accountRole===ROLE_TESTER)continue;
    if(accountRole===ROLE_AI_CUSTOMER){if(!hide.reactions){stats.hearts+=1;stats.aiHearts+=1;}continue;}
@@ -115,15 +117,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
    const out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
-    const reqs=reactionKeys().filter(v=>v.startsWith(prefix));
+    // #2351 3단계: 숫자는 정지 중이 아닌 회원 것만 센다. 내 표시(mine·favored·hearted)는 그대로.
+    const allReqs=reactionKeys().filter(v=>v.startsWith(prefix));
+    const reqs=allReqs.filter(v=>!isPublicSuspendedOwner(productId,v.split('\0')[2]));
     const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
     const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
     for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
-    const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
+    const mine=allReqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
     const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===share.shareId&&v.status==='visible'&&v.targetKind!=='moment');
     const lastActivityAt=visible.map(v=>v.createdAt).sort(compareTime).at(-1)??share.createdAt;
     const weekFavorites=weekCounts[share.shareId]||0;
-    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
+    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)&&!isPublicSuspendedOwner(productId,v.split('\0')[2])).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
    });
    const rankByVotes=sort==='popular'&&weekSince;
    out.sort((a,b)=>{
@@ -240,6 +244,42 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    audits.push({productId,targetType:'member',targetId:subjectId,action,actorSubjectId,reason:reason||null});
    return copy(row);
   },
+  // #2351 3단계 보완: 살아 있는 제재 목록·이의 신청 — PostgreSQL 저장소와 같은 모양.
+  async listActiveSanctions({productId,at=null,limit=200}){
+   const atMs=Date.parse(at||now());
+   const latest=new Map();
+   for(const row of sanctions)if(row.productId===productId)latest.set(row.subjectId,row);
+   return [...latest.values()].filter(row=>row.kind!=='lift'&&row.kind!=='warn'&&(!row.endsAt||Date.parse(row.endsAt)>atMs))
+    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id).slice(0,limit).map(copy);
+  },
+  async appealForSanction({productId,sanctionId}){
+   const row=appeals.find(item=>item.productId===productId&&item.sanctionId===sanctionId);
+   return row?copy(row):null;
+  },
+  async createAppeal({productId,subjectId,sanctionId,body,at=null}){
+   if(appeals.some(item=>item.productId===productId&&item.sanctionId===sanctionId))return null;
+   const row={id:appeals.length?Math.max(...appeals.map(item=>item.id))+1:1,productId,subjectId,sanctionId,body,status:'open',decisionReason:null,decidedBy:null,decidedAt:null,createdAt:at||now()};
+   appeals.push(row);
+   return copy(row);
+  },
+  async getAppeal({productId,appealId}){
+   const row=appeals.find(item=>item.productId===productId&&item.id===Number(appealId));
+   return row?copy(row):null;
+  },
+  async listAppeals({productId,subjectId=null,limit=200}){
+   const kindOf=id=>sanctions.find(row=>row.productId===productId&&row.id===id)?.kind||null;
+   return appeals.filter(item=>item.productId===productId&&(!subjectId||item.subjectId===subjectId))
+    .sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id)
+    .slice(0,limit).map(item=>({...copy(item),sanctionKind:kindOf(item.sanctionId)}));
+  },
+  async decideAppeal({productId,appealId,status,reason=null,actorSubjectId,at=null}){
+   const action=status==='accepted'?'appeal_accepted':status==='rejected'?'appeal_rejected':null;
+   const row=appeals.find(item=>item.productId===productId&&item.id===Number(appealId));
+   if(!action||!row||row.status!=='open')return null;
+   Object.assign(row,{status,decisionReason:reason||null,decidedBy:actorSubjectId,decidedAt:at||now()});
+   audits.push({productId,targetType:'member',targetId:row.subjectId,action,actorSubjectId,reason:reason||null});
+   return copy(row);
+  },
   auditRows(){return audits.map(copy);},
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
   // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
@@ -282,14 +322,16 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const isAi=async(subjectId,hidden)=>hidden&&roleFor?await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER:false;
    const reqsAll=reactionKeys().filter(v=>v.startsWith(prefix));
    const reqs=[];
-   for(const v of reqsAll){if(await isAi(v.split('\0')[2],hide.reactions))continue;reqs.push(v);}
+   // #2351 3단계: 정지 중인 회원이 남긴 것은 숫자에서 뺀다(내 표시 mine은 아래에서 따로 본다).
+   for(const v of reqsAll){if(isPublicSuspendedOwner(productId,v.split('\0')[2]))continue;if(await isAi(v.split('\0')[2],hide.reactions))continue;reqs.push(v);}
    const favAll=[...favorites].filter(v=>v.startsWith(prefix));
    const favs=[];
-   for(const v of favAll){if(await isAi(v.split('\0')[2],hide.favorites))continue;favs.push(v);}
+   for(const v of favAll){if(isPublicSuspendedOwner(productId,v.split('\0')[2]))continue;if(await isAi(v.split('\0')[2],hide.favorites))continue;favs.push(v);}
    const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
    for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
-   const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
+   // 내 표시는 정지 거름을 받지 않는다(PostgreSQL의 mine 질의와 같게) — AI 거름은 지금처럼 둔다.
+   const mine=reqsAll.filter(v=>reqs.includes(v)||isPublicSuspendedOwner(productId,v.split('\0')[2])).filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
    let commentCount=0;
    for(const v of comments.values()){
     if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
@@ -452,6 +494,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   const push=async row=>{
    const share=shares.get(row.shareId);
    if(!share||row.actor===subjectId||!await this.visibleSocialShare(share,row.actor))return;
+   // #2351 3단계: 정지 중인 회원이 남긴 ♡·댓글·담기는 소식에 세지 않는다(PostgreSQL과 같은 경계).
+   if(isPublicSuspendedOwner(productId,row.actor))return;
    const replyToMe=row.kind==='reply'&&row.replyTo===subjectId;
    const ownNews=share.subjectId===subjectId&&row.kind!=='reply'
     && !(row.kind==='comment'&&row.replyTo===subjectId)

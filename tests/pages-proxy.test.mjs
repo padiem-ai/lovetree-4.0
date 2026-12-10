@@ -1012,3 +1012,22 @@ test('#2380: AI 상담 SSE는 모으지 않고 그대로 넘기고 스트림 헤
   assert.equal((await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example/api/ai-assist', { method: 'GET' })).status, 405);
   assert.equal(blocked.calls.length, 0);
 });
+
+test('#2441: 사용자 글 번역은 POST만, 켜짐 읽기는 GET만 넘기고 본문은 JSON 그대로 돌려준다', async () => {
+  const body = '{"status":"ok","source_language":"en","target_lang":"ko","translated_text":"안녕","cached":false,"label":"AI"}';
+  const upstream = recorder(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+  const res = await onRequest(createProxy({ fetcher: upstream }), 'https://lovetree.example/api/text-translations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).label, 'AI');
+  assert.equal(upstream.calls.length, 1);
+  assert.match(String(upstream.calls[0].url), /\/api\/text-translations$/);
+  assert.equal(upstream.calls[0].method, 'POST');
+  const status = recorder(new Response('{"ok":true,"enabled":false}', { headers: { 'content-type': 'application/json' } }));
+  assert.deepEqual(await (await onRequest(createProxy({ fetcher: status }), 'https://lovetree.example/api/text-translations/status', { method: 'GET' })).json(), { ok: true, enabled: false });
+  for (const [path, method] of [['/api/text-translations', 'GET'], ['/api/text-translations', 'PUT'], ['/api/text-translations/status', 'POST'], ['/api/text-translations/other', 'POST']]) {
+    const blocked = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const denied = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + path, { method, ...(method === 'POST' ? { body: '{}' } : {}) });
+    assert.ok([404, 405].includes(denied.status), method + ' ' + path + ' → ' + denied.status);
+    assert.equal(blocked.calls.length, 0, path + '는 서버까지 넘기지 않는다');
+  }
+});

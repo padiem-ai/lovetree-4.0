@@ -942,3 +942,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail .moments-step:not(:focus-visible){top:100%;bottom:auto}
  #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail .moments-step:focus-visible{order:2;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px}
 }
+
+/* #2441 사용자 글 AI 번역 — 공개 글 옆 '번역 보기' 줄. 색은 둘러싼 글자색을 그대로 따라 밤·정원 어디서나 읽힌다(새 색을 만들지 않고 강제 지정도 쓰지 않는다).
+   단추는 누름 영역 44px 이상, 글자 12px 이상. 'AI 번역' 표시는 번역문을 보이는 동안 그 글 바로 위에 붙는다. */
+.lt-translate{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:2px 0 0;color:inherit;font-size:12px;line-height:1.4;text-shadow:none;pointer-events:auto}
+.lt-translate[hidden],.lt-translate-badge[hidden],.lt-translate-note[hidden]{display:none}
+.lt-translate-toggle{display:inline-flex;align-items:center;min-width:44px;min-height:44px;padding:0 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;pointer-events:auto}
+.lt-translate-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:var(--lt-r-pill,999px)}
+.lt-translate-toggle:disabled{cursor:progress;text-decoration:none}
+.lt-translate-badge{display:block;width:fit-content;justify-self:start;margin:6px 0 2px;padding:1px 8px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);color:inherit;font-size:12px;font-weight:600;line-height:1.5;text-shadow:none}
+.lt-translate-note{flex:1 1 100%;color:inherit;font-size:12px;line-height:1.45}

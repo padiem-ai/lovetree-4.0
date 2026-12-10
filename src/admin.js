@@ -13,6 +13,7 @@ import {
   isPendingStatus, overviewModel, statsCards, endpointUsageCards, dailyUsageTable, sortRowsByCreated,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
 } from './admin-view.js';
+import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
 
 /**
  * 러브트리 관리자 — 고객 의견·사용 일지 게시판 (#540 2차, #564 해시 라우팅, #570 탭).
@@ -120,7 +121,7 @@ function head() {
   const themeBtn = `<button type="button" class="lt-theme-toggle" data-lt-theme-toggle aria-pressed="${themePressed(theme)}" aria-label="${themeButtonAriaLabel(theme)}" title="${themeButtonAriaLabel(theme)}">${themeButtonLabel(theme)}</button>`;
   // #655: '한눈에'가 맨 앞 탭이다(운영센터를 열면 기본). 기존 탭·주소는 그대로 둔다.
   // 오른쪽 끝은 셸과 같은 .header-actions 자리 — 테마 단추 + ≤780의 ☰ 더보기. 좁은 화면에서는 알약 탭 대신 이 판으로 고른다.
-  const tabs = MENU_TABS.map(t => tabBtn(t)).join('');
+  const tabs = MENU_TABS.map(tab => tabBtn(tab)).join('');
   headerHost.innerHTML = `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
     + `<nav aria-label="관리자 메뉴">${tabs}</nav>`
     + `<div class="header-actions">${themeBtn}<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button></div>`
@@ -152,6 +153,7 @@ async function render() {
   }
   if (route.view === 'overview') { await renderOverview(); return; }
   if (route.view === 'customers') { await renderCustomers(); return; }
+  if (route.view === 'sanctions') { await renderSanctions(); return; }
   if (route.view === 'customer' && route.id) { await renderCustomerDetail(route.id); return; }
   if (route.view === 'issues') { await renderIssues(); return; }
   if (route.view === 'feedback' && route.id) { await renderDetail(route.id); return; }
@@ -164,7 +166,7 @@ async function render() {
 async function renderOverview() {
   // #655 2차: 맨 위 전체 숫자는 서버가 집계한다(계정·트리·순간·공개·둘러보기·AI 명예회원).
   // 이 응답이 실패해도 나머지 카드는 그대로 그린다 — 그 줄만 '불러오지 못했어요'.
-  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage?days=7')]);
+  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes, sanctionsRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage?days=7'), read('/api/community/admin/sanctions')]);
   const posts = feedbackRes.ok && Array.isArray(feedbackRes.payload?.feedback) ? feedbackRes.payload.feedback : [];
   // 고치는 일: 고객 글의 연결 이슈 상태만('고치는 일' 탭과 같은 공개 읽기 경로). 하나가 실패해도 나머지 카드는 그린다.
   const numbers = linkedIssueNumbers(posts);
@@ -182,16 +184,17 @@ async function renderOverview() {
       else if (result.status === 'rejected') issuesOk = false;
     });
   }
-  const model = overviewModel({feedback: feedbackRes, journals: journalsRes, reports: reportsRes, issues: {ok: issuesOk, states}});
-  const fb = model.feedbackCard, rp = model.reportCard, is = model.issueCard, jr = model.journalCard;
+  const model = overviewModel({feedback: feedbackRes, journals: journalsRes, reports: reportsRes, issues: {ok: issuesOk, states}, sanctions: sanctionsRes});
+  const fb = model.feedbackCard, rp = model.reportCard, is = model.issueCard, jr = model.journalCard, ap = model.appealCard;
   const card = (value, label, view, status = '', failed = false, unanswered = false) => failed
     ? `<button type="button" class="lt-ov-card" role="button" tabindex="0" disabled><span class="lt-ov-value">—</span><span class="lt-ov-label">${escapeText(label)}</span><span class="lt-ov-fail">불러오지 못했어요</span></button>`
     : `<button type="button" class="lt-ov-card" role="button" tabindex="0" data-ov-view="${escapeText(view)}"${status ? ` data-ov-status="${escapeText(status)}"` : ''}${unanswered ? ' data-ov-unanswered="1"' : ''}><span class="lt-ov-value">${escapeText(value)}</span><span class="lt-ov-label">${escapeText(label)}</span></button>`;
-  // 2026-11-17: 처리할 일 카드 세 장 — 할 일·답 안 단 글·신고 대기.
+  // 2026-11-17: 처리할 일 카드 — 할 일·답 안 단 글·신고 대기. #2351 3단계: 이의 신청 대기를 넷째로 더한다('제재' 탭으로 연다).
   const cards = [
     card(fb.pending, '할 일', 'board', PENDING_STATUS, Boolean(fb.error)),
     card(fb.unanswered, '답 안 단 글', 'board', '', Boolean(fb.error), true),
-    card(rp.pending, '신고 대기', 'reports', PENDING_STATUS, Boolean(rp.error))
+    card(rp.pending, '신고 대기', 'reports', PENDING_STATUS, Boolean(rp.error)),
+    card(ap.pending, t('admin.sanctions.appealCard'), 'sanctions', '', Boolean(ap.error))
   ].join('');
   const journalSection = jr.error
     ? `<section class="lt-card"><h2 class="lt-h2">사용 일지</h2><p class="lt-empty">불러오지 못했어요</p></section>`
@@ -546,34 +549,16 @@ function momentHideBar() {
   </section>`;
 }
 
-// #2351 3단계: 회원 제재 칸 — 기존 카드 모양 그대로, 회원 id·사유·기간으로 단계별 단추를 둔다.
+// #2351 3단계: 회원 제재 칸 — '신고' 탭과 '제재' 탭이 같은 칸(admin-sanctions.js)을 쓴다. 문구는 사전.
 // 강제 탈퇴는 한 번 더 누르면 확인으로 보낸다(관리자·시험 계정 확인 값은 서버가 요구한다).
 function memberSanctionBar() {
-  return `<section class="lt-card" data-member-sanction-bar>
-    <h2 class="lt-h2">회원 제재</h2>
-    <p class="lt-post-meta">강제 탈퇴 자료는 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능</p>
-    <label class="lt-field">회원 id<input data-sanction-subject maxlength="128" placeholder="회원 id"></label>
-    <label class="lt-field">사유<input data-sanction-reason maxlength="500" placeholder="사유 (선택)"></label>
-    <label class="lt-field">기간(일)<input data-sanction-days inputmode="numeric" maxlength="5" placeholder="기본 기간"></label>
-    <div class="lt-actions">
-      <button type="button" class="lt-btn" data-sanction-act="warn">경고</button>
-      <button type="button" class="lt-btn" data-sanction-act="restrict_write">쓰기 제한</button>
-      <button type="button" class="lt-btn" data-sanction-act="suspend">정지</button>
-      <button type="button" class="lt-btn" data-sanction-act="suspend_permanent">영구 정지</button>
-      <button type="button" class="lt-btn" data-sanction-act="force_withdraw">강제 탈퇴</button>
-      <button type="button" class="lt-btn" data-sanction-act="lift">풀기</button>
-      <button type="button" class="lt-btn" data-sanction-act="history">이력 보기</button>
-    </div>
-    <p class="lt-status" data-sanction-status role="status"></p>
-    <div data-sanction-history></div>
-  </section>`;
+  return memberSanctionBarHtml();
 }
 
-function sanctionHistoryText(row) {
-  const label = { warn: '경고', restrict_write: '쓰기 제한', suspend: '정지', suspend_permanent: '영구 정지', force_withdraw: '강제 탈퇴', lift: '제재 해제' }[row.kind] || row.kind || '';
-  const until = row.endsAt ? ` ${String(row.endsAt).slice(0, 10)}까지` : '';
-  const reason = row.reason ? ` · ${row.reason}` : '';
-  return `${label}${until} · ${formatTime(row.createdAt)}${row.createdBy ? ` · 처리자 ${row.createdBy}` : ''}${reason}`;
+/** #2351 3단계 '제재' 탭 — 걸기 칸·지금 걸린 제재·이의 신청. 못 읽으면 칸만 두고 안내 한 줄. */
+async function renderSanctions(subjectId = '') {
+  const res = await read('/api/community/admin/sanctions');
+  host.innerHTML = `${head()}${sanctionsPageHtml(sanctionsPageModel(res), { subjectId })}`;
 }
 
 async function renderDetail(id) {
@@ -789,19 +774,20 @@ document.addEventListener('click', async (event) => {
     const status = bar?.querySelector('[data-sanction-status]');
     const historyBox = bar?.querySelector('[data-sanction-history]');
     const act = sanctionAct.dataset.sanctionAct;
-    if (!subjectId) { if (status) status.textContent = '회원 id를 넣어 주세요.'; return; }
+    if (!subjectId) { if (status) status.textContent = t('admin.sanctions.needSubject'); return; }
     if (act === 'history') {
       const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions');
       const data = res.payload?.sanctions || {};
       const rows = Array.isArray(data.history) ? data.history : [];
-      if (historyBox) historyBox.innerHTML = rows.length ? rows.map(row => `<p class="lt-post-meta">${escapeText(sanctionHistoryText(row))}</p>`).join('') : '<p class="lt-empty">제재 이력이 없어요.</p>';
-      if (status) status.textContent = res.ok ? '' : '이력을 불러오지 못했어요.';
+      if (historyBox) historyBox.innerHTML = rows.length ? rows.map(row => `<p class="lt-post-meta">${escapeText(sanctionHistoryLine(row))}</p>`).join('') : `<p class="lt-empty">${escapeText(t('admin.sanctions.historyEmpty'))}</p>`;
+      if (status) status.textContent = res.ok ? '' : t('admin.sanctions.historyFailed');
       return;
     }
     if (act === 'lift') {
       const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions/lift', {method: 'POST', body: JSON.stringify({reason})});
       if (bar) delete bar.dataset.confirmWithdraw;
-      if (status) status.textContent = res.ok ? '제재를 풀었어요.' : '제재를 풀지 못했어요.';
+      if (res.ok && route.view === 'sanctions') { await renderSanctions(subjectId); return; }
+      if (status) status.textContent = res.ok ? (res.payload?.sanction?.lifted === false ? t('admin.sanctions.notLifted') : t('admin.sanctions.lifted')) : t('admin.sanctions.liftFailed');
       return;
     }
     const body = {kind: act, reason};
@@ -809,14 +795,42 @@ document.addEventListener('click', async (event) => {
     if (act === 'force_withdraw') {
       if (!bar?.dataset.confirmWithdraw) {
         if (bar) bar.dataset.confirmWithdraw = '1';
-        if (status) status.textContent = '한 번 더 누르면 강제 탈퇴합니다. 90일 보관 뒤 삭제, 그 안에는 되돌리기 가능해요.';
+        if (status) status.textContent = t('admin.sanctions.confirmWithdraw');
         return;
       }
       body.confirm = true;
       if (bar) delete bar.dataset.confirmWithdraw;
     }
     const res = await read('/api/community/admin/members/' + encodeURIComponent(subjectId) + '/sanctions', {method: 'POST', body: JSON.stringify(body)});
-    if (status) status.textContent = res.ok ? '제재를 걸었어요.' : (res.payload?.error?.message || '제재를 걸지 못했어요.');
+    if (res.ok && route.view === 'sanctions') { await renderSanctions(subjectId); return; }
+    // #2351 3단계: 더 가벼운 제재(409)는 '먼저 풀고 다시 걸기'를 사전 문구로 알린다.
+    const weaker = res.payload?.error?.code === 'sanction_weaker_than_current';
+    if (status) status.textContent = res.ok ? t('admin.sanctions.applied')
+      : weaker ? t('admin.sanctions.weakerThanCurrent', {kind: t('sanction.kind.' + (res.payload.error.currentKind || 'suspend'))})
+        : (res.payload?.error?.message || t('admin.sanctions.applyFailed'));
+    return;
+  }
+  // #2351 3단계: 지금 걸린 제재의 '이 회원 고르기' — 걸기·풀기 칸에 회원 id를 채우고 그 칸으로 옮긴다.
+  const sanctionPick = event.target.closest('[data-sanction-pick]');
+  if (sanctionPick) {
+    const bar = document.querySelector('[data-member-sanction-bar]');
+    const input = bar?.querySelector('[data-sanction-subject]');
+    if (input) { input.value = sanctionPick.dataset.sanctionPick || ''; bar.scrollIntoView({block: 'start'}); bar.querySelector('[data-sanction-reason]')?.focus(); }
+    return;
+  }
+  // 이의 신청 처리 — 받아들이면 그 제재를 풀고, 거절은 사유가 있어야 한다(서버가 한 번 더 확인).
+  const appealAct = event.target.closest('[data-appeal-act]');
+  if (appealAct) {
+    const card = appealAct.closest('[data-appeal]');
+    const reason = card?.querySelector('[data-appeal-reason]')?.value?.trim() || '';
+    const status = card?.querySelector('[data-appeal-status]');
+    const accept = appealAct.dataset.appealAct === 'accept';
+    if (!accept && !reason) { if (status) status.textContent = t('admin.sanctions.decisionPlaceholder'); card?.querySelector('[data-appeal-reason]')?.focus(); return; }
+    appealAct.disabled = true;
+    const res = await read('/api/community/admin/sanction-appeals/' + encodeURIComponent(appealAct.dataset.appealId || '') + '/decide', {method: 'POST', body: JSON.stringify({accept, reason})});
+    if (res.ok) { await renderSanctions(); return; }
+    appealAct.disabled = false;
+    if (status) status.textContent = res.payload?.error?.message || t('admin.sanctions.decideFailed');
     return;
   }
   const tab = event.target.closest('[data-tab]');

@@ -14,17 +14,23 @@ const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
+// #2351 3단계 보완: 이의 신청 행. 제재 종류는 목록에서만 함께 읽는다(sanction_kind).
+const appealRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,sanctionId:Number(value.sanction_id),sanctionKind:value.sanction_kind||null,body:value.body,status:value.status,decisionReason:value.decision_reason||null,decidedBy:value.decided_by||null,decidedAt:iso(value.decided_at),createdAt:iso(value.created_at)});
+const missingTable=error=>!!error&&(error.code==='42P01'||error.code==='42703');
 const moderationAuditRow=value=>value&&({id:Number(value.id),productId:value.product_id,reportId:value.report_id||null,targetType:value.target_type,targetId:value.target_id,action:value.action,actorSubjectId:value.actor_subject_id,reason:value.reason||null,changedAt:iso(value.changed_at)});
 
 // 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
-export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
+// #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 공감·즐겨찾기는 남의 숫자에서 뺀다(풀리면 다시 센다).
+// 공개 숨김과 같은 경계(suspendedOwnerSql)를 남긴 사람 칸에 건다. 내 것(favored·hearted·mine)은 그대로 본다.
+const liveActorSql = alias => `NOT ${suspendedOwnerSql(`${alias}.product_id`, `${alias}.subject_id`)}`;
+export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites fv WHERE fv.product_id=s.product_id AND fv.share_id=s.share_id AND ${liveActorSql('fv')}) AS fav_count,
       (SELECT count(*)::int FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS comment_count,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND kind='heart') AS heart_count,
+      (SELECT count(*)::int FROM lovetree_community_reactions rx WHERE rx.product_id=s.product_id AND rx.share_id=s.share_id AND rx.target_kind='tree' AND rx.kind='heart' AND ${liveActorSql('rx')}) AS heart_count,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2::text) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree' AND kind='heart') AS hearted,
       (SELECT COALESCE(jsonb_object_agg(kind,kind_count),'{}'::jsonb) FROM (
-        SELECT kind, count(*)::int AS kind_count FROM lovetree_community_reactions
-        WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' GROUP BY kind
+        SELECT rk.kind, count(*)::int AS kind_count FROM lovetree_community_reactions rk
+        WHERE rk.product_id=s.product_id AND rk.share_id=s.share_id AND rk.target_kind='tree' AND ${liveActorSql('rk')} GROUP BY rk.kind
       ) t) AS reactions_json,
       (SELECT COALESCE(array_agg(kind ORDER BY kind),'{}') FROM lovetree_community_reactions
         WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree') AS mine_kinds`;
@@ -91,7 +97,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      )
      SELECT s.*${weekSelect},
       (SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS last_activity_at,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree') AS reacts_count,
+      (SELECT count(*)::int FROM lovetree_community_reactions rc WHERE rc.product_id=s.product_id AND rc.share_id=s.share_id AND rc.target_kind='tree' AND ${liveActorSql('rc')}) AS reacts_count,
       -- 담긴 횟수(#1323): 목록 질의 한 번에 내려 보낸다 — 트리마다 따로 묻지 않는다.
       (SELECT c.save_count FROM lovetree_tree_save_counts c
         WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)) AS save_count,
@@ -205,8 +211,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const aiOk=on=>on?` AND (__ar.role IS DISTINCT FROM 'ai_customer')`:'';
    const {rows}=await pool.query(
     `SELECT
-      (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2${aiOk(hide.favorites)}) AS favorites,
-      (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart'${aiOk(hide.reactions)}) AS hearts,
+      (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2 AND ${liveActorSql('f')}${aiOk(hide.favorites)}) AS favorites,
+      (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart' AND ${liveActorSql('r')}${aiOk(hide.reactions)}) AS hearts,
       (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}) AS comments,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND target_kind='tree' AND kind='heart') AS hearted`,
@@ -214,7 +220,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    const row=rows[0]||{};
    const counts=await pool.query(
-    `SELECT r.kind,count(*)::int AS n FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'${aiOk(hide.reactions)} GROUP BY r.kind`,
+    `SELECT r.kind,count(*)::int AS n FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND ${liveActorSql('r')}${aiOk(hide.reactions)} GROUP BY r.kind`,
     [productId,shareId]
    );
    const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
@@ -405,6 +411,23 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(admin&&reason)await client.query(`UPDATE lovetree_community_moderation_audit SET reason=$4
       WHERE id=(SELECT max(id) FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='comment' AND target_id=$2 AND action='hide_comment' AND actor_subject_id=$3)`,
       [productId,commentId,subjectId,reason]);
+    // #2441: 작성자·주인이 지운 댓글의 번역은 같은 처리(같은 트랜잭션)에서 바로 지운다. 운영 숨김(admin)은 지우지 않는다 —
+    // 숨김은 읽을 때 현재 상태를 다시 확인하고 30일 뒤 정리한다. 번역 표가 아직 없는 배포 구간(42P01)에서도 댓글 삭제는 그대로 되게 SAVEPOINT 로 감싼다.
+    if(!admin){
+     const purgeTranslations=async()=>{
+      await client.query(`DELETE FROM lovetree_text_translations WHERE product_id=$1 AND source_kind='comment' AND source_id=$2`,[productId,commentId]);
+      await client.query(`DELETE FROM lovetree_text_language_detections WHERE product_id=$1 AND source_kind='comment' AND source_id=$2`,[productId,commentId]);
+     };
+     if(projection){
+      // 투영이 있으면 orderedWrite 가 BEGIN…COMMIT 한 트랜잭션을 준다 — SAVEPOINT 로 감싸 표가 없을 때도 이 트랜잭션이 깨지지 않게 한다.
+      await client.query('SAVEPOINT lt_translation_purge');
+      try{await purgeTranslations();await client.query('RELEASE SAVEPOINT lt_translation_purge');}
+      catch(error){await client.query('ROLLBACK TO SAVEPOINT lt_translation_purge');if(error?.code!=='42P01')throw error;}
+     }else{
+      // 투영이 없으면(시험·단독 저장소) 트랜잭션 없이 pool 로 돈다 — 표가 없으면 건너뛴다.
+      try{await purgeTranslations();}catch(error){if(error?.code!=='42P01')throw error;}
+     }
+    }
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
    });
@@ -775,6 +798,76 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      [productId,subjectId,action,actorSubjectId,reason||null]);
     await client.query('COMMIT');
     return sanctionRow(rows[0]);
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2351 3단계 보완: 지금 살아 있는 제재 목록 — 회원마다 가장 최근 행이 경고·해제가 아니고 기간 안인 것만(판정과 같은 규칙).
+  async listActiveSanctions({productId,at=null,limit=200}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT * FROM (
+        SELECT DISTINCT ON (subject_id) * FROM lovetree_community_member_sanctions
+         WHERE product_id=$1 ORDER BY subject_id,id DESC
+      ) latest
+      WHERE kind NOT IN ('lift','warn') AND (ends_at IS NULL OR ends_at>COALESCE($2::timestamptz,now()))
+      ORDER BY created_at DESC,id DESC LIMIT $3`,
+     [productId,at,limit]);
+    return rows.map(sanctionRow);
+   }catch(error){if(missingTable(error))return [];throw error;}
+  },
+  async appealForSanction({productId,sanctionId}){
+   try{
+    const {rows}=await pool.query(`SELECT * FROM lovetree_community_sanction_appeals WHERE product_id=$1 AND sanction_id=$2`,[productId,sanctionId]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))return null;throw error;}
+  },
+  // 한 제재에 한 번 — 같은 제재에 두 번째 글은 null(유일 조건이 막는다).
+  async createAppeal({productId,subjectId,sanctionId,body,at=null}){
+   try{
+    const {rows}=await pool.query(
+     `INSERT INTO lovetree_community_sanction_appeals(product_id,subject_id,sanction_id,body,created_at)
+      VALUES($1,$2,$3,$4,COALESCE($5::timestamptz,now()))
+      ON CONFLICT (product_id,sanction_id) DO NOTHING RETURNING *`,
+     [productId,subjectId,sanctionId,body,at]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))throw new ApiError(503,'moderation_unavailable','이의 신청을 받을 수 없어요.');throw error;}
+  },
+  async getAppeal({productId,appealId}){
+   try{
+    const {rows}=await pool.query(`SELECT * FROM lovetree_community_sanction_appeals WHERE product_id=$1 AND id=$2`,[productId,appealId]);
+    return rows[0]?appealRow(rows[0]):null;
+   }catch(error){if(missingTable(error))return null;throw error;}
+  },
+  // 목록 — 기다리는 것 먼저, 그다음 최신 순. subjectId를 주면 그 회원 것만(내 소식의 결과 줄).
+  async listAppeals({productId,subjectId=null,limit=200}){
+   try{
+    const {rows}=await pool.query(
+     `SELECT a.*,s.kind AS sanction_kind FROM lovetree_community_sanction_appeals a
+       LEFT JOIN lovetree_community_member_sanctions s ON s.product_id=a.product_id AND s.id=a.sanction_id
+      WHERE a.product_id=$1 AND ($2::text IS NULL OR a.subject_id=$2)
+      ORDER BY (a.status='open') DESC,a.created_at DESC,a.id DESC LIMIT $3`,
+     [productId,subjectId,limit]);
+    return rows.map(appealRow);
+   }catch(error){if(missingTable(error))return [];throw error;}
+  },
+  // 결정은 한 번 — 기다리는 행만 바꾸고, 같은 거래로 처리 기록(누가·언제·왜)을 남긴다.
+  async decideAppeal({productId,appealId,status,reason=null,actorSubjectId,at=null}){
+   const action=status==='accepted'?'appeal_accepted':status==='rejected'?'appeal_rejected':null;
+   if(!action)return null;
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_sanction_appeals
+         SET status=$3,decision_reason=$4,decided_by=$5,decided_at=COALESCE($6::timestamptz,now())
+       WHERE product_id=$1 AND id=$2 AND status='open' RETURNING *`,
+     [productId,appealId,status,reason||null,actorSubjectId,at]);
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,'member',$2,$3,$4,$5)`,
+     [productId,rows[0].subject_id,action,actorSubjectId,reason||null]);
+    await client.query('COMMIT');
+    return appealRow(rows[0]);
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   }
  };
