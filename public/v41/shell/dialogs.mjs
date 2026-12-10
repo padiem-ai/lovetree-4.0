@@ -253,6 +253,9 @@ export function createDialogs(deps) {
     lastEscapeAt = Date.now();
   }
   document.addEventListener('keydown', rememberEscape, true);
+  // 트리 고르기 목록이 닫히면 그 누름은 목록이 이미 쓴 것이다 — 기억을 지워 뒤의 열기를 취소하지 않게 한다.
+  const treePopover = document.getElementById('tree-popover');
+  if (treePopover) new MutationObserver(() => { if (treePopover.hidden) lastEscapeAt = 0; }).observe(treePopover, { attributes: true, attributeFilter: ['hidden'] });
   const escapeBoundDocs = new WeakSet();
   function bindEscapeFrame(frame) {
     try {
@@ -440,8 +443,14 @@ export function createDialogs(deps) {
     // #380 4 2차: × 버튼도 바깥 클릭·Esc와 같은 규칙을 쓴다(막을 상태면 막고, 더러우면 한 번 묻고, 닫으면 초점 복귀).
     // #845 2단계: 뒤로가기도 같은 판정(requestPanelClose)을 탄다 — 세 길이(×·Esc·뒤로가기)가 하나로 간다.
     requestClose: id => requestPanelClose(id),
-    // 방금 Escape를 눌렀는지 — 여는 신호가 닿기 직전의 누름을 취소하는 데 쓴다.
-    escapePressedRecently: (ms = 1000) => Date.now() - lastEscapeAt < ms,
+    // 열기 시작 뒤에 Escape를 눌렀는지를 묻는다 — 기다리는 동안의 누름만 그 열기를 취소한다.
+    // 시작 전에 끝난 누름(다른 것을 닫은 Escape)은 뒤의 일부러 여는 조작을 막지 않는다.
+    // 취소하면 기억을 지운다.
+    escapePressedRecently: (since = 0) => {
+      const hit = lastEscapeAt > since;
+      if (hit) lastEscapeAt = 0;
+      return hit;
+    },
     // #978: 자기 저장 중인 창을 잠깐 붙잡는다(닫힘·물음 없음) — 저장 끝나면 holdPanel(id, false).
     holdPanel,
     // #933: 화면을 옮길 때(서재·책·보드·지도·첫 여정) 열려 있던 창을 닫는다 — 창이 화면 위에 남지 않게.
