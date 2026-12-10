@@ -29,7 +29,7 @@ test('화면 줄: 보드는 머리 띠·기억 보드 제목을 걷어내고 빈
   const html = read('public/v41/views/track58-pinboard.html');
   assert.ok(!html.includes('boardTitle'), '기억 보드 제목·설명은 없어야 한다');
   assert.ok(html.includes('id="boardEmptyGuide"'), '빈 보드 안내 한 줄이 있다');
-  assert.ok(html.includes('▶ 이어 보기'), '보드 줄 오른쪽에 이어 보기가 있다');
+  assert.ok(html.includes('▶ 처음부터 이어 보기'), '보드 줄 오른쪽에 처음부터 이어 보기가 있다');
   assert.ok(!html.includes('▶ 시네마 보기'), '띠 너머 시네마 보기 이름은 없어야 한다');
 });
 
@@ -168,7 +168,8 @@ test('화면 줄 E2E: 방문자 책·보드·지도는 공통 줄을 쓰고 쓰�
             displayLabels: [...row.querySelectorAll('#book-display-inline button')].map((button) => button.textContent.trim()),
             titleCount: [...document.querySelectorAll('.lt-toolbar-tree-name')].filter((title) => visible(title) && title.textContent.trim() === '리센느').length,
             writeCount: writes.length,
-            playCount: [...document.querySelectorAll('button')].filter((button) => visible(button) && /이어\s*보기/.test(button.textContent)).length,
+            // #2165: 상세 판의 '여기부터 이어 보기'까지 세면 둘이라, 줄 위쪽 단추만 센다(상세 단추는 별도 입구).
+            playCount: [...document.querySelectorAll('button')].filter((button) => visible(button) && /이어\s*보기/.test(button.textContent) && !button.closest('#detail')).length,
             overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
             buttonHeights: [...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().height)))].sort((a, b) => a - b),
             buttonDetails: buttons.map((button) => ({ text: button.textContent.trim(), id: button.id, className: button.className, height: Math.round(button.getBoundingClientRect().height) })),

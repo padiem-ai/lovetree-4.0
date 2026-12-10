@@ -78,7 +78,7 @@ export default {
   'board.branchOpened': 'Another path opened here too.',
   'board.pause': 'Pause',
   'board.resume': 'Continue',
-  'board.enteredFromCinema': 'Entered the memory board from this Cinema scene.',
+  'board.enteredFromCinema': 'Entered the memory board from this scene.',
   // Tree (xmas-tree.mjs)
   'tree.firstMoment': 'First moment',
   'tree.untitled': 'Untitled',
@@ -122,6 +122,17 @@ export default {
   'board.watchVideoLarge': 'Watch video large',
   // #2509: map 'path' view guide line.
   'map.heroNetwork': 'Groups are linked by one line each. Tap a moment to see its whole path.',
+  // #2165: wide-screen summary panel title — own tree vs visiting someone else's tree.
+  'map.widePanelMine': 'My tree at a glance',
+  'map.widePanelOther': 'This tree at a glance',
+  // #2165 play button names (shared by map and board).
+  'map.playFromStart': 'Play from start',
+  'map.playFromHere': 'Play from here',
+  'map.playFromStartAria': 'Play from start — plays the path from the first moment',
+  'map.playFromHereAria': 'Play from here — plays the path from this moment',
+  // Moment detail note label — own tree vs visiting someone else's tree.
+  'detail.momentNoteMine': 'My note',
+  'detail.momentNoteOther': 'Note left',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
