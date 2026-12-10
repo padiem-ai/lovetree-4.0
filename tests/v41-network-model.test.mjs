@@ -12,7 +12,7 @@ const SCREEN = networkSource();
 const HTML = fs.readFileSync(new URL('../public/v41/views/track56-network.html', import.meta.url), 'utf8');
 
 test('0. 계산 한 벌은 화면이 실제로 부르는 함수만 노출하고, 모델을 먼저 부른다', () => {
-  assert.deepEqual(Object.keys(M).sort(), ['bezierGeometry', 'bezierPoint', 'branchPoint', 'clusterSpan', 'concentricLayout', 'emotionGroups', 'fitBox', 'gridFor', 'groupSizeFor', 'labelTitle', 'monthGroups', 'networkLayout', 'originPath', 'pathEmphasis', 'pickGroups', 'placeLabels', 'relationText', 'routeEdges', 'shortTitle', 'tagGroups', 'tagLayout', 'timeLayout', 'timeOrder', 'treeLevels']);
+  assert.deepEqual(Object.keys(M).sort(), ['bezierGeometry', 'bezierPoint', 'branchPoint', 'clusterSpan', 'concentricLayout', 'emotionGroups', 'fitBox', 'flightOrder', 'gridFor', 'groupSizeFor', 'labelTitle', 'monthGroups', 'networkLayout', 'originPath', 'pathEmphasis', 'pickGroups', 'placeLabels', 'relationText', 'routeEdges', 'shortTitle', 'tagGroups', 'tagLayout', 'timeLayout', 'timeOrder', 'treeLevels']);
   assert.ok(HTML.indexOf('network-model.js') < HTML.indexOf('network.js'), '모델을 화면보다 먼저 부른다');
 });
 
@@ -642,4 +642,54 @@ test('#2509 이어진 길 안내 줄 문구는 ko·en 사전 키로 있고, 첫 
   assert.equal(ko['map.heroNetwork'], sentence);
   assert.ok(typeof en['map.heroNetwork'] === 'string' && en['map.heroNetwork'].length > 10 && en['map.heroNetwork'] !== sentence, 'en 짝');
   assert.ok(HTML.includes(sentence + '</p'), '사전이 붙기 전 첫 그림도 같은 문장');
+});
+
+// #2240 날아가며 보기 순서: 이어짐 순서(부모 연결 숲, 첫 순간 갈래부터 깊이 우선, 갈림길은 날짜가 빠른 자식부터).
+test('#2240 flightOrder: 갈림길에서는 날짜가 빠른 자식 갈래를 끝까지 본 뒤 다음 갈래로 넘어간다', () => {
+  // 배열 순서(m2가 먼저)와 날짜 순서(m3이 먼저)가 다르다 — 날짜가 이긴다. m4↔m5 관련 연결은 순서를 바꾸지 못한다.
+  const moments = [
+    { id: 'm1', first: true, date: '2026-01-01' }, { id: 'm2', date: '2026-01-09' }, { id: 'm3', date: '2026-01-03' },
+    { id: 'm4', date: '2026-01-10' }, { id: 'm5', date: '2026-01-04' }, { id: 'm6', date: '2026-01-05' }
+  ];
+  const edges = [
+    { kind: 'parent', from: 'm1', to: 'm2' }, { kind: 'parent', from: 'm1', to: 'm3' }, { kind: 'parent', from: 'm2', to: 'm4' },
+    { kind: 'parent', from: 'm3', to: 'm5' }, { kind: 'parent', from: 'm3', to: 'm6' }, { kind: 'related', from: 'm4', to: 'm5' }
+  ];
+  assert.deepEqual(M.flightOrder(moments, edges), ['m1', 'm3', 'm5', 'm6', 'm2', 'm4']);
+  assert.deepEqual(M.flightOrder(moments, [...edges].reverse()), ['m1', 'm3', 'm5', 'm6', 'm2', 'm4'], '연결을 적은 순서와 무관');
+  assert.deepEqual(M.flightOrder(moments, edges), M.flightOrder(moments, edges), '같은 데이터면 같은 순서');
+});
+
+test('#2240 flightOrder: 모든 순간이 한 번씩, 첫 순간부터 — 연결 없는 순간·이어지지 않는 갈래·빈 지도도 안전하다', () => {
+  const moments = [
+    { id: 'a', first: true, date: '2026-02-01' }, { id: 'b', date: '2026-02-02' }, { id: 'lone2', date: '2026-02-04' },
+    { id: 'lone1', date: '2026-02-03' }, { id: 'x', date: '2026-01-01' }, { id: 'y', date: '2026-01-02' }
+  ];
+  const edges = [{ kind: 'parent', from: 'a', to: 'b' }, { kind: 'parent', from: 'x', to: 'y' }, { kind: 'parent', from: 'a', to: 'a' }, { kind: 'parent', from: 'ghost', to: 'b' }];
+  const order = M.flightOrder(moments, edges);
+  assert.deepEqual(order, ['a', 'b', 'x', 'y', 'lone1', 'lone2'], '첫 순간 갈래 → 닿지 않는 갈래 → 연결 없는 순간(날짜 순)');
+  assert.equal(new Set(order).size, moments.length);
+  assert.deepEqual(M.flightOrder([], []), []);
+  const apart = [{ id: 'p', first: true, date: '2026-03-03' }, { id: 'q', date: '2026-03-01' }, { id: 'r', date: '2026-03-02' }];
+  assert.deepEqual(M.flightOrder(apart, []), ['q', 'r', 'p'], '이어진 길이 없으면 날짜 순서(#2296)');
+  assert.deepEqual(M.flightOrder([{ id: 'only', first: true }], undefined), ['only']);
+  // 부모가 둘로 적힌 이상 데이터와 고리: 빠짐없이 한 번씩.
+  const loop = [{ id: 'p', first: true }, { id: 'q' }, { id: 'r' }];
+  const odd = M.flightOrder(loop, [{ kind: 'parent', from: 'p', to: 'q' }, { kind: 'parent', from: 'r', to: 'q' }, { kind: 'parent', from: 'q', to: 'r' }]);
+  assert.deepEqual([...odd].sort(), ['p', 'q', 'r']);
+});
+
+test('#2240 flightOrder: 깊은 사슬 2만 개도 넘치지 않고, 60개는 한 번에 100ms 안에 센다', () => {
+  const chain = Array.from({ length: 20000 }, (_, i) => ({ id: 'c' + i, first: i === 0, date: '2026-01-01' }));
+  const links = chain.slice(1).map((m, i) => ({ kind: 'parent', from: 'c' + i, to: m.id }));
+  const long = M.flightOrder(chain, links);
+  assert.equal(long.length, 20000);
+  assert.equal(long[19999], 'c19999');
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ id: 'n' + i, first: i === 0, date: '2026-03-' + String(1 + (i % 28)).padStart(2, '0') }));
+  const tree = sixty.slice(1).map((m, i) => ({ kind: 'parent', from: 'n' + Math.floor(i / 2), to: m.id }));
+  const t0 = performance.now();
+  const order = M.flightOrder(sixty, tree);
+  assert.ok(performance.now() - t0 < 100, '60순간 순서 계산 100ms 안');
+  assert.equal(new Set(order).size, 60);
+  assert.equal(order[0], 'n0');
 });

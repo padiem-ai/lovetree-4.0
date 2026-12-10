@@ -1,7 +1,10 @@
+// #2240 날아가며 보기의 시간 값은 여기 한 곳에서만 정한다(대표가 고르는 값).
+// moveMs: 한 순간에서 다음 순간까지(끝내고 맞춤으로 돌아올 때도 같다). dwellMs: 도착한 순간에 머문 뒤 저절로 넘어가기까지.
+const LT56_FLIGHT_TIMING = Object.freeze({ moveMs: 820, dwellMs: 5000 });
+
 // 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
-function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer }) {
-  const dwellMs = 5000;
-  const moveMs = 820;
+function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText }) {
+  const { dwellMs, moveMs } = LT56_FLIGHT_TIMING;
   const zoom = 2.4;
   const maxZoom = 6;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -16,32 +19,9 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   const lerp = (from, to, t) => from + (to - from) * t;
   let timer = 0;
 
+  // 첫 순간(뿌리)에서 시작해 이어짐 순서(#2513)로 간다. 갈림길에서는 한 가지의 끝까지 본 뒤 다음 가지로 넘어간다.
   function orderedMoments() {
-    const dated = LT56Model.timeOrder(LTDEMO.moments);
-    const links = new Map(dated.map(id => [id, []]));
-    for (const edge of edges) {
-      if (!links.has(edge.a) || !links.has(edge.b) || edge.a === edge.b) continue;
-      if (edge.kind === 'parent') links.get(edge.a).push(edge.b);
-      if (edge.kind === 'related') {
-        links.get(edge.a).push(edge.b);
-        links.get(edge.b).push(edge.a);
-      }
-    }
-    const { firstId } = LT56Model.treeLevels(LTDEMO.moments, LTDEMO.edges);
-    const starts = [firstId, ...dated].filter(id => links.get(id)?.length);
-    const seen = new Set();
-    // 갈림길에서는 한 가지의 끝까지 본 뒤 아직 보지 않은 가지로 넘어간다.
-    for (const id of [...starts, ...dated]) {
-      const pending = [id];
-      while (pending.length) {
-        const current = pending.pop();
-        if (seen.has(current)) continue;
-        seen.add(current);
-        const children = links.get(current);
-        for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
-      }
-    }
-    return [...seen];
+    return LT56Model.flightOrder(LTDEMO.moments, LTDEMO.edges);
   }
 
   function measure(flight) {
@@ -66,6 +46,12 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   function paintScene(node, index, count) {
     const { clean, raw } = autoTitleOf(node);
     $('mapFlyTitle').textContent = clean;
+    const date = $('mapFlyDate');
+    const dateLabel = node.date ? dateText(node.date) : '';
+    date.textContent = dateLabel;
+    date.hidden = !dateLabel;
+    if (node.date) date.setAttribute('datetime', node.date);
+    else date.removeAttribute('datetime');
     $('mapFlyStep').textContent = (index + 1) + ' / ' + count;
     const note = $('mapFlyNote');
     note.textContent = node.note;
@@ -309,12 +295,25 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     setPaused(true);
     openViewer({ moment: state.flight.arrived, autoplay: false });
   };
+  // 스페이스: 멈춤·계속. 단추에 초점이 있어도 그 단추가 눌리지 않게 keyup까지 막는다.
+  const isSpace = event => event.key === ' ' || event.code === 'Space';
+  const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  let spaceHeld = false;
   addEventListener('keydown', event => {
     if (!state.flight || event.defaultPrevented || $('ltViewer').classList.contains('open')) return;
     if (event.key === 'Escape') end();
     else if (event.key === 'ArrowLeft') step(-1);
     else if (event.key === 'ArrowRight') step(1);
-    else return;
+    else if (isSpace(event) && !event.ctrlKey && !event.metaKey && !event.altKey && !typing(event.target)) {
+      spaceHeld = true;
+      if (!event.repeat) setPaused(!state.flight.paused);
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  addEventListener('keyup', event => {
+    if (!spaceHeld || !isSpace(event)) return;
+    spaceHeld = false;
     event.preventDefault();
     event.stopPropagation();
   }, true);
@@ -329,6 +328,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     cancel: close,
     resize,
     tick,
+    timing: LT56_FLIGHT_TIMING,
     animating: () => !!state.flight?.leg && !state.flight.leg.hold,
     sync: () => { launch.disabled = !LTDEMO.moments.length; }
   };
