@@ -88,6 +88,7 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <p id="scout-duplicate" class="scout-duplicate" role="status" hidden></p>
 <p id="scout-ai-notice" class="scout-ai-notice" role="status" hidden></p>
 <div id="scout-ai-waiting" class="scout-ai-waiting" hidden><span class="scout-ai-waiting-text">AI가 초안을 만들고 있어요… 보통 10~30초 걸려요</span><span id="scout-ai-elapsed" class="scout-ai-elapsed">0초</span><button type="button" id="scout-ai-cancel">취소</button></div>
+<div id="assist-box" class="scout-wide" hidden><button type="button" id="assist-open">AI 도우미에게 묻기</button><div id="assist-chat" hidden><div id="assist-messages" aria-live="polite"></div><p id="assist-waiting" hidden><span>답을 쓰고 있어요…</span><button type="button" id="assist-cancel">취소</button></p><p id="assist-notice" role="status" hidden></p><label class="assist-question">묻고 싶은 말<textarea id="assist-input" rows="2" maxlength="2000" placeholder="예: 이 영상은 어느 트리에 담는 게 좋을까요?"></textarea></label><div class="assist-actions"><button type="button" id="assist-send">묻기</button><button type="button" id="assist-apply" hidden>이대로 칸에 넣기</button></div></div></div>
 <form id="scout-form" novalidate>
 <div class="scout-scroll">
 <div class="scout-fields">
@@ -102,7 +103,6 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <label id="scout-connection-mode-row" hidden>연결 방식<select id="scout-connection-mode"><option value="next">이 순간 다음에 이어 붙이기</option><option value="related">관련 연결로 붙이기</option></select></label>
 <div id="scout-first-line" class="scout-wide" hidden aria-live="polite"></div>
 <label class="scout-wide">마음 한마디 · 선택<textarea id="scout-note" rows="2" maxlength="500" placeholder="나중에 기억하고 싶은 마음을 적어 주세요"></textarea></label>
-<div id="assist-box" class="scout-wide" hidden><button type="button" id="assist-open">AI에게 묻기</button><div id="assist-chat" hidden><div id="assist-messages" aria-live="polite"></div><p id="assist-waiting" hidden><span>답을 쓰고 있어요…</span><button type="button" id="assist-cancel">취소</button></p><p id="assist-notice" role="status" hidden></p><label class="assist-question">묻고 싶은 말<textarea id="assist-input" rows="2" maxlength="2000" placeholder="예: 이 영상은 어느 트리에 담는 게 좋을까요?"></textarea></label><div class="assist-actions"><button type="button" id="assist-send">묻기</button><button type="button" id="assist-apply" hidden>이대로 칸에 넣기</button></div></div></div>
 </div></div>
 <footer class="scout-actions"><p id="scout-error" role="alert" aria-live="assertive"></p><div class="scout-actions-buttons"><button id="scout-cancel" type="button">취소</button><button id="scout-save" class="primary" type="submit">확인하고 저장</button></div></footer>
 </form></div></dialog>
@@ -170,6 +170,7 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261205
 <div class="settings-item"><div class="settings-row" role="group" aria-labelledby="settings-write-tab-label"><span class="settings-label" id="settings-write-tab-label">먼저 보일 탭</span><div class="settings-choice"><button type="button" role="radio" aria-checked="true" data-write-tab="easy">쉬운 추가 먼저</button><button type="button" role="radio" aria-checked="false" data-write-tab="detailed">자세한 추가 먼저</button></div></div><p class="panel-note">순간 추가 창을 열 때 먼저 보이는 탭입니다.</p></div></section>
 </details><section id="account-settings-share" class="settings-group" aria-labelledby="settings-share-title"><h3 id="settings-share-title" tabindex="-1">공유</h3>
 <div class="settings-item"><div class="settings-row" role="group" aria-labelledby="settings-share-view-label"><span class="settings-label" id="settings-share-view-label">처음 열 보기</span><div class="settings-choice"><button type="button" role="radio" aria-checked="true" data-share-view="book">책</button><button type="button" role="radio" aria-checked="false" data-share-view="board">보드</button><button type="button" role="radio" aria-checked="false" data-share-view="network">지도</button></div></div><p class="panel-note">공유 창을 열 때 이 값으로 시작합니다. 링크를 만든 뒤에도 공유마다 바꿀 수 있어요.</p></div>
+<div class="settings-item"><div class="settings-row" role="group" aria-labelledby="settings-country-label"><span class="settings-label" id="settings-country-label"></span><div class="settings-choice" id="set-country-choice"></div></div><p class="panel-note" id="settings-country-desc"></p></div>
 <p class="panel-note">트리마다 공개/나만 보기를 고릅니다.</p><div id="settings-tree-visibility-list" class="settings-tree-visibility-list"></div>
 <p class="panel-note">공개돼도 내 이름·아이디·이메일은 다른 사람에게 보이지 않아요. 보이는 것은 트리 제목과 순간뿐이에요.</p>
 </section>

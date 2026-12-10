@@ -26,6 +26,12 @@ function cleanText(value, max) {
   return text ? text.slice(0, max) : '';
 }
 
+// #2380: 유튜브로 채널을 채우지 못한 사유는 짧은 코드만 남긴다(키·본문은 싣지 않는다).
+function assistYoutubeReason(error) {
+  const raw = String(error?.details?.reason ?? error?.code ?? error?.name ?? '');
+  return /^[a-z0-9_-]{1,32}$/.test(raw) ? raw : 'unknown';
+}
+
 // 시작·끝 칸("1:30" 같은 표기)과 초(숫자)를 모두 초 단위 숫자로 바꾼다. 못 읽으면 null이다.
 export function assistSegmentSeconds(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.floor(value);
@@ -111,15 +117,27 @@ function assistVideoUrl(value) {
   return url.length >= 1 && url.length <= 2048 && /^https?:\/\/\S+$/.test(url) ? url : '';
 }
 
-/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문(맨 위 4칸)을 만든다. */
-export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '' } = {}) {
+const ASSIST_LOCALES = new Set(['ko', 'en', 'ja', 'th']);
+
+/** 브라우저 locale은 ko·en·ja·th만 본다. en-US처럼 지역이 붙으면 앞부분(en)만 쓰고, 형식이 아닌 값은 보내지 않는다. */
+function assistLocale(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (!/^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$/.test(text)) return '';
+  const primary = text.split(/[-_]/)[0].toLowerCase();
+  return ASSIST_LOCALES.has(primary) ? primary : '';
+}
+
+/** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문을 만든다. locale은 스위치가 켜졌을 때만 맨 위에 넣는다. */
+export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false } = {}) {
   const video = body?.video && typeof body.video === 'object' ? body.video : {};
   const draft = body?.draft && typeof body.draft === 'object' ? body.draft : {};
   const start = assistSegmentSeconds(video.startSeconds ?? video.start_seconds ?? video.start ?? draft.start) ?? 0;
   const parsedEnd = assistSegmentSeconds(video.endSeconds ?? video.end_seconds ?? video.end ?? draft.end) ?? 0;
   const end = Math.max(start, parsedEnd);
   const treeIdRaw = typeof draft.tree_id === 'string' ? draft.tree_id.trim() : (typeof draft.treeId === 'string' ? draft.treeId.trim() : '');
-  return {
+  const locale = localeEnabled ? assistLocale(body?.locale) : '';
+  const payload = {
     mode: 'capture',
     user_hash: assistUserHash(subjectId, userHashSecret),
     messages: assistMessages(body?.messages),
@@ -141,6 +159,8 @@ export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashS
       trees: assistTreeSummaries(trees)
     }
   };
+  if (locale) payload.locale = locale;
+  return payload;
 }
 
 // 업스트림 본문 스트림을 그대로 감싼다. 기한이 지나면 업스트림을 끊고 우리 스트림도 조용히 닫는다.
@@ -192,7 +212,8 @@ export function createAiAssistHandler({
   fetchImpl = (...args) => fetch(...args),
   loadTrees = null,
   youtubeClient = null,
-  userHashSecret = ''
+  userHashSecret = '',
+  localeEnabled = false
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
@@ -221,17 +242,22 @@ export function createAiAssistHandler({
       // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
       const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
       let channel = cleanText(videoIn.channel, 200);
+      let channelReason = channel ? '' : 'no_client';
       if (!channel && youtubeClient && typeof youtubeClient.videos === 'function') {
         try {
           const metas = await youtubeClient.videos([String(videoIn.id ?? '')]);
           channel = cleanText(metas?.[0]?.channelTitle, 200);
-        } catch { /* 채우지 못해도 아래에서 끝낸다 */ }
+          if (!channel) channelReason = 'empty';
+        } catch (error) { channelReason = assistYoutubeReason(error); /* 채우지 못해도 아래에서 끝낸다 */ }
       }
       if (!channel) {
+        const missing = new Error(`assist channel missing youtube failure ${channelReason || 'unknown'}`);
+        missing.code = 'channel_missing';
+        logServerError(missing, 'lovetree-assist');
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret });
+      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled });
       const controller = new AbortController();
       const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
       timer.unref?.();

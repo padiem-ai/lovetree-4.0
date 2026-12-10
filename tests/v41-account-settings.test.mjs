@@ -493,7 +493,7 @@ test('#1858 설정: 짧은 설명은 넓은 화면(1920·2560)에서 같은 줄 
               }
             }
           }
-          assert.equal(noted, 6, '짧은 설명이 있는 줄 여섯 개(움직임·카드 고르기·관계 지도·고급 기능·먼저 보일 탭·처음 열 보기)');
+          assert.equal(noted, 7, '짧은 설명이 있는 줄 일곱 개(움직임·카드 고르기·관계 지도·고급 기능·먼저 보일 탭·처음 열 보기·내 나라)');
         } finally {
           await ctx.close();
           server.closeAllConnections?.();

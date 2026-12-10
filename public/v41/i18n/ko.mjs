@@ -13,6 +13,13 @@ export default {
   'admin.usage.youtubeEighty': '상한의 80%를 넘었어요',
   'admin.usage.youtubeBlocked': '오늘 한도를 다 썼어요',
   'admin.usage.unavailable': '사용량을 불러오지 못했어요',
+  'admin.usage.notTracked': '아직 세지 않아요',
+  'admin.usage.members': '전체 회원',
+  'admin.usage.membersToday': '오늘 가입 {today}',
+  'admin.usage.aiAutoModeration': 'AI 자동 검토 오늘',
+  'admin.usage.aiAssist': '도우미 오늘',
+  'admin.usage.aiLimit': '상한 {limit}',
+  'admin.usage.searches': '검색 오늘',
   // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',
@@ -25,8 +32,15 @@ export default {
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
   // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
+  // 패널(video-dup.mjs)
+  'panel.videoDupView': '그 순간 보기',
+  'panel.videoDupSkip': '건너뛰기',
+  'panel.videoDupContinue': '그래도 넣기',
   // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
+  // 책 유튜브 안내(book-youtube-availability.mjs)
+  'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
+  'book.watchOnYoutube': 'YouTube에서 보기',
   // 셸(navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
   // 보드 안내(board-layout.js·board-plus.js)
@@ -76,8 +90,28 @@ export default {
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',
 
+  // #2440 둘러보기 지역·나라 고르기
+  'discover.world': '전 세계',
+  'discover.myCountry': '내 나라',
+  'discover.pickCountry': '설정에서 나라를 골라 주세요. 내 나라로 둘러보려면 나라가 필요해요.',
+  'discover.openSettings': '설정 열기',
+  'settings.country': '내 나라',
+  'settings.countryDesc': '내 나라 둘러보기에만 쓰여요. 공개 화면에는 보이지 않아요.',
+  'country.none': '선택 안 함',
+  'country.kr': '대한민국',
+  'country.us': '미국',
+  'country.jp': '일본',
+  'country.th': '태국',
+  'country.ph': '필리핀',
+  'country.id': '인도네시아',
+  'country.vn': '베트남',
+  'country.tw': '대만',
+  'settings.countrySaved': '나라를 저장했어요. 내 나라 둘러보기에 반영돼요.',
+  'settings.countryFailed': '나라를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+
   // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
+  'scout.assistOpen': 'AI 도우미에게 묻기',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
   'playlist.unavailable': '지금은 불러올 수 없어요.',

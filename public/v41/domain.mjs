@@ -222,6 +222,10 @@ export function normalizeDateStyle(value) {
 export function normalizeStartPlace(value) {
   return START_PLACES.includes(value) ? value : DEFAULT_START_PLACE;
 }
+// #2440: 회원 나라(ISO 3166-1 alpha-2 소문자 두 자리). 미설정은 빈 값으로 둔다(기본값 만들지 않음).
+export function normalizeCountry(value) {
+  return typeof value === 'string' && /^[a-z]{2}$/.test(value) ? value : '';
+}
 export function normalizeShareView(value) {
   return SHARE_VIEWS.includes(value) ? value : DEFAULT_SHARE_VIEW;
 }
@@ -313,6 +317,8 @@ export function normalizePrefs(value) {
   // #1696: 아직 저장하지 않은 두 키는 기기 캐시 이전 전까지 기본값으로 만들지 않는다.
   if (Object.hasOwn(raw, 'homeCards')) known.homeCards = normalizeHomeCards(raw.homeCards);
   if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
+  // #2440: 나라는 설정에서 고르기 전까지 기본값을 만들지 않는다(미설정 = 없음).
+  if (Object.hasOwn(raw, 'country')) known.country = normalizeCountry(raw.country);
   return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {

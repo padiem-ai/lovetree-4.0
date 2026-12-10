@@ -1639,3 +1639,41 @@ test('#2344 표식 순간은 공개 순간 목록들에서 빠진다',async()=>{
  assert.equal(card.momentCount,3,'카드 개수는 보이는 순간 수(공개 3개, 껍질은 세로가 아니라 카드에 안 셈)');
  assert.equal(JSON.stringify(card).includes('숨긴 쇼츠'),false,'카드에 표식 순간 제목 없음');
 });
+
+// #2440: 둘러보기 지역 고르기 — 내 나라는 설정 국가와 같은 주인 공유만, 미설정이면 needsCountry, 응답에 나라 없음.
+test('#2440 region=mine은 내 나라 공유만 고르고 미설정이면 needsCountry를 돌려준다',async()=>{
+ const d=await setup();
+ const workspace=createWorkspaceService({repo:d.workspaceRepo,productId:PRODUCT});
+ // 보는 사람 bob은 나라를 kr로 설정했다.
+ await workspace.write(principal('bob'),{state:{version:1,trees:[],prefs:{country:'kr'}},expectedRevision:0,clientKey:'2440-bob-seed'});
+ // alice 공유는 kr, carol 공유는 us로 둔다.
+ await d.shareRepo.updateOwnerCountry({productId:PRODUCT,subjectId:'alice',countryCode:'kr'});
+ const aliceShare=await d.shareRepo.load({productId:PRODUCT,shareId:'s'.repeat(24)});
+ const carolTree={...sampleTree(),id:'carol-tree-2440',title:'다른 나라 트리'};
+ await workspace.write(principal('carol'),{state:{version:1,trees:[carolTree]},expectedRevision:0,clientKey:'2440-carol-seed'});
+ let carolShare=await d.shareRepo.create({productId:PRODUCT,shareId:'c'.repeat(24),subjectId:'carol',treeId:carolTree.id,entryMomentId:carolTree.moments[0].id,view:'book',momentCount:3,ownerCountryCode:'us'});
+ carolShare=await d.shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'carol',shareId:carolShare.shareId,discoverable:true});
+ d.communityRepo.seedShares([aliceShare,carolShare]);
+
+ const all=await d.service.discover({viewerSubjectId:'bob',region:'all'});
+ assert.equal(all.items.length,2,'전 세계는 나라 없이 전부 보인다');
+ assert.equal(all.needsCountry,undefined,'전 세계에는 needsCountry가 없다');
+
+ const mine=await d.service.discover({viewerSubjectId:'bob',region:'mine'});
+ assert.deepEqual(mine.items.map(item=>item.shareId),['s'.repeat(24)],'내 나라는 설정 국가(kr) 공유만 보인다');
+ const mineBody=JSON.stringify(mine);
+ assert.equal(mineBody.includes('ownerCountryCode'),false,'둘러보기 응답에 나라 칸 이름이 없다');
+ assert.equal(mineBody.includes('"country"'),false,'둘러보기 응답에 country 칸이 없다');
+
+ const unset=await d.service.discover({viewerSubjectId:'dave',region:'mine'});
+ assert.equal(unset.needsCountry,true,'나라 미설정이면 needsCountry다');
+ assert.deepEqual(unset.items,[],'미설정이면 빈 목록으로 안내를 띄운다');
+
+ const loggedOut=await d.service.discover({viewerSubjectId:null,region:'mine'});
+ assert.equal(loggedOut.needsCountry,true,'로그아웃이면 나라를 알 수 없어 needsCountry다');
+
+ // HTTP 경로로도 region이 전달된다.
+ const viaHttp=await call(d.handle,'GET','/api/community/shares',{account:'bob',query:'region=mine'});
+ assert.equal(viaHttp.status,200);
+ assert.deepEqual(viaHttp.body.items.map(item=>item.shareId),['s'.repeat(24)],'HTTP region=mine도 같은 필터다');
+});

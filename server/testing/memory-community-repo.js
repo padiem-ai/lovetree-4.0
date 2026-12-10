@@ -94,11 +94,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const self={};
  return {
   queryCount:0,
-  async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null,followOnly=false}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId,followOnly))out.push(copy(row));return out;},
-  async listDiscoverableSummaries({productId,viewerSubjectId,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
+  async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null,followOnly=false,countryCode=''}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId,followOnly))if(!countryCode||row.ownerCountryCode===countryCode)out.push(copy(row));return out;},
+  async listDiscoverableSummaries({productId,viewerSubjectId,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    this.queryCount+=1;
    const filtered=[];
-   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId,followOnly))filtered.push(row);
+   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId,followOnly))if(!countryCode||row.ownerCountryCode===countryCode)filtered.push(row);
    // #1323: 담긴 횟수는 목록 한 번에 묶어 내려 보낸다 — PostgreSQL 목록 질의와 같은 동작이다.
    const saveCountsForTrees=saveCounts?.getTreeSaveCountsForTrees
     ? await saveCounts.getTreeSaveCountsForTrees({productId,keys:filtered.map(row=>({subjectId:row.subjectId,treeId:row.treeId}))})
@@ -185,6 +185,12 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const row={id:audits.length+1,productId,targetType,targetId,action:'dismissed',actorSubjectId,reason,changedAt};
    audits.push(row);
    return {reserved:true,id:row.id,changedAt};
+  },
+  // #2407: 오늘 자동 검토 예약 횟수 읽기 — 예약할 때 세는 조건과 같은 뜻으로 센다.
+  async countAiModerationAttempts({productId,actorSubjectId,dayStart,dayEnd}){
+   const start=Date.parse(dayStart),end=Date.parse(dayEnd);
+   return audits.filter(row=>row.productId===productId&&row.actorSubjectId===actorSubjectId&&Date.parse(row.changedAt||now())>=start&&Date.parse(row.changedAt||now())<end)
+    .filter(row=>{try{const data=JSON.parse(row.reason||'{}');return data.source==='ai_auto'&&data.state==='judging';}catch{return false;}}).length;
   },
   async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
    const row={id:audits.length+1,productId,targetType,targetId,action,actorSubjectId,reason,changedAt:now()};

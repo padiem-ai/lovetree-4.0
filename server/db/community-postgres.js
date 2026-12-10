@@ -7,7 +7,7 @@ import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
-const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,createdAt:iso(value.created_at)});
+const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,ownerCountryCode:value.owner_country_code||'',createdAt:iso(value.created_at)});
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
@@ -56,7 +56,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const row=rows[0]||{};
    return {trees:Number(row.trees||0),moments:Number(row.moments||0)};
   },
-  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
+  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    const followedSql=followOnly?followedOwnersSql:'';
    // #824 결정 1·2: 카드 stats에 이번 주 표 수(week_votes)를 더고, sort='popular'면 그 내림차순으로 정렬한다.
    // 집계 대상은 picked(공개·소개 켬·숨김·비공개 제외)로 한정 — 삭제·비공개된 트리의 표는 집계에서 빠지고 표 행은 남는다.
@@ -68,6 +68,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const orderSql=(sort==='popular'&&weekSince)?`week_votes DESC, ${baseOrder}`:baseOrder;
    const rankOwners = sort === 'popular';
    const params=weekSince?[productId,viewerSubjectId,limit,ownerSubjectId,weekSince,weekUntil]:[productId,viewerSubjectId,limit,ownerSubjectId];
+   // #2440: 지역 고르기 — 나라가 있으면 그 주인 공유만 고른다(서버 내부 전용 조건).
+   const countryClause=countryCode?`AND s.owner_country_code=$${params.length+1}`:'';
+   if(countryCode)params.push(countryCode);
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
    const runQuery=withHidden=>pool.query(
@@ -78,6 +81,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        ${rankOwners ? 'LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)' : ''}
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($4::text IS NULL OR s.subject_id=$4)
+         ${countryClause}
          ${followedSql}
          ${rankOwners ? 'AND ' + rankingOwnerSql(hasRealCustomers) : ''}
          AND ${discoverOptInSql()}
@@ -108,7 +112,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return {share,stats,lastActivityAt:row.last_activity_at?iso(row.last_activity_at):share.createdAt,saveCount:Number(row.save_count||0)};
    });
   },
-  async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false}){
+  async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false,countryCode=''}){
    const followedSql=followOnly?followedOwnersSql:'';
    const {rows}=await pool.query(
     `WITH picked AS (
@@ -117,6 +121,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($4::text IS NULL OR s.subject_id=$4)
+         AND ($5::text IS NULL OR s.owner_country_code=$5)
          ${followedSql}
          AND ${discoverOptInSql()}
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
@@ -128,7 +133,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      WHERE ${publicUnhiddenTreeSql}
        AND ($2::text IS NULL OR NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')})
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
-    [productId,viewerSubjectId,limit,ownerSubjectId]
+    [productId,viewerSubjectId,limit,ownerSubjectId,countryCode||null]
    );
    return rows.map(row=>({...shareRow(row),saveCount:Number(row.save_count||0)}));
   },
@@ -649,6 +654,16 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     await client.query('COMMIT');
     return {reserved:true,id:Number(inserted.rows[0].id),changedAt:iso(inserted.rows[0].changed_at)};
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #2407: 오늘 자동 검토 예약 횟수 읽기 — 예약할 때 세는 그 조건 그대로 센다(쓰기는 하지 않는다).
+  async countAiModerationAttempts({productId,actorSubjectId,dayStart,dayEnd}){
+   const {rows}=await pool.query(
+    `SELECT count(*)::int AS n FROM lovetree_community_moderation_audit
+      WHERE product_id=$1 AND actor_subject_id=$2 AND changed_at>=$3::timestamptz AND changed_at<$4::timestamptz
+       AND reason LIKE '%"source":"ai_auto"%' AND reason LIKE '%"state":"judging"%'`,
+    [productId,actorSubjectId,dayStart,dayEnd]
+   );
+   return Number(rows[0]?.n||0);
   },
   async recordAiModerationAudit({productId,targetType,targetId,action,actorSubjectId,reason=null}){
    const {rows}=await pool.query(

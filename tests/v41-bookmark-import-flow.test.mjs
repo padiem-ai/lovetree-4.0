@@ -876,3 +876,13 @@ test('재생목록 주소가 비었거나 미리보기가 실패하면 그 안�
   assert.equal(refused.api.state().view, 'start');
   refused.session.dispose();
 });
+
+// #2450 A: 재생목록 창도 북마크 창처럼 열려 있을 때 세로 flex로 고정한다 —
+// 목록이 길면 담을 트리·담기 줄(.bmi-foot)이 창 아래로 밀려 잘리면 안 된다(1920 실측: 줄 하단이 창 하단보다 아래).
+test('재생목록 창은 목록이 스크롤되고 담기 줄이 항상 보이는 틀이다', () => {
+  const css = readFileSync(new URL('../public/v41/bookmark-import.css', import.meta.url), 'utf8');
+  const rule = css.match(/#playlist-import-panel\[open\]\{([^}]*)\}/)?.[1] || '';
+  assert.match(rule, /display:flex/, rule);
+  assert.match(rule, /flex-direction:column/, rule);
+  assert.match(rule, /overflow:hidden/, rule);
+});

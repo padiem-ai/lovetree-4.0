@@ -141,6 +141,10 @@ CREATE INDEX IF NOT EXISTS lovetree_shares_owner_idx
 -- 둘러보기 조건은 moment_count>=3 이고, discoverable 열은 참조하지 않는다(되돌리기에 대비해 보존).
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'owner';
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS moment_count integer NOT NULL DEFAULT 0;
+-- #2440: 주인 나라(둘러보기 지역 고르기 전용, 공개 응답에는 넣지 않는다). 기존 행은 NULL(미설정).
+ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS owner_country_code text;
+CREATE INDEX IF NOT EXISTS lovetree_shares_country_idx
+  ON lovetree_shares (product_id, owner_country_code) WHERE status = 'active';
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_shares_origin_check') THEN

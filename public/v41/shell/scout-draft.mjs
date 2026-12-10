@@ -11,7 +11,7 @@ function shortenedTitle(value) {
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId,visibleScoutSuggestions} from '../scout-draft.mjs';
 import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft.mjs';
-import {t} from '../i18n/index.mjs';
+import {t,LT_I18N} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
 
 export function createScoutDraft(deps){
@@ -29,6 +29,8 @@ export function createScoutDraft(deps){
     assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
     assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
   };
+  // #2450 B: 입구 표기는 사전으로 둔다(도우미임이 드러나게).
+  if(fields.assistOpen)fields.assistOpen.textContent=t('scout.assistOpen');
   let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
@@ -289,7 +291,21 @@ export function createScoutDraft(deps){
     try{p.scrollIntoView?.({block:'nearest'});}catch{}
     return p;
   }
+  // #2380: 상담 locale은 화면 언어 순으로만 정한다 — 사전에 저장된 언어, ?lang, 문서 lang 순으로 보고 ko·en·ja·th 밖이면 보내지 않는다.
+  function assistLocale(){
+    let stored='';
+    try{stored=globalThis.localStorage?.getItem(LT_I18N?.STORAGE_KEY||'lt41.lang')||'';}catch{stored='';}
+    let query='';
+    try{query=new URLSearchParams(globalThis.location?.search||'').get('lang')||'';}catch{query='';}
+    const candidates=[stored,query,doc?.documentElement?.lang];
+    for(const value of candidates){
+      const primary=typeof value==='string'?value.trim().toLowerCase().split(/[-_]/)[0]:'';
+      if(primary==='ko'||primary==='en'||primary==='ja'||primary==='th')return primary;
+    }
+    return '';
+  }
   function assistPayload(messages){
+    const locale=assistLocale();
     const parsed=parseQuickUrl(fields.url.value,describe);
     return {
       messages,
@@ -308,7 +324,7 @@ export function createScoutDraft(deps){
         emotion:fields.emotion.value,
         tree_id:fields.tree.value
       },
-      locale:'ko'
+      ...(locale?{locale}:{})
     };
   }
   function showAssistNotice(text){
