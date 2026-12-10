@@ -149,7 +149,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
-  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
+  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    const followedSql=followOnly?followedOwnersSql:'';
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
@@ -159,6 +159,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($5::text IS NULL OR s.subject_id=$5)
+         AND ($6::text IS NULL OR s.owner_country_code=$6)
          ${followedSql}
          AND ${discoverOptInSql()}
        ORDER BY s.subject_id,s.tree_id,s.created_at DESC,s.share_id DESC
@@ -171,7 +172,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
-    [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId]
+    [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId,countryCode||null]
    );
    // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 숨김 칸 없이 다시 묻는다.
    let rows;

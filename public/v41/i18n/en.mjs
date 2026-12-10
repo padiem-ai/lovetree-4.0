@@ -199,6 +199,8 @@ export default {
   'discover.world': 'Worldwide',
   'discover.myCountry': 'My country',
   'discover.pickCountry': 'Pick your country in Settings to browse your country.',
+  'discover.fewTrees': 'Few trees from this region yet — worldwide trees follow below.',
+  'discover.fewMoments': 'Few moments from this region yet — continuing with worldwide moments.',
   'discover.openSettings': 'Open settings',
   'settings.country': 'My country',
   'settings.countryDesc': 'Used only for My country browsing. Never shown on public pages.',
