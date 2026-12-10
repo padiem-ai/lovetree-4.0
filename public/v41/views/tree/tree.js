@@ -806,18 +806,21 @@ function findMoment(id) {
 }
 // #2237 오른쪽 판 — 첫 화면 순간 자세히 창(#2230)과 같은 내용: 영상·제목·날짜·감정·메모·꼬리표·이어진 순간(이전/다음)·왜 이어졌나·책·보드·지도·YouTube.
 // 글자는 ko 사전 키(t)로 쓴다. 짧은 화면(높이 400px 이하)에서는 아래 칸(이어진 순간·단추)을 본문 스크롤 맨 위로 옮겨 기록이 끝까지 보이게 한다.
-// 휴대폰 세로(폭 699px 이하)는 아래 판이 낮아 단추 줄만 고정하고, 이어진 순간은 기록 아래(본문 끝)에 둔다.
+// 판 순서(대표 결정 12-10): 넓은 화면은 본문(영상·만든 사람·기록) 아래 고정 칸에 이어진 순간과 단추 줄.
+// 휴대폰(폭 699px 이하)은 제목 → 영상 → 이어진 순간 → 만든 사람·채널·기록 → 단추 줄(아래 고정) — 처음 열면 스크롤 없이 이전 칸이 보인다.
+// 짧은 화면(높이 400px 이하)은 판이 낮아 단추 줄을 본문 맨 위에 두고(책 단추가 처음부터 보이고 기록이 맨 끝이라 끝까지 내리면 다 보인다, #1763),
+// 영상 바로 아래에 이어진 순간을 둔다.
 const detailFoot = $('treeDetailFoot'), detailPath = $('treeDetailPath'), detailActions = detailFoot.querySelector('.ts-detail-actions');
 const footQuery = matchMedia('(max-height: 400px)'), narrowQuery = matchMedia('(max-width: 699px)');
-// 짧은 화면: 단추 줄이 본문 맨 위(전과 같은 자리), 이어진 순간이 그 아래, 기록은 맨 끝 — 끝까지 내리면 기록이 다 보인다.
 function placeFoot() {
   if (footQuery.matches) {
-    detailScroll.prepend(detailActions, detailPath);
+    detailScroll.prepend(detailActions);
+    detailMedia.after(detailPath);
     detailFoot.hidden = true;
     return;
   }
   detailFoot.hidden = false;
-  if (narrowQuery.matches) { detailFoot.replaceChildren(detailActions); detailScroll.append(detailPath); }
+  if (narrowQuery.matches) { detailFoot.replaceChildren(detailActions); detailMedia.after(detailPath); }
   else detailFoot.replaceChildren(detailPath, detailActions);
 }
 footQuery.addEventListener?.('change', placeFoot);
@@ -833,7 +836,15 @@ function paintPanelWords() {
 }
 paintPanelWords();
 // 내 트리(쓰기 가능)일 때만 연결 한마디를 남길 수 있다. 방문·공유·예시는 읽기만 한다.
-const canWrite = () => !!data.writable && !data.readOnly && !data.visitReadOnly;
+// 문서를 읽을 때의 값(data)과 셸의 지금 값(parent.LT41)이 모두 쓰기 가능일 때만. 방문·공유·예시·읽기 전용은 칸 자체를 두지 않는다.
+const canWrite = () => {
+  if (!data.writable || data.readOnly || data.visitReadOnly) return false;
+  try {
+    const shell = parent.LT41;
+    if (shell?.writable === false || shell?.visitReadOnly || shell?.source === 'share') return false;
+    return parent.__lt41LoginPrompt?.isMember?.() !== false;
+  } catch { return true; }
+};
 // #1903에서 옮김: '이 트리를 만든 사람'(내 트리 = 나, 공개 트리 = 공개 아이디)과 '영상 채널'을 따로 적는다.
 function treeMaker() {
   try {

@@ -196,7 +196,7 @@ function stage2Workspace(count = 12) {
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-06T00:00:00.000Z', moments
   }] } };
 }
-async function openStage2(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', count = 12, touch = false } = {}) {
+async function openStage2(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', count = 12, touch = false, visit = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript(t => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   const workspace = stage2Workspace(count);
@@ -204,15 +204,18 @@ async function openStage2(browser, base, { width = 1440, height = 900, theme = '
     const url = new URL(route.request().url());
     if (url.hostname.endsWith('.ytimg.com')) return route.fulfill({ path: 'public/og/lovetree-card.png' });
     if (url.origin !== base) return route.abort();
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: workspace });
+    if (url.pathname === '/api/workspace' && !visit) return route.fulfill({ json: workspace });
+    if (url.pathname.startsWith('/api/public/visits/')) return route.fulfill({ json: { visit: { shareId: 'panel-test', view: 'tree', entryMomentId: 'm1', prefs: {} }, tree: { ...workspace.state.trees[0], id: 'panel-test' }, shelf: [] } });
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } });
     return route.continue();
   });
   const page = await context.newPage();
-  await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
-  await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
-  await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
-  await page.waitForFunction(n => document.querySelector('#view')?.contentDocument?.querySelectorAll('#cards [data-kind="moment"]').length >= Math.min(n, 12), count, { timeout: 20000 });
+  await page.goto(base + (visit ? '/v41/#visit/panel-test/tree' : '/v41/?account=1'), { waitUntil: 'load' });
+  if (!visit) {
+    await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
+    await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
+  }
+  await page.waitForFunction(({ n, visit }) => { const view = document.querySelector('#view'); return view?.contentDocument?.querySelectorAll('#cards [data-kind="moment"]').length >= Math.min(n, 12) && (!visit || view.contentWindow.LTDEMO?.visitReadOnly === true); }, { n: count, visit }, { timeout: 20000 });
   await page.waitForTimeout(400);
   return { context, page, frame: await (await page.$('#view')).contentFrame() };
 }
@@ -383,6 +386,29 @@ test('#2237 단계 2 판·연결 이유: 판 열림 뒤 고른 순간이 화면 
         assert.match(now.why, /이 연결에 한마디 남기기/, label + ' — 비어 있으면 내 트리에서 한마디 남기기');
         assert.match(now.people, /이 트리를 만든 사람.*나/, label + ' — 트리 주인');
         assert.match(now.people, /영상 채널.*공식 채널 2/, label + ' — 영상 채널은 따로');
+        // 판 순서(대표 결정 12-10): 휴대폰은 제목 → 영상 → 이어진 순간 → 만든 사람·채널·기록 → 단추 줄, 처음 열면 스크롤 없이 이전 칸이 보인다. PC는 본문(영상·만든 사람·기록) 아래 고정 칸에 이어진 순간·단추 줄 그대로.
+        const layout = await frame.evaluate(() => {
+          const top = sel => document.querySelector(sel)?.getBoundingClientRect().top;
+          const scroll = document.getElementById('treeDetailScroll'), box = scroll.getBoundingClientRect();
+          const prev = document.querySelector('#treeDetailPrev .ts-path-btn').getBoundingClientRect();
+          // 순서는 문서 순서로 잰다(단추 줄은 아래 고정 칸이라 화면 좌표로는 스크롤 안의 기록보다 위에 놓인다).
+          const chain = ['#treeDetailTitle', '#treeDetailMedia', '#treeDetailPath', '#treeDetailPeople', '#treeDetailNote', '.ts-detail-actions'];
+          const inOrder = chain.every((sel, i) => i === 0 || !!(document.querySelector(chain[i - 1]).compareDocumentPosition(document.querySelector(sel)) & Node.DOCUMENT_POSITION_FOLLOWING));
+          return { title: top('#treeDetailTitle'), media: top('#treeDetailMedia'), path: top('#treeDetailPath'), people: top('#treeDetailPeople'), note: top('#treeDetailNote'), actions: top('.ts-detail-actions'), inOrder,
+            scrollTop: scroll.scrollTop, prevInView: prev.top >= box.top - .5 && prev.bottom <= box.bottom + .5, pathInFoot: !!document.querySelector('#treeDetailFoot #treeDetailPath'), actionsInFoot: !!document.querySelector('#treeDetailFoot .ts-detail-actions') };
+        });
+        const orderLabel = `${width} ${theme} 판 순서: ` + JSON.stringify(layout);
+        if (width < 700) {
+          assert.equal(layout.scrollTop, 0, orderLabel);
+          assert.equal(layout.inOrder, true, orderLabel + ' — 제목 → 영상 → 이어진 순간 → 만든 사람·채널 → 기록 → 단추 줄');
+          assert.ok(layout.media < layout.path && layout.path < layout.people && layout.people < layout.note, orderLabel + ' — 본문 안은 화면에서도 이 순서');
+          assert.equal(layout.prevInView, true, orderLabel + ' — 처음 열었을 때 스크롤하지 않고 이전 순간 칸이 보인다');
+          assert.equal(layout.pathInFoot, false, orderLabel);
+          assert.equal(layout.actionsInFoot, true, orderLabel + ' — 단추 줄은 아래 고정 칸');
+        } else {
+          assert.ok(layout.title < layout.media && layout.media < layout.people && layout.people < layout.note, orderLabel + ' — PC 본문 순서 그대로');
+          assert.equal(layout.pathInFoot && layout.actionsInFoot, true, orderLabel + ' — PC는 이어진 순간·단추 줄이 아래 고정 칸 그대로');
+        }
         // 이전 → 부모(m7)로, 다음 → 위 가지(m7의 첫 갈림 m8)로. 길과 💬 점이 따라간다.
         await frame.locator('#treeDetailPrev .ts-path-btn').click();
         now = await probe();
@@ -492,4 +518,53 @@ test('#2237 단계 2 그리기 계획: 약 0.8초 안에 뿌리부터 차례로,
   const byTo = new Map([['b', { from: 'a', to: 'b' }], ['c', { from: 'b', to: 'c' }]]);
   assert.deepEqual(pathEdges('c', byTo).map(e => e.to), ['b', 'c']);
   assert.deepEqual(pointAlong([[0, 0], [10, 0], [10, 10]], 0.5), [10, 0]);
+});
+
+test('#2237 단계 2 짧은 화면 판 순서: 단추 줄 → 영상 → 이어진 순간 → 만든 사람 → 기록(맨 끝), 책 단추는 처음부터 보인다', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 200000 }, async (t) => {
+  if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  for (const [width, height] of [[844, 390], [740, 360]]) {
+    const { frame, context } = await openStage2(browser, base, { width, height });
+    try {
+      await frame.locator('#cards [data-id="m8"]').click();
+      await frame.locator('#treeDetail:not([hidden])').waitFor();
+      const l = await frame.evaluate(() => {
+        const top = sel => document.querySelector(sel)?.getBoundingClientRect().top;
+        const panel = document.getElementById('treeDetail').getBoundingClientRect(), book = document.getElementById('openMoment').getBoundingClientRect();
+        return { title: top('#treeDetailTitle'), actions: top('.ts-detail-actions'), media: top('#treeDetailMedia'), path: top('#treeDetailPath'), people: top('#treeDetailPeople'), note: top('#treeDetailNote'), bookInPanel: book.bottom <= panel.bottom + .5, noteLast: document.getElementById('treeDetailScroll').lastElementChild.id === 'treeDetailNote' };
+      });
+      const label = `${width}×${height}: ` + JSON.stringify(l);
+      assert.ok(l.title < l.actions && l.actions < l.media && l.media < l.path && l.path < l.people && l.people < l.note, label);
+      assert.equal(l.bookInPanel, true, label + ' — 책 단추가 처음부터 판 안에 보인다');
+      assert.equal(l.noteLast, true, label + ' — 기록이 본문 맨 끝이라 끝까지 내리면 다 보인다(#1763)');
+    } finally { await context.close(); }
+  }
+});
+
+test('#2237 단계 2 읽기 전용: 방문 트리에는 한마디 남기기 칸이 없고, 한마디가 있는 마디의 💬 점·왜 이어졌나는 보인다', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 200000 }, async (t) => {
+  if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const { frame, context } = await openStage2(browser, base, { visit: true });
+  try {
+    const sent = [];
+    // 한마디가 없는 m8: 내 트리라면 '이 연결에 한마디 남기기'가 보이는 마디다(위 시험).
+    await frame.locator('#cards [data-id="m8"]').click();
+    await frame.locator('#treeDetail:not([hidden])').waitFor();
+    const mine = await frame.evaluate(() => ({ visit: window.LTDEMO.visitReadOnly, add: document.querySelectorAll('.ts-why-add, .ts-why-form').length, whyHidden: document.getElementById('treeDetailWhy').hidden, dots: document.querySelectorAll('.ts-why-dot').length, text: document.getElementById('treeDetailPanelText')?.textContent || document.getElementById('treeDetail').textContent }));
+    assert.equal(mine.visit, true, JSON.stringify(mine));
+    assert.equal(mine.add, 0, JSON.stringify(mine) + ' — 방문 트리에는 한마디 남기기 칸이 없다');
+    assert.equal(mine.whyHidden, true, JSON.stringify(mine));
+    assert.ok(!/한마디 남기기/.test(mine.text), '판 글자에 한마디 남기기가 없다');
+    assert.equal(mine.dots, whyOnPath('m8'), JSON.stringify(mine) + ' — 읽기만 하는 사람에게도 한마디가 있는 마디의 💬 점은 보인다');
+    // 한마디가 있는 m7은 읽기 전용에서도 '왜 이어졌나' 한 줄이 보인다.
+    await frame.locator('#treeDetailPrev .ts-path-btn').click();
+    await frame.waitForFunction(() => /댓글을 따라 찾아봤어요/.test(document.getElementById('treeDetailWhy').textContent));
+    assert.equal(sent.length, 0);
+  } finally { await context.close(); }
 });

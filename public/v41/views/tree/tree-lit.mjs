@@ -3,7 +3,7 @@
 export const LIT_DRAW_MS = 800;       // 뿌리에서 고른 순간까지 선이 그려지는 시간(약 0.8초)
 export const LIT_FORK_PAUSE_MS = 90;  // 갈림(자식 가지가 둘 이상인 마디)마다 잠깐 머무는 시간
 export const LIT_BREATHE_MS = 600;    // 다 이어진 뒤 한 번 숨 쉬는 반짝임 — 초당 1.7번(3번을 넘지 않는다)
-export const LIT_BREATHES = 3;        // 두세 번 반짝인 뒤 은은하게 켜진 채 남는다
+export const LIT_BREATHES = 2;        // 두 번 반짝인 뒤 은은하게 켜진 채 남는다(대표 결정 12-10: 3회→2회)
 export const LIT_TOTAL_MS = LIT_DRAW_MS + LIT_BREATHE_MS * LIT_BREATHES;
 
 /** 선 길이(점 목록). */

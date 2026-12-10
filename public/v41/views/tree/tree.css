@@ -248,9 +248,14 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-person-value{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 .ts-detail-foot{display:grid;gap:10px;padding:10px 16px 12px;border-block-start:1px solid var(--lt-line);background:var(--lt-stage-2)}
 .ts-detail-foot[hidden]{display:none}
-.ts-detail-scroll>.ts-detail-path{margin-top:16px}
+.ts-detail-scroll>.ts-detail-path{margin-top:10px}
+@media(max-width:699px) and (min-height:401px){
+  /* 휴대폰: 영상 바로 아래에 이어진 순간이 오므로, 처음 열 때 이전 칸까지 스크롤 없이 보이도록 영상 크기를 본문 높이에 맞춰 줄인다. 아래 고정 칸은 낮게. */
+  .ts-detail-foot{padding:6px 16px 8px}
+  .ts-detail .ts-poster,.ts-detail .lt-yt-frame{width:min(100%,max(160px,calc((100cqh - 76px) * 16 / 9)))}
+}
 @media(max-height:400px){
-  /* 짧은 화면: 단추 줄 → 이어진 순간(이전·다음을 나란히) → 영상 → 기록 순으로 본문 하나에 담는다. */
+  /* 짧은 화면: 단추 줄 → 영상 → 이어진 순간(이전·다음을 나란히) → 만든 사람 → 기록 순으로 본문 하나에 담는다. */
   .ts-detail-scroll>.ts-detail-actions{margin:0 0 8px}
   .ts-detail-scroll>.ts-detail-path{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px;margin:0 0 8px}
   .ts-detail-scroll>.ts-detail-path .ts-path-title,.ts-detail-scroll>.ts-detail-path .ts-path-why{grid-column:1/-1}
