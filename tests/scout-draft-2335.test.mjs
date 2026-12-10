@@ -173,10 +173,10 @@ test('#823 창구 제한 시간을 넘으면 기다리지 않고 timeout으로 �
     authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: '시험키-9999',
     timeoutMs: 60, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 400 })
   });
-  const started = Date.now();
+  const started = performance.now(); // 경과 시간은 단조 시계로 잰다(벽시계는 실행기에서 뛴다)
   const r = await h(req(VIDEO));
   assert.equal(r.body.status, 'timeout');
-  assert.ok(Date.now() - started < 400, '제한 시간 안에 돌아온다');
+  assert.ok(performance.now() - started < 400, '제한 시간 안에 돌아온다');
   assert.ok(!JSON.stringify(r.body).includes('시험키-9999'));
 });
 
