@@ -153,3 +153,54 @@ test('#1915 27번: 답글을 쓴 사람이 이어서 탈퇴해도 멈추지 않�
     assert.deepEqual(await community.listMomentComments({ productId, shareId, momentId: 'm1' }), [], '답글이 모두 사라진 자리는 목록에 나오지 않는다');
   } finally { await pool.end(); }
 });
+
+test('#2441 번역·언어 판별 행은 작성자가 지운 댓글과 같은 처리에서, 탈퇴와 같은 트랜잭션에서 지워진다 — 운영 숨김은 지우지 않는다', { skip }, async () => {
+  const { pool, productId, shareId, who, community, leave, remaining } = await fixture();
+  try {
+    const hash = 'a'.repeat(64);
+    const translation = (author, kind, id) => pool.query(
+      "INSERT INTO lovetree_text_translations (product_id, author_subject_id, source_kind, source_id, source_hash, target_lang, status, translated_text, source_language) VALUES ($1, $2, $3, $4, $5, 'ko', 'ready', '번역', 'en')",
+      [productId, author, kind, id, hash]
+    );
+    const detection = (author, kind, id) => pool.query(
+      "INSERT INTO lovetree_text_language_detections (product_id, author_subject_id, source_kind, source_id, source_hash, source_language, confidence) VALUES ($1, $2, $3, $4, $5, 'ja', 0.97)",
+      [productId, author, kind, id, hash]
+    );
+    const usage = (subjectId, used) => pool.query(
+      "INSERT INTO lovetree_translation_daily_usage (product_id, usage_day, scope, subject_hash, used_calls) VALUES ($1, '2026-12-10', 'requester', $2, $3)",
+      [productId, subjectHash(subjectId), used]
+    );
+    const count = async (table, where = '', params = []) => (await pool.query(
+      'SELECT count(*)::int AS n FROM ' + table + ' WHERE product_id = $1' + where, [productId, ...params]
+    )).rows[0].n;
+    const say = (id, subjectId) => community.createComment({ productId, commentId: id, shareId, subjectId, body: 'hello ' + id, clientKey: 'key-' + id, parentId: null });
+
+    // ① 작성자가 지운 댓글: 번역·판별이 같은 트랜잭션에서 사라지고, 운영 숨김은 지우지 않는다(읽을 때 다시 확인하고 30일 뒤 정리).
+    await say('tr-mine', who.replier);
+    await say('tr-hidden', who.replier);
+    for (const id of ['tr-mine', 'tr-hidden']) { await translation(who.replier, 'comment', id); await detection(who.replier, 'comment', id); }
+    assert.equal((await community.deleteComment({ productId, commentId: 'tr-mine', subjectId: who.replier })).status, 'deleted');
+    assert.equal(await count('lovetree_text_translations', " AND source_id = 'tr-mine'"), 0, '지운 댓글의 번역');
+    assert.equal(await count('lovetree_text_language_detections', " AND source_id = 'tr-mine'"), 0, '지운 댓글의 판별');
+    assert.equal((await community.deleteComment({ productId, commentId: 'tr-hidden', subjectId: who.bystander, admin: true })).status, 'hidden');
+    assert.equal(await count('lovetree_text_translations', " AND source_id = 'tr-hidden'"), 1, '운영 숨김의 번역은 남는다');
+
+    // ② 탈퇴: 글쓴이 키 두 표와 요청자 요약값 횟수 표가 같은 처리에서 지워지고, 다른 사람 것은 그대로다.
+    await translation(who.leaver, 'tree_title', 'tree');
+    await translation(who.leaver, 'moment_title', 'm1');
+    await translation(who.leaver, 'comment', 'tr-leaver-comment');
+    await detection(who.leaver, 'moment_title', 'm1');
+    await translation(who.bystander, 'tree_title', 'tree-other');
+    await usage(who.leaver, 3);
+    await usage(who.bystander, 2);
+    const before = await remaining(who.leaver);
+    for (const table of ['lovetree_text_translations', 'lovetree_text_language_detections', 'lovetree_translation_daily_usage']) assert.ok(before[table] > 0, table + ' 에 시험 자료가 없어 확인이 헛돌 수 있다');
+    assert.equal((await leave(who.leaver)).deleted, true);
+    const after = await remaining(who.leaver);
+    for (const table of ['lovetree_text_translations', 'lovetree_text_language_detections', 'lovetree_translation_daily_usage']) assert.equal(after[table], 0, table + ' 에 탈퇴자의 자료가 남았다');
+    assert.equal(await count('lovetree_text_translations', ' AND author_subject_id = $2', [who.bystander]), 1, '다른 사람의 번역은 그대로');
+    assert.equal(await count('lovetree_text_translations', " AND source_id = 'tr-hidden'"), 1);
+    assert.equal(await count('lovetree_translation_daily_usage', ' AND subject_hash = $2', [subjectHash(who.leaver)]), 0, '탈퇴자의 하루 횟수');
+    assert.equal(await count('lovetree_translation_daily_usage', ' AND subject_hash = $2', [subjectHash(who.bystander)]), 1, '다른 사람의 하루 횟수');
+  } finally { await pool.end(); }
+});

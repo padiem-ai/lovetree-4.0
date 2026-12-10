@@ -411,6 +411,23 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     if(admin&&reason)await client.query(`UPDATE lovetree_community_moderation_audit SET reason=$4
       WHERE id=(SELECT max(id) FROM lovetree_community_moderation_audit WHERE product_id=$1 AND target_type='comment' AND target_id=$2 AND action='hide_comment' AND actor_subject_id=$3)`,
       [productId,commentId,subjectId,reason]);
+    // #2441: 작성자·주인이 지운 댓글의 번역은 같은 처리(같은 트랜잭션)에서 바로 지운다. 운영 숨김(admin)은 지우지 않는다 —
+    // 숨김은 읽을 때 현재 상태를 다시 확인하고 30일 뒤 정리한다. 번역 표가 아직 없는 배포 구간(42P01)에서도 댓글 삭제는 그대로 되게 SAVEPOINT 로 감싼다.
+    if(!admin){
+     const purgeTranslations=async()=>{
+      await client.query(`DELETE FROM lovetree_text_translations WHERE product_id=$1 AND source_kind='comment' AND source_id=$2`,[productId,commentId]);
+      await client.query(`DELETE FROM lovetree_text_language_detections WHERE product_id=$1 AND source_kind='comment' AND source_id=$2`,[productId,commentId]);
+     };
+     if(projection){
+      // 투영이 있으면 orderedWrite 가 BEGIN…COMMIT 한 트랜잭션을 준다 — SAVEPOINT 로 감싸 표가 없을 때도 이 트랜잭션이 깨지지 않게 한다.
+      await client.query('SAVEPOINT lt_translation_purge');
+      try{await purgeTranslations();await client.query('RELEASE SAVEPOINT lt_translation_purge');}
+      catch(error){await client.query('ROLLBACK TO SAVEPOINT lt_translation_purge');if(error?.code!=='42P01')throw error;}
+     }else{
+      // 투영이 없으면(시험·단독 저장소) 트랜잭션 없이 pool 로 돈다 — 표가 없으면 건너뛴다.
+      try{await purgeTranslations();}catch(error){if(error?.code!=='42P01')throw error;}
+     }
+    }
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
    });
