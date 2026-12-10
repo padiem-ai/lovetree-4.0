@@ -10,7 +10,7 @@ import {
   tabClickFilters,
   BOARD_KIND_TABS, BOARD_STATUS_TABS, BOARD_CAT_TABS, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
-  statusChangeMessage, buildIssueUrl, issueLink, escapeText, statsCards,
+  statusChangeMessage, buildIssueUrl, issueLink, escapeText, statsCards, endpointUsageCards,
   journalsSummary, journalRowsByCustomer, journalStage, journalListRows, journalCustomerOptions, sortRowsByCreated,
   isPendingStatus, overviewModel, overviewTodos,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
@@ -411,6 +411,24 @@ test('#2407 사용량 카드 — 전체 건수만 읽고 유튜브 임계 비율
   assert.equal(legacy.usage.activeToday.error, true);
 });
 
+test('#2407 1단계 사용량 카드 — 회원·자동검토 숫자를 읽고 없는 항목은 null+reason으로 둔다', () => {
+  const model = endpointUsageCards({ok: true, payload: {ok: true, usage: {
+    members: {total: 13, today: 4}, visitors: {today: 5},
+    searches: {today: null, reason: 'not_tracked'},
+    ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 7, limit: 100}}
+  }}});
+  assert.equal(model.membersTotal, 13);
+  assert.equal(model.membersToday, 4);
+  assert.deepEqual(model.autoModeration, {value: 7, limit: 100});
+  assert.deepEqual(model.assist, {value: null, reason: 'not_tracked'});
+  assert.deepEqual(model.searches, {value: null, reason: 'not_tracked'});
+  // 응답이 없으면 숫자를 지어내지 않고 실패로만 둔다.
+  const empty = endpointUsageCards({ok: false, payload: null});
+  assert.equal(empty.membersTotal, null);
+  assert.equal(empty.autoModeration.error, true);
+  assert.equal(empty.assist.error, true);
+});
+
 test('journal_date가 비어 있으면 만든 시각을 한국 시각 날짜로 읽는다(UTC 자름이 아니다)', () => {
   // 2026-11-14T19:28:00Z = 한국 시각 2026-11-15 04:28.
   const rows = journalRowsByCustomer([
@@ -503,6 +521,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await context.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, reports: [
       {id: 'r1', status: 'open', hidden: false, reason: '둘러보기 신고 내용', shareId: 'sh_1', createdAt: '2026-11-18T13:00:00Z'}
     ]}) }));
+    await context.route('**/api/admin/usage', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     const page = await context.newPage();
     const read = () => page.evaluate(() => ({
       tabs: [...document.querySelectorAll('header nav [data-tab]')].map(b => b.textContent.trim()),
@@ -847,6 +866,7 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
     await context.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, stats: {checkedAt: '2026-11-18T00:00:00Z', window: {days: 7, since: '2026-11-11T00:00:00Z'}, accounts: {total: 8, real: 2, aiTester: 4, tester: 2, new: {total: 3, real: 1, aiTester: 1, tester: 1}}, trees: {total: 9, real: 4, aiTester: 3, tester: 2, titles: [], public: {total: 3, real: 2, aiTester: 1, tester: 0, titles: []}, featured: {total: 1, real: 1, aiTester: 0, tester: 0, titles: []}}, moments: {total: 40, real: 21, aiTester: 12, tester: 7, new: {total: 6, real: 3, aiTester: 2, tester: 1}}}}) }));
     await context.route('**/api/community/admin/reports', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, reports: [{id: 'r1', status: 'open', hidden: false, reason: '신고', shareId: 'sh_1', createdAt: '2026-11-16T12:00:00Z'}]}) }));
     await context.route('**/api/admin/stats', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stats) }));
+    await context.route('**/api/admin/usage', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     await context.route('**/api/admin/customers/views*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, views: []}) }));
     await context.route('**/api/admin/customers', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, customers: [
       {subjectId: 's1', subjectMasked: 'sub_…1111', email: 'fan@example.com', displayName: '', role: 'real', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', lastLoginAt: '', lastActivityAt: '', treeCount: 1, momentCount: 3},
@@ -882,10 +902,10 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
           if (width === 1440) assert.equal(got.width, 1180, `${name}·${theme} 본문 폭 1180`);
           else assert.ok(got.width >= 330 && got.width <= 390, `${name}·${theme} 390에서 꽉 참(실제 ${got.width})`);
           if (name === 'overview') {
-            assert.equal(got.statCount, 7, '숫자 카드 4장 + 사용량 3장(#2407)');
+            assert.equal(got.statCount, 11, '숫자 카드 4장 + 사용량 7장(#2407 1단계)');
             assert.equal(got.todoCount, 3, '할 일 카드 3장');
             if (width === 1440) {
-              assert.equal(got.statRows, 2, '1440에서 숫자 4장 + 사용량 3장이 두 줄(#2407)');
+              assert.equal(got.statRows, 3, '1440에서 숫자 4장 + 사용량 7장이 세 줄(#2407 1단계)');
               assert.equal(got.todoRows, 1, '1440에서 할 일 3장 한 줄');
             }
           }

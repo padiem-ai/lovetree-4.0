@@ -10,7 +10,7 @@ import {
   filterRows, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, ALL_STATUS, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, journalListRows, journalCustomerOptions, menuReceivedCounts,
-  isPendingStatus, overviewModel, statsCards, sortRowsByCreated,
+  isPendingStatus, overviewModel, statsCards, endpointUsageCards, sortRowsByCreated,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
 } from './admin-view.js';
 
@@ -164,7 +164,7 @@ async function render() {
 async function renderOverview() {
   // #655 2차: 맨 위 전체 숫자는 서버가 집계한다(계정·트리·순간·공개·둘러보기·AI 명예회원).
   // 이 응답이 실패해도 나머지 카드는 그대로 그린다 — 그 줄만 '불러오지 못했어요'.
-  const [feedbackRes, journalsRes, reportsRes, statsRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats')]);
+  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage')]);
   const posts = feedbackRes.ok && Array.isArray(feedbackRes.payload?.feedback) ? feedbackRes.payload.feedback : [];
   // 고치는 일: 고객 글의 연결 이슈 상태만('고치는 일' 탭과 같은 공개 읽기 경로). 하나가 실패해도 나머지 카드는 그린다.
   const numbers = linkedIssueNumbers(posts);
@@ -239,7 +239,20 @@ async function renderOverview() {
   const youtubeCell = usage?.youtube && !usage.youtube.error
     ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.youtubeDetail', { used: usage.youtube.totalUnits, cap: usage.youtube.cap }))}</span>${youtubeBadge(usage.youtube)}</div></div>`
     : usageCell(null, t('admin.usage.youtube'));
-  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}</div></section>`;
+  // #2407 1단계: 사용량 엔드포인트의 새 칸 — 없는 항목은 이유(not_tracked 등)만 보이고 숫자를 지어내지 않는다.
+  const extraUsage = endpointUsageCards(usageRes);
+  const usageNullCell = (label, reason) => `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="${reason === 'not_tracked' ? 'lt-stat-others' : 'lt-stat-fail'}">${escapeText(reason === 'not_tracked' ? t('admin.usage.notTracked') : t('admin.usage.unavailable'))}</span></div></div>`;
+  const extraCell = (item, label, note = '') => {
+    if (!item || item.error) return usageCell(null, label);
+    if (item.value === null) return usageNullCell(label, item.reason);
+    return usageCell(item, label, note);
+  };
+  const membersCell = extraUsage.membersTotal === null
+    ? usageCell(null, t('admin.usage.members'))
+    : usageCell({value: extraUsage.membersTotal}, t('admin.usage.members'), extraUsage.membersToday === null ? '' : t('admin.usage.membersToday', {today: extraUsage.membersToday}));
+  const autoModNote = !extraUsage.autoModeration.error && extraUsage.autoModeration.value !== null && extraUsage.autoModeration.limit !== null
+    ? t('admin.usage.aiLimit', {limit: extraUsage.autoModeration.limit}) : '';
+  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}${membersCell}${extraCell(extraUsage.autoModeration, t('admin.usage.aiAutoModeration'), autoModNote)}${extraCell(extraUsage.assist, t('admin.usage.aiAssist'))}${extraCell(extraUsage.searches, t('admin.usage.searches'))}</div></section>`;
   const todoCards = `<section class="lt-ov-section"><h2 class="lt-ov-heading">처리할 일</h2><div class="lt-ov-cards" role="group" aria-label="처리할 일 숫자">${cards}</div></section>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board is-overview">
     <div class="lt-board-head"><h1 class="lt-h1">한눈에</h1><p class="lt-sub">지금 쌓인 처리할 일 · 숫자를 누르면 그 탭이 그 조건으로 열리고, 탭이 없는 숫자는 내역이 펼쳐집니다</p></div>

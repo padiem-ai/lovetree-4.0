@@ -10,7 +10,7 @@ import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { waitForShownScreen } from './helpers/visible-frame.mjs';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { relatedPublicTrees } from '../public/v41/community-moment-trees.mjs';
+import { relatedPublicTrees, videoThumbnailCandidates } from '../public/v41/community-moment-trees.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;
@@ -51,6 +51,16 @@ const items = IDS.map((id, i) => ({
   keywords: [i % 3 === 0 ? '가수:다른가수' : '가수:아이유', '노래:노래' + (i + 1)], aiTester: i === 3,
   startSeconds: i === 0 ? 5 : null, endSeconds: i === 0 ? 20 : null
 }));
+// #261210 후속: 가로 영상에 저장된 oardefault 표지는 후보에 넣지 않고 hqdefault로 바꾼다(둘러보기·같은 영상 트리 공용).
+test('#261210 후속: 가로 표지의 저장 oardefault는 후보에서 hqdefault로 바뀐다',()=>{
+ const saved='https://i.ytimg.com/vi/abc123DEF45/oardefault.jpg';
+ const list=videoThumbnailCandidates('abc123DEF45',{vertical:false,raw:saved});
+ assert.ok(!list.includes(saved),'가로 후보에 oardefault가 없다');
+ assert.ok(list.includes('https://i.ytimg.com/vi/abc123DEF45/hqdefault.jpg'),'hqdefault 후보가 있다');
+ assert.equal(list.length,new Set(list).size,'중복이 없다');
+ const verticalList=videoThumbnailCandidates('abc123DEF45',{vertical:true,raw:saved});
+ assert.equal(verticalList[0],saved,'세로면 oardefault가 먼저다');
+});
 const GROUPS = [{value:'아이유',count:8},{value:'다른가수',count:4}];
 
 test('#1858 왼쪽 트리는 같은 영상, 같은 가수, 인기 순서로 중복 없이 고르고 그림이 없는 트리는 고르지 않는다',()=>{
