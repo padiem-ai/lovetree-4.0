@@ -464,7 +464,7 @@
   const playback=createLT56Playback({$,state,edges,byId,nodes,pathById,reduced,toast,setMode,scheduleDraw,showRouteStatus,pathSequenceForNode,selectMoment,rememberMapOpener,recordMapOverlay,consumeMapOverlay});
   const {playbackArrive,hideBranchChooser,dismissBranchChooser,chooseBranch}=playback;
   const flight = createLT56Flight({
-    $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer,
+    $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer, dateText,
     prepare() {
       const detailWasOpen = $('detail').classList.contains('open');
       overview(false);
