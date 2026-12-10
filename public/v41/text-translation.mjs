@@ -5,6 +5,8 @@
 // · 모든 글자는 textContent 로만 넣는다(innerHTML 없음). 새 문구는 t() 사전 키로만 쓴다.
 // 구조: 순수 판별(글자 종류) → 컨트롤러(켜짐·저장 캐시·오류 매핑, DOM 없음) → 화면 부품(createTextTranslation).
 import { getLang, onLangChange, t } from './i18n/index.mjs';
+import { normalizeTranslationLang } from './domain.mjs';
+import { readViewPreference, writeViewPreference } from './shell/view-preference-cache.mjs';
 
 export const TRANSLATION_MIN_LETTERS = 4;
 export const TRANSLATION_DOMINANT = 0.7;
@@ -55,6 +57,66 @@ export function offersTranslation(text, screenLang) {
   return false;
 }
 
+// #2530: 고른 번역 언어가 코드면 그 언어와 글자 종류가 다를 때만 단추를 보인다.
+// 영어 대상은 라틴 글을 숨긴다(영어인지 다른 유럽 말인지 모름). 다른 코드는 라틴 글도 보인다(영어→그 언어 번역이 맞으므로).
+export function offersTranslationForTarget(text, target) {
+  const kind = detectScriptLanguage(text);
+  if (kind === 'short' || kind === 'mixed') return false;
+  if (!/^[a-z]{2,3}$/.test(String(target ?? ''))) return offersTranslation(text, getLang());
+  if (target === 'ko') return kind !== 'ko';
+  if (target === 'en') return kind !== 'latin';
+  if (target === 'ja') return kind !== 'ja';
+  if (target === 'zh') return kind !== 'zh' && kind !== 'ja';
+  if (target === 'th') return kind !== 'th';
+  return true;
+}
+
+// #2530: 번역 언어 고르기 — 자주 쓰는 여섯과 직접 쓴 이름. 회원은 계정 설정, 손님은 이 기기에 저장한다(기존 보기 설정 한 벌).
+export const TRANSLATION_LANG_PRESETS = Object.freeze([
+  { code: 'ko', key: 'translation.langKo' },
+  { code: 'en', key: 'translation.langEn' },
+  { code: 'ja', key: 'translation.langJa' },
+  { code: 'th', key: 'translation.langTh' },
+  { code: 'zh', key: 'translation.langZh' },
+  { code: 'es', key: 'translation.langEs' }
+]);
+const TRANSLATION_LANG_KEY = 'translationLang';
+let translationMemberSource = () => null;
+/** 셸이 회원 세션을 넘겨 주는 다리(설치되지 않으면 손님 저장만 쓴다). */
+export function setTranslationMemberSource(fn) { if (typeof fn === 'function') translationMemberSource = fn; }
+function translationStorage() {
+  try { return globalThis.localStorage || null; } catch { return null; }
+}
+function currentTranslationMember() {
+  try { return translationMemberSource(); } catch { return null; }
+}
+export function readTranslationLangPref(storage = translationStorage()) {
+  try { return readViewPreference(currentTranslationMember(), storage, TRANSLATION_LANG_KEY); } catch { return null; }
+}
+export function writeTranslationLangPref(value, storage = translationStorage()) {
+  const next = normalizeTranslationLang(value);
+  const member = currentTranslationMember();
+  try { writeViewPreference(member, storage, TRANSLATION_LANG_KEY, next); } catch { return next; }
+  try {
+    const win = globalThis.window;
+    if (win?.LT41 && member) {
+      const prefs = typeof member.prefs === 'function' ? member.prefs() : member.state?.().prefs;
+      if (prefs) win.LT41.prefs = prefs;
+    }
+  } catch { /* 거울은 없어도 저장 자체는 끝났다 */ }
+  return next;
+}
+/** 지금 써야 할 대상 언어: 저장된 고름, 없으면 화면 언어. */
+export function currentTranslationTarget(screenLang = getLang(), storage) {
+  return readTranslationLangPref(storage) || screenLang;
+}
+export function translationLangLabel(value) {
+  const clean = normalizeTranslationLang(value);
+  if (!clean) return '';
+  const preset = TRANSLATION_LANG_PRESETS.find((p) => p.code === clean);
+  return preset ? t(preset.key) : clean;
+}
+
 const FAILURE_NOTE = Object.freeze({
   off: 'translation.unavailable',
   unavailable: 'translation.unavailable',
@@ -62,7 +124,8 @@ const FAILURE_NOTE = Object.freeze({
   limit: 'translation.limit',
   rate: 'translation.rate',
   changed: 'translation.sourceChanged',
-  same: 'translation.sameLanguage'
+  same: 'translation.sameLanguage',
+  unknown: 'translation.unknownLanguage'
 });
 const RETRY_REASONS = new Set(['unavailable', 'pending', 'rate', 'changed']);
 const HIDE_REASONS = new Set(['off', 'same']);
@@ -76,6 +139,7 @@ export function failureReason(answer) {
   if (code === 'rate_limited') return 'rate';
   if (code === 'translation_source_changed') return 'changed';
   if (code === 'translation_same_language') return 'same';
+  if (code === 'translation_unknown_language') return 'unknown';
   return 'unavailable';
 }
 
@@ -110,7 +174,7 @@ export function createTranslationController({ api, getScreenLang = getLang, requ
     }
     if (answer?.ok === true && typeof answer.translated_text === 'string' && answer.translated_text) {
       // 원문 언어가 대상 언어와 같으면 창구가 원문을 그대로 돌려준다(서버는 그것도 저장한다) — 번역된 것처럼 보이지 않게 안내만 한다.
-      if (answer.source_language && answer.source_language === lang) return { ok: false, reason: 'same' };
+      if (answer.source_language && (answer.source_language === lang || (answer.target_lang && answer.source_language === answer.target_lang))) return { ok: false, reason: 'same' };
       return { ok: true, text: answer.translated_text, sourceLanguage: answer.source_language || '', targetLang: lang, cached: answer.cached === true };
     }
     const reason = answer?.ok === true ? 'unavailable' : failureReason(answer);
@@ -120,15 +184,15 @@ export function createTranslationController({ api, getScreenLang = getLang, requ
   }
 
   return {
-    /** 이 글 옆에 단추를 보일까(글자 규칙 + 기능 켜짐). */
+    /** 이 글 옆에 단추를 보일까(글자 규칙 + 기능 켜짐). 고른 번역 언어가 있으면 그 기준으로 본다. */
     async eligible(source) {
       const text = String(source?.text ?? '');
       if (!source?.id || !source.shareId || !text.trim()) return false;
-      if (!offersTranslation(text, getScreenLang())) return false;
+      if (!offersTranslationForTarget(text, currentTranslationTarget(getScreenLang()))) return false;
       return enabled();
     },
-    async translate(source) {
-      const lang = getScreenLang();
+    async translate(source, targetOverride) {
+      const lang = normalizeTranslationLang(targetOverride) || currentTranslationTarget(getScreenLang());
       const key = keyOf(source, lang);
       if (cache.has(key)) return cache.get(key);
       if (inflight.has(key)) return inflight.get(key);
@@ -173,11 +237,34 @@ export function createTextTranslation({ controller, textNode }) {
   const box = make('div', 'lt-translate');
   const badge = make('span', 'lt-translate-badge');
   const toggle = make('button', 'lt-translate-toggle');
+  const picker = make('button', 'lt-translate-picker');
   const note = make('span', 'lt-translate-note');
+  const menu = make('div', 'lt-translate-menu');
   toggle.type = 'button';
+  picker.type = 'button';
+  picker.setAttribute('aria-haspopup', 'true');
+  picker.setAttribute('aria-expanded', 'false');
   note.setAttribute('role', 'status');
+  menu.hidden = true;
+  const presetButtons = TRANSLATION_LANG_PRESETS.map((preset) => {
+    const item = make('button', 'lt-translate-menu-item');
+    item.type = 'button';
+    item.setAttribute('data-translation-lang-code', preset.code);
+    item.setAttribute('role', 'menuitemradio');
+    item.addEventListener('click', () => chooseLang(preset.code));
+    return item;
+  });
+  const customRow = make('div', 'lt-translate-custom-row');
+  const customLabel = make('span', 'lt-translate-custom-label');
+  const customInput = make('input', 'lt-translate-custom');
+  customInput.type = 'text';
+  customInput.maxLength = 60;
+  const customApply = make('button', 'lt-translate-picker');
+  customApply.type = 'button';
+  customRow.append(customLabel, customInput, customApply);
+  menu.append(...presetButtons, customRow);
   box.hidden = true; badge.hidden = true; note.hidden = true;
-  box.append(toggle, note);
+  box.append(toggle, picker, note, menu);
   textNode.before(badge);
   textNode.after(box);
 
@@ -189,13 +276,24 @@ export function createTextTranslation({ controller, textNode }) {
   let showing = false;
   let retry = false;
 
+  const targetNow = () => currentTranslationTarget(getLang());
   const paint = () => {
     badge.textContent = t('translation.badge');
     badge.title = t('translation.disclosure');
     badge.hidden = !showing;
-    toggle.textContent = phase === 'busy' ? t('translation.loading') : showing ? t('translation.original') : retry ? t('translation.retry') : t('translation.show');
+    const label = translationLangLabel(targetNow()) || targetNow();
+    toggle.textContent = phase === 'busy' ? t('translation.loading') : showing ? t('translation.original') : retry ? t('translation.retry') : `${t('translation.show')} · ${label}`;
     if (phase === 'busy') toggle.setAttribute('aria-busy', 'true'); else toggle.removeAttribute('aria-busy');
     toggle.disabled = phase === 'busy';
+    picker.textContent = '▾';
+    picker.setAttribute('aria-label', t('translation.pickLanguage'));
+    customLabel.textContent = t('translation.customLanguage');
+    customInput.placeholder = t('translation.customPlaceholder');
+    customApply.textContent = t('translation.apply');
+    for (const [index, item] of presetButtons.entries()) {
+      item.setAttribute('aria-checked', String((item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code')) === targetNow()));
+      item.textContent = t(TRANSLATION_LANG_PRESETS[index].key);
+    }
   };
   const restore = () => {
     if (!showing) return;
@@ -212,6 +310,7 @@ export function createTextTranslation({ controller, textNode }) {
 
   function bind(next) {
     restore();
+    closeMenu();
     token += 1;
     const mine = token;
     source = next && next.id && next.shareId ? { ...next } : null;
@@ -224,6 +323,43 @@ export function createTextTranslation({ controller, textNode }) {
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
 
+  function closeMenu() {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    picker.setAttribute('aria-expanded', 'false');
+  }
+  function openMenu() {
+    const pref = readTranslationLangPref();
+    customInput.value = pref && !TRANSLATION_LANG_PRESETS.some((p) => p.code === pref) ? pref : '';
+    menu.hidden = false;
+    picker.setAttribute('aria-expanded', 'true');
+    paint();
+  }
+  // 언어를 바꾸면 열린 번역은 원문으로 되돌리고 단추 노출을 새 대상으로 다시 본다.
+  function chooseLang(value) {
+    const next = writeTranslationLangPref(value);
+    if (!next) { say('translation.unknownLanguage'); return; }
+    closeMenu();
+    restore();
+    token += 1;
+    const mine = token;
+    phase = 'idle'; translated = null; retry = false;
+    say('');
+    box.hidden = true;
+    paint();
+    if (!source) return;
+    controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
+  }
+  picker.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
+  customApply.addEventListener('click', () => chooseLang(customInput.value));
+  customInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); chooseLang(customInput.value); }
+    if (event.key === 'Escape') closeMenu();
+  });
+  menu.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenu(); });
+  const onDocPointerDown = (event) => { if (!menu.hidden && !box.contains(event.target)) closeMenu(); };
+  doc.addEventListener?.('pointerdown', onDocPointerDown, true);
+
   toggle.addEventListener('click', async () => {
     if (!source || phase === 'busy') return;
     if (translated) {
@@ -233,7 +369,7 @@ export function createTextTranslation({ controller, textNode }) {
     }
     const mine = token;
     phase = 'busy'; say(''); paint();
-    const result = await controller.translate(source);
+    const result = await controller.translate(source, targetNow());
     if (mine !== token) return; // 그 사이 글이 바뀌었거나 화면 언어가 바뀌었다 — 옛 응답은 그리지 않는다
     phase = 'idle';
     if (result.ok) {
@@ -252,7 +388,7 @@ export function createTextTranslation({ controller, textNode }) {
     bind,
     rebind: () => bind(source),
     connected: () => box.isConnected,
-    destroy() { restore(); liveControls.delete(control); badge.remove(); box.remove(); }
+    destroy() { restore(); doc.removeEventListener?.('pointerdown', onDocPointerDown, true); liveControls.delete(control); badge.remove(); box.remove(); }
   };
   liveControls.add(control);
   hookLanguage();

@@ -15,6 +15,7 @@ import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs"
 import {report} from "../report.mjs";
 import {paintMemberStatusMarks} from "./member-status-marks.mjs";
 import {mirrorAccountViewPreferences,legacyViewPreferences} from './view-preference-cache.mjs';
+import {setTranslationMemberSource} from "../text-translation.mjs";
 import {createNotifier, syncedNoticeText, newlyReachedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {askAppConfirm} from "../confirm.mjs";
@@ -264,6 +265,7 @@ export function createMemberRuntime(ctx){
    }
   });
    ctx.member=session;
+   setTranslationMemberSource(()=>ctx.member);
    try{
     await session.start();
     if(generation===ctx.loadGeneration&&session.snapshot().owned&&session.snapshot().writable){

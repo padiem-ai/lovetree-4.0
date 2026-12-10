@@ -541,7 +541,7 @@ function mounted(api,text='Hello there my friend'){
  const control=attachTextTranslation({api,textNode:body,source:{...source,text}});
  return {doc,row,body,control};
 }
-const parts=control=>{const [toggle,note]=control.element.children;return {toggle,note,badge:control.element.parent.children.find(n=>n.className==='lt-translate-badge')};};
+const parts=control=>{const kids=control.element.children;const find=c=>kids.find(n=>n.className===c);return {toggle:find('lt-translate-toggle'),picker:find('lt-translate-picker'),note:find('lt-translate-note'),menu:find('lt-translate-menu'),badge:control.element.parent.children.find(n=>n.className==='lt-translate-badge')};};
 
 test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 보기 토글, 원문은 그대로 복원된다',async()=>{
  setLang('ko');
@@ -550,7 +550,7 @@ test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 �
  await tick();
  const {toggle,badge}=parts(control);
  assert.equal(control.element.hidden,false,'영어 글은 한국어 화면에서 단추가 보인다');
- assert.equal(toggle.textContent,'번역 보기');
+ assert.equal(toggle.textContent,'번역 보기 · 한국어');
  assert.equal(badge.hidden,true);
  await toggle.click();
  assert.equal(body.textContent,'[번역] cmt1');
@@ -559,7 +559,7 @@ test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 �
  assert.equal(toggle.textContent,'원문 보기');
  await toggle.click();
  assert.equal(body.textContent,'Hello there my friend','원문 복원');
- assert.equal(body.lang,'');assert.equal(badge.hidden,true);assert.equal(toggle.textContent,'번역 보기');
+ assert.equal(body.lang,'');assert.equal(badge.hidden,true);assert.equal(toggle.textContent,'번역 보기 · 한국어');
  await toggle.click();
  assert.equal(body.textContent,'[번역] cmt1');
  assert.equal(api.calls.translate.length,1,'토글을 반복해도 다시 요청하지 않는다');
@@ -574,7 +574,7 @@ test('#2441 단추 줄: 같은 언어 글·꺼짐·공유 없는 글에는 단�
  assert.equal(mounted(fakeTranslateApi(),'Hello there my friend').control.element.hidden,true,'영어 화면에서 라틴 글은 숨긴다');
  const korean=mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루');await tick();
  assert.equal(korean.control.element.hidden,false,'영어 화면에서 한국어 글은 보인다');
- assert.equal(parts(korean.control).toggle.textContent,'Translate');
+ assert.equal(parts(korean.control).toggle.textContent,'Translate · English');
  setLang('ko');
  const noShare=mounted(fakeTranslateApi());noShare.control.bind({...source,shareId:''});await tick();
  assert.equal(noShare.control.element.hidden,true);
@@ -582,7 +582,7 @@ test('#2441 단추 줄: 같은 언어 글·꺼짐·공유 없는 글에는 단�
 
 test('#2441 단추 줄: 실패하면 원문이 그대로 남고 안내 줄만 바뀐다 — 한도·꺼짐·같은 언어',async()=>{
  setLang('ko');
- for(const [answer,noteText,hidden,label] of [[{ok:false,status:502,code:'translate_unavailable'},'지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',false,'다시 번역'],[{ok:false,status:429,code:'translation_limit'},'오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',false,'번역 보기'],[{ok:false,status:422,code:'translation_same_language'},'이미 내 화면 언어로 쓴 글이에요.',true,'번역 보기']]){
+ for(const [answer,noteText,hidden,label] of [[{ok:false,status:502,code:'translate_unavailable'},'지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',false,'다시 번역'],[{ok:false,status:429,code:'translation_limit'},'오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',false,'번역 보기 · 한국어'],[{ok:false,status:422,code:'translation_same_language'},'이미 내 화면 언어로 쓴 글이에요.',true,'번역 보기 · 한국어']]){
   const {body,control}=mounted(fakeTranslateApi({answers:[answer]}));
   await tick();
   const {toggle,note}=parts(control);
@@ -666,4 +666,73 @@ test('#2441 트리 제목도 같은 부품으로 붙는다 — 공유 번호로 
  assert.equal(echoParts.badge.hidden,true,'AI 번역 표시 없음');
  assert.equal(echoParts.note.textContent,'이미 내 화면 언어로 쓴 글이에요.');
  assert.equal(echoed.control.element.hidden,true,'할 일이 없으니 단추 줄을 접는다');
+});
+
+function fakeStorage(){
+ const map=new Map();
+ return {getItem:k=>map.get(k)??null,setItem:(k,v)=>{map.set(k,String(v));},removeItem:k=>{map.delete(k);}};
+}
+
+test('#2530 언어 고르기 칩: 목록에서 고르면 저장되고 그 언어로 번역한다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi();
+  const {control}=mounted(api);
+  await tick();
+  const {toggle,picker,menu}=parts(control);
+  assert.equal(toggle.textContent,'번역 보기 · 한국어');
+  assert.equal(menu.hidden,true);
+  await picker.click();
+  assert.equal(menu.hidden,false,'▾를 누르면 목록이 열린다');
+  const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
+  assert.ok(ja,'자주 쓰는 언어에 일본어가 있다');
+  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,6);
+  await ja.click();
+  await tick();
+  assert.equal(storage.getItem('lt41.translationLang'),'ja','손님은 이 기기에 저장한다');
+  assert.equal(menu.hidden,true,'고르면 목록이 닫힌다');
+  assert.equal(toggle.textContent,'번역 보기 · 日本語');
+  await toggle.click();
+  assert.equal(api.calls.translate.at(-1).lang,'ja','고른 언어로 번역한다');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 이름이면 안내가 뜬다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi({answers:[{ok:false,status:400,code:'translation_unknown_language'}]});
+  const {control,body}=mounted(api);
+  await tick();
+  const {picker,menu,toggle,note}=parts(control);
+  await picker.click();
+  const row=menu.children.find(n=>n.className==='lt-translate-custom-row');
+  const input=row.children.find(n=>n.className==='lt-translate-custom');
+  const apply=row.children.find(n=>n.className==='lt-translate-picker');
+  input.value='해적 말투';
+  await apply.click();
+  await tick();
+  assert.equal(storage.getItem('lt41.translationLang'),'해적 말투','직접 쓴 이름도 저장한다');
+  assert.equal(toggle.textContent,'번역 보기 · 해적 말투');
+  await toggle.click();
+  assert.equal(api.calls.translate.at(-1).lang,'해적 말투','쓴 이름을 그대로 보낸다');
+  assert.equal(note.textContent,'언어 이름을 적어 주세요','400이면 이름을 적어 달라고 안내한다');
+  assert.equal(body.textContent,'Hello there my friend','원문은 그대로 남는다');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2530 고른 언어가 있으면 그 언어 기준으로 단추를 보인다 — 한국어 글도 영어로 고르면 보인다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ storage.setItem('lt41.translationLang','en');
+ globalThis.localStorage=storage;
+ try{
+  const {control}=mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루');
+  await tick();
+  assert.equal(control.element.hidden,false,'한국어 글도 고른 영어로는 번역할 수 있다');
+  assert.equal(parts(control).toggle.textContent,'번역 보기 · English');
+ }finally{delete globalThis.localStorage;}
 });

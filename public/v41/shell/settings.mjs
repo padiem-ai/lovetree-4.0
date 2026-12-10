@@ -5,7 +5,8 @@ import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
-import {HOME_CARD_MODES,normalizeCountry} from '../domain.mjs';
+import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
+import {TRANSLATION_LANG_PRESETS,translationLangLabel} from '../text-translation.mjs';
 import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
@@ -47,7 +48,7 @@ async function openAccountSettings({section=''}={}){
  if(!withdrawalOnly){
  paintSettingsProfile();
  fillProfileForm();
- paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();
+ paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();paintTranslationLang();
  void mountLists().then(refresh=>{
   if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
  }).catch(()=>{
@@ -569,6 +570,42 @@ function accountConfirmMatches(){
    notify(answer.receiveAi===false?'AI 회원의 반응을 받지 않기로 했어요.':'AI 회원의 반응을 받기로 했어요.');
   }catch{if(err)err.textContent='바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';}
  });
- void loadAiReactions();
+ // #2530: 번역 언어 — 칩과 같은 저장 자리(read/writeViewPreference 'translationLang').
+function paintTranslationLang(){
+ const box=$('settings-translation-lang-choices');if(!box)return;
+ const current=readViewPreference(deps.member,localStorage,'translationLang');
+ if(!box.dataset.ready){
+  box.dataset.ready='1';
+  for(const preset of TRANSLATION_LANG_PRESETS){
+   const b=document.createElement('button');b.type='button';b.dataset.translationLangChoice=preset.code;
+   b.setAttribute('role','radio');b.textContent=translationLangLabel(preset.code);
+   b.onclick=()=>chooseTranslationLang(preset.code);
+   box.append(b);
+  }
+  const input=$('settings-translation-lang-custom'),apply=$('settings-translation-lang-apply');
+  if(apply)apply.onclick=()=>chooseTranslationLang(input?.value||'');
+  if(input)input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();chooseTranslationLang(input.value);}};
+ }
+ for(const b of box.querySelectorAll('[data-translation-lang-choice]'))
+  b.setAttribute('aria-checked',String(b.dataset.translationLangChoice===current));
+ const input=$('settings-translation-lang-custom');
+ if(input&&document.activeElement!==input)input.value=current&&!TRANSLATION_LANG_PRESETS.some(p=>p.code===current)?current:'';
+ const title=$('settings-translation-lang-title');if(title)title.textContent=t('translation.settingsTitle');
+ const desc=$('settings-translation-lang-desc');if(desc)desc.textContent=t('translation.settingsDesc');
+ const customLabel=$('settings-translation-custom-label');if(customLabel)customLabel.textContent=t('translation.customLanguage');
+ if(input)input.placeholder=t('translation.customPlaceholder');
+ const apply=$('settings-translation-lang-apply');if(apply)apply.textContent=t('translation.apply');
+}
+function chooseTranslationLang(value){
+ const err=$('settings-translation-lang-error');
+ const next=normalizeTranslationLang(value);
+ if(!next){if(err)err.textContent=t('translation.unknownLanguage');return;}
+ try{writeViewPreference(deps.member,localStorage,'translationLang',next);}catch{if(err)err.textContent=t('translation.unknownLanguage');return;}
+ if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member);
+ if(err)err.textContent='';
+ paintTranslationLang();
+ notify(`${t('translation.settingsTitle')}: ${translationLangLabel(next)}`);
+}
+void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }
