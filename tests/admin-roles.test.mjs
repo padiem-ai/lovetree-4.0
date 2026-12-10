@@ -15,6 +15,8 @@ import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.j
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import { ApiError } from '../server/errors.js';
+import { createUsageCounter, kstDay } from '../server/usage-daily.js';
+import { createMemoryUsageDailyRepo } from '../server/testing/memory-usage-daily-repo.js';
 
 const PRODUCT = 'lovetree-4-0';
 const ADMIN_SUBJECT = `sub_${'a'.repeat(32)}`;
@@ -466,4 +468,125 @@ test('#936: AI 명예회원 배지 비트는 역할 하나에서만 정한다', 
   assert.equal(await lookup({ subjectId: 'normal' }), false, '일반 계정은 배지 0');
   assert.equal(await lookup({ subjectId: 'bad' }), false, '역할 조회 실패도 같은 값(false)');
   assert.equal(await lookup({ subjectId: 'ai', admin: null }), false, '역할 저장소가 없어도 같은 값(false)');
+});
+
+// #2407 2단계: 세기 합산과 한국 자정 경계. 모르는 metric과 0 이하 개수는 버린다.
+test('#2407 2단계 세기: 늘리기 합산과 한국 자정 경계', async () => {
+  assert.equal(kstDay(new Date('2026-12-09T14:59:59.000Z')), '2026-12-09', '한국 23:59:59는 그날');
+  assert.equal(kstDay(new Date('2026-12-09T15:00:00.000Z')), '2026-12-10', '한국 00:00:00부터 다음 날');
+  const repo = createMemoryUsageDailyRepo();
+  const counter = createUsageCounter({ repo, productId: PRODUCT });
+  counter.record('view_tree', 2, new Date('2026-12-09T14:59:59.000Z'));
+  counter.record('view_tree', 3, new Date('2026-12-09T15:00:00.000Z'));
+  counter.record('view_tree', 1, new Date('2026-12-09T15:00:01.000Z'));
+  counter.record('bogus_metric', 5, new Date('2026-12-09T15:00:01.000Z'));
+  counter.record('view_tree', 0, new Date('2026-12-09T15:00:01.000Z'));
+  counter.recordViews({ view_book: 2, ai_assist: 9, view_shelf: -1 }, new Date('2026-12-10T00:00:00.000Z'));
+  await counter.flush();
+  assert.deepEqual(await repo.dailySeries({ productId: PRODUCT, fromDay: '2026-12-09', toDay: '2026-12-10' }), [
+    { day: '2026-12-09', metric: 'view_tree', count: 2 },
+    { day: '2026-12-10', metric: 'view_book', count: 2 },
+    { day: '2026-12-10', metric: 'view_tree', count: 4 }
+  ]);
+  // 개인정보 칸 없음: 행은 날짜·종류·합계만 둔다.
+  for (const key of repo.rows.keys()) {
+    const parts = key.split('\0');
+    assert.equal(parts.length, 3, '행 키는 제품·날짜·종류뿐이다');
+    assert.ok(!key.includes('@') && !key.includes('sub_'), '행에 개인 식별자가 실렸다');
+  }
+});
+
+// #2407 2단계: 서비스가 날짜별 합계를 채운다 — 1단계의 not_tracked 자리에 오늘 값과 7일 배열이 오른다.
+test('#2407 2단계 사용량 서비스: 오늘 값과 7일 배열을 채운다', async () => {
+  const nowDate = new Date('2026-12-10T02:00:00.000Z'); // 한국 12월 10일 11:00
+  const repo = { async aggregate() { return { accountsReal: 1, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 1 }; } };
+  const usageRepo = createMemoryUsageDailyRepo();
+  const counter = createUsageCounter({ repo: usageRepo, productId: PRODUCT });
+  counter.record('explore_search', 4, new Date('2026-12-10T00:00:00.000Z'));
+  counter.record('ai_assist', 2, new Date('2026-12-10T00:00:00.000Z'));
+  counter.record('view_tree', 3, new Date('2026-12-08T00:00:00.000Z'));
+  await counter.flush();
+  const service = createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate, usageRepo });
+  const usage = await service.usage({ days: 7 });
+  assert.deepEqual(usage.searches, { today: 4 });
+  assert.deepEqual(usage.ai.assist, { today: 2 });
+  assert.equal(usage.daily.days, 7);
+  assert.equal(usage.daily.fromDay, '2026-12-04');
+  assert.equal(usage.daily.toDay, '2026-12-10');
+  assert.equal(usage.daily.byMetric.view_tree.length, 7);
+  assert.deepEqual(usage.daily.byMetric.view_tree.at(-3), { day: '2026-12-08', count: 3 });
+  assert.deepEqual(usage.daily.byMetric.moment_add.at(-1), { day: '2026-12-10', count: 0 });
+  const text = JSON.stringify(usage);
+  for (const word of ['@', 'sub_', 'email', 'subjectId']) assert.ok(!text.includes(word), `응답에 ${word} 가 실렸다`);
+  // 저장소가 없으면 1단계 그대로 not_tracked다.
+  const without = await createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate }).usage({ days: 7 });
+  assert.deepEqual(without.searches, { today: null, reason: 'not_tracked' });
+});
+
+// #2407 2단계 권한: 1단계와 같은 관리자 게이트를 쓴다(새 키·헤더 없음). 보기 전용 관리자 키(키 세션)는 days=7 200,
+// 일반 회원은 403. days를 붙여도 유튜브 사용량 값이 응답에 남는다. 화면 열기 받기는 합계만 센다.
+test('#2407 2단계 HTTP: 보기 전용 관리자 키 days=7 200·일반 회원 403·유튜브 값 유지·화면 열기 받기', async () => {
+  const sessions = new Map([
+    ['sess_admin', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE }],
+    ['sess_key', { productId: PRODUCT, subjectId: ADMIN_SUBJECT, state: 'active', expiresAt: FUTURE, personaKeyId: 'pk_readonly' }],
+    ['sess_member', { productId: PRODUCT, subjectId: MEMBER_SUBJECT, state: 'active', expiresAt: FUTURE }]
+  ]);
+  const roleStore = createModelAdminRoleStore();
+  const admin = createAdminRoleService({ store: roleStore, productId: PRODUCT });
+  await roleStore.assign({ productId: PRODUCT, subjectId: ADMIN_SUBJECT, role: ROLE_ADMIN, grantedBy: null });
+  const statsRepoFake = { async aggregate() { return { accountsReal: 2, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 2 }; } };
+  const youtubeClient = {
+    usage: () => ({ date: '2026-12-10', totalUnits: 4321, blocked: false, resetsAt: '2026-12-10T08:00:00.000Z', kinds: { videos: { requests: 5, calls: 4, units: 4, cacheHits: 1 } } }),
+    quota: () => ({ cap: 9000, remaining: 4679, blocked: false })
+  };
+  const usageRepo = createMemoryUsageDailyRepo();
+  const counter = createUsageCounter({ repo: usageRepo, productId: PRODUCT });
+  const usageService = createAdminUsageService({ repo: statsRepoFake, productId: PRODUCT, usageRepo, youtubeClient });
+  const handle = createApiHandler({
+    authenticate: fakeAuthenticate(sessions),
+    service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
+    productId: PRODUCT, admin, adminUsage: usageService, usageCounter: counter
+  });
+  const as = (label) => ({ headers: { cookie: `lt_test_auth=${label}` } });
+
+  const byKey = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), ...as('sess_key') });
+  assert.equal(byKey.status, 200, '보기 전용 관리자 키는 관리자 게이트를 지나 7일 표를 읽는다');
+  assert.equal(byKey.body.usage.daily.days, 7);
+  assert.equal(byKey.body.usage.daily.byMetric.view_tree.length, 7);
+  assert.equal(byKey.body.usage.youtube.totalUnits, 4321, 'days를 붙여도 유튜브 사용량이 남는다');
+  assert.equal(byKey.body.usage.youtube.cap, 9000);
+  assert.equal(byKey.body.usage.youtube.remaining, 4679);
+  assert.equal(byKey.body.usage.youtube.kinds.videos.units, 4);
+
+  const byAdmin30 = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=30'), ...as('sess_admin') });
+  assert.equal(byAdmin30.status, 200);
+  assert.equal(byAdmin30.body.usage.daily.days, 30);
+  assert.equal(byAdmin30.body.usage.youtube.totalUnits, 4321);
+  const plain = await handle({ method: 'GET', path: '/api/admin/usage', ...as('sess_admin') });
+  assert.equal(plain.body.usage.daily, undefined, 'days가 없으면 1단계 모양 그대로다');
+  assert.equal(plain.body.usage.youtube.totalUnits, 4321);
+
+  const member = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7'), ...as('sess_member') });
+  assert.equal(member.status, 403, '일반 회원은 사용량을 못 본다');
+  assert.equal(member.body.error.code, 'admin_forbidden');
+  const anonymous = await handle({ method: 'GET', path: '/api/admin/usage', query: new URLSearchParams('days=7') });
+  assert.equal(anonymous.status, 401, '세션이 없으면 읽지 못한다');
+  const adminPost = await handle({ method: 'POST', path: '/api/admin/usage', ...as('sess_admin'), body: '{}' });
+  assert.equal(adminPost.status, 405, '사용량은 GET만 연다');
+  const anonymousViews = await handle({ method: 'POST', path: '/api/usage/views', body: JSON.stringify({ views: { view_tree: 5 } }) });
+  assert.equal(anonymousViews.status, 401, '세션 없으면 화면 열기를 세지 않는다');
+  const text = JSON.stringify(byKey.body);
+  assert.ok(!text.includes('@') && !text.includes(ADMIN_SUBJECT), '개인정보가 응답에 실렸다');
+
+  const views = await handle({ method: 'POST', path: '/api/usage/views', ...as('sess_member'), body: JSON.stringify({ views: { view_tree: 2, view_book: 1, ai_assist: 9 } }) });
+  assert.equal(views.status, 200);
+  assert.deepEqual(views.body.recorded, { view_tree: 2, view_book: 1 });
+  await counter.flush();
+  const today = kstDay(new Date());
+  assert.deepEqual(
+    (await usageRepo.dailySeries({ productId: PRODUCT, fromDay: today, toDay: today })).sort((a, b) => a.metric.localeCompare(b.metric)),
+    [{ day: today, metric: 'view_book', count: 1 }, { day: today, metric: 'view_tree', count: 2 }]
+  );
+  const viewsGet = await handle({ method: 'GET', path: '/api/usage/views', ...as('sess_member') });
+  assert.equal(viewsGet.status, 405);
 });

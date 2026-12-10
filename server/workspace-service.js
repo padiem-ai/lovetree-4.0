@@ -211,12 +211,24 @@ function mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder,
   return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? [], scan?.originals), changedTreeIds, validated };
 }
 
-export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null }) {
+export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null, onMomentsAdded = null }) {
   // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를
   // 바뀐 트리 수에 비례하게 줄이는 데 쓴다.
   // #1163(2단계): 훅은 응답 전에 숨김(회수·소개 정리·색인 재조정)만 기다리고, 보임 동기화는
   // 응답 뒤로 미룬다(실패하면 표식) — 저장 응답은 보임 동기화를 기다리지 않는다.
+  // #2407 2단계: 새로 담긴 순간 수(저장 전후 id 대조). 실패해도 저장을 막지 않는다.
+  function countMomentsAdded(beforeTrees, afterTrees) {
+    if (!onMomentsAdded) return;
+    try {
+      const before = new Set();
+      for (const tree of beforeTrees || []) for (const moment of tree?.moments || []) if (moment?.id) before.add(moment.id);
+      let added = 0;
+      for (const tree of afterTrees || []) for (const moment of tree?.moments || []) if (moment?.id && !before.has(moment.id)) added++;
+      if (added > 0) onMomentsAdded(added);
+    } catch { /* 세기 실패는 무시한다 */ }
+  }
+
   async function afterCommit(subjectId, doc, changedTreeIds) {
     if (!onCommit) return;
     try { await onCommit({ subjectId, doc, changedTreeIds }); }
@@ -346,6 +358,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
       if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
+      if (outcome.status === 'saved') countMomentsAdded(stored?.doc?.trees, validated?.trees);
       return { revision: outcome.revision, savedAt: outcome.savedAt };
     },
 
@@ -404,6 +417,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       }
       // 같은 키가 드나드는 사이로 되묻힌 경우(replayed)는 처음 성공 때 이미 동기화를 끝냈다.
       if (outcome.status === 'saved') await afterCommit(principal.subjectId, hookDoc, changedTreeIds);
+      if (outcome.status === 'saved') countMomentsAdded(stored?.doc?.trees, hookDoc?.trees);
       return { revision: outcome.revision, savedAt: outcome.savedAt };
     }
   };
