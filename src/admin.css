@@ -325,20 +325,20 @@ a.lt-cust-url { color: var(--lt-gold); }
 .lt-cust-media-item.is-failed img, .lt-cust-media-item.is-video { min-height: 60px; border: 1px dashed var(--lt-line); border-radius: var(--lt-r-card); padding: 8px; }
 .lt-cust-media-item.is-failed img { display: none; }
 
-/* #2528 운영센터 '베타' 표시 — 기존 .lt-badge·.lt-btn·.lt-field 를 그대로 쓰고 자리만 잡는다. */
-.lt-badge[data-beta] { color: var(--lt-gold); border-color: var(--lt-gold-line); }
-.lt-beta-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-size: 14px; color: var(--lt-pearl); }
-.lt-beta-form { display: grid; gap: 10px; max-width: 520px; }
-.lt-beta-form .lt-btn { justify-self: start; }
-.lt-beta-form .lt-field { display: grid; gap: 6px; font-size: 13px; color: var(--lt-muted); }
-.lt-beta-form .lt-field input { min-height: 44px; }
-.lt-beta-action { font-size: 13px; font-weight: 600; color: var(--lt-gold); }
-.lt-beta-note { min-height: 20px; margin: 8px 0 12px; font-size: 13px; color: var(--lt-gold); }
-.lt-beta-note[data-state="error"] { color: var(--lt-rose-ink); }
-.lt-beta-history-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--lt-muted); }
-.lt-beta-history { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.lt-beta-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--lt-muted); }
-.lt-beta-reason-text { color: var(--lt-pearl); overflow-wrap: anywhere; }
+/* #2528 운영센터 '등급 정하기' — 기존 .lt-badge·.lt-btn·.lt-field 를 그대로 쓰고 자리만 잡는다. */
+.lt-badge[data-tier] { color: var(--lt-gold); border-color: var(--lt-gold-line); }
+.lt-tier-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-size: 14px; color: var(--lt-pearl); }
+.lt-tier-form { display: grid; gap: 10px; max-width: 520px; }
+.lt-tier-form .lt-btn { justify-self: start; }
+.lt-tier-form .lt-field { display: grid; gap: 6px; font-size: 13px; color: var(--lt-muted); }
+.lt-tier-form .lt-field input, .lt-tier-form .lt-field select { min-height: 44px; }
+.lt-tier-action { font-size: 13px; font-weight: 600; color: var(--lt-gold); }
+.lt-tier-note { min-height: 20px; margin: 8px 0 12px; font-size: 13px; color: var(--lt-gold); }
+.lt-tier-note[data-state="error"] { color: var(--lt-rose-ink); }
+.lt-tier-history-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--lt-muted); }
+.lt-tier-history { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lt-tier-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--lt-muted); }
+.lt-tier-reason-text { color: var(--lt-pearl); overflow-wrap: anywhere; }
 
 /* 좁은 화면 — 목록은 칸 이름 줄을 숨기고 두 단으로 접는다. 칸 이름은 값 앞에 붙인다.
    (이 규칙은 위 기본 규칙 뒤에 와야 이긴다 — 순서를 바꾸지 않는다.) */

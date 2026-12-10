@@ -14,7 +14,7 @@ import { ACCOUNT_IDENTITIES_SQL } from './account-seen-postgres.js';
  *   · 트리 공개 상태 = lovetree_tree_visibility('private' → 나만) · lovetree_shares(활성 → 링크 공유)
  *     · lovetree_tree_discover(true → 둘러보기 소개).
  *   · 구분 = lovetree_product_roles.role('ai_customer' → AI 명예회원, 'tester' → 시험, 없음 → 실제 고객).
- *   · 베타 표시 = lovetree_product_tiers.tier = 'beta'(만료 전)(#2528).
+ *   · 회원 등급 = lovetree_product_tiers.tier(만료 전). 옛 'beta' 값은 서버가 max로 읽는다(#2528).
  *
  * subject는 자세히 판을 여는 내부 식별자로만 쓰고 화면 글자에는 가린 id만 보인다(server/admin-customers.js 의
  * maskSubjectId). 메일은 서비스에서 가린 뒤 화면에 내려 준다.

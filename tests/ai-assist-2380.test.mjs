@@ -532,9 +532,9 @@ test('#2441 free는 하루 10회까지 새 번역이고 11번째는 429와 안�
   assert.equal((await w.ask('bob', 'comment', 'cmt12')).status, 200, '다음 날은 다시 새 번역이 된다');
 });
 
-test('#2441 plus·pro·max는 500회, beta·admin·ai_customer는 무제한이다', async () => {
+test('#2441 plus·pro는 500회, max·옛 beta 행·admin·ai_customer는 무제한이다', async () => {
   // 저장된 번역을 읽는 것은 세지 않으므로, 한도 경계는 서로 다른 글(새 번역)로 잰다.
-  for (const tier of ['plus', 'pro', 'max']) {
+  for (const tier of ['plus', 'pro']) {
     const w = await translateWorld({ comments: 2 });
     const who = 'paid-' + tier;
     w.repo.setTier(who, tier);
@@ -546,7 +546,7 @@ test('#2441 plus·pro·max는 500회, beta·admin·ai_customer는 무제한이�
     assert.equal(over.body.error.limit, 500);
     assert.equal(w.b14.state.calls, 1, tier + ': 막힌 요청은 B14를 부르지 않는다');
   }
-  for (const [who, setup] of [['betty', (w) => w.repo.setTier('betty', 'beta')], ['root', () => {}], ['robot', () => {}]]) {
+  for (const [who, setup] of [['betty', (w) => w.repo.setTier('betty', 'beta')], ['maxy', (w) => w.repo.setTier('maxy', 'max')], ['root', () => {}], ['robot', () => {}]]) {
     const w = await translateWorld({ comments: 12, roles: { root: 'admin', robot: 'ai_customer' } });
     setup(w);
     for (let i = 1; i <= 12; i += 1) assert.equal((await w.ask(who, 'comment', 'cmt' + i)).status, 200, who + ' ' + i);
@@ -610,7 +610,7 @@ test('#2441 B14 요청 본문의 최상위 키는 Chat 약속 여섯 개 안에�
   const [payload] = w.b14.state.payloads;
   assert.deepEqual(Object.keys(payload).filter((key) => !PROMISED.includes(key)), [], '약속 밖 키가 남았다(Chat 은 모르는 필드를 400으로 거절한다)');
   assert.deepEqual(Object.keys(payload).sort(), ['content_type', 'source_text', 'target_lang', 'user_hash', 'user_tier'], '모르면 source_lang 은 넣지 않는다');
-  assert.equal(payload.user_tier, 'member', '일반 회원은 member 로 알린다(#2528)');
+  assert.equal(payload.user_tier, 'free', '일반 회원은 free 로 알린다(#2528)');
   for (const gone of ['mode', 'operation', 'request_id', 'prompt_version', 'locale', 'source_language', 'target_language', 'text']) assert.equal(gone in payload, false, gone + ' 는 보내지 않는다');
   assert.equal(payload.source_text, 'Comment number 1 says hello', '서버가 지금 다시 읽은 원문을 쓴다');
   assert.equal(payload.target_lang, 'ko');
@@ -772,11 +772,11 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   assert.ok(limited > 0, '저장된 번역을 읽는 요청도 분당 횟수를 센다(DB 보호)');
 });
 
-// ---- #2528 B14 창구에 실는 user_tier (대표 결정 12-11: 창구의 하루 한도는 member 에게만 걸린다) ----
+// ---- #2528 B14 창구에 실는 user_tier (대표 결정 12-11 04:54: free·plus·pro·max·admin) ----
 
 test('#2528 번역: B14에는 서버가 회원 정보로 정한 user_tier 를 싣고, 브라우저가 보낸 값은 쓰지 않는다', async () => {
   const roles = { root: 'admin', robot: 'ai_customer' };
-  const expected = [['bob', 'member'], ['root', 'admin'], ['robot', 'ai_customer'], ['betty', 'beta'], ['plusy', 'member']];
+  const expected = [['bob', 'free'], ['root', 'admin'], ['robot', 'max'], ['betty', 'max'], ['plusy', 'plus']];
   for (const [who, tier] of expected) {
     const w = await translateWorld({ roles });
     w.repo.setTier('betty', 'beta');
@@ -785,11 +785,11 @@ test('#2528 번역: B14에는 서버가 회원 정보로 정한 user_tier 를 �
     assert.equal(response.status, 200, who);
     assert.equal(w.b14.state.payloads[0].user_tier, tier, who + ' → ' + tier);
   }
-  // 만료된 베타 표시는 member 다.
+  // 만료된 옛 beta 행은 free 다.
   const old = await translateWorld();
   old.repo.setTier('late', 'beta', new Date(T_NOW - 1));
   await old.ask('late', 'comment', 'cmt1');
-  assert.equal(old.b14.state.payloads[0].user_tier, 'member');
+  assert.equal(old.b14.state.payloads[0].user_tier, 'free');
 });
 
 test('#2528 번역: B14가 user_tier 를 아직 모르면 필드 없이 한 번 다시 보내고, 한동안은 처음부터 빼며, 시간이 지나면 다시 싣는다', async () => {
@@ -815,7 +815,7 @@ test('#2528 번역: user_tier 와 상관없는 400 은 다시 보내지 않는�
 });
 
 test('#2528 도우미: 창구에는 서버가 정한 user_tier 를 싣고, 브라우저가 보낸 값은 쓰지 않는다', async () => {
-  const cases = [[null, null, 'member'], ['admin', null, 'admin'], ['ai_customer', null, 'ai_customer'], [null, { tier: 'beta', expiresAt: null }, 'beta'], [null, { tier: 'plus', expiresAt: null }, 'member']];
+  const cases = [[null, null, 'free'], ['admin', null, 'admin'], ['ai_customer', null, 'max'], [null, { tier: 'beta', expiresAt: null }, 'max'], [null, { tier: 'plus', expiresAt: null }, 'plus']];
   for (const [role, tierRow, expected] of cases) {
     const unlimited = createUnlimitedResolver({ admin: { roleFor: async () => role }, tierRepo: { tierFor: async () => tierRow }, productId: PRODUCT });
     const { handler, fake } = buildHandler({ unlimited });
@@ -827,7 +827,7 @@ test('#2528 도우미: 창구에는 서버가 정한 user_tier 를 싣고, 브�
   const broken = createUnlimitedResolver({ admin: { roleFor: async () => { throw new Error('x'); } }, tierRepo: { tierFor: async () => { throw new Error('y'); } }, productId: PRODUCT });
   const { handler, fake } = buildHandler({ unlimited: broken });
   await handler(postReq(postBody));
-  assert.equal(fake.state.payloads[0].user_tier, 'member', '읽지 못하면 member 로 닫는다');
+  assert.equal(fake.state.payloads[0].user_tier, 'free', '읽지 못하면 free 로 닫는다');
   const plain = buildHandler();
   await plain.handler(postReq(postBody));
   assert.equal('user_tier' in plain.fake.state.payloads[0], false, '판정 도구가 없으면 옛 모양 그대로다');

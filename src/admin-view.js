@@ -612,7 +612,7 @@ export function customerRows(response) {
     treeCount: Number(row?.treeCount) || 0,
     momentCount: Number(row?.momentCount) || 0,
     rejoinRepeat: row?.rejoinRepeat === true,
-    beta: row?.beta === true
+    tier: tierNameOf(row?.tier)
   }));
   const missing = rows.filter(row => !row.hasEmail).length;
   return {error: false, rows, emailWarning: missing ? '메일 연결이 안 된 계정 ' + missing + '개' : ''};
@@ -638,11 +638,13 @@ export function customerDetailModel(response) {
     ageVerifiedAt: raw.ageVerifiedAt ?? null,
     rejoinRepeat: raw.rejoinRepeat === true,
     role: String(raw.role ?? ''),
-    beta: raw.beta === true,
-    betaSince: raw.betaSince ?? null,
-    betaByMasked: String(raw.betaByMasked ?? ''),
-    betaHistory: (Array.isArray(raw.betaHistory) ? raw.betaHistory : []).map(entry => ({
+    tier: tierNameOf(raw.tier),
+    tierSince: raw.tierSince ?? null,
+    tierByMasked: String(raw.tierByMasked ?? ''),
+    tierHistory: (Array.isArray(raw.tierHistory) ? raw.tierHistory : []).map(entry => ({
       action: entry?.action === 'revoke' ? 'revoke' : 'assign',
+      fromTier: tierNameOf(entry?.fromTier),
+      toTier: tierNameOf(entry?.toTier),
       at: entry?.at ?? null,
       byMasked: String(entry?.byMasked ?? ''),
       reason: String(entry?.reason ?? '')
@@ -683,27 +685,35 @@ export function customerDetailModel(response) {
   };
 }
 
-// #2528 운영센터 '베타' 표시. 역할(관리자·AI 명예회원·시험 계정)이 있는 계정은 역할만으로 이미 한도가 없다.
-export const BETA_ROLES = Object.freeze(['admin', 'ai_customer', 'tester']);
-export const BETA_ACTION_LABEL = Object.freeze({assign: '붙임', revoke: '뗌'});
-export const BETA_REASON_MAX = 200;
+// #2528 운영센터 '등급 정하기'. 등급은 Free·Plus·Pro·Max이고, 역할(관리자·AI 명예회원·시험 계정)이 있는
+// 계정은 역할만으로 이미 등급이 정해져 있다. 옛 beta 값은 Max로 읽는다.
+export const TIER_ROLES = Object.freeze(['admin', 'ai_customer', 'tester']);
+export const TIER_NAMES = Object.freeze(['free', 'plus', 'pro', 'max']);
+export const TIER_LABEL = Object.freeze({free: 'Free', plus: 'Plus', pro: 'Pro', max: 'Max'});
+export const TIER_REASON_MAX = 200;
 
-/** 고객 자세히 판의 '베타 표시' 카드 모양. 판정은 서버 한 곳이 하고, 화면은 서버가 준 값만 보여 준다. */
-export function betaCardModel(customer) {
+/** 서버가 준 등급 이름을 화면 이름으로. 모르는 값·옛 beta 값은 각각 free·max로 닫는다. */
+export function tierNameOf(value) {
+  if (value === 'beta') return 'max';
+  return TIER_NAMES.includes(value) ? value : 'free';
+}
+
+/** 고객 자세히 판의 '등급 정하기' 카드 모양. 판정은 서버 한 곳이 하고, 화면은 서버가 준 값만 보여 준다. */
+export function tierCardModel(customer) {
   const c = customer || {};
-  const byRole = BETA_ROLES.includes(c.role);
-  const on = c.beta === true;
+  const byRole = TIER_ROLES.includes(c.role);
+  const tier = tierNameOf(c.tier);
+  const roleText = c.role === 'admin' ? '관리자 역할이라 모든 한도가 없어요' : '역할로 Max예요 — 모든 한도가 없어요';
   return {
-    on,
+    tier,
     byRole,
-    canToggle: !byRole,
-    stateText: byRole ? '역할로 이미 모든 한도가 없어요' : (on ? '베타 표시 켜짐 — 모든 한도가 없어요' : '베타 표시 없음 — 일반 회원 한도를 받아요'),
-    action: on ? 'off' : 'on',
-    buttonLabel: on ? '베타 떼기' : '베타 붙이기',
-    since: on ? c.betaSince ?? null : null,
-    byMasked: on ? c.betaByMasked || '' : '',
-    history: (Array.isArray(c.betaHistory) ? c.betaHistory : []).map(entry => ({
-      actionLabel: BETA_ACTION_LABEL[entry?.action] ?? BETA_ACTION_LABEL.assign,
+    canSet: !byRole,
+    stateText: byRole ? roleText : (tier === 'max' ? 'Max 등급 — 모든 한도가 없어요' : tier === 'free' ? 'Free 등급 — 일반 회원 한도를 받아요' : `${TIER_LABEL[tier]} 등급이에요`),
+    choices: TIER_NAMES.map((value) => ({value, label: TIER_LABEL[value], selected: value === tier})),
+    since: !byRole && tier !== 'free' ? c.tierSince ?? null : null,
+    byMasked: !byRole && tier !== 'free' ? c.tierByMasked || '' : '',
+    history: (Array.isArray(c.tierHistory) ? c.tierHistory : []).map(entry => ({
+      label: `${TIER_LABEL[tierNameOf(entry?.fromTier)]} → ${TIER_LABEL[tierNameOf(entry?.toTier)]}`,
       at: entry?.at ?? null,
       byMasked: String(entry?.byMasked ?? ''),
       reason: String(entry?.reason ?? '')
@@ -711,13 +721,14 @@ export function betaCardModel(customer) {
   };
 }
 
-/** 베타 단추를 누른 뒤 서버 답을 사람 말로. 실패 이유는 서버 문구를 그대로 쓴다. */
-export function betaResultText(res, action) {
+/** 등급 정하기 단추를 누른 뒤 서버 답을 사람 말로. 실패 이유는 서버 문구를 그대로 쓴다. */
+export function tierResultText(res, tier) {
+  const label = TIER_LABEL[tierNameOf(tier)];
   if (res?.ok && res.payload?.ok) {
-    if (res.payload.changed === false) return action === 'on' ? '이미 베타 표시가 있어요' : '이미 베타 표시가 없어요';
-    return action === 'on' ? '베타 표시를 붙였어요' : '베타 표시를 뗐어요';
+    if (res.payload.changed === false) return `이미 ${label} 등급이에요`;
+    return `${label} 등급으로 정했어요`;
   }
-  return String(res?.payload?.error?.message || '베타 표시를 바꾸지 못했어요');
+  return String(res?.payload?.error?.message || '등급을 정하지 못했어요');
 }
 
 /** 열람 기록 줄 — 누가(관리자, 가린 id)·언제·어느 고객(이메일·이름). */

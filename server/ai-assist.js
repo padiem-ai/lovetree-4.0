@@ -293,10 +293,10 @@ export function createAiAssistHandler({
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
-      // #2528: 창구의 하루 횟수는 member 에게만 걸린다. 읽지 못하면 member 로 닫는다.
+      // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
       let userTier = null;
       if (unlimited) {
-        try { userTier = await unlimited.userTier(principal.subjectId); } catch { userTier = 'member'; }
+        try { userTier = await unlimited.userTier(principal.subjectId); } catch { userTier = 'free'; }
       }
       const withTier = userTier && userTierSupport.shouldSend();
       const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country, userTier: withTier ? userTier : null });

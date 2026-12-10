@@ -39,7 +39,7 @@ import { createFeedbackOutboxRepo } from './db/feedback-outbox-postgres.js';
 import { createFeedbackOutboxDispatcher } from './feedback-outbox-dispatcher.js';
 import { createAdminCustomersRepo } from './db/admin-customers-postgres.js';
 import { createAdminCustomersService, createAdminCustomersHandler } from './admin-customers.js';
-import { createAdminBetaHandler, createAdminBetaService } from './admin-beta.js';
+import { createAdminTierHandler, createAdminTierService } from './admin-tier.js';
 import { createMemberTierRepo } from './db/member-tiers-postgres.js';
 import { createUnlimitedResolver } from './member-tier.js';
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
@@ -370,10 +370,10 @@ const adminCustomersHandler = createAdminCustomersHandler({
  }),
  productId: LOVETREE_PRODUCT_ID
 });
-// #2528: 운영센터 '베타' 표시 — 관리자만 붙이고 떼며, 기록은 등급 이력 표에 남는다(새 표 없음).
-const adminBetaHandler = createAdminBetaHandler({
+// #2528: 운영센터 '등급 정하기' — 관리자만 정하며, 기록은 등급 이력 표에 남는다(새 표 없음).
+const adminTierHandler = createAdminTierHandler({
  authenticate: guardedAuthenticate,
- service: createAdminBetaService({ repo: memberTierRepo, customersRepo: createAdminCustomersRepo(pool), productId: LOVETREE_PRODUCT_ID, admin }),
+ service: createAdminTierService({ repo: memberTierRepo, customersRepo: createAdminCustomersRepo(pool), productId: LOVETREE_PRODUCT_ID, admin }),
  productId: LOVETREE_PRODUCT_ID
 });
 const noticeRepo = createNoticeRepo(pool);
@@ -478,7 +478,7 @@ const handlers = {
   },
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
-  adminBeta: (request) => adminBetaHandler(request),
+  adminTier: (request) => adminTierHandler(request),
   notice: (request) => noticeHandler(request),
   youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),

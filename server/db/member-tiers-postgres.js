@@ -2,8 +2,9 @@ const iso = (value) => (value instanceof Date ? value.toISOString() : value === 
 
 /**
  * 회원 등급의 PostgreSQL 저장소(#2528). 새 표는 없고 member-tiers-261209.sql 의 두 표를 쓴다.
- * 베타 표시 = lovetree_product_tiers 의 beta 행. 붙이기·떼기는 행 변경과 이력 한 줄을 한 트랜잭션에 쓴다.
- * 다른 등급(plus·pro·max)이 이미 있는 회원은 건드리지 않는다(conflict 로 돌려준다).
+ * 등급 정하기는 lovetree_product_tiers 행을 바꾸고 이력 한 줄을 한 트랜잭션에 쓴다.
+ * free는 행 없음이 뜻이라 등급을 내리면 행을 지운다. 옛 beta 행은 그대로 두고 코드가 max로 읽는다
+ * (표의 tier 검사 제약은 beta·plus·pro·max를 이미 받으므로 바꾸지 않는다).
  */
 export function createMemberTierRepo(pool) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') throw new Error('PostgreSQL pool이 필요합니다.');
@@ -29,6 +30,8 @@ export function createMemberTierRepo(pool) {
     [productId, subjectId, action, previousTier, tier, actorSubjectId, reason]
   );
 
+  const storedName = (tier) => (tier === 'beta' ? 'max' : tier);
+
   return {
     async tierFor({ productId, subjectId }) {
       const { rows } = await pool.query(
@@ -39,39 +42,31 @@ export function createMemberTierRepo(pool) {
       return row ? { tier: row.tier, expiresAt: iso(row.expires_at), grantedBy: row.granted_by, updatedAt: iso(row.updated_at) } : null;
     },
 
-    async assignBeta({ productId, subjectId, actorSubjectId, reason = null }) {
+    /** 등급을 정한다(free·plus·pro·max). 이미 그 등급이면 기록 없이 changed:false다. */
+    async setTier({ productId, subjectId, tier, actorSubjectId, reason = null }) {
       return transaction(async (client) => {
         const found = await client.query(
           'SELECT tier, expires_at FROM lovetree_product_tiers WHERE product_id = $1 AND subject_id = $2 FOR UPDATE',
           [productId, subjectId]
         );
         const existing = found.rows[0] ?? null;
-        if (existing && existing.tier !== 'beta') return { ok: false, conflict: existing.tier };
-        if (existing && existing.expires_at === null) return { ok: true, changed: false };
-        await client.query(
-          `INSERT INTO lovetree_product_tiers (product_id, subject_id, tier, granted_by, expires_at, created_at, updated_at)
-           VALUES ($1, $2, 'beta', $3, NULL, now(), now())
-           ON CONFLICT (product_id, subject_id)
-           DO UPDATE SET tier = 'beta', granted_by = EXCLUDED.granted_by, expires_at = NULL, updated_at = now()`,
-          [productId, subjectId, actorSubjectId]
-        );
-        await audit(client, { productId, subjectId, action: 'assign', previousTier: existing?.tier ?? null, tier: 'beta', actorSubjectId, reason });
-        return { ok: true, changed: true };
-      });
-    },
-
-    async revokeBeta({ productId, subjectId, actorSubjectId, reason = null }) {
-      return transaction(async (client) => {
-        const found = await client.query(
-          'SELECT tier FROM lovetree_product_tiers WHERE product_id = $1 AND subject_id = $2 FOR UPDATE',
-          [productId, subjectId]
-        );
-        const existing = found.rows[0] ?? null;
-        if (!existing) return { ok: true, changed: false };
-        if (existing.tier !== 'beta') return { ok: false, conflict: existing.tier };
-        await client.query('DELETE FROM lovetree_product_tiers WHERE product_id = $1 AND subject_id = $2', [productId, subjectId]);
-        await audit(client, { productId, subjectId, action: 'revoke', previousTier: 'beta', tier: null, actorSubjectId, reason });
-        return { ok: true, changed: true };
+        const previousTier = existing?.tier ?? null;
+        const nowTier = !existing ? 'free' : existing.expires_at !== null && Date.parse(existing.expires_at) <= Date.now() ? 'free' : storedName(existing.tier);
+        if (nowTier === tier) return { ok: true, changed: false, previousTier };
+        if (tier === 'free') {
+          await client.query('DELETE FROM lovetree_product_tiers WHERE product_id = $1 AND subject_id = $2', [productId, subjectId]);
+          await audit(client, { productId, subjectId, action: 'revoke', previousTier, tier: null, actorSubjectId, reason });
+        } else {
+          await client.query(
+            `INSERT INTO lovetree_product_tiers (product_id, subject_id, tier, granted_by, expires_at, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, NULL, now(), now())
+             ON CONFLICT (product_id, subject_id)
+             DO UPDATE SET tier = EXCLUDED.tier, granted_by = EXCLUDED.granted_by, expires_at = NULL, updated_at = now()`,
+            [productId, subjectId, tier, actorSubjectId]
+          );
+          await audit(client, { productId, subjectId, action: 'assign', previousTier, tier, actorSubjectId, reason });
+        }
+        return { ok: true, changed: true, previousTier };
       });
     },
 

@@ -1757,7 +1757,7 @@ test('#2372 둘러보기 기준 2개 — 순간 2개 트리는 나오고 1개는
  assert.deepEqual((await call(handle,'GET','/api/community/shares')).body.items,[],'순간 1개면 둘러보기에 나오지 않는다');
 });
 
-test('#2528 팔로우 수 한도는 일반 회원에게만 걸리고 관리자·AI 고객·베타 표시 회원은 같은 지점을 지나간다',async()=>{
+test('#2528 팔로우 수 한도는 일반 회원에게만 걸리고 관리자·AI 고객·옛 beta 행(Max로 읽음) 회원은 같은 지점을 지나간다',async()=>{
  const standing={root:['admin',null],robot:['ai_customer',null],betty:[null,'beta']};
  const unlimited=createUnlimitedResolver({admin:{roleFor:async({subjectId})=>standing[subjectId]?.[0]??null},tierRepo:{tierFor:async({subjectId})=>standing[subjectId]?.[1]?{tier:standing[subjectId][1],expiresAt:null}:null},productId:PRODUCT});
  for(const [who,passes] of [['plain',false],['root',true],['robot',true],['betty',true]]){

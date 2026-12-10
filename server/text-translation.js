@@ -80,7 +80,7 @@ export function translateEndpoint(url) {
  * 요청: POST {창구}/v1/tasks/translate, 앱 키 머리(x-padiem-app-id·x-padiem-app-key), JSON 최상위 필드는 이 여섯뿐이다.
  *   user_hash(요청한 사람의 HMAC 요약 16진수 32~128자) · content_type('title'|'comment') · source_text(1~4000자) · target_lang('ko'|'en')
  *   · source_lang(선택 'ko'|'en'|'ja'|'th' — 모르면 넣지 않는다)
- *   · user_tier(선택 'member'|'beta'|'ai_customer'|'admin' — #2528, 서버가 회원 정보로 정한 값. 창구는 member 에게만 하루 한도를 건다).
+ *   · user_tier(선택 'free'|'plus'|'pro'|'max'|'admin' — #2528, 서버가 회원 정보로 정한 값).
  *   그 밖의 필드는 Chat이 400으로 거절하므로 더하지 않는다. 아직 user_tier 를 모르는 창구는 그 필드를 400(unknown_field)으로 거절하므로,
  *   그 답이 오면 필드 없이 한 번 다시 보낸다.
  *   source_text 는 서버가 지금 다시 읽은 공개 원문이다. 글쓴이·공유·브라우저가 보낸 글은 넣지 않는다.

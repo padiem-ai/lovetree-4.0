@@ -441,7 +441,7 @@ const standingResolver = () => createUnlimitedResolver({
   productId: 'lovetree'
 });
 
-test('#2528 장면 후보: 일반 회원은 하루 횟수에서 챕터만 막히고 관리자·AI 고객·베타 표시 회원은 같은 지점을 지나간다', async () => {
+test('#2528 장면 후보: 일반 회원은 하루 횟수에서 챕터만 막히고 관리자·AI 고객·옛 beta 행(Max로 읽음) 회원은 같은 지점을 지나간다', async () => {
   for (const [who, passes] of [['member1', false], ['rootA', true], ['robotB', true], ['betaC', true]]) {
     const client = fakeDataClient();
     const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn, unlimited: standingResolver(), memberDailyLimit: 3 });
