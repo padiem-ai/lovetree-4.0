@@ -27,7 +27,6 @@ export function createMomentOwnerMenu(){
  const ownerVisit=el('a','moments-owner-action moments-owner-visit','이 트리 방문하기');
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
  const ownerMoments=el('button','moments-owner-action','이 사람 순간만 보기');ownerMoments.type='button';
- const ownerTrees=el('a','moments-owner-action','이 사람의 다른 트리');
  const followButton=el('button','moments-owner-action');followButton.type='button';followButton.hidden=true;
  const followNotice=el('span','moments-follow-notice');followNotice.setAttribute('role','status');
  const hideTree=el('button','moments-owner-hide','이 트리 그만 보기');hideTree.type='button';
@@ -40,6 +39,6 @@ export function createMomentOwnerMenu(){
  const reportInput=el('input','');reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');
  const reportButton=el('button','community-link','신고');reportButton.type='submit';
  reportForm.append(reportInput,reportButton);
- ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm);
- return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput};
+ ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm);
+ return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput};
 }

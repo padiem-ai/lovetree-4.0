@@ -1040,6 +1040,14 @@ test('팔로우 목록: 줄마다 @아이디와 팔로우 끊기, 누르면 바�
     await undoButton.click();
     await page.waitForSelector('[data-follow-handle="fan_123"]', { state: 'visible', timeout: 10000 });
     assert.deepEqual(calls, ['DELETE fan_123', 'PUT fan_123'], '되돌리기는 다시 팔로우한다');
+    // #2504: @아이디는 그 사람의 사람 페이지(#u/아이디)로 가는 링크이고(누름 44px), 누르면 설정 창을 닫고 간다.
+    const personLink = page.locator('[data-follow-handle="garden_two"] a.settings-label');
+    assert.equal(await personLink.getAttribute('href'), '#u/garden_two', '@아이디 링크');
+    assert.ok((await personLink.boundingBox()).height >= 44, '@아이디 누름 영역 44px 이상');
+    assert.equal(await page.evaluate(() => document.getElementById('account-settings').open), true, '누르기 전에는 설정 창이 열려 있다');
+    await personLink.click();
+    await page.waitForFunction(() => location.hash === '#u/garden_two' && document.getElementById('account-settings').open === false, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.getElementById('person-page')?.open === true, null, { timeout: 15000 });
   } finally { await ctx.close(); await browser.close(); server.close(); }
 });
 

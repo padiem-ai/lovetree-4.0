@@ -31,7 +31,7 @@ const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-
 const VISIT_TREE_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/tree\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
 // #1443 개인 페이지 — 공개 아이디로 읽는 공개 읽기(GET만, 로그인 없이).
-const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}(?:\/visit)?$/;
+const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}(?:\/(?:visit|moments))?$/;
 // 썸네일 실측 공개 읽기(GET만, 로그인 없이) — 서버가 가로·세로를 대신 재므로 가로 영상 404가 화면 콘솔에 남지 않는다.
 const YOUTUBE_THUMB_ITEM = /^\/api\/public\/youtube-thumb\/[A-Za-z0-9_-]{11}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;

@@ -18,17 +18,27 @@ const THUMB = route => route.fulfill({ status: 200, contentType: 'image/svg+xml'
 const VIDEOS = ['p001111111a', 'p002222222b', 'p003333333c'];
 const SHARES = VIDEOS.map((_, i) => 'pshare' + String(i).padStart(18, '0'));
 
-function personBody(handle, count) {
+// #2504: total(최근 6개 밖의 순간까지 센 수)가 6보다 크면 '순간 모두 보기' 표식과 이어 받을 쪽(_more)을 함께 준다 — 12개씩.
+function personBody(handle, count, { total = 0 } = {}) {
   const trees = Array.from({ length: count }, (_, i) => ({
     shareId: 'tree' + String(i).padStart(20, '0'), title: '공개 트리 ' + (i + 1), subject: '좋아하는 대상',
-    momentCount: 3 + i, view: ['book', 'board', 'network'][i % 3],
+    momentCount: 3 + i, view: ['book', 'board', 'network'][i % 3], lastMomentDate: '2026-11-0' + (1 + (i % 9)),
     cover: i % 2 ? { thumbnailUrl: '', type: '', vertical: false } : { thumbnailUrl: `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/mqdefault.jpg`, type: 'youtube', vertical: false }
   }));
   const moments = Array.from({ length: Math.min(6, count * 3) }, (_, i) => ({
     shareId: trees[i % count].shareId, momentId: 'm-public-' + (i + 1), title: '최근 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (i + 1) + '-01',
     thumbnail: i === 2 ? '' : `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/${i % 2 ? 'oardefault' : 'mqdefault'}.jpg`, vertical: i % 2 === 1
   }));
-  return { person: { handle, treeCount: count, lastMomentDate: '2026-11-30' }, trees, moments };
+  const body = { person: { handle, treeCount: count, lastMomentDate: '2026-11-30', momentCount: total || moments.length }, trees, moments };
+  if (total > moments.length) {
+    const rest = Array.from({ length: total - moments.length }, (_, i) => ({
+      shareId: trees[i % count].shareId, momentId: 'm-more-' + (i + 1), title: '더 본 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (1 + (i % 9)) + '-02',
+      thumbnail: `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/mqdefault.jpg`, vertical: false
+    }));
+    body.momentsCursor = 'cur-1';
+    body._more = { 'cur-1': { moments: rest.slice(0, 12), nextCursor: rest.length > 12 ? 'cur-2' : '' }, 'cur-2': { moments: rest.slice(12, 24), nextCursor: '' } };
+  }
+  return body;
 }
 function ownerVisitBody(handle) {
   const tree = createTree({ subject: '방문 주인', title: '방문 트리', date: '2026-11-20', note: '방문 시험', emotion: '설렘', url: 'https://www.youtube.com/watch?v=' + VIDEOS[0] });
@@ -75,6 +85,14 @@ async function openContext(browser, base, { width, height, theme, people = {}, s
     if (path.startsWith('/api/public/visits/') && visits[decodeURIComponent(path.split('/').pop())]) return json(visits[decodeURIComponent(path.split('/').pop())]);
     if (visit && visit.second && path === '/api/public/visits/' + visit.second.visit.shareId) return json(visit.second);
     if (visit && path === '/api/public/visits/' + visit.body.visit.shareId) return json(visit.body);
+    // #2504: 사람 페이지 '순간 모두 보기' — 표식(cursor)마다 준비한 쪽을 준다. 없는 표식·없는 사람은 400.
+    const morePath = /^\/api\/public\/people\/([^/]+)\/moments$/.exec(path);
+    if (morePath && method === 'GET') {
+      const owner = decodeURIComponent(morePath[1]).toLowerCase(), cursor = url.searchParams.get('cursor') || '';
+      calls.push('CURSOR ' + owner + ' ' + cursor);
+      const answer = people[owner]?._more?.[cursor];
+      return answer ? json({ handle: owner, momentCount: people[owner].person.momentCount, ...answer }) : json({ error: { code: 'invalid_cursor', message: '순간을 이어서 불러오지 못했어요.' } }, 400);
+    }
     if (path.startsWith('/api/public/people/')) {
       const body = people[decodeURIComponent(path.split('/').pop()).toLowerCase()];
       return body ? json(body) : json({ error: { code: 'person_not_found', message: '없는 페이지예요.' } }, 404);
@@ -115,7 +133,7 @@ function pageMetrics(page) {
       docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
       small: targets.filter(target => target.width < 44 || target.height < 44),
-      outside: targets.filter(target => target.right > window.innerWidth && !dialog.querySelector('.person-moment-list')?.contains(target.node)),
+      outside: targets.filter(target => target.right > window.innerWidth && !dialog.querySelector('.person-tree-list')?.contains(target.node)),
       tinyText: textNodes.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).map(el => el.textContent.trim().slice(0, 20)),
       badText: /undefined|null|NaN/.test(dialog.innerText)
     };
@@ -126,7 +144,7 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
   if (skip) assert.fail(skip);
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const people = { tree_keeper: personBody('tree_keeper', 8) };
+  const people = { tree_keeper: personBody('tree_keeper', 8, { total: 20 }), more_fail: { ...personBody('more_fail', 3, { total: 9 }), _more: {} } };
   let browser;
   try {
     browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
@@ -139,18 +157,24 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         const dialog = page.locator('#person-page');
         await dialog.locator('#person-title').getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 20000 });
         await dialog.locator('.person-follow:not([hidden])').waitFor({ timeout: 15000 });
-        assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 마지막 순간 (?:2026년 )?11월 30일$/);
-        assert.equal(await dialog.locator('.person-book').count(), 8);
-        assert.equal(await dialog.locator('.person-book').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 순간 20개 · 마지막 순간 (?:2026년 )?11월 30일$/);
+        assert.equal(await dialog.locator('.person-intro').innerText(), '좋아하는 대상의 무대를 모읍니다.', '#2504 소개 한 줄은 트리의 좋아하는 대상을 모은 문장');
+        assert.equal(await dialog.locator('.person-tree-link').count(), 8);
+        assert.equal(await dialog.locator('.person-tree-link').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
         assert.equal(await dialog.locator('.person-moment').count(), 6);
         assert.equal(await dialog.locator('.person-moment').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book?moment=m-public-1');
-        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>Math.round(node.getBoundingClientRect().width)<=window.innerWidth),true);
-        // #1443 1단계 결과 결정(12-02): 휴대폰은 최근 공개 순간이 공개 트리보다 위, 표지는 한 줄에 세 권.
-        if(width<500){
-          const order=await dialog.evaluate(node=>{const tops=[...node.querySelectorAll('.person-book')].map(book=>Math.round(book.getBoundingClientRect().top));
-           return {firstRow:tops.filter(top=>top===tops[0]).length,momentsFirst:node.querySelector('.person-moments').getBoundingClientRect().top<node.querySelector('.person-trees').getBoundingClientRect().top};});
-          assert.equal(order.firstRow,3,width+' 표지는 한 줄에 세 권');
-          assert.equal(order.momentsFirst,true,width+' 최근 공개 순간이 공개 트리 위');
+        // #2504 C안: 트리 카드 줄이 위, 최근 순간 격자가 아래. 1440은 트리 4열·순간 3열, 휴대폰은 트리 가로 넘김·순간 2열.
+        const layout = await dialog.evaluate(node => {
+          const firstRow = selector => { const tops = [...node.querySelectorAll(selector)].map(item => Math.round(item.getBoundingClientRect().top)); return tops.filter(top => top === tops[0]).length; };
+          const list = node.querySelector('.person-tree-list');
+          return { treeFirstRow: firstRow('.person-tree-link'), momentFirstRow: firstRow('.person-moment'), treesFirst: node.querySelector('.person-trees').getBoundingClientRect().top < node.querySelector('.person-moments').getBoundingClientRect().top,
+            treeScrolls: list.scrollWidth > list.clientWidth, headFirst: node.querySelector('.person-head').getBoundingClientRect().top < node.querySelector('.person-trees').getBoundingClientRect().top };
+        });
+        assert.equal(layout.headFirst && layout.treesFirst, true, width + ' 머리 → 공개 트리 → 최근 순간 차례');
+        if (width < 500) {
+          assert.deepEqual([layout.treeFirstRow, layout.momentFirstRow, layout.treeScrolls], [8, 2, true], width + ' 휴대폰: 트리는 한 줄로 옆으로 밀고 순간은 2열');
+        } else {
+          assert.deepEqual([layout.treeFirstRow, layout.momentFirstRow, layout.treeScrolls], [4, 3, false], width + ' 1440: 트리 4열, 순간 3열');
         }
         const firstMomentTitle=await dialog.locator('.person-moment').first().innerText();
         assert.ok(firstMomentTitle.includes('2025년 1월 1일'),'순간 날짜는 2025년 6월 1일이 아니라 입력한 무대 날짜로만');
@@ -161,8 +185,29 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         const metrics = await pageMetrics(page);
         assert.deepEqual({ open: metrics.open, docOverflow: metrics.docOverflow, dialogOverflow: metrics.dialogOverflow, small: metrics.small, outside: metrics.outside, tinyText: metrics.tinyText, badText: metrics.badText },
           { open: true, docOverflow: 0, dialogOverflow: 0, small: [], outside: [], tinyText: [], badText: false }, `${width}x${height} ${theme}`);
-        if(width<500)await page.evaluate(()=>{const list=document.querySelector('.person-moment-list');list.scrollLeft=list.scrollWidth-list.clientWidth;});
-        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>node.scrollLeft>0&&node.scrollWidth>node.clientWidth),true,'휴대폰 남은 순간은 가로로 밀어 본다');
+        if (width < 500) {
+          await page.evaluate(() => { const list = document.querySelector('.person-tree-list'); list.scrollLeft = list.scrollWidth - list.clientWidth; });
+          assert.equal(await dialog.locator('.person-tree-list').evaluate(node => node.scrollLeft > 0 && node.scrollWidth > node.clientWidth), true, '휴대폰 남은 트리는 가로로 밀어 본다');
+        }
+        // #2504 순간 모두 보기: 첫 쪽 6개 → 12개씩 이어 받는다(표식은 서버가 준 값 그대로). 다 받으면 단추가 사라지고 중복이 없다.
+        const more = dialog.locator('.person-more');
+        assert.equal((await more.innerText()).trim(), '순간 모두 보기 20');
+        const sizeOf = async () => (await more.boundingBox());
+        assert.ok((await sizeOf()).height >= 44, '순간 모두 보기 누름 44px');
+        await more.click();
+        await dialog.locator('.person-moment').nth(17).waitFor({ timeout: 10000 });
+        assert.equal(await dialog.locator('.person-moment').count(), 18);
+        assert.deepEqual(calls.filter(call => call.startsWith('CURSOR ')), ['CURSOR tree_keeper cur-1']);
+        assert.equal((await more.innerText()).trim(), '순간 모두 보기 20', '다 받기 전에는 단추가 남는다');
+        await more.click();
+        await dialog.locator('.person-moment').nth(19).waitFor({ timeout: 10000 });
+        assert.equal(await dialog.locator('.person-moment').count(), 20);
+        assert.deepEqual(calls.filter(call => call.startsWith('CURSOR ')), ['CURSOR tree_keeper cur-1', 'CURSOR tree_keeper cur-2']);
+        assert.equal(await more.isHidden(), true, '다 받으면 순간 모두 보기가 사라진다');
+        const hrefs = await dialog.locator('.person-moment').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
+        assert.equal(new Set(hrefs).size, 20, '순간 링크 중복 없음');
+        const loaded = await pageMetrics(page);
+        assert.deepEqual([loaded.docOverflow, loaded.dialogOverflow, loaded.small, loaded.outside, loaded.tinyText, loaded.badText], [0, 0, [], [], [], false], width + ' 이어 받은 뒤에도 넘침 0·누름 44·12px');
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===document.documentElement.clientWidth),true,'밀기 후에도 가로 넘침 0');
         if (width === 1440) {
           // 로그아웃: 팔로우는 공통 로그인 안내만 띄우고 쓰기 요청을 보내지 않는다.
@@ -173,13 +218,23 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         await page.evaluate(() => { location.hash = '#u/missing_fan'; });
         await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor({ timeout: 10000 });
         assert.equal(await dialog.getByRole('link', { name: '둘러보기로 가기' }).getAttribute('href'), '#explore');
-        assert.equal(await dialog.locator('.person-follow,.person-book').count(), 0, '없는 페이지에는 이전 사람의 내용이 남지 않는다');
+        assert.equal(await dialog.locator('.person-follow,.person-tree-link').count(), 0, '없는 페이지에는 이전 사람의 내용이 남지 않는다');
         const missing = await pageMetrics(page);
         assert.deepEqual([missing.docOverflow, missing.dialogOverflow, missing.small, missing.badText], [0, 0, [], false]);
         const before = calls.length;
         await page.evaluate(() => { location.hash = '#u/a'; });
         await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor();
         assert.equal(calls.slice(before).filter(call => call.includes('/api/public/people/')).length, 0, '형식이 틀린 아이디는 서버에 묻지 않는다');
+        if (width === 1440 && theme === 'night') {
+          // #2504: 이어 받기가 실패하면 안내 한 줄을 보이고 단추는 다시 눌러 볼 수 있다(이미 받은 순간은 그대로).
+          await page.evaluate(() => { location.hash = '#u/more_fail'; });
+          await dialog.locator('#person-title').getByText('@more_fail', { exact: true }).waitFor({ timeout: 10000 });
+          assert.equal(await dialog.locator('.person-moment').count(), 6);
+          await dialog.locator('.person-more').click();
+          await dialog.locator('.person-more-notice').getByText('순간을 더 불러오지 못했어요. 다시 눌러 보세요.').waitFor({ timeout: 10000 });
+          assert.equal(await dialog.locator('.person-more').isEnabled(), true, '실패 뒤에도 다시 눌러 볼 수 있다');
+          assert.equal(await dialog.locator('.person-moment').count(), 6, '실패하면 받은 순간은 그대로');
+        }
       } finally { await ctx.close(); }
     }
   } finally {
