@@ -99,7 +99,9 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
         if (styles.chip && theme === 'garden') assert.equal(styles.chip.background,accent,tag+' 정원 트리 채움');
         for (let i=1;i<styles.items.length;i++) {
           const a=styles.items[i-1], b=styles.items[i];
-          assert.ok(Math.abs(b.x-a.right-(a.group||b.group?16:8))<=0.6,tag+' 도구 간격 '+(b.x-a.right));
+          // 390 트리 화면은 긴 이름 칩에 폭을 주려고 도구 간격을 4px로 둔다(#2489). 그 밖의 화면은 8px.
+          const expectedGap = a.group||b.group ? 16 : (screen==='tree' && width===390 ? 4 : 8);
+          assert.ok(Math.abs(b.x-a.right-expectedGap)<=0.6,tag+' 도구 간격 '+(b.x-a.right));
         }
         if(styles.reset) assert.ok(styles.reset.group,tag+' 처음대로 묶음');
         await frame.evaluate(()=>{const menu=document.querySelector('.lt-toolbar-menu');if(menu&&!menu.hidden) document.querySelector('.lt-toolbar-more').click()});
