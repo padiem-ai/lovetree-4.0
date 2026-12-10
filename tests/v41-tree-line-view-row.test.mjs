@@ -504,11 +504,16 @@ test('지도 안내 알약 바탕과 ⋯ 메뉴 보기 묶음 모양(1440·390 �
           await frame.locator('.lt-toolbar-menu .view-switch').waitFor({state:'visible',timeout:5000});
           const sw=await frame.evaluate(()=>{
             const el=document.querySelector('.lt-toolbar-menu .view-switch'),r=el.getBoundingClientRect();
-            const btns=[...el.querySelectorAll('button')].map(b=>{const br=b.getBoundingClientRect();return {w:br.width,h:br.height}});
+            const btns=[...el.querySelectorAll('button')].map(b=>{
+              const br=b.getBoundingClientRect();
+              const range=document.createRange();range.selectNodeContents(b);
+              const tr=range.getBoundingClientRect();
+              return {w:br.width,h:br.height,insideX:tr.left>=br.left-0.5&&tr.right<=br.right+0.5,insideY:tr.top>=br.top-0.5&&tr.bottom<=br.bottom+0.5,pressed:b.getAttribute('aria-pressed')};
+            });
             return {w:r.width,h:r.height,ratio:r.width/Math.max(1,r.height),btns};
           });
           assert.ok(sw.h<=48&&sw.ratio>=2.5,label+' ⋯ 메뉴 보기 묶음이 큰 원이 아니다 ('+sw.w.toFixed(0)+'×'+sw.h.toFixed(0)+')');
-          assert.ok(sw.btns.every(b=>b.h>=36&&b.w>=44),label+' 메뉴 묶음 단추 크기가 줄지 않았다 '+JSON.stringify(sw.btns));
+          assert.ok(sw.btns.every(b=>b.h>=44&&b.w>=44&&b.insideX&&b.insideY),label+' 메뉴 묶음 단추 44px 이상이고 선택 테두리가 글자 상자를 감싼다 '+JSON.stringify(sw.btns));
         }
       }finally{await ctx.close();}
     }
