@@ -6,6 +6,10 @@ import { runInNewContext } from 'node:vm';
 
 // 화면과 같은 조건: 일반 스크립트가 window.LT58Model 하나를 남긴다.
 globalThis.window = globalThis;
+await import('../public/v41/i18n/core.js');
+const koDict790 = (await import('../public/v41/i18n/ko.mjs')).default;
+globalThis.LT41_I18N.register('ko', koDict790);
+globalThis.LT41_I18N.setLang('ko');
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 먼저 등록한다.
 await import('../public/v41/views/board/board-model.js');
 const M = globalThis.LT58Model;

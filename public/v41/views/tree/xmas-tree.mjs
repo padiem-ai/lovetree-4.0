@@ -3,6 +3,7 @@ import { layoutXmasMoments, countXmasCollisions } from './xmas-layout.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
+import { t } from '../../i18n/index.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const byId = id => document.getElementById(id);
@@ -91,7 +92,7 @@ function makeMomentCard(card, selectedId) {
   node.style.setProperty('--w', card.w + 'px');
   node.style.setProperty('--h', card.h + 'px');
   const title = displayMoment({ ...m, note: m.note ?? m.memo });
-  const text = title.title || m.title || m.memo || '제목 없음';
+  const text = title.title || m.title || m.memo || t('tree.untitled');
   const full = String(m.mediaMetadata?.title || m.title || m.memo || text).trim();
   const date = title.date || String(m.date || '');
   const picture = thumbnailCandidates(m, { autoLoad: treeThumbAutoLoad(window.LTDEMO?.source) });
@@ -110,7 +111,7 @@ function makeMomentCard(card, selectedId) {
         node.classList.add('is-note');
       }
     });
-    if (card.root) thumb.append(element('span', 'ts-first', '첫 순간'));
+    if (card.root) thumb.append(element('span', 'ts-first', t('tree.firstMoment')));
     node.append(thumb);
     node.style.setProperty('--thumb', card.h - 24 + 'px');
   } else {
@@ -121,8 +122,8 @@ function makeMomentCard(card, selectedId) {
   node.append(caption);
   node.title = [date, m.emotion, full].filter(Boolean).join(' · ');
   node.setAttribute('aria-label',
-    (card.id === selectedId ? '선택한 순간 · ' : '') +
-    (card.root ? '첫 순간 · ' : '') +
+    (card.id === selectedId ? t('tree.selectedPrefix') : '') +
+    (card.root ? t('tree.firstPrefix') : '') +
     (date ? date + ' · ' : '') + (m.emotion ? m.emotion + ' · ' : '') + full);
   return node;
 }
@@ -201,7 +202,7 @@ export function createXmasTreeView() {
     cardsEl.replaceChildren(fragment);
     state.layout = models;
     state.ribbons = new Map();
-    if (byId('treeDetail')?.hidden) byId('note').textContent = '순간 ' + models.total + '/' + models.total + '개';
+    if (byId('treeDetail')?.hidden) byId('note').textContent = t('tree.momentCount', { done: models.total, total: models.total });
     document.documentElement.dataset.ltTreeShape = 'xmas';
     stage.classList.toggle('has-pick', !!state.pick);
     const sharedPerf = window.__LT_TREE_VIEW__?.perf;

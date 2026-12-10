@@ -256,7 +256,7 @@ boardDetailAreaIsOpen = boardDetailPanelOpen();
 new MutationObserver(() => syncBoardDetailArea()).observe($('#detail'), { attributes: true, attributeFilter: ['class'] });
 $('#fitBtn').onclick = fitAllByUser;
 $('#fullscreenBtn').onclick = () => { if (document.fullscreenElement) { document.exitFullscreen?.(); return; } (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.reject()).catch(() => {}); };
-document.addEventListener('fullscreenchange', () => { const fsBtn = $('#fullscreenBtn'); fsBtn.textContent = document.fullscreenElement ? '창으로' : '전체 화면'; fsBtn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 보드를 크게 봅니다'); });
+document.addEventListener('fullscreenchange', () => { const fsBtn = $('#fullscreenBtn'); const fsOn = document.fullscreenElement; const fsText = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenText' : 'board.enterFullscreenText'); if (fsText) fsBtn.textContent = fsText; const fsAria = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenAria' : 'board.enterFullscreenAria'); if (fsAria) fsBtn.setAttribute('aria-label', fsAria); });
 $('#resetBtn').onclick = fitAllByUser;
 // #601: '날짜순 | 내 배치' 전환 — '정렬 되돌리기'를 대체한다. 전환은 저장 자리를 지우지 않는다.
 // 읽기 전용에서는 끌어 꽂기가 없어 '내 배치'가 '날짜순'과 같아진다 — 전환 자체는 막지 않는다(보기 모드).
