@@ -1025,6 +1025,10 @@ CREATE TABLE IF NOT EXISTS lovetree_ai_reaction_prefs (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (product_id, subject_id)
 );
+-- #2249(아이디어 2): 받는 범위(all 모두 받기 · no_comments 댓글은 빼기). 기존 설치는 migrations/ai-reaction-scope-261210.sql 로 같은 칸을 더한다.
+ALTER TABLE lovetree_ai_reaction_prefs
+  ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'all'
+  CHECK (scope IN ('all', 'no_comments'));
 
 -- #2369: 영상 id별 자동 태그 결과. 창구(scout_draft)는 영상마다 한 번만 묻고 결과를 모두가 같이 쓴다.
 -- tags에는 창구가 돌려준 {key,type,label}만 저장한다(key는 후보 내용 해시 규칙). 회원 정보는 넣지 않는다.

@@ -517,15 +517,45 @@ function accountConfirmMatches(){
  // 로그아웃 빈 화면의 "백업 파일 열기"(#empty-file)는 계정 없이 쓰는 입구로 남긴다.
  $('advanced-import').onclick=()=>$('file').click();
  $('settings-advanced').onclick=()=>{const next=!readAdvanced();try{localStorage.setItem(advancedKey(),next?'1':'0')}catch{}applyAdvanced();};
- // #2246: AI 회원 반응 받기 — 서버 저장(기본 받음). 끄면 서버가 AI 고객의 공감·댓글·담기를 거절합니다.
- function paintAiReactions(receive){
+ // #2246·#2249: AI 회원 반응 받기 — 서버 저장(기본 받음·모두 받기). 끄면 서버가 AI 고객의 공감·댓글·담기를 거절합니다.
+ // 받음일 때만 범위(모두 받기 / 댓글은 빼기)를 고른다. 댓글은 빼기면 공감·담기만 받고 AI 댓글은 서버가 거절합니다.
+ const AI_SCOPES=['all','no_comments'];
+ let aiScope='all';
+ function paintAiScope(){
+  const host=$('set-ai-scope-choice');if(!host)return;
+  const label=$('settings-ai-scope-label');if(label)label.textContent=t('settings.aiScope');
+  const desc=$('settings-ai-scope-desc');if(desc)desc.textContent=t('settings.aiScopeDesc');
+  host.replaceChildren(...AI_SCOPES.map(scope=>{
+   const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');
+   b.setAttribute('aria-checked',String(scope===aiScope));b.dataset.aiScope=scope;
+   b.textContent=t(scope==='all'?'settings.aiScopeAll':'settings.aiScopeNoComments');
+   b.onclick=()=>void chooseAiScope(scope);
+   return b;
+  }));
+ }
+ async function chooseAiScope(scope){
+  const err=$('settings-ai-reactions-error');
+  if(scope===aiScope||!deps.myNewsApi?.setAiReactionScope)return;
+  try{
+   const answer=await deps.myNewsApi.setAiReactionScope(scope);
+   if(!answer?.ok){if(err)err.textContent=answer?.message||t('settings.aiScopeFailed');return;}
+   aiScope=AI_SCOPES.includes(answer.scope)?answer.scope:'all';
+   paintAiScope();
+   if(err)err.textContent='';
+   notify(t(aiScope==='all'?'settings.aiScopeSavedAll':'settings.aiScopeSavedNoComments'));
+  }catch{if(err)err.textContent=t('settings.aiScopeFailed');}
+ }
+ function paintAiReactions(receive,scope){
   const btn=$('settings-ai-reactions');if(!btn)return;
   const on=receive!==false;
   btn.setAttribute('aria-checked',String(on));btn.textContent=on?'받음':'안 받음';
+  if(scope!==undefined)aiScope=AI_SCOPES.includes(scope)?scope:'all';
+  const box=$('settings-ai-scope');if(box)box.hidden=!on;
+  paintAiScope();
  }
  async function loadAiReactions(){
   if(!deps.myNewsApi?.aiReactions)return;
-  try{const answer=await deps.myNewsApi.aiReactions();if(answer?.ok)paintAiReactions(answer.receiveAi!==false);}catch{}
+  try{const answer=await deps.myNewsApi.aiReactions();if(answer?.ok)paintAiReactions(answer.receiveAi!==false,answer.scope);}catch{}
  }
  $on('settings-ai-reactions',async()=>{
   const btn=$('settings-ai-reactions');if(!btn||!deps.myNewsApi?.setAiReactions)return;
@@ -534,7 +564,7 @@ function accountConfirmMatches(){
   try{
    const answer=await deps.myNewsApi.setAiReactions(next);
    if(!answer?.ok){if(err)err.textContent=answer?.message||'바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
-   paintAiReactions(answer.receiveAi!==false);
+   paintAiReactions(answer.receiveAi!==false,answer.scope);
    if(err)err.textContent='';
    notify(answer.receiveAi===false?'AI 회원의 반응을 받지 않기로 했어요.':'AI 회원의 반응을 받기로 했어요.');
   }catch{if(err)err.textContent='바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';}

@@ -15,6 +15,7 @@ import { readStoredTree, storedTreeIds } from './workspace-stored.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
+import { createAiReactionGuard, createAiReactionSettingsReader } from './ai-reaction-settings.js';
 import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds, hiddenMomentIdsForTrees, hiddenStatusForTrees } from './hidden-moments.js';
 import { assertCanWrite } from './member-sanctions.js';
@@ -130,7 +131,12 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null }) {
+  // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
+  const aiGuard = createAiReactionGuard({
+    reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
+    roleFor: async subjectId => admin && typeof admin.roleFor === 'function' ? admin.roleFor({ productId, subjectId }) : null
+  });
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
   async function refreshDiscover(subjectId, treeId) {
     try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
@@ -391,7 +397,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const row = await publicShareRow(shareId, {subjectId});
       const {tree} = await sharedTree(row);
       const owner = await ownerFor(row.subjectId);
-      return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now, sourceOwnerId:row.subjectId, sourceTreeId:row.treeId});
+      // #2249: AI 고객이 담을 때, 주인이 AI 반응을 막아 둔 설정이면(안 받음) 담기는 되지만 주인 트리의 담긴 횟수는 올리지 않는다.
+      const countSave = await aiGuard.counts(row.subjectId, subjectId, 'save');
+      return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now, sourceOwnerId:row.subjectId, sourceTreeId:row.treeId, countSave});
     },
     async saveVisitMoment(subjectId, shareId, momentId, input, key, workspace) {
       await assertCanWrite(communityRepo, { productId, subjectId, at: now() });

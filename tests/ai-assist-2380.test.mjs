@@ -45,6 +45,7 @@ function buildHandler(overrides = {}) {
     fetchImpl: fake,
     youtubeClient: overrides.youtubeClient || null,
     userHashSecret: overrides.userHashSecret || '',
+    loadCountry: overrides.loadCountry || null,
     loadTrees: async ({ subjectId }) => {
       assert.equal(subjectId, SUBJECT, '트리 요약은 로그인한 본인 것만 읽는다');
       return TREES;
@@ -341,11 +342,11 @@ test('#2380 채널을 못 채우면 channel_missing 한 줄만 남기고 본문�
   }
 });
 
-// ---- locale 전달(LT_AI_ASSIST_LOCALE, 기본 꺼짐): Chat 배포 전에는 모르는 필드를 막는다 ----
+// ---- 답 언어 결정(LT_AI_ASSIST_LOCALE, 기본 꺼짐): 마지막 질문 글자 → 나라 설정 → 한국어, 브라우저 locale은 쓰지 않는다 ----
 
-async function sentPayload(overrides, locale) {
+async function sentPayload(overrides, bodyPatch = {}) {
   const { handler, fake } = buildHandler(overrides);
-  const result = await handler(postReq({ ...postBody, locale }));
+  const result = await handler(postReq({ ...postBody, ...bodyPatch }));
   assert.equal(result.status, 200);
   const reader = result.stream.getReader();
   for (;;) { const { done } = await reader.read(); if (done) break; }
@@ -353,24 +354,62 @@ async function sentPayload(overrides, locale) {
 }
 
 test('#2380 locale 스위치 꺼짐이면 본문에 locale이 없다', async () => {
-  const payload = await sentPayload({}, 'en');
-  assert.equal('locale' in payload, false, '꺼짐이면 브라우저 locale을 보내지 않는다');
+  const payload = await sentPayload({}, { locale: 'en' });
+  assert.equal('locale' in payload, false, '꺼짐이면 답 언어를 보내지 않는다');
   const direct = buildAssistPayload({ subjectId: SUBJECT, body: { ...postBody, locale: 'en' }, trees: TREES });
   assert.equal('locale' in direct, false);
 });
 
-test('#2380 locale 스위치 켜짐이면 허용 언어가 들어가고 나머지는 빠진다', async () => {
-  for (const locale of ['ko', 'en', 'ja', 'th']) {
-    const payload = await sentPayload({ localeEnabled: true }, locale);
-    assert.equal(payload.locale, locale);
-  }
-  assert.equal('locale' in await sentPayload({ localeEnabled: true }, 'fr'), false, '허용 밖 언어는 보내지 않는다');
-  assert.equal('locale' in await sentPayload({ localeEnabled: true }, 'en-US 이상한 값'), false, '형식이 아닌 값은 보내지 않는다');
+test('#2380 답 언어는 마지막 질문 글자 순이고 브라우저 locale은 쓰지 않는다', async () => {
+  const english = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'kr' },
+    { messages: [{ role: 'user', content: 'Which tree is best for this video?' }], locale: 'ko' }
+  );
+  assert.equal(english.locale, 'en', '영어 질문과 한국 설정이면 en');
+
+  const korean = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'us' },
+    { locale: 'en' }
+  );
+  assert.equal(korean.locale, 'ko', '한국어 질문과 미국 설정이면 ko');
+
+  const japanese = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'us' },
+    { messages: [{ role: 'user', content: 'この動画はどのツリーに入れればいいですか？' }] }
+  );
+  assert.equal(japanese.locale, 'ja');
+
+  const thai = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'kr' },
+    { messages: [{ role: 'user', content: 'วิดีโอนี้ควรใส่ต้นไม้ไหนดี' }] }
+  );
+  assert.equal(thai.locale, 'th');
 });
 
-test('#2380 locale 켜짐에서 en-US는 en으로 줄여 보낸다', async () => {
-  const payload = await sentPayload({ localeEnabled: true }, 'en-US');
-  assert.equal(payload.locale, 'en');
+test('#2380 질문 글자를 판별 못하면 나라 설정 순으로 정하고 없으면 한국어다', async () => {
+  const japan = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'jp' },
+    { messages: [{ role: 'user', content: '12345' }] }
+  );
+  assert.equal(japan.locale, 'ja', '숫자뿐인 질문과 일본 설정이면 ja');
+
+  const emptyJapan = await sentPayload(
+    { localeEnabled: true, loadCountry: async () => 'jp' },
+    { messages: [] }
+  );
+  assert.equal(emptyJapan.locale, 'ja', '빈 질문과 일본 설정이면 ja');
+
+  const noCountry = await sentPayload({ localeEnabled: true }, { messages: [] });
+  assert.equal(noCountry.locale, 'ko', '빈 질문과 설정 없음이면 ko');
+
+  const otherCountry = buildAssistPayload({
+    subjectId: SUBJECT,
+    body: { ...postBody, messages: [{ role: 'user', content: '123' }] },
+    trees: TREES,
+    localeEnabled: true,
+    country: 'de'
+  });
+  assert.equal(otherCountry.locale, 'en', '영어권이 아닌 다른 나라 설정이면 en');
 });
 
 
