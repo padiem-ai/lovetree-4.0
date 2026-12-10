@@ -647,6 +647,9 @@
       // 낡은 소수 상자가 그대로 남는다(같은 판을 두 번 열었을 때 점 자리가 어긋나던 까닭). 잰 값을 그대로 견준다.
       const i = measureInsets(),
         k = [i.top, i.left, i.right, i.bottom].join(',');
+      /* #2240: 날아가며 보기 중에는 요약 판이 숨겨져 여백이 넓어지는데, 그때 다시 맞추면 끝난 뒤에도 넓은 상자가 남아 점이 어긋난다.
+         비행 중에는 기준만 갱신하고 맞추지 않는다 — 끝난 뒤 첫 확인에서 원래 여백으로 다시 맞춘다. */
+      if (state.flight) { seen = k; return; }
       if (k === seen) return;
       const first = !seen;
       seen = k;
@@ -658,6 +661,7 @@
     기준과 다를 때만 다시 맞춘다. 히어로 연출(.dim)처럼 도구 줄 밖 요소의 임시 자리가 섞여도
     도구 줄이 제자리면 다시 재지 않는다. 도구 줄 위치 신호에서만 쓴다 — 일반 크기 변화는 check()가 맡는다. */
     const resettle = () => {
+      if (state.flight) return;
       const bar = document.querySelector('.lt-screen-toolbar');
       const base = drawnToolbarTop();
       if (base == null) return;
