@@ -1,0 +1,131 @@
+/* #2504 사람 페이지 시안 3안. 시험용 가짜 사람 — 실제 메뉴·링크에 붙지 않는다. 색·모서리는 identity.css 토큰만 쓴다. */
+.pv-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -12%,var(--lt-stage-2),var(--lt-stage) 62%);background-color:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui)}
+.pv,.pv *{box-sizing:border-box}
+.pv a{color:inherit;text-decoration:none}
+.pv ul{list-style:none;margin:0;padding:0}
+.pv :is(h1,h2,p){margin:0}
+.pv :is(a,button):focus-visible{outline:2px solid var(--lt-gold);outline-offset:3px}
+.pv [data-tree="1"]{--pv-tree:var(--lt-tree-1)}
+.pv [data-tree="2"]{--pv-tree:var(--lt-tree-2)}
+.pv [data-tree="3"]{--pv-tree:var(--lt-tree-3)}
+.pv [data-tree="4"]{--pv-tree:var(--lt-tree-4)}
+
+/* 시안 고르기 줄 — 실제 화면의 머리줄이 아니다. */
+.pv .pv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px clamp(16px,4vw,40px);border-bottom:1px solid var(--lt-line);background:var(--lt-glass)}
+.pv .pv-bar-title{flex:1 1 280px;min-width:0;font-size:13px;line-height:1.5;color:var(--lt-role-text-muted)}
+.pv .pv-bar-title strong{color:var(--lt-role-text-strong);font-weight:700}
+.pv .pv-bar-group{display:flex;flex-wrap:wrap;gap:4px}
+.pv .pv-bar-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);font-size:13px;white-space:nowrap;color:var(--lt-role-secondary-ink)}
+.pv .pv-bar-link:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+.pv .pv-bar-link[aria-current=page]{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
+
+.pv .pv-main{width:100%;max-width:960px;margin:0 auto;padding:20px clamp(16px,4vw,40px) 56px}
+
+/* 단추: 주 단추·보조 단추(첫 화면 단추와 같은 값) */
+.pv .pv-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 18px;border-radius:var(--lt-r-pill);font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+.pv .pv-btn-primary{border:0;background:var(--lt-primary);color:var(--lt-primary-ink)}
+.pv .pv-btn-secondary{border:1px solid var(--lt-role-secondary-border);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+.pv .pv-btn-secondary:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+
+/* 머리(세 안 공통 바탕) */
+.pv .pv-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 20px}
+.pv .pv-avatar{display:grid;place-items:center;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 28px/1 var(--lt-ui);text-transform:uppercase}
+.pv .pv-names{display:grid;gap:4px;min-width:0}
+.pv .pv-handle{font:600 clamp(24px,4vw,34px)/1.2 var(--lt-ui);letter-spacing:-.02em;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
+.pv .pv-summary{font-size:14px;line-height:1.6;color:var(--lt-role-text-muted)}
+.pv .pv-intro{font-size:14px;line-height:1.6;color:var(--lt-role-text-strong)}
+.pv .pv-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+
+/* A 유튜브형 — 큰 채널 머리, 탭, 가로 카드 */
+.pv .pv-head-a{padding:8px 0 16px}
+.pv .pv-head-a .pv-avatar{width:96px;height:96px;font-size:40px}
+.pv .pv-head-a .pv-actions{grid-column:2}
+.pv .pv-tabs{display:flex;gap:4px;margin-top:8px;border-bottom:1px solid var(--lt-line)}
+.pv .pv-tab{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--lt-role-text-muted);font:inherit;font-size:15px;cursor:pointer}
+.pv .pv-tab:hover{color:var(--lt-role-hover-ink)}
+.pv .pv-tab[aria-selected=true]{border-bottom-color:var(--lt-gold);color:var(--lt-role-text-strong);font-weight:700}
+.pv .pv-tab-count{font-size:13px;font-weight:400;color:var(--lt-role-text-muted)}
+.pv .pv-panel{padding-top:20px}
+.pv .pv-panel[hidden]{display:none}
+.pv .pv-hlist{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.pv .pv-hcard-link{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:16px;align-items:start;min-height:44px;color:inherit}
+.pv .pv-hthumb{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+.pv .pv-hthumb img,.pv .pv-vthumb img,.pv .pv-tile-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pv .pv-hbody{display:grid;gap:6px;align-content:start;min-width:0;padding-top:2px}
+.pv .pv-hcard-title,.pv .pv-vcard-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px;font-weight:600;line-height:1.4;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
+.pv .pv-hcard-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.5;color:var(--lt-role-text-faint);overflow-wrap:anywhere}
+.pv .pv-meta-text{min-width:0;flex:1 1 0;overflow-wrap:break-word;word-break:keep-all}
+.pv .pv-fact{white-space:nowrap}
+.pv .pv-hcard-meta,.pv .pv-vcard-meta{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.5;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
+.pv .pv-hcard-link:hover .pv-hcard-title,.pv .pv-vcard-link:hover .pv-vcard-title{color:var(--lt-role-hover-ink)}
+.pv .pv-badge{position:absolute;right:8px;bottom:8px;padding:2px 8px;border-radius:var(--lt-r-pill);background:rgba(0,0,0,.72);color:var(--lt-paper);font-size:12px;font-weight:600;line-height:1.6}
+.pv .pv-hcard-meta .pv-dot,.pv .pv-vcard-meta .pv-dot{margin-top:5px}
+.pv .pv-dot{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--pv-tree,var(--lt-gold));box-shadow:0 0 0 2px var(--lt-line)}
+
+/* B 인스타·틱톡형 — 작은 프로필, 칩, 정사각 격자 */
+.pv .pv-head-b{grid-template-columns:auto minmax(0,1fr);gap:10px 16px;padding:4px 0 8px}
+.pv .pv-head-b .pv-avatar{width:72px;height:72px;font-size:30px}
+.pv .pv-head-b .pv-handle{font-size:clamp(20px,3.4vw,26px)}
+.pv .pv-counts{display:flex;flex-wrap:wrap;gap:4px 20px;margin:2px 0}
+.pv .pv-count{display:flex;align-items:baseline;gap:5px;font-size:13px;color:var(--lt-role-text-muted)}
+.pv .pv-count strong{font-size:16px;font-weight:700;color:var(--lt-role-text-strong)}
+.pv .pv-head-b .pv-actions{grid-column:2}
+.pv .pv-chips{display:flex;gap:2px;margin:6px 0 10px;padding-bottom:2px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+.pv .pv-chip{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:4px 3px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.pv .pv-chip-face{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font-size:14px;white-space:nowrap}
+.pv .pv-chip:hover .pv-chip-face{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+.pv .pv-chip[aria-pressed=true] .pv-chip-face{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
+.pv .pv-chip-count{font-size:12px;opacity:.8}
+.pv .pv-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.pv .pv-tile-item[hidden]{display:none}
+.pv .pv-tile{position:relative;display:block;aspect-ratio:1/1;overflow:hidden;border-radius:6px;background:var(--lt-stage-2)}
+.pv .pv-tile-art{position:absolute;inset:0;display:block}
+.pv .pv-tile:hover .pv-tile-art img{transform:scale(1.04)}
+.pv .pv-tile-art img{transition:transform .18s ease}
+.pv .pv-tile>.pv-dot{position:absolute;left:8px;top:8px;box-shadow:0 0 0 2px rgba(0,0,0,.55)}
+.pv .pv-badge-corner{top:8px;right:8px;bottom:auto}
+
+/* C 섞은 형 — 트리 카드 줄 + 최근 순간 격자 */
+.pv .pv-head-c{padding:4px 0 8px}
+.pv .pv-head-c .pv-avatar{width:72px;height:72px;font-size:30px}
+.pv .pv-head-c .pv-actions{grid-column:1/-1}
+.pv .pv-section{margin-top:28px}
+.pv .pv-section-title{display:flex;align-items:baseline;gap:8px;margin-bottom:14px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+.pv .pv-section-count{font-size:14px;font-weight:400;color:var(--lt-role-text-muted)}
+.pv .pv-vrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.pv .pv-vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 16px}
+.pv .pv-vcard-link{display:grid;gap:8px;align-content:start;min-width:0;min-height:44px;color:inherit}
+.pv .pv-vthumb{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+.pv .pv-vrow .pv-vcard-title{font-size:15px}
+.pv .pv-vgrid .pv-vcard-title{font-size:14px}
+.pv .pv-more{display:flex;margin:22px auto 0}
+
+@media (max-width:640px){
+ .pv .pv-bar{gap:2px 8px}
+ .pv .pv-bar-title{order:1;flex:1 1 0}
+ .pv .pv-bar-extra{display:none}
+ .pv .pv-bar-themes{order:2}
+ .pv .pv-bar-variants{order:3;flex-basis:100%}
+ .pv .pv-head-a .pv-avatar{width:64px;height:64px;font-size:26px}
+ .pv .pv-head-a .pv-actions{grid-column:1/-1}
+ .pv .pv-head-a .pv-actions>*{flex:1 1 auto;padding:0 14px}
+ .pv .pv-tab{flex:1 1 0;justify-content:center}
+ .pv .pv-hlist{gap:16px}
+ .pv .pv-hcard-link{grid-template-columns:minmax(0,140px) minmax(0,1fr);gap:12px}
+ .pv .pv-hcard-title,.pv .pv-vcard-title{font-size:15px}
+ .pv .pv-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+ .pv .pv-head-c .pv-actions>*{flex:1 1 auto;padding:0 14px}
+ .pv .pv-head-b .pv-actions{grid-column:1/-1}
+ .pv .pv-head-b .pv-actions>*{flex:1 1 0}
+ .pv .pv-vrow{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:72%;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:8px}
+ .pv .pv-vrow>li{scroll-snap-align:start}
+ .pv .pv-vgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
+}
+@media (min-width:900px){
+ .pv .pv-hlist{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px}
+ .pv .pv-hcard-link{grid-template-columns:minmax(0,176px) minmax(0,1fr);gap:14px}
+ .pv .pv-tiles{gap:6px}
+}
+@media (prefers-reduced-motion:reduce){
+ .pv .pv-tile-art img{transition:none}
+}
