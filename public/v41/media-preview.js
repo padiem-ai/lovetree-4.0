@@ -271,7 +271,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
   :'';
  // #791: 저장된 틱톡 썸네일(oEmbed). 내 기록·공개 감상처럼 그림을 먼저 보이는 화면에서만 그리고, 그림이 깨지면 공용 대체 카드로 내려간다.
  // 세로 영상이라 9:16 칸에 담고(쇼츠와 같은 틀), 흐림 배경은 쓰지 않는다. 재생기는 재생을 누를 때만 부른다.
- const tiktokThumb=(m.kind==='tiktok'&&!compact&&ownedServer&&fb&&typeof fb.safeTiktokThumbnail==='function')?fb.safeTiktokThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
+ const tiktokThumb=(m.kind==='tiktok'&&ownedServer&&fb&&typeof fb.safeTiktokThumbnail==='function')?fb.safeTiktokThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
  const tiktokCard=tiktokThumb
   ?'<figure class="lt-yt-preview lt-tiktok-preview" data-lt-thumb-host><img src="'+esc(tiktokThumb)+'" alt="'+esc(title||'TikTok 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[tiktokThumb],vertical:true,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
   :'';
@@ -281,7 +281,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
   :(tiktokCard?tiktokCard:linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
  const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.'));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
- const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':(m.kind==='tiktok'&&!compact?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
+ const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':(m.kind==='tiktok'&&(!compact||tiktokThumb)?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok')?'<button type="button" data-lt-expand>크게 보기</button>':'';
   const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).

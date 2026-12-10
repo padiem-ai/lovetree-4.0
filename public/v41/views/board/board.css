@@ -90,6 +90,8 @@ html[data-v41-screen=board] .card .cardBody{height:80px;overflow:hidden}
 html[data-v41-screen=board] .card .lt-media .lt-yt-preview{width:100%;height:auto;aspect-ratio:16/9;overflow:hidden;background:#0b0812;margin:0}
 html[data-v41-screen=board] .card .lt-media .lt-yt-preview img{width:100%;height:100%;object-fit:contain;display:block}
 html[data-v41-screen=board] .card .lt-media[data-lt-vertical="1"] .lt-yt-preview{aspect-ratio:9/16;height:auto}
+/* #791: 틱톡 썸네일은 세로 영상 그림 자체라 세로 칸을 채운다(쇼츠 썸네일의 contain과 다르다). */
+html[data-v41-screen=board] .card .lt-media[data-lt-tiktok] .lt-media-body .lt-tiktok-preview>img{height:100%;max-height:none;object-fit:cover}
 /* #2228: 뒤 스타일시트(identity.css)가 첫 그림 뒤에 붙을 때 .lt-media의 자리가 다시 잡히지 않게 —
    identity가 나중에 붙여 주는 자리·비율 선언(여백·테두리 두께·본문 최소 높이·그림 크기·조작 줄·안내 줄·제목 줄)을
    같은 값으로 첫 스타일시트에 먼저 둔다(#1026 느린 조건에서 보드 CLS 0.11까지 늘던 일).

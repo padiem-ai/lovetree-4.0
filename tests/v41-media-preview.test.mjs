@@ -9,6 +9,7 @@ import '../public/v41/youtube-id.mjs'; // #1060: 정본이 등록한 globalThis.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
 import { momentSourceOf, storedSourceOf, sourceFieldsOf, sourceArrowText, playerPlatformOf } from '../public/v41/moment-source.mjs';
 import { fetchTiktokMetadata, tiktokSaveFields } from '../public/v41/video-title.mjs';
+import { thumbnailCandidates } from '../public/v41/thumb-fallback.mjs';
 const scope={ LT41_MSG: MSG,window:{},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js',import.meta.url),'utf8'),scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);const media=scope.window.LTMedia;
 const urls=['https://youtu.be/abc123DEF45?t=2분','https://www.youtube.com/watch?v=abc123DEF45&start=83','https://youtube.com/shorts/abc123DEF45','https://youtube.com/live/abc123DEF45','https://youtube.com/playlist?list=x','https://youtube.com.evil.test/watch?v=abc123DEF45','https://example.test/a.png?size=2','https://example.test/a.mp4','https://example.test/notes','javascript:alert(1)','https://user:pass@example.test/a.jpg'];
@@ -176,4 +177,12 @@ test('#791 영상 정보 조회: 서버 주소로 묻고 받은 칸만 옮기며
   assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: false, status: 502, async json() { return {}; } })), null);
   assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: true, async json() { return { videoId: '123' }; } })), null, '번호가 틀리면 쓰지 않는다');
   assert.equal(await fetchTiktokMetadata('', okFetch), null);
+});
+
+test('#791 썸네일 후보: 저장된 틱톡 썸네일이 있으면 그 주소만 오고 없으면 빈 목록이라 링크 상자로 물러난다', () => {
+  const withThumb = { url: ttLong, mediaMetadata: { thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg' } };
+  assert.deepEqual(thumbnailCandidates(withThumb, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/x.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong }, { vertical: true, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
+  assert.deepEqual(thumbnailCandidates({ url: ttShort, platform: 'tiktok', videoId: TT_ID, mediaMetadata: { thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/y.jpg' } }, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/y.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: true, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
 });
