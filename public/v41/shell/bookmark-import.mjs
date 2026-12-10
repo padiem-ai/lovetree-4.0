@@ -8,17 +8,19 @@ import {
   existingVideoTrees, defaultPicked, scopeState, pickScope, pickOne, createTitleQueue, pickedCountText,
   NEW_TREE_VALUE, TREE_NAME_MAX, saveBlockText, saveBookmarkVideos, waitForSync, progressText, savedSummaryText, SYNC_DONE, SYNC_FAILED,
   BOOKMARK_IMPORT_MAX, limitNoteText, limitRefusedText,
+  buildBookmarkGroups, applyGroupEdits, saveBookmarkGroups, BOOKMARK_PER_TREE_DEFAULT,
 } from '../bookmark-import.mjs';
 import { DROP_READONLY_NOTICE } from '../quick-add.mjs';
 // 스타일 한 장은 빈 화면의 입구 한 줄과 함께 쓴다 — 싣는 일은 한 곳(write-panel.mjs)에서만 한다.
 import { ensureBookmarkStyle } from './write-panel.mjs';
 // 썸네일 주소·영상 제목·날짜 표기·트리 이름은 기존 한 벌을 그대로 쓴다(새 규칙을 만들지 않는다).
 import { youtubeStageThumbUrl } from '../youtube-id.mjs';
-import { fetchVideoTitle } from '../video-title.mjs';
+import { fetchVideoTitle, fetchVideoMetadata } from '../video-title.mjs';
+import { t } from '../i18n/index.mjs';
 import { formatDisplayDate } from '../book-usability.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
 // 담을 자리(가장 최근 순간 다음)와 제목 기다림 상한도 기존 값을 그대로 쓴다.
-import { latestMomentId } from '../domain.mjs';
+import { latestMomentId, MAX_MOMENTS, MAX_TREES } from '../domain.mjs';
 import { INTAKE_TITLE_WAIT_MS } from '../quick-intake.mjs';
 import {openDialog} from '../dialog-host.mjs';
 
@@ -106,7 +108,7 @@ export function createBookmarkImport(deps = {}) {
   // 한 번에 담는 수의 상한(#822 5단계). 넘게는 고를 수 없고, 담은 뒤 남은 것을 이어서 고른다.
   const maxPick = deps.maxPick ?? BOOKMARK_IMPORT_MAX;
   // view: start(파일 고르기) → preview(미리보기·고르기) → saving(담는 중) → done(마침)
-  const state = { view: 'start', result: null, reading: false, existing: new Map(), picked: new Set(), target: '', outcome: null };
+  const state = { view: 'start', result: null, reading: false, existing: new Map(), picked: new Set(), target: '', outcome: null, mode: 'single', perTree: BOOKMARK_PER_TREE_DEFAULT, groupEdits: { renames: {}, merges: [] }, channelById: new Map(), groupEditing: false, groupNameInputs: [] };
   let opener = null;
   // 미리보기 목록의 노드 장부: 고를 때마다 목록을 다시 그리지 않고 칸·글자만 고친다.
   let rows = new Map();       // 영상 이름표 → { box, title, video }
@@ -115,7 +117,15 @@ export function createBookmarkImport(deps = {}) {
   const treeName = (tree) => displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리');
   const listTrees = () => { const trees = deps.listTrees?.(); return Array.isArray(trees) ? trees : []; };
   const titles = createTitleQueue({
-    fetchTitle: (videoId) => fetchVideoTitle(videoId, fetchImpl),
+    // 채널명도 함께 받아 두면 폴더별 묶음에서 가지로 나눌 수 있다(#2520). 제목만 쓰는 줄은 기존처럼 제목으로 그린다.
+    fetchTitle: async (videoId) => {
+      const meta = await fetchVideoMetadata(videoId, fetchImpl);
+      if (meta?.channel && state.channelById.get(videoId) !== meta.channel) {
+        state.channelById.set(videoId, meta.channel);
+        maybeRenderGroupsEditor();
+      }
+      return meta?.title || '';
+    },
     limit: deps.titleLimit ?? TITLE_FETCH_LIMIT,
     gapMs: deps.titleGapMs ?? TITLE_FETCH_GAP_MS,
     // 받은 제목을 그 영상의 줄에 넣는다. 상한까지 다 불렀으면 '확인 중'으로 남은 줄도 한 번 고쳐 그린다.
@@ -173,9 +183,31 @@ export function createBookmarkImport(deps = {}) {
   refs.count = make('span', { class: 'bmi-count', role: 'status' });
   refs.limit = make('p', { class: 'bmi-limit', role: 'status', hidden: true });
   refs.groups = make('div', { class: 'bmi-groups', role: 'group', 'aria-label': BOOKMARK_TEXT.listTitle });
+  // #2520: 담는 방식 셋(한 트리 · 트리당 개수 · 폴더별)과 묶음 고치기 미리보기. 새 글자는 사전 키로(t) 매번 그릴 때 읽는다.
+  refs.modeTitle = make('span', { class: 'bmi-mode-title' });
+  refs.modeSingle = make('input', { type: 'radio', name: 'bmi-mode', value: 'single', 'data-mode': 'single' });
+  refs.modeCount = make('input', { type: 'radio', name: 'bmi-mode', value: 'count', 'data-mode': 'count' });
+  refs.modeFolder = make('input', { type: 'radio', name: 'bmi-mode', value: 'folder', 'data-mode': 'folder' });
+  refs.modeSingleLabel = make('span', { class: 'bmi-mode-label' });
+  refs.modeCountLabel = make('span', { class: 'bmi-mode-label' });
+  refs.modeFolderLabel = make('span', { class: 'bmi-mode-label' });
+  refs.perTreeLabel = make('span', { class: 'bmi-per-tree-label' });
+  refs.perTreeInput = make('input', { type: 'number', class: 'bmi-per-tree-input', min: '1', max: '200', step: '1', 'aria-label': '' });
+  refs.perTreeRow = make('label', { class: 'bmi-per-tree', hidden: true }, refs.perTreeLabel, refs.perTreeInput);
+  refs.modeSection = make('div', { class: 'bmi-mode' },
+    refs.modeTitle,
+    make('label', { class: 'bmi-mode-option' }, refs.modeSingle, refs.modeSingleLabel),
+    make('label', { class: 'bmi-mode-option' }, refs.modeCount, refs.modeCountLabel),
+    make('label', { class: 'bmi-mode-option' }, refs.modeFolder, refs.modeFolderLabel),
+    refs.perTreeRow);
+  refs.groupsTitle = make('h3', { class: 'bmi-groups-title' });
+  refs.groupsList = make('div', { class: 'bmi-groups-list' });
+  refs.groupsEditor = make('section', { class: 'bmi-groups-editor', hidden: true }, refs.groupsTitle, refs.groupsList);
   refs.preview = make('div', { class: 'bmi-preview', hidden: true },
     make('div', { class: 'bmi-summary-row' }, refs.summary, refs.another),
     refs.note,
+    refs.modeSection,
+    refs.groupsEditor,
     make('div', { class: 'bmi-toolbar' },
       make('label', { class: 'bmi-check bmi-all' }, refs.all, make('span', { text: BOOKMARK_TEXT.pickAll })),
       refs.count),
@@ -212,7 +244,7 @@ export function createBookmarkImport(deps = {}) {
   refs.foot = make('div', { class: 'bmi-foot', hidden: true },
     refs.footError,
     make('div', { class: 'bmi-foot-row' },
-      make('div', { class: 'bmi-target' }, make('label', { for: 'bookmark-import-tree', text: BOOKMARK_TEXT.treeLabel }), refs.tree, refs.newName),
+      (refs.targetWrap = make('div', { class: 'bmi-target' }, make('label', { for: 'bookmark-import-tree', text: BOOKMARK_TEXT.treeLabel }), refs.tree, refs.newName)),
       refs.save));
   const dialog = make('dialog', { id: BOOKMARK_PANEL_ID, class: 'bmi', 'data-lt-panel': 'card', 'aria-labelledby': 'bookmark-import-title' },
     make('div', { class: 'panel-heading' },
@@ -295,6 +327,78 @@ export function createBookmarkImport(deps = {}) {
     refs.save.textContent = saveLabel(state.picked.size);
     refs.save.disabled = state.picked.size === 0;
     refs.footError.textContent = '';
+    renderGroupsEditor();
+  }
+
+  // #2520: 고른 영상들로 지금 방식의 묶음을 만들고 미리보기에서 고친 것(이름·합치기)을 반영한다.
+  function currentGroups() {
+    const videos = (state.result?.videos || []).filter((video) => state.picked.has(video.id));
+    const built = buildBookmarkGroups(videos, {
+      mode: state.mode,
+      perTree: state.perTree,
+      baseName: t('bookmark.groupBaseName'),
+      channelOf: (video) => state.channelById.get(video.videoId) || '',
+      channelPendingLabel: t('bookmark.channelPending'),
+    });
+    return applyGroupEdits(built, state.groupEdits);
+  }
+  function renderModeSection() {
+    refs.modeTitle.textContent = t('bookmark.modeTitle');
+    refs.modeSingleLabel.textContent = t('bookmark.modeSingle');
+    refs.modeCountLabel.textContent = t('bookmark.modeCount');
+    refs.modeFolderLabel.textContent = t('bookmark.modeFolder');
+    refs.perTreeLabel.textContent = t('bookmark.perTreeLabel');
+    refs.perTreeInput.setAttribute?.('aria-label', t('bookmark.perTreeLabel'));
+    for (const [radio, mode] of [[refs.modeSingle, 'single'], [refs.modeCount, 'count'], [refs.modeFolder, 'folder']]) radio.checked = state.mode === mode;
+    if (doc.activeElement !== refs.perTreeInput) refs.perTreeInput.value = String(state.perTree);
+    refs.perTreeRow.hidden = state.mode !== 'count';
+    if (refs.targetWrap) refs.targetWrap.hidden = state.mode !== 'single';
+  }
+  function renderGroupsEditor() {
+    if (!refs.groupsEditor) return;
+    const single = state.mode === 'single';
+    refs.groupsEditor.hidden = single;
+    refs.perTreeRow.hidden = state.mode !== 'count';
+    state.groupNameInputs = [];
+    if (single) {
+      refs.groupsList.replaceChildren();
+      return;
+    }
+    const groupsNow = currentGroups();
+    refs.groupsTitle.textContent = t('bookmark.groupsTitle');
+    refs.groupsList.replaceChildren(...groupsNow.trees.map((tree, index, all) => {
+      const keys = tree.branches.flatMap((branch) => branch.keys);
+      const nameInput = make('input', { type: 'text', class: 'bmi-group-name', maxlength: String(TREE_NAME_MAX), autocomplete: 'off' });
+      nameInput.value = tree.name;
+      nameInput.setAttribute?.('aria-label', t('bookmark.treeNameLabel'));
+      nameInput.addEventListener('input', () => { state.groupEdits.renames[tree.key] = nameInput.value; refs.footError.textContent = ''; });
+      state.groupNameInputs.push(nameInput);
+      const removeButton = make('button', { type: 'button', class: 'bmi-group-remove', text: t('bookmark.removeGroup') });
+      removeButton.addEventListener('click', () => {
+        for (const key of keys) state.picked.delete(key);
+        syncPicks();
+      });
+      const headChildren = [
+        make('label', { class: 'bmi-group-name-label' }, make('span', { class: 'bmi-group-name-caption', text: t('bookmark.treeNameLabel') }), nameInput),
+        make('span', { class: 'bmi-group-count', text: t('bookmark.groupCount', { count: keys.length }) }),
+        removeButton,
+      ];
+      if (index > 0) {
+        const mergeButton = make('button', { type: 'button', class: 'bmi-group-merge', text: t('bookmark.mergeGroup') });
+        mergeButton.addEventListener('click', () => {
+          state.groupEdits.merges.push([all[index - 1].key, tree.key]);
+          renderGroupsEditor();
+        });
+        headChildren.push(mergeButton);
+      }
+      return make('div', { class: 'bmi-group-card' },
+        make('div', { class: 'bmi-group-card-head' }, ...headChildren),
+        make('ul', { class: 'bmi-branch-lines' }, ...tree.branches.map((branch) => make('li', { text: t('bookmark.branchLine', { name: branch.name, count: branch.keys.length }) }))));
+    }));
+  }
+  // 채널명이 늦게 도착하면 묶음 미리보기를 다시 그린다(이름을 고치는 중이면 건드리지 않는다).
+  function maybeRenderGroupsEditor() {
+    if (state.mode === 'folder' && state.view === 'preview' && !state.groupEditing) renderGroupsEditor();
   }
   // 상한 안내: 방금 더 고르지 못했으면 그 까닭을, 아니면 새 영상이 상한보다 많을 때의 안내를 보여 준다.
   function paintLimit(refused) {
@@ -330,6 +434,11 @@ export function createBookmarkImport(deps = {}) {
     state.picked = new Set(defaultPicked(result.videos, state.existing, maxPick));
     state.target = '';
     state.outcome = null;
+    state.mode = 'single';
+    state.perTree = BOOKMARK_PER_TREE_DEFAULT;
+    state.groupEdits = { renames: {}, merges: [] };
+    state.channelById = new Map();
+    refs.perTreeInput.value = String(BOOKMARK_PER_TREE_DEFAULT);
     refs.newName.value = '';
     renderList();
     render();
@@ -373,6 +482,7 @@ export function createBookmarkImport(deps = {}) {
       refs.summary.textContent = foundSummaryText(state.result);
       refs.note.textContent = state.result.truncated ? BOOKMARK_TEXT.truncated : '';
       refs.note.hidden = !state.result.truncated;
+      renderModeSection();
       renderTarget();
       syncPicks();
     }
@@ -424,25 +534,78 @@ export function createBookmarkImport(deps = {}) {
       onProgress: paintProgress,
       pause,
     });
-    // 뒤에 열려 있던 화면을 한 번 다시 그린다 — 담는 동안은 모델만 바꿨으므로(화면 다시 띄우기 0) 보드·서재가 옛 목록을 들고 있지 않게.
+    await finishSave(outcome);
+    return state.outcome;
+  }
+
+  // 담고 난 뒤 공통 마무리: 화면 한 번 다시 그리기, 서버 저장 기다리기, 담은 것은 '이미 있음'으로 표시, 마침 화면.
+  async function finishSave(outcome) {
+    const member = deps.getMember?.();
     if (outcome.saved.length) { try { deps.refreshScreen?.(); } catch { /* 화면 갱신 실패는 담기 결과에 영향이 없다 */ } }
     const sync = outcome.saved.length ? await waitForSync(() => member.snapshot(), { timeoutMs: deps.syncWaitMs, pollMs: deps.syncPollMs, wait: deps.wait }) : SYNC_DONE;
     const trees = listTrees();
     const tree = trees.find((item) => item?.id === outcome.treeId) || null;
     state.outcome = { ...outcome, sync, treeName: tree ? treeName(tree) : '' };
     if (tree) state.target = tree.id;
-    // 담은 영상은 이제 '이미 있음'이다 — 목록을 다시 가려 두면 이어서 고를 때 남은 것만 골라진다.
     state.existing = existingVideoTrees(state.result.videos, trees, treeName);
     state.picked = new Set(defaultPicked(state.result.videos, state.existing, maxPick));
     state.view = 'done';
     renderList();
     render();
     refs.doneTitle.focus?.();
+  }
+
+  // #2520: 개수·폴더 묶음은 트리마다 새로 담는다(기존 저장 길만 쓴다). 서버 저장은 끝난 뒤 한 번만 기다린다.
+  async function runSaveGroups(groupsNow) {
+    const member = deps.getMember?.();
+    const total = groupsNow.trees.reduce((sum, tree) => sum + tree.branches.reduce((branchSum, branch) => branchSum + branch.keys.length, 0), 0);
+    state.view = 'saving';
+    state.outcome = null;
+    titles.stop();
+    deps.holdPanel?.(BOOKMARK_PANEL_ID, true);
+    render();
+    paintProgress({ done: 0, total, video: null });
+    refs.progressNow.textContent = '';
+    const outcome = await saveBookmarkGroups({
+      groups: groupsNow,
+      videos: state.result?.videos || [],
+      apply: (...args) => member.apply(...args),
+      titleFor: titleSource(),
+      onProgress: paintProgress,
+      pause,
+    });
+    await finishSave({ ...outcome, multi: true });
     return state.outcome;
   }
 
   function startSave() {
     if (state.view !== 'preview' || !state.result) return null;
+    if (state.mode !== 'single') {
+      const groupsNow = currentGroups();
+      const keysOf = (tree) => tree.branches.flatMap((branch) => branch.keys);
+      for (const [index, tree] of groupsNow.trees.entries()) {
+        const name = String(tree.name || '').trim();
+        if (!name) {
+          refs.footError.textContent = t('bookmark.errNameEmpty');
+          state.groupNameInputs[index]?.focus?.();
+          return null;
+        }
+        if (name.length > TREE_NAME_MAX) {
+          refs.footError.textContent = t('bookmark.errNameLong', { max: TREE_NAME_MAX });
+          state.groupNameInputs[index]?.focus?.();
+          return null;
+        }
+      }
+      if (listTrees().length + groupsNow.trees.length > MAX_TREES) {
+        refs.footError.textContent = t('bookmark.errTreeLimit', { max: MAX_TREES });
+        return null;
+      }
+      if (groupsNow.trees.some((tree) => keysOf(tree).length > MAX_MOMENTS)) {
+        refs.footError.textContent = t('bookmark.errMomentLimit', { max: MAX_MOMENTS });
+        return null;
+      }
+      return runSaveGroups(groupsNow);
+    }
     const trees = listTrees();
     const newName = String(refs.newName.value ?? '').trim();
     const blocked = saveBlockText({ count: state.picked.size, target: state.target, trees, newName, max: maxPick });
@@ -463,6 +626,24 @@ export function createBookmarkImport(deps = {}) {
   function retryFailed() {
     const outcome = state.outcome;
     if (state.view !== 'done' || !outcome?.failed.length) return null;
+    if (outcome.multi) {
+      const byTree = new Map();
+      for (const item of outcome.failed) {
+        if (!byTree.has(item.treeName)) byTree.set(item.treeName, { name: item.treeName, branches: [] });
+        const group = byTree.get(item.treeName);
+        let branch = group.branches.find((entry) => entry.name === item.branchName);
+        if (!branch) {
+          branch = { name: item.branchName, keys: [] };
+          group.branches.push(branch);
+        }
+        branch.keys.push(item.video.id);
+      }
+      for (const group of byTree.values()) {
+        const doneTree = (outcome.trees || []).find((tree) => tree.name === group.name);
+        if (doneTree) group.target = { treeId: doneTree.treeId, rootMomentId: doneTree.rootMomentId, branchLast: doneTree.branchLast };
+      }
+      return runSaveGroups({ trees: [...byTree.values()] });
+    }
     const tree = listTrees().find((item) => item?.id === outcome.treeId) || null;
     const target = tree
       ? { treeId: tree.id, afterMomentId: latestMomentId(tree) || '' }
@@ -475,7 +656,9 @@ export function createBookmarkImport(deps = {}) {
   function renderDone() {
     const outcome = state.outcome;
     if (!outcome) return;
-    refs.doneTitle.textContent = savedSummaryText({ saved: outcome.saved.length, treeName: outcome.treeName });
+    refs.doneTitle.textContent = outcome.multi
+      ? (outcome.saved.length ? t('bookmark.savedGroups', { count: outcome.saved.length, trees: outcome.trees.filter((tree) => tree.saved.length).length }) : savedSummaryText({ saved: 0 }))
+      : savedSummaryText({ saved: outcome.saved.length, treeName: outcome.treeName });
     refs.doneNote.textContent = !outcome.saved.length || outcome.sync === SYNC_DONE ? '' : outcome.sync === SYNC_FAILED ? BOOKMARK_TEXT.syncFailed : BOOKMARK_TEXT.syncPending;
     refs.doneNote.hidden = !refs.doneNote.textContent;
     refs.doneHint.hidden = outcome.saved.length === 0;
@@ -535,6 +718,8 @@ export function createBookmarkImport(deps = {}) {
     state.picked = new Set();
     state.target = '';
     state.outcome = null;
+    state.channelById.clear();
+    state.groupEdits = { renames: {}, merges: [] };
     titles.stop();
     refs.groups.replaceChildren();
     setError('');
@@ -586,6 +771,25 @@ export function createBookmarkImport(deps = {}) {
   refs.newName.addEventListener('input', () => { refs.footError.textContent = ''; });
   refs.newName.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault?.(); void startSave(); } });
   refs.save.addEventListener('click', () => { void startSave(); });
+  for (const radio of [refs.modeSingle, refs.modeCount, refs.modeFolder]) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      state.mode = radio.getAttribute('data-mode') || radio.value;
+      state.groupEdits = { renames: {}, merges: [] };
+      refs.footError.textContent = '';
+      renderModeSection();
+      renderGroupsEditor();
+    });
+  }
+  refs.perTreeInput.addEventListener('change', () => {
+    const parsed = Math.floor(Number(refs.perTreeInput.value));
+    state.perTree = Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, BOOKMARK_IMPORT_MAX) : BOOKMARK_PER_TREE_DEFAULT;
+    refs.perTreeInput.value = String(state.perTree);
+    refs.footError.textContent = '';
+    renderGroupsEditor();
+  });
+  refs.groupsEditor.addEventListener('focusin', () => { state.groupEditing = true; });
+  refs.groupsEditor.addEventListener('focusout', () => { state.groupEditing = false; maybeRenderGroupsEditor(); });
   refs.retry.addEventListener('click', () => { void retryFailed(); });
   refs.more.addEventListener('click', backToPreview);
   refs.finish.addEventListener('click', close);

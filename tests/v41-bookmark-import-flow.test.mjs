@@ -886,3 +886,33 @@ test('재생목록 창은 목록이 스크롤되고 담기 줄이 항상 보이�
   assert.match(rule, /flex-direction:column/, rule);
   assert.match(rule, /overflow:hidden/, rule);
 });
+
+// #2520: 폴더별 담기에서 미리보기 묶음을 고쳐(바꾸기·빼기·합치기) 한 번에 저장한다.
+test('#2520 폴더별 담기: 이름을 고치고 묶음을 합쳐 빼면 그 묶음만 빠진 채 저장된다', async () => {
+  const { session, writes } = await startSession([seedTree('첫 트리')]);
+  const h = await previewWith({ session });
+  h.refs.modeFolder.checked = true;
+  h.refs.modeFolder.dispatch('change', {});
+  assert.equal(h.refs.groupsEditor.hidden, false);
+  const nameInputs = () => fakeFind(h.refs.groupsList, (node) => node.className === 'bmi-group-name');
+  assert.deepEqual(nameInputs().map((input) => input.value), ['북마크바', '북마크바 › 직캠 모음', '폴더 없음']);
+  nameInputs()[0].value = '우리 음악';
+  nameInputs()[0].dispatch('input', {});
+  const mergeButtons = () => fakeFind(h.refs.groupsList, (node) => node.className === 'bmi-group-merge');
+  assert.equal(mergeButtons().length, 2);
+  mergeButtons()[0].click();
+  assert.deepEqual(nameInputs().map((input) => input.value), ['우리 음악', '폴더 없음']);
+  const removeButtons = () => fakeFind(h.refs.groupsList, (node) => node.className === 'bmi-group-remove');
+  removeButtons()[1].click();
+  assert.equal(h.api.state().picked.length, 3);
+  await h.api.startSave();
+  assert.equal(h.api.state().view, 'done');
+  const made = session.state().trees.find((tree) => tree.subject === '우리 음악');
+  assert.equal(made.moments.length, 3);
+  assert.equal(made.moments[0].parentId, null);
+  assert.equal(made.moments[1].parentId, made.moments[0].id);
+  assert.equal(made.moments[2].parentId, made.moments[1].id);
+  assert.equal(session.state().trees.some((tree) => tree.subject === '폴더 없음'), false);
+  assert.equal(writes.at(-1).state.trees.find((tree) => tree.subject === '우리 음악').moments.length, 3, '서버로 간 마지막 저장에도 그대로');
+  session.dispose();
+});
