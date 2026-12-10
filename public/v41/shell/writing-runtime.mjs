@@ -251,7 +251,9 @@ export function createWritingRuntime(ctx){
       const message = {type: MSG.firstTreeGuide, ...state};
       try {(0,ctx.$)('view')?.contentWindow?.postMessage(message, location.origin);} catch {}
     }
-    ctx.sendFirstTreeGuide = sendFirstTreeGuide;
+    Object.defineProperties(ctx, {
+      sendFirstTreeGuide: { value: sendFirstTreeGuide },
+    });
     window.addEventListener('message', event => {
       if (event.origin !== location.origin || event.source !== (0,ctx.$)('view')?.contentWindow) return;
       const data = event.data;
