@@ -38,6 +38,8 @@ function fragmentText(eventName, data) {
     if (typeof content === 'string') return content;
     if (typeof json?.text === 'string') return json.text;
     if (typeof json?.content === 'string') return json.content;
+    // #2380: Chat 창구는 event delta에 {delta:"…"} 조각을 보낸다 — 기존 형식과 함께 읽는다.
+    if (typeof json?.delta === 'string') return json.delta;
     return '';
   } catch {
     return eventName === 'done' || eventName === 'complete' ? '' : data;
