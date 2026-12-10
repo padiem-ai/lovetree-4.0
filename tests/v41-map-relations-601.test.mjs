@@ -730,7 +730,7 @@ test('#1096 ⑤ 방문·공유·예시 같은 읽기 전용 화면에는 잇기 
   } finally { await browser.close(); server.close(); }
 });
 
-test('#1096 ⑥ 390: 끌기는 이동이고, 점 누름 → 여기에 잇기 → 대상 점 누름으로 옮기기·잇기가 되며 창이 두 점을 가리지 않는다', CONNECT_RUN, async () => {
+test('#1096 ⑥ 390: 끌기는 이동이고, 점 누름 → 대상 점 누름으로 옮기기·잇기가 되며 창이 두 점을 가리지 않는다', CONNECT_RUN, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { tree, ids } = connectFixtureTree();
   const h = await openConnectMap(chromium, { tree, width: 390, height: 844, reducedMotion: 'reduce' });
@@ -752,14 +752,13 @@ test('#1096 ⑥ 390: 끌기는 이동이고, 점 누름 → 여기에 잇기 →
       const rad = (d.tr || d.r) + 2;
       return !(d.x + rad > r.left && d.x - rad < r.right && d.y + rad > r.top && d.y - rad < r.bottom);
     }, [id, null]);
-    // 두 번 누르기: 점 → 여기에 잇기 → 대상 점.
+    // 두 번 누르기: 점 → 대상 점(390 안내가 고른 뒤 바로 대상을 누르게 한다).
     await h.tapDot(ids.e);
     await h.frame.waitForSelector('#mapConnectPick:not([hidden])');
     assert.equal((await peekOf(h.frame)).pick.stage, 'chosen');
-    const here = await h.frame.evaluate(() => { const b = document.getElementById('mapConnectHere'), r = b.getBoundingClientRect(); return { h: r.height, w: r.width, text: b.textContent }; });
-    assert.equal(here.text, '여기에 잇기'); assert.ok(here.h >= 44 && here.w >= 44, `여기에 잇기 단추 ${here.w}×${here.h} ≥ 44`);
-    await h.frame.locator('#mapConnectHere').click();
-    assert.equal((await peekOf(h.frame)).pick.stage, 'target');
+    const chosen = await h.frame.evaluate(() => { const c = document.getElementById('mapConnectPickCancel'), r = c.getBoundingClientRect(); return { h: r.height, w: r.width, text: document.getElementById('mapConnectPickText').textContent, hereHidden: document.getElementById('mapConnectHere').hidden }; });
+    assert.equal(chosen.text, '이을 순간을 누르세요 · 지금 고른 순간: 순간 e');
+    assert.equal(chosen.hereHidden, true, '390에서는 여기에 잇기 단추가 없다'); assert.ok(chosen.h >= 44 && chosen.w >= 44, `취소 단추 ${chosen.w}×${chosen.h} ≥ 44`);
     await h.tapDot(ids.b);
     await h.frame.waitForSelector('#mapConnectCard:not([hidden])');
     assert.equal(await clear(ids.e), true, '창이 시작 점을 가리지 않는다');
@@ -768,7 +767,7 @@ test('#1096 ⑥ 390: 끌기는 이동이고, 점 누름 → 여기에 잇기 →
     await h.waitPuts(1);
     assert.equal(parentOf(h, ids.e), ids.b, '두 번 누르기로 옮겨진다(저장 1회)');
     // 잇기도 같은 길.
-    await h.tapDot(ids.c); await h.frame.locator('#mapConnectHere').click(); await h.tapDot(ids.f);
+    await h.tapDot(ids.c); await h.tapDot(ids.f);
     await h.frame.waitForSelector('#mapConnectCard:not([hidden])');
     await h.frame.locator('#mapConnectLink').click();
     await h.waitPuts(2);
@@ -823,8 +822,8 @@ test('#1096 ⑦ 이어진 길·묶음 보기 × 1440·390 × 밤·정원: 창의
           await h.frame.waitForFunction(() => window.__lt.connect().on === true);
         }
         const open = async (kind) => {
-          if (kind === 'pair') { if (width === 1440) await h.dragDot(ids.e, ids.b); else { await h.tapDot(ids.e); await h.frame.locator('#mapConnectHere').click(); await h.tapDot(ids.b); } }
-          else if (kind === 'cycle') { if (width === 1440) await h.dragDot(ids.a, ids.e); else { await h.tapDot(ids.a); await h.frame.locator('#mapConnectHere').click(); await h.tapDot(ids.e); } }
+          if (kind === 'pair') { if (width === 1440) await h.dragDot(ids.e, ids.b); else { await h.tapDot(ids.e); await h.tapDot(ids.b); } }
+          else if (kind === 'cycle') { if (width === 1440) await h.dragDot(ids.a, ids.e); else { await h.tapDot(ids.a); await h.tapDot(ids.e); } }
           else if (kind === 'edge') await h.tapEdge(ids.d, ids.f);
           await h.frame.waitForSelector('#mapConnectCard:not([hidden])', { timeout: 8000 }).catch(async error => { throw new Error(`${tag} ${kind}: 창이 뜨지 않았다 ${JSON.stringify(await peekOf(h.frame))} — ${error.message.split('\n')[0]}`); });
           await h.page.waitForTimeout(150);
@@ -951,4 +950,77 @@ test('#1096 ⑩ 글·색·모양 규칙: 사전 키(ko·en 모두), --lt-* 변�
   const dockHtml = html.slice(html.indexOf('id="mapConnect"'), html.indexOf('id="ltViewer"'));
   assert.ok(dockHtml.length > 200 && !/style=/.test(dockHtml), '잇기 창 HTML에 인라인 style 없음');
   assert.ok(!/style=/.test(html.match(/<button[^>]*id="mapConnectBtn"[^>]*>/)[0]), '잇기 단추에 인라인 style 없음');
+});
+
+test('#1096 ⑪ 390에서 잇기를 켜면 보이는 점 간격이 44px 이상이 되고, 끄면 원래 자리로 ±1px 안에 돌아온다', CONNECT_RUN, async t => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree();
+  const h = await openConnectMap(chromium, { tree, width: 390, height: 844, reducedMotion: 'reduce' });
+  try {
+    const measure = () => h.frame.evaluate(() => {
+      const d = window.__lt.dots();
+      let best = Infinity;
+      for (let i = 0; i < d.length; i += 1) for (let j = i + 1; j < d.length; j += 1) best = Math.min(best, Math.hypot(d[j].x - d[i].x, d[j].y - d[i].y));
+      return { min: best, tx: window.__lt.state.tx, ty: window.__lt.state.ty, scale: window.__lt.state.scale };
+    });
+    const before = await measure();
+    await h.frame.locator('.lt-toolbar-more').click();
+    await h.frame.locator('#mapConnectBtn').click();
+    await h.frame.waitForFunction(() => window.__lt.connect()?.on === true);
+    await h.page.waitForTimeout(300);
+    const on = await measure();
+    t.diagnostic(`⑪ 390 잇기 켜기 전 점 간격 최소 ${before.min.toFixed(1)}px → 켠 뒤 ${on.min.toFixed(1)}px (배율 ${before.scale} → ${on.scale.toFixed(3)})`);
+    assert.ok(on.min >= 44, `켠 뒤 보이는 점 중심 간격 최소 ${on.min.toFixed(1)}px ≥ 44px`);
+    assert.ok(on.scale > before.scale, '켠 뒤 지도가 확대된다');
+    assert.equal(h.rec.puts.length, 0, '확대만으로는 저장 0회');
+    // 켠 동안 자리를 옮겨 둔다(390 끌기는 화면 이동). 끄면 원래 자리로 돌아와야 한다.
+    await h.dragDot(ids.e, ids.b);
+    await h.page.waitForTimeout(200);
+    await h.frame.locator('.lt-toolbar-more').click();
+    await h.frame.locator('#mapConnectBtn').click();
+    await h.frame.waitForFunction(() => window.__lt.connect()?.on === false);
+    const off = await measure();
+    assert.ok(Math.abs(off.tx - before.tx) <= 1 && Math.abs(off.ty - before.ty) <= 1, `끄면 원래 자리로 ±1px 안에 돌아온다(tx ${before.tx}→${off.tx}, ty ${before.ty}→${off.ty})`);
+    assert.equal(off.scale, before.scale, '끄면 원래 배율로 돌아온다');
+    assert.equal(h.rec.puts.length, 0);
+    assert.deepEqual(h.rec.errors, []);
+  } finally { await h.close(); }
+});
+
+test('#1096 ⑫ 390 안내: 고르기 전·고른 뒤·선택 판 단계마다 안내가 바뀐다', CONNECT_RUN, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree();
+  const h = await openConnectMap(chromium, { tree, width: 390, height: 844, reducedMotion: 'reduce' });
+  try {
+    await h.frame.locator('.lt-toolbar-more').click();
+    await h.frame.locator('#mapConnectBtn').click();
+    await h.frame.waitForFunction(() => window.__lt.connect()?.on === true);
+    await h.frame.waitForSelector('#mapConnectPick:not([hidden])');
+    const guide = () => h.frame.evaluate(() => {
+      const c = document.getElementById('mapConnectPickCancel'), r = c.getBoundingClientRect();
+      return { text: document.getElementById('mapConnectPickText').textContent, hereHidden: document.getElementById('mapConnectHere').hidden, cancelHidden: document.getElementById('mapConnectPickCancel').hidden, cancelH: r.height, cancelW: r.width, peek: window.__lt.connect() };
+    });
+    let g = await guide();
+    assert.equal(g.text, '옮기거나 이을 순간을 먼저 누르세요', '고르기 전 안내');
+    assert.equal(g.peek.pick.stage, 'idle'); assert.equal(g.hereHidden, true); assert.equal(g.cancelHidden, true);
+    await h.tapDot(ids.e);
+    await h.frame.waitForSelector('#mapConnectPick:not([hidden])');
+    g = await guide();
+    assert.equal(g.text, '이을 순간을 누르세요 · 지금 고른 순간: 순간 e', '고른 뒤 안내');
+    assert.equal(g.peek.pick.stage, 'chosen'); assert.equal(g.hereHidden, true); assert.equal(g.cancelHidden, false);
+    assert.ok(g.cancelH >= 44 && g.cancelW >= 44, `취소 단추 ${g.cancelW}×${g.cancelH} ≥ 44`);
+    await h.tapDot(ids.b);
+    await h.frame.waitForSelector('#mapConnectCard:not([hidden])');
+    const card = await peekOf(h.frame);
+    assert.equal(card.card.a, ids.e); assert.equal(card.card.b, ids.b);
+    const cardText = await h.frame.evaluate(() => document.getElementById('mapConnectCard').innerText);
+    assert.match(cardText, /이 순간 다음으로 옮기기/); assert.match(cardText, /관련 연결 잇기/); assert.match(cardText, /취소/);
+    await h.frame.locator('#mapConnectCancel').click();
+    await h.frame.waitForSelector('#mapConnectPick:not([hidden])');
+    g = await guide();
+    assert.equal(g.text, '옮기거나 이을 순간을 먼저 누르세요', '취소하면 고르기 전 안내로 돌아온다');
+    assert.equal(g.peek.pick.stage, 'idle');
+    assert.equal(h.rec.puts.length, 0, '안내만으로는 저장 0회');
+    assert.deepEqual(h.rec.errors, []);
+  } finally { await h.close(); }
 });

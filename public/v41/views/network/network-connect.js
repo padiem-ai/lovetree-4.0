@@ -19,7 +19,7 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     const text = globalThis.LT41_I18N?.t?.(key, vars);
     return typeof text === 'string' ? text : key;
   };
-  let on = false, pick = null, drag = null, card = null, pending = null, undo = null, requestSeq = 0, hideTimer = 0;
+  let on = false, pick = null, drag = null, card = null, pending = null, undo = null, requestSeq = 0, hideTimer = 0, savedFit = null;
   const demo = () => globalThis.LTDEMO;
   const momentOf = id => demo()?.moments?.find(m => m.id === id) || null;
   const titleOf = id => {
@@ -82,6 +82,56 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     ui.btn.setAttribute('aria-disabled', String(inTime()));
     if (ready) repaintText();
   }
+  // ── 390 확대: 켜면 손가락으로 고르기 좋게 키우고, 끄면 원래 맞춤 자리로 돌아간다 ──
+  function drawnMoments() {
+    return Object.values(byId).filter(n => n.kind === 'moment' && shouldDrawNode(n));
+  }
+  function minPairDist(pts) {
+    const sorted = [...pts].sort((a, b) => a.x - b.x);
+    let best = Infinity;
+    for (let i = 0; i < sorted.length; i += 1) {
+      for (let j = i + 1; j < sorted.length && sorted[j].x - sorted[i].x < best; j += 1) {
+        const d = Math.hypot(sorted[j].x - sorted[i].x, sorted[j].y - sorted[i].y);
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+  function zoomForConnect() {
+    if (!state.mobile || savedFit) return;
+    savedFit = { tx: state.tx, ty: state.ty, scale: state.scale };
+    const pts = drawnMoments();
+    if (pts.length < 2) return;
+    const minD = minPairDist(pts);
+    if (!Number.isFinite(minD) || minD <= 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.width / 2, cy = rect.height / 2;
+    const before = { x: (cx - state.tx) / state.scale, y: (cy - state.ty) / state.scale };
+    state.scale = Math.max(state.scale, Math.min(4, 44 / minD));
+    state.tx = cx - before.x * state.scale;
+    state.ty = cy - before.y * state.scale;
+    // 점이 화면을 넘으면 고른 점(없으면 첫 순간) 주변을 가운데에 둔다. 끌어서 옮길 수 있다.
+    const overflow = pts.some(n => { const p = w2s(n.x, n.y); return p.x < 0 || p.x > rect.width || p.y < 0 || p.y > rect.height; });
+    if (overflow) {
+      const anchor = pts.find(n => n.id === state.selected?.id) || pts.find(n => n.first) || pts[0];
+      state.tx = cx - anchor.x * state.scale;
+      state.ty = cy - anchor.y * state.scale;
+    }
+  }
+  function centerOnMoment(id) {
+    const n = byId[id];
+    if (!n) return;
+    const rect = canvas.getBoundingClientRect();
+    const p = w2s(n.x, n.y);
+    if (p.x >= 0 && p.x <= rect.width && p.y >= 0 && p.y <= rect.height) return;
+    state.tx = rect.width / 2 - n.x * state.scale;
+    state.ty = rect.height / 2 - n.y * state.scale;
+  }
+  function restoreFit() {
+    if (!savedFit) return;
+    state.tx = savedFit.tx; state.ty = savedFit.ty; state.scale = savedFit.scale;
+    savedFit = null;
+  }
   function turnOn() {
     if (!canEdit()) return;
     if (inTime()) { toast?.(tx('map.connect.timeHint')); return; }
@@ -91,8 +141,10 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     ui.btn.setAttribute('aria-pressed', 'true');
     ui.dock.hidden = false;
     hideAll();
+    zoomForConnect();
     say(tx('map.connect.on'));
     toast?.(tx('map.connect.on'));
+    if (state.mobile) showIdle();
     scheduleDraw();
   }
   function turnOff(restoreFocus = true) {
@@ -103,6 +155,7 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     ui.btn.setAttribute('aria-pressed', 'false');
     hideAll();
     ui.dock.hidden = true;
+    restoreFit();
     say(tx('map.connect.off'));
     if (restoreFocus) focusEl(canvas);
     scheduleDraw();
@@ -123,9 +176,21 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
   // ── 두 번 누르기(휴대폰·키보드) ──
   function paintPick() {
     if (!pick) return;
+    if (pick.stage === 'idle') {
+      ui.pickText.textContent = tx('map.connect.pickFirst');
+      ui.here.hidden = true;
+      ui.pickCancel.hidden = true;
+      return;
+    }
     const name = titleOf(pick.id);
-    ui.pickText.textContent = pick.stage === 'target' ? tx('map.connect.pickTarget', { title: name }) : tx('map.connect.pickChosen', { title: name });
-    ui.here.hidden = pick.stage === 'target';
+    if (pick.stage === 'chosen' && state.mobile) {
+      ui.pickText.textContent = tx('map.connect.pickChosenMobile', { title: name });
+      ui.here.hidden = true;
+    } else {
+      ui.pickText.textContent = pick.stage === 'target' ? tx('map.connect.pickTarget', { title: name }) : tx('map.connect.pickChosen', { title: name });
+      ui.here.hidden = pick.stage === 'target';
+    }
+    ui.pickCancel.hidden = false;
   }
   function showPick() {
     card = null;
@@ -135,16 +200,28 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     ui.pick.hidden = false;
     place();
     say(ui.pickText.textContent);
-    if (pick.stage === 'chosen') focusEl(ui.here);
+    if (pick.stage === 'chosen' && !state.mobile) focusEl(ui.here);
+    else if (state.mobile) focusEl(canvas);
     scheduleDraw();
+  }
+  function showIdle() {
+    pick = { id: null, stage: 'idle' };
+    showPick();
   }
   function momentTapped(id) {
     if (pick && pick.stage === 'target') {
       if (id === pick.id) { pick.stage = 'chosen'; showPick(); } else openCard(pick.id, id);
       return;
     }
-    if (pick && pick.stage === 'chosen' && pick.id === id) { pick.stage = 'target'; showPick(); return; }
+    if (pick && pick.stage === 'chosen' && pick.id === id) {
+      if (state.mobile) { centerOnMoment(id); showPick(); }
+      else { pick.stage = 'target'; showPick(); }
+      return;
+    }
+    // 390에서는 하나 고른 뒤 대상을 누르면 그대로 선택 판을 띄운다(여기에 잇기 단계 없음).
+    if (pick && pick.stage === 'chosen' && state.mobile) { openCard(pick.id, id); return; }
     pick = { id, stage: 'chosen' };
+    if (state.mobile) centerOnMoment(id);
     showPick();
   }
   ui.here.addEventListener('click', () => { if (pick) { pick.stage = 'target'; showPick(); focusEl(canvas); } });
@@ -208,7 +285,7 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     scheduleDraw();
     return true;
   }
-  function cancelAll() { drag = null; canvas.classList.remove('is-connecting'); closeCard(); }
+  function cancelAll() { drag = null; canvas.classList.remove('is-connecting'); closeCard(); if (on && state.mobile) showIdle(); }
   ui.cancel.addEventListener('click', () => cancelAll());
 
   // ── 저장 요청(셸이 reparent·link·unlink로 한 번 저장) ──
@@ -364,11 +441,11 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
     sync();
     if (card && (!momentOf(card.a) || !momentOf(card.b))) closeCard(false);
     else if (card && card.kind === 'pair' && !pending) { card.info = analyze(card.a, card.b); paintCard(); }
-    if (pick && !momentOf(pick.id)) closeCard(false);
+    if (pick && pick.stage !== 'idle' && !momentOf(pick.id)) closeCard(false);
     if (on && !ui.dock.hidden) place();
     scheduleDraw();
   }
-  function viewChanged() { if (on) { closeCard(false); } sync(); }
+  function viewChanged() { if (on) { closeCard(false); } savedFit = null; sync(); }
 
   // ── 창 자리: 점·썸네일·이름표를 피해 네 자리(아래·위·오른쪽·왼쪽, 휴대폰은 아래·위) 가운데 가장 덜 가리는 곳 ──
   function avoidRects() {
