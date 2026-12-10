@@ -80,9 +80,26 @@
 .moments-still-toggle:focus-visible,.moments-scope-chip:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:2px}
 .moments-empty-retry,.moments-owner-return{min-height:40px;margin-top:8px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer}
 .moments-empty-retry[hidden]{display:none}
-.moments-owner-end{margin:clamp(24px,10vh,80px) auto;padding:0 16px;text-align:center;color:var(--lt-pearl)}
-.moments-owner-end p{margin:0}
-.moments-owner-end .moments-owner-return{min-height:44px}
+/* 이야기 끝 화면: 첫 화면과 같은 판(유리 바탕·금테·큰 모서리) 안에 첫·마지막 순간, 이름, 본 순간 수, 단추를 모은다. 색·모서리는 토큰만 쓴다. */
+.moments-owner-end{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:10px;width:min(440px,calc(100% - 32px));margin:clamp(20px,8vh,72px) auto;padding:24px 20px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-glass-strong);color:var(--lt-pearl);text-align:center}
+.moments-owner-end[hidden],.moments-owner-end [hidden]{display:none}
+.moments-owner-end p{margin:0;max-width:100%;font-size:14px;line-height:1.5;color:var(--lt-muted)}
+.moments-end-pics{display:flex;align-items:flex-start;justify-content:center;gap:24px;margin-bottom:6px}
+.moments-end-pic{display:flex;flex-direction:column;align-items:center;gap:6px;width:84px;margin:0}
+.moments-end-art{position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;width:84px;aspect-ratio:9/16;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass)}
+.moments-end-art>img{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;object-fit:cover}
+.moments-end-pic.is-empty .moments-end-img{visibility:hidden}
+.moments-end-caption{font-size:12px;line-height:1.3;color:var(--lt-muted)}
+.moments-end-eyebrow{font-size:12px;font-weight:700;letter-spacing:.28em;text-indent:.28em;color:var(--lt-gold-label)}
+.moments-end-title{max-width:100%;font-size:clamp(20px,5vw,26px);font-weight:800;line-height:1.25;letter-spacing:-.02em;color:var(--lt-pearl);overflow-wrap:anywhere;word-break:keep-all}
+.moments-end-count{font-size:13px;font-weight:600;color:var(--lt-pearl)}
+.moments-end-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+.moments-end-restart{min-height:44px;padding:0 20px;border:1px solid var(--lt-primary);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.moments-owner-end .moments-owner-return{min-height:44px;margin-top:0;padding:0 18px;font-size:14px}
+.moments-end-tree{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--lt-pearl);font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.moments-end-restart:focus-visible,.moments-end-tree:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:2px}
+@media(max-width:780px){.moments-owner-end{padding:20px 16px 12px}.moments-end-pics{gap:20px}.moments-end-pic,.moments-end-art{width:64px}}
+@media(max-height:520px){.moments-owner-end{margin:12px auto;padding:14px 16px 8px;gap:6px}.moments-end-pic,.moments-end-art{width:44px}.moments-end-pics{margin-bottom:0}}
 .moments-rail-svg{width:24px;height:24px;display:block;color:currentColor}
 .moments-add-dialog{position:fixed;z-index:60;inset:0;margin:auto;width:min(420px,92vw);height:fit-content;max-height:80dvh;padding:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:linear-gradient(var(--lt-glass-strong),var(--lt-glass-strong)),var(--lt-stage);color:var(--lt-pearl);overflow:auto}
 .moments-add-dialog[hidden]{display:none}

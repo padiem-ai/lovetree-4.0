@@ -97,13 +97,13 @@ test('#2351 관리자가 순간을 숨기면 공개 읽기·태그·피드·순�
   assert.equal(visit.body.visit.momentCount, 2);
 
   const tags = await d.community.tagMoments({ tag: '노래:테스트곡', viewerSubjectId: null });
-  // #2351 후속: 순간을 숨기면 공유 행 개수가 2가 되어 후보 자격(3개 이상)에서 빠진다 — 숨긴 순간은 물론 목록에도 없다.
+  // 남은 순간이 최소 수(2개)라 후보 자격은 유지되지만, 숨긴 순간만 목록에서 빠진다.
   assert.ok(!tags.items.some(item => item.id === target.id));
-  assert.equal(tags.items.length, 0);
+  assert.equal(tags.items.length, 2);
 
   const feed = await d.community.moments({ viewerSubjectId: null, orientation: 'all' });
   assert.ok(!feed.items.some(item => item.id === target.id));
-  assert.equal(feed.items.length, 0);
+  assert.equal(feed.items.length, 1, '피드는 트리당 대표 순간 하나만 보여 준다');
 
   // 순간 공감·댓글·담기 복사는 숨긴 순간을 찾지 못한다(같은 404).
   await assert.rejects(() => d.access.publicMoment(d.share.shareId, target.id, null), error => error.status === 404 && error.code === 'moment_not_found');
@@ -237,8 +237,12 @@ test('#2351 후속 순간 숨김은 공유 행 개수·둘러보기 후보·합�
 
   await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: true, reason: '광고성 링크' });
   assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 2);
+  const stillListed = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
+  assert.ok(stillListed.some(row => row.share.shareId === d.share.shareId), '최소 수(2개)면 후보 자격이 유지된다');
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, d.tree.moments[2].id, { hidden: true, reason: '광고성 링크' });
+  assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 1);
   const hiddenList = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
-  assert.ok(!hiddenList.some(row => row.share.shareId === d.share.shareId), '순간 3개 중 1개를 숨기면 후보에서 빠진다');
+  assert.ok(!hiddenList.some(row => row.share.shareId === d.share.shareId), '순간이 최소 수 미만이면 후보에서 빠진다');
   // discoverTotals는 1분 캐시를 쓰므로 서비스 시간을 밀어 다시 센다.
   const laterCommunity = createCommunityService({ communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, productId: PRODUCT, admin: { roleFor: async () => 'admin' }, makeId: () => 'x'.repeat(24), now: () => Date.UTC(2026, 10, 1) + 120_000 });
   const hiddenTotals = await laterCommunity.discoverTotals();
@@ -246,6 +250,7 @@ test('#2351 후속 순간 숨김은 공유 행 개수·둘러보기 후보·합�
   assert.equal(hiddenTotals.moments, 0);
 
   await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, target.id, { hidden: false, reason: '정상 확인' });
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, d.tree.moments[2].id, { hidden: false, reason: '정상 확인' });
   assert.equal((await d.shareRepo.load({ productId: PRODUCT, shareId: d.share.shareId })).momentCount, 3);
   const restoredList = await d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
   assert.ok(restoredList.some(row => row.share.shareId === d.share.shareId), '복원하면 후보로 돌아온다');
@@ -701,4 +706,33 @@ test('#2351 판단만 기록 자동 숨김이 0이면 hide 판정도 숨기지 �
   assert.equal(viaHandler.status, 200);
   assert.ok(viaHandler.body.reviews.some(review => review.targetId === target.id && review.verdict === 'hide'));
   assert.equal((await call(d.handler, 'GET', '/api/community/admin/ai-reviews', { account: 'alice' })).status, 403);
+});
+
+test('#2351 예약 저장소가 던지면 실패 한 줄을 남기고 댓글은 그대로 저장된다', async () => {
+  const { calls, judge } = scripted(payload => allowDecision(payload));
+  const d = await aiSetup({ judge, maxConcurrent: 1 });
+  const failure = new Error('예약 실패 본문노출금지');
+  failure.code = 'TESTXX';
+  d.communityRepo.reserveAiModerationAttempt = async () => { throw failure; };
+  const lines = [];
+  const originalError = console.error;
+  console.error = (...args) => { lines.push(args.map(String).join(' ')); };
+  let created;
+  try {
+    created = await d.community.comment('bob', d.share.shareId, '평범한 응원', 'key-reserve-fail-2351');
+    await d.moderator.waitForIdle();
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(created.body, '평범한 응원');
+  assert.equal(calls.length, 0, '예약이 실패하면 판단을 부르지 않는다');
+  assert.equal((await d.community.commentsPage(d.share.shareId, null)).comments.some(comment => comment.id === created.id), true);
+  const failureLines = lines.filter(line => line.includes('ai_moderation_failed'));
+  assert.equal(failureLines.length, 1);
+  const record = JSON.parse(failureLines[0]);
+  assert.equal(record.targetType, 'comment');
+  assert.equal(record.targetId, created.id);
+  assert.equal(record.code, 'TESTXX');
+  assert.equal(failureLines[0].includes('본문노출금지'), false);
+  assert.equal(failureLines[0].includes('평범한 응원'), false);
 });

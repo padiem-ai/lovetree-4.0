@@ -117,7 +117,7 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false, usageCounter = null }) {
   // #2407: 통계 서비스는 클라이언트 선언 뒤에 생기므로 핸들러 생성 시점에는 없을 수 있다 — 필요할 때 게터로 읽는다.
   const currentAdminStats = () => (typeof getAdminStats === 'function' ? (getAdminStats() ?? adminStats) : adminStats);
   const currentAdminUsage = () => (typeof getAdminUsage === 'function' ? (getAdminUsage() ?? adminUsage) : adminUsage);
@@ -259,7 +259,8 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       return { status: 200, body: { ok: true, stats: await statsService.stats() }, headers: ACCOUNT_NO_STORE };
     }
 
-    // 운영센터 사용량 1단계 (#2407). 권한 판정은 위와 같은 자리를 쓴다 — 읽기 전용이라 GET만 연다.
+    // 운영센터 사용량 (#2407). 권한 판정은 위와 같은 자리를 쓴다 — 읽기 전용이라 GET만 연다.
+    // 2단계의 days=7|30도 같은 게이트다: 키 세션도 위 인증 사슬을 지난 뒤 이 역할 확인을 받는다(별도 키·헤더 없음).
     if (path === '/api/admin/usage') {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       if (!admin) throw new ApiError(503, 'admin_roles_unavailable', '역할 확인을 아직 켜지 않았어요.');
@@ -267,7 +268,19 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       if (role !== ROLE_ADMIN) throw new ApiError(403, 'admin_forbidden', '관리자만 볼 수 있어요.');
       const usageService = currentAdminUsage();
       if (!usageService) throw new ApiError(503, 'admin_usage_unavailable', '숫자를 아직 켜지 않았어요.');
-      return { status: 200, body: { ok: true, usage: await usageService.usage() }, headers: ACCOUNT_NO_STORE };
+      const daysParam = request?.query?.get('days');
+      const days = daysParam === '7' || daysParam === '30' ? Number(daysParam) : null;
+      return { status: 200, body: { ok: true, usage: await usageService.usage({ days }) }, headers: ACCOUNT_NO_STORE };
+    }
+
+    // #2407 2단계: 화면 열기 묶음 받기. 실패해도 화면 흐름에 영향이 없도록 세기만 하고 마친다.
+    if (path === '/api/usage/views') {
+      if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      if (!usageCounter) throw new ApiError(503, 'usage_unavailable', '사용량을 아직 세지 않아요.');
+      let payload;
+      try { payload = JSON.parse(text); } catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
+      const recorded = usageCounter.recordViews(payload?.views);
+      return { status: 200, body: { ok: true, recorded }, headers: ACCOUNT_NO_STORE };
     }
 
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');

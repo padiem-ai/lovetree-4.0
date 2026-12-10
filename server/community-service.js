@@ -51,19 +51,30 @@ function viewerHideKey(kind,value){
   return key;
 }
 // #1443 1단계 개인 페이지 — 트리 목록은 둘러보기 주인 목록(#1873)을 쪽 단위로 이어 읽고, 최근 순간은 6개만 준다.
-const PERSON_TREE_PAGES=5,PERSON_MOMENT_LIMIT=6;
+// 개인 페이지: 첫 응답은 최근 순간 6개, '순간 모두 보기'는 12개씩 이어 받는다(3열·2열 격자에 모두 맞는 수).
+const PERSON_TREE_PAGES=5,PERSON_MOMENT_LIMIT=6,PERSON_MOMENT_PAGE=12,PERSON_MOMENT_PAGE_MAX=24;
 const PERSON_VIEWS=new Set(['book','board','network']);
 // 없는 아이디·공개 트리 0개·차단·옛 아이디·시험 계정이 모두 같은 답이어야 한다(차단 사실을 드러내지 않는다).
 const personNotFound=()=>new ApiError(404,'person_not_found','없는 페이지예요.');
+const personMomentOrder=(a,b)=>b.at.localeCompare(a.at)||b.date.localeCompare(a.date)||b.id.localeCompare(a.id);
+const encodePersonCursor=entry=>Buffer.from(JSON.stringify([entry.at,entry.date,entry.id]),'utf8').toString('base64url');
+function decodePersonCursor(value){
+ if(typeof value!=='string'||!value||value.length>240||!/^[A-Za-z0-9_-]+$/.test(value))return null;
+ try{
+  const row=JSON.parse(Buffer.from(value,'base64url').toString('utf8'));
+  return Array.isArray(row)&&row.length===3&&row.every(part=>typeof part==='string'&&part.length<=100)?{at:row[0],date:row[1],id:row[2]}:null;
+ }catch{return null;}
+}
 const kstDate=value=>{const at=Date.parse(String(value||''));return Number.isFinite(at)?new Date(at+9*60*60*1000).toISOString().slice(0,10):'';};
 // 응답 칸은 여기 허용 목록으로만 만든다 — 카드·트리에 새 칸이 생겨도 개인 페이지로 새어 나가지 않는다.
-function personTree(card,tree){
+function personTree(card,tree,lastMomentDate=''){
  return {
   shareId:card.shareId,
   title:String(tree?.title??card.title??''),
   subject:String(tree?.subject??card.subject??''),
   momentCount:tree?tree.moments.length:Number(card.momentCount)||0,
   view:PERSON_VIEWS.has(card.view)?card.view:'book',
+  lastMomentDate,
   cover:{thumbnailUrl:String(card.cover?.thumbnailUrl||''),type:String(card.cover?.type||''),vertical:card.cover?.vertical===true}
  };
 }
@@ -317,7 +328,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(totalsCache&&at-totalsCache.at<60_000)return totalsCache.value;
    let value;
    if(typeof communityRepo.listDiscoverableSummaries==='function'){
-    // 목록을 고르는 같은 함수로 센다 — 공개·소개 켬·순간 3개 이상·숨김·비공개 제외와
+    // 목록을 고르는 같은 함수로 센다 — 공개·소개 켬·순간 최소 수 이상·숨김·비공개 제외와
     // 시험 계정·역할 모름 거름이 첫 화면 숫자에도 그대로 적용된다.
     const rows=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId:null,limit:240});
     const roleCache=new Map();
@@ -1133,7 +1144,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  };
  // #1443 1단계 개인 페이지. 공개·소개·숨김·양쪽 차단·시험 계정 판단은 둘러보기 주인 목록(#1873)을 그대로 쓴다.
  // 순간은 그 목록에 오른 공유 트리의 공개 사본(허용 목록 투영)에서만 고른다. 방문 기록은 남기지 않는다.
- service.person=async function person({handle:requested='',viewerSubjectId=null}={}){
+ async function loadPerson({handle:requested='',viewerSubjectId=null}={}){
   const handle=normalizeHandle(requested);
   if(!isPublicOwnerHandle(handle))throw personNotFound();
   const cards=[];
@@ -1157,24 +1168,49 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const trees=[],candidates=[];
   let lastAt='',lastTreeAt='';
   cards.forEach((card,i)=>{
+   let treeLastAt='';
    const row=rows[i];
    let tree=null;
    if(scan&&row&&row.subjectId===ownerSubjectId&&row.status==='active'){
     try{tree=projectSharedTreeFromScan(scan,row.treeId,card.shareId,personHidden.get(`${ownerSubjectId}\0${row.treeId}`)).tree;}catch{tree=null;}
    }
-   trees.push(personTree(card,tree));
    if(tree&&tree.updatedAt>lastTreeAt)lastTreeAt=tree.updatedAt;
    for(const moment of tree?.moments||[]){
     const at=moment.createdAt||'';
     if(at>lastAt)lastAt=at;
-    candidates.push({at,date:moment.date||'',item:personMoment(moment,tree,card.shareId)});
+    if(at>treeLastAt)treeLastAt=at;
+    candidates.push({at,date:moment.date||'',id:String(moment.id||''),item:personMoment(moment,tree,card.shareId)});
    }
+   trees.push(personTree(card,tree,kstDate(treeLastAt||tree?.updatedAt)));
   });
-  candidates.sort((a,b)=>b.at.localeCompare(a.at)||b.date.localeCompare(a.date));
+  candidates.sort(personMomentOrder);
   // 쪽을 다 읽었으면 실제 받은 수가 정답이다(공개 수 집계는 1분 캐시라 방금 바뀐 공개 상태를 늦게 볼 수 있다).
   const person={handle:cards[0].owner?.handle||handle,treeCount:more?Math.max(cards.length,listedCount):cards.length,lastMomentDate:kstDate(lastAt||lastTreeAt)};
+  // 순간 수는 이 사람의 공개 트리에서 지금 읽을 수 있는 공개 순간의 수다(숨긴 순간·나만 보기는 이미 빠져 있다).
+  person.momentCount=candidates.length;
   if(cards.some(card=>card.aiTester===true))person.aiTester=true;
-  return {person,trees,moments:candidates.slice(0,PERSON_MOMENT_LIMIT).map(entry=>entry.item)};
+  return {person,trees,candidates};
+ }
+ // 개인 페이지 순간은 새 표 없이 공개 사본에서 (만든 때, 날짜, 아이디) 순서로 놓고, 마지막으로 준 순간 뒤부터 이어 준다.
+ function personMomentPage(candidates,cursor,size){
+  const after=cursor?decodePersonCursor(cursor):null;
+  if(cursor&&!after)throw new ApiError(400,'invalid_cursor','순간을 이어서 불러오지 못했어요.');
+  const start=after?candidates.findIndex(entry=>personMomentOrder(entry,after)>0):0;
+  const rest=start<0?[]:candidates.slice(start);
+  const items=rest.slice(0,size);
+  return {moments:items.map(entry=>entry.item),nextCursor:rest.length>size&&items.length?encodePersonCursor(items.at(-1)):''};
+ }
+ service.person=async function person(options={}){
+  const {person,trees,candidates}=await loadPerson(options);
+  const page=personMomentPage(candidates,'',PERSON_MOMENT_LIMIT);
+  return {person,trees,moments:page.moments,...(page.nextCursor?{momentsCursor:page.nextCursor}:{})};
+ };
+ // #2504: 사람 페이지 '순간 모두 보기' — 같은 공개 규칙으로 읽은 순간을 쪽으로 나눠 준다(새 표 없음, 방문 기록 없음).
+ service.personMoments=async function personMoments({handle='',cursor='',limit=PERSON_MOMENT_PAGE,viewerSubjectId=null}={}){
+  const size=Math.min(PERSON_MOMENT_PAGE_MAX,Math.max(1,Math.trunc(Number(limit))||PERSON_MOMENT_PAGE));
+  const {person,candidates}=await loadPerson({handle,viewerSubjectId});
+  const page=personMomentPage(candidates,typeof cursor==='string'?cursor:'',size);
+  return {handle:person.handle,momentCount:person.momentCount,moments:page.moments,nextCursor:page.nextCursor};
  };
  // #1443 2단계: 공개 아이디 하나의 공개 방문은 먼저 이 사람의 공개·차단 규칙으로 찾아 읽는다.
  // optional readVisit는 운영 share-service와의 순환 import를 피하려고 index에서 주입한다.
@@ -1256,6 +1292,17 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    return {status:200,body:result.answer.body,headers:NO_STORE};
   }
   // #1443 개인 페이지 — 로그인 없이 읽는다. 로그인했으면 차단 관계를 양쪽으로 적용한다. 없는 페이지는 모두 같은 404다.
+  // #2504: 사람 페이지 '순간 모두 보기' — 로그인 없이 읽고, 없는 사람은 사람 페이지와 같은 404다.
+  const personMoments=path.match(/^\/api\/public\/people\/([^/]+)\/moments$/);
+  if(personMoments&&method==='GET'){
+   const who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'person-read',subjectId:who?.subjectId??null,
+    clientIp:trustedClientIp(request,clientIpTrusted),
+    accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
+   let handle='';
+   try{handle=decodeURIComponent(personMoments[1]);}catch{handle='';}
+   return {status:200,body:await service.personMoments({handle,cursor:String(query.get('cursor')||''),limit:query.get('limit')||'',viewerSubjectId:who?.subjectId??null}),headers:NO_STORE};
+  }
   const person=path.match(/^\/api\/public\/people\/([^/]+)$/);
   if(person&&method==='GET'){
    const who=await principal(request,false);

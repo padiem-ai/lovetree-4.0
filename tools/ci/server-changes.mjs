@@ -12,7 +12,7 @@ export const INSTALL_FILES = new Set([
   'src/domain.js', 'src/moment-range.js', 'src/stage-key.js',
   'public/v41/domain.mjs', 'public/v41/local-date.mjs', 'public/v41/local-date.js', 'public/v41/auto-title.mjs', 'public/v41/account-email-format.mjs',
   'public/v41/i18n/index.mjs', 'public/v41/i18n/core.js', 'public/v41/i18n/ko.mjs', 'public/v41/i18n/en.mjs',
-  'public/v41/tags.mjs', 'public/v41/video-auto-tags.mjs', 'public/v41/theme-registry.js', 'public/v41/tree-open-view.mjs', 'public/v41/community-moments-order.mjs', 'public/v41/public-thumbnail.mjs', 'public/v41/youtube-id.mjs', 'public/v41/youtube-id.js',
+  'public/v41/tags.mjs', 'public/v41/video-auto-tags.mjs', 'public/v41/theme-registry.js', 'public/v41/tree-open-view.mjs', 'public/v41/community-moments-order.mjs', 'public/v41/public-thumbnail.mjs', 'public/v41/youtube-id.mjs', 'public/v41/youtube-id.js', 'public/v41/first-tree-guide.mjs',
   'tools/admin-role.mjs', 'tools/env-file.mjs', 'tools/ops-reply.mjs',
   'tools/relink-opinion-author.mjs', 'tools/persona-key.mjs', 'tools/accounts-recent.mjs',
   'package.json', 'package-lock.json'

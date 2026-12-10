@@ -8,7 +8,7 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page .person-back:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 
 #person-page .person-head{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:16px;align-items:center;padding:8px 0 24px;border-bottom:1px solid var(--lt-line)}
-#person-page .person-avatar{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 26px/1 var(--lt-ui);text-transform:uppercase}
+#person-page .person-avatar{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 26px/1 var(--lt-ui);text-transform:uppercase}
 #person-page .person-names{display:grid;gap:4px;min-width:0}
 #person-page .person-ai{justify-self:start;font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--lt-gold)}
 #person-page .person-handle{margin:0;font:600 clamp(24px,4vw,34px)/1.2 var(--lt-ui);letter-spacing:-.02em;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
@@ -28,33 +28,43 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page .lt-login-prompt .toast-action{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink)}
 
 #person-page .person-section{margin:28px 0 0;padding:0;border-top:0}
-#person-page .person-section-title{margin:0 0 14px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+#person-page .person-section-title{display:flex;align-items:baseline;gap:8px;margin:0 0 14px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+#person-page .person-section-count{font-size:14px;font-weight:400;color:var(--lt-role-text-muted)}
 #person-page :is(.person-tree-list,.person-moment-list){list-style:none;margin:0;padding:0;display:grid;min-width:0}
-#person-page .person-tree-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:22px 16px}
-#person-page .person-book{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit}
-#person-page .person-book:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
-/* 서재 책 표지와 같은 모양 — 색·디자인·사진 표지 판단은 shelf-model.mjs의 결과를 그대로 쓴다. */
-#person-page .book-cover{position:relative;display:block;width:100%;aspect-ratio:2/3;overflow:hidden;border-radius:3px 8px 7px 3px;color:var(--lt-paper);background:var(--cover,var(--lt-cover-1));box-shadow:0 10px 22px rgba(0,0,0,.24),inset 8px 0 0 rgba(0,0,0,.12);transition:transform .18s ease}
-#person-page .book-cover::before{content:"";position:absolute;inset:9px;z-index:3;border:1px solid rgba(255,255,255,.42);pointer-events:none}
-#person-page .book-cover::after{content:"";position:absolute;inset:auto 0 0;height:58%;z-index:1;background:linear-gradient(to top,rgba(0,0,0,.5),transparent);pointer-events:none}
-#person-page .person-book:hover .book-cover{transform:translateY(-3px)}
-#person-page .book-cover-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#person-page .cover-title{position:absolute;left:14px;right:12px;bottom:22px;z-index:2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:700 15px/1.3 var(--lt-font-display);text-align:center;word-break:keep-all;overflow-wrap:anywhere}
-#person-page .book-cover.has-media::after{content:none}
-#person-page :is(.person-book-title,.person-moment-title){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:var(--lt-role-text-strong)}
-#person-page :is(.person-book-meta,.person-moment-meta){font-size:12px;line-height:1.5;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
-
-/* 최근 공개 순간은 공개 트리 위 가로 한 줄이다 — 넓은 화면 6개, 휴대폰은 옆으로 밀어 보기. */
-#person-page .person-moment-list{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-#person-page .person-moment-art{aspect-ratio:1/1}
-#person-page .person-moment-item{min-width:0}
-#person-page .person-moment{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit}
-#person-page .person-moment:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
-#person-page .person-moment-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
-#person-page .person-moment-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* #2504 C안: 공개 트리 카드 줄은 1440에서 4열, 휴대폰에서는 옆으로 밀어 본다. */
+#person-page .person-tree-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+/* 최근 순간 격자: 1440 3열, 390 2열. */
+#person-page .person-moment-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 16px}
+#person-page :is(.person-tree-link,.person-moment){display:grid;gap:8px;align-content:start;min-width:0;min-height:44px;color:inherit;text-decoration:none}
+#person-page :is(.person-tree-link,.person-moment):focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
+#person-page :is(.person-tree-thumb,.person-moment-art){position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#person-page :is(.person-tree-thumb,.person-moment-art)>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* 영상 그림은 공통 썸네일 부품(#1805)이 비율 그대로 + 흐린 바탕으로 그린다 — 여기서 잘라 내지 않는다. */
-#person-page .person-moment-art>img.lt-video-thumb-image{object-fit:contain}
-#person-page .person-moment-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;color:var(--lt-role-text-muted)}
+#person-page :is(.person-tree-thumb,.person-moment-art)>img.lt-video-thumb-image{object-fit:contain}
+#person-page .person-art-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:28px;color:var(--lt-role-text-muted);text-transform:uppercase}
+#person-page .person-badge{position:absolute;right:8px;bottom:8px;padding:2px 8px;border-radius:var(--lt-r-pill);background:rgba(0,0,0,.72);color:var(--lt-paper);font-size:12px;font-weight:600;line-height:1.6}
+#person-page :is(.person-tree-title,.person-moment-title){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:var(--lt-role-text-strong)}
+#person-page .person-moment-title{font-size:14px}
+#person-page :is(.person-tree-link,.person-moment):hover :is(.person-tree-title,.person-moment-title){color:var(--lt-role-hover-ink)}
+#person-page .person-tree-meta{font-size:13px;line-height:1.5;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
+#person-page .person-moment-meta{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.5;color:var(--lt-role-text-muted)}
+#person-page .person-meta-text{min-width:0;flex:1 1 0;overflow-wrap:break-word;word-break:keep-all}
+/* 트리마다 고정 색의 점(--lt-tree-1~6, 밤·정원 값은 identity.css). */
+#person-page .person-dot{display:inline-block;flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--person-tree,var(--lt-gold));box-shadow:0 0 0 2px var(--lt-line)}
+#person-page [data-tree="1"]{--person-tree:var(--lt-tree-1)}
+#person-page [data-tree="2"]{--person-tree:var(--lt-tree-2)}
+#person-page [data-tree="3"]{--person-tree:var(--lt-tree-3)}
+#person-page [data-tree="4"]{--person-tree:var(--lt-tree-4)}
+#person-page [data-tree="5"]{--person-tree:var(--lt-tree-5)}
+#person-page [data-tree="6"]{--person-tree:var(--lt-tree-6)}
+#person-page .person-fact{white-space:nowrap}
+#person-page .person-intro{margin:0;font-size:14px;line-height:1.6;color:var(--lt-role-text-strong)}
+#person-page .person-more{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:22px auto 0;padding:0 20px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-size:14px;cursor:pointer}
+#person-page .person-more[hidden]{display:none}
+#person-page .person-more:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#person-page .person-more:disabled{opacity:.6;cursor:default}
+#person-page .person-more-notice{margin:8px 0 0;text-align:center;font-size:13px;line-height:1.6;color:var(--lt-role-text-muted)}
+#person-page .person-more-notice:empty{display:none}
 
 #person-page .person-status{margin:48px 0;text-align:center;font-size:14px;color:var(--lt-role-text-muted)}
 #person-page .person-missing{display:grid;justify-items:center;gap:12px;margin:0;padding:56px 0;border-top:0;text-align:center}
@@ -62,15 +72,12 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page .person-missing-note{margin:0;font-size:14px;line-height:1.7;color:var(--lt-role-text-muted)}
 #person-page .person-missing>:is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:var(--lt-r-pill);font-size:14px}
 
-@media (max-width:520px){
+@media (max-width:640px){
  #person-page .person-head{column-gap:12px}
- #person-page .person-avatar{width:52px;height:52px;font-size:22px}
- #person-page .person-tree-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}
- /* 휴대폰: 순간은 6개를 한 줄에 내리지 않고 가로로 밀어 본다(화면이 넓어지지는 않는다). */
- #person-page .person-moment-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 20px)/3);gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:6px}
- #person-page .person-moment-item{scroll-snap-align:start}
- #person-page :is(.cover-title){left:8px;right:8px;bottom:18px;font-size:13px}
- #person-page .person-book-title{font-size:13px}
+ #person-page .person-avatar{width:56px;height:56px;font-size:24px}
+ #person-page .person-tree-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:72%;gap:12px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:8px}
+ #person-page .person-tree{scroll-snap-align:start}
+ #person-page .person-moment-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
  #person-page .person-actions>:is(button,a){flex:1 1 auto;padding:0 14px}
 }
 

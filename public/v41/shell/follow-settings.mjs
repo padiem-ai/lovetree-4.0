@@ -4,6 +4,7 @@
 // 설정 창이 열려 있으면 토스트가 숨겨지므로, 되돌리기 안내는 목록 맨 위의 한 줄로 보인다(한 번만: 되돌리거나 설정을 다시 열면 사라진다).
 import {followsBody} from '../panel-templates/record-lists.mjs';
 import {createCommunityApi} from '../community-api.mjs';
+import {personHash} from '../person-route.mjs';
 const EMPTY_TEXT='팔로우한 사람이 없어요';
 const FAIL_TEXT='팔로우한 사람을 불러오지 못했어요.';
 export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
@@ -52,7 +53,18 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
    line.setAttribute('role','group');
    line.setAttribute('aria-label','@'+row.handle+' 팔로우');
    line.dataset.followHandle=row.handle;
-   const label=document.createElement('span');label.className='settings-label';label.textContent='@'+row.handle;
+   // #2504: @아이디는 그 사람의 사람 페이지(#u/아이디)로 가는 링크다. 설정 창(모달)이 위에 떠 있으므로 누르면 먼저 설정 창을 닫고 간다(기존 닫기 그대로).
+   const route=personHash(row.handle);
+   const label=document.createElement(route?'a':'span');label.className='settings-label'+(route?' settings-person-link':'');label.textContent='@'+row.handle;
+   if(route){
+    label.href=route;
+    label.onclick=event=>{
+     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();
+     $('account-settings')?.close();
+     location.hash=route;
+    };
+   }
    const choice=document.createElement('div');choice.className='settings-choice';
    const stop=document.createElement('button');
    stop.type='button';stop.textContent='팔로우 끊기';

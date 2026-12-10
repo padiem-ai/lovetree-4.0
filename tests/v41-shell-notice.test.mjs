@@ -94,13 +94,13 @@ test('중복·로그인 필요 안내도 같은 규칙으로 지켜진다', () =
 // 셸 연결 글자는 #245 전례의 문자열 고정으로는 사고를 막지 못했다(#477 같은 사례).
 
 // 2026-11-15 보고(게스트 책·자동 공개 안내) — 판정·문구·단추·셸 배선.
-test('자동 공개 판정: 순간 3개에 처음 도달한 트리만 새로 공개다', () => {
-  assert.deepEqual(newlyReachedTrees({ t1: 2, t2: 3 }, { t1: 3, t2: 4 }), [{ treeId: 't1', momentCount: 3 }], '3 미만 → 3 이상 전이만 대상');
-  assert.deepEqual(newlyReachedTrees({ t1: 3 }, { t1: 5 }), [], '이미 3개 이상이었던 트리는 새로 공개가 아니다');
-  assert.deepEqual(newlyReachedTrees(null, { t1: 3 }), [{ treeId: 't1', momentCount: 3 }], '기기 첫 관측(before 없음)은 prev=0 — 3개 이상이면 대상');
-  assert.deepEqual(newlyReachedTrees({}, { t1: 2 }), [], '3개 미만은 대상이 아니다');
-  assert.deepEqual(newlyReachedTrees({}, { t1: 3, t2: 4 }).map((row) => row.treeId), ['t1', 't2'], '여러 트리는 전부 돌려준다 — 셸이 하나씩 안내한다');
-  assert.equal(DISCOVER_MIN_MOMENTS, 3, '둘러보기 소개 기준(#538 SQL moment_count>=3)과 같다');
+test('자동 공개 판정: 순간 최소 수에 처음 도달한 트리만 새로 공개다', () => {
+  assert.deepEqual(newlyReachedTrees({ t1: 1, t2: 2 }, { t1: 2, t2: 3 }), [{ treeId: 't1', momentCount: 2 }], '기준 미만 → 기준 이상 전이만 대상');
+  assert.deepEqual(newlyReachedTrees({ t1: 2 }, { t1: 3 }), [], '이미 최소 수 이상이었던 트리는 새로 공개가 아니다');
+  assert.deepEqual(newlyReachedTrees(null, { t1: 2 }), [{ treeId: 't1', momentCount: 2 }], '기기 첫 관측(before 없음)은 prev=0 — 기준 이상이면 대상');
+  assert.deepEqual(newlyReachedTrees({}, { t1: 1 }), [], '기준 미만은 대상이 아니다');
+  assert.deepEqual(newlyReachedTrees({}, { t1: 2, t2: 3 }).map((row) => row.treeId), ['t1', 't2'], '여러 트리는 전부 돌려준다 — 셸이 하나씩 안내한다');
+  assert.equal(DISCOVER_MIN_MOMENTS, 2, '둘러보기 소개 기준(#538 SQL moment_count>=최소 순간 수)과 같다');
 });
 
 
@@ -598,4 +598,11 @@ test('#1940 되돌리기 띠 요소가 없는 환경에서는 예전처럼 떠 �
   assert.equal(h.notifier.notify('지웠어요.', { hold: true, action: { label: '되돌리기', placement: 'strip', run() {} } }), true);
   assert.equal(h.els.toast.hidden, false);
   assert.equal(h.els.toast.textContent, '지웠어요.');
+});
+
+test('#2372 내 소식 소개 줄 기준 — 1→2에서 새로 닿고 이미 2개 이상이면 아니다', () => {
+  assert.deepEqual(newlyReachedTrees({ t1: 0 }, { t1: 0 }), []);
+  assert.deepEqual(newlyReachedTrees({ t1: 1 }, { t1: 2 }), [{ treeId: 't1', momentCount: 2 }]);
+  assert.deepEqual(newlyReachedTrees({ t1: 2 }, { t1: 3 }), [], '이미 기준 이상이면 새로 공개가 아니다');
+  assert.deepEqual(newlyReachedTrees({}, { t1: 1 }), [], '기준 미만은 대상이 아니다');
 });

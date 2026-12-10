@@ -162,10 +162,28 @@ test('#2368 같은 노래 줄: 있으면 보이고 없으면 숨겨진다', {
         assert.equal(info.hidden, false, width + 'px ' + theme + ': 같은 노래 줄이 보여야 한다 ' + JSON.stringify(info));
         assert.equal(info.cards.length, 2, width + 'px ' + theme + ': 같은 노래 카드가 두 장이다');
         for (const c of info.cards) assert.ok(c.right <= width + 1, width + 'px ' + theme + ': 카드 오른쪽 끝이 화면 안이다');
-        await frame.locator('#mediaSameSongSectionHome .media-pick-card').first().click();
-        await page.waitForTimeout(2500);
-        const hash = await page.evaluate(() => location.hash);
-        assert.ok(hash.includes('same-moment-1'), width + 'px ' + theme + ': 누르면 그 순간이 열린다 ' + hash);
+        // #2504: 카드의 '{아이디} 님의 무대'는 그 사람의 사람 페이지(#u/아이디)로 가는 별도 링크이고(단추 안이 아니다), 누름 영역은 44px 이상이다.
+        const owners = await frame.locator('#mediaSameSongSectionHome .media-pick-owner').evaluateAll(links => links.map(a => {
+          const box = a.getBoundingClientRect();
+          return {text: a.textContent.trim(), href: a.getAttribute('href'), width: Math.round(box.width), height: Math.round(box.height), insideButton: !!a.closest('button'), right: Math.round(box.right)};
+        }));
+        assert.deepEqual(owners.map(o => [o.text, o.href]), [['fan_a 님의 무대', '/v41/#u/fan_a'], ['fan_b 님의 무대', '/v41/#u/fan_b']], width + 'px ' + theme + ': 이름 링크');
+        for (const o of owners) {
+          assert.ok(o.width >= 44 && o.height >= 44, width + 'px ' + theme + ': 이름 누름 영역 44px 이상 ' + o.width + 'x' + o.height);
+          assert.equal(o.insideButton, false, width + 'px ' + theme + ': 링크는 단추 안에 있지 않다');
+          assert.ok(o.right <= width + 1, width + 'px ' + theme + ': 이름 링크가 화면 안이다');
+        }
+        if (theme === 'garden') {
+          // 이름을 누르면 사람 페이지로 간다(카드의 나머지는 아래 다른 줄에서 그 순간으로 간다).
+          await frame.locator('#mediaSameSongSectionHome .media-pick-owner').first().click();
+          await page.waitForTimeout(2500);
+          assert.equal(await page.evaluate(() => location.hash), '#u/fan_a', width + 'px ' + theme + ': 이름을 누르면 사람 페이지');
+        } else {
+          await frame.locator('#mediaSameSongSectionHome .media-pick-open').first().click();
+          await page.waitForTimeout(2500);
+          const hash = await page.evaluate(() => location.hash);
+          assert.ok(hash.includes('same-moment-1'), width + 'px ' + theme + ': 카드를 누르면 그 순간이 열린다 ' + hash);
+        }
         assert.deepEqual(errors.filter(e2 => !/localStorage/.test(e2)), []);
       } finally { await ctx.close(); }
     }

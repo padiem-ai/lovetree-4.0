@@ -140,7 +140,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    return rows.map(row=>({...shareRow(row),saveCount:Number(row.save_count||0)}));
   },
   // #627 3단계 '다른 팬 보기': 태그 검색이 훑을 공개 공유 행(active·비공개 아님·숨김 없음·차단 없음·요청자 아님).
-  // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
+  // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
   async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
@@ -689,7 +689,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[productId+'\0'+dayStart]);
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[productId+'|'+dayStart]);
     const counted=await client.query(
      `SELECT count(*)::int AS n FROM lovetree_community_moderation_audit
        WHERE product_id=$1 AND actor_subject_id=$2 AND changed_at>=$3::timestamptz AND changed_at<$4::timestamptz

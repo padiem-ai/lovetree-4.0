@@ -772,8 +772,16 @@ if(Array.isArray(state.list)){draw();return;}
   const mine=!!ownHandle&&item.owner?.handle===ownHandle;
   const sameName=dupTitles.has(titleText)&&!!item.owner?.handle&&!mine;
   const aiMeaning='AI 테스터가 써 보는 트리예요';
-  const article=el('button','community-card');article.type='button';article.dataset.shareId=item.shareId;
-  article.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?' 내 트리.':''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
+  // #2504: 같은 이름 카드의 @아이디는 사람 페이지로 가는 별도 링크다. 카드 전체가 단추라 링크를 그 안에 넣을 수 없어서
+  // 이 카드만 틀(div) + 카드 전체를 덮는 단추(community-card-open) + 그 위에 얹은 링크로 나눈다. 다른 카드는 그대로 단추 하나다.
+  const handleLink=sameName?personHash(item.owner.handle):'';
+  const split=!!handleLink;
+  const article=el(split?'div':'button','community-card'+(split?' community-card-split':''));
+  if(!split)article.type='button';
+  article.dataset.shareId=item.shareId;
+  const opener=split?el('button','community-card-open'):article;
+  if(split){opener.type='button';article.append(opener);}
+  opener.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?' 내 트리.':''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
   const view=discoverViews.view(),isTree=view==='tree';
   // #2318 보충: 지점(지도 점)이 둘이 미만이면 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다 — 순환에서 빼는 것과 같은 규칙.
   const mapPoints=item.preview?.points;
@@ -798,7 +806,13 @@ if(Array.isArray(state.list)){draw();return;}
   const owner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(owner)article.append(el('small','community-card-owner','AI 명예회원 '+owner));
   // #2130: 같은 이름 카드가 여럿이면 공개 아이디를 더해 구분한다(카드 수·영상 크기는 그대로).
-  if(sameName)article.append(el('small','community-card-owner community-card-handle','@'+item.owner.handle));
+  if(sameName){
+   if(split){
+    const link=el('a','community-card-owner community-card-handle community-card-handle-link','@'+item.owner.handle);
+    link.href=handleLink;
+    article.append(link);
+   }else article.append(el('small','community-card-owner community-card-handle','@'+item.owner.handle));
+  }
   article.append(el('p','community-card-moment',momentText));
   // #2270: 카드 아래 한 줄 '이 트리의 이야기' — 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 한 줄로 보인다.
   const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.join(' → '):'');
@@ -808,7 +822,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(item.aiTester===true){
    const hint=el('span','community-card-ai-hint',aiMeaning);
    hint.id='community-ai-hint-'+item.shareId;hint.hidden=true;
-   article.setAttribute('aria-describedby',hint.id);
+   opener.setAttribute('aria-describedby',hint.id);
    article.addEventListener('focusin',()=>{hint.hidden=false;});
    article.addEventListener('focusout',()=>{hint.hidden=true;});
    article.append(hint);
@@ -820,7 +834,7 @@ if(Array.isArray(state.list)){draw();return;}
   const expectedVisit=visitEntryRoute(item.shareId,{view});
   const visitUrl=item.visitUrl===expectedVisit?expectedVisit:'';
   // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
-  article.onclick=()=>{
+  opener.onclick=()=>{
    if(onVisitTree)onVisitTree(item,visitUrl);
    else openPreview(item);
   };
