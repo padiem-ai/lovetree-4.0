@@ -796,6 +796,10 @@ async function scenarioStall(browser, base, [width, height, theme]) {
     await wait(2000);
     assert.equal(await playIndex(frame), 4, label + 'm4는 10초 뒤 m7로');
     assert.ok((await note()).includes(TEXT), label + 'm4 안내');
+    await frame.locator('#treePlayToggle').click(); // 시작한 영상을 사용자가 멈추면 10초가 지나도 넘기지 않는다
+    assert.equal(await frame.evaluate(() => window.__yt.last().state), 2, label + '멈춤');
+    await wait(30000);
+    assert.equal(await playIndex(frame), 4, label + '멈춘 영상은 넘어가지 않는다');
     await frame.locator('#treePlayNext').click();
     await wait(11000);
     assert.equal(await frame.evaluate(() => document.getElementById('treePlayNow').textContent), '길의 끝이에요. 처음부터 다시 볼 수 있어요.', label + '마지막 영상이 시작되지 않으면 길 끝');
