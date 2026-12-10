@@ -33,8 +33,32 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     await ctxAdm.route('**://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ number: 736, title: '시험 이슈', state: 'open' }) }));
     const pageAdm = await ctxAdm.newPage();
     await pageAdm.goto(`${base}/admin.html`, { waitUntil: 'load' });
-    await pageAdm.waitForFunction(() => document.querySelectorAll('.lt-stats .lt-stat').length === 11 && document.querySelectorAll('.lt-ov-cards .lt-ov-card').length === 3, null, { timeout: 20000 });
-    await pageAdm.waitForTimeout(400);
+    // 카드 수·줄이 흔들리는 동안 재면 개수가 어긋난다. 모양이 연속으로 같아질 때를 기다린다(#2410).
+    // #2407 사용량 칸(.lt-usage-static)은 전체 숫자 카드에서 빼고 따로 센다.
+    const adminSignature = () => pageAdm.evaluate(() => ({
+      stat: document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)').length,
+      usage: document.querySelectorAll('.lt-stats .lt-stat.lt-usage-static').length,
+      todo: document.querySelectorAll('.lt-ov-cards .lt-ov-card').length,
+      statTops: [...new Set([...document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)')].map((el) => Math.round(el.getBoundingClientRect().top)))],
+      todoTops: [...new Set([...document.querySelectorAll('.lt-ov-cards .lt-ov-card')].map((el) => Math.round(el.getBoundingClientRect().top)))],
+      ready: document.readyState
+    }));
+    const settleAdmin = async (label, timeoutMs = 20000) => {
+      const deadline = Date.now() + timeoutMs;
+      let prev = null, stable = 0, last = null;
+      while (Date.now() < deadline) {
+        last = await adminSignature().catch(() => null);
+        const key = JSON.stringify(last);
+        if (last && last.stat === 4 && last.usage === 7 && last.todo === 3) {
+          stable = key === prev ? stable + 1 : 0;
+          if (stable >= 2) return last;
+        } else stable = 0;
+        prev = key;
+        await pageAdm.waitForTimeout(200);
+      }
+      assert.fail(`${label} 안정되지 않았다 ${JSON.stringify(last)}`);
+    };
+    await settleAdmin('운영센터 한눈에 카드');
     const adminCards = await pageAdm.evaluate(() => {
       // #2407: 사용량 칸(읽기 전용 .lt-usage-static)은 전체 숫자 카드 수·누름 단정에서 뺀다.
       const stat = [...document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)')];
@@ -76,17 +100,15 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     // 1920에서도 두 묶음이 각각 한 줄이다(#743 대표 요청).
     if (width >= 1440) {
       await pageAdm.setViewportSize({ width: 1920, height: 1080 });
-      await pageAdm.waitForTimeout(400);
+      const wideSig = await settleAdmin('1920 운영센터 한눈에 카드');
       const wide = await pageAdm.evaluate(() => ({
-        statTops: [...new Set([...document.querySelectorAll('.lt-stats .lt-stat:not(.lt-usage-static)')].map((el) => Math.round(el.getBoundingClientRect().top)))],
-        todoTops: [...new Set([...document.querySelectorAll('.lt-ov-cards .lt-ov-card')].map((el) => Math.round(el.getBoundingClientRect().top)))],
         overflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)
       }));
-      assert.equal(wide.statTops.length, 1, `1920 전체 숫자 한 줄(실측 ${JSON.stringify(wide.statTops)})`);
-      assert.equal(wide.todoTops.length, 1, `1920 처리할 일 한 줄(실측 ${JSON.stringify(wide.todoTops)})`);
+      assert.equal(wideSig.statTops.length, 1, `1920 전체 숫자 한 줄(실측 ${JSON.stringify(wideSig.statTops)})`);
+      assert.equal(wideSig.todoTops.length, 1, `1920 처리할 일 한 줄(실측 ${JSON.stringify(wideSig.todoTops)})`);
       assert.equal(wide.overflow, 0, `1920 가로 넘침 0(실제 ${wide.overflow}px)`);
       await pageAdm.setViewportSize({ width, height });
-      await pageAdm.waitForTimeout(300);
+      await settleAdmin('돌려놓은 운영센터 한눈에 카드', 10000);
     }
 
     // 탭이 없는 카드(전체 숫자)는 내역이 펼쳐지고, 다시 누르면 접힌다. Enter로도 열린다.

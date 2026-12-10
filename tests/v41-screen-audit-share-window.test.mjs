@@ -281,27 +281,30 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
         const shelfContrast=await contrast(entry,'서재 공유');
         let geometry;
+        let geometryPrev='',geometryStable=0;
         for(let attempt=0;attempt<20;attempt++){
           geometry=await entry.evaluate(e=>{const a=e.getBoundingClientRect(),card=e.closest('.book-card'),cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-card-meta'),intersects=b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {coverOverlap:!!cover&&intersects(cover.getBoundingClientRect()),metaOverlap:!!meta&&intersects(meta.getBoundingClientRect()),height:a.height,width:a.width};}).catch(()=>null);
-          if(geometry?.width>=44&&geometry?.height>=44)break;
+          const geometryKey=JSON.stringify(geometry);
+          if(geometry?.width>=44&&geometry?.height>=44){geometryStable=geometryKey===geometryPrev?geometryStable+1:0;if(geometryStable>=2)break;}else geometryStable=0;
+          geometryPrev=geometryKey;
           await page.waitForTimeout(100);
         }
         assert.ok(geometry?.width>=44&&geometry?.height>=44,'현재 책 공유 단추의 실제 누름 영역 '+JSON.stringify(geometry));
         // #2410: 겹침 단정이 실패할 때만 두 요소의 사각형과 글꼴 상태를 출력한다 — 통과할 때는 아무것도 내지 않는다.
         if(geometry.coverOverlap!==false||geometry.metaOverlap!==false){
-          const overlapDiag=await page.evaluate(()=>{
+          const overlapDiag=await entry.evaluate((entryEl)=>{
+            const doc=entryEl.ownerDocument;
             const rectOf=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
             const nameOf=e=>e?(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\s+/).join('.'):''):null;
-            const entry=document.querySelector('.book-card .book-share-direct');
-            const card=entry?.closest('.book-card');
+            const card=entryEl.closest('.book-card');
             const cover=card?.querySelector('.book-cover');
             const meta=card?.querySelector('.book-card-meta');
             let fontsStatus=null;
-            try{fontsStatus=entry?.ownerDocument?.fonts?.status||document.fonts?.status||null;}catch{fontsStatus=null;}
+            try{fontsStatus=doc.fonts?.status||null;}catch{fontsStatus=null;}
             return {
-              viewport:{width:innerWidth,height:innerHeight},
+              viewport:{width:doc.defaultView.innerWidth,height:doc.defaultView.innerHeight},
               fontsStatus,
-              entry:nameOf(entry),entryRect:rectOf(entry),
+              entry:nameOf(entryEl),entryRect:rectOf(entryEl),
               cover:nameOf(cover),coverRect:rectOf(cover),
               meta:nameOf(meta),metaRect:rectOf(meta)
             };
