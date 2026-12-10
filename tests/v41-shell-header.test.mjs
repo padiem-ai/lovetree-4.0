@@ -163,7 +163,7 @@ test('renderAccount: 이메일이 있으면 계정 메뉴에 전체 이메일을
   });
   try {
     await h.header.loadAccountEmail();
-    assert.equal(h.els['account-email'].textContent, 'kimb…', '이메일은 앞부분만 짧게 표시');
+    assert.equal(h.els['account-email'].textContent, email, '이메일은 자르지 않고 전체를 표시(#2542)');
     assert.equal(h.els['account-email'].title, email, '전체 주소는 제목에 있다');
     assert.equal(h.els['account-email'].getAttribute('aria-label'), email, '화면 읽기에는 전체 주소');
     assert.ok(!h.els['account-email'].textContent.includes('•'), '마스킹 문자가 없다');
@@ -196,7 +196,7 @@ test('updateAccountControls: 로그인 직후 계정 API를 불러 동그라미�
     h.header.updateAccountControls();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(calls, 1, '메뉴를 열기 전에 한 번 부른다');
-    assert.equal(h.els['account-email'].textContent, 'fay…', '메뉴를 열지 않아도 짧은 이메일이 먼저 놓인다');
+    assert.equal(h.els['account-email'].textContent, 'fay@example.test', '메뉴를 열지 않아도 전체 이메일이 먼저 놓인다(#2542)');
     assert.equal(h.els['account-email'].title, email, '전체 주소는 제목에 있다');
     assert.equal(h.els['account-avatar'].textContent, 'F');
     h.header.openAccountMenu();
@@ -257,7 +257,7 @@ test('loadAccountEmail: 계정 API가 이메일을 주면 갱신하고, 아니�
   try {
     await loaded.header.loadAccountEmail();
     assert.equal(loaded.header.currentAccountEmail(), email);
-    assert.equal(loaded.els['account-email'].textContent, 'kate…');
+    assert.equal(loaded.els['account-email'].textContent, 'kate@example.test');
     assert.equal(loaded.els['account-email'].title, email);
   } finally {
     loaded.restore();

@@ -67,7 +67,7 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
     // #2542 보충: 휴대폰 이동판에서는 계정 줄(내 계정·내 글 반응·내 의견·일지)과 로그인을 뺀다 — 계정 동그라미가 맡는다. 맨 아래는 약관 줄이다.
     assert.deepEqual(
       menu.items,
-      ['첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '새 소식', '공지', '도움말', '의견 보내기', '개인정보 처리방침', '이용약관'],
+      ['첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '러브트리 새 소식', '공지', '도움말', '의견 보내기', '개인정보 처리방침', '이용약관'],
       '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리, #2542 보충으로 계정 줄은 계정 메뉴로)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
@@ -557,11 +557,13 @@ test('#2542 휴대폰 머리줄 순서·로그인 단추·내 글 반응 점(390
           return {
             more: r('mobile-more')?.left, brand: brandEl?.getBoundingClientRect().left, themeB: r('theme-toggle')?.left, avatar: r('account-avatar')?.left,
             avatarDot: document.getElementById('account-avatar')?.classList.contains('has-dot'),
+            gapToAvatar: (r('account-avatar')?.left ?? 0) - (r('theme-toggle')?.right ?? 0),
             sizes: { more: box('mobile-more'), theme: box('theme-toggle'), avatar: box('account-avatar') }
           };
         });
         assert.ok(ord.more < ord.brand && ord.brand < ord.themeB && ord.themeB < ord.avatar, theme + ' 회원 머리줄 순서 ☰ < 브랜드 < ☀ < C(#2542 보충)');
         assert.equal(ord.avatarDot, false, theme + ' 새 소식만 있을 때는 동그라미에 점이 없다(점은 ☰에)');
+        assert.ok(ord.gapToAvatar >= 0 && ord.gapToAvatar <= 16, theme + ' ☀와 C가 오른쪽에 붙어 있다(간격 ' + Math.round(ord.gapToAvatar) + 'px)');
         for (const [name, s] of Object.entries(ord.sizes)) assert.ok(s && s.w >= 44 && s.h >= 44, theme + ' ' + name + ' 누름 영역 44px 이상');
       } finally { await m.ctx.close(); }
 
@@ -576,12 +578,14 @@ test('#2542 휴대폰 머리줄 순서·로그인 단추·내 글 반응 점(390
           return {
             more: r('mobile-more')?.left, brand: brandEl?.getBoundingClientRect().left, themeB: r('theme-toggle')?.left, loginX: login?.left,
             loginBox: login ? { w: login.width, h: login.height } : null,
+            gapToLogin: (login?.left ?? 0) - (r('theme-toggle')?.right ?? 0),
             avatarVisible: !!document.getElementById('account-avatar')?.getClientRects().length
           };
         });
         assert.ok(ord.more < ord.brand && ord.brand < ord.themeB && ord.themeB < ord.loginX, theme + ' 손님 머리줄 순서 ☰ < 브랜드 < ☀ < 로그인(#2542 보충)');
         assert.equal(ord.avatarVisible, false, theme + ' 손님에게 계정 동그라미가 없다');
         assert.ok(ord.loginBox && ord.loginBox.w >= 44 && ord.loginBox.h >= 44, theme + ' 로그인 단추 44px 이상');
+        assert.ok(ord.gapToLogin >= 0 && ord.gapToLogin <= 16, theme + ' ☀와 로그인이 오른쪽에 붙어 있다(간격 ' + Math.round(ord.gapToLogin) + 'px)');
       } finally { await g.ctx.close(); }
     }
   } finally {
@@ -602,7 +606,7 @@ test('#2542 휴대폰 ☰ 이동판: 로그인·로그아웃 각각(390 × 밤·
       const panel = document.getElementById('header-overflow');
       const items = [...panel.querySelectorAll('[role="menuitem"]')].filter((el) => el.getClientRects().length);
       const byText = (label) => items.find((el) => el.textContent.trim().startsWith(label));
-      const news = byText('새 소식');
+      const news = byText('러브트리 새 소식');
       return {
         texts: items.map((el) => el.textContent.trim()),
         groupNames: [...panel.querySelectorAll('.lt-fold-group')].filter((el) => el.getClientRects().length).map((el) => el.getAttribute('aria-label')),

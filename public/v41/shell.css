@@ -1515,6 +1515,11 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447·#1488 7번: 좁은 화면의 공개 감상 머리줄은 로고 바로 뒤에 둘러보기를 보인다. 보기 탭은 내 트리 390과 같이 머리줄에 두지 않고
    ☰ 메뉴에서 고른다(지금 화면 표시는 메뉴에 있다). 둘러보기 글자는 다른 폭과 같은 크기(12px 이상)다. */
 @media(max-width:780px){
+ /* #2542 후속: ☰가 들어간 자리에 둘러보기 단추까지 들어가게 방문 머리줄에서는 브랜드 버전 표기와 테마 단추를 접는다. */
+ html[data-lt-visit-shelf-entry] .app-header .brand small,
+ body.lt-header-visitor .app-header .brand small{display:none}
+ html[data-lt-visit-shelf-entry] .app-header #theme-toggle,
+ body.lt-header-visitor .app-header #theme-toggle{display:none}
  html[data-lt-visit-shelf-entry] .app-header .main-nav,
  body.lt-header-visitor .app-header .main-nav{display:flex;flex:1 1 0;min-width:0;overflow:hidden}
  html[data-lt-visit-shelf-entry] .app-header .main-nav>#community-menu,
@@ -1531,7 +1536,15 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
  html body .app-header .header-actions>#write-menu{display:none}
  html .app-header{display:flex;align-items:center;gap:8px}
  html .app-header #theme-toggle{margin-left:auto}
- html .app-header .header-actions>.account-slot{flex:0 0 80px;width:80px;justify-content:flex-end}
+ /* 오른쪽 묶음(테마·계정)을 붙인다: 계정 칸 예약 폭은 로그인 단추(76px, 520px 이하는 56px)·동그라미(44px) 실제 폭과 맞춘다. 상태가 바뀌어도 칸이 움직이지 않게 확인 중 회원 표지도 44px로 잡는다. */
+ html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+}
+@media(max-width:520px){
+ html .app-header .header-actions>.account-slot{flex-basis:56px;width:56px}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot,
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}

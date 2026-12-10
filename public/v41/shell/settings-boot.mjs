@@ -84,11 +84,13 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  function paintAccountDots(){
   const avatar=$('account-avatar');
   if(avatar){
-   // #2542 보충: 내 글 반응(내 소식·새 답글) 점은 계정 동그라미(C)에만 붙고, 러브트리 새 소식 점은 ☰에 붙는다.
-   avatar.classList.toggle('has-dot',!!(dotState.replies||dotState.news));
+   // #2542 보충: 휴대폰에서는 내 글 반응 점만 동그라미(C)에, 러브트리 새 소식 점은 ☰에 붙는다. 넓은 화면은 기존대로 새 소식 점도 동그라미에 붙는다.
+   const phoneLayout=matchMedia('(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)').matches;
+   avatar.classList.toggle('has-dot',!!(dotState.replies||dotState.news||(dotState.updates&&!phoneLayout)));
    const names=[];
    if(dotState.replies)names.push('새 답글');
    if(dotState.news)names.push('내 글 반응');
+   if(dotState.updates&&!phoneLayout)names.push('새 소식');
    const tip=names.length===2?`${names[0]}과 ${names[1]}이 있어요`:names.length===1?`${names[0]}이 있어요`:'';
    accountTip=tip;
    avatar.title=tip||'내 계정';

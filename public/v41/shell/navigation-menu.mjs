@@ -109,12 +109,14 @@ export function createNavigationMenu(ctx){
       item.setAttribute('aria-label',label+' (로그인 필요)');
      }
     }
-    // #2542 보충: '+ 순간 추가'는 이동 메뉴와 분리한 단추 한 줄이다. 로그아웃이면 로그인 안내를 연다.
-    section=group('','lt-fold-add');
-    add('＋ 순간 추가',()=>{
-     if(!owned){ctx.loginPrompt.requireLogin();return;}
-     $('write-menu').click();
-    });
+    // #2542 보충: '+ 순간 추가'는 이동 메뉴와 분리한 단추 한 줄이다. 로그아웃이면 로그인 안내를 연다. 공개 감상(share)에서는 쓰기 입구를 두지 않는다.
+    if(ctx.source!=='share'){
+     section=group('','lt-fold-add');
+     add('＋ 순간 추가',()=>{
+      if(!owned){ctx.loginPrompt.requireLogin();return;}
+      $('write-menu').click();
+     });
+    }
    }else{
    const shelfTab=viewTab('track32-bookshelf.html');
    if(shelfTab && !shelfTab.hidden && !inHeader(shelfTab))add('서재',()=>shelfTab.click(),!explore&&ctx.current==='track32-bookshelf.html',true);
@@ -143,7 +145,7 @@ export function createNavigationMenu(ctx){
     }
     section=group(phone?'':'알림·도움','lt-fold-news');
     if(phone||!owned){
-     const updatesEntry=add('새 소식',()=>$('updates-link').click());
+     const updatesEntry=add('러브트리 새 소식',()=>$('updates-link').click());
      const unread=$('account-updates').classList.contains('has-dot');
      updatesEntry.classList.add('lt-updates-entry');
      updatesEntry.classList.toggle('has-dot',unread);
