@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createScreens } from '../public/v41/shell/screens.mjs';
 import { sameScreenUrl } from '../public/v41/shell/navigation.mjs';
 import { observeNavigation, isCurrentViewMessage } from '../public/v41/shell/view-ready.mjs';
+import { metricForScreenFile, recordView, flushUsageViews } from '../public/v41/shell/usage-views.mjs';
 
 test('show()는 화면 파일 이름을 받아 그 화면의 iframe 경로로 넘긴다', () => {
   const replaced = [];
@@ -340,5 +341,73 @@ test('공유 방문의 첫 진입은 주소가 .html 없이 되돌려져도 불�
     globalThis.document = saved.document;
     if (saved.location === undefined) delete globalThis.location;
     else globalThis.location = saved.location;
+  }
+});
+
+// #2407 2단계: 화면 파일 이름이 세는 이름으로 바뀌고, 열기는 묶어서 보내며 1초 안 중복은 무시한다.
+test('#2407 화면 열기 세기: 파일 이름 매핑과 묶음 보내기, 1초 중복 무시', async () => {
+  assert.equal(metricForScreenFile('track61-tree.html'), 'view_tree');
+  assert.equal(metricForScreenFile('track58-pinboard.html'), 'view_board');
+  assert.equal(metricForScreenFile('track59-sketchbook.html'), 'view_book');
+  assert.equal(metricForScreenFile('track56-network.html'), 'view_map');
+  assert.equal(metricForScreenFile('track60-graph.html'), 'view_map');
+  assert.equal(metricForScreenFile('track32-bookshelf.html'), 'view_shelf');
+  assert.equal(metricForScreenFile('src064-orbit.html'), null);
+
+  const sent = [];
+  const savedFetch = globalThis.fetch;
+  const savedDocument = globalThis.document;
+  globalThis.document = { body: { dataset: { member: 'in' } } };
+  globalThis.fetch = async (url, init) => { sent.push({ url, init }); return { ok: true, status: 200 }; };
+  try {
+    const t0 = 1_000_000;
+    assert.equal(recordView('view_tree', t0), true);
+    assert.equal(recordView('view_tree', t0 + 500), false, '1초 안 같은 화면 중복은 무시한다');
+    assert.equal(recordView('view_tree', t0 + 1500), true, '1초가 지나면 다시 센다');
+    assert.equal(recordView('view_explore', t0 + 1600), true);
+    assert.equal(recordView('bogus', t0 + 1700), false);
+    assert.equal(await flushUsageViews(), 3);
+    assert.equal(sent.length, 1, '묶어서 한 번에 보낸다');
+    assert.equal(sent[0].url, '/api/usage/views');
+    assert.deepEqual(JSON.parse(sent[0].init.body), { views: { view_tree: 2, view_explore: 1 } });
+    // 보내기 실패는 던지지 않는다(화면 흐름에 영향 없음).
+    globalThis.fetch = async () => { throw new Error('연결 실패'); };
+    recordView('view_book', t0 + 10000);
+    assert.equal(await flushUsageViews(), 1);
+  } finally {
+    globalThis.fetch = savedFetch;
+    await flushUsageViews();
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
+  }
+});
+
+test('#2407 화면 열기 세기: 로그인하지 않았으면 보내지 않고 로그인하면 보낸다', async () => {
+  const sent = [];
+  const savedFetch = globalThis.fetch;
+  const savedDocument = globalThis.document;
+  const body = { dataset: { member: 'out' } };
+  globalThis.document = { body };
+  globalThis.fetch = async (url, init) => { sent.push({ url, init }); return { ok: true, status: 200 }; };
+  try {
+    const t0 = 2_000_000;
+    assert.equal(recordView('view_tree', t0), false, '로그아웃 방문자의 열기는 세지 않는다');
+    assert.equal(await flushUsageViews(), 0);
+    assert.equal(sent.length, 0, '로그아웃이면 요청을 보내지 않는다');
+    body.dataset.member = 'in';
+    assert.equal(recordView('view_tree', t0 + 5000), true, '로그인하면 센다');
+    assert.equal(await flushUsageViews(), 1);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, '/api/usage/views');
+    assert.deepEqual(JSON.parse(sent[0].init.body), { views: { view_tree: 1 } });
+    assert.equal(recordView('view_board', t0 + 10000), true);
+    body.dataset.member = 'out';
+    assert.equal(await flushUsageViews(), 0, '보내기 전에 로그아웃이면 보내지 않는다');
+    assert.equal(sent.length, 1);
+  } finally {
+    globalThis.fetch = savedFetch;
+    await flushUsageViews();
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
   }
 });

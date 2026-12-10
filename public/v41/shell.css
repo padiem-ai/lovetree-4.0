@@ -1041,6 +1041,13 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-card-info-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* #2130: 같은 이름 카드의 공개 아이디 줄 — 큰 화면 14px, 종이 위 흐린 글자(4.5:1 이상). */
 #community-panel .community-card-owner.community-card-handle{color:var(--lt-card-info-muted);font-size:14px}
+/* #2504: 같은 이름 카드의 @아이디 링크 — 카드 전체를 덮는 단추(.community-card-open) 위에 얹고 누름 영역은 44px 이상. */
+#community-panel .community-card-split{position:relative;text-align:left}
+#community-panel .community-card-open{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:none;cursor:pointer}
+#community-panel .community-card-open:focus-visible{outline:3px solid var(--lt-gold);outline-offset:3px}
+#community-panel .community-card-split:focus-within :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+#community-panel .community-card .community-card-owner.community-card-handle-link{position:relative;z-index:2;display:flex;align-items:center;align-self:flex-start;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 28px);padding:0 4px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+#community-panel .community-card .community-card-owner.community-card-handle-link:hover{color:var(--lt-role-hover-ink)}
 /* #2130: '내 트리' 표지 배지 — 금색 채움 위 어두운 글자(#1982 토큰). AI 표시보다 앞에 온다. */
 #community-panel .community-cover-badge.community-own{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-size:14px}
 /* #2130: '✦ AI'의 뜻 한 줄 — 카드에 초점이 오면 보인다. */

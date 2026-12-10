@@ -161,8 +161,23 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     }
     return n.level === 2 ? 0.42 : 0.76;
   }
+  // #2509: 이어진 길 보기에서 서로 다른 묶음을 잇는 선(부모·관련)인가. 그물 배치가 대표 선(bridgeKeep)을 정했을 때만 따진다.
+  // 날아가며 보기(#2290) 중에는 따지지 않는다 — 카메라가 원래 곡선을 따라 움직이므로 선도 원래대로 다 그린다.
+  function isBridgeLine(e) {
+    if (state.flight || state.view !== 'network' || !NETFIT?.bridgeKeep || (e.kind !== 'parent' && e.kind !== 'related')) return false;
+    const a = byId[e.a], b = byId[e.b];
+    return !!a && !!b && a.cluster !== b.cluster;
+  }
+  // #2509: 묶음 사이 선은 묶음 쌍마다 대표 선 하나만 늘 그린다. 나머지는 고른 순간의 길·묶음 보기·이어 보기에 든 선일 때만
+  // 그린다(거미줄처럼 묶음을 가로지르던 선을 줄인다). 그리지 않는 선은 누르기·이름표 피하기에서도 빠진다.
+  function edgeShown(e) {
+    if (!isBridgeLine(e) || NETFIT.bridgeKeep.has(e.a + '>' + e.b)) return true;
+    if (state.pathEdges.has(e.id)) return true;
+    if (state.play?.active) return edgeSelected(e);
+    return (state.mode === 'CLUSTER_PATH_OVERVIEW' || state.mode === 'MOMENT_FOCUS') && state.revealEdges.has(e.id);
+  }
   function bezierGeometry(a, b, e) {
-    return LT56Model.bezierGeometry(w2s(a.x, a.y), w2s(b.x, b.y), e.kind);
+    return LT56Model.bezierGeometry(w2s(a.x, a.y), w2s(b.x, b.y), isBridgeLine(e) ? 'bridge' : e.kind);
   }
   function pointBezier(g, t) {
     const u = 1 - t;
@@ -227,6 +242,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       )
         return;
     }
+    if (!edgeShown(e)) return;
     const A = w2s(a.x, a.y),
       B = w2s(b.x, b.y);
     if (!visible(A, 220) && !visible(B, 220)) return;
@@ -248,10 +264,13 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
                 : paint('edge'),
       rgb = hexRgb(baseColor);
     ctx.strokeStyle = `rgba(${rgb.join(',')},${al})`;
+    // #2509: 묶음 사이 대표 선은 묶음 안 선보다 가늘게(색·투명도는 같아 대비 기준은 그대로) — 묶음 안 이어짐이 먼저 읽힌다.
     ctx.lineWidth =
       (selected
         ? 1.9
-        : ['parent', 'related'].includes(e.kind)
+        : isBridgeLine(e)
+          ? 1.15
+          : ['parent', 'related'].includes(e.kind)
           ? 1.7
           : e.kind === 'primary'
             ? 1.0
@@ -871,7 +890,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       });
     }
   }
-  return {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,draw,thumbs,
+  return {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,edgeShown,draw,thumbs,
     syncBounds(bounds){({BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=bounds);},
     resetBitmap(){nodeOnBitmap=false;},
     labels:()=>LAST_LABELS,edgeSegments:()=>DRAWN_EDGE_SEGMENTS,thumbRects:()=>THUMB_RECTS

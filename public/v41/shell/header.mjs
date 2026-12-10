@@ -122,7 +122,7 @@ function renderHeaderLayout({publicReading,tree}) {
       const row=document.createElement('div');
       row.className='visitor-owner';
       const summary=document.createElement('span');
-      const {handle,treeCount,exploreUrl}=publicOwner;
+      const {handle,treeCount}=publicOwner;
       summary.className='visitor-owner-summary';
       // #1443: @아이디는 그 사람의 개인 페이지로 간다.
       const ownerLink=document.createElement('a');
@@ -145,7 +145,8 @@ function renderHeaderLayout({publicReading,tree}) {
       if(treeCount>1){
         const link=document.createElement('a');
         link.className='visitor-owner-link';
-        link.href=exploreUrl;
+        // #2504: '이 사람의 다른 트리'는 그 사람의 사람 페이지(#u/<아이디>)로 간다(둘러보기 주인 걸러보기가 아니다).
+        link.href=personHash(handle);
         link.textContent='이 사람의 다른 트리';
         row.append(link);
       }else if(treeCount===1){

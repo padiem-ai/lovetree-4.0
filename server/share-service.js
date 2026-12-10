@@ -132,7 +132,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
@@ -525,7 +525,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async setTreeVisibility(subjectId, treeId, visibility) {
       if (visibility !== 'public' && visibility !== 'private') throw new ApiError(400, 'visibility_invalid', '공개 상태 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
+      const previousVisibility = await treeVisibility(subjectId, treeId);
       if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId, visibility });
+      // #2407 2단계: 비공개에서 공개로 바뀐 것만 공개 전환으로 센다.
+      if (visibility === 'public' && previousVisibility !== 'public' && onVisibilityPublic) {
+        try { onVisibilityPublic(); } catch { /* 세기 실패는 무시한다 */ }
+      }
       await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
       if (visibility === 'public') void autoModeration?.reviewOwnerPublicTrees(subjectId, [treeId]);

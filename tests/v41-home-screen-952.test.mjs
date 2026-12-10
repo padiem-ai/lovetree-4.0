@@ -3785,6 +3785,19 @@ test('#2372 공개 질문 — 최소 수에 닿으면 묻고 고른 뒤에 닫�
       const buttons = card.locator('.lt-first-tree-publish-btn');
       await buttons.first().waitFor({ state: 'visible', timeout: 10000 });
       assert.ok((await card.textContent()).includes('이 트리를 공개할까요?'), '#2372 2개 도달 시 공개를 묻는다');
+      // 질문 글자와 두 단추는 한 줄에서 세로 가운데가 맞는다(첫 화면 .center p의 위 여백·줄 높이를 받지 않는다).
+      const align = await h.page.evaluate(() => {
+        const sr = document.querySelector('#view').contentDocument.querySelector('#orbit').shadowRoot;
+        const mid = el => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        const line = sr.querySelector('#lt-first-tree-guide .lt-first-tree-publish-line');
+        const btns = [...sr.querySelectorAll('#lt-first-tree-guide .lt-first-tree-publish-btn')];
+        const cs = getComputedStyle(line);
+        return { marginTop: cs.marginTop, fontSize: cs.fontSize, lineMid: mid(line), btnMids: btns.map(mid), lineTop: line.getBoundingClientRect().top, btnTops: btns.map(b => b.getBoundingClientRect().top) };
+      });
+      assert.equal(align.marginTop, '0px', '#2372 공개 질문 글자에 첫 화면 문단 위 여백이 붙지 않는다');
+      assert.equal(align.fontSize, '13px', '#2372 공개 질문 글자는 카드 글자 크기(13px)다');
+      assert.equal(new Set(align.btnTops.map(v => Math.round(v))).size, 1, '#2372 공개·나만 보기 단추가 한 줄에 있다');
+      for (const b of align.btnMids) assert.ok(Math.abs(align.lineMid - b) <= 1.5, `#2372 질문 글자와 단추의 세로 가운데 차이 ${(align.lineMid - b).toFixed(1)}px`);
       await buttons.first().click();
       await h.page.waitForFunction((text) => {
         const sr = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
