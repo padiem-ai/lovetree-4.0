@@ -160,6 +160,7 @@ export default {
   'tree.play.now': '{index} / {total} · {title}',
   'tree.play.itemUnavailable': '재생할 수 없어요',
   'tree.play.unavailable': '이 칸은 여기서 재생할 수 없어요',
+  'tree.play.stalled': '재생할 수 없는 영상이라 넘어가요',
   'tree.play.openOriginal': '원래 영상 보기',
   'tree.play.done': '길의 끝이에요. 처음부터 다시 볼 수 있어요.',
   'tree.play.apiFailed': '영상을 불러오지 못했어요. 다시 시도해 주세요.',

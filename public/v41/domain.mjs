@@ -180,8 +180,8 @@ export const MAX_TREES = 10_000;
 export const MAX_LINKS = 1_000;
 // #2237 단계 3(대표 결정 12-10): 사용자가 한 트리에 만들 수 있는 길은 20개까지. createPath와 화면이 막고 안내한다.
 export const MAX_PATHS = 20;
-// 저장 검증 상한은 그대로 넉넉하다(#1964 '사실상 없앤다'). 날짜순 담기가 길을 자동으로 만들어 20개를 넘는 옛 문서가 있을 수 있어, 그 문서가 격리되지 않게 한다.
-export const MAX_PATHS_STORED = 10_000;
+// 저장 검증 상한: 만들기 한도(20)보다 넉넉한 100(CTO 추천값 12-11, 대표 확인 전 — 이 상수 하나만 고치면 된다). 날짜순 담기가 길을 자동으로 만들어 20개를 넘는 옛 문서가 격리되지 않게 한다.
+export const MAX_PATHS_STORED = 100;
 export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.

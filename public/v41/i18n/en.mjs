@@ -159,6 +159,7 @@ export default {
   'tree.play.now': '{index} / {total} · {title}',
   'tree.play.itemUnavailable': 'Cannot play',
   'tree.play.unavailable': 'This one cannot be played here',
+  'tree.play.stalled': 'This video cannot be played, so we are moving on',
   'tree.play.openOriginal': 'Open original video',
   'tree.play.done': 'End of the path. You can watch it again from the start.',
   'tree.play.apiFailed': 'Could not load the video. Please try again.',

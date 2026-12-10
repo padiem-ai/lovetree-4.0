@@ -2,6 +2,8 @@
 // 길 자료 모양과 한도(한 트리에 길 20개, 대표 결정 12-10)는 domain.mjs(tree.paths, MAX_PATHS)가 한 곳에서 정한다. 여기는 화면이 쓰는 계산만 한다.
 // 끝 초가 없는 순간은 길 재생에서 이 시간만 보고 다음으로 넘어간다(대표 결정 12-10). '끝까지 보기'를 켜면 영상 끝까지 본다.
 export const NO_END_ADVANCE_SECONDS = 60;
+// 영상을 싣고 이 시간 안에 재생이 시작되지 않으면 '재생할 수 없는 영상'으로 보고 안내한 뒤 다음 순간으로 넘어간다(CTO 추천값 12-11, 대표 확인 전 — 이 상수 하나로 바꾼다).
+export const START_WAIT_SECONDS = 10;
 
 /** 뿌리에서 id까지 순간 id 목록(뿌리 먼저). nodes: id → { parent }. 없는 id면 빈 목록. */
 export function chainIds(id, nodes) {

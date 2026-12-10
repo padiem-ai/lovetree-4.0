@@ -8,8 +8,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { S2_PARENTS, S2_WHY, S2_VIDEOS, stage2Workspace, openStage2, contrastProbe } from './helpers/tree-2237.mjs';
-import { validateState, createPath, removePath, removeMoment, MAX_PATHS } from '../public/v41/domain.mjs';
-import { chainIds, livePathIds, pathRoom, limitSeconds, playItemOf, NO_END_ADVANCE_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
+import { validateState, createPath, removePath, removeMoment, MAX_PATHS, MAX_PATHS_STORED } from '../public/v41/domain.mjs';
+import { chainIds, livePathIds, pathRoom, limitSeconds, playItemOf, NO_END_ADVANCE_SECONDS, START_WAIT_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
 
 const REQUIRE = process.env.LT_2237_REQUIRE === '1';
 const QA_DIR = process.env.LT_2237_QA_DIR || '';
@@ -769,6 +769,40 @@ async function scenarioClock(browser, base, [width, height, theme]) {
   } finally { await context.close(); }
 }
 
+// 시나리오 3b — 시작되지 않는 영상(재생 상태가 오지 않는다)은 10초를 기다린 뒤 안내하고 다음 순간으로 넘어간다. 잘 시작된 영상은 10초가 지나도 그대로다(가짜 시계).
+async function scenarioStall(browser, base, [width, height, theme]) {
+  const { page, frame, context } = await openStage2(browser, base, { width, height, theme, save: true, clock: true });
+  const label = width + ' ' + theme + ' 시작 안 됨: ', TEXT = '재생할 수 없는 영상이라 넘어가요';
+  const note = () => frame.evaluate(() => { const n = document.getElementById('treePlayNotice'); return n.hidden ? '' : n.textContent; });
+  const wait = ms => page.clock.fastForward(ms);
+  try {
+    await frame.evaluate(videos => { window.__ytStall = videos; }, [S2_VIDEOS[0], S2_VIDEOS[3]]); // m1·m4·m8의 영상은 시작되지 않는다
+    await pinPath(frame, 'm8');
+    await frame.locator('#treePathPlay').click();
+    await frame.waitForFunction(() => window.__yt?.players.length === 1 && window.__yt.last().state === 3, null, { timeout: 8000 });
+    await wait(9000);
+    assert.deepEqual([await playIndex(frame), await note()], [0, ''], label + '9초에는 아직 첫 순간·안내 없음');
+    await wait(2000);
+    assert.equal(await playIndex(frame), 1, label + '10초가 지나면 다음 순간으로');
+    assert.ok((await note()).includes(TEXT), label + '안내 "' + TEXT + '" — ' + await note());
+    assert.equal(await frame.evaluate(() => document.querySelector('#treePlayList .ts-play-row').classList.contains('is-skipped')), true, label + '넘어간 칸(첫째 줄) 표시');
+    assert.equal(await frame.evaluate(() => window.__yt.last().state), 1, label + '다음 영상은 재생 중');
+    await wait(40000);
+    assert.equal(await playIndex(frame), 1, label + '잘 시작된 영상은 10초가 지나도 넘어가지 않는다');
+    await frame.locator('#treePlayNext').click();
+    assert.equal(await playIndex(frame), 3, label + '다음(m3 메모는 건너뜀) = 시작 안 되는 m4');
+    await wait(9000);
+    assert.equal(await playIndex(frame), 3, label + 'm4도 9초에는 그대로');
+    await wait(2000);
+    assert.equal(await playIndex(frame), 4, label + 'm4는 10초 뒤 m7로');
+    assert.ok((await note()).includes(TEXT), label + 'm4 안내');
+    await frame.locator('#treePlayNext').click();
+    await wait(11000);
+    assert.equal(await frame.evaluate(() => document.getElementById('treePlayNow').textContent), '길의 끝이에요. 처음부터 다시 볼 수 있어요.', label + '마지막 영상이 시작되지 않으면 길 끝');
+    assert.ok((await note()).includes(TEXT), label + '마지막 안내');
+  } finally { await context.close(); }
+}
+
 // 시나리오 4 — 저장하고 다시 불러온다(빈 제목도 된다) · 21번째 길은 막는다.
 async function scenarioSave(browser, base, [width, height, theme]) {
   const first = await openStage2(browser, base, { width, height, theme, save: true });
@@ -850,6 +884,7 @@ for (const [name, scenario, args] of [
   ['고정·풀기 — 끌기는 선택이 아니고, 고정하면 바깥을 눌러도 유지되며, 길 막대 ×·Esc로만 풀린다', scenarioPin, []],
   ['길 재생 — 순서·칸 자리·재생기 위에 아무것도 없음·빛과 따라가기·Esc 순서', scenarioPlay, []],
   ['길 재생 시간 — 끝 초 없으면 60초 뒤 넘어가고 끝까지 보기를 켜면 넘어가지 않는다(가짜 시계)', scenarioClock, []],
+  ['길 재생 — 시작되지 않는 영상은 10초 기다린 뒤 안내하고 다음 순간으로 넘어간다(가짜 시계)', scenarioStall, []],
   ['저장하고 다시 불러오기(빈 제목·감정 없음도)', scenarioSave, []],
   ['21번째 길은 막는다(화면·셸·도메인)', scenarioLimit, []],
   ['방문(읽기 전용)에서는 재생만 된다', scenarioReadonly, []]
@@ -906,6 +941,7 @@ test('#2237 단계 3 길 계산: 뿌리에서 고른 순간까지, 지금 트리
   assert.deepEqual(pathRoom(Array.from({ length: 19 }), 20), { ok: true, count: 19, limit: 20 });
   assert.equal(pathRoom(Array.from({ length: 20 }), 20).ok, false, '20개면 더 못 만든다');
   assert.equal(NO_END_ADVANCE_SECONDS, 60, '끝 초 없는 순간은 60초(상수 한 곳)');
+  assert.equal(START_WAIT_SECONDS, 10, '시작되지 않는 영상은 10초(상수 한 곳)');
   assert.equal(limitSeconds({ start: 10, end: null }, false), 70, '끝 초 없음 + 끝까지 보기 꺼짐 = 시작에서 60초 뒤');
   assert.equal(limitSeconds({ start: 10, end: null }, true), null, '끝까지 보기를 켜면 영상 끝까지');
   assert.equal(limitSeconds({ start: 10, end: 25 }, false), 25, '끝 초가 있으면 거기까지');
@@ -923,9 +959,13 @@ test('#2237 단계 3 길 자료: 20개까지·21번째 거절·감정은 선택�
   for (let i = 0; i < 20; i++) tree = createPath(tree, { title: '길 ' + i, momentIds: ['m1', 'm2'] }, '2026-02-01T00:00:00.000Z', () => 'p' + i);
   assert.equal(tree.paths.length, 20);
   assert.throws(() => createPath(tree, { title: '스물한 번째', momentIds: ['m1'] }, '2026-02-01T00:00:00.000Z', () => 'p21'), /길은 20개까지/, '21번째 길은 도메인이 막는다');
-  // 저장 검증은 옛 문서(날짜순 담기가 만든 길 포함)가 격리되지 않게 넉넉하다(#1964, MAX_PATHS_STORED).
+  // 저장 검증은 옛 문서(날짜순 담기가 만든 길 포함)가 격리되지 않게 만들기 한도보다 넉넉한 MAX_PATHS_STORED(100, CTO 추천값 12-11)다.
+  assert.equal(MAX_PATHS_STORED, 100, '저장 검증 한도 100(상수 한 곳)');
   assert.equal(validateState({ ...state, trees: [{ ...tree, paths: [...tree.paths, { ...tree.paths[0], id: 'p21' }] }] }).trees[0].paths.length, 21, '이미 있는 21개 문서는 격리되지 않는다');
   assert.equal(validateState({ ...state, trees: [tree] }).trees[0].paths.length, 20, '20개는 저장된다');
+  const hundred = { ...tree, paths: Array.from({ length: MAX_PATHS_STORED }, (_, i) => ({ ...tree.paths[0], id: 'q' + i })) };
+  assert.equal(validateState({ ...state, trees: [hundred] }).trees[0].paths.length, 100, '저장 검증은 100개까지 받는다');
+  assert.throws(() => validateState({ ...state, trees: [{ ...hundred, paths: [...hundred.paths, { ...tree.paths[0], id: 'q100' }] }] }), /100개/, '101개는 저장 검증이 거절한다');
   const base = state.trees[0];
   const withEmotion = createPath(base, { title: '감정', momentIds: ['m1', 'm2'], emotion: '벅참' }, '2026-02-01T00:00:00.000Z', () => 'e1').paths[0];
   assert.equal(withEmotion.emotion, '벅참');

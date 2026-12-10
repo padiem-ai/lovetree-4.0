@@ -416,7 +416,7 @@ test('#1428: 백업으로 가져온 길의 ID와 순간 참조를 새 ID로 바�
 });
 
 test('#1960 상한 상향: 예전 한도(트리 50·길 5·연결 20·순간 3000)를 넘는 값이 통과하고 새 한도에서 막힌다', () => {
-  assert.deepEqual([MAX_TREES, MAX_PATHS_STORED, MAX_LINKS, MAX_MOMENTS], [10_000, 10_000, 1_000, 100_000], '저장 검증 상한');
+  assert.deepEqual([MAX_TREES, MAX_PATHS_STORED, MAX_LINKS, MAX_MOMENTS], [10_000, 100, 1_000, 100_000], '저장 검증 상한(길은 100 — #2237 단계 3, CTO 추천값 12-11)');
   assert.equal(MAX_PATHS, 20, '길 만들기는 한 트리에 20개까지(#2237 단계 3, 대표 결정 12-10)');
   assert.equal(MAX_PATH_MOMENTS, MAX_MOMENTS);
   assert.match(MOMENT_LIMIT_MESSAGE, /100000개의 순간/);

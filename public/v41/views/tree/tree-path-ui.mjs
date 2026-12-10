@@ -3,7 +3,7 @@
 // 길은 내 트리(쓰기 가능)에서만 만들 수 있고, 방문·공유·읽기 전용에서는 '이 길 재생'만 된다(저장·지우기 없음).
 import { t } from '/v41/i18n/index.mjs';
 import { EMOTIONS, MAX_PATHS } from '/v41/domain.mjs';
-import { MSG } from '/v41/frame-messages.mjs';
+import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import { chainIds, livePathIds, pathRoom, playItems } from './tree-path.mjs';
 import { createPathPlayer } from './tree-path-player.mjs';
 
@@ -222,12 +222,12 @@ export function createTreePaths(ctx) {
     });
     $('treePlayPrev').disabled = index <= 0;
   }
-  function paintNotice(item) {
+  function paintNotice(item, reason = '') {
     const note = $('treePlayNotice');
     note.replaceChildren();
     $('treePlayRetry').hidden = true;
     if (!item) { note.hidden = true; return; }
-    note.append(document.createTextNode(t('tree.play.unavailable')));
+    note.append(document.createTextNode(t(reason === 'stalled' ? 'tree.play.stalled' : 'tree.play.unavailable')));
     if (item.openUrl) {
       const link = el('a', 'ts-play-original', t('tree.play.openOriginal'));
       link.href = item.openUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
@@ -278,7 +278,7 @@ export function createTreePaths(ctx) {
           ctx.markCards();
           ctx.redraw();
         },
-        onSkip: (item) => { skipShown = true; paintNotice(item); play?.items.forEach((it, i) => { if (it === item) $('treePlayList').children[i]?.classList.add('is-skipped'); }); },
+        onSkip: (item, reason) => { skipShown = true; paintNotice(item, reason); play?.items.forEach((it, i) => { if (it === item) $('treePlayList').children[i]?.classList.add('is-skipped'); }); },
         onState: (name) => {
           paintToggle(name);
           if (name === 'done') $('treePlayNow').textContent = t('tree.play.done');
@@ -342,12 +342,13 @@ export function createTreePaths(ctx) {
     } else if (pinned && !nodes()?.has(pinned.target)) { unpin(); return; }
     renderBar();
   }
-  function onShellMessage(event) {
-    const type = event.data?.type;
-    if (type === MSG.pathSaved) { onSaved(event.data); return true; }
-    if (type === MSG.pathDeleted) { onDeleted(event.data); return true; }
-    return false;
-  }
+  // 셸이 보내는 저장·삭제 결과는 이 모듈이 직접 받는다(#1061: 받는 이름은 message 리스너 안에서 가른다).
+  addEventListener('message', (event) => {
+    if (!isShellMessage(event)) return;
+    const type = event.data.type;
+    if (type === MSG.pathSaved) onSaved(event.data);
+    else if (type === MSG.pathDeleted) onDeleted(event.data);
+  });
 
   /* ── 단추 ── */
   const onPin = timed('pin', () => {
@@ -386,7 +387,7 @@ export function createTreePaths(ctx) {
   paintWords();
 
   return {
-    paintWords, sync, onShellMessage, outsideClick, flowSegments,
+    paintWords, sync, outsideClick, flowSegments,
     isPinned: () => !!pinned,
     isPlaying: () => !!play,
     litTarget: () => (pinned ? pinned.target : null),
