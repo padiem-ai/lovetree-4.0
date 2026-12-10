@@ -1,5 +1,5 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight }) {
+function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight }) {
   let {BOX,vw,vh}=initialBounds;
   function zoomAt(f, cx = vw / 2, cy = vh / 2) {
     cancelFlight();
@@ -49,6 +49,8 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
       const a = byId[e.a],
         b = byId[e.b];
       if (!a || !b) continue;
+      // #2509: 그리지 않은 묶음 사이 선은 누를 수 없다(보이지 않는 선의 이유 풍선이 뜨지 않게).
+      if (!edgeShown(e)) continue;
       if (
         state.mobile &&
         ['cross', 'support', 'bridge', 'bridgeSecondary', 'anchor'].includes(e.kind)

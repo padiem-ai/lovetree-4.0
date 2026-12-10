@@ -555,3 +555,82 @@ test('#1924 55번 지도 태그 묶음은 tags.mjs tagKey와 같은 열쇠로 �
     assert.equal(together, !!tagKey(a) && tagKey(a) === tagKey(b), `'${a}'·'${b}': 지도 묶음과 태그 열쇠가 같다`);
   }
 });
+
+// #2509 지도 선 엉킴 풀기 — 같은 배치 계산을 '예전 배치'(forceGrid: 날짜 순 고리·모든 선)와 새 배치로 돌려 교차 수를 견준다.
+// 새 배치: 묶음 안 순간은 이어짐을 따라 깊이 우선 순서로 고리에 앉고, 묶음 사이 선은 묶음을 잇는 대표 선만 늘 그린다.
+// 교차는 화면과 같은 베지에(묶음 사이 대표 선은 'bridge' 굽힘)를 16구간으로 나눠, 두 끝 점 12px 안의 맞닿음은 빼고 센다.
+const { designData: EXAMPLE } = await import('../public/v41/example.mjs');
+function exampleShape() {
+  const moments = EXAMPLE.moments.map(m => ({ id: m.id, title: m.title, date: m.date, emotion: m.emotion, first: !!m.first }));
+  const edges = EXAMPLE.moments.flatMap(m => [m.next, m.branch].filter(Boolean).map(to => ({ kind: 'parent', from: m.id, to })));
+  return { moments, edges };
+}
+// 실제 쓰임새에 가까운 나무: 대개 바로 앞 순간에, 가끔 조금 전 순간에서 갈라져 붙고, 무대 날짜는 몇 개가 앞뒤로 섞인다.
+function branchingShape(n, months, seed) {
+  let s = seed >>> 0;
+  const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const ids = Array.from({ length: n }, (_, i) => `m${String(i + 1).padStart(2, '0')}`);
+  const parent = ids.map((_, i) => (i === 0 ? null : r() < 0.66 ? ids[i - 1] : ids[Math.max(0, i - 1 - Math.floor(r() * Math.min(8, i)))]));
+  const day = i => new Date(Date.UTC(2026, 0, 1) + Math.floor((i / Math.max(1, n - 1)) * (months * 30 - 1)) * 86400000).toISOString().slice(0, 10);
+  const dates = ids.map((_, i) => day(Math.max(0, Math.min(n - 1, i + (r() < 0.2 ? Math.round((r() - 0.5) * n * 0.5) : 0)))));
+  return { moments: ids.map((id, i) => ({ id, title: id, date: dates[i], emotion: '설렘', first: i === 0 })), edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: parent[i + 1], to: id })) };
+}
+function crossingsOf(points, list, kindOf) {
+  const curves = list.map(e => Array.from({ length: 17 }, (_, i) => M.bezierPoint(M.bezierGeometry(points[e.from], points[e.to], kindOf(e)), i / 16)));
+  const hit = (p1, p2, p3, p4) => { const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); return d(p3, p4, p1) * d(p3, p4, p2) < 0 && d(p1, p2, p3) * d(p1, p2, p4) < 0; };
+  let n = 0;
+  for (let i = 0; i < curves.length; i++) for (let j = i + 1; j < curves.length; j++) {
+    const A = curves[i], B = curves[j], ends = [A[0], A[16], B[0], B[16]];
+    let crossed = false;
+    for (let a = 0; a < 16 && !crossed; a++) for (let b = 0; b < 16 && !crossed; b++) {
+      if (!hit(A[a], A[a + 1], B[b], B[b + 1])) continue;
+      const m = { x: (A[a].x + A[a + 1].x) / 2, y: (A[a].y + A[a + 1].y) / 2 };
+      if (!ends.some(p => Math.hypot(p.x - m.x, p.y - m.y) < 12)) crossed = true;
+    }
+    if (crossed) n++;
+  }
+  return n;
+}
+const MAP_BOXES = { 1440: { x: 256, y: 181, w: 1166, h: 636 }, 390: { x: 16, y: 196, w: 356, h: 491 } };
+for (const [name, shape, maxAfter] of [['예시 40', exampleShape(), 1], ['갈래 60', branchingShape(60, 10, 2509), 2], ['갈래 40', branchingShape(40, 6, 4040), 2]]) {
+  test(`#2509 그물형 ${name}: 묶음 안 선 교차 0, 묶음 사이는 묶음을 잇는 대표 선만, 교차 수가 예전 배치보다 줄었다`, () => {
+    const groups = M.pickGroups(shape.moments, shape.edges), groupOf = {};
+    groups.forEach((g, i) => g.ids.forEach(id => { groupOf[id] = i; }));
+    const between = e => groupOf[e.from] !== groupOf[e.to];
+    for (const [width, box] of Object.entries(MAP_BOXES)) {
+      const opts = { box, viewportWidth: Number(width), dotR: 5, firstR: 20, gap: 8, hubR: 9, edges: shape.edges, groups: groups.map(g => g.ids) };
+      const before = M.networkLayout(shape.moments, { ...opts, forceGrid: true });
+      const after = M.networkLayout(shape.moments, opts);
+      assert.ok(after.bridgeKeep instanceof Set, `${name} ${width}: 대표 선 묶음을 돌려준다`);
+      const shown = shape.edges.filter(e => !between(e) || after.bridgeKeep.has(e.from + '>' + e.to));
+      const was = crossingsOf(before.points, shape.edges, () => 'parent');
+      const now = crossingsOf(after.points, shown, e => (between(e) ? 'bridge' : 'parent'));
+      // 고치기 전 실측(1440·390 화면): 예시 40 163·154쌍, 갈래 60 45·51쌍, 갈래 40 18·16쌍.
+      assert.ok(now < was && now <= maxAfter, `${name} ${width}: 교차 ${was}쌍 → ${now}쌍(상한 ${maxAfter})`);
+      // 묶음 안 선은 곧은 선분으로 봐도 서로 엇갈리지 않는다(볼록한 고리 위 깊이 우선 순서).
+      assert.equal(crossingsOf(after.points, shape.edges.filter(e => !between(e)), () => 'straight'), 0, `${name} ${width}: 묶음 안 선 교차 0`);
+      // 대표 선은 묶음 수 - 1개를 넘지 않고, 묶음 사이 연결로 이어지는 묶음은 대표 선만으로도 모두 이어진다.
+      assert.ok(after.bridgeKeep.size <= groups.length - 1, `${name} ${width}: 대표 선 ${after.bridgeKeep.size}개 ≤ 묶음 ${groups.length} - 1`);
+      const reach = (list) => { const seen = new Set([0]); let grew = true; while (grew) { grew = false; for (const e of list) { const a = groupOf[e.from], b = groupOf[e.to]; if (seen.has(a) !== seen.has(b)) { seen.add(a); seen.add(b); grew = true; } } } return seen.size; };
+      assert.equal(reach(shape.edges.filter(e => after.bridgeKeep.has(e.from + '>' + e.to))), reach(shape.edges.filter(between)), `${name} ${width}: 대표 선만으로 이어지는 묶음 수가 같다`);
+      // 첫 순간은 여전히 자기 묶음 고리의 12시다(#461).
+      const first = shape.moments.find(m => m.first).id, hub = after.hubs[groupOf[first]];
+      assert.ok(Math.abs(after.points[first].x - hub.x) < 1e-6 && after.points[first].y < hub.y, `${name} ${width}: 첫 순간은 첫 묶음 맨 위`);
+    }
+  });
+}
+
+test('#2509 성긴 지도(점 2~3개): 첫 순간 옆 두 점을 잇는 선이 첫 순간을 가로지르지 않는다', () => {
+  for (const box of Object.values(MAP_BOXES)) {
+    const moments = [{ id: 'a', first: true }, { id: 'b' }, { id: 'c' }];
+    const edges = [{ kind: 'parent', from: 'a', to: 'b' }, { kind: 'parent', from: 'b', to: 'c' }];
+    const L = M.networkLayout(moments, { box, dotR: 5, firstR: 20, gap: 8, hubR: 9, edges });
+    assert.ok(L.compact, '작은 무리 배치');
+    const { a, b, c } = L.points;
+    const t = Math.max(0, Math.min(1, ((a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y)) / ((c.x - b.x) ** 2 + (c.y - b.y) ** 2)));
+    const gapToFirst = Math.hypot(a.x - (b.x + t * (c.x - b.x)), a.y - (b.y + t * (c.y - b.y)));
+    assert.ok(gapToFirst >= 20 + 8, `b→c 선과 첫 순간(고리 20px) 사이 ${gapToFirst.toFixed(1)}px`);
+    const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3;
+    assert.ok(Math.abs(cx - (box.x + box.w / 2)) < 1e-6 && Math.abs(cy - (box.y + box.h / 2)) < 1e-6, '무리 가운데가 상자 가운데');
+  }
+});

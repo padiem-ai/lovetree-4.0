@@ -239,8 +239,11 @@ window.LT56Model = (() => {
   // 그물형 배치(#461): 화면에 맞게 펼친다. 결과는 화면 좌표(배율 1 = 전체 보기)다.
   // ① 묶음을 화면 비율에 맞는 칸(gridFor)에 나눠 앉힌다 — 넓은 화면은 가로로, 좁고 긴 화면은 세로로.
   //    칸은 지그재그 순서(1줄 왼→오, 2줄 오→왼)라 이웃 묶음이 붙어 있고, 덜 찬 마지막 줄은 가운데로 모은다(빈 띠 쏠림 방지).
-  // ② 묶음 안 순간은 칸에 맞춘 타원 위에 순서대로(12시부터 시계 방향). 묶음 점은 타원 가운데.
+  // ② 묶음 안 순간은 칸에 맞춘 타원 위에(12시부터 시계 방향). 묶음 점은 타원 가운데.
+  //    #2509: 타원 위 순서는 날짜 순이 아니라 묶음 안 이어짐(부모 연결)을 따라간 깊이 우선 순서다 — 이어진 두 순간이 고리에서
+  //    이웃하고, 한 갈래는 고리의 한 구간을 차지해 묶음 안 선이 서로·고리 가운데를 가로지르지 않는다(볼록한 자리의 나무는 이 순서면 교차 0).
   // ③ 점 반지름은 가장 가까운 이웃·묶음 점과 겹치지 않을 만큼만(최대 dotR). 첫 순간은 고리까지 firstR로 본다.
+  // ④ #2509: 묶음 사이 선은 묶음 쌍마다 가장 짧은 선 하나만 대표로 남긴다(bridgeKeep). 나머지는 화면이 고른 순간의 길에서만 그린다.
   // opts.candidates는 나중에 AI가 제안하는 흐린 후보 점이 들어올 자리(이슈 #366 기록) — 지금은 받기만 한다.
   function networkLayout(moments, opts = {}) {
     // 전달받은 실제 화면 폭에 따라 다시 계산한다. 컴팩트 지도는 그대로 둔다.
@@ -276,6 +279,7 @@ window.LT56Model = (() => {
     // 가장자리 칸이면 타원이 상자 끝까지 늘어나 노드가 모서리에 붙고 시작 순간에서 뻗는 선이 화면 끝·하단 링크 줄까지 갔다.
     // 묶음 점이 안쪽에 모이면 노드도 묶음 원·시작 노드 근처에 모인다.
     const mx = box.w * 0.1, my = box.h * 0.1, iw = box.w - 2 * mx, ih = box.h - 2 * my;
+    if (!opts.forceGrid) orderSlotsByTree(moments, slot, edgesOf(opts));
     const hubs = [];
     for (let i = 0; i < k; i++) {
       const row = Math.floor(i / cols), inRow = Math.min(cols, k - row * cols);
@@ -291,14 +295,60 @@ window.LT56Model = (() => {
     const gx = cols > 1 ? iw / cols / 2 - maxR - gap / 2 : Infinity;
     const gy = rows > 1 ? ih / rows / 2 - maxR - gap / 2 : Infinity;
     const points = {}, firstIdx = Math.max(0, moments.findIndex(m => m.first));
-    moments.forEach((m) => {
-      const { g, j, size } = slot[m.id] || { g: 0, j: 0, size: 1 }, c = hubs[g];
-      const th = -Math.PI / 2 + (2 * Math.PI * j) / size;
+    // turn[g]·flip[g]: #2509 묶음 고리를 몇 자리 돌려 앉힐지(기본 0 = 12시부터)와 거꾸로(반시계) 앉힐지.
+    const turn = [], flip = [];
+    const ringPoint = (g, j, size) => {
+      const at = (flip[g] ? -j : j) + (turn[g] || 0);
+      const c = hubs[g], th = -Math.PI / 2 + (2 * Math.PI * ((at % size + size) % size)) / size;
       const f = size === 1 ? 0.55 : 1;
       const rX = Math.max(6, Math.min(rx, gx, c.x - (box.x + mx), (box.x + box.w - mx) - c.x));
       const rY = Math.max(6, Math.min(ry, gy, c.y - (box.y + my), (box.y + box.h - my) - c.y));
-      points[m.id] = { x: c.x + Math.cos(th) * rX * f, y: c.y + Math.sin(th) * rY * f };
+      return { x: c.x + Math.cos(th) * rX * f, y: c.y + Math.sin(th) * rY * f };
+    };
+    const place = () => moments.forEach((m) => {
+      const { g, j, size } = slot[m.id] || { g: 0, j: 0, size: 1 };
+      points[m.id] = ringPoint(g, j, size);
     });
+    place();
+    // #2509: 대표 선이 자기·상대 고리 안을 가로질러 묶음 안 선과 엇갈리지 않도록 묶음 고리를 돌린다. 묶음마다 돌릴 자리를 다 견주어
+    // (곧은 선분으로 본) 엇갈림이 가장 적은 자리, 같으면 대표 선이 가장 짧은 자리를 고른다. 시계·반시계 두 방향을 다 본다.
+    // 첫 순간이 든 묶음은 돌리지 않고 방향만 본다(첫 순간은 늘 12시).
+    // 고리 위 이웃 관계(이어진 순간끼리 이웃)는 그대로다. 60순간에서도 견줌은 수십만 번 안쪽이라 1ms 남짓이다.
+    let chosenKeep = null;
+    if (!opts.forceGrid) {
+      const firstGroup = slot[moments[firstIdx]?.id]?.g;
+      const all = edgesOf(opts).filter(e => e && (e.kind === 'parent' || e.kind === 'related') && slot[e.from] && slot[e.to]);
+      const keep = chosenKeep = bridgeRepresentatives(all, slot, points);
+      const shown = all.filter(e => slot[e.from].g === slot[e.to].g || keep.has(e.from + '>' + e.to));
+      const cross = (p1, p2, p3, p4) => {
+        const d = (u, v, w) => (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
+        const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+        return d1 * d2 < 0 && d3 * d4 < 0;
+      };
+      for (let g = 0; g < k; g++) {
+        const mine = shown.filter(e => slot[e.from].g !== slot[e.to].g && (slot[e.from].g === g || slot[e.to].g === g));
+        const size = mine.length ? slot[slot[mine[0].from].g === g ? mine[0].from : mine[0].to].size : 0;
+        if (!mine.length || size < 2) continue;
+        const at = id => (slot[id].g === g ? ringPoint(g, slot[id].j, size) : points[id]);
+        let bestTurn = 0, bestFlip = false, bestScore = Infinity;
+        for (let t = 0; t < (g === firstGroup ? 1 : size); t++) for (const f of [false, true]) {
+          turn[g] = t; flip[g] = f;
+          let hits = 0, len = 0;
+          for (const e of mine) {
+            const A = at(e.from), B = at(e.to);
+            len += Math.hypot(A.x - B.x, A.y - B.y);
+            for (const o of shown) {
+              if (o === e || o.from === e.from || o.from === e.to || o.to === e.from || o.to === e.to) continue;
+              if (cross(A, B, at(o.from), at(o.to))) hits++;
+            }
+          }
+          const score = hits * 1e6 + len;
+          if (score < bestScore - 1e-9) { bestScore = score; bestTurn = t; bestFlip = f; }
+        }
+        turn[g] = bestTurn; flip[g] = bestFlip;
+        place();
+      }
+    }
     // 점 반지름: 이웃(같은 묶음)·묶음 점과 gap 이상 떨어지는 가장 큰 값(2.5~maxR).
     const ids = moments.map(m => m.id);
     const firstId = moments[firstIdx]?.id;
@@ -320,28 +370,102 @@ window.LT56Model = (() => {
       return true;
     };
     while (dotR > 2.5 && !fits(dotR)) dotR -= 0.25;
-    return { points, hubs, groupSize: gs, cols, rows, cell: { w: iw / cols, h: ih / rows }, rx, ry, dotR, hubR, box };
+    const bridgeKeep = chosenKeep;
+    return { points, hubs, groupSize: gs, cols, rows, cell: { w: iw / cols, h: ih / rows }, rx, ry, dotR, hubR, box, ...(bridgeKeep ? { bridgeKeep } : {}) };
+  }
+
+  // #2509 묶음 안 고리 순서: 묶음 안에서만 이어진 부모 연결로 숲을 만들고, 뿌리(묶음 밖에서 들어오거나 부모가 없는 순간)를
+  // 묶음에 적힌 순서(날짜 순)대로 돌며 깊이 우선으로 센다. 첫 순간이 든 묶음은 첫 순간의 갈래를 맨 앞에 둔다(첫 순간은 늘 12시).
+  // slot[id].j만 바꾼다(묶음·크기는 그대로) — 같은 데이터면 같은 순서다.
+  function orderSlotsByTree(moments, slot, edges) {
+    const members = [];
+    for (const m of moments) { const sl = slot[m.id]; if (sl) (members[sl.g] = members[sl.g] || []).push(m.id); }
+    for (const list of members) if (list) list.sort((a, b) => slot[a].j - slot[b].j);
+    const parentOf = {};
+    for (const e of edges) if (e?.kind === 'parent' && slot[e.from] && slot[e.to] && !(e.to in parentOf)) parentOf[e.to] = e.from;
+    const firstId = (moments.find(m => m.first) || moments[0])?.id;
+    members.forEach((list, g) => {
+      if (!list?.length) return;
+      const inGroup = id => slot[parentOf[id]]?.g === g;
+      const kids = {};
+      for (const id of list) if (inGroup(id)) (kids[parentOf[id]] = kids[parentOf[id]] || []).push(id);
+      const roots = list.filter(id => !inGroup(id));
+      if (firstId && slot[firstId]?.g === g) {
+        let top = firstId, guard = list.length;
+        while (inGroup(top) && guard-- > 0) top = parentOf[top];
+        roots.splice(roots.indexOf(top), 1);
+        roots.unshift(top);
+      }
+      const seq = [], seen = new Set();
+      const visit = id => { if (seen.has(id)) return; seen.add(id); seq.push(id); for (const c of kids[id] || []) visit(c); };
+      for (const r of roots) visit(r);
+      for (const id of list) visit(id); // 고리처럼 닿지 않는 순간(이상 데이터)도 빠짐없이
+      // 첫 순간이 뿌리 갈래 안쪽에 있으면(첫 순간의 부모가 같은 묶음) 첫 순간을 맨 앞으로 돌려 12시에 둔다.
+      const at = firstId ? seq.indexOf(firstId) : -1;
+      const ordered = at > 0 ? [...seq.slice(at), ...seq.slice(0, at)] : seq;
+      ordered.forEach((id, j) => { slot[id] = { ...slot[id], j }; });
+    });
+  }
+
+  // #2509 묶음 사이 대표 선: 서로 다른 묶음을 잇는 연결(부모·관련)은 묶음 쌍마다 두 끝이 가장 가까운 것을 후보로 두고,
+  // 그 가운데 묶음들을 하나로 잇는 데 필요한 것만 남긴다(묶음 수 - 1개 이하). 시간이 이웃한 묶음(번호 차 1) 쌍을 먼저,
+  // 같은 조건이면 짧은 것을 먼저 고른다 — 멀리 떨어진 묶음을 잇는 긴 선이 가운데 묶음을 가로지르지 않게 한다.
+  // 결과는 'from>to' 열쇠 묶음(Set). 묶음 안 연결은 늘 그리므로 여기 넣지 않는다.
+  function bridgeRepresentatives(edges, slot, points) {
+    const best = new Map();
+    for (const e of edges) {
+      if (!e || (e.kind !== 'parent' && e.kind !== 'related')) continue;
+      const a = slot[e.from], b = slot[e.to], pa = points[e.from], pb = points[e.to];
+      if (!a || !b || !pa || !pb || a.g === b.g) continue;
+      const lo = Math.min(a.g, b.g), hi = Math.max(a.g, b.g), pair = lo + ':' + hi, d = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+      const cur = best.get(pair);
+      if (!cur || d < cur.d - 1e-9) best.set(pair, { d, lo, hi, key: e.from + '>' + e.to });
+    }
+    const root = {};
+    const find = g => { while (root[g] !== undefined && root[g] !== g) g = root[g]; return g; };
+    const keep = new Set();
+    for (const c of [...best.values()].sort((x, y) => (x.hi - x.lo === 1 ? 0 : 1) - (y.hi - y.lo === 1 ? 0 : 1) || x.d - y.d || x.key.localeCompare(y.key))) {
+      const ra = find(c.lo), rb = find(c.hi);
+      if (ra === rb) continue;
+      root[ra] = rb; root[rb] = root[rb] ?? rb;
+      keep.add(c.key);
+    }
+    return keep;
   }
 
   // #951 ② 작은 무리: 순간 8개 이하는 화면 가운데에 모으고 선 길이 상한(기본 240px)을 지킨다.
-  // 첫 순간은 상자 가운데, 나머지는 BFS 순서대로 오른쪽(0°)부터 고른 반지름 r의 고리에 앉힌다(고리 지름 = 상한).
+  // 첫 순간은 무리 가운데, 나머지는 반지름 r의 고리에 앉힌다(고리 지름 = 상한).
+  // #2509: 고리 순서는 깊이 우선(이어진 순간이 고리에서 이웃)이고, 고리 위 간격은 일곱 자리 간격(2π/7)을 넘지 않는다 —
+  // 점이 셋이면 첫 순간 옆 두 점이 고리 반대편에 놓여 둘을 잇는 선이 첫 순간을 가로지르던 것을 막는다.
+  // 고리가 한쪽으로 쏠리므로 다 앉힌 뒤 무리 전체를 옮겨 점들의 가운데가 상자 가운데에 오게 한다.
   function compactLayout(moments, box, opts, tree, sizes) {
     const { maxR, firstR, gap, hubR, inset } = sizes, n = moments.length;
-    const center = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
     const span = Math.max(80, Math.min(opts.compactSpan ?? 240, box.w - 2 * (inset + maxR), box.h - 2 * (inset + Math.max(firstR, maxR))));
     let r = span / 2;
-    const rest = tree.order.slice(1);
+    const rootId = tree.order[0];
+    const rest = [];
+    const seen = new Set([rootId]);
+    const visit = id => { for (const c of tree.childrenOf[id] || []) if (!seen.has(c)) { seen.add(c); rest.push(c); visit(c); } };
+    if (rootId) visit(rootId);
+    for (const id of tree.order) if (!seen.has(id)) { seen.add(id); rest.push(id); }
     const points = {};
-    points[tree.order[0]] = { x: center.x, y: center.y };
+    points[rootId] = { x: mid.x, y: mid.y };
     if (rest.length) {
+      const slots = Math.max(7, rest.length), step = (2 * Math.PI) / slots;
       // 고리 위에서 이웃끼리 gap 이상 떨어지게 반지름을 조금 키운다(점 반지름은 아래에서 줄여 맞춘다).
-      const minR = (gap + 2 * maxR) / (2 * Math.sin(Math.PI / Math.max(2, rest.length)));
+      const minR = (gap + 2 * maxR) / (2 * Math.sin(Math.PI / slots));
       r = Math.max(r, Math.min(minR, span / 2));
+      const start = rest.length < slots ? -((rest.length - 1) * step) / 2 : 0;
       rest.forEach((id, j) => {
-        const th = (2 * Math.PI * j) / rest.length;
-        points[id] = { x: center.x + Math.cos(th) * r, y: center.y + Math.sin(th) * r };
+        const th = start + step * j;
+        points[id] = { x: mid.x + Math.cos(th) * r, y: mid.y + Math.sin(th) * r };
       });
+      const all = Object.values(points);
+      const dx = mid.x - all.reduce((a, p) => a + p.x, 0) / all.length, dy = mid.y - all.reduce((a, p) => a + p.y, 0) / all.length;
+      for (const p of all) { p.x += dx; p.y += dy; }
     }
+    const center = { ...points[rootId] };
     // 점 반지름: 이웃·첫 순간과 gap 이상 떨어지는 가장 큰 값(2.5~maxR) — 다른 배치와 같은 규칙.
     const ids = tree.order.slice();
     const firstId = ids[0];

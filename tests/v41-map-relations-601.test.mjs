@@ -394,3 +394,114 @@ test('#1794 후속 짧은 화면에서 노드·이름표·안내 글이 도구 �
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+// #2509 지도 선 엉킴: 실제로 그린 선(같은 선의 구간은 끝점이 이어진다)끼리의 교차 쌍, 이름표끼리 겹침·이름표가 선/남의 점에 걸림,
+// '…'만 남은 이름표 수를 잰다. 고치기 전 실측(1440·390): 예시 40 교차 163·154쌍, 갈래 60 45·51쌍 · '…' 60에서 8·2개.
+function branching60() {
+  let s = 2509;
+  const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const n = 60, ids = Array.from({ length: n }, (_, i) => `m${String(i + 1).padStart(2, '0')}`);
+  const parent = ids.map((_, i) => (i === 0 ? null : r() < 0.66 ? ids[i - 1] : ids[Math.max(0, i - 1 - Math.floor(r() * Math.min(8, i)))]));
+  const day = i => new Date(Date.UTC(2026, 0, 1) + Math.floor((i / (n - 1)) * 299) * 86400000).toISOString().slice(0, 10);
+  const dates = ids.map((_, i) => day(Math.max(0, Math.min(n - 1, i + (r() < 0.2 ? Math.round((r() - 0.5) * n * 0.5) : 0)))));
+  const titles = ['첫 무대 직캠', '팬미팅 엔딩', '라이브 클립', '비하인드 컷', '음악방송 1위', '공항 사진', '브이로그', '콘서트 앵콜', '인터뷰 한마디', '연습실 영상'];
+  const demo = ids.map((id, i) => ({ id, title: `${titles[i % titles.length]} ${i + 1}`, date: dates[i].replaceAll('-', '.'), emotion: '설렘', memo: '', first: i === 0 }));
+  const moments = ids.map((id, i) => ({ id, title: demo[i].title, date: dates[i], emotion: '설렘', note: '', url: '', parentId: parent[i] }));
+  return { name: 'branching60', demo, moments, edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: parent[i + 1], to: id, reason: '' })) };
+}
+async function example40() {
+  const { designData } = await import('../public/v41/example.mjs');
+  const parentOf = {};
+  for (const m of designData.moments) for (const t of [m.next, m.branch]) if (t) parentOf[t] = m.id;
+  return {
+    name: 'example40', demo: designData.moments,
+    moments: designData.moments.map(m => ({ id: m.id, title: m.title, date: String(m.date).replaceAll('.', '-'), emotion: m.emotion, note: m.memo || '', url: '', parentId: parentOf[m.id] || null })),
+    edges: designData.moments.flatMap(m => [m.next, m.branch].filter(Boolean).map(to => ({ kind: 'parent', from: m.id, to, reason: m.whyNext || '' })))
+  };
+}
+const MAP_TANGLE = () => {
+  const L = window.__lt, chains = [];
+  let cur = null, prev = null;
+  for (const s of L.edgeSegments()) { if (!cur || s.a !== prev?.b) { cur = []; chains.push(cur); } cur.push(s); prev = s; }
+  const hit = (p1, p2, p3, p4) => { const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); return d(p3, p4, p1) * d(p3, p4, p2) < 0 && d(p1, p2, p3) * d(p1, p2, p4) < 0; };
+  let crossings = 0;
+  for (let i = 0; i < chains.length; i++) for (let j = i + 1; j < chains.length; j++) {
+    const ends = [chains[i][0].a, chains[i].at(-1).b, chains[j][0].a, chains[j].at(-1).b];
+    let crossed = false;
+    for (const a of chains[i]) { for (const b of chains[j]) if (hit(a.a, a.b, b.a, b.b)) { const m = { x: (a.a.x + a.b.x) / 2, y: (a.a.y + a.b.y) / 2 }; if (!ends.some(p => Math.hypot(p.x - m.x, p.y - m.y) < 12)) { crossed = true; break; } } if (crossed) break; }
+    if (crossed) crossings++;
+  }
+  const labels = L.labels().filter(l => l?.rect), dots = L.dots(), segs = L.edgeSegments();
+  const over = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  const onSeg = (r, s) => { let lo = 0, hi = 1; const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y; for (const [p, q, mn, mx] of [[s.a.x, dx, r.l, r.r], [s.a.y, dy, r.t, r.b]]) { if (!q) { if (p < mn || p > mx) return false; continue; } const t1 = (mn - p) / q, t2 = (mx - p) / q; lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2)); if (lo > hi) return false; } return true; };
+  let labelOverlap = 0;
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (over(labels[i].rect, labels[j].rect)) labelOverlap++;
+  return {
+    lines: chains.length, crossings, labels: labels.length, labelOverlap,
+    truncated: labels.filter(l => l.truncated || l.text === '…').length,
+    labelOnLine: labels.filter(l => segs.some(s => onSeg(l.rect, s))).length,
+    labelOnDot: labels.filter(l => dots.some(d => d.id !== l.id && Math.hypot(Math.max(l.rect.l, Math.min(d.x, l.rect.r)) - d.x, Math.max(l.rect.t, Math.min(d.y, l.rect.b)) - d.y) < d.r)).length
+  };
+};
+
+test('#2509 지도 선 엉킴: 예시 40·갈래 60 × 1440·390에서 그린 선 교차와 이름표 겹침이 줄고, 고른 순간의 길은 묶음을 건너 다 그린다', { skip: skip && !REQUIRE ? skip : false, timeout: 180000 }, async () => {
+  if (skip) throw new Error(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // 네 조합을 다 잰 뒤 한꺼번에 단정한다(실패해도 모든 숫자가 기록에 남는다).
+    const rows = [];
+    for (const shape of [await example40(), branching60()]) for (const width of [1440, 390]) {
+      const { ctx, page, errors, browser } = await openMap(base, { width, stub: lt41Stub(shape, shape.demo[0].id) });
+      try {
+        await page.waitForTimeout(600);
+        const m = await page.evaluate(MAP_TANGLE);
+        // 묶음 사이 선을 줄였어도, 순간을 고르면 첫 순간부터 그 순간까지의 길은 묶음을 건너 모두 그린다.
+        // 첫 순간에서 가장 멀리 이어진 순간(지나온 길이 가장 긴 순간)을 고른다 — 그 길은 묶음을 여러 번 건넌다.
+        const path = await page.evaluate(() => {
+          const L = window.__lt, far = L.nodes.filter(n => n.kind === 'moment')
+            .map(n => ({ n, len: LT56Model.originPath(n.id, LTDEMO.moments, LTDEMO.edges).length }))
+            .sort((x, y) => y.len - x.len)[0].n;
+          L.selectMoment(far, true);
+          const groups = new Set([...L.state.pathIds].map(id => L.nodes.find(n => n.id === id)?.cluster));
+          // 좁은 화면은 예전부터 고른 순간의 묶음에 닿는 선만 그린다(#601) — 그 몫만 기대한다.
+          const ids = [...L.state.pathEdges].filter(id => {
+            if (!L.state.mobile) return true;
+            const e = L.edges.find(x => x.id === id), c = L.state.mobileCluster;
+            return L.nodes.find(n => n.id === e.a)?.cluster === c || L.nodes.find(n => n.id === e.b)?.cluster === c;
+          });
+          return { want: ids.length, ids, groups: groups.size };
+        });
+        await page.waitForTimeout(400);
+        const drawnPath = await page.evaluate(ids => {
+          const L = window.__lt, byId = Object.fromEntries(L.edges.map(e => [e.id, e]));
+          const w2s = n => ({ x: n.x * L.state.scale + L.state.tx, y: n.y * L.state.scale + L.state.ty });
+          const node = id => L.nodes.find(n => n.id === id);
+          const chains = [];
+          let prev = null;
+          for (const seg of L.edgeSegments()) { if (!prev || seg.a !== prev.b) chains.push({ start: seg.a, end: seg.b }); else chains.at(-1).end = seg.b; prev = seg; }
+          const at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1.5;
+          return ids.filter(id => { const e = byId[id], a = e && node(e.a), b = e && node(e.b); if (!a || !b) return false; const pa = w2s(a), pb = w2s(b); return chains.some(c => at(c.start, pa) && at(c.end, pb)); }).length;
+        }, path.ids);
+        const row = { tag: `${shape.name} ${width}`, shape: shape.name, width, ...m, pathWant: path.want, pathGroups: path.groups, pathDrawn: drawnPath, errors };
+        console.log(JSON.stringify(row));
+        rows.push(row);
+      } finally { await ctx.close(); await browser.close(); }
+    }
+    // 고치기 전(main, 이 시험과 같은 열기 방식 실측): 교차 예시 40 1440 163쌍·390 137쌍, 갈래 60 1440 45쌍·390 37쌍.
+    // '…'만 남은 이름표: 예시 40 1·3, 갈래 60 7·7 — 네 조합 합 18. 고친 뒤 실측 교차 0·0·0·0, '…' 0·2·3·9(합 14).
+    // 교차는 조합마다 고치기 전의 1/10 아래로, '…'는 점이 빽빽한 390 지도에서 자리가 흔들려 조합마다 오르내리므로 네 조합 합으로 단정한다.
+    const MAX_CROSS = { 'example40 1440': 2, 'example40 390': 2, 'branching60 1440': 3, 'branching60 390': 3 };
+    const cut = rows.reduce((sum, m) => sum + m.truncated, 0);
+    assert.ok(cut <= 17, `'…'만 남은 이름표 네 조합 합 ${cut}개 < 고치기 전 18개`);
+    for (const m of rows) {
+      const maxCross = MAX_CROSS[m.tag];
+      assert.ok(m.crossings <= maxCross, `${m.tag}: 그린 선 ${m.lines}개 중 교차 ${m.crossings}쌍 ≤ ${maxCross}`);
+      assert.equal(m.labelOverlap, 0, `${m.tag}: 이름표끼리 겹침 0`);
+      assert.equal(m.labelOnDot, 0, `${m.tag}: 이름표가 남의 점을 덮지 않음`);
+      assert.equal(m.labelOnLine, 0, `${m.tag}: 이름표가 그린 선에 걸리지 않음`);
+      assert.ok(m.pathWant >= 1 && m.pathGroups >= 2 && m.pathDrawn === m.pathWant, `${m.tag}: 고른 순간의 길 ${m.pathWant}개(묶음 ${m.pathGroups}개를 지남) 중 그린 선 ${m.pathDrawn}개`);
+      assert.deepEqual(m.errors, [], `${m.tag}: 페이지 오류 없음`);
+    }
+  } finally { server.close(); }
+});
