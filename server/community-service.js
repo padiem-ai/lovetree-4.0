@@ -5,7 +5,7 @@ import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
-import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
+import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
@@ -21,6 +21,7 @@ import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
+import {groupableAutoTags, cleanAutoTags} from '../public/v41/video-auto-tags.mjs';
 import {isVerticalMoment,youtubeIdFrom,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
 import {normalizeCountry} from '../public/v41/domain.mjs';
 import {createYoutubeThumbSizeClient} from './youtube-oembed.js';
@@ -122,7 +123,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -653,6 +654,79 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     .sort((a,b)=>b.fanCount-a.fanCount||b.aiCount-a.aiCount||String(b.date||'').localeCompare(String(a.date||''))||String(a.videoId).localeCompare(String(b.videoId)))
     .slice(0,want);
    return {items};
+  },
+  // #2368 1단계: 같은 노래의 다른 공개 순간을 순간 단위로 돌려준다(새 표·새 마이그레이션 없음).
+  // 묶음 자격은 자동 태그와 같다 — 곡명 꼬리표가 영상 제목에 낱말로 들어 있을 때만 묶는
+  // groupableAutoTags를 그대로 쓰고, 기준 순간의 공개 자동 태그 중 노래 태그 key로 묶는다.
+  // 응답에는 주인 아이디(handle)만 넣는다 — 이메일·이름·내부 아이디는 넣지 않는다.
+  async sameSongMoments({momentId='',shareId='',videoId='',excludeVideoId='',viewerSubjectId=null,excludeOwnerSubjectId='',limit=6}={}){
+   const want=Number.isFinite(Number(limit))?Math.max(1,Math.min(6,Math.floor(Number(limit)||6))):6;
+   const videoOf=m=>youtubeIdFrom(m?.url||m?.externalUrl||'')||'';
+   const wantedVideo=String(videoId||'').trim();
+   const excludedVideo=String(excludeVideoId||'').trim();
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   const docs=new Map(),roles=new Map(),handles=new Map();
+   await primeDocuments(shares,docs);
+   await primeRoles(shares,roles);
+   await primeHandles(ownerIds(shares),handles);
+   const hiddenByTree=await hiddenByTreeFor(shares);
+   const packs=[];
+   for(const share of shares){
+    let stored=docs.get(share.subjectId);
+    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+    if(!stored)continue;
+    let tree;
+    try{
+     const scan=readStoredDocument(stored.doc);
+     const sourceTree=scan?.state?.trees?.find(t=>t.id===share.treeId);
+     const autoTags=await loadAutoTagsForMoments(videoAutoTagsRepo, sourceTree?.moments||[]);
+     tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags).tree;
+    }catch{continue;}
+    if(!tree.moments.length)continue;
+    packs.push({share,tree});
+   }
+   // 기준 순간의 노래 태그 key와 기준 영상 id를 찾는다.
+   let songKeys=new Set(), baseVideo=wantedVideo;
+   if((momentId||shareId)&&!wantedVideo){
+    for(const pack of packs){
+     if(shareId&&pack.share.shareId!==shareId)continue;
+     const found=pack.tree.moments.find(m=>m.id===momentId);
+     if(!found)continue;
+     baseVideo=videoOf(found);
+     const title=String(found.mediaMetadata?.title||found.title||'');
+     for(const tag of groupableAutoTags(cleanAutoTags(found.autoTags), title)) if(tag.type==='song') songKeys.add(tag.key);
+     break;
+    }
+   }
+   if(!songKeys.size)return {items:[]};
+   const items=[];
+   for(const pack of packs){
+    const role=admin?await listedRole(pack.share.subjectId,roles):null;
+    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    const aiTester=isAiTesterRole(role);
+    for(const moment of pack.tree.moments){
+     if(momentId&&moment.id===momentId)continue;
+     if(excludeOwnerSubjectId&&pack.share.subjectId===excludeOwnerSubjectId)continue;
+     const vid=videoOf(moment);
+     if(!vid||vid===baseVideo||vid===excludedVideo)continue;
+     const title=String(moment.mediaMetadata?.title||moment.title||'');
+     const mine=groupableAutoTags(cleanAutoTags(moment.autoTags), title).filter(t=>t.type==='song');
+     if(!mine.some(t=>songKeys.has(t.key)))continue;
+     const owner=ownerOf(pack.share.subjectId,handles);
+     items.push({
+      shareId:pack.share.shareId,
+      momentId:moment.id,
+      videoId:vid,
+      title:moment.title||'',
+      date:moment.date||'',
+      thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||youtubeStageThumbUrl(vid,'mqdefault')||'',
+      owner:owner||null,
+      aiTester
+     });
+    }
+   }
+   items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.shareId).localeCompare(String(b.shareId)));
+   return {items:items.slice(0,want)};
   },
   // #1025 1단계: 공개 순간 중 '세로 영상'만 무작위로 내려준다.
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
@@ -1210,6 +1284,8 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #818 1단계: 같은 노래의 다른 무대 추천(읽기 전용·공개만). 담은 사람 정보는 응답에 넣지 않는다.
   if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
+  // #2368 1단계: 같은 노래의 다른 공개 순간(읽기 전용·공개만). 응답에는 주인 아이디(handle)만 넣는다.
+  if(path==='/api/public/same-song-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.sameSongMoments({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||6}),headers:NO_STORE};}
   // 세로 실측은 서버가 대신 한다 — 가로 영상의 oardefault 404가 화면 콘솔에 남지 않는다.
   const thumbSize=path.match(/^\/api\/public\/youtube-thumb\/([A-Za-z0-9_-]{11})$/);
   if(thumbSize&&method==='GET'){

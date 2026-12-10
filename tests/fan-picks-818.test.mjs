@@ -34,7 +34,7 @@ function setup() {
   const communityRepo = createMemoryCommunityRepo({isPrivateTree: (p, s, t) => t === privateId, isDiscoverOn: (p, s, t) => discoverRepo.isOn(p, s, t)});
   let privateId = null;
   const service = createCommunityService({communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin: {roleFor: async v => v.subjectId === 'honor' ? 'ai_customer' : null}});
-  return {service, rows, save, discoverRepo, communityRepo, setPrivate: id => { privateId = id; }, seed: () => communityRepo.seedShares(rows)};
+  return {service, rows, save, discoverRepo, communityRepo, workspaceRepo, shareRepo, setPrivate: id => { privateId = id; }, seed: () => communityRepo.seedShares(rows)};
 }
 
 test('#818 같은 노래의 다른 무대를 담은 수 순으로 주고 비공개·사람 정보는 넣지 않는다', async () => {
@@ -66,4 +66,51 @@ test('#818 같은 노래의 다른 무대를 담은 수 순으로 주고 비공�
   assert.ok(!ids.includes('base1111111'), '기준 영상 자체는 없음');
   const raw = JSON.stringify(res);
   for (const who of ['alice', 'bob', 'carol', 'dave', 'honor', 'erin', 'subjectId', 'handle']) assert.ok(!raw.includes(who), '담은 사람 정보 없음: ' + who);
+});
+
+// #2368 1단계: 자동 태그 노래 key로 다른 공개 순간을 순간 단위로 돌려준다 — 새 표 없이 조회만.
+test('#2368 같은 노래 다른 공개 순간: 같은 노래 셋 중 기준 제외 둘, 다른 노래·비공개·같은 영상 제외', async () => {
+  const songTag = hex => ({ key: 'song:h' + hex, type: 'song', label: '슈퍼샤이' });
+  const otherTag = hex => ({ key: 'song:h' + hex, type: 'song', label: '다른노래' });
+  const rowsByVideo = {
+    base1111111: { status: 'done', tags: [songTag('0123456789')] },
+    aaaa1111111: { status: 'done', tags: [songTag('0123456789')] },
+    bbbb2222222: { status: 'done', tags: [songTag('0123456789')] },
+    cccc3333333: { status: 'done', tags: [otherTag('abcdef0123')] },
+    dddd4444444: { status: 'done', tags: [songTag('0123456789')] },
+    eeee5555555: { status: 'done', tags: [songTag('0123456789')] }
+  };
+  const videoAutoTagsRepo = { async getMany(ids) { const out = new Map(); for (const id of ids) if (rowsByVideo[id]) out.set(id, rowsByVideo[id]); return out; } };
+  const d = setup();
+  const base = await d.save('alice', '기준 트리', [
+    { title: '슈퍼샤이 직캠 무대', url: V('base1111111'), keywords: [] }
+  ]);
+  await d.save('bob', '밥 트리', [
+    { title: '슈퍼샤이 무대 A', url: V('aaaa1111111'), keywords: [] },
+    { title: '슈퍼샤이 무대 B', url: V('bbbb2222222'), keywords: [] },
+    { title: '다른 노래 무대', url: V('cccc3333333'), keywords: [] },
+    { title: '같은 영상 무대', url: V('base1111111'), keywords: [] }
+  ]);
+  await d.save('carol', '캐럴 트리', [{ title: '슈퍼샤이 무대 C', url: V('dddd4444444'), keywords: [] }]);
+  const priv = await d.save('erin', '비공개 트리', [{ title: '슈퍼샤이 무대 D', url: V('eeee5555555'), keywords: [] }]);
+  d.setPrivate(priv.tree.id);
+  for (const row of d.rows) await d.discoverRepo.set({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId, discover: true });
+  d.seed();
+  const handleRepo = { handlesFor: async ({ subjectIds }) => new Map(subjectIds.map(id => [id, { handle: id + '_fan', email: id + '@example.test', displayName: '실명-' + id }])) };
+  const service = createCommunityService({
+    communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo, productId: PRODUCT,
+    admin: { roleFor: async () => null }, videoAutoTagsRepo, handleRepo
+  });
+  const res = await service.sameSongMoments({ momentId: base.tree.moments[0].id, shareId: base.shareId, viewerSubjectId: null });
+  const vids = res.items.map(i => i.videoId);
+  assert.ok(!vids.includes('base1111111'), '기준 순간·같은 영상 제외');
+  assert.ok(!vids.includes('cccc3333333'), '다른 노래 제외');
+  assert.ok(!vids.includes('eeee5555555'), '비공개 트리 제외');
+  assert.equal(vids.length, 3, '같은 노래 다른 공개 순간 셋: ' + JSON.stringify(vids));
+  const raw = JSON.stringify(res);
+  for (const secret of ['"alice"', '"bob"', '"carol"', '"erin"', '@example.test', '실명-', 'subjectId']) assert.ok(!raw.includes(secret), '주인 내부 정보 없음: ' + secret);
+  assert.ok(res.items.every(i => i.owner && i.owner.handle && i.owner.handle.endsWith('_fan')), 'handle만 실린다: ' + JSON.stringify(res.items.map(i => i.owner)));
+  // 같은 노래가 없으면 빈 목록(줄 숨김과 같다).
+  const empty = await service.sameSongMoments({ momentId: '없는순간', shareId: base.shareId, viewerSubjectId: null });
+  assert.deepEqual(empty.items, [], '없는 기준 순간이면 빈 목록');
 });
