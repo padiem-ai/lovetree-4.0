@@ -1061,9 +1061,9 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
 test('#2351 정지 회원의 담기·♡는 내 소식에서 빠지고 풀면 돌아온다', {skip}, async()=>{
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool=await createPool(DATABASE_URL,{max:3});
+  const productId='lt-'+suffix();
   try {
     await applySchema(pool);
-    const productId='lt-'+suffix();
     const {tree,shareId}=await publishStageTestTree(pool,productId,'alice',[{url:stageTestUrl}]);
     const base=createCommunityRepo(pool);
     const communityRepo=createMyNewsRepo(createMomentCommunityRepo(base,pool),pool);
@@ -1078,7 +1078,12 @@ test('#2351 정지 회원의 담기·♡는 내 소식에서 빠지고 풀면 �
     assert.equal((await news.unread('alice')).unreadCount,0);
     await communityRepo.applySanction({productId,subjectId:'bob',kind:'lift',actorSubjectId:'admin'});
     assert.equal(await count(),2);
-  } finally { await pool.end(); }
+  } finally {
+    // 제재·처리 기록 행을 남기지 않는다 — 다음 시험이 schema.sql을 다시 적용할 때 처리 기록 허용값 검사가 이 행들 때문에 깨진다.
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id=$1',[productId]).catch(()=>{});
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1',[productId]).catch(()=>{});
+    await pool.end();
+  }
 });
 
 test('PostgreSQL에서 댓글은 작성자·트리 주인·운영자만 지우고 운영자는 숨김과 감사 기록을 남긴다', {skip}, async()=>{

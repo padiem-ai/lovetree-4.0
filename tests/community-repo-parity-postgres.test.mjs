@@ -331,6 +331,14 @@ test('#1924 순간 댓글은 시험 계정 글을 거른 뒤 요청한 개수와
 // #2351 3단계(대표 결정 12-10): 정지·영구 정지 중인 회원이 남긴 공감·즐겨찾기는 남의 숫자에서 빠지고, 풀리면 다시 센다.
 // 공개 숨김과 같은 경계(suspendedOwnerSql)를 쓰므로 쓰기 제한은 빼지 않는다. 본인 표시(favored·hearted·mine)는 그대로다.
 test('#2351 정지 회원의 공감·즐겨찾기는 숫자에서 빠지고 풀면 다시 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
+  // 제재·처리 기록 행을 남기지 않는다 — 다음 시험이 schema.sql을 다시 적용할 때 처리 기록 허용값 검사가 이 행들 때문에 깨진다.
+  t.after(async () => {
+    const pool = await createPool(url, { max: 1 });
+    try {
+      await pool.query("DELETE FROM lovetree_community_member_sanctions WHERE product_id LIKE 'repo-parity-%'");
+      await pool.query("DELETE FROM lovetree_community_moderation_audit WHERE product_id LIKE 'repo-parity-%' AND target_type = 'member'");
+    } finally { await pool.end(); }
+  });
   const result = await runPair(t, async ({ productId, communityRepo }) => {
     const shareId = shareKey('alpha');
     const moment = { productId, shareId, momentId: 'root' };
