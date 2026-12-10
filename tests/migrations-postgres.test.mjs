@@ -1179,6 +1179,47 @@ test('#2351 회원 제재 마이그레이션 — 재실행에 같고 새 허용�
   }
 });
 
+// #2351 3단계 보완: 이의 신청 표 — 재실행 안전 + 한 제재에 한 번 + 새 허용값 + 되돌리기 뒤 재적용.
+test('#2351 이의 신청 마이그레이션 — 재실행에 같고 한 제재에 한 번이며 되돌릴 수 있다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'lt-appeal-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const repo = createCommunityRepo(pool);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await pool.query(await readFile(new URL('../server/db/migrations/member-sanctions-261208.sql', import.meta.url), 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/member-sanctions-appeals-261210.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/member-sanctions-appeals-261210-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const cols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_community_sanction_appeals' ORDER BY ordinal_position`);
+    assert.deepEqual(cols.rows.map(r => r.column_name), ['id', 'product_id', 'subject_id', 'sanction_id', 'body', 'status', 'decision_reason', 'decided_by', 'decided_at', 'created_at']);
+    const sanction = await repo.applySanction({ productId, subjectId: 'owner-appeal', kind: 'suspend', reason: '반복 위반', endsAt: new Date(Date.now() + 30 * 86400000).toISOString(), actorSubjectId: 'admin-appeal' });
+    const appeal = await repo.createAppeal({ productId, subjectId: 'owner-appeal', sanctionId: sanction.id, body: '오해가 있었어요' });
+    assert.equal(appeal.status, 'open');
+    assert.equal(await repo.createAppeal({ productId, subjectId: 'owner-appeal', sanctionId: sanction.id, body: '두 번째' }), null, '한 제재에 이의 신청은 한 번');
+    assert.equal((await repo.listActiveSanctions({ productId })).length, 1);
+    assert.equal((await repo.listAppeals({ productId }))[0].sanctionKind, 'suspend');
+    const decided = await repo.decideAppeal({ productId, appealId: appeal.id, status: 'rejected', reason: '확인됨', actorSubjectId: 'admin-appeal' });
+    assert.equal(decided.status, 'rejected');
+    assert.equal(await repo.decideAppeal({ productId, appealId: appeal.id, status: 'accepted', actorSubjectId: 'admin-appeal' }), null, '결정은 한 번');
+    const audit = await pool.query(`SELECT action FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action='appeal_rejected'`, [productId]);
+    assert.equal(audit.rowCount, 1);
+    await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1`, [productId]);
+    await pool.query(rollback);
+    assert.equal((await pool.query(`SELECT to_regclass('lovetree_community_sanction_appeals') AS t`)).rows[0].t, null);
+    await pool.query(migration);
+    assert.ok((await pool.query(`SELECT to_regclass('lovetree_community_sanction_appeals') AS t`)).rows[0].t, '되돌린 뒤 다시 적용하면 표가 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_sanction_appeals WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
 // #2351 3단계: 실제 저장소로 제재 걸기·이력·이메일 차단과 공개 거름 문구를 검증한다.
 test('#2351 회원 제재 저장소 — 걸기·이력·이메일 차단이 남는다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);

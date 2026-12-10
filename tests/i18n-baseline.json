@@ -23,6 +23,10 @@
     "public/v41/views/board/board-detail.js",
     "public/v41/views/board/board-plus.js",
     "public/v41/panel-templates/video-dup.mjs",
+    "public/v41/sanction-text.mjs",
+    "public/v41/sanction-notice.mjs",
+    "public/v41/write-restricted.mjs",
+    "src/admin-sanctions.js",
     "public/v41/text-translation.mjs"
   ]
 }

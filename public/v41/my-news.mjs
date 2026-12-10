@@ -8,6 +8,8 @@
 import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
+import {sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
+import {t} from './i18n/index.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한' };
@@ -83,13 +85,15 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     }
     const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
     const ai = newsAiLabel(line);
-    const last = (line?.kind === 'comment' || line?.kind === 'reply' || line?.kind === 'sanction') && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
+    // #2351 3단계: 제재 줄은 서버 재료(sanction)로 사전 문구를 만든다(시작·기간 끝·풀림·이의 결과). 재료가 없는 옛 줄은 lastBody.
+    const lastText = line?.kind === 'sanction' ? sanctionNewsText(line) : String(line?.lastBody || '');
+    const last = (line?.kind === 'comment' || line?.kind === 'reply' || line?.kind === 'sanction') && lastText ? `<span class="my-news-last">${esc(lastText)}</span>` : '';
     const targetRow = target ? `<span class="my-news-target">${esc(target)}</span>` : '';
     // #1443: 남의 트리에서 받은 답글 줄에만 서버가 그 트리 주인의 공개 아이디를 준다 — 개인 페이지 연결.
     const owner = line?.kind === 'reply' ? personHandle(line?.owner?.handle) : '';
     const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">@${esc(owner)}의 트리</a>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
-    const appeal = line?.kind === 'sanction' ? `<button type="button" class="my-news-action" data-news-appeal>이의 신청</button>` : '';
+    const appeal = sanctionLineCanAppeal(line) ? `<button type="button" class="my-news-action" data-news-appeal>${esc(t('sanction.news.appealButton'))}</button>` : '';
     const targetAttrs = line?.treeId
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
         (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +

@@ -217,7 +217,10 @@ const authenticate = withPersonaGuard(createSharedAccessAuth({ enabled: true, le
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool, { discoverProjection });
 const accountSeenRepo = createAccountSeenRepo(pool);
-const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
+// #2351 3단계: 재가입 막기 이메일 해시는 서버 비밀값 HMAC(대표 결정 12-10) — AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 쓴다.
+// 비밀값이 비어 있으면 옛 SHA-256으로 남는다 — 조용히 약해지지 않게 시작할 때 한 줄 알린다(값은 적지 않는다).
+if (!LOVETREE_PROXY_SECRET) console.warn('[lovetree-sanction-email] LOVETREE_PROXY_SECRET 없음 — 재가입 막기 해시가 옛 SHA-256으로 남아요.');
+const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
   productId: LOVETREE_PRODUCT_ID,
@@ -235,6 +238,7 @@ const trustedAccountEmail = createAccountEmailStore({
   repo: accountRepo,
   productId: LOVETREE_PRODUCT_ID,
   verify: createVerifier({ audience: LOVETREE_PRODUCT_ID }),
+  emailHashSecret: LOVETREE_PROXY_SECRET,
   // 2026-11-30: 첫 로그인 때 공개 아이디가 없으면 랜덤으로 만든다(실패해도 로그인은 그대로).
   onAccountSeen: ({ subjectId }) => handleService.ensureHandle(subjectId)
 });
