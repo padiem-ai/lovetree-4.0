@@ -645,4 +645,9 @@ export default {
   'tiktok.playFailed': '바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.',
   'tiktok.previewTitle': 'TikTok 영상',
   'tiktok.previewNote': '재생을 누르면 TikTok 재생기가 열려요.',
+  // #791 2단계 비메오 담기·재생(moment-source.mjs, vimeo-player.mjs, 담기 창)
+  'vimeo.frameTitle': 'Vimeo 영상',
+  'vimeo.titleNeeded': '제목을 적어 주세요. 이 영상의 제목을 불러오지 못했어요.',
+  'vimeo.privateNotice': '공개 영상만 담을 수 있어요.',
+  'vimeo.playFailed': '바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.',
 };

@@ -88,6 +88,8 @@ export function previewState(parsed) {
   if (parsed.status !== 'ok') return 'invalid';
   // #791: 틱톡은 영상 정보(제목·썸네일)를 서버에서 받아 미리보기에 보이므로 따로 가른다.
   if (parsed.kind === 'tiktok') return 'tiktok';
+  // #791 2단계: 비메오도 영상 정보를 서버에서 받는다(가로 영상).
+  if (parsed.kind === 'vimeo') return 'vimeo';
   return parsed.kind === 'youtube' ? 'youtube' : 'link';
 }
 
@@ -103,6 +105,8 @@ export function previewTag(url, kind = '') {
   }
   // #791: 틱톡은 긴 주소(www)와 짧은 주소(vm·vt) 모두 한 이름으로 보인다.
   if (kind === 'tiktok' || host === 'tiktok.com' || host === 'm.tiktok.com' || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') return 'TIKTOK';
+  // #791 2단계: 비메오는 긴 주소와 재생기 주소 모두 한 이름으로 보인다.
+  if (kind === 'vimeo' || host === 'vimeo.com' || host === 'player.vimeo.com') return 'VIMEO';
   return kind === 'youtube' ? 'YOUTUBE' : host;
 }
 

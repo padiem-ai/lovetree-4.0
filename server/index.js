@@ -49,6 +49,7 @@ import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
 import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
+import { createVimeoOembedHandler } from './vimeo-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
@@ -407,6 +408,7 @@ const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({
   includeAi: process.env.LT_SCENE_PICKS_INCLUDE_AI === '1'
 });
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
+const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
 const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage });
@@ -485,6 +487,7 @@ const handlers = {
   notice: (request) => noticeHandler(request),
   youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
+  vimeo: (request) => vimeoOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   // #2407 3단계: 도우미 세기는 ai-assist 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).

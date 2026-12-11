@@ -5,7 +5,7 @@
 import { parseQuickUrl } from './quick-add.mjs';
 import { rangeFields } from './domain.mjs';
 import { videoKey } from './same-stage.mjs';
-import { fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields } from './video-title.mjs';
+import { fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields } from './video-title.mjs';
 
 // share_target params 가 싣고 오는 쿼리 이름(매니페스트와 한 벌).
 export const INTAKE_URL_PARAM = 'quickadd';
@@ -63,6 +63,18 @@ export async function resolveMediaMetadata(url, { describe, timeoutMs = INTAKE_T
       return fields;
     } finally {
       clearTimeout(tiktokTimer);
+    }
+  }
+  // #791 2단계: 비메오도 같은 길로 받는다. 비공개면 vimeoBlocked를 딸려 돌려줘 부르는 쪽이 담지 않고 안내한다.
+  if (parsed.status === 'ok' && parsed.kind === 'vimeo') {
+    let vimeoTimer = null;
+    const vimeoTimedOut = new Promise((resolve) => { vimeoTimer = setTimeout(() => resolve(null), Math.max(0, timeoutMs)); });
+    try {
+      const metadata = await Promise.race([fetchVimeoMetadata(parsed.value, fetchImpl), vimeoTimedOut]);
+      if (metadata?.blocked) return { vimeoBlocked: true };
+      return vimeoSaveFields(metadata);
+    } finally {
+      clearTimeout(vimeoTimer);
     }
   }
   if (parsed.status !== 'ok' || parsed.kind !== 'youtube' || !parsed.videoId) return {};

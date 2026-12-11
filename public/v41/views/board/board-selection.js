@@ -203,7 +203,8 @@
     const sequence = { items: ids.map(id => ({id})), index, open: next => openViewer(next, ids) };
     LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), {
       head: LTLabels.type(m.originalType || m.type), emotion: m.emotion, date: m.date,
-      source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds
+      source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds,
+      thumbnail: m.mediaMetadata?.thumbnail || m.mediaMetadata?.thumbnailUrl || ''
     });
     // 교체 직전에 잡은 설명 줄만 사용한다. 늦게 온 모듈이 다른 순간에 붙지 않는다.
     const anchor = document.querySelector('.lt-lightbox .lt-lightbox-meta');

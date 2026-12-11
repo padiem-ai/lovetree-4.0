@@ -139,7 +139,9 @@ html[data-lt-theme=garden] .lt-media-body button{color:var(--lt-paper)}
 .lt-yt-frame{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px;background:#000}
 /* #393 1: 세로 영상(쇼츠 주소·세로 비율 정보)은 세로 틀(9:16). 썸네일·재생 모두 같은 비율, 잘림 없음. */
 .lt-media-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:8px 0 0}
-.lt-media-toolbar button{min-width:44px;min-height:44px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.08);color:inherit;font-size:13px;cursor:pointer}
+/* #791: 재생·크게 보기 단추는 책의 다른 영상 카드 단추와 같은 바탕·글자(밤 배경 위 밝은 글자, 정원 종이 위 짙은 잉크). */
+.lt-media-toolbar button,.lt-yt-play{min-width:44px;min-height:44px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(7,7,12,.72);color:var(--lt-pearl);font-size:13px;cursor:pointer}
+html[data-lt-theme=garden] .lt-media-toolbar button,html[data-lt-theme=garden] .lt-yt-play{background:var(--lt-paper);color:var(--lt-gold-ink)}
 .lt-media-toolbar button:hover{background:rgba(255,230,166,.18)}
 .lt-media-toolbar button:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px}
 .lt-media[data-lt-vertical="1"] .lt-media-body{height:360px}
@@ -150,18 +152,28 @@ html[data-lt-theme=garden] .lt-media-body button{color:var(--lt-paper)}
 .lt-media[data-lt-vertical="1"] .lt-yt-frame{width:auto;height:100%;max-width:100%;aspect-ratio:9/16}
 .lt-media[data-lt-vertical="1"] .lt-media-body video{width:auto!important;height:100%!important;max-height:none!important;object-fit:contain!important}
 /* #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 복귀. */
-.lt-lightbox{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;background:rgba(4,4,7,.93)}
+.lt-lightbox{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;background:#040407}
 .lt-lightbox-stage{display:grid;place-items:center;max-width:100%;max-height:100%}
 .lt-lightbox-media{display:block;border:0;border-radius:12px;background:#000;width:min(94vw,calc((100dvh - 96px)*16/9));max-height:calc(100dvh - 96px);aspect-ratio:16/9}
 video.lt-lightbox-media{object-fit:contain}
 .lt-lightbox-vertical .lt-lightbox-media{width:auto;height:min(calc(100dvh - 72px),calc(94vw*16/9));max-width:94vw;max-height:calc(100dvh - 72px);aspect-ratio:9/16}
 .lt-lightbox-kicker{position:absolute;top:18px;left:50%;transform:translateX(-50%);margin:0;color:var(--lt-muted);font-size:13px;line-height:1.4;text-align:center}
+/* #791: ✕는 화면 모서리가 아니라 플레이어 판 오른쪽 위에 붙인다. 판 크기(--lt-lb-w·h)는 아래 .lt-lightbox-media 와 같은 식이다. */
+.lt-lightbox:not(.lt-lightbox-sequence){--lt-lb-h:min(calc(100dvh - 96px),calc(94vw*9/16));--lt-lb-w:calc(var(--lt-lb-h)*16/9)}
+.lt-lightbox-vertical:not(.lt-lightbox-sequence){--lt-lb-h:min(calc(100dvh - 72px),calc(94vw*16/9));--lt-lb-w:calc(var(--lt-lb-h)*9/16)}
+.lt-lightbox:not(.lt-lightbox-sequence) .lt-lightbox-close{top:max(6px,calc((100% - var(--lt-lb-h))/2 - 44px));right:max(6px,calc((100% - var(--lt-lb-w))/2 - 44px))}
 .lt-lightbox-close{position:absolute;top:14px;right:16px;min-width:44px;min-height:44px;border:1px solid var(--lt-line);border-radius:50%;background:var(--lt-glass);color:var(--lt-pearl);font-size:20px;line-height:1;cursor:pointer}
 .lt-lightbox-close:hover{border-color:var(--lt-gold-line);color:var(--lt-gold)}
-.lt-lightbox-title{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:90vw;margin:0;color:var(--lt-muted);font-size:13px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt-lightbox-title{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:90vw;margin:0;color:var(--lt-paper);font-size:13px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-lightbox-meta{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);max-width:90vw;max-height:24vh;overflow:auto;margin:0;padding:10px 14px;border:1px solid var(--lt-line);border-radius:12px;background:var(--lt-glass-strong);color:var(--lt-muted);font-size:13px;line-height:1.6;text-align:center;white-space:pre-line;pointer-events:none}
 .lt-lightbox-photo{width:auto;height:auto;max-width:94vw;max-height:calc(100dvh - 96px);aspect-ratio:auto;object-fit:contain}
-.lt-lightbox-note{margin:0;padding:20px;color:var(--lt-pearl);font-size:14px;line-height:1.7;text-align:center}
+.lt-lightbox-note{margin:0;padding:20px;color:var(--lt-paper);font-size:14px;line-height:1.7;text-align:center}
+/* #791 저장 썸네일과 재생 실패 안내 판 */
+.lt-lightbox-fallback{position:relative;width:min(94vw,calc((100dvh - 96px)*16/9));max-height:calc(100dvh - 96px);aspect-ratio:16/9;border-radius:12px;background:#000;overflow:hidden}
+.lt-lightbox-fallback>.lt-lightbox-poster{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.lt-lightbox-fallback-note{position:absolute;inset:auto 0 0;display:grid;place-items:center;padding:4px 16px 8px;background:rgba(4,4,7,.9);color:var(--lt-paper)}
+.lt-lightbox-fallback-note .lt-lightbox-note{padding:0;font-size:12px;line-height:1.5}
+.lt-lightbox-stage>a,.lt-lightbox-fallback-note>a{display:inline-flex;align-items:center;min-height:44px;color:var(--lt-paper);text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:reduce){.lt-lightbox{backdrop-filter:none}}
 
 .private-upload{margin:16px 0;padding:16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card)}.private-upload p{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.private-upload input[type=file]{width:100%;min-height:44px}.private-upload button,.private-upload summary{min-height:44px}.upload-asset{padding:12px 0;border-top:1px solid var(--lt-line)}.upload-asset button{margin:4px 8px 4px 0}.private-upload details{margin-top:12px}
@@ -680,3 +692,5 @@ dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 .lt-media[data-lt-tiktok] .yt-video-stage{width:100%;flex:0 0 auto;align-items:center}
 .lt-media[data-lt-tiktok] .yt-video-row{padding:0 12px}
 .lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-toolbar{display:none}
+/* #791 2단계: 비메오는 가로 영상이라 유튜브 가로 틀(.lt-yt-frame)을 그대로 쓴다. 재생 줄만 감춘다. */
+.lt-media[data-lt-vimeo-playing="1"] .lt-media-toolbar{display:none}
