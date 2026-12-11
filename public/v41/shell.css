@@ -1523,8 +1523,7 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 @media(max-width:600px){
 #lt-visitor-caption.lt-visit-plate:not([hidden]){padding-top:2px;padding-bottom:2px;column-gap:6px}
 #lt-visitor-caption.lt-visit-plate:not([hidden]) .lt-plate-cover{height:34px}
-#lt-visitor-caption .lt-visitor-moments{width:44px;min-width:44px;padding:0;font-size:0}
-#lt-visitor-caption .lt-visitor-moments::before{content:'순간';font-size:13px;line-height:1}
+#lt-visitor-caption .lt-visitor-moments{display:block;width:44px;min-width:44px;padding:0 2px;font-size:13px;line-height:44px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #lt-visitor-caption .lt-visitor-chips>button{min-width:44px;padding:0 2px}
 }
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
