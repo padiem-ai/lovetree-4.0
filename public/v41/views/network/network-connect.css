@@ -1,0 +1,42 @@
+/* #1096 지도 '잇기' — 켠 상태에서만 보이는 작은 창. 색·모서리는 --lt-* 토큰만 쓴다(날아가며 보기 판과 같은 한 벌).
+   영상 썸네일 위에는 아무것도 올리지 않는다: 창은 점·썸네일·이름표를 피해 네 자리(아래·오른쪽·왼쪽·위) 가운데 한 곳에 서고(network-connect.js의 place),
+   끄는 선은 점 아래에, 고리는 점 바깥에 그린다. 흐림 효과는 쓰지 않는다. */
+.map-connect{position:absolute;z-index:37;width:min(380px,calc(100vw - 24px));pointer-events:none}
+.map-connect[hidden],.map-connect [hidden]{display:none}
+.map-connect[data-slot="bottom"]{left:50%;bottom:calc(var(--lt-bottom-cover,118px) + 12px);transform:translateX(-50%)}
+.map-connect[data-slot="top"]{left:50%;top:var(--lt-sheet-top,190px);transform:translateX(-50%)}
+.map-connect[data-slot="right"]{right:16px;top:50%;transform:translateY(-50%)}
+.map-connect[data-slot="left"]{left:16px;top:50%;transform:translateY(-50%)}
+.map-connect-box{pointer-events:auto;display:grid;gap:8px;padding:12px;border:1px solid var(--lt-role-border);border-radius:var(--lt-r-panel);background:var(--lt-stage);color:var(--lt-role-text-strong)}
+.map-connect-box h3{margin:0;font-size:15px;line-height:1.3}
+.map-connect-box p{margin:0;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.map-connect-note{color:var(--lt-role-text-strong)}
+.map-connect-reason{display:grid;gap:4px}
+.map-connect-reason label{font-size:13px;color:var(--lt-role-text-muted)}
+.map-connect-reason input{box-sizing:border-box;width:100%;min-height:44px;padding:0 10px;font-size:14px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-role-text-strong)}
+.map-connect-reason input:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.map-connect-actions{display:flex;flex-wrap:wrap;gap:6px}
+.map-connect-actions button{flex:1 1 auto;min-width:44px;min-height:44px;padding:0 12px;font-size:14px;font-weight:600;line-height:1.25;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);cursor:pointer}
+.map-connect-actions button:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.map-connect-actions button:enabled:hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
+.map-connect-actions button:disabled{opacity:.52;cursor:default}
+#mapConnectMove,#mapConnectHere,#mapConnectUndo{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg)}
+#mapConnectMove:enabled:hover,#mapConnectHere:enabled:hover,#mapConnectUndo:enabled:hover{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg);filter:brightness(1.08)}
+.map-connect-done p{font-weight:600}
+@media(max-width:640px){
+  .map-connect{left:12px;right:12px;width:auto;transform:none}
+  /* 아래 자리는 셸의 ＋ 단추(오른쪽 아래 지름 56px)를 피해 그 왼쪽까지만 쓴다. */
+  .map-connect[data-slot="bottom"]{left:12px;right:84px;bottom:var(--lt-sheet-bottom,104px);transform:none}
+  .map-connect[data-slot="top"]{left:12px;right:12px;top:var(--lt-sheet-top,190px);transform:none}
+}
+/* 도구 줄의 '잇기' 단추: 보이는 크기는 다른 단추와 같고 누름 높이만 44px(날아가며 보기와 같은 방식). */
+.lt-screen-toolbar #mapConnectBtn{gap:5px;white-space:nowrap;background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);border-color:var(--lt-role-idle-border)}
+.lt-screen-toolbar #mapConnectBtn:enabled:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
+.lt-screen-toolbar #mapConnectBtn[aria-pressed="true"]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg)}
+.lt-screen-toolbar #mapConnectBtn[aria-disabled="true"]{opacity:.72}
+.lt-screen-toolbar .lt-toolbar-tools #mapConnectBtn{flex:none;min-width:64px;z-index:1}
+html[data-v41-screen=network] #mapConnectBtn{position:relative}
+html[data-v41-screen=network] #mapConnectBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+@media (min-width:641px) and (max-width:1000px) and (orientation:landscape){html[data-v41-screen=network] #mapConnectBtn::after{inset:-4px 0}}
+.lt-screen-toolbar #mapConnectBtn[hidden]{display:none}
+#stage.is-connecting{cursor:crosshair}
