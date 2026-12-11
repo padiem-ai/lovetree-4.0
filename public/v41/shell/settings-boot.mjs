@@ -1,4 +1,5 @@
 import {settleHomeTitleHint} from '../home-title-state.mjs';
+import { t } from '../i18n/index.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // 설정·계정 창 중 부팅 몫 — 적용된 설정(고급 기능)·머리줄·계정 메뉴·공개 주소를 맡는다(#1924 59번 3차).
@@ -195,7 +196,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    if(readTry(window).length)clearTry(window);else retryLastTry(window);
    readVisitMoodSwitch(window);
    const on=readTry(window).length>0;
-   accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
+   accountTry.textContent=on?t('shell.tryOn'):t('shell.tryOff');
    accountTry.classList.toggle('lt-try-on',on);
    closeAccountMenu();
    accountTry.blur();
