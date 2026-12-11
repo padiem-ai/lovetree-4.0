@@ -121,7 +121,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 #settings-translation-lang-select{box-sizing:border-box;width:100%;min-height:44px;padding:0 36px 0 12px;appearance:none;-webkit-appearance:none;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:14px}
 #settings-translation-lang-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-lang-select-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--lt-muted);font-size:12px;line-height:1}
-#settings-translation-lang-select:lang(th),#settings-translation-lang-select option:lang(th){font-family:var(--lt-font-th);font-size:16px}
+/* #2532: 언어별 글꼴만 다르게 하고 태국어도 다른 이름과 같은 크기·기준선으로 그린다. */
+#settings-translation-lang-select:lang(th),#settings-translation-lang-select option:lang(th){font-family:var(--lt-font-th)}
 .settings-translation-custom-row{display:flex;gap:6px;margin-top:6px}
 .settings-translation-custom-row[hidden]{display:none}
 #settings-translation-lang-custom{flex:1 1 auto;min-width:0;min-height:44px;padding:0 12px;font-size:12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink)}

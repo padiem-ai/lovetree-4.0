@@ -898,22 +898,65 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
     const b=p.nextElementSibling;
     const toggle=b.querySelector('.lt-translate-toggle');
     const picker=b.querySelector('.lt-translate-picker');
+    const menu=b.querySelector('.lt-translate-menu');
+    const menuRect=menu.getBoundingClientRect();
     const range=document.createRange();range.selectNodeContents(picker);
     const glyph=range.getClientRects()[0];
     const tr=toggle.getBoundingClientRect();
+    const custom=menu.querySelector('.lt-translate-custom-trigger');
     return {
      gap:glyph.left-tr.right,
-     items:[...b.querySelectorAll('.lt-translate-menu-item')].map(i=>({lang:i.getAttribute('lang'),size:getComputedStyle(i).fontSize,family:getComputedStyle(i).fontFamily}))
+     menu:{left:menuRect.left,right:menuRect.right,width:menuRect.width,boxWidth:b.getBoundingClientRect().width,customBorder:getComputedStyle(custom).borderTopStyle},
+     items:[...menu.querySelectorAll(':scope > .lt-translate-menu-item')].map(i=>{
+      const r=i.getBoundingClientRect(),s=getComputedStyle(i),textRange=document.createRange();textRange.selectNodeContents(i);const textRect=textRange.getBoundingClientRect();
+      return {lang:i.getAttribute('lang'),size:s.fontSize,lineHeight:s.lineHeight,family:s.fontFamily,left:r.left,top:r.top,width:r.width,height:r.height,textCenter:textRect.top+textRect.height/2,checked:i.getAttribute('aria-checked'),check:getComputedStyle(i,'::before').content,decoration:s.textDecorationLine};
+     })
     };
    });
    assert.ok(info.gap<=8&&info.gap>=-2,`넓이 ${vp.width}: 화살표 간격 ${info.gap}px가 8px 이하이다`);
-   // #2532: 태국어만 글자 크기를 키워 다른 언어와 같아 보이게 한다 — 나머지는 모두 같은 크기.
-   const presetSizes=info.items.filter(i=>i.lang&&i.lang!=='th').map(i=>i.size);
-   assert.equal(new Set(presetSizes).size,1,`넓이 ${vp.width}: 태국어를 뺀 목록 이름 글자 크기가 모두 같다 ${JSON.stringify(presetSizes)}`);
-   const thItem=info.items.find(i=>i.lang==='th');
-   assert.ok(parseFloat(thItem.size)>=parseFloat(presetSizes[0]),`넓이 ${vp.width}: 태국어 이름이 작아 보이지 않는다 (${thItem.size} vs ${presetSizes[0]})`);
+   // #2532: 모든 언어의 크기·줄 높이·왼쪽 시작선이 같고, 한 줄에 하나씩 놓인다.
+   assert.equal(new Set(info.items.map(i=>i.size)).size,1,`넓이 ${vp.width}: 태국어를 포함한 목록 글자 크기가 모두 같다 ${JSON.stringify(info.items.map(i=>[i.lang,i.size]))}`);
+   assert.equal(new Set(info.items.map(i=>i.lineHeight)).size,1,`넓이 ${vp.width}: 태국어를 포함한 목록 줄 높이가 모두 같다`);
+   assert.equal(new Set(info.items.map(i=>i.left)).size,1,`넓이 ${vp.width}: 일곱 줄의 왼쪽 시작선이 같다`);
+   assert.equal(new Set(info.items.map(i=>i.width)).size,1,`넓이 ${vp.width}: 일곱 줄이 목록 폭을 같게 채운다`);
+   const textOffsets=info.items.filter(i=>i.lang).map(i=>i.textCenter-i.top-i.height/2);
+   assert.ok(Math.max(...textOffsets)-Math.min(...textOffsets)<=2,`넓이 ${vp.width}: 언어별 글리프의 중앙 기준선 차이가 2px 이내다 ${JSON.stringify(info.items.filter(i=>i.lang).map(i=>[i.lang,i.textCenter-i.top-i.height/2]))}`);
+   for(const [index,item] of info.items.entries()){
+    assert.ok(item.height>=44,`넓이 ${vp.width}: ${item.lang||'custom'} 줄 높이 44px 이상`);
+    if(index)assert.ok(item.top>=info.items[index-1].top+info.items[index-1].height,`넓이 ${vp.width}: ${index+1}번째 줄이 앞 줄 아래에 온다(세로 목록)`);
+   }
+   assert.ok(info.menu.left>=0&&info.menu.right<=vp.width&&info.menu.width<=info.menu.boxWidth,`넓이 ${vp.width}: 목록 테두리가 번역 줄 안과 화면 안에 있다 ${JSON.stringify(info.menu)}`);
+   assert.equal(info.menu.customBorder,'solid','다른 언어 직접 쓰기 앞에 구분선이 있다');
+   const selected=info.items.find(i=>i.checked==='true');
+   assert.ok(selected&&selected.check.includes('✓'),'고른 언어를 밑줄 대신 ✓로 표시한다');
+   assert.equal(selected.decoration,'none','고른 언어에 밑줄을 긋지 않는다');
    const jaItem=info.items.find(i=>i.lang==='ja');
    assert.ok(/Hiragino|Yu Gothic|Noto Sans JP/.test(jaItem.family),`넓이 ${vp.width}: 일본어 이름이 언어별 글꼴을 쓴다 (${jaItem.family})`);
+   const thItem=info.items.find(i=>i.lang==='th');
+   assert.ok(/Noto Sans Thai|Leelawadee/.test(thItem.family),`넓이 ${vp.width}: 태국어 이름이 태국어 글꼴 순서를 쓴다 (${thItem.family})`);
+   const picker=box.locator('.lt-translate-picker');
+   const menu=box.locator('.lt-translate-menu');
+   await page.keyboard.press('ArrowDown');
+   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-translation-lang-code')),'en','아래 키가 다음 언어로 초점을 옮긴다');
+   await page.keyboard.press('ArrowUp');
+   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-translation-lang-code')),'ko','위 키가 앞 언어로 초점을 옮긴다');
+   await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+   await menu.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.translationLang')),'ja','Enter로 고른 언어가 저장된다');
+   assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'고른 뒤 초점이 목록 단추로 돌아온다');
+   await picker.click();await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+   assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'Esc가 목록을 닫고 초점을 돌려준다');
+   await picker.click();await box.locator('.lt-translate-custom-trigger').click();
+   const customRow=box.locator('.lt-translate-custom-row');
+   assert.equal(await customRow.isVisible(),true,'직접 쓰기를 고르기 전에는 숨겨 둔 입력 줄이 나타난다');
+   assert.ok(await box.locator('.lt-translate-custom').evaluate(el=>el.getBoundingClientRect().height>=44),'직접 쓰기 입력 높이 44px 이상');
+   assert.ok(await box.locator('.lt-translate-custom-apply').evaluate(el=>el.getBoundingClientRect().height>=44),'확인 단추 높이 44px 이상');
+   await box.locator('.lt-translate-custom').fill('Tagalog');await box.locator('.lt-translate-custom-apply').click();
+   await menu.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.translationLang')),'Tagalog','직접 쓴 언어가 저장된다');
+   await picker.click();await customRow.waitFor({state:'visible'});
+   assert.equal(await box.locator('.lt-translate-custom').inputValue(),'Tagalog','다시 열었을 때 저장한 직접 쓴 이름이 보인다');
+   await commentP.click();await menu.waitFor({state:'hidden'});
    await ctx.close();
   }
  }finally{

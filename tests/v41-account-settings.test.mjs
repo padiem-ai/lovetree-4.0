@@ -1386,6 +1386,10 @@ test('#2532 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열�
     await select.waitFor({ state: 'visible', timeout: 10000 });
     const optionValues = await select.locator('option').evaluateAll((opts) => opts.map((o) => o.value));
     assert.deepEqual(optionValues, ['ko', 'en', 'ja', 'th', 'zh', 'es', '__custom__'], '자주 쓰는 언어 여섯과 직접 쓰기가 맨 아래에 있다');
+    const optionSizes = await select.locator('option').evaluateAll((opts) => opts.map((o) => getComputedStyle(o).fontSize));
+    assert.equal(new Set(optionSizes).size, 1, `태국어를 포함한 드롭메뉴 이름의 글자 크기가 같다: ${optionSizes.join(', ')}`);
+    await select.selectOption('th');
+    assert.equal(await select.evaluate((el) => getComputedStyle(el).fontSize), optionSizes[0], '태국어를 골라도 선택칸 글자 크기가 같다');
     const customLabel = await select.locator('option[value="__custom__"]').textContent();
     assert.match(customLabel, /직접 쓰기/, '맨 아래 항목은 직접 쓰기다');
     await select.selectOption('__custom__');
