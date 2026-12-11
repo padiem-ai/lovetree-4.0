@@ -35,6 +35,16 @@ export function createTreePaths(ctx) {
     statusEl.textContent = notice;
     if (fade && notice) noticeTimer = setTimeout(() => { if (notice === text) { notice = ''; renderBar(); } }, 4000);
   };
+  // 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다.
+  let toastTimer = 0;
+  function showPathToast(text) {
+    const toast = $('treePathToast');
+    if (!toast) return;
+    clearTimeout(toastTimer);
+    toast.textContent = text;
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toastTimer = 0; toast.hidden = true; }, 3500);
+  }
 
   /* ── 글자(ko·en 사전) ── */
   function paintWords() {
@@ -101,10 +111,13 @@ export function createTreePaths(ctx) {
     if (viewing) {
       const own = canWrite() && !!pinned.pathId && !pinned.transient;
       $('treePathTitle').textContent = pinned.title || (pinned.pathId ? t('tree.path.untitledPinned') : t('tree.path.transient'));
+      // 알약이 이름을 보여 주면 아래 제목 줄은 빼서 같은 말이 두 번 나오지 않게 한다.
+      $('treePathTitle').hidden = !!pinned.pathId && list.some((path) => path.id === pinned.pathId);
       $('treePathMeta').textContent = [t('tree.path.count', { count: pinned.momentIds.length }), pinned.emotion].filter(Boolean).join(' · ');
       const reflection = $('treePathReflection');
       reflection.textContent = pinned.reflection || '';
       reflection.hidden = !pinned.reflection;
+      reflection.classList.remove('is-expanded');
       $('treePathDelete').hidden = !own || confirming;
       $('treePathPlay').hidden = confirming;
       $('treePathClose').hidden = confirming;
@@ -185,7 +198,8 @@ export function createTreePaths(ctx) {
     if (path?.id) data.paths = [...paths().filter((item) => item.id !== path.id), path]; else ctx.refreshPaths();
     if (!pinned) { renderBar(); return; }
     Object.assign(pinned, { pathId: path?.id || '', title: path?.title || '', reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
-    setNotice(t('tree.path.pinned'), { fade: true });
+    setNotice('');
+    showPathToast(t('tree.path.pinned'));
     renderBar();
     $('treePathPlay').focus({ preventScroll: true });
   }
@@ -220,6 +234,8 @@ export function createTreePaths(ctx) {
       li.classList.toggle('is-current', i === index);
       li.classList.toggle('is-skipped', !!play.items[i].unavailable);
     });
+    // 지금 칸이 반쯤 잘려 보이지 않게 목록 안에서 보이게 한다.
+    try { $('treePlayList').children[index]?.scrollIntoView?.({ block: 'nearest' }); } catch { /* 스크롤을 못 잡는 환경 */ }
     $('treePlayPrev').disabled = index <= 0;
   }
   function paintNotice(item, reason = '') {
@@ -235,6 +251,7 @@ export function createTreePaths(ctx) {
     }
     note.hidden = false;
   }
+  function paintWatch(on) { $('treePlayWatch').setAttribute('aria-checked', String(on)); }
   function openPlay() {
     if (!pinned) return;
     const ids = livePathIds({ momentIds: pinned.momentIds }, nodes());
@@ -256,8 +273,7 @@ export function createTreePaths(ctx) {
       li.append(button);
       return li;
     }));
-    const watch = $('treePlayWatch');
-    watch.checked = false;
+    paintWatch(false);
     skipShown = false;
     paintNotice(null);
     layoutEl.dataset.play = 'on';
@@ -278,7 +294,9 @@ export function createTreePaths(ctx) {
           ctx.markCards();
           ctx.redraw();
         },
-        onSkip: (item, reason) => { skipShown = true; paintNotice(item, reason); play?.items.forEach((it, i) => { if (it === item) $('treePlayList').children[i]?.classList.add('is-skipped'); }); },
+        // 미리 아는 재생 불가 칸은 목록 표식으로만 남긴다 — 재생 중인 칸 옆에 안내 글을 띄우지 않는다.
+        // 실제로 틀어보다 실패한 칸(시작 안 됨·오류)만 안내를 남긴다.
+        onSkip: (item, reason) => { play?.items.forEach((it, i) => { if (it === item) $('treePlayList').children[i]?.classList.add('is-skipped'); }); if (reason) { skipShown = true; paintNotice(item, reason); } },
         onState: (name) => {
           paintToggle(name);
           if (name === 'done') $('treePlayNow').textContent = t('tree.play.done');
@@ -363,6 +381,8 @@ export function createTreePaths(ctx) {
   form.addEventListener('submit', submitForm);
   $('treePathCancel').addEventListener('click', timed('unpin', unpin));
   $('treePathClose').addEventListener('click', timed('unpin', unpin));
+  // 줄인 감상은 누르면 전체를 보인다.
+  $('treePathReflection').addEventListener('click', () => { $('treePathReflection').classList.toggle('is-expanded'); });
   $('treePathPlay').addEventListener('click', timed('play', openPlay));
   $('treePathDelete').addEventListener('click', askDelete);
   $('treePathConfirmNo').addEventListener('click', cancelDelete);
@@ -378,7 +398,7 @@ export function createTreePaths(ctx) {
   $('treePlayToggle').addEventListener('click', () => play?.player.toggle());
   $('treePlayRestart').addEventListener('click', timed('step', () => play?.player.restart()));
   $('treePlayRetry').addEventListener('click', () => play?.player.retry());
-  $('treePlayWatch').addEventListener('change', (event) => play?.player.setWatchToEnd(event.target.checked));
+  $('treePlayWatch').addEventListener('click', () => { const on = $('treePlayWatch').getAttribute('aria-checked') !== 'true'; paintWatch(on); play?.player.setWatchToEnd(on); });
   $('treePlayList').addEventListener('click', timed('step', (event) => {
     const button = event.target.closest?.('.ts-play-item');
     if (button && play) play.player.jump(Number(button.dataset.index));

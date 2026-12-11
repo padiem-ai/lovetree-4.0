@@ -34,8 +34,8 @@
 <section class="ts-pathbar" id="treePathBar" aria-label="길" hidden>
   <div class="ts-pathbar-chips" id="treePathChips" role="group" aria-label="저장한 길" hidden></div>
   <div class="ts-pathbar-main" id="treePathMain" hidden>
-    <div class="ts-pathbar-text">
       <strong class="ts-pathbar-title" id="treePathTitle"></strong>
+      <div class="ts-pathbar-text">
       <span class="ts-pathbar-meta" id="treePathMeta"></span>
       <p class="ts-pathbar-reflection" id="treePathReflection" hidden></p>
     </div>
@@ -61,6 +61,7 @@
   </form>
   <p class="ts-pathbar-status" id="treePathStatus" role="status" hidden></p>
 </section>
+<p class="ts-path-toast" id="treePathToast" role="status" hidden></p>
 <div class="ts-layout">
 <main class="ts-stage" id="stage" tabindex="0" aria-label="트리 보기 — 끌어서 옮기고, 휠이나 두 손가락으로 확대합니다">
   <div class="ts-world" id="world">
@@ -119,7 +120,7 @@
       <button class="ts-detail-control" id="treePlayNext" type="button">다음</button>
       <button class="ts-detail-control" id="treePlayRestart" type="button">처음부터</button>
     </div>
-    <label class="ts-play-switch"><input type="checkbox" id="treePlayWatch"><span id="treePlayWatchLabel">끝까지 보기</span></label>
+    <button type="button" class="ts-play-switch" id="treePlayWatch" role="switch" aria-checked="false"><span id="treePlayWatchLabel">끝까지 보기</span></button>
     <p class="ts-play-hint" id="treePlayWatchHint"></p>
   </div>
 </aside>
