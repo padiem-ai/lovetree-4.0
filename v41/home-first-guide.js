@@ -1,4 +1,5 @@
 // 첫 화면에서 한 번만 보이는 짧은 안내. 로그인 여부와 무관하게 기기에 기록한다.
+import { t } from '../public/v41/i18n/index.mjs';
 export const HOME_FIRST_GUIDE_KEY = 'lt41.homeFirstGuide.261205';
 
 let shownWithoutStorage = false;
@@ -44,10 +45,10 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
   const guide = document.createElement('section');
   guide.id = 'lt-first-home-guide';
   guide.className = 'lt-first-home-guide';
-  guide.setAttribute('aria-label', '처음 방문 안내');
+  guide.setAttribute('aria-label', t('home.firstGuideAria'));
   const copy = document.createElement('span');
   copy.className = 'lt-first-guide-copy';
-  copy.textContent = '좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요';
+  copy.textContent = t('home.firstGuideCopy');
   const buttons = document.createElement('div');
   buttons.className = 'lt-first-guide-buttons';
   const createButton = (label, action, className = '') => {
@@ -62,7 +63,7 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
     return button;
   };
   // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
-  buttons.append(createButton('닫기', null, 'lt-first-guide-dismiss'));
+  buttons.append(createButton(t('home.firstGuideClose'), null, 'lt-first-guide-dismiss'));
   guide.append(copy, buttons);
   center.append(guide);
   try { store?.setItem(HOME_FIRST_GUIDE_KEY, '1'); } catch {}

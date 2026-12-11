@@ -118,7 +118,7 @@ export function createQuickAdd(deps) {
     const wanted = installHintWanted({ userAgent: agent, standalone, count: installHintCount() });
     line.hidden = !wanted;
     if (!wanted) return;
-    line.textContent = INSTALL_HINT_TEXT;
+    line.textContent = t('install.rowText');
     try { hintStore?.setItem(INSTALL_HINT_KEY, String(installHintCount() + 1)); } catch { /* 저장 못 해도 안내는 띄운다 */ }
   }
 
