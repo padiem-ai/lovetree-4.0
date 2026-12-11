@@ -444,7 +444,7 @@ window.LT56Model = (() => {
   function compactLayout(moments, box, opts, tree, sizes) {
     const { maxR, firstR, gap, hubR, inset } = sizes, n = moments.length;
     const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-    // #2546(개정): 좁은 화면에서는 세로 여유도 inset+점 반지름까지만 남겨 무리를 키운다(넓은 화면은 종전대로).
+    // #2546(개정): 좁은 화면에서는 세로 여유도 inset+점 반지름까지만 남겨 무리를 키운다.
     const narrow = opts.viewportWidth > 0 && opts.viewportWidth <= 640;
     // #2546 PC: 넓은 화면에서도 작은 무리가 가운데에 작게 모이지 않게, 덩어리 상자 폭·높이가 영역의 약 78%가 되도록 타원으로 키운다.
     const wide = !narrow && box.w > 640;
