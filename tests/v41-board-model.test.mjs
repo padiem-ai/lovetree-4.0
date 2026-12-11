@@ -144,7 +144,7 @@ test('11. 시네마 비트: 순간·연결·이유·갈림·마무리 순서와 
   assert.equal(beats[0].dur, 2200);
   assert.equal(beats[1].cid, 'c1');
   assert.equal(beats[1].dur, 2300);
-  assert.equal(beats[4].label, 'NEXT 순간');
+  assert.equal(beats[4].label, '다음 순간');
   assert.equal(beats[4].dur, 1800);
   assert.equal(beats[5].dur, 2300);
   assert.equal(beats[6].dur, 999999);

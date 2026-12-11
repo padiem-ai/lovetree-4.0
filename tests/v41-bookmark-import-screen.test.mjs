@@ -25,6 +25,95 @@ const IMG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><r
 const SIZES = [[1440, 900], [390, 844]];
 const THEMES = ['night', 'garden'];
 
+test('#2520 전체 201개를 100개씩 나눠 보내고 보정·태그를 원래 영상에 연결한다', async () => {
+  const { sortBookmarks } = await import('../public/v41/bookmark-sort.mjs');
+  const videos = Array.from({ length: 201 }, (_, i) => ({ id: `b${i}`, url: 'https://example.org', date: '2024-03-01', folderPath: ['pop'], folder: 'pop' }));
+  const sizes = [];
+  const payloads = [];
+  const plan = await sortBookmarks(videos, {
+    titleOf: v => `song ${v.url} ${v.date}`, channelOf: () => 'band',
+    fetchImpl: async (_, options) => {
+      const { items } = JSON.parse(options.body);
+      sizes.push(items.length);
+      payloads.push(options.body);
+      return Response.json({ status: 'partial', repaired: { moved_to_other: 1, deduplicated: 2 }, tag_suggestions: { v0: ['pop'] },
+        trees: [{ name: 'band', branches: [{ name: 'song', keys: items.map(item => item.key) }] }] });
+    }
+  });
+  assert.deepEqual(sizes, [100, 100, 1]);
+  for (const body of payloads) {
+    assert.deepEqual(JSON.parse(body).items[0], { key: 'v0', title: 'song', channel: 'band', folder: 'pop' });
+    assert.doesNotMatch(body, /example|2024|url|date/);
+  }
+  assert.equal(plan.repaired, 9);
+  assert.deepEqual(plan.tags.get('b200'), ['pop']);
+  assert.deepEqual(plan.trees[0].branches[0].keys, videos.map(v => v.id));
+});
+
+test('#2520 도우미에서 한도 뒤 규칙 묶음, 분류·고치기·확인 저장', { skip: skip || !REQUIRE }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of SIZES) for (const theme of THEMES) {
+      const { ctx, page, seen, errors } = await openContext(browser, { width, height, theme, trees: fixtureTrees() });
+      let calls = 0;
+      await ctx.route('**/api/ai-assist/import-sort', route => route.fulfill({ json: ++calls === 1 ? { status: 'limited' } : {
+        status: 'partial', repaired: { deduplicated: 1 }, tag_suggestions: { v0: ['공연'] }, trees: [
+          { name: '라이브', branches: [{ name: '봄 무대', keys: ['v0'] }, { name: '여름 무대', keys: ['v1'] }] },
+          { name: '인터뷰', branches: [{ name: '비하인드', keys: ['v2'] }] }
+        ] } }));
+      const shot = async name => {
+        await measure(page, '#bookmark-import-panel', `${name}/${width}/${theme}`);
+        if (SHOT) await page.screenshot({ path: path.join(SHOT, `${name}-${width}-${theme}.png`) });
+      };
+      await page.goto(`http://127.0.0.1:${server.address().port}/v41/?account=1#shelf`);
+      await page.waitForFunction(() => !!window.LT41?.trees?.length);
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.waitForSelector('.lt-assist-panel .bmi-guide');
+      await shot('1-guide');
+      await page.setInputFiles('#bookmark-import-panel input[type=file]', FIXTURE);
+      await page.waitForFunction(() => [...document.querySelectorAll('.bmi-title')].filter(el => el.textContent.startsWith('가짜 영상 제목')).length === 3);
+      await shot('2-analysis');
+      await page.check('.bmi-mode [data-mode=folder]');
+      await shot('3-choice');
+      assert.equal(calls, 0);
+      const sort = page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' });
+      await sort.click();
+      await page.getByText(/AI를 쓸 수 없어/).waitFor();
+      assert.equal(await page.locator('.bmi-group-name').first().inputValue(), '북마크바');
+      await sort.click();
+      await page.getByText(/1건을 보정/).waitFor();
+      await page.locator('.bmi-group-name').first().fill('라이브 모음');
+      await shot('4-preview');
+      assert.equal(seen.puts.length, 0);
+      await page.click('.bmi-save');
+      await page.waitForSelector('.bmi-done-title');
+      assert.match(await page.locator('.bmi-done-title').textContent(), /3개를 2개 트리에/);
+      assert.equal(seen.puts.at(-1).state.trees.find(tree => tree.title === '라이브 모음').moments.length, 2);
+      await shot('5-done');
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    if (SHOT && process.env.LT_BOOKMARK_PUBLIC_THUMB) {
+      const { ctx, page } = await openContext(browser, { width: 1440, height: 900, theme: 'night', trees: fixtureTrees() });
+      await ctx.route('**://i.ytimg.com/vi/9bZkp7q19f0/**', route =>
+        route.fulfill({ path: process.env.LT_BOOKMARK_PUBLIC_THUMB, contentType: 'image/jpeg' }));
+      await ctx.route('**/api/youtube/oembed?v=9bZkp7q19f0', route =>
+        route.fulfill({ json: { videoId: '9bZkp7q19f0', title: 'PSY - GANGNAM STYLE', authorName: 'officialpsy' } }));
+      await page.goto(`http://127.0.0.1:${server.address().port}/v41/?account=1#shelf`);
+      await page.waitForFunction(() => !!window.LT41?.trees?.length);
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.fill('.bmi-paste', 'https://www.youtube.com/watch?v=9bZkp7q19f0');
+      await page.click('.bmi-paste-read');
+      await page.waitForFunction(() => document.querySelector('.bmi-thumb-img')?.naturalWidth > 0 && document.querySelector('.bmi-title')?.textContent.includes('GANGNAM'));
+      await page.screenshot({ path: path.join(SHOT, '6-public-thumbnail.png') });
+      await ctx.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 // 영상 n개짜리 가짜 북마크 파일(크롬 형식) — 폴더 다섯 개에 나눠 담는다.
 function bookmarkFile(count) {
   const folders = ['직캠 모음', '음악 방송', '콘서트', '연습 영상', '인터뷰'];
@@ -220,15 +309,15 @@ test('#822 북마크에서 가져오기 화면: 입구 → 미리보기 → 담�
           folders: q('.bmi-group-head .bmi-folder-name').map((el) => el.textContent),
           rows: q('.bmi-item').map((el) => [el.querySelector('input').checked, el.querySelector('.bmi-title').textContent, el.querySelector('.bmi-badge')?.textContent || '']),
           thumbs, count: document.querySelector('#bookmark-import-panel .bmi-count').textContent, save: document.querySelector('#bookmark-import-panel .bmi-save').textContent,
-          footBelowScroll: foot.top >= scroll.bottom - 1, footInDialog: foot.bottom <= dialog.bottom + 1, dialogInView: dialog.top >= -1 && dialog.bottom <= innerHeight + 1,
+          footBelowScroll: foot.top >= scroll.bottom - 1, footInDialog: foot.bottom <= dialog.bottom + 1, dialogInView: dialog.left >= -1 && dialog.right <= innerWidth + 1,
           tree: document.getElementById('bookmark-import-tree').selectedOptions[0]?.textContent,
         };
       });
-      assert.equal(preview.summary, '유튜브 영상 4개를 찾았어요. 재생목록 1개·채널 1개는 이번에는 담지 않아요. 같은 영상 1개는 하나로 모았어요.', `${label}: 찾은 것 요약`);
+      assert.equal(preview.summary, '영상 4개, 폴더 2개, 이미 담은 것 1개', `${label}: 찾은 것 요약`);
       assert.deepEqual(preview.folders, ['북마크바', '북마크바 › 직캠 모음', '폴더 없음'], `${label}: 폴더 이름`);
-      assert.deepEqual(preview.rows, [[true, '가짜 영상 제목 0001', ''], [true, '가짜 영상 제목 0002', ''], [false, '연습실 쇼츠', '이미 있음 · 시험 트리'], [true, '가짜 영상 제목 0004', '']], `${label}: 목록(이미 담은 영상은 빠져 있다)`);
+      assert.deepEqual(preview.rows, [[true, '가짜 영상 제목 0001', ''], [true, '가짜 영상 제목 0002', ''], [true, '가짜 영상 제목 0004', '']], `${label}: 목록(이미 담은 영상은 빠져 있다)`);
       assert.ok(preview.thumbs.every((ratio) => Math.abs(ratio - 16 / 9) < 0.05), `${label}: 썸네일 16:9 — ${preview.thumbs}`);
-      assert.deepEqual([preview.count, preview.save, preview.tree], ['3개 고름', '3개 담기', '시험 트리'], `${label}: 고른 수·담기 단추·담을 트리`);
+      assert.deepEqual([preview.count, preview.save, preview.tree], ['3개 고름', '확인 · 3개 담기', '시험 트리'], `${label}: 고른 수·담기 단추·담을 트리`);
       assert.ok(preview.footBelowScroll && preview.footInDialog && preview.dialogInView, `${label}: 아래 고정 줄이 목록 아래·창 안·화면 안에 있다`);
       await measure(page, '#bookmark-import-panel', `${label} 미리보기`);
       await shot('2-preview');
@@ -238,17 +327,16 @@ test('#822 북마크에서 가져오기 화면: 입구 → 미리보기 → 담�
       assert.equal(await page.locator('#bookmark-import-panel .bmi-foot-error').textContent(), '새 트리 이름을 적어 주세요.', `${label}: 이름 없이 담기`);
       await measure(page, '#bookmark-import-panel', `${label} 미리보기(새 트리)`);
       await page.selectOption('#bookmark-import-tree', { index: 0 });
-      // ④ 담는 중: 이미 담은 쇼츠도 손으로 골라 제목 조회가 저장 때 한 번 더 돌게 한다.
-      await page.locator('#bookmark-import-panel .bmi-item.is-existing').click();
+      assert.equal(seen.puts.length, 0);
       await page.click('#bookmark-import-panel .bmi-save');
       await page.waitForFunction(viewShown('saving'), null, { timeout: 5000 });
       const saving = await page.evaluate(() => {
         const bar = document.querySelector('#bookmark-import-panel .bmi-progress');
         const fill = bar.firstElementChild.getBoundingClientRect(), all = bar.getBoundingClientRect();
-        return { role: bar.getAttribute('role'), max: bar.getAttribute('aria-valuemax'), now: Number(bar.getAttribute('aria-valuenow')), fill: fill.width <= all.width + 1, count: document.querySelector('#bookmark-import-panel .bmi-progress-count').textContent, closeDisabled: document.querySelector('#bookmark-import-panel .close').disabled };
+        return { role: bar.getAttribute('role'), max: bar.getAttribute('aria-valuemax'), now: Number(bar.getAttribute('aria-valuenow')), fill: fill.width <= all.width + 1, count: document.querySelector('#bookmark-import-panel .bmi-progress-count').textContent, closeDisabled: document.querySelector('.lt-assist-panel .lt-assist-close').disabled };
       });
-      assert.deepEqual([saving.role, saving.max, saving.closeDisabled, saving.fill], ['progressbar', '4', true, true], `${label}: 진행 표시`);
-      assert.match(saving.count, /^[0-4] \/ 4$/, `${label}: N / 전체`);
+      assert.deepEqual([saving.role, saving.max, saving.closeDisabled, saving.fill], ['progressbar', '3', true, true], `${label}: 진행 표시`);
+      assert.match(saving.count, /^[0-3] \/ 3$/, `${label}: N / 전체`);
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(() => document.getElementById('bookmark-import-panel').open), true, `${label}: 담는 중에는 Esc로 닫히지 않는다`);
       await measure(page, '#bookmark-import-panel', `${label} 담는 중`);
@@ -265,12 +353,12 @@ test('#822 북마크에서 가져오기 화면: 입구 → 미리보기 → 담�
         moments: window.LT41.trees[0].moments.map((m) => [m.date, m.title]),
       }));
       assert.equal(done.open, true, `${label}: 결과 화면이 남아 있다`);
-      assert.equal(done.title, '✓ 4개를 ‘시험 트리’에 담았어요', `${label}: 마친 뒤 한 줄`);
+      assert.equal(done.title, '✓ 3개를 ‘시험 트리’에 담았어요', `${label}: 마친 뒤 한 줄`);
       assert.deepEqual([done.note, done.failed], [true, true], `${label}: 서버 저장까지 끝났고 담지 못한 것이 없다`);
-      assert.equal(done.moments.length, 6, `${label}: 저장 뒤 트리 순간 수 2 + 4`);
-      assert.deepEqual(done.moments.slice(2).map((m) => m[1]), ['가짜 영상 제목 0001', '가짜 영상 제목 0002', '가짜 영상 제목 0003', '가짜 영상 제목 0004'], `${label}: 날짜순으로 담긴다`);
+      assert.equal(done.moments.length, 5, `${label}: 저장 뒤 트리 순간 수 2 + 3`);
+      assert.deepEqual(done.moments.slice(2).map((m) => m[1]), ['가짜 영상 제목 0001', '가짜 영상 제목 0002', '가짜 영상 제목 0004'], `${label}: 날짜순으로 담긴다`);
       assert.ok(done.moments.slice(2).every((m) => /^2024-0[3-6]-/.test(m[0])), `${label}: 순간 날짜는 북마크한 날 — ${done.moments.slice(2).map((m) => m[0])}`);
-      assert.equal(seen.puts.at(-1)?.state?.trees?.[0]?.moments?.length, 6, `${label}: 서버로 간 마지막 저장의 순간 수`);
+      assert.equal(seen.puts.at(-1)?.state?.trees?.[0]?.moments?.length, 5, `${label}: 서버로 간 마지막 저장의 순간 수`);
       await measure(page, '#bookmark-import-panel', `${label} 마침`);
       await shot('4-done');
       // 서버로 간 것: 북마크 파일은 올리지 않는다. 영상 제목 조회에는 영상 id만, 저장에는 담은 순간만 실린다.
@@ -316,7 +404,7 @@ test('#822 한 번에 200개까지: 넘으면 200개만 골라 두고 안내하�
         save: document.querySelector('#bookmark-import-panel .bmi-save').textContent,
       }));
       const first = await state();
-      assert.deepEqual([first.rows, first.picked, first.count, first.save], [230, 200, '200개 고름 · 한 번에 200개까지', '200개 담기'], `${label}: 230개 가운데 200개만 골라 둔다`);
+      assert.deepEqual([first.rows, first.picked, first.count, first.save], [230, 200, '200개 고름 · 한 번에 200개까지', '확인 · 200개 담기'], `${label}: 230개 가운데 200개만 골라 둔다`);
       assert.equal(first.limit, '새 영상이 230개예요. 한 번에 200개까지 담을 수 있어서 먼저 200개를 골라 두었어요. 담고 나면 남은 영상을 이어서 고를 수 있어요.', `${label}: 나눠 담기 안내`);
       await measure(page, '#bookmark-import-panel', `${label} 200개 상한`);
       // 201번째를 고르려 하면 고르지 않고 까닭을 알린다.
@@ -333,7 +421,7 @@ test('#822 한 번에 200개까지: 넘으면 200개만 골라 두고 안내하�
       await measure(page, '#bookmark-import-panel', `${label} 200개 마침`);
       await page.locator('#bookmark-import-panel .bmi-done-actions button', { hasText: '남은 30개 이어서 고르기' }).click();
       const next = await state();
-      assert.deepEqual([next.picked, next.count, next.limit, next.save], [30, '30개 고름', '', '30개 담기'], `${label}: 남은 30개만 골라져 있다`);
+      assert.deepEqual([next.picked, next.count, next.limit, next.save], [30, '30개 고름', '', '확인 · 30개 담기'], `${label}: 남은 30개만 골라져 있다`);
       assert.equal(seen.puts.at(-1)?.state?.trees?.[0]?.moments?.length, 202, `${label}: 서버로 간 마지막 저장의 순간 수`);
       assert.deepEqual(errors, [], `${label}: 화면 오류 없음`);
       await ctx.close();
@@ -364,7 +452,7 @@ test('#2371 붙여넣기: 실제로 붙여 넣고 골라 담기까지 클릭으�
       const rows = await page.evaluate(() => [...document.querySelectorAll('#bookmark-import-panel .bmi-item')].map((el) => [el.querySelector('input').checked, el.querySelector('.bmi-title').textContent, el.querySelector('.bmi-badge')?.textContent || '']));
       assert.equal(rows.length, 2, `${label}: 붙여넣은 영상 2개만 후보에 온다`);
       assert.deepEqual(rows.map((r) => r[0]), [true, true], `${label}: 처음에는 모두 골라져 있다`);
-      assert.match(await page.locator('#bookmark-import-panel .bmi-summary').textContent(), /유튜브 영상 2개를 찾았어요/, `${label}: 찾은 것 요약`);
+      assert.match(await page.locator('#bookmark-import-panel .bmi-summary').textContent(), /영상 2개, 폴더 0개/, `${label}: 찾은 것 요약`);
       await measure(page, '#bookmark-import-panel', `${label} 붙여넣기 미리보기`);
       await page.click('#bookmark-import-panel .bmi-save');
       await page.waitForFunction(viewShown('done'), null, { timeout: 30000 });

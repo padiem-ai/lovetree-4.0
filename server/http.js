@@ -414,7 +414,7 @@ export function createNodeHandler(requestHandler, {
     // #2441: 번역 요청도 창구 대기(최대 45초)가 있어 상담과 같은 기한을 쓴다.
     const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status' || requestPath === '/api/text-translations' || requestPath === '/api/text-translations/status';
     // #2501: 판의 질문·트리 정리·소개글은 창구 예산 60초를 기다린다.
-    const assistPanel = requestPath === '/api/ai-assist/ask' || requestPath === '/api/ai-assist/tree-tidy' || requestPath === '/api/ai-assist/intro';
+    const assistPanel = requestPath === '/api/ai-assist/ask' || requestPath === '/api/ai-assist/tree-tidy' || requestPath === '/api/ai-assist/intro' || requestPath === '/api/ai-assist/import-sort';
     const budgetMs = assistPanel ? assistJsonRequestTimeoutMs : assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
     const remainingMs = Math.max(0, budgetMs - (Date.now() - startedAt));
     let deadline;

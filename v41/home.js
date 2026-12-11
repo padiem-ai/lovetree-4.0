@@ -806,6 +806,14 @@ homeDesign1571.textContent=`
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
 }
+/* 짧은 세로 화면에서는 보조 문장과 위아래 여백을 접어 제목과 집계를 모두 남긴다.
+   알림 표시 여부에 따라 사진 띠를 옮기지 않는다. */
+@media(max-width:520px) and (min-height:501px) and (max-height:570px) and (orientation:portrait){
+ :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:50%}
+ .center:has(.recent-card)>p:not(.center-note){display:none}
+ .center:has(.recent-card) .eyebrow{margin-bottom:6px}
+ .center .recent-card{margin-top:12px}
+}
 /* 이름표는 정원에서도 충분히 진한 공통 보조 글자색을 사용한다. */
 /* 카드 글자 상자 크기는 그대로 두고 가상 요소 누름 영역만 44px 이상으로 만든다. */
 .recent-head-row>.recent-head,.recent-head-row>.recent-change{z-index:1}

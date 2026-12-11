@@ -169,6 +169,18 @@ test('#1259 시작 순간 이름표는 선분과 교차하지 않는 방향에 �
  assert.ok(out[0].rect.r<200||out[0].rect.b<147||out[0].rect.t>163,'교차하지 않는 방향');
 });
 
+test('휴대폰 시작 이름표는 점 아래에 붙은 채 옆 연결선을 가리지 않는 자리를 고른다', () => {
+  const bounds = { x: 0, y: 0, w: 240, h: 90 };
+  const root = { id: 'root', text: '여기서 시작', x: 100, y: 20, r: 15, w: 100, h: 16, adjacent: true };
+  const options = { slideRoot: true, avoidLimit: 1000 };
+  const [plain] = M.placeLabels([root], [], bounds, options);
+  assert.equal(plain.rect.l, 50, '빈 곳에서는 가로 가운데를 유지한다');
+  const segments = [{ a: { x: 40, y: 65 }, b: { x: 54, y: 36 } }];
+  const [moved] = M.placeLabels([root], [], bounds, { ...options, segments });
+  assert.equal(moved.rect.t, plain.rect.t, '점 아래의 가까운 자리를 유지한다');
+  assert.ok(moved.rect.l - 5 > 54 && moved.rect.l < root.x && moved.rect.r > root.x);
+});
+
 test('#2290 이름표는 자기 점에서 8px 이내의 자리 중 선·점과 가장 덜 겹치는 곳에 놓인다', () => {
   const bounds = { x: 0, y: 0, w: 400, h: 300 };
   const c = { id: 't', text: '순간 47', x: 200, y: 150, r: 5, w: 60, h: 16, dir: { x: 1, y: 0 } };

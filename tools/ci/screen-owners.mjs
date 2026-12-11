@@ -95,6 +95,7 @@ export const TEST_OWNERS = {
   "tests/v41-my-news-screen-1098.test.mjs": ["explore/settings"],
   "tests/v41-network-toolbar-517.test.mjs": ["map"],
   "tests/v41-news-overlay-2078.test.mjs": ["shell", "explore/settings"],
+  "tests/v41-nov-feedback-2548.test.mjs": ["board", "book", "map"],
   "tests/v41-ops-1917-46.test.mjs": ["common"],
   "tests/v41-orbit-535-float-overlap.test.mjs": ["home"],
   "tests/v41-public-state-1916.test.mjs": ["shell", "shelf", "explore/settings"],

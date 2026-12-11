@@ -770,7 +770,11 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       });
     const b = state.mobile ? { x: BOX.x + 8, y: BOX.y, w: BOX.w - 16, h: BOX.h } : { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
     // #2546(개정): 휴대폰에서는 뿌리·고른 점 이름표를 늘 붙이기 위해 가장 덜 겹치는 자리를 점수 제한 없이 받아들인다(데스크톱은 종전 10).
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id, farScale: state.scale > 1 ? state.scale : 1, avoidLimit: state.mobile ? 1000 : 10 });
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, {
+      segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id,
+      farScale: state.scale > 1 ? state.scale : 1, avoidLimit: state.mobile ? 1000 : 10,
+      slideRoot: state.mobile && state.view === 'network' && state.mode === 'OVERVIEW'
+    });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
