@@ -15,7 +15,7 @@ import { createMemoryTranslationRepo } from '../server/testing/memory-translatio
 import { createRateLimiter } from '../server/rate-limit.js';
 import { TRANSLATION_TIER_LIMITS, createUnlimitedResolver } from '../server/member-tier.js';
 import { createUserTierSupport } from '../server/b14-user-tier.js';
-import { createTextTranslationHandler, createTextTranslationService, kstDay, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATOR_VERSION } from '../server/text-translation.js';
+import { createTextTranslationHandler, createTextTranslationService, kstDay, normalizeTargetLangInput, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATOR_VERSION } from '../server/text-translation.js';
 
 const PRODUCT = 'lovetree-4-0';
 const SUBJECT = 'sub_assist2380aa11';
@@ -465,6 +465,13 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
     if (mode === 'no-lang') return Response.json({ status: 'ok', translated_text: 'x' });
     // 원문 언어가 target 과 같으면 Chat 이 원문을 ok 로 돌려준다.
     if (mode === 'same-language') return Response.json({ status: 'ok', translated_text: payload.source_text, detected_lang: payload.target_lang });
+    // #2530: 이름을 코드로 바꾸는 새 B14 흉내 — 표에 없는 이름은 400 unknown_language.
+    if (mode === 'resolve') {
+      const resolved = { '스페인어': ['es', 'Español'], '일본어로': ['ja', '日本語'] }[payload.target_lang]
+        || (/^[a-z]{2,3}$/.test(payload.target_lang) ? [payload.target_lang, payload.target_lang] : null);
+      if (!resolved) return Response.json({ error: { code: 'translate_request_invalid', details: [{ field: 'target_lang', reason: 'unknown_language' }] } }, { status: 400 });
+      return Response.json({ status: 'ok', translated_text: translate(payload.source_text, resolved[0]), detected_lang: language, target_lang: resolved[0], target_lang_name: resolved[1] });
+    }
     return Response.json({ status: 'ok', translated_text: translate(payload.source_text, payload.target_lang), detected_lang: language });
   }
   return { fetchImpl, state };
@@ -830,7 +837,7 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   await w.communityRepo.createComment({ productId: T_PRODUCT, commentId: 'ko1', shareId: T_SHARE, subjectId: 'carol', body: '안녕하세요 반갑습니다 좋은 하루', clientKey: 'ko1' });
   await w.communityRepo.createComment({ productId: T_PRODUCT, commentId: 'en1', shareId: T_SHARE, subjectId: 'carol', body: 'English words here', clientKey: 'en1' });
   assert.equal((await w.ask('bob', 'moment_note', 'x')).status, 400, '1단계는 트리 제목·순간 제목·댓글만');
-  assert.equal((await w.ask('bob', 'comment', 'en1', { target_lang: 'ja' })).status, 400);
+  assert.equal((await w.ask('bob', 'comment', 'en1', { target_lang: '' })).status, 400, '빈 대상 언어는 B14를 부르기 전에 거절한다');
   assert.equal((await w.ask('bob', 'comment', 'en1', { share_id: 'short' })).status, 400);
   assert.equal((await w.post('bob', '{}', { type: 'text/plain' })).status, 415);
   assert.equal((await w.post('bob', '{broken')).status, 400);
@@ -842,6 +849,42 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   let limited = 0;
   for (let i = 0; i < 40; i += 1) if ((await w.ask('bob', 'comment', 'en1')).status === 429) limited += 1;
   assert.ok(limited > 0, '저장된 번역을 읽는 요청도 분당 횟수를 센다(DB 보호)');
+});
+
+test('#2530 대상 언어 입력 다듬기: 코드·이름·빈 값·긴 값', () => {
+  assert.deepEqual(normalizeTargetLangInput('JA'), { text: 'ja', code: 'ja' });
+  assert.deepEqual(normalizeTargetLangInput(' 한국어 '), { text: '한국어', code: null });
+  assert.deepEqual(normalizeTargetLangInput('스페인어'), { text: '스페인어', code: null });
+  assert.equal(normalizeTargetLangInput(''), null);
+  assert.equal(normalizeTargetLangInput('   '), null);
+  assert.equal(normalizeTargetLangInput('x'.repeat(61)), null);
+  assert.equal(normalizeTargetLangInput(123), null);
+  assert.equal(normalizeTargetLangInput(null), null);
+});
+
+test('#2530 이름으로 고른 언어는 코드로 저장되고, 같은 코드는 캐시를 같이 쓴다', async () => {
+  const w = await translateWorld({ b14: fakeB14({ mode: 'resolve' }) });
+  const first = await w.ask('bob', 'comment', 'cmt1', { target_lang: '스페인어' });
+  assert.equal(first.status, 200);
+  assert.deepEqual([first.body.target_lang, first.body.target_lang_name, first.body.cached], ['es', 'Español', false]);
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 1 }, '새 번역 한 번 = 1회');
+  const byCode = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'es' });
+  assert.equal(byCode.body.cached, true, '코드로 물으면 같은 저장본을 읽는다');
+  assert.equal(w.b14.state.calls, 1, '코드 경로는 B14를 다시 부르지 않는다');
+  const againTyped = await w.ask('bob', 'comment', 'cmt1', { target_lang: '스페인어' });
+  assert.equal(againTyped.body.cached, true, '이름으로 다시 물어도 코드 저장본을 돌려준다');
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 1 }, '저장본 재사용은 횟수를 세지 않는다');
+  const japanese = await w.ask('bob', 'comment', 'cmt1', { target_lang: '일본어로' });
+  assert.deepEqual([japanese.body.target_lang, japanese.body.cached], ['ja', false], '언어별로 저장본이 갈린다');
+});
+
+test('#2530 모르는 이름은 400 translation_unknown_language이고 횟수도 세지 않는다', async () => {
+  const w = await translateWorld({ b14: fakeB14({ mode: 'resolve' }) });
+  const bad = await w.ask('bob', 'comment', 'cmt1', { target_lang: '해적 말투' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'translation_unknown_language');
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 });
+  assert.equal([...w.repo.rows.values()].filter((row) => row.status === 'ready').length, 0, '저장하지 않는다');
 });
 
 // ---- #2528 B14 창구에 실는 user_tier (대표 결정 12-11 04:54: free·plus·pro·max·admin) ----

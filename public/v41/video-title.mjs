@@ -51,6 +51,42 @@ export function tiktokSaveFields(meta) {
   return { platform: 'tiktok', videoId: meta.videoId, mediaMetadata, ...(meta.canonicalUrl ? { url: meta.canonicalUrl } : {}) };
 }
 
+// #791 2단계: 비메오 영상 정보 — 서버 비메오 oEmbed 프록시(/api/vimeo/oembed)만 쓴다.
+// 비공개·암호 영상은 서버가 vimeo_private/vimeo_embed_forbidden 코드로 돌려주고, 그때는 {blocked:true}를 준다 —
+// 부르는 쪽은 담지 않고 '공개 영상만 담을 수 있어요'로 안내한다. 그 밖의 실패는 null이라 주소만으로 담고 링크 상자로 보인다.
+export async function fetchVimeoMetadata(url, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  const value = String(url ?? '').trim();
+  if (!value) return null;
+  try {
+    const answer = await fetchImpl('/api/vimeo/oembed?url=' + encodeURIComponent(value), { headers: { accept: 'application/json' } });
+    if (!answer?.ok) {
+      let code = '';
+      try { code = String((await answer.json())?.error?.code || ''); } catch {}
+      return code === 'vimeo_private' || code === 'vimeo_embed_forbidden' ? { blocked: true } : null;
+    }
+    const data = await answer.json();
+    const videoId = typeof data?.videoId === 'string' && /^\d{1,15}$/.test(data.videoId) ? data.videoId : '';
+    if (!videoId) return null;
+    const text = (field) => (typeof data[field] === 'string' ? data[field].trim() : '');
+    return { videoId, title: text('title'), channel: text('authorName'), thumbnail: text('thumbnailUrl'), canonicalUrl: text('canonicalUrl') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * fetchVimeoMetadata 결과 → 순간 저장 입력에 얹을 칸. 없으면 빈 객체.
+ * 비메오는 가로 영상이라 vertical을 적지 않는다. 정식 주소(canonicalUrl)는 미등록 공개 주소의 해시를 잃지 않게 url로 주지 않는다.
+ */
+export function vimeoSaveFields(meta) {
+  if (!meta?.videoId) return {};
+  const mediaMetadata = {};
+  if (meta.title) mediaMetadata.title = meta.title;
+  if (meta.channel) mediaMetadata.channel = meta.channel;
+  if (meta.thumbnail) mediaMetadata.thumbnail = meta.thumbnail;
+  return { platform: 'vimeo', videoId: meta.videoId, mediaMetadata };
+}
+
 export async function fetchVideoTitle(videoId, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const meta = await fetchVideoMetadata(videoId, fetchImpl);
   return meta?.title || '';

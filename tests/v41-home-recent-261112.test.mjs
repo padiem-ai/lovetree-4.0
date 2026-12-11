@@ -18,9 +18,9 @@ test('#426 최근 순간 카드는 내 기록 최신 순간 한 장(로그아웃
 });
 
 test('#426 카드 모양: 썸네일 크게 + 마지막 순간·지난 날 + 한 줄 제목 + 트리 이름·자세히 보기',()=>{
-  // 머리글은 눌러 범위 창을 여는 단추다 — 모드와 무관하게 '오늘의 무작위 ▾'로 고정된다(#2230).
+  // 머리글은 눌러 범위 창을 여는 단추다 — 모드와 무관하게 고정 문구다(#2230).
+  // #2562: 문구는 i18n 사전(home.recentRandom)으로 옮겨 소스 글자를 더는 보지 않는다 — 보이는 글자 검사는 tests/v41-moment-detail-2230.test.mjs가 맡는다.
   assert.match(orbit,/class="recent-head" data-recent-head/);
-  assert.match(orbit,/data-recent-head[^>]*>오늘의 무작위/,'머리글은 고정 문구 "오늘의 무작위"');
   // 이슈 #466 M6: 카드 자체는 role="button"이 아니다(안의 ▶ 재생·제목 달기와 중첩되면 axe
   // nested-interactive). 뒤에 깔린 투명 단추(recent-open)가 열기를 맡고, 자기 이름은 aria-label로 준다.
   // #2311: 카드에 순간 id를 심는다 — 목록 갱신 뒤에도 ↻로 고른 순간을 id로 잰다.

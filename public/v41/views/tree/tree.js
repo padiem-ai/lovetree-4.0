@@ -203,9 +203,9 @@ function makeCard(c) {
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
-    node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
     // '첫 순간' 알약은 카드 테두리 바깥 위쪽에 둬서 카드 글을 덮지 않는다.
-    if (c.root) node.append(el('span', 'ts-first', '첫 순간'));
+    if (c.root) node.append(el('span', 'ts-first', t('tree.firstMoment')));
   } else if (c.kind === 'bundle') {
     node = el('button', 'ts-chip', `+${c.count}개`);
     node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);
@@ -1034,8 +1034,9 @@ function renderDetailMedia(moment) {
   detailMedia.replaceChildren();
   const youtube = media.kind === 'youtube';
   const tiktok = media.kind === 'tiktok';
+  const vimeo = media.kind === 'vimeo';
   const direct = ['video', 'photo'].includes(media.kind) && (media.privateFile || media.loadUrl.startsWith('https:'));
-  if (!youtube && !tiktok && (!direct || (image && media.kind === 'photo'))) {
+  if (!youtube && !tiktok && !vimeo && (!direct || (image && media.kind === 'photo'))) {
     if (image) {
       image.className = 'ts-detail-photo';
       detailMedia.append(image);
@@ -1055,7 +1056,7 @@ function renderDetailMedia(moment) {
   const poster = el('div', 'ts-poster');
   const action = el('button', 'ts-detail-control', media.kind === 'photo' ? '사진 불러오기' : '영상 재생');
   action.type = 'button';
-  if (youtube || tiktok) action.dataset.ltPlay = '';
+  if (youtube || tiktok || vimeo) action.dataset.ltPlay = '';
   else action.dataset.ltLoad = '';
   if (image) poster.append(image);
   poster.append(action);

@@ -229,6 +229,13 @@ export function normalizeStartPlace(value) {
 export function normalizeCountry(value) {
   return typeof value === 'string' && /^[a-z]{2}$/.test(value) ? value : '';
 }
+// #2530: 번역 언어 고름 — 코드(두세 글자)는 소문자로, 아니면 사용자가 쓴 이름 그대로(공백 접고 60자까지). 미설정은 null(기본값 만들지 않음).
+export function normalizeTranslationLang(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/\s+/g, ' ');
+  if (!text || text.length > 60) return null;
+  return /^[a-z]{2,3}$/i.test(text) ? text.toLowerCase() : text;
+}
 export function normalizeShareView(value) {
   return SHARE_VIEWS.includes(value) ? value : DEFAULT_SHARE_VIEW;
 }
@@ -322,6 +329,11 @@ export function normalizePrefs(value) {
   if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
   // #2440: 나라는 설정에서 고르기 전까지 기본값을 만들지 않는다(미설정 = 없음).
   if (Object.hasOwn(raw, 'country')) known.country = normalizeCountry(raw.country);
+  // #2530: 번역 언어는 고르기 전까지 기본값을 만들지 않는다(미설정 = 화면 언어).
+  if (Object.hasOwn(raw, 'translationLang')) {
+    const translationLang = normalizeTranslationLang(raw.translationLang);
+    if (translationLang) known.translationLang = translationLang;
+  }
   return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {
@@ -544,14 +556,22 @@ export function normalizeScoutDraftRecord(value) {
   const draftStatus = SCOUT_DRAFT_STATUSES.includes(value.draftStatus) ? value.draftStatus : 'unavailable';
   return { editedFields, draftStatus };
 }
-// #791: 틱톡 순간의 출처 칸. 영상 번호(19자리)가 온전할 때만 platform과 videoId를 함께 저장한다(틀린 값은 그 칸만 버린다).
+// #791: 틱톡·비메오 순간의 출처 칸. 영상 번호가 온전할 때만 platform과 videoId를 함께 저장한다(틀린 값은 그 칸만 버린다).
 // 유튜브 순간은 칸 없이 주소에서 읽는다. 서버·화면이 같은 이 규칙을 쓴다(src/domain.js는 이름만 잇는다).
 const TIKTOK_VIDEO_ID = /^\d{19}$/;
+const VIMEO_VIDEO_ID = /^\d{1,15}$/;
 export function normalizeMomentSource(input) {
-  // 주소가 틱톡일 때만 출처 칸을 받는다(유튜브 주소에 틱톡 칸이 붙는 일을 막는다).
-  const tiktokUrl = /^https:\/\/(www\.|m\.)?(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(String(input?.url || '').trim());
-  return input?.platform === 'tiktok' && tiktokUrl && typeof input.videoId === 'string' && TIKTOK_VIDEO_ID.test(input.videoId)
-    ? { platform: 'tiktok', videoId: input.videoId } : {};
+  const rawUrl = String(input?.url || '').trim();
+  // 주소가 그 플랫폼일 때만 출처 칸을 받는다(유튜브 주소에 다른 플랫폼 칸이 붙는 일을 막는다).
+  const tiktokUrl = /^https:\/\/(www\.|m\.)?(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(rawUrl);
+  if (input?.platform === 'tiktok' && tiktokUrl && typeof input.videoId === 'string' && TIKTOK_VIDEO_ID.test(input.videoId)) {
+    return { platform: 'tiktok', videoId: input.videoId };
+  }
+  const vimeoUrl = /^https:\/\/(www\.)?vimeo\.com\//.test(rawUrl) || /^https:\/\/player\.vimeo\.com\/video\//.test(rawUrl);
+  if (input?.platform === 'vimeo' && vimeoUrl && typeof input.videoId === 'string' && VIMEO_VIDEO_ID.test(input.videoId)) {
+    return { platform: 'vimeo', videoId: input.videoId };
+  }
+  return {};
 }
 export function validateMomentInput(input) {
   const note = optionalText(input.note, '마음 한마디', 500);

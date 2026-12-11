@@ -1,4 +1,5 @@
 // 첫 화면에서 한 번만 보이는 짧은 안내. 로그인 여부와 무관하게 기기에 기록한다.
+import { t } from '../public/v41/i18n/index.mjs';
 export const HOME_FIRST_GUIDE_KEY = 'lt41.homeFirstGuide.261205';
 
 let shownWithoutStorage = false;
@@ -29,7 +30,7 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
       border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
     .lt-first-home-guide button:hover,.lt-first-home-guide button:focus-visible{border-color:#fff0d6;background:#483747}
     .lt-first-home-guide button:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
-    .lt-first-home-guide .lt-first-guide-dismiss{padding-inline:9px}
+    .lt-first-home-guide .lt-first-guide-dismiss{padding-inline:16px}
     .lt-first-home-guide.is-dismissed{visibility:hidden;pointer-events:none}
     :host([data-lt-theme=garden]) .lt-first-home-guide{background:#fff8ee;color:#3b2832;border-color:#986476;box-shadow:0 7px 18px #49322f24}
     :host([data-lt-theme=garden]) .lt-first-home-guide button{background:#fff7f0;color:#3b2832;border-color:#986476}
@@ -44,10 +45,10 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
   const guide = document.createElement('section');
   guide.id = 'lt-first-home-guide';
   guide.className = 'lt-first-home-guide';
-  guide.setAttribute('aria-label', '처음 방문 안내');
+  guide.setAttribute('aria-label', t('home.firstGuideAria'));
   const copy = document.createElement('span');
   copy.className = 'lt-first-guide-copy';
-  copy.textContent = '좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요';
+  copy.textContent = t('home.firstGuideCopy');
   const buttons = document.createElement('div');
   buttons.className = 'lt-first-guide-buttons';
   const createButton = (label, action, className = '') => {
@@ -62,7 +63,7 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
     return button;
   };
   // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
-  buttons.append(createButton('닫기', null, 'lt-first-guide-dismiss'));
+  buttons.append(createButton(t('home.firstGuideClose'), null, 'lt-first-guide-dismiss'));
   guide.append(copy, buttons);
   center.append(guide);
   try { store?.setItem(HOME_FIRST_GUIDE_KEY, '1'); } catch {}
