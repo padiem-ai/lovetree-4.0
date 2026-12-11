@@ -97,11 +97,13 @@
   }
   function enterBeatVisual(beat) {
     resetCinemaVisuals();
-    $('#beatLabel').textContent = beat.label;
+    const label = $('#beatLabel');
+    const moment = beat.type === 'moment' ? moments.find(m => m.id === beat.id) : null;
+    label.textContent = moment ? titleMain(moment) || beat.label : beat.label;
+    label.title = label.textContent;
     if (beat.type === 'moment') {
       cinemaV11.focused = beat.id;
-      let m = moments.find(x => x.id === beat.id);
-      focusMoment(beat.id, `${m.emotion} · ${titleMain(m)}`);
+      focusMoment(beat.id, `${moment.emotion} · ${label.textContent}`);
     } else if (beat.type === 'connection' || beat.type === 'why') {
       let c = connections.find(x => x.id === beat.cid);
       cinemaV11.focused = c?.a || beat.id;

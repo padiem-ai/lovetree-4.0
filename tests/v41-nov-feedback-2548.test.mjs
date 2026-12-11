@@ -4,7 +4,8 @@
 // 3) 공유 단추 찾기 어려움: 트리·책·보드·지도 도구 줄에 같은 자리·같은 이름 '공유', 휴대폰 ⋯ 안이면 맨 위.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tagLineChips, nextDismissedTagSuggestions, suggestForTree } from '../public/v41/tag-model.mjs';
 import { suggestForMoments } from '../public/v41/tags.mjs';
 import { boardLayoutOf, validateState, youtubeRangeEmbedUrl, createTree, addMoment } from '../public/v41/domain.mjs';
@@ -169,23 +170,31 @@ test('#2548-3 공유 단추: 트리·책·보드·지도 도구 줄에 같은 �
   // #2548-fix: 트리 390에서는 공유가 보이든 ⋯ 메뉴 맨 위든 이름 알약과 겹치지 않는다(위 간격 검사가 맡는다).
 });
 
-test('#2548-fix 경로 다시 걷기 마지막 카드: 밤·정원 모두 제목 대비 4.5:1 이상, 뒤 제목 가림, 진행 막대 장미색', { skip: skipBrowser, timeout: 180000 }, async () => {
+test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마지막 카드, 기존 제목 대비와 장미색 막대', { skip: skipBrowser, timeout: 180000 }, async () => {
   const { serve } = await import('./helpers/screen-audit.mjs');
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   let t = createTree({ subject: '시험 트리', title: '첫 순간', date: '2026-11-24', emotion: '설렘', note: '기록', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
   t = addMoment(t, { subject: '시험 트리', title: '둘째 순간', date: '2026-11-25', emotion: '위로', note: '기록', url: '' }, t.moments[0].id);
   const workspace = { revision: 1, state: { version: 1, trees: [t], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
+  const thumbnail = readFileSync(new URL('../public/v41/example-media/ex01.webp', import.meta.url));
+  const shots = process.env.LT_2548_CINEMA_SHOT_DIR;
+  if (shots) mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const key = `${width}-${theme}`;
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript((th) => { localStorage.setItem('lt41.theme', th); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
       await ctx.route('**/*', (route) => {
         const u = new URL(route.request().url());
-        if (u.origin !== base) return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEVEI4AAAAb29rAAALQgeneric', 'base64') }).catch(() => route.abort());
+        if (u.hostname.endsWith('.ytimg.com') || u.pathname.startsWith('/api/public/youtube-thumb/')) {
+          return route.fulfill({ status: 200, contentType: 'image/webp', body: thumbnail });
+        }
+        if (u.origin !== base) return route.abort();
         if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: workspace });
         if (u.pathname === '/api/account') return route.fulfill({ status: 200, json: { ok: true, email: 'audit@example.invalid', subject: workspace.subject } });
+        if (u.pathname === '/api/youtube/oembed') return route.fulfill({ status: 200, json: { ok: true, playable: true } });
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, json: { ok: true, items: [] } });
         return route.continue();
       });
@@ -196,13 +205,53 @@ test('#2548-fix 경로 다시 걷기 마지막 카드: 밤·정원 모두 제목
         try { return !!f?.contentDocument?.querySelector('.finalCard h2'); } catch { return false; }
       }, null, { timeout: 30000 });
       const frame = page.frames().find((f) => f.url().includes('track58-pinboard'));
-      assert.ok(frame, `${theme} 보드 프레임이 있다`);
-      const m = await frame.evaluate(() => {
-        document.querySelector('#cinemaOverlay')?.classList.add('active');
-        document.querySelector('#cinemaTitle')?.classList.add('show');
-        document.querySelector('#cinemaCaption')?.classList.add('show');
-        document.querySelector('#finalCTA')?.classList.add('show');
-        document.querySelector('#cinemaControls')?.classList.add('show');
+      assert.ok(frame, `${key} 보드 프레임이 있다`);
+      await frame.waitForFunction(() => [...document.querySelectorAll('#cardLayer .lt-media img')].some(img => img.naturalWidth > 0));
+      await frame.locator('#cardLayer [data-lt-play]').first().waitFor();
+      await frame.locator('#cinemaBtn').click();
+      const strip = frame.locator('#cinemaControls');
+      await strip.waitFor();
+      const layout = await strip.evaluate((bar) => {
+        const box = el => {
+          const { x, y, width, height, right, bottom } = el.getBoundingClientRect();
+          return { x, y, width, height, right, bottom };
+        };
+        const buttons = [...bar.querySelectorAll('button')].map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          return { id: button.id, ...box(button), label: box(range), font: getComputedStyle(button).fontSize };
+        });
+        const style = getComputedStyle(bar);
+        const play = [...document.querySelectorAll('#cardLayer [data-lt-play]')];
+        return {
+          bar: box(bar), buttons, progress: box(bar.querySelector('#cinProgress')), beat: box(bar.querySelector('#beatLabel')),
+          padding: [style.paddingBlockStart, style.paddingInlineStart], gap: [style.rowGap, style.columnGap],
+          alpha: Number(style.backgroundColor.match(/[\d.]+/g)?.[3] ?? 1),
+          playCount: play.length, playHidden: play.every(el => getComputedStyle(el).visibility === 'hidden')
+        };
+      });
+      const { bar, buttons, progress, beat } = layout;
+      const exit = buttons.find(b => b.id === 'cinExit');
+      const enter = buttons.find(b => b.id === 'enterBeat');
+      assert.equal(buttons.length, 6);
+      assert.equal(layout.alpha, 1);
+      assert.ok(layout.playCount > 0 && layout.playHidden, `${key}: 재생 중에 뒤쪽 재생 단추가 가려진다`);
+      for (const button of buttons) {
+        assert.ok(button.width >= 44 && button.height === 44 && button.font === '12px', `${key}: ${JSON.stringify(button)}`);
+        assert.ok(button.x >= bar.x && button.right <= bar.right && button.y >= bar.y && button.bottom <= bar.bottom, `${key}: ${button.id}가 띠 안에 든다`);
+        assert.ok(button.label.x >= button.x && button.label.right <= button.right && button.label.y >= button.y && button.label.bottom <= button.bottom, `${key}: ${button.id} 글자가 잘리지 않는다`);
+      }
+      if (width === 1440) {
+        assert.equal(new Set(buttons.map(b => b.y)).size, 1, `${key}: 모든 조작 단추가 한 줄이다`);
+        assert.ok(progress.width > 0 && progress.x > buttons[3].right && beat.x > progress.right && enter.x > beat.right && exit.x > enter.right, `${key}: 막대가 단추 사이 남은 폭을 채운다`);
+      } else {
+        assert.equal(exit.y, enter.y, `${key}: 나가기는 보드로 들어가기와 같은 줄이다`);
+        assert.ok(beat.right < enter.x && enter.right < exit.x && progress.bottom < exit.y, `${key}: 이름·들어가기·나가기가 겹치지 않는다`);
+      }
+      if (shots) await page.screenshot({ path: join(shots, `cinema-${key}.png`), animations: 'disabled' });
+      await frame.locator('#cinProgress').press('End');
+      await frame.locator('#finalCTA').waitFor();
+      const final = await frame.evaluate(() => {
         const h2 = document.querySelector('.finalCard h2');
         const card = document.querySelector('.finalCard');
         const titleEl = document.querySelector('#cinemaTitle');
@@ -211,17 +260,31 @@ test('#2548-fix 경로 다시 걷기 마지막 카드: 밤·정원 모두 제목
         const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
         const fg = parse(getComputedStyle(h2).color);
         const bg = parse(getComputedStyle(card).backgroundColor);
-        const comp = (base) => bg.slice(0, 3).map((c, i) => c * bg[3] + base[i] * (1 - bg[3]));
+        const alpha = bg[3] ?? 1;
+        const comp = (base) => bg.slice(0, 3).map((c, i) => c * alpha + base[i] * (1 - alpha));
         const ratio = (base) => { const l1 = lum(fg), l2 = lum(comp(base)); return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100; };
         return {
+          alpha,
           contrast: Math.min(ratio([255, 255, 255]), ratio([0, 0, 0])),
           titleHidden: getComputedStyle(titleEl).visibility === 'hidden' || getComputedStyle(titleEl).opacity === '0',
-          accent: prog ? getComputedStyle(prog).accentColor : ''
+          accent: prog ? getComputedStyle(prog).accentColor : '',
+          cardBottom: card.getBoundingClientRect().bottom,
+          playHidden: [...document.querySelectorAll('#cardLayer [data-lt-play]')].every(el => getComputedStyle(el).visibility === 'hidden')
         };
       });
-      assert.ok(m.contrast >= 4.5, `${theme}: 마지막 카드 제목 대비 ${m.contrast}:1`);
-      assert.ok(m.titleHidden, `${theme}: 카드가 열리면 뒤 제목이 가려진다`);
-      assert.equal(m.accent, 'rgb(255, 95, 143)', `${theme}: 진행 막대가 러브트리 장미색이다`);
+      assert.equal(final.alpha, 1, `${key}: 마지막 카드가 비치지 않는다`);
+      assert.ok(final.contrast >= 4.5, `${key}: 마지막 카드 제목 대비 ${final.contrast}:1`);
+      assert.ok(final.titleHidden && final.playHidden, `${key}: 뒤 제목과 재생 단추가 가려진다 ${JSON.stringify(final)}`);
+      assert.equal(final.accent, 'rgb(255, 95, 143)', `${key}: 진행 막대가 러브트리 장미색이다`);
+      assert.ok(final.cardBottom < bar.y, `${key}: 끝 카드와 조작 띠가 겹치지 않는다`);
+      if (shots) {
+        await page.screenshot({ path: join(shots, `final-${key}.png`), animations: 'disabled' });
+        const frameBounds = await (await frame.frameElement()).boundingBox();
+        console.log(key, JSON.stringify({ frameY: frameBounds.y, ...layout, final }));
+      }
+      await frame.getByRole('button', { name: '나가기', exact: true }).click();
+      await strip.waitFor({ state: 'hidden' });
+      await frame.locator('#cardLayer [data-lt-play]').first().waitFor();
       await ctx.close();
     }
   } finally {
