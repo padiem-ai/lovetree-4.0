@@ -11,7 +11,7 @@ export function mountStageInsets(stage) {
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
-  let phoneReserve = 0, reservePasses = 0, reserveWindowStart = 0;
+  let liftRechecks = null;
 
   function sync() {
     const caption = doc.getElementById('lt-visitor-caption');
@@ -49,42 +49,51 @@ export function mountStageInsets(stage) {
     const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
     if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);
     const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
-    // 휴대폰 방문 책: 우하단 '담기' 단추가 쪽 넘김 줄(이어 보기 포함)과 닿지 않게, 줄 아랫변을
-    // 단추 윗변보다 12px 위로 올리는 데 필요한 여백을 잰다. 여백 값은 프레임에도 넘긴다.
-    // 측정-반영을 몇 번 되풀이해 맞춘다.
-    let phoneReservePx=0;
+    // 휴대폰 방문 책: 쪽 넘김 줄(이어 보기 포함)과 우하단 '담기' 단추가 닿으면 단추를 줄과 12px
+    // 띄운다. 줄은 스크롤 위치에 따라 움직이므로 지금 자리와 끝까지 스크롤한 자리를 모두 보고,
+    // 아래에 넣는 자리를 먼저 고른다. 책 자체 높이는 그대로 둔다(#2243 자리 그대로).
     if(bookFab){
       const fab=doc.querySelector('.visit-tree-save-fab');
       const pill=visibleFrame?.contentDocument?.querySelector('.nav-pill');
       if(fab&&pill&&fab.getClientRects().length){
-        const pillRect=pill.getBoundingClientRect();
-        if(pillRect.height>0){
-          const frameRect=visibleFrame.getBoundingClientRect();
-          const frameStyle=win.getComputedStyle(visibleFrame);
-          const pillBottom=frameRect.top+visibleFrame.clientTop+parseFloat(frameStyle.paddingTop)+pillRect.bottom;
-          const delta=pillBottom-(fab.getBoundingClientRect().top-12);
-          if(Math.abs(delta)>1){
-            phoneReserve=Math.max(0,Math.min(220,phoneReserve+delta));
-            const now=Date.now();
-            if(now-reserveWindowStart>600){reserveWindowStart=now;reservePasses=0;}
-            if(reservePasses<5){reservePasses++;win.requestAnimationFrame(sync);}
+        const frameRect=visibleFrame.getBoundingClientRect();
+        const frameStyle=win.getComputedStyle(visibleFrame);
+        const absRect=()=>{const r=pill.getBoundingClientRect();return{top:frameRect.top+visibleFrame.clientTop+parseFloat(frameStyle.paddingTop)+r.top,bottom:frameRect.top+visibleFrame.clientTop+parseFloat(frameStyle.paddingTop)+r.bottom,height:r.height};};
+        const scroller=visibleFrame.contentDocument.scrollingElement;
+        const prevScroll=scroller?scroller.scrollTop:0;
+        const nowRect=absRect();
+        if(scroller) scroller.scrollTop=scroller.scrollHeight;
+        const endRect=absRect();
+        if(scroller) scroller.scrollTop=prevScroll;
+        fab.style.bottom='';
+        const fabRect=fab.getBoundingClientRect();
+        let lifted='';
+        if(nowRect.height>0&&endRect.height>0){
+          const maxBottom=Math.max(nowRect.bottom,endRect.bottom);
+          const minTop=Math.min(nowRect.top,endRect.top);
+          const touching=maxBottom>fabRect.top-12&&minTop<fabRect.bottom+12;
+          if(touching){
+            const belowTop=maxBottom+12;
+            const bottomPx=belowTop+48<=win.innerHeight-4?win.innerHeight-(belowTop+48):win.innerHeight-(minTop-12);
+            lifted=Math.max(0,bottomPx)+'px';
           }
         }
+        if(fab.style.bottom!==lifted) fab.style.bottom=lifted;
       }
-      phoneReservePx=phoneReserve;
-    }else phoneReserve=0;
+    }else{
+      const fab=doc.querySelector('.visit-tree-save-fab');
+      if(fab&&fab.style.bottom) fab.style.bottom='';
+    }
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve,phoneReservePx)+'px');
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
     const endSpace = win.getComputedStyle(doc.body).getPropertyValue(fabEndSpace).trim();
-    const reserveValue = (bookFab ? phoneReservePx : 0) + 'px';
     for (const frame of stage.querySelectorAll(':scope > iframe')) {
       const style = frame.contentDocument?.documentElement?.style;
       if (style && style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
-      if (style && style.getPropertyValue('--lt-book-fab-reserve') !== reserveValue) style.setProperty('--lt-book-fab-reserve', reserveValue);
     }
   }
 
@@ -236,7 +245,14 @@ export function mountStageInsets(stage) {
 
   const observer = new ResizeObserver(sync);
   for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
-  stage.addEventListener('load', sync, true);
+  stage.addEventListener('load', () => {
+    sync();
+    // 글꼴·그림이 늦게 자리 잡으면 쪽 넘김 줄 위치가 움직인다 — 처음 몇 초는 되풀이해 단추를 다시 잰다.
+    if (liftRechecks) clearTimeout(liftRechecks);
+    let passes = 0;
+    const recheck = () => { sync(); if (++passes < 25) liftRechecks = win.setTimeout(recheck, 200); };
+    liftRechecks = win.setTimeout(recheck, 200);
+  }, true);
   new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','data-member','hidden'], subtree:true});
   sync();
   return sync;
