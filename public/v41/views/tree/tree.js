@@ -192,7 +192,7 @@ function makeCard(c) {
           cap.prepend(kindIcon(m.kind));
         }
       });
-      if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
+      if (c.root) thumb.append(el('span', 'ts-first', t('tree.firstMoment')));
       node.append(thumb);
       node.style.setProperty('--thumb', (c.root ? state.sizes.rootCard[2] : state.sizes.card[2]) + 'px');
     }
@@ -204,7 +204,7 @@ function makeCard(c) {
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
-    node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
   } else if (c.kind === 'bundle') {
     node = el('button', 'ts-chip', `+${c.count}개`);
     node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);

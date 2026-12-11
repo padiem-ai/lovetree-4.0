@@ -419,7 +419,7 @@ export default {
   'home.countAllMoments': '모두의 순간',
   'home.countMyTrees': '내 트리',
   'home.countMyPublicTrees': '내 공개 트리',
-  'home.countExamplePrefix': '예시 ',
+  'home.countAllTreesExample': '예시 모두의 트리',
   'home.countChecking': '집계 확인 중',
   'home.countMomentsOpen': '내 순간 {count}개 목록 열기',
   'home.countInboxTidy': '모아둔 순간 {count}개 정리하기',
@@ -445,6 +445,9 @@ export default {
   'install.iosAdd': '홈 화면에 추가',
   'install.iosOpen': '홈 화면에서 열기',
   'install.welcome': '이제 유튜브·인스타에서 공유 → 러브트리로 바로 담을 수 있어요',
+  'updates.cardTitle': '러브트리가 새로워졌어요 — {version}',
+  'updates.view': '보기',
+  'updates.closeAria': '새 소식 알림 닫기',
 
   // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',

@@ -3,6 +3,7 @@
 // 마지막으로 본 버전은 서버 저장 없이 브라우저(localStorage, try/catch)에 둔다.
 import { localDateOnly } from './local-date.mjs';
 import {openDialog} from './dialog-host.mjs';
+import { t } from './i18n/index.mjs';
 
 export const SEEN_KEY = 'lt41.updatesSeen';
 // #638: '새로워졌어요' 카드는 하루에 한 번만 뜬다 — 같은 날 버전이 여러 번 올라가도(4.1.3→4.1.4)
@@ -267,7 +268,7 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     cardShown = true;
     try { store?.setItem?.(CARD_DAY_KEY, day); } catch { /* 저장소가 없으면 이번 접속만 */ }
     const text = $('updates-card-text');
-    if (text) text.textContent = `러브트리가 새로워졌어요 — ${entry.version}`;
+    if (text) text.textContent = t('updates.cardTitle', { version: entry.version });
     card.hidden = false;
   }
 
