@@ -148,12 +148,14 @@ const YT_ID = /^[A-Za-z0-9_-]{11}$/;
  * 그 자리 재생용 youtube-nocookie embed 주소. 누른 뒤에만 쓴다.
  * referrerpolicy 는 embed iframe 쪽에서 넣는다(호출 쪽 책임). 잘못된 id 는 null.
  */
-export function embedUrl(videoId, startSeconds = 0) {
+export function embedUrl(videoId, startSeconds = 0, lang = '') {
   const id = String(videoId ?? '').trim();
   if (!YT_ID.test(id)) return null;
   const seconds = Number(startSeconds);
   const t = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${t ? `&start=${t}` : ''}`;
+  // #2548: 재생기 글자는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
+  const hl = (lang === 'ko' || lang === 'en') ? `&hl=${lang}` : '';
+  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${t ? `&start=${t}` : ''}${hl}`;
 }
 
 /** 연결 안내 한 줄. 다음 순간이 없으면 null(줄 자체를 숨긴다). 시스템 용어는 쓰지 않는다.

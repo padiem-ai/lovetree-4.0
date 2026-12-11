@@ -377,14 +377,14 @@ window.LT58Model = (() => {
       if (i < path.length - 1) {
         const c = connections.find((x) => x.a === id && x.b === path[i + 1]);
         if (c) {
-          beats.push({ type: 'connection', cid: c.id, id, label: 'CONNECTION TRAVEL', dur: 2300 });
+          beats.push({ type: 'connection', cid: c.id, id, label: window.LT41_I18N?.t('board.beatConnectionTravel'), dur: 2300 });
           beats.push({ type: 'why', cid: c.id, id, label: window.LT41_I18N?.t('board.connectionReason'), dur: 1300 });
         }
-        if (connections.filter((c2) => c2.a === id).length > 1) beats.push({ type: 'branch', id, label: 'BRANCH CUE', dur: 1200 });
+        if (connections.filter((c2) => c2.a === id).length > 1) beats.push({ type: 'branch', id, label: window.LT41_I18N?.t('board.beatBranchCue'), dur: 1200 });
       }
     });
-    beats.push({ type: 'bloom', id: path[path.length - 1], label: 'WHOLE BOARD BLOOM', dur: 2300 });
-    beats.push({ type: 'final', id: path[path.length - 1], label: 'FINAL CTA', dur: 999999 });
+    beats.push({ type: 'bloom', id: path[path.length - 1], label: window.LT41_I18N?.t('board.beatWholeBoardBloom'), dur: 2300 });
+    beats.push({ type: 'final', id: path[path.length - 1], label: window.LT41_I18N?.t('board.beatFinalCta'), dur: 999999 });
     return beats;
   }
 

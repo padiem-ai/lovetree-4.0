@@ -1,0 +1,158 @@
+// #2501: 도우미 엔진 — 질문과 제안 요청을 한 번에 하나씩 보내고 글과 카드를 대화에 남긴다.
+// 판과 작은 대화창은 이 엔진·이 기록 하나를 같이 쓴다. 저장은 사용자가 카드의 '한 번에 저장'을 눌렀을 때만 일어난다.
+import { A2UI_VERSION } from './a2ui-model.mjs';
+import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
+import { streamAiAssist } from '../ai-assist.mjs';
+import { TREE_BLURB_LIMITS } from '../domain.mjs';
+
+export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
+  let running = null; // { messageId, controller }
+  let history = [];
+  let historyItem = null;
+  let historySubject = null;
+  let surfaceSerial = Date.now();
+  const listeners = new Set();
+  const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
+
+  /** 기록에 있는 카드의 표면이 아직 렌더러에 없으면(새로 고침 뒤 복원) 메시지와 칸 상태로 다시 만든다. */
+  function ensureSurface(message) {
+    const surface = message?.surface;
+    if (!surface || a2ui.has(surface.id)) return;
+    a2ui.process(surface.messages);
+    if (surface.model) a2ui.process([{ version: A2UI_VERSION, updateDataModel: { surfaceId: surface.id, value: surface.model } }]);
+  }
+
+  function noticeFor(status, feature) {
+    if (status === 'nothing') return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : 'tidy'));
+    return t('assist.notice.' + status);
+  }
+
+  function suggestions() {
+    const ctx = getContext();
+    const screen = screenOf(ctx.current);
+    return registry.list().map((feature) => ({ feature, availability: feature.available(ctx), relevance: feature.relevance?.(screen) ?? 0 }))
+      .sort((a, b) => b.relevance - a.relevance || (a.feature.order ?? 100) - (b.feature.order ?? 100));
+  }
+
+  function putCard(pending, featureId, card, partial) {
+    a2ui.process(card.messages);
+    store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
+  }
+
+  async function run(featureId) {
+    const feature = registry.get(featureId);
+    if (!feature || running) return false;
+    const ctx = getContext();
+    const availability = feature.available(ctx);
+    if (!availability.ok) return false;
+    store.add({ role: 'user', kind: 'text', text: feature.userText() });
+    const pending = store.add({ role: 'assistant', kind: 'pending', featureId });
+    const controller = new AbortController();
+    running = { messageId: pending.id, controller };
+    emit();
+    const timer = setTimer(() => controller.abort('timeout'), waitMs);
+    let outcome;
+    try { outcome = await feature.request(ctx, { signal: controller.signal, ...(fetchImpl ? { fetchImpl } : {}) }); }
+    catch { outcome = { status: 'failed' }; }
+    clearTimer(timer);
+    running = null;
+    const done = { kind: 'text', role: 'assistant', featureId, state: 'notice' };
+    if (outcome.status === 'ok' || outcome.status === 'partial') {
+      const card = feature.card(outcome, getContext(), ++surfaceSerial);
+      if (card) {
+        putCard(pending, featureId, card, outcome.status === 'partial');
+        emit();
+        return true;
+      }
+      outcome = { status: 'unavailable' };
+    }
+    store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature) });
+    emit();
+    return true;
+  }
+
+  async function ask(question, item = null) {
+    if (running || !question.trim()) return { status: 'invalid' };
+    const ctx = getContext();
+    if (item !== historyItem || ctx.subject !== historySubject) {
+      historyItem = item;
+      historySubject = ctx.subject;
+      history = [];
+    }
+    const controller = new AbortController();
+    const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
+    running = { messageId: pending.id, controller };
+    emit();
+    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal }, fetchImpl);
+    running = null;
+    store.remove(pending.id);
+    const current = getContext();
+    if (current.subject !== ctx.subject || controller.signal.aborted) {
+      emit();
+      return { status: 'cancelled' };
+    }
+    if (outcome.status !== 'ok' && outcome.status !== 'partial') {
+      emit();
+      return { status: outcome.status };
+    }
+    if (!outcome.text?.trim()) {
+      emit();
+      return { status: 'unavailable' };
+    }
+    store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
+    store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
+    history = [...history, { role: 'user', content: question }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
+    // 카드의 컴포넌트·동작은 기존 소개글 기능이 만든다. 응답이 임의 동작이나 저장 대상을 지정할 수 없다.
+    if (outcome.card?.kind === 'intro' && current.owned && current.writable && current.treeId && current.treeId === ctx.treeId && (!item || (item.type === 'tree' && item.id === current.treeId))) {
+      const raw = Array.isArray(outcome.card.proposals) ? outcome.card.proposals : [];
+      const proposals = BLURB_ORDER.flatMap((kind) => {
+        const match = raw.find((proposal) => proposal?.kind === kind && typeof proposal.text === 'string' && proposal.text.trim());
+        return match ? [{ kind, text: match.text.trim().slice(0, TREE_BLURB_LIMITS[BLURB_FIELD[kind]]) }] : [];
+      });
+      const feature = registry.get('intro');
+      const card = feature?.card({ data: { proposals } }, current, ++surfaceSerial);
+      if (card) {
+        const message = store.add({ role: 'assistant', kind: 'pending' });
+        putCard(message, 'intro', card, outcome.status === 'partial');
+      }
+    }
+    emit();
+    return { status: 'ok' };
+  }
+
+  function cancel() { running?.controller.abort('cancel'); }
+
+  /** 카드 안 버튼이 보낸 A2UI action. save는 기능이 저장하고, cancel은 아무것도 바꾸지 않는다. */
+  async function act(messageId, action) {
+    const message = store.get(messageId);
+    if (!message || message.kind !== 'card' || message.state !== 'open') return { ok: false };
+    const feature = registry.get(message.featureId);
+    const finish = (text, state) => {
+      a2ui.remove(message.surface.id);
+      store.update(messageId, { kind: 'text', state, text, surface: null, payload: null });
+      emit();
+    };
+    if (action.name === 'cancel') { finish(t('assist.card.cancelled'), 'cancelled'); return { ok: true, cancelled: true }; }
+    if (action.name !== 'save' || !feature) return { ok: false };
+    const ctx = getContext();
+    let result;
+    try { result = await feature.apply(action.context, { payload: message.payload, ctx }); } catch { result = { ok: false, error: 'failed' }; }
+    if (!result.ok) {
+      // 저장하지 못했다 — 카드는 그대로 두고 이유를 한 줄 덧붙인다(체크한 상태를 잃지 않는다).
+      store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t(result.error === 'readonly' ? 'assist.reason.readonly' : 'assist.card.saveFailed') });
+      emit();
+      return { ok: false };
+    }
+    finish(feature.savedText(result), 'saved');
+    return { ok: true, saved: result.count };
+  }
+
+  return {
+    run, ask, cancel, act, suggestions, ensureSurface,
+    isRunning: () => running !== null,
+    runningMessageId: () => running?.messageId || null,
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+  };
+}
+
+function structuredCloneSafe(value) { try { return structuredClone(value); } catch { return undefined; } }

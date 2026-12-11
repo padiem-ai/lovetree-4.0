@@ -38,7 +38,7 @@ export function cardTags(keywords, max = 3) {
 // 다시 제안하지 않고(같은 값을 두 번 권하지 않는다). 24자를 넘어 붙일 수 없는 후보는 제안에
 // 보이지 않는다(#678 회차 지적 — 회색 '24자를 넘어요' 칩은 누를 수 없는 소음이었다). tags.mjs가
 // 돌려주는 tooLong 표시는 계약으로 남는다(너무 길다는 사실을 조용히 버리지 않는다).
-export function tagLineChips({ keywords, title, knownTags } = {}) {
+export function tagLineChips({ keywords, title, knownTags, dismissedTagSuggestions } = {}) {
   // #856: 값이 실질적으로 빈 확정 꼬리표(tagKey '')는 상세 판 꼬리표 줄에도 보이지 않게 한다(지도 그래프와
   // 같은 판정). 보이지 않는다고 지워지는 것은 아니다 — state.keywords는 그대로라 저장 값이 유지된다.
   const all = listOf(keywords);
@@ -46,12 +46,16 @@ export function tagLineChips({ keywords, title, knownTags } = {}) {
     .map((t) => ({ state: 'confirmed', kindId: t.kindId, label: t.label, value: t.value, raw: t.raw }));
   // 같은 값 제안 거름은 빈 값 꼬리표까지 포함한 전체 목록으로 본다 — 숨긴다고 제안이 새로 생기지 않게.
   const seen = new Set(all.map((t) => tagKey(t.value)));
+  // #2548: 이 순간에서 지운 제안은 다시 제안하지 않는다(순간별 기억 — dismissedTagSuggestions).
+  const dismissedKeys = new Set((Array.isArray(dismissedTagSuggestions) ? dismissedTagSuggestions : [])
+    .map((raw) => { const p = parseTag(raw); return p ? `${p.kindId || 'plain'}|${tagKey(p.value)}` : ''; }).filter(Boolean));
   const { proposals } = suggestTagsFromTitle(title ?? '', { knownTags: Array.isArray(knownTags) ? knownTags : [] });
   const suggested = [];
   for (const p of proposals) {
     if (p.tooLong) continue;
     const key = tagKey(p.value);
     if (seen.has(key)) continue;
+    if (dismissedKeys.has(`${p.kindId || 'plain'}|${key}`)) continue;
     seen.add(key);
     suggested.push({ state: 'proposal', kindId: p.kindId, label: p.label, value: p.value, raw: p.raw || '' });
   }
@@ -71,6 +75,35 @@ export function toggledKeywords(keywords, raw) {
   const has = list.some((k) => valueKeyOf(k) === key);
   const next = has ? list.filter((k) => valueKeyOf(k) !== key) : [...list, raw];
   return normalizeTags(next).tags;
+}
+
+// #2548: 지운 제안 기억 — 해제(확정 목록에서 빠짐)한 꼬리표는 이 순간에서 다시 제안하지 않고,
+// 다시 붙이면 기억에서 빠진다. 기억은 순간 문서(dismissedTagSuggestions)에만 둔다(다른 순간과 무관).
+// 열쇠는 valueKeyOf 한 벌 — 표기 차이(대소문자·띄어쓰기)는 같은 꼬리표로 본다.
+export function dismissedTagKeys(list) {
+  return new Set((Array.isArray(list) ? list : []).map((raw) => valueKeyOf(raw)).filter((k) => k && k !== 'plain|'));
+}
+export function nextDismissedTagSuggestions(prevDismissed, prevKeywords, nextKeywords) {
+  const prev = Array.isArray(prevKeywords) ? prevKeywords : [];
+  const next = Array.isArray(nextKeywords) ? nextKeywords : [];
+  const nextKeys = new Set(next.map((k) => valueKeyOf(k)));
+  const prevKeys = new Set(prev.map((k) => valueKeyOf(k)));
+  const kept = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(prevDismissed) ? prevDismissed : []) {
+    const key = valueKeyOf(raw);
+    if (!key || nextKeys.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(raw);
+  }
+  for (const raw of prev) {
+    const key = valueKeyOf(raw);
+    if (!key || nextKeys.has(key) || seen.has(key)) continue;
+    if (prevKeys.has(key) && nextKeys.has(key)) continue;
+    seen.add(key);
+    kept.push(raw);
+  }
+  return normalizeTags(kept).tags.filter((raw) => parseTag(raw)).slice(0, 100);
 }
 
 // 직접 입력: 종류를 고르고 값을 적어 붙인다. 24자를 넘거나 비면 만들지 않고 이유를 돌려준다
@@ -154,7 +187,9 @@ export function suggestForTree(tree) {
     if ((Array.isArray(moment.keywords) ? moment.keywords : []).length) continue;
     const { proposals } = suggestTagsFromTitle(moment.title || '', { knownTags: known });
     // 붙일 수 없는(24자를 넘는) 후보는 제안 줄에도 보이지 않는다 — 전부 너무 길면 그 순간은 줄 자체가 없다.
-    const usable = proposals.filter((p) => !p.tooLong);
+    // #2548: 이 순간에서 지운 제안은 정리 제안에서도 다시 내지 않는다.
+    const dismissed = dismissedTagKeys(moment.dismissedTagSuggestions);
+    const usable = proposals.filter((p) => !p.tooLong && !dismissed.has(`${p.kindId || 'plain'}|${tagKey(p.value)}`));
     if (usable.length) out.push({ momentId: moment.id, title: moment.title || '', proposals: usable });
   }
   return out;

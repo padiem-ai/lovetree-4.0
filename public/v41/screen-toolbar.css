@@ -30,6 +30,16 @@ header[hidden]{display:none}
   background:var(--lt-glass-strong);color:var(--lt-pearl);font-family:var(--lt-ui);font-size:13px;white-space:nowrap;
 }
 .lt-toolbar-tools button[aria-pressed=true]{border-color:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+/* #2548: 공유 단추는 어느 화면 도구 줄에서도 같은 모양·맨 앞 자리다. 메뉴에 접히면 맨 위 항목으로 보인다. */
+.lt-toolbar-tools .lt-share-direct{flex:none;font-weight:600;position:relative}
+/* #2548: 공유 단추도 보이는 36px 그대로 누름 영역만 위로 넓혀 44px 이상으로 한다(도구 줄 다른 단추와 같은 방식 — 아래로 넓히면 스크롤 높이가 늘어 글자 줄 검사가 틀어진다). */
+html[data-v41-screen] .lt-toolbar-tools .lt-share-direct::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+.lt-toolbar-menu .lt-share-direct{flex:none;text-align:left}
+/* #2548: 트리 줄은 접기가 없어 좁은 화면에서 공유 단추 자리만큼 도구 간격·안쪽 여백을 줄인다(트리 이름 칩 최소 폭 유지). */
+@media(max-width:600px){
+  html[data-v41-screen=tree] .lt-toolbar-tools{gap:4px}
+  html[data-v41-screen=tree] .lt-toolbar-tools>button{padding-inline:8px}
+}
 .lt-toolbar-tools .view-toggle,.lt-toolbar-tools .boardModeSwitch,.lt-toolbar-tools .bgDrop{display:inline-flex;align-items:center;flex:none}
 .lt-toolbar-tools .view-toggle{border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);overflow:hidden}
 .lt-toolbar-tools .boardModeSwitch{border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);overflow:hidden;height:38px}
@@ -437,6 +447,16 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
 /* 390 트리 화면: 도구 줄 간격이 칩의 몫을 빼앗아 긴 이름이 최소 폭(112px)에서 말줄임됐다.
    칩은 화면 안에 두고 이름은 말줄임으로 줄이며 전체 이름은 title에 남긴다(screen-toolbar.mjs). */
 @media(max-width:600px){
- html[data-v41-screen=tree] .lt-screen-toolbar{gap:6px}
+ html[data-v41-screen=tree] .lt-screen-toolbar{gap:8px}
  html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools{gap:4px}
 }
+/* #2548-fix: 트리 이름 알약은 좁은 화면에서 말줄임으로 줄인다 — 위쪽 공통 폭 규칙보다 늦게 와 이 폭이 이긴다. */
+@media(max-width:600px){html[data-v41-screen=tree] .lt-toolbar-tree-choice{max-width:calc(100vw - 260px)}}
+/* #2548-fix: 좁은 트리 줄은 안쪽 여백과 글리프·확대 단추 폭만 줄여 공유를 접어도 이름 알약과 겹치지 않게 한다(넓은 화면은 그대로). */
+@media(max-width:600px){
+ html[data-v41-screen=tree] .lt-screen-toolbar{padding-inline:6px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:where(#goFit,#fullscreenBtn){width:36px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:where(#zoomOut,#zoomIn){width:30px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:is(#goFit,#fullscreenBtn)::before{left:50%;right:auto;width:44px;transform:translateX(-50%)}
+}
+
