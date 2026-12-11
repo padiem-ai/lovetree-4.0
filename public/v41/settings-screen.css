@@ -244,3 +244,11 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   .settings-item>.settings-row:first-of-type{border-top:0}
   .settings-item>.panel-note{margin:0;line-height:1.6}
 }
+/* English choice labels run longer than the fixed Korean pill width, so in English the
+   pill tracks size to their text instead of clipping/overlapping (#2570 home과 같은 방식). */
+html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
+  grid-template-columns:repeat(auto-fit,minmax(var(--lt-settings-choice-width),max-content));
+}
+html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
+  width:auto;min-width:var(--lt-settings-choice-width);max-width:none;justify-self:start;
+}
