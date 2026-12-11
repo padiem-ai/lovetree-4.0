@@ -424,6 +424,8 @@ html[data-lt-theme=garden] .book-empty{color:var(--lt-ink)}
 /* #1785: 재생기(다른 출처 iframe) 앞뒤의 초점 받이. 재생기가 있을 때만 보이며 화면에는 나타나지 않는다. */
 .pb-focus-guard{position:absolute;top:0;left:0;width:1px;height:1px;pointer-events:none}
 #pbPlayer,.playback-stage iframe{display:block;width:100%;height:100%;border:0}
+/* #791: 틱톡 항목은 세로 영상이라 무대를 9:16으로 바꾼다. 공식 재생기 위에는 아무것도 올리지 않는다. */
+.playback-stage[data-platform="tiktok"]{aspect-ratio:9/16;width:min(100%,calc(62vh * 9 / 16),360px);margin-inline:auto}
 /* #1468: 재생기를 받지 못한 무대는 빈 검은 틀 대신 그 순간의 표지다 — 썸네일이 불러오면 카드 위를 덮고, 없거나 깨지면 제목 글 카드('영상을 볼 수 없어요')만 남는다. */
 .playback-cover{position:absolute;inset:0}
 .playback-cover>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

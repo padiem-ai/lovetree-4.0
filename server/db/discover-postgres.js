@@ -332,7 +332,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
   const counts = new Map();
   function getCounts(input) {
     const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly } = input;
-    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly, Boolean(input.view)]);
+    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly, Boolean(input.view), input.countryCode || '']);
     const at = now();
     const cached = counts.get(key);
     if (cached && at < cached.until) return cached.pending;
@@ -351,6 +351,22 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
   }
   return {
     invalidateCounts() { counts.clear(); },
+    // #2440 2단계: 나라별 공개 트리 수 — 둘러보기 후보와 같은 조건으로 서버가 센다(코드·개수만).
+    async countByCountry({ productId }) {
+      try {
+        const { rows } = await pool.query(
+          `SELECT s.owner_country_code AS code, count(*)::int AS count FROM lovetree_shares s
+           WHERE s.product_id=$1 AND s.owner_country_code IS NOT NULL AND ${discoverShareCandidateSql}
+           GROUP BY 1 ORDER BY count DESC, code ASC`,
+          [productId]
+        );
+        return rows;
+      } catch (error) {
+        // 나라 칸이 없는 구간(migration 전)에는 빈 목록으로 둔다 — 목록이 죽지 않게.
+        if (error?.code === '42703' || error?.code === '42P01') return [];
+        throw error;
+      }
+    },
     async list(scope) {
       const input = { ...scope, hasRealCustomers };
       try {

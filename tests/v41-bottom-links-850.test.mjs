@@ -126,7 +126,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         const items = await page.evaluate(() => [...document.querySelectorAll('#account-popover [role=menuitem]')].filter((e) => e.getClientRects().length).map((e) => ({ t: e.textContent.replace(/\d+$/, '').trim(), href: e.getAttribute('href'), target: e.getAttribute('target'), h: Math.round(e.getBoundingClientRect().height) })));
         rows.push({ case: 'account-menu', items });
         for (const name of LINK_NAMES) {
-          const item = items.find((i) => i.t === name);
+          const item = items.find((i) => i.t === (name === '새 소식' ? '러브트리 새 소식' : name));
           assert.ok(item, '계정 메뉴에 ' + name + ' 항목이 있다: ' + items.map((i) => i.t).join('|'));
           assert.ok(item.h >= 44, name + ' 누름 높이 44px 이상(' + item.h + ')');
           if (bottomHrefs[name]) { assert.equal(item.href, bottomHrefs[name], name + ' 주소가 바닥 링크와 같다'); assert.equal(item.target, '_blank', name + '는 새 창으로 연다'); }
@@ -143,7 +143,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         const items = await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role=menuitem]')].filter((e) => e.getClientRects().length).map((e) => ({ t: e.textContent.trim(), href: e.getAttribute('href'), target: e.getAttribute('target'), h: Math.round(e.getBoundingClientRect().height) })));
         rows.push({ case: 'mobile-menu', items });
         for (const name of NOTICE_LINK_NAMES) {
-          const item = items.find((i) => i.t === name);
+          const item = items.find((i) => i.t === (name === '새 소식' ? '러브트리 새 소식' : name));
           assert.ok(item, '휴대폰 메뉴에 ' + name + ' 항목이 있다: ' + items.map((i) => i.t).join('|'));
           assert.ok(item.h >= 44, name + ' 누름 높이 44px 이상(' + item.h + ')');
           if (bottomHrefs[name]) { assert.equal(item.href, bottomHrefs[name], name + ' 주소가 바닥 링크와 같다'); assert.equal(item.target, '_blank', name + '는 새 창으로 연다'); }

@@ -64,8 +64,13 @@ test('#1845 공개 순간 SQL은 후보 상한 전에 주인을 거르고 기존
  const pool={query:async(sql,params)=>{calls.push({sql,params});return {rows:[]};}};
  const repo=createCommunityRepo(pool);
  await repo.listPublicTagShares({productId:'test',viewerSubjectId:'viewer',treeShareId:'picked-share',ownerSubjectId:'internal-owner'});
- assert.deepEqual(calls[0].params,['test','viewer',400,'picked-share','internal-owner']);
+ assert.deepEqual(calls[0].params,['test','viewer',400,'picked-share','internal-owner',null]);
  assert.match(calls[0].sql,/WITH picked AS \([\s\S]*AND \(\$5::text IS NULL OR s\.subject_id=\$5\)[\s\S]*\)\s*SELECT s\.\* FROM picked/);
+ // #2440 2단계: 나라를 고르면 여섯 번째 인자로 서버에서만 거른다(미지정이면 null로 전 세계).
+ assert.match(calls[0].sql,/AND \(\$6::text IS NULL OR s\.owner_country_code=\$6\)/);
+ calls.length=0;
+ await repo.listPublicTagShares({productId:'test',viewerSubjectId:'viewer',countryCode:'kr'});
+ assert.equal(calls[0].params[5],'kr');
  for(const fragment of ["s.status='active'","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks","LIMIT $3"])assert.ok(calls[0].sql.includes(fragment),fragment);
 });
 

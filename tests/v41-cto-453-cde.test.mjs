@@ -361,3 +361,116 @@ test('이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0�
   }finally{h.restore();}
  }
 });
+
+// #2440 2단계: 지역 고르기 — 기본값(기억값 우선·없으면 내 나라)·나라 목록·적은 지역 이어붙이기·랜덤 순간 지역.
+function regionHarness({ remembered = null, ownCountry = '', countries = [], discoverByRegion = {}, momentBody = { items: [], total: 0, groups: [] } } = {}) {
+  const saved = {};
+  for (const key of ['window', 'document', 'location', 'addEventListener', 'fetch', 'LT41Confirm', 'localStorage', 'LT41', 'history', 'matchMedia']) { saved[key] = globalThis[key]; delete globalThis[key]; }
+  globalThis.addEventListener = () => {};
+  globalThis.location = { origin: 'https://example.test', hostname: 'lovetree-4-0.pages.dev', hash: '' };
+  globalThis.history = { pushState() {}, replaceState() {} };
+  globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+  const store = new Map();
+  if (remembered !== null) store.set('lt41.discover.region', remembered);
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  globalThis.LT41 = ownCountry ? { prefs: { country: ownCountry } } : {};
+  const created = [];
+  const tab = fakeElement(); tab.setAttribute('aria-current', 'true');
+  const emptyEl = fakeElement({ hidden: true });
+  globalThis.document = {
+    createElement: (tag) => { const node = fakeElement({ tagName: String(tag).toUpperCase() }); created.push(node); return node; },
+    createElementNS: (ns, tag) => { const node = fakeElement({ tagName: String(tag).toUpperCase(), namespaceURI: String(ns) }); created.push(node); return node; },
+    querySelectorAll: (sel) => (sel === 'nav [data-view]' ? [tab] : []),
+    getElementById: (id) => (id === 'empty' ? emptyEl : null),
+    documentElement: { lang: 'ko' },
+    dispatchEvent: () => true,
+    addEventListener: () => {}
+  };
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    const text = String(url); requests.push(text);
+    const answerFor = (answer) => ({ ok: true, status: 200, json: async () => answer });
+    if (text.startsWith('/api/community/regions')) return answerFor({ ok: true, countries, totalTrees: countries.reduce((sum, c) => sum + c.count, 0) });
+    if (text.startsWith('/api/community/shares')) {
+      const region = new URL(text, 'https://example.test').searchParams.get('region') || '';
+      return answerFor({ ok: true, groups: [], groupsAll: [], nextCursor: null, totalVisible: 0, ...(discoverByRegion[region] || {}) });
+    }
+    if (text.startsWith('/api/public/moments')) return answerFor({ ok: true, ...momentBody });
+    return answerFor({ ok: true, items: [], totalVisible: 0, nextCursor: null });
+  };
+  globalThis.LT41Confirm = { ask: async () => false };
+  globalThis.window = {};
+  const els = {};
+  const get = (id) => (els[id] ||= fakeElement({ id }));
+  const dialog = fakeElement({ id: 'community-panel' });
+  dialog.querySelector = (sel) => get(String(sel).replace(/^#/, ''));
+  mountCommunity({ button: get('community-menu'), dialog, onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {}, hasOwnTree: () => false, getDateStyle: () => 'dot' });
+  const tick = async () => { await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); };
+  return {
+    get, requests, store, tick,
+    open: () => get('community-menu').onclick(),
+    findByClass: (cls) => created.filter((node) => node.className === cls),
+    restore() { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; } }
+  };
+}
+
+test('#2440 2단계: 처음이면 내 나라로 시작하고, 고른 값은 기억하며, 적은 지역은 전 세계를 잇는다', async () => {
+  const krItem = { ...COMMUNITY_ITEM, shareId: 'kr00000000000000000001' };
+  const usItem = { ...COMMUNITY_ITEM, shareId: 'us00000000000000000002' };
+  const worldItem = { ...COMMUNITY_ITEM, shareId: 'wo00000000000000000003' };
+
+  // ① 기억값 없음 + 내 나라(kr) → region=mine으로 시작하고, 목록은 전 세계·내 나라·다른 나라 순서다.
+  const first = regionHarness({
+    ownCountry: 'kr',
+    countries: [{ code: 'kr', count: 1 }, { code: 'us', count: 1 }],
+    discoverByRegion: { mine: { items: [krItem], totalVisible: 1 } }
+  });
+  try {
+    first.open(); await first.tick();
+    const firstShares = first.requests.find((url) => url.startsWith('/api/community/shares'));
+    assert.equal(new URL(firstShares, 'https://example.test').searchParams.get('region'), 'mine', '처음 열면 내 나라로 시작한다');
+    const options = first.findByClass('community-region-options')[0];
+    assert.deepEqual(options.children.map((button) => button.dataset.region), ['all', 'mine', 'us'], '내 나라가 맨 위이고, 다른 나라 목록이 뒤를 잇는다(내 나라는 중복되지 않는다)');
+    assert.match(first.findByClass('community-region-trigger')[0].textContent, /내 나라/, '고르기 단추에 내 나라가 적힌다');
+  } finally { first.restore(); }
+
+  // ② 기억값(all)이 있으면 내 나라가 있어도 그 값을 먼저 쓴다.
+  const remembered = regionHarness({ remembered: 'all', ownCountry: 'kr', discoverByRegion: { '': { items: [], totalVisible: 0 } } });
+  try {
+    remembered.open(); await remembered.tick();
+    const shares = remembered.requests.find((url) => url.startsWith('/api/community/shares'));
+    assert.equal(new URL(shares, 'https://example.test').searchParams.get('region'), null, '기억값(all)이 기본값보다 먼저다');
+  } finally { remembered.restore(); }
+
+  // ③ 적은 지역(us, regionFew) → 지역 카드 뒤에 안내, 그 아래 전 세계 카드가 이어진다.
+  const few = regionHarness({
+    remembered: 'us',
+    countries: [{ code: 'us', count: 1 }],
+    discoverByRegion: {
+      us: { items: [usItem], totalVisible: 1, regionFew: true },
+      '': { items: [worldItem], totalVisible: 5 }
+    }
+  });
+  try {
+    few.open(); await few.tick();
+    const children = few.get('community-list').children;
+    const noticeAt = children.findIndex((node) => node.className === 'community-region-few');
+    assert.ok(noticeAt > 0, '적은 지역 안내가 지역 카드 뒤에 있다');
+    assert.equal(children[noticeAt - 1].dataset.shareId, usItem.shareId, '안내 위는 지역 카드다');
+    assert.equal(children[noticeAt + 1].dataset.shareId, worldItem.shareId, '안내 아래는 전 세계 카드다');
+    assert.match(children[noticeAt].textContent, /아직 적어요/, '안내 문구가 있다');
+  } finally { few.restore(); }
+});
+
+test('#2440 2단계: 랜덤 순간도 고른 지역으로 받는다', async () => {
+  const h = regionHarness({ ownCountry: 'kr', discoverByRegion: { mine: { items: [], totalVisible: 0 } } });
+  try {
+    h.open(); await h.tick();
+    const momentsTab = h.get('community-tab-moments');
+    assert.equal(typeof momentsTab.listeners.click, 'function', '순간 탭을 누를 수 있다');
+    momentsTab.dispatch('click'); await h.tick();
+    const momentsCall = h.requests.find((url) => url.startsWith('/api/public/moments'));
+    assert.ok(momentsCall, '순간 피드를 받는다');
+    assert.equal(new URL(momentsCall, 'https://example.test').searchParams.get('region'), 'mine', '랜덤 순간도 내 나라 지역을 따른다');
+  } finally { h.restore(); }
+});

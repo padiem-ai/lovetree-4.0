@@ -72,7 +72,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const treePanel=dialog.querySelector('#community-tree-panel'),momentsPanel=dialog.querySelector('#community-moments-panel');
  // 트리 목록의 검색·정렬·즐겨찾기와 쇼츠 조작 단추는 같은 탭 줄을 쓴다.
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
- toolbarTabs.before(topRow);
+ // #2543: 제목 → ※ 표시 → 위쪽 줄 → 카드 차례. 위쪽 줄을 ※ 표시 바로 뒤에 둔다.
+ const treeNote=dialog.querySelector('#community-tree-panel .panel-note');
+ if(treeNote&&typeof treeNote.after==='function')treeNote.after(topRow);else toolbarTabs.before(topRow);
  if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
@@ -97,27 +99,85 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  favoritesToggle.type='button';
  favoritesToggle.setAttribute('aria-label','즐겨찾기');favoritesToggle.setAttribute('aria-haspopup','dialog');
  favoritesToggle.setAttribute('aria-controls','community-favorites');favoritesToggle.setAttribute('aria-expanded','false');
- const discoverViews=createDiscoverViewPicker(()=>{
-  if(treeScope.open&&treeScope.contains(discoverViews.element)){
-   treeScope.open=false;
-   treeScopeTrigger.focus();
-  }
-  void load(false);
+ // #2543: '돌려 보기'는 기본 꺼짐. 켜기 단추를 바꾸면 카드를 다시 그려 순환을 켜고 끈다.
+ const discoverViews=createDiscoverViewPicker(()=>{void load(false);},()=>{void load(false);});
+ // #2543 보충: 휴대폰에서는 [트리·순간]도 정렬 단추와 같은 접은 단추 + 같은 모양 목록이다.
+ const mobileTabsWrap=el('div','community-mobile-tabs');
+ const mobileTabsButton=el('button','community-mobile-tabs-button');
+ mobileTabsButton.type='button';
+ mobileTabsButton.setAttribute('aria-label','보기');
+ mobileTabsButton.setAttribute('aria-haspopup','menu');
+ mobileTabsButton.setAttribute('aria-expanded','false');
+ const mobileTabsMenu=el('div','community-sort-menu community-mobile-tabs-menu');
+ mobileTabsMenu.setAttribute('role','menu');
+ mobileTabsMenu.setAttribute('aria-label','보기');
+ mobileTabsMenu.hidden=true;
+ const mobileTabItems=[['trees','트리',treeTab],['moments','순간',momentsTab]];
+ const mobileTabOptions=mobileTabItems.map(([value,label,tab])=>{
+  const option=el('button','community-sort-option',label);
+  option.type='button';
+  option.setAttribute('role','menuitemradio');
+  option.dataset.tab=value;
+  option.onclick=()=>{closeMobileTabs();tab?.click();mobileTabsButton.focus();};
+  mobileTabsMenu.append(option);
+  return option;
  });
- topRow.append(toolbarTabs,discoverViews.element,searchToggle,form,searchClose,sortLabel,favoritesToggle,momentsMenu);
+ mobileTabsWrap.append(mobileTabsButton,mobileTabsMenu);
+ function paintMobileTabs(){
+  const momentsOn=currentTab==='moments';
+  mobileTabsButton.textContent=(momentsOn?'순간':'트리')+' ▾';
+  mobileTabOptions.forEach((option,index)=>{
+   const on=mobileTabItems[index][0]===currentTab;
+   option.setAttribute('aria-checked',String(on));
+   option.classList.toggle('is-selected',on);
+   option.textContent=(on?'✓  ':'')+mobileTabItems[index][1];
+  });
+ }
+ function closeMobileTabs(){
+  if(mobileTabsMenu.hidden)return;
+  mobileTabsMenu.hidden=true;
+  mobileTabsButton.setAttribute('aria-expanded','false');
+ }
+ function openMobileTabs(){
+  paintMobileTabs();
+  mobileTabsMenu.hidden=false;
+  mobileTabsButton.setAttribute('aria-expanded','true');
+  pinMenu(mobileTabsMenu,mobileTabsButton,128);
+  const options=[...mobileTabsMenu.querySelectorAll('.community-sort-option')];
+  (options.find(option=>option.getAttribute('aria-checked')==='true')||options[0])?.focus();
+ }
+ mobileTabsButton.onclick=()=>{mobileTabsMenu.hidden?openMobileTabs():closeMobileTabs();};
+ mobileTabsButton.addEventListener('keydown',event=>{
+  if(event.key==='ArrowDown'||event.key==='Enter'||event.key===' '){event.preventDefault();openMobileTabs();}
+ });
+ mobileTabsMenu.addEventListener('keydown',event=>{
+  const options=[...mobileTabsMenu.querySelectorAll('.community-sort-option')];
+  const index=options.indexOf(document.activeElement);
+  if(event.key==='Escape'){event.preventDefault();closeMobileTabs();mobileTabsButton.focus();}
+  else if(event.key==='Tab'){closeMobileTabs();}
+  else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+   event.preventDefault();
+   const next=event.key==='ArrowDown'?(index+1)%options.length:(index-1+options.length)%options.length;
+   options[next]?.focus();
+  }else if(event.key==='Home'){event.preventDefault();options[0]?.focus();}
+  else if(event.key==='End'){event.preventDefault();options[options.length-1]?.focus();}
+ });
+ dialog.addEventListener('pointerdown',event=>{if(!mobileTabsMenu.hidden&&!mobileTabsWrap.contains(event.target))closeMobileTabs();});
+ mobileTabsButton.addEventListener('blur',()=>{setTimeout(()=>{if(!mobileTabsWrap.contains(document.activeElement))closeMobileTabs();},0);});
+ topRow.append(toolbarTabs,mobileTabsWrap,discoverViews.element,searchToggle,form,searchClose,favoritesToggle,sortLabel,momentsMenu);
  const searchClear=el('button','community-search-clear','⌫');
  searchClear.type='button';searchClear.setAttribute('aria-label','찾기 지우기');
  form.append(searchClear);
  sortSelect.setAttribute('aria-hidden','true');sortSelect.tabIndex=-1;
  const popularOption=sortSelect?.querySelector('option[value=popular]');
- if(popularOption)popularOption.textContent='많이 담긴 순';
+ if(popularOption)popularOption.textContent='많이 담긴';
  // 값은 기존 select에 남겨 API·설정 계약을 유지하고, 실제 고르는 판은 화면 안에서 그린다.
  const sortButton=el('button','community-sort-trigger');
  sortButton.type='button';sortButton.setAttribute('aria-label','정렬');
  sortButton.setAttribute('aria-haspopup','listbox');sortButton.setAttribute('aria-expanded','false');
  const sortMenu=el('div','community-sort-menu');
  sortMenu.id='community-sort-menu';sortMenu.setAttribute('role','listbox');sortMenu.setAttribute('aria-label','정렬 선택');sortMenu.hidden=true;
- const sortItems=[['newest','최신순'],['popular','많이 담긴 순']];
+ const sortItems=[['newest','최신'],['popular','많이 담긴']];
  let sortActive=0;
  const sortOptions=sortItems.map(([value,label])=>{
   const option=el('button','community-sort-option');option.type='button';option.dataset.sort=value;
@@ -167,7 +227,20 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide(undefined,{api});
- const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>getShareContext()||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ // #2440 2단계: 지역 고르기 상태 — 고른 값은 이 기기에만 기억한다(설정 국가는 계정 prefs이며 바꾸지 않는다).
+ const REGION_KEY='lt41.discover.region';
+ let rememberedRegion=null;
+ try{const storedRegion=localStorage.getItem(REGION_KEY);if(storedRegion==='mine'||storedRegion==='all'||/^[a-z]{2}$/.test(storedRegion||''))rememberedRegion=storedRegion;}catch{}
+ const ownCountryCode=()=>{const code=globalThis.LT41?.prefs?.country;return typeof code==='string'&&/^[a-z]{2}$/.test(code)?code:'';};
+ let discoverRegion=rememberedRegion||'all';
+ let regionNeedsCountry=false,regionFewActive=false,regionFewBoundary=0,regionCountries=[];
+ const saveDiscoverRegion=value=>{rememberedRegion=value;discoverRegion=value;regionFewActive=false;regionFewBoundary=0;try{localStorage.setItem(REGION_KEY,value);}catch{}};
+ // 직접 고른 적이 없으면(기억값 없음) 처음 불러올 때 내 나라가 있으면 그 나라로 시작한다(#2440 ②).
+ const resolveDefaultRegion=()=>{if(rememberedRegion===null)discoverRegion=ownCountryCode()?'mine':'all';};
+ resolveDefaultRegion();
+ // 계정 동기화가 정본보다 늦게 도착해 첫 목록이 전 세계로 열린 경우, 동기화 알림에 기본값을 다시 맞춰 연다.
+ try{globalThis.addEventListener?.('lt41:member-synced',()=>{if(rememberedRegion!==null)return;const before=discoverRegion;resolveDefaultRegion();if(ownCountryCode()!==regionPaintedOwn)paintRegionOptions();if(before!==discoverRegion){paintRegionScope();if(currentTab==='trees'&&treesLoaded)void load(false);}});}catch{}
+ const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>getShareContext()||dialog?.dataset?.ltShareContext||'',getRegion:()=>discoverRegion==='all'?'':discoverRegion,onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
@@ -194,12 +267,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
  let treesLoaded=false;
- // #2440: 지역 고르기 — 기본 전 세계. 고른 값은 이 기기에만 기억한다(설정 국가는 계정 prefs).
- const REGION_KEY='lt41.discover.region';
- let discoverRegion='all';
- try{discoverRegion=localStorage.getItem(REGION_KEY)==='mine'?'mine':'all';}catch{}
- let regionNeedsCountry=false;
- const saveDiscoverRegion=value=>{discoverRegion=value==='mine'?'mine':'all';try{localStorage.setItem(REGION_KEY,discoverRegion);}catch{}};
+ // #2440: 지역 고르기 상태는 순간 모듈 연결부 위(REGION_KEY)에 있다 — 아래는 고르기 판만 그린다.
  // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
  let ownerHandle=ownerHash(),ownerCount=0;
  const canFollow=()=>communityFollows?.isMember()??isMember();
@@ -214,26 +282,46 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  treeScopeOptions.append(...treeScopeButtons);
  treeScope.append(treeScopeTrigger,treeScopeOptions);
- // #2440: 지역 고르기(전 세계/내 나라) — 범위 칩과 같은 메뉴 모양. 트리 탭에서만 보인다.
+ // #2440 2단계: 지역 고르기(전 세계/내 나라/나라 목록) — 범위 칩과 같은 메뉴 모양. 트리 탭에서 보인다.
  const regionScope=el('details','community-region-scope'),regionScopeTrigger=el('summary','community-region-trigger');
  const regionScopeOptions=el('div','community-region-options');
- const regionScopes=[['all',()=>t('discover.world')],['mine',()=>t('discover.myCountry')]];
- const regionScopeButtons=regionScopes.map(([value,textOf])=>{
-  const option=el('button','community-region-option',textOf());option.type='button';
-  option.onclick=()=>{regionScope.open=false;regionScopeTrigger.focus();if(discoverRegion!==value){saveDiscoverRegion(value);paintRegionScope();if(currentTab==='trees')void load(false);}};
-  return option;
- });
- regionScopeOptions.append(...regionScopeButtons);
- regionScope.append(regionScopeTrigger,regionScopeOptions);
- function paintRegionScope(){
-  const label='지역: '+(discoverRegion==='mine'?t('discover.myCountry'):t('discover.world'));
-  regionScopeTrigger.textContent=label+' ▾';
-  regionScopeTrigger.setAttribute('aria-label',label);
-  regionScope.classList.toggle('is-filtered',discoverRegion==='mine');
-  regionScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(regionScopes[index][0]===discoverRegion)));
+ const regionCountryName=code=>{try{return new Intl.DisplayNames([document.documentElement.lang||'ko'],{type:'region'}).of(code.toUpperCase())||code.toUpperCase();}catch{return code.toUpperCase();}};
+ const regionButtons=new Map();
+ let regionPaintedOwn=null;
+ function regionButton(value,label){
+  let button=regionButtons.get(value);
+  if(!button){
+   button=el('button','community-region-option',label);button.type='button';button.dataset.region=value;
+   button.onclick=()=>{regionScope.open=false;regionScopeTrigger.focus();if(discoverRegion!==value){saveDiscoverRegion(value);paintRegionScope();if(currentTab==='trees')void load(false);else moments?.reloadRegion?.();}};
+   regionButtons.set(value,button);
+  }else button.textContent=label;
+  return button;
  }
+ function paintRegionOptions(){
+  const own=ownCountryCode();regionPaintedOwn=own;
+  const options=[['all',t('discover.world')]];
+  if(own)options.push(['mine',t('discover.myCountry')+' ('+regionCountryName(own)+')']);
+  for(const country of regionCountries){if(country.code===own)continue;options.push([country.code,regionCountryName(country.code)+' · '+country.count]);}
+  regionScopeOptions.replaceChildren(...options.map(([value,label])=>regionButton(value,label)));
+  paintRegionScope();
+ }
+ function paintRegionScope(){
+  const own=ownCountryCode();
+  const mineLabel=own?t('discover.myCountry')+' ('+regionCountryName(own)+')':t('discover.myCountry');
+  const label='지역: '+(discoverRegion==='mine'?mineLabel:discoverRegion==='all'?t('discover.world'):regionCountryName(discoverRegion));
+  // #2543: 휴대폰에서는 이름만 짧게('지역 ▾') 보이고, 전체 이름은 aria-label에 남긴다.
+  const narrow=typeof matchMedia==='function'&&matchMedia('(max-width: 780px)').matches;
+  regionScopeTrigger.textContent=(narrow?'지역':label)+' ▾';
+  regionScopeTrigger.setAttribute('aria-label',label);
+  regionScope.classList.toggle('is-filtered',discoverRegion!=='all');
+  regionButtons.forEach((button,value)=>button.setAttribute('aria-pressed',String(value===discoverRegion)));
+ }
+ regionScope.append(regionScopeTrigger,regionScopeOptions);
  regionScope.addEventListener('toggle',()=>{if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);});
- paintRegionScope();
+ try{matchMedia('(max-width: 780px)').addEventListener?.('change',()=>paintRegionScope());}catch{}
+ paintRegionOptions();
+ // #2440 2단계: 트리 있는 나라 목록은 서버가 센다(코드·개수만). 실패하면 전 세계/내 나라만 남긴다.
+ void (async()=>{try{const answer=await api.regions?.();if(answer?.ok&&Array.isArray(answer.countries)){regionCountries=answer.countries.filter(country=>/^[a-z]{2}$/.test(country?.code||'')&&Number(country?.count)>0).map(country=>({code:country.code,count:Number(country.count)}));paintRegionOptions();}}catch{}})();
  // #1963: 보는 범위는 칩 줄(트리·순간·찾기·정렬·즐겨찾기) 안의 칩이다. 따로 한 줄로 두면 회원 확인 뒤에 결과 앞에 끼어
  // 결과를 52px 밀었다(CLS 0.0098~0.0108). 트리 보기에서는 즐겨찾기 다음, 줄 맨 끝 칩이다.
  momentsMenu.before(treeScope);
@@ -241,10 +329,7 @@ momentsMenu.before(regionScope);
  // 휴대폰에서는 '범위' 알약으로 찾기 앞 빈자리에 두고, 줄이 꽉 차면 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다(is-crowded).
  const narrowRow=typeof matchMedia==='function'?matchMedia('(max-width:780px)'):null;
  function fitTopRow(){
-  const pickerInScope=treeScopeOptions.contains(discoverViews.element);
-  if(narrowRow?.matches&&!treeScope.hidden){
-   if(!pickerInScope)treeScopeOptions.append(discoverViews.element);
-  }else if(pickerInScope)searchToggle.before(discoverViews.element);
+  // #2543 보충: 휴대폰 피커도 위쪽 줄에 접은 단추로 남는다(범위 목록으로 옮기지 않는다).
   topRow.classList.remove('is-crowded');
   const crowdable=!!narrowRow?.matches&&!topRow.classList.contains('is-moments')&&!topRow.classList.contains('is-searching');
   if(crowdable&&topRow.scrollWidth>topRow.clientWidth+1)topRow.classList.add('is-crowded');
@@ -270,7 +355,7 @@ momentsMenu.before(regionScope);
  }
  treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
  // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
- topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
+ topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(!mobileTabsMenu.hidden)pinMenu(mobileTabsMenu,mobileTabsButton,128);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
  narrowRow?.addEventListener?.('change',fitTopRow);
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
@@ -791,9 +876,9 @@ if(Array.isArray(state.list)){draw();return;}
    // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
    cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
   }
-  // #2318: 트리 보기일 때만 카드 미리보기를 트리→보드→지도 순으로 돌린다(단계가 2개 미만이면 그대로 둔다).
+  // #2318·#2543: 트리 보기에서 '돌려 보기'를 켰을 때만 미리보기를 트리→보드→지도 순으로 돌린다(기본 꺼짐).
   // 순환이 시작되면 표지는 이미 순환 칸 안에 있으므로 따로 붙이지 않는다.
-  const cycled=isTree?startDiscoverPreviewCycle(article,cover,item.previews):null;
+  const cycled=isTree&&discoverViews.rotateOn()?startDiscoverPreviewCycle(article,cover,item.previews):null;
   if(!cycled)article.append(cover);
   article.append(el('h3','community-card-title',titleText));
   if(!isTree&&(mine||item.aiTester===true)){
@@ -856,7 +941,10 @@ if(Array.isArray(state.list)){draw();return;}
   dupTitles=new Set();
   {const counts=new Map();for(const item of shown){const key=displayTreeTitle(item.title);counts.set(key,(counts.get(key)||0)+1);}for(const [key,count] of counts)if(count>1)dupTitles.add(key);}
   askOwnHandle();
-  list.replaceChildren(...shown.map(card));
+  const cards=shown.map(card);
+  // #2440 ④: 적은 지역 안내를 지역 카드와 전 세계 카드 사이에 둔다.
+  if(regionFewActive&&!loading)cards.splice(Math.min(regionFewBoundary,cards.length),0,el('div','community-region-few',t('discover.fewTrees')));
+  list.replaceChildren(...cards);
   if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
@@ -873,9 +961,13 @@ if(Array.isArray(state.list)){draw();return;}
   if(append&&loading)return;
   const requestId=++loadId;loading=true;more.disabled=true;message('공개 트리를 불러오는 중이에요.');
   if(!append){items=[];cursor='';render();}
+  resolveDefaultRegion();
+  if(ownCountryCode()!==regionPaintedOwn)paintRegionOptions();
   const q=query.value.trim(),owner=ownerHandle,follow=treeFollowing,region=discoverRegion;
-  if(!append)regionNeedsCountry=false;
-  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:region==='mine'?'mine':''});
+  if(!append){regionNeedsCountry=false;regionFewActive=false;regionFewBoundary=0;}
+  // #2440 ④: 적은 지역으로 전 세계를 이은 뒤의 다음 쪽은 계속 전 세계로 받는다.
+  const regionParam=append&&regionFewActive?'':region==='all'?'':region;
+  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:regionParam});
   const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
@@ -885,7 +977,19 @@ if(Array.isArray(state.list)){draw();return;}
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
    if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:'공개 트리',retry:()=>{void load(false);}}}));
    return;}
-  treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
+  const prevCount=append?items.length:0;
+  treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;
+  const pageItems=Array.isArray(answer.items)?answer.items:[];
+  if(!append&&regionParam&&answer.regionFew===true){
+   // #2440 ④: 지역 트리가 적으면 안내를 두고 전 세계 첫 쪽을 바로 이어 붙인다(빈 화면 금지).
+   regionFewActive=true;regionFewBoundary=pageItems.length;items=pageItems;cursor=answer.nextCursor||'';
+   const world=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor:'',limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:''});
+   if(requestId!==loadId)return;
+   if(world?.ok){const shownIds=new Set(pageItems.map(item=>item.shareId));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId))];cursor=world.nextCursor||'';}
+  }else{
+   items=append?[...items,...pageItems]:pageItems;cursor=answer.nextCursor||'';
+  }
+  more.hidden=!cursor;more.disabled=false;
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){
    publicGroups=Array.isArray(answer.groups)?answer.groups:[];
@@ -896,6 +1000,16 @@ if(Array.isArray(state.list)){draw();return;}
   if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`공개된 트리 ${answer.totalVisible}개를 찾았어요. ${(sortSelect?.value==='popular')?'많이 담긴 순서예요.':'새로 공개된 순서예요.'}`:'아직 공개된 트리가 없어요. 트리를 공개하면 여기에 나타나요.');
   render();
+  // #2543 7번: '다음 공개 트리 보기' 뒤에는 새 첫 카드로 내려가고 초점도 그 카드로 옮긴다.
+  if(append){
+   const firstNew=list.children[prevCount];
+   if(firstNew){
+    firstNew.scrollIntoView({block:'start'});
+    const target=firstNew.querySelector('.community-card-open')||firstNew;
+    if(target.tabIndex<0)target.tabIndex=-1;
+    target.focus?.({preventScroll:true});
+   }
+  }
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);
@@ -907,10 +1021,14 @@ if(Array.isArray(state.list)){draw();return;}
    treeScope.open=false;
    paintTreeScope();
    const momentsOn=which==='moments';
+   // #2440: 지역 칩은 트리 탭에서만 보인다. 순간 탭의 랜덤 순간은 고른 지역을 그대로 따른다(③).
    regionScope.hidden=momentsOn;
    if(treeTab){treeTab.setAttribute('aria-selected',String(!momentsOn));treeTab.tabIndex=momentsOn?-1:0;}
    if(momentsTab){momentsTab.setAttribute('aria-selected',String(momentsOn));momentsTab.tabIndex=momentsOn?0:-1;}
+   paintMobileTabs();
    if(treePanel)treePanel.hidden=momentsOn;
+   // #2543: 위쪽 줄은 트리 판 안에서 ※ 표시 뒤에 두되, 순간 화면에서는 판 밖에 둬 숨지 않게 한다.
+   if(momentsOn)treePanel?.before(topRow);else if(treeNote&&typeof treeNote.after==='function')treeNote.after(topRow);
    if(momentsPanel)momentsPanel.hidden=!momentsOn;
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);

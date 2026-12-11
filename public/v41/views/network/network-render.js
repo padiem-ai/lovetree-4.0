@@ -1,5 +1,5 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw }) {
+function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay=null }) {
   let {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=initialBounds;
   let awaitingFirstMap = true, nodeOnBitmap = false;
   // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
@@ -38,6 +38,11 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (n.first) r = timeDots ? r * 1.5 : state.view === 'network' && NETFIT?.fan ? r * 1.5 : Math.max(r * 1.5, 6);
     if (state.selected?.id === n.id || state.play?.currentId === n.id) r += 2 * zoom;
     return r;
+  }
+  // 이름표 배치 반지름: 날아가며 보기 도착 원(큰 썸네일) 안에는 이름표를 얹지 않는다 — 원 바깥에 자리를 잡는다.
+  function labelR(n) {
+    const arrived = state.flight?.arrived === n && !state.flight.leg && state.flight.thumb ? state.flight.thumb / 2 : 0;
+    return Math.max(dotRadius(n), arrived) + (n.first ? 9 : 0);
   }
   function shouldDrawNode(n) {
     if (state.view === 'tag' || state.view === 'time')
@@ -547,7 +552,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
             ? t
             : fitLabel(t),
         p,
-        dotRadius(n) + (n.first ? 9 : 0),
+        labelR(n),
         // #1273 3번: 시작 이름표는 선 위에 얹히지 않도록 위쪽 자리를 먼저 고른다.
         n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n))
       );
@@ -570,7 +575,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         n,
         state.selected?.id === n.id ? titleOf(n) : fitLabel(titleOf(n)),
         p,
-        dotRadius(n),
+        labelR(n),
         dirOf(p, centerOf(n))
       );
     }
@@ -711,7 +716,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       .filter(n => n.kind === 'moment' && shouldDrawNode(n))
       .map(n => {
         const p = w2s(n.x, n.y);
-        return { id: n.id, x: p.x, y: p.y, r: dotRadius(n) + (n.first ? 9 : 0) };
+        return { id: n.id, x: p.x, y: p.y, r: labelR(n) };
       });
     if (state.view === 'network')
       CLUSTERS.forEach(c => {
@@ -757,8 +762,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       const p = w2s(hv.x, hv.y);
       ctx.fillStyle = paint('text');
       const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
-      ctx.strokeText(t, p.x + dotRadius(hv) + 6, p.y + 4);
-      ctx.fillText(t, p.x + dotRadius(hv) + 6, p.y + 4);
+      ctx.strokeText(t, p.x + labelR(hv) + 6, p.y + 4);
+      ctx.fillText(t, p.x + labelR(hv) + 6, p.y + 4);
     }
   }
   // #1095: 동심원 안내 원은 없앴다(묶음은 꼬리표 거품, 시간 순은 날짜 줄). 옛 함수 이름만 남겨 대비 검사를 깨지 않는다.
@@ -861,6 +866,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     drawRings();
     drawTimeLine();
     edges.forEach(drawEdge);
+    // #1096: 끄는 선은 점·썸네일 아래에 그린다.
+    overlay?.under?.(ctx);
     // #1285 3번: 이름표가 없는 '아직 묶음에 안 든' 원은 그리지 않는다(범례·이름표와 같은 기준).
     if (state.view === 'tag') TAG_CLUSTERS.filter((c) => !c.shelf).forEach(drawHub);
     else if (state.view === 'network') CLUSTERS.forEach(drawHub);
@@ -880,6 +887,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.strokeStyle = paint('text');
       ctx.stroke();
     }
+    // #1096: 잇기 고리는 점 바깥에 그린다(썸네일 위에 아무것도 올리지 않는다).
+    overlay?.over?.(ctx);
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();

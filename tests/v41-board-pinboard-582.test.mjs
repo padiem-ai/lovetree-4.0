@@ -823,7 +823,7 @@ test('#1529 1440: 카드 40장 상세 판을 열어도 읽을 수 있는 크기 
 
 
 // #1595: 실제 로그인 셸과 세로 영상 자료로 작은 화면 선택 줄·판 이동·공통 로고를 검사한다.
-test('#1595 로그인 보드: 선택 줄 겹침 0, 모든 마지막 카드 접근, 이동 안내와 안쪽 로고 16px', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#1595 로그인 보드: 선택 줄 겹침 0, 모든 마지막 카드 접근, 이동 안내와 안쪽 로고 68px', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail('필수 화면 시험 환경 누락: ' + skip);
   const { auditBoardLogin1595 } = await import('./helpers/board-login-1595.mjs');
   const { rows, logos, errors } = await auditBoardLogin1595(chromium);
@@ -846,7 +846,7 @@ test('#1595 로그인 보드: 선택 줄 겹침 0, 모든 마지막 카드 접�
     }
   }
   for (const logo of logos) {
-    assert.equal(logo.visibleLogoLeft, 16, logo.screen + ' ' + logo.theme + ' 실제 로고 글자 여백');
+    assert.equal(logo.visibleLogoLeft, 68, logo.screen + ' ' + logo.theme + ' 실제 로고 글자 여백(#2542 휴대폰 머리줄 ☰ 자리 뒤)');
     assert.equal(logo.overflow, 0, logo.screen + ' 가로 넘침 없음');
   }
 });

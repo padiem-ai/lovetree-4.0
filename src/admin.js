@@ -11,7 +11,7 @@ import {
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, journalListRows, journalCustomerOptions, menuReceivedCounts,
   isPendingStatus, overviewModel, statsCards, endpointUsageCards, dailyUsageTable, sortRowsByCreated,
-  customerSummaryCards, customerRows, customerDetailModel, customerViewRows
+  customerSummaryCards, customerRows, customerDetailModel, customerViewRows, tierCardModel, tierResultText, TIER_LABEL, TIER_REASON_MAX
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
 
@@ -122,9 +122,11 @@ function head() {
   // #655: '한눈에'가 맨 앞 탭이다(운영센터를 열면 기본). 기존 탭·주소는 그대로 둔다.
   // 오른쪽 끝은 셸과 같은 .header-actions 자리 — 테마 단추 + ≤780의 ☰ 더보기. 좁은 화면에서는 알약 탭 대신 이 판으로 고른다.
   const tabs = MENU_TABS.map(tab => tabBtn(tab)).join('');
-  headerHost.innerHTML = `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
+  // #2542 후속: 휴대폰 머리줄은 셸과 같은 순서 — ☰가 맨 왼쪽, 그 옆에 로고, 오른쪽 끝에 테마 단추.
+  const moreBtn = `<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button>`;
+  headerHost.innerHTML = moreBtn + `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
     + `<nav aria-label="관리자 메뉴">${tabs}</nav>`
-    + `<div class="header-actions">${themeBtn}<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button></div>`
+    + `<div class="header-actions">${themeBtn}</div>`
     + `<div id="admin-overflow" class="lt-overflow${moreOpen ? ' is-open' : ''}" role="menu" aria-label="관리자 메뉴"${moreOpen ? '' : ' hidden'}>${tabs}</div>`;
   return '';
 }
@@ -239,8 +241,14 @@ async function renderOverview() {
   const usageWithdrawals = usage?.withdrawals && !usage.withdrawals.error
     ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.withdrawals.requested)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.withdrawalsRequested'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.withdrawals', { requested: usage.withdrawals.requested, completed: usage.withdrawals.completed }))}</span></div></div>`
     : usageCell(null, t('admin.usage.withdrawalsRequested'));
+  const youtubeDetail = (!usage?.youtube || usage.youtube.error) ? '' : usage.youtube.percent !== null && usage.youtube.percent !== undefined
+    ? t('admin.usage.youtubeDetailPercent', {used: usage.youtube.totalUnits, cap: usage.youtube.cap, percent: usage.youtube.percent})
+    : t('admin.usage.youtubeDetail', {used: usage.youtube.totalUnits, cap: usage.youtube.cap});
+  const youtubeKinds = usage?.youtube?.kinds
+    ? `<span class="lt-stat-others">${escapeText(t('admin.usage.youtubeKinds', {videos: usage.youtube.kinds.videosCalls, playlist: usage.youtube.kinds.playlistCalls, comments: usage.youtube.kinds.commentsCalls, cache: usage.youtube.kinds.cacheHits}))}</span>`
+    : '';
   const youtubeCell = usage?.youtube && !usage.youtube.error
-    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.youtubeDetail', { used: usage.youtube.totalUnits, cap: usage.youtube.cap }))}</span>${youtubeBadge(usage.youtube)}</div></div>`
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(youtubeDetail)}</span>${youtubeKinds}${youtubeBadge(usage.youtube)}</div></div>`
     : usageCell(null, t('admin.usage.youtube'));
   // #2407 1단계: 사용량 엔드포인트의 새 칸 — 없는 항목은 이유(not_tracked 등)만 보이고 숫자를 지어내지 않는다.
   const extraUsage = endpointUsageCards(usageRes);
@@ -255,12 +263,39 @@ async function renderOverview() {
     : usageCell({value: extraUsage.membersTotal}, t('admin.usage.members'), extraUsage.membersToday === null ? '' : t('admin.usage.membersToday', {today: extraUsage.membersToday}));
   const autoModNote = !extraUsage.autoModeration.error && extraUsage.autoModeration.value !== null && extraUsage.autoModeration.limit !== null
     ? t('admin.usage.aiLimit', {limit: extraUsage.autoModeration.limit}) : '';
-  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}${membersCell}${extraCell(extraUsage.autoModeration, t('admin.usage.aiAutoModeration'), autoModNote)}${extraCell(extraUsage.assist, t('admin.usage.aiAssist'))}${extraCell(extraUsage.searches, t('admin.usage.searches'))}</div></section>`;
+  // #2407 3단계: 검색 결과 없음 비율은 오늘 검색·빈 결과 횟수가 함께 있을 때만 보인다.
+  const searchesNote = extraUsage.searches && !extraUsage.searches.error && extraUsage.searches.value !== null && extraUsage.searches.emptyToday !== null && extraUsage.searches.emptyToday !== undefined
+    ? (extraUsage.searches.value > 0
+      ? t('admin.usage.searchEmptyRate', {empty: extraUsage.searches.emptyToday, percent: Math.round((extraUsage.searches.emptyToday / extraUsage.searches.value) * 100)})
+      : t('admin.usage.searchEmptyCount', {empty: extraUsage.searches.emptyToday}))
+    : '';
+  const usageRow = `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.activeToday'))}</h2><div class="lt-stats" role="group" aria-label="${escapeText(t('admin.usage.activeToday'))}">${usageCell(usage?.activeToday, t('admin.usage.activeToday'))}${usageWithdrawals}${youtubeCell}${membersCell}${extraCell(extraUsage.autoModeration, t('admin.usage.aiAutoModeration'), autoModNote)}${extraCell(extraUsage.assist, t('admin.usage.aiAssist'))}${extraCell(extraUsage.searches, t('admin.usage.searches'), searchesNote)}</div></section>`;
   // #2407 2단계: 최근 7일 날짜별 사용량 표 — 합계만 보인다(개인 단위 없음).
+  // #2407 3단계: 묶음 머리행을 넣어 사람·AI·YouTube·검색·가져오기 칸을 나눈다. 모르는 칸은 '—',
+  // YouTube 하루 단위가 상한의 절반을 넘으면 그 칸에 경고 배지를 단다.
   const dailyTable = dailyUsageTable(usageRes);
+  const dailyBody = (() => {
+    if (dailyTable.error) return '';
+    const parts = [];
+    let lastBundle = null;
+    for (const row of dailyTable.rows) {
+      if (row.bundle !== lastBundle) {
+        parts.push(`<tr class="lt-usage-group"><th scope="row" colspan="${dailyTable.columns.length + 1}">${escapeText(t(`admin.usage.bundle.${row.bundle}`))}</th></tr>`);
+        lastBundle = row.bundle;
+      }
+      const cells = row.values.map((value, index) => {
+        if (value === null || value === undefined) return '<td>—</td>';
+        // 경고 배지는 숫자 아래 줄에 두어 날짜 칸 폭이 배지 때문에 벌어지지 않게 한다.
+        if (row.warnings?.[index]) return `<td><span class="lt-usage-cellval">${escapeText(value)}</span><span class="lt-usage-badge">${escapeText(t('admin.usage.youtubeOverHalf'))}</span></td>`;
+        return `<td>${escapeText(value)}</td>`;
+      }).join('');
+      parts.push(`<tr><th scope="row">${escapeText(t(`admin.usage.metric.${row.metric}`))}</th>${cells}</tr>`);
+    }
+    return parts.join('');
+  })();
   const dailySection = dailyTable.error
     ? `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><p class="lt-empty">${escapeText(t('admin.usage.unavailable'))}</p></section>`
-    : `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><div class="lt-usage-daily-scroll"><table class="lt-usage-daily"><thead><tr><th scope="col">${escapeText(t('admin.usage.dailyMetric'))}</th>${dailyTable.columns.map(day => `<th scope="col">${escapeText(day.slice(5))}</th>`).join('')}</tr></thead><tbody>${dailyTable.rows.map(row => `<tr><th scope="row">${escapeText(t(`admin.usage.metric.${row.metric}`))}</th>${row.values.map(value => `<td>${escapeText(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+    : `<section class="lt-ov-section"><h2 class="lt-ov-heading">${escapeText(t('admin.usage.dailyTitle'))}</h2><div class="lt-usage-daily-scroll"><table class="lt-usage-daily"><thead><tr><th scope="col">${escapeText(t('admin.usage.dailyMetric'))}</th>${dailyTable.columns.map(day => `<th scope="col">${escapeText(day.slice(5))}</th>`).join('')}</tr></thead><tbody>${dailyBody}</tbody></table></div></section>`;
   const todoCards = `<section class="lt-ov-section"><h2 class="lt-ov-heading">처리할 일</h2><div class="lt-ov-cards" role="group" aria-label="처리할 일 숫자">${cards}</div></section>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board is-overview">
     <div class="lt-board-head"><h1 class="lt-h1">한눈에</h1><p class="lt-sub">지금 쌓인 처리할 일 · 숫자를 누르면 그 탭이 그 조건으로 열리고, 탭이 없는 숫자는 내역이 펼쳐집니다</p></div>
@@ -274,7 +309,7 @@ async function renderOverview() {
 }
 
 // ---- 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다) ----
-// 읽기만 한다 — 고치거나 지우는 단추는 두지 않는다. subject 원문은 화면 글자에 내지 않고
+// 읽기만 한다 — 고치거나 지우는 단추는 두지 않는다(예외: #2528 '등급 정하기' 단추 하나). subject 원문은 화면 글자에 내지 않고
 // 가린 id만 보인다(서버가 가린 id만 내려 준다). 목록 줄에는 줄 번호만 달아 자세히 판으로 이동한다.
 let customerCache = [];   // 목록 응답 원본(자세히 판 이동에 쓴다) — 줄 번호 → subject.
 let mediaObjectUrls = []; // 자세히 판에서 만든 사진 미리보기 주소 — 다시 그릴 때 거둔다.
@@ -325,7 +360,7 @@ async function renderCustomers() {
         + list.rows.map((row, index) => {
           const name = row.displayName || row.handle || row.email.split('@')[0] || row.subjectMasked || '고객';
           return `<button type="button" class="lt-cust-row" role="row" tabindex="0" data-cust-index="${index}" data-cust-role="button" aria-label="${escapeText(name)} 자세히 보기">
-          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}${row.rejoinRepeat ? ' <span class="lt-badge" data-rejoin-repeat>탈퇴·재가입 반복</span>' : ''}</span>
+          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}${row.tier && row.tier !== 'free' ? ` <span class="lt-badge" data-tier="${escapeText(row.tier)}">${escapeText(TIER_LABEL[row.tier] || row.tier)}</span>` : ''}${row.rejoinRepeat ? ' <span class="lt-badge" data-rejoin-repeat>탈퇴·재가입 반복</span>' : ''}</span>
           <span class="lt-cust-email" data-label="메일 연결">${row.hasEmail ? '있음' : '없음'}${row.email ? ' · ' + escapeText(row.email) : ''}</span>
           <span class="lt-badge" data-role="${escapeText(row.role || 'real')}">${escapeText(row.roleLabel)}</span>
           <span class="lt-cust-time" data-label="처음 본 시각">${escapeText(formatTime(row.firstSeenAt))}</span>
@@ -378,6 +413,18 @@ async function renderCustomerDetail(subjectId) {
     + (c.rejoinRepeat ? field('탈퇴·재가입 반복', '90일 안에 탈퇴 3번 이상이에요') : '')
     + field('고객 id', escapeText(c.subjectMasked || '—'))
     + `</dl></section>`;
+  // #2528: 관리자가 회원의 등급을 Free·Plus·Pro·Max 중에서 정한다. Max는 모든 이용 한도에서 무제한이다(시스템 보호는 그대로).
+  const tierCard = tierCardModel(c);
+  const tierHistoryHtml = tierCard.history.length
+    ? `<ul class="lt-tier-history">${tierCard.history.map(row => `<li><strong class="lt-tier-action" data-tier-action="${escapeText(row.label)}">${escapeText(row.label)}</strong><time>${escapeText(formatTime(row.at))}</time><span>관리자 ${escapeText(row.byMasked || '—')}</span>${row.reason ? `<span class="lt-tier-reason-text">${escapeText(row.reason)}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p class="lt-empty">등급을 정한 기록이 아직 없어요.</p>';
+  const tierCardHtml = `<section class="lt-card" data-tier-card><h2 class="lt-h2">등급 정하기</h2>
+    <p class="lt-sub">Max 등급은 하루 횟수·개수 같은 모든 이용 한도에서 무제한이에요. 요청 크기·시간 제한 같은 시스템 보호는 그대로예요. 정한 기록이 남아요.</p>
+    <p class="lt-tier-state"><span data-tier-state>${escapeText(tierCard.stateText)}</span>${tierCard.since ? `<span class="lt-cust-time">${escapeText(formatTime(tierCard.since))} · 관리자 ${escapeText(tierCard.byMasked || '—')}</span>` : ''}</p>
+    ${tierCard.canSet ? `<div class="lt-tier-form"><label class="lt-field">등급<select data-tier-select>${tierCard.choices.map(choice => `<option value="${escapeText(choice.value)}"${choice.selected ? ' selected' : ''}>${escapeText(choice.label)}</option>`).join('')}</select></label><label class="lt-field">이유(선택)<input data-tier-reason maxlength="${TIER_REASON_MAX}" placeholder="예: 등급 조정"></label>
+      <button type="button" class="lt-btn primary" data-tier-apply>등급 정하기</button></div>` : ''}
+    <p class="lt-tier-note" role="status" aria-live="polite" data-tier-note></p>
+    <h3 class="lt-tier-history-title">최근 기록</h3>${tierHistoryHtml}</section>`;
   const momentRowHtml = (m) => `<li class="lt-cust-moment">
     <div class="lt-cust-moment-top"><strong>${escapeText(m.title || '(제목 없음)')}</strong><time>${escapeText(m.date || '—')}</time>${m.emotion ? `<span class="lt-badge" data-emotion="${escapeText(m.emotion)}">${escapeText(m.emotion)}</span>` : ''}</div>
     ${m.keywords.length ? `<div class="lt-cust-tags">${m.keywords.map(k => `<span class="lt-cust-tag">${escapeText(k)}</span>`).join('')}</div>` : ''}
@@ -406,6 +453,7 @@ async function renderCustomerDetail(subjectId) {
     <button type="button" class="lt-back" data-back-customers>← 고객 목록</button>
     <div class="lt-board-head"><h1 class="lt-h1">${escapeText(c.displayName || c.email)}</h1><p class="lt-sub">열 때마다 열람 기록이 남아요</p></div>
     ${account}
+    ${tierCardHtml}
     <section class="lt-card"><h2 class="lt-h2">트리 · 순간(공개·비공개 모두)</h2>${trees}</section>
     <section class="lt-card"><h2 class="lt-h2">올린 사진 · 영상</h2><p class="lt-sub">관리자 인증으로만 내려받습니다</p><div class="lt-cust-media">${mediaItems}</div></section>
     <section class="lt-card"><h2 class="lt-h2">의견 · 일지 본문</h2><div class="lt-post-list">${feedbackRows}</div></section>
@@ -900,6 +948,20 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (event.target.closest('[data-back-customers]')) { navigate('customers'); return; }
+  // #2528: 등급 정하기 — 서버가 관리자인지 판정하고 기록을 남긴다.
+  const tierApply = event.target.closest('[data-tier-apply]');
+  if (tierApply && route.view === 'customer' && route.id) {
+    const tier = String(document.querySelector('[data-tier-select]')?.value ?? 'free');
+    const note = document.querySelector('[data-tier-note]');
+    const reason = String(document.querySelector('[data-tier-reason]')?.value ?? '').trim();
+    tierApply.disabled = true;
+    const res = await read('/api/admin/customers/' + encodeURIComponent(route.id) + '/tier', {method: 'PUT', body: JSON.stringify(reason ? {tier, reason} : {tier})});
+    const message = tierResultText(res, tier);
+    if (res.ok && res.payload?.ok) { await renderCustomerDetail(route.id); const fresh = document.querySelector('[data-tier-note]'); if (fresh) { fresh.textContent = message; fresh.dataset.state = 'ok'; } return; }
+    tierApply.disabled = false;
+    if (note) { note.textContent = message; note.dataset.state = 'error'; }
+    return;
+  }
   const persona = event.target.closest('[data-persona]');
   if (persona && persona.dataset.persona) { navigate('persona', persona.dataset.persona); return; }
   if (event.target.closest('[data-back]')) { navigate('board'); return; }

@@ -199,7 +199,7 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
       window.__shelfSettingsFocusRestored === true
       && !document.querySelector('#account-settings')?.open
       && document.activeElement===document.querySelector(opener),
-      width===390?'#mobile-more':'#account-avatar',{timeout:10000});
+      '#account-avatar',{timeout:10000});
   }
 
   async function checkSynced(page,mode) {

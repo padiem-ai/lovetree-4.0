@@ -69,23 +69,134 @@ function privateMoment(moment) {
     || isPrivateMediaUrl(moment.mediaMetadata?.thumbnail);
 }
 
+// #2543: 지도는 저장된 자리를 우선하고, 자리가 없는 순간은 연결(parentId·links)을 따라 자동으로
+// 놓는다(BFS 나무 배치, 일부만 있으면 중심 둘레). 점이 하나뿐이면 가운데 점 하나다. 선은 실제 양 끝
+// 점 번호(edges)로 잇는다.
 function mapPreview(moments) {
-  const ids = new Set(moments.map(moment => moment.id));
   const connections = new Set();
-  for (const { id, parentId, links } of moments) {
-    for (const end of [parentId, ...links]) {
-      if (end !== id && ids.has(end)) connections.add(id < end ? id + ':' + end : end + ':' + id);
+  const indexById = new Map(moments.map((moment, index) => [moment?.id, index]));
+  const adjacency = moments.map(() => []);
+  const addConnection = (a, b) => {
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a === b || a < 0 || b < 0) return;
+    const key = a < b ? a + ':' + b : b + ':' + a;
+    if (connections.has(key)) return;
+    connections.add(key);
+    adjacency[a].push(b);
+    adjacency[b].push(a);
+  };
+  moments.forEach((moment, index) => {
+    const parent = indexById.get(moment?.parentId);
+    if (parent !== undefined) addConnection(index, parent);
+    for (const targetId of (Array.isArray(moment?.links) ? moment.links : [])) {
+      const target = indexById.get(targetId);
+      if (target !== undefined) addConnection(index, target);
+    }
+  });
+  const bfsOrder = start => {
+    const order = [];
+    const seen = new Set();
+    const queue = [start];
+    while (queue.length) {
+      const current = queue.shift();
+      if (current < 0 || seen.has(current)) continue;
+      seen.add(current);
+      order.push(current);
+      for (const next of adjacency[current]) if (!seen.has(next)) queue.push(next);
+    }
+    for (let i = 0; i < moments.length; i++) if (!seen.has(i)) order.push(i);
+    return order;
+  };
+  const storedAt = index => {
+    const moment = moments[index];
+    const x = Number(moment?.x);
+    const y = Number(moment?.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? {x, y} : null;
+  };
+  const storedIndexes = moments.map((_, index) => index).filter(index => storedAt(index));
+  let chosen;
+  let points;
+  if (moments.length === 1) {
+    chosen = [0];
+    points = [{x: 0.5, y: 0.5}];
+  } else if (storedIndexes.length) {
+    // 저장된 점은 종전 상대 배치 그대로 두고(고른 점들 사이의 상대 위치), 나머지는 연결 순서로 남은 자리를 둘레에 채운다.
+    const stored = storedIndexes.slice(0, MAP_POINT_LIMIT).map(index => storedAt(index));
+    const left = Math.min(...stored.map(point => point.x));
+    const top = Math.min(...stored.map(point => point.y));
+    const width = Math.max(...stored.map(point => point.x)) - left;
+    const height = Math.max(...stored.map(point => point.y)) - top;
+    const relative = (value, min, span) => span ? Math.round((value - min) / span * 100) / 100 : 0.5;
+    const byIndex = new Map(storedIndexes.slice(0, MAP_POINT_LIMIT).map((index, order) => [index, {
+      x: relative(stored[order].x, left, width), y: relative(stored[order].y, top, height)
+    }]));
+    const rest = bfsOrder(storedIndexes[0]).filter(index => !byIndex.has(index));
+    chosen = [...storedIndexes, ...rest].slice(0, MAP_POINT_LIMIT);
+    const autoSlot = new Map(rest.slice(0, Math.max(0, MAP_POINT_LIMIT - storedIndexes.length))
+      .map((index, slot, slots) => [index, slot * (Math.PI * 2 / slots.length)]));
+    points = chosen.map(index => {
+      if (byIndex.has(index)) return byIndex.get(index);
+      const angle = autoSlot.get(index) ?? 0;
+      return {x: Math.round((0.5 + Math.cos(angle) * 0.3) * 100) / 100, y: Math.round((0.5 + Math.sin(angle) * 0.3) * 100) / 100};
+    });
+  } else {
+    // 저장된 자리가 하나도 없으면 연결을 따라 깊이별(BFS) 나무 모양으로 놓는다.
+    chosen = bfsOrder(0).slice(0, MAP_POINT_LIMIT);
+    const depth = new Map();
+    const layers = [];
+    const queue = [0];
+    depth.set(0, 0);
+    while (queue.length) {
+      const current = queue.shift();
+      const level = depth.get(current);
+      (layers[level] ||= []).push(current);
+      for (const next of adjacency[current]) {
+        if (!depth.has(next)) { depth.set(next, level + 1); queue.push(next); }
+      }
+    }
+    for (const start of chosen) {
+      if (depth.has(start)) continue;
+      const base = layers.length;
+      const localLayers = [];
+      const localQueue = [start];
+      depth.set(start, base);
+      while (localQueue.length) {
+        const current = localQueue.shift();
+        const level = depth.get(current) - base;
+        (localLayers[level] ||= []).push(current);
+        for (const next of adjacency[current]) {
+          if (!depth.has(next)) { depth.set(next, base + level + 1); localQueue.push(next); }
+        }
+      }
+      localLayers.forEach((layer, offset) => { layers[base + offset] = [...(layers[base + offset] || []), ...layer]; });
+    }
+    const maxDepth = layers.length - 1;
+    const byIndex = new Map();
+    layers.forEach((layer, level) => {
+      const y = maxDepth === 0 ? 0.5 : 0.18 + 0.64 * (level / maxDepth);
+      layer.forEach((index, position) => {
+        byIndex.set(index, {x: Math.round(((position + 1) / (layer.length + 1)) * 100) / 100, y: Math.round(y * 100) / 100});
+      });
+    });
+    points = chosen.map(index => byIndex.get(index) || {x: 0.5, y: 0.5});
+    // #2543 후속: 한 줄로 이어진 트리는 세로로 뭉치지 않게 가로로 펼치고, 어떤 모양이든 칸 대부분을 쓰게 맞춘다.
+    if (layers.every(layer => layer.length <= 1) && points.length >= 2) {
+      points = points.map((_, order) => ({x: Math.round((0.06 + 0.88 * (order / (points.length - 1))) * 100) / 100, y: 0.5}));
+    } else if (points.length >= 2) {
+      const stretch = (values, lo, hi) => {
+        const min = Math.min(...values), max = Math.max(...values), span = max - min;
+        return span ? values.map(value => Math.round((lo + (hi - lo) * (value - min) / span) * 100) / 100) : values;
+      };
+      const xs = stretch(points.map(point => point.x), 0.08, 0.92);
+      const ys = stretch(points.map(point => point.y), 0.12, 0.88);
+      points = points.map((_, order) => ({x: xs[order], y: ys[order]}));
     }
   }
-  const placed = moments.filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)).slice(0, MAP_POINT_LIMIT);
-  const xs = placed.map(({ x }) => x), ys = placed.map(({ y }) => y);
-  const left = Math.min(...xs), top = Math.min(...ys);
-  const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
-  const relative = (value, min, span) => span ? Math.round((value - min) / span * 100) / 100 : 0.5;
-  return {
-    momentCount: moments.length, connectionCount: connections.size,
-    points: placed.map(({ x, y }) => ({ x: relative(x, left, width), y: relative(y, top, height) }))
-  };
+  const pointIndex = new Map(chosen.map((index, order) => [index, order]));
+  const edges = [...connections]
+    .map(key => key.split(':').map(Number))
+    .filter(([a, b]) => pointIndex.has(a) && pointIndex.has(b))
+    .map(([a, b]) => ({from: pointIndex.get(a), to: pointIndex.get(b)}));
+  return {momentCount: moments.length, connectionCount: connections.size, points, edges};
 }
 
 function discoverHiddenIds(hiddenMomentIds, share) {

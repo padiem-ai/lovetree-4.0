@@ -1,0 +1,4 @@
+첫 트리 안내 재전송 훅을 공유 연결로 등록한다 (#2372)
+
+CI의 셸 설정 연결 검사가 ctx.sendFirstTreeGuide를 등록 없는 접근으로 잡았다.
+정의(defineProperties) 방식으로 한 모듈에서 연결해 검사를 맞춘다.

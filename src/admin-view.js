@@ -463,13 +463,22 @@ function usageCards(stats, num) {
   const totalUnits = youtube ? num(youtube.totalUnits) : null;
   const cap = youtube ? num(youtube.cap) : null;
   const percent = totalUnits !== null && cap !== null && cap > 0 ? Math.floor((totalUnits / cap) * 100) : null;
+  // #2407 3단계: 응답에 이미 있는 종류별 호출·캐시 적중을 화면에도 싣는다(없으면 넣지 않는다).
+  const kindCalls = (kind) => num(youtube?.kinds?.[kind]?.calls);
+  const videosCalls = kindCalls('videos');
+  const playlistCalls = kindCalls('playlistItems');
+  const commentsCalls = kindCalls('commentThreads');
+  const cacheHits = num(youtube?.kinds?.videos?.cacheHits);
+  const kinds = videosCalls !== null && playlistCalls !== null && commentsCalls !== null && cacheHits !== null
+    ? { videosCalls, playlistCalls, commentsCalls, cacheHits }
+    : null;
   return {
     activeToday: activeToday === null ? {error: true} : {value: activeToday},
     activeWindow: num(usage?.activeWindow),
     withdrawals: requested === null || completed === null ? {error: true} : {requested, completed},
     youtube: !youtube || totalUnits === null || cap === null
       ? {error: true}
-      : {totalUnits, cap, percent, blocked: youtube.blocked === true}
+      : {totalUnits, cap, percent, blocked: youtube.blocked === true, ...(kinds ? {kinds} : {})}
   };
 }
 
@@ -485,32 +494,53 @@ export function endpointUsageCards(response) {
     return value === null ? {error: true} : {value};
   };
   const auto = counted(usage?.ai?.autoModeration);
+  const searchesCounted = counted(usage?.searches);
+  const searchesEmpty = num(usage?.searches?.emptyToday);
   return {
     membersTotal: num(usage?.members?.total),
     membersToday: num(usage?.members?.today),
     autoModeration: auto.error ? {error: true} : {...auto, limit: num(usage?.ai?.autoModeration?.limit)},
     assist: counted(usage?.ai?.assist),
-    searches: counted(usage?.searches)
+    // #2407 3단계: 결과 없음 오늘 횟수가 함께 오면 비율 계산용으로 싣는다(없으면 넣지 않는다).
+    searches: !searchesCounted.error && searchesEmpty !== null ? {...searchesCounted, emptyToday: searchesEmpty} : searchesCounted
   };
 }
 
 /** #2407 2단계: 날짜별 사용량 표 모델 — 없는 칸은 0으로 두고, 응답이 없으면 {error: true}. */
-export const USAGE_DAILY_METRICS = ['ai_assist', 'explore_search', 'translate', 'view_tree', 'view_board', 'view_book', 'view_map', 'view_shelf', 'view_explore', 'moment_add', 'share_create', 'visibility_public'];
+/** #2407 3단계: 묶음(사람·AI·YouTube·검색·가져오기·보기) 순서로 줄을 나눈다. */
+export const USAGE_DAILY_GROUPS = Object.freeze([
+  ['people', Object.freeze(['visitors', 'member_signup', 'withdrawal_requested', 'withdrawal_completed'])],
+  ['ai', Object.freeze(['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed', 'translate', 'translate_ok', 'translate_cached', 'translate_limited', 'translate_unavailable', 'translate_failed', 'ai_moderation', 'ai_moderation_unavailable', 'ai_moderation_limit'])],
+  ['youtube', Object.freeze(['youtube_units', 'youtube_units_videos', 'youtube_units_playlist', 'youtube_units_comments', 'youtube_cache_hits', 'youtube_quota', 'youtube_failed'])],
+  ['search', Object.freeze(['explore_search', 'explore_search_empty'])],
+  ['import', Object.freeze(['playlist_import', 'playlist_import_failed'])],
+  ['views', Object.freeze(['view_tree', 'view_board', 'view_book', 'view_map', 'view_shelf', 'view_explore', 'moment_add', 'share_create', 'visibility_public'])]
+]);
+export const USAGE_DAILY_METRICS = USAGE_DAILY_GROUPS.flatMap(([, metrics]) => metrics);
 
 export function dailyUsageTable(response) {
   const usage = response?.ok && response.payload?.ok ? response.payload.usage : null;
   const daily = usage?.daily;
   if (!daily || typeof daily !== 'object' || !daily.byMetric || typeof daily.byMetric !== 'object') return {error: true};
   const num = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const capOf = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
+  // #2407 3단계: 경고 기준 상한은 서버가 준 값만 쓴다(resolve: daily.youtubeCap, 없으면 유튜브 칸의 cap).
+  const youtubeCap = capOf(daily.youtubeCap) ?? capOf(usage.youtube?.cap);
   const firstSeries = USAGE_DAILY_METRICS.map(metric => daily.byMetric[metric]).find(series => Array.isArray(series) && series.length);
   const columns = firstSeries ? firstSeries.map(entry => String(entry.day || '')) : [];
   if (!columns.length) return {error: true};
+  const bundleOf = new Map(USAGE_DAILY_GROUPS.flatMap(([bundle, metrics]) => metrics.map(metric => [metric, bundle])));
   const rows = USAGE_DAILY_METRICS.map(metric => {
-    const series = Array.isArray(daily.byMetric[metric]) ? daily.byMetric[metric] : [];
-    const byDay = new Map(series.map(entry => [String(entry.day || ''), num(entry.count)]));
-    return {metric, values: columns.map(day => byDay.get(day) ?? 0)};
+    const series = Array.isArray(daily.byMetric[metric]) ? daily.byMetric[metric] : null;
+    // 서버가 빈 배열로 보낸 묶음(사람 일별 파생 실패 등)은 0으로 지어내지 않고 모른다(null)로 둔다.
+    const unknown = series !== null && series.length === 0;
+    const byDay = new Map((series ?? []).map(entry => [String(entry.day || ''), num(entry.count)]));
+    const values = unknown ? columns.map(() => null) : columns.map(day => byDay.get(day) ?? 0);
+    // #2407 3단계: YouTube 하루 단위가 상한의 절반을 넘으면 그 칸만 경고한다.
+    const warnings = values.map(value => metric === 'youtube_units' && youtubeCap !== null && value !== null && value * 2 > youtubeCap);
+    return {metric, bundle: bundleOf.get(metric) ?? 'views', values, warnings};
   });
-  return {error: false, columns, rows};
+  return {error: false, columns, rows, youtubeCap};
 }
 
 
@@ -611,7 +641,8 @@ export function customerRows(response) {
     lastActivityAt: row?.lastActivityAt ?? null,
     treeCount: Number(row?.treeCount) || 0,
     momentCount: Number(row?.momentCount) || 0,
-    rejoinRepeat: row?.rejoinRepeat === true
+    rejoinRepeat: row?.rejoinRepeat === true,
+    tier: tierNameOf(row?.tier)
   }));
   const missing = rows.filter(row => !row.hasEmail).length;
   return {error: false, rows, emailWarning: missing ? '메일 연결이 안 된 계정 ' + missing + '개' : ''};
@@ -636,6 +667,18 @@ export function customerDetailModel(response) {
     lastActivityAt: raw.lastActivityAt ?? null,
     ageVerifiedAt: raw.ageVerifiedAt ?? null,
     rejoinRepeat: raw.rejoinRepeat === true,
+    role: String(raw.role ?? ''),
+    tier: tierNameOf(raw.tier),
+    tierSince: raw.tierSince ?? null,
+    tierByMasked: String(raw.tierByMasked ?? ''),
+    tierHistory: (Array.isArray(raw.tierHistory) ? raw.tierHistory : []).map(entry => ({
+      action: entry?.action === 'revoke' ? 'revoke' : 'assign',
+      fromTier: tierNameOf(entry?.fromTier),
+      toTier: tierNameOf(entry?.toTier),
+      at: entry?.at ?? null,
+      byMasked: String(entry?.byMasked ?? ''),
+      reason: String(entry?.reason ?? '')
+    })),
     trees: (Array.isArray(raw.trees) ? raw.trees : []).map(tree => ({
       id: String(tree?.id ?? ''),
       title: String(tree?.title ?? ''),
@@ -670,6 +713,52 @@ export function customerDetailModel(response) {
       replyCount: Number(row?.replyCount) || 0
     }))
   };
+}
+
+// #2528 운영센터 '등급 정하기'. 등급은 Free·Plus·Pro·Max이고, 역할(관리자·AI 명예회원·시험 계정)이 있는
+// 계정은 역할만으로 이미 등급이 정해져 있다. 옛 beta 값은 Max로 읽는다.
+export const TIER_ROLES = Object.freeze(['admin', 'ai_customer', 'tester']);
+export const TIER_NAMES = Object.freeze(['free', 'plus', 'pro', 'max']);
+export const TIER_LABEL = Object.freeze({free: 'Free', plus: 'Plus', pro: 'Pro', max: 'Max'});
+export const TIER_REASON_MAX = 200;
+
+/** 서버가 준 등급 이름을 화면 이름으로. 모르는 값·옛 beta 값은 각각 free·max로 닫는다. */
+export function tierNameOf(value) {
+  if (value === 'beta') return 'max';
+  return TIER_NAMES.includes(value) ? value : 'free';
+}
+
+/** 고객 자세히 판의 '등급 정하기' 카드 모양. 판정은 서버 한 곳이 하고, 화면은 서버가 준 값만 보여 준다. */
+export function tierCardModel(customer) {
+  const c = customer || {};
+  const byRole = TIER_ROLES.includes(c.role);
+  const tier = tierNameOf(c.tier);
+  const roleText = c.role === 'admin' ? '관리자 역할이라 모든 한도가 없어요' : '역할로 Max예요 — 모든 한도가 없어요';
+  return {
+    tier,
+    byRole,
+    canSet: !byRole,
+    stateText: byRole ? roleText : (tier === 'max' ? 'Max 등급 — 모든 한도가 없어요' : tier === 'free' ? 'Free 등급 — 일반 회원 한도를 받아요' : `${TIER_LABEL[tier]} 등급이에요`),
+    choices: TIER_NAMES.map((value) => ({value, label: TIER_LABEL[value], selected: value === tier})),
+    since: !byRole && tier !== 'free' ? c.tierSince ?? null : null,
+    byMasked: !byRole && tier !== 'free' ? c.tierByMasked || '' : '',
+    history: (Array.isArray(c.tierHistory) ? c.tierHistory : []).map(entry => ({
+      label: `${TIER_LABEL[tierNameOf(entry?.fromTier)]} → ${TIER_LABEL[tierNameOf(entry?.toTier)]}`,
+      at: entry?.at ?? null,
+      byMasked: String(entry?.byMasked ?? ''),
+      reason: String(entry?.reason ?? '')
+    }))
+  };
+}
+
+/** 등급 정하기 단추를 누른 뒤 서버 답을 사람 말로. 실패 이유는 서버 문구를 그대로 쓴다. */
+export function tierResultText(res, tier) {
+  const label = TIER_LABEL[tierNameOf(tier)];
+  if (res?.ok && res.payload?.ok) {
+    if (res.payload.changed === false) return `이미 ${label} 등급이에요`;
+    return `${label} 등급으로 정했어요`;
+  }
+  return String(res?.payload?.error?.message || '등급을 정하지 못했어요');
 }
 
 /** 열람 기록 줄 — 누가(관리자, 가린 id)·언제·어느 고객(이메일·이름). */

@@ -39,6 +39,34 @@ test('#2335 ok: 후보 안에서만 제안하고 상태가 ok다', async () => {
   assert.ok(r.body.tags.length >= 1);
 });
 
+// #2407 3단계: 스카우트 결과 나누기가 이름만으로 오른다. 제목·채널·영상 id는 넘기지 않고,
+// 세기가 던져도 초안은 그대로 온다.
+test('#2407 3단계 스카우트 계측: ok·partial·unavailable·timeout·failed가 1씩 오른다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const mk = (fetchImpl, extra = {}) => createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, onUsage, ...extra });
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'ok' }))(req(VIDEO))).body.status, 'ok');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'partial' }))(req(VIDEO))).body.status, 'partial');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'unavailable' }))(req(VIDEO))).body.status, 'unavailable');
+  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'slow', delayMs: 300 }), { timeoutMs: 50 })(req(VIDEO))).body.status, 'timeout');
+  const failed = await createScoutDraftHandler({
+    authenticate: async () => { throw new Error('auth down'); },
+    productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', onUsage
+  })(req(VIDEO));
+  assert.equal(failed.status, 502);
+  assert.deepEqual(recorded, ['scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed']);
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('뉴진스') && !joined.includes('abcdefghijk'), '제목·영상 id가 세기에 실렸다');
+  const throwing = createScoutDraftHandler({
+    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
+    fetchImpl: createFakeScoutDraftFetch({ mode: 'ok' }),
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  const r = await throwing(req(VIDEO));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'ok', '세기 실패가 초안을 막지 않는다');
+});
+
 test('#2335 partial: 후보 밖·80자 초과·목록 밖·개수 초과는 버려진다', async () => {
   const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'partial' }) });
   const r = await h(req(VIDEO));
@@ -612,7 +640,7 @@ function scoutShellHarness(authorName, options = {}) {
   };
   for (const id of [
     'scout-url', 'scout-title-input', 'scout-tags', 'scout-start', 'scout-end', 'scout-emotion', 'scout-date',
-    'scout-tree', 'scout-connect', 'scout-connection-mode', 'scout-note', 'scout-error', 'scout-duplicate',
+    'scout-tree', 'scout-connect', 'scout-connection-mode', 'scout-note', 'scout-error', 'scout-duplicate', 'scout-duplicate-open',
     'scout-first-line', 'assist-box', 'assist-open', 'assist-chat', 'assist-messages', 'assist-waiting',
     'assist-cancel', 'assist-notice', 'assist-input', 'assist-send', 'assist-apply',
     'scout-form', 'scout-cancel', 'scout-ai-cancel', 'scout-panel', 'scout-ai-row', 'scout-ai-status',
@@ -641,19 +669,24 @@ function scoutShellHarness(authorName, options = {}) {
     if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
     return { ...link, loadUrl: link.loadUrl || '' };
   };
+  const chosen = [];
+  const openedEditor = [];
+  const closedPanels = [];
   const api = createScoutDraft({
     $: (id) => els.get(id) || null,
     document: doc,
     describe,
     fetchImpl,
-    listTrees: () => [],
+    listTrees: () => options.trees || [],
     getMember: () => ({ snapshot: () => ({ writable: true }) }),
     getSource: () => 'server',
     notify: () => {},
     panel: () => { els.get('scout-panel').open = true; },
-    requestClose: () => {}
+    requestClose: (id) => { closedPanels.push(id); },
+    choose: (treeId, momentId) => { chosen.push(treeId + ':' + momentId); },
+    openEditor: (mode) => { openedEditor.push(mode); }
   });
-  return { api, els, bodies, doc };
+  return { api, els, bodies, doc, chosen, openedEditor, closedPanels };
 }
 
 async function waitForBody(getBody) {
@@ -1134,5 +1167,21 @@ test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안
   assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
   assert.deepEqual(out.new_tag_suggestions, ['JELLO']);
   assert.deepEqual(visibleScoutSuggestions(out.new_tag_suggestions, ''), ['JELLO'], '새 태그는 눌러서 고르는 제안으로 보인다');
+});
+
+test('#2535 B7: 겹치는 순간이 있으면 하나 더 생긴다고 적고 기존 순간 열기 단추가 보인다', async () => {
+  const trees = [{ id: 'tree-1', title: '시험 트리', moments: [{ id: 'moment-1', title: '기존 순간', url: 'https://www.youtube.com/watch?v=abcdefghijk' }] }];
+  const h = scoutShellHarness('테스트 채널', { trees });
+  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  await waitForBody(() => h.bodies.draft);
+  for (let i = 0; i < 100 && h.els.get('scout-duplicate').hidden; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(h.els.get('scout-duplicate').hidden, false, '겹침 안내가 보인다');
+  assert.match(h.els.get('scout-duplicate').textContent, /하나 더 생겨요/, '그대로 담으면 하나 더 생긴다고 분명히 적는다');
+  const openBtn = h.els.get('scout-duplicate-open');
+  assert.equal(openBtn.hidden, false, '기존 순간 열기 단추가 보인다');
+  openBtn.dispatch('click', {});
+  assert.deepEqual(h.chosen, ['tree-1:moment-1'], '기존 순간을 연다');
+  assert.deepEqual(h.openedEditor, ['edit']);
+  assert.deepEqual(h.closedPanels, ['scout-panel', 'write-panel']);
 });
 

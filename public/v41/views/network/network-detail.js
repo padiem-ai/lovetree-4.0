@@ -55,11 +55,18 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     player.innerHTML = media;
     player.hidden = !media;
     const sourceUrl = raw?.url || raw?.externalUrl || '';
-    const ytUrl = /youtu/i.test(String(sourceUrl)) ? sourceUrl : '';
+    // #791: 틱톡 순간도 영상 아래에 'TikTok ↗' 원본 링크를 둔다(이름은 주소 판정 한 벌의 sourceLabel).
+    let sourceInfo = null;
+    try { sourceInfo = sourceUrl ? window.LTMedia?.describe?.(sourceUrl) : null; } catch {}
+    const tiktokUrl = sourceInfo?.kind === 'tiktok' ? sourceInfo.openUrl : '';
+    const ytUrl = /youtu/i.test(String(sourceUrl)) ? sourceUrl : tiktokUrl;
     const ytRow = $('ytLinkRow');
     if (ytRow) {
       ytRow.hidden = !ytUrl;
-      if (ytUrl) $('detailYtLink').href = ytUrl;
+      if (ytUrl) {
+        $('detailYtLink').href = ytUrl;
+        $('detailYtLink').textContent = tiktokUrl ? (sourceInfo.sourceLabel || 'TikTok ↗') : 'YouTube ↗';
+      }
     }
     const heart = $('detailNote');
     /* #2165: 남의 트리(방문·공유·예시)에서는 마음 줄 이름표를 '내가 남긴 마음'이 아니라 '남긴 마음'으로 쓴다.

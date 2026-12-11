@@ -7,6 +7,7 @@ import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createMemoryFollowRepo} from '../server/testing/memory-follow-repo.js';
 import {FOLLOW_LIMIT} from '../server/db/follows-postgres.js';
+import {createUnlimitedResolver} from '../server/member-tier.js';
 import { createMemoryTreeDiscoverRepo } from '../server/testing/memory-tree-discover-repo.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {createShareService} from '../server/share-service.js';
@@ -583,7 +584,7 @@ test('discover uses batched summaries, excludes blocked/hidden/deleted, and leak
 
 // ── #627 3단계 '다른 팬 보기': GET /api/public/tag-moments (화면 없음 — 서버 규칙만) ──────────
 const TAG_URL='https://example.com/video/zena.mp4';
-async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,withFollows=false}={}){
+async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,withFollows=false,unlimited=null}={}){
  // accounts: [{subject, trees:[{title, moments:[{title, date, url, keywords, mediaMetadata?}]}]}]
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const shareRepo=createMemoryShareRepo();
@@ -633,7 +634,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  }
  for(const [a,b] of blocks)await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:a,blockedSubjectId:b});
  const adminStub=admin||{roleFor:async value=>aiSubjects.includes(value.subjectId)?'ai_customer':(testerSubjects.includes(value.subjectId)?'tester':null)};
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo,unlimited});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  return {communityRepo,shareRepo,discoverRepo,workspaceRepo,followRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
 }
@@ -1747,6 +1748,101 @@ test('#2440 region=mine은 내 나라 공유만 고르고 미설정이면 needsC
  assert.deepEqual(viaHttp.body.items.map(item=>item.shareId),['s'.repeat(24)],'HTTP region=mine도 같은 필터다');
 });
 
+// #2440 2단계: 나라 목록(서버가 센 개수)·나라 코드 고르기·적은 지역 판정(regionFew).
+test('#2440 2단계 나라 목록과 코드 고르기, 적은 지역 판정',async()=>{
+ const d=await setup();
+ const workspace=createWorkspaceService({repo:d.workspaceRepo,productId:PRODUCT});
+ await workspace.write(principal('bob'),{state:{version:1,trees:[],prefs:{country:'kr'}},expectedRevision:0,clientKey:'2440s2-bob-seed'});
+ await d.shareRepo.updateOwnerCountry({productId:PRODUCT,subjectId:'alice',countryCode:'kr'});
+ const aliceShare=await d.shareRepo.load({productId:PRODUCT,shareId:'s'.repeat(24)});
+ const carolTree={...sampleTree(),id:'carol-tree-2440s2',title:'다른 나라 트리'};
+ await workspace.write(principal('carol'),{state:{version:1,trees:[carolTree]},expectedRevision:0,clientKey:'2440s2-carol-seed'});
+ let carolShare=await d.shareRepo.create({productId:PRODUCT,shareId:'c'.repeat(24),subjectId:'carol',treeId:carolTree.id,entryMomentId:carolTree.moments[0].id,view:'book',momentCount:3,ownerCountryCode:'us'});
+ carolShare=await d.shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'carol',shareId:carolShare.shareId,discoverable:true});
+ d.communityRepo.seedShares([aliceShare,carolShare]);
+
+ const regions=await call(d.handle,'GET','/api/community/regions');
+ assert.equal(regions.status,200);
+ assert.deepEqual(regions.body.countries,[{code:'kr',count:1},{code:'us',count:1}],'트리 있는 나라만 개수와 함께 온다');
+ assert.equal(regions.body.totalTrees,2);
+ assert.equal(JSON.stringify(regions.body).includes('ownerCountryCode'),false,'나라 응답에 개인 칸 이름이 없다');
+ assert.equal(JSON.stringify(regions.body).includes('"country"'),false,'나라 응답에 country 칸이 없다');
+
+ const us=await d.service.discover({viewerSubjectId:'bob',region:'us'});
+ assert.deepEqual(us.items.map(item=>item.shareId),['c'.repeat(24)],'나라 코드를 고르면 그 나라 트리만 보인다');
+ assert.equal(us.regionFew,true,'트리 1개뿐인 us는 적은 지역이다');
+ assert.equal(JSON.stringify(us).includes('ownerCountryCode'),false,'코드 응답에도 개인 나라 칸이 없다');
+
+ const none=await d.service.discover({viewerSubjectId:'bob',region:'jp'});
+ assert.deepEqual(none.items,[],'트리 없는 나라는 빈 목록이다');
+ assert.equal(none.regionFew,true,'트리 없는 지역도 적은 지역이다');
+
+ const bogus=await d.service.discover({viewerSubjectId:'bob',region:'bogus'});
+ assert.equal(bogus.items.length,2,'모르는 값은 전 세계로 본다');
+ assert.equal(bogus.regionFew,undefined,'전 세계에는 regionFew가 없다');
+
+ const viaHttp=await call(d.handle,'GET','/api/community/shares',{account:'bob',query:'region=us'});
+ assert.deepEqual(viaHttp.body.items.map(item=>item.shareId),['c'.repeat(24)],'HTTP region=us도 같은 필터다');
+ assert.equal(viaHttp.body.regionFew,true);
+});
+
+// #2440 2단계: 적은 지역 기준(3개 미만) — 딱 3개면 적은 지역이 아니다.
+test('#2440 2단계 적은 지역 기준은 3개 미만이다',async()=>{
+ const d=await setup();
+ const workspace=createWorkspaceService({repo:d.workspaceRepo,productId:PRODUCT});
+ const aliceStored=await d.workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ const aliceTrees=readStoredDocument(aliceStored.doc).state.trees;
+ const extraTrees=[2,3].map(n=>({...sampleTree(),id:'alice-tree-2440s2-'+n,title:'한국 트리 '+n}));
+ await workspace.write(principal('alice'),{state:{version:1,trees:[...aliceTrees,...extraTrees]},expectedRevision:aliceStored.revision,clientKey:'2440s2-alice-more'});
+ await d.shareRepo.updateOwnerCountry({productId:PRODUCT,subjectId:'alice',countryCode:'kr'});
+ const rows=[await d.shareRepo.load({productId:PRODUCT,shareId:'s'.repeat(24)})];
+ for(const [index,tree] of extraTrees.entries()){
+  let share=await d.shareRepo.create({productId:PRODUCT,shareId:String(index+2).repeat(24),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3,ownerCountryCode:'kr'});
+  share=await d.shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:share.shareId,discoverable:true});
+  rows.push(share);
+ }
+ d.communityRepo.seedShares(rows);
+
+ const regions=await d.service.discoverRegions();
+ assert.deepEqual(regions.countries,[{code:'kr',count:3}],'kr 트리 3개로 센다');
+ const kr=await d.service.discover({viewerSubjectId:null,region:'kr'});
+ assert.equal(kr.items.length,3);
+ assert.equal(kr.regionFew,false,'3개면 적은 지역이 아니다');
+});
+
+// #2440 2단계: 랜덤 순간도 고른 지역의 트리 안에서만 뽑는다.
+test('#2440 2단계 랜덤 순간은 고른 지역을 따른다',async()=>{
+ const d=await setup({url:'https://www.youtube.com/shorts/abcdefghijk'});
+ const workspace=createWorkspaceService({repo:d.workspaceRepo,productId:PRODUCT});
+ await workspace.write(principal('bob'),{state:{version:1,trees:[],prefs:{country:'kr'}},expectedRevision:0,clientKey:'2440s2m-bob-seed'});
+ await d.shareRepo.updateOwnerCountry({productId:PRODUCT,subjectId:'alice',countryCode:'kr'});
+ const aliceShare=await d.shareRepo.load({productId:PRODUCT,shareId:'s'.repeat(24)});
+ const carolTree={...sampleTree('https://www.youtube.com/shorts/zyxwvutsrq1'),id:'carol-tree-2440s2m',title:'미국 순간 트리'};
+ await workspace.write(principal('carol'),{state:{version:1,trees:[carolTree]},expectedRevision:0,clientKey:'2440s2m-carol-seed'});
+ let carolShare=await d.shareRepo.create({productId:PRODUCT,shareId:'c'.repeat(24),subjectId:'carol',treeId:carolTree.id,entryMomentId:carolTree.moments[0].id,view:'book',momentCount:3,ownerCountryCode:'us'});
+ carolShare=await d.shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'carol',shareId:carolShare.shareId,discoverable:true});
+ d.communityRepo.seedShares([aliceShare,carolShare]);
+
+ const us=await d.service.moments({viewerSubjectId:'bob',region:'us'});
+ assert.deepEqual(us.items.map(item=>item.shareId),['c'.repeat(24)],'us를 고르면 미국 트리 순간만 온다');
+ assert.equal(us.regionFew,true,'공유 1개뿐인 지역은 적은 지역이다');
+ assert.equal(JSON.stringify(us).includes('ownerCountryCode'),false,'순간 응답에 개인 나라 칸이 없다');
+
+ const mine=await d.service.moments({viewerSubjectId:'bob',region:'mine'});
+ assert.deepEqual(mine.items.map(item=>item.shareId),['s'.repeat(24)],'내 나라는 설정 국가(kr) 순간만 온다');
+
+ const all=await d.service.moments({viewerSubjectId:'bob',region:''});
+ assert.equal(all.items.length,2,'전 세계는 전부 온다');
+ assert.equal(all.regionFew,undefined,'전 세계에는 regionFew가 없다');
+
+ const unset=await d.service.moments({viewerSubjectId:'dave',region:'mine'});
+ assert.equal(unset.needsCountry,true,'나라 미설정이면 needsCountry다');
+ assert.deepEqual(unset.items,[],'미설정이면 빈 순간 목록이다');
+
+ const viaHttp=await call(d.handle,'GET','/api/public/moments',{account:'bob',query:'region=us'});
+ assert.deepEqual(viaHttp.body.items.map(item=>item.shareId),['c'.repeat(24)],'HTTP region=us도 같은 필터다');
+});
+
 test('#2372 둘러보기 기준 2개 — 순간 2개 트리는 나오고 1개는 나오지 않는다',async()=>{
  const {handle,communityRepo}=await setup();
  const row=communityRepo.shares[0];
@@ -1754,4 +1850,21 @@ test('#2372 둘러보기 기준 2개 — 순간 2개 트리는 나오고 1개는
  assert.equal((await call(handle,'GET','/api/community/shares')).body.items.length,1,'순간 2개면 둘러보기에 나온다');
  row.momentCount=1;
  assert.deepEqual((await call(handle,'GET','/api/community/shares')).body.items,[],'순간 1개면 둘러보기에 나오지 않는다');
+});
+
+test('#2528 팔로우 수 한도는 일반 회원에게만 걸리고 관리자·AI 고객·옛 beta 행(Max로 읽음) 회원은 같은 지점을 지나간다',async()=>{
+ const standing={root:['admin',null],robot:['ai_customer',null],betty:[null,'beta']};
+ const unlimited=createUnlimitedResolver({admin:{roleFor:async({subjectId})=>standing[subjectId]?.[0]??null},tierRepo:{tierFor:async({subjectId})=>standing[subjectId]?.[1]?{tier:standing[subjectId][1],expiresAt:null}:null},productId:PRODUCT});
+ for(const [who,passes] of [['plain',false],['root',true],['robot',true],['betty',true]]){
+  const handles={[who]:'fan_100','other-internal':'fan_101'};
+  const toSubject=Object.fromEntries(Object.entries(handles).map(([subject,handle])=>[handle,subject]));
+  const handleRepo={subjectForHandle:async({handle})=>toSubject[handle]||null,handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]).filter(([,value])=>value.handle))};
+  const accounts=[who,'other-internal'].map((subject,i)=>({subject,trees:[{title:'tree '+i,moments:[{title:'a '+i,date:'2026-11-05',url:'',keywords:[]}]}]}));
+  const data=await tagSetup({accounts,handleRepo,withFollows:true,unlimited});
+  const follow=()=>call(data.handle,'PUT','/api/community/follows/fan_101',{account:who});
+  for(let i=0;i<FOLLOW_LIMIT;i++)data.followRepo.seed({productId:PRODUCT,followerSubjectId:who,followeeSubjectId:'limit-'+i});
+  const answer=await follow();
+  if(passes)assert.deepEqual([answer.status,answer.body.following],[200,true],who+'는 한도를 지나간다');
+  else assert.deepEqual([answer.status,answer.body.error.code],[429,'follow_limit_reached'],who+'는 한도에서 막힌다');
+ }
 });

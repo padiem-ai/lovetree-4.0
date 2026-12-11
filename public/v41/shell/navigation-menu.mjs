@@ -31,7 +31,7 @@ export function createNavigationMenu(ctx){
    const group=(name,style='')=>{
     const section=document.createElement('div');
     section.className=`lt-fold-group ${style}`.trim();
-    section.setAttribute('role','group');section.setAttribute('aria-label',name);
+    section.setAttribute('role','group');if(name)section.setAttribute('aria-label',name);
     moreMenu.append(section);return section;
    };
    let section=moreMenu;
@@ -51,7 +51,7 @@ export function createNavigationMenu(ctx){
     const addTryItem=()=>{
      // 눌러도 다시 불러오지 않고 보던 화면(주소·해시)은 그대로 둔다. 전체 화면은 프레임만 다시 그려 시험 스위치를 읽게 한다.
      const on=readTry(window).length>0;
-     const item=add(on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기',()=>{
+     const item=add('시험 보기',()=>{
       if(on){clearTry(window);}
       else{
        // #2117: 저장이 없는 새 브라우저에서는 기억한 이름이 없다 — 기본 시제품을 켠다.
@@ -64,24 +64,13 @@ export function createNavigationMenu(ctx){
      });
      item.classList.add('lt-try-toggle');
      item.classList.toggle('lt-try-on',on);
+     // #2542: 계정 메뉴와 같은 스위치 — 지금 상태가 손잡이와 aria-checked로 보인다.
+     item.setAttribute('role','switch');
+     item.setAttribute('aria-checked',on?'true':'false');
+     const knob=document.createElement('span');knob.className='lt-try-switch';knob.setAttribute('aria-hidden','true');item.append(knob);
     };
-    if(phone){
-    if(owned){
-     const entry=add('',()=>{
-      if(ctx.source==='share'&&!ctx.member?.snapshot().owned){location.hash='#my/home';return;}
-      void (0,ctx.openAccountSettings)();
-     });
-     entry.classList.add('lt-fold-account');
-     const avatar=$('account-initial').cloneNode(true);
-     avatar.removeAttribute('id');
-     const name=document.createElement('span');
-     name.className='lt-fold-account-name';
-     name.textContent=memberPrefs(ctx.member)?.displayName?.trim()||$('account-email').textContent||'내 계정';
-     const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
-     entry.append(avatar,name,arrow);
-    }else add('로그인',()=>(0,ctx.openLoginStart)('first'));
-   }
-   section=group('화면 이동','lt-fold-navigation');
+    // #2542 보충: 휴대폰 이동판에는 계정 줄·로그인을 두지 않는다(머리줄 오른쪽 단추가 맡는다). 묶음 이름 없이 구분선만 쓴다.
+   section=group(phone?'':'화면 이동','lt-fold-navigation');
    // #1802: ☰ 메뉴 안에서도 머리줄과 같은 여섯 탭 규칙을 쓴다. 둘러보기 화면이면 둘러보기 하나만 지금 화면이다.
    const explore=document.getElementById?.('community-panel')?.open===true||!!document.body?.classList?.contains?.('community-screen');
    // #380 2번: 접기 메뉴도 맨 위 메뉴와 같은 구조 — 첫 화면(로고)·둘러보기 · 서재·책·보드·지도 · 순간 추가.
@@ -107,18 +96,41 @@ export function createNavigationMenu(ctx){
    }
    // 2026-11-23: 모바일 접기 메뉴도 머리줄 탭과 같은 동작 — 로그아웃이면 해당 빈 화면을 연다.
    // 일반 공유와 방문 서재의 구분은 머리줄 탭의 표시·이동 규칙을 그대로 쓴다.
+   if(phone){
+    // #2542 보충: 휴대폰에서는 다섯 화면을 늘 같은 모양으로 두고, 로그인해야 쓸 수 있는 화면은 자물쇠와 함께 로그인으로 보낸다.
+    // 공개 감상(share)에서는 다섯 화면이 공개로 열려 있어 자물쇠 없이 그대로 간다.
+    // 인증이 끝나기 전에는 자물쇠로 보내지 않는다(#1487: 확인 중에도 고른 주소와 불러오는 중을 유지).
+    const foldLocked=!owned&&ctx.source!=='share'&&document.documentElement?.dataset.ltAuthPhase==='ready';
+    for(const [label,file] of [['서재','track32-bookshelf.html'],['트리','track61-tree.html'],['보드','track58-pinboard.html'],['책','track59-sketchbook.html'],['지도','track56-network.html']]){
+     const item=add(label,()=>{
+      if(foldLocked){(0,ctx.openLoginStart)('first');return;}
+      (0,ctx.show)(file,true,'',true);
+     },!explore&&ctx.current===file,true);
+     if(foldLocked){
+      const lock=document.createElement('span');lock.className='lt-fold-lock';lock.textContent='🔒';lock.setAttribute('aria-hidden','true');
+      item.append(lock);
+      item.setAttribute('aria-label',label+' (로그인 필요)');
+     }
+    }
+    // #2542 보충: '+ 순간 추가'는 이동 메뉴와 분리한 단추 한 줄이다. 로그아웃이면 로그인 안내를 연다. 공개 감상(share)에서는 쓰기 입구를 두지 않는다.
+    if(ctx.source!=='share'){
+     section=group('','lt-fold-add');
+     add('＋ 순간 추가',()=>{
+      if(!owned){ctx.loginPrompt.requireLogin();return;}
+      $('write-menu').click();
+     });
+    }
+   }else{
    const shelfTab=viewTab('track32-bookshelf.html');
    if(shelfTab && !shelfTab.hidden && !inHeader(shelfTab))add('서재',()=>shelfTab.click(),!explore&&ctx.current==='track32-bookshelf.html',true);
    // 2026-11-17 대표 결정: 트리 0개여도 네 화면이 모두 열리므로 접기 메뉴에서도 책·보드·지도를 늘 둔다(머리줄에 보이는 탭은 위 #1942 규칙대로 뺀다).
    for(const [label,file] of [['트리','track61-tree.html'],['보드','track58-pinboard.html'],['책','track59-sketchbook.html'],['지도','track56-network.html']]){
     if(!inHeader(viewTab(file)))add(label,()=>(0,ctx.show)(file,true,'',true),!explore&&ctx.current===file,true);
    }
-    if(phone&&ctx.source!=='share')add('＋ 순간 추가',()=>{
-     if(!owned){ctx.loginPrompt.requireLogin();return;}
-     $('write-menu').click();
-    });
+   }
     // #2229: 계정 메뉴와 같은 묶음 순서 — 내 활동 → 알림·도움 → 운영(운영자만) → 약관·계정.
-    if(phone||!owned){
+    // #2542 보충: 휴대폰 이동판에는 내 활동 덩어리를 두지 않는다(계정 동그라미 메뉴가 맡는다). 넓은 화면은 그대로 둔다.
+    if(!phone&&!owned){
      section=group('내 활동','lt-fold-activity');
      if(owned){
       const newsItem=$('account-my-news');
@@ -127,26 +139,27 @@ export function createNavigationMenu(ctx){
       newsEntry.classList.add('lt-my-news-entry');
       const newsUnread=newsItem.classList.contains('has-dot');
       newsEntry.classList.toggle('has-dot',newsUnread);
-      newsEntry.setAttribute('aria-label',newsUnread?'내 소식 있음':'내 소식');
+      newsEntry.setAttribute('aria-label',newsUnread?'내 글 반응 있음':'내 글 반응');
       newsEntry.setAttribute('aria-description',newsItem.getAttribute('aria-description'));
       addCopy($('account-menu-my-posts'),()=>$('account-my-posts').click());
      }
      add('의견 보내기',()=>$('account-feedback').click());
      if(owned)addCopy($('account-menu-journal'),()=>$('account-journal').click());
     }
-    section=group('알림·도움','lt-fold-news');
+    section=group(phone?'':'알림·도움','lt-fold-news');
     if(phone||!owned){
-     const updatesEntry=add('새 소식',()=>$('updates-link').click());
+     const updatesEntry=add('러브트리 새 소식',()=>$('updates-link').click());
      const unread=$('account-updates').classList.contains('has-dot');
      updatesEntry.classList.add('lt-updates-entry');
      updatesEntry.classList.toggle('has-dot',unread);
-     updatesEntry.setAttribute('aria-label',unread?'새 소식 있음':'새 소식');
+     updatesEntry.setAttribute('aria-label',unread?'러브트리 새 소식 있음':'러브트리 새 소식');
     }
     const noticeEntry=add('공지',()=>$('notices-link').click());
     const noticeUnread=$('notices-link').classList.contains('has-dot');
     noticeEntry.classList.toggle('has-dot',noticeUnread);
     noticeEntry.setAttribute('aria-label',noticeUnread?'공지 안 읽음':'공지');
     if(phone||!owned)addCopy($('account-guide'),()=>$('account-guide').click());
+    if(phone)add('의견 보내기',()=>$('account-feedback').click());
     // #2229: 운영 묶음은 운영자 계정에만 그린다(계정 메뉴와 같은 규칙).
     const opsLink=$('account-ops');
     if(owned&&opsLink&&!opsLink.hidden){
@@ -156,10 +169,10 @@ export function createNavigationMenu(ctx){
      addTryItem();
     }
     if(phone||!owned){
-     section=group('약관과 계정','lt-fold-footer');
+     section=group(phone?'':'약관과 계정','lt-fold-footer');
     // #2132: 약관 둘은 아래 줄 그대로 개인정보 처리방침 → 이용약관 순서로 둔다(첫 화면 아래 줄과 같은 순서).
     for(const link of document.querySelectorAll('.home-links a.feedback-link'))addCopy(link);
-     if(owned)add('로그아웃',()=>$('account-logout').click());
+     if(owned&&!phone)add('로그아웃',()=>$('account-logout').click());
      }
     }
    Object.defineProperties(ctx,{

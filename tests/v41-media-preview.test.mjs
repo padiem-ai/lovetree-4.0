@@ -7,6 +7,9 @@ import {workspaceModel} from '../public/v41/workspace-model.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
+import { momentSourceOf, storedSourceOf, sourceFieldsOf, sourceArrowText, playerPlatformOf } from '../public/v41/moment-source.mjs';
+import { fetchTiktokMetadata, tiktokSaveFields } from '../public/v41/video-title.mjs';
+import { thumbnailCandidates } from '../public/v41/thumb-fallback.mjs';
 const scope={ LT41_MSG: MSG,window:{},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js',import.meta.url),'utf8'),scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);const media=scope.window.LTMedia;
 const urls=['https://youtu.be/abc123DEF45?t=2분','https://www.youtube.com/watch?v=abc123DEF45&start=83','https://youtube.com/shorts/abc123DEF45','https://youtube.com/live/abc123DEF45','https://youtube.com/playlist?list=x','https://youtube.com.evil.test/watch?v=abc123DEF45','https://example.test/a.png?size=2','https://example.test/a.mp4','https://example.test/notes','javascript:alert(1)','https://user:pass@example.test/a.jpg'];
@@ -101,4 +104,85 @@ vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import
   assert.equal(media.describe(url).loadUrl, '', '썸네일 모듈이 오기 전에는 비어 있다');
   scope.LTYouTubeId = globalThis.LTYouTubeId; // 모듈이 늦게 등록한다
   assert.match(media.describe(url).loadUrl, /ytimg\.com\/vi\/dQw4w9WgXcQ\//, '등록된 뒤에 부르면 썸네일 주소가 붙는다');
+});
+
+// #791: 순간의 출처는 moment-source 한 곳이 정한다 — 주소 판정·저장 모양·출처 문구.
+const TT_ID = '7300000000000000001';
+const ttLong = 'https://www.tiktok.com/@artist/video/' + TT_ID;
+const ttShort = 'https://vm.tiktok.com/ZM8abc/';
+const describeOf = (moment) => momentSourceOf(moment, (u) => media.describe(u));
+
+test('#791 주소: 긴 틱톡 주소는 번호를 바로 알고, 짧은 주소는 조회가 필요하고, 유튜브·사진은 틱톡이 아니다', () => {
+  const long = describeOf({ url: ttLong });
+  assert.deepEqual([long.platform, long.videoId, long.vertical, long.needsResolve], ['tiktok', TT_ID, true, false]);
+  assert.equal(long.openUrl, ttLong);
+  const short = describeOf({ url: ttShort });
+  assert.deepEqual([short.platform, short.videoId, short.needsResolve], ['tiktok', '', true], '짧은 주소는 번호가 없어 서버 조회가 필요하다');
+  assert.equal(short.openUrl, ttShort);
+  const yt = describeOf({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  assert.deepEqual([yt.platform, yt.videoId, yt.needsResolve], ['youtube', 'dQw4w9WgXcQ', false]);
+  const shorts = describeOf({ url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' });
+  assert.equal(shorts.vertical, true, '쇼츠는 세로로 본다');
+  assert.equal(describeOf({ url: 'https://example.test/photo.jpg' }), null);
+  assert.equal(describeOf({ url: '' }), null);
+  assert.equal(describeOf({}), null);
+  assert.equal(playerPlatformOf({ url: ttLong }, (u) => media.describe(u)), 'tiktok');
+  assert.equal(playerPlatformOf({ url: 'https://example.test/photo.jpg' }, (u) => media.describe(u)), '');
+});
+
+test('#791 저장 모양: 틱톡만 platform·videoId 칸을 갖고 유튜브는 칸을 넣지 않는다', () => {
+  assert.deepEqual(storedSourceOf({ platform: 'tiktok', videoId: TT_ID }), { platform: 'tiktok', videoId: TT_ID });
+  assert.equal(storedSourceOf({ platform: 'tiktok', videoId: '123' }), null, '19자리가 아니면 저장 칸으로 보지 않는다');
+  assert.equal(storedSourceOf({ platform: 'youtube', videoId: TT_ID }), null);
+  assert.deepEqual(sourceFieldsOf({ platform: 'tiktok', videoId: TT_ID }), { platform: 'tiktok', videoId: TT_ID });
+  assert.deepEqual(sourceFieldsOf({ platform: 'youtube', videoId: 'dQw4w9WgXcQ' }), {}, '유튜브는 칸을 넣지 않는다');
+  assert.deepEqual(sourceFieldsOf(null), {});
+  // 저장 칸이 있으면 짧은 주소로 저장돼도 번호를 바로 안다.
+  const stored = describeOf({ url: ttShort, platform: 'tiktok', videoId: TT_ID });
+  assert.deepEqual([stored.videoId, stored.needsResolve], [TT_ID, false]);
+  // 저장 칸이 있고 주소 판정이 틱톡이 아니면 정식 주소 모양으로 돌려준다.
+  const orphan = describeOf({ url: 'https://example.test/watch', platform: 'tiktok', videoId: TT_ID });
+  assert.equal(orphan.openUrl, 'https://www.tiktok.com/@x/video/' + TT_ID);
+});
+
+test('#791 출처 문구: 원본 링크 글자는 플랫폼 이름 하나로 정해진다', () => {
+  assert.equal(sourceArrowText('tiktok'), 'TikTok ↗');
+  assert.equal(sourceArrowText('youtube'), 'YouTube ↗');
+  assert.equal(sourceArrowText(''), ' ↗', '이름 없는 플랫폼은 화살표만 남는다(부르는 쪽이 플랫폼을 먼저 확인한다)');
+});
+
+test('#791 담기 저장 칸: 받은 정보가 있으면 platform·videoId·영상 정보·정식 주소를 함께 싣는다', () => {
+  const meta = { videoId: TT_ID, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong };
+  assert.deepEqual(tiktokSaveFields(meta), {
+    platform: 'tiktok', videoId: TT_ID,
+    mediaMetadata: { vertical: true, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg' },
+    url: ttLong
+  });
+  const noCanon = tiktokSaveFields({ videoId: TT_ID });
+  assert.deepEqual(noCanon, { platform: 'tiktok', videoId: TT_ID, mediaMetadata: { vertical: true } });
+  assert.equal('url' in noCanon, false, '정식 주소가 없으면 url 칸을 넣지 않는다');
+  assert.deepEqual(tiktokSaveFields(null), {});
+  assert.deepEqual(tiktokSaveFields({}), {});
+});
+
+test('#791 영상 정보 조회: 서버 주소로 묻고 받은 칸만 옮기며 실패하면 null이다', async () => {
+  let asked = '';
+  const okFetch = async (url) => {
+    asked = url;
+    return { ok: true, async json() { return { videoId: TT_ID, title: ' 바다 산책 ', authorName: ' 러브트리 ', thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong }; } };
+  };
+  const found = await fetchTiktokMetadata(ttShort, okFetch);
+  assert.match(asked, /^\/api\/tiktok\/oembed\?url=https%3A%2F%2Fvm\.tiktok\.com%2FZM8abc%2F$/);
+  assert.deepEqual(found, { videoId: TT_ID, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong });
+  assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: false, status: 502, async json() { return {}; } })), null);
+  assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: true, async json() { return { videoId: '123' }; } })), null, '번호가 틀리면 쓰지 않는다');
+  assert.equal(await fetchTiktokMetadata('', okFetch), null);
+});
+
+test('#791 썸네일 후보: 저장된 틱톡 썸네일이 있으면 그 주소만 오고 없으면 빈 목록이라 링크 상자로 물러난다', () => {
+  const withThumb = { url: ttLong, mediaMetadata: { thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg' } };
+  assert.deepEqual(thumbnailCandidates(withThumb, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/x.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong }, { vertical: true, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
+  assert.deepEqual(thumbnailCandidates({ url: ttShort, platform: 'tiktok', videoId: TT_ID, mediaMetadata: { thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/y.jpg' } }, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/y.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: true, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
 });

@@ -1,11 +1,11 @@
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { normalizePrefs } from '../public/v41/domain.mjs';
+import { normalizePrefs, normalizeMomentSource } from '../public/v41/domain.mjs';
 import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 import { groupableAutoTags } from '../public/v41/video-auto-tags.mjs';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
 export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'coverScene', 'createdAt', 'updatedAt', 'moments', 'paths']);
-export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt', 'autoTags']);
+export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt', 'autoTags', 'platform', 'videoId']);
 export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'momentIds', 'createdAt', 'updatedAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
@@ -118,6 +118,8 @@ export function projectPublicMoment(moment, momentIds, autoTags = null) {
     const value = moment?.[key];
     if (Number.isSafeInteger(value) && value >= 0) out[key] = value;
   }
+  // #791: 틱톡 순간의 출처 칸(번호가 온전할 때만 둘이 함께 나간다).
+  Object.assign(out, normalizeMomentSource(moment));
   for (const key of ['x', 'y', 'rot']) {
     const value = number(moment?.[key]);
     if (value !== null) out[key] = value;

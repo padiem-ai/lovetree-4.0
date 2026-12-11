@@ -94,7 +94,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         await page.locator('#account-settings[open]').waitFor();
         assert.ok(await settingsStyle.evaluate(link=>!!link.sheet));
         if(width>780)assert.ok(await accountStyle.evaluate(link=>!!link.sheet));
-        else assert.equal(await accountStyle.count(),0);
+        else assert.ok(await accountStyle.count()>=1,'휴대폰에서도 동그라미 계정 메뉴를 열면 메뉴 스타일을 불러온다(#2542)');
         // #1942 15번: 넓은 화면에서 탭을 바꿔도 창 자리가 같다 — 첫 탭 단추의 세로 자리를 탭마다 잰다(195 → 약 400으로 옮겨 갔다).
         const tabTops=[];
         for(const tab of ['records','profile','account','screen']){

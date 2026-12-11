@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
-import {buildDiscoverSummary,buildDiscoverViews} from '../server/discover-card.js';
+import {buildDiscoverSummary,buildDiscoverViews,discoverPreview} from '../server/discover-card.js';
+import {createTree,addMoment} from '../public/v41/domain.mjs';
 import {createDiscoverListing} from '../server/db/discover-postgres.js';
 import {readStoredDocument} from '../server/workspace-service.js';
 import {parseSelectionRoute} from '../public/v41/selection-location.mjs';
@@ -117,9 +118,10 @@ test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴�
   if(view==='board')assert.deepEqual(card.preview,{moments:[0,3,4,5].map(i=>({
    videoId:videoId(i),emotion:'설렘',note:i===0?'🌱'.repeat(80):'공개 한마디 '+i
   }))});
+  // #2543: 선은 실제 연결의 양 끝(edges)을 그대로 싣는다.
   if(view==='map')assert.deepEqual(card.preview,{momentCount:7,connectionCount:6,points:[
    {x:0,y:0},{x:0.43,y:0.43},{x:0.57,y:0.57},{x:0.71,y:0.71},{x:0.86,y:0.86},{x:1,y:1}
-  ]});
+  ],edges:[{from:0,to:1},{from:0,to:2},{from:0,to:3},{from:0,to:4},{from:0,to:5}]});
  }
  const query=await handle(paths.shares,{view:'board',q:'숨긴 순간 이름'},viewer);
  assert.deepEqual(query.body.items,[]);
@@ -298,4 +300,18 @@ test('#1614 부분 일괄 조회에서 빠진 시험 계정은 공개 카드·�
  const {response,queries}=await f.measure(()=>handle(paths.shares,{q:label(1)}));
  assert.equal(queries,3);
  assert.equal(response.body.items[0]?.shareId,shareId(1),'명시적 역할 없음 일반 계정 공개 유지');
+});
+
+test('#2543 후속 지도: 일자로 이어진 트리는 가로로 펼치고 점 간격을 지킨다',async()=>{
+ const stamp='2026-11-20T00:00:00.000Z';
+ const input=i=>({subject:'한 팬의 무대 기록',title:'무대 순간 '+(i+1),date:'2026-11-20',note:'공연장 불빛이 천천히 켜졌어요',emotion:'설렘',url:'https://youtu.be/'+String(6000+i).padStart(11,'0')});
+ let tree=createTree(input(0),stamp);
+ for(let i=1;i<4;i++)tree=addMoment(tree,input(i),tree.moments.at(-1).id,stamp);
+ tree={...tree,moments:tree.moments.map(m=>{const{x,y,...rest}=m;return rest;})};
+ const preview=discoverPreview(tree,'map');
+ assert.equal(preview.points.length,4);
+ assert.ok(preview.points.every(p=>p.y===0.5),'일자 체인은 한가운데 줄');
+ for(let i=1;i<preview.points.length;i++)assert.ok(preview.points[i].x-preview.points[i-1].x>=0.15,'점 사이 간격 '+(i));
+ assert.ok(preview.points[0].x<=0.1&&preview.points.at(-1).x>=0.9,'칸 폭 대부분 사용');
+ assert.deepEqual(preview.edges,[{from:0,to:1},{from:1,to:2},{from:2,to:3}]);
 });
