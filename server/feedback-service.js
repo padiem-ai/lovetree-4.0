@@ -1,6 +1,7 @@
 import { logServerError } from './error-log.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
+import {loadPublicHandles} from './public-comment.js';
 import {createRateLimiter, trustedClientIp} from './rate-limit.js';
 import {ROLE_ADMIN, ROLE_AI_CUSTOMER} from './admin-roles.js';
 import {audienceForRole} from './ops-notify.js';
@@ -179,7 +180,7 @@ function publicFollowup(row,viewer){
   return {id:row.id,body:row.body,createdAt:row.createdAt,edited:!!row.editedAt,mine,canEdit:mine,canDelete:mine};
 }
 
-export function createFeedbackService({feedbackRepo,productId,admin=null,opsNotify=null,outbox=null,nameOf=null,proxyProofTrusted=()=>false,now=()=>Date.now()}={}){
+export function createFeedbackService({feedbackRepo,productId,admin=null,opsNotify=null,outbox=null,nameOf=null,handleRepo=null,proxyProofTrusted=()=>false,now=()=>Date.now()}={}){
   if(!feedbackRepo)throw new Error('feedbackRepo가 필요합니다.');
   // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 의견 창구는 10분 창을 쓴다(#1073 B-19).
   const limiter=createRateLimiter({now,windowMs:10*60_000});
@@ -400,7 +401,8 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     const size=Math.max(1,Math.min(200,Number(limit)||100));
     const rows=await feedbackRepo.list({productId,kind,status,category,before:cursor,limit:size+1});
     const page=rows.slice(0,size);
-    return {rows:page.map(boardRow),nextCursor:rows.length>size?encodeCursor(page[page.length-1]):null};
+    const handles=await loadPublicHandles(handleRepo,productId,page.map(row=>row.subjectId));
+    return {rows:page.map(row=>({...boardRow(row),authorHandle:handles.get(row.subjectId)||'',anonymous:!row.subjectId})),nextCursor:rows.length>size?encodeCursor(page[page.length-1]):null};
    },
    async list(principal,opts={}){return (await this.listPage(principal,opts)).rows;},
 
@@ -409,9 +411,14 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     await requireAdmin(principal);
     const row=await feedbackRepo.get({productId,id});
     if(!row)throw new ApiError(404,'feedback_not_found','글을 찾을 수 없어요.');
-    const replies=(await feedbackRepo.listReplies({productId,postId:row.id})).map(reply=>({...reply,fromCustomer:reply.authorType==='customer'&&!!reply.authorSubjectId&&reply.authorSubjectId===row.subjectId}));
+    const rows=await feedbackRepo.listReplies({productId,postId:row.id});
+    const handles=await loadPublicHandles(handleRepo,productId,[row.subjectId]);
+    const replies=rows.map(({authorSubjectId,...reply})=>{
+     const fromCustomer=reply.authorType==='customer'&&!!authorSubjectId&&authorSubjectId===row.subjectId;
+     return {...reply,fromCustomer,...(fromCustomer&&reply.status!=='deleted'?{authorHandle:handles.get(authorSubjectId)||''}:{})};
+    });
     const persona=row.subjectId?await feedbackRepo.getPersona({productId,subjectId:row.subjectId}):null;
-    return {...boardRow(row),replies,persona};
+    return {...boardRow(row),authorHandle:handles.get(row.subjectId)||'',anonymous:!row.subjectId,replies,persona};
    },
 
    /** 관리자 답글. 고객 답변(customer) / 내부 메모(internal). 일지는 내부 메모만. */

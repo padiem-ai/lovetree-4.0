@@ -28,7 +28,7 @@ function treeWithMoments(count, { url = '' } = {}) {
   return tree;
 }
 
-async function setup({ roles = {}, stageIndex = null } = {}) {
+async function setup({ roles = {}, stageIndex = null, handleRepo = null } = {}) {
   const workspaceRepo = createMemoryWorkspaceRepo();
   const shareRepo = createMemoryShareRepo();
   const visibilityRepo = createMemoryTreeVisibilityRepo();
@@ -51,7 +51,7 @@ async function setup({ roles = {}, stageIndex = null } = {}) {
     onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {})
   });
   const communityService = createCommunityService({
-    communityRepo, shareRepo, workspaceRepo, visibilityRepo, stageIndex, productId: PRODUCT,
+    communityRepo, shareRepo, workspaceRepo, visibilityRepo, stageIndex, handleRepo, productId: PRODUCT,
     admin: { roleFor: async value => roles[value.subjectId] ?? (value.subjectId === 'admin' ? 'admin' : null) },
     makeId: () => String(++n).padStart(24, 'c')
   });
@@ -410,8 +410,8 @@ test('신고 숨김·차단은 공유한 뒤에도 그대로 막는다', async (
   assert.equal((await h.browse('carol')).items.length, 1, '다른 사람에게는 그대로 보인다');
 });
 
-test('공개 응답 어디에도 계정 이름·아이디·이메일이 없다', async () => {
-  const h = await setup();
+test('공개 응답의 댓글은 공개 아이디만 표시하고 계정 내부 정보는 내보내지 않는다', async () => {
+  const h = await setup({ handleRepo: { handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter(id => id === 'bob').map(id => [id, { handle: 'public_fan', subjectId: id, displayName: '비공개 이름', email: 'bob@example.test' }])) } });
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-7' });
   await h.waitForShowSync();
@@ -424,9 +424,13 @@ test('공개 응답 어디에도 계정 이름·아이디·이메일이 없다',
   assert.equal(JSON.stringify(read.body).includes('alice'), false, '공유 응답에 아이디가 없다');
   await h.request(h.communityHandle, 'POST', `/api/community/shares/${auto.shareId}/comments`, { body: '좋은 순간이에요' }, 'bob', 'comment-key-1');
   const comments = await h.request(h.communityHandle, 'GET', `/api/community/shares/${auto.shareId}/comments`);
-  assert.equal(comments.body.comments[0].authorLabel, '기록한 사람', '댓글 글쓴이는 기록한 사람으로만 보인다');
-  assert.equal(JSON.stringify(comments.body).includes('bob'), false);
-  assert.equal(JSON.stringify({ ...browseBody, ...read.body, ...comments.body }).includes('@'), false, '이메일 꼴이 나가지 않는다');
+  assert.equal(comments.status, 200);
+  assert.equal(comments.body.comments.length, 1);
+  const { authorLabel, authorHandle, ...rest } = comments.body.comments[0];
+  assert.equal(authorLabel, '@public_fan');
+  assert.equal(authorHandle, 'public_fan');
+  assert.doesNotMatch(JSON.stringify(comments.body), /bob|subjectId|displayName|email|비공개 이름/i);
+  assert.equal(JSON.stringify([browseBody, read.body, rest]).includes('@'), false, '공개 아이디 표시 외에는 @를 내보내지 않는다');
 });
 
 test('주인이 공유하기를 누르면 링크로 보이고, 취소하면 다시 안 보인다(#1813)', async () => {

@@ -5,20 +5,24 @@ import {sanctionNoticeText, sanctionNewsEvents} from './member-sanctions.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {aiHideMaskFor,normalizeHideAi} from './ai-reaction-settings.js';
+import {loadPublicHandles} from './public-comment.js';
 
 // #1098 3단계 — 내 소식 서버 규칙(이번엔 서버만 — 상단 계정 단추 점·목록 창 화면은 다른 작업이 맡는다).
 //  · 내 트리(공유 행)와 그 순간에 새로 남겨진 ♡·댓글·담기를 하루(KST) 단위로 묶어 한 줄로 내려준다.
 //    같은 날 같은 순간의 ♡ 5개는 한 줄이다(화면에서 '♡ 5'로 보인다).
 //  · 목록을 열면 그 시점까지 읽음으로 본다 — 계정별 마지막 읽은 시각 한 줄만 저장한다(새 표, 덧붙이기 마이그레이션).
 //  · 시험 계정이 남긴 것은 소식도 안 읽은 수도 아니다. 내가 내 트리에 남긴 것도 아니다. 숨김·삭제된 댓글도 아니다.
-//  · AI 명예회원이 남긴 것은 줄마다 aiCount 로 구분한다(계정 정보는 어디에도 내려가지 않는다 — #611·#936과 같은 한 비트 방식).
+//  · AI 명예회원이 남긴 것은 줄마다 aiCount 로 구분한다(내부 계정 정보는 내리지 않는다).
 //  · 메일·푸시는 보내지 않는다(이슈 #1098 결정).
 //  · 소식의 ♡는 heart 하나다 — 반응 표의 나머지 여섯 종은 소식이 아니다(순간 반응과 같은 판정).
 const NO_STORE = {'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff'};
 // 한 번에 내려주는 소식 줄 상한 — 순간 댓글 목록과 같은 50. 요청 파라미터로 늘리지 않는다.
 const NEWS_LINE_LIMIT = 50;
+const NEWS_ACTOR_LIMIT = 3;
 
-function publicLine(line, owner = null) {
+function publicLine(line, owner, handles) {
+  const actors = line.actorSubjectIds || [];
+  const actorHandles = actors.map(id => handles.get(id)).filter(Boolean).slice(0, NEWS_ACTOR_LIMIT);
   return {
     id: line.id,
     day: line.day,
@@ -33,7 +37,8 @@ function publicLine(line, owner = null) {
     ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
     // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
     ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
-    ...(owner ? {owner} : {})
+    ...(owner ? {owner: {handle: owner}} : {}),
+    ...(line.kind !== 'sanction' ? {actorHandles, otherActorCount: actors.length - actorHandles.length} : {})
   };
 }
 
@@ -44,15 +49,13 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     return aiHideMaskFor(await communityRepo.getAiReactionSettings({productId, subjectId}));
   }
   // #1443: 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공개 아이디를 붙인다(개인 페이지 입구).
-  // 줄은 이미 공개·차단 조건을 통과한 것만 오고, 답글 쓴 사람의 계정 정보는 여전히 내려가지 않는다.
-  async function replyOwners(subjectId, lines) {
+  // 줄은 이미 공개·차단 조건을 통과했다. 댓글 작성자와 트리 주인의 아이디를 한 번에 읽는다.
+  async function replyOwnerIds(subjectId, lines) {
     const shareIds = [...new Set(lines.filter(line => line.kind === 'reply' && line.shareId).map(line => line.shareId))];
-    if (!shareIds.length || typeof shareRepo?.load !== 'function' || typeof handleRepo?.handlesFor !== 'function') return new Map();
+    if (!shareIds.length || typeof shareRepo?.load !== 'function') return new Map();
     try {
       const rows = await Promise.all(shareIds.map(shareId => shareRepo.load({productId, shareId})));
-      const ownerOf = new Map(rows.filter(row => row && row.subjectId !== subjectId).map(row => [row.shareId, row.subjectId]));
-      const handles = await handleRepo.handlesFor({productId, subjectIds: [...new Set(ownerOf.values())]});
-      return new Map([...ownerOf].map(([shareId, owner]) => [shareId, handles.get(owner)?.handle || '']).filter(([, handle]) => handle));
+      return new Map(rows.filter(row => row && row.subjectId !== subjectId).map(row => [row.shareId, row.subjectId]));
     } catch { return new Map(); }
   }
   async function visibleTargets(subjectId) {
@@ -110,8 +113,9 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       const lines = [...existingLines, ...sanctionRows]
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
         .slice(0, NEWS_LINE_LIMIT);
-      const owners = await replyOwners(subjectId, lines);
-      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' && owners.has(line.shareId) ? {handle: owners.get(line.shareId)} : null)), lastReadAt: lastReadAt ?? at};
+      const owners = await replyOwnerIds(subjectId, lines);
+      const handles = await loadPublicHandles(handleRepo, productId, [...owners.values(), ...lines.flatMap(line => line.actorSubjectIds || [])]);
+      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles)), lastReadAt: lastReadAt ?? at};
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {

@@ -54,6 +54,29 @@ async function setup({roles={},handleRepo=null}={}){
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
+test('#2547: 내 소식은 한 번에 찾아 줄마다 서로 다른 공개 아이디 최대 셋과 나머지 사람 수만 보낸다',async()=>{
+ const batch=[];
+ const handles={one:'fan_one',two:'fan_two',three:'fan_three',four:'fan_four',five:'fan_five'};
+ const handleRepo={handlesFor:async({subjectIds})=>{batch.push([...subjectIds].sort());return new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:'private@example.test',displayName:'비공개 이름'}]));}};
+ const {tree,communityRepo,handle}=await setup({handleRepo,roles:{testActor:'tester'}});
+ const momentId=tree.moments[0].id;
+ for(const [i,actor] of ['gone','one','two','three','four','five','five','testActor','alice','blocked'].entries()){
+  clockMs+=60000;
+  await communityRepo.createMomentComment({productId:PRODUCT,shareId:SHARE,momentId,subjectId:actor,commentId:`legacy-${i}`,clientKey:`legacy-${i}`,body:'기존 댓글'});
+ }
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'blocked',blockedSubjectId:'alice'});
+ await communityRepo.setFavorite({productId:PRODUCT,shareId:SHARE,subjectId:'two',enabled:true});
+ const result=await call(handle,'GET',myNewsPath,{account:'alice'});
+ assert.equal(result.status,200);
+ const comment=result.body.lines.find(row=>row.kind==='comment');
+ assert.equal(comment.count,7);
+ assert.deepEqual(comment.actorHandles,['fan_five','fan_four','fan_three']);
+ assert.equal(comment.otherActorCount,3,'중복 댓글은 한 사람으로, 아이디 없는 사람은 나머지로 센다');
+ assert.deepEqual(result.body.lines.find(row=>row.kind==='favorite').actorHandles,['fan_two']);
+ assert.deepEqual(batch,[['five','four','gone','one','three','two']]);
+ assert.doesNotMatch(JSON.stringify(result.body),/subjectId|actorSubjectIds|private@example|비공개 이름|alice|blocked|testActor/);
+});
+
 test('내 소식은 하루(KST)·종류·대상으로 묶여 한 줄이 된다 — 같은 순간의 ♡ 여러 개도 한 줄',async()=>{
  const {handle,communityRepo,tree}=await setup();
  const own=tree.moments[0].id,second=tree.moments[1].id;
@@ -432,8 +455,8 @@ test('#1846 PostgreSQL 내 소식 쿼리는 댓글 부모 작성자만 새 답�
  }
 });
 
-test('#1443 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공개 아이디가 붙고, 답글 쓴 사람 정보는 없다',async()=>{
- const handleRepo={handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:{alice:'alice_tree',bob:'bob_fan',carol:'carol_fan'}[id],email:id+'@example.com'}]))};
+test('#1443 남의 트리에서 받은 답글 줄에만 그 트리 주인과 답글 쓴 사람의 공개 아이디만 붙는다',async()=>{
+ const handleRepo={handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:{alice:'alice_tree',bob:'bob_fan',carol:'reply_fan'}[id],email:id+'@example.com'}]))};
  const {handle}=await setup({handleRepo});
  const path=treeActionPath('comments');
  const parent=await call(handle,'POST',path,{account:'bob',key:'owner-handle-root',body:{body:'보러 온 팬의 댓글'}});
@@ -442,8 +465,9 @@ test('#1443 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공
  assert.equal((await call(handle,'POST',path,{account:'carol',key:'owner-handle-reply',body:{body:'받은 답글',parentId:parent.body.comment.id}})).status,201);
  const bob=(await call(handle,'GET',myNewsPath,{account:'bob'})).body.lines;
  assert.deepEqual(bob.map(line=>[line.kind,line.owner]),[['reply',{handle:'alice_tree'}]]);
+ assert.deepEqual(bob[0].actorHandles,['reply_fan']);
  const text=JSON.stringify(bob);
- for(const value of ['carol','bob_fan','@example.com'])assert.ok(!text.includes(value),value+' 는 내 소식에 없어야 한다');
+ for(const value of ['carol','bob_fan','@example.com','subjectId','actorSubjectIds'])assert.ok(!text.includes(value),value+' 는 내 소식에 없어야 한다');
  // 내 트리에서 받은 답글(주인 alice)에는 주인 아이디를 붙이지 않는다.
  const own=await call(handle,'POST',path,{account:'alice',key:'owner-handle-own',body:{body:'주인의 댓글'}});
  clockMs+=1000;
