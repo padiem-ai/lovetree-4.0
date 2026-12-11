@@ -23,7 +23,8 @@ function fakeEl(extra = {}) {
     querySelector: () => null,
     classList: { list: new Set(), add(...names) { for (const n of names) this.list.add(n); }, remove(...names) { for (const n of names) this.list.delete(n); }, contains(name) { return this.list.has(name); } },
     replaceChildren() { this.children = []; },
-    append(...kids) { this.children.push(...kids); },
+    append(...kids) { for (const kid of kids) { if (kid && typeof kid === 'object') kid.parentNode = this; this.children.push(kid); } },
+    remove() { const p = this.parentNode; if (p?.children) p.children = p.children.filter((k) => k !== this); this.parentNode = null; },
     removeAttribute(name) { delete this.attrs?.[name]; },
     attrs: {},
     focus() { this.focused = (this.focused || 0) + 1; },
@@ -229,6 +230,33 @@ test('미리보기: YouTube·Shorts는 썸네일+금테 태그+제목, 링크는
     h.els['quick-url'].listeners.input[0]();
     assert.equal(h.els['quick-preview'].children[0].textContent, QUICK_EMPTY_PREVIEW, '빈 칸은 빗금 안내로 돌아간다');
     assert.equal(h.els['quick-error'].textContent, '', '빈 칸은 오류가 아니다');
+  } finally { h.restore(); }
+});
+
+// #2553(CTO 검토): 썸네일을 못 불러오면 깨진 그림 대신 빈 자리만 남기고, 초점이 풀리면 주소 앞부분부터 보인다.
+test('#2553 미리보기: 썸네일 로딩 실패 시 빈 자리만 남는다', () => {
+  const h = harness();
+  try {
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    let parts = previewParts(h.els);
+    assert.equal(h.els['quick-preview'].dataset.media, 'yes', '썸네일이 있으면 미디어 자리로 보인다');
+    parts.media.children[0].dispatchEvent({ type: 'error' });
+    parts = previewParts(h.els);
+    assert.equal(parts.media, null, '못 불러온 썸네일 자리는 지운다');
+    assert.equal(h.els['quick-preview'].dataset.media, 'no');
+  } finally { h.restore(); }
+});
+
+test('#2553 주소 칸: 초점이 풀리면 글자를 맨 앞으로 되돌린다', () => {
+  const h = harness();
+  try {
+    h.els['quick-url'].scrollLeft = 120;
+    h.els['quick-url'].dispatchEvent({ type: 'blur' });
+    assert.equal(h.els['quick-url'].scrollLeft, 0, '반쯤 잘린 채로 두지 않는다');
+    h.els['quick-url'].scrollLeft = 120;
+    h.api.openQuick(URL_OK);
+    assert.equal(h.els['quick-url'].scrollLeft, 0, '주소로 채워 열 때도 앞부분부터 보인다');
   } finally { h.restore(); }
 });
 

@@ -167,7 +167,7 @@ export function installHintWanted({ userAgent = '', standalone = false, count = 
 export const INSTALL_PROMPT_DISMISSED_KEY = 'lt41.installPromptDismissed';
 export const INSTALL_JUST_INSTALLED_KEY = 'lt41.installJustInstalled';
 export const INSTALL_WELCOMED_KEY = 'lt41.installWelcomed';
-export const INSTALL_BUTTON_TEXT = '앱으로 설치';
+export const INSTALL_BUTTON_TEXT = '설치하기';
 export const INSTALL_CLOSE_TEXT = '닫기';
 export const INSTALL_ROW_TEXT = '홈 화면에 추가하면 공유로 바로 담을 수 있어요.';
 export const INSTALL_WELCOME_TEXT = '이제 유튜브·인스타에서 공유 → 러브트리로 바로 담을 수 있어요';

@@ -378,7 +378,7 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 }
 #quick-form{margin-top:16px}
 .quick-input-row{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 8px 0 14px;border:1px solid var(--lt-gold-line);border-radius:14px;background:rgba(255,255,255,.04)}
-.quick-input-row:focus-within{outline:2px solid var(--lt-gold);outline-offset:3px}
+.quick-input-row:focus-within{box-shadow:inset 0 0 0 2px var(--lt-gold)}
 .quick-input-mark{flex:0 0 auto;color:var(--lt-muted);font-size:15px}
 #quick-url{flex:1;min-width:0;min-height:52px;padding:0;border:0;background:none;color:var(--lt-pearl);font-size:16px;line-height:1.6}
 #quick-url:focus-visible{outline:none}
@@ -418,18 +418,30 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 .quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
 .quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
 .quick-demo-note[hidden],.quick-install-hint[hidden]{display:none}
-/* #2553: 앱 설치 단추 줄 — 담기 창 아래, 첫 순간을 담은 뒤부터 보인다. 닫으면 기기에 기억해 다시 보이지 않는다. */
-.quick-install-row{display:flex;align-items:center;gap:8px;margin:10px 0 0;flex-wrap:wrap}
+/* #2553(CTO 검토): 앱 설치 안내는 담기 단추 아래에 둔다 — 제목·설명 한 덩어리와 아래 줄의 단추들.
+   닫으면 기기에 기억해 다시 보이지 않는다. 설명은 낱말 중간에서 줄바꿈하지 않는다. */
+.quick-install-row{margin:16px 0 0;border-top:1px solid var(--lt-line);padding-top:14px}
 .quick-install-row[hidden]{display:none}
-.quick-install-text{flex:1 1 150px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+.quick-install-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.quick-install-text{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--lt-muted);word-break:keep-all}
+.quick-install-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .quick-install-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px}
-.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 10px;border:none;background:none;color:var(--lt-muted);font-size:13px}
+.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);background:none;color:var(--lt-muted);font-size:13px}
 .quick-install-button:focus-visible,.quick-install-close:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 /* #2553: 아이폰 사파리 '홈 화면에 추가' 그림 안내 — 설정의 앱으로 설치 묶음에 한 장. */
 .ios-install-guide{margin:8px 0 0}
 .ios-install-guide[hidden]{display:none}
 .ios-install-svg{width:100%;max-width:360px;height:auto;color:var(--lt-muted)}
 .ios-install-guide figcaption{margin-top:6px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+/* #2553(CTO 검토): 설정 설치 단추는 같은 화면 알약 단추(.settings-choice button)와 같은 모양으로.
+   설치 묶음 뒤 설명 문단은 구분선으로 갈라 다른 칸 사이 간격과 맞춘다.
+   화면 탭의 설정 줄은 제목 위 여백을 두어 묶음이 구분되게 한다(원래 있던 문제, 이번에 함께 고침). */
+#settings-install-button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+#settings-install-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#account-settings-install{padding-bottom:6px}
+#settings-screen-note{border-top:1px solid var(--lt-line);padding-top:14px;margin-top:4px}
+#account-settings-screen .settings-row{padding-top:14px}
+#account-settings-screen .settings-row:first-of-type{padding-top:6px}
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}
