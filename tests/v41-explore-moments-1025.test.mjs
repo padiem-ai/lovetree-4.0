@@ -320,6 +320,36 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
 // ── #1098 2단계 — 쇼츠(순간 보기)의 그 순간 ♡·댓글: 레일에 ♡ 수·댓글 수(3 미만은 숫자 없음),
 // ♡ 누르기는 순간 반응 API(PUT/DELETE), 댓글 읽기·쓰기는 순간 댓글 API, 막히면 서버 응답 안내를 그대로 보여 준다.
 // 로그인 없이 모의 응답만 쓴다(실제 계정·비밀값 미사용).
+test('#2547 순간 댓글의 삭제와 답글은 390·1440 밤·정원에서 같은 둥근 44px 단추 줄을 쓴다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night','garden']) {
+      const moment = { hearts: 0, comments: 1, commentList: [
+        { id: 'fixture', authorLabel: '나', body: '댓글 단추를 확인해요.', createdAt: '2026-11-20T09:00:00.000Z', canDelete: true }
+      ] };
+      const h = await boot(browser, { width, height: 900, theme, moment });
+      try {
+        await h.page.locator('#community-moments-panel .moments-rail-button[aria-label="댓글"]').click();
+        const dialog = h.page.locator('.moments-comments-dialog:not([hidden])');
+        h.page.setDefaultTimeout(8000);
+        const remove = dialog.getByRole('button', {name:'삭제',exact:true});
+        const reply = dialog.getByRole('button', {name:'답글',exact:true});
+        const style = button => button.evaluate(el => {
+          const css = getComputedStyle(el);
+          return {width:el.offsetWidth,height:el.offsetHeight,y:el.offsetTop,radius:css.borderTopLeftRadius,
+            border:css.borderTopColor,font:css.fontSize,color:css.color,background:css.backgroundColor,padding:css.padding};
+        });
+        const [a,b]=await Promise.all([style(remove),style(reply)]);
+        assert.ok([a,b].every(button=>button.width>=44&&button.height>=44&&parseFloat(button.radius)>=22), JSON.stringify({width,theme,a,b}));
+        assert.deepEqual({...a,width:0},{...b,width:0},'삭제와 답글은 같은 줄에서 같은 모양으로 보인다');
+        await reply.click();
+        assert.equal(await reply.getAttribute('aria-expanded'),'true');
+      } finally { await h.ctx.close(); await new Promise(resolve=>{h.server.close(resolve);h.server.closeAllConnections();}); }
+    }
+  } finally { await browser.close(); }
+});
+
 test('#1098 2단계 — 쇼츠의 그 순간 ♡·댓글 수와 순간 단위 ♡ 누르기·댓글 쓰기', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });

@@ -1096,9 +1096,10 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 #community-preview .community-fav-wrap{display:flex;flex-direction:column;gap:4px;min-width:0}
 #community-preview .community-vote-note{margin:0;color:var(--lt-ink);font-size:13px;line-height:1.5}
 #community-preview .community-vote-note[hidden]{display:none}
-#community-preview .community-mini,#community-preview .community-link,#community-preview .community-preview-start,#community-preview .community-preview-open{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:14px;font-weight:600}
+#community-preview .community-mini,#community-preview .community-link,#community-preview .community-preview-start,#community-preview .community-preview-open,.moments-comments-dialog .community-comment-tools button.community-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:14px;font-weight:600}
 /* Preview action palette overrides community-link and theme button defaults. */
-#community-preview .community-link{border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
+#community-preview .community-link,.moments-comments-dialog .community-comment-tools button.community-link{border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
+.moments-comments-dialog .community-comment-tools button.community-link{min-width:44px}
 #community-preview .community-preview-open{width:100%;border:0;background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
 #community-preview .community-preview-start{width:100%}
 #community-preview .community-preview-choices{display:flex;gap:8px}

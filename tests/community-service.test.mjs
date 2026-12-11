@@ -353,6 +353,59 @@ test('#2547: 기존 트리 댓글에 현재 아이디와 AI 표시가 붙고 차
  assert.deepEqual((await call(handle,'GET',path,{account:'eve'})).body.comments.map(c=>c.id),['legacy-2','legacy-0']);
 });
 
+test('#2547 지운 부모의 답글을 전부 차단하면 자리 표시도 사라진다',async()=>{
+ const {handle,communityRepo}=await setup();
+ const shareId='s'.repeat(24), path=`/api/community/shares/${shareId}/comments`;
+ const write=(commentId,subjectId,parentId)=>communityRepo.createComment({productId:PRODUCT,shareId,subjectId,commentId,clientKey:commentId,body:'시험 댓글',parentId});
+ await write('parent','alice');
+ await write('reply-a','bob','parent');
+ await write('reply-b','carol','parent');
+ await communityRepo.deleteComment({productId:PRODUCT,commentId:'parent',subjectId:'alice'});
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'bob',blockedSubjectId:'eve'});
+ const ids=async(account)=>(await call(handle,'GET',path,{account})).body.comments.map(row=>[row.id,row.deleted]);
+ assert.deepEqual(await ids('eve'),[['parent',true],['reply-b',false]],'읽을 수 있는 답글이 하나라도 있으면 자리를 남긴다');
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'eve',blockedSubjectId:'carol'});
+ assert.deepEqual(await ids('eve'),[],'양방향 차단을 적용하고 빈 부모는 숨긴다');
+ assert.deepEqual((await ids()).map(([id])=>id).sort(),['parent','reply-a','reply-b'],'비로그인 보기에는 개인 차단을 적용하지 않는다');
+});
+
+test('#2547 차단한 작성자는 같은 시각의 댓글 50개 쪽 경계를 차지하지 않는다',async()=>{
+ const {handle,communityRepo}=await setup();
+ const shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
+ for(let i=0;i<56;i++){
+  const id=`entry-${String(i).padStart(2,'0')}`;
+  await communityRepo.createComment({productId:PRODUCT,shareId,subjectId:[55,5,1].includes(i)?'bob':'carol',commentId:id,clientKey:id,body:'기존 댓글'});
+ }
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'eve',blockedSubjectId:'bob'});
+ const get=async query=>{ const res=await call(handle,'GET',path,{account:'eve',query});assert.equal(res.status,200);return res.body; };
+ const first=await get();
+ assert.equal(first.comments.length,50);
+ assert.ok(first.nextBefore.endsWith('|entry-04'),first.nextBefore);
+ const second=await get(`before=${encodeURIComponent(first.nextBefore)}`);
+ assert.deepEqual(second.comments.map(c=>c.id),['entry-03','entry-02','entry-00']);
+ assert.equal(second.nextBefore,null);
+ const expected=Array.from({length:56},(_,i)=>i).reverse().filter(i=>![55,5,1].includes(i)).map(i=>`entry-${String(i).padStart(2,'0')}`);
+ assert.deepEqual([...first.comments,...second.comments].map(c=>c.id),expected);
+});
+
+test('#2547 기존 댓글은 공개 아이디를 바꾼 직후 새 아이디로 읽고 원본은 건드리지 않는다',async()=>{
+ let current='first_fan';
+ const {handle,communityRepo}=await setup({handleRepo:{handlesFor:async()=>new Map([['bob',{handle:current}]])}});
+ const shareId='s'.repeat(24), path=`/api/community/shares/${shareId}/comments`;
+ await communityRepo.createComment({productId:PRODUCT,shareId,subjectId:'bob',commentId:'old-comment',clientKey:'old-comment',body:'기존 댓글'});
+ const before=await communityRepo.getComment({productId:PRODUCT,commentId:'old-comment'});
+ const read=async()=>{const res=await call(handle,'GET',path);assert.equal(res.status,200);return res.body.comments[0];};
+ const original=await read();
+ assert.equal(original.authorHandle,'first_fan');
+ assert.equal(original.authorLabel,'@first_fan');
+ current='renamed_fan';
+ const renamed=await read();
+ assert.equal(renamed.id,'old-comment');
+ assert.equal(renamed.authorHandle,'renamed_fan');
+ assert.equal(renamed.authorLabel,'@renamed_fan');
+ assert.deepEqual(await communityRepo.getComment({productId:PRODUCT,commentId:'old-comment'}),before);
+});
+
 test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true — 주인 id는 나가지 않는다',async()=>{
  const {handle}=await setup(),path=`/api/community/shares/${'s'.repeat(24)}/comments`;
  const owner=await call(handle,'POST',path,{account:'alice',key:'owner-key-0101',body:{body:'주인의 말'}});
