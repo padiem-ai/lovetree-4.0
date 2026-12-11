@@ -561,7 +561,35 @@
     const legendTitle = document.querySelector('.legend h3');
     if (legendTitle) legendTitle.textContent = tx('map.legendTitle', null, '순간 묶음');
     paintLegend();
-    setupMobileRibbon();
+    // 묶음 줄은 다시 만들지 않고 이미 있는 단추의 글자만 다시 쓴다(줄 구조·숨김 규칙은 처음 그릴 때 정해진 대로 둔다).
+    const ribbon = $('mobileRibbon');
+    if (ribbon) {
+      if (state.view === 'tag') {
+        ribbon.querySelectorAll('button[data-i]').forEach(b => {
+          const c = TAG_CLUSTERS.find(x => x.index === Number(b.dataset.i));
+          if (!c) return;
+          const n = TAG_CLUSTERS.indexOf(c) + 1;
+          const full = tx('map.groupFull', { n, name: groupName(c.name), count: c.count }, `${n}묶음 · ${c.name} · ${c.count}개`);
+          b.textContent = tx('map.groupShort', { n, name: groupName(c.name) }, `${n}묶음 · ${c.name}`);
+          b.setAttribute('aria-label', full);
+          b.title = full;
+        });
+      } else if (state.view === 'network') {
+        const yearRe = /^(\d{4}년 )/;
+        const years = CLUSTERS.map(c => yearRe.exec(c.name)?.[1] || '');
+        const sharedYear =
+          CLUSTERS.length > 1 && years.every(Boolean) && new Set(years).size === 1 ? years[0] : '';
+        ribbon.querySelectorAll('button[data-i]').forEach(b => {
+          const i = Number(b.dataset.i), c = CLUSTERS[i];
+          if (!c) return;
+          b.textContent = clusterChip(i, sharedYear ? c.name.replace(yearRe, '') : c.name);
+          const full = groupLabel(i);
+          b.setAttribute('aria-label', full);
+          b.title = full;
+        });
+      }
+      syncRibbonFit();
+    }
     const progress = document.querySelector('.progress-label');
     if (progress) progress.textContent = tx('map.progressLabel', null, '위에서 아래로');
     const treeTitle = $('treeTitleText');
