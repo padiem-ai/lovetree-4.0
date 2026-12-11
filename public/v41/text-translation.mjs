@@ -373,6 +373,9 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
       try { picker.focus?.(); } catch { /* 화면에서 사라진 단추에는 초점을 주지 않는다 */ }
     }
   }
+  function bringMenuIntoView() {
+    try { menu.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch { /* 가짜 DOM에서는 위치 이동이 없다 */ }
+  }
   function openMenu() {
     const pref = readTranslationLangPref();
     const customNow = Boolean(pref) && !TRANSLATION_LANG_PRESETS.some((p) => p.code === pref);
@@ -383,6 +386,7 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     paint();
     const selected = customNow ? menuItems.length - 1 : Math.max(0, presetButtons.findIndex((item) => (item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code')) === targetNow()));
     focusMenuItem(selected);
+    bringMenuIntoView();
   }
   // 언어를 바꾸면 열린 번역은 원문으로 되돌리고 단추 노출을 새 대상으로 다시 본다.
   function chooseLang(value) {
@@ -403,6 +407,7 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
   customTrigger.addEventListener('click', () => {
     customRow.hidden = false;
     try { customInput.focus?.(); } catch { /* 초점이 없어도 입력은 된다 */ }
+    bringMenuIntoView();
   });
   customApply.addEventListener('click', () => chooseLang(customInput.value));
   customInput.addEventListener('keydown', (event) => {

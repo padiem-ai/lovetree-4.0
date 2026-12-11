@@ -943,7 +943,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
     if(index)assert.ok(item.top>=info.items[index-1].top+info.items[index-1].height,`넓이 ${vp.width}: ${index+1}번째 줄이 앞 줄 아래에 온다(세로 목록)`);
    }
    assert.ok(info.menu.left>=0&&info.menu.right<=vp.width&&info.menu.width<=info.menu.boxWidth,`넓이 ${vp.width}: 목록 테두리가 번역 줄 안과 화면 안에 있다 ${JSON.stringify(info.menu)}`);
-    if(vp.height<=560)assert.ok(info.menu.bottom<=vp.height,`${vp.width}×${vp.height}: 목록 테두리가 짧은 화면 아래로 잘리지 않는다`);
+    if(vp.height<=560)assert.ok(info.menu.bottom<=vp.height,`${vp.width}×${vp.height}: 목록 테두리가 짧은 화면 아래로 잘리지 않는다 ${JSON.stringify(info.menu)}`);
    assert.equal(info.menu.customBorder,'solid','다른 언어 직접 쓰기 앞에 구분선이 있다');
    const selected=info.items.find(i=>i.checked==='true');
    assert.ok(selected&&selected.check.includes('✓'),'고른 언어를 밑줄 대신 ✓로 표시한다');
