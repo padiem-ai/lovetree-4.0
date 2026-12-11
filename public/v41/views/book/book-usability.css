@@ -505,3 +505,23 @@ html[data-v41-screen=book] .mobile-content>.book-card-moment{flex:1 0 auto;displ
 html[data-book-shape=phone][data-v41-screen=book] .moment-story{flex:1 0 auto;margin-top:0}
 /* #2227: 2장 보기에서 .moment.focused 분홍 테두리는 고른 쪽을 뜻하지 않는다(오른쪽 선택해도 왼쪽에 남음, 측정 12-06) → 쪽 안에서는 숨긴다. */
 html[data-v41-screen=book] .page-content .moment.focused:not(:focus-visible),html[data-v41-screen=book] .mobile-content .moment.focused:not(:focus-visible){outline:none}
+
+/* 책 장 영상 카드: 바깥 상자(클리핑) 하나로 줄이고, 출처는 썸네일 아래 작은 한 줄로 둔다.
+   유튜브·틱톡 줄도 재생·크게 보기를 왼쪽부터, 원본 링크를 같은 줄 끝에 둔다. */
+html[data-v41-screen=book] .clipping .lt-media{padding:0;border:0;background:transparent}
+html[data-v41-screen=book] .clipping .lt-media-body{display:block;min-height:0;background:transparent;border-radius:0;overflow:visible}
+html[data-v41-screen=book] .clipping .lt-media-title{margin:6px 0 0;font-size:12px;line-height:1.45}
+html[data-v41-screen=book] .clipping .lt-media-toolbar{justify-content:flex-start}
+html[data-v41-screen=book] .clipping .lt-media-toolbar a{margin-left:auto;font-size:13px}
+html[data-v41-screen=book] .clipping .lt-media-status{margin:6px 0 0}
+html[data-v41-screen=book] .media-links .media-play-btn{margin-left:0}
+html[data-v41-screen=book] .media-links .media-source-link{order:3;margin-left:auto}
+
+/* 휴대폰 장: 내용 묶음을 세로 가운데에 둔다. 넘치는 장에서는 자동 여백이 0이 되어 위에서부터 읽는다. */
+@media(max-width:600px){
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.moment-title{flex:0 0 auto}
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.book-card-moment{flex:0 0 auto}
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content .moment-story{flex:0 0 auto;justify-content:flex-start}
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.moment:first-child{margin-top:auto}
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content>:last-child{margin-bottom:auto}
+}

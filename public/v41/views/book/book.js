@@ -171,7 +171,7 @@ function tocTitleOf(m){try{const v=window.__BOOK_USABILITY__?.tocTitle?.(m);retu
 function titleSubOf(m){try{return window.__BOOK_USABILITY__?.titleView?.(m)?.sub||''}catch{return ''}}
 function dateOf(v){try{return window.__BOOK_USABILITY__?.date?.(v)||v||''}catch{return v||''}}
 function momentContent(m,compact=false){const mark=m.first?'<span class="first-mark">첫 순간</span>':'';let v='';
- if(m.url){const media=LTMedia.markup(m.url,m.title,m.mediaMetadata,m.id);const vertical=window.LTMedia?.verticalVideo?.(m.url,m.mediaMetadata);v=`<div class="clipping moment" data-moment="${m.id}">${vertical?media+`<h2>${esc(titleMainOf(m))}</h2><p>${esc(m.note)}</p>`:`<h2>${esc(titleMainOf(m))}</h2>`+media+`<p>${esc(m.note)}</p>`}</div>`}
+ if(m.url){const media=LTMedia.markup(m.url,m.title,m.mediaMetadata,m.id,null,null,{bookPage:true});const vertical=window.LTMedia?.verticalVideo?.(m.url,m.mediaMetadata);v=`<div class="clipping moment" data-moment="${m.id}">${vertical?media+`<h2>${esc(titleMainOf(m))}</h2><p>${esc(m.note)}</p>`:`<h2>${esc(titleMainOf(m))}</h2>`+media+`<p>${esc(m.note)}</p>`}</div>`}
  else if(m.kind==='photo')v=`<div class="photo-piece moment" data-moment="${m.id}">${mark}<img src="${m.image}" alt=""><span class="photo-caption">${esc(m.emotion||"")}</span></div>`;
  else if(m.kind==='video')v=`<div class="film-piece moment" data-moment="${m.id}"><img src="${m.image}" alt=""><span class="example-video-label">영상 예시 이미지</span></div>`;
  else if(m.kind==='note')v=`<div class="note-piece moment" data-moment="${m.id}"><h2>${esc(titleMainOf(m))}</h2><p>${esc(m.note)}</p></div>`;

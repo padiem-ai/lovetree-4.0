@@ -263,7 +263,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const visitorCover=ctx.source==='share'&&opts?.visitorYoutubeCover===true;
  const auto=canLoad&&m.kind==='youtube'&&(ownedServer||visitorCover);
  const vertical=verticalVideo(url,mediaMetadata);
- const caption=[mediaMetadata?.title,mediaMetadata?.channel,mediaMetadata?.source].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
+ const caption=(opts?.bookPage?[mediaMetadata?.channel,mediaMetadata?.source]:[mediaMetadata?.title,mediaMetadata?.channel,mediaMetadata?.source]).filter(value=>typeof value==='string'&&value.trim()).join(' · ');
  const cached=(caption&&!compact)?'<p class="lt-media-title">'+esc(caption)+'</p>':'';
  const fb=globalThis.LTThumbFallback||null;
  const momentRecord={id:momentId,title,url,mediaMetadata,...(momentMeta||{})};
@@ -299,11 +299,12 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
  const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||vimeoPlayable?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok'||m.kind==='vimeo')?'<button type="button" data-lt-expand>크게 보기</button>':'';
-  const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
+ const originLink=compact?'':'<a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>';
+  const toolbar=(play||expand||(opts?.bookPage&&originLink))?'<div class="lt-media-toolbar">'+play+expand+(opts?.bookPage?originLink:'')+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).
  const rangeText=((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')&&momentMeta)?formatRange(momentMeta.startSeconds,momentMeta.endSeconds):'';
  const rangeLine=rangeText?'<div class="lt-media-range"><span class="lt-media-range-mark" aria-hidden="true">기억할 구간</span><strong>'+esc(rangeText)+'</strong></div>':'';
- let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(m.kind==='vimeo'?' data-lt-vimeo="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':'<p class="lt-media-status" role="status">'+status+'</p><a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>')+'</div>';
+ let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(m.kind==='vimeo'?' data-lt-vimeo="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':opts?.bookPage?(status?'<p class="lt-media-status" role="status">'+status+'</p>':''):'<p class="lt-media-status" role="status">'+status+'</p>'+originLink)+'</div>';
  if(m.privateFile)html=html.replace('불러오기를 누르면 원본 사이트에 연결됩니다.','내 계정에 보관한 파일입니다. 불러오기를 눌러 확인하세요.').replace(/<a href=[\s\S]*?<\/a>/,'');
  return html;
 }
@@ -402,7 +403,8 @@ async function youtubeMeta(root,m,onUnavailable){
   if(answer.status===404){if(root.isConnected)onUnavailable?.();return;}
   if(!answer.ok)throw Error('unavailable');
   const data=await answer.json(),title=typeof data.title==='string'?data.title.trim():'',channel=typeof data.authorName==='string'?data.authorName.trim():'',thumbnail=safeSavedYoutubeThumb(data.thumbnailUrl);
-  const bits=[title,channel].filter(Boolean);
+  const bookFace=!!root.closest?.('.page-content,.mobile-content,.flip-face');
+  const bits=bookFace?[channel].filter(Boolean):[title,channel].filter(Boolean);
   if(!bits.length||!root.isConnected)return;
   const body=root.querySelector('.lt-media-body');if(!body)return;
   const source=new URL(root.dataset.ltUrl).hostname,caption=document.createElement('p');caption.className='lt-media-title';caption.textContent=[...bits,source].join(' · ');body.append(caption);
