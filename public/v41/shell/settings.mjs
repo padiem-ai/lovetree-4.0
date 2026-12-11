@@ -573,18 +573,6 @@ function accountConfirmMatches(){
  });
  // #2530/#2532: 번역 언어는 글 옆 목록과 같은 세로 목록 부품으로 고른다 — 자주 쓰는 언어 + '다른 언어 직접 쓰기…'(저장 자리는 그대로).
 let translationLangPicker=null;
-let translationLangStyleRequested=false;
-function ensureTranslationMenuStyle(){
- if(translationLangStyleRequested)return;translationLangStyleRequested=true;
- try{
-  if(document.getElementById('lt-community-style'))return;
-  const source=$('lt-community-style-source');
-  const link=source?.content?.firstElementChild?.cloneNode();
-  if(!link)return;
-  link.id='lt-community-style';
-  source.after(link);
- }catch{}
-}
 function effectiveTranslationLang(){
  const isPreset=(v)=>TRANSLATION_LANG_PRESETS.some(p=>p.code===v);
  const current=readViewPreference(deps.member,localStorage,'translationLang');
@@ -594,7 +582,6 @@ function effectiveTranslationLang(){
 }
 function paintTranslationLang(){
  const trigger=$('settings-translation-lang-picker');if(!trigger)return;
- ensureTranslationMenuStyle();
  const host=$('settings-translation-lang-menu-host');
  if(!translationLangPicker&&host){
   translationLangPicker=createTranslationLangPicker({
