@@ -139,13 +139,17 @@ test('#2548-3 공유 단추: 트리·책·보드·지도 도구 줄에 같은 �
           const inGroup = group ? group.querySelector(shareSel) : null;
           const inMenu = menu ? menu.querySelector(shareSel) : null;
           const vis = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+          const choice = d.querySelector('.lt-toolbar-tree-choice');
+          const firstTool = group ? [...group.children].find((el) => vis(el)) : null;
           return {
             groupText: inGroup ? inGroup.textContent.trim() : '',
             groupFirst: !!inGroup && group.firstElementChild === inGroup,
             groupVisible: vis(inGroup),
             menuText: inMenu ? inMenu.textContent.trim() : '',
             menuFirst: !!inMenu && menu.firstElementChild === inMenu,
-            menuPresent: !!inMenu
+            menuPresent: !!inMenu,
+            // #2548-fix: 이름 알약과 첫 도구 사이 간격(px) — 겹치면 음수다.
+            gap: choice && firstTool ? Math.round((firstTool.getBoundingClientRect().left - choice.getBoundingClientRect().right) * 10) / 10 : null
           };
         });
         await ctx.close();
@@ -159,5 +163,70 @@ test('#2548-3 공유 단추: 트리·책·보드·지도 도구 줄에 같은 �
     assert.ok(r.groupText === '공유' || r.menuText === '공유', `${key}: 같은 이름 '공유'가 도구 줄에 있다 ${JSON.stringify(r)}`);
     if (r.menuPresent) assert.ok(r.menuFirst, `${key}: ⋯ 메뉴 안이면 맨 위다 ${JSON.stringify(r)}`);
     else assert.ok(r.groupFirst && r.groupVisible, `${key}: 도구 줄 맨 앞이다 ${JSON.stringify(r)}`);
+    // #2548-fix: 390에서는 이름 알약과 첫 도구 사이가 8px 이상 벌어져 겹치지 않는다.
+    if (key.startsWith('390-')) assert.ok(r.gap === null || r.gap >= 8, `${key}: 이름 알약과 첫 도구 간격 ${r.gap}px`);
+  }
+  // #2548-fix: 트리 390에서는 공유가 ⋯ 메뉴 맨 위로 접힌다(책·보드·지도는 위 간격 검사와 기존 접기 규칙이 맡는다).
+  assert.ok(results['390-tree'].menuPresent && results['390-tree'].menuFirst, `390-tree: 공유가 ⋯ 메뉴 맨 위 ${JSON.stringify(results['390-tree'])}`);
+});
+
+test('#2548-fix 경로 다시 걷기 마지막 카드: 밤·정원 모두 제목 대비 4.5:1 이상, 뒤 제목 가림, 진행 막대 장미색', { skip: skipBrowser, timeout: 180000 }, async () => {
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let t = createTree({ subject: '시험 트리', title: '첫 순간', date: '2026-11-24', emotion: '설렘', note: '기록', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  t = addMoment(t, { subject: '시험 트리', title: '둘째 순간', date: '2026-11-25', emotion: '위로', note: '기록', url: '' }, t.moments[0].id);
+  const workspace = { revision: 1, state: { version: 1, trees: [t], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      await ctx.addInitScript((th) => { localStorage.setItem('lt41.theme', th); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
+      await ctx.route('**/*', (route) => {
+        const u = new URL(route.request().url());
+        if (u.origin !== base) return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEVEI4AAAAb29rAAALQgeneric', 'base64') }).catch(() => route.abort());
+        if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: workspace });
+        if (u.pathname === '/api/account') return route.fulfill({ status: 200, json: { ok: true, email: 'audit@example.invalid', subject: workspace.subject } });
+        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, json: { ok: true, items: [] } });
+        return route.continue();
+      });
+      const page = await ctx.newPage();
+      await page.goto(base + '/v41/?account=1#my/board', { waitUntil: 'load', timeout: 30000 });
+      await page.waitForFunction(() => {
+        const f = [...document.querySelectorAll('#view,#view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);
+        try { return !!f?.contentDocument?.querySelector('.finalCard h2'); } catch { return false; }
+      }, null, { timeout: 30000 });
+      const frame = page.frames().find((f) => f.url().includes('track58-pinboard'));
+      assert.ok(frame, `${theme} 보드 프레임이 있다`);
+      const m = await frame.evaluate(() => {
+        document.querySelector('#cinemaOverlay')?.classList.add('active');
+        document.querySelector('#cinemaTitle')?.classList.add('show');
+        document.querySelector('#cinemaCaption')?.classList.add('show');
+        document.querySelector('#finalCTA')?.classList.add('show');
+        document.querySelector('#cinemaControls')?.classList.add('show');
+        const h2 = document.querySelector('.finalCard h2');
+        const card = document.querySelector('.finalCard');
+        const titleEl = document.querySelector('#cinemaTitle');
+        const prog = document.querySelector('#cinProgress');
+        const parse = (s) => s.match(/[\d.]+/g).map(Number);
+        const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const fg = parse(getComputedStyle(h2).color);
+        const bg = parse(getComputedStyle(card).backgroundColor);
+        const comp = (base) => bg.slice(0, 3).map((c, i) => c * bg[3] + base[i] * (1 - bg[3]));
+        const ratio = (base) => { const l1 = lum(fg), l2 = lum(comp(base)); return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100; };
+        return {
+          contrast: Math.min(ratio([255, 255, 255]), ratio([0, 0, 0])),
+          titleHidden: getComputedStyle(titleEl).visibility === 'hidden' || getComputedStyle(titleEl).opacity === '0',
+          accent: prog ? getComputedStyle(prog).accentColor : ''
+        };
+      });
+      assert.ok(m.contrast >= 4.5, `${theme}: 마지막 카드 제목 대비 ${m.contrast}:1`);
+      assert.ok(m.titleHidden, `${theme}: 카드가 열리면 뒤 제목이 가려진다`);
+      assert.equal(m.accent, 'rgb(255, 95, 143)', `${theme}: 진행 막대가 러브트리 장미색이다`);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    await new Promise((r) => server.close(r));
   }
 });

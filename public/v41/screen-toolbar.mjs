@@ -299,7 +299,26 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     if (fixedMenuItems.length) more.hidden = false;
     // #2342: 더보기(more) 단추가 보이면 그 폭만큼 줄이 좁아진다. 고정 항목 때문에 여는 경우에도
     // 첫 판정부터 더보기 폭을 더해, 필수 전환(book-view-toggle)이 메뉴로 접히는 일을 막는다.
-    if (screen === 'tree' || fits()) return;
+    if (screen === 'tree') {
+      // #2548-fix: 트리는 다른 도구를 접지 않고, 좁은 화면에서 이름 알약과 도구 사이가 8px보다 좁으면 공유만 ⋯ 맨 위로 접는다.
+      // 넓은 화면(가로 844×390 포함)은 여섯 단추를 그대로 둔다.
+      if (shareBtnEl && shareBtnEl.parentElement === group && group.firstElementChild !== shareBtnEl) group.prepend(shareBtnEl);
+      if (!matchMedia('(max-width:600px)').matches) return;
+      const choice = bar.querySelector('.lt-toolbar-tree-choice');
+      if (!shareBtnEl || shareBtnEl.parentElement !== group || !choice) return;
+      if (shareBtnEl.getBoundingClientRect().left - choice.getBoundingClientRect().right >= 8) return;
+      menu.prepend(shareBtnEl);
+      stashed.push(shareBtnEl);
+      more.hidden = false;
+      // #2548-fix: 이름이 길어 공유를 접어도 아직 겹치면 '뿌리로'도 접는다(공유가 메뉴 맨 위를 지킨다).
+      const firstTool = [...group.children].find((el) => !el.hidden && el.getClientRects().length > 0);
+      if (firstTool && firstTool.getBoundingClientRect().left - choice.getBoundingClientRect().right < 8) {
+        const goRoot = bar.querySelector('#goRoot');
+        if (goRoot && goRoot.parentElement === group) { menu.append(goRoot); stashed.push(goRoot); }
+      }
+      return;
+    }
+    if (fits()) return;
     more.hidden = false;
     if (fits()) return;
     const items = [...group.children];

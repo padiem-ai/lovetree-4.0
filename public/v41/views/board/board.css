@@ -262,3 +262,9 @@ html[data-v41-screen=board]:not([data-lt-board-view]) .boardWorld{visibility:hid
 
 /* #1529: 열린 판의 좌표는 첫 프레임부터 최종 자리. 움직임 줄이기도 존중한다. */
 @media(prefers-reduced-motion:reduce){.detail{transition:none}#cardLayer.lt-area-move .card,#world.lt-view-shift,#boardControls{transition:none}}
+/* #2548-fix: 마지막 카드는 밤·정원 모두 짙은 판이라 글자는 밝게 두고 대비를 맞춘다. 카드가 열리면 뒤의 제목·자막은 가리며, 진행 막대는 러브트리 장미색을 쓴다. */
+.finalCard{color:#f5f1e9}
+.finalCard h2{color:#f5f1e9}
+.finalCard .label{color:#ffe6a6}
+.cinemaOverlay:has(> .finalCTA.show) .cinemaTitle,.cinemaOverlay:has(> .finalCTA.show) .cinemaCaption{opacity:0;visibility:hidden}
+.cinProgress{accent-color:#ff5f8f}
