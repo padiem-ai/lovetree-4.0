@@ -1015,11 +1015,13 @@ test('#2237 단계 3 fix3 — 고정 알림 겹침 0·휴대폰 단추 두 줄·
           if (r.top >= sc.top - 1 && r.bottom <= sc.bottom + 1) full++;
         }
         const cur = document.querySelector('#treePlayList .ts-play-item[aria-current="step"]').getBoundingClientRect();
-        return { full, deltaY: Math.abs((cur.top + cur.height / 2) - (sc.top + sc.height / 2)) };
+        return { full, deltaY: Math.abs((cur.top + cur.height / 2) - (sc.top + sc.height / 2)), curVisible: cur.top >= sc.top - 1 && cur.bottom <= sc.bottom + 1 };
       });
       if (width <= 600) assert.ok(rows.full >= 3, label + '재생 목록이 3줄 이상 보인다: ' + JSON.stringify(rows));
       else assert.ok(rows.full >= 2, label + '재생 목록이 2줄 이상 보인다: ' + JSON.stringify(rows));
-      assert.ok(rows.deltaY <= 48, label + '지금 칸이 목록 가운데 근처: ' + JSON.stringify(rows));
+      assert.equal(rows.curVisible, true, label + '지금 칸이 목록 안에 보인다: ' + JSON.stringify(rows));
+      // 대표 결정 12-12로 아랫단추 줄이 짧아져(끝까지 보기 줄 제거) 넓은 화면 목록이 길어졌다. 둘째 칸은 스크롤 여유가 없어 가운데에 닿을 수 없어 허용폭을 넓힌다.
+      assert.ok(rows.deltaY <= (width <= 600 ? 48 : 72), label + '지금 칸이 목록 가운데 근처: ' + JSON.stringify(rows));
     } finally {
       await context.close();
     }
