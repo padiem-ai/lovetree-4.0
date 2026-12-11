@@ -69,6 +69,12 @@
 @media (max-width:650px) and (max-height:840px) and (orientation:portrait) {
   body.home-screen.home-existing[data-member="in"] #stage{--lt-home-count-inset:54px}
 }
+@media (max-width:520px) and (max-height:700px) and (orientation:portrait) {
+  /* #1951: 키가 작은 화면에서 머리줄 자리가 없어 아래로 내린 '보기'는 숫자 줄 아래 여유(32px)보다 높다. 아래로 내린 경우에만 알약을 그 여유에 맞게 줄인다(누름 영역은 ::after로 44px 유지). */
+  body.home-screen[data-member="in"] .updates-card[data-lt-news-below]:not([hidden]){bottom:max(1px,env(safe-area-inset-bottom))}
+  body.home-screen[data-member="in"] .updates-card[data-lt-news-below]:not([hidden]) .updates-card-actions button{min-height:25px;padding:0 10px}
+  body.home-screen[data-member="in"] .updates-card[data-lt-news-below]:not([hidden]) .updates-card-actions button::after{inset:-10px 0}
+}
 @media (max-width:780px) and (min-height:841px) {
   body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
 }
