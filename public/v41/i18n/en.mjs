@@ -572,6 +572,8 @@ export default {
 'translation.pickLanguage': 'Choose translation language',
 'translation.customLanguage': 'Write another language',
   'translation.customOther': 'Type another language…',
+'translation.askAi': '✦ Ask AI…',
+'translation.askTitle': 'Translation',
 'translation.customPlaceholder': 'e.g. Spanish',
 'translation.apply': 'Apply',
 'translation.unknownLanguage': 'Please write a language name.',

@@ -388,6 +388,35 @@ test('#2501 입구: 트리 메뉴는 제안 단추에 초점을 두고, 좁은 �
   });
 });
 
+test('#2530 번역 AI 부탁: 판 열기 내용은 글을 담고, 손님은 로그인 안내를 따른다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', answers: { ask: askReply('번역 초안이에요.') } });
+    try {
+      const { page } = run;
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'translate', id: 'cmt1', title: '번역', text: 'Hello there my friend' } } })));
+      await page.locator('#assist-panel:not([hidden])').waitFor();
+      const ctxText = await page.locator('#assist-panel .lt-assist-context').evaluate((el) => el.textContent);
+      assert.match(ctxText, /함께 보낼 내용: 번역/, '맥락 줄에 번역이 보인다');
+      assert.match(ctxText, /Hello there my friend/, '맥락에 원문이 보인다');
+    } finally { await run.context.close(); }
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(base + '/v41/', { waitUntil: 'load' });
+      await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready');
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'translate', id: 'cmt1', title: '번역', text: 'Hello there my friend' } } })));
+      await page.locator('.lt-login-action').waitFor();
+      assert.equal(await page.locator('#assist-panel').count(), 0, '손님에게는 판이 열리지 않고 로그인 안내가 뜬다');
+    } finally { await context.close(); }
+  });
+});
+
 test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 재시도·카드 저장·시작 내용', { skip: SKIP, timeout: 90000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     let reply;
