@@ -72,7 +72,7 @@ export function createTreePaths(ctx) {
     $('treePlayWatchLabel').textContent = t('tree.play.watchEnd');
     $('treePlayWatchHint').textContent = t('tree.play.watchEndHint');
     $('treePlayRetry').textContent = t('tree.play.retry');
-    $('treePlayListLabel').textContent = t('tree.play.list');
+    $('treePlayList').setAttribute('aria-label', t('tree.play.list'));
     paintToggle(play?.player?.playing ? 'playing' : 'paused');
     renderPinButton();
   }
@@ -224,10 +224,25 @@ export function createTreePaths(ctx) {
   }
 
   /* ── 길 재생: 오른쪽(휴대폰은 아래) 칸에 유튜브 공식 재생기로 뿌리부터 순서대로 ── */
+  // 재생기를 불러오기 전에는 빈 상자 대신 지금 순간의 썸네일과 불러오는 중 표시를 깐다.
+  // 재생기가 만들어지면 createPathPlayer가 이 그림 뒤에 재생기를 붙이고, 준비되면 불러오는 중 표시만 걷는다.
+  function paintBackdrop(item) {
+    const host = $('treePlayer');
+    if (!item || host.querySelector('iframe, .ts-play-live')) return;
+    host.replaceChildren();
+    if (item.videoId) {
+      const image = el('img', 'ts-play-backdrop');
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.decoding = 'async';
+      image.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(item.videoId) + '/hqdefault.jpg';
+      image.addEventListener('error', () => image.remove(), { once: true });
+      host.append(image);
+    }
+    host.append(el('span', 'ts-play-loading', t('tree.play.loading')));
+  }
   function paintNow(index) {
     const total = play.items.length, item = play.items[index];
     const moment = findMoment(item.id);
-    $('treePlayNow').textContent = t('tree.play.now', { index: index + 1, total, title: item.title }) + (moment && dateText(moment) ? ' · ' + dateText(moment) : '');
+    $('treePlayNow').textContent = t('tree.play.now', { index: index + 1, total }) + (moment && dateText(moment) ? ' · ' + dateText(moment) : '');
     [...$('treePlayList').children].forEach((li, i) => {
       const button = li.firstElementChild;
       if (i === index) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current');
@@ -288,6 +303,7 @@ export function createTreePaths(ctx) {
           flow = from && from !== item.id ? { from, to: item.id } : null;
           state.playingId = item.id;
           if (skipShown) skipShown = false; else paintNotice(null);
+          paintBackdrop(item);
           paintNow(index);
           paintToggle('paused');
           ctx.followCard(item.id);
@@ -302,6 +318,7 @@ export function createTreePaths(ctx) {
           if (name === 'done') $('treePlayNow').textContent = t('tree.play.done');
         },
         onFail: () => {
+          $('treePlayer').querySelectorAll('.ts-play-loading,.ts-play-backdrop').forEach((node) => node.remove());
           const note = $('treePlayNotice');
           note.textContent = t('tree.play.apiFailed');
           note.hidden = false;

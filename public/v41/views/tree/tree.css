@@ -99,9 +99,10 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 .ts-focused-title[hidden],.ts-note[hidden]{display:none}
 
 /* 뿌리(첫 순간) */
-.ts-card.is-root{border-color:var(--lt-gold-deep);box-shadow:0 0 0 1px var(--lt-gold-line),0 0 34px var(--lt-gold-glow),var(--ts-card-shadow)}
-.ts-first{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);border:1px solid var(--lt-gold-line);
-  color:var(--lt-gold);font-size:12px;line-height:1.4}
+.ts-card.is-root{border-color:var(--lt-gold-deep);box-shadow:0 0 0 1px var(--lt-gold-line),0 0 34px var(--lt-gold-glow),var(--ts-card-shadow);overflow:visible;contain:size layout style}
+.ts-card.is-root .ts-thumb{border-radius:var(--lt-r-card) var(--lt-r-card) 0 0}
+.ts-first{position:absolute;left:8px;top:-11px;padding:2px 8px;border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);border:1px solid var(--lt-gold-line);
+  color:var(--lt-gold);font-size:12px;line-height:1.4;z-index:2}
 /* 묶음 가지('+24개')와 접기 단추 */
 .ts-chip{display:flex;align-items:center;justify-content:center;border:1px dashed var(--ts-bundle);border-radius:var(--lt-r-pill);
   background:color-mix(in srgb,var(--ts-bundle) 16%,var(--ts-card-bg));color:var(--ts-bundle);font-size:13px;font-weight:700;line-height:1}
@@ -239,7 +240,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-detail .ts-detail-record p{margin:6px 0 0}
 .ts-detail .ts-detail-record .ts-record-meta{margin-top:12px;font-size:13px;color:var(--ts-soft-ink)}
 .ts-detail .ts-detail-record p[hidden]{display:none}
-.ts-record-tags{display:flex;flex-wrap:wrap;gap:6px}
+.ts-record-tags{display:flex;flex-wrap:wrap;gap:6px;scroll-margin-bottom:12px}
 .ts-tag{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);font-size:12px;line-height:1.3}
 .ts-detail-people{display:grid;gap:2px;margin-top:10px}
 .ts-detail-people[hidden]{display:none}
@@ -341,7 +342,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-pathbar-formactions{display:flex;gap:8px}
 .ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
 /* 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다. */
-.ts-path-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;margin:0;max-width:min(92vw,480px);padding:10px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ts-path-toast{position:fixed;left:50%;bottom:calc(var(--ts-footer-h,48px) + 12px);transform:translateX(-50%);z-index:60;margin:0;max-width:min(92vw,480px);padding:10px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .ts-path-toast[hidden]{display:none}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
@@ -363,10 +364,13 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 /* 재생 중에는 제목·닫기를 재생 판 한 곳에만 둔다 — 길 띠는 재생 동안 감춘다. */
 .ts-workspace:has(.ts-layout[data-play=on]) .ts-pathbar{display:none}
 /* 영상 칸은 스크롤 밖에 고정이다 — 순서 목록을 눌러 스크롤해도 영상이 밀려 나가지 않는다. 휴대폰은 재생 칸을 70%로 키운다. */
-.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto}
+.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto;word-break:keep-all}
+.ts-play a{overflow-wrap:anywhere}
 .ts-play-top{min-width:0;padding:0 16px 8px}
 .ts-play .ts-play-reflection{margin:0 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.5 var(--lt-ui)}
-.ts-play-stage{width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.ts-play-stage{position:relative;width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.ts-play-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ts-play-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:6px 14px;border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);white-space:nowrap}
 @media(max-width:699px){
   .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,72%)}
   /* 휴대폰 재생 중: 길 막대는 제목과 ×만 남기고(제목·감상은 재생 칸 위에 이미 있다), 영상은 왼쪽·글은 오른쪽에 둬서 순서 목록이 보이게 한다. */
@@ -376,10 +380,16 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   .ts-play .ts-play-now{margin-top:0}
   .ts-play .ts-play-header{padding:8px 12px 4px}
   .ts-play .ts-detail-scroll{padding-inline:12px}
-  .ts-play .ts-play-hint{display:none}
+}
+@media(max-width:600px){
+  /* 휴대폰: 영상은 판 폭 전체 16:9로 위에, 감상은 제목 아래 한 줄, 설명도 한 줄로 보인다. */
+  .ts-play-top{display:block;padding:0 12px 8px}
+  .ts-play-top>.ts-play-stage{width:100%;margin:0 0 8px}
+  .ts-play .ts-play-reflection{-webkit-line-clamp:1}
+  .ts-play .ts-play-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
 }
 @media(max-height:400px){.ts-play-stage{width:min(100%,160px)}}
-.ts-play-stage>div,.ts-play-stage iframe{display:block;width:100%;height:100%;border:0}
+.ts-play-stage>div,.ts-play-stage iframe{display:block;position:relative;z-index:1;width:100%;height:100%;border:0}
 .ts-play .ts-play-notice{margin:8px 0 0;font-size:13px;line-height:1.45}
 .ts-play .ts-play-notice a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .ts-play .ts-play-original{display:inline-flex;align-items:center;min-height:44px}

@@ -192,7 +192,6 @@ function makeCard(c) {
           cap.prepend(kindIcon(m.kind));
         }
       });
-      if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
       node.append(thumb);
       node.style.setProperty('--thumb', (c.root ? state.sizes.rootCard[2] : state.sizes.card[2]) + 'px');
     }
@@ -205,6 +204,8 @@ function makeCard(c) {
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
     node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    // '첫 순간' 알약은 카드 테두리 바깥 위쪽에 둬서 카드 글을 덮지 않는다.
+    if (c.root) node.append(el('span', 'ts-first', '첫 순간'));
   } else if (c.kind === 'bundle') {
     node = el('button', 'ts-chip', `+${c.count}개`);
     node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);
@@ -997,6 +998,14 @@ function renderDetailText(moment) {
   tags.replaceChildren(...shown.tagTexts.map((text) => el('span', 'ts-tag', text)));
   tags.hidden = !shown.tagTexts.length;
   note.hidden = !note.textContent;
+  // 꼬리표 줄이 판 아래 접힌 곳에서 반쯤 잘려 보이지 않게, 접힌 경우에만 안으로 끌어온다.
+  if (!tags.hidden) {
+    try {
+      const scroller = $('treeDetailScroll');
+      const tr = tags.getBoundingClientRect(), sr = scroller.getBoundingClientRect();
+      if (tr.bottom > sr.bottom || tr.top < sr.top) tags.scrollIntoView?.({ block: 'nearest' });
+    } catch { /* 스크롤을 못 잡는 환경 */ }
+  }
   renderPeople(moment);
   renderPath(moment);
 }

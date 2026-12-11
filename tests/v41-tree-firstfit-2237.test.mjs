@@ -560,6 +560,9 @@ const pathProbe = frame => frame.evaluate(() => {
     reflection: doc.getElementById('treePathReflection').textContent
   };
 });
+// 캡처 전에 머리줄 '저장 안 됨'(저장 대기 표시)이 풀릴 때까지 기다린다 — 저장 실패가 아니라 대기 중 표시라
+// 찍는 순간에 따라 문구가 남는다(#2526-fix2 확인: PUT가 끝나고 synced로 돌아오면 사라진다).
+const waitSynced = page => page.waitForFunction(() => !document.getElementById('write-menu')?.textContent?.includes('저장 안 됨'), null, { timeout: 15000 }).catch(() => {});
 async function pinPath(frame, id, { title = '', reflection = '', emotion = '' } = {}) {
   await frame.locator('#cards [data-id="' + id + '"]').click();
   await frame.locator('#treeDetailPin').click();
@@ -623,7 +626,7 @@ async function scenarioPin(browser, base, [width, height, theme]) {
     await frame.locator('#treePathSubmit').click();
     await frame.locator('#treePathMain:not([hidden])').waitFor();
     await until(() => storedPaths(store).length === 1, '길 저장');
-    if (QA_DIR) await page.screenshot({ path: QA_DIR + '/path-pinned-' + width + '-' + theme + '.png' });
+    if (QA_DIR) { await waitSynced(page); await page.screenshot({ path: QA_DIR + '/path-pinned-' + width + '-' + theme + '.png' }); }
     const saved = storedPaths(store)[0];
     assert.deepEqual(saved.momentIds, CHAIN_M8, label + '순간 id 순서는 뿌리부터 고른 순간까지');
     assert.deepEqual([saved.title, saved.reflection, saved.emotion, saved.public], ['첫 무대에서 지금까지', '다시 봐도 설레요', '벅참', false], label + '제목·감상·감정');
@@ -686,7 +689,7 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
     assert.equal(head.names.length, 6, label);
     [1, 2, 3, 4, 7, 8].forEach((n, i) => assert.match(head.names[i], new RegExp('(무대|메모) ' + n + '( |$)'), label + '순서 ' + (i + 1) + ': ' + head.names[i]));
     assert.equal(head.prevOff, true, label + '첫 순간에 이전 없음');
-    if (QA_DIR) await page.screenshot({ path: QA_DIR + '/path-play-' + width + '-' + theme + '.png' });
+    if (QA_DIR) { await waitSynced(page); await page.screenshot({ path: QA_DIR + '/path-play-' + width + '-' + theme + '.png' }); }
     assert.equal(await playIndex(frame), 0, label);
     assert.equal(await playingCard(frame), 'm1', label + '지금 재생 중인 카드');
     await until(() => cardInStage(frame, 'm1'), label + '화면이 그 카드를 따라간다(m1)');
@@ -725,11 +728,14 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
       }
       const small = [...document.querySelectorAll('#treePlay button, #treePathBar button, #treePathBar a, .ts-play-switch')].filter(visible).map(el => { const r = el.getBoundingClientRect(); return [el.id || el.className, Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => w < 44 || h < 44);
       const blur = [...document.querySelectorAll('#treePlay, #treePlay *, #treePathBar, #treePathBar *, .ts-card.is-playing')].filter(el => { const cs = getComputedStyle(el); return cs.filter !== 'none' || cs.backdropFilter !== 'none'; }).map(el => el.id || el.className);
-      return { top: document.elementFromPoint(fr.left + fr.width / 2, fr.top + fr.height / 2) === f, over, small, blur, onlyChild: f.parentElement.children.length };
+      const backdrop = f.parentElement.querySelector('.ts-play-backdrop');
+      return { top: document.elementFromPoint(fr.left + fr.width / 2, fr.top + fr.height / 2) === f, over, small, blur, kinds: [...f.parentElement.children].map(n => n.tagName), backdropZ: backdrop ? getComputedStyle(backdrop).zIndex : null, iframeZ: getComputedStyle(f).zIndex };
     });
     assert.equal(quality.top, true, label + '재생기가 맨 위에 보인다');
     assert.deepEqual(quality.over, [], label + '재생기 위에 겹친 글·단추 0: ' + JSON.stringify(quality.over));
-    assert.equal(quality.onlyChild, 1, label + '재생기 칸에는 재생기뿐');
+    // 불러오기 전 썸네일(CTO fix2 항목 2)이 재생기 뒤에 깔리는 것은 허용하되, 재생기보다 위에 오는 요소는 없어야 한다.
+    assert.ok(quality.kinds.length === 1 || (quality.kinds.length === 2 && quality.kinds.includes('IMG')), label + '재생기 칸 요소: ' + JSON.stringify(quality.kinds));
+    assert.equal(quality.iframeZ, '1', label + '재생기가 썸네일보다 위에 쌓인다');
     assert.deepEqual(quality.small, [], label + '누름 영역 44px 이상');
     assert.deepEqual(quality.blur, [], label + '흐림 없음');
     for (const c of await frame.evaluate(contrastProbe, ['#treePlayTitle', '#treePlayReflection', '.ts-play-now', '.ts-play-item', '.ts-play-switch span', '.ts-play-hint', '.ts-play-notice', '#treePathTitle', '#treePathMeta', '#treePathReflection', '.ts-path-chip', '#treePlay .ts-detail-control', '#treePathBar .ts-path-control'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, label + '대비·글자 ' + JSON.stringify(c));
