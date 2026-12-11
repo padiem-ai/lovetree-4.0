@@ -1,0 +1,100 @@
+// #2567 화면 입구 부품(assist-entry.mjs): 설정 위쪽 단추가 지금 칸 문맥을 담아 도우미 판을 열고, 손님은 로그인 안내를 받는다.
+// LT_2567_REQUIRE=1 일 때 실행한다(CI 화면 잡 — 건너뜀=실패). 도우미 창구는 helpers/assist-panel.mjs 가짜 답으로 대신한다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from './helpers/screen-audit.mjs';
+import { openAssist } from './helpers/assist-panel.mjs';
+import { openHeaderSettings } from './helpers/shell-states.mjs';
+
+const REQUIRE = process.env.LT_2567_REQUIRE === '1';
+const SKIP = REQUIRE ? false : 'LT_2567_REQUIRE=1 일 때 실행';
+const COMBOS = [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden']];
+
+async function withBrowser(t, run) {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  return run(browser, base);
+}
+
+async function openSettings(page) {
+  await openHeaderSettings(page, { menuTimeout: 8000 });
+  await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 8000 });
+  await page.locator('#account-settings .lt-assist-entry').waitFor({ state: 'visible', timeout: 8000 });
+}
+
+// 접힌 <details> 안 문맥 글은 보이게 읽어야 나온다 — textContent로 그대로 읽는다.
+const contextText = (page) => page.evaluate(() => document.querySelector('#assist-panel .lt-assist-context')?.textContent || '');
+
+test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(사용법)을 담아 판을 연다', { skip: SKIP, timeout: 300000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height, theme] of COMBOS) {
+      const l = width + ' ' + theme;
+      const run = await openAssist(browser, base, { width, height, theme, touch: width < 600 });
+      try {
+        const { page, record } = run;
+        const problems = [];
+        page.on('pageerror', (error) => problems.push(error.message));
+        await openSettings(page);
+        const entry = page.locator('#account-settings .lt-assist-entry');
+        const text = await entry.innerText();
+        assert.ok(text.includes('✦') && text.includes('AI에게 부탁하기'), l + ' 단추 글자: ' + JSON.stringify(text));
+        const box = await entry.boundingBox();
+        assert.ok(box && box.height >= 44, l + ' 누름 영역 높이 44px 이상: ' + JSON.stringify(box));
+        await entry.click();
+        await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+        await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 8000 });
+        const summary = await page.locator('#assist-panel .lt-assist-context summary').innerText();
+        assert.ok(summary.includes('사용법'), l + ' 함께 보낼 내용 제목 사용법: ' + summary);
+        assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 화면'), l + ' 기본 탭 문맥');
+        assert.deepEqual(record.assistCalls, [], l + ' 누르기 전에는 창구에 요청이 가지 않는다');
+        await page.locator('#assist-panel .lt-assist-close').click();
+        await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+        await openSettings(page);
+        await page.locator('#settings-tab-profile').click();
+        await page.locator('#account-settings .lt-assist-entry').click();
+        await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+        assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 프로필'), l + ' 탭을 바꾸면 문맥도 바뀐다');
+        assert.deepEqual(problems, [], l + ' 화면 오류 없음');
+      } finally { await run.context.close(); }
+    }
+  });
+});
+
+test('#2567 손님: 부품 단추를 눌러도 판은 열리지 않고 로그인 안내만 뜬다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    let calls = 0;
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname.startsWith('/api/ai-assist')) calls++;
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(base + '/v41/', { waitUntil: 'load' });
+      await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready');
+      const made = await page.evaluate(async () => {
+        const host = document.createElement('div');
+        host.id = 'lt2567-guest-host';
+        document.body.append(host);
+        const { attachAssistEntry } = await import('/v41/assist-entry.mjs');
+        const button = attachAssistEntry(host, {
+          screen: 'settings',
+          makeContent: () => ({ type: 'help', id: 'settings', title: '사용법', text: '지금 보고 있는 설정 칸: 화면' }),
+        });
+        return { text: button.textContent, height: button.getBoundingClientRect().height };
+      });
+      assert.ok(made.text.includes('✦') && made.text.includes('AI에게 부탁하기'), '부품 단추 글자: ' + JSON.stringify(made.text));
+      assert.ok(made.height >= 44, '부품 단추 높이 44px 이상: ' + made.height);
+      await page.locator('#lt2567-guest-host .lt-assist-entry').click();
+      await page.locator('.lt-login-action').waitFor({ timeout: 8000 });
+      assert.equal(await page.locator('#assist-panel').count(), 0, '손님에게는 판이 열리지 않는다');
+      assert.equal(calls, 0, '도우미 창구 요청이 가지 않는다');
+    } finally { await context.close(); }
+  });
+});

@@ -52,6 +52,12 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
 .tree-assist-links button{min-height:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--lt-pearl);font-size:13px}
 .tree-assist-links button:hover,.tree-assist-links button:focus-visible{background:rgba(255,255,255,.05)}
 
+/* #2567 화면 입구 단추: 어느 화면이든 같은 모양(✦ + 부탁하기) — 누름 영역 44px 이상, 테마 변수를 쓴다. */
+.lt-assist-entry{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 14px/1.25 var(--lt-ui);cursor:pointer}
+.lt-assist-entry:hover,.lt-assist-entry:focus-visible{border-color:var(--lt-gold);color:var(--lt-pearl)}
+.lt-assist-entry:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+.lt-assist-entry-row{padding-bottom:12px}
+
 /* 판: PC는 #stage 오른쪽 약 400px — 화면(iframe)이 그만큼 줄어 함께 보이고 판이 본문을 덮지 않는다. */
 .lt-assist{--lt-assist-w:400px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:var(--lt-stage-2);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui);word-break:keep-all;overflow-wrap:anywhere}
 .lt-assist[hidden]{display:none}

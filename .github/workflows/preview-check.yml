@@ -1007,6 +1007,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-assist-phone-half.test.mjs
           echo "AI 도우미 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2567: 화면 입구 부품 — 설정 위쪽 단추가 판을 사용법 문맥으로 열고, 손님은 로그인 안내를 받는다. 건너뜀=실패.
+      - name: AI 부탁하기 입구 화면 시험(건너뜀=실패 — #2567)
+        env:
+          LT_2567_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-assist-entry-2567.test.mjs
+          echo "AI 부탁하기 입구 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
