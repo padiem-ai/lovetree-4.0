@@ -23,14 +23,20 @@ function tiktokEmbedUrl(videoId){
 function tiktokMessage(type,value){
  return {'x-tiktok-player':true,type,value};
 }
-function rangeEmbedUrl(videoId, start, end) {
+function rangeEmbedUrl(videoId, start, end, lang = '') {
   const id = String(videoId ?? '').trim();
   const s = Number(start);
   if (!id || !Number.isSafeInteger(s) || s < 0) return '';
   const params = [`start=${s}`];
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('autoplay=1', 'rel=0');
+  // #2548: 크게 보기 재생기 글자는 화면 언어를 따른다(hl).
+  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
+}
+// #2548: 화면 언어(ko/en)만 재생기에 넘긴다 — 사전이 없으면 빈 값(옛 주소 그대로).
+function embedLang() {
+  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en') ? l : ''; } catch { return ''; }
 }
 
 // #1871: 화면은 같은 주소 글자를 한 번만 풀어 돌려 쓴다. 규칙 본문은 정본 그대로다.
@@ -342,7 +348,7 @@ async function playInPlace(root){
   if(m.kind==='tiktok'){embed=tiktokEmbedUrl(tiktokId);}
   else{
    const {embedUrl}=await import('/v41/book-usability.mjs');
-   embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end):embedUrl(m.videoId,fromStart?0:start);
+   embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end,embedLang()):embedUrl(m.videoId,fromStart?0:start,embedLang());
    if(embed&&inlineOnly&&rangeUsed&&Number.isSafeInteger(end))embed+='&end='+end;
   }
  }catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
@@ -560,7 +566,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
   lightboxPlayerCleanup=()=>{unbind();previousCleanup?.();};
  }else if(m.kind==='youtube'){
   let embed=null;
-  try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds)}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
+  try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds,embedLang())}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
   if(!alive())return;
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
   const frame=document.createElement('iframe');

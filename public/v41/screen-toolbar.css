@@ -30,6 +30,9 @@ header[hidden]{display:none}
   background:var(--lt-glass-strong);color:var(--lt-pearl);font-family:var(--lt-ui);font-size:13px;white-space:nowrap;
 }
 .lt-toolbar-tools button[aria-pressed=true]{border-color:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+/* #2548: 공유 단추는 어느 화면 도구 줄에서도 같은 모양·맨 앞 자리다. 메뉴에 접히면 맨 위 항목으로 보인다. */
+.lt-toolbar-tools .lt-share-direct{flex:none;font-weight:600}
+.lt-toolbar-menu .lt-share-direct{flex:none;text-align:left}
 .lt-toolbar-tools .view-toggle,.lt-toolbar-tools .boardModeSwitch,.lt-toolbar-tools .bgDrop{display:inline-flex;align-items:center;flex:none}
 .lt-toolbar-tools .view-toggle{border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);overflow:hidden}
 .lt-toolbar-tools .boardModeSwitch{border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);overflow:hidden;height:38px}

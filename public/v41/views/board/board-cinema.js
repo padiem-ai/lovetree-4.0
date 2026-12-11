@@ -6,6 +6,13 @@
     document.body.classList.toggle('lt-cinema-fade', on);
   }
 
+  function paintFinalBloomLabel() {
+    // #2548: 마지막 카드의 작은 라벨도 화면 언어를 따른다(사전이 없으면 HTML 기본 글자 유지).
+    const el = document.getElementById('finalBloomLabel');
+    const text = window.LT41_I18N?.t('board.beatWholeBoardBloom');
+    if (el && text) el.textContent = text;
+  }
+
   async function startInitial(fromIndex = 0) {
     if (cinema) return;
     cinema = true;
@@ -28,6 +35,7 @@
     await sleep(900);
     document.body.classList.add('boardBloom');
     await sleep(450);
+    paintFinalBloomLabel();
     $('#finalCTA').classList.add('show');
   }
 
@@ -116,6 +124,7 @@
     } else if (beat.type === 'final') {
       fitAll(true);
       document.body.classList.add('boardBloom');
+      paintFinalBloomLabel();
       $('#finalCTA').classList.add('show');
       cinemaV11.focused = beat.id;
     }

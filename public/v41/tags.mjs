@@ -740,6 +740,9 @@ export function suggestForMoments(moments) {
     if (!m || typeof m.id !== 'string' || !m.id) continue;
     const owned = (Array.isArray(m.keywords) ? m.keywords : []).map(parseTag).filter(Boolean);
     const ownedValues = new Set(owned.map((p) => tagKey(p.value)));
+    // #2548: 이 순간에서 지운 제안(dismissedTagSuggestions)은 지도 선반 제안에서도 다시 내지 않는다.
+    const dismissedKeys = new Set((Array.isArray(m.dismissedTagSuggestions) ? m.dismissedTagSuggestions : [])
+      .map((raw) => { const p = parseTag(raw); return p ? `${p.kindId || 'plain'}|${tagKey(p.value)}` : ''; }).filter(Boolean));
     const ownedKinds = new Set(owned.map((p) => p.kindId).filter(Boolean));
     const budget = TAG_MAX_COUNT - owned.length;
     if (budget <= 0) continue;
@@ -753,6 +756,7 @@ export function suggestForMoments(moments) {
       if (ownedKinds.has(p.kindId)) continue; // 이미 정해진 종류는 다시 권하지 않는다
       const valueKey = tagKey(p.value);
       if (ownedValues.has(valueKey) || suggestedValues.has(valueKey)) continue; // 이미 있는 값·이미 권한 값
+      if (dismissedKeys.has(`${p.kindId || 'plain'}|${valueKey}`)) continue; // #2548: 이 순간에서 지운 제안
       if (perKind.has(p.kindId)) continue; // 종류별 하나
       perKind.add(p.kindId);
       suggestedValues.add(valueKey);

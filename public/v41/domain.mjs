@@ -131,13 +131,15 @@ export function formatRange(start, end) {
 }
 
 /** 끝은 시작보다 클 때만 붙인다. */
-export function youtubeRangeEmbedUrl(videoId, start, end) {
+export function youtubeRangeEmbedUrl(videoId, start, end, lang = '') {
   const id = String(videoId ?? '').trim();
   const s = Number(start);
   if (!id || !Number.isSafeInteger(s) || s < 0) return '';
   const params = [`start=${s}`];
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('rel=0');
+  // #2548: 재생기 글자(보기·공유 등)는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
+  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 
@@ -563,6 +565,11 @@ export function boardLayoutOf(m) {
   if (Array.isArray(m.keywords)) {
     const keywords = [...new Set(m.keywords.filter(k => typeof k === 'string' && k.length > 0 && k.length <= 24 && !/[\u0000-\u001f]/.test(k)))].slice(0, 20);
     if (keywords.length) out.keywords = keywords;
+  }
+  // #2548: 이 순간에서 지운 제안 꼬리표 — 작업 공간 문서 안에만 기억한다(새 표 없음). 형식은 keywords와 같은 규칙.
+  if (Array.isArray(m.dismissedTagSuggestions)) {
+    const dismissed = [...new Set(m.dismissedTagSuggestions.filter(k => typeof k === 'string' && k.length > 0 && k.length <= 24 && !/[\u0000-\u001f]/.test(k)))].slice(0, 100);
+    if (dismissed.length) out.dismissedTagSuggestions = dismissed;
   }
   return out;
 }

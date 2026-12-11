@@ -617,7 +617,7 @@ test('#905: 태그 자동 저장(칩 붙이기)은 성공 알림이 없다 — �
 
 test('결함 ③: 같은 값 저장·읽기 전용·못 찾은 순간은 아무것도 알리지 않는다', () => {
   const same = tagSaveOf([['노래:Supernova'], []]);
-  assert.deepEqual(same.save({ treeId: same.tree.id, momentId: same.tree.moments[0].id, keywords: ['노래:Supernova'], quiet: true }), { ok: true, keywords: ['노래:Supernova'], changed: false });
+  assert.deepEqual(same.save({ treeId: same.tree.id, momentId: same.tree.moments[0].id, keywords: ['노래:Supernova'], quiet: true }), { ok: true, keywords: ['노래:Supernova'], dismissedTagSuggestions: [], changed: false });
   assert.equal(same.posted.length, 0, '바뀐 것이 없으면 알리지 않는다');
   const ro = tagSaveOf([['노래:Supernova'], []], { owned: false });
   assert.equal(ro.save({ treeId: ro.tree.id, momentId: ro.tree.moments[0].id, keywords: [] }).ok, false);
@@ -887,7 +887,7 @@ test('#735: 보드에서 카드 A를 열고 카드 B로 바꾼 뒤 태그를 붙
     h.openMoment('mB');
     h.clickChip('노래:Supernova');
     assert.deepEqual(h.sent.map((s) => s.msg), [
-      { type: 'lt41-tags', treeId: 't1', momentId: 'mB', keywords: ['노래:Supernova'] }
+      { type: 'lt41-tags', treeId: 't1', momentId: 'mB', keywords: ['노래:Supernova'], dismissedTagSuggestions: [] }
     ], '저장 요청은 카드 B(mB)로 한 번만 간다');
     assert.deepEqual(h.LT41.tree.moments[0].keywords, [], '첫 순간(m1)의 태그는 그대로다');
     assert.deepEqual(h.LT41.tree.moments[1].keywords, [], '카드 A(mA)의 태그는 그대로다');
@@ -921,7 +921,7 @@ test('#735: 책·지도 화면도 같은 모양이다 — 바꾼 순간에만 �
       h.openMoment('mA');
       h.clickChip('무대:뮤직뱅크');
       assert.deepEqual(h.sent.map((s) => s.msg), [
-        { type: 'lt41-tags', treeId: 't1', momentId: 'mA', keywords: ['무대:뮤직뱅크'] }
+        { type: 'lt41-tags', treeId: 't1', momentId: 'mA', keywords: ['무대:뮤직뱅크'], dismissedTagSuggestions: [] }
       ], screen + ': 저장 요청은 연 순간(mA)으로 간다');
       assert.deepEqual(h.LT41.tree.moments[0].keywords, [], screen + ': 첫 순간은 그대로다');
     } finally { h.restore(); }
