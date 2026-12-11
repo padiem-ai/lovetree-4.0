@@ -73,7 +73,7 @@ test('#2501 도우미 판: 머리줄 ✦ 단추로 열고 닫기·초점·PC는 
     } else {
       assert.equal(await page.evaluate(() => document.body.dataset.ltAssist), 'half', l + ' 휴대폰은 반 화면으로 올라온다');
       assert.ok(Math.abs(panel.height - stage.height / 2) <= 2 && Math.abs(panel.y + panel.height - (stage.y + stage.height)) <= 1, l + ' 아래 절반 ' + JSON.stringify([panel, stage]));
-      assert.ok(Math.abs(view.height - stage.height / 2) <= 2, l + ' 위 화면은 절반으로 줄어 계속 보인다');
+      assert.ok(Math.abs(view.height - stage.height) <= 2, l + ' 위 화면은 실제 높이를 유지한다'); // #2501
       const size = page.locator('.lt-assist-size');
       assert.equal(await size.getAttribute('aria-pressed'), 'false');
       await size.click();

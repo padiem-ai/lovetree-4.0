@@ -35,6 +35,14 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
  html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header:has(#assist-toggle:not([hidden])) #theme-toggle{margin-left:0}
  html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header:has(#assist-toggle:not([hidden])) .account-slot{margin-left:0}
 }
+/* 좁은 휴대폰에서도 ☰·로고·✦·☀·계정 칸이 화면 안에 든다. 360px 이하는 버전을 접고 간격을 줄여 320px에서도 들어간다. */
+@media(max-width:360px){
+ html:not([data-lt-visit-head]) .app-header{gap:4px 6px;padding-inline:8px}
+ html:not([data-lt-visit-head]) .app-header .brand small{display:none}
+ html:not([data-lt-visit-head]) .app-header .header-actions{gap:8px}
+ html:not([data-lt-visit-head]) .app-header .header-actions>.account-slot{width:44px;flex-basis:44px}
+ html:not([data-lt-visit-head]) .app-header .account-slot>#account-entry{width:44px;min-width:44px;padding:0 4px}
+}
 .lt-assist-toggle:disabled{cursor:default;color:var(--lt-muted)}
 .lt-assist-toggle{gap:6px;min-width:44px}
 .lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);color:var(--lt-gold)}
@@ -83,7 +91,11 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 @media(max-width:780px){
   #stage>.lt-assist-panel{top:auto;left:0;width:auto;height:50%;border-inline-start:0;border-block-start:1px solid var(--lt-line);border-radius:var(--lt-r-panel) var(--lt-r-panel) 0 0}
   #stage>.lt-assist-panel[data-mode=full]{top:0;height:auto;border-radius:0}
-  body[data-lt-assist=half] #stage>iframe{width:100%;height:50%}
+  /* 반 화면일 때는 iframe의 실제 높이를 그대로 두고(787px처럼 시작해 50%(393px) 보이게 잘라서 상반을 보여준다).
+     높이가 줄면 카드 배치가 가로에서 세로로 바뀌어 제목이 반으로 잘린다. 상반만 보이므로 아래쪽은 그대로 잘린다. */
+  body[data-lt-assist=half] #stage>#view{width:100%;height:100%}
+  body[data-lt-assist=half] #stage>#view-next{width:100%;height:100%}
+  body[data-lt-assist=half] #stage>iframe{width:100%;height:100%;overflow:hidden;clip-path:inset(0 0 50% 0)}
   body[data-lt-assist=full] #stage>iframe{width:100%}
 }
 @media(prefers-reduced-motion:no-preference){
