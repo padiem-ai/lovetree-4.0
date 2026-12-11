@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createProxy, upstreamOrigin, DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES } from '../functions/_lib/proxy.js';
+import { createProxy, upstreamOrigin, DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES, ASSIST_JSON_PROXY_TIMEOUT_MS } from '../functions/_lib/proxy.js';
 import { DEFAULT_MAX_BODY_BYTES, WORKSPACE_MAX_BODY_BYTES } from '../server/http.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES } from '../server/response-limits.js';
 import { createHmac } from 'node:crypto';
@@ -1045,4 +1045,48 @@ test('#2441: 사용자 글 번역은 POST만, 켜짐 읽기는 GET만 넘기고 
     assert.ok([404, 405].includes(denied.status), method + ' ' + path + ' → ' + denied.status);
     assert.equal(blocked.calls.length, 0, path + '는 서버까지 넘기지 않는다');
   }
+});
+
+test('#2501: 판 질문은 POST로만 열고, 기본 기한을 넘겨도 SSE 답을 돌려준다', async () => {
+  const path = '/api/ai-assist/ask';
+  const sse = 'event: complete\ndata: {"status":"limited"}\n\n';
+  const upstream = recorder(new Response(sse, { headers: { 'content-type': 'text/event-stream' } }));
+  const proxy = createProxy({ timeoutMs: 10, fetcher: async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(args[1].signal.aborted, false);
+    return upstream(...args);
+  } });
+  for (const method of ['GET', 'PUT']) {
+    const blocked = await onRequest(proxy, 'https://lovetree.example' + path, { method });
+    assert.equal(blocked.status, 405);
+  }
+  assert.equal(upstream.calls.length, 0);
+  const res = await onRequest(proxy, 'https://lovetree.example' + path, { method: 'POST', body: '{"question":"테스트"}' });
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), sse);
+  assert.equal(upstream.calls[0].method, 'POST');
+  assert.match(String(upstream.calls[0].url), /\/api\/ai-assist\/ask$/);
+});
+
+test('#2501: 트리 정리·소개글 제안은 POST만 넘기고 JSON 그대로 돌려주며, 창구 예산 60초를 기다리는 70초 기한을 쓴다', async () => {
+  const ok = '{"status":"ok","proposals":[],"considered":3,"remaining":0}';
+  for (const path of ['/api/ai-assist/tree-tidy', '/api/ai-assist/intro', '/api/ai-assist/import-sort']) {
+    const upstream = recorder(new Response(ok, { headers: { 'content-type': 'application/json' } }));
+    const res = await onRequest(createProxy({ fetcher: upstream }), 'https://lovetree.example' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"tree_id":"t1"}' });
+    assert.deepEqual([res.status, upstream.calls.length, upstream.calls[0].method], [200, 1, 'POST'], path);
+    for (const method of ['GET', 'PUT']) {
+      const blocked = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+      assert.equal((await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + path, { method })).status, 405, method + ' ' + path);
+      assert.equal(blocked.calls.length, 0);
+    }
+  }
+  assert.equal(ASSIST_JSON_PROXY_TIMEOUT_MS, 70_000);
+  assert.ok(ASSIST_JSON_PROXY_TIMEOUT_MS > 66_000 && 66_000 > 62_000, '창구 62초 < 서버 66초 < 프록시 70초');
+  // 기본 35초 기한보다 길게 기다린다: 업스트림이 40초 뒤에 답해도 끊지 않는다(가짜 시간).
+  const slow = async (_url, init) => new Promise((resolve, reject) => {
+    init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted')), { once: true });
+    setTimeout(() => resolve(new Response(ok, { headers: { 'content-type': 'application/json' } })), 60);
+  });
+  const res = await onRequest(createProxy({ fetcher: slow, timeoutMs: 20 }), 'https://lovetree.example/api/ai-assist/intro', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"tree_id":"t1"}' });
+  assert.equal(res.status, 200, '기본 기한(여기서는 20ms)이 아니라 제안용 기한을 쓴다');
 });

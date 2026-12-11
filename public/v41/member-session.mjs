@@ -5,7 +5,7 @@ import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {isVisitMode} from './visit-mode.mjs';
-import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath} from './domain.mjs';
+import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,editTreeBlurbs,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath} from './domain.mjs';
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
 function sessionDraftStorage(){try{return globalThis.sessionStorage||null;}catch{return null;}}
 function sessionCacheStorage(){try{return globalThis.localStorage||null;}catch{return null;}}
@@ -220,7 +220,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       // 한마디(note): 빈 칸이면 보드가 바꾼 것이 아니므로 기존 값을 지킨다(보드 payload도 빈 칸을 싣지 않는다).
       // 부분 목록(바뀐 순간만 실은 payload)에서는 목록에 없는 기존 순간을 그대로 둔다 — 옛 모양(전체 목록)은 그대로 받는다.
       const byId=new Map(boardMoments.map(bm=>[bm.id,bm]));
-      const mergedFor=bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;return merged;};
+      const mergedFor=bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;if(Object.hasOwn(bm,'dismissedTagSuggestions')&&JSON.stringify(bm.dismissedTagSuggestions||[])!==JSON.stringify(old.dismissedTagSuggestions||[]))merged.dismissedTagSuggestions=bm.dismissedTagSuggestions;return merged;};
       const mergedMoments=[...(tree.moments||[]).map(m=>byId.has(m.id)?mergedFor(byId.get(m.id)):m),...boardMoments.filter(bm=>!before.has(bm.id))];
       const next=validateReusing({version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
       document=next;
@@ -251,6 +251,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    else {if(!tree)throw Error('트리를 선택해 주세요.');let next;
     if(action==='add'){next=addMoment(tree,input,momentId);momentId=next.moments.at(-1).id;}
     else if(action==='editTree')next=editTree(tree,input);
+    // #2501: 소개글 세 자리(트리 소개·책 첫 장 글·공유 한 줄)만 바꾼다 — 이름·표지는 건드리지 않는다.
+    else if(action==='editTreeBlurbs')next=editTreeBlurbs(tree,input);
     else if(action==='edit')next=editMoment(tree,momentId,input);
     else if(action==='cacheMediaMetadata'){next=cacheMomentMediaMetadata(tree,momentId,input.url,input.mediaMetadata);if(next===tree)return {treeId,momentId,changed:false};}
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
@@ -271,7 +273,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1001 (a): 호출부가 metaHint를 주면 그 길로(한마디 저장={moment:true}) — 화면을 다시 띄우지 않아 답이 살아있는 문서에 도착한다.
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
-   const modelOnly=metaHint??(action==='editTree'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
+   const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
    onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:{treeId,momentId};
  }
  function hasMoment(treeId,momentId){

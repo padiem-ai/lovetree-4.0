@@ -10,7 +10,8 @@ import {normalizeAccentColor} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
-import {personHash} from '../person-route.mjs';
+import {personHash,isPersonVisitHash} from '../person-route.mjs';
+import {isPublicSelectionRoute} from '../selection-location.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 import {readTry} from '../try-flags.mjs';
@@ -167,8 +168,14 @@ function renderHeaderLayout({publicReading,tree}) {
     {
       const moments=document.createElement('a');
       moments.className='lt-visitor-moments';
-      moments.textContent='순간으로 보기';
-      moments.setAttribute('aria-label','이 트리의 순간으로 보기');
+      moments.dataset.i18nAria='shell.visitMomentsAria';
+      moments.setAttribute('aria-label',t(moments.dataset.i18nAria));
+      for(const key of ['shell.visitMoments','shell.visitMomentsShort']){
+        const text=document.createElement('span');
+        text.dataset.i18n=key;
+        text.textContent=t(key);
+        moments.append(text);
+      }
       const shareId=String(window.LT41?.activeShareId||publicTree.id||'').trim();
       moments.href=shareId?('#explore/moments?scope=tree&share='+encodeURIComponent(shareId)):'#explore/moments';
       label.append(moments);
@@ -298,6 +305,19 @@ function flowNavigation(){
   const ownRecords=owned&&getSource()==='server';
   const hasMoments=ownRecords&&(getModel()?.trees||[]).some(t=>t.moments?.length>0);
   document.body.classList.toggle('home-existing',home&&hasMoments);
+   // #2501: 좁은 머리줄의 ✦는 손님도 누를 수 있다. 판 대신 공통 로그인 안내를 연다.
+  const assistToggle=$('assist-toggle');
+  if(assistToggle){
+   const hash=globalThis.location?.hash||'';
+   const visitAddress=isPublicSelectionRoute(hash)||isPersonVisitHash(hash);
+   const visitHead=publicReading||visitAddress;
+   // 첫 그림의 방문 표시를 실제 화면과 맞춘다. 같은 문서에서 홈으로 돌아올 때는 지운다.
+    entryRoot?.toggleAttribute('data-lt-visit-head',visitHead);
+    const on=ownRecords&&!visitHead;
+    assistToggle.disabled=getSource()==='file';
+    assistToggle.hidden=visitHead;
+   assistToggle.toggleAttribute('data-lt-shown',on);
+  }
   $('write-menu').hidden=!parts.write||publicReading||(home&&!ownRecords);$('share-menu').hidden=!parts.share||getSource()!=='server'||!window.LT41;
   // 261117 대표 결정: 좁은 화면에서는 '+ 순간 추가'를 '+'로 줄여 위 메뉴(테마 단추 포함)가 넘치지 않게 한다 —
   // 이름은 aria-label이 지킨다. 저장 안 됨('저장 안 됨')은 짧아 그대로다.

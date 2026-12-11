@@ -14,6 +14,7 @@ import {fetchScoutAiDraft,SCOUT_UNSUPPORTED_LINK_NOTICE} from '../scout-ai-draft
 import {t,LT_I18N} from '../i18n/index.mjs';
 import {fetchAiAssistStatus,streamAiAssist} from '../ai-assist.mjs';
 import {createScenePicks} from '../scene-picks.mjs';
+import {nextDismissedTagSuggestions} from '../tag-model.mjs';
 
 export function createScoutDraft(deps){
   const $=deps.$;
@@ -511,8 +512,11 @@ export function createScoutDraft(deps){
         if(picked&&fields.mode.value==='related'){
           member.apply('link',{targetId:picked.momentId},{treeId:result.treeId,momentId:result.momentId},{moment:true});
         }
-        if(tags.tags.length){
-          const tagResult=deps.saveTags?.({treeId:result.treeId,momentId:result.momentId,keywords:tags.tags,quiet:true});
+        // #2548: 자동으로 채운 제안 가운데 사용자가 지운 것은 이 순간에서 다시 제안하지 않게 문서에 기억한다.
+        const autoSuggested=[...new Set([...(autoTags||'').split('\n'),...(aiAutoTags||'').split('\n')].map(v=>v.trim()).filter(Boolean))];
+        const deletedSuggestions=nextDismissedTagSuggestions([],autoSuggested,tags.tags);
+        if(tags.tags.length||deletedSuggestions.length){
+          const tagResult=deps.saveTags?.({treeId:result.treeId,momentId:result.momentId,keywords:tags.tags,dismissedTagSuggestions:deletedSuggestions,quiet:true});
           if(tagResult?.ok!==true)throw new Error('순간은 담았지만 태그를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
         }
       }finally{deps.holdPanel?.('scout-panel',false);}

@@ -26,14 +26,20 @@ async function vimeoPlayer(){
  if(!vimeoModule)vimeoModule=await import('/v41/vimeo-player.mjs');
  return vimeoModule;
 }
-function rangeEmbedUrl(videoId, start, end) {
+function rangeEmbedUrl(videoId, start, end, lang = '') {
   const id = String(videoId ?? '').trim();
   const s = Number(start);
   if (!id || !Number.isSafeInteger(s) || s < 0) return '';
   const params = [`start=${s}`];
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('autoplay=1', 'rel=0');
+  // #2548: 크게 보기 재생기 글자는 화면 언어를 따른다(hl).
+  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
+}
+// #2548: 화면 언어(ko/en)만 재생기에 넘긴다 — 사전이 없으면 빈 값(옛 주소 그대로).
+function embedLang() {
+  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en') ? l : ''; } catch { return ''; }
 }
 
 // #1871: 화면은 같은 주소 글자를 한 번만 풀어 돌려 쓴다. 규칙 본문은 정본 그대로다.
@@ -263,7 +269,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const visitorCover=ctx.source==='share'&&opts?.visitorYoutubeCover===true;
  const auto=canLoad&&m.kind==='youtube'&&(ownedServer||visitorCover);
  const vertical=verticalVideo(url,mediaMetadata);
- const caption=[mediaMetadata?.title,mediaMetadata?.channel,mediaMetadata?.source].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
+ const caption=(opts?.bookPage?[mediaMetadata?.channel,mediaMetadata?.source]:[mediaMetadata?.title,mediaMetadata?.channel,mediaMetadata?.source]).filter(value=>typeof value==='string'&&value.trim()).join(' · ');
  const cached=(caption&&!compact)?'<p class="lt-media-title">'+esc(caption)+'</p>':'';
  const fb=globalThis.LTThumbFallback||null;
  const momentRecord={id:momentId,title,url,mediaMetadata,...(momentMeta||{})};
@@ -299,11 +305,12 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
  const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||vimeoPlayable?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok'||m.kind==='vimeo')?'<button type="button" data-lt-expand>크게 보기</button>':'';
-  const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
+ const originLink=compact?'':'<a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>';
+  const toolbar=(play||expand||(opts?.bookPage&&originLink))?'<div class="lt-media-toolbar">'+play+expand+(opts?.bookPage?originLink:'')+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).
  const rangeText=((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')&&momentMeta)?formatRange(momentMeta.startSeconds,momentMeta.endSeconds):'';
  const rangeLine=rangeText?'<div class="lt-media-range"><span class="lt-media-range-mark" aria-hidden="true">기억할 구간</span><strong>'+esc(rangeText)+'</strong></div>':'';
- let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(m.kind==='vimeo'?' data-lt-vimeo="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':'<p class="lt-media-status" role="status">'+status+'</p><a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>')+'</div>';
+ let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(m.kind==='vimeo'?' data-lt-vimeo="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':opts?.bookPage?(status?'<p class="lt-media-status" role="status">'+status+'</p>':''):'<p class="lt-media-status" role="status">'+status+'</p>'+originLink)+'</div>';
  if(m.privateFile)html=html.replace('불러오기를 누르면 원본 사이트에 연결됩니다.','내 계정에 보관한 파일입니다. 불러오기를 눌러 확인하세요.').replace(/<a href=[\s\S]*?<\/a>/,'');
  return html;
 }
@@ -334,7 +341,7 @@ async function playInPlace(root){
   else if(m.kind==='vimeo'){embed=(await vimeoPlayer()).vimeoEmbedUrl(m.videoId,{autoplay:true});}
   else{
    const {embedUrl}=await import('/v41/book-usability.mjs');
-   embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end):embedUrl(m.videoId,fromStart?0:start);
+   embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end,embedLang()):embedUrl(m.videoId,fromStart?0:start,embedLang());
    if(embed&&inlineOnly&&rangeUsed&&Number.isSafeInteger(end))embed+='&end='+end;
   }
  }catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
@@ -402,7 +409,8 @@ async function youtubeMeta(root,m,onUnavailable){
   if(answer.status===404){if(root.isConnected)onUnavailable?.();return;}
   if(!answer.ok)throw Error('unavailable');
   const data=await answer.json(),title=typeof data.title==='string'?data.title.trim():'',channel=typeof data.authorName==='string'?data.authorName.trim():'',thumbnail=safeSavedYoutubeThumb(data.thumbnailUrl);
-  const bits=[title,channel].filter(Boolean);
+  const bookFace=!!root.closest?.('.page-content,.mobile-content,.flip-face');
+  const bits=bookFace?[channel].filter(Boolean):[title,channel].filter(Boolean);
   if(!bits.length||!root.isConnected)return;
   const body=root.querySelector('.lt-media-body');if(!body)return;
   const source=new URL(root.dataset.ltUrl).hostname,caption=document.createElement('p');caption.className='lt-media-title';caption.textContent=[...bits,source].join(' · ');body.append(caption);
@@ -601,7 +609,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
   lightboxPlayerCleanup=()=>{vimeoSession.destroy();previousCleanup?.();};
  }else if(m.kind==='youtube'){
   let embed=null;
-  try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds)}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
+  try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds,embedLang())}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
   if(!alive())return;
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
   const frame=document.createElement('iframe');

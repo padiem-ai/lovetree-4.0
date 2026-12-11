@@ -20,7 +20,9 @@ export function handlerForPath(path) {
   if (p === '/api/vimeo/oembed') return 'vimeo';
   if (p === '/api/scout/draft') return 'scout';
   if (p === '/api/video-auto-tags') return 'videoAutoTags';
-  if (p === '/api/ai-assist' || p === '/api/ai-assist/status') return 'assist';
+  if (p === '/api/ai-assist' || p === '/api/ai-assist/status' || p === '/api/ai-assist/ask') return 'assist';
+  // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구의 JSON 모드. 제안만 하고 저장하지 않는다.
+  if (p === '/api/ai-assist/tree-tidy' || p === '/api/ai-assist/intro' || p === '/api/ai-assist/import-sort') return 'assistJson';
   // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 켜져 있는지 읽기(GET)와 번역 요청(POST).
   if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
  return 'storage';

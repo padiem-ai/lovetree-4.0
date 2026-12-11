@@ -223,14 +223,14 @@ export function createQuickAdd(deps) {
       knownTags,
       writable: true,
       errorReserve: 100, // 쉬운 추가 창의 고정 단추(sticky 52px+아래 여백=72px) 위로 문구를 데려오고, 단추 그림자(10px)와 숨을 18px 남긴다(하은 2회차 손질 ①)
-      onCommit: (keywords, momentId) => {
+      onCommit: (keywords, momentId, dismissedTagSuggestions) => {
         // 하은 2회차 ④(261116): 안내판이 기억한 treeId는 '담을 때의 자리'다 — 누르는 시점에 지금 자리를
         // 다시 찾는다. 옮겨졌으면(옮기기는 순간 id를 지키는 길이다) 새 트리에 저장하고, 지워졌으면 저장을
         // 부르지 않고 실패를 돌려준다(꼬리표 줄이 칩을 꺼진 모양으로 되돌리고 다시 시도 안내를 보인다).
         const trees = deps.listTrees?.();
         const tree = trees ? trees.find((t) => (t.moments || []).some((m) => m.id === momentId)) : null;
         if (trees && !tree) return tagSaveFailure({ ok: false, error: '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.' });
-        const saved = deps.saveTags({ treeId: (tree || trees?.find((t) => t.id === result.treeId))?.id || result.treeId, momentId, keywords });
+        const saved = deps.saveTags({ treeId: (tree || trees?.find((t) => t.id === result.treeId))?.id || result.treeId, momentId, keywords, dismissedTagSuggestions });
         if (saved?.ok === false) {
           return tagSaveFailure({ ...saved, error: saved.error === 'readonly' ? '지금은 태그를 바꿀 수 없어요.'
             : saved.error === 'notfound' ? '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.'

@@ -13,6 +13,15 @@ export const USAGE_METRICS = Object.freeze([
   'moment_add',       // 순간 담기
   'share_create',     // 공유 만들기
   'visibility_public', // 공개로 바꾸기
+  // #2501 AI 도우미 2단계: 트리 정리·소개글. 이름 규칙은 기능 이름 + 끝맺음(_failed 창구·시간 실패, _unavailable 꺼짐·제안 없음, _limit 하루 한도)이다.
+  'assist_tree_tidy',
+  'assist_tree_tidy_failed',
+  'assist_tree_tidy_unavailable',
+  'assist_tree_tidy_limit',
+  'assist_intro',
+  'assist_intro_failed',
+  'assist_intro_unavailable',
+  'assist_intro_limit',
   // #2407 3단계: 묶음별로 빠진 숫자를 같은 표에 metric 이름만 더해 센다(새 표·migration 없음).
   // 사람: 접속 기록이 실제로 쓰인 날만 센다(24시간 쓰로틀 그대로 — 일별 고유 방문자 근사).
   'visitors',
