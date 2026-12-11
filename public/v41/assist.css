@@ -56,7 +56,7 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
 .lt-assist-entry{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 14px/1.25 var(--lt-ui);cursor:pointer}
 .lt-assist-entry:hover,.lt-assist-entry:focus-visible{border-color:var(--lt-gold);color:var(--lt-pearl)}
 .lt-assist-entry:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-.lt-assist-entry-row{padding-bottom:12px}
+.lt-assist-entry-head{display:flex;align-items:center;flex:none}
 
 /* 판: PC는 #stage 오른쪽 약 400px — 화면(iframe)이 그만큼 줄어 함께 보이고 판이 본문을 덮지 않는다. */
 .lt-assist{--lt-assist-w:400px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:var(--lt-stage-2);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui);word-break:keep-all;overflow-wrap:anywhere}

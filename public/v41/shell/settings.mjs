@@ -433,11 +433,13 @@ for(const[t]of SETTINGS_TABS){const tab=$(t);if(tab)tab.onclick=()=>paintSetting
 // 탭 목록에서 좌우(좁은 화면의 가로 탭은 위·아래) 화살표·Home·End로 탭을 옮긴다(tablist 관례).
 const settingsTabList=document.querySelector('.settings-tabs');
 if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=SETTINGS_TABS.map(([t])=>t).filter(id=>!$(id)?.hidden);const at=ids.indexOf(document.activeElement?.id);if(at<0)return;let next=-1;if(event.key==='ArrowRight'||event.key==='ArrowDown')next=(at+1)%ids.length;else if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=(at-1+ids.length)%ids.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=ids.length-1;if(next<0)return;event.preventDefault();paintSettingsTab(ids[next]);$(ids[next])?.focus();});
-// #2567: 설정 위쪽 사용법 자리에 AI 입구 한 곳 — 지금 보고 있는 설정 칸 이름을 문맥으로 담아 판을 연다(손님 안내는 판 공용 처리).
+// #2567: 설정 제목 줄에 AI 입구 한 곳 — 지금 보고 있는 설정 칸 이름을 문맥으로 담아 판을 연다(손님 안내는 판 공용 처리).
+// 제목 줄은 닫기 단추 높이(44px)를 이미 쓰므로 여기에 두면 아래 배치(탭 자리·큰 화면 비율)가 밀리지 않는다.
 {
- const layout=document.querySelector('#account-settings .settings-layout');
- if(layout&&!document.querySelector('#account-settings .lt-assist-entry-row')){
-  const row=document.createElement('div');row.className='lt-assist-entry-row';layout.before(row);
+ const heading=document.querySelector('#account-settings .panel-heading');
+ const closeButton=heading?.querySelector('[data-close="account-settings"]');
+ if(heading&&closeButton&&!document.querySelector('#account-settings .lt-assist-entry-head')){
+  const row=document.createElement('div');row.className='lt-assist-entry-head';closeButton.before(row);
   void import('../assist-entry.mjs').then((loaded)=>loaded.attachAssistEntry(row,{
    screen:'settings',
    beforeOpen:()=>shellDialogs?.requestClose?.('account-settings'),
