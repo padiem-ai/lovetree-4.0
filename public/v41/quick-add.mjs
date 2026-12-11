@@ -9,7 +9,7 @@ export const DROP_VEIL_TEXT = '놓으면 모아둔 순간에 담아요';
 export const QUICK_EMPTY_ERROR = '주소를 먼저 붙여 넣어 주세요.';
 export const QUICK_INVALID_ERROR = '링크 형식을 확인해 주세요.';
 // #343(2026-11-10): 미리보기 카드·붙여넣기 알약·안내 줄의 표시 규칙은 이 파일의 순수 함수가 정한다.
-export const QUICK_PASTE_LABEL = '붙여넣기';
+export const QUICK_PASTE_LABEL = '복사한 링크 붙여넣기';
 export const QUICK_CLEAR_LABEL = '지우기';
 export const QUICK_EMPTY_PREVIEW = '주소를 넣으면 여기 미리보기가 보여요';
 export const QUICK_INVALID_PREVIEW = '이 주소는 담을 수 없어요. YouTube 영상이나 http(s) 링크 주소를 넣어 주세요.';
@@ -160,4 +160,31 @@ export function isAndroidChrome(userAgent = '') {
 }
 export function installHintWanted({ userAgent = '', standalone = false, count = 0 } = {}) {
   return isAndroidChrome(userAgent) && standalone !== true && Number(count) < INSTALL_HINT_MAX;
+}
+
+// #2553: 앱 설치 단추(beforeinstallprompt)와 설치 뒤 한 번 안내, 아이폰 사파리 홈 화면 추가 안내의 판정.
+// 화면 배선은 shell/install-prompt.mjs가 맡는다 — 여기서는 표시 조건과 문구만 정한다.
+export const INSTALL_PROMPT_DISMISSED_KEY = 'lt41.installPromptDismissed';
+export const INSTALL_JUST_INSTALLED_KEY = 'lt41.installJustInstalled';
+export const INSTALL_WELCOMED_KEY = 'lt41.installWelcomed';
+export const INSTALL_BUTTON_TEXT = '앱으로 설치';
+export const INSTALL_CLOSE_TEXT = '닫기';
+export const INSTALL_ROW_TEXT = '홈 화면에 추가하면 공유로 바로 담을 수 있어요.';
+export const INSTALL_WELCOME_TEXT = '이제 유튜브·인스타에서 공유 → 러브트리로 바로 담을 수 있어요';
+export const IOS_INSTALL_GUIDE_CAPTION = '사파리에서 공유 단추를 누르고 ‘홈 화면에 추가’를 고르면 앱처럼 열려요.';
+// 브라우저가 설치를 허락했고(beforeinstallprompt를 받았고), 아직 설치 전이며, 닫은 기억이 없을 때만 단추를 보인다.
+export function installPromptWanted({ promptReady = false, standalone = false, dismissed = false } = {}) {
+  return promptReady === true && standalone !== true && dismissed !== true;
+}
+// 설치가 끝난 뒤 처음 열 때 한 번만 안내한다 — 설치 사실(appinstalled)과 안내 완료를 기기에 기억한다.
+export function installWelcomeWanted({ standalone = false, justInstalled = false, welcomed = false } = {}) {
+  return standalone === true && justInstalled === true && welcomed !== true;
+}
+// 아이폰·아이패드 사파리에서 아직 설치 전일 때만 그림 안내를 보인다(안드로이드 크롬과 달리 설치 단추가 없다).
+export function isIosSafari(userAgent = '', standalone = false) {
+  if (standalone === true) return false;
+  const ua = String(userAgent ?? '');
+  if (!/iPhone|iPad|iPod/i.test(ua)) return false;
+  if (/(CriOS|FxiOS|EdgiOS|DuckDuckGo)/i.test(ua)) return false;
+  return /Safari\//i.test(ua);
 }

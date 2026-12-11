@@ -3686,9 +3686,16 @@ test('#2372 첫 트리 안내 — 세 줄을 누르면 해당 입구가 열린�
         await card.waitFor({ state: 'visible', timeout: 15000 });
         await card.locator('[data-act="install"]').click();
         await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
-        await h.page.waitForSelector('#quick-install-hint:not([hidden])', { timeout: 15000 });
-        const hint = await h.page.locator('#quick-install-hint').textContent();
-        assert.ok(hint && hint.includes('홈 화면에 추가하면'), '#2372 홈 화면 안내가 보인다: ' + hint);
+        // #2553: 브라우저 설치 신호가 이미 왔으면 글 한 줄 안내 대신 설치 단추 줄이 같은 뜻으로 보인다.
+        await h.page.waitForFunction(() => {
+          const hint = document.querySelector('#quick-install-hint');
+          const row = document.querySelector('#quick-install-row');
+          const shown = (el) => !!el && !el.hidden && !!el.textContent;
+          return shown(hint) || shown(row);
+        }, null, { timeout: 15000 });
+        const hintText = await h.page.locator('#quick-install-hint').textContent();
+        const rowText = await h.page.locator('#quick-install-text').textContent();
+        assert.ok((hintText && hintText.includes('홈 화면에 추가하면')) || (rowText && rowText.includes('홈 화면에 추가하면')), '#2372 홈 화면 안내가 보인다: ' + hintText + ' / ' + rowText);
         await h.page.locator('#write-panel [data-close="write-panel"]').click().catch(() => {});
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
     }

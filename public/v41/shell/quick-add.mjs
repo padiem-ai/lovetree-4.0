@@ -109,6 +109,8 @@ export function createQuickAdd(deps) {
   function maybeShowInstallHint() {
     const line = $('quick-install-hint');
     if (!line) return;
+    // #2553: 설치 단추 줄이 보이면 같은 뜻의 글 한 줄 안내는 띄우지 않는다(횟수도 세지 않는다).
+    if (deps.installRowVisible?.()) { line.hidden = true; return; }
     const agent = deps.userAgent || globalThis.navigator?.userAgent || '';
     const standalone = deps.standalone === undefined
       ? !!globalThis.matchMedia?.('(display-mode: standalone)').matches || globalThis.navigator?.standalone === true
@@ -156,6 +158,7 @@ export function createQuickAdd(deps) {
       const hint = $('quick-install-hint');
       if (hint) hint.hidden = true;
     } else {
+      deps.installPromptRefresh?.();
       maybeShowInstallHint();
     }
   }
@@ -574,6 +577,8 @@ export function createQuickAdd(deps) {
     // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다). 창 안 안내는 '담았어요'를 그대로 말한다.
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result?.treeId || quickTreeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
+    // #2553: 첫 순간을 담은 직후부터 설치 단추 줄이 보이게 다시 그린다.
+    deps.installPromptRefresh?.();
     return true;
   }
 
