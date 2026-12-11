@@ -24,6 +24,7 @@ const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targ
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map();
+ const isBlockedPair=(productId,first,second)=>!!first&&(blocks.has(key(productId,first,second))||blocks.has(key(productId,second,first)));
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -371,12 +372,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     && !await this.isBlocked({productId:share.productId,blockerSubjectId:actor,blockedSubjectId:share.subjectId});
   },
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
-  async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return blocks.has(key(productId,blockerSubjectId,blockedSubjectId))||blocks.has(key(productId,blockedSubjectId,blockerSubjectId));},
+  async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return isBlockedPair(productId,blockerSubjectId,blockedSubjectId);},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
-   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
-   if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of rows){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}rows=kept;}
+   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
+   if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
+   if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible')))
     &&!isPublicSuspendedOwner(productId,v.subjectId))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
@@ -411,7 +413,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){viewerHides.set(key(productId,subjectId,kind,itemId),{productId,subjectId,kind,itemId,title,at:new Date(hiddenAt).getTime()});},
   async deleteViewerHide({productId,subjectId,kind,itemId}){viewerHides.delete(key(productId,subjectId,kind,itemId));},
   async clearViewerHides({productId,subjectId}){for(const [k,v] of viewerHides)if(v.productId===productId&&v.subjectId===subjectId)viewerHides.delete(k);},
-  async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>{const hidden=row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):row.momentId?hiddenMoments.has(key(productId,(this.shares||[]).find(s=>s.shareId===row.shareId)?.subjectId||'',(this.shares||[]).find(s=>s.shareId===row.shareId)?.treeId||'',row.momentId)):hiddenShares.has(key(productId,row.shareId));return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share'),hidden};});},
+  async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>{const hidden=row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):row.momentId?hiddenMoments.has(key(productId,(this.shares||[]).find(s=>s.shareId===row.shareId)?.subjectId||'',(this.shares||[]).find(s=>s.shareId===row.shareId)?.treeId||'',row.momentId)):hiddenShares.has(key(productId,row.shareId));const comment=row.commentId?comments.get(key(productId,row.commentId)):null;return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share'),hidden,commentAuthorSubjectId:comment?.status!=='deleted'?comment?.subjectId:null,commentDeleted:comment?.status==='deleted'};});},
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){const row=reports.get(key(productId,reportId));if(!row)return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,action:status,actorSubjectId});const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);if(visibility==='hidden')hiddenShares.add(hiddenKey);else hiddenShares.delete(hiddenKey);if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId});row.hidden=visibility==='hidden';return copy(row);},
   // ===== #1098 2단계 — 순간 단위 ♡·댓글(러브버드 규칙) =====
   // 반응 종류는 ♡ 하나(서비스 계층이 막는다), 같은 요청 두 번은 한 칸(묶음의 성질), 숫자는 시험 계정(tester)을 빼고
@@ -422,8 +424,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false}){
-   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
+  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null}){
+   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
    if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
     const rows=[];
@@ -494,7 +496,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   const events=[];
   const push=async row=>{
    const share=shares.get(row.shareId);
-   if(!share||row.actor===subjectId||!await this.visibleSocialShare(share,row.actor))return;
+   if(!share||row.actor===subjectId||isBlockedPair(productId,subjectId,row.actor)||!await this.visibleSocialShare(share,row.actor))return;
    // #2351 3단계: 정지 중인 회원이 남긴 ♡·댓글·담기는 소식에 세지 않는다(PostgreSQL과 같은 경계).
    if(isPublicSuspendedOwner(productId,row.actor))return;
    const replyToMe=row.kind==='reply'&&row.replyTo===subjectId;
@@ -524,11 +526,12 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  },
  async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
-  events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
+  events=events.filter(e=>!hiddenNewsEvent(hideAi,e)).sort((a,b)=>compareTime(b.createdAt,a.createdAt)||compareText(a.actor,b.actor));
   const lines=new Map();
   for(const event of events){
    const id=newsLineId(event);
-   const line=lines.get(id)??{id,day:seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null};
+   const line=lines.get(id)??{id,day:seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,actorSubjectIds:new Set()};
+   line.actorSubjectIds.add(event.actor);
    line.count+=1;
    if(event.isAi)line.aiCount+=1;
    if(String(event.createdAt)>=String(line.lastAt)){line.lastAt=event.createdAt;if(event.kind==='comment'||event.kind==='reply')line.lastBody=event.body;}
@@ -536,7 +539,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   }
   return [...lines.values()]
    .sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt))||String(b.day).localeCompare(String(a.day))||a.kind.localeCompare(b.kind)||a.targetKind.localeCompare(b.targetKind)||a.shareId.localeCompare(b.shareId)||a.momentId.localeCompare(b.momentId))
-   .slice(0,limit).map(copy);
+   .slice(0,limit).map(line=>copy({...line,actorSubjectIds:[...line.actorSubjectIds]}));
  },
  async unreadNewsCount({productId,subjectId,after=null,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});

@@ -115,6 +115,8 @@ export function createQuickAdd(deps) {
   function maybeShowInstallHint() {
     const line = $('quick-install-hint');
     if (!line) return;
+    // #2553: 설치 단추 줄이 보이면 같은 뜻의 글 한 줄 안내는 띄우지 않는다(횟수도 세지 않는다).
+    if (deps.installRowVisible?.()) { line.hidden = true; return; }
     const agent = deps.userAgent || globalThis.navigator?.userAgent || '';
     const standalone = deps.standalone === undefined
       ? !!globalThis.matchMedia?.('(display-mode: standalone)').matches || globalThis.navigator?.standalone === true
@@ -162,6 +164,7 @@ export function createQuickAdd(deps) {
       const hint = $('quick-install-hint');
       if (hint) hint.hidden = true;
     } else {
+      deps.installPromptRefresh?.();
       maybeShowInstallHint();
     }
   }
@@ -341,6 +344,8 @@ export function createQuickAdd(deps) {
       media.className = 'quick-preview-media';
       const image = doc.createElement('img');
       image.alt = ''; image.referrerPolicy = 'no-referrer'; image.src = parsed.thumb;
+      // #2553(CTO 검토): 썸네일을 못 불러오면 깨진 그림 대신 빈 자리만 남긴다(틱톡 미리보기와 같은 처리).
+      image.addEventListener('error', () => { media.remove(); preview.dataset.media = 'no'; }, {once: true});
       media.append(image);
       preview.append(media);
       preview.dataset.media = 'yes';
@@ -532,7 +537,7 @@ export function createQuickAdd(deps) {
       if (!text) { deps.notify(QUICK_PASTE_EMPTY); input.focus(); return; }
       input.value = text;
       renderPreview();
-      input.focus();
+      focusUrlStart();
     } catch {
       deps.notify(QUICK_PASTE_ERROR);
       input.focus();
@@ -660,6 +665,8 @@ export function createQuickAdd(deps) {
     // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다). 창 안 안내는 '담았어요'를 그대로 말한다.
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result?.treeId || quickTreeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
+    // #2553: 첫 순간을 담은 직후부터 설치 단추 줄이 보이게 다시 그린다.
+    deps.installPromptRefresh?.();
     return true;
   }
 
@@ -766,10 +773,19 @@ export function createQuickAdd(deps) {
     field.dispatchEvent(new Event('input', {bubbles: true}));
     field.focus?.();
   }
+  // #2553(CTO 검토): 채워 넣은 긴 주소가 가운데부터 잘려 보이지 않게, 초점은 앞부분에 둔다.
+  // 선택만으로는 글자 스크롤이 돌아오지 않아 scrollLeft도 직접 되돌린다(실측).
+  // 초점이 풀릴 때도 blur 리스너가 맨 앞으로 되돌린다(아래 배선).
+  function focusUrlStart() {
+    const input = $('quick-url');
+    input.focus();
+    try { input.setSelectionRange?.(0, 0); } catch { /* 선택을 못 잡는 환경에서는 그대로 둔다 */ }
+    input.scrollLeft = 0;
+  }
   function setQuickValue(url) {
     $('quick-url').value = url;
     renderPreview();
-    $('quick-url').focus();
+    focusUrlStart();
   }
   function handleDrop(event) {
     const dataTransfer = event?.dataTransfer || null;
@@ -811,6 +827,8 @@ export function createQuickAdd(deps) {
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
   $('quick-form').onsubmit = submitQuick;
   $('quick-url').addEventListener('input', renderPreview);
+  // #2553(CTO 검토): 초점이 풀리면 긴 주소도 앞부분부터 보인다(반쯤 잘린 채로 두지 않는다).
+  $('quick-url').addEventListener('blur', () => { const input = $('quick-url'); if (input) input.scrollLeft = 0; });
   $('quick-paste').onclick = () => { void togglePaste(); };
   // #638: 트리 고르기를 바꾸면 그 자리에서 담을 트리가 바뀐다(문구·단추도 같이).
   // 이슈 671: 트리를 바꾸면 '그 순간 다음' 목적지는 더 이상 유효하지 않으므로 지운다.

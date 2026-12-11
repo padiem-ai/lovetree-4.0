@@ -61,7 +61,7 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 .community-reaction-group{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}.community-reaction-group .community-reaction{padding:6px 8px;min-height:44px;font-size:13px}
 .community-comment-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.community-comment-tools button{min-height:44px}
 .community-comment-edit{display:grid;gap:7px;margin-top:6px}.community-comment-edit textarea{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}
-.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:#d9bdc8!important}
+.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:var(--community-link-ink,#d9bdc8)!important}
 @media(max-width:780px){#community-menu{min-width:44px}.community-cover{min-height:210px}.community-reaction-group{flex-wrap:wrap}.community-reaction-group .community-reaction{flex:0 1 auto}.community-report-form{grid-template-columns:1fr}.community-report-form button{width:100%}}
 @media(max-width:390px){.community-reaction-group{gap:4px}.community-reaction-group .community-reaction{min-height:44px}.community-comment-tools button{flex:1 1 auto}.community-comment-edit textarea{min-height:44px;width:100%}}
 
@@ -378,7 +378,7 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 }
 #quick-form{margin-top:16px}
 .quick-input-row{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 8px 0 14px;border:1px solid var(--lt-gold-line);border-radius:14px;background:rgba(255,255,255,.04)}
-.quick-input-row:focus-within{outline:2px solid var(--lt-gold);outline-offset:3px}
+.quick-input-row:focus-within{box-shadow:inset 0 0 0 2px var(--lt-gold)}
 .quick-input-mark{flex:0 0 auto;color:var(--lt-muted);font-size:15px}
 #quick-url{flex:1;min-width:0;min-height:52px;padding:0;border:0;background:none;color:var(--lt-pearl);font-size:16px;line-height:1.6}
 #quick-url:focus-visible{outline:none}
@@ -418,6 +418,30 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 .quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
 .quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
 .quick-demo-note[hidden],.quick-install-hint[hidden]{display:none}
+/* #2553(CTO 검토): 앱 설치 안내는 담기 단추 아래에 둔다 — 제목·설명 한 덩어리와 아래 줄의 단추들.
+   닫으면 기기에 기억해 다시 보이지 않는다. 설명은 낱말 중간에서 줄바꿈하지 않는다. */
+.quick-install-row{margin:16px 0 0;border-top:1px solid var(--lt-line);padding-top:14px}
+.quick-install-row[hidden]{display:none}
+.quick-install-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.quick-install-text{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--lt-muted);word-break:keep-all}
+.quick-install-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.quick-install-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px}
+.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);background:none;color:var(--lt-muted);font-size:13px}
+.quick-install-button:focus-visible,.quick-install-close:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+/* #2553: 아이폰 사파리 '홈 화면에 추가' 그림 안내 — 설정의 앱으로 설치 묶음에 한 장. */
+.ios-install-guide{margin:8px 0 0}
+.ios-install-guide[hidden]{display:none}
+.ios-install-svg{width:100%;max-width:360px;height:auto;color:var(--lt-muted)}
+.ios-install-guide figcaption{margin-top:6px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+/* #2553(CTO 검토): 설정 설치 단추는 같은 화면 알약 단추(.settings-choice button)와 같은 모양으로.
+   설치 묶음 뒤 설명 문단은 구분선으로 갈라 다른 칸 사이 간격과 맞춘다.
+   화면 탭의 설정 줄은 제목 위 여백을 두어 묶음이 구분되게 한다(원래 있던 문제, 이번에 함께 고침). */
+#settings-install-button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+#settings-install-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#account-settings-install{padding-bottom:6px}
+#settings-screen-note{border-top:1px solid var(--lt-line);padding-top:14px;margin-top:4px}
+#account-settings-screen .settings-row{padding-top:14px}
+#account-settings-screen .settings-row:first-of-type{padding-top:6px}
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}
@@ -841,10 +865,10 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .updates-source-summary{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--lt-line);font-size:13px;line-height:1.7;color:var(--lt-gold)}
 /* #1098 3단계: 내 소식 창 — updates 창과 같은 틀(최대 960·닫기 여백)을 쓰고 줄 모양만 더한다. */
 #my-news-panel>.panel-heading,#my-news-panel>.panel-note,#my-news-panel>.my-news-list,#my-news-panel>#my-news-error,#my-news-panel>.updates-foot{max-width:960px;margin-left:auto;margin-right:auto}
-.my-news-list{display:grid;gap:10px;margin-top:14px;margin-bottom:64px}
-.my-news-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.my-news-list{display:grid;align-content:start;gap:10px;margin-top:14px;margin-bottom:64px}
+.my-news-rows{list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:8px}
 .my-news-day{min-height:24px;padding:10px 2px 0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-rose-label)}
-.my-news-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;min-height:44px;padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:#ffffff05}
+.my-news-line{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:baseline;gap:6px 12px;min-height:44px;padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:#ffffff05}
 .my-news-label{font-size:14px;font-weight:700;color:var(--lt-pearl);white-space:nowrap}
 /* #1495: 둘러보기 소개 줄 — 문장과 [소개하기](44px). 소개한 뒤에는 단추 대신 조용한 표시. */
 .my-news-discover{align-items:center}
@@ -852,9 +876,13 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .my-news-action{min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px;font-weight:600}
 .my-news-action:disabled{opacity:.6}
 .my-news-done{font-size:13px;color:var(--lt-muted)}
-.my-news-last{min-width:0;font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
-.my-news-target{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.my-news-ai{font-size:12px;color:var(--lt-gold);white-space:nowrap}
+.my-news-summary,.my-news-source,.my-news-last{flex:0 0 100%;min-width:0}
+.my-news-summary{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+.my-news-source{display:flex;align-items:last baseline;justify-content:space-between;gap:8px}
+.my-news-source-label{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;overflow-wrap:anywhere}
+.my-news-actors,.my-news-target{min-width:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.my-news-last{font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
+.my-news-ai{flex:none;font-size:12px;color:var(--lt-gold);white-space:nowrap}
 .my-news-empty,.my-news-loading{margin:6px 0 0}
 #my-news-error{color:var(--lt-rose-label)}
 html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
@@ -932,7 +960,7 @@ html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
 #myposts-panel .panel-heading,#myposts-panel>.panel-note,#myposts-panel>.button-row,#myposts-panel .myposts-list{max-width:960px;margin-left:auto;margin-right:auto}
 /* 꼬리표 정리 창도 넓은 화면에서 960px로 가운데 둔다(이름·단추가 양 끝으로 벌어지지 않게). */
 #tag-panel .panel-heading,#tag-panel>.panel-note,#tag-panel>.tag-manage-list,#tag-panel>#tag-suggest-box,#tag-panel>#tag-error{max-width:960px;margin-left:auto;margin-right:auto}
-.myposts-list{display:grid;gap:12px;margin-top:12px}
+.myposts-list{display:grid;align-content:start;gap:12px;margin-top:12px}
 .myposts-item{border:1px solid var(--lt-line);border-radius:var(--lt-r-card);padding:14px 16px;background:var(--lt-glass)}
 .myposts-head{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--lt-muted)}
 .myposts-kind{color:var(--lt-gold)}
@@ -1107,7 +1135,7 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 #community-preview .community-vote-note[hidden]{display:none}
 #community-preview .community-mini,#community-preview .community-link,#community-preview .community-preview-start,#community-preview .community-preview-open{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:14px;font-weight:600}
 /* Preview action palette overrides community-link and theme button defaults. */
-#community-preview .community-link{border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
+#community-preview .community-link:not(:where(.community-comment-tools > button)){border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
 #community-preview .community-preview-open{width:100%;border:0;background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
 #community-preview .community-preview-start{width:100%}
 #community-preview .community-preview-choices{display:flex;gap:8px}
@@ -1116,7 +1144,11 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 /* #1098 1단계 후속(대표 지정 2026-11-22): ♡는 이 줄의 주 단추 — 즐겨찾기보다 크게(390에서도). 색·모서리는 기존 토큰 규칙을 그대로 쓴다. */
 #community-preview .community-preview-actions{align-items:center}
 #community-preview .community-heart-main{min-height:52px;padding:10px 20px;font-size:16px;font-weight:700;gap:6px}
-#community-preview .community-more-menu{position:relative;justify-self:start}
+#community-preview .community-more-menu{position:relative;justify-self:start;border:0;padding:0}
+@media(max-width:430px){
+ #community-preview .community-preview-actions{gap:6px}
+ #community-preview .community-preview-actions .community-heart-main{padding-inline:12px}
+}
 #community-preview .community-more-button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:22px;list-style:none;cursor:pointer}
 #community-preview .community-more-button::-webkit-details-marker{display:none}
 #community-preview .community-more-panel{display:grid;gap:12px;min-width:min(380px,calc(100vw - 48px));margin-top:8px;padding:14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink)}

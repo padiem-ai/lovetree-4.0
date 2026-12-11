@@ -118,6 +118,20 @@ export async function pageReady(previewUrl, options = {}) {
   });
 }
 
+// #2549: 체크 실행이 100건을 넘으면 첫 페이지만 봐서는 배포 체크를 놓칠 수 있다(재실행·빈 커밋이 쌓이는 커밋).
+// 페이지를 끝까지 모아 고른다. fetchPage(page)는 {check_runs,total_count}를 돌려줘야 한다.
+export async function collectCheckRuns(fetchPage, { perPage = 100, maxPages = 10 } = {}) {
+  const runs = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const payload = await fetchPage(page);
+    const rows = payload?.check_runs || [];
+    runs.push(...rows);
+    if (rows.length < perPage) break;
+    if (typeof payload?.total_count === 'number' && runs.length >= payload.total_count) break;
+  }
+  return runs;
+}
+
 export function selectPreviewDeployment(checkRuns) {
   const [check] = checkRuns.filter(item => item.name === 'Cloudflare Pages' &&
     item.app?.slug === 'cloudflare-workers-and-pages').sort((a, b) => b.id - a.id);

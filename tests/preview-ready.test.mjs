@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  deploymentReady, functionsReady, pageReady, isNotYetUp, selectPreviewDeployment,
+  deploymentReady, functionsReady, pageReady, isNotYetUp, selectPreviewDeployment, collectCheckRuns,
   READY_TIMEOUT_MS, READY_INTERVAL_MS, READY_PATH, PAGE_READY_TIMEOUT_MS, PAGE_READY_PATH, PREVIEW_STABLE_MS
 } from '../tools/postdeploy/preview-ready.mjs';
 
@@ -334,4 +334,22 @@ test('#1882 가장 최근 정식 배포 체크가 성공하면 고유 주소를 
   assert.equal(selectPreviewDeployment([otherAlias]).url, undefined);
   assert.equal(selectPreviewDeployment([check, { ...check, id: 11, status: 'in_progress' }]).url, undefined);
   assert.equal(selectPreviewDeployment([check, { ...check, id: 11, conclusion: 'failure' }]).terminal, true);
+});
+
+test('#2549 collectCheckRuns: 100건을 넘는 체크는 전 페이지를 모아 배포 체크를 놓치지 않는다', async () => {
+  const rows = (from, count) => Array.from({ length: count }, (_, i) => ({ id: from + i }));
+  const pages = {
+    1: { total_count: 137, check_runs: rows(1, 100) },
+    2: { total_count: 137, check_runs: rows(101, 37) }
+  };
+  const seen = [];
+  const runs = await collectCheckRuns(async (page) => { seen.push(page); return pages[page]; });
+  assert.equal(runs.length, 137, '두 페이지를 끝까지 모은다 — ' + runs.length);
+  assert.deepEqual(seen, [1, 2], 'total_count에 닿으면 더 보지 않는다');
+  assert.equal(runs.at(-1).id, 137);
+  // 짧은 첫 페이지(보통 커밋)는 한 번만 조회한다.
+  const short = [];
+  const one = await collectCheckRuns(async (page) => { short.push(page); return { check_runs: rows(1, 37) }; });
+  assert.equal(one.length, 37);
+  assert.deepEqual(short, [1], '마지막 페이지면 멈춘다');
 });
