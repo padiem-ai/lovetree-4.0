@@ -204,7 +204,7 @@ test('#791 비메오 출처: 주소에서 바로 번호를 알고 가로는 세�
   assert.equal(withRange.openUrl, vmUrl + '#t=42s');
 });
 
-test('#791 비메오 카드: 저장 썸네일이 있으면 가로 칸에 그리고 없으면 링크 상자로 물러난다', () => {
+test('#791 비메오 카드: 저장 썸네일은 주인·방문자 모두 가로 칸에 그리고 재생 단추와 실패 안내를 겹치지 않는다', () => {
   const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
   const rulesSource = readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8');
   const load = (win) => {
@@ -225,11 +225,19 @@ test('#791 비메오 카드: 저장 썸네일이 있으면 가로 칸에 그리�
   assert.match(html, /data-lt-start="42"/);
   assert.match(html, /data-lt-end="90"/);
   assert.match(html, /Vimeo에서 열기/);
+  assert.doesNotMatch(html, /원본 사이트에서 확인할 수 있어요\./, '재생 단추가 보이면 미리 실패 안내를 하지 않는다');
   assert.doesNotMatch(html, /<iframe/, '처음부터 재생기를 만들지 않는다');
+  const visitorWin = () => ({ LT41: { source: 'share' }, document: { body: { dataset: { member: 'out', recordSource: 'share' } } } });
+  const visitor = load(visitorWin()).markup(record.url, record.title, record.mediaMetadata, 'vm1', null, record);
+  assert.match(visitor, /<img src="https:\/\/i\.vimeocdn\.com\/video\/123456789_640\.jpg"/, '공개 트리 방문자도 저장 썸네일을 본다');
+  assert.match(visitor, /data-lt-play/, '방문자도 재생 단추를 쓸 수 있다');
+  assert.doesNotMatch(visitor, /원본 사이트에서 확인할 수 있어요\./);
   // 썸네일이 없으면 링크 상자로 물러난다(못 가져오면 vimeo.com 링크 상자).
   const bareRecord = { id: 'vm2', url: vmUrl, mediaMetadata: {} };
   const bare = withThumb.markup(bareRecord.url, '', bareRecord.mediaMetadata, 'vm2', null, bareRecord);
   assert.match(bare, /Vimeo 링크/);
+  assert.match(bare, /data-lt-play/, '썸네일이 없어도 비메오 재생을 시도할 수 있다');
+  assert.doesNotMatch(bare, /원본 사이트에서 확인할 수 있어요\./, '재생 단추와 실패 안내를 함께 보이지 않는다');
   assert.doesNotMatch(bare, /lt-yt-preview/, '썸네일 없는 상자는 그림 칸이 아니다');
   // 허용 호스트가 아닌 그림은 쓰지 않는다.
   const evilRecord = { id: 'vm3', url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } };

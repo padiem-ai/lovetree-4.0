@@ -283,8 +283,9 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const tiktokCard=tiktokThumb
   ?'<figure class="lt-yt-preview lt-tiktok-preview" data-lt-thumb-host><img src="'+esc(tiktokThumb)+'" alt="'+esc(title||'TikTok 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[tiktokThumb],vertical:true,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
   :'';
- // #791 2단계: 저장된 비메오 썸네일(oEmbed). 가로 영상이라 유튜브 가로 칸(lt-yt-preview)과 같은 모양으로 그린다.
- const vimeoThumb=(m.kind==='vimeo'&&ownedServer&&fb&&typeof fb.safeVimeoThumbnail==='function')?fb.safeVimeoThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
+ // #791 2단계: 저장된 비메오 썸네일(oEmbed). 공용 thumbnailCandidates처럼 공개 감상에서도 그림을 보이고,
+ // 가로 영상이라 유튜브 가로 칸(lt-yt-preview)과 같은 모양으로 그린다.
+ const vimeoThumb=(m.kind==='vimeo'&&fb&&typeof fb.safeVimeoThumbnail==='function')?fb.safeVimeoThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
  const vimeoCard=vimeoThumb
   ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(vimeoThumb)+'" alt="'+esc(title||'Vimeo 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[vimeoThumb],vertical:false,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
   :'';
@@ -293,10 +294,10 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
   ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+'</figure>'+cached
   :(tiktokCard?tiktokCard:vimeoCard?vimeoCard:linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
  // 비메오는 재생 단추가 있으면 '원본 사이트에서…' 문장을 두지 않는다(재생 실패 때만 onError가 안내한다).
- const vimeoPlayable=m.kind==='vimeo'&&!!vimeoThumb;
- const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':(vimeoPlayable?'':'원본 사이트에서 확인할 수 있어요.')));
+ const vimeoPlayable=m.kind==='vimeo'&&(!compact||!!vimeoThumb);
+ const status=compact?'':(vimeoPlayable?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.')));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
- const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||(m.kind==='vimeo'&&(!compact||vimeoThumb))?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
+ const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||vimeoPlayable?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok'||m.kind==='vimeo')?'<button type="button" data-lt-expand>크게 보기</button>':'';
   const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).
@@ -500,7 +501,7 @@ function paintSequenceDetails(overlay,m,details){
  }
 }
 
-async function openLightbox(url,title='',verticalHint=null,details=null){
+async function openLightbox(url,title='',verticalHint=null,details=null,thumbnailHint=''){
  const m=describe(url||'');
  if(!['youtube','tiktok','vimeo','video','photo'].includes(m.kind)&&!details)return;
  const opener=lightbox?lightboxOpener:document.activeElement;
@@ -579,6 +580,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
   stage.replaceChildren(frame);
   const lightboxStart=Number(details?.startSeconds??m.startSeconds??0);
   const lightboxEnd=Number(details?.endSeconds??0);
+  const savedThumb=globalThis.LTThumbFallback?.safeVimeoThumbnail?.(thumbnailHint||details?.thumbnail||details?.mediaMetadata?.thumbnail||details?.mediaMetadata?.thumbnailUrl)||'';
   const failVimeo=()=>{
    if(!alive()||!frame.isConnected)return;
    const note=document.createElement('p');note.className='lt-lightbox-note';
@@ -587,7 +589,12 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
    const link=document.createElement('a');link.href=m.openUrl||url;
    link.target='_blank';link.rel='noopener noreferrer';
    link.textContent='Vimeo에서 보기';
-   stage.replaceChildren(note,link);
+   if(savedThumb){
+    const panel=document.createElement('div');panel.className='lt-lightbox-fallback';
+    const poster=document.createElement('img');poster.className='lt-lightbox-poster';poster.src=savedThumb;poster.alt=title||'Vimeo 영상 썸네일';poster.referrerPolicy='no-referrer';
+    const message=document.createElement('div');message.className='lt-lightbox-fallback-note';message.append(note,link);
+    panel.append(poster,message);stage.replaceChildren(panel);
+   }else stage.replaceChildren(note,link);
   };
   const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onError:failVimeo});
   const previousCleanup=lightboxPlayerCleanup;
@@ -831,6 +838,6 @@ if(typeof document!=='undefined'){
  watchVanished();
  // #601: 보드 카드의 그림은 카드를 끄는 자리다 — 카드 안에서는 이 막음을 풀어 준다(다른 화면은 그대로).
  document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.lt-media')&&!e.target.closest?.('.card'))e.stopPropagation();},true);
- document.addEventListener('click',e=>{if(e.target.closest?.('[data-lt-title-edit]'))return;const root=e.target.closest?.('.lt-media');if(!root)return;e.stopImmediatePropagation();if(e.target.closest('[data-lt-expand]')){e.preventDefault();void openLightbox(root.dataset.ltUrl,root.dataset.ltTitle,root.hasAttribute('data-lt-vertical')?true:null);return;}if(e.target.closest('[data-lt-from-start]')){e.preventDefault();delete root.dataset.ltEnd;root.dataset.ltFromStart='1';void playInPlace(root);return;}if(e.target.closest('[data-lt-play]')){e.preventDefault();void playInPlace(root);return;}if(e.target.closest('[data-lt-load]')){e.preventDefault();load(root);}},true);
+ document.addEventListener('click',e=>{if(e.target.closest?.('[data-lt-title-edit]'))return;const root=e.target.closest?.('.lt-media');if(!root)return;e.stopImmediatePropagation();if(e.target.closest('[data-lt-expand]')){e.preventDefault();const thumbnail=root.querySelector('.lt-yt-preview img');void openLightbox(root.dataset.ltUrl,root.dataset.ltTitle,root.hasAttribute('data-lt-vertical')?true:null,null,thumbnail?.currentSrc||thumbnail?.src||'');return;}if(e.target.closest('[data-lt-from-start]')){e.preventDefault();delete root.dataset.ltEnd;root.dataset.ltFromStart='1';void playInPlace(root);return;}if(e.target.closest('[data-lt-play]')){e.preventDefault();void playInPlace(root);return;}if(e.target.closest('[data-lt-load]')){e.preventDefault();load(root);}},true);
 }
 })();

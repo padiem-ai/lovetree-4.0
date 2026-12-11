@@ -91,7 +91,7 @@ export function createReader(deps) {
           // #791: 틱톡 순간은 공용 크게 보기(틱톡 재생기)로 연다. #791 2단계: 비메오도 공용 크게 보기(가로)로 연다.
           var sourceInfo=window.LTMedia&&LTMedia.describe(chapter.url||'');
           if(sourceInfo&&sourceInfo.kind==='tiktok'){LTMedia.openLightbox(chapter.url,chapter.title,true);return;}
-          if(sourceInfo&&sourceInfo.kind==='vimeo'){LTMedia.openLightbox(chapter.url,chapter.title,false,{startSeconds:chapter.startSeconds,endSeconds:chapter.endSeconds});return;}
+          if(sourceInfo&&sourceInfo.kind==='vimeo'){LTMedia.openLightbox(chapter.url,chapter.title,false,{startSeconds:chapter.startSeconds,endSeconds:chapter.endSeconds,thumbnail:chapter.mediaMetadata?.thumbnail||chapter.mediaMetadata?.thumbnailUrl||''});return;}
           showToast('이 순간에는 재생할 수 있는 YouTube 영상 ID가 없어요.');return;
         }
         clearVideo();

@@ -789,6 +789,8 @@ body.lt-viewer-open .updates-card,body.lt-viewer-open .home-links,body.lt-viewer
 body:has(dialog[open]) .updates-card,body.lt-sheet-open .updates-card,
 body:has(dialog[open]) .home-links,body.lt-sheet-open .home-links,body.lt-viewer-open #toast,
 /* 책 '크게 보기'(.lt-lightbox)는 dialog가 아니라 화면 안 겹이라 위 규칙에 걸리지 않았다 — 아래 링크·새 소식 띠가 어두운 바탕 위에 떠 보였다(#1259 캡처). */
+body.lt-book-lightbox-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80;padding:0}
+body.lt-book-lightbox-open #stage>#view{inset:0;width:100%;height:100%;padding:0}
 body.lt-book-lightbox-open .home-links,body.lt-book-lightbox-open .updates-card{display:none}
 /* #1497 5번: 화면 안 크게 보기(.lt-lightbox — 책·서재 최근 순간)가 열린 동안에는 휴대폰 ＋ 단추·알림도 창 위에 뜨지 않게 숨긴다(창이 맨 위). 닫으면 돌아온다. */
 body.lt-book-lightbox-open #mobile-add,body.lt-book-lightbox-open #toast{display:none}

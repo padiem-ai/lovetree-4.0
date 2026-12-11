@@ -375,7 +375,7 @@ document.addEventListener('click',e=>{
  // #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 책 복귀.
  const expand=e.target.closest('[data-yt-expand]');
  if(expand){e.preventDefault();e.stopPropagation();const m=metadataFor(expand.dataset.ytExpand);
-  if(m&&m.url&&window.LTMedia&&LTMedia.openLightbox)LTMedia.openLightbox(m.url,titleViewFor(m).main,LTMedia.verticalVideo(m.url,m.mediaMetadata),{startSeconds:m.startSeconds,endSeconds:m.endSeconds});return}
+  if(m&&m.url&&window.LTMedia&&LTMedia.openLightbox)LTMedia.openLightbox(m.url,titleViewFor(m).main,LTMedia.verticalVideo(m.url,m.mediaMetadata),{startSeconds:m.startSeconds,endSeconds:m.endSeconds,thumbnail:m.mediaMetadata?.thumbnail||m.mediaMetadata?.thumbnailUrl||''});return}
  const storyFirst=e.target.closest&&e.target.closest('[data-story-end-first]');
  if(storyFirst){e.preventDefault();e.stopPropagation();goTo(0);return}
  const next=e.target.closest('[data-next-moment]');
