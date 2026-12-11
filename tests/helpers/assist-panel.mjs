@@ -53,8 +53,10 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
   await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
   await page.waitForFunction(() => window.LT41?.tree?.id === 't1', null, { timeout: 20000 });
   await page.evaluate((file) => document.querySelector('[data-view="' + file + '"]').click(), view);
-  await page.waitForFunction(() => { const v = document.querySelector('#view'); return v?.contentDocument?.readyState === 'complete' && v.contentDocument.querySelector('body'); }, null, { timeout: 20000 });
-  await page.waitForTimeout(400);
+  await page.waitForFunction((file) => {
+    const view = document.querySelector('#view');
+    return view?.contentDocument?.readyState === 'complete' && view.contentWindow?.location.pathname.endsWith('/' + file);
+  }, view, { timeout: 20000 });
   return { context, page, record, frame: await (await page.$('#view')).contentFrame() };
 }
 export const tidyReply = (ids, tags = ['노래:에이', '무대:가요제']) => ({ status: 'ok', proposals: ids.map((id) => ({ moment_id: id, tags })), considered: ids.length, remaining: 0 });

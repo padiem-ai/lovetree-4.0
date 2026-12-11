@@ -101,6 +101,23 @@ test('#2501 도우미 판: 머리줄 ✦ 단추로 열고 닫기·초점·PC는 
     await page.locator('#assist-panel:not([hidden])').waitFor();
     await page.locator('.lt-assist-close').click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'assist-toggle', l + ' ×로 닫아도 초점 복귀');
+    if (width >= 781) {
+      const extra = await toggle.evaluate(button => {
+        const added = document.createElement('button');
+        added.textContent = 'C';
+        button.parentElement.append(added);
+        const right = document.getElementById('account-avatar').getBoundingClientRect();
+        const next = added.getBoundingClientRect();
+        const root = document.documentElement;
+        const phase = root.dataset.ltAuthPhase;
+        root.dataset.ltAuthPhase = 'pending';
+        const pending = added.getBoundingClientRect();
+        root.dataset.ltAuthPhase = phase;
+        return { x: next.left, accountRight: right.right, rowDelta: Math.abs(next.top - right.top), pendingDelta: Math.abs(next.left - pending.left) };
+      });
+      assert.ok(extra.x >= extra.accountRight && extra.rowDelta <= 1, l + ' 오른쪽 단추가 하나 늘어도 같은 줄 ' + JSON.stringify(extra));
+      assert.ok(extra.pendingDelta <= 8, l + ' 확인 중과 확정 뒤에도 새 단추는 같은 칸 ' + JSON.stringify(extra));
+    }
   });
 });
 

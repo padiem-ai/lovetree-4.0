@@ -499,6 +499,24 @@ test("#657 후속 261202: #1951 2 새 소식 '보기'가 위쪽 사진 띠와 �
         withNotice.strip.forEach((c, i) => {
           for (const k of ['l', 't', 'r', 'b']) assert.ok(Math.abs(c[k] - without.strip[i][k]) <= .5, tag + ' 사진 띠 카드 ' + i + ' ' + k + ' 가 달라졌다');
         });
+        if (member && height <= 740) {
+          await h.page.emulateMedia({ reducedMotion: 'no-preference' });
+          await h.page.evaluate(async () => {
+            const more = document.getElementById('mobile-more');
+            const added = more.cloneNode(false);
+            added.id = 'extra-header-button';
+            added.classList.add('lt-assist-toggle');
+            added.textContent = 'C';
+            added.setAttribute('aria-label', '추가 단추');
+            more.after(added);
+            document.getElementById('updates-card').hidden = false;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          });
+          const expanded = await sample();
+          assert.ok(expanded.shown && expanded.view.l >= 0 && expanded.view.r <= width && expanded.view.t >= 0 && expanded.view.b <= height, tag + ' 오른쪽 단추가 하나 늘어도 보기가 화면 안에 있다');
+          assert.ok(expanded.others.some(o => o.name === 'header extra-header-button' && o.r - o.l >= 44), tag + ' 늘어난 단추의 누름 폭 44px');
+          for (const o of [...expanded.others, ...expanded.strip]) assert.equal(overlap(o, expanded.view), 0, tag + ' 오른쪽 단추가 하나 늘어도 보기가 겹치지 않는다: ' + (o.name || '사진 띠') + ' ' + JSON.stringify({ view: expanded.view, other: o }));
+        }
       } finally { await close1951(h); }
     }
   });

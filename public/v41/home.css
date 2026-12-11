@@ -47,9 +47,10 @@
  body.home-screen .updates-card-actions button:last-child{display:none}
 }
 @media (max-width:520px) and (max-height:840px) {
-  body.home-screen .updates-card:not([hidden]){top:9px;right:120px}
-  /* #2501: 회원 머리줄에는 ✦ 도우미 단추가 테마 앞에 있어 pill이 그 자리와 겹친다 — 단추 왼쪽에 8px 띄워 둔다. */
-  body.home-screen[data-member="in"] .updates-card:not([hidden]){right:172px}
+  body.home-screen .updates-card:not([hidden]){top:9px;right:var(--lt-news-compact-right,120px)}
+  body.home-screen[data-member="in"] .updates-card:not([hidden]){right:var(--lt-news-compact-right,172px)}
+  /* #1951: 오른쪽 단추가 늘어 머리줄에 공간이 없으면 사진 띠나 로고 대신 아래쪽 여백을 쓴다. */
+  body.home-screen .updates-card[data-lt-news-below]:not([hidden]){top:auto;left:16px;right:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 }
 @media (max-width:520px) {
   body.home-screen .home-links{gap:8px}
