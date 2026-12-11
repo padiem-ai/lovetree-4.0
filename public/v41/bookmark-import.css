@@ -1,6 +1,22 @@
 /* #822 1단계: 북마크에서 가져오기 창. 창을 처음 열 때 shell/bookmark-import.mjs가 이 한 장을 싣는다.
    색·모서리는 identity.css의 --lt-* 토큰만 쓴다(밤·정원 두 테마가 같은 규칙을 탄다). 틀은 공통 가운데 카드(data-lt-panel=card). */
 #bookmark-import-panel{width:min(720px,94vw)}
+.lt-assist-log>#bookmark-import-panel{width:100%;min-width:0;flex:none;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.lt-assist-panel:has(#bookmark-import-panel) .lt-assist-suggest{display:none}
+#bookmark-import-panel .bmi-guide{white-space:pre-line;margin:0}
+.lt-assist-log .bmi-start:not([hidden]){display:grid;gap:12px}
+.lt-assist-log .bmi h2{font-size:18px;margin:0 0 10px}
+.lt-assist-log .bmi-scroll{overflow:visible;padding-bottom:12px}
+.lt-assist-log .bmi-foot-row{flex-direction:column;align-items:stretch}
+.lt-assist-log .bmi .bmi-foot{background:transparent}
+.lt-assist-log .bmi:has(.bmi-target[hidden]) .bmi-foot{position:sticky;bottom:0;background:var(--lt-stage)}
+.lt-assist-log .bmi .bmi-tags{font-size:13px;color:var(--lt-muted);margin:6px 0}
+.lt-assist-log .bmi .bmi-paste{min-height:66px;height:66px}
+.lt-assist-log .bmi .bmi-summary-row{flex-wrap:wrap}
+.lt-assist-log .bmi .button-row{display:flex;flex-wrap:wrap;gap:8px}
+.lt-assist-log .bmi button{cursor:pointer;word-break:keep-all}
+.lt-assist-log .bmi :is(input,select){box-sizing:border-box;min-width:0}
+@media(max-height:420px){.lt-assist-panel:has(#bookmark-import-panel) .lt-assist-privacy{padding-block:2px}}
 #bookmark-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 /* 재생목록 창도 같은 틀 — 목록(.bmi-scroll)이 스크롤되고 담기 줄(.bmi-foot)은 항상 보인다(#2450 A). */
 #playlist-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}

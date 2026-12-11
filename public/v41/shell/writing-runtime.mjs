@@ -185,6 +185,10 @@ export function createWritingRuntime(ctx){
     // #822 1단계: 북마크에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 쉬운 추가 탭 아래에 둔다.
     // 열리면 공통 창 규칙(#933 한 장)대로 순간 추가 창을 닫고 그 자리에 뜬다.
     shellBookmarkImport=(0,ctx.lazyPanel)(()=>import('./bookmark-import.mjs').then(m=>m.createBookmarkImport({
+      openAssistant: options => {
+        ctx.shellDialogs.requestClose('write-panel');
+        return ctx.openAssistPanel(options);
+      },
       $:ctx.$,
       getMember:()=>ctx.member,
       getSource:()=>ctx.source,

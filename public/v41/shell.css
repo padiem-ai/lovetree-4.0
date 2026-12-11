@@ -819,6 +819,7 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 /* 새 소식 창 닫기(261116): 창을 열면 맨 위에서 열려 ✕가 바로 보인다(updates.mjs — 버전을 골라 열 때만 굴린다).
    목록 맨 끝에도 같은 일을 하는 '닫기' 단추를 둔다 — 스크롤을 끝까지 읽은 손에서 ✕까지 다시 올라가지 않아도 된다. */
 .updates-foot{display:flex;justify-content:center;margin-top:20px}
+@media(min-width:761px){#my-news-panel>.updates-foot{padding-bottom:18px}}
 .updates-foot button{min-height:44px;padding:0 24px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:14px}
 /* 새 소식 창은 비모달로 연다(shell.mjs panel — top layer 밖) — 화면 iframe(#stage>#view z2) 위로 보이게 셸 머리글(z5)보다 아래 z-index를 명시한다. */
 #updates-panel{z-index:4}

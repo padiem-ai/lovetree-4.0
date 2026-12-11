@@ -1,4 +1,5 @@
 import { ApiError } from './errors.js';
+import { createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
@@ -9,6 +10,7 @@ import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from
 // 대화·순간 글은 서버에 저장하지 않고 로그에도 남기지 않는다(로그에는 모드·상태·개수·밀리초만).
 export const TIDY_PATH = '/api/ai-assist/tree-tidy';
 export const INTRO_PATH = '/api/ai-assist/intro';
+export const IMPORT_PATH = '/api/ai-assist/import-sort';
 // 창구의 서버 시간 예산이 60초다(Chat 계약). 이 호출은 그보다 조금 길게 기다려 창구의 답(unavailable 포함)을 받는다.
 export const JSON_LANE_BUDGET_MS = 62_000;
 export const JSON_LANE_RESPONSE_MAX_BYTES = 64 * 1024;
@@ -201,20 +203,27 @@ class LaneError extends Error {
 }
 
 /** 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 둔다(user_tier 같은 필드를 더할 때도 payload 쪽 한 곳). */
-export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS }) {
+export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, tierSupport }) {
   const controller = new AbortController();
   const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
   let response;
   let raw;
   try {
-    response = await fetchImpl(url, {
+    const send = payload => fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       signal: controller.signal,
       redirect: 'error'
     });
+    response = await send(body);
     raw = await response.text();
+    if (tierSupport && body.user_tier && rejectsUserTier(response.status, raw)) {
+      tierSupport.markUnsupported();
+      const { user_tier, ...legacy } = body;
+      response = await send(legacy);
+      raw = await response.text();
+    }
   } catch {
     throw new LaneError(controller.signal.aborted ? 'assist_timeout' : 'assist_unreachable', controller.signal.aborted ? 504 : 502);
   } finally {
@@ -245,6 +254,7 @@ const FAILURE_MESSAGES = Object.freeze({
 });
 
 export function createAssistJsonHandler({
+  unlimited, tierSupport = createUserTierSupport(),
   authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
   fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, rateLimiter = null, onUsage = null,
   log = (record) => console.warn('[lovetree-assist-json]', JSON.stringify(record)), now = () => Date.now()
@@ -255,7 +265,7 @@ export function createAssistJsonHandler({
 
   return async function request(req) {
     const path = String(req?.path ?? '');
-    const lane = path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
+    const lane = path === IMPORT_PATH ? 'import_sort' : path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
     try {
       if (!lane) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
@@ -263,6 +273,31 @@ export function createAssistJsonHandler({
       if (!isEnabled()) return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
       let body;
       try { body = JSON.parse(typeof req?.body === 'string' && req.body ? req.body : '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
+      if (lane === 'import_sort') {
+        const items = body?.items;
+        if (!Array.isArray(items) || !items.length || items.length > 100 || items.some((item, i) => item?.key !== `v${i}` || !clip(item.title, 200))) {
+          throw new ApiError(400, 'invalid_items', '영상 목록을 확인해 주세요.');
+        }
+        await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
+        const payload = {
+          mode: lane, user_hash: assistUserHash(principal.subjectId, userHashSecret),
+          import: {
+            items: items.map(({ key, title, channel, folder }) => ({ key, title: clip(title, 200),
+              channel: clip(channel, 80) || undefined, folder: clip(folder, 80) || undefined })),
+            existing_trees: [], instruction: '가수나 주제별 트리, 노래나 연도별 가지와 영상별 태그를 제안해 주세요.'
+          }
+        };
+        if (unlimited && tierSupport.shouldSend()) {
+          try { payload.user_tier = await unlimited.userTier(principal.subjectId); } catch { payload.user_tier = 'free'; }
+        }
+        try {
+          const { status, trees, tag_suggestions, repaired } = await callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
+          return reply(200, { status, trees, tag_suggestions, repaired });
+        } catch (error) {
+          if (error instanceof LaneError) return reply(error.httpStatus, { status: 'unavailable' });
+          throw error;
+        }
+      }
       const treeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
       if (!ID_RE.test(treeId)) throw new ApiError(400, 'tree_id_invalid', '트리를 확인해 주세요.');
       if (rateLimiter) await rateLimiter.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
