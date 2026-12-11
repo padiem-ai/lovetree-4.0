@@ -1,26 +1,31 @@
 // 상세 열기와 닫기, 순간으로 이동하고 초점 돌려주기. 상태와 시작 순서는 board.js가 맡는다.
 function focusMoment(id, caption) {
-  let m = moments.find(x => x.id === id),
-    el = cardNodes.get(String(id)),
-    size = isWindowed() ? windowedCardBox(m) : { w: el.offsetWidth, h: el.offsetHeight },
-    cx = m.x + size.w / 2,
-    cy = m.y + size.h / 2;
-  let vw = viewport.clientWidth,
-    vh = viewport.clientHeight;
-  view.z = Math.min(vw < 700 ? 1.05 : 1.22, 1.25);
-  view.x = vw / 2 - cx * view.z;
-  view.y = vh / 2 - cy * view.z;
-  applyView(true);
+  const moment = moments.find(item => item.id === id);
+  if (!moment) return;
+  if (!cardNodes.has(String(id))) syncCardNodes({ extra: [id] });
+  const card = cardNodes.get(String(id));
+  if (!card) return;
   setCinemaFocus(id);
-  el = cardNodes.get(String(id));
-  let v = el?.querySelector('video:not(.lt-user-video)');
-  if (v) {
-    v.currentTime = 0;
-    v.play().catch(() => {});
-  }
+  const captionEl = $('#cinemaCaption');
+  captionEl.style.removeProperty('--lt-cinema-caption-lift');
   if (caption) {
-    $('#cinemaCaption').textContent = caption;
-    $('#cinemaCaption').classList.add('show');
+    captionEl.textContent = caption;
+    captionEl.classList.add('show');
+  }
+  const frame = viewport.getBoundingClientRect();
+  const title = $('#cinemaTitle').getBoundingClientRect();
+  const top = Math.max(0, title.bottom - frame.top) + 12;
+  const bottom = Math.min(frame.bottom, captionEl.getBoundingClientRect().top) - frame.top - 12;
+  const height = Math.max(1, bottom - top);
+  view.z = Math.min(frame.width < 700 ? 1.05 : 1.22, (frame.width - 24) / card.offsetWidth, height / card.offsetHeight);
+  captionEl.style.setProperty('--lt-cinema-caption-lift', `${Math.max(0, (height - card.offsetHeight * view.z) / 2 - 8)}px`);
+  view.x = frame.width / 2 - (moment.x + card.offsetWidth / 2) * view.z;
+  view.y = top + height / 2 - (moment.y + card.offsetHeight / 2) * view.z;
+  applyView(true);
+  const video = card.querySelector('video:not(.lt-user-video)');
+  if (video) {
+    video.currentTime = 0;
+    video.play().catch(() => {});
   }
 }
 

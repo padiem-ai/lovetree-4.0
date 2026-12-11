@@ -211,6 +211,40 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
       await frame.locator('#cinemaBtn').click();
       const strip = frame.locator('#cinemaControls');
       await strip.waitFor();
+      await frame.locator('#world').evaluate(world => Promise.allSettled(world.getAnimations().map(animation => animation.finished)));
+      const scene = await frame.locator('.card.cinemaFocus').evaluate(card => {
+        const rect = el => el.getBoundingClientRect().toJSON();
+        const caption = rect(document.querySelector('#cinemaCaption'));
+        const frame = rect(document.querySelector('#viewport'));
+        const tag = card.querySelector('.firstTag');
+        const text = document.createRange();
+        text.selectNodeContents(tag);
+        const tagText = rect(text);
+        const image = card.querySelector('.lt-media img');
+        const imageBox = rect(image);
+        const preview = rect(image.closest('.lt-yt-preview'));
+        const body = rect(image.closest('.lt-media-body'));
+        const photo = { top: Math.max(imageBox.top, preview.top, body.top), bottom: Math.min(imageBox.bottom, preview.bottom, body.bottom) };
+        const clippedCards = [...document.querySelectorAll('#cardLayer .card')].filter(el => {
+          const r = rect(el);
+          return getComputedStyle(el).visibility === 'visible' && r.right > frame.left && r.left < frame.right &&
+            r.bottom > frame.top && r.top < frame.bottom &&
+            (r.left < frame.left - 1 || r.top < frame.top - 1 || r.right > frame.right + 1 || r.bottom > frame.bottom + 1);
+        }).map(el => ({ title: el.querySelector('.cardTitle')?.textContent, box: rect(el) }));
+        return {
+          clippedCards, captionGap: caption.top - rect(card).bottom,
+          stripGap: rect(document.querySelector('#cinemaControls')).top - caption.bottom,
+          tagGap: photo.top - tagText.bottom,
+          tagVisible: getComputedStyle(tag).visibility === 'visible' && tagText.height > 0 &&
+            tagText.top >= rect(tag).top && tagText.bottom <= rect(tag).bottom && tagText.top >= rect(card).top,
+          photoGap: rect(card.querySelector('.cardTitle')).top - photo.bottom
+        };
+      });
+      if (shots) console.log(key, 'scene', JSON.stringify(scene));
+      if (width === 390) assert.deepEqual(scene.clippedCards, [], `${key}: 가장자리에서 잘린 카드가 없다`);
+      assert.ok(scene.captionGap >= 8 && scene.stripGap >= 8, `${key}: 자막이 카드·띠와 겹치지 않는다 ${JSON.stringify(scene)}`);
+      assert.ok(scene.tagVisible && scene.tagGap >= 0, `${key}: 이름표 글자가 사진과 겹치거나 잘리지 않는다 ${JSON.stringify(scene)}`);
+      assert.ok(scene.photoGap >= 0 && scene.photoGap <= 24, `${key}: 사진과 제목 간격 ${scene.photoGap}px`);
       const layout = await strip.evaluate((bar) => {
         const box = el => {
           const { x, y, width, height, right, bottom } = el.getBoundingClientRect();
