@@ -996,10 +996,18 @@ window.LT56Model = (() => {
       const x = Math.max(rect.l, Math.min(c.x, rect.r)), y = Math.max(rect.t, Math.min(c.y, rect.b));
       return Math.hypot(c.x - x, c.y - y) - c.r;
     };
+    // 점·이름표 겹침만 셈(선 교차 제외) — 뿌리 이름표가 겹침 없이 붙었는지 고를 때 쓴다.
+    const dotHitOf = (rect, c) => {
+      let s = 0;
+      for (const r of rects) if (overlaps(rect, r)) s++;
+      for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s++; }
+      return s;
+    };
     const scoreOf = (rect, c) => {
       let s = 0;
       // #2546(개정): 점수 제한 없이 강제하는 이름표(avoidLimit 큰 경우)는 점·다른 이름표 겹침을 가장 무겁게 피하고 선 교차만 받아들인다.
-      const dotW = (opts.avoidLimit ?? 10) >= 1000 ? 1000 : 10;
+      // 뿌리 이름표(adjacent)는 PC에서도 점·이름표 겹침을 가장 무겁게 피해 선 교차(바탕 알약이 가린다)만 받아들인다.
+      const dotW = (opts.avoidLimit ?? 10) >= 1000 || c.adjacent ? 1000 : 10;
       for (const r of rects) if (overlaps(rect, r)) s += dotW;
       for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += dotW; }
       // #2290 후속: 상자를 3px 넓혀 선과 닿는지 본다(crosses가 선 두께만큼 더 넓힌다 — 스치는 선까지 걸린 것으로 셈).
@@ -1093,7 +1101,8 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only || c.adjacent)) {
+      // 뿌리 이름표(adjacent): 휴대폰(avoidLimit 큰 경우)은 늘 붙이고, PC는 점·다른 이름표와 겹치지 않을 때만 붙인다(선 교차는 바탕 알약이 가린다).
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only || (c.adjacent && ((opts.avoidLimit ?? 10) >= 1000 || !dotHitOf(full.best, c))))) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;
