@@ -1502,6 +1502,7 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 /* #2271: 방문 머리줄 '순간으로 보기' — 기존 방문 단추(팔로우)와 같은 모양·44px 영역을 쓴다. */
 /* #2271 후속: 줄을 늘리지 않고 글자 길이에 맞춘다 — 팔로우·나가기와 같은 내용 크기 규칙이다. */
 .lt-visitor-moments{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-weight:600;text-decoration:none;pointer-events:auto;white-space:nowrap;justify-self:start}
+.lt-visitor-moments>[data-i18n="shell.visitMomentsShort"]{display:none}
 body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
 #lt-visitor-caption.lt-visit-plate>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
 #lt-visitor-caption.has-owner:not(.lt-visit-plate)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
@@ -1518,6 +1519,15 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 .visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}
 .visitor-follow-notice:empty{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
+/* 휴대폰 방문 머리줄은 읽기 이름을 유지하고 짧은 번역을 표시한다. */
+@media(max-width:600px){
+#lt-visitor-caption.lt-visit-plate:not([hidden]){padding-top:2px;padding-bottom:2px}
+#lt-visitor-caption.lt-visit-plate:not([hidden]) .lt-plate-cover{height:34px}
+#lt-visitor-caption .lt-visitor-moments{box-sizing:border-box;padding:0 8px}
+.lt-visitor-moments>[data-i18n="shell.visitMoments"]{display:none}
+.lt-visitor-moments>[data-i18n="shell.visitMomentsShort"]{display:inline}
+#lt-visitor-caption .lt-visitor-chips>button{min-width:44px;padding:0 2px}
+}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1448: 트리 고르기 목록의 표지 칸은 그림이 없거나 늦게 와도 첫 글자 표지가 아래에 보인다. */
 .lt-toolbar-picker .tree-cover{position:relative;background:var(--lt-cover-1)}

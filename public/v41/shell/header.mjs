@@ -168,8 +168,14 @@ function renderHeaderLayout({publicReading,tree}) {
     {
       const moments=document.createElement('a');
       moments.className='lt-visitor-moments';
-      moments.textContent='순간으로 보기';
-      moments.setAttribute('aria-label','이 트리의 순간으로 보기');
+      moments.dataset.i18nAria='shell.visitMomentsAria';
+      moments.setAttribute('aria-label',t(moments.dataset.i18nAria));
+      for(const key of ['shell.visitMoments','shell.visitMomentsShort']){
+        const text=document.createElement('span');
+        text.dataset.i18n=key;
+        text.textContent=t(key);
+        moments.append(text);
+      }
       const shareId=String(window.LT41?.activeShareId||publicTree.id||'').trim();
       moments.href=shareId?('#explore/moments?scope=tree&share='+encodeURIComponent(shareId)):'#explore/moments';
       label.append(moments);
