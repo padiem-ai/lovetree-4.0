@@ -179,6 +179,8 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     canvas.addEventListener('keydown', event => {
       const list = nodes();
       if (!list.length || !['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End', 'Enter', ' ', 'Spacebar'].includes(event.key)) return;
+      // 먼저 온 핸들러(지도 입력·잇기)가 이미 맡은 Enter/공백은 상세 판을 또 열지 않는다.
+      if ((event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') && event.defaultPrevented) return;
       event.preventDefault();
       if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
         if (list[index]) win.__lt.selectMoment?.(list[index], true);
