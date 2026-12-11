@@ -926,6 +926,93 @@ test('#2237 단계 3 길 재생 — 움직임 허용이면 빛이 흐르는 애�
   t.after(async () => { await browser.close(); server.close(); });
   await scenarioPlay(browser, base, PATH_COMBOS[0], 'no-preference');
 });
+test('#2237 단계 3 fix3 — 고정 알림 겹침 0·휴대폰 단추 두 줄·제목 줄바꿈·목록 3줄·고른 순간 가운데', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 900000 }, async (t) => {
+  if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const combos = [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden'], [390, 700, 'night'], [390, 700, 'garden']];
+  for (const [width, height, theme] of combos) await t.test(width + 'x' + height + ' ' + theme, async () => {
+    const { frame, context } = await openStage2(browser, base, {
+      width, height, theme, save: true,
+      workspaceOptions: { patch: { m3: { type: 'link', url: 'https://example.com/clip' } } },
+    });
+    const label = width + 'x' + height + ' ' + theme + ': ';
+    try {
+      await frame.locator('#cards [data-id="m8"]').click();
+      await frame.locator('#treeDetail:not([hidden])').waitFor();
+      await frame.waitForTimeout(350);
+      const detail = await frame.evaluate(() => {
+        const acts = document.querySelector('#treeDetailFoot .ts-detail-actions');
+        const kids = [...acts.querySelectorAll(':scope > *')].filter(n => n.getBoundingClientRect().width > 0).map(n => { const r = n.getBoundingClientRect(); return { primary: n.classList.contains('is-primary'), w: r.width, top: r.top, left: r.left }; });
+        const card = document.querySelector('#cards [data-id="m8"]');
+        const st = document.getElementById('stage').getBoundingClientRect(), cr = card.getBoundingClientRect();
+        return {
+          actsW: acts.getBoundingClientRect().width, kids,
+          titleWB: getComputedStyle(document.getElementById('treeDetailTitle')).wordBreak,
+          deltaX: Math.abs((cr.left + cr.width / 2) - (st.left + st.width / 2)),
+          deltaY: Math.abs((cr.top + cr.height / 2) - (st.top + st.height / 2)),
+        };
+      });
+      assert.equal(detail.titleWB, 'keep-all', label + '순간 판 제목은 단어 중간에서 끊기지 않는다');
+      if (width <= 600) {
+        const primary = detail.kids.find(k => k.primary);
+        const rest = detail.kids.filter(k => !k.primary);
+        assert.ok(Math.abs(primary.w - detail.actsW) <= 1, label + '주 단추는 판 폭 전체: ' + JSON.stringify(detail.kids));
+        assert.ok(rest.length >= 2 && rest.every(k => Math.abs(k.top - rest[0].top) <= 1), label + '나머지 단추는 한 줄: ' + JSON.stringify(rest));
+        assert.ok(rest.every(k => Math.abs(k.w - rest[0].w) <= 1), label + '나머지 단추 폭이 같다: ' + JSON.stringify(rest));
+        assert.ok(detail.deltaX <= 2 && detail.deltaY <= 2, label + '고른 순간이 남은 칸 가운데: ' + detail.deltaX + ',' + detail.deltaY);
+      } else {
+        assert.ok(detail.kids.every(k => Math.abs(k.top - detail.kids[0].top) <= 1), label + '넓은 화면 단추는 한 줄');
+      }
+      await frame.locator('#treeDetailPin').click();
+      await frame.locator('#treePathForm').waitFor();
+      await frame.locator('#treePathTitleInput').fill('첫 무대에서 지금까지');
+      await frame.locator('#treePathReflectionInput').fill('다시 봐도 설레요');
+      await frame.locator('#treePathEmotion').selectOption('벅참');
+      await frame.locator('#treePathSubmit').click();
+      await frame.locator('#treePathMain:not([hidden])').waitFor();
+      const notice = await frame.evaluate(() => {
+        const st = document.getElementById('treePathStatus');
+        if (!st || st.hidden || !st.textContent.trim()) return { shown: false };
+        const r = st.getBoundingClientRect();
+        let overlaps = 0;
+        for (const n of document.querySelectorAll('button, a, input, select, [role="switch"]')) {
+          const cs = getComputedStyle(n);
+          if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+          const b = n.getBoundingClientRect();
+          if (!b.width || !b.height) continue;
+          if (Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0) overlaps++;
+        }
+        return { shown: true, text: st.textContent, overlaps, toast: !!document.getElementById('treePathToast') };
+      });
+      assert.equal(notice.shown, true, label + '고정 알림이 띠 안에 뜬다');
+      assert.equal(notice.overlaps, 0, label + '알림이 단추·글을 가리지 않는다: ' + JSON.stringify(notice));
+      assert.equal(notice.toast, false, label + '떠 있는 알약은 없다');
+      await frame.locator('#treePathPlay').click();
+      await frame.waitForFunction(() => window.__yt?.players?.length >= 1 && window.__yt.last().state === 1, null, { timeout: 15000 });
+      await frame.locator('#treePlayNext').click();
+      await frame.waitForFunction(() => [...document.querySelectorAll('#treePlayList .ts-play-item')].findIndex(b => b.getAttribute('aria-current') === 'step') === 1, null, { timeout: 10000 });
+      await frame.waitForTimeout(250);
+      const rows = await frame.evaluate(() => {
+        const sc = document.getElementById('treePlayScroll').getBoundingClientRect();
+        let full = 0;
+        for (const li of document.querySelectorAll('#treePlayList > li')) {
+          const r = li.getBoundingClientRect();
+          if (r.top >= sc.top - 1 && r.bottom <= sc.bottom + 1) full++;
+        }
+        const cur = document.querySelector('#treePlayList .ts-play-item[aria-current="step"]').getBoundingClientRect();
+        return { full, deltaY: Math.abs((cur.top + cur.height / 2) - (sc.top + sc.height / 2)) };
+      });
+      if (width <= 600) assert.ok(rows.full >= 3, label + '재생 목록이 3줄 이상 보인다: ' + JSON.stringify(rows));
+      else assert.ok(rows.full >= 2, label + '재생 목록이 2줄 이상 보인다: ' + JSON.stringify(rows));
+      assert.ok(rows.deltaY <= 48, label + '지금 칸이 목록 가운데 근처: ' + JSON.stringify(rows));
+    } finally {
+      await context.close();
+    }
+  });
+});
 test('#2237 단계 3 성능: 순간 60개 트리에서 고정·풀기·재생·이전/다음 동안 조작마다 50ms 넘는 작업 0', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 180000 }, async (t) => {
   if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
   const server = await serve();

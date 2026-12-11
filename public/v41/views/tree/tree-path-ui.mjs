@@ -35,16 +35,7 @@ export function createTreePaths(ctx) {
     statusEl.textContent = notice;
     if (fade && notice) noticeTimer = setTimeout(() => { if (notice === text) { notice = ''; renderBar(); } }, 4000);
   };
-  // 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다.
-  let toastTimer = 0;
-  function showPathToast(text) {
-    const toast = $('treePathToast');
-    if (!toast) return;
-    clearTimeout(toastTimer);
-    toast.textContent = text;
-    toast.hidden = false;
-    toastTimer = setTimeout(() => { toastTimer = 0; toast.hidden = true; }, 3500);
-  }
+  // 고정 완료 알림은 길 띠 안 한 줄로 몇 초 띄운다 — 떠 있는 알약은 어느 자리에서도 단추·글을 덮을 수 있다.
 
   /* ── 글자(ko·en 사전) ── */
   function paintWords() {
@@ -198,8 +189,7 @@ export function createTreePaths(ctx) {
     if (path?.id) data.paths = [...paths().filter((item) => item.id !== path.id), path]; else ctx.refreshPaths();
     if (!pinned) { renderBar(); return; }
     Object.assign(pinned, { pathId: path?.id || '', title: path?.title || '', reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
-    setNotice('');
-    showPathToast(t('tree.path.pinned'));
+    setNotice(t('tree.path.pinned'), { fade: true });
     renderBar();
     $('treePathPlay').focus({ preventScroll: true });
   }
@@ -249,8 +239,14 @@ export function createTreePaths(ctx) {
       li.classList.toggle('is-current', i === index);
       li.classList.toggle('is-skipped', !!play.items[i].unavailable);
     });
-    // 지금 칸이 반쯤 잘려 보이지 않게 목록 안에서 보이게 한다.
-    try { $('treePlayList').children[index]?.scrollIntoView?.({ block: 'nearest' }); } catch { /* 스크롤을 못 잡는 환경 */ }
+    // 지금 칸이 목록 가운데 오게 스크롤한다 — 앞뒤 칸이 함께 보인다.
+    try {
+      const scroller = $('treePlayScroll'), row = $('treePlayList').children[index];
+      if (scroller && row) {
+        const sr = scroller.getBoundingClientRect(), rr = row.getBoundingClientRect();
+        scroller.scrollTop += (rr.top + rr.height / 2) - (sr.top + sr.height / 2);
+      }
+    } catch { /* 스크롤을 못 잡는 환경 */ }
     $('treePlayPrev').disabled = index <= 0;
   }
   function paintNotice(item, reason = '') {

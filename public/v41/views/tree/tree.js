@@ -1072,11 +1072,23 @@ function revealInLayout(id) {
   draw();
   applyNow();
 }
+// 판을 처음 열기 전 자리 — 좁은 화면에서 판을 열 때 고른 순간을 가운데로 옮긴 뒤 닫으면 여기로 돌아간다.
+let viewBeforeDetail = null;
 // 판이 열리거나 순간을 옮긴 뒤 고른 순간이 무대 밖이면 안으로 데려온다(맞춤 보기는 이미 전체가 보인다).
 function bringPickIntoView() {
   const card = state.pick ? ensureCard(state.pick) : null;
   if (!card) return;
   const r = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), m = 12;
+  // 좁은 화면에서 순간 판이 열려 있으면(재생 중 가려진 판은 제외) 고른 순간을 남은 칸의 가운데에 둔다.
+  if (view.narrow && !detail.hidden && getComputedStyle(detail).display !== 'none') {
+    glide();
+    state.tx += (s.left + s.width / 2) - (r.left + r.width / 2);
+    state.ty += (s.top + s.height / 2) - (r.top + r.height / 2);
+    state.mode = 'free';
+    applyNow();
+    rememberView();
+    return;
+  }
   if (r.left >= s.left + m && r.right <= s.right - m && r.top >= s.top + m && r.bottom <= s.bottom - m) return;
   glide();
   keepCardVisible(card);
@@ -1087,10 +1099,12 @@ function showDetail(moment, { play = false } = {}) {
   const changed = previous?.id !== moment.id;
   const mediaChanged = changed || ['externalUrl', 'url', 'image', 'startSeconds', 'endSeconds'].some(key => previous[key] !== moment[key]);
   const id = String(moment.id);
+  const opensPanel = detail.hidden;
   detailMoment = moment;
   hidePeek();
   detail.hidden = false;
   resizeStage();
+  if (opensPanel && view.narrow && !viewBeforeDetail) viewBeforeDetail = { tx: state.tx, ty: state.ty, scale: state.scale, mode: state.mode };
   revealInLayout(id);
   // 누름(들어가기)만 선을 그린다. 다시 읽기·뒤로 가기는 바로 켜진 채로 둔다.
   if (play && !paths.isPinned()) armLit(id); else if (paths.isPinned() || state.litFor !== id) armLit(null);
@@ -1126,6 +1140,12 @@ function closeDetail({ keepView = false } = {}) {
   armLit(null);
   setPick(null);
   resizeStage();
+  // 자리 유지 닫기(바깥 누름)는 판을 열기 전 자리로 돌아간다. Esc·×는 아래 맞춤 자리를 쓴다.
+  if (keepView && viewBeforeDetail) {
+    state.tx = viewBeforeDetail.tx; state.ty = viewBeforeDetail.ty; state.scale = viewBeforeDetail.scale; state.mode = viewBeforeDetail.mode;
+    applyNow(); rememberView();
+  }
+  viewBeforeDetail = null;
   // #2237: Esc·×로 닫으면 맞춤 자리로 돌아온다.
   if (!keepView) { fitAll(true); rememberView(); focusMoment(id); }
   // 닫기는 현재 기록만 갱신한다. 셸에는 고른 순간이 남아 책에서 이어 볼 수 있다.

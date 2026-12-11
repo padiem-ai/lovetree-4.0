@@ -139,7 +139,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 }
 .ts-detail h2{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
-  align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);overflow-wrap:anywhere;
+  align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);word-break:keep-all;overflow-wrap:anywhere;
 }
 .ts-detail-scroll{overflow:auto;overscroll-behavior:contain;container-type:size;padding:0 16px 16px}
 .ts-detail-scroll:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:-2px}
@@ -294,6 +294,13 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 /* 단추 줄: 책에서 이어 보기(주 단추) · 보드 · 지도 · YouTube */
 .ts-detail-actions .ts-detail-control{flex:1 1 auto}
 .ts-detail-actions .is-primary{flex-grow:2}
+@media(max-width:600px){
+  /* 휴대폰 순간 판은 단추 두 줄만큼 아래 고정 칸이 높아, 본문이 이전 칸까지 보이게 판을 조금 더 키운다. */
+  .ts-layout:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,54%)}
+  /* 휴대폰 순간 판 단추: 주 단추는 판 폭 전체 첫 줄, 나머지는 같은 폭 셋 둘째 줄. 재생 판 단추 줄은 그대로 둔다. */
+  .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions .is-primary{grid-column:1/-1}
+}
 .ts-detail .ts-detail-control.is-primary{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .ts-detail .ts-detail-control.is-primary:hover{color:var(--lt-primary-ink)}
 .ts-detail .ts-detail-control:disabled{cursor:default;opacity:.7}
@@ -341,9 +348,6 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-field select{appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
 .ts-pathbar-formactions{display:flex;gap:8px}
 .ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
-/* 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다. */
-.ts-path-toast{position:fixed;left:50%;bottom:calc(var(--ts-footer-h,48px) + 12px);transform:translateX(-50%);z-index:60;margin:0;max-width:min(92vw,480px);padding:10px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.ts-path-toast[hidden]{display:none}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
   /* 휴대폰: 길을 고정해 보는 동안은 칩 줄을 접어 길 막대를 낮게 둔다(아래 판의 이어진 순간이 스크롤 없이 보이게). 풀면 칩이 돌아온다. */
@@ -382,11 +386,22 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   .ts-play .ts-detail-scroll{padding-inline:12px}
 }
 @media(max-width:600px){
-  /* 휴대폰: 영상은 판 폭 전체 16:9로 위에, 감상은 제목 아래 한 줄, 설명도 한 줄로 보인다. */
-  .ts-play-top{display:block;padding:0 12px 8px}
-  .ts-play-top>.ts-play-stage{width:100%;margin:0 0 8px}
-  .ts-play .ts-play-reflection{-webkit-line-clamp:1}
+  /* 휴대폰: 영상은 판 폭 전체 16:9로 위에, 감상은 제목 아래 한 줄, 설명도 한 줄로 보인다.
+     재생 목록이 적어도 3줄 보이게 판을 키우고 영상 높이를 화면의 24%까지로 줄인 뒤 위아래를 조인다. */
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,86%)}
+  .ts-play-top{display:block;padding:0 12px 4px}
+  .ts-play-top>.ts-play-stage{width:min(100%,calc(24vh * 16 / 9));margin:0 auto 4px}
+  .ts-play .ts-play-header{padding:4px 12px 2px}
+  .ts-play .ts-play-reflection{-webkit-line-clamp:1;margin:0 0 4px}
+  .ts-play .ts-play-top .ts-play-now{margin-top:4px}
   .ts-play .ts-play-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+  .ts-play .ts-play-foot{padding:6px 12px 8px;gap:4px}
+  .ts-play .ts-play-list{margin:0 0 8px}
+}
+@media(max-width:600px) and (max-height:760px){
+  /* 짧은 휴대폰 화면: 목록 3줄을 지키려고 판을 더 키우고 영상 높이를 화면의 20%까지로 줄인다. */
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,92%)}
+  .ts-play-top>.ts-play-stage{width:min(100%,calc(20vh * 16 / 9))}
 }
 @media(max-height:400px){.ts-play-stage{width:min(100%,160px)}}
 .ts-play-stage>div,.ts-play-stage iframe{display:block;position:relative;z-index:1;width:100%;height:100%;border:0}
