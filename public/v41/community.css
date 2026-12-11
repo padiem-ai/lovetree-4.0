@@ -697,9 +697,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
- /* #2543: 지역 단추 이름은 '지역 ▾'로 맞추고 휴대폰에서는 짧게 보인다(구현·선택 표시 aria-label은 그대로). */
- #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center;font-size:0}
- #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger::before{content:'지역 ▾';font-size:13px}
+ /* #2543: 지역 단추 이름은 '지역 ▾'로 맞춘다(휴대폰 줄임은 paintRegionScope가 글자로 한다 — 0px 서식은 작은글자 검사에 걸린다). */
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
  #community-panel .community-top-row.is-crowded::-webkit-scrollbar{display:none}
  #community-panel .community-top-row.is-crowded .community-tree-scope,#community-panel .community-top-row.is-crowded .community-region-scope{order:1;margin-inline-start:0}
@@ -969,7 +968,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-mobile-tabs-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 #community-panel .community-mobile-tabs-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink);cursor:pointer}
 @media(max-width:780px){
- #community-panel .community-top-row .community-mobile-tabs{display:block}
+ #community-panel .community-top-row .community-mobile-tabs{display:block;order:-2}
+ /* #2543 후속: 휴대폰 줄 순서 [트리·순간][카드 보기][][★][최신][전체][지역] — 회원 정보가 늦게 와도 앞 단추들이 밀리지 않게 한다(CLS·탭 시작 위치). */
+ #community-panel .community-top-row:not(.is-moments) .community-discover-picker{order:-1}
+ #community-panel .community-top-row:not(.is-moments) .community-tree-scope{order:3}
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope{order:4}
  #community-panel:has(#community-tab-trees) .community-top-row .community-tabs,
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{display:none}
 }

@@ -309,13 +309,16 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const own=ownCountryCode();
   const mineLabel=own?t('discover.myCountry')+' ('+regionCountryName(own)+')':t('discover.myCountry');
   const label='지역: '+(discoverRegion==='mine'?mineLabel:discoverRegion==='all'?t('discover.world'):regionCountryName(discoverRegion));
-  regionScopeTrigger.textContent=label+' ▾';
+  // #2543: 휴대폰에서는 이름만 짧게('지역 ▾') 보이고, 전체 이름은 aria-label에 남긴다.
+  const narrow=typeof matchMedia==='function'&&matchMedia('(max-width: 780px)').matches;
+  regionScopeTrigger.textContent=(narrow?'지역':label)+' ▾';
   regionScopeTrigger.setAttribute('aria-label',label);
   regionScope.classList.toggle('is-filtered',discoverRegion!=='all');
   regionButtons.forEach((button,value)=>button.setAttribute('aria-pressed',String(value===discoverRegion)));
  }
  regionScope.append(regionScopeTrigger,regionScopeOptions);
  regionScope.addEventListener('toggle',()=>{if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);});
+ try{matchMedia('(max-width: 780px)').addEventListener?.('change',()=>paintRegionScope());}catch{}
  paintRegionOptions();
  // #2440 2단계: 트리 있는 나라 목록은 서버가 센다(코드·개수만). 실패하면 전 세계/내 나라만 남긴다.
  void (async()=>{try{const answer=await api.regions?.();if(answer?.ok&&Array.isArray(answer.countries)){regionCountries=answer.countries.filter(country=>/^[a-z]{2}$/.test(country?.code||'')&&Number(country?.count)>0).map(country=>({code:country.code,count:Number(country.count)}));paintRegionOptions();}}catch{}})();
