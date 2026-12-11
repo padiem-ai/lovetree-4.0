@@ -461,6 +461,8 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
     // 손님으로 둘러본 흔적(out)이 남은 채 로그인한 첫 화면
     { who: '회원', hash: '#my/book', width: 1440, theme: 'night', stored: 'out' },
     { who: '회원', hash: '#my/shelf', width: 390, theme: 'garden', stored: '' },
+    { who: '회원', hash: '#my/shelf', width: 844, theme: 'night', stored: '' },
+    { who: '손님', hash: '#my/shelf', width: 844, theme: 'night', stored: '' },
     { who: '손님', hash: '#my/shelf', width: 1440, theme: 'night', stored: '' },
     { who: '손님', hash: '#home', width: 1440, theme: 'garden', stored: '' }
   ];
@@ -468,7 +470,7 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
     for (const { who, hash, width, theme, stored } of cases) {
       const member = who === '회원';
       const key = [who, hash, width, theme, stored ? '흔적 ' + stored : '흔적 없음'].join(' ');
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
       try {
         if (member) await ctx.addInitScript(() => {
           const own = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
@@ -477,7 +479,7 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
         await ctx.addInitScript(([themeName, hint]) => {
           try { localStorage.setItem('lt41.theme', themeName); if (hint) localStorage.setItem('lt41.headerAuthHint.v1', hint); } catch {}
           window.__headerFrames = [];
-          const names = ['.brand', '.main-nav', '.tree-frame', '.tree-slot', '#tree-views', '#community-menu', '.header-actions', '#theme-toggle', '.account-slot', '#account-entry', '#account-avatar', '#record-menu', '#write-menu', '#mobile-more'];
+          const names = ['.brand', '.main-nav', '.tree-frame', '.tree-slot', '#tree-views', '#community-menu', '.header-actions', '#assist-toggle', '#theme-toggle', '.account-slot', '#account-entry', '#account-avatar', '#record-menu', '#write-menu', '#mobile-more'];
           const shown = (selector) => {
             const el = document.querySelector(selector);
             if (!el || el.hidden) return false;
@@ -515,6 +517,16 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
         }
         assert.deepEqual(Object.entries(moves).filter(([, value]) => value > 8), [], key + ' 첫 그림 이후 8px 초과 이동 없음');
         assert.equal(last.phase, 'ready', key + " 머리줄 '확인 중'이 풀린다");
+        if (width < 1000) {
+          for (const frame of frames) {
+            const ids = ['#mobile-more', '.brand', '#assist-toggle', '#theme-toggle', '.account-slot'];
+            const boxes = ids.map(id => frame.rects[id]);
+            assert.ok(boxes.every(Boolean), key + ' 첫 그림부터 ☰·로고·✦·☀·계정 칸을 잡는다 ' + JSON.stringify({ boxes, phase: frame.phase, hint: frame.hint }));
+            assert.ok(boxes.every((box, i) => !i || boxes[i - 1][0] + boxes[i - 1][2] <= box[0]), key + ' 머리줄 순서 ☰·로고·✦·☀·계정 ' + JSON.stringify(boxes));
+            assert.equal(boxes[2][2], 44, key + ' ✦ 칸 폭 44px');
+          }
+          assert.equal(await page.locator('#assist-toggle').isEnabled(), true, key + ' 회원은 도우미, 손님은 로그인 안내를 열 수 있다');
+        }
         if (member) {
           assert.equal(last.hint, 'in', key + ' 회원으로 확정');
           assert.equal(frames.some((frame) => frame.login), false, key + " 회원에게 '로그인'이 잠깐도 보이지 않는다");
@@ -531,6 +543,64 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
   } finally {
     await closeAll(() => browser.close(), () => closeServer(server));
   }
+});
+
+test('#2501 방문 주소에서는 ✦가 나타나지 않고, 손님 홈으로 돌아오면 제자리에 온다', { skip: skip952 || undefined, timeout: 90000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const { fixtureTree, SHARE_ID } = await import('./helpers/shell-states.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium952.launch();
+    const tree = fixtureTree();
+    const visit = { ok: true, visit: { shareId: SHARE_ID, view: 'shelf', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] };
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      for (const [hash, endpoint] of [[`#visit/${SHARE_ID}/shelf`, `/api/public/visits/${SHARE_ID}`], ['#u/qa_owner/shelf', '/api/public/people/qa_owner/visit']]) {
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          const reply = Promise.withResolvers();
+          await ctx.route('**/api/**', r => r.fulfill({ status: ['/api/account', '/api/workspace'].includes(new URL(r.request().url()).pathname) ? 401 : 200, json: { ok: false, items: [] } }));
+          await ctx.route('**' + endpoint, async r => { await reply.promise; await r.fulfill({ json: visit }); });
+          const page = await ctx.newPage();
+          try {
+            const requested = page.waitForRequest(r => new URL(r.url()).pathname === endpoint);
+            await page.goto(base + '/v41/' + hash, { waitUntil: 'domcontentloaded' });
+            await requested;
+            assert.equal(await page.locator('#assist-toggle').isVisible(), false, `${width} ${hash} 응답 전 ✦ 없음`);
+          } finally { reply.resolve(); }
+          await page.waitForFunction(() => document.body.dataset.recordSource === 'share');
+          assert.equal(await page.locator('#assist-toggle').isVisible(), false, `${width} ${hash} 감상 중 ✦ 없음`);
+          await page.locator('.brand').click();
+          await page.waitForFunction(() => location.hash === '#home' && document.body.dataset.recordSource !== 'share');
+          assert.equal(await page.locator('#assist-toggle').isVisible(), true, `${width} ${hash} 홈 복귀 뒤 ✦가 예약 칸에 보인다`);
+          assert.equal(await page.locator('#assist-toggle').isEnabled(), true, `${width} ${hash} 손님은 로그인 안내를 열 수 있다`);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
+});
+
+test('#2501 PC에서는 회원이 로컬 백업을 열면 로그인 흔적이 남아 있어도 ✦가 숨는다', { skip: skip952 || undefined, timeout: 45000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium952.launch();
+    const { page, ctx } = await openShellState(browser, base, { screen: 'home', kind: 'member', returning: true });
+    try {
+      const toggle = page.locator('#assist-toggle');
+      await toggle.waitFor();
+      assert.equal(await toggle.isEnabled(), true);
+      const state = { version: 1, trees: [fixtureTree()], prefs: {} };
+      await page.locator('#file').setInputFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
+      await page.waitForFunction(() => document.body.dataset.recordSource === 'file');
+      assert.equal(await toggle.isVisible(), false, '백업의 단추는 PC에서 숨는다');
+      assert.equal(await toggle.isDisabled(), true);
+    } finally { await ctx.close(); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
 });
 
 // #2542 보충: 휴대폰 머리줄 순서 [☰] LoveTree … [☀][C], 손님은 C 자리에 로그인, 내 글 반응 점은 C에 붙는다(390 × 밤·정원).

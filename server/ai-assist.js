@@ -4,6 +4,7 @@ import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
 import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
+import { retryAfterHeaders } from './rate-limit.js';
 
 // #2380 1단계: 담을 때 상담 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구(lovetree_assistant).
 // 브라우저가 창구를 직접 부르지 않는다. 주소와 키는 환경값 이름으로만 읽고 값은 다루지 않는다.
@@ -14,7 +15,11 @@ export const ASSIST_MESSAGE_MAX_CHARS = 2_000;
 export const ASSIST_MAX_TREES = 20;
 export const ASSIST_TREE_TAGS = 5;
 export const ASSIST_PATH = '/api/ai-assist';
+export const ASSIST_ASK_PATH = '/api/ai-assist/ask';
 export const ASSIST_STATUS_PATH = '/api/ai-assist/status';
+export const ASSIST_ASK_TIMEOUT_MS = 62_000;
+export const ASSIST_PANEL_RATE_PER_MINUTE = 10;
+export const assistPanelRateKey = (productId, subjectId) => [productId, 'assist-json', subjectId].join('\0');
 const STREAM_HEADERS = Object.freeze({
   'content-type': 'text/event-stream; charset=utf-8',
   'cache-control': 'no-cache, no-transform',
@@ -51,6 +56,27 @@ function assistMessages(raw) {
     .map((turn) => ({ role: turn.role, content: String(turn.content ?? turn.text ?? '').slice(0, ASSIST_MESSAGE_MAX_CHARS) }))
     .filter((turn) => turn.content.trim());
   return turns.slice(-ASSIST_MAX_MESSAGES);
+}
+
+function buildAskPayload(body, subjectId, userHashSecret) {
+  const question = typeof body?.question === 'string' ? body.question.trim() : '';
+  if (!question || question.length > 500) throw new ApiError(400, 'invalid_question', '질문을 500자 이내로 써 주세요.');
+  const item = body.item;
+  const history = (Array.isArray(body.history) ? body.history.slice(-10) : [])
+    .filter((turn) => (turn?.role === 'user' || turn?.role === 'assistant') && typeof turn.content === 'string' && turn.content.trim())
+    .map(({ role, content }) => ({ role, content: content.slice(0, 1000) }));
+  return {
+    mode: 'ask',
+    user_hash: assistUserHash(subjectId, userHashSecret),
+    item: {
+      type: cleanText(item?.type, 32) || 'screen',
+      id: cleanText(item?.id, 128) || 'assistant',
+      title: cleanText(item?.title, 200) || 'LoveTree',
+      text: typeof item?.text === 'string' ? item.text.slice(0, 2000) : ''
+    },
+    question,
+    history
+  };
 }
 
 const ASSIST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
@@ -237,6 +263,7 @@ export function createAiAssistHandler({
   assistKey = '',
   enabled = false,
   timeoutMs = ASSIST_TIMEOUT_MS,
+  askTimeoutMs = ASSIST_ASK_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
   loadTrees = null,
   loadCountry = null,
@@ -245,6 +272,7 @@ export function createAiAssistHandler({
   localeEnabled = false,
   // #2407 3단계: 호출 결과 개수만 넘긴다(대화 본문·user_hash는 넘기지 않는다). 실패해도 흐름을 막지 않는다.
   onUsage = null,
+  rateLimiter = null,
   unlimited = null,
   userTierSupport = createUserTierSupport()
 } = {}) {
@@ -256,6 +284,40 @@ export function createAiAssistHandler({
     body: { error: { code: 'assist_off', message: 'AI에게 묻기는 지금 켜져 있지 않아요.' } },
     headers
   });
+
+  async function capturePayload(body, subjectId) {
+    let trees = [];
+    if (typeof loadTrees === 'function') {
+      try { trees = await loadTrees({ productId, subjectId }); }
+      catch (error) { logServerError(error, 'lovetree-assist'); trees = []; }
+    }
+    let country = '';
+    if (localeEnabled && typeof loadCountry === 'function') {
+      try { country = await loadCountry({ productId, subjectId }); }
+      catch (error) { logServerError(error, 'lovetree-assist'); country = ''; }
+    }
+    // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
+    const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
+    let channel = cleanText(videoIn.channel, 200);
+    let channelReason = channel ? '' : 'no_client';
+    if (!channel && youtubeClient && typeof youtubeClient.videos === 'function') {
+      try {
+        const metas = await youtubeClient.videos([String(videoIn.id ?? '')]);
+        channel = cleanText(metas?.[0]?.channelTitle, 200);
+        if (!channel) channelReason = 'empty';
+      } catch (error) { channelReason = assistYoutubeReason(error); /* 채우지 못해도 아래에서 끝낸다 */ }
+    }
+    if (!channel) {
+      const missing = new Error(`assist channel missing youtube failure ${channelReason || 'unknown'}`);
+      missing.code = 'channel_missing';
+      logServerError(missing, 'lovetree-assist');
+      emitUsage('ai_assist_unavailable');
+      throw new ApiError(503, 'assist_unavailable', '지금은 쓸 수 없어요');
+    }
+    const filledBody = { ...body, video: { ...videoIn, channel } };
+    return buildAssistPayload({ subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country });
+  }
+
   return async function request(req) {
     try {
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
@@ -264,48 +326,26 @@ export function createAiAssistHandler({
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
         return { status: 200, body: { ok: true, enabled: isEnabled() }, headers };
       }
-      if (path !== ASSIST_PATH) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
+      const ask = path === ASSIST_ASK_PATH;
+      if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       if (!isEnabled()) { emitUsage('ai_assist_unavailable'); return assistOff(); }
       const body = readBody(req);
-      let trees = [];
-      if (typeof loadTrees === 'function') {
-        try { trees = await loadTrees({ productId, subjectId: principal.subjectId }); }
-        catch (error) { logServerError(error, 'lovetree-assist'); trees = []; }
-      }
-      let country = '';
-      if (localeEnabled && typeof loadCountry === 'function') {
-        try { country = await loadCountry({ productId, subjectId: principal.subjectId }); }
-        catch (error) { logServerError(error, 'lovetree-assist'); country = ''; }
-      }
-      // Chat 계약: 채널이 비면 공용 유튜브 클라이언트로 한 번만 채운다 — 그래도 비면 보내지 않는다.
-      const videoIn = body?.video && typeof body.video === 'object' ? body.video : {};
-      let channel = cleanText(videoIn.channel, 200);
-      let channelReason = channel ? '' : 'no_client';
-      if (!channel && youtubeClient && typeof youtubeClient.videos === 'function') {
-        try {
-          const metas = await youtubeClient.videos([String(videoIn.id ?? '')]);
-          channel = cleanText(metas?.[0]?.channelTitle, 200);
-          if (!channel) channelReason = 'empty';
-        } catch (error) { channelReason = assistYoutubeReason(error); /* 채우지 못해도 아래에서 끝낸다 */ }
-      }
-      if (!channel) {
-        const missing = new Error(`assist channel missing youtube failure ${channelReason || 'unknown'}`);
-        missing.code = 'channel_missing';
-        logServerError(missing, 'lovetree-assist');
-        emitUsage('ai_assist_unavailable');
-        return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
-      }
-      const filledBody = { ...body, video: { ...videoIn, channel } };
+      const payload = ask
+        ? buildAskPayload(body, principal.subjectId, userHashSecret)
+        : await capturePayload(body, principal.subjectId);
+      if (ask) await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), ASSIST_PANEL_RATE_PER_MINUTE);
       // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
       let userTier = null;
       if (unlimited) {
         try { userTier = await unlimited.userTier(principal.subjectId); } catch { userTier = 'free'; }
       }
       const withTier = userTier && userTierSupport.shouldSend();
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country, userTier: withTier ? userTier : null });
+      if (withTier) payload[B14_USER_TIER_FIELD] = userTier;
       const controller = new AbortController();
-      const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
+      const budget = ask ? askTimeoutMs : timeoutMs;
+      const started = Date.now();
+      const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, budget));
       timer.unref?.();
       const post = (body) => fetchImpl(assistUrl, {
         method: 'POST',
@@ -337,20 +377,22 @@ export function createAiAssistHandler({
       } catch {
         clearTimeout(timer);
         emitUsage('ai_assist_failed');
+        if (ask && controller.signal.aborted) return { status: 504, body: { error: { code: 'assist_timeout' } }, headers };
         return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
       }
       if (!upstream?.ok || !upstream.body) {
         clearTimeout(timer);
         try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
+        if (ask && upstream?.status === 429) return { status: 429, body: { error: { code: 'assist_limited' } }, headers };
         emitUsage('ai_assist_failed');
         return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
       }
       emitUsage('ai_assist');
-      const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs });
+      const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs: ask ? budget - (Date.now() - started) : budget });
       clearTimeout(timer);
       return { status: 200, headers: { ...headers, ...STREAM_HEADERS }, stream };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
       logServerError(error, 'lovetree-assist');
       return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
     }

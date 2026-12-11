@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, assistUserHash, ASSIST_TIMEOUT_MS } from '../server/ai-assist.js';
+import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, assistUserHash, ASSIST_TIMEOUT_MS, ASSIST_ASK_PATH } from '../server/ai-assist.js';
 import { createFakeAiAssistFetch } from '../server/testing/fake-ai-assist.js';
 import { subjectHash } from '../server/account-service.js';
 import { ApiError } from '../server/errors.js';
@@ -43,6 +43,7 @@ function buildHandler(overrides = {}) {
     enabled: true,
     localeEnabled: overrides.localeEnabled === true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
+    rateLimiter: overrides.rateLimiter,
     fetchImpl: overrides.fetchImpl || fake,
     youtubeClient: overrides.youtubeClient || null,
     onUsage: overrides.onUsage || null,
@@ -59,6 +60,7 @@ function buildHandler(overrides = {}) {
 }
 
 const postReq = (body) => ({ path: '/api/ai-assist', method: 'POST', body: JSON.stringify(body) });
+const askReq = (body) => ({ ...postReq(body), path: ASSIST_ASK_PATH });
 const postBody = {
   messages: [{ role: 'user', text: '이 영상 어느 트리가 좋아요?' }],
   video: { url: 'https://www.youtube.com/watch?v=abc12345678&t=76', id: 'abc12345678', title: '시험 영상', channel: '시험 채널', startSeconds: '1:16', endSeconds: '1:25' },
@@ -78,6 +80,51 @@ test('#2380 로그인하지 않으면 401이고 상태 읽기도 막힌다', asy
   assert.equal(ask.status, 401);
   const status = await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' });
   assert.equal(status.status, 401);
+  assert.equal((await handler(askReq({ question: '안녕?' }))).status, 401);
+});
+
+test('#2501 판 질문은 영상 없이 묻고, 상한·서버 등급·분당 한도·SSE 한도를 지킨다', async () => {
+  const calls = [];
+  const { handler } = buildHandler({
+    timeoutMs: 10,
+    rateLimiter: createRateLimiter({ now: () => 1000 }),
+    unlimited: { userTier: async (id) => { assert.equal(id, SUBJECT); return 'plus'; } },
+    youtubeClient: { videos: () => assert.fail('질문은 영상 정보를 조회하지 않는다') },
+    fetchImpl: async (_url, init) => {
+      calls.push(JSON.parse(init.body));
+      if (calls.length === 1) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(init.signal.aborted, false, '영상 상담의 짧은 기한을 사용하지 않는다');
+      return new Response('event: complete\ndata: {"status":"limited"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+    }
+  });
+  for (const question of ['', '가'.repeat(501)]) assert.equal((await handler(askReq({ question }))).status, 400);
+  const question = '첫 무대를 어떻게\n소개할까?';
+  const request = askReq({
+    question, user_tier: 'max', video: { id: 'unrelated' },
+    history: Array.from({ length: 12 }, () => ({ role: 'assistant', content: '가'.repeat(1010), email: 'dummy' })),
+    item: { type: 'selection', title: '고른 글', text: '나'.repeat(2100), owner: 'dummy' }
+  });
+  const result = await handler(request);
+  assert.equal(result.status, 200);
+  assert.match(await new Response(result.stream).text(), /"status":"limited"/);
+  assert.deepEqual(Object.keys(calls[0]).sort(), ['history', 'item', 'mode', 'question', 'user_hash', 'user_tier']);
+  assert.equal(calls[0].mode, 'ask');
+  assert.equal(calls[0].question, question);
+  assert.equal(calls[0].user_tier, 'plus');
+  assert.equal(calls[0].history.length, 10);
+  assert.deepEqual(calls[0].history[0], { role: 'assistant', content: '가'.repeat(1000) });
+  assert.deepEqual(calls[0].item, { type: 'selection', id: 'assistant', title: '고른 글', text: '나'.repeat(2000) });
+  for (let i = 0; i < 9; i++) await (await handler(request)).stream.cancel();
+  assert.equal((await handler(request)).status, 429);
+  assert.equal(calls.length, 10);
+});
+
+test('#2501 판 질문 SSE가 완료 전에 끊기면 받은 조각을 성공으로 처리하지 않는다', async () => {
+  const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question: '안녕?' } }, async (path) => {
+    assert.equal(path, ASSIST_ASK_PATH);
+    return new Response('event: delta\ndata: {"delta":"아직 쓰는 중"}\n\n');
+  });
+  assert.equal(outcome.status, 'unavailable');
 });
 
 // #2407 3단계: 도우미 성공·실패·꺼짐이 이름만으로 오른다. 대화 본문·user_hash는 넘기지 않고,
@@ -851,6 +898,186 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   assert.ok(limited > 0, '저장된 번역을 읽는 요청도 분당 횟수를 센다(DB 보호)');
 });
 
+// ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
+import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, TIDY_PATH, INTRO_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+import { createUsageCounter, USAGE_METRICS } from '../server/usage-daily.js';
+
+const J_SUBJECT = 'sub_assistjson01';
+const J_OTHER = 'sub_assistjson02';
+const NOTE_LONG = '가'.repeat(450);
+const momentsFor = (count, tagged = 0) => Array.from({ length: count }, (_, i) => ({
+  id: 'jm' + String(i + 1).padStart(3, '0'), parentId: i ? 'jm001' : null, title: i === 3 ? '제'.repeat(140) : '순간 ' + (i + 1),
+  note: i === 3 ? NOTE_LONG : '메모 ' + (i + 1), keywords: i < tagged ? ['가수:에이', '노래:비'] : [], date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+  createdAt: '2026-01-01T00:00:' + String(i % 60).padStart(2, '0') + '.000Z', createdOrder: i + 1, emotion: '설렘', url: 'https://www.youtube.com/watch?v=abcdefghijk',
+  mediaMetadata: { title: '영상 ' + (i + 1), channel: '채널 ' + (i % 3) }
+}));
+const jTrees = (overrides = {}) => [
+  { id: 'jt-own', title: '내 트리', subject: '가수', moments: overrides.own || momentsFor(60, 5) },
+  { id: 'jt-second', title: '둘째 트리', subject: '가수', moments: [{ id: 'js1', parentId: null, title: '다른 트리 순간', note: '', keywords: ['멤버:씨', '멤버:씨'] }] }
+];
+const JSON_URL = 'https://assist.example/api/pilot/v1/tasks/lovetree_assistant';
+function fakeLane(answer = null) {
+  const state = { calls: [], bodies: [], aborted: false };
+  const fetchImpl = async (url, init) => {
+    state.calls.push({ url: String(url), headers: init.headers });
+    const body = JSON.parse(init.body);
+    state.bodies.push(body);
+    init.signal?.addEventListener?.('abort', () => { state.aborted = true; }, { once: true });
+    const result = typeof answer === 'function' ? await answer(body, init) : answer;
+    if (result instanceof Error) throw result;
+    if (result?.__hang) await new Promise((resolve) => init.signal.addEventListener('abort', resolve, { once: true })).then(() => { throw new Error('aborted'); });
+    return new Response(result?.raw ?? JSON.stringify(result?.json ?? { status: 'unavailable', tag_proposals: [], blurb_proposals: [] }), { status: result?.status ?? 200, headers: { 'content-type': 'application/json' } });
+  };
+  return { state, fetchImpl };
+}
+function jsonWorld({ trees = jTrees(), answer, enabled = true, authenticateAs = J_SUBJECT, timeoutMs = 5000, rateLimiter = null } = {}) {
+  const lane = fakeLane(answer);
+  const usage = [];
+  const logs = [];
+  const loads = [];
+  const writes = [];
+  const handler = createAssistJsonHandler({
+    authenticate: async () => { if (!authenticateAs) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); return { productId: PRODUCT, subjectId: authenticateAs }; },
+    productId: PRODUCT, assistUrl: JSON_URL, assistKey: '시험키', enabled, userHashSecret: '비밀', fetchImpl: lane.fetchImpl, timeoutMs, rateLimiter,
+    // 저장 쪽 함수는 아예 받지 않는다 — 읽기 함수가 불린 횟수와 쓰기 흔적(writes)이 비어 있는지로 '제안만 한다'를 지킨다.
+    loadTrees: async ({ subjectId }) => { loads.push(subjectId); return subjectId === J_SUBJECT ? trees : []; },
+    onUsage: (metric) => usage.push(metric), log: (record) => logs.push(record)
+  });
+  const ask = (path, body, method = 'POST') => handler({ path, method, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  return { ask, lane, usage, logs, loads, writes };
+}
+const tidyAnswer = (ids, extra = {}) => ({ json: { status: 'ok', tag_proposals: ids.map((id) => ({ moment_id: id, tags: ['노래:에이', '무대:가요제'] })), ...extra } });
+
+test('#2501 트리 정리 요청: 태그 없는 순간 40개 이하(오래된 순)·제목 100자·메모 300자·vocab 30개 이하만 보내고 주소·사진은 보내지 않는다', async () => {
+  const w = jsonWorld({ answer: (body) => tidyAnswer(body.tidy.moments.slice(0, 2).map((m) => m.id)) });
+  const res = await w.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(res.status, 200);
+  const sent = w.lane.state.bodies[0];
+  assert.deepEqual(Object.keys(sent).sort(), ['mode', 'tidy', 'user_hash']);
+  assert.equal(sent.mode, 'tree_tidy');
+  assert.equal(sent.user_hash, assistUserHash(J_SUBJECT, '비밀'), '원본 회원 번호가 아니라 HMAC 요약');
+  assert.deepEqual(Object.keys(sent.tidy).sort(), ['limits', 'moments', 'tree', 'vocab']);
+  assert.equal(sent.tidy.moments.length, TIDY_MOMENT_LIMIT, '태그 없는 순간이 55개여도 40개까지');
+  assert.equal(sent.tidy.moments[0].id, 'jm006', '태그가 있는 앞 다섯 개는 빼고 오래된 순서로 고른다');
+  assert.ok(sent.tidy.moments.every((m) => m.tags.length === 0), '태그 없는 순간만');
+  const cut = sent.tidy.moments.find((m) => m.id === 'jm004');
+  assert.equal(cut, undefined, '(jm004는 태그가 있는 순간이라 보내지 않는다)');
+  const long = jsonWorld({ trees: jTrees({ own: momentsFor(10, 0) }), answer: (body) => tidyAnswer([body.tidy.moments[0].id]) });
+  await long.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  const longMoment = long.lane.state.bodies[0].tidy.moments.find((m) => m.id === 'jm004');
+  assert.equal(Array.from(longMoment.title).length, 100, '제목은 100자로 자른다');
+  assert.equal(Array.from(longMoment.note).length, 300, '메모는 300자로 자른다');
+  assert.ok(sent.tidy.vocab.length <= 30 && sent.tidy.vocab.includes('가수:에이') && sent.tidy.vocab.includes('멤버:씨'), 'vocab은 이 회원의 모든 트리에서 자주 쓴 태그 상위');
+  assert.deepEqual(sent.tidy.limits, { max_tags_per_moment: 3, tag_max_chars: 24 });
+  assert.deepEqual(sent.tidy.tree, { id: 'jt-own', name: '내 트리' });
+  const text = JSON.stringify(sent);
+  assert.ok(!text.includes('youtube.com'), '영상 주소는 보내지 않는다');
+  assert.ok(text.includes('영상 7') && text.includes('채널'), '영상 제목·채널은 보낸다(순간을 이해하는 데 쓴다)');
+  assert.deepEqual(w.lane.state.calls[0].headers['x-padiem-app-id'], 'lovetree');
+  assert.equal(w.lane.state.calls[0].url, JSON_URL);
+  assert.equal(res.body.considered, 40);
+  assert.equal(res.body.remaining, 15, '못 본 순간 수를 알려 준다(다음에 이어서 정리)');
+});
+
+test('#2501 소개글 요청: 대표 순간 20개 이하·처음과 마지막 포함·글 상한·이름 200자·top_tags 10개 이하·세 종류 요청', async () => {
+  const many = momentsFor(80, 0).map((m, i) => ({ ...m, keywords: i % 2 ? ['태그' + (i % 17)] : [] }));
+  const w = jsonWorld({ trees: jTrees({ own: many }), answer: { json: { status: 'ok', blurb_proposals: [{ kind: 'tree_intro', text: '소개' }, { kind: 'book_opening', text: '첫 장' }, { kind: 'share_line', text: '한 줄' }] } } });
+  const res = await w.ask(INTRO_PATH, { tree_id: 'jt-own' });
+  assert.equal(res.status, 200);
+  const sent = w.lane.state.bodies[0];
+  assert.deepEqual(Object.keys(sent).sort(), ['intro', 'mode', 'user_hash']);
+  assert.deepEqual(sent.intro.kinds, ['tree_intro', 'book_opening', 'share_line']);
+  assert.equal(sent.intro.moments.length, INTRO_MOMENT_LIMIT);
+  assert.ok(sent.intro.moments.some((m) => m.id === 'jm001') && sent.intro.moments.some((m) => m.id === 'jm080'), '처음과 마지막 순간은 늘 들어간다');
+  assert.equal(sent.intro.tree.moment_count, 80);
+  assert.ok(sent.intro.tree.top_tags.length <= 10);
+  assert.ok(sent.intro.moments.every((m) => Array.from(m.note).length <= 300 && Array.from(m.title).length <= 100));
+  assert.deepEqual(Object.keys(sent.intro.moments[0]).sort(), ['date', 'id', 'note', 'tags', 'title']);
+  const ids = sent.intro.moments.map((m) => m.id);
+  assert.deepEqual(ids, [...ids].sort(), '시간 순서로 보낸다');
+  assert.deepEqual(pickIntroMoments({ moments: momentsFor(7) }).length, 7, '순간이 적으면 모두');
+});
+
+test('#2501 제안만 하고 저장하지 않는다 · 다른 사람 트리는 거절 · 로그인 필요 · 꺼져 있으면 503 · 요청 모양 검사', async () => {
+  const w = jsonWorld({ answer: (body) => tidyAnswer([body.tidy.moments[0].id]) });
+  const ok = await w.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(w.writes, [], '저장 호출 0');
+  assert.deepEqual(w.loads, [J_SUBJECT], '읽기는 로그인한 본인 문서 한 번');
+  assert.equal(Object.keys(createAssistJsonHandler).length, 0);
+  const other = jsonWorld({ authenticateAs: J_OTHER, answer: tidyAnswer(['jm006']) });
+  const denied = await other.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.deepEqual([denied.status, denied.body.error.code], [404, 'tree_not_found'], '다른 사람의 트리 번호는 본인 문서에 없어 찾지 못한다');
+  assert.equal(other.lane.state.calls.length, 0, '거절된 요청은 창구를 부르지 않는다');
+  assert.equal((await jsonWorld({ authenticateAs: null }).ask(TIDY_PATH, { tree_id: 'jt-own' })).status, 401);
+  const off = jsonWorld({ enabled: false });
+  assert.deepEqual([(await off.ask(INTRO_PATH, { tree_id: 'jt-own' })).status, off.lane.state.calls.length], [503, 0]);
+  assert.equal((await w.ask(TIDY_PATH, {}, 'GET')).status, 405);
+  assert.equal((await w.ask(TIDY_PATH, '{broken')).status, 400);
+  assert.equal((await w.ask(TIDY_PATH, { tree_id: '../x y' })).status, 400);
+  assert.equal((await w.ask('/api/ai-assist/nope', { tree_id: 'jt-own' })).status, 404);
+  const empty = jsonWorld({ trees: jTrees({ own: momentsFor(6, 6) }), answer: tidyAnswer([]) });
+  const nothing = await empty.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.deepEqual([nothing.status, nothing.body.status, empty.lane.state.calls.length, empty.usage], [200, 'nothing', 0, []], '태그 없는 순간이 없으면 창구도 장부도 쓰지 않는다');
+});
+
+test('#2501 창구 답 처리: ok·partial·limited·unavailable·400·시간 초과·연결 실패·깨진 답 — 모두 한 줄 안내로 끝나고 화면을 막지 않는다', async () => {
+  const run = async (answer, path = TIDY_PATH, extra = {}) => { const w = jsonWorld({ answer, ...extra }); const res = await w.ask(path, { tree_id: 'jt-own' }); return { res, w }; };
+  const ok = await run((b) => tidyAnswer([b.tidy.moments[0].id, b.tidy.moments[1].id]));
+  assert.deepEqual([ok.res.body.status, ok.res.body.proposals.length, ok.w.usage], ['ok', 2, ['assist_tree_tidy']]);
+  const partial = await run((b) => ({ json: { status: 'partial', tag_proposals: [{ moment_id: b.tidy.moments[0].id, tags: ['노래:에이'] }] } }));
+  assert.deepEqual([partial.res.body.status, partial.res.body.proposals.length, partial.w.usage], ['partial', 1, ['assist_tree_tidy']], 'partial은 정상 제안으로 센다');
+  const limited = await run({ json: { status: 'limited', tag_proposals: [] } });
+  assert.deepEqual([limited.res.status, limited.res.body.status, limited.w.usage], [200, 'limited', ['assist_tree_tidy_limit']]);
+  const unavailable = await run({ json: { status: 'unavailable', tag_proposals: [] } }, INTRO_PATH);
+  assert.deepEqual([unavailable.res.body.status, unavailable.w.usage], ['unavailable', ['assist_intro_unavailable']]);
+  const invalid = await run({ status: 400, json: { error: { code: 'lovetree_request_invalid', details: [{ field: 'tidy.moments[3].title', reason: 'too_long' }] } } });
+  assert.deepEqual([invalid.res.status, invalid.res.body.error.code, invalid.w.usage], [502, 'assist_request_invalid', ['assist_tree_tidy_failed']]);
+  assert.deepEqual(invalid.w.logs[0].invalid, ['tidy.moments[3].title:too_long'], '틀린 칸 이름만 남긴다');
+  const down = await run({ status: 503, json: {} });
+  assert.deepEqual([down.res.status, down.res.body.error.code, down.w.usage], [502, 'assist_unreachable', ['assist_tree_tidy_failed']]);
+  const broken = await run({ raw: 'not json' }, INTRO_PATH);
+  assert.deepEqual([broken.res.status, broken.res.body.error.code, broken.w.usage], [502, 'assist_invalid_response', ['assist_intro_failed']]);
+  const refused = await run(new Error('connect refused'));
+  assert.deepEqual([refused.res.status, refused.res.body.error.code], [502, 'assist_unreachable']);
+  const slow = await run({ __hang: true }, TIDY_PATH, { timeoutMs: 40 });
+  assert.deepEqual([slow.res.status, slow.res.body.error.code, slow.w.lane.state.aborted, slow.w.usage], [504, 'assist_timeout', true, ['assist_tree_tidy_failed']], '기한이 지나면 창구 호출을 끊는다');
+  const off = await jsonWorld({ enabled: false }).ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(off.body.error.code, 'assist_off');
+});
+
+test('#2501 창구 답을 다시 검사한다: 요청 밖 순간·24자 넘는 태그·중복·종류 밖·상한 넘는 글은 버리거나 잘라 partial로 낮춘다', async () => {
+  const tidy = await jsonWorld({ answer: () => ({ json: { status: 'ok', tag_proposals: [
+    { moment_id: 'jm006', tags: ['노래:에이', '노래:에이', 'x'.repeat(30), '무대:가요제', '감정:설렘', '네번째'] },
+    { moment_id: 'not-sent', tags: ['안 보낸 순간'] }, { moment_id: 'jm007', tags: [] }, { moment_id: 'jm006', tags: ['중복 순간'] }
+  ] } }) }).ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(tidy.body.status, 'partial');
+  assert.deepEqual(tidy.body.proposals, [{ moment_id: 'jm006', tags: ['노래:에이', '무대:가요제', '감정:설렘'] }], '순간당 3개까지·요청 밖 순간과 중복·빈 제안은 버린다');
+  const intro = await jsonWorld({ answer: () => ({ json: { status: 'ok', blurb_proposals: [
+    { kind: 'share_line', text: '줄'.repeat(120) }, { kind: 'tree_intro', text: '  소개  ' }, { kind: 'cover_line', text: '모르는 종류' }, { kind: 'share_line', text: '둘째' }
+  ] } }) }).ask(INTRO_PATH, { tree_id: 'jt-own' });
+  assert.deepEqual(intro.body.proposals, [{ kind: 'share_line', text: '줄'.repeat(BLURB_LIMITS.share_line) }, { kind: 'tree_intro', text: '소개' }]);
+  assert.equal(intro.body.status, 'partial');
+  const none = await jsonWorld({ answer: { json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } } }).ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(none.body.status, 'unavailable', '쓸 수 있는 제안이 하나도 없으면 unavailable');
+});
+
+test('#2501 장부 이름·분당 횟수·본문 없음: metric 이름이 usage-daily에 있고 세어지며, 로그에는 글이 남지 않는다', async () => {
+  const names = ['assist_tree_tidy', 'assist_tree_tidy_failed', 'assist_tree_tidy_unavailable', 'assist_tree_tidy_limit', 'assist_intro', 'assist_intro_failed', 'assist_intro_unavailable', 'assist_intro_limit'];
+  for (const name of names) assert.ok(USAGE_METRICS.includes(name), name);
+  const counter = createUsageCounter({ repo: null });
+  for (const name of names) assert.equal(counter.record(name, 1), 1, name + '은 세어진다');
+  assert.equal(counter.pendingCount(), names.length);
+  const w = jsonWorld({ answer: (b) => tidyAnswer([b.tidy.moments[0].id]), rateLimiter: createRateLimiter({ now: () => 1_000_000 }) });
+  const results = [];
+  for (let i = 0; i < 12; i += 1) results.push((await w.ask(TIDY_PATH, { tree_id: 'jt-own' })).status);
+  assert.deepEqual([results.filter((s) => s === 200).length, results.filter((s) => s === 429).length], [10, 2], '회원마다 분당 10번까지');
+  assert.equal(w.usage.length, 10, '막힌 요청은 장부에 쓰지 않는다');
+  const logText = JSON.stringify(w.logs);
+  assert.ok(!logText.includes('메모') && !logText.includes('순간 7') && !logText.includes('에이'), '로그에는 순간 글·태그가 없다');
+  assert.deepEqual(topVocabulary([{ moments: [{ keywords: ['b', 'a', 'a'] }, { keywords: ['c'] }] }], 2), ['a', 'b']);
+  assert.ok(buildTidyRequest({ subjectId: J_SUBJECT, tree: { id: 't1', title: 'x', moments: [] } }) === null && buildIntroRequest({ subjectId: J_SUBJECT, tree: { id: 't1', moments: [] } }) === null);
+});
 test('#2530 대상 언어 입력 다듬기: 코드·이름·빈 값·긴 값', () => {
   assert.deepEqual(normalizeTargetLangInput('JA'), { text: 'ja', code: 'ja' });
   assert.deepEqual(normalizeTargetLangInput(' 한국어 '), { text: '한국어', code: null });

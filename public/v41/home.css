@@ -47,8 +47,9 @@
  body.home-screen .updates-card-actions button:last-child{display:none}
 }
 @media (max-width:520px) and (max-height:840px) {
-  /* #2542: 휴대폰 머리줄 오른쪽 묶음(테마 44px+간격 8px+계정 칸 56px+간격 8px+여백 8px+여유 4px) 왼쪽에서 끝낸다. */
-  body.home-screen .updates-card:not([hidden]){top:9px;right:128px}
+  body.home-screen .updates-card:not([hidden]){top:9px;right:var(--lt-news-compact-right,128px)}
+  /* #1951: 오른쪽 단추가 늘어 머리줄에 공간이 없으면 사진 띠나 로고 대신 아래쪽 여백을 쓴다. */
+  body.home-screen .updates-card[data-lt-news-below]:not([hidden]){top:auto;left:16px;right:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 }
 @media (max-width:520px) {
   body.home-screen .home-links{gap:8px}
