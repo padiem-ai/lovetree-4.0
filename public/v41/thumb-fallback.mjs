@@ -5,6 +5,7 @@ import { MSG, postViewMessage } from './frame-messages.mjs';
 // 썸네일 그림은 우리 서버에 복사하지 않고 주소만 다룬다(저작권 원칙).
 import { userTitleText, formatDisplayDate } from './book-usability.mjs';
 import { YOUTUBE_HOSTS, YTIMG_HOST, youtubeIdFrom, safeYoutubeThumb, youtubeStageThumbUrl, isVerticalMoment } from './youtube-id.mjs';
+import { safeTiktokThumbnail } from './public-thumbnail.mjs';
 
 // 유튜브 영상 id 판정은 한 벌(public/v41/youtube-id.mjs)을 쓴다 — 예전 복사본은 지웠다.
 // 예전에 여기 있던 이름 그대로 다시 내보낸다(쓰던 곳의 주소가 바뀌지 않게).
@@ -97,6 +98,9 @@ export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, 
   const list = local ? [local] : [];
   if (videoId && isVert) list.push(youtubeStageThumbUrl(videoId, 'oardefault'));
   if (saved) list.push(saved);
+  // #791: 저장된 틱톡 썸네일(oEmbed, 허용 호스트만). 틱톡은 영상 번호로 그림 주소를 만들 수 없어 저장된 값이 유일한 후보다.
+  const tiktokSaved = safeTiktokThumbnail(moment?.mediaMetadata?.thumbnail || moment?.mediaMetadata?.thumbnailUrl);
+  if (tiktokSaved) list.push(tiktokSaved);
   if (videoId) {
     list.push(youtubeStageThumbUrl(videoId, 'hqdefault'));
     list.push(youtubeStageThumbUrl(videoId, 'mqdefault'));
@@ -722,6 +726,7 @@ const api = {
   VIDEO_UNAVAILABLE_TEXT,
   ADD_TITLE_LABEL,
   safeYoutubeThumb,
+  safeTiktokThumbnail,
   youtubeIdFrom,
   youtubeStageThumbUrl,
   isVerticalMoment,

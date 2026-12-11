@@ -86,6 +86,8 @@ export function parseQuickUrl(url, describe) {
 export function previewState(parsed) {
   if (!parsed || parsed.status === 'empty') return 'empty';
   if (parsed.status !== 'ok') return 'invalid';
+  // #791: 틱톡은 영상 정보(제목·썸네일)를 서버에서 받아 미리보기에 보이므로 따로 가른다.
+  if (parsed.kind === 'tiktok') return 'tiktok';
   return parsed.kind === 'youtube' ? 'youtube' : 'link';
 }
 
@@ -99,6 +101,8 @@ export function previewTag(url, kind = '') {
     const shape = (parsed.pathname.match(/^\/(shorts|live)\//) || [])[1];
     return shape ? `YOUTUBE · ${shape.toUpperCase()}` : 'YOUTUBE';
   }
+  // #791: 틱톡은 긴 주소(www)와 짧은 주소(vm·vt) 모두 한 이름으로 보인다.
+  if (kind === 'tiktok' || host === 'tiktok.com' || host === 'm.tiktok.com' || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') return 'TIKTOK';
   return kind === 'youtube' ? 'YOUTUBE' : host;
 }
 
