@@ -493,9 +493,9 @@ test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대�
   const shell = read('public/v41/shell/navigation-menu.mjs');
   // 8. 로그아웃 메뉴 맨 위 시작 입구 — 로그인 상태에서는 붙지 않는다(조건이 add('첫 화면'…) 앞에 있다).
   const fold = shell.slice(shell.indexOf('function buildFoldMenu(phone)'), shell.indexOf('Object.defineProperties(ctx'));
-  const startEntry = fold.indexOf("else add('로그인',()=>(0,ctx.openLoginStart)('first'))");
+  const startEntry = fold.indexOf("else add(t('common.login'),()=>(0,ctx.openLoginStart)('first'))");
   assert.ok(startEntry >= 0, '접기 메뉴(≡)에 로그아웃 시작 입구를 넣는다');
-  assert.ok(fold.search(/add\s*\(\s*'첫 화면'/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
+  assert.ok(fold.search(/add\s*\(\s*t\('shell\.home'\)/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
   // 9. '0일' 표기 — '이어진 순간' 요약이 첫날·N일째로 읽힌다.
   const extra = read('public/v41/views/book/book-extra.js');
   assert.match(extra, /journey\.days===0\?'첫날':journey\.days\+'일째'/, "'이어진 순간' 요약: 같은 날은 '첫날', 그 뒤는 'N일째'");
