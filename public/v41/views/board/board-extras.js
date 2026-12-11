@@ -56,6 +56,9 @@ function paintThemeBadge() {
   el.textContent = window.LT41_I18N?.t('board.readOnlyBadge', { theme: boardThemeNameOf() }) ?? (boardThemeNameOf() + ' 보드 · 읽기 전용');
 }
 paintThemeBadge();
+/* 정적 번역(data-i18n)이 모듈 로드 때 표지에 기본 글을 다시 넣으므로, 사전이 준비된 뒤 한 번 더 그려
+   자기 기록에서는 지우고 읽기 전용에서는 지금 테마 이름으로 맞춘다. */
+addEventListener('DOMContentLoaded', () => { try { paintThemeBadge(); } catch (e) {} });
 
 const LT_KEYWORDS = [
   '첫만남',
