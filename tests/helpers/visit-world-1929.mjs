@@ -76,7 +76,7 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   };
   const storageHandler = createApiHandler({ authenticate, service: workspace, productId: PRODUCT, admin, account: accountService, handleService, allowedOrigins: [] });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
-  const momentService = createMomentCommunityService({ rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, makeId, now: nowMs });
+  const momentService = createMomentCommunityService({ rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs });
   const treeService = createCommunityService({
     rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs,
     stageVoteRepo: { resolveMoment: async input => ({ stageId: 'stub', ...input }), popular: async () => [], detail: async input => ({ stageId: 'stub', ...input }) },

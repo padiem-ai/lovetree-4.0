@@ -92,7 +92,8 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
     // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 다시 읽어 그 아래 답글을 남긴다(#1846 2단계).
     await openComments();
    };
-   item.append(remove);
+   const tools=el('div','community-comment-tools');
+   tools.append(remove);item.append(tools);
   }
   return item;
  };

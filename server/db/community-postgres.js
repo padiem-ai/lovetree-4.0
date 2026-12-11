@@ -294,38 +294,40 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false,viewerSubjectId=null}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
    // #2246: hideAi면 ai_customer 댓글을 빼고, 지워진 부모의 존재 판정도 보이는 답글 기준으로 한다.
    const hideComments=normalizeHideAi(hideAi).comments;
-   const aiJoin = hideComments ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=c.product_id AND __ar.subject_id=c.subject_id` : '';
+   const aiJoin = `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=c.product_id AND __ar.subject_id=c.subject_id`;
    const aiOk = hideComments ? ` AND __ar.role IS DISTINCT FROM 'ai_customer'` : '';
    const {rows:parents}=await pool.query(
-    `SELECT c.* FROM lovetree_community_comments c ${aiJoin}
+    `SELECT c.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments c ${aiJoin}
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.parent_id IS NULL
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
-           WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
+           WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible'
+             AND NOT ${blockedPairSql('$1','$6::text','r.subject_id')})))
+        AND NOT ${blockedPairSql('$1','$6::text','c.subject_id')}
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
-    [productId,shareId,limit,before,beforeId]
+    [productId,shareId,limit,before,beforeId,viewerSubjectId]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
-   const aiJoinR = hideComments ? `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=r.product_id AND __ar.subject_id=r.subject_id` : '';
-   const aiOkR = hideComments ? ` AND __ar.role IS DISTINCT FROM 'ai_customer'` : '';
+   const aiJoinR = `LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=r.product_id AND __ar.subject_id=r.subject_id`;
    const {rows:replies}=await pool.query(
-    `SELECT r.* FROM lovetree_community_comments r ${aiJoinR}
+    `SELECT r.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments r ${aiJoinR}
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND r.status='visible'
-        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOkR}
+        AND NOT ${blockedPairSql('$1','$4::text','r.subject_id')}
+        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOk}
       ORDER BY r.created_at ASC`,
-    [productId,shareId,ids]
+    [productId,shareId,ids,viewerSubjectId]
    );
-   return [...parents,...replies].map(commentRow);
+   return [...parents,...replies].map(row=>({...commentRow(row),...(row.ai_tester?{aiTester:true}:{})}));
   },
   // #2246·#2249: AI 반응 받기 설정 — 행이 없으면 기본(받음·모두 받기). scope 칸은 migration(ai-reaction-scope-261210)
   // 뒤에만 있다. 칸이 없는 설치(42703)에서는 받음/안 받음만 읽고 범위는 모두 받기로 본다.
@@ -494,17 +496,20 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    // 순간 댓글 신고(comment_id 있음)는 트리 숨김이 아니라 그 댓글의 숨김 상태를 숨김 여부로 내려준다(#1098 2단계).
    // #2351 2단계: 순간 신고(moment_id 있음)는 그 순간이 숨겨졌는지를 숨김 여부로 내려준다.
    // moment_id 칸이 없는 배포 구간에서는 옛 질의로 다시 묻는다.
-   const withMoment=`SELECT r.*,CASE
-     WHEN r.comment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_comments c WHERE c.product_id=r.product_id AND c.comment_id=r.comment_id AND c.status='hidden')
+   const columns=`r.*, CASE WHEN c.status <> 'deleted' THEN c.subject_id END AS comment_author, c.status='deleted' AS comment_deleted`;
+   const join=`FROM lovetree_community_reports r LEFT JOIN lovetree_community_comments c ON c.product_id=r.product_id AND c.comment_id=r.comment_id`;
+   const project=row=>({...reportRow(row),commentAuthorSubjectId:row.comment_author,commentDeleted:row.comment_deleted===true});
+   const withMoment=`SELECT ${columns},CASE
+     WHEN r.comment_id IS NOT NULL THEN c.status='hidden'
      WHEN r.moment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_hidden_moments h WHERE h.product_id=r.product_id AND h.moment_id=r.moment_id AND h.subject_id IN (SELECT subject_id FROM lovetree_shares s WHERE s.product_id=r.product_id AND s.share_id=r.share_id) AND h.tree_id IN (SELECT tree_id FROM lovetree_shares s WHERE s.product_id=r.product_id AND s.share_id=r.share_id))
-     ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden FROM lovetree_community_reports r WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`;
+     ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden ${join} WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`;
    try{
     const {rows}=await pool.query(withMoment,[productId,limit]);
-    return rows.map(reportRow);
+    return rows.map(project);
    }catch(error){
     if(error&&(error.code==='42703'||error.code==='42P01')){
-     const {rows}=await pool.query(`SELECT r.*,CASE WHEN r.comment_id IS NOT NULL THEN EXISTS(SELECT 1 FROM lovetree_community_comments c WHERE c.product_id=r.product_id AND c.comment_id=r.comment_id AND c.status='hidden') ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden FROM lovetree_community_reports r WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`,[productId,limit]);
-     return rows.map(reportRow);
+     const {rows}=await pool.query(`SELECT ${columns},CASE WHEN r.comment_id IS NOT NULL THEN c.status='hidden' ELSE EXISTS(SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=r.product_id AND h.share_id=r.share_id) END AS is_hidden ${join} WHERE r.product_id=$1 ORDER BY r.created_at DESC LIMIT $2`,[productId,limit]);
+     return rows.map(project);
     }
     throw error;
    }

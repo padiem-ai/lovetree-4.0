@@ -5,7 +5,7 @@
 // --quiet: 주소를 못 찾아도 요약에 쓰지 않는다(기준 커밋 조회 등 호출자가 처리할 때).
 // --required: PR 검사에 필요한 주소를 찾지 못하면 실패를 반환한다.
 import { appendFileSync } from 'node:fs';
-import { deploymentReady, functionsReady, selectPreviewDeployment, READY_TIMEOUT_MS, PAGE_READY_TIMEOUT_MS } from './preview-ready.mjs';
+import { deploymentReady, functionsReady, selectPreviewDeployment, collectCheckRuns, READY_TIMEOUT_MS, PAGE_READY_TIMEOUT_MS } from './preview-ready.mjs';
 
 const [repoArg, shaArg] = process.argv.slice(2).filter((value) => !value.startsWith('--'));
 const required = process.argv.includes('--required');
@@ -18,30 +18,36 @@ if (!repo || !sha) {
   console.error('사용법: preview-url.mjs <owner/repo> <headSha> [--wait 초]');
   process.exit(2);
 }
-const api = `https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100`;
+const api = `https://api.github.com/repos/${repo}/commits/${sha}/check-runs`;
 const headers = { accept: 'application/vnd.github+json', 'user-agent': 'lovetree-preview-check' };
 if (token) headers.authorization = `Bearer ${token}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let previewUrl = '';
 let reason = '';
-const deadline = Date.now() + waitSeconds * 1000;
+const startedAt = Date.now();
+let lastProgressLog = 0;
+let lastProgressReason = '';
+const deadline = startedAt + waitSeconds * 1000;
 while (Date.now() < deadline) {
-  let payload = null;
+  let checkRuns = null;
   try {
-    const response = await fetch(api, { headers });
-    if (!response.ok) {
-      reason = `체크 조회 실패 HTTP ${response.status}`;
-      await sleep(15000);
-      continue;
-    }
-    payload = await response.json();
-  } catch {
-    reason = 'GitHub 체크 조회 중 네트워크 또는 응답 오류';
+    // #2549: 체크가 100건을 넘으면 첫 페이지만 봐서는 배포 체크를 놓친다 — 전 페이지를 모아 고른다.
+    checkRuns = await collectCheckRuns(async (pageNumber) => {
+      const response = await fetch(`${api}?per_page=100&page=${pageNumber}`, { headers });
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.httpStatus = response.status;
+        throw error;
+      }
+      return response.json();
+    });
+  } catch (error) {
+    reason = error?.httpStatus ? `체크 조회 실패 HTTP ${error.httpStatus}` : 'GitHub 체크 조회 중 네트워크 또는 응답 오류';
     await sleep(15000);
     continue;
   }
-  const deployment = selectPreviewDeployment(payload.check_runs || []);
+  const deployment = selectPreviewDeployment(checkRuns || []);
   if (deployment.url) {
     previewUrl = deployment.url;
     console.log(`Cloudflare Pages 배포 완료 ${deployment.completedAt} (${sha})`);
@@ -50,7 +56,19 @@ while (Date.now() < deadline) {
   }
   reason = deployment.reason;
   if (deployment.terminal) break;
+  // #2549: 긴 대기 동안 로그가 비면 '돌고 있는지' 알 수 없다 — 사유 변화나 120초마다 진행을 남긴다.
+  const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+  if (reason !== lastProgressReason || elapsedSeconds - lastProgressLog >= 120) {
+    console.log(`미리보기 배포 체크 대기 중(${elapsedSeconds}s 경과): ${reason}`);
+    lastProgressLog = elapsedSeconds;
+    lastProgressReason = reason;
+  }
   await sleep(15000);
+}
+// #2549: '체크가 아직 없음'은 배포가 시작조차 안 됐을 수 있다(12-11 실측: 체크 자체가 생기지 않은 커밋).
+// 실패로 끝나는 것은 그대로 두고(필수 검사), 사유로 구분해 남긴다 — 웹훅·연결 문제(#1745류)를 가리지 않는다.
+if (!previewUrl && reason === 'Cloudflare Pages 배포 체크가 아직 없음') {
+  reason += ' (체크 자체가 생기지 않음 — 배포 웹훅·연결 문제 가능)';
 }
 if (!previewUrl) reason = reason || '미리보기 주소를 찾지 못함';
 

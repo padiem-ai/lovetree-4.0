@@ -21,7 +21,7 @@ const commentPath=momentId=>momentPath(momentId,'/comments');
 const reactionPath=momentId=>momentPath(momentId,'/reaction');
 
 // #1098 2단계 시험 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙). 화면 파일은 이번에 다루지 않는다.
-async function setup({roles={}}={}){
+async function setup({roles={},handleRepo=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  let tree=createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url:PHOTO},CLOCK);
  tree=addMoment(tree,{type:'note',note:'이어지는 순간'},tree.moments[0].id,CLOCK);
@@ -38,9 +38,9 @@ async function setup({roles={}}={}){
  const adminStub={roleFor};
  let id=0;
  const makeId=()=>String(++id).padStart(24,'c');
- const momentService=createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>Date.UTC(2026,10,1)});
+ const momentService=createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,handleRepo,makeId,now:()=>Date.UTC(2026,10,1)});
  // 무대 조회(/stage)는 기존 커뮤니티 핸들러 경로 — 라우팅 폴백이 이어지는지 보기 위한 껍데기다.
- const treeService=createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>Date.UTC(2026,10,1)});
+ const treeService=createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,handleRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>Date.UTC(2026,10,1)});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  const handle=createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
   fallback:createCommunityHandler({authenticate,service:treeService,productId:PRODUCT})});
@@ -157,6 +157,51 @@ test('같은 요청 두 번은 한 건만 — 댓글은 idempotency 키로, 반�
  const otherMoment=await call(handle,'POST',commentPath(second),{account:'bob',key:'dup-key-0001',body:{body:'다른 순간 같은 키'}});
  assert.equal(otherMoment.status,201);assert.notEqual(otherMoment.body.comment.id,first.body.comment.id);
  assert.equal(communityRepo.inspect().comments.length,2);
+});
+
+test('#2547: 기존 순간 댓글의 공개 아이디만 한꺼번에 읽고 차단된 댓글은 빼고 표시한다',async()=>{
+ const batches=[];
+ const handles={alice:'tree_owner',bob:'other_fan',eve:'my_fan',honor:'honor_fan',removed:'deleted_fan',blocked:'blocked_fan'};
+ const handleRepo={handlesFor:async({subjectIds})=>{
+  batches.push([...subjectIds].sort());
+  return new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:'private@example.test',name:'비공개 실명'}]));
+ }};
+ const {handle,tree,communityRepo}=await setup({roles:{honor:ROLE_AI_CUSTOMER},handleRepo});
+ const scope={productId:PRODUCT,shareId:SHARE,momentId:tree.moments[0].id};
+ for(const [i,subjectId] of ['alice','bob','eve','honor','gone','removed','blocked','bob'].entries()){
+  await communityRepo.createMomentComment({...scope,subjectId,commentId:`comment-${i}`,clientKey:`legacy-${i}`,body:`댓글 ${i}`,...(i===7?{parentId:'comment-5'}:{})});
+ }
+ await communityRepo.deleteComment({productId:PRODUCT,commentId:'comment-5',subjectId:'removed'});
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'blocked',blockedSubjectId:'eve'});
+ const read=await call(handle,'GET',commentPath(scope.momentId),{account:'eve'});
+ assert.equal(read.status,200);
+ const byId=new Map(read.body.comments.map(c=>[c.id,c]));
+ assert.deepEqual([...Array(6)].map((_,i)=>{const c=byId.get(`comment-${i}`);return [c.authorHandle,c.authorLabel,c.isOwner,!!c.aiTester];}),[
+  ['tree_owner','@tree_owner',true,false],['other_fan','@other_fan',false,false],['my_fan','나',false,false],
+  ['honor_fan','@honor_fan',false,true],['','떠난 회원',false,false],['','',false,false]
+ ]);
+ assert.equal(byId.has('comment-6'),false);
+ assert.equal(byId.get('comment-7').parentId,'comment-5');
+ assert.deepEqual(batches,[['alice','bob','eve','gone','honor']]);
+ assert.doesNotMatch(JSON.stringify(read.body),/subjectId|private@example|비공개 실명|alice|bob|deleted_fan|blocked_fan/);
+ assert.equal((await call(handle,'GET',momentPath(scope.momentId))).body.comments,7,'공개 집계는 기존대로 유지');
+});
+
+test('#2547: 운영센터 신고 목록은 신고자 대신 댓글 작성자의 공개 아이디를 한 번에 읽는다',async()=>{
+ const lookups=[];
+ const handleRepo={handlesFor:async({subjectIds})=>{lookups.push(subjectIds);return new Map([['bob',{handle:'comment_fan',email:'private@example.test'}]]);}};
+ const {handle,tree,communityRepo}=await setup({handleRepo});
+ const momentId=tree.moments[0].id;
+ const comment=await call(handle,'POST',commentPath(momentId),{account:'bob',key:'legacy-note-01',body:{body:'검토할 댓글'}});
+ assert.equal(comment.status,201);
+ const commentId=comment.body.comment.id;
+ await communityRepo.createReport({productId:PRODUCT,reportId:'old-report',shareId:SHARE,subjectId:'eve',reason:'검토',clientKey:'old-report-key',commentId});
+ lookups.length=0;
+ const result=await call(handle,'GET','/api/community/admin/reports',{account:'admin'});
+ assert.equal(result.status,200);
+ assert.equal(result.body.reports[0].commentAuthorHandle,'comment_fan');
+ assert.deepEqual(lookups,[['bob']]);
+ assert.doesNotMatch(JSON.stringify(result.body),/subjectId|SubjectId|private@example|bob|eve/);
 });
 
 test('순간 반응 종류는 ♡ 하나다',async()=>{

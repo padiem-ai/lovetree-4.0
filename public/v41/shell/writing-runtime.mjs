@@ -3,6 +3,7 @@ import {mountPrivateUpload} from "../private-upload.mjs";
 import {titleView, withoutAutoTitle} from "../book-usability.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {createQuickAdd} from "./quick-add.mjs";
+import {createInstallPrompt} from "./install-prompt.mjs";
 import {warmWhenIdle} from "./lazy-panel.mjs";
 import {createWritePanel, readWriteTab, writeWriteTab, mountBookmarkEntry, mountEmptyBookmarkEntry, mountPlaylistEntry} from "./write-panel.mjs";
 import {createQuickIntake} from "./quick-intake.mjs";
@@ -134,6 +135,13 @@ export function createWritingRuntime(ctx){
       saveMoments:shellTags.saveMoments
     })));
 
+    // #2553: 설치 단추(beforeinstallprompt)와 설치 뒤 안내 — 담기 창 아래·설정 두 자리의 상태를 한 곳에서 그린다.
+    const shellInstallPrompt=createInstallPrompt({
+      $:ctx.$,
+      notify:text=>(0,ctx.notify)(text),
+      momentCount:()=>(Array.isArray(ctx.model?.trees) ? ctx.model.trees : []).reduce((n, tree)=>n+(Array.isArray(tree?.moments) ? tree.moments.length : 0), 0)
+    });
+
     shellQuick=createQuickAdd({
       $:ctx.$,
       getMember:()=>ctx.member,
@@ -165,6 +173,9 @@ export function createWritingRuntime(ctx){
       saveTags:payload=>shellTags.save(payload),
       // #823 후속: 초안 기록은 기존 저장 경로로 scoutDraft 메타만 남긴다.
       recordScoutDraft:payload=>shellTags.recordScoutDraft(payload),
+      // #2553: 담기 창 열 때·첫 순간을 담은 뒤 설치 단추 줄을 다시 그린다(글 한 줄 안내는 단추 줄이 보이면 숨는다).
+      installPromptRefresh:()=>shellInstallPrompt.render(),
+      installRowVisible:()=>shellInstallPrompt.rowVisible(),
       // 2026-11-16 대표 요청: 처음 고르는 트리 설정(지금 보고 있는 트리/늘 같은 트리) — 바로 아래 한 벌.
       quickTargetPreference:()=>(0,ctx.quickTargetPreference)()
     });
