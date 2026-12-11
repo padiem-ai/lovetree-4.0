@@ -30,7 +30,7 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
       border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
     .lt-first-home-guide button:hover,.lt-first-home-guide button:focus-visible{border-color:#fff0d6;background:#483747}
     .lt-first-home-guide button:focus-visible{outline:3px solid #e4ad5d;outline-offset:2px}
-    .lt-first-home-guide .lt-first-guide-dismiss{padding-inline:9px}
+    .lt-first-home-guide .lt-first-guide-dismiss{padding-inline:16px}
     .lt-first-home-guide.is-dismissed{visibility:hidden;pointer-events:none}
     :host([data-lt-theme=garden]) .lt-first-home-guide{background:#fff8ee;color:#3b2832;border-color:#986476;box-shadow:0 7px 18px #49322f24}
     :host([data-lt-theme=garden]) .lt-first-home-guide button{background:#fff7f0;color:#3b2832;border-color:#986476}

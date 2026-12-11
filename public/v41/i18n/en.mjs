@@ -415,7 +415,7 @@ export default {
   'home.countAllMoments': 'All moments',
   'home.countMyTrees': 'My trees',
   'home.countMyPublicTrees': 'My public trees',
-  'home.countExamplePrefix': 'Example ',
+  'home.countAllTreesExample': 'All trees (examples)',
   'home.countChecking': 'Checking counts',
   'home.countMomentsOpen': 'Open my moment list ({count})',
   'home.countInboxTidy': 'Tidy {count} saved moments',
@@ -441,6 +441,9 @@ export default {
   'install.iosAdd': 'Add to Home Screen',
   'install.iosOpen': 'Open from Home',
   'install.welcome': 'Now you can save straight to LoveTree from Share in YouTube and Instagram.',
+  'updates.cardTitle': 'LoveTree has been updated — {version}',
+  'updates.view': 'View',
+  'updates.closeAria': 'Dismiss update notice',
 
   // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',

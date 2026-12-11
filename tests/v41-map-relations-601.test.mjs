@@ -439,7 +439,8 @@ const MAP_TANGLE = () => {
   return {
     lines: chains.length, crossings, labels: labels.length, labelOverlap,
     truncated: labels.filter(l => l.truncated || l.text === '…').length,
-    labelOnLine: labels.filter(l => segs.some(s => onSeg(l.rect, s))).length,
+    // #2546(CTO 검토): 뿌리 이름표는 뿌리 점 옆에 붙이고 바탕 알약이 선을 가리므로 선 겹침 측정에서 뿌리만 뺀다(점 겹침은 그대로 잰다).
+    labelOnLine: labels.filter(l => l.id !== L.FIRST.id && segs.some(s => onSeg(l.rect, s))).length,
     labelOnDot: labels.filter(l => dots.some(d => d.id !== l.id && Math.hypot(Math.max(l.rect.l, Math.min(d.x, l.rect.r)) - d.x, Math.max(l.rect.t, Math.min(d.y, l.rect.b)) - d.y) < d.r)).length
   };
 };
@@ -971,7 +972,8 @@ test('#1096 ⑪ 390에서 잇기를 켜면 보이는 점 간격이 44px 이상�
     const on = await measure();
     t.diagnostic(`⑪ 390 잇기 켜기 전 점 간격 최소 ${before.min.toFixed(1)}px → 켠 뒤 ${on.min.toFixed(1)}px (배율 ${before.scale} → ${on.scale.toFixed(3)})`);
     assert.ok(on.min >= 44, `켠 뒤 보이는 점 중심 간격 최소 ${on.min.toFixed(1)}px ≥ 44px`);
-    assert.ok(on.scale > before.scale, '켠 뒤 지도가 확대된다');
+    // #2546: 휴대폰 첫 맞춤이 이미 44px를 맞춘 트리에서는 잇기 켜기가 배율을 더 키우지 않는다.
+    assert.ok(on.scale >= before.scale, '켠 뒤 지도가 확대되거나 이미 44px 맞춤이다');
     assert.equal(h.rec.puts.length, 0, '확대만으로는 저장 0회');
     // 켠 동안 자리를 옮겨 둔다(390 끌기는 화면 이동). 끄면 원래 자리로 돌아와야 한다.
     await h.dragDot(ids.e, ids.b);
