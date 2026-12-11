@@ -724,8 +724,7 @@ if(hasMoments){
  const stats=await answer.json();
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
- const prefix=loggedIn?'':t('home.countExamplePrefix');
- const allTreesName=`${prefix}${t('home.countAllTrees')}`,allMomentsName=t('home.countAllMoments');
+ const allTreesName=loggedIn?t('home.countAllTrees'):t('home.countAllTreesExample'),allMomentsName=t('home.countAllMoments');
  showCount('community',[
   {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
   {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}
@@ -761,7 +760,12 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 :host-context([lang="en"]) .center .actions{flex-wrap:wrap}
 :host-context([lang="en"]) .center .actions .home-action-group{flex:1 0 auto;max-width:none}
 :host-context([lang="en"]) .center .actions .home-action-group .subtleBtn{width:auto}
-@media(max-width:480px){:host-context([lang="en"]) .center .actions:not([data-inline]) .home-action-group{max-width:280px}}`;
+/* #2562-fix: 첫 방문 단추와 숫자 줄을 칸 가운데에 맞춘다 — 좁은 화면은 칸 폭을 단추 폭으로, 넓은 화면은 세 칸을 같은 폭으로 둔다. */
+:host-context([lang="en"]) .center .actions:not([data-inline]){width:100%}
+:host-context([lang="en"]) .center .actions:not([data-inline]) .home-action-group{flex:1 1 0%}
+:host-context([lang="en"]) .center .actions:not([data-inline]) .home-action-group .subtleBtn{width:100%}
+@media(min-width:1000px){:host-context([lang="en"]) .center:has(.actions:not([data-inline])){width:720px;max-width:94vw}}
+@media(max-width:480px){:host-context([lang="en"]) .center .actions:not([data-inline]) .home-action-group{flex:none;max-width:240px}}`;
 shadow.append(infoStyle);
 const mobileFit=document.createElement('style');mobileFit.textContent='@media(max-width:768px){.topbar{gap:12px;flex-wrap:wrap;align-items:center;padding:8px 12px}.top-actions{gap:6px;flex-shrink:0;flex-wrap:wrap;margin-left:auto}.topbar .menuBtn{white-space:nowrap;padding:10px 9px;font-size:14px}.actions .subtleBtn{font-size:14px}.center .center-note{font-size:14px}.hint{font-size:14px}}';shadow.append(mobileFit);
 // #1571: 세 단추와 숫자를 같은 격자에 두고, 문자 모양은 유지한 채 누름 영역을 44px로 확보한다.
@@ -911,7 +915,7 @@ if(!loggedIn)shadow.querySelector('[data-do="index"]')?.remove();
 // 2026-11-08 #213 2번: 도구 줄 버튼은 "보기"·"순간 목록" 둘만 남긴다. 공통 헤더가 이미 둘러보기·로그인을 맡으므로
 // 첫 화면 안의 중복 버튼은 만들지 않고, 궤도가 넣어 둔 계정 자리도 지운다(화면 낭독기 순서에서도 사라진다).
 shadow.querySelector('[data-home-account]')?.remove();
-shadow.querySelectorAll('.firstMark').forEach(e=>e.textContent='첫 순간');
+shadow.querySelectorAll('.firstMark').forEach(e=>e.textContent=t('tree.firstMoment'));
 const dialog=shadow.querySelector('dialog');
 const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');if(b&&b.textContent!=='책 열기')b.textContent='책 열기';});
 labels.observe(dialog,{childList:true,subtree:true});

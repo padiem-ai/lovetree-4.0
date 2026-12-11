@@ -44,7 +44,7 @@ function tree952({ subject, count, youtube = false }) {
 const bootMarkerGone952 = (page, timeout = 10000) => page.waitForFunction(() => {
   try { return (document.querySelector('#view')?.contentWindow?.__boot952 ?? null) === null; } catch { return false; }
 }, null, { timeout }).then(() => true, () => false);
-async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
+async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null, lang = '' } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -76,7 +76,7 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error?.message || error)));
-  await page.goto(`${base}/v41/${member ? '?account=1' : ''}#home`, { waitUntil });
+  await page.goto(`${base}/v41/${member ? '?account=1' : ''}${lang ? (member ? '&' : '?') + 'lang=' + lang : ''}#home`, { waitUntil });
   if (member) {
     await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
   }
@@ -3955,6 +3955,48 @@ test('#2372 첫 트리 알림 — 1440·390 × 밤·정원 화면에서 글자 1
           console.log('LT2372_QA ' + file);
         }
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2562-fix: 첫 방문 단추와 숫자 줄의 가운데가 화면 가운데(±1px)와 맞는다. 390은 세로 단추 전부, 1440은 가운데 단추.
+test('#2562-fix 첫 방문 단추·숫자 줄 가운데 (390·1440 × 밤·정원 × ko·en)', {
+  skip: REQUIRE952 ? false : 'LT_HOME_952_REQUIRE=1 일 때 실행',
+  timeout: 300000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch();
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) for (const lang of ['ko', 'en']) {
+      const tag = `#2562-fix ${width} ${theme} ${lang}`;
+      const h = await boot952(browser, { width, member: false, lang, initStorage: { 'lt41.theme': theme }, routes: {
+        '/api/community/stats': route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"trees":11,"moments":42}' })
+      }});
+      try {
+        const expectedTitle = lang === 'en' ? 'Start with a moment you love.' : '좋아하는 순간부터.';
+        await h.frame.waitForFunction(exp => document.querySelector('#orbit')?.shadowRoot?.querySelector('.center h1')?.textContent === exp, expectedTitle, { timeout: 20000 });
+        await h.frame.waitForFunction(() => {
+          const root = document.querySelector('#orbit')?.shadowRoot;
+          return [...(root?.querySelectorAll('.home-count') || [])].some(c => !c.hidden);
+        }, null, { timeout: 20000 });
+        const m = await h.frame.evaluate(() => {
+          const root = document.querySelector('#orbit')?.shadowRoot;
+          const groups = [...root.querySelectorAll('.center .actions .home-action-group')].map(g => {
+            const b = g.querySelector(':scope > button');
+            if (!b || b.hidden) return null;
+            const ctr = r => r ? (r.left + r.right) / 2 : null;
+            const c = g.querySelector('.home-count');
+            return { btnC: ctr(b.getBoundingClientRect()), cntC: c && !c.hidden ? ctr(c.getBoundingClientRect()) : null };
+          }).filter(Boolean);
+          return { half: document.documentElement.clientWidth / 2, groups };
+        });
+        assert.ok(m.groups.length >= 2, tag + ': 단추를 찾는다 ' + JSON.stringify(m.groups));
+        const targets = width === 390 ? m.groups.map((g, i) => [g, i]) : [[m.groups[1], 1]];
+        for (const [g, i] of targets) {
+          assert.ok(Math.abs(g.btnC - m.half) <= 1, `${tag} 단추[${i}] 가운데 차이 ${Math.abs(g.btnC - m.half).toFixed(1)}px (단추 ${g.btnC.toFixed(1)}, 화면 가운데 ${m.half})`);
+          if (g.cntC !== null) assert.ok(Math.abs(g.cntC - g.btnC) <= 1, `${tag} 단추[${i}] 숫자 줄 가운데 차이 ${Math.abs(g.cntC - g.btnC).toFixed(1)}px`);
+        }
+      } finally { await close952(h); }
     }
   } finally { await browser.close(); }
 });
