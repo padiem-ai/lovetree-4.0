@@ -186,3 +186,68 @@ test('#791 썸네일 후보: 저장된 틱톡 썸네일이 있으면 그 주소�
   assert.deepEqual(thumbnailCandidates({ url: ttShort, platform: 'tiktok', videoId: TT_ID, mediaMetadata: { thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/y.jpg' } }, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/y.jpg']);
   assert.deepEqual(thumbnailCandidates({ url: ttLong, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: true, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
 });
+
+// #791 2단계: 비메오 순간은 출처 한 벌에서 가로 영상으로 정해지고, 카드는 유튜브 가로 칸으로 그려진다.
+const VM_ID = '123456789';
+const vmUrl = 'https://vimeo.com/' + VM_ID;
+
+test('#791 비메오 출처: 주소에서 바로 번호를 알고 가로는 세로가 아니며 저장 칸을 받는다', () => {
+  const fromUrl = describeOf({ url: vmUrl });
+  assert.deepEqual([fromUrl.platform, fromUrl.videoId, fromUrl.vertical, fromUrl.needsResolve], ['vimeo', VM_ID, false, false]);
+  assert.equal(fromUrl.openUrl, vmUrl);
+  assert.equal(playerPlatformOf({ url: vmUrl }, (u) => media.describe(u)), 'vimeo');
+  assert.deepEqual(storedSourceOf({ platform: 'vimeo', videoId: VM_ID }), { platform: 'vimeo', videoId: VM_ID });
+  assert.equal(storedSourceOf({ platform: 'vimeo', videoId: 'abc' }), null);
+  assert.deepEqual(sourceFieldsOf({ platform: 'vimeo', videoId: VM_ID }), { platform: 'vimeo', videoId: VM_ID });
+  assert.equal(sourceArrowText('vimeo'), 'Vimeo ↗');
+  const withRange = describeOf({ url: vmUrl + '#t=42s' });
+  assert.equal(withRange.openUrl, vmUrl + '#t=42s');
+});
+
+test('#791 비메오 카드: 저장 썸네일은 주인·방문자 모두 가로 칸에 그리고 재생 단추와 실패 안내를 겹치지 않는다', () => {
+  const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  const rulesSource = readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8');
+  const load = (win) => {
+    const scope = { LT41_MSG: MSG, window: win, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml, LTThumbFallback: globalThis.LTThumbFallback };
+    vm.runInNewContext(rulesSource, scope);
+    vm.runInNewContext(source, scope);
+    return win.LTMedia;
+  };
+  const ownedWin = () => ({ LT41: { source: 'server' }, document: { body: { dataset: { member: 'in', recordSource: 'server' } } } });
+  const withThumb = load(ownedWin());
+  const record = { id: 'vm1', url: vmUrl, title: '바다 산책', startSeconds: 42, endSeconds: 90, mediaMetadata: { thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' } };
+  const html = withThumb.markup(record.url, record.title, record.mediaMetadata, 'vm1', null, record);
+  assert.match(html, /lt-yt-preview/);
+  assert.doesNotMatch(html, /lt-tiktok-preview/, '세로 틱톡 칸이 아니다');
+  assert.match(html, /i\.vimeocdn\.com\/video\/123456789_640\.jpg/);
+  assert.match(html, /data-lt-play/, '재생 단추가 있다');
+  assert.match(html, /data-lt-vimeo="1"/);
+  assert.match(html, /data-lt-start="42"/);
+  assert.match(html, /data-lt-end="90"/);
+  assert.match(html, /Vimeo에서 열기/);
+  assert.doesNotMatch(html, /원본 사이트에서 확인할 수 있어요\./, '재생 단추가 보이면 미리 실패 안내를 하지 않는다');
+  assert.doesNotMatch(html, /<iframe/, '처음부터 재생기를 만들지 않는다');
+  const visitorWin = () => ({ LT41: { source: 'share' }, document: { body: { dataset: { member: 'out', recordSource: 'share' } } } });
+  const visitor = load(visitorWin()).markup(record.url, record.title, record.mediaMetadata, 'vm1', null, record);
+  assert.match(visitor, /<img src="https:\/\/i\.vimeocdn\.com\/video\/123456789_640\.jpg"/, '공개 트리 방문자도 저장 썸네일을 본다');
+  assert.match(visitor, /data-lt-play/, '방문자도 재생 단추를 쓸 수 있다');
+  assert.doesNotMatch(visitor, /원본 사이트에서 확인할 수 있어요\./);
+  // 썸네일이 없으면 링크 상자로 물러난다(못 가져오면 vimeo.com 링크 상자).
+  const bareRecord = { id: 'vm2', url: vmUrl, mediaMetadata: {} };
+  const bare = withThumb.markup(bareRecord.url, '', bareRecord.mediaMetadata, 'vm2', null, bareRecord);
+  assert.match(bare, /Vimeo 링크/);
+  assert.match(bare, /data-lt-play/, '썸네일이 없어도 비메오 재생을 시도할 수 있다');
+  assert.doesNotMatch(bare, /원본 사이트에서 확인할 수 있어요\./, '재생 단추와 실패 안내를 함께 보이지 않는다');
+  assert.doesNotMatch(bare, /lt-yt-preview/, '썸네일 없는 상자는 그림 칸이 아니다');
+  // 허용 호스트가 아닌 그림은 쓰지 않는다.
+  const evilRecord = { id: 'vm3', url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } };
+  const evil = withThumb.markup(evilRecord.url, '', evilRecord.mediaMetadata, 'vm3', null, evilRecord);
+  assert.doesNotMatch(evil, /evil\.example/);
+});
+
+test('#791 비메오 썸네일 후보: 저장된 비메오 썸네일만 오고 없으면 빈 목록이다', () => {
+  const withThumb = { url: vmUrl, platform: 'vimeo', videoId: VM_ID, mediaMetadata: { thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' } };
+  assert.deepEqual(thumbnailCandidates(withThumb, { vertical: false, autoLoad: true }), ['https://i.vimeocdn.com/video/123456789_640.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: vmUrl, platform: 'vimeo', videoId: VM_ID }, { vertical: false, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
+  assert.deepEqual(thumbnailCandidates({ url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: false, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
+});

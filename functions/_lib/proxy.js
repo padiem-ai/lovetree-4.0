@@ -156,6 +156,8 @@ const ALLOWED = new Map([
   ['/api/youtube/scene-candidates', new Set(['GET'])],
   ['/api/youtube/playlist', new Set(['GET'])],
   ['/api/tiktok/oembed', new Set(['GET'])],
+  // #791 2단계: 비메오 정보 읽기 — GET만 넘긴다(로그인 필요, 서버가 비메오 공개 정보를 대신 가져온다).
+  ['/api/vimeo/oembed', new Set(['GET'])],
   // #2335: 스카우트 초안 — POST만 넘긴다(서버가 공용 창구를 대신 부른다).
   ['/api/scout/draft', new Set(['POST'])],
   // #2369: 영상별 자동 태그 읽기 — POST만 넘긴다(로그인 필요, 끝난 행만 돌려준다).

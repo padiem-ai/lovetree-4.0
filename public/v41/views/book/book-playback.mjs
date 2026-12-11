@@ -3,6 +3,7 @@
 import {formatRange} from '/v41/domain.mjs';
 import {loadYouTubeIframeApi} from '/v41/segment-capture.mjs';
 import {createTiktokQueuePlayer, fetchTiktokVideo} from '/v41/tiktok-player.mjs';
+import {createVimeoQueuePlayer} from '/v41/vimeo-player.mjs';
 import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
 import {youtubeContinueFromMoments} from '/v41/youtube-continue.mjs';
 import {buildReelItems} from '/v41/reel.mjs';
@@ -374,6 +375,7 @@ async function connectPlayer(myToken) {
   const first = currentItem();
   markStagePlatform(first);
   if (platformOf(first) === 'tiktok') { connectTiktokPlayer(myToken); return; }
+  if (platformOf(first) === 'vimeo') { connectVimeoPlayer(myToken); return; }
   try {
     const YT = await loadYouTubeIframeApi();
     if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
@@ -417,6 +419,19 @@ async function connectPlayer(myToken) {
       setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
     }
   }
+}
+
+// #791 2단계: 비메오 재생기도 바로 만든다(iframe은 재생할 순간을 불러올 때 만들어진다).
+function connectVimeoPlayer(myToken) {
+  if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
+  player = createVimeoQueuePlayer($('#pbPlayer'), {onStateChange, onError});
+  showPlayerRetry(false);
+  $('#pbToggle').disabled = false;
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 200);
+  syncPlayerGuards();
+  loadItem(currentItem());
+  if (document.documentElement.dataset.ltA11y !== 'on') $('#pbClose').focus();
 }
 
 // #791: 틱톡 재생기는 외부 스크립트가 없어 바로 만든다(iframe은 재생할 순간을 불러올 때 만들어진다).

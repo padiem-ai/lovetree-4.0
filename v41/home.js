@@ -454,8 +454,8 @@ shadow.append(cardUI);
 const centerButtons=[...shadow.querySelectorAll('.center .actions button')];
 const centerPlan=applyHomeCenter(centerButtons,presentation.centerState);
 if(confirmedTreeZero){
- centerButtons[0].dataset.do='new';centerButtons[0].textContent='첫 순간 추가';centerButtons[0].classList.add('primary-cta');
- centerButtons[1].dataset.do='example';centerButtons[1].textContent='예시 둘러보기';centerButtons[1].classList.remove('primary-cta');
+ centerButtons[0].dataset.do='new';centerButtons[0].textContent=t('home.firstMomentAdd');centerButtons[0].classList.add('primary-cta');
+ centerButtons[1].dataset.do='example';centerButtons[1].textContent=t('home.exampleBrowse');centerButtons[1].classList.remove('primary-cta');
  centerButtons[2].hidden=true;
 }
 // #1246: the public-tree entrance has its own outline compass, not a filled action.
@@ -531,7 +531,7 @@ if(hasMoments){
  const quote=shadow.querySelector('.center > p:not(.center-note)');
  const addTop=document.createElement('button');
  addTop.type='button';addTop.className='subtleBtn primary-cta home-add-top';
- addTop.textContent='＋ 순간 추가';
+ addTop.textContent=t('shell.writeAdd');
  addTop.onclick=()=>bridge.actions.requestMoment('add');
  quote?.after(addTop);
 }
@@ -628,7 +628,7 @@ function countItem(name,count,label,action){
  const node=document.createElement(action?'button':'span');node.className='home-count-item';
  const nameCell=document.createElement('span');nameCell.className='home-count-name';nameCell.textContent=name;
  const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=count===null?'…':formatCount(count);
- if(count===null)valueCell.setAttribute('aria-label','집계 확인 중');
+ if(count===null)valueCell.setAttribute('aria-label',t('home.countChecking'));
  node.append(nameCell,' ',valueCell);
  if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;if(count===null)node.disabled=true;}
  return node;
@@ -663,11 +663,11 @@ function refreshCountsFromParent(){
  const total=fresh.reduce((n,t)=>n+(t?.moments?.length||0),0);
  if(!total)return true;
  showCount('moments',[
-  {name:`순간`,count:total,label:`내 순간 ${total}개 목록 열기`,action:openMoments},
-  inboxCount?{name:INBOX_LABEL,count:inboxCount,label:`${inboxCountLabel(inboxCount)}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
+  {name:t('home.countMoments'),count:total,label:t('home.countMomentsOpen',{count:total}),action:openMoments},
+  inboxCount?{name:t('home.countInbox'),count:inboxCount,label:t('home.countInboxTidy',{count:inboxCount}),action:()=>bridge.actions.cleanup()}:null
  ]);
  const publicRow=countLines.get('trees')?.lastElementChild;
- const treeCount=showCount('trees',[{name:`내 트리`,count:fresh.length,label:`내 트리 ${fresh.length}개, 서재 전체 보기로 이동`,action:openTrees},null]);
+ const treeCount=showCount('trees',[{name:t('home.countMyTrees'),count:fresh.length,label:t('home.countMyTreesOpen',{count:fresh.length}),action:openTrees},null]);
  if(publicRow&&treeCount)treeCount.lastElementChild.replaceWith(publicRow);
   // 처음 그릴 때와 같은 길로 다시 고른다 — 머리글까지 넘겨야 같은 마크업·글자 크기로 그려진다.
   const media=globalThis.LTMedia?.currentContext?.();
@@ -702,19 +702,19 @@ function refreshPublicTreeCount(){(async()=>{try{
  const ids=new Set((Array.isArray(body?.shares)?body.shares:[]).filter(s=>s?.status==='active').map(s=>s.treeId).filter(Boolean));
  const n=ids.size;
  showCount('trees',[
-  {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
-  {name:`내 공개 트리`,count:n,label:`내 공개 트리 ${n}개, 서재 공개만 보기로 이동`,action:openPublicTrees}
+  {name:t('home.countMyTrees'),count:momentList?.trees?.length||0,label:t('home.countMyTreesOpen',{count:momentList?.trees?.length||0}),action:openTrees},
+  {name:t('home.countMyPublicTrees'),count:n,label:t('home.countMyPublicTreesOpen',{count:n}),action:openPublicTrees}
  ]);
 }catch{ /* 공개 트리 수를 못 받으면 둘째 줄은 빈 자리로 둔다. */ }})();}
 if(hasMoments){
  showCount('moments',[
-  {name:`순간`,count:totalCount,label:`내 순간 ${totalCount}개 목록 열기`,action:openMoments},
-  inboxCount?{name:INBOX_LABEL,count:inboxCount,label:`${inboxCountLabel(inboxCount)}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
+  {name:t('home.countMoments'),count:totalCount,label:t('home.countMomentsOpen',{count:totalCount}),action:openMoments},
+  inboxCount?{name:t('home.countInbox'),count:inboxCount,label:t('home.countInboxTidy',{count:inboxCount}),action:()=>bridge.actions.cleanup()}:null
  ]);
  showCount('trees',[
-  {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
+  {name:t('home.countMyTrees'),count:momentList?.trees?.length||0,label:t('home.countMyTreesOpen',{count:momentList?.trees?.length||0}),action:openTrees},
   // #2122: 응답 전에는 0이라고 단정하지 않고 숫자 자리를 예약한다.
-  {name:`내 공개 트리`,count:null,label:'내 공개 트리 수 확인 중',action:openPublicTrees}
+  {name:t('home.countMyPublicTrees'),count:null,label:t('home.countMyPublicTreesChecking'),action:openPublicTrees}
  ]);
  refreshPublicTreeCount();
 }
@@ -724,13 +724,11 @@ if(hasMoments){
  const stats=await answer.json();
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
- const prefix=loggedIn?'':'예시 ';
- showCount('community',hasMoments?[
-  {name:`모두의 트리`,count:stats.trees,label:`모두의 트리 ${stats.trees}개, 둘러보기 트리 보기로 이동`,action:()=>bridge.actions.community('trees')},
-  {name:`모두의 순간`,count:stats.moments,label:`모두의 순간 ${stats.moments}개, 둘러보기 순간 보기로 이동`,action:()=>bridge.actions.community('moments')}
- ]:[
-  {name:`${prefix}모두의 트리`,count:stats.trees,label:`${prefix}모두의 트리 ${stats.trees}개, 둘러보기 트리 보기로 이동`,action:()=>bridge.actions.community('trees')},
-  {name:`모두의 순간`,count:stats.moments,label:`모두의 순간 ${stats.moments}개, 둘러보기 순간 보기로 이동`,action:()=>bridge.actions.community('moments')}
+ const prefix=loggedIn?'':t('home.countExamplePrefix');
+ const allTreesName=`${prefix}${t('home.countAllTrees')}`,allMomentsName=t('home.countAllMoments');
+ showCount('community',[
+  {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
+  {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}
  ]);
  }catch{ /* 집계를 받지 못하면 해당 줄만 숨긴다. */ }finally{clearTimeout(timer);}})();
 const infoStyle=document.createElement('style');
@@ -757,7 +755,13 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
  top:var(--recent-menu-top,8px);
  max-height:calc(100dvh - var(--recent-menu-top,8px) - 8px);
 }
-.recent-menu::backdrop{background:transparent}.recent-menu-list{display:grid;gap:1px;max-height:min(60dvh,420px);overflow-y:auto;overscroll-behavior:contain}.recent-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font:inherit;font-size:13px;color:#e6ddef;text-align:left}.recent-menu button[aria-checked="true"]{color:var(--lt-gold,#ffe6a6)}.recent-menu button[disabled]{color:var(--lt-muted,#9b98a6);cursor:default}.recent-menu button:focus-visible{outline:2px solid #e8b8c9;outline-offset:-2px}.recent-menu .recent-menu-sub{padding-left:22px;font-size:12px;color:#cfc6dd}:host([data-lt-theme=garden]) .recent-menu{background:var(--lt-paper,#f7f0e8);border-color:var(--lt-line-paper)}:host([data-lt-theme=garden]) .recent-menu button{color:var(--lt-ink)}:host([data-lt-theme=garden]) .recent-menu button[aria-checked="true"]{color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) .recent-menu button[disabled],:host([data-lt-theme=garden]) .recent-menu .recent-menu-sub{color:var(--lt-muted)}`;
+.recent-menu::backdrop{background:transparent}.recent-menu-list{display:grid;gap:1px;max-height:min(60dvh,420px);overflow-y:auto;overscroll-behavior:contain}.recent-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font:inherit;font-size:13px;color:#e6ddef;text-align:left}.recent-menu button[aria-checked="true"]{color:var(--lt-gold,#ffe6a6)}.recent-menu button[disabled]{color:var(--lt-muted,#9b98a6);cursor:default}.recent-menu button:focus-visible{outline:2px solid #e8b8c9;outline-offset:-2px}.recent-menu .recent-menu-sub{padding-left:22px;font-size:12px;color:#cfc6dd}:host([data-lt-theme=garden]) .recent-menu{background:var(--lt-paper,#f7f0e8);border-color:var(--lt-line-paper)}:host([data-lt-theme=garden]) .recent-menu button{color:var(--lt-ink)}:host([data-lt-theme=garden]) .recent-menu button[aria-checked="true"]{color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) .recent-menu button[disabled],:host([data-lt-theme=garden]) .recent-menu .recent-menu-sub{color:var(--lt-muted)}
+/* #2562: 영어는 긴 단추 글이 잘리지 않게 글 길이에 맞게 늘어난다(한국어 자리는 그대로 둔다). */
+:host-context([lang="en"]) .home-add-top{width:auto}
+:host-context([lang="en"]) .center .actions{flex-wrap:wrap}
+:host-context([lang="en"]) .center .actions .home-action-group{flex:1 0 auto;max-width:none}
+:host-context([lang="en"]) .center .actions .home-action-group .subtleBtn{width:auto}
+@media(max-width:480px){:host-context([lang="en"]) .center .actions:not([data-inline]) .home-action-group{max-width:280px}}`;
 shadow.append(infoStyle);
 const mobileFit=document.createElement('style');mobileFit.textContent='@media(max-width:768px){.topbar{gap:12px;flex-wrap:wrap;align-items:center;padding:8px 12px}.top-actions{gap:6px;flex-shrink:0;flex-wrap:wrap;margin-left:auto}.topbar .menuBtn{white-space:nowrap;padding:10px 9px;font-size:14px}.actions .subtleBtn{font-size:14px}.center .center-note{font-size:14px}.hint{font-size:14px}}';shadow.append(mobileFit);
 // #1571: 세 단추와 숫자를 같은 격자에 두고, 문자 모양은 유지한 채 누름 영역을 44px로 확보한다.
