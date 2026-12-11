@@ -8,6 +8,7 @@
 .lt-assist-log .bmi-start:not([hidden]){display:grid;gap:12px}
 .lt-assist-log .bmi h2{font-size:18px;margin:0 0 10px}
 .lt-assist-log .bmi-scroll{overflow:visible;padding-bottom:12px}
+.lt-assist-log .bmi-toolbar{position:static}
 .lt-assist-log .bmi-foot-row{flex-direction:column;align-items:stretch}
 .lt-assist-log .bmi .bmi-foot{background:transparent}
 .lt-assist-log .bmi .bmi-tags{font-size:13px;color:var(--lt-muted);margin:6px 0}
