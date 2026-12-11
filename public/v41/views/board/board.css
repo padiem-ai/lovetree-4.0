@@ -211,6 +211,8 @@ body[data-path-only="1"] .threadGroup:not(.selectedPath){opacity:.12}body[data-p
 }
 .cinemaControls.show ~ .cinemaOverlay .finalCTA{padding-block-end:calc(var(--lt-cinema-bottom) + var(--lt-cinema-height) + 12px)}
 .cinemaOverlay.active{pointer-events:auto}
+.cinemaTitle{width:max-content;max-width:calc(100% - 24px);word-break:keep-all;overflow-wrap:anywhere}
+.cinemaTitle .k{color:var(--lt-role-text-muted)}
 .themeBadge{position:absolute;right:86px;top:66px;z-index:8;color:#6c5c73;font-size:12px;letter-spacing:.12em}
 @media(max-width:760px){.leftPanel{top:auto;left:8px;bottom:78px;width:calc(100% - 16px);max-height:48vh;transform:translateY(calc(100% - 42px));border-radius:18px}.leftPanel.collapsed{transform:translateY(calc(100% - 42px))}.leftPanel.mobileOpen{transform:translateY(0)}.detail{right:8px;left:8px;top:auto;bottom:74px;width:auto;max-height:62vh;border-radius:20px}.detail.open{z-index:57}.nextChooser{left:8px;right:8px;top:auto;bottom:78px;width:auto}#addModal .modal,#editModal .modal{display:block;width:calc(100vw - 20px);max-height:92vh;overflow:auto}#composerPreviewWrap,#editPreview{margin-top:14px}}
 @media(max-width:760px){
@@ -245,7 +247,8 @@ body.lt-cinema-fade #cinemaBtn{opacity:0}
 body.lt-cinema-fade #leftPanel{opacity:.07;pointer-events:none}
 body.lt-cinema-fade #themeBadge{opacity:.08}
 /* 재생 중에는 보드 카드 높이를 유지하면서 뒤쪽 조작만 감춘다. */
-body.lt-cinema-fade .boardWorld .card :is(button,.lt-media-toolbar,.yt-video-row){visibility:hidden}
+body.lt-cinema-fade .boardWorld .card :is(button,.lt-media-toolbar,.yt-video-row),
+body.lt-cinema-fade .lt-moment-picker{visibility:hidden}
 /* 시네마 만개 장면의 실 빛줄기 */
 body.lt-bloom-glow .threadGlow{opacity:.82}
 /* 저장 전 모습·수정 미리보기의 고정 글자·여백 — 아이디로 한 번 더 무게를 얹어 정원 테마의 .modal div 규칙보다 위에 선다(지금까지 인라인이 이기던 자리). */

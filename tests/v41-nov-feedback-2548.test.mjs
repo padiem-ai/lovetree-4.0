@@ -227,7 +227,8 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
           bar: box(bar), buttons, progress: box(bar.querySelector('#cinProgress')), beat: box(bar.querySelector('#beatLabel')),
           padding: [style.paddingBlockStart, style.paddingInlineStart], gap: [style.rowGap, style.columnGap],
           alpha: Number(style.backgroundColor.match(/[\d.]+/g)?.[3] ?? 1),
-          playCount: play.length, playHidden: play.every(el => getComputedStyle(el).visibility === 'hidden')
+          playCount: play.length, playHidden: play.every(el => getComputedStyle(el).visibility === 'hidden'),
+          pickerHidden: getComputedStyle(document.querySelector('.lt-moment-picker')).visibility === 'hidden'
         };
       });
       const { bar, buttons, progress, beat } = layout;
@@ -245,6 +246,7 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
         assert.equal(new Set(buttons.map(b => b.y)).size, 1, `${key}: 모든 조작 단추가 한 줄이다`);
         assert.ok(progress.width > 0 && progress.x > buttons[3].right && beat.x > progress.right && enter.x > beat.right && exit.x > enter.right, `${key}: 막대가 단추 사이 남은 폭을 채운다`);
       } else {
+        assert.ok(layout.pickerHidden, `${key}: 길 재생 제목 뒤의 순간 고르기를 가린다`);
         assert.equal(exit.y, enter.y, `${key}: 나가기는 보드로 들어가기와 같은 줄이다`);
         assert.ok(beat.right < enter.x && enter.right < exit.x && progress.bottom < exit.y, `${key}: 이름·들어가기·나가기가 겹치지 않는다`);
       }
