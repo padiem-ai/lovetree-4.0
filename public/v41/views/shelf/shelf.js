@@ -15,6 +15,7 @@ import { createReader } from './shelf-reader.js';
 import { prepareTreeChoice } from '../../screen-toolbar.mjs';
 import { mountShelfMomentSearch } from './shelf-moment-search.js';
 import { VIEWS } from './shelf-views.mjs';
+import { t } from '../../i18n/index.mjs';
 
 {
   {
@@ -125,7 +126,7 @@ import { VIEWS } from './shelf-views.mjs';
 
          state.shelfList=list;
         state.shelfIndex=resolveShelfIndex(list, state.selectedId, state.shelfIndex);
-        $('#resultCount').textContent='트리 '+list.length+'개';
+        $('#resultCount').textContent=t('shelf.treeCount', { count: list.length });
          var viewport=$('#shelfViewport');if(viewport)viewport.dataset.shelfView=shelfView();
          paintShelfViewInline();paintShelfFilterInline();
         var railWidth=($('#shelfRail')&&$('#shelfRail').clientWidth)||0;
@@ -154,13 +155,13 @@ import { VIEWS } from './shelf-views.mjs';
           var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
           // 보이는 글자는 표지 안(테두리 안쪽 8px)에 두어 표지의 기울기·떠오름을 그대로 따르고, 마우스·손가락 누름도 이 글자가 받는다.
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
-          var discoverText='<span class="mark-full">둘러보기에 보임</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>공개</span>';
+          var discoverText='<span class="mark-full">'+t('shelf.discovered')+'</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>'+t('shelf.discoverShort')+'</span>';
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverText+'</span>':'';
-          var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기"></button>':'';
+          var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>':'';
           /* #2236: 책 아래 단추는 '공유·⋯' 한 쌍으로 늘 같은 자리에 둔다. 공유 중인 트리는 '공유 중'으로 보이고,
           ⋯ 는 평소 흐리게(자리는 그대로), 올리거나 고른 책에서 또렷해진다. */
-          var shareLabel=book.public===true?'공유 중':'공유';
-          var bookActions=visiting?'':'<span class="book-actions"><button type="button" class="book-share-direct'+(book.public===true?' is-sharing':'')+'" data-share-tree="'+esc(book.id)+'" aria-label="'+esc(book.name)+' '+shareLabel+'">'+shareLabel+'</button><button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button></span>';
+          var shareLabel=book.public===true?t('shelf.sharing'):t('shelf.share');
+          var bookActions=visiting?'':'<span class="book-actions"><button type="button" class="book-share-direct'+(book.public===true?' is-sharing':'')+'" data-share-tree="'+esc(book.id)+'" aria-label="'+esc(t('shelf.shareAria', { name: book.name, label: shareLabel }))+'">'+shareLabel+'</button><button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.bookMenuAria', { name: book.name }))+'">⋯</button></span>';
           // #2017 시험 보기: 표지는 그림(또는 색)만 — 글자·띠·단추를 올리지 않는다(#1632 원칙). 아래에 같은 표지가 젖은 바닥에 비치듯
           // 뒤집혀 사라지고(같은 그림 주소라 새 요청 0건), 그 아래에 제목 한 줄과 '3개 순간 · 오늘 추가' 한 줄을 둔다.
           if(coverTry){
@@ -168,16 +169,16 @@ import { VIEWS } from './shelf-views.mjs';
             var coverImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             var reflectImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             // #2266 결정 A: 누름 영역은 표지만. 글자 줄은 따로 여는 단추, 순서는 표지 → 공유 → ⋯ → 글자 줄(눈으로 읽는 순서와 같다).
-            return '<article class="book-card is-try-cover" data-book-index="'+index+'"'+cardStyle(index)+'><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기"'+designAttr+'>'+coverImg+'</button>'+
+            return '<article class="book-card is-try-cover" data-book-index="'+index+'"'+cardStyle(index)+'><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'"'+designAttr+'>'+coverImg+'</button>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               (visiting?'':bookActions)+
               '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
-              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">'+discoverText+'</button>':'')+'</article>';
+              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverText+'</button>':'')+'</article>';
           }
-          return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
+          return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
             '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
-        }).join(''):'<div class="empty"><strong>찾는 책이 없어요.</strong><span>트리 이름·좋아하는 대상·순간 제목으로 검색해 보세요.</span></div>');
+        }).join(''):'<div class="empty"><strong>'+t('shelf.searchEmpty')+'</strong><span>'+t('shelf.searchHint')+'</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();
         placeDiscoverButtons();
@@ -253,7 +254,7 @@ import { VIEWS } from './shelf-views.mjs';
           var src=info.book.coverMedia || momentCandidates[0] || (info.moment&&info.moment.image) || fallbackCandidates[0] || (fallbackChapter&&fallbackChapter.image) || '';
           var candidates=info.book.coverMedia?(info.book.coverCandidates||[src]):(momentCandidates.length?momentCandidates:(fallbackCandidates.length?fallbackCandidates:(src?[src]:[])));
           /* #2236 묶음: 다시 그릴 때마다 img를 새로 만들면 같은 그림을 두 번 요청할 수 있다 — 같은 내용이면 요소를 그대로 둔다. */
-          var thumbHtml=src?'<img src="'+esc(src)+'"'+coverFallbackAttrs(candidates||[src])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="resume-thumb-mark" aria-hidden="true">'+esc(String(info.treeName||info.book.name||'책').slice(0,1))+'</span>';
+          var thumbHtml=src?'<img src="'+esc(src)+'"'+coverFallbackAttrs(candidates||[src])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="resume-thumb-mark" aria-hidden="true">'+esc(String(info.treeName||info.book.name||t('shelf.bookWord')).slice(0,1))+'</span>';
           // #1273 8번: 그림이 없으면 빈 색 칸으로 남지 않게 트리 이름 첫 글자로 표지를 채운다(사진 위에는 글자를 얹지 않는다).
           if(thumb.innerHTML!==thumbHtml)thumb.innerHTML=thumbHtml;
           thumb.style.setProperty('--cover',info.book.color);
@@ -282,7 +283,7 @@ import { VIEWS } from './shelf-views.mjs';
       function openRecentMoment(book,chapter) {
         var media=window.LTMedia&&window.LTMedia.describe?window.LTMedia.describe(chapter.url||''):null;
         if(media&&(media.kind==='youtube'||media.kind==='video')&&typeof window.LTMedia.openLightbox==='function'){
-          window.LTMedia.openLightbox(chapter.url,chapter.title||'순간');
+          window.LTMedia.openLightbox(chapter.url,chapter.title||t('shelf.momentFallback'));
           return;
         }
         var previous=document.activeElement;
@@ -292,7 +293,7 @@ import { VIEWS } from './shelf-views.mjs';
         overlay.className='lt-lightbox shelf-recent-viewer';
         overlay.setAttribute('role','dialog');
         overlay.setAttribute('aria-modal','true');
-        overlay.setAttribute('aria-label','순간 크게 보기');
+        overlay.setAttribute('aria-label',t('shelf.viewLargeAria'));
         var stage=document.createElement('div');
         stage.className='lt-lightbox-stage';
         var src=chapter.image||(chapter.thumbCandidates&&chapter.thumbCandidates[0])||'';
@@ -300,23 +301,23 @@ import { VIEWS } from './shelf-views.mjs';
           var image=document.createElement('img');
           image.className='shelf-recent-viewer-image';
           image.src=src;
-          image.alt=chapter.title||'순간';
+          image.alt=chapter.title||t('shelf.momentFallback');
           image.referrerPolicy='no-referrer';
           stage.appendChild(image);
         }else{
           var note=document.createElement('p');
           note.className='shelf-recent-viewer-text';
-          note.textContent=chapter.title||'순간';
+          note.textContent=chapter.title||t('shelf.momentFallback');
           stage.appendChild(note);
         }
         var close=document.createElement('button');
         close.type='button';
         close.className='lt-lightbox-close';
-        close.setAttribute('aria-label','크게 보기 닫기');
+        close.setAttribute('aria-label',t('shelf.viewLargeCloseAria'));
         close.textContent='×';
         var caption=document.createElement('p');
         caption.className='lt-lightbox-title';
-        caption.textContent=(chapter.title||'순간')+(chapter.date?' · '+chapter.date:'');
+        caption.textContent=(chapter.title||t('shelf.momentFallback'))+(chapter.date?' · '+chapter.date:'');
         function finish(){
           document.removeEventListener('keydown',onKey,true);
           overlay.remove();
@@ -342,10 +343,10 @@ import { VIEWS } from './shelf-views.mjs';
         var recentHtml=list.map(function(chapter){
           var src=chapter.image||(chapter.thumbCandidates&&chapter.thumbCandidates[0])||'';
           var candidates=chapter.thumbCandidates&&chapter.thumbCandidates.length?chapter.thumbCandidates:[src];
-          var image=src?'<img src="'+esc(src)+'"'+coverFallbackAttrs(candidates)+' alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="shelf-recent-letter" aria-hidden="true">'+esc(String(book.name||'책').slice(0,1))+'</span>';
-          return '<button type="button" class="shelf-recent-item" data-moment-id="'+esc(chapter.id)+'" aria-label="'+esc(chapter.title||'순간')+' 크게 보기">'+
+          var image=src?'<img src="'+esc(src)+'"'+coverFallbackAttrs(candidates)+' alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="shelf-recent-letter" aria-hidden="true">'+esc(String(book.name||t('shelf.bookWord')).slice(0,1))+'</span>';
+          return '<button type="button" class="shelf-recent-item" data-moment-id="'+esc(chapter.id)+'" aria-label="'+esc(t('shelf.enlargeAria', { title: chapter.title || t('shelf.momentFallback') }))+'">'+
             '<span class="shelf-recent-visual'+(src?'':' shelf-recent-visual--empty')+'" aria-hidden="true">'+image+'</span>'+
-            '<span class="shelf-recent-name">'+esc(chapter.title||'순간')+'</span></button>';
+            '<span class="shelf-recent-name">'+esc(chapter.title||t('shelf.momentFallback'))+'</span></button>';
         }).join('');
         if(row.innerHTML!==recentHtml){
           row.innerHTML=recentHtml;
@@ -408,11 +409,11 @@ import { VIEWS } from './shelf-views.mjs';
         var id=button.dataset.manageId;closeBookMenu();
         var r=button.getBoundingClientRect(),menu=document.createElement('div');
         var owner=books.find(function(b){return b.id===id;});
-        menu.id='bookManageMenu';menu.className='book-manage-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',(owner&&owner.name||'책')+' 메뉴');
+        menu.id='bookManageMenu';menu.className='book-manage-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',t('shelf.bookMenuAria', { name: (owner&&owner.name) || t('shelf.bookWord') }));
         /* #2236: 트리 고르기 창(#2234)과 같은 묶음 이름 — 이름·표지 바꾸기 / 꼬리표 정리 / 순간 정리(N).
         공유는 바깥 단추에 있으니 메뉴에서 뺐다. 각 항목은 그 트리로 열린다. */
         var momentCount=owner?(owner.momentCount??(Array.isArray(owner.chapters)?owner.chapters.length:0)):0;
-        menu.innerHTML='<button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">이름·표지 바꾸기</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">태그 정리</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">순간 정리('+momentCount+')</button>';
+        menu.innerHTML='<button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">'+t('shelf.menuRenameCover')+'</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">'+t('shelf.menuTags')+'</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">'+t('shelf.menuCleanup', { count: momentCount })+'</button>';
         document.body.append(menu);
         /* #2236: 메뉴는 ⋯ 바로 옆(아래)에 붙고, 아래가 모자라면 위로 연다. 서재 판(#shelfScreen) 안에
         가둬 다른 칸('최근 순간' 등)을 덮지 않고 화면 밖으로도 나가지 않는다. Esc·바깥 누르기로 닫는다. */
