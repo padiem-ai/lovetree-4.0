@@ -1,6 +1,25 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
+  // #2542: 계정 메뉴 이름·등급 배지.
+  'account.myReactions': '내 글 반응',
+  'account.myReactionsNote': '공감·댓글',
+  'account.myPosts': '내 의견',
+  'account.lovetreeUpdates': '러브트리 새 소식',
+  'account.notices': '공지',
+  'account.guide': '도움말',
+  'account.sendFeedback': '의견 보내기',
+  'account.settings': '설정',
+  'account.opsCenter': '운영센터',
+  'account.tryView': '시험 보기',
+  'account.todayJournal': '오늘 사용 일지',
+  'account.home': '첫 화면으로',
+  'account.logout': '로그아웃',
+  'account.tierFree': 'Free',
+  'account.tierPlus': 'Plus',
+  'account.tierPro': 'Pro',
+  'account.tierMax': 'Max',
+  'account.tierAdmin': '관리자',
   // 운영센터 사용량(#2407) — 새 문구는 t()로만 넣는다.
   'admin.usage.activeToday': '오늘 접속자',
   'admin.usage.activeWindow': '최근 {days}일 접속자',
@@ -341,7 +360,7 @@ export default {
   'translation.disclosure': '이 글을 AI에 보내 번역해요. 원문은 바뀌지 않아요.',
 'translation.pickLanguage': '번역 언어 고르기',
 'translation.customLanguage': '다른 언어 쓰기',
-'translation.customPlaceholder': '예: 스페인어, Tagalog',
+'translation.customPlaceholder': '예: 스페인어',
 'translation.apply': '확인',
 'translation.unknownLanguage': '언어 이름을 적어 주세요',
 'translation.settingsTitle': '번역 언어',

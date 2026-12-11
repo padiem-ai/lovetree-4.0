@@ -428,9 +428,8 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
       try {
         await page.goto(world.origin + '/v41/?account=1', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.LT41?.source === 'server' && !!window.LT41?.tree, null, { timeout: 30000 });
-        // 좁은 화면에서는 내 소식 입구가 ☰ 메뉴 안에 있다.
-        if (width <= 650) { await page.click('#mobile-more'); await page.click('#header-overflow .lt-my-news-entry'); }
-        else { await page.click('#account-avatar'); await page.click('#account-my-news'); }
+        // #2542 보충: 좁은 화면에서도 계정 동그라미(C)가 계정 메뉴를 열고 내 글 반응 줄이 거기에 있다.
+        await page.click('#account-avatar'); await page.click('#account-my-news');
         await page.waitForSelector('#my-news-list .my-news-line[data-news-comments]', { timeout: 20000 });
         await visitWindowReady(page);
         await page.click('#my-news-list .my-news-line[data-news-comments]');

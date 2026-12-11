@@ -9,6 +9,7 @@ import { serve, auditPage, failuresOf } from './helpers/screen-audit.mjs';
 import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { waitForShownScreen } from './helpers/visible-frame.mjs';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
+import { clickCommunityTab } from './helpers/community-tab.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { relatedPublicTrees, videoThumbnailCandidates } from '../public/v41/community-moment-trees.mjs';
 
@@ -433,8 +434,8 @@ test('#1340 영상 전면 소리 알약·투명 밀기층 제거, 모바일 보�
    assert.equal(overlaps,0,'영상 전면 서비스 알약·밀기층 0');
    await info.evaluate(el=>el.click());
    assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.momentInfoOpen')),'1','열림 상태 기억');
-   await page.locator('#community-tab-trees').click();
-   await page.locator('#community-tab-moments').click();
+   await clickCommunityTab(page,'trees');
+   await clickCommunityTab(page,'moments');
    assert.equal(await stage.evaluate(e=>e.classList.contains('moments-info-open')),true,'탭 재진입 후 유지');
    await info.evaluate(el=>el.click());
    assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.momentInfoOpen')),'0','닫힘 상태 기억');
@@ -1508,7 +1509,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await waitMoment(rows[2]);
         assert.match(await scopeLabel.textContent(), /팔로우/);
         assert.equal(await stage.getAttribute('data-lt-moments-id'),rows[2].videoId);
-        await page.locator('#community-tab-trees').click();
+        await clickCommunityTab(page,'trees');
         await listCount(2);
         assert.equal(await treeCard(0).count(),0,'기록자의 트리가 기본 목록에서도 빠진다');
         await followTrees();
@@ -1541,17 +1542,17 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await listCount(2);
         await treeCard(0).waitFor();
         await shot('04-list-restored');
-        await page.locator('#community-tab-moments').click();
+        await clickCommunityTab(page,'moments');
         await waitMoment(rows[1]);
-        await page.locator('#community-tab-trees').click();
+        await clickCommunityTab(page,'trees');
         await openHeaderSettings(page,{menuTimeout:5000});
         await page.locator('#settings-tab-records').click();
         await momentRow.getByRole('button',{name:/다시 보기$/}).click();
         await page.getByRole('button',{name:'계정 설정 닫기'}).click();
-        await page.locator('#community-tab-moments').click();
+        await clickCommunityTab(page,'moments');
         await waitMoment(rows[0]);
 
-        await page.locator('#community-tab-trees').click();
+        await clickCommunityTab(page,'trees');
         await listCount(2);
         await openTreeMenu();
         await page.locator('#community-preview').getByRole('button',{name:'이 사람 안 보기',exact:true}).click();
@@ -1565,7 +1566,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         assert.equal(backToExplore, true, '방문 화면에서 뒤로 가기로 보던 둘러보기에 돌아온다');
         await listCount(1);
         assert.equal(await treeCard(0).count(),0,'방문 화면 댓글·반응 창의 ⋯에서도 기록자를 뺄 수 있다');
-        await page.locator('#community-tab-moments').click();
+        await clickCommunityTab(page,'moments');
         await waitMoment(rows[2]);
         console.log('#1864',width,height,theme,'통과');
       });
@@ -1576,7 +1577,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         const prompt = ownerMenu.locator('.lt-login-prompt');
         await prompt.getByRole('link',{name:'로그인',exact:true}).waitFor({timeout:10000});
         assert.equal(await ownerMenu.locator('.moments-owner-hide:visible').count(),0);
-        await page.locator('#community-tab-trees').click();
+        await clickCommunityTab(page,'trees');
         await listCount(3);
         await openTreeMenu();
         const preview = page.locator('#community-preview');
@@ -2046,9 +2047,9 @@ test('#1935 짧은 화면 세로 영상: 작게·크게 단추 — 재생 끊김
         // 순간 보기를 나갔다 오면(트리 탭) 작게로 시작한다.
         await sizeButton.click();
         assert.equal((await look1935(page)).fit, 'large', key + ' 다시 크게');
-        await page.locator('#community-tab-trees').click();
+        await clickCommunityTab(page,'trees');
         await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });
-        await page.locator('#community-tab-moments').click();
+        await clickCommunityTab(page,'moments');
         await waitStage(page);
         await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)'), null, { timeout: 10000 });
         assert.equal((await look1935(page)).fit, 'small', key + ' 순간 탭으로 다시 오면 작게');
