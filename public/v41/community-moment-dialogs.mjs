@@ -7,14 +7,15 @@ import {attachTextTranslation} from './text-translation.mjs';
 import {momentFeedKey} from './community-moments-media.mjs';
 import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
 import {MSG} from './frame-messages.mjs';
+import {t} from './i18n/index.mjs';
 
 export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,notify,memberLogin,hasOwnTree,onStartRecord,onAddToTree,onOpenShare,addButton,commentsButton,current,api,when,handleOf,momentStats,paintCounts,resumeAfterComments}){
  // 담기 창 — 기존 트리 고르기 창이 따로 없어 이 보기 안에 작은 창을 둔다(트리 목록은 셸 모델을 쓴다).
- const addDialog=el('div','moments-add-dialog');addDialog.setAttribute('role','dialog');addDialog.setAttribute('aria-modal','true');addDialog.setAttribute('aria-label','어느 트리에 담을까요');addDialog.hidden=true;
- const addTitle=el('h3','moments-add-title','어느 트리에 담을까요');
+ const addDialog=el('div','moments-add-dialog');addDialog.setAttribute('role','dialog');addDialog.setAttribute('aria-modal','true');addDialog.setAttribute('aria-label',t('explore.whichTree'));addDialog.hidden=true;
+ const addTitle=el('h3','moments-add-title',t('explore.whichTree'));
  const addList=el('div','moments-add-list');
  const dismissAdd=()=>{if(historyLayers)historyLayers.dismiss('moment-add');else closeAdd();};
- const addClose=el('button','moments-add-close','×');addClose.type='button';addClose.setAttribute('aria-label','닫기');addClose.onclick=dismissAdd;
+ const addClose=el('button','moments-add-close','×');addClose.type='button';addClose.setAttribute('aria-label',t('explore.closeWord'));addClose.onclick=dismissAdd;
  addDialog.append(addTitle,addClose,addList);panel.append(addDialog);
  const addModal=modalFocus(addDialog,dismissAdd);
  function closeAdd(){if(addDialog.hidden)return;const restore=addModal.closing(addButton);addDialog.hidden=true;restore();}
@@ -28,19 +29,19 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
    if(!trees.length){
     if(!isMember()){
      if(addWait.request(item))return;
-     if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+     if(requireLogin){requireLogin('new-tree');return;}notify?.(t('explore.loginToSave'));memberLogin?.();return;}
     // #1918 14번: 로그인했지만 담을 트리가 없으면 아무 반응이 없었다. 쉬운 말로 알리고 첫 트리를 만드는 길로 잇는다.
     const none=!hasOwnTree?.();
-    notify?.(none?'아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.':'담을 수 있는 내 트리가 아직 없어요. 내 트리에 첫 순간을 남기면 담을 수 있어요.',none&&onStartRecord?{action:{label:'첫 트리 만들기',run:()=>onStartRecord()}}:undefined);
+    notify?.(none?t('explore.noMyTreeToSave'):t('explore.noSaveTreeAtAll'),none&&onStartRecord?{action:{label:t('explore.makeFirstTree'),run:()=>onStartRecord()}}:undefined);
     return;
    }
   addList.replaceChildren(...trees.map(tree=>{
-   const button=el('button','moments-add-option',tree.title||tree.subject||'트리');button.type='button';
+   const button=el('button','moments-add-option',tree.title||tree.subject||t('explore.fallbackTree'));button.type='button';
    button.onclick=()=>{
     if(historyLayers)historyLayers.dismiss('moment-add');else closeAdd();
     const result=onAddToTree?.(pendingAdd,tree.id);
-    if(result?.ok)notify?.('담았어요 · 트리 보기',{action:{label:'트리 보기',run:()=>onOpenShare?.({shareId:pendingAdd?.shareId,view:'book'})}});
-    else notify?.(result?.reason==='login'?'로그인한 뒤 내 트리에 담을 수 있어요.':'담지 못했어요.');
+    if(result?.ok)notify?.(t('explore.savedViewTree'),{action:{label:t('explore.viewTreeAction'),run:()=>onOpenShare?.({shareId:pendingAdd?.shareId,view:'book'})}});
+    else notify?.(result?.reason==='login'?t('explore.loginToSave'):t('explore.saveFailedPlain'));
      if(result?.reason==='login'){if(requireLogin)requireLogin('new-tree');else memberLogin?.();}
    };
    return button;
@@ -51,8 +52,8 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  }
  // #1098 2단계: 순간 댓글 창 — 읽기·쓰기는 순간 단위 API(서버 #1136). 막히면 서버 응답 안내를 그대로 보여 주고,
  // 로그아웃(401)에는 트리 댓글과 같이 로그인 안내를 곁들인다. AI 명예회원 댓글은 트리 작성자 표시와 같은 방식으로 구분한다.
- const commentsDialog=el('div','moments-comments-dialog');commentsDialog.setAttribute('role','dialog');commentsDialog.setAttribute('aria-modal','true');commentsDialog.setAttribute('aria-label','순간 댓글');commentsDialog.hidden=true;
- const commentsTitle=el('h3','moments-comments-title','댓글');
+ const commentsDialog=el('div','moments-comments-dialog');commentsDialog.setAttribute('role','dialog');commentsDialog.setAttribute('aria-modal','true');commentsDialog.setAttribute('aria-label',t('explore.momentCommentsTitle'));commentsDialog.hidden=true;
+ const commentsTitle=el('h3','moments-comments-title',t('explore.wordComment'));
  // #1918 12번: 댓글을 쓰는 동안에는 순간을 넘기지 않는다(키·자동 다음 모두). 창이 열린 동안 끝난 순간은 기억했다가 닫으면 넘긴다.
  let commentsTarget=null;
  const dismissComments=()=>{if(historyLayers)historyLayers.dismiss('moment-comments');else closeComments();};
@@ -64,31 +65,31 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   restore();
   resumeAfterComments();
  };
- const commentsClose=el('button','moments-add-close','×');commentsClose.type='button';commentsClose.setAttribute('aria-label','닫기');commentsClose.onclick=dismissComments;
+ const commentsClose=el('button','moments-add-close','×');commentsClose.type='button';commentsClose.setAttribute('aria-label',t('explore.closeWord'));commentsClose.onclick=dismissComments;
  const commentsNotice=el('p','moments-comments-notice');commentsNotice.setAttribute('role','status');commentsNotice.hidden=true;
  const commentsList=el('div','moments-comments-list');
- const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini','댓글 남기기');
- commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder='이 순간에 남길 말을 적어 주세요.';commentsSubmit.type='submit';
+ const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini',t('explore.commentSubmit'));
+ commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder=t('explore.momentCommentPlaceholder');commentsSubmit.type='submit';
   commentsForm.append(commentsInput,commentsSubmit);commentsInput.addEventListener('focus',()=>requireLogin?.());
   commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
  panel.append(commentsDialog);
  const commentsModal=modalFocus(commentsDialog,dismissComments);
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment,{isReply=false}={})=>{
-  const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
-  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`,ownerHandle:handleOf(current())}));
+  const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?t('explore.editedSuffix'):'';
+  item.append(commentHead(comment,{lead:comment.aiTester?t('explore.aiLead'):'',tail:` · ${whenOf(comment.createdAt)}${edited}`,ownerHandle:handleOf(current())}));
   const bodyNode=el('p','',comment.body);
   item.append(bodyNode);
   // #2441: 공개 글 옆 '번역 보기'(본문 글자만 바꿔 보인다).
   attachTextTranslation({api,requireLogin,textNode:bodyNode,source:{kind:'comment',id:comment.id,shareId:current()?.shareId,text:comment.body}});
   if(comment.canDelete){
-   const remove=el('button','community-link','삭제'),target=current();
+   const remove=el('button','community-link',t('explore.deleteWord')),target=current();
    remove.type='button';
    remove.onclick=async()=>{
     remove.disabled=true;
     const answer=await api.removeComment(comment.id,{shareId:target.shareId,momentId:target.id});
     if(current()!==target)return;
-    if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
+    if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||t('explore.deleteCommentFailed');commentsNotice.hidden=false;return;}
     // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 다시 읽어 그 아래 답글을 남긴다(#1846 2단계).
     await openComments();
    };
@@ -97,19 +98,19 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   }
   return item;
  };
- const emptyComments=()=>el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.');
+ const emptyComments=()=>el('p','community-muted',t('explore.noCommentsYet'));
  let commentsCache=[];
  // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다(권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길).
  const paintCommentForm=(comment)=>{
-  const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
-  input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+  const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.replySubmit'));
+  input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');submit.type='submit';
   form.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
   form.onsubmit=async event=>{
    event.preventDefault();submit.disabled=true;
    const target=commentsTarget&&current()===commentsTarget?commentsTarget:null;
    const answer=target?await api.momentComment(target.shareId,target.id,input.value,comment.id):{ok:false,status:0};
    submit.disabled=false;
-   if(!answer.ok){if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'답글을 남기지 못했어요.';commentsNotice.hidden=false;return;}
+   if(!answer.ok){if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||t('explore.replyPostFailed');commentsNotice.hidden=false;return;}
    if(answer.comment&&answer.comment.body!=null){commentsCache=[...commentsCache,answer.comment];paintCommentRows(commentsCache);}
    else await openComments();
   };
@@ -118,7 +119,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const paintCommentRows=(list)=>{
   const threads=commentThreads(list);
   commentsList.replaceChildren(...(threads.length?threadNodes({threads,rowFor:paintCommentsRow,formFor:paintCommentForm,requireLogin}):[emptyComments()]));
-  commentsTitle.textContent=Number(list.length)>=3?`댓글 ${list.length}`:'댓글';
+  commentsTitle.textContent=Number(list.length)>=3?t('explore.commentsCountTitle',{count:list.length}):t('explore.wordComment');
   momentStats.comments=list.length;paintCounts();
   // 상세 판 안 칩도 같은 수로 맞춘다 — 셸에서 쓴 댓글 수를 화면 쪽 반응 줄(#view)에 알린다.
   try{
@@ -136,12 +137,12 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   const wasHidden=commentsDialog.hidden;
   commentsDialog.hidden=false;panel.classList.add('lt-comments-open');if(wasHidden)historyLayers?.open('moment-comments',closeComments);commentsNotice.hidden=true;
   if(wasHidden)commentsModal.opened(commentsClose);
-  commentsTitle.textContent='댓글';
-  commentsList.replaceChildren(el('p','community-muted','댓글을 불러오는 중…'));
+  commentsTitle.textContent=t('explore.wordComment');
+  commentsList.replaceChildren(el('p','community-muted',t('explore.loadingCommentsEllipsis')));
   const answer=await api.momentComments(item.shareId,item.id);
   if(current()!==item){dismissComments();return;} // 넘겨 뒤 늦게 온 응답은 버린다
   if(!answer.ok){
-   commentsNotice.textContent=(answer&&answer.message)||(answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 불러오지 못했어요.');
+   commentsNotice.textContent=(answer&&answer.message)||(answer.status===401?t('explore.loginToComment'):t('explore.commentsLoadFailed'));
    commentsNotice.hidden=false;
    if(answer.status===401)memberLogin?.();
    commentsList.replaceChildren();
@@ -158,7 +159,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   commentsSubmit.disabled=false;
    if(!answer.ok){
     if(answer.code==='login_required')return;
-    commentsNotice.textContent=(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 남기지 못했어요.');
+    commentsNotice.textContent=(answer&&answer.message)||(answer&&answer.status===401?t('explore.loginToComment'):t('explore.commentPostFailed'));
     commentsNotice.hidden=false;
     if(answer.status===401)memberLogin?.();
     return;
@@ -171,11 +172,11 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  // 공유: 공개 공유가 있는 순간은 /t/<shareId> 주소가 늘 있다 — 복사할 주소가 없으면 원본 영상 주소로 돌린다.
  async function copyShare(item){
   const url=item.shareId?shareUrlFor(item.shareId,item.view||'book'):(item.url||'');
-  if(!url){notify?.('복사할 주소가 없어요.');return;}
+  if(!url){notify?.(t('explore.noShareAddress'));return;}
   try{
    if(globalThis.navigator?.clipboard?.writeText)await navigator.clipboard.writeText(url);
    else{const box=el('textarea');box.value=url;document.body.append(box);box.select();document.execCommand?.('copy');box.remove();}
-   notify?.('주소를 복사했어요');
+   notify?.(t('explore.copiedAddress'));
   }catch{notify?.(shareCopyFailure());}
  }
  return {addDialog,commentsDialog,openAddDialog,openComments,closeComments,copyShare};

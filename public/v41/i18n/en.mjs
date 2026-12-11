@@ -353,9 +353,7 @@ export default {
   'map.mode.ROUTE_PLAYING': 'Following path',
   'map.mode.BRANCH_PAUSE': 'Choose a branch',
   'map.mode.PATH_PLAYBACK': 'Playing path',
-  'map.mode.unknown': 'Relationship map',
   'map.loadHint': 'Tap a dot to light the path from the first moment. Hover a line to see why it connects.',
-  'map.exampleSource': 'Example record',
   'map.openBookShort': 'Open in book',
   'map.heroTag': 'Moments grouped by the same artist, song or stage tag.',
   'map.heroTime': 'Moments in the order they were saved.',
@@ -729,6 +727,13 @@ export default {
   'explore.loginToHeart': 'Log in to leave a heart.',
   'explore.rankComingSoon': 'Coming with rankings',
   'explore.scopeTriggerInitial': 'Scope: All moments ▾',
+  'explore.favoriteCountedFalse': 'Saved. Once your account is 7 days old it will count in rankings too.',
+  'explore.favoriteAdded': 'Added to favorites. If the owner turns off public, it leaves this list.',
+  'explore.saveCountSuffix': ' · saved {count} times',
+  'explore.saveCountWord': 'Saved {count} times',
+  'explore.orientationGroupAria': 'Choose moment aspect ratio',
+  'explore.noPrevMoments': 'No earlier moments yet.',
+  'explore.noNextMoments': 'No next moment.',
 
   // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
