@@ -118,6 +118,65 @@ test('#1211: 기존 답글 표에 수신 마이그레이션만 두 번 적용할
   }finally{await pool.end();}
 });
 
+test('member-tiers-plus-pro-max migration widens an old beta-only CHECK idempotently; rollback refuses while plus/pro/max rows exist', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-tiers-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const insertTier = (subjectId, tier) => pool.query(
+    'INSERT INTO lovetree_product_tiers (product_id, subject_id, tier) VALUES ($1, $2, $3)',
+    [productId, subjectId, tier],
+  );
+  try {
+    const widen = await readFile(new URL('../server/db/migrations/member-tiers-plus-pro-max-261211.sql', import.meta.url), 'utf8');
+    const widenBack = await readFile(new URL('../server/db/rollbacks/member-tiers-plus-pro-max-261211-rollback.sql', import.meta.url), 'utf8');
+    await pool.query('DROP TABLE IF EXISTS lovetree_product_tiers');
+    await pool.query(`
+      CREATE TABLE lovetree_product_tiers (
+        product_id text NOT NULL,
+        subject_id text NOT NULL,
+        tier text NOT NULL CHECK (tier IN ('beta')),
+        granted_by text,
+        expires_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (product_id, subject_id)
+      )`);
+    await insertTier('subject-old-beta', 'beta');
+    await assert.rejects(insertTier('subject-plus', 'plus'), /lovetree_product_tiers_tier_check/);
+    await pool.query(widen);
+    await pool.query(widen); // 두 번째 실행도 오류 없이 지나간다
+    await insertTier('subject-plus', 'plus');
+    await insertTier('subject-pro', 'pro');
+    await insertTier('subject-max', 'max');
+    const tiers = await pool.query(
+      'SELECT subject_id, tier FROM lovetree_product_tiers WHERE product_id = $1 ORDER BY subject_id',
+      [productId],
+    );
+    assert.deepEqual(tiers.rows, [
+      { subject_id: 'subject-max', tier: 'max' },
+      { subject_id: 'subject-old-beta', tier: 'beta' },
+      { subject_id: 'subject-plus', tier: 'plus' },
+      { subject_id: 'subject-pro', tier: 'pro' },
+    ]);
+    await assert.rejects(pool.query(widenBack), /plus\/pro\/max 행이/);
+    await pool.query(
+      "DELETE FROM lovetree_product_tiers WHERE product_id = $1 AND tier IN ('plus', 'pro', 'max')",
+      [productId],
+    );
+    await pool.query(widenBack);
+    await pool.query(widenBack); // 되돌리기도 두 번 안전하다
+    await assert.rejects(insertTier('subject-plus', 'plus'), /lovetree_product_tiers_tier_check/);
+    const surviving = await pool.query(
+      'SELECT tier FROM lovetree_product_tiers WHERE product_id = $1 AND subject_id = $2',
+      [productId, 'subject-old-beta'],
+    );
+    assert.deepEqual(surviving.rows, [{ tier: 'beta' }]);
+  } finally {
+    await pool.query('DROP TABLE IF EXISTS lovetree_product_tiers').catch(() => {});
+    await pool.end();
+  }
+});
+
 test('migrations apply cleanly to empty DB and are re-runnable', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool = await createPool(DATABASE_URL, { max: 1 });
