@@ -8,8 +8,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { S2_PARENTS, S2_WHY, S2_VIDEOS, stage2Workspace, openStage2, contrastProbe } from './helpers/tree-2237.mjs';
-import { validateState, createPath, removePath, removeMoment, MAX_PATHS, MAX_PATHS_STORED } from '../public/v41/domain.mjs';
-import { chainIds, livePathIds, pathRoom, limitSeconds, playItemOf, NO_END_ADVANCE_SECONDS, START_WAIT_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
+import { validateState, createPath, removePath, removeMoment } from '../public/v41/domain.mjs';
+import { chainIds, livePathIds, limitSeconds, playItemOf, START_WAIT_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
 
 const REQUIRE = process.env.LT_2237_REQUIRE === '1';
 const QA_DIR = process.env.LT_2237_QA_DIR || '';
@@ -727,7 +727,7 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
         const at = document.elementFromPoint(fr.left + fr.width * (i + 0.5) / 5, fr.top + fr.height * (j + 0.5) / 3);
         if (at !== f) over.push(at ? (at.id || at.className || at.tagName) : 'none');
       }
-      const small = [...document.querySelectorAll('#treePlay button, #treePathBar button, #treePathBar a, .ts-play-switch')].filter(visible).map(el => { const r = el.getBoundingClientRect(); return [el.id || el.className, Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => w < 44 || h < 44);
+      const small = [...document.querySelectorAll('#treePlay button, #treePathBar button, #treePathBar a')].filter(visible).map(el => { const r = el.getBoundingClientRect(); return [el.id || el.className, Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => w < 44 || h < 44);
       const blur = [...document.querySelectorAll('#treePlay, #treePlay *, #treePathBar, #treePathBar *, .ts-card.is-playing')].filter(el => { const cs = getComputedStyle(el); return cs.filter !== 'none' || cs.backdropFilter !== 'none'; }).map(el => el.id || el.className);
       const backdrop = f.parentElement.querySelector('.ts-play-backdrop');
       return { top: document.elementFromPoint(fr.left + fr.width / 2, fr.top + fr.height / 2) === f, over, small, blur, kinds: [...f.parentElement.children].map(n => n.tagName), backdropZ: backdrop ? getComputedStyle(backdrop).zIndex : null, iframeZ: getComputedStyle(f).zIndex };
@@ -739,7 +739,7 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
     assert.equal(quality.iframeZ, '1', label + '재생기가 썸네일보다 위에 쌓인다');
     assert.deepEqual(quality.small, [], label + '누름 영역 44px 이상');
     assert.deepEqual(quality.blur, [], label + '흐림 없음');
-    for (const c of await frame.evaluate(contrastProbe, ['#treePlayTitle', '#treePlayReflection', '.ts-play-now', '.ts-play-item', '.ts-play-switch span', '.ts-play-hint', '.ts-play-notice', '#treePathTitle', '#treePathMeta', '#treePathReflection', '.ts-path-chip', '#treePlay .ts-detail-control', '#treePathBar .ts-path-control'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, label + '대비·글자 ' + JSON.stringify(c));
+    for (const c of await frame.evaluate(contrastProbe, ['#treePlayTitle', '#treePlayReflection', '.ts-play-now', '.ts-play-item', '.ts-play-noend-text', '.ts-play-notice', '#treePathTitle', '#treePathMeta', '#treePathReflection', '.ts-path-chip', '#treePlay .ts-detail-control', '#treePathBar .ts-path-control'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, label + '대비·글자 ' + JSON.stringify(c));
     // Esc: 재생 칸 → 길 → 순간 판 순서로 하나씩
     await page.keyboard.press('Escape');
     let s = await pathProbe(frame);
@@ -751,38 +751,50 @@ async function scenarioPlay(browser, base, [width, height, theme], motion = 'red
   } finally { await context.close(); }
 }
 
-// 시나리오 3 — 끝 초 없는 순간은 60초 뒤 넘어가고, 끝까지 보기를 켜면 넘어가지 않는다(가짜 시계). 끝 초가 있으면 거기까지.
+// 시나리오 3 — 끝 초 없는 순간은 60초에 넘어가지 않고 영상 끝 이벤트에 넘어간다(대표 결정 12-12, 가짜 시계·가짜 재생기). 끝 초가 있으면 거기까지. 끝 초 없는 순간에는 안내 한 줄과 '구간 정하기'가 보인다.
 async function scenarioClock(browser, base, [width, height, theme]) {
   const { page, frame, context } = await openStage2(browser, base, { width, height, theme, save: true, clock: true, workspaceOptions: { patch: { m2: { startSeconds: 10, endSeconds: 20 } } } });
   const label = width + ' ' + theme + ' 시계: ';
+  const sent = [];
+  await page.exposeFunction('__ltWriteSent', d => sent.push(d));
+  await page.evaluate(() => addEventListener('message', e => { if (e.data?.type === 'lt41-write') window.__ltWriteSent(e.data); }));
   try {
     await pinPath(frame, 'm8');
     await frame.locator('#treePathPlay').click();
     await frame.waitForFunction(() => window.__yt?.players.length === 1 && window.__yt.last().state === 1, null, { timeout: 8000 });
     assert.equal(await playIndex(frame), 0, label);
-    await page.clock.fastForward(59000);
-    assert.equal(await playIndex(frame), 0, label + '59초에는 아직 첫 순간(끝 초 없음)');
-    await page.clock.fastForward(2000);
-    assert.equal(await playIndex(frame), 1, label + '60초 뒤 다음 순간으로 넘어간다');
+    assert.equal(await frame.locator('#treePlayWatch').count(), 0, label + "'끝까지 보기' 단추는 없다");
+    assert.equal(await frame.locator('#treePlayNoEnd').isVisible(), true, label + '끝 초 없는 순간에 안내 줄이 보인다');
+    assert.equal(await frame.locator('#treePlayNoEndText').textContent(), '끝 시간을 정하지 않아 영상 끝까지 재생돼요', label + '안내 문구');
+    assert.equal(await frame.locator('#treePlaySetRange').isVisible(), true, label + "'구간 정하기' 단추가 보인다");
+    assert.equal(await frame.locator('#treePlaySetRange').textContent(), '구간 정하기', label);
+    assert.equal(await frame.locator('#treePlayNext').isVisible(), true, label + "'다음' 단추도 있다");
+    await page.clock.fastForward(300000);
+    assert.equal(await playIndex(frame), 0, label + '5분이 지나도 넘어가지 않는다(60초 넘기기 없음)');
+    await frame.evaluate(() => window.__yt.last().emitEnded());
+    assert.equal(await playIndex(frame), 1, label + '영상 끝 이벤트에 다음으로 넘어간다');
+    assert.equal(await frame.locator('#treePlayNoEnd').isVisible(), false, label + '끝 초가 있는 순간에는 안내 줄이 없다');
     assert.deepEqual(await frame.evaluate(() => window.__yt.loads.at(-1)), { video: S2_VIDEOS[1], start: 10, end: 20 }, label + '저장된 시작 초부터 끝 초까지');
     await page.clock.fastForward(9000);
     assert.equal(await playIndex(frame), 1, label + '끝 초(20초) 전에는 그대로');
     await page.clock.fastForward(2000);
     assert.equal(await playIndex(frame), 3, label + '끝 초에 닿으면 다음(m3은 건너뛰고 m4)');
-    await frame.locator('#treePlayWatch').click();
-    assert.equal(await frame.locator('#treePlayWatch').getAttribute('aria-checked'), 'true', label + '끝까지 보기 스위치 켜짐');
-    await page.clock.fastForward(300000);
-    assert.equal(await playIndex(frame), 3, label + '끝까지 보기를 켜면 5분이 지나도 넘어가지 않는다');
+    assert.equal(await frame.locator('#treePlayNoEnd').isVisible(), true, label + '다음 끝 초 없는 순간에 안내 줄이 다시 보인다');
     await frame.evaluate(() => window.__yt.last().emitEnded());
     assert.equal(await playIndex(frame), 4, label + '영상이 끝나면 넘어간다');
-    await frame.locator('#treePlayWatch').click();
-    assert.equal(await frame.locator('#treePlayWatch').getAttribute('aria-checked'), 'false', label + '끝까지 보기 스위치 꺼짐');
-    await page.clock.fastForward(61000);
-    assert.equal(await playIndex(frame), 5, label + '끄면 다시 60초 뒤에 넘어간다');
+    await page.clock.fastForward(300000);
+    assert.equal(await playIndex(frame), 4, label + '끝 초 없는 순간은 또 5분이 지나도 넘어가지 않는다');
+    await frame.evaluate(() => window.__yt.last().emitEnded());
+    assert.equal(await playIndex(frame), 5, label + '영상 끝 이벤트에 마지막 순간으로 넘어간다');
     await frame.evaluate(() => window.__yt.last().emitEnded());
     assert.equal(await frame.evaluate(() => document.getElementById('treePlayNow').textContent), '길의 끝이에요. 처음부터 다시 볼 수 있어요.', label + '길 끝');
+    assert.equal(await frame.locator('#treePlayNoEnd').isVisible(), false, label + '길이 끝나면 안내 줄도 사라진다');
     await frame.locator('#treePlayRestart').click();
     assert.equal(await playIndex(frame), 0, label + '처음부터');
+    assert.equal(await frame.locator('#treePlayNoEnd').isVisible(), true, label + '처음부터 다시 끝 초 없는 순간 안내');
+    await frame.locator('#treePlaySetRange').click();
+    await until(() => sent.length === 1, "'구간 정하기'가 고치기를 부탁한다");
+    assert.deepEqual([sent[0].mode, sent[0].momentId], ['edit', 'm1'], label + "'구간 정하기'는 그 순간 고치기를 여는 기존 길(MSG.write edit)을 쓴다 " + JSON.stringify(sent[0]));
   } finally { await context.close(); }
 }
 
@@ -824,7 +836,7 @@ async function scenarioStall(browser, base, [width, height, theme]) {
   } finally { await context.close(); }
 }
 
-// 시나리오 4 — 저장하고 다시 불러온다(빈 제목도 된다) · 21번째 길은 막는다.
+// 시나리오 4 — 저장하고 다시 불러온다(빈 제목도 된다) · 길 개수 무제한(대표 결정 12-12).
 async function scenarioSave(browser, base, [width, height, theme]) {
   const first = await openStage2(browser, base, { width, height, theme, save: true });
   const label = width + ' ' + theme + ' 저장: ';
@@ -840,33 +852,32 @@ async function scenarioSave(browser, base, [width, height, theme]) {
   try {
     const s = await pathProbe(again.frame);
     assert.deepEqual([s.bar, s.chips.length, s.main], [true, 2, false], label + '다시 불러오면 길이 칩으로 있다 ' + JSON.stringify(s));
-    assert.match(s.chips[0], /다시 볼 길 · 6/, label);
-    assert.match(s.chips[1], /이름 없는 길 2 · 3/, label + '이름이 없으면 기본 이름');
-    await again.frame.locator('.ts-path-chip').first().click();
+    assert.match(s.chips[0], /이름 없는 길 2 · 3/, label + '최근 만든 길이 먼저 보인다(대표 결정 12-12)');
+    assert.match(s.chips[1], /다시 볼 길 · 6/, label);
+    await again.frame.locator('.ts-path-chip', { hasText: '다시 볼 길' }).click();
     const v = await pathProbe(again.frame);
     assert.deepEqual([v.pinned, v.main, v.ribbons, v.title, v.reflection], [true, true, 5, '다시 볼 길', '같은 노래 다른 날'], label + JSON.stringify(v));
     assert.match(v.meta, /순간 6개 · 그리움/, label);
   } finally { await again.context.close(); }
 }
-async function scenarioLimit(browser, base, [width, height, theme]) {
+async function scenarioUnlimited(browser, base, [width, height, theme]) {
   const { page, frame, context, store } = await openStage2(browser, base, { width, height, theme, save: true, workspaceOptions: { paths: Array.from({ length: 19 }, (_, i) => SEED_PATH(i + 1)) } });
-  const label = width + ' ' + theme + ' 한도: ';
+  const label = width + ' ' + theme + ' 무제한: ';
   try {
     const sent = await watchPathSaves(page);
     await pinPath(frame, 'm8', { title: '스무 번째' });
     await until(() => storedPaths(store).length === 20, '스무 번째 길');
     await frame.locator('#treePathClose').click();
-    await frame.locator('#cards [data-id="m4"]').click();
-    await frame.locator('#treeDetailPin').click();
+    // 대표 결정 12-12: 스물한 번째 길도 입력 칸이 열리고 저장된다(예전 20개 한도 없음).
+    await pinPath(frame, 'm4', { title: '스물한 번째' });
+    await until(() => storedPaths(store).length === 21, '스물한 번째 길');
+    assert.equal(sent.length, 2, label + '스물한 번째도 셸에 부탁한다');
+    await until(async () => (await pathProbe(frame)).chips.length === 21, '칩 스물한 개 보인다');
+    const reply = await askShell(frame, { type: 'lt41-path-save', treeId: 't6', momentIds: ['m1', 'm2'], title: '스물두 번째' });
+    assert.equal(reply.ok, true, label + '셸·도메인도 스물두 번째를 받는다 ' + JSON.stringify(reply));
+    await until(() => storedPaths(store).length === 22, '스물두 번째 길');
     const s = await pathProbe(frame);
-    assert.equal(s.form, false, label + '21번째 길은 입력 칸도 열지 않는다 ' + JSON.stringify(s));
-    assert.equal(s.pinned, false, label);
-    assert.match(s.status, /한 트리에 길은 20개까지예요/, label + '안내');
-    assert.equal(sent.length, 1, label + '21번째는 셸에 부탁도 하지 않는다');
-    const reply = await askShell(frame, { type: 'lt41-path-save', treeId: 't6', momentIds: ['m1', 'm2'], title: '스물한 번째' });
-    assert.deepEqual([reply.ok, reply.code], [false, 'limit'], label + '셸·도메인도 21번째를 거절한다 ' + JSON.stringify(reply));
-    await page.waitForTimeout(1500);
-    assert.equal(storedPaths(store).length, 20, label + '저장된 길은 20개 그대로');
+    assert.doesNotMatch(s.status, /20개까지|한 트리에 길은/, label + '한도 안내는 없다 ' + JSON.stringify(s.status));
   } finally { await context.close(); }
 }
 // 시나리오 5 — 방문(읽기 전용): 재생만 된다. 고정·저장·지우기·입력 칸이 없다.
@@ -904,10 +915,10 @@ async function scenarioReadonly(browser, base, [width, height, theme]) {
 for (const [name, scenario, args] of [
   ['고정·풀기 — 끌기는 선택이 아니고, 고정하면 바깥을 눌러도 유지되며, 길 막대 ×·Esc로만 풀린다', scenarioPin, []],
   ['길 재생 — 순서·칸 자리·재생기 위에 아무것도 없음·빛과 따라가기·Esc 순서', scenarioPlay, []],
-  ['길 재생 시간 — 끝 초 없으면 60초 뒤 넘어가고 끝까지 보기를 켜면 넘어가지 않는다(가짜 시계)', scenarioClock, []],
+  ['길 재생 시간 — 끝 초 없으면 영상 끝까지 보고 끝 이벤트에 넘어간다(가짜 시계)', scenarioClock, []],
   ['길 재생 — 시작되지 않는 영상은 10초 기다린 뒤 안내하고 다음 순간으로 넘어간다(가짜 시계)', scenarioStall, []],
   ['저장하고 다시 불러오기(빈 제목·감정 없음도)', scenarioSave, []],
-  ['21번째 길은 막는다(화면·셸·도메인)', scenarioLimit, []],
+  ['길 개수 무제한 — 21번째 길이 저장된다(화면·셸·도메인)', scenarioUnlimited, []],
   ['방문(읽기 전용)에서는 재생만 된다', scenarioReadonly, []]
 ]) {
   test('#2237 단계 3 ' + name, { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 600000 }, async (t) => {
@@ -1038,7 +1049,7 @@ test('#2237 단계 3 성능: 순간 60개 트리에서 고정·풀기·재생·�
 });
 
 // ── 순수 계산·자료(브라우저 없이) ──
-test('#2237 단계 3 길 계산: 뿌리에서 고른 순간까지, 지금 트리에 있는 순간만, 끝 초 없는 순간은 60초', () => {
+test('#2237 단계 3 길 계산: 뿌리에서 고른 순간까지, 지금 트리에 있는 순간만, 끝 초 없는 순간은 영상 끝까지(대표 결정 12-12)', () => {
   const nodes = new Map(S2_PARENTS.map((p, i) => [('m' + (i + 1)), { id: 'm' + (i + 1), parent: null }]));
   S2_PARENTS.forEach((p, i) => { nodes.get('m' + (i + 1)).parent = p ? nodes.get(p) : null; });
   assert.deepEqual(chainIds('m8', nodes), CHAIN_M8, '뿌리부터 고른 순간까지');
@@ -1046,34 +1057,27 @@ test('#2237 단계 3 길 계산: 뿌리에서 고른 순간까지, 지금 트리
   assert.deepEqual(chainIds('nope', nodes), []);
   nodes.delete('m4');
   assert.deepEqual(livePathIds({ momentIds: [...CHAIN_M8, 'gone'] }, nodes), ['m1', 'm2', 'm3', 'm7', 'm8'], '지워진 순간만 길에서 빠진다');
-  assert.deepEqual(pathRoom(Array.from({ length: 19 }), 20), { ok: true, count: 19, limit: 20 });
-  assert.equal(pathRoom(Array.from({ length: 20 }), 20).ok, false, '20개면 더 못 만든다');
-  assert.equal(NO_END_ADVANCE_SECONDS, 60, '끝 초 없는 순간은 60초(상수 한 곳)');
   assert.equal(START_WAIT_SECONDS, 10, '시작되지 않는 영상은 10초(상수 한 곳)');
-  assert.equal(limitSeconds({ start: 10, end: null }, false), 70, '끝 초 없음 + 끝까지 보기 꺼짐 = 시작에서 60초 뒤');
-  assert.equal(limitSeconds({ start: 10, end: null }, true), null, '끝까지 보기를 켜면 영상 끝까지');
-  assert.equal(limitSeconds({ start: 10, end: 25 }, false), 25, '끝 초가 있으면 거기까지');
-  assert.equal(limitSeconds({ start: 10, end: 25 }, true), 25);
+  assert.equal(limitSeconds({ start: 10, end: null }), null, '끝 초 없음 = 영상 끝까지(대표 결정 12-12, 60초 넘기기 없음)');
+  assert.equal(limitSeconds({ start: 10, end: undefined }), null, '끝 초가 없으면 영상 끝까지');
+  assert.equal(limitSeconds({ start: 10, end: 25 }), 25, '끝 초가 있으면 거기까지');
+  assert.equal(limitSeconds(null), null);
   const describe = url => /youtube/.test(url) ? { kind: 'youtube', videoId: 'abc', openUrl: url } : url ? { kind: 'link', openUrl: url } : null;
   assert.deepEqual(playItemOf({ id: 'a', url: 'https://www.youtube.com/watch?v=abc', startSeconds: 5, endSeconds: 9 }, describe), { id: 'a', title: '', start: 5, end: 9, videoId: 'abc', openUrl: 'https://www.youtube.com/watch?v=abc', vertical: false, unavailable: false });
   assert.equal(playItemOf({ id: 'a', url: 'https://www.youtube.com/watch?v=abc', startSeconds: 5, endSeconds: 5 }, describe).end, null, '끝이 시작보다 크지 않으면 끝 초 없음');
   assert.deepEqual([playItemOf({ id: 'b', url: 'https://example.com/x' }, describe).unavailable, playItemOf({ id: 'c', url: '' }, describe).unavailable], [true, true], '영상이 아니면 건너뛴다');
   assert.equal(playItemOf({ id: 'b', url: 'https://example.com/x' }, describe).openUrl, 'https://example.com/x', '건너뛴 칸은 원래 주소를 안내한다');
 });
-test('#2237 단계 3 길 자료: 20개까지·21번째 거절·감정은 선택·지운 순간은 길에서만 빠지고 길은 남는다', () => {
+test('#2237 단계 3 길 자료: 개수 무제한(대표 결정 12-12)·감정은 선택·지운 순간은 길에서만 빠지고 길은 남는다', () => {
   const state = validateState(stage2Workspace(12).state);
   let tree = state.trees[0];
-  assert.equal(MAX_PATHS, 20, '한 트리에 길 20개');
-  for (let i = 0; i < 20; i++) tree = createPath(tree, { title: '길 ' + i, momentIds: ['m1', 'm2'] }, '2026-02-01T00:00:00.000Z', () => 'p' + i);
-  assert.equal(tree.paths.length, 20);
-  assert.throws(() => createPath(tree, { title: '스물한 번째', momentIds: ['m1'] }, '2026-02-01T00:00:00.000Z', () => 'p21'), /길은 20개까지/, '21번째 길은 도메인이 막는다');
-  // 저장 검증은 옛 문서(날짜순 담기가 만든 길 포함)가 격리되지 않게 만들기 한도보다 넉넉한 MAX_PATHS_STORED(100, CTO 추천값 12-11)다.
-  assert.equal(MAX_PATHS_STORED, 100, '저장 검증 한도 100(상수 한 곳)');
-  assert.equal(validateState({ ...state, trees: [{ ...tree, paths: [...tree.paths, { ...tree.paths[0], id: 'p21' }] }] }).trees[0].paths.length, 21, '이미 있는 21개 문서는 격리되지 않는다');
-  assert.equal(validateState({ ...state, trees: [tree] }).trees[0].paths.length, 20, '20개는 저장된다');
-  const hundred = { ...tree, paths: Array.from({ length: MAX_PATHS_STORED }, (_, i) => ({ ...tree.paths[0], id: 'q' + i })) };
-  assert.equal(validateState({ ...state, trees: [hundred] }).trees[0].paths.length, 100, '저장 검증은 100개까지 받는다');
-  assert.throws(() => validateState({ ...state, trees: [{ ...hundred, paths: [...hundred.paths, { ...tree.paths[0], id: 'q100' }] }] }), /100개/, '101개는 저장 검증이 거절한다');
+  for (let i = 0; i < 25; i++) tree = createPath(tree, { title: '길 ' + i, momentIds: ['m1', 'm2'] }, '2026-02-01T00:00:00.000Z', () => 'p' + i);
+  assert.equal(tree.paths.length, 25, '스물다섯 개를 만들어도 된다');
+  assert.equal(createPath(tree, { title: '스물여섯 번째', momentIds: ['m1'] }, '2026-02-01T00:00:00.000Z', () => 'p26').paths.length, 26, '스물여섯 번째도 된다');
+  // 저장 검증에도 개수 상한이 없다(대표 결정 12-12).
+  assert.equal(validateState({ ...state, trees: [{ ...tree, paths: [...tree.paths, { ...tree.paths[0], id: 'p26' }] }] }).trees[0].paths.length, 26, '26개 문서는 저장된다');
+  const hundredOne = { ...tree, paths: Array.from({ length: 101 }, (_, i) => ({ ...tree.paths[0], id: 'q' + i })) };
+  assert.equal(validateState({ ...state, trees: [hundredOne] }).trees[0].paths.length, 101, '저장 검증은 101개도 받는다');
   const base = state.trees[0];
   const withEmotion = createPath(base, { title: '감정', momentIds: ['m1', 'm2'], emotion: '벅참' }, '2026-02-01T00:00:00.000Z', () => 'e1').paths[0];
   assert.equal(withEmotion.emotion, '벅참');
