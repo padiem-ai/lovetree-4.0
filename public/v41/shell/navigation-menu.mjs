@@ -98,12 +98,15 @@ export function createNavigationMenu(ctx){
    // 일반 공유와 방문 서재의 구분은 머리줄 탭의 표시·이동 규칙을 그대로 쓴다.
    if(phone){
     // #2542 보충: 휴대폰에서는 다섯 화면을 늘 같은 모양으로 두고, 로그인해야 쓸 수 있는 화면은 자물쇠와 함께 로그인으로 보낸다.
+    // 공개 감상(share)에서는 다섯 화면이 공개로 열려 있어 자물쇠 없이 그대로 간다.
+    // 인증이 끝나기 전에는 자물쇠로 보내지 않는다(#1487: 확인 중에도 고른 주소와 불러오는 중을 유지).
+    const foldLocked=!owned&&ctx.source!=='share'&&document.documentElement?.dataset.ltAuthPhase==='ready';
     for(const [label,file] of [['서재','track32-bookshelf.html'],['트리','track61-tree.html'],['보드','track58-pinboard.html'],['책','track59-sketchbook.html'],['지도','track56-network.html']]){
      const item=add(label,()=>{
-      if(!owned){(0,ctx.openLoginStart)('first');return;}
+      if(foldLocked){(0,ctx.openLoginStart)('first');return;}
       (0,ctx.show)(file,true,'',true);
      },!explore&&ctx.current===file,true);
-     if(!owned){
+     if(foldLocked){
       const lock=document.createElement('span');lock.className='lt-fold-lock';lock.textContent='🔒';lock.setAttribute('aria-hidden','true');
       item.append(lock);
       item.setAttribute('aria-label',label+' (로그인 필요)');
