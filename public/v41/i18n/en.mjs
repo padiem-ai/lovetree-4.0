@@ -419,6 +419,7 @@ export default {
   'home.countChecking': 'Checking counts',
   'home.countMomentsOpen': 'Open my moment list ({count})',
   'home.countInboxTidy': 'Tidy {count} saved moments',
+  'home.countInboxEmpty': 'Saved moments 0, nothing to tidy',
   'home.countMyTreesOpen': 'My trees ({count}), go to Library',
   'home.countMyPublicTreesOpen': 'My public trees ({count}), go to Library, public only',
   'home.countMyPublicTreesChecking': 'Checking my public tree count',

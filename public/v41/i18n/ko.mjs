@@ -423,6 +423,7 @@ export default {
   'home.countChecking': '집계 확인 중',
   'home.countMomentsOpen': '내 순간 {count}개 목록 열기',
   'home.countInboxTidy': '모아둔 순간 {count}개 정리하기',
+  'home.countInboxEmpty': '모아둔 순간 0개, 정리할 순간 없음',
   'home.countMyTreesOpen': '내 트리 {count}개, 서재 전체 보기로 이동',
   'home.countMyPublicTreesOpen': '내 공개 트리 {count}개, 서재 공개만 보기로 이동',
   'home.countMyPublicTreesChecking': '내 공개 트리 수 확인 중',
