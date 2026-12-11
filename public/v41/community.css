@@ -61,6 +61,8 @@
 .moments-nav{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;gap:12px}
 .moments-step{width:48px;height:48px;border:1px solid var(--lt-gold-line);border-radius:50%;background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:16px;cursor:pointer}
 .moments-empty{max-width:560px;margin:80px auto;text-align:center;color:var(--lt-muted)}
+/* #2440 2단계: 적은 지역 안내(순간 피드 위). */
+.moments-region-notice{max-width:560px;margin:12px auto 0;padding:0 16px;text-align:center;color:var(--lt-muted)}
 @media(max-width:780px){
  .moments-stage{height:calc(100dvh - 277px);min-height:320px;gap:0;width:fit-content}
  .moments-card{height:100%;width:auto;max-width:100vw;aspect-ratio:9/16;border-radius:0;border-left:0;border-right:0}
@@ -681,6 +683,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:9;display:grid;gap:4px;min-width:max(100%,128px);padding:4px;
  border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-bg)
 }
+/* #2440 2단계: 나라가 많아도 목록이 화면을 넘지 않게 세로로 넘겨 본다. */
+#community-panel .community-region-options{max-height:min(60vh,320px);overflow-y:auto}
 #community-panel .community-tree-scope-option[aria-pressed=true],#community-panel .community-region-option[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 @media(max-width:780px){
  #community-panel .community-top-row:not(.is-moments) .community-tabs{order:-2}

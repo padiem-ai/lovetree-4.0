@@ -203,6 +203,8 @@ export default {
   'discover.world': '전 세계',
   'discover.myCountry': '내 나라',
   'discover.pickCountry': '설정에서 나라를 골라 주세요. 내 나라로 둘러보려면 나라가 필요해요.',
+  'discover.fewTrees': '이 지역 트리가 아직 적어요. 아래에 전 세계 트리를 이어 보여 줘요.',
+  'discover.fewMoments': '이 지역 순간이 아직 적어요. 전 세계 순간으로 이어 봐요.',
   'discover.openSettings': '설정 열기',
   'settings.country': '내 나라',
   'settings.countryDesc': '내 나라 둘러보기에만 쓰여요. 공개 화면에는 보이지 않아요.',

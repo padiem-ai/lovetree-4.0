@@ -122,6 +122,8 @@ const ALLOWED = new Map([
   ['/api/community/shares', new Set(['GET'])],
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 로그인 없이 읽는 공개 집계. GET만 넘긴다.
   ['/api/community/stats', new Set(['GET'])],
+  // #2440 2단계: 나라별 트리 수 목록(코드·개수만) — 로그인 없이 읽는 공개 집계. GET만 넘긴다.
+  ['/api/community/regions', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
