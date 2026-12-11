@@ -103,6 +103,8 @@
 }
 #community-panel .community-empty{max-width:520px;margin:28px auto;padding:28px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--muted);text-align:center}
 #community-panel .community-empty p{color:var(--lt-ink)}
+/* #2440 2단계: 적은 지역 안내 — 지역 카드와 전 세계 카드 사이에 둔다. */
+#community-panel .community-region-few{grid-column:1/-1;padding:16px 18px;text-align:center;border:1px dashed var(--lt-gold-line);border-radius:var(--lt-r-panel);color:var(--lt-muted)}
 #community-panel #community-more{display:block;min-height:44px;margin:22px auto;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink)}
 #community-panel #community-more[hidden]{display:none}
 @media(max-width:900px){#community-panel #community-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}

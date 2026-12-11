@@ -20,6 +20,7 @@ import {createMomentTrees} from './community-moment-trees.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {collectPages} from './community-paging.mjs';
 import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
+import {t} from './i18n/index.mjs';
 import {publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
@@ -44,7 +45,7 @@ export function clearMomentFollowScope(){
  return panel?!panel.dispatchEvent(new CustomEvent(FOLLOW_SCOPE_EVENT,{detail:false,cancelable:true})):false;
 }
 
-export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,canHide=isMember,viewerHide=createViewerHide(),onViewerHideChange=null,getFavoriteArtists=()=>[],openFavoriteArtists=null,communityFollows=null,onOpenOwnMoment=null,onStartRecord=null,hasOwnTree=null}){
+export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',getRegion=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,canHide=isMember,viewerHide=createViewerHide(),onViewerHideChange=null,getFavoriteArtists=()=>[],openFavoriteArtists=null,communityFollows=null,onOpenOwnMoment=null,onStartRecord=null,hasOwnTree=null}){
  const stage=el('div','moments-stage');
  const handleOf=item=>publicOwnerHandle(item?.owner);
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
@@ -193,6 +194,10 @@ let soundButton=null;
 
  const empty=el('p','moments-empty','아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.');
  empty.hidden=true;
+ // #2440 2단계: 고른 지역 순간이 적을 때 전 세계로 잇는다는 안내(한 번만, 목록을 다시 받으면 감춘다).
+ const regionNotice=el('div','moments-region-notice');regionNotice.hidden=true;regionNotice.setAttribute('role','status');
+ let regionFewNoticed=false,regionNoticeText='';
+ function paintRegionNotice(){regionNotice.hidden=!regionFewNoticed;if(regionFewNoticed)regionNotice.textContent=regionNoticeText||t('discover.fewMoments');}
  // 이야기 끝 화면: 첫·마지막 순간 작은 그림, 이름, 본 순간 수, 다시 보기·돌아가기·담기. 안내 문장 p는 하나만 둔다(시험이 읽는다).
  const ownerEnd=el('div','moments-owner-end');ownerEnd.hidden=true;
  const endPics=el('div','moments-end-pics');
@@ -210,7 +215,7 @@ let soundButton=null;
 
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(toolbar);
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(scopeChips);
- panel.append(treePicker,stage,empty,emptyRetry,ownerEnd);stage.append(ownerMenu);
+ panel.append(treePicker,stage,regionNotice,empty,emptyRetry,ownerEnd);stage.append(ownerMenu);
 
  let pendingAdvance=false;
  const {addDialog,commentsDialog,openAddDialog,openComments,closeComments,copyShare}=createMomentDialogs({panel,historyLayers,isMember,requireLogin,notify,memberLogin,hasOwnTree,onStartRecord,onAddToTree,onOpenShare,addButton,commentsButton,current:()=>current(),api,when,handleOf,momentStats,paintCounts,resumeAfterComments});
@@ -391,6 +396,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   function resetList(){
    token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;stillMixer.reset();stillTimer.stop();
    ownerFinished=false;noFollows=false;ownerEnd.hidden=true;closeOwnerMenu();
+   regionFewNoticed=false;regionNoticeText='';paintRegionNotice();
    sameMomentAppeal.clear();
    resetPreviews();
    clearTimeout(unavailableTimer);unavailableTimer=0;
@@ -866,9 +872,17 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     // 숨긴 순간만 온 묶음은 본 것으로 치고 다음 묶음을 더 부른다(#1855). 내 순간은 가수가 맞는 것이 나올 때까지 여러 묶음을 받는다(#1845, 8묶음까지).
     for(;;){
      const exclude=[...seen].join(',');
+     // #2440 ③: 랜덤 순간도 고른 지역의 트리 안에서만 뽑는다(내 순간·이 트리·주인 보기는 지역을 적용하지 않는다).
+     const regionParam=(viewingScope==='all'||viewingScope==='follow')&&!regionFewNoticed?String(getRegion()||''):'';
      const answer=viewingScope==='mine'
       ? await api.myMoments({exclude,limit:12,orientation})
-      : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:viewingScope==='owner'?ownerScope:'',scope:viewingScope==='follow'?'follow':'',exclude,tag:activeTag,limit:12,orientation});
+      : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:viewingScope==='owner'?ownerScope:'',scope:viewingScope==='follow'?'follow':'',exclude,tag:activeTag,limit:12,orientation,region:regionParam});
+     // #2440 ④: 지역 순간이 적거나 내 나라가 없으면 안내를 남기고 전 세계로 이어 받는다.
+     if(regionParam&&(answer?.regionFew===true||answer?.needsCountry===true)){
+      regionFewNoticed=true;
+      regionNoticeText=answer.needsCountry===true&&answer.regionFew!==true?t('discover.pickCountry'):t('discover.fewMoments');
+      paintRegionNotice();
+     }
      if(id!==token)return;
      if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      const page=Array.isArray(answer.items)?answer.items:[];
@@ -903,6 +917,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      const moreRows=Number.isSafeInteger(answer.total)?answer.total>page.length:page.length>=12;
      previewHasMore=!exhausted&&(moreRows||stillMixer.hasPending());
      if(!available.length&&!exhausted)continue;
+     // #2440 ④: 방금 지역을 벗겼고 아직 보여 줄 순간이 없으면 전 세계 묶음을 한 번 더 받아 잇는다.
+     if(!available.length&&regionParam&&regionFewNoticed&&!items.length)continue;
      break;
     }
     loaded=true;
@@ -1091,5 +1107,5 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    else if(panelActive)renderScopeChips();
   }else if(followScope)reloadHiddenFeed();
  });
- return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,step,isArtistSelected,selectFavoriteArtist,favoriteArtistsChanged,focusScope:()=>scopeTrigger.focus(),setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:followScope?'follow':ownerScope?'owner':scope,scopeShareId,owner:ownerScope,following:followScope})};
+ return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,reloadRegion:()=>{regionFewNoticed=false;regionNoticeText='';paintRegionNotice();resetList();if(panelActive)void load();},step,isArtistSelected,selectFavoriteArtist,favoriteArtistsChanged,focusScope:()=>scopeTrigger.focus(),setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:followScope?'follow':ownerScope?'owner':scope,scopeShareId,owner:ownerScope,following:followScope})};
 }
