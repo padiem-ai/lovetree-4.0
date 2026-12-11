@@ -14,6 +14,40 @@ export function mountStageInsets(stage) {
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
+  let observedPill = null;
+
+  // 방문 책의 쪽 넘김 줄만 다시 잰다. 다른 장을 열면 이전 프레임의 관찰도 끝낸다.
+  function syncBookFab(frame) {
+    const fab = doc.querySelector('.visit-tree-save-fab');
+    const pill = frame?.contentDocument?.querySelector('.nav-pill') || null;
+    if (pill !== observedPill) {
+      bookObserver.disconnect();
+      observedPill = pill;
+      if (pill) {
+        bookObserver.observe(pill);
+        const book = pill.ownerDocument.getElementById('book');
+        if (book) bookObserver.observe(book);
+      }
+    }
+    if (!fab) return;
+    fab.style.bottom = '';
+    if (!pill || !fab.getClientRects().length) return;
+    const nav = pill.getBoundingClientRect();
+    if (!nav.height) return;
+    const frameTop = frame.getBoundingClientRect().top + frame.clientTop + parseFloat(win.getComputedStyle(frame).paddingTop);
+    // 줄은 문서 흐름 안에 있다. 실제 스크롤 위치를 바꾸지 않고 양 끝에서의 자리를 계산한다.
+    const scroll = pill.ownerDocument.scrollingElement;
+    const startTop = frameTop + nav.top + scroll.scrollTop;
+    const endTop = startTop - Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    const button = fab.getBoundingClientRect();
+    const gap = 12;
+    const below = startTop + nav.height + gap;
+    if (below <= button.top || endTop >= button.bottom + gap) return;
+    const bottom = below + button.height <= win.innerHeight - 4
+      ? win.innerHeight - below - button.height
+      : win.innerHeight - endTop + gap;
+    fab.style.bottom = Math.max(0, bottom) + 'px';
+  }
 
   function syncCompactNews() {
     if (!compactNews.matches || !doc.body.classList.contains('home-screen') || !headerActions || !news?.getClientRects().length) return;
@@ -73,6 +107,7 @@ export function mountStageInsets(stage) {
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
     root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
+    if (bookFab || observedPill) syncBookFab(bookFab ? visibleFrame : null);
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
@@ -229,6 +264,9 @@ export function mountStageInsets(stage) {
     suppressClick = null;
   }, true);
 
+  const bookObserver = new ResizeObserver(() => {
+    if (observedPill) syncBookFab(observedPill.ownerDocument.defaultView?.frameElement);
+  });
   const observer = new ResizeObserver(sync);
   for (const el of [stage, header, headerActions, news, links, banner]) if (el) observer.observe(el);
   stage.addEventListener('load', sync, true);
