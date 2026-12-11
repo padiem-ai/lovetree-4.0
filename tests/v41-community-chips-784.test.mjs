@@ -975,8 +975,10 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await page.locator('#community-list .community-card').first().waitFor();
      const row=await page.locator('.community-top-row').evaluate(el=>{
       const box=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
-      const buttons=[...el.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')];
-      const selected=getComputedStyle(buttons[0]),idle=getComputedStyle(buttons[1]);
+      // #2543 보충: 휴대폰에서는 탭 단추 대신 접은 단추 하나가 보인다.
+      const buttons=[...el.querySelectorAll('.community-tabs button,.community-mobile-tabs-button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')].filter(b=>b.getClientRects().length);
+      // #2235 선택 칸 채움은 탭 단추 자체로 잰다(휴대폰에서는 탭이 접혀 있어도 서식은 그대로다).
+      const selected=getComputedStyle(el.querySelector('#community-tab-trees')||buttons[0]),idle=getComputedStyle(buttons[1]);
       return {row:box(el),boxes:buttons.map(box),radii:buttons.map(btn=>getComputedStyle(btn).borderRadius),
        selected:{background:selected.backgroundColor,color:selected.color,idle:idle.backgroundColor},
        overflow:Math.max(document.documentElement.scrollWidth-innerWidth,document.querySelector('#community-panel').scrollWidth-document.querySelector('#community-panel').clientWidth)};
@@ -1035,7 +1037,8 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await shot('trees');
      await favorite.locator('.community-favorites-close').click();
      console.log('#1893 ROW',label,JSON.stringify({row:row.row,buttons:row.boxes.map(b=>b.w),overflow:row.overflow,contrast,footer}));
-     await page.locator('#community-tab-moments').click();
+     // #2543 보충: 휴대폰에서는 접은 단추 + 목록으로 순간 보기를 고른다.
+     {const mob=page.locator('.community-mobile-tabs-button');if(await mob.isVisible()){await mob.click();await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="moments"]').click();}else await page.locator('#community-tab-moments').click();}
     }else await page.evaluate(()=>{location.hash='#explore/moments';});
     const stage=page.locator('.moments-stage');
     await stage.waitFor();
@@ -1072,7 +1075,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      assert.equal(await artist.count(),0);
     }
     if(kind==='member'&&height!==390){
-     await page.locator('#community-tab-trees').click();
+     {const mob=page.locator('.community-mobile-tabs-button');if(await mob.isVisible()){await mob.click();await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="trees"]').click();}else await page.locator('#community-tab-trees').click();}
      await page.locator('.community-favorites-toggle').click();
      const saved=page.locator('#community-favorites');
      await saved.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();

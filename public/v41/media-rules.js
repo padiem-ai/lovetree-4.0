@@ -117,7 +117,8 @@ function parseMomentLink(value = '') {
         kind: 'youtube', original, videoId, startSeconds, vertical,
         openUrl,
         label: startSeconds ? `YouTube 링크 · 시작 ${formatStart(startSeconds)}` : 'YouTube 링크',
-        actionLabel: 'YouTube에서 열기'
+        actionLabel: 'YouTube에서 열기',
+        sourceLabel: 'YouTube ↗'
       };
     }
   }
@@ -133,12 +134,13 @@ function parseMomentLink(value = '') {
       kind: 'tiktok', original, videoId: tiktokId, startSeconds, vertical: true,
       openUrl: `https://www.tiktok.com/@${user}/video/${tiktokId}`,
       label: startSeconds ? `TikTok 링크 · 시작 ${formatStart(startSeconds)}` : 'TikTok 링크',
-      actionLabel: 'TikTok에서 열기'
+      actionLabel: 'TikTok에서 열기',
+      sourceLabel: 'TikTok ↗'
     };
   }
 
   if (TIKTOK_SHORT_HOSTS.has(parsed.hostname)) {
-    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기' };
+    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기', sourceLabel: 'TikTok ↗' };
   }
 
   return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };

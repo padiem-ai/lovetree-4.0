@@ -100,7 +100,8 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
             const rect=sel=>document.querySelector(sel).getBoundingClientRect();
             const row=rect('.community-top-row'),popular=rect('#community-popular-stages');
             const head=rect('#community-panel .panel-heading'),list=rect('.community-results');
-            const controls=[...document.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')].map(el=>el.getBoundingClientRect());
+            // #2543 보충: 휴대폰에서는 탭 단추 대신 접은 단추 하나가 보인다.
+            const controls=[...document.querySelectorAll('.community-tabs button,.community-mobile-tabs-button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());
             const alignment=document.querySelector('#community-popular-stages').hidden?0:
               Math.max(...(screenWidth===390?[row,list]:[row,head,list]).flatMap(r=>[Math.abs(popular.left-r.left),Math.abs(popular.width-r.width)]));
             return {clip:Math.max(0,...controls.map(r=>r.right-innerWidth)),overlap:Math.max(0,...controls.slice(1).map((r,i)=>controls[i].right-r.left)),

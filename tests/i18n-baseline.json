@@ -27,6 +27,8 @@
     "public/v41/sanction-notice.mjs",
     "public/v41/write-restricted.mjs",
     "src/admin-sanctions.js",
-    "public/v41/text-translation.mjs"
+    "public/v41/text-translation.mjs",
+    "public/v41/moment-source.mjs",
+    "public/v41/tiktok-player.mjs"
   ]
 }

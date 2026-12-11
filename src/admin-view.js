@@ -463,13 +463,22 @@ function usageCards(stats, num) {
   const totalUnits = youtube ? num(youtube.totalUnits) : null;
   const cap = youtube ? num(youtube.cap) : null;
   const percent = totalUnits !== null && cap !== null && cap > 0 ? Math.floor((totalUnits / cap) * 100) : null;
+  // #2407 3단계: 응답에 이미 있는 종류별 호출·캐시 적중을 화면에도 싣는다(없으면 넣지 않는다).
+  const kindCalls = (kind) => num(youtube?.kinds?.[kind]?.calls);
+  const videosCalls = kindCalls('videos');
+  const playlistCalls = kindCalls('playlistItems');
+  const commentsCalls = kindCalls('commentThreads');
+  const cacheHits = num(youtube?.kinds?.videos?.cacheHits);
+  const kinds = videosCalls !== null && playlistCalls !== null && commentsCalls !== null && cacheHits !== null
+    ? { videosCalls, playlistCalls, commentsCalls, cacheHits }
+    : null;
   return {
     activeToday: activeToday === null ? {error: true} : {value: activeToday},
     activeWindow: num(usage?.activeWindow),
     withdrawals: requested === null || completed === null ? {error: true} : {requested, completed},
     youtube: !youtube || totalUnits === null || cap === null
       ? {error: true}
-      : {totalUnits, cap, percent, blocked: youtube.blocked === true}
+      : {totalUnits, cap, percent, blocked: youtube.blocked === true, ...(kinds ? {kinds} : {})}
   };
 }
 
@@ -485,32 +494,53 @@ export function endpointUsageCards(response) {
     return value === null ? {error: true} : {value};
   };
   const auto = counted(usage?.ai?.autoModeration);
+  const searchesCounted = counted(usage?.searches);
+  const searchesEmpty = num(usage?.searches?.emptyToday);
   return {
     membersTotal: num(usage?.members?.total),
     membersToday: num(usage?.members?.today),
     autoModeration: auto.error ? {error: true} : {...auto, limit: num(usage?.ai?.autoModeration?.limit)},
     assist: counted(usage?.ai?.assist),
-    searches: counted(usage?.searches)
+    // #2407 3단계: 결과 없음 오늘 횟수가 함께 오면 비율 계산용으로 싣는다(없으면 넣지 않는다).
+    searches: !searchesCounted.error && searchesEmpty !== null ? {...searchesCounted, emptyToday: searchesEmpty} : searchesCounted
   };
 }
 
 /** #2407 2단계: 날짜별 사용량 표 모델 — 없는 칸은 0으로 두고, 응답이 없으면 {error: true}. */
-export const USAGE_DAILY_METRICS = ['ai_assist', 'explore_search', 'translate', 'view_tree', 'view_board', 'view_book', 'view_map', 'view_shelf', 'view_explore', 'moment_add', 'share_create', 'visibility_public'];
+/** #2407 3단계: 묶음(사람·AI·YouTube·검색·가져오기·보기) 순서로 줄을 나눈다. */
+export const USAGE_DAILY_GROUPS = Object.freeze([
+  ['people', Object.freeze(['visitors', 'member_signup', 'withdrawal_requested', 'withdrawal_completed'])],
+  ['ai', Object.freeze(['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed', 'translate', 'translate_ok', 'translate_cached', 'translate_limited', 'translate_unavailable', 'translate_failed', 'ai_moderation', 'ai_moderation_unavailable', 'ai_moderation_limit'])],
+  ['youtube', Object.freeze(['youtube_units', 'youtube_units_videos', 'youtube_units_playlist', 'youtube_units_comments', 'youtube_cache_hits', 'youtube_quota', 'youtube_failed'])],
+  ['search', Object.freeze(['explore_search', 'explore_search_empty'])],
+  ['import', Object.freeze(['playlist_import', 'playlist_import_failed'])],
+  ['views', Object.freeze(['view_tree', 'view_board', 'view_book', 'view_map', 'view_shelf', 'view_explore', 'moment_add', 'share_create', 'visibility_public'])]
+]);
+export const USAGE_DAILY_METRICS = USAGE_DAILY_GROUPS.flatMap(([, metrics]) => metrics);
 
 export function dailyUsageTable(response) {
   const usage = response?.ok && response.payload?.ok ? response.payload.usage : null;
   const daily = usage?.daily;
   if (!daily || typeof daily !== 'object' || !daily.byMetric || typeof daily.byMetric !== 'object') return {error: true};
   const num = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const capOf = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
+  // #2407 3단계: 경고 기준 상한은 서버가 준 값만 쓴다(resolve: daily.youtubeCap, 없으면 유튜브 칸의 cap).
+  const youtubeCap = capOf(daily.youtubeCap) ?? capOf(usage.youtube?.cap);
   const firstSeries = USAGE_DAILY_METRICS.map(metric => daily.byMetric[metric]).find(series => Array.isArray(series) && series.length);
   const columns = firstSeries ? firstSeries.map(entry => String(entry.day || '')) : [];
   if (!columns.length) return {error: true};
+  const bundleOf = new Map(USAGE_DAILY_GROUPS.flatMap(([bundle, metrics]) => metrics.map(metric => [metric, bundle])));
   const rows = USAGE_DAILY_METRICS.map(metric => {
-    const series = Array.isArray(daily.byMetric[metric]) ? daily.byMetric[metric] : [];
-    const byDay = new Map(series.map(entry => [String(entry.day || ''), num(entry.count)]));
-    return {metric, values: columns.map(day => byDay.get(day) ?? 0)};
+    const series = Array.isArray(daily.byMetric[metric]) ? daily.byMetric[metric] : null;
+    // 서버가 빈 배열로 보낸 묶음(사람 일별 파생 실패 등)은 0으로 지어내지 않고 모른다(null)로 둔다.
+    const unknown = series !== null && series.length === 0;
+    const byDay = new Map((series ?? []).map(entry => [String(entry.day || ''), num(entry.count)]));
+    const values = unknown ? columns.map(() => null) : columns.map(day => byDay.get(day) ?? 0);
+    // #2407 3단계: YouTube 하루 단위가 상한의 절반을 넘으면 그 칸만 경고한다.
+    const warnings = values.map(value => metric === 'youtube_units' && youtubeCap !== null && value !== null && value * 2 > youtubeCap);
+    return {metric, bundle: bundleOf.get(metric) ?? 'views', values, warnings};
   });
-  return {error: false, columns, rows};
+  return {error: false, columns, rows, youtubeCap};
 }
 
 

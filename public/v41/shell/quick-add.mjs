@@ -1,7 +1,9 @@
 // 빠른 추가 화면 (#빠른 추가 ②, 2026-11-09 · 디자인 #343, 2026-11-10).
 // 판정·문구·추출은 ../quick-add.mjs의 순수 함수가 맡고, 이 파일은 DOM만 만진다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url}))을 그대로 부른다 — 화면은 이름만 쓴다.
-import {fetchVideoTitle} from '../video-title.mjs';
+import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields} from '../video-title.mjs';
+import {safeTiktokThumbnail} from '../public-thumbnail.mjs';
+import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
@@ -32,6 +34,13 @@ export function createQuickAdd(deps) {
   let quickTreeId = '';
   let pendingTitleFill = null;
   const inflightTitles = new Map();
+  // #791: 틱톡 영상 정보(제목·올린 사람·썸네일·번호). 받은 것만 주소별로 두고(tiktokMeta), 받아 본 적 있는 주소는 tiktokTried에 적는다.
+  // 실패한 주소는 미리보기를 다시 그릴 때 한 번 더 받아 본다. 저장은 받은 만큼으로 하고, 못 받았으면 주소만 담고 제목을 적어 달라고 알린다.
+  const tiktokMeta = new Map();
+  const tiktokTried = new Set();
+  const inflightTiktok = new Map();
+  const tiktokSaving = new Set();
+  const tiktokWaitMs = Number.isFinite(deps.tiktokWaitMs) ? deps.tiktokWaitMs : 3500;
   // 이슈 671: '그 순간 다음에 담기' 목적지 — 책의 '다음 순간 추가'가 lt41-write로 넘긴 {treeId, parentId}.
   // 창을 새로 열 때마다 다시 정하고(없으면 지운다), 저장 뒤에도 지운다.
   let quickTarget = null;
@@ -303,7 +312,7 @@ export function createQuickAdd(deps) {
     preview.dataset.media = 'no';
     $('quick-paste').textContent = String(input.value ?? '').trim() ? QUICK_CLEAR_LABEL : QUICK_PASTE_LABEL;
     // 레거시 규칙 그대로: 담기 버튼은 저장 가능한 주소일 때만 눌린다(빈 칸·지원 안 함은 흐림).
-    $('quick-submit').disabled = state !== 'youtube' && state !== 'link';
+    $('quick-submit').disabled = state !== 'youtube' && state !== 'link' && state !== 'tiktok';
     if($('quick-scout'))$('quick-scout').disabled = parsed.status !== 'ok';
     clearSavedNotice();
     $('quick-error').textContent = '';
@@ -341,6 +350,59 @@ export function createQuickAdd(deps) {
     meta.append(tag, title);
     preview.append(meta);
     if (state === 'youtube') void loadYouTubeTitle(parsed.videoId, title, token);
+    if (state === 'tiktok') {
+      preview.dataset.source = 'tiktok';
+      if (!inflightTiktok.has(parsed.value) && !tiktokMeta.has(parsed.value)) tiktokTried.delete(parsed.value);
+      void loadTiktokPreview(parsed.value, token);
+    } else delete preview.dataset.source;
+  }
+  // #791: 틱톡 영상 정보는 서버 oEmbed 프록시(/api/tiktok/oembed)로만 받는다 — 같은 주소 요청은 한 번만 보낸다.
+  function loadTiktokMeta(url) {
+    if (tiktokMeta.has(url)) return Promise.resolve(tiktokMeta.get(url));
+    let running = inflightTiktok.get(url);
+    if (!running) {
+      running = fetchTiktokMetadata(url, fetchImpl).then(meta => {
+        inflightTiktok.delete(url);
+        tiktokTried.add(url);
+        if (meta) tiktokMeta.set(url, meta);
+        return meta;
+      });
+      inflightTiktok.set(url, running);
+    }
+    return running;
+  }
+  function tiktokSettled(url) { return tiktokMeta.has(url) || tiktokTried.has(url); }
+  // 담기 직전에 받아 둔 정보가 없으면 상한까지만 기다린다. 넘기거나 실패해도 막지 않는다.
+  function settleTiktok(url) {
+    if (tiktokSettled(url)) return Promise.resolve();
+    let timer = null;
+    const timedOut = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, tiktokWaitMs)); });
+    return Promise.race([loadTiktokMeta(url), timedOut]).then(() => {}, () => {}).finally(() => clearTimeout(timer));
+  }
+  // 미리보기: 받은 제목을 보이고, 썸네일(허용 호스트만)을 세로 그림으로 얹는다. 못 받았으면 제목을 적어 달라는 안내를 보인다.
+  async function loadTiktokPreview(url, token) {
+    const meta = await loadTiktokMeta(url);
+    if (token !== previewToken) return;
+    const preview = $('quick-preview');
+    const title = preview.querySelector('.quick-preview-title');
+    if (!meta) {
+      preview.dataset.tiktokTitle = 'needed';
+      if (title) title.textContent = t('tiktok.titleNeeded');
+      return;
+    }
+    delete preview.dataset.tiktokTitle;
+    if (title && meta.title) title.textContent = meta.title;
+    const thumb = safeTiktokThumbnail(meta.thumbnail);
+    if (thumb && !preview.querySelector('.quick-preview-media')) {
+      const media = doc.createElement('div');
+      media.className = 'quick-preview-media';
+      const image = doc.createElement('img');
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.src = thumb;
+      image.addEventListener('error', () => { media.remove(); preview.dataset.media = 'no'; }, {once: true});
+      media.append(image);
+      preview.prepend(media);
+      preview.dataset.media = 'yes';
+    }
   }
   // 제목은 기존 서버 oEmbed 프록시에서만 받는다(썸네일이 200이어도 없는 영상일 수 있어 실패는 조용히 넘긴다).
   // 받아 둔 제목은 titleCache에 남고, 저장 시(#344) mediaMetadata.title로 함께 넘어가 자동 제목이 된다.
@@ -423,6 +485,12 @@ export function createQuickAdd(deps) {
   // 기존 도메인 규칙(suggestMomentTitle의 마음 한마디·링크 규칙)으로 물러난다.
   function quickMediaTitle(url) {
     const parsed = parseQuickUrl(url, describe);
+    if (parsed.status === 'ok' && parsed.kind === 'tiktok') {
+      // #791: platform·videoId·영상 정보를 한 묶음으로 넘긴다. 긴 주소는 사용자가 넣은 그대로 두고, 짧은 주소(번호 없음)만 정식 주소로 바꿔 담는다.
+      const fields = tiktokSaveFields(tiktokMeta.get(parsed.value));
+      if (parsed.videoId) delete fields.url;
+      return fields;
+    }
     if (parsed.status !== 'ok' || parsed.kind !== 'youtube' || !parsed.videoId) return {};
     const title = titleCache.get(parsed.videoId) || '';
     return title ? { mediaMetadata: { title } } : {};
@@ -447,6 +515,14 @@ export function createQuickAdd(deps) {
   }
   function saveUrl(url, options = {}) {
     const parsed = parseQuickUrl(url, describe);
+    // #791: 틱톡은 영상 정보를 받은 뒤에 담아야 platform·videoId가 같이 저장된다. 이미 받았거나 받아 본 주소는 바로,
+    // 아니면 상한까지만 기다렸다 담는다(실패해도 막지 않고 주소만 담는다). 기다리는 중 같은 주소를 다시 눌러도 한 번만 담는다.
+    if (parsed.status === 'ok' && parsed.kind === 'tiktok' && !options.settled && !tiktokSettled(parsed.value)) {
+      if (tiktokSaving.has(parsed.value)) return true;
+      tiktokSaving.add(parsed.value);
+      void settleTiktok(parsed.value).then(() => { tiktokSaving.delete(parsed.value); saveUrl(url, { ...options, settled: true }); });
+      return true;
+    }
     // #638: 담을 트리는 저장 시점에 정한다 — 창을 열지 않고 끌어다 놓기로 바로 담는 길에서도 지금 고른 트리에 담긴다.
     if (!quickTreeId || !treeChoices().some(tree => tree.id === quickTreeId)) quickTreeId = resolveQuickTreeId(treeChoices());
     // 이슈 671: '그 순간 다음에 담기' 목적지가 지금 고른 트리에 유효하면 저장에 함께 넘긴다.
@@ -487,12 +563,14 @@ export function createQuickAdd(deps) {
       void loadYouTubeTitle(parsed.videoId, null, -1);
     }
     const savedTitle = savedTitleFor(url);
+    // #791: 틱톡 제목을 못 받았으면 담은 뒤 안내에 '제목을 적어 주세요'를 붙인다.
+    const titleNeeded = parsed.status === 'ok' && parsed.kind === 'tiktok' && !input.mediaMetadata?.title;
     if ($('write-panel').open) {
       $('quick-url').value = '';
       renderPreview();
       $('quick-url').focus();
     }
-    showSaved(url, result, savedTitle);
+    showSaved(url, result, savedTitle, titleNeeded);
     // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다). 창 안 안내는 '담았어요'를 그대로 말한다.
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result?.treeId || quickTreeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
@@ -505,11 +583,11 @@ export function createQuickAdd(deps) {
     button.dataset.treeId = result?.treeId || '';
     button.dataset.momentId = result?.momentId || '';
   }
-  function showSaved(url, result, savedTitle = '') {
+  function showSaved(url, result, savedTitle = '', titleNeeded = false) {
     const parsed = parseQuickUrl(url, describe);
     const thumb = parsed.status === 'ok' && parsed.kind === 'youtube' ? parsed.thumb : '';
     if ($('write-panel').open) {
-      $('quick-notice').textContent = savedNoticeText(savedTitle);
+      $('quick-notice').textContent = savedNoticeText(savedTitle) + (titleNeeded ? ' ' + t('tiktok.titleNeeded') : '');
       $('quick-notice').hidden = false;
       setRefineTarget($('quick-refine'), result);
       renderQuickTagline($('quick-tagline'), result, savedTitle);
@@ -519,7 +597,7 @@ export function createQuickAdd(deps) {
     if (thumb) { image.src = thumb; image.hidden = false; }
     else { image.removeAttribute('src'); image.hidden = true; }
     // #638: 담은 트리 이름을 따라 안내한다(고른 트리 우선). 이름을 못 찾으면 기존 문구('모아둔 순간에 담았어요').
-    $('quick-saved-text').textContent = quickSavedTreeText(selectedTreeName());
+    $('quick-saved-text').textContent = quickSavedTreeText(selectedTreeName()) + (titleNeeded ? ' ' + t('tiktok.titleNeeded') : '');
     $('quick-saved').hidden = false;
     setRefineTarget($('quick-saved-refine'), result);
     renderQuickTagline($('quick-saved-tags'), result, savedTitle);

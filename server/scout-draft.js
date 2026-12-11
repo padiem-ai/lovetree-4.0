@@ -296,8 +296,11 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
   }
 }
 
-export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider } = {}) {
+export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider, onUsage = null } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+  // #2407 3단계: 초안 결과 개수만 넘긴다(제목·후보·키 원문은 넘기지 않는다). 실패해도 초안을 막지 않는다.
+  const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
+  const SCOUT_METRIC = { ok: 'scout_ok', partial: 'scout_partial', unavailable: 'scout_unavailable', timeout: 'scout_timeout' };
   return async function request(req) {
     try {
       parsePrincipal(await authenticate(req ?? {}), productId);
@@ -333,9 +336,11 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
         locale: typeof body?.locale === 'string' && body.locale.trim() ? body.locale.trim().slice(0, 16) : 'ko'
       };
       const draft = await requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
+      emitUsage(SCOUT_METRIC[draft?.status] || 'scout_unavailable');
       return { status: 200, body: draft, headers };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers };
+      emitUsage('scout_failed');
       logServerError(error, 'lovetree-scout');
       return { status: 502, body: { error: { code: 'scout_unreachable', message: '초안을 불러오지 못했어요.' } }, headers };
     }

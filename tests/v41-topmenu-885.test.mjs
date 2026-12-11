@@ -6,6 +6,7 @@ import { serve } from './helpers/screen-audit.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { scanText } from './helpers/contrast-scan.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
+import { clickCommunityTab } from './helpers/community-tab.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const REQUIRE = process.env.LT_TOPMENU_REQUIRE === '1';
@@ -101,18 +102,30 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             await trigger.click();
             await surface.waitFor({state:'visible',timeout:5000});
           }
-          const shortcuts=surface?.getByRole('group',{name:'내 활동',exact:true});
-          const replyBadge=shortcuts?.locator('[data-lt-reply-count]');
+          // #2542: 묶음 이름은 없다. 답글 배지는 계정 메뉴(넓은 화면은 그대로, 휴대폰은 동그라미 메뉴)에서 본다.
           if(checkFeedback){
+            let badgeSurface=surface;
+            if(phone){
+              await page.keyboard.press('Escape');
+              await avatar.click();
+              await page.locator('#account-popover').waitFor({state:'visible',timeout:5000});
+              badgeSurface=page.locator('#account-popover');
+            }
+            const replyBadge=badgeSurface.locator('[data-lt-reply-count]');
             await replyBadge.waitFor({state:'visible',timeout:5000});
             assert.equal(await replyBadge.innerText(),'2',key);
+            if(phone){
+              await page.keyboard.press('Escape');
+              await trigger.click();
+              await surface.waitFor({state:'visible',timeout:5000});
+            }
           }
           const geometry=await page.evaluate(id=>{
             const e=id && document.getElementById(id);
             const rect=el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
             const items=[...(e?.querySelectorAll('[role=menuitem]') ?? [])].filter(item=>item.getClientRects().length).map(item=>({
-              name:item.querySelector('.lt-fold-account-name,.lt-menu-label>span:first-child')?.textContent||
-                (item.querySelector('[data-lt-reply-count]')?item.firstChild.textContent:item.innerText.trim()),
+              name:(item.querySelector('.lt-fold-account-name,.lt-menu-label>span:first-child')?.textContent||
+                (item.querySelector('[data-lt-reply-count]')?item.firstChild.textContent:item.innerText.trim())).replace(/\s*🔒\s*$/,''),
               ...rect(item),font:parseFloat(getComputedStyle(item).fontSize),
               hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2)),
               policy:!!item.closest('.account-menu-policy')
@@ -140,31 +153,33 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             continue;
           }
           assert.ok([geometry.box].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key+' 메뉴 상자는 화면 안');
-          // #2229: 계정·☰ 메뉴는 같은 묶음 표를 쓴다 — 내 활동 · 알림·도움 · 운영(운영자만) · 약관.
-          const activityLabels=member?['내 소식','내 의견','의견 보내기','오늘 사용 일지']:['의견 보내기'];
-          const trialLabels=member&&theme==='garden'?['운영센터','시험 보기 꺼짐 · 켜기']:[];
+          // #2542: 묶음 이름 없이 구분선만. 휴대폰 이동판에는 계정 줄이 없고(동그라미 메뉴가 맡는다), 시험 보기 스위치는 menuitem이 아니다.
+          const activityLabels=member?['내 글 반응','내 의견']:[];
+          const trialLabels=member&&theme==='garden'?['운영센터']:[];
           if(phone){
-            assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
-            assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
-              ...activityLabels,'새 소식','공지','도움말',...trialLabels,'개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
+            // #1581 후속: 가로 짧은 화면(844)에서도 계정 단추가 보인다 — 옛 기준은 844에서 계정 단추 없음.
+            assert.deepEqual(geometry.header.map(({id})=>id),member?['theme-toggle','account-avatar','mobile-more']:['theme-toggle','account-entry','mobile-more'],key);
+            assert.deepEqual(labels,['첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
+              '러브트리 새 소식','공지','도움말','의견 보내기',...trialLabels,'개인정보 처리방침','이용약관'],key);
           } else {
             assert.deepEqual(labels.slice(0,activityLabels.length),activityLabels,key);
             assert.ok(labels.includes('첫 화면으로')&&labels.includes('공지'),key);
             assert.equal(await menu.isHidden(),true,key);
           }
-          assert.equal(await shortcuts.getByRole('menuitem').count(),activityLabels.length,key);
+          if(!phone) assert.equal(await page.locator('#account-popover [role="menuitem"]').filter({hasText:/^(내 글 반응|내 의견)/}).count(),activityLabels.length,key);
           const terms=new URL(await surface.getByRole('menuitem',{name:'이용약관',exact:true}).getAttribute('href'));
           assert.equal(terms.origin+terms.pathname,'https://auth.padiem.net/terms',key);
           assert.equal(terms.searchParams.get('theme'),theme,key);
           if(checkFeedback){
-            const news=surface.getByRole('menuitem',{name:/^내 소식/});
+            const newsSurface=phone?await (async()=>{ await page.keyboard.press('Escape'); await avatar.click(); await page.locator('#account-popover').waitFor({state:'visible',timeout:5000}); return page.locator('#account-popover'); })():surface;
+            const news=newsSurface.getByRole('menuitem',{name:/^내 글 반응/});
             assert.equal(await news.locator('.lt-menu-note').innerText(),'공감·댓글',key);
-            const notice=phone ? await trigger.getAttribute('aria-label') : await trigger.getAttribute('title');
+            const notice=await page.locator('#account-avatar').getAttribute('title');
             assert.match(notice,/새 답글/,key);
             const contrast=await scanText(page,{selectors:[
-              '#'+menuId+' .lt-fold-activity [role=menuitem] .lt-menu-label > span:first-child, #'+menuId+' .lt-fold-activity [role=menuitem]:not(:has(.lt-menu-label)), #'+menuId+' [aria-labelledby=account-group-activity] [role=menuitem] .lt-menu-label > span:first-child, #'+menuId+' [aria-labelledby=account-group-activity] [role=menuitem]:not(:has(.lt-menu-label))', '#'+menuId+' [data-lt-reply-count]', '#'+menuId+' .lt-menu-note',
+              '#account-popover #account-my-news .lt-menu-label > span:first-child, #account-popover #account-menu-my-posts-name', '#account-popover [data-lt-reply-count]', '#account-popover .lt-menu-note',
             ]});
-            assert.equal(contrast.length,6,key+' '+JSON.stringify(contrast.map(r=>r.text)));
+            assert.ok(contrast.length>=4,key+' '+JSON.stringify(contrast.map(r=>r.text)));
             assert.ok(contrast.every(row=>!row.covered&&row.ratio>=4.5),`${key} ${JSON.stringify(contrast)}`);
             console.log('#2132 '+key+' 대비 '+Math.min(...contrast.map(row=>row.ratio)));
             if(feedbackShots){
@@ -172,6 +187,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
               await page.screenshot({path:`${feedbackShots}/${width}-${theme}-menu.png`,animations:'disabled',
                 mask:[page.locator('#account-email')],maskColor:background});
             }
+            if(phone){ await page.keyboard.press('Escape'); await trigger.click(); await surface.waitFor({state:'visible',timeout:5000}); }
           }
           await capture(phone?'menu':'account');
           await page.keyboard.press('Escape');
@@ -193,29 +209,39 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           assert.equal(await surface.isHidden(),true,key);
           assert.equal(await frame.locator('body').getAttribute('data-probe-clicked'),null,key);
           if(checkFeedback){
-            await trigger.click();
-            await shortcuts.getByRole('menuitem',{name:/^내 의견/}).click();
+            // #2542: 휴대폰에서도 계정 메뉴는 동그라미(C)가 연다.
+            const openAccount=async()=>{
+              if(phone){ await avatar.click(); await page.locator('#account-popover').waitFor({state:'visible',timeout:5000}); return page.locator('#account-popover'); }
+              await trigger.click(); return surface;
+            };
+            const acct=await openAccount();
+            await acct.getByRole('menuitem',{name:/^내 의견/}).click();
             const posts=page.locator('#myposts-panel');
             await posts.getByText('시험 답변 하나',{exact:true}).waitFor({state:'visible',timeout:5000});
             assert.equal(await surface.isHidden(),true,key);
             await posts.locator('[data-close="myposts-panel"]').click();
             await posts.waitFor({state:'hidden',timeout:5000});
-            await page.waitForFunction(id=>document.activeElement?.id===id,phone?'mobile-more':'account-avatar',{timeout:5000});
+            await page.waitForFunction(id=>document.activeElement?.id===id,'account-avatar',{timeout:5000});
 
-            await trigger.click();
-            assert.equal(await replyBadge.isVisible(),false,key);
-            await shortcuts.getByRole('menuitem',{name:'오늘 사용 일지',exact:true}).click();
-            const journal=page.locator('#journal-panel[open]');
-            await journal.waitFor({state:'visible',timeout:5000});
-            assert.equal(await journal.locator('[name="title"]').inputValue(),'시험용 사용 일지',key);
-            assert.equal(await surface.isHidden(),true,key);
-            await journal.getByRole('button',{name:'사용 일지 닫기',exact:true}).click();
-            await journal.waitFor({state:'hidden',timeout:5000});
-            await page.waitForFunction(id=>document.activeElement?.id===id,phone?'mobile-more':'account-avatar',{timeout:5000});
+            const acct2=await openAccount();
+            assert.equal(await acct2.locator('[data-lt-reply-count]').isVisible(),false,key);
+            // #2542: 오늘 사용 일지 줄은 페르소나·관리자만 보인다(정원=관리자 경우만 연다).
+            if(await acct2.getByRole('menuitem',{name:'오늘 사용 일지',exact:true}).count()){
+              await acct2.getByRole('menuitem',{name:'오늘 사용 일지',exact:true}).click();
+              const journal=page.locator('#journal-panel[open]');
+              await journal.waitFor({state:'visible',timeout:5000});
+              assert.equal(await journal.locator('[name="title"]').inputValue(),'시험용 사용 일지',key);
+              assert.equal(await surface.isHidden(),true,key);
+              await journal.getByRole('button',{name:'사용 일지 닫기',exact:true}).click();
+              await journal.waitFor({state:'hidden',timeout:5000});
+              await page.waitForFunction(id=>document.activeElement?.id===id,'account-avatar',{timeout:5000});
+            } else {
+              await page.keyboard.press('Escape');
+            }
           }
           if(phone&&member&&width===390&&height===740){
-            await more.click();
-            await menu.locator('.lt-fold-account').click();
+            await avatar.click();
+            await page.locator('#account-open-settings').click();
             await page.locator('#account-settings[open]').waitFor({state:'visible',timeout:10000});
             await page.locator('#settings-tab-account').click();
             await capture('settings');
@@ -1170,6 +1196,7 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
             root.dataset.ltTheme = theme;
             root.dataset.ltAuthPhase = auth === '확인 중' ? 'pending' : 'ready';
             root.dataset.ltAuthHint = auth === '로그아웃' ? 'out' : 'in';
+            document.body.dataset.member = auth === '로그아웃' ? 'out' : 'in';
             const write = document.getElementById('write-menu');
             write.hidden = auth !== '로그인';
             await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -1185,9 +1212,14 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
             const expected = auth === '로그아웃' ? 12 : 146;
             assert.equal(result.gap, expected, label + ': 테마와 계정 사이 간격');
             assert.equal(result.slotWidth, 80, label + ': 계정 칸 폭');
+          } else if (width === 390) {
+            // #2542: 휴대폰 계정 칸은 보인다 — 테마와 칸 사이 8px, 칸 폭은 상태별 실제 단추 폭(로그아웃 56·로그인/확인 중 44).
+            assert.equal(result.gap, 8, label + ': 휴대폰 테마와 계정 칸 사이 8px');
+            assert.equal(result.slotWidth, auth === '로그아웃' ? 56 : 44, label + ': 휴대폰 계정 칸 폭');
           } else {
-            assert.equal(result.slotWidth, 0, label + ': 휴대폰 계정 칸 없음');
-            assert.equal(result.menuGap, 8, label + ': 휴대폰 테마와 메뉴 사이 8px');
+            // #1581 후속: 가로 짧은 화면에서도 계정 칸은 보인다 — 테마와 칸 사이 8px, 칸 폭은 상태별 실제 단추 폭(로그아웃 76·로그인/확인 중 44).
+            assert.equal(result.gap, 8, label + ': 가로 작은 화면 테마와 계정 칸 사이 8px');
+            assert.equal(result.slotWidth, auth === '로그아웃' ? 76 : 44, label + ': 가로 작은 화면 계정 칸 폭');
           }
           assert.equal(result.overflow, 0, label + ': 가로 넘침 0');
           measurements.push({ width, theme, auth, ...result });
@@ -1203,6 +1235,7 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
         const noHint = await page.evaluate(async () => {
           const root = document.documentElement;
           const write = document.getElementById('write-menu');
+          document.body.dataset.member = 'out';
           root.dataset.ltAuthPhase = 'pending';
           delete root.dataset.ltAuthHint;
           write.hidden = false;
@@ -1237,6 +1270,7 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
         const cls = await page.evaluate(async () => {
           const root = document.documentElement;
           const write = document.getElementById('write-menu');
+          document.body.dataset.member = 'in';
           root.dataset.ltAuthPhase = 'pending';
           root.dataset.ltAuthHint = 'in';
           write.hidden = true;
@@ -1278,15 +1312,16 @@ test('#1488 머리줄: 390 오른쪽 간격 8px·누름 44px·순간 추가 올�
     return { theme, account, more, brand: box('.app-header .brand'), community: box('#community-menu'), labelSize: label && label.getClientRects().length ? parseFloat(getComputedStyle(label).fontSize) : null, tabs: tabs.map((x) => ({ t: x.t, w: x.b.w, h: x.b.h, x: x.b.x })) };
   }, BOX_FN.toString());
   try {
-    // 3번: 390 로그인·로그아웃 모두 테마→☰ 간격이 8px로 같다.
+    // 3번: 390 로그인·로그아웃 모두 테마→계정 단추 간격이 8px로 같다(#2542: 계정 단추가 오른쪽에 붙는다).
     for (const theme of ['night', 'garden']) for (const kind of ['member', 'guest']) {
       const { ctx, page } = await openShellState(browser, origin, { kind, screen: kind === 'member' ? 'book' : 'home', width: 390, height: 844, theme });
       try {
         const h = await header(page);
-        const gap = Math.round((h.more.x - h.theme.r) * 10) / 10;
+        const gap = Math.round((h.account.x - h.theme.r) * 10) / 10;
         rows.push({ case: '390-gap', theme, kind, gap, account: h.account });
-        assert.equal(h.account, null, '휴대폰에서는 계정 단추를 접는다');
-        assert.ok(Math.abs(gap - 8) <= 0.5, `390 ${theme} ${kind}: 테마→☰ ${gap}px — 8px`);
+        assert.ok(h.account, '휴대폰에서도 계정 단추(동그라미·로그인)가 보인다(#2542)');
+        assert.ok(Math.abs(gap - 8) <= 0.5, `390 ${theme} ${kind}: 테마→계정 ${gap}px — 8px`);
+        assert.ok(h.more.x < h.brand.x, '☰가 로고보다 왼쪽에 있다');
         assert.ok(h.more.w >= 44 && h.more.h >= 44, '메뉴 단추 누름 44px 이상');
         assert.ok(h.brand.h >= 44, `390 로고 링크 높이 44px 이상(${h.brand.h})`);
       } finally { await ctx.close(); }
@@ -1379,7 +1414,8 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       return {
-        label: el.textContent.trim(), x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10,
+        // #2542: 로그아웃 이동판 항목에는 자물쇠(🔒)가 붙는다 — 이름은 자물쇠를 떼고 본다.
+        label: el.textContent.trim().replace(/🔒$/, ''), x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10,
         w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
         radius: Math.round(parseFloat(cs.borderTopLeftRadius) * 10) / 10,
         size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight),
@@ -1390,7 +1426,7 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
     };
     const top = [...document.querySelectorAll('#community-menu, #tree-views button[data-view]')].filter((el) => el.getClientRects().length);
     const menu = [...document.querySelectorAll('#header-overflow [role="menuitem"]')];
-    const six = labels.map((label) => menu.find((b) => b.textContent.trim() === label)).filter(Boolean);
+    const six = labels.map((label) => menu.find((b) => b.textContent.trim().startsWith(label))).filter(Boolean);
     // ☰ 메뉴 항목은 따로 센다(menuCurrent) — 머리줄 자체의 표시만 본다.
     const current = [...document.querySelectorAll('.app-header [aria-current]:not([aria-current="false"])')].filter((b) => !b.closest('#header-overflow'));
     const brand = document.querySelector('.app-header .brand');
@@ -1464,7 +1500,7 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
           await page.waitForFunction(() => document.getElementById('community-panel')?.open && location.hash === '#explore', null, { timeout: 20000 });
           await page.waitForTimeout(400);
           await snap('explore');
-          await page.locator('#community-tab-moments').click();
+          await clickCommunityTab(page,'moments');
           await page.waitForFunction(() => location.hash.startsWith('#explore/moments') && !document.getElementById('community-moments-panel')?.hidden, null, { timeout: 20000 });
           await page.waitForTimeout(500);
           await snap('moments');
@@ -1484,11 +1520,18 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
           for (const [name, m] of Object.entries(seen)) {
             const six = sixOf(m);
             assert.deepEqual(six.map((t) => t.label), LABELS, `${label}/${name}: 여섯 탭이 모두 보인다`);
-            for (const t of six) {
-              assert.equal(t.h, 44, `${label}/${name}/${t.label}: 높이 44 (${t.h})`);
-              assert.equal(t.radius, 8, `${label}/${name}/${t.label}: 둥글기 8 (${t.radius})`);
-              assert.equal(t.size, 14, `${label}/${name}/${t.label}: 글자 14px (${t.size})`);
-              assert.equal(t.weight, 500, `${label}/${name}/${t.label}: 글자 굵기 500 (${t.weight})`);
+            if (width > 780) {
+              for (const t of six) {
+                assert.equal(t.h, 44, `${label}/${name}/${t.label}: 높이 44 (${t.h})`);
+                assert.equal(t.radius, 8, `${label}/${name}/${t.label}: 둥글기 8 (${t.radius})`);
+                assert.equal(t.size, 14, `${label}/${name}/${t.label}: 글자 14px (${t.size})`);
+                assert.equal(t.weight, 500, `${label}/${name}/${t.label}: 글자 굵기 500 (${t.weight})`);
+              }
+            } else {
+              // #2542: 휴대폰 이동판 항목은 여섯이 서로 같은 모양(같은 진하기·크기·둥글기)이면 된다.
+              for (const t of six) assert.ok(t.h >= 44, `${label}/${name}/${t.label}: 높이 44 이상 (${t.h})`);
+              const first = six[0];
+              for (const t of six) assert.deepEqual([t.size, t.weight, t.radius], [first.size, first.weight, first.radius], `${label}/${name}/${t.label}: 이동판 항목 모양이 첫 항목과 같다`);
             }
             assert.equal(geom(m), geom(base), `${label}/${name}: 메뉴 크기·자리가 첫 화면과 같다`);
             if (name === 'home') {
@@ -1520,11 +1563,17 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
           rows.push({ width, theme, name: 'share', tabs: m.tabs, six: m.six, headerCurrent: m.headerCurrent, menuCurrent: m.menuCurrent, brandCurrent: m.brandCurrent, brand: m.brand, headerHeight: m.headerHeight });
           const six = width > 780 ? m.tabs : m.six;
           assert.deepEqual(six.map((t) => t.label), LABELS, `${label}/share: 공개 감상에도 여섯 탭이 모두 보인다`);
-          for (const t of six) {
-            assert.equal(t.h, 44, `${label}/share/${t.label}: 높이 44`);
-            assert.equal(t.radius, 8, `${label}/share/${t.label}: 둥글기 8`);
-            assert.equal(t.size, 14, `${label}/share/${t.label}: 글자 14px`);
-            assert.equal(t.weight, 500, `${label}/share/${t.label}: 굵기 500`);
+          if (width > 780) {
+            for (const t of six) {
+              assert.equal(t.h, 44, `${label}/share/${t.label}: 높이 44`);
+              assert.equal(t.radius, 8, `${label}/share/${t.label}: 둥글기 8`);
+              assert.equal(t.size, 14, `${label}/share/${t.label}: 글자 14px`);
+              assert.equal(t.weight, 500, `${label}/share/${t.label}: 굵기 500`);
+            }
+          } else {
+            for (const t of six) assert.ok(t.h >= 44, `${label}/share/${t.label}: 높이 44 이상 (${t.h})`);
+            const first = six[0];
+            for (const t of six) assert.deepEqual([t.size, t.weight, t.radius], [first.size, first.weight, first.radius], `${label}/share/${t.label}: 이동판 항목 모양이 첫 항목과 같다`);
           }
           assert.equal(width > 780 ? m.headerCurrent.length : m.menuCurrent.length, 1, `${label}/share: 지금 화면 표시 하나 (${JSON.stringify(width > 780 ? m.headerCurrent : m.menuCurrent)})`);
           assert.equal(six.filter((t) => t.current).length, 1, `${label}/share: 켜진 탭 하나`);

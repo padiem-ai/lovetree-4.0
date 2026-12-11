@@ -1184,3 +1184,29 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
     }
   } finally { await closeAll(() => browser?.close(), () => server && closeServer(server)); }
 });
+
+test('#2535 D6: 마음 500자 초과는 저장 요청 전에 막히고 길이를 안내한다(1440·390 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const browser = await chromium.launch();
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => { await browser.close(); server.close(); });
+  for (const { width, height, theme } of BOARD_1538_MATRIX) {
+    const workspace = shellWorkspace();
+    for (const m of workspace.state.trees[0].moments) m.note = '';
+    const { context, page, frame, puts } = await openShellBoard(browser, base, { width, height, theme, workspace });
+    try {
+      await frame.click('.card[data-id="m1"]');
+      await frame.waitForSelector('#detail.open');
+      const input = frame.locator('#dHeartInput');
+      assert.equal(await input.getAttribute('maxlength'), '500', `${width}/${theme}: 마음 칸 길이 제한`);
+      assert.match(await input.getAttribute('placeholder') || '', /500자까지/);
+      const before = puts.length;
+      await frame.evaluate(() => {
+        document.getElementById('dHeartInput').value = '가'.repeat(501);
+        document.getElementById('dHeartSave').click();
+      });
+      await frame.waitForFunction(() => document.querySelector('#toast')?.textContent?.includes('500자까지'), null, { timeout: 8000 });
+      assert.equal(puts.length, before, `${width}/${theme}: 초과 마음은 저장 요청을 보내지 않는다`);
+    } finally { await context.close(); }
+  }
+});

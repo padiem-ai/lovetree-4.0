@@ -1,7 +1,8 @@
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 
 const VIEW_KEY='lt41.discover.cardView';
-const VIEWS=[['tree','트리'],['shelf','서재'],['board','보드'],['map','지도']];
+const ROTATE_KEY='lt41.discover.cardRotate';
+const VIEWS=[['tree','표지'],['shelf','서재'],['board','보드'],['map','지도']];
 const make=(tag,kind,text)=>{
   const element=document.createElement(tag);
   if(kind)element.className=kind;
@@ -9,46 +10,123 @@ const make=(tag,kind,text)=>{
   return element;
 };
 
-export function createDiscoverViewPicker(onChange){
+export function createDiscoverViewPicker(onChange,onRotateChange){
   let view='tree';
+  let rotating=false;
   try{
     const saved=localStorage.getItem(VIEW_KEY);
     if(VIEWS.some(([key])=>key===saved))view=saved;
+    rotating=localStorage.getItem(ROTATE_KEY)==='1';
   }catch{}
 
   const element=make('div','community-discover-picker');
   const buttons=make('div','community-discover-view-buttons');
   buttons.setAttribute('role','group');
   buttons.setAttribute('aria-label','카드 보기');
-  const compact=make('label','community-discover-view-compact');
-  const select=make('select','community-discover-view-select');
-  select.setAttribute('aria-label','카드 보기');
-  compact.append(make('span','community-discover-view-label','카드 보기'),select);
   const choices=VIEWS.map(([key,label])=>{
     const button=make('button','community-discover-view-button',label);
     button.type='button';
     button.onclick=()=>choose(key);
     buttons.append(button);
-    const option=make('option','',label);
-    option.value=key;
-    select.append(option);
     return [key,button];
   });
+  // #2543: 자동 순환은 기본 꺼짐. 켜기 단추를 두고 켠 값을 기기에 기억한다.
+  const rotateButton=make('button','community-discover-rotate-toggle','돌려 보기');
+  rotateButton.type='button';
+  rotateButton.setAttribute('aria-pressed',String(rotating));
+  rotateButton.onclick=()=>setRotate(!rotating);
+  // 휴대폰: 접은 단추 하나 + 정렬 목록과 같은 모양의 목록(키보드 동작 포함).
+  const mobile=make('div','community-discover-view-mobile');
+  const mobileButton=make('button','community-discover-view-menu-button');
+  mobileButton.type='button';
+  mobileButton.setAttribute('aria-label','카드 보기');
+  mobileButton.setAttribute('aria-haspopup','menu');
+  mobileButton.setAttribute('aria-expanded','false');
+  const mobileMenu=make('div','community-sort-menu community-discover-view-menu');
+  mobileMenu.setAttribute('role','menu');
+  mobileMenu.setAttribute('aria-label','카드 보기');
+  mobileMenu.hidden=true;
+  const menuChoices=VIEWS.map(([key,label])=>{
+    const option=make('button','community-sort-option',label);
+    option.type='button';
+    option.setAttribute('role','menuitemradio');
+    option.onclick=()=>{choose(key);closeMenu();mobileButton.focus();};
+    mobileMenu.append(option);
+    return [key,option];
+  });
+  const rotateItem=make('button','community-sort-option community-discover-rotate-item','돌려 보기');
+  rotateItem.type='button';
+  rotateItem.setAttribute('role','menuitemcheckbox');
+  rotateItem.onclick=()=>{setRotate(!rotating);closeMenu();mobileButton.focus();};
+  mobileMenu.append(rotateItem);
+  mobile.append(mobileButton,mobileMenu);
+  function labelOf(key){return (VIEWS.find(([value])=>value===key)||[])[1]||'';}
   function paint(){
     for(const [key,button] of choices)button.setAttribute('aria-pressed',String(key===view));
-    select.value=view;
+    for(const [key,option] of menuChoices){
+      const on=key===view;
+      option.setAttribute('aria-checked',String(on));
+      option.classList.toggle('is-selected',on);
+      option.textContent=(on?'✓  ':'')+labelOf(key);
+    }
+    mobileButton.textContent='▦ '+labelOf(view)+' ▾';
+    rotateButton.setAttribute('aria-pressed',String(rotating));
+    rotateItem.setAttribute('aria-checked',String(rotating));
+    rotateItem.classList.toggle('is-selected',rotating);
+    rotateItem.textContent=(rotating?'✓  ':'')+'돌려 보기';
   }
   function choose(key){
-    if(key===view||!VIEWS.some(([value])=>value===key))return;
+    if(!VIEWS.some(([value])=>value===key))return;
+    const changed=key!==view;
     view=key;
     paint();
     try{localStorage.setItem(VIEW_KEY,view);}catch{}
-    onChange();
+    if(changed)onChange();
   }
-  select.onchange=()=>choose(select.value);
-  element.append(make('span','community-discover-view-heading','카드 보기'),buttons,compact);
+  function setRotate(on){
+    rotating=!!on;
+    paint();
+    try{
+      if(rotating)localStorage.setItem(ROTATE_KEY,'1');else localStorage.removeItem(ROTATE_KEY);
+    }catch{}
+    onRotateChange?.();
+  }
+  function menuOptions(){return [...mobileMenu.querySelectorAll('.community-sort-option')];}
+  function closeMenu(){
+    if(mobileMenu.hidden)return;
+    mobileMenu.hidden=true;
+    mobileMenu.classList.remove('is-open');
+    mobileButton.setAttribute('aria-expanded','false');
+  }
+  function openMenu(){
+    mobileMenu.hidden=false;
+    mobileMenu.classList.add('is-open');
+    mobileButton.setAttribute('aria-expanded','true');
+    const options=menuOptions();
+    (options.find(option=>option.getAttribute('aria-checked')==='true')||options[0])?.focus();
+  }
+  mobileButton.onclick=()=>{mobileMenu.hidden?openMenu():closeMenu();};
+  mobileButton.onkeydown=event=>{
+    if(event.key==='ArrowDown'||event.key==='Enter'||event.key===' '){event.preventDefault();openMenu();}
+  };
+  mobileMenu.onkeydown=event=>{
+    const options=menuOptions();
+    const index=options.indexOf(document.activeElement);
+    if(event.key==='Escape'){event.preventDefault();closeMenu();mobileButton.focus();}
+    else if(event.key==='Tab'){closeMenu();}
+    else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      const next=event.key==='ArrowDown'?(index+1)%options.length:(index-1+options.length)%options.length;
+      options[next]?.focus();
+    }else if(event.key==='Home'){event.preventDefault();options[0]?.focus();}
+    else if(event.key==='End'){event.preventDefault();options[options.length-1]?.focus();}
+  };
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{
+    if(!mobileMenu.hidden&&!mobile.contains(event.target))closeMenu();
+  });
+  element.append(buttons,rotateButton,mobile);
   paint();
-  return {element,view:()=>view};
+  return {element,view:()=>view,rotateOn:()=>rotating,menuState:()=>({menu:mobileMenu,trigger:mobileButton,open:!mobileMenu.hidden})};
 }
 
 function videoCover(videoId){
@@ -68,7 +146,9 @@ function videoCover(videoId){
 }
 
 function shelfPreview(host,trees){
-  for(const tree of Array.isArray(trees)?trees.slice(0,4):[]){
+  const list=Array.isArray(trees)?trees.filter(tree=>tree&&typeof tree.title==='string').slice(0,4):[];
+  host.dataset.shelfCount=String(list.length);
+  for(const tree of list){
     if(!tree||typeof tree.title!=='string')continue;
     const book=make('span','community-mini-book');
     book.append(videoCover(tree.videoId),make('span','community-mini-book-title',tree.title));
@@ -103,17 +183,22 @@ function mapPreview(host,preview){
   const moments=publicCount(preview.momentCount),connections=publicCount(preview.connectionCount);
   const plot=make('span','community-mini-map-plot');
   plot.setAttribute('aria-hidden','true');
-  const points=Array.isArray(preview.points)?preview.points.filter(point=>point&&unitPoint(point)).slice(0,6):[];
-  // 응답에는 연결의 양 끝이 없다. 점을 받은 순서로 잇는 작은 그림이고, 실제 연결 수는 아래에 표시한다.
-  for(let i=1;i<points.length&&i<=connections;i++){
+  const rawPoints=Array.isArray(preview.points)?preview.points:[];
+  const points=rawPoints.map((point,index)=>({point,index})).filter(({point})=>point&&unitPoint(point)).slice(0,6);
+  const pointByIndex=new Map(points.map(({point,index})=>[index,point]));
+  // #2543: 선은 서버가 준 실제 양 끝(edges)을 그대로 잇는다. 표지로 되돌리지 않는다.
+  const edges=Array.isArray(preview.edges)?preview.edges:[];
+  for(const def of edges){
+    const first=pointByIndex.get(def?.from),last=pointByIndex.get(def?.to);
+    if(!first||!last)continue;
     const edge=make('span','community-mini-map-edge');
-    const first=points[i-1],last=points[i],dx=last.x-first.x,dy=(last.y-first.y)/3;
+    const dx=last.x-first.x,dy=(last.y-first.y)/3;
     atPoint(edge,first);
     edge.style.setProperty('--lt-preview-length',Math.hypot(dx,dy)*100+'%');
     edge.style.setProperty('--lt-preview-angle',Math.atan2(dy,dx)+'rad');
     plot.append(edge);
   }
-  for(const point of points){
+  for(const {point} of points){
     const dot=make('span','community-mini-map-dot');
     atPoint(dot,point);
     plot.append(dot);
@@ -131,9 +216,8 @@ export function renderDiscoverPreview(view,preview){
   return host;
 }
 
-// #2318 둘러보기 카드 미리보기 순환(트리→보드→지도, 각 4초).
-// 보충(12-10 운영): PC에서 올리면 바로 다음 단계로 넘어가고 올려 둔 채로도 돌며, 휴대폰에서 누르면 넘어가되 바로 열지 않고 시간 안에 다시 누르면 연다.
-// opacity 300ms 전환, 화면에 보일 때만 돌고, 포커스·마우스 누름 중에는 멈추며,
+// #2318 둘러보기 카드 미리보기 순환(트리→보드→지도, 각 4초). #2543: 기본 꺼짐, 켜기 단추로만 돈다.
+// 호버·탭 전진은 없다(#2543). opacity 300ms 전환, 화면에 보일 때만 돌고, 포커스·마우스 누름 중에는 멈추며,
 // reduced-motion이면 돌지 않고, 카드는 한 번 그린 뒤 자리 크기가 바뀌지 않는다(단계는 겹쳐 쌓고 opacity만 바꾼다).
 // 단계가 2개 미만이면 순환하지 않는다. 지도 단계는 점이 2개 미만이면 건너뛰고, 보드 단계는 카드 1개 미만이면 건너뛴다.
 const CYCLE_MS=4000;
@@ -195,17 +279,8 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
   };
   const hold=()=>{held=true;clear();};
   const release=()=>{held=false;schedule();};
-  const advance=()=>{
-    index=(index+1)%stages.length;
-    paint();
-    nextAt=Date.now()+CYCLE_MS;
-    schedule();
-  };
-  let tapAdvancedAt=0;
-  let suppressClick=false;
-  // PC: 올리면 바로 다음 단계로 넘어간다(올려 둔 채로는 자동 순환이 그대로 돈다). 누른 뒤 닿는 호환 마우스 입장도 한 번만 센다.
-  const onEnter=()=>{if(Date.now()-tapAdvancedAt<500)return;advance();};
-  const onLeave=()=>{};
+  // #2543: 호버로 넘기기와 휴대폰 탭으로 넘기기는 없다. 순환은 4초 자동 전환뿐이고,
+  // 포커스·마우스 누름 중에는 멈춘다. 카드 누름은 그대로 상세로 열린다.
   const onFocus=()=>hold();
   const onBlur=()=>release();
   const onPointerDown=event=>{
@@ -213,36 +288,19 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
     hold();
   };
   const onPointerUp=event=>{
-    if(event.pointerType==='touch'||event.pointerType==='pen'){
-      if(!event.target?.closest?.('.community-discover-cycle'))return;
-      // 휴대폰: 누르면 다음 단계로 넘어간다. 바로 이어진 같은 누름의 열기는 막고, 시간 안에 다시 누르면 연다.
-      if(Date.now()-tapAdvancedAt<CYCLE_MS)return;
-      tapAdvancedAt=Date.now();
-      suppressClick=true;
-      advance();
-      return;
-    }
+    if(event.pointerType==='touch'||event.pointerType==='pen')return;
     release();
   };
   const onPointerCancel=event=>{
-    if(event.pointerType==='touch'||event.pointerType==='pen'){suppressClick=false;return;}
+    if(event.pointerType==='touch'||event.pointerType==='pen')return;
     release();
   };
-  const onClickCapture=event=>{
-    if(!suppressClick)return;
-    suppressClick=false;
-    event.preventDefault();
-    event.stopPropagation();
-  };
   paint();
-  article.addEventListener('mouseenter',onEnter);
-  article.addEventListener('mouseleave',onLeave);
   article.addEventListener('focusin',onFocus);
   article.addEventListener('focusout',onBlur);
   article.addEventListener('pointerdown',onPointerDown);
   article.addEventListener('pointerup',onPointerUp);
   article.addEventListener('pointercancel',onPointerCancel);
-  slot.addEventListener('click',onClickCapture,true);
   observer=new IntersectionObserver(entries=>{
     visible=entries.some(entry=>entry.isIntersecting);
     if(visible)schedule();else clear();
@@ -251,14 +309,11 @@ export function startDiscoverPreviewCycle(article,treeCover,previews){
   const handle={slot,stages,stop(){
     clear();
     observer?.disconnect();
-    article.removeEventListener('mouseenter',onEnter);
-    article.removeEventListener('mouseleave',onLeave);
     article.removeEventListener('focusin',onFocus);
     article.removeEventListener('focusout',onBlur);
     article.removeEventListener('pointerdown',onPointerDown);
     article.removeEventListener('pointerup',onPointerUp);
     article.removeEventListener('pointercancel',onPointerCancel);
-    slot.removeEventListener('click',onClickCapture,true);
     cycleTimers.delete(article);
   }};
   cycleTimers.set(article,handle);
