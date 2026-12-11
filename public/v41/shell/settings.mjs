@@ -78,7 +78,7 @@ async function openAccountSettings({section=''}={}){
  if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true&&answer.pendingDeletion!==true){$('account-confirm-hint').textContent=t('settings.alreadyWithdrawn');return;}
  if(answer.email)paintSettingsProfile(answer.email);
  const byEmail=answer.confirmKind==='email';
- accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
+ accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:accountDeletePhrase()};
  $('account-confirm-label').textContent=byEmail?t('settings.confirmKindEmail'):t('settings.confirmKindPhrase');
  // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
  // #1977 두 번째 항목: 연결까지 끊은 뒤 공통 계정 마지막 정리만 실패한 창이다. 그 정리만 다시 한다.
@@ -455,11 +455,14 @@ function focusSettingsSection(section=''){
  queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 const ACCOUNT_DELETE_PHRASE='탈퇴합니다';
+const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':ACCOUNT_DELETE_PHRASE;
 let accountExpected=null;
 function accountConfirmMatches(){
  const typed=$('account-confirm').value.trim();
  if(!accountExpected||!typed)return false;
- return accountExpected.kind==='email'?typed.toLowerCase()===accountExpected.value:typed===accountExpected.value;
+ if(accountExpected.kind==='email')return typed.toLowerCase()===accountExpected.value;
+ const phrase=accountDeletePhrase();
+ return getLang()==='en'?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
 }
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.
