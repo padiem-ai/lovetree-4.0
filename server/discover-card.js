@@ -178,6 +178,18 @@ function mapPreview(moments) {
       });
     });
     points = chosen.map(index => byIndex.get(index) || {x: 0.5, y: 0.5});
+    // #2543 후속: 한 줄로 이어진 트리는 세로로 뭉치지 않게 가로로 펼치고, 어떤 모양이든 칸 대부분을 쓰게 맞춘다.
+    if (layers.every(layer => layer.length <= 1) && points.length >= 2) {
+      points = points.map((_, order) => ({x: Math.round((0.06 + 0.88 * (order / (points.length - 1))) * 100) / 100, y: 0.5}));
+    } else if (points.length >= 2) {
+      const stretch = (values, lo, hi) => {
+        const min = Math.min(...values), max = Math.max(...values), span = max - min;
+        return span ? values.map(value => Math.round((lo + (hi - lo) * (value - min) / span) * 100) / 100) : values;
+      };
+      const xs = stretch(points.map(point => point.x), 0.08, 0.92);
+      const ys = stretch(points.map(point => point.y), 0.12, 0.88);
+      points = points.map((_, order) => ({x: xs[order], y: ys[order]}));
+    }
   }
   const pointIndex = new Map(chosen.map((index, order) => [index, order]));
   const edges = [...connections]

@@ -232,7 +232,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* 둘러보기: 탭·검색·정렬을 고정 높이의 한 줄로. 색은 기존 토큰만 사용한다. */
 /* #1766: 한 줄의 높이를 48px로 맞춘다(작은 쪽을 올려 맞추고, 누름 영역은 44px 이상 유지). */
-#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px;background:var(--lt-stage)}
+#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px;background:var(--lt-stage);box-shadow:0 1px 0 var(--lt-role-line)}
+/* #2543 후속: 붙었을 때 패널 안쪽 여백(위 26px·휴대폰 20px) 틈으로 카드가 비치지 않게 바탕을 같은 색으로 덮는다. 제목·안내문은 이 띠 위로 그린다. */
+#community-panel .community-top-row::before{content:"";position:absolute;left:0;right:0;top:-26px;height:26px;background:var(--lt-stage)}
+#community-panel #community-tree-panel .panel-heading,#community-panel #community-tree-panel .panel-note{position:relative;z-index:30}
+@media(max-width:780px){#community-panel .community-top-row::before{top:-20px;height:20px}}
 #community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:48px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
 #community-panel .community-top-row .community-tabs button{height:48px;min-height:48px}
 #community-panel .community-top-row #community-search-form{position:relative;display:flex;flex:0 0 108px;align-items:center;gap:0;min-width:0;max-width:100%;height:48px;margin:0 0 0 auto;padding:0}
@@ -693,8 +697,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
- /* #2440: 지역 칩은 좁은 화면에서도 글자를 그대로 보여 준다(0px 알약으로 바꾸지 않는다). */
- #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center}
+ /* #2543: 지역 단추 이름은 '지역 ▾'로 맞추고 휴대폰에서는 짧게 보인다(구현·선택 표시 aria-label은 그대로). */
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center;font-size:0}
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger::before{content:'지역 ▾';font-size:13px}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
  #community-panel .community-top-row.is-crowded::-webkit-scrollbar{display:none}
  #community-panel .community-top-row.is-crowded .community-tree-scope,#community-panel .community-top-row.is-crowded .community-region-scope{order:1;margin-inline-start:0}
