@@ -128,7 +128,7 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 }
 /* #2532·#2530: 번역 언어는 글 옆 목록과 같은 세로 목록 부품을 쓴다 — 여는 단추만 입력칸 모양으로 둔다. */
 .lt-translate-lang-picker{position:relative}
-#settings-translation-lang-picker{box-sizing:border-box;width:100%;min-height:44px;padding:0 36px 0 12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:14px;text-align:start;cursor:pointer;pointer-events:auto}
+#settings-translation-lang-picker{position:relative;box-sizing:border-box;width:100%;min-height:44px;padding:0 36px 0 12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:14px;text-align:start;cursor:pointer;pointer-events:auto}
 #settings-translation-lang-picker:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-lang-select-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--lt-muted);font-size:12px;line-height:1}
 /* 아래쪽에서 열려도 화면 밖으로 나가지 않게 목록 안에서 굴린다. */

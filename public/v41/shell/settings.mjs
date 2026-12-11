@@ -606,6 +606,7 @@ function paintTranslationLang(){
    onCustom:()=>{
     const row=$('settings-translation-lang-custom-row');if(row)row.hidden=false;
     const input=$('settings-translation-lang-custom');try{input?.focus();}catch{}
+    if(translationLangPicker)translationLangPicker.menu.scrollTop=0;
    },
   });
   const input=$('settings-translation-lang-custom'),apply=$('settings-translation-lang-apply');
