@@ -360,6 +360,7 @@ export default {
   'translation.disclosure': '이 글을 AI에 보내 번역해요. 원문은 바뀌지 않아요.',
 'translation.pickLanguage': '번역 언어 고르기',
 'translation.customLanguage': '다른 언어 쓰기',
+  'translation.customOther': '다른 언어 직접 쓰기…',
 'translation.customPlaceholder': '예: 스페인어',
 'translation.apply': '확인',
 'translation.unknownLanguage': '언어 이름을 적어 주세요',

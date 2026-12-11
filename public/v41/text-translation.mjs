@@ -272,15 +272,18 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     item.addEventListener('click', () => chooseLang(preset.code));
     return item;
   });
+  // #2532: 자주 쓰는 언어 다음 맨 아래 '다른 언어 직접 쓰기…' — 고르면 입력 칸과 확인 단추가 나타난다.
+  const customTrigger = make('button', 'lt-translate-menu-item lt-translate-custom-trigger');
+  customTrigger.type = 'button';
   const customRow = make('div', 'lt-translate-custom-row');
-  const customLabel = make('span', 'lt-translate-custom-label');
   const customInput = make('input', 'lt-translate-custom');
   customInput.type = 'text';
   customInput.maxLength = 60;
-  const customApply = make('button', 'lt-translate-picker');
+  const customApply = make('button', 'lt-translate-custom-apply');
   customApply.type = 'button';
-  customRow.append(customLabel, customInput, customApply);
-  menu.append(...presetButtons, customRow);
+  customRow.hidden = true;
+  customRow.append(customInput, customApply);
+  menu.append(...presetButtons, customTrigger, customRow);
   box.hidden = true; badge.hidden = true; note.hidden = true;
   box.append(toggle, picker, note, menu);
   textNode.before(badge);
@@ -310,7 +313,8 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     if (targetCode) toggle.setAttribute('lang', targetCode); else toggle.removeAttribute?.('lang');
     picker.textContent = '▾';
     picker.setAttribute('aria-label', t('translation.pickLanguage'));
-    customLabel.textContent = t('translation.customLanguage');
+    customTrigger.textContent = t('translation.customOther');
+    customInput.setAttribute('aria-label', t('translation.customLanguage'));
     customInput.placeholder = t('translation.customPlaceholder');
     customApply.textContent = t('translation.apply');
     for (const [index, item] of presetButtons.entries()) {
@@ -356,7 +360,9 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
   }
   function openMenu() {
     const pref = readTranslationLangPref();
-    customInput.value = pref && !TRANSLATION_LANG_PRESETS.some((p) => p.code === pref) ? pref : '';
+    const customNow = Boolean(pref) && !TRANSLATION_LANG_PRESETS.some((p) => p.code === pref);
+    customInput.value = customNow ? pref : '';
+    customRow.hidden = !customNow;
     menu.hidden = false;
     picker.setAttribute('aria-expanded', 'true');
     paint();
@@ -377,6 +383,10 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
   picker.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
+  customTrigger.addEventListener('click', () => {
+    customRow.hidden = false;
+    try { customInput.focus?.(); } catch { /* 초점이 없어도 입력은 된다 */ }
+  });
   customApply.addEventListener('click', () => chooseLang(customInput.value));
   customInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); chooseLang(customInput.value); }

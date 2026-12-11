@@ -356,6 +356,7 @@ export default {
   'translation.disclosure': 'This text is sent to AI to be translated. The original is unchanged.',
 'translation.pickLanguage': 'Choose translation language',
 'translation.customLanguage': 'Write another language',
+  'translation.customOther': 'Type another language…',
 'translation.customPlaceholder': 'e.g. Spanish',
 'translation.apply': 'Apply',
 'translation.unknownLanguage': 'Please write a language name.',

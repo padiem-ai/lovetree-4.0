@@ -703,7 +703,7 @@ function fakeStorage(){
  return {getItem:k=>map.get(k)??null,setItem:(k,v)=>{map.set(k,String(v));},removeItem:k=>{map.delete(k);}};
 }
 
-test('#2530 언어 고르기 칩: 목록에서 고르면 저장되고 그 언어로 번역한다',async()=>{
+test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언어로 번역한다',async()=>{
  setLang('ko');
  const storage=fakeStorage();
  globalThis.localStorage=storage;
@@ -741,7 +741,12 @@ test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 �
   await picker.click();
   const row=menu.children.find(n=>n.className==='lt-translate-custom-row');
   const input=row.children.find(n=>n.className==='lt-translate-custom');
-  const apply=row.children.find(n=>n.className==='lt-translate-picker');
+  const apply=row.children.find(n=>n.className==='lt-translate-custom-apply');
+  assert.equal(row.hidden,true,'직접 쓰기 칸은 처음에 접혀 있다');
+  const trigger=menu.children.find(n=>n.className.includes('lt-translate-custom-trigger'));
+  assert.equal(trigger.textContent,'다른 언어 직접 쓰기…','맨 아래에 직접 쓰기가 있다');
+  await trigger.click();
+  assert.equal(row.hidden,false,'직접 쓰기를 고르면 입력 칸이 나타난다');
   input.value='해적 말투';
   await apply.click();
   await tick();
@@ -751,6 +756,11 @@ test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 �
   assert.equal(api.calls.translate.at(-1).lang,'해적 말투','쓴 이름을 그대로 보낸다');
   assert.equal(note.textContent,'언어 이름을 적어 주세요','400이면 이름을 적어 달라고 안내한다');
   assert.equal(body.textContent,'Hello there my friend','원문은 그대로 남는다');
+  // #2532: 다시 열면 저장된 직접 쓴 이름이 입력 칸에 그대로 보인다.
+  await picker.click();await tick();
+  assert.equal(menu.hidden,false,'다시 열면 목록이 보인다');
+  assert.equal(row.hidden,false,'저장된 직접 쓴 이름이면 입력 칸이 열린다');
+  assert.equal(input.value,'해적 말투','저장된 이름이 입력 칸에 보인다');
  }finally{delete globalThis.localStorage;}
 });
 
@@ -897,7 +907,11 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
     };
    });
    assert.ok(info.gap<=8&&info.gap>=-2,`넓이 ${vp.width}: 화살표 간격 ${info.gap}px가 8px 이하이다`);
-   assert.equal(new Set(info.items.map(i=>i.size)).size,1,`넓이 ${vp.width}: 목록 이름 글자 크기가 모두 같다 ${JSON.stringify(info.items.map(i=>i.size))}`);
+   // #2532: 태국어만 글자 크기를 키워 다른 언어와 같아 보이게 한다 — 나머지는 모두 같은 크기.
+   const presetSizes=info.items.filter(i=>i.lang&&i.lang!=='th').map(i=>i.size);
+   assert.equal(new Set(presetSizes).size,1,`넓이 ${vp.width}: 태국어를 뺀 목록 이름 글자 크기가 모두 같다 ${JSON.stringify(presetSizes)}`);
+   const thItem=info.items.find(i=>i.lang==='th');
+   assert.ok(parseFloat(thItem.size)>=parseFloat(presetSizes[0]),`넓이 ${vp.width}: 태국어 이름이 작아 보이지 않는다 (${thItem.size} vs ${presetSizes[0]})`);
    const jaItem=info.items.find(i=>i.lang==='ja');
    assert.ok(/Hiragino|Yu Gothic|Noto Sans JP/.test(jaItem.family),`넓이 ${vp.width}: 일본어 이름이 언어별 글꼴을 쓴다 (${jaItem.family})`);
    await ctx.close();

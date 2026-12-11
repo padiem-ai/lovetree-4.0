@@ -971,12 +971,16 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #2530: 목록 이름·칩 글자가 언어별 글꼴을 실제로 쓰게 한다. 위 규칙들의 font:inherit보다 무게가 높아 순서에 밀리지 않는다(번들 순서와 무관). */
 .lt-translate-menu-item:lang(ja),.lt-translate-toggle:lang(ja){font-family:var(--lt-font-ja)}
 .lt-translate-menu-item:lang(zh),.lt-translate-toggle:lang(zh){font-family:var(--lt-font-zh)}
-.lt-translate-menu-item:lang(th),.lt-translate-toggle:lang(th){font-family:var(--lt-font-th)}
+/* #2532: 태국 글꼴은 같은 크기에서도 글자가 작아 보여 크기와 줄 높이를 다른 언어에 맞춘다. */
+.lt-translate-menu-item:lang(th){font-family:var(--lt-font-th);font-size:15px;line-height:1.5}
+.lt-translate-toggle:lang(th){font-family:var(--lt-font-th);font-size:14px;line-height:1.5}
 [data-translation-lang-choice]:lang(ja){font-family:var(--lt-font-ja)}
 [data-translation-lang-choice]:lang(zh){font-family:var(--lt-font-zh)}
 [data-translation-lang-choice]:lang(th){font-family:var(--lt-font-th)}
 .lt-translate-custom-row{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
-.lt-translate-custom-label{font-size:12px;font-weight:600}
+.lt-translate-custom-row[hidden]{display:none}
+.lt-translate-custom-apply{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 16px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;pointer-events:auto}
+.lt-translate-custom-apply:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .lt-translate-custom{flex:1 1 140px;min-width:0;min-height:44px;padding:0 10px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);background:transparent;color:inherit;font:inherit;font-size:14px;pointer-events:auto}
 .lt-translate-custom::placeholder{color:inherit;opacity:.65}
 
