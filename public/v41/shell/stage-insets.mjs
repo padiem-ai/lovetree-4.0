@@ -11,6 +11,7 @@ export function mountStageInsets(stage) {
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
+  let phoneReserve = 0, reservePasses = 0, reserveWindowStart = 0;
 
   function sync() {
     const caption = doc.getElementById('lt-visitor-caption');
@@ -48,16 +49,42 @@ export function mountStageInsets(stage) {
     const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
     if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);
     const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
+    // 휴대폰 방문 책: 우하단 '담기' 단추가 쪽 넘김 줄(이어 보기 포함)과 닿지 않게, 줄 아랫변을
+    // 단추 윗변보다 12px 위로 올리는 데 필요한 여백을 잰다. 여백 값은 프레임에도 넘긴다.
+    // 측정-반영을 몇 번 되풀이해 맞춘다.
+    let phoneReservePx=0;
+    if(bookFab){
+      const fab=doc.querySelector('.visit-tree-save-fab');
+      const pill=visibleFrame?.contentDocument?.querySelector('.nav-pill');
+      if(fab&&pill&&fab.getClientRects().length){
+        const pillRect=pill.getBoundingClientRect();
+        if(pillRect.height>0){
+          const frameRect=visibleFrame.getBoundingClientRect();
+          const frameStyle=win.getComputedStyle(visibleFrame);
+          const pillBottom=frameRect.top+visibleFrame.clientTop+parseFloat(frameStyle.paddingTop)+pillRect.bottom;
+          const delta=pillBottom-(fab.getBoundingClientRect().top-12);
+          if(Math.abs(delta)>1){
+            phoneReserve=Math.max(0,Math.min(220,phoneReserve+delta));
+            const now=Date.now();
+            if(now-reserveWindowStart>600){reserveWindowStart=now;reservePasses=0;}
+            if(reservePasses<5){reservePasses++;win.requestAnimationFrame(sync);}
+          }
+        }
+      }
+      phoneReservePx=phoneReserve;
+    }else phoneReserve=0;
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve,phoneReservePx)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
     const endSpace = win.getComputedStyle(doc.body).getPropertyValue(fabEndSpace).trim();
+    const reserveValue = (bookFab ? phoneReservePx : 0) + 'px';
     for (const frame of stage.querySelectorAll(':scope > iframe')) {
       const style = frame.contentDocument?.documentElement?.style;
       if (style && style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
+      if (style && style.getPropertyValue('--lt-book-fab-reserve') !== reserveValue) style.setProperty('--lt-book-fab-reserve', reserveValue);
     }
   }
 

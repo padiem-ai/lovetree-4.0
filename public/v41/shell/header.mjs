@@ -200,7 +200,10 @@ function renderHeaderLayout({publicReading,tree}) {
       // 이 단추는 줄 안 글자색(#lt-visitor-caption>button)을 그대로 쓴다. id 는 창을 닫을 때 초점을 돌려줄 기준이다.
       social.className='lt-visitor-social';
       social.id='lt-visitor-social';
-      social.textContent='💬 댓글'+(commentCount>0?' '+commentCount:'');
+      const socialWord=document.createElement('span');
+      socialWord.className='lt-visitor-social-word';
+      socialWord.textContent='댓글';
+      social.append(document.createTextNode('💬 '),socialWord,document.createTextNode(commentCount>0?' '+commentCount:''));
       social.setAttribute('aria-label','댓글 '+(Number.isFinite(commentCount)?commentCount:0)+'개 열기');
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));

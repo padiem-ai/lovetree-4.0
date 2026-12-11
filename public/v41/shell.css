@@ -1518,6 +1518,22 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 .visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}
 .visitor-follow-notice:empty{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
+/* 휴대폰(600px 이하) 방문 머리줄: 한 줄을 더 얇게 — 둘째 줄 글(구경 중·개수)을 접고
+   '순간으로 보기'는 짧은 글 '순간'으로, 댓글은 아이콘만 남긴다(읽기 이름은 그대로). */
+@media(max-width:600px){
+#lt-visitor-caption.lt-visit-plate:not([hidden]){min-height:44px;padding-top:2px;padding-bottom:2px;column-gap:6px}
+html body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){min-height:44px}
+#lt-visitor-caption.lt-visit-plate:not([hidden]) .lt-plate-cover{height:34px}
+#lt-visitor-caption.lt-visit-plate .lt-plate-details>small{display:none}
+#lt-visitor-caption .lt-visitor-moments{width:44px;min-width:44px;min-height:36px;padding:0;font-size:0;position:relative}
+#lt-visitor-caption .lt-visitor-moments::before{content:'순간';font-size:13px;line-height:1}
+#lt-visitor-caption .lt-visitor-moments::after{content:'';position:absolute;inset:-4px 0}
+#lt-visitor-caption .lt-visitor-social .lt-visitor-social-word{display:none}
+#lt-visitor-caption .lt-visitor-chips>button{min-width:44px;min-height:36px;padding:0 2px;position:relative}
+#lt-visitor-caption .lt-visitor-chips>button::after{content:'';position:absolute;inset:-4px 0}
+#lt-visitor-caption.lt-visit-plate:not([hidden])>.lt-visit-exit{min-height:36px;position:relative}
+#lt-visitor-caption.lt-visit-plate:not([hidden])>.lt-visit-exit::after{content:'';position:absolute;inset:-4px 0}
+}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1448: 트리 고르기 목록의 표지 칸은 그림이 없거나 늦게 와도 첫 글자 표지가 아래에 보인다. */
 .lt-toolbar-picker .tree-cover{position:relative;background:var(--lt-cover-1)}

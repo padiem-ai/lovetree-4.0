@@ -60,3 +60,9 @@ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-chips{disp
  .lt-plate-name{-webkit-line-clamp:2;line-clamp:2}
  .lt-plate-details small{white-space:nowrap}
 }
+
+/* 휴대폰(600px 이하) 방문 머리줄: 최소 높이를 낮춘다(단추 누름 면적은 shell.css의 ::after 확장이 유지). */
+@media(max-width:600px){
+ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]){min-height:44px}
+ body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-visitor-chips{min-height:36px}
+}

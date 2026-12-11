@@ -522,6 +522,6 @@ html[data-v41-screen=book] .media-links .media-source-link{order:3;margin-left:a
 html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.moment-title{flex:0 0 auto}
 html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.book-card-moment{flex:0 0 auto}
 html[data-book-shape=phone][data-v41-screen=book] .mobile-content .moment-story{flex:0 0 auto;justify-content:flex-start}
-html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.moment:first-child{margin-top:auto}
+html[data-book-shape=phone][data-v41-screen=book] .mobile-content>.moment{margin-top:auto}
 html[data-book-shape=phone][data-v41-screen=book] .mobile-content>:last-child{margin-bottom:auto}
 }
