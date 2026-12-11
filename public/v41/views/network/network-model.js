@@ -276,7 +276,7 @@ window.LT56Model = (() => {
     // #951 ②: 순간이 적으면(≤8) 묶음 칸으로 쪼개 화면 끝까지 벌리지 않고, 상자 가운데 작은 무리로 모은다.
     // 첫 순간은 가운데, 나머지는 반지름 r의 고리에 앉아 가장 먼 두 점도 2r ≤ 상한(기본 240px) 안에 든다.
     // #1095: 꼬리표 묶음 보기는 forceGrid로 부채꼴 판정을 건너뛰고 칸 거품으로 그린다.
-    // #2546: 좁은 화면에서는 작은 무리 상한(240px) 대신 상자 전체를 쓴다(넓은 화면은 #951 ② 그대로).
+    // #2546: 좁은 화면에서는 작은 무리 상한(240px) 대신 상자 전체를 쓴다. 넓은 화면(PC)에서는 덩어리 상자가 영역의 약 78%가 되게 키운다.
     if (!opts.forceGrid && n > 0 && n <= (opts.compactMax ?? 8)) return compactLayout(moments, box, narrow ? { ...opts, compactSpan: Math.max(opts.compactSpan ?? 0, 100000) } : opts, tree, { maxR, firstR, gap, hubR, inset });
     // #869: 묶음 점(타원 가운데)부터 영역 안쪽 여백(가로·세로 10% 이상) 안에 앉힌다 — 묶음 칸이 상자 전체(작은 트리)이거나
     // 가장자리 칸이면 타원이 상자 끝까지 늘어나 노드가 모서리에 붙고 시작 순간에서 뻗는 선이 화면 끝·하단 링크 줄까지 갔다.
@@ -444,8 +444,10 @@ window.LT56Model = (() => {
   function compactLayout(moments, box, opts, tree, sizes) {
     const { maxR, firstR, gap, hubR, inset } = sizes, n = moments.length;
     const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-    // #2546(개정): 좁은 화면에서는 세로 여유도 inset+점 반지름까지만 남겨 무리를 키운다(넓은 화면은 종전대로).
+    // #2546(개정): 좁은 화면에서는 세로 여유도 inset+점 반지름까지만 남겨 무리를 키운다.
     const narrow = opts.viewportWidth > 0 && opts.viewportWidth <= 640;
+    // #2546 PC: 넓은 화면에서도 작은 무리가 가운데에 작게 모이지 않게, 덩어리 상자 폭·높이가 영역의 약 78%가 되도록 타원으로 키운다.
+    const wide = !narrow && box.w > 640;
     const span = Math.max(80, Math.min(opts.compactSpan ?? 240, box.w - 2 * (inset + maxR), box.h - 2 * (inset + (narrow ? maxR : Math.max(firstR, maxR)))));
     let r = span / 2;
     const rootId = tree.order[0];
@@ -454,7 +456,7 @@ window.LT56Model = (() => {
     const visit = id => { for (const c of tree.childrenOf[id] || []) if (!seen.has(c)) { seen.add(c); rest.push(c); visit(c); } };
     if (rootId) visit(rootId);
     for (const id of tree.order) if (!seen.has(id)) { seen.add(id); rest.push(id); }
-    const place = rr => {
+    const place = (rr, ry = rr) => {
       const pts = {};
       pts[rootId] = { x: mid.x, y: mid.y };
       if (rest.length) {
@@ -462,15 +464,17 @@ window.LT56Model = (() => {
         const start = rest.length < slots ? -((rest.length - 1) * step) / 2 : 0;
         rest.forEach((id, j) => {
           const th = start + step * j;
-          pts[id] = { x: mid.x + Math.cos(th) * rr, y: mid.y + Math.sin(th) * rr };
+          pts[id] = { x: mid.x + Math.cos(th) * rr, y: mid.y + Math.sin(th) * ry };
         });
         const all = Object.values(pts);
-        const dx = mid.x - all.reduce((a, p) => a + p.x, 0) / all.length, dy = mid.y - all.reduce((a, p) => a + p.y, 0) / all.length;
-        for (const p of all) { p.x += dx; p.y += dy; }
-        if (narrow) {
-          // #2546(개정): 좁은 화면에서는 무게중심이 아니라 덩어리 상자 가운데를 상자 가운데에 맞춘다(넓은 화면은 종전 무게중심 그대로).
+        if (narrow || wide) {
+          // #2546(개정): 좁은 화면에서는 무게중심이 아니라 덩어리 상자 가운데를 상자 가운데에 맞춘다.
+          // #2546 PC: 넓은 화면도 덩어리 상자 가운데를 상자 가운데에 맞춘다(무게중심으로 옮기면 한쪽 끝이 상자 밖으로 나간다).
           const bcx = (Math.min(...all.map(p => p.x)) + Math.max(...all.map(p => p.x))) / 2, bcy = (Math.min(...all.map(p => p.y)) + Math.max(...all.map(p => p.y))) / 2;
           for (const p of all) { p.x += mid.x - bcx; p.y += mid.y - bcy; }
+        } else {
+          const dx = mid.x - all.reduce((a, p) => a + p.x, 0) / all.length, dy = mid.y - all.reduce((a, p) => a + p.y, 0) / all.length;
+          for (const p of all) { p.x += dx; p.y += dy; }
         }
       }
       return pts;
@@ -490,6 +494,19 @@ window.LT56Model = (() => {
       for (let guard = 0; guard < 40 && fitsR(r * 1.04); guard++) r *= 1.04;
       points = place(r);
     }
+    let rx = r, ry = r;
+    if (wide && rest.length) {
+      // #2546 PC: 원으로 키우면 넓은 상자에서 높이만 차고 폭은 작게 남는다 — 단위 고리 상자의 폭·높이 비율만큼 가로·세로를 따로 맞춰 덩어리 상자 자체가 영역의 약 78%를 쓰게 한다.
+      const slots = Math.max(7, rest.length), step = (2 * Math.PI) / slots;
+      const start = rest.length < slots ? -((rest.length - 1) * step) / 2 : 0;
+      const us = [{ x: 0, y: 0 }, ...rest.map((_, j) => { const th = start + step * j; return { x: Math.cos(th), y: Math.sin(th) }; })];
+      const fw = Math.max(...us.map(p => p.x)) - Math.min(...us.map(p => p.x)), fh = Math.max(...us.map(p => p.y)) - Math.min(...us.map(p => p.y));
+      const pad = inset + maxR;
+      const targetW = Math.min(box.w * 0.78, box.w - 2 * pad), targetH = Math.min(box.h * 0.78, box.h - 2 * pad);
+      if (fw > 1e-9 && targetW > 0) rx = targetW / fw;
+      if (fh > 1e-9 && targetH > 0) ry = targetH / fh; else ry = rx;
+      points = place(rx, ry);
+    }
     const center = { ...points[rootId] };
     // 점 반지름: 이웃·첫 순간과 gap 이상 떨어지는 가장 큰 값(2.5~maxR) — 다른 배치와 같은 규칙.
     const ids = tree.order.slice();
@@ -507,7 +524,7 @@ window.LT56Model = (() => {
       return true;
     };
     while (dotR > 2.5 && !fits(dotR)) dotR -= 0.25;
-    return { points, hubs: [], groupSize: n, cols: 1, rows: 1, cell: { w: box.w, h: box.h }, rx: r, ry: r, dotR, hubR, box, center, compact: true, fanHub: tree.fanHub, order: tree.order.slice() };
+    return { points, hubs: [], groupSize: n, cols: 1, rows: 1, cell: { w: box.w, h: box.h }, rx, ry, dotR, hubR, box, center, compact: true, fanHub: tree.fanHub, order: tree.order.slice() };
   }
 
   // #583 부채꼴 배치: 가장 많이 이어진 순간(첫 순간)을 상자 가운데에 두고, 나머지 순간을 상자에 맞춘
@@ -979,10 +996,18 @@ window.LT56Model = (() => {
       const x = Math.max(rect.l, Math.min(c.x, rect.r)), y = Math.max(rect.t, Math.min(c.y, rect.b));
       return Math.hypot(c.x - x, c.y - y) - c.r;
     };
+    // 점·이름표 겹침만 셈(선 교차 제외) — 뿌리 이름표가 겹침 없이 붙었는지 고를 때 쓴다.
+    const dotHitOf = (rect, c) => {
+      let s = 0;
+      for (const r of rects) if (overlaps(rect, r)) s++;
+      for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s++; }
+      return s;
+    };
     const scoreOf = (rect, c) => {
       let s = 0;
       // #2546(개정): 점수 제한 없이 강제하는 이름표(avoidLimit 큰 경우)는 점·다른 이름표 겹침을 가장 무겁게 피하고 선 교차만 받아들인다.
-      const dotW = (opts.avoidLimit ?? 10) >= 1000 ? 1000 : 10;
+      // 뿌리 이름표(adjacent)는 PC에서도 점·이름표 겹침을 가장 무겁게 피해 선 교차(바탕 알약이 가린다)만 받아들인다.
+      const dotW = (opts.avoidLimit ?? 10) >= 1000 || c.adjacent ? 1000 : 10;
       for (const r of rects) if (overlaps(rect, r)) s += dotW;
       for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += dotW; }
       // #2290 후속: 상자를 3px 넓혀 선과 닿는지 본다(crosses가 선 두께만큼 더 넓힌다 — 스치는 선까지 걸린 것으로 셈).
@@ -1076,7 +1101,8 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only || c.adjacent)) {
+      // 뿌리 이름표(adjacent): 휴대폰(avoidLimit 큰 경우)은 늘 붙이고, PC는 점·다른 이름표와 겹치지 않을 때만 붙인다(선 교차는 바탕 알약이 가린다).
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only || (c.adjacent && ((opts.avoidLimit ?? 10) >= 1000 || !dotHitOf(full.best, c))))) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;
