@@ -212,3 +212,28 @@ test('셸 navigation-runtime 업로드 차단 안내는 en에서 영어로 나�
     core.setLang('ko');
   }
 });
+
+test('#2535 A3: 주소 언어가 세션에만 남아 저장 언어보다 먼저 읽히고 저장 언어는 그대로다', () => {
+  const makeStore = (init) => {
+    const map = new Map(Object.entries(init));
+    return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  };
+  const local = makeStore({ 'lt41.lang': 'ko' });
+  const session = makeStore({});
+  const prevLocal = globalThis.localStorage;
+  const prevSession = globalThis.sessionStorage;
+  globalThis.localStorage = local;
+  globalThis.sessionStorage = session;
+  try {
+    session.setItem(core.QUERY_KEY, 'en');
+    assert.equal(core.readStored(), 'en', '세션 주소 언어가 저장 언어보다 먼저 읽힌다');
+    assert.equal(local.getItem('lt41.lang'), 'ko', '저장 언어는 바뀌지 않는다');
+    assert.equal(core.readStored(local), 'ko', '명시 저장소를 넘기면 세션 언어를 보지 않는다');
+    session.removeItem(core.QUERY_KEY);
+    assert.equal(core.readStored(), 'ko', '세션 언어가 없으면 저장 언어로 돌아간다');
+  } finally {
+    globalThis.localStorage = prevLocal;
+    globalThis.sessionStorage = prevSession;
+    core.setLang('ko');
+  }
+});

@@ -393,6 +393,8 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 .quick-preview-empty,.quick-preview-invalid{margin:auto;padding:0 24px;text-align:center;font-size:13px;line-height:1.8;color:var(--lt-muted)}
 .quick-preview-media{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;padding:0;background:var(--lt-stage)}
 .quick-preview-media img{display:block;width:100%;height:100%;object-fit:cover}
+/* #791: 틱톡 썸네일은 세로 그림이라 가로 칸에서 잘리지 않게 담는다(바탕은 무대색). */
+.quick-preview[data-source=tiktok] .quick-preview-media img{object-fit:contain}
 .quick-preview-meta{display:flex;flex-direction:column;gap:8px;padding:12px 14px;flex:0 0 auto}
 .quick-preview[data-media=no] .quick-preview-meta{margin:auto 0;max-height:100%;overflow:hidden}
 .quick-preview-tag{align-self:flex-start;padding:4px 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:10px;font-weight:700;letter-spacing:.12em}

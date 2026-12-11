@@ -1327,3 +1327,49 @@ for (const width of [390, 1440]) {
     } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
   });
 }
+
+test('#2535 A5: 탈퇴 입구는 계정 탭 아래에서 고급을 펼치지 않고 바로 보인다(1440·390 × 밤·정원)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'night'], [390, 'garden']]) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await openSettings952(page);
+        await page.click('#settings-tab-account');
+        await page.waitForTimeout(400);
+        const seen = await page.evaluate(() => {
+          const del = document.getElementById('account-settings-delete');
+          const summary = del?.querySelector(':scope > summary');
+          return {
+            insideMore: !!del?.closest('#account-settings-more'),
+            summaryVisible: !!(summary && summary.getClientRects().length),
+            summaryText: summary?.textContent?.trim() || ''
+          };
+        });
+        assert.equal(seen.insideMore, false, `${width}/${theme}: 탈퇴가 고급 접힌 칸 밖에 있다`);
+        assert.equal(seen.summaryVisible, true, `${width}/${theme}: 탈퇴 제목이 바로 보인다`);
+        assert.equal(seen.summaryText, '계정 탈퇴');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2535 A3: 주소 ?lang=en이면 보드 프레임도 영어로 뜨고 저장 언어는 바뀌지 않는다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page, base } = await boot952(browser);
+  try {
+    await page.goto(`${base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
+    await page.waitForFunction(() => {
+      const f = document.querySelector('#view')?.contentWindow;
+      return !!f?.LT41_I18N && f.document.querySelectorAll('#cardLayer .card').length > 0;
+    }, null, { timeout: 20000 });
+    const seen = await page.evaluate(() => ({
+      frameLang: document.querySelector('#view')?.contentWindow?.LT41_I18N?.getLang?.() || '',
+      stored: localStorage.getItem('lt41.lang')
+    }));
+    assert.equal(seen.frameLang, 'en', '보드 프레임도 주소 언어를 따른다');
+    assert.equal(seen.stored, null, '저장 언어는 그대로다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

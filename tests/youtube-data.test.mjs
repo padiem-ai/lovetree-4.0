@@ -453,6 +453,99 @@ test('호출 종류별 요청·호출·단위·캐시 적중을 하루 집계로
   assert.equal(client.usage().kinds.videos.calls, 2);
 });
 
+// #2407 3단계: 호출 지점에서 날짜별 합계 이름이 1씩 오른다. 제목·댓글 원문은 넘기지 않고,
+// 세기가 던져도 호출 결과는 그대로다.
+test('#2407 3단계 유튜브 계측: 단위·종류별·캐시 적중이 이름만으로 오른다', async () => {
+  const recorded = [];
+  const { fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) }),
+    '/youtube/v3/playlistItems': () => jsonResponse({ pageInfo: { totalResults: 1 }, items: [playlistItem(VID1, '첫 영상', 0)] }),
+    '/youtube/v3/commentThreads': () => jsonResponse({ pageInfo: { totalResults: 0 }, items: [] })
+  });
+  const client = createYoutubeDataClient({ fetchImpl, onUsage: (metric) => recorded.push(metric) });
+  await client.videos([VID1]);
+  await client.videos([VID1]); // 캐시 적중 — 단위는 안 오른다
+  await client.playlistItems({ playlistId: PLAYLIST });
+  await client.commentThreads({ videoId: VID1 });
+  const count = (metric) => recorded.filter((name) => name === metric).length;
+  assert.equal(count('youtube_units'), 3, '실제 호출 3번만 단위로 센다');
+  assert.equal(count('youtube_units_videos'), 1);
+  assert.equal(count('youtube_units_playlist'), 1);
+  assert.equal(count('youtube_units_comments'), 1);
+  assert.equal(count('youtube_cache_hits'), 1);
+  assert.equal(count('youtube_quota'), 0);
+  assert.equal(count('youtube_failed'), 0);
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('영상') && !joined.includes(VID1), '영상 제목·id가 세기에 실렸다');
+});
+
+test('#2407 3단계 유튜브 계측: 한도 걸림과 실패를 나누고 세기 실패를 삼킨다', async () => {
+  const recorded = [];
+  const { fetchImpl } = fakeFetch({
+    '/youtube/v3/videos': (url) => jsonResponse({ error: { code: 500, errors: [{ reason: 'backendError' }] } }, 500)
+  });
+  const client = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 1, onUsage: (metric) => recorded.push(metric) });
+  await assert.rejects(() => client.videos([VID1]), assertUnavailable);
+  assert.equal(recorded.filter((m) => m === 'youtube_failed').length, 1, '상위 실패는 실패로 센다');
+  assert.equal(recorded.filter((m) => m === 'youtube_units').length, 1, '호출한 단위는 실패해도 센다');
+  // 상한에 걸린 다음 호출은 단위를 안 쓰고 한도로만 센다.
+  recorded.length = 0;
+  await assert.rejects(() => client.videos([VID2]), assertUnavailable);
+  assert.deepEqual(recorded, ['youtube_quota']);
+  // 구글이 한도 초과로 답하면 blocked와 함께 한도로 센다.
+  const recorded2 = [];
+  const quotaFetch = async () => jsonResponse({ error: { code: 403, errors: [{ reason: 'quotaExceeded' }] } }, 403);
+  const blockedClient = createYoutubeDataClient({ fetchImpl: quotaFetch, onUsage: (metric) => recorded2.push(metric) });
+  await assert.rejects(() => blockedClient.videos([VID1]), assertUnavailable);
+  assert.ok(recorded2.includes('youtube_quota') && !recorded2.includes('youtube_failed'), '구글 한도 답은 한도로만 센다');
+  // 세기가 던져도 호출 결과는 그대로다.
+  const throwing = createYoutubeDataClient({
+    fetchImpl: async () => jsonResponse({ items: [videoItem(VID1)] }),
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  const found = await throwing.videos([VID1]);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].videoId, VID1);
+});
+
+// #2407 3단계: 재생목록 가져오기 성공·실패. 주소가 틀려 시도 전 거부는 세지 않고, 세기 실패를 삼킨다.
+test('#2407 3단계 가져오기 계측: 성공 1·실패 1, 시도 전 거부는 안 셈', async () => {
+  const recorded = [];
+  const okClient = {
+    async playlistItems() { return { items: [], skipped: 0, totalResults: 0, truncated: false }; },
+    async videos() { return []; }
+  };
+  const handler = createYoutubePlaylistHandler({
+    authenticate: async () => ({ productId: 'lovetree-test', subjectId: 'bob' }),
+    productId: 'lovetree-test', client: okClient, onUsage: (metric) => recorded.push(metric)
+  });
+  const request = (url) => ({ path: '/api/youtube/playlist', method: 'GET', query: new URLSearchParams({ url }) });
+  assert.equal((await handler(request(`https://www.youtube.com/playlist?list=${PLAYLIST}`))).status, 200);
+  assert.deepEqual(recorded, ['playlist_import']);
+  assert.equal((await handler(request('https://www.youtube.com/watch?v=abc'))).status, 400);
+  assert.deepEqual(recorded, ['playlist_import'], '주소가 틀려 부르지 않은 시도는 세지 않는다');
+
+  const failing = createYoutubePlaylistHandler({
+    authenticate: async () => ({ productId: 'lovetree-test', subjectId: 'bob' }),
+    productId: 'lovetree-test',
+    client: {
+      async playlistItems() { throw new ApiError(503, 'youtube_unavailable', YOUTUBE_UNAVAILABLE_MESSAGE, { reason: 'quota' }); },
+      async videos() { return []; }
+    },
+    onUsage: (metric) => recorded.push(metric)
+  });
+  assert.equal((await failing(request(`https://www.youtube.com/playlist?list=${PLAYLIST}`))).status, 503);
+  assert.deepEqual(recorded, ['playlist_import', 'playlist_import_failed']);
+  // 세기가 던져도 가져오기는 성공으로 끝난다.
+  const throwing = createYoutubePlaylistHandler({
+    authenticate: async () => ({ productId: 'lovetree-test', subjectId: 'bob' }),
+    productId: 'lovetree-test', client: okClient,
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  assert.equal((await throwing(request(`https://www.youtube.com/playlist?list=${PLAYLIST}`))).status, 200);
+  assert.ok(!recorded.join(',').includes(PLAYLIST), '목록 주소가 세기에 실렸다');
+});
+
 test('한도에 막힌 요청은 단위에 안 세고, 날짜가 바뀌면 집계도 다시 시작한다', async () => {
   let clock = Date.parse('2026-12-09T07:30:00Z');
   const { fetchImpl } = fakeFetch({

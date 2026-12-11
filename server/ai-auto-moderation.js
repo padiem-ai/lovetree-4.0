@@ -259,9 +259,12 @@ export function createAutoModerator({
   dailyLimit = AI_MODERATION_DAILY_LIMIT,
   maxConcurrent = 2,
   now = () => Date.now(),
-  makeId = () => randomUUID()
+  makeId = () => randomUUID(),
+  // #2407 3단계: 검토 호출·꺼짐·한도 개수만 넘긴다(글 본문·해시는 넘기지 않는다). 실패해도 검토를 막지 않는다.
+  onUsage = null
 } = {}) {
   const decide = judge || createHttpModerationJudge({ url, key, timeoutMs, fetchImpl });
+  const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const queue = [];
   const pending = new Set();
   const tasks = new Set();
@@ -389,13 +392,15 @@ export function createAutoModerator({
         ...range,
         dailyLimit
       });
-      if (!reservation.reserved) return;
+      if (!reservation.reserved) { emitUsage('ai_moderation_limit'); return; }
       reserved = true;
+      emitUsage('ai_moderation');
       const decision = sanitizeAiModerationDecision(await decide(payload), payload.target.target_id);
 
       // 응답을 기다리는 동안 공개 회수·삭제·다른 조치가 있었으면 새 숨김을 적용하지 않는다.
       loaded = await loadTarget(item.targetType, item.shareId, item.targetId);
       if (!loaded) {
+        emitUsage('ai_moderation_unavailable');
         await communityRepo.recordAiModerationAudit({
           productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
           reason: auditReason({ attempt, state: 'error', verdict: 'unavailable', contentHash, shareId, treeId })
@@ -408,6 +413,7 @@ export function createAutoModerator({
         const changed = await applyHide(loaded, reason);
         // 이미 다른 작업이 먼저 숨겼다면 hide_* 행이 생기지 않는다. 숨긴 것으로 적지 않고 시작 예약만 닫는다.
         if (!changed || changed.changed !== true) {
+          emitUsage('ai_moderation_unavailable');
           await communityRepo.recordAiModerationAudit({
             productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
             reason: auditReason({ attempt, state: 'error', verdict: 'unavailable', contentHash, shareId, treeId })
@@ -421,6 +427,8 @@ export function createAutoModerator({
       }
       // 자동 숨김이 꺼졌을 때의 hide, 일반 review, 창구 상한 limited는 모두 확인 대기로 기록한다(limited는 verdict로 구분해 다시 시작할 수 있다).
       const state = decision.verdict === 'allow' ? 'allow' : decision.verdict === 'unavailable' ? 'error' : 'review';
+      if (decision.verdict === 'unavailable') emitUsage('ai_moderation_unavailable');
+      else if (decision.verdict === 'limited') emitUsage('ai_moderation_limit');
       await communityRepo.recordAiModerationAudit({
         productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
         reason: auditReason({ attempt, state, verdict: decision.verdict, category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId })
@@ -429,6 +437,7 @@ export function createAutoModerator({
     } catch (error) {
       logModerationFailure(item, error);
       if (reserved && !finished) {
+        emitUsage('ai_moderation_unavailable');
         try {
           await communityRepo.recordAiModerationAudit({
             productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,

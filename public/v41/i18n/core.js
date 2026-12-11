@@ -15,8 +15,22 @@
     var v = typeof value === 'string' ? value.trim().toLowerCase().split('-')[0] : '';
     return SUPPORTED.indexOf(v) >= 0 ? v : DEFAULT_LANG;
   }
+  // #2535 A3: ?lang= 으로 고른 언어는 이 탭의 세션에만 남겨 모든 프레임(보드·책·지도)이 같은 언어로 뜨게 한다.
+  // 저장된 언어(기기·계정 설정)는 바꾸지 않고, 주소에 ?lang= 이 있을 때만 그 화면에서 앞선다.
+  var QUERY_KEY = 'lt41.lang.query';
+  function readQueryLang() {
+    try {
+      var s = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+      var v = s ? s.getItem(QUERY_KEY) : '';
+      return v ? normalize(v) : '';
+    } catch (e) { return ''; }
+  }
   function readStored(storage) {
     try {
+      if (!storage) {
+        var q = readQueryLang();
+        if (q) return q;
+      }
       var s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
       return s ? normalize(s.getItem(STORAGE_KEY)) : DEFAULT_LANG;
     } catch (e) { return DEFAULT_LANG; }
@@ -69,6 +83,8 @@
   }
   var api = {
     STORAGE_KEY: STORAGE_KEY,
+    QUERY_KEY: QUERY_KEY,
+    readQueryLang: readQueryLang,
     DEFAULT_LANG: DEFAULT_LANG,
     SUPPORTED: SUPPORTED,
     normalize: normalize,

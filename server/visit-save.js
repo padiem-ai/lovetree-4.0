@@ -54,9 +54,9 @@ export async function saveProjectedMoment({ workspace, repo, principal, shareId,
   }
   if (target.moments.length >= MAX_MOMENTS)
     throw new ApiError(422, 'tree_full', MOMENT_LIMIT_MESSAGE);
-  const { title, date, note, emotion, url, mediaMetadata, startSeconds, endSeconds, keywords } = source;
+  const { title, date, note, emotion, url, mediaMetadata, startSeconds, endSeconds, keywords, platform, videoId } = source;
   const next = addMoment(target, { title, date, note, emotion, url, mediaMetadata: url ? mediaMetadata : undefined,
-    startSeconds, endSeconds }, latestMomentId(target), new Date(now()).toISOString());
+    startSeconds, endSeconds, platform, videoId }, latestMomentId(target), new Date(now()).toISOString());
   const copy = next.moments.at(-1);
   if (keywords?.length) copy.keywords = [...keywords];
   copy.visitSource = { shareId, momentId: source.id, label: '한 팬의 러브트리' };
