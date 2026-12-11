@@ -4,9 +4,9 @@
 // 아이폰 사파리는 설치 단추가 없으므로 같은 묶음에 '홈 화면에 추가' 그림 안내를 보인다.
 import {
   INSTALL_PROMPT_DISMISSED_KEY, INSTALL_JUST_INSTALLED_KEY, INSTALL_WELCOMED_KEY,
-  INSTALL_ROW_TEXT, INSTALL_WELCOME_TEXT,
   installPromptWanted, installWelcomeWanted, isIosSafari,
 } from '../quick-add.mjs';
+import { t } from '../i18n/index.mjs';
 
 export function createInstallPrompt(deps) {
   const $ = deps.$;
@@ -37,7 +37,7 @@ export function createInstallPrompt(deps) {
       row.hidden = !show;
       if (show) {
         const text = $('quick-install-text');
-        if (text && !text.textContent) text.textContent = INSTALL_ROW_TEXT;
+        if (text && !text.textContent) text.textContent = t('install.rowText');
         // 단추 줄이 보이면 같은 뜻의 글 한 줄 안내(#788)는 겹쳐 보이지 않는다.
         const hint = $('quick-install-hint');
         if (hint) hint.hidden = true;
@@ -65,7 +65,7 @@ export function createInstallPrompt(deps) {
     })) {
       write(INSTALL_WELCOMED_KEY, '1');
       remove(INSTALL_JUST_INSTALLED_KEY);
-      deps.notify?.(INSTALL_WELCOME_TEXT);
+      deps.notify?.(t('install.welcome'));
     }
   }
 
