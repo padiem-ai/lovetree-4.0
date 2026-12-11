@@ -15,10 +15,10 @@ export function createTagSave(deps) {
   // boardSync는 iframe을 다시 그리지 않으므로 꼬리표 줄·카드 칩이 옛 값을 계속 보인다. 저장이 끝나면
   // 열린 프레임 모두에 lt41-tags-saved(화면이 이미 알아듣는 답 모양)를 알린다(tag-line.mjs가 받아 다시 그린다).
   const frames = deps.frames || (() => []);
-  function announce(momentId, keywords) {
+  function announce(momentId, keywords, dismissedTagSuggestions) {
     const origin = globalThis.location?.origin;
     for (const win of frames()) {
-      try { win.postMessage({ type: MSG.tagsSaved, ok: true, momentId, keywords }, origin); } catch { /* 닫힌 프레임은 건너뛴다 */ }
+      try { win.postMessage({ type: MSG.tagsSaved, ok: true, momentId, keywords, dismissedTagSuggestions }, origin); } catch { /* 닫힌 프레임은 건너뛴다 */ }
     }
   }
 
@@ -26,7 +26,7 @@ export function createTagSave(deps) {
   // 돌려주는 값: {ok, keywords, changed, error?} — 화면은 keywords로 칩을 다시 맞춘다.
   // #905: 자동 저장 성공은 알리지 않는다 — 기본 notice 는 없고, 꼬리표 관리 창처럼 직접 누른
   // 동작만 자기 문구를 넘겨 알린다. 실패는 저장하지 못했어요 답으로 알린다.
-  function save({ treeId, momentId, keywords, notice = '', quiet = false } = {}) {
+  function save({ treeId, momentId, keywords, dismissedTagSuggestions, notice = '', quiet = false } = {}) {
     const member = getMember();
     if (!member?.snapshot().owned || !member.snapshot().writable) return { ok: false, error: 'readonly' };
     const tree = (getModel()?.trees || []).find((t) => t.id === treeId);
@@ -35,16 +35,23 @@ export function createTagSave(deps) {
     const { tags } = normalizeTags(keywords);
     const current = Array.isArray(moment.keywords) ? moment.keywords : [];
     const same = current.length === tags.length && current.every((v, i) => v === tags[i]);
-    if (same) return { ok: true, keywords: current, changed: false };
+    // #2548: 지운 제안 기억도 같은 저장 패치에 싣는다 — 키워드가 같아도 기억이 바뀌면 저장한다.
+    const hasDismissed = Array.isArray(dismissedTagSuggestions);
+    const nextDismissed = hasDismissed ? normalizeTags(dismissedTagSuggestions).tags.filter((v) => typeof v === 'string') : null;
+    const currentDismissed = Array.isArray(moment.dismissedTagSuggestions) ? moment.dismissedTagSuggestions : [];
+    const sameDismissed = !hasDismissed || (currentDismissed.length === nextDismissed.length && currentDismissed.every((v, i) => v === nextDismissed[i]));
+    if (same && sameDismissed) return { ok: true, keywords: current, dismissedTagSuggestions: currentDismissed, changed: false };
     try {
       // #2356: 태그 저장은 바뀐 순간의 keywords만 실어 보낸다(나머지 순간·칸은 보내지 않는다).
-      member.apply('boardSync', { moments: [{ id: momentId, keywords: tags }] }, { treeId });
+      const patch = { id: momentId, keywords: tags };
+      if (hasDismissed) patch.dismissedTagSuggestions = nextDismissed;
+      member.apply('boardSync', { moments: [patch] }, { treeId });
     } catch (error) {
       return { ok: false, error: error?.message || '저장하지 못했어요.' };
     }
     if (!quiet && notice) notify(notice);
-    announce(momentId, tags);
-    return { ok: true, keywords: tags, changed: true };
+    announce(momentId, tags, hasDismissed ? nextDismissed : currentDismissed);
+    return { ok: true, keywords: tags, dismissedTagSuggestions: hasDismissed ? nextDismissed : currentDismissed, changed: true };
   }
 
   // 여러 순간을 한 번에 바꾼다(이름 바꾸기·합치기·제안 한 번에 저장). 이미 계산된 moments 배열을 넘긴다.
@@ -55,17 +62,23 @@ export function createTagSave(deps) {
     if (!tree) return { ok: false, error: 'notfound' };
     if (!Array.isArray(moments) || !moments.length) return { ok: false, error: 'empty' };
     // 바뀐 순간만 알린다(이름 바꾸기·합치기는 순간 전체를 넘겨도 꼬리표가 바뀐 것만 화면에 도달한다).
-    const before = new Map(tree.moments.map((m) => [m.id, Array.isArray(m.keywords) ? m.keywords.join('\u0000') : '']));
+    const before = new Map(tree.moments.map((m) => [m.id, (Array.isArray(m.keywords) ? m.keywords.join('\u0000') : '') + '\u0001' + (Array.isArray(m.dismissedTagSuggestions) ? m.dismissedTagSuggestions.join('\u0000') : '')]));
     try {
       // #2356: 태그 저장은 바뀐 순간들의 keywords만 실어 보낸다(나머지 칸은 보내지 않는다).
-      member.apply('boardSync', { moments: moments.filter((m) => before.get(m.id) !== (Array.isArray(m?.keywords) ? m.keywords.join('\u0000') : '')).map((m) => ({ id: m.id, keywords: m.keywords })) }, { treeId });
+      // #2548: 지운 제안 기억이 함께 바뀐 순간은 그 칸도 싣는다.
+      member.apply('boardSync', { moments: moments.filter((m) => before.get(m.id) !== ((Array.isArray(m?.keywords) ? m.keywords.join('\u0000') : '') + '\u0001' + (Array.isArray(m?.dismissedTagSuggestions) ? m.dismissedTagSuggestions.join('\u0000') : ''))).map((m) => {
+        const patch = { id: m.id, keywords: m.keywords };
+        if (Array.isArray(m.dismissedTagSuggestions)) patch.dismissedTagSuggestions = m.dismissedTagSuggestions;
+        return patch;
+      }) }, { treeId });
     } catch (error) {
       return { ok: false, error: error?.message || '저장하지 못했어요.' };
     }
     if (notice) notify(notice);
     for (const m of moments) {
       const fresh = Array.isArray(m?.keywords) ? m.keywords : [];
-      if (before.get(m.id) !== fresh.join('\u0000')) announce(m.id, fresh);
+      const nowKey = fresh.join('\u0000') + '\u0001' + (Array.isArray(m?.dismissedTagSuggestions) ? m.dismissedTagSuggestions.join('\u0000') : '');
+      if (before.get(m.id) !== nowKey) announce(m.id, fresh, Array.isArray(m?.dismissedTagSuggestions) ? m.dismissedTagSuggestions : []);
     }
     return { ok: true, changed: true };
   }

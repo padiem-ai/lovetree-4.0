@@ -173,7 +173,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         if (serial !== mapViewerSerial || !v.classList.contains('open')) return;
         const root = $('viewerMedia').querySelector('.lt-media');
         const body = root?.querySelector('.lt-media-body');
-        const embed = embedUrl(descriptor.videoId, descriptor.startSeconds || 0);
+        const embed = embedUrl(descriptor.videoId, descriptor.startSeconds || 0, window.LT41_I18N?.getLang?.() || '');
         if (!body || !embed) {
           if (root) window.LTMedia?.applyNoEmbed?.(root);
           return;
