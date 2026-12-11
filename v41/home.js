@@ -629,10 +629,14 @@ function countItem(name,count,label,action){
  const nameCell=document.createElement('span');nameCell.className='home-count-name';nameCell.textContent=name;
  const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=count===null?'…':formatCount(count);
  if(count===null)valueCell.setAttribute('aria-label',t('home.countChecking'));
+ if(count===0)valueCell.classList.add('home-count-value-zero');
  node.append(nameCell,' ',valueCell);
  if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;if(count===null)node.disabled=true;}
+ else if(count===0&&label)valueCell.setAttribute('aria-label',label);
  return node;
 }
+// 모아둔 순간이 0개여도 줄은 그대로 보인다 — 누를 수 없고 숫자만 흐리게 둔다(countItem이 맡는다).
+const inboxCountItem=count=>count?{name:t('home.countInbox'),count,label:t('home.countInboxTidy',{count}),action:()=>bridge.actions.cleanup()}:{name:t('home.countInbox'),count:0,label:t('home.countInboxEmpty'),action:null};
 function showCount(key,items){
  const line=countLines.get(key);if(!line)return;
  line.replaceChildren();
@@ -664,7 +668,7 @@ function refreshCountsFromParent(){
  if(!total)return true;
  showCount('moments',[
   {name:t('home.countMoments'),count:total,label:t('home.countMomentsOpen',{count:total}),action:openMoments},
-  inboxCount?{name:t('home.countInbox'),count:inboxCount,label:t('home.countInboxTidy',{count:inboxCount}),action:()=>bridge.actions.cleanup()}:null
+  inboxCountItem(inboxCount)
  ]);
  const publicRow=countLines.get('trees')?.lastElementChild;
  const treeCount=showCount('trees',[{name:t('home.countMyTrees'),count:fresh.length,label:t('home.countMyTreesOpen',{count:fresh.length}),action:openTrees},null]);
@@ -709,7 +713,7 @@ function refreshPublicTreeCount(){(async()=>{try{
 if(hasMoments){
  showCount('moments',[
   {name:t('home.countMoments'),count:totalCount,label:t('home.countMomentsOpen',{count:totalCount}),action:openMoments},
-  inboxCount?{name:t('home.countInbox'),count:inboxCount,label:t('home.countInboxTidy',{count:inboxCount}),action:()=>bridge.actions.cleanup()}:null
+  inboxCountItem(inboxCount)
  ]);
  showCount('trees',[
   {name:t('home.countMyTrees'),count:momentList?.trees?.length||0,label:t('home.countMyTreesOpen',{count:momentList?.trees?.length||0}),action:openTrees},
@@ -744,6 +748,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
 .home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.home-count-value.home-count-value-zero{color:var(--lt-muted);font-weight:400}
 .home-count button{font:inherit;font-size:13px;line-height:inherit;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;text-decoration:none}
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}
