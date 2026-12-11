@@ -538,6 +538,15 @@ export function normalizeScoutDraftRecord(value) {
   const draftStatus = SCOUT_DRAFT_STATUSES.includes(value.draftStatus) ? value.draftStatus : 'unavailable';
   return { editedFields, draftStatus };
 }
+// #791: 틱톡 순간의 출처 칸. 영상 번호(19자리)가 온전할 때만 platform과 videoId를 함께 저장한다(틀린 값은 그 칸만 버린다).
+// 유튜브 순간은 칸 없이 주소에서 읽는다. 서버·화면이 같은 이 규칙을 쓴다(src/domain.js는 이름만 잇는다).
+const TIKTOK_VIDEO_ID = /^\d{19}$/;
+export function normalizeMomentSource(input) {
+  // 주소가 틱톡일 때만 출처 칸을 받는다(유튜브 주소에 틱톡 칸이 붙는 일을 막는다).
+  const tiktokUrl = /^https:\/\/(www\.|m\.)?(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(String(input?.url || '').trim());
+  return input?.platform === 'tiktok' && tiktokUrl && typeof input.videoId === 'string' && TIKTOK_VIDEO_ID.test(input.videoId)
+    ? { platform: 'tiktok', videoId: input.videoId } : {};
+}
 export function validateMomentInput(input) {
   const note = optionalText(input.note, '마음 한마디', 500);
   const url = safeUrl(input.url || '');
@@ -553,7 +562,7 @@ export function validateMomentInput(input) {
   if (relation.length > 100) throw new Error('연결 이유는 100자까지 적을 수 있어요.');
   // #792: 시작·끝 구간은 선택 값. 둘 다 없으면 키 자체를 넣지 않는다.
   const range = validateRange(input, url);
-  const result = { title, note, emotion, date, relation, url, ...range };
+  const result = { title, note, emotion, date, relation, url, ...range, ...normalizeMomentSource(input) };
   if (mediaMetadata) result.mediaMetadata = mediaMetadata;
   if (input.importedFrom === 'bookmark' || input.importedFrom === 'backup' || input.importedFrom === 'playlist') result.importedFrom = input.importedFrom;
   const scoutDraft = normalizeScoutDraftRecord(input.scoutDraft);
@@ -625,6 +634,8 @@ export function editMoment(tree, id, input, clock = new Date().toISOString()) {
       else if (boardLayoutOf(input)[key]) edited[key] = boardLayoutOf(input)[key];
     }
     if (next.url !== m.url && !next.mediaMetadata) delete edited.mediaMetadata;
+    // #791: 주소를 바꾸면서 새 출처 칸을 주지 않으면 옛 영상 번호를 남기지 않는다.
+    if (next.url !== m.url && !next.platform) { delete edited.platform; delete edited.videoId; }
     // #823 후속: 초안 기록은 넘겨준 때만 쓰고, 넘기지 않으면 고치기 저장으로 지우지 않는다.
     if (Object.hasOwn(input, 'scoutDraft')) {
       if (next.scoutDraft) edited.scoutDraft = next.scoutDraft;
@@ -758,7 +769,7 @@ export function quickAdd(state, input, clock = new Date().toISOString()) {
   // #1316: 주소의 시작 초는 기존 자동 채움 함수로 읽어 일반 추가와 같은 규칙으로 저장한다.
   const url = input?.url || '';
   const fromUrl = fillStartFromUrl(url, '');
-  const source = { url, mediaMetadata: input?.mediaMetadata, ...(fromUrl === null ? {} : { startSeconds: fromUrl }) };
+  const source = { url, mediaMetadata: input?.mediaMetadata, ...normalizeMomentSource(input), ...(fromUrl === null ? {} : { startSeconds: fromUrl }) };
   const moment = { ...validateMomentInput(source), id: newId(), parentId: null, relation: '', links: [], createdAt: clock };
   const trees = state.trees;
   // #638(고른 트리 우선, CTO 결정 2026-11-15): 지금 고른 트리(input.treeId)에 담는다. 예전(#327)에는

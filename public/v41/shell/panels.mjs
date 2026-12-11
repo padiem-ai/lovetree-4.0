@@ -10,7 +10,9 @@ import {formatDisplayDate} from '../book-usability.mjs';
 import {localDateOnly} from '../local-date.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {mountPrivateUpload, uploadsEnabled} from '../private-upload.mjs';
-import {fetchVideoTitle} from '../video-title.mjs';
+import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields} from '../video-title.mjs';
+import {openOnText} from '../moment-source.mjs';
+import {t} from '../i18n/index.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
@@ -479,6 +481,9 @@ export function createPanels(deps) {
   const videoTitleCache = new Map();
   let editorVideoTitle = '';
   let editorVideoUrl = '';
+  // #791: 틱톡 주소를 넣으면 서버 oEmbed 프록시로 영상 정보(제목·번호·썸네일)를 받아 둔다. 저장 때 platform·videoId·영상 정보로 함께 넘긴다.
+  let editorTiktokMeta = null;
+  let editorTiktokUrl = '';
   // #792 2단계: 영상을 보다가 지금 위치를 담는 재생기 연결. 주소·제목이 바뀌면 끊고 새로 잇는다.
   let segmentToken = 0, segmentPlayer = null, segmentCapture = null;
   function hideSegmentCapture() {
@@ -560,7 +565,7 @@ export function createPanels(deps) {
     const host = $('moment-media-open');
     host.replaceChildren();
     if (!url || info.kind === 'none' || info.kind === 'invalid') return;
-    if (info.kind === 'youtube' || info.kind === 'video') {
+    if (info.kind === 'youtube' || info.kind === 'video' || info.kind === 'tiktok') {
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'moment-media-expand';
@@ -574,7 +579,7 @@ export function createPanels(deps) {
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
       open.referrerPolicy = 'no-referrer';
-      open.textContent = (info.kind === 'youtube' ? 'YouTube에서 열기' : '원본 링크 열기') + ' ↗';
+      open.textContent = (info.kind === 'youtube' ? 'YouTube에서 열기' : info.kind === 'tiktok' ? openOnText('tiktok') : '원본 링크 열기') + ' ↗';
       host.append(open);
     }
   }
@@ -595,7 +600,8 @@ export function createPanels(deps) {
     $('editor-photo-clear').hidden = editorMode !== 'edit' || info.kind !== 'photo';
     // #792: 시작·끝 구간 칸은 YouTube 주소일 때만 보인다. 주소에 t=·start=가 있으면 빈 시작 칸을 채운다(이미 적은 값은 그대로).
     const rangeFields = $('range-fields');
-    if (rangeFields) rangeFields.hidden = info.kind !== 'youtube';
+    // #791: 틱톡도 같은 시작·끝 칸을 쓴다(초 단위, 같은 저장 칸 startSeconds·endSeconds). 구간 칩(5/10/15초)은 YouTube 재생기가 있어야 해서 YouTube만.
+    if (rangeFields) rangeFields.hidden = info.kind !== 'youtube' && info.kind !== 'tiktok';
     if (info.kind === 'youtube' && form.elements.startSeconds) {
       const fill = fillStartFromUrl(url, form.elements.startSeconds.value);
       if (fill !== null) form.elements.startSeconds.value = formatTimecode(fill);
@@ -613,12 +619,35 @@ export function createPanels(deps) {
     // #344: 미리보기 때 서버 oEmbed 프록시로 영상 제목을 받아 둔다(실패는 조용히). 저장 시 mediaMetadata.title로 함께 넘긴다.
     editorVideoTitle = '';
     editorVideoUrl = info.kind === 'youtube' && info.videoId ? url : '';
+    loadEditorTiktok(info, url);
     if (editorVideoUrl) {
       const videoId = info.videoId;
       void fetchVideoTitle(videoId).then(title => { if (title && editorVideoUrl === url) { editorVideoTitle = title; videoTitleCache.set(videoId, title); } });
     }
   }
+  function loadEditorTiktok(info, url) {
+    // 같은 주소면 다시 받지 않는다(제목을 칠 때마다 미리보기를 다시 부르기 때문).
+    if (info.kind === 'tiktok' && editorTiktokUrl === url) return;
+    editorTiktokMeta = null;
+    editorTiktokUrl = info.kind === 'tiktok' ? url : '';
+    if (!editorTiktokUrl) return;
+    void fetchTiktokMetadata(url).then(meta => {
+      if (editorTiktokUrl !== url) return;
+      editorTiktokMeta = meta;
+      const hint = $('url-media-hint');
+      if (!hint) return;
+      hint.textContent = meta?.title ? info.label + ' · ' + meta.title : info.label + ' · ' + t('tiktok.titleNeeded');
+    });
+  }
   function editorMediaTitle() {
+    if (editorTiktokUrl) {
+      const typed = $('moment-form').elements.url.value.trim();
+      if (typed !== editorTiktokUrl || !editorTiktokMeta) return {};
+      const fields = tiktokSaveFields(editorTiktokMeta);
+      // 긴 주소는 넣은 그대로 두고, 짧은 주소(번호 없음)만 정식 주소로 바꿔 담는다.
+      if (LTMedia.describe(typed).videoId) delete fields.url;
+      return fields;
+    }
     if (!editorVideoUrl) return {};
     const url = $('moment-form').elements.url.value.trim();
     if (url !== editorVideoUrl) return {};

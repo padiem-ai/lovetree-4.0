@@ -165,7 +165,13 @@
       if (_ytLink && _ytRow) {
         const _u = window.__LT58YT?.originalUrl?.(m) || m.url || '';
         _ytRow.hidden = !_u;
-        if (_u) _ytLink.href = _u;
+        if (_u) {
+          _ytLink.href = _u;
+          // #791: 출처 이름은 주소 판정 한 벌(LTMedia.describe의 sourceLabel)에서 읽는다 — 틱톡은 'TikTok ↗', 그 밖은 기존 'YouTube ↗'.
+          let _label = '';
+          try { _label = window.LTMedia?.describe?.(_u)?.sourceLabel || ''; } catch {}
+          _ytLink.textContent = _label || 'YouTube ↗';
+        }
       }
       // 이슈 327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮기기. 공유·예시는 숨긴다.
       // #891: 단추는 이제 판 HTML의 '⋯ 더 보기' 메뉴 안에 있다 — 누름 길만 여기서 맞춘다.

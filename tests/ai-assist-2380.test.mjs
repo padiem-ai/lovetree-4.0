@@ -43,8 +43,9 @@ function buildHandler(overrides = {}) {
     enabled: true,
     localeEnabled: overrides.localeEnabled === true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
-    fetchImpl: fake,
+    fetchImpl: overrides.fetchImpl || fake,
     youtubeClient: overrides.youtubeClient || null,
+    onUsage: overrides.onUsage || null,
     userHashSecret: overrides.userHashSecret || '',
     ...(overrides.unlimited ? { unlimited: overrides.unlimited } : {}),
     ...(overrides.userTierSupport ? { userTierSupport: overrides.userTierSupport } : {}),
@@ -77,6 +78,27 @@ test('#2380 로그인하지 않으면 401이고 상태 읽기도 막힌다', asy
   assert.equal(ask.status, 401);
   const status = await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' });
   assert.equal(status.status, 401);
+});
+
+// #2407 3단계: 도우미 성공·실패·꺼짐이 이름만으로 오른다. 대화 본문·user_hash는 넘기지 않고,
+// 세기가 던져도 응답은 그대로다.
+test('#2407 3단계 도우미 계측: 성공·실패·꺼짐이 1씩 오르고 내용은 실리지 않는다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const ok = buildHandler({ onUsage });
+  assert.equal((await ok.handler(postReq(postBody))).status, 200);
+  const failed = buildHandler({ onUsage, fetchImpl: async () => { throw new Error('upstream down'); } });
+  assert.equal((await failed.handler(postReq(postBody))).status, 502);
+  const noChannel = buildHandler({ onUsage });
+  const noChannelBody = { ...postBody, video: { ...postBody.video, channel: '' } };
+  assert.equal((await noChannel.handler(postReq(noChannelBody))).status, 503);
+  const off = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://x.example', assistKey: 'k', enabled: false, fetchImpl: createFakeAiAssistFetch(), onUsage });
+  assert.equal((await off(postReq(postBody))).status, 503);
+  assert.deepEqual(recorded, ['ai_assist', 'ai_assist_failed', 'ai_assist_unavailable', 'ai_assist_unavailable']);
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('이 영상 어느 트리') && !joined.includes('시험 영상') && !joined.includes(SUBJECT), '대화·제목·식별자가 세기에 실렸다');
+  const throwing = buildHandler({ onUsage: () => { throw new Error('counter down'); } });
+  assert.equal((await throwing.handler(postReq(postBody))).status, 200, '세기 실패가 응답을 막지 않는다');
 });
 
 test('#2380 스위치가 꺼져 있으면 503 assist_off이고 상태는 enabled 거짓이다', async () => {
@@ -455,7 +477,7 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
   return { fetchImpl, state };
 }
 
-async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined, gatewayUrl = 'https://translate.example/api/pilot', userHashSecret = 'proxy-secret-for-test' } = {}) {
+async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined, gatewayUrl = 'https://translate.example/api/pilot', userHashSecret = 'proxy-secret-for-test', onUsage = null } = {}) {
   const clock = { at: T_NOW };
   const workspaceRepo = createMemoryWorkspaceRepo();
   // 저장 직후 훅(index.js 의 onCommit 과 같은 모양) — 서비스가 만들어진 뒤부터 번역 정리를 부른다.
@@ -488,7 +510,7 @@ async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rat
     if (!subjectId) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
     return { productId: T_PRODUCT, subjectId };
   };
-  const handler = createTextTranslationHandler({ authenticate, productId: T_PRODUCT, service });
+  const handler = createTextTranslationHandler({ authenticate, productId: T_PRODUCT, service, onUsage });
   const post = (account, body, { type = 'application/json' } = {}) => handler({
     method: 'POST', path: '/api/text-translations', headers: { ...(account ? { account } : {}), 'content-type': type }, body: typeof body === 'string' ? body : JSON.stringify(body)
   });
@@ -516,6 +538,56 @@ test('#2441 저장된 번역을 읽는 것은 횟수를 세지 않고 B14도 다
   const english = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'en' });
   assert.equal(english.body.cached, false, '대상 언어가 다르면 다른 번역이다');
   assert.equal(w.b14.state.calls, 2);
+});
+
+// #2407 3단계: 번역 호출 지점에서 결과 나누기가 이름만으로 1씩 오른다. 원문·번역 결과는 넘기지 않고,
+// 세기가 던져도 번역은 된다. 검증 오류(400)는 세지 않는다.
+test('#2407 3단계 번역 계측: ok·cached·limited·unavailable·failed가 1씩 오른다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const w = await translateWorld({ onUsage });
+  assert.equal((await w.ask('bob', 'comment', 'cmt1')).status, 200);
+  assert.equal((await w.ask('bob', 'comment', 'cmt1')).body.cached, true);
+  assert.equal((await w.ask('dave', 'comment', 'cmt1')).body.cached, true);
+  assert.deepEqual(recorded, ['translate_ok', 'translate_cached', 'translate_cached']);
+  // 잘못된 요청은 세지 않는다.
+  assert.equal((await w.post('bob', { source_kind: 'comment', source_id: 'cmt1', share_id: T_SHARE, target_lang: 'fr' })).status, 400);
+  assert.equal(recorded.length, 3, '검증 오류는 번역 시도로 세지 않는다');
+
+  recorded.length = 0;
+  const limitedWorld = await translateWorld({ onUsage, b14: fakeB14({ mode: 'limited' }) });
+  assert.equal((await limitedWorld.ask('bob', 'comment', 'cmt1')).status, 503);
+  assert.deepEqual(recorded, ['translate_limited'], '창구 limited는 한도로 센다');
+
+  recorded.length = 0;
+  const unavailableWorld = await translateWorld({ onUsage, b14: fakeB14({ mode: 'unavailable' }) });
+  assert.equal((await unavailableWorld.ask('bob', 'comment', 'cmt1')).status, 502);
+  assert.deepEqual(recorded, ['translate_unavailable']);
+
+  recorded.length = 0;
+  const failedWorld = await translateWorld({ onUsage, b14: fakeB14({ mode: 'html' }) });
+  assert.equal((await failedWorld.ask('bob', 'comment', 'cmt1')).status, 502);
+  assert.deepEqual(recorded, ['translate_failed'], '형식 오류는 실패로 센다');
+
+  recorded.length = 0;
+  const offWorld = await translateWorld({ onUsage, enabled: false });
+  assert.equal((await offWorld.ask('bob', 'comment', 'cmt1')).status, 503);
+  assert.deepEqual(recorded, ['translate_unavailable'], '꺼진 스위치도 unavailable로 센다');
+
+  // 로컬 하루 한도(free 10)에 걸린 요청도 한도로 센다.
+  recorded.length = 0;
+  const limitWorld = await translateWorld({ onUsage, comments: 11 });
+  for (let i = 1; i <= 10; i += 1) assert.equal((await limitWorld.ask('bob', 'comment', 'cmt' + i)).status, 200);
+  assert.equal((await limitWorld.ask('bob', 'comment', 'cmt11')).status, 429);
+  assert.equal(recorded.filter((m) => m === 'translate_ok').length, 10);
+  assert.deepEqual(recorded.at(-1), 'translate_limited');
+
+  const joined = recorded.join(',');
+  assert.ok(!joined.includes('Comment number') && !joined.includes('[ko]'), '원문·번역 결과가 세기에 실렸다');
+  const throwing = await translateWorld({ onUsage: () => { throw new Error('counter down'); } });
+  const out = await throwing.ask('bob', 'comment', 'cmt1');
+  assert.equal(out.status, 200, '세기 실패가 번역을 막지 않는다');
+  assert.equal(out.body.translated_text, '[ko] Comment number 1 says hello');
 });
 
 test('#2441 free는 하루 10회까지 새 번역이고 11번째는 429와 안내 — 저장된 번역은 한도 뒤에도 읽힌다, KST 날짜가 바뀌면 다시 열린다', async () => {

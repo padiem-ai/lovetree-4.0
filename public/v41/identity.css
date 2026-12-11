@@ -116,7 +116,8 @@ html[data-v41-screen] .lt-moment-picker label>span{font-size:12px}
 .lt-media-body{display:grid;place-items:center;min-height:100px;background:#82708016;border-radius:8px;overflow:hidden}
 .lt-media-body button{min-height:44px;max-width:100%;border:1px solid rgba(255,255,255,.14);border-radius:var(--lt-r-pill);padding:8px 14px;background:var(--lt-btn-ink,#1a1620);color:var(--lt-pearl);font-size:14px;cursor:pointer}
 /* Embedded media overrides legacy board/book/map image positioning and scaling; vertical media inherits this contract. */
-.lt-media-body img,.lt-media-body video{position:static!important;display:block;width:100%;max-height:240px;height:auto!important;object-fit:contain!important;transform:none!important;mix-blend-mode:normal!important}
+.lt-media-body img:not(.lt-tiktok-preview>img),.lt-media-body video{position:static!important;display:block;width:100%;max-height:240px;height:auto!important;object-fit:contain!important;transform:none!important;mix-blend-mode:normal!important}
+.lt-media[data-lt-tiktok] .lt-media-body .lt-tiktok-preview>img{position:static;display:block;width:100%}
 .lt-media .lt-media-status{font:12px/1.5 var(--lt-ui)!important;color:inherit!important;margin:8px 0}
 /* #632: 사라진 영상(삭제·비공개) 표시 — 배지와 안내 한 줄. 보관된 제목·채널·그림은 그대로 둔다. */
 .lt-media .lt-media-vanished-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;font:13px/1.5 var(--lt-ui)!important;color:inherit!important}
@@ -671,7 +672,8 @@ dialog[data-lt-news-overlay] .close{width:44px;height:44px;border-radius:50%;fon
 dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 
 /* #791: 틱톡 재생 틀은 세로 9:16 — 칸 높이는 넓은 화면에서 화면 높이의 70%(최대 약 560px), 좁은 화면에서 화면 폭의 75%로 맞춘다. 상세 틀(.lt-media)의 안쪽 여백·테두리를 빼서 화면 폭 기준으로 맞춘다. 폭은 비율로 고정해 구간 단추가 붙어도 줄지 않게 한다. 틀 높이는 칸 높이에 재생 아래 줄(간격 6px+단추 줄 62px)을 더해 아래 줄이 잘리지 않게 한다. */
-.lt-media[data-lt-tiktok] .lt-media-body{height:auto}
+.lt-media[data-lt-tiktok]:not(:has(.lt-tiktok-preview)) .lt-media-body{height:auto}
+.lt-media[data-lt-tiktok] .lt-tiktok-preview>img{height:100%;max-height:none;object-fit:cover}
 .lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-body{height:min(calc(560px + 68px),calc(70vh + 68px),calc(142vw + 20px))}
 .lt-media[data-lt-tiktok] .lt-yt-frame{width:min(100%,calc(560px * 9 / 16),calc(70vh * 9 / 16),calc((142vw - 48px) * 9 / 16));height:auto;max-width:100%;aspect-ratio:9/16}
 .lt-media[data-lt-tiktok] .yt-video-cell{width:100%;max-width:100%;min-height:0}

@@ -265,3 +265,37 @@ test('#1918 15번: 댓글 60개는 50개와 이전 묶음 10개로 나눠 받고
   assert.equal(bogus.status, 200, '잘못된 시각은 처음 쪽으로 본다(오류로 닫지 않는다)');
   assert.equal(bogus.body.comments.length, 50);
 });
+
+// #2407 3단계: 검색 횟수와 결과 없음(첫 페이지 빈 목록)이 이름만으로 오른다. 검색어 원문은 넘기지 않고
+// 다음 쪽의 빈 목록·검색어 없는 목록은 세지 않으며, 세기가 던져도 응답은 그대로다.
+test('#2407 3단계 검색 계측: 결과 있음·없음·다음 쪽·무검색을 나눠 센다', async () => {
+  const recorded = [];
+  const service = {
+    async discover({ query = '', cursor = '' }) {
+      const empty = !String(cursor) && String(query).includes('없는');
+      return { items: empty ? [] : [{ shareId: 'x' }], nextCursor: null, totalVisible: empty ? 0 : 1 };
+    }
+  };
+  const authenticate = async () => principal('bob');
+  const handle = createCommunityHandler({ authenticate, service, productId: PRODUCT, onUsage: (metric) => recorded.push(metric) });
+  const search = (qs) => handle({ method: 'GET', path: '/api/community/shares', query: new URLSearchParams(qs), headers: {} });
+
+  assert.equal((await search('q=있는검색어')).status, 200);
+  assert.deepEqual(recorded, ['explore_search']);
+  assert.equal((await search('q=없는검색어비밀')).status, 200);
+  assert.deepEqual(recorded, ['explore_search', 'explore_search', 'explore_search_empty']);
+  assert.equal((await search('q=없는검색어비밀&cursor=abc')).status, 200);
+  assert.deepEqual(recorded.at(-1), 'explore_search', '다음 쪽 빈 목록은 결과 없음으로 세지 않는다');
+  assert.equal(recorded.filter((m) => m === 'explore_search_empty').length, 1);
+  assert.equal((await search('')).status, 200);
+  assert.equal(recorded.filter((m) => m === 'explore_search').length, 3, '검색어 없는 목록은 검색으로 세지 않는다');
+  assert.ok(!recorded.join(',').includes('없는검색어비밀') && !recorded.join(',').includes('있는검색어'), '검색어 원문이 세기에 실렸다');
+
+  const throwing = createCommunityHandler({
+    authenticate, service, productId: PRODUCT,
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  const out = await throwing({ method: 'GET', path: '/api/community/shares', query: new URLSearchParams('q=없는검색어비밀'), headers: {} });
+  assert.equal(out.status, 200, '세기 실패가 검색 응답을 막지 않는다');
+  assert.equal(out.body.items.length, 0);
+});

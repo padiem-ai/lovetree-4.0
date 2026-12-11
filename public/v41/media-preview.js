@@ -14,14 +14,11 @@ function formatRange(start, end) {
   const to = (Number.isFinite(Number(end)) && Number(end) > Number(start)) ? formatStart(end) : '';
   return to ? `${from}–${to}` : `${from}부터`;
 }
-// #791: 틱톡 Embed Player — iframe 주소와 메시지 모양은 공식 문서 한 벌이다(https://developers.tiktok.com/doc/embed-player).
-const TIKTOK_ORIGIN='https://www.tiktok.com';
-function tiktokEmbedUrl(videoId){
- const id=String(videoId??'').trim();
- return /^\d{19}$/.test(id)?`https://www.tiktok.com/player/v1/${id}`:'';
-}
-function tiktokMessage(type,value){
- return {'x-tiktok-player':true,type,value};
+// #791: 틱톡 Embed Player의 주소·명령·신호는 모듈 한 벌(tiktok-player.mjs)이 안다. 재생을 누를 때만 불러온다(쇼츠와 같은 방식).
+let tiktokModule=null;
+async function tiktokPlayer(){
+ if(!tiktokModule)tiktokModule=await import('/v41/tiktok-player.mjs');
+ return tiktokModule;
 }
 function rangeEmbedUrl(videoId, start, end) {
   const id = String(videoId ?? '').trim();
@@ -272,13 +269,19 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const linkCard=(ownedServer&&m.kind==='link'&&fb)
   ?fb.fallbackCardMarkup(momentRecord,{writable:!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})
   :'';
+ // #791: 저장된 틱톡 썸네일(oEmbed). 내 기록·공개 감상처럼 그림을 먼저 보이는 화면에서만 그리고, 그림이 깨지면 공용 대체 카드로 내려간다.
+ // 세로 영상이라 9:16 칸에 담고(쇼츠와 같은 틀), 흐림 배경은 쓰지 않는다. 재생기는 재생을 누를 때만 부른다.
+ const tiktokThumb=(m.kind==='tiktok'&&ownedServer&&fb&&typeof fb.safeTiktokThumbnail==='function')?fb.safeTiktokThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
+ const tiktokCard=tiktokThumb
+  ?'<figure class="lt-yt-preview lt-tiktok-preview" data-lt-thumb-host><img src="'+esc(tiktokThumb)+'" alt="'+esc(title||'TikTok 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[tiktokThumb],vertical:true,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
+  :'';
  const body=auto
   // #1635: 썸네일에는 그림만 둔다. 재생 동작은 아래 공통 조작 줄이 맡는다.
   ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+'</figure>'+cached
-  :(linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
+  :(tiktokCard?tiktokCard:linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
  const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.'));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
- const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':(m.kind==='tiktok'&&!compact?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
+ const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':(m.kind==='tiktok'&&(!compact||tiktokThumb)?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok')?'<button type="button" data-lt-expand>크게 보기</button>':'';
   const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).
@@ -291,37 +294,9 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
 // 그 자리 재생: embed 주소는 book-usability.mjs 의 embedUrl 한 벌에서 만든다(누른 뒤에만 불린다).
 // 주소를 못 만들면(모듈 실패·모양이 다름) 원본 링크 안내로 물러난다.
 async function resolveTiktokId(root,m){
- // #791: 짧은 주소(vm·vt)는 번호가 없어 서버 oEmbed로 얻는다. 긴 주소는 바로 쓴다.
+ // #791: 짧은 주소(vm·vt)는 번호가 없어 서버 oEmbed로 얻는다. 긴 주소·정식 주소로 저장한 순간은 번호를 바로 쓴다.
  if(m.videoId)return m.videoId;
- if(typeof fetch!=='function')return '';
- try{
-  const answer=await fetch('/api/tiktok/oembed?url='+encodeURIComponent(root.dataset.ltUrl),{headers:{accept:'application/json'}});
-  if(!answer.ok)return '';
-  const data=await answer.json();
-  return typeof data.videoId==='string'&&/^\d{19}$/.test(data.videoId)?data.videoId:'';
- }catch{return ''}
-}
-// #791: 틱톡 Embed Player 메시지 — origin이 틱톡일 때만 받고, 준비되면 시작 위치로 옮기고 끝 시각에서 멈춘다.
-function bindTiktokPlayer(frame,{start=0,end=0,onError=null}={}){
- let stopped=false;
- const send=(type,value)=>{try{frame.contentWindow?.postMessage(tiktokMessage(type,value),TIKTOK_ORIGIN);}catch{}};
- const onMessage=event=>{
-  if(event.source!==frame.contentWindow||event.origin!==TIKTOK_ORIGIN)return;
-  const data=event.data;
-  if(!data||data['x-tiktok-player']!==true)return;
-  if(data.type==='onPlayerReady'){
-   if(start>0)send('seekTo',start);
-  }else if(data.type==='onCurrentTime'){
-   const current=Number(typeof data.value==='number'?data.value:data.value?.currentTime);
-   if(end>0&&Number.isFinite(current)&&current>=end&&!stopped){stopped=true;send('pause',undefined);}
-  }else if(data.type==='onPlayerError'||data.type==='onError'){
-   const code=Number(typeof data.value==='number'?data.value:data.value?.errorCode);
-   if(code===2005||code===3002||code===1)return;
-   onError?.();
-  }
- };
- window.addEventListener('message',onMessage);
- return ()=>window.removeEventListener('message',onMessage);
+ try{const found=await (await tiktokPlayer()).fetchTiktokVideo(root.dataset.ltUrl);return found?found.videoId:'';}catch{return ''}
 }
 async function playInPlace(root){
  const m=describe(root.dataset.ltUrl);
@@ -339,7 +314,7 @@ async function playInPlace(root){
  // #791: 틱톡은 짧은 주소면 서버 oEmbed로 번호를 얻고, 긴 주소는 바로 쓴다.
  const tiktokId=m.kind==='tiktok'?await resolveTiktokId(root,m):'';
  try{
-  if(m.kind==='tiktok'){embed=tiktokEmbedUrl(tiktokId);}
+  if(m.kind==='tiktok'){embed=(await tiktokPlayer()).tiktokEmbedUrl(tiktokId);}
   else{
    const {embedUrl}=await import('/v41/book-usability.mjs');
    embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end):embedUrl(m.videoId,fromStart?0:start);
@@ -358,15 +333,16 @@ async function playInPlace(root){
  // strict-origin-when-cross-origin 으로 같은 영상이 그 자리에서 재생된다.
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // #791: 틱톡 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다. 오류면 원본 링크로 물러난다.
- const unbindTiktok=m.kind==='tiktok'?bindTiktokPlayer(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
+ const tiktokSession=m.kind==='tiktok'?(await tiktokPlayer()).bindTiktokFrame(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
   if(!root.isConnected)return;
   delete root.dataset.ltTiktokPlaying;
   frame.remove();
   if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
   const link=document.createElement('a');link.href=m.openUrl||root.dataset.ltUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='TikTok에서 열기';body.append(link);
  }}):null;
+ const unbindTiktok=tiktokSession?()=>tiktokSession.destroy():null;
  if(unbindTiktok){
-  frame.addEventListener('load',()=>{if(start>0&&!fromStart)frame.contentWindow?.postMessage(tiktokMessage('seekTo',start),TIKTOK_ORIGIN);},{once:true});
+  frame.addEventListener('load',()=>{if(start>0&&!fromStart)tiktokSession.seekTo(start);},{once:true});
   const originalRemove=frame.remove.bind(frame);
   frame.remove=()=>{unbindTiktok();originalRemove();};
  }
@@ -536,7 +512,9 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
   // #791: 빛상자도 틱톡 Embed Player로 연다. 구간은 상세 정보(details)나 주소의 시작 위치를 쓴다.
   const tiktokId=await resolveTiktokId({dataset:{ltUrl:url}},m);
   if(!alive())return;
-  const embed=tiktokEmbedUrl(tiktokId);
+  const tiktok=await tiktokPlayer();
+  if(!alive())return;
+  const embed=tiktok.tiktokEmbedUrl(tiktokId);
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
   const frame=document.createElement('iframe');
   frame.className='lt-lightbox-media';frame.src=embed;frame.title=title||'TikTok 영상';
@@ -555,9 +533,9 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
    link.textContent='TikTok에서 보기';
    stage.replaceChildren(note,link);
   };
-  const unbind=bindTiktokPlayer(frame,{start:lightboxStart,end:lightboxEnd,onError:failTiktok});
+  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onError:failTiktok});
   const previousCleanup=lightboxPlayerCleanup;
-  lightboxPlayerCleanup=()=>{unbind();previousCleanup?.();};
+  lightboxPlayerCleanup=()=>{tiktokSession.destroy();previousCleanup?.();};
  }else if(m.kind==='youtube'){
   let embed=null;
   try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds)}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
