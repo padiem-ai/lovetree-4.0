@@ -3,6 +3,7 @@ import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
+import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 
 // #2380 1단계: 담을 때 상담 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구(lovetree_assistant).
 // 브라우저가 창구를 직접 부르지 않는다. 주소와 키는 환경값 이름으로만 읽고 값은 다루지 않는다.
@@ -153,7 +154,7 @@ export function assistReplyLocale(messages, country) {
 }
 
 /** 브라우저가 보낸 부분과 서버가 본인 문서에서 만든 트리 요약을 합쳐 Chat 계약 본문을 만든다. locale은 스위치가 켜졌을 때만 맨 위에 넣고 서버가 정한다. */
-export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false, country = '' } = {}) {
+export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashSecret = '', localeEnabled = false, country = '', userTier = null } = {}) {
   const video = body?.video && typeof body.video === 'object' ? body.video : {};
   const draft = body?.draft && typeof body.draft === 'object' ? body.draft : {};
   const start = assistSegmentSeconds(video.startSeconds ?? video.start_seconds ?? video.start ?? draft.start) ?? 0;
@@ -185,6 +186,8 @@ export function buildAssistPayload({ subjectId, body = {}, trees = [], userHashS
     }
   };
   if (locale) payload.locale = locale;
+  // #2528: 등급은 서버가 회원 정보로 정한 값만 싣는다(브라우저가 보낸 값은 읽지 않는다).
+  if (userTier) payload[B14_USER_TIER_FIELD] = userTier;
   return payload;
 }
 
@@ -241,7 +244,9 @@ export function createAiAssistHandler({
   userHashSecret = '',
   localeEnabled = false,
   // #2407 3단계: 호출 결과 개수만 넘긴다(대화 본문·user_hash는 넘기지 않는다). 실패해도 흐름을 막지 않는다.
-  onUsage = null
+  onUsage = null,
+  unlimited = null,
+  userTierSupport = createUserTierSupport()
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
@@ -292,24 +297,43 @@ export function createAiAssistHandler({
         return { status: 503, body: { error: { code: 'assist_unavailable', message: '지금은 쓸 수 없어요' } }, headers };
       }
       const filledBody = { ...body, video: { ...videoIn, channel } };
-      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country });
+      // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
+      let userTier = null;
+      if (unlimited) {
+        try { userTier = await unlimited.userTier(principal.subjectId); } catch { userTier = 'free'; }
+      }
+      const withTier = userTier && userTierSupport.shouldSend();
+      const payload = buildAssistPayload({ subjectId: principal.subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country, userTier: withTier ? userTier : null });
       const controller = new AbortController();
       const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
       timer.unref?.();
+      const post = (body) => fetchImpl(assistUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          'x-padiem-app-id': 'lovetree',
+          'x-padiem-app-key': String(assistKey)
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        redirect: 'error'
+      });
       let upstream;
       try {
-        upstream = await fetchImpl(assistUrl, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            accept: 'text/event-stream',
-            'x-padiem-app-id': 'lovetree',
-            'x-padiem-app-key': String(assistKey)
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-          redirect: 'error'
-        });
+        upstream = await post(payload);
+        // 아직 user_tier 를 모르는 창구는 모르는 필드로 400 을 돌려준다 — 필드 없이 한 번 다시 보내고 한동안은 처음부터 뺀다.
+        if (withTier && upstream?.status === 400) {
+          let raw = '';
+          try { raw = await upstream.text(); } catch { raw = ''; }
+          if (rejectsUserTier(400, raw)) {
+            userTierSupport.markUnsupported();
+            const { [B14_USER_TIER_FIELD]: ignored, ...plain } = payload;
+            upstream = await post(plain);
+          }
+        } else if (withTier && upstream?.ok) {
+          userTierSupport.markSupported();
+        }
       } catch {
         clearTimeout(timer);
         emitUsage('ai_assist_failed');

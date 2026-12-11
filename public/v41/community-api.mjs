@@ -38,6 +38,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   },
   voteStage:(id,enabled)=>call(stagePath(id)+'/vote',{method:enabled?'PUT':'DELETE'}),
   discover:params=>call('/api/community/shares?'+new URLSearchParams(Object.fromEntries(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null)))),
+  // #2440 2단계: 나라별 트리 수 목록(코드·개수만 — 개인의 나라는 없다).
+  regions:()=>call('/api/community/regions'),
   // #1426: callers in the owner menu and settings can use these without exposing internal ids.
   follow:handle=>call('/api/community/follows/'+encodeURIComponent(handle),{method:'PUT'}),
   unfollow:handle=>call('/api/community/follows/'+encodeURIComponent(handle),{method:'DELETE'}),
@@ -56,7 +58,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),
   // #1098 2단계: 순간 단위 ♡·댓글(서버 #1136의 순간 경로) — 통계 읽기·♡ 켜기/끄기·댓글 읽기/쓰기.
   // #1356: 순간 보기 세 가지 범위. '이 트리만'은 공개 조건에 shareId만 더하고, '내 순간'은 로그인 전용이다.
-  publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12,orientation=''}={})=>{
+  publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12,orientation='',region=''}={})=>{
    const query=new URLSearchParams();
    query.set('limit',String(limit));
    if(shareId)query.set('shareId',String(shareId));
@@ -65,6 +67,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
    if(exclude)query.set('exclude',String(exclude));
    if(tag)query.set('tag',String(tag));
    if(orientation)query.set('orientation',String(orientation));
+   if(region)query.set('region',String(region));
    return call('/api/public/moments?'+query.toString());
   },
   myMoments:({exclude='',limit=12,orientation=''}={})=>{

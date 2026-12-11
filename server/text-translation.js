@@ -3,7 +3,8 @@ import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
-import { entitlementFor, TRANSLATION_TIER_LIMITS } from './member-tier.js';
+import { b14UserTier, entitlementFor, TRANSLATION_TIER_LIMITS } from './member-tier.js';
+import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { createSocialAccess } from './social-access.js';
 import { assistUserHash } from './ai-assist.js';
 import { retryAfterHeaders } from './rate-limit.js';
@@ -76,15 +77,18 @@ export function translateEndpoint(url) {
 
 /**
  * B14 번역 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 모았다(Chat #9698 확정 약속).
- * 요청: POST {창구}/v1/tasks/translate, 앱 키 머리(x-padiem-app-id·x-padiem-app-key), JSON 최상위 필드는 이 다섯뿐이다.
+ * 요청: POST {창구}/v1/tasks/translate, 앱 키 머리(x-padiem-app-id·x-padiem-app-key), JSON 최상위 필드는 이 여섯뿐이다.
  *   user_hash(요청한 사람의 HMAC 요약 16진수 32~128자) · content_type('title'|'comment') · source_text(1~4000자) · target_lang('ko'|'en')
- *   · source_lang(선택 'ko'|'en'|'ja'|'th' — 모르면 넣지 않는다). 그 밖의 필드는 Chat이 400으로 거절하므로 더하지 않는다.
+ *   · source_lang(선택 'ko'|'en'|'ja'|'th' — 모르면 넣지 않는다)
+ *   · user_tier(선택 'free'|'plus'|'pro'|'max'|'admin' — #2528, 서버가 회원 정보로 정한 값).
+ *   그 밖의 필드는 Chat이 400으로 거절하므로 더하지 않는다. 아직 user_tier 를 모르는 창구는 그 필드를 400(unknown_field)으로 거절하므로,
+ *   그 답이 오면 필드 없이 한 번 다시 보낸다.
  *   source_text 는 서버가 지금 다시 읽은 공개 원문이다. 글쓴이·공유·브라우저가 보낸 글은 넣지 않는다.
  * 응답(JSON 한 번, 스트림 아님): 200 {status:'ok', translated_text, detected_lang} / 200 {status:'unavailable'} / 200 {status:'limited'}
  *   / 400 {error:{code:'translate_request_invalid', details:[{field,reason}]}}. ok 만 성공이고 나머지는 모두 GatewayError 로 던진다 — 저장도 횟수도 없다.
  *   원문 언어가 target 과 같으면 Chat이 원문을 ok 로 돌려준다(그대로 성공으로 다룬다).
  */
-export async function requestB14Translation({ url, key, fetchImpl = (...args) => fetch(...args), timeoutMs = TRANSLATE_TIMEOUT_MS, userHash, contentType, text, targetLanguage, sourceLanguage = null }) {
+export async function requestB14Translation({ url, key, fetchImpl = (...args) => fetch(...args), timeoutMs = TRANSLATE_TIMEOUT_MS, userHash, contentType, text, targetLanguage, sourceLanguage = null, userTier = null, userTierSupport = null }) {
   const body = String(text ?? '');
   if (!/^[0-9a-f]{32,128}$/.test(String(userHash ?? '')) || !['title', 'comment'].includes(contentType)
     || !TRANSLATE_TARGET_LANGS.includes(targetLanguage) || !body.trim() || body.length > TRANSLATE_MAX_INPUT_CHARS) {
@@ -92,26 +96,33 @@ export async function requestB14Translation({ url, key, fetchImpl = (...args) =>
   }
   const payload = { user_hash: userHash, content_type: contentType, source_text: body, target_lang: targetLanguage };
   if (SOURCE_LANGS.has(sourceLanguage)) payload.source_lang = sourceLanguage;
+  let sendTier = Boolean(userTier) && (!userTierSupport || userTierSupport.shouldSend());
   const controller = new AbortController();
   // 타이머는 아래 finally 에서 반드시 해제한다(그래서 unref 하지 않는다 — 응답이 없는 호출에서도 기한이 지켜진다).
   const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
   let response;
   let raw;
   try {
-    response = await fetchImpl(translateEndpoint(url), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json',
-        'x-padiem-app-id': 'lovetree',
-        'x-padiem-app-key': String(key)
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      redirect: 'error'
-    });
-    if (response?.ok && !String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
-    raw = await response.text();
+    for (;;) {
+      response = await fetchImpl(translateEndpoint(url), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json',
+          'x-padiem-app-id': 'lovetree',
+          'x-padiem-app-key': String(key)
+        },
+        body: JSON.stringify(sendTier ? { ...payload, [B14_USER_TIER_FIELD]: userTier } : payload),
+        signal: controller.signal,
+        redirect: 'error'
+      });
+      if (response?.ok && !String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
+      raw = await response.text();
+      // 아직 user_tier 를 모르는 창구: 필드 없이 한 번만 다시 보내고, 한동안은 처음부터 빼 보낸다.
+      if (sendTier && rejectsUserTier(response.status, raw)) { userTierSupport?.markUnsupported(); sendTier = false; continue; }
+      break;
+    }
+    if (sendTier && response.ok) userTierSupport?.markSupported();
   } catch (error) {
     if (error instanceof GatewayError) throw error;
     throw new GatewayError(controller.signal.aborted ? 'translate_timeout' : 'translate_unreachable');
@@ -188,8 +199,11 @@ export function createTextTranslationService({
     // 읽지 못하면 가장 낮은 한도(free)로 닫는다.
     try { role = admin ? await admin.roleFor({ productId, subjectId }) : null; } catch { role = null; }
     try { tierRow = await repo.tierFor({ productId, subjectId }); } catch { tierRow = null; }
-    return entitlementFor({ role, tier: tierRow?.tier ?? null, expiresAt: tierRow?.expiresAt ?? null, now, limits: TRANSLATION_TIER_LIMITS });
+    const standing = { role, tier: tierRow?.tier ?? null, expiresAt: tierRow?.expiresAt ?? null, now };
+    // #2528: 무제한 판정은 member-tier.js 의 isUnlimited 한 곳이고, B14 에 알리는 등급도 같은 회원 정보에서 서버가 정한다.
+    return { ...entitlementFor({ ...standing, limits: TRANSLATION_TIER_LIMITS }), userTier: b14UserTier(standing) };
   }
+  const userTierSupport = createUserTierSupport({ now });
 
   const result = (row, targetLang, cached) => ({
     status: 'ok',
@@ -258,7 +272,8 @@ export function createTextTranslationService({
             url: gateway.url, key: gateway.key, fetchImpl: gateway.fetchImpl, timeoutMs: gateway.timeoutMs ?? TRANSLATE_TIMEOUT_MS,
             // 요청한 사람은 도우미 창구와 같은 HMAC 요약값으로만 알린다(글쓴이 정보는 넣지 않는다).
             userHash: assistUserHash(subjectId, gateway.userHashSecret ?? ''),
-            contentType: kind === 'comment' ? 'comment' : 'title', text: source.text, targetLanguage: targetLang
+            contentType: kind === 'comment' ? 'comment' : 'title', text: source.text, targetLanguage: targetLang,
+            userTier: entitlement.userTier, userTierSupport
           });
         } catch (error) {
           const [status, message] = GATEWAY_FAILURES[error?.code] || GATEWAY_FAILURES.translate_unavailable;

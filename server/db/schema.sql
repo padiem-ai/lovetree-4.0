@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS lovetree_product_role_audit (
 CREATE INDEX IF NOT EXISTS lovetree_product_role_audit_retention_idx
   ON lovetree_product_role_audit (changed_at, id);
 
--- 회원 등급(member-tiers-261209.sql과 같은 모양). 표에 없는 계정은 free로 본다.
+-- 회원 등급(member-tiers-261209.sql과 같은 모양). 표에 없는 계정은 free로 본다. 옛 beta 행은 코드가 max로 읽는다.
 CREATE TABLE IF NOT EXISTS lovetree_product_tiers (
   product_id text NOT NULL,
   subject_id text NOT NULL,

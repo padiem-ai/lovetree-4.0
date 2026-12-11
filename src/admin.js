@@ -11,7 +11,7 @@ import {
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, journalListRows, journalCustomerOptions, menuReceivedCounts,
   isPendingStatus, overviewModel, statsCards, endpointUsageCards, dailyUsageTable, sortRowsByCreated,
-  customerSummaryCards, customerRows, customerDetailModel, customerViewRows
+  customerSummaryCards, customerRows, customerDetailModel, customerViewRows, tierCardModel, tierResultText, TIER_LABEL, TIER_REASON_MAX
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
 
@@ -307,7 +307,7 @@ async function renderOverview() {
 }
 
 // ---- 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다) ----
-// 읽기만 한다 — 고치거나 지우는 단추는 두지 않는다. subject 원문은 화면 글자에 내지 않고
+// 읽기만 한다 — 고치거나 지우는 단추는 두지 않는다(예외: #2528 '등급 정하기' 단추 하나). subject 원문은 화면 글자에 내지 않고
 // 가린 id만 보인다(서버가 가린 id만 내려 준다). 목록 줄에는 줄 번호만 달아 자세히 판으로 이동한다.
 let customerCache = [];   // 목록 응답 원본(자세히 판 이동에 쓴다) — 줄 번호 → subject.
 let mediaObjectUrls = []; // 자세히 판에서 만든 사진 미리보기 주소 — 다시 그릴 때 거둔다.
@@ -358,7 +358,7 @@ async function renderCustomers() {
         + list.rows.map((row, index) => {
           const name = row.displayName || row.handle || row.email.split('@')[0] || row.subjectMasked || '고객';
           return `<button type="button" class="lt-cust-row" role="row" tabindex="0" data-cust-index="${index}" data-cust-role="button" aria-label="${escapeText(name)} 자세히 보기">
-          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}${row.rejoinRepeat ? ' <span class="lt-badge" data-rejoin-repeat>탈퇴·재가입 반복</span>' : ''}</span>
+          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}${row.tier && row.tier !== 'free' ? ` <span class="lt-badge" data-tier="${escapeText(row.tier)}">${escapeText(TIER_LABEL[row.tier] || row.tier)}</span>` : ''}${row.rejoinRepeat ? ' <span class="lt-badge" data-rejoin-repeat>탈퇴·재가입 반복</span>' : ''}</span>
           <span class="lt-cust-email" data-label="메일 연결">${row.hasEmail ? '있음' : '없음'}${row.email ? ' · ' + escapeText(row.email) : ''}</span>
           <span class="lt-badge" data-role="${escapeText(row.role || 'real')}">${escapeText(row.roleLabel)}</span>
           <span class="lt-cust-time" data-label="처음 본 시각">${escapeText(formatTime(row.firstSeenAt))}</span>
@@ -411,6 +411,18 @@ async function renderCustomerDetail(subjectId) {
     + (c.rejoinRepeat ? field('탈퇴·재가입 반복', '90일 안에 탈퇴 3번 이상이에요') : '')
     + field('고객 id', escapeText(c.subjectMasked || '—'))
     + `</dl></section>`;
+  // #2528: 관리자가 회원의 등급을 Free·Plus·Pro·Max 중에서 정한다. Max는 모든 이용 한도에서 무제한이다(시스템 보호는 그대로).
+  const tierCard = tierCardModel(c);
+  const tierHistoryHtml = tierCard.history.length
+    ? `<ul class="lt-tier-history">${tierCard.history.map(row => `<li><strong class="lt-tier-action" data-tier-action="${escapeText(row.label)}">${escapeText(row.label)}</strong><time>${escapeText(formatTime(row.at))}</time><span>관리자 ${escapeText(row.byMasked || '—')}</span>${row.reason ? `<span class="lt-tier-reason-text">${escapeText(row.reason)}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p class="lt-empty">등급을 정한 기록이 아직 없어요.</p>';
+  const tierCardHtml = `<section class="lt-card" data-tier-card><h2 class="lt-h2">등급 정하기</h2>
+    <p class="lt-sub">Max 등급은 하루 횟수·개수 같은 모든 이용 한도에서 무제한이에요. 요청 크기·시간 제한 같은 시스템 보호는 그대로예요. 정한 기록이 남아요.</p>
+    <p class="lt-tier-state"><span data-tier-state>${escapeText(tierCard.stateText)}</span>${tierCard.since ? `<span class="lt-cust-time">${escapeText(formatTime(tierCard.since))} · 관리자 ${escapeText(tierCard.byMasked || '—')}</span>` : ''}</p>
+    ${tierCard.canSet ? `<div class="lt-tier-form"><label class="lt-field">등급<select data-tier-select>${tierCard.choices.map(choice => `<option value="${escapeText(choice.value)}"${choice.selected ? ' selected' : ''}>${escapeText(choice.label)}</option>`).join('')}</select></label><label class="lt-field">이유(선택)<input data-tier-reason maxlength="${TIER_REASON_MAX}" placeholder="예: 등급 조정"></label>
+      <button type="button" class="lt-btn primary" data-tier-apply>등급 정하기</button></div>` : ''}
+    <p class="lt-tier-note" role="status" aria-live="polite" data-tier-note></p>
+    <h3 class="lt-tier-history-title">최근 기록</h3>${tierHistoryHtml}</section>`;
   const momentRowHtml = (m) => `<li class="lt-cust-moment">
     <div class="lt-cust-moment-top"><strong>${escapeText(m.title || '(제목 없음)')}</strong><time>${escapeText(m.date || '—')}</time>${m.emotion ? `<span class="lt-badge" data-emotion="${escapeText(m.emotion)}">${escapeText(m.emotion)}</span>` : ''}</div>
     ${m.keywords.length ? `<div class="lt-cust-tags">${m.keywords.map(k => `<span class="lt-cust-tag">${escapeText(k)}</span>`).join('')}</div>` : ''}
@@ -439,6 +451,7 @@ async function renderCustomerDetail(subjectId) {
     <button type="button" class="lt-back" data-back-customers>← 고객 목록</button>
     <div class="lt-board-head"><h1 class="lt-h1">${escapeText(c.displayName || c.email)}</h1><p class="lt-sub">열 때마다 열람 기록이 남아요</p></div>
     ${account}
+    ${tierCardHtml}
     <section class="lt-card"><h2 class="lt-h2">트리 · 순간(공개·비공개 모두)</h2>${trees}</section>
     <section class="lt-card"><h2 class="lt-h2">올린 사진 · 영상</h2><p class="lt-sub">관리자 인증으로만 내려받습니다</p><div class="lt-cust-media">${mediaItems}</div></section>
     <section class="lt-card"><h2 class="lt-h2">의견 · 일지 본문</h2><div class="lt-post-list">${feedbackRows}</div></section>
@@ -933,6 +946,20 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (event.target.closest('[data-back-customers]')) { navigate('customers'); return; }
+  // #2528: 등급 정하기 — 서버가 관리자인지 판정하고 기록을 남긴다.
+  const tierApply = event.target.closest('[data-tier-apply]');
+  if (tierApply && route.view === 'customer' && route.id) {
+    const tier = String(document.querySelector('[data-tier-select]')?.value ?? 'free');
+    const note = document.querySelector('[data-tier-note]');
+    const reason = String(document.querySelector('[data-tier-reason]')?.value ?? '').trim();
+    tierApply.disabled = true;
+    const res = await read('/api/admin/customers/' + encodeURIComponent(route.id) + '/tier', {method: 'PUT', body: JSON.stringify(reason ? {tier, reason} : {tier})});
+    const message = tierResultText(res, tier);
+    if (res.ok && res.payload?.ok) { await renderCustomerDetail(route.id); const fresh = document.querySelector('[data-tier-note]'); if (fresh) { fresh.textContent = message; fresh.dataset.state = 'ok'; } return; }
+    tierApply.disabled = false;
+    if (note) { note.textContent = message; note.dataset.state = 'error'; }
+    return;
+  }
   const persona = event.target.closest('[data-persona]');
   if (persona && persona.dataset.persona) { navigate('persona', persona.dataset.persona); return; }
   if (event.target.closest('[data-back]')) { navigate('board'); return; }
