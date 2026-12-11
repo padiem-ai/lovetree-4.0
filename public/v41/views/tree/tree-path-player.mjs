@@ -74,7 +74,9 @@ export function createPathPlayer({ host, items, watchToEnd = false, onItem = () 
     const first = item();
     if (destroyed || player || !first || first.unavailable) return;
     const holder = globalThis.document.createElement('div');
-    host.replaceChildren(holder);
+    holder.className = 'ts-play-live';
+    // 불러오기 전 깐 썸네일(.ts-play-backdrop)은 재생기 뒤에 남긴다 — 재생기 그림이 뜨기 전까지 빈 상자가 되지 않는다.
+    host.append(holder);
     player = new YT.Player(holder, {
       videoId: first.videoId,
       playerVars: { autoplay: 1, start: first.start, ...(first.end !== null ? { end: first.end } : {}), rel: 0, playsinline: 1, origin },
@@ -82,6 +84,7 @@ export function createPathPlayer({ host, items, watchToEnd = false, onItem = () 
         onReady: () => {
           if (destroyed) return;
           ready = true;
+          host.querySelector('.ts-play-loading')?.remove();
           try { player.getIframe?.()?.setAttribute?.('referrerpolicy', 'strict-origin-when-cross-origin'); } catch {}
           try { player.getIframe?.()?.setAttribute?.('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'); } catch {}
           const current = item();
