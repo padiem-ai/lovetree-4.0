@@ -28,8 +28,8 @@ async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,a
  await workspace.write(principal('alice'),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
  const shareRepo=createMemoryShareRepo();let share=await shareRepo.create({productId:PRODUCT,shareId:'s'.repeat(24),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
  share=await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:share.shareId,discoverable:true});
- const communityRepo=createMemoryCommunityRepo({now:()=>CLOCK});communityRepo.seedShares([share]);
  const adminStub=admin||{roleFor:async value=>value.subjectId==='admin'?'admin':null};
+ const communityRepo=createMemoryCommunityRepo({now:()=>CLOCK,roleFor:adminStub.roleFor});communityRepo.seedShares([share]);
  let id=0;
  const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++id).padStart(24,'c'),now:()=>Date.UTC(2026,10,1),signupAtFor,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
@@ -334,7 +334,26 @@ test('comments use an idempotency key, hide account ids and enforce author, tree
  assert.equal(communityRepo.inspect().audits.length,1);
 });
 
-test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true — 응답 필드는 그대로, 주인 id는 나가지 않는다',async()=>{
+test('#2547: 기존 트리 댓글에 현재 아이디와 AI 표시가 붙고 차단하면 보이지 않는다',async()=>{
+ const batches=[];
+ const handleRepo={handlesFor:async({subjectIds})=>{batches.push([...subjectIds].sort());return new Map([
+  ['alice',{handle:'tree_owner',name:'비공개 이름'}],['bob',{handle:'garden_fan',email:'private@example.test'}]
+ ]);}};
+ const {handle,communityRepo}=await setup({handleRepo,admin:{roleFor:async({subjectId})=>subjectId==='bob'?'ai_customer':null}});
+ const shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
+ for(const [i,subjectId] of ['alice','bob','gone'].entries())await communityRepo.createComment({productId:PRODUCT,shareId,subjectId,commentId:`legacy-${i}`,clientKey:`legacy-${i}`,body:'기존 댓글'});
+ const read=await call(handle,'GET',path);
+ assert.equal(read.status,200);
+ assert.deepEqual(read.body.comments.map(c=>[c.id,c.authorHandle,c.authorLabel,!!c.aiTester]),[
+  ['legacy-2','','떠난 회원',false],['legacy-1','garden_fan','@garden_fan',true],['legacy-0','tree_owner','@tree_owner',false]
+ ]);
+ assert.deepEqual(batches,[['alice','bob','gone']]);
+ assert.doesNotMatch(JSON.stringify(read.body),/subjectId|alice|bob|private@example|비공개 이름/);
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'eve',blockedSubjectId:'bob'});
+ assert.deepEqual((await call(handle,'GET',path,{account:'eve'})).body.comments.map(c=>c.id),['legacy-2','legacy-0']);
+});
+
+test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true — 주인 id는 나가지 않는다',async()=>{
  const {handle}=await setup(),path=`/api/community/shares/${'s'.repeat(24)}/comments`;
  const owner=await call(handle,'POST',path,{account:'alice',key:'owner-key-0101',body:{body:'주인의 말'}});
  assert.equal(owner.status,201);assert.equal(owner.body.comment.isOwner,true);
@@ -343,7 +362,7 @@ test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true —
  const seen=Object.fromEntries(list.body.comments.map(comment=>[comment.body,comment]));
  assert.equal(seen['주인의 말'].isOwner,true);assert.equal(seen['손님의 말'].isOwner,false);
  // #1846 2단계: 답글을 붙일 수 있도록 parentId(그리고 지워진 부모 자리 표시용 deleted)가 함께 온다.
- assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorLabel','body','canDelete','canEdit','createdAt','deleted','edited','id','isOwner','mine','parentId','updatedAt']);
+ assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorHandle','authorLabel','body','canDelete','canEdit','createdAt','deleted','edited','id','isOwner','mine','parentId','updatedAt']);
  assert.equal(JSON.stringify(list.body).includes('alice'),false);assert.equal(JSON.stringify(list.body).includes('bob'),false);
  const edited=await call(handle,'PATCH',`/api/community/comments/${owner.body.comment.id}`,{account:'alice',body:{body:'고친 주인의 말'}});
  assert.equal(edited.body.comment.isOwner,true);

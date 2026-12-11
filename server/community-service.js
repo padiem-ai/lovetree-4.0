@@ -16,6 +16,7 @@ import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
+import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
@@ -130,12 +131,6 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-// canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
-// isOwner: 댓글 작성자가 이 트리의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
-// #1846 2단계: parentId(답글이면 부모 댓글 id)를 함께 내린다. 지워진 부모는 지금까지처럼 자리 표시로만 남기고
-// 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
-function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
-
 // #2440 2단계: 고른 지역의 트리 수가 이 값보다 적으면 '적은 지역'으로 보고 전 세계를 이어 붙인다(기준은 여기 한 곳).
 const REGION_FEW_MIN_TREES=3;
 const REGION_TOTALS_TTL_MS=30000;
@@ -963,10 +958,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const cursorAt=at&&Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;
    const cursorId=cursorAt&&/^[A-Za-z0-9_-]{1,80}$/.test(cid)?cid:null;
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi});
+   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi,viewerSubjectId});
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
    const parents=rows.filter(row=>!row.parentId);
    const oldest=parents.at(-1)||null;
-   return {comments:rows.map(row=>publicComment(row,viewerSubjectId,canModerate,share.subjectId)),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
+   return {comments:rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId})),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
   },
   async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
@@ -981,7 +977,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const row=await communityRepo.createComment({productId,commentId,shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
    if(row.shareId!==shareId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    if(row.id===commentId)autoModeration?.reviewComment(row);
-   return publicComment(row,subjectId,false,share.subjectId);
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([row]));
+   return publicComment(row,subjectId,{handles,ownerId:share.subjectId,aiTester:await aiTesterFor({admin,productId,subjectId})});
   },
   async updateComment(subjectId,commentId,body,scope){
    await rate(subjectId,'comment',12);
@@ -993,7 +990,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
    // #2351 4단계: 고친 댓글은 내용 해시가 달라지므로 새 판단이다. 저장 응답은 기다리지 않는다.
    autoModeration?.reviewComment(row);
-   return publicComment(row,subjectId,false,share.subjectId);
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([row]));
+   return publicComment(row,subjectId,{handles,ownerId:share.subjectId,aiTester:await aiTesterFor({admin,productId,subjectId})});
   },
   async deleteComment(subjectId,commentId,scope){
    const {comment,share}=await commentTarget(commentId,subjectId,scope);
@@ -1053,7 +1051,17 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return {ok:true};
   },
   async clearViewerHides(subjectId){await communityRepo.clearViewerHides({productId,subjectId});return {ok:true};},
-  async reports(principal){if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');return communityRepo.listReports({productId,limit:100});},
+  async reports(principal){
+   if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+   const rows=await communityRepo.listReports({productId,limit:100});
+   const handles=await loadPublicHandles(handleRepo,productId,rows.map(row=>row.commentAuthorSubjectId));
+   return rows.map(row=>{
+    const {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden}=row;
+    const handle=handles.get(row.commentAuthorSubjectId)||'';
+    return {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden,
+     ...(commentId?{commentAuthorHandle:handle,commentAuthorLabel:row.commentDeleted?'':handle?'@'+handle:'떠난 회원'}:{})};
+   });
+  },
   // #2351 4단계: 자동 판단 목록도 사람의 기존 숨기기·복원 경로와 같은 권한을 쓴다.
   async aiReviews(principal){
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');

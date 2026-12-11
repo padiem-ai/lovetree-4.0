@@ -139,7 +139,11 @@ function renderLogin() {
 function statusBadge(status, prefix = '') { return `<span class="lt-badge" data-status="${escapeText(status)}">${escapeText(prefix + (STATUS_LABEL[status] || status))}</span>`; }
 function kindBadge(kind) { return `<span class="lt-badge" data-kind="${escapeText(kind)}">${escapeText(KIND_LABEL[kind] || kind)}</span>`; }
 // #611 3번: 운영센터에서는 AI 고객 이름을 'AI 명예회원' 호칭으로 알린다(2026-11-15 호칭 결정).
-function authorLabel(row) { const name = row.authorName || (row.subjectId ? '고객' : '익명'); return row.authorRole === 'ai_customer' ? `AI 명예회원 ${name}` : name; }
+function authorLabel(row) {
+  if (row.anonymous === true || (!row.subjectId && !row.authorHandle)) return '로그인 안 한 방문자';
+  const name = row.authorHandle ? `@${row.authorHandle}` : row.authorName || '떠난 회원';
+  return row.authorRole === 'ai_customer' ? `AI 명예회원 ${name}` : name;
+}
 
 async function render() {
   releaseMediaObjectUrls(); // 지난 자세히 판의 사진 미리보기 주소를 거둔다.
@@ -460,7 +464,7 @@ async function renderList() {
     ? sortRowsByCreated(visible, boardSort).map(row => row.kind === 'report' ? reportCard(row.report) : `<article class="lt-post" data-open="${escapeText(row.id)}" tabindex="0" role="button">
         <div class="lt-post-top">${statusBadge(row.status)}<span class="lt-post-date">${escapeText(formatTime(row.createdAt))}</span></div>
         <h3 class="lt-post-title">${escapeText(row.displayTitle || '(제목 없음)')}</h3>
-        <div class="lt-post-meta"><span class="lt-post-author" data-author="${escapeText(row.subjectId || '')}">${escapeText(authorLabel(row))}</span>${issueLink(row.issueNumber) ? `<span class="lt-post-issue">이슈 ${issueLink(row.issueNumber)}</span>` : ''}<span>답글 ${row.replyCount || 0}</span></div>
+        <div class="lt-post-meta"><span class="lt-post-author">${escapeText(authorLabel(row))}</span>${issueLink(row.issueNumber) ? `<span class="lt-post-issue">이슈 ${issueLink(row.issueNumber)}</span>` : ''}<span>답글 ${row.replyCount || 0}</span></div>
       </article>`).join('')
     : '<p class="lt-empty">지금 조건에 맞는 글이 없습니다.</p>';
   // #2179: '· 최신 순' 글자 대신 정렬 단추 두 개(고른 쪽 표시). 제목은 '의견 N건'만 남긴다.
@@ -533,6 +537,7 @@ function reportCard(report) {
     <h3 class="lt-post-title">${escapeText(String(report.reason || '').slice(0, 90) || '신고')}</h3>
     <div class="lt-post-meta">공유 ${shareId}</div>
     ${momentMeta}
+    ${report.commentAuthorLabel ? `<div class="lt-post-meta">댓글 작성자 ${escapeText(report.commentAuthorLabel)}</div>` : ''}
     <div class="lt-actions">
       <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>검토 완료·발견 숨김</button>
       <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>신고 기각·발견 복구</button>
@@ -595,7 +600,7 @@ async function renderDetail(id) {
         const removed = r.status === 'deleted';
         const stateMark = removed ? ' · 고객이 지움' : (r.editedAt ? ' · 고객이 고침' : '');
         const stateTime = stateMark ? formatTime(r.editedAt || r.createdAt) : formatTime(r.createdAt);
-        return `<div class="lt-reply${removed ? ' is-deleted' : ''}" data-type="${r.authorType}"><div class="lt-reply-head"><span>${r.authorName === '운영센터' ? '운영센터' : r.fromCustomer ? '고객 덧붙임' : (r.authorType === 'customer' ? '고객 답변' : '내부 메모')}${stateMark}</span><span>${escapeText(stateTime)}</span></div><p>${richParagraph(r.body)}</p></div>`;
+        return `<div class="lt-reply${removed ? ' is-deleted' : ''}" data-type="${r.authorType}"><div class="lt-reply-head"><span>${r.authorName === '운영센터' ? '운영센터' : r.fromCustomer ? (r.authorHandle ? escapeText(`@${r.authorHandle}`) : '고객 덧붙임') : (r.authorType === 'customer' ? '고객 답변' : '내부 메모')}${stateMark}</span><span>${escapeText(stateTime)}</span></div><p>${richParagraph(r.body)}</p></div>`;
       }).join('')
     : '<p class="lt-empty">아직 답글이 없습니다.</p>';
   const author = post.subjectId

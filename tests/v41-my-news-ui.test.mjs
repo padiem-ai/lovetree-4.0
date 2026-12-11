@@ -74,6 +74,14 @@ test('목록 그리기 — 서버 순서(최신순) 그대로, 하루가 바뀌�
   assert.ok(html.includes('role="listitem"'), '줄은 목록 항목이다');
 });
 
+test('#2547: 소식 줄은 공개 아이디와 남은 사람 수를 쓰고 댓글 목적지를 유지한다', () => {
+  const html = renderMyNews([{ kind:'comment', count:6, treeId:'t1', momentId:'m1', shareId:'s1',
+    actorHandles:['fan_one','fan_two','fan_three'], otherActorCount:3 }], {trees:TREES});
+  assert.match(html, /@fan_one, @fan_two, @fan_three 외 3명/);
+  assert.match(html, /data-news-comments="s1"/);
+  assert.equal((html.match(/<a /g)||[]).length,0,'아이디 목록도 기존 소식 줄 목적지에 속한다');
+});
+
 test('목록 그리기 — 빈 목록은 안내 한 줄, 알 수 없는 줄은 빠뜨리지 않고 거른다', () => {
   const empty = renderMyNews([]);
   assert.ok(empty.includes('아직 새 소식이 없어요'));

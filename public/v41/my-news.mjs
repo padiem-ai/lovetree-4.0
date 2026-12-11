@@ -85,6 +85,10 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     }
     const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
     const ai = newsAiLabel(line);
+    const actors = (Array.isArray(line.actorHandles) ? line.actorHandles : []).map(personHandle).filter(Boolean).map(handle => '@' + handle).join(', ');
+    const remaining = Number.isSafeInteger(line.otherActorCount) && line.otherActorCount > 0 ? line.otherActorCount : 0;
+    const actorText = actors ? actors + (remaining ? ` 외 ${remaining}명` : '') : remaining ? `떠난 회원 ${remaining}명` : '';
+    const actorRow = actorText ? `<span class="my-news-target">${esc(actorText)}</span>` : '';
     // #2351 3단계: 제재 줄은 서버 재료(sanction)로 사전 문구를 만든다(시작·기간 끝·풀림·이의 결과). 재료가 없는 옛 줄은 lastBody.
     const lastText = line?.kind === 'sanction' ? sanctionNewsText(line) : String(line?.lastBody || '');
     const last = (line?.kind === 'comment' || line?.kind === 'reply' || line?.kind === 'sanction') && lastText ? `<span class="my-news-last">${esc(lastText)}</span>` : '';
@@ -102,7 +106,7 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
         (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
-    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}${appeal}</li>`;
+    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${actorRow}${last}${targetRow}${ownerRow}${aiRow}${appeal}</li>`;
   }).join('');
   return `<ul class="my-news-rows" aria-label="내 소식 목록">${items}</ul>`;
 }
