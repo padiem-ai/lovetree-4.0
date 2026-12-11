@@ -15,6 +15,7 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
  const {ctx,page,tree,errors}=await openShellState(browser,origin,{kind:'member',screen:'board',width,height,theme,notices:{items:[{id:'fixture',kind:'general',title:'공지 시험',body:'안내 내용',publishedAt:'2026-12-04T00:00:00Z',seen:false}]}});
  try{
  await ctx.route('**/api/community/my-news',r=>r.fulfill({json:{ok:true,lines:[{day:'2026-12-04',kind:'heart',count:5,treeId:tree.id}]}}));
+ await page.locator('#account-avatar:visible, #mobile-more:visible').first().waitFor();
  const trigger=await page.locator('#account-avatar').isVisible()?'#account-avatar':'#mobile-more';
  const menu=trigger==='#account-avatar'?'#account-popover':'#header-overflow';
  const enter=async(id,label)=>{
