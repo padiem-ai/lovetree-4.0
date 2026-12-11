@@ -1,4 +1,5 @@
 import {settleHomeTitleHint} from '../home-title-state.mjs';
+import { t } from '../i18n/index.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // 설정·계정 창 중 부팅 몫 — 적용된 설정(고급 기능)·머리줄·계정 메뉴·공개 주소를 맡는다(#1924 59번 3차).
@@ -84,33 +85,34 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  function paintAccountDots(){
   const avatar=$('account-avatar');
   if(avatar){
-   avatar.classList.toggle('has-dot',!!(dotState.updates||dotState.replies||dotState.news));
+   // #2542 보충: 휴대폰에서는 내 글 반응 점만 동그라미(C)에, 러브트리 새 소식 점은 ☰에 붙는다. 넓은 화면은 기존대로 새 소식 점도 동그라미에 붙는다.
+   const phoneLayout=matchMedia('(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)').matches;
+   avatar.classList.toggle('has-dot',!!(dotState.replies||dotState.news||(dotState.updates&&!phoneLayout)));
    const names=[];
-   if(dotState.updates)names.push('새 소식');
    if(dotState.replies)names.push('새 답글');
-   if(dotState.news)names.push('내 소식');
-   const tip=names.length===3?'새 소식·새 답글·내 소식이 있어요':names.length===2?`${names[0]}과 ${names[1]}이 있어요`:names.length===1?`${names[0]}이 있어요`:'';
+   if(dotState.news)names.push('내 글 반응');
+   if(dotState.updates&&!phoneLayout)names.push('새 소식');
+   const tip=names.length===2?`${names[0]}과 ${names[1]}이 있어요`:names.length===1?`${names[0]}이 있어요`:'';
    accountTip=tip;
    avatar.title=tip||'내 계정';
   }
   const updatesItem=$('account-updates'),updatesCount=$('account-updates-count');
   if(updatesItem){
    updatesItem.classList.toggle('has-dot',!!dotState.updates);
-   updatesItem.setAttribute('aria-label',dotState.updates?'새 소식 있음':'새 소식');
+   updatesItem.setAttribute('aria-label',dotState.updates?'러브트리 새 소식 있음':'러브트리 새 소식');
   }
   // 새 소식 읽음 상태는 기존 mountUpdates.onDot()에서만 받아온다.
   const more=$('mobile-more');
   if(more){
    const labels=['메뉴 더보기'];
-   if(dotState.updates)labels.push('새 소식 있음');
-   if(avatar&&!avatar.hidden&&dotState.replies)labels.push('새 답글 있음');
+   if(dotState.updates)labels.push('러브트리 새 소식 있음');
    more.classList.toggle('has-updates-dot',labels.length>1);
    more.setAttribute('aria-label',labels.join(' · '));
   }
   const mobileUpdates=document.querySelector('#header-overflow .lt-updates-entry');
   if(mobileUpdates){
    mobileUpdates.classList.toggle('has-dot',!!dotState.updates);
-   mobileUpdates.setAttribute('aria-label',dotState.updates?'새 소식 있음':'새 소식');
+   mobileUpdates.setAttribute('aria-label',dotState.updates?'러브트리 새 소식 있음':'러브트리 새 소식');
   }
   if(updatesCount){updatesCount.hidden=!dotState.updates;if(dotState.updates)updatesCount.textContent='1';}
   const postsItem=$('account-my-posts');
@@ -120,7 +122,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   const mobileNews=document.querySelector('#header-overflow .lt-my-news-entry');
   if(mobileNews){
    mobileNews.classList.toggle('has-dot',!!dotState.news);
-   mobileNews.setAttribute('aria-label',dotState.news?'내 소식 있음':'내 소식');
+   mobileNews.setAttribute('aria-label',dotState.news?'내 글 반응 있음':'내 글 반응');
   }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
@@ -195,7 +197,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    if(readTry(window).length)clearTry(window);else retryLastTry(window);
    readVisitMoodSwitch(window);
    const on=readTry(window).length>0;
-   accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
+   // #2542: 스위치 상태만 갱신한다(이름표는 사전 키로 header.mjs가 그린다).
+   accountTry.setAttribute('aria-checked',on?'true':'false');
    accountTry.classList.toggle('lt-try-on',on);
    closeAccountMenu();
    accountTry.blur();

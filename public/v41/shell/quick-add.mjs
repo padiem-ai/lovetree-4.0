@@ -1,7 +1,9 @@
 // 빠른 추가 화면 (#빠른 추가 ②, 2026-11-09 · 디자인 #343, 2026-11-10).
 // 판정·문구·추출은 ../quick-add.mjs의 순수 함수가 맡고, 이 파일은 DOM만 만진다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url}))을 그대로 부른다 — 화면은 이름만 쓴다.
-import {fetchVideoTitle} from '../video-title.mjs';
+import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
+import {safeTiktokThumbnail, safeVimeoThumbnail} from '../public-thumbnail.mjs';
+import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
@@ -32,6 +34,19 @@ export function createQuickAdd(deps) {
   let quickTreeId = '';
   let pendingTitleFill = null;
   const inflightTitles = new Map();
+  // #791: 틱톡 영상 정보(제목·올린 사람·썸네일·번호). 받은 것만 주소별로 두고(tiktokMeta), 받아 본 적 있는 주소는 tiktokTried에 적는다.
+  // 실패한 주소는 미리보기를 다시 그릴 때 한 번 더 받아 본다. 저장은 받은 만큼으로 하고, 못 받았으면 주소만 담고 제목을 적어 달라고 알린다.
+  const tiktokMeta = new Map();
+  const tiktokTried = new Set();
+  const inflightTiktok = new Map();
+  const tiktokSaving = new Set();
+  const tiktokWaitMs = Number.isFinite(deps.tiktokWaitMs) ? deps.tiktokWaitMs : 3500;
+  // #791 2단계: 비메오 영상 정보도 같은 방식으로 받는다. 비공개면 받은 값에 blocked를 적어 두고 저장에서 막는다.
+  const vimeoMeta = new Map();
+  const vimeoTried = new Set();
+  const inflightVimeo = new Map();
+  const vimeoSaving = new Set();
+  const vimeoWaitMs = Number.isFinite(deps.vimeoWaitMs) ? deps.vimeoWaitMs : tiktokWaitMs;
   // 이슈 671: '그 순간 다음에 담기' 목적지 — 책의 '다음 순간 추가'가 lt41-write로 넘긴 {treeId, parentId}.
   // 창을 새로 열 때마다 다시 정하고(없으면 지운다), 저장 뒤에도 지운다.
   let quickTarget = null;
@@ -100,6 +115,8 @@ export function createQuickAdd(deps) {
   function maybeShowInstallHint() {
     const line = $('quick-install-hint');
     if (!line) return;
+    // #2553: 설치 단추 줄이 보이면 같은 뜻의 글 한 줄 안내는 띄우지 않는다(횟수도 세지 않는다).
+    if (deps.installRowVisible?.()) { line.hidden = true; return; }
     const agent = deps.userAgent || globalThis.navigator?.userAgent || '';
     const standalone = deps.standalone === undefined
       ? !!globalThis.matchMedia?.('(display-mode: standalone)').matches || globalThis.navigator?.standalone === true
@@ -107,7 +124,7 @@ export function createQuickAdd(deps) {
     const wanted = installHintWanted({ userAgent: agent, standalone, count: installHintCount() });
     line.hidden = !wanted;
     if (!wanted) return;
-    line.textContent = INSTALL_HINT_TEXT;
+    line.textContent = t('install.rowText');
     try { hintStore?.setItem(INSTALL_HINT_KEY, String(installHintCount() + 1)); } catch { /* 저장 못 해도 안내는 띄운다 */ }
   }
 
@@ -147,6 +164,7 @@ export function createQuickAdd(deps) {
       const hint = $('quick-install-hint');
       if (hint) hint.hidden = true;
     } else {
+      deps.installPromptRefresh?.();
       maybeShowInstallHint();
     }
   }
@@ -303,7 +321,7 @@ export function createQuickAdd(deps) {
     preview.dataset.media = 'no';
     $('quick-paste').textContent = String(input.value ?? '').trim() ? QUICK_CLEAR_LABEL : QUICK_PASTE_LABEL;
     // 레거시 규칙 그대로: 담기 버튼은 저장 가능한 주소일 때만 눌린다(빈 칸·지원 안 함은 흐림).
-    $('quick-submit').disabled = state !== 'youtube' && state !== 'link';
+    $('quick-submit').disabled = state !== 'youtube' && state !== 'link' && state !== 'tiktok' && state !== 'vimeo';
     if($('quick-scout'))$('quick-scout').disabled = parsed.status !== 'ok';
     clearSavedNotice();
     $('quick-error').textContent = '';
@@ -326,6 +344,8 @@ export function createQuickAdd(deps) {
       media.className = 'quick-preview-media';
       const image = doc.createElement('img');
       image.alt = ''; image.referrerPolicy = 'no-referrer'; image.src = parsed.thumb;
+      // #2553(CTO 검토): 썸네일을 못 불러오면 깨진 그림 대신 빈 자리만 남긴다(틱톡 미리보기와 같은 처리).
+      image.addEventListener('error', () => { media.remove(); preview.dataset.media = 'no'; }, {once: true});
       media.append(image);
       preview.append(media);
       preview.dataset.media = 'yes';
@@ -341,6 +361,123 @@ export function createQuickAdd(deps) {
     meta.append(tag, title);
     preview.append(meta);
     if (state === 'youtube') void loadYouTubeTitle(parsed.videoId, title, token);
+    if (state === 'tiktok') {
+      preview.dataset.source = 'tiktok';
+      if (!inflightTiktok.has(parsed.value) && !tiktokMeta.has(parsed.value)) tiktokTried.delete(parsed.value);
+      void loadTiktokPreview(parsed.value, token);
+    } else if (state === 'vimeo') {
+      preview.dataset.source = 'vimeo';
+      if (!inflightVimeo.has(parsed.value) && !vimeoMeta.has(parsed.value)) vimeoTried.delete(parsed.value);
+      void loadVimeoPreview(parsed.value, token);
+    } else delete preview.dataset.source;
+  }
+  // #791: 틱톡 영상 정보는 서버 oEmbed 프록시(/api/tiktok/oembed)로만 받는다 — 같은 주소 요청은 한 번만 보낸다.
+  function loadTiktokMeta(url) {
+    if (tiktokMeta.has(url)) return Promise.resolve(tiktokMeta.get(url));
+    let running = inflightTiktok.get(url);
+    if (!running) {
+      running = fetchTiktokMetadata(url, fetchImpl).then(meta => {
+        inflightTiktok.delete(url);
+        tiktokTried.add(url);
+        if (meta) tiktokMeta.set(url, meta);
+        return meta;
+      });
+      inflightTiktok.set(url, running);
+    }
+    return running;
+  }
+  function tiktokSettled(url) { return tiktokMeta.has(url) || tiktokTried.has(url); }
+  // 담기 직전에 받아 둔 정보가 없으면 상한까지만 기다린다. 넘기거나 실패해도 막지 않는다.
+  function settleTiktok(url) {
+    if (tiktokSettled(url)) return Promise.resolve();
+    let timer = null;
+    const timedOut = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, tiktokWaitMs)); });
+    return Promise.race([loadTiktokMeta(url), timedOut]).then(() => {}, () => {}).finally(() => clearTimeout(timer));
+  }
+  // 미리보기: 받은 제목을 보이고, 썸네일(허용 호스트만)을 세로 그림으로 얹는다. 못 받았으면 제목을 적어 달라는 안내를 보인다.
+  async function loadTiktokPreview(url, token) {
+    const meta = await loadTiktokMeta(url);
+    if (token !== previewToken) return;
+    const preview = $('quick-preview');
+    const title = preview.querySelector('.quick-preview-title');
+    if (!meta) {
+      preview.dataset.tiktokTitle = 'needed';
+      if (title) title.textContent = t('tiktok.titleNeeded');
+      return;
+    }
+    delete preview.dataset.tiktokTitle;
+    if (title && meta.title) title.textContent = meta.title;
+    const thumb = safeTiktokThumbnail(meta.thumbnail);
+    if (thumb && !preview.querySelector('.quick-preview-media')) {
+      const media = doc.createElement('div');
+      media.className = 'quick-preview-media';
+      const image = doc.createElement('img');
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.src = thumb;
+      image.addEventListener('error', () => { media.remove(); preview.dataset.media = 'no'; }, {once: true});
+      media.append(image);
+      preview.prepend(media);
+      preview.dataset.media = 'yes';
+    }
+  }
+  // #791 2단계: 비메오 영상 정보는 서버 비메오 oEmbed 프록시(/api/vimeo/oembed)로만 받는다 — 같은 주소 요청은 한 번만 보낸다.
+  function loadVimeoMeta(url) {
+    if (vimeoMeta.has(url)) return Promise.resolve(vimeoMeta.get(url));
+    let running = inflightVimeo.get(url);
+    if (!running) {
+      running = fetchVimeoMetadata(url, fetchImpl).then(meta => {
+        inflightVimeo.delete(url);
+        vimeoTried.add(url);
+        if (meta) vimeoMeta.set(url, meta);
+        return meta;
+      }).catch(() => {
+        inflightVimeo.delete(url);
+        vimeoTried.add(url);
+        return null;
+      });
+      inflightVimeo.set(url, running);
+    }
+    return running;
+  }
+  function vimeoSettled(url) { return vimeoMeta.has(url) || vimeoTried.has(url); }
+  // 담기 직전에 받아 둔 정보가 없으면 상한까지만 기다린다. 넘기거나 실패해도 막지 않는다(비공개 판정만 막는다).
+  function settleVimeo(url) {
+    if (vimeoSettled(url)) return Promise.resolve();
+    let timer = null;
+    const timedOut = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, vimeoWaitMs)); });
+    return Promise.race([loadVimeoMeta(url), timedOut]).then(() => {}, () => {}).finally(() => clearTimeout(timer));
+  }
+  // 미리보기: 받은 제목을 보이고, 썸네일(허용 호스트만)을 얹는다. 비공개면 안내를 보이고 담기 단추를 막는다.
+  // 못 받았으면 제목을 적어 달라는 안내를 보인다(틱톡과 같은 규칙).
+  async function loadVimeoPreview(url, token) {
+    const meta = await loadVimeoMeta(url);
+    if (token !== previewToken) return;
+    const preview = $('quick-preview');
+    const title = preview.querySelector('.quick-preview-title');
+    if (meta?.blocked) {
+      preview.dataset.vimeoBlocked = 'yes';
+      if (title) title.textContent = t('vimeo.privateNotice');
+      const submit = $('quick-submit');
+      if (submit) submit.disabled = true;
+      return;
+    }
+    if (!meta) {
+      preview.dataset.vimeoTitle = 'needed';
+      if (title) title.textContent = t('vimeo.titleNeeded');
+      return;
+    }
+    delete preview.dataset.vimeoTitle;
+    if (title && meta.title) title.textContent = meta.title;
+    const thumb = safeVimeoThumbnail(meta.thumbnail);
+    if (thumb && !preview.querySelector('.quick-preview-media')) {
+      const media = doc.createElement('div');
+      media.className = 'quick-preview-media';
+      const image = doc.createElement('img');
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.src = thumb;
+      image.addEventListener('error', () => { media.remove(); preview.dataset.media = 'no'; }, {once: true});
+      media.append(image);
+      preview.prepend(media);
+      preview.dataset.media = 'yes';
+    }
   }
   // 제목은 기존 서버 oEmbed 프록시에서만 받는다(썸네일이 200이어도 없는 영상일 수 있어 실패는 조용히 넘긴다).
   // 받아 둔 제목은 titleCache에 남고, 저장 시(#344) mediaMetadata.title로 함께 넘어가 자동 제목이 된다.
@@ -400,7 +537,7 @@ export function createQuickAdd(deps) {
       if (!text) { deps.notify(QUICK_PASTE_EMPTY); input.focus(); return; }
       input.value = text;
       renderPreview();
-      input.focus();
+      focusUrlStart();
     } catch {
       deps.notify(QUICK_PASTE_ERROR);
       input.focus();
@@ -423,6 +560,16 @@ export function createQuickAdd(deps) {
   // 기존 도메인 규칙(suggestMomentTitle의 마음 한마디·링크 규칙)으로 물러난다.
   function quickMediaTitle(url) {
     const parsed = parseQuickUrl(url, describe);
+    if (parsed.status === 'ok' && parsed.kind === 'tiktok') {
+      // #791: platform·videoId·영상 정보를 한 묶음으로 넘긴다. 긴 주소는 사용자가 넣은 그대로 두고, 짧은 주소(번호 없음)만 정식 주소로 바꿔 담는다.
+      const fields = tiktokSaveFields(tiktokMeta.get(parsed.value));
+      if (parsed.videoId) delete fields.url;
+      return fields;
+    }
+    if (parsed.status === 'ok' && parsed.kind === 'vimeo') {
+      // #791 2단계: 비메오도 platform·videoId·영상 정보를 한 묶음으로 넘긴다. 주소는 넣은 그대로 둔다(미등록 공개 해시 보존).
+      return vimeoSaveFields(vimeoMeta.get(parsed.value));
+    }
     if (parsed.status !== 'ok' || parsed.kind !== 'youtube' || !parsed.videoId) return {};
     const title = titleCache.get(parsed.videoId) || '';
     return title ? { mediaMetadata: { title } } : {};
@@ -447,6 +594,26 @@ export function createQuickAdd(deps) {
   }
   function saveUrl(url, options = {}) {
     const parsed = parseQuickUrl(url, describe);
+    // #791: 틱톡은 영상 정보를 받은 뒤에 담아야 platform·videoId가 같이 저장된다. 이미 받았거나 받아 본 주소는 바로,
+    // 아니면 상한까지만 기다렸다 담는다(실패해도 막지 않고 주소만 담는다). 기다리는 중 같은 주소를 다시 눌러도 한 번만 담는다.
+    if (parsed.status === 'ok' && parsed.kind === 'tiktok' && !options.settled && !tiktokSettled(parsed.value)) {
+      if (tiktokSaving.has(parsed.value)) return true;
+      tiktokSaving.add(parsed.value);
+      void settleTiktok(parsed.value).then(() => { tiktokSaving.delete(parsed.value); saveUrl(url, { ...options, settled: true }); });
+      return true;
+    }
+    // #791 2단계: 비메오도 영상 정보를 받은 뒤에 담는다. 기다리는 중 다시 눌러도 한 번만 담는다.
+    // 비공개로 판정됐으면 담지 않고 안내한다(공개 영상만 담기).
+    if (parsed.status === 'ok' && parsed.kind === 'vimeo' && !options.settled && !vimeoSettled(parsed.value)) {
+      if (vimeoSaving.has(parsed.value)) return true;
+      vimeoSaving.add(parsed.value);
+      void settleVimeo(parsed.value).then(() => { vimeoSaving.delete(parsed.value); saveUrl(url, { ...options, settled: true }); });
+      return true;
+    }
+    if (parsed.status === 'ok' && parsed.kind === 'vimeo' && vimeoMeta.get(parsed.value)?.blocked) {
+      deps.notify?.(t('vimeo.privateNotice'));
+      return false;
+    }
     // #638: 담을 트리는 저장 시점에 정한다 — 창을 열지 않고 끌어다 놓기로 바로 담는 길에서도 지금 고른 트리에 담긴다.
     if (!quickTreeId || !treeChoices().some(tree => tree.id === quickTreeId)) quickTreeId = resolveQuickTreeId(treeChoices());
     // 이슈 671: '그 순간 다음에 담기' 목적지가 지금 고른 트리에 유효하면 저장에 함께 넘긴다.
@@ -487,15 +654,19 @@ export function createQuickAdd(deps) {
       void loadYouTubeTitle(parsed.videoId, null, -1);
     }
     const savedTitle = savedTitleFor(url);
+    // #791: 틱톡 제목을 못 받았으면 담은 뒤 안내에 '제목을 적어 주세요'를 붙인다.
+    const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
     if ($('write-panel').open) {
       $('quick-url').value = '';
       renderPreview();
       $('quick-url').focus();
     }
-    showSaved(url, result, savedTitle);
+    showSaved(url, result, savedTitle, titleNeeded);
     // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다). 창 안 안내는 '담았어요'를 그대로 말한다.
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result?.treeId || quickTreeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
+    // #2553: 첫 순간을 담은 직후부터 설치 단추 줄이 보이게 다시 그린다.
+    deps.installPromptRefresh?.();
     return true;
   }
 
@@ -505,11 +676,13 @@ export function createQuickAdd(deps) {
     button.dataset.treeId = result?.treeId || '';
     button.dataset.momentId = result?.momentId || '';
   }
-  function showSaved(url, result, savedTitle = '') {
+  function showSaved(url, result, savedTitle = '', titleNeeded = false) {
     const parsed = parseQuickUrl(url, describe);
     const thumb = parsed.status === 'ok' && parsed.kind === 'youtube' ? parsed.thumb : '';
+    // #791 2단계: 제목 안내 문구는 플랫폼별로 고른다(문장은 같다).
+    const titleNote = titleNeeded ? ' ' + t(parsed.kind === 'vimeo' ? 'vimeo.titleNeeded' : 'tiktok.titleNeeded') : '';
     if ($('write-panel').open) {
-      $('quick-notice').textContent = savedNoticeText(savedTitle);
+      $('quick-notice').textContent = savedNoticeText(savedTitle) + titleNote;
       $('quick-notice').hidden = false;
       setRefineTarget($('quick-refine'), result);
       renderQuickTagline($('quick-tagline'), result, savedTitle);
@@ -519,7 +692,7 @@ export function createQuickAdd(deps) {
     if (thumb) { image.src = thumb; image.hidden = false; }
     else { image.removeAttribute('src'); image.hidden = true; }
     // #638: 담은 트리 이름을 따라 안내한다(고른 트리 우선). 이름을 못 찾으면 기존 문구('모아둔 순간에 담았어요').
-    $('quick-saved-text').textContent = quickSavedTreeText(selectedTreeName());
+    $('quick-saved-text').textContent = quickSavedTreeText(selectedTreeName()) + titleNote;
     $('quick-saved').hidden = false;
     setRefineTarget($('quick-saved-refine'), result);
     renderQuickTagline($('quick-saved-tags'), result, savedTitle);
@@ -600,10 +773,19 @@ export function createQuickAdd(deps) {
     field.dispatchEvent(new Event('input', {bubbles: true}));
     field.focus?.();
   }
+  // #2553(CTO 검토): 채워 넣은 긴 주소가 가운데부터 잘려 보이지 않게, 초점은 앞부분에 둔다.
+  // 선택만으로는 글자 스크롤이 돌아오지 않아 scrollLeft도 직접 되돌린다(실측).
+  // 초점이 풀릴 때도 blur 리스너가 맨 앞으로 되돌린다(아래 배선).
+  function focusUrlStart() {
+    const input = $('quick-url');
+    input.focus();
+    try { input.setSelectionRange?.(0, 0); } catch { /* 선택을 못 잡는 환경에서는 그대로 둔다 */ }
+    input.scrollLeft = 0;
+  }
   function setQuickValue(url) {
     $('quick-url').value = url;
     renderPreview();
-    $('quick-url').focus();
+    focusUrlStart();
   }
   function handleDrop(event) {
     const dataTransfer = event?.dataTransfer || null;
@@ -645,6 +827,8 @@ export function createQuickAdd(deps) {
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
   $('quick-form').onsubmit = submitQuick;
   $('quick-url').addEventListener('input', renderPreview);
+  // #2553(CTO 검토): 초점이 풀리면 긴 주소도 앞부분부터 보인다(반쯤 잘린 채로 두지 않는다).
+  $('quick-url').addEventListener('blur', () => { const input = $('quick-url'); if (input) input.scrollLeft = 0; });
   $('quick-paste').onclick = () => { void togglePaste(); };
   // #638: 트리 고르기를 바꾸면 그 자리에서 담을 트리가 바뀐다(문구·단추도 같이).
   // 이슈 671: 트리를 바꾸면 '그 순간 다음' 목적지는 더 이상 유효하지 않으므로 지운다.

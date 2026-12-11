@@ -215,6 +215,28 @@ test('resolveMediaMetadata: 제목이 늦으면 상한 시간 뒤 빈 값으로 
   assert.ok(performance.now() - started < 1000, '상한(20ms) 뒤 돌아온다');
 });
 
+// #791 2단계: 비메오는 서버 oEmbed로 제목·썸네일·번호를 받고, 비공개면 vimeoBlocked를 돌려준다. 실패는 빈 값이라 주소만 저장으로 물러난다.
+test('resolveMediaMetadata: 비메오는 영상 정보를 넘기고 비공개면 담지 않게 돌려준다', async () => {
+  const { parseMomentLink } = await import('../src/media.js');
+  const describeVimeo = (url) => parseMomentLink(url);
+  const asked = [];
+  const okFetch = async (path) => {
+    asked.push(path);
+    return { ok: true, json: async () => ({ videoId: '123456789', title: '바다 산책', authorName: 'Vimeo Staff', thumbnailUrl: 'https://i.vimeocdn.com/video/123456789_640.jpg' }) };
+  };
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: okFetch }), {
+    platform: 'vimeo', videoId: '123456789',
+    mediaMetadata: { title: '바다 산책', channel: 'Vimeo Staff', thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' }
+  });
+  assert.deepEqual(asked, ['/api/vimeo/oembed?url=https%3A%2F%2Fvimeo.com%2F123456789']);
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { code: 'vimeo_private', message: 'x' } }) });
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: denied }), { vimeoBlocked: true });
+  const missing = async () => ({ ok: false, status: 404, json: async () => ({ error: { code: 'vimeo_not_found', message: 'x' } }) });
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: missing }), {}, '없는 영상은 주소만 저장으로 물러난다');
+  const boom = async () => { throw new Error('network'); };
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: boom }), {});
+});
+
 test('resolveMediaMetadata: YouTube가 아니면 oEmbed를 부르지 않는다', async () => {
   let called = 0;
   const fetchImpl = async () => { called += 1; return { ok: true, json: async () => ({ title: 'x' }) }; };
@@ -325,4 +347,33 @@ test('홈 화면 추가 안내: 안드로이드 크롬·설치 전·처음 세 �
   assert.equal(installHintWanted({ userAgent: android, standalone: false, count: INSTALL_HINT_MAX }), false);
   assert.equal(installHintWanted({ userAgent: android, standalone: true, count: 0 }), false);
   assert.equal(installHintWanted({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1', count: 0 }), false);
+});
+
+// #2553: 앱마다 공유 문자열 모양이 다르다 — 유튜브·틱톡·인스타·X의 실제 공유 글에서 주소를 찾고,
+// url→text→title 순으로 고른 뒤 기존 판정(quick-add)으로 분류해 같은 담기 흐름에 실린다.
+test('#2553 공유 문자열에서 주소 찾기: 유튜브·틱톡·인스타·X 예시', () => {
+  const rows = [
+    // 유튜브: 제목 뒤에 youtu.be 주소가 붙어 온다(문장부호가 붙어도 주소만 남는다).
+    [{ text: '재미있는 영상 제목 https://youtu.be/dQw4w9WgXcQ?si=abc123' }, 'https://youtu.be/dQw4w9WgXcQ?si=abc123'],
+    [{ text: '제목입니다! https://www.youtube.com/watch?v=dQw4w9WgXcQ.' }, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+    // 틱톡: 짧은 주소 한 줄만 오는 경우가 많다.
+    [{ text: 'https://www.tiktok.com/@creator/video/7371234567890123456' }, 'https://www.tiktok.com/@creator/video/7371234567890123456'],
+    [{ url: '', text: '', title: 'vm.tiktok.com/ZM8abc/ 링크' }, ''],   // 주소가 아니면 찾지 않는다(스키마 없이 못 찾음)
+    // 인스타: 릴 주소가 본문에 섞여 온다.
+    [{ text: '이 릴스 봐줘 https://www.instagram.com/reel/C9xYzAbCdEf/?igsh=MTIzaGVhZA==' }, 'https://www.instagram.com/reel/C9xYzAbCdEf/?igsh=MTIzaGVhZA=='],
+    // X: 글과 함께 status 주소가 온다.
+    [{ text: '이 글 봐 https://x.com/someuser/status/1801234567890123456' }, 'https://x.com/someuser/status/1801234567890123456'],
+    // 제목 칸에만 주소가 있어도 찾고, url 칸이 있으면 그쪽을 먼저 쓴다.
+    [{ title: '제목 https://example.com/from-title' }, 'https://example.com/from-title'],
+    [{ url: 'https://example.com/from-url', text: '본문 https://example.com/from-text' }, 'https://example.com/from-url'],
+    [{ text: '주소 없이 글만 있어요' }, ''],
+  ];
+  for (const [input, expected] of rows) {
+    assert.equal(resolveIntakeCandidate(input), expected, JSON.stringify(input));
+    if (expected) {
+      const cls = classifyIntake(expected, describeLike);
+      assert.equal(cls.status, 'ok', `분류 ok: ${expected}`);
+      assert.equal(cls.url, expected);
+    }
+  }
 });

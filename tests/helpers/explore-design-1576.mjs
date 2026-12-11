@@ -86,7 +86,8 @@ test('#1576 둘러보기 목록·미리보기·순간 아이콘 크기', {skip:u
     await page.goBack();
     const returned=await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:10000}).then(()=>true).catch(()=>false);
     if(!measureOnly&&!returned)problems.push(key+' 방문에서 뒤로 가기로 둘러보기에 돌아오지 않음');
-    await page.locator('#community-tab-moments').click();
+    // #2543 보충: 휴대폰에서는 접은 단추 + 목록으로 순간 보기를 고른다.
+    {const mob=page.locator('.community-mobile-tabs-button');if(await mob.isVisible()){await mob.click();await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="moments"]').click();}else await page.locator('#community-tab-moments').click();}
     await page.locator('.moments-stage[data-lt-moments-id]').waitFor({timeout:16000});
     const rail=await page.evaluate(()=>{
      const buttons=[...document.querySelectorAll('#community-moments-panel .moments-rail-button')].filter(e=>{

@@ -1,7 +1,9 @@
-// #792 3단계: 책의 YouTube 순간을 책 순서대로 이어 보는 화면.
+// #792 3단계: 책의 YouTube 순간을 책 순서대로 이어 보는 화면. #791: TikTok 순간도 같은 흐름이고, 순간마다 재생기만 바뀐다.
 // 첫 재생은 '이어 보기'를 누른 사용자 동작으로 시작하고, 그다음 순간부터는 같은 재생기에서 이어 간다.
 import {formatRange} from '/v41/domain.mjs';
 import {loadYouTubeIframeApi} from '/v41/segment-capture.mjs';
+import {createTiktokQueuePlayer, fetchTiktokVideo} from '/v41/tiktok-player.mjs';
+import {createVimeoQueuePlayer} from '/v41/vimeo-player.mjs';
 import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
 import {youtubeContinueFromMoments} from '/v41/youtube-continue.mjs';
 import {buildReelItems} from '/v41/reel.mjs';
@@ -55,6 +57,9 @@ const itemsForReel = () => {
   return buildReelItems(moments, window.LTMedia?.describe, titleOf, dateOf);
 };
 const currentItem = () => items[index] || null;
+// #791: 항목의 플랫폼(없으면 유튜브) — 재생기 고르기는 playback-core(moment-source)가 이미 정했고, 여기서는 그 값을 따른다.
+const platformOf = (item) => item?.platform || 'youtube';
+const markStagePlatform = (item) => { const stage = $('.playback-stage'); if (stage) stage.dataset.platform = platformOf(item); };
 const setStatus = (text) => { const node = $('#pbStatus'); if (node) node.textContent = text || ''; };
 const setRange = (item) => {
   const node = $('#pbRange');
@@ -189,17 +194,49 @@ function loadItem(item) {
   if (!item || !open) return;
   hideDone();
   // #1468: 재생기를 받지 못했어도 이전·다음은 멈추지 않는다 — 순간마다 그 표지로 바꾼다(빈 검은 틀 그대로 두지 않는다).
+  markStagePlatform(item);
+  // #791: 다음 순간의 재생기가 지금 것과 다르면(YouTube ↔ TikTok) 재생기를 바꿔 끼운다.
+  if (player && (player.platform || 'youtube') !== platformOf(item)) { switchPlayer(); return; }
   if (!player) { paintStageCover(item); return; }
   const myToken = token;
   setStatus('이어 보는 중이에요.');
+  if (platformOf(item) === 'tiktok') {
+    void playTiktokItem(item, myToken);
+  } else {
+    try {
+      player.loadVideoById({videoId: item.videoId, startSeconds: item.start, endSeconds: item.end});
+      player.playVideo();
+    } catch {
+      if (myToken === token) markUnavailable(index);
+    }
+  }
+  $('#pbToggle').textContent = '멈춤';
+  renderCurrent();
+}
+
+// #791: 틱톡 항목 재생. 번호가 없는 짧은 주소는 서버 조회로 번호를 얻고, 얻지 못하면 볼 수 없는 순간으로 건너뛴다.
+async function playTiktokItem(item, myToken) {
+  if (!item.videoId) {
+    const found = await fetchTiktokVideo(item.url);
+    if (!open || myToken !== token || !player) return;
+    if (!found) { markUnavailable(items.indexOf(item)); return; }
+    item.videoId = found.videoId;
+  }
+  if (currentItem() !== item) return;
   try {
     player.loadVideoById({videoId: item.videoId, startSeconds: item.start, endSeconds: item.end});
     player.playVideo();
   } catch {
-    if (myToken === token) markUnavailable(index);
+    if (myToken === token) markUnavailable(items.indexOf(item));
   }
-  $('#pbToggle').textContent = '멈춤';
+}
+
+// #791: 재생기 종류가 바뀌는 순간 — 지금 재생기를 거두고 그 순간의 표지를 보이다가 새 재생기를 만든다.
+function switchPlayer() {
   renderCurrent();
+  resetPlayerHost();
+  paintStageCover(currentItem());
+  void connectPlayer(token);
 }
 
 function markUnavailable(at, {autoAdvance = true} = {}) {
@@ -306,7 +343,7 @@ async function openPlayback(mode = 'book') {
   if (items.length) playAllBtn.hidden = false;
   const first = firstPlayable(items);
   if (first < 0) {
-    setStatus('이어 볼 수 있는 YouTube 순간이 없어요.');
+    setStatus('이어 볼 수 있는 영상 순간이 없어요.');
     return;
   }
   if (open) return;
@@ -335,6 +372,10 @@ async function openPlayback(mode = 'book') {
 
 // #1695: 실패 뒤에도 같은 이어 보기 창에서 재생기 요청을 다시 시도할 수 있다.
 async function connectPlayer(myToken) {
+  const first = currentItem();
+  markStagePlatform(first);
+  if (platformOf(first) === 'tiktok') { connectTiktokPlayer(myToken); return; }
+  if (platformOf(first) === 'vimeo') { connectVimeoPlayer(myToken); return; }
   try {
     const YT = await loadYouTubeIframeApi();
     if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
@@ -378,6 +419,32 @@ async function connectPlayer(myToken) {
       setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
     }
   }
+}
+
+// #791 2단계: 비메오 재생기도 바로 만든다(iframe은 재생할 순간을 불러올 때 만들어진다).
+function connectVimeoPlayer(myToken) {
+  if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
+  player = createVimeoQueuePlayer($('#pbPlayer'), {onStateChange, onError});
+  showPlayerRetry(false);
+  $('#pbToggle').disabled = false;
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 200);
+  syncPlayerGuards();
+  loadItem(currentItem());
+  if (document.documentElement.dataset.ltA11y !== 'on') $('#pbClose').focus();
+}
+
+// #791: 틱톡 재생기는 외부 스크립트가 없어 바로 만든다(iframe은 재생할 순간을 불러올 때 만들어진다).
+function connectTiktokPlayer(myToken) {
+  if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
+  player = createTiktokQueuePlayer($('#pbPlayer'), {onStateChange, onError});
+  showPlayerRetry(false);
+  $('#pbToggle').disabled = false;
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 200);
+  syncPlayerGuards();
+  loadItem(currentItem());
+  if (document.documentElement.dataset.ltA11y !== 'on') $('#pbClose').focus();
 }
 
 function restart() {
@@ -473,7 +540,8 @@ function paintReelItem() {
 let prefetchArmed = false;
 const firstPageDrawn = () => !!(document.querySelector('#leftPage')?.children.length || document.querySelector('#mobileContent')?.children.length);
 function armApiPrefetch() {
-  if (prefetchArmed || !firstPageDrawn() || !items.length) return;
+  // #791: 틱톡만 있는 책은 유튜브 재생기 스크립트를 미리 받지 않는다(외부 요청을 만들지 않는다).
+  if (prefetchArmed || !firstPageDrawn() || !items.some((item) => platformOf(item) === 'youtube')) return;
   prefetchArmed = true;
   const fetchWhenIdle = () => { void loadYouTubeIframeApi().catch(() => {}); };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(fetchWhenIdle, {timeout: 1500});

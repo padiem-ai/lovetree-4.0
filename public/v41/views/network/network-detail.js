@@ -55,11 +55,19 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     player.innerHTML = media;
     player.hidden = !media;
     const sourceUrl = raw?.url || raw?.externalUrl || '';
-    const ytUrl = /youtu/i.test(String(sourceUrl)) ? sourceUrl : '';
+    // #791: 틱톡 순간도 영상 아래에 'TikTok ↗' 원본 링크를 둔다(이름은 주소 판정 한 벌의 sourceLabel).
+    let sourceInfo = null;
+    try { sourceInfo = sourceUrl ? window.LTMedia?.describe?.(sourceUrl) : null; } catch {}
+    const tiktokUrl = sourceInfo?.kind === 'tiktok' ? sourceInfo.openUrl : '';
+    const vimeoUrl = sourceInfo?.kind === 'vimeo' ? sourceInfo.openUrl : '';
+    const ytUrl = /youtu/i.test(String(sourceUrl)) ? sourceUrl : (tiktokUrl || vimeoUrl);
     const ytRow = $('ytLinkRow');
     if (ytRow) {
       ytRow.hidden = !ytUrl;
-      if (ytUrl) $('detailYtLink').href = ytUrl;
+      if (ytUrl) {
+        $('detailYtLink').href = ytUrl;
+        $('detailYtLink').textContent = tiktokUrl ? (sourceInfo.sourceLabel || 'TikTok ↗') : vimeoUrl ? (sourceInfo.sourceLabel || 'Vimeo ↗') : 'YouTube ↗';
+      }
     }
     const heart = $('detailNote');
     /* #2165: 남의 트리(방문·공유·예시)에서는 마음 줄 이름표를 '내가 남긴 마음'이 아니라 '남긴 마음'으로 쓴다.
@@ -154,9 +162,9 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const raw = LTDEMO.moments.find(moment => moment.id === n.id);
     const source = raw?.url || raw?.externalUrl || '';
     const descriptor = source && window.LTMedia?.describe(source);
-    if (descriptor?.kind === 'tiktok') {
-      // #791: 틱톡 크게 보기는 공용 빛상자로 연다(구간·신호는 media-preview가 맡는다).
-      window.LTMedia?.openLightbox?.(source, clean, true, { startSeconds: raw?.startSeconds, endSeconds: raw?.endSeconds });
+    if (descriptor?.kind === 'tiktok' || descriptor?.kind === 'vimeo') {
+      // #791: 틱톡·비메오 크게 보기는 공용 빛상자로 연다(구간·신호는 media-preview가 맡는다).
+      window.LTMedia?.openLightbox?.(source, clean, descriptor.kind === 'tiktok', { startSeconds: raw?.startSeconds, endSeconds: raw?.endSeconds });
       return;
     }
     if (descriptor?.kind === 'youtube' && descriptor.videoId) {

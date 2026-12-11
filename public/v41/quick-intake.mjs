@@ -5,7 +5,7 @@
 import { parseQuickUrl } from './quick-add.mjs';
 import { rangeFields } from './domain.mjs';
 import { videoKey } from './same-stage.mjs';
-import { fetchVideoTitle } from './video-title.mjs';
+import { fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields } from './video-title.mjs';
 
 // share_target params 가 싣고 오는 쿼리 이름(매니페스트와 한 벌).
 export const INTAKE_URL_PARAM = 'quickadd';
@@ -53,6 +53,30 @@ export const INTAKE_TITLE_WAIT_MS = 4000;
 
 export async function resolveMediaMetadata(url, { describe, timeoutMs = INTAKE_TITLE_WAIT_MS, fetchImpl } = {}) {
   const parsed = parseQuickUrl(url, describe);
+  // #791: 틱톡은 제목·번호·썸네일을 한 번에 받아 platform·videoId·영상 정보로 돌려준다. 짧은 주소(번호 없음)만 정식 주소로 바꿔 담는다.
+  if (parsed.status === 'ok' && parsed.kind === 'tiktok') {
+    let tiktokTimer = null;
+    const tiktokTimedOut = new Promise((resolve) => { tiktokTimer = setTimeout(() => resolve(null), Math.max(0, timeoutMs)); });
+    try {
+      const fields = tiktokSaveFields(await Promise.race([fetchTiktokMetadata(parsed.value, fetchImpl), tiktokTimedOut]));
+      if (parsed.videoId) delete fields.url;
+      return fields;
+    } finally {
+      clearTimeout(tiktokTimer);
+    }
+  }
+  // #791 2단계: 비메오도 같은 길로 받는다. 비공개면 vimeoBlocked를 딸려 돌려줘 부르는 쪽이 담지 않고 안내한다.
+  if (parsed.status === 'ok' && parsed.kind === 'vimeo') {
+    let vimeoTimer = null;
+    const vimeoTimedOut = new Promise((resolve) => { vimeoTimer = setTimeout(() => resolve(null), Math.max(0, timeoutMs)); });
+    try {
+      const metadata = await Promise.race([fetchVimeoMetadata(parsed.value, fetchImpl), vimeoTimedOut]);
+      if (metadata?.blocked) return { vimeoBlocked: true };
+      return vimeoSaveFields(metadata);
+    } finally {
+      clearTimeout(vimeoTimer);
+    }
+  }
   if (parsed.status !== 'ok' || parsed.kind !== 'youtube' || !parsed.videoId) return {};
   let timer = null;
   const timedOut = new Promise((resolve) => { timer = setTimeout(() => resolve(''), Math.max(0, timeoutMs)); });

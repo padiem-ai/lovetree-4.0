@@ -2,6 +2,7 @@
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
 import { WINDOW_CARD_LIMIT, viewRect, windowOf, stillInside, hits, edgeBox, syncOrdered } from './tree-window.mjs';
 import { LIT_DRAW_MS, LIT_BREATHE_MS, LIT_BREATHES, LIT_TOTAL_MS, polyLength, pointAlong, pathEdges, drawPlan } from './tree-lit.mjs';
+import { createTreePaths } from './tree-path-ui.mjs';
 import { t } from '/v41/i18n/index.mjs';
 import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, mountThumbFallback, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
@@ -30,7 +31,7 @@ const SIZES = {
 };
 
 const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:1,tx:0,ty:0,pick:null,mode:'fit',windowed:false,keepId:null,byId:null,index:null,infoOf:null,wood:[],path:new Set(),
-  nodes:null,edgeTo:null,fanOut:null,litStart:0,litFor:null,litTimer:0 };
+  nodes:null,edgeTo:null,fanOut:null,litStart:0,litFor:null,litTimer:0,pinTarget:null,playingId:null };
 // 화면 근처 카드만 DOM에 둔다. 있는 카드 노드는 순간 id별로 보관한다(tree-window.mjs).
 const cardStore = new Map();
 let lastView = null;
@@ -191,7 +192,7 @@ function makeCard(c) {
           cap.prepend(kindIcon(m.kind));
         }
       });
-      if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
+      if (c.root) thumb.append(el('span', 'ts-first', t('tree.firstMoment')));
       node.append(thumb);
       node.style.setProperty('--thumb', (c.root ? state.sizes.rootCard[2] : state.sizes.card[2]) + 'px');
     }
@@ -203,7 +204,7 @@ function makeCard(c) {
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
-    node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
   } else if (c.kind === 'bundle') {
     node = el('button', 'ts-chip', `+${c.count}개`);
     node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);
@@ -271,6 +272,11 @@ function drawGround(layout, style) {
 
 function setPick(id) {
   state.pick = id;
+  relight();
+}
+// #2237 단계 3: 고정한 길이 있으면 그 길(뿌리에서 고정한 순간까지)을, 없으면 고른 순간의 길을 빛낸다. 고른 순간(pick)과 빛나는 길은 따로다.
+function relight() {
+  const id = state.pinTarget || state.pick;
   state.path = new Set();
   if (id && state.layout) for (let at = state.byId.get(id); at; at = state.byId.get(at.parentId)) state.path.add(at.id);
   stage.classList.toggle('has-pick', !!id);
@@ -281,6 +287,7 @@ function markCards() {
   for (const node of cardsEl.children) {
     node.classList.toggle('on-path', state.path.has(node.dataset.id));
     node.classList.toggle('is-pick', node.dataset.id === state.pick);
+    node.classList.toggle('is-playing', node.dataset.id === state.playingId);
     if (node.dataset.kind === 'moment') node.setAttribute('aria-pressed', String(node.dataset.id === state.pick));
   }
 }
@@ -295,8 +302,9 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const centerOf = (info) => info.pts || (info.pts = branchPoints(info.e, STYLE.curve, 14));
 const lineD = (pts) => 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
 function litChain() {
-  if (!state.pick || !state.edgeTo) return [];
-  return pathEdges(state.pick, state.edgeTo).map((e) => state.infoOf.get(e.to)).filter(Boolean);
+  const id = state.pinTarget || state.pick;
+  if (!id || !state.edgeTo) return [];
+  return pathEdges(id, state.edgeTo).map((e) => state.infoOf.get(e.to)).filter(Boolean);
 }
 // 누름(들어가기)에서만 그리기를 건다. 움직임 줄이기 설정이면 바로 켜진 채로 둔다.
 function armLit(id) {
@@ -312,13 +320,14 @@ function settleLit() {
   state.litTimer = 0;
   litMask.replaceChildren();
   layers.lit.removeAttribute('mask');
-  stage.dataset.lit = state.pick ? 'steady' : 'off';
+  stage.dataset.lit = state.pinTarget || state.pick ? 'steady' : 'off';
 }
 function drawLit(win) {
   const chain = litChain();
   const halos = document.createDocumentFragment(), ribbons = document.createDocumentFragment(), reveal = document.createDocumentFragment();
   // 다시 그려도(창 이동·크기 바꿈) 애니메이션이 처음부터 시작하지 않게 지난 시간만큼 앞당겨 잇는다.
-  const elapsed = state.litStart && state.litFor === state.pick ? performance.now() - state.litStart : Infinity;
+  const litId = state.pinTarget || state.pick;
+  const elapsed = state.litStart && state.litFor === litId ? performance.now() - state.litStart : Infinity;
   const playing = elapsed < LIT_TOTAL_MS;
   const plan = playing && elapsed < LIT_DRAW_MS
     ? drawPlan(chain.map((info) => polyLength(centerOf(info))), chain.map((info) => (state.fanOut.get(info.e.from) || 0) > 1))
@@ -341,8 +350,17 @@ function drawLit(win) {
   stage.style.setProperty('--ts-breathe-at', (playing ? Math.round(LIT_DRAW_MS - elapsed) : 0) + 'ms');
   stage.style.setProperty('--ts-breathe-ms', LIT_BREATHE_MS + 'ms');
   stage.style.setProperty('--ts-breathes', String(LIT_BREATHES));
-  stage.dataset.lit = !state.pick ? 'off' : playing ? 'play' : 'steady';
+  stage.dataset.lit = !litId ? 'off' : playing ? 'play' : 'steady';
   halos.append(ribbons);
+  // #2237 단계 3: 길 재생 중이면 지금 재생 중인 카드로 이어지는 가지를 따라 빛이 흐른다(움직임 줄이기는 흐르지 않고 켜진 채).
+  for (const { id, back, delay } of paths.flowSegments()) {
+    const info = state.infoOf.get(id);
+    if (!info || (win && !hits(info.box, win))) continue;
+    const pts = centerOf(info);
+    const line = svg('path', 'ts-flow-line' + (back ? ' is-back' : ''), { d: lineD(back ? [...pts].reverse() : pts), pathLength: 1, 'stroke-width': (info.w[0] + 6).toFixed(1) });
+    line.style.setProperty('--ts-at', delay + 'ms');
+    halos.append(line);
+  }
   layers.lit.replaceChildren(halos);
   drawWhyDots(chain, plan, elapsed);
 }
@@ -703,7 +721,7 @@ stage.addEventListener('click', (e) => {
     if (why) {
       for (const other of marks.querySelectorAll('.ts-why-dot.is-open')) if (other !== why) other.classList.remove('is-open');
       why.classList.toggle('is-open');
-    }
+    } else paths.outsideClick(); // 고정하지 않았으면 선택만 푼다(고정한 길은 그대로). 끌기·확대 직후의 누름은 위에서 이미 걸러졌다.
     return;
   }
   if (node.dataset.kind === 'moment') {
@@ -1007,8 +1025,9 @@ function renderDetailMedia(moment) {
   detailMedia.replaceChildren();
   const youtube = media.kind === 'youtube';
   const tiktok = media.kind === 'tiktok';
+  const vimeo = media.kind === 'vimeo';
   const direct = ['video', 'photo'].includes(media.kind) && (media.privateFile || media.loadUrl.startsWith('https:'));
-  if (!youtube && !tiktok && (!direct || (image && media.kind === 'photo'))) {
+  if (!youtube && !tiktok && !vimeo && (!direct || (image && media.kind === 'photo'))) {
     if (image) {
       image.className = 'ts-detail-photo';
       detailMedia.append(image);
@@ -1028,7 +1047,7 @@ function renderDetailMedia(moment) {
   const poster = el('div', 'ts-poster');
   const action = el('button', 'ts-detail-control', media.kind === 'photo' ? '사진 불러오기' : '영상 재생');
   action.type = 'button';
-  if (youtube || tiktok) action.dataset.ltPlay = '';
+  if (youtube || tiktok || vimeo) action.dataset.ltPlay = '';
   else action.dataset.ltLoad = '';
   if (image) poster.append(image);
   poster.append(action);
@@ -1066,7 +1085,7 @@ function showDetail(moment, { play = false } = {}) {
   resizeStage();
   revealInLayout(id);
   // 누름(들어가기)만 선을 그린다. 다시 읽기·뒤로 가기는 바로 켜진 채로 둔다.
-  if (play) armLit(id); else if (state.litFor !== id) armLit(null);
+  if (play && !paths.isPinned()) armLit(id); else if (paths.isPinned() || state.litFor !== id) armLit(null);
   setPick(id);
   renderDetailText(moment);
   bringPickIntoView();
@@ -1082,13 +1101,16 @@ function showDetail(moment, { play = false } = {}) {
   }).catch(()=>{});
   if (mediaChanged) renderDetailMedia(moment);
   if (changed) detailScroll.scrollTop = 0;
+  paths.onDetailShown(moment);
 }
 function hideDetail() {
   detail.hidden = true;
   detailMoment = null;
   detailMedia.replaceChildren();
+  paths.onDetailHidden();
 }
-function closeDetail() {
+// keepView: 바깥을 눌러 선택만 풀 때(자리·초점은 그대로). Esc·×는 맞춤 자리로 돌아온다.
+function closeDetail({ keepView = false } = {}) {
   if (detail.hidden) return;
   const id = String(detailMoment.id);
   hideDetail();
@@ -1097,16 +1119,43 @@ function closeDetail() {
   setPick(null);
   resizeStage();
   // #2237: Esc·×로 닫으면 맞춤 자리로 돌아온다.
-  fitAll(true);
-  rememberView();
-  focusMoment(id);
+  if (!keepView) { fitAll(true); rememberView(); focusMoment(id); }
   // 닫기는 현재 기록만 갱신한다. 셸에는 고른 순간이 남아 책에서 이어 볼 수 있다.
   rememberTree();
   parent.postMessage({ type: MSG.treeDetail, open: false }, location.origin);
 }
 showDetail = timed('detail', showDetail);
 closeDetail = timed('close', closeDetail);
-detailClose.addEventListener('click', closeDetail);
+detailClose.addEventListener('click', () => closeDetail());
+/* ── #2237 단계 3: 길 고정·길 재생(tree-path-ui.mjs) — 화면 상태는 여기서 넘기고 DOM·흐름은 모듈이 맡는다 ── */
+// 재생 중인 카드가 화면 가장자리 밖이면 가운데로 데려온다(안쪽 16% 안이면 움직이지 않는다 — 작은 나무는 흔들리지 않는다).
+function followCard(id) {
+  revealInLayout(id);
+  ensureCard(id);
+  const c = state.byId?.get(id);
+  if (!c) return;
+  const z = state.scale, cx = (c.x + c.w / 2) * z + state.tx, cy = (c.y + c.h / 2) * z + state.ty;
+  const mx = view.w * 0.16, my = view.h * 0.16;
+  if (cx > mx && cx < view.w - mx && cy > my && cy < view.h - my) return;
+  glide();
+  state.tx += view.w / 2 - cx;
+  state.ty += view.h / 2 - cy;
+  state.mode = 'free';
+  applyNow();
+}
+// 바깥 여백 누름: 선택만 풀고 자리·초점은 그대로 둔다.
+function deselect() {
+  if (detail.hidden) return false;
+  closeDetail({ keepView: true });
+  return true;
+}
+function refreshPaths() {
+  try { const fresh = parent.LT41?.tree; if (fresh && String(fresh.id) === String(data.treeId)) data.paths = Array.isArray(fresh.paths) ? fresh.paths : []; } catch { /* 셸을 못 읽으면 지금 값을 쓴다 */ }
+}
+const paths = createTreePaths({
+  $, data, state, findMoment, titleMain, dateText, describe: (url) => window.LTMedia.describe(url), canWrite, timed,
+  relight, markCards, redraw: () => refresh(true), followCard, deselect, refreshPaths, showDetail: (moment, options) => showDetail(moment, options)
+});
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || detail.hidden || document.fullscreenElement) return;
   event.preventDefault();
@@ -1200,6 +1249,7 @@ function load(){
    rememberTree();
    if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);
  }
+ paths.sync();
 }
 new ResizeObserver(() => { if (resizeStage()) rememberTree(); }).observe(stage);
 addEventListener('message',e=>{
@@ -1234,4 +1284,4 @@ load();
 globalThis.LT41_viewPainted?.('tree', visible =>
   visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (detail.hidden || visible('#treeDetail:not([hidden])'))));
 perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
-window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot,timing:{drawMs:LIT_DRAW_MS,totalMs:LIT_TOTAL_MS}};
+window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot,paths,timing:{drawMs:LIT_DRAW_MS,totalMs:LIT_TOTAL_MS}};

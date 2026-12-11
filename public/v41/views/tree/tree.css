@@ -92,7 +92,7 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 .ts-stage .ts-card.is-note .ts-title{color:var(--ts-note-ink)}
 /* #2136: 넓은 방문 화면의 제목 자리. 카드 높이에서 늘린 40px은 글자 몫이다. */
 .ts-stage[data-readable-titles] .ts-card .ts-cap{flex:0 0 60px;min-height:60px;padding:0 7px;background:var(--ts-card-bg)}
-.ts-stage[data-readable-titles] .ts-card .ts-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:var(--ts-readable-size,14px);line-height:1.2;font-weight:600;color:var(--ts-card-ink)}
+.ts-stage[data-readable-titles] .ts-card .ts-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:var(--ts-readable-size,14px);line-height:1.2;font-weight:600;color:var(--ts-card-ink);max-height:2.4em;overflow:hidden}
 .ts-stage[data-readable-titles] .ts-card.is-note .ts-cap{flex:1 1 auto;background:var(--ts-note-bg)}
 .ts-stage[data-readable-titles] .ts-card.is-note .ts-title{color:var(--ts-note-ink)}
 .ts-focused-title{margin:0;width:100%;max-height:100%;overflow:auto;white-space:normal;overflow-wrap:anywhere;font:14px/1.3 var(--lt-ui);color:var(--lt-pearl)}
@@ -132,7 +132,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   border-inline-start:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);
 }
 .ts-detail[hidden],.ts-detail :is(a,p)[hidden]{display:none}
-.ts-detail-header{
+.ts-detail-header,.ts-play-header{
   display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:12px;
   padding:12px 16px 8px;
 }
@@ -171,7 +171,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 }
 @media(max-height:400px){
   html[data-v41-screen=tree]{--ts-footer-h:36px}
-  .ts-detail-header{padding-block:4px;border-block-end:1px solid var(--lt-line)}
+  .ts-detail-header,.ts-play-header{padding-block:4px;border-block-end:1px solid var(--lt-line)}
   .ts-detail-scroll{
     padding-block:4px 8px;scrollbar-gutter:stable;
     scrollbar-width:thin;scrollbar-color:var(--lt-muted) var(--lt-stage-2);
@@ -298,4 +298,118 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-detail .ts-detail-control:disabled{cursor:default;opacity:.7}
 @media(prefers-reduced-motion:reduce){
   .ts-lit-reveal,.ts-stage[data-lit=play] .ts-halo,.ts-stage[data-lit=play] .ts-why-dot,.ts-detail:not([hidden]){animation:none}
+}
+
+/* ── #2237 단계 3: 길 고정·길 막대·의도 입력·길 재생 ───────────────────────────────────── */
+/* 길 막대는 길이 있거나 고정했을 때만 나타난다. 나타나면 무대 위에 한 줄로 앉고(영상·나무 위에 올라타지 않는다) 무대는 남은 높이에 맞춰진다. */
+.ts-workspace:has(.ts-pathbar:not([hidden])){display:flex;flex-direction:column}
+.ts-workspace:has(.ts-pathbar:not([hidden])) .ts-layout{flex:1 1 0;width:100%;height:auto;min-height:0}
+.ts-pathbar{flex:0 0 auto;display:grid;gap:6px;max-height:55%;overflow:auto;padding:8px 16px;border-block-end:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:var(--lt-ui)}
+.ts-pathbar[hidden],.ts-pathbar [hidden]{display:none}
+.ts-pathbar-chips{display:flex;gap:8px;overflow-x:auto;padding-block:2px;scrollbar-width:thin}
+.ts-path-chip,.ts-path-control{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-stage-2);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);white-space:nowrap;cursor:pointer}
+.ts-path-chip{flex:0 0 auto;max-width:240px;justify-content:flex-start}
+.ts-path-chip{overflow:hidden;text-overflow:ellipsis;display:block;line-height:42px}
+.ts-path-chip[aria-pressed=true],.ts-path-control.is-primary{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
+.ts-path-chip:disabled,.ts-path-control:disabled{cursor:default;opacity:.7}
+.ts-path-chip:hover:not(:disabled),.ts-path-control:hover:not(:disabled){border-color:var(--lt-role-accent-bg)}
+.ts-path-chip:focus-visible,.ts-path-control:focus-visible,.ts-field input:focus-visible,.ts-field select:focus-visible,.ts-play-item:focus-visible,.ts-play-switch:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+/* 길 띠: 휴대폰은 두 줄(1줄 이름+단추, 2줄 정보 한 줄), 넓은 화면은 한 줄. */
+.ts-pathbar-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title actions" "text text";align-items:center;gap:4px 12px}
+.ts-pathbar-title{grid-area:title;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:650 15px/1.35 var(--lt-ui)}
+.ts-pathbar-text{grid-area:text;display:flex;align-items:baseline;gap:8px;min-width:0}
+.ts-pathbar-meta{flex:0 0 auto;font-size:12px;line-height:1.3;color:var(--ts-soft-ink)}
+.ts-pathbar-reflection{flex:0 1 auto;min-width:0;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:13px/1.4 var(--lt-ui);cursor:pointer}
+.ts-pathbar-reflection.is-expanded{white-space:normal;overflow:visible;text-overflow:clip}
+.ts-pathbar-actions{grid-area:actions;display:flex;gap:8px;align-items:center}
+@media(min-width:700px){
+  .ts-pathbar{display:flex;align-items:center;gap:12px}
+  .ts-pathbar-chips{flex:0 1 auto;min-width:0}
+  .ts-pathbar-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex:1 1 auto;min-width:0}
+  .ts-pathbar-text{flex:1 1 auto}
+  .ts-pathbar-actions{margin-left:auto;flex:0 0 auto}
+  .ts-pathbar-form{flex:1 1 auto;min-width:0}
+}
+.ts-pathbar .ts-pathbar-close{width:44px;padding:0;font-size:23px;line-height:1}
+.ts-pathbar-confirm{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+/* 의도 입력: 제목 한 줄·감상 한 줄·감정(선택). 비워도 된다. */
+.ts-pathbar-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.ts-field{display:grid;gap:10px;min-width:0;font-size:12px;line-height:1.3;color:var(--ts-soft-ink)}
+.ts-field input,.ts-field select{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:14px/1.3 var(--lt-ui)}
+.ts-field select{appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.ts-pathbar-formactions{display:flex;gap:8px}
+.ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
+/* 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다. */
+.ts-path-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;margin:0;max-width:min(92vw,480px);padding:10px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ts-path-toast[hidden]{display:none}
+@media(max-width:699px){
+  .ts-pathbar{padding:8px 12px}
+  /* 휴대폰: 길을 고정해 보는 동안은 칩 줄을 접어 길 막대를 낮게 둔다(아래 판의 이어진 순간이 스크롤 없이 보이게). 풀면 칩이 돌아온다. */
+  .ts-pathbar[data-view=view] .ts-pathbar-chips{display:none}
+  /* 휴대폰은 칩이 접히므로 이름은 제목 줄이 보인다(넓은 화면의 알약 중복 제거와 짝). */
+  .ts-pathbar[data-view=view] .ts-pathbar-title{display:block}
+  .ts-pathbar-form{grid-template-columns:minmax(0,1fr) auto;row-gap:16px}
+  .ts-pathbar-form .ts-field:not(.ts-field-emotion){grid-column:1/-1}
+}
+
+/* 판의 '이 길 고정'(내 트리) / '이 길 재생'(읽기 전용): 제목 줄 안, × 왼쪽. 보이지 않을 때는 머리줄 모양이 그대로다. */
+.ts-detail .ts-detail-control[hidden]{display:none}
+.ts-detail .ts-detail-pin{white-space:nowrap;padding:0 12px}
+.ts-detail-header:has(.ts-detail-pin:not([hidden])){grid-template-columns:minmax(0,1fr) auto 44px}
+
+/* 길 재생 칸: 판과 같은 자리(오른쪽, 휴대폰은 아래)를 쓴다. 재생 중에는 순간 판을 잠시 가린다. 유튜브 재생기 위에는 아무것도 올리지 않는다. */
+.ts-layout[data-play=on] #treeDetail{display:none}
+/* 재생 중에는 제목·닫기를 재생 판 한 곳에만 둔다 — 길 띠는 재생 동안 감춘다. */
+.ts-workspace:has(.ts-layout[data-play=on]) .ts-pathbar{display:none}
+/* 영상 칸은 스크롤 밖에 고정이다 — 순서 목록을 눌러 스크롤해도 영상이 밀려 나가지 않는다. 휴대폰은 재생 칸을 70%로 키운다. */
+.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto}
+.ts-play-top{min-width:0;padding:0 16px 8px}
+.ts-play .ts-play-reflection{margin:0 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.5 var(--lt-ui)}
+.ts-play-stage{width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+@media(max-width:699px){
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,72%)}
+  /* 휴대폰 재생 중: 길 막대는 제목과 ×만 남기고(제목·감상은 재생 칸 위에 이미 있다), 영상은 왼쪽·글은 오른쪽에 둬서 순서 목록이 보이게 한다. */
+  .ts-play-top{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;padding-inline:12px}
+  .ts-play-top>*{grid-column:2}
+  .ts-play-top>.ts-play-stage{grid-column:1;grid-row:1/span 4;width:176px}
+  .ts-play .ts-play-now{margin-top:0}
+  .ts-play .ts-play-header{padding:8px 12px 4px}
+  .ts-play .ts-detail-scroll{padding-inline:12px}
+  .ts-play .ts-play-hint{display:none}
+}
+@media(max-height:400px){.ts-play-stage{width:min(100%,160px)}}
+.ts-play-stage>div,.ts-play-stage iframe{display:block;width:100%;height:100%;border:0}
+.ts-play .ts-play-notice{margin:8px 0 0;font-size:13px;line-height:1.45}
+.ts-play .ts-play-notice a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.ts-play .ts-play-original{display:inline-flex;align-items:center;min-height:44px}
+.ts-play #treePlayRetry{margin-top:8px}
+.ts-play .ts-play-now{margin:8px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 13px/1.4 var(--lt-ui);overflow-wrap:anywhere}
+.ts-play-list{list-style:none;margin:6px 0 12px;padding:0;display:grid;gap:4px}
+.ts-play-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);
+  background:var(--lt-stage);color:var(--lt-pearl);font:13px/1.3 var(--lt-ui);text-align:left;cursor:pointer}
+.ts-play-item:hover{border-color:var(--lt-role-accent-bg)}
+.ts-play-item[aria-current=step]{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:650}
+.ts-play-row.is-skipped .ts-play-item{border-style:dashed}
+.ts-play-no{font-variant-numeric:tabular-nums}
+.ts-play-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ts-play-flag{font-size:12px}
+.ts-play-foot{gap:6px}
+.ts-play-switch{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 0 0 58px;border:0;background:none;color:var(--lt-pearl);font:600 13px/1.3 var(--lt-ui);cursor:pointer;text-align:left}
+.ts-play-switch::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:42px;height:22px;border-radius:999px;background:var(--lt-muted);transition:background .15s ease}
+.ts-play-switch::after{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:var(--lt-pearl);transition:left .15s ease}
+.ts-play-switch[aria-checked="true"]::before{background:var(--lt-primary)}
+.ts-play-switch[aria-checked="true"]::after{left:23px;background:var(--lt-primary-ink)}
+.ts-play .ts-play-hint{margin:0;font-size:12px;line-height:1.4;color:var(--ts-soft-ink)}
+@media(max-height:400px){.ts-play .ts-play-hint{display:none}}
+
+/* 지금 재생 중인 카드: 금색 테가 또렷하고, 앞 카드에서 이어진 가지를 따라 빛이 흘러온다(흐림 없이 선의 밝기만). */
+/* 테는 outline으로 그린다 — 작게 맞춘 보기(data-lod=far)는 카드의 box-shadow를 꺼서 그림자 테가 사라진다. */
+.ts-card.is-playing{border-color:var(--ts-path);outline:4px solid var(--ts-path);outline-offset:3px;box-shadow:0 0 36px var(--lt-gold-glow),var(--ts-card-shadow)}
+.ts-stage[data-lod=far] .ts-card.is-playing{box-shadow:0 0 28px var(--lt-gold-glow)}
+.ts-card.is-playing::after{border-color:var(--ts-path);opacity:1}
+.ts-flow-line{fill:none;stroke:var(--ts-path);stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;animation:ts-flow .7s linear var(--ts-at,0ms) both}
+@keyframes ts-flow{to{stroke-dashoffset:-1}}
+@media(prefers-reduced-motion:reduce){
+  .ts-flow-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0;opacity:.9}
 }

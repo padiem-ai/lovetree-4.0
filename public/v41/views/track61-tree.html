@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko" data-v41-screen="tree">
 <head><link rel="icon" type="image/x-icon" href="/favicon.ico"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>러브트리 4.1 · 트리 보기</title><!-- modulepreload:start (tools/v41-modulepreload.mjs가 만든다) --><link rel="modulepreload" href="/v41/auto-title.mjs"><link rel="modulepreload" href="/v41/book-usability.mjs"><link rel="modulepreload" href="/v41/domain.mjs"><link rel="modulepreload" href="/v41/frame-messages.js"><link rel="modulepreload" href="/v41/frame-messages.mjs"><link rel="modulepreload" href="/v41/header-state.mjs"><link rel="modulepreload" href="/v41/html-escape.mjs"><link rel="modulepreload" href="/v41/i18n/core.js"><link rel="modulepreload" href="/v41/i18n/en.mjs"><link rel="modulepreload" href="/v41/i18n/index.mjs"><link rel="modulepreload" href="/v41/i18n/ko.mjs"><link rel="modulepreload" href="/v41/local-date.js"><link rel="modulepreload" href="/v41/local-date.mjs"><link rel="modulepreload" href="/v41/moment-display.mjs"><link rel="modulepreload" href="/v41/screen-toolbar.mjs"><link rel="modulepreload" href="/v41/tag-model.mjs"><link rel="modulepreload" href="/v41/tags.mjs"><link rel="modulepreload" href="/v41/theme-registry.js"><link rel="modulepreload" href="/v41/thumb-fallback.mjs"><link rel="modulepreload" href="/v41/tree-name.js"><link rel="modulepreload" href="/v41/tree-name.mjs"><link rel="modulepreload" href="/v41/tree-open-view.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-layout.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-lit.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-window.mjs"><link rel="modulepreload" href="/v41/views/tree/tree.js"><link rel="modulepreload" href="/v41/youtube-id.js"><link rel="modulepreload" href="/v41/youtube-id.mjs"><!-- modulepreload:end -->
+<title>러브트리 4.1 · 트리 보기</title><!-- modulepreload:start (tools/v41-modulepreload.mjs가 만든다) --><link rel="modulepreload" href="/v41/auto-title.mjs"><link rel="modulepreload" href="/v41/book-usability.mjs"><link rel="modulepreload" href="/v41/domain.mjs"><link rel="modulepreload" href="/v41/frame-messages.js"><link rel="modulepreload" href="/v41/frame-messages.mjs"><link rel="modulepreload" href="/v41/header-state.mjs"><link rel="modulepreload" href="/v41/html-escape.mjs"><link rel="modulepreload" href="/v41/i18n/core.js"><link rel="modulepreload" href="/v41/i18n/en.mjs"><link rel="modulepreload" href="/v41/i18n/index.mjs"><link rel="modulepreload" href="/v41/i18n/ko.mjs"><link rel="modulepreload" href="/v41/local-date.js"><link rel="modulepreload" href="/v41/local-date.mjs"><link rel="modulepreload" href="/v41/moment-display.mjs"><link rel="modulepreload" href="/v41/moment-source.mjs"><link rel="modulepreload" href="/v41/playback-core.mjs"><link rel="modulepreload" href="/v41/public-thumbnail.mjs"><link rel="modulepreload" href="/v41/scene-picks.mjs"><link rel="modulepreload" href="/v41/screen-toolbar.mjs"><link rel="modulepreload" href="/v41/segment-capture.mjs"><link rel="modulepreload" href="/v41/tag-model.mjs"><link rel="modulepreload" href="/v41/tags.mjs"><link rel="modulepreload" href="/v41/theme-registry.js"><link rel="modulepreload" href="/v41/thumb-fallback.mjs"><link rel="modulepreload" href="/v41/tree-name.js"><link rel="modulepreload" href="/v41/tree-name.mjs"><link rel="modulepreload" href="/v41/tree-open-view.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-layout.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-lit.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-path-player.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-path-ui.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-path.mjs"><link rel="modulepreload" href="/v41/views/tree/tree-window.mjs"><link rel="modulepreload" href="/v41/views/tree/tree.js"><link rel="modulepreload" href="/v41/youtube-id.js"><link rel="modulepreload" href="/v41/youtube-id.mjs"><!-- modulepreload:end -->
 <script src="/v41/theme-registry.js"></script><script>try{const registry=LT41_THEME_REGISTRY;let stored='';try{stored=localStorage.getItem('lt41.theme')||''}catch{}let theme=registry.find(stored);if(!stored&&window.parent!==window)theme=registry.find(parent.document.documentElement.getAttribute('data-lt-theme'));registry.apply(document.documentElement,theme?.id)}catch(e){}</script>
 <script>
   // Preview-only early fetch: the native tree and production page stay untouched.
@@ -31,6 +31,37 @@
 <button id="goRoot" type="button">뿌리로</button><button id="goFit" type="button" aria-label="맞춤" title="맞춤">⤢</button><button id="zoomOut" type="button" aria-label="축소">−</button><button id="zoomIn" type="button" aria-label="확대">＋</button><button id="fullscreenBtn" type="button" aria-label="전체 화면" title="전체 화면" aria-pressed="false">⛶</button>
 </div></div><script>/* #1433: 첫 그림 전에 도구 줄을 마지막 모양으로 맞춘다. 남의 트리·예시는 트리 이름 표로 바꾸고(screen-toolbar.mjs가 같은 판정으로 이어받는다). */(function(){var bar=document.currentScript.previousElementSibling,own=false;try{var c=window.parent.LT41;own=!!(c&&c.source==='server'&&c.writable===true&&c.tree&&!c.tree.demoData)}catch(e){}var choice=bar.querySelector('.lt-toolbar-tree-choice');if(!own&&choice){var label=document.createElement('span');label.className='lt-toolbar-tree-choice lt-toolbar-tree-label';label.innerHTML='<span class="lt-toolbar-tree-name"></span>';choice.replaceWith(label)}})()</script>
 <div class="ts-workspace">
+<section class="ts-pathbar" id="treePathBar" aria-label="길" hidden>
+  <div class="ts-pathbar-chips" id="treePathChips" role="group" aria-label="저장한 길" hidden></div>
+  <div class="ts-pathbar-main" id="treePathMain" hidden>
+      <strong class="ts-pathbar-title" id="treePathTitle"></strong>
+      <div class="ts-pathbar-text">
+      <span class="ts-pathbar-meta" id="treePathMeta"></span>
+      <p class="ts-pathbar-reflection" id="treePathReflection" hidden></p>
+    </div>
+    <div class="ts-pathbar-actions">
+      <button class="ts-path-control is-primary" id="treePathPlay" type="button">재생</button>
+      <button class="ts-path-control" id="treePathDelete" type="button" hidden>지우기</button>
+      <button class="ts-path-control ts-pathbar-close" id="treePathClose" type="button" aria-label="길 풀기"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ts-pathbar-confirm" id="treePathConfirm" role="group" hidden>
+      <span id="treePathConfirmText">이 길을 지울까요? 순간은 그대로 남아요.</span>
+      <button class="ts-path-control" id="treePathConfirmYes" type="button">지우기 확인</button>
+      <button class="ts-path-control" id="treePathConfirmNo" type="button">취소</button>
+    </div>
+  </div>
+  <form class="ts-pathbar-form" id="treePathForm" novalidate hidden>
+    <label class="ts-field"><span id="treePathTitleLabel">길 제목</span><input id="treePathTitleInput" type="text" maxlength="100" autocomplete="off"></label>
+    <label class="ts-field"><span id="treePathReflectionLabel">감상 한 줄</span><input id="treePathReflectionInput" type="text" maxlength="500" autocomplete="off"></label>
+    <label class="ts-field ts-field-emotion"><span id="treePathEmotionLabel">감정</span><select id="treePathEmotion"></select></label>
+    <div class="ts-pathbar-formactions">
+      <button class="ts-path-control is-primary" id="treePathSubmit" type="submit">고정</button>
+      <button class="ts-path-control" id="treePathCancel" type="button">취소</button>
+    </div>
+  </form>
+  <p class="ts-pathbar-status" id="treePathStatus" role="status" hidden></p>
+</section>
+<p class="ts-path-toast" id="treePathToast" role="status" hidden></p>
 <div class="ts-layout">
 <main class="ts-stage" id="stage" tabindex="0" aria-label="트리 보기 — 끌어서 옮기고, 휠이나 두 손가락으로 확대합니다">
   <div class="ts-world" id="world">
@@ -43,6 +74,7 @@
 <aside class="ts-detail" id="treeDetail" aria-labelledby="treeDetailTitle" hidden>
   <header class="ts-detail-header">
     <h2 id="treeDetailTitle" aria-live="polite"></h2>
+    <button class="ts-detail-control ts-detail-pin" id="treeDetailPin" type="button" hidden>이 길 고정</button>
     <button class="ts-detail-control ts-detail-close" id="treeDetailClose" type="button" aria-label="순간 닫기"><span aria-hidden="true">×</span></button>
   </header>
   <div class="ts-detail-scroll" id="treeDetailScroll" tabindex="0" role="group" aria-label="순간 내용">
@@ -63,6 +95,33 @@
       <button class="ts-detail-control" id="treeDetailMap" type="button" aria-label="지도에서 보기">지도</button>
       <a class="ts-detail-control" id="treeDetailSource" target="_blank" rel="noopener noreferrer" hidden>원본 링크 열기</a>
     </div>
+  </div>
+</aside>
+<aside class="ts-detail ts-play" id="treePlay" aria-labelledby="treePlayTitle" hidden>
+  <header class="ts-play-header">
+    <h2 id="treePlayTitle"></h2>
+    <button class="ts-detail-control ts-detail-close" id="treePlayClose" type="button" aria-label="재생 닫기"><span aria-hidden="true">×</span></button>
+  </header>
+  <div class="ts-play-top" id="treePlayTop">
+    <p class="ts-play-reflection" id="treePlayReflection" hidden></p>
+    <div class="ts-play-stage" id="treePlayStage"><div id="treePlayer"></div></div>
+    <p class="ts-play-notice" id="treePlayNotice" role="status" hidden></p>
+    <button class="ts-detail-control" id="treePlayRetry" type="button" hidden>다시 시도</button>
+    <p class="ts-play-now" id="treePlayNow" aria-live="polite"></p>
+  </div>
+  <div class="ts-detail-scroll" id="treePlayScroll" tabindex="0" role="group" aria-label="재생 순서">
+    <h3 class="ts-path-title" id="treePlayListLabel">재생 순서</h3>
+    <ol class="ts-play-list" id="treePlayList" aria-labelledby="treePlayListLabel"></ol>
+  </div>
+  <div class="ts-detail-foot ts-play-foot">
+    <div class="ts-detail-actions ts-play-controls" role="group" aria-label="재생 조작">
+      <button class="ts-detail-control" id="treePlayPrev" type="button">이전</button>
+      <button class="ts-detail-control is-primary" id="treePlayToggle" type="button">멈춤</button>
+      <button class="ts-detail-control" id="treePlayNext" type="button">다음</button>
+      <button class="ts-detail-control" id="treePlayRestart" type="button">처음부터</button>
+    </div>
+    <button type="button" class="ts-play-switch" id="treePlayWatch" role="switch" aria-checked="false"><span id="treePlayWatchLabel">끝까지 보기</span></button>
+    <p class="ts-play-hint" id="treePlayWatchHint"></p>
   </div>
 </aside>
 </div>

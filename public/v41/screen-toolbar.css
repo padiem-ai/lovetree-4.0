@@ -419,10 +419,11 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#lensBtn){width:71.49px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#playAllBtn){width:88.91px}
 /* #2165: 단추 이름이 '▶ 처음부터 이어 보기'로 길어져 마지막 폭을 다시 잡는다(보드와 같은 값).
-   154px는 넓은 화면 전용이다 — 중간 폭에서는 여섯 조작이 줄 안에 다 보여야 하고(844×390), 좁은 화면에서는 글자 폭으로 둔다. */
+   154px는 넓은 화면 전용이다 — 중간 폭에서는 여섯 조작이 줄 안에 다 보여야 하고(844×390),
+   좁은 화면(600px 이하)도 마지막 폭으로 고정한다(#2561 — 글자 폭으로 두면 글꼴 교체 때 대체 글꼴 폭만큼 줄었다). */
 @media(min-width:1200px){:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:154px}}
 @media(min-width:601px) and (max-width:1199px){:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:121.59px}}
-@media(max-width:600px){:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:auto}}
+@media(max-width:600px){:where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:132.9px}}
 
 /* #2081: 방문 서재는 읽기 전용 도구 줄의 안쪽 여백도 처음부터 맞춘다. */
 html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}

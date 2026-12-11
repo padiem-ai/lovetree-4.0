@@ -320,6 +320,62 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
 // ── #1098 2단계 — 쇼츠(순간 보기)의 그 순간 ♡·댓글: 레일에 ♡ 수·댓글 수(3 미만은 숫자 없음),
 // ♡ 누르기는 순간 반응 API(PUT/DELETE), 댓글 읽기·쓰기는 순간 댓글 API, 막히면 서버 응답 안내를 그대로 보여 준다.
 // 로그인 없이 모의 응답만 쓴다(실제 계정·비밀값 미사용).
+test('#2547 순간 댓글의 삭제와 답글은 390·1440 밤·정원에서 같은 둥근 44px 단추 줄을 쓴다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night','garden']) {
+      const moment = { hearts: 0, comments: 1, commentList: [
+        { id: 'fixture', authorLabel: '나', body: '댓글 단추를 확인해요.', createdAt: '2026-11-20T09:00:00.000Z', canDelete: true }
+      ] };
+      const h = await boot(browser, { width, height: 900, theme, moment });
+      try {
+        await h.page.locator('#community-moments-panel .moments-rail-button[aria-label="댓글"]').click();
+        const dialog = h.page.locator('.moments-comments-dialog:not([hidden])');
+        h.page.setDefaultTimeout(8000);
+        const remove = dialog.getByRole('button', {name:'삭제',exact:true});
+        const reply = dialog.getByRole('button', {name:'답글',exact:true});
+        const style = button => button.evaluate(el => {
+          const css = getComputedStyle(el);
+          const pill = getComputedStyle(el,'::before');
+          const background = getComputedStyle(el.closest('.moments-comments-dialog')).backgroundColor;
+          const luminance = color => color.match(/[\d.]+/g).slice(0,3).map(Number).map(v => {
+            const s=v/255;
+            return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4;
+          }).reduce((sum,value,i)=>sum+value*[0.2126,0.7152,0.0722][i],0);
+          const contrast = color => {
+            const values=[luminance(color),luminance(background)].sort((a,b)=>b-a);
+            return (values[0]+0.05)/(values[1]+0.05);
+          };
+          const box=el.getBoundingClientRect();
+          const tools=el.parentElement.getBoundingClientRect();
+          const text = document.createRange();text.selectNodeContents(el);
+          return {width:box.width,height:box.height,y:box.top,rightGap:tools.right-box.right,
+            textWidth:text.getBoundingClientRect().width,radius:parseFloat(pill.borderTopLeftRadius),
+            inset:parseFloat(pill.top),border:pill.borderTopWidth,color:css.color,background:css.backgroundColor,
+            pillBackground:pill.backgroundColor,font:css.fontSize,textContrast:contrast(css.color),borderContrast:contrast(pill.borderTopColor),
+            edgeHit:el.contains(document.elementFromPoint(box.left+box.width/2,box.top+2))};
+        });
+        const [a,b]=await Promise.all([style(remove),style(reply)]);
+        const details=JSON.stringify({width,theme,a,b});
+        for(const button of [a,b]) {
+          assert.ok(button.width>=44&&button.height>=44&&button.edgeHit,details);
+          assert.ok(button.width<=Math.max(44,button.textWidth+24)&&button.radius>=22&&button.inset>=6,details);
+          assert.equal(button.border,'1px',details);
+          assert.equal(button.background,'rgba(0, 0, 0, 0)',details);
+          assert.equal(button.pillBackground,'rgba(0, 0, 0, 0)',details);
+          assert.ok(button.textContrast>=4.5&&button.borderContrast>=4.5,details);
+        }
+        assert.equal(a.y,b.y,details);
+        assert.ok(b.rightGap<1,details);
+        assert.equal(a.font,b.font,details);
+        await reply.click();
+        assert.equal(await reply.getAttribute('aria-expanded'),'true');
+      } finally { await h.ctx.close(); await new Promise(resolve=>{h.server.close(resolve);h.server.closeAllConnections();}); }
+    }
+  } finally { await browser.close(); }
+});
+
 test('#1098 2단계 — 쇼츠의 그 순간 ♡·댓글 수와 순간 단위 ♡ 누르기·댓글 쓰기', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
@@ -627,6 +683,13 @@ test('#1098 회색 썸네일이면 제목 카드로 바뀐다', { skip: REQUIRE 
 
 import {expectNoHistoryGrowth} from './helpers/history-assert.mjs';
 
+// #2543 보충: 휴대폰 [트리·순간]은 접은 단추 + 목록으로 고른다. PC는 펼친 탭 단추를 그대로 누른다.
+const clickTab=async(page,which)=>{
+ const narrow=await page.evaluate(()=>matchMedia('(max-width: 780px)').matches).catch(()=>false);
+ if(narrow){await page.locator('.community-mobile-tabs-button').click();await page.locator(`.community-mobile-tabs-menu .community-sort-option[data-tab="${which}"]`).click();}
+ else await page.locator(which==='moments'?'#community-tab-moments':'#community-tab-trees').click();
+};
+
 test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤로 가기', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
  if(skip)assert.fail(skip);
  const browser=await chromium.launch({headless:true});
@@ -645,7 +708,7 @@ test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤�
    const home=await navState();assert.equal(home.hash,'#explore');
    await expectNoHistoryGrowth(page,async()=>page.locator('#community-sort').selectOption({index:1}),width+' 정렬');
    await page.route('**/api/public/moments**',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items:items.slice(0,6),total:6,groups:GROUPS})}));
-   await page.locator('#community-tab-moments').click();
+   await clickTab(page,'moments');
    await page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId);
    assert.equal((await navState()).hash,'#explore/moments');
    if (width === 390 && await page.locator('.moments-toolbar .moments-info-button').isVisible()) await page.locator('.moments-toolbar .moments-info-button').click();
@@ -657,8 +720,8 @@ test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤�
    assert.equal(await page.locator('.moments-add-dialog').evaluate(el=>el.hidden),true,width+' 담기 창 한 번 뒤로 가기');
    assert.equal((await navState()).hash,'#explore/moments',width+' 담기 창 화면 유지');
    await back();assert.deepEqual(await navState(),home,width+' 순간 → 트리 복원');
-   await page.locator('#community-tab-moments').click();
-   await page.locator('#community-tab-trees').click();
+   await clickTab(page,'moments');
+   await clickTab(page,'trees');
    await back();
    assert.equal((await navState()).hash,'#explore/moments',width+' 트리 → 순간 복원');
    await back();assert.deepEqual(await navState(),home,width+' 이전 트리 복원');
@@ -711,7 +774,7 @@ test('#1294 순간 밀기 기록 누적 없음·댓글 뒤로 가기·탭 복원
    assert.equal(await page.locator('.moments-comments-dialog').evaluate(el=>el.hidden),true,width+' 댓글 뒤로 가기');
    assert.equal(await page.evaluate(()=>location.hash),'#explore/moments',width+' 댓글 뒤로 가기 주소 유지');
    const selected=await stage.getAttribute('data-lt-moments-id');
-   await page.locator('#community-tab-trees').click();
+   await clickTab(page,'trees');
    await page.goBack();await page.waitForTimeout(130);
    assert.equal(await page.evaluate(()=>location.hash),'#explore/moments',width+' 탭 돌아오기');
    assert.equal(await stage.getAttribute('data-lt-moments-id'),selected,width+' 순간 위치 복원');
@@ -982,17 +1045,21 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
     const page=await ctx.newPage();
     await page.goto(base+'/v41/#explore',{waitUntil:'domcontentloaded'});
     await page.locator('.community-card').first().waitFor();
-    const initial=await page.evaluate(()=>{
+    const initial=await page.evaluate(w=>{
      const r=s=>{const b=document.querySelector(s).getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}};
-     return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,row:r('.community-top-row'),tabs:r('.community-tabs'),
+     // #2543 보충: 휴대폰에서는 접은 단추 하나가 두 탭 자리를 맡는다.
+     const tabSel=w<=780?'.community-mobile-tabs-button':'.community-tabs';
+     const firstSel=w<=780?'.community-mobile-tabs-button':'#community-tab-trees';
+     const secondSel=w<=780?'.community-mobile-tabs-button':'#community-tab-moments';
+     return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,row:r('.community-top-row'),tabs:r(tabSel),
       search:r('.community-search-toggle'),sort:r('.community-sort-label'),icon:r('.community-sort-label'),
-      firstTab:r('#community-tab-trees'),secondTab:r('#community-tab-moments'),queryName:document.querySelector('#community-query').getAttribute('aria-label'),
+      firstTab:r(firstSel),secondTab:r(secondSel),queryName:document.querySelector('#community-query').getAttribute('aria-label'),
       feedbackHidden:document.querySelector('#community-feedback').hidden,
       findVisible:[...document.querySelectorAll('button.community-group-find')].some(e=>e.getBoundingClientRect().width>0),
       names:[...document.querySelectorAll('.community-card-owner')].map(e=>e.textContent),
       groups:[...document.querySelectorAll('#community-groups button')].map(e=>e.textContent),
       ownerLink:document.querySelector('.community-card-owner a')!==null};
-    });
+    },width);
     assert.equal(initial.scroll,initial.viewport,width+'/'+theme+': 가로 넘침 0');
     assert.equal(Math.round(initial.tabs.y+initial.tabs.h/2),Math.round(initial.search.y+initial.search.h/2),width+'/'+theme+': 탭·찾기 한 줄(가운데)');
     assert.equal(Math.round(initial.search.y+initial.search.h/2),Math.round(initial.sort.y+initial.sort.h/2),width+'/'+theme+': 찾기·정렬 한 줄(가운데)');
@@ -1038,7 +1105,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
      const rose=[roles['--lt-rose'],roles['--lt-rose-ink']];
      assert.ok(Object.entries(roles).filter(([name])=>name.startsWith('--lt-role-')).every(([,value])=>!rose.includes(value)),width+'/밤: 역할 색에 분홍 없음');
     }
-    const idleTab=page.locator('#community-tab-moments'),tabBefore=await idleTab.evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color,cursor:s.cursor};});
+    const idleTab=page.locator(width<=780?'.community-mobile-tabs-button':'#community-tab-moments'),tabBefore=await idleTab.evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color,cursor:s.cursor};});
     await idleTab.hover();const tabAfter=await idleTab.evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color,cursor:s.cursor};});
     assert.notDeepEqual([tabAfter.bg,tabAfter.color],[tabBefore.bg,tabBefore.color],width+'/'+theme+': 비선택 탭 마우스 올림 변화');
     assert.equal(tabAfter.cursor,'pointer');await page.mouse.move(0,0);
@@ -1067,9 +1134,9 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
     await page.locator('.community-search-close').click();
     await page.locator('.community-sort-trigger').click();
     await page.locator('.community-sort-option[data-sort="popular"]').click();
-    assert.equal(await page.locator('#community-sort option[value="popular"]').textContent(),'많이 담긴 순',width+'/'+theme+': 정렬 선택 이름');
+    assert.equal(await page.locator('#community-sort option[value="popular"]').textContent(),'많이 담긴',width+'/'+theme+': 정렬 선택 이름');
     assert.equal(await page.locator('#community-sort').inputValue(),'popular',width+'/'+theme+': 인기순 선택 유지');
-    await page.locator('#community-tab-moments').click();
+    await clickTab(page,'moments');
     const moment=await page.evaluate(()=>({
      row:document.querySelector('.community-top-row').getBoundingClientRect().height,
      search:document.querySelector('#community-search-form').getBoundingClientRect().width,
@@ -1079,7 +1146,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
     assert.equal(moment.search,0,width+'/'+theme+': 순간 찾기 숨김');
     assert.equal(moment.sort,'hidden',width+'/'+theme+': 순간 정렬 숨김');
     assert.equal(moment.scroll,moment.view,width+'/'+theme+': 순간 가로 넘침 0');
-    await page.locator('#community-tab-trees').click();
+    await clickTab(page,'trees');
     assert.equal(await page.locator('#community-sort').inputValue(),'popular',width+'/'+theme+': 돌아와도 인기순 유지');
     console.log('윗줄 점검',width,theme,'통과');
    }finally{await ctx.close();}
@@ -1809,7 +1876,7 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      assert.equal(await previous.isVisible(),true);
     }
     await ctx.route('**/api/community/shares?*',route=>route.fulfill({json:{items:trees,totalVisible:trees.length,nextCursor:null,groups:[],groupsAll:[]}}));
-    await page.getByRole('tab',{name:'트리',exact:true}).click();
+    await clickTab(page,'trees');
     const list=page.locator('#community-list');
     await list.locator('.community-card').first().waitFor({state:'visible'});
     const count=width>=2560?6:width>=1920?5:width>=901?4:width>=781?3:2;
@@ -2229,7 +2296,16 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
         else assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
         assert.equal(Math.round(inMoments.overlap), 0, `${key}: 알림이 영상과 겹치지 않는다 — ${JSON.stringify(inMoments)}`);
 
-        await page.locator('#community-tab-trees').click();
+        // #2543 보충: 휴대폰 탭 전환은 메뉴를 거치므로 실제 클릭 대기가 토스트 수명(6.5초)을 넘길 수 있다 — 메뉴 누름 자체는 그대로 실행한다.
+        await page.evaluate(() => {
+          const btn = document.querySelector('.community-mobile-tabs-button');
+          if (btn && getComputedStyle(btn).display !== 'none') {
+            btn.click();
+            document.querySelector('.community-mobile-tabs-menu .community-sort-option[data-tab="trees"]')?.click();
+          } else {
+            document.getElementById('community-tab-trees')?.click();
+          }
+        });
         await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });
         await page.waitForTimeout(200);
         const inTrees = await page.evaluate(() => {

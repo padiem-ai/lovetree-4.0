@@ -61,7 +61,7 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 .community-reaction-group{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}.community-reaction-group .community-reaction{padding:6px 8px;min-height:44px;font-size:13px}
 .community-comment-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.community-comment-tools button{min-height:44px}
 .community-comment-edit{display:grid;gap:7px;margin-top:6px}.community-comment-edit textarea{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}
-.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:#d9bdc8!important}
+.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:var(--community-link-ink,#d9bdc8)!important}
 @media(max-width:780px){#community-menu{min-width:44px}.community-cover{min-height:210px}.community-reaction-group{flex-wrap:wrap}.community-reaction-group .community-reaction{flex:0 1 auto}.community-report-form{grid-template-columns:1fr}.community-report-form button{width:100%}}
 @media(max-width:390px){.community-reaction-group{gap:4px}.community-reaction-group .community-reaction{min-height:44px}.community-comment-tools button{flex:1 1 auto}.community-comment-edit textarea{min-height:44px;width:100%}}
 
@@ -173,7 +173,7 @@ html[data-lt-auth-phase=pending] #mobile-add{visibility:hidden;pointer-events:no
 @media(min-width:781px){
  html[data-lt-auth-phase] .app-header .tree-slot{flex:0 0 208px;width:208px}
  html[data-lt-auth-phase] .app-header .account-slot{flex:0 0 80px;width:80px;justify-content:flex-end}
- html[data-lt-auth-phase] .app-header #write-menu{flex:0 0 122px;width:122px}
+ html[data-lt-auth-phase] .app-header #write-menu{flex:0 1 auto;width:auto;min-width:122px}
 }
 /* #1026: 늦게 도착하는 글꼴의 한글 폭을 미리 맞춰 머리줄·안내 문구 이동을 줄인다.
    #2283: 한글 글꼴 이름이 다른 기계(리눅스 실행기 포함)에서는 'LT UI Metric Fallback'(맑은 고딕만)이 맞지 않아,
@@ -378,11 +378,11 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 }
 #quick-form{margin-top:16px}
 .quick-input-row{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 8px 0 14px;border:1px solid var(--lt-gold-line);border-radius:14px;background:rgba(255,255,255,.04)}
-.quick-input-row:focus-within{outline:2px solid var(--lt-gold);outline-offset:3px}
+.quick-input-row:focus-within{box-shadow:inset 0 0 0 2px var(--lt-gold)}
 .quick-input-mark{flex:0 0 auto;color:var(--lt-muted);font-size:15px}
 #quick-url{flex:1;min-width:0;min-height:52px;padding:0;border:0;background:none;color:var(--lt-pearl);font-size:16px;line-height:1.6}
 #quick-url:focus-visible{outline:none}
-.quick-paste{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);background:none;color:var(--lt-pearl);font-size:13px;white-space:nowrap}
+.quick-paste{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px;white-space:nowrap}
 .quick-paste:hover{border-color:var(--lt-gold-line)}
 .quick-drop-hint{padding-left:14px;font-size:13px;color:var(--lt-muted)}
 #write-panel .quick-drop-hint{margin:8px 0 0}
@@ -393,6 +393,8 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 .quick-preview-empty,.quick-preview-invalid{margin:auto;padding:0 24px;text-align:center;font-size:13px;line-height:1.8;color:var(--lt-muted)}
 .quick-preview-media{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;padding:0;background:var(--lt-stage)}
 .quick-preview-media img{display:block;width:100%;height:100%;object-fit:cover}
+/* #791: 틱톡 썸네일은 세로 그림이라 가로 칸에서 잘리지 않게 담는다(바탕은 무대색). */
+.quick-preview[data-source=tiktok] .quick-preview-media img{object-fit:contain}
 .quick-preview-meta{display:flex;flex-direction:column;gap:8px;padding:12px 14px;flex:0 0 auto}
 .quick-preview[data-media=no] .quick-preview-meta{margin:auto 0;max-height:100%;overflow:hidden}
 .quick-preview-tag{align-self:flex-start;padding:4px 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:10px;font-weight:700;letter-spacing:.12em}
@@ -416,6 +418,27 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 .quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
 .quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
 .quick-demo-note[hidden],.quick-install-hint[hidden]{display:none}
+/* #2553(CTO 검토): 앱 설치 안내는 담기 단추 아래에 둔다 — 제목·설명 한 덩어리와 아래 줄의 단추들.
+   닫으면 기기에 기억해 다시 보이지 않는다. 설명은 낱말 중간에서 줄바꿈하지 않는다. */
+.quick-install-row{margin:16px 0 0;border-top:1px solid var(--lt-line);padding-top:14px}
+.quick-install-row[hidden]{display:none}
+.quick-install-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.quick-install-text{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--lt-muted);word-break:keep-all}
+.quick-install-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.quick-install-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px}
+.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-muted);font-size:13px}
+.quick-install-button:focus-visible,.quick-install-close:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+/* #2553: 아이폰 사파리 '홈 화면에 추가' 그림 안내 — 설정의 앱으로 설치 묶음에 한 장. */
+.ios-install-guide{margin:8px 0 0}
+.ios-install-guide[hidden]{display:none}
+.ios-install-svg{width:100%;max-width:360px;height:auto;color:var(--lt-muted)}
+.ios-install-guide figcaption{margin-top:6px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+/* #2553(CTO 검토): 설정 설치 단추는 같은 화면 알약 단추(.settings-choice button)와 같은 모양으로.
+   설치 묶음 뒤 설명 문단은 구분선으로 갈라 다른 칸 사이 간격과 맞춘다.
+   화면 탭의 설정 줄은 제목 위 여백을 두어 묶음이 구분되게 한다(원래 있던 문제, 이번에 함께 고침). */
+#settings-install-button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+#settings-install-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+/* 화면 탭 묶음 간격·제목 통일은 settings-screen.css가 맡는다(#2553-fix). */
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}
@@ -595,17 +618,18 @@ nav .tree-frame{scroll-snap-align:center}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
 .account-popover>.lt-menu-shortcuts{display:grid;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--lt-line)}
-/* #2229: '내 소식(공감·댓글)'은 한 줄이다 — 괄호는 표시만 하고 읽히는 글자는 '공감·댓글' 그대로 둔다. */
+/* #2229·#2535: 보조 글줄은 괄호로 붙이지 않고 이름 옆에 띄운다(영어에서도 붙어 보이지 않게). */
 .lt-menu-label{display:inline-flex;align-items:baseline;line-height:1.25;white-space:nowrap}
-.lt-menu-note{font-size:12px}
-.lt-menu-note::before{content:'('}
-.lt-menu-note::after{content:')'}
+.lt-menu-note{margin-left:6px;font-size:12px}
 #header-overflow :is(.lt-menu-shortcuts button,.lt-my-news-entry){display:flex;align-items:center}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
 .app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}
 #header-overflow.lt-fold-compact .lt-fold-group{grid-template-columns:none}
-.lt-fold-news{grid-template-columns:repeat(3,minmax(0,1fr))}
-.lt-fold-footer{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.lt-fold-news{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lt-fold-footer{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* #2542 보충: 로그인 필요 화면의 자물쇠 표시와, 새 소식 점은 글자 바로 옆에 붙인다. */
+.lt-fold-lock{margin-left:4px;font-size:12px}
+#header-overflow .lt-updates-entry.has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:4px;border-radius:50%;background:var(--lt-rose-ink);flex:none}
 #header-overflow .lt-fold-account{display:flex;align-items:center;gap:10px;font-weight:600}
 .lt-fold-account .account-initial{width:32px;height:32px}
 .lt-fold-account-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -631,6 +655,10 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  /* 이슈 457 3번: .main-nav가 더 안 자라(flex:0 0 auto) 트리 틀이 없으면(로그인·트리 0개) nav 내용이
     줄어 계정·☰가 로고 바로 옆에 붙는다. 오른쪽 끝에 고정해 트리 틀 유무와 상관없이 같은 자리에 있게 한다. */
   .header-actions{gap:6px;margin-left:auto}
+  /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree 4.1 ……… [☀] [C] 순서다. */
+  .header-actions{display:contents}
+  #mobile-more{order:-1}
+  .account-slot{margin-left:auto}
   /* 머리줄 테마 단추(44px)를 넣고도 390에서 가로 넘침 0 — 간격·여백을 조인다. */
   @media(max-width:520px){.app-header{gap:4px;padding-inline:8px}.header-actions{gap:4px;flex:0 0 auto}.main-nav{flex:1 1 auto;min-width:0;overflow:hidden}}
  .tree-popover{position:fixed;left:10px;right:10px;top:60px;min-width:0;max-height:70vh}
@@ -832,10 +860,10 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .updates-source-summary{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--lt-line);font-size:13px;line-height:1.7;color:var(--lt-gold)}
 /* #1098 3단계: 내 소식 창 — updates 창과 같은 틀(최대 960·닫기 여백)을 쓰고 줄 모양만 더한다. */
 #my-news-panel>.panel-heading,#my-news-panel>.panel-note,#my-news-panel>.my-news-list,#my-news-panel>#my-news-error,#my-news-panel>.updates-foot{max-width:960px;margin-left:auto;margin-right:auto}
-.my-news-list{display:grid;gap:10px;margin-top:14px;margin-bottom:64px}
-.my-news-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.my-news-list{display:grid;align-content:start;gap:10px;margin-top:14px;margin-bottom:64px}
+.my-news-rows{list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:8px}
 .my-news-day{min-height:24px;padding:10px 2px 0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-rose-label)}
-.my-news-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;min-height:44px;padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:#ffffff05}
+.my-news-line{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:baseline;gap:6px 12px;min-height:44px;padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:#ffffff05}
 .my-news-label{font-size:14px;font-weight:700;color:var(--lt-pearl);white-space:nowrap}
 /* #1495: 둘러보기 소개 줄 — 문장과 [소개하기](44px). 소개한 뒤에는 단추 대신 조용한 표시. */
 .my-news-discover{align-items:center}
@@ -843,9 +871,13 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .my-news-action{min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px;font-weight:600}
 .my-news-action:disabled{opacity:.6}
 .my-news-done{font-size:13px;color:var(--lt-muted)}
-.my-news-last{min-width:0;font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
-.my-news-target{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.my-news-ai{font-size:12px;color:var(--lt-gold);white-space:nowrap}
+.my-news-summary,.my-news-source,.my-news-last{flex:0 0 100%;min-width:0}
+.my-news-summary{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+.my-news-source{display:flex;align-items:last baseline;justify-content:space-between;gap:8px}
+.my-news-source-label{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;overflow-wrap:anywhere}
+.my-news-actors,.my-news-target{min-width:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.my-news-last{font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
+.my-news-ai{flex:none;font-size:12px;color:var(--lt-gold);white-space:nowrap}
 .my-news-empty,.my-news-loading{margin:6px 0 0}
 #my-news-error{color:var(--lt-rose-label)}
 html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
@@ -923,7 +955,7 @@ html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
 #myposts-panel .panel-heading,#myposts-panel>.panel-note,#myposts-panel>.button-row,#myposts-panel .myposts-list{max-width:960px;margin-left:auto;margin-right:auto}
 /* 꼬리표 정리 창도 넓은 화면에서 960px로 가운데 둔다(이름·단추가 양 끝으로 벌어지지 않게). */
 #tag-panel .panel-heading,#tag-panel>.panel-note,#tag-panel>.tag-manage-list,#tag-panel>#tag-suggest-box,#tag-panel>#tag-error{max-width:960px;margin-left:auto;margin-right:auto}
-.myposts-list{display:grid;gap:12px;margin-top:12px}
+.myposts-list{display:grid;align-content:start;gap:12px;margin-top:12px}
 .myposts-item{border:1px solid var(--lt-line);border-radius:var(--lt-r-card);padding:14px 16px;background:var(--lt-glass)}
 .myposts-head{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--lt-muted)}
 .myposts-kind{color:var(--lt-gold)}
@@ -1098,7 +1130,7 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 #community-preview .community-vote-note[hidden]{display:none}
 #community-preview .community-mini,#community-preview .community-link,#community-preview .community-preview-start,#community-preview .community-preview-open{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:14px;font-weight:600}
 /* Preview action palette overrides community-link and theme button defaults. */
-#community-preview .community-link{border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
+#community-preview .community-link:not(:where(.community-comment-tools > button)){border-color:var(--lt-line-paper)!important;background:var(--lt-paper)!important;color:var(--lt-ink)!important}
 #community-preview .community-preview-open{width:100%;border:0;background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
 #community-preview .community-preview-start{width:100%}
 #community-preview .community-preview-choices{display:flex;gap:8px}
@@ -1107,7 +1139,11 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 /* #1098 1단계 후속(대표 지정 2026-11-22): ♡는 이 줄의 주 단추 — 즐겨찾기보다 크게(390에서도). 색·모서리는 기존 토큰 규칙을 그대로 쓴다. */
 #community-preview .community-preview-actions{align-items:center}
 #community-preview .community-heart-main{min-height:52px;padding:10px 20px;font-size:16px;font-weight:700;gap:6px}
-#community-preview .community-more-menu{position:relative;justify-self:start}
+#community-preview .community-more-menu{position:relative;justify-self:start;border:0;padding:0}
+@media(max-width:430px){
+ #community-preview .community-preview-actions{gap:6px}
+ #community-preview .community-preview-actions .community-heart-main{padding-inline:12px}
+}
 #community-preview .community-more-button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:22px;list-style:none;cursor:pointer}
 #community-preview .community-more-button::-webkit-details-marker{display:none}
 #community-preview .community-more-panel{display:grid;gap:12px;min-width:min(380px,calc(100vw - 48px));margin-top:8px;padding:14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink)}
@@ -1344,12 +1380,12 @@ html[data-lt-auth-phase=pending] .app-header .tree-prefix{visibility:hidden}
  /* #1350: 로그아웃 확정 시 숨겨진 순간 추가 칸을 접어 테마와 계정 사이 간격을 복원합니다. */
  .app-header .header-actions{display:grid;grid-template-columns:44px 80px;align-items:center}
  .app-header .header-actions>#theme-toggle{grid-column:1;grid-row:1}
- .app-header .header-actions>#write-menu{grid-column:2;grid-row:1;width:122px}
+ .app-header .header-actions>#write-menu{grid-column:2;grid-row:1;width:auto;min-width:122px}
  .app-header .header-actions>.account-slot{grid-column:2;grid-row:1;width:80px;justify-content:flex-end}
  /* 로그인 흔적이 있는 확인 중에는 122px를 예약하며, 확정 로그인에서도 유지합니다. */
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions,
  html[data-lt-auth-phase=ready][data-lt-auth-hint=in] .app-header .header-actions,
- html:not([data-lt-auth-phase=pending]) .app-header .header-actions:has(>#write-menu:not([hidden])){grid-template-columns:44px 122px 80px}
+ html:not([data-lt-auth-phase=pending]) .app-header .header-actions:has(>#write-menu:not([hidden])){grid-template-columns:44px minmax(122px,auto) 80px}
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot,
  html[data-lt-auth-phase=ready][data-lt-auth-hint=in] .app-header .header-actions>.account-slot,
  html:not([data-lt-auth-phase=pending]) .app-header .header-actions:has(>#write-menu:not([hidden]))>.account-slot{grid-column:3}
@@ -1494,14 +1530,14 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
  html[data-lt-auth-phase] .app-header .header-actions,
  html:not([data-lt-auth-phase]) .app-header .header-actions{display:flex;gap:var(--lt-head-items)}
  .app-header .header-actions>.account-slot{flex:0 0 80px;width:80px}
- .app-header .header-actions>#write-menu{flex:0 0 122px;width:122px}
+ .app-header .header-actions>#write-menu{flex:0 1 auto;width:auto;min-width:122px}
 }
 @media(min-width:781px) and (max-width:1020px){.app-header{--lt-head-items:8px}}
 
 /* #1350: 로그인 확인 중에도 테마 44px·순간 추가 122px·계정 80px 칸을 미리 잡아 자리 밀림(CLS)을 막는다. */
 @media(min-width:781px){
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{
-  display:grid;grid-template-columns:44px 122px 80px;column-gap:var(--lt-head-items)
+  display:grid;grid-template-columns:44px minmax(122px,auto) 80px;column-gap:var(--lt-head-items)
  }
  /* #1443: 공유·방문 주소의 방문 머리줄에는 '순간 추가'가 없다 — 로그인 흔적이 있어도 확인 중에 그 칸(122px)을 미리 잡지 않는다.
     잡으면 확인이 끝날 때 칸이 사라지며 머리줄이 134px 밀린다. 확정된 뒤의 방문 머리줄과 같은 배치(가로 한 줄)를 쓴다. */
@@ -1511,6 +1547,11 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447·#1488 7번: 좁은 화면의 공개 감상 머리줄은 로고 바로 뒤에 둘러보기를 보인다. 보기 탭은 내 트리 390과 같이 머리줄에 두지 않고
    ☰ 메뉴에서 고른다(지금 화면 표시는 메뉴에 있다). 둘러보기 글자는 다른 폭과 같은 크기(12px 이상)다. */
 @media(max-width:780px){
+ /* #2542 후속: ☰가 들어간 자리에 둘러보기 단추까지 들어가게 방문 머리줄에서는 브랜드 버전 표기와 테마 단추를 접는다. */
+ html[data-lt-visit-shelf-entry] .app-header .brand small,
+ body.lt-header-visitor .app-header .brand small{display:none}
+ html[data-lt-visit-shelf-entry] .app-header #theme-toggle,
+ body.lt-header-visitor .app-header #theme-toggle{display:none}
  html[data-lt-visit-shelf-entry] .app-header .main-nav,
  body.lt-header-visitor .app-header .main-nav{display:flex;flex:1 1 0;min-width:0;overflow:hidden}
  html[data-lt-visit-shelf-entry] .app-header .main-nav>#community-menu,
@@ -1521,9 +1562,34 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447: logged-in theme, write, and account button boxes share one exact gap. */
 @media(min-width:781px){.app-header .account-slot>#account-avatar{box-sizing:border-box;width:80px;min-width:80px;border-radius:var(--lt-r-pill)}}
 
-@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
- html .app-header .header-actions,html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
- html .app-header .header-actions>.account-slot,html body .app-header .header-actions>#write-menu{display:none}
+@media(max-width:780px){
+ /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree … [☀][C] 순서 — 계정 칸을 숨기지 않고 머리줄을 한 줄 flex로 둔다. 가로로 짧은 화면(≤1000 landscape)은 첫 그림 높이 차로 CLS가 생겨 기존 배치를 둔다. */
+ html .app-header .header-actions{display:contents}
+ html body .app-header .header-actions>#write-menu{display:none}
+ html .app-header{display:flex;align-items:center;gap:8px}
+ html .app-header #theme-toggle{margin-left:auto}
+ /* 오른쪽 묶음(테마·계정)을 붙인다: 계정 칸 예약 폭은 로그인 단추(76px, 520px 이하는 56px)·동그라미(44px) 실제 폭과 맞춘다. 상태가 바뀌어도 칸이 움직이지 않게 확인 중 회원 표지도 44px로 잡는다. */
+ html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+}
+@media(max-width:520px){
+ html .app-header .header-actions>.account-slot{flex-basis:56px;width:56px}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot,
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+}
+/* 가로로 짧은 화면(844×390 등)에서도 계정 칸을 접지 않는다 — 로그인·설정으로 가는 유일한 입구(#1581 후속).
+   처음부터 같은 폭으로 예약해 확인 중→확정 전환에 밀리지 않는다(CLS 방지). 테마·계정·☰ 순서는 세로와 같다. */
+@media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ html .app-header .header-actions{display:flex;gap:8px}
+ /* 확인 중에도 넓은 화면의 격자(쓰기 칸 예약)를 쓰지 않는다 — 가로에서는 쓰기 단추가 없어 확정 전환에 밀린다. */
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
+ html body .app-header .header-actions>#write-menu{display:none}
+ html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ /* 넓은 화면의 80px 계정 알약 대신 세로 휴대폰과 같은 44px 동그라미를 쓴다(예약 칸 44px에 맞춘다). */
+ html .app-header .account-slot>#account-avatar{width:44px;min-width:44px;border-radius:50%}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}
@@ -1725,7 +1791,7 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
   background:var(--lt-rose);width:8px;height:8px;border-radius:50%;
 }
 #header-overflow .lt-updates-entry.has-dot::after{
-  content:'';display:inline-block;flex:0 0 8px;margin-left:auto;
+  content:'';display:inline-block;flex:0 0 8px;margin-left:6px;
 }
 #mobile-more.has-updates-dot{position:relative}
 #mobile-more.has-updates-dot::after{
@@ -1965,3 +2031,7 @@ html[data-lt-visit-shelf-entry]{--lt-safe-bottom:72px}
 body .tree-popover .tree-item[aria-checked="true"],
 body .tree-popover .tree-item[aria-checked="true"]:hover,
 body .tree-popover .tree-item[aria-checked="true"]:focus-visible{background:rgba(255,255,255,.10);box-shadow:none}
+
+/* 프레임 안 공용 크게 보기는 머리줄과 아래 조작 줄을 포함한 화면 전체를 덮는다. */
+body.lt-book-lightbox-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80;padding:0}
+body.lt-book-lightbox-open #stage>#view{inset:0;width:100%;height:100%;padding:0}

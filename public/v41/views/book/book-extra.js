@@ -169,7 +169,9 @@ function detailMarkup(m,showMeta=true){
  /* #815: 연결 이유는 적었을 때만 보인다(비면 아무것도 그리지 않는다). */
  const line=connectionLine(nextInfo?.title,nextInfo?.reason,{hideEmptyWhy:true});
  const rangeLine=formatRange(m.startSeconds,m.endSeconds);
- const open=m.url&&isYouTubeUrl(m.url)?'YouTube에서 열기 ↗':'원본 링크 열기 ↗';
+ // #791: 틱톡은 'TikTok에서 열기 ↗' — 주소 판정 한 벌(LTMedia.describe의 actionLabel)이 이름을 정한다.
+ const tiktokOpen=m.url&&!isYouTubeUrl(m.url)?(LTMedia.describe(m.url).kind==='tiktok'?'TikTok에서 열기 ↗':LTMedia.describe(m.url).kind==='vimeo'?'Vimeo에서 열기 ↗':''):'';
+ const open=tiktokOpen||(m.url&&isYouTubeUrl(m.url)?'YouTube에서 열기 ↗':'원본 링크 열기 ↗');
  // #327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮길 수 있다. 공유·예시는 숨긴다.
  const canMove=(window.parent&&window.parent.LT41)?window.parent.LT41.source==='server':false;
  const view=titleViewFor(m);
@@ -306,11 +308,41 @@ function playInline(yt,media){
  // #1920 17: 구간(또는 저장한 시작)부터 재생했으면 영상 처음부터 다시 볼 길을 둔다.
  if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>처음부터 보기</button>');
 }
+// #791: 책 틱톡 칸 그 자리 재생 — 재생을 누른 뒤에만 틱톡 재생기 틀을 세로 칸에 넣는다. 짧은 주소는
+// 서버 조회로 번호를 얻고, 구간 시작·끝은 저장 값을 지킨다. 오류면 썸네일 칸으로 되돌린다.
+async function playTiktokInlineBook(btn,fromStart=false){
+ const host=btn.closest('.clipping');if(!host)return;
+ const box=host.querySelector('.yt-play.is-tiktok-vertical');if(!box||box.querySelector('iframe'))return;
+ const start=fromStart?0:Number(btn.dataset.ltStart||0),end=fromStart?0:Number(btn.dataset.ltEnd||0);
+ const savedImg=box.querySelector('img');
+ const url=btn.dataset.ltTiktokUrl||box.dataset.ltTiktokUrl||'';
+ btn.disabled=true;
+ let mod;try{mod=await import('/v41/tiktok-player.mjs');}catch{btn.disabled=false;return;}
+ if(!host.isConnected||!box.isConnected){btn.disabled=false;return;}
+ let videoId=btn.dataset.ltTiktokPlay||box.dataset.ltTiktokPlay||'';
+ if(!videoId){try{const found=await mod.fetchTiktokVideo(url);videoId=found?found.videoId:'';}catch{videoId='';}}
+ const embed=mod.tiktokEmbedUrl(videoId);
+ if(!embed){btn.disabled=false;return;}
+ const frame=document.createElement('iframe');frame.className='yt-frame is-vertical';frame.src=embed;frame.title='TikTok 영상 재생';
+ frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
+ frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+ box.replaceChildren(frame);
+ const session=mod.bindTiktokFrame(frame,{start,end:end>start?end:0,onError:()=>{
+  if(!frame.isConnected)return;
+  session.destroy();
+  if(savedImg)box.replaceChildren(savedImg);else box.replaceChildren();
+  btn.disabled=false;
+ }});
+ const originalRemove=frame.remove.bind(frame);
+ frame.remove=()=>{session.destroy();originalRemove();};
+ btn.remove();
+ if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">처음부터 보기</button>');
+}
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
  if(e.target.closest?.('[data-moment-more],#momentMoreMenu')){e.stopPropagation();return}
- const play=e.target.closest?.('button.media-play-btn[data-yt-play],[data-yt-from-start]');
+ const play=e.target.closest?.('button.media-play-btn[data-yt-play],button.media-play-btn[data-lt-tiktok-play-btn],[data-yt-from-start],[data-lt-tiktok-from-start]');
  if(!play||play.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
  // 누르는 동안에는 책 제스처로 전달하지 않고, 재생은 단추의 click에서 시작한다.
  e.stopPropagation();
@@ -343,7 +375,7 @@ document.addEventListener('click',e=>{
  // #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 책 복귀.
  const expand=e.target.closest('[data-yt-expand]');
  if(expand){e.preventDefault();e.stopPropagation();const m=metadataFor(expand.dataset.ytExpand);
-  if(m&&m.url&&window.LTMedia&&LTMedia.openLightbox)LTMedia.openLightbox(m.url,titleViewFor(m).main,LTMedia.verticalVideo(m.url,m.mediaMetadata),{startSeconds:m.startSeconds,endSeconds:m.endSeconds});return}
+  if(m&&m.url&&window.LTMedia&&LTMedia.openLightbox)LTMedia.openLightbox(m.url,titleViewFor(m).main,LTMedia.verticalVideo(m.url,m.mediaMetadata),{startSeconds:m.startSeconds,endSeconds:m.endSeconds,thumbnail:m.mediaMetadata?.thumbnail||m.mediaMetadata?.thumbnailUrl||''});return}
  const storyFirst=e.target.closest&&e.target.closest('[data-story-end-first]');
  if(storyFirst){e.preventDefault();e.stopPropagation();goTo(0);return}
  const next=e.target.closest('[data-next-moment]');
@@ -357,6 +389,11 @@ document.addEventListener('click',e=>{
   const start=Number(yt.dataset.ytStart||0);
   const watch=ytOpenUrl(yt.dataset.ytPlay)+(start?'&t='+start:'');
   playInline(yt,{openUrl:watch});return}
+ // #791: 틱톡 그 자리 재생과 처음부터 보기 — 유튜브와 같은 줄에서 시작한다.
+ const ttFromStart=e.target.closest('[data-lt-tiktok-from-start]');
+ if(ttFromStart){e.preventDefault();e.stopPropagation();const host=ttFromStart.closest('.clipping');const box=host?.querySelector('.yt-play.is-tiktok-vertical');if(host&&box){box.querySelector('iframe')?.remove();playTiktokInlineBook(ttFromStart,true);}return}
+ const ttPlay=e.target.closest('button.media-play-btn[data-lt-tiktok-play-btn]');
+ if(ttPlay){e.preventDefault();e.stopPropagation();if(ttPlay.closest('.clipping')){ttPlay.closest('.clipping').querySelector('.yt-play.is-tiktok-vertical')?.querySelector('iframe')?null:playTiktokInlineBook(ttPlay);}return}
  /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힌다(✎ 고치기는 그대로). 폰의 길게 누름(0.42초)은
     돋보기에 배정돼 있으므로 누름(탭)에 배정해 충돌이 없다. 펼침은 읽는 동작 — 단추가 있는 책(내 기록)에서만 온다. */
  const titleBtn=e.target.closest&&e.target.closest('.moment-title-button');
@@ -502,6 +539,30 @@ momentContent=function(m,compact=false){
     '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(playStart)+'" data-yt-end="'+t(playEnd)+'">'+t(label)+'</button>'+
     '<button type="button" data-yt-expand="'+t(safe.id)+'">크게 보기</button></div></div>';
    return piece+paintTitle(safe);
+  }
+  if(media.kind==='tiktok'){
+   // #791: 책에서는 유튜브 순간과 같은 모양(세로 칸·아래 줄·제목)으로 그린다. 저장된 썸네일(oEmbed)이
+   // 있을 때만 이 모양이고, 없으면 아래 공용 미리보기의 틱톡 링크 상자로 물러난다.
+   const storedId=/^\d{19}$/.test(String(safe.videoId||''))&&safe.platform==='tiktok'?String(safe.videoId):'';
+   const videoId=media.videoId||storedId||'';
+   const candidates=thumbnailCandidates(m,{vertical:true,autoLoad:true});
+   const thumb=candidates[0]||'';
+   if(thumb){
+    const range=rangeFields({startSeconds:m.startSeconds,endSeconds:m.endSeconds},safe.url);
+    const playStart=Number.isSafeInteger(range.startSeconds)?range.startSeconds:0;
+    const playEnd=Number.isSafeInteger(range.endSeconds)&&range.endSeconds>playStart?range.endSeconds:'';
+    const label=playStart?('▶ 재생 · 시작 '+formatTimecode(playStart)):'▶ 재생';
+    const thumbFallback=thumbFallbackAttrs(m,{candidates,vertical:true,writable:writableBook,videoUnavailable:true,variant:'book',momentId:safe.id});
+    const face='<img src="'+t(thumb)+'" alt="'+t(safe.title||'TikTok 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
+    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
+     '<div class="yt-play is-vertical is-tiktok-vertical" data-lt-thumb-host data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(safe.url)+'" data-lt-start="'+t(playStart)+'" data-lt-end="'+t(playEnd)+'">'+
+     face+
+     '</div>'+
+     '<div class="media-links"><a class="media-source-link" href="'+t(media.openUrl||safe.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">TikTok ↗</a>'+
+     '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-lt-tiktok-play-btn data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(safe.url)+'" data-lt-start="'+t(playStart)+'" data-lt-end="'+t(playEnd)+'">'+t(label)+'</button>'+
+     '<button type="button" data-yt-expand="'+t(safe.id)+'">크게 보기</button></div></div>';
+    return piece+paintTitle(safe);
+   }
   }
   if(media.kind==='link'&&!localThumb(safe)&&LTMedia.autoLoadMedia(ctx.source,ctx.owned)){
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+

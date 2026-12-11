@@ -18,8 +18,33 @@ function langFromQuery(search) {
 try {
   const fromQuery = langFromQuery(typeof location !== 'undefined' ? location.search : '');
   // ?lang= 는 개발용 — 기기에 저장하지 않는다(단추가 없어 되돌리기 어려워지지 않게).
-  if (fromQuery) api.setLang(fromQuery, false);
+  // #2535 A3: 같은 탭의 프레임(보드·책·지도)도 주소 언어를 따르게 세션에만 남긴다(저장 언어는 그대로).
+  if (fromQuery) {
+    api.setLang(fromQuery, false);
+    try { globalThis.sessionStorage?.setItem(api.QUERY_KEY || 'lt41.lang.query', fromQuery); } catch {}
+  }
 } catch {}
+
+// #2535 A3: 셸 정적 문구(머리줄·계정 메뉴)는 data-i18n 표기로 그린다. ?lang= 세션 언어도 처음부터 함께 바뀐다.
+function applyStaticLang() {
+  try {
+    if (typeof document === 'undefined') return;
+    const lang = api.getLang();
+    if (document.documentElement) document.documentElement.lang = lang;
+    const put = (selector, attr, apply) => {
+      document.querySelectorAll(selector).forEach((el) => {
+        const key = el.getAttribute(attr);
+        const text = key ? api.t(key) : '';
+        if (text && text !== key) apply(el, text);
+      });
+    };
+    put('[data-i18n]', 'data-i18n', (el, text) => { el.textContent = text; });
+    put('[data-i18n-aria]', 'data-i18n-aria', (el, text) => { el.setAttribute('aria-label', text); });
+    put('[data-i18n-description]', 'data-i18n-description', (el, text) => { el.setAttribute('aria-description', text); });
+  } catch {}
+}
+applyStaticLang();
+api.onLangChange(() => applyStaticLang());
 
 export const LT_I18N = api;
 export const SUPPORTED_LANGS = api.SUPPORTED;

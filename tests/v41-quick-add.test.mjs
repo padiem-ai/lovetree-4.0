@@ -12,7 +12,9 @@ import {
   QUICK_INBOX_LABEL, QUICK_SAVED_TEXT, QUICK_REFINE_LABEL, DROP_VEIL_TEXT,
   QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE,
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW,
-  QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, SHARE_DEMO_NOTICE
+  QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, SHARE_DEMO_NOTICE,
+  installPromptWanted, installWelcomeWanted, isIosSafari,
+  INSTALL_PROMPT_DISMISSED_KEY, INSTALL_JUST_INSTALLED_KEY, INSTALL_WELCOMED_KEY, INSTALL_WELCOME_TEXT
 } from '../public/v41/quick-add.mjs';
 import vm from 'node:vm';
 import { fakeEl } from './helpers/fake-dom.mjs';
@@ -173,7 +175,7 @@ test('savedNoticeText: 담은 뒤 안내 줄은 ✓와 제목 요약 한 줄이�
 });
 
 test('붙여넣기·미리보기 문구는 계약 그대로다', () => {
-  assert.equal(QUICK_PASTE_LABEL, '붙여넣기');
+  assert.equal(QUICK_PASTE_LABEL, '복사한 링크 붙여넣기');
   assert.equal(QUICK_CLEAR_LABEL, '지우기');
   assert.equal(QUICK_EMPTY_PREVIEW, '주소를 넣으면 여기 미리보기가 보여요');
   assert.equal(QUICK_INVALID_PREVIEW, '이 주소는 담을 수 없어요. YouTube 영상이나 http(s) 링크 주소를 넣어 주세요.');
@@ -1340,6 +1342,33 @@ test('#788 홈 화면 추가 안내는 안드로이드 크롬·설치 전에 처
   const installed = harness638({ hintStorage: storage, userAgent: agent, standalone: true });
   installed.api.openQuick();
   assert.equal(installed.els['quick-install-hint'].hidden, true, '이미 설치했으면 숨는다');
+});
+
+// #2553: 설치 단추·설치 뒤 안내·아이폰 그림 안내의 표시 조건은 순수 판정이 정한다.
+test('#2553 설치 단추 판정: 신호가 있고 설치 전이며 닫지 않았을 때만 보인다', () => {
+  assert.equal(installPromptWanted({ promptReady: true, standalone: false, dismissed: false }), true);
+  assert.equal(installPromptWanted({ promptReady: false, standalone: false, dismissed: false }), false, '신호 전에는 보이지 않는다');
+  assert.equal(installPromptWanted({ promptReady: true, standalone: true, dismissed: false }), false, '이미 설치했으면 보이지 않는다');
+  assert.equal(installPromptWanted({ promptReady: true, standalone: false, dismissed: true }), false, '닫았으면 다시 보이지 않는다');
+  assert.equal(installPromptWanted(), false, '아무것도 없으면 보이지 않는다');
+});
+
+test('#2553 설치 뒤 안내 판정: standalone에서 설치 직후 한 번만', () => {
+  assert.equal(installWelcomeWanted({ standalone: true, justInstalled: true, welcomed: false }), true);
+  assert.equal(installWelcomeWanted({ standalone: true, justInstalled: true, welcomed: true }), false, '이미 안내했으면 다시 띄우지 않는다');
+  assert.equal(installWelcomeWanted({ standalone: false, justInstalled: true, welcomed: false }), false, '설치한 창으로 열렸을 때만 알린다');
+  assert.equal(installWelcomeWanted({ standalone: true, justInstalled: false, welcomed: false }), false, '예전부터 설치한 사람에게는 띄우지 않는다');
+  assert.ok(INSTALL_WELCOME_TEXT.includes('공유'), '안내 문구는 공유로 바로 담는다는 뜻을 말한다');
+  assert.ok(INSTALL_PROMPT_DISMISSED_KEY && INSTALL_JUST_INSTALLED_KEY && INSTALL_WELCOMED_KEY, '기억 키가 있다');
+});
+
+test('#2553 아이폰 사파리 판정: 사파리에서만, 설치 뒤·다른 브라우저는 제외', () => {
+  const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  assert.equal(isIosSafari(safari, false), true);
+  assert.equal(isIosSafari(safari, true), false, '이미 설치했으면 그림을 보이지 않는다');
+  assert.equal(isIosSafari(safari.replace('Safari/604.1', 'CriOS/120.0 Safari/604.1'), false), false, '아이폰 크롬은 사파리 안내가 아니다');
+  assert.equal(isIosSafari('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36', false), false, '안드로이드는 아니다');
+  assert.equal(isIosSafari('', false), false);
 });
 
 // #2380: AI에게 묻기 — 묻고 글자가 오고 제안 적용(손대지 않은 칸만)·취소·한도 문구·꺼짐 숨김.

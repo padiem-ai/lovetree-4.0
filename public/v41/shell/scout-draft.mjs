@@ -26,7 +26,7 @@ export function createScoutDraft(deps){
     start:$('scout-start'),end:$('scout-end'),emotion:$('scout-emotion'),
     date:$('scout-date'),tree:$('scout-tree'),connect:$('scout-connect'),
     mode:$('scout-connection-mode'),note:$('scout-note'),error:$('scout-error'),
-    duplicate:$('scout-duplicate'),firstLine:$('scout-first-line'),
+    duplicate:$('scout-duplicate'),duplicateOpen:$('scout-duplicate-open'),firstLine:$('scout-first-line'),
     assistBox:$('assist-box'),assistOpen:$('assist-open'),assistChat:$('assist-chat'),
     assistMessages:$('assist-messages'),assistWaiting:$('assist-waiting'),assistCancel:$('assist-cancel'),
     assistNotice:$('assist-notice'),assistInput:$('assist-input'),assistSend:$('assist-send'),assistApply:$('assist-apply')
@@ -51,10 +51,15 @@ export function createScoutDraft(deps){
       startSeconds:fields.start.value.trim(),endSeconds:fields.end.value.trim(),
       emotion:fields.emotion.value,date:fields.date.value,note:fields.note.value};
   }
+  // #2535 B7: 겹침 안내는 막지 않는다(설계대로) — 대신 '그대로 담으면 하나 더 생긴다'를 분명히 적고
+  // 기존 순간을 여는 단추를 확인하고 저장 앞에 둔다(겹치는 순간이 없을 때는 숨긴다).
+  let duplicateFound=null;
   function renderDuplicate(){
     const found=findScoutDuplicate(trees(),draft(),fields.tree.value);
+    duplicateFound=found?{treeId:fields.tree.value,momentId:found.id}:null;
     fields.duplicate.hidden=!found;
-    fields.duplicate.textContent=found?'이 트리에 같은 영상의 겹치는 순간이 이미 있어요. 내용을 확인하고 담아 주세요.':'';
+    fields.duplicate.textContent=found?'이 트리에 같은 영상의 겹치는 순간이 이미 있어요. 그대로 담으면 같은 영상이 하나 더 생겨요.':'';
+    if(fields.duplicateOpen)fields.duplicateOpen.hidden=!found;
   }
   const connectionId=row=>JSON.stringify([row.treeId,row.momentId]);
   // 태그 칸 높이는 줄 수에 맞춘다(최소 3줄·최대 6줄). 넘으면 칸 안에서 넘긴다.
@@ -583,6 +588,15 @@ export function createScoutDraft(deps){
   });
   $('scout-form').addEventListener('submit',save);
   $('scout-cancel').addEventListener('click',()=>deps.requestClose?.('scout-panel'));
+  // #2535 B7: 기존 순간 열기 — 확인 창 셋을 닫고 이미 담은 순간을 편집기로 연다(video-dup의 [그 순간 보기]와 같은 길).
+  if(fields.duplicateOpen)fields.duplicateOpen.addEventListener('click',()=>{
+    const target=duplicateFound;
+    if(!target)return;
+    deps.requestClose?.('scout-panel');
+    deps.requestClose?.('write-panel');
+    deps.choose?.(target.treeId,target.momentId);
+    deps.openEditor?.('edit');
+  });
   $('scout-ai-cancel')?.addEventListener('click',()=>{
     try{aiController?.abort();}catch{}
     aiDraftStatus='cancelled';

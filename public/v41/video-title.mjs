@@ -18,6 +18,75 @@ export async function fetchVideoMetadata(videoId, fetchImpl = (...args) => globa
   }
 }
 
+// #791: 틱톡 영상 정보(제목·올린 사람·썸네일·영상 번호) — 서버 틱톡 oEmbed 프록시(/api/tiktok/oembed)만 쓴다.
+// 긴 주소와 짧은 주소(vm·vt) 모두 받는다. 실패는 조용히 null — 부르는 쪽이 주소만으로 담고 '제목을 적어 주세요'로 안내한다.
+// 받은 값은 순간의 영상 정보 칸(mediaMetadata)에 같이 넣는다: 제목 → title, 올린 사람 → channel, 썸네일 → thumbnail, 세로 영상 → vertical.
+export async function fetchTiktokMetadata(url, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  const value = String(url ?? '').trim();
+  if (!value) return null;
+  try {
+    const answer = await fetchImpl('/api/tiktok/oembed?url=' + encodeURIComponent(value), { headers: { accept: 'application/json' } });
+    if (!answer?.ok) return null;
+    const data = await answer.json();
+    const videoId = typeof data?.videoId === 'string' && /^\d{19}$/.test(data.videoId) ? data.videoId : '';
+    if (!videoId) return null;
+    const text = (field) => (typeof data[field] === 'string' ? data[field].trim() : '');
+    return { videoId, title: text('title'), channel: text('authorName'), thumbnail: text('thumbnailUrl'), canonicalUrl: text('canonicalUrl') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * fetchTiktokMetadata 결과 → 순간 저장 입력에 얹을 칸. 없으면 빈 객체.
+ * platform·videoId·mediaMetadata(제목·올린 사람·썸네일·세로 영상)를 주고, 서버가 풀어 준 정식 주소(canonicalUrl)가 있으면
+ * url로도 준다 — 짧은 주소를 담아도 순간에는 실제 주소가 저장된다.
+ */
+export function tiktokSaveFields(meta) {
+  if (!meta?.videoId) return {};
+  const mediaMetadata = { vertical: true };
+  if (meta.title) mediaMetadata.title = meta.title;
+  if (meta.channel) mediaMetadata.channel = meta.channel;
+  if (meta.thumbnail) mediaMetadata.thumbnail = meta.thumbnail;
+  return { platform: 'tiktok', videoId: meta.videoId, mediaMetadata, ...(meta.canonicalUrl ? { url: meta.canonicalUrl } : {}) };
+}
+
+// #791 2단계: 비메오 영상 정보 — 서버 비메오 oEmbed 프록시(/api/vimeo/oembed)만 쓴다.
+// 비공개·암호 영상은 서버가 vimeo_private/vimeo_embed_forbidden 코드로 돌려주고, 그때는 {blocked:true}를 준다 —
+// 부르는 쪽은 담지 않고 '공개 영상만 담을 수 있어요'로 안내한다. 그 밖의 실패는 null이라 주소만으로 담고 링크 상자로 보인다.
+export async function fetchVimeoMetadata(url, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  const value = String(url ?? '').trim();
+  if (!value) return null;
+  try {
+    const answer = await fetchImpl('/api/vimeo/oembed?url=' + encodeURIComponent(value), { headers: { accept: 'application/json' } });
+    if (!answer?.ok) {
+      let code = '';
+      try { code = String((await answer.json())?.error?.code || ''); } catch {}
+      return code === 'vimeo_private' || code === 'vimeo_embed_forbidden' ? { blocked: true } : null;
+    }
+    const data = await answer.json();
+    const videoId = typeof data?.videoId === 'string' && /^\d{1,15}$/.test(data.videoId) ? data.videoId : '';
+    if (!videoId) return null;
+    const text = (field) => (typeof data[field] === 'string' ? data[field].trim() : '');
+    return { videoId, title: text('title'), channel: text('authorName'), thumbnail: text('thumbnailUrl'), canonicalUrl: text('canonicalUrl') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * fetchVimeoMetadata 결과 → 순간 저장 입력에 얹을 칸. 없으면 빈 객체.
+ * 비메오는 가로 영상이라 vertical을 적지 않는다. 정식 주소(canonicalUrl)는 미등록 공개 주소의 해시를 잃지 않게 url로 주지 않는다.
+ */
+export function vimeoSaveFields(meta) {
+  if (!meta?.videoId) return {};
+  const mediaMetadata = {};
+  if (meta.title) mediaMetadata.title = meta.title;
+  if (meta.channel) mediaMetadata.channel = meta.channel;
+  if (meta.thumbnail) mediaMetadata.thumbnail = meta.thumbnail;
+  return { platform: 'vimeo', videoId: meta.videoId, mediaMetadata };
+}
+
 export async function fetchVideoTitle(videoId, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const meta = await fetchVideoMetadata(videoId, fetchImpl);
   return meta?.title || '';

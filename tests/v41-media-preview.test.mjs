@@ -7,6 +7,9 @@ import {workspaceModel} from '../public/v41/workspace-model.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
+import { momentSourceOf, storedSourceOf, sourceFieldsOf, sourceArrowText, playerPlatformOf } from '../public/v41/moment-source.mjs';
+import { fetchTiktokMetadata, tiktokSaveFields } from '../public/v41/video-title.mjs';
+import { thumbnailCandidates } from '../public/v41/thumb-fallback.mjs';
 const scope={ LT41_MSG: MSG,window:{},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js',import.meta.url),'utf8'),scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);const media=scope.window.LTMedia;
 const urls=['https://youtu.be/abc123DEF45?t=2분','https://www.youtube.com/watch?v=abc123DEF45&start=83','https://youtube.com/shorts/abc123DEF45','https://youtube.com/live/abc123DEF45','https://youtube.com/playlist?list=x','https://youtube.com.evil.test/watch?v=abc123DEF45','https://example.test/a.png?size=2','https://example.test/a.mp4','https://example.test/notes','javascript:alert(1)','https://user:pass@example.test/a.jpg'];
@@ -101,4 +104,150 @@ vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import
   assert.equal(media.describe(url).loadUrl, '', '썸네일 모듈이 오기 전에는 비어 있다');
   scope.LTYouTubeId = globalThis.LTYouTubeId; // 모듈이 늦게 등록한다
   assert.match(media.describe(url).loadUrl, /ytimg\.com\/vi\/dQw4w9WgXcQ\//, '등록된 뒤에 부르면 썸네일 주소가 붙는다');
+});
+
+// #791: 순간의 출처는 moment-source 한 곳이 정한다 — 주소 판정·저장 모양·출처 문구.
+const TT_ID = '7300000000000000001';
+const ttLong = 'https://www.tiktok.com/@artist/video/' + TT_ID;
+const ttShort = 'https://vm.tiktok.com/ZM8abc/';
+const describeOf = (moment) => momentSourceOf(moment, (u) => media.describe(u));
+
+test('#791 주소: 긴 틱톡 주소는 번호를 바로 알고, 짧은 주소는 조회가 필요하고, 유튜브·사진은 틱톡이 아니다', () => {
+  const long = describeOf({ url: ttLong });
+  assert.deepEqual([long.platform, long.videoId, long.vertical, long.needsResolve], ['tiktok', TT_ID, true, false]);
+  assert.equal(long.openUrl, ttLong);
+  const short = describeOf({ url: ttShort });
+  assert.deepEqual([short.platform, short.videoId, short.needsResolve], ['tiktok', '', true], '짧은 주소는 번호가 없어 서버 조회가 필요하다');
+  assert.equal(short.openUrl, ttShort);
+  const yt = describeOf({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  assert.deepEqual([yt.platform, yt.videoId, yt.needsResolve], ['youtube', 'dQw4w9WgXcQ', false]);
+  const shorts = describeOf({ url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' });
+  assert.equal(shorts.vertical, true, '쇼츠는 세로로 본다');
+  assert.equal(describeOf({ url: 'https://example.test/photo.jpg' }), null);
+  assert.equal(describeOf({ url: '' }), null);
+  assert.equal(describeOf({}), null);
+  assert.equal(playerPlatformOf({ url: ttLong }, (u) => media.describe(u)), 'tiktok');
+  assert.equal(playerPlatformOf({ url: 'https://example.test/photo.jpg' }, (u) => media.describe(u)), '');
+});
+
+test('#791 저장 모양: 틱톡만 platform·videoId 칸을 갖고 유튜브는 칸을 넣지 않는다', () => {
+  assert.deepEqual(storedSourceOf({ platform: 'tiktok', videoId: TT_ID }), { platform: 'tiktok', videoId: TT_ID });
+  assert.equal(storedSourceOf({ platform: 'tiktok', videoId: '123' }), null, '19자리가 아니면 저장 칸으로 보지 않는다');
+  assert.equal(storedSourceOf({ platform: 'youtube', videoId: TT_ID }), null);
+  assert.deepEqual(sourceFieldsOf({ platform: 'tiktok', videoId: TT_ID }), { platform: 'tiktok', videoId: TT_ID });
+  assert.deepEqual(sourceFieldsOf({ platform: 'youtube', videoId: 'dQw4w9WgXcQ' }), {}, '유튜브는 칸을 넣지 않는다');
+  assert.deepEqual(sourceFieldsOf(null), {});
+  // 저장 칸이 있으면 짧은 주소로 저장돼도 번호를 바로 안다.
+  const stored = describeOf({ url: ttShort, platform: 'tiktok', videoId: TT_ID });
+  assert.deepEqual([stored.videoId, stored.needsResolve], [TT_ID, false]);
+  // 저장 칸이 있고 주소 판정이 틱톡이 아니면 정식 주소 모양으로 돌려준다.
+  const orphan = describeOf({ url: 'https://example.test/watch', platform: 'tiktok', videoId: TT_ID });
+  assert.equal(orphan.openUrl, 'https://www.tiktok.com/@x/video/' + TT_ID);
+});
+
+test('#791 출처 문구: 원본 링크 글자는 플랫폼 이름 하나로 정해진다', () => {
+  assert.equal(sourceArrowText('tiktok'), 'TikTok ↗');
+  assert.equal(sourceArrowText('youtube'), 'YouTube ↗');
+  assert.equal(sourceArrowText(''), ' ↗', '이름 없는 플랫폼은 화살표만 남는다(부르는 쪽이 플랫폼을 먼저 확인한다)');
+});
+
+test('#791 담기 저장 칸: 받은 정보가 있으면 platform·videoId·영상 정보·정식 주소를 함께 싣는다', () => {
+  const meta = { videoId: TT_ID, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong };
+  assert.deepEqual(tiktokSaveFields(meta), {
+    platform: 'tiktok', videoId: TT_ID,
+    mediaMetadata: { vertical: true, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg' },
+    url: ttLong
+  });
+  const noCanon = tiktokSaveFields({ videoId: TT_ID });
+  assert.deepEqual(noCanon, { platform: 'tiktok', videoId: TT_ID, mediaMetadata: { vertical: true } });
+  assert.equal('url' in noCanon, false, '정식 주소가 없으면 url 칸을 넣지 않는다');
+  assert.deepEqual(tiktokSaveFields(null), {});
+  assert.deepEqual(tiktokSaveFields({}), {});
+});
+
+test('#791 영상 정보 조회: 서버 주소로 묻고 받은 칸만 옮기며 실패하면 null이다', async () => {
+  let asked = '';
+  const okFetch = async (url) => {
+    asked = url;
+    return { ok: true, async json() { return { videoId: TT_ID, title: ' 바다 산책 ', authorName: ' 러브트리 ', thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong }; } };
+  };
+  const found = await fetchTiktokMetadata(ttShort, okFetch);
+  assert.match(asked, /^\/api\/tiktok\/oembed\?url=https%3A%2F%2Fvm\.tiktok\.com%2FZM8abc%2F$/);
+  assert.deepEqual(found, { videoId: TT_ID, title: '바다 산책', channel: '러브트리', thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg', canonicalUrl: ttLong });
+  assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: false, status: 502, async json() { return {}; } })), null);
+  assert.equal(await fetchTiktokMetadata(ttShort, async () => ({ ok: true, async json() { return { videoId: '123' }; } })), null, '번호가 틀리면 쓰지 않는다');
+  assert.equal(await fetchTiktokMetadata('', okFetch), null);
+});
+
+test('#791 썸네일 후보: 저장된 틱톡 썸네일이 있으면 그 주소만 오고 없으면 빈 목록이라 링크 상자로 물러난다', () => {
+  const withThumb = { url: ttLong, mediaMetadata: { thumbnail: 'https://p16-common-sign.tiktokcdn.com/x.jpg' } };
+  assert.deepEqual(thumbnailCandidates(withThumb, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/x.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong }, { vertical: true, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
+  assert.deepEqual(thumbnailCandidates({ url: ttShort, platform: 'tiktok', videoId: TT_ID, mediaMetadata: { thumbnailUrl: 'https://p16-common-sign.tiktokcdn.com/y.jpg' } }, { vertical: true, autoLoad: true }), ['https://p16-common-sign.tiktokcdn.com/y.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: ttLong, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: true, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
+});
+
+// #791 2단계: 비메오 순간은 출처 한 벌에서 가로 영상으로 정해지고, 카드는 유튜브 가로 칸으로 그려진다.
+const VM_ID = '123456789';
+const vmUrl = 'https://vimeo.com/' + VM_ID;
+
+test('#791 비메오 출처: 주소에서 바로 번호를 알고 가로는 세로가 아니며 저장 칸을 받는다', () => {
+  const fromUrl = describeOf({ url: vmUrl });
+  assert.deepEqual([fromUrl.platform, fromUrl.videoId, fromUrl.vertical, fromUrl.needsResolve], ['vimeo', VM_ID, false, false]);
+  assert.equal(fromUrl.openUrl, vmUrl);
+  assert.equal(playerPlatformOf({ url: vmUrl }, (u) => media.describe(u)), 'vimeo');
+  assert.deepEqual(storedSourceOf({ platform: 'vimeo', videoId: VM_ID }), { platform: 'vimeo', videoId: VM_ID });
+  assert.equal(storedSourceOf({ platform: 'vimeo', videoId: 'abc' }), null);
+  assert.deepEqual(sourceFieldsOf({ platform: 'vimeo', videoId: VM_ID }), { platform: 'vimeo', videoId: VM_ID });
+  assert.equal(sourceArrowText('vimeo'), 'Vimeo ↗');
+  const withRange = describeOf({ url: vmUrl + '#t=42s' });
+  assert.equal(withRange.openUrl, vmUrl + '#t=42s');
+});
+
+test('#791 비메오 카드: 저장 썸네일은 주인·방문자 모두 가로 칸에 그리고 재생 단추와 실패 안내를 겹치지 않는다', () => {
+  const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  const rulesSource = readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8');
+  const load = (win) => {
+    const scope = { LT41_MSG: MSG, window: win, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml, LTThumbFallback: globalThis.LTThumbFallback };
+    vm.runInNewContext(rulesSource, scope);
+    vm.runInNewContext(source, scope);
+    return win.LTMedia;
+  };
+  const ownedWin = () => ({ LT41: { source: 'server' }, document: { body: { dataset: { member: 'in', recordSource: 'server' } } } });
+  const withThumb = load(ownedWin());
+  const record = { id: 'vm1', url: vmUrl, title: '바다 산책', startSeconds: 42, endSeconds: 90, mediaMetadata: { thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' } };
+  const html = withThumb.markup(record.url, record.title, record.mediaMetadata, 'vm1', null, record);
+  assert.match(html, /lt-yt-preview/);
+  assert.doesNotMatch(html, /lt-tiktok-preview/, '세로 틱톡 칸이 아니다');
+  assert.match(html, /i\.vimeocdn\.com\/video\/123456789_640\.jpg/);
+  assert.match(html, /data-lt-play/, '재생 단추가 있다');
+  assert.match(html, /data-lt-vimeo="1"/);
+  assert.match(html, /data-lt-start="42"/);
+  assert.match(html, /data-lt-end="90"/);
+  assert.match(html, /Vimeo에서 열기/);
+  assert.doesNotMatch(html, /원본 사이트에서 확인할 수 있어요\./, '재생 단추가 보이면 미리 실패 안내를 하지 않는다');
+  assert.doesNotMatch(html, /<iframe/, '처음부터 재생기를 만들지 않는다');
+  const visitorWin = () => ({ LT41: { source: 'share' }, document: { body: { dataset: { member: 'out', recordSource: 'share' } } } });
+  const visitor = load(visitorWin()).markup(record.url, record.title, record.mediaMetadata, 'vm1', null, record);
+  assert.match(visitor, /<img src="https:\/\/i\.vimeocdn\.com\/video\/123456789_640\.jpg"/, '공개 트리 방문자도 저장 썸네일을 본다');
+  assert.match(visitor, /data-lt-play/, '방문자도 재생 단추를 쓸 수 있다');
+  assert.doesNotMatch(visitor, /원본 사이트에서 확인할 수 있어요\./);
+  // 썸네일이 없으면 링크 상자로 물러난다(못 가져오면 vimeo.com 링크 상자).
+  const bareRecord = { id: 'vm2', url: vmUrl, mediaMetadata: {} };
+  const bare = withThumb.markup(bareRecord.url, '', bareRecord.mediaMetadata, 'vm2', null, bareRecord);
+  assert.match(bare, /Vimeo 링크/);
+  assert.match(bare, /data-lt-play/, '썸네일이 없어도 비메오 재생을 시도할 수 있다');
+  assert.doesNotMatch(bare, /원본 사이트에서 확인할 수 있어요\./, '재생 단추와 실패 안내를 함께 보이지 않는다');
+  assert.doesNotMatch(bare, /lt-yt-preview/, '썸네일 없는 상자는 그림 칸이 아니다');
+  // 허용 호스트가 아닌 그림은 쓰지 않는다.
+  const evilRecord = { id: 'vm3', url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } };
+  const evil = withThumb.markup(evilRecord.url, '', evilRecord.mediaMetadata, 'vm3', null, evilRecord);
+  assert.doesNotMatch(evil, /evil\.example/);
+});
+
+test('#791 비메오 썸네일 후보: 저장된 비메오 썸네일만 오고 없으면 빈 목록이다', () => {
+  const withThumb = { url: vmUrl, platform: 'vimeo', videoId: VM_ID, mediaMetadata: { thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' } };
+  assert.deepEqual(thumbnailCandidates(withThumb, { vertical: false, autoLoad: true }), ['https://i.vimeocdn.com/video/123456789_640.jpg']);
+  assert.deepEqual(thumbnailCandidates({ url: vmUrl, platform: 'vimeo', videoId: VM_ID }, { vertical: false, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
+  assert.deepEqual(thumbnailCandidates({ url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: false, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
 });

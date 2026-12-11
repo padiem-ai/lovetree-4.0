@@ -71,7 +71,11 @@ async function chooseView(page,width,view,label){
     return url.pathname==='/api/community/shares'&&url.searchParams.get('view')===view&&response.ok();
   });
   const picker=page.locator('.community-discover-picker');
-  if(width===390)await picker.getByRole('combobox',{name:'카드 보기'}).selectOption(view);
+  // #2543 보충: 휴대폰은 접은 단추 + 정렬 목록과 같은 모양의 목록에서 고른다.
+  if(width===390){
+    await picker.locator('.community-discover-view-menu-button').click();
+    await picker.locator('.community-discover-view-menu .community-sort-option').filter({hasText:label}).first().click();
+  }
   else await picker.getByRole('button',{name:label,exact:true}).click();
   await answer;
 }
@@ -113,9 +117,9 @@ async function checkPreview(page,art,view,width){
   const visible=await cells.evaluateAll(items=>items.map(item=>{
     const r=item.getBoundingClientRect(),img=item.querySelector('img'),words=item.querySelector('.community-mini-book-title,.community-mini-moment-words');
     // #2318 순환 재료 중 영상 없는 순간은 사진 없이 글만 있다 — 사진이 없으면 겹침 검사는 건너뛴다.
-    if(!img||!words)return {x:r.x,y:r.y,loaded:true,filter:'none',pictureBottom:r.bottom,captionTop:r.bottom};
+    if(!img||!words)return {x:r.x,y:r.y,bottom:r.bottom,loaded:true,filter:'none',pictureBottom:r.bottom,captionTop:r.bottom};
     const pic=img.getBoundingClientRect(),caption=words.getBoundingClientRect();
-    return {x:r.x,y:r.y,loaded:img.complete&&img.naturalWidth>0,filter:getComputedStyle(img).filter,pictureBottom:pic.bottom,captionTop:caption.top};
+    return {x:r.x,y:r.y,bottom:r.bottom,loaded:img.complete&&img.naturalWidth>0,filter:getComputedStyle(img).filter,pictureBottom:pic.bottom,captionTop:caption.top};
   }));
   assert.ok(visible.every(item=>item.loaded&&item.filter==='none'&&item.pictureBottom<=item.captionTop+0.5),'사진과 글이 겹치거나 흐려지지 않는다');
   if(view==='shelf'){
@@ -129,7 +133,9 @@ async function checkPreview(page,art,view,width){
     assert.deepEqual(shelfTitles,expectedShelf,'서재 제목이 규칙으로 계산한 네 개와 순서까지 같아야 한다: '+shelfTitles.join(','));
     assert.equal(await page.getByText(privateTitle,{exact:true}).count(),0,'서재에 비공개 트리 이름이 나오지 않는다');
     assert.ok(visible[0].x<visible[1].x);
-    assert.equal(visible[0].y===visible[2].y,width===1440);
+    // #2543 서재: 책은 한 줄에 세워지고 받침이 같은 선에 닿는다(너비와 무관).
+    assert.equal(visible[0].y===visible[2].y,true,'책 윗줄이 같다');
+    assert.ok(Math.abs(visible[0].bottom-visible[2].bottom)<=1,'책 받침이 같은 선에 닿는다');
   }else{
     assert.deepEqual(await art.locator('.community-mini-moment-emotion').allTextContents(),emotions.slice(0,4));
     assert.deepEqual(await art.locator('.community-mini-moment-note').allTextContents(),notes.slice(0,4));
@@ -147,8 +153,8 @@ function watchLayout(){
   observer.observe({type:'layout-shift',buffered:true});
 }
 
-// #2318 카드 미리보기 순환: 트리→보드→지도 각 4초. 좌표 없는 트리는 지도를 건너뛰고,
-// 보드 미리보기(영상 순간)도 없는 트리는 순환하지 않는다. 지도 단계에서 외부 요청은 0건이어야 한다.
+// #2318 카드 미리보기 순환: 트리→보드→지도 각 4초. #2543으로 기본 꺼짐이며 저장 자리가 없어도 지도를 자동으로 잇는다.
+// 지도 단계에서 외부 요청은 0건이어야 한다.
 function noXYTree(title,number){
   const t=publicTree(title,number);
   return {...t,moments:t.moments.map(m=>{const {x,y,...rest}=m;return rest;})};
@@ -192,7 +198,8 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         page.on('pageerror',error=>errors.push(error.message));
         await page.goto(world.origin+'/v41/#explore');
         const picker=page.locator('#community-panel .community-discover-picker');
-        const tabs=page.locator('#community-panel .community-tabs');
+        // #2543 보충: 휴대폰에서는 접은 단추가 탭 자리를 맡는다.
+        const tabs=page.locator(width<=780?'#community-panel .community-mobile-tabs-button':'#community-panel .community-tabs');
         const base=await readyCard(page,world.shareId,'tree');
         const reference=await rect(picker),row=await rect(tabs),media=await rect(base.art);
         assert.ok(Math.abs(reference.y+reference.height/2-row.y-row.height/2)<=1,'보기 단추와 트리·순간 전환은 같은 줄');
@@ -221,7 +228,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         await page.reload();
         assert.equal(new URL((await remembered).url()).searchParams.get('view'),'map','새로고침 뒤 기억한 보기를 요청한다');
         await readyCard(page,world.shareId,'map');
-        if(width===390)assert.equal(await picker.getByRole('combobox').inputValue(),'map');
+        if(width===390)assert.match(await picker.locator('.community-discover-view-menu-button').textContent(),/지도/,'휴대폰 단추가 기억한 보기를 보인다');
         else assert.equal(await picker.getByRole('button',{name:'지도'}).getAttribute('aria-pressed'),'true');
         const rememberedCls=await page.evaluate(()=>window.discoverLayoutShifts.reduce((sum,value)=>sum+value,0));
         assert.ok(rememberedCls<=0.01,width+' '+theme+' 지도 첫 그림 CLS '+rememberedCls);
@@ -241,7 +248,8 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
               external.push(url.origin+url.pathname.slice(0,40));
               return route.abort();
             });
-            await cycleContext.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),theme);
+            // #2543: 기본 꺼짐 — 이 맥락에서는 '돌려 보기'를 켠 값으로 연다.
+            await cycleContext.addInitScript(theme=>{localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.discover.cardRotate','1');},theme);
             const cyclePage=await cycleContext.newPage();
             const cycleErrors=[];
             cyclePage.on('pageerror',error=>cycleErrors.push(error.message));
@@ -249,8 +257,8 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
             await cyclePage.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
             const withXY=names[0],withoutXY='좌표 없는 트리',memoOnly='메모만 있는 트리';
             assert.equal(await cycleViewsOf(cyclePage,withXY),'tree,board,map',width+' '+theme+': 좌표 있는 트리는 트리→보드→지도 순으로 돈다');
-            assert.equal(await cycleViewsOf(cyclePage,withoutXY),'tree,board',width+' '+theme+': 점 0개 트리는 지도를 건너뛰고 트리→보드→트리로 돈다');
-            assert.equal(await cycleViewsOf(cyclePage,memoOnly),null,width+' '+theme+': 점도 없고 보드도 없는 트리는 순환하지 않는다');
+            assert.equal(await cycleViewsOf(cyclePage,withoutXY),'tree,board,map',width+' '+theme+': 점 0개 트리도 지도를 자동으로 잇는다(#2543)');
+            assert.equal(await cycleViewsOf(cyclePage,memoOnly),'tree,map',width+' '+theme+': 보드(영상)만 없으면 트리→지도 두 단계로 돈다');
             // 4초 간격으로 단계가 바뀌는 것을 잰다(트리→보드→지도→트리).
             // 실제 시간을 기다린 뒤 그 순간 값을 단정하지 않는다 — 러너가 바쁠 때 단계 전환이 단정보다 늦어진다(#2410).
             // 단계가 바뀌기를 기다려 순서대로 보고, 간격 자체가 제품 기능이라 그대로 둔다.
@@ -285,24 +293,27 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
       await readyCard(page,world.shareId,'tree');
       const range=page.locator('#community-panel .community-tree-scope');
       const trigger=range.locator('summary');
-      const tabs=page.locator('#community-panel .community-tabs');
+      const mobileTabsButton=page.locator('#community-panel .community-mobile-tabs-button');
       await trigger.waitFor();
-      const placement=await rect(trigger),tabPlacement=await rect(tabs);
+      const placement=await rect(trigger),tabPlacement=await rect(mobileTabsButton);
       await trigger.click();
-      assert.equal(await range.getByRole('combobox',{name:'카드 보기'}).inputValue(),'tree');
+      // #2543 보충: 휴대폰 피커는 범위 목록이 아니라 위쪽 줄에 접은 단추로 남는다.
+      assert.equal(await range.locator('.community-discover-picker').count(),0,'카드 보기는 범위 목록 안에 있지 않다');
+      assert.match(await page.locator('.community-discover-view-menu-button').textContent(),/표지/,'처음 단추는 표지');
       await chooseView(page,390,'shelf','서재');
       await readyCard(page,world.shareId,'shelf');
-      assert.equal(await range.getAttribute('open'),null,'카드 보기를 고르면 범위 메뉴가 닫힌다');
+      assert.match(await page.locator('.community-discover-view-menu-button').textContent(),/서재/,'고른 보기가 접은 단추에 보인다');
       sameRect(placement,await rect(trigger),'회원 범위 단추');
-      sameRect(tabPlacement,await rect(tabs),'회원 트리·순간 전환');
-      await trigger.click();
-      assert.equal(await range.getByRole('combobox',{name:'카드 보기'}).inputValue(),'shelf');
+      sameRect(tabPlacement,await rect(mobileTabsButton),'회원 트리·순간 단추');
+      await page.locator('.community-discover-view-menu-button').click();
+      assert.match(await page.locator('.community-discover-view-menu .community-sort-option[aria-checked="true"]').textContent(),/서재/,'다시 열면 고른 보기에 ✓가 붙는다');
+      await page.keyboard.press('Escape');
     }finally{await member.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
 
-// #2318 보충(12-10 운영 확인): PC에서 마우스를 올리면 단계가 넘어가고 올려 둔 채로도 돈다.
-test('#2318 보충 PC: 올리면 순환 단계가 넘어간다', {
+// #2318·#2543: PC 기본값은 꺼짐. '돌려 보기'를 켜야 돌고, 마우스를 올려도 바로 넘어가지 않으며 올려 둔 채 자동 순환은 이어진다.
+test('#2543 PC: 돌려 보기를 켜야 돌고 호버로는 넘어가지 않는다', {
   skip:!REQUIRE&&!available,
   timeout:240000
 },async()=>{
@@ -320,22 +331,33 @@ test('#2318 보충 PC: 올리면 순환 단계가 넘어간다', {
       page.on('pageerror',error=>errors.push(error.message));
       await page.goto(world.origin+'/v41/#explore');
       await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
-      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','좌표 있는 트리는 세 단계로 돈다');
+      assert.equal(await page.locator('.community-discover-cycle').count(),0,'기본값에서는 순환 칸이 없다');
+      assert.equal(await page.locator('.community-discover-rotate-toggle').getAttribute('aria-pressed'),'false','돌려 보기 기본값은 꺼짐');
+      await page.locator('.community-discover-rotate-toggle').click();
+      assert.equal(await page.locator('.community-discover-rotate-toggle').getAttribute('aria-pressed'),'true','켜면 단추 상태가 바뀐다');
+      await page.locator('.community-discover-cycle').first().waitFor({timeout:20000});
+      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','켜면 좌표 있는 트리는 세 단계로 돈다');
       const waitView=async want=>{
         await page.waitForFunction(([title,want])=>[...document.querySelectorAll('#community-panel .community-card')].some(card=>card.textContent.includes(title)&&card.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view')===want),[names[0],want],{timeout:15000,polling:100});
       };
       await waitView('board');
+      const beforeHover=await page.evaluate(title=>[...document.querySelectorAll('#community-panel .community-card')].find(card=>card.textContent.includes(title))?.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view'),names[0]);
+      await page.evaluate(title=>{
+        const card=[...document.querySelectorAll('#community-panel .community-card')].find(c=>c.textContent.includes(title));
+        card?.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true}));
+      },names[0]);
+      assert.equal(await page.evaluate(title=>[...document.querySelectorAll('#community-panel .community-card')].find(card=>card.textContent.includes(title))?.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view'),names[0]),beforeHover,'마우스를 올려도 바로 넘어가지 않는다');
       await page.locator('#community-panel .community-card',{hasText:names[0]}).hover();
       await waitView('map');
       await waitView('tree');
       assert.deepEqual(errors,[]);
-      console.log('CYCLE-HOVER #2318 보충 PASSED');
+      console.log('CYCLE-HOVER #2543 PASSED');
     }finally{await ctx.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
 
-// #2318 보충(12-10 운영 확인): 휴대폰에서 카드를 누르면 단계가 넘어가고 바로 열지 않으며, 두 번째 누름에서 연다.
-test('#2318 보충 휴대폰: 누르면 순환이 넘어가고 바로 열지 않는다', {
+// #2543: 휴대폰 탭 전진은 없다. '돌려 보기'를 켜도 카드를 한 번 누르면 바로 상세로 연다.
+test('#2543 휴대폰: 탭으로는 넘어가지 않고 바로 연다', {
   skip:!REQUIRE&&!available,
   timeout:240000
 },async()=>{
@@ -353,22 +375,22 @@ test('#2318 보충 휴대폰: 누르면 순환이 넘어가고 바로 열지 않
       page.on('pageerror',error=>errors.push(error.message));
       await page.goto(world.origin+'/v41/#explore');
       await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
-      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','좌표 있는 트리는 세 단계로 돈다');
+      assert.equal(await page.locator('.community-discover-cycle').count(),0,'기본값에서는 순환 칸이 없다');
+      await page.locator('.community-discover-view-menu-button').click();
+      await page.locator('.community-discover-rotate-item').click();
+      await page.locator('.community-discover-cycle').first().waitFor({timeout:20000});
+      assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','켜면 좌표 있는 트리는 세 단계로 돈다');
       const cover=page.locator('#community-panel .community-card',{hasText:names[0]}).locator('.community-discover-cycle');
-      await cover.tap();
-      await page.waitForFunction(([title])=>[...document.querySelectorAll('#community-panel .community-card')].some(card=>card.textContent.includes(title)&&card.querySelector('.community-discover-cycle')?.getAttribute('data-cycle-view')==='board'),[names[0]],{timeout:15000,polling:100});
-      assert.equal(new URL(page.url()).hash.startsWith('#visit/'),false,'첫 누름에서는 열지 않는다');
-      assert.equal(await page.evaluate(()=>document.querySelector('#community-preview')?.open===true),false,'첫 누름에서는 미리보기를 열지 않는다');
       await cover.tap();
       await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:20000,polling:100});
       assert.deepEqual(errors,[]);
-      console.log('CYCLE-TAP #2318 보충 PASSED');
+      console.log('CYCLE-TAP #2543 PASSED');
     }finally{await ctx.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });
 
-// #2318 보충(12-10 운영 확인): 점이 부족한 트리는 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다.
-test('#2318 보충 지도: 점이 부족하면 지도 칸 대신 첫 그림을 둔다', {
+// #2543 3번: 저장 자리가 하나도 없어도 연결을 따라 자동으로 잇는다(표지로 되돌리지 않는다).
+test('#2543 지도: 저장 자리가 없어도 자동으로 잇는다', {
   skip:!REQUIRE&&!available,
   timeout:240000
 },async()=>{
@@ -388,11 +410,13 @@ test('#2318 보충 지도: 점이 부족하면 지도 칸 대신 첫 그림을 �
       await page.locator('#community-panel .community-card').first().waitFor({state:'visible',timeout:30000});
       await chooseView(page,1440,'map','지도');
       const card=page.locator('#community-panel .community-card',{hasText:'좌표 없는 트리'});
-      await card.locator('.community-cover').waitFor({timeout:20000});
-      assert.equal(await card.locator('[data-preview-view="map"]').count(),0,'지도 칸을 그리지 않는다');
+      await card.locator('[data-preview-view="map"]').waitFor({timeout:20000});
+      const dots=await card.locator('.community-mini-map-dot').count();
+      assert.ok(dots>=2,'점은 자동으로 놓인다');
+      assert.ok(await card.locator('.community-mini-map-edge').count()>=1,'선은 실제 연결을 잇는다');
       assert.ok(!(await card.textContent()).includes('미리보기 자료가 없어요'),'안내 칸도 보이지 않는다');
       assert.deepEqual(errors,[]);
-      console.log('MAP-SPARSE #2318 보충 PASSED');
+      console.log('MAP-AUTO #2543 PASSED');
     }finally{await ctx.close();}
   }finally{await closeAll(()=>browser?.close(),()=>world.close());}
 });

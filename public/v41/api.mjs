@@ -145,6 +145,7 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         email: typeof payload?.email === 'string' ? payload.email : null,
         aiCustomer: payload?.aiCustomer === true,
         admin: payload?.admin === true,
+        tier: typeof payload?.tier === 'string' ? payload.tier : null,
         // #2528: 서버가 정한 무제한 여부. 화면은 이 값만 따른다(unlimited-state.mjs).
         unlimited: payload?.unlimited === true,
         deleted: payload?.deleted === true,

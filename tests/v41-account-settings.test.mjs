@@ -31,10 +31,10 @@ function tree952(n) {
   return t;
 }
 
-async function boot952(browser, { width = 1440, theme = 'night' } = {}) {
+async function boot952(browser, { width = 1440, height, theme = 'night' } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width, height: height ?? (width === 390 ? 844 : 900) }, reducedMotion: 'reduce' });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -361,7 +361,6 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
                   if(button.role==='radio'){
                     if(button.checked==='true'||button.pressed==='true'){
                       selectedWeights.push(button.fontWeight);
-                      assert.ok(button.fontWeight>=600,tab+' '+row.label+' 고른 단추는 굵은 글자');
                     }else {
                       unselectedWeights.push(button.fontWeight);
                       assert.ok(button.fontWeight<=500,tab+' '+row.label+' 고르지 않은 단추는 보통 글자');
@@ -376,8 +375,9 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
                   tab+' '+row.label+' 가로 넘침 없음');
               }
               if(selectedWeights.length&&unselectedWeights.length){
-                assert.ok(Math.min(...selectedWeights)>Math.max(...unselectedWeights),
-                  tab+' '+row.label+' 고른 단추가 비선택 단추보다 더 굵어야 한다');
+                // #2553-fix CTO 결정: 고른 단추와 안 고른 단추는 같은 굵기, 표시는 배경·테두리로만 한다.
+                assert.equal(Math.min(...selectedWeights),Math.max(...unselectedWeights),
+                  tab+' '+row.label+' 고른 단추와 안 고른 단추는 같은 굵기여야 한다');
               }
             }
           }
@@ -1327,3 +1327,187 @@ for (const width of [390, 1440]) {
     } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
   });
 }
+
+test('#2535 A5: 탈퇴 입구는 계정 탭 아래에서 고급을 펼치지 않고 바로 보인다(1440·390 × 밤·정원)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'night'], [390, 'garden']]) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await openSettings952(page);
+        await page.click('#settings-tab-account');
+        await page.waitForTimeout(400);
+        const seen = await page.evaluate(() => {
+          const del = document.getElementById('account-settings-delete');
+          const summary = del?.querySelector(':scope > summary');
+          return {
+            insideMore: !!del?.closest('#account-settings-more'),
+            summaryVisible: !!(summary && summary.getClientRects().length),
+            summaryText: summary?.textContent?.trim() || ''
+          };
+        });
+        assert.equal(seen.insideMore, false, `${width}/${theme}: 탈퇴가 고급 접힌 칸 밖에 있다`);
+        assert.equal(seen.summaryVisible, true, `${width}/${theme}: 탈퇴 제목이 바로 보인다`);
+        assert.equal(seen.summaryText, '계정 탈퇴');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2535 A3: 주소 ?lang=en이면 보드 프레임도 영어로 뜨고 저장 언어는 바뀌지 않는다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page, base } = await boot952(browser);
+  try {
+    await page.goto(`${base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
+    await page.waitForFunction(() => {
+      const f = document.querySelector('#view')?.contentWindow;
+      return !!f?.LT41_I18N && f.document.querySelectorAll('#cardLayer .card').length > 0;
+    }, null, { timeout: 20000 });
+    const seen = await page.evaluate(() => ({
+      frameLang: document.querySelector('#view')?.contentWindow?.LT41_I18N?.getLang?.() || '',
+      stored: localStorage.getItem('lt41.lang')
+    }));
+    assert.equal(seen.frameLang, 'en', '보드 프레임도 주소 언어를 따른다');
+    assert.equal(seen.stored, null, '저장 언어는 그대로다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2532·#2530: 설정 '번역 언어'는 글 옆 목록과 같은 세로 목록 — 열고·고르고·Esc·바깥 누름 닫기, 직접 쓴 이름은 저장되고 다시 열면 보인다.
+test('#2530 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열면 입력 칸에 보인다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    await openSettings952(page);
+    await page.locator('#settings-tab-account').click();
+    await page.locator('#account-settings-more > summary').click();
+    const trigger = page.locator('#settings-translation-lang-picker');
+    const menu = page.locator('#settings-translation-lang-menu-host .lt-translate-menu');
+    await trigger.waitFor({ state: 'visible', timeout: 10000 });
+    await trigger.click();
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
+    const itemTexts = await menu.locator(':scope > .lt-translate-menu-item').evaluateAll((items) => items.map((i) => i.textContent.trim()));
+    assert.deepEqual(itemTexts, ['한국어', 'English', '日本語', 'ไทย', '中文', 'Español', '다른 언어 직접 쓰기…'], '자주 쓰는 언어 여섯과 직접 쓰기가 맨 아래에 있다');
+    const itemSizes = await menu.locator(':scope > .lt-translate-menu-item').evaluateAll((items) => items.map((i) => getComputedStyle(i).fontSize));
+    assert.equal(new Set(itemSizes).size, 1, `태국어를 포함한 목록 이름의 글자 크기가 같다: ${itemSizes.join(', ')}`);
+    const menuBox = await menu.boundingBox();
+    assert.ok(menuBox && menuBox.width >= 220 && menuBox.width <= 320, `설정 목록 폭이 220~320px이다 (${menuBox?.width}px)`);
+    await menu.locator('[data-translation-lang-code="th"]').click();
+    await menu.waitFor({ state: 'hidden', timeout: 10000 });
+    assert.equal((await page.locator('#settings-translation-lang-picker-label').textContent()).trim(), 'ไทย', '태국어를 고르면 단추 이름이 태국어가 된다');
+    await trigger.click();
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-translation-lang-code')), 'th', '열면 고른 언어에 초점이 있다');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-translation-lang-code')), 'zh', '아래 키가 다음 언어로 초점을 옮긴다');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-translation-lang-code')), 'th', '위 키가 앞 언어로 초점을 옮긴다');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden', timeout: 10000 });
+    assert.equal(await trigger.evaluate((el) => el === document.activeElement), true, 'Esc가 목록을 닫고 초점을 돌려준다');
+    await trigger.click();
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('#settings-translation-lang-title').click();
+    await menu.waitFor({ state: 'hidden', timeout: 10000 });
+    await trigger.click();
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
+    await menu.locator('.lt-translate-custom-trigger').click();
+    const row = page.locator('#settings-translation-lang-custom-row');
+    assert.equal(await row.isVisible(), true, '직접 쓰기를 고르면 입력 칸이 나타난다');
+    await page.locator('#settings-translation-lang-custom').fill('Tagalog');
+    await page.locator('#settings-translation-lang-apply').click();
+    await page.waitForFunction(() => localStorage.getItem('lt41.translationLang') === 'Tagalog' || document.querySelector('#settings-translation-lang-custom')?.value === 'Tagalog', null, { timeout: 10000 });
+    // 새로고침해 다시 열면 단추 이름은 직접 쓴 이름이고 입력 칸에 저장된 이름이 보인다.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 10000 });
+    await openSettings952(page);
+    await page.locator('#settings-tab-account').click();
+    await page.locator('#account-settings-more > summary').click();
+    assert.equal((await page.locator('#settings-translation-lang-picker-label').textContent()).trim(), 'Tagalog', '다시 열면 단추 이름이 직접 쓴 이름이다');
+    assert.equal(await page.locator('#settings-translation-lang-custom-row').isVisible(), true, '입력 칸이 열려 있다');
+    assert.equal(await page.locator('#settings-translation-lang-custom').inputValue(), 'Tagalog', '저장된 이름이 입력 칸에 보인다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2530 후속: 휴대폰 높이 844·700에서 설정 목록을 열면 마지막 줄(다른 언어 직접 쓰기…)까지 화면 안에 보인다.
+test('#2530 설정 목록 마지막 줄: 390x844·700에서 직접 쓰기 줄이 화면 안에 있다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const height of [844, 700]) {
+      const { server, ctx, page } = await boot952(browser, { width: 390, height });
+      try {
+        await openSettings952(page);
+        await page.locator('#settings-tab-account').click();
+        await page.locator('#account-settings-more > summary').click();
+        await page.waitForTimeout(300);
+        await page.evaluate(() => document.getElementById('account-settings-translation-lang')?.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(300);
+        await page.locator('#settings-translation-lang-picker').click();
+        const menu = page.locator('#settings-translation-lang-menu-host .lt-translate-menu');
+        await menu.waitFor({ state: 'visible', timeout: 10000 });
+        await page.waitForTimeout(400);
+        const m = await menu.locator('.lt-translate-custom-trigger').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const box = el.closest('.lt-translate-menu').getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom), menuBottom: Math.round(box.bottom), vh: innerHeight };
+        });
+        assert.ok(m.top >= 0 && m.bottom <= m.vh, `390x${height}에서 마지막 줄이 화면 안에 있다 (top ${m.top}px, bottom ${m.bottom}px, 화면 ${m.vh}px)`);
+        assert.ok(m.bottom <= m.menuBottom + 1, `390x${height}에서 마지막 줄이 목록 테두리 안에 있다 (줄 아래 ${m.bottom}px, 목록 아래 ${m.menuBottom}px)`);
+      } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메뉴가 영어고 저장 언어는 그대로다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const boots = [];
+  try {
+    const desktop = await boot952(browser);
+    boots.push(desktop);
+    await desktop.page.goto(`${desktop.base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await desktop.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await desktop.page.waitForFunction(() => document.documentElement.lang === 'en', null, { timeout: 10000 });
+    await desktop.page.click('#account-avatar');
+    await desktop.page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 10000 });
+    const seen = await desktop.page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      browse: document.querySelector('#community-menu .community-menu-label')?.textContent?.trim() || '',
+      views: Array.from(document.querySelectorAll('#tree-views button')).map((b) => b.textContent.trim()),
+      login: document.getElementById('account-entry')?.textContent?.trim() || '',
+      myNews: document.getElementById('account-my-news-name')?.textContent?.trim() || '',
+      feedback: document.getElementById('account-feedback')?.textContent?.trim() || '',
+      settings: document.getElementById('account-open-settings')?.textContent?.trim() || '',
+      logout: document.getElementById('account-logout')?.textContent?.trim() || '',
+      stored: localStorage.getItem('lt41.lang'),
+    }));
+    assert.equal(seen.lang, 'en', '문서 lang이 주소 언어를 따른다');
+    assert.equal(seen.browse, 'Browse', '머리줄 둘러보기가 영어다');
+    assert.deepEqual(seen.views, ['Library', 'Tree', 'Board', 'Book', 'Map'], '머리줄 보기 탭이 영어다');
+    assert.equal(seen.login, 'Log in', '로그인 단추 글자가 영어다');
+    assert.equal(seen.myNews, 'My reactions', '계정 메뉴 내 글 반응이 영어다');
+    assert.equal(seen.feedback, 'Send feedback', '계정 메뉴 의견 보내기가 영어다');
+    assert.equal(seen.settings, 'Settings', '계정 메뉴 설정이 영어다');
+    assert.equal(seen.logout, 'Log out', '계정 메뉴 로그아웃이 영어다');
+    assert.equal(seen.stored, null, '저장 언어는 그대로다');
+
+    const mobile = await boot952(browser, { width: 390 });
+    boots.push(mobile);
+    await mobile.page.goto(`${mobile.base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await mobile.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await mobile.page.click('#mobile-more');
+    await mobile.page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 10000 });
+    const menuText = await mobile.page.evaluate(() => document.getElementById('header-overflow')?.innerText || '');
+    for (const label of ['Home', 'Browse', 'Library', 'Tree', 'Board', 'Book', 'Map']) {
+      assert.ok(menuText.includes(label), `☰ 판에 ${label}이(가) 보인다`);
+    }
+    for (const label of ['둘러보기', '서재', '보드', '지도']) {
+      assert.ok(!menuText.includes(label), `☰ 판에 ${label}이(가) 남아 있지 않다`);
+    }
+    assert.equal(await mobile.page.evaluate(() => document.documentElement.lang), 'en', '휴대폰에서도 문서 lang이 영어다');
+  } finally {
+    for (const b of boots) { await b.ctx.close().catch(() => {}); await new Promise(resolve => b.server.close(resolve)); }
+    await browser.close();
+  }
+});

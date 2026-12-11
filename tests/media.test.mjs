@@ -160,3 +160,27 @@ test('#791 틱톡 긴 주소는 번호를 뽑고 짧은 주소와 아닌 주소�
   assert.equal(parseMomentLink('https://tiktok.com.evil.example/@a/video/7300000000000000001').kind, 'link');
   assert.equal(describeLinkForField('https://www.tiktok.com/@artist/video/7300000000000000001').text, 'TikTok 링크로 저장해요');
 });
+
+// #791 2단계: 비메오는 여러 주소 모양에서 번호를 뽑고 가로 영상으로 본다. 시작 위치는 유튜브와 같은 t= 표시를 읽는다.
+test('#791 비메오 주소는 번호와 시작 초를 뽑고 닮은 호스트와 다른 모양은 일반 링크다', () => {
+  const plain = parseMomentLink('https://vimeo.com/123456789');
+  assert.equal(plain.kind, 'vimeo');
+  assert.equal(plain.videoId, '123456789');
+  assert.equal(plain.vertical, false);
+  assert.equal(plain.openUrl, 'https://vimeo.com/123456789');
+  assert.equal(parseMomentLink('https://www.vimeo.com/123456789').videoId, '123456789');
+  assert.equal(parseMomentLink('https://player.vimeo.com/video/123456789').videoId, '123456789');
+  assert.equal(parseMomentLink('https://vimeo.com/channels/staffpicks/123456789').videoId, '123456789');
+  const unlisted = parseMomentLink('https://vimeo.com/123456789/abcdef1234');
+  assert.equal(unlisted.videoId, '123456789');
+  assert.equal(unlisted.openUrl, 'https://vimeo.com/123456789/abcdef1234');
+  assert.equal(parseMomentLink('https://vimeo.com/123456789#t=42s').startSeconds, 42);
+  assert.equal(parseMomentLink('https://vimeo.com/123456789?t=1m30s').startSeconds, 90);
+  assert.equal(parseMomentLink('https://vimeo.com/123456789#t=42s').label, 'Vimeo 링크 · 시작 0:42');
+  assert.equal(mediaLinkView('https://vimeo.com/123456789').text, 'Vimeo에서 열기');
+  assert.equal(describeLinkForField('https://vimeo.com/123456789#t=42s').text, 'Vimeo 링크로 저장해요 · 시작 0:42');
+  assert.equal(parseMomentLink('https://vimeo.com.evil.example/123456789').kind, 'link');
+  assert.equal(parseMomentLink('https://vimeo.com/artist').kind, 'link');
+  assert.equal(parseMomentLink('https://vimeo.com/').kind, 'link');
+  assert.equal(parseMomentLink('https://player.vimeo.com/123456789').kind, 'link');
+});

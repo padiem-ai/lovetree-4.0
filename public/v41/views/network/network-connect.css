@@ -1,7 +1,8 @@
 /* #1096 지도 '잇기' — 켠 상태에서만 보이는 작은 창. 색·모서리는 --lt-* 토큰만 쓴다(날아가며 보기 판과 같은 한 벌).
    영상 썸네일 위에는 아무것도 올리지 않는다: 창은 점·썸네일·이름표를 피해 네 자리(아래·오른쪽·왼쪽·위) 가운데 한 곳에 서고(network-connect.js의 place),
    끄는 선은 점 아래에, 고리는 점 바깥에 그린다. 흐림 효과는 쓰지 않는다. */
-.map-connect{position:absolute;z-index:37;width:min(380px,calc(100vw - 24px));pointer-events:none}
+/* 빈 자리를 찾을 때 같은 프레임 안에서 여러 위치를 재므로 중간 위치가 섞이지 않게 한다. */
+.map-connect{position:absolute;z-index:37;width:min(380px,calc(100vw - 24px));pointer-events:none;transition-property:none}
 .map-connect[hidden],.map-connect [hidden]{display:none}
 .map-connect[data-slot="bottom"]{left:50%;bottom:calc(var(--lt-bottom-cover,118px) + 12px);transform:translateX(-50%)}
 .map-connect[data-slot="top"]{left:50%;top:var(--lt-sheet-top,190px);transform:translateX(-50%)}

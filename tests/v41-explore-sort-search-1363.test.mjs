@@ -42,7 +42,8 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     const initial=await page.evaluate(()=>{
      const box=sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
      return {row:box('.community-top-row'),input:box('.community-search-toggle'),sort:box('.community-sort-trigger'),card:box('.community-card'),
-      tab:box('#community-tab-trees'),icon:!!document.querySelector('#community-search-form .community-search-icon'),
+      // #2543 보충: 휴대폰에서는 접은 단추 하나가 탭 자리를 맡는다.
+      tab:box(innerWidth<=780?'.community-mobile-tabs-button':'#community-tab-trees'),icon:!!document.querySelector('#community-search-form .community-search-icon'),
       placeholder:document.querySelector('#community-query').getAttribute('placeholder'),panel:box('#community-panel'),
       overflow:document.documentElement.scrollWidth-innerWidth,policy:!!document.querySelector('.community-policy'),
       submit:!!document.querySelector('.community-search-submit'),old:!!document.querySelector('.community-search-trigger'),
@@ -51,7 +52,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(initial.overflow,0,width+'/'+theme+' 가로 넘침 0');
     // #1893: 트리 목록은 44px, 영상 위 조작 줄은 48px를 유지한다.
     assert.equal(initial.row.h,48,width+'/'+theme+' 윗줄 높이 48');
-    assert.equal(initial.tab.h,44,width+'/'+theme+' 트리 단추 높이 44');
+    assert.equal(initial.tab.h,width<=780?48:44,width+'/'+theme+' 트리 단추 높이 '+(width<=780?'48(접은 단추)':'44'));
     assert.equal(initial.input.h,44,width+'/'+theme+' 찾기 칸 높이 44');
     assert.equal(initial.sort.h,44,width+'/'+theme+' 최신순 높이 44');
     assert.equal(initial.input.y,initial.sort.y,width+'/'+theme+' 검색·정렬 같은 줄');
@@ -67,17 +68,18 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.deepEqual(initial.owner,['AI 명예회원 하늘'],width+'/'+theme+' 명예회원만 이름');
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'.png',animations:'disabled'});
     const btn=page.locator('.community-sort-trigger');
-    assert.match(await btn.textContent(), /최신순/);
+    assert.match(await btn.textContent(), /최신 ▾/);
     await btn.click();
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'-sort-open.png',animations:'disabled'});
     assert.equal(await btn.getAttribute('aria-expanded'),'true');
-    assert.equal(await page.locator('.community-sort-option').count(),2);
-    assert.ok((await page.locator('.community-sort-option').first().boundingBox()).height>=44,width+'/'+theme+' 메뉴 항목 44 이상');
-    assert.equal(await page.locator('.community-sort-option.is-selected').count(),1);
+    // #2543: 카드 보기·모바일 탭 목록도 같은 모양을 쓰므로 정렬 목록(#community-sort-menu)만 센다.
+    assert.equal(await page.locator('#community-sort-menu .community-sort-option').count(),2);
+    assert.ok((await page.locator('#community-sort-menu .community-sort-option').first().boundingBox()).height>=44,width+'/'+theme+' 메뉴 항목 44 이상');
+    assert.equal(await page.locator('#community-sort-menu .community-sort-option.is-selected').count(),1);
     await btn.press('ArrowDown');await btn.press('Enter');
     assert.equal(await page.locator('#community-sort').inputValue(),'popular',width+'/'+theme+' 키보드로 인기순');
-    assert.equal(await page.locator('.community-sort-option.is-selected').textContent(),'✓  많이 담긴 순');
-    assert.match(await btn.textContent(), /많이 담긴 순/);
+    assert.equal(await page.locator('#community-sort-menu .community-sort-option.is-selected').textContent(),'✓  많이 담긴');
+    assert.match(await btn.textContent(), /많이 담긴 ▾/);
     assert.equal(await btn.getAttribute('aria-expanded'),'false');
     await btn.click();await btn.press('ArrowUp');await btn.press('Enter');
     assert.equal(await page.locator('#community-sort').inputValue(),'newest',width+'/'+theme+' 키보드로 최신순');
@@ -107,7 +109,8 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(await page.evaluate(()=>document.querySelector('#community-preview')?.open===true),false,width+'/'+theme+' 옛 미리보기 창 없음');
     await page.goBack();
     await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:10000});
-    await page.locator('#community-tab-moments').click();
+    // #2543 보충: 휴대폰에서는 접은 단추 + 목록으로 순간 보기를 고른다.
+    {const mob=page.locator('.community-mobile-tabs-button');if(await mob.isVisible()){await mob.click();await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="moments"]').click();}else await page.locator('#community-tab-moments').click();}
     assert.equal(await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height),48,width+'/'+theme+' 순간 높이 48');
     assert.equal(await page.locator('#community-search-form').isVisible(),false);
     assert.equal(await page.locator('.community-sort-label').evaluate(e=>getComputedStyle(e).visibility),'hidden');

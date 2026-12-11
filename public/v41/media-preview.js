@@ -14,14 +14,17 @@ function formatRange(start, end) {
   const to = (Number.isFinite(Number(end)) && Number(end) > Number(start)) ? formatStart(end) : '';
   return to ? `${from}–${to}` : `${from}부터`;
 }
-// #791: 틱톡 Embed Player — iframe 주소와 메시지 모양은 공식 문서 한 벌이다(https://developers.tiktok.com/doc/embed-player).
-const TIKTOK_ORIGIN='https://www.tiktok.com';
-function tiktokEmbedUrl(videoId){
- const id=String(videoId??'').trim();
- return /^\d{19}$/.test(id)?`https://www.tiktok.com/player/v1/${id}`:'';
+// #791: 틱톡 Embed Player의 주소·명령·신호는 모듈 한 벌(tiktok-player.mjs)이 안다. 재생을 누를 때만 불러온다(쇼츠와 같은 방식).
+let tiktokModule=null;
+async function tiktokPlayer(){
+ if(!tiktokModule)tiktokModule=await import('/v41/tiktok-player.mjs');
+ return tiktokModule;
 }
-function tiktokMessage(type,value){
- return {'x-tiktok-player':true,type,value};
+// #791 2단계: 비메오 공식 재생기의 주소·명령·신호는 모듈 한 벌(vimeo-player.mjs)이 안다. 재생을 누를 때만 불러온다.
+let vimeoModule=null;
+async function vimeoPlayer(){
+ if(!vimeoModule)vimeoModule=await import('/v41/vimeo-player.mjs');
+ return vimeoModule;
 }
 function rangeEmbedUrl(videoId, start, end, lang = '') {
   const id = String(videoId ?? '').trim();
@@ -108,6 +111,8 @@ function describe(value=''){
  if(!link.openUrl)return {...link,kind:link.kind==='none'?'none':'invalid'};
  if(link.kind==='youtube')return {...link,loadUrl:youtubeThumbUrl(link.videoId,link.vertical),loadLabel:'영상 썸네일 불러오기'};
  if(link.kind==='tiktok')return {...link,loadUrl:'',loadLabel:'TikTok에서 열기'};
+ // #791 2단계: 비메오는 번호를 주소에서 얻고 가로 영상이다 — 썸네일은 저장본(oEmbed)에서만 온다(번호로 주소 못 만듦).
+ if(link.kind==='vimeo')return {...link,loadUrl:'',loadLabel:'Vimeo에서 열기'};
  const known=describedPlain.get(link);
  if(known)return {...known};
  const made=describePlain(link);
@@ -278,60 +283,46 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const linkCard=(ownedServer&&m.kind==='link'&&fb)
   ?fb.fallbackCardMarkup(momentRecord,{writable:!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})
   :'';
+ // #791: 저장된 틱톡 썸네일(oEmbed). 내 기록·공개 감상처럼 그림을 먼저 보이는 화면에서만 그리고, 그림이 깨지면 공용 대체 카드로 내려간다.
+ // 세로 영상이라 9:16 칸에 담고(쇼츠와 같은 틀), 흐림 배경은 쓰지 않는다. 재생기는 재생을 누를 때만 부른다.
+ const tiktokThumb=(m.kind==='tiktok'&&ownedServer&&fb&&typeof fb.safeTiktokThumbnail==='function')?fb.safeTiktokThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
+ const tiktokCard=tiktokThumb
+  ?'<figure class="lt-yt-preview lt-tiktok-preview" data-lt-thumb-host><img src="'+esc(tiktokThumb)+'" alt="'+esc(title||'TikTok 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[tiktokThumb],vertical:true,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
+  :'';
+ // #791 2단계: 저장된 비메오 썸네일(oEmbed). 공용 thumbnailCandidates처럼 공개 감상에서도 그림을 보이고,
+ // 가로 영상이라 유튜브 가로 칸(lt-yt-preview)과 같은 모양으로 그린다.
+ const vimeoThumb=(m.kind==='vimeo'&&fb&&typeof fb.safeVimeoThumbnail==='function')?fb.safeVimeoThumbnail(mediaMetadata?.thumbnail||mediaMetadata?.thumbnailUrl):'';
+ const vimeoCard=vimeoThumb
+  ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(vimeoThumb)+'" alt="'+esc(title||'Vimeo 영상 썸네일')+'"'+fb.thumbFallbackAttrs(momentRecord,{candidates:[vimeoThumb],vertical:false,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:false,variant:'media',momentId,treeId:momentMeta?.treeId||''})+' referrerpolicy="no-referrer" loading="lazy" decoding="async"></figure>'+cached
+  :'';
  const body=auto
   // #1635: 썸네일에는 그림만 둔다. 재생 동작은 아래 공통 조작 줄이 맡는다.
   ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+'</figure>'+cached
-  :(linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
- const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.'));
+  :(tiktokCard?tiktokCard:vimeoCard?vimeoCard:linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
+ // 비메오는 재생 단추가 있으면 '원본 사이트에서…' 문장을 두지 않는다(재생 실패 때만 onError가 안내한다).
+ const vimeoPlayable=m.kind==='vimeo'&&(!compact||!!vimeoThumb);
+ const status=compact?'':(vimeoPlayable?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.')));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
- const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':(m.kind==='tiktok'&&!compact?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
-  const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok')?'<button type="button" data-lt-expand>크게 보기</button>':'';
+ const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||vimeoPlayable?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
+  const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok'||m.kind==='vimeo')?'<button type="button" data-lt-expand>크게 보기</button>':'';
   const toolbar=(play||expand)?'<div class="lt-media-toolbar">'+play+expand+'</div>':'';
  // #792: 기억할 구간 표 — 순간의 시작·끝(저장 값)이 있을 때만 작은 한 줄을 보인다. 재생은 그 구간만(data-lt-end).
- const rangeText=((m.kind==='youtube'||m.kind==='tiktok')&&momentMeta)?formatRange(momentMeta.startSeconds,momentMeta.endSeconds):'';
+ const rangeText=((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')&&momentMeta)?formatRange(momentMeta.startSeconds,momentMeta.endSeconds):'';
  const rangeLine=rangeText?'<div class="lt-media-range"><span class="lt-media-range-mark" aria-hidden="true">기억할 구간</span><strong>'+esc(rangeText)+'</strong></div>':'';
- let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':'<p class="lt-media-status" role="status">'+status+'</p><a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>')+'</div>';
+ let html = '<div class="lt-media" data-lt-url="'+esc(url)+'" data-lt-title="'+esc(title)+'"'+(momentId?' data-lt-moment-id="'+esc(momentId)+'"':'')+(m.kind==='youtube'?' data-lt-youtube="1"':'')+(m.kind==='tiktok'?' data-lt-tiktok="1"':'')+(m.kind==='vimeo'?' data-lt-vimeo="1"':'')+(auto&&ownedServer?' data-lt-auto="1"':'')+(vertical?' data-lt-vertical="1"':'')+(momentMeta&&Number(momentMeta.endSeconds)>0?' data-lt-end="'+Number(momentMeta.endSeconds)+'"':'')+(momentMeta&&Number(momentMeta.startSeconds)>0?' data-lt-start="'+Number(momentMeta.startSeconds)+'"':'')+'>'+'<div class="lt-media-body">'+body+'</div>'+toolbar+rangeLine+(compact?'':'<p class="lt-media-status" role="status">'+status+'</p><a href="'+esc(m.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc((m.kind==='youtube'||m.kind==='tiktok'||m.kind==='vimeo')?m.actionLabel+(m.startSeconds?' · 시작 '+formatStart(m.startSeconds):''):'원본 링크 열기')+' ↗</a>')+'</div>';
  if(m.privateFile)html=html.replace('불러오기를 누르면 원본 사이트에 연결됩니다.','내 계정에 보관한 파일입니다. 불러오기를 눌러 확인하세요.').replace(/<a href=[\s\S]*?<\/a>/,'');
  return html;
 }
 // 그 자리 재생: embed 주소는 book-usability.mjs 의 embedUrl 한 벌에서 만든다(누른 뒤에만 불린다).
 // 주소를 못 만들면(모듈 실패·모양이 다름) 원본 링크 안내로 물러난다.
 async function resolveTiktokId(root,m){
- // #791: 짧은 주소(vm·vt)는 번호가 없어 서버 oEmbed로 얻는다. 긴 주소는 바로 쓴다.
+ // #791: 짧은 주소(vm·vt)는 번호가 없어 서버 oEmbed로 얻는다. 긴 주소·정식 주소로 저장한 순간은 번호를 바로 쓴다.
  if(m.videoId)return m.videoId;
- if(typeof fetch!=='function')return '';
- try{
-  const answer=await fetch('/api/tiktok/oembed?url='+encodeURIComponent(root.dataset.ltUrl),{headers:{accept:'application/json'}});
-  if(!answer.ok)return '';
-  const data=await answer.json();
-  return typeof data.videoId==='string'&&/^\d{19}$/.test(data.videoId)?data.videoId:'';
- }catch{return ''}
-}
-// #791: 틱톡 Embed Player 메시지 — origin이 틱톡일 때만 받고, 준비되면 시작 위치로 옮기고 끝 시각에서 멈춘다.
-function bindTiktokPlayer(frame,{start=0,end=0,onError=null}={}){
- let stopped=false;
- const send=(type,value)=>{try{frame.contentWindow?.postMessage(tiktokMessage(type,value),TIKTOK_ORIGIN);}catch{}};
- const onMessage=event=>{
-  if(event.source!==frame.contentWindow||event.origin!==TIKTOK_ORIGIN)return;
-  const data=event.data;
-  if(!data||data['x-tiktok-player']!==true)return;
-  if(data.type==='onPlayerReady'){
-   if(start>0)send('seekTo',start);
-  }else if(data.type==='onCurrentTime'){
-   const current=Number(typeof data.value==='number'?data.value:data.value?.currentTime);
-   if(end>0&&Number.isFinite(current)&&current>=end&&!stopped){stopped=true;send('pause',undefined);}
-  }else if(data.type==='onPlayerError'||data.type==='onError'){
-   const code=Number(typeof data.value==='number'?data.value:data.value?.errorCode);
-   if(code===2005||code===3002||code===1)return;
-   onError?.();
-  }
- };
- window.addEventListener('message',onMessage);
- return ()=>window.removeEventListener('message',onMessage);
+ try{const found=await (await tiktokPlayer()).fetchTiktokVideo(root.dataset.ltUrl);return found?found.videoId:'';}catch{return ''}
 }
 async function playInPlace(root){
  const m=describe(root.dataset.ltUrl);
- if(m.kind!=='youtube'&&m.kind!=='tiktok'||root.dataset.ltPlaying||root.dataset.ltVanished==='1')return;
+ if(m.kind!=='youtube'&&m.kind!=='tiktok'&&m.kind!=='vimeo'||root.dataset.ltPlaying||root.dataset.ltVanished==='1')return;
  const inlineOnly=root.hasAttribute('data-lt-inline-only');
  root.dataset.ltPlaying='1';
  const body=root.querySelector('.lt-media-body'),status=root.querySelector('.lt-media-status');
@@ -345,48 +336,64 @@ async function playInPlace(root){
  // #791: 틱톡은 짧은 주소면 서버 oEmbed로 번호를 얻고, 긴 주소는 바로 쓴다.
  const tiktokId=m.kind==='tiktok'?await resolveTiktokId(root,m):'';
  try{
-  if(m.kind==='tiktok'){embed=tiktokEmbedUrl(tiktokId);}
+  if(m.kind==='tiktok'){embed=(await tiktokPlayer()).tiktokEmbedUrl(tiktokId);}
+  else if(m.kind==='vimeo'){embed=(await vimeoPlayer()).vimeoEmbedUrl(m.videoId,{autoplay:true});}
   else{
    const {embedUrl}=await import('/v41/book-usability.mjs');
    embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end,embedLang()):embedUrl(m.videoId,fromStart?0:start,embedLang());
    if(embed&&inlineOnly&&rangeUsed&&Number.isSafeInteger(end))embed+='&end='+end;
   }
  }catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
- if(!embed){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';if(status)status.textContent='바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';return;}
+ if(!embed){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';delete root.dataset.ltVimeoPlaying;if(status)status.textContent='바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';return;}
  // #792 2단계: 추가·고치기 창의 미리보기만 IFrame API로 재생 위치를 읽는다. 다른 화면은 지금 그대로다.
  const segmentEditor=!!root.closest('#moment-form');
- if(segmentEditor)embed+=(embed.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
- if(!root.isConnected){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';return;}
+ if(segmentEditor&&m.kind==='youtube')embed+=(embed.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
+ if(!root.isConnected){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';delete root.dataset.ltVimeoPlaying;return;}
  const frame=document.createElement('iframe');
- frame.className='lt-yt-frame';frame.src=embed;frame.title=root.dataset.ltTitle||(m.kind==='tiktok'?'TikTok 영상':'YouTube 영상');
+ frame.className='lt-yt-frame';frame.src=embed;frame.title=root.dataset.ltTitle||(m.kind==='tiktok'?'TikTok 영상':m.kind==='vimeo'?'Vimeo 영상':'YouTube 영상');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
  // #584: no-referrer 는 YouTube 플레이어 구성 오류(오류 153)를 낸다(2026-11-14 실측).
  // strict-origin-when-cross-origin 으로 같은 영상이 그 자리에서 재생된다.
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // #791: 틱톡 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다. 오류면 원본 링크로 물러난다.
- const unbindTiktok=m.kind==='tiktok'?bindTiktokPlayer(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
+ const tiktokSession=m.kind==='tiktok'?(await tiktokPlayer()).bindTiktokFrame(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
   if(!root.isConnected)return;
   delete root.dataset.ltTiktokPlaying;
   frame.remove();
   if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
   const link=document.createElement('a');link.href=m.openUrl||root.dataset.ltUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='TikTok에서 열기';body.append(link);
  }}):null;
+ const unbindTiktok=tiktokSession?()=>tiktokSession.destroy():null;
  if(unbindTiktok){
-  frame.addEventListener('load',()=>{if(start>0&&!fromStart)frame.contentWindow?.postMessage(tiktokMessage('seekTo',start),TIKTOK_ORIGIN);},{once:true});
+  frame.addEventListener('load',()=>{if(start>0&&!fromStart)tiktokSession.seekTo(start);},{once:true});
   const originalRemove=frame.remove.bind(frame);
   frame.remove=()=>{unbindTiktok();originalRemove();};
+ }
+ // #791 2단계: 비메오 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다(유튜브·틱톡과 같은 규칙). 오류면 원본 링크로 물러난다.
+ const vimeoSession=m.kind==='vimeo'?(await vimeoPlayer()).bindVimeoFrame(frame,{startSeconds:fromStart?0:start,endSeconds:fromStart?0:end,autoplay:true,onError:()=>{
+  if(!root.isConnected)return;
+  delete root.dataset.ltVimeoPlaying;
+  frame.remove();
+  if(status)status.textContent='여기에서 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';
+  const link=document.createElement('a');link.href=m.openUrl||root.dataset.ltUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Vimeo에서 열기';body.append(link);
+ }}):null;
+ const unbindVimeo=vimeoSession?()=>vimeoSession.destroy():null;
+ if(unbindVimeo){
+  const originalRemove=frame.remove.bind(frame);
+  frame.remove=()=>{unbindVimeo();originalRemove();};
  }
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
  let expandCell=null;
  if(inlineOnly){body.replaceChildren(frame);}
  else{
-  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v),showOpen:m.kind!=='tiktok'});expandCell.stage.append(frame);}
+  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v),showOpen:m.kind!=='tiktok'&&m.kind!=='vimeo'});expandCell.stage.append(frame);}
   catch{body.replaceChildren(frame);}
  }
  if(segmentEditor)root.dispatchEvent(new CustomEvent('lt41:media-playing',{bubbles:true,detail:{frame,videoId:m.videoId,start}}));
  if(rangeUsed&&!fromStart){const again=document.createElement('button');again.type='button';again.className='lt-from-start';again.dataset.ltFromStart='';again.textContent='처음부터 보기';(expandCell?expandCell.row:body).append(again);}
  // #791: 재생 줄(.lt-media-toolbar)과 재생 아래 줄(.yt-video-row)에 같은 단추가 두 벌로 남지 않게 재생 뒤에는 재생 줄을 숨긴다.
  if(m.kind==='tiktok')root.dataset.ltTiktokPlaying='1';
+ if(m.kind==='vimeo')root.dataset.ltVimeoPlaying='1';
  delete root.dataset.ltPlaying;
  delete root.dataset.ltFromStart;
  if(status)status.textContent='재생 중이에요. 아래 원본 링크로도 열 수 있어요.';
@@ -500,9 +507,9 @@ function paintSequenceDetails(overlay,m,details){
  }
 }
 
-async function openLightbox(url,title='',verticalHint=null,details=null){
+async function openLightbox(url,title='',verticalHint=null,details=null,thumbnailHint=''){
  const m=describe(url||'');
- if(!['youtube','tiktok','video','photo'].includes(m.kind)&&!details)return;
+ if(!['youtube','tiktok','vimeo','video','photo'].includes(m.kind)&&!details)return;
  const opener=lightbox?lightboxOpener:document.activeElement;
  closeLightbox(true);
  lightboxOpener=opener;
@@ -542,7 +549,9 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
   // #791: 빛상자도 틱톡 Embed Player로 연다. 구간은 상세 정보(details)나 주소의 시작 위치를 쓴다.
   const tiktokId=await resolveTiktokId({dataset:{ltUrl:url}},m);
   if(!alive())return;
-  const embed=tiktokEmbedUrl(tiktokId);
+  const tiktok=await tiktokPlayer();
+  if(!alive())return;
+  const embed=tiktok.tiktokEmbedUrl(tiktokId);
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
   const frame=document.createElement('iframe');
   frame.className='lt-lightbox-media';frame.src=embed;frame.title=title||'TikTok 영상';
@@ -561,9 +570,41 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
    link.textContent='TikTok에서 보기';
    stage.replaceChildren(note,link);
   };
-  const unbind=bindTiktokPlayer(frame,{start:lightboxStart,end:lightboxEnd,onError:failTiktok});
+  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onError:failTiktok});
   const previousCleanup=lightboxPlayerCleanup;
-  lightboxPlayerCleanup=()=>{unbind();previousCleanup?.();};
+  lightboxPlayerCleanup=()=>{tiktokSession.destroy();previousCleanup?.();};
+ }else if(m.kind==='vimeo'){
+  // #791 2단계: 빛상자도 비메오 공식 재생기로 연다. 구간은 상세 정보(details)나 주소의 시작 위치를 쓴다.
+  const vimeo=await vimeoPlayer();
+  if(!alive())return;
+  const embed=vimeo.vimeoEmbedUrl(m.videoId,{autoplay:true});
+  if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
+  const frame=document.createElement('iframe');
+  frame.className='lt-lightbox-media';frame.src=embed;frame.title=title||'Vimeo 영상';
+  frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';frame.allowFullscreen=true;
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  stage.replaceChildren(frame);
+  const lightboxStart=Number(details?.startSeconds??m.startSeconds??0);
+  const lightboxEnd=Number(details?.endSeconds??0);
+  const savedThumb=globalThis.LTThumbFallback?.safeVimeoThumbnail?.(thumbnailHint||details?.thumbnail||details?.mediaMetadata?.thumbnail||details?.mediaMetadata?.thumbnailUrl)||'';
+  const failVimeo=()=>{
+   if(!alive()||!frame.isConnected)return;
+   const note=document.createElement('p');note.className='lt-lightbox-note';
+   note.setAttribute('role','status');
+   note.textContent='여기에서 재생할 수 없는 영상입니다.';
+   const link=document.createElement('a');link.href=m.openUrl||url;
+   link.target='_blank';link.rel='noopener noreferrer';
+   link.textContent='Vimeo에서 보기';
+   if(savedThumb){
+    const panel=document.createElement('div');panel.className='lt-lightbox-fallback';
+    const poster=document.createElement('img');poster.className='lt-lightbox-poster';poster.src=savedThumb;poster.alt=title||'Vimeo 영상 썸네일';poster.referrerPolicy='no-referrer';
+    const message=document.createElement('div');message.className='lt-lightbox-fallback-note';message.append(note,link);
+    panel.append(poster,message);stage.replaceChildren(panel);
+   }else stage.replaceChildren(note,link);
+  };
+  const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onError:failVimeo});
+  const previousCleanup=lightboxPlayerCleanup;
+  lightboxPlayerCleanup=()=>{vimeoSession.destroy();previousCleanup?.();};
  }else if(m.kind==='youtube'){
   let embed=null;
   try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds,embedLang())}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
@@ -803,6 +844,6 @@ if(typeof document!=='undefined'){
  watchVanished();
  // #601: 보드 카드의 그림은 카드를 끄는 자리다 — 카드 안에서는 이 막음을 풀어 준다(다른 화면은 그대로).
  document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.lt-media')&&!e.target.closest?.('.card'))e.stopPropagation();},true);
- document.addEventListener('click',e=>{if(e.target.closest?.('[data-lt-title-edit]'))return;const root=e.target.closest?.('.lt-media');if(!root)return;e.stopImmediatePropagation();if(e.target.closest('[data-lt-expand]')){e.preventDefault();void openLightbox(root.dataset.ltUrl,root.dataset.ltTitle,root.hasAttribute('data-lt-vertical')?true:null);return;}if(e.target.closest('[data-lt-from-start]')){e.preventDefault();delete root.dataset.ltEnd;root.dataset.ltFromStart='1';void playInPlace(root);return;}if(e.target.closest('[data-lt-play]')){e.preventDefault();void playInPlace(root);return;}if(e.target.closest('[data-lt-load]')){e.preventDefault();load(root);}},true);
+ document.addEventListener('click',e=>{if(e.target.closest?.('[data-lt-title-edit]'))return;const root=e.target.closest?.('.lt-media');if(!root)return;e.stopImmediatePropagation();if(e.target.closest('[data-lt-expand]')){e.preventDefault();const thumbnail=root.querySelector('.lt-yt-preview img');void openLightbox(root.dataset.ltUrl,root.dataset.ltTitle,root.hasAttribute('data-lt-vertical')?true:null,null,thumbnail?.currentSrc||thumbnail?.src||'');return;}if(e.target.closest('[data-lt-from-start]')){e.preventDefault();delete root.dataset.ltEnd;root.dataset.ltFromStart='1';void playInPlace(root);return;}if(e.target.closest('[data-lt-play]')){e.preventDefault();void playInPlace(root);return;}if(e.target.closest('[data-lt-load]')){e.preventDefault();load(root);}},true);
 }
 })();

@@ -20,14 +20,15 @@ export const TRANSLATE_PATH = '/api/text-translations';
 export const TRANSLATE_STATUS_PATH = '/api/text-translations/status';
 export const TRANSLATE_TIMEOUT_MS = 45_000;
 export const TRANSLATE_SOURCE_KINDS = Object.freeze(['tree_title', 'moment_title', 'comment']);
-export const TRANSLATE_TARGET_LANGS = Object.freeze(['ko', 'en']);
+// 화면 기본 목록의 코드들(#2530). 그 밖의 입력은 사용자가 쓴 이름 그대로 B14에 넘기고, B14가 코드로 바꾼 뒤 그 코드로 저장한다.
+export const TRANSLATE_TARGET_LANGS = Object.freeze(['ko', 'en', 'ja', 'th', 'zh', 'es']);
+export const TRANSLATE_TARGET_INPUT_MAX_CHARS = 60;
 export const TRANSLATOR_VERSION = 'b14-translate-v1';
 export const TRANSLATE_LEASE_SECONDS = 60;
 export const TRANSLATE_MAX_RESPONSE_BYTES = 32 * 1024;
 export const TRANSLATE_MAX_OUTPUT_CHARS = 4000;
 export const TRANSLATE_MAX_INPUT_CHARS = 4000;
 export const TRANSLATE_TASK_PATH = '/v1/tasks/translate';
-const SOURCE_LANGS = new Set(['ko', 'en', 'ja', 'th']);
 // 번역 요청 자체의 짧은 시간 제한(저장된 번역을 읽는 요청도 DB를 쓰므로 함께 센다).
 export const TRANSLATE_RATE_PER_MINUTE = 30;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -41,6 +42,20 @@ const NO_STORE = Object.freeze({ 'cache-control': 'private, no-store', 'x-conten
 /** 번역 키의 내용 해시: NFC + CRLF→LF 한 UTF-8 바이트의 SHA-256(소문자 16진수 64자). 앞뒤 공백은 더 지우지 않는다. */
 export function sourceHashOf(text) {
   return createHash('sha256').update(String(text ?? '').normalize('NFC').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+}
+
+/**
+ * 사용자가 고른 번역 대상 입력을 다듬는다.
+ * 코드(두세 글자 소문자)면 코드로, 아니면 쓴 이름 그대로(공백 접고 60자까지) 돌려준다.
+ * 빈 값·너무 긴 값·제어 문자는 null — 이름 해석은 B14 표가 하고, 여기서 원문을 모델에 넘기지는 않는다.
+ */
+export function normalizeTargetLangInput(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/\s+/g, ' ');
+  if (!text || text.length > TRANSLATE_TARGET_INPUT_MAX_CHARS || CONTROL_CHARS.test(text)) return null;
+  return LANG_CODE.test(text.toLowerCase())
+    ? { text: text.toLowerCase(), code: text.toLowerCase() }
+    : { text, code: null };
 }
 
 /** 하루는 KST 00:00~24:00이다. 서버가 날짜를 정한다. */
@@ -90,12 +105,13 @@ export function translateEndpoint(url) {
  */
 export async function requestB14Translation({ url, key, fetchImpl = (...args) => fetch(...args), timeoutMs = TRANSLATE_TIMEOUT_MS, userHash, contentType, text, targetLanguage, sourceLanguage = null, userTier = null, userTierSupport = null }) {
   const body = String(text ?? '');
+  const targetInput = normalizeTargetLangInput(targetLanguage);
   if (!/^[0-9a-f]{32,128}$/.test(String(userHash ?? '')) || !['title', 'comment'].includes(contentType)
-    || !TRANSLATE_TARGET_LANGS.includes(targetLanguage) || !body.trim() || body.length > TRANSLATE_MAX_INPUT_CHARS) {
+    || !targetInput || !body.trim() || body.length > TRANSLATE_MAX_INPUT_CHARS) {
     throw new GatewayError('translate_request_invalid');
   }
-  const payload = { user_hash: userHash, content_type: contentType, source_text: body, target_lang: targetLanguage };
-  if (SOURCE_LANGS.has(sourceLanguage)) payload.source_lang = sourceLanguage;
+  const payload = { user_hash: userHash, content_type: contentType, source_text: body, target_lang: targetInput.text };
+  if (LANG_CODE.test(String(sourceLanguage ?? '').toLowerCase())) payload.source_lang = String(sourceLanguage).toLowerCase();
   let sendTier = Boolean(userTier) && (!userTierSupport || userTierSupport.shouldSend());
   const controller = new AbortController();
   // 타이머는 아래 finally 에서 반드시 해제한다(그래서 unref 하지 않는다 — 응답이 없는 호출에서도 기한이 지켜진다).
@@ -151,7 +167,14 @@ export async function requestB14Translation({ url, key, fetchImpl = (...args) =>
   if (!translated.trim() || translated.length > TRANSLATE_MAX_OUTPUT_CHARS || CONTROL_CHARS.test(translated)) throw new GatewayError('translate_invalid_response');
   // 원문 안의 주소는 번역문에도 그대로 있어야 한다(없어지면 이번 요청은 실패로 두고 다시 만들지 않는다).
   for (const link of urlsIn(body)) if (!translated.includes(link)) throw new GatewayError('translate_invalid_response');
-  return { sourceLanguage: language, translatedText: translated };
+  // #2530: B14가 이름을 코드로 바꿨으면 함께 돌려준다(없는 배포본이면 null — 코드로 보낸 요청은 그대로 쓴다).
+  const resolvedTarget = typeof data.target_lang === 'string' ? data.target_lang.trim().toLowerCase() : '';
+  const targetLanguageName = typeof data.target_lang_name === 'string' ? data.target_lang_name.trim().slice(0, 60) : '';
+  return {
+    sourceLanguage: language, translatedText: translated,
+    targetLanguage: LANG_CODE.test(resolvedTarget) ? resolvedTarget : null,
+    targetLanguageName
+  };
 }
 
 const GATEWAY_FAILURES = Object.freeze({
@@ -205,21 +228,93 @@ export function createTextTranslationService({
   }
   const userTierSupport = createUserTierSupport({ now });
 
-  const result = (row, targetLang, cached) => ({
+  const result = (row, targetLang, cached, targetLangName = '') => ({
     status: 'ok',
     source_language: row.sourceLanguage,
     target_lang: targetLang,
+    target_lang_name: typeof targetLangName === 'string' ? targetLangName : '',
     translated_text: row.translatedText,
     cached,
     label: 'AI'
   });
 
+  // #2530 이름으로 쓴 대상 언어: B14가 코드로 바꾼 뒤에야 저장 키를 알 수 있다.
+  // B14에 먼저 맡기고, 코드가 오면 그 코드의 저장본을 보고(있으면 돌려주고 횟수는 되돌린다), 없으면 예약·저장한다.
+  async function translateTyped({ subjectId, kind, id, shareId, source, sourceHash, requestedText }) {
+    const entitlement = await entitlementOf(subjectId);
+    const at = now();
+    const usage = { productId, usageDay: kstDay(at), subjectHash: subjectHash(subjectId) };
+    const started = at;
+    let reserved = false;
+    let committed = false;
+    let claimedKey = null;
+    try {
+      if (!entitlement.unlimited) {
+        reserved = await repo.reserveUsage({ ...usage, limit: entitlement.limit });
+        if (!reserved) {
+          throw new ApiError(429, 'translation_limit', '오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.', {
+            retryAfterSeconds: secondsUntilKstMidnight(at), limit: entitlement.limit
+          });
+        }
+      }
+      let out;
+      const requestId = makeId();
+      try {
+        out = await requestB14Translation({
+          url: gateway.url, key: gateway.key, fetchImpl: gateway.fetchImpl, timeoutMs: gateway.timeoutMs ?? TRANSLATE_TIMEOUT_MS,
+          userHash: assistUserHash(subjectId, gateway.userHashSecret ?? ''),
+          contentType: kind === 'comment' ? 'comment' : 'title', text: source.text, targetLanguage: requestedText
+        });
+      } catch (error) {
+        if (error?.code === 'translate_request_invalid' && (error.fields || []).includes('target_lang:unknown_language')) {
+          log({ requestId, result: 'unknown_language', kind, target: requestedText, chars: source.text.length, ms: now() - started });
+          throw new ApiError(400, 'translation_unknown_language', '언어 이름을 적어 주세요.');
+        }
+        const [status, message] = GATEWAY_FAILURES[error?.code] || GATEWAY_FAILURES.translate_unavailable;
+        log({ requestId, result: error?.code || 'translate_unavailable', kind, target: requestedText, chars: source.text.length, ms: now() - started, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
+        throw new ApiError(status, error?.code in GATEWAY_FAILURES ? error.code : 'translate_unavailable', message);
+      }
+      const code = out.targetLanguage;
+      if (!code) throw new ApiError(502, 'translate_unavailable', '지금은 번역할 수 없어요.');
+      const effKey = {
+        productId, authorSubjectId: source.authorSubjectId, sourceKind: kind, sourceId: source.sourceId,
+        sourceHash, targetLang: code, translatorVersion: TRANSLATOR_VERSION
+      };
+      const ready = await repo.findReady(effKey);
+      if (ready) {
+        if (reserved) { await repo.releaseUsage(usage).catch(() => {}); reserved = false; }
+        log({ requestId, result: 'ok', kind, target: code, chars: source.text.length, ms: now() - started, cached: true });
+        return result(ready, code, true, out.targetLanguageName);
+      }
+      const claim = await repo.claim(effKey, { leaseSeconds: TRANSLATE_LEASE_SECONDS });
+      if (!claim.claimed) {
+        if (reserved) { await repo.releaseUsage(usage).catch(() => {}); reserved = false; }
+        if (claim.state === 'ready') return result(claim.row, code, true, out.targetLanguageName);
+        return { pending: true };
+      }
+      claimedKey = effKey;
+      if (reserved) { await repo.commitUsage(usage); committed = true; }
+      const again = await readSource({ kind, sourceId: id, shareId, viewer: subjectId });
+      if (sourceHashOf(again.text) !== sourceHash) throw new ApiError(409, 'translation_source_changed', '글이 바뀌어 새로 번역해야 해요.');
+      await repo.complete(effKey, { sourceLanguage: out.sourceLanguage, translatedText: out.translatedText });
+      log({ requestId, result: 'ok', kind, target: code, chars: source.text.length, ms: now() - started, cached: false });
+      return result({ sourceLanguage: out.sourceLanguage, translatedText: out.translatedText }, code, false, out.targetLanguageName);
+    } catch (error) {
+      if (reserved && !committed) await repo.releaseUsage(usage).catch(() => {});
+      if (claimedKey) await repo.release(claimedKey).catch(() => {});
+      throw error;
+    }
+  }
+
   return {
     enabled: isEnabled,
 
-    async translate({ subjectId, kind, sourceId, shareId, targetLang }) {
+    async translate({ subjectId, kind, sourceId, shareId, targetLang: targetLangInput }) {
       if (!TRANSLATE_SOURCE_KINDS.includes(kind)) throw new ApiError(400, 'translation_kind_invalid', '번역할 수 없는 글이에요.');
-      if (!TRANSLATE_TARGET_LANGS.includes(targetLang)) throw new ApiError(400, 'translation_target_invalid', '번역할 언어를 확인해 주세요.');
+      const requested = normalizeTargetLangInput(targetLangInput);
+      if (!requested) throw new ApiError(400, 'translation_target_invalid', '번역할 언어를 확인해 주세요.');
+      // 코드로 쓴 언어는 지원하는 코드만 받는다(#2407 3단계 시험 계약). 이름으로 쓴 언어는 아래 typed 흐름이 B14에 맡긴다.
+      if (requested.code && !TRANSLATE_TARGET_LANGS.includes(requested.code)) throw new ApiError(400, 'translation_target_invalid', '번역할 언어를 확인해 주세요.');
       if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw new ApiError(400, 'translation_request_invalid', '번역할 글을 확인해 주세요.');
       const id = typeof sourceId === 'string' ? sourceId : '';
       if (kind === 'tree_title' ? (id && !ITEM_ID.test(id)) : !ITEM_ID.test(id)) throw new ApiError(400, 'translation_request_invalid', '번역할 글을 확인해 주세요.');
@@ -230,11 +325,15 @@ export function createTextTranslationService({
       const sourceHash = sourceHashOf(source.text);
       const key = {
         productId, authorSubjectId: source.authorSubjectId, sourceKind: kind, sourceId: source.sourceId,
-        sourceHash, targetLang, translatorVersion: TRANSLATOR_VERSION
+        sourceHash, targetLang: requested.code, translatorVersion: TRANSLATOR_VERSION
       };
       // 원문이 바뀐 글의 옛 번역은 지운다(실패해도 이번 요청은 계속한다 — 옛 해시는 어차피 읽히지 않는다).
       try { await repo.purgeStale({ productId, authorSubjectId: source.authorSubjectId, sourceKind: kind, sourceId: source.sourceId, keepHash: sourceHash }); }
       catch (error) { logServerError(error, 'lovetree-translate-purge'); }
+
+      // 이름으로 쓴 언어는 저장 키를 B14 응답 코드로 정한다(코드 입력은 아래 기존 흐름).
+      if (!requested.code) return translateTyped({ subjectId, kind, id, shareId, source, sourceHash, requestedText: requested.text });
+      const targetLang = requested.code;
 
       // ① 저장된 번역이 있으면 그대로 돌려준다 — 횟수를 세지 않고 B14도 부르지 않는다.
       const ready = await repo.findReady(key);
@@ -276,6 +375,10 @@ export function createTextTranslationService({
             userTier: entitlement.userTier, userTierSupport
           });
         } catch (error) {
+          if (error?.code === 'translate_request_invalid' && (error.fields || []).includes('target_lang:unknown_language')) {
+            log({ requestId, result: 'unknown_language', kind, target: targetLang, chars: source.text.length, ms: now() - started });
+            throw new ApiError(400, 'translation_unknown_language', '언어 이름을 적어 주세요.');
+          }
           const [status, message] = GATEWAY_FAILURES[error?.code] || GATEWAY_FAILURES.translate_unavailable;
           log({ requestId, result: error?.code || 'translate_unavailable', kind, target: targetLang, chars: source.text.length, ms: now() - started, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
           throw new ApiError(status, error?.code in GATEWAY_FAILURES ? error.code : 'translate_unavailable', message);
@@ -287,7 +390,7 @@ export function createTextTranslationService({
         if (sourceHashOf(again.text) !== sourceHash) throw new ApiError(409, 'translation_source_changed', '글이 바뀌어 새로 번역해야 해요.');
         await repo.complete(key, { sourceLanguage: out.sourceLanguage, translatedText: out.translatedText });
         log({ requestId, result: 'ok', kind, target: targetLang, chars: source.text.length, ms: now() - started, cached: false });
-        return result({ sourceLanguage: out.sourceLanguage, translatedText: out.translatedText }, targetLang, false);
+        return result({ sourceLanguage: out.sourceLanguage, translatedText: out.translatedText }, targetLang, false, out.targetLanguageName);
       } catch (error) {
         if (reserved && !committed) await repo.releaseUsage(usage).catch(() => {});
         await repo.release(key).catch(() => {});
@@ -332,7 +435,9 @@ function jsonBody(request) {
   }
 }
 
-export function createTextTranslationHandler({ authenticate, productId, service } = {}) {
+export function createTextTranslationHandler({ authenticate, productId, service, onUsage = null } = {}) {
+  // #2407 3단계: 번역 결과 개수만 넘긴다(원문·번역 결과·user_hash는 넘기지 않는다). 실패해도 번역을 막지 않는다.
+  const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const off = () => ({
     status: 503,
     body: { error: { code: 'translate_off', message: '번역은 지금 켜져 있지 않아요.' } },
@@ -350,7 +455,7 @@ export function createTextTranslationHandler({ authenticate, productId, service 
       if (path !== TRANSLATE_PATH) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
-      if (!service.enabled()) return off();
+      if (!service.enabled()) { emitUsage('translate_unavailable'); return off(); }
       const body = jsonBody(req);
       const out = await service.translate({
         subjectId: principal.subjectId,
@@ -362,11 +467,17 @@ export function createTextTranslationHandler({ authenticate, productId, service 
       if (out.pending) {
         return { status: 202, body: { status: 'pending', code: 'translation_pending', retry_after_seconds: 3 }, headers: { ...NO_STORE, 'retry-after': '3' } };
       }
+      emitUsage(out.cached ? 'translate_cached' : 'translate_ok');
       return { status: 200, body: out, headers: NO_STORE };
     } catch (error) {
       if (error instanceof ApiError) {
+        // #2407 3단계: 한도·꺼짐·창구 실패만 이름으로 나눈다(검증 오류 400 등은 세지 않는다).
+        if (error.code === 'translation_limit' || error.code === 'translate_limited') emitUsage('translate_limited');
+        else if (error.code === 'translate_unavailable' || error.code === 'translate_off') emitUsage('translate_unavailable');
+        else if (['translate_unreachable', 'translate_invalid_response', 'translate_timeout', 'translate_request_invalid'].includes(error.code)) emitUsage('translate_failed');
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }
+      emitUsage('translate_failed');
       logServerError(error, 'lovetree-translate');
       return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
     }

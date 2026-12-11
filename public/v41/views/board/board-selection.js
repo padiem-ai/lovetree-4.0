@@ -165,7 +165,13 @@
       if (_ytLink && _ytRow) {
         const _u = window.__LT58YT?.originalUrl?.(m) || m.url || '';
         _ytRow.hidden = !_u;
-        if (_u) _ytLink.href = _u;
+        if (_u) {
+          _ytLink.href = _u;
+          // #791: 출처 이름은 주소 판정 한 벌(LTMedia.describe의 sourceLabel)에서 읽는다 — 틱톡은 'TikTok ↗', 그 밖은 기존 'YouTube ↗'.
+          let _label = '';
+          try { _label = window.LTMedia?.describe?.(_u)?.sourceLabel || ''; } catch {}
+          _ytLink.textContent = _label || 'YouTube ↗';
+        }
       }
       // 이슈 327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮기기. 공유·예시는 숨긴다.
       // #891: 단추는 이제 판 HTML의 '⋯ 더 보기' 메뉴 안에 있다 — 누름 길만 여기서 맞춘다.
@@ -197,7 +203,8 @@
     const sequence = { items: ids.map(id => ({id})), index, open: next => openViewer(next, ids) };
     LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), {
       head: LTLabels.type(m.originalType || m.type), emotion: m.emotion, date: m.date,
-      source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds
+      source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds,
+      thumbnail: m.mediaMetadata?.thumbnail || m.mediaMetadata?.thumbnailUrl || ''
     });
     // 교체 직전에 잡은 설명 줄만 사용한다. 늦게 온 모듈이 다른 순간에 붙지 않는다.
     const anchor = document.querySelector('.lt-lightbox .lt-lightbox-meta');

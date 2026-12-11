@@ -23,6 +23,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FALLBACK_SECONDS, playbackItemOf, buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_PAUSED, STATUS_BUFFERING, STATUS_SKIPPED } from '../public/v41/playback-core.mjs';
+import { bindTiktokFrame, createTiktokQueuePlayer, tiktokEmbedUrl, TIKTOK_ORIGIN } from '../public/v41/tiktok-player.mjs';
+import { openShellState } from './helpers/shell-states.mjs';
+import { serve as serveAudit } from './helpers/screen-audit.mjs';
+import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { closeAll } from './helpers/close-all.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const MP = read('public/v41/media-preview.js');
@@ -38,7 +43,7 @@ const ORBIT = read('src/views/orbit.js');
 test('584-1: 그 자리 재생·크게 보기 iframe은 strict-origin-when-cross-origin을 쓴다(오류 153 수정)', () => {
   // iframe 두 자리(그 자리 재생·크게 보기)만 바꾼다. img·a의 no-referrer는 그대로 둔다(요청 헤더용).
   const iframePolicies = [...MP.matchAll(/frame\.setAttribute\('referrerpolicy','([^']+)'\)/g)].map(m => m[1]);
-  assert.equal(iframePolicies.length, 3, 'iframe referrerpolicy 지정은 그 자리 재생·빛상자·틱톡 빛상자 셋뿐이다');
+  assert.equal(iframePolicies.length, 4, 'iframe referrerpolicy 지정은 그 자리 재생·빛상자·틱톡 빛상자·비메오 빛상자 넷뿐이다');
   for (const policy of iframePolicies) assert.equal(policy, 'strict-origin-when-cross-origin', 'iframe은 strict-origin-when-cross-origin');
   // 안내 문구도 함께 맞춘다.
   // 첫 화면(궤도)의 재생 단추도 같은 이름.
@@ -725,7 +730,7 @@ const pbTitle = (m) => m.title || '순간';
 const pbDate = (m) => m.date || '';
 const pbMoment = (id, extra = {}) => ({ id, title: id, date: '2026-11-17', url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', ...extra });
 
-test('792-3: YouTube 순간만 책 순서대로 담고, 구간이 없으면 시작+30초', () => {
+test('792-3: 재생할 수 있는 영상 순간만 책 순서대로 담고, 구간이 없으면 시작+30초', () => {
   assert.equal(FALLBACK_SECONDS, 30);
   const items = buildPlaybackQueue([
     pbMoment('입덕', { startSeconds: 90, endSeconds: 100 }),
@@ -734,10 +739,12 @@ test('792-3: YouTube 순간만 책 순서대로 담고, 구간이 없으면 시�
     { id: '사진', title: '사진', url: '', kind: 'photo' }
   ], pbDescribe, pbTitle, pbDate);
   assert.deepEqual(items.map((i) => i.title), ['입덕', '끝 없이']);
-  assert.deepEqual(items[0], { id: '입덕', videoId: 'M7lc1UVf-VE', title: '입덕', date: '2026-11-17', start: 90, end: 100, duration: 10, fallback: false, unavailable: false });
+  // #791: 항목에 재생기 이름(platform)이 붙는다 — 유튜브 항목의 나머지 칸은 그대로다.
+  assert.deepEqual(items[0], { id: '입덕', videoId: 'M7lc1UVf-VE', platform: 'youtube', title: '입덕', date: '2026-11-17', start: 90, end: 100, duration: 10, fallback: false, unavailable: false });
   assert.equal(items[1].start, 42);
   assert.equal(items[1].end, 72, '끝이 없으면 시작+30초');
   assert.equal(items[1].fallback, true);
+  // 영상 번호가 19자리가 아닌 틱톡 주소는 틱톡 영상으로 보지 않는다(일반 링크).
   assert.equal(playbackItemOf({ id: 'x', url: 'https://www.tiktok.com/@a/video/1' }, pbDescribe), null);
 });
 
@@ -768,6 +775,144 @@ test('792-3: 상태 문구 — 재생 중엔 지금 구간 재생 중, 건너뛸
   assert.equal(playbackStatusOf(undefined), null);
   assert.notEqual(STATUS_BUFFERING, STATUS_PLAYING, '불러오는 중 문구가 재생 중에 남지 않게 다른 글자');
   assert.match(STATUS_SKIPPED, /볼 수 없는 순간을 건너뛰었어요/);
+});
+
+/* ── #791 틱톡: 대기열 항목 + 가짜 재생기로 끝·다음·오류 ──────────── */
+const TT791_ID = '7300000000000000001';
+const ttDescribe = (url) => {
+  if (/tiktok\.com\/@[^/]+\/video\/(\d{19})/.test(url)) return { kind: 'tiktok', videoId: TT791_ID, vertical: true, openUrl: url };
+  if (/^(https:\/\/)?(vm|vt)\.tiktok\.com\//.test(url)) return { kind: 'tiktok', videoId: '', vertical: true, openUrl: url };
+  if (/youtu/.test(url)) return { kind: 'youtube', videoId: 'M7lc1UVf-VE', vertical: false, openUrl: url };
+  return { kind: 'link', openUrl: url };
+};
+const fakeTiktokWin = () => {
+  const listeners = new Set();
+  return {
+    listeners,
+    addEventListener: (type, fn) => { if (type === 'message') listeners.add(fn); },
+    removeEventListener: (type, fn) => { if (type === 'message') listeners.delete(fn); },
+    emit: (event) => { for (const fn of [...listeners]) fn(event); }
+  };
+};
+const fakeTiktokFrame = () => ({
+  contentWindow: { posted: [], postMessage(message, origin) { this.posted.push([message, origin]); } }
+});
+const ttSend = (win, frame, type, value, extra = {}) => win.emit({
+  source: frame.contentWindow, origin: TIKTOK_ORIGIN,
+  data: { 'x-tiktok-player': true, type, value }, ...extra
+});
+
+test('#791 대기열: 틱톡 긴 주소·저장 칸은 바로 재생 항목이 되고 짧은 주소는 조회가 필요로 남는다', () => {
+  const items = buildPlaybackQueue([
+    { id: '긴주소', title: '긴주소', date: '2026-12-11', url: 'https://www.tiktok.com/@artist/video/' + TT791_ID, startSeconds: 3, endSeconds: 9 },
+    { id: '짧은주소', title: '짧은주소', date: '2026-12-11', url: 'https://vm.tiktok.com/ZM8abc/' },
+    { id: '저장칸', title: '저장칸', date: '2026-12-11', url: 'https://vm.tiktok.com/ZM8abc/', platform: 'tiktok', videoId: TT791_ID }
+  ], ttDescribe, pbTitle, pbDate);
+  assert.deepEqual(items.map((i) => [i.id, i.platform, i.videoId, i.needsResolve === true]), [
+    ['긴주소', 'tiktok', TT791_ID, false],
+    ['짧은주소', 'tiktok', '', true],
+    ['저장칸', 'tiktok', TT791_ID, false]
+  ]);
+  assert.equal(items[1].url, 'https://vm.tiktok.com/ZM8abc/', '조회가 필요한 항목은 원래 주소를 들고 간다');
+  assert.deepEqual([items[0].start, items[0].end], [3, 9]);
+});
+
+test('#791 가짜 재생기 끝: 준비하면 시작 위치로 옮기고 끝 시각에서 멈추며 끝남은 한 번만 알린다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  let ended = 0; const times = [];
+  bindTiktokFrame(frame, { start: 5, end: 10, win, onTime: (now, total) => times.push([now, total]), onEnded: () => { ended += 1; } });
+  ttSend(win, frame, 'onPlayerReady', undefined);
+  assert.deepEqual(frame.contentWindow.posted.map(([m]) => [m.type, m.value]), [['seekTo', 5]], '준비 신호에 시작 위치로 옮긴다');
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 9, duration: 12 });
+  assert.deepEqual(times, [[9, 12]]);
+  assert.equal(ended, 0, '끝 전에는 끝나지 않는다');
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 10, duration: 12 });
+  assert.equal(ended, 1, '끝 시각에 닿으면 끝난다');
+  assert.deepEqual(frame.contentWindow.posted.at(-1)[0], { 'x-tiktok-player': true, type: 'pause', value: undefined });
+  ttSend(win, frame, 'onCurrentTime', { currentTime: 11, duration: 12 });
+  ttSend(win, frame, 'onStateChange', { state: 0 });
+  assert.equal(ended, 1, '끝남 신호가 겹쳐도 한 번만 알린다');
+});
+
+test('#791 가짜 재생기 끝: 상태 0도 끝이며 상태·시각은 그대로 전달된다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  let ended = 0; const states = [];
+  const session = bindTiktokFrame(frame, { win, onState: (s) => states.push(s), onEnded: () => { ended += 1; } });
+  ttSend(win, frame, 'onPlayerReady', undefined);
+  assert.equal(frame.contentWindow.posted.length, 0, 'start·autoplay가 없으면 보내는 것이 없다');
+  ttSend(win, frame, 'onStateChange', { state: 1 });
+  ttSend(win, frame, 'onStateChange', { state: 2 });
+  assert.deepEqual(states, [1, 2]);
+  assert.equal(session.state(), 2);
+  ttSend(win, frame, 'onStateChange', { state: 0 });
+  assert.equal(ended, 1);
+  session.destroy();
+  ttSend(win, frame, 'onStateChange', { state: 1 });
+  assert.deepEqual(states, [1, 2, 0], '끊으면 뒤 신호는 오지 않는다');
+  assert.equal(win.listeners.size, 0);
+});
+
+test('#791 가짜 재생기 오류: 막지 않는 오류는 건너뛰고 진짜 오류만 알리며 남의 신호는 받지 않는다', () => {
+  const win = fakeTiktokWin();
+  const frame = fakeTiktokFrame();
+  const errors = [];
+  bindTiktokFrame(frame, { win, onError: (code) => errors.push(code) });
+  for (const code of [1, 2005, 3002]) ttSend(win, frame, 'onPlayerError', { errorCode: code });
+  assert.deepEqual(errors, [], '막지 않는 오류는 재생을 막지 않는다');
+  ttSend(win, frame, 'onPlayerError', { errorCode: 999 });
+  assert.deepEqual(errors, [999]);
+  ttSend(win, frame, 'onPlayerError', { errorCode: 1000 }, { origin: 'https://evil.example' });
+  ttSend(win, frame, 'onPlayerError', { errorCode: 1001 }, { source: {} });
+  win.emit({ source: frame.contentWindow, origin: TIKTOK_ORIGIN, data: { type: 'onPlayerError', value: { errorCode: 1002 } } });
+  assert.deepEqual(errors, [999], '출처·틀·표식이 틀린 신호는 받지 않는다');
+});
+
+test('#791 이어 보기 재생기 다음: 새 영상을 부르면 이전 틀을 걷고 시작·끝을 지키며 끝·오류를 알린다', () => {
+  const win = fakeTiktokWin();
+  const made = [];
+  const doc = {
+    createElement: () => {
+      const el = {
+        className: '', id: '', src: '', title: '', allow: '', removed: false, attrs: {},
+        contentWindow: { posted: [], postMessage(message, origin) { this.posted.push([message, origin]); } },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        remove() { this.removed = true; }
+      };
+      made.push(el);
+      return el;
+    }
+  };
+  const host = { children: [], replaceChildren(...nodes) { this.children = nodes; } };
+  const states = []; const errors = [];
+  const player = createTiktokQueuePlayer(host, { win, doc, onStateChange: (e) => states.push(e.data), onError: (e) => errors.push(e.data) });
+  assert.equal(player.platform, 'tiktok');
+  assert.equal(tiktokEmbedUrl(TT791_ID), 'https://www.tiktok.com/player/v1/' + TT791_ID);
+  assert.equal(tiktokEmbedUrl('123'), '');
+  player.loadVideoById({ videoId: TT791_ID, startSeconds: 3, endSeconds: 9 });
+  const first = made[0];
+  assert.equal(first.src, 'https://www.tiktok.com/player/v1/' + TT791_ID + '?autoplay=1');
+  assert.deepEqual(host.children, [first]);
+  ttSend(win, first, 'onPlayerReady', undefined);
+  assert.deepEqual(first.contentWindow.posted.map(([m]) => m.type), ['seekTo', 'play'], '준비하면 시작 위치로 옮기고 자동 재생한다');
+  player.seekTo(7);
+  player.pauseVideo();
+  assert.deepEqual(first.contentWindow.posted.map(([m]) => [m.type, m.value]).slice(-2), [['seekTo', 7], ['pause', undefined]]);
+  ttSend(win, first, 'onStateChange', { state: 1 });
+  ttSend(win, first, 'onCurrentTime', { currentTime: 9, duration: 30 });
+  assert.deepEqual(states, [1, 0], '끝 시각 도달을 끝남(0)으로 한 번만 알린다');
+  player.loadVideoById({ videoId: '7300000000000000002', startSeconds: 0, endSeconds: 0 });
+  assert.equal(first.removed, true, '다음 영상을 부르면 이전 틀을 걷는다');
+  assert.deepEqual(host.children, [made[1]]);
+  assert.equal(player.getIframe(), made[1]);
+  ttSend(win, made[1], 'onPlayerError', { errorCode: 3002 });
+  assert.deepEqual(errors, [], '막지 않는 오류는 다음 영상으로 넘어가지 않는다');
+  ttSend(win, made[1], 'onPlayerError', { errorCode: 555 });
+  assert.deepEqual(errors, [555]);
+  player.destroy();
+  assert.equal(made[1].removed, true);
+  assert.equal(player.getIframe(), null);
 });
 
 // #1001 (a): 책 '한마디'(storySave) 저장 — 답이 살아있는 화면에 도착하고 프레임은 다시 뜨지 않는다.
@@ -1999,4 +2144,191 @@ test('#1920 책: 단추가 글을 가리지 않고, 긴 낱말 제목은 꺾이�
       } finally { for (const c of ctxs) await c.close(); }
     }
   } finally { await browser.close(); }
+});
+
+/* ── #791: 책·서재·보드에서 틱톡 썸네일 — 있으면 세로 칸을 채우고 없으면 링크 상자 ── */
+const TT_THUMB_ID1 = '7300000000000000001';
+const TT_THUMB_ID2 = '7300000000000000002';
+const TT_THUMB_ID3 = '7300000000000000003';
+function ttThumbTree() {
+  const at = (day) => '2026-11-' + String(day).padStart(2, '0') + 'T00:00:00.000Z';
+  let tree = createTree({
+    subject: '시험 트리', title: '첫 틱톡 순간', note: '첫 메모', emotion: '설렘', date: '2026-11-01',
+    url: 'https://www.tiktok.com/@artist/video/' + TT_THUMB_ID1,
+    platform: 'tiktok', videoId: TT_THUMB_ID1, startSeconds: 3, endSeconds: 9,
+    mediaMetadata: { title: '바다 산책', channel: '시험가수', thumbnail: 'https://p16-common-sign.tiktokcdn.com/cap1.jpg', vertical: true }
+  }, at(1));
+  let parent = tree.moments[0].id;
+  tree = addMoment(tree, {
+    title: '링크 틱톡 순간', note: '', emotion: '신남', date: '2026-11-02',
+    url: 'https://www.tiktok.com/@artist/video/' + TT_THUMB_ID2, platform: 'tiktok', videoId: TT_THUMB_ID2
+  }, parent, at(2));
+  parent = tree.moments.at(-1).id;
+  tree = addMoment(tree, {
+    title: '짧은 주소 틱톡', note: '', emotion: '감탄', date: '2026-11-03',
+    url: 'https://vm.tiktok.com/ZM8abc/', platform: 'tiktok', videoId: TT_THUMB_ID3,
+    mediaMetadata: { title: '짧은 주소 정보', channel: '시험가수', thumbnail: 'https://p16-common-sign.tiktokcdn.com/cap3.jpg', vertical: true }
+  }, parent, at(3));
+  return { ...tree, inbox: false, createdAt: at(1), updatedAt: at(3), moments: tree.moments.map((m) => ({ ...m, links: m.links || [] })) };
+}
+const TT_FAKE_PLAYER = '<!doctype html><html><head><meta charset="utf-8"><title>가짜 틱톡 재생기</title></head><body><p>가짜 재생기</p><script>' +
+  "function send(t,v){parent.postMessage({'x-tiktok-player':true,type:t,value:v},'*');}" +
+  "send('onPlayerReady',undefined);" +
+  '</script></body></html>';
+
+test('#791 책·서재·보드 틱톡 썸네일: 있으면 그림이 세로 칸을 채우고 없으면 링크 상자가 나온다', { skip, timeout: 180000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tree = ttThumbTree();
+  const byTitle = (title) => tree.moments.find((m) => m.title === title).id;
+  const auditServer = await serveAudit({});
+  const auditBase = 'http://127.0.0.1:' + auditServer.address().port;
+  const openTtScreen = async (screen) => {
+    const opened = await openShellState(browser, auditBase, { kind: 'member', screen, width: 1440, height: 900, theme: 'night', tree });
+    await opened.ctx.route('**p16-common-sign.tiktokcdn.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: VERTICAL_PNG }));
+    if (screen === 'book') await opened.ctx.route('https://www.tiktok.com/player/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: TT_FAKE_PLAYER }));
+    await opened.page.reload({ waitUntil: 'load', timeout: 30000 });
+    const vframe = await (await opened.page.locator('#view').elementHandle()).contentFrame();
+    return { ...opened, frame: vframe };
+  };
+  try {
+    // 책: 썸네일 있는 순간은 유튜브 쇼츠와 같은 세로 칸(그림이 칸을 채움)이고 제목·날짜가 카드에 있으며,
+    // 없는 순간은 링크 상자다.
+    {
+      const { ctx, frame } = await openTtScreen('book');
+      try {
+        const card1 = frame.locator('.clipping[data-moment="' + byTitle('첫 틱톡 순간') + '"]').first();
+        const box = card1.locator('.yt-play.is-tiktok-vertical');
+        await box.waitFor({ state: 'visible', timeout: 15000 });
+        await frame.waitForFunction((id) => {
+          const el = document.querySelector('.clipping[data-moment="' + id + '"] .yt-play.is-tiktok-vertical img');
+          return !!el && el.complete && el.naturalWidth > 0;
+        }, byTitle('첫 틱톡 순간'), { timeout: 15000 });
+        const fill = await frame.evaluate((id) => {
+          const b = document.querySelector('.clipping[data-moment="' + id + '"] .yt-play.is-tiktok-vertical');
+          const im = b?.querySelector('img');
+          const br = b?.getBoundingClientRect(), ir = im?.getBoundingClientRect();
+          return {
+            ratio: br && br.width ? br.height / br.width : 0,
+            fills: !!(br && ir && Math.abs(ir.width - br.width) <= 3 && Math.abs(ir.height - br.height) <= 3),
+            fit: im ? getComputedStyle(im).objectFit : ''
+          };
+        }, byTitle('첫 틱톡 순간'));
+        assert.ok(fill.ratio >= 1.6 && fill.ratio <= 1.95, '책 틱톡 칸은 세로 비율이다: ' + fill.ratio);
+        assert.equal(fill.fills, true, '책 틱톡 썸네일이 세로 칸을 채운다');
+        assert.equal(fill.fit, 'cover');
+        assert.equal(await frame.locator('text=첫 틱톡 순간').first().isVisible(), true, '책 카드에 제목이 보인다');
+        assert.equal(await frame.locator('text=2026. 11. 01').first().isVisible(), true, '책 카드에 날짜가 보인다');
+        await card1.locator('[data-lt-tiktok-play-btn]').click();
+        await card1.locator('iframe.yt-frame.is-vertical').waitFor({ state: 'visible', timeout: 15000 });
+        assert.match(await card1.locator('iframe.yt-frame.is-vertical').getAttribute('src'), new RegExp('/player/v1/' + TT_THUMB_ID1), '책 틱톡 재생 틀 주소');
+        const card2 = frame.locator('.clipping[data-moment="' + byTitle('링크 틱톡 순간') + '"]').first();
+        assert.equal(await card2.locator('.lt-media[data-lt-tiktok="1"]').isVisible(), true, '썸네일 없는 틱톡은 링크 상자다');
+        assert.match(await card2.locator('.lt-media[data-lt-tiktok="1"]').innerText(), /TikTok 링크/);
+        assert.equal(await card2.locator('.lt-media-body img').count(), 0, '썸네일 없는 카드에는 그림이 없다');
+      } finally {
+        await ctx.close();
+      }
+    }
+    // 서재·보드: 같은 기록의 썸네일이 그림으로 그려진다.
+    for (const screen of ['shelf', 'board']) {
+      const { ctx, frame } = await openTtScreen(screen);
+      try {
+        await frame.waitForTimeout(1500);
+        await frame.waitForFunction(() => [...document.querySelectorAll('img')].some((img) => (img.currentSrc || img.src).includes('tiktokcdn') && img.complete && img.naturalWidth > 0), null, { timeout: 10000 });
+        const info = await frame.evaluate(() => {
+          const imgs = [...document.querySelectorAll('img')].filter((img) => (img.currentSrc || img.src).includes('tiktokcdn'));
+          const medias = [...document.querySelectorAll('.lt-media[data-lt-tiktok="1"]')];
+          const drawnMedia = medias.map((media) => {
+            const mimg = media?.querySelector('.lt-tiktok-preview img, .lt-yt-preview img');
+            const mr = mimg?.getBoundingClientRect();
+            const fr = media?.querySelector('.lt-tiktok-preview, .lt-yt-preview')?.getBoundingClientRect();
+            return {
+              drawn: !!mimg && mimg.complete && mimg.naturalWidth > 0,
+              fit: mimg ? getComputedStyle(mimg).objectFit : '',
+              fills: !!(mr && fr && mr.width >= fr.width - 3 && mr.height >= fr.height - 3),
+              iw: mr ? Math.round(mr.width) : 0, ih: mr ? Math.round(mr.height) : 0,
+              fw: fr ? Math.round(fr.width) : 0, fh: fr ? Math.round(fr.height) : 0
+            };
+          }).filter((row) => row.drawn);
+          return {
+            drawn: imgs.filter((img) => img.complete && img.naturalWidth > 0).length,
+            fit: drawnMedia[0]?.fit || '',
+            fills: drawnMedia.some((row) => row.fills),
+            hasLinkBox: medias.some((el) => el.textContent.includes('TikTok 링크')),
+            dbg: drawnMedia
+          };
+        });
+        assert.ok(info.drawn >= 1, screen + ' 틱톡 썸네일 그림이 그려진다: ' + JSON.stringify(info));
+        if (screen === 'board') {
+          assert.equal(info.fit, 'cover', '보드 틱톡 그림은 칸을 채운다(object-fit)');
+          assert.equal(info.fills, true, '보드 틱톡 그림이 틀을 채운다: ' + JSON.stringify(info));
+          assert.equal(info.hasLinkBox, true, '보드에서 썸네일 없는 틱톡은 링크 상자다');
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+    auditServer.closeAllConnections?.();
+    await new Promise((resolve) => auditServer.close(resolve));
+  }
+});
+
+// #791 후속: 보드 첫 틱톡 카드의 '첫 순간' 글자가 썸네일 위에 겹치지 않고, 상세 판의 틱톡 썸네일은 세로 칸(가운데 정렬)이다.
+test('#791 보드 첫 카드 첫 순간 문구와 상세 판 세로 틱톡 칸(1440·390 × 밤·정원)', { skip, timeout: 240000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  // 실제 저장 순간처럼 세로 실측값 없이 썸네일만 있는 모양으로 잰다(세로 칸은 틱톡 종류 자체로 정해진다).
+  const baseTree = ttThumbTree();
+  const tree = { ...baseTree, moments: baseTree.moments.map((m) => ({ ...m, mediaMetadata: m.mediaMetadata ? { ...m.mediaMetadata, vertical: undefined } : m.mediaMetadata })) };
+  const byTitle = (title) => tree.moments.find((m) => m.title === title).id;
+  const auditServer = await serveAudit({});
+  const auditBase = 'http://127.0.0.1:' + auditServer.address().port;
+  try {
+    for (const theme of ['night', 'garden']) for (const width of [1440, 390]) {
+      const label = width + ' ' + theme;
+      const opened = await openShellState(browser, auditBase, { kind: 'member', screen: 'board', width, height: width === 390 ? 844 : 900, theme, tree });
+      await opened.ctx.route('**p16-common-sign.tiktokcdn.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: VERTICAL_PNG }));
+      await opened.page.reload({ waitUntil: 'load', timeout: 30000 });
+      const frame = await (await opened.page.locator('#view').elementHandle()).contentFrame();
+      try {
+        const firstId = byTitle('첫 틱톡 순간');
+        await frame.waitForFunction((id) => {
+          const img = document.querySelector('.card[data-id="' + id + '"] .lt-tiktok-preview img');
+          return !!img && img.complete && img.naturalWidth > 0;
+        }, firstId, { timeout: 15000 });
+        const tagInfo = await frame.evaluate((id) => {
+          const card = document.querySelector('.card[data-id="' + id + '"]');
+          const tag = card?.querySelector('.firstTag');
+          const thumb = card?.querySelector('.lt-tiktok-preview')?.getBoundingClientRect();
+          const tr = tag?.getBoundingClientRect();
+          const overlap = !!(tag && thumb && tr.width > 0 && tr.height > 0 && tr.left < thumb.right && tr.right > thumb.left && tr.top < thumb.bottom && tr.bottom > thumb.top);
+          return { display: tag ? getComputedStyle(tag).display : 'missing', overlap };
+        }, firstId);
+        assert.equal(tagInfo.display, 'none', label + ' 틱톡 썸네일 카드에서는 첫 순간 문구가 보이지 않는다: ' + JSON.stringify(tagInfo));
+        assert.equal(tagInfo.overlap, false, label + ' 첫 순간 문구가 썸네일과 겹치지 않는다');
+        await frame.evaluate((id) => document.querySelector('.card[data-id="' + id + '"]').click(), firstId);
+        await frame.locator('.detailPlayer .lt-tiktok-preview').waitFor({ state: 'visible', timeout: 15000 });
+        const cell = await frame.evaluate(() => {
+          const prev = document.querySelector('.detailPlayer .lt-tiktok-preview');
+          const body = document.querySelector('.detailPlayer .lt-media-body');
+          const pr = prev?.getBoundingClientRect(), br = body?.getBoundingClientRect();
+          return {
+            ratio: pr && pr.width ? pr.height / pr.width : 0,
+            h: pr?.height || 0, w: pr?.width || 0,
+            leftGap: pr && br ? pr.left - br.left : null,
+            rightGap: pr && br ? br.right - pr.right : null
+          };
+        });
+        assert.ok(cell.ratio >= 1.6 && cell.ratio <= 1.95, label + ' 상세 판 틱톡 칸은 세로 비율이다: ' + JSON.stringify(cell));
+        assert.ok(cell.leftGap >= 8 && cell.rightGap >= 8, label + ' 상세 판 틱톡 칸은 가운데 정렬되어 양옆 여백이 있다: ' + JSON.stringify(cell));
+      } finally {
+        await opened.ctx.close();
+      }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+    auditServer.closeAllConnections?.();
+    await new Promise((resolve) => auditServer.close(resolve));
+  }
 });

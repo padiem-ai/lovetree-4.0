@@ -23,6 +23,9 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const TIKTOK_HOSTS = new Set(['www.tiktok.com', 'tiktok.com', 'm.tiktok.com']);
 const TIKTOK_SHORT_HOSTS = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
 const TIKTOK_VIDEO_RE = /\/video\/(\d{19})(?:[/?#]|$)/;
+// #791 2단계: 비메오 호스트. 번호는 주소에 있어 서버 조회 없이 바로 얻는다(짧은 주소 없음).
+const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
+const VIMEO_ID_RE = /^\d{1,15}$/;
 const MAX_URL_LENGTH = 2048;
 
 /** '83' · '1:23' · '1:02:03' · '1h2m3s' · 한국어 단위까지 → 초. 0 이하·형식 외는 null. */
@@ -93,8 +96,23 @@ function tiktokVideoId(parsed) {
 }
 
 /**
+ * 비메오 주소에서 영상 번호만 뽑는다. 모양: vimeo.com/<번호>, vimeo.com/<번호>/<해시>(미등록 공개 주소),
+ * vimeo.com/channels/<이름>/<번호>, player.vimeo.com/video/<번호>. 그 밖은 null.
+ */
+function vimeoVideoId(parsed) {
+  if (!parsed || !VIMEO_HOSTS.has(parsed.hostname)) return null;
+  const segments = (parsed.pathname || '').split('/').filter(Boolean);
+  if (parsed.hostname === 'player.vimeo.com') {
+    return segments[0] === 'video' && VIMEO_ID_RE.test(segments[1] || '') ? segments[1] : null;
+  }
+  if (segments.length >= 1 && VIMEO_ID_RE.test(segments[0])) return segments[0];
+  if (segments[0] === 'channels' && segments.length >= 3 && VIMEO_ID_RE.test(segments[2])) return segments[2];
+  return null;
+}
+
+/**
  * 입력 링크를 표시용 정보로 바꾼다. 원본은 그대로 두고(`original`), 여는 주소만 계산한다.
- * kind: 'youtube' | 'tiktok' | 'link' | 'invalid' | 'none'
+ * kind: 'youtube' | 'tiktok' | 'vimeo' | 'link' | 'invalid' | 'none'
  */
 function parseMomentLink(value = '') {
   const original = String(value ?? '').trim();
@@ -117,7 +135,8 @@ function parseMomentLink(value = '') {
         kind: 'youtube', original, videoId, startSeconds, vertical,
         openUrl,
         label: startSeconds ? `YouTube 링크 · 시작 ${formatStart(startSeconds)}` : 'YouTube 링크',
-        actionLabel: 'YouTube에서 열기'
+        actionLabel: 'YouTube에서 열기',
+        sourceLabel: 'YouTube ↗'
       };
     }
   }
@@ -133,12 +152,29 @@ function parseMomentLink(value = '') {
       kind: 'tiktok', original, videoId: tiktokId, startSeconds, vertical: true,
       openUrl: `https://www.tiktok.com/@${user}/video/${tiktokId}`,
       label: startSeconds ? `TikTok 링크 · 시작 ${formatStart(startSeconds)}` : 'TikTok 링크',
-      actionLabel: 'TikTok에서 열기'
+      actionLabel: 'TikTok에서 열기',
+      sourceLabel: 'TikTok ↗'
     };
   }
 
   if (TIKTOK_SHORT_HOSTS.has(parsed.hostname)) {
-    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기' };
+    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기', sourceLabel: 'TikTok ↗' };
+  }
+
+  // #791 2단계: 비메오 주소는 번호를 바로 얻는다. 가로 영상이라 유튜브 가로 칸과 같은 모양으로 그린다.
+  // 시작 위치는 유튜브와 같은 t=/start= 표시(?t=·#t=)를 읽는다.
+  const vimeoId = vimeoVideoId(parsed);
+  if (vimeoId) {
+    const startSeconds = startFrom(parsed);
+    const segments = (parsed.pathname || '').split('/').filter(Boolean);
+    const unlistedHash = parsed.hostname !== 'player.vimeo.com' && VIMEO_ID_RE.test(segments[0] || '') && segments[1] && !VIMEO_ID_RE.test(segments[1]) ? segments[1] : '';
+    return {
+      kind: 'vimeo', original, videoId: vimeoId, startSeconds, vertical: false,
+      openUrl: `https://vimeo.com/${vimeoId}${unlistedHash ? `/${unlistedHash}` : ''}${startSeconds ? `#t=${startSeconds}s` : ''}`,
+      label: startSeconds ? `Vimeo 링크 · 시작 ${formatStart(startSeconds)}` : 'Vimeo 링크',
+      actionLabel: 'Vimeo에서 열기',
+      sourceLabel: 'Vimeo ↗'
+    };
   }
 
   return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };
@@ -166,6 +202,7 @@ function describeLinkForField(value = '') {
   if (info.kind === 'invalid') return { tone: 'warn', text: `${info.label} 저장하려고 지우지는 않아요.` };
   if (info.kind === 'youtube') return { tone: 'ok', text: info.startSeconds ? `YouTube 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'YouTube 링크로 저장해요' };
   if (info.kind === 'tiktok') return { tone: 'ok', text: info.startSeconds ? `TikTok 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'TikTok 링크로 저장해요' };
+  if (info.kind === 'vimeo') return { tone: 'ok', text: info.startSeconds ? `Vimeo 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'Vimeo 링크로 저장해요' };
   return { tone: 'ok', text: `일반 링크로 저장해요 · ${info.label}` };
 }
 globalThis.LTMediaRules = {
@@ -176,6 +213,7 @@ globalThis.LTMediaRules = {
   startFrom,
   youtubeVideoId,
   tiktokVideoId,
+  vimeoVideoId,
   tiktokShortUrl: (parsed) => parsed && TIKTOK_SHORT_HOSTS.has(parsed.hostname) ? parsed.href : '',
   parseMomentLink,
   UNRECOGNIZED_NOTE,
