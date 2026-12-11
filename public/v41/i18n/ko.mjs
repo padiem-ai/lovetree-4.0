@@ -264,6 +264,7 @@ export default {
   'board.bgAuto': '테마 따라가기',
   'board.bgPaper': '종이',
   'board.bgNight': '밤',
+  'board.modeGroupAria': '보드 배치',
   'board.modeDate': '날짜순',
   'board.modeDateAria': '날짜순 — 최근에 모은 순간부터 바둑판으로 보여요',
   'board.modeMine': '내 배치',

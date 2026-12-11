@@ -263,6 +263,7 @@ export default {
   'board.bgAuto': 'Follow theme',
   'board.bgPaper': 'Paper',
   'board.bgNight': 'Night',
+  'board.modeGroupAria': 'Board layout',
   'board.modeDate': 'By date',
   'board.modeDateAria': 'By date — newest moments first, in a grid',
   'board.modeMine': 'My layout',

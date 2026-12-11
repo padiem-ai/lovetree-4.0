@@ -42,12 +42,12 @@ function showBoardModeGuide() {
   // 이미 떠 있는 단추 설명(누름 직전 초점으로 뜬 것)은 감춘다.
   if (typeof hideBoardTip === 'function') hideBoardTip();
   const message = document.createElement('span');
-  message.textContent = '카드를 끌어서 내 마음대로 놓아 보세요. 되돌리기로 한 단계씩 되돌릴 수 있어요.';
+  message.textContent = window.LT41_I18N?.t('board.modeGuide') ?? '카드를 끌어서 내 마음대로 놓아 보세요. 되돌리기로 한 단계씩 되돌릴 수 있어요.';
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'boardModeGuideClose';
-  close.setAttribute('aria-label', '안내 닫기');
-  close.textContent = '닫기';
+  close.setAttribute('aria-label', window.LT41_I18N?.t('board.guideCloseAria') ?? '안내 닫기');
+  close.textContent = window.LT41_I18N?.t('board.close') ?? '닫기';
   close.addEventListener('click', () => {
     try { localStorage.setItem(BOARD_MODE_GUIDE_KEY, '1'); } catch {}
     toastTimer.cancel();
@@ -194,7 +194,7 @@ function commitInsert(id, index, { before = captureBoardOrderState(), showUndo =
 function cardOrderHTML(m) {
   if (!canEditBoard || LTDEMO.readOnly) return '';
   const label = esc(titleMain(m));
-  return `<div class="cardOrder"><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="prev" aria-label="${label} 카드를 한 장 앞으로"><span aria-hidden="true">↑</span></button><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="next" aria-label="${label} 카드를 한 장 뒤로"><span aria-hidden="true">↓</span></button></div>`;
+  return `<div class="cardOrder"><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="prev" aria-label="${esc(window.LT41_I18N?.t('board.cardForwardAria', { title: titleMain(m) }) ?? (titleMain(m) + ' 카드를 한 장 앞으로'))}"><span aria-hidden="true">↑</span></button><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="next" aria-label="${esc(window.LT41_I18N?.t('board.cardBackAria', { title: titleMain(m) }) ?? (titleMain(m) + ' 카드를 한 장 뒤로'))}"><span aria-hidden="true">↓</span></button></div>`;
 }
 
 function moveCardOrder(id, dir) {
@@ -208,7 +208,7 @@ function moveCardOrder(id, dir) {
 
 async function resetBoardOrder() {
   if (!boardSaveEnabled() || boardMode !== 'mine' || boardLayoutSaving || drag) return;
-  if (!await askConfirm('내가 정한 카드 자리와 순서를 초기화할까요? 날짜순으로 돌아갑니다.')) return;
+  if (!await askConfirm(window.LT41_I18N?.t('board.resetOrderConfirm') ?? '내가 정한 카드 자리와 순서를 초기화할까요? 날짜순으로 돌아갑니다.')) return;
   if (!boardSaveEnabled() || boardMode !== 'mine' || boardLayoutSaving || drag) return;
   const before = captureBoardOrderState();
   // #1919 16번: dateDescOrder는 이미 id 배열을 돌려준다 — 한 번 더 .id를 읽으면 순서가 undefined로 채워져
@@ -221,7 +221,7 @@ async function resetBoardOrder() {
     m.savedXY = null;
   }
   setBoardMode('date');
-  saveBoardLayout(before, () => toast('배치를 초기화했어요.'));
+  saveBoardLayout(before, () => toast(window.LT41_I18N?.t('board.orderReset') ?? '배치를 초기화했어요.'));
 }
 
 function updateBoardHistoryControls() {
@@ -274,7 +274,7 @@ function saveBoardLayout(before, onSaved) {
   saveBoardChange(result => {
     if (!result.ok) {
       restoreBoardOrderState(before);
-      failNotice('배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
+      failNotice(window.LT41_I18N?.t('board.orderSaveFailed') ?? '배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
       return;
     }
     recordBoardHistory({ order: before });
@@ -303,7 +303,7 @@ function stepBoardHistory(from, to, message) {
   saveBoardChange(result => {
     if (!result.ok) {
       restoreBoardHistory(current);
-      failNotice('배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
+      failNotice(window.LT41_I18N?.t('board.orderSaveFailed') ?? '배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
       return;
     }
     from.pop();
@@ -315,11 +315,11 @@ function stepBoardHistory(from, to, message) {
 }
 
 function undo() {
-  return stepBoardHistory(undoStack, redoStack, '이전 배치로 돌아왔어요.');
+  return stepBoardHistory(undoStack, redoStack, window.LT41_I18N?.t('board.undoDone') ?? '이전 배치로 돌아왔어요.');
 }
 
 function redo() {
-  return stepBoardHistory(redoStack, undoStack, '배치를 다시 적용했어요.');
+  return stepBoardHistory(redoStack, undoStack, window.LT41_I18N?.t('board.redoDone') ?? '배치를 다시 적용했어요.');
 }
 
 function toast(t) {
@@ -361,11 +361,11 @@ function showBoardOrderUndo() {
   dismissBoardOrderUndo();
   const action = { token: `board-undo-${Date.now()}-${Math.random()}` };
   const message = document.createElement('span');
-  message.textContent = '배치를 저장했어요';
+  message.textContent = window.LT41_I18N?.t('board.orderSaved') ?? '배치를 저장했어요';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'boardOrderUndo';
-  button.textContent = '되돌리기';
+  button.textContent = window.LT41_I18N?.t('board.undoBtn') ?? '되돌리기';
   button.addEventListener('click', () => { if (activeBoardOrderUndo === action) undo(); });
   el.replaceChildren(message, button);
   el.dataset.boardOrderUndo = action.token;
@@ -386,8 +386,8 @@ function bindBoardOrderControls() {
       noteUserView();
       if (b.dataset.boardMode !== 'mine' || !showBoardModeGuide())
         toast(b.dataset.boardMode === 'mine'
-          ? '내가 꽂은 자리를 그대로 보여요.'
-          : '날짜 최신순 바둑판으로 보여요. 꽂은 자리는 지우지 않아요.');
+          ? (window.LT41_I18N?.t('board.modeMineToast') ?? '내가 꽂은 자리를 그대로 보여요.')
+          : (window.LT41_I18N?.t('board.modeDateToast') ?? '날짜 최신순 바둑판으로 보여요. 꽂은 자리는 지우지 않아요.'));
     };
   }
   $('#boardResetOrderBtn')?.addEventListener('click', resetBoardOrder);

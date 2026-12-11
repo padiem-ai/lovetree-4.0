@@ -42,7 +42,7 @@
             : _src[0]
           : m.source;
       $('#dBasic').innerHTML =
-        `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
+        `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
       let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
         ins = connections.filter(c => c.kind === 'parent' && c.b === id);
       // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
@@ -54,11 +54,11 @@
       $('#dConn').innerHTML = _rows.length
         ? _rows.slice(0, 3).join('<br><br>') +
           (_rows.length > 3
-            ? `<details><summary>나머지 ${_rows.length - 3}개 보기</summary>${_rows.slice(3).join('<br><br>')}</details>`
+            ? `<details><summary>${window.LT41_I18N?.t('board.moreCount', { count: _rows.length - 3 }) ?? ('나머지 ' + (_rows.length - 3) + '개 보기')}</summary>${_rows.slice(3).join('<br><br>')}</details>`
             : '')
         : ins.length
           ? ins.map(c => _row(c, 'prev')).join('<br><br>')
-          : '아직 다음 순간이 없어요';
+          : (window.LT41_I18N?.t('board.noNextYet') ?? '아직 다음 순간이 없어요');
       $('#detail').classList.add('open');
       mountDetailAppeal(id);
     }
@@ -126,20 +126,20 @@
       }
       const _treeName = document.getElementById('treeTitleText')?.textContent || '';
       $('#dBasic').innerHTML =
-        `<b>${esc(m.emotion)}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
+        `<b>${esc(m.emotion)}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
       let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
         ins = connections.filter(c => c.kind === 'parent' && c.b === id);
       // #583 규칙 한 벌: 다음 3개 + '나머지 N개 보기', 다음이 없으면 이전. board.js open()과 같은 규칙이다.
       const _rowsHTML = rows =>
         rows.length > 3
           ? rows.slice(0, 3).join('') +
-            `<details><summary>나머지 ${rows.length - 3}개 보기</summary>${rows.slice(3).join('')}</details>`
+            `<details><summary>${window.LT41_I18N?.t('board.moreCount', { count: rows.length - 3 }) ?? ('나머지 ' + (rows.length - 3) + '개 보기')}</summary>${rows.slice(3).join('')}</details>`
           : rows.join('');
       $('#dConn').innerHTML = outs.length
         ? _rowsHTML(outs.map(c => connRow(c, 'next')))
         : ins.length
           ? _rowsHTML(ins.map(c => connRow(c, 'prev')))
-          : '아직 이어진 순간이 없어요';
+          : (window.LT41_I18N?.t('board.noConnectedYet') ?? '아직 이어진 순간이 없어요');
       hideToast();
       $('#detail').classList.add('open');
       mountDetailAppeal(id);
@@ -150,13 +150,14 @@
         const _here = window.LT41_I18N?.t?.('map.playFromHere');
         if (_here && _here !== 'map.playFromHere') {
           _cin.textContent = _here;
-          const _aria = `${_here.replace(/^▶\s*/, '')} — 이 순간부터 이어진 길을 재생합니다`;
+          const _ariaBase = _here.replace(/^▶\s*/, '');
+          const _aria = window.LT41_I18N?.t('board.playFromHereAria', { label: _ariaBase }) ?? (_ariaBase + ' — 이 순간부터 이어진 길을 재생합니다');
           _cin.setAttribute('aria-label', _aria);
           _cin.dataset.ltTip = _aria;
         }
         // 다음 연결이 없어도 선택한 순간 자체는 감상할 수 있다.
         _cin.disabled = !m;
-        _cin.title = _st.nextDisabled ? '이 순간을 감상합니다' : '';
+        _cin.title = _st.nextDisabled ? (window.LT41_I18N?.t('board.watchThisMoment') ?? '이 순간을 감상합니다') : '';
       }
       // 'YouTube에서 열기' — 원본 주소가 있을 때만 보인다.
       // #891: 'YouTube ↗'는 단추가 아니라 영상 바로 아래 작은 링크(#836와 같은 모양) — 원본 주소가 있을 때만 보인다.
@@ -201,7 +202,7 @@
     const index = ids.indexOf(id);
     const url = originalUrl(m) || m.url || '';
     const sequence = { items: ids.map(id => ({id})), index, open: next => openViewer(next, ids) };
-    LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), {
+    LTMedia.openLightbox(url, titleMain(m) || (window.LT41_I18N?.t('board.momentFallback') ?? '순간'), LTMedia.verticalVideo(url, m.mediaMetadata), {
       head: LTLabels.type(m.originalType || m.type), emotion: m.emotion, date: m.date,
       source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds,
       thumbnail: m.mediaMetadata?.thumbnail || m.mediaMetadata?.thumbnailUrl || ''
