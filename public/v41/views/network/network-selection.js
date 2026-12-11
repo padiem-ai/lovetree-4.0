@@ -2,6 +2,24 @@
 function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
   let {BOX,NETFIT}=initialBounds;
+  // 지도 안쪽 글: 사전(map.*)으로 그리고, 사전이 없으면 같은 한국어 문장을 쓴다(#2570 결).
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
+  const GROUP_NAME_KEYS = { '감정 없음': 'map.group.noEmotion', '여러 감정': 'map.group.mixed', '기억': 'map.group.memories', '아직 묶음에 안 든': 'map.group.ungrouped', '설렘': 'map.emotion.excited', '위로': 'map.emotion.comfort', '벅참': 'map.emotion.overwhelmed', '그리움': 'map.emotion.longing', '고마움': 'map.emotion.grateful', '즐거움': 'map.emotion.joy', '몰입': 'map.emotion.focus', '호기심': 'map.emotion.curious', '애정': 'map.emotion.love', '기대': 'map.emotion.expectation', '끌림': 'map.emotion.drawn', '잔상': 'map.emotion.lingering', '따뜻함': 'map.emotion.warmth' };
+  const TAG_KIND_KEYS = { '무대': 'map.tagKind.stage', '노래': 'map.tagKind.song', '멤버': 'map.tagKind.member', '가수': 'map.tagKind.artist' };
+  const groupName = name => {
+    const v = String(name || '');
+    if (!v || globalThis.LT41_I18N?.getLang?.() !== 'en') return v;
+    if (GROUP_NAME_KEYS[v]) return tx(GROUP_NAME_KEYS[v], null, v);
+    let m;
+    const monthText = (y, mo) => new Date(Date.UTC(Number(y), Number(mo) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }) + ' ' + y;
+    if ((m = /^(\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]);
+    if ((m = /^(\d{4})년 (\d{1,2})–(\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]).replace(' ' + m[1], '') + '–' + monthText(m[1], m[3]);
+    if ((m = /^(\d{4})년 (\d{1,2})월 – (\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]) + ' – ' + monthText(m[3], m[4]);
+    if ((m = /^(.+)부터 (\d+)개$/.exec(v))) return tx('map.group.fromCount', { head: m[1], count: m[2], more: Number(m[2]) - 1 }, v);
+    if ((m = /^순간 (.+)$/.exec(v))) return tx('map.group.momentRange', { range: m[1] }, v);
+    if ((m = /^(무대|노래|멤버|가수) (.+)$/.exec(v))) return tx(TAG_KIND_KEYS[m[1]], null, m[1]) + ' ' + m[2];
+    return v;
+  };
   function setupMobileRibbon() {
     const r = $('mobileRibbon');
     if (!r) return;
@@ -9,8 +27,8 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     if (state.view === 'tag') {
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         const b = document.createElement('button');
-        const full = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name} · ${c.count}개`;
-        b.textContent = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name}`;
+        const full = tx('map.groupFull', { n: TAG_CLUSTERS.indexOf(c) + 1, name: groupName(c.name), count: c.count }, `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name} · ${c.count}개`);
+        b.textContent = tx('map.groupShort', { n: TAG_CLUSTERS.indexOf(c) + 1, name: groupName(c.name) }, `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name}`);
         b.setAttribute('aria-label', full);
         b.title = full;
         b.dataset.i = c.index;
@@ -40,7 +58,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       more.className = 'ribbon-more';
       more.type = 'button';
       more.textContent = '…';
-      more.setAttribute('aria-label', '묶음 선택');
+      more.setAttribute('aria-label', tx('map.moreGroupsAria', null, '묶음 선택'));
       more.setAttribute('aria-expanded', 'false');
       more.setAttribute('aria-controls', 'ribbonGroups');
       const groups = document.createElement('div');
@@ -158,10 +176,10 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     if (show)
       toast(
         state.view === 'time'
-          ? '순간을 눌러 보세요.'
+          ? tx('map.hintTapMoment', null, '순간을 눌러 보세요.')
           : state.mobile
-            ? '첫 순간이나 아래 묶음을 눌러 보세요.'
-            : '첫 순간이나 묶음을 눌러 보세요.'
+            ? tx('map.hintFirstBelow', null, '첫 순간이나 아래 묶음을 눌러 보세요.')
+            : tx('map.hintFirstGroup', null, '첫 순간이나 묶음을 눌러 보세요.')
       );
   }
   function selectCluster(c) {
@@ -186,12 +204,12 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     showRouteStatus(
       groupLabel(c.index),
       state.revealEdges.size
-        ? `이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.`
-        : '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.'
+        ? tx('map.groupLines', null, '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.')
+        : tx('map.groupNoLines', null, '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.')
     );
     syncRibbon();
     scheduleDraw();
-    toast(`${groupLabel(c.index)} 묶음을 봅니다.`);
+    toast(tx('map.groupViewing', { name: groupLabel(c.index) }, `${groupLabel(c.index)} 묶음을 봅니다.`));
   }
   function originReveal() {
     cancelPlayback();
@@ -207,11 +225,11 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     document.querySelector('.hero').classList.add('dim');
     fitMapView();
     showRouteStatus(
-      '첫 순간 · 01 / 02 / 03 전체 분기',
-      '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.'
+      tx('map.originTitle', null, '첫 순간 · 01 / 02 / 03 전체 분기'),
+      tx('map.originBody', null, '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.')
     );
     scheduleDraw();
-    toast('첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.');
+    toast(tx('map.originToast', null, '첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.'));
   }
   // #366 길 강조 대상 계산: 첫 순간부터 이 순간까지 지나온 길(부모 연결)만 밝힌다. 세기는 LT56Model.pathEmphasis 한 곳.
   function applyPathHighlight(n) {
@@ -264,14 +282,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     state.ty = BOX.y + BOX.h / 2 - hub.y * state.scale;
     document.querySelector('.hero')?.classList.add('dim');
     showRouteStatus(
-      `${c.index + 1}묶음 · ${c.name}`,
+      tx('map.groupShort', { n: c.index + 1, name: groupName(c.name) }, `${c.index + 1}묶음 · ${c.name}`),
       state.revealEdges.size
-        ? '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.'
-        : '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.'
+        ? tx('map.groupLines', null, '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.')
+        : tx('map.groupNoLines', null, '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.')
     );
     syncRibbon();
     scheduleDraw();
-    toast(`${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`);
+    toast(tx('map.groupViewing', { name: tx('map.groupShort', { n: c.index + 1, name: groupName(c.name) }, `${c.index + 1}묶음 · ${c.name}`) }, `${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`));
   }
   function selectMoment(n, center = false) {
     mobilePicker?.select(n.id);
@@ -296,17 +314,17 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
           ? dateText(n.date)
           : CLUSTERS[n.cluster]?.name;
     showRouteStatus(
-      tagName || '',
+      groupName(tagName || ''),
       state.view === 'time'
-        ? `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
-        : `첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
+        ? tx('map.pathTimeInfo', { step: Math.max(0, state.pathIds.size - 1) }, `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`)
+        : tx('map.pathInfo', { step: Math.max(0, state.pathIds.size - 1) }, `첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`)
     );
     /* #951 ⑤: 같은 뜻의 안내를 두 번 보이지 않는다 — 묶음 카드(routeStatus)가 보이는 화면에서는 카드를 남기고
     토스트는 띄우지 않는다(보드 #845와 같은 규칙). 카드가 숨는 좁은 화면에서만 토스트로 알린다. */
     syncRibbon();
     scheduleDraw();
     if (getComputedStyle($('routeStatus')).display === 'none')
-      toast('첫 순간에서 이 순간까지 지나온 길을 밝혔어요.');
+      toast(tx('map.pathLitToast', null, '첫 순간에서 이 순간까지 지나온 길을 밝혔어요.'));
   }
   return {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment,
     syncBounds(bounds){({BOX,NETFIT}=bounds);},

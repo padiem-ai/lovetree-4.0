@@ -5,6 +5,25 @@
   const $ = id => document.getElementById(id),
     dpr = Math.min(2, devicePixelRatio || 1),
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 지도 안쪽 글: 사전(map.*)으로 그리고, 사전이 없으면 같은 한국어 문장을 쓴다(#2570 결).
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
+  const GROUP_NAME_KEYS = { '감정 없음': 'map.group.noEmotion', '여러 감정': 'map.group.mixed', '기억': 'map.group.memories', '아직 묶음에 안 든': 'map.group.ungrouped', '설렘': 'map.emotion.excited', '위로': 'map.emotion.comfort', '벅참': 'map.emotion.overwhelmed', '그리움': 'map.emotion.longing', '고마움': 'map.emotion.grateful', '즐거움': 'map.emotion.joy', '몰입': 'map.emotion.focus', '호기심': 'map.emotion.curious', '애정': 'map.emotion.love', '기대': 'map.emotion.expectation', '끌림': 'map.emotion.drawn', '잔상': 'map.emotion.lingering', '따뜻함': 'map.emotion.warmth' };
+  const TAG_KIND_KEYS = { '무대': 'map.tagKind.stage', '노래': 'map.tagKind.song', '멤버': 'map.tagKind.member', '가수': 'map.tagKind.artist' };
+  // 묶음 이름은 데이터에서 온다(LT56Model). 프로그램이 만든 이름만 골라 영어로 옮기고, 사용자가 지은 감정·태그는 그대로 둔다.
+  const groupName = name => {
+    const v = String(name || '');
+    if (!v || globalThis.LT41_I18N?.getLang?.() !== 'en') return v;
+    if (GROUP_NAME_KEYS[v]) return tx(GROUP_NAME_KEYS[v], null, v);
+    let m;
+    const monthText = (y, mo) => new Date(Date.UTC(Number(y), Number(mo) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }) + ' ' + y;
+    if ((m = /^(\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]);
+    if ((m = /^(\d{4})년 (\d{1,2})–(\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]).replace(' ' + m[1], '') + '–' + monthText(m[1], m[3]);
+    if ((m = /^(\d{4})년 (\d{1,2})월 – (\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]) + ' – ' + monthText(m[3], m[4]);
+    if ((m = /^(.+)부터 (\d+)개$/.exec(v))) return tx('map.group.fromCount', { head: m[1], count: m[2], more: Number(m[2]) - 1 }, v);
+    if ((m = /^순간 (.+)$/.exec(v))) return tx('map.group.momentRange', { range: m[1] }, v);
+    if ((m = /^(무대|노래|멤버|가수) (.+)$/.exec(v))) return tx(TAG_KIND_KEYS[m[1]], null, m[1]) + ' ' + m[2];
+    return v;
+  };
   const ltVar = (n, f) => {
     const k = tokenVersion + ' ' + n;
     if (!tokenCache.has(k))
@@ -107,7 +126,7 @@
       btn.setAttribute('aria-expanded', 'false');
       // #951 ①: ⋯ 안에는 배경과 함께 도움말이 들어간다 — 도움말은 판을 바꾸지 않고 안내만 띄운다.
       if (item.id === 'helpBtn') {
-        toast('점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.');
+        toast(tx('map.loadHint', null, '점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.'));
         return;
       }
       try {
@@ -255,9 +274,9 @@
   // Use the same forty sample moments and actual links as the orbit.
   // #601 묶음 이름은 감정(색)과 개수 — "01 설렘 · 7개". 묶음이 2개 미만이면 범례를 숨긴다(#951 ⑥).
   const groupLabel = i =>
-    `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`;
+    tx('map.groupLegend', { name: `${String(i + 1).padStart(2, '0')} ${groupName(CLUSTERS[i]?.name || '')}`, count: CLUSTERS[i]?.count || 0 }, `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`);
   /* CTO 결정(261120): 아래 조작 줄의 묶음 단추는 '1묶음 · 1–2월' 형식 — 범례와 같은 번호, 앞 0 없음. */
-  const clusterChip = (i, name) => `${i + 1}묶음 · ${name || ''}`;
+  const clusterChip = (i, name) => tx('map.groupShort', { n: i + 1, name: groupName(name || '') }, `${i + 1}묶음 · ${name || ''}`);
   const legendBox = document.querySelector('.legend');
   function paintLegend() {
     const view = state.view || 'network';
@@ -267,7 +286,7 @@
       list = TAG_CLUSTERS.filter(c => !c.shelf);
       label = i => {
         const c = TAG_CLUSTERS[i];
-        return c ? `${String(i + 1).padStart(2, '0')} ${c.name} · ${c.count}개` : '';
+        return c ? tx('map.groupLegend', { name: `${String(i + 1).padStart(2, '0')} ${groupName(c.name)}`, count: c.count }, `${String(i + 1).padStart(2, '0')} ${c.name} · ${c.count}개`) : '';
       };
       // 꼬리표 거품 범례는 개수 자리에 허브 순서 번호를 쓴다(감정 묶음과 같은 가짓수).
       // 선반(아직 묶음에 안 든)은 범례에 넣지 않는다.
@@ -286,7 +305,7 @@
       if (sw) sw.dataset.g = String(((view === 'tag' ? TAG_CLUSTERS.indexOf(c) : i) % 6) + 1);
       const txt =
         view === 'tag'
-          ? `${String(TAG_CLUSTERS.indexOf(c) + 1).padStart(2, '0')} ${c.name} · ${c.count}개`
+          ? tx('map.groupLegend', { name: `${String(TAG_CLUSTERS.indexOf(c) + 1).padStart(2, '0')} ${groupName(c.name)}`, count: c.count }, `${String(TAG_CLUSTERS.indexOf(c) + 1).padStart(2, '0')} ${c.name} · ${c.count}개`)
           : groupLabel(i);
       row.replaceChildren(...(sw ? [sw] : []), document.createTextNode(txt));
     });
@@ -401,7 +420,7 @@
     s2w = (x, y) => ({ x: (x - state.tx) / state.scale, y: (y - state.ty) / state.scale });
   function setMode(mode) {
     state.mode = mode;
-    $('modePill').textContent = LTLabels.mode(mode);
+    $('modePill').textContent = tx(`map.mode.${mode}`, null, LTLabels.mode(mode));
   }
   // #368 3차: 날짜 표기는 책·보드와 같은 한 벌(window.LTTitle.formatDisplayDate — track56 html이 formatDisplayDate로 심는다).
   const dateText = v => {
@@ -498,7 +517,7 @@
     if (!el) return;
     const ids = new Set(LTDEMO.moments.map(m => m.id));
     const n = LTDEMO.edges.filter(e => ids.has(e.from) && ids.has(e.to)).length;
-    el.textContent = `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`;
+    el.textContent = tx('map.metaCount', { count: LTDEMO.moments.length, lines: n }, `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`);
   }
   paintMapMeta();
   $('zoomIn').onclick = () => {
@@ -511,7 +530,7 @@
   };
   $('overviewBtn').onclick = () => overview();
   // #2290: 전체 화면은 트리(#2396)와 같은 방식 — 머리줄을 숨기고 지도만 크게 본다. Esc와 같은 단추로 돌아온다.
-  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? tx('map.windowAria', null, '창으로 — 머리줄을 다시 보입니다') : tx('map.fullscreenMapAria', null, '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다')); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); btn.title = tx('map.fullscreen', null, '전체 화면'); };
   $('fullscreenBtn')?.addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen?.();
@@ -523,6 +542,88 @@
   try { parent.document.addEventListener('fullscreenchange', syncFullscreenBtn); } catch {}
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
   syncFullscreenBtn();
+  /* 정적 글(HTML에 한국어 기본값으로 실려 있다)을 사전이 붙은 뒤·언어가 바뀔 때 다시 쓴다(#2570 결). */
+  function repaintChrome() {
+    document.title = tx('map.docTitle', null, '러브트리 4.1 · 관계 지도');
+    const stage = $('stage');
+    if (stage) stage.setAttribute('aria-label', tx('map.canvasAria', null, '순간 관계 지도 전체 보기. 방향키로 순간을 옮기고 Enter로 엽니다.'));
+    const kb = $('mapKbHint');
+    if (kb) kb.textContent = tx('map.kbHint', null, '첫 순간에서 시작해 순간들이 어떻게 이어졌는지 보는 지도입니다. 방향키로 순간을 옮기고 Enter로 그 순간을 열면 첫 순간부터 지나온 길이 밝아집니다. Esc로 선택을 풉니다.');
+    const tagEmpty = $('tagEmpty');
+    if (tagEmpty) {
+      const h = tagEmpty.querySelector('h3');
+      if (h) h.textContent = tx('map.tagEmptyTitle', null, '태그가 아직 없어요');
+      const p = tagEmpty.querySelector('p');
+      if (p) p.textContent = tx('map.tagEmptyBody', null, '태그를 달면 같은 태그의 순간이 묶음으로 보여요.');
+      const b = $('tagSuggest');
+      if (b) b.textContent = tx('map.tagSuggest', null, '태그 한 번에 제안받기');
+    }
+    const legendTitle = document.querySelector('.legend h3');
+    if (legendTitle) legendTitle.textContent = tx('map.legendTitle', null, '순간 묶음');
+    paintLegend();
+    const progress = document.querySelector('.progress-label');
+    if (progress) progress.textContent = tx('map.progressLabel', null, '위에서 아래로');
+    const treeTitle = $('treeTitleText');
+    if (treeTitle && (treeTitle.textContent.trim() === '관계 지도' || treeTitle.textContent.trim() === 'Relationship map')) treeTitle.textContent = tx('map.titleDefault', null, '관계 지도');
+    $('treeMenuPanel')?.setAttribute('aria-label', tx('map.treeMenuAria', null, '다른 트리'));
+    document.querySelector('.view-switch')?.setAttribute('aria-label', tx('map.viewSwitchAria', null, '보기 방식 고르기'));
+    const put = (id, key, fallback) => { const el = $(id); if (el) el.textContent = tx(key, null, fallback); };
+    put('viewNet', 'map.viewNetwork', '이어진 길');
+    put('viewConc', 'map.viewTag', '묶음');
+    put('viewGraph', 'map.viewTime', '시간 순');
+    $('overviewBtn')?.setAttribute('aria-label', tx('map.overview', null, '전체 맞춤'));
+    const focusFirst = $('focusFirst');
+    if (focusFirst) { const label = tx('map.focusFirst', null, '첫 순간 보기'); focusFirst.textContent = label; focusFirst.setAttribute('aria-label', label); }
+    $('zoomOut')?.setAttribute('aria-label', tx('map.zoomOut', null, '지도 축소'));
+    $('zoomIn')?.setAttribute('aria-label', tx('map.zoomIn', null, '지도 확대'));
+    syncFullscreenBtn();
+    const bgBtn = $('netBgBtn');
+    if (bgBtn) { bgBtn.textContent = tx('map.bg', null, '배경'); bgBtn.setAttribute('aria-label', tx('map.bgMenuAria', null, '배경 메뉴')); }
+    $('netBgMenu')?.setAttribute('aria-label', tx('map.bgMenuAria', null, '배경 메뉴'));
+    const bgPut = (bg, key, fallback) => { const el = document.querySelector('#netBgMenu [data-bg="' + bg + '"]'); if (el) el.textContent = tx(key, null, fallback); };
+    bgPut('auto', 'map.bgAuto', '테마 따라가기');
+    bgPut('paper', 'map.bgPaper', '종이');
+    bgPut('night', 'map.bgNight', '밤');
+    put('helpBtn', 'map.help', '사용법');
+    const flyBtn = $('mapFlyBtn');
+    if (flyBtn) {
+      const flyText = tx('map.fly', null, '날아가며 보기');
+      const tnode = [...flyBtn.childNodes].find(n => n.nodeType === 3);
+      if (tnode) tnode.textContent = ' ' + flyText;
+      else flyBtn.textContent = flyText;
+    }
+    paintMapMeta();
+    setMode(state.mode);
+    const detail = $('detail');
+    if (detail) detail.setAttribute('aria-label', tx('map.detailAria', null, '순간 상세'));
+    $('detailClose')?.setAttribute('aria-label', tx('map.detailClose', null, '상세 닫기'));
+    const connLabel = $('dConn')?.closest('.section')?.querySelector('.detail-label');
+    if (connLabel) connLabel.textContent = tx('tree.panel.path', null, '이어진 순간');
+    const openLarge = $('detailOpen');
+    if (openLarge) {
+      const aria = tx('map.openLargeAria', null, '크게 보기 — 이 순간의 사진·영상을 크게 봅니다');
+      openLarge.textContent = tx('map.openLarge', null, '크게 보기');
+      openLarge.setAttribute('aria-label', aria);
+      openLarge.dataset.ltTip = aria;
+    }
+    put('detailMoreBtn', 'map.more', '⋯ 더 보기');
+    $('detailMoreMenu')?.setAttribute('aria-label', tx('map.moreAria', null, '더 보기'));
+    put('openMoment', 'map.openBook', '책에서 보기');
+    put('detailHelpBtn', 'map.detailHelp', '지도 사용법');
+    const titleToggle = $('detailTitleToggle');
+    if (titleToggle && !$('detailTitle')?.classList.contains('is-expanded')) titleToggle.textContent = tx('map.titleShowAll', null, '제목 전체 보기');
+    const viewer = $('ltViewer');
+    if (viewer) {
+      viewer.querySelector('.modal')?.setAttribute('aria-label', tx('map.openLarge', null, '크게 보기'));
+      const vl = viewer.querySelector('.detail-label');
+      if (vl) vl.textContent = tx('map.wordMoment', null, '순간');
+    }
+    put('closeViewer', 'map.backToMap', '지도로 돌아가기');
+    put('branchChooserTitle', 'map.branchTitle', '여기서 경로가 갈라집니다');
+    const branchBody = document.querySelector('#branchChooser p');
+    if (branchBody) branchBody.textContent = tx('map.branchBody', null, '지금까지 온 길은 유지됩니다. 어느 감정 경로로 이어갈까요?');
+  }
+  addEventListener('load', () => { repaintChrome(); globalThis.LT41_I18N?.onLangChange?.(repaintChrome); }, { once: true });
   $('focusFirst').onclick = () => selectMoment(FIRST, true);
   $('viewNet').onclick = () => setView('network');
   $('viewConc').onclick = () => setView('tag');
@@ -613,7 +714,7 @@
       selectMoment(byId[id], true);
       $('openMoment').click();
     },
-    openLabel: '책 열기'
+    openLabel: tx('map.openBookShort', null, '책 열기')
   });
   selection.setPicker(mobilePicker);
   addEventListener('resize', resize);
