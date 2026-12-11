@@ -557,6 +557,11 @@ $('#dHeartSave').onclick = () => {
     toast('마음을 적어 주세요.');
     return;
   }
+  // #2535 D6: 서버 제한(500자, domain.mjs 마음 한마디)과 같은 길이를 입력 단계에서 막는다 — 저장 실패 표시 전에 알려 준다.
+  if (v.length > 500) {
+    toast('마음은 500자까지 적을 수 있어요.');
+    return;
+  }
   snapshot();
   m.memo = v;
   persistBoard();

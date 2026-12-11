@@ -18,7 +18,11 @@ function langFromQuery(search) {
 try {
   const fromQuery = langFromQuery(typeof location !== 'undefined' ? location.search : '');
   // ?lang= 는 개발용 — 기기에 저장하지 않는다(단추가 없어 되돌리기 어려워지지 않게).
-  if (fromQuery) api.setLang(fromQuery, false);
+  // #2535 A3: 같은 탭의 프레임(보드·책·지도)도 주소 언어를 따르게 세션에만 남긴다(저장 언어는 그대로).
+  if (fromQuery) {
+    api.setLang(fromQuery, false);
+    try { globalThis.sessionStorage?.setItem(api.QUERY_KEY || 'lt41.lang.query', fromQuery); } catch {}
+  }
 } catch {}
 
 export const LT_I18N = api;

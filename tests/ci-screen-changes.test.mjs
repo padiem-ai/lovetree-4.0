@@ -546,7 +546,7 @@ const picked = files => { const s = pickJobs(files); return s === 'all' ? 'all' 
 test('#1924 56·59번: 창 내용만 바뀌면 맡은 화면과 공통 잡을 고른다', () => {
   const cases = [
     ['community', 'explore/settings', 'tests/v41-1286-moments.test.mjs'],
-    ['record-lists', 'explore/settings', 'tests/v41-account-settings.test.mjs'],
+    ['record-lists', 'board,explore/settings', 'tests/v41-account-settings.test.mjs'],
     ['cleanup', 'board,shell', 'tests/v41-1440-cleanup-cards.test.mjs'],
     ['tags', 'shell', 'tests/v41-tree-tag-small-862.test.mjs'],
     ['video-dup', 'shell', 'tests/v41-tree-tag-small-862.test.mjs']
