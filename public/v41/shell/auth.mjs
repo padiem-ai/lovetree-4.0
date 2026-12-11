@@ -4,6 +4,7 @@
 import {memberLoginUrl} from '../member-entry.mjs';
 import {readTheme, readLoginIntent, LOGIN_INTENTS} from '../header-state.mjs';
 import {forgetLoginSubject} from '../workspace-cache.mjs';
+import { t } from '../i18n/index.mjs';
 
 export function createAuth(deps) {
   const {$} = deps;
@@ -53,7 +54,7 @@ export function createAuth(deps) {
   }
   function applyAuthExpired() {
     deps.onAuthRequired?.();
-    $('account-entry').textContent = '로그인';
+    $('account-entry').textContent = t('common.login');
     $('account-entry').hidden = false;
     $('account-avatar').hidden = true;
     closeAccountMenu();

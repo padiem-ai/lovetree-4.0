@@ -1410,3 +1410,55 @@ test('#2532 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열�
     assert.equal(await page.locator('#settings-translation-lang-custom').inputValue(), 'Tagalog', '저장된 이름이 입력 칸에 보인다');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메뉴가 영어고 저장 언어는 그대로다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const boots = [];
+  try {
+    const desktop = await boot952(browser);
+    boots.push(desktop);
+    await desktop.page.goto(`${desktop.base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await desktop.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await desktop.page.waitForFunction(() => document.documentElement.lang === 'en', null, { timeout: 10000 });
+    await desktop.page.click('#account-avatar');
+    await desktop.page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 10000 });
+    const seen = await desktop.page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      browse: document.querySelector('#community-menu .community-menu-label')?.textContent?.trim() || '',
+      views: Array.from(document.querySelectorAll('#tree-views button')).map((b) => b.textContent.trim()),
+      login: document.getElementById('account-entry')?.textContent?.trim() || '',
+      myNews: document.getElementById('account-my-news-name')?.textContent?.trim() || '',
+      feedback: document.getElementById('account-feedback')?.textContent?.trim() || '',
+      settings: document.getElementById('account-open-settings')?.textContent?.trim() || '',
+      logout: document.getElementById('account-logout')?.textContent?.trim() || '',
+      stored: localStorage.getItem('lt41.lang'),
+    }));
+    assert.equal(seen.lang, 'en', '문서 lang이 주소 언어를 따른다');
+    assert.equal(seen.browse, 'Browse', '머리줄 둘러보기가 영어다');
+    assert.deepEqual(seen.views, ['Library', 'Tree', 'Board', 'Book', 'Map'], '머리줄 보기 탭이 영어다');
+    assert.equal(seen.login, 'Log in', '로그인 단추 글자가 영어다');
+    assert.equal(seen.myNews, 'My reactions', '계정 메뉴 내 글 반응이 영어다');
+    assert.equal(seen.feedback, 'Send feedback', '계정 메뉴 의견 보내기가 영어다');
+    assert.equal(seen.settings, 'Settings', '계정 메뉴 설정이 영어다');
+    assert.equal(seen.logout, 'Log out', '계정 메뉴 로그아웃이 영어다');
+    assert.equal(seen.stored, null, '저장 언어는 그대로다');
+
+    const mobile = await boot952(browser, { width: 390 });
+    boots.push(mobile);
+    await mobile.page.goto(`${mobile.base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await mobile.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await mobile.page.click('#mobile-more');
+    await mobile.page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 10000 });
+    const menuText = await mobile.page.evaluate(() => document.getElementById('header-overflow')?.innerText || '');
+    for (const label of ['Home', 'Browse', 'Library', 'Tree', 'Board', 'Book', 'Map']) {
+      assert.ok(menuText.includes(label), `☰ 판에 ${label}이(가) 보인다`);
+    }
+    for (const label of ['둘러보기', '서재', '보드', '지도']) {
+      assert.ok(!menuText.includes(label), `☰ 판에 ${label}이(가) 남아 있지 않다`);
+    }
+    assert.equal(await mobile.page.evaluate(() => document.documentElement.lang), 'en', '휴대폰에서도 문서 lang이 영어다');
+  } finally {
+    for (const b of boots) { await b.ctx.close().catch(() => {}); await new Promise(resolve => b.server.close(resolve)); }
+    await browser.close();
+  }
+});
