@@ -170,7 +170,7 @@ function detailMarkup(m,showMeta=true){
  const line=connectionLine(nextInfo?.title,nextInfo?.reason,{hideEmptyWhy:true});
  const rangeLine=formatRange(m.startSeconds,m.endSeconds);
  // #791: 틱톡은 'TikTok에서 열기 ↗' — 주소 판정 한 벌(LTMedia.describe의 actionLabel)이 이름을 정한다.
- const tiktokOpen=m.url&&!isYouTubeUrl(m.url)?(LTMedia.describe(m.url).kind==='tiktok'?'TikTok에서 열기 ↗':''):'';
+ const tiktokOpen=m.url&&!isYouTubeUrl(m.url)?(LTMedia.describe(m.url).kind==='tiktok'?'TikTok에서 열기 ↗':LTMedia.describe(m.url).kind==='vimeo'?'Vimeo에서 열기 ↗':''):'';
  const open=tiktokOpen||(m.url&&isYouTubeUrl(m.url)?'YouTube에서 열기 ↗':'원본 링크 열기 ↗');
  // #327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮길 수 있다. 공유·예시는 숨긴다.
  const canMove=(window.parent&&window.parent.LT41)?window.parent.LT41.source==='server':false;

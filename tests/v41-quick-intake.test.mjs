@@ -215,6 +215,28 @@ test('resolveMediaMetadata: 제목이 늦으면 상한 시간 뒤 빈 값으로 
   assert.ok(performance.now() - started < 1000, '상한(20ms) 뒤 돌아온다');
 });
 
+// #791 2단계: 비메오는 서버 oEmbed로 제목·썸네일·번호를 받고, 비공개면 vimeoBlocked를 돌려준다. 실패는 빈 값이라 주소만 저장으로 물러난다.
+test('resolveMediaMetadata: 비메오는 영상 정보를 넘기고 비공개면 담지 않게 돌려준다', async () => {
+  const { parseMomentLink } = await import('../src/media.js');
+  const describeVimeo = (url) => parseMomentLink(url);
+  const asked = [];
+  const okFetch = async (path) => {
+    asked.push(path);
+    return { ok: true, json: async () => ({ videoId: '123456789', title: '바다 산책', authorName: '러브트리', thumbnailUrl: 'https://i.vimeocdn.com/video/123456789_640.jpg' }) };
+  };
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: okFetch }), {
+    platform: 'vimeo', videoId: '123456789',
+    mediaMetadata: { title: '바다 산책', channel: '러브트리', thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' }
+  });
+  assert.deepEqual(asked, ['/api/vimeo/oembed?url=https%3A%2F%2Fvimeo.com%2F123456789']);
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { code: 'vimeo_private', message: 'x' } }) });
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: denied }), { vimeoBlocked: true });
+  const missing = async () => ({ ok: false, status: 404, json: async () => ({ error: { code: 'vimeo_not_found', message: 'x' } }) });
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: missing }), {}, '없는 영상은 주소만 저장으로 물러난다');
+  const boom = async () => { throw new Error('network'); };
+  assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: boom }), {});
+});
+
 test('resolveMediaMetadata: YouTube가 아니면 oEmbed를 부르지 않는다', async () => {
   let called = 0;
   const fetchImpl = async () => { called += 1; return { ok: true, json: async () => ({ title: 'x' }) }; };

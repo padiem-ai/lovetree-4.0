@@ -526,14 +526,22 @@ export function normalizeScoutDraftRecord(value) {
   const draftStatus = SCOUT_DRAFT_STATUSES.includes(value.draftStatus) ? value.draftStatus : 'unavailable';
   return { editedFields, draftStatus };
 }
-// #791: 틱톡 순간의 출처 칸. 영상 번호(19자리)가 온전할 때만 platform과 videoId를 함께 저장한다(틀린 값은 그 칸만 버린다).
+// #791: 틱톡·비메오 순간의 출처 칸. 영상 번호가 온전할 때만 platform과 videoId를 함께 저장한다(틀린 값은 그 칸만 버린다).
 // 유튜브 순간은 칸 없이 주소에서 읽는다. 서버·화면이 같은 이 규칙을 쓴다(src/domain.js는 이름만 잇는다).
 const TIKTOK_VIDEO_ID = /^\d{19}$/;
+const VIMEO_VIDEO_ID = /^\d{1,15}$/;
 export function normalizeMomentSource(input) {
-  // 주소가 틱톡일 때만 출처 칸을 받는다(유튜브 주소에 틱톡 칸이 붙는 일을 막는다).
-  const tiktokUrl = /^https:\/\/(www\.|m\.)?(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(String(input?.url || '').trim());
-  return input?.platform === 'tiktok' && tiktokUrl && typeof input.videoId === 'string' && TIKTOK_VIDEO_ID.test(input.videoId)
-    ? { platform: 'tiktok', videoId: input.videoId } : {};
+  const rawUrl = String(input?.url || '').trim();
+  // 주소가 그 플랫폼일 때만 출처 칸을 받는다(유튜브 주소에 다른 플랫폼 칸이 붙는 일을 막는다).
+  const tiktokUrl = /^https:\/\/(www\.|m\.)?(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(rawUrl);
+  if (input?.platform === 'tiktok' && tiktokUrl && typeof input.videoId === 'string' && TIKTOK_VIDEO_ID.test(input.videoId)) {
+    return { platform: 'tiktok', videoId: input.videoId };
+  }
+  const vimeoUrl = /^https:\/\/(www\.)?vimeo\.com\//.test(rawUrl) || /^https:\/\/player\.vimeo\.com\/video\//.test(rawUrl);
+  if (input?.platform === 'vimeo' && vimeoUrl && typeof input.videoId === 'string' && VIMEO_VIDEO_ID.test(input.videoId)) {
+    return { platform: 'vimeo', videoId: input.videoId };
+  }
+  return {};
 }
 export function validateMomentInput(input) {
   const note = optionalText(input.note, '마음 한마디', 500);

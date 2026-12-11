@@ -675,3 +675,5 @@ dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 .lt-media[data-lt-tiktok] .yt-video-stage{width:100%;flex:0 0 auto;align-items:center}
 .lt-media[data-lt-tiktok] .yt-video-row{padding:0 12px}
 .lt-media[data-lt-tiktok][data-lt-tiktok-playing="1"] .lt-media-toolbar{display:none}
+/* #791 2단계: 비메오는 가로 영상이라 유튜브 가로 틀(.lt-yt-frame)을 그대로 쓴다. 재생 줄만 감춘다. */
+.lt-media[data-lt-vimeo-playing="1"] .lt-media-toolbar{display:none}

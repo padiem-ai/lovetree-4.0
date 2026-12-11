@@ -1007,8 +1007,9 @@ function renderDetailMedia(moment) {
   detailMedia.replaceChildren();
   const youtube = media.kind === 'youtube';
   const tiktok = media.kind === 'tiktok';
+  const vimeo = media.kind === 'vimeo';
   const direct = ['video', 'photo'].includes(media.kind) && (media.privateFile || media.loadUrl.startsWith('https:'));
-  if (!youtube && !tiktok && (!direct || (image && media.kind === 'photo'))) {
+  if (!youtube && !tiktok && !vimeo && (!direct || (image && media.kind === 'photo'))) {
     if (image) {
       image.className = 'ts-detail-photo';
       detailMedia.append(image);
@@ -1028,7 +1029,7 @@ function renderDetailMedia(moment) {
   const poster = el('div', 'ts-poster');
   const action = el('button', 'ts-detail-control', media.kind === 'photo' ? '사진 불러오기' : '영상 재생');
   action.type = 'button';
-  if (youtube || tiktok) action.dataset.ltPlay = '';
+  if (youtube || tiktok || vimeo) action.dataset.ltPlay = '';
   else action.dataset.ltLoad = '';
   if (image) poster.append(image);
   poster.append(action);

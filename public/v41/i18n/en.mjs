@@ -480,4 +480,9 @@ export default {
   'tiktok.playFailed': 'Cannot play it here. Open it from the original link below.',
   'tiktok.previewTitle': 'TikTok video',
   'tiktok.previewNote': 'The TikTok player opens when you press play.',
+  // #791 stage 2 Vimeo add & playback (moment-source.mjs, vimeo-player.mjs, add dialog)
+  'vimeo.frameTitle': 'Vimeo video',
+  'vimeo.titleNeeded': 'Please add a title. We could not load this video\'s title.',
+  'vimeo.privateNotice': 'Only public videos can be added.',
+  'vimeo.playFailed': 'Cannot play it here. Open it from the original link below.',
 };
