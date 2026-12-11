@@ -57,7 +57,7 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
   const rotateItem=make('button','community-sort-option community-discover-rotate-item','돌려 보기');
   rotateItem.type='button';
   rotateItem.setAttribute('role','menuitemcheckbox');
-  rotateItem.onclick=()=>{setRotate(!rotating);paint();};
+  rotateItem.onclick=()=>{setRotate(!rotating);closeMenu();mobileButton.focus();};
   mobileMenu.append(rotateItem);
   mobile.append(mobileButton,mobileMenu);
   function labelOf(key){return (VIEWS.find(([value])=>value===key)||[])[1]||'';}
