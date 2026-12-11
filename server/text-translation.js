@@ -313,6 +313,8 @@ export function createTextTranslationService({
       if (!TRANSLATE_SOURCE_KINDS.includes(kind)) throw new ApiError(400, 'translation_kind_invalid', '번역할 수 없는 글이에요.');
       const requested = normalizeTargetLangInput(targetLangInput);
       if (!requested) throw new ApiError(400, 'translation_target_invalid', '번역할 언어를 확인해 주세요.');
+      // 코드로 쓴 언어는 지원하는 코드만 받는다(#2407 3단계 시험 계약). 이름으로 쓴 언어는 아래 typed 흐름이 B14에 맡긴다.
+      if (requested.code && !TRANSLATE_TARGET_LANGS.includes(requested.code)) throw new ApiError(400, 'translation_target_invalid', '번역할 언어를 확인해 주세요.');
       if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw new ApiError(400, 'translation_request_invalid', '번역할 글을 확인해 주세요.');
       const id = typeof sourceId === 'string' ? sourceId : '';
       if (kind === 'tree_title' ? (id && !ITEM_ID.test(id)) : !ITEM_ID.test(id)) throw new ApiError(400, 'translation_request_invalid', '번역할 글을 확인해 주세요.');
