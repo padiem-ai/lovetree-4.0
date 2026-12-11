@@ -200,6 +200,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     document.body.classList.add('lt-assist-open');
     applyMode();
     renderView(view);
+    if (content) view.log.scrollTop = 0;
     setToggle(true);
     view.title.focus({ preventScroll: true });
   }

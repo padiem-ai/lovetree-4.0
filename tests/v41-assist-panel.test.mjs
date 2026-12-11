@@ -444,7 +444,9 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       assert.deepEqual(record.assistCalls.map((call) => [call.lane, call.body.question]), [['ask', question], ['ask', question]]);
       assert.equal(putsWithMoments(record).length, 0);
       assert.equal(savedTree(record).intro || '', '');
+      const saved = page.waitForResponse((response) => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT' && response.ok());
       await page.getByRole('button', { name: '한 번에 저장' }).click();
+      await saved;
       await page.waitForFunction(() => document.querySelector('#assist-panel [data-state=saved]'));
       assert.equal(savedTree(record).intro, '첫 무대부터 간직해 온 트리예요.');
       await page.evaluate((initialContent) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent } })), starter);
