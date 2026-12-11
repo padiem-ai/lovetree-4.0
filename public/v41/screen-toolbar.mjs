@@ -310,12 +310,6 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       menu.prepend(shareBtnEl);
       stashed.push(shareBtnEl);
       more.hidden = false;
-      // #2548-fix: 이름이 길어 공유를 접어도 아직 겹치면 '뿌리로'도 접는다(공유가 메뉴 맨 위를 지킨다).
-      const firstTool = [...group.children].find((el) => !el.hidden && el.getClientRects().length > 0);
-      if (firstTool && firstTool.getBoundingClientRect().left - choice.getBoundingClientRect().right < 8) {
-        const goRoot = bar.querySelector('#goRoot');
-        if (goRoot && goRoot.parentElement === group) { menu.append(goRoot); stashed.push(goRoot); }
-      }
       return;
     }
     if (fits()) return;

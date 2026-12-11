@@ -446,5 +446,11 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
 }
 /* #2548-fix: 트리 이름 알약은 좁은 화면에서 말줄임으로 줄인다 — 위쪽 공통 폭 규칙보다 늦게 와 이 폭이 이긴다. */
 @media(max-width:600px){html[data-v41-screen=tree] .lt-toolbar-tree-choice{max-width:calc(100vw - 260px)}}
-/* #2548-fix: 좁은 트리 줄은 공유를 접은 뒤에도 ⋯까지 들어가야 하므로 도구 간격만 줄인다(칩 최소 폭 112px는 그대로). */
-@media(max-width:600px){html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools{gap:2px}}
+/* #2548-fix: 좁은 트리 줄은 안쪽 여백과 글리프·확대 단추 폭만 줄여 공유를 접어도 이름 알약과 겹치지 않게 한다(넓은 화면은 그대로). */
+@media(max-width:600px){
+ html[data-v41-screen=tree] .lt-screen-toolbar{padding-inline:6px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:where(#goFit,#fullscreenBtn){width:36px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:where(#zoomOut,#zoomIn){width:30px}
+ html[data-v41-screen=tree] .lt-toolbar-tools>:is(#goFit,#fullscreenBtn)::before{left:50%;right:auto;width:44px;transform:translateX(-50%)}
+}
+
