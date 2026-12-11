@@ -701,6 +701,7 @@ const clickById = (page, id) => page.evaluate(i => document.getElementById(i)?.c
 
 // 대표 확인(12-06): 처음 열 때는 모든 점이 먼저 보여야 한다 — '순간 30개 넘으면 1.5배로 열기'·'점 사이 36px 배율로 열기'는 뺐다.
 // 예전 기대값 시험(처음 배율 ≥1.35·화면 밖 점 허용)은 이 기준으로 바꾼다: 기준 변경이며 약화가 아니다(확대는 손님이 −/＋로 한다).
+// #2546(12-11 개정, 대표 확인): 휴대폰도 같다 — 첫 맞춤은 배율 1로 모든 점을 영역 안에 맞추고, 44px 간격은 점을 누르거나 잇기를 켤 때 확대가 맡는다.
 test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이어진 길·묶음·시간 순 × 순간 12·60 × 390·1440), 점 사이 여유 2px 이상, 크기를 바꿔도', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
