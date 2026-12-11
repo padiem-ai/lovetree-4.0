@@ -77,7 +77,8 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     ['src/views/orbit.js',8],
     ['public/v41/views/board/board.js',14],
     ['public/v41/views/book/book.css',14],
-    ['public/v41/views/shelf/shelf-views.mjs',10],
+    // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1).
+    ['public/v41/views/shelf/shelf-views.mjs',11],
     ['public/v41/views/network/network.js',12],
     ['public/v41/views/network/network-render.js',12],
     ['public/v41/views/network/network-layout.js',12],
