@@ -451,3 +451,18 @@ html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>:is(
   html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{width:auto}
   html[lang="en"][data-v41-screen=board] .cinemaBtn{width:auto}
 }
+/* ?lang=en: 배경 단추와 두 칸·세 칸 고르기는 고정폭을 풀고 글자만큼 늘어 좌우 여백을 다른 단추와 맞춘다. */
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) #boardBgBtn{width:auto;padding:0 12px}
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch{width:auto;min-width:0}
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch:has(>#boardResetOrderBtn:not([hidden])){display:flex;width:auto;min-width:0;max-width:none}
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch .modeSwitchBtn{width:auto;padding-inline:12px;white-space:nowrap}
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch>#boardResetOrderBtn{width:auto;padding-inline:10px;letter-spacing:normal;white-space:nowrap}
+html[lang="en"][data-v41-screen=board] .zoomGroup .tool{width:40px;min-width:40px}
+html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-menu>button{padding-inline:10px}
+html[lang="en"][data-v41-screen=board] body .lt-screen-toolbar #fitBtn{padding-inline:12px}
+@media(min-width:601px){
+  html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{padding-inline:12px}
+}
+@media(max-width:600px){
+  html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch .modeSwitchBtn{padding-inline:10px}
+}
