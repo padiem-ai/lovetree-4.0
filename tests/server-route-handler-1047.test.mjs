@@ -26,7 +26,7 @@ const EXPECTED = new Map([
   ['/api/board/journal/today', 'feedback'], ['/api/admin/feedback', 'feedback'],
   ['/api/admin/journals', 'feedback'], ['/api/admin/stats', 'storage'], ['/api/admin/usage', 'storage'], ['/api/usage/views', 'storage'],
   ['/api/youtube/oembed', 'youtube'], ['/api/youtube/scene-candidates', 'youtube'], ['/api/youtube/playlist', 'youtube'], ['/api/tiktok/oembed', 'tiktok'], ['/api/vimeo/oembed', 'vimeo'], ['/api/scout/draft', 'scout'], ['/api/video-auto-tags', 'videoAutoTags'], ['/api/ai-assist', 'assist'], ['/api/ai-assist/status', 'assist'], ['/api/ai-assist/tree-tidy', 'assistJson'], ['/api/ai-assist/intro', 'assistJson'], ['/api/text-translations', 'translate'], ['/api/text-translations/status', 'translate'], ['/api/notices', 'notice'], ['/api/notices/active', 'notice'], ['/api/admin/notices', 'notice'], ['/api/admin/session', 'storage'], ['/api/admin/roles', 'storage'],
-  ['/api/ai-assist/ask', 'assist'],
+  ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],
   ['/api/auth/persona-key', 'personaKey'], ['/api/auth/status', 'personaKey'],
   ['/auth/login', 'auth'], ['/auth/callback', 'auth'], ['/auth/logout', 'auth']
