@@ -212,6 +212,11 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
       const strip = frame.locator('#cinemaControls');
       await strip.waitFor();
       await frame.locator('#world').evaluate(world => Promise.allSettled(world.getAnimations().map(animation => animation.finished)));
+      await frame.waitForFunction(() => {
+        const photo = document.querySelector('.card.cinemaFocus .lt-yt-preview img');
+        return photo?.naturalWidth > 0 && photo.closest('.lt-media-body').clientHeight > 0 &&
+          photo.closest('.lt-yt-preview').clientHeight > 0;
+      });
       const scene = await frame.locator('.card.cinemaFocus').evaluate(card => {
         const rect = el => el.getBoundingClientRect().toJSON();
         const caption = rect(document.querySelector('#cinemaCaption'));

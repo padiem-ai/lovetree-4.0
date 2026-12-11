@@ -323,6 +323,7 @@ html[data-v41-screen=board] .card.cinemaFocus .firstTag{
 }
 html[data-v41-screen=board] .card.cinemaFocus .lt-media{margin-block-end:4px;padding:8px}
 html[data-v41-screen=board] .card.cinemaFocus .lt-media-body{min-height:0}
+html[data-v41-screen=board] .card.cinemaFocus .lt-media-body:has(.lt-yt-preview){display:block}
 html[data-v41-screen=board] .card.cinemaFocus :is(.lt-media-toolbar,.yt-video-row,.cardOrder){display:none}
 html[data-v41-screen=board] .card.cinemaFocus .cardBody{height:auto;min-height:0;padding-block-end:12px}
 html[data-v41-screen=board] .card.cinemaFocus .cardTitle{min-height:0;margin-block-start:0}
