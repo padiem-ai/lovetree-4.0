@@ -194,6 +194,11 @@ function pageFace(m,side){return `<div class="page-content">${momentContent(m)}<
 // 보완(같은 날): 판정을 렌더 때만 하면 사진·영상 썸네일이 늦게 로드되어 페이지가 나중에 넘치게 될 때 다시 잘린다 —
 // 이미지 load·창 크기 변경·페이지 크기 변화(ResizeObserver) 뒤에도 다시 판정한다. book.js는 클래식 스크립트라
 // createOverflowRejudge(book-usability.mjs)를 못 불러 오므로 book-extra.js가 연결하고, 여기서는 관찰 대상만 넘긴다.
+function storyEndExcludedFromFit(page){
+ const end=page.querySelector('.story-end');
+ // 공개 영상 쪽에서 본문에 이어 그리는 끝 안내는 실제 스크롤 높이에 포함한다.
+ return end?.classList.contains('story-end-bar')&&getComputedStyle(end).position==='static'?null:end;
+}
 /* 이슈 584: 넓은 화면 두 장 모드에서 내용이 넘치면 스크롤 대신 영상 틀을 줄여 맞춘다.
    390 한 장 모드(휴대폰 모양)는 #537 대로 스크롤을 쓰므로 건드리지 않는다. 글자는 줄이지 않는다(#548 기준선). */
 function fitPageMedia(el){
@@ -203,9 +208,9 @@ function fitPageMedia(el){
  frames.forEach(f=>{f.style.height='';delete f.dataset.ltFit}); // 지난 번에 줄인 높이를 지우고 자연 크기에서 다시 잰다
  let excess=el.scrollHeight-el.clientHeight;
  /* #2348: 이야기 끝 표시를 감춘 상태로 넘침을 재고 줄이는 동안에도 감춘 채로 둔다. */
- const storyEnd2348=el.querySelector('.story-end');
- const storyDisplay2348=storyEnd2348?storyEnd2348.style.display:'';
- if(storyEnd2348)storyEnd2348.style.display='none';
+ const end=storyEndExcludedFromFit(el);
+ const storyDisplay=end?.style.display;
+ if(end)end.style.display='none';
  try{
  excess=el.scrollHeight-el.clientHeight;
  if(excess<=4)return;
@@ -218,12 +223,12 @@ function fitPageMedia(el){
   excess=el.scrollHeight-el.clientHeight;
  }
  }finally{
-  if(storyEnd2348)storyEnd2348.style.display=storyDisplay2348;
+  if(end)end.style.display=storyDisplay;
  }
 }
 function pageOverflowsExcludingStoryEnd(el){
  /* #2348: 이야기 끝 표시는 페이지 아래 여백에 들어가므로 넘침으로 보지 않는다. */
- const se=el.classList.contains('page-content')?el.querySelector('.story-end'):null;
+ const se=el.classList.contains('page-content')?storyEndExcludedFromFit(el):null;
  if(!se)return el.scrollHeight-el.clientHeight>4;
  const d=se.style.display;se.style.display='none';const over=el.scrollHeight-el.clientHeight>4;se.style.display=d;return over;
 }

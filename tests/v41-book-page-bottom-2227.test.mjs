@@ -213,11 +213,14 @@ test('#2227 2장: 두 쪽의 내용 아래 끝이 같은 기준선에 맞고, �
 test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 카드의 위아래 여백이 같다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
   if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
   const stamp = '2026-11-20T00:00:00Z';
-  let tree = createTree({ subject: '공연', url: 'https://youtu.be/dQw4w9WgXcQ', title: '첫 순간', note: '다시 보고 싶은 장면' }, stamp);
+  let tree = createTree({
+    subject: '공연', url: 'https://vimeo.com/76979871', title: '첫 순간', note: '다시 보고 싶은 장면',
+    mediaMetadata: { thumbnail: 'https://i.vimeocdn.com/video/452001751_640.jpg', channel: '영상 채널', source: 'vimeo.com' }
+  }, stamp);
   tree = addMoment(tree, { url: 'https://youtu.be/M7lc1UVf-VE', title: '둘째 순간', note: '공연이 끝난 뒤에도 기억에 남았다.' }, tree.moments[0].id, stamp);
   tree = addMoment(tree, { date: '2026-11-20', title: '셋째 순간', note: '공연장 불빛이 천천히 켜졌어요.' }, tree.moments[1].id, stamp);
   const textMomentId = tree.moments[2].id;
-  tree = addMoment(tree, { title: '마지막 순간', note: '앵콜을 기다렸어요.' }, textMomentId, stamp);
+  tree = addMoment(tree, { url: 'https://youtu.be/aqz-KE-bpKQ', title: '마지막 순간', note: '앵콜을 기다렸어요.' }, textMomentId, stamp);
   const world = await startVisitWorld({ ownerShelf: [{ tree, visibility: 'public' }] });
   let browser;
   try {
@@ -232,7 +235,7 @@ test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 �
         }, [theme, view]);
         await ctx.route('**/*', route => {
           const url = new URL(route.request().url());
-          if (url.hostname === 'i.ytimg.com') return route.fulfill({
+          if (['i.ytimg.com', 'i.vimeocdn.com'].includes(url.hostname)) return route.fulfill({
             contentType: 'image/svg+xml',
             body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="navy"/></svg>'
           });
@@ -244,7 +247,7 @@ test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 �
         if (view === 'double') {
           for (const [side, text] of [['#leftPage', '첫 순간'], ['#rightPage', '둘째 순간']]) {
             const content = frame.locator(side);
-            const img = content.locator('.yt-play img');
+            const img = content.locator('.yt-play img, .lt-yt-preview img');
             await img.waitFor();
             assert.ok(await img.evaluate(el => el.decode().then(() => el.naturalWidth > 0)), `${side} 썸네일 표시`);
             await content.evaluate(() => document.fonts.ready.then(() => true));
@@ -252,6 +255,12 @@ test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 �
             assert.equal(title.text, text);
             assert.ok(title.titleBottom <= title.innerBottom, `${theme} ${side}: ${JSON.stringify(title)}`);
           }
+          const lastPage = frame.locator('#rightPage');
+          await lastPage.evaluate((_, id) => window.__TRACK59__.jumpToMoment(id), tree.moments.at(-1).id);
+          await lastPage.locator('.story-end-bar').waitFor();
+          const endGap = await lastPage.evaluate(el => el.querySelector('.story-end-bar').getBoundingClientRect().top -
+            el.querySelector('.moment-note').getBoundingClientRect().bottom);
+          assert.ok(endGap >= 0, `${theme}: 끝 안내와 마지막 메모 사이 ${endGap}px`);
         } else {
           const content = frame.locator('#mobilePage .mobile-content');
           await content.locator('.moment-meta-copy').waitFor();

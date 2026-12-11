@@ -476,6 +476,14 @@ html[data-v41-screen=book] .moment-more-menu button:is(:hover,:focus-visible){ba
 html[data-v41-screen=book][data-book-shape=wide]:is(:not([data-book-public]),.book-mobile-spread) #rightPage.lt-overflow{bottom:108px;padding-bottom:12px}
 /* 공개 영상 쪽은 '이어 보기'가 책 밖에 있으므로 제목을 위한 쪽 높이를 남긴다. */
 html[data-v41-screen=book][data-book-shape=wide][data-book-public]:not(.book-mobile-spread) .page-content:has(>.clipping){padding-bottom:58px}
+/* 마지막 영상 쪽은 끝 안내를 본문 다음에 놓아, 길면 함께 스크롤한다. */
+html[data-v41-screen=book][data-book-shape=wide][data-book-public]:not(.book-mobile-spread) .page-content:has(>.clipping):has(>.story-end-bar){padding-bottom:12px}
+html[data-v41-screen=book][data-book-shape=wide][data-book-public]:not(.book-mobile-spread) .page-content:has(>.clipping)>.story-end-bar{position:static;margin-top:16px}
+/* 공개 감상의 정보 줄에는 편집 단추가 없어 글자 높이만 필요하다. */
+html[data-v41-screen=book][data-book-shape=wide][data-book-public]:not(.book-mobile-spread) .page-content:has(>.clipping) .moment-meta:not(:has(button)){min-height:0}
+/* 공용 영상도 쪽 안에서는 유튜브와 같은 가로 영상 높이로 맞춘다. */
+html[data-v41-screen=book][data-book-shape=wide][data-book-public] .lt-media[data-lt-vimeo] .lt-yt-preview{max-height:180px}
+html[data-v41-screen=book][data-book-shape=wide][data-book-public] .lt-media[data-lt-vimeo] .lt-yt-preview>img{max-height:180px}
 
 /* #2129: 내 책 머리줄의 공유 단추. 두 테마에서 선명한 글자와 44px 누름 높이. */
 html[data-v41-screen=book] #book-share-direct{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:52px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.3 var(--lt-ui);white-space:nowrap;text-decoration:none}
