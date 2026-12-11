@@ -1,7 +1,8 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
 import {askAppConfirm} from './confirm.mjs';
+import {t} from './i18n/index.mjs';
 
-export const NO_FOLLOWS='아직 팔로우한 사람이 없어요.';
+export const NO_FOLLOWS=t('explore.noFollows');
 
 export function createCommunityFollows({getViewer,accountApi,requireLogin}){
  const api=createCommunityApi();
@@ -84,14 +85,14 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
    notice.textContent='';
    record.pending=true;paint(record);
    try{
-    if(record.following&&confirmUnfollow&&!await askAppConfirm('이 사람의 팔로우를 끊을까요?'))return;
+    if(record.following&&confirmUnfollow&&!await askAppConfirm(t('explore.unfollowConfirm')))return;
     if(records.get(handle)!==record||viewer!==getViewer())return;
     const answer=await (record.following?api.unfollow(handle):api.follow(handle));
     if(records.get(handle)!==record||viewer!==getViewer())return;
     if(!answer.ok){
      if(answer.status===401){requireLogin(loginHost);return;}
      if(answer.code==='cannot_follow_self'||answer.code==='follow_target_not_public'||answer.code==='follow_target_not_found')record.eligible=false;
-     notice.textContent=answer.message||'팔로우를 바꾸지 못했어요.';
+     notice.textContent=answer.message||t('explore.followChangeFailed');
      return;
     }
     record.following=answer.following===true;

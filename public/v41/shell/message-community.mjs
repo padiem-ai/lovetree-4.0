@@ -1,5 +1,6 @@
 import {copyPublicMoment} from '../moments-copy.mjs';
 import {closeDialog} from '../dialog-host.mjs';
+import {t} from '../i18n/index.mjs';
 
 export function createCommunityMount(deps, panelLinks) {
   // 이어받은 연결(공유 판·들어갈 주소·트리 이름)은 여기서 받은 이름으로만 쓴다.
@@ -27,7 +28,7 @@ export function createCommunityMount(deps, panelLinks) {
         const answer = await shareApi.readSaveTargets();
         if (!answer.ok) return answer;
         const trees = (Array.isArray(answer.trees) ? answer.trees : []).filter(tree => tree && typeof tree.id === 'string')
-          .map(tree => ({id: tree.id, title: displayTreeTitle(tree.title || tree.subject || '트리')}));
+          .map(tree => ({id: tree.id, title: displayTreeTitle(tree.title || tree.subject || t('explore.fallbackTree'))}));
         return {ok: true, revision: answer.revision, subject: answer.subject, trees};
       },
       save: ({shareId, momentId, treeId, revision, subject, allowDuplicate = false}) => shareApi.saveVisitMoment(shareId, momentId,
@@ -72,13 +73,13 @@ export function createCommunityMount(deps, panelLinks) {
       closeDialog($('community-panel'));
       if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }
       if (getSource() === 'server' && window.LT41) openSharePanel();
-      else { notify('로그인하고 공유할 내 트리를 먼저 선택해 주세요.'); openSettingsData(); }
+      else { notify(t('explore.loginPickTreeFirst')); openSettingsData(); }
     },
     onStartRecord: subject => {
       closeDialog($('community-panel'));
       if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }
       if (getSource() !== 'server') {
-        notify('로그인한 뒤 내 계정에 새 트리를 시작할 수 있어요. 원본 공개 트리는 복사하지 않아요.');
+        notify(t('explore.loginNewTree'));
         openSettingsData('new-tree'); return;
       }
       journey.openFirstJourney({subject: subject || ''});

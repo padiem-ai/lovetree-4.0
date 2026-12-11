@@ -3,6 +3,7 @@
 // · 답글이 많으면 처음 몇 개만 보이고 '답글 N개 더 보기'로 편다.
 // · 지워진 부모는 '지워진 댓글이에요' 자리 표시로 남고, 그 아래 답글은 그대로 보인다(부모에는 답글을 달 수 없다).
 // · '답글'을 누르면 그 댓글 바로 아래에 쓰기 칸이 열린다. 로그인 안내는 지금 댓글 쓰기와 같은 requireLogin 한 벌을 쓴다.
+import {t} from './i18n/index.mjs';
 export const REPLY_PREVIEW_COUNT=3;
 
 export function commentThreads(list){
@@ -25,7 +26,7 @@ function deletedRow(){
  row.className='community-comment is-deleted';
  const note=document.createElement('p');
  note.className='community-muted';
- note.textContent='지워진 댓글이에요.';
+ note.textContent=t('explore.deletedComment');
  row.append(note);
  return row;
 }
@@ -47,7 +48,7 @@ function repliesGroup(replies,rowFor,visibleReplies){
   if(!expanded&&replies.length>visibleReplies){
    const more=document.createElement('button');
    more.type='button';more.className='community-link community-replies-more';
-   more.textContent=`답글 ${replies.length-visibleReplies}개 더 보기`;
+   more.textContent=t('explore.reply.moreCount',{count:replies.length-visibleReplies});
    more.setAttribute('aria-expanded','false');
    more.onclick=()=>{expanded=true;paint();};
    parts.push(more);
@@ -73,7 +74,7 @@ export function threadNodes({threads,rowFor,formFor,requireLogin=null,visibleRep
    nodes.push(slot);
    const tools=row.querySelector('.community-comment-tools')||toolsBox(row);
    const button=document.createElement('button');
-   button.type='button';button.className='community-link community-reply-open';button.textContent='답글';
+   button.type='button';button.className='community-link community-reply-open';button.textContent=t('explore.reply');
    button.setAttribute('aria-expanded','false');
    button.onclick=()=>{
     if(!slot.hidden){slot.hidden=true;slot.replaceChildren();button.setAttribute('aria-expanded','false');return;}

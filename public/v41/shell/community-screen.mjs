@@ -12,6 +12,7 @@ import {isPersonVisitHash} from '../person-route.mjs';
 import {isPublicSelectionRoute} from '../selection-location.mjs';
 import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
 import {recordView} from './usage-views.mjs';
+import {t} from '../i18n/index.mjs';
 
 // 창이 아직 불러와지지 않았어도 방문한 공유 트리는 '이 트리만' 범위에서 쓸 수 있다.
 export function watchCommunityShare(window=globalThis.window) {
@@ -45,7 +46,7 @@ function loadCommunityStyle(source) {
     link.onload=resolve;
     link.onerror=()=>{
       link.remove();
-      reject(new Error('둘러보기 스타일을 불러오지 못했어요.'));
+      reject(new Error(t('explore.loadStyleFailed')));
     };
     source.after(link);
   });
@@ -95,7 +96,7 @@ export function createCommunityScreen(deps) {
     void mountPanel?.().catch(()=>{
       if (!opening || !exploreHash()) return;
       deps.stageLoading?.fail('explore',{
-        noun:'둘러보기',
+        noun:t('explore.screenNoun'),
         onRetry:()=>{opening=false;startExplore();}
       });
     });
@@ -124,7 +125,7 @@ export function createCommunityScreen(deps) {
         await mountPanel();
         if (location.hash===hash) document.dispatchEvent(new CustomEvent(event.type,{detail:event.detail}));
       } catch {
-        notify('댓글과 반응을 불러오지 못했어요. 다시 눌러 주세요.');
+        notify(t('explore.commentsReactionsLoadFailed'));
       }
     }
     document.addEventListener('lt41-visit-community',openVisit);
@@ -136,7 +137,7 @@ export function createCommunityScreen(deps) {
         await mountPanel();
         if (location.hash===hash) document.dispatchEvent(new CustomEvent(event.type,{detail:event.detail}));
       } catch {
-        notify('공감을 불러오지 못했어요. 다시 눌러 주세요.');
+        notify(t('explore.heartsLoadFailed'));
       }
     }
     document.addEventListener('lt41-visit-heart',heartVisit);
