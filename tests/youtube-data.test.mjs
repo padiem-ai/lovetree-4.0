@@ -8,6 +8,8 @@ import {
 } from '../server/youtube-data.js';
 import { ApiError } from '../server/errors.js';
 import { createYoutubePlaylistHandler } from '../server/youtube-playlist.js';
+import { createYoutubeSearchHandler, YOUTUBE_SEARCH_UNAVAILABLE_MESSAGE, YOUTUBE_SEARCH_LIMIT_MESSAGE } from '../server/youtube-search.js';
+import { createUnlimitedResolver, SEARCH_TIER_LIMITS } from '../server/member-tier.js';
 
 const FAKE_KEY = 'fake-test-key-do-not-print';
 process.env.LT_YOUTUBE_API_KEY = FAKE_KEY;
@@ -695,4 +697,190 @@ test('두 미리보기 핸들러가 클라이언트 하나를 나눠 쓰면 사�
   assert.equal(blocked.body.error.message, YOUTUBE_UNAVAILABLE_MESSAGE);
   assert.equal(shared.usage().totalUnits, 3);
   assert.equal(calls.length, 3);
+});
+
+// #2566: search.list는 100단위, 길이는 videos.list 한 번으로 채운다. 같은 낱말은 캐시에서 돌려준다.
+test('#2566 검색: search.list 100단위 + videos.list 길이 채움, 같은 낱말 캐시', async () => {
+  const recorded = [];
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/search': () => jsonResponse({
+      items: [
+        { id: { kind: 'youtube#video', videoId: VID1 }, snippet: { title: '검색 제목 1', channelTitle: '채널1', thumbnails: { high: { url: `https://i.ytimg.com/vi/${VID1}/hqdefault.jpg` } } } },
+        { id: { kind: 'youtube#video', videoId: VID2 }, snippet: { title: '검색 제목 2', channelTitle: '채널2', thumbnails: { high: { url: `https://i.ytimg.com/vi/${VID2}/hqdefault.jpg` } } } },
+        { id: { kind: 'youtube#channel', channelId: 'UC123' }, snippet: { title: '채널 결과는 빼야 한다' } },
+        { id: { kind: 'youtube#video', videoId: VID1 }, snippet: { title: '중복 id는 하나만' } }
+      ]
+    }),
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const client = createYoutubeDataClient({ fetchImpl, onUsage: (metric, count = 1) => recorded.push([metric, count]) });
+  const items = await client.searchVideos('  아이유   무대 ');
+  assert.equal(items.length, 2);
+  assert.deepEqual(items[0], {
+    videoId: VID1,
+    title: `영상 ${VID1}`,
+    channelTitle: '채널',
+    thumbnailUrl: `https://i.ytimg.com/vi/${VID1}/hqdefault.jpg`,
+    durationSeconds: 205,
+    url: `https://www.youtube.com/watch?v=${VID1}`
+  });
+  assert.equal(items[1].durationSeconds, 205);
+  const searchCall = calls.find((call) => new URL(call.url).pathname === '/youtube/v3/search');
+  const params = new URL(searchCall.url).searchParams;
+  assert.equal(params.get('part'), 'snippet');
+  assert.equal(params.get('type'), 'video');
+  assert.equal(params.get('maxResults'), '8');
+  assert.equal(params.get('q'), '아이유 무대');
+  assert.equal(searchCall.init.headers['x-goog-api-key'], FAKE_KEY);
+  assert.ok(!searchCall.url.includes(FAKE_KEY), '키가 주소에 없다');
+  assert.ok(!JSON.stringify(items).includes(FAKE_KEY), '키가 응답에 없다');
+  const videosCalls = calls.filter((call) => new URL(call.url).pathname === '/youtube/v3/videos');
+  assert.equal(videosCalls.length, 1, '길이는 videos.list 한 번으로 채운다');
+  assert.equal(new URL(videosCalls[0].url).searchParams.get('id'), `${VID1},${VID2}`);
+  assert.equal(client.quota().used, 101, 'search 100단위 + videos 1단위');
+  assert.deepEqual(client.usage().kinds.search, { requests: 1, calls: 1, units: 100, cacheHits: 0 });
+  assert.equal(client.usage().kinds.videos.units, 1, '기존 videos.list 셈은 그대로 1단위');
+  const sum = (metric) => recorded.filter(([name]) => name === metric).reduce((acc, [, count]) => acc + count, 0);
+  assert.equal(sum('youtube_units'), 101);
+  assert.equal(sum('youtube_units_search'), 100);
+  assert.equal(sum('youtube_units_videos'), 1);
+  // 같은 낱말(공백을 다듬어 같아진 낱말)은 캐시에서 돌려주고 구글을 다시 부르지 않는다.
+  const again = await client.searchVideos('아이유 무대');
+  assert.deepEqual(again, items);
+  assert.equal(calls.filter((call) => new URL(call.url).pathname === '/youtube/v3/search').length, 1, 'search.list를 다시 부르지 않는다');
+  assert.equal(calls.filter((call) => new URL(call.url).pathname === '/youtube/v3/videos').length, 1, 'videos.list도 다시 부르지 않는다');
+  assert.equal(client.quota().used, 101, '캐시 적중은 단위를 쓰지 않는다');
+  assert.deepEqual(client.usage().kinds.search, { requests: 2, calls: 1, units: 100, cacheHits: 1 });
+  assert.equal(sum('youtube_cache_hits'), 1);
+});
+
+test('#2566 검색: 빈 낱말 거부, 키 없음과 하루 상한은 부르지 않고 셈을 넘지 않는다', async () => {
+  const { calls, fetchImpl } = fakeFetch({
+    '/youtube/v3/search': () => jsonResponse({ items: [] }),
+    '/youtube/v3/videos': () => jsonResponse({ items: [] })
+  });
+  const client = createYoutubeDataClient({ fetchImpl });
+  await assert.rejects(() => client.searchVideos('   '), (error) => {
+    assert.equal(error.status, 400);
+    assert.equal(error.code, 'youtube_search_query');
+    return true;
+  });
+  assert.equal(calls.length, 0, '빈 낱말은 구글을 부르지 않는다');
+
+  const noKey = createYoutubeDataClient({ fetchImpl, apiKey: '' });
+  await assert.rejects(() => noKey.searchVideos('아이유'), (error) => {
+    assertUnavailable(error);
+    assert.equal(error.details.reason, 'no_key');
+    return true;
+  });
+  assert.equal(calls.length, 0, '키가 없으면 구글을 부르지 않는다');
+
+  // 상한 99단위에서는 search.list(100단위)를 부를 수 없다.
+  const tight = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 99 });
+  await assert.rejects(() => tight.searchVideos('아이유'), (error) => {
+    assertUnavailable(error);
+    assert.equal(error.details.reason, 'quota');
+    return true;
+  });
+  assert.equal(calls.length, 0, '상한을 넘으면 구글을 부르지 않는다');
+  assert.equal(tight.quota().used, 0);
+
+  // 상한 150단위: 첫 검색(100+1)은 되고, 다른 낱말 검색은 상한을 넘어 부르지 않는다.
+  const fetch2 = fakeFetch({
+    '/youtube/v3/search': () => jsonResponse({ items: [{ id: { videoId: VID1 }, snippet: { title: 't', channelTitle: 'c', thumbnails: {} } }] }),
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+  });
+  const capped = createYoutubeDataClient({ fetchImpl: fetch2.fetchImpl, dailyQuotaCap: 150 });
+  assert.equal((await capped.searchVideos('첫 낱말')).length, 1);
+  assert.equal(capped.quota().used, 101);
+  const before = fetch2.calls.length;
+  await assert.rejects(() => capped.searchVideos('다른 낱말'), assertUnavailable);
+  assert.equal(fetch2.calls.length, before, '상한을 넘은 검색은 구글을 부르지 않는다');
+});
+
+// #2566 검색 핸들러: 회원만, 등급별 하루 횟수, 한도·키 없음 안내는 같은 문구로 끝난다.
+const searchStanding = {
+  rootA: ['admin', null],
+  robotB: ['ai_customer', null],
+  betaC: [null, 'beta'],
+  plusD: [null, 'plus']
+};
+const searchResolver = () => createUnlimitedResolver({
+  admin: { roleFor: async ({ subjectId }) => searchStanding[subjectId]?.[0] ?? null },
+  tierRepo: { tierFor: async ({ subjectId }) => (searchStanding[subjectId]?.[1] ? { tier: searchStanding[subjectId][1], expiresAt: null } : null) },
+  productId: 'lovetree-test'
+});
+const searchAuthenticate = async (request) => (request?.memberId ? { productId: 'lovetree-test', subjectId: request.memberId } : null);
+const searchRequest = (q, memberId = 'member1', method = 'GET', path = '/api/youtube/search') => ({
+  path, method, query: new URLSearchParams(q === null ? '' : `q=${encodeURIComponent(q)}`), memberId
+});
+
+test('#2566 검색 핸들러: 회원만 쓰고, 빈 낱말·방식·경로를 막고 검색 횟수를 센다', async () => {
+  const recorded = [];
+  let searchCalls = 0;
+  const client = {
+    async searchVideos(query) {
+      searchCalls += 1;
+      return [{ videoId: VID1, title: 't', channelTitle: 'c', thumbnailUrl: '', durationSeconds: 205, url: `https://www.youtube.com/watch?v=${VID1}` }];
+    }
+  };
+  const handler = createYoutubeSearchHandler({ authenticate: searchAuthenticate, productId: 'lovetree-test', client, recordUsage: (metric) => recorded.push(metric) });
+  assert.equal((await handler(searchRequest('아이유', ''))).status, 401, '손님은 로그인 안내(401)');
+  assert.equal(searchCalls, 0, '손님 요청은 검색하지 않는다');
+  assert.equal((await handler(searchRequest('   '))).status, 400, '빈 낱말');
+  assert.equal((await handler(searchRequest('아이유', 'member1', 'POST'))).status, 405, 'GET만');
+  assert.equal((await handler(searchRequest('아이유', 'member1', 'GET', '/api/youtube/search-other'))).status, 404, '다른 경로');
+  const answer = await handler(searchRequest('  아이유   무대 '));
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body, {
+    query: '아이유 무대',
+    items: [{ videoId: VID1, title: 't', channelTitle: 'c', thumbnailUrl: '', durationSeconds: 205, url: `https://www.youtube.com/watch?v=${VID1}` }]
+  });
+  assert.equal(answer.headers['cache-control'], 'private, no-store');
+  assert.deepEqual(recorded, ['youtube_search'], '검색 횟수 하나만 센다');
+  assert.ok(!JSON.stringify(answer.body).includes(FAKE_KEY), '키가 응답에 없다');
+});
+
+test('#2566 검색 핸들러: 등급별 하루 상한과 무제한 등급', async () => {
+  assert.deepEqual(SEARCH_TIER_LIMITS, { free: 5, plus: 20, pro: 50, max: null });
+  for (const [who, passes] of [['member1', false], ['plusD', true], ['rootA', true], ['robotB', true], ['betaC', true]]) {
+    let calls = 0;
+    const client = { async searchVideos() { calls += 1; return []; } };
+    const handler = createYoutubeSearchHandler({ authenticate: searchAuthenticate, productId: 'lovetree-test', client, unlimited: searchResolver() });
+    const statuses = [];
+    for (let i = 0; i < 7; i += 1) statuses.push((await handler(searchRequest(`낱말${i}`, who))).status);
+    if (passes) {
+      assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 200], `${who}는 상한이 남아 7번째도 된다`);
+      assert.equal(calls, 7, who);
+    } else {
+      assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429, 429], 'free는 하루 5번까지');
+      assert.equal(calls, 5, '상한 뒤로는 검색하지 않는다');
+    }
+  }
+  // 상한 안내 문구와 코드.
+  const handler = createYoutubeSearchHandler({
+    authenticate: searchAuthenticate, productId: 'lovetree-test',
+    client: { async searchVideos() { return []; } }, unlimited: searchResolver()
+  });
+  for (let i = 0; i < 5; i += 1) await handler(searchRequest(`낱말${i}`));
+  const over = await handler(searchRequest('낱말6'));
+  assert.equal(over.status, 429);
+  assert.deepEqual(over.body, { error: { code: 'youtube_search_limit', message: YOUTUBE_SEARCH_LIMIT_MESSAGE } });
+});
+
+test('#2566 검색 핸들러: 키 없음·구글 한도·실패는 같은 안내로 끝난다', async () => {
+  for (const reason of ['no_key', 'quota', 'upstream']) {
+    const client = {
+      async searchVideos() { throw new ApiError(503, 'youtube_unavailable', YOUTUBE_UNAVAILABLE_MESSAGE, { reason }); }
+    };
+    const handler = createYoutubeSearchHandler({ authenticate: searchAuthenticate, productId: 'lovetree-test', client });
+    const answer = await handler(searchRequest('아이유'));
+    assert.equal(answer.status, 503, reason);
+    assert.deepEqual(answer.body, { error: { code: 'youtube_search_unavailable', message: YOUTUBE_SEARCH_UNAVAILABLE_MESSAGE } }, reason);
+    assert.ok(!JSON.stringify(answer.body).includes(FAKE_KEY), '키가 응답에 없다');
+  }
+  const noClient = createYoutubeSearchHandler({ authenticate: searchAuthenticate, productId: 'lovetree-test', client: null });
+  const answer = await noClient(searchRequest('아이유'));
+  assert.equal(answer.status, 503);
+  assert.equal(answer.body.error.message, YOUTUBE_SEARCH_UNAVAILABLE_MESSAGE, '클라이언트가 없어도 같은 안내');
 });
