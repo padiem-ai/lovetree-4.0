@@ -90,13 +90,13 @@ test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리�
      assert.equal(sizes.frameHeight,frameBaseline.height,width+'/'+theme+'/'+screen+' iframe 높이 유지');
      assert.equal(sizes.frameScroll,initialFrameScroll,width+'/'+theme+'/'+screen+' 기존 iframe 스크롤 상태 불변');
      assert.equal(sizes.screen,screen);
-     assert.equal(await page.locator('#account-updates').getAttribute('aria-label'),'새 소식 있음');
+     assert.equal(await page.locator('#account-updates').getAttribute('aria-label'),'러브트리 새 소식 있음');
      if(width===390){
-      assert.equal(await page.locator('#mobile-more').getAttribute('aria-label'),'메뉴 더보기 · 새 소식 있음');
+      assert.equal(await page.locator('#mobile-more').getAttribute('aria-label'),'메뉴 더보기 · 러브트리 새 소식 있음');
       await page.locator('#mobile-more').click();
       const menu=page.locator('#header-overflow .lt-updates-entry');
       await menu.waitFor({state:'visible'});
-      assert.equal(await menu.getAttribute('aria-label'),'새 소식 있음');
+      assert.equal(await menu.getAttribute('aria-label'),'러브트리 새 소식 있음');
       assert.equal(await menu.evaluate(el=>el.classList.contains('has-dot')),true);
       const contrast=await menu.evaluate(el=>({fg:getComputedStyle(el,'::after').backgroundColor,bg:getComputedStyle(el.closest('#header-overflow')).backgroundColor}));
       assert.ok(ratio(contrast.fg,contrast.bg)>=3,'390 '+theme+' 메뉴 점 대비 3:1 이상 '+JSON.stringify(contrast));
@@ -105,7 +105,7 @@ test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리�
       await page.locator('#account-avatar').click();
       const menu=page.locator('#account-updates');
       await menu.waitFor({state:'visible'});
-      assert.equal(await menu.getAttribute('aria-label'),'새 소식 있음');
+      assert.equal(await menu.getAttribute('aria-label'),'러브트리 새 소식 있음');
       const contrast=await menu.evaluate(el=>({fg:getComputedStyle(el,'::before').backgroundColor,bg:getComputedStyle(el.parentElement).backgroundColor}));
       assert.ok(ratio(contrast.fg,contrast.bg)>=3,'1440 '+theme+' 계정 점 대비 3:1 이상 '+JSON.stringify(contrast));
       await menu.click();
@@ -113,14 +113,14 @@ test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리�
      await page.waitForFunction(()=>document.getElementById('updates-panel')?.open===true&&
       !document.getElementById('account-updates')?.classList.contains('has-dot'),null,{timeout:9000});
      assert.equal(await page.locator('#mobile-more').getAttribute('aria-label'),'메뉴 더보기');
-     assert.equal(await page.locator('#account-updates').getAttribute('aria-label'),'새 소식');
+     assert.equal(await page.locator('#account-updates').getAttribute('aria-label'),'러브트리 새 소식');
      if(width===390){
       // 새 구조에서 390 덮개는 전체 화면 카드라 닫기 단추가 머리줄 위에 온다.
       // 덮개를 먼저 닫고 메뉴를 다시 열어 진입 항목의 읽음 상태를 확인한다.
       await page.locator('#updates-panel .close').click();
       await page.waitForFunction(()=>document.getElementById('updates-panel')?.open===false,null,{timeout:9000});
       await page.locator('#mobile-more').click();
-      assert.equal(await page.locator('#header-overflow .lt-updates-entry').getAttribute('aria-label'),'새 소식');
+      assert.equal(await page.locator('#header-overflow .lt-updates-entry').getAttribute('aria-label'),'러브트리 새 소식');
       assert.equal(await page.locator('#header-overflow .lt-updates-entry').evaluate(el=>el.classList.contains('has-dot')),false);
      }
     }finally{await ctx.close()}

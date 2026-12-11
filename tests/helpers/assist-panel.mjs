@@ -33,6 +33,7 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
       return route.fulfill(json({ revision: workspace.revision, subject: workspace.subject, writeSubjectBound: true, savedAt: '2026-01-07T00:00:00.000Z', state: workspace.state }));
     }
     if (url.pathname === '/api/workspace') return route.fulfill(json(workspace));
+    if (url.pathname === '/api/account') return route.fulfill(json({ ok: true, subject: workspace.subject, email: 'member@example.test' }));
     if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled }));
     if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
     const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro)$/)?.[1];

@@ -9,11 +9,13 @@ import {normalizeAccentColor} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
-import {personHash} from '../person-route.mjs';
+import {personHash,isPersonVisitHash} from '../person-route.mjs';
+import {isPublicSelectionRoute} from '../selection-location.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 import {readTry} from '../try-flags.mjs';
 import {lazyPanelStyle} from './lazy-panel.mjs';
+import {t,onLangChange} from '../i18n/index.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -29,6 +31,9 @@ export function createHeader(deps) {
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
   const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
+  // #2542: 등급 배지·일지 줄은 서버가 준 값만 쓴다(tier·aiCustomer).
+  let accountTier = '';
+  let accountAiCustomer = false;
   let publicOwner=null;
   let publicFollowButton,publicFollowNotice;
 
@@ -294,14 +299,18 @@ function flowNavigation(){
   const ownRecords=owned&&getSource()==='server';
   const hasMoments=ownRecords&&(getModel()?.trees||[]).some(t=>t.moments?.length>0);
   document.body.classList.toggle('home-existing',home&&hasMoments);
-  // #2501: 도우미 단추는 내 서버 기록을 보는 회원에게만 보인다(방문·예시·로그아웃에는 없다).
+  // #2501: 좁은 공통 머리줄은 ✦ 칸을 항상 잡되, 내 서버 기록을 확인하기 전과 손님에게는 열지 않는다.
   const assistToggle=$('assist-toggle');
   if(assistToggle){
-   const on=ownRecords&&!publicReading;
-   // 로그인 표식(data-lt-auth-hint=in)으로 첫 그림에 자리를 잡은 단추는 인증 확인 중(pending) 갱신에서 숨기지 않는다.
-   // 확인 중 셸 갱신이 hidden을 세우면 단추가 사라졌다가 확정 때 다시 나타나 머리줄이 흔들린다(assist.css 예약 칸도 비어 폭이 줄어든다).
-   const reserving=!publicReading&&document.documentElement?.dataset?.ltAuthPhase==='pending'&&document.documentElement?.dataset?.ltAuthHint==='in';
-   if(!reserving){assistToggle.hidden=!on;assistToggle.toggleAttribute('data-lt-shown',on);}
+   const hash=globalThis.location?.hash||'';
+   const visitAddress=isPublicSelectionRoute(hash)||isPersonVisitHash(hash);
+   const visitHead=publicReading||visitAddress;
+   // 첫 그림의 방문 표시를 실제 화면과 맞춘다. 같은 문서에서 홈으로 돌아올 때는 지운다.
+   entryRoot?.toggleAttribute('data-lt-visit-head',visitHead);
+   const on=ownRecords&&!visitHead;
+   assistToggle.disabled=!on;
+   assistToggle.hidden=visitHead;
+   assistToggle.toggleAttribute('data-lt-shown',on);
   }
   $('write-menu').hidden=!parts.write||publicReading||(home&&!ownRecords);$('share-menu').hidden=!parts.share||getSource()!=='server'||!window.LT41;
   // 261117 대표 결정: 좁은 화면에서는 '+ 순간 추가'를 '+'로 줄여 위 메뉴(테마 단추 포함)가 넘치지 않게 한다 —
@@ -377,13 +386,40 @@ function renderAccount(){
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}
  const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown,letterOf);}
   // #368: 설정 "프로필" 묶음도 같은 이메일 값을 쓴다(셸이 넘긴 콜백).
+  paintAccountMenuLabels();
   deps.onEmailChange?.(accountEmail);}
+// #2542: 계정 메뉴 이름은 ko·en 사전 키로만 그린다(묶음 이름 없이 구분선만). 등급 배지는 서버가 준 tier·admin만 쓴다.
+function tierBadgeText(){
+ if(accountAdmin)return t('account.tierAdmin');
+ const key={free:'account.tierFree',plus:'account.tierPlus',pro:'account.tierPro',max:'account.tierMax'}[accountTier];
+ return key?t(key):'';
+}
+function paintAccountMenuLabels(){
+ const set=(id,key)=>{const el=$(id);if(el)el.textContent=t(key);};
+ set('account-my-news-name','account.myReactions');
+ set('account-my-news-note','account.myReactionsNote');
+ set('account-menu-my-posts-name','account.myPosts');
+ set('account-updates-name','account.lovetreeUpdates');
+ set('account-notices','account.notices');
+ set('account-guide','account.guide');
+ set('account-feedback','account.sendFeedback');
+ set('account-open-settings','account.settings');
+ set('account-ops','account.opsCenter');
+ set('account-try-label','account.tryView');
+ set('account-menu-journal','account.todayJournal');
+ set('account-home','account.home');
+ set('account-logout','account.logout');
+ const badge=$('account-tier-badge');
+ if(badge){const text=tierBadgeText();badge.textContent=text;badge.hidden=!text;}
+}
+try{onLangChange(()=>{paintAccountMenuLabels();paintAccountTry();});}catch{}
 function paintAccountTry(){
- // #2078 7번: 계정 메뉴의 시험 보기 줄은 늘 보이고 켜짐·꺼짐을 문구로 알린다.
+ // #2542: 시험 보기 줄은 스위치다 — 지금 상태가 손잡이와 aria-checked로 보인다(관리자 덩어리 안에서만 보인다).
  const item=$('account-try-toggle');if(!item)return;
  const on=readTry(window).length>0;
- item.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
+ item.setAttribute('aria-checked',on?'true':'false');
  item.classList.toggle('lt-try-on',on);
+ const label=$('account-try-label');if(label)label.textContent=t('account.tryView');
 }
 async function openAccountMenu(via='keyboard'){
  const owned=!!getMember()?.snapshot().owned;
@@ -406,7 +442,8 @@ async function openAccountMenu(via='keyboard'){
   }
   if(accountMenuOpening!==request)return;
   accountMenuOpening=undefined;
-  if(location.hash!==hash||!getMember()?.snapshot().owned||narrowNav())return;
+  // #2542 보충: 휴대폰에서도 오른쪽 C 단추가 계정 메뉴를 연다(예전 좁은 화면 막기는 뺀다).
+  if(location.hash!==hash||!getMember()?.snapshot().owned)return;
  }
  if($('toast'))$('toast').hidden=true;
  paintAccountTry();
@@ -428,12 +465,13 @@ async function openAccountMenu(via='keyboard'){
   // #2229: 운영 묶음(제목·상자·두 줄)은 운영자 계정에만 보인다 — 일반 메뉴와 섞지 않는다.
   const showOps=!!(owned&&accountAdmin);
   const ops=$('account-ops');if(ops)ops.hidden=!showOps;
-  const opsGroup=$('account-group-ops');if(opsGroup)opsGroup.hidden=!showOps;
   const opsItems=$('account-group-ops-items');if(opsItems)opsItems.hidden=!showOps;
+  // #2542: 오늘 사용 일지는 페르소나(ai_customer)·관리자만 보인다.
+  const journalChunk=$('account-group-journal');if(journalChunk)journalChunk.hidden=!(owned&&(accountAiCustomer||accountAdmin));
  }
-async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;accountAdmin=answer.admin===true;adminTried=true;applyAccountRoles();renderAccount();}
-async function loadAccountAdmin(){adminTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){adminTried=false;return;}accountAdmin=answer.admin===true;applyAccountRoles();}
-function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();paintAccountTry();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;accountAdmin=false;adminTried=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();else if(owned&&!adminTried)void loadAccountAdmin();}
+async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;accountAdmin=answer.admin===true;accountTier=typeof answer.tier==='string'?answer.tier:'';accountAiCustomer=answer.aiCustomer===true;adminTried=true;applyAccountRoles();renderAccount();}
+async function loadAccountAdmin(){adminTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){adminTried=false;return;}accountAdmin=answer.admin===true;accountTier=typeof answer.tier==='string'?answer.tier:accountTier;accountAiCustomer=answer.aiCustomer===true;applyAccountRoles();renderAccount();}
+function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();paintAccountTry();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;accountAdmin=false;adminTried=false;accountTier='';accountAiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();else if(owned&&!adminTried)void loadAccountAdmin();}
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());
@@ -448,8 +486,8 @@ function paintAuthExpired(){
   const menuLogout=$('account-logout');if(menuLogout)menuLogout.hidden=true;
   const ops=$('account-settings-ops');if(ops)ops.hidden=true;
   const menuOps=$('account-ops');if(menuOps)menuOps.hidden=true;
-  const menuOpsGroup=$('account-group-ops');if(menuOpsGroup)menuOpsGroup.hidden=true;
   const menuOpsItems=$('account-group-ops-items');if(menuOpsItems)menuOpsItems.hidden=true;
+  const journalChunk=$('account-group-journal');if(journalChunk)journalChunk.hidden=true;
   const journal=$('account-journal');if(journal)journal.hidden=true;
   const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent='로그인';}
 }

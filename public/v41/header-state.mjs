@@ -28,10 +28,12 @@ function roParticle(value) {
 // 이메일 표시 규칙(#1435): 계정 메뉴에는 앞부분만 짧게 보여 주고, 전체 주소는 이름표·제목과
 // 화면 읽기 프로그램에만 전달한다. 긴 아이디가 한 줄을 넘지 않게 하는 것이 목적이다.
 // 로그아웃 상태는 기존 "로그인" 알약을 그대로 쓴다(모양이 확실히 달라야 한다).
-function shortAccountLabel(address) {
+// #2542: 머리 이름은 판 폭만큼 보인다 — 아주 긴 이름만 메뉴 CSS의 말줄임으로 끝을 줄인다(첫 네 글자에서 자르지 않는다).
+function shortAccountLabel(address, name) {
+  const shown = clean(name);
+  if (shown) return shown;
   if (!address || address === t('common.myAccount')) return t('common.myAccount');
-  const id = address.split('@')[0] || address;
-  return id.slice(0, 4) + '…';
+  return address;
 }
 export function accountPresentation({ owned = false, email = '', name = '' } = {}) {
   if (!owned) return { mode: 'login', label: t('common.login'), initial: '', ariaLabel: null, title: t('common.login') };
@@ -42,7 +44,7 @@ export function accountPresentation({ owned = false, email = '', name = '' } = {
   const who = address || t('common.myAccount');
   return {
     mode: 'avatar',
-    label: shortAccountLabel(who),
+    label: shortAccountLabel(who, name),
     initial,
     ariaLabel: t('header.accountMenuAria', { who, particle: roParticle(who) }),
     title: who

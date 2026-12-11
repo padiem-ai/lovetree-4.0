@@ -49,6 +49,7 @@ test('#1443 첫 그림의 로그인 짐작: 로그인 표식을 흔적보다 먼
  // 내 화면 주소는 지도 별칭(#my/map)·#my/graph 까지 '확인 중'을 건다. 다른 주소는 걸지 않는다.
  for(const hash of ['#my/shelf','#my/tree','#my/board','#my/book','#my/network','#my/map','#my/graph','#my/home','#my/','#my/map?tree=t1','#home','','#explore'])assert.equal(run({hash,cookie:MARK}).ltAuthPhase,'pending','확인 중을 거는 주소 '+hash);
  for(const hash of ['#settings/handle','#journey/01','#my/mapx','#u/someone'])assert.deepEqual(run({hash,cookie:MARK}),{},'확인 중을 걸지 않는 주소 '+hash);
+ for(const hash of ['#u/someone/shelf','#u/someone/book?moment=m1'])assert.equal(run({hash}).ltVisitHead,'1','응답 전부터 방문 머리줄 '+hash);
  // 표식도 흔적도 없을 때 '로그인'을 보이는 첫 스타일은 확인 중 가림(#1320) 뒤에 온다 — 같은 무게라 뒤에 온 쪽이 이긴다.
  const style=html.slice(html.indexOf('<style>'),html.indexOf('</style>'));
  const hide=style.indexOf('html[lang][data-lt-auth-checking="1"][data-lt-auth-phase] .app-header #account-entry{visibility:hidden}');
@@ -66,7 +67,9 @@ test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 
  assert.match(css,/\.account-slot\{grid-column:4/,'계정은 넷째 칸');
  assert.match(css,/@media\(min-width:781px\)\{[^]*?grid-template-columns:auto 44px 122px 80px/,'넓은 화면에서만 격자로 잡는다');
  const header=readFileSync(new URL('../public/v41/shell/header.mjs',import.meta.url),'utf8');
- assert.ok(header.includes("ltAuthPhase==='pending'")&&header.includes("ltAuthHint==='in'")&&header.includes('if(!reserving)'),'확인 중 갱신이 예약한 단추를 숨기지 않는다');
+ assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
+ assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');
+ assert.match(header,/assistToggle\.toggleAttribute\('data-lt-shown',on\);/,'확정 뒤 넓은 화면 표시는 서버 기록 확인 결과를 따른다');
 });
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);

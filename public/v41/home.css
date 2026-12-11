@@ -47,8 +47,7 @@
  body.home-screen .updates-card-actions button:last-child{display:none}
 }
 @media (max-width:520px) and (max-height:840px) {
-  body.home-screen .updates-card:not([hidden]){top:9px;right:var(--lt-news-compact-right,120px)}
-  body.home-screen[data-member="in"] .updates-card:not([hidden]){right:var(--lt-news-compact-right,172px)}
+  body.home-screen .updates-card:not([hidden]){top:9px;right:var(--lt-news-compact-right,128px)}
   /* #1951: 오른쪽 단추가 늘어 머리줄에 공간이 없으면 사진 띠나 로고 대신 아래쪽 여백을 쓴다. */
   body.home-screen .updates-card[data-lt-news-below]:not([hidden]){top:auto;left:16px;right:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 }

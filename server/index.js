@@ -230,7 +230,7 @@ const accountSeenRepo = createAccountSeenRepo(pool);
 // #2351 3단계: 재가입 막기 이메일 해시는 서버 비밀값 HMAC(대표 결정 12-10) — AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 쓴다.
 // 비밀값이 비어 있으면 옛 SHA-256으로 남는다 — 조용히 약해지지 않게 시작할 때 한 줄 알린다(값은 적지 않는다).
 if (!LOVETREE_PROXY_SECRET) console.warn('[lovetree-sanction-email] LOVETREE_PROXY_SECRET 없음 — 재가입 막기 해시가 옛 SHA-256으로 남아요.');
-const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET, unlimited });
+const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET, tierFor: (args) => translationRepo.tierFor(args), unlimited });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
   productId: LOVETREE_PRODUCT_ID,

@@ -1,10 +1,9 @@
 /* #2501 AI 도우미: 머리줄 ✦ 단추 · 도우미 판 · 작은 대화창 · A2UI 카드. 색·모서리는 --lt-* 변수만, 흐림 효과 없음, 누름 영역 44px 이상. */
 
 /* 머리줄 단추: 다른 머리줄 단추(.header-actions>button)와 같은 모양을 물려받고, 좁은 화면에서는 ✦만 남긴다. */
-/* 첫 그림부터 자리를 정한다: 로그인 표식·흔적(data-lt-auth-hint=in)이 있으면 처음부터 보여 머리줄이 뒤늦게 밀리지 않고,
-   그렇지 않으면 셸이 내 서버 기록을 확인한 뒤(data-lt-shown) 보인다. 방문 머리줄·확인 결과 '없음'(hidden)에서는 숨는다. */
+/* 넓은 화면은 로그인 표식이 있으면 확인 중에도, 없으면 내 서버 기록이 확인된 뒤에만 보인다. */
 .header-actions>#assist-toggle{display:none}
-html[data-lt-auth-hint=in]:not([data-lt-visit-head]) .header-actions>#assist-toggle:not([hidden]),.header-actions>#assist-toggle[data-lt-shown]:not([hidden]){display:flex}
+html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head]) .header-actions>#assist-toggle:not([hidden]),.header-actions>#assist-toggle[data-lt-shown]:not([hidden]){display:flex}
 /* #2501: 넓은 화면의 확인 중 격자(테마·순간 추가·계정 칸 예약)에 단추 칸을 맨 앞에 더해 확정 뒤 배치와 같게 잡는다.
    칸을 안 더하면 단추가 테마 칸에 자동 배치되고 확정 때 테마·순간 추가가 밀린다. 확정 뒤에도 같은 격자를 유지한다.
    순간 추가가 감춰져도 그 칸은 비워 두고, 새 단추는 다음 줄이 아닌 오른쪽 새 칸으로 보낸다. */
@@ -24,9 +23,19 @@ html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .
 /* 짧은 가로 화면(844×390 등)은 휴대폰 배치라 격자 대신 가로 나열을 그대로 쓴다 — 확인 중·확정 모두 같은 flex라 밀리지 않는다. */
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle),
-html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle){display:flex}
+html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle){display:flex;gap:var(--lt-head-items)}
 html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)::before{display:none}
 }
+/* 세로·짧은 가로 모두 첫 그림부터 44px. 손님에게는 열리지 않는 단추, 방문 머리줄은 원래대로 둔다. */
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header .header-actions>#assist-toggle:not([hidden]){display:flex;flex:0 0 44px;width:44px}
+}
+@media(max-width:780px){
+ html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header .header-actions>#assist-toggle:not([hidden]){margin-left:auto}
+ html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header:has(#assist-toggle:not([hidden])) #theme-toggle{margin-left:0}
+ html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header:has(#assist-toggle:not([hidden])) .account-slot{margin-left:0}
+}
+.lt-assist-toggle:disabled{cursor:default;color:var(--lt-muted)}
 .lt-assist-toggle{gap:6px;min-width:44px}
 .lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);color:var(--lt-gold)}
 @media(max-width:1020px){.header-actions>#assist-toggle .lt-assist-toggle-label{display:none}.header-actions>#assist-toggle{padding-inline:0;width:44px}}
@@ -39,6 +48,8 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
 /* 판: PC는 #stage 오른쪽 약 400px — 화면(iframe)이 그만큼 줄어 함께 보이고 판이 본문을 덮지 않는다. */
 .lt-assist{--lt-assist-w:400px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:var(--lt-stage-2);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui)}
 .lt-assist[hidden]{display:none}
+/* 새 소식은 셸에 떠 있으므로 판을 열 때 잠시 가린다. 닫기·제안 단추를 덮거나 읽음으로 처리하지 않는다. */
+body[data-lt-assist] .updates-card{visibility:hidden}
 .lt-assist *{box-sizing:border-box}
 #stage>.lt-assist-panel{position:absolute;top:0;right:0;bottom:0;width:var(--lt-assist-w);z-index:8;border-inline-start:1px solid var(--lt-line)}
 body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}

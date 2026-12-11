@@ -502,13 +502,13 @@ test("#657 후속 261202: #1951 2 새 소식 '보기'가 위쪽 사진 띠와 �
         if (member && height <= 740) {
           await h.page.emulateMedia({ reducedMotion: 'no-preference' });
           await h.page.evaluate(async () => {
-            const more = document.getElementById('mobile-more');
-            const added = more.cloneNode(false);
+            const theme = document.getElementById('theme-toggle');
+            const added = theme.cloneNode(false);
             added.id = 'extra-header-button';
             added.classList.add('lt-assist-toggle');
             added.textContent = 'C';
             added.setAttribute('aria-label', '추가 단추');
-            more.after(added);
+            theme.after(added);
             document.getElementById('updates-card').hidden = false;
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           });
@@ -516,6 +516,16 @@ test("#657 후속 261202: #1951 2 새 소식 '보기'가 위쪽 사진 띠와 �
           assert.ok(expanded.shown && expanded.view.l >= 0 && expanded.view.r <= width && expanded.view.t >= 0 && expanded.view.b <= height, tag + ' 오른쪽 단추가 하나 늘어도 보기가 화면 안에 있다');
           assert.ok(expanded.others.some(o => o.name === 'header extra-header-button' && o.r - o.l >= 44), tag + ' 늘어난 단추의 누름 폭 44px');
           for (const o of [...expanded.others, ...expanded.strip]) assert.equal(overlap(o, expanded.view), 0, tag + ' 오른쪽 단추가 하나 늘어도 보기가 겹치지 않는다: ' + (o.name || '사진 띠') + ' ' + JSON.stringify({ view: expanded.view, other: o }));
+        }
+        if (member && width === 390 && height === 844) {
+          await h.page.evaluate(() => { document.getElementById('updates-card').hidden = false; });
+          const notice = h.page.locator('#updates-view');
+          await notice.waitFor();
+          await h.page.locator('#assist-toggle').click();
+          await h.page.locator('#assist-panel:not([hidden])').waitFor();
+          assert.equal(await notice.isVisible(), false, tag + " 도우미 판이 열리면 새 소식이 판의 단추를 덮지 않는다");
+          await h.page.locator('.lt-assist-close').click();
+          await notice.waitFor();
         }
       } finally { await close1951(h); }
     }
