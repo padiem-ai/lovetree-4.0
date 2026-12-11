@@ -306,9 +306,10 @@ function flowNavigation(){
    const visitAddress=isPublicSelectionRoute(hash)||isPersonVisitHash(hash);
    const visitHead=publicReading||visitAddress;
    // 첫 그림의 방문 표시를 실제 화면과 맞춘다. 같은 문서에서 홈으로 돌아올 때는 지운다.
-   entryRoot?.toggleAttribute('data-lt-visit-head',visitHead);
-   const on=ownRecords&&!visitHead;
-   assistToggle.hidden=visitHead;
+    entryRoot?.toggleAttribute('data-lt-visit-head',visitHead);
+    const on=ownRecords&&!visitHead;
+    assistToggle.disabled=getSource()==='file';
+    assistToggle.hidden=visitHead;
    assistToggle.toggleAttribute('data-lt-shown',on);
   }
   $('write-menu').hidden=!parts.write||publicReading||(home&&!ownRecords);$('share-menu').hidden=!parts.share||getSource()!=='server'||!window.LT41;
