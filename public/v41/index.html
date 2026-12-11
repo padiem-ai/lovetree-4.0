@@ -10,7 +10,7 @@
 /* #2078 6번: 첫 그림부터 넓은 화면의 접기 단추 자리를 비운다. */
 #mobile-more{display:none;min-width:44px;min-height:44px}
 @media(max-width:780px){.header-actions>#write-menu{display:none}#mobile-more{display:flex}}
-@media(max-width:1000px) and (max-height:520px) and (orientation:landscape){.header-actions>.account-slot,.header-actions>#write-menu{display:none}#mobile-more{display:flex}}
+@media(max-width:1000px) and (max-height:520px) and (orientation:landscape){.header-actions>#write-menu{display:none}#mobile-more{display:flex}.header-actions>.account-slot{flex:0 0 76px;width:76px}html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .header-actions>.account-slot,body[data-member="in"] .header-actions>.account-slot{flex-basis:44px;width:44px}}
 html[data-lt-auth-phase=pending] .app-header #record-menu{visibility:hidden;pointer-events:none}
 html[data-lt-auth-phase=pending] .app-header #write-menu,html[data-lt-auth-phase=pending] .app-header #share-menu{display:none}
 html[data-lt-auth-phase=pending] .app-header #account-entry{visibility:hidden}

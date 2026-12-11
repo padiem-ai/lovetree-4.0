@@ -156,7 +156,8 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const activityLabels=member?['내 글 반응','내 의견']:[];
           const trialLabels=member&&theme==='garden'?['운영센터']:[];
           if(phone){
-            assert.deepEqual(geometry.header.map(({id})=>id),width!==844?(member?['theme-toggle','account-avatar','mobile-more']:['theme-toggle','account-entry','mobile-more']):['theme-toggle','mobile-more'],key);
+            // #1581 후속: 가로 짧은 화면(844)에서도 계정 단추가 보인다 — 옛 기준은 844에서 계정 단추 없음.
+            assert.deepEqual(geometry.header.map(({id})=>id),member?['theme-toggle','account-avatar','mobile-more']:['theme-toggle','account-entry','mobile-more'],key);
             assert.deepEqual(labels,['첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
               '러브트리 새 소식','공지','도움말','의견 보내기',...trialLabels,'개인정보 처리방침','이용약관'],key);
           } else {
@@ -1215,8 +1216,9 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
             assert.equal(result.gap, 8, label + ': 휴대폰 테마와 계정 칸 사이 8px');
             assert.equal(result.slotWidth, auth === '로그아웃' ? 56 : 44, label + ': 휴대폰 계정 칸 폭');
           } else {
-            assert.equal(result.slotWidth, 0, label + ': 가로 작은 화면 계정 칸 없음(기존 배치 유지)');
-            assert.equal(result.menuGap, 8, label + ': 가로 작은 화면 테마와 메뉴 사이 8px');
+            // #1581 후속: 가로 짧은 화면에서도 계정 칸은 보인다 — 테마와 칸 사이 8px, 칸 폭은 상태별 실제 단추 폭(로그아웃 76·로그인/확인 중 44).
+            assert.equal(result.gap, 8, label + ': 가로 작은 화면 테마와 계정 칸 사이 8px');
+            assert.equal(result.slotWidth, auth === '로그아웃' ? 76 : 44, label + ': 가로 작은 화면 계정 칸 폭');
           }
           assert.equal(result.overflow, 0, label + ': 가로 넘침 0');
           measurements.push({ width, theme, auth, ...result });
