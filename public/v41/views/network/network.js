@@ -561,6 +561,7 @@
     const legendTitle = document.querySelector('.legend h3');
     if (legendTitle) legendTitle.textContent = tx('map.legendTitle', null, '순간 묶음');
     paintLegend();
+    setupMobileRibbon();
     const progress = document.querySelector('.progress-label');
     if (progress) progress.textContent = tx('map.progressLabel', null, '위에서 아래로');
     const treeTitle = $('treeTitleText');

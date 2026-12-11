@@ -3,6 +3,10 @@
 // 저장은 기존 순간 수정 경로로 keywords만 바꾼다 — 여기서는 '어떤 순간의 keywords가 어떻게 바뀌는지'를
 // 순수 계산으로만 답하고, 실제 저장 호출은 셸(shell/tag-save.mjs)이 한다.
 import { parseTag, makeTag, normalizeTags, tagKey, suggestTagsFromTitle, TAG_MAX_LENGTH } from './tags.mjs';
+import { t } from './i18n/index.mjs';
+
+// 종류 이름은 표시할 때만 사전으로 옮긴다(저장 형식 '가수:' 등은 tags.mjs 그대로).
+const kindLabel = (kindId, fallback) => { const s = kindId ? t('tag.kind.' + kindId) : ''; return s && s !== 'tag.kind.' + kindId ? s : (fallback || ''); };
 
 // 카드에 보일 순서: 가수 → 노래 → 멤버 → 무대가 먼저(#627 2차 요구), 그 뒤는 활동기·감정·종류 없는
 // 옛 꼬리표가 저장된 순서대로 이어진다. 종류 없는 옛 keywords도 확정된 꼬리표다(데이터를 잃지 않는다).
@@ -13,7 +17,8 @@ const listOf = (keywords) => (Array.isArray(keywords) ? keywords : []).map(parse
 
 // 칩 글자: 종류가 있으면 '노래 · 값', 없으면(옛 꼬리표) '#값' — 카드·상세·정리 화면이 같은 모양을 쓴다.
 export function chipText(tag) {
-  return tag.label ? `${tag.label} · ${tag.value}` : `#${tag.value}`;
+  const label = tag.kindId ? kindLabel(tag.kindId, tag.label) : tag.label;
+  return label ? `${label} · ${tag.value}` : `#${tag.value}`;
 }
 
 // 카드(보드·책)에 보일 확정 꼬리표 — 최대 max개(기본 3개), 노래 → 멤버 → 무대 순서.
@@ -25,7 +30,7 @@ export function cardTags(keywords, max = 3) {
     .filter(({ t }) => !!tagKey(t.value))
     .sort((a, b) => (kindRank(a.t) - kindRank(b.t)) || (a.i - b.i))
     .slice(0, Math.max(0, max) || 3)
-    .map(({ t }) => ({ kindId: t.kindId, label: t.label, value: t.value, raw: t.raw }));
+    .map(({ t }) => ({ kindId: t.kindId, label: kindLabel(t.kindId, t.label), value: t.value, raw: t.raw }));
 }
 
 // 상세의 꼬리표 줄 한 벌: 확정(진한 칩)·제안(흐린 칩)을 한 번에 정한다.
