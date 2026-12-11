@@ -890,7 +890,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    await ctx.close();
   }
   // #2530 넓은 화면: 목록 언어 이름의 글자 크기가 모두 같고, 칩 화살표가 글자에서 8px 이내에 붙는다.
-  for(const vp of [{width:1440,height:900},{width:390,height:844}]){
+  for(const vp of [{width:1440,height:900},{width:390,height:844},{width:844,height:390},{width:740,height:360}]){
    const ctx=await browser.newContext({viewport:vp});
    const page=await ctx.newPage();
    await page.route('**/api/**',route=>{
@@ -923,7 +923,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
     const custom=menu.querySelector('.lt-translate-custom-trigger');
     return {
      gap:glyph.left-tr.right,
-     menu:{left:menuRect.left,right:menuRect.right,width:menuRect.width,boxWidth:b.getBoundingClientRect().width,customBorder:getComputedStyle(custom).borderTopStyle},
+     menu:{left:menuRect.left,right:menuRect.right,bottom:menuRect.bottom,width:menuRect.width,boxWidth:b.getBoundingClientRect().width,customBorder:getComputedStyle(custom).borderTopStyle},
      items:[...menu.querySelectorAll(':scope > .lt-translate-menu-item')].map(i=>{
       const r=i.getBoundingClientRect(),s=getComputedStyle(i),textRange=document.createRange();textRange.selectNodeContents(i);const textRect=textRange.getBoundingClientRect();
       return {lang:i.getAttribute('lang'),size:s.fontSize,lineHeight:s.lineHeight,family:s.fontFamily,left:r.left,top:r.top,width:r.width,height:r.height,textCenter:textRect.top+textRect.height/2,checked:i.getAttribute('aria-checked'),check:getComputedStyle(i,'::before').content,decoration:s.textDecorationLine};
@@ -943,6 +943,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
     if(index)assert.ok(item.top>=info.items[index-1].top+info.items[index-1].height,`넓이 ${vp.width}: ${index+1}번째 줄이 앞 줄 아래에 온다(세로 목록)`);
    }
    assert.ok(info.menu.left>=0&&info.menu.right<=vp.width&&info.menu.width<=info.menu.boxWidth,`넓이 ${vp.width}: 목록 테두리가 번역 줄 안과 화면 안에 있다 ${JSON.stringify(info.menu)}`);
+    if(vp.height<=560)assert.ok(info.menu.bottom<=vp.height,`${vp.width}×${vp.height}: 목록 테두리가 짧은 화면 아래로 잘리지 않는다`);
    assert.equal(info.menu.customBorder,'solid','다른 언어 직접 쓰기 앞에 구분선이 있다');
    const selected=info.items.find(i=>i.checked==='true');
    assert.ok(selected&&selected.check.includes('✓'),'고른 언어를 밑줄 대신 ✓로 표시한다');
