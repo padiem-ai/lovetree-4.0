@@ -318,10 +318,10 @@ test('#1941 휴대폰 누름 영역 44×44px: 태그 정리·감상 정보 판·
     session = await bootMember(browser, base, { width: 390 });
     try {
       await session.page.waitForTimeout(1500);
-      await session.page.locator('#mobile-more').click();
-      await session.page.locator('#header-overflow.is-open').waitFor();
-      await session.page.waitForTimeout(300);
-      await session.page.locator('#header-overflow .lt-fold-account').first().click();
+      // #2542: 휴대폰 설정 입구는 이동판 계정 줄이 아니라 동그라미(C) 메뉴의 설정이다.
+      await session.page.locator('#account-avatar').click();
+      await session.page.locator('#account-popover').waitFor({ state: 'visible' });
+      await session.page.locator('#account-open-settings').click();
       await session.page.locator('#settings-tab-profile').click();
       await session.page.waitForTimeout(400);
       const rows = await scanHits(session.page);

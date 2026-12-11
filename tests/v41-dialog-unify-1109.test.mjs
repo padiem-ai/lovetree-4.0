@@ -427,7 +427,7 @@ test('#1109 회원 기록 확인 중과 읽기 실패에도 빈 화면 탐색을
      await check('응답 전');
      assert.equal(await page.locator('#write-menu').isHidden(),true,'확인 전 쓰기 권한 없음');
      assert.equal(await page.locator('#account-avatar').isHidden(),true,'확인 전 계정 표시 없음');
-     if(width===390)await page.locator('#header-overflow button').filter({hasText:/^서재$/}).click();
+     if(width===390)await page.locator('#header-overflow button').filter({hasText:/^서재/}).click();
      else await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
      // #1487 결정(2026-11-27): 확인 중에 탭으로 연 안쪽 화면도 주소로 들어올 때처럼 '불러오는 중'을 보이고,
      // 로그인 안내는 확인이 끝난 뒤에만 그린다(응답 뒤 단정은 아래 그대로).
@@ -490,7 +490,8 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
     for(const [name,file,key] of cases){
      if(width===390){
       await page.locator('#mobile-more').click();
-      await page.locator('#header-overflow [role=menuitem]').filter({hasText:new RegExp(`^${name}$`)}).click();
+      // #2542: 휴대폰 이동판의 로그인 필요 화면에는 자물쇠가 붙는다 — 이름으로만 찾는다.
+      await page.locator('#header-overflow [role=menuitem]').filter({hasText:new RegExp(`^${name}`)}).click();
      }else await page.locator(`#tree-views [data-view="${file}"]`).click();
      const expected=`로그인하면 내 ${name}${name==='책'?'이':'가'} 보여요`;
      await page.waitForFunction(title=>document.querySelector('#empty h1')?.textContent===title,expected).catch(async error=>{
@@ -515,7 +516,7 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
     }
     if(width===390){
      await page.locator('#mobile-more').click();
-     await page.locator('#header-overflow [role=menuitem]').filter({hasText:/^서재$/}).click();
+     await page.locator('#header-overflow [role=menuitem]').filter({hasText:/^서재/}).click();
     }else await page.locator('#tree-views [data-view="track32-bookshelf.html"]').click();
     await page.locator('#empty-records').click();
     await page.waitForURL('**/auth/login?*');

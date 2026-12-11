@@ -170,7 +170,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
           const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
           const minTarget=width===390||!member?44:24;
           check(g.rows.every(row=>row.targetHeight>=minTarget&&row.targetWidth>=minTarget),key+' 숫자 누름 영역 '+minTarget+'px 이상');
-          if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440&&member)check(b.labelTop-a.labelBottom>=4&&b.labelTop-a.labelBottom<=6,key+' 숫자 글자 사이 4~6px');}
+          if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440&&member)check(b.labelTop-a.labelBottom>=8&&b.labelTop-a.labelBottom<=12,key+' 숫자 글자 사이 8~12px(#2542 대표 결정)');}
           check(countGap&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
           for(const row of g.rows){
             check(Math.abs(row.left)<=1&&Math.abs(row.right)<=1&&row.gap>=3&&row.dy<=1&&row.nowrap==='nowrap',key+' 이름 왼쪽·숫자 오른쪽·한 줄 '+JSON.stringify(row));
@@ -267,10 +267,11 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices 자리는 공지 링크가 더해져 바뀐 기준이다.
   // #2174: 좁은 화면(☰ 있는 폭)의 아래 줄 의견 보내기는 메뉴로 옮겼다 — feedback 자리는 없다. 넓은 화면(1440)은 아래 줄에 다시 보인다(#2176 b).
   const expected = {
-    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
+    // #2542: 휴대폰 머리줄 [☰] LoveTree … [☀][로그인] — 옛 값 toggle [278,6,44,44]·more [330,6,44,44]·login null.
+    '390x844': { toggle: [266,6,44,44], more: [16,6,44,44], login: [318,6,56,44], noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,337.4,240,44], hero2: [75,399.4,240,44], hero3: [75,557.4,240,44] },
     '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
     // #2078 6번: 넓은 화면 ☰ 숨김으로 자리 이동
-    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,413.9,132,44], hero2: [654,413.9,132,44], hero3: [804,413.9,132,44] }
   };
   try {
     browser = await chromium.launch({ headless: true });

@@ -122,9 +122,11 @@ function head() {
   // #655: '한눈에'가 맨 앞 탭이다(운영센터를 열면 기본). 기존 탭·주소는 그대로 둔다.
   // 오른쪽 끝은 셸과 같은 .header-actions 자리 — 테마 단추 + ≤780의 ☰ 더보기. 좁은 화면에서는 알약 탭 대신 이 판으로 고른다.
   const tabs = MENU_TABS.map(tab => tabBtn(tab)).join('');
-  headerHost.innerHTML = `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
+  // #2542 후속: 휴대폰 머리줄은 셸과 같은 순서 — ☰가 맨 왼쪽, 그 옆에 로고, 오른쪽 끝에 테마 단추.
+  const moreBtn = `<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button>`;
+  headerHost.innerHTML = moreBtn + `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
     + `<nav aria-label="관리자 메뉴">${tabs}</nav>`
-    + `<div class="header-actions">${themeBtn}<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button></div>`
+    + `<div class="header-actions">${themeBtn}</div>`
     + `<div id="admin-overflow" class="lt-overflow${moreOpen ? ' is-open' : ''}" role="menu" aria-label="관리자 메뉴"${moreOpen ? '' : ' hidden'}>${tabs}</div>`;
   return '';
 }

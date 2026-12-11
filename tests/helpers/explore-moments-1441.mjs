@@ -238,12 +238,12 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
      await page.waitForFunction(()=>document.getElementById('header-overflow')?.hidden!==false,null,{timeout:5000});
      assert.equal(await page.locator('.moments-stage').getAttribute('hidden'),null,key+' #1802 메뉴 닫으면 재생 그대로');
      assert.equal(await page.locator('.moments-title').textContent(),titleBefore,key+' #1802 재생 위치 그대로');
-     // ☰ 메뉴에서 서재로 이동한다.
+     // ☰ 메뉴에서 서재를 누른다 — 손님은 자물쇠 줄이라 로그인으로 보낸다(#2542 보충).
      await page.locator('.moments-menu-button').click();
      await page.locator('#header-overflow.is-open').waitFor({state:'visible',timeout:10000});
-     await page.locator('#header-overflow [role="menuitem"]').filter({hasText:/^서재$/}).click();
-     await page.waitForFunction(()=>location.hash.startsWith('#shelf'),null,{timeout:20000});
-     assert.match(page.url(),/\#shelf/,key+' #1802 ☰ 서재로 이동');
+     await page.locator('#header-overflow [role="menuitem"]').filter({hasText:/^서재/}).click();
+     await page.waitForURL(u=>!u.toString().includes('#explore'),{timeout:10000}).catch(()=>{});
+     assert.ok(!page.url().includes('#explore'),key+' #1802 ☰ 서재 줄은 로그인으로 보낸다(손님)');
     }
     console.log('#1441',key,'PASSED',JSON.stringify({tabs:treeRect,rail:names}));
    }finally{await context.close();}

@@ -287,7 +287,8 @@ async function openSettingsTab(page, tab) {
   const desktop = await avatar.isVisible();
   await (desktop ? avatar : page.locator('#mobile-more')).click();
   await page.locator(desktop ? '#account-popover' : '#header-overflow').waitFor({ state: 'visible', timeout: 5000 });
-  await page.locator(desktop ? '#account-open-settings' : '#header-overflow .lt-fold-account').click();
+  // #2542: 휴대폰도 동그라미(C) 메뉴의 설정으로 간다(이동판 계정 줄은 없어졌다).
+  await page.locator('#account-open-settings').click();
   await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 8000 });
   if (tab !== 'screen') await page.locator('#settings-tab-' + tab).click();
   // 접힌 묶음 안의 설정도 읽을 수 있게 모두 펼친다.

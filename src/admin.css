@@ -204,11 +204,12 @@ body {
 }
 /* 셸(shell.css 780)과 같은 한 줄 머리줄 — 높이 56px·여백 6px 10px, 알약 탭 대신 ☰ 판으로 고른다. */
 @media (max-width: 780px) {
-  .app-header { display: flex; min-height: 56px; padding: 6px 8px; gap: 6px; flex-wrap: nowrap; }
+  .app-header { display: flex; min-height: 56px; padding: 6px 8px; gap: 8px; flex-wrap: nowrap; }
   .app-header nav { display: none; }
-  .app-header .header-actions { gap: 6px; margin-left: auto; }
+  .app-header .brand { min-height: 44px; }
+  .app-header .header-actions { gap: 8px; margin-left: auto; }
   .lt-more { display: flex; }
-  .lt-theme-toggle { font-size: 13px; padding: 0 10px; letter-spacing: .02em; min-height: 40px; }
+  .lt-theme-toggle { font-size: 13px; padding: 0 10px; letter-spacing: .02em; min-height: 44px; }
   .admin-shell { width: calc(100% - 20px); margin: 18px auto 48px; }
   .lt-post-row { grid-template-columns: 1fr; }
 }
