@@ -29,18 +29,22 @@ test('#2520 전체 201개를 100개씩 나눠 보내고 보정·태그를 원래
   const { sortBookmarks } = await import('../public/v41/bookmark-sort.mjs');
   const videos = Array.from({ length: 201 }, (_, i) => ({ id: `b${i}`, url: 'https://example.org', date: '2024-03-01', folderPath: ['pop'], folder: 'pop' }));
   const sizes = [];
+  const payloads = [];
   const plan = await sortBookmarks(videos, {
     titleOf: v => `song ${v.url} ${v.date}`, channelOf: () => 'band',
     fetchImpl: async (_, options) => {
       const { items } = JSON.parse(options.body);
       sizes.push(items.length);
-      assert.deepEqual(items[0], { key: 'v0', title: 'song', channel: 'band', folder: 'pop' });
-      assert.doesNotMatch(options.body, /example|2024|url|date/);
+      payloads.push(options.body);
       return Response.json({ status: 'partial', repaired: { moved_to_other: 1, deduplicated: 2 }, tag_suggestions: { v0: ['pop'] },
         trees: [{ name: 'band', branches: [{ name: 'song', keys: items.map(item => item.key) }] }] });
     }
   });
   assert.deepEqual(sizes, [100, 100, 1]);
+  for (const body of payloads) {
+    assert.deepEqual(JSON.parse(body).items[0], { key: 'v0', title: 'song', channel: 'band', folder: 'pop' });
+    assert.doesNotMatch(body, /example|2024|url|date/);
+  }
   assert.equal(plan.repaired, 9);
   assert.deepEqual(plan.tags.get('b200'), ['pop']);
   assert.deepEqual(plan.trees[0].branches[0].keys, videos.map(v => v.id));
@@ -89,6 +93,22 @@ test('#2520 도우미에서 한도 뒤 규칙 묶음, 분류·고치기·확인 
       assert.equal(seen.puts.at(-1).state.trees.find(tree => tree.title === '라이브 모음').moments.length, 2);
       await shot('5-done');
       assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    if (SHOT && process.env.LT_BOOKMARK_PUBLIC_THUMB) {
+      const { ctx, page } = await openContext(browser, { width: 1440, height: 900, theme: 'night', trees: fixtureTrees() });
+      await ctx.route('**://i.ytimg.com/vi/9bZkp7q19f0/**', route =>
+        route.fulfill({ path: process.env.LT_BOOKMARK_PUBLIC_THUMB, contentType: 'image/jpeg' }));
+      await ctx.route('**/api/youtube/oembed?v=9bZkp7q19f0', route =>
+        route.fulfill({ json: { videoId: '9bZkp7q19f0', title: 'PSY - GANGNAM STYLE', authorName: 'officialpsy' } }));
+      await page.goto(`http://127.0.0.1:${server.address().port}/v41/?account=1#shelf`);
+      await page.waitForFunction(() => !!window.LT41?.trees?.length);
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.fill('.bmi-paste', 'https://www.youtube.com/watch?v=9bZkp7q19f0');
+      await page.click('.bmi-paste-read');
+      await page.waitForFunction(() => document.querySelector('.bmi-thumb-img')?.naturalWidth > 0 && document.querySelector('.bmi-title')?.textContent.includes('GANGNAM'));
+      await page.screenshot({ path: path.join(SHOT, '6-public-thumbnail.png') });
       await ctx.close();
     }
   } finally { await browser.close(); server.close(); }

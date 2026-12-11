@@ -899,7 +899,33 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
 });
 
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
-import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, TIDY_PATH, INTRO_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+
+test('import_sort는 로그인 회원 한도와 등급을 쓰고 파일·주소·날짜를 전달하지 않는다', async () => {
+  const requests = [], rates = [];
+  const handler = createAssistJsonHandler({
+    authenticate: async () => ({ productId: PRODUCT, subjectId: J_SUBJECT }), productId: PRODUCT,
+    enabled: true, assistUrl: JSON_URL, assistKey: 'test',
+    unlimited: { userTier: async subject => { assert.equal(subject, J_SUBJECT); return 'plus'; } },
+    rateLimiter: { rate: async (...args) => rates.push(args) },
+    fetchImpl: async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      if (requests.length === 1) return Response.json({ error: { details: [{ field: 'user_tier', reason: 'unknown_field' }] } }, { status: 400 });
+      return Response.json({ status: 'partial', repaired: { moved_to_other: 1 }, trees: [{ name: '기타', branches: [{ name: '기타', keys: ['v0'] }] }] });
+    }
+  });
+  const body = { items: [{ key: 'v0', title: 'Song', channel: 'Singer', folder: 'Pop', url: 'https://example.org', date: '2024-01-01' }], file: 'NETSCAPE', user_tier: 'admin' };
+  const result = await handler({ path: IMPORT_PATH, method: 'POST', body: JSON.stringify(body) });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, 'partial');
+  assert.deepEqual(result.body.repaired, { moved_to_other: 1 });
+  assert.equal(rates.length, 1);
+  assert.equal(requests[0].user_tier, 'plus');
+  assert.equal(requests[1].user_tier, undefined);
+  assert.equal(requests[1].mode, 'import_sort');
+  assert.deepEqual(requests[1].import.items, [{ key: 'v0', title: 'Song', channel: 'Singer', folder: 'Pop' }]);
+  assert.doesNotMatch(JSON.stringify(requests), /NETSCAPE|example\.org|2024-01-01/);
+});
 import { createUsageCounter, USAGE_METRICS } from '../server/usage-daily.js';
 
 const J_SUBJECT = 'sub_assistjson01';

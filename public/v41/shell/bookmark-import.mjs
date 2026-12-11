@@ -392,7 +392,7 @@ export function createBookmarkImport(deps = {}) {
     if (plan) state.perTree = plan.perTree;
     state.groupEdits = { renames: {}, merges: [] };
     refs.sortStatus.textContent = !plan ? t('bookmark.fallback') : [t('bookmark.suggest', { count: plan.perTree }),
-      plan.repaired !== null ? t('bookmark.repaired', { count: plan.repaired }) : ''].join(' ');
+      plan.repaired !== null ? t('bookmark.repaired', { count: plan.repaired }) : ''].filter(Boolean).join('\n');
     renderModeSection();
     syncPicks();
     refs.sortStatus.scrollIntoView?.({ block: 'start' });
@@ -597,7 +597,10 @@ export function createBookmarkImport(deps = {}) {
     const outcome = await saveBookmarkVideos({
       videos,
       target,
-      apply: (...args) => member.apply(...args),
+      apply: (...args) => {
+        if (embedded && member.snapshot().subject !== owner) throw new Error(DROP_READONLY_NOTICE);
+        return member.apply(...args);
+      },
       titleFor: titleSource(),
       onProgress: paintProgress,
       pause,
