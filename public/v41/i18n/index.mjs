@@ -41,6 +41,7 @@ function applyStaticLang() {
     put('[data-i18n]', 'data-i18n', (el, text) => { el.textContent = text; });
     put('[data-i18n-aria]', 'data-i18n-aria', (el, text) => { el.setAttribute('aria-label', text); });
     put('[data-i18n-description]', 'data-i18n-description', (el, text) => { el.setAttribute('aria-description', text); });
+    put('[data-i18n-placeholder]', 'data-i18n-placeholder', (el, text) => { el.setAttribute('placeholder', text); });
   } catch {}
 }
 applyStaticLang();

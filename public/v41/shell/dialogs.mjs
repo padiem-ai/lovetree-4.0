@@ -3,6 +3,7 @@
 // Tab 순환·Esc 복귀·포커스 되돌리기만 맡는다. 대화상자를 여닫는 일은 셸과 각 패널 모듈이 한다.
 import {focusReturnTarget} from '../view-a11y.mjs';
 import {setDialogHost,isDialogBackdrop} from '../dialog-host.mjs';
+import {t} from '../i18n/index.mjs';
 
 // #978: 뒤로가기 한 번의 '맨 위 창'은 주소 처리가 창을 닫으려다 확인 물음을 띄우기 전 값이다.
 // 모듈을 읽는 순간(다른 popstate 리스너보다 먼저) 캡처 리스너를 걸어 그 값을 적어 둔다.
@@ -170,6 +171,12 @@ export function createDialogs(deps) {
   }
   function askCloseConfirm(d, preserve = false, afterClose) {
     const el = ensureCloseConfirm();
+    const closeTitle = el.querySelector('#lt-close-confirm-title');
+    if (closeTitle) closeTitle.textContent = t('settings.dirtyCloseTitle');
+    const closeYes = el.querySelector('#lt-close-confirm-yes');
+    if (closeYes) closeYes.textContent = t('settings.dirtyCloseYes');
+    const closeNo = el.querySelector('#lt-close-confirm-no');
+    if (closeNo) closeNo.textContent = t('settings.dirtyCloseNo');
     if (!el.open) {
       closeConfirmRequest = { panel: d, preserve, afterClose };
       closeConfirmOpenedAt = Date.now();

@@ -1084,4 +1084,5 @@ export default {
   'feedback.journalScoreLabel': 'Your rating',
   'feedback.journalScoreNone': 'Not set',
   'feedback.myPostsNote': 'Feedback you sent and replies from the ops center.',
+  'feedback.journalDesignNote': '(Optional) Add a line on how the design felt — compared with ○○ you often use: what felt familiar / what felt awkward',
 };

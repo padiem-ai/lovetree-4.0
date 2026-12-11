@@ -1,11 +1,12 @@
 // 안내 줄의 자리와 순서, 읽기 오류 안내.
 import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {createNoticeQueue} from "./notice-queue.mjs";
+import {t} from "../i18n/index.mjs";
 
 // #1879: 읽기 응답의 보관 개수만 고객 안내에 쓰며 원본 트리는 화면으로 전달하지 않는다.
 export function unreadableTreeBackupNotice(count){
   return Number.isSafeInteger(count)&&count>0
-    ? `열 수 없는 트리 ${count}개 보관 중 · 백업 파일에는 들어 있지 않아요` : '';
+    ? t('settings.unreadableTrees',{count}) : '';
 }
 
 export function createNoticeRuntime(ctx){

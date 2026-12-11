@@ -1088,4 +1088,5 @@ export default {
   'feedback.journalScoreLabel': '다시 올 점수',
   'feedback.journalScoreNone': '안 정함',
   'feedback.myPostsNote': '보낸 의견과 운영센터 답변을 봅니다.',
+  'feedback.journalDesignNote': '(선택) 디자인 느낌도 한 줄 남겨 주세요 — 내가 자주 쓰는 ○○와 비교해서: 익숙했던 점 / 어색했던 점',
 };
