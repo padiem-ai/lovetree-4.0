@@ -80,7 +80,7 @@ html[data-v41-screen=book] .clipping{margin:6px 6px 0;padding:18px 20px 20px}
 html[data-v41-screen=book] .letter{min-height:0;margin:4px 8px 0;padding:22px 24px 20px}
 html[data-v41-screen=book] .archive-piece{margin:10px 10px 0;padding:20px}
 html[data-v41-screen=book] .moment-title{margin:10px 8px 0}
-html[data-v41-screen=book] .moment-title h3{font-size:20px;line-height:1.32;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html[data-v41-screen=book] .moment-title h3{flex-shrink:0;font-size:20px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 html[data-v41-screen=book] .moment-title .moment-note{font-family:var(--lt-ui);font-size:17px;line-height:1.5;color:var(--lt-ink);margin:0 0 4px;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 html[data-v41-screen=book] .moment-title .moment-video{font-size:12px;line-height:1.45;color:var(--lt-muted);margin:0 0 4px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 html[data-v41-screen=book] .moment-title p,.mobile-content .moment-title p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -201,7 +201,7 @@ html[data-book-shape=phone][data-v41-screen=book] .detail-panel{left:8px;right:8
 /* 책 글자 다듬기(261116) ②: 날짜도 본문 글자와 같은 크기로 — 넓은 화면 17px(좁은 폭 15px는 reader-layout.css가 덮는다). */
 html[data-v41-screen=book] .moment-heading{pointer-events:auto;display:flex;align-items:baseline;gap:8px;min-width:0}
 /* #1942(#1943 33번·#1939): 띄어쓰기 없는 긴 낱말도 칸 안에서 줄을 바꿔 두 줄 말줄임에 들어간다(오른쪽 끝에서 잘렸다). 한글 낱말은 그대로 낱말 단위다. */
-html[data-v41-screen=book] .moment-title-button{pointer-events:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;padding:0;border:0;background:none;color:var(--lt-ink);font:500 20px/1.32 var(--lt-reading);text-align:left;word-break:keep-all;overflow-wrap:anywhere;cursor:text}
+html[data-v41-screen=book] .moment-title-button{flex-shrink:0;pointer-events:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;padding:0;border:0;background:none;color:var(--lt-ink);font:500 20px/1.45 var(--lt-reading);text-align:left;word-break:keep-all;overflow-wrap:anywhere;cursor:text}
 html[data-v41-screen=book] .moment-title-button:hover{text-decoration:underline;text-decoration-color:var(--lt-gold-line);text-underline-offset:4px}
 /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힘 — 고치기는 ✎ 단추로 그대로다. */
 html[data-v41-screen=book] .moment-title-button.title-open{-webkit-line-clamp:unset;overflow:visible}
@@ -331,7 +331,7 @@ html[data-v41-screen=book] .moment-meta{pointer-events:auto;display:flex;align-i
 html[data-v41-screen=book] .moment-meta-copy{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 12px/1.3 var(--lt-ui);color:var(--lt-ink);opacity:.78;white-space:nowrap}
 html[data-v41-screen=book] .moment-edit{pointer-events:auto;position:relative;flex:0 0 auto;min-width:44px;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--lt-ink);font:600 12px/1.2 var(--lt-ui);white-space:nowrap;cursor:pointer}
 html[data-v41-screen=book] .moment-edit:hover{text-decoration:underline;text-underline-offset:3px}
-html[data-v41-screen=book] .moment-title .moment-heading{display:block;margin:0;min-width:0}
+html[data-v41-screen=book] .moment-title .moment-heading{display:block;flex-shrink:0;margin:0;min-width:0}
 html[data-v41-screen=book] .moment-title .moment-title-button{max-width:100%}
 html[data-v41-screen=book] .moment-title .moment-note-wrap{margin:4px 0 0;min-width:0}
 html[data-v41-screen=book] .moment-title .moment-note{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:0;color:var(--lt-ink);font:400 15px/1.5 var(--lt-ui);white-space:normal;overflow-wrap:anywhere}
@@ -423,8 +423,10 @@ html[data-v41-screen=book] .detail-stage-note[hidden]{display:none}
 /* #1287: leave mobile toolbar room for controls and move editing to the card corner. */
 @media(max-width:600px){
  html[data-v41-screen=book] .topbar .book-title{display:none}
- html[data-v41-screen=book] .book-card-moment{position:relative;padding-top:46px}
+ html[data-v41-screen=book] .book-card-moment{position:relative}
  html[data-v41-screen=book] .book-card-moment .moment-edit{position:absolute;right:12px;top:4px;z-index:2}
+ html[data-v41-screen=book] .book-card-moment .moment-meta{min-height:0}
+ html[data-v41-screen=book] .book-card-moment:has(.moment-edit) :is(.moment-meta,.moment-heading){padding-inline-end:60px}
  html[data-v41-screen=book] #book-display-inline{overflow:visible}
  html[data-v41-screen=book] .lt-toolbar-tools{overflow:visible}
  html[data-v41-screen=book] #book-display-inline button{position:relative;height:36px;min-height:36px;min-width:44px}
@@ -471,7 +473,9 @@ html[data-v41-screen=book] .moment-more-menu button:is(:hover,:focus-visible){ba
    설명 마지막 줄을 가렸다(#910의 아래 여백 116px는 스크롤 안에 있어 맨 위에서는 소용없다). 넘치는 오른쪽 쪽은 스크롤 영역 자체를
    단추 위에서 끝낸다(단추는 bottom 24px + 최대 83px = 107px). 넘치지 않는 쪽의 자리·여백은 그대로이고, 넘침 판정은 같은 값으로 남는다
    (스크롤 영역 -108px, 아래 여백 -104px). */
-html[data-v41-screen=book][data-book-shape=wide] #rightPage.lt-overflow{bottom:108px;padding-bottom:12px}
+html[data-v41-screen=book][data-book-shape=wide]:is(:not([data-book-public]),.book-mobile-spread) #rightPage.lt-overflow{bottom:108px;padding-bottom:12px}
+/* 공개 영상 쪽은 '이어 보기'가 책 밖에 있으므로 제목을 위한 쪽 높이를 남긴다. */
+html[data-v41-screen=book][data-book-shape=wide][data-book-public]:not(.book-mobile-spread) .page-content:has(>.clipping){padding-bottom:58px}
 
 /* #2129: 내 책 머리줄의 공유 단추. 두 테마에서 선명한 글자와 44px 누름 높이. */
 html[data-v41-screen=book] #book-share-direct{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:52px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.3 var(--lt-ui);white-space:nowrap;text-decoration:none}

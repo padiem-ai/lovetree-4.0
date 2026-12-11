@@ -58,6 +58,23 @@ test('#2271 방문 머리줄 순간으로 보기 입구를 누르면 그 트리 
         assert.ok(box.right <= width + 0.5, width + 'px: 입구 오른쪽 끝 ' + box.right + '이 화면 폭을 넘는다');
         assert.ok(box.fontSize !== '0px' && box.opacity === '1' && box.visibility === 'visible', width + 'px: 입구가 보여야 한다 ' + JSON.stringify(box));
         assert.equal(box.href, '#explore/moments?scope=tree&share=' + encodeURIComponent(world.shareId));
+        if (width === 390) {
+          assert.equal(await entry.innerText(), '순간');
+          assert.ok(box.w >= 44, '입구 너비도 44px 이상');
+          const layout = await entry.evaluate(el => {
+            const comments = document.querySelector('.lt-visitor-social');
+            const exit = document.querySelector('.lt-visit-exit');
+            const r = el.getBoundingClientRect();
+            return {
+              scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, textOverflow: getComputedStyle(el).textOverflow,
+              adjacentFonts: [comments, exit].map(button => getComputedStyle(button).fontSize),
+              gaps: [r.left - comments.getBoundingClientRect().right, exit.getBoundingClientRect().left - r.right]
+            };
+          });
+          assert.ok(layout.scrollWidth <= layout.clientWidth && layout.textOverflow !== 'ellipsis', JSON.stringify(layout));
+          assert.deepEqual(layout.adjacentFonts, [box.fontSize, box.fontSize]);
+          assert.ok(layout.gaps[0] > 0 && Math.abs(layout.gaps[0] - layout.gaps[1]) <= 1, JSON.stringify(layout.gaps));
+        }
         // 누르면 그 트리 범위로 순간 보기가 열린다.
         await entry.click();
         await page.waitForURL(url => url.hash === '#explore/moments?scope=tree&share=' + encodeURIComponent(world.shareId), {timeout: 10000});
