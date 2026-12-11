@@ -1,4 +1,5 @@
 import { mountStageInsets } from './stage-insets.mjs';
+import { t, onLangChange } from '../i18n/index.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
@@ -14,7 +15,6 @@ import {isVisitMode} from '../visit-mode.mjs';
 import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 import {readTry} from '../try-flags.mjs';
 import {lazyPanelStyle} from './lazy-panel.mjs';
-import {t,onLangChange} from '../i18n/index.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -303,10 +303,10 @@ function flowNavigation(){
   // 이름은 aria-label이 지킨다. 저장 안 됨('저장 안 됨')은 짧아 그대로다.
   const narrowHeader=window.innerWidth<=650;
   if(!getMember()?.snapshot().dirty){
-   $('write-menu').textContent=narrowHeader?'+':'＋ 순간 추가';
-   if(narrowHeader)$('write-menu').setAttribute('aria-label','순간 추가');else $('write-menu').removeAttribute('aria-label');
+   $('write-menu').textContent=narrowHeader?'+':t('shell.writeAdd');
+   if(narrowHeader)$('write-menu').setAttribute('aria-label',t('header.writeAddMoment'));else $('write-menu').removeAttribute('aria-label');
   }
-  $('write-menu').title=getSource()==='server'?(reading?'선택한 순간에서 이어지는 새 순간을 기록합니다.':'새 트리의 첫 순간을 기록합니다.'):'로그인한 계정에 내 트리를 만듭니다. 예시에는 저장하지 않아요.';
+  $('write-menu').title=getSource()==='server'?(reading?t('header.writeTitleReading'):t('header.writeTitleNew')):t('header.writeTitleGuest');
   // #458: 모바일 떠 있는 ＋ 단추는 로그인한 내 기록(서버·쓰기 가능)에서만 뜬다. 공유·예시 화면·로그아웃·읽기 전용에서는 숨긴다.
   document.body.classList.toggle('lt-fab-ok',!$('write-menu').hidden&&getSource()==='server'&&owned);
   // #1871: ＋ 단추의 자리(--lt-fab-end-space)는 단추와 따로 정한다. 첫 열기 미리보기(서버가 주인을 확인하고 내준 기록, 쓰기는 잠김)
@@ -366,9 +366,9 @@ function renderAccount(){
  const view=accountPresentation({owned,email:accountEmail,name:prefs.displayName||deps.getCachedName?.()||''});
  const accent=owned?normalizeAccentColor(prefs.accentColor):'';
  const login=$('account-entry'),avatar=$('account-avatar');
- if(view.mode==='login'){login.hidden=false;login.textContent='로그인';login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();rememberLetter('');}
+ if(view.mode==='login'){login.hidden=false;login.textContent=t('common.login');login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();rememberLetter('');}
  else{const letterOf=(()=>{try{return getMember()?.snapshot()?.subject||null}catch{return null}})();const shown=view.initial==='나'?(lastLetter(letterOf)||view.initial):view.initial;
- login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||'내 계정';avatar.dataset.accent=accent;
+ login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||t('common.myAccount');avatar.dataset.accent=accent;
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}
  const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown,letterOf);}
   // #368: 설정 "프로필" 묶음도 같은 이메일 값을 쓴다(셸이 넘긴 콜백).
@@ -475,7 +475,7 @@ function paintAuthExpired(){
   const menuOpsItems=$('account-group-ops-items');if(menuOpsItems)menuOpsItems.hidden=true;
   const journalChunk=$('account-group-journal');if(journalChunk)journalChunk.hidden=true;
   const journal=$('account-journal');if(journal)journal.hidden=true;
-  const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent='로그인';}
+  const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent=t('common.login');}
 }
 
 

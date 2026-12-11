@@ -5,8 +5,9 @@ import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
-import {HOME_CARD_MODES,normalizeCountry} from '../domain.mjs';
-import {t} from '../i18n/index.mjs';
+import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
+import {TRANSLATION_LANG_PRESETS,translationLangLabel} from '../text-translation.mjs';
+import {t,getLang} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -47,7 +48,7 @@ async function openAccountSettings({section=''}={}){
  if(!withdrawalOnly){
  paintSettingsProfile();
  fillProfileForm();
- paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();
+ paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();paintTranslationLang();
  void mountLists().then(refresh=>{
   if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
  }).catch(()=>{
@@ -570,6 +571,54 @@ function accountConfirmMatches(){
    notify(answer.receiveAi===false?'AI 회원의 반응을 받지 않기로 했어요.':'AI 회원의 반응을 받기로 했어요.');
   }catch{if(err)err.textContent='바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';}
  });
- void loadAiReactions();
+ // #2530/#2532: 번역 언어는 드롭메뉴 하나로 고른다 — 자주 쓰는 언어 + '다른 언어 직접 쓰기…'(저장 자리는 그대로).
+function paintTranslationLang(){
+ const select=$('settings-translation-lang-select');if(!select)return;
+ const CUSTOM='__custom__';
+ const isPreset=(v)=>TRANSLATION_LANG_PRESETS.some(p=>p.code===v);
+ const current=readViewPreference(deps.member,localStorage,'translationLang');
+ if(!select.dataset.ready){
+  select.dataset.ready='1';
+  for(const preset of TRANSLATION_LANG_PRESETS){
+   const o=document.createElement('option');o.value=preset.code;o.setAttribute('lang',preset.code);select.append(o);
+  }
+  const custom=document.createElement('option');custom.value=CUSTOM;select.append(custom);
+  select.onchange=()=>{
+   if(select.value===CUSTOM){
+    const row=$('settings-translation-lang-custom-row');if(row)row.hidden=false;
+    const input=$('settings-translation-lang-custom');try{input?.focus();}catch{}
+    return;
+   }
+   chooseTranslationLang(select.value);
+  };
+  const input=$('settings-translation-lang-custom'),apply=$('settings-translation-lang-apply');
+  if(apply)apply.onclick=()=>chooseTranslationLang(input?.value||'');
+  if(input)input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();chooseTranslationLang(input.value);}};
+ }
+ for(const o of select.options)o.textContent=o.value===CUSTOM?t('translation.customOther'):translationLangLabel(o.value);
+ const customNow=Boolean(current)&&!isPreset(current);
+ const screen=getLang();
+ select.value=customNow?CUSTOM:(isPreset(current)?current:(isPreset(screen)?screen:TRANSLATION_LANG_PRESETS[0].code));
+ if(/^[a-z]{2,3}$/.test(select.value))select.setAttribute('lang',select.value);else select.removeAttribute('lang');
+ const row=$('settings-translation-lang-custom-row');if(row)row.hidden=!customNow;
+ const input=$('settings-translation-lang-custom');
+ if(input&&document.activeElement!==input)input.value=customNow?current:'';
+ const title=$('settings-translation-lang-title');if(title)title.textContent=t('translation.settingsTitle');
+ const desc=$('settings-translation-lang-desc');if(desc)desc.textContent=t('translation.settingsDesc');
+ if(input)input.setAttribute('aria-label',t('translation.customLanguage'));
+ if(input)input.placeholder=t('translation.customPlaceholder');
+ const apply=$('settings-translation-lang-apply');if(apply)apply.textContent=t('translation.apply');
+}
+function chooseTranslationLang(value){
+ const err=$('settings-translation-lang-error');
+ const next=normalizeTranslationLang(value);
+ if(!next){if(err)err.textContent=t('translation.unknownLanguage');return;}
+ try{writeViewPreference(deps.member,localStorage,'translationLang',next);}catch{if(err)err.textContent=t('translation.unknownLanguage');return;}
+ if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member);
+ if(err)err.textContent='';
+ paintTranslationLang();
+ notify(`${t('translation.settingsTitle')}: ${translationLangLabel(next)}`);
+}
+void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }

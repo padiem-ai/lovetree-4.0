@@ -178,7 +178,10 @@ export const MAX_MOMENTS = DEFAULT_TREE_MOMENT_LIMIT;
 export const MOMENT_LIMIT_MESSAGE = momentLimitMessage(MAX_MOMENTS);
 export const MAX_TREES = 10_000;
 export const MAX_LINKS = 1_000;
-export const MAX_PATHS = 10_000;
+// #2237 단계 3(대표 결정 12-10): 사용자가 한 트리에 만들 수 있는 길은 20개까지. createPath와 화면이 막고 안내한다.
+export const MAX_PATHS = 20;
+// 저장 검증 상한: 만들기 한도(20)보다 넉넉한 100(CTO 추천값 12-11, 대표 확인 전 — 이 상수 하나만 고치면 된다). 날짜순 담기가 길을 자동으로 만들어 20개를 넘는 옛 문서가 격리되지 않게 한다.
+export const MAX_PATHS_STORED = 100;
 export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
@@ -225,6 +228,13 @@ export function normalizeStartPlace(value) {
 // #2440: 회원 나라(ISO 3166-1 alpha-2 소문자 두 자리). 미설정은 빈 값으로 둔다(기본값 만들지 않음).
 export function normalizeCountry(value) {
   return typeof value === 'string' && /^[a-z]{2}$/.test(value) ? value : '';
+}
+// #2530: 번역 언어 고름 — 코드(두세 글자)는 소문자로, 아니면 사용자가 쓴 이름 그대로(공백 접고 60자까지). 미설정은 null(기본값 만들지 않음).
+export function normalizeTranslationLang(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/\s+/g, ' ');
+  if (!text || text.length > 60) return null;
+  return /^[a-z]{2,3}$/i.test(text) ? text.toLowerCase() : text;
 }
 export function normalizeShareView(value) {
   return SHARE_VIEWS.includes(value) ? value : DEFAULT_SHARE_VIEW;
@@ -319,6 +329,11 @@ export function normalizePrefs(value) {
   if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
   // #2440: 나라는 설정에서 고르기 전까지 기본값을 만들지 않는다(미설정 = 없음).
   if (Object.hasOwn(raw, 'country')) known.country = normalizeCountry(raw.country);
+  // #2530: 번역 언어는 고르기 전까지 기본값을 만들지 않는다(미설정 = 화면 언어).
+  if (Object.hasOwn(raw, 'translationLang')) {
+    const translationLang = normalizeTranslationLang(raw.translationLang);
+    if (translationLang) known.translationLang = translationLang;
+  }
   return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {
@@ -365,15 +380,25 @@ export function normalizePath(value, momentIds) {
     id: value.id,
     title: optionalText(value.title, '길 제목', 100),
     reflection: optionalText(value.reflection, '길 감상', 500),
+    // #2237 단계 3: 길을 고정할 때 고르는 감정(선택). 비어 있으면 키 자체를 두지 않는다(옛 문서와 같은 모양).
+    ...pathEmotion(value.emotion),
     momentIds: [...value.momentIds],
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     public: published
   };
 }
+function pathEmotion(value) {
+  if (value === undefined || value === null || value === '') return {};
+  if (typeof value !== 'string') throw new Error('길 감정을 확인해 주세요.');
+  const emotion = value.trim();
+  if (!emotion) return {};
+  if (!EMOTIONS.includes(emotion) && (emotion.length > 12 || /[\u0000-\u001f]/.test(emotion))) throw new Error('길 감정을 확인해 주세요.');
+  return { emotion };
+}
 export function normalizePaths(value, moments) {
   if (value === undefined) return undefined; // 이전 문서에는 새 필드를 심지 않는다.
-  if (!Array.isArray(value) || value.length > MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
+  if (!Array.isArray(value) || value.length > MAX_PATHS_STORED) throw new Error(`한 트리에 길은 ${MAX_PATHS_STORED}개까지 담을 수 있어요.`);
   const ids = moments instanceof Set ? moments : new Set(moments.map(moment => moment.id));
   const seen = new Set();
   return value.map(path => {
@@ -387,11 +412,16 @@ export function createPath(tree, input = {}, clock = new Date().toISOString(), m
   const current = tree.paths || [];
   if (current.length >= MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
   const path = normalizePath({
-    id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '',
+    id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '', emotion: input.emotion,
     momentIds: input.momentIds ?? [], createdAt: clock, updatedAt: clock, public: input.public ?? false
   }, new Set(tree.moments.map(moment => moment.id)));
   if (current.some(item => item.id === path.id)) throw new Error('길 식별자가 중복돼요.');
   return { ...tree, paths: [...current, path], updatedAt: clock };
+}
+// #2237 단계 3: 길을 지운다. 순간·연결은 건드리지 않는다.
+export function removePath(tree, pathId, clock = new Date().toISOString()) {
+  if (!tree.paths?.some(item => item.id === pathId)) throw new Error('길을 찾을 수 없어요.');
+  return { ...tree, paths: tree.paths.filter(item => item.id !== pathId), updatedAt: clock };
 }
 export function reorderPath(tree, pathId, momentIds, clock = new Date().toISOString()) {
   const path = tree.paths?.find(item => item.id === pathId);

@@ -97,6 +97,10 @@ jobs:
           LT_BUILD_ENTRY_REQUIRE: '1'
         if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
         run: node --test tests/v41-home-entry.test.mjs
+      # #2532: tests/v41-community.test.mjs는 화면 잡이 아닌 서버 시험으로 분류되지만(#2025) 안에 Playwright 화면 시험(#2530)이 있어 워크플로 참조가 필요하다(#415).
+      - name: 커뮤니티 시험 명시 실행(화면 시험 참조 — #415·#2530)
+        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
+        run: node --test tests/v41-community.test.mjs
   server-changes:
     name: 서버 바뀜 검사
     runs-on: ubuntu-latest

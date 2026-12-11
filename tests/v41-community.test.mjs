@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {createCommunityApi} from '../public/v41/community-api.mjs';
 import {createProxy} from '../functions/_lib/proxy.js';
-import {detectScriptLanguage,offersTranslation,createTranslationController,attachTextTranslation,failureReason} from '../public/v41/text-translation.mjs';
+import {detectScriptLanguage,offersTranslation,offersTranslationForTarget,hangulShare,TRANSLATION_KO_HANGUL_HIDE_SHARE,TRANSLATION_SAME_NOTE_MS,createTranslationController,attachTextTranslation,failureReason} from '../public/v41/text-translation.mjs';
 import {guardVisitWrite} from '../public/v41/api.mjs';
 import {setVisitMode} from '../public/v41/visit-mode.mjs';
 import {setLang} from '../public/v41/i18n/index.mjs';
@@ -552,13 +552,13 @@ function fakeDom(){
  return doc;
 }
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
-function mounted(api,text='Hello there my friend'){
+function mounted(api,text='Hello there my friend',extra={}){
  const doc=fakeDom(),row=doc.createElement('article'),body=doc.createElement('p');
  body.textContent=text;row.append(body);doc.root.append(row);
- const control=attachTextTranslation({api,textNode:body,source:{...source,text}});
+ const control=attachTextTranslation({api,textNode:body,source:{...source,text},...extra});
  return {doc,row,body,control};
 }
-const parts=control=>{const [toggle,note]=control.element.children;return {toggle,note,badge:control.element.parent.children.find(n=>n.className==='lt-translate-badge')};};
+const parts=control=>{const kids=control.element.children;const find=c=>kids.find(n=>n.className===c);return {toggle:find('lt-translate-toggle'),picker:find('lt-translate-picker'),note:find('lt-translate-note'),menu:find('lt-translate-menu'),badge:control.element.parent.children.find(n=>n.className==='lt-translate-badge')};};
 
 test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 보기 토글, 원문은 그대로 복원된다',async()=>{
  setLang('ko');
@@ -567,7 +567,7 @@ test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 �
  await tick();
  const {toggle,badge}=parts(control);
  assert.equal(control.element.hidden,false,'영어 글은 한국어 화면에서 단추가 보인다');
- assert.equal(toggle.textContent,'번역 보기');
+ assert.equal(toggle.textContent,'번역 보기 · 한국어');
  assert.equal(badge.hidden,true);
  await toggle.click();
  assert.equal(body.textContent,'[번역] cmt1');
@@ -576,7 +576,7 @@ test('#2441 단추 줄: 보이기 → 번역문 + AI 번역 표시 → 원문 �
  assert.equal(toggle.textContent,'원문 보기');
  await toggle.click();
  assert.equal(body.textContent,'Hello there my friend','원문 복원');
- assert.equal(body.lang,'');assert.equal(badge.hidden,true);assert.equal(toggle.textContent,'번역 보기');
+ assert.equal(body.lang,'');assert.equal(badge.hidden,true);assert.equal(toggle.textContent,'번역 보기 · 한국어');
  await toggle.click();
  assert.equal(body.textContent,'[번역] cmt1');
  assert.equal(api.calls.translate.length,1,'토글을 반복해도 다시 요청하지 않는다');
@@ -591,15 +591,15 @@ test('#2441 단추 줄: 같은 언어 글·꺼짐·공유 없는 글에는 단�
  assert.equal(mounted(fakeTranslateApi(),'Hello there my friend').control.element.hidden,true,'영어 화면에서 라틴 글은 숨긴다');
  const korean=mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루');await tick();
  assert.equal(korean.control.element.hidden,false,'영어 화면에서 한국어 글은 보인다');
- assert.equal(parts(korean.control).toggle.textContent,'Translate');
+ assert.equal(parts(korean.control).toggle.textContent,'Translate · English');
  setLang('ko');
  const noShare=mounted(fakeTranslateApi());noShare.control.bind({...source,shareId:''});await tick();
  assert.equal(noShare.control.element.hidden,true);
 });
 
-test('#2441 단추 줄: 실패하면 원문이 그대로 남고 안내 줄만 바뀐다 — 한도·꺼짐·같은 언어',async()=>{
+test('#2441 단추 줄: 실패하면 원문이 그대로 남고 안내 줄만 바뀐다 — 한도·꺼짐',async()=>{
  setLang('ko');
- for(const [answer,noteText,hidden,label] of [[{ok:false,status:502,code:'translate_unavailable'},'지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',false,'다시 번역'],[{ok:false,status:429,code:'translation_limit'},'오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',false,'번역 보기'],[{ok:false,status:422,code:'translation_same_language'},'이미 내 화면 언어로 쓴 글이에요.',true,'번역 보기']]){
+ for(const [answer,noteText,hidden,label] of [[{ok:false,status:502,code:'translate_unavailable'},'지금은 번역할 수 없어요. 원문은 그대로 볼 수 있어요.',false,'다시 번역'],[{ok:false,status:429,code:'translation_limit'},'오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',false,'번역 보기 · 한국어']]){
   const {body,control}=mounted(fakeTranslateApi({answers:[answer]}));
   await tick();
   const {toggle,note}=parts(control);
@@ -610,6 +610,35 @@ test('#2441 단추 줄: 실패하면 원문이 그대로 남고 안내 줄만 �
   assert.equal(toggle.textContent,label,answer.code);
   assert.equal(toggle.disabled,false);
  }
+});
+
+test('#2532 작은 고침: 한글이 일정 비율 섞인 글은 한국어 화면에서 단추를 숨기고 다른 대상에서는 보인다',()=>{
+ const mixed='Midnight stage concert encore live fancam moments 오늘 밤 무대 전체 직캠 하이라이트 모음';
+ assert.equal(detectScriptLanguage(mixed),'latin','영어 우세 글');
+ assert.ok(hangulShare(mixed)>=TRANSLATION_KO_HANGUL_HIDE_SHARE,'한글 비율이 기준 이상 '+hangulShare(mixed).toFixed(3));
+ assert.equal(offersTranslation(mixed,'ko'),false,'한국어 화면에서는 숨긴다');
+ assert.equal(offersTranslationForTarget(mixed,'ko'),false,'한국어 대상에서는 숨긴다');
+ assert.equal(offersTranslationForTarget(mixed,'ja'),true,'일본어 대상에서는 보인다');
+ const pure='Midnight stage concert encore live fancam moments';
+ assert.ok(hangulShare(pure)<TRANSLATION_KO_HANGUL_HIDE_SHARE);
+ assert.equal(offersTranslation(pure,'ko'),true,'한글이 없는 영어 글은 한국어 화면에서 보인다');
+});
+
+test('#2532 작은 고침: 같은 언어 답이면 이미 내 언어예요를 잠깐 보인 뒤 접는다',async()=>{
+ setLang('ko');
+ const delays=[];let releaseDelay;
+ const delay=(ms)=>{delays.push(ms);return new Promise(resolve=>{releaseDelay=resolve;});};
+ const {control}=mounted(fakeTranslateApi({answers:[{ok:false,status:422,code:'translation_same_language'}]}),'Hello there my friend',{delay});
+ await tick();
+ const {toggle,picker,note}=parts(control);
+ await toggle.click();
+ assert.equal(note.textContent,'이미 내 언어예요.');assert.equal(note.hidden,false);
+ assert.equal(control.element.hidden,false,'잠깐은 보인다');
+ assert.equal(toggle.hidden,true,'단추는 접고 안내만 남긴다');assert.equal(picker.hidden,true);
+ assert.deepEqual(delays,[TRANSLATION_SAME_NOTE_MS]);
+ releaseDelay();await tick();await tick();
+ assert.equal(control.element.hidden,true,'시간이 지나면 접힌다');
+ assert.equal(note.hidden,true);
 });
 
 test('#2441 단추 줄: 글이 바뀌거나 화면 언어가 바뀌면 옛 응답·옛 번역을 그리지 않는다',async()=>{
@@ -681,6 +710,275 @@ test('#2441 트리 제목도 같은 부품으로 붙는다 — 공유 번호로 
  await echoParts.toggle.click();
  assert.equal(echoed.body.textContent,'Midnight stage notes','원문 그대로');
  assert.equal(echoParts.badge.hidden,true,'AI 번역 표시 없음');
- assert.equal(echoParts.note.textContent,'이미 내 화면 언어로 쓴 글이에요.');
- assert.equal(echoed.control.element.hidden,true,'할 일이 없으니 단추 줄을 접는다');
+ assert.equal(echoParts.note.textContent,'이미 내 언어예요.');
+ assert.equal(echoed.control.element.hidden,false,'같은 언어 안내는 잠깐 보인다(#2532 작은 고침)');
+ assert.equal(echoParts.toggle.hidden,true,'단추는 접고 안내만 남긴다');
+});
+
+function fakeStorage(){
+ const map=new Map();
+ return {getItem:k=>map.get(k)??null,setItem:(k,v)=>{map.set(k,String(v));},removeItem:k=>{map.delete(k);}};
+}
+
+test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언어로 번역한다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi();
+  const {control}=mounted(api);
+  await tick();
+  const {toggle,picker,menu}=parts(control);
+  assert.equal(toggle.textContent,'번역 보기 · 한국어');
+  assert.equal(menu.hidden,true);
+  await picker.click();
+  assert.equal(menu.hidden,false,'▾를 누르면 목록이 열린다');
+  const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
+  assert.ok(ja,'자주 쓰는 언어에 일본어가 있다');
+  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,6);
+  await ja.click();
+  await tick();
+  assert.equal(storage.getItem('lt41.translationLang'),'ja','손님은 이 기기에 저장한다');
+  assert.equal(menu.hidden,true,'고르면 목록이 닫힌다');
+  assert.equal(toggle.textContent,'번역 보기 · 日本語');
+  await toggle.click();
+  assert.equal(api.calls.translate.at(-1).lang,'ja','고른 언어로 번역한다');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 이름이면 안내가 뜬다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi({answers:[{ok:false,status:400,code:'translation_unknown_language'}]});
+  const {control,body}=mounted(api);
+  await tick();
+  const {picker,menu,toggle,note}=parts(control);
+  await picker.click();
+  const row=menu.children.find(n=>n.className==='lt-translate-custom-row');
+  const input=row.children.find(n=>n.className==='lt-translate-custom');
+  const apply=row.children.find(n=>n.className==='lt-translate-custom-apply');
+  assert.equal(row.hidden,true,'직접 쓰기 칸은 처음에 접혀 있다');
+  const trigger=menu.children.find(n=>n.className.includes('lt-translate-custom-trigger'));
+  assert.equal(trigger.textContent,'다른 언어 직접 쓰기…','맨 아래에 직접 쓰기가 있다');
+  await trigger.click();
+  assert.equal(row.hidden,false,'직접 쓰기를 고르면 입력 칸이 나타난다');
+  input.value='해적 말투';
+  await apply.click();
+  await tick();
+  assert.equal(storage.getItem('lt41.translationLang'),'해적 말투','직접 쓴 이름도 저장한다');
+  assert.equal(toggle.textContent,'번역 보기 · 해적 말투');
+  await toggle.click();
+  assert.equal(api.calls.translate.at(-1).lang,'해적 말투','쓴 이름을 그대로 보낸다');
+  assert.equal(note.textContent,'언어 이름을 적어 주세요','400이면 이름을 적어 달라고 안내한다');
+  assert.equal(body.textContent,'Hello there my friend','원문은 그대로 남는다');
+  // #2532: 다시 열면 저장된 직접 쓴 이름이 입력 칸에 그대로 보인다.
+  await picker.click();await tick();
+  assert.equal(menu.hidden,false,'다시 열면 목록이 보인다');
+  assert.equal(row.hidden,false,'저장된 직접 쓴 이름이면 입력 칸이 열린다');
+  assert.equal(input.value,'해적 말투','저장된 이름이 입력 칸에 보인다');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2530 번역문 요소에 lang이 붙고 원문으로 돌아오면 지워진다 — 목록 이름에도 lang',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi({answers:[{ok:true,translated_text:'こんにちは、ありがとう。',source_language:'en',target_lang:'ja'}]});
+  const {control,body}=mounted(api);
+  await tick();
+  const {picker,menu,toggle}=parts(control);
+  await picker.click();
+  const langOf=code=>menu.children.find(n=>n.attrs?.get('data-translation-lang-code')===code)?.attrs?.get('lang');
+  assert.equal(langOf('ja'),'ja');
+  assert.equal(langOf('zh'),'zh');
+  assert.equal(langOf('th'),'th');
+  await menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja').click();
+  await tick();
+  assert.equal(toggle.attrs?.get('lang'),'ja','칩에도 대상 언어 lang이 붙는다');
+  await toggle.click();
+  assert.equal(body.textContent,'こんにちは、ありがとう。');
+  assert.equal(body.attrs?.get('lang'),'ja','번역문 요소에 lang이 붙는다');
+  await toggle.click();
+  assert.equal(body.textContent,'Hello there my friend');
+  assert.equal(body.attrs?.get('lang'),undefined,'원문으로 돌아오면 lang이 지워진다');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2530 고른 언어가 있으면 그 언어 기준으로 단추를 보인다 — 한국어 글도 영어로 고르면 보인다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ storage.setItem('lt41.translationLang','en');
+ globalThis.localStorage=storage;
+ try{
+  const {control}=mounted(fakeTranslateApi(),'안녕하세요 오늘도 좋은 하루');
+  await tick();
+  assert.equal(control.element.hidden,false,'한국어 글도 고른 영어로는 번역할 수 있다');
+  assert.equal(parts(control).toggle.textContent,'번역 보기 · English');
+ }finally{delete globalThis.localStorage;}
+});
+
+// #2530 화면: ja·zh·th 번역문 요소에 lang이 붙고 계산된 글꼴 크기가 번역 전 글과 같은지(12px 이상).
+test('#2530 화면: ja·zh·th 번역문 lang 속성과 글꼴 크기',async(t)=>{
+ let chromium=null;
+ try{({chromium}=await import('playwright'));}catch{return t.skip('playwright 없음');}
+ const {existsSync}=await import('node:fs');
+ if(!existsSync(chromium.executablePath()))return t.skip('Chromium 없음');
+ const {createServer}=await import('node:http');
+ const {createReadStream}=await import('node:fs');
+ const {stat}=await import('node:fs/promises');
+ const pathMod=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const {listenOnSafePort}=await import('./helpers/safe-port.mjs');
+ const ROOT=pathMod.resolve(fileURLToPath(new URL('..',import.meta.url)));
+ const PUB=pathMod.join(ROOT,'public');
+ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json'};
+ const PROBE=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head>
+<body><main id="stage"><button id="open-btn" type="button">둘러보기</button>
+<dialog id="community-panel"><header><button data-close="community-panel" type="button">×</button></header>
+<div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div>
+<form id="community-search-form"><label for="community-query">가수·노래·무대 찾기</label><input id="community-query" type="search" maxlength="80" placeholder="가수·노래·무대 찾기" autocomplete="off"><label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label><button type="submit">찾기</button></form>
+<p id="community-feedback" role="status"></p><section id="community-list" aria-live="polite"></section>
+<button id="community-more" type="button" hidden>다음 공개 트리 보기</button><dialog id="community-preview"></dialog></dialog></main>
+<script type="module">import {mountCommunity} from '/v41/community-panel.mjs';
+mountCommunity({button:document.getElementById('open-btn'),dialog:document.getElementById('community-panel'),onOpenShare:()=>{},onStartRecord:()=>{},onShareOwn:()=>{},hasOwnTree:()=>false});</script></body></html>`;
+ const server=createServer(async(req,res)=>{
+  const clean=decodeURIComponent((req.url||'/').split('?')[0]);
+  if(clean==='/probe'){res.writeHead(200,{'content-type':MIME['.html']});res.end(PROBE);return;}
+  const file=pathMod.join(PUB,clean);
+  try{const st=await stat(file);if(!st.isFile()){res.writeHead(404);res.end();return;}res.writeHead(200,{'content-type':MIME[pathMod.extname(file)]||'application/octet-stream'});createReadStream(file).pipe(res);}catch{res.writeHead(404);res.end();}
+ });
+ await listenOnSafePort(server);
+ const port=server.address().port;
+ const TEXTS={ja:'今日は本当に素敵な舞台でした。',zh:'今晚的舞台真的很美，谢谢分享。',th:'เวทีคืนนี้สวยมาก ขอบคุณที่แบ่งปัน'};
+ const browser=await chromium.launch();
+ try{
+  for(const code of ['ja','zh','th']){
+   const ctx=await browser.newContext({viewport:{width:390,height:844}});
+   const page=await ctx.newPage();
+   await page.route('**/api/**',route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+    if(p==='/api/text-translations/status')return json({ok:true,enabled:true});
+    if(p==='/api/text-translations'&&req.method()==='POST'){
+     const body=JSON.parse(req.postData()||'{}');
+     return json({status:'ok',translated_text:TEXTS[body.target_lang]||TEXTS.ja,source_language:'en',target_lang:body.target_lang,target_lang_name:body.target_lang,cached:false,label:'AI'});
+    }
+    if(p==='/api/community/shares'&&req.method()==='GET')return json({ok:true,totalVisible:1,groups:[],groupsAll:[],nextCursor:null,items:[{shareId:'capshare00000000000001',title:'Midnight stage',subject:'Moonlit garden',summary:'',emotions:[],momentCount:1,entryMomentId:'m0',view:'book',cover:null,createdAt:'2026-12-10T00:00:00.000Z',lastActivityAt:'2026-12-10T01:00:00.000Z',stats:{},saveCount:0,owner:{handle:'gardener-0001'}}]});
+    if(p.endsWith('/comments')&&req.method()==='GET')return json({ok:true,comments:[{id:'cmtcap0001',body:'This stage was really beautiful tonight, thank you.',subjectId:'other0001',authorLabel:'꽃님',owner:{handle:'gardener-0002'},createdAt:'2026-12-11T00:00:00.000Z',edited:false,canEdit:false,canDelete:false,status:'visible'}]});
+    if(p.endsWith('/moments'))return json({ok:true,moments:[]});
+    return json({ok:true,items:[],comments:[],moments:[],stats:{}});
+   });
+   await page.addInitScript(c=>{try{localStorage.setItem('lt41.translationLang',c);}catch{}},code);
+   await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
+   await page.locator('#open-btn').click();
+   await page.waitForSelector('#community-panel[open]',{timeout:15000});
+   await page.locator('.community-card').first().click();
+   const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
+   await commentP.waitFor({timeout:20000});
+   const before=await commentP.evaluate(el=>getComputedStyle(el).fontSize);
+   const box=page.locator('xpath=//p[contains(.,"beautiful tonight")]/following-sibling::*[contains(@class,"lt-translate")]').first();
+   await box.locator('.lt-translate-toggle').click();
+   const translatedP=page.locator('#community-preview p',{hasText:TEXTS[code]}).first();
+   await translatedP.waitFor({timeout:20000});
+   assert.equal(await translatedP.getAttribute('lang'),code,`${code} 번역문에 lang이 붙는다`);
+   const after=await translatedP.evaluate(el=>getComputedStyle(el).fontSize);
+   assert.equal(after,before,`${code} 번역문의 글꼴 크기가 번역 전 글과 같다`);
+   assert.ok(parseFloat(after)>=12,`${code} 글꼴 크기가 12px 이상이다`);
+   await ctx.close();
+  }
+  // #2530 넓은 화면: 목록 언어 이름의 글자 크기가 모두 같고, 칩 화살표가 글자에서 8px 이내에 붙는다.
+  for(const vp of [{width:1440,height:900},{width:390,height:844},{width:844,height:390},{width:740,height:360}]){
+   const ctx=await browser.newContext({viewport:vp});
+   const page=await ctx.newPage();
+   await page.route('**/api/**',route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+    if(p==='/api/text-translations/status')return json({ok:true,enabled:true});
+    if(p==='/api/community/shares'&&req.method()==='GET')return json({ok:true,totalVisible:1,groups:[],groupsAll:[],nextCursor:null,items:[{shareId:'capshare00000000000001',title:'Midnight stage',subject:'Moonlit garden',summary:'',emotions:[],momentCount:1,entryMomentId:'m0',view:'book',cover:null,createdAt:'2026-12-10T00:00:00.000Z',lastActivityAt:'2026-12-10T01:00:00.000Z',stats:{},saveCount:0,owner:{handle:'gardener-0001'}}]});
+    if(p.endsWith('/comments')&&req.method()==='GET')return json({ok:true,comments:[{id:'cmtcap0001',body:'This stage was really beautiful tonight, thank you.',subjectId:'other0001',authorLabel:'꽃님',owner:{handle:'gardener-0002'},createdAt:'2026-12-11T00:00:00.000Z',edited:false,canEdit:false,canDelete:false,status:'visible'}]});
+    if(p.endsWith('/moments'))return json({ok:true,moments:[]});
+    return json({ok:true,items:[],comments:[],moments:[],stats:{}});
+   });
+   await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
+   await page.locator('#open-btn').click();
+   await page.waitForSelector('#community-panel[open]',{timeout:15000});
+   await page.locator('.community-card').first().click();
+   const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
+   await commentP.waitFor({timeout:20000});
+   const box=page.locator('xpath=//p[contains(.,"beautiful tonight")]/following-sibling::*[contains(@class,"lt-translate")]').first();
+   await box.locator('.lt-translate-picker').first().click();
+   const info=await page.evaluate(()=>{
+    const p=[...document.querySelectorAll('#community-preview p')].find(n=>n.textContent.includes('beautiful tonight'));
+    const b=p.nextElementSibling;
+    const toggle=b.querySelector('.lt-translate-toggle');
+    const picker=b.querySelector('.lt-translate-picker');
+    const menu=b.querySelector('.lt-translate-menu');
+    const menuRect=menu.getBoundingClientRect();
+    const range=document.createRange();range.selectNodeContents(picker);
+    const glyph=range.getClientRects()[0];
+    const tr=toggle.getBoundingClientRect();
+    const custom=menu.querySelector('.lt-translate-custom-trigger');
+    return {
+     gap:glyph.left-tr.right,
+     menu:{left:menuRect.left,right:menuRect.right,bottom:menuRect.bottom,width:menuRect.width,boxWidth:b.getBoundingClientRect().width,customBorder:getComputedStyle(custom).borderTopStyle},
+     items:[...menu.querySelectorAll(':scope > .lt-translate-menu-item')].map(i=>{
+      const r=i.getBoundingClientRect(),s=getComputedStyle(i),textRange=document.createRange();textRange.selectNodeContents(i);const textRect=textRange.getBoundingClientRect();
+      return {lang:i.getAttribute('lang'),size:s.fontSize,lineHeight:s.lineHeight,family:s.fontFamily,left:r.left,top:r.top,width:r.width,height:r.height,textCenter:textRect.top+textRect.height/2,checked:i.getAttribute('aria-checked'),check:getComputedStyle(i,'::before').content,decoration:s.textDecorationLine};
+     })
+    };
+   });
+   assert.ok(info.gap<=8&&info.gap>=-2,`넓이 ${vp.width}: 화살표 간격 ${info.gap}px가 8px 이하이다`);
+   // #2532: 모든 언어의 크기·줄 높이·왼쪽 시작선이 같고, 한 줄에 하나씩 놓인다.
+   assert.equal(new Set(info.items.map(i=>i.size)).size,1,`넓이 ${vp.width}: 태국어를 포함한 목록 글자 크기가 모두 같다 ${JSON.stringify(info.items.map(i=>[i.lang,i.size]))}`);
+   assert.equal(new Set(info.items.map(i=>i.lineHeight)).size,1,`넓이 ${vp.width}: 태국어를 포함한 목록 줄 높이가 모두 같다`);
+   assert.equal(new Set(info.items.map(i=>i.left)).size,1,`넓이 ${vp.width}: 일곱 줄의 왼쪽 시작선이 같다`);
+   assert.equal(new Set(info.items.map(i=>i.width)).size,1,`넓이 ${vp.width}: 일곱 줄이 목록 폭을 같게 채운다`);
+   const textOffsets=info.items.filter(i=>i.lang).map(i=>i.textCenter-i.top-i.height/2);
+   assert.ok(Math.max(...textOffsets)-Math.min(...textOffsets)<=2,`넓이 ${vp.width}: 언어별 글리프의 중앙 기준선 차이가 2px 이내다 ${JSON.stringify(info.items.filter(i=>i.lang).map(i=>[i.lang,i.textCenter-i.top-i.height/2]))}`);
+   for(const [index,item] of info.items.entries()){
+    assert.ok(item.height>=44,`넓이 ${vp.width}: ${item.lang||'custom'} 줄 높이 44px 이상`);
+    if(index)assert.ok(item.top>=info.items[index-1].top+info.items[index-1].height,`넓이 ${vp.width}: ${index+1}번째 줄이 앞 줄 아래에 온다(세로 목록)`);
+   }
+   assert.ok(info.menu.left>=0&&info.menu.right<=vp.width&&info.menu.width<=info.menu.boxWidth,`넓이 ${vp.width}: 목록 테두리가 번역 줄 안과 화면 안에 있다 ${JSON.stringify(info.menu)}`);
+    if(vp.height<=560)assert.ok(info.menu.bottom<=vp.height,`${vp.width}×${vp.height}: 목록 테두리가 짧은 화면 아래로 잘리지 않는다 ${JSON.stringify(info.menu)}`);
+   assert.equal(info.menu.customBorder,'solid','다른 언어 직접 쓰기 앞에 구분선이 있다');
+   const selected=info.items.find(i=>i.checked==='true');
+   assert.ok(selected&&selected.check.includes('✓'),'고른 언어를 밑줄 대신 ✓로 표시한다');
+   assert.equal(selected.decoration,'none','고른 언어에 밑줄을 긋지 않는다');
+   const jaItem=info.items.find(i=>i.lang==='ja');
+   assert.ok(/Hiragino|Yu Gothic|Noto Sans JP/.test(jaItem.family),`넓이 ${vp.width}: 일본어 이름이 언어별 글꼴을 쓴다 (${jaItem.family})`);
+   const thItem=info.items.find(i=>i.lang==='th');
+   assert.ok(/Noto Sans Thai|Leelawadee/.test(thItem.family),`넓이 ${vp.width}: 태국어 이름이 태국어 글꼴 순서를 쓴다 (${thItem.family})`);
+   const picker=box.locator('.lt-translate-picker');
+   const menu=box.locator('.lt-translate-menu');
+   await page.keyboard.press('ArrowDown');
+   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-translation-lang-code')),'en','아래 키가 다음 언어로 초점을 옮긴다');
+   await page.keyboard.press('ArrowUp');
+   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-translation-lang-code')),'ko','위 키가 앞 언어로 초점을 옮긴다');
+   await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+   await menu.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.translationLang')),'ja','Enter로 고른 언어가 저장된다');
+   assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'고른 뒤 초점이 목록 단추로 돌아온다');
+   await picker.click();await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+   assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'Esc가 목록을 닫고 초점을 돌려준다');
+   await picker.click();await box.locator('.lt-translate-custom-trigger').click();
+   const customRow=box.locator('.lt-translate-custom-row');
+   assert.equal(await customRow.isVisible(),true,'직접 쓰기를 고르기 전에는 숨겨 둔 입력 줄이 나타난다');
+   assert.ok(await box.locator('.lt-translate-custom').evaluate(el=>el.getBoundingClientRect().height>=44),'직접 쓰기 입력 높이 44px 이상');
+   assert.ok(await box.locator('.lt-translate-custom-apply').evaluate(el=>el.getBoundingClientRect().height>=44),'확인 단추 높이 44px 이상');
+   await box.locator('.lt-translate-custom').fill('Tagalog');await box.locator('.lt-translate-custom-apply').click();
+   await menu.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.translationLang')),'Tagalog','직접 쓴 언어가 저장된다');
+   await picker.click();await customRow.waitFor({state:'visible'});
+   assert.equal(await box.locator('.lt-translate-custom').inputValue(),'Tagalog','다시 열었을 때 저장한 직접 쓴 이름이 보인다');
+   await commentP.click();await menu.waitFor({state:'hidden'});
+   await ctx.close();
+  }
+ }finally{
+  await browser.close().catch(()=>{});
+  server.close();
+ }
 });

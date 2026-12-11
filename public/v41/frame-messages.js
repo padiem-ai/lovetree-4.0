@@ -88,6 +88,11 @@
     shelfTree: fromView('lt41-shelf-tree', 'treeId'),
     shelfView: fromShell('lt41-shelf-view', 'value'),
     start: fromView('lt41-start', '없음'),
+    // #2237 단계 3: 길 저장·삭제. 트리 화면은 셸에 부탁만 하고, 저장은 기존 작업 공간 길(member.apply)로 한다.
+    pathSave: fromView('lt41-path-save', 'treeId, momentIds, title, reflection, emotion'),
+    pathSaved: fromShell('lt41-path-saved', 'ok, treeId, path?, error'),
+    pathDelete: fromView('lt41-path-delete', 'treeId, pathId'),
+    pathDeleted: fromShell('lt41-path-deleted', 'ok, treeId, pathId, error'),
     storySave: fromView('lt41-story-save', 'treeId, fromMomentId, momentId, relation'),
     // 성공일 때도 error를 빈 문자열로 함께 보낸다.
     storySaved: fromShell('lt41-story-saved', 'ok, treeId, fromMomentId, momentId, relation, error'),
