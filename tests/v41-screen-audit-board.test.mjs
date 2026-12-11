@@ -72,11 +72,12 @@ test('#987 보드 첫 줄과 모바일 셸 겹침·현재 표시', { skip: REQUI
         await page.locator('#mobile-more').click();
         const menu = await page.locator('#header-overflow [aria-current=true]').evaluate(el => {
           const cs = getComputedStyle(el);
-          return { underline: cs.textDecorationLine, shadow: cs.boxShadow, border: cs.borderTopWidth, ink:cs.color, borderColor:cs.borderTopColor, others: [...el.parentElement.querySelectorAll('button:not([aria-current=true])')].map(b => getComputedStyle(b).textDecorationLine) };
+          return { underline: cs.textDecorationLine, shadow: cs.boxShadow, border: cs.borderTopWidth, ink:cs.color, borderColor:cs.borderTopColor, others: [...el.parentElement.querySelectorAll('button:not([aria-current=true])')].map(b => getComputedStyle(b).textDecorationLine), othersBorder: [...el.parentElement.querySelectorAll('button:not([aria-current=true])')].map(b => getComputedStyle(b).borderTopWidth), othersColor: [...el.parentElement.querySelectorAll('button:not([aria-current=true])')].map(b => getComputedStyle(b).borderTopColor) };
         });
         console.log('#987 menu', width, theme, JSON.stringify(menu));
         await snap('nav-menu');
-        check(menu.underline === 'none' && menu.shadow === 'none' && menu.border === '1px' && menu.ink === menu.borderColor && menu.others.every(x => !x.includes('underline')), '접힌 메뉴 ' + theme + ' ' + JSON.stringify(menu));
+        // #2542: 이동판 항목은 모두 같은 진하기이고, 지금 화면에만 테두리가 있다(글자색은 모두 같다).
+        check(menu.underline === 'none' && menu.shadow === 'none' && menu.border === '1px' && menu.borderColor !== menu.ink && menu.others.every(x => !x.includes('underline')) && menu.othersColor.slice(1).every(x => x.startsWith('rgba(0, 0, 0, 0)')), '접힌 메뉴 ' + theme + ' ' + JSON.stringify(menu));
         await page.locator('#header-overflow').getByRole('menuitem', { name: '책', exact: true }).click();
         await page.frameLocator('#view').locator('.moment[data-moment]').first().waitFor();
         // #1078: 한마디 줄 오른쪽 끝이 ＋ 단추에 덮이지 않는다(상세 창을 열기 전, 단추가 보이는 자리에서 잰다).

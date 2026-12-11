@@ -2416,7 +2416,11 @@ test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도�
             await clickCommunityTab(page,'trees');
             await page.locator('#mobile-more').waitFor({ state: 'visible', timeout: 10000 });
             await page.locator('#mobile-more').click();
-            await page.locator('#header-overflow button', { hasText: new RegExp('^' + label + '$') }).first().click();
+            // #2542: 휴대폰 이동판의 로그인 필요 화면에는 자물쇠가 붙고, 누르면 로그인으로 보낸다.
+            await page.locator('#header-overflow button', { hasText: new RegExp('^' + label) }).first().click();
+            await page.waitForURL(u => !u.toString().includes('#explore'), { timeout: 8000 }).catch(() => {});
+            assert.ok(!page.url().includes('#explore'), `${key} 둘러보기 → ${label}: 로그인으로 이동한다(멈추지 않는다)`);
+            continue;
           } else {
             await page.locator(`#tree-views button[data-view="${file}"]`).first().click();
           }

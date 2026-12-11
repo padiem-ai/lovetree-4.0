@@ -743,7 +743,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 /* #1446: 두 줄이 붙어 보이지 않게 2px 띄운다. */
 .home-count-line + .home-count-line{margin-top:var(--lt-home-count-row-gap,2px)}
 .home-count[hidden]{display:none}
-.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
+.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,96px)}
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
 .home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
@@ -771,7 +771,11 @@ homeDesign1571.textContent=`
 .home-count-line{display:flex;align-items:center;min-height:var(--lt-home-count-target,44px);line-height:1.25}
 .home-count-line:empty{display:none}
 .home-count-item{min-height:var(--lt-home-count-target,44px);align-items:center}
-.home-count button{box-sizing:border-box;min-height:var(--lt-home-count-target,44px);font-size:13px}
+.home-count button{box-sizing:border-box;min-height:var(--lt-home-count-target,44px);font-size:13px;display:flex;width:100%}
+/* #2542 보충: 두 줄 글자는 가운데에서 붙이고 줄 사이 여백은 8px로 줄인다. 누름 영역(44px)은 그대로 두고 서로 겹치지 않는다. */
+.home-count-line:first-of-type .home-count-item,.home-count-line:first-of-type .home-count-item>button{align-items:flex-end}
+.home-count-line+.home-count-line .home-count-item,.home-count-line+.home-count-line .home-count-item>button{align-items:flex-start}
+.home-count-line+.home-count-line{margin-top:8px}
 /* #2136: 숫자 줄의 글자만 넓은 화면에서 읽기 쉽게 한다. 이름과 줄 자리는 그대로 둔다. */
 @media(min-width:1440px){
  .home-count,.home-count button{font-size:14px}
@@ -784,7 +788,7 @@ homeDesign1571.textContent=`
 }
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .center .actions .home-action-group,.center .actions[data-inline] .home-action-group{gap:0}
- .home-count-line + .home-count-line{margin-top:0}
+ .home-count-line + .home-count-line{margin-top:8px}
 }
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}

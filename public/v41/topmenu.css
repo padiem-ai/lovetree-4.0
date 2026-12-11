@@ -47,3 +47,6 @@
 #header-overflow button.lt-menu-tab .header-compass{width:16px;height:16px;flex:none;color:currentColor}
 #header-overflow button.lt-menu-tab:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #header-overflow button.lt-menu-tab[aria-current="true"]{border-color:var(--lt-gold);color:var(--lt-gold);background:none;font-weight:500;text-decoration:none;box-shadow:none}
+/* #2542 보충: 휴대폰 이동판에서는 모든 화면 항목을 같은 진하기로 두고 지금 보는 화면만 테두리로 표시한다(넓은 화면 ☰는 그대로). */
+#header-overflow:not(.lt-fold-compact) button.lt-menu-tab{color:var(--lt-pearl)}
+#header-overflow:not(.lt-fold-compact) button.lt-menu-tab[aria-current="true"]{color:var(--lt-pearl)}

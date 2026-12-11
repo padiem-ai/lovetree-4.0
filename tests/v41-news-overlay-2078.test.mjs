@@ -30,7 +30,7 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
   await d.waitFor({state:'visible'});
   return d;
  };
- for(const [id,label] of [['updates-panel','새 소식'],['my-news-panel','내 소식']]){
+ for(const [id,label] of [['updates-panel','러브트리 새 소식'],['my-news-panel','내 글 반응']]){
   let d=await enter(id,label);
   const m=await d.evaluate(d=>{const r=d.getBoundingClientRect(),s=getComputedStyle(d,'::backdrop');return {modal:d.matches(':modal'),card:d.dataset.ltPanel,x:r.x,y:r.y,w:r.width,h:r.height,back:s.backgroundColor,overflow:d.scrollWidth-d.clientWidth}});
   assert.equal(m.card,'card');assert.equal(m.modal,true);
