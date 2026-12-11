@@ -155,6 +155,8 @@ const ALLOWED = new Map([
   ['/api/youtube/oembed', new Set(['GET'])],
   ['/api/youtube/scene-candidates', new Set(['GET'])],
   ['/api/youtube/playlist', new Set(['GET'])],
+  // #2566: 쉬운 추가 앱 안 검색 — GET만 넘긴다(회원만, 서버가 하루 횟수를 센다).
+  ['/api/youtube/search', new Set(['GET'])],
   ['/api/tiktok/oembed', new Set(['GET'])],
   // #791 2단계: 비메오 정보 읽기 — GET만 넘긴다(로그인 필요, 서버가 비메오 공개 정보를 대신 가져온다).
   ['/api/vimeo/oembed', new Set(['GET'])],

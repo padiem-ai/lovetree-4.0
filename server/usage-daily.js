@@ -47,6 +47,8 @@ export const USAGE_METRICS = Object.freeze([
   'youtube_units_videos',
   'youtube_units_playlist',
   'youtube_units_comments',
+  'youtube_units_search',
+  'youtube_search',       // #2566: 쉬운 추가 검색 횟수(낱말·결과는 세지 않는다)
   'youtube_cache_hits',
   'youtube_quota',
   'youtube_failed',

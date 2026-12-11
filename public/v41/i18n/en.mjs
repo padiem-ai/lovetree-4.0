@@ -121,6 +121,8 @@ export default {
   'admin.usage.metric.youtube_units_videos': 'YouTube video units',
   'admin.usage.metric.youtube_units_playlist': 'YouTube playlist units',
   'admin.usage.metric.youtube_units_comments': 'YouTube comment units',
+  'admin.usage.metric.youtube_units_search': 'YouTube search units',
+  'admin.usage.metric.youtube_search': 'YouTube searches',
   'admin.usage.metric.youtube_cache_hits': 'YouTube cache hits',
   'admin.usage.metric.youtube_quota': 'YouTube quota hits',
   'admin.usage.metric.youtube_failed': 'YouTube call failures',
@@ -574,6 +576,17 @@ export default {
   'assist.share.copyWithLine': 'Copy with the line',
   'assist.share.lineSaved': 'Saved the share line.',
   'assist.share.copied': 'Copied with the line.',
+
+  // In-app video search in Easy add (shell/youtube-search.mjs, #2566)
+  'youtubeSearch.label': 'Find a video',
+  'youtubeSearch.placeholder': 'Search by artist, song, or stage',
+  'youtubeSearch.button': 'Search',
+  'youtubeSearch.searching': 'Searching…',
+  'youtubeSearch.queryNeeded': 'Enter words to search for.',
+  'youtubeSearch.empty': 'No videos found. Try different words.',
+  'youtubeSearch.unavailable': 'Search is unavailable right now. Paste a link instead.',
+  'youtubeSearch.limit': "You've used today's searches. Paste a link instead.",
+  'youtubeSearch.login': 'Sign in to search for videos.',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
   'playlist.unavailable': 'Not available right now.',
