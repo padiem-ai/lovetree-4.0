@@ -3,6 +3,7 @@
 // 아직 소개 안 함)이면 내 소식에 트리마다 한 줄을 남기고, [소개하기]는 창의 '소개하기'와 같은 저장(PUT /api/trees/<id>/discover)이다.
 // 옛 물음 기록(lt41.discoverAsked)은 그대로 두고 읽지 않는다. 떠 있던 첫 공개 안내(#538)도 공유 판 설명으로 옮겨 없앴다.
 import {localDateOnly} from '../local-date.mjs';
+import {t} from '../i18n/index.mjs';
 
 // 소개 줄 기록: [{treeId, day, offered, seen}] — offered는 줄을 보일지(확인 당시 소개 안 함), seen은 내 소식을 열어 봤는지.
 // 소개 켜짐/꺼짐 값 자체는 저장하지 않는다(서버 discover 값이 기준이다).
@@ -88,10 +89,10 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   async function introduceTree(treeId){
    try{
     const answer=await ctx.shareApi.setTreeDiscover(treeId,true);
-    if(!answer?.ok)return {ok:false,message:answer?.message||'소개 설정을 저장하지 못했어요.'};
+    if(!answer?.ok)return {ok:false,message:answer?.message||t('explore.introSaveFailed')};
     rememberDiscover(treeId,true);
     return {ok:true};
-   }catch{return {ok:false,message:'소개 설정을 저장하지 못했어요.'};}
+   }catch{return {ok:false,message:t('explore.introSaveFailed')};}
   }
   // 서재가 뜰 때 내 트리들의 소개 값을 한 번씩 확인한다(이미 아는 트리는 다시 묻지 않는다).
   // #2140: 트리마다 알리지 않고 다 확인한 뒤 한 번만 알린다 — 같은 상태를 여러 번 그리지 않게.

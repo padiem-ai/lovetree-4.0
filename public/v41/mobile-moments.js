@@ -1,8 +1,10 @@
 // Small-screen access to existing board/map selection and reader actions.
 window.LTMobileMoments=({moments,selected,onSelect,onOpen,openLabel,titleForMoment=m=>m.title,tone='light'})=>{
- const root=document.createElement('nav');root.className='lt-moment-picker';root.dataset.tone=tone;root.setAttribute('aria-label','순간 탐색');
+ const txTxt=(key,fallback)=>{const s=globalThis.LT41_I18N?.t?.(key);return s&&s!==key?s:fallback;};
+ const root=document.createElement('nav');root.className='lt-moment-picker';root.dataset.tone=tone;
  const label=document.createElement('label'),caption=document.createElement('span'),select=document.createElement('select'),open=document.createElement('button');
- caption.textContent='선택한 순간';select.setAttribute('aria-label','순간 선택');
+ const paintTexts=()=>{root.setAttribute('aria-label',txTxt('map.pickerAria','순간 탐색'));caption.textContent=txTxt('map.pickerCaption','선택한 순간');select.setAttribute('aria-label',txTxt('map.pickerSelectAria','순간 선택'));open.textContent=txTxt('map.openBookShort',openLabel);};
+ paintTexts();
  // #1871: 이 고르기 줄은 좁은 화면(699px 이하)에서만 보인다. 넓은 화면에서는 순간마다 option을 만들지 않고
  // (순간 3,000개면 첫 그림 전에 0.1초가 넘게 든다), 화면이 좁아질 때 만든다. 그사이 고른 순간은 기억해 둔다.
  const narrow=typeof window.matchMedia==='function'?window.matchMedia('(max-width:699px)'):null;
@@ -10,7 +12,8 @@ window.LTMobileMoments=({moments,selected,onSelect,onOpen,openLabel,titleForMome
  const renderOptions=()=>{const current=built?select.value:(wanted||'');built=true;select.replaceChildren();moments.forEach((m,i)=>{const option=document.createElement('option');option.value=m.id;option.textContent=`${i+1}. ${titleForMoment(m)}`;select.append(option);});select.value=moments.some(m=>m.id===current)?current:(selected||moments[0]?.id||'');};
  const ensureOptions=()=>{if(!built&&(!narrow||narrow.matches))renderOptions();};
  ensureOptions();narrow?.addEventListener?.('change',ensureOptions);select.onchange=()=>onSelect(select.value);
- open.type='button';open.textContent=openLabel;open.onclick=()=>onOpen(select.value,open);
+ open.type='button';open.onclick=()=>onOpen(select.value,open);
+ addEventListener('load',()=>{paintTexts();globalThis.LT41_I18N?.onLangChange?.(paintTexts);},{once:true});
  label.append(caption,select);root.append(label,open);document.querySelector('.app')?.append(root);
  const style=document.createElement('style');style.textContent=`
  .lt-moment-picker{display:none}

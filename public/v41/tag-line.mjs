@@ -12,13 +12,11 @@ import { youtubeIdFrom } from './youtube-id.mjs';
 
 // A-20: 값 칸 한도는 저장 형식 '종류:값'의 24자에서 종류 표시를 뺀 값이다.
 export const valueLimit = (kindId) => TAG_MAX_LENGTH - (TAG_KINDS.find((k) => k.id === kindId)?.prefix.length || 0);
-const TOO_LONG_TEXT = '24자를 넘어요';
+const tooLongText = () => t('tag.tooLong');
 // 직접 붙이기 칸의 갈래별 예시(261116 대표 지적 — '종류'·'값' 같은 낱말 대신 예시로 뜻을 알린다).
 // 순서는 tags.mjs의 TAG_KINDS를 따르고, 갈래 없이는 문장 꼬리표의 예다.
 // 261117 고객 의견: '예: ILLIT'는 특정 가수 이름이라, 가수 갈래는 실명을 들지 않는 예시로 바꾼다.
-const KIND_PLACEHOLDER = { artist: '예: 좋아하는 가수', song: '예: Magnetic', member: '예: 원희', era: '예: 4세대', stage: '예: 인기가요', emotion: '예: 설렘', '': '예: 입덕 순간, 무대, 직캠' };
-const MANUAL_GUIDE = '가수·노래를 붙여 두면 나중에 저절로 묶여요';
-const MANUAL_TOGGLE = '직접 붙이기';
+const KIND_PLACEHOLDER = { artist: 'tag.placeholder.artist', song: 'tag.placeholder.song', member: 'tag.placeholder.member', era: 'tag.placeholder.era', stage: 'tag.placeholder.stage', emotion: 'tag.placeholder.emotion', '': 'tag.placeholder.plain' };
 
 function chipHTML(tag) {
   // #2369: 자동 태그는 누를 수 없는 칩이다 — 배지로만 보이고 저장 대상이 아니다.
@@ -27,11 +25,11 @@ function chipHTML(tag) {
     return `<span class="lt-tag-chip is-auto" aria-label="${esc(chipText(tag))} · ${esc(badge)}">${esc(chipText(tag))}<span class="lt-tag-chip-state" aria-hidden="true">${esc(badge)}</span></span>`;
   }
   const cls = tag.state === 'confirmed' ? 'is-confirmed' : 'is-proposal';
-  const title = tag.state === 'confirmed' ? '누르면 태그를 뗀다' : '누르면 태그를 붙인다';
+  const title = tag.state === 'confirmed' ? t('tag.chipRemoveTitle') : t('tag.chipAddTitle');
   // #1288: 올림에서만 뜨는 설명은 접근 이름으로 옮긴다(칩 글자는 이미 화면에 보인다).
   const proposal = tag.state !== 'confirmed';
-  const status = proposal ? '<span class="lt-tag-chip-state" aria-hidden="true">추천</span>' : '';
-  return `<button type="button" class="lt-tag-chip ${cls}" data-tag-raw="${esc(tag.raw || tag.value)}" aria-label="${esc(chipText(tag))}${proposal ? ' · 추천' : ''} · ${title}">${esc(chipText(tag))}${status}</button>`;
+  const status = proposal ? `<span class="lt-tag-chip-state" aria-hidden="true">${esc(t('tag.chipSuggested'))}</span>` : '';
+  return `<button type="button" class="lt-tag-chip ${cls}" data-tag-raw="${esc(tag.raw || tag.value)}" aria-label="${esc(chipText(tag))}${proposal ? ' · ' + esc(t('tag.chipSuggested')) : ''} · ${esc(title)}">${esc(chipText(tag))}${status}</button>`;
 }
 
 // #2369: 자동 태그(wire 모양)를 칩으로 바꾼다. 사용자가 같은 종류를 달았으면 그 종류는 숨긴다(사용자 태그 우선).
@@ -53,7 +51,7 @@ function autoTagChips(autoTags, keywords) {
 }
 
 // 꼬리표 줄 하나를 host에 그린다. update(moment)로 같은 자리에 다시 그리고, destroy로 지운다.
-export function renderTagLine({ host, doc = document, moment, knownTags = [], writable = false, onCommit, emptyText = '아직 태그가 없어요', errorReserve = 0, undoMs = 5000, autoTags = [] }) {
+export function renderTagLine({ host, doc = document, moment, knownTags = [], writable = false, onCommit, emptyText = t('tag.emptyDefault'), errorReserve = 0, undoMs = 5000, autoTags = [] }) {
   // #739: 눌러 듣는 귀는 이 줄 인스턴스에 묶는다 — destroy로 함께 거둔다. 안 그러면 같은 host에 줄을
   // 다시 그릴 때(쉬운 추가 연속 담기) 옛 줄의 귀가 살아 남아 옛 순간에 저장하고, 같은 칩을 다시 누르면
   // 옛 줄이 해제 저장해 어디에도 남지 않는다(하은 1회차 실측 — 세 순간 모두 keywords []).
@@ -79,22 +77,22 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
     // 제안은 쓸 수 있는 자리(소유자)에서만 보인다 — 읽어 보는 화면(공유·예시)에는 확정된 꼬리표만 보인다.
     // #2369: 자동 칩은 확정 뒤, 제안 전에 둔다(읽기 화면에서도 보인다).
     const chips = [...confirmed, ...autoTagChips(state.autoTags, state.keywords), ...(writable ? proposals : [])];
-    const kinds = [...TAG_KINDS.map((k) => `<option value="${k.id}">${k.label}</option>`), '<option value="">그냥 단어로</option>'].join('');
+    const kinds = [...TAG_KINDS.map((k) => `<option value="${k.id}">${esc(t('tag.kind.' + k.id))}</option>`), `<option value="">${esc(t('tag.kindPlain'))}</option>`].join('');
     // 직접 붙이기(261116 대표 지적): 접힘이 기본 — 제안이 없으면 안내 한 줄+[직접 붙이기], 있으면 칩 아래 작은 링크만.
     // 누르면 한 줄로 펼친다: [가수 ▾][예: 좋아하는 가수][붙이기] — 라벨 대신 select의 갈래 이름과 placeholder 예시로 뜻을 알린다.
-    const guide = chips.length ? '' : `<span class="lt-tagline-guide">${esc(MANUAL_GUIDE)}</span>`;
+    const guide = chips.length ? '' : `<span class="lt-tagline-guide">${esc(t('tag.manualGuide'))}</span>`;
     const manual = !state.manualOpen
-      ? `<div class="lt-tagline-manual">${guide}<button type="button" class="lt-tagline-toggle${chips.length ? ' is-link' : ''}">${MANUAL_TOGGLE}</button></div>`
+      ? `<div class="lt-tagline-manual">${guide}<button type="button" class="lt-tagline-toggle${chips.length ? ' is-link' : ''}">${esc(t('tag.manualToggle'))}</button></div>`
       : `<div class="lt-tagline-manual">${guide}`
-          + `<div class="lt-tagline-input" role="group" aria-label="태그 직접 붙이기">`
-          + `<select class="lt-tagline-kind" aria-label="붙일 태그의 갈래">${kinds}</select>`
-          + `<input class="lt-tagline-value" maxlength="${valueLimit(state.kind)}" autocomplete="off" placeholder="${esc(KIND_PLACEHOLDER[state.kind] || '')}" aria-label="붙일 태그 내용">`
-          + `<button type="button" class="lt-tagline-add">붙이기</button></div></div>`;
+          + `<div class="lt-tagline-input" role="group" aria-label="${esc(t('tag.groupAria'))}">`
+          + `<select class="lt-tagline-kind" aria-label="${esc(t('tag.kindAria'))}">${kinds}</select>`
+          + `<input class="lt-tagline-value" maxlength="${valueLimit(state.kind)}" autocomplete="off" placeholder="${esc(t(KIND_PLACEHOLDER[state.kind] || ''))}" aria-label="${esc(t('tag.valueAria'))}">`
+          + `<button type="button" class="lt-tagline-add">${esc(t('tag.addButton'))}</button></div></div>`;
     // '꼬리표' 낱말은 줄 안에 한 번만 보인다(#754 이후) — 빈 상태에서는 라벨을 숨기고
     // '아직 꼬리표가 없어요' 빈 문구만 그린다. 칩이 보일 때만 라벨이 나란히 붙는다.
-    const undoLine = state.undo ? `<p class="lt-tagline-undo" role="status"><span>태그를 뺐어요</span><button type="button" class="lt-tagline-undo-btn">되돌리기</button></p>` : '';
+    const undoLine = state.undo ? `<p class="lt-tagline-undo" role="status"><span>${esc(t('tag.removed'))}</span><button type="button" class="lt-tagline-undo-btn">${esc(t('tag.undo'))}</button></p>` : '';
     host.innerHTML = `<div class="lt-tagline">`
-      + (chips.length ? `<span class="lt-tagline-name">태그</span><span class="lt-tagline-chips">${chips.map(chipHTML).join('')}</span>`
+      + (chips.length ? `<span class="lt-tagline-name">${esc(t('tag.name'))}</span><span class="lt-tagline-chips">${chips.map(chipHTML).join('')}</span>`
         : `<span class="lt-tagline-empty">${esc(emptyText)}</span>`)
       + undoLine
       + (writable ? manual : '')
@@ -175,9 +173,9 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
       // 되돌리고 실패 문구를 보인다 — 칩만 붙고 저장은 안 된 거짓 성공을 막는다.
       // 성공({ok:true})과 결과를 돌려주지 않는 옛 부름(화면 저장 요청 postMessage)은 그대로다.
       const removed = clicked && before.has(clicked) && !after.has(clicked);
-      if (saved && saved.ok === false) revert(saved.error || '저장하지 못했어요. 다시 시도해 주세요.');
+      if (saved && saved.ok === false) revert(saved.error || t('tag.saveFailed'));
       else if (removed) armUndo(clicked);
-    } catch (error) { revert(error?.message || '저장하지 못했어요. 다시 시도해 주세요.'); }
+    } catch (error) { revert(error?.message || t('tag.saveFailed')); }
   }
 
   const off = new AbortController();
@@ -205,7 +203,7 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
     const kind = host.querySelector('.lt-tagline-kind')?.value || '';
     const value = host.querySelector('.lt-tagline-value')?.value || '';
     const made = inputTag(kind, value);
-    if (!made.ok) { fail(made.reason === 'long' ? TOO_LONG_TEXT : '붙일 내용을 적어 주세요.'); return; }
+    if (!made.ok) { fail(made.reason === 'long' ? tooLongText() : t('tag.enterContent')); return; }
     const valueInput = host.querySelector('.lt-tagline-value');
     if (valueInput) valueInput.value = '';
     fail('');
@@ -228,7 +226,7 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
     state.kind = select.value;
     const input = host.querySelector('.lt-tagline-value');
     if (input) {
-      input.placeholder = KIND_PLACEHOLDER[state.kind] || '';
+      input.placeholder = t(KIND_PLACEHOLDER[state.kind] || '');
       input.maxLength = valueLimit(state.kind);
     }
   }, when);

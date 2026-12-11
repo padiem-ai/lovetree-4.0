@@ -1,8 +1,9 @@
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
+import {t} from './i18n/index.mjs';
 
 const VIEW_KEY='lt41.discover.cardView';
 const ROTATE_KEY='lt41.discover.cardRotate';
-const VIEWS=[['tree','표지'],['shelf','서재'],['board','보드'],['map','지도']];
+const VIEWS=[['tree','explore.viewCover'],['shelf','explore.viewShelf'],['board','explore.viewBoard'],['map','explore.viewMap']];
 const make=(tag,kind,text)=>{
   const element=document.createElement(tag);
   if(kind)element.className=kind;
@@ -22,16 +23,16 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
   const element=make('div','community-discover-picker');
   const buttons=make('div','community-discover-view-buttons');
   buttons.setAttribute('role','group');
-  buttons.setAttribute('aria-label','카드 보기');
+  buttons.setAttribute('aria-label',t('explore.cardViewAria'));
   const choices=VIEWS.map(([key,label])=>{
-    const button=make('button','community-discover-view-button',label);
+    const button=make('button','community-discover-view-button',t(label));
     button.type='button';
     button.onclick=()=>choose(key);
     buttons.append(button);
     return [key,button];
   });
   // #2543: 자동 순환은 기본 꺼짐. 켜기 단추를 두고 켠 값을 기기에 기억한다.
-  const rotateButton=make('button','community-discover-rotate-toggle','돌려 보기');
+  const rotateButton=make('button','community-discover-rotate-toggle',t('explore.rotateView'));
   rotateButton.type='button';
   rotateButton.setAttribute('aria-pressed',String(rotating));
   rotateButton.onclick=()=>setRotate(!rotating);
@@ -39,28 +40,28 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
   const mobile=make('div','community-discover-view-mobile');
   const mobileButton=make('button','community-discover-view-menu-button');
   mobileButton.type='button';
-  mobileButton.setAttribute('aria-label','카드 보기');
+  mobileButton.setAttribute('aria-label',t('explore.cardViewAria'));
   mobileButton.setAttribute('aria-haspopup','menu');
   mobileButton.setAttribute('aria-expanded','false');
   const mobileMenu=make('div','community-sort-menu community-discover-view-menu');
   mobileMenu.setAttribute('role','menu');
-  mobileMenu.setAttribute('aria-label','카드 보기');
+  mobileMenu.setAttribute('aria-label',t('explore.cardViewAria'));
   mobileMenu.hidden=true;
   const menuChoices=VIEWS.map(([key,label])=>{
-    const option=make('button','community-sort-option',label);
+    const option=make('button','community-sort-option',t(label));
     option.type='button';
     option.setAttribute('role','menuitemradio');
     option.onclick=()=>{choose(key);closeMenu();mobileButton.focus();};
     mobileMenu.append(option);
     return [key,option];
   });
-  const rotateItem=make('button','community-sort-option community-discover-rotate-item','돌려 보기');
+  const rotateItem=make('button','community-sort-option community-discover-rotate-item',t('explore.rotateView'));
   rotateItem.type='button';
   rotateItem.setAttribute('role','menuitemcheckbox');
   rotateItem.onclick=()=>{setRotate(!rotating);closeMenu();mobileButton.focus();};
   mobileMenu.append(rotateItem);
   mobile.append(mobileButton,mobileMenu);
-  function labelOf(key){return (VIEWS.find(([value])=>value===key)||[])[1]||'';}
+  function labelOf(key){return t((VIEWS.find(([value])=>value===key)||[])[1]||'');}
   function paint(){
     for(const [key,button] of choices)button.setAttribute('aria-pressed',String(key===view));
     for(const [key,option] of menuChoices){
@@ -73,7 +74,7 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
     rotateButton.setAttribute('aria-pressed',String(rotating));
     rotateItem.setAttribute('aria-checked',String(rotating));
     rotateItem.classList.toggle('is-selected',rotating);
-    rotateItem.textContent=(rotating?'✓  ':'')+'돌려 보기';
+    rotateItem.textContent=(rotating?'✓  ':'')+t('explore.rotateView');
   }
   function choose(key){
     if(!VIEWS.some(([value])=>value===key))return;
@@ -203,7 +204,7 @@ function mapPreview(host,preview){
     atPoint(dot,point);
     plot.append(dot);
   }
-  host.append(plot,make('span','community-mini-map-counts','순간 '+moments+' · 연결 '+connections));
+  host.append(plot,make('span','community-mini-map-counts',t('explore.miniMapCounts',{moments,connections})));
 }
 
 export function renderDiscoverPreview(view,preview){
@@ -212,7 +213,7 @@ export function renderDiscoverPreview(view,preview){
   if(view==='shelf')shelfPreview(host,preview?.trees);
   if(view==='board')boardPreview(host,preview?.moments);
   if(view==='map')mapPreview(host,preview);
-  if(!host.firstElementChild)host.append(make('span','community-discover-preview-empty','미리보기 자료가 없어요'));
+  if(!host.firstElementChild)host.append(make('span','community-discover-preview-empty',t('explore.noPreviewData')));
   return host;
 }
 

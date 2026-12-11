@@ -1,5 +1,6 @@
 import {SVG_NS,moveKeepingFocus} from './community-moment-dom.mjs';
 import {playableMomentVideoId} from './community-moments-media.mjs';
+import {t} from './i18n/index.mjs';
 export const BAND_PX=52;
 
 export function createMomentLayout({current,media,stage,posterFallback,poster,sizeButton,cardTree,rail,card,stillCountdown,bandMode}){
@@ -10,7 +11,7 @@ export function createMomentLayout({current,media,stage,posterFallback,poster,si
   const want=fit==='large'?'small':'large';
   if(sizeButton.dataset.ltSize===want)return;
   sizeButton.dataset.ltSize=want;
-  const label=want==='small'?'작게 보기':'크게 보기';
+  const label=want==='small'?t('explore.viewSmall'):t('explore.viewLarge');
   const svg=document.createElementNS(SVG_NS,'svg');
   for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'22',height:'22',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
   for(const d of SIZE_ICON[want]){const path=document.createElementNS(SVG_NS,'path');path.setAttribute('d',d);svg.append(path);}

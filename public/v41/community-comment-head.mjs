@@ -1,5 +1,6 @@
 // 댓글 머리줄(작성자 표시 + 주인 칩, #1846 1단계). 주인 판단은 서버가 준 isOwner 값만 쓴다. 이름을 비교하지 않는다.
 import {personHandle,personHash} from './person-route.mjs';
+import {t} from './i18n/index.mjs';
 // 구버전 응답에는 트리 카드의 주인 아이디를 쓰되, 새 응답의 빈 아이디는 '떠난 회원'으로 유지한다.
 export function commentHead(comment,{lead='',tail='',ownerHandle=''}={}){
  const head=document.createElement('small');
@@ -8,7 +9,7 @@ export function commentHead(comment,{lead='',tail='',ownerHandle=''}={}){
  const handle=comment.mine||comment.authorLabel==='나'?'':personHandle(hasAuthor?comment.authorHandle:comment.isOwner?ownerHandle:'');
  if(hasAuthor&&comment.aiTester){
   const badge=document.createElement('span');
-  badge.className='community-ai';badge.textContent='AI 명예회원';
+  badge.className='community-ai';badge.textContent=t('explore.aiMember');
   head.append(badge,' · ');
   lead='';
  }
@@ -24,8 +25,8 @@ export function commentHead(comment,{lead='',tail='',ownerHandle=''}={}){
   const badge=document.createElement('span');
   badge.className='community-owner-badge';
   badge.setAttribute('role','img');
-  badge.setAttribute('aria-label','트리 주인');
-  badge.textContent='주인';
+  badge.setAttribute('aria-label',t('explore.ownerBadgeAria'));
+  badge.textContent=t('explore.ownerBadge');
   head.append(' ',badge);
  }
  head.append(tail);

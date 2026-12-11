@@ -4,6 +4,7 @@ import {detectScriptLanguage,offersTranslation,offersTranslationForTarget,hangul
 import {guardVisitWrite} from '../public/v41/api.mjs';
 import {setVisitMode} from '../public/v41/visit-mode.mjs';
 import {setLang} from '../public/v41/i18n/index.mjs';
+import KO from '../public/v41/i18n/ko.mjs';
 test('community client uses fixed same-origin routes and idempotency headers',async()=>{
  const calls=[],fetchImpl=async(url,init={})=>{calls.push({url,init});return new Response(JSON.stringify(url.includes('/comments')?{comments:[]}:{items:[],stats:{},report:{}}),{headers:{'content-type':'application/json'}});},api=createCommunityApi({fetchImpl});
  await api.discover({q:'윤슬',artist:'ILLIT',owner:'fan_123',limit:12});await api.favorite('s'.repeat(24),true);await api.react('s'.repeat(24),false);await api.comments('s'.repeat(24));await api.comment('s'.repeat(24),'hello');await api.report('s'.repeat(24),'check');await api.block('s'.repeat(24));
@@ -189,9 +190,11 @@ test('#1273 7번 둘러보기: AI 명예회원 배지를 사람 회원과 구분
   const moments = fs.readFileSync(new URL('../public/v41/community-moments.mjs', import.meta.url), 'utf8');
   const exploreCss = fs.readFileSync(new URL('../public/v41/community-explore.css', import.meta.url), 'utf8');
   const momentsCss = fs.readFileSync(new URL('../public/v41/community.css', import.meta.url), 'utf8');
-  // #1330: 두 배지를 한 줄로 합쳐도 별 표식은 유지한다.
-  assert.match(panel, /✦ AI · [\s\S]{0,12}순간/, '트리 카드 배지에 별 표식');
-  assert.match(moments, /moments-ai','✦ AI 명예회원'/, '순간 카드 배지에 별 표식');
+  // #1330: 두 배지를 한 줄로 합쳐도 별 표식은 유지한다. 문구는 사전에서 읽는다(?lang=en 이면 영어, 한국어 화면은 같은 문구).
+  assert.match(panel, /✦ AI · /, '트리 카드 배지에 별 표식');
+  assert.equal(KO['explore.coverMomentCount'].startsWith('순간 '), true, '트리 카드 배지 문구는 사전 문구(순간 N)');
+  assert.match(moments, /moments-ai',t\('person\.aiMember'\)/, '순간 카드 배지는 사전 문구(person.aiMember)');
+  assert.equal(KO['person.aiMember'], '✦ AI 명예회원', '순간 카드 배지 문구');
   assert.match(exploreCss, /community-cover-badge\.community-ai\{[^}]*var\(--lt-rose\)/, '카드 배지는 장미 토큰');
   assert.match(momentsCss, /\.moments-ai\{[^}]*var\(--lt-rose\)/, '순간 배지도 장미 토큰');
   assert.doesNotMatch(momentsCss, /\.moments-ai\{[^}]*var\(--lt-gold-line\)/, '사람 이름표와 같은 금색이 아니다');

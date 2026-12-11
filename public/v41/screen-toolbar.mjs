@@ -1,4 +1,5 @@
 import { MSG, postViewMessage } from './frame-messages.mjs';
+import { t } from './i18n/index.mjs';
 import { thumbnailCandidates } from './thumb-fallback.mjs';
 import { coverModeOf, normalizeCoverDesign } from './domain.mjs';
 // #1091: 상단 메뉴 아래 화면 도구 줄 한 벌. 책·보드가 각자 그리던 줄 대신 이 부품을 호출한다.
@@ -11,13 +12,13 @@ function treeMetaText() {
     const list = Array.isArray(moments) ? moments : [];
     const dates = list.map(m => String(m?.date || '')).filter(Boolean).sort();
     const last = dates.length ? dates[dates.length - 1] : '';
-    if (!list.length) return '순간 0개';
+    if (!list.length) return t('map.toolbarMetaCount', { count: 0 });
     if (last) {
       const parts = last.split('-');
       const md = parts.length === 3 ? Number(parts[1]) + '.' + Number(parts[2]) : last;
-      return '순간 ' + list.length + '개 · 마지막 ' + md;
+      return t('map.toolbarMetaLast', { count: list.length, date: md });
     }
-    return '순간 ' + list.length + '개';
+    return t('map.toolbarMetaCount', { count: list.length });
   } catch { return ''; }
 }
 // #1367 PR 2: A common, non-navigating tree selector; the shell hookup belongs to PR 3.
@@ -35,8 +36,8 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
   if (own) {
     choice.type = 'button';
     choice.disabled = false;
-    choice.setAttribute('aria-label', '\uD2B8\uB9AC \uACE0\uB974\uAE30');
-    choice.title = '\uD2B8\uB9AC \uACE0\uB974\uAE30';
+    choice.setAttribute('aria-label', t('map.treePickAria'));
+    choice.title = t('map.treePickAria');
     choice.setAttribute('aria-haspopup', 'dialog');
     choice.setAttribute('aria-expanded', 'false');
     choice.setAttribute('aria-pressed', 'true');

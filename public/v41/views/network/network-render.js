@@ -1,6 +1,24 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
 function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay=null }) {
   let {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=initialBounds;
+  // 지도 안쪽 글: 사전(map.*)으로 그리고, 사전이 없으면 같은 한국어 문장을 쓴다(#2570 결).
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
+  const GROUP_NAME_KEYS = { '감정 없음': 'map.group.noEmotion', '여러 감정': 'map.group.mixed', '기억': 'map.group.memories', '아직 묶음에 안 든': 'map.group.ungrouped', '설렘': 'map.emotion.excited', '위로': 'map.emotion.comfort', '벅참': 'map.emotion.overwhelmed', '그리움': 'map.emotion.longing', '고마움': 'map.emotion.grateful', '즐거움': 'map.emotion.joy', '몰입': 'map.emotion.focus', '호기심': 'map.emotion.curious', '애정': 'map.emotion.love', '기대': 'map.emotion.expectation', '끌림': 'map.emotion.drawn', '잔상': 'map.emotion.lingering', '따뜻함': 'map.emotion.warmth' };
+  const TAG_KIND_KEYS = { '무대': 'map.tagKind.stage', '노래': 'map.tagKind.song', '멤버': 'map.tagKind.member', '가수': 'map.tagKind.artist' };
+  const groupName = name => {
+    const v = String(name || '');
+    if (!v || globalThis.LT41_I18N?.getLang?.() !== 'en') return v;
+    if (GROUP_NAME_KEYS[v]) return tx(GROUP_NAME_KEYS[v], null, v);
+    let m;
+    const monthText = (y, mo) => new Date(Date.UTC(Number(y), Number(mo) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }) + ' ' + y;
+    if ((m = /^(\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]);
+    if ((m = /^(\d{4})년 (\d{1,2})–(\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]).replace(' ' + m[1], '') + '–' + monthText(m[1], m[3]);
+    if ((m = /^(\d{4})년 (\d{1,2})월 – (\d{4})년 (\d{1,2})월$/.exec(v))) return monthText(m[1], m[2]) + ' – ' + monthText(m[3], m[4]);
+    if ((m = /^(.+)부터 (\d+)개$/.exec(v))) return tx('map.group.fromCount', { head: m[1], count: m[2], more: Number(m[2]) - 1 }, v);
+    if ((m = /^순간 (.+)$/.exec(v))) return tx('map.group.momentRange', { range: m[1] }, v);
+    if ((m = /^(무대|노래|멤버|가수) (.+)$/.exec(v))) return tx(TAG_KIND_KEYS[m[1]], null, m[1]) + ' ' + m[2];
+    return v;
+  };
   let awaitingFirstMap = true, nodeOnBitmap = false;
   // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
   function hitTest(sx, sy) {
@@ -501,7 +519,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     // #601: 점 이름표는 한 줄 제목이다. 빠른 추가의 자동 제목('youtube.com에서 간직한 순간')은 제목이 아니므로
     // LT56Model.labelTitle이 영상 제목·마음 한마디를 먼저 쓰고 정말 없을 때만 사이트 이름을 보인다('youtub…' 버그 잡기).
     // 고른 순간의 이름표는 줄이지 않고 전체 제목을 보인다.
-    const titleOf = n => autoTitleOf(n).clean || LT56Model.labelTitle(n) || '순간';
+    const titleOf = n => autoTitleOf(n).clean || LT56Model.labelTitle(n) || tx('map.wordMoment', null, '순간');
     // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
@@ -576,7 +594,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       push(
         n,
         n.first && state.view !== 'time'
-          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`)
+          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : tx('map.startHereTitle', { title: full ? t : LT56Model.shortTitle(t, max) }, `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`))
           : full
             ? t
             : fitLabel(t),
@@ -594,13 +612,13 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       CLUSTERS.forEach(c => {
         if (!shouldDrawNode(c)) return;
         const p = w2s(c.x, c.y);
-        push(c, c.name, p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
+        push(c, groupName(c.name), p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
       });
     if (state.view === 'tag' && !TAGFIT?.empty)
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         if (!shouldDrawNode(c)) return;
         const p = w2s(c.x, c.y);
-        push(c, c.name, p, Math.max(10, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
+        push(c, groupName(c.name), p, Math.max(10, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
       });
     for (const n of moments.filter(n => pri(n) > 1)) {
       const p = w2s(n.x, n.y);
@@ -822,7 +840,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (hv && !state.mobile && !LAST_LABELS.some(l => l.id === hv.id)) {
       const p = w2s(hv.x, hv.y);
       ctx.fillStyle = paint('text');
-      const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
+      const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || tx('map.wordMoment', null, '순간');
       ctx.strokeText(t, p.x + labelR(hv) + 6, p.y + 4);
       ctx.fillText(t, p.x + labelR(hv) + 6, p.y + 4);
     }

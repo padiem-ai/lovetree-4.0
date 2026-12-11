@@ -16,6 +16,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   const next = $('mapFlyNext');
   const pause = $('mapFlyPause');
   const finish = $('mapFlyEnd');
+  // 지도 안쪽 글: 사전(map.*)으로 그리고, 사전이 없으면 같은 한국어 문장을 쓴다(#2570 결).
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
   const lerp = (from, to, t) => from + (to - from) * t;
   let timer = 0;
 
@@ -245,7 +247,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const flight = state.flight;
     if (!flight || flight.returning || flight.paused === value) return;
     flight.paused = value;
-    pause.textContent = value ? '계속' : '멈춤';
+    pause.textContent = value ? tx('map.flyResume', null, '계속') : tx('map.flyPause', null, '멈춤');
     if (flight.leg) {
       flight.leg.hold = value;
       if (!value) flight.leg.start = performance.now() - flight.leg.elapsed;
@@ -272,7 +274,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     panel.hidden = false;
     launch.setAttribute('aria-expanded', 'true');
     next.disabled = pause.disabled = false;
-    pause.textContent = '멈춤';
+    pause.textContent = tx('map.flyPause', null, '멈춤');
     pause.focus({ preventScroll: true });
     step(1);
   }
@@ -325,6 +327,18 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     event.preventDefault();
     event.stopPropagation();
   }, true);
+  // 정적 글(HTML 기본값)을 사전이 붙은 뒤·언어가 바뀔 때 다시 쓴다(#2570 결).
+  function repaintFlightChrome() {
+    panel.setAttribute('aria-label', tx('map.fly', null, '날아가며 보기'));
+    document.querySelector('.map-flight-controls')?.setAttribute('aria-label', tx('map.flyControlsAria', null, '이동 조작'));
+    if (previous) previous.textContent = tx('map.flyPrev', null, '이전');
+    if (next) next.textContent = tx('map.flyNext', null, '다음');
+    if (finish) finish.textContent = tx('map.flyEnd', null, '끝내기');
+    if (pause) pause.textContent = state.flight?.paused ? tx('map.flyResume', null, '계속') : tx('map.flyPause', null, '멈춤');
+    const open = $('mapFlyOpen');
+    if (open) open.textContent = tx('map.flyOpen', null, '이 순간 보기');
+  }
+  addEventListener('load', () => { repaintFlightChrome(); globalThis.LT41_I18N?.onLangChange?.(repaintFlightChrome); }, { once: true });
   reduced.addEventListener('change', () => {
     if (reduced.matches && state.flight?.leg) {
       tick(performance.now());

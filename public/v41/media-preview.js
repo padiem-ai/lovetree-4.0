@@ -707,10 +707,10 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
 // '유튜브에서 보기' 안내만 붙이고 기억하지 않는다(나중에 임베드가 풀릴 수 있다). 403도 기억하지 않는다 —
 // 비공개는 나중에 공개로 바뀔 수 있다. ok면 썸네일만 잠깐 실패한 것이므로 기존 안내('영상을 볼 수 없어요')를
 // 그대로 두고, unknown이면 검사 표시를 지워 연결이 돌아오면(online) 다시 묻는다.
-const VANISHED_TEXT='영상이 삭제되었거나 비공개예요';
-const VANISHED_BADGE='사라진 영상';
-const NOEMBED_TEXT='이 영상은 여기서 볼 수 없어요. 유튜브에서 볼 수 있어요.';
-const NOEMBED_LABEL='유튜브에서 보기';
+function vanishedText(){const d=(typeof globalThis!=='undefined'?globalThis.LT41_I18N:null)||{};const m=d.map||{};return m.videoVanished||'영상이 삭제되었거나 비공개예요'}
+function vanishedBadge(){const d=(typeof globalThis!=='undefined'?globalThis.LT41_I18N:null)||{};const m=d.map||{};return m.videoVanishedBadge||'사라진 영상'}
+function noEmbedText(){const d=(typeof globalThis!=='undefined'?globalThis.LT41_I18N:null)||{};const m=d.map||{};return m.noEmbedText||'이 영상은 여기서 볼 수 없어요. 유튜브에서 볼 수 있어요.'}
+function noEmbedLabel(){const d=(typeof globalThis!=='undefined'?globalThis.LT41_I18N:null)||{};const m=d.map||{};return m.noEmbedYouTube||'유튜브에서 보기'}
 const VANISHED_CONCURRENCY=3;
 const vanishedQueue=new Set();
 let vanishedInFlight=0,vanishedIo=null,vanishedWatchTimer=0;
@@ -735,8 +735,8 @@ function applyVanished(root, doc = (typeof document !== 'undefined' ? document :
  note.setAttribute('role','status');
  const badge=doc.createElement('strong');
  badge.className='lt-media-vanished-badge';
- badge.textContent=VANISHED_BADGE;
- note.append(badge,doc.createTextNode(' '+VANISHED_TEXT));
+ badge.textContent=vanishedBadge();
+ note.append(badge,doc.createTextNode(' '+vanishedText()));
  const host=root.querySelector('.lt-media-body')||root;
  host.after(note);
 }
@@ -757,8 +757,8 @@ function applyNoEmbed(root, doc = (typeof document !== 'undefined' ? document : 
  link.href='https://www.youtube.com/watch?v='+encodeURIComponent(m.videoId);
  link.target='_blank';
  link.rel='noopener noreferrer';
- link.textContent=NOEMBED_LABEL;
- note.append(doc.createTextNode(NOEMBED_TEXT+' '),link);
+ link.textContent=noEmbedLabel();
+ note.append(doc.createTextNode(noEmbedText()+' '),link);
  const host=root.querySelector('.lt-media-body')||root;
  host.after(note);
 }

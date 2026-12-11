@@ -15,6 +15,7 @@
       return !!(lt41 && lt41.source === 'server' && lt41.writable === true && lt41.tree && !lt41.tree.demoData);
     } catch { return false; }
   };
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
   const panelTitle = () => {
     const key = ownTree() ? 'map.widePanelMine' : 'map.widePanelOther';
     const text = globalThis.LT41_I18N?.t?.(key);
@@ -26,21 +27,21 @@
     const data = globalThis.LTDEMO?.moments || [];
     const panel = document.createElement('aside');
     panel.className = 'lt1359-info';
-    panel.setAttribute('aria-label', '트리와 최근 순간 안내');
+    panel.setAttribute('aria-label', tx('map.wideAria', null, '트리와 최근 순간 안내'));
     const header = document.createElement('h2');
     header.textContent = panelTitle();
     header.dataset.ltWideTitle = '1';
     const count = document.createElement('p');
-    count.textContent = '기록한 순간 ' + data.length + '개';
+    count.textContent = tx('map.wideCount', { count: data.length }, '기록한 순간 ' + data.length + '개');
     const heading = document.createElement('h3');
-    heading.textContent = '최근 순간';
+    heading.textContent = tx('map.wideRecent', null, '최근 순간');
     const list = document.createElement('ol');
     [...data].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 3).forEach((moment) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.momentId = moment.id;
-      button.textContent = String(moment.title || moment.name || '이름 없는 순간');
+      button.textContent = String(moment.title || moment.name || tx('board.untitledMoment', null, '이름 없는 순간'));
       button.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
       });
@@ -55,7 +56,7 @@
     hintText.className = 'lt1359-next';
     hintText.textContent = screen === 'board'
       ? '새 순간을 더하고 보드에서 관계를 이어 보세요.'
-      : '순간을 연결하면 기억의 길이 지도에 펼쳐집니다.';
+      : tx('map.wideHint', null, '순간을 연결하면 기억의 길이 지도에 펼쳐집니다.');
     panel.append(header, count, heading, list, hintText);
     app.append(panel);
   };
@@ -72,7 +73,21 @@
     mount();
   };
   // 사전 모듈이 늦게 붙거나 언어가 바뀌면 제목만 다시 쓴다(지도 안내 줄 repaintHero와 같은 결).
-  const retitle = () => { const h = document.querySelector('.lt1359-info h2[data-lt-wide-title]'); if (h) h.textContent = panelTitle(); };
+  const retitle = () => {
+    const panel = document.querySelector('.lt1359-info');
+    if (!panel) return;
+    const h = panel.querySelector('h2[data-lt-wide-title]');
+    if (h) h.textContent = panelTitle();
+    panel.setAttribute('aria-label', tx('map.wideAria', null, '트리와 최근 순간 안내'));
+    const countEl = panel.querySelector('p');
+    if (countEl) countEl.textContent = tx('map.wideCount', { count: (globalThis.LTDEMO?.moments || []).length }, '기록한 순간 ' + (globalThis.LTDEMO?.moments || []).length + '개');
+    const headingEl = panel.querySelector('h3');
+    if (headingEl) headingEl.textContent = tx('map.wideRecent', null, '최근 순간');
+    if (screen !== 'board') {
+      const hintEl = panel.querySelector('.lt1359-next');
+      if (hintEl) hintEl.textContent = tx('map.wideHint', null, '순간을 연결하면 기억의 길이 지도에 펼쳐집니다.');
+    }
+  };
   addEventListener('resize', tryMount);
   addEventListener('load', () => { tryMount(); retitle(); globalThis.LT41_I18N?.onLangChange?.(retitle); }, { once: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tryMount, { once: true });

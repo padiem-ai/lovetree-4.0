@@ -1,5 +1,7 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
 function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,publishBounds,resizeFlight,cancelFlight }) {
+  // 지도 안쪽 글: 사전(map.*)으로 그리고, 사전이 없으면 같은 한국어 문장을 쓴다(#2570 결). 글자 줄만 고친다(배치 계산 불변).
+  const tx = (key, vars, fallback) => { const s = globalThis.LT41_I18N?.t?.(key, vars); return s && s !== key ? s : fallback; };
   let BOX = { x: 0, y: 0, w: 1200, h: 800 },
     NETFIT = null,
     CONCENTRIC = null,
@@ -172,7 +174,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
               location.origin
             );
           } catch {}
-          toast('태그 정리에서 제목으로 제안받을 수 있어요.');
+          toast(tx('map.tagSuggestToast', null, '태그 정리에서 제목으로 제안받을 수 있어요.'));
         };
     }
     if (!show) return;
@@ -390,7 +392,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   /* 보고마다 머리줄 설명 한 문장 — 이어진 길·묶음·시간 순만 다르다.
      #2509(대표 결정 12-10): 이어진 길은 묶음 사이 선을 대표 선만 그리므로 그 사실과 길을 보는 방법을 알린다(사전 map.heroNetwork).
      사전이 아직 안 붙은 첫 그림(모듈보다 먼저 도는 일반 스크립트)에서는 같은 한국어 문장을 쓴다. */
-  const HERO_KEYS = { network: 'map.heroNetwork' };
+  const HERO_KEYS = { network: 'map.heroNetwork', tag: 'map.heroTag', time: 'map.heroTime' };
   const HERO_LINES = {
     network: '묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.',
     tag: '같은 가수·노래·무대 태그끼리 모아 보는 지도예요',
@@ -403,7 +405,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   function paintHero() {
     const p = document.querySelector('.hero p');
     // #1285 4번: 시간 순에서는 가운데 줄에서 떨어진 '여기서 시작'을 제목 줄로 옮긴다.
-    if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (heroLine(state.view) || heroLine('network'));
+    if (p) p.textContent = state.view === 'time' ? `${tx('map.startHerePrefix', null, '여기서 시작 · ')}${heroLine('time')}` : (heroLine(state.view) || heroLine('network'));
   }
   /* #2509: 사전 모듈이 붙은 뒤(load)·언어를 바꾼 뒤 안내 줄을 다시 쓴다. 글이 바뀌어 줄 수가 달라지면 지도 상자를 다시 잰다(안내 줄 아래 끝이 위 여백이다). */
   function repaintHero() {
@@ -462,10 +464,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (v !== 'tag' || $('tagEmpty')?.hidden !== false)
       toast(
         v === 'tag'
-          ? '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.'
+          ? tx('map.viewTagToast', null, '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.')
           : v === 'time'
-            ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
-            : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'
+            ? tx('map.viewTimeToast', null, '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.')
+            : tx('map.viewNetworkToast', null, '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.')
       );
   }
   // 확대해서 한 점을 지도 상자 가운데로. 배율은 전체 보기(1) 기준 배수다.
