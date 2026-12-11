@@ -379,6 +379,23 @@ test('#1443 주인이 쓴 댓글만 이미 공개된 주인 @아이디를 개인
   }
 });
 
+test('#2547: 댓글의 공개 아이디는 저마다 별도 링크, 나·탈퇴·지운 댓글은 이름 링크가 없다', async () => {
+  globalThis.document = { createElement(tag) {
+    return { tag, children: [], setAttribute() {}, append(...items) { this.children.push(...items); } };
+  } };
+  try {
+    const {commentHead} = await import('../public/v41/community-comment-head.mjs');
+    const head = commentHead({authorHandle:'fan_three', authorLabel:'@fan_three', aiTester:true});
+    assert.equal(head.children.find(item => item?.tag === 'a')?.href, '#u/fan_three');
+    assert.equal(head.children.find(item => item?.className === 'community-ai')?.textContent, 'AI 명예회원');
+    for (const comment of [
+      {mine:true, authorHandle:'my_handle', authorLabel:'나'},
+      {isOwner:true, authorHandle:'', authorLabel:'떠난 회원'},
+      {deleted:true, authorHandle:'deleted_fan', authorLabel:'@deleted_fan'}
+    ]) assert.ok(!commentHead(comment,{ownerHandle:'old_owner'}).children.some(item=>item?.tag==='a'));
+  } finally { delete globalThis.document; }
+});
+
 test('#1443 개인 페이지 주소 한 벌: #u/<아이디>, 공유 /u/<아이디>, 형식이 틀리면 빈 아이디', async () => {
   const {personHandle, personHash, parsePersonHash, isPersonHash, personShareUrl} = await import('../public/v41/person-route.mjs');
   assert.equal(personHandle(' Tree_Keeper '), 'tree_keeper');

@@ -323,7 +323,7 @@ const communityHandler = createMyNewsHandler({
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
   service: createMomentCommunityService({
-   rateLimiter, communityRepo, aiReactionSettings,
+   rateLimiter, communityRepo, aiReactionSettings, handleRepo,
    shareRepo, workspaceRepo: repo, visibilityRepo,
    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
   }),
@@ -351,7 +351,7 @@ const feedbackOutboxDispatcher = createFeedbackOutboxDispatcher({
 const feedbackHandler = createFeedbackHandler({
  authenticate: guardedAuthenticate,
  service: createFeedbackService({
-  feedbackRepo, productId: LOVETREE_PRODUCT_ID, admin, opsNotify, outbox: feedbackOutbox, proxyProofTrusted,
+  feedbackRepo, handleRepo, productId: LOVETREE_PRODUCT_ID, admin, opsNotify, outbox: feedbackOutbox, proxyProofTrusted,
   // 받는 운영센터가 보낸 사람 닉네임 항목을 받을 수 있게 된 뒤에만 켠다(받는 쪽은 모르는 항목을 거절한다).
   nameOf: LOVETREE_FEEDBACK_OUTBOX_SEND_NAME === '1'
    ? (subjectId) => adminCustomersRepoForNames.displayNameOf({ productId: LOVETREE_PRODUCT_ID, subjectId })

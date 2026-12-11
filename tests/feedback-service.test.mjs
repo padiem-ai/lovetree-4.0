@@ -12,12 +12,12 @@ const PRODUCT = 'lovetree-test';
 const TEST_PROXY_SECRET = 'feedback-test-only-proxy-secret-with-sufficient-length';
 const principal = subjectId => ({productId: PRODUCT, subjectId});
 
-function setup() {
+function setup({handleRepo=null}={}) {
   const feedbackRepo = createMemoryFeedbackRepo();
   const admin = {roleFor: async value => (value?.subjectId === 'admin' ? 'admin' : null)};
   let clock = 0;
   const proxyProofTrusted = request => verifyProxyProof(request, {secret: TEST_PROXY_SECRET, enforce: true}).reason === 'valid';
-  const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin, now: () => clock, proxyProofTrusted});
+  const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin, handleRepo, now: () => clock, proxyProofTrusted});
   // 인증: account 헤더가 있으면 로그인, 없으면 401(로그아웃).
   const authenticate = async request => {
     const subjectId = request.headers?.account;
@@ -39,6 +39,21 @@ function setup() {
   });
   return {feedbackRepo, service, handle, call, tick: ms => { clock += ms; }};
 }
+
+test('#2547: 운영센터 의견 목록에 익명 여부와 가입자의 공개 아이디만 새로 붙인다', async () => {
+  const batches=[];
+  const {call}=setup({handleRepo:{handlesFor:async({subjectIds})=>{
+    batches.push(subjectIds);return new Map([['alice',{handle:'public_fan',email:'private@example.test',displayName:'비공개 실명'}]]);
+  }}});
+  for(const [account,body] of [['alice','회원 의견'],['alice','두 번째 의견'],['','방문자 의견']])
+    assert.equal((await call('POST','/api/feedback',{account,body:{category:'bug',body}})).status,201);
+  const result=await call('GET','/api/admin/feedback',{account:'admin'});
+  assert.equal(result.status,200);
+  const rows=result.body.feedback;
+  assert.deepEqual(rows.map(row=>[row.body,row.authorHandle,row.anonymous]).sort(),[['두 번째 의견','public_fan',false],['방문자 의견','',true],['회원 의견','public_fan',false]]);
+  assert.deepEqual(batches,[['alice']]);
+  assert.doesNotMatch(JSON.stringify(rows),/private@example|비공개 실명/);
+});
 
 test('로그인은 의견을 저장하고 받은 id·상태를 돌려준다', async () => {
   const {call} = setup();

@@ -326,3 +326,32 @@ test('홈 화면 추가 안내: 안드로이드 크롬·설치 전·처음 세 �
   assert.equal(installHintWanted({ userAgent: android, standalone: true, count: 0 }), false);
   assert.equal(installHintWanted({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1', count: 0 }), false);
 });
+
+// #2553: 앱마다 공유 문자열 모양이 다르다 — 유튜브·틱톡·인스타·X의 실제 공유 글에서 주소를 찾고,
+// url→text→title 순으로 고른 뒤 기존 판정(quick-add)으로 분류해 같은 담기 흐름에 실린다.
+test('#2553 공유 문자열에서 주소 찾기: 유튜브·틱톡·인스타·X 예시', () => {
+  const rows = [
+    // 유튜브: 제목 뒤에 youtu.be 주소가 붙어 온다(문장부호가 붙어도 주소만 남는다).
+    [{ text: '재미있는 영상 제목 https://youtu.be/dQw4w9WgXcQ?si=abc123' }, 'https://youtu.be/dQw4w9WgXcQ?si=abc123'],
+    [{ text: '제목입니다! https://www.youtube.com/watch?v=dQw4w9WgXcQ.' }, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+    // 틱톡: 짧은 주소 한 줄만 오는 경우가 많다.
+    [{ text: 'https://www.tiktok.com/@creator/video/7371234567890123456' }, 'https://www.tiktok.com/@creator/video/7371234567890123456'],
+    [{ url: '', text: '', title: 'vm.tiktok.com/ZM8abc/ 링크' }, ''],   // 주소가 아니면 찾지 않는다(스키마 없이 못 찾음)
+    // 인스타: 릴 주소가 본문에 섞여 온다.
+    [{ text: '이 릴스 봐줘 https://www.instagram.com/reel/C9xYzAbCdEf/?igsh=MTIzaGVhZA==' }, 'https://www.instagram.com/reel/C9xYzAbCdEf/?igsh=MTIzaGVhZA=='],
+    // X: 글과 함께 status 주소가 온다.
+    [{ text: '이 글 봐 https://x.com/someuser/status/1801234567890123456' }, 'https://x.com/someuser/status/1801234567890123456'],
+    // 제목 칸에만 주소가 있어도 찾고, url 칸이 있으면 그쪽을 먼저 쓴다.
+    [{ title: '제목 https://example.com/from-title' }, 'https://example.com/from-title'],
+    [{ url: 'https://example.com/from-url', text: '본문 https://example.com/from-text' }, 'https://example.com/from-url'],
+    [{ text: '주소 없이 글만 있어요' }, ''],
+  ];
+  for (const [input, expected] of rows) {
+    assert.equal(resolveIntakeCandidate(input), expected, JSON.stringify(input));
+    if (expected) {
+      const cls = classifyIntake(expected, describeLike);
+      assert.equal(cls.status, 'ok', `분류 ok: ${expected}`);
+      assert.equal(cls.url, expected);
+    }
+  }
+});
