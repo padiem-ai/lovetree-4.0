@@ -222,11 +222,11 @@ test('resolveMediaMetadata: 비메오는 영상 정보를 넘기고 비공개면
   const asked = [];
   const okFetch = async (path) => {
     asked.push(path);
-    return { ok: true, json: async () => ({ videoId: '123456789', title: '바다 산책', authorName: '러브트리', thumbnailUrl: 'https://i.vimeocdn.com/video/123456789_640.jpg' }) };
+    return { ok: true, json: async () => ({ videoId: '123456789', title: '바다 산책', authorName: 'Vimeo Staff', thumbnailUrl: 'https://i.vimeocdn.com/video/123456789_640.jpg' }) };
   };
   assert.deepEqual(await resolveMediaMetadata('https://vimeo.com/123456789', { describe: describeVimeo, fetchImpl: okFetch }), {
     platform: 'vimeo', videoId: '123456789',
-    mediaMetadata: { title: '바다 산책', channel: '러브트리', thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' }
+    mediaMetadata: { title: '바다 산책', channel: 'Vimeo Staff', thumbnail: 'https://i.vimeocdn.com/video/123456789_640.jpg' }
   });
   assert.deepEqual(asked, ['/api/vimeo/oembed?url=https%3A%2F%2Fvimeo.com%2F123456789']);
   const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { code: 'vimeo_private', message: 'x' } }) });

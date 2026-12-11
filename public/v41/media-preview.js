@@ -292,7 +292,9 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
   // #1635: 썸네일에는 그림만 둔다. 재생 동작은 아래 공통 조작 줄이 맡는다.
   ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+'</figure>'+cached
   :(tiktokCard?tiktokCard:vimeoCard?vimeoCard:linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
- const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.'));
+ // 비메오는 재생 단추가 있으면 '원본 사이트에서…' 문장을 두지 않는다(재생 실패 때만 onError가 안내한다).
+ const vimeoPlayable=m.kind==='vimeo'&&!!vimeoThumb;
+ const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':(vimeoPlayable?'':'원본 사이트에서 확인할 수 있어요.')));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
  const play=auto?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':((m.kind==='tiktok'&&(!compact||tiktokThumb))||(m.kind==='vimeo'&&(!compact||vimeoThumb))?'<button type="button" class="lt-yt-play" data-lt-play aria-label="바로 재생"><span aria-hidden="true">▶</span> 재생</button>':'');
   const expand=!compact&&(canLoad&&(m.kind==='youtube'||m.kind==='video')||m.kind==='tiktok'||m.kind==='vimeo')?'<button type="button" data-lt-expand>크게 보기</button>':'';

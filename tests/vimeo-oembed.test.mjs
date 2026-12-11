@@ -10,7 +10,7 @@ import { bindVimeoFrame, vimeoEmbedUrl, createVimeoQueuePlayer } from '../public
 
 const ID = '123456789';
 const jsonResponse = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, async json() { return data; } });
-const meta = { title: '바다 산책', author_name: '러브트리', thumbnail_url: 'https://i.vimeocdn.com/video/123456789_640.jpg', html: '<iframe src="https://player.vimeo.com/video/123456789"></iframe>' };
+const meta = { title: '바다 산책', author_name: 'Vimeo Staff', thumbnail_url: 'https://i.vimeocdn.com/video/123456789_640.jpg', html: '<iframe src="https://player.vimeo.com/video/123456789"></iframe>' };
 
 test('#791 비메오 번호 추출은 여러 모양만 받고 닮은 호스트는 거부한다', () => {
   assert.equal(vimeoVideoId(ID), ID);
@@ -97,12 +97,12 @@ test('#791 비메오 oEmbed 경로는 인증을 요구하고 GET만 받는다', 
 test('#791 비메오 정보 조회는 비공개만 blocked로 가르고 실패는 null이다', async () => {
   const okFetch = async (path) => {
     assert.match(path, /^\/api\/vimeo\/oembed\?url=/);
-    return { ok: true, json: async () => ({ videoId: ID, title: '바다 산책', authorName: '러브트리', thumbnailUrl: meta.thumbnail_url, canonicalUrl: 'https://vimeo.com/123456789' }) };
+    return { ok: true, json: async () => ({ videoId: ID, title: '바다 산책', authorName: 'Vimeo Staff', thumbnailUrl: meta.thumbnail_url, canonicalUrl: 'https://vimeo.com/123456789' }) };
   };
   const metaGot = await fetchVimeoMetadata('https://vimeo.com/123456789', okFetch);
   assert.deepEqual(vimeoSaveFields(metaGot), {
     platform: 'vimeo', videoId: ID,
-    mediaMetadata: { title: '바다 산책', channel: '러브트리', thumbnail: meta.thumbnail_url }
+    mediaMetadata: { title: '바다 산책', channel: 'Vimeo Staff', thumbnail: meta.thumbnail_url }
   });
   for (const code of ['vimeo_private', 'vimeo_embed_forbidden']) {
     const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { code, message: 'x' } }) });
