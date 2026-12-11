@@ -5,6 +5,7 @@ import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 import {shareUrlFor,shareCopyFailure} from '../share-link.mjs';
 import {lazyPanelStyle} from './lazy-panel.mjs';
+import {t} from '../i18n/index.mjs';
 
 // #1865 3단계: 공유·공개 상태가 바뀌면 내 화면이 기억한 '내 공개 트리 주소'를 지워 다음 화면이 새로 묻게 한다.
 const forgetOwnPublicTrees=()=>void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
@@ -60,12 +61,42 @@ export function createSharePanel(deps) {
       $('share-current-open').href = url;
       $('share-current-copy').dataset.url = url;
     }
+    paintShareLineCopy();
     const showFlow = !hasActive || shareNewMode;
     for (const id of ['share-intro', 'share-visibility', 'share-steps', 'share-next', 'share-form']) $(id).hidden = !showFlow;
     if (!showFlow) $('share-preview-result').hidden = true;
     $('share-start-new').hidden = !hasActive || shareNewMode;
     $('share-new-note').hidden = !hasActive;
   }
+  // #2501: 공유 한 줄(shareLine) — 링크와 함께 보낼 기본 문구. 내 트리(쓰기 가능)에서만 보이고, 옆의 ✦ 단추가 작은 대화창을 연다.
+  const shareTree = () => deps.getModel?.()?.trees?.find(item => item.id === window.LT41?.tree?.id) || null;
+  const shareLineUrl = () => $('share-current-copy').dataset.url || ($('share-created').hidden ? '' : $('share-url').value) || '';
+  function paintShareLineCopy() { const button = $('share-line-copy'); if (button) button.disabled = !shareLineUrl(); }
+  function paintShareLine() {
+    const field = $('share-line-field');
+    if (!field) return;
+    const member = getMember();
+    field.hidden = !(getSource() === 'server' && member?.snapshot?.().owned && member.snapshot().writable && shareTree());
+    $('share-line').value = shareTree()?.shareLine || '';
+    paintShareLineCopy();
+  }
+  function saveShareLine() {
+    const tree = shareTree();
+    if (!tree) return true;
+    const value = $('share-line').value.trim();
+    if ((tree.shareLine || '') === value) return true;
+    try { getMember().apply('editTreeBlurbs', {shareLine: value}, {treeId: tree.id}); $('share-line-note').textContent = t('assist.share.lineSaved'); return true; }
+    catch (error) { $('share-line-note').textContent = error?.message || t('assist.card.saveFailed'); return false; }
+  }
+  $('share-line').onchange = saveShareLine;
+  $('share-line-copy').onclick = async () => {
+    if (!saveShareLine()) return;
+    const line = $('share-line').value.trim(), url = shareLineUrl();
+    try { await navigator.clipboard.writeText(line ? line + '\n' + url : url); $('share-feedback').textContent = t('assist.share.copied'); }
+    catch { $('share-feedback').textContent = shareCopyFailure(); }
+  };
+  // 도우미가 소개글을 저장하면 열려 있는 공유 창의 한 줄도 같이 바뀐다.
+  globalThis.addEventListener?.('lt41-blurbs-saved', paintShareLine);
   $('share-current-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');
@@ -253,6 +284,7 @@ export function createSharePanel(deps) {
     paintShareDiscover();
     paintShareVisibility();
     paintShareSteps('choose');
+    paintShareLine();
     panel('share-panel');
     void loadShareList();
   }
@@ -298,6 +330,7 @@ export function createSharePanel(deps) {
     // 2026-11-30(#1813): 공유하기로 공개 행이 생겼으니 공개 상태 표시를 다시 그린다.
     void paintShareVisibility();
     $('share-created').hidden = false;
+    paintShareLineCopy();
     $('share-copy-note').textContent = '';
     $('share-feedback').textContent = '새 공유 주소를 만들었어요. 전에 보낸 주소도 그대로 쓸 수 있어요.';
     sharePreviewKey = ''; sharePreviewToken = '';

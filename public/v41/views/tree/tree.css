@@ -99,9 +99,10 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 .ts-focused-title[hidden],.ts-note[hidden]{display:none}
 
 /* 뿌리(첫 순간) */
-.ts-card.is-root{border-color:var(--lt-gold-deep);box-shadow:0 0 0 1px var(--lt-gold-line),0 0 34px var(--lt-gold-glow),var(--ts-card-shadow)}
-.ts-first{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);border:1px solid var(--lt-gold-line);
-  color:var(--lt-gold);font-size:12px;line-height:1.4}
+.ts-card.is-root{border-color:var(--lt-gold-deep);box-shadow:0 0 0 1px var(--lt-gold-line),0 0 34px var(--lt-gold-glow),var(--ts-card-shadow);overflow:visible;contain:size layout style}
+.ts-card.is-root .ts-thumb{border-radius:var(--lt-r-card) var(--lt-r-card) 0 0}
+.ts-first{position:absolute;left:8px;top:-11px;padding:2px 8px;border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);border:1px solid var(--lt-gold-line);
+  color:var(--lt-gold);font-size:12px;line-height:1.4;z-index:2}
 /* 묶음 가지('+24개')와 접기 단추 */
 .ts-chip{display:flex;align-items:center;justify-content:center;border:1px dashed var(--ts-bundle);border-radius:var(--lt-r-pill);
   background:color-mix(in srgb,var(--ts-bundle) 16%,var(--ts-card-bg));color:var(--ts-bundle);font-size:13px;font-weight:700;line-height:1}
@@ -138,7 +139,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 }
 .ts-detail h2{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
-  align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);overflow-wrap:anywhere;
+  align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);word-break:keep-all;overflow-wrap:anywhere;
 }
 .ts-detail-scroll{overflow:auto;overscroll-behavior:contain;container-type:size;padding:0 16px 16px}
 .ts-detail-scroll:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:-2px}
@@ -239,7 +240,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-detail .ts-detail-record p{margin:6px 0 0}
 .ts-detail .ts-detail-record .ts-record-meta{margin-top:12px;font-size:13px;color:var(--ts-soft-ink)}
 .ts-detail .ts-detail-record p[hidden]{display:none}
-.ts-record-tags{display:flex;flex-wrap:wrap;gap:6px}
+.ts-record-tags{display:flex;flex-wrap:wrap;gap:6px;scroll-margin-bottom:12px}
 .ts-tag{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);font-size:12px;line-height:1.3}
 .ts-detail-people{display:grid;gap:2px;margin-top:10px}
 .ts-detail-people[hidden]{display:none}
@@ -293,6 +294,14 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 /* 단추 줄: 책에서 이어 보기(주 단추) · 보드 · 지도 · YouTube */
 .ts-detail-actions .ts-detail-control{flex:1 1 auto}
 .ts-detail-actions .is-primary{flex-grow:2}
+@media(max-width:600px){
+  /* 휴대폰 순간 판 단추: 주 단추는 판 폭 전체 첫 줄, 나머지는 같은 폭 셋 둘째 줄. 재생 판 단추 줄은 그대로 둔다.
+     단추 두 줄로 아래 고정 칸이 높아지는 만큼 영상 칸을 줄여 본문에서 이전 칸이 계속 보인다. */
+  .ts-detail .ts-poster,.ts-detail .lt-yt-frame{width:min(100%,max(120px,calc((100cqh - 124px) * 16 / 9)))}
+  .ts-path-btn{min-height:44px}
+  .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions .is-primary{grid-column:1/-1}
+}
 .ts-detail .ts-detail-control.is-primary{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .ts-detail .ts-detail-control.is-primary:hover{color:var(--lt-primary-ink)}
 .ts-detail .ts-detail-control:disabled{cursor:default;opacity:.7}
@@ -340,9 +349,6 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-field select{appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
 .ts-pathbar-formactions{display:flex;gap:8px}
 .ts-pathbar-status{margin:0;font-size:13px;line-height:1.4;color:var(--lt-pearl)}
-/* 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다. */
-.ts-path-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;margin:0;max-width:min(92vw,480px);padding:10px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.ts-path-toast[hidden]{display:none}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
   /* 휴대폰: 길을 고정해 보는 동안은 칩 줄을 접어 길 막대를 낮게 둔다(아래 판의 이어진 순간이 스크롤 없이 보이게). 풀면 칩이 돌아온다. */
@@ -363,10 +369,13 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 /* 재생 중에는 제목·닫기를 재생 판 한 곳에만 둔다 — 길 띠는 재생 동안 감춘다. */
 .ts-workspace:has(.ts-layout[data-play=on]) .ts-pathbar{display:none}
 /* 영상 칸은 스크롤 밖에 고정이다 — 순서 목록을 눌러 스크롤해도 영상이 밀려 나가지 않는다. 휴대폰은 재생 칸을 70%로 키운다. */
-.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto}
+.ts-play{grid-template-rows:auto auto minmax(0,1fr) auto;word-break:keep-all}
+.ts-play a{overflow-wrap:anywhere}
 .ts-play-top{min-width:0;padding:0 16px 8px}
 .ts-play .ts-play-reflection{margin:0 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.5 var(--lt-ui)}
-.ts-play-stage{width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.ts-play-stage{position:relative;width:min(100%,420px);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.ts-play-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ts-play-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:6px 14px;border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);white-space:nowrap}
 @media(max-width:699px){
   .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,72%)}
   /* 휴대폰 재생 중: 길 막대는 제목과 ×만 남기고(제목·감상은 재생 칸 위에 이미 있다), 영상은 왼쪽·글은 오른쪽에 둬서 순서 목록이 보이게 한다. */
@@ -376,10 +385,27 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   .ts-play .ts-play-now{margin-top:0}
   .ts-play .ts-play-header{padding:8px 12px 4px}
   .ts-play .ts-detail-scroll{padding-inline:12px}
-  .ts-play .ts-play-hint{display:none}
+}
+@media(max-width:600px){
+  /* 휴대폰: 영상은 판 폭 전체 16:9로 위에, 감상은 제목 아래 한 줄, 설명도 한 줄로 보인다.
+     재생 목록이 적어도 3줄 보이게 판을 키우고 영상 높이를 화면의 24%까지로 줄인 뒤 위아래를 조인다. */
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,86%)}
+  .ts-play-top{display:block;padding:0 12px 4px}
+  .ts-play-top>.ts-play-stage{width:min(100%,calc(24vh * 16 / 9));margin:0 auto 4px}
+  .ts-play .ts-play-header{padding:4px 12px 2px}
+  .ts-play .ts-play-reflection{-webkit-line-clamp:1;margin:0 0 4px}
+  .ts-play .ts-play-top .ts-play-now{margin-top:4px}
+  .ts-play .ts-play-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+  .ts-play .ts-play-foot{padding:6px 12px 8px;gap:4px}
+  .ts-play .ts-play-list{margin:0 0 8px}
+}
+@media(max-width:600px) and (max-height:760px){
+  /* 짧은 휴대폰 화면: 목록 3줄을 지키려고 판을 더 키우고 영상 높이를 화면의 20%까지로 줄인다. */
+  .ts-layout[data-play=on]:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,92%)}
+  .ts-play-top>.ts-play-stage{width:min(100%,calc(20vh * 16 / 9))}
 }
 @media(max-height:400px){.ts-play-stage{width:min(100%,160px)}}
-.ts-play-stage>div,.ts-play-stage iframe{display:block;width:100%;height:100%;border:0}
+.ts-play-stage>div,.ts-play-stage iframe{display:block;position:relative;z-index:1;width:100%;height:100%;border:0}
 .ts-play .ts-play-notice{margin:8px 0 0;font-size:13px;line-height:1.45}
 .ts-play .ts-play-notice a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .ts-play .ts-play-original{display:inline-flex;align-items:center;min-height:44px}

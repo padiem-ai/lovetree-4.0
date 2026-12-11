@@ -1,0 +1,94 @@
+// #2501: AI 도우미 연결 — 머리줄 ✦ 단추·트리 메뉴 입구·작은 대화창 단추를 도우미 판(assist/)에 잇는다.
+// 도우미 모듈은 처음 쓸 때만 불러온다(셸 첫 그림에 보태지 않는다). 저장은 기존 길(shellTags.saveMoments, member.apply)만 쓴다.
+import { t } from '../i18n/index.mjs';
+import { displayTreeTitle } from '../tree-name.mjs';
+
+export function createAssistRuntime(ctx) {
+  let loading = null;
+  let subject = '';
+
+  function context() {
+    const lt = window.LT41;
+    const snapshot = ctx.member?.snapshot?.() || {};
+    const trees = Array.isArray(ctx.model?.trees) ? ctx.model.trees : [];
+    const tree = lt?.tree?.id ? trees.find((item) => item.id === lt.tree.id) : null;
+    const owned = ctx.source === 'server' && !!snapshot.owned;
+    return {
+      subject: snapshot.owned ? snapshot.subject || '' : '',
+      current: ctx.current,
+      source: ctx.source,
+      owned,
+      writable: owned && !!snapshot.writable,
+      treeId: tree?.id || '',
+      treeTitle: tree ? displayTreeTitle(tree.title || tree.subject || '') : '',
+      treeOf: (id) => trees.find((item) => item.id === id) || null,
+      momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
+      saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
+      saveBlurbs({ treeId, input }) {
+        try { ctx.member.apply('editTreeBlurbs', input, { treeId }); window.dispatchEvent(new CustomEvent('lt41-blurbs-saved', { detail: { treeId } })); return { ok: true }; }
+        catch (error) { return { ok: false, error: error?.message || 'failed' }; }
+      }
+    };
+  }
+
+  async function load() {
+    loading ??= import('../assist/assist-boot.mjs').then((boot) => {
+      subject = context().subject;
+      return boot.createAssist({
+        getContext: context, t, toggleButton: ctx.$('assist-toggle'), subject,
+        storage: (() => { try { return globalThis.sessionStorage; } catch { return null; } })()
+      });
+    });
+    const loaded = await loading;
+    const next = context().subject;
+    if (next !== subject) {
+      loaded.engine.cancel();
+      loaded.ui.resetComposer();
+      loaded.store.bindSubject(next);
+      subject = next;
+    }
+    return loaded;
+  }
+
+  /** initialContent: { type, id, title, text }. 판만 열고, 이 내용은 질문을 보낼 때 붙인다. */
+  async function openPanel({ from = null, focusFeature = '', initialContent } = {}) {
+    if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
+    const { ui } = await load();
+    ui.openPanel({ from, initialContent });
+    if (focusFeature) ui.elements().panel?.querySelector('button[data-feature="' + focusFeature + '"]:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  return {
+    mount() {
+      const toggle = ctx.$('assist-toggle');
+      if (!toggle) return;
+      toggle.setAttribute('aria-label', t('assist.open'));
+      toggle.querySelector('.lt-assist-toggle-label').textContent = t('assist.title');
+      toggle.addEventListener('click', async () => {
+        if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
+        const { ui } = await load();
+        ui.togglePanel(toggle);
+      });
+      // 트리 메뉴 입구: 판을 열고 그 제안 단추에 초점을 둔다(요청은 사용자가 단추를 눌러야 시작한다).
+      window.addEventListener('lt41-assist-open', (event) => {
+        void openPanel({ from: event.detail?.from || toggle, focusFeature: event.detail?.feature || '', initialContent: event.detail?.initialContent });
+      });
+      // 어느 자리에든 data-assist-mini 단추를 두면 그 옆에 작은 대화창이 뜬다. data-assist-features="intro,tree_tidy"로 제안을 좁힌다.
+      document.addEventListener('click', async (event) => {
+        const anchor = event.target.closest?.('[data-assist-mini]');
+        if (!anchor) return;
+        event.preventDefault();
+        const { ui } = await load();
+        if (ui.isMiniOpen()) { ui.closeMini({ restoreFocus: false }); }
+        ui.openMini({
+          anchor,
+          features: anchor.dataset.assistFeatures ? anchor.dataset.assistFeatures.split(',').map((item) => item.trim()).filter(Boolean) : null,
+          // 모달 창 안의 단추라면 그 창이 판을 가리지 않게 먼저 닫는다.
+          onExpand: (from) => { const dialog = from?.closest?.('dialog[open]'); if (dialog?.id) ctx.shellDialogs?.requestClose?.(dialog.id); }
+        });
+      });
+    },
+    openPanel,
+    load
+  };
+}

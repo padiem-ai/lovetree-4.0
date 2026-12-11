@@ -237,6 +237,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.tx = 0;
     state.ty = 0;
   }
+  // #2546(개정): 첫 맞춤은 배율을 키우지 않는다 — 모든 점이 영역 안에 들어오는 맞춤(scale 1, 60개 초과만 denseFit)이 기준이다.
+  // 44px 간격은 점을 누르거나 잇기를 켤 때 주변을 확대해 맞추는 동작(중심으로 가기·잇기 확대)이 맡는다.
   function fitMapView() {
     fitView();
     const fit = denseFit();

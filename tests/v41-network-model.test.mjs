@@ -630,8 +630,14 @@ test('#2509 성긴 지도(점 2~3개): 첫 순간 옆 두 점을 잇는 선이 �
     const t = Math.max(0, Math.min(1, ((a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y)) / ((c.x - b.x) ** 2 + (c.y - b.y) ** 2)));
     const gapToFirst = Math.hypot(a.x - (b.x + t * (c.x - b.x)), a.y - (b.y + t * (c.y - b.y)));
     assert.ok(gapToFirst >= 20 + 8, `b→c 선과 첫 순간(고리 20px) 사이 ${gapToFirst.toFixed(1)}px`);
-    const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3;
-    assert.ok(Math.abs(cx - (box.x + box.w / 2)) < 1e-6 && Math.abs(cy - (box.y + box.h / 2)) < 1e-6, '무리 가운데가 상자 가운데');
+    // #2546 PC 개정: 넓은 상자(폭 >640px)에서는 무게중심이 아니라 덩어리 상자 가운데를 상자 가운데에 맞춘다(넓은 화면의 무게중심 기준을 덩어리 상자 기준으로 바꾼다). 좁은 상자는 종전 무게중심 그대로.
+    if (box.w > 640) {
+      const bcx = (Math.min(a.x, b.x, c.x) + Math.max(a.x, b.x, c.x)) / 2, bcy = (Math.min(a.y, b.y, c.y) + Math.max(a.y, b.y, c.y)) / 2;
+      assert.ok(Math.abs(bcx - (box.x + box.w / 2)) < 1e-6 && Math.abs(bcy - (box.y + box.h / 2)) < 1e-6, '덩어리 상자 가운데가 상자 가운데');
+    } else {
+      const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3;
+      assert.ok(Math.abs(cx - (box.x + box.w / 2)) < 1e-6 && Math.abs(cy - (box.y + box.h / 2)) < 1e-6, '무리 가운데가 상자 가운데');
+    }
   }
 });
 

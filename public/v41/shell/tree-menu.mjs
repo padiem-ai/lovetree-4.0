@@ -1,6 +1,7 @@
 import { normalizeTreeOpenView } from '../tree-open-view.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { inboxCountLabel } from '../inbox-model.mjs';
+import { t } from '../i18n/index.mjs';
 // createTreeMenu — shell.mjs에서 코드 위치만 옮긴 모듈(#886 PR 2). 동작은 그대로다.
 export function createTreeMenu(deps){
 const { $, document, window, location, treePopover, treeTrigger, thumbnailCandidates, coverFallbackAttrs, coverModeOf, normalizeCoverDesign, displayTreeTitle, cleanupAvailable, writeLocation, renderAccount, flowNavigation, choose, show, openEditor, openLoginStart } = deps;
@@ -62,8 +63,11 @@ function renderTreeMenu(){
   +'<button type="button" role="menuitem" data-tree-action="tags"><span class="tree-action-icon" aria-hidden="true">#</span>태그 정리</button>'
   +'<button type="button" role="menuitem" data-tree-action="cleanup"><span class="tree-action-icon" aria-hidden="true">✦</span>순간 정리'+(cleanCount>0?' ('+cleanCount+')':'')+'</button>'
   +'</div>';
+ // #2501: AI 도우미 입구 — 내 트리(쓰기 가능)에서만. 도우미 판을 열고 그 제안 단추에 초점을 둔다(요청은 사용자가 단추를 눌러야 시작한다).
+ const assistLinks=deps.source==='server'&&deps.member?.snapshot().owned&&deps.member.snapshot().writable&&currentTree
+  ? '<div class="tree-assist-links" role="group" aria-label="'+escHTML(t('assist.title'))+'"><button type="button" role="menuitem" data-tree-action="assist-tidy"><span aria-hidden="true">✦</span> '+escHTML(t('assist.entry.tidy'))+'</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="assist-intro"><span aria-hidden="true">✦</span> '+escHTML(t('assist.entry.intro'))+'</button></div>' : '';
  const viewsLinks='<div class="tree-views-links" role="group" aria-label="모두 보기"><button type="button" role="menuitem" data-tree-action="shelf">서재</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="moments">내 모든 순간</button></div>';
-  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${viewsLinks}</div>`;
+  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${assistLinks}${viewsLinks}</div>`;
  treePopover.querySelector('[data-tree-close]')?.addEventListener('click',()=>closeTreeMenu(true));
  const search=treePopover.querySelector('[data-tree-search]');
  search?.addEventListener('input',()=>{
@@ -95,6 +99,7 @@ function renderTreeMenu(){
  // #627 PR B: 기존 '정리' 옆의 두 번째 입구 — 꼬리표 정리(이름 바꾸기·합치기·제안).
  treePopover.querySelector('[data-tree-action="tags"]')?.addEventListener('click',()=>{closeTreeMenu();deps.shellTagManager.open();});
  treePopover.querySelector('[data-tree-action="manage"]')?.addEventListener('click',()=>{deps.shellPanels.openTreeManager();closeTreeMenu();});
+ for(const [action,feature] of [['assist-tidy','tree_tidy'],['assist-intro','intro']])treePopover.querySelector('[data-tree-action="'+action+'"]')?.addEventListener('click',()=>{closeTreeMenu();window.dispatchEvent(new CustomEvent('lt41-assist-open',{detail:{feature,from:document.getElementById('record-menu')}}));});
  treePopover.querySelector('[data-tree-action="share"]')?.addEventListener('click',()=>{closeTreeMenu();$('share-menu').click();});
  // #394: 첫 화면 순간 목록을 지금 트리가 골라진 상태로 연다. 화면을 다시 불러오므로 요청을 전역 플래그로 남긴다.
  treePopover.querySelector('[data-tree-action="moments"]')?.addEventListener('click',()=>{closeTreeMenu();window.LT41_MOMENTS_OPEN={treeId:window.LT41?.tree?.id||''};show('src064-orbit.html');});

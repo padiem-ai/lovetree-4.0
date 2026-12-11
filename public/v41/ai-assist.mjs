@@ -46,7 +46,7 @@ function fragmentText(eventName, data) {
   }
 }
 
-function donePayloadOf(eventName, data) {
+function donePayloadOf(eventName, data, ask) {
   if (eventName === 'error') return { status: 'unavailable' };
   try {
     const json = JSON.parse(data);
@@ -54,31 +54,39 @@ function donePayloadOf(eventName, data) {
     const status = DONE_STATUSES.has(json.status) ? json.status : null;
     const named = ['done', 'complete', 'completed', 'final', 'result'].includes(eventName);
     if (!status && !named) return null;
-    return { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
+    return ask
+      ? { status: status || 'ok', card: json.card }
+      : { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
   } catch {
     return null;
   }
 }
 
-export async function streamAiAssist({ payload, signal: callerSignal = null, onText = null, timeoutMs = AI_ASSIST_CLIENT_TIMEOUT_MS }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+export async function streamAiAssist({ payload, signal: callerSignal = null, onText = null, timeoutMs = AI_ASSIST_CLIENT_TIMEOUT_MS, ask = false }, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let timedOut = false;
   let cancelled = false;
   const forwardAbort = () => { cancelled = true; controller?.abort(); };
   if (callerSignal) {
-    if (callerSignal.aborted) cancelled = true;
+    if (callerSignal.aborted) forwardAbort();
     else callerSignal.addEventListener?.('abort', forwardAbort, { once: true });
   }
-  const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs)) : null;
+  const timer = controller && timeoutMs !== null ? setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs)) : null;
   let text = '';
   let done = null;
   try {
-    const res = await fetchImpl('/api/ai-assist', {
+    const res = await fetchImpl(ask ? '/api/ai-assist/ask' : '/api/ai-assist', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : (callerSignal ? { signal: callerSignal } : {}))
     });
+    if (ask && res?.status === 401) return { status: 'login', text: '' };
+    if (ask && res?.status === 429) {
+      const code = (await res.json().catch(() => null))?.error?.code;
+      return { status: code === 'rate_limited' ? 'failed' : 'limited', text: '' };
+    }
+    if (ask && res?.status === 504) return { status: 'timeout', text: '' };
     if (res?.status === 503) {
       let off = false;
       try { const data = await res.json(); off = data?.error?.code === 'assist_off'; } catch { /* 무시 */ }
@@ -89,6 +97,7 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
     const decoder = new TextDecoder();
     let buffer = '';
     const handleBlock = (block) => {
+      if (ask && done) return;
       let eventName = '';
       const dataLines = [];
       for (const line of block.split('\n')) {
@@ -99,10 +108,10 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
       if (!dataLines.length) return;
       const data = dataLines.join('\n');
       if (data === '[DONE]') return;
-      const payloadDone = donePayloadOf(eventName, data);
+      const payloadDone = donePayloadOf(eventName, data, ask);
       if (payloadDone && !done) { done = payloadDone; return; }
       const fragment = fragmentText(eventName, data);
-      if (fragment) { text += fragment; onText?.(fragment); }
+      if (fragment) { text = ask ? (text + fragment).slice(0, 8000) : text + fragment; onText?.(fragment); }
     };
     for (;;) {
       const { done: streamDone, value } = await reader.read();
@@ -116,6 +125,7 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
     }
     buffer += decoder.decode();
     if (buffer.trim()) handleBlock(buffer);
+    if (ask) return cancelled ? { status: 'cancelled', text: '' } : { ...done, status: done?.status || 'unavailable', text };
     if (done) return { status: done.status, proposals: done.proposals, text };
     return { status: timedOut ? 'timeout' : (text ? 'ok' : 'unavailable'), proposals: null, text };
   } catch {

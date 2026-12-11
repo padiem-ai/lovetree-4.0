@@ -44,7 +44,7 @@ function tree952({ subject, count, youtube = false }) {
 const bootMarkerGone952 = (page, timeout = 10000) => page.waitForFunction(() => {
   try { return (document.querySelector('#view')?.contentWindow?.__boot952 ?? null) === null; } catch { return false; }
 }, null, { timeout }).then(() => true, () => false);
-async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
+async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null, lang = '' } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -76,7 +76,7 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error?.message || error)));
-  await page.goto(`${base}/v41/${member ? '?account=1' : ''}#home`, { waitUntil });
+  await page.goto(`${base}/v41/${member ? '?account=1' : ''}${lang ? (member ? '&' : '?') + 'lang=' + lang : ''}#home`, { waitUntil });
   if (member) {
     await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
   }
@@ -712,6 +712,66 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
 
       await h.page.evaluate(() => document.querySelector('[data-home-moment="random"]').click());
       await h.page.waitForFunction(() => window.__msgs1087.includes('lt41-home-moment'), null, { timeout: 5000 });
+    } finally { await close952(h); }
+  } finally { await browser.close(); }
+});
+
+// 대표 결정: 모아둔 순간이 0개여도 줄이 빠지지 않는다 — 이름과 흐린 0만 보이고 누를 수 없으며, 읽기는 '모아둔 순간 0개, 정리할 순간 없음'이다. inbox 트리가 없는 계정도 0으로 보인다.
+test('#2562 모아둔 순간 0개여도 줄이 보이고 누를 수 없다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const at = i => '2026-11-' + String(i + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const variant of ['no-inbox-tree', 'empty-inbox']) {
+      let tree = createTree({ subject: '팬 트리', title: '팬 트리', date: '2026-11-20', emotion: '설렘', note: '순간', url: '' }, at(0));
+      tree = addMoment(tree, { title: '둘째', note: '', emotion: '설렘', date: '2026-11-21', url: '' }, tree.moments[0].id, at(1));
+      const trees = [tree];
+      if (variant === 'empty-inbox') {
+        const inbox = createTree({ subject: '팬 트리', title: '모아둔 순간', date: '2026-11-19', emotion: '설렘', note: '모음', url: '' }, at(0));
+        inbox.inbox = true;
+        inbox.moments = [];
+        trees.push(inbox);
+      }
+      const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(2) };
+      const h = await boot952(browser, { member: true, routes: {
+        '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }),
+        '/api/shares': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, shares: [] }) }),
+        '/api/community/stats': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trees: 11, moments: 42 }) })
+      } });
+      try {
+        const frame = h.frame;
+        await frame.locator('.home-count-line').first().waitFor({ state: 'visible', timeout: 15000 });
+        const group0 = frame.locator('.home-action-group').first();
+        const lines = await group0.locator('.home-count-line').evaluateAll(es => es.map(e => e.textContent.trim()));
+        assert.deepEqual(lines, ['순간 2', '모아둔 순간 0'], `${variant}: 두 번째 줄에 모아둔 순간 0이 보인다 ${JSON.stringify(lines)}`);
+        assert.equal(await group0.locator('.home-count-line').nth(1).locator('button').count(), 0, `${variant}: 0줄은 단추가 아니다`);
+        const zero = await group0.locator('.home-count-line').nth(1).locator('.home-count-value').evaluate(el => ({ weight: getComputedStyle(el).fontWeight, color: getComputedStyle(el).color, aria: el.getAttribute('aria-label') }));
+        const normal = await group0.locator('.home-count-line').nth(0).locator('.home-count-value').evaluate(el => ({ weight: getComputedStyle(el).fontWeight, color: getComputedStyle(el).color }));
+        assert.equal(zero.weight, '400', `${variant}: 0은 다른 숫자보다 가볍다`);
+        assert.notEqual(zero.color, normal.color, `${variant}: 0은 다른 숫자보다 흐리다 (${zero.color} vs ${normal.color})`);
+        assert.equal(zero.aria, '모아둔 순간 0개, 정리할 순간 없음', `${variant}: 읽는 글은 정리할 순간 없음이다`);
+      } finally { await close952(h); }
+    }
+    // 영어: 같은 키로 'Saved moments 0'이 보인다.
+    let tree = createTree({ subject: '팬 트리', title: '팬 트리', date: '2026-11-20', emotion: '설렘', note: '순간', url: '' }, at(0));
+    const enWorkspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(2) };
+    const h = await boot952(browser, { member: true, lang: 'en', width: 390, routes: {
+      '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(enWorkspace) }),
+      '/api/shares': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, shares: [] }) }),
+      '/api/community/stats': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trees: 11, moments: 42 }) })
+    } });
+    try {
+      const frame = h.frame;
+      await frame.locator('.home-count-line').first().waitFor({ state: 'visible', timeout: 15000 });
+      const lines = await frame.locator('.home-action-group').first().locator('.home-count-line').evaluateAll(es => es.map(e => e.textContent.trim()));
+      assert.deepEqual(lines, ['Moments 1', 'Saved moments 0'], `영어: ${JSON.stringify(lines)}`);
+      const aria = await frame.locator('.home-action-group').first().locator('.home-count-line').nth(1).locator('.home-count-value').getAttribute('aria-label');
+      assert.equal(aria, 'Saved moments 0, nothing to tidy', '영어 읽는 글');
+      const mark = frame.locator('.firstMark').first();
+      await mark.waitFor({ state: 'attached', timeout: 15000 });
+      const markStyle = await mark.evaluate(el => ({ whiteSpace: getComputedStyle(el).whiteSpace, text: el.textContent.trim() }));
+      assert.equal(markStyle.whiteSpace, 'nowrap', 'First moment 알약은 한 줄로 접힌다');
+      assert.equal(markStyle.text, 'First moment', '알약 글은 First moment다');
     } finally { await close952(h); }
   } finally { await browser.close(); }
 });
@@ -3955,6 +4015,48 @@ test('#2372 첫 트리 알림 — 1440·390 × 밤·정원 화면에서 글자 1
           console.log('LT2372_QA ' + file);
         }
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2562-fix: 첫 방문 단추와 숫자 줄의 가운데가 화면 가운데(±1px)와 맞는다. 390은 세로 단추 전부, 1440은 가운데 단추.
+test('#2562-fix 첫 방문 단추·숫자 줄 가운데 (390·1440 × 밤·정원 × ko·en)', {
+  skip: REQUIRE952 ? false : 'LT_HOME_952_REQUIRE=1 일 때 실행',
+  timeout: 300000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch();
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) for (const lang of ['ko', 'en']) {
+      const tag = `#2562-fix ${width} ${theme} ${lang}`;
+      const h = await boot952(browser, { width, member: false, lang, initStorage: { 'lt41.theme': theme }, routes: {
+        '/api/community/stats': route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"trees":11,"moments":42}' })
+      }});
+      try {
+        const expectedTitle = lang === 'en' ? 'Start with a moment you love.' : '좋아하는 순간부터.';
+        await h.frame.waitForFunction(exp => document.querySelector('#orbit')?.shadowRoot?.querySelector('.center h1')?.textContent === exp, expectedTitle, { timeout: 20000 });
+        await h.frame.waitForFunction(() => {
+          const root = document.querySelector('#orbit')?.shadowRoot;
+          return [...(root?.querySelectorAll('.home-count') || [])].some(c => !c.hidden);
+        }, null, { timeout: 20000 });
+        const m = await h.frame.evaluate(() => {
+          const root = document.querySelector('#orbit')?.shadowRoot;
+          const groups = [...root.querySelectorAll('.center .actions .home-action-group')].map(g => {
+            const b = g.querySelector(':scope > button');
+            if (!b || b.hidden) return null;
+            const ctr = r => r ? (r.left + r.right) / 2 : null;
+            const c = g.querySelector('.home-count');
+            return { btnC: ctr(b.getBoundingClientRect()), cntC: c && !c.hidden ? ctr(c.getBoundingClientRect()) : null };
+          }).filter(Boolean);
+          return { half: document.documentElement.clientWidth / 2, groups };
+        });
+        assert.ok(m.groups.length >= 2, tag + ': 단추를 찾는다 ' + JSON.stringify(m.groups));
+        const targets = width === 390 ? m.groups.map((g, i) => [g, i]) : [[m.groups[1], 1]];
+        for (const [g, i] of targets) {
+          assert.ok(Math.abs(g.btnC - m.half) <= 1, `${tag} 단추[${i}] 가운데 차이 ${Math.abs(g.btnC - m.half).toFixed(1)}px (단추 ${g.btnC.toFixed(1)}, 화면 가운데 ${m.half})`);
+          if (g.cntC !== null) assert.ok(Math.abs(g.cntC - g.btnC) <= 1, `${tag} 단추[${i}] 숫자 줄 가운데 차이 ${Math.abs(g.cntC - g.btnC).toFixed(1)}px`);
+        }
+      } finally { await close952(h); }
     }
   } finally { await browser.close(); }
 });

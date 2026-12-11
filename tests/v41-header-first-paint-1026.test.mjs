@@ -49,6 +49,7 @@ test('#1443 첫 그림의 로그인 짐작: 로그인 표식을 흔적보다 먼
  // 내 화면 주소는 지도 별칭(#my/map)·#my/graph 까지 '확인 중'을 건다. 다른 주소는 걸지 않는다.
  for(const hash of ['#my/shelf','#my/tree','#my/board','#my/book','#my/network','#my/map','#my/graph','#my/home','#my/','#my/map?tree=t1','#home','','#explore'])assert.equal(run({hash,cookie:MARK}).ltAuthPhase,'pending','확인 중을 거는 주소 '+hash);
  for(const hash of ['#settings/handle','#journey/01','#my/mapx','#u/someone'])assert.deepEqual(run({hash,cookie:MARK}),{},'확인 중을 걸지 않는 주소 '+hash);
+ for(const hash of ['#u/someone/shelf','#u/someone/book?moment=m1'])assert.equal(run({hash}).ltVisitHead,'1','응답 전부터 방문 머리줄 '+hash);
  // 표식도 흔적도 없을 때 '로그인'을 보이는 첫 스타일은 확인 중 가림(#1320) 뒤에 온다 — 같은 무게라 뒤에 온 쪽이 이긴다.
  const style=html.slice(html.indexOf('<style>'),html.indexOf('</style>'));
  const hide=style.indexOf('html[lang][data-lt-auth-checking="1"][data-lt-auth-phase] .app-header #account-entry{visibility:hidden}');
@@ -56,6 +57,19 @@ test('#1443 첫 그림의 로그인 짐작: 로그인 표식을 흔적보다 먼
  assert.ok(hide>0&&show>hide,'표식·흔적 없는 손님의 로그인 단추 규칙이 확인 중 가림 뒤에 있다');
  const shellCss=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');
  assert.ok(shellCss.includes('html[data-lt-auth-phase=pending]:not([data-lt-auth-hint]) .app-header #account-entry{visibility:visible;pointer-events:auto}'),'셸 스타일도 같은 손님에게 로그인 단추를 누를 수 있게 둔다');
+});
+test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 단추 칸을 맨 앞에 예약한다',()=>{
+ const css=readFileSync(new URL('../public/v41/assist.css',import.meta.url),'utf8');
+ assert.match(css,/grid-template-columns:auto 44px 122px 80px/,'단추 칸(auto)을 더한 네 칸 격자');
+ for(const phase of ['pending','ready'])assert.ok(css.includes(`[data-lt-auth-phase=${phase}][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)>#assist-toggle`),phase+' 상태에서도 단추 칸 배치');
+ assert.match(css,/#theme-toggle\{grid-column:2/,'테마는 둘째 칸');
+ assert.match(css,/#write-menu\{grid-column:3/,'순간 추가는 셋째 칸');
+ assert.match(css,/\.account-slot\{grid-column:4/,'계정은 넷째 칸');
+ assert.match(css,/@media\(min-width:781px\)\{[^]*?grid-template-columns:auto 44px 122px 80px/,'넓은 화면에서만 격자로 잡는다');
+ const header=readFileSync(new URL('../public/v41/shell/header.mjs',import.meta.url),'utf8');
+ assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
+ assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');
+ assert.match(header,/assistToggle\.toggleAttribute\('data-lt-shown',on\);/,'확정 뒤 넓은 화면 표시는 서버 기록 확인 결과를 따른다');
 });
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);
@@ -88,8 +102,8 @@ test('#1026 5화면×로그인여부×1440·390×보통·느림 + #1395 첫 화�
   try{
    await ctx.addInitScript(()=>{
     window.__firstHeaderFrames=[];window.__firstHeaderShifts=[];
-    const names=['#record-menu','#tree-views','#write-menu','#account-entry','#account-avatar','#mobile-more'];
-    const snap=()=>{const node=document.querySelector('.app-header');if(!node)return;const visible=names.filter(sel=>{const e=document.querySelector(sel);if(!e||e.hidden)return false;const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>.05&&r.width>0&&r.height>0});const rects=Object.fromEntries(['.brand','.main-nav','.tree-frame','.tree-slot','#tree-views','#community-menu','.header-actions','#theme-toggle','.account-slot','#account-entry','#account-avatar','#record-menu','#write-menu','#mobile-more'].map(sel=>{const e=document.querySelector(sel),r=e?.getBoundingClientRect();return [sel,r&&r.width>0&&r.height>0?[r.x,r.y,r.width,r.height]:null]}));const prefix=document.querySelector('.tree-prefix');window.__firstHeaderFrames.push({t:performance.now(),visible,rects,prefixVisible:prefix?.checkVisibility({checkVisibilityCSS:true})})};
+    const names=['#record-menu','#tree-views','#write-menu','#account-entry','#account-avatar','#mobile-more','#assist-toggle'];
+    const snap=()=>{const node=document.querySelector('.app-header');if(!node)return;const visible=names.filter(sel=>{const e=document.querySelector(sel);if(!e||e.hidden)return false;const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>.05&&r.width>0&&r.height>0});const rects=Object.fromEntries(['.brand','.main-nav','.tree-frame','.tree-slot','#tree-views','#community-menu','.header-actions','#assist-toggle','#theme-toggle','.account-slot','#account-entry','#account-avatar','#record-menu','#write-menu','#mobile-more'].map(sel=>{const e=document.querySelector(sel),r=e?.getBoundingClientRect();return [sel,r&&r.width>0&&r.height>0?[r.x,r.y,r.width,r.height]:null]}));const prefix=document.querySelector('.tree-prefix');window.__firstHeaderFrames.push({t:performance.now(),visible,rects,prefixVisible:prefix?.checkVisibility({checkVisibilityCSS:true})})};
     const timer=setInterval(snap,100);window.__stopFirstHeader=()=>{clearInterval(timer);snap()};
     new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__firstHeaderShifts.push({value:e.value,time:e.startTime,sources:(e.sources||[]).map(a=>({node:a.node?{tag:a.node.tagName||'',id:a.node.id||'',className:typeof a.node.className==='string'?a.node.className.slice(0,90):'',parent:a.node.parentElement?.id||a.node.parentElement?.className||''}:null,previous:a.previousRect?{x:a.previousRect.x,y:a.previousRect.y,width:a.previousRect.width,height:a.previousRect.height}:null,current:a.currentRect?{x:a.currentRect.x,y:a.currentRect.y,width:a.currentRect.width,height:a.currentRect.height}:null}))})}).observe({type:'layout-shift',buffered:true});
    });
