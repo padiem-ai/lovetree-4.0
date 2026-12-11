@@ -118,7 +118,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .moments-comments-dialog[hidden]{display:none}
 /* 모양은 작은 테두리만, 실제 단추와 키보드 초점은 44px 누름 영역을 유지한다. */
 .moments-comments-dialog .community-comment-tools{justify-content:flex-end}
-.moments-comments-dialog .community-comment-tools button.community-link{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;padding:0 10px;border:0;background:transparent;color:var(--lt-pearl)!important;font:inherit;font-size:12px;line-height:1.25}
+.moments-comments-dialog .community-comment-tools button.community-link{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;padding:0 10px;border:0;background:transparent;--community-link-ink:var(--lt-pearl);font:inherit;font-size:12px;line-height:1.25}
 .moments-comments-dialog .community-comment-tools button.community-link::before{content:"";position:absolute;inset:9px 0;border:1px solid var(--lt-muted);border-radius:var(--lt-r-pill);pointer-events:none}
 .moments-comments-dialog .community-comment-tools button.community-link:hover::before{border-color:currentColor}
 .moments-comments-title{margin:0 0 12px;font-size:17px}
