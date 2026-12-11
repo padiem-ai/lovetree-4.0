@@ -31,10 +31,10 @@ function tree952(n) {
   return t;
 }
 
-async function boot952(browser, { width = 1440, theme = 'night' } = {}) {
+async function boot952(browser, { width = 1440, height, theme = 'night' } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width, height: height ?? (width === 390 ? 844 : 900) }, reducedMotion: 'reduce' });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -1429,6 +1429,35 @@ test('#2530 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열�
     assert.equal(await page.locator('#settings-translation-lang-custom-row').isVisible(), true, '입력 칸이 열려 있다');
     assert.equal(await page.locator('#settings-translation-lang-custom').inputValue(), 'Tagalog', '저장된 이름이 입력 칸에 보인다');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2530 후속: 휴대폰 높이 844·700에서 설정 목록을 열면 마지막 줄(다른 언어 직접 쓰기…)까지 화면 안에 보인다.
+test('#2530 설정 목록 마지막 줄: 390x844·700에서 직접 쓰기 줄이 화면 안에 있다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const height of [844, 700]) {
+      const { server, ctx, page } = await boot952(browser, { width: 390, height });
+      try {
+        await openSettings952(page);
+        await page.locator('#settings-tab-account').click();
+        await page.locator('#account-settings-more > summary').click();
+        await page.waitForTimeout(300);
+        await page.evaluate(() => document.getElementById('account-settings-translation-lang')?.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(300);
+        await page.locator('#settings-translation-lang-picker').click();
+        const menu = page.locator('#settings-translation-lang-menu-host .lt-translate-menu');
+        await menu.waitFor({ state: 'visible', timeout: 10000 });
+        await page.waitForTimeout(400);
+        const m = await menu.locator('.lt-translate-custom-trigger').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const box = el.closest('.lt-translate-menu').getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom), menuBottom: Math.round(box.bottom), vh: innerHeight };
+        });
+        assert.ok(m.top >= 0 && m.bottom <= m.vh, `390x${height}에서 마지막 줄이 화면 안에 있다 (top ${m.top}px, bottom ${m.bottom}px, 화면 ${m.vh}px)`);
+        assert.ok(m.bottom <= m.menuBottom + 1, `390x${height}에서 마지막 줄이 목록 테두리 안에 있다 (줄 아래 ${m.bottom}px, 목록 아래 ${m.menuBottom}px)`);
+      } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
+    }
+  } finally { await browser.close(); }
 });
 
 test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메뉴가 영어고 저장 언어는 그대로다', { skip: skip952 || undefined }, async () => {
