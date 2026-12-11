@@ -31,8 +31,15 @@ header[hidden]{display:none}
 }
 .lt-toolbar-tools button[aria-pressed=true]{border-color:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 /* #2548: 공유 단추는 어느 화면 도구 줄에서도 같은 모양·맨 앞 자리다. 메뉴에 접히면 맨 위 항목으로 보인다. */
-.lt-toolbar-tools .lt-share-direct{flex:none;font-weight:600}
+.lt-toolbar-tools .lt-share-direct{flex:none;font-weight:600;position:relative}
+/* #2548: 공유 단추도 보이는 36px 그대로 누름 영역만 위로 넓혀 44px 이상으로 한다(도구 줄 다른 단추와 같은 방식 — 아래로 넓히면 스크롤 높이가 늘어 글자 줄 검사가 틀어진다). */
+html[data-v41-screen] .lt-toolbar-tools .lt-share-direct::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 .lt-toolbar-menu .lt-share-direct{flex:none;text-align:left}
+/* #2548: 트리 줄은 접기가 없어 좁은 화면에서 공유 단추 자리만큼 도구 간격·안쪽 여백을 줄인다(트리 이름 칩 최소 폭 유지). */
+@media(max-width:600px){
+  html[data-v41-screen=tree] .lt-toolbar-tools{gap:4px}
+  html[data-v41-screen=tree] .lt-toolbar-tools>button{padding-inline:8px}
+}
 .lt-toolbar-tools .view-toggle,.lt-toolbar-tools .boardModeSwitch,.lt-toolbar-tools .bgDrop{display:inline-flex;align-items:center;flex:none}
 .lt-toolbar-tools .view-toggle{border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);overflow:hidden}
 .lt-toolbar-tools .boardModeSwitch{border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);overflow:hidden;height:38px}

@@ -154,6 +154,10 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       left.append(metaEl);
     }
     bar.append(left, group, more, menu);
+  } else if (!bar.contains(more) || !bar.contains(menu)) {
+    // #2548: 미리 그린 줄(트리)에 ⋯ 단추·메뉴가 없으면 붙인다 — 접어 둔 공유 단추의 집이다(보드 줄은 이미 있다).
+    if (!bar.contains(more)) bar.append(more);
+    if (!bar.contains(menu)) bar.append(menu);
   }
   const header = document.querySelector('header');
   // 도구 줄과 본문은 같은 위치 기준을 쓰고, 서로의 자식이 되지 않는다.
@@ -221,15 +225,25 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   // #2548: 공유 단추 한 벌 — 트리·책·보드·지도 도구 줄에 같은 자리(맨 앞)·같은 이름 '공유'로 보인다.
   // 책은 기존 #book-share-direct가 그 자리라 그대로 쓰고(배선은 책이 맡는다), 나머지는 여기서 만들어 맨 앞에 둔다.
   // 내 기록에서만 보인다(공유 링크를 만들 수 있는 사람) — 책 단추와 같은 판정이다.
+  let shareBtnEl = null;
   if (screen === 'tree' || screen === 'book' || screen === 'board' || screen === 'network') {
-    const existingShare = group.querySelector('.lt-share-direct, #book-share-direct') || tools.find((el) => el?.id === 'book-share-direct');
-    if (!existingShare) {
+    // 보드는 미리 그린 줄에 단추가 이미 있다(#2047 미리 접기와 같은 모양) — 줄 어디에 있든(메뉴에 접혀 있어도) 찾는다.
+    const existingShare = bar.querySelector('.lt-share-direct, #book-share-direct') || tools.find((el) => el?.id === 'book-share-direct');
+    if (existingShare?.id === 'book-share-direct') {
+      existingShare.classList.add('lt-share-direct');
+      shareBtnEl = existingShare;
+    } else {
       let ownShare = false;
       try { const c = window.parent.LT41; ownShare = !!(c && c.source === 'server' && c.writable === true && c.tree && !c.tree.demoData); } catch {}
-      const shareBtn = document.createElement('button');
-      shareBtn.type = 'button';
-      shareBtn.className = 'lt-share-direct';
-      shareBtn.textContent = '공유';
+      let shareBtn = existingShare?.id === 'shareDirectBtn' ? existingShare : null;
+      if (!shareBtn) {
+        shareBtn = document.createElement('button');
+        shareBtn.type = 'button';
+        shareBtn.id = 'shareDirectBtn';
+        shareBtn.className = 'lt-share-direct';
+        shareBtn.textContent = '공유';
+        group.prepend(shareBtn);
+      }
       shareBtn.hidden = !ownShare;
       shareBtn.addEventListener('click', () => {
         let treeId = '';
@@ -239,9 +253,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
         try { sent = postViewMessage({ type: MSG.openShare, treeId }); } catch {}
         if (!sent) { try { window.parent.postMessage({ type: MSG.openShare, treeId }, location.origin); } catch {} }
       });
-      group.prepend(shareBtn);
-    } else if (existingShare.id === 'book-share-direct') {
-      existingShare.classList.add('lt-share-direct');
+      shareBtnEl = shareBtn;
     }
   }
   keepBookPhonePlay();
@@ -293,11 +305,19 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     const items = [...group.children];
     const order = new Map(items.map((el, i) => [el, i]));
     const plays = items.filter((el) => isPlay(el));
+    // #2548: 지도 줄은 넘치면 공유를 먼저 ⋯ 맨 위에 접는다(844px 가로에서 여섯 단추가 그대로 보이게).
+    // 보드·책은 일반 도구와 같은 순서로 접는다 — 보드의 미리 접기(#2047)와 균형이 같다.
+    let pool = items;
+    if (screen === 'network' && shareBtnEl && shareBtnEl.parentElement === group) {
+      menu.prepend(shareBtnEl);
+      stashed.push(shareBtnEl);
+      pool = items.filter((el) => el !== shareBtnEl);
+    }
     // More button consumes row width. It is already shown above (#2342) so the
     // remaining buttons are fitted against the width users actually see.
     // 보기 전환·검색·새 트리는 먼저 지킨다 — 줄여도 되는 화면 도구부터 접는다.
     // #1694: '⋯ 더 보기' 단추(#netBgDrop)를 접으면 그 안에 다른 도구를 넣는 메뉴 자체가 사라진다 — 지도 도구 여섯 중 하나가 사라져 844×390에서 다섯만 남았다.
-    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct, .lt-share-direct, #netBgDrop');
+    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct, #netBgDrop');
     const stash = (list) => {
       for (let i = list.length - 1; i >= 0 && !fits(); i -= 1) {
         const el = list[i];
@@ -307,10 +327,10 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     };
     // #2342: 비필수 도구를 먼저 접는다. 필수 전환(book-view-toggle)은 줄이 닿는 마지막에야 접는다 —
     // 더보기 단추 폭이 더해진 뒤에도 전환이 메뉴로 사라지지 않게 한다(고정 항목의 더보기 열림과 함께).
-    stash(items.filter((el) => !isPlay(el) && !essential(el)));
+    stash(pool.filter((el) => !isPlay(el) && !essential(el)));
     if (screen !== 'board' && !fits()) {
-      const toggles = items.filter((el) => !isPlay(el) && el.matches('.view-toggle'));
-      const rest = items.filter((el) => !isPlay(el) && essential(el) && !el.matches('.view-toggle'));
+      const toggles = pool.filter((el) => !isPlay(el) && el.matches('.view-toggle'));
+      const rest = pool.filter((el) => !isPlay(el) && essential(el) && !el.matches('.view-toggle'));
       stash(rest);
       stash(toggles);
     }
@@ -320,7 +340,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       // 이어 보기는 맨 오른쪽으로 돌아와야 한다 — 앞에 넣으면 되돌릴 때 제일 왼쪽으로 간다.
       stashed.push(el);
     }
-    if (screen === 'board' && !fits()) stash(items.filter((el) => !isPlay(el) && essential(el)));
+    if (screen === 'board' && !fits()) stash(pool.filter((el) => !isPlay(el) && essential(el)));
     // #2548: 휴대폰 ⋯ 메뉴에 접히면 공유가 맨 위 항목이다(이어 보기·고정 항목보다 앞).
     const shareInMenu = menu.querySelector('.lt-share-direct, #book-share-direct');
     if (shareInMenu && menu.firstElementChild !== shareInMenu) menu.prepend(shareInMenu);
