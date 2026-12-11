@@ -6,6 +6,7 @@ import { serve } from './helpers/screen-audit.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { scanText } from './helpers/contrast-scan.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
+import { clickCommunityTab } from './helpers/community-tab.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const REQUIRE = process.env.LT_TOPMENU_REQUIRE === '1';
@@ -1464,7 +1465,7 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
           await page.waitForFunction(() => document.getElementById('community-panel')?.open && location.hash === '#explore', null, { timeout: 20000 });
           await page.waitForTimeout(400);
           await snap('explore');
-          await page.locator('#community-tab-moments').click();
+          await clickCommunityTab(page,'moments');
           await page.waitForFunction(() => location.hash.startsWith('#explore/moments') && !document.getElementById('community-moments-panel')?.hidden, null, { timeout: 20000 });
           await page.waitForTimeout(500);
           await snap('moments');
