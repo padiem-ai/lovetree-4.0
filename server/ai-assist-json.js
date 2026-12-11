@@ -1,7 +1,7 @@
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
-import { assistUserHash } from './ai-assist.js';
+import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
 
 // #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, lovetree_assistant).
 // 브라우저는 tree_id만 보낸다. 순간 목록은 서버가 로그인한 본인의 작업 공간 문서에서 골라 보낸다(다른 사람 자료는 읽지 않는다).
@@ -29,7 +29,7 @@ export const JSON_LANE_METRICS = Object.freeze({
   tree_tidy: Object.freeze({ ok: 'assist_tree_tidy', failed: 'assist_tree_tidy_failed', unavailable: 'assist_tree_tidy_unavailable', limited: 'assist_tree_tidy_limit' }),
   intro: Object.freeze({ ok: 'assist_intro', failed: 'assist_intro_failed', unavailable: 'assist_intro_unavailable', limited: 'assist_intro_limit' })
 });
-export const JSON_LANE_RATE_PER_MINUTE = 10;
+export const JSON_LANE_RATE_PER_MINUTE = ASSIST_PANEL_RATE_PER_MINUTE;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const NO_STORE = Object.freeze({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' });
@@ -265,7 +265,7 @@ export function createAssistJsonHandler({
       try { body = JSON.parse(typeof req?.body === 'string' && req.body ? req.body : '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
       const treeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
       if (!ID_RE.test(treeId)) throw new ApiError(400, 'tree_id_invalid', '트리를 확인해 주세요.');
-      if (rateLimiter) await rateLimiter.rate([productId, 'assist-json', principal.subjectId].join('\0'), JSON_LANE_RATE_PER_MINUTE);
+      if (rateLimiter) await rateLimiter.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
       // 순간 목록은 서버가 본인 문서에서 고른다. 다른 사람의 트리 번호를 보내도 본인 문서에 없으므로 찾지 못한다.
       const trees = await loadTrees({ productId, subjectId: principal.subjectId });
       const tree = (Array.isArray(trees) ? trees : []).find((item) => item?.id === treeId);

@@ -299,7 +299,7 @@ function flowNavigation(){
   const ownRecords=owned&&getSource()==='server';
   const hasMoments=ownRecords&&(getModel()?.trees||[]).some(t=>t.moments?.length>0);
   document.body.classList.toggle('home-existing',home&&hasMoments);
-  // #2501: 좁은 공통 머리줄은 ✦ 칸을 항상 잡되, 내 서버 기록을 확인하기 전과 손님에게는 열지 않는다.
+   // #2501: 좁은 머리줄의 ✦는 손님도 누를 수 있다. 판 대신 공통 로그인 안내를 연다.
   const assistToggle=$('assist-toggle');
   if(assistToggle){
    const hash=globalThis.location?.hash||'';
@@ -308,7 +308,6 @@ function flowNavigation(){
    // 첫 그림의 방문 표시를 실제 화면과 맞춘다. 같은 문서에서 홈으로 돌아올 때는 지운다.
    entryRoot?.toggleAttribute('data-lt-visit-head',visitHead);
    const on=ownRecords&&!visitHead;
-   assistToggle.disabled=!on;
    assistToggle.hidden=visitHead;
    assistToggle.toggleAttribute('data-lt-shown',on);
   }

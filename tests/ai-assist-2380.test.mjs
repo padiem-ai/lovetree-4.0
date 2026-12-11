@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, assistUserHash, ASSIST_TIMEOUT_MS } from '../server/ai-assist.js';
+import { createAiAssistHandler, buildAssistPayload, assistTreeSummaries, assistUserHash, ASSIST_TIMEOUT_MS, ASSIST_ASK_PATH } from '../server/ai-assist.js';
 import { createFakeAiAssistFetch } from '../server/testing/fake-ai-assist.js';
 import { subjectHash } from '../server/account-service.js';
 import { ApiError } from '../server/errors.js';
@@ -43,6 +43,7 @@ function buildHandler(overrides = {}) {
     enabled: true,
     localeEnabled: overrides.localeEnabled === true,
     timeoutMs: overrides.timeoutMs ?? ASSIST_TIMEOUT_MS,
+    rateLimiter: overrides.rateLimiter,
     fetchImpl: overrides.fetchImpl || fake,
     youtubeClient: overrides.youtubeClient || null,
     onUsage: overrides.onUsage || null,
@@ -59,6 +60,7 @@ function buildHandler(overrides = {}) {
 }
 
 const postReq = (body) => ({ path: '/api/ai-assist', method: 'POST', body: JSON.stringify(body) });
+const askReq = (body) => ({ ...postReq(body), path: ASSIST_ASK_PATH });
 const postBody = {
   messages: [{ role: 'user', text: '이 영상 어느 트리가 좋아요?' }],
   video: { url: 'https://www.youtube.com/watch?v=abc12345678&t=76', id: 'abc12345678', title: '시험 영상', channel: '시험 채널', startSeconds: '1:16', endSeconds: '1:25' },
@@ -78,6 +80,51 @@ test('#2380 로그인하지 않으면 401이고 상태 읽기도 막힌다', asy
   assert.equal(ask.status, 401);
   const status = await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' });
   assert.equal(status.status, 401);
+  assert.equal((await handler(askReq({ question: '안녕?' }))).status, 401);
+});
+
+test('#2501 판 질문은 영상 없이 묻고, 상한·서버 등급·분당 한도·SSE 한도를 지킨다', async () => {
+  const calls = [];
+  const { handler } = buildHandler({
+    timeoutMs: 10,
+    rateLimiter: createRateLimiter({ now: () => 1000 }),
+    unlimited: { userTier: async (id) => { assert.equal(id, SUBJECT); return 'plus'; } },
+    youtubeClient: { videos: () => assert.fail('질문은 영상 정보를 조회하지 않는다') },
+    fetchImpl: async (_url, init) => {
+      calls.push(JSON.parse(init.body));
+      if (calls.length === 1) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(init.signal.aborted, false, '영상 상담의 짧은 기한을 사용하지 않는다');
+      return new Response('event: complete\ndata: {"status":"limited"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+    }
+  });
+  for (const question of ['', '가'.repeat(501)]) assert.equal((await handler(askReq({ question }))).status, 400);
+  const question = '첫 무대를 어떻게\n소개할까?';
+  const request = askReq({
+    question, user_tier: 'max', video: { id: 'unrelated' },
+    history: Array.from({ length: 12 }, () => ({ role: 'assistant', content: '가'.repeat(1010), email: 'dummy' })),
+    item: { type: 'selection', title: '고른 글', text: '나'.repeat(2100), owner: 'dummy' }
+  });
+  const result = await handler(request);
+  assert.equal(result.status, 200);
+  assert.match(await new Response(result.stream).text(), /"status":"limited"/);
+  assert.deepEqual(Object.keys(calls[0]).sort(), ['history', 'item', 'mode', 'question', 'user_hash', 'user_tier']);
+  assert.equal(calls[0].mode, 'ask');
+  assert.equal(calls[0].question, question);
+  assert.equal(calls[0].user_tier, 'plus');
+  assert.equal(calls[0].history.length, 10);
+  assert.deepEqual(calls[0].history[0], { role: 'assistant', content: '가'.repeat(1000) });
+  assert.deepEqual(calls[0].item, { type: 'selection', id: 'assistant', title: '고른 글', text: '나'.repeat(2000) });
+  for (let i = 0; i < 9; i++) await (await handler(request)).stream.cancel();
+  assert.equal((await handler(request)).status, 429);
+  assert.equal(calls.length, 10);
+});
+
+test('#2501 판 질문 SSE가 완료 전에 끊기면 받은 조각을 성공으로 처리하지 않는다', async () => {
+  const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question: '안녕?' } }, async (path) => {
+    assert.equal(path, ASSIST_ASK_PATH);
+    return new Response('event: delta\ndata: {"delta":"아직 쓰는 중"}\n\n');
+  });
+  assert.equal(outcome.status, 'unavailable');
 });
 
 // #2407 3단계: 도우미 성공·실패·꺼짐이 이름만으로 오른다. 대화 본문·user_hash는 넘기지 않고,

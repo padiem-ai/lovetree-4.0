@@ -431,6 +431,7 @@ const aiAssistHandler = createAiAssistHandler({
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET,
   onUsage: recordUsage,
+  rateLimiter,
   unlimited
 });
 // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.

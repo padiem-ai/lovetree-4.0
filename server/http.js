@@ -413,9 +413,9 @@ export function createNodeHandler(requestHandler, {
     // 프록시(35/65초)가 먼저 끊지 않게 서버가 JSON 오류를 확정한다.
     // #2441: 번역 요청도 창구 대기(최대 45초)가 있어 상담과 같은 기한을 쓴다.
     const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status' || requestPath === '/api/text-translations' || requestPath === '/api/text-translations/status';
-    // #2501: 트리 정리·소개글 JSON 모드는 창구 예산 60초를 기다리므로 더 긴 기한을 쓴다.
-    const assistJson = requestPath === '/api/ai-assist/tree-tidy' || requestPath === '/api/ai-assist/intro';
-    const budgetMs = assistJson ? assistJsonRequestTimeoutMs : assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
+    // #2501: 판의 질문·트리 정리·소개글은 창구 예산 60초를 기다린다.
+    const assistPanel = requestPath === '/api/ai-assist/ask' || requestPath === '/api/ai-assist/tree-tidy' || requestPath === '/api/ai-assist/intro';
+    const budgetMs = assistPanel ? assistJsonRequestTimeoutMs : assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
     const remainingMs = Math.max(0, budgetMs - (Date.now() - startedAt));
     let deadline;
     const expired = new Promise(resolve => {
@@ -437,7 +437,7 @@ export function createNodeHandler(requestHandler, {
     if (result.stream) {
       const reader = result.stream.getReader();
       const cancelReader = () => { reader.cancel().catch(() => {}); };
-      req.on('close', cancelReader);
+      res.on('close', cancelReader);
       try {
         for (;;) {
           const { done, value } = await reader.read();
@@ -448,7 +448,7 @@ export function createNodeHandler(requestHandler, {
       } catch {
         // 업스트림이 중간에 끊겼다 — 받은 데까지만 내보내고 조용히 닫는다.
       } finally {
-        req.off?.('close', cancelReader);
+        res.off('close', cancelReader);
         if (!res.writableEnded && !res.destroyed) res.end();
       }
       return;

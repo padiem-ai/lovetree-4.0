@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { openAssist, assistWorkspace, tidyReply, introReply } from './helpers/assist-panel.mjs';
+import { openAssist, assistWorkspace, tidyReply, introReply, askReply } from './helpers/assist-panel.mjs';
 
 const REQUIRE = process.env.LT_2501_REQUIRE === '1';
 const SKIP = REQUIRE ? false : 'LT_2501_REQUIRE=1 일 때 실행';
@@ -89,7 +89,7 @@ test('#2501 도우미 판: 머리줄 ✦ 단추로 열고 닫기·초점·PC는 
     for (const c of await page.evaluate(contrastProbe, ['#assist-panel h2', '.lt-assist-privacy', '.lt-assist-msg p', '.lt-assist-suggest-title', '.lt-assist-suggest-btn', '.lt-assist-close'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, l + ' 대비·글자 ' + JSON.stringify(c));
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#assist-panel, #assist-panel *')].filter((el) => { const s = getComputedStyle(el); return (s.backdropFilter && s.backdropFilter !== 'none') || /blur/.test(s.filter); }).length), 0, l + ' 흐림 효과 없음');
     assert.equal(await page.locator('#assist-panel iframe, #assist-panel video').count(), 0, l + ' 영상 위·판 안에 재생기 없음');
-    assert.match(await page.locator('.lt-assist-privacy').innerText(), /^순간 글은 답을 만들기 위해 외부 AI 모델 공급처로 보내져요$/);
+    assert.match(await page.locator('.lt-assist-privacy').innerText(), /질문과 .*외부 AI 모델 공급처로 보내져요/);
     // Esc: 닫히고 초점이 단추로 돌아오며 화면이 원래 폭으로
     await page.keyboard.press('Escape');
     await page.locator('#assist-panel').waitFor({ state: 'hidden' });
@@ -344,7 +344,7 @@ test('#2501 작은 대화창: 공유 한 줄 ✦ 단추 옆에 뜨고, 같은 �
   }, () => ({ answers: { intro: introReply() } }));
 });
 
-test('#2501 입구: 트리 메뉴의 ✦ 트리 정리·소개글 쓰기는 판을 열고 그 제안 단추에 초점을 둘 뿐 요청은 보내지 않는다 · 로그아웃에는 ✦ 단추가 없다', { skip: SKIP, timeout: 200000 }, async (t) => {
+test('#2501 입구: 트리 메뉴는 제안 단추에 초점을 두고, 좁은 손님 머리줄의 ✦는 로그인 안내를 연다', { skip: SKIP, timeout: 200000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
       const run = await openAssist(browser, base, { width, height, theme, touch: width < 600, answers: { 'tree-tidy': tidyReply(['m4']), intro: introReply() } });
@@ -362,15 +362,100 @@ test('#2501 입구: 트리 메뉴의 ✦ 트리 정리·소개글 쓰기는 판�
         assert.equal(await page.locator('#tree-popover').isHidden(), true);
       } finally { await run.context.close(); }
     }
-    // 로그아웃(작업 공간 401): ✦ 단추가 숨는다.
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.route('**/*', (route) => { const url = new URL(route.request().url()); if (url.origin !== base) return route.abort(); if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' }); return route.continue(); });
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true });
+    let calls = 0;
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname.startsWith('/api/ai-assist')) calls++;
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' });
+      return route.continue();
+    });
     const page = await context.newPage();
     try {
       await page.goto(base + '/v41/', { waitUntil: 'load' });
-      await page.waitForTimeout(1500);
-      assert.equal(await page.locator('#assist-toggle').evaluate((el) => el.hidden || getComputedStyle(el).display === 'none'), true, '로그아웃에는 ✦ 도우미 단추가 없다');
+      await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready');
+      const toggle = page.locator('#assist-toggle');
+      assert.equal(await toggle.isEnabled(), true);
+      assert.equal(await toggle.evaluate((el) => getComputedStyle(el).opacity), await page.locator('#theme-toggle').evaluate((el) => getComputedStyle(el).opacity));
+      await toggle.click();
+      await page.locator('.lt-login-action').waitFor();
+      assert.equal(await page.locator('#assist-panel').count(), 0);
+      assert.equal(calls, 0);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      assert.equal(await toggle.isHidden(), true);
     } finally { await context.close(); }
+  });
+});
+
+test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 재시도·카드 저장·시작 내용', { skip: SKIP, timeout: 90000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    let reply;
+    const delayed = new Promise((resolve) => { reply = resolve; });
+    const starter = { type: 'selection', id: 'translation', title: '번역할 글', text: '다시 만나 반가웠어.' };
+    const answers = { ask: (_body, record) => {
+      if (record.assistCalls.length === 1) return delayed;
+      if (record.assistCalls.length === 2) return askReply('트리 소개를 다듬었어요.', { kind: 'intro', proposals: [{ kind: 'tree_intro', text: '첫 무대부터 간직해 온 트리예요.' }] });
+      return askReply('번역 초안이에요.');
+    } };
+    const run = await openAssist(browser, base, { width: 390, height: 844, touch: true, answers, init: () => {
+      const viewport = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 });
+      Object.defineProperty(window, 'visualViewport', { value: viewport });
+    } });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      const input = page.getByRole('textbox', { name: '도우미에게 묻기' });
+      const send = page.locator('.lt-assist-send');
+      const bounds = async () => {
+        const field = await input.boundingBox(), suggest = await box(page, '#assist-panel .lt-assist-suggest');
+        assert.ok(suggest.y + suggest.height <= field.y && field.height >= 44);
+        return field;
+      };
+      await bounds();
+      await input.focus();
+      await page.evaluate(() => {
+        Object.assign(visualViewport, { height: 372, offsetTop: 20 });
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      const aboveKeyboard = await bounds();
+      assert.ok(aboveKeyboard.y >= 20 && aboveKeyboard.y + aboveKeyboard.height <= 392, JSON.stringify(aboveKeyboard));
+      await page.evaluate(() => {
+        Object.assign(visualViewport, { height: innerHeight, offsetTop: 0 });
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await input.fill('트리 소개를 손봐 줘.');
+      await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await input.press('End');
+      await input.press('Shift+Enter');
+      await page.keyboard.insertText('기억을 담아서.');
+      const question = '트리 소개를 손봐 줘.\n기억을 담아서.';
+      assert.equal(await input.inputValue(), question);
+      assert.equal(record.assistCalls.length, 0);
+      await input.press('Enter');
+      await page.getByText('답을 만드는 중이에요.').waitFor();
+      assert.equal(await send.isDisabled(), true);
+      reply({ http: { status: 502 } });
+      await page.getByRole('button', { name: '다시 보내기' }).waitFor();
+      assert.equal(await input.inputValue(), question);
+      await send.click();
+      await page.getByText('트리 소개를 다듬었어요.').waitFor();
+      assert.equal(await input.inputValue(), '');
+      assert.deepEqual(record.assistCalls.map((call) => [call.lane, call.body.question]), [['ask', question], ['ask', question]]);
+      assert.equal(putsWithMoments(record).length, 0);
+      assert.equal(savedTree(record).intro || '', '');
+      await page.getByRole('button', { name: '한 번에 저장' }).click();
+      await page.waitForFunction(() => document.querySelector('#assist-panel [data-state=saved]'));
+      assert.equal(savedTree(record).intro, '첫 무대부터 간직해 온 트리예요.');
+      await page.evaluate((initialContent) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent } })), starter);
+      await page.getByText('함께 보낼 내용: 번역할 글').waitFor();
+      assert.equal(record.assistCalls.length, 2);
+      await input.fill('영어로 바꿔 줘.');
+      await input.press('Enter');
+      await page.getByText('번역 초안이에요.').waitFor();
+      assert.deepEqual(record.assistCalls[2].body.item, starter);
+      assert.deepEqual(record.assistCalls[2].body.history, []);
+    } finally { reply(null); await run.context.close(); }
   });
 });
 

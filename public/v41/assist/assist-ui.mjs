@@ -1,6 +1,7 @@
 // #2501: 도우미 판(PC 오른쪽 약 400px · 휴대폰 아래 반/전체)과 작은 대화창 — 같은 대화 기록·같은 엔진을 쓰는 두 겉모습.
 // 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
-export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.('(max-width:780px)').matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
+const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
+export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.(PHONE)?.matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
   const views = { panel: null, mini: null };
   let size = 'half'; // 휴대폰 판: half | full
   let opener = null;
@@ -8,6 +9,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let miniFeatures = null;
   let miniExpand = null;
   let lastCount = 0;
+  let initialContent = null;
+  let draftRevision = 0;
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -18,6 +21,37 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     for (const kid of kids) if (kid) node.append(kid);
     return node;
   };
+
+  function buildComposer() {
+    const input = h('textarea', { rows: 2, maxlength: 500, enterkeyhint: 'send', 'aria-label': t('assist.question.label'), placeholder: t('assist.question.placeholder') });
+    const send = h('button', { type: 'submit', class: 'lt-assist-send', text: t('assist.question.send'), disabled: true });
+    const notice = h('p', { class: 'lt-assist-send-notice', role: 'status' });
+    const form = h('form', { class: 'lt-assist-compose' }, notice, input, send);
+    const sync = () => {
+      const busy = engine.isRunning();
+      send.disabled = busy || !input.value.trim();
+      input.readOnly = busy;
+      send.textContent = t(busy ? 'assist.question.sending' : notice.textContent ? 'assist.question.retry' : 'assist.question.send');
+    };
+    input.addEventListener('input', () => { notice.textContent = ''; sync(); });
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!send.disabled) form.requestSubmit(send);
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (send.disabled) return;
+      const revision = draftRevision;
+      notice.textContent = '';
+      const result = await engine.ask(input.value.trim(), initialContent);
+      if (revision !== draftRevision) return;
+      if (result.status === 'ok') input.value = '';
+      else notice.textContent = t('assist.notice.' + result.status);
+      sync();
+    });
+    return { form, input, notice, sync };
+  }
 
   function build(kind) {
     const id = kind === 'panel' ? 'assist-panel' : 'assist-mini';
@@ -32,8 +66,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const log = h('div', { class: 'lt-assist-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('assist.log'), tabindex: '0' });
     const suggest = h('div', { class: 'lt-assist-suggest', role: 'group', 'aria-label': t('assist.suggest.group') });
     root.append(head, h('p', { class: 'lt-assist-privacy', text: t('assist.privacy') }), log, suggest);
+    const composer = kind === 'panel' ? buildComposer() : null;
+    if (composer) root.append(composer.form);
     root.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       if (kind === 'panel') closePanel(); else closeMini();
@@ -52,7 +88,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
     });
     (kind === 'panel' ? stage : (miniAnchor?.closest?.('dialog[open]') || document.body)).append(root);
-    return { root, log, suggest, title, kind };
+    return { root, log, suggest, title, kind, composer };
   }
 
   function ensure(kind) {
@@ -68,7 +104,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const role = message.role === 'user' ? 'user' : 'assistant';
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
     if (message.kind === 'pending') {
-      box.append(h('p', { role: 'status', text: t('assist.pending') }), h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
+      box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }), h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
       box.setAttribute('aria-busy', 'true');
     } else if (message.kind === 'card' && message.surface) {
       engine.ensureSurface(message);
@@ -88,7 +124,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
-    const nodes = [greeting(), ...messages.map(messageNode)];
+    const nodes = [greeting()];
+    if (view.composer && initialContent) {
+      nodes.push(h('details', { class: 'lt-assist-context' },
+        h('summary', { text: t('assist.question.context', { title: initialContent.title || initialContent.id || '' }) }),
+        h('p', { text: initialContent.text || '' })));
+    }
+    for (const message of messages) {
+      if (message.question) nodes.push(messageNode({ role: 'user', kind: 'text', text: message.question }));
+      nodes.push(messageNode(message));
+    }
     view.log.replaceChildren(...nodes);
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
@@ -105,6 +150,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       h('div', { class: 'lt-assist-suggest-list' }, ...buttons),
       reasons.length ? h('p', { class: 'lt-assist-reason', text: [...new Set(reasons)].join(' ') }) : null
     ].filter(Boolean));
+    view.composer?.sync();
   }
 
   function render() {
@@ -123,15 +169,32 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     button.setAttribute('aria-pressed', String(mode === 'full'));
     button.setAttribute('aria-label', t(mode === 'full' ? 'assist.size.half' : 'assist.size.full'));
     view.root.setAttribute('aria-modal', 'false');
+    syncViewport();
+  }
+
+  function syncViewport() {
+    const panel = views.panel?.root;
+    const viewport = globalThis.visualViewport;
+    if (!panel || panel.hidden || !viewport) return;
+    const rect = stage.getBoundingClientRect();
+    const bottom = viewport.offsetTop + viewport.height;
+    const inset = isPhone() && viewport.scale === 1 ? Math.max(0, rect.bottom - bottom) : 0;
+    panel.toggleAttribute('data-keyboard', inset > 1);
+    panel.style.setProperty('--lt-assist-vv-inset', `${inset}px`);
+    panel.style.setProperty('--lt-assist-vv-height', `${Math.max(0, bottom - Math.max(rect.top, viewport.offsetTop))}px`);
   }
 
   function setToggle(open) {
     toggleButton?.setAttribute('aria-expanded', String(open));
   }
 
-  function openPanel({ from = null } = {}) {
+  function openPanel({ from = null, initialContent: content } = {}) {
     closeMini({ restoreFocus: false });
     const view = ensure('panel');
+    if (content !== undefined) {
+      resetComposer();
+      initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
+    }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
     view.root.hidden = false;
     document.body.classList.add('lt-assist-open');
@@ -139,6 +202,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     renderView(view);
     setToggle(true);
     view.title.focus({ preventScroll: true });
+  }
+
+  function resetComposer() {
+    draftRevision += 1;
+    initialContent = null;
+    const composer = views.panel?.composer;
+    if (!composer) return;
+    composer.input.value = '';
+    composer.notice.textContent = '';
+    composer.sync();
   }
 
   function closePanel({ restoreFocus = true } = {}) {
@@ -203,10 +276,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   store.subscribe(render);
   engine.onChange(render);
-  globalThis.matchMedia?.('(max-width:780px)').addEventListener?.('change', applyMode);
+  globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
+  globalThis.visualViewport?.addEventListener('resize', syncViewport);
+  globalThis.visualViewport?.addEventListener('scroll', syncViewport);
 
   return {
-    openPanel, closePanel, togglePanel, openMini, closeMini, expandMini, render,
+    openPanel, closePanel, togglePanel, openMini, closeMini, expandMini, render, resetComposer,
     isPanelOpen: () => !!views.panel && !views.panel.root.hidden,
     isMiniOpen: () => !!views.mini && !views.mini.root.hidden,
     elements: () => ({ panel: views.panel?.root || null, mini: views.mini?.root || null })

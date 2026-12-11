@@ -164,6 +164,7 @@ const ALLOWED = new Map([
   ['/api/video-auto-tags', new Set(['POST'])],
   // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
   ['/api/ai-assist', new Set(['POST'])],
+  ['/api/ai-assist/ask', new Set(['POST'])],
   ['/api/ai-assist/status', new Set(['GET'])],
   // #2501: AI 도우미 2단계(트리 정리·소개글) — 제안만 만드는 POST 두 개. 창구 예산 60초를 기다린다.
   ['/api/ai-assist/tree-tidy', new Set(['POST'])],
@@ -380,15 +381,17 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const cancel = { current: null };
     let expired = false;
     const scoutDraft = incoming.pathname === '/api/scout/draft';
-    const assistChat = incoming.pathname === '/api/ai-assist';
+    const assistAsk = incoming.pathname === '/api/ai-assist/ask';
+    const assistChat = assistAsk || incoming.pathname === '/api/ai-assist';
     // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
     const textTranslation = incoming.pathname === '/api/text-translations';
     const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/intro';
+    const assistBudget = assistAsk || assistJson ? ASSIST_JSON_PROXY_TIMEOUT_MS : ASSIST_PROXY_TIMEOUT_MS;
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, assistJson ? Math.max(timeoutMs, ASSIST_JSON_PROXY_TIMEOUT_MS) : assistChat || textTranslation ? Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
+    }, Math.max(0, assistJson || assistChat || textTranslation ? Math.max(timeoutMs, assistBudget) : scoutDraft ? Math.max(timeoutMs, SCOUT_PROXY_TIMEOUT_MS) : (media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs)));
     const timedOut = () => expired;
 
     try {
@@ -429,10 +432,9 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
           : '서버 응답 형식이 예상과 달라요.');
       }
 
-      // #2380: AI 상담 SSE는 본문을 모으지 않고 스트림 그대로 넘긴다. 기한은 서버(45초)가 먼저 끊고,
-      // 이 프록시의 안전 타이머가 50초에 업스트림을 끊는다(헤더를 받은 뒤에도 기다림).
+      // #2380: SSE는 모으지 않고 그대로 넘긴다. 헤더 뒤에도 경로별 안전 기한을 적용한다.
       if (assistChat && upstream.ok && type.includes('text/event-stream') && upstream.body) {
-        const streamTimer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(0, Math.max(timeoutMs, ASSIST_PROXY_TIMEOUT_MS)));
+        const streamTimer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(0, Math.max(timeoutMs, assistBudget)));
         streamTimer.unref?.();
         const streamOut = new Headers();
         for (const name of RESPONSE_HEADERS) {

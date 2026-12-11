@@ -525,7 +525,7 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
             assert.ok(boxes.every((box, i) => !i || boxes[i - 1][0] + boxes[i - 1][2] <= box[0]), key + ' 머리줄 순서 ☰·로고·✦·☀·계정 ' + JSON.stringify(boxes));
             assert.equal(boxes[2][2], 44, key + ' ✦ 칸 폭 44px');
           }
-          assert.equal(await page.locator('#assist-toggle').isDisabled(), !member, key + ' 손님은 도우미를 열 수 없다');
+          assert.equal(await page.locator('#assist-toggle').isEnabled(), true, key + ' 회원은 도우미, 손님은 로그인 안내를 열 수 있다');
         }
         if (member) {
           assert.equal(last.hint, 'in', key + ' 회원으로 확정');
@@ -574,7 +574,7 @@ test('#2501 방문 주소에서는 ✦가 나타나지 않고, 손님 홈으로 
           await page.locator('.brand').click();
           await page.waitForFunction(() => location.hash === '#home' && document.body.dataset.recordSource !== 'share');
           assert.equal(await page.locator('#assist-toggle').isVisible(), true, `${width} ${hash} 홈 복귀 뒤 ✦가 예약 칸에 보인다`);
-          assert.equal(await page.locator('#assist-toggle').isDisabled(), true, `${width} ${hash} 손님에게는 비활성`);
+          assert.equal(await page.locator('#assist-toggle').isEnabled(), true, `${width} ${hash} 손님은 로그인 안내를 열 수 있다`);
         } finally { await ctx.close(); }
       }
     }

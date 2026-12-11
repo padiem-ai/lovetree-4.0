@@ -26,7 +26,7 @@ html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head])
 html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle){display:flex;gap:var(--lt-head-items)}
 html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)::before{display:none}
 }
-/* 세로·짧은 가로 모두 첫 그림부터 44px. 손님에게는 열리지 않는 단추, 방문 머리줄은 원래대로 둔다. */
+/* 세로·짧은 가로 모두 첫 그림부터 44px. 손님은 로그인 안내, 방문 머리줄은 원래대로 둔다. */
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  html:not([data-lt-visit-head]) body:not(.lt-header-visitor) .app-header .header-actions>#assist-toggle:not([hidden]){display:flex;flex:0 0 44px;width:44px}
 }
@@ -43,7 +43,6 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
  html:not([data-lt-visit-head]) .app-header .header-actions>.account-slot{width:44px;flex-basis:44px}
  html:not([data-lt-visit-head]) .app-header .account-slot>#account-entry{width:44px;min-width:44px;padding:0 4px}
 }
-.lt-assist-toggle:disabled{cursor:default;color:var(--lt-muted)}
 .lt-assist-toggle{gap:6px;min-width:44px}
 .lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);color:var(--lt-gold)}
 @media(max-width:1020px){.header-actions>#assist-toggle .lt-assist-toggle-label{display:none}.header-actions>#assist-toggle{padding-inline:0;width:44px}}
@@ -54,14 +53,14 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
 .tree-assist-links button:hover,.tree-assist-links button:focus-visible{background:rgba(255,255,255,.05)}
 
 /* 판: PC는 #stage 오른쪽 약 400px — 화면(iframe)이 그만큼 줄어 함께 보이고 판이 본문을 덮지 않는다. */
-.lt-assist{--lt-assist-w:400px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:var(--lt-stage-2);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui)}
+.lt-assist{--lt-assist-w:400px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:var(--lt-stage-2);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui);word-break:keep-all;overflow-wrap:anywhere}
 .lt-assist[hidden]{display:none}
 /* 새 소식은 셸에 떠 있으므로 판을 열 때 잠시 가린다. 닫기·제안 단추를 덮거나 읽음으로 처리하지 않는다. */
 body[data-lt-assist] .updates-card{visibility:hidden}
 .lt-assist *{box-sizing:border-box}
 #stage>.lt-assist-panel{position:absolute;top:0;right:0;bottom:0;width:var(--lt-assist-w);z-index:8;border-inline-start:1px solid var(--lt-line)}
 body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
-.lt-assist-head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--lt-line)}
+.lt-assist-head{display:flex;flex:none;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--lt-line)}
 .lt-assist-head h2{flex:1;margin:0;font:650 16px/1.3 var(--lt-ui)}
 .lt-assist-head h2:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-assist-mark{color:var(--lt-gold)}
@@ -70,7 +69,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-expand,.lt-assist-stop{padding:0 14px}
 .lt-assist-close:hover,.lt-assist-size:hover,.lt-assist-expand:hover,.lt-assist-stop:hover,.lt-assist-suggest-btn:not(:disabled):hover{border-color:var(--lt-role-accent-bg);color:var(--lt-pearl)}
 .lt-assist :is(button,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-@media(min-width:781px){.lt-assist-size{display:none}}
+.lt-assist-panel[data-mode=side] .lt-assist-size{display:none}
 .lt-assist-privacy{margin:0;padding:8px 16px;border-bottom:1px solid var(--lt-line);color:var(--lt-muted);font-size:12px;line-height:1.5}
 .lt-assist-log{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px 16px}
 .lt-assist-msg{max-width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
@@ -86,17 +85,34 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-suggest-list{display:flex;flex-wrap:wrap;gap:8px}
 .lt-assist-suggest-btn{padding:0 16px;border-color:var(--lt-gold-line)}
 .lt-assist-suggest-btn:disabled,.lt-a2ui-button:disabled{opacity:.5;cursor:default}
+.lt-assist-compose{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:end;padding:8px 16px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--lt-line)}
+.lt-assist-compose textarea{width:100%;min-height:44px;padding:8px 10px;resize:none;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:16px/1.25 var(--lt-ui);word-break:inherit;overflow-wrap:inherit}
+.lt-assist-send{min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font:650 13px/1.25 var(--lt-ui);cursor:pointer}
+.lt-assist-send:disabled{opacity:.55;cursor:default}
+.lt-assist-send-notice{grid-column:1/-1;margin:0 0 6px;color:var(--lt-rose-label);font-size:12px}
+.lt-assist-send-notice:empty{margin:0}
+.lt-assist-context{color:var(--lt-muted);font-size:12px}
+.lt-assist-context summary{min-height:44px;padding:12px 0;cursor:pointer}
+.lt-assist-context p{margin:0;white-space:pre-wrap}
 
 /* 휴대폰: 아래에서 올라오는 판 — 반 화면(화면 아래쪽 절반, 위쪽 화면은 줄어 계속 만질 수 있다)·전체 화면 */
-@media(max-width:780px){
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
   #stage>.lt-assist-panel{top:auto;left:0;width:auto;height:50%;border-inline-start:0;border-block-start:1px solid var(--lt-line);border-radius:var(--lt-r-panel) var(--lt-r-panel) 0 0}
   #stage>.lt-assist-panel[data-mode=full]{top:0;height:auto;border-radius:0}
+  /* 키보드 위의 실제 보임 영역에서만 판을 높이고, 맨 아래 질문 칸은 스크롤 밖에 둔다. */
+  #stage>.lt-assist-panel[data-keyboard]{top:auto;bottom:var(--lt-assist-vv-inset);height:min(var(--lt-assist-vv-height),max(50%,290px));max-height:100%}
+  #stage>.lt-assist-panel[data-keyboard][data-mode=full]{height:var(--lt-assist-vv-height)}
+  .lt-assist-panel :is(.lt-assist-privacy,.lt-assist-suggest){min-height:0;overflow:auto}
   /* 반 화면일 때는 iframe의 실제 높이를 그대로 두고(787px처럼 시작해 50%(393px) 보이게 잘라서 상반을 보여준다).
      높이가 줄면 카드 배치가 가로에서 세로로 바뀌어 제목이 반으로 잘린다. 상반만 보이므로 아래쪽은 그대로 잘린다. */
   body[data-lt-assist=half] #stage>#view{width:100%;height:100%}
   body[data-lt-assist=half] #stage>#view-next{width:100%;height:100%}
   body[data-lt-assist=half] #stage>iframe{width:100%;height:100%;overflow:hidden;clip-path:inset(0 0 50% 0)}
   body[data-lt-assist=full] #stage>iframe{width:100%}
+}
+@media(max-width:780px) and (max-height:520px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+  #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(100%,max(50%,242px))}
+  body[data-lt-assist=half] #stage>iframe{clip-path:inset(0 0 min(100%,max(50%,242px)) 0)}
 }
 @media(prefers-reduced-motion:no-preference){
   @media(max-width:780px){#stage>.lt-assist-panel:not([hidden]){animation:lt-assist-rise .18s ease-out}}

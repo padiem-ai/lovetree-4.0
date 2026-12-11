@@ -1,10 +1,15 @@
-// #2501: 도우미 엔진 — 제안 단추를 누르면 요청하고(최대 70초 기다림), 답을 카드나 안내 한 줄로 대화에 남긴다.
+// #2501: 도우미 엔진 — 질문과 제안 요청을 한 번에 하나씩 보내고 글과 카드를 대화에 남긴다.
 // 판과 작은 대화창은 이 엔진·이 기록 하나를 같이 쓴다. 저장은 사용자가 카드의 '한 번에 저장'을 눌렀을 때만 일어난다.
 import { A2UI_VERSION } from './a2ui-model.mjs';
-import { ASSIST_WAIT_MS, screenOf } from './assist-features.mjs';
+import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
+import { streamAiAssist } from '../ai-assist.mjs';
+import { TREE_BLURB_LIMITS } from '../domain.mjs';
 
 export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
   let running = null; // { messageId, controller }
+  let history = [];
+  let historyItem = null;
+  let historySubject = null;
   let surfaceSerial = Date.now();
   const listeners = new Set();
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
@@ -29,6 +34,11 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       .sort((a, b) => b.relevance - a.relevance || (a.feature.order ?? 100) - (b.feature.order ?? 100));
   }
 
+  function putCard(pending, featureId, card, partial) {
+    a2ui.process(card.messages);
+    store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
+  }
+
   async function run(featureId) {
     const feature = registry.get(featureId);
     if (!feature || running) return false;
@@ -50,8 +60,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (outcome.status === 'ok' || outcome.status === 'partial') {
       const card = feature.card(outcome, getContext(), ++surfaceSerial);
       if (card) {
-        a2ui.process(card.messages);
-        store.update(pending.id, { kind: 'card', featureId, state: 'open', partial: outcome.status === 'partial', payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
+        putCard(pending, featureId, card, outcome.status === 'partial');
         emit();
         return true;
       }
@@ -60,6 +69,55 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature) });
     emit();
     return true;
+  }
+
+  async function ask(question, item = null) {
+    if (running || !question.trim()) return { status: 'invalid' };
+    const ctx = getContext();
+    if (item !== historyItem || ctx.subject !== historySubject) {
+      historyItem = item;
+      historySubject = ctx.subject;
+      history = [];
+    }
+    const controller = new AbortController();
+    const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
+    running = { messageId: pending.id, controller };
+    emit();
+    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal }, fetchImpl);
+    running = null;
+    store.remove(pending.id);
+    const current = getContext();
+    if (current.subject !== ctx.subject || controller.signal.aborted) {
+      emit();
+      return { status: 'cancelled' };
+    }
+    if (outcome.status !== 'ok' && outcome.status !== 'partial') {
+      emit();
+      return { status: outcome.status };
+    }
+    if (!outcome.text?.trim()) {
+      emit();
+      return { status: 'unavailable' };
+    }
+    store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
+    store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
+    history = [...history, { role: 'user', content: question }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
+    // 카드의 컴포넌트·동작은 기존 소개글 기능이 만든다. 응답이 임의 동작이나 저장 대상을 지정할 수 없다.
+    if (outcome.card?.kind === 'intro' && current.owned && current.writable && current.treeId && current.treeId === ctx.treeId && (!item || (item.type === 'tree' && item.id === current.treeId))) {
+      const raw = Array.isArray(outcome.card.proposals) ? outcome.card.proposals : [];
+      const proposals = BLURB_ORDER.flatMap((kind) => {
+        const match = raw.find((proposal) => proposal?.kind === kind && typeof proposal.text === 'string' && proposal.text.trim());
+        return match ? [{ kind, text: match.text.trim().slice(0, TREE_BLURB_LIMITS[BLURB_FIELD[kind]]) }] : [];
+      });
+      const feature = registry.get('intro');
+      const card = feature?.card({ data: { proposals } }, current, ++surfaceSerial);
+      if (card) {
+        const message = store.add({ role: 'assistant', kind: 'pending' });
+        putCard(message, 'intro', card, outcome.status === 'partial');
+      }
+    }
+    emit();
+    return { status: 'ok' };
   }
 
   function cancel() { running?.controller.abort('cancel'); }
@@ -90,7 +148,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   }
 
   return {
-    run, cancel, act, suggestions, ensureSurface,
+    run, ask, cancel, act, suggestions, ensureSurface,
     isRunning: () => running !== null,
     runningMessageId: () => running?.messageId || null,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }

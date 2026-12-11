@@ -15,9 +15,10 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 }
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
-export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, shares = [] } = {}) {
+export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, shares = [], init } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
+  if (init) await context.addInitScript(init);
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
   const record = { puts: [], assistCalls: [], workspace };
   await context.route('**/*', async (route) => {
@@ -36,12 +37,13 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
     if (url.pathname === '/api/account') return route.fulfill(json({ ok: true, subject: workspace.subject, email: 'member@example.test' }));
     if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled }));
     if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
-    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro)$/)?.[1];
+    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask)$/)?.[1];
     if (lane) {
       const sent = route.request().postDataJSON();
       record.assistCalls.push({ lane, body: sent, at: Date.now() });
       const answer = typeof answers[lane] === 'function' ? await answers[lane](sent, record) : answers[lane];
       if (!answer) return route.fulfill(json({ error: { code: 'assist_off' } }, 503));
+      if (typeof answer.sse === 'string') return route.fulfill({ contentType: 'text/event-stream', body: answer.sse });
       // 값은 그대로 200 본문이다. HTTP 상태나 지연을 주려면 { http: { status, body, delay } }로 싼다.
       const http = answer.http || { status: 200, body: answer };
       if (http.delay) await new Promise((resolve) => setTimeout(resolve, http.delay));
@@ -62,3 +64,4 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
 }
 export const tidyReply = (ids, tags = ['노래:에이', '무대:가요제']) => ({ status: 'ok', proposals: ids.map((id) => ({ moment_id: id, tags })), considered: ids.length, remaining: 0 });
 export const introReply = (kinds = ['tree_intro', 'book_opening', 'share_line']) => ({ status: 'ok', kinds, proposals: kinds.map((kind) => ({ kind, text: { tree_intro: '에이의 무대를 모은 나무예요.', book_opening: '첫 소절이 시작되던 날부터 이 책은 시작돼요.', share_line: '에이의 무대, 같이 봐요' }[kind] })), considered: 5, remaining: 0 });
+export const askReply = (text, card) => ({ sse: `event: delta\ndata: ${JSON.stringify({ delta: text })}\n\nevent: complete\ndata: ${JSON.stringify({ status: 'ok', card })}\n\n` });
