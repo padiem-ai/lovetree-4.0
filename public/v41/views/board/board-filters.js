@@ -28,11 +28,11 @@
   }
   function chooseNext(dir = 'next') {
     chooserOrigin = dir === 'next' ? $('#nextMoment') : $('#prevMoment');
-    $('#nextChooserTitle').textContent = dir === 'next' ? '다음 경로 선택' : '이전 경로 선택';
+    $('#nextChooserTitle').textContent = dir === 'next' ? (window.LT41_I18N?.t('board.nextPathPick') ?? '다음 경로 선택') : (window.LT41_I18N?.t('board.prevPathPick') ?? '이전 경로 선택');
     let list = LT58Model.nextConnections(dir, selected, connections);
     if (!list.length)
       return toast(
-        dir === 'next' ? '다음으로 연결된 순간이 없어요.' : '이전으로 연결된 순간이 없어요.'
+        dir === 'next' ? (window.LT41_I18N?.t('board.noNextToast') ?? '다음으로 연결된 순간이 없어요.') : (window.LT41_I18N?.t('board.noPrevToast') ?? '이전으로 연결된 순간이 없어요.')
       );
     if (list.length === 1) {
       let c = list[0];
@@ -77,7 +77,7 @@
   function updateKeywordFilter() {
     let vals = [...new Set(moments.flatMap(m => m.keywords || []))].sort();
     $('#keywordFilter').innerHTML =
-      '<option value="all">모든 키워드</option>' +
+      '<option value="all">' + (window.LT41_I18N?.t('board.allKeywords') ?? '모든 키워드') + '</option>' +
       vals.map(v => `<option value="${esc(v)}">#${esc(v)}</option>`).join('');
   }
   function applyFilters() {
@@ -108,8 +108,8 @@
     const sel = selected || [];
     const offFixed = LT_KEYWORDS.filter(k => !sel.includes(k));
     const btn = (k, on, custom) =>
-      `<button type="button" class="keywordBtn ${on ? 'on' : ''}${custom ? ' is-custom-tag' : ''}" data-key="${custom ? esc(k) : k}"${custom ? ` aria-label="${esc(tagChipText(k))} · 누르면 태그를 뗀다"` : ''}>${custom ? esc(tagChipText(k)) : k}</button>`;
-    return `<div class="label keywordPickerLead">KEYWORDS · 다중선택</div><div class="keywordPicker" id="${prefix}KeywordPicker">${sel.map(k => btn(k, true, !LT_KEYWORDS.includes(k))).join('')}${offFixed.map(k => btn(k, false, false)).join('')}</div><div class="keywordAddRow"><input class="field" id="${prefix}CustomKeyword" placeholder="커스텀 키워드 추가" aria-label="새 태그 추가"><button type="button" class="miniBtn keywordAddBtn" id="${prefix}AddKeyword">추가</button></div>`;
+      `<button type="button" class="keywordBtn ${on ? 'on' : ''}${custom ? ' is-custom-tag' : ''}" data-key="${custom ? esc(k) : k}"${custom ? ` aria-label="${esc(window.LT41_I18N?.t('board.tagRemoveAria', { tag: tagChipText(k) }) ?? (tagChipText(k) + ' · 누르면 태그를 뗀다'))}"` : ''}>${custom ? esc(tagChipText(k)) : k}</button>`;
+    return `<div class="label keywordPickerLead">${window.LT41_I18N?.t('board.keywordsMulti') ?? 'KEYWORDS · 다중선택'}</div><div class="keywordPicker" id="${prefix}KeywordPicker">${sel.map(k => btn(k, true, !LT_KEYWORDS.includes(k))).join('')}${offFixed.map(k => btn(k, false, false)).join('')}</div><div class="keywordAddRow"><input class="field" id="${prefix}CustomKeyword" placeholder="${window.LT41_I18N?.t('board.customKeywordPlaceholder') ?? '커스텀 키워드 추가'}" aria-label="${window.LT41_I18N?.t('board.newTagAria') ?? '새 태그 추가'}"><button type="button" class="miniBtn keywordAddBtn" id="${prefix}AddKeyword">${window.LT41_I18N?.t('board.addKeywordBtn') ?? '추가'}</button></div>`;
   }
   function bindKeywordPicker(prefix, refresh) {
     let box = $(`#${prefix}KeywordPicker`);

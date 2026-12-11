@@ -3,6 +3,7 @@
 // 2026-11-25: 기존 분기를 값·조건·문구 변경 없이 옮긴다(겉모습 변화 0).
 import { shelfRowLayout, shelfRotationLayout, shelfDragShift } from './shelf-model.mjs';
 import { MSG } from '../../frame-messages.mjs';
+import { t } from '../../i18n/index.mjs';
 
 // 셸의 값 목록을 그대로 쓴다(화면에서 새로 만들지 않는다). 시험이 이름만 바꿔 같은 검사를 돈다.
 export { SHELF_VIEWS as SHELF_VIEW_NAMES } from '../../domain.mjs';
@@ -55,7 +56,7 @@ function decorate(ctx, grid) {
       var rot = shelfRotationLayout(list.length, railWidth);
       at = ' style="--x:' + rot.xOf(list.length, ctx.center() || 0) + 'px"';
     }
-    rail.insertAdjacentHTML('beforeend', '<button type="button" class="shelf-empty-slot"' + at + '><span>＋ 새 트리</span></button>');
+    rail.insertAdjacentHTML('beforeend', '<button type="button" class="shelf-empty-slot"' + at + '><span>' + t('shelf.newTree') + '</span></button>');
     var slot = rail.querySelector ? rail.querySelector('.shelf-empty-slot') : null;
     if (slot) slot.onclick = function () { try { parent.postMessage({ type: MSG.newTree }, location.origin); } catch (e) {} };
   }

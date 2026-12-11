@@ -165,7 +165,7 @@ function newBoardId() {
 function persistBoard({ onSettled } = {}) {
   const settle = typeof onSettled === 'function' ? onSettled : null;
   if (!boardSaveEnabled()) {
-    settle?.({ ok: false, error: '저장할 수 있는 연결이 없어요.' });
+    settle?.({ ok: false, error: window.LT41_I18N?.t('board.noSavableConnection') ?? '저장할 수 있는 연결이 없어요.' });
     return null;
   }
   const requestId = settle ? `board-${++boardSaveSequence}` : null;
@@ -185,8 +185,8 @@ function persistBoard({ onSettled } = {}) {
   } catch (error) {
     if (requestId) pendingBoardSaves.delete(requestId);
     globalThis.LT41Report?.report(error, '보드 저장 보내기');
-    if (settle) settle({ ok: false, error: error?.message || '보드 저장에 실패했어요.' });
-    else failNotice('보드 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.');
+    if (settle) settle({ ok: false, error: error?.message || (window.LT41_I18N?.t('board.saveFailedShort') ?? '보드 저장에 실패했어요.') });
+    else failNotice(window.LT41_I18N?.t('board.saveFailed') ?? '보드 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 }
 
@@ -228,7 +228,7 @@ function addMoment(m, connectFrom = null) {
     el.querySelector('.pin').classList.remove('pinImpact');
   }, 1000);
   selectMoment(m.id, true);
-  toast('순간이 추가되었어요.');
+  toast(window.LT41_I18N?.t('board.momentAdded') ?? '순간이 추가되었어요.');
   if (connectFrom) {
     /* #582: '이어진 이유' 창은 없앴다 — 이어 주기는 순간 추가의 이전 순간 고르기와 지도에서 한다 */
   }
@@ -250,6 +250,6 @@ function bindBoardSaveReplies() {
       return;
     }
     if (e.data.ok === false)
-      toast(e.data.error || '서버에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      toast(e.data.error || (window.LT41_I18N?.t('board.serverSaveFailed') ?? '서버에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
   });
 }

@@ -53,9 +53,12 @@ function paintThemeBadge() {
     return;
   }
   el.hidden = false;
-  el.textContent = boardThemeNameOf() + ' 보드 · 읽기 전용';
+  el.textContent = window.LT41_I18N?.t('board.readOnlyBadge', { theme: boardThemeNameOf() }) ?? (boardThemeNameOf() + ' 보드 · 읽기 전용');
 }
 paintThemeBadge();
+/* 정적 번역(data-i18n)이 모듈 로드 때 표지에 기본 글을 다시 넣으므로, 사전이 준비된 뒤 한 번 더 그려
+   자기 기록에서는 지우고 읽기 전용에서는 지금 테마 이름으로 맞춘다. */
+addEventListener('DOMContentLoaded', () => { try { paintThemeBadge(); } catch (e) {} });
 
 const LT_KEYWORDS = [
   '첫만남',
@@ -506,7 +509,7 @@ function connRow(c, dir) {
   return `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}">${connThumb(t)}<span class="connName">${esc(titleMain(t))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
 }
 let editBtn = [...$('#detail').querySelectorAll('button')].find(
-  b => b.textContent.trim() === '수정' || b.textContent.trim() === '편집'
+  b => b.id === 'editMomentBtn' || b.textContent.trim() === '수정' || b.textContent.trim() === '편집' || b.textContent.trim() === 'Edit'
 );
 if (editBtn) editBtn.id = 'editMomentBtn';
 // #891: '⋯ 더 보기' 메뉴 — 수정·지도에서 관계 보기·다른 트리로 옮기기가 들어간다. 밖 누름·Esc로 닫는다.
@@ -554,12 +557,12 @@ $('#dHeartSave').onclick = () => {
   if (!m) return;
   const v = $('#dHeartInput').value.trim();
   if (!v) {
-    toast('마음을 적어 주세요.');
+    toast(window.LT41_I18N?.t('board.heartNeeded') ?? '마음을 적어 주세요.');
     return;
   }
   // #2535 D6: 서버 제한(500자, domain.mjs 마음 한마디)과 같은 길이를 입력 단계에서 막는다 — 저장 실패 표시 전에 알려 준다.
   if (v.length > 500) {
-    toast('마음은 500자까지 적을 수 있어요.');
+    toast(window.LT41_I18N?.t('board.heartTooLong') ?? '마음은 500자까지 적을 수 있어요.');
     return;
   }
   snapshot();
@@ -624,7 +627,7 @@ function addMomentV11(m, parent) {
       });
     persistBoard();
   }
-  toast(parent ? '순간이 추가되었어요. 방금 선택한 순간과 이어졌어요.' : '순간이 추가되었어요.');
+  toast(parent ? (window.LT41_I18N?.t('board.momentAddedConnected') ?? '순간이 추가되었어요. 방금 선택한 순간과 이어졌어요.') : (window.LT41_I18N?.t('board.momentAdded') ?? '순간이 추가되었어요.'));
 }
 
 /* Wire theme/style inspector quick controls */
@@ -632,7 +635,7 @@ let styleSec = document.createElement('div');
 styleSec.className = 'section';
 styleSec.hidden = false;
 styleSec.id = 'styleSection';
-styleSec.innerHTML = `<div class="label">STYLE</div><div class="ctaRow"><button class="miniBtn" id="quickPin">핀 바꾸기</button><button class="miniBtn" id="quickCard">카드 바꾸기</button></div>`;
+styleSec.innerHTML = `<div class="label">STYLE</div><div class="ctaRow"><button class="miniBtn" id="quickPin" data-i18n="board.changePin">핀 바꾸기</button><button class="miniBtn" id="quickCard" data-i18n="board.changeCard">카드 바꾸기</button></div>`;
 $('#detail .section.ctaRow').before(styleSec);
 $('#quickPin').onclick = () => {
   let m = moments.find(x => x.id === selected);
