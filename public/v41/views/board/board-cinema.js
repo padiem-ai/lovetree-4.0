@@ -6,6 +6,13 @@
     document.body.classList.toggle('lt-cinema-fade', on);
   }
 
+  function paintFinalBloomLabel() {
+    // #2548: 마지막 카드의 작은 라벨도 화면 언어를 따른다(사전이 없으면 HTML 기본 글자 유지).
+    const el = document.getElementById('finalBloomLabel');
+    const text = window.LT41_I18N?.t('board.beatWholeBoardBloom');
+    if (el && text) el.textContent = text;
+  }
+
   async function startInitial(fromIndex = 0) {
     if (cinema) return;
     cinema = true;
@@ -28,6 +35,7 @@
     await sleep(900);
     document.body.classList.add('boardBloom');
     await sleep(450);
+    paintFinalBloomLabel();
     $('#finalCTA').classList.add('show');
   }
 
@@ -89,11 +97,13 @@
   }
   function enterBeatVisual(beat) {
     resetCinemaVisuals();
-    $('#beatLabel').textContent = beat.label;
+    const label = $('#beatLabel');
+    const moment = beat.type === 'moment' ? moments.find(m => m.id === beat.id) : null;
+    label.textContent = moment ? titleMain(moment) || beat.label : beat.label;
+    label.title = label.textContent;
     if (beat.type === 'moment') {
       cinemaV11.focused = beat.id;
-      let m = moments.find(x => x.id === beat.id);
-      focusMoment(beat.id, `${m.emotion} · ${titleMain(m)}`);
+      focusMoment(beat.id, `${moment.emotion} · ${label.textContent}`);
     } else if (beat.type === 'connection' || beat.type === 'why') {
       let c = connections.find(x => x.id === beat.cid);
       cinemaV11.focused = c?.a || beat.id;
@@ -116,6 +126,7 @@
     } else if (beat.type === 'final') {
       fitAll(true);
       document.body.classList.add('boardBloom');
+      paintFinalBloomLabel();
       $('#finalCTA').classList.add('show');
       cinemaV11.focused = beat.id;
     }

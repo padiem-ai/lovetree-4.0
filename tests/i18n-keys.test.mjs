@@ -110,8 +110,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(core.t('board.readOnlyConnection'), '읽기 전용에서는 연결을 변경할 수 없어요.');
   assert.equal(core.t('board.noNextConnected'), '다음으로 연결된 순간이 없어요');
   assert.equal(core.t('board.firstMoment'), '첫 순간');
-  assert.equal(core.t('board.selectedMoment'), 'SELECTED 순간');
-  assert.equal(core.t('board.nextMoment'), 'NEXT 순간');
+  assert.equal(core.t('board.selectedMoment'), '고른 순간');
+  assert.equal(core.t('board.nextMoment'), '다음 순간');
   assert.equal(core.t('board.connectionReason'), '연결 이유');
   assert.equal(core.t('board.branchOpened'), '여기서 다른 경로도 열렸어요.');
   assert.equal(core.t('board.pause'), '일시정지');
@@ -152,8 +152,8 @@ test('공통 머리글·로그인 안내 en 문구(ko 기본은 기존 글자 �
   assert.equal(core.t('board.readOnlyConnection'), "Read-only: connections can't be changed.");
   assert.equal(core.t('board.noNextConnected'), 'No moment is connected next');
   assert.equal(core.t('board.firstMoment'), 'First moment');
-  assert.equal(core.t('board.selectedMoment'), 'SELECTED moment');
-  assert.equal(core.t('board.nextMoment'), 'NEXT moment');
+  assert.equal(core.t('board.selectedMoment'), 'Selected moment');
+  assert.equal(core.t('board.nextMoment'), 'Next moment');
   assert.equal(core.t('board.connectionReason'), 'Connection reason');
   assert.equal(core.t('board.branchOpened'), 'Another path opened here too.');
   assert.equal(core.t('board.pause'), 'Pause');

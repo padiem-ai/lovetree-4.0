@@ -338,6 +338,15 @@ jobs:
           node --test --test-concurrency=1 tests/v41-tag-save-2373.test.mjs
           echo "태그 저장 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2548: 지운 제안 기억·크게 보기 영어·공유 단추 화면 시험(트리·책·보드·지도 도구 줄).
+      - name: 11월 의견 남은 것 시험(#2548)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-nov-feedback-2548.test.mjs
+          echo "11월 의견 남은 것 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # #1722: 이름을 찾던 보드 시험을 바꾼 동작 시험(쌓인 카드·고른 길 강조, 움직이는 동안 핀 장식 멈춤).
       # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다.
       - name: 보드 남은 코드 정리 동작 시험(#1722)

@@ -93,7 +93,7 @@ html[data-v41-screen=board] .card .lt-media[data-lt-vertical="1"] .lt-yt-preview
 /* #791: 틱톡 썸네일은 세로 영상 그림 자체라 세로 칸을 채운다(쇼츠 썸네일의 contain과 다르다). */
 html[data-v41-screen=board] .card .lt-media[data-lt-tiktok] .lt-media-body .lt-tiktok-preview>img{height:100%;max-height:none;object-fit:cover}
 /* #791: 틱톡 썸네일 카드에서는 '첫 순간' 글자가 그림 위에 겹쳐 흐리게 보인다 — 그림이 있을 때는 문구를 보이지 않는다(첫 순간 표시는 상세 판의 ●로 남는다). */
-html[data-v41-screen=board] .card:has(.lt-media[data-lt-tiktok] .lt-tiktok-preview) .firstTag{display:none}
+html[data-v41-screen=board] .card:not(.cinemaFocus):has(.lt-media[data-lt-tiktok] .lt-tiktok-preview) .firstTag{display:none}
 /* #2228: 뒤 스타일시트(identity.css)가 첫 그림 뒤에 붙을 때 .lt-media의 자리가 다시 잡히지 않게 —
    identity가 나중에 붙여 주는 자리·비율 선언(여백·테두리 두께·본문 최소 높이·그림 크기·조작 줄·안내 줄·제목 줄)을
    같은 값으로 첫 스타일시트에 먼저 둔다(#1026 느린 조건에서 보드 CLS 0.11까지 늘던 일).
@@ -188,10 +188,48 @@ body[data-theme="night"] .card{color:#e9ecff}body[data-theme="night"] .card{back
 body[data-path-only="1"] .threadGroup:not(.selectedPath){opacity:.12}body[data-path-only="1"] .card:not(.pathMember){opacity:.25}
 .pinStyle-crystal .pin{border-radius:8px;transform:translateX(-50%) rotate(45deg)}.pinStyle-crystal .pin:before{transform:rotate(-45deg)}.pinStyle-flower .pin{clip-path:polygon(50% 0,62% 28%,92% 18%,74% 48%,100% 60%,69% 67%,76% 100%,50% 78%,24% 100%,31% 67%,0 60%,26% 48%,8% 18%,38% 28%);border-radius:0}.pinStyle-heart .pin{border-radius:50% 50% 45% 45%;clip-path:polygon(50% 92%,5% 47%,5% 25%,18% 8%,38% 6%,50% 20%,62% 6%,82% 8%,95% 25%,95% 47%)}.pinStyle-star .pin{clip-path:polygon(50% 0,61% 34%,98% 35%,68% 56%,79% 91%,50% 70%,21% 91%,32% 56%,2% 35%,39% 34%);border-radius:0}.pinStyle-magnet .pin{border-radius:9px;background:linear-gradient(145deg,#fff,#e9d9f8 42%,var(--pin) 45%,#7e5b8c)}.pinStyle-disc .pin{background:radial-gradient(circle,#fff 0 18%,var(--pin) 20% 56%,#5c4765 58% 66%,#dacfe0 68%)}
 .cardStyle-postit{border-radius:7px;background:linear-gradient(150deg,#fff9d7,#faefb8)!important}.cardStyle-memo{border-radius:4px;background:linear-gradient(145deg,#fffdf7,#efe9df)!important}.cardStyle-rounded{border-radius:30px!important}.cardStyle-film{border-radius:8px!important;border:5px solid #27202d!important}.cardStyle-film .media:before{content:"";position:absolute;inset:5px auto 5px 3px;width:5px;background:repeating-linear-gradient(#eee 0 5px,transparent 5px 11px);z-index:3}.cardStyle-ticket{border-radius:5px 18px 5px 18px!important;clip-path:polygon(0 0,100% 0,100% 43%,96% 50%,100% 57%,100% 100%,0 100%,0 57%,4% 50%,0 43%)}
-.cinemaControls{position:absolute;z-index:95;left:50%;bottom:22px;transform:translateX(-50%);width:min(920px,calc(100vw - 24px));display:none;grid-template-columns:auto auto auto auto 1fr auto auto;align-items:center;gap:6px;padding:9px 10px;border-radius:18px;background:rgba(12,7,18,.94);border:1px solid rgba(255,255,255,.12);pointer-events:auto}.cinemaControls.show{display:grid}.cinCtl{height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.055);color:white;padding:0 10px;font-size:10px}.cinProgress{width:100%}.beatLabel{font-size:9px;color:#cbb8d3;min-width:110px;text-align:center}.enterBeat{border-color:rgba(255,121,181,.45);background:rgba(255,77,145,.13)}
+.app{--lt-cinema-btn-height:44px;--lt-cinema-gap:6px;--lt-cinema-pad-block:8px;--lt-cinema-bottom:22px;--lt-cinema-height:calc(var(--lt-cinema-btn-height) + 2 * var(--lt-cinema-pad-block) + 2px)}
+.cinemaControls{
+ position:absolute;z-index:95;left:50%;bottom:var(--lt-cinema-bottom);transform:translateX(-50%);
+ width:min(920px,calc(100% - 24px));display:none;align-items:center;
+ grid-template-columns:repeat(4,auto) minmax(0,1fr) minmax(0,120px) auto auto;
+ gap:var(--lt-cinema-gap);padding:var(--lt-cinema-pad-block) 10px;
+ border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-stage-2);pointer-events:auto
+}
+.cinemaControls.show{display:grid}
+.cinCtl{
+ min-width:44px;height:var(--lt-cinema-btn-height);padding:0 10px;
+ border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
+ background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:12px;line-height:1.25;word-break:keep-all
+}
+.cinProgress{width:100%;min-width:0;margin:0}
+.beatLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:12px;color:var(--lt-role-text-strong)}
+.enterBeat{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg)}
+.cinemaControls.show ~ .cinemaOverlay .cinemaCaption{
+ bottom:calc(var(--lt-cinema-bottom) + var(--lt-cinema-height) + 12px + var(--lt-cinema-caption-lift,0px));
+ background:var(--lt-stage-2);border-color:var(--lt-line);color:var(--lt-role-text-strong)
+}
+.cinemaControls.show ~ .cinemaOverlay .finalCTA{padding-block-end:calc(var(--lt-cinema-bottom) + var(--lt-cinema-height) + 12px)}
 .cinemaOverlay.active{pointer-events:auto}
+.cinemaTitle{width:max-content;max-width:calc(100% - 24px);word-break:keep-all;overflow-wrap:anywhere}
+.cinemaTitle .k{color:var(--lt-role-text-muted)}
 .themeBadge{position:absolute;right:86px;top:66px;z-index:8;color:#6c5c73;font-size:12px;letter-spacing:.12em}
-@media(max-width:760px){.leftPanel{top:auto;left:8px;bottom:78px;width:calc(100% - 16px);max-height:48vh;transform:translateY(calc(100% - 42px));border-radius:18px}.leftPanel.collapsed{transform:translateY(calc(100% - 42px))}.leftPanel.mobileOpen{transform:translateY(0)}.detail{right:8px;left:8px;top:auto;bottom:74px;width:auto;max-height:62vh;border-radius:20px}.detail.open{z-index:57}.nextChooser{left:8px;right:8px;top:auto;bottom:78px;width:auto}.cinemaControls{grid-template-columns:repeat(4,1fr);bottom:8px}.cinProgress{grid-column:1/5;grid-row:2}.beatLabel{grid-column:1/3}.enterBeat{grid-column:3/5}.hideOnMobileV11{display:none}#addModal .modal,#editModal .modal{display:block;width:calc(100vw - 20px);max-height:92vh;overflow:auto}#composerPreviewWrap,#editPreview{margin-top:14px}}
+@media(max-width:760px){.leftPanel{top:auto;left:8px;bottom:78px;width:calc(100% - 16px);max-height:48vh;transform:translateY(calc(100% - 42px));border-radius:18px}.leftPanel.collapsed{transform:translateY(calc(100% - 42px))}.leftPanel.mobileOpen{transform:translateY(0)}.detail{right:8px;left:8px;top:auto;bottom:74px;width:auto;max-height:62vh;border-radius:20px}.detail.open{z-index:57}.nextChooser{left:8px;right:8px;top:auto;bottom:78px;width:auto}#addModal .modal,#editModal .modal{display:block;width:calc(100vw - 20px);max-height:92vh;overflow:auto}#composerPreviewWrap,#editPreview{margin-top:14px}}
+@media(max-width:760px){
+ .app{
+  --lt-cinema-range-height:20px;--lt-cinema-bottom:8px;
+  --lt-cinema-height:calc(2 * var(--lt-cinema-btn-height) + var(--lt-cinema-range-height) + 2 * var(--lt-cinema-gap) + 2 * var(--lt-cinema-pad-block) + 2px)
+ }
+ .cinemaControls{
+  width:calc(100% - 12px);grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:var(--lt-cinema-btn-height) var(--lt-cinema-range-height) var(--lt-cinema-btn-height)
+ }
+ .cinCtl{padding-inline:4px}
+ .cinProgress{grid-column:1/-1;grid-row:2}
+ .beatLabel{grid-column:1;grid-row:3}
+ .enterBeat{grid-column:2/4;grid-row:3}
+ #cinExit{grid-column:4;grid-row:3}
+}
 /* #467 보드 판 테마(종이/밤). 종이(기본)는 위 규칙 그대로다. 밤 판의 판·카드 색은 board-extra.css 맨 끝 한 덩어리에 있다.
    실 색만 여기 둔다: board.js가 --lt-thread-*를 읽으므로(identity.css :root 값) 밤 판에서는 같은 이름을 밝은 값으로 바꾼다.
    html 속성에 걸어 두어야 board.js가 첫 그림 전에 읽을 수 있다(board-extra.css는 board.js 뒤에 붙는다). */
@@ -208,6 +246,19 @@ body.lt-cinema-fade .toolbar{opacity:0}
 body.lt-cinema-fade #cinemaBtn{opacity:0}
 body.lt-cinema-fade #leftPanel{opacity:.07;pointer-events:none}
 body.lt-cinema-fade #themeBadge{opacity:.08}
+/* 재생 중에는 보드 카드 높이를 유지하면서 뒤쪽 조작만 감춘다. */
+body.lt-cinema-fade .boardWorld .card :is(button,.lt-media-toolbar,.yt-video-row),
+body.lt-cinema-fade .lt-moment-picker{visibility:hidden}
+/* 밝기를 깎아 회색으로 만드는 대신 배경 카드를 무대에 섞는다. 좁은 장면에는 현재 카드만 남긴다. */
+html[data-v41-screen=board] body.lt-cinema-fade .boardWorld .card.cinemaDim{
+ background:none;border-color:var(--lt-line);filter:none;opacity:.34;box-shadow:none
+}
+html[data-v41-screen=board] body.lt-cinema-fade .card.cinemaDim :is(.noteText,.cardTitle,.cardMeta,.firstTag){
+ color:var(--lt-role-text-muted)
+}
+@media(max-width:760px){
+ .boardWorld .card.cinemaDim,.app:has(.card.cinemaFocus) .boardDotLayer{visibility:hidden}
+}
 /* 시네마 만개 장면의 실 빛줄기 */
 body.lt-bloom-glow .threadGlow{opacity:.82}
 /* 저장 전 모습·수정 미리보기의 고정 글자·여백 — 아이디로 한 번 더 무게를 얹어 정원 테마의 .modal div 규칙보다 위에 선다(지금까지 인라인이 이기던 자리). */
@@ -262,3 +313,29 @@ html[data-v41-screen=board]:not([data-lt-board-view]) .boardWorld{visibility:hid
 
 /* #1529: 열린 판의 좌표는 첫 프레임부터 최종 자리. 움직임 줄이기도 존중한다. */
 @media(prefers-reduced-motion:reduce){.detail{transition:none}#cardLayer.lt-area-move .card,#world.lt-view-shift,#boardControls{transition:none}}
+/* #2548-fix: 마지막 카드는 밤·정원 모두 짙은 판이라 글자는 밝게 두고 대비를 맞춘다. 카드가 열리면 뒤의 제목·자막은 가리며, 진행 막대는 러브트리 장미색을 쓴다. */
+.finalCTA{padding:12px;grid-template: minmax(0,1fr) / minmax(0,1fr)}
+.finalCard{max-width:100%;max-height:100%;overflow:auto;padding:clamp(14px,4vw,30px) clamp(16px,5vw,38px);background:var(--lt-btn-ink);color:#f5f1e9}
+.finalCard h2{color:#f5f1e9}
+.finalCard .label{color:#ffe6a6}
+.cinemaOverlay:has(> .finalCTA.show) .cinemaTitle,.cinemaOverlay:has(> .finalCTA.show) .cinemaCaption{opacity:0;visibility:hidden;transition:none}
+.cinProgress{accent-color:#ff5f8f}
+
+/* 재생 카드만 조작 자리와 고정 본문 높이를 접는다. 표지는 사진 바깥의 독립된 줄에 둔다. */
+html[data-v41-screen=board] .card.cinemaFocus{min-height:0;transform:none}
+html[data-v41-screen=board] .card.cinemaFocus .firstTag{
+ position:relative;inset:auto;display:block;padding:8px 12px 0;line-height:1.4
+}
+html[data-v41-screen=board] .card.cinemaFocus .lt-media{margin-block-end:4px;padding:8px}
+html[data-v41-screen=board] .card.cinemaFocus .lt-media-body{min-height:0}
+html[data-v41-screen=board] .card.cinemaFocus .lt-media-body:has(.lt-yt-preview){display:block}
+html[data-v41-screen=board] .card.cinemaFocus :is(.lt-media-toolbar,.yt-video-row,.cardOrder){display:none}
+html[data-v41-screen=board] .card.cinemaFocus .cardBody{height:auto;min-height:0;padding-block-end:12px}
+html[data-v41-screen=board] .card.cinemaFocus .cardTitle{min-height:0;margin-block-start:0}
+@media(max-width:760px){
+ html[data-v41-screen=board] .card.cinemaFocus{width:264px}
+}
+@media(max-height:460px){
+ .cinemaTitle{top:60px}
+ .cinemaTitle .k{display:none}
+}

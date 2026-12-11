@@ -158,7 +158,7 @@ function applyView(animated = false, { reposition = false } = {}) {
   const layoutStart = clock ? clock.now() : 0;
   applyViewLayout(animated, { reposition });
   const drawStart = clock ? clock.now() : 0;
-  syncCardNodes();
+  syncCardNodes({ extra: cinemaFocusId === null ? [] : [cinemaFocusId] });
   try {
     clock?.measure('lt41:layout', { start: layoutStart, end: drawStart });
     clock?.measure('lt41:draw', { start: drawStart, end: clock.now() });
