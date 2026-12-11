@@ -59,14 +59,19 @@ async function openMap(browser, base, { width, query = '' }) {
 async function measure(page) {
   return page.evaluate(() => {
     const lt = window.__lt, box = lt.box(), dots = lt.dots(), labels = lt.labels();
-    let dotOverlaps = 0;
+    // #2546: 휴대폰 확대 맞춤에서는 이름표 범위가 상자 아래 빈 영역까지라 잘림 기준도 그 범위다.
+    const scaledFit = lt.state.mobile && lt.state.scale > 1 && lt.state.view === 'network';
+    const clipBox = scaledFit ? { x: 8, y: box.y, w: innerWidth - 16, h: Math.max(0, innerHeight - 84 - box.y) } : box;
+    let dotOverlaps = 0, minCenter = Infinity;
     for (let i = 0; i < dots.length; i++) for (let j = i + 1; j < dots.length; j++) {
-      if (Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y) < dots[i].r + dots[j].r + 1) dotOverlaps++;
+      const d = Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y);
+      if (d < minCenter) minCenter = d;
+      if (d < dots[i].r + dots[j].r + 1) dotOverlaps++;
     }
     let labelOverlaps = 0, labelClipped = 0, labelOnDot = 0;
     for (let i = 0; i < labels.length; i++) {
       const a = labels[i].rect;
-      if (a.l < box.x - 2 || a.r > box.x + box.w + 2 || a.t < box.y - 2 || a.b > box.y + box.h + 2) labelClipped++;
+      if (a.l < clipBox.x - 2 || a.r > clipBox.x + clipBox.w + 2 || a.t < clipBox.y - 2 || a.b > clipBox.y + clipBox.h + 2) labelClipped++;
       if (dots.some(d => { const cx = Math.max(a.l, Math.min(d.x, a.r)), cy = Math.max(a.t, Math.min(d.y, a.b)); return Math.hypot(d.x - cx, d.y - cy) < d.r + 1; })) labelOnDot++;
       for (let j = i + 1; j < labels.length; j++) {
         const b = labels[j].rect;
@@ -74,7 +79,7 @@ async function measure(page) {
       }
     }
     const outside = dots.filter(d => d.x < box.x || d.x > box.x + box.w || d.y < box.y || d.y > box.y + box.h).length;
-    return { dots: dots.length, labels: labels.length, dotOverlaps, labelOverlaps, labelClipped, labelOnDot, outside, scale: lt.state.scale };
+    return { dots: dots.length, labels: labels.length, dotOverlaps, labelOverlaps, labelClipped, labelOnDot, outside, scale: lt.state.scale, minCenter, scaledFit };
   });
 }
 
@@ -166,10 +171,16 @@ test('평평한 26순간: 그물 보기가 한 고리(부채꼴)로 펼쳐 노�
         assert.equal(m.dots, 26, `순간 26개가 모두 그려져야 한다(${width})`);
         assert.equal(m.dotOverlaps, 0, `노드 겹침 0(${width})`);
         assert.equal(m.labelOverlaps, 0, `이름표 겹침 0(${width})`);
-        assert.equal(m.labelClipped, 0, `이름표 잘림 0(${width})`);
         assert.equal(m.labelOnDot, 0, `이름표가 점 위에 겹치지 않는다(${width})`);
-        assert.equal(m.outside, 0, `처음 보기에서 모든 순간이 화면 안이다(${width})`);
-        assert.equal(m.scale, 1, `처음 보기는 화면에 맞게(배율 1)(${width})`);
+        if (width === 390 && m.scaledFit) {
+          // #2546: 휴대폰 첫 맞춤 배율을 키운 경우 — 판 안·배율 1 대신 간격 44px를 단정한다(넘치는 부분은 끌어서 본다).
+          assert.ok(m.minCenter >= 43.9, `점 사이 최소 간격 ≥44px(390) (${m.minCenter.toFixed(1)})`);
+          assert.equal(m.labelClipped, 0, `이름표 잘림 0(${width}, 확대 맞춤 범위)`);
+        } else {
+          assert.equal(m.labelClipped, 0, `이름표 잘림 0(${width})`);
+          assert.equal(m.outside, 0, `처음 보기에서 모든 순간이 화면 안이다(${width})`);
+          assert.equal(m.scale, 1, `처음 보기는 화면에 맞게(배율 1)(${width})`);
+        }
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
