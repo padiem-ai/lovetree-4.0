@@ -446,6 +446,11 @@ export default {
   'map.pickerAria': '순간 탐색',
   'map.pickerCaption': '선택한 순간',
   'map.pickerSelectAria': '순간 선택',
+  'map.videoUnavailable': '영상을 볼 수 없어요',
+  'map.videoVanished': '영상이 삭제되었거나 비공개예요',
+  'map.videoVanishedBadge': '사라진 영상',
+  'map.noEmbedText': '이 영상은 여기서 볼 수 없어요. 유튜브에서 볼 수 있어요.',
+  'map.noEmbedYouTube': '유튜브에서 보기',
   // --- explore ---
   'explore.aiMember': 'AI 명예회원',
   'explore.wordComment': '댓글',

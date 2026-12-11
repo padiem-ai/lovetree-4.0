@@ -445,6 +445,11 @@ export default {
   'map.pickerAria': 'Moment picker',
   'map.pickerCaption': 'Selected moment',
   'map.pickerSelectAria': 'Choose moment',
+  'map.videoUnavailable': 'Video unavailable',
+  'map.videoVanished': 'This video was deleted or is private',
+  'map.videoVanishedBadge': 'Deleted video',
+  'map.noEmbedText': "This video can't play here. Watch it on YouTube.",
+  'map.noEmbedYouTube': 'Watch on YouTube',
   // --- explore ---
   'explore.aiMember': 'AI honorary member',
   'explore.wordComment': 'Comments',

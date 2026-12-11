@@ -442,8 +442,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* ?lang=en: 영어 비율 이름(Portrait/Landscape)은 52px에 잘린다 — 언어별 폭으로 넓힌다(한국어 폭 불변). */
 :root[lang="en"] #community-panel .moments-orientation-option{width:76px}
 :root[lang="en"] #community-panel .moments-scope-menu .moments-orientation-option{width:84px}
+@media(max-width:780px){
 :root[lang="en"] #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:'Scope'}
 :root[lang="en"] #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'Scope'}
+}
 #community-panel .moments-orientation-option:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:-2px}
 /* #2271: 트리 범위의 범위 단추 — 트리 이름만, 폭 고정(긴 이름은 말줄임). 390·1440에서 이름 길이와 관계없이 같은 폭. */
 #community-panel .moments-scope-trigger.is-tree{width:220px;min-width:220px;max-width:220px;padding:0 12px;overflow:hidden;text-overflow:ellipsis}

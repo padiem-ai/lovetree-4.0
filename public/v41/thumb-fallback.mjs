@@ -6,6 +6,7 @@ import { MSG, postViewMessage } from './frame-messages.mjs';
 import { userTitleText, formatDisplayDate } from './book-usability.mjs';
 import { YOUTUBE_HOSTS, YTIMG_HOST, youtubeIdFrom, safeYoutubeThumb, youtubeStageThumbUrl, isVerticalMoment } from './youtube-id.mjs';
 import { safeTiktokThumbnail, safeVimeoThumbnail } from './public-thumbnail.mjs';
+import { t } from './i18n/index.mjs';
 
 // 유튜브 영상 id 판정은 한 벌(public/v41/youtube-id.mjs)을 쓴다 — 예전 복사본은 지웠다.
 // 예전에 여기 있던 이름 그대로 다시 내보낸다(쓰던 곳의 주소가 바뀌지 않게).
@@ -13,7 +14,7 @@ export { youtubeIdFrom, safeYoutubeThumb, youtubeStageThumbUrl, isVerticalMoment
 
 export const GRAY_THUMB_WIDTH = 120;
 export const GRAY_THUMB_HEIGHT = 90;
-export const VIDEO_UNAVAILABLE_TEXT = '영상을 볼 수 없어요';
+export const VIDEO_UNAVAILABLE_TEXT = t('map.videoUnavailable');
 export const ADD_TITLE_LABEL = '제목 달기';
 
 const PUBLIC_ORIGINS = new Set(['https://lovetree-4-0.pages.dev', 'https://lovetree.padiem.net']);
