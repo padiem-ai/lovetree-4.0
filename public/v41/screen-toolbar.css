@@ -418,6 +418,12 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#book-view-toggle){width:92.16px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#lensBtn){width:71.49px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#playAllBtn){width:88.91px}
+/* 도구 줄 기호 단추(⤢ 맞춤·− 축소·＋ 확대·⛶ 전체 화면)는 글자 단추와 같은 13~14px로는 획이 가늘어 단추로 잘 안 보인다.
+   단추 크기와 줄 배치는 그대로 두고 기호만 20px·700으로 키워 옆 글자 단추와 같은 무게로 맞춘다.
+   보드의 #fullscreenBtn은 기호가 아니라 글자 단추('전체 화면')라 넣지 않고, 보드는 기호 단추 −·＋만 맞춘다. */
+html[data-v41-screen=network] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#overviewBtn,#zoomOut,#zoomIn,#fullscreenBtn),
+html[data-v41-screen=tree] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#goFit,#zoomOut,#zoomIn,#fullscreenBtn),
+html[data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) :is(#minusBtn,#plusBtn){font-size:20px;font-weight:700}
 /* #2165: 단추 이름이 '▶ 처음부터 이어 보기'로 길어져 마지막 폭을 다시 잡는다(보드와 같은 값).
    154px는 넓은 화면 전용이다 — 중간 폭에서는 여섯 조작이 줄 안에 다 보여야 하고(844×390),
    좁은 화면(600px 이하)도 마지막 폭으로 고정한다(#2561 — 글자 폭으로 두면 글꼴 교체 때 대체 글꼴 폭만큼 줄었다). */
