@@ -8,6 +8,7 @@ const orbit = readFileSync(new URL('../src/views/orbit.js', import.meta.url), 'u
 const bitmap = readFileSync(new URL('../src/views/orbit-canvas.js', import.meta.url), 'utf8');
 const orbitCSS = readFileSync(new URL('../src/views/orbit-source.css', import.meta.url), 'utf8');
 const community = readFileSync(new URL('../public/v41/community-panel.mjs', import.meta.url), 'utf8');
+import KO from '../public/v41/i18n/ko.mjs';
 
 test('카드 수 상한: 폭별 값을 코드가 약속대로 돌려준다', () => {
   // 1280 이상 28장, 900~1279 20장, 650~899 14장, 그 아래(390 포함) 10장 — PR 본문에 적은 값과 같다.
@@ -84,7 +85,9 @@ test('#457 좁은 화면(≤650): 가로는 먼저 화면 안으로 당기고, �
 });
 
 test('둘러보기 감상자 차단 문구에 "발견"이 남지 않는다', () => {
-  assert.match(community, /내 둘러보기 목록에서 숨길까요\?/);
-  assert.match(community, /내 둘러보기 목록에서 숨겼어요\./);
+  // 차단 문구는 사전(explore.*)에 있다 — 한국어 사전값이 "둘러보기 목록" 표기를 지키는지 본다.
+  assert.match(KO['explore.hideConfirm'], /내 둘러보기 목록에서 숨길까요\?/);
+  assert.match(KO['explore.hiddenDone'], /내 둘러보기 목록에서 숨겼어요\./);
   assert.doesNotMatch(community, /발견 목록/);
+  assert.doesNotMatch(JSON.stringify(KO), /발견 목록/);
 });
