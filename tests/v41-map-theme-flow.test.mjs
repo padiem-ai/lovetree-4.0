@@ -242,28 +242,17 @@ async function interactions({ page, frame, width }) {
     try {
       await page.mouse.wheel(0, -120);
       await page.waitForTimeout(80);
-      const scaleIn = await frame.evaluate(() => window.__lt.state.scale);
-      assert.ok(scaleIn > 1, '모바일 확대 입력');
+      assert.ok(await frame.evaluate(() => window.__lt.state.scale > 1), '모바일 확대 입력');
       await page.mouse.wheel(0, 120);
       await page.waitForTimeout(80);
-      // #2546: 휴대폰 첫 맞춤 배율이 1보다 클 수 있어 축소는 절대값이 아니라 확대 전보다 줄어든 것으로 본다.
-      assert.ok(await frame.evaluate(() => window.__lt.state.scale) < scaleIn, '모바일 축소 입력');
+      assert.ok(await frame.evaluate(() => window.__lt.state.scale < 1.08), '모바일 축소 입력');
     } finally { await page.keyboard.up('Control'); }
     await clickToolbar('focusFirst');
   }
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), await frame.evaluate(() => window.__lt.FIRST.id), '첫 순간 보기');
   await frame.locator('#detailClose').click();
   await clickToolbar('overviewBtn');
-  const finalScale = await frame.evaluate(() => window.__lt.state.scale);
-  if (width === 390 && finalScale > 1) {
-    // #2546: 휴대폰 전체 보기는 첫 맞춤 배율로 돌아온다 — 점 사이 최소 간격 44px로 본다.
-    const dots = await frame.evaluate(() => window.__lt.dots());
-    let minCenter = Infinity;
-    for (let i = 0; i < dots.length; i++) for (let j = i + 1; j < dots.length; j++) minCenter = Math.min(minCenter, Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y));
-    assert.ok(minCenter >= 43.9, '전체 보기 배율(휴대폰 첫 맞춤 간격 44px)');
-  } else {
-    assert.equal(finalScale, 1, '전체 보기 배율');
-  }
+  assert.equal(await frame.evaluate(() => window.__lt.state.scale), 1, '전체 보기 배율');
   assert.equal(await frame.evaluate(() => window.__lt.state.selected), null, '전체 보기 선택 해제');
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1700); // 묶음 등장 연출 종료

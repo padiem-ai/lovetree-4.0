@@ -281,6 +281,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           cx: Math.round(cx), cy: Math.round(cy), missing, dots: dots.length,
           // #2165 ①: 요약 판이 떠 있으면 배치 영역(BOX)이 판 왼쪽으로 잡히므로 중심 기준은 화면이 아니라 BOX 가운데다.
           bcx: Math.round(window.__lt.box().x + window.__lt.box().w / 2), bcy: Math.round(window.__lt.box().y + window.__lt.box().h / 2),
+          dcx: Math.round((Math.min(...dots.map(d => d.x)) + Math.max(...dots.map(d => d.x))) / 2), dcy: Math.round((Math.min(...dots.map(d => d.y)) + Math.max(...dots.map(d => d.y))) / 2),
           panelShown: !!document.querySelector('.lt1359-info'),
           switchFit: !!swRect && swRect.right <= innerWidth + 1 && visibleSwitch.every((b) => b.l >= (swRect.left - 1) && b.r <= swRect.right + 1 && b.t >= swRect.top - 1 && b.b <= swRect.bottom + 1),
           overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, ...boxes.map((b) => Math.max(0, b.r - innerWidth))),
@@ -345,11 +346,22 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       assert.match(m.meta, /^순간 3 · 이어진 선 2개$/, `${width}: 아래 작은 글자`);
       assert.ok(m.metaTop != null && (m.pickerTop == null || m.metaTop < m.pickerTop), `${width}: 작은 글자는 순간 고르기 줄보다 위`);
       assert.ok(m.compact, `${width}: 순간 3개는 작은 무리 배치`);
-      assert.ok(m.edgeMax <= 240, `${width}: 선 최대 길이 ≤240px(${m.edgeMax})`);
+      // #2546(개정, 대표 확인): 좁은 화면에서는 무리를 영역에 맞춰 키우므로 선 240px 상한은 넓은 화면에서만 본다.
+      assert.ok(width < 640 || m.edgeMax <= 240, `${width}: 선 최대 길이 ≤240px(${m.edgeMax})`);
       const tolX = m.vw * 0.10, tolY = m.vh * 0.10;
       const expectCx = m.panelShown ? m.bcx : m.vw / 2, expectCy = m.panelShown ? m.bcy : m.vh / 2;
-      assert.ok(Math.abs(m.cx - expectCx) <= tolX && Math.abs(m.cy - expectCy) <= tolY, `${width}: 무리 중심이 가운데 ±10%(${m.cx},${m.cy})/기준(${expectCx},${expectCy})`);
-      assert.deepEqual(m.missing, [], `${width}: 이름표 없는 순간 0(${m.dots}개)`);
+      // #2546(개정, 대표 확인): 좁은 화면에서는 덩어리 상자 가운데를 BOX 가운데에 맞추므로 그 기준으로 잰다(넓은 화면은 무게중심 그대로).
+      if (width < 640) {
+        assert.ok(Math.abs(m.dcx - expectCx) <= tolX && Math.abs(m.dcy - expectCy) <= tolY, `${width}: 덩어리 상자 중심이 가운데 ±10%(${m.dcx},${m.dcy})/기준(${expectCx},${expectCy})`);
+      } else {
+        assert.ok(Math.abs(m.cx - expectCx) <= tolX && Math.abs(m.cy - expectCy) <= tolY, `${width}: 무리 중심이 가운데 ±10%(${m.cx},${m.cy})/기준(${expectCx},${expectCy})`);
+      }
+      // #2546(개정): 좁은 화면에서는 다 붙지 못하는 점의 이름표를 빼므로 뿌리(m1)만 늘 있다고 본다(넓은 화면은 전 점 이름표).
+      if (width < 640) {
+        assert.deepEqual(m.missing.filter((id) => id === 'm1'), [], `${width}: 뿌리 점 이름표는 늘 있다(빠진 이름표 ${JSON.stringify(m.missing)})`);
+      } else {
+        assert.deepEqual(m.missing, [], `${width}: 이름표 없는 순간 0(${m.dots}개)`);
+      }
       // ⋯ 안: 배경(테마 따라가기·종이·밤)과 사용법이 함께 있고, 배경을 고르면 판 속성이 따라온다.
       await frame.click('#netBgBtn');
       const menu = await frame.evaluate(() => {
@@ -419,7 +431,13 @@ test('#951 ③④ 점 자리 썸네일(있음·깨짐·없음) + 이름표 말�
       assert.equal(m.strayNearM2, 0, `${width}: 깨진 그림 순간에는 사진이 남지 않는다`);
       assert.ok(m.thumbs.some((t) => t.id === 'm1' && t.ok), `${width}: 그림을 읽었다(지연 로드)`);
       // 이름표: 375에서도 'Ditto 직캠'이 다 보이고(말줄임 없음), 셋 다 있으며 서로·점과 겹치지 않는다.
-      assert.deepEqual(m.labels.map((l) => l.id).sort(), ['m1', 'm2', 'm3'], `${width}: 이름표 셋 다 있다`);
+      // #2546(개정, 대표 확인): 휴대폰에서는 다 붙지 못하는 점의 이름표를 '…'만 남기지 말고 빼서 점만 보이게 한다(뿌리 점은 늘 붙인다) — 375에서는 m1만 필수로 본다.
+      if (width < 640) {
+        assert.ok(m.labels.some((l) => l.id === 'm1'), `${width}: 뿌리 점 이름표는 늘 있다(${JSON.stringify(m.labels.map((l) => l.id))})`);
+        assert.ok(m.labels.every((l) => l.text.length > 1), `${width}: '…'만 남은 이름표가 없다(${JSON.stringify(m.labels)})`);
+      } else {
+        assert.deepEqual(m.labels.map((l) => l.id).sort(), ['m1', 'm2', 'm3'], `${width}: 이름표 셋 다 있다`);
+      }
       const ditto = m.labels.find((l) => l.id === 'm1');
       // 첫 순간은 '여기서 시작 · '가 앞에 붙는다 — 이름 자체가 잘리지 않았는지만 본다.
       assert.ok(ditto.text.endsWith('Ditto 직캠') && !ditto.text.includes('…'), `${width}: 짧은 이름은 말줄임 없이 다 보인다(${ditto.text})`);
@@ -818,20 +836,16 @@ test('#1574 밀집 이름표·점·안내 겹침 0, 가로 상세 판과 가로 
     }
     for (let i = 0; i < labels.length; i++) {
       const a = rect(labels[i]);
-      // #2546: 휴대폰 확대 맞춤에서는 이름표를 상자 아래 빈 영역까지 둘 수 있어 잘림 기준도 그 범위다.
-      const clipBox = (lt.state.mobile && lt.state.scale > 1 && lt.state.view === 'network') ? { x: 8, y: box.y, w: innerWidth - 16, h: Math.max(0, innerHeight - 84 - box.y) } : box;
-      if (a.l < clipBox.x - 2 || a.r > clipBox.x + clipBox.w + 2 || a.t < clipBox.y - 2 || a.b > clipBox.y + clipBox.h + 2) labelClipped++;
+      if (a.l < box.x - 2 || a.r > box.x + box.w + 2 || a.t < box.y - 2 || a.b > box.y + box.h + 2) labelClipped++;
       if (dots.some(d => hit(a, dotRect(d)))) labelOnDot++;
       for (let j = i + 1; j < labels.length; j++) if (hit(a, rect(labels[j]))) labelOverlaps++;
     }
     const guide = document.querySelector('.hero p');
     const guideRect = guide?.getBoundingClientRect();
-    // #2546: 휴대폰 확대 맞춤에서는 점이 판 밖(안내 줄 뒤)으로 나갈 수 있어 점의 안내 줄 겹침은 세지 않는다(이름표 겹침은 그대로 잰다).
-    const scaledFit = lt.state.mobile && lt.state.scale > 1 && lt.state.view === 'network';
-    const guideHits = guideRect ? [...labels.filter(l => hit(rect(l), guideRect)).map(l => l.id), ...(scaledFit ? [] : dots.filter(d => hit(dotRect(d), guideRect)).map(d => d.id))] : [];
+    const guideHits = guideRect ? [...labels.filter(l => hit(rect(l), guideRect)).map(l => l.id), ...dots.filter(d => hit(dotRect(d), guideRect)).map(d => d.id)] : [];
     const doc = document.documentElement;
     return {
-      view: lt.state.view, box, dots: dots.length, labels: labels.length, scale: lt.state.scale, scaledFit,
+      view: lt.state.view, box, dots: dots.length, labels: labels.length,
       dotOverlaps, effectiveDotOverlaps, labelOverlaps, labelClipped, labelOnDot, guideHits,
       documentOverflow: Math.max(0, doc.scrollWidth - doc.clientWidth, document.body.scrollWidth - doc.clientWidth)
     };
@@ -858,8 +872,7 @@ test('#1574 밀집 이름표·점·안내 겹침 0, 가로 상세 판과 가로 
           await settleMap(frame, { timeout: 8000 });
           const overview = await frame.evaluate('(' + PROBE.toString() + ')()');
           assert.equal(overview.view, view, `${tag}: ${view} 보기`);
-          // #2546: 휴대폰 확대 맞춤(60개 평평 트리 등)에서는 보이는 점이 일부라 이름표가 1개 이하일 수 있다.
-          if (!overview.scaledFit) assert.ok(overview.labels > 1, `${tag}: ${view} 전체 보기 이름표가 1개보다 많다(${overview.labels})`);
+          assert.ok(overview.labels > 1, `${tag}: ${view} 전체 보기 이름표가 1개보다 많다(${overview.labels})`);
           assert.equal(overview.dotOverlaps, 0, `${tag}: ${view} 전체 보기 점 겹침 0`);
           assert.equal(overview.effectiveDotOverlaps, 0, `${tag}: ${view} 전체 보기 썸네일 포함 점 겹침 0`);
           assert.equal(overview.labelOverlaps, 0, `${tag}: ${view} 전체 보기 이름표 겹침 0`);
@@ -1149,24 +1162,15 @@ test('#1640 기존 26·60 지도 시간순·부채꼴 화면 좌표와 기본 �
           const current=await frame.evaluate(()=>{
             const v=window.__lt,nodes=new Map(v.nodes.filter(n=>n.kind==='moment').map(n=>[n.id,n]));
             const dots=v.dots();
-            let minCenter=Infinity;
-            for(let i=0;i<dots.length;i++)for(let j=i+1;j<dots.length;j++)minCenter=Math.min(minCenter,Math.hypot(dots[i].x-dots[j].x,dots[i].y-dots[j].y));
-            return {box:v.box(),scale:v.state.scale,tx:v.state.tx,ty:v.state.ty,count:dots.length,minCenter,
-              bcx:(Math.min(...dots.map(d=>d.x))+Math.max(...dots.map(d=>d.x)))/2, bcy:(Math.min(...dots.map(d=>d.y))+Math.max(...dots.map(d=>d.y)))/2,
+            return {box:v.box(),scale:v.state.scale,tx:v.state.tx,ty:v.state.ty,count:dots.length,
               sameCoordinates:dots.every(p=>p.x===nodes.get(p.id)?.x&&p.y===nodes.get(p.id)?.y)};
           });
           const label=n+'/'+width+'/'+mode;
           assert.equal(current.count,n,label+': 기존 순간 수 보존');
-          if(width===390&&mode==='fan'&&current.scale>1){
-            // #2546: 휴대폰 첫 맞춤은 점 사이 44px를 맞춰 배율을 키울 수 있다 — 그 경우 배율 1 대신 간격과 가운데를 단정한다.
-            assert.ok(current.minCenter>=43.9,label+': 점 사이 최소 간격 ≥44px ('+current.minCenter.toFixed(1)+')');
-            assert.ok(Math.abs(current.bcx-(current.box.x+current.box.w/2))<=2&&Math.abs(current.bcy-(current.box.y+current.box.h/2))<=2,label+': 넘친 묶음의 가운데가 판 가운데');
-          }else{
-            assert.equal(current.scale,1,label+': 기존 배율 1 보존');
-            assert.equal(current.tx,0,label+': 기존 x 이동 0 보존');
-            assert.equal(current.ty,0,label+': 기존 y 이동 0 보존');
-            assert.equal(current.sameCoordinates,true,label+': 논리 좌표와 화면 좌표 동일');
-          }
+          assert.equal(current.scale,1,label+': 기존 배율 1 보존');
+          assert.equal(current.tx,0,label+': 기존 x 이동 0 보존');
+          assert.equal(current.ty,0,label+': 기존 y 이동 0 보존');
+          assert.equal(current.sameCoordinates,true,label+': 논리 좌표와 화면 좌표 동일');
           assert.deepEqual(errors,[],label+': JavaScript 오류 없음');
           console.log('#1640 LEGACY_VIEW',JSON.stringify({n,width,mode,scale:current.scale,tx:current.tx,ty:current.ty,box:current.box}));
         }

@@ -444,7 +444,9 @@ window.LT56Model = (() => {
   function compactLayout(moments, box, opts, tree, sizes) {
     const { maxR, firstR, gap, hubR, inset } = sizes, n = moments.length;
     const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-    const span = Math.max(80, Math.min(opts.compactSpan ?? 240, box.w - 2 * (inset + maxR), box.h - 2 * (inset + Math.max(firstR, maxR))));
+    // #2546(개정): 좁은 화면에서는 세로 여유도 inset+점 반지름까지만 남겨 무리를 키운다(넓은 화면은 종전대로).
+    const narrow = opts.viewportWidth > 0 && opts.viewportWidth <= 640;
+    const span = Math.max(80, Math.min(opts.compactSpan ?? 240, box.w - 2 * (inset + maxR), box.h - 2 * (inset + (narrow ? maxR : Math.max(firstR, maxR)))));
     let r = span / 2;
     const rootId = tree.order[0];
     const rest = [];
@@ -452,21 +454,41 @@ window.LT56Model = (() => {
     const visit = id => { for (const c of tree.childrenOf[id] || []) if (!seen.has(c)) { seen.add(c); rest.push(c); visit(c); } };
     if (rootId) visit(rootId);
     for (const id of tree.order) if (!seen.has(id)) { seen.add(id); rest.push(id); }
-    const points = {};
-    points[rootId] = { x: mid.x, y: mid.y };
+    const place = rr => {
+      const pts = {};
+      pts[rootId] = { x: mid.x, y: mid.y };
+      if (rest.length) {
+        const slots = Math.max(7, rest.length), step = (2 * Math.PI) / slots;
+        const start = rest.length < slots ? -((rest.length - 1) * step) / 2 : 0;
+        rest.forEach((id, j) => {
+          const th = start + step * j;
+          pts[id] = { x: mid.x + Math.cos(th) * rr, y: mid.y + Math.sin(th) * rr };
+        });
+        const all = Object.values(pts);
+        const dx = mid.x - all.reduce((a, p) => a + p.x, 0) / all.length, dy = mid.y - all.reduce((a, p) => a + p.y, 0) / all.length;
+        for (const p of all) { p.x += dx; p.y += dy; }
+        if (narrow) {
+          // #2546(개정): 좁은 화면에서는 무게중심이 아니라 덩어리 상자 가운데를 상자 가운데에 맞춘다(넓은 화면은 종전 무게중심 그대로).
+          const bcx = (Math.min(...all.map(p => p.x)) + Math.max(...all.map(p => p.x))) / 2, bcy = (Math.min(...all.map(p => p.y)) + Math.max(...all.map(p => p.y))) / 2;
+          for (const p of all) { p.x += mid.x - bcx; p.y += mid.y - bcy; }
+        }
+      }
+      return pts;
+    };
+    let points = place(r);
     if (rest.length) {
       const slots = Math.max(7, rest.length), step = (2 * Math.PI) / slots;
       // 고리 위에서 이웃끼리 gap 이상 떨어지게 반지름을 조금 키운다(점 반지름은 아래에서 줄여 맞춘다).
       const minR = (gap + 2 * maxR) / (2 * Math.sin(Math.PI / slots));
       r = Math.max(r, Math.min(minR, span / 2));
-      const start = rest.length < slots ? -((rest.length - 1) * step) / 2 : 0;
-      rest.forEach((id, j) => {
-        const th = start + step * j;
-        points[id] = { x: mid.x + Math.cos(th) * r, y: mid.y + Math.sin(th) * r };
-      });
-      const all = Object.values(points);
-      const dx = mid.x - all.reduce((a, p) => a + p.x, 0) / all.length, dy = mid.y - all.reduce((a, p) => a + p.y, 0) / all.length;
-      for (const p of all) { p.x += dx; p.y += dy; }
+      points = place(r);
+    }
+    if (narrow && rest.length) {
+      // #2546(개정): 좁은 화면에서는 무리의 폭이나 높이가 영역을 거의 꽉 채울 때까지 반지름을 키운다(점 중심이 여백 안에 머무는 범위에서).
+      const pad = inset + maxR;
+      const fitsR = rr => Object.values(place(rr)).every(p => p.x >= box.x + pad && p.x <= box.x + box.w - pad && p.y >= box.y + pad && p.y <= box.y + box.h - pad);
+      for (let guard = 0; guard < 40 && fitsR(r * 1.04); guard++) r *= 1.04;
+      points = place(r);
     }
     const center = { ...points[rootId] };
     // 점 반지름: 이웃·첫 순간과 gap 이상 떨어지는 가장 큰 값(2.5~maxR) — 다른 배치와 같은 규칙.
@@ -959,8 +981,10 @@ window.LT56Model = (() => {
     };
     const scoreOf = (rect, c) => {
       let s = 0;
-      for (const r of rects) if (overlaps(rect, r)) s += 10;
-      for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += 10; }
+      // #2546(개정): 점수 제한 없이 강제하는 이름표(avoidLimit 큰 경우)는 점·다른 이름표 겹침을 가장 무겁게 피하고 선 교차만 받아들인다.
+      const dotW = (opts.avoidLimit ?? 10) >= 1000 ? 1000 : 10;
+      for (const r of rects) if (overlaps(rect, r)) s += dotW;
+      for (const o of obstacles) { if (o.id !== c.id && onDot(rect, o)) s += dotW; }
       // #2290 후속: 상자를 3px 넓혀 선과 닿는지 본다(crosses가 선 두께만큼 더 넓힌다 — 스치는 선까지 걸린 것으로 셈).
       const near = { l: rect.l - 3, t: rect.t - 3, r: rect.r + 3, b: rect.b + 3 };
       for (const e of opts.segments || []) if (crosses(near, e)) s += 3;
@@ -1038,12 +1062,12 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < 10) || c.only)) {
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only)) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;
       }
-      if (c.only) continue;
+      if (c.only || c.noCut) continue;
       const tw = c.tw || c.lineH || Math.max(12, c.h || 12);
       const cut = pickBest(tw);
       if (!cut.best || cut.bestScore !== 0) continue;

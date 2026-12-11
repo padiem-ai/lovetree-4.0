@@ -513,12 +513,10 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       .filter(n => n.kind === 'moment' && shouldDrawNode(n) && (!keep || keep.has(n.id)) && (!focus || nearFlight(w2s(n.x, n.y))))
       .sort((a, b) => pri(a) - pri(b) || nodes.indexOf(a) - nodes.indexOf(b));
     const general = ranked.filter(n => pri(n) > 1);
-    // #2546: 휴대폰 확대 맞춤에서는 먼 보기처럼 대표 점만 이름표 후보로 둔다(전부 후보면 '…' 조각만 남는다).
-    const scaledMobile = state.mobile && state.scale > 1 && state.view === 'network';
-    const stride = scaledMobile || !near && !SMALL ? Math.max(1, Math.ceil(general.length / 12)) : 1;
+    const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
     const representatives = new Set(general.filter((_, i) => i % stride === 0).map(n => n.id));
-    const moments = ranked.filter(n => (scaledMobile ? (SMALL || pri(n) <= 1 || representatives.has(n.id)) : (near || SMALL || pri(n) <= 1 || representatives.has(n.id))));
-    const push = (n, text, p, r, dir, only) => {
+    const moments = ranked.filter(n => near || SMALL || pri(n) <= 1 || representatives.has(n.id));
+    const push = (n, text, p, r, dir, only, noCut) => {
       if (!visible(p, 0) || !nearFlight(p)) return;
       const lines = [text];
       // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
@@ -540,7 +538,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         flush();
       }
       const w = Math.max(...lines.map(line => ctx.measureText(line).width));
-      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first });
+      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first, noCut: !!noCut });
     };
     for (const n of moments.filter(n => pri(n) <= 1)) {
       const p = w2s(n.x, n.y);
@@ -573,12 +571,15 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       });
     for (const n of moments.filter(n => pri(n) > 1)) {
       const p = w2s(n.x, n.y);
+      // #2546(개정): 휴대폰에서는 다 붙지 못하는 이름표를 '…'만 남기지 말고 뺀다(고른 점·뿌리 점은 위 pri≤1에서 늘 후보).
       push(
         n,
         state.selected?.id === n.id ? titleOf(n) : fitLabel(titleOf(n)),
         p,
         labelR(n),
-        dirOf(p, centerOf(n))
+        dirOf(p, centerOf(n)),
+        false,
+        state.mobile
       );
     }
     return out;
@@ -734,10 +735,9 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
           obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(10, c.hubR * state.scale) });
         }
       });
-    // #2546: 휴대폰에서 첫 맞춤 배율을 키워 점이 상자 밖으로 나간 상태에서는 이름표 범위를 화면 전체로 넓힌다(상자 안으로만 두면 이름표가 모두 떨어진다).
-    const scaledFit = state.mobile && state.scale > 1 && state.view === 'network';
-    const b = scaledFit ? { x: 8, y: BOX.y, w: vw - 16, h: Math.max(0, vh - 84 - BOX.y) } : { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id, farScale: state.scale > 1 ? state.scale : 1 });
+    const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
+    // #2546(개정): 휴대폰에서는 뿌리·고른 점 이름표를 늘 붙이기 위해 가장 덜 겹치는 자리를 점수 제한 없이 받아들인다(데스크톱은 종전 10).
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id, farScale: state.scale > 1 ? state.scale : 1, avoidLimit: state.mobile ? 1000 : 10 });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
