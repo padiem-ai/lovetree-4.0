@@ -15,7 +15,7 @@ export function handlerForPath(path) {
   if (/^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/tier$/.test(p)) return 'adminTier';
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
-  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist') return 'youtube';
+  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist' || p === '/api/youtube/search') return 'youtube';
   if (p === '/api/tiktok/oembed') return 'tiktok';
   if (p === '/api/vimeo/oembed') return 'vimeo';
   if (p === '/api/scout/draft') return 'scout';

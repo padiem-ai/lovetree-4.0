@@ -30,6 +30,14 @@ export const TRANSLATION_TIER_LIMITS = Object.freeze({
   max: null
 });
 
+// #2566 영상 검색의 하루 횟수. search.list 한 번이 100단위라 전체 하루 상한(9000단위·약 90번)을 나눠 쓴다.
+export const SEARCH_TIER_LIMITS = Object.freeze({
+  free: 5,
+  plus: 20,
+  pro: 50,
+  max: null
+});
+
 /** B14 창구에 보내는 user_tier 값(B14 계약과 같은 글자). 판정은 러브트리 서버가 회원 정보로만 한다. */
 export const B14_USER_TIERS = Object.freeze(['free', 'plus', 'pro', 'max', 'admin']);
 
