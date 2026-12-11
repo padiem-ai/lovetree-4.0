@@ -5,6 +5,7 @@ import { escapeShelf, leftPageMarkup, pageMeta, pageTarget, rightPageMarkup, you
 import { normalizeBookDisplay } from '../../domain.mjs';
 import { coverFallbackAttrs } from '../../thumb-fallback.mjs';
 import { mountExpandControls } from '../../yt-expand.mjs';
+import { t } from '../../i18n/index.mjs';
 
 export function createReader(deps) {
   const { $, $$, state, getBook, showToast, save, renderShelf, getShelfCard } = deps;
@@ -52,13 +53,13 @@ export function createReader(deps) {
         cover.querySelector('.cover-symbol span').textContent=book.symbol;
         $('#coverTitle').textContent=book.name;
         $('#coverTitle').textContent=book.name;
-        $('#coverBack').innerHTML='순간의 기록<br /><small>'+esc(book.name)+'의 다음 장으로</small>';
-        $('#readerLabel').textContent='책';
-        $('#stageBookCode').textContent='순간의 기록';
-        $('#readerEyebrow').textContent='책';
-        $('#readerTitle').textContent=book.name+'의 LoveTree';
+        $('#coverBack').innerHTML=esc(t('shelf.recordOfMoments'))+'<br /><small>'+esc(t('shelf.nextChapterOf', { name: book.name }))+'</small>';
+        $('#readerLabel').textContent=t('shelf.bookWord');
+        $('#stageBookCode').textContent=t('shelf.recordOfMoments');
+        $('#readerEyebrow').textContent=t('shelf.bookWord');
+        $('#readerTitle').textContent=t('shelf.readerTitle', { name: book.name });
         $('#readerDescription').textContent=book.description;
-        $('#chapterCount').textContent=book.chapters.length+'개 순간';
+        $('#chapterCount').textContent=t('shelf.metaCount', { count: book.chapters.length });
       }
   function renderChapterList(book) {
         $('#chapterList').innerHTML=book.chapters.map(function(chapter,index){
@@ -66,7 +67,7 @@ export function createReader(deps) {
           var nodeMatch = String(nodeValue||'').match(/--lt-cover-(\d)/);
           return '<button class="chapter-item '+(index===state.chapterIndex?'active':'')+(nodeMatch?' chapter-node-'+nodeMatch[1]:'')+'" type="button" data-index="'+index+'"><span class="num">'+String(index+1).padStart(2,'0')+'</span><span><strong>'+esc(chapter.title)+'</strong><small>'+esc(chapter.mood)+'</small></span><span class="arrow">›</span></button>';
         }).join('');
-        $$('#chapterList [data-index]').forEach(function(item){item.addEventListener('click',function(){var index=Number(item.dataset.index);if(state.open){turnPage(index>state.chapterIndex?1:-1,index);}else if(shelfBookDisplay()==='list'&&openBookInShell(book,index)){state.chapterIndex=index;save();}else{state.chapterIndex=index;save();renderChapterList(book);showToast('순간 '+String(index+1).padStart(2,'0')+'을 선택했어요. 책을 열어보세요.');}});});
+        $$('#chapterList [data-index]').forEach(function(item){item.addEventListener('click',function(){var index=Number(item.dataset.index);if(state.open){turnPage(index>state.chapterIndex?1:-1,index);}else if(shelfBookDisplay()==='list'&&openBookInShell(book,index)){state.chapterIndex=index;save();}else{state.chapterIndex=index;save();renderChapterList(book);showToast(t('shelf.chapterPicked', { index: String(index+1).padStart(2,'0') }));}});});
       }
   function clearVideo() {
         $$('#rightPage iframe, #sheetFront iframe, #sheetBack iframe').forEach(function(frame){frame.remove();});
@@ -92,7 +93,7 @@ export function createReader(deps) {
           var sourceInfo=window.LTMedia&&LTMedia.describe(chapter.url||'');
           if(sourceInfo&&sourceInfo.kind==='tiktok'){LTMedia.openLightbox(chapter.url,chapter.title,true);return;}
           if(sourceInfo&&sourceInfo.kind==='vimeo'){LTMedia.openLightbox(chapter.url,chapter.title,false,{startSeconds:chapter.startSeconds,endSeconds:chapter.endSeconds,thumbnail:chapter.mediaMetadata?.thumbnail||chapter.mediaMetadata?.thumbnailUrl||''});return;}
-          showToast('이 순간에는 재생할 수 있는 YouTube 영상 ID가 없어요.');return;
+          showToast(t('shelf.noYoutubeId'));return;
         }
         clearVideo();
         var holder=$('#rightPage [data-video-holder]');
@@ -150,7 +151,7 @@ export function createReader(deps) {
         applyOpenProgress();
         $('#openBookButton').classList.toggle('hidden',state.open);
         $('#closeBookButton').classList.toggle('hidden',!state.open);
-        $('#readerHint').textContent=state.open?'책장을 좌우로 끌거나 화살표로 한 장씩 넘겨보세요':'표지를 누른 채 오른쪽으로 움직이면 책이 열려요';
+        $('#readerHint').textContent=state.open?t('shelf.hintOpen'):t('shelf.hintClosed');
       }
   function animateSharedBook(fromRect,toRect,done) {
         if(!fromRect||!toRect){if(done)done();return;}
@@ -228,7 +229,7 @@ export function createReader(deps) {
         animateSharedBook(sourceRect,targetRect,function(){
           $('#readerScreen').classList.remove('active','is-preparing');
           state.selectedId=null;save();
-          $('#crumbLabel').textContent='서재';
+          $('#crumbLabel').textContent=t('shelf.titleWord');
           window.scrollTo({top:0,behavior:'smooth'});
         });
       }
@@ -241,7 +242,7 @@ export function createReader(deps) {
         renderPage(book);
         animateOpenProgress(1,function(){
           state.open=true;state.openProgress=1;save();renderReader();
-          showToast('책이 열렸어요. 화살표로 순간을 넘겨보세요.');
+          showToast(t('shelf.bookOpened'));
         });
       }
   function closeBook() {
@@ -257,7 +258,7 @@ export function createReader(deps) {
         if(!book||state.pageTurning)return;
         if(!state.open){openBook();return;}
         var next=pageTarget(state.chapterIndex, book.chapters.length, direction, forcedIndex);
-        if(next===null){showToast(typeof forcedIndex==='number'||state.chapterIndex+direction<0?'첫 순간예요.':'마지막 순간예요.');return;}
+        if(next===null){showToast(typeof forcedIndex==='number'||state.chapterIndex+direction<0?t('shelf.firstMomentToast'):t('shelf.lastMomentToast'));return;}
         var current=state.chapterIndex;
         var forward=next>current;
         clearVideo();
@@ -315,7 +316,7 @@ export function createReader(deps) {
           book3d.style.removeProperty('--body-rotate');book3d.style.removeProperty('--body-tilt');
           if(mode==='cover'){
             if(progress>=.45){openBook();return;}
-            animateOpenProgress(0,function(){if(dx<0)showToast('표지는 오른쪽 방향으로만 열려요.');});
+            animateOpenProgress(0,function(){if(dx<0)showToast(t('shelf.coverRightOnly'));});
             return;
           }
           if(Math.abs(dx)>55)turnPage(dx<0?1:-1);

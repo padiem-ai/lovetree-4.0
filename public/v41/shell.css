@@ -387,6 +387,28 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 .quick-paste:hover{border-color:var(--lt-gold-line)}
 .quick-drop-hint{padding-left:14px;font-size:13px;color:var(--lt-muted)}
 #write-panel .quick-drop-hint{margin:8px 0 0}
+/* #2566: 쉬운 추가 앱 안 검색 — 낱말 칸·찾기 단추·후보 카드. 단추와 카드는 44px 이상, 제목은 두 줄까지만. */
+.quick-search{margin-top:12px}
+.quick-search-label{display:block;margin:0 2px 6px;font-size:13px;color:var(--lt-muted)}
+.quick-search-row{display:flex;gap:8px}
+#quick-search-input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-size:16px;font-family:inherit}
+#quick-search-input:focus-visible{outline:2px solid var(--lt-gold);outline-offset:1px}
+.quick-search-button{flex:0 0 auto;min-height:44px;padding:0 18px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.quick-search-button[disabled]{opacity:.5;cursor:default}
+.quick-search-status{margin:8px 2px 0;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+.quick-search-status[hidden],.quick-search-results[hidden]{display:none}
+.quick-search-results{display:flex;flex-direction:column;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.quick-search-card{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;text-align:left;cursor:pointer}
+.quick-search-card:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+.quick-search-thumb{flex:0 0 auto;width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--lt-stage-2)}
+.quick-search-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.quick-search-title{font-size:14px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.quick-search-sub{font-size:12px;color:var(--lt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-lt-theme=garden] #quick-search-input,
+html[data-lt-theme=garden] .quick-search-button,
+html[data-lt-theme=garden] .quick-search-card{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-search-label,
+html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
 /* 미리보기 카드: 높이 고정 — 빈 상태·입력·담은 뒤 어느 쪽이든 아래 버튼 y가 같다(이슈 343). */
 .quick-preview{position:relative;display:flex;flex-direction:column;height:120px;margin-top:12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);overflow:hidden}
 .quick-preview[data-media=yes]{height:auto;aspect-ratio:16/9}
@@ -819,6 +841,7 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 /* 새 소식 창 닫기(261116): 창을 열면 맨 위에서 열려 ✕가 바로 보인다(updates.mjs — 버전을 골라 열 때만 굴린다).
    목록 맨 끝에도 같은 일을 하는 '닫기' 단추를 둔다 — 스크롤을 끝까지 읽은 손에서 ✕까지 다시 올라가지 않아도 된다. */
 .updates-foot{display:flex;justify-content:center;margin-top:20px}
+@media(min-width:761px){#my-news-panel>.updates-foot{padding-bottom:18px}}
 .updates-foot button{min-height:44px;padding:0 24px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:14px}
 /* 새 소식 창은 비모달로 연다(shell.mjs panel — top layer 밖) — 화면 iframe(#stage>#view z2) 위로 보이게 셸 머리글(z5)보다 아래 z-index를 명시한다. */
 #updates-panel{z-index:4}
@@ -1502,6 +1525,7 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 /* #2271: 방문 머리줄 '순간으로 보기' — 기존 방문 단추(팔로우)와 같은 모양·44px 영역을 쓴다. */
 /* #2271 후속: 줄을 늘리지 않고 글자 길이에 맞춘다 — 팔로우·나가기와 같은 내용 크기 규칙이다. */
 .lt-visitor-moments{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-weight:600;text-decoration:none;pointer-events:auto;white-space:nowrap;justify-self:start}
+.lt-visitor-moments>[data-i18n="shell.visitMomentsShort"]{display:none}
 body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
 #lt-visitor-caption.lt-visit-plate>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
 #lt-visitor-caption.has-owner:not(.lt-visit-plate)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
@@ -1518,6 +1542,15 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 .visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}
 .visitor-follow-notice:empty{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
+/* 휴대폰 방문 머리줄은 읽기 이름을 유지하고 짧은 번역을 표시한다. */
+@media(max-width:600px){
+#lt-visitor-caption.lt-visit-plate:not([hidden]){padding-top:2px;padding-bottom:2px}
+#lt-visitor-caption.lt-visit-plate:not([hidden]) .lt-plate-cover{height:34px}
+#lt-visitor-caption .lt-visitor-moments{box-sizing:border-box;padding:0 8px}
+.lt-visitor-moments>[data-i18n="shell.visitMoments"]{display:none}
+.lt-visitor-moments>[data-i18n="shell.visitMomentsShort"]{display:inline}
+#lt-visitor-caption .lt-visitor-chips>button{min-width:44px;padding:0 2px}
+}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1448: 트리 고르기 목록의 표지 칸은 그림이 없거나 늦게 와도 첫 글자 표지가 아래에 보인다. */
 .lt-toolbar-picker .tree-cover{position:relative;background:var(--lt-cover-1)}

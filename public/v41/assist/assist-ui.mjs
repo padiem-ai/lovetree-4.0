@@ -10,6 +10,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let miniExpand = null;
   let lastCount = 0;
   let initialContent = null;
+  let activeCard = null;
   let draftRevision = 0;
 
   const h = (tag, attrs = {}, ...kids) => {
@@ -44,6 +45,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       if (send.disabled) return;
       const revision = draftRevision;
       notice.textContent = '';
+      if (activeCard) initialContent.text = activeCard.context();
       const result = await engine.ask(input.value.trim(), initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
@@ -124,19 +126,22 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
-    const nodes = [greeting()];
-    if (view.composer && initialContent) {
+    const card = view.composer && activeCard;
+    const nodes = card ? [card.element] : [greeting()];
+    if (view.composer && initialContent && !card) {
       nodes.push(h('details', { class: 'lt-assist-context' },
         h('summary', { text: t('assist.question.context', { title: initialContent.title || initialContent.id || '' }) }),
         h('p', { text: initialContent.text || '' })));
     }
     for (const message of messages) {
+      if (card && card.previous.has(message.id)) continue;
       if (message.question) nodes.push(messageNode({ role: 'user', kind: 'text', text: message.question }));
       nodes.push(messageNode(message));
     }
     view.log.replaceChildren(...nodes);
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
+    view.suggest.hidden = !!card;
     const entries = engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
     const buttons = entries.map(({ feature, availability }) => {
       const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': feature.id, text: feature.label() });
@@ -188,11 +193,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     toggleButton?.setAttribute('aria-expanded', String(open));
   }
 
-  function openPanel({ from = null, initialContent: content } = {}) {
+  function openPanel({ from = null, initialContent: content, card } = {}) {
+    if (activeCard?.busy()) return;
     closeMini({ restoreFocus: false });
     const view = ensure('panel');
     if (content !== undefined) {
       resetComposer();
+      if (card) {
+        activeCard = { ...card, previous: new Set(store.list().map(message => message.id)), previousSize: size };
+        size = 'full';
+      }
       initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
     }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
@@ -206,6 +216,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function resetComposer() {
+    if (activeCard) size = activeCard.previousSize;
+    activeCard?.onClose();
+    activeCard = null;
     draftRevision += 1;
     initialContent = null;
     const composer = views.panel?.composer;
@@ -218,6 +231,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   function closePanel({ restoreFocus = true } = {}) {
     const view = views.panel;
     if (!view || view.root.hidden) return;
+    if (activeCard?.busy()) return;
+    if (activeCard) resetComposer();
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');

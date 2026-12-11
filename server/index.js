@@ -48,6 +48,7 @@ import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
 import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
+import { createYoutubeSearchHandler } from './youtube-search.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createVimeoOembedHandler } from './vimeo-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
@@ -169,7 +170,7 @@ const usageCounter = createUsageCounter({
   onFlushError: () => { console.warn('[lovetree-usage] 사용량 내보내기 실패'); }
 });
 // #2407 3단계: 호출 지점은 개수 이름만 넘긴다. 세기 실패는 원래 기능을 막지 않는다.
-const recordUsage = (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } };
+const recordUsage = (metric, count = 1) => { try { usageCounter.record(metric, count); } catch { /* 무시 */ } };
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
   communityRepo,
@@ -408,6 +409,11 @@ const youtubeSceneCandidatesHandler = createSceneCandidatesHandler({
   fanScenes: (input) => communityService.sceneFanPicks(input),
   includeAi: process.env.LT_SCENE_PICKS_INCLUDE_AI === '1'
 });
+// #2566: 쉬운 추가 앱 안 검색 — 공용 클라이언트(search.list 100단위) 하나를 받고, 회원 하루 횟수는 등급 표로 센다.
+const youtubeSearchHandler = createYoutubeSearchHandler({
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter, unlimited,
+  recordUsage
+});
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
@@ -436,6 +442,7 @@ const aiAssistHandler = createAiAssistHandler({
 });
 // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.
 const aiAssistJsonHandler = createAssistJsonHandler({
+  unlimited,
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,
   assistUrl: LT_AI_ASSIST_URL,
@@ -499,7 +506,7 @@ const handlers = {
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),
   notice: (request) => noticeHandler(request),
-  youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : youtubeOembedHandler(request),
+  youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : request?.path === '/api/youtube/search' ? youtubeSearchHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   vimeo: (request) => vimeoOembedHandler(request),
   scout: (request) => scoutDraftHandler(request),

@@ -58,6 +58,8 @@ export function createWritingRuntime(ctx){
     // #2501: 도우미가 태그를 한 번에 저장할 때 같은 저장 길(saveMoments)을 쓴다.
     shellTags:{get:()=>shellTags},
     shellQuick:{get:()=>shellQuick,set:value=>{shellQuick=value;}},
+    // #2520: 도우미 판에서 가져오기 창을 여는 연결. 씌기 전이면 안내 판으로 열리고, 마운트 뒤에는 판을 그대로 반환한다.
+    openAssistPanel:{value:options=>ctx.openAssistPanel?.(options),writable:true},
     bookmarkEmptyEntry:{get:()=>bookmarkEmptyEntry},
     shellIntake:{get:()=>shellIntake,set:value=>{shellIntake=value;}},
     shellCleanup:{get:()=>shellCleanup,set:value=>{shellCleanup=value;}},
@@ -185,6 +187,10 @@ export function createWritingRuntime(ctx){
     // #822 1단계: 북마크에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 쉬운 추가 탭 아래에 둔다.
     // 열리면 공통 창 규칙(#933 한 장)대로 순간 추가 창을 닫고 그 자리에 뜬다.
     shellBookmarkImport=(0,ctx.lazyPanel)(()=>import('./bookmark-import.mjs').then(m=>m.createBookmarkImport({
+      openAssistant: options => {
+        ctx.shellDialogs.requestClose('write-panel');
+        return ctx.openAssistPanel(options);
+      },
       $:ctx.$,
       getMember:()=>ctx.member,
       getSource:()=>ctx.source,

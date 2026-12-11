@@ -15,6 +15,7 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
  const {ctx,page,tree,errors}=await openShellState(browser,origin,{kind:'member',screen:'board',width,height,theme,notices:{items:[{id:'fixture',kind:'general',title:'공지 시험',body:'안내 내용',publishedAt:'2026-12-04T00:00:00Z',seen:false}]}});
  try{
  await ctx.route('**/api/community/my-news',r=>r.fulfill({json:{ok:true,lines:[{day:'2026-12-04',kind:'heart',count:5,treeId:tree.id}]}}));
+ await page.locator('#account-avatar:visible, #mobile-more:visible').first().waitFor();
  const trigger=await page.locator('#account-avatar').isVisible()?'#account-avatar':'#mobile-more';
  const menu=trigger==='#account-avatar'?'#account-popover':'#header-overflow';
  const enter=async(id,label)=>{
@@ -37,6 +38,10 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
   assert.equal(m.back,'rgba(3, 3, 7, 0.85)');
   assert.ok(Math.abs(m.x-(width-m.w)/2)<2&&Math.abs(m.y-(height-m.h)/2)<2,JSON.stringify(m));
   assert.ok(m.overflow<=1);
+  if(id==='my-news-panel'&&width>=761){
+   const gap=await d.evaluate(el=>el.getBoundingClientRect().bottom-el.querySelector('.updates-foot button').getBoundingClientRect().bottom);
+   assert.ok(gap>=16,`내 소식 닫기 아래 ${gap}px`);
+  }
   // #972 치수 기준(카드 900~960) — 테두리 1px씩을 빼면 카드가 900이다.
   if(width>520){assert.ok(m.w>=900&&m.w<=904,JSON.stringify(m));await page.mouse.click(4,Math.floor(height/2));await d.waitFor({state:'hidden'});await page.waitForFunction(s=>document.activeElement?.matches(s),trigger);d=await enter(id,label);}
   await d.evaluate(d=>{const s=d.querySelector('.updates-surface,.notices-surface,#my-news-list,#myposts-list,#feedback-form')||d;s.scrollTop=s.scrollHeight});

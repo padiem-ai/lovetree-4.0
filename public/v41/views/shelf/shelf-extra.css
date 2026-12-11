@@ -638,3 +638,11 @@ html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card .b
   position:relative;left:auto;right:auto;top:auto;bottom:auto;
   display:flex;width:max-content;margin:10px auto 0;transform:none;
 }
+/* ?lang=en: 영어 단추·책 정보가 고정폭에 잘리지 않고 글 길이에 맞게 늘어난다(한국어 화면은 그대로). */
+html[lang="en"][data-v41-screen=shelf] .shelf-controls .shelf-filter-inline>button:last-child{width:auto}
+html[lang="en"][data-v41-screen=shelf] .book-card-meta-date{white-space:normal;overflow:visible;text-overflow:clip}
+html[lang="en"][data-v41-screen=shelf] .reader-control.wide{width:auto;min-width:140px;padding-inline:18px}
+/* ?lang=en: 두 칸 고르기와 새 트리 단추의 좌우 여백을 10px 이상으로 맞춘다. */
+html[lang="en"][data-v41-screen=shelf] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .shelf-view-inline>button{padding-inline:10px}
+html[lang="en"][data-v41-screen=shelf] .shelf-controls .shelf-filter-inline>button{padding-inline:10px}
+html[lang="en"][data-v41-screen=shelf] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) #shelfNewTree{width:auto}

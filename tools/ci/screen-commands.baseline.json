@@ -19,6 +19,7 @@
       {"file":"tests/v41-board-unused-1722.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{},"retry":[]},
       {"file":"tests/v41-board-wide-view-536.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_WIDE_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-yt-overlap-553.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_YT_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-i18n-overflow-2562.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_I18N_OVERFLOW_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-nov-feedback-2548.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{},"retry":[]},
       {"file":"tests/v41-tag-save-2373.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TAG_2373_REQUIRE":"'1'"},"retry":[]}
     ],
