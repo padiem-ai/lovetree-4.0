@@ -12,6 +12,11 @@
 @font-face{font-family:'LT UI Metric Fallback Apple';src:local('Apple SD Gothic Neo'),local('AppleSDGothicNeo-Regular');size-adjust:99.9%;ascent-override:95.31%;descent-override:24.15%;line-gap-override:0%;font-weight:45 920;font-display:swap}
 /* 2026-11-09 제목 글꼴 토큰: 밤은 본문과 같은 기본 글꼴(Pretendard), 정원은 지금 명조(MaruBuri) 그대로. */
 :root{--lt-ui:'Pretendard Variable',Pretendard,'LT UI Metric Fallback KR','LT UI Metric Fallback Noto','LT UI Metric Fallback Apple','Noto Sans KR',system-ui,sans-serif;--lt-reading:MaruBuri,'Noto Serif CJK KR',Batang,serif;--body:var(--lt-ui);--latin:var(--lt-ui);--lt-font-display:var(--lt-ui);--display:var(--lt-font-display);--book-serif:var(--lt-reading);--ui-sans:var(--lt-ui);--hand:var(--lt-reading);font-synthesis:none}
+/* #2530: 언어별 글꼴 — 시스템 글꼴을 먼저 쓰고 없으면 Noto 계열을 쓴다. 새 웹 글꼴 파일은 받지 않는다. */
+:root{--lt-font-ja:'Hiragino Sans','Yu Gothic','Noto Sans JP',var(--lt-ui);--lt-font-zh:'PingFang SC','Microsoft YaHei','Noto Sans SC',var(--lt-ui);--lt-font-th:'Noto Sans Thai','Leelawadee','Leelawadee UI',var(--lt-ui)}
+:lang(ja){font-family:var(--lt-font-ja)}
+:lang(zh){font-family:var(--lt-font-zh)}
+:lang(th){font-family:var(--lt-font-th)}
 /* 4.1 공통 색·모양 토큰 (대표 결정 2026-11-05: 첫 화면 SRC064가 디자인 원본). 값은 SRC064 원본에서 그대로 뽑았다.
    새 UI의 색·모서리는 이 토큰만 쓴다. 원본 화면의 :root 색은 이 파일의 화면별 덮어쓰기로만 바꾼다. 새 hex를 흩뿌리지 않는다. */
 :root{
@@ -59,7 +64,7 @@
 }
 body{font-family:var(--lt-ui)}
 /* Shared controls override legacy screen-specific fonts. */
-button,input,select,textarea,summary{font-family:var(--lt-ui)!important}
+button:not(.lt-translate-menu-item):not(.lt-translate-toggle):not([data-translation-lang-choice]),input,select,textarea,summary{font-family:var(--lt-ui)!important}
 .hero h1,.card h3,.cover-title,.book-title,.moment-title h3,.note-piece,.letter,.clipping,.archive-piece{font-family:var(--lt-font-display)}
 .hero h1,.card h3,.moment-title h3,.note-piece h2,.letter h2,.clipping h2{font-weight:400}
 /* The shell owns the sole service mark; each view keeps its own tools. */

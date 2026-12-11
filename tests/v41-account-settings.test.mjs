@@ -1374,6 +1374,43 @@ test('#2535 A3: 주소 ?lang=en이면 보드 프레임도 영어로 뜨고 저�
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
+// #2532: 설정 '번역 언어'는 드롭메뉴 하나 — '다른 언어 직접 쓰기…' → 입력 → 확인 → 다시 열면 그 이름이 보인다.
+test('#2532 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열면 입력 칸에 보인다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    await openSettings952(page);
+    await page.locator('#settings-tab-account').click();
+    await page.locator('#account-settings-more > summary').click();
+    const select = page.locator('#settings-translation-lang-select');
+    await select.waitFor({ state: 'visible', timeout: 10000 });
+    const optionValues = await select.locator('option').evaluateAll((opts) => opts.map((o) => o.value));
+    assert.deepEqual(optionValues, ['ko', 'en', 'ja', 'th', 'zh', 'es', '__custom__'], '자주 쓰는 언어 여섯과 직접 쓰기가 맨 아래에 있다');
+    const optionSizes = await select.locator('option').evaluateAll((opts) => opts.map((o) => getComputedStyle(o).fontSize));
+    assert.equal(new Set(optionSizes).size, 1, `태국어를 포함한 드롭메뉴 이름의 글자 크기가 같다: ${optionSizes.join(', ')}`);
+    await select.selectOption('th');
+    assert.equal(await select.evaluate((el) => getComputedStyle(el).fontSize), optionSizes[0], '태국어를 골라도 선택칸 글자 크기가 같다');
+    const customLabel = await select.locator('option[value="__custom__"]').textContent();
+    assert.match(customLabel, /직접 쓰기/, '맨 아래 항목은 직접 쓰기다');
+    await select.selectOption('__custom__');
+    const row = page.locator('#settings-translation-lang-custom-row');
+    assert.equal(await row.isVisible(), true, '직접 쓰기를 고르면 입력 칸이 나타난다');
+    await page.locator('#settings-translation-lang-custom').fill('Tagalog');
+    await page.locator('#settings-translation-lang-apply').click();
+    await page.waitForFunction(() => localStorage.getItem('lt41.translationLang') === 'Tagalog' || document.querySelector('#settings-translation-lang-custom')?.value === 'Tagalog', null, { timeout: 10000 });
+    // 새로고침해 다시 열면 드롭메뉴는 직접 쓰기에 있고 입력 칸에 저장된 이름이 보인다.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 10000 });
+    await openSettings952(page);
+    await page.locator('#settings-tab-account').click();
+    await page.locator('#account-settings-more > summary').click();
+    assert.equal(await page.locator('#settings-translation-lang-select').inputValue(), '__custom__', '다시 열면 메뉴는 직접 쓰기에 있다');
+    assert.equal(await page.locator('#settings-translation-lang-custom-row').isVisible(), true, '입력 칸이 열려 있다');
+    assert.equal(await page.locator('#settings-translation-lang-custom').inputValue(), 'Tagalog', '저장된 이름이 입력 칸에 보인다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메뉴가 영어고 저장 언어는 그대로다', { skip: skip952 || undefined }, async () => {
   const browser = await chromium952.launch();
   const boots = [];
