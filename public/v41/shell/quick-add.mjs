@@ -25,6 +25,8 @@ export function createQuickAdd(deps) {
   const savedTimerBox = {timer: null};
   let titleCache = new Map();
   let scoutLoader = null;
+  let youtubeSearchLoader = null;
+  let youtubeSearchBar = null;
   let previewToken = 0;
   let quickTagLine = null;
   // #739: 담은 직후 꼬리표 줄 인스턴스는 한 개만 살아 있는다 — 다시 그릴 때(연속 담기)·안내를 비울 때
@@ -171,6 +173,7 @@ export function createQuickAdd(deps) {
   function resetQuick() {
     $('quick-url').value = '';
     renderPreview();
+    youtubeSearchBar?.reset?.();
   }
 
   // 담은 뒤 안내 줄은 한 곳에서만 비운다(새 입력 시작·모달 열기). 지난 안내가 남던 문제(#343)를 여기서 막는다.
@@ -825,6 +828,20 @@ export function createQuickAdd(deps) {
     }
   }
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
+  // #2566: 앱 안 검색칸 — 주소 칸 아래에 처음 한 번만 얹는다. 후보를 고르면 setQuickValue로 미리보기 흐름에 그대로 탄다.
+  async function mountYoutubeSearch(){
+    const form=$('quick-form');
+    if(!form||form.querySelector?.('#quick-search'))return;
+    if(!youtubeSearchLoader)youtubeSearchLoader=import('./youtube-search.mjs')
+      .then(module=>module.createYoutubeSearch({document:doc,fetchImpl,ensureWritable:()=>ensureWritable(),onPick:(url)=>setQuickValue(url)}));
+    try{
+      youtubeSearchBar=await youtubeSearchLoader;
+      youtubeSearchBar.mount(form);
+    }catch(error){
+      youtubeSearchLoader=null;
+    }
+  }
+  void mountYoutubeSearch();
   $('quick-form').onsubmit = submitQuick;
   $('quick-url').addEventListener('input', renderPreview);
   // #2553(CTO 검토): 초점이 풀리면 긴 주소도 앞부분부터 보인다(반쯤 잘린 채로 두지 않는다).

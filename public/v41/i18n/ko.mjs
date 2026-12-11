@@ -105,6 +105,8 @@ export default {
   'admin.usage.metric.youtube_units_videos': 'YouTube 영상 호출 단위',
   'admin.usage.metric.youtube_units_playlist': 'YouTube 재생목록 호출 단위',
   'admin.usage.metric.youtube_units_comments': 'YouTube 댓글 호출 단위',
+  'admin.usage.metric.youtube_units_search': 'YouTube 검색 호출 단위',
+  'admin.usage.metric.youtube_search': 'YouTube 검색 횟수',
   'admin.usage.metric.youtube_cache_hits': 'YouTube 캐시 적중',
   'admin.usage.metric.youtube_quota': 'YouTube 한도 걸림',
   'admin.usage.metric.youtube_failed': 'YouTube 호출 실패',
@@ -491,6 +493,17 @@ export default {
   'firstTree.discoverHint': '순간이 {count}개가 되면 둘러보기에 내 트리가 소개될 수 있어요',
   'firstTree.createdNotice': '첫 트리가 생겼어요. 공개하면 둘러보기에 소개될 수 있어요. 트리 설정에서 바꿀 수 있어요.',
   'scout.assistOpen': 'AI 도우미에게 묻기',
+
+  // 쉬운 추가 앱 안 검색(shell/youtube-search.mjs, #2566)
+  'youtubeSearch.label': '영상 찾기',
+  'youtubeSearch.placeholder': '가수·노래·무대 이름으로 찾기',
+  'youtubeSearch.button': '찾기',
+  'youtubeSearch.searching': '찾고 있어요…',
+  'youtubeSearch.queryNeeded': '찾을 낱말을 넣어 주세요.',
+  'youtubeSearch.empty': '찾은 영상이 없어요. 다른 낱말로 찾아보세요.',
+  'youtubeSearch.unavailable': '지금은 검색할 수 없어요. 주소를 붙여 넣어 주세요.',
+  'youtubeSearch.limit': '오늘의 검색 횟수를 다 썼어요. 주소를 붙여 넣어 주세요.',
+  'youtubeSearch.login': '검색하려면 로그인이 필요해요.',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
   'playlist.unavailable': '지금은 불러올 수 없어요.',
