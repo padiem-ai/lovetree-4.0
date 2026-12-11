@@ -136,6 +136,21 @@ test('#1356 내 순간 경로는 GET만 넘기고 나머지 메서드는 막는�
     assert.equal(blocked.calls.length, 0);
   }
 });
+
+test('#2566 영상 검색 경로는 GET만 넘기고 나머지 메서드는 막는다', async () => {
+  const base = 'https://lovetree.example', path = '/api/youtube/search?q=%EC%95%84%EC%9D%B4%EC%9C%A0';
+  const fetcher = recorder(new Response('{"query":"아이유","items":[]}', { headers: { 'content-type': 'application/json' } }));
+  const result = await onRequest(createProxy({ fetcher }), base + path, { method: 'GET' });
+  assert.equal(result.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  assert.equal(fetcher.calls[0].method, 'GET');
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    const blocked = recorder(new Response());
+    assert.equal((await onRequest(createProxy({ blocked }), base + path, { method })).status, 405, path + ' ' + method);
+    assert.equal(blocked.calls.length, 0);
+  }
+});
 const onRequest = (proxy, url, init, extraEnv = {}) => proxy({ request: new Request(url, init), env: { LOVETREE_API_ORIGIN: UPSTREAM, ...extraEnv } });
 
 function recorder(reply) {

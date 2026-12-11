@@ -41,7 +41,9 @@ function applyStaticLang() {
     put('[data-i18n]', 'data-i18n', (el, text) => { el.textContent = text; });
     put('[data-i18n-aria]', 'data-i18n-aria', (el, text) => { el.setAttribute('aria-label', text); });
     put('[data-i18n-description]', 'data-i18n-description', (el, text) => { el.setAttribute('aria-description', text); });
+    put('[data-i18n-title]', 'data-i18n-title', (el, text) => { el.setAttribute('title', text); });
     put('[data-i18n-placeholder]', 'data-i18n-placeholder', (el, text) => { el.setAttribute('placeholder', text); });
+    put('[data-i18n-tip]', 'data-i18n-tip', (el, text) => { el.setAttribute('data-lt-tip', text); });
   } catch {}
 }
 applyStaticLang();

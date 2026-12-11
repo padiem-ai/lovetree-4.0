@@ -3,7 +3,7 @@
 <head><style>html.lt-boot{background:#040407}html[data-lt-theme=garden].lt-boot{background:#f7f0e8}html.lt-boot body{display:none}</style><link rel="icon" type="image/x-icon" href="/favicon.ico">
   <meta charset="utf-8" /><!-- #2047: 본문 책장(#shelfViewport)까지 읽을 때까지 첫 그림을 미룬다. 도구 줄 뼈대에 도구를 옮기는 아래 스크립트가 끝나기 전에 한 번 그려지면, 줄이 비었다가 채워지며 본문이 밀린다. 지원하지 않는 브라우저는 무시한다. --><link rel="expect" href="#shelfViewport" blocking="render" /><script src="/v41/theme-registry.js"></script><script>(function(){var registry=LT41_THEME_REGISTRY,root=document.documentElement,stored='',plate='';try{stored=localStorage.getItem('lt41.theme');plate=localStorage.getItem('lt41.boardTheme')}catch(e){}var theme=registry.find(stored);if(!theme){try{theme=registry.find(window.parent!==window?window.parent.document.documentElement.getAttribute('data-lt-theme'):null)}catch(e){}}theme=theme||registry.defaultTheme;registry.apply(root,theme.id);if(root.dataset.v41Screen==='board'||root.dataset.v41Screen==='network')root.setAttribute('data-lt-board-theme',plate==='paper'||plate==='night'?plate:theme.tone==='light'?'paper':'night')})()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>러브트리 4.1 · 서재</title><!-- modulepreload:start (tools/v41-modulepreload.mjs가 만든다) --><link rel="modulepreload" href="/v41/auto-title.mjs"><link rel="modulepreload" href="/v41/book-usability.mjs"><link rel="modulepreload" href="/v41/domain.mjs"><link rel="modulepreload" href="/v41/frame-messages.js"><link rel="modulepreload" href="/v41/frame-messages.mjs"><link rel="modulepreload" href="/v41/header-state.mjs"><link rel="modulepreload" href="/v41/html-escape.mjs"><link rel="modulepreload" href="/v41/i18n/core.js"><link rel="modulepreload" href="/v41/i18n/en.mjs"><link rel="modulepreload" href="/v41/i18n/index.mjs"><link rel="modulepreload" href="/v41/i18n/ko.mjs"><link rel="modulepreload" href="/v41/inbox-model.mjs"><link rel="modulepreload" href="/v41/local-date.js"><link rel="modulepreload" href="/v41/local-date.mjs"><link rel="modulepreload" href="/v41/public-thumbnail.mjs"><link rel="modulepreload" href="/v41/report.mjs"><link rel="modulepreload" href="/v41/screen-toolbar.mjs"><link rel="modulepreload" href="/v41/shelf-moment-search.mjs"><link rel="modulepreload" href="/v41/theme-registry.js"><link rel="modulepreload" href="/v41/thumb-fallback.mjs"><link rel="modulepreload" href="/v41/tree-name.js"><link rel="modulepreload" href="/v41/tree-name.mjs"><link rel="modulepreload" href="/v41/tree-open-view.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf-model.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf-moment-search.js"><link rel="modulepreload" href="/v41/views/shelf/shelf-reader.js"><link rel="modulepreload" href="/v41/views/shelf/shelf-views.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf.js"><link rel="modulepreload" href="/v41/youtube-id.js"><link rel="modulepreload" href="/v41/youtube-id.mjs"><link rel="modulepreload" href="/v41/yt-expand.mjs"><!-- modulepreload:end -->
+  <title data-i18n="shelf.docTitle">러브트리 4.1 · 서재</title><!-- modulepreload:start (tools/v41-modulepreload.mjs가 만든다) --><link rel="modulepreload" href="/v41/auto-title.mjs"><link rel="modulepreload" href="/v41/book-usability.mjs"><link rel="modulepreload" href="/v41/domain.mjs"><link rel="modulepreload" href="/v41/frame-messages.js"><link rel="modulepreload" href="/v41/frame-messages.mjs"><link rel="modulepreload" href="/v41/header-state.mjs"><link rel="modulepreload" href="/v41/html-escape.mjs"><link rel="modulepreload" href="/v41/i18n/core.js"><link rel="modulepreload" href="/v41/i18n/en.mjs"><link rel="modulepreload" href="/v41/i18n/index.mjs"><link rel="modulepreload" href="/v41/i18n/ko.mjs"><link rel="modulepreload" href="/v41/inbox-model.mjs"><link rel="modulepreload" href="/v41/local-date.js"><link rel="modulepreload" href="/v41/local-date.mjs"><link rel="modulepreload" href="/v41/public-thumbnail.mjs"><link rel="modulepreload" href="/v41/report.mjs"><link rel="modulepreload" href="/v41/screen-toolbar.mjs"><link rel="modulepreload" href="/v41/shelf-moment-search.mjs"><link rel="modulepreload" href="/v41/theme-registry.js"><link rel="modulepreload" href="/v41/thumb-fallback.mjs"><link rel="modulepreload" href="/v41/tree-name.js"><link rel="modulepreload" href="/v41/tree-name.mjs"><link rel="modulepreload" href="/v41/tree-open-view.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf-model.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf-moment-search.js"><link rel="modulepreload" href="/v41/views/shelf/shelf-reader.js"><link rel="modulepreload" href="/v41/views/shelf/shelf-views.mjs"><link rel="modulepreload" href="/v41/views/shelf/shelf.js"><link rel="modulepreload" href="/v41/youtube-id.js"><link rel="modulepreload" href="/v41/youtube-id.mjs"><link rel="modulepreload" href="/v41/yt-expand.mjs"><!-- modulepreload:end -->
   <link rel="stylesheet" href="/v41/views/shelf/shelf.css" />
   <link rel="stylesheet" href="/v41/views/shelf/shelf-reader.css" />
 <link rel="stylesheet" href="/v41/reader-layout.css"><link rel="stylesheet" href="/v41/identity.css"><link rel="stylesheet" href="/v41/views/shelf/shelf-extra.css" /><link rel="stylesheet" href="/v41/views/shelf/shelf-moment-search.css" /><link rel="stylesheet" href="/v41/screen-toolbar.css" />
@@ -11,14 +11,14 @@
 <body>
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="러브트리 첫 화면">
+      <a class="brand" href="#" aria-label="러브트리 첫 화면" data-i18n-aria="shelf.brandAria">
         <span class="brand-mark" aria-hidden="true"><i></i><b></b></span>
-        <span><strong>러브트리</strong><small>LoveTree · 순간의 기록</small></span>
+        <span><strong data-i18n="shelf.brandName">러브트리</strong><small data-i18n="shelf.brandSub">LoveTree · 순간의 기록</small></span>
       </a>
-      <div class="crumbs"><span id="crumbLabel">서재</span></div>
+      <div class="crumbs"><span id="crumbLabel" data-i18n="shelf.titleWord">서재</span></div>
     </header>
 <!-- #2047: 도구 줄은 첫 그림부터 마지막 자리에 뼈대로 있다(보드·트리와 같은 방식). 모듈이 늦게 돌아도 줄이 생기며 본문이 밀리지 않고, 도구는 아래 스크립트가 첫 그림 전에 옮겨 둔다. -->
-<div class="lt-screen-toolbar" data-screen="shelf" role="region" aria-label="화면 도구"><div class="lt-toolbar-left"><button class="lt-toolbar-tree-choice" type="button" disabled aria-label="트리 고르기" title="트리 고르기" aria-haspopup="dialog" aria-pressed="true"><span class="lt-toolbar-tree-thumb" aria-hidden="true"></span><span class="lt-toolbar-tree-name"></span><span class="lt-toolbar-tree-caret" aria-hidden="true">▾</span></button><span class="lt-toolbar-title" hidden>서재</span></div><div class="lt-toolbar-tools"></div><button class="lt-toolbar-more" type="button" hidden>…</button><div class="lt-toolbar-menu" hidden></div></div>
+<div class="lt-screen-toolbar" data-screen="shelf" role="region" aria-label="화면 도구" data-i18n-aria="shelf.toolbarAria"><div class="lt-toolbar-left"><button class="lt-toolbar-tree-choice" type="button" disabled aria-label="트리 고르기" data-i18n-aria="shelf.treePickAria" title="트리 고르기" data-i18n-title="shelf.treePickAria" aria-haspopup="dialog" aria-pressed="true"><span class="lt-toolbar-tree-thumb" aria-hidden="true"></span><span class="lt-toolbar-tree-name"></span><span class="lt-toolbar-tree-caret" aria-hidden="true">▾</span></button><span class="lt-toolbar-title" hidden>서재</span></div><div class="lt-toolbar-tools"></div><button class="lt-toolbar-more" type="button" hidden>…</button><div class="lt-toolbar-menu" hidden></div></div>
 <script type="module">import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';mountScreenToolbar({ screen: 'shelf', initialBar: document.querySelector('.lt-screen-toolbar'), titleFrom: document.getElementById('crumbLabel'), tools: [document.getElementById('shelf-view-inline'), document.getElementById('searchInput')?.closest('.search'), document.getElementById('shelfNewTree')] });</script>
 
     <main class="page">
@@ -26,10 +26,10 @@
         <!-- #1026 묶음 C: 트리가 있는 계정이 첫 페인트부터 최종 띠 모양으로 보이게 한다. 트리가 없으면 아래 스크립트가 소개 문 모드로 되돌린다. -->
         <section class="hero strip-mode" id="shelfHero">
           <div class="hero-copy" id="heroIntro">
-            <p class="eyebrow">서재</p>
-            <h1>좋아하는 순간들을<br /><em>한 권의 책</em>으로.</h1>
-            <p>불러온 트리의 책을 선택하고 표지를 열어 보세요.</p>
-            <button class="shelf-jump" id="shelfJump" type="button">선택한 책 보러 가기 ↓</button>
+            <p class="eyebrow" data-i18n="shelf.titleWord">서재</p>
+            <h1><span data-i18n="shelf.heroLine1">좋아하는 순간들을</span><br /><em data-i18n="shelf.heroEm">한 권의 책</em><span data-i18n="shelf.heroLine2">으로.</span></h1>
+            <p data-i18n="shelf.heroIntro">불러온 트리의 책을 선택하고 표지를 열어 보세요.</p>
+            <button class="shelf-jump" id="shelfJump" type="button" data-i18n="shelf.heroJump">선택한 책 보러 가기 ↓</button>
           </div>
           <!-- #212 4번: 실제 책과 무관한 예시 4권과 겹치는 안내 글자를 뺤다. 아래 책장이 실제 내 책을 보여 준다. -->
           <!-- 261118 대표 지적 4: 트리가 있으면 소개 문 대신 이어 보기 띠 한 줄 —
@@ -42,39 +42,39 @@
           </button>
         </section>
         <div class="shelf-controls">
-          <div class="search"><input id="searchInput" type="search" placeholder="사람이나 순간 검색" aria-label="책 검색" /></div>
+          <div class="search"><input id="searchInput" type="search" placeholder="사람이나 순간 검색" data-i18n-placeholder="shelf.searchPlaceholder" aria-label="책 검색" data-i18n-aria="shelf.searchAria" /></div>
           <span class="count" id="resultCount"></span>
-          <div class="shelf-view-inline" id="shelf-view-inline" role="group" aria-label="서재 진열 방식"><button type="button" role="radio" aria-checked="true" data-shelf-view="shelf">선반</button><button type="button" role="radio" aria-checked="false" data-shelf-view="carousel">회전</button></div>
-          <div class="shelf-filter-inline" id="shelf-filter-inline" role="group" aria-label="서재 보기 필터"><button type="button" role="radio" aria-checked="true" data-filter="all">전체</button><button type="button" role="radio" aria-checked="false" data-filter="public">공개만</button></div>
-          <button class="shelf-new-tree" id="shelfNewTree" type="button" aria-label="새 트리 만들기">＋ 새 트리</button>
+          <div class="shelf-view-inline" id="shelf-view-inline" role="group" aria-label="서재 진열 방식" data-i18n-aria="shelf.viewGroupAria"><button type="button" role="radio" aria-checked="true" data-shelf-view="shelf" data-i18n="shelf.viewShelf">선반</button><button type="button" role="radio" aria-checked="false" data-shelf-view="carousel" data-i18n="shelf.viewCarousel">회전</button></div>
+          <div class="shelf-filter-inline" id="shelf-filter-inline" role="group" aria-label="서재 보기 필터" data-i18n-aria="shelf.filterGroupAria"><button type="button" role="radio" aria-checked="true" data-filter="all" data-i18n="shelf.filterAll">전체</button><button type="button" role="radio" aria-checked="false" data-filter="public" data-i18n="shelf.filterPublic">공개만</button></div>
+          <button class="shelf-new-tree" id="shelfNewTree" type="button" aria-label="새 트리 만들기" data-i18n-aria="shelf.newTreeAria" data-i18n="shelf.newTree">＋ 새 트리</button>
         </div>
         <script>/* #2047: 도구 줄의 마지막 모양을 첫 그림 전에 만든다. screen-toolbar.mjs가 하는 일과 같다: 트리 고르기는 남의 트리·예시이면 이름 표로 바꾸고, 진열 방식·새 트리를 도구 묶음에 넣고, 검색은 601px 이상에서만 묶음에 넣는다(좁은 화면에서는 본문 줄에 둔다). 접기('…')는 모듈이 한다. */(function(){var bar=document.querySelector('.lt-screen-toolbar'),group=bar&&bar.querySelector('.lt-toolbar-tools');if(!group)return;var own=false,visit=false,caption=false;try{var c=window.parent.LT41;own=!!(c&&c.source==='server'&&c.writable===true&&c.tree&&!c.tree.demoData);visit=!!(c&&c.visitReadOnly);caption=!!(c&&c.source==='share'&&window.parent.document.querySelector('#lt-visitor-caption > span'))}catch(e){}var choice=bar.querySelector('.lt-toolbar-tree-choice');if(!own&&choice){var label=document.createElement('span');label.className='lt-toolbar-tree-choice lt-toolbar-tree-label';label.innerHTML='<span class="lt-toolbar-tree-name"></span>';label.hidden=caption;choice.replaceWith(label)}var view=document.getElementById('shelf-view-inline'),input=document.getElementById('searchInput'),box=input&&input.closest('.search'),add=document.getElementById('shelfNewTree');/* 트리 수 안내도 첫 그림 전에 넣는다 — 늦게 채워지면 같은 줄의 단추들이 밀린다(#2047와 같은 덜컹임). 내 서재는 LT41.trees 길이, 방문 서재는 LT41.visitShelf 길이가 곧 트리 수다. */var cnt=document.getElementById('resultCount');if(cnt&&!cnt.textContent&&c){var n=(visit&&Array.isArray(c.visitShelf))?c.visitShelf.length:((own&&Array.isArray(c.trees))?c.trees.length:null);if(n!=null)cnt.textContent='트리 '+n+'개'}if(visit){document.documentElement.dataset.ltVisitShelf='1';for(var id of ['shelfNewTree','shelf-view-inline']){var el=document.getElementById(id);if(el)el.hidden=true}}if(view)group.append(view);if(box&&matchMedia('(min-width:601px)').matches)group.append(box);if(add)group.append(add)})()</script>
         <!-- 261118 대표 지적 2: 왼쪽 위 세로 책등 줄은 지운다. 아래 넘김 목록(표지+흰 이름)만 남는다. -->
-        <section class="shelf-viewport" id="shelfViewport" aria-label="서재">
-          <button class="shelf-arrow left" id="shelfPrev" type="button" aria-label="이전 책">‹</button>
+        <section class="shelf-viewport" id="shelfViewport" aria-label="서재" data-i18n-aria="shelf.titleWord">
+          <button class="shelf-arrow left" id="shelfPrev" type="button" aria-label="이전 책" data-i18n-aria="shelf.prevBookAria">‹</button>
           <div class="shelf-rail" id="shelfRail"></div>
-          <button class="shelf-arrow right" id="shelfNext" type="button" aria-label="다음 책">›</button>
+          <button class="shelf-arrow right" id="shelfNext" type="button" aria-label="다음 책" data-i18n-aria="shelf.nextBookAria">›</button>
           <div class="shelf-base" aria-hidden="true"></div>
         </section>
         <!-- #1366 ⑥: 책장 아래 빈 절반에 고른 트리의 최근 순간과 숫자를 둔다. -->
-        <section class="shelf-recent" id="shelfRecent" aria-label="최근 순간" hidden>
-          <div class="shelf-recent-head"><h2>최근 순간</h2><span id="shelfRecentStats"></span></div>
+        <section class="shelf-recent" id="shelfRecent" aria-label="최근 순간" data-i18n-aria="shelf.recentTitle" hidden>
+          <div class="shelf-recent-head"><h2 data-i18n="shelf.recentTitle">최근 순간</h2><span id="shelfRecentStats"></span></div>
           <div class="shelf-recent-row" id="shelfRecentRow"></div>
         </section>
       </section>
 
       <section class="reader-screen" id="readerScreen">
         <div class="reader-head">
-          <button class="back-button" id="backToShelf" type="button">← 책장으로 돌아가기</button>
+          <button class="back-button" id="backToShelf" type="button" data-i18n="shelf.backToShelf">← 책장으로 돌아가기</button>
           <span class="reader-head-end"><span class="reader-label" id="readerLabel">순간의 기록</span><span class="lt-toolbar-left reader-tree-host" id="readerTreeHost"></span></span>
         </div>
         <div class="reader-layout">
-          <section class="reader-stage" id="readerStage" aria-label="3D 책 리더">
-            <div class="reader-stage-top"><span id="stageBookCode">책 · 01</span><span>표지 끌기 · 페이지 넘기기</span></div>
+          <section class="reader-stage" id="readerStage" aria-label="3D 책 리더" data-i18n-aria="shelf.readerStageAria">
+            <div class="reader-stage-top"><span id="stageBookCode">책 · 01</span><span data-i18n="shelf.stageHint">표지 끌기 · 페이지 넘기기</span></div>
             <div class="reader-shadow"></div>
             <div class="book-floor"></div>
             <div class="book-3d-wrap">
-              <div class="book-3d" id="book3d" tabindex="0" aria-label="책 표지. 누른 채 오른쪽으로 움직여 책 열기">
+              <div class="book-3d" id="book3d" tabindex="0" aria-label="책 표지. 누른 채 오른쪽으로 움직여 책 열기" data-i18n-aria="shelf.coverAria">
                 <div class="book-cover-face" id="bookCoverFace">
                   <div class="cover-front">
                     <img id="coverMedia" class="book-cover-media" alt="" hidden>
@@ -98,21 +98,21 @@
             </div>
             <div class="reader-hint" id="readerHint">표지를 누른 채 오른쪽으로 움직이면 책이 열려요</div>
             <div class="reader-controls">
-              <button class="reader-control" id="prevPage" type="button" aria-label="이전 장">‹</button>
+              <button class="reader-control" id="prevPage" type="button" aria-label="이전 장" data-i18n-aria="shelf.prevPageAria">‹</button>
               <span class="page-counter" id="pageCounter">01 / 01</span>
-              <button class="reader-control" id="nextPage" type="button" aria-label="다음 장">›</button>
-              <button class="reader-control wide" id="openBookButton" type="button">책 열기</button>
-              <button class="reader-control wide hidden" id="closeBookButton" type="button">책 닫기</button>
+              <button class="reader-control" id="nextPage" type="button" aria-label="다음 장" data-i18n-aria="shelf.nextPageAria">›</button>
+              <button class="reader-control wide" id="openBookButton" type="button" data-i18n="shelf.openBookBtn">책 열기</button>
+              <button class="reader-control wide hidden" id="closeBookButton" type="button" data-i18n="shelf.closeBookBtn">책 닫기</button>
             </div>
           </section>
           <aside class="reader-info" aria-labelledby="readerTitle">
             <p class="eyebrow" id="readerEyebrow">순간의 기록</p>
             <h2 id="readerTitle">책 제목</h2>
             <p id="readerDescription">책을 열기 전에 오른쪽에서 순간 목록을 먼저 골라볼 수 있어요.</p>
-            <div class="info-rule"><strong>책 속의 트리</strong><span>각 장에서 같은 트리의 순간을 이어서 읽습니다.</span></div>
-            <div class="chapter-heading"><strong>순간 목록</strong><span id="chapterCount">0개 순간</span></div>
+            <div class="info-rule"><strong data-i18n="shelf.infoTreeTitle">책 속의 트리</strong><span data-i18n="shelf.infoTreeText">각 장에서 같은 트리의 순간을 이어서 읽습니다.</span></div>
+            <div class="chapter-heading"><strong data-i18n="shelf.chapterListTitle">순간 목록</strong><span id="chapterCount">0개 순간</span></div>
             <div class="chapter-list" id="chapterList"></div>
-            <div class="reader-info-foot"><strong>사용 방법</strong><br />표지 위에서 마우스를 누르고 오른쪽으로 움직여 책을 열어요. 열린 뒤에는 책장 위를 좌우로 끌거나 아래 화살표로 한 장씩 넘겨요.</div>
+            <div class="reader-info-foot"><strong data-i18n="shelf.howtoTitle">사용 방법</strong><br /><span data-i18n="shelf.howtoText">표지 위에서 마우스를 누르고 오른쪽으로 움직여 책을 열어요. 열린 뒤에는 책장 위를 좌우로 끌거나 아래 화살표로 한 장씩 넘겨요.</span></div>
           </aside>
         </div>
       </section>

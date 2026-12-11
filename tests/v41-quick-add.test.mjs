@@ -277,7 +277,8 @@ test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 
             assert.ok(Math.abs(empty.panel.w - 720) <= 1, '창 폭 720px 유지: ' + empty.panel.w);
             assert.ok(empty.preview.h >= 80 && empty.preview.h <= 100, '빈 미리보기 높이 80~100px: ' + empty.preview.h);
             const gap = empty.submit.y - empty.input.b;
-            assert.ok(gap <= 255, '입력 아래~담기 단추 위 거리가 예전(288px)보다 가깝다: ' + gap);
+            // #2566: 입력과 담기 사이에 영상 찾기 칸(안내 글자+44px 단추 줄)이 들어가 종전 255px에서 325px가 됐다.
+            assert.ok(gap <= 340, '입력 아래~담기 단추 위 거리(검색칸 포함 340px 이하): ' + gap);
             assert.ok(empty.panel.b - empty.entryBottom <= 40, '창이 내용 높이만큼만 차지한다(아래 빈 칸 40px 이하): ' + (empty.panel.b - empty.entryBottom));
             // 자세한 추가 탭으로 바꿔도 창의 위쪽 자리는 그대로다(입력 칸이 움직이지 않게 위쪽에 맞춘다).
             await page.locator('#write-tab-detailed').click();

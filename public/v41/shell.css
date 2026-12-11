@@ -387,6 +387,28 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 .quick-paste:hover{border-color:var(--lt-gold-line)}
 .quick-drop-hint{padding-left:14px;font-size:13px;color:var(--lt-muted)}
 #write-panel .quick-drop-hint{margin:8px 0 0}
+/* #2566: 쉬운 추가 앱 안 검색 — 낱말 칸·찾기 단추·후보 카드. 단추와 카드는 44px 이상, 제목은 두 줄까지만. */
+.quick-search{margin-top:12px}
+.quick-search-label{display:block;margin:0 2px 6px;font-size:13px;color:var(--lt-muted)}
+.quick-search-row{display:flex;gap:8px}
+#quick-search-input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-size:16px;font-family:inherit}
+#quick-search-input:focus-visible{outline:2px solid var(--lt-gold);outline-offset:1px}
+.quick-search-button{flex:0 0 auto;min-height:44px;padding:0 18px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.quick-search-button[disabled]{opacity:.5;cursor:default}
+.quick-search-status{margin:8px 2px 0;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+.quick-search-status[hidden],.quick-search-results[hidden]{display:none}
+.quick-search-results{display:flex;flex-direction:column;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.quick-search-card{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;text-align:left;cursor:pointer}
+.quick-search-card:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+.quick-search-thumb{flex:0 0 auto;width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--lt-stage-2)}
+.quick-search-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.quick-search-title{font-size:14px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.quick-search-sub{font-size:12px;color:var(--lt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-lt-theme=garden] #quick-search-input,
+html[data-lt-theme=garden] .quick-search-button,
+html[data-lt-theme=garden] .quick-search-card{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-search-label,
+html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
 /* 미리보기 카드: 높이 고정 — 빈 상태·입력·담은 뒤 어느 쪽이든 아래 버튼 y가 같다(이슈 343). */
 .quick-preview{position:relative;display:flex;flex-direction:column;height:120px;margin-top:12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);overflow:hidden}
 .quick-preview[data-media=yes]{height:auto;aspect-ratio:16/9}

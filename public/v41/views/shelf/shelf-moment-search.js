@@ -3,6 +3,7 @@
 // 결과 카드를 누르면 그 트리를 골라 그 순간이 펼쳐진 책 화면으로 간다(뒤로 가기 = 서재, 결과는 그대로).
 import { mySearchTrees, searchMyMoments, searchTokens } from '../../shelf-moment-search.mjs';
 import { MSG } from '../../frame-messages.mjs';
+import { t } from '../../i18n/index.mjs';
 
 // 한 번에 그리는 카드 수. 찾은 것 전부를 볼 수 있다 — 넘으면 '더 보기'로 이어서 보여 주고 개수 상한은 없다(#1916).
 const PAGE_SIZE = 40;
@@ -52,10 +53,10 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
 
   const searchHost = doc.getElementById('searchInput')?.parentElement;
   if (!searchHost) return null;
-  const launch = element(doc, 'button', 'shelf-find-launch', '순간');
+  const launch = element(doc, 'button', 'shelf-find-launch', t('shelf.findLaunch'));
   launch.type = 'button';
   launch.id = 'shelfMomentLaunch';
-  launch.setAttribute('aria-label', '내 순간 찾기');
+  launch.setAttribute('aria-label', t('shelf.findMoments'));
   launch.setAttribute('aria-controls', 'shelfMomentSearch');
   launch.setAttribute('aria-expanded', 'false');
   searchHost.classList.add('shelf-find-host');
@@ -63,31 +64,31 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   const section = element(doc, 'section', 'shelf-find');
   section.hidden = true;
   section.id = 'shelfMomentSearch';
-  section.setAttribute('aria-label', '내 순간 찾기');
+  section.setAttribute('aria-label', t('shelf.findMoments'));
   const bar = element(doc, 'form', 'shelf-find-bar');
   bar.setAttribute('role', 'search');
-  const label = element(doc, 'label', 'shelf-find-label', '내 순간 찾기');
+  const label = element(doc, 'label', 'shelf-find-label', t('shelf.findMoments'));
   label.htmlFor = 'shelfMomentQuery';
   const input = element(doc, 'input', 'shelf-find-input');
   input.id = 'shelfMomentQuery';
   input.type = 'search';
   input.autocomplete = 'off';
-  input.placeholder = '제목·마음 한마디·태그·영상 제목';
-  input.setAttribute('aria-label', '내 순간 찾기');
+  input.placeholder = t('shelf.findPlaceholder');
+  input.setAttribute('aria-label', t('shelf.findMoments'));
   const count = element(doc, 'span', 'shelf-find-count');
   count.id = 'shelfMomentCount';
   count.setAttribute('role', 'status');
-  const close = element(doc, 'button', 'shelf-find-close', '닫기');
+  const close = element(doc, 'button', 'shelf-find-close', t('shelf.close'));
   close.type = 'button';
   bar.append(label, input, count, close);
   const results = element(doc, 'div', 'shelf-find-results');
   results.id = 'shelfMomentResults';
-  results.setAttribute('aria-label', '내 순간 찾기 결과');
+  results.setAttribute('aria-label', t('shelf.findResults'));
   results.hidden = true;
-  const empty = element(doc, 'p', 'shelf-find-empty', '찾는 순간이 없어요');
+  const empty = element(doc, 'p', 'shelf-find-empty', t('shelf.findEmpty'));
   empty.hidden = true;
   const list = element(doc, 'ul', 'shelf-find-list');
-  const more = element(doc, 'button', 'shelf-find-more', '더 보기');
+  const more = element(doc, 'button', 'shelf-find-more', t('shelf.findMore'));
   more.type = 'button';
   more.hidden = true;
   results.append(empty, list, more);
@@ -156,7 +157,7 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
     }
     const text = element(doc, 'span', 'shelf-find-text');
     text.append(
-      element(doc, 'span', 'shelf-find-title', item.title || '제목 없는 순간'),
+      element(doc, 'span', 'shelf-find-title', item.title || t('shelf.untitledMoment')),
       element(doc, 'span', 'shelf-find-meta', [dateText(item.date), item.emotion, item.treeTitle].filter(Boolean).join(' · '))
     );
     node.append(text);
@@ -188,7 +189,7 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
     results.hidden = !active;
     empty.hidden = found.length > 0 || !active;
     list.hidden = found.length === 0;
-    count.textContent = active ? found.length + '개' : '';
+    count.textContent = active ? t('shelf.findCount', { count: found.length }) : '';
     return { found, took };
   }
 
