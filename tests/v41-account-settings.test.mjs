@@ -1390,8 +1390,7 @@ test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메
       browse: document.querySelector('#community-menu .community-menu-label')?.textContent?.trim() || '',
       views: Array.from(document.querySelectorAll('#tree-views button')).map((b) => b.textContent.trim()),
       login: document.getElementById('account-entry')?.textContent?.trim() || '',
-      group: document.getElementById('account-group-activity')?.textContent?.trim() || '',
-      myNews: document.querySelector('#account-my-news .lt-menu-label span')?.textContent?.trim() || '',
+      myNews: document.getElementById('account-my-news-name')?.textContent?.trim() || '',
       feedback: document.getElementById('account-feedback')?.textContent?.trim() || '',
       settings: document.getElementById('account-open-settings')?.textContent?.trim() || '',
       logout: document.getElementById('account-logout')?.textContent?.trim() || '',
@@ -1401,8 +1400,7 @@ test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메
     assert.equal(seen.browse, 'Browse', '머리줄 둘러보기가 영어다');
     assert.deepEqual(seen.views, ['Library', 'Tree', 'Board', 'Book', 'Map'], '머리줄 보기 탭이 영어다');
     assert.equal(seen.login, 'Log in', '로그인 단추 글자가 영어다');
-    assert.equal(seen.group, 'My activity', '계정 메뉴 묶음 이름이 영어다');
-    assert.equal(seen.myNews, 'My news', '계정 메뉴 내 소식이 영어다');
+    assert.equal(seen.myNews, 'My reactions', '계정 메뉴 내 글 반응이 영어다');
     assert.equal(seen.feedback, 'Send feedback', '계정 메뉴 의견 보내기가 영어다');
     assert.equal(seen.settings, 'Settings', '계정 메뉴 설정이 영어다');
     assert.equal(seen.logout, 'Log out', '계정 메뉴 로그아웃이 영어다');

@@ -102,7 +102,7 @@ export function createNavigationMenu(ctx){
     // 공개 감상(share)에서는 다섯 화면이 공개로 열려 있어 자물쇠 없이 그대로 간다.
     // 인증이 끝나기 전에는 자물쇠로 보내지 않는다(#1487: 확인 중에도 고른 주소와 불러오는 중을 유지).
     const foldLocked=!owned&&ctx.source!=='share'&&document.documentElement?.dataset.ltAuthPhase==='ready';
-    for(const [label,file] of [['서재','track32-bookshelf.html'],['트리','track61-tree.html'],['보드','track58-pinboard.html'],['책','track59-sketchbook.html'],['지도','track56-network.html']]){
+    for(const [label,file] of [[t('header.homeShelf'),'track32-bookshelf.html'],[t('shell.tree'),'track61-tree.html'],[t('tree.panel.board'),'track58-pinboard.html'],[t('header.book'),'track59-sketchbook.html'],[t('tree.panel.map'),'track56-network.html']]){
      const item=add(label,()=>{
       if(foldLocked){(0,ctx.openLoginStart)('first');return;}
       (0,ctx.show)(file,true,'',true);
@@ -110,7 +110,7 @@ export function createNavigationMenu(ctx){
      if(foldLocked){
       const lock=document.createElement('span');lock.className='lt-fold-lock';lock.textContent='🔒';lock.setAttribute('aria-hidden','true');
       item.append(lock);
-      item.setAttribute('aria-label',label+' (로그인 필요)');
+      item.setAttribute('aria-label',label+t('shell.loginNeededSuffix'));
      }
     }
     // #2542 보충: '+ 순간 추가'는 이동 메뉴와 분리한 단추 한 줄이다. 로그아웃이면 로그인 안내를 연다. 공개 감상(share)에서는 쓰기 입구를 두지 않는다.
@@ -140,27 +140,27 @@ export function createNavigationMenu(ctx){
       newsEntry.classList.add('lt-my-news-entry');
       const newsUnread=newsItem.classList.contains('has-dot');
       newsEntry.classList.toggle('has-dot',newsUnread);
-      newsEntry.setAttribute('aria-label',newsUnread?t('shell.reactionUnread'):t('shell.reaction'));
+      newsEntry.setAttribute('aria-label',newsUnread?t('account.myReactionsUnread'):t('account.myReactions'));
       newsEntry.setAttribute('aria-description',newsItem.getAttribute('aria-description'));
       addCopy($('account-menu-my-posts'),()=>$('account-my-posts').click());
      }
-     add(t('shell.feedback'),()=>$('account-feedback').click());
+     add(t('account.sendFeedback'),()=>$('account-feedback').click());
      if(owned)addCopy($('account-menu-journal'),()=>$('account-journal').click());
     }
     section=group(phone?'':t('shell.groupAlerts'),'lt-fold-news');
     if(phone||!owned){
-     const updatesEntry=add(t('shell.updatesMenu'),()=>$('updates-link').click());
+     const updatesEntry=add(t('account.lovetreeUpdates'),()=>$('updates-link').click());
      const unread=$('account-updates').classList.contains('has-dot');
      updatesEntry.classList.add('lt-updates-entry');
      updatesEntry.classList.toggle('has-dot',unread);
-     updatesEntry.setAttribute('aria-label',unread?t('shell.updatesMenuUnread'):t('shell.updatesMenu'));
+     updatesEntry.setAttribute('aria-label',unread?t('account.lovetreeUpdatesUnread'):t('account.lovetreeUpdates'));
     }
     const noticeEntry=add(t('shell.notices'),()=>$('notices-link').click());
     const noticeUnread=$('notices-link').classList.contains('has-dot');
     noticeEntry.classList.toggle('has-dot',noticeUnread);
     noticeEntry.setAttribute('aria-label',noticeUnread?t('shell.noticesUnread'):t('shell.notices'));
     if(phone||!owned)addCopy($('account-guide'),()=>$('account-guide').click());
-    if(phone)add(t('shell.feedback'),()=>$('account-feedback').click());
+    if(phone)add(t('account.sendFeedback'),()=>$('account-feedback').click());
     // #2229: 운영 묶음은 운영자 계정에만 그린다(계정 메뉴와 같은 규칙).
     const opsLink=$('account-ops');
     if(owned&&opsLink&&!opsLink.hidden){
@@ -173,7 +173,7 @@ export function createNavigationMenu(ctx){
      section=group(phone?'':t('shell.groupPolicyAccount'),'lt-fold-footer');
     // #2132: 약관 둘은 아래 줄 그대로 개인정보 처리방침 → 이용약관 순서로 둔다(첫 화면 아래 줄과 같은 순서).
     for(const link of document.querySelectorAll('.home-links a.feedback-link'))addCopy(link);
-     if(owned&&!phone)add(t('sanction.logout'),()=>$('account-logout').click());
+     if(owned&&!phone)add(t('account.logout'),()=>$('account-logout').click());
      }
     }
    Object.defineProperties(ctx,{
