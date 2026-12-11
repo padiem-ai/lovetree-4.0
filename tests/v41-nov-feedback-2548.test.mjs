@@ -238,6 +238,10 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
         }).map(el => ({ title: el.querySelector('.cardTitle')?.textContent, box: rect(el) }));
         return {
           clippedCards, captionGap: caption.top - rect(card).bottom,
+          dimFills: [...document.querySelectorAll('.card.cinemaDim')].map(el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundColor, style.backgroundImage];
+          }),
           stripGap: rect(document.querySelector('#cinemaControls')).top - caption.bottom,
           tagGap: photo.top - tagText.bottom,
           tagVisible: getComputedStyle(tag).visibility === 'visible' && tagText.height > 0 &&
@@ -247,6 +251,7 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
       });
       if (shots) console.log(key, 'scene', JSON.stringify(scene));
       if (width === 390) assert.deepEqual(scene.clippedCards, [], `${key}: 가장자리에서 잘린 카드가 없다`);
+      assert.ok(scene.dimFills.length > 0 && scene.dimFills.every(([color, image]) => color === 'rgba(0, 0, 0, 0)' && image === 'none'), `${key}: 뒤 카드가 회색 면으로 보이지 않는다`);
       assert.ok(scene.captionGap >= 8 && scene.stripGap >= 8, `${key}: 자막이 카드·띠와 겹치지 않는다 ${JSON.stringify(scene)}`);
       assert.ok(scene.tagVisible && scene.tagGap >= 0, `${key}: 이름표 글자가 사진과 겹치거나 잘리지 않는다 ${JSON.stringify(scene)}`);
       assert.ok(scene.photoGap >= 0 && scene.photoGap <= 24, `${key}: 사진과 제목 간격 ${scene.photoGap}px`);

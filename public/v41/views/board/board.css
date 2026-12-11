@@ -250,7 +250,12 @@ body.lt-cinema-fade #themeBadge{opacity:.08}
 body.lt-cinema-fade .boardWorld .card :is(button,.lt-media-toolbar,.yt-video-row),
 body.lt-cinema-fade .lt-moment-picker{visibility:hidden}
 /* 밝기를 깎아 회색으로 만드는 대신 배경 카드를 무대에 섞는다. 좁은 장면에는 현재 카드만 남긴다. */
-.boardWorld .card.cinemaDim{filter:none;opacity:.24;box-shadow:none}
+html[data-v41-screen=board] body.lt-cinema-fade .boardWorld .card.cinemaDim{
+ background:none;border-color:var(--lt-line);filter:none;opacity:.34;box-shadow:none
+}
+html[data-v41-screen=board] body.lt-cinema-fade .card.cinemaDim :is(.noteText,.cardTitle,.cardMeta,.firstTag){
+ color:var(--lt-role-text-muted)
+}
 @media(max-width:760px){
  .boardWorld .card.cinemaDim,.app:has(.card.cinemaFocus) .boardDotLayer{visibility:hidden}
 }
