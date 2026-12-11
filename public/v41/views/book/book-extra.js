@@ -294,7 +294,7 @@ function openMomentMenu(button){
 }
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
- const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end)+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start);
+ const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start,window.LT41_I18N?.getLang?.()||'');
  if(!url){if(media&&media.openUrl)window.open(media.openUrl,'_blank','noopener');return}
  const frame=document.createElement('iframe');frame.className='yt-frame'+(yt.dataset.ytVertical==='1'?' is-vertical':'');frame.src=url;frame.title='YouTube 영상 재생';
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
@@ -357,7 +357,7 @@ document.addEventListener('click',e=>{
   const host=fromStart.closest('.clipping');
   if(!host)return;
   const videoId=fromStart.dataset.ytFromStart,vertical=fromStart.dataset.ytVertical==='1';
-  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0);frame.title='YouTube 영상 재생';
+  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');frame.title='YouTube 영상 재생';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
   mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);

@@ -18,9 +18,8 @@
   #composerPreviewWrap{position:static;max-width:100%;overflow:hidden}
   .previewCard{min-height:250px}.previewMedia{height:min(180px,31vh)}
   .modalActions,.editActions{position:sticky;bottom:-1px;background:linear-gradient(180deg,rgba(24,15,30,0),rgba(24,15,30,.98) 26%);padding-top:20px;padding-bottom:2px;z-index:8}
-  .cinemaControls{max-width:calc(100vw - 12px);left:6px;right:6px;width:auto;gap:4px;transform:none}.cinCtl{min-width:0;padding:0 5px;font-size:9px}.enterBeat{font-size:9px}
 }
-@media(max-width:380px){#addModal .modal{width:calc(100vw - 8px);padding:12px}.typeBtn{font-size:9px;padding:8px 4px}.field{font-size:12px}.cinemaControls{left:4px;right:4px;transform:none}}
+@media(max-width:380px){#addModal .modal{width:calc(100vw - 8px);padding:12px}.typeBtn{font-size:9px;padding:8px 4px}.field{font-size:12px}}
 
 /* === 정원 테마 (2026-11-08): 무대를 종이로, 새 색은 만들지 않고 identity.css의 --lt-* 토큰만 쓴다. === */
 html[data-lt-theme=garden],html[data-lt-theme=garden] body{background:var(--lt-stage);color:var(--lt-ink)}

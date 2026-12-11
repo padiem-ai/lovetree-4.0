@@ -3,7 +3,7 @@
 // 기존 워크스페이스 저장 경로(boardSync)로 keywords만 바꾼다(새 저장 경로·서버 변경 없음).
 // 이름 바꾸기·합치기는 모든 순간에 반영되고, 옛 keywords(종류 표시 없는 것)도 하나의 꼬리표로 센다.
 import {tagPanelBody} from '../panel-templates/tags.mjs';
-import { tagInventory, renamedMoments, mergedMoments, suggestForTree, momentsWithAddedTags, chipText } from '../tag-model.mjs';
+import { tagInventory, renamedMoments, mergedMoments, suggestForTree, momentsWithAddedTags, nextDismissedTagSuggestions, chipText } from '../tag-model.mjs';
 
 const TOO_LONG_TEXT = '24자를 넘어요';
 
@@ -198,7 +198,24 @@ export function createTagManager(deps) {
       const cut = key.indexOf('\u0000');
       return { momentId: key.slice(0, cut), raw: key.slice(cut + 1) };
     });
-    const saved = saveMoments({ treeId, moments: momentsWithAddedTags(current, picks), notice: '확인한 태그를 저장했어요.' });
+    // #2548: 보여 준 제안 가운데 고르지 않은 것은 그 순간에서 지운 제안으로 기억한다(다시 제안하지 않는다).
+    const unpickedByMoment = new Map();
+    for (const row of suggestForTree(current)) {
+      for (const p of row.proposals) {
+        const key = `${row.momentId}\u0000${p.raw || p.value}`;
+        if (picked.has(key)) continue;
+        if (!unpickedByMoment.has(row.momentId)) unpickedByMoment.set(row.momentId, []);
+        unpickedByMoment.get(row.momentId).push(p.raw || p.value);
+      }
+    }
+    const moments = momentsWithAddedTags(current, picks).map((m) => {
+      const add = unpickedByMoment.get(m.id);
+      if (!add?.length) return m;
+      const orig = current.moments.find((x) => x.id === m.id);
+      const dismissed = nextDismissedTagSuggestions(orig?.dismissedTagSuggestions || [], [...(orig?.keywords || []), ...add], m.keywords || []);
+      return { ...m, dismissedTagSuggestions: dismissed };
+    });
+    const saved = saveMoments({ treeId, moments, notice: '확인한 태그를 저장했어요.' });
     if (!saved.ok) { fail(saved.error || '저장하지 못했어요.'); return; }
     picked = new Set();
     render();
