@@ -136,7 +136,10 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null}){
+// #2440 2단계: 고른 지역의 트리 수가 이 값보다 적으면 '적은 지역'으로 보고 전 세계를 이어 붙인다(기준은 여기 한 곳).
+const REGION_FEW_MIN_TREES=3;
+const REGION_TOTALS_TTL_MS=30000;
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -144,6 +147,55 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  async function resolvePublicOwner(handle){
   if(!isPublicOwnerHandle(handle))return null;
   return await handleRepo?.subjectForHandle?.({productId,handle})||null;
+ }
+ // #2440 2단계: 지역 값 해석 — 'mine'(보는 사람 나라 설정)·나라 코드·전 세계(''·all·모르는 값).
+ // 나라 코드는 서버에서만 필터로 쓰고 응답에는 싣지 않는다(목록은 개수와 코드만, 개인 나라는 아니다).
+ async function regionCountryOf(region,viewerSubjectId){
+  const raw=String(region||'').trim();
+  if(raw==='mine'){
+   let viewerCountry='';
+   if(viewerSubjectId&&workspaceRepo){
+    const stored=await workspaceRepo.load({productId,subjectId:viewerSubjectId}).catch(()=>null);
+    viewerCountry=normalizeCountry(readStoredDocument(stored?.doc)?.state?.prefs?.country);
+   }
+   return viewerCountry?{code:viewerCountry}:{code:'',needsCountry:true};
+  }
+  const code=normalizeCountry(raw.toLowerCase());
+  return {code};
+ }
+ // #2440 2단계: 나라별 공개 트리 수(서버가 센다). 짧은 캐시로 고르기 목록과 적은 지역 판정을 함께 쓴다.
+ let regionTotalsCache=null;
+ async function regionTotals(){
+  const at=now();
+  if(regionTotalsCache&&at-regionTotalsCache.at<REGION_TOTALS_TTL_MS)return regionTotalsCache.map;
+  const totals=new Map();
+  try{
+   if(typeof discoverListing?.countByCountry==='function'){
+    for(const row of await discoverListing.countByCountry({productId})){
+     const code=normalizeCountry(row?.code);
+     if(code)totals.set(code,Math.max(0,Number(row?.count)||0));
+    }
+   }else if(typeof communityRepo?.listDiscoverableSummaries==='function'){
+    const entries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId:null,limit:100000});
+    for(const entry of entries||[]){
+     const code=normalizeCountry(entry?.share?.ownerCountryCode);
+     if(code)totals.set(code,(totals.get(code)||0)+1);
+    }
+   }else if(typeof communityRepo?.listDiscoverable==='function'){
+    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:null});
+    for(const share of shares||[]){
+     const code=normalizeCountry(share?.ownerCountryCode);
+     if(code)totals.set(code,(totals.get(code)||0)+1);
+    }
+   }
+  }catch{totals.clear();}
+  regionTotalsCache={at,map:totals};
+  return totals;
+ }
+ async function regionFewOf(code){
+  if(!code)return false;
+  const totals=await regionTotals();
+  return (totals.get(code)||0)<REGION_FEW_MIN_TREES;
  }
  // #1071: 역할 조회 실패를 '역할 없음'과 구분한 '모름'으로 받는다. 주인당 한 번만 묻고,
  // 모름이면 공개 거름에서 닫고 기록을 한 줄 남긴다(목록·다른 팬 보기·세로 순간이 같은 규칙).
@@ -364,7 +416,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
    if(!shares.length||await hiddenOwnerLookup()(followeeSubjectId))
     throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
-   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId});
+   // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
+   const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open});
    if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    if(result.unavailable)throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
@@ -404,24 +458,20 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const noOwnerTrees=()=>({items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:ownerInfo(0)});
    if(ownerRequested&&!isPublicOwnerHandle(owner))return noOwnerTrees();
    // #2440: 지역 고르기 — mine은 보는 사람 나라 설정이 있어야 한다(없으면 빈 목록 + needsCountry로 안내).
-   const regionKey=region==='mine'?'mine':'all';
-   let viewerCountry='';
-   if(regionKey==='mine'){
-    if(viewerSubjectId&&workspaceRepo){
-     const stored=await workspaceRepo.load({productId,subjectId:viewerSubjectId}).catch(()=>null);
-     viewerCountry=normalizeCountry(readStoredDocument(stored?.doc)?.state?.prefs?.country);
-    }
-    if(!viewerCountry)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],needsCountry:true,...(ownerRequested?{owner:ownerInfo(0)}:{})};
-   }
+   // 2단계: 나라 코드도 그대로 고를 수 있다. 고른 값은 서버 필터로만 쓰고 응답에 싣지 않는다.
+   const resolvedRegion=await regionCountryOf(region,viewerSubjectId);
+   if(resolvedRegion.needsCountry)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],needsCountry:true,...(ownerRequested?{owner:ownerInfo(0)}:{})};
+   const selectedCountry=resolvedRegion.code;
+   const regionFew=await regionFewOf(selectedCountry);
    const {since,until}=votingWeek();
    if(discoverListing){
     const scope={productId,viewerSubjectId,followOnly,sort:sortKey,weekSince:since,ownerHandle:ownerRequested?owner:'',
-     query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size),view,countryCode:regionKey==='mine'?viewerCountry:''};
+     query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size),view,countryCode:selectedCountry};
     const found=await discoverListing.list(scope);
     if(found){
      const {ownerTreeCount,...response}=found;
      // 담긴 횟수는 색인 목록 질의가 한 번에 내려 준다(#1323) — 페이지마다 따로 묻지 않는다.
-     return {...response,
+     return {...response,...(selectedCountry?{regionFew}:{}),
        ...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
     }
    }
@@ -442,7 +492,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     await primeDocuments(shares.filter((_,i)=>allowed[i]),docScanCache,stored=>stored?validateDocument(stored.doc):null);
     return allowed;
    }
-   const scope={productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly,countryCode:regionKey==='mine'?viewerCountry:''};
+   const scope={productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly,countryCode:selectedCountry};
    const candidates=typeof communityRepo.listDiscoverableSummaries==='function'
     ? await communityRepo.listDiscoverableSummaries({...scope,sort:sortKey,weekSince:since,weekUntil:until})
     : (await communityRepo.listDiscoverable(scope)).map(share=>({share,saveCount:share.saveCount}));
@@ -463,7 +513,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    let ownerTreeCount=0;
    for(const entry of entries){
     const {share,summary}=entry;
-    if(viewerCountry&&share.ownerCountryCode!==viewerCountry)continue;
+    if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
     if(ownerRequested){
      if(ownerOf(share.subjectId,handleCache)?.handle!==owner)continue;
      ownerTreeCount+=1;
@@ -522,7 +572,13 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     }
    }
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));
-   return {items,nextCursor:next,totalVisible:matched.length,...discoverGroupLists(all),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+   return {items,nextCursor:next,totalVisible:matched.length,...discoverGroupLists(all),...(selectedCountry?{regionFew}:{}),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+  },
+  // #2440 2단계: 트리가 하나 이상 있는 나라 목록(코드와 개수만 — 개인의 나라는 아니다).
+  async discoverRegions(){
+   const totals=await regionTotals();
+   const countries=[...totals.entries()].filter(([,count])=>count>0).map(([code,count])=>({code,count})).sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
+   return {countries,totalTrees:countries.reduce((sum,country)=>sum+country.count,0)};
   },
   // #627 3단계 '다른 팬 보기': 같은 꼬리표('종류:값')를 담은 공개 순간(공유 상태 active·비공개 아님)을 찾는다.
   // 화면은 아직 만들지 않는다(회차 진행 중 — 서버 규칙만). 판정은 화면과 같은 한 벌(public/v41/tags.mjs의
@@ -761,8 +817,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
   // 세로 판정도 화면과 같은 한 벌(isVerticalMoment)을 쓴다 — 서버에 규칙을 복사하지 않는다.
   // 이미 본 영상 id(youtube id)는 요청에서 받아 제외한다(세션 동안 같은 영상 반복 0).
-  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false,orientation='portrait'}={}){
+  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false,orientation='portrait',region=''}={}){
    if(followOnly&&!viewerSubjectId)return {items:[],total:0,groups:[]};
+   // #2440 2단계: 랜덤 순간도 고른 지역의 트리 안에서만 뽑는다(트리·주인 지정 보기는 지역을 적용하지 않는다).
+   const resolvedRegion=shareId!==null||ownerHandle!==null?{code:''}:await regionCountryOf(region,viewerSubjectId);
+   if(resolvedRegion.needsCountry)return {items:[],total:0,groups:[],needsCountry:true};
+   const selectedCountry=resolvedRegion.code;
    // #1356 '이 트리만': 공개 조건은 전체와 같고 트리 조건만 더한다. 형식이 틀리면 빈 목록(없는 트리와 같은 답).
    if(shareId!==null&&!SHARE_ID.test(String(shareId)))return {items:[],total:0,groups:[]};
    const ownerSubjectId=ownerHandle===null?null:await resolvePublicOwner(normalizeHandle(ownerHandle));
@@ -772,8 +832,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const parsedTag=tag?parseTag(clean(tag,28)):null;
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly});
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry});
    const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
+   let regionShareCount=0;
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    await primeHandles(shares.map(share=>share.subjectId),handleCache);
@@ -787,6 +848,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
+    regionShareCount+=1;
     const aiTester=isAiTesterRole(role);
     // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
      // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
@@ -808,7 +871,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
    if(shareId===null)for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
    const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
-   return {items:found.slice(0,want),total:found.length,groups};
+   return {items:found.slice(0,want),total:found.length,groups,...(selectedCountry?{regionFew:regionShareCount<REGION_FEW_MIN_TREES}:{})};
   },
   // #1356 2단계 '내 순간': 로그인한 본인 작업공간의 세로 영상 순간만 최신순으로 준다.
   // 비공개 트리의 순간도 본인 것이면 넣는다. 공개 조건·숨김·차단은 적용하지 않는다. 타인 지정 인자는 받지 않는다.
@@ -1437,9 +1500,11 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message}},headers:NO_STORE};throw error;}
   }
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
-  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
+  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),region:query.get('region')||''}),headers:NO_STORE};}
+  // #2440 2단계: 나라별 트리 수 목록(코드·개수만 내려 준다 — 개인의 나라는 없다).
+  if(path==='/api/community/regions'&&method==='GET'){await principal(request,false);return {status:200,body:await service.discoverRegions(),headers:NO_STORE};}
   // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).
   if(path==='/api/community/me/public-trees'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myPublicTrees(who.subjectId),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).

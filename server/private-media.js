@@ -59,11 +59,12 @@ export function createPrivateMediaStore({directory,quotaBytes=MEDIA_QUOTA_BYTES,
   return {rows,damaged};}
  const exposed=m=>({id:m.id,name:m.id+'.'+m.ext,mime:m.mime,size:m.size,createdAt:m.createdAt,label:m.label||null});
  return {
-  async list(p){return serial(p,async dir=>{const {rows,damaged}=await items(dir);return {items:rows.map(exposed).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),usedBytes:rows.reduce((n,m)=>n+m.size,0),quotaBytes,maxItems,damagedCount:damaged};});},
-  async put(p,{id,mime,bytes,label=null}){if(!UUID.test(id||''))throw failure(400,'media_request_id',"파일 요청 번호가 올바르지 않아요.");const ext=checkFile(bytes,mime),hash=digest(bytes);
+  // #2528: 무제한 회원(관리자·AI 고객·베타 표시)에게는 보관 개수·용량 한도를 비워 알린다(화면은 이 값을 따른다).
+  async list(p,{unlimited=false}={}){return serial(p,async dir=>{const {rows,damaged}=await items(dir);return {items:rows.map(exposed).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),usedBytes:rows.reduce((n,m)=>n+m.size,0),quotaBytes:unlimited?null:quotaBytes,maxItems:unlimited?null:maxItems,...(unlimited?{unlimited:true}:{}),damagedCount:damaged};});},
+  async put(p,{id,mime,bytes,label=null,unlimited=false}){if(!UUID.test(id||''))throw failure(400,'media_request_id',"파일 요청 번호가 올바르지 않아요.");const ext=checkFile(bytes,mime),hash=digest(bytes);
    return serial(p,async dir=>{await mkdir(dir,{recursive:true,mode:0o700});const path=join(dir,id+'.asset');let old;try{old=await metadata(path);}catch(e){if(e.code!=='ENOENT')throw e;}
     if(old){if(old.sha256!==hash||old.mime!==mime)throw failure(409,'media_request_conflict',"같은 요청 번호에 다른 파일이 있어요. 파일을 다시 선택해 주세요.");return exposed(old);}
-    const {rows}=await items(dir);if(rows.length>=maxItems||rows.reduce((n,m)=>n+m.size,0)+bytes.length>quotaBytes)throw failure(413,'media_quota',"파일 보관 한도에 도달했어요. 사용하지 않는 파일을 정리해 주세요.");
+    const {rows}=await items(dir);if(!unlimited&&(rows.length>=maxItems||rows.reduce((n,m)=>n+m.size,0)+bytes.length>quotaBytes))throw failure(413,'media_quota',"파일 보관 한도에 도달했어요. 사용하지 않는 파일을 정리해 주세요.");
     const cleanLabel=sanitizeLabel(label);const m={id,mime,ext,size:bytes.length,sha256:hash,createdAt:new Date().toISOString(),...(cleanLabel?{label:cleanLabel}:{})},tmp=join(dir,'.'+randomUUID()+'.tmp');
     try{await writeFile(tmp,Buffer.concat([Buffer.from(JSON.stringify(m)+'\n'),Buffer.from(bytes)]),{flag:'wx',mode:0o600});const f=await open(tmp,'r+');try{await f.sync();}finally{await f.close();}await link(tmp,path);}
     finally{await unlink(tmp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
@@ -79,7 +80,7 @@ export function createPrivateMediaStore({directory,quotaBytes=MEDIA_QUOTA_BYTES,
 // 설정 값 하나(LOVETREE_UPLOADS_ENABLED=1)로만 다시 연다 — 서버를 다시 띄우면 값이 바뀌고,
 // 운영 설정은 건드리지 않아도 기본값이 막힘이라 운영도 그대로 막힌다.
 export const UPLOAD_DISABLED = {status:403,code:'upload_disabled',message:"지금은 파일 올리기를 열지 않았어요."};
-export function createMediaHandler({authenticate,productId,store,publicOrigin,additionalPublicOrigins=[],uploadsEnabled=false}) {
+export function createMediaHandler({authenticate,productId,store,publicOrigin,additionalPublicOrigins=[],uploadsEnabled=false,unlimited=null}) {
  const origins=new Set();
  try{
   if(!Array.isArray(additionalPublicOrigins))throw Error('invalid origins');
@@ -102,12 +103,14 @@ export function createMediaHandler({authenticate,productId,store,publicOrigin,ad
     if(request.headers?.['x-lovetree-subject']!==principal.subjectId)throw failure(401,'account_changed',"계정이 바뀌었어요. 내 기록을 다시 불러와 주세요.");
    }
    let body;
-   if(collection&&method==='GET')body=await store.list(principal);
+   // 파일 하나의 크기(사진 4MB·영상 8MB)는 요청 크기라 모두에게 그대로다. 개수·보관 용량만 무제한 회원을 건너뛴다.
+   const open=unlimited?await unlimited.isUnlimited(principal.subjectId).catch(()=>false):false;
+   if(collection&&method==='GET')body=await store.list(principal,{unlimited:open});
    if(collection&&method==='POST'){
     // 새 업로드는 설정이 켜져 있을 때만 받는다. 목록·내려받기·지우기는 그대로 둔다.
     if(uploadsEnabled!==true)throw failure(UPLOAD_DISABLED.status,UPLOAD_DISABLED.code,UPLOAD_DISABLED.message);
     if(request.bodyTooLarge)throw failure(413,'media_size',MEDIA_SIZE_MESSAGE);
-    body=await store.put(principal,{id:request.headers?.['x-lovetree-upload-id'],mime:String(request.headers?.['content-type']||'').split(';')[0].toLowerCase(),bytes:request.rawBody||Buffer.alloc(0),label:request.headers?.['x-lovetree-file-name']});
+    body=await store.put(principal,{id:request.headers?.['x-lovetree-upload-id'],mime:String(request.headers?.['content-type']||'').split(';')[0].toLowerCase(),bytes:request.rawBody||Buffer.alloc(0),label:request.headers?.['x-lovetree-file-name'],unlimited:open});
     body={...body,url:mediaAssetUrl(body.name,request.headers.origin)};
    }
    if(item&&method==='GET'){const asset=await store.get(principal,path.slice(11));return {status:200,headers:{...headers,'content-type':asset.mime},binary:asset.bytes};}

@@ -23,6 +23,7 @@ import { displayTreeTitle } from '../tree-name.mjs';
 import { latestMomentId, MAX_MOMENTS, MAX_TREES } from '../domain.mjs';
 import { INTAKE_TITLE_WAIT_MS } from '../quick-intake.mjs';
 import {openDialog} from '../dialog-host.mjs';
+import { isUnlimitedMember } from '../unlimited-state.mjs';
 
 export const BOOKMARK_PANEL_ID = 'bookmark-import-panel';
 
@@ -106,7 +107,9 @@ export function createBookmarkImport(deps = {}) {
   const fetchImpl = deps.fetchImpl || ((...args) => globalThis.fetch(...args));
   const pause = deps.pause || (() => new Promise((resolve) => setTimeout(resolve, 0)));
   // 한 번에 담는 수의 상한(#822 5단계). 넘게는 고를 수 없고, 담은 뒤 남은 것을 이어서 고른다.
-  const maxPick = deps.maxPick ?? BOOKMARK_IMPORT_MAX;
+  // #2528: 서버가 무제한이라고 알린 회원(관리자·AI 고객·베타 표시)은 한 번에 담는 수에 상한이 없다. 열 때마다 서버 값을 다시 읽는다.
+  const pickMaxNow = () => deps.maxPick ?? (isUnlimitedMember() ? Number.POSITIVE_INFINITY : BOOKMARK_IMPORT_MAX);
+  let maxPick = pickMaxNow();
   // view: start(파일 고르기) → preview(미리보기·고르기) → saving(담는 중) → done(마침)
   const state = { view: 'start', result: null, reading: false, existing: new Map(), picked: new Set(), target: '', outcome: null, mode: 'single', perTree: BOOKMARK_PER_TREE_DEFAULT, groupEdits: { renames: {}, merges: [] }, channelById: new Map(), groupEditing: false, groupNameInputs: [] };
   let opener = null;
@@ -729,6 +732,8 @@ export function createBookmarkImport(deps = {}) {
 
   async function open() {
     if (!ensureWritable()) return false;
+    maxPick = pickMaxNow();
+    if (Number.isFinite(maxPick)) refs.perTreeInput.setAttribute?.('max', String(maxPick)); else refs.perTreeInput.removeAttribute?.('max');
     await ensureStyle();
     if (!dialog.open) {
       opener = doc.activeElement || null;
@@ -783,7 +788,7 @@ export function createBookmarkImport(deps = {}) {
   }
   refs.perTreeInput.addEventListener('change', () => {
     const parsed = Math.floor(Number(refs.perTreeInput.value));
-    state.perTree = Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, BOOKMARK_IMPORT_MAX) : BOOKMARK_PER_TREE_DEFAULT;
+    state.perTree = Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, maxPick) : BOOKMARK_PER_TREE_DEFAULT;
     refs.perTreeInput.value = String(state.perTree);
     refs.footError.textContent = '';
     renderGroupsEditor();
