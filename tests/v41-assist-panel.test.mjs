@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { openAssist, assistWorkspace, tidyReply, introReply, askReply } from './helpers/assist-panel.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
 
 const REQUIRE = process.env.LT_2501_REQUIRE === '1';
 const SKIP = REQUIRE ? false : 'LT_2501_REQUIRE=1 일 때 실행';
@@ -388,17 +389,43 @@ test('#2501 입구: 트리 메뉴는 제안 단추에 초점을 두고, 좁은 �
   });
 });
 
-test('#2530 번역 AI 부탁: 판 열기 내용은 글을 담고, 손님은 로그인 안내를 따른다', { skip: SKIP, timeout: 200000 }, async (t) => {
+test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 질문 전송, 다른 내용·기본 판과 손님 동작은 그대로', { skip: SKIP, timeout: 200000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', answers: { ask: askReply('번역 초안이에요.') } });
     try {
-      const { page } = run;
-      await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'translate', id: 'cmt1', title: '번역', text: 'Hello there my friend' } } })));
+      const { page, record } = run;
+      const original = 'Hello there my friend. ' + 'A long memory stays with us. '.repeat(8);
+      const initialContent = { type: 'translate', id: 'cmt1', title: '번역', text: original };
+      await page.evaluate((content) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: content } })), initialContent);
       await page.locator('#assist-panel:not([hidden])').waitFor();
-      const ctxText = await page.locator('#assist-panel .lt-assist-context').evaluate((el) => el.textContent);
-      assert.match(ctxText, /함께 보낼 내용: 번역/, '맥락 줄에 번역이 보인다');
-      assert.match(ctxText, /Hello there my friend/, '맥락에 원문이 보인다');
+      assert.equal(await page.locator('#assist-panel [data-kind=greeting]').innerText(), ko['assist.greeting.translate'], '번역용 첫 말');
+      const quick = page.locator('#assist-panel button[data-assist-question]');
+      assert.deepEqual(await quick.allTextContents(), ['english', 'tone', 'explain'].map((id) => ko['assist.suggest.translate.' + id]), '번역 빠른 부탁 셋');
+      assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, '트리 제안 단추는 숨긴다');
+      assert.equal(await page.locator('#assist-panel .lt-assist-reason').count(), 0, '트리 필요 안내 없음');
+      const context = page.locator('#assist-panel .lt-assist-context');
+      assert.equal(await context.evaluate((el) => el.open), false, '긴 원문은 접혀 있다');
+      assert.match(await context.locator('summary').innerText(), /함께 보낼 내용: 번역 · Hello there my friend/, '요약에 원문 앞부분이 보인다');
+      assert.ok((await context.locator('summary').innerText()).endsWith('…'), '요약은 앞 80자 뒤를 줄인다');
+      assert.equal(await context.locator('p').textContent(), original, '접힌 자리에 온전한 원문을 보관한다');
+      await quick.nth(1).click();
+      await page.getByText('번역 초안이에요.').waitFor();
+      assert.equal(record.assistCalls.length, 1);
+      assert.deepEqual(record.assistCalls[0].body.item, initialContent, '빠른 부탁에도 원문 전체가 함께 간다');
+      assert.equal(record.assistCalls[0].body.question, ko['assist.suggest.translate.tone'], '누른 빠른 단추 문구가 질문이다');
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'selection', id: 'm1', title: '고른 글', text: '다른 종류의 내용' } } })));
+      assert.match(await page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, '다른 type은 기존 트리 첫 말');
+      assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 2, '다른 type은 기존 제안 둘');
+      assert.equal(await page.locator('#assist-panel button[data-assist-question]').count(), 0, '다른 type에는 번역 빠른 부탁이 없다');
+      assert.equal(await page.locator('#assist-panel .lt-assist-context summary').innerText(), ko['assist.question.context'].replace('{title}', '고른 글'), '다른 type의 요약 형식은 그대로');
     } finally { await run.context.close(); }
+    const plain = await openAssist(browser, base, { width: 390, height: 844, theme: 'night' });
+    try {
+      await openPanel(plain.page);
+      assert.match(await plain.page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, 'type 없는 기본 판은 기존 첫 말');
+      assert.equal(await plain.page.locator('#assist-panel button[data-feature]').count(), 2, 'type 없는 기본 판은 기존 제안 둘');
+      assert.equal(await plain.page.locator('#assist-panel button[data-assist-question]').count(), 0, 'type 없는 기본 판에는 번역 빠른 부탁이 없다');
+    } finally { await plain.context.close(); }
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
