@@ -438,7 +438,7 @@ if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=
  const layout=document.querySelector('#account-settings .settings-layout');
  if(layout&&!document.querySelector('#account-settings .lt-assist-entry-row')){
   const row=document.createElement('div');row.className='lt-assist-entry-row';layout.before(row);
-  void import('../assist-entry.mjs').then(({attachAssistEntry})=>attachAssistEntry(row,{
+  void import('../assist-entry.mjs').then((loaded)=>loaded.attachAssistEntry(row,{
    screen:'settings',
    beforeOpen:()=>shellDialogs?.requestClose?.('account-settings'),
    makeContent:()=>{
