@@ -372,7 +372,7 @@ test('#2407 사용량 서비스: 유튜브·회원(한국 오늘)·접속자·AI
   assert.equal(usage.members.today, 4, '오늘 가입은 한국 날짜 자정 이후 새 계정 합');
   assert.deepEqual(aggregateCalls, ['1970-01-01T00:00:00.000Z', range.dayStart], '오늘 집계의 since는 한국 자정');
   assert.equal(usage.visitors.today, 5, '접속자는 이미 세는 activeToday를 그대로 쓴다');
-  assert.deepEqual(usage.searches, { today: null, reason: 'not_tracked' });
+  assert.deepEqual(usage.searches, { today: null, reason: 'not_tracked', emptyToday: null });
   assert.deepEqual(usage.ai.assist, { today: null, reason: 'not_tracked' });
   assert.deepEqual(usage.ai.autoModeration, { today: 7, limit: 100 });
   assert.deepEqual(countArgs, [{ productId: PRODUCT, actorSubjectId: AI_MODERATION_ACTOR, dayStart: range.dayStart, dayEnd: range.dayEnd }]);
@@ -426,7 +426,7 @@ test('#2407 GET /api/admin/usage: 관리자·키 세션은 200, 일반 사용자
     assert.equal(response.status, 200, label);
     assert.equal(response.body.ok, true);
     assert.equal(response.body.usage.members.total, 2);
-    assert.deepEqual(response.body.usage.searches, { today: null, reason: 'not_tracked' });
+    assert.deepEqual(response.body.usage.searches, { today: null, reason: 'not_tracked', emptyToday: null });
     const text = JSON.stringify(response.body);
     assert.ok(!text.includes('@') && !text.includes(ADMIN_SUBJECT), '개인정보가 응답에 실렸다');
   }
@@ -508,7 +508,7 @@ test('#2407 2단계 사용량 서비스: 오늘 값과 7일 배열을 채운다'
   await counter.flush();
   const service = createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate, usageRepo });
   const usage = await service.usage({ days: 7 });
-  assert.deepEqual(usage.searches, { today: 4 });
+  assert.deepEqual(usage.searches, { today: 4, emptyToday: 0 });
   assert.deepEqual(usage.ai.assist, { today: 2 });
   assert.equal(usage.daily.days, 7);
   assert.equal(usage.daily.fromDay, '2026-12-04');
@@ -520,7 +520,81 @@ test('#2407 2단계 사용량 서비스: 오늘 값과 7일 배열을 채운다'
   for (const word of ['@', 'sub_', 'email', 'subjectId']) assert.ok(!text.includes(word), `응답에 ${word} 가 실렸다`);
   // 저장소가 없으면 1단계 그대로 not_tracked다.
   const without = await createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate }).usage({ days: 7 });
-  assert.deepEqual(without.searches, { today: null, reason: 'not_tracked' });
+  assert.deepEqual(without.searches, { today: null, reason: 'not_tracked', emptyToday: null });
+});
+
+// #2407 3단계: 사람 일별(가입·탈퇴 신청·완료)은 기존 누적 집계를 날짜 경계로 차감하고,
+// 파생이 실패하면 0으로 지어내지 않고 빈 배열로 둔다. 유튜브 상한과 검색 결과 없음 오늘도 함께 온다.
+test('#2407 3단계 사용량 서비스: 사람 일별 차감·유튜브 상한·검색 결과 없음 오늘', async () => {
+  const nowDate = new Date('2026-12-10T02:00:00.000Z'); // 한국 12월 10일 11:00
+  const kstStart = (day) => new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+  // 경계별 누적 합(since 이후). 일별 값은 이웃 경계 차이다.
+  const cumulative = {
+    '2026-12-04': { signup: 10, requested: 5, completed: 3 },
+    '2026-12-05': { signup: 9, requested: 5, completed: 3 },
+    '2026-12-06': { signup: 9, requested: 4, completed: 3 },
+    '2026-12-07': { signup: 6, requested: 4, completed: 2 },
+    '2026-12-08': { signup: 6, requested: 2, completed: 2 },
+    '2026-12-09': { signup: 4, requested: 2, completed: 1 },
+    '2026-12-10': { signup: 2, requested: 1, completed: 1 },
+    '2026-12-11': { signup: 0, requested: 0, completed: 0 }
+  };
+  const repo = {
+    async aggregate({ since }) {
+      if (since === '1970-01-01T00:00:00.000Z') {
+        return { accountsReal: 20, accountsAi: 0, accountsTester: 0, accountsNewReal: 10, accountsNewAi: 0, accountsNewTester: 0, activeToday: 3 };
+      }
+      const day = Object.keys(cumulative).find((d) => kstStart(d) === since);
+      const sums = cumulative[day];
+      assert.ok(sums, `경계 ${since}는 시험이 아는 날짜여야 한다`);
+      return {
+        accountsReal: 1, accountsAi: 0, accountsTester: 0,
+        accountsNewReal: sums.signup, accountsNewAi: 0, accountsNewTester: 0,
+        withdrawalsRequested: sums.requested, withdrawalsCompleted: sums.completed, activeToday: 3
+      };
+    }
+  };
+  const youtubeClient = {
+    usage: () => ({ date: '2026-12-10', totalUnits: 6000, blocked: false, resetsAt: '2026-12-11T08:00:00.000Z', kinds: {} }),
+    quota: () => ({ date: '2026-12-10', used: 6000, cap: 9000, remaining: 3000, blocked: false, resetsAt: '2026-12-11T08:00:00.000Z' })
+  };
+  const usageRepo = createMemoryUsageDailyRepo();
+  const counter = createUsageCounter({ repo: usageRepo, productId: PRODUCT });
+  counter.record('explore_search', 4, nowDate);
+  counter.record('explore_search_empty', 1, nowDate);
+  counter.record('youtube_units', 6000, nowDate);
+  await counter.flush();
+  const service = createAdminUsageService({ repo, productId: PRODUCT, now: () => nowDate, usageRepo, youtubeClient });
+  const usage = await service.usage({ days: 7 });
+  const countsOf = (metric) => usage.daily.byMetric[metric].map((entry) => entry.count);
+  assert.deepEqual(countsOf('member_signup'), [1, 0, 3, 0, 2, 2, 2], '가입 일별은 누적 차감이다');
+  assert.deepEqual(countsOf('withdrawal_requested'), [0, 1, 0, 2, 0, 1, 1], '탈퇴 신청 일별');
+  assert.deepEqual(countsOf('withdrawal_completed'), [0, 0, 1, 0, 1, 0, 1], '탈퇴 완료 일별');
+  assert.equal(usage.daily.youtubeCap, 9000, '경고 기준 상한이 함께 온다');
+  assert.deepEqual(usage.searches, { today: 4, emptyToday: 1 }, '검색 결과 없음 오늘 횟수가 함께 온다');
+  // 파생 실패: 경계 집계가 던지면 사람 묶음만 비우고 나머지 표는 선다(0으로 지어내지 않는다).
+  const brokenRepo = {
+    async aggregate({ since }) {
+      if (since === '1970-01-01T00:00:00.000Z' || since === kstStart('2026-12-10')) {
+        return { accountsReal: 1, accountsAi: 0, accountsTester: 0, accountsNewReal: 1, accountsNewAi: 0, accountsNewTester: 0, activeToday: 1 };
+      }
+      throw new Error('경계 집계 실패');
+    }
+  };
+  const broken = await createAdminUsageService({ repo: brokenRepo, productId: PRODUCT, now: () => nowDate, usageRepo }).usage({ days: 7 });
+  assert.deepEqual(broken.daily.byMetric.member_signup, [], '파생 실패 시 빈 배열로 둔다');
+  assert.equal(broken.daily.byMetric.view_tree.length, 7, '나머지 표는 그대로 선다');
+});
+
+// #2407 3단계: 세기 내보내기가 망가져도 세는 쪽(record)은 던지지 않는다 — 기능 흐름을 막지 않는다.
+test('#2407 3단계 세기 실패 격리: 저장소가 실패해도 record는 던지지 않는다', async () => {
+  const counter = createUsageCounter({
+    repo: { async incrementDaily() { throw new Error('db down'); } },
+    productId: PRODUCT
+  });
+  assert.equal(counter.record('visitors', 1, new Date('2026-12-10T00:00:00.000Z')), 1);
+  assert.equal(counter.record('youtube_units', 1, new Date('2026-12-10T00:00:00.000Z')), 1);
+  await assert.rejects(() => counter.flush(), /db down/, '내보내기 실패는 호출한 쪽에서만 보인다');
 });
 
 // #2407 2단계 권한: 1단계와 같은 관리자 게이트를 쓴다(새 키·헤더 없음). 보기 전용 관리자 키(키 세션)는 days=7 200,

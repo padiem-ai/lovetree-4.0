@@ -13,6 +13,8 @@ export function copyPublicMoment(tree,item,origin=''){
   date:item.date||'',
   startSeconds:item.startSeconds,
   endSeconds:item.endSeconds,
+  platform:item.platform,
+  videoId:item.videoId,
   mediaMetadata:item.mediaMetadata||null
  },parent.id);
  const moments=[...grown.moments];

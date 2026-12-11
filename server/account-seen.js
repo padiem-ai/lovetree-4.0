@@ -7,7 +7,7 @@ const RETRY_MS = 60_000;
 
 // 탈퇴 검사까지 통과한 인증 결과만 기록한다. 이 서버가 쓰기를 마친 시각과 다른 인스턴스가
 // 기록한 시각을 둘 다 써서 다음 검사까지 아낀다. 저장소도 24시간 조건을 검사한다.
-export function createAccountSeenAuth({ authenticate, repo, productId, now = Date.now, onError = () => {} }) {
+export function createAccountSeenAuth({ authenticate, repo, productId, now = Date.now, onError = () => {}, onUsage = null }) {
   const recent = new Map();
   return async (request) => {
     const verified = await authenticate(request);
@@ -30,6 +30,8 @@ export function createAccountSeenAuth({ authenticate, repo, productId, now = Dat
         .then(lastSeenAt => {
           const recorded = Date.parse(lastSeenAt);
           if (Number.isFinite(recorded)) entry.nextAt = recorded + ACCOUNT_SEEN_DAY_MS;
+          // #2407 3단계: 이번에 실제로 쓴 기록만 방문자 일별 개수에 넘긴다(개수만, id는 넘기지 않는다).
+          if (recorded === time) { try { onUsage?.('visitors'); } catch { /* 세기 실패가 인증을 막지 않는다 */ } }
         })
         .catch(() => {
           try { onError(); } catch {}

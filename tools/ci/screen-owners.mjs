@@ -18,7 +18,7 @@ export const TEST_OWNERS = {
   "tests/v41-a11y-shell-names.test.mjs": ["common"],
   "tests/v41-a11y-views.test.mjs": ["common"],
   "tests/v41-account-menu-2078.test.mjs": ["shell", "explore/settings"],
-  "tests/v41-account-settings.test.mjs": ["explore/settings"],
+  "tests/v41-account-settings.test.mjs": ["explore/settings", "board"],
   "tests/v41-auth-skin.test.mjs": ["shell"],
   "tests/v41-board-card-contrast.test.mjs": ["board"],
   "tests/v41-board-frame-height-2328.test.mjs": ["board"],
@@ -158,7 +158,9 @@ export const SCREEN_STYLE_OWNERS = Object.freeze({
 
 export const PANEL_TEMPLATE_SOURCES = Object.freeze([
   [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
-  [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/community\.mjs$/, ['explore/settings']],
+  // record-lists는 설정 목록뿐 아니라 계정 설정 시험(A3)이 여는 보드 화면 검증에도 닿는다.
+  [/^public\/v41\/panel-templates\/record-lists\.mjs$/, ['explore/settings', 'board']],
   [/^public\/v41\/panel-templates\/cleanup\.mjs$/, ['board', 'shell']],
   [/^public\/v41\/panel-templates\/(?:tags|video-dup)\.mjs$/, ['shell']]
 ]);

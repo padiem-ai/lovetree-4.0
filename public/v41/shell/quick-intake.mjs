@@ -12,6 +12,7 @@ import {
 } from '../quick-intake.mjs';
 import {formatDisplayDate} from '../book-usability.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
+import {t} from '../i18n/index.mjs';
 
 export function createQuickIntake(deps) {
   const doc = deps.document || (typeof document !== 'undefined' ? document : null);
@@ -101,6 +102,7 @@ export function createQuickIntake(deps) {
         return;
       }
     }
+    const wantsTiktok = (() => { try { return parseQuickUrl(url, describe).kind === 'tiktok'; } catch { return false; } })();
     const commit = (media) => {
       try {
         // #1001 마지막: 첫 화면 담기도 이미 있는 모아둔 순간 트리에 붙이면 모델만 갱신한다.
@@ -111,14 +113,16 @@ export function createQuickIntake(deps) {
         const others = treesWithSameVideo(trees, { excludeTreeId: String(trees.find(tree => tree?.inbox === true)?.id || ''), url });
         const names = others.map(tree => displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'));
         const otherLine = !names.length ? '' : names.length === 1 ? `'${names[0]}' 트리에도 있어요` : `'${names[0]}' 외 ${names.length - 1}개 트리에도 있어요`;
-        notify(otherLine ? `${QUICK_SAVED_TEXT}. ${otherLine}` : QUICK_SAVED_TEXT);
+        // #791: 틱톡 제목을 못 받은 채 담았으면 한 줄 더 알린다.
+        const titleNote = wantsTiktok && !media?.mediaMetadata?.title ? ` ${t('tiktok.titleNeeded')}` : '';
+        notify((otherLine ? `${QUICK_SAVED_TEXT}. ${otherLine}` : QUICK_SAVED_TEXT) + titleNote);
       } catch (error) {
         notify(typeof error?.message === 'string' ? error.message : String(error));
       }
     };
     // 제목은 빠른 추가 창과 같은 함수(oEmbed 프록시)로 받되, 기다림에 상한을 둔다 — 넘으면 주소만 저장한다.
     const parsed = parseQuickUrl(url, describe);
-    const wantsTitle = parsed.status === 'ok' && parsed.kind === 'youtube' && !!parsed.videoId;
+    const wantsTitle = parsed.status === 'ok' && ((parsed.kind === 'youtube' && !!parsed.videoId) || parsed.kind === 'tiktok');
     if (!wantsTitle) { commit({}); return; }
     if (inFlight.has(url)) return;
     inFlight.add(url);

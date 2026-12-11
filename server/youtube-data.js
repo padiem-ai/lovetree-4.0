@@ -225,7 +225,9 @@ export function createYoutubeDataClient({
   ttlMs = DEFAULT_CACHE_TTL_MS,
   dailyQuotaCap,
   now = () => Date.now(),
-  apiKey
+  apiKey,
+  // #2407 3단계: 날짜별 합계(lovetree_usage_daily)에 이름만 넘긴다. 세기 실패가 호출을 막지 않는다.
+  onUsage = null
 } = {}) {
   const cap = (Number.isFinite(dailyQuotaCap) && dailyQuotaCap > 0 ? Math.floor(dailyQuotaCap) : null)
     ?? envDailyCap()
@@ -255,9 +257,18 @@ export function createYoutubeDataClient({
     dailyUsage[kind].requests += 1;
   }
 
+  // #2407 3단계: 개수만 넘긴다(제목·댓글 원문·영상 id는 넘기지 않는다). 세기 실패를 삼킨다.
+  function emitUsage(metric) {
+    try { onUsage?.(metric); } catch { /* 세기 실패가 호출을 막지 않는다 */ }
+  }
+
+  const KIND_UNITS_METRIC = { videos: 'youtube_units_videos', playlistItems: 'youtube_units_playlist', commentThreads: 'youtube_units_comments' };
+
   function recordCall(kind) {
     dailyUsage[kind].calls += 1;
     dailyUsage[kind].units += 1;
+    emitUsage('youtube_units');
+    emitUsage(KIND_UNITS_METRIC[kind]);
   }
 
   function readCache(videoId) {
@@ -277,9 +288,9 @@ export function createYoutubeDataClient({
 
   async function request(endpoint, params) {
     const key = String(apiKey ?? process.env.LT_YOUTUBE_API_KEY ?? '').trim();
-    if (!key) throw unavailable('no_key');
+    if (!key) { emitUsage('youtube_failed'); throw unavailable('no_key'); }
     rollQuotaDay();
-    if (quotaBlocked || quotaUsed >= cap) throw unavailable('quota');
+    if (quotaBlocked || quotaUsed >= cap) { emitUsage('youtube_quota'); throw unavailable('quota'); }
     quotaUsed += 1;
     recordCall(endpoint);
 
@@ -294,6 +305,7 @@ export function createYoutubeDataClient({
         signal: controller.signal
       });
     } catch {
+      emitUsage('youtube_failed');
       throw unavailable('unreachable');
     } finally {
       clearTimeout(timer);
@@ -301,13 +313,14 @@ export function createYoutubeDataClient({
     if (!response?.ok) {
       const status = response?.status;
       const reasons = response ? await upstreamReasons(response) : [];
-      if (isQuotaExceeded(status, reasons)) { quotaBlocked = true; throw unavailable('quota'); }
+      if (isQuotaExceeded(status, reasons)) { quotaBlocked = true; emitUsage('youtube_quota'); throw unavailable('quota'); }
       if (endpoint === 'playlistItems' && isPlaylistUnreadable(status, reasons)) throw playlistUnreadable(params.playlistId);
+      emitUsage('youtube_failed');
       throw unavailable('upstream');
     }
     let data;
-    try { data = await response.json(); } catch { throw unavailable('format'); }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw unavailable('format');
+    try { data = await response.json(); } catch { emitUsage('youtube_failed'); throw unavailable('format'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { emitUsage('youtube_failed'); throw unavailable('format'); }
     return data;
   }
 
@@ -320,7 +333,7 @@ export function createYoutubeDataClient({
     const missing = [];
     for (const videoId of wanted) {
       const hit = readCache(videoId);
-      if (hit) { found.set(videoId, { ...hit, cached: true }); dailyUsage.videos.cacheHits += 1; }
+      if (hit) { found.set(videoId, { ...hit, cached: true }); dailyUsage.videos.cacheHits += 1; emitUsage('youtube_cache_hits'); }
       else missing.push(videoId);
     }
     for (let i = 0; i < missing.length; i += VIDEOS_BATCH) {

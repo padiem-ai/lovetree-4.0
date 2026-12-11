@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tiktokVideoId, tiktokShortUrl, tiktokIdFromOembed, exposedMetadata, createTiktokOembedClient, createTiktokOembedHandler } from '../server/tiktok-oembed.js';
+import { tiktokVideoId, tiktokShortUrl, tiktokIdFromOembed, tiktokCanonicalFromOembed, exposedMetadata, createTiktokOembedClient, createTiktokOembedHandler } from '../server/tiktok-oembed.js';
 import { ApiError } from '../server/errors.js';
 
 const ID = '7300000000000000001';
@@ -22,7 +22,8 @@ test('#791 번호 추출은 긴 주소와 평문 번호만 받고 닮은 호스�
 
 test('#791 표시 필드만 남기고 번호는 응답 html에서 뽑는다', () => {
   const clean = exposedMetadata(ID, { ...meta, provider_name: 'TikTok', author_url: 'https://www.tiktok.com/@x' });
-  assert.deepEqual(Object.keys(clean).sort(), ['authorName', 'thumbnailUrl', 'title', 'videoId']);
+  // #791: 정식 주소(canonicalUrl)도 표시 필드다 — 짧은 주소를 담을 때 순간의 주소를 이 값으로 바꿔 저장한다.
+  assert.deepEqual(Object.keys(clean).sort(), ['authorName', 'canonicalUrl', 'thumbnailUrl', 'title', 'videoId']);
   assert.equal(clean.thumbnailUrl, meta.thumbnail_url);
   assert.equal(exposedMetadata(ID, { thumbnail_url: 'http://p16-common-sign.tiktokcdn.com/x.jpg' }).thumbnailUrl, '');
   assert.equal(exposedMetadata(ID, { title: 'x'.repeat(500) }).title.length, 200);
@@ -89,4 +90,51 @@ test('#791 oEmbed 경로는 인증을 요구하고 GET만 받는다', async () =
   assert.deepEqual(seen, ['https://www.tiktok.com/@a/video/' + ID]);
   const bad = await call('GET', '/api/tiktok/oembed', { account: 'bob', query: { url: 'https://evil.example/x' } });
   assert.equal(bad.status, 400);
+});
+
+// #791: 짧은 주소(vm·vt)를 담을 때 순간의 주소를 정식 주소로 바꿔 저장한다. 정식 주소는 응답 html의 cite 값이고,
+// 호스트(www.tiktok.com)·모양(@사용자/video/19자리)·번호가 모두 맞을 때만 쓴다.
+const CITE_HTML = '<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@scout2015/video/' + ID + '" data-video-id="' + ID + '" style="max-width: 605px;"><section></section></blockquote>';
+
+test('#791 정식 주소는 cite에서만 얻고 번호·호스트·모양이 틀리면 버린다', () => {
+  assert.equal(tiktokCanonicalFromOembed(ID, { html: CITE_HTML }), 'https://www.tiktok.com/@scout2015/video/' + ID);
+  assert.equal(tiktokCanonicalFromOembed('7300000000000000002', { html: CITE_HTML }), '', '번호가 다르면 버린다');
+  for (const cite of [
+    'https://evil.example/@a/video/' + ID,
+    'https://www.tiktok.com.evil.example/@a/video/' + ID,
+    'http://www.tiktok.com/@a/video/' + ID,
+    'https://www.tiktok.com/@a/video/123',
+    'https://www.tiktok.com/@a b/video/' + ID,
+    'javascript:alert(1)'
+  ]) {
+    assert.equal(tiktokCanonicalFromOembed(ID, { html: '<blockquote cite="' + cite + '"></blockquote>' }), '', cite);
+  }
+  assert.equal(tiktokCanonicalFromOembed(ID, {}), '');
+  assert.equal(tiktokCanonicalFromOembed(ID, { html: 5 }), '');
+});
+
+test('#791 짧은 주소 조회는 번호·제목·썸네일·정식 주소를 돌려주고 같은 주소는 캐시한다', async () => {
+  let calls = 0;
+  const client = createTiktokOembedClient({ fetchImpl: async (url) => {
+    calls += 1;
+    assert.equal(new URL(url).searchParams.get('url'), 'https://vm.tiktok.com/ZM8abc/');
+    return jsonResponse({ ...meta, html: CITE_HTML });
+  } });
+  const first = await client.metadata('https://vm.tiktok.com/ZM8abc/');
+  assert.deepEqual({ ...first, cached: undefined }, {
+    videoId: ID, title: '바다 산책', authorName: '러브트리', thumbnailUrl: meta.thumbnail_url,
+    canonicalUrl: 'https://www.tiktok.com/@scout2015/video/' + ID, cached: undefined
+  });
+  assert.equal((await client.metadata('https://vm.tiktok.com/ZM8abc/')).cached, true);
+  assert.equal((await client.metadata(ID)).cached, true, '번호로도 캐시가 이어진다');
+  assert.equal(calls, 1);
+});
+
+test('#791 외부 틱톡이 실패하면 서버는 지어내지 않고 오류 코드를 그대로 돌려준다', async () => {
+  for (const [status, code] of [[400, 'tiktok_missing'], [403, 'tiktok_private'], [404, 'tiktok_not_found'], [500, 'tiktok_metadata']]) {
+    const client = createTiktokOembedClient({ fetchImpl: async () => jsonResponse({}, status) });
+    await assert.rejects(() => client.metadata('https://www.tiktok.com/@a/video/' + ID), (error) => error instanceof ApiError && error.code === code, String(status));
+  }
+  const unreachable = createTiktokOembedClient({ fetchImpl: async () => { throw new Error('offline'); } });
+  await assert.rejects(() => unreachable.metadata(ID), (error) => error instanceof ApiError && error.code === 'tiktok_unreachable');
 });

@@ -4,7 +4,7 @@ import { logServerError } from './error-log.js';
 // - 실제 요청은 고정 호스트 `www.tiktok.com/oembed` 하나로만 나간다. 클라이언트는
 //   긴 주소나 짧은 주소(vm·vt)를 줄 수 있고, 서버가 안에서 번호를 뽑는다.
 // - 성공한 응답만 24시간 캐시한다. 실패는 캐시하지 않는다.
-// - 돌려주는 필드는 화이트리스트(제목·올린 사람·썸네일·영상 번호)뿐이다.
+// - 돌려주는 필드는 화이트리스트(제목·올린 사람·썸네일·영상 번호·정식 주소)뿐이다.
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 
@@ -72,13 +72,25 @@ export function tiktokIdFromOembed(data) {
   return fromUrl ? fromUrl[1] : '';
 }
 
+/**
+ * oEmbed 응답에서 정식 주소(https://www.tiktok.com/@사용자/video/번호)를 얻는다(#791).
+ * 짧은 주소(vm·vt)를 담을 때 클라이언트가 이 주소로 순간의 주소를 바꿔 저장하면, 모든 화면이 번호를 주소에서 바로 읽는다.
+ * 응답 html의 cite 값이 호스트·모양·번호가 모두 맞을 때만 쓰고, 아니면 빈 값이다.
+ */
+export function tiktokCanonicalFromOembed(videoId, data) {
+  const html = typeof data?.html === 'string' ? data.html : '';
+  const match = /cite="(https:\/\/www\.tiktok\.com\/@([A-Za-z0-9._]{1,64})\/video\/(\d{19}))"/.exec(html);
+  return match && match[3] === videoId ? match[1] : '';
+}
+
 /** oEmbed 원본 응답에서 표시에 쓰는 필드만 남긴다. */
 export function exposedMetadata(videoId, data) {
   return {
     videoId,
     title: safeText(data?.title, MAX_TITLE),
     authorName: safeText(data?.author_name, MAX_AUTHOR),
-    thumbnailUrl: safeThumbnail(data?.thumbnail_url)
+    thumbnailUrl: safeThumbnail(data?.thumbnail_url),
+    canonicalUrl: tiktokCanonicalFromOembed(videoId, data)
   };
 }
 

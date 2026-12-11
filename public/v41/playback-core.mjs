@@ -1,5 +1,8 @@
 // #792 3단계: 책의 순간들을 이어 보는 재생 대기열. 화면·플레이어와 분리한 순수 계산만 둔다.
-// YouTube 순간만 담고, 구간이 없으면 시작부터 30초를 쓴다 — 긴 영상 하나가 하이라이트 릴 전체를 붙잡지 않게.
+// YouTube·TikTok 순간만 담고(#791: 어느 재생기로 볼지는 moment-source.mjs가 정한다), 구간이 없으면 시작부터 30초를 쓴다 —
+// 긴 영상 하나가 하이라이트 릴 전체를 붙잡지 않게.
+import { momentSourceOf } from './moment-source.mjs';
+
 export const FALLBACK_SECONDS = 30;
 
 function safeSeconds(value) {
@@ -7,18 +10,20 @@ function safeSeconds(value) {
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
-/** 한 순간 → 재생 항목. YouTube가 아니면 null(이번 단계에서는 건너뛴다). */
+/** 한 순간 → 재생 항목. 영상(YouTube·TikTok)이 아니면 null(건너뛴다). */
 export function playbackItemOf(moment, describe, titleOf = (m) => m?.title || '순간', dateOf = (m) => m?.date || '') {
   if (!moment) return null;
-  let info = null;
-  try { info = describe?.(moment.url || ''); } catch { return null; }
-  if (!info || info.kind !== 'youtube' || !info.videoId) return null;
+  const source = momentSourceOf(moment, describe);
+  if (!source) return null;
   const start = safeSeconds(moment.startSeconds) ?? 0;
   const rawEnd = safeSeconds(moment.endSeconds);
   const end = rawEnd !== null && rawEnd > start ? rawEnd : start + FALLBACK_SECONDS;
   return {
     id: String(moment.id ?? ''),
-    videoId: info.videoId,
+    platform: source.platform,
+    videoId: source.videoId,
+    // 틱톡 짧은 주소(번호 없음)는 재생 직전에 서버 조회로 번호를 얻는다.
+    ...(source.needsResolve ? { needsResolve: true, url: String(moment.url ?? '') } : {}),
     title: titleOf(moment),
     date: dateOf(moment),
     start,
@@ -29,7 +34,7 @@ export function playbackItemOf(moment, describe, titleOf = (m) => m?.title || '�
   };
 }
 
-/** 책 순서 그대로. 다른 플랫폼·YouTube가 아닌 순간은 넣지 않는다. */
+/** 책 순서 그대로. 영상(YouTube·TikTok)이 아닌 순간은 넣지 않는다. */
 export function buildPlaybackQueue(moments, describe, titleOf, dateOf) {
   if (!Array.isArray(moments)) return [];
   return moments.map((moment) => playbackItemOf(moment, describe, titleOf, dateOf)).filter(Boolean);
