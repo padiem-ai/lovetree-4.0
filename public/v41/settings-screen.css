@@ -126,13 +126,15 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   gap:6px;
   min-width:0;
 }
-/* #2532: 번역 언어 드롭메뉴 — 다른 입력칸과 같은 테두리·모서리·색 토큰(브라우저 기본 모양 없음). */
-.lt-lang-select-wrap{position:relative}
-#settings-translation-lang-select{box-sizing:border-box;width:100%;min-height:44px;padding:0 36px 0 12px;appearance:none;-webkit-appearance:none;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:14px}
-#settings-translation-lang-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+/* #2532·#2530: 번역 언어는 글 옆 목록과 같은 세로 목록 부품을 쓴다 — 여는 단추만 입력칸 모양으로 둔다. */
+.lt-translate-lang-picker{position:relative}
+#settings-translation-lang-picker{box-sizing:border-box;width:100%;min-height:44px;padding:0 36px 0 12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:14px;text-align:start;cursor:pointer;pointer-events:auto}
+#settings-translation-lang-picker:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-lang-select-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--lt-muted);font-size:12px;line-height:1}
+/* 아래쪽에서 열려도 화면 밖으로 나가지 않게 목록 안에서 굴린다. */
+#settings-translation-lang-menu-host .lt-translate-menu{max-height:min(304px,calc(100dvh - 140px));overflow-y:auto;overscroll-behavior:contain;margin-top:6px}
 /* #2532: 언어별 글꼴만 다르게 하고 태국어도 다른 이름과 같은 크기·기준선으로 그린다. */
-#settings-translation-lang-select:lang(th),#settings-translation-lang-select option:lang(th){font-family:var(--lt-font-th)}
+#settings-translation-lang-picker:lang(th){font-family:var(--lt-font-th)}
 .settings-translation-custom-row{display:flex;gap:6px;margin-top:6px}
 .settings-translation-custom-row[hidden]{display:none}
 #settings-translation-lang-custom{flex:1 1 auto;min-width:0;min-height:44px;padding:0 12px;font-size:12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink)}

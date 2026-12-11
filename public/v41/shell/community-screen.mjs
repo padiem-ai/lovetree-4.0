@@ -39,6 +39,7 @@ function attachCommunityBody(dialog) {
 
 function loadCommunityStyle(source) {
   if (!source) return Promise.resolve();
+  if (document.getElementById('lt-community-style')) return Promise.resolve();
   return new Promise((resolve,reject)=>{
     const link=source.content.firstElementChild.cloneNode();
     link.id='lt-community-style';

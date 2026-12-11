@@ -247,21 +247,17 @@ function hookLanguage() {
   });
 }
 
-/** 화면 부품 하나 — textNode(원문이 보이는 요소) 옆에 단추 줄을 두고, 번역문은 같은 요소의 글자를 바꿔 보인다. */
-export function createTextTranslation({ controller, textNode, delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
-  const doc = textNode.ownerDocument || globalThis.document;
+/**
+ * 번역 언어 목록 부품 — 글 옆 목록과 설정 화면이 함께 쓴다(같은 모양·키보드·바깥 누름 규칙).
+ * trigger(여는 단추)와 container(목록을 넣을 자리)를 받고, 고른 값은 getCurrent()로 읽어 ✓를 찍는다.
+ * 직접 쓰기 입력 줄 자체는 만들지 않는다 — customTrigger를 누르면 onCustom으로 맡기고, 입력 줄은 부르는 쪽이 둔다.
+ * insideOf를 주면 그 안의 누름은 바깥 누름으로 치지 않는다(기본은 container).
+ */
+export function createTranslationLangPicker({ trigger, container, getCurrent, onChoose, onCustom, onOpen, insideOf } = {}) {
+  const doc = trigger?.ownerDocument || globalThis.document;
   const make = (tag, className) => { const node = doc.createElement(tag); node.className = className; return node; };
-  const box = make('div', 'lt-translate');
-  const badge = make('span', 'lt-translate-badge');
-  const toggle = make('button', 'lt-translate-toggle');
-  const picker = make('button', 'lt-translate-picker');
-  const note = make('span', 'lt-translate-note');
+  const langCodeOf = (item) => item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code');
   const menu = make('div', 'lt-translate-menu');
-  toggle.type = 'button';
-  picker.type = 'button';
-  picker.setAttribute('aria-haspopup', 'menu');
-  picker.setAttribute('aria-expanded', 'false');
-  note.setAttribute('role', 'status');
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
   const presetButtons = TRANSLATION_LANG_PRESETS.map((preset) => {
@@ -271,14 +267,99 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     item.setAttribute('lang', preset.code);
     item.setAttribute('role', 'menuitemradio');
     item.tabIndex = -1;
-    item.addEventListener('click', () => chooseLang(preset.code));
+    item.addEventListener('click', () => { close(true); onChoose?.(preset.code); });
     return item;
   });
-  // #2532: 자주 쓰는 언어 다음 맨 아래 '다른 언어 직접 쓰기…' — 고르면 입력 칸과 확인 단추가 나타난다.
   const customTrigger = make('button', 'lt-translate-menu-item lt-translate-custom-trigger');
   customTrigger.type = 'button';
   customTrigger.setAttribute('role', 'menuitemradio');
   customTrigger.tabIndex = -1;
+  customTrigger.addEventListener('click', () => { onCustom?.(); bringIntoView(); });
+  menu.append(...presetButtons, customTrigger);
+  container.append(menu);
+  const items = [...presetButtons, customTrigger];
+  function paint() {
+    const current = String(getCurrent?.() ?? '');
+    menu.setAttribute('aria-label', t('translation.pickLanguage'));
+    customTrigger.textContent = t('translation.customOther');
+    customTrigger.setAttribute('aria-checked', String(Boolean(current) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === current)));
+    for (const [index, item] of presetButtons.entries()) {
+      item.setAttribute('aria-checked', String(langCodeOf(item) === current));
+      item.textContent = t(TRANSLATION_LANG_PRESETS[index].key);
+    }
+  }
+  function focusItem(index) {
+    const next = (index + items.length) % items.length;
+    for (const [itemIndex, item] of items.entries()) item.tabIndex = itemIndex === next ? 0 : -1;
+    try { items[next].focus?.(); } catch { /* 가짜 DOM·제거된 화면에서도 목록은 연다 */ }
+  }
+  function bringIntoView() {
+    try { menu.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch { /* 가짜 DOM에서는 위치 이동이 없다 */ }
+  }
+  function close(restoreFocus = false) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) {
+      try { trigger.focus?.(); } catch { /* 화면에서 사라진 단추에는 초점을 주지 않는다 */ }
+    }
+  }
+  function open() {
+    paint();
+    onOpen?.();
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    const current = String(getCurrent?.() ?? '');
+    const found = presetButtons.findIndex((item) => langCodeOf(item) === current);
+    focusItem(found >= 0 ? found : items.length - 1);
+    bringIntoView();
+  }
+  trigger.addEventListener('click', () => { if (menu.hidden) open(); else close(); });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation?.();
+      close(true);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (event.target?.matches?.('input,textarea')) return;
+    event.preventDefault();
+    event.stopPropagation?.();
+    const active = items.indexOf(doc.activeElement);
+    const fallback = items.findIndex((item) => (item.attrs?.get('aria-checked') ?? item.getAttribute?.('aria-checked')) === 'true');
+    const current = active >= 0 ? active : Math.max(0, fallback);
+    focusItem(current + (event.key === 'ArrowDown' ? 1 : -1));
+  });
+  const onDocPointerDown = (event) => {
+    if (menu.hidden) return;
+    const scope = insideOf || container;
+    const inside = typeof scope?.contains === 'function' ? scope.contains(event.target) : true;
+    if (!inside && event.target !== trigger) close();
+  };
+  doc.addEventListener?.('pointerdown', onDocPointerDown, true);
+  return {
+    menu, presetButtons, customTrigger, items, paint, open, close,
+    isOpen: () => !menu.hidden,
+    destroy() { doc.removeEventListener?.('pointerdown', onDocPointerDown, true); }
+  };
+}
+
+/** 화면 부품 하나 — textNode(원문이 보이는 요소) 옆에 단추 줄을 두고, 번역문은 같은 요소의 글자를 바꿔 보인다. */
+export function createTextTranslation({ controller, textNode, delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+  const doc = textNode.ownerDocument || globalThis.document;
+  const make = (tag, className) => { const node = doc.createElement(tag); node.className = className; return node; };
+  const box = make('div', 'lt-translate');
+  const badge = make('span', 'lt-translate-badge');
+  const toggle = make('button', 'lt-translate-toggle');
+  const picker = make('button', 'lt-translate-picker');
+  const note = make('span', 'lt-translate-note');
+  toggle.type = 'button';
+  picker.type = 'button';
+  picker.setAttribute('aria-haspopup', 'menu');
+  picker.setAttribute('aria-expanded', 'false');
+  note.setAttribute('role', 'status');
+  // #2532: 자주 쓰는 언어 다음 맨 아래 '다른 언어 직접 쓰기…' — 고르면 입력 칸과 확인 단추가 나타난다.
   const customRow = make('div', 'lt-translate-custom-row');
   const customInput = make('input', 'lt-translate-custom');
   customInput.type = 'text';
@@ -287,9 +368,22 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
   customApply.type = 'button';
   customRow.hidden = true;
   customRow.append(customInput, customApply);
-  menu.append(...presetButtons, customTrigger, customRow);
+  const langPicker = createTranslationLangPicker({
+    trigger: picker,
+    container: box,
+    getCurrent: () => currentTranslationTarget(getLang()),
+    onChoose: (code) => chooseLang(code),
+    onCustom: () => { customRow.hidden = false; try { customInput.focus?.(); } catch { /* 초점이 없어도 입력은 된다 */ } },
+    onOpen: () => {
+      const pref = readTranslationLangPref();
+      const customNow = Boolean(pref) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === pref);
+      customInput.value = customNow ? pref : '';
+      customRow.hidden = !customNow;
+    },
+  });
+  langPicker.menu.append(customRow);
   box.hidden = true; badge.hidden = true; note.hidden = true;
-  box.append(toggle, picker, note, menu);
+  box.append(toggle, picker, note, langPicker.menu);
   textNode.before(badge);
   textNode.after(box);
 
@@ -317,16 +411,10 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     if (targetCode) toggle.setAttribute('lang', targetCode); else toggle.removeAttribute?.('lang');
     picker.textContent = '▾';
     picker.setAttribute('aria-label', t('translation.pickLanguage'));
-    menu.setAttribute('aria-label', t('translation.pickLanguage'));
-    customTrigger.textContent = t('translation.customOther');
-    customTrigger.setAttribute('aria-checked', String(Boolean(targetNow()) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === targetNow())));
     customInput.setAttribute('aria-label', t('translation.customLanguage'));
     customInput.placeholder = t('translation.customPlaceholder');
     customApply.textContent = t('translation.apply');
-    for (const [index, item] of presetButtons.entries()) {
-      item.setAttribute('aria-checked', String((item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code')) === targetNow()));
-      item.textContent = t(TRANSLATION_LANG_PRESETS[index].key);
-    }
+    langPicker.paint();
   };
   const restore = () => {
     if (!showing) return;
@@ -346,7 +434,7 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
 
   function bind(next) {
     restore();
-    closeMenu();
+    langPicker.close();
     token += 1;
     const mine = token;
     source = next && next.id && next.shareId ? { ...next } : null;
@@ -359,40 +447,11 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
 
-  const menuItems = [...presetButtons, customTrigger];
-  function focusMenuItem(index) {
-    const next = (index + menuItems.length) % menuItems.length;
-    for (const [itemIndex, item] of menuItems.entries()) item.tabIndex = itemIndex === next ? 0 : -1;
-    try { menuItems[next].focus?.(); } catch { /* 가짜 DOM·제거된 화면에서도 목록은 연다 */ }
-  }
-  function closeMenu(restoreFocus = false) {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    picker.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) {
-      try { picker.focus?.(); } catch { /* 화면에서 사라진 단추에는 초점을 주지 않는다 */ }
-    }
-  }
-  function bringMenuIntoView() {
-    try { menu.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch { /* 가짜 DOM에서는 위치 이동이 없다 */ }
-  }
-  function openMenu() {
-    const pref = readTranslationLangPref();
-    const customNow = Boolean(pref) && !TRANSLATION_LANG_PRESETS.some((p) => p.code === pref);
-    customInput.value = customNow ? pref : '';
-    customRow.hidden = !customNow;
-    menu.hidden = false;
-    picker.setAttribute('aria-expanded', 'true');
-    paint();
-    const selected = customNow ? menuItems.length - 1 : Math.max(0, presetButtons.findIndex((item) => (item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code')) === targetNow()));
-    focusMenuItem(selected);
-    bringMenuIntoView();
-  }
   // 언어를 바꾸면 열린 번역은 원문으로 되돌리고 단추 노출을 새 대상으로 다시 본다.
   function chooseLang(value) {
     const next = writeTranslationLangPref(value);
     if (!next) { say('translation.unknownLanguage'); return; }
-    closeMenu(true);
+    langPicker.close(true);
     restore();
     token += 1;
     const mine = token;
@@ -403,33 +462,10 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     if (!source) return;
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
-  picker.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
-  customTrigger.addEventListener('click', () => {
-    customRow.hidden = false;
-    try { customInput.focus?.(); } catch { /* 초점이 없어도 입력은 된다 */ }
-    bringMenuIntoView();
-  });
   customApply.addEventListener('click', () => chooseLang(customInput.value));
   customInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); chooseLang(customInput.value); }
   });
-  menu.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation?.();
-      closeMenu(true);
-      return;
-    }
-    if (event.target === customInput || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-    event.preventDefault();
-    event.stopPropagation?.();
-    const active = menuItems.indexOf(doc.activeElement);
-    const fallback = menuItems.findIndex((item) => (item.attrs?.get('aria-checked') ?? item.getAttribute?.('aria-checked')) === 'true');
-    const current = active >= 0 ? active : Math.max(0, fallback);
-    focusMenuItem(current + (event.key === 'ArrowDown' ? 1 : -1));
-  });
-  const onDocPointerDown = (event) => { if (!menu.hidden && !box.contains(event.target)) closeMenu(); };
-  doc.addEventListener?.('pointerdown', onDocPointerDown, true);
 
   toggle.addEventListener('click', async () => {
     if (!source || phase === 'busy') return;
@@ -472,7 +508,7 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     bind,
     rebind: () => bind(source),
     connected: () => box.isConnected,
-    destroy() { restore(); doc.removeEventListener?.('pointerdown', onDocPointerDown, true); liveControls.delete(control); badge.remove(); box.remove(); }
+    destroy() { restore(); langPicker.destroy(); liveControls.delete(control); badge.remove(); box.remove(); }
   };
   liveControls.add(control);
   hookLanguage();
