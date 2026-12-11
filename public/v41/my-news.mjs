@@ -85,6 +85,13 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     }
     const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
     const ai = newsAiLabel(line);
+    const handles = (Array.isArray(line.actorHandles) ? line.actorHandles : []).map(personHandle).filter(Boolean);
+    const shown = handles.slice(0, 2);
+    const others = Number.isSafeInteger(line.otherActorCount) && line.otherActorCount > 0 ? line.otherActorCount : 0;
+    const remaining = others + handles.length - shown.length;
+    const actors = shown.map(handle => '@' + handle).join(', ');
+    const actorText = actors ? actors + (remaining ? ` 외 ${remaining}명` : '') : remaining ? `떠난 회원 ${remaining}명` : '';
+    const actorRow = actorText ? `<span class="my-news-actors">${esc(actorText)}</span>` : '';
     // #2351 3단계: 제재 줄은 서버 재료(sanction)로 사전 문구를 만든다(시작·기간 끝·풀림·이의 결과). 재료가 없는 옛 줄은 lastBody.
     const lastText = line?.kind === 'sanction' ? sanctionNewsText(line) : String(line?.lastBody || '');
     const last = (line?.kind === 'comment' || line?.kind === 'reply' || line?.kind === 'sanction') && lastText ? `<span class="my-news-last">${esc(lastText)}</span>` : '';
@@ -93,6 +100,7 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     const owner = line?.kind === 'reply' ? personHandle(line?.owner?.handle) : '';
     const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">@${esc(owner)}의 트리</a>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
+    const source = targetRow || ownerRow || aiRow ? `<div class="my-news-source"><div class="my-news-source-label">${targetRow}${ownerRow}</div>${aiRow}</div>` : '';
     const appeal = sanctionLineCanAppeal(line) ? `<button type="button" class="my-news-action" data-news-appeal>${esc(t('sanction.news.appealButton'))}</button>` : '';
     const targetAttrs = line?.treeId
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
@@ -102,7 +110,7 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
         (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
-    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}${appeal}</li>`;
+    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><div class="my-news-summary"><span class="my-news-label">${esc(label)}</span>${actorRow}</div>${last}${source}${appeal}</li>`;
   }).join('');
   return `<ul class="my-news-rows" aria-label="내 소식 목록">${items}</ul>`;
 }

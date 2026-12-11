@@ -9,6 +9,7 @@ import {isAiTesterRole} from './admin-roles.js';
 import {createAiReactionGuard,createAiReactionSettingsReader} from './ai-reaction-settings.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertCanWrite} from './member-sanctions.js';
+import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
 
 // #1098 2단계 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙 — 코드는 옮기지 않고 규칙만 가져왔다).
 // · 트리와 그 순간이 둘 다 공개일 때만 남이 쓸 수 있다. 4.1에는 순간 단위 공개 값이 없으므로
@@ -33,19 +34,9 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-// canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
-// isOwner: 댓글 작성자가 이 트리(공유)의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
-// #1846 2단계: parentId(답글이면 부모 댓글 id)를 함께 내린다. 지워진 부모는 자리 표시로만 남기고
-// 본문·작성자·권한은 내보내지 않는다(그 아래 답글은 그대로 보인다).
-function publicComment(row,viewer,isAiAuthor=false,canModerate=false,ownerId=null){
- const removed=row.status==='deleted';
- const mine=!removed&&!!viewer&&row.subjectId===viewer;
- const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;
- const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
- return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람',...(isAiAuthor&&!removed?{aiTester:true}:{})};
-}
 
-export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null,aiReactionSettings=null}){
+
+export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,handleRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null,aiReactionSettings=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -90,8 +81,9 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi});
-   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate,share.subjectId));
+   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi,viewerSubjectId});
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
+   return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId}));
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
@@ -106,7 +98,8 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const row=await communityRepo.createMomentComment({productId,commentId,shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
    if(row.shareId!==shareId||row.momentId!==momentId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    if(row.id===commentId)autoModeration?.reviewComment(row);
-   return publicComment(row,subjectId,isAiTesterRole(await roleOf(subjectId)),false,share.subjectId);
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([row]));
+   return publicComment(row,subjectId,{handles,aiTester:isAiTesterRole(await roleOf(subjectId)),ownerId:share.subjectId});
   },
   // 순간 댓글 신고 — 트리 신고와 같은 신고 표(client_key 중복 방지 포함)로 들어가고,
   // 어떤 댓글인지 comment_id 로 붙는다. 운영센터는 기존 관리자 경로(신고 목록·처리)로 처리한다.

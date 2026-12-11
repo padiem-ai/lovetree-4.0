@@ -77,5 +77,14 @@ test('#2249 PostgreSQL: 범위 칸 저장·집계와 공감·담기·댓글·소
     assert.deepEqual(await lines({comments: true}), ['comment/moment:1/0', 'comment/tree:1/0', 'favorite/tree:2/1', 'heart/moment:2/1', 'heart/tree:2/1']);
     assert.deepEqual(await lines({reactions: true, favorites: true}), ['comment/moment:2/1', 'comment/tree:2/1', 'favorite/tree:1/0', 'heart/moment:1/0', 'heart/tree:1/0']);
     assert.deepEqual(await lines(true), ['comment/moment:1/0', 'comment/tree:1/0', 'favorite/tree:1/0', 'heart/moment:1/0', 'heart/tree:1/0']);
+
+    const treeComments=await community.listComments({productId,shareId});
+    assert.deepEqual(treeComments.filter(row=>row.aiTester).map(row=>row.subjectId),[ai]);
+    await community.blockOwner({productId,blockerSubjectId:owner,blockedSubjectId:ai});
+    assert.deepEqual((await community.listComments({productId,shareId,viewerSubjectId:owner})).map(row=>row.subjectId),[human]);
+    assert.deepEqual((await moments.listMomentComments({productId,shareId,momentId,viewerSubjectId:owner})).map(row=>row.subjectId),[human]);
+    const unblocked=await news.listMyNewsLines({productId,subjectId:owner,targets});
+    assert.equal(unblocked.length,5);
+    for(const line of unblocked)assert.deepEqual(line.actorSubjectIds,[human]);
   } finally { await pool.end(); }
 });

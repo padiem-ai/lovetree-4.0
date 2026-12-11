@@ -320,6 +320,62 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
 // ── #1098 2단계 — 쇼츠(순간 보기)의 그 순간 ♡·댓글: 레일에 ♡ 수·댓글 수(3 미만은 숫자 없음),
 // ♡ 누르기는 순간 반응 API(PUT/DELETE), 댓글 읽기·쓰기는 순간 댓글 API, 막히면 서버 응답 안내를 그대로 보여 준다.
 // 로그인 없이 모의 응답만 쓴다(실제 계정·비밀값 미사용).
+test('#2547 순간 댓글의 삭제와 답글은 390·1440 밤·정원에서 같은 둥근 44px 단추 줄을 쓴다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night','garden']) {
+      const moment = { hearts: 0, comments: 1, commentList: [
+        { id: 'fixture', authorLabel: '나', body: '댓글 단추를 확인해요.', createdAt: '2026-11-20T09:00:00.000Z', canDelete: true }
+      ] };
+      const h = await boot(browser, { width, height: 900, theme, moment });
+      try {
+        await h.page.locator('#community-moments-panel .moments-rail-button[aria-label="댓글"]').click();
+        const dialog = h.page.locator('.moments-comments-dialog:not([hidden])');
+        h.page.setDefaultTimeout(8000);
+        const remove = dialog.getByRole('button', {name:'삭제',exact:true});
+        const reply = dialog.getByRole('button', {name:'답글',exact:true});
+        const style = button => button.evaluate(el => {
+          const css = getComputedStyle(el);
+          const pill = getComputedStyle(el,'::before');
+          const background = getComputedStyle(el.closest('.moments-comments-dialog')).backgroundColor;
+          const luminance = color => color.match(/[\d.]+/g).slice(0,3).map(Number).map(v => {
+            const s=v/255;
+            return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4;
+          }).reduce((sum,value,i)=>sum+value*[0.2126,0.7152,0.0722][i],0);
+          const contrast = color => {
+            const values=[luminance(color),luminance(background)].sort((a,b)=>b-a);
+            return (values[0]+0.05)/(values[1]+0.05);
+          };
+          const box=el.getBoundingClientRect();
+          const tools=el.parentElement.getBoundingClientRect();
+          const text = document.createRange();text.selectNodeContents(el);
+          return {width:box.width,height:box.height,y:box.top,rightGap:tools.right-box.right,
+            textWidth:text.getBoundingClientRect().width,radius:parseFloat(pill.borderTopLeftRadius),
+            inset:parseFloat(pill.top),border:pill.borderTopWidth,color:css.color,background:css.backgroundColor,
+            pillBackground:pill.backgroundColor,font:css.fontSize,textContrast:contrast(css.color),borderContrast:contrast(pill.borderTopColor),
+            edgeHit:el.contains(document.elementFromPoint(box.left+box.width/2,box.top+2))};
+        });
+        const [a,b]=await Promise.all([style(remove),style(reply)]);
+        const details=JSON.stringify({width,theme,a,b});
+        for(const button of [a,b]) {
+          assert.ok(button.width>=44&&button.height>=44&&button.edgeHit,details);
+          assert.ok(button.width<=Math.max(44,button.textWidth+24)&&button.radius>=22&&button.inset>=6,details);
+          assert.equal(button.border,'1px',details);
+          assert.equal(button.background,'rgba(0, 0, 0, 0)',details);
+          assert.equal(button.pillBackground,'rgba(0, 0, 0, 0)',details);
+          assert.ok(button.textContrast>=4.5&&button.borderContrast>=4.5,details);
+        }
+        assert.equal(a.y,b.y,details);
+        assert.ok(b.rightGap<1,details);
+        assert.equal(a.font,b.font,details);
+        await reply.click();
+        assert.equal(await reply.getAttribute('aria-expanded'),'true');
+      } finally { await h.ctx.close(); await new Promise(resolve=>{h.server.close(resolve);h.server.closeAllConnections();}); }
+    }
+  } finally { await browser.close(); }
+});
+
 test('#1098 2단계 — 쇼츠의 그 순간 ♡·댓글 수와 순간 단위 ♡ 누르기·댓글 쓰기', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });

@@ -1,4 +1,4 @@
-import {suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
+import {blockedPairSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
@@ -46,6 +46,7 @@ const NEWS_SOURCES = `
 const NEWS_FILTER_BASE = `
   JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
  WHERE n.actor <> $2 AND ${visibleSocialShareSql('n.actor')}
+   AND NOT ${blockedPairSql('$1','$2','n.actor')}
    -- #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 ♡·댓글·담기는 소식에도 세지 않는다(풀리면 다시 보인다).
    AND NOT ${suspendedOwnerSql('$1', 'n.actor')}
    AND (
@@ -74,7 +75,8 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        count(*)::int AS event_count,
        count(*) FILTER (WHERE n.is_ai)::int AS ai_count,
        max(n.created_at) AS last_at,
-       (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body
+       (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body,
+       array_agg(n.actor ORDER BY n.created_at DESC, n.actor COLLATE "C") AS actors
   FROM news n
   ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
  GROUP BY 1, 2, 3, 4, 5, 6
@@ -110,6 +112,7 @@ export function createMyNewsRepo(base, pool) {
         count: Number(row.event_count || 0),
         aiCount: Number(row.ai_count || 0),
         lastAt: iso(row.last_at),
+        actorSubjectIds: [...new Set(row.actors || [])],
         lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null
       }));
     },
