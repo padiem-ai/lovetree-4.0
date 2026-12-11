@@ -1,0 +1,251 @@
+// #2501 AI 도우미 핵심(브라우저 없이): A2UI 데이터 계산·표면 저장소, 도우미 기록, 기능 카드, 엔진 흐름.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pointerTokens, tokensToPointer, readTokens, writeTokens, evaluate, formatString, failedChecks, childEntries, resolveAction, createSurfaceStore, isComponentId, BASIC_CATALOG_ID } from '../public/v41/assist/a2ui-model.mjs';
+import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assist-store.mjs';
+import { createFeatureRegistry, createTidyFeature, createIntroFeature, postLane, screenOf } from '../public/v41/assist/assist-features.mjs';
+import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
+
+const t = (key, vars = {}) => String(ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+const memoryStorage = () => { const map = new Map(); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k), map }; };
+
+test('#2501 A2UI 데이터: JSON Pointer·상대 경로·두 방향 쓰기·글자 연결·함수', () => {
+  assert.deepEqual(pointerTokens('/a~1b/0'), ['a/b', '0']);
+  assert.deepEqual(pointerTokens('name', ['users', '1']), ['users', '1', 'name'], '상대 경로는 템플릿 범위 뒤에 붙는다');
+  assert.deepEqual(pointerTokens('/'), []);
+  assert.equal(tokensToPointer(['a/b', '0']), '/a~1b/0');
+  const model = { user: { name: '가나' }, list: [{ n: 'x' }, { n: 'y' }], flags: [true, false] };
+  assert.equal(readTokens(model, ['list', '1', 'n']), 'y');
+  const next = writeTokens(model, ['picked', '1'], ['a']);
+  assert.ok(Array.isArray(next.picked) && next.picked.length === 2 && JSON.stringify(next.picked[1]) === '["a"]', '없는 길도 만든다(숫자 토큰은 배열)');
+  assert.deepEqual(model.picked, undefined, '원본 모델은 바꾸지 않는다');
+  const ctx = { model, scope: [] };
+  assert.equal(evaluate({ '@path': '/user/name' }, ctx), '가나');
+  assert.equal(evaluate('그대로', ctx), '그대로');
+  assert.equal(evaluate({ '@call': 'required', args: { value: { '@path': '/user/name' } } }, ctx), true);
+  assert.equal(evaluate({ '@call': 'required', args: { value: { '@path': '/none' } } }, ctx), false);
+  assert.equal(evaluate({ '@call': 'required', args: { value: [] } }, ctx), false, '빈 배열은 비어 있다');
+  assert.equal(evaluate({ '@call': 'length', args: { value: '가나다', max: 3 } }, ctx), true);
+  assert.equal(evaluate({ '@call': 'length', args: { value: '가나다라', max: 3 } }, ctx), false);
+  assert.equal(evaluate({ '@call': 'length', args: { value: '😀😀😀', max: 3 } }, ctx), true, '글자 수는 코드 포인트로 센다');
+  assert.equal(evaluate({ '@call': 'or', args: { values: [false, { '@path': '/flags/0' }] } }, ctx), true);
+  assert.equal(evaluate({ '@call': 'and', args: { values: [true, { '@path': '/flags/1' }] } }, ctx), false);
+  assert.equal(evaluate({ '@call': 'not', args: { value: { '@path': '/flags/1' } } }, ctx), true);
+  assert.equal(formatString('안녕 ${/user/name} ${n}', { model, scope: ['list', '0'] }), '안녕 가나 x');
+  const problems = [];
+  assert.equal(evaluate({ '@call': 'regex', args: {} }, { model, scope: [], report: (p) => problems.push(p.code) }), undefined);
+  assert.deepEqual(problems, ['FUNCTION_UNSUPPORTED'], '지원하지 않는 함수는 계산하지 않고 알린다');
+  assert.deepEqual(failedChecks({ '@checks': [{ condition: { '@path': '/flags/1' }, message: '꺼짐' }, { condition: true, message: 'ok' }] }, ctx), ['꺼짐']);
+  assert.deepEqual(childEntries({ path: '/list', componentId: 'row' }, ctx).map((e) => e.scope.join('/')), ['list/0', 'list/1']);
+  assert.deepEqual(childEntries(['a', 'b'], { model, scope: ['x'] }), [{ id: 'a', scope: ['x'] }, { id: 'b', scope: ['x'] }]);
+  const action = resolveAction({ event: { name: 'save', context: { picked: { '@path': '/flags' }, fixed: 'v' } } }, ctx, { surfaceId: 's1', sourceComponentId: 'save', now: () => '2026-12-11T00:00:00Z' });
+  assert.deepEqual(action, { name: 'save', surfaceId: 's1', sourceComponentId: 'save', timestamp: '2026-12-11T00:00:00Z', context: { picked: [true, false], fixed: 'v' } });
+});
+
+test('#2501 A2UI 표면 저장소: 봉투 하나·버전 1.0·표면 번호 중복 금지·식별자 규칙·데이터 모델 갱신·삭제', () => {
+  const problems = [];
+  const store = createSurfaceStore({ onProblem: (p) => problems.push(p.code) });
+  const make = (extra = {}) => ({ version: '1.0', createSurface: { surfaceId: 'card_1', catalogId: BASIC_CATALOG_ID, components: [{ id: 'root', component: 'Text', text: { '@path': '/x' } }], dataModel: { x: 1 }, ...extra } });
+  assert.ok(store.apply(make()));
+  assert.equal(store.apply(make()), null);
+  assert.equal(store.apply({ version: '0.9', createSurface: { surfaceId: 'b' } }), null);
+  assert.equal(store.apply({ version: '1.0' }), null);
+  assert.equal(store.apply({ version: '1.0', createSurface: { surfaceId: 'c1' }, deleteSurface: { surfaceId: 'c1' } }), null, '봉투는 하나만');
+  assert.equal(store.apply({ version: '1.0', updateComponents: { surfaceId: 'nope', components: [] } }), null);
+  assert.equal(store.apply({ version: '1.0', createSurface: { surfaceId: 'bad-id' } }), null, 'user-card 같은 이름은 식별자가 아니다');
+  assert.deepEqual(problems, ['INTEGRITY_ERROR', 'UNSUPPORTED_VERSION', 'INVALID_MESSAGE', 'INVALID_MESSAGE', 'UNKNOWN_SURFACE', 'INVALID_MESSAGE']);
+  assert.equal(isComponentId('user_card') && !isComponentId('user-card') && !isComponentId('1st_item'), true);
+  store.apply({ version: '1.0', updateComponents: { surfaceId: 'card_1', components: [{ id: 'bad-one', component: 'Text', text: 'x' }, { id: 'ok', component: 'Text', text: 'y' }] } });
+  assert.deepEqual([...store.get('card_1').components.keys()], ['root', 'ok'], '잘못된 id의 컴포넌트는 받지 않는다');
+  store.apply({ version: '1.0', updateDataModel: { surfaceId: 'card_1', path: '/y/z', value: 5 } });
+  assert.deepEqual(store.model('card_1'), { x: 1, y: { z: 5 } });
+  store.apply({ version: '1.0', updateDataModel: { surfaceId: 'card_1', path: '/x', value: null } });
+  assert.deepEqual(store.model('card_1'), { y: { z: 5 } }, 'null은 그 칸을 지운다');
+  store.apply({ version: '1.0', deleteSurface: { surfaceId: 'card_1' } });
+  assert.equal(store.has('card_1'), false);
+});
+
+test('#2501 도우미 기록: 이번 방문 동안만·회원마다 따로·요청 중 말풍선은 남기지 않는다·칸 상태는 조용히 저장', () => {
+  const storage = memoryStorage();
+  const a = createAssistStore({ storage, subject: 'sub-a' });
+  const u = a.add({ role: 'user', kind: 'text', text: '질문' });
+  const p = a.add({ role: 'assistant', kind: 'pending' });
+  a.update(p.id, { kind: 'card', surface: { id: 's', messages: [], model: { picked: [['x']] } } });
+  let notified = 0;
+  a.subscribe(() => { notified += 1; });
+  a.update(p.id, { surface: { id: 's', messages: [], model: { picked: [[]] } } }, { silent: true });
+  assert.equal(notified, 0, 'silent는 알리지 않는다');
+  a.add({ role: 'assistant', kind: 'pending' });
+  const saved = JSON.parse(storage.map.get(ASSIST_STORAGE_KEY));
+  assert.equal(saved.subject, 'sub-a');
+  assert.deepEqual(saved.messages.map((m) => m.kind), ['text', 'card'], '요청 중인 것은 저장하지 않는다');
+  const again = createAssistStore({ storage, subject: 'sub-a' });
+  assert.deepEqual(again.list().map((m) => m.id), [u.id, p.id]);
+  assert.deepEqual(again.get(p.id).surface.model, { picked: [[]] }, '칸 상태가 남는다');
+  assert.equal(again.add({ role: 'user', kind: 'text', text: 'x' }).id > '', true);
+  assert.deepEqual(createAssistStore({ storage, subject: 'sub-b' }).list(), [], '다른 회원의 기록은 읽지 않는다');
+  again.bindSubject('sub-b');
+  assert.deepEqual(again.list(), [], '회원이 바뀌면 비운다');
+  assert.equal(createAssistStore({ storage: null, subject: 'sub-a' }).add({ role: 'user', kind: 'text', text: 'k' }).text, 'k', '저장소 없이도 메모리에는 남는다');
+});
+
+const trees = [{ id: 't1', title: '내 트리', moments: [
+  { id: 'm1', title: '첫 무대', keywords: ['가수:에이'] }, { id: 'm2', title: '둘째 무대', keywords: [] }, { id: 'm3', title: '셋째 무대', keywords: ['노래:비'] }
+], intro: '', shareLine: '이미 있는 한 줄' }];
+function fakeContext(over = {}) {
+  const saved = { tags: [], blurbs: [] };
+  const ctx = {
+    current: 'track61-tree.html', owned: true, writable: true, treeId: 't1', treeTitle: '내 트리',
+    treeOf: (id) => trees.find((tree) => tree.id === id) || null,
+    momentOf: (treeId, id) => trees.find((tree) => tree.id === treeId)?.moments.find((m) => m.id === id) || null,
+    saveTags: (payload) => { saved.tags.push(payload); return { ok: true }; },
+    saveBlurbs: (payload) => { saved.blurbs.push(payload); return { ok: true }; },
+    ...over
+  };
+  return { ctx, saved };
+}
+const checksOf = (surface, id, model) => failedChecks(surface.components.get(id), { model, scope: [] });
+function surfaceFor(card) {
+  const store = createSurfaceStore({ onProblem: (p) => assert.fail('A2UI 메시지 문제: ' + JSON.stringify(p)) });
+  for (const message of card.messages) store.apply(message);
+  return store;
+}
+
+test('#2501 트리 정리 카드: 제안 → A2UI(체크 칩·취소·한 번에 저장), 이미 있는 태그는 빼고, 체크한 것만 더해 저장', async () => {
+  const feature = createTidyFeature({ t });
+  const { ctx, saved } = fakeContext();
+  const card = feature.card({ status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['노래:에이', '무대:가요제'] }, { moment_id: 'm1', tags: ['가수:에이', '새 태그'] }, { moment_id: 'gone', tags: ['x'] }], remaining: 7 } }, ctx, 1);
+  assert.equal(card.surfaceId, 'tidy_1');
+  assert.deepEqual(card.payload.proposals.map((p) => [p.momentId, p.tags]), [['m2', ['노래:에이', '무대:가요제']], ['m1', ['새 태그']]], '없는 순간과 이미 있는 태그는 뺀다');
+  const store = surfaceFor(card);
+  const surface = store.get('tidy_1');
+  assert.deepEqual(store.model('tidy_1'), { picked: [['노래:에이', '무대:가요제'], ['새 태그']] }, '처음에는 모두 체크');
+  assert.equal(surface.components.get('root').component, 'Card');
+  assert.equal(surface.components.get('pick_0').displayStyle, 'chips');
+  assert.match(surface.components.get('rest').text, /7개 더/, '남은 순간 수를 알린다');
+  assert.deepEqual(checksOf(surface, 'save', store.model('tidy_1')), [], '체크가 있으면 저장 단추가 켜진다');
+  assert.equal(checksOf(surface, 'save', { picked: [[], []] }).length, 1, '모두 해제하면 저장 단추가 꺼진다');
+  const action = resolveAction(surface.components.get('save').action, { model: store.model('tidy_1'), scope: [] }, { surfaceId: 'tidy_1', sourceComponentId: 'save' });
+  assert.deepEqual(action.context, { picked: [['노래:에이', '무대:가요제'], ['새 태그']] });
+  assert.equal(saved.tags.length, 0, '카드를 만드는 것만으로는 저장하지 않는다');
+  const result = await feature.apply({ picked: [['무대:가요제'], []] }, { payload: card.payload, ctx });
+  assert.deepEqual([result.ok, result.count], [true, 1]);
+  assert.deepEqual(saved.tags, [{ treeId: 't1', moments: [{ id: 'm2', keywords: ['무대:가요제'] }] }], '체크한 태그만, 이미 있던 태그 뒤에 더한다');
+  assert.equal((await feature.apply({ picked: [[], []] }, { payload: card.payload, ctx })).ok, false, '체크가 없으면 저장하지 않는다');
+  assert.equal(feature.card({ status: 'ok', data: { proposals: [{ moment_id: 'm1', tags: ['가수:에이'] }] } }, ctx, 2), null, '쓸 제안이 없으면 카드가 없다');
+});
+
+test('#2501 소개글 카드: 세 종류·이미 있는 글은 기본 체크 해제·길이 상한 검사·체크한 글만 저장', async () => {
+  const feature = createIntroFeature({ t });
+  const { ctx, saved } = fakeContext();
+  const card = feature.card({ status: 'ok', data: { proposals: [{ kind: 'share_line', text: '한 줄' }, { kind: 'tree_intro', text: '소개' }, { kind: 'book_opening', text: '첫 장' }, { kind: 'cover_line', text: '모르는 종류' }] } }, ctx, 3);
+  assert.deepEqual(card.payload.proposals, [{ kind: 'tree_intro' }, { kind: 'book_opening' }, { kind: 'share_line' }], '정해진 순서, 모르는 종류는 버린다');
+  const store = surfaceFor(card);
+  const surface = store.get('intro_3');
+  assert.deepEqual(store.model('intro_3'), { use: [true, true, false], text: ['소개', '첫 장', '한 줄'] }, '이미 저장된 공유 한 줄은 기본으로 체크하지 않는다');
+  assert.match(surface.components.get('use_2').label, /저장된 글을 바꿔요/);
+  assert.deepEqual(checksOf(surface, 'save', store.model('intro_3')), []);
+  assert.equal(checksOf(surface, 'save', { use: [false, false, false], text: ['a', 'b', 'c'] }).length, 1, '아무것도 체크하지 않으면 꺼진다');
+  assert.equal(checksOf(surface, 'save', { use: [false, false, true], text: ['a', 'b', 'x'.repeat(81)] }).length, 1, '체크한 글이 80자를 넘으면 꺼진다');
+  assert.equal(checksOf(surface, 'save', { use: [true, false, false], text: ['a', 'b'.repeat(900), 'c'] }).length, 0, '체크하지 않은 글의 길이는 상관없다');
+  assert.equal(checksOf(surface, 'text_0', { use: [], text: ['가'.repeat(301)] }).length, 1, '입력 칸도 상한 메시지를 보인다');
+  const result = await feature.apply({ use: [true, false, true], text: ['고친 소개', '첫 장', '  고친 한 줄  '] }, { payload: card.payload, ctx });
+  assert.deepEqual([result.ok, result.count], [true, 2]);
+  assert.deepEqual(saved.blurbs, [{ treeId: 't1', input: { intro: '고친 소개', shareLine: '  고친 한 줄  ' } }], '체크한 글만, 사용자가 고친 글로');
+});
+
+test('#2501 엔진: 요청은 한 번에 하나·카드나 한 줄 안내로 끝남·저장은 save 동작에서만·취소는 아무것도 바꾸지 않음', async () => {
+  const { ctx, saved } = fakeContext();
+  const store = createAssistStore({});
+  const a2ui = (() => { const surfaces = createSurfaceStore(); return { process: (m) => (Array.isArray(m) ? m : [m]).forEach((x) => surfaces.apply(x)), has: (id) => surfaces.has(id), model: (id) => surfaces.model(id), remove: (id) => surfaces.delete(id) }; })();
+  const outcomes = [];
+  const registry = createFeatureRegistry([{
+    ...createTidyFeature({ t }), request: async () => outcomes.shift()
+  }, createIntroFeature({ t })]);
+  const engine = createAssistEngine({ store, registry, a2ui, getContext: () => ctx, t });
+  assert.deepEqual(engine.suggestions().map((s) => s.feature.id), ['tree_tidy', 'intro'], '트리 화면은 트리 정리가 먼저');
+  assert.deepEqual(createAssistEngine({ store, registry, a2ui, getContext: () => ({ ...ctx, current: 'track59-sketchbook.html' }), t }).suggestions().map((s) => s.feature.id), ['intro', 'tree_tidy'], '책 화면은 소개글이 먼저');
+  assert.equal(createAssistEngine({ store, registry, a2ui, getContext: () => ({ ...ctx, writable: false }), t }).suggestions()[0].availability.ok, false);
+  let release;
+  outcomes.push(new Promise((resolve) => { release = () => resolve({ status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['무대:가요제'] }], remaining: 0 } }); }));
+  const first = engine.run('tree_tidy');
+  assert.equal(engine.isRunning(), true);
+  assert.equal(await engine.run('tree_tidy'), false, '요청 중에는 또 시작하지 않는다');
+  assert.deepEqual(store.list().map((m) => m.kind), ['text', 'pending']);
+  release();
+  await first;
+  const card = store.list().find((m) => m.kind === 'card');
+  assert.equal(card.state, 'open');
+  assert.equal(saved.tags.length, 0, '요청이 끝나도 저장하지 않는다');
+  assert.equal(a2ui.has(card.surface.id), true);
+  // 취소: 아무것도 바꾸지 않고 카드가 한 줄로 바뀐다.
+  const cancelled = await engine.act(card.id, { name: 'cancel' });
+  assert.equal(cancelled.cancelled, true);
+  assert.deepEqual([store.get(card.id).kind, store.get(card.id).state, saved.tags.length, a2ui.has(card.surface.id)], ['text', 'cancelled', 0, false]);
+  // 한 번에 저장
+  outcomes.push({ status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['무대:가요제'] }] } });
+  await engine.run('tree_tidy');
+  const second = store.list().filter((m) => m.kind === 'card').at(-1);
+  const done = await engine.act(second.id, { name: 'save', context: { picked: [['무대:가요제']] } });
+  assert.deepEqual([done.ok, saved.tags.length, store.get(second.id).state], [true, 1, 'saved']);
+  assert.match(store.get(second.id).text, /1개 순간에 태그를 저장/);
+  assert.deepEqual(await engine.act(second.id, { name: 'save', context: { picked: [['x']] } }), { ok: false }, '끝난 카드는 다시 저장하지 않는다');
+  // 저장 실패: 카드는 그대로 두고 이유 한 줄.
+  outcomes.push({ status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['무대:가요제'] }] } });
+  const failing = createAssistEngine({ store, registry, a2ui, getContext: () => ({ ...ctx, saveTags: () => ({ ok: false, error: 'readonly' }) }), t });
+  await failing.run('tree_tidy');
+  const third = store.list().filter((m) => m.kind === 'card').at(-1);
+  assert.equal((await failing.act(third.id, { name: 'save', context: { picked: [['무대:가요제']] } })).ok, false);
+  assert.equal(store.get(third.id).state, 'open', '저장하지 못하면 카드가 열려 있다(체크 상태 유지)');
+  assert.match(store.list().at(-1).text, /내 트리에서만/);
+});
+
+test('#2501 엔진: limited·unavailable·off·invalid·timeout·failed·nothing은 안내 한 줄이고 화면을 막지 않는다(다음 요청이 바로 된다)', async () => {
+  const { ctx } = fakeContext();
+  for (const [status, pattern] of [['limited', /오늘은 여기까지/], ['unavailable', /지금은 제안을 만들 수 없어요/], ['off', /쉬고 있어요/], ['invalid', /이 트리로는/], ['timeout', /오래 걸려요/], ['failed', /가져오지 못했어요/], ['nothing', /태그 없는 순간이 없어요/], ['login', /로그인/]]) {
+    const store = createAssistStore({});
+    const registry = createFeatureRegistry([{ ...createTidyFeature({ t }), request: async () => ({ status }) }]);
+    const engine = createAssistEngine({ store, registry, a2ui: { process() {}, has: () => false }, getContext: () => ctx, t });
+    await engine.run('tree_tidy');
+    const last = store.list().at(-1);
+    assert.deepEqual([last.kind, last.state], ['text', 'notice'], status);
+    assert.match(last.text, pattern, status);
+    assert.equal(engine.isRunning(), false, status + ' 뒤에 바로 다시 할 수 있다');
+  }
+  // 요청이 던져도 한 줄 안내. partial은 카드(정상 제안).
+  const store = createAssistStore({});
+  const registry = createFeatureRegistry([{ ...createTidyFeature({ t }), request: async () => { throw new Error('boom'); } }]);
+  const engine = createAssistEngine({ store, registry, a2ui: { process() {}, has: () => false }, getContext: () => ctx, t });
+  await engine.run('tree_tidy');
+  assert.match(store.list().at(-1).text, /가져오지 못했어요/);
+  // 기다리는 시간: 가짜 타이머로 70초가 지나면 중단 신호가 간다.
+  let fire; let aborted = false;
+  const slow = createFeatureRegistry([{ ...createTidyFeature({ t }), request: (_ctx, { signal }) => new Promise((resolve) => signal.addEventListener('abort', () => { aborted = signal.reason; resolve({ status: 'timeout' }); })) }]);
+  const waiting = createAssistEngine({ store: createAssistStore({}), registry: slow, a2ui: { process() {}, has: () => false }, getContext: () => ctx, t, setTimer: (fn, ms) => { fire = { fn, ms }; return 1; }, clearTimer() {} });
+  const run = waiting.run('tree_tidy');
+  assert.equal(fire.ms, 70_000, '창구 예산 60초 + 여유 70초까지 기다린다');
+  fire.fn();
+  await run;
+  assert.equal(aborted, 'timeout');
+  // postLane: 서버 답을 status 한 낱말로 줄인다.
+  const reply = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  assert.deepEqual(await postLane('/api/ai-assist/tree-tidy', 't1', { fetchImpl: reply(200, { status: 'partial', proposals: [] }) }), { status: 'partial', data: { status: 'partial', proposals: [] } });
+  assert.equal((await postLane('/x', 't1', { fetchImpl: reply(503, { error: { code: 'assist_off' } }) })).status, 'off');
+  assert.equal((await postLane('/x', 't1', { fetchImpl: reply(502, { error: { code: 'assist_request_invalid' } }) })).status, 'failed');
+  assert.equal((await postLane('/x', 't1', { fetchImpl: reply(400, {}) })).status, 'invalid');
+  assert.equal((await postLane('/x', 't1', { fetchImpl: reply(504, {}) })).status, 'timeout');
+  assert.equal((await postLane('/x', 't1', { fetchImpl: async () => { throw new TypeError('network'); } })).status, 'failed');
+  let body; await postLane('/x', 'tree-9', { fetchImpl: async (_u, init) => { body = init.body; return new Response('{}', { status: 500 }); } });
+  assert.deepEqual(JSON.parse(body), { tree_id: 'tree-9' }, '브라우저는 tree_id만 보낸다');
+  assert.equal(screenOf('track56-network.html'), 'map');
+});
+
+test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 줄이 들어 있다', async () => {
+  const en = (await import('../public/v41/i18n/en.mjs')).default;
+  const a = Object.keys(ko).filter((key) => key.startsWith('assist.')).sort();
+  assert.deepEqual(Object.keys(en).filter((key) => key.startsWith('assist.')).sort(), a);
+  assert.match(ko['assist.privacy'], /질문과 .*외부 AI 모델 공급처로 보내져요/);
+  assert.match(en['assist.privacy'], /question.*outside AI model provider/);
+  assert.ok(a.length >= 50);
+});

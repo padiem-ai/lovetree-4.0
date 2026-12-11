@@ -131,7 +131,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
               policy:!!item.closest('.account-menu-policy')
             }));
             const overlap=items.flatMap((a,i)=>items.slice(i+1).filter(b=>Math.min(a.r,b.r)>Math.max(a.x,b.x)&&Math.min(a.b,b.b)>Math.max(a.y,b.y)));
-            const header=[...document.querySelectorAll('.header-actions>button,.account-slot>button,.account-slot>a')]
+            const header=[...document.querySelectorAll('#mobile-more,.header-actions>button,.account-slot>button,.account-slot>a')]
               .filter(el=>el.checkVisibility({checkVisibilityCSS:true})&&getComputedStyle(el).position!=='fixed')
               .map(el=>({id:el.id,...rect(el)}));
             return {items,overlap:overlap.length,header,box:e?rect(e):null,overflow:document.documentElement.scrollWidth-innerWidth};
@@ -158,7 +158,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const trialLabels=member&&theme==='garden'?['운영센터']:[];
           if(phone){
             // #1581 후속: 가로 짧은 화면(844)에서도 계정 단추가 보인다 — 옛 기준은 844에서 계정 단추 없음.
-            assert.deepEqual(geometry.header.map(({id})=>id),member?['theme-toggle','account-avatar','mobile-more']:['theme-toggle','account-entry','mobile-more'],key);
+            assert.deepEqual(geometry.header.map(({id})=>id),['mobile-more','assist-toggle','theme-toggle',member?'account-avatar':'account-entry'],key);
             assert.deepEqual(labels,['첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
               '러브트리 새 소식','공지','도움말','의견 보내기',...trialLabels,'개인정보 처리방침','이용약관'],key);
           } else {
@@ -649,7 +649,7 @@ test('상단 메뉴 261119: 트리 단추 폭·⌄ 자리·목록 규칙·메뉴
       // #2234: 아래는 작은 제목 + '이 트리에서' 4칸 + 모두 보기 한 줄. 새 트리는 목록 맨 끝 줄로 옮겼다.
       assert.deepEqual(list.foot.slice(0, 3), ['이름·표지 바꾸기', '공유하기', '태그 정리'], `${width}: 이 트리에서 칸 순서`);
       assert.match(list.foot[3] || '', /^순간 정리( \(\d+\))?$/, `${width}: 순간 정리 숫자 꼴 — ${JSON.stringify(list.foot)}`);
-      assert.deepEqual(list.foot.slice(4), ['서재', '내 모든 순간'], `${width}: 모두 보기 링크 둘`);
+      assert.deepEqual(list.foot.slice(4), ['✦ 트리 정리', '✦ 소개글 쓰기', '서재', '내 모든 순간'], `${width}: #2501 도우미 입구 둘 + 모두 보기 링크 둘`);
       assert.ok(list.checked.every((c) => c.bg !== 'rgba(0, 0, 0, 0)' && c.shadow === 'none'), `${width}: 지금 트리는 옅은 바탕 + ✓ — ${JSON.stringify(list.checked)}`);
       assert.ok(list.plain.every((bg) => bg === 'rgba(0, 0, 0, 0)'), `${width}: 평상시 항목 바탕 투명 — ${JSON.stringify(list.plain)}`);
       assert.equal(list.checkMarks, 1, `${width}: ✓는 지금 트리 하나`);

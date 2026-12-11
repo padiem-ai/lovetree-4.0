@@ -4,7 +4,7 @@ import { MSG } from './frame-messages.mjs';
 // 제안은 흐린 칩, 확정은 진한 칩이다. 누르면 확정·해제된다. 사용자가 확인하기 전에는 저장하지 않는다 —
 // 저장 호출은 onCommit(바뀐 keywords 전체, 지금 보고 있는 순간 id)으로 바깥에 맡기고, 이 파일은 저장 경로를 모른다.
 import { TAG_KINDS, TAG_MAX_LENGTH, parseTag } from './tags.mjs';
-import { cardTags, chipText, tagLineChips, toggledKeywords, inputTag } from './tag-model.mjs';
+import { cardTags, chipText, tagLineChips, toggledKeywords, nextDismissedTagSuggestions, inputTag } from './tag-model.mjs';
 import { escapeHtml as esc } from './html-escape.mjs';
 import { t } from './i18n/index.mjs';
 import { cleanAutoTags, fetchVideoAutoTags, cachedVideoAutoTags } from './video-auto-tags.mjs';
@@ -61,6 +61,8 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
     momentId: moment?.id || '',
     title: moment?.title || '',
     keywords: Array.isArray(moment?.keywords) ? [...moment.keywords] : [],
+    // #2548: 이 순간에서 지운 제안 기억(순간 문서 칸) — 해제하면 여기에 남겨 다시 제안하지 않는다.
+    dismissedTagSuggestions: Array.isArray(moment?.dismissedTagSuggestions) ? [...moment.dismissedTagSuggestions] : [],
     autoTags: cleanAutoTags(autoTags),
     knownTags: Array.isArray(knownTags) ? [...knownTags] : [],
     manualOpen: false, // 직접 붙이기 칸은 접힘이 기본이다(261116 대표 지적 — 다음 영상을 바로 담는 사람을 막지 않게)
@@ -73,7 +75,7 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
   host.classList.add('lt-tagline-host');
 
   function draw() {
-    const { confirmed, proposals } = tagLineChips({ keywords: state.keywords, title: state.title, knownTags: state.knownTags });
+    const { confirmed, proposals } = tagLineChips({ keywords: state.keywords, title: state.title, knownTags: state.knownTags, dismissedTagSuggestions: state.dismissedTagSuggestions });
     // 제안은 쓸 수 있는 자리(소유자)에서만 보인다 — 읽어 보는 화면(공유·예시)에는 확정된 꼬리표만 보인다.
     // #2369: 자동 칩은 확정 뒤, 제안 전에 둔다(읽기 화면에서도 보인다).
     const chips = [...confirmed, ...autoTagChips(state.autoTags, state.keywords), ...(writable ? proposals : [])];
@@ -146,8 +148,11 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
 
   function commit(next) {
     const prev = [...state.keywords];
+    const prevDismissed = [...(state.dismissedTagSuggestions || [])];
     clearUndo();
     state.keywords = Array.isArray(next) ? [...next] : [];
+    // #2548: 해제하면 그 순간에서 다시 제안하지 않게 기억하고, 다시 붙이면 기억에서 빼 함께 저장한다.
+    state.dismissedTagSuggestions = nextDismissedTagSuggestions(prevDismissed, prev, state.keywords);
     draw();
     // #735: onCommit에 '지금 보고 있는 순간 id'를 함께 넘긴다 — 줄을 처음 만든 순간의 id를 클로저로
     // 계속 보내 다른 카드의 꼬리표가 첫 순간에 저장되던 결함을 막는다(update()로 state.momentId가 바뀐다).
@@ -159,11 +164,13 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
       // 하은 2회차 손질 ②(261116): 실패하면 누른 칩만 꺼진 모양으로 끝낸다 — '누르기 전 모양'으로
       // 되돌리면(예전) 끄기 시도가 실패한 뒤에도 칩이 켜져 성공으로 보였다. 다른 확정 칩은 그대로 둔다.
       state.keywords = clicked ? prev.filter((v) => v !== clicked) : [...prev];
+      // #2548: 저장 실패면 지운 제안 기억도 누르기 전으로 되돌린다(저장 안 된 기억이 남지 않게).
+      state.dismissedTagSuggestions = [...prevDismissed];
       draw();
       fail(message);
     };
     try {
-      const saved = onCommit?.([...state.keywords], state.momentId);
+      const saved = onCommit?.([...state.keywords], state.momentId, [...state.dismissedTagSuggestions]);
       // 하은 2회차 ④(261116): 저장이 실패했다고 바깥이 알려주면({ok:false}) 눌렀던 칩을 꺼진 모양으로
       // 되돌리고 실패 문구를 보인다 — 칩만 붙고 저장은 안 된 거짓 성공을 막는다.
       // 성공({ok:true})과 결과를 돌려주지 않는 옛 부름(화면 저장 요청 postMessage)은 그대로다.
@@ -238,6 +245,7 @@ export function renderTagLine({ host, doc = document, moment, knownTags = [], wr
       state.momentId = moment.id || state.momentId;
       state.title = moment.title || '';
       state.keywords = Array.isArray(moment.keywords) ? [...moment.keywords] : [];
+      if (Array.isArray(moment.dismissedTagSuggestions)) state.dismissedTagSuggestions = [...moment.dismissedTagSuggestions];
       if (Array.isArray(moment.autoTags)) state.autoTags = cleanAutoTags(moment.autoTags);
       draw();
     },
@@ -305,9 +313,9 @@ function knownTagsOf(context) {
 }
 
 // 셸에 저장을 부른다(기존 순간 수정 경로). 답이 오면 lt41-tags-saved로 돌아온다.
-function sendTags(context, momentId, keywords) {
+function sendTags(context, momentId, keywords, dismissedTagSuggestions) {
   try {
-    window.parent.postMessage({ type: MSG.tags, treeId: context?.tree?.id || '', momentId, keywords }, location.origin);
+    window.parent.postMessage({ type: MSG.tags, treeId: context?.tree?.id || '', momentId, keywords, dismissedTagSuggestions }, location.origin);
   } catch { /* 부모와 통신할 수 없는 화면(직접 연 뒤)에서는 누름을 저장하지 않는다 */ }
 }
 
@@ -343,16 +351,16 @@ export function mountViewTagLine({ screen }) {
     if (!line) {
       line = renderTagLine({
         host, doc,
-        moment: { id: moment.id, title: moment.title || '', keywords: moment.keywords },
+        moment: { id: moment.id, title: moment.title || '', keywords: moment.keywords, dismissedTagSuggestions: moment.dismissedTagSuggestions },
         knownTags: knownTagsOf(c),
         writable: writable(),
         autoTags,
         // #735: 저장할 순간 id는 줄이 가진 현재 값(renderTagLine이 넘겨 주는 것)으로 정한다 —
         // 처음 만든 순간의 객체를 클로저로 계속 보내지 않는다.
-        onCommit: (keywords, momentId) => { if (momentId) sendTags(c, momentId, keywords); }
+        onCommit: (keywords, momentId, dismissedTagSuggestions) => { if (momentId) sendTags(c, momentId, keywords, dismissedTagSuggestions); }
       });
     } else {
-      line.update({ id: moment.id, title: moment.title || '', keywords: moment.keywords, autoTags });
+      line.update({ id: moment.id, title: moment.title || '', keywords: moment.keywords, dismissedTagSuggestions: moment.dismissedTagSuggestions, autoTags });
       line.setKnownTags(knownTagsOf(c));
     }
     shownId = moment.id;
@@ -387,9 +395,11 @@ export function mountViewTagLine({ screen }) {
     if (moment && tree && Array.isArray(event.data.keywords)) {
       // 부모의 모델이 이미 바꿔 둔 값이 없으면(저장 실패) 답의 값으로 되돌려 놓는다.
       const fresh = (tree.moments || []).find((m) => m.id === event.data.momentId);
-      if (!fresh || !Array.isArray(fresh.keywords) || fresh.keywords.join('\u0000') !== event.data.keywords.join('\u0000')) {
+      if (!fresh || !Array.isArray(fresh.keywords) || fresh.keywords.join('\u0000') !== event.data.keywords.join('\u0000')
+        || (Array.isArray(event.data.dismissedTagSuggestions) && (fresh.dismissedTagSuggestions || []).join('\u0000') !== event.data.dismissedTagSuggestions.join('\u0000'))) {
         // #2385: 순간·트리 객체를 제자리에서 바꾸지 않고 새 객체로 갈아끼운다(셸 상태 교체).
         const replaced = { ...fresh, keywords: [...(event.data.keywords || [])] };
+        if (Array.isArray(event.data.dismissedTagSuggestions)) replaced.dismissedTagSuggestions = [...event.data.dismissedTagSuggestions];
         c.tree = { ...tree, moments: (tree.moments || []).map((m) => (m.id === event.data.momentId ? replaced : m)) };
       }
     }

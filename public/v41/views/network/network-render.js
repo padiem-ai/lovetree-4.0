@@ -583,11 +583,11 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         p,
         labelR(n),
         // #1273 3번: 시작 이름표는 선 위에 얹히지 않도록 위쪽 자리를 먼저 고른다.
-        // #2546(CTO 검토): 휴대폰 뿌리 이름표는 멀리 두지 않고 뿌리 점 위·아래 바로 옆에 붙인다.
+        // #2546(CTO 검토): 뿌리 이름표는 멀리 두지 않고 뿌리 점 위·아래 바로 옆에 붙인다(휴대폰·PC 공통).
         n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n)),
         false,
         false,
-        !!(n.first && state.mobile)
+        !!n.first
       );
     }
     if (state.view === 'network')

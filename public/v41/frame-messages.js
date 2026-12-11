@@ -96,8 +96,8 @@
     storySave: fromView('lt41-story-save', 'treeId, fromMomentId, momentId, relation'),
     // 성공일 때도 error를 빈 문자열로 함께 보낸다.
     storySaved: fromShell('lt41-story-saved', 'ok, treeId, fromMomentId, momentId, relation, error'),
-    tags: fromView('lt41-tags', 'treeId, momentId, keywords'),
-    tagsSaved: fromShell('lt41-tags-saved', 'ok, momentId, keywords, error?'),
+    tags: fromView('lt41-tags', 'treeId, momentId, keywords, dismissedTagSuggestions?'),
+    tagsSaved: fromShell('lt41-tags-saved', 'ok, momentId, keywords, error?, dismissedTagSuggestions?'),
     // 옛 화면의 테마 변경 알림은 기존 기기 설정을 다시 읽는 계기가 된다.
     theme: fromView('lt41-theme', '없음'),
     titleDisplay: fromShell('lt41-title-display', 'value'),

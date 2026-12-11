@@ -7,12 +7,34 @@ export function mountStageInsets(stage) {
   const root = doc.documentElement;
   const links = doc.querySelector('.home-links');
   const header = doc.querySelector('.app-header');
+  const headerActions = header?.querySelector('.header-actions');
+  const news = doc.getElementById('updates-card');
+  const compactNews = win.matchMedia('(max-width:520px) and (max-height:840px)');
   const banner = doc.getElementById('notice-banner');
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
 
+  function syncCompactNews() {
+    if (!compactNews.matches || !doc.body.classList.contains('home-screen') || !headerActions || !news?.getClientRects().length) return;
+    const theme = doc.getElementById('theme-toggle')?.getBoundingClientRect();
+    if (!theme?.width) return;
+    // 헤더 묶음이 display:contents여도 단추의 실제 자리로 잰다. 떠 있는 ＋ 단추는 이 줄에 없다.
+    let rightGroupLeft = theme.left;
+    for (const el of headerActions.children) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.top < theme.bottom && r.bottom > theme.top) rightGroupLeft = Math.min(rightGroupLeft, r.left);
+    }
+    const end = rightGroupLeft - 8;
+    const brandRight = header.querySelector('.brand')?.getBoundingClientRect().right || 0;
+    const inset = (win.innerWidth - end) + 'px';
+    const below = end - news.offsetWidth < brandRight + 4;
+    if (news.style.getPropertyValue('--lt-news-compact-right') !== inset) news.style.setProperty('--lt-news-compact-right', inset);
+    news.toggleAttribute('data-lt-news-below', below);
+  }
+
   function sync() {
+    syncCompactNews();
     const caption = doc.getElementById('lt-visitor-caption');
     if (caption !== observedCaption) {
       if (observedCaption) observer.unobserve(observedCaption);
@@ -208,7 +230,7 @@ export function mountStageInsets(stage) {
   }, true);
 
   const observer = new ResizeObserver(sync);
-  for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
+  for (const el of [stage, header, headerActions, news, links, banner]) if (el) observer.observe(el);
   stage.addEventListener('load', sync, true);
   new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','data-member','hidden'], subtree:true});
   sync();

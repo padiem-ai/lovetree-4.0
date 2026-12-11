@@ -1,0 +1,176 @@
+// #2501: 도우미 기능 한 개 = 제안 단추 + 요청 함수(B14 mode) + 카드 그리기(A2UI) + 저장 동작.
+// 새 기능(#2520 import_sort·#2521 트리 점검·#2530 번역 언어·ask)은 registerFeature 한 번으로 붙인다 — 판·작은 대화창·엔진은 건드리지 않는다.
+import { A2UI_VERSION, BASIC_CATALOG_ID } from './a2ui-model.mjs';
+import { normalizeTags } from '../tags.mjs';
+import { TREE_BLURB_LIMITS } from '../domain.mjs';
+
+export const ASSIST_WAIT_MS = 70_000; // 창구 예산 60초 + 여유. 이 안에 못 받으면 timeout 안내 한 줄.
+export const BLURB_FIELD = Object.freeze({ tree_intro: 'intro', book_opening: 'bookOpening', share_line: 'shareLine' });
+export const BLURB_ORDER = Object.freeze(['tree_intro', 'book_opening', 'share_line']);
+
+const SCREEN_OF = Object.freeze({
+  'track61-tree.html': 'tree', 'track58-pinboard.html': 'board', 'track59-sketchbook.html': 'book',
+  'track56-network.html': 'map', 'track32-bookshelf.html': 'shelf', 'src064-orbit.html': 'home'
+});
+export const screenOf = (file) => SCREEN_OF[file] || 'other';
+
+/** 요청 한 번. 서버 답을 화면이 다루는 status 한 낱말로 줄인다. */
+export async function postLane(path, treeId, { signal, fetchImpl = (...args) => fetch(...args) } = {}) {
+  let response;
+  try {
+    response = await fetchImpl(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ tree_id: treeId }), signal });
+  } catch {
+    // abort(이유)로 끊으면 fetch는 그 이유를 그대로 던진다 — 이름이 아니라 신호를 본다.
+    return { status: signal?.aborted ? (signal.reason === 'timeout' ? 'timeout' : 'cancelled') : 'failed' };
+  }
+  let json = null;
+  try { json = await response.json(); } catch { json = null; }
+  if (response.ok && json && ['ok', 'partial', 'nothing', 'limited', 'unavailable'].includes(json.status)) return { status: json.status, data: json };
+  const code = json?.error?.code || '';
+  if (response.status === 401) return { status: 'login' };
+  if (response.status === 503 && code === 'assist_off') return { status: 'off' };
+  if (response.status === 400 || response.status === 404) return { status: 'invalid' };
+  if (response.status === 504) return { status: 'timeout' };
+  return { status: 'failed' };
+}
+
+const surfaceId = (prefix, serial) => prefix + '_' + serial;
+const comp = (id, component, props = {}) => ({ id, component, ...props });
+const when = (cond, list) => (cond ? list : []);
+const orAll = (items) => (items.length === 1 ? items[0] : { '@call': 'or', args: { values: items } });
+
+/** 카드 공통 아래줄: 취소 · 한 번에 저장(체크한 것이 하나도 없으면 꺼진다). keys: 저장 때 화면으로 돌려받을 모델 칸. */
+function footer(t, enabledRule, keys) {
+  return [
+    comp('cancel_label', 'Text', { text: t('assist.card.cancel') }),
+    comp('cancel', 'Button', { child: 'cancel_label', variant: 'borderless', action: { event: { name: 'cancel' } } }),
+    comp('save_label', 'Text', { text: t('assist.card.saveAll') }),
+    comp('save', 'Button', {
+      child: 'save_label', variant: 'primary', action: { event: { name: 'save', context: Object.fromEntries(keys.map((key) => [key, { '@path': '/' + key }])) } },
+      '@checks': [{ condition: enabledRule, message: t('assist.card.nothingChecked') }]
+    }),
+    comp('actions', 'Row', { children: ['cancel', 'save'], justify: 'end', align: 'center' })
+  ];
+}
+
+const create = (id, components, dataModel) => [{ version: A2UI_VERSION, createSurface: { surfaceId: id, catalogId: BASIC_CATALOG_ID, components, dataModel } }];
+
+export function createTidyFeature({ t }) {
+  return {
+    id: 'tree_tidy',
+    order: 10,
+    label: () => t('assist.suggest.tidy'),
+    userText: () => t('assist.suggest.tidy'),
+    relevance: (screen) => (['tree', 'board', 'shelf', 'map'].includes(screen) ? 2 : screen === 'book' ? 1 : 0),
+    available: (ctx) => (!ctx.treeId ? { ok: false, reason: t('assist.reason.noTree') } : !ctx.owned || !ctx.writable ? { ok: false, reason: t('assist.reason.readonly') } : { ok: true }),
+    request: (ctx, io) => postLane('/api/ai-assist/tree-tidy', ctx.treeId, io),
+    /** 서버 제안 → 카드(A2UI 메시지) + 저장 때 되짚을 payload. 쓸 수 있는 제안이 없으면 null. */
+    card(outcome, ctx, serial) {
+      const proposals = (outcome.data?.proposals || []).filter((p) => ctx.momentOf(ctx.treeId, p.moment_id)).map((p) => {
+        const moment = ctx.momentOf(ctx.treeId, p.moment_id);
+        const existing = Array.isArray(moment.keywords) ? moment.keywords : [];
+        return { momentId: p.moment_id, title: moment.title || t('assist.untitled'), tags: p.tags.filter((tag) => !existing.includes(tag)) };
+      }).filter((p) => p.tags.length);
+      if (!proposals.length) return null;
+      const id = surfaceId('tidy', serial);
+      const components = [
+        comp('head', 'Text', { text: t('assist.tidy.head', { count: proposals.length }) }),
+        ...when(outcome.data?.remaining > 0, [comp('rest', 'Text', { variant: 'caption', text: t('assist.tidy.rest', { count: outcome.data.remaining }) })]),
+        ...proposals.flatMap((p, i) => [
+          comp('pick_' + i, 'ChoicePicker', { label: p.title, variant: 'multipleSelection', displayStyle: 'chips', options: p.tags.map((tag) => ({ label: tag, value: tag })), value: { '@path': '/picked/' + i } }),
+          comp('card_' + i, 'Card', { child: 'pick_' + i })
+        ]),
+        comp('list', 'Column', { children: [...(outcome.data?.remaining > 0 ? ['head', 'rest'] : ['head']), ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
+        ...footer(t, orAll(proposals.map((_, i) => ({ '@call': 'required', args: { value: { '@path': '/picked/' + i } } }))), ['picked']),
+        comp('root', 'Card', { child: 'list' })
+      ];
+      return { surfaceId: id, messages: create(id, components, { picked: proposals.map((p) => [...p.tags]) }), payload: { treeId: ctx.treeId, proposals } };
+    },
+    /** 한 번에 저장: 체크한 태그만, 이미 있던 태그에 더해서 한 번에 저장한다. */
+    async apply(context, { payload, ctx }) {
+      const picked = Array.isArray(context?.picked) ? context.picked : [];
+      const moments = [];
+      payload.proposals.forEach((p, i) => {
+        const chosen = (Array.isArray(picked[i]) ? picked[i] : []).filter((tag) => p.tags.includes(tag));
+        if (!chosen.length) return;
+        const current = ctx.momentOf(payload.treeId, p.momentId);
+        if (!current) return;
+        const merged = normalizeTags([...(Array.isArray(current.keywords) ? current.keywords : []), ...chosen]).tags;
+        moments.push({ id: p.momentId, keywords: merged });
+      });
+      if (!moments.length) return { ok: false, error: 'empty' };
+      const saved = ctx.saveTags({ treeId: payload.treeId, moments });
+      return saved.ok ? { ok: true, count: moments.length } : { ok: false, error: saved.error || 'failed' };
+    },
+    savedText: (result) => t('assist.tidy.saved', { count: result.count })
+  };
+}
+
+export function createIntroFeature({ t }) {
+  return {
+    id: 'intro',
+    order: 20,
+    label: () => t('assist.suggest.intro'),
+    userText: () => t('assist.suggest.intro'),
+    relevance: (screen) => (screen === 'book' ? 3 : screen === 'tree' ? 1 : 0),
+    available: (ctx) => (!ctx.treeId ? { ok: false, reason: t('assist.reason.noTree') } : !ctx.owned || !ctx.writable ? { ok: false, reason: t('assist.reason.readonly') } : { ok: true }),
+    request: (ctx, io) => postLane('/api/ai-assist/intro', ctx.treeId, io),
+    card(outcome, ctx, serial) {
+      const proposals = (outcome.data?.proposals || []).filter((p) => BLURB_FIELD[p.kind]).sort((a, b) => BLURB_ORDER.indexOf(a.kind) - BLURB_ORDER.indexOf(b.kind));
+      if (!proposals.length) return null;
+      const tree = ctx.treeOf(ctx.treeId) || {};
+      const id = surfaceId('intro', serial);
+      const rows = proposals.flatMap((p, i) => {
+        const field = BLURB_FIELD[p.kind];
+        const limit = TREE_BLURB_LIMITS[field];
+        const replaces = !!tree[field];
+        return [
+          comp('use_' + i, 'CheckBox', { label: t('assist.intro.kind.' + p.kind) + (replaces ? ' · ' + t('assist.intro.replace') : ''), value: { '@path': '/use/' + i } }),
+          comp('text_' + i, 'TextField', {
+            label: t('assist.intro.edit'), variant: p.kind === 'share_line' ? 'shortText' : 'longText', value: { '@path': '/text/' + i },
+            '@checks': [{ condition: { '@call': 'length', args: { value: { '@path': '/text/' + i }, max: limit } }, message: t('assist.intro.tooLong', { max: limit }) }]
+          }),
+          comp('col_' + i, 'Column', { children: ['use_' + i, 'text_' + i] }),
+          comp('card_' + i, 'Card', { child: 'col_' + i })
+        ];
+      });
+      const ready = orAll(proposals.map((_, i) => ({ '@path': '/use/' + i })));
+      // 체크한 글이 길이 상한을 넘으면 저장 단추도 꺼진다(체크하지 않은 글은 상관없다).
+      const fits = proposals.map((p, i) => ({ '@call': 'or', args: { values: [{ '@call': 'not', args: { value: { '@path': '/use/' + i } } }, { '@call': 'length', args: { value: { '@path': '/text/' + i }, max: TREE_BLURB_LIMITS[BLURB_FIELD[p.kind]] } }] } }));
+      const components = [
+        comp('head', 'Text', { text: t('assist.intro.head') }),
+        ...rows,
+        comp('list', 'Column', { children: ['head', ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
+        ...footer(t, { '@call': 'and', args: { values: [ready, ...fits] } }, ['use', 'text']),
+        comp('root', 'Card', { child: 'list' })
+      ];
+      return {
+        surfaceId: id,
+        messages: create(id, components, { use: proposals.map((p) => !tree[BLURB_FIELD[p.kind]]), text: proposals.map((p) => p.text) }),
+        payload: { treeId: ctx.treeId, proposals: proposals.map((p) => ({ kind: p.kind })) }
+      };
+    },
+    async apply(context, { payload, ctx }) {
+      const use = Array.isArray(context?.use) ? context.use : [];
+      const text = Array.isArray(context?.text) ? context.text : [];
+      const input = {};
+      payload.proposals.forEach((p, i) => { if (use[i] === true && typeof text[i] === 'string' && text[i].trim()) input[BLURB_FIELD[p.kind]] = text[i]; });
+      if (!Object.keys(input).length) return { ok: false, error: 'empty' };
+      const saved = ctx.saveBlurbs({ treeId: payload.treeId, input });
+      return saved.ok ? { ok: true, count: Object.keys(input).length } : { ok: false, error: saved.error || 'failed' };
+    },
+    savedText: (result) => t('assist.intro.saved', { count: result.count })
+  };
+}
+
+/** 기능 등록부: 지금 등록된 기능을 순서대로 돌려준다. */
+export function createFeatureRegistry(initial = []) {
+  const map = new Map();
+  const registry = {
+    register(feature) { if (feature?.id) map.set(feature.id, feature); return registry; },
+    get: (id) => map.get(id) || null,
+    list: () => [...map.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+  };
+  initial.forEach((feature) => registry.register(feature));
+  return registry;
+}

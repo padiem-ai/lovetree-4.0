@@ -158,7 +158,7 @@ test('952 실행: 세로 영상 틀은 화면에서 9:16, 가로는 16:9다(미�
       await page.waitForSelector('.lt-media[data-lt-moment-id="m2"] .lt-yt-frame', { timeout: 10000 });
       assert.equal(await page.evaluate(RATIO('.lt-media[data-lt-moment-id="m2"] .lt-yt-frame')), '16 / 9', '가로 재생 틀');
       const playSrc = await page.evaluate(() => document.querySelector('.lt-media[data-lt-moment-id="m2"] .lt-yt-frame')?.getAttribute('src'));
-      assert.equal(playSrc, embedUrl('abc123DEF45', 0), '재생 주소는 book-usability 의 embedUrl 한 벌');
+      assert.equal(playSrc, embedUrl('abc123DEF45', 0, 'ko'), '재생 주소는 book-usability 의 embedUrl 한 벌');
       await page.evaluate(() => document.querySelector('.lt-media[data-lt-moment-id="m1"] [data-lt-play]')?.click());
       await page.waitForSelector('.lt-media[data-lt-moment-id="m1"] .lt-yt-frame', { timeout: 10000 });
       assert.equal(await page.evaluate(RATIO('.lt-media[data-lt-moment-id="m1"] .lt-yt-frame')), '9 / 16', '세로 재생 틀');
@@ -185,7 +185,7 @@ test('952 실행: 크게 보기는 눌렀을 때 열고, Esc로 닫으며, 초�
         ratio: getComputedStyle(document.querySelector('.lt-lightbox iframe.lt-lightbox-media')).aspectRatio
       }));
       assert.equal(opened.vertical, true, '세로 영상의 크게 보기 창');
-      assert.equal(opened.src, embedUrl('9NXOCr-T8LU', 0), '크게 보기 재생 주소도 embedUrl 한 벌');
+      assert.equal(opened.src, embedUrl('9NXOCr-T8LU', 0, 'ko'), '크게 보기 재생 주소도 embedUrl 한 벌');
       assert.equal(opened.ratio, '9 / 16', '크게 보기 세로 틀');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.lt-lightbox'), null, { timeout: 5000 });

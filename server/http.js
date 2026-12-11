@@ -5,7 +5,7 @@ import { WORKSPACE_RESPONSE_LIMIT_BYTES } from './response-limits.js';
 import { ROLE_ADMIN } from './admin-roles.js';
 import { parsePrincipal } from './principal.js';
 import { OPS_INGEST_PATH } from './proxy-proof.js';
-import { SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS, SERVER_ASSIST_TIMEOUT_MS } from './request-timeouts.js';
+import { SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS, SERVER_ASSIST_TIMEOUT_MS, SERVER_ASSIST_JSON_TIMEOUT_MS } from './request-timeouts.js';
 import { retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -346,6 +346,7 @@ export function createNodeHandler(requestHandler, {
   requestTimeoutMs = SERVER_REQUEST_TIMEOUT_MS,
   mediaRequestTimeoutMs = SERVER_MEDIA_TIMEOUT_MS,
   assistRequestTimeoutMs = SERVER_ASSIST_TIMEOUT_MS,
+  assistJsonRequestTimeoutMs = SERVER_ASSIST_JSON_TIMEOUT_MS,
   afterResponse = null,
   afterResponseConcurrency = DEFAULT_AFTER_RESPONSE_CONCURRENCY,
   afterResponseQueueLimit = DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT,
@@ -412,7 +413,9 @@ export function createNodeHandler(requestHandler, {
     // 프록시(35/65초)가 먼저 끊지 않게 서버가 JSON 오류를 확정한다.
     // #2441: 번역 요청도 창구 대기(최대 45초)가 있어 상담과 같은 기한을 쓴다.
     const assist = requestPath === '/api/ai-assist' || requestPath === '/api/ai-assist/status' || requestPath === '/api/text-translations' || requestPath === '/api/text-translations/status';
-    const budgetMs = assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
+    // #2501: 판의 질문·트리 정리·소개글은 창구 예산 60초를 기다린다.
+    const assistPanel = requestPath === '/api/ai-assist/ask' || requestPath === '/api/ai-assist/tree-tidy' || requestPath === '/api/ai-assist/intro';
+    const budgetMs = assistPanel ? assistJsonRequestTimeoutMs : assist ? assistRequestTimeoutMs : media ? mediaRequestTimeoutMs : requestTimeoutMs;
     const remainingMs = Math.max(0, budgetMs - (Date.now() - startedAt));
     let deadline;
     const expired = new Promise(resolve => {
@@ -434,7 +437,7 @@ export function createNodeHandler(requestHandler, {
     if (result.stream) {
       const reader = result.stream.getReader();
       const cancelReader = () => { reader.cancel().catch(() => {}); };
-      req.on('close', cancelReader);
+      res.on('close', cancelReader);
       try {
         for (;;) {
           const { done, value } = await reader.read();
@@ -445,7 +448,7 @@ export function createNodeHandler(requestHandler, {
       } catch {
         // 업스트림이 중간에 끊겼다 — 받은 데까지만 내보내고 조용히 닫는다.
       } finally {
-        req.off?.('close', cancelReader);
+        res.off('close', cancelReader);
         if (!res.writableEnded && !res.destroyed) res.end();
       }
       return;

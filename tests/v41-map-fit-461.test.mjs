@@ -59,20 +59,28 @@ function check(points, box, radius, label, extra = [], fill = true) {
 
 // #951 ②: 순간 8개 이하는 상자를 꽉 채우지 않고 화면 가운데 작은 무리로 모인다(선 ≤240px) — 예전 '70% 이상' 기준은
 // 순간이 많은 판(15·40)에만 남긴다. 작은 판은 아래 '작은 무리' 시험이 가운데·상한으로 잰다.
+// #2546 PC 개정: 넓은 상자(폭 >640px)에서는 작은 무리도 덩어리 상자 폭·높이가 상자의 70~85%가 되게 키운다 —
+// 넓은 화면의 '선 ≤240px·무게중심 가운데' 기준은 걷고 '덩어리 상자 70~85%·덩어리 상자 가운데 ±10%'로 바꾼다(좁은 상자는 종전 기준 그대로).
 for (const [screen, box] of Object.entries(SCREENS)) {
   for (const n of [5, 15, 40]) {
     if (n <= 8) {
-      test(`#951 ② 그물형 ${screen}·순간 ${n}: 가운데 작은 무리(선 ≤240px·겹침 없음·상자 안)`, () => {
+      test(`#951 ② 그물형 ${screen}·순간 ${n}: 가운데 작은 무리(겹침 없음·상자 안)`, () => {
         const { moments } = exampleTree(n);
         const L = M.networkLayout(moments, { box, dotR: 5, firstR: 20, gap: 8, hubR: 9 });
         const firstId = moments.find(m => m.first).id;
-        // #951 ②: 작은 판은 상자를 채우지 않는다 — 채움 기준(70%)은 빼고 가운데·상한만 잰다.
         check(L.points, box, id => (id === firstId ? 20 : L.dotR), `작은 무리 ${screen}·${n}`, L.hubs.map(h => ({ x: h.x, y: h.y, r: L.hubR })), false);
         assert.ok(L.compact, '순간 8개 이하는 작은 무리 배치');
         const xs = Object.keys(L.points).map(id => L.points[id].x), ys = Object.keys(L.points).map(id => L.points[id].y);
-        assert.ok(Math.max(...xs) - Math.min(...xs) <= 240 && Math.max(...ys) - Math.min(...ys) <= 240, `선 상한 240px (${Math.round(Math.max(...xs) - Math.min(...xs))}×${Math.round(Math.max(...ys) - Math.min(...ys))})`);
-        const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
-        assert.ok(Math.abs(cx - (box.x + box.w / 2)) <= box.w * 0.1 && Math.abs(cy - (box.y + box.h / 2)) <= box.h * 0.1, `무리 중심 가운데 ±10% (${cx.toFixed(0)},${cy.toFixed(0)})`);
+        const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+        if (box.w > 640) {
+          assert.ok(bw / box.w >= 0.7 && bw / box.w <= 0.85 && bh / box.h >= 0.7 && bh / box.h <= 0.85, `덩어리 상자 70~85% (가로 ${(bw / box.w * 100).toFixed(1)}%·세로 ${(bh / box.h * 100).toFixed(1)}%)`);
+          const bcx = (Math.min(...xs) + Math.max(...xs)) / 2, bcy = (Math.min(...ys) + Math.max(...ys)) / 2;
+          assert.ok(Math.abs(bcx - (box.x + box.w / 2)) <= box.w * 0.1 && Math.abs(bcy - (box.y + box.h / 2)) <= box.h * 0.1, `덩어리 상자 중심 가운데 ±10% (${bcx.toFixed(0)},${bcy.toFixed(0)})`);
+        } else {
+          assert.ok(bw <= 240 && bh <= 240, `선 상한 240px (${Math.round(bw)}×${Math.round(bh)})`);
+          const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+          assert.ok(Math.abs(cx - (box.x + box.w / 2)) <= box.w * 0.1 && Math.abs(cy - (box.y + box.h / 2)) <= box.h * 0.1, `무리 중심 가운데 ±10% (${cx.toFixed(0)},${cy.toFixed(0)})`);
+        }
         assert.ok(!L.hubs.length, '작은 무리는 묶음 점을 그리지 않는다');
       });
       continue;
@@ -95,6 +103,23 @@ for (const [screen, box] of Object.entries(SCREENS)) {
       assert.ok(L.maxLevel <= 16, `40개 예시가 수십 겹이 되지 않는다(${L.maxLevel}겹)`);
     });
   }
+}
+
+// #2546 PC: 순간 3·8개에서는 덩어리 상자 폭·높이가 넓은 상자의 70~85%이고, 순간이 많으면(40개) 종전 그물 배치 그대로 둔다.
+for (const n of [3, 8]) {
+  test(`#2546 PC 그물형 1440·순간 ${n}: 덩어리 상자 70~85%·덩어리 상자 중심 가운데·겹침 없음`, () => {
+    const box = SCREENS[1440];
+    const { moments, edges } = exampleTree(n);
+    const L = M.networkLayout(moments, { box, viewportWidth: 1440, dotR: 5, firstR: 20, gap: 8, hubR: 9, edges });
+    const firstId = moments.find(m => m.first).id;
+    check(L.points, box, id => (id === firstId ? 20 : L.dotR), `PC 작은 무리 ${n}`, L.hubs.map(h => ({ x: h.x, y: h.y, r: L.hubR })), false);
+    assert.ok(L.compact && !L.hubs.length, '순간 8개 이하는 작은 무리 배치(묶음 점 없음)');
+    const xs = Object.values(L.points).map(p => p.x), ys = Object.values(L.points).map(p => p.y);
+    const wp = (Math.max(...xs) - Math.min(...xs)) / box.w, hp = (Math.max(...ys) - Math.min(...ys)) / box.h;
+    assert.ok(wp >= 0.7 && wp <= 0.85 && hp >= 0.7 && hp <= 0.85, `덩어리 상자 70~85% (가로 ${(wp * 100).toFixed(1)}%·세로 ${(hp * 100).toFixed(1)}%)`);
+    const bcx = (Math.min(...xs) + Math.max(...xs)) / 2, bcy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    assert.ok(Math.abs(bcx - (box.x + box.w / 2)) <= box.w * 0.1 && Math.abs(bcy - (box.y + box.h / 2)) <= box.h * 0.1, `덩어리 상자 중심 가운데 ±10% (${bcx.toFixed(0)},${bcy.toFixed(0)})`);
+  });
 }
 
 test('#461 이름표 자리: 우선순위대로, 서로·점과 겹치지 않게, 상자 안에만 — 자리가 없으면 뺀다', () => {

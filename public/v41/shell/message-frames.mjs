@@ -81,12 +81,12 @@ export function watchFrameMessages(deps, openSharePanel) {
     // #627 PR B: 화면의 꼬리표 줄이 확인한 것 — keywords만 기존 저장 경로(shellTags → boardSync)로 바꾼다.
     // 답(lt41-tags-saved)을 보낸 화면에만 돌려 화면 사본이 칩을 다시 맞추게 한다. iframe을 다시 그리지 않는다.
     if (data?.type === MSG.tags) {
-      const reply = (ok, keywords, error) => { try { event.source?.postMessage({type:MSG.tagsSaved, ok, momentId: data.momentId, keywords, error}, location.origin); } catch {} };
+      const reply = (ok, keywords, error, dismissedTagSuggestions) => { try { event.source?.postMessage({type:MSG.tagsSaved, ok, momentId: data.momentId, keywords, error, dismissedTagSuggestions}, location.origin); } catch {} };
       if (getSource() !== 'server' || !getMember()?.snapshot().writable) { reply(false, null, '읽어 보는 화면에서는 태그를 바꿀 수 없어요.'); return; }
-      const saved = saveTags({ treeId: data.treeId, momentId: data.momentId, keywords: data.keywords, quiet: true });
+      const saved = saveTags({ treeId: data.treeId, momentId: data.momentId, keywords: data.keywords, dismissedTagSuggestions: data.dismissedTagSuggestions, quiet: true });
       // 결함 ③(tags-sync): 저장이 실제로 바뀌었으면 tag-save가 열린 프레임 모두(부낸 화면 포함)에 알렸다 —
       // 같은 답을 두 번 보내지 않게 여기서는 실패·변화 없음일 때만 돌려준다.
-      if (!saved.ok || !saved.changed) reply(saved.ok, saved.ok ? saved.keywords : null, saved.error);
+      if (!saved.ok || !saved.changed) reply(saved.ok, saved.ok ? saved.keywords : null, saved.error, saved.dismissedTagSuggestions);
       return;
     }
     // #2237 단계 3: 길 저장·삭제. 내 트리(쓰기 가능)에서만 받고, 저장은 기존 작업 공간 길(member.apply)로 한다.
