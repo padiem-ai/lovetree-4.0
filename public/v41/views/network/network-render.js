@@ -768,7 +768,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
           obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(10, c.hubR * state.scale) });
         }
       });
-    const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
+    const b = state.mobile ? { x: BOX.x + 8, y: BOX.y, w: BOX.w - 16, h: BOX.h } : { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
     // #2546(개정): 휴대폰에서는 뿌리·고른 점 이름표를 늘 붙이기 위해 가장 덜 겹치는 자리를 점수 제한 없이 받아들인다(데스크톱은 종전 10).
     LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id, farScale: state.scale > 1 ? state.scale : 1, avoidLimit: state.mobile ? 1000 : 10 });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
@@ -787,13 +787,21 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       /* #951 ③: 사진은 점 자리로 옮겼다 — 이름표는 글자만 쓴다. */
       const tx = l.x;
       ctx.fillStyle = n?.kind === 'cluster' ? paint('cluster-text') : paint('text');
-      // #2546(CTO 검토): 휴대폰 이름표 뒤에 판 바탕 알약을 깔아 연결선이 글자 위로 지나도 읽히게 한다(밤·정원 모두 판 색 대비).
-      if (state.mobile && l.rect) {
+      // #2546(CTO 검토): 이름표 뒤에 지도 바탕색 알약을 깔아 연결선이 글자 위로 지나도 읽히게 한다(밤은 짙은 바탕+밝은 글자, 정원은 밝은 바탕+짙은 글자 — 지도 바탕색 토큰이라 두 테마 모두 대비 유지).
+      if (l.rect) {
         const px = l.rect.l - 5, py = l.rect.t - 3, pw = l.rect.r - l.rect.l + 10, ph = l.rect.b - l.rect.t + 6;
-        ctx.fillStyle = paint('panel');
+        const ga = ctx.globalAlpha;
+        ctx.globalAlpha = ga * 0.92;
+        ctx.fillStyle = paint('bg-middle');
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 7); else ctx.rect(px, py, pw, ph);
         ctx.fill();
+        ctx.strokeStyle = paint('ui-border');
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.strokeStyle = paint('label-outline');
+        ctx.lineWidth = 3.2;
+        ctx.globalAlpha = ga;
         ctx.fillStyle = n?.kind === 'cluster' ? paint('cluster-text') : paint('text');
       }
       for (const [i, line] of (l.lines || [l.text]).entries()) {
