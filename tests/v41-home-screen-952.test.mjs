@@ -1280,35 +1280,45 @@ test('#1365 지도→첫 화면 전환에서 뼈대가 고치기 전보다 빨�
     for (const width of [390, 1440]) {
       const h = await boot952(browser, { width, member: true, motion: 'no-preference' });
       try {
-        await h.page.evaluate(() => { location.hash = '#network'; });
-        await h.page.waitForFunction(() => {
-          try { return /track56-network\.html/.test(document.querySelector('#view:not([hidden])')?.contentWindow.location.pathname || ''); }
-          catch { return false; }
-        }, null, { timeout: 20000 });
-        await h.page.waitForTimeout(1200);
-        await h.page.evaluate(() => {
-          const R = { t0: null, marks: {} };
-          window.__LT1365 = R;
-          const mark = k => { if (R.t0 !== null && !(k in R.marks)) R.marks[k] = Math.round(performance.now() - R.t0); };
-          const poll = () => {
-            for (const f of document.querySelectorAll('iframe')) {
-              try {
-                if (f.hidden || f.closest('[hidden]') || !/home\.html$/.test(f.contentWindow.location.pathname)) continue;
-              } catch { continue; }
-              mark('frameRevealed');
-              const sr = f.contentDocument?.getElementById('orbit')?.shadowRoot;
-              const center = sr?.querySelector('.center'), card = sr?.querySelector('.card');
-              if (center && !center.hasAttribute('data-lt-home-wait') && card && !card.classList.contains('lt-first-frame')) mark('skeletonVisible');
-            }
-            if (!('skeletonVisible' in R.marks)) requestAnimationFrame(poll);
-          };
-          document.querySelector('.brand').addEventListener('click', () => { R.t0 = performance.now(); poll(); }, { once: true, capture: true });
-        });
-        await h.page.locator('.brand').first().click();
-        await h.page.waitForFunction(() => 'skeletonVisible' in window.__LT1365.marks, null, { timeout: 15000 });
-        const marks = await h.page.evaluate(() => window.__LT1365.marks);
-        console.log(`#1365 ${width} 지도→첫 화면: ${JSON.stringify(marks)}`);
-        assert.ok(marks.skeletonVisible < 800, `${width} 뼈대가 고치기 전(약 1050ms)보다 빨라야 한다: ${marks.skeletonVisible}ms`);
+        // #2549: 한 번의 재측정은 무거운 실행기의 순간 부하에 흔들린다(12-11 실측 891ms로 실패).
+        // 같은 전환을 세 번 재고 중앙값으로 본다 — 기준 800ms는 그대로, 회차별 값은 출력에 남긴다.
+        const seen = [];
+        for (let cycle = 0; cycle < 3; cycle++) {
+          await h.page.evaluate(() => { location.hash = '#network'; });
+          await h.page.waitForFunction(() => {
+            try { return /track56-network\.html/.test(document.querySelector('#view:not([hidden])')?.contentWindow.location.pathname || ''); }
+            catch { return false; }
+          }, null, { timeout: 20000 });
+          // 고정 1200ms 대기 대신 상태로 기다린다 — 지도 장이 보이고 글꼴·다음 그림이 자리 잡은 뒤에 잰다.
+          await h.page.evaluate(() => Promise.all([document.fonts.ready, new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))]));
+          await h.page.waitForTimeout(300);
+          await h.page.evaluate(() => {
+            const R = { t0: null, marks: {} };
+            window.__LT1365 = R;
+            const mark = k => { if (R.t0 !== null && !(k in R.marks)) R.marks[k] = Math.round(performance.now() - R.t0); };
+            const poll = () => {
+              for (const f of document.querySelectorAll('iframe')) {
+                try {
+                  if (f.hidden || f.closest('[hidden]') || !/home\.html$/.test(f.contentWindow.location.pathname)) continue;
+                } catch { continue; }
+                mark('frameRevealed');
+                const sr = f.contentDocument?.getElementById('orbit')?.shadowRoot;
+                const center = sr?.querySelector('.center'), card = sr?.querySelector('.card');
+                if (center && !center.hasAttribute('data-lt-home-wait') && card && !card.classList.contains('lt-first-frame')) mark('skeletonVisible');
+              }
+              if (!('skeletonVisible' in R.marks)) requestAnimationFrame(poll);
+            };
+            document.querySelector('.brand').addEventListener('click', () => { R.t0 = performance.now(); poll(); }, { once: true, capture: true });
+          });
+          await h.page.locator('.brand').first().click();
+          await h.page.waitForFunction(() => 'skeletonVisible' in window.__LT1365.marks, null, { timeout: 15000 });
+          const marks = await h.page.evaluate(() => window.__LT1365.marks);
+          seen.push(marks.skeletonVisible);
+          console.log(`#1365 ${width} 지도→첫 화면 ${cycle + 1}회차: ${JSON.stringify(marks)}`);
+        }
+        const median = [...seen].sort((a, b) => a - b)[1];
+        console.log(`#1365 ${width} 지도→첫 화면: 회차별 ${seen.join(', ')}ms 중앙값 ${median}ms`);
+        assert.ok(median < 800, `${width} 뼈대 중앙값이 고치기 전(약 1050ms)보다 빨라야 한다: 중앙값 ${median}ms (회차별 ${seen.join(', ')}ms)`);
       } finally { await close952(h); }
     }
   } finally { await browser.close(); }
@@ -3070,7 +3080,14 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         if(member){
           // #2174: 첫 방문 안내는 손님에게만 보인다 — 회원 첫 방문에는 안내 0개, 안내 열쇠도 적지 않는다.
           await page.waitForFunction(()=>document.body.dataset.member==='in',null,{timeout:15000});
-          await page.waitForTimeout(600);
+          // #2549: 고정 600ms 뒤 즉시 단언하면 무거운 실행기에서 새 소식 카드(자료 도착 뒤 큐를 탄다)가
+          // 아직 도착하기 전에 떨어진다. 카드가 실제로 보이는 상태까지 기다린 뒤에 안내 부재를 단언한다.
+          try{
+            await page.waitForFunction(()=>{const c=document.getElementById('updates-card');const t=document.getElementById('updates-card-text');return c&&!c.hidden&&c.getBoundingClientRect().width>0&&t&&t.textContent.trim().length>0;},null,{timeout:30000});
+          }catch{
+            const st=await page.evaluate(()=>{const c=document.getElementById('updates-card');const t=document.getElementById('updates-card-text');return{hidden:c?.hidden??null,width:c?.getBoundingClientRect().width||0,text:t?.textContent||''};}).catch(()=>null);
+            assert.fail(tag+' 회원 새 소식 카드가 보이기를 기다렸지만 상태 '+JSON.stringify(st));
+          }
           assert.equal(await guide.count(),0,tag+' 회원 첫 방문 안내 0개');
           assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),null,tag+' 회원은 안내 열쇠도 적지 않음');
           assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' 회원 새 소식 카드는 그대로');
@@ -3107,6 +3124,9 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
         assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
         // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
+        // #2549: 회원 판정이 끝난 뒤(data-member='out')에 단언한다 — 판정 전에 재면 카드가 아직 안 온 상태라
+        //   잘못된 이유로 통과한다. 숨김 기대는 그대로다.
+        await page.waitForFunction(()=>document.body.dataset.member==='out',null,{timeout:15000});
         assert.equal(await page.locator('#updates-card').isVisible(),member,tag+' first visit news card '+(member?'kept':'hidden'));
         const centerBox=await frame.evaluate(()=>{const c=document.querySelector('#orbit').shadowRoot.querySelector('.center'),r=c.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}});
         const guideBox=await frame.evaluate(()=>{const g=document.querySelector('#orbit').shadowRoot.querySelector('#lt-first-home-guide'),fr=frameElement.getBoundingClientRect(),b=g.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
@@ -3164,7 +3184,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         // 다음 방문부터는 기존 규칙대로 카드가 뜬다 — 처음 온 손님도 안내가 지난 뒤에는 다시 본다.
         // (회원은 첫 화면에서 이미 카드를 띄워 오늘 본 날짜를 적었으므로 같은 날 다시 띄우지 않는 것이 기존 규칙이다.)
         if(!member){
-          await page.locator('#updates-card').waitFor({state:'visible',timeout:12000});
+          await page.locator('#updates-card').waitFor({state:'visible',timeout:30000});
           assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' next visit news card back');
         }
       }finally{await close952(one)}
