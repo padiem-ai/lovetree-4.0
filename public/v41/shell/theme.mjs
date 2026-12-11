@@ -15,7 +15,9 @@ export function renderThemeChoices() {
   if (views && registry && !views.childElementCount) {
     for (const item of registry.cleanupViews) {
       const button = document.createElement('button');
-      button.type = 'button'; button.role = 'radio'; button.textContent = item.label;
+      const labelKey = item.id === 'cards' ? 'theme.cleanupCards' : 'theme.cleanupClassic';
+      const labelText = t(labelKey);
+      button.type = 'button'; button.role = 'radio'; button.textContent = labelText && labelText !== labelKey ? labelText : item.label;
       button.setAttribute('aria-checked', String(registry.readCleanupView() === item.id));
       button.onclick = () => {
         const saved = registry.writeCleanupView(item.id);
@@ -35,7 +37,9 @@ export function renderThemeChoices() {
     button.setAttribute('role', 'radio');
     button.setAttribute('aria-checked', String(theme.id === DEFAULT_THEME));
     button.dataset.setTheme = theme.id;
-    button.textContent = theme.label;
+    const themeLabelKey = theme.id === 'garden' ? 'header.themeGarden' : 'header.themeNight';
+    const themeLabelText = t(themeLabelKey);
+    button.textContent = themeLabelText && themeLabelText !== themeLabelKey ? themeLabelText : theme.label;
     container.append(button);
   }
 }

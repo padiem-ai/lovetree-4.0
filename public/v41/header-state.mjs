@@ -258,13 +258,22 @@ export function nextTheme(theme) {
   return followingTheme(theme).id;
 }
 
+// 테마 이름은 사전에서 읽는다(등록부 글자는 한국어 기본값으로 남는다).
+const THEME_NAME_KEYS = { night: 'header.themeNight', garden: 'header.themeGarden' };
+export function themeNameLabel(theme) {
+  const entry = themeDefinition(normalizeTheme(typeof theme === 'string' ? theme : theme?.id)) || THEMES[0];
+  const key = THEME_NAME_KEYS[entry.id];
+  const text = key ? t(key) : '';
+  return text && text !== key ? text : entry.label;
+}
+
 // 버튼 글자는 지금이 아니라 '누르면 갈 곳'을 쓴다.
 export function themeButtonLabel(theme) {
-  return followingTheme(theme).label;
+  return themeNameLabel(followingTheme(theme));
 }
 
 export function themeButtonAriaLabel(theme) {
-  return t('header.themeSwitchAria', { label: followingTheme(theme).label });
+  return t('header.themeSwitchAria', { label: themeNameLabel(followingTheme(theme)) });
 }
 
 // 머리줄 원형 단추는 '누르면 갈 곳'을 그림으로 보여 준다(밤이면 ☀, 정원이면 ☾).
