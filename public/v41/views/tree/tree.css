@@ -295,9 +295,10 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-detail-actions .ts-detail-control{flex:1 1 auto}
 .ts-detail-actions .is-primary{flex-grow:2}
 @media(max-width:600px){
-  /* 휴대폰 순간 판은 단추 두 줄만큼 아래 고정 칸이 높아, 본문이 이전 칸까지 보이게 판을 조금 더 키운다. */
-  .ts-layout:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,54%)}
-  /* 휴대폰 순간 판 단추: 주 단추는 판 폭 전체 첫 줄, 나머지는 같은 폭 셋 둘째 줄. 재생 판 단추 줄은 그대로 둔다. */
+  /* 휴대폰 순간 판 단추: 주 단추는 판 폭 전체 첫 줄, 나머지는 같은 폭 셋 둘째 줄. 재생 판 단추 줄은 그대로 둔다.
+     단추 두 줄로 아래 고정 칸이 높아지는 만큼 영상 칸을 줄여 본문에서 이전 칸이 계속 보인다. */
+  .ts-detail .ts-poster,.ts-detail .lt-yt-frame{width:min(100%,max(120px,calc((100cqh - 124px) * 16 / 9)))}
+  .ts-path-btn{min-height:44px}
   .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .ts-detail-foot:not(.ts-play-foot) .ts-detail-actions .is-primary{grid-column:1/-1}
 }

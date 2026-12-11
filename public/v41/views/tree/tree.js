@@ -1080,8 +1080,8 @@ function bringPickIntoView() {
   if (!card) return;
   const r = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), m = 12;
   // 좁은 화면에서 순간 판이 열려 있으면(재생 중 가려진 판은 제외) 고른 순간을 남은 칸의 가운데에 둔다.
+  // 판이 올라오는 동안이라 미끄러짐 없이 바로 맞춘다 — 움직이는 카드 둘레를 눌러도 빗나가지 않는다.
   if (view.narrow && !detail.hidden && getComputedStyle(detail).display !== 'none') {
-    glide();
     state.tx += (s.left + s.width / 2) - (r.left + r.width / 2);
     state.ty += (s.top + s.height / 2) - (r.top + r.height / 2);
     state.mode = 'free';
