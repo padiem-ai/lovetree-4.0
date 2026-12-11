@@ -361,7 +361,6 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
                   if(button.role==='radio'){
                     if(button.checked==='true'||button.pressed==='true'){
                       selectedWeights.push(button.fontWeight);
-                      assert.ok(button.fontWeight>=600,tab+' '+row.label+' 고른 단추는 굵은 글자');
                     }else {
                       unselectedWeights.push(button.fontWeight);
                       assert.ok(button.fontWeight<=500,tab+' '+row.label+' 고르지 않은 단추는 보통 글자');
@@ -376,8 +375,9 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
                   tab+' '+row.label+' 가로 넘침 없음');
               }
               if(selectedWeights.length&&unselectedWeights.length){
-                assert.ok(Math.min(...selectedWeights)>Math.max(...unselectedWeights),
-                  tab+' '+row.label+' 고른 단추가 비선택 단추보다 더 굵어야 한다');
+                // #2553-fix CTO 결정: 고른 단추와 안 고른 단추는 같은 굵기, 표시는 배경·테두리로만 한다.
+                assert.equal(Math.min(...selectedWeights),Math.max(...unselectedWeights),
+                  tab+' '+row.label+' 고른 단추와 안 고른 단추는 같은 굵기여야 한다');
               }
             }
           }

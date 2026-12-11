@@ -382,7 +382,7 @@ dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw -
 .quick-input-mark{flex:0 0 auto;color:var(--lt-muted);font-size:15px}
 #quick-url{flex:1;min-width:0;min-height:52px;padding:0;border:0;background:none;color:var(--lt-pearl);font-size:16px;line-height:1.6}
 #quick-url:focus-visible{outline:none}
-.quick-paste{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);background:none;color:var(--lt-pearl);font-size:13px;white-space:nowrap}
+.quick-paste{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px;white-space:nowrap}
 .quick-paste:hover{border-color:var(--lt-gold-line)}
 .quick-drop-hint{padding-left:14px;font-size:13px;color:var(--lt-muted)}
 #write-panel .quick-drop-hint{margin:8px 0 0}
@@ -426,7 +426,7 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 .quick-install-text{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--lt-muted);word-break:keep-all}
 .quick-install-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .quick-install-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px}
-.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);background:none;color:var(--lt-muted);font-size:13px}
+.quick-install-close{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-muted);font-size:13px}
 .quick-install-button:focus-visible,.quick-install-close:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 /* #2553: 아이폰 사파리 '홈 화면에 추가' 그림 안내 — 설정의 앱으로 설치 묶음에 한 장. */
 .ios-install-guide{margin:8px 0 0}
@@ -438,10 +438,7 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
    화면 탭의 설정 줄은 제목 위 여백을 두어 묶음이 구분되게 한다(원래 있던 문제, 이번에 함께 고침). */
 #settings-install-button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 #settings-install-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-#account-settings-install{padding-bottom:6px}
-#settings-screen-note{border-top:1px solid var(--lt-line);padding-top:14px;margin-top:4px}
-#account-settings-screen .settings-row{padding-top:14px}
-#account-settings-screen .settings-row:first-of-type{padding-top:6px}
+/* 화면 탭 묶음 간격·제목 통일은 settings-screen.css가 맡는다(#2553-fix). */
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}

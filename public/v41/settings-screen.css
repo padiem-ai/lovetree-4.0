@@ -59,12 +59,22 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
 /* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
 #account-confirm-hint,#account-delete-status{word-break:keep-all}
-/* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 6px만 띄운다. */
-#account-confirm{display:block;margin-top:6px}
+/* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 간격만 띄운다(#2553-fix에서 row-gap 10px로 통일). */
+#account-confirm{display:block;margin-top:10px}
 .settings-group details{margin-top:14px}
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
-.settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
+.settings-label{flex:0 0 auto;min-width:72px;font-size:14px;font-weight:600;color:var(--lt-pearl)}
+/* #2553-fix(CTO 측정): 설정 묶음 제목은 한 가지 크기·굵기(14px/600)로 통일한다 — 칸 제목과 절 제목·접기 제목 모두. */
+#account-settings h3{font-size:14px;font-weight:600;color:var(--lt-pearl)}
+#account-settings summary{font-size:14px;font-weight:600;color:var(--lt-pearl)}
+/* #2553-fix(CTO 측정): 화면 탭 묶음 사이 간격을 한 값(안팎 24px)으로 맞춘다.
+   줄 위 16px + 아래 8px, 접기·설치 묶음도 같은 리듬으로. 설명 문단은 구분선으로 가른다. */
+#account-settings-screen .settings-row{padding-top:16px;padding-bottom:8px}
+#account-settings-screen > .settings-row:first-of-type{padding-top:6px}
+#account-settings-screen details{padding-top:16px}
+#account-settings-screen section.settings-group{margin-top:0;padding-top:16px;padding-bottom:6px}
+#settings-screen-note{border-top:1px solid var(--lt-line);padding-top:14px;margin-top:4px}
 /* #2504: 팔로우한 사람 목록의 @아이디는 사람 페이지로 가는 링크 — 누름 영역 44px 이상. */
 .settings-person-link{display:flex;align-items:center;min-height:44px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 .settings-person-link:hover{color:var(--lt-role-hover-ink)}
@@ -99,7 +109,7 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   display:grid;
   grid-template-columns:var(--lt-settings-name-width) minmax(0,1fr);
   column-gap:10px;
-  row-gap:6px;
+  row-gap:10px;
   align-items:center;
 }
 #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-label{
@@ -132,10 +142,7 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   white-space:nowrap;
   text-align:center;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-checked=true],
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-pressed=true]{
-  font-weight:700;
-}
+/* #2553-fix(CTO 측정): 고른 단추도 안 고른 단추와 같은 굵기(400)로 두고, 표시는 배경·테두리로만 한다. */
 #account-settings .settings-page .settings-row > #profile-color{
   display:flex;flex-wrap:wrap;align-items:center;gap:6px;
 }
