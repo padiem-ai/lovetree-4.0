@@ -8,7 +8,7 @@ export async function sortBookmarks(videos, { titleOf, channelOf, fetchImpl, sig
     for (let start = 0; start < videos.length; start += 100) {
       const batch = videos.slice(start, start + 100);
       const items = batch.map((video, i) => ({
-        key: `v${i}`, title: label(titleOf(video)) || '—',
+        key: `v${i}`, title: label(video.title || (typeof titleOf === 'function' ? titleOf(video) : '')) || '—',
         channel: label(channelOf(video)) || undefined,
         folder: video.folderPath?.length ? label(video.folder) || undefined : undefined
       }));

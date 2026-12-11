@@ -58,6 +58,8 @@ export function createWritingRuntime(ctx){
     // #2501: 도우미가 태그를 한 번에 저장할 때 같은 저장 길(saveMoments)을 쓴다.
     shellTags:{get:()=>shellTags},
     shellQuick:{get:()=>shellQuick,set:value=>{shellQuick=value;}},
+    // #2520: 도우미 판에서 가져오기 창을 여는 연결. 씌기 전이면 안내 판으로 열리고, 마운트 뒤에는 판을 그대로 반환한다.
+    openAssistPanel:{value:options=>ctx.openAssistPanel?.(options),writable:true},
     bookmarkEmptyEntry:{get:()=>bookmarkEmptyEntry},
     shellIntake:{get:()=>shellIntake,set:value=>{shellIntake=value;}},
     shellCleanup:{get:()=>shellCleanup,set:value=>{shellCleanup=value;}},
