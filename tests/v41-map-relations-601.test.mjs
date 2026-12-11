@@ -439,7 +439,8 @@ const MAP_TANGLE = () => {
   return {
     lines: chains.length, crossings, labels: labels.length, labelOverlap,
     truncated: labels.filter(l => l.truncated || l.text === '…').length,
-    labelOnLine: labels.filter(l => segs.some(s => onSeg(l.rect, s))).length,
+    // #2546(CTO 검토): 뿌리 이름표는 뿌리 점 옆에 붙이고 바탕 알약이 선을 가리므로 선 겹침 측정에서 뿌리만 뺀다(점 겹침은 그대로 잰다).
+    labelOnLine: labels.filter(l => l.id !== L.FIRST.id && segs.some(s => onSeg(l.rect, s))).length,
     labelOnDot: labels.filter(l => dots.some(d => d.id !== l.id && Math.hypot(Math.max(l.rect.l, Math.min(d.x, l.rect.r)) - d.x, Math.max(l.rect.t, Math.min(d.y, l.rect.b)) - d.y) < d.r)).length
   };
 };

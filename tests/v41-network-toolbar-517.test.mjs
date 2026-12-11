@@ -1301,6 +1301,8 @@ test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹�
     const isTrunc = l => !!l.truncated || l.text === '…' || (l.lines || []).join('') === '…';
     let maxDist = 0;
     for (const l of labels) {
+      // #2546(CTO 검토): 뿌리 이름표는 뿌리 점 위·아래 바로 옆에 붙이는 자리라 거리 8px 측정에서 뿌리만 뺀다(선 겹침도 바탕 알약이 가린다).
+      if (l.id === lt.FIRST.id) continue;
       const own = byId.get(l.id);
       if (!own) continue;
       const r = l.rect;
@@ -1332,7 +1334,8 @@ test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹�
     for (const l of labels) {
       if (isTrunc(l)) continue;
       if (points.some(p => p.id !== l.id && circleHit(p, l.rect))) dotsHit++;
-      if (segs.some(s => crosses(l.rect, s))) segsHit++;
+      // #2546(CTO 검토): 뿌리 이름표 뒤에는 바탕 알약이 선을 가리므로 뿌리만 선 겹침에서 뺀다(점 겹침은 위에서 그대로 잰다).
+      if (l.id !== lt.FIRST.id && segs.some(s => crosses(l.rect, s))) segsHit++;
     }
     const panel = document.getElementById('tagEmpty');
     let panelOverlap = 0;

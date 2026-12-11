@@ -995,7 +995,7 @@ window.LT56Model = (() => {
       const first = dx > 0.35 ? 'right' : dx < -0.35 ? 'left' : dy < 0 ? 'above' : 'below';
       // #2290 후속: 바깥 방향 대각선 자리도 후보로 본다(이웃 선을 스치지 않고 전체 이름표를 둘 자리가 생긴다).
       const diag = (dy < 0 ? 'n' : 's') + (dx >= 0 ? 'e' : 'w');
-      const order = c.only ? [first] : opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, diag, ...['right', 'left', 'above', 'below'].filter(k => k !== first), ...['ne', 'nw', 'se', 'sw'].filter(k => k !== diag)];
+      const order = c.adjacent ? ['above', 'below'] : c.only ? [first] : opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, diag, ...['right', 'left', 'above', 'below'].filter(k => k !== first), ...['ne', 'nw', 'se', 'sw'].filter(k => k !== diag)];
       const spotsFor = w => ({
         right: { l: c.x + c.r + g, t: c.y - c.h / 2 },
         left: { l: c.x - c.r - g - w, t: c.y - c.h / 2 },
@@ -1007,7 +1007,9 @@ window.LT56Model = (() => {
         sw: { l: c.x - c.r - g - w, t: c.y + c.r + g }
       });
       const inBounds = r => r.l >= bounds.x && r.r <= bounds.x + bounds.w && r.t >= bounds.y && r.b <= bounds.y + bounds.h;
-      const own = obstacles.find(o => o.id === c.id) || { id: c.id, x: c.x, y: c.y, r: c.r };
+      // #2546(CTO 검토): 자기 점 판정은 후보 반지름(c.r) 그대로 본다 — 부풀린 장애물 반지름으로 막으면 위쪽 clamp 자리가 통째로 떨어진다.
+      // 옆자리(adjacent) 이름표는 clamp로 상자 끝에 붙은 자리가 자기 점 그림자에 닿아도 후보로 남긴다(점 겹침은 점수에서 그대로 거른다).
+      const own = { id: c.id, x: c.x, y: c.y, r: Math.max(1, c.r - (c.adjacent ? 4 : 0)) };
       const buildCandidates = w => {
         const spots = spotsFor(w);
         const list = order.map(key => { const s = spots[key]; return { l: s.l, t: s.t, r: s.l + w, b: s.t + c.h }; });
@@ -1027,6 +1029,18 @@ window.LT56Model = (() => {
         const near = cardinalFits ? list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8) : [];
         // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
         // #2546: 확대된 첫 맞춤에서는 이 거리도 배율에 맞춰 키운다(고리 끝까지 닿아야 선을 피한다).
+        if (c.adjacent && w === c.w) {
+          // #2546(CTO 검토): 뿌리 이름표는 뿌리 점 위·아래 바로 옆에 두되, 가까운 거리 후보를 더해 선·점과 겹치지 않는 자리를 고른다.
+          for (const distance of [12, 28, 48]) {
+            for (const key of ['above', 'below']) {
+              const s = spots[key];
+              const t = s.t + (key === 'above' ? -distance : distance);
+              const l = Math.max(bounds.x, Math.min(s.l, bounds.x + bounds.w - w));
+              const r = { l, t, r: l + w, b: t + c.h };
+              if (inBounds(r) && !onDot(r, own)) near.push(r);
+            }
+          }
+        }
         if (c.avoidEdges && w === c.w) {
           const farScale = opts.farScale > 0 ? opts.farScale : 1;
           const far = [];
@@ -1062,12 +1076,12 @@ window.LT56Model = (() => {
       };
       const selected = opts.selectedId != null && c.id === opts.selectedId;
       const full = pickBest(c.w);
-      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only)) {
+      if (full.best && (full.bestScore === 0 || ((selected || c.avoidEdges) && full.bestScore < (opts.avoidLimit ?? 10)) || c.only || c.adjacent)) {
         rects.push(full.best);
         out.push({ id: c.id, text: c.text, x: full.best.l, y: full.best.t + (c.lineH || c.h) * 0.77, rect: full.best, tw: c.tw || 0, ...(c.lines ? { lines: c.lines, lineH: c.lineH } : {}) });
         continue;
       }
-      if (c.only || c.noCut) continue;
+      if (c.only || c.noCut || c.adjacent) continue;
       const tw = c.tw || c.lineH || Math.max(12, c.h || 12);
       const cut = pickBest(tw);
       if (!cut.best || cut.bestScore !== 0) continue;

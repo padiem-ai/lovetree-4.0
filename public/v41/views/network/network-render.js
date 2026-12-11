@@ -516,7 +516,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
     const representatives = new Set(general.filter((_, i) => i % stride === 0).map(n => n.id));
     const moments = ranked.filter(n => near || SMALL || pri(n) <= 1 || representatives.has(n.id));
-    const push = (n, text, p, r, dir, only, noCut) => {
+    const push = (n, text, p, r, dir, only, noCut, adjacent) => {
       if (!visible(p, 0) || !nearFlight(p)) return;
       const lines = [text];
       // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
@@ -536,9 +536,38 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
           }
         }
         flush();
+        // #2546(CTO 검토): 휴대폰 시작 이름표가 두 줄이면 한 단어만 남지 않게 줄 길이를 고르게 나눈다(낱말 단위는 그대로).
+        if (state.mobile && lines.length > 1) {
+          const words = text.trim().split(/\s+/);
+          const widths = words.map(w => ctx.measureText(w).width);
+          const spaceW = ctx.measureText(' ').width;
+          const total = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, words.length - 1);
+          if (lines.length === 2 && words.length > 1) {
+            // 두 줄이면 끊을 자리를 모두 보고 두 줄 길이가 가장 고른 자리를 고른다(한 단어만 남지 않게).
+            let best = null;
+            for (let k = 1; k < words.length; k++) {
+              const w1 = widths.slice(0, k).reduce((a, b) => a + b, 0) + spaceW * (k - 1);
+              const w2 = widths.slice(k).reduce((a, b) => a + b, 0) + spaceW * (words.length - k - 1);
+              if (w1 > cap || w2 > cap) continue;
+              const diff = Math.abs(w1 - w2);
+              if (!best || diff < best.diff) best = { k, diff };
+            }
+            if (best) { lines.length = 0; lines.push(words.slice(0, best.k).join(' '), words.slice(best.k).join(' ')); }
+          } else {
+            const target = total / lines.length;
+            const balanced = [''];
+            let li = 0;
+            words.forEach((w, i) => {
+              const cur = balanced[li];
+              if (cur && ctx.measureText(cur).width + spaceW + widths[i] > target && li < lines.length - 1) { li++; balanced[li] = ''; }
+              balanced[li] = balanced[li] ? balanced[li] + ' ' + w : w;
+            });
+            if (balanced.every(l => ctx.measureText(l).width <= cap)) { lines.length = 0; lines.push(...balanced); }
+          }
+        }
       }
       const w = Math.max(...lines.map(line => ctx.measureText(line).width));
-      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first, noCut: !!noCut });
+      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first && !adjacent, noCut: !!noCut, adjacent: !!adjacent });
     };
     for (const n of moments.filter(n => pri(n) <= 1)) {
       const p = w2s(n.x, n.y);
@@ -554,20 +583,24 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         p,
         labelR(n),
         // #1273 3번: 시작 이름표는 선 위에 얹히지 않도록 위쪽 자리를 먼저 고른다.
-        n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n))
+        // #2546(CTO 검토): 휴대폰 뿌리 이름표는 멀리 두지 않고 뿌리 점 위·아래 바로 옆에 붙인다.
+        n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n)),
+        false,
+        false,
+        !!(n.first && state.mobile)
       );
     }
     if (state.view === 'network')
       CLUSTERS.forEach(c => {
         if (!shouldDrawNode(c)) return;
         const p = w2s(c.x, c.y);
-        push(c, c.name, p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false);
+        push(c, c.name, p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
       });
     if (state.view === 'tag' && !TAGFIT?.empty)
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         if (!shouldDrawNode(c)) return;
         const p = w2s(c.x, c.y);
-        push(c, c.name, p, Math.max(10, c.hubR * state.scale), { x: 0, y: 1 }, false);
+        push(c, c.name, p, Math.max(10, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
       });
     for (const n of moments.filter(n => pri(n) > 1)) {
       const p = w2s(n.x, n.y);
@@ -754,10 +787,26 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       /* #951 ③: 사진은 점 자리로 옮겼다 — 이름표는 글자만 쓴다. */
       const tx = l.x;
       ctx.fillStyle = n?.kind === 'cluster' ? paint('cluster-text') : paint('text');
+      // #2546(CTO 검토): 휴대폰 이름표 뒤에 판 바탕 알약을 깔아 연결선이 글자 위로 지나도 읽히게 한다(밤·정원 모두 판 색 대비).
+      if (state.mobile && l.rect) {
+        const px = l.rect.l - 5, py = l.rect.t - 3, pw = l.rect.r - l.rect.l + 10, ph = l.rect.b - l.rect.t + 6;
+        ctx.fillStyle = paint('panel');
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 7); else ctx.rect(px, py, pw, ph);
+        ctx.fill();
+        ctx.fillStyle = n?.kind === 'cluster' ? paint('cluster-text') : paint('text');
+      }
       for (const [i, line] of (l.lines || [l.text]).entries()) {
         const y = l.y + i * (l.lineH || LABEL_PX);
-        ctx.strokeText(line, tx, y);
-        ctx.fillText(line, tx, y);
+        // #2546(CTO 검토): 휴대폰에서는 이름표 상자 폭을 넘는 글자를 그 안에서 잘라 오른쪽 끝 잘림을 막는다(미세한 측정 차이는 그대로 둔다).
+        let drawn = line;
+        if (state.mobile && l.rect && ctx.measureText(line).width > l.rect.r - l.rect.l + 2) {
+          drawn = line;
+          while (drawn.length > 1 && ctx.measureText(drawn + '…').width > l.rect.r - l.rect.l) drawn = drawn.slice(0, -1);
+          drawn += '…';
+        }
+        ctx.strokeText(drawn, tx, y);
+        ctx.fillText(drawn, tx, y);
       }
     }
     ctx.globalAlpha = 1;
