@@ -17,6 +17,7 @@ import {
   COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, COMMUNITY_VISIT_SOCIAL, REACTION_KINDS, REACTION_LABELS,
   closeCommunityPreview, communityPreviewStateInPage, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions
 } from '../tools/postdeploy/community-preview.mjs';
+import KO from '../public/v41/i18n/ko.mjs';
 const HEADER = readFileSync(new URL('../public/v41/shell/header.mjs', import.meta.url), 'utf8');
 
 const COMMUNITY = readFileSync(new URL('../tools/postdeploy/community-screen.mjs', import.meta.url), 'utf8');
@@ -171,7 +172,8 @@ test('반응 7종: 카드가 아니라 카드를 연 미리보기에서 센다',
   assert.deepEqual(Object.keys(REACTION_LABELS).sort(), [...REACTION_KINDS].sort());
   assert.equal(REACTION_LABELS.wow, '놀람');
   assert.match(PANEL, /const kinds=\['heart','like','love','laugh','wow','sad','angry'\]/);
-  assert.match(PANEL, /wow:'놀람'/);
+  // 반응 이름은 사전(explore.reaction.*)에 있다 — 한국어 사전값이 검사기 표기와 같은지 본다.
+  assert.equal(KO['explore.reaction.wow'], REACTION_LABELS.wow);
   assert.equal(COMMUNITY_PREVIEW_SELECTOR, '#community-preview');
   assert.equal(COMMUNITY_PREVIEW_CARD, COMMUNITY_CARD_SELECTOR);
   const state = previewState({ kinds: REACTION_KINDS });
