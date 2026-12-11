@@ -577,12 +577,15 @@ function paintTranslationLang(){
  const current=readViewPreference(deps.member,localStorage,'translationLang');
  if(!box.dataset.ready){
   box.dataset.ready='1';
+  // 칩은 직접 쓴 언어 입력보다 앞에 둔다 — 같은 줄의 첫 단추 시작선을 다른 설정 줄과 맞춘다.
+  const frag=document.createDocumentFragment();
   for(const preset of TRANSLATION_LANG_PRESETS){
    const b=document.createElement('button');b.type='button';b.dataset.translationLangChoice=preset.code;
    b.setAttribute('role','radio');b.setAttribute('lang',preset.code);b.textContent=translationLangLabel(preset.code);
    b.onclick=()=>chooseTranslationLang(preset.code);
-   box.append(b);
+   frag.append(b);
   }
+  box.insertBefore(frag,box.firstElementChild);
   const input=$('settings-translation-lang-custom'),apply=$('settings-translation-lang-apply');
   if(apply)apply.onclick=()=>chooseTranslationLang(input?.value||'');
   if(input)input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();chooseTranslationLang(input.value);}};
@@ -593,7 +596,7 @@ function paintTranslationLang(){
  if(input&&document.activeElement!==input)input.value=current&&!TRANSLATION_LANG_PRESETS.some(p=>p.code===current)?current:'';
  const title=$('settings-translation-lang-title');if(title)title.textContent=t('translation.settingsTitle');
  const desc=$('settings-translation-lang-desc');if(desc)desc.textContent=t('translation.settingsDesc');
- const customLabel=$('settings-translation-custom-label');if(customLabel)customLabel.textContent=t('translation.customLanguage');
+ if(input)input.setAttribute('aria-label',t('translation.customLanguage'));
  if(input)input.placeholder=t('translation.customPlaceholder');
  const apply=$('settings-translation-lang-apply');if(apply)apply.textContent=t('translation.apply');
 }

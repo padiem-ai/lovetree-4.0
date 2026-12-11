@@ -296,7 +296,7 @@ export default {
   'translation.limit': '오늘 사용할 수 있는 번역 횟수를 모두 썼어요. 내일 다시 시도해 주세요.',
   'translation.rate': '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.',
   'translation.sourceChanged': '원문이 바뀌어 새로 번역해야 해요.',
-  'translation.sameLanguage': '이미 내 화면 언어로 쓴 글이에요.',
+  'translation.sameLanguage': '이미 내 언어예요.',
   'translation.disclosure': '이 글을 AI에 보내 번역해요. 원문은 바뀌지 않아요.',
 'translation.pickLanguage': '번역 언어 고르기',
 'translation.customLanguage': '다른 언어 쓰기',

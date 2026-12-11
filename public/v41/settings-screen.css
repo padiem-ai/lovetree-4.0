@@ -116,6 +116,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   gap:6px;
   min-width:0;
 }
+/* #2530: 직접 쓴 언어 입력칸도 선택지 한 칸(116px)에 맞춘다. */
+#account-settings .settings-page .settings-choice>#settings-translation-lang-custom{box-sizing:border-box;min-width:0;width:100%;min-height:44px;padding:0 8px;font-size:13px}
 #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
   box-sizing:border-box;
   display:inline-flex;

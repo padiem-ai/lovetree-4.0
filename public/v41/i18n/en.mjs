@@ -292,7 +292,7 @@ export default {
   'translation.limit': "You've used all of today's translations. Please try again tomorrow.",
   'translation.rate': 'Too many requests. Please try again shortly.',
   'translation.sourceChanged': 'The original changed and needs a new translation.',
-  'translation.sameLanguage': 'This text is already in your display language.',
+  'translation.sameLanguage': 'Already in your language.',
   'translation.disclosure': 'This text is sent to AI to be translated. The original is unchanged.',
 'translation.pickLanguage': 'Choose translation language',
 'translation.customLanguage': 'Write another language',

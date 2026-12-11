@@ -1472,7 +1472,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs
+          node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs tests/v41-community.test.mjs
           echo "둘러보기 칩·머리줄 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # #1985: 저장 상태 화면 시험(머리줄 단추와 저장 띠, 로그인 안내 글, 복원 문구). 건너뜀=실패.
       - name: 저장 상태 화면 시험(건너뜀=실패 — #1985)

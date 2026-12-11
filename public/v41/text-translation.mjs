@@ -10,6 +10,11 @@ import { readViewPreference, writeViewPreference } from './shell/view-preference
 
 export const TRANSLATION_MIN_LETTERS = 4;
 export const TRANSLATION_DOMINANT = 0.7;
+// #2532 작은 고침: 한글 글자가 이 비율 이상 섞인 글은 한국어 화면(또는 한국어 대상)에서는 단추를 보이지 않는다.
+// 영어가 섞인 한국어 제목에 번역 단추가 떴다가 서버가 '같은 언어'로 돌려주며 사라지는 일을 막는다.
+export const TRANSLATION_KO_HANGUL_HIDE_SHARE = 0.25;
+/** 'same' 답을 보인 뒤 단추 줄을 접을 때까지의 시간(ms). */
+export const TRANSLATION_SAME_NOTE_MS = 3000;
 const URL_OR_EMAIL = /https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.-]+/gu;
 
 /** 글자(문자 종류)별 개수. 주소·이메일·숫자·공백·문장 부호·이모지는 세지 않는다. */
@@ -49,10 +54,19 @@ export function detectScriptLanguage(text) {
  * · 화면 en: 라틴 글은 영어인지 프랑스어인지 알 수 없어 숨기고(AI 언어 판별은 다음 단계), 한글·가나·한자·태국 글은 보인다.
  * · 너무 짧은 글·여러 글자가 섞인 글은 단정하지 않으므로 숨긴다.
  */
+/** 글자 중 한글 비율(주소·숫자 등은 세지 않는다). */
+export function hangulShare(text) {
+  const c = scriptProfile(text);
+  return c.total ? c.hangul / c.total : 0;
+}
+
 export function offersTranslation(text, screenLang) {
   const kind = detectScriptLanguage(text);
   if (kind === 'short' || kind === 'mixed') return false;
-  if (screenLang === 'ko') return kind !== 'ko';
+  if (screenLang === 'ko') {
+    if (hangulShare(text) >= TRANSLATION_KO_HANGUL_HIDE_SHARE) return false;
+    return kind !== 'ko';
+  }
   if (screenLang === 'en') return kind !== 'latin';
   return false;
 }
@@ -63,7 +77,10 @@ export function offersTranslationForTarget(text, target) {
   const kind = detectScriptLanguage(text);
   if (kind === 'short' || kind === 'mixed') return false;
   if (!/^[a-z]{2,3}$/.test(String(target ?? ''))) return offersTranslation(text, getLang());
-  if (target === 'ko') return kind !== 'ko';
+  if (target === 'ko') {
+    if (hangulShare(text) >= TRANSLATION_KO_HANGUL_HIDE_SHARE) return false;
+    return kind !== 'ko';
+  }
   if (target === 'en') return kind !== 'latin';
   if (target === 'ja') return kind !== 'ja';
   if (target === 'zh') return kind !== 'zh' && kind !== 'ja';
@@ -128,7 +145,7 @@ const FAILURE_NOTE = Object.freeze({
   unknown: 'translation.unknownLanguage'
 });
 const RETRY_REASONS = new Set(['unavailable', 'pending', 'rate', 'changed']);
-const HIDE_REASONS = new Set(['off', 'same']);
+const HIDE_REASONS = new Set(['off']);
 
 /** 서버 응답을 화면이 다루는 이유 하나로 줄인다. */
 export function failureReason(answer) {
@@ -231,7 +248,7 @@ function hookLanguage() {
 }
 
 /** 화면 부품 하나 — textNode(원문이 보이는 요소) 옆에 단추 줄을 두고, 번역문은 같은 요소의 글자를 바꿔 보인다. */
-export function createTextTranslation({ controller, textNode }) {
+export function createTextTranslation({ controller, textNode, delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const doc = textNode.ownerDocument || globalThis.document;
   const make = (tag, className) => { const node = doc.createElement(tag); node.className = className; return node; };
   const box = make('div', 'lt-translate');
@@ -276,6 +293,7 @@ export function createTextTranslation({ controller, textNode }) {
   let translated = null;
   let showing = false;
   let retry = false;
+  let sameNotice = false;
 
   const targetNow = () => currentTranslationTarget(getLang());
   const paint = () => {
@@ -286,6 +304,8 @@ export function createTextTranslation({ controller, textNode }) {
     toggle.textContent = phase === 'busy' ? t('translation.loading') : showing ? t('translation.original') : retry ? t('translation.retry') : `${t('translation.show')} · ${label}`;
     if (phase === 'busy') toggle.setAttribute('aria-busy', 'true'); else toggle.removeAttribute('aria-busy');
     toggle.disabled = phase === 'busy';
+    toggle.hidden = sameNotice;
+    picker.hidden = sameNotice;
     const targetCode = /^[a-z]{2,3}$/.test(targetNow()) ? targetNow() : '';
     if (targetCode) toggle.setAttribute('lang', targetCode); else toggle.removeAttribute?.('lang');
     picker.textContent = '▾';
@@ -321,7 +341,7 @@ export function createTextTranslation({ controller, textNode }) {
     const mine = token;
     source = next && next.id && next.shareId ? { ...next } : null;
     original = String(source?.text ?? '');
-    phase = 'idle'; translated = null; retry = false;
+    phase = 'idle'; translated = null; retry = false; sameNotice = false;
     say('');
     box.hidden = true;
     paint();
@@ -349,7 +369,7 @@ export function createTextTranslation({ controller, textNode }) {
     restore();
     token += 1;
     const mine = token;
-    phase = 'idle'; translated = null; retry = false;
+    phase = 'idle'; translated = null; retry = false; sameNotice = false;
     say('');
     box.hidden = true;
     paint();
@@ -385,6 +405,19 @@ export function createTextTranslation({ controller, textNode }) {
       retry = RETRY_REASONS.has(result.reason);
       say(FAILURE_NOTE[result.reason] || '');
       if (HIDE_REASONS.has(result.reason)) box.hidden = true;
+      if (result.reason === 'same') {
+        // #2532 작은 고침: 말없이 없애지 말고 '이미 내 언어예요'를 잠깐 보인 뒤 접는다.
+        sameNotice = true;
+        paint();
+        delay(TRANSLATION_SAME_NOTE_MS).then(() => {
+          if (mine !== token) return;
+          sameNotice = false;
+          box.hidden = true;
+          say('');
+          paint();
+        }).catch(() => {});
+        return;
+      }
     }
     paint();
   });
@@ -402,12 +435,12 @@ export function createTextTranslation({ controller, textNode }) {
 }
 
 /** 화면 한 곳에서 부르는 한 줄: 글자 요소와 원문 정보를 주면 단추 줄을 붙인다(api 에 번역 메서드가 없으면 아무것도 하지 않는다). */
-export function attachTextTranslation({ api, requireLogin = null, textNode, source }) {
+export function attachTextTranslation({ api, requireLogin = null, textNode, source, delay }) {
   if (!api || typeof api.translateText !== 'function' || typeof api.translationStatus !== 'function' || !textNode) return null;
   // 번역은 곁들이는 기능이다 — 요소를 붙일 수 없는 환경이거나 어떤 이유로든 실패해도 원래 화면(댓글·순간 보기)을 막지 않는다.
   if (!(textNode.ownerDocument || globalThis.document)?.createElement || typeof textNode.before !== 'function' || typeof textNode.after !== 'function') return null;
   try {
-    const control = createTextTranslation({ controller: controllerFor(api, requireLogin), textNode });
+    const control = createTextTranslation({ controller: controllerFor(api, requireLogin), textNode, delay });
     control.bind(source);
     return control;
   } catch {
