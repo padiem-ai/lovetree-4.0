@@ -701,6 +701,8 @@ const clickById = (page, id) => page.evaluate(i => document.getElementById(i)?.c
 
 // 대표 확인(12-06): 처음 열 때는 모든 점이 먼저 보여야 한다 — '순간 30개 넘으면 1.5배로 열기'·'점 사이 36px 배율로 열기'는 뺐다.
 // 예전 기대값 시험(처음 배율 ≥1.35·화면 밖 점 허용)은 이 기준으로 바꾼다: 기준 변경이며 약화가 아니다(확대는 손님이 −/＋로 한다).
+// #2546(12-11, 대표 확인): 휴대폰(390)에서는 점 사이 44px를 먼저 맞춘다 — 상자 안에서 안 되면 배율을 키워 넘치는 부분을 끌어서 보게 한다.
+// 그래서 아래 시험은 넓은 화면·시간 순에서는 종전대로 배율 1·판 안을 단정하고, 휴대폰에서 배율이 커진 경우에만 간격 44px·가운데를 단정한다.
 test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이어진 길·묶음·시간 순 × 순간 12·60 × 390·1440), 점 사이 여유 2px 이상, 크기를 바꿔도', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
@@ -713,11 +715,22 @@ test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이
           if (button) { await clickById(page, button); await page.waitForTimeout(350); }
           const s = await snapMap(page), tag = `${width} ${theme} 순간 ${n} ${view}`;
           assert.equal(s.view, view, `${tag}: 보기`);
-          assert.equal(s.scale, 1, `${tag}: 처음 배율은 맞춤(1)`);
-          assert.equal(s.dots.length, n, `${tag}: 점 ${n}개가 모두 그려진다`);
-          const out = s.dots.filter(d => !insideBox(d, s.box, d.r));
-          assert.equal(out.length, 0, `${tag}: 점이 판 밖으로 나가지 않는다(${out.length}개 밖)`);
-          assert.ok(minDotGap(s.dots) >= 2, `${tag}: 점 사이 여유 ≥2px (${minDotGap(s.dots).toFixed(1)})`);
+          // #2546: 휴대폰에서 배율을 키워 연 경우(간격 44px 맞춤)는 배율 1·판 안 대신 간격과 가운데를 단정한다.
+          const scaledFit = width === 390 && view !== 'time' && s.scale > 1;
+          if (scaledFit) {
+            let minCenter = Infinity;
+            for (let i = 0; i < s.dots.length; i++) for (let j = i + 1; j < s.dots.length; j++) minCenter = Math.min(minCenter, Math.hypot(s.dots[i].x - s.dots[j].x, s.dots[i].y - s.dots[j].y));
+            assert.ok(minCenter >= 43.9, `${tag}: 점 사이 최소 간격 ≥44px (${minCenter.toFixed(1)})`);
+            const bcx = (Math.min(...s.dots.map(d => d.x)) + Math.max(...s.dots.map(d => d.x))) / 2, bcy = (Math.min(...s.dots.map(d => d.y)) + Math.max(...s.dots.map(d => d.y))) / 2;
+            assert.ok(Math.abs(bcx - (s.box.x + s.box.w / 2)) <= 2 && Math.abs(bcy - (s.box.y + s.box.h / 2)) <= 2, `${tag}: 넘친 묶음의 가운데가 판 가운데 (${bcx.toFixed(0)},${bcy.toFixed(0)})`);
+            assert.equal(s.dots.length, n, `${tag}: 점 ${n}개가 모두 그려진다`);
+          } else {
+            assert.equal(s.scale, 1, `${tag}: 처음 배율은 맞춤(1)`);
+            assert.equal(s.dots.length, n, `${tag}: 점 ${n}개가 모두 그려진다`);
+            const out = s.dots.filter(d => !insideBox(d, s.box, d.r));
+            assert.equal(out.length, 0, `${tag}: 점이 판 밖으로 나가지 않는다(${out.length}개 밖)`);
+            assert.ok(minDotGap(s.dots) >= 2, `${tag}: 점 사이 여유 ≥2px (${minDotGap(s.dots).toFixed(1)})`);
+          }
           assert.equal(overlapPairs(s.labels), 0, `${tag}: 이름표끼리 겹침 0`);
         }
         if (n === 60 && theme === 'night') {
@@ -725,8 +738,15 @@ test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이
           await page.setViewportSize({ width: width === 390 ? 360 : 1200, height: width === 390 ? 780 : 800 });
           await page.waitForTimeout(500);
           const s = await snapMap(page);
-          assert.equal(s.scale, 1, `${width} 순간 60: 크기를 바꾼 뒤에도 맞춤`);
-          assert.equal(s.dots.filter(d => !insideBox(d, s.box, d.r)).length, 0, `${width} 순간 60: 크기를 바꾼 뒤에도 모든 점이 판 안`);
+          if (width === 390 && s.scale > 1) {
+            // #2546: 크기를 바꿔도 휴대폰 맞춤은 간격 44px를 유지한다.
+            let minCenter = Infinity;
+            for (let i = 0; i < s.dots.length; i++) for (let j = i + 1; j < s.dots.length; j++) minCenter = Math.min(minCenter, Math.hypot(s.dots[i].x - s.dots[j].x, s.dots[i].y - s.dots[j].y));
+            assert.ok(minCenter >= 43.9, `${width} 순간 60: 크기를 바꾼 뒤에도 점 사이 최소 간격 ≥44px (${minCenter.toFixed(1)})`);
+          } else {
+            assert.equal(s.scale, 1, `${width} 순간 60: 크기를 바꾼 뒤에도 맞춤`);
+            assert.equal(s.dots.filter(d => !insideBox(d, s.box, d.r)).length, 0, `${width} 순간 60: 크기를 바꾼 뒤에도 모든 점이 판 안`);
+          }
         }
         assert.deepEqual(errors, []);
       } finally { await ctx.close(); }

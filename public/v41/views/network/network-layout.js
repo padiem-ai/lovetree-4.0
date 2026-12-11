@@ -237,10 +237,31 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.tx = 0;
     state.ty = 0;
   }
+  // #2546: 휴대폰 첫 맞춤에서 점 사이 최소 간격이 44px보다 좁으면 배율을 키워 맞춘다(화면을 넘는 부분은 끌어서 본다).
+  // 묶음 보기만 적용한다 — 시간 순 한 줄 보기와 꼬리표 격자는 종전 맞춤을 그대로 쓴다. 60개 초과는 denseFit이 따로 줄인다.
+  function mobileFitTransform() {
+    if (!state.mobile || state.view !== 'network' || state.mode === 'TIME_LINE' || LTDEMO.moments.length < 2 || LTDEMO.moments.length > 60) return null;
+    const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y));
+    if (pts.length < 2) return null;
+    let min = Infinity;
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+      const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+      if (d < min) min = d;
+    }
+    if (!Number.isFinite(min) || min >= 44 || min <= 0) return null;
+    // #2546: 확대 한 단계(최대 4배) 여유를 남겨 첫 맞춤이 상한에 닿지 않게 한다.
+    const scale = Math.min(3.2, 44 / min);
+    const cx = (Math.min(...pts.map(p => p.x)) + Math.max(...pts.map(p => p.x))) / 2, cy = (Math.min(...pts.map(p => p.y)) + Math.max(...pts.map(p => p.y))) / 2;
+    return { scale, tx: BOX.x + BOX.w / 2 - cx * scale, ty: BOX.y + BOX.h / 2 - cy * scale };
+  }
   function fitMapView() {
     fitView();
     const fit = denseFit();
-    if (!fit) return;
+    if (!fit) {
+      const m = mobileFitTransform();
+      if (m) { state.scale = m.scale; state.tx = m.tx; state.ty = m.ty; }
+      return;
+    }
     state.scale = fit.scale;
     state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
@@ -248,7 +269,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // #461: 비행용 전체 보기 변환은 상태를 바꾸지 않고 돌려준다.
   function fitTransform() {
     const fit = denseFit();
-    if (!fit) return { scale: 1, tx: 0, ty: 0 };
+    if (!fit) return mobileFitTransform() || { scale: 1, tx: 0, ty: 0 };
     return {
       scale: fit.scale,
       tx: BOX.x + BOX.w / 2 - fit.x * fit.scale,

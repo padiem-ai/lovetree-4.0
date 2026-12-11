@@ -248,6 +248,8 @@ window.LT56Model = (() => {
   function networkLayout(moments, opts = {}) {
     // 전달받은 실제 화면 폭에 따라 다시 계산한다. 컴팩트 지도는 그대로 둔다.
     const width = Number(opts.viewportWidth) || 0;
+    // #2546: 좁은 화면(휴대폰 첫 맞춤)은 상자 안 여백과 무리 상한을 줄여 남은 영역을 거의 다 쓴다. 넓은 화면은 그대로 둔다.
+    const narrow = width > 0 && width <= 640;
     if (width >= 1200 && moments.length > 8 && opts.box) {
       const grow = Math.min(72, opts.box.w * .045);
       opts = { ...opts, box: { ...opts.box, x: opts.box.x - grow, w: opts.box.w + grow * 2 } };
@@ -274,11 +276,12 @@ window.LT56Model = (() => {
     // #951 ②: 순간이 적으면(≤8) 묶음 칸으로 쪼개 화면 끝까지 벌리지 않고, 상자 가운데 작은 무리로 모은다.
     // 첫 순간은 가운데, 나머지는 반지름 r의 고리에 앉아 가장 먼 두 점도 2r ≤ 상한(기본 240px) 안에 든다.
     // #1095: 꼬리표 묶음 보기는 forceGrid로 부채꼴 판정을 건너뛰고 칸 거품으로 그린다.
-    if (!opts.forceGrid && n > 0 && n <= (opts.compactMax ?? 8)) return compactLayout(moments, box, opts, tree, { maxR, firstR, gap, hubR, inset });
+    // #2546: 좁은 화면에서는 작은 무리 상한(240px) 대신 상자 전체를 쓴다(넓은 화면은 #951 ② 그대로).
+    if (!opts.forceGrid && n > 0 && n <= (opts.compactMax ?? 8)) return compactLayout(moments, box, narrow ? { ...opts, compactSpan: Math.max(opts.compactSpan ?? 0, 100000) } : opts, tree, { maxR, firstR, gap, hubR, inset });
     // #869: 묶음 점(타원 가운데)부터 영역 안쪽 여백(가로·세로 10% 이상) 안에 앉힌다 — 묶음 칸이 상자 전체(작은 트리)이거나
     // 가장자리 칸이면 타원이 상자 끝까지 늘어나 노드가 모서리에 붙고 시작 순간에서 뻗는 선이 화면 끝·하단 링크 줄까지 갔다.
     // 묶음 점이 안쪽에 모이면 노드도 묶음 원·시작 노드 근처에 모인다.
-    const mx = box.w * 0.1, my = box.h * 0.1, iw = box.w - 2 * mx, ih = box.h - 2 * my;
+    const mx = narrow ? Math.min(16, box.w * 0.1) : box.w * 0.1, my = narrow ? Math.min(16, box.h * 0.1) : box.h * 0.1, iw = box.w - 2 * mx, ih = box.h - 2 * my;
     if (!opts.forceGrid) orderSlotsByTree(moments, slot, edgesOf(opts));
     const hubs = [];
     for (let i = 0; i < k; i++) {
@@ -497,7 +500,9 @@ window.LT56Model = (() => {
       let rx = Math.max(6, layoutBox.w / 2 - inset - maxR), ry = Math.max(6, layoutBox.h / 2 - Math.max(inset + maxR, firstR + 2));
       // #869: 그물 보기의 부채꼴 나무도 노드를 영역 안쪽 여백(가로·세로 10% 이상) 안에 둔다 —
       // 타원이 상자 끝까지 늘어나 선이 화면 끝·하단 링크 줄까지 뻗던 모양을 막는다.
-      rx = Math.max(6, Math.min(rx, layoutBox.w * 0.4)); ry = Math.max(6, Math.min(ry, layoutBox.h * 0.4));
+      // #2546: 좁은 화면에서는 상한을 풀어 상자 끝(inset만큼 안쪽)까지 쓴다.
+      const capFrac = opts.viewportWidth > 0 && opts.viewportWidth <= 640 ? 0.5 : 0.4;
+      rx = Math.max(6, Math.min(rx, layoutBox.w * capFrac)); ry = Math.max(6, Math.min(ry, layoutBox.h * capFrac));
       const ringCount = n - 1;
       const arc = [{ x: center.x, y: center.y - ry, len: 0 }];
       for (let i = 1; i <= 720; i++) {
@@ -997,11 +1002,13 @@ window.LT56Model = (() => {
         });
         const near = cardinalFits ? list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8) : [];
         // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
+        // #2546: 확대된 첫 맞춤에서는 이 거리도 배율에 맞춰 키운다(고리 끝까지 닿아야 선을 피한다).
         if (c.avoidEdges && w === c.w) {
+          const farScale = opts.farScale > 0 ? opts.farScale : 1;
           const far = [];
           for (const distance of [12, 28, 48, 72, 100, 140]) {
             for (const key of ['above', 'below']) {
-              const t = spots[key].t + (key === 'above' ? -distance : distance);
+              const t = spots[key].t + (key === 'above' ? -distance * farScale : distance * farScale);
               const l = Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - w));
               far.push({ l, t, r: l + w, b: t + c.h });
             }
