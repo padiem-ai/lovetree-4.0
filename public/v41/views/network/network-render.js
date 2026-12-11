@@ -1,5 +1,5 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw }) {
+function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay=null }) {
   let {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=initialBounds;
   let awaitingFirstMap = true, nodeOnBitmap = false;
   // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
@@ -866,6 +866,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     drawRings();
     drawTimeLine();
     edges.forEach(drawEdge);
+    // #1096: 끄는 선은 점·썸네일 아래에 그린다.
+    overlay?.under?.(ctx);
     // #1285 3번: 이름표가 없는 '아직 묶음에 안 든' 원은 그리지 않는다(범례·이름표와 같은 기준).
     if (state.view === 'tag') TAG_CLUSTERS.filter((c) => !c.shelf).forEach(drawHub);
     else if (state.view === 'network') CLUSTERS.forEach(drawHub);
@@ -885,6 +887,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.strokeStyle = paint('text');
       ctx.stroke();
     }
+    // #1096: 잇기 고리는 점 바깥에 그린다(썸네일 위에 아무것도 올리지 않는다).
+    overlay?.over?.(ctx);
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();

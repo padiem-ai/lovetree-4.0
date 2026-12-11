@@ -46,6 +46,9 @@
     journeySave: fromView('lt41-journey-save', 'draft'),
     journeyStep: fromView('lt41-journey-step', 'step'),
     manageTree: fromView('lt41-manage-tree', 'treeId'),
+    // #1096: 지도 '잇기' — 점을 끌어 옮기기(reparent)·관련 연결 잇기(link)·끊기(unlink)를 셸이 기존 저장 길로 한 번 저장한다. 되돌리기도 같은 길의 반대 일이다.
+    mapConnect: fromView('lt41-map-connect', 'requestId, treeId, action (reparent|link|unlink), momentId, targetId, relation?'),
+    mapConnectResult: fromShell('lt41-map-connect-result', 'requestId, ok, code?'),
     // #2017: 표지 고르기 창을 연다(서재 ⋯ '표지 바꾸기' · 책 ⋯ '이 순간을 표지로'). momentId가 있으면 그 순간을 표지로 고른 채 연다.
     coverPick: fromView('lt41-cover-pick', 'treeId, momentId?'),
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),
