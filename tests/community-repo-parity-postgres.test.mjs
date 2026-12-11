@@ -328,6 +328,29 @@ test('#1924 순간 댓글은 시험 계정 글을 거른 뒤 요청한 개수와
   ]);
 });
 
+test('#2547 PostgreSQL·메모리: 모든 답글이 차단된 지운 댓글은 트리와 순간의 첫 자리를 차지하지 않는다', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, communityRepo, seedComment, block }) => {
+    const shareId = shareKey('alpha');
+    for (const [prefix, momentId] of [['tree', null], ['moment', 'root']]) {
+      const scope = { shareId, ...(momentId ? { momentId } : {}) };
+      await seedComment({ ...scope, commentId: prefix+'-older', subjectId: 'alpha', createdAt: date(1) });
+      await seedComment({ ...scope, commentId: prefix+'-parent', subjectId: 'alpha', createdAt: date(2) });
+      await seedComment({ ...scope, commentId: prefix+'-reply', parentId: prefix+'-parent', subjectId: 'beta', createdAt: date(3) });
+      await communityRepo.deleteComment({ productId, commentId: prefix+'-parent', subjectId: 'alpha' });
+    }
+    await block('beta', 'reader');
+    const opts = {productId, shareId, limit:1};
+    const ids = rows => rows.map(({id})=>id);
+    return [
+      ids(await communityRepo.listComments({...opts, viewerSubjectId:'reader'})),
+      ids(await communityRepo.listMomentComments({...opts, momentId:'root', viewerSubjectId:'reader'})),
+      ids(await communityRepo.listComments(opts)),
+      ids(await communityRepo.listMomentComments({...opts, momentId:'root'}))
+    ];
+  });
+  assert.deepEqual(result,[['tree-older'],['moment-older'],['tree-parent','tree-reply'],['moment-parent','moment-reply']]);
+});
+
 // #2351 3단계(대표 결정 12-10): 정지·영구 정지 중인 회원이 남긴 공감·즐겨찾기는 남의 숫자에서 빠지고, 풀리면 다시 센다.
 // 공개 숨김과 같은 경계(suspendedOwnerSql)를 쓰므로 쓰기 제한은 빼지 않는다. 본인 표시(favored·hearted·mine)는 그대로다.
 test('#2351 정지 회원의 공감·즐겨찾기는 숫자에서 빠지고 풀면 다시 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
