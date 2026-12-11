@@ -983,7 +983,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    const opened=await page.evaluate(()=>window.__assistOpen[0]?.initialContent);
    assert.deepEqual(opened,{type:'translate',id:'cmtcap0001',title:'번역',text:'This stage was really beautiful tonight, thank you.'},'판 열기 이벤트에 댓글 내용이 실린다');
    assert.equal(await box.locator('.lt-translate-custom-row').count(),0,'직접 쓰기 입력 줄은 더 이상 없다');
-   await commentP.click();await menu.waitFor({state:'hidden'});
+   // AI 부탁은 열린 창(미리보기 다이얼로그)까지 닫으므로 댓글을 다시 누를 필요가 없다.
    await ctx.close();
   }
  }finally{
