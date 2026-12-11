@@ -66,8 +66,8 @@ test('넓은 화면: ☰ 가 없고 첫 화면·공지가 계정 메뉴에 한 �
       assert.equal(items.some((text) => text.includes('운영센터')), false, '일반 회원에게 운영센터 줄이 없다');
       assert.deepEqual(
         await page.evaluate(() => [...document.querySelectorAll('#account-popover .account-menu-group')].filter((el) => el.getClientRects().length).map((el) => el.textContent.trim())),
-        ['내 활동', '알림·도움', '설정'],
-        '묶음 제목 순서(#2229)'
+        [],
+        '묶음 이름은 없다(#2542 — 대표 결정으로 #2229 묶음 제목을 없앴다)'
       );
 
       // 바깥 누름·Esc 로 닫히고 초점은 계정 단추로 돌아온다.
@@ -104,17 +104,18 @@ test('계정 메뉴의 운영센터 칸은 관리자에게만 로그아웃 바�
         assert.equal(await shows(page, '#account-try-toggle'), expected, `관리자=${admin}: 시험 보기 칸 노출=${expected}`);
         if (expected) {
           const order = await page.evaluate(() => {
-            const visible = [...document.querySelectorAll('#account-popover [role=menuitem]')].filter((el) => el.getClientRects().length && !el.hidden);
+            const visible = [...document.querySelectorAll('#account-popover [role="menuitem"], #account-popover [role="switch"]')].filter((el) => el.getClientRects().length && !el.hidden);
             const at = (id) => visible.indexOf(document.getElementById(id));
+            const atText = (label) => visible.findIndex((el) => el.textContent.includes(label));
             return {
-              ops: at('account-ops'), trial: at('account-try-toggle'), terms: at('account-terms'), logout: at('account-logout'),
+              ops: at('account-ops'), trial: at('account-try-toggle'), journal: atText('오늘 사용 일지'), terms: at('account-terms'), logout: at('account-logout'),
               heading: [...document.querySelectorAll('#account-popover .account-menu-group')].filter((el) => el.getClientRects().length).map((el) => el.textContent.trim()).join('|')
             };
           });
-          // #2229: 운영 묶음(운영센터·시험 보기)은 설정 다음, 약관 줄 앞이며 로그아웃은 끝이다.
-          assert.equal(order.heading, '내 활동|알림·도움|설정|운영', '운영자 메뉴 묶음 순서');
+          // #2542: 묶음 이름 없이 구분선만 — 운영 덩어리(운영센터·시험 보기)는 설정 다음, 일지 덩어리 뒤에 약관 줄, 로그아웃은 끝이다.
+          assert.equal(order.heading, '', '묶음 이름이 없다(#2542)');
           assert.equal(order.ops + 1, order.trial, '운영센터 다음이 시험 보기다');
-          assert.ok(order.trial < order.terms && order.terms < order.logout, '운영 묶음 뒤에 약관 줄, 끝에 로그아웃');
+          assert.ok(order.trial < order.journal && order.journal < order.terms && order.terms < order.logout, '운영·일지 덩어리 뒤에 약관 줄, 끝에 로그아웃');
           assert.equal(await page.evaluate(() => document.getElementById('account-ops').getAttribute('href')), '/admin.html', '운영센터 입구는 /admin.html 이다');
         }
       } finally {
@@ -140,7 +141,10 @@ test('390: ☰ 는 그대로 보이고 계정 메뉴에는 첫 화면·공지를
       await page.waitForFunction(() => !document.getElementById('header-overflow').hidden, null, { timeout: 5000 });
       const fold = await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.textContent.trim()));
       assert.equal(fold.filter((text) => text === '공지').length, 1, '390 ☰ 메뉴에 공지가 한 번 있다');
-      assert.equal(fold.at(-1), '로그아웃', '390 ☰ 메뉴도 로그아웃이 마지막이다(#2083)');
+      // #2542 보충: 휴대폰 이동판에는 로그아웃·로그인을 두지 않는다(계정 동그라미가 맡는다). 맨 아래는 약관 줄이다.
+      assert.equal(fold.includes('로그아웃'), false, '390 ☰ 메뉴에 로그아웃이 없다(#2542 보충)');
+      assert.equal(fold.includes('로그인'), false, '390 ☰ 메뉴에 로그인이 없다(#2542 보충)');
+      assert.equal(fold.at(-1), '이용약관', '390 ☰ 메뉴 맨 아래는 이용약관이다(#2542 보충)');
     } finally {
       await ctx.close();
     }
@@ -201,8 +205,8 @@ test('#2229 계정·☰ 메뉴: 묶음 순서, 운영 0, 한 줄, 왼쪽 시작�
           }, menuId);
           const tag = `${width}/${kind}`;
           // 1. 묶음 제목 순서 — 계정 메뉴는 표 그대로, ☰는 같은 상대 순서.
-          if (!phone) assert.deepEqual(got.groups, ['내 활동', '알림·도움', '설정'], tag + ' 묶음 제목 순서');
-          else assert.deepEqual(got.foldGroups.filter((name) => ['내 활동', '알림·도움'].includes(name)), ['내 활동', '알림·도움'], tag + ' ☰ 묶음 순서');
+          if (!phone) assert.deepEqual(got.groups, [], tag + ' 묶음 이름 없음(#2542)');
+          else assert.deepEqual(got.foldGroups.filter((name) => ['내 활동', '알림·도움'].includes(name)), [], tag + ' ☰ 묶음 이름 없음(#2542 보충)');
           // 2. 운영 묶음 0 — 손님·일반 회원.
           assert.equal(got.opsHeading, false, tag + ' 운영 묶음 없음');
           assert.equal(got.opsRow, false, tag + ' 운영센터·시험 보기 줄 없음');
@@ -235,6 +239,73 @@ test('#2229 계정·☰ 메뉴: 묶음 순서, 운영 0, 한 줄, 왼쪽 시작�
           }
         } finally {
           await ctx.close();
+        }
+      }
+    }
+  } finally {
+    await closeAll(() => browser?.close(), () => closeServer(server));
+  }
+});
+
+// #2542: 역할별 줄·등급 배지·시험 보기 스위치·긴 이름이 잘리지 않음. 1440·390 × 밤·정원.
+test('#2542 계정 메뉴: 역할별 줄·등급 배지·시험 보기 스위치·긴 이름(1440·390 × 밤·정원)', { skip: skip || undefined, timeout: 300000 }, async () => {
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const cases = [
+      { tag: '일반 Plus', account: { tier: 'plus' }, badge: 'Plus', journal: false, ops: false },
+      { tag: '페르소나 Free', account: { aiCustomer: true, tier: 'free' }, badge: 'Free', journal: true, ops: false },
+      { tag: '관리자', account: { admin: true, tier: 'max' }, badge: '관리자', journal: true, ops: true }
+    ];
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        for (const c of cases) {
+          const tag = `${c.tag} ${width} ${theme}`;
+          const { ctx, page } = await openShellState(browser, base, {
+            kind: 'member', width, height, theme, touch: width === 390,
+            account: c.account, prefs: { displayName: '아주긴표시이름입니다확인' }
+          });
+          try {
+            // 등급 배지는 /api/account 답(tier)의 표시 이름으로 온다(#2542).
+            await page.waitForFunction((badge) => document.getElementById('account-tier-badge')?.textContent === badge, c.badge, { timeout: 8000 });
+            // 머리 줄 이름은 처음 몇 글자만으로 자르지 않는다(#2542) — 긴 이름 전체가 들어간다.
+            assert.equal(await page.evaluate(() => document.getElementById('account-email')?.textContent), '아주긴표시이름입니다확인', tag + ' 이름이 글자수 자름 없이 보인다');
+            await page.click('#account-avatar');
+            await page.waitForFunction(() => !document.getElementById('account-popover').hidden, null, { timeout: 5000 });
+            const items = await visibleMenu(page);
+            const has = (label) => items.some((text) => text.includes(label));
+            const indexOf = (label) => items.findIndex((text) => text.includes(label));
+            assert.equal(has('내 글 반응'), true, tag + ' 내 글 반응 줄이 있다(#2542)');
+            assert.equal(has('러브트리 새 소식'), true, tag + ' 러브트리 새 소식 줄이 있다(#2542)');
+            assert.equal(has('오늘 사용 일지'), c.journal, tag + ' 오늘 사용 일지(페르소나·관리자만)');
+            assert.equal(has('운영센터'), c.ops, tag + ' 운영센터(관리자만)');
+            // 휴대폰에서는 공지·첫 화면으로 줄을 ☰ 이동판이 맡아 계정 메뉴에서 숨긴다(기존 규칙) — 보이는 줄끼리 순서만 본다.
+            const orderLabels = ['내 글 반응', '러브트리 새 소식', '설정', '첫 화면으로', '개인정보 처리방침'];
+            const positions = orderLabels.map((label) => indexOf(label)).filter((i) => i >= 0);
+            assert.deepEqual(positions, [...positions].sort((a, b) => a - b), tag + ' 메뉴 줄 순서(#2542)');
+            assert.equal(items.at(-1), '로그아웃', tag + ' 로그아웃이 마지막');
+            // 모든 줄 누름 영역 44px 이상.
+            const short = await page.evaluate(() => [...document.querySelectorAll('#account-popover [role="menuitem"]')]
+              .filter((el) => el.getClientRects().length)
+              .map((el) => ({ text: el.textContent.trim(), height: el.getBoundingClientRect().height }))
+              .filter((row) => row.height < 44));
+            assert.deepEqual(short, [], tag + ' 44px 미만 줄 없음');
+            if (c.ops) {
+              // 시험 보기는 켬·끔 상태가 보이는 스위치이고(#2542), 누르면 상태가 뒤집힌다.
+              await page.waitForFunction(() => document.getElementById('account-try-toggle')?.getAttribute('aria-checked') === 'false', null, { timeout: 5000 });
+              const sw = page.locator('#account-try-toggle');
+              assert.equal(await page.evaluate(() => !!document.querySelector('#account-try-toggle .lt-try-switch')), true, tag + ' 시험 보기는 스위치 모양이다');
+              await sw.click();
+              await page.waitForFunction(() => document.getElementById('account-try-toggle')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 });
+              assert.equal(await page.evaluate(() => document.getElementById('account-try-label')?.textContent), '시험 보기', tag + ' 스위치 이름은 시험 보기');
+            } else {
+              assert.equal(await page.evaluate(() => document.getElementById('account-try-toggle')?.getClientRects().length ?? 0), 0, tag + ' 시험 보기 스위치가 보이지 않는다');
+            }
+          } finally {
+            await ctx.close();
+          }
         }
       }
     }

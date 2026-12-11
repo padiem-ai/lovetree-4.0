@@ -232,7 +232,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* 둘러보기: 탭·검색·정렬을 고정 높이의 한 줄로. 색은 기존 토큰만 사용한다. */
 /* #1766: 한 줄의 높이를 48px로 맞춘다(작은 쪽을 올려 맞추고, 누름 영역은 44px 이상 유지). */
-#community-panel .community-top-row{position:relative;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px}
+#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px;background:var(--lt-stage);box-shadow:0 1px 0 var(--lt-role-line)}
+/* #2543 후속: 붙었을 때 패널 안쪽 여백(위 26px·휴대폰 20px) 틈으로 카드가 비치지 않게 바탕을 같은 색으로 덮는다. 제목·안내문은 이 띠 위로 그린다. */
+#community-panel .community-top-row::before{content:"";position:absolute;left:0;right:0;top:-26px;height:26px;background:var(--lt-stage)}
+#community-panel #community-tree-panel .panel-heading,#community-panel #community-tree-panel .panel-note{position:relative;z-index:30}
+@media(max-width:780px){#community-panel .community-top-row::before{top:-20px;height:20px}}
 #community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:48px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
 #community-panel .community-top-row .community-tabs button{height:48px;min-height:48px}
 #community-panel .community-top-row #community-search-form{position:relative;display:flex;flex:0 0 108px;align-items:center;gap:0;min-width:0;max-width:100%;height:48px;margin:0 0 0 auto;padding:0}
@@ -693,7 +697,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
- /* #2440: 지역 칩은 좁은 화면에서도 글자를 그대로 보여 준다(0px 알약으로 바꾸지 않는다). */
+ /* #2543: 지역 단추 이름은 '지역 ▾'로 맞춘다(휴대폰 줄임은 paintRegionScope가 글자로 한다 — 0px 서식은 작은글자 검사에 걸린다). */
  #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
  #community-panel .community-top-row.is-crowded::-webkit-scrollbar{display:none}
@@ -956,3 +960,19 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .lt-translate-toggle:disabled{cursor:progress;text-decoration:none}
 .lt-translate-badge{display:block;width:fit-content;justify-self:start;margin:6px 0 2px;padding:1px 8px;border:1px solid currentColor;border-radius:var(--lt-r-pill,999px);color:inherit;font-size:12px;font-weight:600;line-height:1.5;text-shadow:none}
 .lt-translate-note{flex:1 1 100%;color:inherit;font-size:12px;line-height:1.45}
+
+/* #2543: 안내문은 ※만 주황. 휴대폰 [트리·순간]은 정렬 단추와 같은 접은 단추로 바꾼다(PC는 펼친 탭 그대로). */
+#community-panel .panel-note .community-note-mark{color:var(--lt-accent-orange)}
+#community-panel .community-mobile-tabs{display:none;position:relative;flex:0 0 auto}
+#community-panel .community-mobile-tabs-button{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
+#community-panel .community-mobile-tabs-button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+#community-panel .community-mobile-tabs-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink);cursor:pointer}
+@media(max-width:780px){
+ #community-panel .community-top-row .community-mobile-tabs{display:block;order:-2}
+ /* #2543 후속: 휴대폰 줄 순서 [트리·순간][카드 보기][][★][최신][전체][지역] — 회원 정보가 늦게 와도 앞 단추들이 밀리지 않게 한다(CLS·탭 시작 위치). */
+ #community-panel .community-top-row:not(.is-moments) .community-discover-picker{order:-1}
+ #community-panel .community-top-row:not(.is-moments) .community-tree-scope{order:3}
+ #community-panel .community-top-row:not(.is-moments) .community-region-scope{order:4}
+ #community-panel:has(#community-tab-trees) .community-top-row .community-tabs,
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{display:none}
+}

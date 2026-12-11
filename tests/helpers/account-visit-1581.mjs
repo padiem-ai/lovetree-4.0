@@ -59,8 +59,10 @@ test('#1581 설정 선택 표시와 가로 계정 메뉴의 마지막 단추', {
     });
     assert.ok(menu.bottom<=391&&menu.end<=menu.bottom+1,JSON.stringify(menu));
     assert.equal(menu.scroll,'auto');
-    assert.equal(menu.last,'로그아웃');
-    await page.locator('#header-overflow .lt-fold-account').click();await page.waitForSelector('#account-settings[open]');
+    // #2542 보충: 휴대폰 이동판 맨 아래는 이용약관이고 로그아웃은 계정 동그라미(C) 메뉴가 맡는다.
+    assert.equal(menu.last,'이용약관');
+    await page.locator('#account-avatar').click();await page.waitForSelector('#account-popover:not([hidden])');
+    await page.locator('#account-open-settings').click();await page.waitForSelector('#account-settings[open]');
     await click(page,'settings-tab-records');
     assert.equal(await page.locator('[data-quick-target="current"]').getAttribute('aria-checked'),'true');
     await page.locator('[data-quick-target="fixed"]').click();

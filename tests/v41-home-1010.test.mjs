@@ -664,3 +664,52 @@ test('#2372 첫 트리 알림 판정 — 기준을 처음 넘는 순간에만 �
   // 1+1로 순간 합만 기준에 닿고 한 트리가 2개가 아니면 알리지 않는다.
   assert.equal(guide.firstTreeNoticeDue({ prevCount: 1, state: at([treeWith2372(1), { id: 'u1', moments: [{ id: 'x' }] }]), notifiedAt: 0 }), false);
 });
+
+// #2542 보충(대표 지적 12-11 06:27): 첫 화면 숫자 두 줄 사이가 한 줄 높이만큼 벌어지지 않고 한 덩어리로 보인다.
+// 누름 영역 44px는 유지하되 글자 줄 간격만 좁힌다(행 겹침 없음). 1440·390 × 밤·정원.
+test('#2542 첫 화면 숫자 두 줄 간격 — 글자 간격 좁고 누름 영역 44px 유지(1440·390 × 밤·정원)', { skip: REQUIRE1010 ? false : skip1010, timeout: 300000 }, async () => {
+  if (skip1010) assert.fail(skip1010);
+  const browser = await chromium1010.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      for (const theme of ['night', 'garden']) {
+        const h = await boot1010(browser, { width, mix: true, theme });
+        try {
+          await h.frame.waitForFunction(() => {
+            const root = document.getElementById('orbit')?.shadowRoot;
+            const el = root?.querySelector('.home-action-group:has([data-do="trees"]) .home-count');
+            return el && !el.hidden && el.textContent.includes('내 트리');
+          }, null, { timeout: 20000 });
+          const m = await h.frame.locator('.home-action-group:has([data-do="trees"]) .home-count').evaluate(el => {
+            const rows = [...el.querySelectorAll('.home-count-line')];
+            const textBox = (row) => {
+              const cells = [...(row?.querySelectorAll('.home-count-name,.home-count-value') || [])]
+                .map(c => c.getBoundingClientRect()).filter(r => r.height > 0);
+              if (!cells.length) return null;
+              return { top: Math.min(...cells.map(r => r.top)), bottom: Math.max(...cells.map(r => r.bottom)) };
+            };
+            const box = (row) => row?.querySelector('.home-count-item')?.getBoundingClientRect() || null;
+            const first = box(rows[0]), second = box(rows[1]);
+            const t1 = textBox(rows[0]), t2 = textBox(rows[1]);
+            return {
+              rows: rows.length,
+              texts: rows.map(row => row.textContent.trim()),
+              heights: [first?.height || 0, second?.height || 0],
+              overlap: first && second ? Math.max(0, first.bottom - second.top) : null,
+              textGap: t1 && t2 ? t2.top - t1.bottom : null
+            };
+          });
+          const tag = `${width} ${theme}`;
+          assert.equal(m.rows, 2, tag + ' 숫자 줄은 두 줄: ' + JSON.stringify(m));
+          assert.match(m.texts[0], /^내 트리 \d+$/, tag + ' 첫 줄은 내 트리 숫자');
+          // 터치 기기는 누름 영역 44px, 마우스(pointer:fine)는 기존 설계(#2079)의 24px다 — 어느 쪽이든 줄이지 않는다.
+          const coarse = await h.frame.evaluate(() => matchMedia('(pointer:coarse)').matches);
+          const minTouch = coarse ? 44 : 24;
+          assert.ok(m.heights.every(v => v >= minTouch), tag + ` 누름 영역 ${minTouch}px 유지(coarse=${coarse}): ` + JSON.stringify(m.heights));
+          assert.equal(m.overlap, 0, tag + ' 두 줄 누름 영역이 겹치지 않는다');
+          assert.ok(m.textGap !== null && m.textGap >= 0 && m.textGap <= 16, tag + ' 글자 줄 간격 16px 이하(한 덩어리): ' + m.textGap);
+        } finally { await close1010(h); }
+      }
+    }
+  } finally { await browser.close(); }
+});

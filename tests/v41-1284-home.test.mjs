@@ -417,7 +417,7 @@ test('#2079 첫 화면 세로 카드와 입력 방식별 숫자 간격',{timeout
     assert.equal(result.rows.length,6,key+' 숫자 여섯 항목');
     assert.ok(result.rows.every(r=>r.w>=(touch?44:24)&&r.h>=(touch?44:24)),key+' 누름 영역');
     assert.equal(result.overlaps,0,key+' 숫자 영역 겹침');
-    if(!touch)assert.ok(result.gaps.every(g=>g>=4&&g<=6),key+' 글자 사이 4~6px');
+    if(!touch)assert.ok(result.gaps.every(g=>g>=8&&g<=12),key+' 글자 사이 8~12px(#2542 대표 결정)');
     assert.equal(result.orbit,0,key+' 세로 카드와 궤도 카드 겹침');
     assert.ok(Math.abs(result.media.width/result.media.height-5/8)<.02,key+' 영상 칸 5:8');
     assert.ok(result.media.height>(width===390?224:238.5),key+' 수정 전보다 높은 영상');

@@ -39,7 +39,7 @@ test('로그아웃 상태는 기존 로그인 알약, 로그인 상태는 첫 �
   const inState = accountPresentation({owned: true, email: 'kate@example.test'});
   assert.equal(inState.mode, 'avatar');
   assert.equal(inState.initial, 'K');
-  assert.equal(inState.label, 'kate…');
+  assert.equal(inState.label, 'kate@example.test', '이름 자름 없이 전체를 쓴다(#2542)');
   assert.equal(inState.title, 'kate@example.test', '전체 주소는 제목으로 읽는다');
   assert.equal(inState.ariaLabel, '내 계정 메뉴, kate@example.test으로 로그인됨');
   assert.equal(accountPresentation({owned: true, email: 'kate@example.test'}).ariaLabel, '내 계정 메뉴, kate@example.test으로 로그인됨');
@@ -727,15 +727,16 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
         const logout = document.getElementById('account-logout');
         return {
           labels: [...pop.querySelectorAll('.account-menu-group')].filter((el) => !el.hidden).map((el) => el.textContent.trim()),
-          divider: cs(logout).borderTopWidth + ' ' + cs(logout).borderTopStyle,
-          order: pop.lastElementChild === logout,
+          // #2542: 구분선은 로그아웃이 든 덩어리 위쪽에 있다(묶음 이름 대신 구분선만).
+          divider: (() => { const c = cs(logout.closest('.account-menu-items')); return c.borderTopWidth + ' ' + c.borderTopStyle; })(),
+          order: [...pop.querySelectorAll('[role="menuitem"]')].filter((el) => !el.hidden).at(-1) === logout,
           opsLocation: document.getElementById('settings-ops-open')?.closest('#account-settings-account')?.id,
           bgs: [...pop.querySelectorAll('button')].filter(b => !b.hidden).map(b => cs(b).backgroundColor),
           colors: [...pop.querySelectorAll('button')].filter(b => !b.hidden).map(b => cs(b).color),
           panelBg: cs(pop).backgroundColor
         };
       });
-      assert.deepEqual(got.labels, ['내 활동', '알림·도움', '설정'], theme + ': 묶음 제목 순서(운영은 숨김)');
+      assert.deepEqual(got.labels, [], theme + ': 묶음 이름 없음(#2542)');
       assert.equal(got.divider, '1px solid', theme + ': 구분선 유지');
       assert.equal(got.order, true, theme + ': 로그아웃은 끝에 있다');
       assert.equal(got.opsLocation, 'account-settings-account', theme + ': 운영센터는 설정에 있다');
