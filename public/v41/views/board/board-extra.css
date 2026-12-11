@@ -464,5 +464,5 @@ html[lang="en"][data-v41-screen=board] body .lt-screen-toolbar #fitBtn{padding-i
   html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{padding-inline:12px}
 }
 @media(max-width:600px){
-  html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch .modeSwitchBtn{padding-inline:10px}
+  html[lang="en"][data-v41-screen=board] .lt-screen-toolbar :is(.lt-toolbar-tools,.lt-toolbar-menu) .boardModeSwitch .modeSwitchBtn{padding-inline:10px;font-size:12px}
 }
