@@ -17,6 +17,15 @@ import { USAGE_METRICS, kstDay, shiftDay } from './usage-daily.js';
 
 const ALL_TIME_SINCE = '1970-01-01T00:00:00.000Z';
 
+// #2407 3단계 사람 묶음: 가입·탈퇴 신청·실삭제는 기존 집계 계약(since 이후 누적)을 날짜 경계별로
+// 차감해 일별 값을 만든다 — 새 표·새 저장 쿼리 없이 지금 있는 숫자를 날짜별로만 나눈다.
+// 접속자 일별 이력은 last_seen이 덮어써 소급할 수 없어 넣지 않는다(오늘 값은 카드에 이미 보인다).
+export const PEOPLE_DAILY_METRICS = Object.freeze(['member_signup', 'withdrawal_requested', 'withdrawal_completed']);
+
+function kstDayStartIso(day) {
+  return new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+}
+
 /** 집계 값이 없거나 이상해도 화면에는 안전한 음이 아닌 정수만 오른다(admin-stats와 같은 규칙). */
 function count(value) {
   const number = Number(value);
@@ -78,8 +87,10 @@ export function createAdminUsageService({ repo, productId, now = () => new Date(
       const trackedCell = metric => !hasUsageRepo
         ? { today: null, reason: 'not_tracked' }
         : (dailyRows ? { today: trackedToday(metric) } : { today: null, reason: 'unavailable' });
+      const youtubeNow = youtubeUsageOf(youtubeClient);
+      const youtubeCap = youtubeNow && Number.isSafeInteger(youtubeNow.cap) && youtubeNow.cap > 0 ? youtubeNow.cap : null;
       const daily = days === 7 || days === 30
-        ? (dailyRows ? { days: windowDays, fromDay, toDay, byMetric } : null)
+        ? (dailyRows ? { days: windowDays, fromDay, toDay, youtubeCap, byMetric } : null)
         : undefined;
       let totalRow;
       let todayRow;
@@ -89,15 +100,44 @@ export function createAdminUsageService({ repo, productId, now = () => new Date(
       } catch { throw new ApiError(503, 'admin_usage_unavailable', '숫자를 세지 못했어요.'); }
       const total = totalRow && typeof totalRow === 'object' ? totalRow : {};
       const today = todayRow && typeof todayRow === 'object' ? todayRow : {};
+      // #2407 3단계 사람 일별: 날짜 경계별 누적 합을 차감한다. 실패하면 그 묶음만 비워 둔다(0으로 지어내지 않는다).
+      if (daily) {
+        const peopleSums = (row) => {
+          const r = row && typeof row === 'object' ? row : {};
+          return {
+            member_signup: count(r.accountsNewReal) + count(r.accountsNewAi) + count(r.accountsNewTester),
+            withdrawal_requested: count(r.withdrawalsRequested),
+            withdrawal_completed: count(r.withdrawalsCompleted)
+          };
+        };
+        try {
+          const boundaries = [];
+          for (let offset = -(windowDays - 1); offset <= 1; offset++) boundaries.push(shiftDay(toDay, offset));
+          const cumulative = [];
+          for (const boundary of boundaries) {
+            cumulative.push(boundary === toDay
+              ? peopleSums(todayRow)
+              : peopleSums(await repo.aggregate({ productId, since: kstDayStartIso(boundary), now: atIso })));
+          }
+          for (const metric of PEOPLE_DAILY_METRICS) {
+            byMetric[metric] = boundaries.slice(0, -1).map((day, index) => ({
+              day,
+              count: Math.max(0, cumulative[index][metric] - cumulative[index + 1][metric])
+            }));
+          }
+        } catch {
+          for (const metric of PEOPLE_DAILY_METRICS) byMetric[metric] = [];
+        }
+      }
       return {
         checkedAt: atIso,
-        youtube: youtubeUsageOf(youtubeClient),
+        youtube: youtubeNow,
         members: {
           total: count(total.accountsReal) + count(total.accountsAi) + count(total.accountsTester),
           today: count(today.accountsNewReal) + count(today.accountsNewAi) + count(today.accountsNewTester)
         },
         visitors: { today: count(total.activeToday) },
-        searches: trackedCell('explore_search'),
+        searches: { ...trackedCell('explore_search'), emptyToday: !hasUsageRepo ? null : trackedToday('explore_search_empty') },
         ai: {
           assist: trackedCell('ai_assist'),
           autoModeration: await autoModerationToday(range)

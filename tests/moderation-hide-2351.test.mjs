@@ -307,14 +307,14 @@ function scripted(decide) {
   return { calls, judge };
 }
 
-async function aiSetup({ enabled = true, autoHide = true, judge, dailyLimit = 100, maxConcurrent = 1, clock, visibilityRepo = null, url = '', key = '', fetchImpl } = {}) {
+async function aiSetup({ enabled = true, autoHide = true, judge, dailyLimit = 100, maxConcurrent = 1, clock, visibilityRepo = null, url = '', key = '', fetchImpl, onUsage = null } = {}) {
   const stamp = clock || sharedClock();
   const base = await setup({ now: stamp.now });
   let n = 0;
   // 기존 숨김 단정은 자동 숨김 켜짐으로 본다. 판단만 기록 시험은 autoHide:false를 명시한다.
   const moderator = createAutoModerator({
     communityRepo: base.communityRepo, shareRepo: base.shareRepo, workspaceRepo: base.workspaceRepo, visibilityRepo,
-    productId: PRODUCT, enabled, autoHide, judge, url, key, fetchImpl, dailyLimit, maxConcurrent, now: stamp.now,
+    productId: PRODUCT, enabled, autoHide, judge, url, key, fetchImpl, dailyLimit, maxConcurrent, now: stamp.now, onUsage,
     makeId: () => 'attempt' + String(++n).padStart(8, '0')
   });
   const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
@@ -632,6 +632,57 @@ test('#2351 Chat 계약 길이·태그·중복·주소 모양에 맞게 자르�
   assert.equal(readAiModerationSettings({ LT_AI_MODERATION_AUTO_HIDE: 'true' }).autoHide, false);
   const limitedJudge = createHttpModerationJudge({ url: 'https://judge.test/moderation', key: 'k2351', fetchImpl: async () => ({ ok: false, status: 429 }) });
   assert.deepEqual(await limitedJudge(payload), { status: 'limited' });
+});
+
+// #2407 3단계: 자동 검토 호출·꺼짐·한도가 이름만으로 오른다. 세기가 던져도 검토는 끝난다.
+test('#2407 3단계 자동 검토 계측: 예약·꺼짐·창구 한도·로컬 한도를 나눠 센다', async () => {
+  const recorded = [];
+  const onUsage = (metric) => recorded.push(metric);
+  const makeComment = async (d, id, body) => d.communityRepo.createComment({
+    productId: PRODUCT, commentId: id, shareId: d.share.shareId, subjectId: 'bob', body, clientKey: `ck-${id}`
+  });
+
+  const allowed = scripted(payload => allowDecision(payload));
+  const d1 = await aiSetup({ judge: allowed.judge, onUsage, maxConcurrent: 1 });
+  assert.equal(d1.moderator.reviewComment(await makeComment(d1, 'comment-2407-allow', '평범한 댓글입니다')), true);
+  await d1.moderator.waitForIdle();
+  assert.deepEqual(recorded, ['ai_moderation'], '판단이 끝나면 호출 1만 센다');
+
+  recorded.length = 0;
+  const unavailable = scripted(() => ({ status: 'unavailable' }));
+  const d2 = await aiSetup({ judge: unavailable.judge, onUsage, maxConcurrent: 1 });
+  d2.moderator.reviewComment(await makeComment(d2, 'comment-2407-unavail', '판단 불가 댓글입니다'));
+  await d2.moderator.waitForIdle();
+  assert.deepEqual(recorded, ['ai_moderation', 'ai_moderation_unavailable']);
+
+  recorded.length = 0;
+  const limited = scripted(() => ({ status: 'limited' }));
+  const d3 = await aiSetup({ judge: limited.judge, onUsage, maxConcurrent: 1 });
+  d3.moderator.reviewComment(await makeComment(d3, 'comment-2407-limited', '한도 댓글입니다'));
+  await d3.moderator.waitForIdle();
+  assert.deepEqual(recorded, ['ai_moderation', 'ai_moderation_limit'], '창구 429는 한도로 센다');
+
+  recorded.length = 0;
+  const local = scripted(payload => allowDecision(payload));
+  const d4 = await aiSetup({ judge: local.judge, onUsage, dailyLimit: 1, maxConcurrent: 1 });
+  d4.moderator.reviewComment(await makeComment(d4, 'comment-2407-first', '첫 번째 댓글입니다'));
+  await d4.moderator.waitForIdle();
+  d4.moderator.reviewComment(await makeComment(d4, 'comment-2407-second', '두 번째 댓글입니다'));
+  await d4.moderator.waitForIdle();
+  assert.deepEqual(recorded, ['ai_moderation', 'ai_moderation_limit'], '로컬 하루 상한에 걸린 둘째 검토를 센다');
+  assert.equal(local.calls.length, 1, '한도에 걸린 검토는 판단기를 부르지 않는다');
+
+  const throwing = scripted(payload => allowDecision(payload));
+  let attempts = 0;
+  const d5 = await aiSetup({
+    judge: throwing.judge, maxConcurrent: 1,
+    onUsage: () => { attempts += 1; throw new Error('counter down'); }
+  });
+  d5.moderator.reviewComment(await makeComment(d5, 'comment-2407-throw', '세기 실패 댓글입니다'));
+  await d5.moderator.waitForIdle();
+  assert.equal(attempts, 1);
+  assert.equal(throwing.calls.length, 1, '세기 실패가 검토를 막지 않는다');
+  assert.ok(!recorded.join(',').includes('댓글'), '댓글 본문이 세기에 실렸다');
 });
 
 test('#2351 Chat 계약 제목·본문·영상 제목이 모두 비면 보내지 않고 대기 기록도 만들지 않는다', async () => {

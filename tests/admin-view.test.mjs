@@ -451,6 +451,59 @@ test('#2407 2단계 날짜별 표 모델 — 날짜 칸을 맞추고 없는 칸�
   assert.equal(dailyUsageTable({ok: true, payload: {ok: true, usage: {}}}).error, true);
 });
 
+// #2407 3단계: 묶음 칸이 줄마다 붙고, YouTube 하루 단위가 상한의 절반을 넘으면 그 칸만 경고한다.
+// 빈 배열로 온 묶음(파생 실패)은 0으로 지어내지 않고 null 칸으로 둔다.
+test('#2407 3단계 날짜별 표 모델 — 묶음·50% 경고·모르는 칸', () => {
+  const days = ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'];
+  const series = (values) => days.map((day, index) => ({day, count: values[index] ?? 0}));
+  const usage = {youtube: {cap: 9000}, daily: {days: 7, youtubeCap: 9000, byMetric: {
+    youtube_units: series([0, 4499, 4500, 4501, 9000, 0, 100]),
+    member_signup: [],
+    playlist_import: series([0, 1, 0, 0, 0, 2, 1])
+  }}};
+  const model = dailyUsageTable({ok: true, payload: {ok: true, usage}});
+  assert.equal(model.error, false);
+  assert.equal(model.youtubeCap, 9000);
+  const rowOf = (metric) => model.rows.find(row => row.metric === metric);
+  assert.equal(rowOf('visitors').bundle, 'people');
+  assert.equal(rowOf('youtube_units').bundle, 'youtube');
+  assert.equal(rowOf('playlist_import').bundle, 'import');
+  assert.equal(rowOf('explore_search_empty').bundle, 'search');
+  assert.equal(rowOf('scout_ok').bundle, 'ai');
+  assert.equal(rowOf('translate_ok').bundle, 'ai', '번역 나누기도 AI 묶음에 있다');
+  assert.deepEqual(rowOf('youtube_units').warnings, [false, false, false, true, true, false, false], '상한의 절반을 넘는 날만 경고한다(딱 절반은 아님)');
+  assert.deepEqual(rowOf('member_signup').values, [null, null, null, null, null, null, null], '빈 묶음은 모르는 칸으로 둔다');
+  assert.deepEqual(rowOf('visitors').values, [0, 0, 0, 0, 0, 0, 0], '서버가 보내지 않은 종류는 종전대로 0이다');
+  // 상한이 daily에 없으면 유튜브 칸의 cap을 쓴다.
+  const fallback = dailyUsageTable({ok: true, payload: {ok: true, usage: {youtube: {cap: 10000}, daily: {days: 7, byMetric: {youtube_units: series([5001])}}}}});
+  assert.equal(fallback.youtubeCap, 10000);
+  assert.equal(fallback.rows.find(row => row.metric === 'youtube_units').warnings[0], true);
+});
+
+// #2407 3단계: 유튜브 카드에 종류별 호출·캐시 적중이 함께 오고, 검색 카드에 결과 없음 오늘 횟수가 실린다.
+test('#2407 3단계 카드 모델 — 유튜브 종류별·검색 결과 없음', () => {
+  const stats = statsCards({ok: true, payload: {ok: true, stats: {
+    accounts: {total: 1, real: 1, aiTester: 0, tester: 0},
+    trees: {total: 0, real: 0, aiTester: 0, tester: 0},
+    moments: {total: 0, real: 0, aiTester: 0, tester: 0},
+    usage: {
+      activeToday: 1, activeWindow: 1, withdrawals: {requested: 0, completed: 0},
+      youtube: {totalUnits: 9, cap: 9000, blocked: false, kinds: {
+        videos: {requests: 5, calls: 4, units: 4, cacheHits: 2},
+        playlistItems: {requests: 3, calls: 3, units: 3, cacheHits: 0},
+        commentThreads: {requests: 2, calls: 2, units: 2, cacheHits: 0}
+      }}
+    }
+  }}});
+  assert.deepEqual(stats.usage.youtube.kinds, {videosCalls: 4, playlistCalls: 3, commentsCalls: 2, cacheHits: 2});
+  const cards = endpointUsageCards({ok: true, payload: {ok: true, usage: {
+    members: {total: 1, today: 0}, visitors: {today: 1},
+    searches: {today: 6, emptyToday: 2},
+    ai: {assist: {today: 1}, autoModeration: {today: 0, limit: 100}}
+  }}});
+  assert.deepEqual(cards.searches, {value: 6, emptyToday: 2});
+});
+
 test('journal_date가 비어 있으면 만든 시각을 한국 시각 날짜로 읽는다(UTC 자름이 아니다)', () => {
   // 2026-11-14T19:28:00Z = 한국 시각 2026-11-15 04:28.
   const rows = journalRowsByCustomer([

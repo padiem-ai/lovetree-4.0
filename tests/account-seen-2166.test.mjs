@@ -191,3 +191,32 @@ test('#2166 한국 시각으로 지난 하루에 새 계정만 있고 메일 기
     notifier.close();
   }
 });
+
+// #2407 3단계: 접속 기록이 실제로 쓰인 요청만 방문자 일별 개수로 넘긴다. id는 넘기지 않고
+// 세기가 던져도 인증 결과는 그대로다.
+test('#2407 3단계 방문자 계측: 실제 쓴 기록만 1씩 오르고 세기 실패를 삼킨다', async () => {
+  const repo = createMemoryAccountSeenRepo();
+  const recorded = [];
+  let now = Date.parse(firstSeenAt);
+  const authenticate = createAccountSeenAuth({
+    authenticate: async () => principal,
+    repo, productId, now: () => now,
+    onUsage: (metric) => recorded.push(metric)
+  });
+  const request = { path: '/api/workspace' };
+  assert.deepEqual(await authenticate(request), principal);
+  assert.deepEqual(recorded, ['visitors'], '처음 쓴 기록을 센다');
+  await authenticate(request);
+  assert.deepEqual(recorded, ['visitors'], '캐시 안의 재요청은 세지 않는다');
+  now += ACCOUNT_SEEN_DAY_MS;
+  await authenticate(request);
+  assert.deepEqual(recorded, ['visitors', 'visitors'], '24시간 뒤 다시 쓴 기록을 센다');
+  assert.ok(!recorded.join(',').includes(subjectId), '계정 id가 세기에 실렸다');
+
+  const throwing = createAccountSeenAuth({
+    authenticate: async () => principal,
+    repo: createMemoryAccountSeenRepo(), productId, now: () => now,
+    onUsage: () => { throw new Error('counter down'); }
+  });
+  assert.deepEqual(await throwing(request), principal, '세기 실패가 인증을 막지 않는다');
+});
