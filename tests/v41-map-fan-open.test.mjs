@@ -841,6 +841,8 @@ test('#2290 후속: 1440 정원·밤 60 그물에서 이름표가 점에서 8px 
           const textOf = {};
           for (const l of labels) {
             textOf[l.id] = l.text;
+            // #2546 PC: 뿌리 이름표는 뿌리 점 위·아래 바로 옆에 붙이는 자리라 점거리 8px·선거리 측정에서 뿌리만 뺀다(바탕 알약이 선을 가린다).
+            if (l.id === lt.FIRST.id) continue;
             const d = byId.get(l.id);
             if (!d) continue;
             const r = l.rect;

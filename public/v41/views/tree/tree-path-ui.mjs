@@ -35,16 +35,7 @@ export function createTreePaths(ctx) {
     statusEl.textContent = notice;
     if (fade && notice) noticeTimer = setTimeout(() => { if (notice === text) { notice = ''; renderBar(); } }, 4000);
   };
-  // 고정 완료 알림은 띠 줄이 아니라 몇 초 뒤 사라지는 알약으로 띄운다.
-  let toastTimer = 0;
-  function showPathToast(text) {
-    const toast = $('treePathToast');
-    if (!toast) return;
-    clearTimeout(toastTimer);
-    toast.textContent = text;
-    toast.hidden = false;
-    toastTimer = setTimeout(() => { toastTimer = 0; toast.hidden = true; }, 3500);
-  }
+  // 고정 완료 알림은 길 띠 안 한 줄로 몇 초 띄운다 — 떠 있는 알약은 어느 자리에서도 단추·글을 덮을 수 있다.
 
   /* ── 글자(ko·en 사전) ── */
   function paintWords() {
@@ -72,7 +63,7 @@ export function createTreePaths(ctx) {
     $('treePlayWatchLabel').textContent = t('tree.play.watchEnd');
     $('treePlayWatchHint').textContent = t('tree.play.watchEndHint');
     $('treePlayRetry').textContent = t('tree.play.retry');
-    $('treePlayListLabel').textContent = t('tree.play.list');
+    $('treePlayList').setAttribute('aria-label', t('tree.play.list'));
     paintToggle(play?.player?.playing ? 'playing' : 'paused');
     renderPinButton();
   }
@@ -198,8 +189,7 @@ export function createTreePaths(ctx) {
     if (path?.id) data.paths = [...paths().filter((item) => item.id !== path.id), path]; else ctx.refreshPaths();
     if (!pinned) { renderBar(); return; }
     Object.assign(pinned, { pathId: path?.id || '', title: path?.title || '', reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
-    setNotice('');
-    showPathToast(t('tree.path.pinned'));
+    setNotice(t('tree.path.pinned'), { fade: true });
     renderBar();
     $('treePathPlay').focus({ preventScroll: true });
   }
@@ -224,18 +214,39 @@ export function createTreePaths(ctx) {
   }
 
   /* ── 길 재생: 오른쪽(휴대폰은 아래) 칸에 유튜브 공식 재생기로 뿌리부터 순서대로 ── */
+  // 재생기를 불러오기 전에는 빈 상자 대신 지금 순간의 썸네일과 불러오는 중 표시를 깐다.
+  // 재생기가 만들어지면 createPathPlayer가 이 그림 뒤에 재생기를 붙이고, 준비되면 불러오는 중 표시만 걷는다.
+  function paintBackdrop(item) {
+    const host = $('treePlayer');
+    if (!item || host.querySelector('iframe, .ts-play-live')) return;
+    host.replaceChildren();
+    if (item.videoId) {
+      const image = el('img', 'ts-play-backdrop');
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.decoding = 'async';
+      image.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(item.videoId) + '/hqdefault.jpg';
+      image.addEventListener('error', () => image.remove(), { once: true });
+      host.append(image);
+    }
+    host.append(el('span', 'ts-play-loading', t('tree.play.loading')));
+  }
   function paintNow(index) {
     const total = play.items.length, item = play.items[index];
     const moment = findMoment(item.id);
-    $('treePlayNow').textContent = t('tree.play.now', { index: index + 1, total, title: item.title }) + (moment && dateText(moment) ? ' · ' + dateText(moment) : '');
+    $('treePlayNow').textContent = t('tree.play.now', { index: index + 1, total }) + (moment && dateText(moment) ? ' · ' + dateText(moment) : '');
     [...$('treePlayList').children].forEach((li, i) => {
       const button = li.firstElementChild;
       if (i === index) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current');
       li.classList.toggle('is-current', i === index);
       li.classList.toggle('is-skipped', !!play.items[i].unavailable);
     });
-    // 지금 칸이 반쯤 잘려 보이지 않게 목록 안에서 보이게 한다.
-    try { $('treePlayList').children[index]?.scrollIntoView?.({ block: 'nearest' }); } catch { /* 스크롤을 못 잡는 환경 */ }
+    // 지금 칸이 목록 가운데 오게 스크롤한다 — 앞뒤 칸이 함께 보인다.
+    try {
+      const scroller = $('treePlayScroll'), row = $('treePlayList').children[index];
+      if (scroller && row) {
+        const sr = scroller.getBoundingClientRect(), rr = row.getBoundingClientRect();
+        scroller.scrollTop += (rr.top + rr.height / 2) - (sr.top + sr.height / 2);
+      }
+    } catch { /* 스크롤을 못 잡는 환경 */ }
     $('treePlayPrev').disabled = index <= 0;
   }
   function paintNotice(item, reason = '') {
@@ -288,6 +299,7 @@ export function createTreePaths(ctx) {
           flow = from && from !== item.id ? { from, to: item.id } : null;
           state.playingId = item.id;
           if (skipShown) skipShown = false; else paintNotice(null);
+          paintBackdrop(item);
           paintNow(index);
           paintToggle('paused');
           ctx.followCard(item.id);
@@ -302,6 +314,7 @@ export function createTreePaths(ctx) {
           if (name === 'done') $('treePlayNow').textContent = t('tree.play.done');
         },
         onFail: () => {
+          $('treePlayer').querySelectorAll('.ts-play-loading,.ts-play-backdrop').forEach((node) => node.remove());
           const note = $('treePlayNotice');
           note.textContent = t('tree.play.apiFailed');
           note.hidden = false;

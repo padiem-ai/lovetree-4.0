@@ -54,6 +54,7 @@ import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
+import { createAssistJsonHandler } from './ai-assist-json.js';
 import { createTextTranslationHandler, createTextTranslationService } from './text-translation.js';
 import { createTranslationRepo } from './db/translations-postgres.js';
 import { createAiReactionSettingsReader } from './ai-reaction-settings.js';
@@ -430,7 +431,21 @@ const aiAssistHandler = createAiAssistHandler({
   youtubeClient: youtubeDataClient,
   userHashSecret: LOVETREE_PROXY_SECRET,
   onUsage: recordUsage,
+  rateLimiter,
   unlimited
+});
+// #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.
+const aiAssistJsonHandler = createAssistJsonHandler({
+  unlimited,
+  authenticate: guardedAuthenticate,
+  productId: LOVETREE_PRODUCT_ID,
+  assistUrl: LT_AI_ASSIST_URL,
+  assistKey: LT_AI_ASSIST_KEY,
+  enabled: LT_AI_ASSIST_ENABLED === '1',
+  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  userHashSecret: LOVETREE_PROXY_SECRET,
+  rateLimiter,
+  onUsage: (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } }
 });
 // #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
 // 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
@@ -492,6 +507,8 @@ const handlers = {
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   // #2407 3단계: 도우미 세기는 ai-assist 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   assist: (request) => aiAssistHandler(request),
+  // #2501: 트리 정리·소개글 제안(JSON 모드).
+  assistJson: (request) => aiAssistJsonHandler(request),
   translate: (request) => textTranslationHandler(request),
   storage: (request) => storageHandler(request)
 };

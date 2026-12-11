@@ -338,6 +338,15 @@ jobs:
           node --test --test-concurrency=1 tests/v41-tag-save-2373.test.mjs
           echo "태그 저장 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2548: 지운 제안 기억·크게 보기 영어·공유 단추 화면 시험(트리·책·보드·지도 도구 줄).
+      - name: 11월 의견 남은 것 시험(#2548)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-nov-feedback-2548.test.mjs
+          echo "11월 의견 남은 것 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # #1722: 이름을 찾던 보드 시험을 바꾼 동작 시험(쌓인 카드·고른 길 강조, 움직이는 동안 핀 장식 멈춤).
       # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다.
       - name: 보드 남은 코드 정리 동작 시험(#1722)
@@ -986,6 +995,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs
           echo "배포 전환 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2501: AI 도우미 판(PC 오른쪽 400px·휴대폰 아래 반/전체)·작은 대화창·A2UI 체크 카드 — 1440·390 × 밤·정원. 도우미 창구는 가짜 답이다. 건너뜀=실패.
+      - name: AI 도우미 판·작은 대화창 화면 시험(건너뜀=실패 — #2501)
+        env:
+          LT_2501_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-assist-panel.test.mjs
+          node --test --test-concurrency=1 tests/v41-assist-phone-half.test.mjs
+          echo "AI 도우미 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}

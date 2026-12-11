@@ -216,7 +216,7 @@ test('지도 도구 줄: 390·360 × 밤·정원에서 넘침 0·누름 44px·�
 });
 
 // ── #951 ①② (대표 11-19): 위 단추 한 줄·작은 무리는 순간 8개 이하에서 가운데로 ──
-test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작은 무리(선 ≤240px·가운데 ±10%·이름표 0개 빠짐)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작은 무리(덩어리 상자 70~85%·가운데 ±10%·이름표 0개 빠짐)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -282,6 +282,8 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           // #2165 ①: 요약 판이 떠 있으면 배치 영역(BOX)이 판 왼쪽으로 잡히므로 중심 기준은 화면이 아니라 BOX 가운데다.
           bcx: Math.round(window.__lt.box().x + window.__lt.box().w / 2), bcy: Math.round(window.__lt.box().y + window.__lt.box().h / 2),
           dcx: Math.round((Math.min(...dots.map(d => d.x)) + Math.max(...dots.map(d => d.x))) / 2), dcy: Math.round((Math.min(...dots.map(d => d.y)) + Math.max(...dots.map(d => d.y))) / 2),
+          dw: Math.round(Math.max(...dots.map(d => d.x)) - Math.min(...dots.map(d => d.x))), dh: Math.round(Math.max(...dots.map(d => d.y)) - Math.min(...dots.map(d => d.y))),
+          bw: Math.round(window.__lt.box().w), bh: Math.round(window.__lt.box().h),
           panelShown: !!document.querySelector('.lt1359-info'),
           switchFit: !!swRect && swRect.right <= innerWidth + 1 && visibleSwitch.every((b) => b.l >= (swRect.left - 1) && b.r <= swRect.right + 1 && b.t >= swRect.top - 1 && b.b <= swRect.bottom + 1),
           overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, ...boxes.map((b) => Math.max(0, b.r - innerWidth))),
@@ -316,7 +318,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         };
       });
       // #1096: 내 트리(이 호스트는 writable)에서만 '잇기' 단추가 하나 더 있다 — 읽기 전용 화면에는 없다(map-relations 시험이 따로 확인).
-      assert.deepEqual(m.controls, ['focusFirst', 'fullscreenBtn', 'mapConnectBtn', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 11개(내 트리의 잇기 포함)`);
+      assert.deepEqual(m.controls, ['focusFirst', 'fullscreenBtn', 'mapConnectBtn', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'shareDirectBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 12개(내 트리의 잇기·공유 포함)`);
       assert.deepEqual(m.heights, [m.heights[0]], `${width}: 위 단추 높이 모두 같음(${m.heights})`);
       assert.ok(m.oneLineAll, `${width}: 위 단추 글자 줄 수 1`);
       assert.deepEqual(m.overlaps, [], `${width}: 위 단추끼리 겹침 없음(${m.overlaps})`);
@@ -346,16 +348,12 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       assert.match(m.meta, /^순간 3 · 이어진 선 2개$/, `${width}: 아래 작은 글자`);
       assert.ok(m.metaTop != null && (m.pickerTop == null || m.metaTop < m.pickerTop), `${width}: 작은 글자는 순간 고르기 줄보다 위`);
       assert.ok(m.compact, `${width}: 순간 3개는 작은 무리 배치`);
-      // #2546(개정, 대표 확인): 좁은 화면에서는 무리를 영역에 맞춰 키우므로 선 240px 상한은 넓은 화면에서만 본다.
-      assert.ok(width < 640 || m.edgeMax <= 240, `${width}: 선 최대 길이 ≤240px(${m.edgeMax})`);
+      // #2546 PC 개정: 넓은 화면에서도 무리를 영역에 맞춰 키우므로 선 240px 상한은 걷고, 대신 덩어리 상자 폭·높이가 BOX의 70~85%인지 본다.
+      if (width >= 640) assert.ok(m.dw / m.bw >= 0.7 && m.dw / m.bw <= 0.85 && m.dh / m.bh >= 0.7 && m.dh / m.bh <= 0.85, `${width}: 덩어리 상자 70~85% (가로 ${(m.dw / m.bw * 100).toFixed(1)}%·세로 ${(m.dh / m.bh * 100).toFixed(1)}%)`);
       const tolX = m.vw * 0.10, tolY = m.vh * 0.10;
       const expectCx = m.panelShown ? m.bcx : m.vw / 2, expectCy = m.panelShown ? m.bcy : m.vh / 2;
-      // #2546(개정, 대표 확인): 좁은 화면에서는 덩어리 상자 가운데를 BOX 가운데에 맞추므로 그 기준으로 잰다(넓은 화면은 무게중심 그대로).
-      if (width < 640) {
-        assert.ok(Math.abs(m.dcx - expectCx) <= tolX && Math.abs(m.dcy - expectCy) <= tolY, `${width}: 덩어리 상자 중심이 가운데 ±10%(${m.dcx},${m.dcy})/기준(${expectCx},${expectCy})`);
-      } else {
-        assert.ok(Math.abs(m.cx - expectCx) <= tolX && Math.abs(m.cy - expectCy) <= tolY, `${width}: 무리 중심이 가운데 ±10%(${m.cx},${m.cy})/기준(${expectCx},${expectCy})`);
-      }
+      // #2546(개정, 대표 확인) + PC 개정: 좁은·넓은 화면 모두 덩어리 상자 가운데를 BOX 가운데에 맞추므로 그 기준으로 잰다(넓은 화면의 무게중심 기준을 바꾼다).
+      assert.ok(Math.abs(m.dcx - expectCx) <= tolX && Math.abs(m.dcy - expectCy) <= tolY, `${width}: 덩어리 상자 중심이 가운데 ±10%(${m.dcx},${m.dcy})/기준(${expectCx},${expectCy})`);
       // #2546(개정): 좁은 화면에서는 다 붙지 못하는 점의 이름표를 빼므로 뿌리(m1)만 늘 있다고 본다(넓은 화면은 전 점 이름표).
       if (width < 640) {
         assert.deepEqual(m.missing.filter((id) => id === 'm1'), [], `${width}: 뿌리 점 이름표는 늘 있다(빠진 이름표 ${JSON.stringify(m.missing)})`);
@@ -661,9 +659,12 @@ test('#951 ⑤ 지도 상세 판: 보드와 같은 틀(제목·사진·마음·�
           if (other) {
             if (width > 980) {
               // 넓은 화면: 지도에 보이는 다른 순간을 그대로 누른다(판이 열린 채 내용만 바뀐다).
-              const dots2 = await frame.evaluate(() => window.__lt.dots());
-              const o = dots2.find((d) => d.id === other.id) || other;
-              await page.mouse.click(canvas.x + o.x, canvas.y + o.y);
+              // #2546 PC 개정: 확대된 배치에서는 고른 순간을 가운데에 모을 때 다른 점이 화면 밖(또는 판 아래)으로 나갈 수 있어, 그럴 때는 좁은 화면과 같은 길(selectMoment)로 고른다.
+              const info2 = await frame.evaluate(() => ({ dots: window.__lt.dots(), box: window.__lt.box() }));
+              const o = info2.dots.find((d) => d.id === other.id) || other;
+              const visibleNow = o.x >= info2.box.x && o.x <= info2.box.x + info2.box.w && o.y >= info2.box.y && o.y <= info2.box.y + info2.box.h;
+              if (visibleNow) await page.mouse.click(canvas.x + o.x, canvas.y + o.y);
+              else await frame.evaluate((id) => window.__lt.selectMoment(window.__lt.nodes.find((n) => n.id === id), true), other.id);
             } else {
               // 좁은 화면: 시트가 지도를 덮으므로 '순간 고르기' 줄과 같은 길(selectMoment)로 고른다.
               await frame.evaluate((id) => window.__lt.selectMoment(window.__lt.nodes.find((n) => n.id === id), true), other.id);

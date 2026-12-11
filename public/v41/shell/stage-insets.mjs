@@ -7,12 +7,68 @@ export function mountStageInsets(stage) {
   const root = doc.documentElement;
   const links = doc.querySelector('.home-links');
   const header = doc.querySelector('.app-header');
+  const headerActions = header?.querySelector('.header-actions');
+  const news = doc.getElementById('updates-card');
+  const compactNews = win.matchMedia('(max-width:520px) and (max-height:840px)');
   const banner = doc.getElementById('notice-banner');
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
+  let observedPill = null;
+
+  // 방문 책의 쪽 넘김 줄만 다시 잰다. 다른 장을 열면 이전 프레임의 관찰도 끝낸다.
+  function syncBookFab(frame) {
+    const fab = doc.querySelector('.visit-tree-save-fab');
+    const pill = frame?.contentDocument?.querySelector('.nav-pill') || null;
+    if (pill !== observedPill) {
+      bookObserver.disconnect();
+      observedPill = pill;
+      if (pill) {
+        bookObserver.observe(pill);
+        const book = pill.ownerDocument.getElementById('book');
+        if (book) bookObserver.observe(book);
+      }
+    }
+    if (!fab) return;
+    fab.style.bottom = '';
+    if (!pill || !fab.getClientRects().length) return;
+    const nav = pill.getBoundingClientRect();
+    if (!nav.height) return;
+    const frameTop = frame.getBoundingClientRect().top + frame.clientTop + parseFloat(win.getComputedStyle(frame).paddingTop);
+    // 줄은 문서 흐름 안에 있다. 실제 스크롤 위치를 바꾸지 않고 양 끝에서의 자리를 계산한다.
+    const scroll = pill.ownerDocument.scrollingElement;
+    const startTop = frameTop + nav.top + scroll.scrollTop;
+    const endTop = startTop - Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    const button = fab.getBoundingClientRect();
+    const gap = 12;
+    const below = startTop + nav.height + gap;
+    if (below <= button.top || endTop >= button.bottom + gap) return;
+    const bottom = below + button.height <= win.innerHeight - 4
+      ? win.innerHeight - below - button.height
+      : win.innerHeight - endTop + gap;
+    fab.style.bottom = Math.max(0, bottom) + 'px';
+  }
+
+  function syncCompactNews() {
+    if (!compactNews.matches || !doc.body.classList.contains('home-screen') || !headerActions || !news?.getClientRects().length) return;
+    const theme = doc.getElementById('theme-toggle')?.getBoundingClientRect();
+    if (!theme?.width) return;
+    // 헤더 묶음이 display:contents여도 단추의 실제 자리로 잰다. 떠 있는 ＋ 단추는 이 줄에 없다.
+    let rightGroupLeft = theme.left;
+    for (const el of headerActions.children) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.top < theme.bottom && r.bottom > theme.top) rightGroupLeft = Math.min(rightGroupLeft, r.left);
+    }
+    const end = rightGroupLeft - 8;
+    const brandRight = header.querySelector('.brand')?.getBoundingClientRect().right || 0;
+    const inset = (win.innerWidth - end) + 'px';
+    const below = end - news.offsetWidth < brandRight + 4;
+    if (news.style.getPropertyValue('--lt-news-compact-right') !== inset) news.style.setProperty('--lt-news-compact-right', inset);
+    news.toggleAttribute('data-lt-news-below', below);
+  }
 
   function sync() {
+    syncCompactNews();
     const caption = doc.getElementById('lt-visitor-caption');
     if (caption !== observedCaption) {
       if (observedCaption) observer.unobserve(observedCaption);
@@ -51,6 +107,7 @@ export function mountStageInsets(stage) {
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
     root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
+    if (bookFab || observedPill) syncBookFab(bookFab ? visibleFrame : null);
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
@@ -207,8 +264,11 @@ export function mountStageInsets(stage) {
     suppressClick = null;
   }, true);
 
+  const bookObserver = new ResizeObserver(() => {
+    if (observedPill) syncBookFab(observedPill.ownerDocument.defaultView?.frameElement);
+  });
   const observer = new ResizeObserver(sync);
-  for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
+  for (const el of [stage, header, headerActions, news, links, banner]) if (el) observer.observe(el);
   stage.addEventListener('load', sync, true);
   new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','data-member','hidden'], subtree:true});
   sync();
