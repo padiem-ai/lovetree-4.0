@@ -2,6 +2,7 @@
 // #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
 
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
+import { clickCommunityTab } from './helpers/community-tab.mjs';
 
 
 // #1489(#1452·#1497 1번): 도구 줄 — 다섯 화면 위끝 같음(트리만 4px 위였다), 단추 누름 영역 44px 이상, 긴 트리 이름이 칸 밖으로 넘치지 않음,
@@ -553,16 +554,22 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
           // 스타일이 붙기 전에는 칩 색이 아직 없어 색 검사는 붙은 뒤(아래)에서 한다.
           releaseStyle();
         }
-        await page.locator('#community-panel[open] #community-tab-trees').waitFor({ state: 'visible', timeout: 10000 });
+        // #2543 보충: 휴대폰에서는 접은 단추가 보인다.
+        if (width === 390) await page.locator('.community-mobile-tabs-button').waitFor({ state: 'visible', timeout: 10000 });
+        else await page.locator('#community-panel[open] #community-tab-trees').waitFor({ state: 'visible', timeout: 10000 });
         const explore = await readTabs();
         assertChipPair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks[tabs[0]], explore.looks[tabs[1]]);
         if (styleGate && process.env.LT_SCREEN_AUDIT_1362_SHOT === '1') {
           await page.screenshot({ path: screenAuditCapture('1362-explore-390-night.png'), animations: 'disabled' });
         }
         // #1942 9번(CTO 확정 나안): [순간]을 골라도 같은 '금테 한 줄'·같은 크기다(순간 보기만 금색 채움 88×48이었다).
-        const tabSize = () => page.evaluate(() => ['community-tab-trees', 'community-tab-moments'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+        const tabSize = () => page.evaluate(() => {
+          // #2543 보충: 휴대폰에서는 접은 단추 하나의 크기를 잰다.
+          if (innerWidth <= 780) { const r = document.querySelector('.community-mobile-tabs-button').getBoundingClientRect(); return [[Math.round(r.width), Math.round(r.height)]]; }
+          return ['community-tab-trees', 'community-tab-moments'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+        });
         const treesSize = await tabSize();
-        await page.locator('#community-tab-moments').click();
+        await clickCommunityTab(page,'moments');
         await page.waitForFunction(() => document.getElementById('community-tab-moments')?.getAttribute('aria-selected') === 'true', null, { timeout: 10000 });
         await page.waitForTimeout(400);
         const moments = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-moments', '#community-tab-trees']);
@@ -593,8 +600,19 @@ test('#1942 둘러보기 탭 고른 쪽이 또렷하다(실제 그린 테두리�
       const { ctx, page } = await bootMember(browser, origin, { theme, width });
       try {
         if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
-        await page.locator('#community-tab-trees[aria-selected="true"]').waitFor({ timeout: 15000 });
+        if (width === 390) await page.locator('.community-mobile-tabs-button').waitFor({ state: 'visible', timeout: 15000 });
+        else await page.locator('#community-tab-trees[aria-selected="true"]').waitFor({ timeout: 15000 });
         for (const pick of ['trees', 'moments']) {
+          // #2543 보충: 휴대폰에서는 접은 단추의 글자가 고른 보기를 보이고, 탭 테두리 픽셀 검사는 PC에서만 잰다.
+          if (width === 390) {
+            if (pick === 'moments') await clickCommunityTab(page,'moments');
+            await page.waitForTimeout(500);
+            const btn = page.locator('.community-mobile-tabs-button');
+            const label = await btn.textContent();
+            const found = (await scanText(page)).find((r) => r.sel.startsWith('button.community-mobile-tabs-button'));
+            rows.push({ key: width + ' ' + theme + ' ' + pick, mobile: true, label: (label || '').trim(), ratio: found?.ratio ?? null });
+            continue;
+          }
           if (pick === 'moments') { await page.locator('#community-tab-moments').click(); await page.locator('#community-tab-moments[aria-selected="true"]').waitFor({ timeout: 15000 }); }
           await page.waitForTimeout(500);
           const other = pick === 'trees' ? 'moments' : 'trees';
@@ -622,6 +640,12 @@ test('#1942 둘러보기 탭 고른 쪽이 또렷하다(실제 그린 테두리�
   } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
   console.log('#1942 탭', JSON.stringify(rows));
   for (const r of rows) {
+    if (r.mobile) {
+      const want = r.key.endsWith('moments') ? '순간 ▾' : '트리 ▾';
+      assert.equal(r.label, want, r.key + ': 접은 단추 글자가 고른 보기를 보인다 ' + JSON.stringify(r));
+      assert.ok(r.ratio !== null && r.ratio >= 4.5, r.key + ': 접은 단추 글자 대비 ' + r.ratio + ':1 (4.5:1 이상)');
+      continue;
+    }
     assert.ok(r.selRatio !== null && r.idleRatio !== null, r.key + ': 두 탭 글자를 읽었다 ' + JSON.stringify(r));
     assert.ok(r.selLine >= 60, r.key + ': 고른 탭은 그려진 테두리가 바탕과 다르다(색 거리 ' + r.selLine + ')');
     assert.ok(r.idleLine <= 12, r.key + ': 안 고른 탭은 테두리가 보이지 않는다(색 거리 ' + r.idleLine + ')');

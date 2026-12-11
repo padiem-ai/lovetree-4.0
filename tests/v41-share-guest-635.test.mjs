@@ -491,11 +491,9 @@ test('#635 PR B 화면: 영상 칸 — 보관 썸네일을 먼저 보이고, 없
 
 test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대비·아래쪽 간격·안내 자리', () => {
   const shell = read('public/v41/shell/navigation-menu.mjs');
-  // 8. 로그아웃 메뉴 맨 위 시작 입구 — 로그인 상태에서는 붙지 않는다(조건이 add('첫 화면'…) 앞에 있다).
+  // 8. 로그아웃 시작 입구 — #2542 보충으로 휴대폰 이동판에서는 로그인 단추를 두지 않는다(머리줄 오른쪽 단추가 맡는다). 넓은 화면 이동판의 기존 입구는 그대로 둔다.
   const fold = shell.slice(shell.indexOf('function buildFoldMenu(phone)'), shell.indexOf('Object.defineProperties(ctx'));
-  const startEntry = fold.indexOf("else add(t('common.login'),()=>(0,ctx.openLoginStart)('first'))");
-  assert.ok(startEntry >= 0, '접기 메뉴(≡)에 로그아웃 시작 입구를 넣는다');
-  assert.ok(fold.search(/add\s*\(\s*t\('shell\.home'\)/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
+  assert.ok(!fold.includes("add('로그인'") && !fold.includes("add(t('common.login')"), '접기 메뉴에는 로그인 단추를 두지 않는다(#2542 보충·#2544 구조)');
   // 9. '0일' 표기 — '이어진 순간' 요약이 첫날·N일째로 읽힌다.
   const extra = read('public/v41/views/book/book-extra.js');
   assert.match(extra, /journey\.days===0\?'첫날':journey\.days\+'일째'/, "'이어진 순간' 요약: 같은 날은 '첫날', 그 뒤는 'N일째'");
@@ -566,16 +564,18 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
   try {
     browser = await chromium.launch({ headless: true });
 
-    // 8. 로그아웃 메뉴(≡): 첫 항목이 '로그인'이고, 누르면 첫 화면의 시작 흐름(로그인 화면 이동)으로 간다.
+    // 8. 로그아웃 시작 입구 — #2542 보충: 휴대폰 이동판(≡)에는 로그인 단추를 두지 않고(첫 항목은 '첫 화면'), 머리줄 오른쪽 로그인 단추가 시작 흐름을 연다.
     {
       const { context, page, problems } = await openShell(browser, base, '#book', { width: 390, height: 844, theme: 'night' });
       assert.equal(problems.length, 0, `메뉴 화면 오류 ${problems.join(' | ')}`);
       await page.click('#mobile-more');
       const items = page.locator('#header-overflow button');
       const first = await items.first().textContent();
-      assert.equal((first || '').trim(), '로그인', `메뉴 첫 항목이 시작 입구가 아니다(${first})`);
+      assert.equal((first || '').trim(), '첫 화면', `메뉴 첫 항목이 첫 화면이다(#2542 보충, 실제: ${first})`);
+      assert.equal(await items.filter({ hasText: '로그인' }).count(), 0, '휴대폰 이동판에 로그인 단추가 없다');
       await shot(page, 'menu-open-390-night');
-      await items.first().click();
+      await page.keyboard.press('Escape');
+      await page.locator('#account-entry').click();
       // location.assign 이동은 waitForURL가 가로채지 못하는 경우가 있어 주소를 직접 확인한다.
       let target = null;
       for (let i = 0; i < 20 && !target; i++) { if (/auth\/login/.test(page.url())) target = page.url(); else await page.waitForTimeout(200); }
@@ -920,7 +920,7 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
               await visiting.page.locator('#mobile-more').click();
               const items=await visiting.page.locator('#header-overflow button').allTextContents();
               // #1802: ☰ 메뉴도 머리줄과 같은 여섯 탭 규칙이다 — 방문자에게도 서재를 둔다.
-              for(const name of ['서재','트리','책','보드','지도','둘러보기'])assert.ok(items.includes(name),'모바일 메뉴 '+name);
+              for(const name of ['서재','트리','책','보드','지도','둘러보기'])assert.ok(items.some(x=>x.trim().startsWith(name)),'모바일 메뉴 '+name+' (로그아웃에서는 자물쇠가 붙는다)');
               assert.ok(!items.some(x=>x.includes('순간 추가')),'방문자 메뉴에는 쓰기 입구가 없다');
               await visiting.page.locator('#mobile-more').click();
             }

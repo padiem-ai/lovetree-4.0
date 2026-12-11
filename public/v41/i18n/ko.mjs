@@ -1,6 +1,25 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
+  // #2542: 계정 메뉴 이름·등급 배지.
+  'account.myReactions': '내 글 반응',
+  'account.myReactionsNote': '공감·댓글',
+  'account.myPosts': '내 의견',
+  'account.lovetreeUpdates': '러브트리 새 소식',
+  'account.notices': '공지',
+  'account.guide': '도움말',
+  'account.sendFeedback': '의견 보내기',
+  'account.settings': '설정',
+  'account.opsCenter': '운영센터',
+  'account.tryView': '시험 보기',
+  'account.todayJournal': '오늘 사용 일지',
+  'account.home': '첫 화면으로',
+  'account.logout': '로그아웃',
+  'account.tierFree': 'Free',
+  'account.tierPlus': 'Plus',
+  'account.tierPro': 'Pro',
+  'account.tierMax': 'Max',
+  'account.tierAdmin': '관리자',
   // 운영센터 사용량(#2407) — 새 문구는 t()로만 넣는다.
   'admin.usage.activeToday': '오늘 접속자',
   'admin.usage.activeWindow': '최근 {days}일 접속자',
@@ -292,6 +311,8 @@ export default {
   'shell.groupActivity': '내 활동',
   'shell.myNews': '내 소식',
   'shell.myNewsUnread': '내 소식 있음',
+ 'shell.reaction': '내 글 반응',
+ 'shell.reactionUnread': '내 글 반응 있음',
   'shell.myNewsNote': '공감·댓글',
   'shell.myNewsDesc': '공감과 댓글 알림',
   'shell.myOpinions': '내 의견',
@@ -300,6 +321,8 @@ export default {
   'shell.groupAlerts': '알림·도움',
   'shell.updates': '새 소식',
   'shell.updatesUnread': '새 소식 있음',
+ 'shell.updatesMenu': '러브트리 새 소식',
+ 'shell.updatesMenuUnread': '러브트리 새 소식 있음',
   'shell.notices': '공지',
   'shell.noticesUnread': '공지 안 읽음',
   'shell.help': '도움말',

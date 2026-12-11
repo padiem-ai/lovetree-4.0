@@ -606,8 +606,11 @@ nav .tree-frame{scroll-snap-align:center}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
 .app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}
 #header-overflow.lt-fold-compact .lt-fold-group{grid-template-columns:none}
-.lt-fold-news{grid-template-columns:repeat(3,minmax(0,1fr))}
-.lt-fold-footer{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.lt-fold-news{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lt-fold-footer{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* #2542 보충: 로그인 필요 화면의 자물쇠 표시와, 새 소식 점은 글자 바로 옆에 붙인다. */
+.lt-fold-lock{margin-left:4px;font-size:12px}
+#header-overflow .lt-updates-entry.has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--lt-rose-ink);flex:none}
 #header-overflow .lt-fold-account{display:flex;align-items:center;gap:10px;font-weight:600}
 .lt-fold-account .account-initial{width:32px;height:32px}
 .lt-fold-account-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -633,6 +636,10 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  /* 이슈 457 3번: .main-nav가 더 안 자라(flex:0 0 auto) 트리 틀이 없으면(로그인·트리 0개) nav 내용이
     줄어 계정·☰가 로고 바로 옆에 붙는다. 오른쪽 끝에 고정해 트리 틀 유무와 상관없이 같은 자리에 있게 한다. */
   .header-actions{gap:6px;margin-left:auto}
+  /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree 4.1 ……… [☀] [C] 순서다. */
+  .header-actions{display:contents}
+  #mobile-more{order:-1}
+  .account-slot{margin-left:auto}
   /* 머리줄 테마 단추(44px)를 넣고도 390에서 가로 넘침 0 — 간격·여백을 조인다. */
   @media(max-width:520px){.app-header{gap:4px;padding-inline:8px}.header-actions{gap:4px;flex:0 0 auto}.main-nav{flex:1 1 auto;min-width:0;overflow:hidden}}
  .tree-popover{position:fixed;left:10px;right:10px;top:60px;min-width:0;max-height:70vh}
@@ -1513,6 +1520,11 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447·#1488 7번: 좁은 화면의 공개 감상 머리줄은 로고 바로 뒤에 둘러보기를 보인다. 보기 탭은 내 트리 390과 같이 머리줄에 두지 않고
    ☰ 메뉴에서 고른다(지금 화면 표시는 메뉴에 있다). 둘러보기 글자는 다른 폭과 같은 크기(12px 이상)다. */
 @media(max-width:780px){
+ /* #2542 후속: ☰가 들어간 자리에 둘러보기 단추까지 들어가게 방문 머리줄에서는 브랜드 버전 표기와 테마 단추를 접는다. */
+ html[data-lt-visit-shelf-entry] .app-header .brand small,
+ body.lt-header-visitor .app-header .brand small{display:none}
+ html[data-lt-visit-shelf-entry] .app-header #theme-toggle,
+ body.lt-header-visitor .app-header #theme-toggle{display:none}
  html[data-lt-visit-shelf-entry] .app-header .main-nav,
  body.lt-header-visitor .app-header .main-nav{display:flex;flex:1 1 0;min-width:0;overflow:hidden}
  html[data-lt-visit-shelf-entry] .app-header .main-nav>#community-menu,
@@ -1523,9 +1535,34 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447: logged-in theme, write, and account button boxes share one exact gap. */
 @media(min-width:781px){.app-header .account-slot>#account-avatar{box-sizing:border-box;width:80px;min-width:80px;border-radius:var(--lt-r-pill)}}
 
-@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
- html .app-header .header-actions,html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
- html .app-header .header-actions>.account-slot,html body .app-header .header-actions>#write-menu{display:none}
+@media(max-width:780px){
+ /* #2542 보충: 휴대폰 머리줄은 [☰] LoveTree … [☀][C] 순서 — 계정 칸을 숨기지 않고 머리줄을 한 줄 flex로 둔다. 가로로 짧은 화면(≤1000 landscape)은 첫 그림 높이 차로 CLS가 생겨 기존 배치를 둔다. */
+ html .app-header .header-actions{display:contents}
+ html body .app-header .header-actions>#write-menu{display:none}
+ html .app-header{display:flex;align-items:center;gap:8px}
+ html .app-header #theme-toggle{margin-left:auto}
+ /* 오른쪽 묶음(테마·계정)을 붙인다: 계정 칸 예약 폭은 로그인 단추(76px, 520px 이하는 56px)·동그라미(44px) 실제 폭과 맞춘다. 상태가 바뀌어도 칸이 움직이지 않게 확인 중 회원 표지도 44px로 잡는다. */
+ html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+}
+@media(max-width:520px){
+ html .app-header .header-actions>.account-slot{flex-basis:56px;width:56px}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot,
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+}
+/* 가로로 짧은 화면(844×390 등)에서도 계정 칸을 접지 않는다 — 로그인·설정으로 가는 유일한 입구(#1581 후속).
+   처음부터 같은 폭으로 예약해 확인 중→확정 전환에 밀리지 않는다(CLS 방지). 테마·계정·☰ 순서는 세로와 같다. */
+@media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ html .app-header .header-actions{display:flex;gap:8px}
+ /* 확인 중에도 넓은 화면의 격자(쓰기 칸 예약)를 쓰지 않는다 — 가로에서는 쓰기 단추가 없어 확정 전환에 밀린다. */
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
+ html body .app-header .header-actions>#write-menu{display:none}
+ html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ /* 넓은 화면의 80px 계정 알약 대신 세로 휴대폰과 같은 44px 동그라미를 쓴다(예약 칸 44px에 맞춘다). */
+ html .app-header .account-slot>#account-avatar{width:44px;min-width:44px;border-radius:50%}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}
@@ -1727,7 +1764,7 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
   background:var(--lt-rose);width:8px;height:8px;border-radius:50%;
 }
 #header-overflow .lt-updates-entry.has-dot::after{
-  content:'';display:inline-block;flex:0 0 8px;margin-left:auto;
+  content:'';display:inline-block;flex:0 0 8px;margin-left:6px;
 }
 #mobile-more.has-updates-dot{position:relative}
 #mobile-more.has-updates-dot::after{

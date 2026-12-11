@@ -412,7 +412,8 @@ test('#1109 회원 기록 확인 중과 읽기 실패에도 빈 화면 탐색을
      if(width===390&&await page.locator('#header-overflow').isHidden())await page.locator('#mobile-more').click();
      return page.evaluate(()=>{
       const menu=innerWidth<=780,labels=['서재','책','보드','지도'];
-      const nodes=[...document.querySelectorAll(menu?'#header-overflow button':'#tree-views button[data-view]')].filter(b=>labels.includes(b.textContent.trim()));
+      // #2542: 휴대폰 이동판의 로그인 필요 화면에는 자물쇠가 붙는다 — 자물쇠를 떼고 이름으로 본다.
+      const nodes=[...document.querySelectorAll(menu?'#header-overflow button':'#tree-views button[data-view]')].filter(b=>labels.includes(b.textContent.trim().replace(/\s*🔒.*$/,'')));
       const nav=document.querySelector('#tree-views');
       return {hidden:nav.hidden,display:getComputedStyle(nav).display,member:document.body.dataset.member,source:document.body.dataset.recordSource,buttons:nodes.map(b=>{const r=b.getBoundingClientRect();return {text:b.textContent.trim(),w:r.width,h:r.height}})};
      });
@@ -427,7 +428,7 @@ test('#1109 회원 기록 확인 중과 읽기 실패에도 빈 화면 탐색을
      await check('응답 전');
      assert.equal(await page.locator('#write-menu').isHidden(),true,'확인 전 쓰기 권한 없음');
      assert.equal(await page.locator('#account-avatar').isHidden(),true,'확인 전 계정 표시 없음');
-     if(width===390)await page.locator('#header-overflow button').filter({hasText:/^서재$/}).click();
+     if(width===390)await page.locator('#header-overflow button').filter({hasText:/^서재/}).click();
      else await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
      // #1487 결정(2026-11-27): 확인 중에 탭으로 연 안쪽 화면도 주소로 들어올 때처럼 '불러오는 중'을 보이고,
      // 로그인 안내는 확인이 끝난 뒤에만 그린다(응답 뒤 단정은 아래 그대로).
@@ -480,7 +481,8 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
     await page.goto(`${base}/v41/#home`,{waitUntil:'load'});
     // 인증 표시가 먼저 확정되어도 비동기 예시 트리는 뒤늦게 화면을 다시 그릴 수 있다.
     // 예시 데이터까지 준비된 로그아웃 상태에서 탭을 누른다(#1109는 인증 확인 중 탭 유지도 별도로 검사).
-    await page.waitForFunction(()=>document.documentElement.dataset.ltAuthPhase==='ready'&&document.documentElement.dataset.ltAuthHint==='out'&&document.body.dataset.member==='out'&&document.body.dataset.recordSource==='example'&&window.LT41?.source==='example'&&document.querySelector('#tree-views')?.hidden===false);
+    const waitGuestHome=async()=>page.waitForFunction(()=>document.documentElement.dataset.ltAuthPhase==='ready'&&document.documentElement.dataset.ltAuthHint==='out'&&document.body.dataset.member==='out'&&document.body.dataset.recordSource==='example'&&window.LT41?.source==='example'&&document.querySelector('#tree-views')?.hidden===false);
+    await waitGuestHome();
     const initial=await page.evaluate(()=>({member:document.body.dataset.member,views:[...document.querySelectorAll('#tree-views button[data-view]')].map(b=>b.textContent.trim()),header:document.querySelector('.app-header').getBoundingClientRect().height}));
     assert.equal(initial.member,'out',`${width}: 로그아웃`);
     assert.deepEqual(initial.views,['서재','트리','보드','책','지도'],`${width}: 다섯 탭 그대로 유지`);
@@ -489,9 +491,18 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
     if(dest)await page.locator('.app-header').screenshot({path:join(dest,`guest-header-${width}.png`),animations:'disabled'});
     for(const [name,file,key] of cases){
      if(width===390){
+      // #2542: 휴대폰 이동판에는 로그인 줄이 없고, 자물쇠 줄을 누르면 빈 상태가 아니라 로그인으로 바로 보낸다.
       await page.locator('#mobile-more').click();
-      await page.locator('#header-overflow [role=menuitem]').filter({hasText:new RegExp(`^${name}$`)}).click();
-     }else await page.locator(`#tree-views [data-view="${file}"]`).click();
+      const foldLabels=await page.evaluate(()=>[...document.querySelectorAll('#header-overflow [role=menuitem]')].map(b=>b.textContent.trim()));
+      assert.ok(!foldLabels.some(t=>t==='로그인'),`${width}/${name}: 이동판에 로그인 줄 없음(#2542)`);
+      await page.locator('#header-overflow [role=menuitem]').filter({hasText:new RegExp(`^${name}`)}).click();
+      await page.waitForURL('**/auth/login?*');
+      assert.equal(new URL(page.url()).pathname,'/auth/login',`${width}/${name}: 자물쇠 줄은 로그인으로 보낸다`);
+      await page.goto(`${base}/v41/#home`,{waitUntil:'load'});
+      await waitGuestHome();
+      continue;
+     }
+     await page.locator(`#tree-views [data-view="${file}"]`).click();
      const expected=`로그인하면 내 ${name}${name==='책'?'이':'가'} 보여요`;
      await page.waitForFunction(title=>document.querySelector('#empty h1')?.textContent===title,expected).catch(async error=>{
        const state=await page.evaluate(()=>({hash:location.hash,title:document.querySelector('#empty h1')?.textContent,emptyHidden:document.getElementById('empty')?.hidden,guest:document.getElementById('empty')?.dataset.emptyGuest,member:document.body.dataset.member,source:document.body.dataset.recordSource,auth:document.documentElement.dataset.ltAuthPhase,frame:document.getElementById('view')?.getAttribute('src'),current:[...document.querySelectorAll('[data-view][aria-current=true]')].map(x=>x.textContent)}));
@@ -503,25 +514,27 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
      assert.equal(state.visible,true,`${width}/${name}: 빈 상태 표시`);
      assert.equal(state.guest,'1');
      assert.equal(state.button,'로그인');
-     assert.equal(state.loginVisible,width!==390);
-     if(width===390){
-      await page.locator('#mobile-more').click();
-      assert.equal(await page.locator('#header-overflow [role=menuitem]').first().textContent(),'로그인');
-      await page.keyboard.press('Escape');
-     }
+     assert.equal(state.loginVisible,true);
      assert.equal(state.tabHidden,false);
      assert.deepEqual(state.current,[name],`${width}/${name}: 현재 탭`);
      if(dest&&key==='shelf')await page.screenshot({path:join(dest,`guest-shelf-${width}.png`),animations:'disabled',fullPage:true});
     }
     if(width===390){
+     // #2542: 휴대폰 자물쇠 줄은 첫 화면 복귀(next=/v41/) 로그인으로 바로 보낸다.
      await page.locator('#mobile-more').click();
-     await page.locator('#header-overflow [role=menuitem]').filter({hasText:/^서재$/}).click();
-    }else await page.locator('#tree-views [data-view="track32-bookshelf.html"]').click();
-    await page.locator('#empty-records').click();
-    await page.waitForURL('**/auth/login?*');
-    const login=new URL(page.url());
-    assert.equal(login.pathname,'/auth/login');
-    assert.equal(login.searchParams.get('next'),'/v41/#shelf',`${width}: 로그인하면 서재 복귀`);
+     await page.locator('#header-overflow [role=menuitem]').filter({hasText:/^서재/}).click();
+     await page.waitForURL('**/auth/login?*');
+     const login=new URL(page.url());
+     assert.equal(login.pathname,'/auth/login');
+     assert.equal(login.searchParams.get('next'),'/v41/',`${width}: 로그인하면 첫 화면 복귀`);
+    }else{
+     await page.locator('#tree-views [data-view="track32-bookshelf.html"]').click();
+     await page.locator('#empty-records').click();
+     await page.waitForURL('**/auth/login?*');
+     const login=new URL(page.url());
+     assert.equal(login.pathname,'/auth/login');
+     assert.equal(login.searchParams.get('next'),'/v41/#shelf',`${width}: 로그인하면 서재 복귀`);
+    }
     assert.deepEqual(errors,[],`${width}: 페이지 예외 없음`);
    }finally{await ctx.close()}
   }
