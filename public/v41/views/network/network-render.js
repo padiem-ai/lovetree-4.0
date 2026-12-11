@@ -39,6 +39,11 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (state.selected?.id === n.id || state.play?.currentId === n.id) r += 2 * zoom;
     return r;
   }
+  // 이름표 배치 반지름: 날아가며 보기 도착 원(큰 썸네일) 안에는 이름표를 얹지 않는다 — 원 바깥에 자리를 잡는다.
+  function labelR(n) {
+    const arrived = state.flight?.arrived === n && !state.flight.leg && state.flight.thumb ? state.flight.thumb / 2 : 0;
+    return Math.max(dotRadius(n), arrived) + (n.first ? 9 : 0);
+  }
   function shouldDrawNode(n) {
     if (state.view === 'tag' || state.view === 'time')
       return (
@@ -547,7 +552,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
             ? t
             : fitLabel(t),
         p,
-        dotRadius(n) + (n.first ? 9 : 0),
+        labelR(n),
         // #1273 3번: 시작 이름표는 선 위에 얹히지 않도록 위쪽 자리를 먼저 고른다.
         n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n))
       );
@@ -570,7 +575,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         n,
         state.selected?.id === n.id ? titleOf(n) : fitLabel(titleOf(n)),
         p,
-        dotRadius(n),
+        labelR(n),
         dirOf(p, centerOf(n))
       );
     }
@@ -711,7 +716,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       .filter(n => n.kind === 'moment' && shouldDrawNode(n))
       .map(n => {
         const p = w2s(n.x, n.y);
-        return { id: n.id, x: p.x, y: p.y, r: dotRadius(n) + (n.first ? 9 : 0) };
+        return { id: n.id, x: p.x, y: p.y, r: labelR(n) };
       });
     if (state.view === 'network')
       CLUSTERS.forEach(c => {
@@ -757,8 +762,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       const p = w2s(hv.x, hv.y);
       ctx.fillStyle = paint('text');
       const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
-      ctx.strokeText(t, p.x + dotRadius(hv) + 6, p.y + 4);
-      ctx.fillText(t, p.x + dotRadius(hv) + 6, p.y + 4);
+      ctx.strokeText(t, p.x + labelR(hv) + 6, p.y + 4);
+      ctx.fillText(t, p.x + labelR(hv) + 6, p.y + 4);
     }
   }
   // #1095: 동심원 안내 원은 없앴다(묶음은 꼬리표 거품, 시간 순은 날짜 줄). 옛 함수 이름만 남겨 대비 검사를 깨지 않는다.

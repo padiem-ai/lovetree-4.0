@@ -331,7 +331,9 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         assert.equal(m.rows.barH, 48, `${width}: 도구 줄은 한 줄 48px(${m.rows.barH})`);
         assert.ok(m.viewBox.length > 0, `${width}: 보기 전환은 줄에 남는다`);
         const ws = m.viewBox.map((v) => v.w);
-        assert.ok(Math.max(...ws) - Math.min(...ws) <= 2, `${width}: 보기 세 단추 폭 차이 ≤2px(${JSON.stringify(ws)})`);
+        // 390에서는 보기 셋이 ⋯ 메뉴 안에 들어간다 — 메뉴 칸은 같은 폭이 아니라 각자 글자 폭을 갖고, 고른 테두리가 글자를 다 감싸며 합쳐서 메뉴 줄(200px)을 넘지 않는다(대표 결정: 메뉴 묶음 칸).
+        assert.ok(m.viewBox.every((v) => v.w >= v.textW + v.padL + v.padR - 1), `${width}: 메뉴 보기 칸이 글자 폭을 감싼다(${JSON.stringify(m.viewBox.map((v) => [v.textW, v.w]))})`);
+        assert.ok(ws.reduce((a, b) => a + b, 0) <= 202, `${width}: 메뉴 보기 셋 합이 줄을 넘지 않는다(${JSON.stringify(ws)})`);
         assert.ok(m.viewBox.every((v) => v.padL >= 3 && v.padR >= 3), `${width}: 보기 단추 안쪽 여백 ≥3px(${JSON.stringify(m.viewBox.map((v) => [v.padL, v.padR]))})`);
         assert.ok(m.viewBox.every((v) => v.h === 36), `${width}: 보기 단추 높이 36px(${JSON.stringify(m.viewBox.map((v) => v.h))})`);
       } else {

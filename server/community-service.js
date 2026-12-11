@@ -28,6 +28,7 @@ import {normalizeCountry} from '../public/v41/domain.mjs';
 import {createYoutubeThumbSizeClient} from './youtube-oembed.js';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
+import {groupFanScenes,momentStartSeconds} from './scene-fan-picks.js';
 
 export const REACTION_KINDS=PUBLIC_REACTION_KINDS;
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
@@ -135,7 +136,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -363,7 +364,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
    if(!shares.length||await hiddenOwnerLookup()(followeeSubjectId))
     throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
-   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId});
+   // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
+   const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open});
    if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    if(result.unavailable)throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
@@ -723,6 +726,38 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
    items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.shareId).localeCompare(String(b.shareId)));
    return {items:items.slice(0,want)};
+  },
+  // #1316 1단계(대표 11-26 방향 바꿈): 같은 영상에서 다른 팬들이 담은 시작 초를 묶어 '몇 명'만 돌려준다(읽기 전용·새 표 없음).
+  // 재료는 #818·#2368과 같은 공개 조회 — 둘러보기 소개를 켠 공개 트리(비공개·운영 숨김·제재·탈퇴 대기·양방향 차단·본인 제외)를
+  // 공개 사본(projectSharedTree: 비공개 순간·숨긴 순간 제외)으로 읽는다. 시험 계정·역할 모름은 늘 빼고,
+  // AI 명예회원(ai_customer)은 includeAi(LT_SCENE_PICKS_INCLUDE_AI=1, 시험·확인용 — 기본 꺼짐)일 때만 센다.
+  // 응답에는 대표 초와 사람 수만 넣는다 — 누가 담았는지(subjectId·handle)는 넣지 않는다.
+  async sceneFanPicks({videoId='',viewerSubjectId=null,includeAi=false,durationSeconds=null}={}){
+   const vid=String(videoId||'').trim();
+   if(!/^[A-Za-z0-9_-]{11}$/.test(vid))return {items:[]};
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   const docs=new Map(),roles=new Map();
+   await primeDocuments(shares,docs);
+   await primeRoles(shares,roles);
+   const hiddenByTree=await hiddenByTreeFor(shares);
+   const entries=[];
+   for(const share of shares){
+    if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
+    const role=admin?await listedRole(share.subjectId,roles):null;
+    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    if(isAiTesterRole(role)&&includeAi!==true)continue;
+    let stored=docs.get(share.subjectId);
+    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+    if(!stored)continue;
+    let tree;
+    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+    for(const moment of tree.moments){
+     if((youtubeIdFrom(moment.url||'')||'')!==vid)continue;
+     const startSeconds=momentStartSeconds(moment);
+     if(startSeconds!==null)entries.push({subjectId:share.subjectId,startSeconds});
+    }
+   }
+   return {items:groupFanScenes(entries,{excludeSubjectId:viewerSubjectId,durationSeconds})};
   },
   // #1025 1단계: 공개 순간 중 '세로 영상'만 무작위로 내려준다.
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,

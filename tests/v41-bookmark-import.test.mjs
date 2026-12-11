@@ -16,6 +16,8 @@ import {
 import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlaylistPreview, momentInputForPlaylist, playlistFailureText } from '../public/v41/playlist-import.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createTree, addMoment, latestMomentId, validateState, MAX_MOMENTS, MAX_TREES } from '../public/v41/domain.mjs';
+import { createWorkspaceApi } from '../public/v41/api.mjs';
+import { isUnlimitedMember, setUnlimited } from '../public/v41/unlimited-state.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/bookmarks/${name}.html`, import.meta.url), 'utf8');
 const NOW = new Date(2026, 10, 24, 12, 0, 0);
@@ -821,4 +823,24 @@ test('#2520 묶음 저장: 트리마다 새로 만들고 가지는 첫 순간에
   assert.equal(stageBranchFirst.at.momentId, stageRootId);
   const secondInBranch = calls.find((c) => c.input.marker === 'GROUPvid003');
   assert.equal(secondInBranch.at.momentId, savedByMarker.get('GROUPvid001'));
+});
+
+// #2528: 화면은 서버가 /api/account 로 알린 unlimited 값만 따른다. 거짓·없음·실패는 모두 일반 회원이다.
+test('#2528 계정 읽기가 서버의 unlimited 값을 화면 상태에 옮기고, 실패·옛 응답은 일반 회원으로 둔다', async () => {
+  const replies = [
+    { status: 200, body: { confirmKind: 'phrase', unlimited: true } },
+    { status: 200, body: { confirmKind: 'phrase', unlimited: 'yes' } },
+    { status: 200, body: { confirmKind: 'phrase' } },
+    { status: 200, body: { confirmKind: 'phrase', unlimited: true } },
+    { status: 401, body: { error: { code: 'unauthenticated', message: 'x' }, unlimited: true } }
+  ];
+  const api = createWorkspaceApi({ fetchImpl: async () => { const next = replies.shift(); return new Response(JSON.stringify(next.body), { status: next.status, headers: { 'content-type': 'application/json' } }); } });
+  setUnlimited(false);
+  try {
+    const seen = [];
+    for (let i = 0; i < 5; i += 1) { const answer = await api.account(); seen.push([answer.unlimited === true, isUnlimitedMember()]); }
+    assert.deepEqual(seen, [[true, true], [false, false], [false, false], [true, true], [false, false]]);
+    setUnlimited('yes');
+    assert.equal(isUnlimitedMember(), false, '참 값 true 만 받는다');
+  } finally { setUnlimited(false); }
 });

@@ -14,7 +14,7 @@ export async function lockFollowPair(client,{productId,first,second}){
 export function createFollowRepo(pool){
  if(!pool||typeof pool.query!=='function'||typeof pool.connect!=='function')throw new Error('PostgreSQL pool is required');
  return {
-  async follow({productId,followerSubjectId,followeeSubjectId}){
+  async follow({productId,followerSubjectId,followeeSubjectId,unlimited=false}){
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
@@ -28,7 +28,8 @@ export function createFollowRepo(pool){
     if(existing.rows[0]){await client.query('COMMIT');return {createdAt:iso(existing.rows[0].created_at)};}
     const count=await client.query(`SELECT count(*)::int AS n FROM lovetree_community_follows
      WHERE product_id=$1 AND follower_subject_id=$2`,[productId,followerSubjectId]);
-    if(Number(count.rows[0]?.n||0)>=FOLLOW_LIMIT){await client.query('COMMIT');return {limitReached:true};}
+    // #2528: 무제한 회원(관리자·AI 고객·베타 표시)은 팔로우 수 한도를 판정하지 않는다.
+    if(!unlimited&&Number(count.rows[0]?.n||0)>=FOLLOW_LIMIT){await client.query('COMMIT');return {limitReached:true};}
     // Recheck public status in the write transaction, not just in the service preflight.
     const inserted=await client.query(`INSERT INTO lovetree_community_follows
       (product_id,follower_subject_id,followee_subject_id)

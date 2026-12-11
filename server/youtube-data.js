@@ -1,7 +1,7 @@
 import { ApiError } from './errors.js';
 import { YOUTUBE_VIDEO_ID, youtubeVideoId } from './youtube-oembed.js';
 
-// YouTube Data API 공통 호출부 — 재생목록 가져오기(#822)·댓글 시간 후보(#1316)·자동 태그(#2369)가 같이 쓴다.
+// YouTube Data API 공통 호출부 — 재생목록 가져오기(#822)·장면 후보의 설명 챕터(#1316)·자동 태그(#2369)가 같이 쓴다.
 //
 // - 키는 LT_YOUTUBE_API_KEY 환경 변수에서만 읽고, 헤더로만 보낸다. 키를 로그·오류·반환값에 넣지 않는다.
 // - 호출은 videos.list, playlistItems.list, commentThreads.list 세 가지만 쓴다(search.list는 쓰지 않는다).
