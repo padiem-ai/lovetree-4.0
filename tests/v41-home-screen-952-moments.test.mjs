@@ -852,29 +852,32 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       firstRowTop: rows.length ? Math.round(rows[0].getBoundingClientRect().top) : null,
       feedback: (() => { const f = list.querySelector('.index-move-feedback'); return f ? f.textContent.trim() : null; })()
     };
-  });
+  }, undefined, { timeout: 5000 });
   try {
     const h = await boot952(browser, { member: true, width: 1440, height: 900, routes });
     // 옮기면 셸이 첫 화면을 다시 띄우므로 프레임 참조를 새로 잡는다.
     const liveFrame = async () => {
-      for (let i = 0; i < 75; i++) {
+      for (let i = 0; i < 40; i++) {
         try {
           const handle = await h.page.evaluateHandle(() => document.getElementById('view'));
           const el = handle.asElement();
           const f = el ? el.contentFrame() : null;
-          if (f && await f.evaluate(() => !!document.querySelector('#orbit')?.shadowRoot).catch(() => false)) return f;
+          if (f && await f.evaluate(() => !!document.querySelector('#orbit')?.shadowRoot, undefined, { timeout: 3000 }).catch(() => false)) return f;
         } catch { /* 다시 잰다 */ }
         await h.page.waitForTimeout(200);
       }
       return h.frame;
     };
     const orbitLoc = () => h.page.frameLocator('#view');
-    const readLive = async () => {
-      let lastError = null;
-      for (let i = 0; i < 50; i++) {
-        try { return await read2630(await liveFrame()); } catch (e) { lastError = e; await h.page.waitForTimeout(200); }
+    // 옮길 때마다 셸이 다시 띄우므로, 이전 안내와 달라질 때까지 기다린다(낡은 안내를 집지 않게).
+    const waitFeedbackChanged = async (prev) => {
+      const end = Date.now() + 25000;
+      for (;;) {
+        const t = await orbitLoc().locator('.index-move-feedback').innerText({ timeout: 1500 }).catch(() => null);
+        if (t && t.replace(/\s+/g, ' ') !== prev.replace(/\s+/g, ' ')) return t;
+        if (Date.now() > end) throw new Error('안내가 바뀌지 않았다: ' + prev);
+        await h.page.waitForTimeout(300);
       }
-      throw lastError;
     };
     try {
       const frame = await openList1887(h);
@@ -900,14 +903,13 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.ok(menuState.menuTop !== null && menuState.firstRowTop !== null && menuState.menuTop < menuState.firstRowTop, `옮기기 메뉴가 목록 위에 뜬다 menu=${menuState.menuTop} firstRow=${menuState.firstRowTop}`);
       await frame.locator('.index-move-menu [data-move-to]').first().click();
       await orbitLoc().locator('.index-move-feedback').waitFor({ state: 'visible', timeout: 20000 });
-      const afterMove = await readLive();
-      assert.match(afterMove.feedback || '', /2개를 .*로 옮겼어요.*되돌리기/, `옮긴 뒤 안내 ${afterMove.feedback}`);
+      const moveFeedback = await orbitLoc().locator('.index-move-feedback').innerText({ timeout: 20000 });
+      assert.match(moveFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요.*되돌리기/, `옮긴 뒤 안내 ${moveFeedback}`);
       await orbitLoc().locator('[data-move-undo]').click();
-      await h.page.waitForTimeout(800);
-      const afterUndo = await readLive();
-      assert.match(afterUndo.feedback || '', /2개를 .*로 옮겼어요/, `되돌린 뒤 안내 ${afterUndo.feedback}`);
+      const undoFeedback = await waitFeedbackChanged(moveFeedback);
+      assert.match(undoFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요/, `되돌린 뒤 안내 ${undoFeedback}`);
       let drag = null;
-      for (let attempt = 0; attempt < 25 && !drag; attempt++) {
+      for (let attempt = 0; attempt < 10 && !drag; attempt++) {
         try { drag = await (await liveFrame()).evaluate(() => {
         const sr = document.getElementById('orbit').shadowRoot;
         const dialog = sr.querySelector('dialog[open]');
@@ -940,9 +942,8 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.ok(drag, '끌기 시험을 실행할 프레임을 찾지 못했다');
       assert.equal(drag.hotOnSource, 0, `출발 트리 칩은 강조되지 않는다 ${JSON.stringify(drag)}`);
       assert.equal(drag.hotOnTarget, 1, `놓을 수 있는 칩이 강조된다 ${JSON.stringify(drag)}`);
-      await orbitLoc().locator('.index-move-feedback').waitFor({ state: 'visible', timeout: 20000 });
-      const afterDrag = await readLive();
-      assert.match(afterDrag.feedback || '', /1개를 .*로 옮겼어요/, `끌어 옮긴 뒤 안내 ${afterDrag.feedback}`);
+      const dragFeedback = await waitFeedbackChanged(undoFeedback);
+      assert.match(dragFeedback.replace(/\s+/g, ' '), /1개를 .*로 옮겼어요/, `끌어 옮긴 뒤 안내 ${dragFeedback}`);
       assert.deepEqual(h.errors, [], '페이지 오류 없음');
     } finally { await close952(h); }
   } finally { await browser.close(); }
