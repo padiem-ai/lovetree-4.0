@@ -28,20 +28,23 @@ async function openSettings(page) {
 // 접힌 <details> 안 문맥 글은 보이게 읽어야 나온다 — textContent로 그대로 읽는다.
 const contextText = (page) => page.evaluate(() => document.querySelector('#assist-panel .lt-assist-context')?.textContent || '');
 
-// 함께 보낼 내용 줄이 아래 제안 칸·대화 칸 밖에 반쯤 잘리지 않는지 잰다(넘침 1px까지 허용).
+// 첫 말 말풍선 윗부분과 함께 보낼 내용 줄이 대화 칸 밖에 잘리지 않는지 잰다(넘침 1px까지 허용).
 async function assertContextVisible(page, label) {
   const vis = await page.evaluate(() => {
     const panel = document.getElementById('assist-panel');
     const summary = panel?.querySelector('.lt-assist-context summary');
     const suggest = panel?.querySelector('.lt-assist-suggest');
     const log = panel?.querySelector('.lt-assist-log');
-    if (!summary || !suggest || !log) return null;
+    const greeting = panel?.querySelector('[data-kind="greeting"]');
+    if (!summary || !suggest || !log || !greeting) return null;
     return {
       overSuggest: Math.round(summary.getBoundingClientRect().bottom - suggest.getBoundingClientRect().top),
       overLog: Math.round(summary.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom),
+      greetTopGap: Math.round(greeting.getBoundingClientRect().top - log.getBoundingClientRect().top),
     };
   });
   assert.ok(vis && vis.overSuggest <= 1 && vis.overLog <= 1, label + ' 함께 보낼 내용 줄이 다 보인다 ' + JSON.stringify(vis));
+  assert.ok(vis.greetTopGap >= -1, label + ' 첫 말 말풍선이 위에서 안 잘린다 ' + JSON.stringify(vis));
 }
 
 test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(사용법)을 담아 판을 연다', { skip: SKIP, timeout: 300000 }, async (t) => {
@@ -126,5 +129,67 @@ test('#2567 손님: 부품 단추를 눌러도 판은 열리지 않고 로그인
       assert.equal(await page.locator('#assist-panel').count(), 0, '손님에게는 판이 열리지 않는다');
       assert.equal(calls, 0, '도우미 창구 요청이 가지 않는다');
     } finally { await context.close(); }
+  });
+});
+
+test('#2567 390 영어: 두 줄 첫 말(help·translate) 윗부분이 안 잘리고 프로그램 포커스에는 제목 테두리가 없다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
+    const { page } = run;
+    try {
+      await page.goto(base + '/v41/?account=1&lang=en', { waitUntil: 'load' });
+      await page.waitForFunction(() => window.LT41?.tree?.id === 't1', null, { timeout: 20000 });
+      await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
+      await page.waitForFunction(() => document.querySelector('#view')?.contentWindow?.location.pathname.endsWith('/track61-tree.html'), null, { timeout: 20000 });
+      const longText = 'Hello there my friend. ' + 'A long memory stays with us. '.repeat(8);
+      for (const [name, content, greeting] of [
+        ['help', { type: 'help', id: 'settings', title: 'How to use', text: 'Settings section you are viewing: Screen' }, 'What would you like to do? I can explain how to use Lovetree.'],
+        ['translate', { type: 'translate', id: 'cmt1', title: 'Translation', text: longText }, 'Which language or tone would you like for this text?'],
+      ]) {
+        await page.evaluate((c) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: c } })), content);
+        await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+        assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), greeting, name + ' 영어 첫 말');
+        await assertContextVisible(page, '390 en ' + name);
+        const outline = await page.evaluate(() => {
+          const title = document.querySelector('#assist-panel .lt-assist-head h2');
+          const cs = getComputedStyle(title);
+          return { style: cs.outlineStyle, width: cs.outlineWidth, focused: document.activeElement === title };
+        });
+        assert.equal(outline.focused, true, name + ' 열면 초점은 판 제목에 있다');
+        assert.equal(outline.style, 'none', name + ' 프로그램 포커스에는 제목 테두리가 없다 ' + JSON.stringify(outline));
+        await page.locator('#assist-panel .lt-assist-close').click();
+        await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      }
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2567 제목 테두리: 마우스 열기에는 없고 키보드 열기에는 있다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
+    const { page } = run;
+    const outlineOf = () => page.evaluate(() => {
+      const title = document.querySelector('#assist-panel .lt-assist-head h2');
+      const cs = getComputedStyle(title);
+      return { style: cs.outlineStyle, width: cs.outlineWidth, focused: document.activeElement === title };
+    });
+    try {
+      await openSettings(page);
+      await page.locator('#account-settings .lt-assist-entry').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      const mouse = await outlineOf();
+      assert.equal(mouse.focused, true, '마우스로 열어도 초점은 판 제목에 있다');
+      assert.equal(mouse.style, 'none', '마우스로 열면 제목 테두리가 없다 ' + JSON.stringify(mouse));
+      await page.locator('#assist-panel .lt-assist-close').click();
+      await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      await openSettings(page);
+      await page.locator('#account-settings .lt-assist-entry').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      const keyboard = await outlineOf();
+      assert.equal(keyboard.focused, true, '키보드로 열면 초점은 판 제목에 있다');
+      assert.equal(keyboard.style, 'solid', '키보드로 열면 제목 테두리가 있다 ' + JSON.stringify(keyboard));
+      assert.equal(keyboard.width, '2px', '키보드 테두리 너비 2px ' + JSON.stringify(keyboard));
+    } finally { await run.context.close(); }
   });
 });

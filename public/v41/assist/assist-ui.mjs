@@ -12,6 +12,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let initialContent = null;
   let activeCard = null;
   let draftRevision = 0;
+  let inputModality = 'pointer'; // 마지막 입력 방식 — 판을 열 때 제목 테두리를 그릴지 가르는 기준.
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -231,16 +232,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     applyMode();
     renderView(view);
     if (content) {
+      // 첫 말부터 보이게 맨 위에서 시작한다. 문맥 줄까지 다 보이게 하는 높이는 assist.css가 맡는다(첫 말을 밀어 올리지 않는다).
       view.log.scrollTop = 0;
-      // 그래도 문맥 줄이 대화 칸 아래로 넘치면 그 줄이 다 보이게만 내린다.
-      const summary = view.log.querySelector('.lt-assist-context summary');
-      if (summary) {
-        const over = summary.getBoundingClientRect().bottom - view.log.getBoundingClientRect().bottom;
-        if (over > 0) view.log.scrollTop += over;
-      }
     }
     setToggle(true);
-    view.title.focus({ preventScroll: true });
+    // 마우스·터치로 열면 제목 테두리를 그리지 않고, 키보드로 열면 남긴다.
+    view.title.focus({ preventScroll: true, focusVisible: inputModality === 'keyboard' });
   }
 
   function resetComposer() {
@@ -321,6 +318,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   store.subscribe(render);
   engine.onChange(render);
+  document.addEventListener('pointerdown', () => { inputModality = 'pointer'; }, true);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
   globalThis.visualViewport?.addEventListener('resize', syncViewport);
   globalThis.visualViewport?.addEventListener('scroll', syncViewport);
