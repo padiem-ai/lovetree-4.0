@@ -269,19 +269,34 @@ export function createYoutubeSearch(deps = {}) {
     findSection.id = 'quick-find';
     findSection.hidden = true;
     findSection.append(findHint, findLabel, findRow, findStatusEl, findResults);
-    void fetchAiAssistStatus(fetchImpl).then((state) => {
-      if (state.findEnabled) { findSection.hidden = false; findHint.hidden = false; }
-    }).catch(() => { /* 꺼진 채로 둔다 */ });
 
     root.append(label, row, status, results, findSection);
     const anchor = host.querySelector?.('.quick-input-row');
     if (anchor && typeof anchor.after === 'function') anchor.after(root);
     else if (typeof host.prepend === 'function') host.prepend(root);
     else host.append?.(root);
+    // #2502: 상태 확인은 검색칸이 처음 보일 때 한 번만 한다(닫힌 창·손님 화면으로는 창구를 부르지 않는다).
+    if (typeof IntersectionObserver === 'function') {
+      const watcher = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) { checkFindStatus(); watcher.disconnect(); }
+      }, { threshold: 0 });
+      watcher.observe(root);
+    } else checkFindStatus();
     return root;
   }
 
+  // #2502: 스위치 확인은 쉬운 추가를 처음 연 뒤에 한 번만 한다(닫힌 채로는 창구를 부르지 않는다).
+  let findStatusChecked = false;
+  function checkFindStatus() {
+    if (findStatusChecked || !findSection) return;
+    findStatusChecked = true;
+    void fetchAiAssistStatus(fetchImpl).then((state) => {
+      if (state.findEnabled) { findSection.hidden = false; findHint.hidden = false; }
+    }).catch(() => { /* 꺼진 채로 둔다 */ });
+  }
+
   function reset() {
+    checkFindStatus();
     token += 1;
     findToken += 1;
     if (input) input.value = '';

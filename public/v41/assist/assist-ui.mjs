@@ -19,6 +19,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let suggestOpen = true; // #2613: 추천 칸 펼침 상태 — 처음 열면 펼치고 첫 질문·추천 선택·바깥누름에 접는다.
   let findMode = false; // #2502: 켜져 있으면 입력칸 전송이 말로 찾기로 간다(추천 단추로 켠다).
   let findBusy = false; // 말로 찾기 대기 중 — 보내기 단추를 막는다.
+  let momentId = ''; // #2502: 순간 화면에서 연 때의 순간 id — 말로 찾기 문맥으로만 쓴다(질문 페이로드에는 섞지 않는다).
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -117,7 +118,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const locale = String(document.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
     const payload = { query: String(query || '').trim().slice(0, 300), locale };
     if (ctx.treeId) payload.tree_id = ctx.treeId;
-    if (initialContent?.momentId) payload.moment_id = initialContent.momentId;
+    if (momentId) payload.moment_id = momentId;
     findBusy = true;
     views.panel?.composer?.sync();
     store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
@@ -378,7 +379,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (findOk && !buttons.some((button) => button.dataset?.feature === 'find')) {
       buttons.push(h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': 'find', text: t('assist.suggest.find'), disabled: busy || findBusy }));
     }
-    if (findOk && initialContent?.momentId) {
+    if (findOk && momentId) {
       buttons.unshift(h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-find-other': 'true', text: t('assist.suggest.findOther'), disabled: busy || findBusy }));
     }
     const reasons = entries.filter((entry) => !entry.availability.ok && !entry.availability.hidden && (!treeEntry || ['tree_tidy', 'intro'].includes(entry.feature.id))).map((entry) => entry.availability.reason);
@@ -438,7 +439,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         activeCard = { ...card, previous: new Set(store.list().map(message => message.id)), previousSize: size };
         size = 'full';
       }
-      initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text', 'momentId'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
+      initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
+      momentId = typeof content?.momentId === 'string' ? content.momentId : '';
     }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
     view.root.hidden = false;
@@ -467,6 +469,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!composer) return;
     findMode = false;
     findBusy = false;
+    momentId = '';
     composer.input.value = '';
     composer.input.placeholder = t('assist.question.placeholder');
     composer.notice.textContent = '';
