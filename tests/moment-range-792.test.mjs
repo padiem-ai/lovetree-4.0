@@ -277,11 +277,35 @@ test('#1316 장면 후보를 누르면 시작 칸과 재생 위치가 그 초로
     assert.deepEqual(h.buttons().map((button) => button.textContent), ['다른 팬 3명이 2:13부터 담았어요', '0:00 도입', '10:00 후반']);
     h.buttons()[0].click();
     assert.equal(h.start.value, '2:13', '시작 칸에 그 초를 넣는다');
-    assert.equal(h.end.value, '2:40', '끝은 사용자가 정한다');
+    assert.equal(h.end.value, '2:40', '팬 장면은 끝 칸을 건드리지 않는다');
     assert.deepEqual(h.seeks, [133], '재생 위치를 그곳으로 옮긴다');
     assert.ok(h.plays() >= 1, '바로 미리 본다');
   } finally {
     h.controller.destroy(); // 단정이 깨져도 250ms 타이머를 남기지 않는다
+  }
+});
+
+test('#2620 자세한 추가: 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비운다', async () => {
+  const chapters = [0, 600, 1200].map((startSeconds, i) => ({ startSeconds, title: `챕터${i + 1}` }));
+  const fetchImpl = async () => ({ ok: true, async json() { return { fanScenes: [], chapters }; } });
+  const h = sceneHarness(fetchImpl);
+  try {
+    assert.ok(h.controller, '컨트롤을 연결한다');
+    h.end.value = '2:40';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const picks = h.buttons().filter((button) => button.className === 'scene-pick');
+    assert.equal(picks.length, 3);
+    picks[0].click();
+    assert.equal(h.start.value, '0:00', '첫 챕터 시작');
+    assert.equal(h.end.value, '10:00', '끝 칸에 다음 챕터 시작');
+    h.end.value = '15:00';
+    assert.equal(h.end.value, '15:00', '고친 끝 값은 그대로 둘 수 있다');
+    picks[2].click();
+    assert.equal(h.start.value, '20:00', '마지막 챕터 시작');
+    assert.equal(h.end.value, '', '마지막 챕터는 끝 칸을 비운다');
+    assert.deepEqual(h.seeks, [0, 1200], '재생 위치도 고른 챕터로 간다');
+  } finally {
+    h.controller.destroy();
   }
 });
 

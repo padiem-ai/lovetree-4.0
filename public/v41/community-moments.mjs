@@ -10,7 +10,7 @@ import {embedSrc,YT_ORIGIN,command} from './community-moment-player.mjs';
 import {WIDE_PREVIEW_COUNT,momentThumbnails,createMomentPreviews} from './community-moment-preview.mjs';
 import {createMomentReactions} from './community-moment-reactions.mjs';
 import {createMomentDialogs} from './community-moment-dialogs.mjs';
-import {attachTextTranslation} from './text-translation.mjs';
+import {attachTextTranslation,translationPending} from './text-translation.mjs';
 import {BAND_PX,createMomentLayout} from './community-moment-layout.mjs';
 import {bindMomentNavigation,bindMomentInput} from './community-moment-input.mjs';
 import {createMomentScopeControl,createMomentOwnerMenu} from './community-moment-menus.mjs';
@@ -228,7 +228,8 @@ let soundButton=null;
  let stillMixer=createStillMomentMixer();
  const stillTimer=createStillMomentTimer({
   paint:({mode,seconds})=>{stillCountdown.hidden=mode==='hidden';stillCountdown.dataset.mode=mode;stillCountdown.textContent=mode==='repeat'?'반복 · 머무는 중':mode==='paused'?`멈춤 · ${seconds}초`:`다음까지 ${seconds}초`;},
-  canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&commentsDialog.hidden&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
+  // #2614: 번역이 진행 중이면 사진 순간의 자동 넘김 타이머도 멈춘다(남은 시간은 그대로 둔다).
+  canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&commentsDialog.hidden&&!translationPending()&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
   advance:()=>advanceAfterEnd()
  });
  // 입력·밀기·정보 열기는 지금 사진의 자동 넘김을 멈춘다. 영상 제어에는 관여하지 않는다.
@@ -974,7 +975,25 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   // 재생이 끝나면 다음 순간으로 넘긴다. 지금 보는 범위(items) 안에서만 넘어간다.
   // #1918 12번: 댓글 창이 열려 있으면 넘기지 않고 기억했다가 창을 닫을 때 넘긴다.
-  function advanceAfterEnd(){if(!commentsDialog.hidden){pendingAdvance=true;return;}step(1);}
+  // #2614: 번역 요청이 진행 중이면 넘기지 않고 기억했다가 번역이 끝나면(실패 포함) 이어서 넘긴다.
+  function advanceAfterEnd(){
+   if(!commentsDialog.hidden){pendingAdvance=true;return;}
+   if(translationPending()){pendingAdvance=true;scheduleTranslationResume();return;}
+   step(1);
+  }
+  let translationResumeTimer=null;
+  function scheduleTranslationResume(){
+   if(translationResumeTimer)return;
+   const tick=()=>{
+    translationResumeTimer=null;
+    if(!pendingAdvance)return;
+    if(translationPending()){scheduleTranslationResume();return;}
+    if(!commentsDialog.hidden)return; // 댓글 창을 닫을 때 resumeAfterComments가 잇는다
+    pendingAdvance=false;
+    if(autoNextEnabled())step(1);
+   };
+   translationResumeTimer=setTimeout(tick,400);
+  }
   // 댓글 창을 닫으면 멈춰 둔 흐름을 다시 잇는다: 그사이 끝난 영상은 다음으로, 사진·글은 남은 시간을 다시 센다.
   function resumeAfterComments(){
    const item=current();if(!item)return;
@@ -1095,6 +1114,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function deactivate(){
   panelActive=false;bigView=false;paintBands();
   stillTimer.stop();nextAfterLoad=null;closeOwnerMenu();
+  clearTimeout(translationResumeTimer);translationResumeTimer=null;
   clearTimeout(unavailableTimer);unavailableTimer=0;
   clearFrames();currentFrame=null;
   media.querySelectorAll('.moments-frame').forEach(node=>node.remove());

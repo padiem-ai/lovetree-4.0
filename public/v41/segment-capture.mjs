@@ -173,8 +173,8 @@ export function createSegmentCapture({ player = null, form, scope = document, on
   const timer = setInterval(tick, 250);
   setDuration(CAPTURE_DEFAULT_SECONDS);
 
-  // #1316: 긴 영상의 장면 후보(다른 팬들이 담은 장면·영상 챕터). 누르면 시작 칸과 재생 위치가 그 초로 가고
-  // 끝 칸은 그대로 둔다. 실패·빈 결과(짧은 영상 포함)면 줄을 조용히 숨긴다 — 담기 흐름은 막지 않는다.
+  // #1316+#2620: 긴 영상의 장면 후보(다른 팬들이 담은 장면·영상 챕터). 누르면 시작 칸과 재생 위치가 그 초로 가고
+  // 챕터면 끝 칸에 다음 챕터의 시작을 넣는다(마지막 챕터는 끝을 비운다). 실패·빈 결과(짧은 영상 포함)면 줄을 조용히 숨긴다.
   const loadScenes = async () => {
     const id = String(videoId || '').trim();
     if (destroyed || !scenesHost || !id) return;
@@ -186,8 +186,12 @@ export function createSegmentCapture({ player = null, form, scope = document, on
     renderScenePicks(scenesHost, picks, {
       doc,
       signal,
-      onPick: (seconds) => {
+      onPick: (seconds, kind, nextSeconds) => {
         startInput.value = formatTimecode(seconds);
+        if (kind === 'chapter') {
+          endInput.value = nextSeconds === null || nextSeconds === undefined ? '' : formatTimecode(nextSeconds);
+          setDuration(null);
+        }
         onChange();
         seekTo(seconds);
         play();

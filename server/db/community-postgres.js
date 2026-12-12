@@ -165,7 +165,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        ORDER BY s.subject_id,s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
-     WHERE ($2::text IS NULL OR s.subject_id<>$2)
+     -- #2614: 한 트리를 골라 보는 범위($4 지정)에서는 주인 본인도 그 트리를 본다(전체 피드의 본인 제외는 범위 없음일 때만).
+     WHERE ($2::text IS NULL OR s.subject_id<>$2 OR $4::text IS NOT NULL)
        AND ${visibleSocialShareSql('$2')}
        AND ($4::text IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t

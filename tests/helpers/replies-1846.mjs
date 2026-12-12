@@ -72,7 +72,8 @@ test('#1846 2단계 답글 — 트리·판 순간·쇼츠 댓글 창에서 열�
     await openCard();
     const momentRow=page.locator('#community-preview .community-moment').first();
     await momentRow.waitFor();
-    await momentRow.locator('.community-moment-comments-toggle').click();
+    // #2614: 처음 보는 순간의 댓글 묶음은 자동으로 열려 있다 — 다시 누르면 닫히므로 열릴 때까지 기다린다.
+    await page.waitForFunction(sel=>document.querySelector(sel)?.getAttribute('aria-expanded')==='true','#community-preview .community-moment .community-moment-comments-toggle',{timeout:20000});
     const listRoot='#community-preview .community-moment-comments';
     const listRows=listRoot+' .community-comment-host';
     await page.locator(listRows+' .community-comment').first().waitFor();
@@ -83,7 +84,7 @@ test('#1846 2단계 답글 — 트리·판 순간·쇼츠 댓글 창에서 열�
     await shot('reply-moment-list');
     await page.reload({waitUntil:'domcontentloaded'});
     await openCard();
-    await page.locator('#community-preview .community-moment-comments-toggle').first().click();
+    await page.waitForFunction(sel=>document.querySelector(sel)?.getAttribute('aria-expanded')==='true','#community-preview .community-moment .community-moment-comments-toggle',{timeout:20000});
     await page.locator(listRows+' .community-comment').first().waitFor();
     await expandReplies(page,listRows);
     assert.equal(await hasText(page,listRows,REPLY_TEXT),true,tag+' 새로고침 뒤 판 순간 답글 유지');

@@ -251,15 +251,20 @@ export function createTranslationController({ api, getScreenLang = getLang, requ
       const key = keyOf(source, lang);
       if (cache.has(key)) return cache.get(key);
       if (inflight.has(key)) return inflight.get(key);
+      pendingTranslations += 1;
       const pending = ask(source, lang).then((result) => {
         if (result.ok) cache.set(key, result);
         return result;
-      }).finally(() => inflight.delete(key));
+      }).finally(() => { inflight.delete(key); pendingTranslations -= 1; });
       inflight.set(key, pending);
       return pending;
     }
   };
 }
+
+// #2614: 지금 진행 중인 번역 요청 수 — 무대 자동 넘김처럼 읽던 흐름을 멈춰야 하는 곳이 묻는다(실패로 끝나도 줄어든다).
+let pendingTranslations = 0;
+export function translationPending() { return pendingTranslations > 0; }
 
 const controllers = new WeakMap();
 function controllerFor(api, requireLogin) {
