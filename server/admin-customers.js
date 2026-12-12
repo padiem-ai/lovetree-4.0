@@ -92,7 +92,9 @@ export function accountRow(entry, { rejoinRepeat = false } = {}) {
     // #2382: 같은 이메일 해시로 90일 안에 탈퇴 3번 이상이면 참 — 표시만 하고(막지 않고) 해시 원문은 내려 보내지 않는다.
     rejoinRepeat: rejoinRepeat === true,
     // #2528: 회원 등급(free·plus·pro·max). 옛 beta 행은 max로 읽고, 만료일이 지난 행은 free다.
-    tier: effectiveTierOf({ tier: entry?.tier, expiresAt: entry?.tierExpiresAt })
+    // #2592: 목록은 PADIEM을 묻지 않으므로 출처는 러브트리 기록이다. 자세히 판에서 원본 등급으로 바꾼다.
+    tier: effectiveTierOf({ tier: entry?.tier, expiresAt: entry?.tierExpiresAt }),
+    tierSource: typeof entry?.tierSource === 'string' ? entry.tierSource : 'lovetree'
   };
 }
 
@@ -102,7 +104,7 @@ async function asAdmin(admin, principal) {
   return principal;
 }
 
-export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null, withdrawalRepo = null, tierRepo = null, now = () => new Date() }) {
+export function createAdminCustomersService({ repo, feedbackRepo, productId, admin, mediaStore = null, communityRepo = null, withdrawalRepo = null, tierRepo = null, unlimited = null, now = () => new Date() }) {
   if (!repo || typeof repo.list !== 'function') throw new Error('admin customers repo가 필요합니다');
   if (!feedbackRepo || typeof feedbackRepo.listBySubject !== 'function') throw new Error('feedback repo가 필요합니다');
   if (!admin || typeof admin.roleFor !== 'function') throw new Error('admin roles가 필요합니다');
@@ -198,9 +200,25 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
           tierState = tierView({ row, history, now: () => now().getTime() });
         } catch { /* 기록을 못 읽어도 열람은 막지 않는다 */ }
       }
+      // #2592: 실제로 받는 등급은 PADIEM 원본을 잇는다(역할 → PADIEM → 러브트리 기록).
+      // 운영센터는 보여 주기만 한다 — 등급을 정하는 자리는 아래 러브트리 기록 쪽 그대로다.
+      let tierSource = 'lovetree';
+      let padiemReason = null;
+      if (unlimited && typeof unlimited.describeTier === 'function') {
+        try {
+          const info = await unlimited.describeTier(subjectId);
+          if (info && typeof info.tier === 'string') {
+            tierState = { ...tierState, tier: info.tier };
+            tierSource = typeof info.tierSource === 'string' ? info.tierSource : 'lovetree';
+            padiemReason = typeof info.padiemReason === 'string' ? info.padiemReason : null;
+          }
+        } catch { /* 등급 읽기가 자세히 판을 막지 않는다 */ }
+      }
       return {
         ...accountRow(entry, { rejoinRepeat: isRejoinRepeat(detailCounts, entry.email) }),
         tier: tierState.tier ?? 'free',
+        tierSource,
+        padiemReason,
         tierSince: tierState.since ?? null,
         tierByMasked: tierState.byMasked ?? '',
         tierHistory: tierState.history ?? [],

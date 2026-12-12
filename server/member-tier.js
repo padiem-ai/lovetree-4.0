@@ -10,6 +10,8 @@
 //   plus·pro·max는 나중에 이 표의 그 줄에 숫자만 넣으면 된다(호출 쪽 코드는 그대로 둔다).
 // - 역할(admin·ai_customer·tester)이 있으면 등급으로 읽힌다(admin은 admin, 나머지는 max).
 //   역할은 운영 권한이고 등급은 이용 범위라서, 이 판정만으로 두 축을 함께 본다.
+// - #2592: 등급의 원본은 PADIEM이다. 판정 순서는 역할 → PADIEM 등급(padiemTier) → 러브트리 기록이다.
+//   padiemTier가 없으면(키 없음·읽지 못함) 러브트리 기록으로 떨어진다. 운영 역할 판정은 그대로 러브트리가 한다.
 // - 표에 등급 행이 없거나 만료일이 지났거나 모르는 등급이면 free로 본다.
 import { ROLE_ADMIN, ROLE_AI_CUSTOMER, ROLE_TESTER } from './admin-roles.js';
 
@@ -75,9 +77,23 @@ export function roleTierOf(role) {
   return null;
 }
 
-/** 계정이 실제로 받는 등급 이름. 역할이 등급보다 앞선다. */
-export function accountTierOf({ role = null, tier = null, expiresAt = null, now = () => Date.now() } = {}) {
-  return roleTierOf(role) ?? effectiveTierOf({ tier, expiresAt, now });
+/** PADIEM 등급 이름. free·plus·pro·max만 등급으로 읽고 그 밖은 null이다(등급 없음으로 떨어진다). */
+export function padiemTierOf(padiemTier) {
+  return TIERS.includes(padiemTier) ? padiemTier : null;
+}
+
+/**
+ * 등급이 어느 축에서 왔는지: 'role'(운영 역할) | 'padiem' | 'lovetree'(러브트리 자체 기록).
+ * 운영센터 표시용이다 — 판정은 accountTierOf 한 곳이 하고 여기는 출처 이름만 붙인다.
+ */
+export function tierSourceOf({ role = null, padiemTier = null } = {}) {
+  if (roleTierOf(role) !== null) return 'role';
+  return padiemTierOf(padiemTier) !== null ? 'padiem' : 'lovetree';
+}
+
+/** 계정이 실제로 받는 등급 이름. 역할이 등급보다 앞선다(#2592: 역할 → PADIEM 등급 → 러브트리 기록). */
+export function accountTierOf({ role = null, tier = null, expiresAt = null, padiemTier = null, now = () => Date.now() } = {}) {
+  return roleTierOf(role) ?? padiemTierOf(padiemTier) ?? effectiveTierOf({ tier, expiresAt, now });
 }
 
 /**
@@ -85,14 +101,14 @@ export function accountTierOf({ role = null, tier = null, expiresAt = null, now 
  * 관리자 역할 또는 max 등급(역할로 max가 된 계정과 옛 beta 행 포함)이면 참이다.
  * 읽지 못한 값·모르는 값은 참이 되지 않는다(닫는 방향).
  */
-export function isUnlimited({ role = null, tier = null, expiresAt = null, now = () => Date.now() } = {}) {
-  const grade = accountTierOf({ role, tier, expiresAt, now });
+export function isUnlimited({ role = null, tier = null, expiresAt = null, padiemTier = null, now = () => Date.now() } = {}) {
+  const grade = accountTierOf({ role, tier, expiresAt, padiemTier, now });
   return grade === 'max' || grade === 'admin';
 }
 
-/** B14 창구에 실을 user_tier. 서버가 회원 정보로만 정한다. */
-export function b14UserTier({ role = null, tier = null, expiresAt = null, now = () => Date.now() } = {}) {
-  return accountTierOf({ role, tier, expiresAt, now });
+/** B14 창구에 실을 user_tier. 서버가 회원 정보로만 정한다(#2592: 역할 → PADIEM 등급 → 러브트리 기록). */
+export function b14UserTier({ role = null, tier = null, expiresAt = null, padiemTier = null, now = () => Date.now() } = {}) {
+  return accountTierOf({ role, tier, expiresAt, padiemTier, now });
 }
 
 /**
@@ -100,9 +116,9 @@ export function b14UserTier({ role = null, tier = null, expiresAt = null, now = 
  * @returns {{tier: string, limit: number|null, unlimited: boolean}}
  *   limit이 null이면 한도가 없는 것이다.
  */
-export function entitlementFor({ role = null, tier = null, expiresAt = null, now = () => Date.now(), limits = TIER_LIMITS } = {}) {
-  const effectiveTier = accountTierOf({ role, tier, expiresAt, now });
-  if (isUnlimited({ role, tier, expiresAt, now })) return { tier: effectiveTier, limit: null, unlimited: true };
+export function entitlementFor({ role = null, tier = null, expiresAt = null, padiemTier = null, now = () => Date.now(), limits = TIER_LIMITS } = {}) {
+  const effectiveTier = accountTierOf({ role, tier, expiresAt, padiemTier, now });
+  if (isUnlimited({ role, tier, expiresAt, padiemTier, now })) return { tier: effectiveTier, limit: null, unlimited: true };
   const table = limits && typeof limits === 'object' ? limits : TIER_LIMITS;
   // 표의 null만 무제한이다. undefined·NaN·글자 같은 이상한 값은 free 한도로 닫는다(fail closed).
   const limitOf = (value) => (value === null ? null : Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined);
@@ -116,20 +132,43 @@ export function entitlementFor({ role = null, tier = null, expiresAt = null, now
  * 계정 하나의 역할·등급을 읽어 무제한 여부를 알려 주는 읽기 도구. 한도를 세는 서버 코드가 쓴다.
  * 읽다가 실패하면 역할·등급이 없는 것으로 본다(무제한이 되지 않는다).
  * tierRepo 는 tierFor({productId, subjectId}) → {tier, expiresAt} | null 만 있으면 된다.
+ * padiemTierReader 는 tierFor(accountId) → {tier, reason, ...} | null 만 있으면 된다(#2592).
+ * 판정 순서는 역할 → PADIEM 등급 → 러브트리 기록이다. 역할이 있으면 PADIEM을 묻지 않는다.
  */
-export function createUnlimitedResolver({ admin = null, tierRepo = null, productId, now = () => Date.now() } = {}) {
+export function createUnlimitedResolver({ admin = null, tierRepo = null, padiemTierReader = null, productId, now = () => Date.now() } = {}) {
   if (typeof productId !== 'string' || !productId) throw new Error('제품 ID가 필요합니다.');
   async function load(subjectId) {
     let role = null;
     let row = null;
     try { role = admin && typeof admin.roleFor === 'function' ? await admin.roleFor({ productId, subjectId }) : null; } catch { role = null; }
     try { row = tierRepo && typeof tierRepo.tierFor === 'function' ? await tierRepo.tierFor({ productId, subjectId }) : null; } catch { row = null; }
-    return { role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null };
+    let padiem = null;
+    if (roleTierOf(role) === null && padiemTierReader && typeof padiemTierReader.tierFor === 'function') {
+      try { padiem = await padiemTierReader.tierFor(subjectId); } catch { padiem = null; }
+    }
+    const padiemTier = padiemTierOf(padiem?.tier);
+    return {
+      role,
+      tier: row?.tier ?? null,
+      expiresAt: row?.expiresAt ?? null,
+      padiemTier,
+      padiemReason: typeof padiem?.reason === 'string' ? padiem.reason : null,
+      tierSource: tierSourceOf({ role, padiemTier })
+    };
   }
   return {
     load,
     async isUnlimited(subjectId) { return isUnlimited({ ...(await load(subjectId)), now }); },
     async userTier(subjectId) { return b14UserTier({ ...(await load(subjectId)), now }); },
-    async entitlement(subjectId, { limits = TIER_LIMITS } = {}) { return entitlementFor({ ...(await load(subjectId)), now, limits }); }
+    async entitlement(subjectId, { limits = TIER_LIMITS } = {}) { return entitlementFor({ ...(await load(subjectId)), now, limits }); },
+    /** 운영센터 표시용: 지금 실제로 받는 등급과 그 출처(role|padiem|lovetree). */
+    async describeTier(subjectId) {
+      const standing = await load(subjectId);
+      return {
+        tier: accountTierOf({ ...standing, now }),
+        tierSource: tierSourceOf(standing),
+        padiemReason: standing.padiemReason
+      };
+    }
   };
 }

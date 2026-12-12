@@ -734,10 +734,13 @@ export function tierCardModel(customer) {
   const byRole = TIER_ROLES.includes(c.role);
   const tier = tierNameOf(c.tier);
   const roleText = c.role === 'admin' ? '관리자 역할이라 모든 한도가 없어요' : '역할로 Max예요 — 모든 한도가 없어요';
+  // #2592: 등급 출처를 작게 붙인다. 역할로 정해진 등급은 출처를 붙이지 않는다.
+  const sourceText = byRole ? '' : (c.tierSource === 'padiem' ? 'PADIEM' : '러브트리 기록');
   return {
     tier,
     byRole,
     canSet: !byRole,
+    sourceText,
     stateText: byRole ? roleText : (tier === 'max' ? 'Max 등급 — 모든 한도가 없어요' : tier === 'free' ? 'Free 등급 — 일반 회원 한도를 받아요' : `${TIER_LABEL[tier]} 등급이에요`),
     choices: TIER_NAMES.map((value) => ({value, label: TIER_LABEL[value], selected: value === tier})),
     since: !byRole && tier !== 'free' ? c.tierSince ?? null : null,
