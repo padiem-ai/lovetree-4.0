@@ -70,6 +70,15 @@ test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 
  assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
  assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');
  assert.match(header,/assistToggle\.toggleAttribute\('data-lt-shown',on\);/,'확정 뒤 넓은 화면 표시는 서버 기록 확인 결과를 따른다');
+ // #2593: 첫 칸(auto)이 단추 폭으로 정해지므로 넓은 화면 단추 폭 자체를 고정한다(글꼴 교체로 첫 칸이 흔들리면 옆 메뉴·오른쪽 묶음도 밀린다).
+ assert.match(css,/\.header-actions>#assist-toggle\{width:96px\}/,'넓은 화면 단추 폭 고정(한국어)');
+ assert.match(css,/html\[lang=en\] \.header-actions>#assist-toggle\{width:118px\}/,'영어 단추 폭 고정(Assistant)');
+ assert.match(css,/@media\(min-width:1021px\)\{[^]*?\.header-actions>#assist-toggle\{width:96px\}/,'폭 고정은 글자가 보이는 넓은 화면에서만');
+});
+test('#2593 휴대폰 머리줄: 확정 뒤 계정 칸 예약 폭과 방문 테마 단추를 첫 그림부터 맞춘다',()=>{
+ const shellCss=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');
+ assert.match(shellCss,/html\[data-lt-auth-phase=ready\]\[data-lt-auth-hint=in\] \.app-header \.header-actions>\.account-slot:has\(>#account-avatar:not\(\[hidden\]\)\)\{flex-basis:44px;width:44px\}/,'확인 뒤 방문 머리줄도 확인 중과 같은 44px 계정 칸');
+ assert.match(shellCss,/html\[data-lt-visit-head\] \.app-header #theme-toggle\{display:none\}/,'방문 표식으로 테마 단추를 처음부터 접는다');
 });
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);
@@ -113,7 +122,8 @@ test('#1026 5화면×로그인여부×1440·390×보통·느림 + #1395 첫 화�
      await new Promise(ok=>setTimeout(ok,speed==='slow'?450:180));
      return auth==='in'?r.fulfill({status:200,json:workspace}):r.fulfill({status:401,json:{error:'unauthorized'}});
     }
-    if(p==='/api/account')return r.fulfill({status:200,json:{ok:true,email:'qa@example.invalid',subject:workspace.subject}});
+    // #2593: 로그아웃 흉내에서는 계정 확인도 401이다(실제 서버와 같다). 항상 200이면 공유 주소 방문 흐름이 로그아웃인데도 로그인으로 확정해 계정 칸이 12px 밀렸다.
+    if(p==='/api/account')return auth==='in'?r.fulfill({status:200,json:{ok:true,email:'qa@example.invalid',subject:workspace.subject}}):r.fulfill({status:401,json:{error:'unauthorized'}});
     // 둘러보기 순간 주소는 목록이 비면 판이 접혀 CLS가 생긴다 — 가짜 순간 한 개로 판 높이를 유지한다.
     if(p==='/api/public/moments')return r.fulfill({status:200,json:{ok:true,items:[{id:'fake-moment',videoId:'fake00000001',shareId:'fake-share',vertical:true,title:'시험 순간',url:'',thumbnail:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',note:'',emotion:'기쁨',date:'2026-11-20',keywords:[]}],total:1,groups:[]}});
     return r.fulfill({status:200,json:{ok:true,items:[]}});

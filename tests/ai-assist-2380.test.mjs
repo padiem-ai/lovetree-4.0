@@ -507,6 +507,9 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
     if (mode === 'html') return new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } });
     if (mode === 'limited') return Response.json({ status: 'limited' });
     if (mode === 'unavailable') return Response.json({ status: 'unavailable' });
+    // #2614: 첫 호출만 실패하고 다시 부르면 되는 창구 흉내.
+    if (mode === 'unavailable-once' && state.calls === 1) return Response.json({ status: 'unavailable' });
+    if (mode === 'unreachable-once' && state.calls === 1) throw new TypeError('fetch failed');
     if (mode === 'bad-request') return Response.json({ error: { code: 'translate_request_invalid', details: [{ field: 'source_text', reason: 'too_long' }] } }, { status: 400 });
     if (mode === 'drop-url') return Response.json({ status: 'ok', translated_text: 'link removed', detected_lang: language });
     if (mode === 'no-lang') return Response.json({ status: 'ok', translated_text: 'x' });
@@ -785,7 +788,8 @@ test('#2441 B14 응답 네 가지: ok 만 저장·1회, unavailable·limited·40
     assert.equal(w.logs.at(-1).result, code, mode + ': 로그에는 결과 코드만');
     // 다시 누르면 새로 시도한다(실패를 기억하지 않는다)
     assert.equal((await w.ask('bob', 'comment', 'cmt1')).status, status, mode);
-    assert.equal(w.b14.state.calls, 2, mode);
+    // #2614: 닿지 못함·준비 안 됨(502)은 서버가 한 번 더 붙이므로 호출이 두 배다. 나머지는 한 번씩이다.
+    assert.equal(w.b14.state.calls, mode === 'unavailable' || mode === 'http500' ? 4 : 2, mode);
   }
   const bad = await translateWorld({ b14: fakeB14({ mode: 'bad-request' }) });
   await bad.ask('bob', 'comment', 'cmt1');
@@ -807,6 +811,25 @@ test('#2441 B14 응답 네 가지: ok 만 저장·1회, unavailable·limited·40
   assert.deepEqual([slow.status, slow.body.error.code], [504, 'translate_timeout']);
   assert.equal(hang.repo.rows.size, 0);
   assert.deepEqual(await usedBy(hang, 'bob'), { pending: 0, used: 0 });
+});
+
+test('#2614 첫 번역 502: 창구가 잠깐 안 닿고 준비 안 됨이면 서버가 한 번 더 붙여 같은 요청에서 끝난다', async () => {
+  for (const mode of ['unavailable-once', 'unreachable-once']) {
+    const w = await translateWorld({ b14: fakeB14({ mode }) });
+    const ok = await w.ask('bob', 'comment', 'cmt1');
+    assert.equal(ok.status, 200, mode + ': 재시도로 성공한다');
+    assert.equal(ok.body.translated_text, '[ko] Comment number 1 says hello', mode);
+    assert.equal(w.b14.state.calls, 2, mode + ': 두 번 불렀다');
+    assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 1 }, mode + ': 횟수는 한 번만 센다');
+    assert.equal([...w.repo.rows.values()].filter((row) => row.status === 'ready').length, 1, mode + ': 저장한다');
+  }
+  // 두 번 다 실패하면 종전대로 502이고, 저장·횟수는 없다.
+  const w = await translateWorld({ b14: fakeB14({ mode: 'unavailable' }) });
+  const failed = await w.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual([failed.status, failed.body.error.code], [502, 'translate_unavailable']);
+  assert.equal(w.b14.state.calls, 2, '재시도는 한 번만');
+  assert.equal(w.repo.rows.size, 0);
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 });
 });
 
 test('#2441 트리·순간을 지우면 저장 직후 그 번역 행이 바로 지워진다 — 남은 글·남의 번역·댓글 번역은 그대로', async () => {

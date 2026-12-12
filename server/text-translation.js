@@ -112,69 +112,76 @@ export async function requestB14Translation({ url, key, fetchImpl = (...args) =>
   }
   const payload = { user_hash: userHash, content_type: contentType, source_text: body, target_lang: targetInput.text };
   if (LANG_CODE.test(String(sourceLanguage ?? '').toLowerCase())) payload.source_lang = String(sourceLanguage).toLowerCase();
-  let sendTier = Boolean(userTier) && (!userTierSupport || userTierSupport.shouldSend());
-  const controller = new AbortController();
-  // 타이머는 아래 finally 에서 반드시 해제한다(그래서 unref 하지 않는다 — 응답이 없는 호출에서도 기한이 지켜진다).
-  const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
-  let response;
-  let raw;
-  try {
-    for (;;) {
-      response = await fetchImpl(translateEndpoint(url), {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'application/json',
-          'x-padiem-app-id': 'lovetree',
-          'x-padiem-app-key': String(key)
-        },
-        body: JSON.stringify(sendTier ? { ...payload, [B14_USER_TIER_FIELD]: userTier } : payload),
-        signal: controller.signal,
-        redirect: 'error'
-      });
-      if (response?.ok && !String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
-      raw = await response.text();
-      // 아직 user_tier 를 모르는 창구: 필드 없이 한 번만 다시 보내고, 한동안은 처음부터 빼 보낸다.
-      if (sendTier && rejectsUserTier(response.status, raw)) { userTierSupport?.markUnsupported(); sendTier = false; continue; }
-      break;
-    }
-    if (sendTier && response.ok) userTierSupport?.markSupported();
-  } catch (error) {
-    if (error instanceof GatewayError) throw error;
-    throw new GatewayError(controller.signal.aborted ? 'translate_timeout' : 'translate_unreachable');
-  } finally {
-    clearTimeout(timer);
-  }
-  if (response.status === 400) {
-    // 어느 칸이 왜 틀렸는지만 로그에 남긴다(글 내용은 남기지 않는다).
-    let fields = [];
+  // #2614: 첫 호출의 502(창구에 닿지 않음·창구가 아직 준비 안 됨)는 잠깐 뒤 다시 부르면 되는 일이 많다 —
+  // 닿지 못함·준비 안 됨일 때만 한 번 더 보낸다. 기한 초과(45초를 또 기다림)·형식 오류·잘못된 요청은 다시 보내지 않는다.
+  const TRANSIENT_GATEWAY = new Set(['translate_unreachable', 'translate_unavailable']);
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (let attempt = 0; ; attempt++) {
+    let sendTier = Boolean(userTier) && (!userTierSupport || userTierSupport.shouldSend());
+    const controller = new AbortController();
+    // 타이머는 아래 finally 에서 반드시 해제한다(그래서 unref 하지 않는다 — 응답이 없는 호출에서도 기한이 지켜진다).
+    const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
     try {
-      const details = JSON.parse(raw)?.error?.details;
-      fields = (Array.isArray(details) ? details : []).slice(0, 5).map((d) => String(d?.field ?? '').replace(/[^\w.-]/g, '').slice(0, 40) + ':' + String(d?.reason ?? '').replace(/[^\w.-]/g, '').slice(0, 40));
-    } catch { /* 무시 */ }
-    throw new GatewayError('translate_request_invalid', fields);
+      let response;
+      let raw;
+      for (;;) {
+        response = await fetchImpl(translateEndpoint(url), {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json',
+            'x-padiem-app-id': 'lovetree',
+            'x-padiem-app-key': String(key)
+          },
+          body: JSON.stringify(sendTier ? { ...payload, [B14_USER_TIER_FIELD]: userTier } : payload),
+          signal: controller.signal,
+          redirect: 'error'
+        });
+        if (response?.ok && !String(response.headers?.get?.('content-type') || '').toLowerCase().includes('application/json')) throw new GatewayError('translate_invalid_response');
+        raw = await response.text();
+        // 아직 user_tier 를 모르는 창구: 필드 없이 한 번만 다시 보내고, 한동안은 처음부터 빼 보낸다.
+        if (sendTier && rejectsUserTier(response.status, raw)) { userTierSupport?.markUnsupported(); sendTier = false; continue; }
+        break;
+      }
+      if (sendTier && response.ok) userTierSupport?.markSupported();
+      if (response.status === 400) {
+        // 어느 칸이 왜 틀렸는지만 로그에 남긴다(글 내용은 남기지 않는다).
+        let fields = [];
+        try {
+          const details = JSON.parse(raw)?.error?.details;
+          fields = (Array.isArray(details) ? details : []).slice(0, 5).map((d) => String(d?.field ?? '').replace(/[^\w.-]/g, '').slice(0, 40) + ':' + String(d?.reason ?? '').replace(/[^\w.-]/g, '').slice(0, 40));
+        } catch { /* 무시 */ }
+        throw new GatewayError('translate_request_invalid', fields);
+      }
+      if (!response.ok) throw new GatewayError('translate_unavailable');
+      if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > TRANSLATE_MAX_RESPONSE_BYTES) throw new GatewayError('translate_invalid_response');
+      let data;
+      try { data = JSON.parse(raw); } catch { throw new GatewayError('translate_invalid_response'); }
+      if (data?.status === 'unavailable') throw new GatewayError('translate_unavailable');
+      if (data?.status === 'limited') throw new GatewayError('translate_limited');
+      if (!data || data.status !== 'ok') throw new GatewayError('translate_invalid_response');
+      const language = typeof data.detected_lang === 'string' ? data.detected_lang.trim().toLowerCase() : '';
+      if (!LANG_CODE.test(language)) throw new GatewayError('translate_invalid_response');
+      const translated = typeof data.translated_text === 'string' ? data.translated_text.normalize('NFC') : '';
+      if (!translated.trim() || translated.length > TRANSLATE_MAX_OUTPUT_CHARS || CONTROL_CHARS.test(translated)) throw new GatewayError('translate_invalid_response');
+      // 원문 안의 주소는 번역문에도 그대로 있어야 한다(없어지면 이번 요청은 실패로 두고 다시 만들지 않는다).
+      for (const link of urlsIn(body)) if (!translated.includes(link)) throw new GatewayError('translate_invalid_response');
+      // #2530: B14가 이름을 코드로 바꿨으면 함께 돌려준다(없는 배포본이면 null — 코드로 보낸 요청은 그대로 쓴다).
+      const resolvedTarget = typeof data.target_lang === 'string' ? data.target_lang.trim().toLowerCase() : '';
+      const targetLanguageName = typeof data.target_lang_name === 'string' ? data.target_lang_name.trim().slice(0, 60) : '';
+      return {
+        sourceLanguage: language, translatedText: translated,
+        targetLanguage: LANG_CODE.test(resolvedTarget) ? resolvedTarget : null,
+        targetLanguageName
+      };
+    } catch (error) {
+      const gatewayError = error instanceof GatewayError ? error : new GatewayError(controller.signal.aborted ? 'translate_timeout' : 'translate_unreachable');
+      if (attempt === 0 && TRANSIENT_GATEWAY.has(gatewayError.code)) { await sleep(300); continue; }
+      throw gatewayError;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  if (!response.ok) throw new GatewayError('translate_unavailable');
-  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > TRANSLATE_MAX_RESPONSE_BYTES) throw new GatewayError('translate_invalid_response');
-  let data;
-  try { data = JSON.parse(raw); } catch { throw new GatewayError('translate_invalid_response'); }
-  if (data?.status === 'unavailable') throw new GatewayError('translate_unavailable');
-  if (data?.status === 'limited') throw new GatewayError('translate_limited');
-  if (!data || data.status !== 'ok') throw new GatewayError('translate_invalid_response');
-  const language = typeof data.detected_lang === 'string' ? data.detected_lang.trim().toLowerCase() : '';
-  if (!LANG_CODE.test(language)) throw new GatewayError('translate_invalid_response');
-  const translated = typeof data.translated_text === 'string' ? data.translated_text.normalize('NFC') : '';
-  if (!translated.trim() || translated.length > TRANSLATE_MAX_OUTPUT_CHARS || CONTROL_CHARS.test(translated)) throw new GatewayError('translate_invalid_response');
-  // 원문 안의 주소는 번역문에도 그대로 있어야 한다(없어지면 이번 요청은 실패로 두고 다시 만들지 않는다).
-  for (const link of urlsIn(body)) if (!translated.includes(link)) throw new GatewayError('translate_invalid_response');
-  // #2530: B14가 이름을 코드로 바꿨으면 함께 돌려준다(없는 배포본이면 null — 코드로 보낸 요청은 그대로 쓴다).
-  const resolvedTarget = typeof data.target_lang === 'string' ? data.target_lang.trim().toLowerCase() : '';
-  const targetLanguageName = typeof data.target_lang_name === 'string' ? data.target_lang_name.trim().slice(0, 60) : '';
-  return {
-    sourceLanguage: language, translatedText: translated,
-    targetLanguage: LANG_CODE.test(resolvedTarget) ? resolvedTarget : null,
-    targetLanguageName
-  };
 }
 
 const GATEWAY_FAILURES = Object.freeze({
@@ -188,7 +195,7 @@ const GATEWAY_FAILURES = Object.freeze({
 });
 
 export function createTextTranslationService({
-  repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo = null, productId, admin = null, rateLimiter = null,
+  repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo = null, productId, admin = null, rateLimiter = null, unlimited = null,
   gateway = {}, now = () => Date.now(), makeId = () => randomUUID(), log = (record) => console.warn('[lovetree-translate]', JSON.stringify(record))
 } = {}) {
   if (!repo) throw new Error('번역 저장소가 필요합니다.');
@@ -217,6 +224,14 @@ export function createTextTranslationService({
   }
 
   async function entitlementOf(subjectId) {
+    // #2592: 등급 읽기 도구(unlimited)가 있으면 그 판정(역할 → PADIEM 등급 → 러브트리 기록)을 그대로 쓴다.
+    // B14 user_tier와 번역 한도가 같은 값을 본다. 도구가 없으면 예전처럼 직접 읽는다.
+    if (unlimited && typeof unlimited.load === 'function') {
+      try {
+        const standing = await unlimited.load(subjectId);
+        return { ...entitlementFor({ ...standing, now, limits: TRANSLATION_TIER_LIMITS }), userTier: b14UserTier({ ...standing, now }) };
+      } catch { /* 아래 직접 읽기로 떨어진다 */ }
+    }
     let role = null;
     let tierRow = null;
     // 읽지 못하면 가장 낮은 한도(free)로 닫는다.

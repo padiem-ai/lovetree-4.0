@@ -63,24 +63,19 @@ const orderedJobs = (selection = 'all') => activeJobs(selection).sort((a, b) => 
 const eligible = (selection = 'all') => orderedJobs(selection).filter(job => !CGI_EXCLUDED_JOBS.includes(job));
 const expectedCGI = (selection, allowance) => eligible(selection).slice(0, Math.max(0, allowance));
 
-test('잡 목록 및 평균 정렬 기준은 19개 화면 잡이다', () => {
-  assert.equal(JOBS.length, 19);
+test('잡 목록 및 평균 정렬 기준은 20개 화면 잡이다', () => {
+  assert.equal(JOBS.length, 20);
   assert.deepEqual([...activeJobs('all')].sort(), [...JOBS].sort());
   assert.deepEqual(activeJobs('none'), []);
   assert.throws(() => activeJobs('screen-unknown'), /알 수 없는/);
   assert.ok(AVG_SECONDS['screen-map-a'] > AVG_SECONDS['screen-home']);
 });
 test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡을 나누거나 시험을 옮긴다', () => {
-  // 2026-12-12 예외: screen-home은 952 시험 파일(실측 561~579초) 하나가 시험 단계 하나를 이뤄, 단계 단위 분할로는 9분 아래로 내릴 수 없다.
-  // 파일 안 시험을 이름 패턴으로 가르지 않으므로(빠뜨리기 쉽다) 이 잡만 예외로 둔다 — 나머지 잡은 전원 9분 아래다.
-  for (const [job, seconds] of Object.entries(MEASURED_SECONDS)) {
-    if (job === 'screen-home') continue;
-    assert.ok(seconds < 540, job + ' 평균 ' + seconds + '초');
-  }
-  assert.ok(MEASURED_SECONDS['screen-home'] < 700, 'screen-home 평균 ' + MEASURED_SECONDS['screen-home'] + '초 — 952 파일 하나와 준비만');
+  // 2026-12-12: 첫 화면 952 시험 파일을 둘로 나눠(v41-home-screen-952·v41-home-screen-952-moments) screen-home 예외를 없앴다 — 모든 잡이 9분 아래다.
+  for (const [job, seconds] of Object.entries(MEASURED_SECONDS)) assert.ok(seconds < 540, job + ' 평균 ' + seconds + '초');
   assert.deepEqual(Object.keys(MEASURED_SECONDS).sort(), [...JOBS].sort(), '잰 평균은 화면 잡 전부에 있다');
   assert.deepEqual(Object.keys(AVG_SECONDS).sort(), [...JOBS].sort(), 'CGI 평균도 화면 잡 전부에 있다');
-  for (const job of ['screen-moments', 'screen-common-c', 'screen-common-d', 'screen-board-c', 'screen-home-detail'])
+  for (const job of ['screen-moments', 'screen-common-c', 'screen-common-d', 'screen-board-c', 'screen-home-detail', 'screen-shell-extra-b'])
     assert.ok(JOBS.includes(job), job + ' — 나눈 잡도 실행기 배정 목록에 있다');
 });
 
@@ -142,8 +137,8 @@ test('선택한 잡 가운데 실측 평균이 긴 순서로 CGI 몫을 채운�
 
 });
 test('#1924 예전 상한과 달리 map-a 도 몫이 남으면 CGI로 간다', async () => {
-  const plan = await pickRunners(env, screenApi({ online: 19, backlog: 0 }));
-  assert.deepEqual(expectedCGI('all', 19), plan.chosen);
+  const plan = await pickRunners(env, screenApi({ online: 20, backlog: 0 }));
+  assert.deepEqual(expectedCGI('all', 20), plan.chosen);
   for (const job of eligible()) assert.deepEqual(plan.labels[job], ['self-hosted','Linux','X64','cgi'], job);
 
 });
@@ -252,12 +247,12 @@ test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',asy
   assert.deepEqual(result.ordered,[]);
   assert.equal(result.chosen.length,0);
 });
-test('출력은 잡별로 19개이고 비밀 문자열을 포함하지 않는다',async()=>{
+test('출력은 잡별로 20개이고 비밀 문자열을 포함하지 않는다',async()=>{
   const result=await pickRunners(env,screenApi({ online: 2, backlog: 0 }));
   const output=githubOutputs(result);
   assert.match(output,/screen_common_c=\["self-hosted","Linux","X64","cgi"\]/);
   assert.match(output,/screen_map_a=\["ubuntu-latest"\]/);
-  assert.equal(output.split('\n').filter(x=>/^screen_.*=/.test(x)).length,19);
+  assert.equal(output.split('\n').filter(x=>/^screen_.*=/.test(x)).length,20);
   assert.doesNotMatch(output,/시험용-가짜값/);
   const summary = githubSummary(result);
   assert.doesNotMatch(summary,/시험용-가짜값/);
@@ -388,13 +383,13 @@ test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산
   assert.equal(plan.extra, Math.floor(plan.githubWait * 6 / cgiAvg) - 60);
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 60, githubBacklog: 400 }));
   const summary = githubSummary(result);
-  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 362초 = 약 7247초/, '판정 값과 계산 결과를 요약에 남긴다');
-  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 380초 = 약 3801초/);
+  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 365초 = 약 7292초/, '판정 값과 계산 결과를 요약에 남긴다');
+  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 382초 = 약 3823초/);
   // #2193: 늘린 몫 54가 실제로 붙는다(기존 몫 0 + 늘린 몫 54). 다만 그 몫은 시간 민감 잡에 주지 않으므로
-  // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 14개다.
+  // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 15개다.
   assert.equal(result.extra, 54, '기존 몫 0 + 늘린 몫 54');
   assert.equal(result.allowance, 54);
-  assert.equal(result.chosen.length, 14, '시간 민감 잡 5개는 늘린 몫에서 빠진다');
+  assert.equal(result.chosen.length, 15, '시간 민감 잡 5개는 늘린 몫에서 빠진다');
   assert.ok(!result.chosen.includes('screen-moments'));
   assert.match(summary, /CGI 몫을 54개 늘린다/);
 });
@@ -411,9 +406,9 @@ test('#2193 GitHub 대기가 길면 늘린 몫이 실제로 붙고 그 몫에 �
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 0, githubBacklog: 400 }));
   assert.ok(result.extra > 0, 'GitHub 대기가 길어 늘릴 계산이 섰다');
   assert.equal(result.allowance, 6 + result.extra, '기본 몫 6(온라인 6대) + 늘린 몫이 실제로 붙는다');
-  // 기본 몫 6(가장 긴 잡 순서: 첫 화면·common-c·common-a·보드 둘째·책·첫 화면 후속) 다음(늘린 몫)에는 시간 민감 잡을 넣지 않는다.
+  // 기본 몫 6(가장 긴 잡 순서: common-c·common-a·첫 화면·첫 화면 자세히·보드 둘째·책) 다음(늘린 몫)에는 시간 민감 잡을 넣지 않는다.
   // 기본 몫에 이미 든 시간 민감 잡(첫 화면·책)은 그대로 두고, 남은 시간 민감 셋은 GitHub에 남는다.
-  assert.equal(result.chosen.length, 16, '시간 민감이 아닌 14개 + 기본 몫의 시간 민감 2개');
+  assert.equal(result.chosen.length, 17, '시간 민감이 아닌 15개 + 기본 몫의 시간 민감 2개');
   assert.deepEqual(result.labels['screen-moments'], ['ubuntu-latest'], '화면 몫 밖 시간 민감 잡은 GitHub');
   assert.match(githubSummary(result), /시간 민감이라 GitHub에 남긴 잡: screen-reload, screen-common-b, screen-moments/);
 });

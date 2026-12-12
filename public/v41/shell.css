@@ -1585,6 +1585,8 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
  body.lt-header-visitor .app-header .brand small{display:none}
  html[data-lt-visit-shelf-entry] .app-header #theme-toggle,
  body.lt-header-visitor .app-header #theme-toggle{display:none}
+ /* #2593: 첫 그림 스크립트가 문서에 단 방문 표식(data-lt-visit-head)으로 테마 단추를 처음부터 접는다. body의 방문 표시는 늦게 붙어 그 사이 테마가 보였다 사라지며 메뉴 줄이 늘었다(share-home 390 로그인). */
+ html[data-lt-visit-head] .app-header #theme-toggle{display:none}
  html[data-lt-visit-shelf-entry] .app-header .main-nav,
  body.lt-header-visitor .app-header .main-nav{display:flex;flex:1 1 0;min-width:0;overflow:hidden}
  html[data-lt-visit-shelf-entry] .app-header .main-nav>#community-menu,
@@ -1605,6 +1607,8 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
  html .app-header .header-actions>.account-slot{flex:0 0 76px;width:76px;justify-content:flex-end}
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
  html body[data-member="in"] .app-header .header-actions>.account-slot{flex-basis:44px;width:44px}
+ /* #2593: 공유·방문 주소는 확인 뒤에도 body[data-member]가 세팅되지 않아 같은 44px 규칙이 빠져, 확정 때 칸이 56px(또는 76px)로 늘어 왼쪽으로 밀렸다(share-home 390 로그인 12px). 확인 뒤 동그라미가 보이는 동안은 확인 중 예약 폭을 그대로 쓴다. 로그아웃 확정(로그인 단추 표시)에서는 닿지 않는다. */
+ html[data-lt-auth-phase=ready][data-lt-auth-hint=in] .app-header .header-actions>.account-slot:has(>#account-avatar:not([hidden])){flex-basis:44px;width:44px}
 }
 @media(max-width:520px){
  html .app-header .header-actions>.account-slot{flex-basis:56px;width:56px}
