@@ -903,6 +903,7 @@ export default {
   'assist.greeting.book': 'Shall we write the opening page text or chapter names together?',
   'assist.greeting.quickadd': 'What video would you like to add? Tell me the singer, song, or stage and I will find it for you.',
   'assist.suggest.title': 'What you can do on this screen',
+  'assist.suggest.toggle': '✦ Suggestions',
   'assist.suggest.group': 'Suggestions',
   'assist.suggest.tidy': 'Fill in tags for untagged moments',
   'assist.suggest.intro': 'Write the intro texts',

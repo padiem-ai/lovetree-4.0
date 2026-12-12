@@ -118,6 +118,7 @@ export const TEST_OWNERS = {
   "tests/v41-shared-state-shelf-2286.test.mjs": ["shelf"],
   "tests/v41-shelf-new-tree.test.mjs": ["shelf", "shell", "board", "book"],
   "tests/v41-assist-panel.test.mjs": ["shell"],
+  "tests/v41-assist-suggest-fold-2613.test.mjs": ["shell"],
   "tests/v41-assist-phone-half.test.mjs": ["shell", "home"],
   "tests/v41-assist-entry-2567.test.mjs": ["shell"],
   "tests/v41-assist-entry-tree-board-book-2567.test.mjs": ["shell", "board", "book"],
