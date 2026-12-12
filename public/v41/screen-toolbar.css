@@ -39,7 +39,7 @@ html[data-v41-screen] .lt-toolbar-tools .lt-share-direct::after{content:"";posit
    너비는 고정한다 — 글꼴이 늦게 올 때 글자 폭이 바뀌어 줄 안 단추 자리가 흔들리지 않게(#2047). */
 .lt-toolbar-tools .lt-assist-entry{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;width:132px;font-weight:600;position:relative;white-space:nowrap}
 @media (max-width:600px){
-  .lt-toolbar-tools .lt-assist-entry{width:36px;padding-left:4px;padding-right:4px}
+  .lt-toolbar-tools .lt-assist-entry{width:44px;padding-left:4px;padding-right:4px}
   .lt-toolbar-tools .lt-assist-entry .lt-assist-entry-label{display:none}
 }
 html[data-v41-screen] .lt-toolbar-tools .lt-assist-entry::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
