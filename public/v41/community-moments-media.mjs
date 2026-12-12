@@ -22,6 +22,8 @@ export function playableMomentVideoId(item){
  return value&&!value.startsWith('lt_')?value:'';
 }
 export const momentFeedKey=item=>String(item?.videoId||item?.id||'').trim();
+// #2627: 미리보기 재사용·댓글 초안은 순간 단위로 본다 — 같은 영상이어도 구간이 다르면 다른 순간이다.
+export const momentItemKey=item=>{const id=String(item?.id||'').trim();return id?`${String(item?.shareId||'').trim()}:${id}`:momentFeedKey(item);};
 export function stillMomentPresentation(item){
  // 대체 주소를 재생할 수 없는 영상으로 그리지 않는다. 실제 사진 주소가 있으면 유지한다.
  const synthetic=String(item?.videoId||'').startsWith('lt_');

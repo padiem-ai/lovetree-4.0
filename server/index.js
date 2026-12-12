@@ -45,7 +45,7 @@ import { createUnlimitedResolver } from './member-tier.js';
 import { padiemTierReaderFromEnv } from './padiem-tier-read.js';
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
-import { createYoutubeOembedHandler } from './youtube-oembed.js';
+import { createYoutubeOembedClient, createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
 import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
@@ -101,6 +101,7 @@ const {
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
  LT_AI_ASSIST_LOCALE = '',
+ LT_ASSIST_FIND_ENABLED = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
@@ -398,7 +399,8 @@ const noticeService = createNoticeService({
   handleSourceFor: async ({ productId: p, subjectId: s }) => (await handleRepo.get({ productId: p, subjectId: s }))?.source || null
 });
 const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
-const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
+const youtubeOembedClient = createYoutubeOembedClient();
+const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeOembedClient });
 // 유튜브 데이터 클라이언트는 하나만 만든다 — 핸들러마다 새로 만들면 하루 상한이 갈라져 구글 한도를 넘을 수 있다.
 const youtubeDataClient = createYoutubeDataClient({ onUsage: recordUsage });
 // #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
@@ -437,6 +439,7 @@ const aiAssistHandler = createAiAssistHandler({
   assistUrl: LT_AI_ASSIST_URL,
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
+  findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
@@ -454,6 +457,9 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   assistUrl: LT_AI_ASSIST_URL,
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
+  // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 '1'일 때만 연다(기본 꺼짐). oEmbed 확인은 공용 클라이언트 하나로.
+  findEnabled: LT_ASSIST_FIND_ENABLED === '1',
+  oembedClient: youtubeOembedClient,
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,
   rateLimiter,
