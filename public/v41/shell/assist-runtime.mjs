@@ -6,6 +6,8 @@ import { displayTreeTitle } from '../tree-name.mjs';
 export function createAssistRuntime(ctx) {
   let loading = null;
   let subject = '';
+  // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
+  let inputModality = 'pointer';
 
   function context() {
     const lt = window.LT41;
@@ -54,13 +56,15 @@ export function createAssistRuntime(ctx) {
   async function openPanel({ from = null, focusFeature = '', initialContent, card } = {}) {
     if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
     const { ui } = await load();
-    ui.openPanel({ from, initialContent, card });
+    ui.openPanel({ from, initialContent, card, keyboardFocus: inputModality === 'keyboard' });
     if (card) return ui;
     if (focusFeature) ui.elements().panel?.querySelector('button[data-feature="' + focusFeature + '"]:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   return {
     mount() {
+      document.addEventListener('pointerdown', () => { inputModality = 'pointer'; }, true);
+      document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
       ctx.openAssistPanel = openPanel;
       const toggle = ctx.$('assist-toggle');
       if (!toggle) return;
@@ -69,7 +73,7 @@ export function createAssistRuntime(ctx) {
       toggle.addEventListener('click', async () => {
         if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
         const { ui } = await load();
-        ui.togglePanel(toggle);
+        ui.togglePanel(toggle, inputModality === 'keyboard');
       });
       // 트리 메뉴 입구: 판을 열고 그 제안 단추에 초점을 둔다(요청은 사용자가 단추를 눌러야 시작한다).
       window.addEventListener('lt41-assist-open', (event) => {
