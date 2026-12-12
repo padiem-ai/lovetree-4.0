@@ -116,7 +116,7 @@ test('#2567 입구: 트리·보드·책 도구 줄에 붙어 판을 열고 첫 �
           assert.ok((await contextText(page)).includes(screen.context), l + ' 함께 보낼 내용: ' + (await contextText(page)));
           await assertContextVisible(page, l);
           if (screen.type === 'tree') {
-            assert.deepEqual(await page.locator('#assist-panel button[data-feature]').allTextContents(), ['태그 없는 순간 채워 줘', '트리 소개글 써 줘'], l + ' 트리 기능 부탁 둘');
+            assert.deepEqual(await page.locator('#assist-panel button[data-feature]').allTextContents(), ['태그 없는 순간 채워 줘', '트리 소개글 써 줘', '이 트리 점검해 줘'], l + ' 트리 기능 부탁 셋');
             assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['가지 나누기 제안'], l + ' 트리 질문 부탁');
           } else if (screen.type === 'board') {
             assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['순간 순서 추천', '보드 제목 지어 줘', '공유할 한 줄 써 줘'], l + ' 보드 빠른 부탁');
