@@ -437,7 +437,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-scope-reset{min-width:44px;padding:0;font-size:21px}
 /* #2271: 비율 고르기(전체·세로·가로) — 한 묶음 단추, 자리·폭 고정(이름과 관계없이 같은 폭). */
 #community-panel .moments-orientation{display:flex;flex:0 0 auto;gap:0;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);overflow:hidden}
-#community-panel .moments-orientation-option{width:52px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+#community-panel .moments-orientation-option{min-width:52px;width:auto;min-height:44px;padding:0 10px;border:0;background:transparent;color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+#community-panel .moments-end-toggle{padding-inline:10px}
 #community-panel .moments-orientation-option[aria-pressed="true"]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 #community-panel .moments-orientation-option:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:-2px}
 /* #2271: 트리 범위의 범위 단추 — 트리 이름만, 폭 고정(긴 이름은 말줄임). 390·1440에서 이름 길이와 관계없이 같은 폭. */
@@ -446,7 +447,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  /* 좁은 화면: 위 줄에는 비율 고르기를 두지 않고 범위 메뉴(☰) 안으로 옮긴다(moments.mjs의 placeOrientation). */
  #community-panel .community-top-row .moments-orientation{display:none}
  #community-panel .moments-scope-menu .moments-orientation{display:flex}
- #community-panel .moments-scope-menu .moments-orientation-option{width:64px}
+ #community-panel .moments-scope-menu .moments-orientation-option{min-width:64px;width:auto}
  /* 트리 범위의 범위 단추는 '범위' 알약 대신 트리 이름(말줄임)으로 보인다 — 폭 고정. */
  #community-panel .moments-scope-trigger.is-tree{width:110px;min-width:110px;max-width:110px;padding:0 10px;font-size:13px}
  #community-panel .moments-scope-trigger.is-tree::before{content:none}
@@ -592,6 +593,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:'범위';font-size:13px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-summary{display:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-reset{flex:0 0 44px}
+}
+/* 영어 긴 이름표가 좁은 화면에서 테두리에 붙지 않게 끝 단추 안쪽 여백을 10px로 둔다(380px 이하 압축 규칙은 그대로). */
+@media(min-width:381px) and (max-width:780px){
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-toolbar .moments-end-toggle{padding-inline:10px}
 }
 /* #1863: 380px 이하에서만 종료 단추 이름을 줄여 범위 초기화 ×와 ☰가 겹치지 않게 한다. */
 @media(max-width:380px){
