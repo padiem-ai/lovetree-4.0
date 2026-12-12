@@ -27,15 +27,15 @@ const MEASURE = () => {
   const cards = [...document.querySelectorAll('#community-list .community-card')];
   return cards.map(card => {
     const box = card.getBoundingClientRect();
-    const lines = [...card.querySelectorAll('.community-card-title,.community-card-owner,.community-card-moment,.community-card-meta,.community-card-saves')]
+    const lines = [...card.querySelectorAll('.community-card-title,.community-card-owner,.community-card-moment,.community-card-meta')]
       .filter(n => n.getBoundingClientRect().height > 0)
       .map(n => { const b = n.getBoundingClientRect(); return { cls: n.className.replace('community-card-', ''), left: +b.left.toFixed(1), text: (n.textContent || '').trim() }; });
-    const saves = card.querySelector('.community-card-saves');
+    const saves = card.querySelector('[data-count-kind="save"]');
     return {
       cardLeft: +box.left.toFixed(1), cardRight: +box.right.toFixed(1),
       lines,
-      savesText: saves ? (saves.textContent || '').trim() : null,
-      savesEmpty: saves ? saves.classList.contains('community-card-saves-empty') : null,
+      savesText: saves ? (saves.getAttribute('aria-label') || '').trim() : null,
+      savesEmpty: saves ? saves.classList.contains('community-card-count-empty') : null,
       savesOpacity: saves ? getComputedStyle(saves).opacity : null,
       savesColor: saves ? getComputedStyle(saves).color : null
     };
@@ -60,7 +60,7 @@ test('#2235 트리 카드 모든 글줄이 같은 왼쪽 선에 있고 담긴 �
         try {
           await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
           await page.waitForSelector('#community-panel[open]', { timeout: 20000 });
-          await page.waitForSelector('#community-list .community-card-saves', { timeout: 20000 });
+          await page.waitForSelector('#community-list [data-count-kind="save"]', { timeout: 20000 });
           const tag = `${width}·${theme}`;
           const cards = await page.evaluate(MEASURE);
           assert.equal(cards.length, 2, `${tag}: 트리 카드 두 장이 보인다`);

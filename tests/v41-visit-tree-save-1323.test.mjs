@@ -162,8 +162,8 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
   await page.waitForFunction(()=>document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
   assert.equal(await page.locator('.visit-tree-save-fab').isVisible(),false,'1440×900 담기 단추는 숨는다');
   await page.locator('#community-menu').click();
-  await page.locator('.community-card-saves').first().waitFor({timeout:15000});
-  const savedText=await page.locator('.community-card-saves').first().textContent();
+  await page.locator('[data-count-kind="save"]').first().waitFor({timeout:15000});
+  const savedText=await page.locator('[data-count-kind="save"]').first().getAttribute('aria-label')||'';
   assert.match(savedText,/4/);
   assert.equal(savedText.includes('visitor-private'),false);
 });

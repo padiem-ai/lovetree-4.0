@@ -1024,6 +1024,7 @@ if(Array.isArray(state.list)){draw();return;}
    path.setAttribute('d',label==='heart'?'M12 20.3 4.6 13.4C2.8 11.7 2 9.9 2 8 2 5.2 4.2 3 6.8 3c2 0 3.9 1.1 5.2 3 1.3-1.9 3.2-3 5.2-3C19.8 3 22 5.2 22 8c0 1.9-.8 3.7-2.6 5.4L12 20.3Z':label==='comment'?'M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.2-3.4-.7L3 21l1.7-4.2A8.5 8.5 0 1 1 21 11.5Z':'M5 3h11l3 3v15H5V3Zm11 0v3h3M8 12h8M8 16h8');
    icon.append(path);
    span.append(icon,el('span','community-card-count-num',Number(count)>=3?String(count):''));
+   span.setAttribute('data-count-kind',label);
    span.setAttribute('aria-label',label==='heart'?t('discover.heartCount',{count}):label==='comment'?t('discover.commentCount',{count}):t('discover.saveCount',{count}));
    return span;
   };

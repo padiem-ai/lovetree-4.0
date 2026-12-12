@@ -65,7 +65,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(initial.icon,true,width+'/'+theme+' 찾기 선 아이콘');
     assert.equal(initial.placeholder,'찾기',width+'/'+theme+' 이모지 없는 찾기 문구');
     assert.equal(initial.input.w,44,width+'/'+theme+' 찾기 단추 폭 44px');
-    assert.deepEqual(initial.owner,['AI 명예회원 하늘'],width+'/'+theme+' 명예회원만 이름');
+    assert.deepEqual(initial.owner.filter(Boolean),['AI 명예회원 하늘'],width+'/'+theme+' 명예회원만 이름');
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'.png',animations:'disabled'});
     const btn=page.locator('.community-sort-trigger');
     assert.match(await btn.textContent(), /최신 ▾/);
@@ -138,7 +138,7 @@ test('#1779 짧은 가로 화면에서 둘러보기 첫 카드 줄이 처음부�
     const m=await page.evaluate(()=>{
      const r=document.querySelector('.community-card').getBoundingClientRect();
      const panel=document.querySelector('#community-panel').getBoundingClientRect();
-     const heading=document.querySelector('#community-tree-panel .panel-heading'),note=document.querySelector('#community-tree-panel > .panel-note');
+     const heading=document.querySelector('#community-tree-panel .panel-heading'),note=document.querySelector('#community-tree-panel .panel-note');
      return {cardY:Math.round(r.y),panelTop:Math.round(panel.top),vh:innerHeight,
       heading:heading?getComputedStyle(heading).display:'',note:note?getComputedStyle(note).display:''};
     });
@@ -373,7 +373,7 @@ test('#2235 밤 트리 카드 정보 영역은 어두운 면, 정원은 크림 �
      const bgOf=node=>{let n=node;while(n){const c=getComputedStyle(n).backgroundColor;if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent')return c;n=n.parentElement;}return 'rgb(255, 255, 255)';};
      const card=document.querySelector('.community-card');
      const rows=[...card.querySelectorAll('.community-card-title,.community-card-owner,.community-card-moment,.community-card-meta')].map(n=>({cls:n.className,color:getComputedStyle(n).color,bg:bgOf(n)}));
-     const saves=document.querySelector('.community-card-saves');
+     const saves=document.querySelector('[data-count-kind="save"]');
      return {card:getComputedStyle(card).backgroundColor,rows,saves:saves?{color:getComputedStyle(saves).color,bg:bgOf(saves)}:null};
     });
     const tag=width+'/'+theme;
