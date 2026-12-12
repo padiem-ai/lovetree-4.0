@@ -36,6 +36,10 @@ async function each(t, run, options = () => ({})) {
 }
 const box = (page, selector) => page.locator(selector).boundingBox();
 const openPanel = async (page) => { await page.locator('#assist-toggle').click(); await page.locator('#assist-panel:not([hidden])').waitFor(); };
+// #2613: 추천 칸은 첫 선택·질문 뒤 접히므로, 다시 고르려면 '✦ 추천' 단추로 먼저 펼친다.
+const ensureSuggestOpen = async (page) => {
+  if (!(await page.locator('#assist-panel .lt-assist-suggest').isVisible())) await page.locator('#assist-panel .lt-assist-suggest-toggle').click();
+};
 const logText = (page) => page.locator('.lt-assist-log').first().innerText();
 const putsWithMoments = (record) => record.puts.filter((p) => (p.state || p.document || {}).trees);
 const savedTree = (record) => (record.workspace.state.trees || [])[0];
@@ -133,6 +137,7 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
     await page.locator('.lt-assist-stop').click();
     assert.match(await logText(page), /그만뒀어요. 아무것도 바뀌지 않았어요/, l + ' 그만두면 한 줄 안내');
     record.assistCalls.length = 0;
+    await ensureSuggestOpen(page);
     await page.locator('button[data-feature="tree_tidy"]').click();
     await page.locator('.lt-a2ui-choicepicker').first().waitFor();
     assert.deepEqual(record.assistCalls.map((c) => [c.lane, c.body]), [['tree-tidy', { tree_id: 't1' }]], l + ' 브라우저는 tree_id만 보낸다');
@@ -217,6 +222,7 @@ test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)
     assert.deepEqual(await again.evaluate(() => [window.LT41.tree.intro, window.LT41.tree.bookOpening, window.LT41.tree.shareLine]), ['에이의 무대를 모은 나무예요.', '첫 소절이 시작되던 날부터 이 책은 시작돼요.', '고친 한 줄입니다'], l + ' 세 종류 모두 다시 불러와도 남는다');
     await again.close();
     // 체크한 글만 저장한다: 같은 카드에서 트리 소개만 체크하고 저장하면 나머지 두 칸은 그대로다.
+    await ensureSuggestOpen(page);
     await page.locator('button[data-feature="intro"]').click();
     const second = page.locator('.lt-assist-msg[data-kind=card]').last();
     await second.locator('.lt-a2ui-textfield').first().waitFor();

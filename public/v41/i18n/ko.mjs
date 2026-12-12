@@ -1045,6 +1045,7 @@ export default {
   'assist.greeting.book': '책 첫 장 글이나 장 이름을 같이 써 볼까요?',
   'assist.greeting.quickadd': '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.',
   'assist.suggest.title': '이 화면에서 해 볼 수 있는 일',
+  'assist.suggest.toggle': '✦ 추천',
   'assist.suggest.group': '제안 단추',
   'assist.suggest.tidy': '태그 없는 순간 채워 줘',
   'assist.suggest.intro': '소개글 써 줘',

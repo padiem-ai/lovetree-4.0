@@ -15,6 +15,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let activeCard = null;
   let draftRevision = 0;
   let inputModality = 'pointer'; // 마지막 입력 방식 — 판을 열 때 제목 테두리를 그릴지 가르는 기준.
+  let suggestOpen = true; // #2613: 추천 칸 펼침 상태 — 처음 열면 펼치고 첫 질문·추천 선택·바깥누름에 접는다.
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -30,7 +31,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const input = h('textarea', { rows: 2, maxlength: 500, enterkeyhint: 'send', 'aria-label': t('assist.question.label'), placeholder: t('assist.question.placeholder') });
     const send = h('button', { type: 'submit', class: 'lt-assist-send', text: t('assist.question.send'), disabled: true });
     const notice = h('p', { class: 'lt-assist-send-notice', role: 'status' });
-    const form = h('form', { class: 'lt-assist-compose' }, notice, input, send);
+    const suggestToggle = h('button', { type: 'button', class: 'lt-assist-suggest-toggle', 'aria-expanded': 'true', text: t('assist.suggest.toggle') });
+    suggestToggle.addEventListener('click', (event) => {
+      suggestOpen = !suggestOpen;
+      if (views.panel) renderView(views.panel);
+      // 키보드로 열면 포커스가 단추에 남고 테두리는 :focus-visible가 그린다. 마우스·터치로 열면 초점을 빼 테두리를 그리지 않는다(#2585).
+      if (event.detail !== 0) suggestToggle.blur();
+    });
+    const form = h('form', { class: 'lt-assist-compose' }, notice, suggestToggle, input, send);
     const sync = () => {
       const busy = engine.isRunning();
       send.disabled = busy || !input.value.trim();
@@ -46,6 +54,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (send.disabled) return;
+      foldSuggest({ keyboard: inputModality === 'keyboard' });
       const revision = draftRevision;
       notice.textContent = '';
       if (activeCard) initialContent.text = activeCard.context();
@@ -62,7 +71,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       else notice.textContent = t('assist.notice.' + result.status);
       sync();
     });
-    return { form, input, notice, sync };
+    return { form, input, notice, sync, suggestToggle };
   }
 
   // 쉬운 추가 판의 글 질문은 기존 영상 검색으로 찾는다. 후보를 찾으면 true, 안내만 남기면 false.
@@ -113,10 +122,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     else head.append(h('button', { type: 'button', class: 'lt-assist-size', 'aria-pressed': 'false', 'aria-label': t('assist.size.full'), text: '⤢' }));
     head.append(h('button', { type: 'button', class: 'lt-assist-close', 'aria-label': t(kind === 'panel' ? 'assist.close' : 'assist.mini.close'), text: '×' }));
     const log = h('div', { class: 'lt-assist-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('assist.log'), tabindex: '0' });
-    const suggest = h('div', { class: 'lt-assist-suggest', role: 'group', 'aria-label': t('assist.suggest.group') });
+    const suggest = h('div', { id: id + '-suggest', class: 'lt-assist-suggest', role: 'group', 'aria-label': t('assist.suggest.group') });
     root.append(head, h('p', { class: 'lt-assist-privacy', text: t('assist.privacy') }), log, suggest);
     const composer = kind === 'panel' ? buildComposer() : null;
-    if (composer) root.append(composer.form);
+    if (composer) {
+      composer.suggestToggle.setAttribute('aria-controls', suggest.id);
+      root.append(composer.form);
+    }
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
@@ -133,7 +145,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const quick = event.target.closest?.('button[data-assist-question]');
       if (quick && !quick.disabled && composer) {
         // 쉬운 추가 '무대 영상 찾아 줘'는 질문을 보내지 않고 글 칸에 초점을 준다(낱말을 적어 보내면 검색한다).
-        if (quick.dataset.assistStage) { composer.input.focus(); return; }
+        if (quick.dataset.assistStage) { foldSuggest({ keyboard: event.detail === 0 }); composer.input.focus(); return; }
+        foldSuggest({ keyboard: event.detail === 0 });
         void engine.ask(quick.dataset.assistQuestion, initialContent).then((result) => {
           if (result.status === 'ok') return;
           composer.notice.textContent = t('assist.notice.' + result.status);
@@ -142,7 +155,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         return;
       }
       const button = event.target.closest?.('button[data-feature]');
-      if (button && !button.disabled) void engine.run(button.dataset.feature);
+      if (button && !button.disabled) { foldSuggest({ keyboard: event.detail === 0 }); void engine.run(button.dataset.feature); }
     });
     log.addEventListener('click', (event) => {
       if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
@@ -194,6 +207,27 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
   }
 
+  // #2613: 추천 칸 접기 — 키보드로 보낸 질문·추천 선택일 때만 '✦ 추천' 단추에 포커스를 옮긴다(테두리는 :focus-visible가 가른다).
+  function foldSuggest({ keyboard = false } = {}) {
+    if (!suggestOpen) return;
+    suggestOpen = false;
+    if (views.panel) renderView(views.panel);
+    const toggle = views.panel?.composer?.suggestToggle;
+    if (keyboard) toggle?.focus({ preventScroll: true });
+    else if (toggle && document.activeElement === toggle) toggle.blur();
+  }
+
+  // 바깥누름 접기는 다시 그리지 않고 추천 칸만 숨긴다 — 누르는 순간의 대화 칸 다시 그리기가 카드(북마크 가져오기) 클릭을 깨뜨린다.
+  function foldSuggestDom() {
+    const view = views.panel;
+    if (!view?.composer || activeCard) return;
+    suggestOpen = false;
+    view.suggest.hidden = true;
+    const toggle = view.composer.suggestToggle;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (document.activeElement === toggle) toggle.blur();
+  }
+
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
     const card = view.composer && activeCard;
@@ -217,7 +251,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     view.log.replaceChildren(...nodes);
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
-    view.suggest.hidden = !!card;
+    if (view.composer) {
+      view.suggest.hidden = !!card || !suggestOpen;
+      view.composer.suggestToggle.setAttribute('aria-expanded', String(!view.suggest.hidden));
+      view.composer.suggestToggle.disabled = !!card;
+    } else view.suggest.hidden = !!card;
     const treeEntry = typed === 'tree';
     const screenIds = typed === 'board' ? ['order', 'title', 'share'] : typed === 'book' ? ['first', 'chapter', 'moment'] : null;
     // 번역 판: 원문에 한글이 있으면 영어로, 없으면(영어 원문) 한국어로 묻는다.
@@ -296,6 +334,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     closeMini({ restoreFocus: false });
     const view = ensure('panel');
     if (content !== undefined) {
+      suggestOpen = true;
       resetComposer();
       if (card) {
         activeCard = { ...card, previous: new Set(store.list().map(message => message.id)), previousSize: size };
@@ -399,7 +438,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   store.subscribe(render);
   engine.onChange(render);
-  document.addEventListener('pointerdown', () => { inputModality = 'pointer'; }, true);
+  document.addEventListener('pointerdown', (event) => {
+    inputModality = 'pointer';
+    // #2613: 펼친 추천 칸 바깥(입력칸 포함)을 누르면 접는다. 단추·추천 칸 안의 누름은 접지 않는다.
+    if (!suggestOpen) return;
+    const view = views.panel;
+    if (!view?.composer || view.root.hidden) return;
+    const target = event.target;
+    if (target.closest?.('.lt-assist-suggest') || target === view.composer.suggestToggle || view.composer.suggestToggle.contains(target)) return;
+    foldSuggestDom();
+  }, true);
   document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
   globalThis.visualViewport?.addEventListener('resize', syncViewport);
