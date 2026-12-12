@@ -316,7 +316,7 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
      assert.ok(link.width>=44&&link.height>=44,width+'/'+theme+' @아이디 누름 영역 44px 이상 '+link.width+'x'+link.height);
      assert.deepEqual([link.insideButton,link.cardTag,link.openers,link.nested,link.onTop],[false,'DIV',1,0,true],width+'/'+theme+' 단추 안에 링크를 넣지 않고 덮개 단추 하나, 링크가 위');
     }
-    assert.equal(await page.locator('#community-list button.community-card').count(),1,width+'/'+theme+' 같은 이름이 아닌 카드는 지금처럼 단추 하나');
+    assert.equal(await page.locator('#community-list button.community-card').count(),1,width+'/'+theme+' 내 트리만 단추 하나, 나머지는 분할');
     if(state.handleStyle.length){
      const style=state.handleStyle[0];
      assert.ok(style.size>=(width>=1000?14:12)-0.1,width+'/'+theme+' 공개 아이디 글자 크기 '+style.size);
