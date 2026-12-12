@@ -181,8 +181,11 @@ export function createWritePanel(deps) {
     // 열 때마다 보이는 화면을 다시 읽는다 — 주소창·키보드 상태가 바뀌어도 창 위끝이 어긋나지 않게.
     syncViewport();
     const dialog = $('write-panel');
-    if (!dialog.open) { openDialog(dialog); deps.onModalShown?.(); }
+    const opening = !dialog.open;
+    if (opening) { openDialog(dialog); deps.onModalShown?.(); }
     show(tab ?? readWriteTab(storage));
+    // 제목 줄의 부가 단추보다 먼저, 쉬운 추가의 원래 입력 칸에 초점을 둔다.
+    if (opening && current === 'easy') $('quick-url')?.focus?.({ preventScroll: true });
   }
 
   // #462: 탭을 고르면 이번 열림에만 그 탭을 보인다. 기본 탭(lt41.writeTab)은 저장하지 않는다 —

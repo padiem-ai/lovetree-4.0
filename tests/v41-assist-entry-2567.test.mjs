@@ -261,6 +261,32 @@ test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quick
   });
 });
 
+test('#2567 쉬운 추가 첫 초점: 주소 칸에서 시작하고 입구는 키보드로 갈 때만 테두리가 있다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', touch: false });
+    const { page } = run;
+    try {
+      await page.locator('#write-menu').click();
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 8000 });
+      const first = await page.evaluate(() => ({
+        id: document.activeElement?.id || '',
+        entryOutline: getComputedStyle(document.querySelector('#write-panel .lt-assist-entry')).outlineStyle,
+      }));
+      assert.equal(first.id, 'quick-url', '마우스·터치로 열 때 첫 초점은 주소 칸이다 ' + JSON.stringify(first));
+      assert.equal(first.entryOutline, 'none', '열자마자 입구 단추에 테두리가 없다 ' + JSON.stringify(first));
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
+      const keyboard = await page.evaluate(() => {
+        const entry = document.querySelector('#write-panel .lt-assist-entry');
+        const style = getComputedStyle(entry);
+        return { focused: document.activeElement === entry, outline: style.outlineStyle, width: style.outlineWidth };
+      });
+      assert.equal(keyboard.focused, true, 'Shift+Tab 세 번으로 제목 줄 입구에 닿는다 ' + JSON.stringify(keyboard));
+      assert.equal(keyboard.outline, 'solid', '키보드로 간 입구에 테두리가 있다 ' + JSON.stringify(keyboard));
+      assert.equal(keyboard.width, '2px', '키보드 테두리 너비 2px ' + JSON.stringify(keyboard));
+    } finally { await run.context.close(); }
+  });
+});
+
 test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르면 주소 칸에 들어간다', { skip: SKIP, timeout: 180000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
@@ -271,9 +297,12 @@ test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
         { videoId: 'abcdefghijk', title: '시험 무대 영상 하나', channelTitle: '시험 채널', durationSeconds: 213, thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg' },
         { videoId: 'bcdefghijkl', title: '시험 무대 영상 둘', channelTitle: '다른 채널', durationSeconds: 65, thumbnailUrl: '' },
+        { videoId: 'cdefghijklm', title: 'Broken thumbnail', channelTitle: '세번째 채널', durationSeconds: 42, thumbnailUrl: 'https://i.ytimg.com/vi/cdefghijklm/hqdefault.jpg' },
       ] }) });
     });
     await context.route('**i.ytimg.com**', async (route) => {
+      const broken = new URL(route.request().url()).pathname.includes('/vi/cdefghijklm/');
+      if (broken) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
       await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') });
     });
     try {
@@ -290,8 +319,36 @@ test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르
       await first.waitFor({ timeout: 10000 });
       assert.equal(searchCalls, 1, '영상 검색 길로 한 번 찾는다');
       assert.deepEqual(record.assistCalls, [], '영상 찾기는 AI 창구로 가지 않는다');
-      assert.deepEqual(await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((els) => els.map((el) => el.dataset.quickaddUrl)), ['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=bcdefghijkl'], '후보 카드 둘');
+      assert.deepEqual(await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((els) => els.map((el) => el.dataset.quickaddUrl)), ['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=bcdefghijkl', 'https://www.youtube.com/watch?v=cdefghijklm'], '후보 카드 셋');
       assert.ok((await first.innerText()).includes('시험 무대 영상 하나'), '후보 카드에 제목이 보인다');
+      await page.locator('#assist-panel button[data-quickadd-url="https://www.youtube.com/watch?v=cdefghijklm"]').scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => {
+        const image = document.querySelector('#assist-panel button[data-quickadd-url] img');
+        const fallbacks = document.querySelectorAll('#assist-panel .lt-assist-candidate-thumb-fallback');
+        return image?.naturalWidth > 0 && fallbacks.length === 2;
+      }, null, { timeout: 8000 });
+      const layout = await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((cards) => cards.map((card) => {
+        const art = card.querySelector('.lt-assist-candidate-thumb');
+        const meta = card.querySelector('.lt-assist-candidate-meta');
+        const image = card.querySelector('img');
+        const ar = art.getBoundingClientRect(); const mr = meta.getBoundingClientRect();
+        return {
+          tag: art.tagName,
+          text: art.textContent,
+          naturalWidth: image?.naturalWidth || 0,
+          width: Math.round(ar.width), height: Math.round(ar.height),
+          metaX: Math.round(mr.x), gap: Math.round(mr.x - ar.right),
+        };
+      }));
+      for (const [index, card] of layout.entries()) {
+        assert.equal(card.width, 72, '후보 ' + (index + 1) + ' 그림 폭 72px ' + JSON.stringify(layout));
+        assert.equal(card.height, 41, '후보 ' + (index + 1) + ' 그림 높이 41px ' + JSON.stringify(layout));
+        assert.equal(card.metaX, layout[0].metaX, '후보 ' + (index + 1) + ' 글자 줄 시작이 같다 ' + JSON.stringify(layout));
+        assert.equal(card.gap, 10, '후보 ' + (index + 1) + ' 그림과 글자 간격 10px ' + JSON.stringify(layout));
+      }
+      assert.equal(layout[0].tag, 'IMG', '썸네일이 있으면 지금처럼 이미지로 그린다');
+      assert.ok(layout[0].naturalWidth > 0, '썸네일이 실제로 그려졌다');
+      assert.deepEqual(layout.slice(1).map((card) => [card.tag, card.text]), [['SPAN', '▶'], ['SPAN', '▶']], '썸네일 없음과 불러오기 실패 모두 ▶ 대신 그림이다');
       const overflow = await page.evaluate(() => {
         const log = document.querySelector('#assist-panel .lt-assist-log');
         const card = document.querySelector('#assist-panel button[data-quickadd-url]');

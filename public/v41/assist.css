@@ -97,6 +97,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-candidate{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:left;cursor:pointer}
 .lt-assist-candidate:hover,.lt-assist-candidate:focus-visible{border-color:var(--lt-gold-line)}
 .lt-assist-candidate-thumb{flex:none;width:72px;height:41px;object-fit:cover;border-radius:8px;background:var(--lt-role-secondary-bg)}
+.lt-assist-candidate-thumb-fallback{display:grid;place-items:center;color:var(--lt-role-secondary-ink);font-size:18px;line-height:1}
 .lt-assist-candidate-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
 .lt-assist-candidate-title{overflow-wrap:anywhere}
 .lt-assist-candidate-sub{color:var(--lt-muted);font-size:12px}

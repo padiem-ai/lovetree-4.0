@@ -84,13 +84,17 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return true;
   }
 
+  function candidateThumbFallback() {
+    return h('span', { class: 'lt-assist-candidate-thumb lt-assist-candidate-thumb-fallback', 'aria-hidden': 'true', text: '▶' });
+  }
+
   function candidateNode(item) {
     const button = h('button', { type: 'button', class: 'lt-assist-candidate', 'data-quickadd-url': item.url });
     if (item.thumbnailUrl) {
       const thumb = h('img', { class: 'lt-assist-candidate-thumb', alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: item.thumbnailUrl });
-      thumb.addEventListener('error', () => { thumb.remove(); }, { once: true });
+      thumb.addEventListener('error', () => { thumb.replaceWith(candidateThumbFallback()); }, { once: true });
       button.append(thumb);
-    }
+    } else button.append(candidateThumbFallback());
     const duration = formatVideoDuration(item.durationSeconds);
     button.append(h('span', { class: 'lt-assist-candidate-meta' },
       h('span', { class: 'lt-assist-candidate-title', text: item.title || item.url }),
