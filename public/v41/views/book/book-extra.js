@@ -438,8 +438,8 @@ function paintTitle(m){
  const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="'+t(mediaText('book.momentMenuAria','이 순간 메뉴'))+'" aria-haspopup="menu">⋯</button>':'';
  const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+more+'</div>';
  /* #635: 유튜브 제목이 사용자 제목과 같으면(앞뒤 공백·대소문자 무시) '▶ 제목' 줄은 두 번 보이지 않게 감춘다. */
- const mainText=String(parts.main||'').trim(),mediaText=String(parts.media||'').trim(),mediaDup=!!mainText&&(mediaText.toLowerCase()===mainText.toLowerCase()||mediaText.toLowerCase().startsWith(mainText.toLowerCase()));
- const sub=mediaText&&!mediaDup?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
+ const mainText=String(parts.main||'').trim(),mediaTitle=String(parts.media||'').trim(),mediaDup=!!mainText&&(mediaTitle.toLowerCase()===mainText.toLowerCase()||mediaTitle.toLowerCase().startsWith(mainText.toLowerCase()));
+ const sub=mediaTitle&&!mediaDup?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
  const guestTitle=LTDEMO.readOnly&&!m.synthetic;
  const expandedTitle=openTitles.has(m.id);
  const titleLabelKey=expandedTitle?'book.titleCollapseAria':'book.titleEditAria';
@@ -907,6 +907,7 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #2562 후속: 펼침면의 화면 글(눈썹 줄·이유·동반 쪽·갈래 이름)은 classic 스크립트 때 사전보다 먼저 굳을 수 있어, 사전을 읽을 수 있는 이 자리에서 한 번 다시 만든다.
 try{const rebuiltSpreads=LT59Model.buildSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
+const bookEmptyNote=document.querySelector('.book-empty');if(bookEmptyNote)bookEmptyNote.textContent=mediaText('book.emptyTree','이 트리에 아직 순간이 없어요.');
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).
 try{renderSpread(current,LTDEMO.get(),false)}catch{}

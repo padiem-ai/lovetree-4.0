@@ -836,8 +836,6 @@ export default {
   'book.playAll': '▶ 이어 보기',
   'book.playAllAria': '트리의 순간들을 이어서 보기',
   'book.lensLabel': '확대',
-  'book.prevPageAria': '이전 페이지',
-  'book.nextPageAria': '다음 페이지',
   'book.turnShelfHint': '책장 넘기기',
   'book.tocDesc': '순간을 이어진 순서나 장별 전체로 보고, 누르면 그 자리로 넘어가요.',
   'book.tocGroupAria': '목차 보기 방식',

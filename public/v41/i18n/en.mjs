@@ -832,8 +832,6 @@ export default {
   'book.playAll': '▶ Continue',
   'book.playAllAria': 'Watch this tree’s moments in order',
   'book.lensLabel': 'Zoom',
-  'book.prevPageAria': 'Previous page',
-  'book.nextPageAria': 'Next page',
   'book.turnShelfHint': 'Turning the page',
   'book.tocDesc': 'View moments in connected order or by spread. Tap to jump there.',
   'book.tocGroupAria': 'Contents view mode',
