@@ -8,6 +8,7 @@ import {
   parseDescriptionChapters,
   createSceneCandidatesHandler,
   cleanFanScenes,
+  CHAPTER_LIMIT,
   SCENE_FEATURE_DAILY_UNIT_CAP,
   SCENE_MEMBER_DAILY_LIMIT,
   SCENE_MIN_DURATION_SECONDS
@@ -15,7 +16,7 @@ import {
 import { createRateLimiter } from '../server/rate-limit.js';
 import { createUnlimitedResolver } from '../server/member-tier.js';
 import { ApiError } from '../server/errors.js';
-import { cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
+import { CHAPTER_COLLAPSE_MIN, cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl, fakeFind, fakeText } from './helpers/fake-dom.mjs';
 import '../public/v41/media-rules.js';
@@ -171,7 +172,8 @@ test('긴 영상: 팬 장면과 챕터를 주고, 댓글은 부르지 않으며 
   const answer = await handler(sceneRequest('abcdefghijk'));
   assert.equal(answer.status, 200);
   assert.equal(answer.headers['cache-control'], 'private, no-store', '보는 사람마다 다른 답이라 저장하지 않는다');
-  assert.deepEqual(Object.keys(answer.body).sort(), ['chapters', 'durationSeconds', 'fanScenes', 'videoId']);
+  assert.deepEqual(Object.keys(answer.body).sort(), ['chapters', 'chaptersTruncated', 'durationSeconds', 'fanScenes', 'videoId']);
+  assert.equal(answer.body.chaptersTruncated, false, '챕터 3개는 잘리지 않았다');
   assert.deepEqual(answer.body.fanScenes, [{ startSeconds: 133, fanCount: 3 }]);
   assert.deepEqual(answer.body.chapters.map((chapter) => chapter.startSeconds), [0, 133, 600], '원래 순서');
   assert.deepEqual(fans.calls[0], { videoId: 'abcdefghijk', viewerSubjectId: 'member1', includeAi: false, durationSeconds: 3600 });
@@ -190,7 +192,32 @@ test('짧은 영상(10분 미만)은 후보가 없고 팬 장면도 세지 않�
   assert.equal(answer.status, 200);
   assert.deepEqual(answer.body.fanScenes, []);
   assert.deepEqual(answer.body.chapters, []);
+  assert.equal(answer.body.chaptersTruncated, false, '짧은 영상도 잘림 표시는 거짓이다');
   assert.equal(fans.calls.length, 0);
+});
+
+const chapterDescription = (count) => Array.from({ length: count }, (_, i) => {
+  const seconds = i * 600;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, '0');
+  const stamp = hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+  return `${stamp} 챕터${i + 1}`;
+}).join('\n');
+
+test('#2620 챕터가 30개를 넘으면 서버는 30개까지만 주고 잘림을 표시하며 상한 숫자는 그대로다', async () => {
+  assert.equal(CHAPTER_LIMIT, 30, '상한 숫자는 바꾸지 않는다');
+  for (const [count, expectedLength, expectedTruncated] of [[3, 3, false], [25, 25, false], [30, 30, false], [31, 30, true], [32, 30, true]]) {
+    const client = fakeDataClient({ durationSeconds: count * 600, description: chapterDescription(count) });
+    const handler = createSceneCandidatesHandler({ authenticate, productId: 'lovetree', client, fanScenes: fakeFans().fn });
+    const answer = await handler(sceneRequest('abcdefghijk'));
+    assert.equal(answer.status, 200, `${count}개`);
+    assert.equal(answer.body.chapters.length, expectedLength, `${count}개 설명`);
+    assert.equal(answer.body.chaptersTruncated, expectedTruncated, `${count}개 설명`);
+    const again = await handler(sceneRequest('abcdefghijk'));
+    assert.equal(again.body.chaptersTruncated, expectedTruncated, `${count}개 캐시에서도 표시를 지킨다`);
+    assert.equal(client.calls.videos, 1, `${count}개: 캐시`);
+  }
 });
 
 test('유튜브가 실패·키 없음·한도면 챕터만 비우고 팬 장면과 담기 흐름(200)은 그대로다', async () => {
@@ -303,16 +330,16 @@ test('후보 줄: 팬 장면은 사람 수만, 챕터는 원래 순서 그대로
 
 test('응답 정리·쇼츠 판정·실패는 빈 후보', async () => {
   assert.deepEqual(cleanScenePicks({ fanScenes: [{ startSeconds: 133, fanCount: 3, subjectId: 'x' }, { startSeconds: 0, fanCount: 3 }], chapters: [{ startSeconds: 5, title: ' ' }] }), {
-    fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: []
+    fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: [], chaptersTruncated: false
   });
   assert.equal(isShortsUrl('https://www.youtube.com/shorts/abcdefghijk'), true);
   assert.equal(isShortsUrl('https://www.youtube.com/watch?v=abcdefghijk'), false);
   const urls = [];
   assert.deepEqual(await fetchScenePicks('abcdefghijk', async (url) => { urls.push(url); return okJson(PICKS); }), cleanScenePicks(PICKS));
   assert.deepEqual(urls, ['/api/youtube/scene-candidates?v=abcdefghijk']);
-  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => ({ ok: false, status: 503, async json() { return {}; } })), { fanScenes: [], chapters: [] });
-  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => { throw new Error('offline'); }), { fanScenes: [], chapters: [] });
-  assert.deepEqual(await fetchScenePicks('bad', async () => okJson(PICKS)), { fanScenes: [], chapters: [] });
+  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => ({ ok: false, status: 503, async json() { return {}; } })), { fanScenes: [], chapters: [], chaptersTruncated: false });
+  assert.deepEqual(await fetchScenePicks('abcdefghijk', async () => { throw new Error('offline'); }), { fanScenes: [], chapters: [], chaptersTruncated: false });
+  assert.deepEqual(await fetchScenePicks('bad', async () => okJson(PICKS)), { fanScenes: [], chapters: [], chaptersTruncated: false });
 });
 
 test('후보를 누르면 시작 칸만 채우고, 늦은 답·실패·쇼츠는 줄을 비운 채 둔다', async () => {
@@ -344,6 +371,84 @@ test('후보를 누르면 시작 칸만 채우고, 늦은 답·실패·쇼츠는
   const shorts = createScenePicks({ host: doc.createElement('div'), startField: fakeEl({ value: '' }), doc, fetchImpl: async () => { shortsCalls += 1; return okJson(PICKS); } });
   assert.equal(await shorts.load('https://www.youtube.com/shorts/abcdefghijk', 'abcdefghijk'), 0);
   assert.equal(shortsCalls, 0, '쇼츠는 묻지 않는다');
+});
+
+const CHAPTERS3 = [0, 600, 1200].map((startSeconds, i) => ({ startSeconds, title: `챕터${i + 1}` }));
+const pickButtonsOf = (host) => buttonsOf(host).filter((button) => button.className === 'scene-pick');
+
+test('#2620 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비우며 고친 끝은 다음 선택까지 남는다', async () => {
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  const start = fakeEl({ value: '' });
+  const end = fakeEl({ value: '1:00' });
+  const picks = createScenePicks({
+    host, startField: start, endField: end, doc,
+    fetchImpl: async () => okJson({ fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: CHAPTERS3 })
+  });
+  assert.equal(await picks.load('https://www.youtube.com/watch?v=abcdefghijk', 'abcdefghijk'), 4);
+  const buttons = pickButtonsOf(host);
+  assert.equal(buttons.length, 4);
+  buttons[1].click();
+  assert.equal(start.value, '0:00', '첫 챕터 시작');
+  assert.equal(end.value, '10:00', '끝 칸에 다음 챕터 시작');
+  end.value = '12:34';
+  assert.equal(end.value, '12:34', '넣은 뒤에도 끝 칸을 고칠 수 있다');
+  buttons[2].click();
+  assert.equal(start.value, '10:00', '다른 챕터를 다시 고르면 시작도 새 값으로');
+  assert.equal(end.value, '20:00', '끝도 새 값으로 바뀐다');
+  buttons[3].click();
+  assert.equal(start.value, '20:00', '마지막 챕터 시작');
+  assert.equal(end.value, '', '마지막 챕터는 끝 칸을 비운다(영상 끝까지)');
+  end.value = '25:00';
+  buttons[0].click();
+  assert.equal(start.value, '2:13', '팬 장면도 시작 칸은 채운다');
+  assert.equal(end.value, '25:00', '팬 장면은 끝 칸을 건드리지 않는다');
+});
+
+test('#2620 챕터가 많으면 모두 보기/접기 단추가 붙고 팬 장면 줄은 접지 않으며 챕터가 적으면 단추가 없다', () => {
+  assert.equal(CHAPTER_COLLAPSE_MIN, 9);
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  const chapters25 = Array.from({ length: 25 }, (_, i) => ({ startSeconds: i * 600, title: `챕터${i + 1}` }));
+  const shown = renderScenePicks(host, { fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: chapters25 }, { doc });
+  assert.equal(shown, 26, '접기 단추는 후보 수에 세지 않는다');
+  const toggles = buttonsOf(host).filter((button) => button.className === 'scene-picks-toggle');
+  assert.equal(toggles.length, 1, '단추는 챕터 줄 하나뿐이다');
+  assert.equal(toggles[0].textContent, '챕터 25개 모두 보기');
+  assert.equal(toggles[0].getAttribute('aria-expanded'), 'false');
+  const lists = fakeFind(host, (node) => node.className === 'scene-picks-list');
+  assert.equal(lists.length, 2);
+  assert.equal(lists[0].classList.contains('is-collapsed'), false, '팬 장면 목록은 접지 않는다');
+  assert.equal(lists[1].classList.contains('is-collapsed'), true, '챕터 목록은 처음 접힌다');
+  toggles[0].click();
+  assert.equal(toggles[0].textContent, '접기');
+  assert.equal(toggles[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(lists[1].classList.contains('is-collapsed'), false, '펼치면 전부 보인다');
+  toggles[0].click();
+  assert.equal(toggles[0].textContent, '챕터 25개 모두 보기');
+  assert.equal(lists[1].classList.contains('is-collapsed'), true, '다시 접힌다');
+
+  const fewHost = doc.createElement('div');
+  assert.equal(renderScenePicks(fewHost, { fanScenes: [], chapters: CHAPTERS3 }, { doc }), 3);
+  assert.equal(buttonsOf(fewHost).filter((button) => button.className === 'scene-picks-toggle').length, 0, '챕터 3개는 단추가 없다');
+});
+
+test('#2620 잘림 표시: 응답 정리와 화면의 앞 30개만 보여요 줄', () => {
+  const chapters32 = Array.from({ length: 32 }, (_, i) => ({ startSeconds: i * 600, title: `챕터${i + 1}` }));
+  assert.equal(cleanScenePicks({ fanScenes: [], chapters: chapters32, chaptersTruncated: true }).chapters.length, 30, '화면 정리도 30개까지만 남긴다');
+  assert.equal(cleanScenePicks({ fanScenes: [], chapters: chapters32, chaptersTruncated: true }).chaptersTruncated, true);
+  assert.equal(cleanScenePicks({ fanScenes: [], chapters: CHAPTERS3 }).chaptersTruncated, false, '표시가 없으면 거짓이다');
+  assert.equal(cleanScenePicks({ fanScenes: [], chapters: CHAPTERS3, chaptersTruncated: 'yes' }).chaptersTruncated, false, '참이 아닌 값은 거짓으로 본다');
+
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  renderScenePicks(host, { fanScenes: [], chapters: chapters32, chaptersTruncated: true }, { doc });
+  assert.ok(fakeText(host).includes('앞 30개만 보여요'), fakeText(host));
+  assert.equal(fakeFind(host, (node) => node.className === 'scene-picks-notice').length, 1);
+
+  const plainHost = doc.createElement('div');
+  renderScenePicks(plainHost, { fanScenes: [], chapters: chapters32 }, { doc });
+  assert.ok(!fakeText(plainHost).includes('앞 30개만 보여요'), '잘리지 않았으면 안내 줄이 없다');
 });
 
 // ---- 화면: 담기 확인 창(shell/scout-draft.mjs)에 실제로 이어졌는지 ----
@@ -415,6 +520,23 @@ test('담기 확인 창: 긴 영상 주소면 후보가 보이고, 누르면 시
   h.els.get('scout-panel').dispatch('close', {}); // 실제 dialog.close()가 보내는 close 귀
   assert.equal(host.hidden, true, '창을 닫으면 줄을 비운다');
   assert.equal(host.children.length, 0);
+});
+
+test('#2620 담기 확인 창: 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비운다', async () => {
+  const h = scoutHarness(() => okJson({ fanScenes: [], chapters: CHAPTERS3 }));
+  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  const host = h.els.get('scout-scenes');
+  await settle(() => host.hidden === false);
+  const buttons = pickButtonsOf(host);
+  assert.equal(buttons.length, 3);
+  buttons[0].click();
+  assert.equal(h.els.get('scout-start').value, '0:00');
+  assert.equal(h.els.get('scout-end').value, '10:00', '다음 챕터 시작이 끝 칸에 들어간다');
+  h.els.get('scout-end').value = '11:11';
+  assert.equal(h.els.get('scout-end').value, '11:11', '고친 끝 값은 그대로 둘 수 있다');
+  buttons[2].click();
+  assert.equal(h.els.get('scout-start').value, '20:00', '다시 고르면 시작도 바뀐다');
+  assert.equal(h.els.get('scout-end').value, '', '마지막 챕터는 끝 칸을 비운다');
 });
 
 test('담기 확인 창: 후보 조회가 실패하거나 비어도 창은 열리고 칸은 그대로다', async () => {

@@ -6,6 +6,9 @@ import { displayTreeTitle } from '../tree-name.mjs';
 export function createAssistRuntime(ctx) {
   let loading = null;
   let subject = '';
+  // #2502: 말로 찾기 스위치 상태 — 상태 읽기(/api/ai-assist/status)에서 확인한다. 꺼져 있으면 입구가 숨는다.
+  let findEnabled = false;
+  let findStatusSubject = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
 
@@ -24,6 +27,7 @@ export function createAssistRuntime(ctx) {
       source: ctx.source,
       owned,
       writable: owned && !!snapshot.writable,
+      findEnabled,
       treeId: tree?.id || '',
       treeTitle: tree ? displayTreeTitle(tree.title || tree.subject || '') : '',
       treeOf: (id) => trees.find((item) => item.id === id) || null,
@@ -51,6 +55,15 @@ export function createAssistRuntime(ctx) {
       loaded.ui.resetComposer();
       loaded.store.bindSubject(next);
       subject = next;
+    }
+    if (findStatusSubject !== next) {
+      findStatusSubject = next;
+      findEnabled = false;
+      try {
+        const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
+        const state = await fetchAiAssistStatus();
+        if (findStatusSubject === next) { findEnabled = state.findEnabled === true; loaded.ui.render(); }
+      } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
     }
     return loaded;
   }

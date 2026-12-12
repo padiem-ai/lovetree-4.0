@@ -2,10 +2,12 @@
 // 일반 스크립트로 불러오고(node 시험은 import), window.LT59Model 하나로 노출한다.
 // 표시 규칙(제목·연결 문구·넘침 판정·tapIntent)은 이미 book-usability.mjs가 한 벌로 갖고 있다.
 window.LT59Model = (() => {
+  // #2562 후속: 화면 글은 공용 사전(book.*)을 따른다. 사전이 없으면 한국어 문구 그대로.
+  const bt=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
   // 펼침면 만들기: 순간을 두 장씩 묶고, 갈래가 있는 면에 갈래 정보를 붙인다.
   // 오른쪽 장이 없으면 "다음 순간을 기다리며" 동반 페이지(합성)를 만든다.
   function buildSpreads(moments) {
-const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toPage=m=>({kind:m.kind|| (m.type==='memo'?'note':m.type==='link'?'link':m.type==='video'?'video':'photo'),id:m.id,title:m.title,date:m.date,emotion:m.emotion,keywords:m.keywords||[m.emotion||'기록'],source:m.source||'예시 기록',importedFrom:m.importedFrom||'',mediaMetadata:m.mediaMetadata||null,first:!!m.first,parentId:m.parentId,relation:m.relation||'',startSeconds:m.startSeconds,endSeconds:m.endSeconds,next:m.next,note:m.memo||'',image:m.image,url:m.externalUrl||'',domain:m.source||'',...(m.visibility==='private'?{visibility:'private'}:{}),...(m.public===false?{public:false}:{}),...(m.private===true?{private:true}:{})});const a=moments[i*2],b=moments[i*2+1];const branchSource=[a,b].find(m=>m?.branch&&m.next&&moments.some(x=>x.id===m.branch)&&moments.some(x=>x.id===m.next));return {eyebrow:`${String(i+1).padStart(2,'0')} · ${a.date}`+(a.importedFrom?(a.importedFrom==='bookmark'?' · 북마크에서 가져옴':' · 백업에서 가져옴'):''),why:a.whyNext||'다음 순간으로 이어집니다.',left:toPage(a),right:b?toPage(b):{kind:'companion',synthetic:true,id:a.id+'-end',title:'다음 순간을 기다리며',note:'상단에서 이 순간을 이어 쓸 수 있어요.',date:'',emotion:'',keywords:[],source:''},branch:branchSource?{label:branchSource.title+'에서 갈라진 길',source:branchSource.id,main:branchSource.next,moment:branchSource.branch,to:Math.floor(moments.findIndex(m=>m.id===branchSource.branch)/2)}:null}});
+const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toPage=m=>({kind:m.kind|| (m.type==='memo'?'note':m.type==='link'?'link':m.type==='video'?'video':'photo'),id:m.id,title:m.title,date:m.date,emotion:m.emotion,keywords:m.keywords||[m.emotion||bt('book.recordWord','기록')],source:m.source||bt('book.exampleSource','예시 기록'),importedFrom:m.importedFrom||'',mediaMetadata:m.mediaMetadata||null,first:!!m.first,parentId:m.parentId,relation:m.relation||'',startSeconds:m.startSeconds,endSeconds:m.endSeconds,next:m.next,note:m.memo||'',image:m.image,url:m.externalUrl||'',domain:m.source||'',...(m.visibility==='private'?{visibility:'private'}:{}),...(m.public===false?{public:false}:{}),...(m.private===true?{private:true}:{})});const a=moments[i*2],b=moments[i*2+1];const branchSource=[a,b].find(m=>m?.branch&&m.next&&moments.some(x=>x.id===m.branch)&&moments.some(x=>x.id===m.next));return {eyebrow:`${String(i+1).padStart(2,'0')} · ${a.date}`+(a.importedFrom?(' · '+bt(a.importedFrom==='bookmark'?'book.fromBookmark':'book.fromBackup',a.importedFrom==='bookmark'?'북마크에서 가져옴':'백업에서 가져옴')):''),why:a.whyNext||bt('book.nextMomentWhy','다음 순간으로 이어집니다.'),left:toPage(a),right:b?toPage(b):{kind:'companion',synthetic:true,id:a.id+'-end',title:bt('book.companionTitle','다음 순간을 기다리며'),note:bt('book.companionNote','상단에서 이 순간을 이어 쓸 수 있어요.'),date:'',emotion:'',keywords:[],source:''},branch:branchSource?{label:bt('book.branchLabel','{title}에서 갈라진 길',{title:branchSource.title}),source:branchSource.id,main:branchSource.next,moment:branchSource.branch,to:Math.floor(moments.findIndex(m=>m.id===branchSource.branch)/2)}:null}});
     return spreads;
   }
 
@@ -52,11 +54,11 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
   // 연결 요약: 이 순간에서 이어지는 다음 순간 제목들을 한 줄로.
   function connectionSummary(id, moments, edges) {
     const source = moments.find((m) => m.id === id);
-    if (!source) return '선택한 순간의 연결 정보가 없습니다.';
+    if (!source) return bt('book.noConnectionInfo','선택한 순간의 연결 정보가 없습니다.');
     const targets = edges.filter((e) => e.kind === 'parent' && e.from === source.id).map((e) => e.to).map((target) => moments.find((m) => m.id === target)?.title).filter(Boolean);
     return targets.length
-      ? `${source.title} → ${targets.join(' / ')} · ${source.whyNext || '연결된 순간'}`
-      : `${source.title} · 연결된 다음 순간이 없습니다.`;
+      ? bt('book.connectionSummaryTo','{title} → {targets} · {why}',{title:source.title,targets:targets.join(' / '),why:source.whyNext||bt('book.connectedMoment','연결된 순간')})
+      : bt('book.noNextMomentConnection','{title} · 연결된 다음 순간이 없습니다.',{title:source.title});
   }
 
   // 다음 순간: 부모 연결로 이어진 다음 순간과 그 이유.
@@ -168,7 +170,7 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
       const title = (titleOf ? titleOf(m.title, m) : String(m.title ?? '').trim())
         || String(m.mediaMetadata?.title ?? '').trim()
         || String(m.memo ?? '').trim()
-        || '순간';
+        || bt('shelf.momentFallback','순간');
       return {
         id: m.id, index: i, title, date: String(m.date ?? ''), emotion: String(m.emotion ?? ''),
         thumb: journeyThumb(m), tone: emotionTone(m.emotion), reason,
@@ -190,11 +192,12 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
   }
 
   function journeyDateParts(item, formatDate = (value) => String(value ?? '')) {
-    const source = item?.importedFrom === 'bookmark' ? '북마크에서 가져옴' : item?.importedFrom === 'backup' ? '백업에서 가져옴' : '';
+    const source = item?.importedFrom === 'bookmark' ? bt('book.fromBookmark','북마크에서 가져옴') : item?.importedFrom === 'backup' ? bt('book.fromBackup','백업에서 가져옴') : '';
+    const firstLabel = item?.first ? bt('shelf.firstMoment','첫 순간') : '';
     const parts = [formatDate(item?.date)];
-    if (item?.first) parts.push('첫 순간');
+    if (item?.first) parts.push(firstLabel);
     if (source) parts.push(source);
-    return { date: parts[0], first: item?.first ? '첫 순간' : '', source, text: parts.join(' · ') };
+    return { date: parts[0], first: firstLabel, source, text: parts.join(' · ') };
   }
 
   return { buildSpreads, folioLabel, turnAngle, connectionSummary, nextMomentOf, emotionTone, journeyDays, journeyTimeline, journeyDateParts, shelfReturn, pageSteps, spreadOfPos, posOfMoment };

@@ -409,6 +409,19 @@ html[data-lt-theme=garden] .quick-search-button,
 html[data-lt-theme=garden] .quick-search-card{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .quick-search-label,
 html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
+/* #2502 말로 찾기 칸: 낱말 검색 아래 — 안내 한 줄, 입력·단추 44px, 후보 카드·담기 */
+.quick-find{margin-top:14px}
+.quick-find[hidden]{display:none}
+.quick-find-hint{margin:0 2px 8px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+.quick-find-hint[hidden]{display:none}
+#quick-find-input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-size:16px;font-family:inherit}
+#quick-find-input:focus-visible{outline:2px solid var(--lt-gold);outline-offset:1px}
+.quick-find-card{cursor:default}
+.quick-find-pick{margin-left:auto}
+.quick-find-why{font-size:12px;color:var(--lt-muted)}
+#quick-find-status[hidden],#quick-find-results[hidden]{display:none}
+html[data-lt-theme=garden] #quick-find-input{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
 /* 미리보기 카드: 높이 고정 — 빈 상태·입력·담은 뒤 어느 쪽이든 아래 버튼 y가 같다(이슈 343). */
 .quick-preview{position:relative;display:flex;flex-direction:column;height:120px;margin-top:12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);overflow:hidden}
 .quick-preview[data-media=yes]{height:auto;aspect-ratio:16/9}
@@ -1250,14 +1263,23 @@ html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{backgrou
 .scene-picks[hidden]{display:none}
 .scene-picks-group{display:grid;gap:6px;min-width:0}
 .scene-picks-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.scene-picks-notice{margin:0;font-size:12px;font-weight:400;line-height:1.5;color:var(--lt-muted)}
 .scene-picks-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 #scout-panel .scene-pick,#moment-form .scene-pick{box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
 #scout-panel .scene-pick:hover,#moment-form .scene-pick:hover{border-color:var(--lt-gold)}
 #scout-panel .scene-pick:focus-visible,#moment-form .scene-pick:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+#scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:none;box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;justify-self:start;cursor:pointer}
+#scout-panel .scene-picks-toggle:focus-visible,#moment-form .scene-picks-toggle:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+/* #2620: 휴대폰 폭에서만 챕터를 처음 3줄 안팎으로 접고 모두 보기 단추를 보인다. 넓은 화면은 지금 모양 그대로 전부 보인다. 팬 장면 줄은 접지 않는다. */
+@media(max-width:520px){
+  #scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:inline-flex;align-items:center}
+  .scene-picks-list.is-collapsed{max-height:156px;overflow:hidden}
+}
 html[data-lt-theme=garden] .scene-picks-title{color:var(--lt-ink)}
 html[data-lt-theme=garden] #scout-panel .scene-pick,html[data-lt-theme=garden] #moment-form .scene-pick{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,html[data-lt-theme=garden] #moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
+html[data-lt-theme=garden] #scout-panel .scene-picks-toggle,html[data-lt-theme=garden] #moment-form .scene-picks-toggle{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .segment-capture{border-color:var(--lt-line-paper);background:rgba(255,253,248,.72)}
 html[data-lt-theme=garden] #moment-form .segment-durations button{background:rgba(255,253,248,.9);color:var(--lt-ink)}
 html[data-lt-theme=garden] #moment-form .segment-durations button[aria-pressed=true]{background:rgba(200,110,121,.14);color:var(--lt-gold-ink)}
@@ -1563,7 +1585,7 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
  html[data-lt-auth-phase] .app-header .header-actions,
  html:not([data-lt-auth-phase]) .app-header .header-actions{display:flex;gap:var(--lt-head-items)}
  .app-header .header-actions>.account-slot{flex:0 0 80px;width:80px}
- .app-header .header-actions>#write-menu{flex:0 1 auto;width:auto;min-width:122px}
+ .app-header .header-actions>#write-menu{box-sizing:border-box;flex:0 0 auto;width:auto;min-width:122px;padding-inline:15px;white-space:nowrap}
 }
 @media(min-width:781px) and (max-width:1020px){.app-header{--lt-head-items:8px}}
 

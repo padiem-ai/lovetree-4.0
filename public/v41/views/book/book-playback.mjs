@@ -4,13 +4,17 @@ import {formatRange} from '/v41/domain.mjs';
 import {loadYouTubeIframeApi} from '/v41/segment-capture.mjs';
 import {createTiktokQueuePlayer, fetchTiktokVideo} from '/v41/tiktok-player.mjs';
 import {createVimeoQueuePlayer} from '/v41/vimeo-player.mjs';
-import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
+import {buildPlaybackQueue, stepPlayable, firstPlayable, playbackChipText, segmentReached, playbackStatusOf, STATUS_PLAYING, STATUS_PAUSED, STATUS_BUFFERING, STATUS_SKIPPED} from '/v41/playback-core.mjs';
 import {youtubeContinueFromMoments} from '/v41/youtube-continue.mjs';
 import {buildReelItems} from '/v41/reel.mjs';
 import {parseSelectionRoute} from '/v41/selection-location.mjs';
 import {escapeHtml, fallbackCardMarkup, thumbFallbackAttrs, thumbnailCandidates} from '/v41/thumb-fallback.mjs';
 
 const $ = (selector) => document.querySelector(selector);
+// #2562 후속: 화면 글은 공용 사전(book.* 등)을 따른다. 사전이 없으면 한국어 문구 그대로.
+const bt=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
+// 재생 상태 상수(비교용)는 playback-core가 그대로 두고, 보이는 글만 사전으로 바꾼다.
+const statusTextOf=(text)=>{ if(text===STATUS_PLAYING) return bt('book.playbackPlaying','지금 구간 재생 중이에요.'); if(text===STATUS_BUFFERING) return bt('book.playbackBuffering','영상을 불러오는 중이에요.'); if(text===STATUS_SKIPPED) return bt('book.playbackSkippedStatus','볼 수 없는 순간을 건너뛰었어요. 다음 순간으로 넘어갈게요.'); if(text===STATUS_PAUSED) return bt('tree.play.pause','멈춤'); return text; };
 const overlay = $('#playback');
 const playAllBtn = $('#playAllBtn');
 if (!overlay || !playAllBtn) throw new Error('playback markup missing');
@@ -32,18 +36,18 @@ function paintSkippedCount() {
   const note = $('#pbSkipCount');
   if (!note) return;
   note.hidden = skippedCount === 0;
-  note.textContent = skippedCount ? `볼 수 없는 순간 ${skippedCount}개를 건너뛰었어요.` : '';
+  note.textContent = skippedCount ? bt('book.playbackSkippedCount','볼 수 없는 순간 {count}개를 건너뛰었어요.',{count:skippedCount}) : '';
 }
 function showPlayerRetry(failed) {
   playerApiFailed = failed;
   const retry = $('#pbRetry');
   if (retry) { retry.hidden = !failed; retry.disabled = false; }
   const next = $('#pbNext');
-  if (next) next.textContent = failed ? '다음 순간' : '다음 →';
+  if (next) next.textContent = failed ? bt('media.nextMoment','다음 순간') : bt('book.playbackNextArrow','다음 →');
 }
 
 const titleOf = (moment) => {
-  try { return window.__BOOK_USABILITY__?.titleView?.(moment)?.main || moment?.title || '순간'; } catch { return moment?.title || '순간'; }
+  try { return window.__BOOK_USABILITY__?.titleView?.(moment)?.main || moment?.title || bt('shelf.momentFallback','순간'); } catch { return moment?.title || bt('shelf.momentFallback','순간'); }
 };
 const dateOf = (moment) => {
   try { return window.__BOOK_USABILITY__?.date?.(moment?.date) || moment?.date || ''; } catch { return moment?.date || ''; }
@@ -64,7 +68,7 @@ const setStatus = (text) => { const node = $('#pbStatus'); if (node) node.textCo
 const setRange = (item) => {
   const node = $('#pbRange');
   if (!node) return;
-  node.textContent = item ? `${formatRange(item.start, item.end)} · ${item.duration}초` : '';
+  node.textContent = item ? bt('book.playbackRange','{range} · {duration}초',{range:formatRange(item.start, item.end),duration:item.duration}) : '';
 };
 
 function chipMarkup(item) {
@@ -81,7 +85,7 @@ function chipMarkup(item) {
     button.setAttribute('aria-disabled', 'true');
   }
   button.addEventListener('click', () => {
-    if (item.unavailable) { setStatus('이 순간은 볼 수 없어요.'); return; }
+    if (item.unavailable) { setStatus(bt('book.playbackUnavailable','이 순간은 볼 수 없어요.')); return; }
     goTo(items.indexOf(item));
   });
   return button;
@@ -109,7 +113,7 @@ function renderCurrent() {
   const item = currentItem();
   if (!item) return;
   $('#pbTitle').textContent = item.title;
-  $('#pbMeta').textContent = `${item.date || '날짜 없음'} · ${index + 1} / ${items.length}`;
+  $('#pbMeta').textContent = `${item.date || bt('book.noDate','날짜 없음')} · ${index + 1} / ${items.length}`;
   setRange(item);
   // #2251 2단계: 릴에서는 지금 순간의 제목·한마디를 재생기 아래에 보인다(영상 위에 올리지 않는다).
   const reelNote = $('#pbReelNote');
@@ -128,10 +132,10 @@ function renderCurrent() {
 
 function showDone() {
   $('#pbDone').hidden = false;
-  $('#pbToggle').textContent = '재생';
+  $('#pbToggle').textContent = bt('tree.play.resume','재생');
   $('#pbPrev').disabled = stepPlayable(items, index, -1) < 0;
   $('#pbNext').disabled = true;
-  setStatus('마지막 순간까지 봤어요.');
+  setStatus(bt('book.playbackDone','마지막 순간까지 봤어요.'));
 }
 
 function hideDone() {
@@ -199,7 +203,7 @@ function loadItem(item) {
   if (player && (player.platform || 'youtube') !== platformOf(item)) { switchPlayer(); return; }
   if (!player) { paintStageCover(item); return; }
   const myToken = token;
-  setStatus('이어 보는 중이에요.');
+  setStatus(bt('book.playbackContinuing','이어 보는 중이에요.'));
   if (platformOf(item) === 'tiktok') {
     void playTiktokItem(item, myToken);
   } else {
@@ -210,7 +214,7 @@ function loadItem(item) {
       if (myToken === token) markUnavailable(index);
     }
   }
-  $('#pbToggle').textContent = '멈춤';
+  $('#pbToggle').textContent = bt('tree.play.pause','멈춤');
   renderCurrent();
 }
 
@@ -252,7 +256,7 @@ function markUnavailable(at, {autoAdvance = true} = {}) {
     chip.textContent = playbackChipText(item);
     chip.title = playbackChipText(item);
   }
-  setStatus(STATUS_SKIPPED);
+  setStatus(bt('book.playbackSkippedStatus','볼 수 없는 순간을 건너뛰었어요. 다음 순간으로 넘어갈게요.'));
   clearTimeout(statusTimer);
   if (autoAdvance) statusTimer = setTimeout(() => { if (open) advance(1); }, 650);
 }
@@ -261,7 +265,7 @@ function advance(delta) {
   if (!open || advancing) return;
   const next = stepPlayable(items, index, delta);
   // #1468: 재생기 없이는 아무것도 보지 못했다 — '다 봤어요' 대신 마지막 순간임만 알린다.
-  if (next < 0) { if (player) showDone(); else setStatus('마지막 순간이에요.'); return; }
+  if (next < 0) { if (player) showDone(); else setStatus(bt('book.playbackLast','마지막 순간이에요.')); return; }
   advancing = true;
   index = next;
   renderCurrent();
@@ -278,7 +282,7 @@ function goTo(next) {
 }
 
 function finishAll() {
-  if (!player) { setStatus('마지막 순간이에요.'); return; }
+  if (!player) { setStatus(bt('book.playbackLast','마지막 순간이에요.')); return; }
   try { player?.pauseVideo?.(); } catch {}
   showDone();
 }
@@ -307,10 +311,10 @@ function onStateChange(event) {
   if (!open) return;
   const state = event?.data;
   if (state === 0) { advance(1); return; }
-  if (state === 1) $('#pbToggle').textContent = '멈춤';
-  if (state === 2) $('#pbToggle').textContent = '재생';
+  if (state === 1) $('#pbToggle').textContent = bt('tree.play.pause','멈춤');
+  if (state === 2) $('#pbToggle').textContent = bt('tree.play.resume','재생');
   const text = playbackStatusOf(state);
-  if (text) setStatus(text);
+  if (text) setStatus(statusTextOf(text));
 }
 
 function onError(event) {
@@ -329,8 +333,8 @@ function tick() {
   if (state === 1) {
     // 상태 이벤트를 놓쳐 '불러오는 중'이 남은 경우를 되살린다 — 사용자가 멈춘 문구는 그대로 둔다.
     const now = $('#pbStatus')?.textContent;
-    if (now === STATUS_BUFFERING) setStatus(STATUS_PLAYING);
-    $('#pbToggle').textContent = '멈춤';
+    if (now === STATUS_BUFFERING || now === statusTextOf(STATUS_BUFFERING)) setStatus(bt('book.playbackPlaying','지금 구간 재생 중이에요.'));
+    $('#pbToggle').textContent = bt('tree.play.pause','멈춤');
   }
   let now2 = 0;
   try { now2 = Number(player.getCurrentTime()) || 0; } catch { return; }
@@ -343,7 +347,7 @@ async function openPlayback(mode = 'book') {
   if (items.length) playAllBtn.hidden = false;
   const first = firstPlayable(items);
   if (first < 0) {
-    setStatus('이어 볼 수 있는 영상 순간이 없어요.');
+    setStatus(bt('book.playbackNoVideos','이어 볼 수 있는 영상 순간이 없어요.'));
     return;
   }
   if (open) return;
@@ -398,7 +402,7 @@ async function connectPlayer(myToken) {
           try { player.getIframe?.()?.setAttribute?.('referrerpolicy', 'strict-origin-when-cross-origin'); } catch {}
           try { player.getIframe?.()?.setAttribute?.('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'); } catch {}
           player.playVideo();
-          setStatus('이어 보는 중이에요.');
+          setStatus(bt('book.playbackContinuing','이어 보는 중이에요.'));
         },
         onStateChange,
         onError
@@ -413,10 +417,10 @@ async function connectPlayer(myToken) {
     if (open && myToken === token) {
       player = null;
       $('#pbToggle').disabled = true;
-      $('#pbToggle').textContent = '재생';
+      $('#pbToggle').textContent = bt('tree.play.resume','재생');
       paintStageCover(currentItem());
       showPlayerRetry(true);
-      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+      setStatus(bt('book.playbackLoadFailed','영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.'));
     }
   }
 }
@@ -493,7 +497,7 @@ function paintYoutubeContinue() {
     link.className = 'lt-toolbar-youtube-continue';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.textContent = '유튜브에서 이어 보기';
+    link.textContent = bt('book.youtubeContinue','유튜브에서 이어 보기');
     menu.append(link);
   }
   link.href = result.url;
@@ -502,7 +506,7 @@ function paintYoutubeContinue() {
       note = document.createElement('span');
       note.id = 'bookYoutubeContinueNote';
       note.className = 'lt-toolbar-youtube-note';
-      note.textContent = '앞의 50개만 이어 봅니다';
+      note.textContent = bt('book.youtubeContinueNote','앞의 50개만 이어 봅니다');
       link.after(note);
     }
   } else note?.remove();
@@ -526,7 +530,7 @@ function paintReelItem() {
     item.id = 'bookReelOpen';
     item.type = 'button';
     item.className = 'lt-toolbar-youtube-continue';
-    item.textContent = '릴로 보기';
+    item.textContent = bt('book.reelView','릴로 보기');
     item.addEventListener('click', () => { void openPlayback('reel'); });
   }
   const youtube = menu.querySelector('#bookYoutubeContinue');
@@ -652,7 +656,7 @@ function wire() {
   $('#pbRetry').addEventListener('click', () => {
     if (!open || !playerApiFailed) return;
     $('#pbRetry').disabled = true;
-    setStatus('재생기를 다시 불러오는 중이에요.');
+    setStatus(bt('book.playerReloading','재생기를 다시 불러오는 중이에요.'));
     resetPlayerHost();
     paintStageCover(currentItem());
     void connectPlayer(token);
@@ -662,14 +666,14 @@ function wire() {
       index -= 1;
       renderCurrent();
       paintStageCover(currentItem());
-      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+      setStatus(bt('book.playbackLoadFailed','영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.'));
       return;
     }
     const previous = stepPlayable(items, index, -1);
     if (previous >= 0) goTo(previous);
     else if (currentItem() && player) {
       try { player?.seekTo?.(currentItem().start, true); player?.playVideo?.(); } catch {}
-      setStatus('이 순간의 처음으로 돌아갔어요.');
+      setStatus(bt('book.backToMomentStart','이 순간의 처음으로 돌아갔어요.'));
     }
   });
   $('#pbNext').addEventListener('click', () => {
@@ -678,10 +682,10 @@ function wire() {
       markUnavailable(index, {autoAdvance:false});
       if (next >= 0) {
         goTo(next);
-        setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+        setStatus(bt('book.playbackLoadFailed','영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.'));
       } else {
         $('#pbNext').disabled = true;
-        setStatus('더 이어 볼 순간이 없어요. 다시 시도할 수 있어요.');
+        setStatus(bt('book.playbackNoMore','더 이어 볼 순간이 없어요. 다시 시도할 수 있어요.'));
       }
       return;
     }

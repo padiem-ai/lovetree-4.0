@@ -150,6 +150,8 @@
       {"file":"tests/v41-explore-moments-orientation-2271.test.mjs","command":"LT_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-moment-list-2614.test.mjs","command":"LT_MOMENT_LIST_2614_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-stage-same-video-2627.test.mjs","command":"LT_STAGE_SAME_VIDEO_2627_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-visit-moments-entry-2271.test.mjs","command":"LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
@@ -161,6 +163,7 @@
       {"file":"tests/v41-assist-entry-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-assist-panel.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-assist-phone-half.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-suggest-fold-2613.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2613_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-dialog-unify-1109.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DIALOG_UNIFY_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-card-1077.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_CARD_1077_REQUIRE":"'1'"},"retry":[]},
@@ -181,6 +184,7 @@
       {"file":"tests/v41-account-menu-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_2078_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-ai-reactions-setting-2246.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_AI_REACTIONS_2246_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-assist-entry-tree-board-book-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-find-2502.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_ASSIST_FIND_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-bookmark-import-screen.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOKMARK_IMPORT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-logo-home.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-my-news-screen-1098.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MY_NEWS_REQUIRE":"'1'"},"retry":[]},
