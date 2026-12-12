@@ -53,7 +53,7 @@ test('#2521 점검 카드: 태그 없음·긴 가지·중복이 차례로 나오
     assert.match(logText, /같은 구간/, '같은 구간 중복 카드가 있다: ' + logText.slice(0, 300));
     // '태그 채워 줘' 단추 → 기존 tree_tidy 길(가짜 창구 답 카드까지).
     await page.locator('#assist-panel button', {hasText: '태그 채워 줘'}).first().click();
-    await page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('적용하기'), null, {timeout: 30000});
+    await page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('한 번에 저장'), null, {timeout: 30000});
     // '가지 나누기 제안' 단추 → 기존 정리 판이 그 가지 순간으로 열린다.
     await page.locator('#assist-panel button', {hasText: '가지 나누기 제안'}).first().click();
     await page.waitForFunction(() => !!document.querySelector('#cleanup-panel')?.open, null, {timeout: 20000});

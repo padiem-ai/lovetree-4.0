@@ -133,6 +133,24 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       emit();
     };
     if (action.name === 'cancel') { finish(t('assist.card.cancelled'), 'cancelled'); return { ok: true, cancelled: true }; }
+    // #2521 점검 카드 단추: 다른 기능 시작(tree_tidy 길)이나 기존 길(옮기기·정리 판·순간 열기)로 넘긴다.
+    if (action.name === 'runFeature') {
+      const target = registry.get(String(action.context?.featureId || ''));
+      if (!target) return { ok: false };
+      const availability = target.available ? await target.available(getContext()) : { ok: true };
+      if (!availability.ok) return { ok: false };
+      void run(target.id);
+      return { ok: true };
+    }
+    if (['openMoment', 'openMove', 'openCleanup'].includes(action.name)) {
+      const momentId = String(action.context?.momentId || '');
+      const ctx = getContext();
+      const tree = ctx.treeId ? ctx.treeOf?.(ctx.treeId) : null;
+      if (!momentId || !tree?.moments?.some((moment) => moment.id === momentId)) return { ok: false };
+      if (typeof ctx[action.name] !== 'function') return { ok: false };
+      ctx[action.name]({ momentId });
+      return { ok: true };
+    }
     if (action.name !== 'save' || !feature) return { ok: false };
     const ctx = getContext();
     let result;
