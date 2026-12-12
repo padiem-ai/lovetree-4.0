@@ -46,6 +46,10 @@ async function withBook(browser, base, width, fn) {
 async function measure(browser, base, width) {
   return withBook(browser, base, width, (page, body) => body.evaluate(() => {
     const el = document.getElementById('book-share-direct');
+    // #2567: AI 입구가 들어간 390 책 줄에서는 공유가 ⋯ 메뉴 맨 위에 접힐 수 있다 — 접혔으면 메뉴를 열어 잰다.
+    const menu = el.closest('.lt-toolbar-menu');
+    const folded = !!menu;
+    if (folded && menu.hidden) document.querySelector('.lt-toolbar-more')?.click();
     const box = n => { const b = n.getBoundingClientRect(); return {left: b.left, right: b.right, cy: b.top + b.height / 2, h: b.height}; };
     const range = document.createRange(); range.selectNodeContents(el);
     const text = range.getBoundingClientRect();
@@ -54,6 +58,7 @@ async function measure(browser, base, width) {
     const focus = document.querySelector('#leftPage .moment.focused, #rightPage .moment.focused');
     return {share: box(el), textCy: text.top + text.height / 2, textCx: text.left + text.width / 2,
       padL: parseFloat(cs.paddingLeft), padR: parseFloat(cs.paddingRight), deco: cs.textDecorationLine, sibs,
+      folded, menuFirst: folded ? menu.firstElementChild === el : false,
       focusOutline: focus ? getComputedStyle(focus).outlineStyle : null};
   }));
 }
@@ -94,6 +99,14 @@ test('2227: 공유 단추 글자는 단추 가운데(좌우 2px 이내, 옆 단�
   try {
     for (const width of [1440, 390]) {
       const r = await measure(browser, base, width);
+      if (r.folded) {
+        // ⋯ 메뉴에 접힌 공유: 맨 위 항목이고 메뉴 단추 높이(36px)만큼 눌러지며 글자 세로 중심이 맞아야 한다.
+        assert.ok(r.menuFirst, `${width}: 접힌 공유가 ⋯ 메뉴 맨 위 항목`);
+        assert.ok(r.share.h >= 36, `${width}: 메뉴 단추 누름 영역 (${r.share.h})`);
+        assert.equal(r.deco, "none", `${width}: 공유 글자 밑줄 없음 (${r.deco})`);
+        assert.ok(Math.abs(r.textCy - r.share.cy) <= 1, `${width}: 글자 세로 중심 ±1px (${r.textCy} / ${r.share.cy})`);
+        continue;
+      }
       assert.ok(r.share.h >= 44, `${width}: 누름 영역 44px 이상 (${r.share.h})`);
       assert.ok(Math.abs(r.textCx - (r.share.left + r.share.right) / 2) <= 2, `${width}: 글자 가로 중심 차이 2px 이하`);
       assert.ok(Math.abs(r.padL - r.padR) <= 2, `${width}: 좌우 여백 차이 2px 이하`);
