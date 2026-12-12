@@ -122,7 +122,8 @@ test('#1026 5화면×로그인여부×1440·390×보통·느림 + #1395 첫 화�
      await new Promise(ok=>setTimeout(ok,speed==='slow'?450:180));
      return auth==='in'?r.fulfill({status:200,json:workspace}):r.fulfill({status:401,json:{error:'unauthorized'}});
     }
-    if(p==='/api/account')return r.fulfill({status:200,json:{ok:true,email:'qa@example.invalid',subject:workspace.subject}});
+    // #2593: 로그아웃 흉내에서는 계정 확인도 401이다(실제 서버와 같다). 항상 200이면 공유 주소 방문 흐름이 로그아웃인데도 로그인으로 확정해 계정 칸이 12px 밀렸다.
+    if(p==='/api/account')return auth==='in'?r.fulfill({status:200,json:{ok:true,email:'qa@example.invalid',subject:workspace.subject}}):r.fulfill({status:401,json:{error:'unauthorized'}});
     // 둘러보기 순간 주소는 목록이 비면 판이 접혀 CLS가 생긴다 — 가짜 순간 한 개로 판 높이를 유지한다.
     if(p==='/api/public/moments')return r.fulfill({status:200,json:{ok:true,items:[{id:'fake-moment',videoId:'fake00000001',shareId:'fake-share',vertical:true,title:'시험 순간',url:'',thumbnail:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',note:'',emotion:'기쁨',date:'2026-11-20',keywords:[]}],total:1,groups:[]}});
     return r.fulfill({status:200,json:{ok:true,items:[]}});
