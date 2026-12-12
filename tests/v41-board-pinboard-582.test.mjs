@@ -601,19 +601,31 @@ test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그�
         await context.addInitScript((themeId) => {
           try { localStorage.setItem('lt41.theme', themeId); } catch {}
           if (!/track58-pinboard/.test(location.pathname)) return;
-          const log = window.__lt2047 = { readyAt: null, applied: [] };
-          let rootWatched = false;
-          // 문서가 만들어지는 중이라 요소가 생기는 대로 감시를 붙인다(판 보임 표시는 html, 시작 자리 적용은 #zoomLabel).
+          const log = window.__lt2047 = { readyAt: null, readySeq: null, applied: [], appliedSeq: [], seq: 0 };
+          let observer = null, labelWatched = false;
+          // 독립 감시자 둘의 콜백 시각(1~2ms)은 실제 DOM 변경 순서가 아니다. 한 감시자의 ordered records에
+          // 순번을 매겨 시작 자리 적용 → 판 보임이라는 제품 계약을 그대로 판정한다.
           const watch = setInterval(() => {
             const root = document.documentElement, label = document.getElementById('zoomLabel');
-            if (root && !rootWatched) {
-              rootWatched = true;
-              new MutationObserver(() => { if (log.readyAt === null && root.dataset.ltBoardView === 'ready') log.readyAt = performance.now(); })
-                .observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'] });
+            if (root && !observer) {
+              observer = new MutationObserver((records) => {
+                for (const record of records) {
+                  if (record.type === 'attributes' && record.target === root && log.readyAt === null && root.dataset.ltBoardView === 'ready') {
+                    log.readyAt = performance.now();
+                    log.readySeq = ++log.seq;
+                  }
+                  if (label && (record.target === label || label.contains(record.target))) {
+                    log.applied.push(performance.now());
+                    log.appliedSeq.push(++log.seq);
+                  }
+                }
+              });
+              observer.observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'] });
             }
-            if (!label) return;
+            if (!label || !observer || labelWatched) return;
+            labelWatched = true;
+            observer.observe(label, { childList: true, characterData: true, subtree: true });
             clearInterval(watch);
-            new MutationObserver(() => log.applied.push(performance.now())).observe(label, { childList: true, characterData: true, subtree: true });
           }, 0);
         }, theme);
         await context.route('**/*?late', async (route) => { await new Promise((ok) => setTimeout(ok, 150)); await route.continue(); });
@@ -651,10 +663,18 @@ test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그�
           assert.ok(Math.abs(first[name].w - last[name].w) <= 0.5 && Math.abs(first[name].x - last[name].x) <= 0.5,
             `${theme}: 머리줄 ${name} 단추는 글꼴이 오기 전과 뒤의 폭·자리가 같다 — ${JSON.stringify(first[name])} → ${JSON.stringify(last[name])}`);
         }
-        const plate = await frame.evaluate(() => ({ readyAt: window.__lt2047.readyAt, applied: window.__lt2047.applied }));
-        assert.ok(plate.readyAt !== null && plate.applied.length > 0, `${theme}: 시작 자리가 적용되고 판이 보였다 — ${JSON.stringify(plate)}`);
-        const afterShown = plate.applied.filter((at) => at > plate.readyAt + 1);
-        assert.equal(afterShown.length, 0, `${theme}: 판이 보인 뒤에는 시작 자리를 다시 쓰지 않는다 — 보인 때 ${Math.round(plate.readyAt)}ms, 그 뒤 적용 ${afterShown.map((at) => Math.round(at)).join(', ')}ms`);
+        const plate = await frame.evaluate(() => ({ readyAt: window.__lt2047.readyAt, readySeq: window.__lt2047.readySeq, applied: window.__lt2047.applied, appliedSeq: window.__lt2047.appliedSeq }));
+        assert.ok(plate.readyAt !== null && plate.readySeq !== null && plate.applied.length > 0, `${theme}: 시작 자리가 적용되고 판이 보였다 — ${JSON.stringify(plate)}`);
+        const afterShown = plate.applied.filter((_at, index) => plate.appliedSeq[index] > plate.readySeq);
+        assert.equal(afterShown.length, 0, `${theme}: 판이 보인 뒤에는 시작 자리를 다시 쓰지 않는다 — 보임 순번 ${plate.readySeq}, 적용 순번 ${plate.appliedSeq.join(', ')}, 그 뒤 적용 ${afterShown.map((at) => Math.round(at)).join(', ')}ms`);
+        // 판별 도구가 실제로 뒤늦은 쓰기를 잡는지도 확인한다(고치기 전 시각 비교의 빈틈을 없앤다).
+        const lateWriteDetected = await frame.evaluate(async () => {
+          const log = window.__lt2047, label = document.getElementById('zoomLabel');
+          label.textContent = label.textContent;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return log.appliedSeq.some(seq => seq > log.readySeq);
+        });
+        assert.equal(lateWriteDetected, true, `${theme}: 시험 조건 — 판이 보인 뒤의 쓰기를 주입하면 순번 판정이 잡는다`);
       } finally { releaseFonts(); await context.close(); }
     }
   } finally { await browser.close(); server.close(); }
