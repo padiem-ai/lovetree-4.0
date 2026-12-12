@@ -408,6 +408,19 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       assert.match(await context.locator('summary').innerText(), /함께 보낼 내용: 번역 · Hello there my friend/, '요약에 원문 앞부분이 보인다');
       assert.ok((await context.locator('summary').innerText()).endsWith('…'), '요약은 앞 80자 뒤를 줄인다');
       assert.equal(await context.locator('p').textContent(), original, '접힌 자리에 온전한 원문을 보관한다');
+      // 390 반 화면에서도 함께 보낼 내용 줄이 아래 제안 칸에 가려 반쯤 잘리지 않는다(#2567).
+      const vis = await page.evaluate(() => {
+        const panel = document.getElementById('assist-panel');
+        const summary = panel?.querySelector('.lt-assist-context summary');
+        const suggest = panel?.querySelector('.lt-assist-suggest');
+        const log = panel?.querySelector('.lt-assist-log');
+        if (!summary || !suggest || !log) return null;
+        return {
+          overSuggest: Math.round(summary.getBoundingClientRect().bottom - suggest.getBoundingClientRect().top),
+          overLog: Math.round(summary.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom),
+        };
+      });
+      assert.ok(vis && vis.overSuggest <= 1 && vis.overLog <= 1, '번역 판 390 함께 보낼 내용 줄이 다 보인다 ' + JSON.stringify(vis));
       await quick.nth(1).click();
       await page.getByText('번역 초안이에요.').waitFor();
       assert.equal(record.assistCalls.length, 1);

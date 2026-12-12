@@ -127,8 +127,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return box;
   }
 
-  function greeting(translate = false) {
-    if (translate) return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.translate') }));
+  function greeting(type = '') {
+    if (type === 'translate' || type === 'help') return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + type) }));
     const ctx = getContext();
     const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
     return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
@@ -138,7 +138,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const messages = store.list();
     const card = view.composer && activeCard;
     const translate = view.composer && initialContent?.type === 'translate';
-    const nodes = card ? [card.element] : [greeting(translate)];
+    const help = view.composer && initialContent?.type === 'help';
+    const nodes = card ? [card.element] : [greeting(translate ? 'translate' : help ? 'help' : '')];
     if (view.composer && initialContent && !card) {
       const summary = t('assist.question.context', { title: initialContent.title || initialContent.id || '' });
       const preview = translate && initialContent.text ? ' · ' + initialContent.text.slice(0, 80) + (initialContent.text.length > 80 ? '…' : '') : '';
@@ -155,9 +156,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     view.suggest.hidden = !!card;
-    const entries = translate ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
-    const buttons = translate ? ['english', 'tone', 'explain'].map((id) => {
-      const question = t('assist.suggest.translate.' + id);
+    const quickIds = translate ? ['english', 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : null;
+    const entries = quickIds ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
+    const buttons = quickIds ? quickIds.map((id) => {
+      const question = t('assist.suggest.' + (translate ? 'translate' : 'help') + '.' + id);
       return h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': question, text: question, disabled: busy });
     }) : entries.map(({ feature, availability }) => {
       const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': feature.id, text: feature.label() });

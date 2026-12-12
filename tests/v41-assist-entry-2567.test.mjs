@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { openAssist } from './helpers/assist-panel.mjs';
+import { openAssist, askReply } from './helpers/assist-panel.mjs';
 import { openHeaderSettings } from './helpers/shell-states.mjs';
 
 const REQUIRE = process.env.LT_2567_REQUIRE === '1';
@@ -48,7 +48,7 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
   await withBrowser(t, async (browser, base) => {
     for (const [width, height, theme] of COMBOS) {
       const l = width + ' ' + theme;
-      const run = await openAssist(browser, base, { width, height, theme, touch: width < 600 });
+      const run = await openAssist(browser, base, { width, height, theme, touch: width < 600, answers: { ask: askReply('순간은 더하기 단추로 담아요.') } });
       try {
         const { page, record } = run;
         const problems = [];
@@ -70,6 +70,15 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
         assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 화면'), l + ' 기본 탭 문맥');
         await assertContextVisible(page, l);
         assert.deepEqual(record.assistCalls, [], l + ' 누르기 전에는 창구에 요청이 가지 않는다');
+        // 사용법(help) 판: 첫 말은 사용법용이고 트리 제안 단추 대신 사용법 빠른 부탁 셋이 온다.
+        assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), '어떤 걸 하고 싶으세요? 사용법을 알려 드릴게요.', l + ' 사용법 첫 말');
+        assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['순간 담는 법', '트리 나누는 법', '공유하는 법'], l + ' 사용법 빠른 부탁 셋');
+        assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, l + ' 트리 제안 단추는 숨긴다');
+        await page.locator('#assist-panel button[data-assist-question]').first().click();
+        await page.getByText('순간은 더하기 단추로 담아요.').waitFor({ timeout: 8000 });
+        assert.equal(record.assistCalls.length, 1, l + ' 빠른 부탁을 한 번 보낸다');
+        assert.equal(record.assistCalls[0].body.question, '순간 담는 법', l + ' 빠른 부탁 문구가 질문이다');
+        assert.deepEqual(record.assistCalls[0].body.item, { type: 'help', id: 'settings', title: '사용법', text: '지금 보고 있는 설정 칸: 화면' }, l + ' 빠른 부탁에도 설정 문맥이 함께 간다');
         await page.locator('#assist-panel .lt-assist-close').click();
         await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
         await openSettings(page);
