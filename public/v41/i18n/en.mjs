@@ -702,6 +702,8 @@ export default {
   'scenes.fanItem': '{count} other fans saved from {time}',
   'scenes.chapterTitle': 'Video chapters',
   'scenes.chapterItem': '{time} {title}',
+  'scenes.chaptersShowAll': 'Show all {count} chapters',
+  'scenes.chaptersCollapse': 'Show less',
   'header.shelfAria': 'Shelf view',
   // Toolbar summary (screen-toolbar.mjs) and theme names
   'header.treeMetaCount.one': '{count} moment',

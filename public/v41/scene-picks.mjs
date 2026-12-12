@@ -12,6 +12,8 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_FAN_SCENES = 5;
 const MAX_CHAPTERS = 30;
 const MAX_TITLE = 120;
+// #2620: 이 수를 넘는 챕터만 휴대폰 폭에서 접힘/펼침 단추를 단다(넓은 화면에서는 단추를 숨기고 전부 보인다).
+export const CHAPTER_COLLAPSE_MIN = 9;
 
 const empty = () => ({ fanScenes: [], chapters: [] });
 
@@ -79,6 +81,7 @@ export function renderScenePicks(host, picks, { doc = host?.ownerDocument || glo
       heading.textContent = group.title;
       const list = doc.createElement('div');
       list.className = 'scene-picks-list';
+      let toggle = null;
       group.items.forEach((item, index) => {
         const button = doc.createElement('button');
         button.type = 'button';
@@ -92,7 +95,24 @@ export function renderScenePicks(host, picks, { doc = host?.ownerDocument || glo
         list.append(button);
         shown += 1;
       });
-      box.append(heading, list);
+      // #2620: 챕터가 많으면 접힘/펼침 단추를 단다. 팬 장면 줄은 접지 않는다.
+      // 보이는지(휴대폰 폭에서 처음 몇 줄만)는 CSS가 맡고, 넓은 화면에서는 단추를 숨겨 전부 보인다.
+      if (group.kind === 'chapter' && group.items.length > CHAPTER_COLLAPSE_MIN) {
+        let expanded = false;
+        toggle = doc.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'scene-picks-toggle';
+        toggle.dataset.sceneToggle = 'chapter';
+        const paintToggle = () => {
+          toggle.textContent = expanded ? t('scenes.chaptersCollapse') : t('scenes.chaptersShowAll', { count: group.items.length });
+          toggle.setAttribute('aria-expanded', String(expanded));
+          list.classList.toggle('is-collapsed', !expanded);
+        };
+        paintToggle();
+        toggle.addEventListener('click', () => { expanded = !expanded; paintToggle(); }, signal ? { signal } : undefined);
+      }
+      if (toggle) box.append(heading, list, toggle);
+      else box.append(heading, list);
       host.append(box);
     }
   }

@@ -15,7 +15,7 @@ import {
 import { createRateLimiter } from '../server/rate-limit.js';
 import { createUnlimitedResolver } from '../server/member-tier.js';
 import { ApiError } from '../server/errors.js';
-import { cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
+import { CHAPTER_COLLAPSE_MIN, cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
 import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl, fakeFind, fakeText } from './helpers/fake-dom.mjs';
 import '../public/v41/media-rules.js';
@@ -376,6 +376,34 @@ test('#2620 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 
   buttons[0].click();
   assert.equal(start.value, '2:13', '팬 장면도 시작 칸은 채운다');
   assert.equal(end.value, '25:00', '팬 장면은 끝 칸을 건드리지 않는다');
+});
+
+test('#2620 챕터가 많으면 모두 보기/접기 단추가 붙고 팬 장면 줄은 접지 않으며 챕터가 적으면 단추가 없다', () => {
+  assert.equal(CHAPTER_COLLAPSE_MIN, 9);
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  const chapters25 = Array.from({ length: 25 }, (_, i) => ({ startSeconds: i * 600, title: `챕터${i + 1}` }));
+  const shown = renderScenePicks(host, { fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: chapters25 }, { doc });
+  assert.equal(shown, 26, '접기 단추는 후보 수에 세지 않는다');
+  const toggles = buttonsOf(host).filter((button) => button.className === 'scene-picks-toggle');
+  assert.equal(toggles.length, 1, '단추는 챕터 줄 하나뿐이다');
+  assert.equal(toggles[0].textContent, '챕터 25개 모두 보기');
+  assert.equal(toggles[0].getAttribute('aria-expanded'), 'false');
+  const lists = fakeFind(host, (node) => node.className === 'scene-picks-list');
+  assert.equal(lists.length, 2);
+  assert.equal(lists[0].classList.contains('is-collapsed'), false, '팬 장면 목록은 접지 않는다');
+  assert.equal(lists[1].classList.contains('is-collapsed'), true, '챕터 목록은 처음 접힌다');
+  toggles[0].click();
+  assert.equal(toggles[0].textContent, '접기');
+  assert.equal(toggles[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(lists[1].classList.contains('is-collapsed'), false, '펼치면 전부 보인다');
+  toggles[0].click();
+  assert.equal(toggles[0].textContent, '챕터 25개 모두 보기');
+  assert.equal(lists[1].classList.contains('is-collapsed'), true, '다시 접힌다');
+
+  const fewHost = doc.createElement('div');
+  assert.equal(renderScenePicks(fewHost, { fanScenes: [], chapters: CHAPTERS3 }, { doc }), 3);
+  assert.equal(buttonsOf(fewHost).filter((button) => button.className === 'scene-picks-toggle').length, 0, '챕터 3개는 단추가 없다');
 });
 
 // ---- 화면: 담기 확인 창(shell/scout-draft.mjs)에 실제로 이어졌는지 ----

@@ -706,6 +706,8 @@ export default {
   'scenes.fanItem': '다른 팬 {count}명이 {time}부터 담았어요',
   'scenes.chapterTitle': '영상 챕터',
   'scenes.chapterItem': '{time} {title}',
+  'scenes.chaptersShowAll': '챕터 {count}개 모두 보기',
+  'scenes.chaptersCollapse': '접기',
   'header.shelfAria': '선반 보기',
   // 도구 줄 요약(screen-toolbar.mjs)·테마 이름
   'header.treeMetaCount.one': '순간 {count}개',

@@ -1255,9 +1255,17 @@ html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{backgrou
 #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
 #scout-panel .scene-pick:hover,#moment-form .scene-pick:hover{border-color:var(--lt-gold)}
 #scout-panel .scene-pick:focus-visible,#moment-form .scene-pick:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+#scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:none;box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;justify-self:start;cursor:pointer}
+#scout-panel .scene-picks-toggle:focus-visible,#moment-form .scene-picks-toggle:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+/* #2620: 휴대폰 폭에서만 챕터를 처음 3줄 안팎으로 접고 모두 보기 단추를 보인다. 넓은 화면은 지금 모양 그대로 전부 보인다. 팬 장면 줄은 접지 않는다. */
+@media(max-width:520px){
+  #scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:inline-flex;align-items:center}
+  .scene-picks-list.is-collapsed{max-height:156px;overflow:hidden}
+}
 html[data-lt-theme=garden] .scene-picks-title{color:var(--lt-ink)}
 html[data-lt-theme=garden] #scout-panel .scene-pick,html[data-lt-theme=garden] #moment-form .scene-pick{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,html[data-lt-theme=garden] #moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
+html[data-lt-theme=garden] #scout-panel .scene-picks-toggle,html[data-lt-theme=garden] #moment-form .scene-picks-toggle{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .segment-capture{border-color:var(--lt-line-paper);background:rgba(255,253,248,.72)}
 html[data-lt-theme=garden] #moment-form .segment-durations button{background:rgba(255,253,248,.9);color:var(--lt-ink)}
 html[data-lt-theme=garden] #moment-form .segment-durations button[aria-pressed=true]{background:rgba(200,110,121,.14);color:var(--lt-gold-ink)}
