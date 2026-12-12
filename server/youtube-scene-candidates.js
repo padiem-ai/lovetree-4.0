@@ -153,9 +153,12 @@ export function createSceneCandidatesHandler({
     }
     if (!video) return null;
     const durationSeconds = Number.isSafeInteger(video.durationSeconds) && video.durationSeconds >= 0 ? video.durationSeconds : null;
+    const parsedChapters = parseDescriptionChapters(typeof video.description === 'string' ? video.description : '', { durationSeconds });
     const value = {
       durationSeconds,
-      chapters: parseDescriptionChapters(typeof video.description === 'string' ? video.description : '', { durationSeconds }).slice(0, CHAPTER_LIMIT)
+      chapters: parsedChapters.slice(0, CHAPTER_LIMIT),
+      // #2620: 상한(30개)은 바꾸지 않고 설명에 더 있으면 잘렸다고만 표시한다.
+      chaptersTruncated: parsedChapters.length > CHAPTER_LIMIT
     };
     remember(videoId, value);
     return value;
@@ -180,7 +183,7 @@ export function createSceneCandidatesHandler({
       const video = await readVideo(videoId, principal.subjectId);
       const durationSeconds = video?.durationSeconds ?? null;
       if (durationSeconds !== null && durationSeconds < SCENE_MIN_DURATION_SECONDS) {
-        return { status: 200, body: { videoId, durationSeconds, fanScenes: [], chapters: [] }, headers };
+        return { status: 200, body: { videoId, durationSeconds, fanScenes: [], chapters: [], chaptersTruncated: false }, headers };
       }
       let scenes = [];
       if (typeof fanScenes === 'function') {
@@ -191,7 +194,7 @@ export function createSceneCandidatesHandler({
           scenes = [];
         }
       }
-      return { status: 200, body: { videoId, durationSeconds, fanScenes: scenes, chapters: video?.chapters ?? [] }, headers };
+      return { status: 200, body: { videoId, durationSeconds, fanScenes: scenes, chapters: video?.chapters ?? [], chaptersTruncated: video?.chaptersTruncated === true }, headers };
     } catch (error) {
       if (error instanceof ApiError) {
         return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
