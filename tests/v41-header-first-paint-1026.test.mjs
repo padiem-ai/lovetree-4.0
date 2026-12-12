@@ -75,6 +75,11 @@ test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 
  assert.match(css,/html\[lang=en\] \.header-actions>#assist-toggle\{width:118px\}/,'영어 단추 폭 고정(Assistant)');
  assert.match(css,/@media\(min-width:1021px\)\{[^]*?\.header-actions>#assist-toggle\{width:96px\}/,'폭 고정은 글자가 보이는 넓은 화면에서만');
 });
+test('#2593 휴대폰 머리줄: 확정 뒤 계정 칸 예약 폭과 방문 테마 단추를 첫 그림부터 맞춘다',()=>{
+ const shellCss=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');
+ assert.match(shellCss,/html\[data-lt-auth-phase=ready\]\[data-lt-auth-hint=in\] \.app-header \.header-actions>\.account-slot:has\(>#account-avatar:not\(\[hidden\]\)\)\{flex-basis:44px;width:44px\}/,'확인 뒤 방문 머리줄도 확인 중과 같은 44px 계정 칸');
+ assert.match(shellCss,/html\[data-lt-visit-head\] \.app-header #theme-toggle\{display:none\}/,'방문 표식으로 테마 단추를 처음부터 접는다');
+});
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);
  const shared=sandbox.LT41_HOME_HASH;
