@@ -7,6 +7,7 @@ import originalCSS from './orbit-source.css?inline';
 import stateNoticeCSS from '../../public/v41/state-notice.css?inline';
 import {failedText,STATE_TEXT,paintStateNotice} from '../../public/v41/state-notice.mjs';
 import {embedUrl} from '../../public/v41/book-usability.mjs';
+import {loadYouTubeIframeApi} from '../../public/v41/segment-capture.mjs';
 import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
@@ -141,7 +142,7 @@ extraCSS+=`
 .detail-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
 .detail-stage--vertical{width:max-content;max-width:100%;margin:0 auto;aspect-ratio:9/16}
 .detail-segbar{position:absolute;left:12px;right:12px;bottom:52px;height:6px;border-radius:999px;background:rgba(255,255,255,.28);pointer-events:none}
-.detail-seg{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a);opacity:.5}
+.detail-seg{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a);opacity:.9}
 .detail-seg-fill{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a)}
 :host([data-lt-theme=garden]) .detail-segbar{background:rgba(64,53,54,.22)}
 .detail-copy{display:flex;flex-direction:column;min-height:0}
@@ -164,6 +165,7 @@ extraCSS+=`
 .detail-range{margin-top:6px}
 .detail-buttons{margin-top:auto;padding-top:16px}
 .detail-buttons .detail-primary{background:var(--lt-gold,#e8c98a);border-color:transparent;color:#2a1e08;font-weight:800}
+:host([data-lt-theme=garden]) .detail-buttons .detail-primary{background:var(--lt-gold,#98505e);color:var(--lt-paper,#fffdf8)}
 .detail-buttons .detail-primary:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
 .detail-more-wrap{position:relative}
 .detail-more-menu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;display:flex;flex-direction:column;min-width:210px;padding:6px;border:1px solid var(--lt-line,#615364);border-radius:14px;background:#221b27;box-shadow:0 18px 40px rgba(0,0,0,.45)}
@@ -184,15 +186,18 @@ extraCSS+=`
 .detail-strip-thumb{display:block;height:52px;border-radius:8px;overflow:hidden;background:#08070a}
 .detail-strip-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .detail-strip-initial{display:grid;place-items:center;height:52px;border-radius:8px;background:color-mix(in srgb,var(--lt-gold,#e8c98a) 16%,transparent);font-size:20px;font-weight:800;color:var(--lt-gold,#e8c98a)}
-.detail-strip-title{font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-strip-title{display:block;font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-chip--date{flex-shrink:4}
+.detail-chip--tree{flex-shrink:1}
 :host([data-lt-theme=garden]) .detail-strip-cell{background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536)}
 @media(max-width:650px){
 .detail-stage{height:220px}
 .detail-stage--vertical{height:220px}
 .detail-strip{padding:4px 18px 24px}
 .detail-title{font-size:22px}
-.detail-chip--tree{max-width:110px}
-.detail-chip--date{max-width:96px}
+.detail-head{flex:0 0 auto;flex-wrap:wrap;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
+.detail-head-chips{flex:1 1 100%;order:5}
+.detail-chip--tree{max-width:60vw}
 }`;
 // #426: 최근 순간 카드 — 궤도의 금빛 내 카드(.card.mine)와 같은 결(테두리·이중선·금빛 번짐). 390에서는 폭=화면-32px, 세로 썸네일 높이 제한.
 // 261118 대표 지적 1번(이슈 #884): 카드 층 아래 경계를 둔 것이 바닥에 빈 회색 띠를 만들었다 —
@@ -561,6 +566,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  function focus(c){if(!c)return;if(!c.example){onSelect(c.id);rememberCard(c);}if(!dialog.open)opener=shadow.activeElement;renderDetail(c);}
  let detailSeq=0;
 let detailPlayHandler=null;
+let detailPlayerStop=null;
 let pendingNote=null;
 let pendingNoteTimer=0;
 function renderDetail(c){
@@ -569,6 +575,7 @@ function renderDetail(c){
  const seq=++detailSeq;
  pendingNote=null;clearTimeout(pendingNoteTimer);
  if(detailPlayHandler){removeEventListener('message',detailPlayHandler);detailPlayHandler=null;}
+ if(detailPlayerStop){try{detailPlayerStop();}catch{}detailPlayerStop=null;}
  // #393: 순간 상세 창도 같은 틀 규칙 — 세로 영상(쇼츠·세로 비율 정보)은 세로 틀, 썸네일 잘림 없음.
  const vertical=!!(c.url&&globalThis.LTMedia?.verticalVideo?.(c.url,c.mediaMetadata));
  const order=listRows(),at=order.findIndex(x=>x.key===c.key),hasNav=at>=0&&order.length>1;
@@ -586,14 +593,15 @@ function renderDetail(c){
  const endSec=Number(c.endSeconds)>startSec?Number(c.endSeconds):null;
  const embed=videoId?embedUrl(videoId,startSec):null;
  let stageMedia;
- if(embed){
-  stageMedia=`<iframe class="detail-frame" title="${esc(head.main||c.title||'')}" src="${esc(embed+'&enablejsapi=1')}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="detail-segbar" hidden><span class="detail-seg"></span><span class="detail-seg-fill"></span></div>`;
- }else if(c.image){
+ if(c.image){
   stageMedia=`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`;
  }else if(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})){
   stageMedia=fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle});
  }else{
   stageMedia=`<div class="detail-paper">${esc(c.note)}</div>`;
+ }
+ if(embed){
+  stageMedia=`<iframe class="detail-frame" title="${esc(head.main||c.title||'')}" src="${esc(embed+'&enablejsapi=1&origin='+encodeURIComponent(location.origin))}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="detail-segbar" hidden><span class="detail-seg"></span><span class="detail-seg-fill"></span></div>`;
  }
  // #2631: 마음 한마디 칸은 남는 자리를 채운다. 비어 있으면 그 자리에서 바로 쓰고 저장한다(기존 순간 저장 길).
  const noteText=String(c.note||'').trim();
@@ -712,12 +720,12 @@ function renderDetail(c){
   },8000);
   actions.saveMomentNote(c.treeId,c.id,value);
  });
- // 재생 막대 금색 구간(#2631): 임베드 쪽 정보 메시지(infoDelivery)로 길이·위치를 받아 얹는다.
+ // 재생 막대 금색 구간(#2631): 기존 순간 재생기 길(loadYouTubeIframeApi)로 임베드를 감싸
+ // 길이·현재 위치를 받아 이 순간 구간(시작~끝)을 금색으로 얹는다. 재생기를 받지 못하면 임베드만 남는다.
  const frameEl=dialog.querySelector('.detail-frame');
  if(frameEl){
   const bar=dialog.querySelector('.detail-segbar'),seg=bar?.querySelector('.detail-seg'),fill=bar?.querySelector('.detail-seg-fill');
-  let duration=0,pausedAtEnd=false;
-  const post=func=>{try{frameEl.contentWindow?.postMessage(JSON.stringify({event:'command',func,args:[]}),'https://www.youtube-nocookie.com');}catch{}};
+  let duration=0,player=null,tickTimer=0;
   const paint=current=>{
    if(!bar||!seg||!fill||!(duration>0))return;
    bar.hidden=false;
@@ -727,22 +735,25 @@ function renderDetail(c){
    const curPct=Math.min(100,Math.max(0,(Number(current)||0)/duration*100));
    fill.style.left=left+'%';fill.style.width=Math.max(0,Math.min(segEnd,curPct)-left)+'%';
   };
-  detailPlayHandler=event=>{
-   if(seq!==detailSeq)return;
-   if(!['https://www.youtube.com','https://www.youtube-nocookie.com'].includes(event.origin))return;
-   let data=event.data;try{if(typeof data==='string')data=JSON.parse(data);}catch{return;}
-   if(!data||typeof data!=='object'||data.event!=='infoDelivery'||!data.info)return;
-   if(Number(data.info.duration)>0)duration=Number(data.info.duration);
-   paint(data.info.currentTime);
-   if(endSec&&Number(data.info.currentTime)>=endSec&&!pausedAtEnd){pausedAtEnd=true;post('pauseVideo');}
-  };
-  addEventListener('message',detailPlayHandler,{signal});
-  const poll=setInterval(()=>{
-   if(seq!==detailSeq||!frameEl.isConnected){clearInterval(poll);return;}
-   post('getDuration');post('getCurrentTime');
-  },500);
-  post('getDuration');post('getCurrentTime');
-  dialog.addEventListener('close',()=>clearInterval(poll),{once:true,signal});
+  const stopTick=()=>{if(tickTimer){clearInterval(tickTimer);tickTimer=0;}try{player?.destroy?.();}catch{}player=null;};
+  detailPlayerStop=stopTick;
+  void loadYouTubeIframeApi().then(YT=>{
+   if(seq!==detailSeq||!frameEl.isConnected)return;
+   try{
+    player=new YT.Player(frameEl,{events:{onReady:()=>{if(seq===detailSeq)try{player.playVideo();}catch{}}}});
+   }catch{return;}
+   tickTimer=setInterval(()=>{
+    if(seq!==detailSeq||!frameEl.isConnected){stopTick();return;}
+    try{
+     const d=Number(player.getDuration?.());
+     if(d>0)duration=d;
+     const cur=Number(player.getCurrentTime?.())||0;
+     paint(cur);
+     if(endSec&&cur>=endSec)player.pauseVideo?.();
+    }catch{}
+   },500);
+  }).catch(()=>{});
+  dialog.addEventListener('close',stopTick,{once:true,signal});
  }
  if(!dialog.open)openDialogCentered(dialog);else dialog.querySelector('.close').focus();
 }
@@ -770,6 +781,7 @@ addEventListener('message',event=>{
 dialog.addEventListener('close',()=>{
  detailSeq++;
  if(detailPlayHandler){removeEventListener('message',detailPlayHandler);detailPlayHandler=null;}
+ if(detailPlayerStop){try{detailPlayerStop();}catch{}detailPlayerStop=null;}
  dialog.querySelectorAll('.detail-frame').forEach(frame=>frame.remove());
 },{signal});
  // #394: 순간 목록 — 모든 트리의 순간을 최근 순으로, 위에서 트리를 골라 본다([전체][모아둔 순간][트리1]…).
