@@ -1655,7 +1655,8 @@ test('#1473 첫 화면 배치', {skip: REQUIRE952 ? false : skip952, timeout:240
  if(!member){
   assert.equal(m.buttons.filter(b=>b.primary).length,1,tag);
   assert.equal(m.buttons.filter(b=>b.bg!=='rgba(0, 0, 0, 0)').length,1,tag);
-  assert.equal(m.buttons.find(b=>b.action==='guide').border,'rgba(0, 0, 0, 0)',tag);
+  assert.equal(m.buttons.find(b=>b.action==='guide').border,m.buttons.find(b=>b.action==='community').border,tag+' 가이드 단추 테두리는 둘러보기와 같다(#2624)');
+  assert.notEqual(m.buttons.find(b=>b.action==='guide').border,'rgba(0, 0, 0, 0)',tag+' 가이드 단추 테두리가 투명하지 않다');
  }
  console.log('MEASURE',JSON.stringify({width,height,theme,member,...m}));
  }finally{await close952(h)}

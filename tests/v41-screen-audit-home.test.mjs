@@ -145,13 +145,14 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(JSON.stringify(buttons.map(b=>b.text))===JSON.stringify(member?['순간 목록','둘러보기','서재']:['＋ 첫 순간 추가','둘러보기','어떻게 쓰나요']),key+' 가운데 순서');
         // #1951: 강조(장미 채움)는 순간 추가 하나뿐이고, 가운데 보조 단추(순간 목록·둘러보기·서재)는 채움 없는 같은 모양 한 벌이다.
         // 예전(#942·#1350)에는 순간 목록·서재가 진주색 채움이고 둘러보기만 테두리라 강조가 셋이었다.
+        // #2624: 손님 셋째 단추('어떻게 쓰나요')도 글 링크라 빼지 않고 같은 테두리 모양이다.
         const outline=b=>b.bg==='rgba(0, 0, 0, 0)'&&b.border==='1px'&&b.borderStyle==='solid'&&b.radius>=22&&pairContrast(b.ink,stageBg)>=4.5;
         check(member?outline(buttons[0]):buttons[0]?.bg===rose,key+' 첫 단추 '+JSON.stringify(buttons[0]));
-        check(member?outline(buttons[2]):(buttons[2]?.bg==='rgba(0, 0, 0, 0)'&&buttons[2].borderColor==='rgba(0, 0, 0, 0)'&&pairContrast(buttons[2].ink,stageBg)>=4.5),key+' 셋째 단추 '+JSON.stringify(buttons[2]));
+        check(outline(buttons[2]),key+' 셋째 단추 '+JSON.stringify(buttons[2]));
         const explore=buttons[1];
         check(explore.bg==='rgba(0, 0, 0, 0)'&&explore.border==='1px'&&explore.borderStyle==='solid'&&explore.radius>=22&&explore.icon&&explore.ink!==rose,key+' 둘러보기 투명·테두리·선 나침반 '+JSON.stringify(explore));
         const sameLook=(a,b)=>a.bg===b.bg&&a.borderColor===b.borderColor&&a.ink===b.ink;
-        check(!buttons[0].icon&&!buttons[2].icon&&(member?(sameLook(explore,buttons[0])&&sameLook(explore,buttons[2])):(explore.bg!==buttons[0].bg&&explore.borderColor!==buttons[2].borderColor)),key+' 나침반 그림은 둘러보기에만 있고, 로그인 가운데 보조 단추는 모양이 같다');
+        check(!buttons[0].icon&&!buttons[2].icon&&sameLook(explore,buttons[2])&&(member?sameLook(explore,buttons[0]):explore.bg!==buttons[0].bg),key+' 나침반 그림은 둘러보기에만 있고, 가이드 단추와 로그인 가운데 보조 단추는 둘러보기와 모양이 같다(#2624)');
         // #1350: 둘러보기 글자 대비는 기존 접근성 기준(4.5:1)을 지킨다.
         const ec=pairContrast(explore.ink,stageBg);
         check(ec>=4.5,key+' 둘러보기 글자 대비 '+JSON.stringify({ink:explore.ink,stage:stageBg,contrast:Math.round(ec*100)/100}));
@@ -165,7 +166,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.length===3,key+' 묶음 3개');
         // #1350: 단추 줄의 세 단추는 44px 이상 눌린다.
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
-         check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|모아둔 순간 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
+         check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|모아둔 순간 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['','모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
           const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
           const minTarget=width===390||!member?44:24;
