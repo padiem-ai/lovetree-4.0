@@ -66,7 +66,7 @@ export const TEST_OWNERS = {
   "tests/v41-explore-cycle-2318.test.mjs": ["explore/settings"],
   "tests/v41-visit-moments-entry-2271.test.mjs": ["explore/settings"],
   "tests/v41-moment-list-2614.test.mjs": ["explore/settings"],
-  "tests/v41-tree-check-2521.test.mjs": ["explore/settings", "shell"],
+  "tests/v41-tree-check-2521.test.mjs": ["explore/settings"],
   "tests/v41-explore-card-story-2270.test.mjs": ["explore/settings"],
   "tests/v41-font-floor-548.test.mjs": ["common"],
   "tests/v41-frame-blank-996.test.mjs": ["common"],
