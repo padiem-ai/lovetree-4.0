@@ -1282,8 +1282,9 @@ test('#1356 이 트리만: 없는 shareId·잘못된 형식은 빈 목록, tag·
  assert.equal(await total('limit=30&shareId='+encodeURIComponent('bad id!!/../../x'+'y'.repeat(20))),0,'허용되지 않는 문자는 빈 목록');
  assert.equal(await total('limit=30&shareId='+'z'.repeat(65)),0,'너무 긴 형식은 빈 목록');
  assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수A')),1,'tag와 함께: 앨리스 트리의 그 가수만');
- assert.equal(await total('limit=30&shareId='+alice.shareId+'&exclude=aaaa1111111'),1,'exclude와 함께: 본 영상은 뺀다');
- assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수B')+'&exclude=bbbb2222222'),0,'tag·exclude 둘 다: 남는 것 없음');
+ // #2627: 트리 범위의 exclude는 순간 아이디 기준이다(영상 기준은 전체 피드 전용).
+ assert.equal(await total('limit=30&shareId='+alice.shareId+'&exclude='+alice.tree.moments[0].id),1,'exclude와 함께: 본 순간은 뺀다');
+ assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수B')+'&exclude='+alice.tree.moments[1].id),0,'tag·exclude 둘 다: 남는 것 없음');
 });
 
 test('담기: 공개 순간을 고른 트리에 복사해도 원본 공개 트리는 그대로다',async()=>{
@@ -1763,7 +1764,8 @@ test('#1918 36번 이 트리만: 13개가 넘는 트리도 트리 길 순서로 
  for(let page=0;page<5;page++){
   const body=await momentsCall(d.service,'limit=12&shareId='+saved.shareId+(seen.length?'&exclude='+seen.join(','):''));
   if(!body.items.length)break;
-  got.push(...body.items.map(item=>item.title));seen.push(...body.items.map(item=>item.videoId));
+  // #2627: 트리 범위 다음 묶음은 순간 아이디로 제외한다.
+  got.push(...body.items.map(item=>item.title));seen.push(...body.items.map(item=>item.id));
  }
  assert.deepEqual(got,expected,'세 묶음(12·12·6)을 이어 붙이면 트리 길 순서 그대로다');
  const all=await momentsCall(d.service,'limit=30');
