@@ -100,12 +100,12 @@
 #community-panel .community-card-title{-webkit-line-clamp:1}
 #community-panel .community-card-owner{flex:none}
 #community-panel .community-card-moment.community-card-story{flex:none;min-height:calc(13px*1.45*2);-webkit-line-clamp:2}
-#community-panel .community-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;margin-top:auto;padding-top:8px;border-top:1px solid var(--lt-line-paper);-webkit-line-clamp:unset}
+#community-panel .community-card-meta.community-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;margin-top:auto;padding-top:8px;border-top:1px solid var(--lt-line-paper);-webkit-line-clamp:unset;white-space:normal;overflow:visible;text-overflow:clip}
 #community-panel .community-card-footer-left{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap}
 #community-panel .community-card-emotion{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border-radius:var(--lt-r-pill);background:color-mix(in srgb,var(--lt-role-accent-bg) 28%,var(--lt-card-info));color:var(--lt-card-info-ink);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
 #community-panel .community-card-date{font-size:12px;line-height:1.2;white-space:nowrap}
 #community-panel .community-card-counts{display:flex;align-items:center;gap:8px;flex:none;color:var(--lt-card-info-ink)}
-@media(max-width:640px){#community-panel .community-card-counts{gap:7px}#community-panel .community-card-emotion{padding:2px 6px}#community-panel .community-card-count-icon{width:14px;height:14px}}
+@media(max-width:640px){#community-panel .community-card-footer-left{flex:0 1 auto;min-width:0}#community-panel .community-card-counts{gap:7px}#community-panel .community-card-emotion{padding:2px 6px}#community-panel .community-card-count-icon{width:14px;height:14px}}
 #community-panel .community-card-count{display:inline-flex;align-items:center;gap:3px;font-size:13px;line-height:1.2}
 #community-panel .community-card-count-icon{width:16px;height:16px;flex:none}
 #community-panel .community-card-count-empty{color:var(--lt-card-info-muted)}
