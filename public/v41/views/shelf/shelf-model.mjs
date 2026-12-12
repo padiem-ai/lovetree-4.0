@@ -4,6 +4,7 @@
 import { normalizeCoverDesign, coverDesignPaletteIndex, coverModeOf, normalizeCoverScene } from '../../domain.mjs';
 import { thumbnailCandidates, thumbFallbackAttrs, fallbackCardMarkup } from '../../thumb-fallback.mjs';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../../youtube-id.mjs';
+import { t } from '../../i18n/index.mjs';
 
 // A-15: 글자 막기 정본(html-escape.mjs) 한 벌 — 쓰던 이름은 그대로 다시 내보낸다.
 import { escapeHtml } from '../../html-escape.mjs';
@@ -118,8 +119,8 @@ export function shelfBook(tree, index, palette, namer, opts = {}) {
     // 그대로 쓴다 — 그래야 책 아래 줄이 전체 기록이 온 뒤에도 같은 모양이다.
     lastDate: tree.previewStub ? (tree.lastDate || '') : lastMomentDate(tree),
     ...(tree.previewStub && Number.isSafeInteger(tree.momentCount) ? { momentCount: tree.momentCount } : {}),
-    description: tree.visitSource ? (tree.visitSource.handle ? '@'+tree.visitSource.handle+'? ' : '??? ??? ')+(tree.visitSource.title||'??')+'?? ??' : (tree.subject ? '좋아하는 대상 · ' + tree.subject : '좋아하는 대상을 기록한 책입니다.'),
-    tags: [tree.subject || '좋아하는 대상'],
+    description: tree.visitSource ? (tree.visitSource.handle ? '@'+tree.visitSource.handle+'? ' : '??? ??? ')+(tree.visitSource.title||'??')+'?? ??' : (tree.subject ? t('shelf.subjectPrefix', { subject: tree.subject }) : t('shelf.subjectDefaultDesc')),
+    tags: [tree.subject || t('shelf.subjectTag')],
     chapters: tree.moments.map((m) => {
       const cands = (() => { const list = thumbnailCandidates(m, { autoLoad: true }); return list.length ? list : (m.image ? [m.image] : []); })();
       return {
@@ -156,28 +157,46 @@ export const coverStyle = (book) => '--cover:' + book.color + ';--cover-accent:'
 // #212: 표지 아래 정보 줄은 "순간 N개 · …" 하나만.
 // 261118 대표 지적 5: 뒤쪽은 언제 담았는지를 쉰 말로 — '어제 추가'·'3일 전 추가'.
 // 7일이 넘으면 날짜('11월 8일 추가')로 쓴다. '마지막 2026-11-13' 같은 기계 표기는 쓰지 않는다.
-export function addedLabel(lastDate, now = new Date()) {
-  if (!lastDate) return '';
+function addedParts(lastDate, now = new Date()) {
+  if (!lastDate) return null;
   const [y, m, d] = String(lastDate).split('-').map(Number);
-  if (!y || !m || !d) return '';
+  if (!y || !m || !d) return null;
   const then = new Date(y, m - 1, d);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((today - then) / 86400000);
-  if (days <= 0) return '오늘 추가';
-  if (days === 1) return '어제 추가';
-  if (days <= 7) return days + '일 전 추가';
-  return (then.getMonth() + 1) + '월 ' + then.getDate() + '일 추가';
+  if (days <= 0) return { kind: 'today' };
+  if (days === 1) return { kind: 'yesterday' };
+  if (days <= 7) return { kind: 'days', days };
+  return { kind: 'date', month: then.getMonth() + 1, day: then.getDate() };
+}
+
+export function addedLabel(lastDate, now = new Date()) {
+  const a = addedParts(lastDate, now);
+  if (!a) return '';
+  if (a.kind === 'today') return t('shelf.addedToday');
+  if (a.kind === 'yesterday') return t('shelf.addedYesterday');
+  if (a.kind === 'days') return t('shelf.addedDaysAgo', { days: a.days });
+  return t('shelf.addedDate', { month: a.month, day: a.day });
+}
+
+function addedWord(lastDate, now = new Date()) {
+  const a = addedParts(lastDate, now);
+  if (!a) return '';
+  if (a.kind === 'today') return t('shelf.addedTodayWord');
+  if (a.kind === 'yesterday') return t('shelf.addedYesterdayWord');
+  if (a.kind === 'days') return t('shelf.addedDaysAgoWord', { days: a.days });
+  return t('shelf.addedDateWord', { month: a.month, day: a.day });
 }
 
 // #2017 시험 보기: 휴대폰(520px 이하) 선반 칸에서 둘째 줄이 잘리지 않게 쓰는 짧은 글 — '3개 · 오늘'.
 export const bookMetaShort = (book, now) => {
-  const label = addedLabel(book.lastDate, now).replace(/ 추가$/, '');
-  return (book.momentCount ?? book.chapters.length) + '개' + (label ? ' · ' + label : '');
+  const label = addedWord(book.lastDate, now);
+  return t('shelf.metaCountShort', { count: (book.momentCount ?? book.chapters.length) }) + (label ? ' · ' + label : '');
 };
 
 export const bookMeta = (book, now) => {
   const label = addedLabel(book.lastDate, now);
-  return (book.momentCount ?? book.chapters.length) + '개 순간' + (label ? ' · ' + label : '');
+  return t('shelf.metaCount', { count: (book.momentCount ?? book.chapters.length) }) + (label ? ' · ' + label : '');
 };
 
 export function filterShelf(books, filter, query) {
@@ -333,28 +352,28 @@ export function youtubeId(url, describe) {
 
 // 책 안 두 쪽(왼쪽=지난 장, 오른쪽=지금 장) 마크업. 문구·클래스 이름은 원본 그대로.
 export function leftPageMarkup(book, index, esc = escapeShelf) {
-        if(index===0)return '<span class="page-label">첫 마음 · '+esc(book.name)+'</span><div class="chapter-art"><span>'+esc(book.symbol)+'</span></div><span class="page-number">첫 순간</span>';
+        if(index===0)return '<span class="page-label">'+esc(t('shelf.firstHeart', { name: book.name }))+'</span><div class="chapter-art"><span>'+esc(book.symbol)+'</span></div><span class="page-number">'+esc(t('shelf.firstMoment'))+'</span>';
         var previous=book.chapters[index-1];
-        return '<span class="page-label">PREVIOUS CHAPTER · '+String(index).padStart(2,'0')+'</span><h3>'+esc(previous.title)+'</h3><p>'+esc(previous.note)+'</p><span class="page-number">기록 경로 · '+String(index).padStart(2,'0')+'</span>';
+        return '<span class="page-label">PREVIOUS CHAPTER · '+String(index).padStart(2,'0')+'</span><h3>'+esc(previous.title)+'</h3><p>'+esc(previous.note)+'</p><span class="page-number">'+esc(t('shelf.recordPath', { index: String(index).padStart(2,'0') }))+'</span>';
       }
 export function rightPageMarkup(book, index, esc = escapeShelf) {
         var chapter=book.chapters[index];
         var type=chapter.type||'photo';
-        var label=({photo:'사진',video:'영상 예시',memo:'메모',link:'링크'})[type]||'순간';
+        var label=({photo:t('shelf.typePhoto'),video:t('shelf.typeVideoExample'),memo:t('shelf.typeMemo'),link:t('shelf.typeLink')})[type]||t('shelf.typeMoment');
         var writable=!(globalThis.LTDEMO&&globalThis.LTDEMO.readOnly);
         var momentShape={id:chapter.id,treeId:book.id,title:chapter.title,url:chapter.url||'',emotion:chapter.mood,date:chapter.date||'',note:chapter.note||'',mediaMetadata:chapter.mediaMetadata||null,youtubeThumb:!!chapter.youtubeThumb,type:type};
         var fallbackAttrs=chapter.image?thumbFallbackAttrs(momentShape,{candidates:chapter.thumbCandidates&&chapter.thumbCandidates.length?chapter.thumbCandidates:[chapter.image],writable:writable,variant:'shelf-page',momentId:chapter.id,treeId:book.id}):'';
-        var art=chapter.image?'<img src="'+esc(chapter.image)+'"'+fallbackAttrs+' alt="" loading="lazy" referrerpolicy="no-referrer" />':(chapter.url?fallbackCardMarkup(momentShape,{writable:writable,variant:'shelf-page',momentId:chapter.id,treeId:book.id}):'<span class="poster-caption">기록해 둔 마음</span>');
-        var info=(type==='video'&&!chapter.youtubeThumb&&!chapter.url)?'<span class="poster-caption">영상의 예시 이미지입니다</span>':'';
-        return '<div class="page-video"><span class="page-label">순간 · '+String(index+1).padStart(2,'0')+' · '+esc(chapter.mood)+'</span><div class="video-holder"><div class="video-poster" data-lt-thumb-host>'+art+info+'</div></div><h3>'+esc(chapter.title)+'</h3><p>'+esc(chapter.note)+'</p><span class="poster-caption">'+esc(label)+' · 내 기록</span></div>';
+        var art=chapter.image?'<img src="'+esc(chapter.image)+'"'+fallbackAttrs+' alt="" loading="lazy" referrerpolicy="no-referrer" />':(chapter.url?fallbackCardMarkup(momentShape,{writable:writable,variant:'shelf-page',momentId:chapter.id,treeId:book.id}):'<span class="poster-caption">'+esc(t('shelf.posterNote'))+'</span>');
+        var info=(type==='video'&&!chapter.youtubeThumb&&!chapter.url)?'<span class="poster-caption">'+esc(t('shelf.posterExample'))+'</span>':'';
+        return '<div class="page-video"><span class="page-label">'+esc(t('shelf.momentIndex', { index: String(index+1).padStart(2,'0'), mood: chapter.mood || '' }))+'</span><div class="video-holder"><div class="video-poster" data-lt-thumb-host>'+art+info+'</div></div><h3>'+esc(chapter.title)+'</h3><p>'+esc(chapter.note)+'</p><span class="poster-caption">'+esc(t('shelf.myRecord', { label }))+'</span></div>';
       }
 
 // ── 이어 읽기 칸(#256-1, 2026-11-09) ────────────────────────────────────────
 // 마지막 위치는 새로 저장하지 않는다. 셸이 이미 저장·복원하는 계정 위치
 // (selection-location.mjs의 `lovetree.v41.account-positions.v1`, shell/location.mjs의
 // writeLocation → rememberAccountPosition)를 화면 진입 시 그대로 읽어 쓴다.
-export const RESUME_ACTION = '이어 보기';
-export const RESUME_COPY = { example: '예시 책 펼쳐 보기', first: '첫 책을 펼쳐 보세요' };
+export const RESUME_ACTION = t('shelf.resumeAction');
+export const RESUME_COPY = { example: t('shelf.resumeExample'), first: t('shelf.resumeFirst') };
 
 // 자동 제목이 메모의 마침표를 그대로 물려받아 "기록.까지 봤어요"가 되던 표시를 다듬는다.
 // 저장 데이터는 바꾸지 않고 이 칸의 문구만 정리한다.
@@ -365,11 +384,11 @@ export function resumeCard({ source = 'server', treeId = '', momentId = '', book
   if (source !== 'server') {
     const book = books[0] || null;
     const moment = book ? book.chapters[0] || null : null;
-    return { kind: 'example', book, moment, treeName: book ? book.name : '', momentTitle: moment ? resumeName(moment.title) : '', title: RESUME_COPY.example, action: '펼쳐 보기' };
+    return { kind: 'example', book, moment, treeName: book ? book.name : '', momentTitle: moment ? resumeName(moment.title) : '', title: t('shelf.resumeExample'), action: t('shelf.openWide') };
   }
   // 저장 위치의 트리가 지워졌으면 첫 책으로 대신 보여 준다(셸의 resolveAccountPosition과 같은 방향).
   const book = books.find((item) => item.id === treeId) || books[0] || null;
-  if (!book) return { kind: 'first', book: null, moment: null, treeName: '', momentTitle: '', title: RESUME_COPY.first, action: '' };
+  if (!book) return { kind: 'first', book: null, moment: null, treeName: '', momentTitle: '', title: t('shelf.resumeFirst'), action: '' };
   const moment = book.chapters.find((chapter) => chapter.id === momentId) || book.chapters[0] || null;
-  return { kind: 'resume', book, moment, treeName: book.name, momentTitle: moment ? resumeName(moment.title) : '', title: '지난번 ' + resumeName(moment ? moment.title : book.name) + '까지 봤어요', action: RESUME_ACTION };
+  return { kind: 'resume', book, moment, treeName: book.name, momentTitle: moment ? resumeName(moment.title) : '', title: t('shelf.resumeLastSeen', { name: resumeName(moment ? moment.title : book.name) }), action: t('shelf.resumeAction') };
 }

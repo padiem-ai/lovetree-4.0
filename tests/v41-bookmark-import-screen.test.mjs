@@ -533,3 +533,79 @@ test('#822 처음 온 팬 안내: 트리가 없는 내 계정의 빈 서재·첫
     await new Promise((ok) => server.close(ok));
   }
 });
+
+// #2520 다듬기: 미리보기 체크 칸은 브라우저 기본 모양이 아니고(44px·초점 테두리),
+// 빈 대화에서 가져오기 판이 맨 위일 때 안내 줄 아래 구분선과 빈 칸이 없다.
+test('#2520 체크 칸 모양과 빈 대화 맨 위 여백(390 밤·1440 정원)', { skip: skip || !REQUIRE ? skip || 'LT_BOOKMARK_IMPORT_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[390, 844, 'night'], [1440, 900, 'garden']]) {
+      const label = `${width}/${theme}`;
+      const { ctx, page, errors } = await openContext(browser, { width, height, theme, trees: fixtureTrees() });
+      await page.goto(`http://127.0.0.1:${server.address().port}/v41/?account=1#shelf`);
+      await page.waitForFunction(() => !!window.LT41?.trees?.length);
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.waitForSelector('.lt-assist-panel .bmi-guide');
+      await page.waitForTimeout(300);
+      const top = await page.evaluate(() => {
+        const privacy = document.querySelector('.lt-assist-privacy');
+        const panel = document.getElementById('bookmark-import-panel');
+        const h2 = document.getElementById('bookmark-import-title');
+        const log = document.querySelector('.lt-assist-log');
+        return {
+          borderBottom: privacy ? getComputedStyle(privacy).borderBottomWidth : null,
+          logPaddingTop: log ? getComputedStyle(log).paddingTop : null,
+          panelMarginTop: panel ? getComputedStyle(panel).marginTop : null,
+          gap: privacy && h2 ? Math.round(h2.getBoundingClientRect().top - privacy.getBoundingClientRect().bottom) : null
+        };
+      });
+      assert.equal(top.borderBottom, '0px', `${label}: 안내 줄 아래 구분선 없음`);
+      assert.equal(top.logPaddingTop, '0px', `${label}: 빈 대화 맨 위 칸 없음`);
+      assert.equal(top.panelMarginTop, '0px', `${label}: 가져오기 판 위쪽 여백 없음`);
+      assert.ok(top.gap !== null && top.gap <= 28, `${label}: 안내 줄 아래~제목 위 빈 칸 ${top.gap}px (판 안쪽 여백만 남는다)`);
+      // 일반 대화(카드 없음)에서는 구분선이 그대로 있다.
+      await page.evaluate(() => document.querySelector('.lt-assist-close')?.click());
+      await page.evaluate(() => document.getElementById('assist-toggle')?.click());
+      await page.waitForFunction(() => !!document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-log'), null, { timeout: 8000 });
+      const plain = await page.evaluate(() => {
+        const privacy = document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-privacy');
+        return privacy ? getComputedStyle(privacy).borderBottomWidth : null;
+      });
+      assert.equal(plain, '1px', `${label}: 일반 대화의 구분선은 그대로다`);
+      // 미리보기 체크 칸: 기본 모양이 아니고 누름 영역 44px, 키보드 초점 테두리가 보인다.
+      await page.click('#assist-toggle').catch(() => {});
+      await page.evaluate(() => document.querySelector('.lt-assist-panel .lt-assist-close')?.click());
+      await openWritePanel(page);
+      await page.click('#bookmark-import-open');
+      await page.waitForSelector('.lt-assist-panel .bmi-guide');
+      await page.setInputFiles('#bookmark-import-panel input[type=file]', FIXTURE);
+      await page.waitForFunction(viewShown('preview'), null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+      const box = await page.evaluate(() => {
+        const el = document.querySelector('#bookmark-import-panel .bmi-check input[type=checkbox]');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { appearance: getComputedStyle(el).appearance, w: Math.round(r.width), h: Math.round(r.height), type: el.type };
+      });
+      assert.ok(box, `${label}: 전체 고르기 체크 칸이 있다`);
+      assert.equal(box.type, 'checkbox', `${label}: 실제 체크 칸을 남긴다`);
+      assert.equal(box.appearance, 'none', `${label}: 브라우저 기본 모양이 아니다`);
+      assert.ok(box.w >= 44 && box.h >= 44, `${label}: 누름 영역 44px 이상 ${box.w}x${box.h}`);
+      await page.keyboard.press('Tab');
+      const focus = await page.evaluate(() => {
+        const el = document.querySelector('#bookmark-import-panel .bmi-check input[type=checkbox]');
+        el.focus();
+        const cs = getComputedStyle(el);
+        return { visible: el.matches(':focus-visible'), outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle };
+      });
+      assert.ok(focus.visible && focus.outlineStyle !== 'none' && parseFloat(focus.outlineWidth) >= 2, `${label}: 키보드 초점 테두리 ${JSON.stringify(focus)}`);
+      assert.deepEqual(errors, [], `${label}: 화면 오류 없음`);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

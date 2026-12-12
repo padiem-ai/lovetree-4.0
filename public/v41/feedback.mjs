@@ -4,12 +4,13 @@
 
 import {openDialog} from './dialog-host.mjs';
 import {guardVisitWrite} from './api.mjs';
+import {t,onLangChange} from './i18n/index.mjs';
 
 export const FEEDBACK_CATEGORIES = Object.freeze([
-  {value: 'bug', label: '이상해요'},
-  {value: 'inconvenient', label: '불편해요'},
-  {value: 'feature', label: '이런 기능이 있으면 좋겠어요'},
-  {value: 'other', label: '그 밖에'}
+  {value: 'bug', label: t('feedback.catBug')},
+  {value: 'inconvenient', label: t('feedback.catInconvenient')},
+  {value: 'feature', label: t('feedback.catFeature')},
+  {value: 'other', label: t('feedback.catOther')}
 ]);
 
 export function createFeedbackApi({fetchImpl = (...args) => fetch(...args)} = {}) {
@@ -54,8 +55,8 @@ export function createFeedbackDialog({$, notify, getContext, show, openMyPosts, 
   const doneLoggedOut = $('feedback-done-logged-out');
   const doneNo = $('feedback-done-no');
   const myPosts = $('feedback-open-myposts');
-  const TITLE_FORM = '의견 보내기';
-  const TITLE_DONE = '의견을 보냈어요';
+  const TITLE_FORM = () => t('feedback.titleForm');
+  const TITLE_DONE = () => t('feedback.titleDone');
 
   function loggedIn() {
     const base = (typeof getContext === 'function' ? getContext() : {}) || {};
@@ -83,7 +84,7 @@ export function createFeedbackDialog({$, notify, getContext, show, openMyPosts, 
     if (doneNo) { doneNo.hidden = true; doneNo.textContent = ''; }
     if (send) send.disabled = false;
     // #631: 보낸 뒤 화면이 남지 않게 제목·안내·단추 글자를 보내기 전 모양으로 되돌린다.
-    if (title) title.textContent = TITLE_FORM;
+    if (title) title.textContent = TITLE_FORM();
     if (note) note.hidden = false;
     const signed = loggedIn();
     if (doneLoggedIn) doneLoggedIn.hidden = !signed;
@@ -109,27 +110,27 @@ export function createFeedbackDialog({$, notify, getContext, show, openMyPosts, 
     const kind = category?.value || '';
     const text = body.value.trim();
     // #631: 처음에는 아무것도 골라져 있지 않다 — 고르지 않았으면 무엇을 고를지 알려 준다.
-    if (!kind) { error.textContent = '어떤 의견인지 골라 주세요.'; category?.focus(); return; }
-    if (!text) { error.textContent = '내용을 입력해 주세요.'; body.focus(); return; }
+    if (!kind) { error.textContent = t('feedback.errPickCategory'); category?.focus(); return; }
+    if (!text) { error.textContent = t('feedback.errBody'); body.focus(); return; }
     send.disabled = true;
     error.textContent = '';
     const result = await api.send({category: kind, body: text, context: selectedContext()});
     send.disabled = false;
     if (!result.ok) {
-      error.textContent = result.message || '보내지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      error.textContent = result.message || t('feedback.sendFailed');
       return;
     }
     form.hidden = true;
     done.hidden = false;
     // #631: 보낸 뒤에는 제목을 바꾸고 보내기 전 안내('함께 보낼 정보를 고를 수 있어요')를 감춘다.
-    if (title) title.textContent = TITLE_DONE;
+    if (title) title.textContent = TITLE_DONE();
     if (note) note.hidden = true;
     // #678 후속(회차 지적): 운영센터와 같은 의견 번호를 보낸 직후에도 작게 알린다 — 고객이
     // '제가 보낸 #18번'처럼 말할 수 있게. 번호가 없는 응답(오래된 화면)이면 줄을 감춘다.
     if (doneNo) {
       const feedbackId = Number(result.id);
       doneNo.hidden = !Number.isSafeInteger(feedbackId) || feedbackId <= 0;
-      doneNo.textContent = doneNo.hidden ? '' : `의견 #${feedbackId}로 받았어요`;
+      doneNo.textContent = doneNo.hidden ? '' : t('feedback.receivedAs', {id: feedbackId});
     }
     const signed = loggedIn();
     if (doneLoggedIn) doneLoggedIn.hidden = !signed;
@@ -137,8 +138,18 @@ export function createFeedbackDialog({$, notify, getContext, show, openMyPosts, 
     done.querySelector('.button-row .primary')?.focus();
     // #1273 6번: 응답에 담긴 새 의견을 '내 의견' 목록에 곧바로 넣는다(다시 부르기 전에도 보인다).
     if (typeof onSent === 'function') onSent({id: result.id, status: result.status, createdAt: result.createdAt, kind: result.kind || 'opinion', category: result.category || kind, title: result.title, body: result.body || text});
-    if (typeof notify === 'function') notify('의견을 보냈어요. 고마워요.');
+    if (typeof notify === 'function') notify(t('feedback.sentNotify'));
   });
+
+  try {
+    onLangChange(() => {
+      if (title) title.textContent = done.hidden === false ? TITLE_DONE() : TITLE_FORM();
+      if (doneNo && !doneNo.hidden) {
+        const id = /#(\d+)/.exec(doneNo.textContent || '')?.[1];
+        if (id) doneNo.textContent = t('feedback.receivedAs', {id});
+      }
+    });
+  } catch {}
 
   return {open, selectedContext};
 }

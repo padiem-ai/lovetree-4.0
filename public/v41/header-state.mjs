@@ -260,11 +260,11 @@ export function nextTheme(theme) {
 
 // 버튼 글자는 지금이 아니라 '누르면 갈 곳'을 쓴다.
 export function themeButtonLabel(theme) {
-  return followingTheme(theme).label;
+  return t(followingTheme(theme).id === 'garden' ? 'settings.themeGarden' : 'settings.themeNight');
 }
 
 export function themeButtonAriaLabel(theme) {
-  return t('header.themeSwitchAria', { label: followingTheme(theme).label });
+  return t('header.themeSwitchAria', { label: themeButtonLabel(theme) });
 }
 
 // 머리줄 원형 단추는 '누르면 갈 곳'을 그림으로 보여 준다(밤이면 ☀, 정원이면 ☾).

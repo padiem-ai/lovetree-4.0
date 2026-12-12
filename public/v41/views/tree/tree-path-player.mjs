@@ -1,5 +1,5 @@
 // #2237 단계 3 — 길 재생기: 유튜브 공식 재생기(IFrame API)를 그대로 쓰고 그 위에 아무것도 올리지 않는다.
-// 순간마다 저장된 시작 초부터 끝 초까지(끝 초가 없으면 60초 뒤, '끝까지 보기'를 켜면 영상 끝까지) 보고 다음으로 넘어간다.
+// 순간마다 저장된 시작 초부터 끝 초까지 보고 다음으로 넘어간다. 끝 초가 없으면 영상 끝까지 본다(대표 결정 12-12).
 // 재생 못 하는 칸(다른 영상·재생 거부·오류)과 싣고도 START_WAIT_SECONDS 안에 시작되지 않는 영상은 건너뛰고 안내를 남긴다. 책의 이어 보기와 같은 대기열 규칙(playback-core)을 쓴다.
 import { loadYouTubeIframeApi } from '/v41/segment-capture.mjs';
 import { segmentReached, stepPlayable, firstPlayable } from '/v41/playback-core.mjs';
@@ -11,12 +11,11 @@ export const TICK_MS = 200;
  * host: 재생기를 넣을 빈 칸(요소). items: playItems 결과.
  * 콜백: onItem(index, item) 새 순간으로 넘어감 · onSkip(item, reason) 건너뜀(reason: 'stalled'는 시작되지 않아서) · onState('playing'|'paused'|'buffering'|'done') · onFail(error) 재생기를 못 받음.
  */
-export function createPathPlayer({ host, items, watchToEnd = false, onItem = () => {}, onSkip = () => {}, onState = () => {}, onFail = () => {}, loadApi = loadYouTubeIframeApi, tickMs = TICK_MS, startWaitMs = START_WAIT_SECONDS * 1000, origin = globalThis.location?.origin } = {}) {
+export function createPathPlayer({ host, items, onItem = () => {}, onSkip = () => {}, onState = () => {}, onFail = () => {}, loadApi = loadYouTubeIframeApi, tickMs = TICK_MS, startWaitMs = START_WAIT_SECONDS * 1000, origin = globalThis.location?.origin } = {}) {
   let index = -1;
   let player = null;
   let ready = false;
   let playing = false;
-  let watching = !!watchToEnd;
   let token = 0;          // 순간이 바뀔 때마다 올려, 늦게 온 재생기 알림이 다음 순간을 건드리지 않게 한다
   let timer = 0;
   let startTimer = 0;
@@ -119,7 +118,7 @@ export function createPathPlayer({ host, items, watchToEnd = false, onItem = () 
     if (destroyed || !player || !ready || !playing) return;
     const current = item();
     if (!current) return;
-    const limit = limitSeconds(current, watching);
+    const limit = limitSeconds(current);
     if (limit === null) return;
     let now = NaN;
     try { now = Number(player.getCurrentTime()); } catch { return; }
@@ -165,8 +164,6 @@ export function createPathPlayer({ host, items, watchToEnd = false, onItem = () 
     },
     // 재생기를 받지 못한 뒤 다시 시도한다.
     retry() { if (!player && !destroyed) create(); },
-    setWatchToEnd(value) { watching = !!value; },
-    get watchToEnd() { return watching; },
     get index() { return index; },
     get playing() { return playing; },
     get done() { return done; },
