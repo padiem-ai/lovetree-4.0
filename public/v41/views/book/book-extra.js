@@ -95,6 +95,8 @@ const styledDate=createStyledDate(ltDateStyle);
 /* #1468: 제목·날짜 도우미는 별도 전역(window.LTBookTitle)에 통째로 두지 않는다 — 책 화면 이름 공간 __BOOK_USABILITY__(아래쪽에서 한 번 만든다)에 넣어
    book.js(클래식 스크립트)와 book-playback.mjs가 같은 곳에서 읽는다. */
 const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+// 영상 카드 단추 글은 공용 사전(media.*)을 따른다. 사전이 없으면 한국어 문구 그대로.
+const mediaText=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
 /* 5. 돋보기: 기본 꺼짐. 선택값은 localStorage(실패하면 꺼짐). */
 let lensPref=readLens(window.localStorage);
 try{lensOn=lensPref}catch{}
@@ -525,12 +527,12 @@ momentContent=function(m,compact=false){
    const playStart=Number.isSafeInteger(range.startSeconds)?range.startSeconds:(Number(media.startSeconds)||0);
    const playEnd=Number.isSafeInteger(range.endSeconds)&&range.endSeconds>playStart?range.endSeconds:'';
    // #584: 단추 이름을 '▶ 재생'으로 줄인다. 시작 시점이 있으면 '▶ 재생 · 시작 1:23'.
-   const label=playStart?('▶ 재생 · 시작 '+formatTimecode(playStart)):'▶ 재생';
+   const label=playStart?mediaText('media.playStartLabel', '▶ 재생 · 시작 {time}', { time: formatTimecode(playStart) }):mediaText('media.playLabel', '▶ 재생');
    /* #635 PR B: 재생 전 칸이 빈 크림 상자(yt-placeholder)였다 — 감상에서 특히 티가 났다.
       보관된 썸네일(data:·/api/media/)을 먼저 보이고, 없으면 유튜브 보관 썸네일을 부른다(#635 PR B 대표 결정 —
       재생 임베드가 아니라 썸네일 <img> 하나다). 어느 쪽이든 깨지면 #393 내려가기 틀로 제목 글 카드가 된다 —
       빈 상자는 이제 어디에도 나오지 않는다. */
-   const face='<img src="'+t(remoteThumb)+'" alt="'+t(safe.title||'YouTube 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
+   const face='<img src="'+t(remoteThumb)+'" alt="'+t(safe.title||mediaText('media.youtubeThumbAlt', 'YouTube 영상 썸네일'))+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
    // YouTube 출처는 링크 한 곳에만 남긴다.
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
     '<div class="yt-play'+(vertical?' is-vertical':'')+(vertical&&!thumb?' is-remote-vertical':'')+'"'+' data-lt-thumb-host data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(playStart)+'" data-yt-end="'+t(playEnd)+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+
@@ -538,7 +540,7 @@ momentContent=function(m,compact=false){
     '</div>'+
     '<div class="media-links"><a class="media-source-link" href="'+t(media.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">YouTube ↗</a>'+
     '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(playStart)+'" data-yt-end="'+t(playEnd)+'">'+t(label)+'</button>'+
-    '<button type="button" data-yt-expand="'+t(safe.id)+'">크게 보기</button></div></div>';
+    '<button type="button" data-yt-expand="'+t(safe.id)+'">'+t(mediaText('board.openLarge', '크게 보기'))+'</button></div></div>';
    return piece+paintTitle(safe);
   }
   if(media.kind==='tiktok'){
@@ -552,23 +554,23 @@ momentContent=function(m,compact=false){
     const range=rangeFields({startSeconds:m.startSeconds,endSeconds:m.endSeconds},safe.url);
     const playStart=Number.isSafeInteger(range.startSeconds)?range.startSeconds:0;
     const playEnd=Number.isSafeInteger(range.endSeconds)&&range.endSeconds>playStart?range.endSeconds:'';
-    const label=playStart?('▶ 재생 · 시작 '+formatTimecode(playStart)):'▶ 재생';
+    const label=playStart?mediaText('media.playStartLabel', '▶ 재생 · 시작 {time}', { time: formatTimecode(playStart) }):mediaText('media.playLabel', '▶ 재생');
     const thumbFallback=thumbFallbackAttrs(m,{candidates,vertical:true,writable:writableBook,videoUnavailable:true,variant:'book',momentId:safe.id});
-    const face='<img src="'+t(thumb)+'" alt="'+t(safe.title||'TikTok 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
+    const face='<img src="'+t(thumb)+'" alt="'+t(safe.title||mediaText('media.tiktokThumbAlt', 'TikTok 영상 썸네일'))+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
     const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
      '<div class="yt-play is-vertical is-tiktok-vertical" data-lt-thumb-host data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(safe.url)+'" data-lt-start="'+t(playStart)+'" data-lt-end="'+t(playEnd)+'">'+
      face+
      '</div>'+
      '<div class="media-links"><a class="media-source-link" href="'+t(media.openUrl||safe.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">TikTok ↗</a>'+
      '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-lt-tiktok-play-btn data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(safe.url)+'" data-lt-start="'+t(playStart)+'" data-lt-end="'+t(playEnd)+'">'+t(label)+'</button>'+
-     '<button type="button" data-yt-expand="'+t(safe.id)+'">크게 보기</button></div></div>';
+     '<button type="button" data-yt-expand="'+t(safe.id)+'">'+t(mediaText('board.openLarge', '크게 보기'))+'</button></div></div>';
     return piece+paintTitle(safe);
    }
   }
   if(media.kind==='link'&&!localThumb(safe)&&LTMedia.autoLoadMedia(ctx.source,ctx.owned)){
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
     fallbackCardMarkup(m,{writable:writableBook,videoUnavailable:false,variant:'book',momentId:safe.id})+
-    '<div class="media-source"><a class="media-source-link" href="'+t(media.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">원본 링크 열기 ↗</a></div></div>';
+    '<div class="media-source"><a class="media-source-link" href="'+t(media.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+t(mediaText('tree.panel.source', '원본 링크 열기')+' ↗')+'</a></div></div>';
    return piece+paintTitle(safe);
   }
  }
