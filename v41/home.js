@@ -732,7 +732,7 @@ if(hasMoments){
  const stats=await answer.json();
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
- const allTreesName=loggedIn?t('home.countAllTrees'):t('home.countAllTreesExample'),allMomentsName=t('home.countAllMoments');
+ const allTreesName=t('home.countAllTrees'),allMomentsName=t('home.countAllMoments'); // #2624: 공개 트리 실제 수라 로그인 여부와 무관하게 같은 이름이다.
  showCount('community',[
   {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
   {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}

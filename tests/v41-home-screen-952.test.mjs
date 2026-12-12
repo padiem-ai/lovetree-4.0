@@ -2286,7 +2286,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         }
         await guide.waitFor({state:'visible',timeout:15000});
         const message=await guide.locator('.lt-first-guide-copy').textContent();
-        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
+        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·보드·지도로 다시 보세요',tag);
         // #2174: 떠 있던 의견 단추는 두 폭 모두 없다. 아래 줄 의견 링크는 넓은 화면(☰ 숨김)에서만 보인다.
         const feedbackLink=page.locator('#feedback-link');
         assert.equal(await feedbackLink.isVisible(),width===1440,tag+' bottom feedback link '+(width===1440?'shown':'hidden'));
