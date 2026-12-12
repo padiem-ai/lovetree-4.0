@@ -217,6 +217,17 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     else if (toggle && document.activeElement === toggle) toggle.blur();
   }
 
+  // 바깥누름 접기는 다시 그리지 않고 추천 칸만 숨긴다 — 누르는 순간의 대화 칸 다시 그리기가 카드(북마크 가져오기) 클릭을 깨뜨린다.
+  function foldSuggestDom() {
+    const view = views.panel;
+    if (!view?.composer || activeCard) return;
+    suggestOpen = false;
+    view.suggest.hidden = true;
+    const toggle = view.composer.suggestToggle;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (document.activeElement === toggle) toggle.blur();
+  }
+
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
     const card = view.composer && activeCard;
@@ -435,7 +446,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view?.composer || view.root.hidden) return;
     const target = event.target;
     if (target.closest?.('.lt-assist-suggest') || target === view.composer.suggestToggle || view.composer.suggestToggle.contains(target)) return;
-    foldSuggest();
+    foldSuggestDom();
   }, true);
   document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
