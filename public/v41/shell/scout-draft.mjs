@@ -42,8 +42,8 @@ export function createScoutDraft(deps){
   let aiDraftStatus='unavailable';
   let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
-  // #1316: 긴 영상 장면 후보 — 누르면 시작 칸만 채운다(끝은 사용자가 정한다). 실패·빈 결과면 줄만 숨는다.
-  const scenes=createScenePicks({host:$('scout-scenes'),startField:fields.start,doc,fetchImpl,onPicked:()=>{renderDuplicate();flashFilled(fields.start);}});
+  // #1316+#2620: 긴 영상 장면 후보 — 누르면 시작 칸을 채우고 챕터면 끝 칸에 다음 챕터 시작을 넣는다(마지막 챕터는 끝 비움). 실패·빈 결과면 줄만 숨는다.
+  const scenes=createScenePicks({host:$('scout-scenes'),startField:fields.start,endField:fields.end,doc,fetchImpl,onPicked:(seconds,kind)=>{renderDuplicate();flashFilled(fields.start);if(kind==='chapter')flashFilled(fields.end);}});
   function trees(){return deps.listTrees?.()||[]}
   function draft(){
     return {url:fields.url.value.trim(),title:fields.title.value.trim(),

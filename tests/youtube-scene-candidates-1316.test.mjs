@@ -346,6 +346,38 @@ test('후보를 누르면 시작 칸만 채우고, 늦은 답·실패·쇼츠는
   assert.equal(shortsCalls, 0, '쇼츠는 묻지 않는다');
 });
 
+const CHAPTERS3 = [0, 600, 1200].map((startSeconds, i) => ({ startSeconds, title: `챕터${i + 1}` }));
+const pickButtonsOf = (host) => buttonsOf(host).filter((button) => button.className === 'scene-pick');
+
+test('#2620 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비우며 고친 끝은 다음 선택까지 남는다', async () => {
+  const doc = fakeDocument();
+  const host = doc.createElement('div');
+  const start = fakeEl({ value: '' });
+  const end = fakeEl({ value: '1:00' });
+  const picks = createScenePicks({
+    host, startField: start, endField: end, doc,
+    fetchImpl: async () => okJson({ fanScenes: [{ startSeconds: 133, fanCount: 3 }], chapters: CHAPTERS3 })
+  });
+  assert.equal(await picks.load('https://www.youtube.com/watch?v=abcdefghijk', 'abcdefghijk'), 4);
+  const buttons = pickButtonsOf(host);
+  assert.equal(buttons.length, 4);
+  buttons[1].click();
+  assert.equal(start.value, '0:00', '첫 챕터 시작');
+  assert.equal(end.value, '10:00', '끝 칸에 다음 챕터 시작');
+  end.value = '12:34';
+  assert.equal(end.value, '12:34', '넣은 뒤에도 끝 칸을 고칠 수 있다');
+  buttons[2].click();
+  assert.equal(start.value, '10:00', '다른 챕터를 다시 고르면 시작도 새 값으로');
+  assert.equal(end.value, '20:00', '끝도 새 값으로 바뀐다');
+  buttons[3].click();
+  assert.equal(start.value, '20:00', '마지막 챕터 시작');
+  assert.equal(end.value, '', '마지막 챕터는 끝 칸을 비운다(영상 끝까지)');
+  end.value = '25:00';
+  buttons[0].click();
+  assert.equal(start.value, '2:13', '팬 장면도 시작 칸은 채운다');
+  assert.equal(end.value, '25:00', '팬 장면은 끝 칸을 건드리지 않는다');
+});
+
 // ---- 화면: 담기 확인 창(shell/scout-draft.mjs)에 실제로 이어졌는지 ----
 
 function scoutHarness(sceneAnswer) {
@@ -415,6 +447,23 @@ test('담기 확인 창: 긴 영상 주소면 후보가 보이고, 누르면 시
   h.els.get('scout-panel').dispatch('close', {}); // 실제 dialog.close()가 보내는 close 귀
   assert.equal(host.hidden, true, '창을 닫으면 줄을 비운다');
   assert.equal(host.children.length, 0);
+});
+
+test('#2620 담기 확인 창: 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비운다', async () => {
+  const h = scoutHarness(() => okJson({ fanScenes: [], chapters: CHAPTERS3 }));
+  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  const host = h.els.get('scout-scenes');
+  await settle(() => host.hidden === false);
+  const buttons = pickButtonsOf(host);
+  assert.equal(buttons.length, 3);
+  buttons[0].click();
+  assert.equal(h.els.get('scout-start').value, '0:00');
+  assert.equal(h.els.get('scout-end').value, '10:00', '다음 챕터 시작이 끝 칸에 들어간다');
+  h.els.get('scout-end').value = '11:11';
+  assert.equal(h.els.get('scout-end').value, '11:11', '고친 끝 값은 그대로 둘 수 있다');
+  buttons[2].click();
+  assert.equal(h.els.get('scout-start').value, '20:00', '다시 고르면 시작도 바뀐다');
+  assert.equal(h.els.get('scout-end').value, '', '마지막 챕터는 끝 칸을 비운다');
 });
 
 test('담기 확인 창: 후보 조회가 실패하거나 비어도 창은 열리고 칸은 그대로다', async () => {
