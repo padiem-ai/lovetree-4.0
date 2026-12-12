@@ -171,7 +171,8 @@ test('반응 7종: 카드가 아니라 카드를 연 미리보기에서 센다',
   assert.deepEqual(Object.keys(REACTION_LABELS).sort(), [...REACTION_KINDS].sort());
   assert.equal(REACTION_LABELS.wow, '놀람');
   assert.match(PANEL, /const kinds=\['heart','like','love','laugh','wow','sad','angry'\]/);
-  assert.match(PANEL, /wow:'놀람'/);
+  assert.match(PANEL, /wow:t\('explore\.wow'\)/);
+  assert.match(PANEL, /'explore\.'\+reactionKind\+'Count'/);
   assert.equal(COMMUNITY_PREVIEW_SELECTOR, '#community-preview');
   assert.equal(COMMUNITY_PREVIEW_CARD, COMMUNITY_CARD_SELECTOR);
   const state = previewState({ kinds: REACTION_KINDS });

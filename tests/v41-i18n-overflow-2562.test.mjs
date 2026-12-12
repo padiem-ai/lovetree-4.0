@@ -173,6 +173,87 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
         assert.match(pill.text, /^(\+\d+|Collapse)$/, `${width} 접힌 알약 영어: ${pill.text}`);
         assert.doesNotMatch(pill.aria || '', /[\uAC00-\uD7A3]/, `${width} 접힌 알약 이름 영어: ${pill.aria}`);
       }
+      // 둘러보기: 트리 탭·정렬·지역 고르기·빈 안내가 영어로 나오고 넘치지 않는다.
+      const exploreMoment = { id: 'First moment', videoId: 'a1111111111', shareId: 'public-tree-1441', treeTitle: 'Wind Garden', ownerName: '공개 사용자', owner: { handle: 'wind_garden' }, title: 'First moment', date: '2026-11-03', parentId: null, keywords: [], url: 'https://www.youtube.com/shorts/a1111111111', thumbnail: 'https://i.ytimg.com/vi/a1111111111/hqdefault.jpg' };
+      const exploreTrees = [
+        { shareId: 'public-tree-1441', title: 'Wind Garden', isPublic: true, momentCount: 1, owner: { handle: 'wind_garden' }, cover: { title: 'First moment', emotion: '', url: 'https://www.youtube.com/watch?v=a1111111111' }, stats: { comments: 0, hearts: 0, favorites: 0, weeklyFavorites: 0 }, saveCount: 1, aiTester: false, createdAt: '2026-11-03', emotions: [] },
+        { shareId: 'public-tree-1442', title: 'Paper Boat', isPublic: true, momentCount: 3, owner: { handle: 'paper_boat' }, cover: { title: 'Third moment', emotion: '', url: 'https://www.youtube.com/watch?v=b2222222222' }, stats: { comments: 0, hearts: 0, favorites: 0, weeklyFavorites: 0 }, saveCount: 0, aiTester: false, createdAt: '2026-11-01', emotions: [] }
+      ];
+      const exploreReply = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+      await ctx.route(/\/api\/community\/shares/, (route) => exploreReply(route, { items: exploreTrees, totalVisible: exploreTrees.length, groups: [] }));
+      await ctx.route(/\/api\/public\/moments/, (route) => exploreReply(route, { items: [exploreMoment], total: 1, groups: [] }));
+      await ctx.route(/\/api\/public\/shares\//, (route) => exploreReply(route, { tree: { title: 'Wind Garden', moments: [exploreMoment] } }));
+      await ctx.route(/\/api\/community\/me\/viewer-hides/, (route) => exploreReply(route, { ok: true, items: [] }));
+      await ctx.route(/youtube-nocookie\.com|youtube\.com\/embed/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>mock video</body></html>' }));
+      await ctx.route(/i\.ytimg\.com/, (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#526177"/></svg>' }));
+      await page.goto(`${origin}/v41/?lang=en#explore`, { waitUntil: 'load', timeout: 60000 });
+      await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 30000 });
+      await page.locator('.community-card').first().waitFor({ state: 'visible', timeout: 30000 });
+      await page.waitForTimeout(800);
+      checkRows(await page.evaluate(MEASURE_FN, ['#community-tab-trees', '#community-tab-moments', '#community-sort', '.community-region-trigger']), `둘러보기(트리 탭) ${width}`, failures);
+      const headingText = await page.locator('#community-title').innerText();
+      assert.doesNotMatch(headingText, /[가-힣]/, `${width} 둘러보기 머리줄 영어: ${headingText}`);
+      assert.match(headingText, /Slow down and enjoy/, `${width} 둘러보기 머리줄 영어: ${headingText}`);
+      const noteText2 = await page.locator('#community-note-text').textContent();
+      assert.equal(noteText2.trim(), 'Public trees with at least 2 moments', `${width} 둘러보기 안내 줄 영어: ${noteText2}`);
+      const placeholder = await page.locator('#community-query').evaluate((el) => el.placeholder);
+      assert.ok(placeholder.length > 0, `${width} 검색칸 안내 글 있음`);
+      assert.doesNotMatch(placeholder, /[가-힣]/, `${width} 검색칸 안내 글 영어: ${placeholder}`);
+      const feedback = await page.locator('#community-feedback').textContent();
+      assert.match(feedback, /^Found 2 public trees\./, `${width} 둘러보기 찾음 줄 영어: ${feedback}`);
+      assert.doesNotMatch(feedback, /[가-힣]/, `${width} 둘러보기 찾음 줄에 한국어 없음: ${feedback}`);
+      const badges = await page.locator('.community-cover-badge').allTextContents();
+      assert.ok(badges.some((b) => b.includes('1 moment')), `${width} 카드 이름표 단수: ${badges.join(' | ')}`);
+      assert.ok(badges.some((b) => b.includes('3 moments')), `${width} 카드 이름표 복수: ${badges.join(' | ')}`);
+      const saves = await page.locator('.community-card-saves').allTextContents();
+      assert.ok(saves.some((s) => s.includes('1 save')), `${width} 카드 담기 수 단수: ${saves.join(' | ')}`);
+      if (width > 780) {
+        assert.equal((await page.locator('#community-tab-trees').textContent()).trim(), 'Trees', `${width} 트리 탭 영어`);
+        assert.equal((await page.locator('#community-tab-moments').textContent()).trim(), 'Moments', `${width} 순간 탭 영어`);
+      } else {
+        const mobileTab = await page.locator('.community-mobile-tabs-button').textContent();
+        assert.match(mobileTab, /Trees/, `${width} 모바일 탭 단추 영어: ${mobileTab}`);
+      }
+      const sortOptions = await page.locator('#community-sort option').allTextContents();
+      assert.deepEqual(sortOptions.map((s) => s.trim()), ['Newest', 'Most saved'], `${width} 정렬 고르기 영어: ${sortOptions.join(', ')}`);
+      const regionTrigger = await page.locator('.community-region-trigger').textContent();
+      assert.doesNotMatch(regionTrigger, /[가-힣]/, `${width} 지역 고르기 영어: ${regionTrigger}`);
+      // 순간 탭: 범위 단추·끝 단추·방향·도구 줄이 영어로 나온다.
+      if (width <= 780) {
+        await page.locator('.community-mobile-tabs-button').click();
+        await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="moments"]').click();
+      } else {
+        await page.locator('#community-tab-moments').click();
+      }
+      await page.waitForFunction(() => !!document.querySelector('.moments-stage')?.dataset.ltMomentsId, null, { timeout: 20000 });
+      await page.waitForTimeout(600);
+      const scopeText = await page.locator('.moments-scope-trigger').textContent();
+      assert.doesNotMatch(scopeText, /[가-힣]/, `${width} 범위 단추 영어: ${scopeText}`);
+      assert.match(scopeText, /All moments/, `${width} 범위 단추 영어: ${scopeText}`);
+      const railLabels = await page.locator('.moments-rail button').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') || ''));
+      for (const label of railLabels) assert.doesNotMatch(label, /[가-힣]/, `${width} 순간 도구 줄 영어: ${label}`);
+      const endToggle = await page.locator('.moments-end-toggle').textContent().catch(() => '');
+      assert.doesNotMatch(endToggle, /[가-힣]/, `${width} 끝 단추 영어: ${endToggle}`);
+      checkRows(await page.evaluate(MEASURE_FN, ['.moments-scope-trigger', '.moments-end-toggle', '.moments-orientation-option']), `둘러보기(순간 탭) ${width}`, failures);
+      const previewHeads = await page.locator('.moments-preview-heading').allTextContents().catch(() => []);
+      for (const head of previewHeads) assert.doesNotMatch(head, /[가-힣]/, `${width} 옆칸 머리말 영어: ${head}`);
+      if (width === 1440) {
+        const sideTitle = await page.locator('.moments-preview-previous .moments-preview-heading h2').textContent().catch(() => '');
+        assert.equal(sideTitle.trim(), 'Trees containing this scene', `${width} 왼쪽 칸 머리말 영어: ${sideTitle}`);
+      }
+      // 빈 안내: 목록이 비면 빈 안내 줄이 영어로 나온다.
+      await ctx.route(/\/api\/community\/shares/, (route) => exploreReply(route, { items: [], totalVisible: 0, groups: [] }));
+      await page.reload({ waitUntil: 'load', timeout: 60000 });
+      await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 30000 });
+      if (width <= 780) {
+        await page.locator('.community-mobile-tabs-button').click();
+        await page.locator('.community-mobile-tabs-menu .community-sort-option[data-tab="trees"]').click();
+      } else {
+        await page.locator('#community-tab-trees').click();
+      }
+      await page.waitForFunction(() => (document.querySelector('#community-feedback')?.textContent || '').startsWith('No public trees yet'), null, { timeout: 20000 });
+      const emptyText = await page.locator('#community-feedback').textContent();
+      assert.equal(emptyText.trim(), 'No public trees yet. Trees you make public will appear here.', `${width} 빈 안내 영어: ${emptyText}`);
       await ctx.close();
     }
   } finally {
