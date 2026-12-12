@@ -590,7 +590,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  /* 범위 목록은 줄 끝(☰ 앞)에 붙여 연다 — 카드 위 트리 단추와 겹치지 않게 한다. */
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-menu{right:-44px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger{flex:0 0 44px;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
- #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:'범위';font-size:13px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:attr(data-compact-label);font-size:13px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-summary{display:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-reset{flex:0 0 44px}
 }
@@ -765,6 +765,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-preview-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--lt-pearl)}
  .moments-preview-heading{align-items:flex-start}
  .moments-preview-heading h2{flex:0 0 auto;font-size:15px;line-height:1.5;white-space:nowrap}
+ .moments-preview-previous .moments-preview-heading{flex-direction:column;gap:0}
+ .moments-preview-previous .moments-preview-note{inline-size:100%;box-sizing:border-box}
  .moments-preview-info{flex:0 0 auto}
  /* 카드 네 칸이 칸 높이를 똑같이 나눠 갖는다. 그림은 칸에 맞춰 늘고 줄어, 그림이 늦게 와도 칸 크기는 변하지 않는다. */
  .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:8px;min-height:0}

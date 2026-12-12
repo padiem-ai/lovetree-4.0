@@ -25,15 +25,19 @@ const MEASURE_FN = function measureButtons(selectors) {
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       let textRect = null, rectCount = 0;
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (!node.nodeValue.trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        const rects = range.getClientRects();
-        if (rects.length) { textRect = rects[0]; rectCount = rects.length; }
-        break;
+      // font-size:0으로 감춘 원래 문구 대신 ::before의 짧은 이름을 보이는 단추는 원래 텍스트 Range를 재지 않는다.
+      const replacedByBefore = parseFloat(cs.fontSize) === 0 && getComputedStyle(el, '::before').content !== 'none';
+      if (!replacedByBefore) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!node.nodeValue.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = range.getClientRects();
+          if (rects.length) { textRect = rects[0]; rectCount = rects.length; }
+          break;
+        }
       }
       const bl = parseFloat(cs.borderLeftWidth) || 0;
       const br = parseFloat(cs.borderRightWidth) || 0;
@@ -207,6 +211,9 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       assert.ok(badges.some((b) => b.includes('3 moments')), `${width} 카드 이름표 복수: ${badges.join(' | ')}`);
       const saves = await page.locator('.community-card-saves').allTextContents();
       assert.ok(saves.some((s) => s.includes('1 save')), `${width} 카드 담기 수 단수: ${saves.join(' | ')}`);
+      const cardMeta = await page.locator('.community-card-meta').allTextContents();
+      assert.ok(cardMeta.every((s) => s.includes(' · Hearts')), `${width} 3 미만 공감은 한국어 '공감'과 같은 범주 이름 Hearts: ${cardMeta.join(' | ')}`);
+      assert.ok(cardMeta.every((s) => !/ · Heart(?: ·|$)/.test(s)), `${width} 카드 정보 줄에 단수형 Heart만 남지 않음: ${cardMeta.join(' | ')}`);
       if (width > 780) {
         assert.equal((await page.locator('#community-tab-trees').textContent()).trim(), 'Trees', `${width} 트리 탭 영어`);
         assert.equal((await page.locator('#community-tab-moments').textContent()).trim(), 'Moments', `${width} 순간 탭 영어`);
@@ -230,6 +237,23 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       const scopeText = await page.locator('.moments-scope-trigger').textContent();
       assert.doesNotMatch(scopeText, /[가-힣]/, `${width} 범위 단추 영어: ${scopeText}`);
       assert.match(scopeText, /All moments/, `${width} 범위 단추 영어: ${scopeText}`);
+      const topRowLabels = await page.locator('.community-top-row button').evaluateAll((nodes) => nodes.filter((n) => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== 'hidden';
+      }).map((n) => ({
+        text: n.innerText || n.textContent || '',
+        before: getComputedStyle(n, '::before').content.replace(/^["']|["']$/g, ''),
+        aria: n.getAttribute('aria-label') || '', title: n.getAttribute('title') || ''
+      })));
+      for (const label of topRowLabels) {
+        assert.doesNotMatch([label.text, label.before, label.aria, label.title].join(' '), /[가-힣]/, `${width} 위쪽 줄 단추·생성 글자·읽기 이름에 한국어 없음: ${JSON.stringify(label)}`);
+      }
+      if (width === 390) {
+        const scopeCompact = topRowLabels.find((label) => label.aria.includes('Viewing:'));
+        assert.ok(scopeCompact, '390 범위 단추 읽기 이름이 현재 범위를 알림');
+        assert.equal(scopeCompact.before, 'Scope', '390 범위 단추의 생성 글자 영어');
+        assert.equal(scopeCompact.title, scopeCompact.aria, '390 범위 단추 title도 현재 범위를 알림');
+      }
       const railLabels = await page.locator('.moments-rail button').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') || ''));
       for (const label of railLabels) assert.doesNotMatch(label, /[가-힣]/, `${width} 순간 도구 줄 영어: ${label}`);
       const endToggle = await page.locator('.moments-end-toggle').textContent().catch(() => '');
@@ -238,8 +262,26 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       const previewHeads = await page.locator('.moments-preview-heading').allTextContents().catch(() => []);
       for (const head of previewHeads) assert.doesNotMatch(head, /[가-힣]/, `${width} 옆칸 머리말 영어: ${head}`);
       if (width === 1440) {
-        const sideTitle = await page.locator('.moments-preview-previous .moments-preview-heading h2').textContent().catch(() => '');
+        const sideHeading = page.locator('.moments-preview-previous .moments-preview-heading');
+        const sideTitle = await sideHeading.locator('h2').textContent().catch(() => '');
         assert.equal(sideTitle.trim(), 'Trees containing this scene', `${width} 왼쪽 칸 머리말 영어: ${sideTitle}`);
+        const sideLayout = await sideHeading.evaluate((heading) => {
+          const title = heading.querySelector('h2');
+          const note = heading.querySelector('.moments-preview-note');
+          const range = document.createRange();
+          range.selectNodeContents(note);
+          const hr = heading.getBoundingClientRect(), tr = title.getBoundingClientRect(), nr = note.getBoundingClientRect();
+          return {
+            titleBottom: tr.bottom, noteTop: nr.top,
+            headingLeft: hr.left, headingRight: hr.right, noteLeft: nr.left, noteRight: nr.right,
+            noteLines: range.getClientRects().length,
+            below: getComputedStyle(heading).flexDirection === 'column'
+          };
+        });
+        assert.equal(sideLayout.below, true, `${width} 왼쪽 칸 설명은 머리말 아래 별도 줄`);
+        assert.ok(sideLayout.noteTop >= sideLayout.titleBottom, `${width} 왼쪽 칸 머리말과 설명이 겹치지 않음: ${JSON.stringify(sideLayout)}`);
+        assert.ok(sideLayout.noteLeft >= sideLayout.headingLeft && sideLayout.noteRight <= sideLayout.headingRight, `${width} 왼쪽 칸 설명이 좁은 옆칸에 갇히지 않음: ${JSON.stringify(sideLayout)}`);
+        assert.ok(sideLayout.noteLines >= 1 && sideLayout.noteLines <= 2, `${width} 왼쪽 칸 설명은 한 줄 또는 두 줄: ${sideLayout.noteLines}`);
       }
       // 빈 안내: 목록이 비면 빈 안내 줄이 영어로 나온다.
       await ctx.route(/\/api\/community\/shares/, (route) => exploreReply(route, { items: [], totalVisible: 0, groups: [] }));

@@ -861,7 +861,7 @@ if(Array.isArray(state.list)){draw();return;}
  function openPreview(item){delete preview.dataset.ltReturn;selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||t('explore.publicMoment');
-  const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||t('explore.publicWord')} · ${when(item.createdAt)} · ${Number(item.stats?.hearts||0)>=3?t('explore.heartCount',{count:Number(item.stats?.hearts||0)}):t('explore.heart')}${weekly?` · ${weekly}`:''}`;
+  const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||t('explore.publicWord')} · ${when(item.createdAt)} · ${Number(item.stats?.hearts||0)>=3?t('explore.heartCount',{count:Number(item.stats?.hearts||0)}):t('explore.cardHearts')}${weekly?` · ${weekly}`:''}`;
   // #2130: 내 공개 트리는 공개 아이디가 서로 같을 때만 안다 — 서버가 주인 id를 공개하지 않으므로 화면에서 공개 아이디로만 비교한다.
   const mine=!!ownHandle&&item.owner?.handle===ownHandle;
   const sameName=dupTitles.has(titleText)&&!!item.owner?.handle&&!mine;

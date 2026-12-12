@@ -368,9 +368,13 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function renderScopeChips(){
   // #2271: 트리 범위에서는 범위 단추에 트리 이름만(긴 이름은 말줄임) — '보는 범위:'와 요약 줄의 같은 말 두 번을 치운다.
   scopeTrigger.classList.toggle('is-tree',scope==='tree'&&!followScope);
-  scopeTrigger.textContent=scope==='tree'&&!followScope
-   ?(treeTitle||t('explore.oneTree'))+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾'
-   :t('explore.scopeLabel',{name:(followScope?t('person.follow'):scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')})+' ▾';
+  const scopeLabel=scope==='tree'&&!followScope
+   ?(treeTitle||t('explore.oneTree'))+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')
+   :t('explore.scopeLabel',{name:(followScope?t('person.follow'):scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')});
+  scopeTrigger.textContent=scopeLabel+' ▾';
+  scopeTrigger.dataset.compactLabel=t('explore.scopeShort');
+  scopeTrigger.setAttribute('aria-label',scopeLabel);
+  scopeTrigger.title=scopeLabel;
   scopeMenu.replaceChildren(...[['all',scopeNames.all],['mine',scopeNames.mine],['tree',scopeNames.tree],['follow',t('person.follow')]].map(([value,label])=>{
    const button=el('button','moments-scope-chip',label);button.type='button';button.dataset.scope=value;
    const active=(followScope?'follow':scope)===value;
