@@ -282,12 +282,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       shareBtnEl = shareBtn;
     }
   }
-  // #2567: 트리·보드·책 도구 줄에 AI 입구 한 개 — 공유 단추 다음 자리. 좁은 줄에서는 기존 접기 규칙이 ⋯ 메뉴로 접는다.
+  // #2567: 트리·보드·책 도구 줄에 AI 입구 한 개 — 줄 맨 끝 자리. 접기 규칙은 줄 뒤쪽부터 접으므로 입구가 가장 먼저 ⋯ 메뉴로 들어가
+  // 기존 단추(공유·되돌리기 등)의 보이는 자리가 좁은 화면에서도 그대로 남는다.
   let assistBtnEl = null;
-  if ((screen === 'tree' || screen === 'board' || screen === 'book') && !bar.querySelector('.lt-assist-entry')) {
+  if ((screen === 'tree' || screen === 'book' || screen === 'board') && !bar.querySelector('.lt-assist-entry')) {
     assistBtnEl = attachAssistEntry(group, { screen, makeContent: () => toolbarAssistContext(screen, titleFrom) });
-    if (shareBtnEl?.parentElement === group) shareBtnEl.after(assistBtnEl);
-    else group.prepend(assistBtnEl);
   }
   keepBookPhonePlay();
   placeShelfSearch();
@@ -337,7 +336,6 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       // 넓은 화면(가로 844×390 포함)은 여섯 단추를 그대로 둔다.
       // #2567: AI 입구가 줄을 넘치면 입구만 ⋯ 메뉴에 접는다(공유 다음 항목).
       if (shareBtnEl && shareBtnEl.parentElement === group && group.firstElementChild !== shareBtnEl) group.prepend(shareBtnEl);
-      if (assistBtnEl && assistBtnEl.parentElement === group && shareBtnEl?.parentElement === group && shareBtnEl.nextElementSibling !== assistBtnEl) shareBtnEl.after(assistBtnEl);
       if (!matchMedia('(max-width:600px)').matches) return;
       const choice = bar.querySelector('.lt-toolbar-tree-choice');
       if (!choice) return;

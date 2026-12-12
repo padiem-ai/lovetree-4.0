@@ -35,7 +35,7 @@ header[hidden]{display:none}
 /* #2548: 공유 단추도 보이는 36px 그대로 누름 영역만 위로 넓혀 44px 이상으로 한다(도구 줄 다른 단추와 같은 방식 — 아래로 넓히면 스크롤 높이가 늘어 글자 줄 검사가 틀어진다). */
 html[data-v41-screen] .lt-toolbar-tools .lt-share-direct::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 .lt-toolbar-menu .lt-share-direct{flex:none;text-align:left}
-/* #2567: AI 입구도 공유와 같은 묶음·모양이다(공유 다음 자리 — 접히면 메뉴의 공유 아래 항목). */
+/* #2567: AI 입구도 도구 줄 단추와 같은 묶음·모양이다(줄 맨 끝 자리 — 접히면 메뉴의 공유 아래 항목). */
 .lt-toolbar-tools .lt-assist-entry{display:inline-flex;align-items:center;gap:8px;flex:none;font-weight:600;position:relative}
 html[data-v41-screen] .lt-toolbar-tools .lt-assist-entry::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 .lt-toolbar-menu .lt-assist-entry{flex:none;text-align:left}
