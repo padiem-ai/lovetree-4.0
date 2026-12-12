@@ -72,6 +72,7 @@ test('#2614 댓글 판 순간 목록은 트리의 모든 순간을 보여 주고
     browser = await chromium.launch({headless: true});
     const ctx = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     try {
+      await ctx.addCookies([world.cookie('visitor')]);
       // 자동 넘김 끔 — 재생 실패·끝 신호가 순서를 흔들지 않게 한다.
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.momentAutoNext', '0'); } catch {} });
       await ctx.route('**/*', route => {
@@ -89,6 +90,11 @@ test('#2614 댓글 판 순간 목록은 트리의 모든 순간을 보여 주고
       await page.locator('.lt-visitor-social').waitFor({timeout: 20000});
       await page.evaluate(id => document.dispatchEvent(new CustomEvent('lt41-visit-community', {detail: {momentId: id}})), tree.moments[1].id);
       await page.waitForFunction(() => document.querySelectorAll('.community-moment').length > 0, null, {timeout: 20000});
+      // 누른 순간의 댓글 묶음이 자동으로 펼쳐질 때까지 기다린다(댓글을 먼저 읽는다).
+      await page.waitForFunction(id => {
+        const row = [...document.querySelectorAll('.community-moment')].find(node => node.dataset.momentId === id);
+        return row?.querySelector('.community-moment-comments-toggle')?.getAttribute('aria-expanded') === 'true';
+      }, tree.moments[1].id, {timeout: 15000});
       const rows = await page.evaluate(() => [...document.querySelectorAll('.community-moment')].map(row => ({
         id: row.dataset.momentId,
         expanded: row.querySelector('.community-moment-comments-toggle')?.getAttribute('aria-expanded'),
