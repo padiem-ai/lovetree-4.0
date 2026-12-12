@@ -708,6 +708,7 @@ export default {
   'scenes.chapterItem': '{time} {title}',
   'scenes.chaptersShowAll': '챕터 {count}개 모두 보기',
   'scenes.chaptersCollapse': '접기',
+  'scenes.chaptersTruncated': '앞 {count}개만 보여요',
   'header.shelfAria': '선반 보기',
   // 도구 줄 요약(screen-toolbar.mjs)·테마 이름
   'header.treeMetaCount.one': '순간 {count}개',

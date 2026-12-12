@@ -15,7 +15,7 @@ const MAX_TITLE = 120;
 // #2620: 이 수를 넘는 챕터만 휴대폰 폭에서 접힘/펼침 단추를 단다(넓은 화면에서는 단추를 숨기고 전부 보인다).
 export const CHAPTER_COLLAPSE_MIN = 9;
 
-const empty = () => ({ fanScenes: [], chapters: [] });
+const empty = () => ({ fanScenes: [], chapters: [], chaptersTruncated: false });
 
 /** 서버 응답에서 쓸 칸만 남긴다(팬 장면: 시작 초·사람 수, 챕터: 시작 초·제목). */
 export function cleanScenePicks(data) {
@@ -27,7 +27,8 @@ export function cleanScenePicks(data) {
     .filter((chapter) => Number.isSafeInteger(chapter?.startSeconds) && chapter.startSeconds >= 0 && typeof chapter?.title === 'string' && chapter.title.trim())
     .slice(0, MAX_CHAPTERS)
     .map((chapter) => ({ startSeconds: chapter.startSeconds, title: chapter.title.trim().slice(0, MAX_TITLE) }));
-  return { fanScenes, chapters };
+  // #2620: 서버가 상한으로 잘랐다고 표시한 경우만 참으로 남긴다(없거나 다른 값이면 거짓).
+  return { fanScenes, chapters, chaptersTruncated: data?.chaptersTruncated === true };
 }
 
 /** 쇼츠 주소는 긴 영상이 아니므로 묻지 않는다. */
@@ -111,8 +112,17 @@ export function renderScenePicks(host, picks, { doc = host?.ownerDocument || glo
         paintToggle();
         toggle.addEventListener('click', () => { expanded = !expanded; paintToggle(); }, signal ? { signal } : undefined);
       }
-      if (toggle) box.append(heading, list, toggle);
-      else box.append(heading, list);
+      const parts = [heading];
+      // #2620: 설명 챕터가 상한을 넘으면 머리줄 바로 아래에 잘림을 알린다(접힌 상태에서도 보인다).
+      if (group.kind === 'chapter' && clean.chaptersTruncated) {
+        const notice = doc.createElement('p');
+        notice.className = 'scene-picks-notice';
+        notice.textContent = t('scenes.chaptersTruncated', { count: group.items.length });
+        parts.push(notice);
+      }
+      parts.push(list);
+      if (toggle) parts.push(toggle);
+      box.append(...parts);
       host.append(box);
     }
   }

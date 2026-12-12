@@ -704,6 +704,7 @@ export default {
   'scenes.chapterItem': '{time} {title}',
   'scenes.chaptersShowAll': 'Show all {count} chapters',
   'scenes.chaptersCollapse': 'Show less',
+  'scenes.chaptersTruncated': 'Showing the first {count} only',
   'header.shelfAria': 'Shelf view',
   // Toolbar summary (screen-toolbar.mjs) and theme names
   'header.treeMetaCount.one': '{count} moment',

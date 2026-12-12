@@ -1250,6 +1250,7 @@ html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{backgrou
 .scene-picks[hidden]{display:none}
 .scene-picks-group{display:grid;gap:6px;min-width:0}
 .scene-picks-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+.scene-picks-notice{margin:0;font-size:12px;font-weight:400;line-height:1.5;color:var(--lt-muted)}
 .scene-picks-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 #scout-panel .scene-pick,#moment-form .scene-pick{box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
