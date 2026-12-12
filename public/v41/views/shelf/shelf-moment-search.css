@@ -80,7 +80,7 @@ html[data-v41-screen=shelf] .shelf-find-list {
 }
 html[data-v41-screen=shelf] .shelf-find[hidden] { display: none; }
 html[data-v41-screen=shelf] .search.shelf-find-host { position: relative; }
-html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 54px; }
+html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: calc(var(--shelf-find-launch-width, 44px) + 10px); }
 html[data-v41-screen=shelf] .shelf-find-launch,
 html[data-v41-screen=shelf] .shelf-find-close {
   box-sizing: border-box;
@@ -99,8 +99,9 @@ html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch {
   top: 50%;
   transform: translateY(-50%);
   box-sizing: border-box;
-  width: 44px;
-  padding: 0;
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
   white-space: nowrap;
 }
 html[data-v41-screen=shelf] .shelf-find-close { grid-column: 3; grid-row: 1; padding: 0 10px; }

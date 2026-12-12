@@ -496,7 +496,11 @@ test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대�
   assert.ok(!fold.includes("add('로그인'") && !fold.includes("add(t('common.login')"), '접기 메뉴에는 로그인 단추를 두지 않는다(#2542 보충·#2544 구조)');
   // 9. '0일' 표기 — '이어진 순간' 요약이 첫날·N일째로 읽힌다.
   const extra = read('public/v41/views/book/book-extra.js');
-  assert.match(extra, /journey\.days===0\?'첫날':journey\.days\+'일째'/, "'이어진 순간' 요약: 같은 날은 '첫날', 그 뒤는 'N일째'");
+  // #2562 후속: 첫날·N일째 문구는 사전(book.journeyFirstDay·book.journeyDayN)으로 옮겼다.
+  assert.match(extra, /journey\.days===0\?mediaText\('book\.journeyFirstDay'/, "'이어진 순간' 요약: 같은 날은 첫날 키를 쓴다");
+  assert.match(extra, /book\.journeyDayN/, "'이어진 순간' 요약이 N일째 키를 쓴다");
+  assert.match(read('public/v41/i18n/ko.mjs'), /'book\.journeyFirstDay': '첫날'/, "같은 날은 '첫날'");
+  assert.match(read('public/v41/i18n/ko.mjs'), /'book\.journeyDayN': '\{days\}일째'/, "그 뒤는 'N일째'");
   assert.ok(!extra.includes("journey.days+'일'"), "예전 'N일' 표기가 남지 않는다");
   // 10. '크게 보기' 대비 — 밤은 '재생' 단추와 같은 바탕·글자, 정원은 종이 바탕·잉크 글자.
   const useCss = read('public/v41/views/book/book-usability.css');

@@ -395,3 +395,224 @@ test('#2603 크게 보기 창 영상 칸이 화면 안에 있고 닫기 단추�
     server.close();
   }
 });
+
+// #2562 후속: 영어 책 화면 도구 줄·넘김 막대·빈 안내와 서재 선반 안내가 영어로 나오고 넘치지 않는다.
+// 넘김 화살표(←·→)는 글리프 폭 때문에 scrollWidth가 한국어에서도 칸보다 넓어(#2606 실측 41>34) 여백·줄 수만 본다.
+test('#2562 후속 영어 책·서재: 도구 줄·넘김·빈 안내·선반 안내 넘침 없음 (390·1440)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [];
+  const HANGUL = /[가-힣]/;
+  const BOOK_TOOLBAR_SELS = ['#book-display-inline>button', '#book-view-toggle>button', '#playAllBtn', '#book-share-direct', '#lensBtn'];
+  const findFrame = async (page, pattern) => {
+    let frame = null;
+    for (let i = 0; i < 80 && !frame; i++) {
+      frame = page.frames().find((f) => pattern.test(f.url()));
+      if (!frame) await page.waitForTimeout(250);
+    }
+    return frame;
+  };
+  try {
+    const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
+    for (const width of [390, 1440]) {
+      const height = width === 390 ? 844 : 900;
+      // 책: 도구 줄과 넘김 막대
+      const bs = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme: 'night' });
+      try {
+        await bs.page.goto(`${origin}/v41/?lang=en&account=1#my/book`, { waitUntil: 'load' });
+        await bs.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        let fr = await findFrame(bs.page, /track59/);
+        assert.ok(fr, '책 프레임을 찾지 못했다');
+        await fr.waitForFunction(() => document.documentElement.lang === 'en' && !!document.querySelector('#singleViewBtn'), null, { timeout: 30000 });
+        await bs.page.waitForTimeout(1500);
+        fr = (await findFrame(bs.page, /track59/)) || fr;
+        checkRows(await fr.evaluate(MEASURE_FN, BOOK_TOOLBAR_SELS), `책 도구 줄 ${width}`, failures);
+        if (width === 390) {
+          const more = fr.locator('.lt-toolbar-more').first();
+          if (await more.isVisible().catch(() => false)) {
+            await more.click().catch(() => {});
+            await bs.page.waitForTimeout(900);
+            fr = (await findFrame(bs.page, /track59/)) || fr;
+            checkRows(await fr.evaluate(MEASURE_FN, BOOK_TOOLBAR_SELS), `책 도구 줄 ${width} 메뉴`, failures);
+          }
+        }
+        assert.equal(await fr.locator('#prevBtn').getAttribute('aria-label'), 'Previous', `${width} 이전 쪽 이름 영어`);
+        assert.equal(await fr.locator('#nextBtn').getAttribute('aria-label'), 'Next', `${width} 다음 쪽 이름 영어`);
+        // 가장자리 넘김 영역은 포인터 보조라 접근성 그림이 이름을 일부러 지운다(view-a11y): 이름 없음 + aria-hidden.
+        assert.equal(await fr.locator('#prevEdge').getAttribute('aria-label'), null, `${width} 이전 가장자리 이름 없음(설계)`);
+        assert.equal(await fr.locator('#prevEdge').getAttribute('aria-hidden'), 'true', `${width} 이전 가장자리 숨김(설계)`);
+        assert.equal(await fr.evaluate(() => document.title), 'LoveTree 4.1 · Book', `${width} 책 문서 제목 영어`);
+        const pageLabel = await fr.evaluate(() => document.querySelector('#pageLabel')?.textContent || '');
+        assert.match(pageLabel, /^\d+ \/ \d+$/, `${width} 쪽 번호: ${pageLabel}`);
+        for (const row of await fr.evaluate(MEASURE_FN, ['#prevBtn', '#nextBtn'])) {
+          assert.ok(row.gapL >= 10 && row.gapR >= 10, `책 넘김 단추 ${width} ${row.name}: 좌우 여백 ${row.gapL}/${row.gapR}px`);
+          assert.equal(row.lines, 1, `책 넘김 단추 ${width} ${row.name}: 한 줄`);
+        }
+        const overlaps = await fr.evaluate(() => {
+          const rectOf = (sel) => {
+            const el = document.querySelector(sel);
+            if (!el || el.hidden) return null;
+            const r = el.getBoundingClientRect();
+            return r.width && r.height ? { sel, left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+          };
+          const inPill = (sel) => document.querySelector(sel)?.parentElement?.classList?.contains('nav-pill');
+          const items = [rectOf('#prevBtn'), rectOf('#pageLabel'), rectOf('#nextBtn'), inPill('#playAllBtn') ? rectOf('#playAllBtn') : null, rectOf('#branchTab')].filter(Boolean);
+          const hits = [];
+          for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+            const a = items[i], b = items[j];
+            if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits.push(a.sel + ' ↔ ' + b.sel);
+          }
+          return hits;
+        });
+        assert.deepEqual(overlaps, [], `책 ${width} 넘김 막대 겹침: ${overlaps.join(', ')}`);
+        const chrome = await fr.evaluate(() => [...document.querySelectorAll('#book-display-inline>button, #book-view-toggle>button, #playAllBtn, #book-share-direct, #lensBtn, #prevBtn, #nextBtn')]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => (el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-lt-tip') || ''))
+          .join(' | '));
+        assert.equal(HANGUL.test(chrome), false, `책 ${width} 도구 줄·넘김에 한글 없음: ${chrome}`);
+      } finally { await bs.ctx.close().catch(() => {}); }
+      // 책 빈 안내: 순간이 없는 트리
+      const es = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme: 'night', tree: { ...fixtureTree(), moments: [] } });
+      try {
+        await es.page.goto(`${origin}/v41/?lang=en&account=1#my/book`, { waitUntil: 'load' });
+        await es.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        let ef = await findFrame(es.page, /track59/);
+        assert.ok(ef, '빈 책 프레임을 찾지 못했다');
+        await ef.waitForFunction(() => document.querySelector('.book-empty')?.textContent === 'This tree has no moments yet.', null, { timeout: 30000 });
+      } finally { await es.ctx.close().catch(() => {}); }
+      // 서재: 선반 안내와 검색 빈 안내
+      const sh = await openShellState(browser, origin, { kind: 'member', screen: 'shelf', width, height, theme: 'night' });
+      try {
+        await sh.page.goto(`${origin}/v41/?lang=en&account=1#my/shelf`, { waitUntil: 'load' });
+        await sh.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        let sf = await findFrame(sh.page, /track32-bookshelf/);
+        assert.ok(sf, '서재 프레임을 찾지 못했다');
+        await sf.waitForFunction(() => !!document.querySelector('.shelf-view-inline>button'), null, { timeout: 30000 });
+        await sh.page.waitForTimeout(1500);
+        sf = (await findFrame(sh.page, /track32-bookshelf/)) || sf;
+        checkRows(await sf.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width}`, failures);
+        if (width === 390) {
+          const more = sf.locator('.lt-toolbar-more').first();
+          if (await more.isVisible().catch(() => false)) {
+            await more.click().catch(() => {});
+            await sh.page.waitForTimeout(900);
+            sf = (await findFrame(sh.page, /track32-bookshelf/)) || sf;
+            checkRows(await sf.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width} 메뉴`, failures);
+          }
+        }
+        const guide = await sf.evaluate(() => ({
+          view: [...document.querySelectorAll('.shelf-view-inline>button')].map((el) => (el.innerText || '').trim()),
+          filter: [...document.querySelectorAll('.shelf-filter-inline>button')].map((el) => (el.innerText || '').trim()),
+          hero: document.querySelector('[data-i18n="shelf.heroIntro"]')?.textContent || '',
+          placeholder: document.querySelector('#searchInput')?.getAttribute('placeholder') || '',
+        }));
+        assert.ok(guide.view.includes('Shelf') && guide.view.includes('Carousel'), `서재 ${width} 선반 보기 이름 영어: ${guide.view.join(',')}`);
+        assert.ok(guide.filter.includes('All') && guide.filter.includes('Public only'), `서재 ${width} 보기 필터 영어: ${guide.filter.join(',')}`);
+        assert.ok(guide.hero === 'Pick a book from your trees and open its cover.' || guide.hero === 'Tap a book to open it where you left off.', `서재 ${width} 선반 안내 영어: ${guide.hero}`);
+        assert.equal(guide.placeholder, 'Search people or moments', `서재 ${width} 검색 칸 안내 영어`);
+        assert.equal(HANGUL.test(JSON.stringify(guide)), false, `서재 ${width} 안내에 한글 없음`);
+        await sf.locator('#searchInput').fill('zzzznomatch999');
+        await sf.waitForFunction(() => document.querySelector('.empty strong')?.textContent === 'No books found.', null, { timeout: 10000 });
+        const emptyGuide = await sf.evaluate(() => document.querySelector('.empty')?.innerText || '');
+        assert.match(emptyGuide, /Search by tree name/, `서재 ${width} 검색 빈 안내 영어: ${emptyGuide}`);
+      } finally { await sh.ctx.close().catch(() => {}); }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  assert.deepEqual(failures, [], '영어 책·서재 넘침:\n' + failures.join('\n'));
+});
+
+// #2606 후속: 서재 검색 범위 단추와 PC 머리줄 순간 추가 단추는 한국어·영어 모두
+// 글자가 한 줄로 들어가고 좌우 안쪽 여백을 지킨다. 390의 머리줄 단추는 원래 숨김이다.
+test('#2606 서재 검색 범위·머리줄 순간 추가 글자 잘림 없음 (ko·en, 390·1280·1440)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const measurements = [];
+  const failures = [];
+  try {
+    const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
+    const tree = fixtureTree();
+    tree.moments = tree.moments.map((moment) => ({ ...moment, url: '' }));
+    for (const width of [390, 1280, 1440]) {
+      for (const lang of ['ko', 'en']) {
+        const session = await openShellState(browser, origin, { kind: 'member', screen: 'shelf', width, height: width === 390 ? 844 : 900, theme: 'night', prefs: { theme: 'night' }, tree });
+        try {
+          await session.page.goto(`${origin}/v41/?lang=${lang}&account=1#my/shelf`, { waitUntil: 'load' });
+          await session.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          let frame = null;
+          for (let i = 0; i < 80 && !frame; i++) {
+            frame = session.page.frames().find((f) => /track32-bookshelf/.test(f.url()));
+            if (!frame) await session.page.waitForTimeout(250);
+          }
+          assert.ok(frame, `${lang} ${width} 서재 프레임을 찾지 못했다`);
+          await frame.waitForFunction(() => !!document.querySelector('#shelfMomentLaunch'), null, { timeout: 30000 });
+          await session.page.waitForFunction(({ language, desktop }) => {
+            const text = document.querySelector('#write-menu')?.textContent || '';
+            return document.body.dataset.member === 'in' && (!desktop || (language === 'en' ? text.includes('Add a moment') : text.includes('순간 추가')));
+          }, { language: lang, desktop: width >= 1280 }, { timeout: 20000 });
+          await session.page.evaluate(() => document.fonts?.ready);
+          await session.page.waitForTimeout(300);
+          const scope = await frame.evaluate(() => {
+            const button = document.querySelector('#shelfMomentLaunch');
+            const input = document.querySelector('#searchInput');
+            const br = button.getBoundingClientRect(), ir = input.getBoundingClientRect();
+            const cs = getComputedStyle(button), range = document.createRange();
+            range.selectNodeContents(button.firstChild);
+            const tr = range.getBoundingClientRect();
+            return {
+              text: button.textContent.trim(), sw: button.scrollWidth, cw: button.clientWidth,
+              gapL: Math.round(tr.left - br.left - parseFloat(cs.borderLeftWidth)),
+              gapR: Math.round(br.right - parseFloat(cs.borderRightWidth) - tr.right),
+              lines: range.getClientRects().length,
+              inputPaddingRight: parseFloat(getComputedStyle(input).paddingRight),
+              launchWidth: br.width, insideInput: br.left >= ir.left && br.right <= ir.right + 1,
+            };
+          });
+          const header = await session.page.evaluate(() => {
+            const button = document.querySelector('#write-menu');
+            if (!button || !button.getClientRects().length) return { hidden: true };
+            const br = button.getBoundingClientRect(), cs = getComputedStyle(button), range = document.createRange();
+            range.selectNodeContents(button.firstChild);
+            const tr = range.getBoundingClientRect();
+            const overlaps = [...document.querySelectorAll('.app-header button,.app-header a')].filter((other) => {
+              if (other === button || button.contains(other) || other.contains(button) || !other.getClientRects().length) return false;
+              const r = other.getBoundingClientRect();
+              return br.left < r.right - 1 && r.left < br.right - 1 && br.top < r.bottom - 1 && r.top < br.bottom - 1;
+            }).map((el) => '#' + el.id);
+            return {
+              hidden: false, text: button.textContent.trim(), sw: button.scrollWidth, cw: button.clientWidth,
+              gapL: Math.round(tr.left - br.left - parseFloat(cs.borderLeftWidth)),
+              gapR: Math.round(br.right - parseFloat(cs.borderRightWidth) - tr.right),
+              lines: range.getClientRects().length, overlaps,
+            };
+          });
+          const label = `${lang} ${width}`;
+          measurements.push({ lang, width, scope, header });
+          if (scope.sw > scope.cw) failures.push(`${label} 범위 단추 scrollWidth ${scope.sw} > clientWidth ${scope.cw}`);
+          if (scope.gapL < 10 || scope.gapR < 10) failures.push(`${label} 범위 단추 좌우 여백 ${scope.gapL}/${scope.gapR}px`);
+          if (scope.lines !== 1) failures.push(`${label} 범위 단추 ${scope.lines}줄`);
+          if (!scope.insideInput) failures.push(`${label} 범위 단추가 검색 칸 밖으로 나감`);
+          if (scope.inputPaddingRight + 1 < scope.launchWidth) failures.push(`${label} 검색 칸 오른쪽 여백 ${scope.inputPaddingRight} < 범위 단추 폭 ${scope.launchWidth}`);
+          if (width >= 1280) {
+            if (header.hidden) failures.push(`${label} PC 머리줄 순간 추가 단추가 숨겨짐`);
+            else {
+              if (header.sw > header.cw) failures.push(`${label} 순간 추가 scrollWidth ${header.sw} > clientWidth ${header.cw}`);
+              if (header.gapL < 12 || header.gapR < 12) failures.push(`${label} 순간 추가 좌우 여백 ${header.gapL}/${header.gapR}px`);
+              if (header.lines !== 1) failures.push(`${label} 순간 추가 ${header.lines}줄`);
+              if (header.overlaps.length) failures.push(`${label} 순간 추가와 머리줄 단추 겹침: ${header.overlaps.join(',')}`);
+            }
+          } else if (!header.hidden) failures.push(`${label} 390 머리줄 순간 추가 단추는 숨겨야 함`);
+        } finally { await session.ctx.close().catch(() => {}); }
+      }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  console.log('I18N_TARGET_MEASURE', JSON.stringify(measurements));
+  assert.deepEqual(failures, [], '검색 범위·순간 추가 글자 잘림:\n' + failures.join('\n'));
+});

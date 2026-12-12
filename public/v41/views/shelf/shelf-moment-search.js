@@ -61,6 +61,10 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   launch.setAttribute('aria-expanded', 'false');
   searchHost.classList.add('shelf-find-host');
   searchHost.append(launch);
+  // 글 길이에 맞춰 넓어진 범위 단추만큼 검색 입력의 오른쪽 안쪽 여백을 둔다.
+  const syncLaunchSpace = () => searchHost.style.setProperty('--shelf-find-launch-width', Math.ceil(launch.getBoundingClientRect().width) + 'px');
+  syncLaunchSpace();
+  if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(syncLaunchSpace).observe(launch);
   const section = element(doc, 'section', 'shelf-find');
   section.hidden = true;
   section.id = 'shelfMomentSearch';

@@ -326,3 +326,76 @@ test('트리 화면 문구: 도구 줄·상태 줄·접힌 알약이 언어를 �
     core.setLang('ko');
   }
 });
+
+test('책 화면 문구(book.*): 도구 줄·넘김·빈 안내·이어 보기가 언어를 따르고 한국어는 그대로다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  try {
+    core.setLang('ko');
+    assert.equal(core.t('book.emptyTree'), '이 트리에 아직 순간이 없어요.');
+    assert.equal(core.t('book.onePage'), '1장');
+    assert.equal(core.t('book.twoPage'), '2장');
+    assert.equal(core.t('book.singleViewAria'), '1장 — 한 쪽씩 크게 보기');
+    assert.equal(core.t('book.doubleViewAria'), '2장 — 펼친 책처럼 두 쪽 보기');
+    assert.equal(core.t('book.lensAria'), '확대 — 마우스 근처를 크게 보기');
+    assert.equal(core.t('book.lensOn'), '켜짐');
+    assert.equal(core.t('book.lensOff'), '꺼짐');
+    assert.equal(core.t('book.lensLabel'), '확대');
+    assert.equal(core.t('book.playAll'), '▶ 이어 보기');
+    assert.equal(core.t('book.docTitle'), '러브트리 4.1 · 책');
+    assert.equal(core.t('book.whyPrefix', {why: '이유'}), '연결 이유 · 이유');
+    assert.equal(core.t('book.branchPathsView', {count: 2}), '이어지는 길 2개 보기');
+    assert.equal(core.t('book.branchPointsView', {count: 2}), '갈림길 2곳 보기');
+    assert.equal(core.t('book.branchTitle', {title: '봄', count: 2}), '봄에서 이어진 길 2개');
+    assert.equal(core.t('book.branchMomentCount', {count: 3}), '순간 3개가 이어짐');
+    assert.equal(core.t('book.playbackSkippedCount', {count: 1}), '볼 수 없는 순간 1개를 건너뛰었어요.');
+    assert.equal(core.t('book.playbackSkippedCount', {count: 3}), '볼 수 없는 순간 3개를 건너뛰었어요.');
+    assert.equal(core.t('book.journeySteps', {count: 1}), '1단계');
+    assert.equal(core.t('book.journeyDayN', {days: 3}), '3일째');
+    assert.equal(core.t('book.tocSpreadsCount', {count: 2}), '2장');
+    assert.equal(core.t('book.treeMomentCount', {count: 2}), '2개의 순간');
+    assert.equal(core.t('book.playbackRange', {range: '0:10 ~ 0:20', duration: 10}), '0:10 ~ 0:20 · 10초');
+    assert.equal(core.t('book.momentOrdinalPrefix', {n: 3}), '순간 3 · ');
+    assert.equal(core.t('book.tocDesc'), '순간을 이어진 순서나 장별 전체로 보고, 누르면 그 자리로 넘어가요.');
+    assert.equal(core.t('book.fromBookmark'), '북마크에서 가져옴');
+    assert.equal(core.t('book.branchEmpty'), '제목이 일치하는 길이 없어요.');
+
+    core.setLang('en');
+    assert.equal(core.t('book.emptyTree'), 'This tree has no moments yet.');
+    assert.equal(core.t('book.onePage'), '1 page');
+    assert.equal(core.t('book.twoPage'), '2 pages');
+    assert.equal(core.t('book.singleViewAria'), 'Single page — view one page large');
+    assert.equal(core.t('book.doubleViewAria'), 'Two pages — view like an open book');
+    assert.equal(core.t('book.lensAria'), 'Zoom — enlarge near the mouse');
+    assert.equal(core.t('book.lensOn'), 'On');
+    assert.equal(core.t('book.lensOff'), 'Off');
+    assert.equal(core.t('book.lensLabel'), 'Zoom');
+    assert.equal(core.t('book.playAll'), '▶ Continue');
+    assert.equal(core.t('book.docTitle'), 'LoveTree 4.1 · Book');
+    assert.equal(core.t('book.whyPrefix', {why: 'the reason'}), 'Why it connects · the reason');
+    assert.equal(core.t('book.branchPathsView', {count: 1}), 'View the branching path (1 moment)', 'en 단수');
+    assert.equal(core.t('book.branchPathsView', {count: 3}), 'View branching paths (3 moments)', 'en 복수');
+    assert.equal(core.t('book.branchPointsView', {count: 1}), 'View 1 branch point');
+    assert.equal(core.t('book.branchPointsView', {count: 2}), 'View 2 branch points');
+    assert.equal(core.t('book.branchTitle', {title: 'Spring', count: 1}), 'Spring branches into 1 path');
+    assert.equal(core.t('book.branchTitle', {title: 'Spring', count: 2}), 'Spring branches into 2 paths');
+    assert.equal(core.t('book.branchMomentCount', {count: 1}), '1 moment continues here');
+    assert.equal(core.t('book.branchMomentCount', {count: 3}), '3 moments continue here');
+    assert.equal(core.t('book.playbackSkippedCount', {count: 1}), 'Skipped 1 moment you can’t watch.', 'en 단수');
+    assert.equal(core.t('book.playbackSkippedCount', {count: 3}), 'Skipped 3 moments you can’t watch.', 'en 복수');
+    assert.equal(core.t('book.journeySteps', {count: 1}), '1 step');
+    assert.equal(core.t('book.journeySteps', {count: 3}), '3 steps');
+    assert.equal(core.t('book.journeyDayN', {days: 3}), 'Day 3');
+    assert.equal(core.t('book.tocSpreadsCount', {count: 1}), '1 spread');
+    assert.equal(core.t('book.tocSpreadsCount', {count: 2}), '2 spreads');
+    assert.equal(core.t('book.treeMomentCount', {count: 1}), '1 moment');
+    assert.equal(core.t('book.treeMomentCount', {count: 2}), '2 moments');
+    assert.equal(core.t('book.playbackRange', {range: '0:10 ~ 0:20', duration: 10}), '0:10 ~ 0:20 · 10 seconds');
+    assert.equal(core.t('book.momentOrdinalPrefix', {n: 3}), 'Moment 3 · ');
+    assert.equal(core.t('book.tocDesc'), 'View moments in connected order or by spread. Tap to jump there.');
+    assert.equal(core.t('book.fromBookmark'), 'Imported from bookmarks');
+    assert.equal(core.t('book.branchEmpty'), 'No paths match that title.');
+  } finally {
+    core.setLang('ko');
+  }
+});
