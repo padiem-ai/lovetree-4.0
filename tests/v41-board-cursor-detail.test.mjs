@@ -99,10 +99,12 @@ async function openHost(browser, url, { width = 1440, height = 900, theme, fixtu
   try {
     await frame.waitForSelector('.surface', { timeout: 20000 });
     await frame.waitForFunction(() => document.querySelectorAll('#cardLayer .card').length > 0, null, { timeout: 20000 });
+    // 고정 대기 600ms 대신 시작 자리 적용이 끝난 신호(ltBoardView ready)를 기다린다.
+    await frame.waitForFunction(() => document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 20000 });
   } catch (e) {
     throw new Error(`보드 화면이 열리지 않았다(${width}×${height}): ${String(e).slice(0, 200)} / 화면 문제: ${problems.join(' | ') || '없음'}`);
   }
-  await page.waitForTimeout(600);
+  await frame.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return { context, page, frame, problems };
 }
 
