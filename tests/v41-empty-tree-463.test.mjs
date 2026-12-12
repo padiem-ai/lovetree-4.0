@@ -348,6 +348,7 @@ test('#1940 4번 처음 읽기 실패: 로그인 안내 대신 실패 문구와 
 
 // #1940 26번: 뜻 모를 말. 트리가 하나도 없는 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 처음이라 새로 만들어진다고 말해 준다.
 // 담기 창의 '초안으로 보기'는 '확인하고 담기'로, 설정의 '지금 방식/새 방식'은 무엇이 다른지 보이는 이름으로 바꿨다.
+// #2626 6: 바로 저장 '바로 담기'와 나란히 '고쳐서 담기'로 이름이 바뀌었다.
 test('#1940 26번 쉬운 말: 새 회원의 담기 줄은 새로 만들어진다고 말하고, 초안·지금 방식·새 방식을 쓰지 않는다', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {
   const { openShellState } = await import('./helpers/shell-states.mjs');
   const server = await serve();
@@ -369,7 +370,7 @@ test('#1940 26번 쉬운 말: 새 회원의 담기 줄은 새로 만들어진다
         }));
         rows.push({ label, ...m });
         assert.match(m.line, /새로 만들어/, label + ': 트리가 없으면 새로 만들어진다고 말한다(' + m.line + ')');
-        assert.equal(m.scout, '확인하고 담기', label + ': 담기 전 확인 단추 이름');
+        assert.equal(m.scout, '고쳐서 담기', label + ': 담기 전 확인 단추 이름(#2626 6)');
         assert.doesNotMatch(m.panelText, /초안/, label + ': 담기 창에 어려운 말(초안)이 없다');
         assert.equal(m.cleanup.length, 2, label + ': 정리 방식은 둘');
         for (const name of m.cleanup) assert.doesNotMatch(name, /지금|새 방식/, label + ': 때를 가리키는 이름이 아니다(' + name + ')');
