@@ -2,15 +2,20 @@
 // 화면(iframe)과 셸이 같이 쓴다. 저장은 여기서 하지 않는다: 셸이 기존 member.apply('new'/'add')로
 // 도메인 함수(createTree/addMoment)와 workspace PUT을 그대로 쓴다.
 import {EMOTIONS, normalizeEmotion, safeUrl, suggestMomentTitle} from './domain.mjs';
+import { t } from './i18n/index.mjs';
 
 export const JOURNEY_STORAGE_KEY = 'lovetree.v41.first-journey';
 export const JOURNEY_COMPLETION_KEY = 'lovetree.v41.first-journey.finished';
+const journeyStep = (index, key, labelKey, fallback) => Object.defineProperty({index, key}, 'label', {
+  enumerable: true,
+  get: () => { const text = t(labelKey); return text && text !== labelKey ? text : fallback; }
+});
 export const JOURNEY_STEPS = Object.freeze([
-  {index: '00', key: 'subject', label: '트리 이름'},
-  {index: '01', key: 'first', label: '첫 순간'},
-  {index: '02', key: 'memory', label: '마음 남기기'},
-  {index: '03', key: 'next', label: '다음 영상 잇기'},
-  {index: '04', key: 'growth', label: '성장'},
+  journeyStep('00', 'subject', 'journey.stepSubject', '트리 이름'),
+  journeyStep('01', 'first', 'journey.stepFirst', '첫 순간'),
+  journeyStep('02', 'memory', 'journey.stepMemory', '마음 남기기'),
+  journeyStep('03', 'next', 'journey.stepNext', '다음 영상 잇기'),
+  journeyStep('04', 'growth', 'journey.stepGrowth', '성장'),
 ]);
 import {localDateOnly} from './local-date.mjs';
 export const JOURNEY_LAST_STEP = JOURNEY_STEPS.length - 1;
@@ -143,8 +148,8 @@ export function journeyRestoreQuestion(draft) {
   if (!journeyDraftHasContent(draft)) return '';
   const subject = trimmed(draft.subject);
   return subject
-    ? `작성 중이던 첫 순간이 있어요. “${subject}”에서 이어서 쓸까요?`
-    : '작성 중이던 첫 순간이 있어요. 이어서 쓸까요?';
+    ? t('journey.restoreWithSubject', {subject})
+    : t('journey.restorePlain');
 }
 
 export function nextJourneyStep(step) {
@@ -159,26 +164,26 @@ export function journeyStepProblem(step, draft = {}) {
   const value = normalizeJourneyDraft(draft);
   const current = clampStep(step);
   if (current === 0) {
-    if (!trimmed(value.subject)) return '좋아하는 대상을 적어 주세요.';
-    if (Array.from(trimmed(value.subject)).length > LIMIT.subject) return `좋아하는 대상은 ${LIMIT.subject}자까지 적을 수 있어요.`;
+    if (!trimmed(value.subject)) return t('journey.problemSubject');
+    if (Array.from(trimmed(value.subject)).length > LIMIT.subject) return t('journey.problemSubjectTooLong', {max: LIMIT.subject});
     return '';
   }
   if (current === 1) {
-    if (!value.url) return '첫 순간의 링크나 사진 주소를 넣어 주세요.';
+    if (!value.url) return t('journey.problemUrl');
     try { safeUrl(value.url); } catch (error) { return error.message; }
     return '';
   }
   if (current === 2) {
     if (!value.savedTreeId) {
-      if (!trimmed(value.subject)) return '좋아하는 대상을 먼저 적어 주세요.';
-      if (!value.url) return '첫 순간의 링크나 사진 주소를 먼저 넣어 주세요.';
+      if (!trimmed(value.subject)) return t('journey.problemSubjectFirst');
+      if (!value.url) return t('journey.problemUrlFirst');
     }
-    if (!validDay(value.date)) return '기억할 시점을 확인해 주세요.';
+    if (!validDay(value.date)) return t('journey.problemDate');
     return '';
   }
   if (current === 3) {
     if (value.skipped) return '';
-    if (!value.nextUrl) return '다음 링크를 넣거나 나중에 잇기를 눌러 주세요.';
+    if (!value.nextUrl) return t('journey.problemNextUrl');
     try { safeUrl(value.nextUrl); } catch (error) { return error.message; }
     return '';
   }
@@ -190,9 +195,9 @@ export function journeyPreviewTitle(draft = {}) {
   try {
     return suggestMomentTitle({title: '', note: trimmed(value.reason) || value.note, url: value.url,
       mediaMetadata: value.mediaTitle ? {title: value.mediaTitle} : null})
-      || '아직 비어 있는 첫 순간';
+      || t('journey.previewEmpty');
   } catch {
-    return '아직 비어 있는 첫 순간';
+    return t('journey.previewEmpty');
   }
 }
 
@@ -204,8 +209,8 @@ export function journeySavePlan(draft = {}) {
   const savedMomentId = value.savedMomentId;
   let first = null;
   if (!treeId) {
-    if (!trimmed(value.subject)) throw new Error('좋아하는 대상을 적어 주세요.');
-    if (!value.url) throw new Error('첫 순간의 링크나 사진 주소를 넣어 주세요.');
+    if (!trimmed(value.subject)) throw new Error(t('journey.problemSubject'));
+    if (!value.url) throw new Error(t('journey.problemUrl'));
     first = {
       subject: trimmed(value.subject),
       url: safeUrl(value.url),

@@ -253,7 +253,7 @@ function hookLanguage() {
  * 직접 쓰기 입력 줄 자체는 만들지 않는다 — customTrigger를 누르면 onCustom으로 맡기고, 입력 줄은 부르는 쪽이 둔다.
  * insideOf를 주면 그 안의 누름은 바깥 누름으로 치지 않는다(기본은 container).
  */
-export function createTranslationLangPicker({ trigger, container, getCurrent, onChoose, onCustom, onOpen, insideOf } = {}) {
+export function createTranslationLangPicker({ trigger, container, getCurrent, onChoose, onCustom, onOpen, insideOf, customMode = 'input' } = {}) {
   const doc = trigger?.ownerDocument || globalThis.document;
   const make = (tag, className) => { const node = doc.createElement(tag); node.className = className; return node; };
   const langCodeOf = (item) => item.attrs?.get('data-translation-lang-code') ?? item.getAttribute?.('data-translation-lang-code');
@@ -272,7 +272,8 @@ export function createTranslationLangPicker({ trigger, container, getCurrent, on
   });
   const customTrigger = make('button', 'lt-translate-menu-item lt-translate-custom-trigger');
   customTrigger.type = 'button';
-  customTrigger.setAttribute('role', 'menuitemradio');
+  // assist 모드(글 번역 목록)는 직접 쓰기가 아니라 AI 부탁 단추라 라디오가 아니다.
+  customTrigger.setAttribute('role', customMode === 'assist' ? 'menuitem' : 'menuitemradio');
   customTrigger.tabIndex = -1;
   customTrigger.addEventListener('click', () => { onCustom?.(); bringIntoView(); });
   menu.append(...presetButtons, customTrigger);
@@ -281,8 +282,9 @@ export function createTranslationLangPicker({ trigger, container, getCurrent, on
   function paint() {
     const current = String(getCurrent?.() ?? '');
     menu.setAttribute('aria-label', t('translation.pickLanguage'));
-    customTrigger.textContent = t('translation.customOther');
-    customTrigger.setAttribute('aria-checked', String(Boolean(current) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === current)));
+    customTrigger.textContent = t(customMode === 'assist' ? 'translation.askAi' : 'translation.customOther');
+    if (customMode === 'assist') customTrigger.removeAttribute?.('aria-checked');
+    else customTrigger.setAttribute('aria-checked', String(Boolean(current) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === current)));
     for (const [index, item] of presetButtons.entries()) {
       item.setAttribute('aria-checked', String(langCodeOf(item) === current));
       item.textContent = t(TRANSLATION_LANG_PRESETS[index].key);
@@ -359,29 +361,29 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
   picker.setAttribute('aria-haspopup', 'menu');
   picker.setAttribute('aria-expanded', 'false');
   note.setAttribute('role', 'status');
-  // #2532: 자주 쓰는 언어 다음 맨 아래 '다른 언어 직접 쓰기…' — 고르면 입력 칸과 확인 단추가 나타난다.
-  const customRow = make('div', 'lt-translate-custom-row');
-  const customInput = make('input', 'lt-translate-custom');
-  customInput.type = 'text';
-  customInput.maxLength = 60;
-  const customApply = make('button', 'lt-translate-custom-apply');
-  customApply.type = 'button';
-  customRow.hidden = true;
-  customRow.append(customInput, customApply);
+  // 글 번역 목록 맨 아래는 직접 쓰기가 아니라 '✦ AI에게 부탁하기…' — 고르면 목록을 닫고 도우미 판을 이 글을 담아 연다.
+  function askAi() {
+    langPicker.close();
+    if (!source) return;
+    // 글이 모달 창 안에 있으면 그 창이 판을 가리므로 먼저 닫는다(판이 그 글을 맥락으로 받는다).
+    try {
+      let dialog = picker.closest?.('dialog[open]');
+      for (let depth = 0; dialog && depth < 5; depth++) { dialog.close?.(); dialog = picker.closest?.('dialog[open]'); }
+    } catch { /* 닫지 못해도 판은 열린다 */ }
+    const view = doc.defaultView || globalThis;
+    view.dispatchEvent?.(new CustomEvent('lt41-assist-open', { detail: {
+      from: picker,
+      initialContent: { type: 'translate', id: String(source.id || ''), title: t('translation.askTitle'), text: String(original || source.text || '').slice(0, 2000) },
+    } }));
+  }
   const langPicker = createTranslationLangPicker({
     trigger: picker,
     container: box,
+    customMode: 'assist',
     getCurrent: () => currentTranslationTarget(getLang()),
     onChoose: (code) => chooseLang(code),
-    onCustom: () => { customRow.hidden = false; try { customInput.focus?.(); } catch { /* 초점이 없어도 입력은 된다 */ } },
-    onOpen: () => {
-      const pref = readTranslationLangPref();
-      const customNow = Boolean(pref) && !TRANSLATION_LANG_PRESETS.some((preset) => preset.code === pref);
-      customInput.value = customNow ? pref : '';
-      customRow.hidden = !customNow;
-    },
+    onCustom: () => askAi(),
   });
-  langPicker.menu.append(customRow);
   box.hidden = true; badge.hidden = true; note.hidden = true;
   box.append(toggle, picker, note, langPicker.menu);
   textNode.before(badge);
@@ -411,9 +413,6 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     if (targetCode) toggle.setAttribute('lang', targetCode); else toggle.removeAttribute?.('lang');
     picker.textContent = '▾';
     picker.setAttribute('aria-label', t('translation.pickLanguage'));
-    customInput.setAttribute('aria-label', t('translation.customLanguage'));
-    customInput.placeholder = t('translation.customPlaceholder');
-    customApply.textContent = t('translation.apply');
     langPicker.paint();
   };
   const restore = () => {
@@ -462,11 +461,6 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     if (!source) return;
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
-  customApply.addEventListener('click', () => chooseLang(customInput.value));
-  customInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { event.preventDefault(); chooseLang(customInput.value); }
-  });
-
   toggle.addEventListener('click', async () => {
     if (!source || phase === 'busy') return;
     if (translated) {

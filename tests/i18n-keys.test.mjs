@@ -11,7 +11,9 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
 import '../public/v41/i18n/core.js';
-import {accountPresentation, treePickerText} from '../public/v41/header-state.mjs';
+import {accountPresentation, treePickerText, themeButtonLabel} from '../public/v41/header-state.mjs';
+import {STATE_TEXT, failedText, emptyText} from '../public/v41/state-notice.mjs';
+import {JOURNEY_STEPS, journeyStepProblem, journeyRestoreQuestion, journeyPreviewTitle} from '../public/v41/first-journey.mjs';
 import {loginPromptText, loginPromptButton} from '../public/v41/shell/login-prompt.mjs';
 import {loginNoticeText, loginNoticeButton} from '../public/v41/shell/login-notice.mjs';
 import {shareCopyFailure} from '../public/v41/share-link.mjs';
@@ -234,6 +236,93 @@ test('#2535 A3: 주소 언어가 세션에만 남아 저장 언어보다 먼저 
   } finally {
     globalThis.localStorage = prevLocal;
     globalThis.sessionStorage = prevSession;
+    core.setLang('ko');
+  }
+});
+
+test('공용 파일 문구: 상태 화면·첫 여정·테마 이름이 언어를 따르고 한국어는 그대로다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  try {
+    core.setLang('ko');
+    assert.equal(STATE_TEXT.retry, '다시 시도');
+    assert.equal(failedText('공지').title, '공지를 불러오지 못했어요');
+    assert.equal(failedText('내 서재').title, '내 서재를 불러오지 못했어요');
+    assert.equal(emptyText('공지').title, '공지가 아직 없어요');
+    assert.equal(emptyText('내 책').title, '내 책이 아직 없어요');
+    assert.equal(JOURNEY_STEPS[0].label, '트리 이름');
+    assert.equal(journeyStepProblem(0, {}), '좋아하는 대상을 적어 주세요.');
+    assert.equal(journeyRestoreQuestion({subject: '윤슬'}), '작성 중이던 첫 순간이 있어요. “윤슬”에서 이어서 쓸까요?');
+    assert.equal(journeyPreviewTitle({}), '아직 비어 있는 첫 순간');
+    assert.equal(themeButtonLabel('night'), '정원', '한국어 테마 이름은 그대로다');
+    assert.equal(core.t('header.treeMetaCount', {count: 1}), '순간 1개');
+    assert.equal(core.t('header.treeMetaLast', {count: 40, last: '8.22'}), '순간 40개 · 마지막 8.22');
+    assert.equal(core.t('label.type.photo'), '사진');
+    assert.equal(core.t('board.mobileSelectedCaption'), '선택한 순간');
+    assert.equal(core.t('board.selectedMoment'), '고른 순간', '기존 키는 그대로다');
+
+    core.setLang('en');
+    assert.equal(STATE_TEXT.retry, 'Try again');
+    assert.equal(failedText('공지').title, 'Couldn’t load Notices.');
+    assert.equal(failedText('내 서재').title, 'Couldn’t load your library.');
+    assert.equal(emptyText('공지').title, 'No Notices yet.');
+    assert.equal(emptyText('내 책').title, 'No your book yet.');
+    assert.equal(JOURNEY_STEPS[0].label, 'Tree name');
+    assert.equal(JOURNEY_STEPS[4].label, 'Growth');
+    assert.equal(journeyStepProblem(0, {}), 'Please write what you love.');
+    assert.equal(journeyRestoreQuestion({subject: 'Yoonseul'}), 'You have a first moment in progress. Continue from “Yoonseul”?');
+    assert.equal(journeyPreviewTitle({}), 'A first moment, still empty');
+    assert.equal(themeButtonLabel('night'), 'Garden');
+    assert.equal(core.t('header.treeMetaCount', {count: 1}), '1 moment', 'en 단수');
+    assert.equal(core.t('header.treeMetaCount', {count: 40}), '40 moments', 'en 복수');
+    assert.equal(core.t('header.treeMetaLast', {count: 1, last: '8.22'}), '1 moment · last 8.22');
+    assert.equal(core.t('treeTitle.momentCount', {count: 1}), '1 moment');
+    assert.equal(core.t('treeTitle.momentCount', {count: 2}), '2 moments');
+    assert.equal(core.t('label.type.photo'), 'Photo');
+    assert.equal(core.t('board.mobileSelectedCaption'), 'Selected moment');
+    assert.equal(core.t('board.widePanelCount', {count: 1}), '1 moment saved');
+    assert.equal(core.t('board.widePanelCount', {count: 12}), '12 moments saved');
+  } finally {
+    core.setLang('ko');
+  }
+});
+
+test('트리 화면 문구: 도구 줄·상태 줄·접힌 알약이 언어를 따르고 한국어는 그대로다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  try {
+    core.setLang('ko');
+    assert.equal(core.t('tree.goRoot'), '뿌리로');
+    assert.equal(core.t('tree.statusCount', {visible: 4, total: 40, count: 40}), '순간 4/40개');
+    assert.equal(core.t('tree.statusFolded', {count: 36}), '접힌 순간 36개');
+    assert.equal(core.t('tree.foldedCount', {count: 36}), '+36개');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 3, size: 36}), '접힌 갈림 3개 펼치기 (순간 36개)');
+    assert.equal(core.t('tree.fold'), '접기');
+    assert.equal(core.t('tree.refoldAria', {count: 2}), '갈림 2개를 다시 접기');
+    assert.equal(core.t('tree.fromRoot', {n: 3}), '뿌리에서 3번째');
+    assert.equal(core.t('tree.enterFullscreenAria'), '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다');
+    assert.equal(core.t('tree.statusEmpty'), '순간 0개');
+
+    core.setLang('en');
+    assert.equal(core.t('tree.goRoot'), 'To the root');
+    assert.equal(core.t('tree.fitAria'), 'Fit');
+    assert.equal(core.t('tree.zoomOutAria'), 'Zoom out');
+    assert.equal(core.t('tree.statusCount', {visible: 1, total: 1, count: 1}), '1/1 moment', 'en 단수');
+    assert.equal(core.t('tree.statusCount', {visible: 4, total: 40, count: 40}), '4/40 moments', 'en 복수');
+    assert.equal(core.t('tree.statusFolded', {count: 1}), '1 folded moment');
+    assert.equal(core.t('tree.statusFolded', {count: 36}), '36 folded moments');
+    assert.equal(core.t('tree.foldedCount', {count: 36}), '+36');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 1, size: 36}), 'Expand 1 folded branch (36 moments)');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 3, size: 36}), 'Expand 3 folded branches (36 moments)');
+    assert.equal(core.t('tree.fold'), 'Collapse');
+    assert.equal(core.t('tree.refoldAria', {count: 1}), 'Collapse the branch again');
+    assert.equal(core.t('tree.refoldAria', {count: 2}), 'Collapse 2 branches again');
+    assert.equal(core.t('tree.fromRoot', {n: 3}), 'Moment 3 from the root');
+    assert.equal(core.t('tree.enterFullscreenAria'), 'Fullscreen — hide the header and enlarge the tree');
+    assert.equal(core.t('tree.statusGifted', {count: 36}), '36 bundled moments');
+    assert.equal(core.t('tree.ornamentUnfoldAria', {count: 1}), 'Unfold 1 bundled moment');
+    assert.equal(core.t('tree.xmasShape'), 'Tree shape');
+  } finally {
     core.setLang('ko');
   }
 });

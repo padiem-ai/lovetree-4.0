@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {connectionLabel, filterLabel, isSmallTarget, nodeStep, focusWrap, focusReturnTarget} from '../public/v41/view-a11y.mjs';
+import {setLang} from '../public/v41/i18n/index.mjs';
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -15,6 +16,19 @@ test('board filter labels name both native selects', () => {
   assert.equal(filterLabel('media'), '미디어 필터');
   assert.equal(filterLabel('keyword'), '키워드 필터');
   assert.equal(filterLabel('other'), '');
+});
+
+test('connection·filter labels in English keep counts (singular·plural)', () => {
+  try {
+    setLang('en');
+    assert.equal(connectionLabel(1), '1 connected line');
+    assert.equal(connectionLabel(4), '4 connected lines');
+    assert.equal(filterLabel('media'), 'Media filter');
+    assert.equal(filterLabel('keyword'), 'Keyword filter');
+  } finally {
+    setLang('ko');
+  }
+  assert.equal(connectionLabel(4), '이어진 선 4개', '한국어로 되돌아온다');
 });
 
 test('network keyboard navigation wraps and supports Home/End', () => {

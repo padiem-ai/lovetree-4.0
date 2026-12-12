@@ -99,10 +99,12 @@ async function openHost(browser, url, { width = 1440, height = 900, theme, fixtu
   try {
     await frame.waitForSelector('.surface', { timeout: 20000 });
     await frame.waitForFunction(() => document.querySelectorAll('#cardLayer .card').length > 0, null, { timeout: 20000 });
+    // 고정 대기 600ms 대신 시작 자리 적용이 끝난 신호(ltBoardView ready)를 기다린다.
+    await frame.waitForFunction(() => document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 20000 });
   } catch (e) {
     throw new Error(`보드 화면이 열리지 않았다(${width}×${height}): ${String(e).slice(0, 200)} / 화면 문제: ${problems.join(' | ') || '없음'}`);
   }
-  await page.waitForTimeout(600);
+  await frame.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return { context, page, frame, problems };
 }
 
@@ -564,6 +566,44 @@ test('7. 화면: 390px 고르기 칸은 순간 상세와 같은 원래 제목을
   }, changed);
   await frame.waitForFunction(title => [...document.querySelectorAll('.lt-moment-picker select option')].some(option => option.textContent === `2. ${title}`), changed, { timeout: 5000 });
   assert.equal((await optionLabels())[1], `2. ${changed}`, '서버 기록이 갱신되면 고르기 칸도 새 원래 제목으로 바뀐다');
+});
+
+// 기본 모양 칸 정리: 390 고르기 칸(select)이 브라우저 기본 흰 바탕이 아니라 테마 입력칸 토큰을 따르고,
+// 옆 '책 열기' 단추와 높이·모서리가 같다(밤·정원).
+test('7-1. 화면: 390 고르기 칸은 기본 흰 칸이 아니라 테마 토큰을 따르고 옆 단추와 높이가 같다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const tree = chainTree(3);
+  const browser = await chromium.launch();
+  const expected = {
+    night: { bg: 'rgba(7, 7, 12, 0.9)', color: 'rgb(245, 241, 233)' },
+    garden: { bg: 'rgb(255, 253, 248)', color: 'rgb(64, 53, 54)' }
+  };
+  t.after(async () => { await browser.close().catch(() => {}); });
+  for (const theme of ['night', 'garden']) {
+    const server = await serve({ '/host.html': hostHTML(tree) });
+    let context = null;
+    try {
+      const opened = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, { width: 390, height: 844, theme });
+      context = opened.context;
+      const { frame, problems } = opened;
+      assert.deepEqual(problems, [], theme + ' 화면 오류 없음: ' + problems.join(' | '));
+      const m = await frame.evaluate(() => {
+        const s = document.querySelector('.lt-moment-picker select');
+        const b = document.querySelector('.lt-moment-picker button');
+        const sr = s.getBoundingClientRect(); const br = b.getBoundingClientRect();
+        const scs = getComputedStyle(s); const bcs = getComputedStyle(b);
+        return { bg: scs.backgroundColor, border: scs.borderTopColor, color: scs.color, radius: scs.borderRadius, buttonRadius: bcs.borderRadius, selectH: Math.round(sr.height), buttonH: Math.round(br.height), scheme: scs.colorScheme };
+      });
+      assert.equal(m.bg, expected[theme].bg, theme + ' 고르기 칸 바탕은 테마 토큰(기본 흰색 아님)');
+      assert.notEqual(m.bg, 'rgb(255, 255, 255)', theme + ' 고르기 칸이 기본 흰 칸이 아니다');
+      assert.equal(m.color, expected[theme].color, theme + ' 고르기 칸 글자색');
+      assert.ok(Math.abs(m.selectH - m.buttonH) <= 1, theme + ' 고르기 칸과 책 열기 단추 높이가 같다(' + m.selectH + '/' + m.buttonH + ')');
+      assert.equal(m.radius, m.buttonRadius, theme + ' 고르기 칸 모서리가 옆 단추와 같다(' + m.radius + ')');
+      assert.equal(m.scheme, theme === 'garden' ? 'light' : 'dark', theme + ' 화살표 쪽 color-scheme이 테마를 따른다');
+    } finally {
+      await context?.close().catch(() => {});
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
 });
 
 test('8. 화면: 보드의 테마·정렬·확대·필터는 뒤로 가기 기록을 늘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {

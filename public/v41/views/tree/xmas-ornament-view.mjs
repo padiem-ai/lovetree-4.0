@@ -5,6 +5,7 @@ import { XMAS_PLATES } from './xmas-plates.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
+import { t } from '/v41/i18n/index.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 // 누름 영역 44픽셀. 화면에서 잰 값이 반올림으로 44보다 작아지지 않게 조금 여유를 둔다.
@@ -72,7 +73,7 @@ function noteMark() {
 }
 function momentTitle(moment) {
   const display=displayMoment({...moment,note:moment.note??moment.memo});
-  const title=String(display.title||moment.title||moment.memo||'제목 없음').trim();
+  const title=String(display.title||moment.title||moment.memo||t('tree.untitled')).trim();
   const full=String(moment.mediaMetadata?.title||moment.title||moment.memo||title).trim()||title;
   return {title,full,date:display.date||String(moment.date||'')};
 }
@@ -130,7 +131,7 @@ function momentButton(card,selected) {
   }
   node.append(fixture,make('span','lt-xmas-caption',title.title));
   node.setAttribute('aria-label',[
-    card.isStar?'꼭대기 별 순간':card.root?'첫 순간':'장식 순간',
+    card.isStar?t('tree.ornamentStar'):card.root?t('tree.firstMoment'):t('tree.ornamentMoment'),
     title.date,m.emotion,title.full
   ].filter(Boolean).join(' · '));
   node.title=[title.date,m.emotion,title.full].filter(Boolean).join(' · ');
@@ -147,8 +148,8 @@ function giftButton(gift,expanded) {
     '--x':gift.x+'px','--y':gift.y+'px','--w':gift.w+'px','--h':gift.h+'px'
   })) node.style.setProperty(key,value);
   // 그림 속 선물 상자가 곧 단추다. 숫자 표만 얹는다.
-  node.append(make('span','lt-xmas-gift-caption',expanded?'접기':'+'+gift.count+'개'));
-  node.setAttribute('aria-label',expanded?'펼친 순간 다시 묶기':'묶인 순간 '+gift.count+'개 펼치기');
+  node.append(make('span','lt-xmas-gift-caption',expanded?t('tree.fold'):t('tree.foldedCount', {count: gift.count})));
+  node.setAttribute('aria-label',expanded?t('tree.ornamentRefoldAria'):t('tree.ornamentUnfoldAria', {count: gift.count}));
   return node;
 }
 
@@ -390,8 +391,8 @@ export function createXmasOrnamentView() {
     document.documentElement.dataset.ltTreeShape='xmas';
     document.documentElement.dataset.ltXmasDense=model.total>=100?'true':'false';
     stage.classList.toggle('has-pick',!!state.pick);
-    const label=model.hidden?' · 선물에 '+model.hidden+'개':'';
-    if(byId('treeDetail')?.hidden)byId('note').textContent='순간 '+model.visible+'/'+model.total+'개'+label;
+    const label=model.hidden?' · '+t('tree.statusGifted', {count: model.hidden}):'';
+    if(byId('treeDetail')?.hidden)byId('note').textContent=t('tree.statusCount', {visible: model.visible, total: model.total, count: model.total})+label;
     const perf=window.__LT_TREE_VIEW__?.perf;
     local.metrics={
       cards:model.cards.filter(c=>c.kind==='moment').length,

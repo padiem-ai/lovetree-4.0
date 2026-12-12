@@ -1577,3 +1577,48 @@ test('#2580 390 영어 설정: 탈퇴 확인 문구와 계정 탭 세로 목록(
     assertRows(koRows, '한국어 390');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// 기본 모양 칸 정리: 탈퇴 확인 입력칸이 브라우저 기본(흰 네모·높이 25px)이 아니라 테마 입력칸 토큰을 따른다.
+test('탈퇴 확인 입력칸은 기본 모양이 아니라 테마 입력칸 토큰을 따른다(밤·정원, 포커스 테두리)', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const expected = {
+    night: { bg: 'rgba(7, 7, 12, 0.9)', color: 'rgb(245, 241, 233)', border: 'rgba(245, 241, 233, 0.4)' },
+    garden: { bg: 'rgb(255, 253, 248)', color: 'rgb(64, 53, 54)', border: 'rgba(152, 80, 94, 0.72)' }
+  };
+  for (const theme of ['night', 'garden']) {
+    const { server, ctx, page, base } = await boot952(browser, { width: 390, theme });
+    try {
+      await page.route('**/api/account', async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: false }) });
+      });
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
+      await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+      await page.waitForFunction(() => document.getElementById('account-confirm-hint')?.textContent.includes('탈퇴합니다'), null, { timeout: 8000 });
+      await page.locator('#account-confirm').scrollIntoViewIfNeeded();
+      const m = await page.evaluate(() => {
+        const el = document.getElementById('account-confirm');
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return { bg: cs.backgroundColor, border: cs.borderTopColor, color: cs.color, radius: cs.borderRadius, height: Math.round(r.height) };
+      });
+      assert.equal(m.bg, expected[theme].bg, theme + ' 바탕은 테마 입력칸 바탕(기본 흰색 아님)');
+      assert.notEqual(m.bg, 'rgb(255, 255, 255)', theme + ' 바탕이 기본 흰색이 아니다');
+      assert.equal(m.border, expected[theme].border, theme + ' 테두리색');
+      assert.equal(m.color, expected[theme].color, theme + ' 글자색');
+      assert.equal(m.radius, '9px', theme + ' 모서리는 같은 화면 입력칸과 같다');
+      assert.equal(m.height, 44, theme + ' 높이는 다른 입력칸과 같은 44px');
+      await page.locator('#account-confirm').click();
+      await page.keyboard.type('탈퇴합니다');
+      const focused = await page.evaluate(() => {
+        const cs = getComputedStyle(document.getElementById('account-confirm'));
+        return { active: document.activeElement?.id || '', outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, border: cs.borderTopColor };
+      });
+      assert.equal(focused.active, 'account-confirm', theme + ' 입력칸에 포커스가 간다');
+      assert.notEqual(focused.outlineStyle, 'none', theme + ' 포커스 테두리가 보인다(outline ' + focused.outlineStyle + ')');
+      assert.notEqual(focused.outlineWidth, '0px', theme + ' 포커스 테두리 너비가 있다');
+    } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
+  }
+  await browser.close();
+});
