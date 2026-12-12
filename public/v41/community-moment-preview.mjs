@@ -1,4 +1,5 @@
 import {el} from './community-moment-dom.mjs';
+import {t} from './i18n/index.mjs';
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 import {playableMomentVideoId,momentFeedKey,stillMomentPresentation} from './community-moments-media.mjs';
 export {WIDE_PREVIEW_COUNT,momentThumbnails};
@@ -25,12 +26,12 @@ export function createMomentPreviews(stage,previewCard){
   column.append(heading,list);stage.append(column);
   return {column,heading,title,note,list};
  }
- const previousPreview=previewColumn('previous','이전 순간');
- const nextPreview=previewColumn('next','다음 순간');
+ const previousPreview=previewColumn('previous',t('explore.prevMomentAria'));
+ const nextPreview=previewColumn('next',t('explore.nextMomentAria'));
  // 1440 이상은 머리말이 달라진다(왼쪽은 이어진 공개 트리). 너비가 바뀌어도 맞게 다시 쓴다.
  function paintPreviewHeadings(){
   const side=!!sidePreviews?.matches;
-  const text=side?{previous:['이 장면을 모은 트리','함께 보는 공개 트리'],next:['다음 순간','']}:{previous:['이전 순간',''],next:['다음 순간','']};
+  const text=side?{previous:[t('explore.sidePrevTitle'),t('explore.sidePrevNote')],next:[t('explore.nextMomentAria'),'']}:{previous:[t('explore.prevMomentAria'),''],next:[t('explore.nextMomentAria'),'']};
   for(const [name,preview] of [['previous',previousPreview],['next',nextPreview]]){
    preview.title.textContent=text[name][0];preview.column.setAttribute('aria-label',text[name][0]);preview.note.textContent=text[name][1];
   }
