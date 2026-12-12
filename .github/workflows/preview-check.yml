@@ -1348,6 +1348,16 @@ jobs:
           node --test --test-concurrency=1 tests/v41-write-panel-868.test.mjs tests/v41-quick-gap.test.mjs tests/v41-shelf-new-tree.test.mjs
           echo "쓰기 창·간격·새 트리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2567: 트리·보드·책 도구 줄 AI 입구 — 자리·390 넘침·첫 말·빠른 부탁·함께 보낼 내용과 트리 정리 카드 저장 흐름. 건너뜀=실패.
+      - name: 트리·보드·책 AI 입구 시험(건너뜀=실패 — #2567)
+        env:
+          LT_2567_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-assist-entry-tree-board-book-2567.test.mjs
+          echo "트리·보드·책 AI 입구 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # B-05: 화면 간 상태 시험 연결(건너뜀=실패) — 서재가 셸 상태를 같이 보게 한다(#2286).
       - name: 화면 간 상태 시험(건너뜀=실패 — #2286)
         env:

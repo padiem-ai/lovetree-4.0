@@ -26,7 +26,9 @@ export function attachAssistEntry(container, { screen = '', makeContent, beforeO
     const content = (typeof makeContent === 'function' ? makeContent() : null) || {};
     if (typeof beforeOpen === 'function') beforeOpen();
     const view = doc.defaultView || globalThis;
-    view.dispatchEvent(new CustomEvent('lt41-assist-open', {
+    // 프레임(트리·보드·책) 안의 입구는 판이 사는 셸 창으로 바로 보낸다.
+    const target = view.parent && view.parent !== view ? view.parent : view;
+    target.dispatchEvent(new CustomEvent('lt41-assist-open', {
       detail: {
         from: button,
         initialContent: {
