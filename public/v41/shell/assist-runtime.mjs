@@ -20,9 +20,11 @@ export function createAssistRuntime(ctx) {
     const owned = ctx.source === 'server' && !!snapshot.owned;
     return {
       // #2614: 방문(둘러보기) 화면에서는 내 작업공간 스냅샷이 남의 트리를 가리켜 owned가 아니지만,
-      // 로그인한 방문자라면 visitorAccount가 계정 subject를 준다(navigation-runtime의 getViewer와 같은 기준).
+      // 로그인한 방문자라면 visitorAccount가 계정 확인을 마친 방문자이다(navigation-runtime의 getViewer와 같은 기준).
       // 이게 없으면 로그인 상태에서도 판 대신 로그인 안내가 떴다. 손님은 여전히 빈 값이라 안내가 그대로다.
-      subject: snapshot.owned ? snapshot.subject || '' : (ctx.visitorAccount?.subject || ''),
+      // #2640: /api/account 응답에는 subject가 없어 visitorAccount.subject는 비지만, 계정 확인이 끝난
+      // 방문자 객체 자체가 로그인 회원 증거다 — subject 문자열을 게이트로 쓰지 않고 객체 존재로 판단한다.
+      subject: snapshot.owned ? snapshot.subject || '' : (ctx.visitorAccount ? (ctx.visitorAccount.subject || 'visitor') : ''),
       current: ctx.current,
       source: ctx.source,
       owned,
