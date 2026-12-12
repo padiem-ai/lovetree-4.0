@@ -845,10 +845,16 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       chipRows: chipRow && chips.length ? Math.round(chipRow.getBoundingClientRect().height / chips[0].getBoundingClientRect().height) : 0,
       chipOverflow: chipRow ? chipRow.scrollWidth > chipRow.clientWidth + 1 : false,
       arrows: [...list.querySelectorAll('.index-filter-arrow')].filter(a => !a.hidden).length,
+      arrowPrevHidden: list.querySelector('[data-filter-scroll="-1"]')?.hidden ?? null,
+      arrowNextHidden: list.querySelector('[data-filter-scroll="1"]')?.hidden ?? null,
+      prevArrowBox: (() => { const a = list.querySelector('[data-filter-scroll="-1"]'); return a ? box(a) : null; })(),
+      chipRowBox: chipRow ? box(chipRow) : null,
+      secondChipBox: (() => { const c = list.querySelectorAll('.indexFilter')[1]; return c ? box(c) : null; })(),
       tools: (() => { const t2 = list.querySelector('.index-pick-tools'); return t2 ? { top: Math.round(t2.getBoundingClientRect().top), text: t2.textContent.trim() } : null; })(),
       heading: (() => { const h = list.querySelector('h2'); return h ? { text: h.textContent.trim() } : null; })(),
       pickedCards: list.querySelectorAll('[data-picked="1"]').length,
       menuTop: menu ? Math.round(menu.getBoundingClientRect().top) : null,
+      menuBg: menu ? getComputedStyle(menu).backgroundColor : null,
       firstRowTop: rows.length ? Math.round(rows[0].getBoundingClientRect().top) : null,
       feedback: (() => { const f = list.querySelector('.index-move-feedback'); return f ? f.textContent.trim() : null; })()
     };
@@ -887,7 +893,17 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.ok(plain.moveOneBoxes.every(b => b.wrap === 'nowrap'), '옮기기 단추는 줄을 바꾸지 않는다');
       assert.equal(plain.chipRows, 1, `칩 줄은 한 줄이다 ${JSON.stringify(plain.chipOverflow)}`);
       assert.equal(plain.chipOverflow, true, '칩 줄이 옆으로 넘친다');
-      assert.equal(plain.arrows, 2, '넘칠 때 화살표가 보인다');
+      assert.equal(plain.arrowPrevHidden, true, "맨 왼쪽에서는 '‹' 화살표가 숨는다");
+      assert.equal(plain.arrowNextHidden, false, '오른쪽으로 넘길 것이 있어 ' + "'›'" + ' 화살표가 보인다');
+      assert.equal(plain.arrows, 1, '처음에는 오른쪽 화살표 하나만 보인다');
+      // 오른쪽으로 넘긴 뒤에는 '‹'가 보이고, 화살표가 칩을 덮지 않는다.
+      await frame.evaluate(() => { const row = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-filters'); row.scrollLeft = 320; row.dispatchEvent(new Event('scroll')); });
+      await h.page.waitForTimeout(400);
+      const scrolled = await read2630(frame);
+      assert.equal(scrolled.arrowPrevHidden, false, "넘긴 뒤에는 '‹' 화살표가 보인다");
+      assert.ok(scrolled.prevArrowBox && scrolled.chipRowBox && scrolled.prevArrowBox.x + scrolled.prevArrowBox.w <= scrolled.chipRowBox.x + 1, `화살표가 칩 줄을 덮지 않는다 ${JSON.stringify({ prev: scrolled.prevArrowBox, row: scrolled.chipRowBox })}`);
+      await frame.evaluate(() => { const row = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-filters'); row.scrollLeft = 0; row.dispatchEvent(new Event('scroll')); });
+      await h.page.waitForTimeout(300);
       assert.ok(plain.tools && plain.heading && !plain.heading.text.includes(plain.tools.text.split(' ')[0]), `고르기 도구는 제목 옆이 아니다 ${JSON.stringify(plain.heading)} ${JSON.stringify(plain.tools)}`);
       await frame.locator('[data-pick-toggle]').click();
       await frame.locator('[data-pick]').first().click();
@@ -947,4 +963,36 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.deepEqual(h.errors, [], '페이지 오류 없음');
     } finally { await close952(h); }
   } finally { await browser.close(); }
+});
+
+// #2635 복귀: 정원 테마에서 옮기기 메뉴 바탕은 테마 바탕색(밝은 판)이어야 한다(밤 색 #1b1520이 아님).
+test('#2630 정원 옮기기 메뉴 바탕은 테마 색', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const trees = [];
+  for (let t = 0; t < 3; t++) {
+    let tree = createTree({ subject: `정원 시험 트리 ${t}`, title: `정원 시험 트리 ${t}`, date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+    tree = addMoment(tree, { title: `정원 시험 순간 ${t}`, note: '', emotion: '설렘', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+    trees.push(tree);
+  }
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const h = await boot952(browser, { member: true, width: 1440, initStorage: { 'lt41.theme': 'garden' }, routes });
+  try { try {
+    const frame = await openList1887(h);
+    await frame.locator('[data-pick-toggle]').click();
+    await frame.locator('[data-pick]').first().click();
+    await frame.locator('.indexMovePicked').click();
+    await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
+    const bg = await frame.evaluate(() => {
+      const sr = document.getElementById('orbit').shadowRoot;
+      const menu = sr.querySelector('dialog[open] .index-move-menu');
+      const host = document.getElementById('orbit');
+      return { bg: menu ? getComputedStyle(menu).backgroundColor : null, paper: getComputedStyle(host).getPropertyValue('--lt-paper').trim() };
+    });
+    const rgb = (bg.bg || '').match(/\d+/g)?.map(Number) || [];
+    assert.ok(rgb.length >= 3 && rgb[0] > 200 && rgb[1] > 200 && rgb[2] > 200, `정원 옮기기 메뉴 바탕이 밝은 판 ${JSON.stringify(bg)}`);
+    assert.notEqual(bg.bg, 'rgb(27, 21, 32)', '밤 메뉴 바탕(#1b1520)이 아니다');
+    assert.deepEqual(h.errors, [], '페이지 오류 없음');
+  } finally { await close952(h); } } finally { await browser.close(); }
 });

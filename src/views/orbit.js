@@ -82,12 +82,17 @@ extraCSS+=`
 .index-filters::-webkit-scrollbar{display:none}
 .index-filters-wrap{display:flex;align-items:center;gap:4px;min-width:0}
 .index-filters-wrap .index-filters{flex:1 1 auto;min-width:0;margin-top:0}
-.index-filters-wrap.is-overflow .index-filters{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
+.index-filters-wrap.is-overflow .index-filters{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);padding-left:10px;padding-right:10px;box-sizing:border-box}
+.index-filters-wrap:not(.is-overflow) .index-filters{padding-left:0;padding-right:0}
 .index-filter-arrow{flex:0 0 auto;width:32px;min-height:44px;padding:0;border:1px solid #514454;border-radius:999px;background:#221b27;color:#cfc3d6;font:inherit;font-size:18px;line-height:1;cursor:pointer}
 .index-filter-arrow[hidden]{display:none}
 .index-filter-arrow:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
 :host([data-lt-theme=garden]) .index-filter-arrow{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
 .indexFilter{white-space:nowrap}
+:host([data-lt-theme=garden]) .index-move-menu{background:var(--lt-paper,#fffdf8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 28%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-move-menu .indexMoveTarget,:host([data-lt-theme=garden]) .index-move-menu .indexMoveCancel{background:var(--lt-paper,#fffdf8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-move-menu .indexMoveTarget:hover{border-color:var(--lt-rose)}
+:host([data-lt-theme=garden]) .index-move-menu .indexTagTitle,:host([data-lt-theme=garden]) .index-move-menu .index-empty{color:var(--lt-ink,#403536)}
 `;
 // #1084: 순간 목록·궤도 상세에서도 가로 썸네일 속 회색 여백 대신 화면 전체를 흐린 썸네일로 채운다.
 extraCSS += `
@@ -631,9 +636,13 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const syncFilterOverflow=()=>{
    const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
    if(!wrap||!chipRow)return;
-   const overflow=chipRow.scrollWidth>chipRow.clientWidth+1;
+   const maxScroll=Math.max(0,chipRow.scrollWidth-chipRow.clientWidth);
+   const overflow=maxScroll>1;
    wrap.classList.toggle('is-overflow',overflow);
-   wrap.querySelectorAll('.index-filter-arrow').forEach(a=>{a.hidden=!overflow;});
+   // 화살표는 그쪽으로 더 넘길 것이 있을 때만 보인다(맨 왼쪽에서는 '‹' 없음). 칩을 가리지 않게 줄 안쪽 여백은 CSS가 둔다.
+   const prev=wrap.querySelector('[data-filter-scroll="-1"]'),next=wrap.querySelector('[data-filter-scroll="1"]');
+   if(prev)prev.hidden=!(overflow&&chipRow.scrollLeft>4);
+   if(next)next.hidden=!(overflow&&chipRow.scrollLeft<maxScroll-4);
   };
   syncFilterOverflow();
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
@@ -642,6 +651,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
     if(chipRect.left<rowRect.left||chipRect.right>rowRect.right)activeChip.scrollIntoView({block:'nearest',inline:'center'});}}
   requestAnimationFrame(syncFilterOverflow);
   dialog.querySelectorAll('[data-filter-scroll]').forEach(b=>b.onclick=()=>{const row=dialog.querySelector('.index-filters');if(row)row.scrollBy({left:Number(b.dataset.filterScroll||1)*180,behavior:'smooth'});});
+  dialog.querySelector('.index-filters')?.addEventListener('scroll',syncFilterOverflow,{passive:true});
   dialog.querySelectorAll('[data-tree-filter]').forEach(b=>b.onclick=()=>{listFilter=b.dataset.treeFilter||'all';tagSelected.clear();tagExpanded.clear();moveMenuFor=null;index();});
   // — 옮기기 배선(2026-11-17) —
   dialog.querySelectorAll('[data-pick-toggle]').forEach(b=>b.onclick=()=>{picking=!picking;if(!picking)pickedKeys.clear();moveMenuFor=null;index();});
