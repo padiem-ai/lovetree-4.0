@@ -850,7 +850,8 @@ export function createQuickAdd(deps) {
       const row = doc.createElement('div'); row.className = 'lt-assist-entry-head'; closeButton.before(row);
       void import('../assist-entry.mjs').then((loaded) => loaded.attachAssistEntry(row, {
         screen: 'quickadd',
-        beforeOpen: () => deps.requestClose?.('write-panel'),
+        // 판을 여는 동안만 덮을 뿐 기록은 그대로 둔다 — 닫기 확인(저장하지 않고 닫을까요?)을 띄우지 않는다.
+        beforeOpen: () => { const panel = $('write-panel'); if (panel?.open) panel.close(); },
         makeContent: () => {
           const none = t('assist.quickadd.none');
           const form = $('moment-form');
