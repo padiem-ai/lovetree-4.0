@@ -1197,6 +1197,19 @@ jobs:
           node --test --test-concurrency=1 tests/v41-assist-suggest-fold-2613.test.mjs
           echo "도우미 추천 칸 접기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2626 2~13: 순간 추가 정리 — 모아둔 순간 기본·★ 늘 열릴 트리·우리 모양 트리 목록, 칸 안쪽 테두리, 'OO에 담겨요' 강조,
+      # 판 안 스크롤 막대, 담기 단추 이름(바로 담기/고쳐서 담기), 쉬운 추가→확인 창 트리 넘김, 단추 아래 여백,
+      # 자세한 추가 한 줄 안내·영상 바꾸기 자리, (선택) 표기, 감정 드롭메뉴+사용자 감정 저장, 미리보기 카드 한 줄. 건너뜀=실패.
+      - name: 순간 추가 정리 화면 시험(건너뜀=실패 — #2626)
+        env:
+          LT_2626_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-moment-add-tidy-2626.test.mjs
+          echo "순간 추가 정리 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |

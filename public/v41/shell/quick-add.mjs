@@ -1004,8 +1004,11 @@ export function createQuickAdd(deps) {
         event.preventDefault?.();
         event.stopPropagation?.();
         const id = star.dataset?.treeId || starRow?.id || '';
+        const rowIndex = treeRows.findIndex(row => row.id === id);
         setStarred(starredTreeId() === id ? '' : id);
         renderTreeLine();
+        // 다시 그린 줄의 같은 ★로 초점을 이어 둔다 — 잃으면 목록 키보드 조작이 끊긴다.
+        treeRows[rowIndex]?.star?.focus?.();
         return;
       }
       const row = treeRows.find(entry => entry.el === event.target || entry.el.contains?.(event.target));

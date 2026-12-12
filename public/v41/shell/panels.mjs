@@ -205,7 +205,7 @@ export function createPanels(deps) {
   // 사용자 감정은 계정 설정(prefs.customEmotions)에 저장돼 다음부터 함께 보인다.
   const emotionMenu = mountEmotionSelect({
     select: $('emotion-select'),
-    getCustomEmotions: () => memberPrefs(getMember())?.customEmotions || [],
+    getCustomEmotions: () => { try { return memberPrefs(getMember())?.customEmotions || []; } catch { return []; } },
     addCustomEmotion: (name) => {
       const member = getMember();
       if (!member?.apply) throw new Error('지금은 감정을 저장할 수 없어요.');
@@ -550,7 +550,7 @@ export function createPanels(deps) {
     if (text) el.title = text; else el.removeAttribute?.('title');
   }
   // #2626 10: '영상 바꾸기'는 이전 순간 줄 오른쪽에 붙는다(줄이 없으면 원래 자리로 돌아간다).
-  const mediaActionsHost = document.querySelector('.moment-media-actions');
+  const mediaActionsHost = document.querySelector?.('.moment-media-actions') || null;
   function paintEditorParentSummary(parent) {
     const box = $('editor-parent-summary');
     if (!box) return;

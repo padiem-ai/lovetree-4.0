@@ -39,7 +39,7 @@ export function createScoutDraft(deps){
   const emotionMenu=mountEmotionSelect({
     select:fields.emotion,doc,
     emptyLabel:'고르지 않음 (저장 시 설렘)',
-    getCustomEmotions:()=>memberPrefs(deps.getMember?.())?.customEmotions||[],
+    getCustomEmotions:()=>{try{return memberPrefs(deps.getMember?.())?.customEmotions||[];}catch{return[];}},
     addCustomEmotion:(name)=>{
       const member=deps.getMember?.();
       if(!member?.apply)throw new Error('지금은 감정을 저장할 수 없어요.');
