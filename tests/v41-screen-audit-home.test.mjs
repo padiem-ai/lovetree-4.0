@@ -65,7 +65,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         const lr=label.getBoundingClientRect(),vr=value.getBoundingClientRect(),ls=doc.defaultView.getComputedStyle(label),vs=doc.defaultView.getComputedStyle(value);
         const ir=item.getBoundingClientRect();return {targetHeight:ir.height,targetWidth:ir.width,top:ir.top,bottom:ir.bottom,labelTop:lr.top,labelBottom:lr.bottom,name:label.textContent,value:value.textContent,left:lr.left-br.left,right:br.right-vr.right,gap:vr.left-lr.right,dy:Math.abs(lr.top-vr.top),labelFont:parseFloat(ls.fontSize),valueFont:parseFloat(vs.fontSize),labelColor:ls.color,valueColor:vs.color,muted:ls.getPropertyValue('--lt-muted').trim(),pearl:vs.getPropertyValue('--lt-pearl').trim(),weight:parseInt(vs.fontWeight),numeric:vs.fontVariantNumeric,nowrap:vs.whiteSpace};
       });
-      return {label:b.textContent.trim(),count:n.hidden?'':lines.join('|'),x:r.x,y:r.y,w:r.width,h:r.height,btnH:br.height,inner:n.hidden?null:nr.top-br.bottom,font:parseFloat(doc.defaultView.getComputedStyle(n).fontSize),widthDiff:Math.abs(nr.width-br.width),rows};
+      return {label:b.textContent.trim(),count:n.hidden?'':lines.join('|'),x:r.x,y:r.y,w:r.width,h:r.height,btnH:br.height,btnTop:br.top,btnBottom:br.bottom,btnLeft:br.left,btnW:br.width,inner:n.hidden?null:nr.top-br.bottom,font:parseFloat(doc.defaultView.getComputedStyle(n).fontSize),widthDiff:Math.abs(nr.width-br.width),rows};
     });
     return { buttons, headers, head, fab, top, groups, stageBg:doc.defaultView.getComputedStyle(doc.body).backgroundColor };
   };
@@ -107,7 +107,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
           // #1487 결정(2026-11-27): 빈 기록 첫 화면도 가운데 '첫 순간 추가'와 함께 넓은 화면은 머리줄 추가, 휴대폰은 + 단추를 보인다(#942의 가운데 한 곳만을 바꿈).
           check(head.visible===(width===1440)&&fab.visible===(width===390)&&!top?.visible,key+' 빈 기록 쓰기 입구: 가운데 + 넓은 화면 머리줄 또는 휴대폰 + 단추 '+JSON.stringify({head:head.visible,fab:fab.visible,top:!!top?.visible}));
           check(buttons.every(b=>b.border==='1px'&&b.radius>=22&&pairContrast(b.ink,b.bg==='rgba(0, 0, 0, 0)'?stageBg:b.bg)>=4.5),key+' 빈 기록 단추 글자 대비 4.5:1 이상 및 테두리 '+JSON.stringify(buttons));
-          if(groups.length===2){const a=groups[0],b=groups[1],gap=Math.abs(a.y-b.y)<2?b.x-a.x-a.w:b.y-a.y-a.h;check(gap>=Math.max(width===1440?16:14,15),key+' 빈 기록 단추 간격 '+gap);}
+          if(groups.length===2){const a=groups[0],b=groups[1],ay=a.h?a.y:a.btnTop,by=b.h?b.y:b.btnTop,ab=a.h?a.y+a.h:a.btnBottom,ax=a.h?a.x:a.btnLeft,gap=Math.abs(ay-by)<2?(b.h?b.x:b.btnLeft)-ax-(a.h?a.w:a.btnW):by-ab;check(gap>=Math.max(width===1440?16:14,15),key+' 빈 기록 단추 간격 '+gap);}
 
           const emptyView=await page.evaluate(()=>{const root=document.getElementById('view')?.contentDocument?.getElementById('orbit')?.shadowRoot;return {cards:root?.querySelectorAll('.card').length,headline:root?.querySelector('.center h1')?.textContent}});
           check(emptyView.cards===0&&emptyView.headline==='내 첫 순간',key+' 빈 기록 예시 카드 0개/제목 '+JSON.stringify(emptyView));
@@ -168,7 +168,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
          check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|모아둔 순간 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['','모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
-          const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
+          const countGap = width===390 ? (member ? g.inner===0 : g.inner>=54) : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
           const minTarget=width===390||!member?44:24;
           check(g.rows.every(row=>row.targetHeight>=minTarget&&row.targetWidth>=minTarget),key+' 숫자 누름 영역 '+minTarget+'px 이상');
           if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440&&member)check(b.labelTop-a.labelBottom>=8&&b.labelTop-a.labelBottom<=12,key+' 숫자 글자 사이 8~12px(#2542 대표 결정)');}
@@ -180,7 +180,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
           }
         }
         for(let i=1;i<groups.length;i++){
-          const a=groups[i-1],b=groups[i],gap=Math.abs(a.y-b.y)<2?b.x-a.x-a.w:b.y-a.y-a.h;
+          const a=groups[i-1],b=groups[i],ay=a.h?a.y:a.btnTop,by=b.h?b.y:b.btnTop,gap=Math.abs(ay-by)<2?(b.h?b.x:b.btnLeft)-(a.h?a.x:a.btnLeft)-(a.h?a.w:a.btnW):by-(a.h?a.y+a.h:a.btnBottom);
           check(gap>=Math.max(width===1440?16:14,3*5),key+' 묶음 간격 '+gap);
         }
       }finally{await ctx.close()}

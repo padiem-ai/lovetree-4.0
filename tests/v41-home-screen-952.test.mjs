@@ -2297,7 +2297,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
         assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
         // #2624: '어떻게 쓰나요'는 글 링크라 아니라 둘러보기와 같은 테두리 단추이고 세 단추 높이가 같다.
-        const centerBtns=await frame.locator('.center .actions button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return{do:e.dataset.do,tag:e.tagName,h:r.height,w:r.width,borderTopWidth:cs.borderTopWidth,borderTopStyle:cs.borderTopStyle,decoration:cs.textDecorationLine}}));
+        const centerBtns=await frame.locator('.center .actions button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return{do:e.dataset.do,tag:e.tagName,h:r.height,w:r.width,top:r.top,bottom:r.bottom,borderTopWidth:cs.borderTopWidth,borderTopStyle:cs.borderTopStyle,decoration:cs.textDecorationLine}}));
         assert.equal(centerBtns.length,3,tag+' 가운데 단추 3개 '+JSON.stringify(centerBtns));
         assert.ok(centerBtns.every(b=>b.tag==='BUTTON'),tag+' 세 단추 모두 button 요소');
         assert.equal(await frame.locator('.center .actions').getByRole('button',{name:'어떻게 쓰나요'}).count(),1,tag+' 어떻게 쓰나요는 button 역할');
@@ -2308,6 +2308,23 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.equal(guideBtn.borderTopStyle,'solid',tag+' 가이드 단추에 테두리가 있다');
         assert.ok(parseFloat(guideBtn.borderTopWidth)>=1,tag+' 가이드 단추 테두리 1px 이상');
         assert.equal(guideBtn.decoration,'none',tag+' 가이드 단추에 밑줄이 없다');
+        // #2625: 390에서는 단추 셋이 숫자 줄보다 위에 차례로 있고 간격이 같으며, 안내 문구는 낱말 중간에서 끊기지 않는다.
+        if(width===390){
+          const byDo=name=>centerBtns.find(b=>b.do===name);
+          const [bStart,bCommunity,bGuide]=[byDo('start'),byDo('community'),byDo('guide')];
+          assert.ok(bStart&&bCommunity&&bGuide,tag+' 390 단추 셋을 찾는다 '+JSON.stringify(centerBtns));
+          assert.ok(bStart.top<bCommunity.top&&bCommunity.top<bGuide.top,tag+' 390 단추 순서 '+JSON.stringify([bStart.top,bCommunity.top,bGuide.top]));
+          const gap1=bCommunity.top-bStart.bottom,gap2=bGuide.top-bCommunity.bottom;
+          assert.ok(Math.abs(gap1-gap2)<=1,tag+' 390 단추 간격 같음 '+gap1+' vs '+gap2);
+          const layout390=await frame.evaluate(()=>{
+            const root=document.querySelector('#orbit')?.shadowRoot;
+            const count=root?.querySelector('.actions [data-do=community]')?.parentElement?.querySelector('.home-count');
+            const copy=root?.querySelector('#lt-first-home-guide .lt-first-guide-copy');
+            return {countTop:count?count.getBoundingClientRect().top:null,copyWordBreak:copy?getComputedStyle(copy).wordBreak:null,copyAlign:copy?getComputedStyle(copy).textAlign:null};
+          });
+          assert.ok(layout390.countTop>bGuide.bottom,tag+' 390 숫자 줄이 단추 셋보다 아래 '+JSON.stringify(layout390));
+          assert.equal(layout390.copyWordBreak,'keep-all',tag+' 안내 문구는 낱말을 쪼개지 않는다');
+        }
         // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
         // #2549: 회원 판정이 끝난 뒤(data-member='out')에 단언한다 — 판정 전에 재면 카드가 아직 안 온 상태라
         //   잘못된 이유로 통과한다. 숨김 기대는 그대로다.
