@@ -131,7 +131,7 @@ extraCSS+=`
 .detail-head{gap:10px;padding-right:64px}
 .detail-pos{flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--lt-muted,#9b98a6);white-space:nowrap}
 .detail-head-chips{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;padding-top:2px}
-.detail-chip{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 11px;border:1px solid var(--lt-line,#615364);border-radius:999px;font-size:12px;line-height:1.3;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent)}
+.detail-chip{flex:0 1 auto;min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 11px;border:1px solid var(--lt-line,#615364);border-radius:999px;font-size:12px;line-height:1.3;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent)}
 .detail-chip--tree{border-color:var(--lt-gold-line,var(--lt-gold,#e8c98a));color:var(--lt-gold,#e8c98a);font-weight:700}
 .detail-chip--date{color:var(--lt-muted,#9b98a6)}
 .detail-grid--2631{align-items:stretch}
@@ -628,6 +628,8 @@ function renderDetail(c){
  // #1010: 예시(데모) 카드의 '책 읽기'도 onOpen으로 새지 않게 !demo를 더한다 — openBook이 기존 lt41-example 경로로 예시 기억책을 연다.
  dialog.querySelector('[data-do=book]').onclick=()=>{dialog.close();if(onOpen&&!c.example&&!demo)onOpen(c);else actions.openBook(c.treeId,c.id,demo)};
  dialog.querySelector('[data-do=work]').onclick=()=>{dialog.close();demo?actions.requestMoment('new'):actions.openWorkspace(c.treeId,c.id)};
+ dialog.querySelector('[data-do=prev]')?.addEventListener('click',()=>stepDetail(-1));
+ dialog.querySelector('[data-do=next]')?.addEventListener('click',()=>stepDetail(1));
  // #2631 ⋯ 메뉴: 기존에 단추로 있던 외부 열기·첫 화면 걸기에 고치기·옮기기를 더한다.
  const moreBtn=dialog.querySelector('[data-do="more"]'),moreMenu=dialog.querySelector('.detail-more-menu');
  const closeMore=()=>{if(moreMenu){moreMenu.hidden=true;moreBtn?.setAttribute('aria-expanded','false');}};
