@@ -52,6 +52,7 @@ export const TEST_OWNERS = {
   "tests/v41-book-single-537.test.mjs": ["book"],
   "tests/v41-book-youtube-lazy-1365.test.mjs": ["book"],
   "tests/v41-book-youtube-continue-2251.test.mjs": ["book"],
+  "tests/v41-bookmark-import-2520-finish.test.mjs": ["shell", "explore/settings"],
   "tests/v41-bookmark-import-screen.test.mjs": ["shell", "explore/settings"],
   "tests/v41-bottom-links-850.test.mjs": ["home"],
   "tests/v41-community-chips-784.test.mjs": ["explore/settings"],
