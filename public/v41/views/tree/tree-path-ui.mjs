@@ -13,6 +13,8 @@ export function createTreePaths(ctx) {
   const { $, data, state, findMoment, titleMain, dateText, describe, canWrite, timed } = ctx;
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
   const bar = $('treePathBar'), chips = $('treePathChips'), main = $('treePathMain'), form = $('treePathForm'), statusEl = $('treePathStatus');
+  const chipsRow = $('treePathChips')?.parentElement;
+  const chipsPrev = $('treePathChipsPrev'), chipsNext = $('treePathChipsNext');
   const layoutEl = document.querySelector('.ts-layout'), playEl = $('treePlay'), pinBtn = $('treeDetailPin');
   const origin = location.origin;
   const nodes = () => state.nodes;
@@ -41,6 +43,8 @@ export function createTreePaths(ctx) {
   function paintWords() {
     bar.setAttribute('aria-label', t('tree.path.bar'));
     chips.setAttribute('aria-label', t('tree.path.chips'));
+    chipsPrev?.setAttribute('aria-label', t('tree.path.chipsPrev'));
+    chipsNext?.setAttribute('aria-label', t('tree.path.chipsNext'));
     $('treePathPlay').textContent = t('tree.path.play');
     $('treePathDelete').textContent = t('tree.path.delete');
     $('treePathClose').setAttribute('aria-label', t('tree.path.release'));
@@ -100,6 +104,19 @@ export function createTreePaths(ctx) {
       chip.disabled = live.length === 0;
       return chip;
     }));
+    // #2640: 칩이 넘칠 때만 양끝 흐림과 화살표를 보인다 — 화살표는 칩 줄 옆 칸에 있어 칩을 가리지 않는다.
+    const paintChipsOverflow = () => {
+      const max = chips.scrollWidth - chips.clientWidth;
+      const atStart = chips.scrollLeft <= 1;
+      const atEnd = max <= 1 || chips.scrollLeft >= max - 1;
+      const overflow = max > 1;
+      if (chipsRow) chipsRow.hidden = list.length === 0;
+      chips.hidden = list.length === 0;
+      if (chipsPrev) { chipsPrev.hidden = !overflow || atStart; chipsPrev.disabled = atStart; }
+      if (chipsNext) { chipsNext.hidden = !overflow || atEnd; chipsNext.disabled = atEnd; }
+      chips.dataset.fade = !overflow ? 'none' : (atStart ? 'right' : atEnd ? 'left' : 'both');
+    };
+    requestAnimationFrame(paintChipsOverflow);
     const viewing = !!pinned && pinned.mode === 'view';
     bar.dataset.view = pinned ? pinned.mode : 'list';
     main.hidden = !viewing;
@@ -412,6 +429,32 @@ export function createTreePaths(ctx) {
     const path = chip && paths().find((item) => item.id === chip.dataset.pathId);
     if (path) pinSaved(path);
   }));
+  // #2640: 칩 줄 화살표 — 칩을 가리지 않게 옆 칸에서 스크롤하고, 스크롤 뒤 흐림·화살표를 다시 그린다.
+  const stepChips = (dir) => {
+    const page = Math.max(120, Math.floor(chips.clientWidth * 0.8));
+    chips.scrollBy({ left: dir * page, behavior: 'smooth' });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const max = chips.scrollWidth - chips.clientWidth;
+      const atStart = chips.scrollLeft <= 1;
+      const atEnd = max <= 1 || chips.scrollLeft >= max - 1;
+      const overflow = max > 1;
+      if (chipsPrev) { chipsPrev.hidden = !overflow || atStart; chipsPrev.disabled = atStart; }
+      if (chipsNext) { chipsNext.hidden = !overflow || atEnd; chipsNext.disabled = atEnd; }
+      chips.dataset.fade = !overflow ? 'none' : (atStart ? 'right' : atEnd ? 'left' : 'both');
+    }));
+  };
+  chipsPrev?.addEventListener('click', timed('step', () => stepChips(-1)));
+  chipsNext?.addEventListener('click', timed('step', () => stepChips(1)));
+  chips.addEventListener('scroll', () => {
+    const max = chips.scrollWidth - chips.clientWidth;
+    const atStart = chips.scrollLeft <= 1;
+    const atEnd = max <= 1 || chips.scrollLeft >= max - 1;
+    const overflow = max > 1;
+    if (chipsPrev) { chipsPrev.hidden = !overflow || atStart; chipsPrev.disabled = atStart; }
+    if (chipsNext) { chipsNext.hidden = !overflow || atEnd; chipsNext.disabled = atEnd; }
+    chips.dataset.fade = !overflow ? 'none' : (atStart ? 'right' : atEnd ? 'left' : 'both');
+  }, { passive: true });
+  addEventListener('resize', () => { renderBar(); });
   $('treePlayClose').addEventListener('click', () => { closePlay(); });
   $('treePlayPrev').addEventListener('click', timed('step', () => play?.player.prev()));
   $('treePlayNext').addEventListener('click', timed('step', () => play?.player.next()));
