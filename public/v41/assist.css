@@ -9,7 +9,7 @@ html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head])
    순간 추가가 감춰져도 그 칸은 비워 두고, 새 단추는 다음 줄이 아닌 오른쪽 새 칸으로 보낸다. */
 @media(min-width:781px){
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle),
-html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle){display:grid;grid-template-columns:auto 44px 122px 80px;grid-auto-flow:column;column-gap:var(--lt-head-items)}
+html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle){display:grid;grid-template-columns:auto 44px minmax(122px,max-content) 80px;grid-auto-flow:column;column-gap:var(--lt-head-items)}
 html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)::before{content:"";grid-column:3;grid-row:1;pointer-events:none}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)>#assist-toggle,
 html[data-lt-auth-phase=ready][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)>#assist-toggle{grid-column:1;grid-row:1}

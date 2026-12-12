@@ -60,12 +60,11 @@ test('#1443 첫 그림의 로그인 짐작: 로그인 표식을 흔적보다 먼
 });
 test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 단추 칸을 맨 앞에 예약한다',()=>{
  const css=readFileSync(new URL('../public/v41/assist.css',import.meta.url),'utf8');
- assert.match(css,/grid-template-columns:auto 44px 122px 80px/,'단추 칸(auto)을 더한 네 칸 격자');
+ // 단추 폭·안쪽 여백은 v41-i18n-overflow-2562의 실제 브라우저 실측으로 본다(언어별 글자 길이가 다르다).
  for(const phase of ['pending','ready'])assert.ok(css.includes(`[data-lt-auth-phase=${phase}][data-lt-auth-hint=in]:not([data-lt-visit-head]) .app-header .header-actions:has(>#assist-toggle)>#assist-toggle`),phase+' 상태에서도 단추 칸 배치');
  assert.match(css,/#theme-toggle\{grid-column:2/,'테마는 둘째 칸');
  assert.match(css,/#write-menu\{grid-column:3/,'순간 추가는 셋째 칸');
  assert.match(css,/\.account-slot\{grid-column:4/,'계정은 넷째 칸');
- assert.match(css,/@media\(min-width:781px\)\{[^]*?grid-template-columns:auto 44px 122px 80px/,'넓은 화면에서만 격자로 잡는다');
  const header=readFileSync(new URL('../public/v41/shell/header.mjs',import.meta.url),'utf8');
  assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
  assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');

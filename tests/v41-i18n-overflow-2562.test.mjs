@@ -524,3 +524,95 @@ test('#2562 후속 영어 책·서재: 도구 줄·넘김·빈 안내·선반 �
   }
   assert.deepEqual(failures, [], '영어 책·서재 넘침:\n' + failures.join('\n'));
 });
+
+// #2606 후속: 서재 검색 범위 단추와 PC 머리줄 순간 추가 단추는 한국어·영어 모두
+// 글자가 한 줄로 들어가고 좌우 안쪽 여백을 지킨다. 390의 머리줄 단추는 원래 숨김이다.
+test('#2606 서재 검색 범위·머리줄 순간 추가 글자 잘림 없음 (ko·en, 390·1280·1440)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const measurements = [];
+  const failures = [];
+  try {
+    const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
+    const tree = fixtureTree();
+    tree.moments = tree.moments.map((moment) => ({ ...moment, url: '' }));
+    for (const width of [390, 1280, 1440]) {
+      for (const lang of ['ko', 'en']) {
+        const session = await openShellState(browser, origin, { kind: 'member', screen: 'shelf', width, height: width === 390 ? 844 : 900, theme: 'night', prefs: { theme: 'night' }, tree });
+        try {
+          await session.page.goto(`${origin}/v41/?lang=${lang}&account=1#my/shelf`, { waitUntil: 'load' });
+          await session.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          let frame = null;
+          for (let i = 0; i < 80 && !frame; i++) {
+            frame = session.page.frames().find((f) => /track32-bookshelf/.test(f.url()));
+            if (!frame) await session.page.waitForTimeout(250);
+          }
+          assert.ok(frame, `${lang} ${width} 서재 프레임을 찾지 못했다`);
+          await frame.waitForFunction(() => !!document.querySelector('#shelfMomentLaunch'), null, { timeout: 30000 });
+          await session.page.waitForFunction(({ language, desktop }) => {
+            const text = document.querySelector('#write-menu')?.textContent || '';
+            return document.body.dataset.member === 'in' && (!desktop || (language === 'en' ? text.includes('Add a moment') : text.includes('순간 추가')));
+          }, { language: lang, desktop: width >= 1280 }, { timeout: 20000 });
+          await session.page.evaluate(() => document.fonts?.ready);
+          await session.page.waitForTimeout(300);
+          const scope = await frame.evaluate(() => {
+            const button = document.querySelector('#shelfMomentLaunch');
+            const input = document.querySelector('#searchInput');
+            const br = button.getBoundingClientRect(), ir = input.getBoundingClientRect();
+            const cs = getComputedStyle(button), range = document.createRange();
+            range.selectNodeContents(button.firstChild);
+            const tr = range.getBoundingClientRect();
+            return {
+              text: button.textContent.trim(), sw: button.scrollWidth, cw: button.clientWidth,
+              gapL: Math.round(tr.left - br.left - parseFloat(cs.borderLeftWidth)),
+              gapR: Math.round(br.right - parseFloat(cs.borderRightWidth) - tr.right),
+              lines: range.getClientRects().length,
+              inputPaddingRight: parseFloat(getComputedStyle(input).paddingRight),
+              launchWidth: br.width, insideInput: br.left >= ir.left && br.right <= ir.right + 1,
+            };
+          });
+          const header = await session.page.evaluate(() => {
+            const button = document.querySelector('#write-menu');
+            if (!button || !button.getClientRects().length) return { hidden: true };
+            const br = button.getBoundingClientRect(), cs = getComputedStyle(button), range = document.createRange();
+            range.selectNodeContents(button.firstChild);
+            const tr = range.getBoundingClientRect();
+            const overlaps = [...document.querySelectorAll('.app-header button,.app-header a')].filter((other) => {
+              if (other === button || button.contains(other) || other.contains(button) || !other.getClientRects().length) return false;
+              const r = other.getBoundingClientRect();
+              return br.left < r.right - 1 && r.left < br.right - 1 && br.top < r.bottom - 1 && r.top < br.bottom - 1;
+            }).map((el) => '#' + el.id);
+            return {
+              hidden: false, text: button.textContent.trim(), sw: button.scrollWidth, cw: button.clientWidth,
+              gapL: Math.round(tr.left - br.left - parseFloat(cs.borderLeftWidth)),
+              gapR: Math.round(br.right - parseFloat(cs.borderRightWidth) - tr.right),
+              lines: range.getClientRects().length, overlaps,
+            };
+          });
+          const label = `${lang} ${width}`;
+          measurements.push({ lang, width, scope, header });
+          if (scope.sw > scope.cw) failures.push(`${label} 범위 단추 scrollWidth ${scope.sw} > clientWidth ${scope.cw}`);
+          if (scope.gapL < 10 || scope.gapR < 10) failures.push(`${label} 범위 단추 좌우 여백 ${scope.gapL}/${scope.gapR}px`);
+          if (scope.lines !== 1) failures.push(`${label} 범위 단추 ${scope.lines}줄`);
+          if (!scope.insideInput) failures.push(`${label} 범위 단추가 검색 칸 밖으로 나감`);
+          if (scope.inputPaddingRight + 1 < scope.launchWidth) failures.push(`${label} 검색 칸 오른쪽 여백 ${scope.inputPaddingRight} < 범위 단추 폭 ${scope.launchWidth}`);
+          if (width >= 1280) {
+            if (header.hidden) failures.push(`${label} PC 머리줄 순간 추가 단추가 숨겨짐`);
+            else {
+              if (header.sw > header.cw) failures.push(`${label} 순간 추가 scrollWidth ${header.sw} > clientWidth ${header.cw}`);
+              if (header.gapL < 12 || header.gapR < 12) failures.push(`${label} 순간 추가 좌우 여백 ${header.gapL}/${header.gapR}px`);
+              if (header.lines !== 1) failures.push(`${label} 순간 추가 ${header.lines}줄`);
+              if (header.overlaps.length) failures.push(`${label} 순간 추가와 머리줄 단추 겹침: ${header.overlaps.join(',')}`);
+            }
+          } else if (!header.hidden) failures.push(`${label} 390 머리줄 순간 추가 단추는 숨겨야 함`);
+        } finally { await session.ctx.close().catch(() => {}); }
+      }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  console.log('I18N_TARGET_MEASURE', JSON.stringify(measurements));
+  assert.deepEqual(failures, [], '검색 범위·순간 추가 글자 잘림:\n' + failures.join('\n'));
+});
