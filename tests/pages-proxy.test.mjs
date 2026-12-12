@@ -136,6 +136,21 @@ test('#1356 내 순간 경로는 GET만 넘기고 나머지 메서드는 막는�
     assert.equal(blocked.calls.length, 0);
   }
 });
+
+test('#2566 영상 검색 경로는 GET만 넘기고 나머지 메서드는 막는다', async () => {
+  const base = 'https://lovetree.example', path = '/api/youtube/search?q=%EC%95%84%EC%9D%B4%EC%9C%A0';
+  const fetcher = recorder(new Response('{"query":"아이유","items":[]}', { headers: { 'content-type': 'application/json' } }));
+  const result = await onRequest(createProxy({ fetcher }), base + path, { method: 'GET' });
+  assert.equal(result.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  assert.equal(fetcher.calls[0].method, 'GET');
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    const blocked = recorder(new Response());
+    assert.equal((await onRequest(createProxy({ blocked }), base + path, { method })).status, 405, path + ' ' + method);
+    assert.equal(blocked.calls.length, 0);
+  }
+});
 const onRequest = (proxy, url, init, extraEnv = {}) => proxy({ request: new Request(url, init), env: { LOVETREE_API_ORIGIN: UPSTREAM, ...extraEnv } });
 
 function recorder(reply) {
@@ -1055,7 +1070,7 @@ test('#2501: 판 질문은 POST로만 열고, 기본 기한을 넘겨도 SSE 답
 
 test('#2501: 트리 정리·소개글 제안은 POST만 넘기고 JSON 그대로 돌려주며, 창구 예산 60초를 기다리는 70초 기한을 쓴다', async () => {
   const ok = '{"status":"ok","proposals":[],"considered":3,"remaining":0}';
-  for (const path of ['/api/ai-assist/tree-tidy', '/api/ai-assist/intro']) {
+  for (const path of ['/api/ai-assist/tree-tidy', '/api/ai-assist/intro', '/api/ai-assist/import-sort']) {
     const upstream = recorder(new Response(ok, { headers: { 'content-type': 'application/json' } }));
     const res = await onRequest(createProxy({ fetcher: upstream }), 'https://lovetree.example' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"tree_id":"t1"}' });
     assert.deepEqual([res.status, upstream.calls.length, upstream.calls[0].method], [200, 1, 'POST'], path);

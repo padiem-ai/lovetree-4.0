@@ -138,6 +138,8 @@ export function createAdminUsageService({ repo, productId, now = () => new Date(
         },
         visitors: { today: count(total.activeToday) },
         searches: { ...trackedCell('explore_search'), emptyToday: !hasUsageRepo ? null : trackedToday('explore_search_empty') },
+        // #2566: 쉬운 추가 영상 검색 횟수(날짜별 합계).
+        youtubeSearches: trackedCell('youtube_search'),
         ai: {
           assist: trackedCell('ai_assist'),
           autoModeration: await autoModerationToday(range)

@@ -1,5 +1,5 @@
 import {settleHomeTitleHint} from '../home-title-state.mjs';
-import { t } from '../i18n/index.mjs';
+import { t, onLangChange } from '../i18n/index.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // 설정·계정 창 중 부팅 몫 — 적용된 설정(고급 기능)·머리줄·계정 메뉴·공개 주소를 맡는다(#1924 59번 3차).
@@ -28,7 +28,7 @@ const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
 const publicOwnerApi=createCommunityApi();
 function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subject||'')}catch{return 'lt41.advanced.'}}
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
-function applyAdvanced(){const on=readAdvanced();document.body.classList.toggle('lt-advanced',on);const sw=$('settings-advanced');if(sw){sw.setAttribute('aria-checked',String(on));sw.textContent=on?'켬':'끔';}try{$('view').contentWindow.postMessage({type:MSG.advanced,value:on},location.origin)}catch{}}
+function applyAdvanced(){const on=readAdvanced();document.body.classList.toggle('lt-advanced',on);const sw=$('settings-advanced');if(sw){sw.setAttribute('aria-checked',String(on));sw.textContent=t(on?'settings.motionOn':'settings.motionOff');}try{$('view').contentWindow.postMessage({type:MSG.advanced,value:on},location.origin)}catch{}}
 // #368: 설정 "내 데이터"의 내 보관 파일 열기. 창 위에 보관 파일 창이 열리고 닫으면 이 버튼으로 초점이 돌아온다.
 // #2022: 파일 올리기를 막으면 보관 파일을 여는 두 입구와 권리 안내·용량 표시를 치운다.
 applyUploadGate(document);
@@ -89,30 +89,30 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    const phoneLayout=matchMedia('(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)').matches;
    avatar.classList.toggle('has-dot',!!(dotState.replies||dotState.news||(dotState.updates&&!phoneLayout)));
    const names=[];
-   if(dotState.replies)names.push('새 답글');
-   if(dotState.news)names.push('내 글 반응');
-   if(dotState.updates&&!phoneLayout)names.push('새 소식');
-   const tip=names.length===2?`${names[0]}과 ${names[1]}이 있어요`:names.length===1?`${names[0]}이 있어요`:'';
+   if(dotState.replies)names.push(t('news.kindReply'));
+   if(dotState.news)names.push(t('account.myReactions'));
+   if(dotState.updates&&!phoneLayout)names.push(t('shell.updates'));
+   const tip=names.length===2?t('settings.dotTipTwo',{a:names[0],b:names[1]}):names.length===1?t('settings.dotTipOne',{name:names[0]}):'';
    accountTip=tip;
-   avatar.title=tip||'내 계정';
+   avatar.title=tip||t('common.myAccount');
   }
   const updatesItem=$('account-updates'),updatesCount=$('account-updates-count');
   if(updatesItem){
    updatesItem.classList.toggle('has-dot',!!dotState.updates);
-   updatesItem.setAttribute('aria-label',dotState.updates?'러브트리 새 소식 있음':'러브트리 새 소식');
+   updatesItem.setAttribute('aria-label',dotState.updates?t('account.lovetreeUpdatesUnread'):t('account.lovetreeUpdates'));
   }
   // 새 소식 읽음 상태는 기존 mountUpdates.onDot()에서만 받아온다.
   const more=$('mobile-more');
   if(more){
-   const labels=['메뉴 더보기'];
-   if(dotState.updates)labels.push('러브트리 새 소식 있음');
+   const labels=[t('shell.moreAria')];
+   if(dotState.updates)labels.push(t('account.lovetreeUpdatesUnread'));
    more.classList.toggle('has-updates-dot',labels.length>1);
    more.setAttribute('aria-label',labels.join(' · '));
   }
   const mobileUpdates=document.querySelector('#header-overflow .lt-updates-entry');
   if(mobileUpdates){
    mobileUpdates.classList.toggle('has-dot',!!dotState.updates);
-   mobileUpdates.setAttribute('aria-label',dotState.updates?'러브트리 새 소식 있음':'러브트리 새 소식');
+   mobileUpdates.setAttribute('aria-label',dotState.updates?t('account.lovetreeUpdatesUnread'):t('account.lovetreeUpdates'));
   }
   if(updatesCount){updatesCount.hidden=!dotState.updates;if(dotState.updates)updatesCount.textContent='1';}
   const postsItem=$('account-my-posts');
@@ -122,10 +122,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   const mobileNews=document.querySelector('#header-overflow .lt-my-news-entry');
   if(mobileNews){
    mobileNews.classList.toggle('has-dot',!!dotState.news);
-   mobileNews.setAttribute('aria-label',dotState.news?'내 글 반응 있음':'내 글 반응');
+   mobileNews.setAttribute('aria-label',dotState.news?t('account.myReactionsUnread'):t('account.myReactions'));
   }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
+ try{onLangChange(()=>{paintAccountDots();applyAdvanced();});}catch{}
  function onReplyCount(count){
   dotState.replies=count>0;
   for(const badge of document.querySelectorAll('[data-lt-reply-count]')){
@@ -279,7 +280,7 @@ function saveBoardTheme(value){
 for(const b of document.querySelectorAll('button[data-board-theme]'))b.onclick=()=>{
  const next=b.dataset.boardTheme==='night'?'night':b.dataset.boardTheme==='paper'?'paper':'auto';
  if(!saveBoardTheme(next))return;
- notify(next==='night'?'보드·지도 판을 밤 테마로 바꿨어요.':next==='paper'?'보드·지도 판을 종이 테마로 바꿨어요.':'보드·지도 판이 앱 테마를 따라가게 됐어요.');
+ notify(t(next==='night'?'settings.boardNightNotify':next==='paper'?'settings.boardPaperNotify':'settings.boardAutoNotify'));
 };
 // #853: 앱 테마(밤/정원)를 바꾸면 '테마 따라가기' 판도 함께 바뀐다. 사용자가 종이·밤을 직접 골랐으면
 // 그 선택을 존중해 그대로 둔다. 열린 화면에 바로 반영한다.

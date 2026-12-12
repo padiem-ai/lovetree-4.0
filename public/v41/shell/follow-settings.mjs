@@ -5,10 +5,9 @@
 import {followsBody} from '../panel-templates/record-lists.mjs';
 import {createCommunityApi} from '../community-api.mjs';
 import {personHash} from '../person-route.mjs';
-const EMPTY_TEXT='팔로우한 사람이 없어요';
-const FAIL_TEXT='팔로우한 사람을 불러오지 못했어요.';
+import {t,onLangChange} from '../i18n/index.mjs';
 export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
- if(!$('settings-follows-list')) $('account-settings-follows')?.insertAdjacentHTML('beforeend',followsBody);
+ if(!$('settings-follows-list')) $('account-settings-follows')?.insertAdjacentHTML('beforeend',followsBody());
  const section=()=>$('account-settings-follows');
  const listBox=()=>$('settings-follows-list');
  let rows=[];
@@ -22,11 +21,11 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
   line.className='settings-row';
   line.setAttribute('role','group');
   line.dataset.followUndo=undo.handle;
-  const label=document.createElement('span');label.className='settings-label';label.textContent='@'+undo.handle+' 팔로우를 끊었어요.';
+  const label=document.createElement('span');label.className='settings-label';label.textContent=t('settings.unfollowedLine',{handle:undo.handle});
   const choice=document.createElement('div');choice.className='settings-choice';
   const again=document.createElement('button');
-  again.type='button';again.textContent='되돌리기';
-  again.setAttribute('aria-label','@'+undo.handle+' 팔로우 되돌리기');
+  again.type='button';again.textContent=t('settings.undoBtn');
+  again.setAttribute('aria-label',t('settings.undoFollowAria',{handle:undo.handle}));
   again.disabled=busy;
   again.onclick=()=>restore();
   choice.append(again);
@@ -35,23 +34,24 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
  }
  function paint(){
   const box=listBox();if(!box)return;
+  const templateNote=$('account-settings-follows')?.querySelector(':scope > .panel-note');if(templateNote)templateNote.textContent=t('settings.followsNote');
   box.replaceChildren();
   if(state==='login')return;
   if(state!=='ready'){
    const note=document.createElement('p');note.className='panel-note';
-   note.textContent=state==='fail'?FAIL_TEXT:'불러오는 중이에요.';
+   note.textContent=state==='fail'?t('settings.followsFail'):t('settings.loading');
    box.append(note);return;
   }
   paintUndo(box);
   if(!rows.length){
-   const note=document.createElement('p');note.className='panel-note';note.textContent=EMPTY_TEXT;
+   const note=document.createElement('p');note.className='panel-note';note.textContent=t('settings.followsEmpty');
    box.append(note);return;
   }
   for(const row of rows){
    const line=document.createElement('div');
    line.className='settings-row';
    line.setAttribute('role','group');
-   line.setAttribute('aria-label','@'+row.handle+' 팔로우');
+   line.setAttribute('aria-label',t('settings.followAria',{handle:row.handle}));
    line.dataset.followHandle=row.handle;
    // #2504: @아이디는 그 사람의 사람 페이지(#u/아이디)로 가는 링크다. 설정 창(모달)이 위에 떠 있으므로 누르면 먼저 설정 창을 닫고 간다(기존 닫기 그대로).
    const route=personHash(row.handle);
@@ -67,8 +67,8 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
    }
    const choice=document.createElement('div');choice.className='settings-choice';
    const stop=document.createElement('button');
-   stop.type='button';stop.textContent='팔로우 끊기';
-   stop.setAttribute('aria-label','@'+row.handle+' 팔로우 끊기');
+   stop.type='button';stop.textContent=t('settings.unfollowBtn');
+   stop.setAttribute('aria-label',t('settings.unfollowAria',{handle:row.handle}));
    stop.disabled=busy;
    stop.onclick=()=>unfollow(row.handle);
    choice.append(stop);
@@ -84,7 +84,7 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
   busy=false;
   if(!answer.ok){
    paint();
-   notify?.(answer.status===401?'로그인하면 팔로우를 바꿀 수 있어요.':'팔로우를 끊지 못했어요. 잠시 뒤 다시 해 주세요.');
+   notify?.(answer.status===401?t('settings.needLoginFollow'):t('settings.unfollowFailed'));
    return;
   }
   rows=rows.filter(item=>item.handle!==handle);
@@ -97,10 +97,10 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
   busy=true;paint();
   const answer=await api.follow(handle);
   busy=false;
-  if(!answer.ok){paint();notify?.('다시 팔로우하지 못했어요. 잠시 뒤 다시 해 주세요.');return;}
+  if(!answer.ok){paint();notify?.(t('settings.refollowFailed'));return;}
   undo=null;
   await load();
-  notify?.('다시 팔로우했어요.');
+  notify?.(t('settings.refollowed'));
  }
  async function load(){
   undo=null;
@@ -117,5 +117,6 @@ export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
   state='ready';paint();
  }
  // 설정을 열 때 reload()로 읽는다(시작할 때마다 요청하지 않는다).
+ try{onLangChange(()=>paint());}catch{}
  return {reload:load};
 }

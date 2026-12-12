@@ -1,7 +1,28 @@
 /* #822 1단계: 북마크에서 가져오기 창. 창을 처음 열 때 shell/bookmark-import.mjs가 이 한 장을 싣는다.
    색·모서리는 identity.css의 --lt-* 토큰만 쓴다(밤·정원 두 테마가 같은 규칙을 탄다). 틀은 공통 가운데 카드(data-lt-panel=card). */
 #bookmark-import-panel{width:min(720px,94vw)}
-#bookmark-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.lt-assist-log>#bookmark-import-panel{width:100%;min-width:0;flex:none;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.lt-assist-panel:has(#bookmark-import-panel) .lt-assist-suggest{display:none}
+/* #2520: 대화가 비어 가져오기 판이 맨 위에 올 때만 안내 줄 아래 구분선과 위쪽 빈 칸(여백 22px+12px)을 걷는다. */
+.lt-assist-panel:has(.lt-assist-log>#bookmark-import-panel:first-child) .lt-assist-privacy{border-bottom:0;padding-bottom:0}
+.lt-assist-log:has(>#bookmark-import-panel:first-child){padding-top:0}
+.lt-assist-log>#bookmark-import-panel:first-child{margin-top:0}
+#bookmark-import-panel .bmi-guide{white-space:pre-line;margin:0}
+.lt-assist-log .bmi-mode .bmi-status{white-space:pre-line}
+.lt-assist-log .bmi-start:not([hidden]){display:grid;gap:12px}
+.lt-assist-log .bmi h2{font-size:18px;margin:0 0 10px}
+.lt-assist-log .bmi-scroll{overflow:visible;padding-bottom:12px}
+.lt-assist-log .bmi-toolbar{position:static}
+.lt-assist-log .bmi-foot-row{flex-direction:column;align-items:stretch}
+.lt-assist-log .bmi .bmi-foot{background:transparent}
+.lt-assist-log .bmi .bmi-tags{font-size:13px;color:var(--lt-muted);margin:6px 0}
+.lt-assist-log .bmi .bmi-paste{min-height:66px;height:66px}
+.lt-assist-log .bmi .bmi-summary-row{flex-wrap:wrap}
+.lt-assist-log .bmi .button-row{display:flex;flex-wrap:wrap;gap:8px}
+.lt-assist-log .bmi button{cursor:pointer;word-break:keep-all}
+.lt-assist-log .bmi :is(input,select){box-sizing:border-box;min-width:0}
+@media(max-height:420px){.lt-assist-panel:has(#bookmark-import-panel) .lt-assist-privacy{padding-block:2px}}
+dialog#bookmark-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 /* 재생목록 창도 같은 틀 — 목록(.bmi-scroll)이 스크롤되고 담기 줄(.bmi-foot)은 항상 보인다(#2450 A). */
 #playlist-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .bmi .eyebrow{color:var(--lt-gold)}
@@ -41,7 +62,13 @@ html[data-lt-theme=garden] .bmi .bmi-error{color:var(--lt-rose-ink)}
 
 /* 미리보기 목록: 폴더별 묶음, 전체·폴더·하나씩 고르기 */
 .bmi-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
-.bmi input[type=checkbox]{flex:0 0 auto;width:22px;height:22px;margin:0;accent-color:var(--lt-primary)}
+/* #2520: 체크 칸도 '담는 방식' 둥근 고르기처럼 그린다 — 실제 input은 남기고 모양만(44px 누름 영역, 테두리·체크 표시, 초점 테두리). */
+.bmi input[type=checkbox]{flex:0 0 auto;width:44px;height:44px;margin:0;appearance:none;-webkit-appearance:none;display:grid;place-content:center;background:transparent;border:0;cursor:pointer}
+.bmi input[type=checkbox]::before{content:"";width:22px;height:22px;border-radius:6px;border:2px solid var(--lt-muted);background:transparent;box-sizing:border-box}
+.bmi input[type=checkbox]:checked::before{content:"✓";display:grid;place-items:center;border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-stage-2);font-size:14px;font-weight:800;line-height:1}
+.bmi input[type=checkbox]:indeterminate::before{content:"−";display:grid;place-items:center;border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-stage-2);font-weight:800;line-height:1}
+.bmi input[type=checkbox]:disabled{opacity:.45;cursor:default}
+.bmi input[type=checkbox]:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .bmi-toolbar{position:sticky;top:-2px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:4px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);font-size:14px;color:var(--lt-pearl)}
 .bmi-count{flex:0 0 auto;font-size:13px;color:var(--lt-muted);font-variant-numeric:tabular-nums}
 .bmi-group{margin-top:16px}

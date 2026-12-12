@@ -1,6 +1,9 @@
 import { STATE_TEXT, emptyText, failedText, paintStateNotice } from './state-notice.mjs';
+import { t, getLang, onLangChange } from './i18n/index.mjs';
 
 const KIND_LABEL = { service: '서비스', maintenance: '점검', terms: '약관', account: '계정', feature: '기능', guide: '안내' };
+const KIND_KEYS = { service: 'news.kindService', maintenance: 'news.kindMaintenance', terms: 'news.kindTerms', account: 'news.kindAccount', feature: 'news.kindFeature', guide: 'news.kindGuide' };
+const kindLabel = (kind) => (KIND_KEYS[kind] ? t(KIND_KEYS[kind]) : KIND_LABEL[kind] || kind);
 const PRIORITY_RANK = { critical: 0, important: 1, info: 2 };
 
 function readIds(key) {
@@ -45,9 +48,15 @@ export function createNotices(ctx) {
     if (!list) return;
     list.replaceChildren();
     if (!items.length) {
-      if (loadState === 'failed') paintStateNotice(list, { kind: 'failed', ...failedText('공지'), actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
-      else if (loadState === 'ok') paintStateNotice(list, { kind: 'empty', ...emptyText('공지', '새 공지가 올라오면 여기에 모여요.') });
-      else paintStateNotice(list, { kind: 'loading', title: STATE_TEXT.loading });
+      if (loadState === 'failed') {
+        if (getLang() === 'en') paintStateNotice(list, { kind: 'failed', title: t('news.noticesFailedTitle'), detail: t('news.failedDetail'), actions: [{ label: t('news.retry'), primary: true, onClick: () => { void load(); } }] });
+        else paintStateNotice(list, { kind: 'failed', ...failedText('공지'), actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
+      }
+      else if (loadState === 'ok') {
+        if (getLang() === 'en') paintStateNotice(list, { kind: 'empty', title: t('news.noticesEmptyTitle'), hint: t('news.noticesEmptyHint') });
+        else paintStateNotice(list, { kind: 'empty', ...emptyText('공지', '새 공지가 올라오면 여기에 모여요.') });
+      }
+      else paintStateNotice(list, { kind: 'loading', title: getLang() === 'en' ? t('news.loadingTitle') : STATE_TEXT.loading });
       entry?.classList.remove('has-dot');
       return;
     }
@@ -60,7 +69,7 @@ export function createNotices(ctx) {
       head.setAttribute('aria-expanded', 'false');
       const tag = document.createElement('span');
       tag.className = 'notice-tag';
-      tag.textContent = KIND_LABEL[item.kind] || item.kind;
+      tag.textContent = kindLabel(item.kind);
       const title = document.createElement('span');
       title.className = 'notice-item-title';
       title.textContent = item.title;
@@ -71,7 +80,7 @@ export function createNotices(ctx) {
       if (!isSeen(item)) {
         const dot = document.createElement('span');
         dot.className = 'notice-dot';
-        dot.setAttribute('aria-label', '안 읽음');
+        dot.setAttribute('aria-label', t('news.unread'));
         head.append(dot);
       }
       const body = document.createElement('div');
@@ -82,7 +91,7 @@ export function createNotices(ctx) {
         const link = document.createElement('button');
         link.type = 'button';
         link.className = 'notice-item-link';
-        link.textContent = item.link.label || '자세히 보기';
+        link.textContent = item.link.label || t('news.seeMore');
         link.onclick = () => { void record('click', item.id); location.href = item.link.path; };
         body.append(link);
       }
@@ -161,6 +170,7 @@ export function createNotices(ctx) {
       showBanner(null);
       renderList();
     });
+    try { onLangChange(() => renderList()); } catch {}
     addEventListener('focus', () => { void load(); });
     renderList();
     void load();

@@ -9,13 +9,16 @@ import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 import {sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
-import {t} from './i18n/index.mjs';
+import {t,getLang,onLangChange} from './i18n/index.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한' };
 
+const KIND_KEYS = { comment: 'news.kindComment', reply: 'news.kindReply', favorite: 'news.kindFavorite', sanction: 'news.kindSanction' };
+
 export function newsLineLabel(line) {
-  const label = NEWS_KIND_LABEL[String(line?.kind || '')];
+  const kind = String(line?.kind || '');
+  const label = kind === 'heart' ? '♡' : KIND_KEYS[kind] ? t(KIND_KEYS[kind]) : NEWS_KIND_LABEL[kind];
   const count = Number(line?.count || 0);
   return label && Number.isFinite(count) && count > 0 ? `${label} ${count}` : '';
 }
@@ -23,7 +26,7 @@ export function newsLineLabel(line) {
 /** AI 명예회원 몫 이름표 — 0이면 빈 값. 계정 정보는 서버가 내려주지 않는다(#1159의 구분 숫자만 쓴다). */
 export function newsAiLabel(line) {
   const count = Number(line?.aiCount || 0);
-  return Number.isFinite(count) && count > 0 ? `AI 명예회원 ${count}` : '';
+  return Number.isFinite(count) && count > 0 ? t('news.aiCount', { count }) : '';
 }
 
 /** 대상 이름표 — 내 기록(트리 목록)에서 트리·순간을 찾아 붙인다. 못 찾으면 빈 값(빈 칸으로 남지 않게). */
@@ -31,7 +34,7 @@ export function newsTargetLabel(line, trees = []) {
   const list = Array.isArray(trees) ? trees : [];
   const tree = list.find(item => item && item.id === line?.treeId);
   if (!tree) return '';
-  const treeName = String(tree.title || tree.subject || '').trim() || '내 트리';
+  const treeName = String(tree.title || tree.subject || '').trim() || t('news.myTree');
   if (!line?.momentId) return treeName;
   const moment = (Array.isArray(tree.moments) ? tree.moments : []).find(item => item && item.id === line.momentId);
   const momentName = String(moment?.title || moment?.note || '').trim();
@@ -46,13 +49,17 @@ export function newsDayLabel(day, currentYear = new Date().getFullYear()) {
   const month = Number(match[2]);
   const date = Number(match[3]);
   if (month < 1 || month > 12 || date < 1 || date > 31) return '';
+  if (getLang() === 'en') {
+    const enLabel = new Date(year, month - 1, date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return year === currentYear ? enLabel : `${year} ${enLabel}`;
+  }
   const label = `${month}월 ${date}일`;
   return year === currentYear ? label : `${year}년 ${label}`;
 }
 
 /** #1495 소개 줄 문구(대표 확인) — 트리 이름은 따옴표로 감싼다. */
 export function discoverLineText(name) {
-  return `'${String(name || '').trim() || '내 트리'}'에 순간이 3개 모였어요. 둘러보기에 소개할 수 있어요.`;
+  return t('news.discoverLine', { name: String(name || '').trim() || t('news.myTree') });
 }
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
@@ -70,27 +77,27 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     .map(row => ({ line: { day: row.item.day }, local: row.item, tree: row.tree }));
   const rows = [...localRows, ...serverRows].map((row, index) => ({ ...row, index }))
     .sort((a, b) => String(b.line?.day || '').localeCompare(String(a.line?.day || '')) || a.index - b.index);
-  if (!rows.length) return '<p class="panel-note my-news-empty">아직 새 소식이 없어요. 누군가 내 트리에 마음을 남기면 여기에 모여요.</p>';
+  if (!rows.length) return `<p class="panel-note my-news-empty">${esc(t('news.empty'))}</p>`;
   let lastDay = '';
   const items = rows.map(({ line, label, local: item, tree }) => {
     const day = String(line?.day || '');
     const dayRow = day && day !== lastDay ? `<li class="my-news-day">${esc(newsDayLabel(day))}</li>` : '';
     if (day) lastDay = day;
     if (item) {
-      const name = String(tree.title || tree.subject || '').trim() || '내 트리';
+      const name = String(tree.title || tree.subject || '').trim() || t('news.myTree');
       const action = item.done
-        ? '<span class="my-news-done">둘러보기에 소개했어요</span>'
-        : `<button type="button" class="my-news-action" data-discover-tree="${esc(item.treeId)}">소개하기</button>`;
+        ? `<span class="my-news-done">${esc(t('news.discoverDone'))}</span>`
+        : `<button type="button" class="my-news-action" data-discover-tree="${esc(item.treeId)}">${esc(t('news.introduce'))}</button>`;
       return `${dayRow}<li class="my-news-line my-news-discover" role="listitem" data-discover-line="${esc(item.treeId)}"><span class="my-news-text">${esc(discoverLineText(name))}</span>${action}</li>`;
     }
-    const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
+    const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? t('news.myComment') : '');
     const ai = newsAiLabel(line);
     const handles = (Array.isArray(line.actorHandles) ? line.actorHandles : []).map(personHandle).filter(Boolean);
     const shown = handles.slice(0, 2);
     const others = Number.isSafeInteger(line.otherActorCount) && line.otherActorCount > 0 ? line.otherActorCount : 0;
     const remaining = others + handles.length - shown.length;
     const actors = shown.map(handle => '@' + handle).join(', ');
-    const actorText = actors ? actors + (remaining ? ` 외 ${remaining}명` : '') : remaining ? `떠난 회원 ${remaining}명` : '';
+    const actorText = actors ? actors + (remaining ? t('news.andOthers', { count: remaining }) : '') : remaining ? t('news.departedActors', { count: remaining }) : '';
     const actorRow = actorText ? `<span class="my-news-actors">${esc(actorText)}</span>` : '';
     // #2351 3단계: 제재 줄은 서버 재료(sanction)로 사전 문구를 만든다(시작·기간 끝·풀림·이의 결과). 재료가 없는 옛 줄은 lastBody.
     const lastText = line?.kind === 'sanction' ? sanctionNewsText(line) : String(line?.lastBody || '');
@@ -98,8 +105,8 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     const targetRow = target ? `<span class="my-news-target">${esc(target)}</span>` : '';
     // #1443: 남의 트리에서 받은 답글 줄에만 서버가 그 트리 주인의 공개 아이디를 준다 — 개인 페이지 연결.
     const owner = line?.kind === 'reply' ? personHandle(line?.owner?.handle) : '';
-    const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">@${esc(owner)}의 트리</a>` : '';
-    const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
+    const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">${esc(t('news.ownerTree', { handle: owner }))}</a>` : '';
+    const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(t('news.aiShareAria', { ai }))}">${esc(ai)}</span>` : '';
     const source = targetRow || ownerRow || aiRow ? `<div class="my-news-source"><div class="my-news-source-label">${targetRow}${ownerRow}</div>${aiRow}</div>` : '';
     const appeal = sanctionLineCanAppeal(line) ? `<button type="button" class="my-news-action" data-news-appeal>${esc(t('sanction.news.appealButton'))}</button>` : '';
     const targetAttrs = line?.treeId
@@ -112,7 +119,7 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
       : '';
     return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><div class="my-news-summary"><span class="my-news-label">${esc(label)}</span>${actorRow}</div>${last}${source}${appeal}</li>`;
   }).join('');
-  return `<ul class="my-news-rows" aria-label="내 소식 목록">${items}</ul>`;
+  return `<ul class="my-news-rows" aria-label="${esc(t('news.listAria'))}">${items}</ul>`;
 }
 
 export const MY_NEWS_PANEL_ID = 'my-news-panel';
@@ -153,7 +160,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     const error = $id('my-news-error');
     if (answer && answer.ok) { render(); return; }
     button.disabled = false;
-    if (error) { error.textContent = answer?.message || '소개 설정을 저장하지 못했어요.'; error.hidden = false; }
+    if (error) { error.textContent = answer?.message || t('news.discoverSaveFailed'); error.hidden = false; }
   }
   let lastLines = [];
   function render() {
@@ -204,7 +211,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     const list = $id('my-news-list');
     const error = $id('my-news-error');
     if (error) { error.hidden = true; error.textContent = ''; }
-    if (list) list.innerHTML = '<p class="panel-note my-news-loading">소식을 불러오고 있어요.</p>';
+    if (list) list.innerHTML = `<p class="panel-note my-news-loading">${esc(t('news.loading'))}</p>`;
     let lines = null;
     try {
       const answer = await readNews();
@@ -218,12 +225,16 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
         // 서버 소식을 못 받아도 소개 줄은 보인다(소개 줄이 없으면 지금처럼 비운다).
         list.innerHTML = local.length ? renderMyNews([], { trees: getTrees() || [], local }) : '';
         if (error) {
-          error.textContent = MY_NEWS_NOT_READY_TEXT;
+          error.textContent = getLang() === 'en' ? t('news.notReady') : MY_NEWS_NOT_READY_TEXT;
           error.hidden = false;
           // 화면에서는 글 한 줄이 아니라 무엇이 안 됐는지와 '다시 시도'를 함께 보인다(가짜 DOM에는 replaceChildren가 없어 위의 글만 남는다).
           if (typeof error.replaceChildren === 'function') {
-            const message = failedText('내 소식');
-            paintStateNotice(error, { kind: 'failed', title: message.title, detail: message.detail, actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
+            if (getLang() === 'en') {
+              paintStateNotice(error, { kind: 'failed', title: t('news.notReadyTitle'), detail: t('news.failedDetail'), actions: [{ label: t('news.retry'), primary: true, onClick: () => { void load(); } }] });
+            } else {
+              const message = failedText('내 소식');
+              paintStateNotice(error, { kind: 'failed', title: message.title, detail: message.detail, actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
+            }
           }
         }
       } else {
@@ -240,5 +251,6 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     else { const panel = $id(MY_NEWS_PANEL_ID); if (panel) openDialog(panel); }
     return lines;
   }
+  try { onLangChange(() => render()); } catch {}
   return { open, refreshCount, render, lastCount: () => lastCount };
 }

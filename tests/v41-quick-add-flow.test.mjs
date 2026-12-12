@@ -10,6 +10,8 @@ import {
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR,
   savedNoticeText
 } from '../public/v41/quick-add.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
+import { formatVideoDuration, searchYoutubeVideos } from '../public/v41/youtube-search.mjs';
 
 function fakeEl(extra = {}) {
   const listeners = {};
@@ -34,7 +36,7 @@ function fakeEl(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null } = {}) {
+function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null } = {}) {
   const calls = { apply: [], notify: [], panel: [], choose: [], openEditor: [], login: [], resume: [], attach: [], writeOpen: [], writeShow: [], requestClose: [], reset: 0, saveTags: [] };
   const els = {};
   // #425: 고르기 창·빠른 추가·편집기가 한 창(write-panel)으로 합쳐졌다.
@@ -90,7 +92,7 @@ function harness({ source = 'server', owned = true, writable = true, current = '
     mountUpload: options => { uploadsCalls.push(options); return { busy: false, reset() {} }; },
     attachFiles: attachFiles || ((input, file) => { calls.attach.push([input === editorMedia ? 'editor' : 'quick', file]); return true; }),
     isFinePointer: () => finePointer,
-    fetchImpl: async () => ({ ok: false }),
+    fetchImpl: fetchImpl || (async () => ({ ok: false })),
     // #627 PR B: 담은 직후 꼬리표 줄의 저장 한 곳 — 기록만 두고 성공으로 돌려준다.
     // 하은 2회차 ④ 재현: saveTagsImpl로 실패·기록을 바꿔 본다.
     saveTags: payload => { calls.saveTags.push(payload); if (saveTagsImpl) return saveTagsImpl(payload); return { ok: true, keywords: payload.keywords, changed: true }; },
@@ -651,4 +653,133 @@ test('#2022 기본(꺼짐)에서는 끌어다 놓은 사진을 받지 않는다 
       assert.equal(h.calls.apply.length + h.calls.openEditor.length > 0, true, '링크 끌어다 놓기는 그대로 받는다');
     } finally { h.restore(); }
   } finally { globalThis.LT41_UPLOADS_ENABLED = previous; }
+});
+
+// #2566: 앱 안 검색 — 낱말 → 후보 카드 → 누르면 주소 칸 채움 → 미리보기(지금 흐름 그대로).
+async function findSearchBar(h) {
+  for (let i = 0; i < 100; i += 1) {
+    const root = (h.els['quick-form'].children || []).find((node) => node.className === 'quick-search');
+    if (root) return root;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return null;
+}
+function searchParts(root) {
+  const row = root.children.find((node) => node.className === 'quick-search-row');
+  return {
+    input: row.children[0],
+    button: row.children[1],
+    status: root.children.find((node) => node.className === 'quick-search-status'),
+    results: root.children.find((node) => node.className === 'quick-search-results')
+  };
+}
+async function waitFor(check) {
+  for (let i = 0; i < 100; i += 1) {
+    if (check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return check();
+}
+
+test('#2566 검색: 낱말을 넣으면 후보 카드가 뜨고, 누르면 주소 칸과 미리보기로 이어진다', async () => {
+  const requested = [];
+  const items = [
+    { videoId: 'abc12345678', title: '아이유 무대 영상', channelTitle: '아이유 공식', thumbnailUrl: 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg', durationSeconds: 205, url: 'https://www.youtube.com/watch?v=abc12345678' },
+    { videoId: 'xyz98765432', title: '긴 제목의 다른 무대 영상입니다', channelTitle: '팬 채널', thumbnailUrl: 'https://i.ytimg.com/vi/xyz98765432/hqdefault.jpg', durationSeconds: 3725, url: 'https://www.youtube.com/watch?v=xyz98765432' }
+  ];
+  const h = harness({
+    fetchImpl: async (url) => {
+      requested.push(String(url));
+      if (String(url).includes('/api/youtube/search')) return { ok: true, status: 200, json: async () => ({ query: '아이유', items }) };
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+  try {
+    const root = await findSearchBar(h);
+    assert.ok(root, '검색칸이 주소 칸 아래에 붙는다');
+    const parts = searchParts(root);
+    assert.equal(parts.button.type, 'button', '찾기 단추는 제출이 아니다');
+    parts.input.value = '아이유 무대';
+    parts.button.listeners.click[0]();
+    assert.ok(await waitFor(() => parts.results.hidden === false && parts.results.children.length === 2), '후보 카드 두 장이 뜬다');
+    assert.ok(requested.some((url) => url === '/api/youtube/search?q=' + encodeURIComponent('아이유 무대')), '검색 경로를 부른다');
+    const firstCard = parts.results.children[0].children[0];
+    assert.equal(firstCard.dataset.videoId, 'abc12345678');
+    const meta = firstCard.children.find((node) => node.className === 'quick-search-meta');
+    assert.equal(meta.children[0].textContent, '아이유 무대 영상');
+    assert.equal(meta.children[1].textContent, '아이유 공식 · 3:25');
+    const secondMeta = parts.results.children[1].children[0].children.find((node) => node.className === 'quick-search-meta');
+    assert.equal(secondMeta.children[1].textContent, '팬 채널 · 1:02:05');
+    // 카드를 누르면 주소 칸이 채워지고 미리보기 흐름으로 이어진다.
+    firstCard.listeners.click[0]();
+    assert.equal(h.els['quick-url'].value, 'https://www.youtube.com/watch?v=abc12345678');
+    assert.equal(h.els['quick-preview'].dataset.state, 'youtube');
+    assert.ok(previewParts(h.els).title, '미리보기 제목 자리가 있다');
+    assert.equal(h.els['quick-submit'].disabled, false, '담기 단추가 켜진다');
+  } finally { h.restore(); }
+});
+
+test('#2566 검색: 결과 없음·한도 끝·검색 불가 안내, 손님은 로그인으로 보낸다', async () => {
+  const cases = [
+    ['empty', { ok: true, status: 200, json: async () => ({ query: 'x', items: [] }) }, 'youtubeSearch.empty'],
+    ['limit', { ok: false, status: 429, json: async () => ({ error: { code: 'youtube_search_limit', message: 'x' } }) }, 'youtubeSearch.limit'],
+    ['unavailable', { ok: false, status: 503, json: async () => ({ error: { code: 'youtube_search_unavailable', message: 'x' } }) }, 'youtubeSearch.unavailable']
+  ];
+  for (const [name, reply, key] of cases) {
+    const h = harness({ fetchImpl: async () => reply });
+    try {
+      const root = await findSearchBar(h);
+      assert.ok(root, name);
+      const parts = searchParts(root);
+      parts.input.value = '없는 낱말';
+      parts.button.listeners.click[0]();
+      assert.ok(await waitFor(() => parts.status.textContent === t(key)), `${name}: 안내 문구`);
+      assert.equal(parts.results.hidden, true, `${name}: 카드가 없다`);
+      assert.equal(parts.button.disabled, false, `${name}: 단추가 다시 눌린다`);
+    } finally { h.restore(); }
+  }
+  // 손님: 검색하지 않고 로그인 안내로 보낸다.
+  const requested = [];
+  const guest = harness({
+    owned: false,
+    fetchImpl: async (url) => { requested.push(String(url)); return { ok: true, status: 200, json: async () => ({ items: [] }) }; }
+  });
+  try {
+    const root = await findSearchBar(guest);
+    const parts = searchParts(root);
+    parts.input.value = '아이유';
+    parts.button.listeners.click[0]();
+    assert.deepEqual(guest.calls.login, ['new-tree'], '손님은 로그인으로 보낸다');
+    assert.deepEqual(requested, [], '손님 요청은 서버를 부르지 않는다');
+  } finally { guest.restore(); }
+});
+
+test('#2566 검색 응답 정리: 나쁜 id·딴 호스트 썸네일은 빼고 길이를 화면 글자로 바꾼다', async () => {
+  assert.equal(formatVideoDuration(0), '0:00');
+  assert.equal(formatVideoDuration(65), '1:05');
+  assert.equal(formatVideoDuration(3725), '1:02:05');
+  assert.equal(formatVideoDuration(null), '');
+  assert.equal(formatVideoDuration(-1), '');
+  const answer = await searchYoutubeVideos('아이유', {
+    fetchImpl: async (url) => {
+      assert.equal(url, '/api/youtube/search?q=' + encodeURIComponent('아이유'));
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          items: [
+            { videoId: 'abc12345678', title: ' 좋은 영상 ', channelTitle: '채널', thumbnailUrl: 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg', durationSeconds: 65 },
+            { videoId: '짧은id', title: '나쁜 id', channelTitle: 'x', thumbnailUrl: '', durationSeconds: 10 },
+            { videoId: 'xyz98765432', title: '썸네일 호스트가 다른 영상', channelTitle: 'y', thumbnailUrl: 'https://evil.example/a.jpg', durationSeconds: 'bad' }
+          ]
+        })
+      };
+    }
+  });
+  assert.equal(answer.ok, true);
+  assert.equal(answer.items.length, 2, '나쁜 id 하나만 빠진다');
+  assert.equal(answer.items[0].title, '좋은 영상');
+  assert.equal(answer.items[0].url, 'https://www.youtube.com/watch?v=abc12345678');
+  assert.equal(answer.items[1].thumbnailUrl, '', '딴 호스트 썸네일은 비운다');
+  assert.equal(answer.items[1].durationSeconds, null, '길이가 이상하면 모르는 것으로 둔다');
+  assert.deepEqual(await searchYoutubeVideos('  ', { fetchImpl: async () => { throw new Error('부르면 안 된다'); } }), { ok: false, reason: 'empty', items: [] });
 });

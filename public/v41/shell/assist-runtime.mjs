@@ -51,15 +51,17 @@ export function createAssistRuntime(ctx) {
   }
 
   /** initialContent: { type, id, title, text }. 판만 열고, 이 내용은 질문을 보낼 때 붙인다. */
-  async function openPanel({ from = null, focusFeature = '', initialContent } = {}) {
+  async function openPanel({ from = null, focusFeature = '', initialContent, card } = {}) {
     if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
     const { ui } = await load();
-    ui.openPanel({ from, initialContent });
+    ui.openPanel({ from, initialContent, card });
+    if (card) return ui;
     if (focusFeature) ui.elements().panel?.querySelector('button[data-feature="' + focusFeature + '"]:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   return {
     mount() {
+      ctx.openAssistPanel = openPanel;
       const toggle = ctx.$('assist-toggle');
       if (!toggle) return;
       toggle.setAttribute('aria-label', t('assist.open'));

@@ -155,6 +155,8 @@ const ALLOWED = new Map([
   ['/api/youtube/oembed', new Set(['GET'])],
   ['/api/youtube/scene-candidates', new Set(['GET'])],
   ['/api/youtube/playlist', new Set(['GET'])],
+  // #2566: 쉬운 추가 앱 안 검색 — GET만 넘긴다(회원만, 서버가 하루 횟수를 센다).
+  ['/api/youtube/search', new Set(['GET'])],
   ['/api/tiktok/oembed', new Set(['GET'])],
   // #791 2단계: 비메오 정보 읽기 — GET만 넘긴다(로그인 필요, 서버가 비메오 공개 정보를 대신 가져온다).
   ['/api/vimeo/oembed', new Set(['GET'])],
@@ -169,6 +171,7 @@ const ALLOWED = new Map([
   // #2501: AI 도우미 2단계(트리 정리·소개글) — 제안만 만드는 POST 두 개. 창구 예산 60초를 기다린다.
   ['/api/ai-assist/tree-tidy', new Set(['POST'])],
   ['/api/ai-assist/intro', new Set(['POST'])],
+  ['/api/ai-assist/import-sort', new Set(['POST'])],
   // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 번역 요청은 POST, 켜져 있는지는 GET만 넘긴다.
   ['/api/text-translations', new Set(['POST'])],
   ['/api/text-translations/status', new Set(['GET'])],
@@ -385,7 +388,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const assistChat = assistAsk || incoming.pathname === '/api/ai-assist';
     // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
     const textTranslation = incoming.pathname === '/api/text-translations';
-    const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/intro';
+    const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/intro' || incoming.pathname === '/api/ai-assist/import-sort';
     const assistBudget = assistAsk || assistJson ? ASSIST_JSON_PROXY_TIMEOUT_MS : ASSIST_PROXY_TIMEOUT_MS;
     const timer = setTimeout(() => {
       expired = true;

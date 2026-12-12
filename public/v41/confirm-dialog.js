@@ -33,6 +33,18 @@
     ok.id = 'lt-confirm-ok';
     ok.className = 'primary';
     ok.textContent = '확인';
+    // #2562 후속: 기본 단추 글자는 지금 언어를 따른다(i18n이 늦게 떠도 ask()에서 다시 맞춘다).
+    const paintDefaults = () => {
+      try {
+        const tr = globalThis.LT41_I18N?.t;
+        if (typeof tr === 'function') {
+          ok.textContent = tr('settings.confirmOk') || '확인';
+          cancel.textContent = tr('settings.confirmCancel') || '취소';
+        }
+      } catch {}
+    };
+    paintDefaults();
+    try { globalThis.LT41_I18N?.onLangChange?.(paintDefaults); } catch {}
     row.append(cancel, ok);
     dialog.append(heading, message, row);
     document.body.append(dialog);
@@ -68,8 +80,10 @@
     heading.hidden = !title;
     if (title) { el.removeAttribute('aria-label'); el.setAttribute('aria-labelledby', 'lt-confirm-title'); el.setAttribute('aria-describedby', 'lt-confirm-message'); }
     else { el.removeAttribute('aria-labelledby'); el.removeAttribute('aria-describedby'); el.setAttribute('aria-label', text); }
-    el.querySelector('#lt-confirm-ok').textContent = String(opts.okLabel || '').trim() || '확인';
-    el.querySelector('#lt-confirm-cancel').textContent = String(opts.cancelLabel || '').trim() || '취소';
+    let okDefault = '확인', cancelDefault = '취소';
+    try { const tr = globalThis.LT41_I18N?.t; if (typeof tr === 'function') { okDefault = tr('settings.confirmOk') || okDefault; cancelDefault = tr('settings.confirmCancel') || cancelDefault; } } catch {}
+    el.querySelector('#lt-confirm-ok').textContent = String(opts.okLabel || '').trim() || okDefault;
+    el.querySelector('#lt-confirm-cancel').textContent = String(opts.cancelLabel || '').trim() || cancelDefault;
     el.querySelector('.lt-confirm-message').textContent = text;
     if (pending) { const previous = pending; pending = null; previous(false); }
     return new Promise((resolve) => {

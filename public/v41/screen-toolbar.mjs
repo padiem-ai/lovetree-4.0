@@ -1,4 +1,5 @@
 import { MSG, postViewMessage } from './frame-messages.mjs';
+import { t } from './i18n/index.mjs';
 import { thumbnailCandidates } from './thumb-fallback.mjs';
 import { coverModeOf, normalizeCoverDesign } from './domain.mjs';
 // #1091: 상단 메뉴 아래 화면 도구 줄 한 벌. 책·보드가 각자 그리던 줄 대신 이 부품을 호출한다.
@@ -11,13 +12,12 @@ function treeMetaText() {
     const list = Array.isArray(moments) ? moments : [];
     const dates = list.map(m => String(m?.date || '')).filter(Boolean).sort();
     const last = dates.length ? dates[dates.length - 1] : '';
-    if (!list.length) return '순간 0개';
     if (last) {
       const parts = last.split('-');
       const md = parts.length === 3 ? Number(parts[1]) + '.' + Number(parts[2]) : last;
-      return '순간 ' + list.length + '개 · 마지막 ' + md;
+      return t('header.treeMetaLast', { count: list.length, last: md });
     }
-    return '순간 ' + list.length + '개';
+    return t('header.treeMetaCount', { count: list.length });
   } catch { return ''; }
 }
 // #1367 PR 2: A common, non-navigating tree selector; the shell hookup belongs to PR 3.
@@ -35,8 +35,8 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
   if (own) {
     choice.type = 'button';
     choice.disabled = false;
-    choice.setAttribute('aria-label', '\uD2B8\uB9AC \uACE0\uB974\uAE30');
-    choice.title = '\uD2B8\uB9AC \uACE0\uB974\uAE30';
+    choice.setAttribute('aria-label', t('header.treePicker'));
+    choice.title = t('header.treePicker');
     choice.setAttribute('aria-haspopup', 'dialog');
     choice.setAttribute('aria-expanded', 'false');
     choice.setAttribute('aria-pressed', 'true');
@@ -78,11 +78,11 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
   if (choice.hidden) return () => {};
   const refresh = () => {
     const current = source()?.tree;
-    const value = String((screen === 'shelf' ? current?.title : titleFrom?.textContent || current?.title) || current?.subject || '\uD2B8\uB9AC').trim() || '\uD2B8\uB9AC';
+    const value = String((screen === 'shelf' ? current?.title : titleFrom?.textContent || current?.title) || current?.subject || t('shell.tree')).trim() || t('shell.tree');
     name.textContent = value;
     name.title = value;
     if (!own) return;
-    const initial = Array.from(value)[0] || '\uD2B8';
+    const initial = Array.from(value)[0] || t('shell.tree').charAt(0);
     thumb.replaceChildren(document.createTextNode(initial));
     const mode = coverModeOf(current);
     const design = mode === 'design' ? normalizeCoverDesign(current?.coverDesign) : '';
@@ -124,7 +124,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   const bar = initialBar || document.createElement('div');
   bar.className = 'lt-screen-toolbar';
   bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', '화면 도구');
+  bar.setAttribute('aria-label', t('board.toolbarAria'));
   bar.dataset.screen = screen;
   const title = bar.querySelector('.lt-toolbar-title') || document.createElement('span');
   title.className = 'lt-toolbar-title';
@@ -241,9 +241,10 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
         shareBtn.type = 'button';
         shareBtn.id = 'shareDirectBtn';
         shareBtn.className = 'lt-share-direct';
-        shareBtn.textContent = '공유';
+        shareBtn.textContent = t('shell.share');
         group.prepend(shareBtn);
       }
+      shareBtn.textContent = t('shell.share');
       shareBtn.hidden = !ownShare;
       shareBtn.addEventListener('click', () => {
         let treeId = '';

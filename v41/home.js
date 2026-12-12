@@ -27,7 +27,7 @@ import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
 import {setThumbnailCandidates,thumbnailCandidates} from '../public/v41/thumb-fallback.mjs';
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
-import {t} from '../public/v41/i18n/index.mjs';
+import {t,onLangChange} from '../public/v41/i18n/index.mjs';
 import {shareUrlFor,shareCopyFailure} from '../public/v41/share-link.mjs';
 import {visitEntryRoute} from '../public/v41/selection-location.mjs';
 // 261116 PR 2: 카드 모드(마지막·고정·그날·무작위·트리)·숫자 줄이기 — 순수 계산 한 벌.
@@ -487,11 +487,15 @@ guideDialog.className='orbit-dialog';
 guideDialog.setAttribute('data-lt-news-overlay','');
 /* #635 PR B: guideStyle의 모든 규칙은 #guidePanel로 적힌다 — id가 없으면 패딩·테마 규칙이 통째로 무시됐다(내용이 테두리에 붙은 원인). */
 guideDialog.id='guidePanel';
-guideDialog.setAttribute('aria-label','어떻게 쓰나요');
 /* 단추는 오른쪽 아래로 모으고(justify-content:flex-end), 주 단추('첫 순간 추가')를 오른쪽 끝에 둔다 — 탭 순서도 보이는 순서와 같게 DOM 순서를 바꾼다. */
 /* #1942 30번: 닫기는 다른 창과 같은 44px 동그라미 ×(공통 .close 규칙), 주 단추 이름은 순간이 있으면 '순간 추가'. */
-guideDialog.innerHTML=`<button class="close" data-do="guide-close" aria-label="안내 닫기">×</button><div class="guide-body"><h2 tabindex="-1">어떻게 쓰나요</h2><ol class="guide-list"><li>좋아하는 영상 링크를 붙여 넣으면 순간이 바로 담겨요</li><li>순간들은 트리로 묶여요(그룹·주제별로 여러 개)</li><li>책·보드·지도로 내 기록을 다시 봐요</li><li>순간이 ${DISCOVER_MIN_MOMENTS}개 이상이면 둘러보기에서 다른 팬도 볼 수 있어요(이름·아이디는 보이지 않아요)</li></ol><div class="detail-buttons"><button data-do="guide-community">둘러보기</button><button class="primary-cta" data-do="guide-new">${hasMoments?'순간 추가':'첫 순간 추가'}</button></div><div class="guide-policy"><a href="https://auth.padiem.net/privacy#lovetree" target="_blank" rel="noopener">개인정보 처리방침</a><a href="https://auth.padiem.net/terms" target="_blank" rel="noopener">이용약관</a></div></div></div>`;
-paintPolicyLinks(guideDialog,readTheme(localStorage));
+function paintGuide(){
+ guideDialog.setAttribute('aria-label',t('news.helpTitle'));
+ guideDialog.innerHTML=`<button class="close" data-do="guide-close" aria-label="${t('news.helpCloseAria')}">×</button><div class="guide-body"><h2 tabindex="-1">${t('news.helpTitle')}</h2><ol class="guide-list"><li>${t('news.helpStep1')}</li><li>${t('news.helpStep2')}</li><li>${t('news.helpStep3')}</li><li>${t('news.helpStep4',{count:DISCOVER_MIN_MOMENTS})}</li></ol><div class="detail-buttons"><button data-do="guide-community">${t('header.homeBrowse')}</button><button class="primary-cta" data-do="guide-new">${hasMoments?t('news.helpAddMoment'):t('news.helpFirstMoment')}</button></div><div class="guide-policy"><a href="https://auth.padiem.net/privacy#lovetree" target="_blank" rel="noopener">${t('shell.privacy')}</a><a href="https://auth.padiem.net/terms" target="_blank" rel="noopener">${t('shell.terms')}</a></div></div></div>`;
+ paintPolicyLinks(guideDialog,readTheme(localStorage));
+}
+paintGuide();
+try{onLangChange(paintGuide);}catch{}
 shadow.append(guideDialog);
 const guideStyle=document.createElement('style');
 guideStyle.textContent=`#guidePanel{word-break:keep-all}#guidePanel .guide-body{padding:42px;max-width:620px;margin:0 auto}#guidePanel h2{margin:0 0 18px;font-size:26px;outline:none;width:fit-content;max-width:100%}/* #662: 제목 상자가 창 폭을 통째로 차지해 닫기 단추 영역과 포개졌다 — 글자 폭만큼만. */.guide-list{margin:0;padding:0;list-style:none;counter-reset:guide;display:grid;gap:12px}.guide-list li{counter-increment:guide;display:flex;gap:12px;align-items:baseline;font-size:15px;line-height:1.7;color:#d9d2e2}.guide-list li::before{content:counter(guide);flex:0 0 auto;min-width:26px;min-height:26px;display:inline-grid;place-items:center;border:1px solid #615364;border-radius:50%;color:#e8b8c9;font-size:12px}#guidePanel .detail-buttons{margin-top:24px;justify-content:flex-end}/* 처리방침·약관 링크(2026-11-16): 단추 줄 아래 작은 글씨, 새 창. 누름 영역 44px. */#guidePanel .guide-policy{margin-top:18px;display:flex;gap:16px;justify-content:center}#guidePanel .guide-policy a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;letter-spacing:.04em;color:#a99fb5;text-decoration:underline;text-underline-offset:3px}:host([data-lt-theme=garden]) #guidePanel .guide-policy a{color:var(--lt-muted)}:host([data-lt-theme=garden]) #guidePanel{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel h2{color:var(--lt-ink)}:host([data-lt-theme=garden]) .guide-list li{color:var(--lt-muted)}:host([data-lt-theme=garden]) .guide-list li::before{border-color:var(--lt-gold-line);color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) #guidePanel .detail-buttons button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel .primary-cta{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}:host([data-lt-theme=garden]) #guidePanel .close{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}`;
@@ -805,6 +809,14 @@ homeDesign1571.textContent=`
 }
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
+}
+/* 짧은 세로 화면에서는 보조 문장과 위아래 여백을 접어 제목과 집계를 모두 남긴다.
+   알림 표시 여부에 따라 사진 띠를 옮기지 않는다. */
+@media(max-width:520px) and (min-height:501px) and (max-height:570px) and (orientation:portrait){
+ :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:50%}
+ .center:has(.recent-card)>p:not(.center-note){display:none}
+ .center:has(.recent-card) .eyebrow{margin-bottom:6px}
+ .center .recent-card{margin-top:12px}
 }
 /* 이름표는 정원에서도 충분히 진한 공통 보조 글자색을 사용한다. */
 /* 카드 글자 상자 크기는 그대로 두고 가상 요소 누름 영역만 44px 이상으로 만든다. */

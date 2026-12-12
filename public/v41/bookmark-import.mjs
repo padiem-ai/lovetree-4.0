@@ -602,14 +602,14 @@ export async function saveBookmarkGroups({ groups, videos, apply, titleFor = nul
     const target = treeIn?.target || null;
     let treeId = target?.treeId || '';
     let rootMomentId = target?.rootMomentId || '';
-    const branchLast = { ...(target?.branchLast || {}) };
+    const branchLast = Object.assign(Object.create(null), target?.branchLast);
     const treeSaved = [];
     const treeFailed = [];
     const branches = Array.isArray(treeIn?.branches) ? treeIn.branches : [];
     for (let branchIndex = 0; branchIndex < branches.length; branchIndex += 1) {
       const branch = branches[branchIndex];
       const branchName = String(branch?.name || '');
-      let prev = branchIndex === 0 ? (target?.afterMomentId || '') : (branchLast[branchName] || rootMomentId || target?.afterMomentId || '');
+      let prev = branchLast[branchName] || rootMomentId || target?.afterMomentId || '';
       for (const key of Array.isArray(branch?.keys) ? branch.keys : []) {
         const video = byId.get(key);
         if (!video) continue;

@@ -1,0 +1,162 @@
+// #2562 후속: ?lang=en 보드·서재 도구 줄 단추·고르기 칸의 영어 글자 넘침 검사.
+// 각 칸마다 ① 글자 사각형과 테두리 사이 좌우 여백 10px 이상 ② scrollWidth가 clientWidth를
+// 테두리·글리프 앞나비 차이(최대 4px) 넘게 넘지 않음 ③ 한 줄 유지 ④ 390에서 고르기 칸과
+// 옆 ▶·… 단추 겹침 없음을 본다. 한국어 화면은 검사하지 않는다(영어 규칙은 html[lang=en] 한정).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { serve } from './helpers/screen-audit.mjs';
+
+const REQUIRE = process.env.LT_I18N_OVERFLOW_REQUIRE === '1';
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 영어 넘침 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 영어 넘침 시험을 건너뜀'; }
+if (skip && REQUIRE) throw new Error(skip);
+
+// 프레임 안에서 도구 줄 단추를 재는 함수. 글자 사각형은 첫 텍스트 노드의 Range로 잡는다.
+const MEASURE_FN = function measureButtons(selectors) {
+  const rows = [];
+  for (const sel of selectors) {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      let textRect = null, rectCount = 0;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = range.getClientRects();
+        if (rects.length) { textRect = rects[0]; rectCount = rects.length; }
+        break;
+      }
+      const bl = parseFloat(cs.borderLeftWidth) || 0;
+      const br = parseFloat(cs.borderRightWidth) || 0;
+      rows.push({
+        name: (el.id ? '#' + el.id : el.className.split(' ')[0]) + ' "' + (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30) + '"',
+        sw: el.scrollWidth, cw: el.clientWidth,
+        gapL: textRect ? Math.round(textRect.left - r.left - bl) : null,
+        gapR: textRect ? Math.round(r.right - br - textRect.right) : null,
+        lines: rectCount,
+        left: Math.round(r.left), right: Math.round(r.right),
+      });
+    }
+  }
+  return rows;
+};
+
+const BOARD_SELS = [
+  '#boardBgBtn',
+  '.boardModeSwitch .modeSwitchBtn',
+  '.boardModeSwitch>#boardResetOrderBtn',
+  '#fitBtn', '#fullscreenBtn', '#cinemaBtn', '#minusBtn', '#plusBtn',
+];
+const SHELF_SELS = [
+  '.shelf-view-inline>button',
+  '.shelf-filter-inline>button',
+  '.shelf-controls .shelf-filter-inline>button',
+  '#shelfNewTree',
+];
+
+function checkRows(rows, label, failures) {
+  for (const row of rows) {
+    if (row.gapL === null) continue; // 글자 없이 그림만 있는 칸(390 영화관 ▶ 등)은 여백 기준에서 제외
+    if (row.gapL < 10 || row.gapR < 10) failures.push(`${label} ${row.name}: 좌우 여백 ${row.gapL}/${row.gapR}px (10px 미만)`);
+    if (row.sw > row.cw + 4) failures.push(`${label} ${row.name}: scrollWidth ${row.sw} > clientWidth ${row.cw} (테두리·앞나비 4px 허용 초과)`);
+    if (row.lines > 1) failures.push(`${label} ${row.name}: ${row.lines}줄로 꺾임`);
+  }
+}
+
+test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [];
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const page = await ctx.newPage();
+      // 보드
+      await page.goto(`${origin}/v41/?lang=en#board`, { waitUntil: 'load', timeout: 60000 });
+      let boardFrame = null;
+      for (let i = 0; i < 80 && !boardFrame; i++) {
+        boardFrame = page.frames().find((f) => /track58-pinboard/.test(f.url()));
+        if (!boardFrame) await page.waitForTimeout(250);
+      }
+      assert.ok(boardFrame, '보드 프레임을 찾지 못했다');
+      await boardFrame.waitForFunction(() => !!document.querySelector('.boardModeSwitch .modeSwitchBtn'), null, { timeout: 30000 });
+      await page.waitForTimeout(1200);
+      checkRows(await boardFrame.evaluate(MEASURE_FN, BOARD_SELS), `보드 ${width}`, failures);
+      // 머리줄 탭(Library 포함)은 셸 문서에서 잰다. 고른 탭도 안쪽 여백 10px 이상.
+      checkRows(await page.evaluate(MEASURE_FN, ['.tree-views>button[data-view]']), `머리줄 탭(보드) ${width}`, failures);
+      // 도구 줄 요약·모바일 이름표는 영어로 나온다.
+      const metaText = await boardFrame.evaluate(() => document.querySelector('.lt-toolbar-meta')?.textContent || '');
+      assert.match(metaText, /^\d+ moments?( · last .+)?$/, `${width} 도구 줄 요약 영어: ${metaText}`);
+      const pickerCaption = await boardFrame.evaluate(() => {
+        if (typeof window.LTMobileMoments !== 'function') return null;
+        window.LTMobileMoments({ moments: [{ id: 'x', title: 'X' }], selected: 'x', onSelect: () => {}, onOpen: () => {}, openLabel: 'Open' });
+        return document.querySelector('.lt-moment-picker span')?.textContent || null;
+      });
+      assert.equal(pickerCaption, 'Selected moment', `${width} 모바일 이름표 영어`);
+      // 390: ⋯ 메뉴 안으로 접힌 단추(배경)도 연다
+      if (width === 390) {
+        const more = boardFrame.locator('.lt-toolbar-more').first();
+        if (await more.isVisible().catch(() => false)) {
+          await more.click().catch(() => {});
+          await page.waitForTimeout(900);
+          checkRows(await boardFrame.evaluate(MEASURE_FN, BOARD_SELS), `보드 ${width} 메뉴`, failures);
+          await more.click().catch(() => {});
+          await page.waitForTimeout(500);
+        }
+        // 고르기 칸과 옆 단추(▶·…) 겹침 없음
+        const rects = await boardFrame.evaluate(() => {
+          const q = (s) => {
+            const el = document.querySelector(s);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return r.width ? { left: r.left, right: r.right } : null;
+          };
+          return { sw: q('.boardModeSwitch'), cinema: q('#cinemaBtn'), more: q('.lt-toolbar-more') };
+        });
+        const inTools = (r) => r && r.left >= 0;
+        if (inTools(rects.sw) && inTools(rects.cinema) && rects.sw.right > rects.cinema.left + 1) {
+          failures.push(`보드 ${width}: 배치 고르기가 ▶ 단추와 겹침 (switch right ${Math.round(rects.sw.right)} > cinema left ${Math.round(rects.cinema.left)})`);
+        }
+        if (inTools(rects.sw) && inTools(rects.more) && rects.sw.right > rects.more.left + 1) {
+          failures.push(`보드 ${width}: 배치 고르기가 … 단추와 겹침`);
+        }
+      }
+      // 서재 (같은 페이지에서 해시만 바꿔 연다)
+      await page.goto(`${origin}/v41/?lang=en#shelf`, { waitUntil: 'load', timeout: 60000 });
+      let shelfFrame = null;
+      for (let i = 0; i < 80 && !shelfFrame; i++) {
+        shelfFrame = page.frames().find((f) => /track32-bookshelf/.test(f.url()));
+        if (!shelfFrame) await page.waitForTimeout(250);
+      }
+      assert.ok(shelfFrame, '서재 프레임을 찾지 못했다');
+      await shelfFrame.waitForFunction(() => !!document.querySelector('.shelf-view-inline>button'), null, { timeout: 30000 });
+      await page.waitForTimeout(1200);
+      checkRows(await shelfFrame.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width}`, failures);
+      // 서재에서 고른 탭은 Library다. 그 여백도 10px 이상이어야 한다.
+      checkRows(await page.evaluate(MEASURE_FN, ['.tree-views>button[data-view]']), `머리줄 탭(서재) ${width}`, failures);
+      if (width === 390) {
+        const more = shelfFrame.locator('.lt-toolbar-more').first();
+        if (await more.isVisible().catch(() => false)) {
+          await more.click().catch(() => {});
+          await page.waitForTimeout(900);
+          checkRows(await shelfFrame.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width} 메뉴`, failures);
+        }
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  assert.deepEqual(failures, [], '영어 글자 넘침:\n' + failures.join('\n'));
+});

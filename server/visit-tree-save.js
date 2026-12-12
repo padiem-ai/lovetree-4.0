@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { boardLayoutOf, newId, MAX_MOMENTS, MAX_TREES, MAX_PATHS_STORED } from '../public/v41/domain.mjs';
+import { boardLayoutOf, newId, MAX_MOMENTS, MAX_TREES } from '../public/v41/domain.mjs';
 import { stageKeyForMoment } from '../src/stage-key.js';
 import { ApiError } from './errors.js';
 
@@ -103,8 +103,6 @@ export function prepareVisitTree({ state, source, shareId, handle = '', input, c
       ...structuredClone(p), id:makeId(), public:false,
       momentIds:(p.momentIds || []).map(id=>idMap.get(id)).filter(Boolean)
     })).filter(path=>path.momentIds.length>0);
-  const fullPaths = (existing?.paths?.length || 0) + paths.length;
-  if (fullPaths > MAX_PATHS_STORED) throw new ApiError(422, 'tree_full', '길을 더 담을 수 없습니다.');
   let updated;
   if (existing) {
     updated = {...existing, updatedAt:now, moments:[...existing.moments,...moments],

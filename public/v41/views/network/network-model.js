@@ -1052,6 +1052,18 @@ window.LT56Model = (() => {
           return inBounds({ l: s.l, t: s.t, r: s.l + w, b: s.t + c.h });
         });
         const near = cardinalFits ? list.filter(r => inBounds(r) && !onDot(r, own) && edgeDist(r, c) <= 8) : [];
+        // 휴대폰 뿌리 이름표의 양 끝이 다른 점의 선을 가릴 때, 점이 여전히 이름표 위·아래에
+        // 붙어 있는 범위 안에서 좌우로도 비켜 본다. 기존 자리가 비어 있으면 그 자리가 우선이다.
+        if (c.adjacent && opts.slideRoot && w === c.w) {
+          for (const offset of [-6, 6, -12, 12, -24, 24]) {
+            if (Math.abs(offset) > w / 2 - g) continue;
+            for (const key of ['above', 'below']) {
+              const {l, t} = spots[key];
+              const rect = {l: l + offset, t, r: l + offset + w, b: t + c.h};
+              if (inBounds(rect) && !onDot(rect, own)) near.push(rect);
+            }
+          }
+        }
         // #1259: 시작 이름표는 선을 피해 위·아래로 멀리 둘 수 있어 거리 후보를 더한다(8px 제한 예외).
         // #2546: 확대된 첫 맞춤에서는 이 거리도 배율에 맞춰 키운다(고리 끝까지 닿아야 선을 피한다).
         if (c.adjacent && w === c.w) {

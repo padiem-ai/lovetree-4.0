@@ -2,10 +2,11 @@
 import {viewerHideBody} from '../panel-templates/record-lists.mjs';
 import {createViewerHide,ensureViewerHideMember} from '../community-viewer-hide.mjs';
 import {createCommunityApi} from '../community-api.mjs';
-const KIND_LABEL={tree:'트리',moment:'순간',owner:'이 사람'};
-const EMPTY_TEXT='아직 안 보기로 한 것이 없어요.';
+import {t,getLang,onLangChange} from '../i18n/index.mjs';
+const KIND_KEYS={tree:'settings.hideKindTree',moment:'settings.hideKindMoment',owner:'settings.hideKindOwner'};
+const kindLabel=kind=>t(KIND_KEYS[kind]||'settings.hideKindFallback');
 export function mountViewerHideSettings({$,notify}={}){
- if(!$('settings-viewer-hide-list')) $('account-settings-viewer-hide')?.insertAdjacentHTML('beforeend',viewerHideBody);
+ if(!$('settings-viewer-hide-list')) $('account-settings-viewer-hide')?.insertAdjacentHTML('beforeend',viewerHideBody());
  const api=createCommunityApi({});
  const store=createViewerHide(undefined,{api});
  if(document.body?.dataset?.member==='in')ensureViewerHideMember(api).then(ok=>{if(ok)paint();});
@@ -13,15 +14,17 @@ export function mountViewerHideSettings({$,notify}={}){
  const broadcast=()=>{try{window.dispatchEvent(new Event('lt41:viewer-hide'));}catch{}};
  const whenOf=at=>{
   if(!Number.isFinite(at))return '';
-  try{return new Date(at).toLocaleDateString('ko-KR',{month:'long',day:'numeric'});}catch{return '';}
+  try{return new Date(at).toLocaleDateString(getLang()==='en'?'en-US':'ko-KR',{month:'long',day:'numeric'});}catch{return '';}
  };
- const labelOf=row=>`${KIND_LABEL[row.kind]||'숨김'} · ${row.title||'(제목 없음)'}${row.kind==='owner'?' (@'+row.id+')':''}`;
+ const labelOf=row=>`${kindLabel(row.kind)} · ${row.title||t('settings.hideUntitled')}${row.kind==='owner'?' (@'+row.id+')':''}`;
  function paint(){
   const box=listBox();if(!box)return;
+  const templateNote=$('account-settings-viewer-hide')?.querySelector(':scope > .panel-note');if(templateNote)templateNote.textContent=t('settings.viewerHideNote');
+  const clearBtn=$('settings-viewer-hide-clear');if(clearBtn)clearBtn.textContent=t('settings.viewerHideClearBtn');
   const rows=store.entries().sort((a,b)=>(b.at||0)-(a.at||0));
   box.replaceChildren();
   if(!rows.length){
-   const note=document.createElement('p');note.className='panel-note';note.textContent=EMPTY_TEXT;
+   const note=document.createElement('p');note.className='panel-note';note.textContent=t('settings.hideEmpty');
    box.append(note);return;
   }
   for(const row of rows){
@@ -32,14 +35,14 @@ export function mountViewerHideSettings({$,notify}={}){
    line.dataset.viewerHideRow=row.kind+'/'+row.id;
    const label=document.createElement('span');label.className='settings-label';label.textContent=labelOf(row);
    const when=whenOf(row.at);
-   if(when){const small=document.createElement('small');small.className='settings-viewer-hide-when';small.textContent=when+'에 뺐어요';label.append(' ',small);}
+   if(when){const small=document.createElement('small');small.className='settings-viewer-hide-when';small.textContent=t('settings.hiddenWhen',{when});label.append(' ',small);}
    const choice=document.createElement('div');choice.className='settings-choice';
    const again=document.createElement('button');
-   again.type='button';again.textContent='다시 보기';
-   again.setAttribute('aria-label',labelOf(row)+' 다시 보기');
+   again.type='button';again.textContent=t('settings.showAgainBtn');
+   again.setAttribute('aria-label',t('settings.showAgainAriaLabel',{label:labelOf(row)}));
    again.onclick=()=>{
     if(!store.forget(row.kind,row.id))return;
-    paint();broadcast();notify?.('다시 보게 했어요.');
+    paint();broadcast();notify?.(t('settings.shownAgain'));
    };
    choice.append(again);
    line.append(label,choice);
@@ -48,9 +51,10 @@ export function mountViewerHideSettings({$,notify}={}){
  }
  const clearButton=$('settings-viewer-hide-clear');
  if(clearButton)clearButton.onclick=()=>{
-  if(!store.count()){notify?.('안 보기로 한 것이 없어요.');return;}
-  store.clear();paint();broadcast();notify?.('모두 다시 보게 했어요.');
+  if(!store.count()){notify?.(t('settings.hideClearEmpty'));return;}
+  store.clear();paint();broadcast();notify?.(t('settings.showAllAgainNotify'));
  };
+ try{onLangChange(()=>paint());}catch{}
  paint();
  return {paint:()=>{
   store.refresh();paint();

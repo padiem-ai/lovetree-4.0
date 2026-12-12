@@ -15,14 +15,14 @@ export function handlerForPath(path) {
   if (/^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/tier$/.test(p)) return 'adminTier';
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
-  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist') return 'youtube';
+  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist' || p === '/api/youtube/search') return 'youtube';
   if (p === '/api/tiktok/oembed') return 'tiktok';
   if (p === '/api/vimeo/oembed') return 'vimeo';
   if (p === '/api/scout/draft') return 'scout';
   if (p === '/api/video-auto-tags') return 'videoAutoTags';
   if (p === '/api/ai-assist' || p === '/api/ai-assist/status' || p === '/api/ai-assist/ask') return 'assist';
   // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구의 JSON 모드. 제안만 하고 저장하지 않는다.
-  if (p === '/api/ai-assist/tree-tidy' || p === '/api/ai-assist/intro') return 'assistJson';
+  if (p === '/api/ai-assist/tree-tidy' || p === '/api/ai-assist/intro' || p === '/api/ai-assist/import-sort') return 'assistJson';
   // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 켜져 있는지 읽기(GET)와 번역 요청(POST).
   if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
  return 'storage';

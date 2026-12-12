@@ -1511,3 +1511,69 @@ test('#2535 A3 셸: ?lang=en이면 문서 lang과 머리줄·☰ 판·계정 메
     await browser.close();
   }
 });
+
+// #2580: 영어 화면의 탈퇴 확인 문구는 'DELETE MY ACCOUNT'(대소문자·공백 무시)이고, 390 계정 탭 첫 행 세 항목은 세로 목록이다.
+test('#2580 390 영어 설정: 탈퇴 확인 문구와 계정 탭 세로 목록(한국어 화면 포함)', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page, base } = await boot952(browser, { width: 390 });
+  try {
+    const posts = [];
+    await page.route('**/api/account', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: false }) });
+    });
+    await page.route('**/api/account/delete', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts.push(route.request().postDataJSON()?.confirm);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, pendingDeletion: true, deleted: false }) });
+    });
+    const measureRows = () => page.evaluate(() => ['account-my-posts', 'account-journal', 'logout'].map(id => {
+      const el = document.getElementById(id);
+      const rect = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return { id, hidden: el.hidden, top: rect.top, bottom: rect.bottom, left: rect.left, fontSize: cs.fontSize, lineHeight: cs.lineHeight, text: el.textContent.trim() };
+    }));
+    const assertRows = (rows, label) => {
+      assert.deepEqual(rows.map(r => r.hidden), [false, false, false], label + ' 세 항목이 다 보인다');
+      for (let i = 1; i < rows.length; i += 1) {
+        assert.ok(rows[i].top >= rows[i - 1].bottom - 1, label + ' 한 줄에 하나씩 아래로 쌓인다: ' + JSON.stringify(rows));
+        assert.ok(Math.abs(rows[i].left - rows[0].left) <= 1, label + ' 왼쪽 시작선이 같다: ' + JSON.stringify(rows));
+      }
+      assert.equal(new Set(rows.map(r => r.fontSize)).size, 1, label + ' 글자 크기가 같다: ' + JSON.stringify(rows));
+      assert.equal(new Set(rows.map(r => r.lineHeight)).size, 1, label + ' 줄 높이가 같다: ' + JSON.stringify(rows));
+    };
+
+    await page.goto(`${base}/v41/?lang=en&account=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.documentElement.lang === 'en', null, { timeout: 10000 });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    const enRows = await measureRows();
+    assert.deepEqual(enRows.map(r => r.text), ['My posts', "Today's journal", 'Log out'], '영어 세 항목 이름');
+    assertRows(enRows, '영어 390');
+
+    await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+    await page.waitForFunction(() => document.getElementById('account-confirm-hint')?.textContent.includes('DELETE MY ACCOUNT'), null, { timeout: 8000 });
+    assert.equal(await page.evaluate(() => document.getElementById('account-confirm-hint').textContent.includes('탈퇴합니다')), false, '영어 안내에 한글 문구가 남지 않는다');
+    await page.fill('#account-confirm', '탈퇴합니다');
+    await page.waitForFunction(() => document.getElementById('account-delete')?.disabled === true, null, { timeout: 5000 });
+    await page.fill('#account-confirm', '  delete my account ');
+    await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
+    await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
+    assert.deepEqual(posts, ['delete my account'], '영어 확인 값을 그대로 보낸다');
+
+    await page.evaluate(() => { try { localStorage.removeItem('lt41.lang'); } catch {} try { sessionStorage.removeItem('lt41.lang.query'); } catch {} });
+    await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.documentElement.lang !== 'en', null, { timeout: 10000 });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    const koRows = await measureRows();
+    assert.deepEqual(koRows.map(r => r.text), ['내 의견', '오늘 사용 일지', '로그아웃'], '한국어 세 항목 이름');
+    assertRows(koRows, '한국어 390');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

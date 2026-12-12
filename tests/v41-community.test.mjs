@@ -746,39 +746,46 @@ test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언
  }finally{delete globalThis.localStorage;}
 });
 
-test('#2530 다른 언어 쓰기: 쓴 이름을 그대로 보내고, 모르는 이름이면 안내가 뜬다',async()=>{
+test('#2530 번역 목록 맨 아래 AI 부탁: 목록이 닫히고 도우미 판 열기 이벤트에 글 내용이 실린다',async()=>{
  setLang('ko');
  const storage=fakeStorage();
  globalThis.localStorage=storage;
+ const seen=[];
+ const onOpen=(e)=>seen.push(e.detail);
+ // Node 전역에는 addEventListener가 없어 가짜 DOM이 dispatch하는 창 역할을 작은 허브로 대신한다.
+ const hub=new EventTarget();
+ globalThis.addEventListener=hub.addEventListener.bind(hub);
+ globalThis.removeEventListener=hub.removeEventListener.bind(hub);
+ globalThis.dispatchEvent=hub.dispatchEvent.bind(hub);
+ hub.addEventListener('lt41-assist-open',onOpen);
  try{
-  const api=fakeTranslateApi({answers:[{ok:false,status:400,code:'translation_unknown_language'}]});
+  const api=fakeTranslateApi();
   const {control,body}=mounted(api);
   await tick();
-  const {picker,menu,toggle,note}=parts(control);
+  const {picker,menu,toggle}=parts(control);
   await picker.click();
-  const row=menu.children.find(n=>n.className==='lt-translate-custom-row');
-  const input=row.children.find(n=>n.className==='lt-translate-custom');
-  const apply=row.children.find(n=>n.className==='lt-translate-custom-apply');
-  assert.equal(row.hidden,true,'직접 쓰기 칸은 처음에 접혀 있다');
+  assert.equal(menu.hidden,false,'▾를 누르면 목록이 열린다');
   const trigger=menu.children.find(n=>n.className.includes('lt-translate-custom-trigger'));
-  assert.equal(trigger.textContent,'다른 언어 직접 쓰기…','맨 아래에 직접 쓰기가 있다');
+  assert.equal(trigger.textContent,'✦ AI에게 부탁하기…','맨 아래가 AI 부탁이다(옛 직접 쓰기 대체)');
+  assert.equal(trigger.attrs.get('role'),'menuitem','AI 부탁은 언어 고르기가 아니라 실행 단추');
   await trigger.click();
-  assert.equal(row.hidden,false,'직접 쓰기를 고르면 입력 칸이 나타난다');
-  input.value='해적 말투';
-  await apply.click();
-  await tick();
-  assert.equal(storage.getItem('lt41.translationLang'),'해적 말투','직접 쓴 이름도 저장한다');
-  assert.equal(toggle.textContent,'번역 보기 · 해적 말투');
-  await toggle.click();
-  assert.equal(api.calls.translate.at(-1).lang,'해적 말투','쓴 이름을 그대로 보낸다');
-  assert.equal(note.textContent,'언어 이름을 적어 주세요','400이면 이름을 적어 달라고 안내한다');
+  assert.equal(menu.hidden,true,'누르면 목록이 닫힌다');
+  assert.equal(seen.length,1,'도우미 판 열기 이벤트가 한 번 뜬다');
+  assert.deepEqual(seen[0].initialContent,{type:'translate',id:'cmt1',title:'번역',text:'Hello there my friend'},'판에 이 글을 담아 연다');
+  assert.ok(seen[0].from,'돌아갈 자리로 여는 단추가 실린다');
+  assert.equal(storage.getItem('lt41.translationLang'),null,'AI 부탁은 번역 언어를 저장하지 않는다');
+  assert.equal(api.calls.translate.length,0,'AI 부탁은 곧바로 번역 요청을 보내지 않는다');
   assert.equal(body.textContent,'Hello there my friend','원문은 그대로 남는다');
-  // #2532: 다시 열면 저장된 직접 쓴 이름이 입력 칸에 그대로 보인다.
-  await picker.click();await tick();
-  assert.equal(menu.hidden,false,'다시 열면 목록이 보인다');
-  assert.equal(row.hidden,false,'저장된 직접 쓴 이름이면 입력 칸이 열린다');
-  assert.equal(input.value,'해적 말투','저장된 이름이 입력 칸에 보인다');
- }finally{delete globalThis.localStorage;}
+  // 자주 쓰는 언어로 바로 번역하는 흐름은 그대로다.
+  await picker.click();
+  const en=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='en');
+  assert.ok(en,'자주 쓰는 언어에 영어가 있다');
+  await en.click();
+  await tick();
+  assert.equal(storage.getItem('lt41.translationLang'),'en','언어 목록 고르기는 그대로 저장된다');
+  await toggle.click();
+  assert.equal(api.calls.translate.at(-1).lang,'en','고른 언어로 번역한다');
+ }finally{hub.removeEventListener('lt41-assist-open',onOpen);delete globalThis.addEventListener;delete globalThis.removeEventListener;delete globalThis.dispatchEvent;delete globalThis.localStorage;}
 });
 
 test('#2530 번역문 요소에 lang이 붙고 원문으로 돌아오면 지워진다 — 목록 이름에도 lang',async()=>{
@@ -947,9 +954,9 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    await box.locator('.lt-translate-custom-trigger').evaluate(el=>el.scrollIntoView({block:'nearest'}));
    await page.waitForTimeout(250);
    const lastRow = await box.locator('.lt-translate-custom-trigger').evaluate(el=>{const r=el.getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom)};});
-   assert.ok(lastRow.top>=0&&lastRow.bottom<=vp.height+1,`넓이 ${vp.width}x높이 ${vp.height}: 마지막 줄(직접 쓰기)이 화면 안에 있다 ${JSON.stringify(lastRow)}`);
+   assert.ok(lastRow.top>=0&&lastRow.bottom<=vp.height+1,`넓이 ${vp.width}x높이 ${vp.height}: 마지막 줄(AI에게 부탁하기)이 화면 안에 있다 ${JSON.stringify(lastRow)}`);
     if(vp.height<=560)assert.ok(info.menu.bottom<=vp.height,`${vp.width}×${vp.height}: 목록 테두리가 짧은 화면 아래로 잘리지 않는다 ${JSON.stringify(info.menu)}`);
-   assert.equal(info.menu.customBorder,'solid','다른 언어 직접 쓰기 앞에 구분선이 있다');
+   assert.equal(info.menu.customBorder,'solid','AI에게 부탁하기 앞에 구분선이 있다');
    const selected=info.items.find(i=>i.checked==='true');
    assert.ok(selected&&selected.check.includes('✓'),'고른 언어를 밑줄 대신 ✓로 표시한다');
    assert.equal(selected.decoration,'none','고른 언어에 밑줄을 긋지 않는다');
@@ -969,17 +976,14 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'고른 뒤 초점이 목록 단추로 돌아온다');
    await picker.click();await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
    assert.equal(await picker.evaluate(el=>el===document.activeElement),true,'Esc가 목록을 닫고 초점을 돌려준다');
+   // AI 부탁: 목록이 닫히고 도우미 판 열기 이벤트에 댓글 내용이 실린다(이 탐침 화면에는 판 런타임이 없어 손님 안내는 판 쪽 기존 처리가 맡는다).
+   await page.evaluate(()=>{window.__assistOpen=[];window.addEventListener('lt41-assist-open',e=>window.__assistOpen.push(e.detail));});
    await picker.click();await box.locator('.lt-translate-custom-trigger').click();
-   const customRow=box.locator('.lt-translate-custom-row');
-   assert.equal(await customRow.isVisible(),true,'직접 쓰기를 고르기 전에는 숨겨 둔 입력 줄이 나타난다');
-   assert.ok(await box.locator('.lt-translate-custom').evaluate(el=>el.getBoundingClientRect().height>=44),'직접 쓰기 입력 높이 44px 이상');
-   assert.ok(await box.locator('.lt-translate-custom-apply').evaluate(el=>el.getBoundingClientRect().height>=44),'확인 단추 높이 44px 이상');
-   await box.locator('.lt-translate-custom').fill('Tagalog');await box.locator('.lt-translate-custom-apply').click();
    await menu.waitFor({state:'hidden'});
-   assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.translationLang')),'Tagalog','직접 쓴 언어가 저장된다');
-   await picker.click();await customRow.waitFor({state:'visible'});
-   assert.equal(await box.locator('.lt-translate-custom').inputValue(),'Tagalog','다시 열었을 때 저장한 직접 쓴 이름이 보인다');
-   await commentP.click();await menu.waitFor({state:'hidden'});
+   const opened=await page.evaluate(()=>window.__assistOpen[0]?.initialContent);
+   assert.deepEqual(opened,{type:'translate',id:'cmtcap0001',title:'번역',text:'This stage was really beautiful tonight, thank you.'},'판 열기 이벤트에 댓글 내용이 실린다');
+   assert.equal(await box.locator('.lt-translate-custom-row').count(),0,'직접 쓰기 입력 줄은 더 이상 없다');
+   // AI 부탁은 열린 창(미리보기 다이얼로그)까지 닫으므로 댓글을 다시 누를 필요가 없다.
    await ctx.close();
   }
  }finally{

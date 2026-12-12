@@ -64,7 +64,8 @@ export function youtubeUsageOf(client) {
     kinds: {
       videos: kindOf(usage?.kinds?.videos),
       playlistItems: kindOf(usage?.kinds?.playlistItems),
-      commentThreads: kindOf(usage?.kinds?.commentThreads)
+      commentThreads: kindOf(usage?.kinds?.commentThreads),
+      search: kindOf(usage?.kinds?.search)
     }
   };
 }

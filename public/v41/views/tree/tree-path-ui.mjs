@@ -2,9 +2,9 @@
 // 고정한 길은 바깥 여백을 눌러도 풀리지 않고, 길 막대의 ×나 Esc로만 풀린다. 저장은 셸에 부탁만 하고(MSG.pathSave) 셸이 기존 작업 공간 길로 저장한다.
 // 길은 내 트리(쓰기 가능)에서만 만들 수 있고, 방문·공유·읽기 전용에서는 '이 길 재생'만 된다(저장·지우기 없음).
 import { t } from '/v41/i18n/index.mjs';
-import { EMOTIONS, MAX_PATHS } from '/v41/domain.mjs';
+import { EMOTIONS } from '/v41/domain.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
-import { chainIds, livePathIds, pathRoom, playItems } from './tree-path.mjs';
+import { chainIds, livePathIds, playItems } from './tree-path.mjs';
 import { createPathPlayer } from './tree-path-player.mjs';
 
 const FLOW_STEP_MS = 220; // 지금 재생 중인 카드로 빛이 흐를 때 가지 하나마다 늦추는 시간
@@ -28,7 +28,7 @@ export function createTreePaths(ctx) {
   const paths = () => (Array.isArray(data.paths) ? data.paths : []);
   const labelOf = (path, i) => path.title || t('tree.path.untitled', { n: i + 1 });
   let noticeTimer = 0;
-  // fade: 성공 안내는 4초 뒤 사라진다(길 막대를 낮게 둔다). 한도·실패 안내는 남는다.
+  // fade: 성공 안내는 4초 뒤 사라진다(길 막대를 낮게 둔다). 실패 안내는 남는다.
   const setNotice = (text, { fade = false } = {}) => {
     clearTimeout(noticeTimer);
     notice = text || '';
@@ -60,8 +60,8 @@ export function createTreePaths(ctx) {
     $('treePlayPrev').textContent = t('tree.play.prev');
     $('treePlayNext').textContent = t('tree.play.next');
     $('treePlayRestart').textContent = t('tree.play.restart');
-    $('treePlayWatchLabel').textContent = t('tree.play.watchEnd');
-    $('treePlayWatchHint').textContent = t('tree.play.watchEndHint');
+    $('treePlayNoEndText').textContent = t('tree.play.noEndHint');
+    $('treePlaySetRange').textContent = t('tree.play.setRange');
     $('treePlayRetry').textContent = t('tree.play.retry');
     $('treePlayList').setAttribute('aria-label', t('tree.play.list'));
     paintToggle(play?.player?.playing ? 'playing' : 'paused');
@@ -86,7 +86,12 @@ export function createTreePaths(ctx) {
     const visible = list.length > 0 || !!pinned || !!notice;
     bar.hidden = !visible;
     chips.hidden = list.length === 0;
-    chips.replaceChildren(...list.map((path, i) => {
+    // 대표 결정 12-12: 길 개수에 제한이 없으므로 칩 줄은 가로 스크롤로 넘기고, 최근 만든 길이 먼저 오게 보인다(저장 순서는 그대로).
+    const newestFirst = list.map((path, i) => ({ path, i })).sort((a, b) => {
+      const ka = String(a.path.createdAt || a.path.updatedAt || ''), kb = String(b.path.createdAt || b.path.updatedAt || '');
+      return ka === kb ? b.i - a.i : (ka < kb ? 1 : -1);
+    });
+    chips.replaceChildren(...newestFirst.map(({ path, i }) => {
       const live = livePathIds(path, nodes());
       const chip = el('button', 'ts-path-chip', labelOf(path, i) + ' · ' + live.length);
       chip.type = 'button';
@@ -165,8 +170,6 @@ export function createTreePaths(ctx) {
   function submitForm(event) {
     event.preventDefault();
     if (!pinned || pinned.mode !== 'form' || saving) return;
-    const room = pathRoom(paths(), MAX_PATHS);
-    if (!room.ok) { setNotice(t('tree.path.limit', { max: room.limit })); renderBar(); return; }
     saving = true;
     setFormBusy(true);
     setNotice(t('tree.path.saving'));
@@ -181,7 +184,7 @@ export function createTreePaths(ctx) {
     saving = false;
     if (!message.ok) {
       setFormBusy(false);
-      setNotice(message.code === 'limit' ? t('tree.path.limit', { max: MAX_PATHS }) : (message.error || t('tree.path.saveFailed')));
+      setNotice(message.error || t('tree.path.saveFailed'));
       renderBar();
       return;
     }
@@ -262,7 +265,12 @@ export function createTreePaths(ctx) {
     }
     note.hidden = false;
   }
-  function paintWatch(on) { $('treePlayWatch').setAttribute('aria-checked', String(on)); }
+  // 대표 결정 12-12: 끝 초가 없는 순간을 재생할 때만 한 줄 안내를 보인다. '구간 정하기'는 쓸 수 있을 때만(내 트리) 보인다.
+  function paintNoEnd(item) {
+    const show = !!item && !item.unavailable && (item.end === null || item.end === undefined);
+    $('treePlayNoEnd').hidden = !show;
+    if (show) $('treePlaySetRange').hidden = !canWrite();
+  }
   function openPlay() {
     if (!pinned) return;
     const ids = livePathIds({ momentIds: pinned.momentIds }, nodes());
@@ -284,7 +292,7 @@ export function createTreePaths(ctx) {
       li.append(button);
       return li;
     }));
-    paintWatch(false);
+    paintNoEnd(null);
     skipShown = false;
     paintNotice(null);
     layoutEl.dataset.play = 'on';
@@ -292,13 +300,14 @@ export function createTreePaths(ctx) {
     play = {
       items, index: -1,
       player: createPathPlayer({
-        host: $('treePlayer'), items, watchToEnd: false,
+        host: $('treePlayer'), items,
         onItem: (index, item) => {
           const from = play.index >= 0 ? play.items[play.index].id : null;
           play.index = index;
           flow = from && from !== item.id ? { from, to: item.id } : null;
           state.playingId = item.id;
           if (skipShown) skipShown = false; else paintNotice(null);
+          paintNoEnd(item);
           paintBackdrop(item);
           paintNow(index);
           paintToggle('paused');
@@ -311,7 +320,7 @@ export function createTreePaths(ctx) {
         onSkip: (item, reason) => { play?.items.forEach((it, i) => { if (it === item) $('treePlayList').children[i]?.classList.add('is-skipped'); }); if (reason) { skipShown = true; paintNotice(item, reason); } },
         onState: (name) => {
           paintToggle(name);
-          if (name === 'done') $('treePlayNow').textContent = t('tree.play.done');
+          if (name === 'done') { paintNoEnd(null); $('treePlayNow').textContent = t('tree.play.done'); }
         },
         onFail: () => {
           $('treePlayer').querySelectorAll('.ts-play-loading,.ts-play-backdrop').forEach((node) => node.remove());
@@ -386,8 +395,6 @@ export function createTreePaths(ctx) {
     if (!current || pinned) return;
     const target = String(current.id);
     if (!canWrite()) { pinTransient(target); return; }
-    const room = pathRoom(paths(), MAX_PATHS);
-    if (!room.ok) { setNotice(t('tree.path.limit', { max: room.limit })); renderBar(); return; }
     beginForm(target);
   });
   pinBtn.addEventListener('click', onPin);
@@ -411,7 +418,14 @@ export function createTreePaths(ctx) {
   $('treePlayToggle').addEventListener('click', () => play?.player.toggle());
   $('treePlayRestart').addEventListener('click', timed('step', () => play?.player.restart()));
   $('treePlayRetry').addEventListener('click', () => play?.player.retry());
-  $('treePlayWatch').addEventListener('click', () => { const on = $('treePlayWatch').getAttribute('aria-checked') !== 'true'; paintWatch(on); play?.player.setWatchToEnd(on); });
+  // '구간 정하기': 지금 재생 중인 순간의 고치기(셸의 순간 고치기 판)를 여는 기존 길(MSG.write edit)을 쓴다.
+  $('treePlaySetRange').addEventListener('click', () => {
+    const item = play?.items[play.index];
+    if (!item || !canWrite()) return;
+    const momentId = String(item.id);
+    closePlay();
+    parent.postMessage({ type: MSG.write, treeId: String(data.treeId), momentId, mode: 'edit' }, origin);
+  });
   $('treePlayList').addEventListener('click', timed('step', (event) => {
     const button = event.target.closest?.('.ts-play-item');
     if (button && play) play.player.jump(Number(button.dataset.index));
