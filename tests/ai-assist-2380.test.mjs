@@ -153,11 +153,11 @@ test('#2380 스위치가 꺼져 있으면 503 assist_off이고 상태는 enabled
   const ask = await off(postReq(postBody));
   assert.equal(ask.status, 503);
   assert.equal(ask.body.error.code, 'assist_off');
-  assert.deepEqual((await off({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: false });
+  assert.deepEqual((await off({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: false, findEnabled: false });
   const noKey = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://x.example', assistKey: '', enabled: true, fetchImpl: createFakeAiAssistFetch() });
   assert.equal((await noKey({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body.enabled, false, '키가 없으면 켜진 것으로 보지 않는다');
   const { handler } = buildHandler();
-  assert.deepEqual((await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: true });
+  assert.deepEqual((await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: true, findEnabled: false });
 });
 
 test('#2380 스트림은 모으지 않고 흘러간다 — 첫 조각이 끝나기 전에 도착한다', async () => {
@@ -272,7 +272,7 @@ test('#2380 화면 모듈은 limited와 assist_off를 구분한다', async () =>
   assert.equal(limited.status, 'limited');
   const offFetch = async () => ({ ok: false, status: 503, async json() { return { error: { code: 'assist_off' } }; } });
   assert.equal((await streamAiAssist({ payload: postBody }, offFetch)).status, 'off');
-  assert.deepEqual(await fetchAiAssistStatus(async () => ({ ok: false, json: async () => ({}) })), { enabled: false });
+  assert.deepEqual(await fetchAiAssistStatus(async () => ({ ok: false, json: async () => ({}) })), { enabled: false, findEnabled: false });
 });
 
 test('#2380 화면 모듈 취소하면 cancelled로 끝난다', async () => {
@@ -1254,4 +1254,123 @@ test('#2528 도우미: user_tier 를 아직 모르는 창구는 한 번만 다�
   const failed = await second.handler(postReq(postBody));
   assert.equal(failed.status, 502);
   assert.equal(other.length, 1, 'user_tier 와 상관없는 400 은 한 번만 보낸다');
+});
+
+// ───────────────────────── #2502 AI 도우미 3단계: 말로 찾기(find) ─────────────────────────
+import { FIND_PATH, collectExcludeVideoIds, findVideoIdFromUrl } from '../server/ai-assist-json.js';
+import { createFakeFindOembedClient, FAKE_FIND_GOOD_IDS } from '../server/testing/fake-ai-assist.js';
+
+const findTrees = () => ([
+  { id: 'jt-own', title: '내 트리', moments: [
+    { id: 'fm1', title: '봄날 무대', keywords: ['노래:봄날'], date: '2019-06-01', createdOrder: 1, url: 'https://www.youtube.com/watch?v=ownedvideo1', mediaMetadata: { title: '봄날 직캠', channel: '직캠 채널' } },
+    { id: 'fm2', title: '두 번째', keywords: [], date: '2020-01-01', createdOrder: 2, url: 'https://youtu.be/ownedvideo2', mediaMetadata: { title: '두 번째 영상', channel: '채널2' } }
+  ] },
+  { id: 'jt-second', title: '둘째 트리', moments: [
+    { id: 'fm3', title: '셋째', keywords: [], date: '', createdOrder: 3, url: 'https://www.youtube.com/shorts/ownedvideo3', mediaMetadata: {} }
+  ] }
+]);
+function findWorld({ findMode = 'ok', findEnabled = true, trees = findTrees() } = {}) {
+  const fake = createFakeAiAssistFetch({ findMode });
+  const handler = createAssistJsonHandler({
+    authenticate: async () => ({ productId: PRODUCT, subjectId: J_SUBJECT }), productId: PRODUCT,
+    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled, userHashSecret: '비밀',
+    fetchImpl: fake, oembedClient: createFakeFindOembedClient(),
+    loadTrees: async () => trees, log: () => {}
+  });
+  return { fake, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
+}
+
+test('#2502 말로 찾기: 문장·트리 문맥·제외 목록을 보내고 재생목록·제외·oEmbed 실패를 버려 5개를 돌려준다', async () => {
+  const w = findWorld();
+  const res = await w.ask({ query: '2019 콘서트에서 부른 봄날 직캠', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(res.status, 200);
+  const sent = w.fake.state.payloads[0];
+  assert.deepEqual(Object.keys(sent).sort(), ['find', 'mode', 'user_hash']);
+  assert.equal(sent.mode, 'find');
+  assert.equal(sent.user_hash, assistUserHash(J_SUBJECT, '비밀'));
+  assert.equal(sent.find.query, '2019 콘서트에서 부른 봄날 직캠');
+  assert.equal(sent.find.locale, 'ko');
+  assert.deepEqual(sent.find.limits, { max_results: 8 });
+  assert.deepEqual(sent.find.context.tree, { name: '내 트리', top_tags: ['노래:봄날'] });
+  assert.equal(sent.find.context.moment, undefined, '순간 화면이 아니면 moment 문맥은 보내지 않는다');
+  assert.deepEqual(sent.find.exclude_video_ids, ['ownedvideo2', 'ownedvideo1', 'ownedvideo3'], '이미 담은 영상 — 최근 것부터');
+  assert.equal(res.body.items.length, 5);
+  assert.equal(res.body.dropped, 3, '제외 1 + 재생목록 1 + oEmbed 실패 1');
+  assert.equal(res.body.partial, false);
+  assert.deepEqual(res.body.items.map((item) => item.videoId), [...FAKE_FIND_GOOD_IDS]);
+  assert.equal(res.body.items[0].title, '실제 제목 findvideo01', '제목은 oEmbed 값으로 덮는다');
+  assert.equal(res.body.items[0].channel, '실제 채널');
+  assert.equal(res.body.items[0].thumbnail, 'https://i.ytimg.com/vi/findvideo01/hqdefault.jpg');
+  assert.equal(res.body.items[0].url, 'https://www.youtube.com/watch?v=findvideo01');
+  assert.equal(res.body.items[0].why, '2019 콘서트 직캠이에요', '이유는 창구 값을 그대로 둔다');
+});
+
+test('#2502 말로 찾기: partial·0개·창구 없음·잘못된 요청을 계약대로 돌려준다', async () => {
+  const partial = await findWorld({ findMode: 'partial' }).ask({ query: '봄날 직캠' });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.body.partial, true);
+  assert.equal(partial.body.items.length, 5);
+  const empty = await findWorld({ findMode: 'empty' }).ask({ query: '없는 무대' });
+  assert.equal(empty.status, 200);
+  assert.deepEqual([empty.body.items, empty.body.partial, empty.body.dropped], [[], false, 0]);
+  const down = await findWorld({ findMode: 'unavailable' }).ask({ query: '봄날 직캠' });
+  assert.equal(down.status, 503);
+  assert.equal(down.body.error.code, 'find_unavailable');
+  const invalid = await findWorld({ findMode: 'invalid' }).ask({ query: '봄날 직캠' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error.code, 'find_invalid_request');
+});
+
+test('#2502 말로 찾기: 스위치가 꺼져 있으면 503이고 창구를 부르지 않으며, 빈 문장+문맥 없음은 400이다', async () => {
+  const off = findWorld({ findEnabled: false });
+  const res = await off.ask({ query: '봄날 직캠' });
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, 'find_unavailable');
+  assert.equal(off.fake.state.calls.length, 0, '꺼져 있으면 창구를 부르지 않는다');
+  const bare = findWorld();
+  const noContext = await bare.ask({});
+  assert.equal(noContext.status, 400);
+  assert.equal(noContext.body.error.code, 'find_invalid_request');
+  assert.equal(bare.fake.state.calls.length, 0);
+});
+
+test('#2502 말로 찾기: 순간 문맥은 서버가 본인 문서에서 만들고, 없는 순간은 404다', async () => {
+  const w = findWorld();
+  const res = await w.ask({ query: '', locale: 'en', moment_id: 'fm1' });
+  assert.equal(res.status, 200);
+  const sent = w.fake.state.payloads[0];
+  assert.equal(sent.find.locale, 'en');
+  assert.deepEqual(sent.find.context.moment, { title: '봄날 무대', video_title: '봄날 직캠', channel: '직캠 채널', tags: ['노래:봄날'] });
+  assert.equal(sent.find.context.tree.name, '내 트리', '순간이 속한 트리를 문맥으로 함께 보낸다');
+  const missing = await findWorld().ask({ query: '봄날', moment_id: 'fm999' });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.code, 'moment_not_found');
+});
+
+test('#2502 말로 찾기 단위: watch·youtu.be·shorts만 받고 제외 목록은 최근 순 50개까지', async () => {
+  assert.equal(findVideoIdFromUrl('https://www.youtube.com/watch?v=findvideo01&t=9s'), 'findvideo01');
+  assert.equal(findVideoIdFromUrl('https://youtu.be/findvideo02'), 'findvideo02');
+  assert.equal(findVideoIdFromUrl('https://www.youtube.com/shorts/findvideo03'), 'findvideo03');
+  assert.equal(findVideoIdFromUrl('https://www.youtube.com/playlist?list=PL123'), null, '재생목록 주소는 버린다');
+  assert.equal(findVideoIdFromUrl('https://www.youtube.com/live/findvideo01'), null);
+  assert.equal(findVideoIdFromUrl('findvideo01'), null, '맨 id는 주소가 아니다');
+  assert.equal(findVideoIdFromUrl('https://youtube.com.evil.example/watch?v=findvideo01'), null);
+  const many = [{ id: 't', moments: Array.from({ length: 60 }, (_, i) => ({
+    id: 'm' + i, date: `2026-01-${String(i + 1).padStart(2, '0')}`, createdOrder: i + 1,
+    url: `https://www.youtube.com/watch?v=vid${String(i).padStart(8, '0')}`
+  })) }];
+  const excluded = collectExcludeVideoIds(many);
+  assert.equal(excluded.length, 50);
+  assert.equal(excluded[0], 'vid00000059', '가장 최근 것이 먼저');
+});
+
+test('#2502 상태 읽기: find 사용 가능 여부를 더해 돌려주고 화면 클라이언트도 읽는다', async () => {
+  const on = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://assist.example/x', assistKey: 'k', enabled: true, findEnabled: true });
+  const onRes = await on({ path: '/api/ai-assist/status', method: 'GET', body: '' });
+  assert.deepEqual([onRes.body.enabled, onRes.body.findEnabled], [true, true]);
+  const off = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://assist.example/x', assistKey: 'k', enabled: true });
+  const offRes = await off({ path: '/api/ai-assist/status', method: 'GET', body: '' });
+  assert.equal(offRes.body.findEnabled, false, '스위치 기본값은 꺼짐');
+  const client = await fetchAiAssistStatus(async () => ({ ok: true, json: async () => ({ ok: true, enabled: true, findEnabled: true }) }));
+  assert.deepEqual(client, { enabled: true, findEnabled: true });
 });

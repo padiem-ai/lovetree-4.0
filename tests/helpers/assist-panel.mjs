@@ -15,7 +15,7 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 }
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
-export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, shares = [], init } = {}) {
+export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, shares = [], init } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   if (init) await context.addInitScript(init);
@@ -35,9 +35,9 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
     }
     if (url.pathname === '/api/workspace') return route.fulfill(json(workspace));
     if (url.pathname === '/api/account') return route.fulfill(json({ ok: true, subject: workspace.subject, email: 'member@example.test' }));
-    if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled }));
+    if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled, findEnabled }));
     if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
-    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask)$/)?.[1];
+    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask|find)$/)?.[1];
     if (lane) {
       const sent = route.request().postDataJSON();
       record.assistCalls.push({ lane, body: sent, at: Date.now() });
@@ -65,3 +65,6 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
 export const tidyReply = (ids, tags = ['노래:에이', '무대:가요제']) => ({ status: 'ok', proposals: ids.map((id) => ({ moment_id: id, tags })), considered: ids.length, remaining: 0 });
 export const introReply = (kinds = ['tree_intro', 'book_opening', 'share_line']) => ({ status: 'ok', kinds, proposals: kinds.map((kind) => ({ kind, text: { tree_intro: '에이의 무대를 모은 나무예요.', book_opening: '첫 소절이 시작되던 날부터 이 책은 시작돼요.', share_line: '에이의 무대, 같이 봐요' }[kind] })), considered: 5, remaining: 0 });
 export const askReply = (text, card) => ({ sse: `event: delta\ndata: ${JSON.stringify({ delta: text })}\n\nevent: complete\ndata: ${JSON.stringify({ status: 'ok', card })}\n\n` });
+// #2502: 말로 찾기 가짜 답은 우리 서버가 돌려주는 모양(items·partial·dropped) 그대로다.
+export const findReplyItem = (n) => ({ url: `https://www.youtube.com/watch?v=findvideo0${n}`, videoId: `findvideo0${n}`, title: `실제 제목 ${n} — 2019 콘서트 봄날 직캠`, channel: '실제 채널', thumbnail: `https://i.ytimg.com/vi/findvideo0${n}/hqdefault.jpg`, why: '2019 콘서트에서 부른 직캠이에요' });
+export const findReply = (count = 5, { partial = false, dropped = 0 } = {}) => ({ items: Array.from({ length: count }, (_, i) => findReplyItem(i + 1)), partial, dropped });
