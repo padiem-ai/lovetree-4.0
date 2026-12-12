@@ -42,6 +42,7 @@ import { createAdminCustomersService, createAdminCustomersHandler } from './admi
 import { createAdminTierHandler, createAdminTierService } from './admin-tier.js';
 import { createMemberTierRepo } from './db/member-tiers-postgres.js';
 import { createUnlimitedResolver } from './member-tier.js';
+import { padiemTierReaderFromEnv } from './padiem-tier-read.js';
 import { createFeedbackService, createFeedbackHandler } from './feedback-service.js';
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
@@ -103,6 +104,8 @@ const {
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
+ PADIEM_TIER_READ_KEY = '',
+ PADIEM_TIER_READ_URL = '',
   PORT = ''
 } = process.env;
 
@@ -139,8 +142,10 @@ const discoverListing = createDiscoverListing(pool, rankingPolicy);
 const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: discoverListing.invalidateCounts });
 const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
 // #2528: 무제한 판정(관리자·AI 고객·베타 표시)은 member-tier.js 의 isUnlimited 한 곳이다. 한도를 세는 서비스는 모두 이 읽기 도구를 받는다.
+// #2592: 등급의 원본은 PADIEM이다. 키가 없거나 미리보기 환경이면 아예 부르지 않고 러브트리 기록을 쓴다(끄는 법은 키 빼기).
 const memberTierRepo = createMemberTierRepo(pool);
-const unlimited = createUnlimitedResolver({ admin, tierRepo: memberTierRepo, productId: LOVETREE_PRODUCT_ID });
+const padiemTierReader = padiemTierReaderFromEnv(process.env);
+const unlimited = createUnlimitedResolver({ admin, tierRepo: memberTierRepo, padiemTierReader, productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
 // #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
@@ -373,7 +378,8 @@ const adminCustomersHandler = createAdminCustomersHandler({
   mediaStore,
   communityRepo,
   withdrawalRepo: accountRepo,
-  tierRepo: memberTierRepo
+  tierRepo: memberTierRepo,
+  unlimited
  }),
  productId: LOVETREE_PRODUCT_ID
 });
@@ -465,6 +471,7 @@ const translationService = createTextTranslationService({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   rateLimiter,
+  unlimited,
   // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
   gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET }
 });
