@@ -434,13 +434,15 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
         await visitWindowReady(page);
         await page.click('#my-news-list .my-news-line[data-news-comments]');
         // 내 책 화면이 그 순간으로 열리고, 그 위에 댓글·반응 창이 열려 그 순간의 댓글이 바로 보인다.
-        await page.waitForSelector('#community-preview[open] .community-moment-comments .community-comment', { timeout: 20000 });
-        const seen = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector('#community-preview .community-moment-comments')?.innerText || '', buttons: [...document.querySelectorAll('#community-preview .community-moment-comments .community-comment button')].map(b => b.textContent.trim()) }));
+        // #2614: 순간 목록은 트리 전체라 그 순간의 행으로 좁혀 본다(처음 행은 다른 순간이다).
+        const rowSel = `#community-preview .community-moment[data-moment-id="${momentId}"]`;
+        await page.waitForSelector(rowSel + ' .community-moment-comments .community-comment', { timeout: 20000 });
+        const seen = await page.evaluate(sel => ({ hash: location.hash, text: document.querySelector(sel + ' .community-moment-comments')?.innerText || '', buttons: [...document.querySelectorAll(sel + ' .community-moment-comments .community-comment button')].map(b => b.textContent.trim()) }), rowSel);
         assert.match(seen.hash, /^#my\/book\?/, label + ' 내 책 화면이 그 순간으로 열린다');
         assert.match(seen.text, /주인이 읽어야 할 댓글/, label + ' 댓글이 보인다');
         assert.ok(seen.buttons.includes('삭제'), label + ' 삭제 단추가 있다');
-        await page.click('#community-preview .community-moment-comments .community-comment .community-comment-tools button:has-text("삭제")');
-        await page.waitForFunction(() => !(document.querySelector('#community-preview .community-moment-comments')?.innerText || '').includes('주인이 읽어야 할 댓글'), null, { timeout: 20000 });
+        await page.click(rowSel + ' .community-moment-comments .community-comment .community-comment-tools button:has-text("삭제")');
+        await page.waitForFunction(sel => !(document.querySelector(sel + ' .community-moment-comments')?.innerText || '').includes('주인이 읽어야 할 댓글'), rowSel, { timeout: 20000 });
         const after = await world.ctl.call('GET', '/api/community/shares/' + world.shareId + '/moments/' + momentId + '/comments', { account: 'owner' });
         assert.equal(after.body.comments.length, 0, label + ' 서버에서도 지워졌다');
         // Esc 로 닫으면 초점은 화면 안의 보이는 단추로 돌아온다(몸통으로 빠지지 않는다).
@@ -576,15 +578,17 @@ test('#1929 6번: 순간 댓글의 삭제 단추는 트리 댓글처럼 단추 �
           await visitWindowReady(page);
           await page.click('#lt-visitor-social');
           await openedWindow(page);
-          await page.click('#community-preview .community-moment-comments-toggle');
-          await page.waitForSelector('#community-preview .community-moment-comments .community-comment', { state: 'visible', timeout: 10000 });
-          const rows = await page.evaluate(() => {
+          // #2614: 순간 목록은 트리 전체이고 처음 보는 순간은 자동으로 열려 있다 — 댓글을 남긴 첫 순간의 행으로 좁혀 본다.
+          const momentRowSel = `#community-preview .community-moment[data-moment-id="${world.momentIds[0]}"]`;
+          await page.waitForFunction(sel => document.querySelector(sel + ' .community-moment-comments-toggle')?.getAttribute('aria-expanded') === 'true', momentRowSel, { timeout: 20000 });
+          await page.waitForSelector(momentRowSel + ' .community-moment-comments .community-comment', { state: 'visible', timeout: 10000 });
+          const rows = await page.evaluate(sel => {
             const read = scope => ({
               toolsWidth: Math.round(document.querySelector(scope + ' .community-comment .community-comment-tools')?.getBoundingClientRect().width || 0),
               buttons: [...document.querySelectorAll(scope + ' .community-comment .community-comment-tools button')].map(b => { const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top) }; })
             });
-            return { tree: read('#community-preview .community-preview-comments'), moment: read('#community-preview .community-moment-comments') };
-          });
+            return { tree: read('#community-preview .community-preview-comments'), moment: read(sel + ' .community-moment-comments') };
+          }, momentRowSel);
           const del = scope => scope.buttons.find(b => b.text === '삭제'), reply = scope => scope.buttons.find(b => b.text === '답글');
           assert.ok(del(rows.tree) && del(rows.moment), label + ' 두 삭제 단추가 있다');
           // 줄 밖에 있던 삭제 단추는 줄 너비 전체로 늘어났다(트리 댓글은 수정·삭제·답글이 나란하다).
@@ -1448,10 +1452,12 @@ test('#2347 방문 댓글은 공유 번호로 가고 쓴 뒤 칩 수가 바로 �
       await frame.click('#detail [data-lt-detail-comments]');
       await h2.page.waitForSelector('#community-preview[open]', { timeout: 20000 });
       await h2.page.waitForSelector('.community-moment-comments-toggle', { timeout: 20000 });
-      await h2.page.click('.community-moment-comments-toggle');
-      await h2.page.fill('.community-moment-comments form textarea', '순간에 남긴 댓글');
-      await h2.page.click('.community-moment-comments form button[type="submit"]');
-      await h2.page.waitForFunction(() => (document.querySelector('.community-moment-comments')?.innerText || '').includes('순간에 남긴 댓글'), null, { timeout: 20000 });
+      // #2614: 순간 목록은 트리 전체이고 누른 순간(m1)은 자동으로 열려 있다 — 그 행으로 좁혀 쓴다.
+      const m1RowSel = '#community-preview .community-moment[data-moment-id="m1"]';
+      await h2.page.waitForFunction(sel => document.querySelector(sel + ' .community-moment-comments-toggle')?.getAttribute('aria-expanded') === 'true', m1RowSel, { timeout: 20000 });
+      await h2.page.fill(m1RowSel + ' .community-moment-comments form textarea', '순간에 남긴 댓글');
+      await h2.page.click(m1RowSel + ' .community-moment-comments form button[type="submit"]');
+      await h2.page.waitForFunction(sel => (document.querySelector(sel + ' .community-moment-comments')?.innerText || '').includes('순간에 남긴 댓글'), m1RowSel, { timeout: 20000 });
       assert.ok(h2.calls.some(c => c.method === 'POST' && c.path === '/api/community/shares/' + SHARE2347 + '/moments/m1/comments'), `공유 번호로 보낸다 ${JSON.stringify(h2.calls)}`);
       await frame.waitForFunction(() => document.querySelector('#detail [data-lt-detail-comments]')?.textContent.trim() === '💬 댓글 1', null, { timeout: 20000 });
       assert.equal(h2.state().momentCommentCount, 1, '모의 서버에 순간 댓글이 쌓였다');
