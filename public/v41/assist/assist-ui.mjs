@@ -243,8 +243,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       if (retry && !retry.disabled) {
         // #2641: 받다 만 글의 다시 묻기는 같은 질문을 그대로 다시 보낸다.
         void engine.ask(retry.dataset.retryQuestion, initialContent).then((result) => {
-          if (result.status === 'ok' || !views.panel?.composer) return;
-          views.panel.composer.notice.textContent = t('assist.notice.' + result.status);
+          if (!views.panel?.composer) return;
+          if (result.status === 'ok') {
+            views.panel.composer.notice.textContent = '';
+            views.panel.composer.input.value = '';
+          } else {
+            views.panel.composer.notice.textContent = t('assist.notice.' + result.status);
+          }
           views.panel.composer.sync();
         });
         return;
