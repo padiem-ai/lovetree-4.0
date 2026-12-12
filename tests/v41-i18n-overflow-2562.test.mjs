@@ -343,3 +343,55 @@ test('#2599 영어 크게 보기 창: 보드·책에서 빛상자가 영어로 �
     server.close();
   }
 });
+
+// #2603: 크게 보기 창 영상 칸이 화면 안에 있어야 한다(책·보드·트리 390·1440). 좌우 여백이 같고(8px 이상),
+// 닫기 단추는 영상 칸과 겹치지 않는다. 공용 규칙만 쓰는 프레임에서 94vw가 여백 상자보다 넓어 잘리던 회귀를 막는다.
+test('#2603 크게 보기 창 영상 칸이 화면 안에 있고 닫기 단추와 겹치지 않는다 (책·보드·트리)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const SCREENS = [['book', /track59/], ['board', /track58-pinboard/], ['tree', /track61-tree/]];
+  try {
+    const { openShellState } = await import('./helpers/shell-states.mjs');
+    for (const width of [390, 1440]) {
+      for (const [screen, pat] of SCREENS) {
+        const s = await openShellState(browser, origin, { kind: 'member', screen, width, height: width === 390 ? 844 : 900, theme: 'night' });
+        try {
+          await s.page.goto(`${origin}/v41/?account=1#my/${screen}`, { waitUntil: 'load' });
+          await s.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 30000 });
+          let fr = null;
+          for (let i = 0; i < 80 && !fr; i++) { fr = s.page.frames().find((f) => pat.test(f.url())); if (!fr) await s.page.waitForTimeout(250); }
+          assert.ok(fr, `${screen} ${width} 프레임을 찾지 못했다`);
+          await s.page.waitForTimeout(2000);
+          // 프레임이 다시 그려지면 참조가 낡는다 — LTMedia가 보일 때까지 프레임을 새로 찾는다.
+          for (let i = 0; i < 40; i++) {
+            const f2 = s.page.frames().find((f) => pat.test(f.url()));
+            if (f2) fr = f2;
+            const ok = await fr.evaluate(() => !!window.LTMedia?.openLightbox).catch(() => false);
+            if (ok) break;
+            await s.page.waitForTimeout(400);
+          }
+          const m = await fr.evaluate(async () => {
+            window.LTMedia.openLightbox('https://www.youtube.com/watch?v=v0000000001', '시험 영상');
+            await new Promise((r) => setTimeout(r, 1000));
+            const box = document.querySelector('.lt-lightbox');
+            const media = box?.querySelector('.lt-lightbox-media');
+            const close = box?.querySelector('.lt-lightbox-close');
+            if (!box || !media || !close) return null;
+            const mr = media.getBoundingClientRect(), cr = close.getBoundingClientRect();
+            const overlap = !(cr.right <= mr.left || cr.left >= mr.right || cr.bottom <= mr.top + 1 || cr.top >= mr.bottom);
+            return { vw: document.documentElement.clientWidth, left: mr.left, right: mr.right, leftMargin: mr.left, rightMargin: document.documentElement.clientWidth - mr.right, overlap };
+          });
+          assert.ok(m, `${screen} ${width} 빛상자 영상 칸을 재지 못했다`);
+          assert.ok(m.left >= 0 && m.right <= m.vw, `${screen} ${width} 영상 칸이 화면 안: left ${m.left} right ${m.right} vw ${m.vw}`);
+          assert.ok(m.leftMargin >= 8 && m.rightMargin >= 8, `${screen} ${width} 좌우 여백 8px 이상: ${m.leftMargin}/${m.rightMargin}`);
+          assert.ok(Math.abs(m.leftMargin - m.rightMargin) <= 2, `${screen} ${width} 좌우 여백이 같다: ${m.leftMargin}/${m.rightMargin}`);
+          assert.equal(m.overlap, false, `${screen} ${width} 닫기 단추와 영상 칸이 겹치지 않음`);
+        } finally { await s.ctx.close().catch(() => {}); }
+      }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+});

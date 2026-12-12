@@ -174,6 +174,18 @@ video.lt-lightbox-media{object-fit:contain}
 .lt-lightbox-fallback-note{position:absolute;inset:auto 0 0;display:grid;place-items:center;padding:4px 16px 8px;background:rgba(4,4,7,.9);color:var(--lt-paper)}
 .lt-lightbox-fallback-note .lt-lightbox-note{padding:0;font-size:12px;line-height:1.5}
 .lt-lightbox-stage>a,.lt-lightbox-fallback-note>a{display:inline-flex;align-items:center;min-height:44px;color:var(--lt-paper);text-decoration:underline;text-underline-offset:3px}
+/* #2603: 크게 보기 배치는 보드(board-extra.css)와 같은 규칙으로 둔다 — 정보(머리·제목·상세)는 영상과 다른 줄에, 영상 폭은 무대 상자 안에서만 정한다(cqw). 공용 규칙만 쓰는 책·트리 프레임에서 94vw가 여백 상자보다 넓어 오른쪽이 잘리던 것을 막는다. */
+.lt-lightbox{grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:12px 64px}
+.lt-lightbox-stage{grid-row:2;min-width:0;min-height:0;width:100%;height:100%;container-type:size}
+.lt-lightbox-kicker,.lt-lightbox-title,.lt-lightbox-meta{position:static;transform:none;min-width:0;max-width:100%}
+.lt-lightbox-kicker{grid-row:1}
+.lt-lightbox-title{grid-row:3}
+.lt-lightbox-meta{grid-row:4;pointer-events:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.lt-lightbox-stage .lt-lightbox-media{width:min(100cqw,177.777cqh);max-height:100cqh}
+.lt-lightbox-vertical .lt-lightbox-stage .lt-lightbox-media{height:min(100cqh,177.777cqw);width:auto;max-width:100cqw;max-height:100cqh}
+.lt-lightbox-stage .lt-lightbox-photo{width:auto;height:auto;max-width:100cqw;max-height:100cqh}
+.lt-lightbox-stage .lt-lightbox-note{max-height:100%;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:760px){.lt-lightbox{padding:12px 16px;grid-template-rows:minmax(44px,auto) minmax(0,1fr) auto auto}.lt-lightbox-kicker{padding-inline:44px}}
 @media(prefers-reduced-motion:reduce){.lt-lightbox{backdrop-filter:none}}
 
 .private-upload{margin:16px 0;padding:16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card)}.private-upload p{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.private-upload input[type=file]{width:100%;min-height:44px}.private-upload button,.private-upload summary{min-height:44px}.upload-asset{padding:12px 0;border-top:1px solid var(--lt-line)}.upload-asset button{margin:4px 8px 4px 0}.private-upload details{margin-top:12px}
