@@ -424,7 +424,7 @@ async function renderCustomerDetail(subjectId) {
     : '<p class="lt-empty">등급을 정한 기록이 아직 없어요.</p>';
   const tierCardHtml = `<section class="lt-card" data-tier-card><h2 class="lt-h2">등급 정하기</h2>
     <p class="lt-sub">Max 등급은 하루 횟수·개수 같은 모든 이용 한도에서 무제한이에요. 요청 크기·시간 제한 같은 시스템 보호는 그대로예요. 정한 기록이 남아요.</p>
-    <p class="lt-tier-state"><span data-tier-state>${escapeText(tierCard.stateText)}</span>${tierCard.since ? `<span class="lt-cust-time">${escapeText(formatTime(tierCard.since))} · 관리자 ${escapeText(tierCard.byMasked || '—')}</span>` : ''}</p>
+    <p class="lt-tier-state"><span data-tier-state>${escapeText(tierCard.stateText)}</span>${tierCard.sourceText ? `<span class="lt-tier-source" data-tier-source>${escapeText(tierCard.sourceText)}</span>` : ''}${tierCard.since ? `<span class="lt-cust-time">${escapeText(formatTime(tierCard.since))} · 관리자 ${escapeText(tierCard.byMasked || '—')}</span>` : ''}</p>
     ${tierCard.canSet ? `<div class="lt-tier-form"><label class="lt-field">등급<select data-tier-select>${tierCard.choices.map(choice => `<option value="${escapeText(choice.value)}"${choice.selected ? ' selected' : ''}>${escapeText(choice.label)}</option>`).join('')}</select></label><label class="lt-field">이유(선택)<input data-tier-reason maxlength="${TIER_REASON_MAX}" placeholder="예: 등급 조정"></label>
       <button type="button" class="lt-btn primary" data-tier-apply>등급 정하기</button></div>` : ''}
     <p class="lt-tier-note" role="status" aria-live="polite" data-tier-note></p>

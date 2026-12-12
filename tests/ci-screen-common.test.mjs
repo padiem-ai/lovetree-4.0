@@ -81,7 +81,8 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     ['public/v41/views/board/board.js',16],
     ['public/v41/views/book/book.css',16],
     // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1). 소유표 등록과 함께 맞춘다.
-    ['public/v41/views/shelf/shelf-views.mjs',11],
+    // 2026-12-12: 첫 화면 952 시험에서 나눈 순간 목록·상세 시험(서재 소유 포함)이 screen-home-detail에 있어 서재 변경에도 그 잡이 따라 선택된다(+1, 나누기 전 screen-home이 하던 일).
+    ['public/v41/views/shelf/shelf-views.mjs',12],
     ['public/v41/views/network/network.js',13],
     ['public/v41/views/network/network-render.js',13],
     ['public/v41/views/network/network-layout.js',13],

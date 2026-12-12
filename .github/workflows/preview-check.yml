@@ -856,6 +856,14 @@ jobs:
           LT_HOME_ADD_1349_REQUIRE: '1'
         run: node --test tests/v41-home-add-1349.test.mjs
 
+      # 2026-12-12: 첫 화면 952 시험 파일(실측 561~579초)에서 순간 목록·상세·크게 보기 시험 여섯 개(#1378·#1449·#1887, 실측 약 191초)를
+      # 이 파일로 나눠 이 잡에서 돈다. 시험 내용·환경값은 그대로이고 공용 준비는 tests/helpers 아래 도우미 한 곳이다. 첫 화면 잡은 나머지 64개를 돈다.
+      - name: 첫 화면 순간 목록·상세 시험(건너뜀=실패 — 이슈 952)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_HOME_952_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-home-screen-952-moments.test.mjs
+
       # #2520: 북마크 가져오기 마무리 시험은 셸·설정 잡의 12분 한도를 넘기지 않도록 여유 있는 이 잡에서 돌린다.
       - name: 북마크 가져오기 마무리 화면 시험(#2520)
         env:

@@ -71,13 +71,8 @@ test('잡 목록 및 평균 정렬 기준은 19개 화면 잡이다', () => {
   assert.ok(AVG_SECONDS['screen-map-a'] > AVG_SECONDS['screen-home']);
 });
 test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡을 나누거나 시험을 옮긴다', () => {
-  // 2026-12-12 예외: screen-home은 952 시험 파일(실측 561~579초) 하나가 시험 단계 하나를 이뤄, 단계 단위 분할로는 9분 아래로 내릴 수 없다.
-  // 파일 안 시험을 이름 패턴으로 가르지 않으므로(빠뜨리기 쉽다) 이 잡만 예외로 둔다 — 나머지 잡은 전원 9분 아래다.
-  for (const [job, seconds] of Object.entries(MEASURED_SECONDS)) {
-    if (job === 'screen-home') continue;
-    assert.ok(seconds < 540, job + ' 평균 ' + seconds + '초');
-  }
-  assert.ok(MEASURED_SECONDS['screen-home'] < 700, 'screen-home 평균 ' + MEASURED_SECONDS['screen-home'] + '초 — 952 파일 하나와 준비만');
+  // 2026-12-12: 첫 화면 952 시험 파일을 둘로 나눠(v41-home-screen-952·v41-home-screen-952-moments) screen-home 예외를 없앴다 — 모든 잡이 9분 아래다.
+  for (const [job, seconds] of Object.entries(MEASURED_SECONDS)) assert.ok(seconds < 540, job + ' 평균 ' + seconds + '초');
   assert.deepEqual(Object.keys(MEASURED_SECONDS).sort(), [...JOBS].sort(), '잰 평균은 화면 잡 전부에 있다');
   assert.deepEqual(Object.keys(AVG_SECONDS).sort(), [...JOBS].sort(), 'CGI 평균도 화면 잡 전부에 있다');
   for (const job of ['screen-moments', 'screen-common-c', 'screen-common-d', 'screen-board-c', 'screen-home-detail'])
@@ -388,8 +383,8 @@ test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산
   assert.equal(plan.extra, Math.floor(plan.githubWait * 6 / cgiAvg) - 60);
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 60, githubBacklog: 400 }));
   const summary = githubSummary(result);
-  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 365초 = 약 7297초/, '판정 값과 계산 결과를 요약에 남긴다');
-  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 383초 = 약 3825초/);
+  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 365초 = 약 7307초/, '판정 값과 계산 결과를 요약에 남긴다');
+  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 383초 = 약 3831초/);
   // #2193: 늘린 몫 54가 실제로 붙는다(기존 몫 0 + 늘린 몫 54). 다만 그 몫은 시간 민감 잡에 주지 않으므로
   // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 14개다.
   assert.equal(result.extra, 54, '기존 몫 0 + 늘린 몫 54');
