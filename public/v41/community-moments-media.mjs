@@ -1,5 +1,6 @@
 // #1859: 사진·글 순간은 선택한 경우에만 보이며, 재생되는 영상과 구분한다.
 import {youtubeIdFrom} from './youtube-id.mjs';
+import {t} from './i18n/index.mjs';
 
 export const STILL_MOMENT_KEY='lt41.momentIncludeStill';
 export const STILL_MOMENT_MS=6000;
@@ -12,7 +13,7 @@ export const MOMENT_ORIENTATIONS=['all','portrait','landscape'];
 export const ORIENTATION_KEY='lt41.momentsOrientation';
 export const readMomentOrientation=()=>{try{const value=localStorage.getItem(ORIENTATION_KEY);return MOMENT_ORIENTATIONS.includes(value)?value:'all';}catch{return 'all';}};
 export const rememberMomentOrientation=value=>{try{localStorage.setItem(ORIENTATION_KEY,MOMENT_ORIENTATIONS.includes(value)?value:'all');}catch{}};
-export const orientationNames={all:'전체',portrait:'세로',landscape:'가로'};
+export const orientationNames={all:t('explore.orientationAll'),portrait:t('explore.orientationPortrait'),landscape:t('explore.orientationLandscape')};
 
 // 운영 응답의 lt_ 값은 11자리 유튜브 주소 모양의 대체 식별자다.
 // 실제 영상 판정과 목록 중복 방지 식별자는 서로 다른 규칙이다.
@@ -22,6 +23,8 @@ export function playableMomentVideoId(item){
  return value&&!value.startsWith('lt_')?value:'';
 }
 export const momentFeedKey=item=>String(item?.videoId||item?.id||'').trim();
+// #2627: 미리보기 재사용·댓글 초안은 순간 단위로 본다 — 같은 영상이어도 구간이 다르면 다른 순간이다.
+export const momentItemKey=item=>{const id=String(item?.id||'').trim();return id?`${String(item?.shareId||'').trim()}:${id}`:momentFeedKey(item);};
 export function stillMomentPresentation(item){
  // 대체 주소를 재생할 수 없는 영상으로 그리지 않는다. 실제 사진 주소가 있으면 유지한다.
  const synthetic=String(item?.videoId||'').startsWith('lt_');

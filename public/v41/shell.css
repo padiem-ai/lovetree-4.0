@@ -417,6 +417,19 @@ html[data-lt-theme=garden] .quick-search-button,
 html[data-lt-theme=garden] .quick-search-card{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .quick-search-label,
 html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
+/* #2502 말로 찾기 칸: 낱말 검색 아래 — 안내 한 줄, 입력·단추 44px, 후보 카드·담기 */
+.quick-find{margin-top:14px}
+.quick-find[hidden]{display:none}
+.quick-find-hint{margin:0 2px 8px;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+.quick-find-hint[hidden]{display:none}
+#quick-find-input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-size:16px;font-family:inherit}
+#quick-find-input:focus-visible{outline:2px solid var(--lt-gold);outline-offset:1px}
+.quick-find-card{cursor:default}
+.quick-find-pick{margin-left:auto}
+.quick-find-why{font-size:12px;color:var(--lt-muted)}
+#quick-find-status[hidden],#quick-find-results[hidden]{display:none}
+html[data-lt-theme=garden] #quick-find-input{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
 /* 미리보기 카드: 높이 고정 — 빈 상태·입력·담은 뒤 어느 쪽이든 아래 버튼 y가 같다(이슈 343). */
 .quick-preview{position:relative;display:flex;flex-direction:column;height:120px;margin-top:12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);overflow:hidden}
 .quick-preview[data-media=yes]{height:auto;aspect-ratio:16/9}

@@ -22,6 +22,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   youtubeSearch: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
   }),
+  // #2502: 말로 찾기 — 다른 도우미 판 모드와 같은 분당 한도(같은 키로 센다). 하루 한도는 창구가 맡는다.
+  aiAssistFind: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:60_000}])
+  }),
   shareCreate: Object.freeze({
     account: Object.freeze([{limit:5,windowMs:10_000},{limit:10,windowMs:60_000}]),
     ip: Object.freeze([{limit:10,windowMs:10_000},{limit:40,windowMs:60_000}])

@@ -1,18 +1,64 @@
 // #2380: AI 상담 화면 쪽 한 벌 — 서버 길(/api/ai-assist)만 부르고 SSE를 읽는다.
 // 글자 조각은 오는 대로 호출자(onText)에 넘긴다. ': ping' 주석 줄은 무시한다.
 // 완료 이벤트(status·proposals)가 오면 그 값을 돌려준다. 대화 본문은 서버에 저장하지 않는다(화면 기억만).
+import { VIDEO_ID_RE, safeYoutubeThumb } from './youtube-id.mjs';
 export const AI_ASSIST_CLIENT_TIMEOUT_MS = 45_000;
 const DONE_STATUSES = new Set(['ok', 'partial', 'unavailable', 'limited']);
 
 export async function fetchAiAssistStatus(fetchImpl = (...args) => globalThis.fetch(...args)) {
   try {
     const res = await fetchImpl('/api/ai-assist/status', { headers: { accept: 'application/json' } });
-    if (!res?.ok) return { enabled: false };
+    if (!res?.ok) return { enabled: false, findEnabled: false };
     const data = await res.json();
-    return { enabled: data?.enabled === true };
+    return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true };
   } catch {
-    return { enabled: false };
+    return { enabled: false, findEnabled: false };
   }
+}
+
+// #2502: 말로 찾기 — 서버 길(/api/ai-assist/find)만 부른다. 서버가 문맥·제외 목록·oEmbed 검사를 맡는다.
+function cleanFindItem(raw) {
+  const videoId = typeof raw?.videoId === 'string' ? raw.videoId.trim() : '';
+  if (!VIDEO_ID_RE.test(videoId)) return null;
+  return {
+    videoId,
+    url: typeof raw?.url === 'string' && raw.url.trim() ? raw.url.trim().slice(0, 2048) : `https://www.youtube.com/watch?v=${videoId}`,
+    title: typeof raw?.title === 'string' ? raw.title.trim().slice(0, 200) : '',
+    channel: typeof raw?.channel === 'string' ? raw.channel.trim().slice(0, 120) : '',
+    thumbnail: safeYoutubeThumb(raw?.thumbnail),
+    why: typeof raw?.why === 'string' ? raw.why.trim().slice(0, 80) : ''
+  };
+}
+
+export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null } = {}) {
+  const body = {
+    query: typeof payload.query === 'string' ? payload.query.slice(0, 300) : '',
+    locale: payload.locale === 'en' ? 'en' : 'ko',
+    ...(payload.tree_id ? { tree_id: String(payload.tree_id) } : {}),
+    ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {})
+  };
+  let res;
+  try {
+    res = await fetchImpl('/api/ai-assist/find', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {})
+    });
+  } catch {
+    return { ok: false, reason: signal?.aborted ? 'cancelled' : 'unavailable', items: [] };
+  }
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (res.status === 401) return { ok: false, reason: 'login', items: [] };
+  const code = data?.error?.code;
+  if (code === 'find_invalid_request') return { ok: false, reason: 'invalid', items: [] };
+  if (res.status === 429) return { ok: false, reason: 'limit', items: [] };
+  if (res.status === 504) return { ok: false, reason: 'timeout', items: [] };
+  if (!res.ok) return { ok: false, reason: 'unavailable', items: [] };
+  const items = (Array.isArray(data?.items) ? data.items : []).map(cleanFindItem).filter(Boolean).slice(0, 8);
+  return { ok: true, reason: '', items, partial: data?.partial === true, dropped: Number.isSafeInteger(data?.dropped) ? data.dropped : 0 };
 }
 
 function sanitizeProposals(raw) {
