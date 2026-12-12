@@ -400,7 +400,7 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       await page.locator('#assist-panel:not([hidden])').waitFor();
       assert.equal(await page.locator('#assist-panel [data-kind=greeting]').innerText(), ko['assist.greeting.translate'], '번역용 첫 말');
       const quick = page.locator('#assist-panel button[data-assist-question]');
-      assert.deepEqual(await quick.allTextContents(), ['english', 'tone', 'explain'].map((id) => ko['assist.suggest.translate.' + id]), '번역 빠른 부탁 셋');
+      assert.deepEqual(await quick.allTextContents(), ['korean', 'tone', 'explain'].map((id) => ko['assist.suggest.translate.' + id]), '영어 원문이라 한국어로 묻는 번역 빠른 부탁 셋 (#2567)');
       assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, '트리 제안 단추는 숨긴다');
       assert.equal(await page.locator('#assist-panel .lt-assist-reason').count(), 0, '트리 필요 안내 없음');
       const context = page.locator('#assist-panel .lt-assist-context');
@@ -434,6 +434,9 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 2, '다른 type은 기존 제안 둘');
       assert.equal(await page.locator('#assist-panel button[data-assist-question]').count(), 0, '다른 type에는 번역 빠른 부탁이 없다');
       assert.equal(await page.locator('#assist-panel .lt-assist-context summary').innerText(), ko['assist.question.context'].replace('{title}', '고른 글'), '다른 type의 요약 형식은 그대로');
+      // 한국어 원문이면 첫 빠른 부탁은 지금처럼 '영어로'다 (#2567).
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'translate', id: 'cmt2', title: '번역', text: '오늘 무대에서 처음 들은 목소리가 아직도 귓가에 남아 있어요.' } } })));
+      assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['english', 'tone', 'explain'].map((id) => ko['assist.suggest.translate.' + id]), '한국어 원문이면 영어로 묻는다');
     } finally { await run.context.close(); }
     const plain = await openAssist(browser, base, { width: 390, height: 844, theme: 'night' });
     try {
