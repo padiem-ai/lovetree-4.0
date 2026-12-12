@@ -323,7 +323,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-path-chip[aria-pressed=true],.ts-path-control.is-primary{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .ts-path-chip:disabled,.ts-path-control:disabled{cursor:default;opacity:.7}
 .ts-path-chip:hover:not(:disabled),.ts-path-control:hover:not(:disabled){border-color:var(--lt-role-accent-bg)}
-.ts-path-chip:focus-visible,.ts-path-control:focus-visible,.ts-field input:focus-visible,.ts-field select:focus-visible,.ts-play-item:focus-visible,.ts-play-switch:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.ts-path-chip:focus-visible,.ts-path-control:focus-visible,.ts-field input:focus-visible,.ts-field select:focus-visible,.ts-play-item:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
 /* 길 띠: 휴대폰은 두 줄(1줄 이름+단추, 2줄 정보 한 줄), 넓은 화면은 한 줄. */
 .ts-pathbar-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title actions" "text text";align-items:center;gap:4px 12px}
 .ts-pathbar-title{grid-area:title;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:650 15px/1.35 var(--lt-ui)}
@@ -395,7 +395,6 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   .ts-play .ts-play-header{padding:4px 12px 2px}
   .ts-play .ts-play-reflection{-webkit-line-clamp:1;margin:0 0 4px}
   .ts-play .ts-play-top .ts-play-now{margin-top:4px}
-  .ts-play .ts-play-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
   .ts-play .ts-play-foot{padding:6px 12px 8px;gap:4px}
   .ts-play .ts-play-list{margin:0 0 8px}
 }
@@ -421,13 +420,11 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-play-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ts-play-flag{font-size:12px}
 .ts-play-foot{gap:6px}
-.ts-play-switch{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 0 0 58px;border:0;background:none;color:var(--lt-pearl);font:600 13px/1.3 var(--lt-ui);cursor:pointer;text-align:left}
-.ts-play-switch::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:42px;height:22px;border-radius:999px;background:var(--lt-muted);transition:background .15s ease}
-.ts-play-switch::after{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:var(--lt-pearl);transition:left .15s ease}
-.ts-play-switch[aria-checked="true"]::before{background:var(--lt-primary)}
-.ts-play-switch[aria-checked="true"]::after{left:23px;background:var(--lt-primary-ink)}
-.ts-play .ts-play-hint{margin:0;font-size:12px;line-height:1.4;color:var(--ts-soft-ink)}
-@media(max-height:400px){.ts-play .ts-play-hint{display:none}}
+/* 대표 결정 12-12: 끝 초가 없는 순간은 영상 끝까지 재생하고, 재생 판이 한 줄로 알린다. */
+.ts-play-noend{display:flex;align-items:center;gap:8px}
+.ts-play-noend[hidden]{display:none}
+.ts-play-noend-text{flex:1 1 auto;min-width:0;font-size:12px;line-height:1.4;color:var(--ts-soft-ink)}
+.ts-play-noend .ts-detail-control{flex:0 0 auto;white-space:nowrap}
 
 /* 지금 재생 중인 카드: 금색 테가 또렷하고, 앞 카드에서 이어진 가지를 따라 빛이 흘러온다(흐림 없이 선의 밝기만). */
 /* 테는 outline으로 그린다 — 작게 맞춘 보기(data-lod=far)는 카드의 box-shadow를 꺼서 그림자 테가 사라진다. */
