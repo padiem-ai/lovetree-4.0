@@ -10,11 +10,11 @@ import { resolve } from 'node:path';
 export const AVG_SECONDS = Object.freeze({
   'screen-map-a': 953,
   'screen-common-a': 845,
-  'screen-board': 433,
-  'screen-board-c': 455,
+  'screen-board': 375,
+  'screen-board-c': 385,
   'screen-book': 379,
   'screen-shell-extra': 346,
-  'screen-home': 652,
+  'screen-home': 657,
   'screen-home-detail': 237,
   'screen-book-screen': 288,
   'screen-board-b': 284,
@@ -33,15 +33,15 @@ export const AVG_SECONDS = Object.freeze({
 });
 // 2026-12-02(#1925): 긴 잡 셋을 나눈 뒤 수동 전체 실행 세 차례(46826384556·46827673573·46828901712, GitHub 실행기)에서 잰 잡별 평균(초).
 // 접근성 #514 시험(58초)을 D에서 C로 옮긴 것을 반영했다. 요약 표에 적고, 가장 긴 잡이 9분(540초)을 넘지 않는지 시험이 본다.
-// 2026-12-12: 보드·첫 화면 잡을 나눴다. 나눈 값은 실행 48956801528·48957047637의 단계별 실측 평균에 잡 준비(~16~20초)를 더한 값이다
-// (보드: 남은 단계 414초+준비 ≈ 433초, 새로 뺀 핀보드 상세·날짜·태그 단계 499초+준비에서 핀보드 시험의 고정 대기를 조건 대기로 바꾼 몫을 빼 ≈ 455초.
-// 첫 화면: 남은 952 단계 636초+준비 ≈ 652초, 순간 자세히 등 네 단계 221초+준비 ≈ 237초). CGI와 GitHub 실행기의 단계 시간은 두 실행에서 같았다.
+// 2026-12-12: 보드·첫 화면 잡을 나눈 뒤 이 가지의 첫 실행(48966637154)에서 잰 잡 소요다 — 보드 6분15초(375초),
+// 보드 셋째 6분25초(385초), 첫 화면 10분57초(657초). 첫 화면 자세히 잡은 이 실행에서 빌드 준비가 없어 일찍 실패해
+// 다음 실행 값을 기다린다(지금은 나머지 네 단계 실측 합 221초 + 준비 ≈ 237초). 나누기 전 실행 48956801528·48957047637의 단계 합과 같은 방향이다.
 export const MEASURED_SECONDS = Object.freeze({
   'screen-common-c': 479,
   'screen-common-a': 478,
-  'screen-home': 652,
-  'screen-board-c': 455,
-  'screen-board': 433,
+  'screen-home': 657,
+  'screen-board-c': 385,
+  'screen-board': 375,
   'screen-board-b': 407,
   'screen-book': 394,
   'screen-home-followup': 391,

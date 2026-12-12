@@ -388,8 +388,8 @@ test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산
   assert.equal(plan.extra, Math.floor(plan.githubWait * 6 / cgiAvg) - 60);
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 60, githubBacklog: 400 }));
   const summary = githubSummary(result);
-  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 369초 = 약 7377초/, '판정 값과 계산 결과를 요약에 남긴다');
-  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 387초 = 약 3865초/);
+  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 362초 = 약 7247초/, '판정 값과 계산 결과를 요약에 남긴다');
+  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 380초 = 약 3801초/);
   // #2193: 늘린 몫 54가 실제로 붙는다(기존 몫 0 + 늘린 몫 54). 다만 그 몫은 시간 민감 잡에 주지 않으므로
   // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 14개다.
   assert.equal(result.extra, 54, '기존 몫 0 + 늘린 몫 54');
@@ -411,10 +411,11 @@ test('#2193 GitHub 대기가 길면 늘린 몫이 실제로 붙고 그 몫에 �
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 0, githubBacklog: 400 }));
   assert.ok(result.extra > 0, 'GitHub 대기가 길어 늘릴 계산이 섰다');
   assert.equal(result.allowance, 6 + result.extra, '기본 몫 6(온라인 6대) + 늘린 몫이 실제로 붙는다');
-  // 기본 몫 6(가장 긴 잡 순서) 다음(늘린 몫)에는 시간 민감 잡을 넣지 않는다 — 기본 몫의 첫 화면 잡 하나만 시간 민감으로 CGI에 남고 나머지는 GitHub다.
-  assert.equal(result.chosen.length, 15, '시간 민감이 아닌 14개 + 기본 몫의 screen-home 1개');
+  // 기본 몫 6(가장 긴 잡 순서: 첫 화면·common-c·common-a·보드 둘째·책·첫 화면 후속) 다음(늘린 몫)에는 시간 민감 잡을 넣지 않는다.
+  // 기본 몫에 이미 든 시간 민감 잡(첫 화면·책)은 그대로 두고, 남은 시간 민감 셋은 GitHub에 남는다.
+  assert.equal(result.chosen.length, 16, '시간 민감이 아닌 14개 + 기본 몫의 시간 민감 2개');
   assert.deepEqual(result.labels['screen-moments'], ['ubuntu-latest'], '화면 몫 밖 시간 민감 잡은 GitHub');
-  assert.match(githubSummary(result), /시간 민감이라 GitHub에 남긴 잡: screen-book, screen-reload, screen-common-b, screen-moments/);
+  assert.match(githubSummary(result), /시간 민감이라 GitHub에 남긴 잡: screen-reload, screen-common-b, screen-moments/);
 });
 test('#2193 온라인 수를 못 읽으면 늘린 몫은 0이고 요약에 그 이유를 적는다', async () => {
   const unavailable = async () => ({ ok: false, json: async () => ({}) });

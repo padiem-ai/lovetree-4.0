@@ -826,6 +826,10 @@ jobs:
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
       # #2230·#2248: 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 내 순간 고치기 저장 값 반영을 실제 화면에서 잰다.
+      # 이 잡의 시험은 첫 화면 빌드 결과물(dist)을 읽는다 — 원래 첫 화면 잡의 첫 단계가 빌드하고 이 단계들이 그 결과를 썼으므로 여기서 먼저 빌드한다.
+      - name: 화면 빌드 준비
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: test -f dist/v41/home.html || npx vite build > /dev/null
       - name: 순간 자세히 화면 시험(건너뜀=실패 — 이슈 2230·2248)
         if: needs.screen-changes.outputs.changed == 'true'
         env:
