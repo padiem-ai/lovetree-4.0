@@ -96,6 +96,27 @@
 /* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
 #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+/* #2633 3번: 카드 정보 자리 고정 — 제목 한 줄, 설명 두 줄 높이 고정, 맨 아래 한 줄은 카드 바닥에 붙인다. */
+#community-panel .community-card-title{-webkit-line-clamp:1}
+#community-panel .community-card-owner{flex:none}
+#community-panel .community-card-moment.community-card-story{flex:none;min-height:calc(13px*1.45*2);-webkit-line-clamp:2}
+#community-panel .community-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;margin-top:auto;padding-top:8px;border-top:1px solid var(--lt-line-paper);-webkit-line-clamp:unset}
+#community-panel .community-card-footer-left{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap}
+#community-panel .community-card-emotion{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border-radius:var(--lt-r-pill);background:color-mix(in srgb,var(--lt-role-accent-bg) 28%,var(--lt-card-info));color:var(--lt-card-info-ink);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+#community-panel .community-card-date{font-size:12px;line-height:1.2;white-space:nowrap}
+#community-panel .community-card-counts{display:flex;align-items:center;gap:8px;flex:none;color:var(--lt-card-info-ink)}
+@media(max-width:640px){#community-panel .community-card-counts{gap:7px}#community-panel .community-card-emotion{padding:2px 6px}#community-panel .community-card-count-icon{width:14px;height:14px}}
+#community-panel .community-card-count{display:inline-flex;align-items:center;gap:3px;font-size:13px;line-height:1.2}
+#community-panel .community-card-count-icon{width:16px;height:16px;flex:none}
+#community-panel .community-card-count-empty{color:var(--lt-card-info-muted)}
+#community-panel .community-region-option-empty{opacity:.55}
+#community-panel .community-region-star{color:var(--lt-accent-orange);font-weight:700}
+#community-panel .community-region-search{display:flex;flex-direction:column;gap:6px;padding:8px 2px 2px;border-top:1px solid var(--lt-line-paper)}
+#community-panel .community-region-search-label{font-size:12px;color:var(--lt-muted)}
+#community-panel .community-region-search-input{min-height:40px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);padding:0 12px}
+#community-panel .community-region-search-results{display:flex;flex-direction:column;gap:2px}
+#community-panel .community-seen-progress{font-size:13px;color:var(--lt-muted);margin-inline-start:10px}
+#community-panel .community-more-row{display:flex;align-items:center;gap:6px}
 @media(min-width:1440px){
  #community-panel :is(.community-card-owner,.community-card-meta,.community-card-saves,.community-cover-badge){font-size:14px}
  #community-panel .community-cover-badge.community-ai{color:var(--lt-paper)}

@@ -1557,6 +1557,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-explore-card-count-pad-2235.test.mjs
           echo "둘러보기 트리 카드 여백 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2633: 둘러보기 화면 정리(안내 자리·붙을 때 선·카드 정보 고정·지역 즐겨찾기·이어 보기) 시험. 건너뜀은 실패로 본다.
+      - name: 둘러보기 화면 정리 시험(건너뜀=실패 — #2633)
+        env:
+          LT_2633_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-explore-2633.test.mjs
+          echo "둘러보기 화면 정리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 둘러보기 카드 보기·미리보기·방문 시험(건너뜀=실패 — #2270)
         env:
           LT_DISCOVER_2270_REQUIRE: '1'
