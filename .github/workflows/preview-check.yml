@@ -118,6 +118,7 @@ jobs:
       screen_book: ${{ steps.pick.outputs.screen_book }}
       screen_shell: ${{ steps.pick.outputs.screen_shell }}
       screen_shell_extra: ${{ steps.pick.outputs.screen_shell_extra }}
+      screen_shell_extra_b: ${{ steps.pick.outputs.screen_shell_extra_b }}
       screen_reload: ${{ steps.pick.outputs.screen_reload }}
       screen_moments: ${{ steps.pick.outputs.screen_moments }}
       screen_map_a: ${{ steps.pick.outputs.screen_map_a }}
@@ -1251,6 +1252,70 @@ jobs:
           node --test --test-concurrency=1 tests/v41-account-settings.test.mjs tests/v41-header-tabs-mobile.test.mjs tests/v41-shell-notice.test.mjs
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
           echo "셸·설정·테마 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 화면 변경 없으면 건너뜀을 남긴다
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
+            echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # 2026-12-12(#1925 규칙): 셸·설정·나머지 잡이 12분 시간 한도로 세 번 취소돼 뒷부분을 이 잡으로 나눈다.
+  # 단계별 실측 평균(실행 48965066649·48969721051): 첫 단계 셸·설정·테마 약 368초가 혼자라 기존 잡에 남기고
+  # 나머지 열 단계 약 298초를 이 잡에서 돈다. 두 잡 모두 9분(540초) 아래가 목표다.
+  screen-shell-extra-b:
+    name: 화면 시험 — 셸·설정·나머지 둘째
+    runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_shell_extra_b || '["ubuntu-latest"]') }}
+    timeout-minutes: 12
+    needs: [screen-changes, runner_picker]
+    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell-extra-b,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-10' || 'screen-shell-extra-b') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          clean: true
+      - name: 실행기별 npm 캐시(자체 실행기)
+        if: runner.environment == 'self-hosted'
+        run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: 22
+      - uses: actions/setup-node@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: 브라우저 준비(Playwright Chromium, 캐시)
+        id: browser
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
+            if node tools/ci/has-playwright-browser.mjs; then
+              echo "현재 버전 Chromium 재사용"
+            else
+              npx playwright install chromium
+            fi
+          elif ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # 이 잡의 시험 둘(계정 메뉴 합치기·AI 반응 받기 설정)은 빌드 결과(dist)를 읽는다 — 원래 셸·설정·테마 단계가 빌드하고 그 뒤 단계들이 그 결과를 썼으므로 여기서 먼저 빌드한다.
+      - name: 화면 빌드 준비
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: test -f dist/v41/home.html || npx vite build > /dev/null
 
       # #1916: 공개 상태 표시 — 트리 관리 창·서재 공개만과 내 순간 찾기·설정 화면(지도 보기·가운데 순간·공개 목록)과
       # 새 소식 읽음이 서버가 아는 상태와 같은지 실제 화면에서 잰다(390×844·1440×900, 밤). 건너뜀=실패.
@@ -3137,7 +3202,7 @@ jobs:
     runs-on: ubuntu-latest
     # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
-    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
+    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
       - uses: actions/checkout@v4
