@@ -8,6 +8,7 @@ import { getLang, onLangChange, t } from './i18n/index.mjs';
 import { normalizeTranslationLang } from './domain.mjs';
 import { readViewPreference, writeViewPreference } from './shell/view-preference-cache.mjs';
 
+// #2614: 4자 미만은 글자 종류만으로 언어를 단정하기 어렵고(예: '봄날'·'BTS') 번역 왕복만 늘어난다 — 기준은 그대로 둔다.
 export const TRANSLATION_MIN_LETTERS = 4;
 export const TRANSLATION_DOMINANT = 0.7;
 // #2532 작은 고침: 한글 글자가 이 비율 이상 섞인 글은 한국어 화면(또는 한국어 대상)에서는 단추를 보이지 않는다.
@@ -40,7 +41,8 @@ export function detectScriptLanguage(text) {
   if (c.total < TRANSLATION_MIN_LETTERS) return 'short';
   const share = (n) => n / c.total;
   if (share(c.hangul) >= TRANSLATION_DOMINANT) return 'ko';
-  if (c.kana >= 2 && share(c.kana + c.han) >= TRANSLATION_DOMINANT) return 'ja';
+  // #2614: 가나 한 자라도 있으면 일본어 쪽으로 본다(한자 위주 일본어 문장).
+  if (c.kana >= 1 && share(c.kana + c.han) >= TRANSLATION_DOMINANT) return 'ja';
   if (share(c.han) >= TRANSLATION_DOMINANT) return 'zh';
   if (share(c.thai) >= TRANSLATION_DOMINANT) return 'th';
   if (share(c.latin) >= TRANSLATION_DOMINANT) return 'latin';
@@ -60,14 +62,33 @@ export function hangulShare(text) {
   return c.total ? c.hangul / c.total : 0;
 }
 
+/**
+ * #2614: 우세 판정(70%)에 못 미쳐 'mixed'로 떨어져도 외국 글자가 분명한 글.
+ * · 일본어 섞임: 가나가 있고 가나+한자가 2자 이상이며 한글·태국이 없고 라틴이 우세(70%)가 아닐 때 — 'TWICEの瞬間'처럼 고유명사 라틴+일본어가 섞인 트리 제목.
+ * · 한국어 섞임: 한글이 4자 이상(넓이 15% 이상)이고 가나·태국이 없을 때 — '카리나 직캠 - Jingle Bell Rock…'처럼 한국어+영어 노래 제목이 섞인 순간 제목.
+ * 어느 쪽도 서버가 원문 언어를 다시 판정하므로, 빗나간 글은 '같은 언어' 안내로 접힌다.
+ */
+function foreignScriptMixedIn(text) {
+  const c = scriptProfile(text);
+  if (!c.total) return { jaMixed: false, koPresent: false };
+  const jaMixed = c.kana >= 1 && c.kana + c.han >= 2 && c.hangul === 0 && c.thai === 0 && c.latin / c.total < TRANSLATION_DOMINANT;
+  const koPresent = c.hangul >= 4 && c.kana === 0 && c.thai === 0 && c.hangul / c.total >= 0.15;
+  return { jaMixed, koPresent };
+}
+
 export function offersTranslation(text, screenLang) {
   const kind = detectScriptLanguage(text);
-  if (kind === 'short' || kind === 'mixed') return false;
+  if (kind === 'short') return false;
   if (screenLang === 'ko') {
     if (hangulShare(text) >= TRANSLATION_KO_HANGUL_HIDE_SHARE) return false;
+    if (kind === 'mixed') return foreignScriptMixedIn(text).jaMixed;
     return kind !== 'ko';
   }
-  if (screenLang === 'en') return kind !== 'latin';
+  if (screenLang === 'en') {
+    if (kind === 'mixed') { const { jaMixed, koPresent } = foreignScriptMixedIn(text); return jaMixed || koPresent; }
+    if (kind === 'latin') return foreignScriptMixedIn(text).koPresent;
+    return true;
+  }
   return false;
 }
 
@@ -75,16 +96,33 @@ export function offersTranslation(text, screenLang) {
 // 영어 대상은 라틴 글을 숨긴다(영어인지 다른 유럽 말인지 모름). 다른 코드는 라틴 글도 보인다(영어→그 언어 번역이 맞으므로).
 export function offersTranslationForTarget(text, target) {
   const kind = detectScriptLanguage(text);
-  if (kind === 'short' || kind === 'mixed') return false;
+  if (kind === 'short') return false;
   if (!/^[a-z]{2,3}$/.test(String(target ?? ''))) return offersTranslation(text, getLang());
+  // #2614: 섞인 글도 대상 언어와 다름이 분명하면 보인다(위 foreignScriptMixedIn 설명).
+  const mixedOffer = (allowJa, allowKo) => { const { jaMixed, koPresent } = foreignScriptMixedIn(text); return (allowJa && jaMixed) || (allowKo && koPresent); };
   if (target === 'ko') {
     if (hangulShare(text) >= TRANSLATION_KO_HANGUL_HIDE_SHARE) return false;
+    if (kind === 'mixed') return mixedOffer(true, false);
     return kind !== 'ko';
   }
-  if (target === 'en') return kind !== 'latin';
-  if (target === 'ja') return kind !== 'ja';
-  if (target === 'zh') return kind !== 'zh' && kind !== 'ja';
-  if (target === 'th') return kind !== 'th';
+  if (target === 'en') {
+    if (kind === 'mixed') return mixedOffer(true, true);
+    if (kind === 'latin') return mixedOffer(false, true);
+    return true;
+  }
+  if (target === 'ja') {
+    if (kind === 'mixed') return mixedOffer(false, true);
+    return kind !== 'ja';
+  }
+  if (target === 'zh') {
+    if (kind === 'mixed') return mixedOffer(true, true);
+    return kind !== 'zh' && kind !== 'ja';
+  }
+  if (target === 'th') {
+    if (kind === 'mixed') return mixedOffer(true, true);
+    return kind !== 'th';
+  }
+  if (kind === 'mixed') return mixedOffer(true, true);
   return true;
 }
 
@@ -446,29 +484,8 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
   }
 
-  // 언어를 바꾸면 열린 번역은 원문으로 되돌리고 단추 노출을 새 대상으로 다시 본다.
-  function chooseLang(value) {
-    const next = writeTranslationLangPref(value);
-    if (!next) { say('translation.unknownLanguage'); return; }
-    langPicker.close(true);
-    restore();
-    token += 1;
-    const mine = token;
-    phase = 'idle'; translated = null; retry = false; sameNotice = false;
-    say('');
-    box.hidden = true;
-    paint();
-    if (!source) return;
-    controller.eligible(source).then((ok) => { if (mine === token) box.hidden = !ok; }).catch(() => {});
-  }
-  toggle.addEventListener('click', async () => {
-    if (!source || phase === 'busy') return;
-    if (translated) {
-      if (showing) restore(); else show();
-      paint();
-      return;
-    }
-    const mine = token;
+  // 지금 대상 언어로 번역해 보인다(단추를 눌렀을 때와 언어를 고른 직후가 함께 쓴다).
+  async function runTranslation(mine) {
     phase = 'busy'; say(''); paint();
     const result = await controller.translate(source, targetNow());
     if (mine !== token) return; // 그 사이 글이 바뀌었거나 화면 언어가 바뀌었다 — 옛 응답은 그리지 않는다
@@ -495,6 +512,35 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
       }
     }
     paint();
+  }
+
+  // 언어를 바꾸면 열린 번역은 원문으로 되돌리고 단추 노출을 새 대상으로 다시 본 뒤, 바로 그 언어로 번역한다(#2614).
+  function chooseLang(value) {
+    const next = writeTranslationLangPref(value);
+    if (!next) { say('translation.unknownLanguage'); return; }
+    langPicker.close(true);
+    restore();
+    token += 1;
+    const mine = token;
+    phase = 'idle'; translated = null; retry = false; sameNotice = false;
+    say('');
+    box.hidden = true;
+    paint();
+    if (!source) return;
+    controller.eligible(source).then((ok) => {
+      if (mine !== token) return;
+      box.hidden = !ok;
+      if (ok) void runTranslation(mine);
+    }).catch(() => {});
+  }
+  toggle.addEventListener('click', async () => {
+    if (!source || phase === 'busy') return;
+    if (translated) {
+      if (showing) restore(); else show();
+      paint();
+      return;
+    }
+    await runTranslation(token);
   });
 
   const control = {

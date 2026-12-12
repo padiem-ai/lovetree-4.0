@@ -624,6 +624,27 @@ test('#2532 작은 고침: 한글이 일정 비율 섞인 글은 한국어 화�
  assert.equal(offersTranslation(pure,'ko'),true,'한글이 없는 영어 글은 한국어 화면에서 보인다');
 });
 
+test('#2614 일본어·한국어가 섞인 글에도 번역 단추가 보인다 — 짧은 글 기준은 그대로',()=>{
+ // 일본어 트리 제목: 라틴 고유명사+가나+한자라 우세 판정으로는 섞인 글로 떨어지지만 일본어 글이다.
+ assert.equal(offersTranslation('TWICEの瞬間','en'),true,'영어 화면에서 일본어 트리 제목에 단추가 보인다');
+ assert.equal(offersTranslation('TWICEの瞬間','ko'),true,'한국어 화면에서도 일본어 제목에 단추가 보인다');
+ assert.equal(offersTranslationForTarget('TWICEの瞬間','ja'),false,'일본어 대상으로는 일본어 글을 숨긴다');
+ assert.equal(offersTranslationForTarget('TWICEの瞬間','en'),true,'영어 대상에서는 보인다');
+ assert.equal(detectScriptLanguage('何度見ても元気が出る表情。'),'ja','일본어 메모는 일본어로 판정한다');
+ assert.equal(offersTranslation('何度見ても元気が出る表情。','en'),true,'일본어 메모에도 단추가 보인다');
+ // 한국어+영어 노래 제목이 섞인 순간 제목: 한글 4자 이상이면 영어 화면에 보인다.
+ const mixedKo='카리나 직캠 - Jingle Bell Rock + Santa Baby 261128';
+ assert.ok(hangulShare(mixedKo)>0.15,'한글 비율 '+hangulShare(mixedKo).toFixed(3));
+ assert.equal(offersTranslation(mixedKo,'en'),true,'한국어가 섞인 순간 제목에도 영어 화면에서 단추가 보인다');
+ assert.equal(offersTranslationForTarget(mixedKo,'en'),true,'영어 대상으로 보인다');
+ assert.equal(offersTranslation(mixedKo,'ko'),true,'한국어 화면에서는 영어 제목이라 단추가 보인다(기존 규칙)');
+ // 기준 유지: 4자 미만은 언어 판정이 불안정해 숨긴다(#2614에서 이유를 코드에 남겼다).
+ assert.equal(offersTranslation('봄날','en'),false,'두 글자 한국어 제목은 숨긴다');
+ assert.equal(offersTranslation('사랑해','en'),false,'세 글자 글은 숨긴다');
+ // 가짜 섞임(한글 2자+가나+한자+라틴)은 여전히 단정하지 않는다.
+ assert.equal(offersTranslation('사랑 love 愛 ありがとう','en'),false,'여러 글자가 조금씩 섞인 글은 숨긴다');
+});
+
 test('#2532 작은 고침: 같은 언어 답이면 이미 내 언어예요를 잠깐 보인 뒤 접는다',async()=>{
  setLang('ko');
  const delays=[];let releaseDelay;
@@ -726,7 +747,7 @@ test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언
  globalThis.localStorage=storage;
  try{
   const api=fakeTranslateApi();
-  const {control}=mounted(api);
+  const {control,body}=mounted(api);
   await tick();
   const {toggle,picker,menu}=parts(control);
   assert.equal(toggle.textContent,'번역 보기 · 한국어');
@@ -740,9 +761,13 @@ test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언
   await tick();
   assert.equal(storage.getItem('lt41.translationLang'),'ja','손님은 이 기기에 저장한다');
   assert.equal(menu.hidden,true,'고르면 목록이 닫힌다');
-  assert.equal(toggle.textContent,'번역 보기 · 日本語');
+  // #2614: 고르면 단추 글자만 바뀌지 않고 바로 그 언어로 번역해 보인다.
+  assert.equal(api.calls.translate.at(-1).lang,'ja','고른 언어로 곧바로 번역한다');
+  assert.equal(body.textContent,'[번역] cmt1','고른 언어로 번역한 글이 보인다');
+  assert.equal(toggle.textContent,'원문 보기');
   await toggle.click();
-  assert.equal(api.calls.translate.at(-1).lang,'ja','고른 언어로 번역한다');
+  assert.equal(body.textContent,'Hello there my friend','원문으로 돌아간다');
+  assert.equal(toggle.textContent,'번역 보기 · 日本語');
  }finally{delete globalThis.localStorage;}
 });
 
@@ -776,15 +801,18 @@ test('#2530 번역 목록 맨 아래 AI 부탁: 목록이 닫히고 도우미 �
   assert.equal(storage.getItem('lt41.translationLang'),null,'AI 부탁은 번역 언어를 저장하지 않는다');
   assert.equal(api.calls.translate.length,0,'AI 부탁은 곧바로 번역 요청을 보내지 않는다');
   assert.equal(body.textContent,'Hello there my friend','원문은 그대로 남는다');
-  // 자주 쓰는 언어로 바로 번역하는 흐름은 그대로다.
+  // 자주 쓰는 언어로 바로 번역하는 흐름은 그대로다(#2614: 고르면 곧바로 번역한다).
+  // 영어 글에 영어를 고르면 같은 언어라 단추가 접히므로, 여기서는 한국어(기본 대상)로 고른다.
   await picker.click();
-  const en=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='en');
-  assert.ok(en,'자주 쓰는 언어에 영어가 있다');
-  await en.click();
+  const koItem=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ko');
+  assert.ok(koItem,'자주 쓰는 언어에 한국어가 있다');
+  await koItem.click();
   await tick();
-  assert.equal(storage.getItem('lt41.translationLang'),'en','언어 목록 고르기는 그대로 저장된다');
+  assert.equal(storage.getItem('lt41.translationLang'),'ko','언어 목록 고르기는 그대로 저장된다');
+  assert.equal(api.calls.translate.at(-1).lang,'ko','고른 언어로 곧바로 번역한다');
+  assert.equal(body.textContent,'[번역] cmt1','고른 언어로 번역한 글이 보인다');
   await toggle.click();
-  assert.equal(api.calls.translate.at(-1).lang,'en','고른 언어로 번역한다');
+  assert.equal(body.textContent,'Hello there my friend','원문으로 돌아간다');
  }finally{hub.removeEventListener('lt41-assist-open',onOpen);delete globalThis.addEventListener;delete globalThis.removeEventListener;delete globalThis.dispatchEvent;delete globalThis.localStorage;}
 });
 
@@ -805,7 +833,7 @@ test('#2530 번역문 요소에 lang이 붙고 원문으로 돌아오면 지워�
   await menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja').click();
   await tick();
   assert.equal(toggle.attrs?.get('lang'),'ja','칩에도 대상 언어 lang이 붙는다');
-  await toggle.click();
+  // #2614: 고르면 단추를 한 번 더 누르지 않아도 번역문이 보인다.
   assert.equal(body.textContent,'こんにちは、ありがとう。');
   assert.equal(body.attrs?.get('lang'),'ja','번역문 요소에 lang이 붙는다');
   await toggle.click();
