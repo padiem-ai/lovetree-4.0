@@ -13,15 +13,26 @@ import { t } from './i18n/index.mjs';
  */
 export function attachAssistEntry(container, { screen = '', makeContent, beforeOpen } = {}) {
   const doc = container.ownerDocument || globalThis.document;
-  const button = doc.createElement('button');
-  button.type = 'button';
-  button.className = 'lt-assist-entry';
-  const mark = doc.createElement('span');
-  mark.setAttribute('aria-hidden', 'true');
-  mark.textContent = '✦';
-  const label = doc.createElement('span');
-  label.textContent = t('assist.entry.ask');
-  button.append(mark, label);
+  // 이미 그려진 입구 단추(보드처럼 첫 그림 전에 미리 넣는 줄)가 있으면 이어받아 배선만 한다.
+  let button = container.querySelector('.lt-assist-entry');
+  if (!button) {
+    button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'lt-assist-entry';
+    container.append(button);
+  }
+  if (!button.querySelector('.lt-assist-entry-label')) {
+    const mark = doc.createElement('span');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = '✦';
+    const label = doc.createElement('span');
+    label.className = 'lt-assist-entry-label';
+    button.replaceChildren(mark, label);
+  }
+  button.querySelector('.lt-assist-entry-label').textContent = t('assist.entry.ask');
+  button.setAttribute('aria-label', t('assist.entry.ask'));
+  if (button.dataset.ltAssistWired === '1') return button;
+  button.dataset.ltAssistWired = '1';
   button.addEventListener('click', () => {
     const content = (typeof makeContent === 'function' ? makeContent() : null) || {};
     if (typeof beforeOpen === 'function') beforeOpen();
@@ -40,6 +51,5 @@ export function attachAssistEntry(container, { screen = '', makeContent, beforeO
       },
     }));
   });
-  container.append(button);
   return button;
 }
