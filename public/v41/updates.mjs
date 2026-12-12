@@ -3,7 +3,7 @@
 // 마지막으로 본 버전은 서버 저장 없이 브라우저(localStorage, try/catch)에 둔다.
 import { localDateOnly } from './local-date.mjs';
 import {openDialog} from './dialog-host.mjs';
-import { t } from './i18n/index.mjs';
+import { t, onLangChange } from './i18n/index.mjs';
 
 export const SEEN_KEY = 'lt41.updatesSeen';
 // #638: '새로워졌어요' 카드는 하루에 한 번만 뜬다 — 같은 날 버전이 여러 번 올라가도(4.1.3→4.1.4)
@@ -42,9 +42,9 @@ export function sourceLabel(item) {
   if (!item || typeof item !== 'object') return '';
   if (item.source === 'ai_tester') {
     const name = String(item.tester ?? '').trim();
-    return name ? `${name} 님` : 'AI 명예회원';
+    return name ? t('news.testerName', { name }) : t('news.aiTester');
   }
-  if (item.source === 'user') return '사용자 의견';
+  if (item.source === 'user') return t('news.userOpinion');
   return '';
 }
 
@@ -58,8 +58,8 @@ export function sourceSummary(items) {
   }
   if (!counts.size) return '';
   const rows = [...counts.entries()];
-  if (rows.length === 1) return `AI 명예회원 ${rows[0][0]}이 알려 준 것 ${rows[0][1]}가지`;
-  return `AI 명예회원 ${rows.map(([name, n]) => `${name} ${n}`).join(' · ')}`;
+  if (rows.length === 1) return t('news.aiSummaryOne', { names: rows[0][0], count: rows[0][1] });
+  return t('news.aiSummary', { list: rows.map(([name, n]) => `${name} ${n}`).join(' · ') });
 }
 
 export function readSeen(storage) {
@@ -96,7 +96,7 @@ function itemTag(item) {
   if (!label) return '';
   if (item.source !== 'ai_tester') return `<small class="updates-source-user">${esc(label)}</small>`;
   const who = String(item.tester ?? '').trim();
-  const aria = who ? `${who} 님이 알려 준 것` : 'AI 명예회원이 알려 준 것';
+  const aria = who ? t('news.testerAria', { name: who }) : t('news.aiTesterAria');
   return `<span class="updates-source" aria-label="${esc(aria)}"><span class="updates-heart" aria-hidden="true">♥</span><strong>${esc(label)}</strong></span>`;
 }
 
@@ -118,32 +118,32 @@ function firstLine(entry) {
 /** 목록 페이지 조각: 버전 카드 5개씩, 페이지 번호로 넘긴다. */
 export function renderUpdatesList(updates, page = 1) {
   const entries = sortedEntries(updates);
-  if (!entries.length) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
+  if (!entries.length) return `<p class="panel-note">${esc(t('news.updatesEmpty'))}</p>`;
   const totalPages = Math.max(1, Math.ceil(entries.length / UPDATES_PAGE_SIZE));
   const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
   const slice = entries.slice((current - 1) * UPDATES_PAGE_SIZE, current * UPDATES_PAGE_SIZE);
   const cards = slice.map(entry => {
     const c = countsOf(entry);
     return `<button type="button" class="updates-version-card" data-updates-version="${esc(entry.version)}">
-      <span class="updates-version-card-head"><strong>러브트리 ${esc(entry.version)}</strong><span>${esc(entry.date || '')}</span></span>
+      <span class="updates-version-card-head"><strong>${esc(t('news.lovetreeVersion', { version: entry.version }))}</strong><span>${esc(entry.date || '')}</span></span>
       <span class="updates-version-card-line">${esc(firstLine(entry))}</span>
-      <span class="updates-version-card-counts">새로 생긴 것 ${c.fresh} · 고친 것 ${c.fixes} · AI 테스터가 찾아 준 것 ${c.ai}</span>
+      <span class="updates-version-card-counts">${esc(t('news.countsLine', { fresh: c.fresh, fixes: c.fixes, ai: c.ai }))}</span>
     </button>`;
   }).join('');
   const nums = Array.from({length: totalPages}, (_, i) => i + 1)
     .map(n => n === current
       ? `<span class="updates-page-cur" aria-current="page">${n}</span>`
       : `<button type="button" class="updates-page-btn" data-updates-page="${n}">${n}</button>`).join('');
-  const prevBtn = current > 1 ? `<button type="button" class="updates-page-btn" data-updates-page="${current - 1}">이전</button>` : '<span class="updates-page-off">이전</span>';
-  const nextBtn = current < totalPages ? `<button type="button" class="updates-page-btn" data-updates-page="${current + 1}">다음</button>` : '<span class="updates-page-off">다음</span>';
-  return `<div class="updates-version-cards">${cards}</div><nav class="updates-pages" aria-label="새 소식 페이지">${prevBtn}${nums}${nextBtn}</nav>`;
+  const prevBtn = current > 1 ? `<button type="button" class="updates-page-btn" data-updates-page="${current - 1}">${esc(t('news.prev'))}</button>` : `<span class="updates-page-off">${esc(t('news.prev'))}</span>`;
+  const nextBtn = current < totalPages ? `<button type="button" class="updates-page-btn" data-updates-page="${current + 1}">${esc(t('news.next'))}</button>` : `<span class="updates-page-off">${esc(t('news.next'))}</span>`;
+  return `<div class="updates-version-cards">${cards}</div><nav class="updates-pages" aria-label="${esc(t('news.pagesAria'))}">${prevBtn}${nums}${nextBtn}</nav>`;
 }
 
 /** 버전 하나만 보이는 조각: kind·source 묶음, 6개 넘는 묶음은 접는다. */
 export function renderUpdatesVersion(updates, version, expanded = new Set()) {
   const entries = sortedEntries(updates);
   const entry = entries.find(e => e.version === version) || entries[0];
-  if (!entry) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
+  if (!entry) return `<p class="panel-note">${esc(t('news.updatesEmpty'))}</p>`;
   const idx = entries.indexOf(entry);
   const prevEntry = entries[idx + 1] || null;
   const nextEntry = entries[idx - 1] || null;
@@ -153,41 +153,41 @@ export function renderUpdatesVersion(updates, version, expanded = new Set()) {
     const shown = open ? rows : rows.slice(0, UPDATES_GROUP_LIMIT);
     const lines = shown.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
     const more = !open && rows.length > UPDATES_GROUP_LIMIT
-      ? `<button type="button" class="updates-more-btn" data-updates-expand="${esc(key)}">더 보기 (${rows.length - UPDATES_GROUP_LIMIT}개)</button>` : '';
+      ? `<button type="button" class="updates-more-btn" data-updates-expand="${esc(key)}">${esc(t('news.moreCount', { count: rows.length - UPDATES_GROUP_LIMIT }))}</button>` : '';
     return `<section class="updates-kind"><h3>${esc(title)}</h3><ul>${lines}</ul>${more}</section>`;
   };
   const items = Array.isArray(entry.items) ? entry.items : [];
   const byKind = kind => items.filter(i => i?.kind === kind);
   const bySource = items.filter(i => i?.source === 'ai_tester');
-  const groups = group('새로 생긴 것', byKind('new'), 'new')
-    + group('고친 것', byKind('fix'), 'fix')
-    + group('아직 준비 중', byKind('soon'), 'soon')
-    + group('AI 테스터가 찾아 준 것', bySource, 'ai');
-  const prevBtn = prevEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(prevEntry.version)}">이전 버전</button>` : '<span class="updates-nav-off">이전 버전</span>';
-  const nextBtn = nextEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(nextEntry.version)}">다음 버전</button>` : '<span class="updates-nav-off">다음 버전</span>';
+  const groups = group(t('news.groupNew'), byKind('new'), 'new')
+    + group(t('news.groupFix'), byKind('fix'), 'fix')
+    + group(t('news.groupSoon'), byKind('soon'), 'soon')
+    + group(t('news.groupAi'), bySource, 'ai');
+  const prevBtn = prevEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(prevEntry.version)}">${esc(t('news.prevVersion'))}</button>` : `<span class="updates-nav-off">${esc(t('news.prevVersion'))}</span>`;
+  const nextBtn = nextEntry ? `<button type="button" class="updates-nav-btn" data-updates-goto="${esc(nextEntry.version)}">${esc(t('news.nextVersion'))}</button>` : `<span class="updates-nav-off">${esc(t('news.nextVersion'))}</span>`;
   const summary = sourceSummary(bySource);
   return `<div class="updates-version-nav updates-version-nav-top">
-      <button type="button" class="updates-back-btn" data-updates-back="1">목록으로</button>
+      <button type="button" class="updates-back-btn" data-updates-back="1">${esc(t('news.backToList'))}</button>
     </div><section class="updates-version" data-updates-version="${esc(entry.version)}" data-active="true">
-      <h2 class="updates-version-title">러브트리 ${esc(entry.version)} <span>${esc(entry.date || '')}</span></h2>${groups}
+      <h2 class="updates-version-title">${esc(t('news.lovetreeVersion', { version: entry.version }))} <span>${esc(entry.date || '')}</span></h2>${groups}
     </section>${summary ? `<p class="updates-source-summary">${esc(summary)}</p>` : ''}
-    <div class="updates-version-nav"><button type="button" class="updates-back-btn" data-updates-back="1">목록으로</button>${prevBtn}${nextBtn}</div>`;
+    <div class="updates-version-nav"><button type="button" class="updates-back-btn" data-updates-back="1">${esc(t('news.backToList'))}</button>${prevBtn}${nextBtn}</div>`;
 }
 
 /** 옛 모양(전부 한 페이지) — 기존 시험·호출을 위해 남긴다. */
 export function renderUpdates(updates, activeVersion = '') {
   const entries = sortedEntries(updates);
-  if (!entries.length) return '<p class="panel-note">아직 새 소식이 없어요.</p>';
+  if (!entries.length) return `<p class="panel-note">${esc(t('news.updatesEmpty'))}</p>`;
   const sections = entries.map(entry => {
-    const groups = [['new', '새로워진 것'], ['fix', '고친 것'], ['soon', '아직 준비 중']]
+    const groups = [['new', 'news.groupRenewed'], ['fix', 'news.groupFix'], ['soon', 'news.groupSoon']]
       .map(([kind, title]) => {
         const rows = (Array.isArray(entry.items) ? entry.items : []).filter(item => item?.kind === kind);
         if (!rows.length) return '';
         const lines = rows.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
-        return `<section class="updates-kind"><h3>${esc(title)}</h3><ul>${lines}</ul></section>`;
+        return `<section class="updates-kind"><h3>${esc(t(title))}</h3><ul>${lines}</ul></section>`;
       }).join('');
     return `<section class="updates-version" data-updates-version="${esc(entry.version)}"${activeVersion === entry.version ? ' data-active="true"' : ''}>
-      <h2 class="updates-version-title">러브트리 ${esc(entry.version)} <span>${esc(entry.date || '')}</span></h2>${groups}</section>`;
+      <h2 class="updates-version-title">${esc(t('news.lovetreeVersion', { version: entry.version }))} <span>${esc(entry.date || '')}</span></h2>${groups}</section>`;
   }).join('');
   const summary = sourceSummary(entries.flatMap(entry => Array.isArray(entry.items) ? entry.items : []));
   return sections + (summary ? `<p class="updates-source-summary">${esc(summary)}</p>` : '');
@@ -318,16 +318,28 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
   }
 
   let currentPage = 1;
+  let currentVersion = '';
   const expandedGroups = new Set();
 
   function paintList(list) {
+    currentVersion = '';
     const host = $('updates-list');
     if (host) host.innerHTML = renderUpdatesList(list, currentPage);
   }
   function paintVersion(list, version) {
+    currentVersion = version;
     const host = $('updates-list');
     if (host) host.innerHTML = renderUpdatesVersion(list, version, expandedGroups);
   }
+  try {
+    onLangChange(async () => {
+      if (cache === null) return;
+      if (currentVersion) paintVersion(cache, currentVersion); else paintList(cache);
+      const tx = $('updates-card-text');
+      const latest = latestEntry(cache);
+      if (tx && latest) tx.textContent = t('updates.cardTitle', { version: latest.version });
+    });
+  } catch {}
   function markCurrent(version, latest) {
     const seenBefore = readSeen(store);
     if (!seenBefore || compareVersions(version, seenBefore) > 0) markSeen(store, version);

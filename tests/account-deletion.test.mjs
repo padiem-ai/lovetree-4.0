@@ -222,6 +222,41 @@ test('이메일 없는 토큰은 "탈퇴합니다"가 정확히 일치할 때만
   assert.equal(repo.rowCount('lovetree_workspaces', OTHER), 1);
 });
 
+test('이메일 없는 토큰은 영어 고정 문구도 대소문자와 앞뒤 공백 차이만 인정한다', async () => {
+  const repo = createMemoryAccountRepo();
+  seedAll(repo);
+  const { handle } = build({ repo });
+
+  // 속이 빈 영어 문구·안을 바꾼 값·한글 문구에 글자를 붙인 값은 모두 400이고 아무것도 지워지지 않는다(500이 아니다).
+  for (const wrong of ['DELETE MY ACCOUN', 'DELETE  MY ACCOUNT', 'DELETE MY ACCOUNT.', 'DELETE\tMY ACCOUNT', '탈퇴합니다x', 'delete my account!']) {
+    const refused = await post(handle, { confirm: wrong });
+    assert.equal(refused.status, 400, JSON.stringify(wrong));
+    assert.equal(refused.body.error.code, 'account_delete_confirm_mismatch');
+    assert.match(refused.body.error.message, /아무것도 지워지지 않았습니다/);
+  }
+  assert.equal(await repo.isDeleted({ productId: PRODUCT, subjectHash: subjectHash(USER) }), false, '거부된 시도가 탈퇴 기록을 남겼다');
+  assert.equal(repo.rowCount('lovetree_workspaces', USER), 1, '거부된 시도가 데이터를 지웠다');
+
+  const ok = await post(handle, { confirm: '  delete my account ' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.pendingDeletion, true);
+  assert.equal(ok.body.deleted, false);
+});
+
+test('이메일을 아는 배포에서는 영어 고정 문구도 거부되고 이메일 경로는 그대로다', async () => {
+  const repo = createMemoryAccountRepo();
+  seedAll(repo);
+  const { handle } = build({ repo, verified: { productId: PRODUCT, subjectId: USER, email: 'Owner@Example.test' } });
+
+  const byPhrase = await post(handle, { confirm: 'DELETE MY ACCOUNT' });
+  assert.equal(byPhrase.status, 400);
+  assert.equal(byPhrase.body.error.code, 'account_delete_confirm_mismatch');
+
+  const byEmail = await post(handle, { confirm: '  owner@example.test ' });
+  assert.equal(byEmail.status, 200);
+  assert.equal(byEmail.body.pendingDeletion, true);
+});
+
 test('저장된 이메일이 확인 값이 되고, 삭제하면 함께 지워진다', async () => {
   const repo = createMemoryAccountRepo();
   seedAll(repo);
