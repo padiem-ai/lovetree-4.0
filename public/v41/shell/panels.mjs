@@ -2,7 +2,8 @@
 // 2026-11-08 리팩터링: 동작·문구·디자인·저장 계약 변경 0.
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
-import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode} from '../domain.mjs';
+import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode, normalizeCustomEmotions} from '../domain.mjs';
+import {mountEmotionSelect} from './emotion-select.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
@@ -52,7 +53,7 @@ export function createPanels(deps) {
   let formBaseline = '';
   let initializingEditor = false;
   const draftSubject = () => getSource() === 'server' && getMember()?.snapshot().writable ? getMember().snapshot().subject : null;
-  const draft = createMomentDraft({form: $('moment-form'), dialog: $('write-panel'), subject: draftSubject, sync: () => { syncEmotionChips(); updateMediaPreview(); }, notify});
+  const draft = createMomentDraft({form: $('moment-form'), dialog: $('write-panel'), subject: draftSubject, sync: () => { syncEmotionSelect(); updateMediaPreview(); }, notify});
   function beginDraft() {
     const c = window.LT41;
     draft.begin(draftSubject(), c?.tree?.id, editorMode, editorMode === 'edit' ? c?.momentId : parentChoice);
@@ -195,35 +196,31 @@ export function createPanels(deps) {
     $('moment-management').hidden = true;
     setMediaChangeOpen(false);
     intendedLinks = new Set(); baselineLinks = []; baselineParentId = '';
-    $('editor-context').textContent = '';
+    paintEditorContext('');
     paintEditorParentSummary(null);
     $('form-error').textContent = '';
     updateMediaPreview();
   }
-  // #1097: 감정은 누르는 칩(하나만 고르기, role=radio) — 값은 히든 칸 emotion에 두고 칩이 눌림 상태만 비춘다.
-  function emotionChips() { try { return [...$('emotion-chips').querySelectorAll('[data-emotion]')]; } catch { return []; } }
-  function syncEmotionChips() {
-    const current = $('moment-form').elements.emotion?.value || '';
-    let tabbable = false;
-    for (const chip of emotionChips()) {
-      const checked = chip.dataset?.emotion === current;
-      try { chip.setAttribute('aria-checked', checked ? 'true' : 'false'); } catch {}
-      if (checked) tabbable = true;
-    }
-    // 고른 칩 하나만 탭 정지점에 둔다(고른 게 없으면 첫 칩).
-    let first = true;
-    for (const chip of emotionChips()) {
-      const checked = chip.dataset?.emotion === current;
-      try { chip.tabIndex = checked || (!tabbable && first) ? 0 : -1; } catch {}
-      first = false;
-    }
-  }
-  function pickEmotionChip(value) {
-    const input = $('moment-form').elements.emotion;
-    if (input) input.value = value;
-    syncEmotionChips();
-    draft.capture();
-  }
+  // #2626 12: 감정은 드롭메뉴 한 벌(emotion-select.mjs) — 값은 히든 칸 emotion에 둔다.
+  // 사용자 감정은 계정 설정(prefs.customEmotions)에 저장돼 다음부터 함께 보인다.
+  const emotionMenu = mountEmotionSelect({
+    select: $('emotion-select'),
+    getCustomEmotions: () => memberPrefs(getMember())?.customEmotions || [],
+    addCustomEmotion: (name) => {
+      const member = getMember();
+      if (!member?.apply) throw new Error('지금은 감정을 저장할 수 없어요.');
+      const next = normalizeCustomEmotions([...(memberPrefs(member)?.customEmotions || []), name]);
+      member.apply('setPrefs', {customEmotions: next});
+      if (window.LT41) window.LT41.prefs = memberPrefs(member);
+    },
+    getValue: () => $('moment-form')?.elements?.emotion?.value || '',
+    setValue: (value) => {
+      const input = $('moment-form')?.elements?.emotion;
+      if (input) input.value = value;
+      draft.capture();
+    },
+  });
+  function syncEmotionSelect() { emotionMenu.refresh(); }
   function onWriteTab(tab) {
     if (tab !== 'detailed' || formBaseline) return;
     if (initializingEditor) return;
@@ -234,7 +231,7 @@ export function createPanels(deps) {
     parentBaseline = parentValue();
     // '가' 결정: 쉬운 추가 탭에서 자세한 추가로 바꾸면 어디에 이어지는지 보여 준다(빈 줄만 채운다).
     const parent = window.LT41?.tree?.moments.find(moment => moment.id === addParentMomentId());
-    if (parent && !$('editor-context').textContent) $('editor-context').textContent = `새 순간 추가 · ${parent.title}에서 이어집니다.`;
+    if (parent && !$('editor-context').textContent) paintEditorContext(`새 순간 추가 · ${parent.title}에서 이어집니다.`);
     paintEditorParentSummary(parent);
     if ($('write-panel').open) beginDraft();
   }
@@ -314,14 +311,14 @@ export function createPanels(deps) {
     $('delete-moment').hidden = mode !== 'edit';
     setMediaChangeOpen(false);
     for (const name of ['title', 'note', 'emotion', 'date', 'url', 'relation']) form.elements[name].value = mode === 'edit' ? m[name] || '' : name === 'emotion' ? '설렘' : name === 'date' ? localDateOnly() : ''; // #547: 기기의 오늘
-    syncEmotionChips();
+    syncEmotionSelect();
     // #792: 시작·끝 구간 칸 — 고치기는 저장된 초를 시간 표기로 되돌려 채우고, 추가는 빈 칸(주소의 t=는 미리보기에서 채운다).
     if (form.elements.startSeconds) form.elements.startSeconds.value = mode === 'edit' && m.startSeconds !== undefined && m.startSeconds !== null ? formatTimecode(m.startSeconds) : '';
     if (form.elements.endSeconds) form.elements.endSeconds.value = mode === 'edit' && m.endSeconds !== undefined && m.endSeconds !== null ? formatTimecode(m.endSeconds) : '';
     // #627: 추가 모드는 날짜를 자동으로 채워 두므로 무대 날짜 안내를 보인다; 수정 모드의 날짜는 이미 정해진 값이다.
     $('stage-date-hint').hidden = mode !== 'add';
     // #1097: 제목은 접지 않는다 — 제목·감정·무대 날짜가 항상 보인다(#638의 접힘 불편을 그대로 없앤다).
-    $('editor-context').textContent = editorContextLine(mode, m);
+    paintEditorContext(editorContextLine(mode, m));
     paintEditorParentSummary(mode === 'add' ? m : null);
     $('form-error').textContent = '';
     $('moment-management').hidden = mode !== 'edit';
@@ -545,9 +542,23 @@ export function createPanels(deps) {
   });
   // #1097: '영상 바꾸기'는 눌렀을 때만 링크·올리기·보관 파일 선택을 펼친다(닫힌 상태가 기본).
   // #1580: 입력 위에서 이어지는 순간의 작은 영상 표지·제목을 한 줄로 보여 준다.
+  // #2626 9: 안내 줄은 한 줄 고정 — 넘치면 CSS가 '…'로 자르고 전체는 title에 둔다.
+  function paintEditorContext(text) {
+    const el = $('editor-context');
+    if (!el) return;
+    el.textContent = text;
+    if (text) el.title = text; else el.removeAttribute?.('title');
+  }
+  // #2626 10: '영상 바꾸기'는 이전 순간 줄 오른쪽에 붙는다(줄이 없으면 원래 자리로 돌아간다).
+  const mediaActionsHost = document.querySelector('.moment-media-actions');
   function paintEditorParentSummary(parent) {
     const box = $('editor-parent-summary');
     if (!box) return;
+    const toggle = $('media-change-toggle');
+    if (toggle) {
+      if (parent) box.append(toggle);
+      else if (mediaActionsHost && toggle.parentElement !== mediaActionsHost) mediaActionsHost.append(toggle);
+    }
     box.hidden = !parent;
     if (!parent) return;
     const title = $('editor-parent-title');
@@ -766,31 +777,7 @@ export function createPanels(deps) {
   // '순간 추가'는 이제 shell/quick-add.mjs가 고르기 창을 연다(#빠른 추가 ②). 이 파일은 편집기만 맡는다.
 
   for (const name of ['title', 'note', 'url']) $('moment-form').elements[name].addEventListener('input', () => { if (name === 'url' || name === 'title') updateMediaPreview(); });
-  // 감정 칩: 누르기 + 화살표 키로 고르기(선택이 곧 초점이 된다, 표준 라디오 묶음 동작).
-  try {
-    const chipHost = $('emotion-chips');
-    chipHost.addEventListener('click', (event) => {
-      const chip = event.target?.closest?.('[data-emotion]');
-      if (chip?.dataset?.emotion && chip.dataset.emotion !== $('moment-form').elements.emotion.value) pickEmotionChip(chip.dataset.emotion);
-      else if (chip?.dataset?.emotion) syncEmotionChips();
-    });
-    chipHost.addEventListener('keydown', (event) => {
-      const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
-      if (!keys.includes(event.key)) return;
-      const chips = emotionChips();
-      if (!chips.length) return;
-      const currentIndex = chips.findIndex(chip => chip.dataset?.emotion === $('moment-form').elements.emotion.value);
-      let next;
-      if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = chips.length - 1;
-      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (currentIndex <= 0 ? chips.length - 1 : currentIndex - 1);
-      else next = (currentIndex >= chips.length - 1 || currentIndex < 0 ? 0 : currentIndex + 1);
-      event.preventDefault();
-      pickEmotionChip(chips[next].dataset.emotion);
-      try { chips[next].focus(); } catch {}
-    });
-  } catch {}
-  syncEmotionChips();
+  syncEmotionSelect();
   // #627: 사용자가 무대 날짜를 직접 고치면 자동 채움 안내를 감춘다.
   $('moment-form').elements.date.addEventListener('input', () => { $('stage-date-hint').hidden = true; });
   // #876(규칙 1·4): 자세한 추가도 쉬운 추가와 같은 규칙 — 같은 트리에 같은 영상·같은 장면이 이미 있으면

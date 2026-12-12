@@ -1,7 +1,9 @@
 // #823: independent editable scout draft. Opening, editing and closing never persist.
 import {fetchVideoMetadata} from '../video-title.mjs';
 import {parseQuickUrl} from '../quick-add.mjs';
-import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle} from '../domain.mjs';
+import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle,normalizeCustomEmotions} from '../domain.mjs';
+import {memberPrefs} from '../member-session.mjs';
+import {mountEmotionSelect} from './emotion-select.mjs';
 
 // #2323: 자동 제목을 저장 제한(80자) 안으로 자른다 — … 포함 80자를 넘지 않는다.
 function shortenedTitle(value) {
@@ -33,8 +35,25 @@ export function createScoutDraft(deps){
   };
   // #2450 B: 입구 표기는 사전으로 둔다(도우미임이 드러나게).
   if(fields.assistOpen)fields.assistOpen.textContent=t('scout.assistOpen');
+  // #2626 12: 감정 드롭메뉴는 자세한 추가와 같은 부품이다(사용자 감정은 계정 설정에 저장).
+  const emotionMenu=mountEmotionSelect({
+    select:fields.emotion,doc,
+    emptyLabel:'고르지 않음 (저장 시 설렘)',
+    getCustomEmotions:()=>memberPrefs(deps.getMember?.())?.customEmotions||[],
+    addCustomEmotion:(name)=>{
+      const member=deps.getMember?.();
+      if(!member?.apply)throw new Error('지금은 감정을 저장할 수 없어요.');
+      const next=normalizeCustomEmotions([...(memberPrefs(member)?.customEmotions||[]),name]);
+      member.apply('setPrefs',{customEmotions:next});
+      if(globalThis.window?.LT41)globalThis.window.LT41.prefs=memberPrefs(member);
+    },
+    getValue:()=>fields.emotion.value||'',
+    setValue:(value)=>{fields.emotion.value=value;},
+  });
   let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
+  // #2626 7: 쉬운 추가에서 고른 트리를 넘겨받는다 — 확인 창의 '담을 트리' 기본값은 그 트리다(버그 수정).
+  let preferredTreeId='';
   // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·태그·감정·트리를 각각 기억한다.
   let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
   // #2380: AI 상담 대화는 화면에서만 들고 있다 — 창을 닫으면 지운다.
@@ -83,9 +102,12 @@ export function createScoutDraft(deps){
       return option;
     }));
     // #2335: 미리 고른 트리는 scoutDefaultTreeId 규칙을 따른다(가장 최근에 담은 트리 우선). 사용자가 고른 트리는 유지한다.
+    // #2626 7: 쉬운 추가가 넘긴 트리가 있으면 그 트리가 기본이다 — 넘긴 선택은 사용자가 고른 것으로 취급한다(AI 덮어쓰기도 막는다).
+    const preferred=preferredTreeId&&treeOptions.some(item=>item.treeId===preferredTreeId)?preferredTreeId:'';
+    if(preferred&&!treeChosenByUser){treeChosenByUser=true;touched.tree=true;}
     const defaultTreeId=scoutDefaultTreeId(draft(),{trees:trees()});
     fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior
-      :(treeOptions.some(item=>item.treeId===defaultTreeId)?defaultTreeId:treeOptions[0].treeId);
+      :(preferred||(treeOptions.some(item=>item.treeId===defaultTreeId)?defaultTreeId:treeOptions[0].treeId));
 
     connections=answer.connectCandidates;
     // An explicit choice survives a later title edit, provided the moment still exists.
@@ -176,7 +198,7 @@ export function createScoutDraft(deps){
     }
     if(answer.emotions?.length&&!touched.emotion){
       if(!fields.emotion.value||fields.emotion.value===aiAutoEmotion){
-        fields.emotion.value=answer.emotions[0];aiAutoEmotion=answer.emotions[0];flashFilled(fields.emotion);
+        emotionMenu.setValue(answer.emotions[0]);aiAutoEmotion=answer.emotions[0];flashFilled(fields.emotion);
       }
     }
     if(tagsEl){
@@ -195,7 +217,7 @@ export function createScoutDraft(deps){
       emotionsEl.hidden=!answer.emotions?.length;
       emotionsEl.replaceChildren(...(answer.emotions||[]).map(emotion=>{
         const b=doc.createElement('button');b.type='button';b.textContent=emotion;
-        b.addEventListener('click',()=>{fields.emotion.value=emotion;touched.emotion=true;aiAutoEmotion=emotion;});
+        b.addEventListener('click',()=>{emotionMenu.setValue(emotion);touched.emotion=true;aiAutoEmotion=emotion;});
         return b;
       }));
     }
@@ -411,7 +433,7 @@ export function createScoutDraft(deps){
     if(fields.assistApply)fields.assistApply.hidden=true;
   }
 
-  function open({url,titleHint=''}={}){
+  function open({url,titleHint='',treeId=''}={}){
     if(!deps.getMember()?.snapshot().writable||deps.getSource?.()!=='server'){
       deps.notify?.('내 기록을 편집할 수 있을 때 확인하고 담을 수 있어요.');return false;
     }
@@ -428,11 +450,12 @@ export function createScoutDraft(deps){
     const start=fillStartFromUrl(parsed.value,'');
     fields.start.value=start===null?'':formatTimecode(start);
     fields.end.value='';
-    fields.emotion.value='';fields.date.value=localDateOnly();
+    fields.emotion.value='';emotionMenu.refresh();fields.date.value=localDateOnly();
     fields.note.value='';fields.mode.value='next';
     fields.error.textContent='';fields.firstLine.hidden=true;
     const titleError=$('scout-title-error');if(titleError){titleError.hidden=true;titleError.textContent='';}
     treeChosenByUser=false;
+    preferredTreeId=String(treeId||'');
     paintSuggestions({keepTree:false});
     // This is an explicit handoff of the unsaved URL, not a save/discard of a member record.
     if($('write-panel')?.open)$('write-panel').close();
@@ -570,7 +593,7 @@ export function createScoutDraft(deps){
   fields.title.addEventListener('input',()=>{if(fields.title.value!==autoTitle&&fields.title.value!==aiAutoTitle)touched.title=true;});
   fields.title.addEventListener('change',refreshTagsIfAutomatic);
   fields.tags.addEventListener('input',()=>{if(fields.tags.value!==autoTags&&fields.tags.value!==aiAutoTags)touched.tags=true;paintSuggestions();});
-  fields.emotion.addEventListener('change',()=>{touched.emotion=true;});
+  fields.emotion.addEventListener('change',()=>{if(!emotionMenu.isAdding())touched.emotion=true;});
   fields.start.addEventListener('input',renderDuplicate);
   fields.end.addEventListener('input',renderDuplicate);
   fields.tree.addEventListener('change',()=>{

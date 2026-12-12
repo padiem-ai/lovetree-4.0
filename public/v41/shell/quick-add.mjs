@@ -7,7 +7,7 @@ import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
+import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, QUICK_STAR_TEXT, quickStarLabel, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
@@ -267,13 +267,16 @@ export function createQuickAdd(deps) {
     const trees = deps.listTrees?.() || [];
     return trees.map(tree => ({ id: String(tree?.id || ''), name: displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'), inbox: tree?.inbox === true })).filter(tree => tree.id);
   }
-  function resolveQuickTreeId(choices) {
-    // 2026-11-16 대표 요청: 설정 '쉬운 추가로 담을 곳' — '늘 같은 트리'를 골랐으면 그 트리가 처음 고른 트리다.
-    // 고른 트리가 지워졌으면(목록에 없으면) 아래 기존 규칙('지금 보고 있는 트리')으로 돌아간다.
+  // #2626 2: ★('늘 열릴 트리')로 정한 트리 — 설정 한 벌(늘 같은 트리)의 fixed가 그 표시다. 없으면 빈 값.
+  function starredTreeId() {
     const pref = deps.quickTargetPreference?.() || null;
-    if (pref?.mode === 'fixed' && pref.treeId && choices.some(tree => tree.id === pref.treeId)) return pref.treeId;
-    const current = String(deps.currentTreeId?.() || '');
-    if (current && choices.some(tree => tree.id === current)) return current;
+    return pref?.mode === 'fixed' && pref.treeId ? String(pref.treeId) : '';
+  }
+  function resolveQuickTreeId(choices) {
+    // #2626 2(대표 결정 12-13): ★ 트리가 있으면 그 트리, 없으면 '모아둔 순간'이 기본이다.
+    // (옛 규칙 '지금 보고 있는 트리'는 이 결정으로 바뀌었다 — ★가 그 자리를 맡는다.)
+    const starred = starredTreeId();
+    if (starred && choices.some(tree => tree.id === starred)) return starred;
     return (choices.find(tree => tree.inbox) || choices[0])?.id || '';
   }
   function selectedTreeName() {
@@ -281,8 +284,61 @@ export function createQuickAdd(deps) {
     const found = choices.find(tree => tree.id === quickTreeId) || choices.find(tree => tree.inbox) || choices[0];
     return found?.name || QUICK_INBOX_LABEL;
   }
-  // 담기 창의 트리 한 줄: '○○ 트리에 담겨요' + 그 자리에서 바꾸는 고르기. 트리가 하나뿐(또는 0개)이면
-  // 바꿀 것이 없으므로 고르기는 숨긴다. 트리가 0개면 기본 트리('모아둔 순간')가 새로 만들어진다(#638).
+  // 담기 창의 트리 한 줄: '○○에 담겨요'(#2626 4: 트리 이름만 금색·굵게) + 그 자리에서 바꾸는 고르기.
+  // #2626 2: 브라우저 기본 select 대신 우리 모양 목록(단추+listbox)으로 바꾼다 — 키보드·화면 읽기 지원 유지.
+  // 숨은 select는 값 운반용으로 함께 두어 기존 배선(바뀜 귀·시험 재료)과 모양을 잇는다.
+  let treeRows = [];
+  let treeListOpen = false;
+  let treeActiveIndex = 0;
+  function orderedTreeChoices(choices) {
+    return [...choices.filter(tree => tree.inbox), ...choices.filter(tree => !tree.inbox)];
+  }
+  function setStarred(treeId) {
+    const pref = treeId ? { mode: 'fixed', treeId } : null;
+    if (typeof deps.setQuickTargetPreference === 'function') { deps.setQuickTargetPreference(pref); return; }
+    // 배선을 받지 못한 환경(시험 하네스 등)에서는 설정과 같은 기기 칸에 직접 쓴다.
+    try {
+      if (treeId) { globalThis.localStorage?.setItem?.('lt41.quickAddTarget', 'fixed'); globalThis.localStorage?.setItem?.('lt41.quickAddTreeId', treeId); }
+      else { globalThis.localStorage?.removeItem?.('lt41.quickAddTarget'); globalThis.localStorage?.removeItem?.('lt41.quickAddTreeId'); }
+    } catch { /* 저장 못 하면 다음 열림에서 다시 정해진다 */ }
+  }
+  function pickTree(id) {
+    if (!id) return;
+    quickTreeId = id;
+    quickTarget = null;
+    closeTreeList();
+    renderTreeLine();
+    $('quick-tree-button')?.focus?.();
+  }
+  function closeTreeList() {
+    treeListOpen = false;
+    const list = $('quick-tree-list');
+    if (list) list.hidden = true;
+    $('quick-tree-button')?.setAttribute?.('aria-expanded', 'false');
+  }
+  function openTreeList() {
+    const list = $('quick-tree-list');
+    const button = $('quick-tree-button');
+    if (!list || !treeRows.length) return;
+    treeListOpen = true;
+    list.hidden = false;
+    button?.setAttribute?.('aria-expanded', 'true');
+    treeActiveIndex = Math.max(0, treeRows.findIndex(row => row.id === quickTreeId));
+    paintTreeActive();
+    treeRows[treeActiveIndex]?.el?.focus?.();
+  }
+  function paintTreeActive() {
+    treeRows.forEach((row, index) => {
+      try { row.el.tabIndex = index === treeActiveIndex ? 0 : -1; } catch {}
+      try { row.el.setAttribute?.('aria-selected', String(row.id === quickTreeId)); } catch {}
+    });
+  }
+  function moveTreeActive(next) {
+    if (!treeRows.length) return;
+    treeActiveIndex = Math.min(treeRows.length - 1, Math.max(0, next));
+    paintTreeActive();
+    treeRows[treeActiveIndex]?.el?.focus?.();
+  }
   function renderTreeLine() {
     const choices = treeChoices();
     if (!quickTreeId || !choices.some(tree => tree.id === quickTreeId)) quickTreeId = resolveQuickTreeId(choices);
@@ -291,23 +347,71 @@ export function createQuickAdd(deps) {
     // 이슈 671: '그 순간 다음에 담기' 목적지가 있으면 어디에 담기는지 함께 알려 준다.
     // 목적지 순간이 지금 고른 트리에 없으면(고르기를 바꿈) 목적지를 지운다.
     if (quickTarget && quickTarget.treeId !== quickTreeId) quickTarget = null;
-    if (line) line.textContent = quickTarget ? quickTreeAfterText(quickTarget.title, name) : (choices.length ? quickTreeLineText(name) : QUICK_FIRST_TREE_LINE);
-    const submit = $('quick-submit');
-    if (submit) submit.textContent = quickSubmitText(name);
-    const select = $('quick-tree-select');
-    if (!select) return;
-    const signature = choices.map(tree => tree.id).join('|');
-    if (select.dataset.choices !== signature) {
-      select.dataset.choices = signature;
-      select.replaceChildren(...choices.map(tree => {
-        const option = doc.createElement('option');
-        option.value = tree.id;
-        option.textContent = tree.name;
-        return option;
-      }));
+    if (line) {
+      if (!choices.length) line.textContent = QUICK_FIRST_TREE_LINE;
+      else {
+        const nameSpan = doc.createElement('span');
+        nameSpan.className = 'quick-tree-name';
+        nameSpan.textContent = name;
+        const tail = doc.createElement('span');
+        tail.textContent = '에 담겨요';
+        if (quickTarget) {
+          const lead = doc.createElement('span');
+          lead.textContent = `${quickTarget.title} 다음에 `;
+          line.replaceChildren(lead, nameSpan, tail);
+        } else line.replaceChildren(nameSpan, tail);
+      }
     }
-    select.value = quickTreeId;
-    select.hidden = choices.length < 2;
+    const submit = $('quick-submit');
+    if (submit) submit.textContent = quickSubmitText();
+    const ordered = orderedTreeChoices(choices);
+    const starred = starredTreeId();
+    const button = $('quick-tree-button');
+    if (button) {
+      button.textContent = name;
+      button.hidden = choices.length < 2;
+    }
+    const list = $('quick-tree-list');
+    const select = $('quick-tree-select');
+    const signature = ordered.map(tree => tree.id).join('|') + '#' + starred;
+    if (list && list.dataset.choices !== signature) {
+      list.dataset.choices = signature;
+      treeRows = ordered.map(tree => {
+        const el = doc.createElement('div');
+        el.className = 'quick-tree-option';
+        el.setAttribute?.('role', 'option');
+        el.setAttribute?.('aria-selected', String(tree.id === quickTreeId));
+        el.tabIndex = -1;
+        el.dataset.treeId = tree.id;
+        const nameEl = doc.createElement('span');
+        nameEl.className = 'quick-tree-option-name';
+        nameEl.textContent = tree.name;
+        const star = doc.createElement('button');
+        star.type = 'button';
+        star.className = 'quick-tree-star' + (tree.id === starred ? ' is-on' : '');
+        star.textContent = QUICK_STAR_TEXT;
+        star.setAttribute?.('aria-pressed', String(tree.id === starred));
+        star.setAttribute?.('aria-label', quickStarLabel(tree.name, tree.id === starred));
+        star.dataset.treeId = tree.id;
+        el.append(nameEl, star);
+        return { id: tree.id, el, star };
+      });
+      list.replaceChildren(...treeRows.map(row => row.el));
+    }
+    if (select) {
+      if (select.dataset.choices !== signature) {
+        select.dataset.choices = signature;
+        select.replaceChildren(...ordered.map(tree => {
+          const option = doc.createElement('option');
+          option.value = tree.id;
+          option.textContent = tree.name;
+          return option;
+        }));
+      }
+      select.value = quickTreeId;
+      select.hidden = true;
+    }
+    paintTreeActive();
   }
 
   // 미리보기 카드: 상태 판정은 previewState, 꼬리표는 previewTag가 정한다(순수 함수).
@@ -821,7 +925,7 @@ export function createQuickAdd(deps) {
       .then(module=>module.createScoutDraft(deps));
     try{
       const scout=await scoutLoader;
-      scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||''});
+      scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||'',treeId:quickTreeId});
     }catch(error){
       scoutLoader=null;
       $('quick-error').textContent='확인 창을 열지 못했어요. 다시 시도해 주세요.';
@@ -884,6 +988,45 @@ export function createQuickAdd(deps) {
     quickTarget = null;
     renderTreeLine();
   });
+  // #2626 2: 우리 모양 트리 목록 — 단추로 열고, 이름 누름/키보드로 고르고, ★는 늘 열릴 트리로 정한다.
+  {
+    const button = $('quick-tree-button');
+    const list = $('quick-tree-list');
+    button?.addEventListener?.('click', () => { if (treeListOpen) closeTreeList(); else openTreeList(); });
+    button?.addEventListener?.('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault?.(); openTreeList(); }
+    });
+    list?.addEventListener?.('click', (event) => {
+      const target = event.target;
+      const starRow = treeRows.find(row => row.star === target || row.star?.contains?.(target));
+      const star = starRow?.star || target?.closest?.('.quick-tree-star');
+      if (star) {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        const id = star.dataset?.treeId || starRow?.id || '';
+        setStarred(starredTreeId() === id ? '' : id);
+        renderTreeLine();
+        return;
+      }
+      const row = treeRows.find(entry => entry.el === event.target || entry.el.contains?.(event.target));
+      if (row) pickTree(row.id);
+    });
+    list?.addEventListener?.('keydown', (event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault?.(); moveTreeActive(treeActiveIndex + 1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault?.(); moveTreeActive(treeActiveIndex - 1); }
+      else if (event.key === 'Home') { event.preventDefault?.(); moveTreeActive(0); }
+      else if (event.key === 'End') { event.preventDefault?.(); moveTreeActive(treeRows.length - 1); }
+      else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault?.(); pickTree(treeRows[treeActiveIndex]?.id); }
+      else if (event.key === 'Escape') { event.preventDefault?.(); closeTreeList(); button?.focus?.(); }
+      else if (event.key === 'Tab') closeTreeList();
+    });
+    doc.addEventListener?.('pointerdown', (event) => {
+      if (!treeListOpen) return;
+      const picker = button?.parentElement || button;
+      if (picker && event.target && picker.contains?.(event.target)) return;
+      closeTreeList();
+    }, true);
+  }
   $('quick-refine').onclick = () => refine($('quick-refine'));
   $('quick-saved-refine').onclick = () => refine($('quick-saved-refine'));
   // 닫기는 공통 틀(shell/dialogs.mjs)이 초점까지 되돌린다 — 여기서는 따로 만지지 않는다.

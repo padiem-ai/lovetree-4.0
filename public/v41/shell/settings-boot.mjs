@@ -252,6 +252,11 @@ const QUICK_TARGET_TREE_KEY='lt41.quickAddTreeId';
 function quickAddTargetMode(){try{return localStorage.getItem(QUICK_TARGET_KEY)==="fixed"?"fixed":"current"}catch{return "current"}}
 function quickAddFixedTreeId(){try{return localStorage.getItem(QUICK_TARGET_TREE_KEY)||""}catch{return ""}}
 function quickTargetPreference(){return {mode:quickAddTargetMode(),treeId:quickAddFixedTreeId()}}
+// #2626 2: 쉬운 추가 트리 목록의 ★('늘 열릴 트리') — 같은 한 벌을 쓰고, 별표를 끄면 설정 자체를 지운다(기본 = 모아둔 순간).
+function setQuickTargetPreference(pref){try{
+  if(pref?.mode==='fixed'&&pref.treeId){localStorage.setItem(QUICK_TARGET_KEY,'fixed');localStorage.setItem(QUICK_TARGET_TREE_KEY,String(pref.treeId));}
+  else{localStorage.removeItem(QUICK_TARGET_KEY);localStorage.removeItem(QUICK_TARGET_TREE_KEY);}
+}catch{}return quickTargetPreference();}
 function currentShareView(){try{return normalizeShareView(memberPrefs(deps.member)?.shareView)}catch{return 'book'}}
 // #1696: 보드 판 테마(종이/밤)도 계정 설정이 정본이고, 기기값은 첫 그림 캐시다.
 // 바꾸면 열린 보드·지도에 바로 반영한다(프레임 속성 + lt41-board-theme 메시지).
@@ -466,7 +471,7 @@ const settingsDialog=lazyProxy(loadSettingsDialog);
 warmOnIntent($('account-open-settings'),loadSettingsDialog);
 warmWhenIdle(()=>settingsDialog.__warm());
 return {
- updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
+ updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, setQuickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
  profileDirty:(...a)=>settingsDialog.profileDirty(...a),
  paintSettingsProfile:(...a)=>settingsDialog.paintSettingsProfile(...a),
  accountConfirmMatches:(...a)=>settingsDialog.accountConfirmMatches(...a),
