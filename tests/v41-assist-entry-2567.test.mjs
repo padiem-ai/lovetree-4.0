@@ -214,3 +214,89 @@ test('#2567 제목 테두리: 마우스 열기에는 없고 키보드 열기에�
     } finally { await run.context.close(); }
   });
 });
+
+async function openWritePanel(page) {
+  await page.evaluate(() => document.getElementById('write-menu')?.click());
+  await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 8000 });
+  await page.locator('#write-panel .lt-assist-entry').waitFor({ state: 'visible', timeout: 8000 });
+}
+
+test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quickadd 판이 문맥을 담아 열린다', { skip: SKIP, timeout: 240000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night']]) {
+      const l = width + ' ' + theme;
+      const run = await openAssist(browser, base, { width, height, theme, touch: width < 600 });
+      try {
+        const { page, record } = run;
+        const problems = [];
+        page.on('pageerror', (error) => problems.push(error.message));
+        await openWritePanel(page);
+        const entry = page.locator('#write-panel .lt-assist-entry');
+        const box = await entry.boundingBox();
+        const closeBox = await page.locator('#write-panel .panel-heading [data-close="write-panel"]').boundingBox();
+        const gapToClose = closeBox && box ? Math.round(closeBox.x - (box.x + box.width)) : null;
+        assert.ok(box && closeBox && gapToClose >= -1 && gapToClose <= 20, l + ' 입구가 닫기 단추 바로 왼쪽에 붙는다 ' + JSON.stringify({ box, closeBox, gapToClose }));
+        assert.ok(box.height >= 44, l + ' 누름 영역 높이 44px 이상: ' + JSON.stringify(box));
+        await page.fill('#quick-url', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+        await entry.click();
+        await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+        await page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 8000 });
+        assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.', l + ' quickadd 첫 말');
+        assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['무대 영상 찾아 줘', '어느 트리에 담을까?', '제목·메모 같이 쓰기'], l + ' quickadd 빠른 부탁 셋');
+        assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, l + ' 트리 제안 단추는 숨긴다');
+        const ctx = await contextText(page);
+        assert.ok(ctx.includes('주소: https://www.youtube.com/watch?v=dQw4w9WgXcQ'), l + ' 문맥에 지금 주소: ' + ctx);
+        assert.ok(ctx.includes('도우미 시험 트리'), l + ' 문맥에 내 트리 이름: ' + ctx);
+        assert.deepEqual(record.assistCalls, [], l + ' 누르기 전에는 창구에 요청이 가지 않는다');
+        await assertContextVisible(page, l);
+        assert.deepEqual(problems, [], l + ' 화면 오류 없음');
+      } finally { await run.context.close(); }
+    }
+  });
+});
+
+test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르면 주소 칸에 들어간다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
+    const { page, record, context } = run;
+    let searchCalls = 0;
+    await context.route('**/api/youtube/search*', async (route) => {
+      searchCalls++;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+        { videoId: 'abcdefghijk', title: '시험 무대 영상 하나', channelTitle: '시험 채널', durationSeconds: 213, thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg' },
+        { videoId: 'bcdefghijkl', title: '시험 무대 영상 둘', channelTitle: '다른 채널', durationSeconds: 65, thumbnailUrl: '' },
+      ] }) });
+    });
+    await context.route('**i.ytimg.com**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') });
+    });
+    try {
+      await openWritePanel(page);
+      await page.locator('#write-panel .lt-assist-entry').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      await page.locator('#assist-panel button[data-assist-stage]').click();
+      assert.ok(await page.evaluate(() => document.activeElement?.tagName === 'TEXTAREA'), '무대 영상 찾아 줘는 글 칸에 초점을 준다');
+      assert.equal(searchCalls, 0, '초점만으로는 검색이 가지 않는다');
+      assert.deepEqual(record.assistCalls, [], '초점만으로는 AI 질문도 가지 않는다');
+      await page.locator('#assist-panel .lt-assist-compose textarea').fill('아이유 무대');
+      await page.keyboard.press('Enter');
+      const first = page.locator('#assist-panel button[data-quickadd-url="https://www.youtube.com/watch?v=abcdefghijk"]');
+      await first.waitFor({ timeout: 10000 });
+      assert.equal(searchCalls, 1, '영상 검색 길로 한 번 찾는다');
+      assert.deepEqual(record.assistCalls, [], '영상 찾기는 AI 창구로 가지 않는다');
+      assert.deepEqual(await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((els) => els.map((el) => el.dataset.quickaddUrl)), ['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=bcdefghijkl'], '후보 카드 둘');
+      assert.ok((await first.innerText()).includes('시험 무대 영상 하나'), '후보 카드에 제목이 보인다');
+      const overflow = await page.evaluate(() => {
+        const log = document.querySelector('#assist-panel .lt-assist-log');
+        const card = document.querySelector('#assist-panel button[data-quickadd-url]');
+        const lr = log.getBoundingClientRect(); const cr = card.getBoundingClientRect();
+        return { right: Math.round(cr.right - lr.right), left: Math.round(lr.left - cr.left), scrollW: log.scrollWidth - log.clientWidth };
+      });
+      assert.ok(overflow.right <= 1 && overflow.left <= 1 && overflow.scrollW <= 1, '후보 카드가 대화 칸에서 넘치지 않는다 ' + JSON.stringify(overflow));
+      await first.click();
+      await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 8000 });
+      assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=abcdefghijk', '고른 후보 주소가 주소 칸에 들어간다');
+    } finally { await run.context.close(); }
+  });
+});
