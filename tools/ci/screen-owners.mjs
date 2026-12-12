@@ -76,6 +76,7 @@ export const TEST_OWNERS = {
   "tests/v41-home-card-1077.test.mjs": ["home", "shell"],
   "tests/v41-home-discover-history-1289.test.mjs": ["home", "explore/settings"],
   "tests/v41-home-screen-952.test.mjs": ["home", "shelf", "board", "book", "map"],
+  "tests/v41-home-screen-952-moments.test.mjs": ["home", "shelf", "board", "book", "map"],
   "tests/v41-i18n-overflow-2562.test.mjs": ["board", "shelf"],
   "tests/v41-inbox-display.test.mjs": ["shell", "board"],
   "tests/v41-journal-body-cap-1960.test.mjs": ["shell"],
