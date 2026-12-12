@@ -190,7 +190,7 @@ export function createTreeCheckFeature({t}) {
           text('check_title_' + i, row.title),
           ...(row.count ? [text('check_count_' + i, row.count)] : []),
           comp('check_btn_label_' + i, 'Text', {text: row.button}),
-          comp('check_btn_' + i, 'Button', {variant: 'borderless', child: 'check_btn_label_' + i, action: {event: row.action}}),
+          comp('check_btn_' + i, 'Button', {child: 'check_btn_label_' + i, action: {event: row.action}}),
           comp('check_row_col_' + i, 'Column', {children: ['check_title_' + i, ...(row.count ? ['check_count_' + i] : []), 'check_btn_' + i]}),
           comp('check_row_' + i, 'Card', {child: 'check_row_col_' + i})
         ];
