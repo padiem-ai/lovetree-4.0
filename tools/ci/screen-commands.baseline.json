@@ -170,14 +170,17 @@
       {"file":"tests/v41-topmenu-885.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell-extra": [
+      {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-header-tabs-mobile.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-shell-notice.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]}
+    ],
+    "screen-shell-extra-b": [
       {"file":"tests/updates-screen-611.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_UPDATES_611_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/updates-screen-b-611.test.mjs","command":"LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_UPDATES_611_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-menu-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_2078_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-ai-reactions-setting-2246.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_AI_REACTIONS_2246_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-bookmark-import-screen.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOKMARK_IMPORT_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-header-tabs-mobile.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-logo-home.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-my-news-screen-1098.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MY_NEWS_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-news-overlay-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{},"retry":[]},
@@ -185,7 +188,6 @@
       {"file":"tests/v41-quick-gap.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shared-state-shelf-2286.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHARED_STATE_2286_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shelf-new-tree.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-shell-notice.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-write-panel-868.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]}
     ]
   }
