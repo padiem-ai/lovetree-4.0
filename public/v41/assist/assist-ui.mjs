@@ -187,7 +187,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function greeting(type = '') {
-    if (type === 'translate' || type === 'help' || type === 'quickadd') return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + type) }));
+    const key = { translate: 'translate', help: 'help', quickadd: 'quickadd', tree: 'treeAsk', board: 'board', book: 'book' }[type];
+    if (key) return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + key) }));
     const ctx = getContext();
     const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
     return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
@@ -196,10 +197,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
     const card = view.composer && activeCard;
-    const translate = view.composer && initialContent?.type === 'translate';
-    const help = view.composer && initialContent?.type === 'help';
-    const quickadd = view.composer && initialContent?.type === 'quickadd';
-    const nodes = card ? [card.element] : [greeting(translate ? 'translate' : help ? 'help' : quickadd ? 'quickadd' : '')];
+    const typed = view.composer && ['translate', 'help', 'quickadd', 'tree', 'board', 'book'].includes(initialContent?.type || '') ? initialContent.type : '';
+    const translate = typed === 'translate';
+    const help = typed === 'help';
+    const quickadd = typed === 'quickadd';
+    const nodes = card ? [card.element] : [greeting(typed)];
     if (view.composer && initialContent && !card) {
       const summary = t('assist.question.context', { title: initialContent.title || initialContent.id || '' });
       const preview = translate && initialContent.text ? ' · ' + initialContent.text.slice(0, 80) + (initialContent.text.length > 80 ? '…' : '') : '';
@@ -216,12 +218,23 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     view.suggest.hidden = !!card;
+    const treeEntry = typed === 'tree';
+    const screenIds = typed === 'board' ? ['order', 'title', 'share'] : typed === 'book' ? ['first', 'chapter', 'moment'] : null;
     // 번역 판: 원문에 한글이 있으면 영어로, 없으면(영어 원문) 한국어로 묻는다.
     const englishId = /[\uAC00-\uD7A3]/.test(initialContent?.text || '') ? 'english' : 'korean';
-    const quickIds = translate ? [englishId, 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : quickadd ? ['stage', 'tree', 'memo'] : null;
-    const quickPrefix = translate ? 'translate' : quickadd ? 'quickadd' : 'help';
-    const entries = quickIds ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
-    const buttons = quickIds ? quickIds.map((id) => {
+    const quickIds = translate ? [englishId, 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : quickadd ? ['stage', 'tree', 'memo'] : screenIds;
+    const quickPrefix = translate ? 'translate' : quickadd ? 'quickadd' : help ? 'help' : typed;
+    const entries = quickIds && !treeEntry ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
+    const buttons = treeEntry ? [
+      ...[['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro']].map(([id, key]) => {
+        const entry = entries.find((item) => item.feature.id === id);
+        const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': id, text: t(key) });
+        if (busy || !entry || !entry.availability.ok) button.disabled = true;
+        if (entry && !entry.availability.ok && entry.availability.reason) button.title = entry.availability.reason;
+        return button;
+      }),
+      h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': t('assist.suggest.tree.branches'), text: t('assist.suggest.tree.branches'), disabled: busy }),
+    ] : quickIds ? quickIds.map((id) => {
       const question = t('assist.suggest.' + quickPrefix + '.' + id);
       const attrs = { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': question, text: question, disabled: busy };
       if (quickadd && id === 'stage') attrs['data-assist-stage'] = 'true';
@@ -232,7 +245,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       if (!availability.ok && availability.reason) button.title = availability.reason;
       return button;
     });
-    const reasons = entries.filter((entry) => !entry.availability.ok).map((entry) => entry.availability.reason);
+    const reasons = entries.filter((entry) => !entry.availability.ok && (!treeEntry || ['tree_tidy', 'intro'].includes(entry.feature.id))).map((entry) => entry.availability.reason);
     view.suggest.replaceChildren(...[
       h('p', { class: 'lt-assist-suggest-title', text: t('assist.suggest.title') }),
       h('div', { class: 'lt-assist-suggest-list' }, ...buttons),

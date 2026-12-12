@@ -35,6 +35,15 @@ header[hidden]{display:none}
 /* #2548: 공유 단추도 보이는 36px 그대로 누름 영역만 위로 넓혀 44px 이상으로 한다(도구 줄 다른 단추와 같은 방식 — 아래로 넓히면 스크롤 높이가 늘어 글자 줄 검사가 틀어진다). */
 html[data-v41-screen] .lt-toolbar-tools .lt-share-direct::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 .lt-toolbar-menu .lt-share-direct{flex:none;text-align:left}
+/* #2567: AI 입구도 도구 줄 단추와 같은 묶음·모양이다(줄 맨 끝 자리 — 접히면 메뉴의 공유 아래 항목).
+   너비는 고정한다 — 글꼴이 늦게 올 때 글자 폭이 바뀌어 줄 안 단추 자리가 흔들리지 않게(#2047). */
+.lt-toolbar-tools .lt-assist-entry{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;width:132px;font-weight:600;position:relative;white-space:nowrap}
+@media (max-width:600px){
+  .lt-toolbar-tools .lt-assist-entry{width:36px;padding-left:4px;padding-right:4px}
+  .lt-toolbar-tools .lt-assist-entry .lt-assist-entry-label{display:none}
+}
+html[data-v41-screen] .lt-toolbar-tools .lt-assist-entry::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+.lt-toolbar-menu .lt-assist-entry{flex:none;text-align:left}
 /* #2548: 트리 줄은 접기가 없어 좁은 화면에서 공유 단추 자리만큼 도구 간격·안쪽 여백을 줄인다(트리 이름 칩 최소 폭 유지). */
 @media(max-width:600px){
   html[data-v41-screen=tree] .lt-toolbar-tools{gap:4px}

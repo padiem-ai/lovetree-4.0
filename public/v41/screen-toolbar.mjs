@@ -1,5 +1,7 @@
 import { MSG, postViewMessage } from './frame-messages.mjs';
 import { t } from './i18n/index.mjs';
+import { attachAssistEntry } from './assist-entry.mjs';
+import { displayTreeTitle } from './tree-name.mjs';
 import { thumbnailCandidates } from './thumb-fallback.mjs';
 import { coverModeOf, normalizeCoverDesign } from './domain.mjs';
 // #1091: 상단 메뉴 아래 화면 도구 줄 한 벌. 책·보드가 각자 그리던 줄 대신 이 부품을 호출한다.
@@ -118,6 +120,29 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
     }).observe(titleFrom, {childList:true,characterData:true,subtree:true});
   }
   return refresh;
+}
+// #2567: 도구 줄 입구가 판에 담는 문맥 — 트리는 이름·순간 수·태그 없는 수, 보드는 고른 순간, 책은 지금 장(펼침)의 순간.
+function toolbarAssistContext(screen, titleFrom) {
+  const ltTree = () => { try { return window.parent?.LT41?.tree || null; } catch { return null; } };
+  const moments = () => { const list = ltTree()?.moments; return Array.isArray(list) ? list : []; };
+  const treeName = () => displayTreeTitle(String(titleFrom?.textContent || ltTree()?.title || ltTree()?.subject || '').trim());
+  const momentTitle = (m) => String(m?.title || String(m?.note || m?.memo || '').split('\n')[0] || '').trim();
+  const byId = (id) => moments().find((m) => m.id === id) || null;
+  if (screen === 'tree') {
+    const list = moments();
+    return { type: 'tree', id: 'tree', title: t('assist.entry.treeTitle'), text: t('assist.entry.treeContext', { tree: treeName(), total: list.length, untagged: list.filter((m) => !Array.isArray(m.keywords) || !m.keywords.length).length }) };
+  }
+  if (screen === 'board') {
+    let moment = momentTitle(byId(window.LTDEMO?.get?.() || ''));
+    if (!moment) moment = String(document.querySelector('#dTitle')?.textContent || '').trim();
+    return { type: 'board', id: 'board', title: t('assist.entry.boardTitle'), text: t('assist.entry.boardContext', { tree: treeName(), moment }) };
+  }
+  if (screen === 'book') {
+    const landed = document.querySelector('.landed[data-moment], .focused[data-moment]');
+    const current = byId(window.LTDEMO?.get?.() || landed?.dataset?.moment || '');
+    return { type: 'book', id: 'book', title: t('assist.entry.bookTitle'), text: t('assist.entry.bookContext', { tree: treeName(), chapter: momentTitle(current) }) };
+  }
+  return null;
 }
 export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar = null, backEl = null, meta = false }) {
   // Adopt a pre-rendered toolbar when supplied, so the first paint already has its final layout.
@@ -257,6 +282,12 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       shareBtnEl = shareBtn;
     }
   }
+  // #2567: 트리·보드·책 도구 줄에 AI 입구 한 개 — 줄 맨 끝 자리. 접기 규칙은 줄 뒤쪽부터 접으므로 입구가 가장 먼저 ⋯ 메뉴로 들어가
+  // 기존 단추(공유·되돌리기 등)의 보이는 자리가 좁은 화면에서도 그대로 남는다.
+  let assistBtnEl = null;
+  if (screen === 'tree' || screen === 'book' || screen === 'board') {
+    assistBtnEl = attachAssistEntry(group, { screen, makeContent: () => toolbarAssistContext(screen, titleFrom) });
+  }
   keepBookPhonePlay();
   placeShelfSearch();
 
@@ -303,10 +334,17 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     if (screen === 'tree') {
       // #2548-fix: 트리는 다른 도구를 접지 않고, 좁은 화면에서 이름 알약과 도구 사이가 8px보다 좁으면 공유만 ⋯ 맨 위로 접는다.
       // 넓은 화면(가로 844×390 포함)은 여섯 단추를 그대로 둔다.
+      // #2567: AI 입구가 줄을 넘치면 입구만 ⋯ 메뉴에 접는다(공유 다음 항목).
       if (shareBtnEl && shareBtnEl.parentElement === group && group.firstElementChild !== shareBtnEl) group.prepend(shareBtnEl);
       if (!matchMedia('(max-width:600px)').matches) return;
       const choice = bar.querySelector('.lt-toolbar-tree-choice');
-      if (!shareBtnEl || shareBtnEl.parentElement !== group || !choice) return;
+      if (!choice) return;
+      if (assistBtnEl && assistBtnEl.parentElement === group && !fits()) {
+        menu.append(assistBtnEl);
+        stashed.push(assistBtnEl);
+        more.hidden = false;
+      }
+      if (!shareBtnEl || shareBtnEl.parentElement !== group) return;
       if (shareBtnEl.getBoundingClientRect().left - choice.getBoundingClientRect().right >= 8) return;
       menu.prepend(shareBtnEl);
       stashed.push(shareBtnEl);
