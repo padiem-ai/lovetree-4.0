@@ -214,7 +214,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     toggleButton?.setAttribute('aria-expanded', String(open));
   }
 
-  function openPanel({ from = null, initialContent: content, card } = {}) {
+  function openPanel({ from = null, initialContent: content, card, keyboardFocus } = {}) {
     if (activeCard?.busy()) return;
     closeMini({ restoreFocus: false });
     const view = ensure('panel');
@@ -236,8 +236,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       view.log.scrollTop = 0;
     }
     setToggle(true);
-    // 마우스·터치로 열면 제목 테두리를 그리지 않고, 키보드로 열면 남긴다.
-    view.title.focus({ preventScroll: true, focusVisible: inputModality === 'keyboard' });
+    // 마우스·터치로 열면 제목 테두리를 그리지 않고, 키보드로 열면 남긴다(테두리는 assist.css가 그린다).
+    // 처음 여는 판은 여는 쪽이 재둔 방식을 넘기고, 그 뒤로는 이 모듈의 기록을 쓴다.
+    const keyboardOpen = keyboardFocus ?? inputModality === 'keyboard';
+    view.root.toggleAttribute('data-keyboard-focus', keyboardOpen);
+    view.title.focus({ preventScroll: true, focusVisible: keyboardOpen });
   }
 
   function resetComposer() {
@@ -262,13 +265,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
     document.body.removeAttribute('data-lt-assist-context');
+    view.root.removeAttribute('data-keyboard-focus');
     setToggle(false);
     const target = opener?.isConnected && opener.getClientRects().length ? opener : toggleButton;
     opener = null;
     if (restoreFocus) target?.focus({ preventScroll: true });
   }
 
-  function togglePanel(from) { if (views.panel && !views.panel.root.hidden) closePanel(); else openPanel({ from }); }
+  function togglePanel(from, keyboardFocus) { if (views.panel && !views.panel.root.hidden) closePanel(); else openPanel({ from, keyboardFocus }); }
 
   // 단추 오른쪽에 자리가 있으면 그 옆에, 없으면(오른쪽 끝 단추) 단추 아래에 오른쪽 끝을 맞춰 단추 줄을 가리지 않게 연다.
   function placeMini(view, anchor) {

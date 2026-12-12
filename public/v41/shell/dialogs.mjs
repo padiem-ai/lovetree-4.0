@@ -288,6 +288,8 @@ export function createDialogs(deps) {
       const target = panelReturnFocus(openedFromFrame ? null : opener, fallback);
       setTimeout(() => {
         // 새 창이 이미 열렸으면 앞 창의 초점 복귀가 새 창의 초점을 빼앗지 않는다.
+        // 도우미 판에 초점이 있으면 그것도 새 표면이므로 남긴다(판은 대화상자가 아니라 따로 본다).
+        if (document.activeElement?.closest?.('.lt-assist-panel:not([hidden])')) return;
         const activePanel = document.activeElement?.closest?.('dialog[open]');
         if (activePanel?.open && activePanel !== d && !activePanel.contains(target)) return;
         if (openedFromFrame && focusIntoFrame(opener)) return;

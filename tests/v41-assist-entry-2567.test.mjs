@@ -164,6 +164,27 @@ test('#2567 390 영어: 두 줄 첫 말(help·translate) 윗부분이 안 잘리
   });
 });
 
+test('#2567 제목 테두리: 판을 처음 키보드로 열어도 테두리가 있다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
+    const { page } = run;
+    try {
+      await openSettings(page);
+      await page.locator('#account-settings .lt-assist-entry').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      const outline = await page.evaluate(() => {
+        const title = document.querySelector('#assist-panel .lt-assist-head h2');
+        const cs = getComputedStyle(title);
+        return { style: cs.outlineStyle, width: cs.outlineWidth, focused: document.activeElement === title };
+      });
+      assert.equal(outline.focused, true, '처음 키보드로 열면 초점은 판 제목에 있다');
+      assert.equal(outline.style, 'solid', '처음 키보드로 열면 제목 테두리가 있다 ' + JSON.stringify(outline));
+      assert.equal(outline.width, '2px', '처음 키보드 테두리 너비 2px ' + JSON.stringify(outline));
+    } finally { await run.context.close(); }
+  });
+});
+
 test('#2567 제목 테두리: 마우스 열기에는 없고 키보드 열기에는 있다', { skip: SKIP, timeout: 180000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
