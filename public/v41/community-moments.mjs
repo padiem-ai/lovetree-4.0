@@ -3,7 +3,7 @@
 // 세로 판정은 서버가 화면과 같은 함수(isVerticalMoment)로 해서 내려준다 — 여기서는 새로 만들지 않는다.
 import {parseTag} from './tags.mjs';
 import {fallbackCardMarkup,setThumbnailCandidates} from './thumb-fallback.mjs';
-import {playableMomentVideoId,momentFeedKey,stillMomentPresentation,createStillMomentMixer,createStillMomentTimer,readIncludeStill,rememberIncludeStill,readMomentOrientation,rememberMomentOrientation,orientationNames} from './community-moments-media.mjs';
+import {playableMomentVideoId,momentFeedKey,momentItemKey,stillMomentPresentation,createStillMomentMixer,createStillMomentTimer,readIncludeStill,rememberIncludeStill,readMomentOrientation,rememberMomentOrientation,orientationNames} from './community-moments-media.mjs';
 import {el,treeIcon,soundIcon,bubbleIcon} from './community-moment-dom.mjs';
 import {AUTO_NEXT_ERROR_MS,AUTO_NEXT_ERROR_CODES,autoNextEnabled,setAutoNext,readRememberedScope,rememberScope,readRememberedArtist,rememberArtist,artistOfTag,tagOfArtist,hasArtistTag} from './community-moment-preferences.mjs';
 import {embedSrc,YT_ORIGIN,command} from './community-moment-player.mjs';
@@ -260,7 +260,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  function previewCard(item){
   const title=item.title||'제목 없는 순간',treeTitle=item.treeTitle||'트리';
-  const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentFeedKey(item);
+  const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentItemKey(item);
   const side=!!sidePreviews?.matches;
   if(side)button.setAttribute('aria-label',`${title}, ${treeTitle}, 이 순간 보기`);
   const art=el('span','moments-preview-art');art.setAttribute('aria-hidden','true');
@@ -888,7 +888,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      const page=Array.isArray(answer.items)?answer.items:[];
      const unseen=[];
-     for(const item of page){const key=momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
+     // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이라 순간 아이디로 본다(서버와 같은 키). 나머지 범위는 영상 기준 그대로.
+     for(const item of page){const key=viewingScope==='tree'?String(item?.id||'').trim():momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
      listed=unseen.filter(item=>viewingScope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
      pages+=1;
      matched+=listed.length;

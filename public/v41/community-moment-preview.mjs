@@ -1,6 +1,6 @@
 import {el} from './community-moment-dom.mjs';
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
-import {playableMomentVideoId,momentFeedKey,stillMomentPresentation} from './community-moments-media.mjs';
+import {playableMomentVideoId,momentItemKey,stillMomentPresentation} from './community-moments-media.mjs';
 export {WIDE_PREVIEW_COUNT,momentThumbnails};
 
 const WIDE_PREVIEW_COUNT=3;
@@ -38,7 +38,7 @@ export function createMomentPreviews(stage,previewCard){
  function paintPreviewList(list,rows,emptyText,fallback){
   const active=list.contains(document.activeElement)?document.activeElement:null;
   const previous=new Map([...list.children].map(node=>[node.dataset.momentKey,node]));
-  const buttons=rows.map(item=>previous.get(momentFeedKey(item))||previewCard(item));
+  const buttons=rows.map(item=>previous.get(momentItemKey(item))||previewCard(item));
   if(buttons.length&&buttons.length===list.children.length&&buttons.every((button,i)=>button===list.children[i]))return;
   list.replaceChildren(...(buttons.length?buttons:emptyText?[el('p','moments-preview-empty',emptyText)]:[]));
   if(active)(buttons.find(button=>button===active)||buttons[0]||fallback).focus({preventScroll:true});
