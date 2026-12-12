@@ -335,7 +335,7 @@ html[data-v41-screen=board] .card.cinemaFocus .cardTitle{min-height:0;margin-blo
 /* 크게 보기: 미리 잡은 사진 칸(16:9)을 그림이 늦게 들어와도 그대로 쓴다. 그림 높이가 실제 크기에 따라 잡히면 들어온 뒤 이름표·제목 자리가 뛴다. */
 html[data-v41-screen=board] .card.cinemaFocus .lt-media:not([data-lt-vertical="1"]):not([data-lt-tiktok]) .lt-yt-preview img{aspect-ratio:16/9}
 /* 보통 보기: '첫 순간' 이름표를 카드 맨 위에 넣어 영상 칸(위쪽 13px)과 겹치지 않게 한다. 카드·사진 칸 위치는 바꾸지 않는다. */
-html[data-v41-screen=board] .card.first:not(.cinemaFocus) .firstTag{top:0;left:26px;font-size:11px;line-height:1.15}
+html[data-v41-screen=board] .card.first:not(.cinemaFocus) .firstTag{top:-2px;left:26px;line-height:1.1}
 @media(max-width:760px){
  html[data-v41-screen=board] .card.cinemaFocus{width:264px}
 }
