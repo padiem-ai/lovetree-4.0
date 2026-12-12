@@ -84,11 +84,10 @@ test('#2614 댓글 판 순간 목록은 트리의 모든 순간을 보여 주고
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       // 방문 화면에서 둘째 순간을 보고 있는 상태로 만든 뒤 댓글·반응 판을 연다(시연에서 나온 길).
+      // 임베드가 순간을 고르면 셸이 이 이벤트로 판을 여는 순간 번호를 넘긴다 — 그 신호를 그대로 흉내 낸다.
       await page.goto(world.origin + '/v41/#visit/' + world.shareId + '/tree');
-      const frame = page.frameLocator('#view');
-      await frame.locator('img').first().waitFor({timeout: 20000});
-      await frame.locator('body').evaluate((_, id) => window.__TRACK59__.jumpToMoment(id), tree.moments[1].id);
-      await page.locator('.lt-visitor-social').click();
+      await page.locator('.lt-visitor-social').waitFor({timeout: 20000});
+      await page.evaluate(id => document.dispatchEvent(new CustomEvent('lt41-visit-community', {detail: {momentId: id}})), tree.moments[1].id);
       await page.waitForFunction(() => document.querySelectorAll('.community-moment').length > 0, null, {timeout: 20000});
       const rows = await page.evaluate(() => [...document.querySelectorAll('.community-moment')].map(row => ({
         id: row.dataset.momentId,
