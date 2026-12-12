@@ -92,6 +92,14 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-suggest-list{display:flex;flex-wrap:wrap;gap:8px}
 .lt-assist-suggest-btn{padding:0 16px;border-color:var(--lt-gold-line)}
 .lt-assist-suggest-btn:disabled,.lt-a2ui-button:disabled{opacity:.5;cursor:default}
+/* 쉬운 추가 판 후보 카드: 누르면 주소 칸에 들어가고 판이 닫힌다(행 44px 이상). */
+.lt-assist-candidates{display:flex;flex-direction:column;gap:8px;width:100%}
+.lt-assist-candidate{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage);color:var(--lt-pearl);font:600 13px/1.4 var(--lt-ui);text-align:left;cursor:pointer}
+.lt-assist-candidate:hover,.lt-assist-candidate:focus-visible{border-color:var(--lt-gold-line)}
+.lt-assist-candidate-thumb{flex:none;width:72px;height:41px;object-fit:cover;border-radius:8px;background:var(--lt-role-secondary-bg)}
+.lt-assist-candidate-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lt-assist-candidate-title{overflow-wrap:anywhere}
+.lt-assist-candidate-sub{color:var(--lt-muted);font-size:12px}
 .lt-assist-compose{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:end;padding:8px 16px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--lt-line)}
 .lt-assist-compose textarea{width:100%;min-height:44px;padding:8px 10px;resize:none;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:16px/1.25 var(--lt-ui);word-break:inherit;overflow-wrap:inherit}
 .lt-assist-send{min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font:650 13px/1.25 var(--lt-ui);cursor:pointer}
