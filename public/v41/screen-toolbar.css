@@ -413,6 +413,11 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goRoot){width:59.72px}
 /* 영어 'To the root'는 한국어보다 길어 고정 칸에서 넘친다. 영어에서는 글자 폭에 맞춰 칸을 넓힌다. */
 html[lang="en"] .lt-toolbar-tools>:where(#goRoot){width:auto;min-width:92px;padding-inline:10px}
+html[lang="en"] #goRoot{width:auto;min-width:92px;padding-inline:10px}
+/* 영어에서는 넓어진 'To the root'가 장식 미리보기의 별 선택 칸을 가리지 않게 칸을 줄인다. */
+@media(max-width:699px){
+  html[lang="en"] .lt-tree-xmas-choices #ltTreeStar{width:80px;max-width:80px}
+}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goFit,#fullscreenBtn){width:44px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomOut){width:33.22px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomIn){width:38.19px}
