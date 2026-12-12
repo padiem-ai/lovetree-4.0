@@ -856,6 +856,13 @@ jobs:
           LT_HOME_ADD_1349_REQUIRE: '1'
         run: node --test tests/v41-home-add-1349.test.mjs
 
+      # #2520: 북마크 가져오기 마무리 시험은 셸·설정 잡의 12분 한도를 넘기지 않도록 여유 있는 이 잡에서 돌린다.
+      - name: 북마크 가져오기 마무리 화면 시험(#2520)
+        env:
+          LT_BOOKMARK_IMPORT_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test --test-concurrency=1 tests/v41-bookmark-import-2520-finish.test.mjs
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
@@ -1183,8 +1190,7 @@ jobs:
     # 2026-11-22: 호스트 실행기 대기(동시 3개 안팎)를 피해 같은 저장소 PR은 CGI 자체 실행기에서 돈다(보드 잡과 같은 식).
     # 2026-11-23: CGI 실행기 4대가 줄이 되어 호스트 실행기로 돌린다(CGI에는 같은 기계에서 재야 하는 첫 화면·궤도·보드만).
     runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_shell_extra || '["ubuntu-latest"]') }}
-    # 2026-12-12: #2520 북마크 가져오기 마무리 브라우저 시험(250개 픽스처로 셋 방식 저장까지)을 이 잡에 더해 12분에서 올린다.
-    timeout-minutes: 20
+    timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell-extra,')) }}
     concurrency:
@@ -1327,7 +1333,6 @@ jobs:
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-bookmark-import-screen.test.mjs
-          node --test --test-concurrency=1 tests/v41-bookmark-import-2520-finish.test.mjs
           echo "북마크에서 가져오기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # B-04: 쓰기 창·쉬운 추가·새 트리 시험 연결(건너뜀=실패).

@@ -18,9 +18,7 @@ const signatures=invocationSignatures(actual);
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 // #2295: 첫 화면 잡 제한 시간을 12분에서 20분으로 올렸다. 이 네 파일만 기준 스냅샷의 시간 제한을 따른다.
 const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.test.mjs','tests/v41-home-discover-history-1289.test.mjs','tests/v41-home-screen-952.test.mjs'];
-// #2520: 셸·설정·나머지 잡에 북마크 마무리 시험을 더해 제한을 12분에서 20분으로 올렸다. 스냅샷에 있던 이 잡의 파일만 따른다.
-const shellExtraRaised=['tests/updates-screen-611.test.mjs','tests/updates-screen-b-611.test.mjs','tests/v41-1440-cleanup-cards.test.mjs','tests/v41-account-menu-2078.test.mjs','tests/v41-account-settings.test.mjs','tests/v41-ai-reactions-setting-2246.test.mjs','tests/v41-bookmark-import-screen.test.mjs','tests/v41-header-tabs-mobile.test.mjs','tests/v41-logo-home.test.mjs','tests/v41-my-news-screen-1098.test.mjs','tests/v41-news-overlay-2078.test.mjs','tests/v41-public-state-1916.test.mjs','tests/v41-quick-gap.test.mjs','tests/v41-shared-state-shelf-2286.test.mjs','tests/v41-shelf-new-tree.test.mjs','tests/v41-shell-notice.test.mjs','tests/v41-write-panel-868.test.mjs'];
-const raiseHomeTimeout=s=>(homeRaised.some(file=>s.includes('"file":"'+file+'"'))||shellExtraRaised.some(file=>s.includes('"file":"'+file+'"')))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
+const raiseHomeTimeout=s=>homeRaised.some(file=>s.includes('"file":"'+file+'"'))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
   assert.deepEqual(COMMON_OWNER_TESTS,

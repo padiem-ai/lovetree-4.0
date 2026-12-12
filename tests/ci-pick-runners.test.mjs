@@ -388,8 +388,8 @@ test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산
   assert.equal(plan.extra, Math.floor(plan.githubWait * 6 / cgiAvg) - 60);
   const result = await pickRunners(env, screenApi({ online: 6, backlog: 60, githubBacklog: 400 }));
   const summary = githubSummary(result);
-  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 362초 = 약 7247초/, '판정 값과 계산 결과를 요약에 남긴다');
-  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 380초 = 약 3801초/);
+  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 365초 = 약 7297초/, '판정 값과 계산 결과를 요약에 남긴다');
+  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 383초 = 약 3825초/);
   // #2193: 늘린 몫 54가 실제로 붙는다(기존 몫 0 + 늘린 몫 54). 다만 그 몫은 시간 민감 잡에 주지 않으므로
   // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 14개다.
   assert.equal(result.extra, 54, '기존 몫 0 + 늘린 몫 54');
