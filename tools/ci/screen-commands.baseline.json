@@ -156,6 +156,7 @@
     ],
     "screen-shell": [
       {"file":"tests/v41-970-cleanup-fab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-entry-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-assist-panel.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-assist-phone-half.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},

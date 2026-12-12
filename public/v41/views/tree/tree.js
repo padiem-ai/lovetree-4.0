@@ -114,7 +114,7 @@ const displayFor = (m) => displayMoment({...m, note: m?.note ?? m?.memo}, {dateS
 const dateText = (m) => displayFor(m).date;
 const readTitleSetting=()=>{try{return readTitleDisplay(parent.LT41?.prefs?parent.LT41:{titleDisplay:localStorage.getItem('lt41.titleDisplay')})}catch{return 'both'}};
 let titleDisplay=readTitleSetting();
-const titleMain=(m)=>displayFor(m).title||m.memo||'제목 없음';
+const titleMain=(m)=>displayFor(m).title||m.memo||t('tree.untitled');
 // #1762: 화면엔 짧은 보이는 제목을 두고, 읽어 주는 이름에는 저장된 전체 제목을 쓴다.
 const fullTitle=(m)=>String(m?.mediaMetadata?.title||m?.title||m?.memo||'').trim()||titleMain(m);
 // #2136: 전체 제목은 영상이나 카드 위가 아닌 기존 아래 정보 줄에서 읽는다.
@@ -203,15 +203,15 @@ function makeCard(c) {
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
-    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : t('tree.fromRoot', {n: c.depth + 1})} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
     // '첫 순간' 알약은 카드 테두리 바깥 위쪽에 둬서 카드 글을 덮지 않는다.
     if (c.root) node.append(el('span', 'ts-first', t('tree.firstMoment')));
   } else if (c.kind === 'bundle') {
-    node = el('button', 'ts-chip', `+${c.count}개`);
-    node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);
+    node = el('button', 'ts-chip', t('tree.foldedCount', {count: c.count}));
+    node.setAttribute('aria-label', t('tree.unfoldBranchAria', {count: c.count, size: c.size}));
   } else {
-    node = el('button', 'ts-chip is-fold', '접기');
-    node.setAttribute('aria-label', `갈림 ${c.count}개를 다시 접기`);
+    node = el('button', 'ts-chip is-fold', t('tree.fold'));
+    node.setAttribute('aria-label', t('tree.refoldAria', {count: c.count}));
   }
   node.type = 'button';
   node.dataset.id = c.id;
@@ -502,7 +502,7 @@ function refresh(force = false) {
   drawLit(win);
 }
 
-function tell(){const L=state.layout;if(!L)return;note.textContent='순간 '+L.visible+'/'+L.total+'개'+(L.hidden?' · 접힌 순간 '+L.hidden+'개':'');}
+function tell(){const L=state.layout;if(!L)return;note.textContent=t('tree.statusCount', {visible: L.visible, total: L.total, count: L.total})+(L.hidden?' · '+t('tree.statusFolded', {count: L.hidden}):'');}
 
 /* ── 옮기기·확대 ────────────────────────────────────────────────────── */
 
@@ -802,7 +802,7 @@ $('zoomIn').addEventListener('click', () => { glide(); zoomAt(1.3, ...center());
 $('zoomOut').addEventListener('click', () => { glide(); zoomAt(1 / 1.3, ...center()); });
 // #2237 전체 화면: 머리줄까지 숨기고 나무만 보인다. Esc와 같은 단추로 돌아온다(보드 #fullscreenBtn과 같은 방식).
 // 상태는 요청이 끝난 뒤에도 직접 맞춘다 — iframe 문서로 fullscreenchange가 발화되지 않는 환경(CI 리눅스)에서도 단추 상태가 바른다.
-const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); btn.setAttribute('aria-label', document.fullscreenElement ? t('board.exitFullscreenAria') : t('tree.enterFullscreenAria')); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
 $('fullscreenBtn').addEventListener('click', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen?.();
@@ -818,7 +818,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.default
 
 
 const data=window.LTDEMO;
-const titleSource=el('span','',data.title||'트리');
+const titleSource=el('span','',data.title||t('shell.tree'));
 mountScreenToolbar({screen:'tree',titleFrom:titleSource,initialBar:document.querySelector('.lt-screen-toolbar'),tools:['goRoot','goFit','zoomOut','zoomIn','fullscreenBtn'].map($)});
 function findMoment(id) {
   return data.moments.find(moment => String(moment.id) === id);
@@ -1054,7 +1054,7 @@ function renderDetailMedia(moment) {
 
   const body = el('div', 'lt-media-body');
   const poster = el('div', 'ts-poster');
-  const action = el('button', 'ts-detail-control', media.kind === 'photo' ? '사진 불러오기' : '영상 재생');
+  const action = el('button', 'ts-detail-control', media.kind === 'photo' ? t('tree.loadPhoto') : t('tree.playVideo'));
   action.type = 'button';
   if (youtube || tiktok || vimeo) action.dataset.ltPlay = '';
   else action.dataset.ltLoad = '';
@@ -1257,7 +1257,7 @@ function load(){
  state.pick=moment ? String(moment.id) : null;
  $('treeEmpty').hidden=!!state.root;stage.hidden=!state.root;
  for(const id of ['goRoot','goFit','zoomOut','zoomIn','fullscreenBtn'])$(id).disabled=!state.root;
- if(!state.root){state.layout=null;note.textContent='순간 0개';rememberTree();if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);return;}
+ if(!state.root){state.layout=null;note.textContent=t('tree.statusEmpty');rememberTree();if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);return;}
  measure();draw();
  // #2237: 첫 그림은 첫 보기 규칙(기억한 보기 → 나무 전체 맞춤).
  // 다시 읽을 때(저장·배경 갱신·미리보기 뒤 전체 문서)는 지금 보기 방식을 그대로 잇는다 — 사용자가 옮긴 보기는 그대로이고,

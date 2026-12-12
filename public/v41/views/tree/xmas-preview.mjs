@@ -2,6 +2,7 @@
 // 모양 선택은 시안 세션에서만 유지하며 기록·방문·계정 저장값을 바꾸지 않는다.
 import { createXmasOrnamentView, warmXmasPlate } from './xmas-ornament-view.mjs';
 import { xmasPreviewAllowed } from './xmas-preview-gate.mjs';
+import { t } from '/v41/i18n/index.mjs';
 
 // 표시가 있는 미리보기에서 크리스마스 모양으로 들어올 때만 바탕 그림 한 장을 미리 받는다.
 try {
@@ -26,26 +27,26 @@ export function mountXmasPreview() {
   const shape = document.createElement('select');
   shape.id = 'ltTreeShape';
   shapeLabel.htmlFor = shape.id;
-  shapeLabel.textContent = '나무 모양';
-  for (const [id, name] of [['wood', '지금 모양'], ['xmas', '크리스마스 모양']]) {
+  shapeLabel.textContent = t('tree.xmasShape');
+  for (const [id, name] of [['wood', t('tree.xmasShapeWood')], ['xmas', t('tree.xmasShapeXmas')]]) {
     const option = document.createElement('option');
     option.value = id;
     option.textContent = name;
     shape.append(option);
   }
-  shape.setAttribute('aria-label', '나무 모양');
+  shape.setAttribute('aria-label', t('tree.xmasShape'));
   const starLabel = document.createElement('label');
   const star = document.createElement('select');
   star.id = 'ltTreeStar';
   starLabel.htmlFor = star.id;
-  starLabel.textContent = '꼭대기 순간';
-  for (const [id, name] of [['first', '첫 순간 맨 위'], ['recent', '최근 순간 맨 위']]) {
+  starLabel.textContent = t('tree.xmasStar');
+  for (const [id, name] of [['first', t('tree.xmasStarFirst')], ['recent', t('tree.xmasStarRecent')]]) {
     const option = document.createElement('option');
     option.value = id;
     option.textContent = name;
     star.append(option);
   }
-  star.setAttribute('aria-label', '꼭대기 별에 놓는 순간');
+  star.setAttribute('aria-label', t('tree.xmasStarAria'));
   group.append(shapeLabel, shape, starLabel, star);
   toolbar.prepend(group);
   star.value = new URLSearchParams(url.search).get('top') === 'recent' ? 'recent' : 'first';

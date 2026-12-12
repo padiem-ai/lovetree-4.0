@@ -12,7 +12,7 @@ test('#1423 chosen A: Christmas preview has shape and star choices, never a B/C 
   assert.match(preview,/group\.append\(shapeLabel, shape, starLabel, star\)/);
   assert.doesNotMatch(preview,/xmasStyle|ltXmasStyle|data-lt-xmas-style|포근한 숲|우아한 금빛|반짝이는 밤/);
   assert.doesNotMatch(css,/data-lt-xmas-style|ltXmasStyle|premium and stronger winter-sky/);
-  assert.ok(preview.includes("['first', '첫 순간 맨 위']"));
+  assert.ok(preview.includes("['first', t('tree.xmasStarFirst')]"));
   assert.equal(xmasPreviewAllowed('localhost','?ltxmas=1&xmasStyle=b'),true);
   assert.equal(xmasPreviewAllowed('lovetree-4-0.pages.dev','?ltxmas=1'),false);
 });
