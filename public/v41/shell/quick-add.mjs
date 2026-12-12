@@ -833,7 +833,7 @@ export function createQuickAdd(deps) {
     const form=$('quick-form');
     if(!form||form.querySelector?.('#quick-search'))return;
     if(!youtubeSearchLoader)youtubeSearchLoader=import('./youtube-search.mjs')
-      .then(module=>module.createYoutubeSearch({document:doc,fetchImpl,ensureWritable:()=>ensureWritable(),onPick:(url)=>setQuickValue(url)}));
+      .then(module=>module.createYoutubeSearch({document:doc,fetchImpl,ensureWritable:()=>ensureWritable(),onPick:(url)=>setQuickValue(url),findContext:()=>({tree_id:quickTreeId||undefined}),findStatusReady:()=>{const s=deps.getMember?.()?.snapshot?.()||{};return deps.getSource?.()==='server'&&!!s.owned;}}));
     try{
       youtubeSearchBar=await youtubeSearchLoader;
       youtubeSearchBar.mount(form);

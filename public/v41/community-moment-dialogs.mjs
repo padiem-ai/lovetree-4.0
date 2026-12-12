@@ -4,7 +4,7 @@ import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {attachTextTranslation} from './text-translation.mjs';
-import {momentFeedKey} from './community-moments-media.mjs';
+import {momentItemKey} from './community-moments-media.mjs';
 import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
 import {MSG} from './frame-messages.mjs';
 
@@ -130,7 +130,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  async function openComments(){
   const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentComments!=='function')return;
   // 쓰다 만 글은 그 순간에만 남긴다 — 다른 순간의 창을 열면 비운다(남은 글이 다음 순간에 달리던 일).
-  const key=momentFeedKey(item);
+  const key=momentItemKey(item);
   if(commentsInput.dataset.ltDraftFor!==key){commentsInput.value='';commentsInput.dataset.ltDraftFor=key;}
   commentsTarget=item;
   const wasHidden=commentsDialog.hidden;

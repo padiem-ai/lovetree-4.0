@@ -888,7 +888,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      const page=Array.isArray(answer.items)?answer.items:[];
      const unseen=[];
-     for(const item of page){const key=momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
+     // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이라 순간 아이디로 본다(서버와 같은 키). 나머지 범위는 영상 기준 그대로.
+     for(const item of page){const key=viewingScope==='tree'?String(item?.id||'').trim():momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
      listed=unseen.filter(item=>viewingScope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
      pages+=1;
      matched+=listed.length;

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pointerTokens, tokensToPointer, readTokens, writeTokens, evaluate, formatString, failedChecks, childEntries, resolveAction, createSurfaceStore, isComponentId, BASIC_CATALOG_ID } from '../public/v41/assist/a2ui-model.mjs';
 import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assist-store.mjs';
-import { createFeatureRegistry, createTidyFeature, createIntroFeature, postLane, screenOf } from '../public/v41/assist/assist-features.mjs';
+import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
+import { findVideosBySpeech } from '../public/v41/ai-assist.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
@@ -248,4 +249,42 @@ test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 �
   assert.match(ko['assist.privacy'], /질문과 .*외부 AI 모델 공급처로 보내져요/);
   assert.match(en['assist.privacy'], /question.*outside AI model provider/);
   assert.ok(a.length >= 50);
+});
+
+test('#2502 말로 찾기 기능: 스위치 꺼짐이면 숨기고, 켜지면 추천에 들어간다', () => {
+  const feature = createFindFeature({ t });
+  assert.deepEqual(feature.available({}), { ok: false, hidden: true }, '상태를 모르면(꺼짐 기본) 숨긴다');
+  assert.deepEqual(feature.available({ findEnabled: false }), { ok: false, hidden: true });
+  assert.deepEqual(feature.available({ findEnabled: true }), { ok: true });
+  assert.equal(feature.label(), ko['assist.suggest.find']);
+  const registry = createFeatureRegistry([createTidyFeature({ t }), createIntroFeature({ t }), feature]);
+  const ctx = { treeId: 't1', owned: true, writable: true, current: 'track61-tree.html', findEnabled: true };
+  const engine = createAssistEngine({ store: createAssistStore({}), registry, a2ui: { process() {}, has: () => true }, getContext: () => ctx, t });
+  assert.ok(engine.suggestions().some((s) => s.feature.id === 'find' && s.availability.ok), '켜져 있으면 추천 단추가 된다');
+  const offEngine = createAssistEngine({ store: createAssistStore({}), registry, a2ui: { process() {}, has: () => true }, getContext: () => ({ ...ctx, findEnabled: false }), t });
+  assert.equal(offEngine.suggestions().find((s) => s.feature.id === 'find').availability.hidden, true, '꺼져 있으면 숨김으로 표시한다');
+});
+
+test('#2502 말로 찾기 클라이언트: 서버 답을 후보로 줄이고 오류를 이유 코드로 나눈다', async () => {
+  const okFetch = async (url, init) => {
+    assert.equal(url, '/api/ai-assist/find');
+    assert.equal(typeof JSON.parse(init.body).query, 'string');
+    return new Response(JSON.stringify({
+      items: [
+        { url: 'https://www.youtube.com/watch?v=findvideo01', videoId: 'findvideo01', title: '실제 제목', channel: '채널', thumbnail: 'https://i.ytimg.com/vi/findvideo01/hqdefault.jpg', why: '직캠이에요' },
+        { url: 'https://www.youtube.com/watch?v=bad', videoId: 'bad', title: 'x', channel: '', thumbnail: '', why: '' }
+      ], partial: true, dropped: 1
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const answer = await findVideosBySpeech({ query: '2019 콘서트에서 부른 봄날 직캠', locale: 'ko', tree_id: 't1' }, { fetchImpl: okFetch });
+  assert.equal(answer.ok, true);
+  assert.equal(answer.items.length, 1, '영상 id가 아닌 후보는 버린다');
+  assert.equal(answer.items[0].why, '직캠이에요');
+  assert.equal(answer.partial, true);
+  assert.equal(answer.dropped, 1);
+  const lane = await postFindLane({ query: '봄날' }, { fetchImpl: okFetch });
+  assert.equal(lane.status, 'partial');
+  assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'find_unavailable' } }), { status: 503 }) })).reason, 'unavailable');
+  assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'find_invalid_request' } }), { status: 400 }) })).reason, 'invalid');
+  assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response('{}', { status: 401 }) })).reason, 'login');
 });

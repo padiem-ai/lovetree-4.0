@@ -47,6 +47,8 @@ export function attachAssistEntry(container, { screen = '', makeContent, beforeO
           id: typeof content.id === 'string' && content.id ? content.id : screen,
           title: typeof content.title === 'string' ? content.title : '',
           text: typeof content.text === 'string' ? content.text : '',
+          // #2502: 순간 화면에서 열면 그 순간의 id만 함께 보낸다(서버가 본인 문서에서 문맥을 만든다).
+          ...(typeof content.momentId === 'string' && content.momentId ? { momentId: content.momentId } : {}),
         },
       },
     }));
