@@ -86,6 +86,7 @@ test('#2614 댓글 판 순간 목록은 트리의 모든 순간을 보여 주고
       // 방문 화면에서 둘째 순간을 보고 있는 상태로 만든 뒤 댓글·반응 판을 연다(시연에서 나온 길).
       await page.goto(world.origin + '/v41/#visit/' + world.shareId + '/tree');
       const frame = page.frameLocator('#view');
+      await frame.locator('img').first().waitFor({timeout: 20000});
       await frame.locator('body').evaluate((_, id) => window.__TRACK59__.jumpToMoment(id), tree.moments[1].id);
       await page.locator('.lt-visitor-social').click();
       await page.waitForFunction(() => document.querySelectorAll('.community-moment').length > 0, null, {timeout: 20000});
