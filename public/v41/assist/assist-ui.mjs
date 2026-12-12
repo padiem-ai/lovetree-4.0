@@ -239,6 +239,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
     });
     log.addEventListener('click', (event) => {
+      const retry = event.target.closest?.('button[data-retry-question]');
+      if (retry && !retry.disabled) {
+        // #2641: 받다 만 글의 다시 묻기는 같은 질문을 그대로 다시 보낸다.
+        void engine.ask(retry.dataset.retryQuestion, initialContent).then((result) => {
+          if (result.status === 'ok' || !views.panel?.composer) return;
+          views.panel.composer.notice.textContent = t('assist.notice.' + result.status);
+          views.panel.composer.sync();
+        });
+        return;
+      }
       if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
       const pick = event.target.closest?.('button[data-quickadd-url]');
       if (pick && !pick.disabled) {
@@ -264,7 +274,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const role = message.role === 'user' ? 'user' : 'assistant';
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
     if (message.kind === 'pending') {
-      box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }), h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
+      // #2641: 받는 중에는 쌓인 글자를 보여 주고, 첫 글자 전에는 보류 문구를, 오래 걸리면 안내 한 줄을 더한다.
+      if (message.text) box.append(h('p', { text: message.text }));
+      else box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }));
+      if (message.slow) box.append(h('p', { class: 'lt-assist-reason', role: 'status', text: t('assist.question.slow') }));
+      box.append(h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
       box.setAttribute('aria-busy', 'true');
     } else if (message.kind === 'card' && message.surface) {
       engine.ensureSurface(message);
@@ -283,6 +297,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       box.append(list);
     } else {
       box.append(h('p', { text: message.text || '' }));
+      // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다.
+      if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t('assist.question.retry') }));
     }
     return box;
   }
