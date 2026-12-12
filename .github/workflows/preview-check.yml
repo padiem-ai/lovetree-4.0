@@ -111,8 +111,10 @@ jobs:
       reason: ${{ steps.pick.outputs.reason }}
       screen_board: ${{ steps.pick.outputs.screen_board }}
       screen_board_b: ${{ steps.pick.outputs.screen_board_b }}
+      screen_board_c: ${{ steps.pick.outputs.screen_board_c }}
       screen_home: ${{ steps.pick.outputs.screen_home }}
       screen_home_followup: ${{ steps.pick.outputs.screen_home_followup }}
+      screen_home_detail: ${{ steps.pick.outputs.screen_home_detail }}
       screen_book: ${{ steps.pick.outputs.screen_book }}
       screen_shell: ${{ steps.pick.outputs.screen_shell }}
       screen_shell_extra: ${{ steps.pick.outputs.screen_shell_extra }}
@@ -151,8 +153,8 @@ jobs:
   # 2026-11-14: 화면 시험이 한 잡에 줄지어 18분 걸리던 것을 잡 여러 개로 나눠 동시에 돌린다.
   # 필수 검사 이름 '미리보기 postdeploy(로그아웃)'은 맨 아래 모음 잡이 그대로 쓴다 — 아래 잡이 하나라도
   # 실패·취소되면 모음 잡도 실패한다. 새 화면 시험은 가장 짧은 잡에 단계로 붙인다(각 잡 소요는 요약에 적힌다).
-  # #1925: 화면 잡마다 있는 concurrency는 main push 실행(과 그 연습)에서만 뜻이 있다 — 화면 잡을 둘씩 짝지어(pair-1…9, 평균이 긴 잡끼리)
-  # 같은 실행 안에서 짝의 한 잡이 끝나면 다른 잡이 돈다. 한 실행이 동시에 쓰는 실행기가 절반(17칸 → 9칸)으로 줄어 PR 검사가 덜 밀린다
+  # #1925: 화면 잡마다 있는 concurrency는 main push 실행(과 그 연습)에서만 뜻이 있다 — 화면 잡을 둘씩 짝지어(pair-1…10, 평균이 긴 잡끼리)
+  # 같은 실행 안에서 짝의 한 잡이 끝나면 다른 잡이 돈다. 한 실행이 동시에 쓰는 실행기가 절반(19칸 → 10칸)으로 줄어 PR 검사가 덜 밀린다
   # (같은 기록 계산: PR 전체 실행 P90 한꺼번에 41분 → 짝지어 34분). 잡을 더하거나 빼면 짝도 같이 맞춘다(짝 묶음 시험이 지킨다). 그룹 이름에 실행 번호가 들어가 다른 실행과는 무관하고,
   # PR·예약·보통 수동 실행은 잡마다 그룹이 달라 지금처럼 전부 나란히 돈다. 한 그룹에는 잡을 둘까지만 둔다(셋이면 기다리던 잡이 취소된다).
   screen-board:
@@ -304,18 +306,7 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-board-order-619.test.mjs
           echo "보드 순서 끼워 넣기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
-      # 11-14 점검: 핀보드(#582)·상세 다음/이전 단추(#583) 화면 시험이 CI 어디에도 연결되지 않아 조용히 건너뛰어졌다.
-      # #1925: '그림 지연 도착에도'(#1026 보드 CLS) 시험은 #1271에서 속도·흔들림 측정을 매일 밤으로 옮기며 여기서는 이름으로 뺐었다.
-      # 밤 측정 10회 연속 통과와 같은 조건 20회 반복 통과(시험 하나 약 3초)를 확인해 이 잡에서도 다시 돈다. 밤 측정에도 그대로 남아 있다.
-      - name: 핀보드·상세 단추 시험(건너뜀=실패 — #582·#583)
-        env:
-          LT_BOARD_582_REQUIRE: '1'
-          LT_BOARD_583_REQUIRE: '1'
-        if: needs.screen-changes.outputs.changed == 'true'
-        run: |
-          start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-board-pinboard-582.test.mjs tests/v41-board-cursor-detail.test.mjs
-          echo "핀보드·상세 단추 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # 2026-12-12: 핀보드·상세 단계는 아래 screen-board-c 잡으로 옮겼다(단계별 실측 시간으로 두 잡을 맞춘다).
       # #952: 보드 머리 트리 제목(#417)·판 테마 드롭(#467) 화면 시험도 이 잡에서 돈다 — 건너뜀=실패.
       - name: 보드 트리 제목·판 테마 시험(건너뜀=실패 — #417·#467)
         env:
@@ -326,27 +317,6 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-board-map-tree-title.test.mjs tests/v41-board-theme-flow.test.mjs
           echo "보드 트리 제목·판 테마 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
-      # #608: 보드 순간 수정 창에서 날짜를 바꾸는 시험 — 책과 같은 규칙·경로, 날짜순 재배치·내 배치 유지.
-      # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다. 건너뜀=실패.
-      # #2356: 같은 단계에서 보드 칸 부분 저장 시험도 돈다(다른 입구에서 고친 칸이 보드 저장에 되돌지 않음).
-      - name: 보드 날짜 수정 시험(건너뜀=실패 — #608)
-        env:
-          LT_BOARD_608_REQUIRE: '1'
-        if: needs.screen-changes.outputs.changed == 'true'
-        run: |
-          start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs tests/v41-board-partial-save-2356.test.mjs
-          echo "보드 날짜 수정 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
-      # #2373: 태그 붙이기 화면 시험(붙이기 → 저장 → 새로고침 뒤에도 남음). 건너뜀=실패.
-      - name: 태그 저장 시험(건너뜀=실패 — #2373)
-        env:
-          LT_TAG_2373_REQUIRE: '1'
-        if: needs.screen-changes.outputs.changed == 'true'
-        run: |
-          start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-tag-save-2373.test.mjs
-          echo "태그 저장 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
-
       # #2548: 지운 제안 기억·크게 보기 영어·공유 단추 화면 시험(트리·책·보드·지도 도구 줄).
       - name: 11월 의견 남은 것 시험(#2548)
         if: needs.screen-changes.outputs.changed == 'true'
@@ -500,6 +470,106 @@ jobs:
           if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
             echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+  # 2026-12-12: 보드 잡을 나눴다 — 핀보드·상세 단계(실측 평균 341초)·보드 날짜 수정 단계의 두 파일(117초)·태그 저장 단계(42초)를
+  # 이 잡으로 옮겨, 남은 보드 잡(단계 합 414초)과 이 잡(단계 합 499초, 핀보드 시험의 고정 대기를 조건 대기로 바꾼 몫 제외)이 비슷하게 맞는다.
+  # 실측: 실행 48956801528·48957047637의 단계 시간. 시험 단계·명령·환경값·시간 제한(timeout 25분)은 옮기기 전과 같다.
+  screen-board-c:
+    name: 화면 시험 — 보드 셋째·핀보드 상세·날짜·태그
+    runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_board_c || '["ubuntu-latest"]') }}
+    timeout-minutes: 25
+    needs: [screen-changes, runner_picker]
+    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-board-c,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-9' || 'screen-board-c') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          clean: true
+      # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
+      # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
+      - name: 실행기별 npm 캐시 폴더(자체 실행기)
+        if: runner.environment == 'self-hosted'
+        run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: 22
+      - uses: actions/setup-node@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          node-version: 22
+          cache: npm
+      # 자체 실행기는 홈 폴더에 Chromium이 그대로 남으므로 Actions 캐시를 쓰지 않는다.
+      # (2026-11-22: 시험 5분 뒤 591MB 캐시 올리기에 CGI 회선으로 9분이 더 걸렸다.)
+      - uses: actions/cache@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # #1923·#1925: 예전에는 잠금 파일을 무시하는 `npm i`(잠금 파일 끄기 옵션과 playwright 버전 지정)로 깔았다. 이 명령은 의존성마다 npm 저장소에 메타데이터를 묻고
+      # 감사 요청까지 보내, 저장소 응답이 멈추면 한 잡이 2~7분씩 늘었다(오늘 전체 실행 626잡 중 2잡: 브라우저 캐시는 적중했는데 이 한 줄이 6분 33초·2분 12초).
+      # 잠금 파일대로 설치하면(npm ci) 캐시에 있는 꾸러미는 저장소를 묻지 않고, 멈춘 요청도 60초에서 끊어 다시 시도한다. 설치되는 playwright 버전은 잠금 파일 그대로다.
+      - name: 브라우저 준비(Playwright Chromium, 캐시)
+        id: browser
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            # 자체 실행기는 홈 캐시에 다른 버전의 Chromium이 있을 수 있어 폴더 유무로 판단하지 않는다.
+            # install은 이 버전 Chromium이 이미 있으면 받지 않고 끝난다. 시스템 라이브러리는 미리 깔아 두었다(sudo 없음).
+            if node tools/ci/has-playwright-browser.mjs; then
+              echo "현재 버전 Chromium 재사용"
+            else
+              npx playwright install chromium
+            fi
+          elif ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # 11-14 점검: 핀보드(#582)·상세 다음/이전 단추(#583) 화면 시험이 CI 어디에도 연결되지 않아 조용히 건너뛰어졌다.
+      # #1925: '그림 지연 도착에도'(#1026 보드 CLS) 시험은 #1271에서 속도·흔들림 측정을 매일 밤으로 옮기며 여기서는 이름으로 뺐었다.
+      # 밤 측정 10회 연속 통과와 같은 조건 20회 반복 통과(시험 하나 약 3초)를 확인해 이 잡에서도 다시 돈다. 밤 측정에도 그대로 남아 있다.
+      - name: 핀보드·상세 단추 시험(건너뜀=실패 — #582·#583)
+        env:
+          LT_BOARD_582_REQUIRE: '1'
+          LT_BOARD_583_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-board-pinboard-582.test.mjs tests/v41-board-cursor-detail.test.mjs
+          echo "핀보드·상세 단추 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #608: 보드 순간 수정 창에서 날짜를 바꾸는 시험 — 책과 같은 규칙·경로, 날짜순 재배치·내 배치 유지.
+      # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다. 건너뜀=실패.
+      # #2356: 같은 단계에서 보드 칸 부분 저장 시험도 돈다(다른 입구에서 고친 칸이 보드 저장에 되돌지 않음).
+      - name: 보드 날짜 수정 시험(건너뜀=실패 — #608)
+        env:
+          LT_BOARD_608_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs tests/v41-board-partial-save-2356.test.mjs
+          echo "보드 날짜 수정 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2373: 태그 붙이기 화면 시험(붙이기 → 저장 → 새로고침 뒤에도 남음). 건너뜀=실패.
+      - name: 태그 저장 시험(건너뜀=실패 — #2373)
+        env:
+          LT_TAG_2373_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-tag-save-2373.test.mjs
+          echo "태그 저장 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 화면 변경 없으면 건너뜀을 남긴다
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
+            echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
   # #1026: 보통/느림 5화면 x 인증 2 x 너비 2 = 40조건의 첫 머리줄/CLS 회귀
   # 2026-11-24: 속도·흔들림 측정 시험(#1026 첫 머리줄 40조건·#1086 첫 화면 궤도·#586 끌기 성능·#1026 보드 CLS)은
   # 느린 실행기에서 기준을 살짝 넘어 PR마다 다시 돌리게 만들었다. 기준은 그대로 두고 PR이 아니라
@@ -573,33 +643,8 @@ jobs:
           node --test tests/v41-home-discover-history-1289.test.mjs
           echo "첫 화면 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
-      # #2230·#2248: 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 내 순간 고치기 저장 값 반영을 실제 화면에서 잰다.
-      - name: 순간 자세히 화면 시험(건너뜀=실패 — 이슈 2230·2248)
-        if: needs.screen-changes.outputs.changed == 'true'
-        env:
-          LT_MOMENT_DETAIL_2230_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-moment-detail-2230.test.mjs
-
-      # #818 1단계: 자세히 창 아래 추천 칸이 보이고 숫자가 맞으며 누르면 방문 화면에서 그 순간이 열리는지 잰다.
-      - name: 순간 자세히 추천 칸 시험(건너뜀=실패 — 이슈 818)
-        if: needs.screen-changes.outputs.changed == 'true'
-        env:
-          LT_FAN_PICKS_818_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-detail-fan-picks-818.test.mjs
-      # #2329: 늦게 도착한 옛 배경 확인 응답이 방금 담은 순간(개정+1)을 덮지 않는지 실제 화면에서 잰다.
-      - name: 늦은 배경 확인 가드 시험(건너뜀=실패 — 이슈 2329)
-        if: needs.screen-changes.outputs.changed == 'true'
-        env:
-          LT_STALE_SYNC_2329_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-stale-sync-2329.test.mjs
-
-      # #1349: 가운데 순간 추가를 실제 마우스와 터치로 누르고 쓰기 창·로그인 안내를 확인한다.
-      - name: 가운데 순간 추가 누름 시험(건너뜀=실패 — 이슈 1349)
-        if: needs.screen-changes.outputs.changed == 'true'
-        env:
-          LT_HOME_ADD_1349_REQUIRE: '1'
-        run: node --test tests/v41-home-add-1349.test.mjs
-
+      # 2026-12-12: 순간 자세히·추천 칸·늦은 배경 가드·중간 추가 단계는 아래 screen-home-detail 잡으로 옮겼다.
+      # 첫 화면 단계(952 시험 파일 561~579초)는 통째로 옮기지 않는다 — 시험 단계 단위로 나눌 때 이 단계가 한쪽에 남는 것이 가장 짧은 길이다.
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
@@ -719,6 +764,104 @@ jobs:
             echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+  # 2026-12-12: 첫 화면 잡을 나눴다 — 첫 화면 단계 하나에 952 시험 파일(실측 561~579초)이 들어 있어 단계 단위로는 더 나눌 수 없고,
+  # 나머지 네 단계(실측 평균 합 221초)를 이 잡으로 옮겼다. 시험 단계·명령·환경값·시간 제한(timeout 20분)은 옮기기 전과 같다.
+  # 실측: 실행 48956801528·48957047637의 단계 시간과 잡 기록 속 시험 파일별 duration_ms.
+  screen-home-detail:
+    name: 화면 시험 — 첫 화면 순간 자세히·추가
+    runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_home_detail || '["ubuntu-latest"]') }}
+    timeout-minutes: 20
+    needs: [screen-changes, runner_picker]
+    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home-detail,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-10' || 'screen-home-detail') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          clean: true
+      # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
+      # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
+      - name: 실행기별 npm 캐시 폴더(자체 실행기)
+        if: runner.environment == 'self-hosted'
+        run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: 22
+      - uses: actions/setup-node@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          node-version: 22
+          cache: npm
+      # 자체 실행기는 홈 폴더에 Chromium이 그대로 남으므로 Actions 캐시를 쓰지 않는다.
+      # (2026-11-22: 시험 5분 뒤 591MB 캐시 올리기에 CGI 회선으로 9분이 더 걸렸다.)
+      - uses: actions/cache@v4
+        if: runner.environment != 'self-hosted'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # #1923·#1925: 예전에는 잠금 파일을 무시하는 `npm i`(잠금 파일 끄기 옵션과 playwright 버전 지정)로 깔았다. 이 명령은 의존성마다 npm 저장소에 메타데이터를 묻고
+      # 감사 요청까지 보내, 저장소 응답이 멈추면 한 잡이 2~7분씩 늘었다(오늘 전체 실행 626잡 중 2잡: 브라우저 캐시는 적중했는데 이 한 줄이 6분 33초·2분 12초).
+      # 잠금 파일대로 설치하면(npm ci) 캐시에 있는 꾸러미는 저장소를 묻지 않고, 멈춘 요청도 60초에서 끊어 다시 시도한다. 설치되는 playwright 버전은 잠금 파일 그대로다.
+      - name: 브라우저 준비(Playwright Chromium, 캐시)
+        id: browser
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            # 자체 실행기는 홈 캐시에 다른 버전의 Chromium이 있을 수 있어 폴더 유무로 판단하지 않는다.
+            # install은 이 버전 Chromium이 이미 있으면 받지 않고 끝난다. 시스템 라이브러리는 미리 깔아 두었다(sudo 없음).
+            if node tools/ci/has-playwright-browser.mjs; then
+              echo "현재 버전 Chromium 재사용"
+            else
+              npx playwright install chromium
+            fi
+          elif ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # #2230·#2248: 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 내 순간 고치기 저장 값 반영을 실제 화면에서 잰다.
+      # 이 잡의 시험은 첫 화면 빌드 결과물(dist)을 읽는다 — 원래 첫 화면 잡의 첫 단계가 빌드하고 이 단계들이 그 결과를 썼으므로 여기서 먼저 빌드한다.
+      - name: 화면 빌드 준비
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: test -f dist/v41/home.html || npx vite build > /dev/null
+      - name: 순간 자세히 화면 시험(건너뜀=실패 — 이슈 2230·2248)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_MOMENT_DETAIL_2230_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-moment-detail-2230.test.mjs
+
+      # #818 1단계: 자세히 창 아래 추천 칸이 보이고 숫자가 맞으며 누르면 방문 화면에서 그 순간이 열리는지 잰다.
+      - name: 순간 자세히 추천 칸 시험(건너뜀=실패 — 이슈 818)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_FAN_PICKS_818_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-detail-fan-picks-818.test.mjs
+      # #2329: 늦게 도착한 옛 배경 확인 응답이 방금 담은 순간(개정+1)을 덮지 않는지 실제 화면에서 잰다.
+      - name: 늦은 배경 확인 가드 시험(건너뜀=실패 — 이슈 2329)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_STALE_SYNC_2329_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-stale-sync-2329.test.mjs
+
+      # #1349: 가운데 순간 추가를 실제 마우스와 터치로 누르고 쓰기 창·로그인 안내를 확인한다.
+      - name: 가운데 순간 추가 누름 시험(건너뜀=실패 — 이슈 1349)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_HOME_ADD_1349_REQUIRE: '1'
+        run: node --test tests/v41-home-add-1349.test.mjs
+
+      - name: 화면 변경 없으면 건너뜀을 남긴다
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
+            echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
   # #1284: 휴대폰 첫 화면 링크·쇼츠 카드·재생·막힌 동영상 회귀를 별도 검사한다.
   screen-book:
     name: 화면 시험 — 책·감상
@@ -1015,6 +1158,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-assist-panel.test.mjs
           node --test --test-concurrency=1 tests/v41-assist-phone-half.test.mjs
           echo "AI 도우미 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2567: 화면 입구 부품 — 설정 위쪽 단추가 판을 사용법 문맥으로 열고, 손님은 로그인 안내를 받는다. 건너뜀=실패.
+      - name: AI 부탁하기 입구 화면 시험(건너뜀=실패 — #2567)
+        env:
+          LT_2567_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-assist-entry-2567.test.mjs
+          echo "AI 부탁하기 입구 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
@@ -2975,7 +3129,7 @@ jobs:
     runs-on: ubuntu-latest
     # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
-    needs: [screen-changes, screen-board, screen-board-b, screen-home, screen-home-followup, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
+    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
       - uses: actions/checkout@v4

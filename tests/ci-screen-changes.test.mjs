@@ -73,7 +73,8 @@ const exploreSettingsJobs = [
   'screen-home', 'screen-book', 'screen-shell-extra', 'screen-reload', 'screen-moments', 'screen-map-a'
 ];
 const shellJobs = [
-  'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-book', 'screen-shell',
+  // 2026-12-12: 가운데 순간 추가 시험(shell 소유)이 screen-home에서 screen-home-detail로 옮겨 셸 선택도 그 잡으로 간다.
+  'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell',
   'screen-shell-extra', 'screen-map-a', 'screen-book-screen'
 ];
 const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
@@ -97,7 +98,7 @@ test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175
   const paths = ['public/v41/home.css'];
   assert.equal(pickScreens(paths), 'home');
   assert.deepEqual(pickJobs(paths).split(','), [
-    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-shell',
+    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-home-detail', 'screen-shell',
     'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
   ]);
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
@@ -125,8 +126,9 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   // #1413: 셸 화면 잡을 둘로 나누고(3단계) 지도 대비 잡에서 서재·날짜 잡을 떼어 내(4단계) 보드 잡을 둘로 나눠(5단계)
   // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘고(공통 C·D, 순간 보기),
   // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
+  // 2026-12-12: 보드·첫 화면 잡을 각각 나눠(screen-board-c·screen-home-detail) 화면 잡 19곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 19, `화면 잡 17곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
+  assert.equal(installs.length, 21, `화면 잡 19곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
   // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
   const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
@@ -167,7 +169,11 @@ test('화면 잡 고르기: 보드만 바뀌면 보드 잡, 공용 파일이 섞
   const { selectJobs, jobTestFiles, screenTestFiles, helperFiles } = await import('../tools/ci/screen-changes.mjs');
   const tests = screenTestFiles();
   const screen = new Set(tests), helpers = new Set(helperFiles(tests)), jobs = jobTestFiles();
-  assert.ok(jobs['screen-board'].has('tests/v41-board-pinboard-582.test.mjs'), '보드 잡의 시험 파일을 읽는다');
+  // 2026-12-12: 핀보드·상세 시험은 screen-board-c 잡이 돌린다(보드 잡을 단계 시간으로 나눴다).
+  assert.ok(jobs['screen-board-c'].has('tests/v41-board-pinboard-582.test.mjs'), '보드 셋째 잡의 시험 파일을 읽는다');
+  assert.ok(!jobs['screen-board'].has('tests/v41-board-pinboard-582.test.mjs'), '핀보드 시험은 보드 잡에 남지 않는다');
+  assert.ok(jobs['screen-board-c'].has('tests/v41-board-date-edit-608.test.mjs'), '보드 날짜 수정 시험도 보드 셋째 잡이 돌린다');
+  assert.ok(jobs['screen-home-detail'].has('tests/v41-home-add-1349.test.mjs'), '가운데 순간 추가 시험은 첫 화면 자세히 잡이 돌린다');
   assert.ok(selectJobs(['public/v41/views/board/board.js', 'public/v41/views/track58-pinboard.html'], jobs, screen, helpers).split(',').includes('screen-board'));
   assert.equal(selectJobs(['tests/v41-board-pinboard-582.test.mjs', 'docs/a.md', 'server/x.js'], jobs, screen, helpers), 'all');
   assert.ok(selectJobs(['tests/v41-book-single-537.test.mjs'], jobs, screen, helpers).split(',').includes('screen-book'));
@@ -333,7 +339,7 @@ test('#1611 schedule, visual selection and every original screen command are pre
   assert.equal(visualScenes('none'), '');
   assert.equal(visualScenes('shell'), 'home,shelf,book,board,network,account');
   assert.equal(selectScreens(['docs/notes.md']), 'none');
-  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'화면 잡 17개의 누락·추가를 막는다');
+  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'화면 잡 19개의 누락·추가를 막는다');
   const current = screenCommandContract(after,SELECTABLE_JOBS);
   for (const job of SELECTABLE_JOBS)
     assert.deepEqual(current[job],baseline.jobs[job],job+': 재배치 후 시험 파일·명령·timeout·retry 보존');

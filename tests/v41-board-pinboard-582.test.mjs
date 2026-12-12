@@ -95,10 +95,12 @@ async function openHost(browser, url, { width, height } = {}) {
   assert.ok(frame, '보드 프레임이 열린다');
   try {
     await frame.waitForSelector('#cardLayer .card', { timeout: 20000 });
+    // 고정 대기 1500ms 대신 시작 자리 적용이 끝난 신호(ltBoardView ready)를 기다린다 — 판이 보인 뒤 자리 다시 쓰기가 없는 것은 #2047 시험이 보장한다.
+    await frame.waitForFunction(() => document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 20000 });
   } catch (e) {
     throw new Error(`보드 화면이 열리지 않았다(${width}×${height}): ${String(e).slice(0, 200)} / 화면 문제: ${problems.join(' | ') || '없음'}`);
   }
-  await page.waitForTimeout(1500);
+  await frame.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return { context, page, frame, problems };
 }
 

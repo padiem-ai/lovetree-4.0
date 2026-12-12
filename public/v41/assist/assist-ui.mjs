@@ -12,6 +12,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let initialContent = null;
   let activeCard = null;
   let draftRevision = 0;
+  let inputModality = 'pointer'; // 마지막 입력 방식 — 판을 열 때 제목 테두리를 그릴지 가르는 기준.
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -127,8 +128,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return box;
   }
 
-  function greeting(translate = false) {
-    if (translate) return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.translate') }));
+  function greeting(type = '') {
+    if (type === 'translate' || type === 'help') return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + type) }));
     const ctx = getContext();
     const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
     return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
@@ -138,7 +139,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const messages = store.list();
     const card = view.composer && activeCard;
     const translate = view.composer && initialContent?.type === 'translate';
-    const nodes = card ? [card.element] : [greeting(translate)];
+    const help = view.composer && initialContent?.type === 'help';
+    const nodes = card ? [card.element] : [greeting(translate ? 'translate' : help ? 'help' : '')];
     if (view.composer && initialContent && !card) {
       const summary = t('assist.question.context', { title: initialContent.title || initialContent.id || '' });
       const preview = translate && initialContent.text ? ' · ' + initialContent.text.slice(0, 80) + (initialContent.text.length > 80 ? '…' : '') : '';
@@ -155,9 +157,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     view.suggest.hidden = !!card;
-    const entries = translate ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
-    const buttons = translate ? ['english', 'tone', 'explain'].map((id) => {
-      const question = t('assist.suggest.translate.' + id);
+    const quickIds = translate ? ['english', 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : null;
+    const entries = quickIds ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
+    const buttons = quickIds ? quickIds.map((id) => {
+      const question = t('assist.suggest.' + (translate ? 'translate' : 'help') + '.' + id);
       return h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': question, text: question, disabled: busy });
     }) : entries.map(({ feature, availability }) => {
       const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': feature.id, text: feature.label() });
@@ -185,6 +188,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view || view.root.hidden) return;
     const mode = isPhone() ? size : 'side';
     document.body.setAttribute('data-lt-assist', mode);
+    // 함께 보낼 내용 줄이 좁은 판에서 잘리지 않게 문맥 유무를 몸에 표시한다(assist.css 높이 규칙).
+    document.body.toggleAttribute('data-lt-assist-context', !!initialContent);
     view.root.dataset.mode = mode;
     const button = view.root.querySelector('.lt-assist-size');
     button.setAttribute('aria-pressed', String(mode === 'full'));
@@ -209,7 +214,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     toggleButton?.setAttribute('aria-expanded', String(open));
   }
 
-  function openPanel({ from = null, initialContent: content, card } = {}) {
+  function openPanel({ from = null, initialContent: content, card, keyboardFocus } = {}) {
     if (activeCard?.busy()) return;
     closeMini({ restoreFocus: false });
     const view = ensure('panel');
@@ -226,9 +231,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     document.body.classList.add('lt-assist-open');
     applyMode();
     renderView(view);
-    if (content) view.log.scrollTop = 0;
+    if (content) {
+      // 첫 말부터 보이게 맨 위에서 시작한다. 문맥 줄까지 다 보이게 하는 높이는 assist.css가 맡는다(첫 말을 밀어 올리지 않는다).
+      view.log.scrollTop = 0;
+    }
     setToggle(true);
-    view.title.focus({ preventScroll: true });
+    // 마우스·터치로 열면 제목 테두리를 그리지 않고, 키보드로 열면 남긴다(테두리는 assist.css가 그린다).
+    // 처음 여는 판은 여는 쪽이 재둔 방식을 넘기고, 그 뒤로는 이 모듈의 기록을 쓴다.
+    const keyboardOpen = keyboardFocus ?? inputModality === 'keyboard';
+    view.root.toggleAttribute('data-keyboard-focus', keyboardOpen);
+    view.title.focus({ preventScroll: true, focusVisible: keyboardOpen });
   }
 
   function resetComposer() {
@@ -252,13 +264,15 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
+    document.body.removeAttribute('data-lt-assist-context');
+    view.root.removeAttribute('data-keyboard-focus');
     setToggle(false);
     const target = opener?.isConnected && opener.getClientRects().length ? opener : toggleButton;
     opener = null;
     if (restoreFocus) target?.focus({ preventScroll: true });
   }
 
-  function togglePanel(from) { if (views.panel && !views.panel.root.hidden) closePanel(); else openPanel({ from }); }
+  function togglePanel(from, keyboardFocus) { if (views.panel && !views.panel.root.hidden) closePanel(); else openPanel({ from, keyboardFocus }); }
 
   // 단추 오른쪽에 자리가 있으면 그 옆에, 없으면(오른쪽 끝 단추) 단추 아래에 오른쪽 끝을 맞춰 단추 줄을 가리지 않게 연다.
   function placeMini(view, anchor) {
@@ -308,6 +322,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   store.subscribe(render);
   engine.onChange(render);
+  document.addEventListener('pointerdown', () => { inputModality = 'pointer'; }, true);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
   globalThis.visualViewport?.addEventListener('resize', syncViewport);
   globalThis.visualViewport?.addEventListener('scroll', syncViewport);
