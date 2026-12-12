@@ -102,9 +102,9 @@ export function createScoutDraft(deps){
       return option;
     }));
     // #2335: 미리 고른 트리는 scoutDefaultTreeId 규칙을 따른다(가장 최근에 담은 트리 우선). 사용자가 고른 트리는 유지한다.
-    // #2626 7: 쉬운 추가가 넘긴 트리가 있으면 그 트리가 기본이다 — 넘긴 선택은 사용자가 고른 것으로 취급한다(AI 덮어쓰기도 막는다).
+    // #2626 7: 쉬운 추가가 넘긴 트리가 있으면 그 트리가 기본이다 — 기본값 규칙과 같은 자리라 사용자가 이 창에서
+    // 직접 고른 것은 아니므로 AI 제안(applyAssist)은 여전히 바꿀 수 있고, 사용자가 고르면 그때부터 사용자가 고른 것이다.
     const preferred=preferredTreeId&&treeOptions.some(item=>item.treeId===preferredTreeId)?preferredTreeId:'';
-    if(preferred&&!treeChosenByUser){treeChosenByUser=true;touched.tree=true;}
     const defaultTreeId=scoutDefaultTreeId(draft(),{trees:trees()});
     fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior
       :(preferred||(treeOptions.some(item=>item.treeId===defaultTreeId)?defaultTreeId:treeOptions[0].treeId));
