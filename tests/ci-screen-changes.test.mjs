@@ -71,12 +71,13 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
 
 const exploreSettingsJobs = [
   // #2520: 북마크 마무리 시험은 둘러보기·설정 소유를 유지한 채 screen-home-detail로 옮겼다.
-  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-reload', 'screen-moments', 'screen-map-a'
+  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-moments', 'screen-map-a'
 ];
 const shellJobs = [
   // 2026-12-12: 가운데 순간 추가 시험(shell 소유)이 screen-home에서 screen-home-detail로 옮겨 셸 선택도 그 잡으로 간다.
+  // 같은 날 셸·설정·나머지 잡을 나눠(screen-shell-extra-b) 셸·설정 선택에도 그 잡이 함께 든다.
   'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell',
-  'screen-shell-extra', 'screen-map-a', 'screen-book-screen'
+  'screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-book-screen'
 ];
 const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
 
@@ -128,8 +129,9 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘고(공통 C·D, 순간 보기),
   // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
   // 2026-12-12: 보드·첫 화면 잡을 각각 나눠(screen-board-c·screen-home-detail) 화면 잡 19곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
+  // 2026-12-12: 셸·설정·나머지 잡도 나눠(screen-shell-extra-b) 화면 잡 20곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 21, `화면 잡 19곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
+  assert.equal(installs.length, 22, `화면 잡 20곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
   // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
   const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
@@ -370,7 +372,7 @@ test('#1616 dedicated home source picks five owner jobs, A/B/C and only home vis
   const jobTests=jobTestFiles();
   assert.ok(jobTests['screen-shell'].has('tests/v41-home-card-1077.test.mjs'));
   assert.ok(jobTests['screen-board-b'].has('tests/v41-orbit-535-float-overlap.test.mjs'));
-  assert.ok(jobTests['screen-shell-extra'].has('tests/v41-logo-home.test.mjs'));
+  assert.ok(jobTests['screen-shell-extra-b'].has('tests/v41-logo-home.test.mjs'));
   assert.ok(!selectJobs(['src/views/orbit.js']).split(',').includes('screen-shell-extra'), '공통 시험만으로 셸 나머지 잡을 고르지 않는다');
 });
 
@@ -583,8 +585,8 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
     ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
     ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload', 'screen-shell'], lacks: ['screen-board', 'screen-home'] }],
-    ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book'] }],
-    ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
+    ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra-b', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book', 'screen-shell-extra'] }],
+    ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
     ['서버 + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'none'],
     // 화면 잡이 돌리지 않는 시험(Check 잡이 돌린다).
     ['단위 시험만', ['tests/workspace-delta-client.test.mjs', 'tests/ci-screen-changes.test.mjs'], 'none'],

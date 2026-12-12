@@ -77,19 +77,21 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     // 2026-12-12: 보드·첫 화면 잡을 나눠 screen-board-c·screen-home-detail이 늘었다. 소유(test → 화면)에 따라 선택 수가 맞물린다:
     // 첫 화면 +1(home-detail의 순간 자세히 시험들), 보드·책 +2(board-c의 상세 시험(board·book 소유)·home-detail의 가운데 추가 시험(board·book 소유)),
     // 지도 +1(home-detail의 가운데 추가 시험(map 소유)), 서재는 새 잡 시험에 shelf 소유가 없어 그대로다.
+    // 2026-12-12: 셸·설정·나머지 잡을 나눠 screen-shell-extra-b가 늘었다 — 그 잡의 시험에 board·book·shelf·map 소유가 있어
+    // 보드·책·서재·지도 선택이 각각 +1이고, 첫 화면 소유 시험이 없어 첫 화면 선택은 그대로다.
     ['src/views/orbit.js',9],
-    ['public/v41/views/board/board.js',16],
-    ['public/v41/views/book/book.css',16],
+    ['public/v41/views/board/board.js',17],
+    ['public/v41/views/book/book.css',17],
     // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1). 소유표 등록과 함께 맞춘다.
     // 2026-12-12: 첫 화면 952 시험에서 나눈 순간 목록·상세 시험(서재 소유 포함)이 screen-home-detail에 있어 서재 변경에도 그 잡이 따라 선택된다(+1, 나누기 전 screen-home이 하던 일).
-    ['public/v41/views/shelf/shelf-views.mjs',12],
-    ['public/v41/views/network/network.js',13],
-    ['public/v41/views/network/network-render.js',13],
-    ['public/v41/views/network/network-layout.js',13],
-    ['public/v41/views/network/network-detail.js',13],
-    ['public/v41/views/network/network-selection.js',13],
-    ['public/v41/views/network/network-input.js',13],
-    ['public/v41/views/network/network-playback.js',13],
+    ['public/v41/views/shelf/shelf-views.mjs',13],
+    ['public/v41/views/network/network.js',14],
+    ['public/v41/views/network/network-render.js',14],
+    ['public/v41/views/network/network-layout.js',14],
+    ['public/v41/views/network/network-detail.js',14],
+    ['public/v41/views/network/network-selection.js',14],
+    ['public/v41/views/network/network-input.js',14],
+    ['public/v41/views/network/network-playback.js',14],
     ['public/v41/shell.css',SELECTABLE_JOBS.length],
     ['docs/a.md',0]
   ];

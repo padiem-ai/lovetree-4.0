@@ -1,5 +1,7 @@
 // #2501: 도우미 판(PC 오른쪽 약 400px · 휴대폰 아래 반/전체)과 작은 대화창 — 같은 대화 기록·같은 엔진을 쓰는 두 겉모습.
 // 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
+// #2567 2번: 쉬운 추가 판에서 글 질문은 기존 영상 검색(#2581 서버 길)으로 후보 카드를 그린다.
+import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.(PHONE)?.matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
   const views = { panel: null, mini: null };
@@ -47,6 +49,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const revision = draftRevision;
       notice.textContent = '';
       if (activeCard) initialContent.text = activeCard.context();
+      if (initialContent?.type === 'quickadd') {
+        const found = await runQuickaddSearch(input.value.trim());
+        if (revision !== draftRevision) return;
+        if (found) input.value = '';
+        sync();
+        return;
+      }
       const result = await engine.ask(input.value.trim(), initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
@@ -54,6 +63,43 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       sync();
     });
     return { form, input, notice, sync };
+  }
+
+  // 쉬운 추가 판의 글 질문은 기존 영상 검색으로 찾는다. 후보를 찾으면 true, 안내만 남기면 false.
+  async function runQuickaddSearch(query) {
+    const q = String(query || '').trim();
+    if (!q) return false;
+    store.add({ role: 'user', kind: 'text', text: q });
+    const pending = store.add({ role: 'assistant', kind: 'text', text: t('youtubeSearch.searching') });
+    const answer = await searchYoutubeVideos(q);
+    if (!answer.ok) {
+      store.update(pending.id, { text: answer.reason === 'limit' ? t('youtubeSearch.limit') : answer.reason === 'login' ? t('youtubeSearch.login') : t('youtubeSearch.unavailable') });
+      return false;
+    }
+    if (!answer.items.length) {
+      store.update(pending.id, { text: t('youtubeSearch.empty') });
+      return false;
+    }
+    store.update(pending.id, { kind: 'quickadd-candidates', text: '', items: answer.items });
+    return true;
+  }
+
+  function candidateThumbFallback() {
+    return h('span', { class: 'lt-assist-candidate-thumb lt-assist-candidate-thumb-fallback', 'aria-hidden': 'true', text: '▶' });
+  }
+
+  function candidateNode(item) {
+    const button = h('button', { type: 'button', class: 'lt-assist-candidate', 'data-quickadd-url': item.url });
+    if (item.thumbnailUrl) {
+      const thumb = h('img', { class: 'lt-assist-candidate-thumb', alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: item.thumbnailUrl });
+      thumb.addEventListener('error', () => { thumb.replaceWith(candidateThumbFallback()); }, { once: true });
+      button.append(thumb);
+    } else button.append(candidateThumbFallback());
+    const duration = formatVideoDuration(item.durationSeconds);
+    button.append(h('span', { class: 'lt-assist-candidate-meta' },
+      h('span', { class: 'lt-assist-candidate-title', text: item.title || item.url }),
+      h('span', { class: 'lt-assist-candidate-sub', text: [item.channelTitle, duration].filter(Boolean).join(' · ') })));
+    return button;
   }
 
   function build(kind) {
@@ -86,6 +132,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     suggest.addEventListener('click', (event) => {
       const quick = event.target.closest?.('button[data-assist-question]');
       if (quick && !quick.disabled && composer) {
+        // 쉬운 추가 '무대 영상 찾아 줘'는 질문을 보내지 않고 글 칸에 초점을 준다(낱말을 적어 보내면 검색한다).
+        if (quick.dataset.assistStage) { composer.input.focus(); return; }
         void engine.ask(quick.dataset.assistQuestion, initialContent).then((result) => {
           if (result.status === 'ok') return;
           composer.notice.textContent = t('assist.notice.' + result.status);
@@ -98,6 +146,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     });
     log.addEventListener('click', (event) => {
       if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
+      const pick = event.target.closest?.('button[data-quickadd-url]');
+      if (pick && !pick.disabled) {
+        // 후보를 고르면 쉬운 추가 창 주소 칸에 넣고(저장은 사용자가 담기를 눌러야 한다) 판을 닫는다.
+        (document.defaultView || globalThis).dispatchEvent(new CustomEvent('lt41-quickadd-pick', { detail: { url: pick.dataset.quickaddUrl } }));
+        closePanel({ restoreFocus: false });
+      }
     });
     (kind === 'panel' ? stage : (miniAnchor?.closest?.('dialog[open]') || document.body)).append(root);
     return { root, log, suggest, title, kind, composer };
@@ -122,6 +176,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       engine.ensureSurface(message);
       const card = a2ui.element(message.surface.id);
       if (card) box.append(card);
+    } else if (message.kind === 'quickadd-candidates') {
+      const list = h('div', { class: 'lt-assist-candidates' });
+      for (const item of message.items || []) list.append(candidateNode(item));
+      box.append(list);
     } else {
       box.append(h('p', { text: message.text || '' }));
     }
@@ -129,7 +187,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function greeting(type = '') {
-    if (type === 'translate' || type === 'help') return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + type) }));
+    if (type === 'translate' || type === 'help' || type === 'quickadd') return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + type) }));
     const ctx = getContext();
     const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
     return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
@@ -140,7 +198,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const card = view.composer && activeCard;
     const translate = view.composer && initialContent?.type === 'translate';
     const help = view.composer && initialContent?.type === 'help';
-    const nodes = card ? [card.element] : [greeting(translate ? 'translate' : help ? 'help' : '')];
+    const quickadd = view.composer && initialContent?.type === 'quickadd';
+    const nodes = card ? [card.element] : [greeting(translate ? 'translate' : help ? 'help' : quickadd ? 'quickadd' : '')];
     if (view.composer && initialContent && !card) {
       const summary = t('assist.question.context', { title: initialContent.title || initialContent.id || '' });
       const preview = translate && initialContent.text ? ' · ' + initialContent.text.slice(0, 80) + (initialContent.text.length > 80 ? '…' : '') : '';
@@ -157,11 +216,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     view.suggest.hidden = !!card;
-    const quickIds = translate ? ['english', 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : null;
+    // 번역 판: 원문에 한글이 있으면 영어로, 없으면(영어 원문) 한국어로 묻는다.
+    const englishId = /[\uAC00-\uD7A3]/.test(initialContent?.text || '') ? 'english' : 'korean';
+    const quickIds = translate ? [englishId, 'tone', 'explain'] : help ? ['moment', 'tree', 'share'] : quickadd ? ['stage', 'tree', 'memo'] : null;
+    const quickPrefix = translate ? 'translate' : quickadd ? 'quickadd' : 'help';
     const entries = quickIds ? [] : engine.suggestions().filter((entry) => !features || features.includes(entry.feature.id));
     const buttons = quickIds ? quickIds.map((id) => {
-      const question = t('assist.suggest.' + (translate ? 'translate' : 'help') + '.' + id);
-      return h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': question, text: question, disabled: busy });
+      const question = t('assist.suggest.' + quickPrefix + '.' + id);
+      const attrs = { type: 'button', class: 'lt-assist-suggest-btn', 'data-assist-question': question, text: question, disabled: busy };
+      if (quickadd && id === 'stage') attrs['data-assist-stage'] = 'true';
+      return h('button', attrs);
     }) : entries.map(({ feature, availability }) => {
       const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': feature.id, text: feature.label() });
       if (busy || !availability.ok) button.disabled = true;

@@ -142,11 +142,21 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       const role = admin ? await admin.roleFor(principal) : null;
       const pending = await readPending(principal);
       // #2542·#2528: 등급 배지용 값 — 회원 등급 판정(member-tier)으로 읽는다(베타·AI 고객·시험 계정은 max, 관리자 역할은 admin). 등급 행을 못 읽으면 무료로 본다(배지가 거짓말하지 않게).
+      // #2592: 등급 읽기 도구(unlimited)가 있으면 같은 판정(역할 → PADIEM → 러브트리 기록)을 쓴다.
       let tier = 'free';
       try {
-        const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
-        tier = entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
-      } catch { tier = entitlementFor({ role }).tier; }
+        if (unlimited && typeof unlimited.describeTier === 'function') {
+          tier = (await unlimited.describeTier(principal.subjectId))?.tier ?? 'free';
+        } else {
+          const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
+          tier = entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
+        }
+      } catch {
+        try {
+          const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
+          tier = entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
+        } catch { tier = entitlementFor({ role }).tier; }
+      }
       // 확인 방식만 알려 준다. subject 같은 내부 식별자는 응답에 넣지 않는다.
       return {
         confirmKind: expected.kind,

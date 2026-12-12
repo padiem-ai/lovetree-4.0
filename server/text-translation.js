@@ -188,7 +188,7 @@ const GATEWAY_FAILURES = Object.freeze({
 });
 
 export function createTextTranslationService({
-  repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo = null, productId, admin = null, rateLimiter = null,
+  repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo = null, productId, admin = null, rateLimiter = null, unlimited = null,
   gateway = {}, now = () => Date.now(), makeId = () => randomUUID(), log = (record) => console.warn('[lovetree-translate]', JSON.stringify(record))
 } = {}) {
   if (!repo) throw new Error('번역 저장소가 필요합니다.');
@@ -217,6 +217,14 @@ export function createTextTranslationService({
   }
 
   async function entitlementOf(subjectId) {
+    // #2592: 등급 읽기 도구(unlimited)가 있으면 그 판정(역할 → PADIEM 등급 → 러브트리 기록)을 그대로 쓴다.
+    // B14 user_tier와 번역 한도가 같은 값을 본다. 도구가 없으면 예전처럼 직접 읽는다.
+    if (unlimited && typeof unlimited.load === 'function') {
+      try {
+        const standing = await unlimited.load(subjectId);
+        return { ...entitlementFor({ ...standing, now, limits: TRANSLATION_TIER_LIMITS }), userTier: b14UserTier({ ...standing, now }) };
+      } catch { /* 아래 직접 읽기로 떨어진다 */ }
+    }
     let role = null;
     let tierRow = null;
     // 읽지 못하면 가장 낮은 한도(free)로 닫는다.

@@ -334,6 +334,7 @@ a.lt-cust-url { color: var(--lt-gold); }
 /* #2528 운영센터 '등급 정하기' — 기존 .lt-badge·.lt-btn·.lt-field 를 그대로 쓰고 자리만 잡는다. */
 .lt-badge[data-tier] { color: var(--lt-gold); border-color: var(--lt-gold-line); }
 .lt-tier-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-size: 14px; color: var(--lt-pearl); }
+.lt-tier-source { font-size: 11px; color: var(--lt-muted); border: 1px solid var(--lt-line); border-radius: 999px; padding: 1px 8px; }
 .lt-tier-form { display: grid; gap: 10px; max-width: 520px; }
 .lt-tier-form .lt-btn { justify-self: start; }
 .lt-tier-form .lt-field { display: grid; gap: 6px; font-size: 13px; color: var(--lt-muted); }

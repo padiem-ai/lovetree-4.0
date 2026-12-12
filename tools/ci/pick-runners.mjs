@@ -13,7 +13,8 @@ export const AVG_SECONDS = Object.freeze({
   'screen-board': 375,
   'screen-board-c': 385,
   'screen-book': 379,
-  'screen-shell-extra': 346,
+  'screen-shell-extra': 384,
+  'screen-shell-extra-b': 330,
   'screen-home': 459,
   'screen-home-detail': 492,
   'screen-book-screen': 288,
@@ -36,6 +37,9 @@ export const AVG_SECONDS = Object.freeze({
 // 2026-12-12: 보드·첫 화면 잡을 나눈 뒤 이 가지의 첫 실행(48966637154)에서 잰 잡 소요다 — 보드 6분15초(375초),
 // 보드 셋째 6분25초(385초), 첫 화면 10분57초(657초). 첫 화면 자세히 잡은 이 실행에서 빌드 준비가 없어 일찍 실패해
 // 다음 실행 값을 기다린다(지금은 나머지 네 단계 실측 합 221초 + 준비 ≈ 237초). 나누기 전 실행 48956801528·48957047637의 단계 합과 같은 방향이다.
+// 2026-12-12: 셸·설정·나머지 잡을 나눴다 — 실행 48965066649·48969721051의 단계별 실측 평균으로 기존 잡은
+// 첫 단계(셸·설정·테마, 단계 평균 368초 + 준비 ≈ 384초)만 남기고 나머지 열 단계(약 298초 + 준비·빌드 ≈ 330초)는
+// screen-shell-extra-b에서 돈다. 첫 화면 459초·첫 화면 자세히 443초(+ #2520 북마크 마무리 49초 → 492초)는 실행 48980228367의 실측이다.
 // #2520: 북마크 마무리 시험 47초(48960128059)를 첫 화면 자세히 잡으로 옮겨 237초에 더했다.
 export const MEASURED_SECONDS = Object.freeze({
   'screen-common-c': 479,
@@ -48,7 +52,8 @@ export const MEASURED_SECONDS = Object.freeze({
   'screen-home-followup': 391,
   'screen-home-detail': 492,
   'screen-reload': 377,
-  'screen-shell-extra': 364,
+  'screen-shell-extra': 384,
+  'screen-shell-extra-b': 330,
   'screen-common-b': 350,
   'screen-book-screen': 350,
   'screen-common-d': 318,

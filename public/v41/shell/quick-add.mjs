@@ -842,6 +842,36 @@ export function createQuickAdd(deps) {
     }
   }
   void mountYoutubeSearch();
+  // #2567 2번: 쉬운 추가 창 제목 줄에 AI 입구 — 주소·제목·메모와 내 트리 이름을 문맥으로 담아 판을 연다(설정과 같은 자리 규칙).
+  {
+    const heading = $('write-panel')?.querySelector?.('.panel-heading');
+    const closeButton = heading?.querySelector?.('[data-close="write-panel"]');
+    if (heading && closeButton && !heading.querySelector('.lt-assist-entry-head')) {
+      const row = doc.createElement('div'); row.className = 'lt-assist-entry-head'; closeButton.before(row);
+      void import('../assist-entry.mjs').then((loaded) => loaded.attachAssistEntry(row, {
+        screen: 'quickadd',
+        // 판을 여는 동안만 덮을 뿐 기록은 그대로 둔다 — 닫기 확인(저장하지 않고 닫을까요?)을 띄우지 않는다.
+        beforeOpen: () => { const panel = $('write-panel'); if (panel?.open) panel.close(); },
+        makeContent: () => {
+          const none = t('assist.quickadd.none');
+          const form = $('moment-form');
+          const url = $('quick-url')?.value?.trim() || none;
+          const previewTitle = $('quick-preview')?.querySelector?.('.quick-preview-title')?.textContent?.trim() || '';
+          const title = previewTitle || form?.querySelector?.('input[name="title"]')?.value?.trim() || none;
+          const memo = form?.querySelector?.('textarea[name="note"]')?.value?.trim() || none;
+          const trees = treeChoices().map((tree) => tree.name).filter(Boolean).join(', ') || none;
+          return { type: 'quickadd', id: 'quickadd', title: t('assist.entry.quickTitle'), text: t('assist.quickadd.context', { url, title, memo, trees }) };
+        },
+      })).catch(() => { row.remove(); });
+    }
+  }
+  // 판에서 후보를 고르면 주소 칸에 넣고 창을 다시 열어 미리보기→담기로 잇는다(저장은 사용자가 담기 버튼을 눌러야 한다).
+  globalThis.addEventListener?.('lt41-quickadd-pick', (event) => {
+    const url = String(event.detail?.url || '');
+    if (!url || !ensureWritable()) return;
+    setQuickValue(url);
+    deps.writePanel?.open?.('easy');
+  });
   $('quick-form').onsubmit = submitQuick;
   $('quick-url').addEventListener('input', renderPreview);
   // #2553(CTO 검토): 초점이 풀리면 긴 주소도 앞부분부터 보인다(반쯤 잘린 채로 두지 않는다).
