@@ -669,6 +669,8 @@ export function customerDetailModel(response) {
     rejoinRepeat: raw.rejoinRepeat === true,
     role: String(raw.role ?? ''),
     tier: tierNameOf(raw.tier),
+    // #2592: 등급 출처(padiem|lovetree|role) — 등급 카드가 작게 붙인다.
+    tierSource: String(raw.tierSource ?? ''),
     tierSince: raw.tierSince ?? null,
     tierByMasked: String(raw.tierByMasked ?? ''),
     tierHistory: (Array.isArray(raw.tierHistory) ? raw.tierHistory : []).map(entry => ({

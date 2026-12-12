@@ -12,7 +12,7 @@ import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-vi
 import { createMemoryTranslationRepo } from '../server/testing/memory-translation-repo.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createTree, addMoment } from '../src/domain.js';
-import { tierCardModel } from '../src/admin-view.js';
+import { tierCardModel, customerDetailModel } from '../src/admin-view.js';
 
 const KEY = 'test-tier-read-key-do-not-print';
 const PRODUCT = 'lovetree-2592-test';
@@ -240,4 +240,7 @@ test('#2592 운영센터 등급 카드에 출처(PADIEM / 러브트리 기록)�
   assert.equal(tierCardModel({ role: null, tier: 'plus', tierSource: 'lovetree' }).sourceText, '러브트리 기록');
   assert.equal(tierCardModel({ role: null, tier: 'plus' }).sourceText, '러브트리 기록', '출처가 없으면 러브트리 기록으로 본다');
   assert.equal(tierCardModel({ role: 'admin', tier: 'admin', tierSource: 'role' }).sourceText, '', '역할로 정해진 등급은 출처를 붙이지 않는다');
+  const detail = customerDetailModel({ ok: true, payload: { ok: true, customer: { tier: 'plus', tierSource: 'padiem' } } });
+  assert.equal(detail.tierSource, 'padiem', '상세 모델이 출처를 카드까지 잇는다');
+  assert.equal(tierCardModel(detail).sourceText, 'PADIEM');
 });
