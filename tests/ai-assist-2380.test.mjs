@@ -658,19 +658,18 @@ test('#2441 free는 하루 10회까지 새 번역이고 11번째는 429와 안�
   assert.equal((await w.ask('bob', 'comment', 'cmt12')).status, 200, '다음 날은 다시 새 번역이 된다');
 });
 
-test('#2441 plus·pro는 500회, max·옛 beta 행·admin·ai_customer는 무제한이다', async () => {
-  // 저장된 번역을 읽는 것은 세지 않으므로, 한도 경계는 서로 다른 글(새 번역)로 잰다.
+test('#2441 plus·pro는 테스트 기간 한도 없음(무제한), max·옛 beta 행·admin·ai_customer도 무제한이다', async () => {
+  // 저장된 번역을 읽는 것은 세지 않으므로, 새 번역으로 잰다. 사용량을 옛 상한보다 훨씬 높게 심어도 막히지 않는다.
   for (const tier of ['plus', 'pro']) {
     const w = await translateWorld({ comments: 2 });
     const who = 'paid-' + tier;
     w.repo.setTier(who, tier);
-    w.repo.usage.set([T_PRODUCT, kstDay(T_NOW), subjectHash(who)].join('\u0000'), { pending: 0, used: TRANSLATION_TIER_LIMITS[tier] - 1 });
-    assert.equal(TRANSLATION_TIER_LIMITS[tier], 500, tier);
-    assert.equal((await w.ask(who, 'comment', 'cmt1')).status, 200, tier + ' 500번째는 열린다');
-    const over = await w.ask(who, 'comment', 'cmt2');
-    assert.equal(over.status, 429, tier + ' 501번째는 막힌다');
-    assert.equal(over.body.error.limit, 500);
-    assert.equal(w.b14.state.calls, 1, tier + ': 막힌 요청은 B14를 부르지 않는다');
+    w.repo.usage.set([T_PRODUCT, kstDay(T_NOW), subjectHash(who)].join('\u0000'), { pending: 0, used: 9999 });
+    assert.equal(TRANSLATION_TIER_LIMITS[tier], null, tier);
+    assert.equal((await w.ask(who, 'comment', 'cmt1')).status, 200, tier + ' 첫 새 번역은 열린다');
+    assert.equal((await w.ask(who, 'comment', 'cmt2')).status, 200, tier + ' 한도를 넘겨도 막히지 않는다');
+    assert.equal(w.b14.state.calls, 2, tier + ': 두 새 번역 모두 불렸다');
+    assert.deepEqual(await usedBy(w, who), { pending: 0, used: 9999 }, tier + '는 횟수를 세지 않는다(무제한)');
   }
   for (const [who, setup] of [['betty', (w) => w.repo.setTier('betty', 'beta')], ['maxy', (w) => w.repo.setTier('maxy', 'max')], ['root', () => {}], ['robot', () => {}]]) {
     const w = await translateWorld({ comments: 12, roles: { root: 'admin', robot: 'ai_customer' } });
