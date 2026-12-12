@@ -164,6 +164,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view || view.root.hidden) return;
     const mode = isPhone() ? size : 'side';
     document.body.setAttribute('data-lt-assist', mode);
+    // 함께 보낼 내용 줄이 좁은 판에서 잘리지 않게 문맥 유무를 몸에 표시한다(assist.css 높이 규칙).
+    document.body.toggleAttribute('data-lt-assist-context', !!initialContent);
     view.root.dataset.mode = mode;
     const button = view.root.querySelector('.lt-assist-size');
     button.setAttribute('aria-pressed', String(mode === 'full'));
@@ -200,7 +202,15 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     document.body.classList.add('lt-assist-open');
     applyMode();
     renderView(view);
-    if (content) view.log.scrollTop = 0;
+    if (content) {
+      view.log.scrollTop = 0;
+      // 그래도 문맥 줄이 대화 칸 아래로 넘치면 그 줄이 다 보이게만 내린다.
+      const summary = view.log.querySelector('.lt-assist-context summary');
+      if (summary) {
+        const over = summary.getBoundingClientRect().bottom - view.log.getBoundingClientRect().bottom;
+        if (over > 0) view.log.scrollTop += over;
+      }
+    }
     setToggle(true);
     view.title.focus({ preventScroll: true });
   }
@@ -221,6 +231,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
+    document.body.removeAttribute('data-lt-assist-context');
     setToggle(false);
     const target = opener?.isConnected && opener.getClientRects().length ? opener : toggleButton;
     opener = null;

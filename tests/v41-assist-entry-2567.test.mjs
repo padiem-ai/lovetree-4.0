@@ -28,6 +28,22 @@ async function openSettings(page) {
 // 접힌 <details> 안 문맥 글은 보이게 읽어야 나온다 — textContent로 그대로 읽는다.
 const contextText = (page) => page.evaluate(() => document.querySelector('#assist-panel .lt-assist-context')?.textContent || '');
 
+// 함께 보낼 내용 줄이 아래 제안 칸·대화 칸 밖에 반쯤 잘리지 않는지 잰다(넘침 1px까지 허용).
+async function assertContextVisible(page, label) {
+  const vis = await page.evaluate(() => {
+    const panel = document.getElementById('assist-panel');
+    const summary = panel?.querySelector('.lt-assist-context summary');
+    const suggest = panel?.querySelector('.lt-assist-suggest');
+    const log = panel?.querySelector('.lt-assist-log');
+    if (!summary || !suggest || !log) return null;
+    return {
+      overSuggest: Math.round(summary.getBoundingClientRect().bottom - suggest.getBoundingClientRect().top),
+      overLog: Math.round(summary.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom),
+    };
+  });
+  assert.ok(vis && vis.overSuggest <= 1 && vis.overLog <= 1, label + ' 함께 보낼 내용 줄이 다 보인다 ' + JSON.stringify(vis));
+}
+
 test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(사용법)을 담아 판을 연다', { skip: SKIP, timeout: 300000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height, theme] of COMBOS) {
@@ -43,12 +59,16 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
         assert.ok(text.includes('✦') && text.includes('AI에게 부탁하기'), l + ' 단추 글자: ' + JSON.stringify(text));
         const box = await entry.boundingBox();
         assert.ok(box && box.height >= 44, l + ' 누름 영역 높이 44px 이상: ' + JSON.stringify(box));
+        const closeBox = await page.locator('#account-settings .panel-heading [data-close="account-settings"]').boundingBox();
+        const gapToClose = closeBox ? Math.round(closeBox.x - (box.x + box.width)) : null;
+        assert.ok(box && closeBox && gapToClose >= -1 && gapToClose <= 20, l + ' 입구가 닫기 단추 바로 왼쪽에 붙는다 ' + JSON.stringify({ box, closeBox, gapToClose }));
         await entry.click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
         await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 8000 });
         const summary = await page.locator('#assist-panel .lt-assist-context summary').innerText();
         assert.ok(summary.includes('사용법'), l + ' 함께 보낼 내용 제목 사용법: ' + summary);
         assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 화면'), l + ' 기본 탭 문맥');
+        await assertContextVisible(page, l);
         assert.deepEqual(record.assistCalls, [], l + ' 누르기 전에는 창구에 요청이 가지 않는다');
         await page.locator('#assist-panel .lt-assist-close').click();
         await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
@@ -57,6 +77,7 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
         await page.locator('#account-settings .lt-assist-entry').click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
         assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 프로필'), l + ' 탭을 바꾸면 문맥도 바뀐다');
+        await assertContextVisible(page, l);
         assert.deepEqual(problems, [], l + ' 화면 오류 없음');
       } finally { await run.context.close(); }
     }
