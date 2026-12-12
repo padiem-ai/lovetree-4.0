@@ -2295,6 +2295,18 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.deepEqual(guideButtons.map(b=>b.text),['닫기'],tag+' 안내 단추는 닫기 하나');
         assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
         assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
+        // #2624: '어떻게 쓰나요'는 글 링크라 아니라 둘러보기와 같은 테두리 단추이고 세 단추 높이가 같다.
+        const centerBtns=await frame.locator('.center .actions button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return{do:e.dataset.do,tag:e.tagName,h:r.height,w:r.width,borderTopWidth:cs.borderTopWidth,borderTopStyle:cs.borderTopStyle,decoration:cs.textDecorationLine}}));
+        assert.equal(centerBtns.length,3,tag+' 가운데 단추 3개 '+JSON.stringify(centerBtns));
+        assert.ok(centerBtns.every(b=>b.tag==='BUTTON'),tag+' 세 단추 모두 button 요소');
+        assert.equal(await frame.locator('.center .actions').getByRole('button',{name:'어떻게 쓰나요'}).count(),1,tag+' 어떻게 쓰나요는 button 역할');
+        const btnHeights=centerBtns.map(b=>b.h);
+        assert.ok(Math.max(...btnHeights)-Math.min(...btnHeights)<=1,tag+' 세 단추 높이 같음 '+JSON.stringify(centerBtns));
+        const guideBtn=centerBtns.find(b=>b.do==='guide');
+        assert.ok(guideBtn,tag+' 가이드 단추를 찾는다');
+        assert.equal(guideBtn.borderTopStyle,'solid',tag+' 가이드 단추에 테두리가 있다');
+        assert.ok(parseFloat(guideBtn.borderTopWidth)>=1,tag+' 가이드 단추 테두리 1px 이상');
+        assert.equal(guideBtn.decoration,'none',tag+' 가이드 단추에 밑줄이 없다');
         // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
         // #2549: 회원 판정이 끝난 뒤(data-member='out')에 단언한다 — 판정 전에 재면 카드가 아직 안 온 상태라
         //   잘못된 이유로 통과한다. 숨김 기대는 그대로다.
