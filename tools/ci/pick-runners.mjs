@@ -14,8 +14,8 @@ export const AVG_SECONDS = Object.freeze({
   'screen-board-c': 385,
   'screen-book': 379,
   'screen-shell-extra': 346,
-  'screen-home': 457,
-  'screen-home-detail': 437,
+  'screen-home': 459,
+  'screen-home-detail': 492,
   'screen-book-screen': 288,
   'screen-board-b': 284,
   'screen-reload': 270,
@@ -36,16 +36,17 @@ export const AVG_SECONDS = Object.freeze({
 // 2026-12-12: 보드·첫 화면 잡을 나눈 뒤 이 가지의 첫 실행(48966637154)에서 잰 잡 소요다 — 보드 6분15초(375초),
 // 보드 셋째 6분25초(385초), 첫 화면 10분57초(657초). 첫 화면 자세히 잡은 이 실행에서 빌드 준비가 없어 일찍 실패해
 // 다음 실행 값을 기다린다(지금은 나머지 네 단계 실측 합 221초 + 준비 ≈ 237초). 나누기 전 실행 48956801528·48957047637의 단계 합과 같은 방향이다.
+// #2520: 북마크 마무리 시험 47초(48960128059)를 첫 화면 자세히 잡으로 옮겨 237초에 더했다.
 export const MEASURED_SECONDS = Object.freeze({
   'screen-common-c': 479,
   'screen-common-a': 478,
-  'screen-home': 457,
+  'screen-home': 459,
   'screen-board-c': 385,
   'screen-board': 375,
   'screen-board-b': 407,
   'screen-book': 394,
   'screen-home-followup': 391,
-  'screen-home-detail': 437,
+  'screen-home-detail': 492,
   'screen-reload': 377,
   'screen-shell-extra': 364,
   'screen-common-b': 350,

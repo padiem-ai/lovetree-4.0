@@ -864,6 +864,13 @@ jobs:
           LT_HOME_952_REQUIRE: '1'
         run: node --test --test-concurrency=1 tests/v41-home-screen-952-moments.test.mjs
 
+      # #2520: 북마크 가져오기 마무리 시험은 셸·설정 잡의 12분 한도를 넘기지 않도록 여유 있는 이 잡에서 돌린다.
+      - name: 북마크 가져오기 마무리 화면 시험(#2520)
+        env:
+          LT_BOOKMARK_IMPORT_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test --test-concurrency=1 tests/v41-bookmark-import-2520-finish.test.mjs
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
