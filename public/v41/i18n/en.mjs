@@ -183,6 +183,7 @@ export default {
   'moment.detail.noteSaved': 'Saved',
   'moment.detail.noteSaveFailed': 'Could not save. Please try again.',
   'moment.detail.noteLabel': 'A line about this moment',
+  'moment.detail.editNote': "Edit this moment's note",
   'moment.detail.siblings': 'Moments around this one in this tree',
   'moment.detail.openMoment': 'Open moment: {title}',
   // Book YouTube notice (book-youtube-availability.mjs)

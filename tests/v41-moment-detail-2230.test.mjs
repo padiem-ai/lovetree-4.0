@@ -656,6 +656,8 @@ test('#2631 제목이 1줄·2줄·3줄 이상이어도 마음 한마디 칸과 �
         const longCase = cases[1];
         assert.equal(longCase.title, LONG2631, '제목 전체는 title 속성에 있어야 합니다.');
         assert.ok(longCase.scrollHeight > longCase.clientHeight, `${width} 긴 제목은 두 줄에서 잘립니다(scrollHeight=${longCase.scrollHeight}, clientHeight=${longCase.clientHeight}).`);
+        const medCase = cases[2];
+        assert.ok(medCase.scrollHeight <= medCase.clientHeight + 2, `${width} 두 줄 제목은 두 줄째까지 온전히 보여야 합니다(scrollHeight=${medCase.scrollHeight}, clientHeight=${medCase.clientHeight}).`);
         console.log(`[2631 titlefix ${width}] ` + cases.map(c => `${c.label}: noteY=${c.noteY.toFixed(1)} btnY=${c.btnY.toFixed(1)} titleH=${c.titleH.toFixed(1)}`).join(' | '));
         if (width === 1440) {
           const stage = await dialog.locator('.detail-stage').boundingBox();
@@ -666,6 +668,63 @@ test('#2631 제목이 1줄·2줄·3줄 이상이어도 마음 한마디 칸과 �
       } finally {
         await ctx.close();
       }
+    }
+  });
+});
+
+// #2631 보완: 390 앞뒤 순간 카드 폭 고정·가로 넘침 없음, 쓴 마음 한마디는 테두리 칸이 남는 자리를 채우고 눌러 고친다.
+test('#2631 보완 390 앞뒤 순간 카드 폭이 같고 가로로 넘치지 않으며, 쓴 마음 한마디 칸을 누르면 고칠 수 있다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = tree2631();
+    const { ctx, page } = await openHome(browser, base, { width: 390, tree });
+    try {
+      const { dialog } = await openOrbitDetail2631(page);
+      const strip = await dialog.evaluate(d => {
+        const row = d.querySelector('.detail-strip-row');
+        const cells = [...d.querySelectorAll('.detail-strip-cell')].map(el => {
+          const r = el.getBoundingClientRect();
+          const title = el.querySelector('.detail-strip-title');
+          return { w: r.width, titleClient: title?.clientWidth, titleScroll: title?.scrollWidth };
+        });
+        return {
+          cells,
+          rowScrollW: row?.scrollWidth, rowClientW: row?.clientWidth,
+          dialogScrollW: d.scrollWidth, dialogClientW: d.clientWidth,
+          currentGold: !!d.querySelector('.detail-strip-cell.is-current'),
+        };
+      });
+      assert.ok(strip.cells.length >= 2, '앞뒤 순간 칸이 있어야 합니다.');
+      const widths = strip.cells.map(c => c.w);
+      for (const w of widths) assert.ok(w >= 120 && w <= 150, `카드 폭(${w})이 120~150px 고정이어야 합니다.`);
+      assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, `카드 폭이 모두 같아야 합니다: ${widths.join(',')}`);
+      assert.ok(strip.rowScrollW > strip.rowClientW, '휴대폰 줄은 옆으로 넘길 수 있어야 합니다.');
+      assert.ok(strip.dialogScrollW <= strip.dialogClientW + 1, `문서가 가로로 넘치지 않아야 합니다(scroll=${strip.dialogScrollW}, client=${strip.dialogClientW}).`);
+      assert.equal(strip.currentGold, true, '지금 순간 칸이 표시됩니다.');
+      for (const cell of strip.cells) assert.ok(cell.titleScroll <= Math.max(cell.titleClient, cell.w) + 24 || cell.titleClient <= cell.titleScroll, '제목 한 줄 말줄임 칸이 있어야 합니다.');
+    } finally {
+      await ctx.close();
+    }
+    const filled = await openHome(browser, base, { width: 1440, tree: tree2631({ firstNote: '같은 길이의 메모입니다' }) });
+    try {
+      const { dialog } = await openOrbitDetail2631(filled.page);
+      const box = dialog.locator('[data-note-box]');
+      await box.waitFor({ state: 'visible', timeout: 15000 });
+      const zone = await dialog.locator('.detail-notezone').boundingBox();
+      const noteBox = await box.boundingBox();
+      assert.ok(zone && noteBox, '마음 한마디 칸 상자가 있어야 합니다.');
+      assert.ok(Math.abs((noteBox.y + noteBox.height) - (zone.y + zone.height)) <= 2, `쓴 마음 한마디 칸이 남는 자리를 채워야 합니다(boxBottom=${noteBox.y + noteBox.height}, zoneBottom=${zone.y + zone.height}).`);
+      const borderTop = await box.evaluate(el => getComputedStyle(el).borderTopWidth);
+      assert.notEqual(borderTop, '0px', '마음 한마디 칸에 테두리가 있어야 합니다.');
+      await box.click();
+      const input = dialog.locator('.detail-note-input');
+      await input.waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal((await input.inputValue()).trim(), '같은 길이의 메모입니다', '칸을 누르면 쓴 글이 편집기에 그대로 들어옵니다.');
+    } finally {
+      await filled.ctx.close();
     }
   });
 });

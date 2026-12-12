@@ -184,6 +184,7 @@ export default {
   'moment.detail.noteSaved': '저장했어요',
   'moment.detail.noteSaveFailed': '저장하지 못했어요. 다시 시도해 주세요.',
   'moment.detail.noteLabel': '마음 한마디',
+  'moment.detail.editNote': '마음 한마디 고치기',
   'moment.detail.siblings': '이 트리의 앞뒤 순간',
   'moment.detail.openMoment': '{title} 순간 열기',
   // 책 유튜브 안내(book-youtube-availability.mjs)

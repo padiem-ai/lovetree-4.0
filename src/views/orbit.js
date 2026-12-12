@@ -146,10 +146,15 @@ extraCSS+=`
 .detail-seg-fill{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a)}
 :host([data-lt-theme=garden]) .detail-segbar{background:rgba(64,53,54,.22)}
 .detail-copy{display:flex;flex-direction:column;min-height:0}
-.detail-title{margin:0 0 8px;font-size:26px;line-height:1.35;min-height:2.7em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.detail-copy .detail-title{margin:0 0 8px;font-size:26px;line-height:1.4;min-height:calc(2.8em + 4px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .detail-notezone{flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;gap:8px}
 .detail-note-text{margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.8;color:var(--lt-pearl,#c8beca)}
 :host([data-lt-theme=garden]) .detail-note-text{color:var(--lt-ink,#403536)}
+.detail-note-box{flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;padding:14px 16px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:color-mix(in srgb,currentColor 6%,transparent);cursor:text}
+.detail-note-box:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-note-box .detail-note-text{flex:1 1 auto}
+.detail-note-box .detail-note-input{border:0;background:transparent;padding:2px 0}
+.detail-note-box .detail-note-input:focus-visible{outline:none}
 .detail-relation{font-size:13px}
 .detail-note-edit{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px}
 .detail-note-label{font-size:12px;font-weight:700;color:var(--lt-muted,#9b98a6)}
@@ -175,12 +180,12 @@ extraCSS+=`
 .detail-more-targets{display:flex;flex-direction:column;border-top:1px solid var(--lt-line,#615364);margin-top:6px;padding-top:6px}
 .detail-more-empty{display:block;padding:10px 12px;font-size:13px;color:var(--lt-muted,#9b98a6)}
 :host([data-lt-theme=garden]) .detail-more-menu{background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536)}
-.detail-strip{padding:4px 42px 30px}
+.detail-strip{min-width:0;padding:4px 42px 30px}
 .detail-strip h4{margin:0 0 10px;font-size:13px;color:var(--lt-muted,#9b98a6)}
 .detail-strip-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.detail-strip-row--scroll{display:flex;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
-.detail-strip-cell{display:flex;flex-direction:column;gap:6px;min-height:44px;padding:8px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:#221b27;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.detail-strip-row--scroll .detail-strip-cell{flex:0 0 136px}
+.detail-strip-row--scroll{display:flex;min-width:0;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.detail-strip-cell{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:44px;overflow:hidden;padding:8px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:#221b27;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.detail-strip-row--scroll .detail-strip-cell{flex:0 0 136px;width:136px}
 .detail-strip-cell.is-current{border-color:var(--lt-gold,#e8c98a);box-shadow:0 0 0 1px var(--lt-gold,#e8c98a),0 0 14px var(--lt-gold-glow,transparent)}
 .detail-strip-cell:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
 .detail-strip-thumb{display:block;height:52px;border-radius:8px;overflow:hidden;background:#08070a}
@@ -194,7 +199,7 @@ extraCSS+=`
 .detail-stage{height:220px}
 .detail-stage--vertical{height:220px}
 .detail-strip{padding:4px 18px 24px}
-.detail-title{font-size:22px}
+.detail-copy .detail-title{font-size:22px}
 .detail-head{flex:0 0 auto;flex-wrap:wrap;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .detail-head-chips{flex:1 1 100%;order:5}
 .detail-chip--tree{max-width:60vw}
@@ -606,11 +611,12 @@ function renderDetail(c){
  // #2631: 마음 한마디 칸은 남는 자리를 채운다. 비어 있으면 그 자리에서 바로 쓰고 저장한다(기존 순간 저장 길).
  const noteText=String(c.note||'').trim();
  const canEditNote=!demo&&!c.example&&typeof actions.saveMomentNote==='function'&&(c.source==='mine'||Boolean(momentList));
+ const noteEditorMarkup=value=>`<div class="detail-note-edit" data-note-edit><label class="detail-note-label">${esc(t('moment.detail.noteLabel'))}</label><textarea class="detail-note-input" maxlength="500" rows="4" aria-label="${esc(t('moment.detail.noteLabel'))}" placeholder="${esc(t('moment.detail.notePlaceholder'))}">${esc(value||'')}</textarea><div class="detail-note-actions"><span class="detail-note-status" role="status"></span><button type="button" class="detail-note-save" data-do="note-save">${esc(t('moment.detail.noteSave'))}</button></div></div>`;
  let noteZone='';
  if(noteText&&!head.memoAsMain){
-  noteZone=`<p class="detail-note-text">${esc(c.note)}</p>`;
+  noteZone=canEditNote?`<div class="detail-note-box" data-note-box tabindex="0" role="button" aria-label="${esc(t('moment.detail.editNote'))}"><p class="detail-note-text">${esc(c.note)}</p></div>`:`<div class="detail-note-box" data-note-box><p class="detail-note-text">${esc(c.note)}</p></div>`;
  }else if(!noteText&&canEditNote){
-  noteZone=`<div class="detail-note-edit" data-note-edit><label class="detail-note-label">${esc(t('moment.detail.noteLabel'))}</label><textarea class="detail-note-input" maxlength="500" rows="4" aria-label="${esc(t('moment.detail.noteLabel'))}" placeholder="${esc(t('moment.detail.notePlaceholder'))}"></textarea><div class="detail-note-actions"><span class="detail-note-status" role="status"></span><button type="button" class="detail-note-save" data-do="note-save">${esc(t('moment.detail.noteSave'))}</button></div></div>`;
+  noteZone=`<div class="detail-note-box" data-note-box>${noteEditorMarkup('')}</div>`;
  }
  const relationZone=c.relation&&noteText?`<small>이전 순간에서 이어진 이유</small><p class="detail-note-text detail-relation">${esc(c.relation)}</p>`:'';
  const rangeZone=c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:'';
@@ -701,25 +707,42 @@ function renderDetail(c){
   const cur=dialog.querySelector('.detail-strip-cell.is-current');
   cur?.scrollIntoView({block:'nearest',inline:'center'});
  }
- // 마음 한마디 바로 저장.
- const noteSaveBtn=dialog.querySelector('[data-do="note-save"]');
- noteSaveBtn?.addEventListener('click',()=>{
-  const ta=dialog.querySelector('.detail-note-input'),status=dialog.querySelector('.detail-note-status');
-  const value=String(ta?.value||'').trim();
-  if(!value){if(status)status.textContent=t('moment.detail.notePlaceholder');ta?.focus();return;}
-  noteSaveBtn.disabled=true;
-  if(status)status.textContent=t('moment.detail.noteSaving');
-  pendingNote={seq,treeId:c.treeId,momentId:c.id,moment:c,ta,status,btn:noteSaveBtn};
-  clearTimeout(pendingNoteTimer);
-  pendingNoteTimer=setTimeout(()=>{
-   if(!pendingNote||pendingNote.seq!==seq)return;
-   pendingNote=null;
-   const s=dialog.querySelector('.detail-note-status'),b=dialog.querySelector('[data-do="note-save"]');
-   if(s)s.textContent=t('moment.detail.noteSaveFailed');
-   if(b)b.disabled=false;
-  },8000);
-  actions.saveMomentNote(c.treeId,c.id,value);
- });
+ // 마음 한마디 바로 저장. 쓴 칸도 같은 칸을 눌러 바로 고친다(빈 칸 편집기와 같은 칸).
+ const wireNoteSave=()=>{
+  const noteSaveBtn=dialog.querySelector('[data-do="note-save"]');
+  noteSaveBtn?.addEventListener('click',()=>{
+   const ta=dialog.querySelector('.detail-note-input'),status=dialog.querySelector('.detail-note-status');
+   const value=String(ta?.value||'').trim();
+   if(!value){if(status)status.textContent=t('moment.detail.notePlaceholder');ta?.focus();return;}
+   noteSaveBtn.disabled=true;
+   if(status)status.textContent=t('moment.detail.noteSaving');
+   pendingNote={seq,treeId:c.treeId,momentId:c.id,moment:c,ta,status,btn:noteSaveBtn};
+   clearTimeout(pendingNoteTimer);
+   pendingNoteTimer=setTimeout(()=>{
+    if(!pendingNote||pendingNote.seq!==seq)return;
+    pendingNote=null;
+    const s=dialog.querySelector('.detail-note-status'),b=dialog.querySelector('[data-do="note-save"]');
+    if(s)s.textContent=t('moment.detail.noteSaveFailed');
+    if(b)b.disabled=false;
+   },8000);
+   actions.saveMomentNote(c.treeId,c.id,value);
+  });
+ };
+ wireNoteSave();
+ const noteBoxEl=dialog.querySelector('[data-note-box]');
+ if(noteBoxEl&&canEditNote){
+  const openNoteEditor=()=>{
+   if(noteBoxEl.querySelector('.detail-note-input'))return;
+   noteBoxEl.removeAttribute('tabindex');noteBoxEl.removeAttribute('role');
+   noteBoxEl.innerHTML=noteEditorMarkup(String(c.note||''));
+   wireNoteSave();
+   const ta=noteBoxEl.querySelector('.detail-note-input');
+   ta?.focus();
+   try{ta?.setSelectionRange(ta.value.length,ta.value.length);}catch{}
+  };
+  noteBoxEl.addEventListener('click',openNoteEditor);
+  noteBoxEl.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openNoteEditor();}});
+ }
  // 재생 막대 금색 구간(#2631): 기존 순간 재생기 길(loadYouTubeIframeApi)로 임베드를 감싸
  // 길이·현재 위치를 받아 이 순간 구간(시작~끝)을 금색으로 얹는다. 재생기를 받지 못하면 임베드만 남는다.
  const frameEl=dialog.querySelector('.detail-frame');
@@ -768,9 +791,11 @@ addEventListener('message',event=>{
   if(detailMoment&&detailMoment.id===pending.momentId)detailMoment.note=saved;
   const zone=dialog.querySelector('[data-note-edit]');
   if(zone){
+   const box=zone.closest('[data-note-box]')||zone.parentElement;
    const text=document.createElement('p');text.className='detail-note-text';text.textContent=saved;
    const status=document.createElement('small');status.className='detail-note-saved';status.setAttribute('role','status');status.textContent=t('moment.detail.noteSaved');
-   zone.replaceWith(text,status);
+   box.replaceChildren(text,status);
+   box.setAttribute('tabindex','0');box.setAttribute('role','button');box.setAttribute('aria-label',t('moment.detail.editNote'));
   }
   return;
  }
