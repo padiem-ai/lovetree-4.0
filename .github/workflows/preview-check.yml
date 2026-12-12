@@ -1442,6 +1442,16 @@ jobs:
           node --test --test-concurrency=1 tests/v41-assist-entry-tree-board-book-2567.test.mjs
           echo "트리·보드·책 AI 입구 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2502: 말로 찾기 — 판·쉬운 추가·순간 문맥과 스위치 꺼짐 숨김. 건너뜀=실패.
+      - name: 말로 찾기 시험(건너뜀=실패 — #2502)
+        env:
+          LT_ASSIST_FIND_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-assist-find-2502.test.mjs
+          echo "말로 찾기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # B-05: 화면 간 상태 시험 연결(건너뜀=실패) — 서재가 셸 상태를 같이 보게 한다(#2286).
       - name: 화면 간 상태 시험(건너뜀=실패 — #2286)
         env:

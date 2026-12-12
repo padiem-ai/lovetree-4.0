@@ -133,14 +133,15 @@ function toolbarAssistContext(screen, titleFrom) {
     return { type: 'tree', id: 'tree', title: t('assist.entry.treeTitle'), text: t('assist.entry.treeContext', { tree: treeName(), total: list.length, untagged: list.filter((m) => !Array.isArray(m.keywords) || !m.keywords.length).length }) };
   }
   if (screen === 'board') {
-    let moment = momentTitle(byId(window.LTDEMO?.get?.() || ''));
+    const picked = byId(window.LTDEMO?.get?.() || '');
+    let moment = momentTitle(picked);
     if (!moment) moment = String(document.querySelector('#dTitle')?.textContent || '').trim();
-    return { type: 'board', id: 'board', title: t('assist.entry.boardTitle'), text: t('assist.entry.boardContext', { tree: treeName(), moment }) };
+    return { type: 'board', id: 'board', title: t('assist.entry.boardTitle'), text: t('assist.entry.boardContext', { tree: treeName(), moment }), momentId: picked?.id || '' };
   }
   if (screen === 'book') {
     const landed = document.querySelector('.landed[data-moment], .focused[data-moment]');
     const current = byId(window.LTDEMO?.get?.() || landed?.dataset?.moment || '');
-    return { type: 'book', id: 'book', title: t('assist.entry.bookTitle'), text: t('assist.entry.bookContext', { tree: treeName(), chapter: momentTitle(current) }) };
+    return { type: 'book', id: 'book', title: t('assist.entry.bookTitle'), text: t('assist.entry.bookContext', { tree: treeName(), chapter: momentTitle(current) }), momentId: current?.id || '' };
   }
   return null;
 }
