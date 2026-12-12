@@ -66,7 +66,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 /* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
 #account-confirm-hint,#account-delete-status{word-break:keep-all}
 /* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 간격만 띄운다(#2553-fix에서 row-gap 10px로 통일). */
-#account-confirm{display:block;margin-top:10px}
+#account-confirm{display:block;margin-top:10px;width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit}
+#account-confirm:focus-visible{border-color:var(--lt-gold);outline:2px solid var(--lt-gold);outline-offset:2px}
 .settings-group details{margin-top:14px}
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
