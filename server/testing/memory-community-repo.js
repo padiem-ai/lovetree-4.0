@@ -312,7 +312,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(hiddenAny)continue;
     if(isPublicSuspendedOwner(productId,row.subjectId))continue;
     if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
-    if(viewerSubjectId&&row.subjectId===viewerSubjectId)continue;
+    // #2614: 한 트리를 골라 보는 범위(treeShareId 지정)에서는 주인 본인도 그 트리를 본다 — 전체 피드에서 본인 트리를 거르는 규칙은 범위를 고르지 않을 때만 적용한다.
+    if(viewerSubjectId&&row.subjectId===viewerSubjectId&&!target)continue;
     if(viewerSubjectId&&(blocks.has(key(productId,viewerSubjectId,row.subjectId))||blocks.has(key(productId,row.subjectId,viewerSubjectId))))continue;
     out.push(copy(row));
    }
