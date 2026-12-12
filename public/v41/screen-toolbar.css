@@ -425,6 +425,10 @@ html[lang="en"] #goRoot{width:auto;min-width:92px;padding-inline:10px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#book-view-toggle){width:92.16px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#lensBtn){width:71.49px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#playAllBtn){width:88.91px}
+/* 영어 'Book·1 page·2 pages·Zoom·▶ Continue'는 한국어 고정 폭에서 넘친다. 영어에서는 글자 폭에 맞춰 넓힌다(#goRoot와 같은 방식). */
+html[lang="en"] .lt-toolbar-tools>:where(#book-display-inline){min-width:112px}
+html[lang="en"] .lt-toolbar-tools>:where(#book-view-toggle){width:auto;min-width:144px}
+html[lang="en"] .lt-toolbar-tools>:where(#lensBtn,#playAllBtn){width:auto;padding-inline:12px}
 /* 도구 줄 기호 단추(⤢ 맞춤·− 축소·＋ 확대·⛶ 전체 화면)는 글자 단추와 같은 13~14px로는 획이 가늘어 단추로 잘 안 보인다.
    단추 크기와 줄 배치는 그대로 두고 기호만 20px·700으로 키워 옆 글자 단추와 같은 무게로 맞춘다.
    보드의 #fullscreenBtn은 기호가 아니라 글자 단추('전체 화면')라 넣지 않고, 보드는 기호 단추 −·＋만 맞춘다. */

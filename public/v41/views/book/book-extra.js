@@ -1,11 +1,10 @@
 import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
-import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,END_PAGE_COPY,END_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
+import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,END_PAGE_COPY,END_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
-import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback,VIDEO_UNAVAILABLE_TEXT} from '/v41/thumb-fallback.mjs';
-import {inboxCountLabel} from '/v41/inbox-model.mjs';
+import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback} from '/v41/thumb-fallback.mjs';
 import {mountExpandControls,ytOpenUrl} from '/v41/yt-expand.mjs';
 import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability.mjs';
 import {mountTocWindow} from '/v41/views/book/book-toc-window.mjs';
@@ -33,8 +32,7 @@ if(bookShareDirect){
   // 공개 책에는 입구가 없으므로 불필요한 쪽 다시 그리기를 일으키지 않는다.
   if(owned) window.dispatchEvent(new Event('resize'));
 }
-const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
-const importLabel=value=>IMPORT_LABELS[value]||'';
+const importLabel=value=>value==='bookmark'?mediaText('book.fromBookmark','북마크에서 가져옴'):value==='backup'?mediaText('book.fromBackup','백업에서 가져옴'):'';
 const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};
 const communityApi=()=>createCommunityApi({requireLogin:()=>loginGate()?.requireLogin?.(),isMember:()=>loginGate()?.isMember?.()??true});
 const sameMomentApi=communityApi();
@@ -101,7 +99,7 @@ const mediaText=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api
 let lensPref=readLens(window.localStorage);
 try{lensOn=lensPref}catch{}
 /* 이슈 584: 돋보기는 아이콘 단추 — 글자 대신 SVG를 쓰고, 상태는 aria-pressed·말풍선으로 알린다. */
-function paintLensButton(){const b=$b('#lensBtn');if(!b)return;b.classList.toggle('active',lensPref);b.setAttribute('aria-pressed',String(lensPref));const tip='확대 — 마우스 근처를 크게 보기 · '+(lensPref?'켜짐':'꺼짐');b.setAttribute('data-lt-tip',tip);b.setAttribute('aria-label','확대 — 마우스 근처를 크게 보기')}
+function paintLensButton(){const b=$b('#lensBtn');if(!b)return;b.classList.toggle('active',lensPref);b.setAttribute('aria-pressed',String(lensPref));const tip=mediaText('book.lensAria','확대 — 마우스 근처를 크게 보기')+' · '+(lensPref?mediaText('book.lensOn','켜짐'):mediaText('book.lensOff','꺼짐'));b.setAttribute('data-lt-tip',tip);b.setAttribute('aria-label',mediaText('book.lensAria','확대 — 마우스 근처를 크게 보기'))}
 /* 이슈 584: 머리줄 단추 설명 — 브라우저 기본 title 대신 러브트리 모양 작은 말풍선.
    마우스를 올리거나 키보드 초점에 뜨고, 휴대폰(마우스 없는 기기)은 0.5초 길게 누르면 뜬다.
    설명 문구는 단추의 aria-label 과 같아서 낭독기와 눈이 같은 말을 듣는다. */
@@ -134,14 +132,14 @@ function requestNextMoment(parentId){
  if(!parentId)return;
  // #315: 공유 감상은 쓰기를 열지 않는다(버튼이 남아도 메시지를 보내지 않는다).
  if(LTDEMO.readOnly)return;
- if(window.parent===window){toast('순간 추가는 러브트리 화면에서 열 수 있어요');return}
+ if(window.parent===window){toast(mediaText('book.addMomentOnlyTree','순간 추가는 러브트리 화면에서 열 수 있어요'));return}
  // 편집기는 지금 고른 순간을 기준으로 열린다. 먼저 이 순간을 고른 뒤 추가를 연다.
  if(!postViewMessage({type:MSG.select,id:parentId}))return;
  window.parent.postMessage({...nextMomentMessage(parentId)},location.origin);
 }
 /* #2348: 마지막 위치 표시. 새 쪽은 만들지 않고 지금 쪽 흐름이나 빈 오른쪽 쪽에 둔다. */
 function storyEndMarkup(bar){
- return '<div class="story-end'+(bar?' story-end-bar':'')+'"><span class="story-end-mark" aria-hidden="true"></span><span class="story-end-text">'+t(END_PAGE_COPY)+'</span><button type="button" class="story-end-first" data-story-end-first aria-label="'+t(END_PAGE_ACTION)+'">'+t(END_PAGE_ACTION)+'</button></div>';
+ return '<div class="story-end'+(bar?' story-end-bar':'')+'"><span class="story-end-mark" aria-hidden="true"></span><span class="story-end-text">'+t(mediaText('book.endPageCopy',END_PAGE_COPY))+'</span><button type="button" class="story-end-first" data-story-end-first aria-label="'+t(mediaText('book.endPageAction',END_PAGE_ACTION))+'">'+t(mediaText('book.endPageAction',END_PAGE_ACTION))+'</button></div>';
 }
 function appendStoryEnd(host){
  if(!host)return;
@@ -169,25 +167,25 @@ function detailMeta(m){const source=importLabel(m.importedFrom);return t(LTLabel
 function detailMarkup(m,showMeta=true){
  const nextInfo=nextMomentOf(m.id);
  /* #815: 연결 이유는 적었을 때만 보인다(비면 아무것도 그리지 않는다). */
- const line=connectionLine(nextInfo?.title,nextInfo?.reason,{hideEmptyWhy:true});
+ const lineNextTitle=String(nextInfo?.title??'').trim(),lineWhy=String(nextInfo?.reason??'').trim();const line=lineNextTitle&&lineWhy?mediaText('book.connectionReasonLine','다음 순간으로 이어진 이유: {why}',{why:lineWhy}):null;
  const rangeLine=formatRange(m.startSeconds,m.endSeconds);
  // #791: 틱톡은 'TikTok에서 열기 ↗' — 주소 판정 한 벌(LTMedia.describe의 actionLabel)이 이름을 정한다.
- const tiktokOpen=m.url&&!isYouTubeUrl(m.url)?(LTMedia.describe(m.url).kind==='tiktok'?'TikTok에서 열기 ↗':LTMedia.describe(m.url).kind==='vimeo'?'Vimeo에서 열기 ↗':''):'';
- const open=tiktokOpen||(m.url&&isYouTubeUrl(m.url)?'YouTube에서 열기 ↗':'원본 링크 열기 ↗');
+ const tiktokOpen=m.url&&!isYouTubeUrl(m.url)?(LTMedia.describe(m.url).kind==='tiktok'?mediaText('media.openTikTok','TikTok에서 열기')+' ↗':LTMedia.describe(m.url).kind==='vimeo'?mediaText('media.openVimeo','Vimeo에서 열기')+' ↗':''):'';
+ const open=tiktokOpen||(m.url&&isYouTubeUrl(m.url)?mediaText('media.openYouTube','YouTube에서 열기')+' ↗':mediaText('tree.panel.source','원본 링크 열기')+' ↗');
  // #327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮길 수 있다. 공유·예시는 숨긴다.
  const canMove=(window.parent&&window.parent.LT41)?window.parent.LT41.source==='server':false;
  const view=titleViewFor(m);
  return (showMeta?'<div class="detail-kicker">'+detailMeta(m)+'</div>':'')+
   (view.main?'<h2>'+t(view.main)+'</h2>'+(view.sub&&view.sub.toLowerCase()!==view.main.trim().toLowerCase()?'<p class="video-title">▶ '+t(view.sub)+'</p>':''):'')+
-  '<p>'+t(m.note)+' · 출처: '+t(m.source)+'</p>'+
-  (rangeLine?'<p class="detail-range">기억할 구간 '+t(rangeLine)+'</p>':'')+
+  '<p>'+t(m.note)+' · '+t(mediaText('media.sourceLabel','출처: {source}',{source:m.source}))+'</p>'+
+  (rangeLine?'<p class="detail-range">'+t(mediaText('media.memoryRange','기억할 구간'))+' '+t(rangeLine)+'</p>':'')+
   '<div class="chips">'+m.keywords.map(k=>'<span class="chip">#'+t(k)+'</span>').join('')+'</div>'+
   (line?'<div class="detail-why">'+t(line)+'</div>':'')+
-  '<div class="detail-actions"><button type="button" data-detail-viewer>순간 열기</button>'+
-  '<button type="button" data-detail-stage hidden>이 무대에 한 표</button>'+
+  '<div class="detail-actions"><button type="button" data-detail-viewer>'+t(mediaText('book.detailOpen','순간 열기'))+'</button>'+
+  '<button type="button" data-detail-stage hidden>'+t(mediaText('book.stageVoteInitial','이 무대에 한 표'))+'</button>'+
   (m.url?'<a href="'+t(m.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+open+'</a>':'')+
-  '<button type="button" data-detail-index>목차에서 보기</button>'+
-  (canMove?'<button type="button" data-detail-move="'+t(m.id)+'">다른 트리로 옮기기</button>':'')+'</div>';
+  '<button type="button" data-detail-index>'+t(mediaText('book.viewInToc','목차에서 보기'))+'</button>'+
+  (canMove?'<button type="button" data-detail-move="'+t(m.id)+'">'+t(mediaText('book.moveToTree','다른 트리로 옮기기'))+'</button>':'')+'</div>';
 }
 /* #792 4단계 ⑤: 표지·고른 순간이 공개 무대일 때만 '순간 열기' 옆에 '이 무대 담기'가 선다.
    공유 번호는 주소(#share/<id>/<보기>)에서 읽는다 — 셸에 새 값을 넘기지 않는다.
@@ -223,7 +221,7 @@ function placeDetail(id,card){
   rightPage.innerHTML='<div class="page-detail">'+detailMarkup(m)+'</div>';
  }else{
   const panel=$b('#detailSide');if(!panel)return;
-  panel.innerHTML='<div class="detail-top"><span class="detail-kicker">'+detailMeta(m)+'</span><button type="button" class="close" data-detail-close aria-label="상세 닫기">×</button></div><div class="side-detail">'+detailMarkup(m,false)+'</div>';
+  panel.innerHTML='<div class="detail-top"><span class="detail-kicker">'+detailMeta(m)+'</span><button type="button" class="close" data-detail-close aria-label="'+t(mediaText('book.detailCloseAria','상세 닫기'))+'">×</button></div><div class="side-detail">'+detailMarkup(m,false)+'</div>';
   panel.hidden=false;
   if(narrow()){panel.style.top='';}
   else{
@@ -285,8 +283,8 @@ function closeMomentMenu(){document.getElementById('momentMoreMenu')?.remove()}
 function openMomentMenu(button){
  closeMomentMenu();
  const r=button.getBoundingClientRect(),menu=document.createElement('div');
- menu.id='momentMoreMenu';menu.className='moment-more-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','이 순간 메뉴');
- menu.innerHTML='<button type="button" role="menuitem" data-cover-this="'+t(button.dataset.momentMore)+'">이 순간을 표지로</button>';
+ menu.id='momentMoreMenu';menu.className='moment-more-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',mediaText('book.momentMenuAria','이 순간 메뉴'));
+ menu.innerHTML='<button type="button" role="menuitem" data-cover-this="'+t(button.dataset.momentMore)+'">'+t(mediaText('book.setAsCover','이 순간을 표지로'))+'</button>';
  document.body.append(menu);
  const x=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,r.right-menu.offsetWidth));let y=r.bottom+6;
  if(y+menu.offsetHeight>innerHeight-8)y=Math.max(8,r.top-menu.offsetHeight-6);
@@ -298,7 +296,7 @@ function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
  const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start,window.LT41_I18N?.getLang?.()||'');
  if(!url){if(media&&media.openUrl)window.open(media.openUrl,'_blank','noopener');return}
- const frame=document.createElement('iframe');frame.className='yt-frame'+(yt.dataset.ytVertical==='1'?' is-vertical':'');frame.src=url;frame.title='YouTube 영상 재생';
+ const frame=document.createElement('iframe');frame.className='yt-frame'+(yt.dataset.ytVertical==='1'?' is-vertical':'');frame.src=url;frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // 버튼은 썸네일 밖 아래 줄에 있다. 재생기는 이전과 같이 카드 본체를 대체한다.
@@ -308,7 +306,7 @@ function playInline(yt,media){
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
  mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
  // #1920 17: 구간(또는 저장한 시작)부터 재생했으면 영상 처음부터 다시 볼 길을 둔다.
- if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>처음부터 보기</button>');
+ if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
 // #791: 책 틱톡 칸 그 자리 재생 — 재생을 누른 뒤에만 틱톡 재생기 틀을 세로 칸에 넣는다. 짧은 주소는
 // 서버 조회로 번호를 얻고, 구간 시작·끝은 저장 값을 지킨다. 오류면 썸네일 칸으로 되돌린다.
@@ -325,7 +323,7 @@ async function playTiktokInlineBook(btn,fromStart=false){
  if(!videoId){try{const found=await mod.fetchTiktokVideo(url);videoId=found?found.videoId:'';}catch{videoId='';}}
  const embed=mod.tiktokEmbedUrl(videoId);
  if(!embed){btn.disabled=false;return;}
- const frame=document.createElement('iframe');frame.className='yt-frame is-vertical';frame.src=embed;frame.title='TikTok 영상 재생';
+ const frame=document.createElement('iframe');frame.className='yt-frame is-vertical';frame.src=embed;frame.title=mediaText('book.tiktokPlayTitle','TikTok 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  box.replaceChildren(frame);
@@ -338,7 +336,7 @@ async function playTiktokInlineBook(btn,fromStart=false){
  const originalRemove=frame.remove.bind(frame);
  frame.remove=()=>{session.destroy();originalRemove();};
  btn.remove();
- if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">처음부터 보기</button>');
+ if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
@@ -359,7 +357,7 @@ document.addEventListener('click',e=>{
   const host=fromStart.closest('.clipping');
   if(!host)return;
   const videoId=fromStart.dataset.ytFromStart,vertical=fromStart.dataset.ytVertical==='1';
-  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');frame.title='YouTube 영상 재생';
+  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
   mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);
@@ -372,7 +370,7 @@ document.addEventListener('click',e=>{
  if(coverPick){e.preventDefault();e.stopPropagation();closeMomentMenu();let treeId='';try{treeId=parent.LT41?.tree?.id||''}catch{}if(treeId)postViewMessage({type:MSG.coverPick,treeId,momentId:coverPick.dataset.coverThis});return}
  if(!e.target.closest?.('#momentMoreMenu'))closeMomentMenu();
  const noteMore=e.target.closest&&e.target.closest('[data-note-more]');
- if(noteMore){e.preventDefault();e.stopPropagation();const wrap=noteMore.closest('.moment-note-wrap');if(wrap){const open=wrap.classList.toggle('is-open');noteMore.textContent=open?'접기':'더 보기';noteMore.setAttribute('aria-expanded',String(open));}return}
+ if(noteMore){e.preventDefault();e.stopPropagation();const wrap=noteMore.closest('.moment-note-wrap');if(wrap){const open=wrap.classList.toggle('is-open');noteMore.textContent=open?mediaText('tree.fold','접기'):mediaText('shelf.findMore','더 보기');noteMore.setAttribute('aria-expanded',String(open));}return}
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
  // #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 책 복귀.
  const expand=e.target.closest('[data-yt-expand]');
@@ -407,11 +405,11 @@ document.addEventListener('click',e=>{
   if(titleOpen)openTitles.add(titleId);else openTitles.delete(titleId);
   titleBtn.classList.toggle('title-open',titleOpen);
   titleBtn.setAttribute('aria-expanded',String(titleOpen));
-  titleBtn.setAttribute('aria-label',(titleOpen?'제목 접기: ':readOnlyTitle?'전체 제목 보기: ':'제목 고치기: ')+titleBtn.textContent);
+  titleBtn.setAttribute('aria-label',titleOpen?mediaText('book.titleCollapseAria','제목 접기: {title}',{title:titleBtn.textContent}):readOnlyTitle?mediaText('book.titleExpandAria','전체 제목 보기: {title}',{title:titleBtn.textContent}):mediaText('book.titleEditAria','제목 고치기: {title}',{title:titleBtn.textContent}));
   if(readOnlyTitle&&titleOpen)requestAnimationFrame(()=>titleBtn.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
   return}
  const edit=e.target.closest('[data-title-edit],[data-note-edit]');
- if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
+ if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast(mediaText('book.editMomentOnlyTree','이 순간 고치기는 러브트리 화면에서 열 수 있어요'));return}
   if(!postViewMessage({type:MSG.select,id}))return;
   window.parent.postMessage({type:MSG.write,mode:'edit',momentId:id},location.origin);return}
  if(e.target.closest('[data-detail-viewer]')){e.preventDefault();/* #2087: 누른 단추를 그대로 넘겨 닫을 때 초점이 돌아올 자리를 남긴다. */openViewer(e.target.closest('[data-detail-viewer]'));return}
@@ -435,23 +433,24 @@ function paintTitle(m){
  const date=m.date?formatDisplayDate(m.date,ltDateStyle()):'';
  const range=formatRange(m.startSeconds,m.endSeconds);
  const metaText=[date,range,m.emotion,importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
- const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> 고치기</button>':'';
+ const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> '+t(mediaText('book.editBtn','고치기'))+'</button>':'';
  // #2017 채택: 보고 있는 쪽(순간)의 ⋯ 메뉴 — '이 순간을 표지로'. 내 트리(쓸 수 있는 기록)의 영상 순간에만 둔다.
- const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="이 순간 메뉴" aria-haspopup="menu">⋯</button>':'';
+ const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="'+t(mediaText('book.momentMenuAria','이 순간 메뉴'))+'" aria-haspopup="menu">⋯</button>':'';
  const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+more+'</div>';
  /* #635: 유튜브 제목이 사용자 제목과 같으면(앞뒤 공백·대소문자 무시) '▶ 제목' 줄은 두 번 보이지 않게 감춘다. */
- const mainText=String(parts.main||'').trim(),mediaText=String(parts.media||'').trim(),mediaDup=!!mainText&&(mediaText.toLowerCase()===mainText.toLowerCase()||mediaText.toLowerCase().startsWith(mainText.toLowerCase()));
- const sub=mediaText&&!mediaDup?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
+ const mainText=String(parts.main||'').trim(),mediaTitle=String(parts.media||'').trim(),mediaDup=!!mainText&&(mediaTitle.toLowerCase()===mainText.toLowerCase()||mediaTitle.toLowerCase().startsWith(mainText.toLowerCase()));
+ const sub=mediaTitle&&!mediaDup?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
  const guestTitle=LTDEMO.readOnly&&!m.synthetic;
  const expandedTitle=openTitles.has(m.id);
- const titleLabel=expandedTitle?'제목 접기: ':'제목 고치기: ';
+ const titleLabelKey=expandedTitle?'book.titleCollapseAria':'book.titleEditAria';
+ const titleLabelKo=expandedTitle?'제목 접기: {title}':'제목 고치기: {title}';
  const heading=parts.main?(hands.title
-  ?'<div class="moment-heading"><button type="button" class="moment-title-button'+(expandedTitle?' title-open':'')+'" data-title-edit="'+t(m.id)+'" aria-label="'+titleLabel+t(parts.main)+'"'+(expandedTitle?' aria-expanded="true"':'')+'>'+t(parts.main)+'</button></div>'
+  ?'<div class="moment-heading"><button type="button" class="moment-title-button'+(expandedTitle?' title-open':'')+'" data-title-edit="'+t(m.id)+'" aria-label="'+t(mediaText(titleLabelKey,titleLabelKo,{title:parts.main}))+'"'+(expandedTitle?' aria-expanded="true"':'')+'>'+t(parts.main)+'</button></div>'
   :guestTitle?'<h3 class="guest-title-candidate" data-title-view="'+t(m.id)+'">'+t(parts.main)+'</h3>'
   :'<h3>'+t(parts.main)+'</h3>'):'';
  /* #537: 마음 한마디가 비었을 때 '이 순간에 남기고 싶은 마음을 적어 보세요…' 안내를 내용처럼 그리지 않는다.
     (감상 화면에서 안내 글과 실제 마음이 같은 모양이라 내용으로 읽혔다 — 비면 아무것도 그리지 않는다.) */
- const note=noteText?'<div class="moment-note-wrap"><p class="moment-note">'+t(noteText)+'</p>'+(noteText.length>96?'<button type="button" class="moment-note-more" data-note-more aria-expanded="false">더 보기</button>':'')+'</div>':'';
+ const note=noteText?'<div class="moment-note-wrap"><p class="moment-note">'+t(noteText)+'</p>'+(noteText.length>96?'<button type="button" class="moment-note-more" data-note-more aria-expanded="false">'+t(mediaText('shelf.findMore','더 보기'))+'</button>':'')+'</div>':'';
  /* #627: 책 쪽(카드)에도 확정된 꾀리표를 1~3개 작게 보인다(노래 → 멤버 → 무대 순서). 유튜브·링크 쪽은
     book-extra의 momentContent가 paintTitle로 제목 줄을 다시 그리므로 여기에 함께 그린다. 꾀리표가 없으면
     아무것도 더하지 않는다(원본 모양 보존). LTTagLine이 늦게 도착하면 빈 채로 지나가고 다음 그리기에서 붙는다. */
@@ -462,7 +461,7 @@ function paintTitle(m){
     메모가 없으면 내 책에서만 흐린 '이 순간에 한마디 적기'(누르면 고치기와 같은 곳)를 두고,
     손님 책은 칸을 비워 둔다(#537: 안내 글을 내용처럼 그리지 않는다). 동반(합성) 쪽은 원본 모양을 유지한다. */
  const canWrite=!LTDEMO.readOnly&&!m.synthetic;
- const storyInvite=canWrite?'<button type="button" class="moment-story-empty" data-title-edit="'+t(m.id)+'">이 순간에 한마디 적기</button>':'';
+ const storyInvite=canWrite?'<button type="button" class="moment-story-empty" data-title-edit="'+t(m.id)+'">'+t(mediaText('book.writeNoteInvite','이 순간에 한마디 적기'))+'</button>':'';
  const story='<div class="moment-story">'+(note||storyInvite)+tagRow+'</div>';
  // Public counts belong to public books only; private cards retain their original markup.
  return '<div class="moment-title">'+meta+heading+sub+story+'</div>'+
@@ -621,7 +620,7 @@ renderSpread=function(idx,focusId=null,land=true){
       다음 순간을 남기라는 말은 맞지 않다. 내 트리에서는 값이 비면 안내 문장+단추를 그대로 둔다. */
    if(!LTDEMO.readOnly){
     const flow=host.querySelector('.page-content')||host;
-    flow.insertAdjacentHTML('beforeend','<div class="next-page"><div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(one.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>');
+    flow.insertAdjacentHTML('beforeend','<div class="next-page"><div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(one.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>');
     try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
    }
    }
@@ -637,7 +636,7 @@ renderSpread=function(idx,focusId=null,land=true){
    /* #2348: 합성 빈 오른쪽 쪽 가운데에 이야기 끝을 두고, 내 책이면 기존 안내·단추를 그 아래에 그대로 둔다. */
    rightPage.innerHTML=LTDEMO.readOnly
     ?'<div class="story-end-page">'+storyEndMarkup()+'</div>'
-    :'<div class="next-page">'+storyEndMarkup()+'<div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>';
+    :'<div class="next-page">'+storyEndMarkup()+'<div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>';
   }else if(current===pageCount()-1){
    /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다. */
    appendStoryEnd(rightPage);
@@ -652,7 +651,7 @@ renderSpread=function(idx,focusId=null,land=true){
 const STORY_TIP_KEY='lt41.tips.bookStory';
 let storyTipOpen=false,storyRequest=null;
 try{storyTipOpen=!LTDEMO.readOnly&&LTDEMO.moments.length>=2&&localStorage.getItem(STORY_TIP_KEY)!=='1';if(storyTipOpen)localStorage.setItem(STORY_TIP_KEY,'1')}catch{storyTipOpen=!LTDEMO.readOnly&&LTDEMO.moments.length>=2}
-function storyTipMarkup(){return !LTDEMO.readOnly&&storyTipOpen?'<div class="story-tip" role="note"><span>두 순간 사이에 한마디를 남기면, 책이 이야기처럼 이어져요. 안 적어도 괜찮아요.</span><button type="button" data-story-tip-dismiss>알겠어요</button></div>':''}
+function storyTipMarkup(){return !LTDEMO.readOnly&&storyTipOpen?'<div class="story-tip" role="note"><span>'+t(mediaText('book.storyTip','두 순간 사이에 한마디를 남기면, 책이 이야기처럼 이어져요. 안 적어도 괜찮아요.'))+'</span><button type="button" data-story-tip-dismiss>'+t(mediaText('book.storyTipDismiss','알겠어요'))+'</button></div>':''}
 updateConnectionSummary=function(id){
  const next=nextMomentOf(id),host=$b('#whyMargin'),tipHost=$b('#storyTipHost'),momentId=String(id||'');
  if(!host)return;
@@ -663,7 +662,7 @@ updateConnectionSummary=function(id){
  if(next){
   const reason=String(next.reason||'').trim();
   if(LTDEMO.writable){
-   const label=reason?'→ '+reason:'＋ 두 순간을 잇는 한마디';
+   const label=reason?'→ '+reason:'＋ '+mediaText('tree.panel.whyInput','두 순간을 잇는 한마디');
    action='<button type="button" class="story-action" data-story-open data-from-moment="'+t(momentId)+'" data-to-moment="'+t(next.id)+'">'+t(label)+'</button>';
   }else if(reason){action='<span class="story-action story-readonly">→ '+t(reason)+'</span>'}
  }
@@ -676,7 +675,7 @@ function openStoryEditor(fromMomentId,toMomentId,initial=''){
  /* #875: 안내는 책 바깥 아래 host로, 편집 칸은 지금 자리(#800)에 둔다. */
  const tip=storyTipMarkup(),tipHost=$b('#storyTipHost');
  if(tipHost){if(tip){tipHost.hidden=false;tipHost.innerHTML=tip}else{tipHost.hidden=true;tipHost.replaceChildren()}}
- host.innerHTML='<form class="story-editor" data-story-form data-from-moment="'+t(fromMomentId)+'" data-to-moment="'+t(toMomentId)+'"><input name="relation" maxlength="100" aria-label="두 순간을 잇는 한마디" placeholder="두 순간을 잇는 한마디" value="'+t(initial)+'"><button type="submit">저장</button><button type="button" data-story-cancel>취소</button></form>';
+ host.innerHTML='<form class="story-editor" data-story-form data-from-moment="'+t(fromMomentId)+'" data-to-moment="'+t(toMomentId)+'"><input name="relation" maxlength="100" aria-label="'+t(mediaText('tree.panel.whyInput','두 순간을 잇는 한마디'))+'" placeholder="'+t(mediaText('tree.panel.whyInput','두 순간을 잇는 한마디'))+'" value="'+t(initial)+'"><button type="submit">'+t(mediaText('tree.panel.whySave','저장'))+'</button><button type="button" data-story-cancel>'+t(mediaText('tree.panel.whyCancel','취소'))+'</button></form>';
  host.hidden=false;
  const input=host.querySelector('input[name="relation"]');input?.focus();
 }
@@ -691,11 +690,11 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
  const form=e.target.closest?.('[data-story-form]');if(!form)return;
  e.preventDefault();
- if(!LTDEMO.writable||window.parent===window){toast('저장할 수 없는 화면이에요.');return}
+ if(!LTDEMO.writable||window.parent===window){toast(mediaText('book.cantSaveHere','저장할 수 없는 화면이에요.'));return}
  const input=form.querySelector('input[name="relation"]'),relation=String(input?.value||'').trim();
- if(relation.length>100){toast('한마디는 100자까지 적을 수 있어요.');return}
+ if(relation.length>100){toast(mediaText('tree.panel.whyTooLong','한마디는 100자까지 적을 수 있어요.'));return}
  const fromMomentId=form.dataset.fromMoment||'',momentId=form.dataset.toMoment||'',child=LTDEMO.moments.find(item=>item.id===momentId);
- if(!child||child.parentId!==fromMomentId){toast('이어진 순간을 찾지 못했어요.');return}
+ if(!child||child.parentId!==fromMomentId){toast(mediaText('book.storyTargetMissing','이어진 순간을 찾지 못했어요.'));return}
  storyRequest={treeId:LTDEMO.treeId,fromMomentId,momentId};
  const save=form.querySelector('button[type="submit"]');if(save)save.disabled=true;
  window.parent.postMessage({type:MSG.storySave,treeId:LTDEMO.treeId,fromMomentId,momentId,relation},location.origin);
@@ -705,7 +704,7 @@ addEventListener('message',event=>{
  if(!isShellMessage(event)||data?.type!==MSG.storySaved||!storyRequest)return;
  if(data.treeId!==storyRequest.treeId||data.fromMomentId!==storyRequest.fromMomentId||data.momentId!==storyRequest.momentId)return;
  const request=storyRequest;storyRequest=null;
- if(!data.ok){toast(data.error||'저장하지 못했어요.');const save=$b('[data-story-form] button[type="submit"]');if(save)save.disabled=false;return}
+ if(!data.ok){toast(data.error||mediaText('tree.panel.whyFailed','저장하지 못했어요.'));const save=$b('[data-story-form] button[type="submit"]');if(save)save.disabled=false;return}
  const child=LTDEMO.moments.find(item=>item.id===request.momentId);
  if(child)child.relation=String(data.relation||'');
  const edge=LTDEMO.edges.find(item=>item.kind==='parent'&&item.from===request.fromMomentId&&item.to===request.momentId);
@@ -723,7 +722,7 @@ const orderedTrees=()=>{const list=Array.isArray(LTDEMO.library)?[...LTDEMO.libr
 // #1871: 첫 열기 미리보기의 겉만 있는 트리(previewStub)는 시작·표지 순간만 들고 있다 — 순간 수는 서버가 센 momentCount를 쓴다(전체 문서가 온 뒤와 같은 글자).
 const treeMomentCount=tree=>tree.previewStub===true&&Number.isSafeInteger(tree.momentCount)?tree.momentCount:(tree.moments?.length||0);
 // #2135: 다른 화면과 같은 이름(모아둔 순간 N).
-const treeCountText=tree=>tree.inbox===true?inboxCountLabel(treeMomentCount(tree)):(treeMomentCount(tree)+'개의 순간');
+const treeCountText=tree=>tree.inbox===true?mediaText('book.inboxCount','모아둔 순간 {count}',{count:treeMomentCount(tree)}):mediaText('book.treeMomentCount','{count}개의 순간',{count:treeMomentCount(tree)});
 const treeCoverSpan=(tree,index=0)=>{
  // 표지 판정은 책장과 같은 규칙(shelf-model coverChoice): 표지 사진 > 디자인 표지 > 기본 색.
  const choice=coverChoice(tree,index,COVER_PALETTE);
@@ -737,7 +736,7 @@ function otherTreesBlock(){
  if(LTDEMO.readOnly)return '';/* 공유·예시에서는 다른 트리로 갈 수 없다(셸의 이동 규칙도 막힌다) — #635: 빈 문자열을 돌려준다(맨 return은 undefined가 문자열에 그대로 붙었다) */
  const others=orderedTrees().filter(tree=>tree.id!==currentTreeId()).slice(0,3);
  if(!others.length)return '';
- return '<div class="other-trees"><b>다른 트리 보기</b><div class="other-tree-row">'+others.map((tree,index)=>'<button type="button" class="other-tree" data-open-tree="'+t(tree.id)+'" data-open-moment="'+t(tree.moments?.[0]?.id||'')+'">'+treeCoverSpan(tree,index)+'<span class="other-tree-name">'+t(treeTitleText(tree.title))+'</span><small>'+t(treeCountText(tree))+'</small></button>').join('')+'</div></div>';
+ return '<div class="other-trees"><b>'+t(mediaText('book.otherTrees','다른 트리 보기'))+'</b><div class="other-tree-row">'+others.map((tree,index)=>'<button type="button" class="other-tree" data-open-tree="'+t(tree.id)+'" data-open-moment="'+t(tree.moments?.[0]?.id||'')+'">'+treeCoverSpan(tree,index)+'<span class="other-tree-name">'+t(treeTitleText(tree.title))+'</span><small>'+t(treeCountText(tree))+'</small></button>').join('')+'</div></div>';
 }
 const treeMenu=$b('#treeMenuPanel'),treeTrigger=$b('#bookTitleBtn');
 function closeTreeMenu(){if(!treeMenu||treeMenu.hidden)return;treeMenu.hidden=true;treeTrigger.setAttribute('aria-expanded','false')}
@@ -780,9 +779,9 @@ function journeyMarkup(item,raw,jump,styledDate){
  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+jump+'" data-focus="'+t(item.id)+'">'+
   '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
   '<span class="journey-node" aria-hidden="true"></span>'+
-  '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?('장 '+item.spreadNo+' · 순간 '+item.momentNo+' · '):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
-  '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">지금 보는 순간</span>':'')+'</span>'+
-  '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+VIDEO_UNAVAILABLE_TEXT+'</small>'+
+  '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?mediaText('book.journeySpreadMoment','장 {spread} · 순간 {moment} · ',{spread:item.spreadNo,moment:item.momentNo}):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
+  '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">'+t(mediaText('book.nowViewing','지금 보는 순간'))+'</span>':'')+'</span>'+
+  '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+t(mediaText('book.videoUnavailable','영상을 볼 수 없어요'))+'</small>'+
   emotion+'</span></button>'+
   (item.reason?'<p class="journey-reason">↳ '+t(item.reason)+'</p>':'');
 }
@@ -815,7 +814,7 @@ function renderToc(){
  if(isFlow){
   const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,selected,titleMainFor);
   tocWindow=mountTocWindow(flow,journey.items,item=>markup(item),rowHeight,tocPositions.get(flow));
-  $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
+  $b('#journeySummary').textContent=journey.days===null?mediaText('book.journeySteps','{count}단계',{count:journey.steps}):mediaText('book.journeySteps','{count}단계',{count:journey.steps})+' · '+(journey.days===0?mediaText('book.journeyFirstDay','첫날'):mediaText('book.journeyDayN','{days}일째',{days:journey.days}));
  }else{
   const first=LTDEMO.moments[0]?.id;
   const renderRow=(step,index)=>{
@@ -825,7 +824,7 @@ function renderToc(){
     spreadNo:step.spread+1,momentNo:index+1},raw);
   };
   tocWindow=mountTocWindow(spreads,steps,renderRow,rowHeight,tocPositions.get(spreads));
-  $b('#journeySummary').textContent=steps.length+'개 · '+SPREADS.length+'장';
+  $b('#journeySummary').textContent=mediaText('book.tocMomentsCount','{count}개',{count:steps.length})+' · '+mediaText('book.tocSpreadsCount','{count}장',{count:SPREADS.length});
  }
 }
 function openJourney(){openArchive()}
@@ -906,6 +905,9 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e
 addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;const nextStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';try{document.documentElement.setAttribute('data-lt-date-style',nextStyle)}catch{}/* #1871: 뜰 때 셸이 보내는 첫 알림은 대개 지금 그린 표기와 같다 — 그 첫 알림만, 마지막으로 그릴 때 쓴 표기와 같으면 다시 그리지 않는다(첫 그림 앞의 한 번).
    1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
+// #2562 후속: 펼침면의 화면 글(눈썹 줄·이유·동반 쪽·갈래 이름)은 classic 스크립트 때 사전보다 먼저 굳을 수 있어, 사전을 읽을 수 있는 이 자리에서 한 번 다시 만든다.
+try{const rebuiltSpreads=LT59Model.buildSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
+const bookEmptyNote=document.querySelector('.book-empty');if(bookEmptyNote)bookEmptyNote.textContent=mediaText('book.emptyTree','이 트리에 아직 순간이 없어요.');
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).
 try{renderSpread(current,LTDEMO.get(),false)}catch{}
@@ -934,9 +936,9 @@ function titleAriaSync(){
   const guest=btn.hasAttribute('data-title-view');
   const clipped=btn.scrollHeight>btn.clientHeight+1;
   if(clipped)btn.dataset.titleClipped='true';
-  if(open){btn.setAttribute('aria-expanded','true');btn.setAttribute('aria-label','제목 접기: '+btn.textContent);}
-  else if(clipped||btn.dataset.titleClipped==='true'){btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-label',(guest?'전체 제목 보기: ':'제목 고치기: ')+btn.textContent);}
-  else{delete btn.dataset.titleClipped;btn.removeAttribute('aria-expanded');btn.setAttribute('aria-label',(guest?'제목: ':'제목 고치기: ')+btn.textContent);}
+  if(open){btn.setAttribute('aria-expanded','true');btn.setAttribute('aria-label',mediaText('book.titleCollapseAria','제목 접기: {title}',{title:btn.textContent}));}
+  else if(clipped||btn.dataset.titleClipped==='true'){btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-label',guest?mediaText('book.titleExpandAria','전체 제목 보기: {title}',{title:btn.textContent}):mediaText('book.titleEditAria','제목 고치기: {title}',{title:btn.textContent}));}
+  else{delete btn.dataset.titleClipped;btn.removeAttribute('aria-expanded');btn.setAttribute('aria-label',guest?mediaText('book.titleAria','제목: {title}',{title:btn.textContent}):mediaText('book.titleEditAria','제목 고치기: {title}',{title:btn.textContent}));}
  }
 }
 const titleAriaObserver=new MutationObserver(()=>requestAnimationFrame(titleAriaSync));
