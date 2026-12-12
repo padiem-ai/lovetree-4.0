@@ -157,6 +157,7 @@ test('#2614 번역이 진행되는 동안 자동 넘김은 멈추고 번역이 �
     browser = await chromium.launch({headless: true});
     const ctx = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     try {
+      await ctx.addCookies([world.cookie('visitor')]);
       await ctx.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType: 'image/svg+xml', body: poster()});
