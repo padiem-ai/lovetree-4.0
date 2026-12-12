@@ -75,8 +75,8 @@ test('Max로 정하면 등급이 바뀌고 기록이 남으며, 같은 등급을
 test('등급을 바꾸면 이전 등급이 기록과 함께 바뀌고, Free로 정하면 행이 없어진다', async () => {
   const w = await world();
   assert.equal((await w.call(ADMIN, 'PUT', MEMBER, { tier: 'plus' })).body.tier, 'plus');
-  assert.equal(await w.resolver.isUnlimited(MEMBER), false, 'Plus는 한도가 있다');
-  assert.deepEqual(await w.resolver.entitlement(MEMBER, { limits: TRANSLATION_TIER_LIMITS }), { tier: 'plus', limit: 500, unlimited: false });
+  assert.equal(await w.resolver.isUnlimited(MEMBER), false, 'Plus 등급 자체는 isUnlimited가 아니다');
+  assert.deepEqual(await w.resolver.entitlement(MEMBER, { limits: TRANSLATION_TIER_LIMITS }), { tier: 'plus', limit: null, unlimited: true });
   assert.equal((await w.call(ADMIN, 'PUT', MEMBER, { tier: 'pro', reason: '올림' })).body.changed, true);
   assert.equal((await w.call(ADMIN, 'PUT', MEMBER, { tier: 'free', reason: '내림' })).body.tier, 'free');
   assert.equal(await w.tierRepo.tierFor({ productId: PRODUCT, subjectId: MEMBER }), null, 'Free 정하기는 등급 행을 지운다');

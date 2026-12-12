@@ -71,10 +71,10 @@ test('등급 행이 있는데 표에 그 등급이 없으면 free 한도로 떨�
 });
 
 // #2441 사용자 글 번역 한도: 같은 판정 함수에 번역 전용 표를 넘겨 쓴다(대표 결정 12-10).
-test('#2441 번역 한도 표: free 10, plus·pro 500, max 무제한(옛 beta 행 포함), 역할은 무제한', () => {
+test('#2441 번역 한도 표: free 10, plus·pro·max 무제한(12-12 테스트 기간 결정, 옛 beta 행 포함), 역할은 무제한', () => {
   const limits = TRANSLATION_TIER_LIMITS;
   assert.deepEqual(entitlementFor({ now: at, limits }), { tier: 'free', limit: 10, unlimited: false });
-  for (const tier of ['plus', 'pro']) assert.deepEqual(entitlementFor({ tier, now: at, limits }), { tier, limit: 500, unlimited: false }, tier);
+  for (const tier of ['plus', 'pro']) assert.deepEqual(entitlementFor({ tier, now: at, limits }), { tier, limit: null, unlimited: true }, tier);
   assert.deepEqual(entitlementFor({ tier: 'max', now: at, limits }), { tier: 'max', limit: null, unlimited: true });
   assert.deepEqual(entitlementFor({ tier: 'beta', now: at, limits }), { tier: 'max', limit: null, unlimited: true });
   for (const role of ['admin', 'ai_customer']) assert.equal(entitlementFor({ role, now: at, limits }).unlimited, true, role);
@@ -102,7 +102,8 @@ test('#2528 max와 옛 beta 행은 한도 표의 숫자와 상관없이 무제�
 });
 
 test('#2528 entitlementFor 는 isUnlimited 와 같은 답을 낸다(판정이 두 곳이 아니다)', () => {
-  const cases = [{}, { role: 'admin' }, { role: 'ai_customer' }, { role: 'tester' }, { tier: 'max' }, { tier: 'beta' }, { tier: 'plus' }, { tier: 'beta', expiresAt: new Date(NOW - 1) }, { role: 'x', tier: 'beta' }];
+  // plus는 제외한다: 테스트 기간 번역 표에서는 무제한이지만 isUnlimited 판정 자체는 거짓이라 이 동등성이 성립하지 않는다(위 #2441 시험이 표의 무제한을 고정한다).
+  const cases = [{}, { role: 'admin' }, { role: 'ai_customer' }, { role: 'tester' }, { tier: 'max' }, { tier: 'beta' }, { tier: 'beta', expiresAt: new Date(NOW - 1) }, { role: 'x', tier: 'beta' }];
   for (const user of cases) assert.equal(entitlementFor({ ...user, now: at, limits: TRANSLATION_TIER_LIMITS }).unlimited, isUnlimited({ ...user, now: at }), JSON.stringify(user));
 });
 
