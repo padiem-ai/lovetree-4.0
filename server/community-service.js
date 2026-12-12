@@ -855,9 +855,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      const momentVideoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
      if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(momentVideoId&&!vertical):!(vertical||momentVideoId)))continue;
      const videoId=momentVideoId;
-     const id=videoId||moment.id;
-     if(seen.has(id)||seen.has(moment.id))continue;
-     seen.add(id);seen.add(moment.id);
+     // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이다 — 중복 키를 순간 아이디로 본다. 전체·주인·팔로우 피드는 영상 기준을 그대로 둔다.
+     if(shareId!==null){
+      if(seen.has(moment.id))continue;
+      seen.add(moment.id);
+     }else{
+      const id=videoId||moment.id;
+      if(seen.has(id)||seen.has(moment.id))continue;
+      seen.add(id);seen.add(moment.id);
+     }
      countArtistTags(moment.keywords,groupCounts);
      if(!matchesTag(moment))continue;
      found.push(feedMomentItem(moment,tree,share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)));

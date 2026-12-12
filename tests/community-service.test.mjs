@@ -1114,6 +1114,25 @@ test('moments: 가로 영상 썸네일은 hqdefault, 세로만 oardefault (없�
  assert.ok(port&&port.thumbnail.includes('/oardefault.jpg'),'세로 썸네일은 oardefault: '+(port&&port.thumbnail));
 });
 
+test('#2627 moments: 같은 영상의 다른 구간 순간은 트리 범위에서 각각 나오고 전체 피드에서는 하나만 나온다',async()=>{
+ const d=momentsSetup();
+ const saved=await d.save('alice','한 영상 세 구간',[
+  {title:'구간 하나',url:SHORTS_URL('samevid2627'),startSeconds:5,endSeconds:15},
+  {title:'구간 둘',url:SHORTS_URL('samevid2627'),startSeconds:25,endSeconds:35},
+  {title:'구간 셋',url:SHORTS_URL('samevid2627'),startSeconds:45,endSeconds:55},
+ ]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ d.seed();
+ const treeScope=await d.service.moments({shareId:saved.shareId,limit:30,orientation:'all'});
+ assert.equal(treeScope.items.length,3,'트리 범위에서는 같은 영상이어도 순간 셋이 각각 나온다: '+treeScope.items.map(i=>i.title).join(','));
+ assert.deepEqual(new Set(treeScope.items.map(i=>i.id)),new Set(saved.tree.moments.map(m=>m.id)),'순간 아이디가 셋 다');
+ assert.deepEqual(treeScope.items.map(i=>i.startSeconds).sort((a,b)=>a-b),[5,25,45],'구간 시작 시간이 순간마다 다르다');
+ const page2=await d.service.moments({shareId:saved.shareId,limit:30,orientation:'all',exclude:treeScope.items.map(i=>i.id)});
+ assert.equal(page2.items.length,0,'이미 본 순간 아이디를 제외하면 다음 쪽은 비다');
+ const all=await d.service.moments({limit:30,orientation:'all'});
+ assert.equal(all.items.filter(i=>i.videoId==='samevid2627').length,1,'전체 피드는 같은 영상이 하나만 나온다');
+});
+
 test('moments: 이미 본 영상 id 제외·가수 태그 거르기·상한을 지킨다',async()=>{
  const d=momentsSetup();
  await d.save('alice','트리',[
@@ -1263,8 +1282,9 @@ test('#1356 이 트리만: 없는 shareId·잘못된 형식은 빈 목록, tag·
  assert.equal(await total('limit=30&shareId='+encodeURIComponent('bad id!!/../../x'+'y'.repeat(20))),0,'허용되지 않는 문자는 빈 목록');
  assert.equal(await total('limit=30&shareId='+'z'.repeat(65)),0,'너무 긴 형식은 빈 목록');
  assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수A')),1,'tag와 함께: 앨리스 트리의 그 가수만');
- assert.equal(await total('limit=30&shareId='+alice.shareId+'&exclude=aaaa1111111'),1,'exclude와 함께: 본 영상은 뺀다');
- assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수B')+'&exclude=bbbb2222222'),0,'tag·exclude 둘 다: 남는 것 없음');
+ // #2627: 트리 범위의 exclude는 순간 아이디 기준이다(영상 기준은 전체 피드 전용).
+ assert.equal(await total('limit=30&shareId='+alice.shareId+'&exclude='+alice.tree.moments[0].id),1,'exclude와 함께: 본 순간은 뺀다');
+ assert.equal(await total('limit=30&shareId='+alice.shareId+'&tag='+encodeURIComponent('가수:가수B')+'&exclude='+alice.tree.moments[1].id),0,'tag·exclude 둘 다: 남는 것 없음');
 });
 
 test('담기: 공개 순간을 고른 트리에 복사해도 원본 공개 트리는 그대로다',async()=>{
@@ -1744,7 +1764,8 @@ test('#1918 36번 이 트리만: 13개가 넘는 트리도 트리 길 순서로 
  for(let page=0;page<5;page++){
   const body=await momentsCall(d.service,'limit=12&shareId='+saved.shareId+(seen.length?'&exclude='+seen.join(','):''));
   if(!body.items.length)break;
-  got.push(...body.items.map(item=>item.title));seen.push(...body.items.map(item=>item.videoId));
+  // #2627: 트리 범위 다음 묶음은 순간 아이디로 제외한다.
+  got.push(...body.items.map(item=>item.title));seen.push(...body.items.map(item=>item.id));
  }
  assert.deepEqual(got,expected,'세 묶음(12·12·6)을 이어 붙이면 트리 길 순서 그대로다');
  const all=await momentsCall(d.service,'limit=30');
