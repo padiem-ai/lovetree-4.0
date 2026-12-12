@@ -22,15 +22,17 @@ export const TIER_LIMITS = Object.freeze({
 });
 
 // #2441 사용자 글 번역의 하루 새 번역 횟수(대표 결정 12-10, 12-11 04:54 반영). 저장된 번역을 읽는 것은 세지 않는다.
-// free 10회, plus·pro는 남용만 막는 높은 상한 500회, max는 무제한이다. admin·ai_customer 등 역할은 entitlementFor가 한도 없음으로 본다.
+// 대표 결정(12-12 18:30, 테스트 기간): 한도는 Free에만 둔다. Plus·Pro는 Max·관리자처럼 한도가 없다. 정식 서비스 전에 숫자를 다시 정한다.
+// free 10회, plus·pro·max는 무제한이다. admin·ai_customer 등 역할은 entitlementFor가 한도 없음으로 본다.
 export const TRANSLATION_TIER_LIMITS = Object.freeze({
   free: 10,
-  plus: 500,
-  pro: 500,
+  plus: null,
+  pro: null,
   max: null
 });
 
 // #2566 영상 검색의 하루 횟수. search.list 한 번이 100단위라 전체 하루 상한(9000단위·약 90번)을 나눠 쓴다.
+// 유튜브 할당량 보호라 테스트 기간에도 유지(12-12 CTO).
 export const SEARCH_TIER_LIMITS = Object.freeze({
   free: 5,
   plus: 20,
