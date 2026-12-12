@@ -214,12 +214,12 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
       const normalGap = await frame.evaluate(() => {
         const card = document.querySelector('.card.first');
         const tag = card?.querySelector('.firstTag');
-        const media = card?.querySelector('.media, .lt-media');
-        if (!card || !tag || !media) return null;
+        const img = card?.querySelector('.media img, .lt-media img');
+        if (!card || !tag || !img) return null;
         const range = document.createRange();
         range.selectNodeContents(tag);
         const tr = range.getClientRects()[0];
-        return tr ? Math.round((media.getBoundingClientRect().top - tr.bottom) * 10) / 10 : null;
+        return tr ? Math.round((img.getBoundingClientRect().top - tr.bottom) * 10) / 10 : null;
       });
       assert.ok(normalGap === null || normalGap >= 0, `${key}: 보통 보기 이름표가 영상 칸과 겹치지 않는다 ${normalGap}px`);
       await frame.locator('#cinemaBtn').click();
