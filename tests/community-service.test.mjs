@@ -1114,6 +1114,25 @@ test('moments: 가로 영상 썸네일은 hqdefault, 세로만 oardefault (없�
  assert.ok(port&&port.thumbnail.includes('/oardefault.jpg'),'세로 썸네일은 oardefault: '+(port&&port.thumbnail));
 });
 
+test('#2627 moments: 같은 영상의 다른 구간 순간은 트리 범위에서 각각 나오고 전체 피드에서는 하나만 나온다',async()=>{
+ const d=momentsSetup();
+ const saved=await d.save('alice','한 영상 세 구간',[
+  {title:'구간 하나',url:SHORTS_URL('samevid2627'),startSeconds:5,endSeconds:15},
+  {title:'구간 둘',url:SHORTS_URL('samevid2627'),startSeconds:25,endSeconds:35},
+  {title:'구간 셋',url:SHORTS_URL('samevid2627'),startSeconds:45,endSeconds:55},
+ ]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ d.seed();
+ const treeScope=await d.service.moments({shareId:saved.shareId,limit:30,orientation:'all'});
+ assert.equal(treeScope.items.length,3,'트리 범위에서는 같은 영상이어도 순간 셋이 각각 나온다: '+treeScope.items.map(i=>i.title).join(','));
+ assert.deepEqual(new Set(treeScope.items.map(i=>i.id)),new Set(saved.tree.moments.map(m=>m.id)),'순간 아이디가 셋 다');
+ assert.deepEqual(treeScope.items.map(i=>i.startSeconds).sort((a,b)=>a-b),[5,25,45],'구간 시작 시간이 순간마다 다르다');
+ const page2=await d.service.moments({shareId:saved.shareId,limit:30,orientation:'all',exclude:treeScope.items.map(i=>i.id)});
+ assert.equal(page2.items.length,0,'이미 본 순간 아이디를 제외하면 다음 쪽은 비다');
+ const all=await d.service.moments({limit:30,orientation:'all'});
+ assert.equal(all.items.filter(i=>i.videoId==='samevid2627').length,1,'전체 피드는 같은 영상이 하나만 나온다');
+});
+
 test('moments: 이미 본 영상 id 제외·가수 태그 거르기·상한을 지킨다',async()=>{
  const d=momentsSetup();
  await d.save('alice','트리',[
