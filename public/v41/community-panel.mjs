@@ -679,7 +679,8 @@ if(Array.isArray(state.list)){draw();return;}
  // #1443 3단계(11-27 결정 9) 서버 담기 — 방문 화면에서 보고 있는 순간을 내 트리에 새 순간으로 담는다.
  // 담을 트리 목록·저장 번호는 누를 때만 서버에서 읽고, 복사는 서버가 공개 데이터를 다시 읽어 한다(기기 저장 0).
  function visitSaveControl(item,box){
-  const momentId=item.moments?.[0]?.id||'';
+  // #2614: 순간 목록은 트리 전체로 바뀌었고, 담는 대상은 처음 누른(열린) 순간이다.
+  const momentId=item.openMoment||item.moments?.[0]?.id||'';
   if(!momentId||!visitSave)return null;
   const button=el('button','community-mini community-visit-save','내 트리에 담기');
   button.type='button';button.dataset.communityAction='visit-save';
@@ -781,7 +782,8 @@ if(Array.isArray(state.list)){draw();return;}
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
   mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin,ownerHandle:publicOwnerHandle(item.owner),openMomentId:item.openMoment||''});
   // 방문 화면에서는 지금 보고 있는 순간이 무대인지 본다(카드에서는 표지 순간).
-  const stageMoment=item.cover?.momentId||(item===visitItem?item.moments?.[0]?.id:'');
+  // #2614: 목록이 트리 전체가 되어도 무대 판정은 처음 누른 순간을 본다.
+  const stageMoment=item===visitItem?(item.openMoment||item.moments?.[0]?.id||''):item.cover?.momentId||'';
   if(stageMoment)mountStageVote(item,stageBox,stageMoment);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
@@ -799,7 +801,8 @@ if(Array.isArray(state.list)){draw();return;}
   // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
   const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
   const item={shareId:own?own.shareId:(event?.detail?.shareId||visit.shareId||getShareContext()||tree.id),title:tree.title,subject:tree.subject,createdAt:tree.createdAt,visiting:!own&&visit.visitReadOnly===true,
-   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{}),...(own&&momentId?{openMoment:momentId}:{})};
+   // #2614: 순간 목록은 트리의 모든 순간을 보여 주고, 처음 누른 순간을 열어 둔다(예전에는 누른 순간 하나만 넘어왔다).
+   moments:Array.isArray(tree.moments)?tree.moments:[],stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{}),...(momentId?{openMoment:momentId}:{})};
   visitItem=item;
   commentStates.clear();
   document.body.append(preview);
