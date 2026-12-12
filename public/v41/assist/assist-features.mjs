@@ -1,6 +1,7 @@
 // #2501: 도우미 기능 한 개 = 제안 단추 + 요청 함수(B14 mode) + 카드 그리기(A2UI) + 저장 동작.
 // 새 기능(#2520 import_sort·#2521 트리 점검·#2530 번역 언어·ask)은 registerFeature 한 번으로 붙인다 — 판·작은 대화창·엔진은 건드리지 않는다.
 import { A2UI_VERSION, BASIC_CATALOG_ID } from './a2ui-model.mjs';
+import { findVideosBySpeech } from '../ai-assist.mjs';
 import { normalizeTags } from '../tags.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
 
@@ -160,6 +161,33 @@ export function createIntroFeature({ t }) {
       return saved.ok ? { ok: true, count: Object.keys(input).length } : { ok: false, error: saved.error || 'failed' };
     },
     savedText: (result) => t('assist.intro.saved', { count: result.count })
+  };
+}
+
+/** 말로 찾기 한 번. 서버 답을 엔진이 다루는 status로 줄인다(후보 카드 그리기는 판이 맡는다 — 빠른 검색과 같은 길). */
+export async function postFindLane(payload, { signal, fetchImpl } = {}) {
+  const answer = await findVideosBySpeech(payload, { signal, ...(fetchImpl ? { fetchImpl } : {}) });
+  if (!answer.ok) return { status: answer.reason === 'cancelled' ? 'cancelled' : answer.reason, data: { items: [] } };
+  return { status: answer.partial ? 'partial' : 'ok', data: { items: answer.items, partial: answer.partial, dropped: answer.dropped } };
+}
+
+export function createFindFeature({ t, fetchImpl } = {}) {
+  return {
+    id: 'find',
+    order: 30,
+    label: () => t('assist.suggest.find'),
+    userText: () => t('assist.suggest.find'),
+    relevance: (screen) => (['tree', 'board', 'book', 'shelf', 'map'].includes(screen) ? 1 : 0),
+    // 스위치가 꺼져 있으면(상태에서 확인) 입구를 숨긴다 — 꺼진 단추를 보여 주지 않는다.
+    available: (ctx) => (ctx.findEnabled === true ? { ok: true } : { ok: false, hidden: true }),
+    request: (ctx, io) => postFindLane(
+      { query: ctx.findQuery || '', locale: ctx.locale || 'ko', tree_id: ctx.treeId || undefined, moment_id: ctx.momentId || undefined },
+      { signal: io.signal, ...(io.fetchImpl || fetchImpl ? { fetchImpl: io.fetchImpl || fetchImpl } : {}) }
+    ),
+    // 후보는 카드(A2UI)가 아니라 대화 후보 목록으로 그린다(assist-ui의 find-candidates). 저장은 기존 쉬운 추가 확인 흐름이 맡는다.
+    card: () => null,
+    apply: async () => ({ ok: false, error: 'failed' }),
+    savedText: () => ''
   };
 }
 

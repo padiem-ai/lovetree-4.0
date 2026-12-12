@@ -1044,6 +1044,7 @@ export default {
   'assist.greeting.board': '보드를 어떻게 꾸미고 싶으세요?',
   'assist.greeting.book': '책 첫 장 글이나 장 이름을 같이 써 볼까요?',
   'assist.greeting.quickadd': '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.',
+  'assist.greeting.moment': '이 순간과 어울리는 다른 무대를 찾아 드릴까요?',
   'assist.suggest.title': '이 화면에서 해 볼 수 있는 일',
   'assist.suggest.toggle': '✦ 추천',
   'assist.suggest.group': '제안 단추',
@@ -1068,6 +1069,8 @@ export default {
   'assist.suggest.quickadd.stage': '무대 영상 찾아 줘',
   'assist.suggest.quickadd.tree': '어느 트리에 담을까?',
   'assist.suggest.quickadd.memo': '제목·메모 같이 쓰기',
+  'assist.suggest.find': '말로 찾기',
+  'assist.suggest.findOther': '이 노래 다른 무대 찾기',
   'assist.reason.noTree': '먼저 내 트리를 열어 주세요.',
   'assist.reason.readonly': '내 트리에서만 쓸 수 있어요.',
   'assist.entry.tidy': '트리 정리',
@@ -1134,6 +1137,21 @@ export default {
   'youtubeSearch.unavailable': '지금은 검색할 수 없어요. 주소를 붙여 넣어 주세요.',
   'youtubeSearch.limit': '오늘의 검색 횟수를 다 썼어요. 주소를 붙여 넣어 주세요.',
   'youtubeSearch.login': '검색하려면 로그인이 필요해요.',
+
+  // 말로 찾기(#2502) — 도우미 판·쉬운 추가 공통
+  'assist.find.placeholder': '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요',
+  'assist.find.searching': '찾는 중…(10~20초)',
+  'assist.find.partial': '일부만 찾았어요',
+  'assist.find.empty': '못 찾았어요 — 주소를 붙여 넣거나 낱말 검색을 써 주세요',
+  'assist.find.unavailable': '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.',
+  'assist.find.invalid': '찾을 내용을 확인해 주세요.',
+  'assist.find.login': '말로 찾으려면 로그인이 필요해요.',
+  'assist.find.pick': '담기',
+  'assist.find.otherStage': '이 노래 다른 무대 찾기',
+  'assistFind.label': '말로 찾기',
+  'assistFind.placeholder': '예: 2019 콘서트에서 부른 봄날 직캠',
+  'assistFind.hint': '영상 찾기는 낱말로, 말로 찾기는 문장으로 찾아요.',
+  'assistFind.queryNeeded': '찾을 문장을 넣어 주세요.',
 
   // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
   'playlist.unavailable': '지금은 불러올 수 없어요.',
