@@ -139,6 +139,27 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
           checkRows(await shelfFrame.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width} 메뉴`, failures);
         }
       }
+      // 트리: 도구 줄·아래 상태 줄·접힌 알약이 영어로 나오고 넘치지 않는다.
+      await page.goto(`${origin}/v41/?lang=en#tree`, { waitUntil: 'load', timeout: 60000 });
+      let treeFrame = null;
+      for (let i = 0; i < 80 && !treeFrame; i++) {
+        treeFrame = page.frames().find((f) => /track61-tree/.test(f.url()));
+        if (!treeFrame) await page.waitForTimeout(250);
+      }
+      assert.ok(treeFrame, '트리 프레임을 찾지 못했다');
+      await treeFrame.waitForFunction(() => !!document.querySelector('#goRoot'), null, { timeout: 30000 });
+      await page.waitForTimeout(1200);
+      checkRows(await treeFrame.evaluate(MEASURE_FN, ['#goRoot']), `트리 도구 줄 ${width}`, failures);
+      assert.equal(await treeFrame.locator('#goRoot').textContent(), 'To the root', `${width} 뿌리로 단추 영어`);
+      assert.equal(await treeFrame.locator('#fullscreenBtn').getAttribute('aria-label'), 'Fullscreen', `${width} 전체 화면 이름 영어`);
+      const noteText = await treeFrame.evaluate(() => document.getElementById('note')?.textContent || '');
+      assert.match(noteText, /^\d+\/\d+ moments?( · \d+ folded moments?)?$/, `${width} 상태 줄 영어: ${noteText}`);
+      assert.doesNotMatch(noteText, /[\uAC00-\uD7A3]/, `${width} 상태 줄에 한국어 없음: ${noteText}`);
+      const pills = await treeFrame.evaluate(() => [...document.querySelectorAll('.ts-chip')].map((el) => ({ text: el.textContent, aria: el.getAttribute('aria-label') })));
+      for (const pill of pills) {
+        assert.match(pill.text, /^(\+\d+|Collapse)$/, `${width} 접힌 알약 영어: ${pill.text}`);
+        assert.doesNotMatch(pill.aria || '', /[\uAC00-\uD7A3]/, `${width} 접힌 알약 이름 영어: ${pill.aria}`);
+      }
       await ctx.close();
     }
   } finally {

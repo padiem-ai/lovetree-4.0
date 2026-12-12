@@ -237,3 +237,43 @@ test('#2535 A3: 주소 언어가 세션에만 남아 저장 언어보다 먼저 
     core.setLang('ko');
   }
 });
+
+test('트리 화면 문구: 도구 줄·상태 줄·접힌 알약이 언어를 따르고 한국어는 그대로다', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  try {
+    core.setLang('ko');
+    assert.equal(core.t('tree.goRoot'), '뿌리로');
+    assert.equal(core.t('tree.statusCount', {visible: 4, total: 40, count: 40}), '순간 4/40개');
+    assert.equal(core.t('tree.statusFolded', {count: 36}), '접힌 순간 36개');
+    assert.equal(core.t('tree.foldedCount', {count: 36}), '+36개');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 3, size: 36}), '접힌 갈림 3개 펼치기 (순간 36개)');
+    assert.equal(core.t('tree.fold'), '접기');
+    assert.equal(core.t('tree.refoldAria', {count: 2}), '갈림 2개를 다시 접기');
+    assert.equal(core.t('tree.fromRoot', {n: 3}), '뿌리에서 3번째');
+    assert.equal(core.t('tree.enterFullscreenAria'), '전체 화면 — 머리줄을 숨기고 나무를 크게 봅니다');
+    assert.equal(core.t('tree.statusEmpty'), '순간 0개');
+
+    core.setLang('en');
+    assert.equal(core.t('tree.goRoot'), 'To the root');
+    assert.equal(core.t('tree.fitAria'), 'Fit');
+    assert.equal(core.t('tree.zoomOutAria'), 'Zoom out');
+    assert.equal(core.t('tree.statusCount', {visible: 1, total: 1, count: 1}), '1/1 moment', 'en 단수');
+    assert.equal(core.t('tree.statusCount', {visible: 4, total: 40, count: 40}), '4/40 moments', 'en 복수');
+    assert.equal(core.t('tree.statusFolded', {count: 1}), '1 folded moment');
+    assert.equal(core.t('tree.statusFolded', {count: 36}), '36 folded moments');
+    assert.equal(core.t('tree.foldedCount', {count: 36}), '+36');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 1, size: 36}), 'Expand 1 folded branch (36 moments)');
+    assert.equal(core.t('tree.unfoldBranchAria', {count: 3, size: 36}), 'Expand 3 folded branches (36 moments)');
+    assert.equal(core.t('tree.fold'), 'Collapse');
+    assert.equal(core.t('tree.refoldAria', {count: 1}), 'Collapse the branch again');
+    assert.equal(core.t('tree.refoldAria', {count: 2}), 'Collapse 2 branches again');
+    assert.equal(core.t('tree.fromRoot', {n: 3}), 'Moment 3 from the root');
+    assert.equal(core.t('tree.enterFullscreenAria'), 'Fullscreen — hide the header and enlarge the tree');
+    assert.equal(core.t('tree.statusGifted', {count: 36}), '36 bundled moments');
+    assert.equal(core.t('tree.ornamentUnfoldAria', {count: 1}), 'Unfold 1 bundled moment');
+    assert.equal(core.t('tree.xmasShape'), 'Tree shape');
+  } finally {
+    core.setLang('ko');
+  }
+});

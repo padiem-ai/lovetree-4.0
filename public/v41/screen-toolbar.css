@@ -411,6 +411,8 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
    무게를 :where()로 낮춰, 화면이 폭을 따로 정한 규칙(크리스마스 트리의 44px 칸 등)이 그대로 이긴다.
    트리의 ⤢ 맞춤·⛶ 전체 화면(#2237)은 글자 대신 글리프 단추라 44px 정사각으로 잡는다 — 대체 글꼴에 따라 글리프 폭이 달라져도 자리가 변하지 않는다. */
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goRoot){width:59.72px}
+/* 영어 'To the root'는 한국어보다 길어 고정 칸에서 넘친다. 영어에서는 글자 폭에 맞춰 칸을 넓힌다. */
+html[lang="en"] .lt-toolbar-tools>:where(#goRoot){width:auto;min-width:92px;padding-inline:10px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goFit,#fullscreenBtn){width:44px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomOut){width:33.22px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomIn){width:38.19px}
