@@ -182,13 +182,15 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
   if (shots) mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
-      const key = `${width}-${theme}`;
+    // 썸네일을 늦춘 경우(1400ms)도 같은 간격을 잰다 — 늦게 들어와도 이름표·사진 자리가 바뀌면 여기서 잡힌다.
+    for (const [width, height, theme, delayMs] of [[1440, 900, 'night', 0], [1440, 900, 'garden', 0], [390, 844, 'night', 0], [390, 844, 'garden', 0], [390, 844, 'night', 1400], [1440, 900, 'garden', 1400]]) {
+      const key = `${width}-${theme}${delayMs ? '-late' : ''}`;
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript((th) => { localStorage.setItem('lt41.theme', th); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
-      await ctx.route('**/*', (route) => {
+      await ctx.route('**/*', async (route) => {
         const u = new URL(route.request().url());
         if (u.hostname.endsWith('.ytimg.com') || u.pathname.startsWith('/api/public/youtube-thumb/')) {
+          if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
           return route.fulfill({ status: 200, contentType: 'image/webp', body: thumbnail });
         }
         if (u.origin !== base) return route.abort();
@@ -208,24 +210,37 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
       assert.ok(frame, `${key} 보드 프레임이 있다`);
       await frame.waitForFunction(() => [...document.querySelectorAll('#cardLayer .lt-media img')].some(img => img.naturalWidth > 0));
       await frame.locator('#cardLayer [data-lt-play]').first().waitFor();
+      // 보통 보기에서도 '첫 순간' 이름표 글자가 영상 칸과 겹치지 않는다(이름표 아래쪽 − 영상 칸 위쪽이 0 이상).
+      const normalGap = await frame.evaluate(() => {
+        const card = document.querySelector('.card.first');
+        const tag = card?.querySelector('.firstTag');
+        const media = card?.querySelector('.media, .lt-media');
+        if (!card || !tag || !media) return null;
+        const range = document.createRange();
+        range.selectNodeContents(tag);
+        const tr = range.getClientRects()[0];
+        return tr ? Math.round((media.getBoundingClientRect().top - tr.bottom) * 10) / 10 : null;
+      });
+      assert.ok(normalGap === null || normalGap >= 0, `${key}: 보통 보기 이름표가 영상 칸과 겹치지 않는다 ${normalGap}px`);
       await frame.locator('#cinemaBtn').click();
       const strip = frame.locator('#cinemaControls');
       await strip.waitFor();
+      // 자동 넘김을 멈춘 뒤 첫 카드 자리를 잰다 — 다음 카드로 넘어가는 순간에 재면 이름표·사진 기하가 무너진다.
+      await frame.locator('#cinPlay').click();
       await frame.locator('#world').evaluate(world => Promise.allSettled(world.getAnimations().map(animation => animation.finished)));
-      await frame.waitForFunction(() => {
-        const photo = document.querySelector('.card.cinemaFocus .lt-yt-preview img');
-        return photo?.naturalWidth > 0 && photo.closest('.lt-media-body').clientHeight > 0 &&
-          photo.closest('.lt-yt-preview').clientHeight > 0;
-      });
-      const scene = await frame.locator('.card.cinemaFocus').evaluate(card => {
+      // 카드 노드가 통째로 교체되는 순간(확장 렌더 등)에는 아까 잡은 요소가 문서에서 떨어져 높이가 0으로 읽힌다.
+      // 그래서 기다림과 재기를 페이지 안 한 덩어리로 합친다: 매번 살아 있는 초점 카드를 다시 찾아 단언할 기하가 잡힐 때까지 기다리고, 같은 자리에서 잰다.
+      const measureScene = () => {
+        const card = document.querySelector('.card.cinemaFocus');
+        const tag = card?.querySelector('.firstTag');
+        const image = card?.querySelector('.lt-media img');
+        if (!card || !tag || !image || image.naturalWidth <= 0) return null;
         const rect = el => el.getBoundingClientRect().toJSON();
         const caption = rect(document.querySelector('#cinemaCaption'));
         const frame = rect(document.querySelector('#viewport'));
-        const tag = card.querySelector('.firstTag');
         const text = document.createRange();
         text.selectNodeContents(tag);
         const tagText = rect(text);
-        const image = card.querySelector('.lt-media img');
         const imageBox = rect(image);
         const preview = rect(image.closest('.lt-yt-preview'));
         const body = rect(image.closest('.lt-media-body'));
@@ -246,9 +261,17 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
           tagGap: photo.top - tagText.bottom,
           tagVisible: getComputedStyle(tag).visibility === 'visible' && tagText.height > 0 &&
             tagText.top >= rect(tag).top && tagText.bottom <= rect(tag).bottom && tagText.top >= rect(card).top,
-          photoGap: rect(card.querySelector('.cardTitle')).top - photo.bottom
+          photoGap: rect(card.querySelector('.cardTitle')).top - photo.bottom,
+          // 실패 순간의 진단(단언은 위 값들만 쓴다): 어느 상자 높이가 0인지 본다.
+          photoH: photo.bottom - photo.top, imgH: imageBox.height, prevH: preview.height, bodyH: body.height,
+          imgNat: image.naturalWidth, title: card.querySelector('.cardTitle')?.textContent, cardH: rect(card).height
         };
-      });
+      };
+      await frame.waitForFunction((src) => {
+        const s = eval(src)();
+        return !!s && s.tagVisible && s.tagGap >= 0 && s.photoGap >= 0 && s.photoGap <= 24 && s.photoH > 0;
+      }, measureScene.toString());
+      const scene = await frame.evaluate(measureScene);
       if (shots) console.log(key, 'scene', JSON.stringify(scene));
       if (width === 390) assert.deepEqual(scene.clippedCards, [], `${key}: 가장자리에서 잘린 카드가 없다`);
       assert.ok(scene.dimFills.length > 0 && scene.dimFills.every(([color, image]) => color === 'rgba(0, 0, 0, 0)' && image === 'none'), `${key}: 뒤 카드가 회색 면으로 보이지 않는다`);
