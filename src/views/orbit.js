@@ -627,13 +627,20 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const canAddHere=!context.readOnly&&Boolean(momentList);
   const emptyMarkup=`<div class="index-empty-state"><p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>${canAddHere?`<button type="button" class="indexEmptyAdd" data-empty-add data-tree-id="${esc(emptyTreeId)}">+ 순간 추가</button>`:''}</div>`;
   dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}</h2>${filterMarkup}${pickTools}</div>${noticeMarkup}${moveMenu()}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${pickBar}</div>`;
+  // #2630: 칩 줄이 넘칠 때만 양끝 흐림과 화살표를 보인다(모든 폭에서 한 줄 가로 스크롤). 닫힌 창에서는 폭을 잴 수 없어 열린 뒤 한 번 더 잰다.
+  const syncFilterOverflow=()=>{
+   const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
+   if(!wrap||!chipRow)return;
+   const overflow=chipRow.scrollWidth>chipRow.clientWidth+1;
+   wrap.classList.toggle('is-overflow',overflow);
+   wrap.querySelectorAll('.index-filter-arrow').forEach(a=>{a.hidden=!overflow;});
+  };
+  syncFilterOverflow();
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
   {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
    if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
     if(chipRect.left<rowRect.left||chipRect.right>rowRect.right)activeChip.scrollIntoView({block:'nearest',inline:'center'});}}
-  // #2630: 칩 줄이 넘칠 때만 양끝 흐림과 화살표를 보인다(모든 폭에서 한 줄 가로 스크롤).
-  {const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
-   if(wrap&&chipRow){const overflow=chipRow.scrollWidth>chipRow.clientWidth+1;wrap.classList.toggle('is-overflow',overflow);wrap.querySelectorAll('.index-filter-arrow').forEach(a=>{a.hidden=!overflow;});}}
+  requestAnimationFrame(syncFilterOverflow);
   dialog.querySelectorAll('[data-filter-scroll]').forEach(b=>b.onclick=()=>{const row=dialog.querySelector('.index-filters');if(row)row.scrollBy({left:Number(b.dataset.filterScroll||1)*180,behavior:'smooth'});});
   dialog.querySelectorAll('[data-tree-filter]').forEach(b=>b.onclick=()=>{listFilter=b.dataset.treeFilter||'all';tagSelected.clear();tagExpanded.clear();moveMenuFor=null;index();});
   // — 옮기기 배선(2026-11-17) —
