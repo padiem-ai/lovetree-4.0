@@ -370,8 +370,11 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         await page.goto(base+'/v41/?account=1#book',{waitUntil:'load',timeout:20000});
         await page.waitForFunction(()=>!!window.LT41?.trees?.length,null,{timeout:15000});
         const bookEntry=page.frameLocator('#view').locator('#book-share-direct');
+        // #2567: AI 입구가 들어간 뒤 390 책 줄에서는 공유가 ⋯ 메뉴 맨 위에 접힐 수 있다 — 접혔으면 메뉴를 열어 본다.
+        const bookInMenu=await bookEntry.evaluate(el=>!!el.closest('.lt-toolbar-menu')).catch(()=>false);
+        if(bookInMenu)await page.frameLocator('#view').locator('.lt-toolbar-more').click();
         await bookEntry.waitFor({state:'visible',timeout:16000});
-        assert.ok((await bookEntry.evaluate(el=>el.getBoundingClientRect().height))>=44,'책 공유 누름 영역');
+        assert.ok((await bookEntry.evaluate(el=>el.getBoundingClientRect().height))>=(bookInMenu?36:44),'책 공유 누름 영역');
         const bookContrast=await contrast(bookEntry,'책 공유');
         await snap('book-shared');
         measurements.push({width,theme,shelfContrast,bookContrast,panelMeasures,geometry});

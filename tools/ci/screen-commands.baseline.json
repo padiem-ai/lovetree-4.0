@@ -180,6 +180,7 @@
       {"file":"tests/updates-screen-b-611.test.mjs","command":"LT_UPDATES_B_611_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_UPDATES_611_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-menu-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_2078_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-ai-reactions-setting-2246.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_AI_REACTIONS_2246_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-entry-tree-board-book-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-bookmark-import-screen.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOKMARK_IMPORT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-logo-home.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-my-news-screen-1098.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MY_NEWS_REQUIRE":"'1'"},"retry":[]},
