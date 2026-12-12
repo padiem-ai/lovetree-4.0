@@ -3,10 +3,14 @@
 //            자기 의견 아래에 짧게 덧붙일 수 있고(운영센터 상세에 같은 줄로 보인다),
 //            반영된 의견의 답글에는 새 소식 버전 링크('새 소식에도 올렸어요 — 4.1.3 보기')를 단다.
 const KIND_LABEL = {opinion: '의견', journal: '일지'};
+const KIND_KEYS = {opinion: 'feedback.kindOpinion', journal: 'feedback.kindJournal'};
+const kindLabel = kind => (KIND_KEYS[kind] ? t(KIND_KEYS[kind]) : KIND_LABEL[kind] || kind);
 // #1960: 화면의 일지 본문 한도. 서버의 MAX_JOURNAL_BODY와 같은 값으로 유지한다.
 export const MAX_JOURNAL_BODY = 8000;
 // #638: 고객에게 보이는 상태 말은 쉬운 말로 쓴다(운영센터의 말은 src/admin-view.js가 따로 쓴다).
 const STATUS_LABEL = {received: '받았어요', reviewing: '살펴보는 중', fixed: '고쳤어요', later: '다음에', closed: '답했어요'};
+const STATUS_KEYS = {received: 'feedback.statusReceived', reviewing: 'feedback.statusReviewing', fixed: 'feedback.statusFixed', later: 'feedback.statusLater', closed: 'feedback.statusClosed'};
+const statusLabel = status => (STATUS_KEYS[status] ? t(STATUS_KEYS[status]) : STATUS_LABEL[status] || status);
 const REPLY_SEEN_KEY = 'lt41.replySeen';
 // A-15·A-20: 글자 막기·날짜 표기는 화면 정본 한 벌을 쓴다.
 import { escapeHtml as esc } from './html-escape.mjs';
@@ -14,6 +18,7 @@ import { formatDisplayDate } from './book-usability.mjs';
 import {askAppConfirm} from './confirm.mjs';
 import {openDialog} from './dialog-host.mjs';
 import {guardVisitWrite} from './api.mjs';
+import {t,onLangChange} from './i18n/index.mjs';
 
 const dateStyle = () => {
   try { const value = globalThis.localStorage?.getItem?.('lt41.dateStyle'); return value === 'dash' || value === 'long' ? value : 'dot'; }
@@ -76,7 +81,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
   const jcount = $('journal-count');
   if (jbody) jbody.maxLength = MAX_JOURNAL_BODY;
   const updateJournalCount = () => {
-    if (jcount) jcount.textContent = `${jbody?.value?.length ?? 0}/${MAX_JOURNAL_BODY}자`;
+    if (jcount) jcount.textContent = t('feedback.journalCount', {count: jbody?.value?.length ?? 0, max: MAX_JOURNAL_BODY});
   };
   jbody?.addEventListener?.('input', updateJournalCount);
   updateJournalCount();
@@ -149,12 +154,12 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     const title = jform.querySelector('[name="title"]').value.trim();
     const body = jform.querySelector('[name="body"]').value.trim();
     const score = jform.querySelector('[name="score"]').value;
-    if (!title) { jerror.textContent = '제목을 입력해 주세요.'; return; }
-    if (!body) { jerror.textContent = '오늘 사용한 내용을 적어 주세요.'; return; }
-    if (body.length > MAX_JOURNAL_BODY) { jerror.textContent = `내용은 ${MAX_JOURNAL_BODY}자까지 적을 수 있어요.`; jbody?.focus(); return; }
+    if (!title) { jerror.textContent = t('feedback.journalTitleNeeded'); return; }
+    if (!body) { jerror.textContent = t('feedback.journalBodyNeeded'); return; }
+    if (body.length > MAX_JOURNAL_BODY) { jerror.textContent = t('feedback.journalTooLong', {max: MAX_JOURNAL_BODY}); jbody?.focus(); return; }
     // #2244: 점수는 꼭 고른다 — 안 고르면 저장 요청을 보내지 않고 점수 줄로 초점을 옮겨 한 줄로 알린다(창은 닫지 않는다).
     if (score === '') {
-      jerror.textContent = '다시 올 점수를 골라 주세요.';
+      jerror.textContent = t('feedback.journalScoreNeeded');
       jform.querySelector('[name="score"]')?.focus();
       return;
     }
@@ -162,21 +167,21 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     if (save) save.disabled = true;
     const res = await api.call('/api/board', {method: 'POST', body: JSON.stringify({title, body, score: score === '' ? null : Number(score)})});
     if (save) save.disabled = false;
-    if (!res.ok) { jerror.textContent = res.message || '저장에 실패했어요.'; return; }
+    if (!res.ok) { jerror.textContent = res.message || t('feedback.journalSaveFailed'); return; }
     jpanel.close();
-    if (typeof notify === 'function') notify('오늘 사용 일지를 저장했어요.');
+    if (typeof notify === 'function') notify(t('feedback.journalSaved'));
   });
 
   async function openMyPosts() {
     if (!ppanel) return;
-    plist.innerHTML = '<p class="panel-note">불러오는 중이에요.</p>';
+    plist.innerHTML = `<p class="panel-note">${esc(t('feedback.loading'))}</p>`;
     if (typeof showFull === 'function') showFull(); else openDialog(ppanel);
     // 세션 확인이 끝나기 전에 목록을 부르면 로그인 상태인데도 401이 날 수 있다 — 확인을 먼저 기다린다.
     await waitForSession();
     const res = await api.call('/api/board/mine');
     if (!res.ok) {
       // 로그인 상태에서 서버가 아직 신원을 못 본 경우에는 '로그인이 필요해요'를 띄우지 않는다.
-      const message = res.status === 401 && signedIn() ? '지금 로그인을 확인하고 있어요. 잠시 뒤 다시 열어 주세요.' : res.message || '불러오지 못했어요.';
+      const message = res.status === 401 && signedIn() ? t('feedback.loginChecking') : res.message || t('feedback.loadFailed');
       plist.innerHTML = `<p class="panel-note">${esc(message)}</p>`;
       return;
     }
@@ -187,7 +192,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     for (const post of posts) for (const reply of Array.isArray(post.replies) ? post.replies : []) if (reply && Number.isInteger(reply.id)) seen.add(reply.id);
     writeSeenReplies(store, seen);
     reportUnread(posts);
-    if (!posts.length) { lastPosts = posts; plist.innerHTML = '<p class="panel-note">아직 보낸 의견이 없어요.</p>'; return; }
+    if (!posts.length) { lastPosts = posts; plist.innerHTML = `<p class="panel-note">${esc(t('feedback.noPosts'))}</p>`; return; }
     await renderPosts(posts);
   }
 
@@ -202,21 +207,22 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
       const replyHtml = replies.length
         ? `<div class="myposts-replies">${replies.map(r => {
             const tools = r.canDelete === true
-              ? `<span class="myposts-reply-tools"><button type="button" class="myposts-reply-btn" data-reply-edit="${esc(r.id)}">고치기</button><span class="myposts-reply-sep" aria-hidden="true">·</span><button type="button" class="myposts-reply-btn" data-reply-delete="${esc(r.id)}">지우기</button></span>`
+              ? `<span class="myposts-reply-tools"><button type="button" class="myposts-reply-btn" data-reply-edit="${esc(r.id)}">${esc(t('feedback.editBtn'))}</button><span class="myposts-reply-sep" aria-hidden="true">·</span><button type="button" class="myposts-reply-btn" data-reply-delete="${esc(r.id)}">${esc(t('feedback.deleteBtn'))}</button></span>`
               : '';
-            const editedMark = r.edited === true ? '<span class="myposts-reply-edited">(고침)</span>' : '';
-            return `<div class="myposts-reply" data-reply-id="${esc(r.id)}"><div class="myposts-reply-head"><span>${r.mine ? '내 덧붙임' : r.authorName === '운영센터' ? '운영센터' : '답변'}${editedMark}</span>${tools}</div><p>${esc(r.body)}</p></div>`;
+            const editedMark = r.edited === true ? `<span class="myposts-reply-edited">${esc(t('feedback.editedMark'))}</span>` : '';
+            const replyHead = r.mine ? t('feedback.myFollowup') : r.authorName === '운영센터' ? t('feedback.opsCenter') : t('feedback.reply');
+            return `<div class="myposts-reply" data-reply-id="${esc(r.id)}"><div class="myposts-reply-head"><span>${esc(replyHead)}${editedMark}</span>${tools}</div><p>${esc(r.body)}</p></div>`;
           }).join('')}</div>`
         : '';
-      const issue = (post.status === 'fixed' || post.status === 'closed') && post.issueNumber ? `<span class="myposts-issue">이슈 ${esc(post.issueNumber)}</span>` : '';
+      const issue = (post.status === 'fixed' || post.status === 'closed') && post.issueNumber ? `<span class="myposts-issue">${esc(t('feedback.issueNumber', {number: post.issueNumber}))}</span>` : '';
       // #611 4번: 이 의견이 반영된 버전이 새 소식에 있으면 본인에게 보여 준다.
       let updatesLink = '';
       if ((post.status === 'fixed' || post.status === 'closed') && post.issueNumber) {
         const version = updates.find(entry => Array.isArray(entry?.items) && entry.items.some(item => item?.issue === post.issueNumber))?.version;
-        if (version) updatesLink = `<button type="button" class="myposts-updates-link" data-updates-version="${esc(version)}">새 소식에도 올렸어요 — ${esc(version)} 보기</button>`;
+        if (version) updatesLink = `<button type="button" class="myposts-updates-link" data-updates-version="${esc(version)}">${esc(t('feedback.inUpdates', {version}))}</button>`;
       }
       const appendForm = post.kind === 'opinion'
-        ? `<form class="myposts-followup" data-followup="${esc(post.id)}"><label>덧붙일 말<input name="followup" maxlength="2000" autocomplete="off" placeholder="짧게 덧붙여 주세요"></label><button type="submit" class="myposts-followup-submit">덧붙이기</button><p class="myposts-followup-error" role="alert"></p></form>`
+        ? `<form class="myposts-followup" data-followup="${esc(post.id)}"><label>${esc(t('feedback.followupLabel'))}<input name="followup" maxlength="2000" autocomplete="off" placeholder="${esc(t('feedback.followupPlaceholder'))}"></label><button type="submit" class="myposts-followup-submit">${esc(t('feedback.followupSubmit'))}</button><p class="myposts-followup-error" role="alert"></p></form>`
         : '';
       // 이슈 638: 의견 만들 때 서버가 제목을 본문 첫 줄로 채운다(server/feedback-service.js) —
       // 그래서 제목이 본문 앞부분을 그대로 반복한다. 본문이 제목으로 시작하면 굵은 제목을
@@ -225,7 +231,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
       const bodyText = String(post.body || '').trim();
       const titleHtml = ownTitle && !bodyText.startsWith(ownTitle) ? `<h3 class="myposts-title">${esc(ownTitle)}</h3>` : '';
       return `<article class="myposts-item">
-        <div class="myposts-head"><span class="myposts-kind">${esc(KIND_LABEL[post.kind] || post.kind)}</span><span class="myposts-no">#${esc(post.id)}</span><span class="myposts-status" data-status="${esc(post.status || '')}">${esc(STATUS_LABEL[post.status] || post.status)}</span><span class="myposts-date">${esc(time(post.createdAt))}</span></div>
+        <div class="myposts-head"><span class="myposts-kind">${esc(kindLabel(post.kind))}</span><span class="myposts-no">#${esc(post.id)}</span><span class="myposts-status" data-status="${esc(post.status || '')}">${esc(statusLabel(post.status))}</span><span class="myposts-date">${esc(time(post.createdAt))}</span></div>
         ${titleHtml}
         <p class="myposts-body">${esc(post.body)}</p>
         ${issue}${updatesLink}${replyHtml}
@@ -238,10 +244,10 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
         event.preventDefault();
         const error = form.querySelector('.myposts-followup-error');
         const text = form.querySelector('[name="followup"]')?.value.trim() || '';
-        if (!text) { if (error) error.textContent = '덧붙일 말을 입력해 주세요.'; return; }
+        if (!text) { if (error) error.textContent = t('feedback.followupNeeded'); return; }
         const res = await api.call(`/api/board/mine/${encodeURIComponent(form.dataset.followup)}/followup`, {method: 'POST', body: JSON.stringify({body: text})});
-        if (!res.ok) { if (error) error.textContent = res.message || '덧붙이지 못했어요.'; return; }
-        if (typeof notify === 'function') notify(res.followup?.status === 'reviewing' ? '덧붙였어요. 다시 살펴볼게요.' : '덧붙였어요.');
+        if (!res.ok) { if (error) error.textContent = res.message || t('feedback.followupFailed'); return; }
+        if (typeof notify === 'function') notify(t(res.followup?.status === 'reviewing' ? 'feedback.followupReviewing' : 'feedback.followupDone'));
         await openMyPosts();
       });
     }
@@ -261,7 +267,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
         box.hidden = true;
         const form = document.createElement('form');
         form.className = 'myposts-reply-edit';
-        form.innerHTML = `<span class="myposts-reply-edit-label">내 덧붙임 고치기</span><input name="reply" maxlength="2000" autocomplete="off" value="${esc(current)}"><div class="myposts-reply-edit-row"><button type="submit" class="myposts-reply-save">저장</button><button type="button" class="myposts-reply-cancel">취소</button></div><p class="myposts-reply-edit-error" role="alert"></p>`;
+        form.innerHTML = `<span class="myposts-reply-edit-label">${esc(t('feedback.editFollowupTitle'))}</span><input name="reply" maxlength="2000" autocomplete="off" value="${esc(current)}"><div class="myposts-reply-edit-row"><button type="submit" class="myposts-reply-save">${esc(t('feedback.saveBtn'))}</button><button type="button" class="myposts-reply-cancel">${esc(t('feedback.cancel'))}</button></div><p class="myposts-reply-edit-error" role="alert"></p>`;
         box.after(form);
         const input = form.querySelector('input');
         input.focus();
@@ -270,10 +276,10 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
           event.preventDefault();
           const error = form.querySelector('.myposts-reply-edit-error');
           const text = input.value.trim();
-          if (!text) { error.textContent = '덧붙일 말을 입력해 주세요.'; return; }
+          if (!text) { error.textContent = t('feedback.followupNeeded'); return; }
           const res = await api.call(`/api/board/mine/${encodeURIComponent(postId)}/followup/${encodeURIComponent(replyId)}`, {method: 'PATCH', body: JSON.stringify({body: text})});
-          if (!res.ok) { error.textContent = res.message || '고치지 못했어요.'; return; }
-          if (typeof notify === 'function') notify(res.followup?.status === 'reviewing' ? '고쳤어요. 다시 살펴볼게요.' : '고쳤어요.');
+          if (!res.ok) { error.textContent = res.message || t('feedback.editFailed'); return; }
+          if (typeof notify === 'function') notify(t(res.followup?.status === 'reviewing' ? 'feedback.editedReviewing' : 'feedback.editedDone'));
           await openMyPosts();
         });
         form.querySelector('.myposts-reply-cancel').addEventListener('click', () => { openMyPosts(); });
@@ -286,10 +292,10 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
          try {
           const replyId = button.closest('.myposts-reply')?.dataset.replyId || '';
           const postId = button.closest('.myposts-item')?.querySelector('[data-followup]')?.dataset.followup || '';
-          if (!(await askAppConfirm('이 덧붙임을 지울까요? 지우면 내 의견 목록에서 사라져요.'))) return;
+          if (!(await askAppConfirm(t('feedback.deleteFollowupConfirm')))) return;
           const res = await api.call(`/api/board/mine/${encodeURIComponent(postId)}/followup/${encodeURIComponent(replyId)}`, {method: 'DELETE'});
-          if (!res.ok) { if (typeof notify === 'function') notify(res.message || '지우지 못했어요.'); return; }
-          if (typeof notify === 'function') notify('지웠어요.');
+          if (!res.ok) { if (typeof notify === 'function') notify(res.message || t('feedback.deleteFailed')); return; }
+          if (typeof notify === 'function') notify(t('feedback.deletedNotify'));
           await openMyPosts();
          } finally { button.disabled = false; }
       });
@@ -302,6 +308,8 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     if (!res.ok || !Array.isArray(res.posts)) { if (typeof onReplyCount === 'function') onReplyCount(0); return 0; }
     return reportUnread(res.posts);
   }
+
+  try { onLangChange(() => { updateJournalCount(); if (lastPosts) void renderPosts(lastPosts); }); } catch {}
 
   return {openJournal, openMyPosts, refreshReplyDot, addSentPost};
 }

@@ -54,6 +54,12 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 #profile-color [data-accent-color="teal"]{background:var(--lt-accent-teal)}
 .settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .settings-actions :is(button,#settings-ops-open){min-height:44px;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04)}
+/* 390 계정 탭 첫 행(내 의견·오늘 사용 일지·로그아웃)은 영어 긴 이름에서 마지막 항목만 둘째 줄로 떨어져 어긋난다 —
+   계정 메뉴처럼 한 줄에 하나씩 세로 목록으로 두어 왼쪽 시작선이 같게 맞춘다. 다른 .settings-actions 행은 그대로 둔다. */
+@media(max-width:780px){
+#account-settings-account>.settings-actions{display:grid;justify-items:stretch;gap:8px}
+#account-settings-account>.settings-actions>button{text-align:left;line-height:1.4}
+}
 #settings-ops-open{display:inline-flex;align-items:center}
 /* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자 크기, 누름 영역 44px. #1982: 하단 링크의 불투명도 .75 가 섞여 정원 3.33:1이었다 — 불투명하게 두고 흐린 글자 역할색을 쓴다. */
 .settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
@@ -243,4 +249,12 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
   .settings-item:first-of-type{border-top:0}
   .settings-item>.settings-row:first-of-type{border-top:0}
   .settings-item>.panel-note{margin:0;line-height:1.6}
+}
+/* English choice labels run longer than the fixed Korean pill width, so in English the
+   pill tracks size to their text instead of clipping/overlapping (#2570 home과 같은 방식). */
+html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
+  grid-template-columns:repeat(auto-fit,minmax(var(--lt-settings-choice-width),max-content));
+}
+html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
+  width:auto;min-width:var(--lt-settings-choice-width);max-width:none;justify-self:start;
 }

@@ -7,7 +7,7 @@ import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
 import {TRANSLATION_LANG_PRESETS,createTranslationLangPicker,translationLangLabel} from '../text-translation.mjs';
-import {t,getLang} from '../i18n/index.mjs';
+import {t,getLang,onLangChange} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -23,7 +23,16 @@ function openAccountData(intent='first'){
  void openAccountSettings({section:'data'});
 }
 // #1977 두 번째 항목: 공통 계정 마지막 정리만 남은 탈퇴의 단추 이름(설정을 다시 열 때·같은 창에서 실패했을 때 같은 이름).
-const ACCOUNT_FINAL_BUTTON='마지막 정리 다시 하기';
+const ACCOUNT_FINAL_BUTTON=()=>t('settings.finalButton');
+// 탈퇴 확인 문장 앞뒤 글자(가운데 굵은 글자는 계정 이메일/확인 문구로 바뀐다 — 영어 어순에 맞춰 앞뒤를 나눴다).
+function paintDeleteConfirmLead(){
+ const input=$('account-confirm');const label=input?.closest?.('label')||input?.parentElement;if(!label)return;
+ const nodes=[...label.childNodes];
+ const before=nodes.find(n=>n.nodeType===3&&n.textContent.trim());
+ const strong=nodes.find(n=>n.nodeType===1&&n.tagName==='STRONG');
+ if(before)before.textContent=t('settings.deleteConfirmBefore');
+ if(strong){const after=nodes[nodes.indexOf(strong)+1];if(after&&after.nodeType===3)after.textContent=t('settings.deleteConfirmAfter');}
+}
 async function openAccountSettings({section=''}={}){
  if(isVisitMode())return;
  accountExpected=null;$('account-delete-status').textContent='';
@@ -31,17 +40,17 @@ async function openAccountSettings({section=''}={}){
  if($('settings-feedback'))$('settings-feedback').textContent='';
  clearTimeout(backupFeedbackTimer);
  if($('settings-backup-feedback')){$('settings-backup-feedback').hidden=true;$('settings-backup-feedback').textContent='';}
- $('account-confirm').value='';$('account-delete').disabled=true;$('account-delete').textContent='계정 탈퇴 실행';$('account-confirm-hint').textContent='';
+ $('account-confirm').value='';$('account-delete').disabled=true;$('account-delete').textContent=t('settings.deleteRunBtn');$('account-confirm-hint').textContent='';paintDeleteConfirmLead();
  // #1977: 탈퇴가 끝나지 않은 채 다시 로그인한 계정은 회원 기록을 열 수 없다(작업공간 401). 알림의 '이어서 하기'는
  // 계정 탭의 탈퇴만 열어 남은 단계를 끝내게 한다. 다른 탭과 기록을 읽는 칸은 열지 않는다.
  const withdrawalOnly=section==='withdraw';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
- if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify(t('settings.needLoginSettings'));return;}
  const loadingStyle=loadSettingsStyle();
  if(loadingStyle){
   const hash=location.hash;
   try{await loadingStyle;}
-  catch{notify('설정 모양을 불러오지 못했어요. 다시 열어 주세요.');return;}
+  catch{notify(t('settings.styleLoadFailed'));return;}
   if(location.hash!==hash||isVisitMode()||(!withdrawalOnly&&!deps.member?.snapshot().owned))return;
  }
  for(const[t]of SETTINGS_TABS)if(t!=='settings-tab-account'){const tab=$(t);if(tab)tab.hidden=withdrawalOnly;}
@@ -52,7 +61,7 @@ async function openAccountSettings({section=''}={}){
  void mountLists().then(refresh=>{
   if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
  }).catch(()=>{
-  if($('account-settings').open)notify('숨김과 팔로우 목록을 불러오지 못했어요. 설정을 다시 열어 주세요.');
+  if($('account-settings').open)notify(t('settings.listsLoadFailed'));
  });
  void paintSettingsUsage();void loadTreeVisibility();
  }
@@ -64,49 +73,49 @@ async function openAccountSettings({section=''}={}){
  const opsSection=$('account-settings-ops');if(opsSection)opsSection.hidden=true;
  const answer=await accountApi.account();
  if(opsSection)opsSection.hidden=!(answer.ok&&answer.admin);
- if(!answer.ok){$('account-confirm-hint').textContent='계정 정보를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
+ if(!answer.ok){$('account-confirm-hint').textContent=t('settings.accountInfoFailed');return;}
  // 그사이 남은 단계가 끝났으면 다시 탈퇴를 보내지 않는다.
- if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true&&answer.pendingDeletion!==true){$('account-confirm-hint').textContent='러브트리 탈퇴는 이미 끝났어요.';return;}
+ if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true&&answer.pendingDeletion!==true){$('account-confirm-hint').textContent=t('settings.alreadyWithdrawn');return;}
  if(answer.email)paintSettingsProfile(answer.email);
  const byEmail=answer.confirmKind==='email';
- accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
- $('account-confirm-label').textContent=byEmail?'계정 이메일':'확인 문구';
+ accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:accountDeletePhrase()};
+ $('account-confirm-label').textContent=byEmail?t('settings.confirmKindEmail'):t('settings.confirmKindPhrase');
  // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
  // #1977 두 번째 항목: 연결까지 끊은 뒤 공통 계정 마지막 정리만 실패한 창이다. 그 정리만 다시 한다.
  const pending=answer.pendingUnlink===true,finalOnly=!pending&&answer.pendingFinal===true,pendingDeletion=answer.pendingDeletion===true;
  const restoreBtn=$('account-restore');
  if(restoreBtn)restoreBtn.hidden=!pendingDeletion;
- $('account-delete').textContent=finalOnly?ACCOUNT_FINAL_BUTTON:pending?'탈퇴 이어서 하기':pendingDeletion?'탈퇴 대기 취소':'계정 탈퇴 실행';
- if(finalOnly)$('account-delete-status').textContent='탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.';
- else if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
- else if(pendingDeletion)$('account-delete-status').textContent='탈퇴 대기 중이에요. 되살릴까요? 아래 되살리기 단추를 눌러 주세요.';
+ $('account-delete').textContent=finalOnly?ACCOUNT_FINAL_BUTTON():pending?t('settings.deleteContinue'):pendingDeletion?t('settings.deleteCancelPending'):t('settings.deleteRunBtn');
+ if(finalOnly)$('account-delete-status').textContent=t('settings.deleteAlmostDone');
+ else if(pending)$('account-delete-status').textContent=t('settings.deleteNotDoneContinue');
+ else if(pendingDeletion)$('account-delete-status').textContent=t('settings.deletePendingRestore');
  $('account-confirm-hint').textContent=finalOnly
-  ?(byEmail?'러브트리 기록과 연결은 이미 지웠어요. 계정 이메일을 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.':"러브트리 기록과 연결은 이미 지웠어요. '탈퇴합니다'를 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.")
+  ?(byEmail?t('settings.finalHintEmail'):t('settings.finalHintPhrase'))
   :pending
-  ?(byEmail?'탈퇴가 끝나지 않았어요. 계정 이메일을 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.':"탈퇴가 끝나지 않았어요. '탈퇴합니다'를 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.")
+  ?(byEmail?t('settings.pendingHintEmail'):t('settings.pendingHintPhrase'))
   :pendingDeletion
-  ?'탈퇴 대기 중이에요. 되살리려면 아래 되살리기 단추를 눌러 주세요.'
-  :(byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.");
+  ?t('settings.pendingHint')
+  :(byEmail?t('settings.deleteHintEmail'):t('settings.deleteHintPhrase'));
 }
 $('account-confirm').oninput=()=>{$('account-delete').disabled=!accountConfirmMatches();};
 $('account-form').onsubmit=async event=>{
  event.preventDefault();
  const value=$('account-confirm').value.trim();
  if(!value||!accountConfirmMatches())return;
- if(!(await askAppConfirm('바로 지우지 않고 30일 동안 보관해요. 그 안에 다시 로그인하면 되살릴 수 있어요. 30일이 지나면 모두 지워지고 되돌릴 수 없어요. 계속할까요?')))return;
+ if(!(await askAppConfirm(t('settings.deleteConfirmBody'))))return;
  const button=$('account-delete');
  button.disabled=true;
- $('account-delete-status').textContent='탈퇴를 처리하고 있어요.';
+ $('account-delete-status').textContent=t('settings.deleting');
  const answer=await accountApi.deleteAccount(value);
  if(!answer.ok){
-  $('account-delete-status').textContent=answer.message||'탈퇴하지 못했어요. 다시 시도해 주세요.';
+  $('account-delete-status').textContent=answer.message||t('settings.deleteFailed');
   // #1977 두 번째 항목: 마지막 정리만 남았으면 같은 단추가 그 정리만 다시 한다는 것을 이름으로 알린다.
-  if(answer.code==='shared_account_final_pending')button.textContent=ACCOUNT_FINAL_BUTTON;
+  if(answer.code==='shared_account_final_pending')button.textContent=ACCOUNT_FINAL_BUTTON();
   button.disabled=false;
   return;
  }
  if(answer.pendingDeletion===true){
-  notify('탈퇴 대기 중이에요. 30일 안에 다시 로그인하면 되살릴 수 있어요.',{hold:true});
+  notify(t('settings.withdrawPendingNotify'),{hold:true});
   try{deps.member?.dispose?.();}catch{}
   deps.member=null;deps.source='example';clear();$('account-settings').close();updateAccountControls();
   return;
@@ -115,22 +124,22 @@ $('account-form').onsubmit=async event=>{
  deps.member=null;deps.source='example';clear();$('account-settings').close();updateAccountControls();
  // 방금 누른 탈퇴의 결과 안내다(hold) — 앞서 뜬 '이어서 하기' 안내 같은 다른 안내에 막히지 않는다(#1977).
  notify(answer.commonAccountDeleted
-  ? '러브트리 탈퇴와 함께 공통 로그인 계정과 인증 세션을 폐기했습니다.'
-  : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.',{hold:true});
+  ? t('settings.withdrawnCommon')
+  : t('settings.withdrawnKept'),{hold:true});
 };
 // #2382: 탈퇴 대기 중 되살리기 — 대기 행만 풉니다. 자료는 그대로 돌아옵니다.
 const restoreButton=$('account-restore');
 if(restoreButton)restoreButton.onclick=async()=>{
  const button=$('account-delete');
  button.disabled=true;restoreButton.disabled=true;
- $('account-delete-status').textContent='되살리고 있어요.';
+ $('account-delete-status').textContent=t('settings.restoring');
  const answer=await accountApi.restoreAccount?.().catch(()=>null);
  if(!answer?.ok||answer.restored!==true){
-  $('account-delete-status').textContent=answer?.message||'되살리지 못했어요. 다시 시도해 주세요.';
+  $('account-delete-status').textContent=answer?.message||t('settings.restoreFailed');
   restoreButton.disabled=false;button.disabled=false;return;
  }
  restoreButton.hidden=true;
- notify('다시 돌아왔어요. 기록을 그대로 쓸 수 있어요.',{hold:true});
+ notify(t('settings.restoredNotify'),{hold:true});
  try{await deps.startMember?.();}catch{}
  if($('account-settings')?.open)$('account-settings').close();
  updateAccountControls();
@@ -139,13 +148,13 @@ for(const b of document.querySelectorAll('[data-page-turn]'))b.onclick=()=>{
  const next=writePageTurn(localStorage,b.dataset.pageTurn);
  paintPageTurnControls();
  for(const f of frames())applyPageTurnToFrame(f);
- notify(next==='smooth'?'페이지 넘김을 부드럽게 바꿨어요.':'페이지 넘김을 종이처럼 바꿨어요.');
+ notify(t(next==='smooth'?'settings.pageTurnSmoothNotify':'settings.pageTurnPaperNotify'));
 };
 paintPageTurnControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
 async function paintSettingsUsage(){
  const el=$('settings-usage');if(!el||!uploadsEnabled())return;
- el.hidden=false;el.textContent='보관 파일 사용량을 불러오고 있어요…';
+ el.hidden=false;el.textContent=t('settings.usageLoading');
  const answer=await accountApi.listMedia().catch(()=>null);
  if(!$('settings-usage'))return;
  const data=answer?.media;
@@ -167,7 +176,7 @@ function escapeTreeName(value){return String(value??'').replace(/[&<>"']/g,c=>({
 function paintTreeVisibilityList(){
  const box=$('settings-tree-visibility-list');if(!box)return;
  const trees=Array.isArray(deps.model?.trees)?deps.model.trees:[];
- if(!trees.length){box.replaceChildren();const p=document.createElement('p');p.className='panel-note';p.textContent='바꿀 트리가 없어요.';box.append(p);return;}
+ if(!trees.length){box.replaceChildren();const p=document.createElement('p');p.className='panel-note';p.textContent=t('settings.noTreesToChange');box.append(p);return;}
  box.replaceChildren();
  for(const tree of trees){
   const visibility=visibilityByTreeId.get(tree.id)||'';
@@ -177,15 +186,15 @@ function paintTreeVisibilityList(){
   const row=document.createElement('div');
   row.className='settings-row';
   row.setAttribute('role','group');
-  row.setAttribute('aria-label', '트리 공개 '+(tree.title||''));
+  row.setAttribute('aria-label', t('settings.treePublicAria',{name:tree.title||''}));
   row.dataset.treeId=tree.id;
   const count=Array.isArray(tree.moments)?tree.moments.length:0;
   const hiddenNote=moderationHidden
-    ? ' · 운영 정책으로 숨겨짐'
-    : hiddenMomentCount>0 ? ' · 숨긴 순간 '+hiddenMomentCount+'개 (운영 정책으로 숨겨짐)' : '';
-  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개'+(failed?' · 공개 여부를 불러오지 못했어요':'')+(hiddenNote?'<span class="lt-state-strip" role="status">'+escapeTreeName(hiddenNote)+'</span>':'')+'</small></span><div class="settings-choice">'+
-   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'">공개</button>'+
-   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'">나만 보기</button></div>';
+    ? t('settings.hiddenByPolicyDot')
+    : hiddenMomentCount>0 ? t('settings.hiddenMomentsDot',{count:hiddenMomentCount}) : '';
+  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||t('settings.untitledTree'))+' <small>'+escapeTreeName(t('settings.momentCount',{count}))+(failed?escapeTreeName(t('settings.visibilityLoadFailedDot')):'')+(hiddenNote?'<span class="lt-state-strip" role="status">'+escapeTreeName(hiddenNote)+'</span>':'')+'</small></span><div class="settings-choice">'+
+   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'">'+escapeTreeName(t('settings.publicBtn'))+'</button>'+
+   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'">'+escapeTreeName(t('settings.privateBtn'))+'</button></div>';
   box.append(row);
  }
  for(const b of box.querySelectorAll('[data-tree-visibility-value]'))b.onclick=()=>setTreeVisibility(b.dataset.treeVisibilityTree,b.dataset.treeVisibilityValue);
@@ -200,7 +209,7 @@ function paintTreeManagerChoice(state,note=''){
  if(line){line.textContent=note;line.hidden=!note;}
 }
 async function setTreeVisibility(treeId,visibility){
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 공개 상태를 바꿀 수 있어요.');return;}
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginVisibility'));return;}
  const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
  if(answer&&answer.ok!==false){
   visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
@@ -209,9 +218,9 @@ async function setTreeVisibility(treeId,visibility){
   treeManagerRead+=1;
   paintTreeVisibilityList();
   if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
-  notify(visibility==='private'?'이 트리를 나만 보기로 바꿨어요.':'이 트리를 공개로 바꿨어요.');
+  notify(t(visibility==='private'?'settings.nowPrivate':'settings.nowPublic'));
  }
- else notify('공개 상태를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+ else notify(t('settings.visibilityChangeFailed'));
 }
 async function loadTreeVisibility(){
  const trees=Array.isArray(deps.model?.trees)?deps.model.trees:[];
@@ -241,10 +250,10 @@ async function paintTreeManagerVisibility(){
   moderationHiddenByTreeId.set(treeId,answer.moderationHidden===true);
   hiddenMomentCountByTreeId.set(treeId,Number.isFinite(answer.hiddenMomentCount)?answer.hiddenMomentCount:0);
   const hiddenNote=answer.moderationHidden===true
-    ? '운영 정책으로 숨겨짐'
-    : (Number.isFinite(answer.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? '숨긴 순간 '+answer.hiddenMomentCount+'개 (운영 정책으로 숨겨짐)' : '');
+    ? t('settings.hiddenByPolicy')
+    : (Number.isFinite(answer.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? t('settings.hiddenMoments',{count:answer.hiddenMomentCount}) : '');
   paintTreeManagerChoice(visibility,hiddenNote);paintTreeVisibilityList();
- }else paintTreeManagerChoice('','지금 공개 여부를 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.');
+ }else paintTreeManagerChoice('',t('settings.visibilityNowFailed'));
 }
 for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
 for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'private');};
@@ -271,7 +280,7 @@ function paintCountryControls(){
   b.setAttribute('aria-checked',String(code===current));b.dataset.country=code;
   b.textContent=code?t(`country.${code}`):t('country.none');
   b.onclick=()=>{
-   if(!deps.member?.snapshot().owned){notify('로그인한 뒤 나라를 바꿀 수 있어요.');paintCountryControls();return;}
+   if(!deps.member?.snapshot().owned){notify(t('settings.needLoginCountry'));paintCountryControls();return;}
    try{deps.member.apply('setPrefs',{country:normalizeCountry(code)});}catch(e){notify(t('settings.countryFailed'));paintCountryControls();return;}
    paintCountryControls();notify(t('settings.countrySaved'));
   };
@@ -284,9 +293,9 @@ function paintShareControls(){
  for(const b of document.querySelectorAll('[data-share-view]'))b.setAttribute('aria-checked',String(b.dataset.shareView===view));
 }
 for(const b of document.querySelectorAll('[data-share-view]'))b.onclick=()=>{
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 공유 기본값을 바꿀 수 있어요.');return;}
- try{deps.member.apply('setPrefs',{shareView:b.dataset.shareView});}catch(e){notify('공유 기본값을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
- paintShareControls();notify('공유 창이 이 보기로 열려요.');
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginShareDefault'));return;}
+ try{deps.member.apply('setPrefs',{shareView:b.dataset.shareView});}catch(e){notify(t('settings.shareDefaultFailed'));return;}
+ paintShareControls();notify(t('settings.shareDefaultNotify'));
 };
 function paintQuickTargetControls(){
   const mode=quickAddTargetMode();
@@ -294,7 +303,7 @@ function paintQuickTargetControls(){
   const sel=$("quick-target-tree");
   if(!sel)return;
   const trees=deps.model?.trees||[];
-  sel.replaceChildren(...trees.map(t=>{const o=document.createElement("option");o.value=t.id;o.textContent=displayTreeTitle(t.title||t.subject||"트리");return o}));
+  sel.replaceChildren(...trees.map(tree=>{const o=document.createElement("option");o.value=tree.id;o.textContent=displayTreeTitle(tree.title||tree.subject||t('shell.tree'));return o}));
   sel.hidden=mode!=="fixed"||!trees.length;
   const wanted=quickAddFixedTreeId();
   sel.value=trees.some(t=>t.id===wanted)?wanted:(trees[0]?.id||"");
@@ -302,31 +311,31 @@ function paintQuickTargetControls(){
 for(const b of document.querySelectorAll("[data-quick-target]"))b.onclick=()=>{
   try{localStorage.setItem(QUICK_TARGET_KEY,b.dataset.quickTarget)}catch{}
   if(b.dataset.quickTarget==="fixed"){const wanted=quickAddFixedTreeId();const trees=deps.model?.trees||[];const keep=trees.some(t=>t.id===wanted)?wanted:(trees[0]?.id||"");if(keep)try{localStorage.setItem(QUICK_TARGET_TREE_KEY,keep)}catch{}}
-  paintQuickTargetControls();notify(b.dataset.quickTarget==="fixed"?"쉬운 추가는 고른 트리에 담아요.":"쉬운 추가는 지금 보고 있는 트리에 담아요.");
+  paintQuickTargetControls();notify(t(b.dataset.quickTarget==="fixed"?'settings.quickFixedNotify':'settings.quickCurrentNotify'));
 };
-$("quick-target-tree")?.addEventListener("change",()=>{try{localStorage.setItem(QUICK_TARGET_TREE_KEY,$("quick-target-tree").value)}catch{};paintQuickTargetControls();notify("쉬운 추가는 이 트리에 담아요.")});
+$("quick-target-tree")?.addEventListener("change",()=>{try{localStorage.setItem(QUICK_TARGET_TREE_KEY,$("quick-target-tree").value)}catch{};paintQuickTargetControls();notify(t('settings.quickThisNotify'))});
 paintQuickTargetControls();
 for(const b of document.querySelectorAll('[data-network-view]'))b.onclick=()=>{
  try{localStorage.setItem(NETWORK_VIEW_KEY,b.dataset.networkView)}catch{}
  paintNetworkViewControls();for(const f of frames())applyNetworkViewToFrame(f);
- notify('지도를 '+(NETWORK_VIEW_NAMES[currentNetworkView()])+' 보기로 열어요.');
+ notify(t('settings.mapViewNotify',{view:t({network:'settings.mapViewNetwork',tag:'settings.mapViewTag',time:'settings.mapViewTime'}[currentNetworkView()]||'settings.mapViewNetwork')}));
 };
 paintNetworkViewControls();
 function paintNetworkViewControls(){const value=currentNetworkView();for(const b of document.querySelectorAll('[data-network-view]'))b.setAttribute('aria-checked',String(b.dataset.networkView===value));}
 function paintStartPlaceControls(){const value=currentStartPlace();for(const b of document.querySelectorAll('[data-start-place]'))b.setAttribute('aria-checked',String(b.dataset.startPlace===value));}
 for(const b of document.querySelectorAll('[data-start-place]'))b.onclick=()=>{
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 처음 보여 줄 곳을 바꿀 수 있어요.');return;}
- try{deps.member.apply('setPrefs',{startPlace:b.dataset.startPlace});}catch(e){notify('처음 보여 줄 곳을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginStartPlace'));return;}
+ try{deps.member.apply('setPrefs',{startPlace:b.dataset.startPlace});}catch(e){notify(t('settings.startPlaceFailed'));return;}
  paintStartPlaceControls();
- notify('처음 보여 줄 곳을 저장했어요. 다음에 로그인하면 그곳부터 열어요.');
+ notify(t('settings.startPlaceSaved'));
 };
 paintStartPlaceControls();
 function paintDateStyleControls(){const value=currentDateStyle();for(const b of document.querySelectorAll('[data-date-style]'))b.setAttribute('aria-checked',String(b.dataset.dateStyle===value));}
 for(const b of document.querySelectorAll('[data-date-style]'))b.onclick=()=>{
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 날짜 표기를 바꿀 수 있어요.');return;}
- try{writeViewPreference(deps.member,localStorage,'dateStyle',b.dataset.dateStyle);}catch(e){notify('날짜 표기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginDateStyle'));return;}
+ try{writeViewPreference(deps.member,localStorage,'dateStyle',b.dataset.dateStyle);}catch(e){notify(t('settings.dateStyleFailed'));return;}
  paintDateStyleControls();for(const f of frames())applyDateStyleToFrame(f);
- notify(b.dataset.dateStyle==='long'?'날짜를 11월 10일로 보여요.':b.dataset.dateStyle==='dash'?'날짜를 2026-11-10으로 보여요.':'날짜를 2026. 11. 10으로 보여요.');
+ notify(t(b.dataset.dateStyle==='long'?'settings.dateShownLong':b.dataset.dateStyle==='dash'?'settings.dateShownDash':'settings.dateShownDot'));
 };
 paintDateStyleControls();
 // #368 3차: 날짜 표기·처음 보여 줄 곳·공유 기본값은 계정(state.prefs), 관계 지도 기본 보기는 이 기기(lt41.network.view — network.js와 같은 키).
@@ -334,9 +343,9 @@ paintDateStyleControls();
 // #1435: 서재 기본 보기는 #1418의 저장 값을 그대로 쓴다(새 키 없음).
 function paintSettingsShelfView(){const value=readShelfView(localStorage)||'carousel';for(const b of document.querySelectorAll('[data-settings-shelf-view]'))b.setAttribute('aria-checked',String(b.dataset.settingsShelfView===value));}
 for(const b of document.querySelectorAll('[data-settings-shelf-view]'))b.onclick=()=>{
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 서재 보기를 바꿀 수 있어요.');return;}
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginShelfView'));return;}
  setShelfView(b.dataset.settingsShelfView);paintSettingsShelfView();
- notify(b.dataset.settingsShelfView==='shelf'?'서재를 선반으로 보여요.':'서재를 회전으로 보여요.');
+ notify(t(b.dataset.settingsShelfView==='shelf'?'settings.shelfNowShelf':'settings.shelfNowCarousel'));
 };
 paintSettingsShelfView();
 function paintPageTurnControls(){const value=currentPageTurn();for(const b of document.querySelectorAll('[data-page-turn]'))b.setAttribute('aria-checked',String(b.dataset.pageTurn===value));}
@@ -346,7 +355,7 @@ function paintSettingsProfile(email=shellHeader.currentAccountEmail()){
  const view=accountPresentation({owned:!!deps.member?.snapshot().owned,email,name:prefs.displayName});
  const accent=normalizeAccentColor(prefs.accentColor);
  const initial=$('settings-profile-initial');if(initial){initial.textContent=view.initial;initial.dataset.accent=accent;}
- const name=$('settings-profile-name');if(name)name.textContent=(typeof prefs.displayName==='string'&&prefs.displayName.trim())?prefs.displayName.trim():(email?'이름 없음':'내 계정');
+ const name=$('settings-profile-name');if(name)name.textContent=(typeof prefs.displayName==='string'&&prefs.displayName.trim())?prefs.displayName.trim():(email?t('settings.noName'):t('common.myAccount'));
  const mail=$('settings-profile-email');if(mail){mail.textContent=email||'';mail.hidden=!email;}
 }
 // #368 2차: 프로필 편집 — 계정 기록의 설정 칸(state.prefs)에 저장한다(새 API 없음, setPrefs 재사용).
@@ -365,27 +374,27 @@ $('profile-color')?.addEventListener('click',event=>{const b=event.target.closes
 $('profile-reset').onclick=()=>{fillProfileForm();};
 $('profile-form').onsubmit=event=>{
  event.preventDefault();
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 프로필을 저장할 수 있어요.');return;}
+ if(!deps.member?.snapshot().owned){notify(t('settings.needLoginProfile'));return;}
  const submit=$('profile-form').querySelector('button[type="submit"]');
  const patch={displayName:$('profile-name').value,accentColor:$('profile-color').querySelector('[aria-checked="true"]')?.dataset.accentColor||''};
  if(submit)submit.disabled=true;
  let saved=null;
  try{saved=deps.member.apply('setPrefs',patch);}catch(e){saved=null;}
  if(submit)submit.disabled=false;
- if(!saved){$('profile-error').textContent='프로필을 저장하지 못했어요. 저장 연결을 확인한 뒤 다시 시도해 주세요.';return;}
+ if(!saved){$('profile-error').textContent=t('settings.profileSaveFailed');return;}
  renderAccount();
  paintSettingsProfile();
  fillProfileForm();
- notify('프로필을 저장했어요. 계정에 저장됩니다.');
+ notify(t('settings.profileSaved'));
 };
 // #1768: 공개 아이디 — 서버가 준 값과 규칙을 그대로 보여 주고 바꾼다(자기 것만, 로그인 필요).
 async function loadHandle(){
  const current=$('settings-handle-current'),input=$('settings-handle-input'),error=$('settings-handle-error');
  if(!current||typeof deps.accountApi?.handle!=='function')return;
- if(!deps.member?.snapshot().owned){current.textContent='로그인한 뒤 볼 수 있어요.';return;}
+ if(!deps.member?.snapshot().owned){current.textContent=t('settings.handleNeedLoginView');return;}
  const answer=await deps.accountApi.handle();
- if(!answer.ok){current.textContent='불러오지 못했어요.';if(error)error.textContent=answer.message||'';return;}
- current.textContent=answer.handle?`@${answer.handle}`:'아직 없어요';
+ if(!answer.ok){current.textContent=t('settings.handleLoadFailed');if(error)error.textContent=answer.message||'';return;}
+ current.textContent=answer.handle?`@${answer.handle}`:t('settings.handleNone');
  if(input)input.value=answer.handle||'';
  if(error)error.textContent='';
  const suggestions=$('settings-handle-suggestions');if(suggestions){suggestions.replaceChildren();suggestions.hidden=true;}
@@ -401,15 +410,15 @@ $('handle-form')?.addEventListener('submit',async event=>{
  event.preventDefault();
  const submit=event.currentTarget?.querySelector('button[type="submit"]');
  const input=$('settings-handle-input'),error=$('settings-handle-error');
- if(!deps.member?.snapshot().owned){if(error)error.textContent='로그인한 뒤 바꿀 수 있어요.';return;}
+ if(!deps.member?.snapshot().owned){if(error)error.textContent=t('settings.handleNeedLoginChange');return;}
  if(submit)submit.disabled=true;
  const answer=await deps.accountApi?.setHandle?.(input?.value||'');
  if(submit)submit.disabled=false;
  const suggestions=$('settings-handle-suggestions'),next=$('settings-handle-next');
  if(suggestions){suggestions.replaceChildren();suggestions.hidden=true;}
  if(next)next.hidden=true;
- if(answer?.ok){await loadHandle();notify('공개 아이디를 저장했어요.');if(error)error.textContent='';return;}
- if(error)error.textContent=answer?.message||'공개 아이디를 바꾸지 못했어요.';
+ if(answer?.ok){await loadHandle();notify(t('settings.handleSaved'));if(error)error.textContent='';return;}
+ if(error)error.textContent=answer?.message||t('settings.handleChangeFailed');
  if(answer?.status===409&&Array.isArray(answer.suggestions)&&answer.suggestions.length&&suggestions){
   for(const value of answer.suggestions){
    const button=document.createElement('button');
@@ -419,7 +428,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
   suggestions.hidden=false;
  }
  if(answer?.status===429&&answer.nextChangeAt&&next){
-  next.textContent='다음에 바꿀 수 있는 시각: '+new Date(answer.nextChangeAt).toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'});
+  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(getLang()==='en'?'en-US':'ko-KR',{dateStyle:'medium',timeStyle:'short'})});
   next.hidden=false;
  }
 });
@@ -446,11 +455,14 @@ function focusSettingsSection(section=''){
  queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 const ACCOUNT_DELETE_PHRASE='탈퇴합니다';
+const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':ACCOUNT_DELETE_PHRASE;
 let accountExpected=null;
 function accountConfirmMatches(){
  const typed=$('account-confirm').value.trim();
  if(!accountExpected||!typed)return false;
- return accountExpected.kind==='email'?typed.toLowerCase()===accountExpected.value:typed===accountExpected.value;
+ if(accountExpected.kind==='email')return typed.toLowerCase()===accountExpected.value;
+ const phrase=accountDeletePhrase();
+ return getLang()==='en'?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
 }
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.
@@ -463,53 +475,53 @@ function accountConfirmMatches(){
   for(const b of document.querySelectorAll('[data-write-tab]'))b.setAttribute('aria-checked',String(b.dataset.writeTab===tab));
   const motion=$('settings-motion');
   // #465 2: 움직임은 켬/끔 스위치(role=switch) — 켬(기본, aria-checked=true)·끔(멈춤)으로 상태가 보인다.
- if(motion){motion.setAttribute('aria-checked',String(!deps.motionPaused));motion.textContent=deps.motionPaused?'끔':'켬';}
+ if(motion){motion.setAttribute('aria-checked',String(!deps.motionPaused));motion.textContent=t(deps.motionPaused?'settings.motionOff':'settings.motionOn');}
   paintHomeMomentChoice();
  }
- const HOME_MOMENT_MODES=[['last','마지막'],['pin','고정'],['day','그날'],['random','무작위']];
+ const HOME_MOMENT_MODES=[['last','settings.homeMomentLast'],['pin','settings.homeMomentPin'],['day','settings.homeMomentDay'],['random','settings.homeMomentRandom']];
  function readHomeMomentValue(){return readViewPreference(deps.member,localStorage,'homeMoment')}
  function paintHomeMomentChoice(){
   const box=$('settings-card-pick');if(!box)return;
   const cur=readHomeMomentValue();box.replaceChildren();
   const add=(label,mode,treeId)=>{
-   const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.textContent=label;
+   const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.textContent=treeId?label:t(label);
    b.dataset.homeMoment=mode;if(treeId)b.dataset.homeMomentTree=treeId;
    b.setAttribute('aria-checked',String(treeId?cur.mode==='tree'&&cur.treeId===treeId:cur.mode===mode&&cur.mode!=='tree'));
    b.onclick=()=>{
     const value=treeId?{mode:'tree',treeId}:{mode};
-    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{notify('첫 화면 카드를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
+    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{notify(t('settings.homeMomentSaveFailed'));return;}
     paintHomeMomentChoice();
     try{$('view').contentWindow.postMessage({type:MSG.homeMomentSet,value},location.origin)}catch{}
-    notify('첫 화면 카드를 바꿨어요.');
+    notify(t('settings.homeCardChanged'));
    };
    box.append(b);
   };
   for(const [mode,label] of HOME_MOMENT_MODES)add(label,mode);
-  for(const tree of (window.LT41?.trees||[]))add(tree.title||tree.subject||'트리','tree',tree.id);
+  for(const tree of (window.LT41?.trees||[]))add(tree.title||tree.subject||t('shell.tree'),'tree',tree.id);
  }
  for(const b of document.querySelectorAll('[data-home-cards]'))b.onclick=()=>{
   if(!HOME_CARD_MODES.includes(b.dataset.homeCards))return;
   try{writeViewPreference(deps.member,localStorage,'homeCards',b.dataset.homeCards);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{return;}
   paintScreenControls();
   try{$('view').contentWindow.postMessage({type:MSG.homeCards,mode:b.dataset.homeCards},location.origin)}catch{}
-  notify('첫 화면 카드를 바꿨어요. 첫 화면으로 돌아가면 그대로 보입니다.');
+  notify(t('settings.homeCardChangedBack'));
  };
  for(const b of document.querySelectorAll('[data-write-tab]'))b.onclick=()=>{
   const tab=writeWriteTab(localStorage,b.dataset.writeTab);
   paintScreenControls();
-  notify(tab==='detailed'?'순간 추가를 자세한 추가로 엽니다.':'순간 추가를 쉬운 추가로 엽니다.');
+  notify(t(tab==='detailed'?'settings.writeTabDetailedNotify':'settings.writeTabEasyNotify'));
  };
  $on('settings-motion',()=>{deps.motionPaused=!deps.motionPaused;paintScreenControls();try{$('view').contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{};
   // #894: 보드·지도 같은 안쪽 화면에도 움직임 끄기를 알린다 — 끌기 미리 보기 등 화면 움직임이 즉시(전환 없이) 따라 바뀐다.
   for(const f of frames()){try{f.contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{}}
-  notify(deps.motionPaused?'첫 화면 움직임을 멈췄어요.':'첫 화면 움직임을 다시 켰어요.');});
+  notify(t(deps.motionPaused?'settings.motionPausedNotify':'settings.motionResumedNotify'));});
  paintScreenControls();
  let backupFeedbackTimer=null;
  $('advanced-backup').onclick=()=>{
   if(backup()!==true)return;
   const retained=$('settings-unreadable-trees'),feedback=$('settings-backup-feedback');
   if(!feedback||!retained||retained.hidden)return;
-  feedback.textContent=`백업을 내려받았어요. ${retained.textContent}`;
+  feedback.textContent=t('settings.backupDownloaded',{retained:retained.textContent});
   feedback.hidden=false;
   clearTimeout(backupFeedbackTimer);
   backupFeedbackTimer=setTimeout(()=>{feedback.hidden=true;feedback.textContent='';},6000);
@@ -550,7 +562,7 @@ function accountConfirmMatches(){
  function paintAiReactions(receive,scope){
   const btn=$('settings-ai-reactions');if(!btn)return;
   const on=receive!==false;
-  btn.setAttribute('aria-checked',String(on));btn.textContent=on?'받음':'안 받음';
+  btn.setAttribute('aria-checked',String(on));btn.textContent=t(on?'settings.aiReceiveOn':'settings.aiReceiveOff');
   if(scope!==undefined)aiScope=AI_SCOPES.includes(scope)?scope:'all';
   const box=$('settings-ai-scope');if(box)box.hidden=!on;
   paintAiScope();
@@ -565,11 +577,11 @@ function accountConfirmMatches(){
   const err=$('settings-ai-reactions-error');
   try{
    const answer=await deps.myNewsApi.setAiReactions(next);
-   if(!answer?.ok){if(err)err.textContent=answer?.message||'바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
+   if(!answer?.ok){if(err)err.textContent=answer?.message||t('settings.aiChangeFailed');return;}
    paintAiReactions(answer.receiveAi!==false,answer.scope);
    if(err)err.textContent='';
-   notify(answer.receiveAi===false?'AI 회원의 반응을 받지 않기로 했어요.':'AI 회원의 반응을 받기로 했어요.');
-  }catch{if(err)err.textContent='바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';}
+   notify(t(answer.receiveAi===false?'settings.aiOffNotify':'settings.aiOnNotify'));
+  }catch{if(err)err.textContent=t('settings.aiChangeFailed');}
  });
  // #2530/#2532: 번역 언어는 글 옆 목록과 같은 세로 목록 부품으로 고른다 — 자주 쓰는 언어 + '다른 언어 직접 쓰기…'(저장 자리는 그대로).
 let translationLangPicker=null;
@@ -624,6 +636,7 @@ function chooseTranslationLang(value){
  paintTranslationLang();
  notify(`${t('translation.settingsTitle')}: ${translationLangLabel(next)}`);
 }
+try{onLangChange(()=>{paintDeleteConfirmLead();paintScreenControls();paintCountryControls();paintTranslationLang();paintAiScope();paintTreeVisibilityList();paintSettingsProfile();});}catch{}
 void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }

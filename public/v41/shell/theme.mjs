@@ -5,19 +5,18 @@ import {memberLoginUrl} from '../member-entry.mjs';
 import {readTheme, writeTheme, normalizeTheme, nextTheme, themeButtonLabel, themeButtonAriaLabel, themeIconGlyph, themePressed, appliedTheme, applyThemeAttribute, paintPolicyLinks, THEMES, DEFAULT_THEME} from '../header-state.mjs';
 import {isVisitMode,readVisitTheme,setVisitTheme} from '../visit-mode.mjs';
 import {themedViewFor} from './navigation.mjs';
-import {t} from '../i18n/index.mjs';
+import {t,onLangChange} from '../i18n/index.mjs';
 
 const $ = id => document.getElementById(id);
 
+try{onLangChange(()=>{document.querySelectorAll('#settings-theme-choices [data-set-theme]').forEach(b=>{b.textContent=t(b.dataset.setTheme==='garden'?'settings.themeGarden':'settings.themeNight');});const views=$('settings-cleanup-choices');const registry=globalThis.LT41_THEME_REGISTRY;if(views&&registry)[...views.children].forEach((b,i)=>{const item=registry.cleanupViews[i];if(item)b.textContent=t(item.id==='cards'?'settings.cleanupCards':'settings.cleanupList');});paintThemeControls();});}catch{}
 export function renderThemeChoices() {
   const views = $('settings-cleanup-choices');
   const registry = globalThis.LT41_THEME_REGISTRY;
   if (views && registry && !views.childElementCount) {
     for (const item of registry.cleanupViews) {
       const button = document.createElement('button');
-      const labelKey = item.id === 'cards' ? 'theme.cleanupCards' : 'theme.cleanupClassic';
-      const labelText = t(labelKey);
-      button.type = 'button'; button.role = 'radio'; button.textContent = labelText && labelText !== labelKey ? labelText : item.label;
+      button.type = 'button'; button.role = 'radio'; button.textContent = t(item.id === 'cards' ? 'settings.cleanupCards' : 'settings.cleanupList');
       button.setAttribute('aria-checked', String(registry.readCleanupView() === item.id));
       button.onclick = () => {
         const saved = registry.writeCleanupView(item.id);
@@ -37,9 +36,7 @@ export function renderThemeChoices() {
     button.setAttribute('role', 'radio');
     button.setAttribute('aria-checked', String(theme.id === DEFAULT_THEME));
     button.dataset.setTheme = theme.id;
-    const themeLabelKey = theme.id === 'garden' ? 'header.themeGarden' : 'header.themeNight';
-    const themeLabelText = t(themeLabelKey);
-    button.textContent = themeLabelText && themeLabelText !== themeLabelKey ? themeLabelText : theme.label;
+    button.textContent = t(theme.id === 'garden' ? 'settings.themeGarden' : 'settings.themeNight');
     container.append(button);
   }
 }

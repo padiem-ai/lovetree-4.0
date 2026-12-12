@@ -8,6 +8,7 @@ import { entitlementFor } from './member-tier.js';
 
 export const MAX_CONFIRM_LENGTH = 320;
 export const DELETE_CONFIRMATION_PHRASE = '탈퇴합니다';
+export const DELETE_CONFIRMATION_PHRASES = ['탈퇴합니다', 'DELETE MY ACCOUNT'];
 
 export function subjectHash(subjectId) {
   return createHash('sha256').update(String(subjectId), 'utf8').digest('hex');
@@ -23,15 +24,20 @@ const same = (a, b) => {
 };
 
 // 이메일은 앞뒤 공백과 대소문자 차이만 인정한다. 고정 문구는 정확히 일치해야 한다.
+// 단, 영어 고정 문구는 대소문자 차이만 허용한다(앞뒤 공백은 normalize가 이미 걷었다).
 function normalize(kind, value) {
   const text = typeof value === 'string' ? value.trim() : '';
   return kind === 'email' ? text.toLowerCase() : text;
 }
 
+function phraseMatches(typed) {
+  return same(typed, DELETE_CONFIRMATION_PHRASE) || same(typed.toLowerCase(), 'delete my account');
+}
+
 /**
  * 계정 탈퇴 서비스.
  *
- * 확인 문자열은 "지금 아는 이메일"이 있으면 그 이메일, 없으면 고정 문구 "탈퇴합니다"다.
+ * 확인 문자열은 "지금 아는 이메일"이 있으면 그 이메일, 없으면 고정 문구 "탈퇴합니다" 또는 "DELETE MY ACCOUNT"(영어는 대소문자·앞뒤 공백 차이만 인정)다.
  * canonical subject는 사용자가 알 수 없는 내부 값이라 확인 값으로 쓰지 않는다
  * (2026-11-03 CTO 판정). 이메일은 공통 로그인 콜백이 토큰 교환 응답의 사용자 정보에서 꺼내
  * 계정 테이블에 저장한 것이라, 계정 삭제 시 그 표도 함께 지워진다. 저장값이 없으면 고정 문구다.
@@ -189,10 +195,11 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       } else {
         const expected = confirmation(principal);
         const typed = normalize(expected.kind, confirm);
-        if (!typed || (typeof confirm === 'string' && confirm.length > MAX_CONFIRM_LENGTH) || !same(typed, expected.value)) {
+        const matches = expected.kind === 'phrase' ? phraseMatches(typed) : same(typed, expected.value);
+        if (!typed || (typeof confirm === 'string' && confirm.length > MAX_CONFIRM_LENGTH) || !matches) {
           throw new ApiError(400, 'account_delete_confirm_mismatch', expected.kind === 'email'
             ? '입력한 이메일이 계정 이메일과 일치하지 않습니다. 아무것도 지워지지 않았습니다.'
-            : "확인을 위해 '탈퇴합니다'를 정확히 입력해야 합니다. 아무것도 지워지지 않았습니다.");
+            : "확인을 위해 '탈퇴합니다' 또는 'DELETE MY ACCOUNT'를 정확히 입력해야 합니다. 아무것도 지워지지 않았습니다.");
         }
       }
       if (admin && await admin.roleFor(principal) === 'admin') {
