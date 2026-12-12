@@ -1,6 +1,7 @@
 // Accessibility styles intentionally override legacy screen-specific sizing, colors and motion; board/map styles are maintained separately.
 // 화면 접근성 어댑터. 원본 뷰의 구조·시각 결과는 바꾸지 않고,
 // 셸이 iframe을 불러온 뒤 이름·키보드·포커스만 보완한다.
+import { t } from './i18n/index.mjs';
 export const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export const DIALOGS = Object.freeze([
   ['#archivePanel', 'open'], ['#detail', 'open'], ['#viewer', 'open'],
@@ -25,8 +26,8 @@ const FULL_DIALOGS = {
   network: '#ltViewer,#branchChooser,.lt-lightbox'
 };
 
-export const connectionLabel = count => { const n = Number.isSafeInteger(Number(count)) ? Number(count) : 0; return `이어진 선 ${n}개`; };
-export const filterLabel = kind => kind === 'media' ? '미디어 필터' : kind === 'keyword' ? '키워드 필터' : '';
+export const connectionLabel = count => { const n = Number.isSafeInteger(Number(count)) ? Number(count) : 0; return t('board.connectionLabel', { count: n }); };
+export const filterLabel = kind => kind === 'media' ? t('board.mediaFilterLabel') : kind === 'keyword' ? t('board.keywordFilterLabel') : '';
 export const isSmallTarget = (width, height) => width < 44 || height < 44;
 
 export function nodeStep(index, length, key) {

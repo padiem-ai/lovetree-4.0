@@ -3,16 +3,19 @@
 // 화면마다 문구와 단추를 따로 만들지 않고 이 파일의 낱말과 만들기 함수를 쓴다. 모양은 state-notice.css 한 벌이다.
 // 계정·저장 상태는 모른다 — 부른 쪽이 어떤 상태인지 판정해서 알맞은 만들기를 고른다.
 
-export const STATE_TEXT = Object.freeze({
-  retry: '다시 시도',
-  retrying: '불러오는 중…',
-  close: '닫기',
-  undo: '되돌리기',
-  loading: '불러오는 중',
-  slow: '느리게 불러오고 있어요',
-  // 불러오기 실패의 둘째 줄. 서버에 닿았는지 못 닿았는지는 알 수 없으니 원인을 단정하지 않는다.
-  failedDetail: '서버에서 받지 못했어요. 잠시 뒤에 다시 시도해 주세요.'
-});
+import { t, getLang } from './i18n/index.mjs';
+
+const stateWord = (key, fallback) => { const text = t(key); return text && text !== key ? text : fallback; };
+// 문구는 읽을 때마다 언어를 따른다. 불러오기 실패의 둘째 줄은 서버에 닿았는지를 단정하지 않는다.
+export const STATE_TEXT = Object.freeze(Object.defineProperties({}, {
+  retry: { enumerable: true, get: () => stateWord('state.retry', '다시 시도') },
+  retrying: { enumerable: true, get: () => stateWord('state.retrying', '불러오는 중…') },
+  close: { enumerable: true, get: () => stateWord('state.close', '닫기') },
+  undo: { enumerable: true, get: () => stateWord('state.undo', '되돌리기') },
+  loading: { enumerable: true, get: () => stateWord('state.loading', '불러오는 중') },
+  slow: { enumerable: true, get: () => stateWord('state.slow', '느리게 불러오고 있어요') },
+  failedDetail: { enumerable: true, get: () => stateWord('state.failedDetail', '서버에서 받지 못했어요. 잠시 뒤에 다시 시도해 주세요.') }
+}));
 
 function hasBatchim(word) {
   const code = String(word ?? '').trim().slice(-1).charCodeAt(0) - 0xAC00;
@@ -24,15 +27,27 @@ export function eulReul(noun) {
   return word + (hasBatchim(word) ? '을' : '를');
 }
 
+// 부른 쪽이 한국어 명사로 넘긴 이름을 영어에서는 옮긴다. 모르는 명사는 그대로 둔다.
+const NOUN_EN = { '공지': 'Notices', '내 소식': 'My news', '목록': 'the list' };
+const OWNED_EN = { '서재': 'library', '트리': 'tree', '책': 'book', '보드': 'board', '지도': 'map', '기록': 'records' };
+function displayNoun(noun) {
+  const word = String(noun ?? '').trim();
+  if (getLang() === 'ko') return word;
+  if (NOUN_EN[word]) return NOUN_EN[word];
+  if (word.startsWith('내 ') && OWNED_EN[word.slice(2)]) return 'your ' + OWNED_EN[word.slice(2)];
+  return word;
+}
+
 /** 불러오기 실패 — 무엇을 못 불러왔는지 이름을 넣는다. 로그인하라고 하지 않는다. */
 export function failedText(noun) {
-  return { title: eulReul(noun) + ' 불러오지 못했어요', detail: STATE_TEXT.failedDetail };
+  const word = String(noun ?? '').trim();
+  return { title: t(hasBatchim(word) ? 'state.failedObject' : 'state.failedPlain', { noun: displayNoun(word) }), detail: STATE_TEXT.failedDetail };
 }
 
 /** 빔 — 아직 아무것도 없을 때. 무엇이 비었는지와 앞으로 어떻게 되는지를 한 줄로 */
 export function emptyText(noun, hint) {
   const word = String(noun ?? '').trim();
-  return { title: word + (hasBatchim(word) ? '이' : '가') + ' 아직 없어요', detail: hint || '' };
+  return { title: t(hasBatchim(word) ? 'state.emptyObject' : 'state.emptyPlain', { noun: displayNoun(word) }), detail: hint || '' };
 }
 
 function el(doc, tag, className, text) {
