@@ -1641,6 +1641,10 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
  .app-header .brand{flex:0 0 101px;width:101px}
  .app-header .tree-frame .tree-views>button[data-view]{width:45px;padding-inline:0}
  .app-header .tree-frame .tree-views>button[data-view="track59-sketchbook.html"]{width:44px}
+ /* 영어 탭 이름은 45px 칸을 넘어 고른 탭 테두리에 글자가 붙는다. 칸을 글자 폭에 맞춰 넓혀 안쪽 여백을 10px 이상으로 둔다. */
+ html[lang="en"] .app-header .tree-frame .tree-views>button[data-view]{width:auto;min-width:56px;padding-inline:10px}
+ html[lang="en"] .app-header .tree-frame .tree-views>button[data-view="track32-bookshelf.html"]{min-width:72px}
+ html[lang="en"] .app-header .tree-frame .tree-views>button[data-view="track58-pinboard.html"]{min-width:64px}
 }
 /* #1443: 휴대폰 정원에서도 글꼴이 늦게 와도 로고 칸은 같은 폭을 쓴다. */
 /* #2283: 밤에서도 같은 칸 폭을 쓴다 — 글꼴이 늦게 오면 로고 폭만큼 탐색 줄이 밀렸다. */

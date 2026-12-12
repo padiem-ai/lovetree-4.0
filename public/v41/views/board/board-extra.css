@@ -99,6 +99,10 @@ html[data-lt-theme=garden][data-v41-screen=board] .lt-moment-picker button[aria-
 html[data-lt-theme=garden][data-v41-screen=board] #toast{background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-ink)}
 html[data-lt-theme=garden][data-v41-screen=board] .lt-moment-picker select{background:var(--lt-paper);border:1px solid var(--lt-line);color:var(--lt-ink)}
 html[data-lt-theme=garden][data-v41-screen=board] .lt-moment-picker button{border:1px solid var(--lt-line);background:var(--lt-paper);color:var(--lt-ink)}
+/* 기본 모양 칸 정리: 밤 테마 고르기 칸이 브라우저 기본 흰 바탕에 모서리 9px로 남아 옆 책 열기 단추(알약·44px)와 어긋난다.
+   바탕·테두리·글자는 입력칸 토큰으로, 높이·모서리는 옆 단추와 같게 맞춘다. 화살표는 color-scheme(identity)이 테마 쪽으로 그린다. */
+html[data-v41-screen=board] .lt-moment-picker select{box-sizing:border-box;height:44px;border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);border:1px solid var(--lt-role-input-border);color:var(--lt-role-input-ink);padding:0 30px 0 12px}
+html[data-v41-screen=board] .lt-moment-picker select:focus-visible{border-color:var(--lt-gold)}
 
 /* #372 후속(대표 결정 1-나): 단순(기본)은 카드 끌기·잇기, 카드 추가, 전체 보기, 시네마만 보인다.
    고급(body.lt-advanced)은 도구 패널·필터·테마·확대/축소·되돌리기·편집 도구까지 보인다.

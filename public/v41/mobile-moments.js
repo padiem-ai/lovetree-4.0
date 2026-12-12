@@ -1,8 +1,15 @@
 // Small-screen access to existing board/map selection and reader actions.
 window.LTMobileMoments=({moments,selected,onSelect,onOpen,openLabel,titleForMoment=m=>m.title,tone='light'})=>{
- const root=document.createElement('nav');root.className='lt-moment-picker';root.dataset.tone=tone;root.setAttribute('aria-label','순간 탐색');
+ const tr=(key,fallback)=>globalThis.LT41_I18N?.t?.(key)??fallback;
+ const root=document.createElement('nav');root.className='lt-moment-picker';root.dataset.tone=tone;root.setAttribute('aria-label',tr('board.momentPicker','순간 탐색'));
  const label=document.createElement('label'),caption=document.createElement('span'),select=document.createElement('select'),open=document.createElement('button');
- caption.textContent='선택한 순간';select.setAttribute('aria-label','순간 선택');
+ caption.textContent=tr('board.mobileSelectedCaption','선택한 순간');select.setAttribute('aria-label',tr('board.momentSelect','순간 선택'));
+ // 이 스크립트는 사전 모듈보다 먼저 실행될 수 있다. 사전이 준비되면 이름표를 다시 그린다.
+ const paintWords=()=>{root.setAttribute('aria-label',tr('board.momentPicker','순간 탐색'));caption.textContent=tr('board.mobileSelectedCaption','선택한 순간');select.setAttribute('aria-label',tr('board.momentSelect','순간 선택'));};
+ paintWords();
+ document.addEventListener('DOMContentLoaded',paintWords);
+ const watchWords=setInterval(()=>{if(globalThis.LT41_I18N?.t){paintWords();globalThis.LT41_I18N.onLangChange?.(paintWords);clearInterval(watchWords);}},100);
+ setTimeout(()=>clearInterval(watchWords),3000);
  // #1871: 이 고르기 줄은 좁은 화면(699px 이하)에서만 보인다. 넓은 화면에서는 순간마다 option을 만들지 않고
  // (순간 3,000개면 첫 그림 전에 0.1초가 넘게 든다), 화면이 좁아질 때 만든다. 그사이 고른 순간은 기억해 둔다.
  const narrow=typeof window.matchMedia==='function'?window.matchMedia('(max-width:699px)'):null;

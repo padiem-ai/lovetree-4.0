@@ -92,6 +92,17 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       await boardFrame.waitForFunction(() => !!document.querySelector('.boardModeSwitch .modeSwitchBtn'), null, { timeout: 30000 });
       await page.waitForTimeout(1200);
       checkRows(await boardFrame.evaluate(MEASURE_FN, BOARD_SELS), `보드 ${width}`, failures);
+      // 머리줄 탭(Library 포함)은 셸 문서에서 잰다. 고른 탭도 안쪽 여백 10px 이상.
+      checkRows(await page.evaluate(MEASURE_FN, ['.tree-views>button[data-view]']), `머리줄 탭(보드) ${width}`, failures);
+      // 도구 줄 요약·모바일 이름표는 영어로 나온다.
+      const metaText = await boardFrame.evaluate(() => document.querySelector('.lt-toolbar-meta')?.textContent || '');
+      assert.match(metaText, /^\d+ moments?( · last .+)?$/, `${width} 도구 줄 요약 영어: ${metaText}`);
+      const pickerCaption = await boardFrame.evaluate(() => {
+        if (typeof window.LTMobileMoments !== 'function') return null;
+        window.LTMobileMoments({ moments: [{ id: 'x', title: 'X' }], selected: 'x', onSelect: () => {}, onOpen: () => {}, openLabel: 'Open' });
+        return document.querySelector('.lt-moment-picker span')?.textContent || null;
+      });
+      assert.equal(pickerCaption, 'Selected moment', `${width} 모바일 이름표 영어`);
       // 390: ⋯ 메뉴 안으로 접힌 단추(배경)도 연다
       if (width === 390) {
         const more = boardFrame.locator('.lt-toolbar-more').first();
@@ -131,6 +142,8 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       await shelfFrame.waitForFunction(() => !!document.querySelector('.shelf-view-inline>button'), null, { timeout: 30000 });
       await page.waitForTimeout(1200);
       checkRows(await shelfFrame.evaluate(MEASURE_FN, SHELF_SELS), `서재 ${width}`, failures);
+      // 서재에서 고른 탭은 Library다. 그 여백도 10px 이상이어야 한다.
+      checkRows(await page.evaluate(MEASURE_FN, ['.tree-views>button[data-view]']), `머리줄 탭(서재) ${width}`, failures);
       if (width === 390) {
         const more = shelfFrame.locator('.lt-toolbar-more').first();
         if (await more.isVisible().catch(() => false)) {
