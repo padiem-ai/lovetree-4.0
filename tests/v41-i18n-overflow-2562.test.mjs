@@ -251,3 +251,74 @@ test('#2592 계열 영어 영상 카드: 재생 단추·상태 안내가 영어�
   }
   assert.deepEqual(failures, [], '영어 영상 카드 넘침:\n' + failures.join('\n'));
 });
+
+// 영어 화면에서도 크게 보기 창(빛상자)이 열려야 한다. 빛상자는 esc(mt(...))로 aria를 만들므로,
+// html-escape 정본이 늦게 오는 프레임에서도 예외 없이 열려야 한다(#2599 회귀).
+test('#2599 영어 크게 보기 창: 보드·책에서 빛상자가 영어로 열린다 (390)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const HANGUL = /[가-힣]/;
+  const readLightbox = (frame) => frame.evaluate(() => {
+    const box = document.querySelector('.lt-lightbox');
+    if (!box) return null;
+    const close = box.querySelector('.lt-lightbox-close');
+    return {
+      aria: box.getAttribute('aria-label') || '',
+      closeAria: close?.getAttribute('aria-label') || '',
+      closeTitle: close?.getAttribute('title') || '',
+      iframeTitle: box.querySelector('iframe')?.getAttribute('title') || ''
+    };
+  });
+  try {
+    const { openShellState } = await import('./helpers/shell-states.mjs');
+    // 보드: 영상 카드 상세를 열고 크게 보기 단추를 누른다.
+    const bs = await openShellState(browser, origin, { kind: 'member', screen: 'board', width: 390, height: 844, theme: 'night' });
+    try {
+      await bs.page.goto(`${origin}/v41/?lang=en&account=1#my/board`, { waitUntil: 'load' });
+      await bs.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      let bf = null;
+      for (let i = 0; i < 80 && !bf; i++) { bf = bs.page.frames().find((f) => /track58-pinboard/.test(f.url())); if (!bf) await bs.page.waitForTimeout(250); }
+      assert.ok(bf, '보드 프레임을 찾지 못했다');
+      await bf.waitForFunction(() => !!document.querySelector('.card'), null, { timeout: 30000 });
+      const count = await bf.locator('.card').count();
+      let opened = false;
+      for (let i = 0; i < Math.min(count, 10) && !opened; i++) {
+        await bf.locator('.card').nth(i).click().catch(() => {});
+        await bf.waitForSelector('#detail.open', { timeout: 8000 }).catch(() => {});
+        await bs.page.waitForTimeout(800);
+        const hasExpand = await bf.evaluate(() => !!document.querySelector('#detail.open [data-lt-play]'));
+        if (!hasExpand) { await bf.locator('#detailClose').click().catch(() => {}); continue; }
+        await bf.locator('#detail button', { hasText: 'View large' }).first().click();
+        await bf.waitForSelector('.lt-lightbox', { timeout: 8000 });
+        opened = true;
+      }
+      assert.ok(opened, '보드에서 크게 보기 창이 열렸다');
+      const bl = await readLightbox(bf);
+      assert.ok(bl, '보드 빛상자가 있다');
+      // iframe 제목은 순간 제목(사용자 글)이라 한글일 수 있다 — 화면 글인 aria·닫기 안내만 본다.
+      for (const v of [bl.aria, bl.closeAria, bl.closeTitle]) assert.equal(HANGUL.test(v), false, `보드 빛상자 글에 한글 없음: ${v}`);
+      assert.match(bl.closeAria, /clos/i, `보드 빛상자 닫기 aria 영어: ${bl.closeAria}`);
+      await bs.page.keyboard.press('Escape').catch(() => {});
+    } finally { await bs.ctx.close().catch(() => {}); }
+    // 책: 영상 카드의 크게 보기 단추를 누른다.
+    const ks = await openShellState(browser, origin, { kind: 'member', screen: 'book', width: 390, height: 844, theme: 'night' });
+    try {
+      await ks.page.goto(`${origin}/v41/?lang=en&account=1#my/book`, { waitUntil: 'load' });
+      await ks.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      let kf = null;
+      for (let i = 0; i < 80 && !kf; i++) { kf = ks.page.frames().find((f) => /track59/.test(f.url())); if (!kf) await ks.page.waitForTimeout(250); }
+      assert.ok(kf, '책 프레임을 찾지 못했다');
+      await kf.waitForFunction(() => document.documentElement.lang === 'en' && !!document.querySelector('[data-yt-expand]'), null, { timeout: 30000 });
+      await kf.locator('[data-yt-expand]').first().click();
+      await kf.waitForSelector('.lt-lightbox', { timeout: 8000 });
+      const kl = await readLightbox(kf);
+      assert.ok(kl, '책 빛상자가 있다');
+      for (const v of [kl.aria, kl.closeAria, kl.closeTitle]) assert.equal(HANGUL.test(v), false, `책 빛상자 글에 한글 없음: ${v}`);
+      assert.match(kl.closeAria, /clos/i, `책 빛상자 닫기 aria 영어: ${kl.closeAria}`);
+    } finally { await ks.ctx.close().catch(() => {}); }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+});

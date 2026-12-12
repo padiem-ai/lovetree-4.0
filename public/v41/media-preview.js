@@ -164,7 +164,8 @@ function mediaContext() {
     return { source, owned };
   } catch { return { source: '', owned: false }; }
 }
-const esc=globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
+// A-15: 글자 막기 정본(html-escape.js) 한 벌. 호출 시점에 정본을 본다 — 트리 프레임은 html-escape.js가 이 파일보다 늦게 와서 로드 때 붙잡으면 undefined가 된다.
+function esc(v){const f=globalThis.LTEscapeHtml;if(typeof f==='function')return f(v);return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 // #393: 세로 영상 판정 한 벌 — /shorts/ 주소 또는 영상 정보의 가로세로(세로가 더 길면 세로).
 // #584: 주소·정보만으로 못 정하면 썸네일 실측으로 보강한다(oardefault 가로세로).
 //   oEmbed의 가로세로는 watch 주소 기준 항상 200×113(가로)이라 신호로 못 쓴다(2026-11-14 실측).
