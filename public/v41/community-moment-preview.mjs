@@ -38,7 +38,9 @@ export function createMomentPreviews(stage,previewCard){
  function paintPreviewList(list,rows,emptyText,fallback){
   const active=list.contains(document.activeElement)?document.activeElement:null;
   const previous=new Map([...list.children].map(node=>[node.dataset.momentKey,node]));
-  const buttons=rows.map(item=>previous.get(momentFeedKey(item))||previewCard(item));
+  // #2627: 같은 영상이어도 순간마다 카드가 따로여야 한다 — 같은 키를 두 번 재사용하지 않는다.
+  const used=new Set();
+  const buttons=rows.map(item=>{const key=momentFeedKey(item);if(used.has(key))return previewCard(item);used.add(key);return previous.get(key)||previewCard(item);});
   if(buttons.length&&buttons.length===list.children.length&&buttons.every((button,i)=>button===list.children[i]))return;
   list.replaceChildren(...(buttons.length?buttons:emptyText?[el('p','moments-preview-empty',emptyText)]:[]));
   if(active)(buttons.find(button=>button===active)||buttons[0]||fallback).focus({preventScroll:true});

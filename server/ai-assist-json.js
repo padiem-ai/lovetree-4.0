@@ -3,6 +3,8 @@ import { createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
+import { REQUEST_RATE_LIMITS } from './rate-limit.js';
+import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
 
 // #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, lovetree_assistant).
 // 브라우저는 tree_id만 보낸다. 순간 목록은 서버가 로그인한 본인의 작업 공간 문서에서 골라 보낸다(다른 사람 자료는 읽지 않는다).
@@ -11,6 +13,14 @@ import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from
 export const TIDY_PATH = '/api/ai-assist/tree-tidy';
 export const INTRO_PATH = '/api/ai-assist/intro';
 export const IMPORT_PATH = '/api/ai-assist/import-sort';
+export const FIND_PATH = '/api/ai-assist/find';
+// #2502: 말로 찾기 — 창구 예산 25초(넘으면 partial). 우리 쪽 호출은 그보다 조금 길게 기다린다.
+export const FIND_LANE_BUDGET_MS = 30_000;
+export const FIND_QUERY_MAX = 300;
+export const FIND_MAX_RESULTS = 8;
+export const FIND_EXCLUDE_LIMIT = 50;
+export const FIND_WHY_MAX = 80;
+export const FIND_RATE_PER_MINUTE = REQUEST_RATE_LIMITS.aiAssistFind.account[0].limit;
 // 창구의 서버 시간 예산이 60초다(Chat 계약). 이 호출은 그보다 조금 길게 기다려 창구의 답(unavailable 포함)을 받는다.
 export const JSON_LANE_BUDGET_MS = 62_000;
 export const JSON_LANE_RESPONSE_MAX_BYTES = 64 * 1024;
@@ -29,7 +39,8 @@ export const BLURB_LIMITS = Object.freeze({ tree_intro: 300, book_opening: 600, 
 export const INTRO_KINDS = Object.freeze(Object.keys(BLURB_LIMITS));
 export const JSON_LANE_METRICS = Object.freeze({
   tree_tidy: Object.freeze({ ok: 'assist_tree_tidy', failed: 'assist_tree_tidy_failed', unavailable: 'assist_tree_tidy_unavailable', limited: 'assist_tree_tidy_limit' }),
-  intro: Object.freeze({ ok: 'assist_intro', failed: 'assist_intro_failed', unavailable: 'assist_intro_unavailable', limited: 'assist_intro_limit' })
+  intro: Object.freeze({ ok: 'assist_intro', failed: 'assist_intro_failed', unavailable: 'assist_intro_unavailable', limited: 'assist_intro_limit' }),
+  find: Object.freeze({ ok: 'assist_find', failed: 'assist_find_failed', unavailable: 'assist_find_unavailable', limited: 'assist_find_limit' })
 });
 export const JSON_LANE_RATE_PER_MINUTE = ASSIST_PANEL_RATE_PER_MINUTE;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
@@ -198,6 +209,98 @@ export function normalizeIntroAnswer(raw, request) {
   return { proposals, trimmed };
 }
 
+// #2502 말로 찾기: 주소는 watch·youtu.be·shorts만 영상 주소로 본다(재생목록·live·embed·맨 id는 버린다).
+const FIND_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
+export function findVideoIdFromUrl(value) {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw.startsWith('https://')) return null;
+  let parsed;
+  try { parsed = new URL(raw); } catch { return null; }
+  if (parsed.username || parsed.password || !FIND_HOSTS.has(parsed.hostname)) return null;
+  if (parsed.hostname === 'youtu.be') {
+    const [id] = parsed.pathname.split('/').filter(Boolean);
+    return id && YOUTUBE_VIDEO_ID.test(id) ? id : null;
+  }
+  if (parsed.pathname === '/watch') {
+    const id = parsed.searchParams.get('v');
+    return id && YOUTUBE_VIDEO_ID.test(id) ? id : null;
+  }
+  const shorts = parsed.pathname.match(/^\/shorts\/([^/?#]+)/);
+  return shorts && YOUTUBE_VIDEO_ID.test(shorts[1]) ? shorts[1] : null;
+}
+
+/** 이 사용자가 이미 담은 영상 id(최근 것부터 FIND_EXCLUDE_LIMIT개) — 창구에 '이건 빼 줘'로 보낸다. */
+export function collectExcludeVideoIds(trees, limit = FIND_EXCLUDE_LIMIT) {
+  const all = [];
+  for (const tree of Array.isArray(trees) ? trees : []) {
+    for (const moment of Array.isArray(tree?.moments) ? tree.moments : []) {
+      const id = youtubeVideoId(moment?.url) || youtubeVideoId(moment?.mediaMetadata?.url);
+      if (id) all.push({ id, time: String(moment?.date || moment?.createdAt || ''), order: Number(moment?.createdOrder) || 0 });
+    }
+  }
+  all.sort((a, b) => b.time.localeCompare(a.time) || b.order - a.order);
+  const out = [];
+  for (const entry of all) {
+    if (!out.includes(entry.id)) out.push(entry.id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** find 요청 본문(Chat 계약 mode=find). moment는 순간 화면에서 연 때만 서버가 찾은 것만 실린다. */
+export function buildFindRequest({ subjectId, query = '', locale = 'ko', tree = null, moment = null, excludeVideoIds = [], userHashSecret = '' } = {}) {
+  const context = {};
+  if (tree) context.tree = { name: clip(tree.title || tree.subject, 200) || '트리', top_tags: topVocabulary([tree], INTRO_TOP_TAGS) };
+  if (moment) {
+    const media = mediaOf(moment);
+    context.moment = { title: clip(moment.title, 200), video_title: media.video_title, channel: media.channel, tags: tagList(keywordsOf(moment), 50, 100) };
+  }
+  return {
+    mode: 'find',
+    user_hash: assistUserHash(subjectId, userHashSecret),
+    find: {
+      query: clip(query, FIND_QUERY_MAX),
+      locale: locale === 'en' ? 'en' : 'ko',
+      context,
+      exclude_video_ids: (Array.isArray(excludeVideoIds) ? excludeVideoIds : []).slice(0, FIND_EXCLUDE_LIMIT),
+      limits: { max_results: FIND_MAX_RESULTS }
+    }
+  };
+}
+
+/** 창구 결과를 다시 검사한다: 영상 주소만, 중복·이미 담은 것은 빼고, oEmbed로 실제 있는 것만 남긴다(제목·채널·썸네일은 oEmbed 값). */
+export async function resolveFindItems(results, { excludeVideoIds = [], oembedClient = null, max = FIND_MAX_RESULTS } = {}) {
+  const exclude = new Set(excludeVideoIds);
+  const seen = new Set();
+  const candidates = [];
+  let dropped = 0;
+  for (const raw of Array.isArray(results) ? results : []) {
+    const videoId = findVideoIdFromUrl(raw?.url);
+    if (!videoId || seen.has(videoId) || exclude.has(videoId)) { dropped += 1; continue; }
+    seen.add(videoId);
+    candidates.push({ videoId, why: clip(raw?.why, FIND_WHY_MAX) });
+    if (candidates.length >= max) break;
+  }
+  const settled = await Promise.all(candidates.map(async (candidate) => {
+    try { return { ok: true, meta: await oembedClient.metadata(candidate.videoId) }; }
+    catch { return { ok: false }; }
+  }));
+  const items = [];
+  settled.forEach((result, i) => {
+    if (!result.ok) { dropped += 1; return; }
+    const candidate = candidates[i];
+    items.push({
+      url: `https://www.youtube.com/watch?v=${candidate.videoId}`,
+      videoId: candidate.videoId,
+      title: clip(result.meta?.title, 200),
+      channel: clip(result.meta?.authorName, 120),
+      thumbnail: typeof result.meta?.thumbnailUrl === 'string' ? result.meta.thumbnailUrl : '',
+      why: candidate.why
+    });
+  });
+  return { items, dropped };
+}
+
 class LaneError extends Error {
   constructor(code, status, fields = []) { super(code); this.code = code; this.httpStatus = status; this.fields = fields; }
 }
@@ -246,6 +349,50 @@ export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fe
   return data;
 }
 
+/** find 창구 호출 — 계약 답(ok·results·partial)만 받는다. 글 내용은 로그에 남기지 않는다. */
+export async function callFindLane({ url, key, body, fetchImpl = (...args) => fetch(...args), timeoutMs = FIND_LANE_BUDGET_MS, tierSupport } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
+  let response;
+  let raw;
+  try {
+    const send = (payload) => fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+      redirect: 'error'
+    });
+    response = await send(body);
+    raw = await response.text();
+    if (tierSupport && body.user_tier && rejectsUserTier(response.status, raw)) {
+      tierSupport.markUnsupported();
+      const { user_tier, ...legacy } = body;
+      response = await send(legacy);
+      raw = await response.text();
+    }
+  } catch {
+    throw new LaneError('find_unavailable', 503);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.status === 400) {
+    let code = '';
+    try { code = String(JSON.parse(raw)?.error ?? ''); } catch { code = ''; }
+    if (code === 'find_invalid_request') throw new LaneError('find_invalid_request', 400);
+    throw new LaneError('find_unavailable', 503);
+  }
+  if (!response.ok) throw new LaneError('find_unavailable', 503);
+  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > JSON_LANE_RESPONSE_MAX_BYTES) throw new LaneError('find_unavailable', 503);
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new LaneError('find_unavailable', 503); }
+  if (!data || typeof data !== 'object' || data.ok !== true) {
+    if (data?.error === 'find_invalid_request') throw new LaneError('find_invalid_request', 400);
+    throw new LaneError('find_unavailable', 503);
+  }
+  return { results: Array.isArray(data.results) ? data.results : [], partial: data.partial === true };
+}
+
 const FAILURE_MESSAGES = Object.freeze({
   assist_unreachable: '지금은 제안을 만들 수 없어요.',
   assist_invalid_response: '지금은 제안을 만들 수 없어요.',
@@ -256,21 +403,25 @@ const FAILURE_MESSAGES = Object.freeze({
 export function createAssistJsonHandler({
   unlimited, tierSupport = createUserTierSupport(),
   authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
+  // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
+  findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
   fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, rateLimiter = null, onUsage = null,
   log = (record) => console.warn('[lovetree-assist-json]', JSON.stringify(record)), now = () => Date.now()
 } = {}) {
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  const isFindEnabled = () => findEnabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  const resolvedOembed = oembedClient ?? createYoutubeOembedClient();
   const emit = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const reply = (status, body) => ({ status, body, headers: NO_STORE });
 
   return async function request(req) {
     const path = String(req?.path ?? '');
-    const lane = path === IMPORT_PATH ? 'import_sort' : path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
+    const lane = path === FIND_PATH ? 'find' : path === IMPORT_PATH ? 'import_sort' : path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
     try {
       if (!lane) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
-      if (!isEnabled()) return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
+      if (!isEnabled() && lane !== 'find') return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
       let body;
       try { body = JSON.parse(typeof req?.body === 'string' && req.body ? req.body : '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
       if (lane === 'import_sort') {
@@ -297,6 +448,50 @@ export function createAssistJsonHandler({
           if (error instanceof LaneError) return reply(error.httpStatus, { status: 'unavailable' });
           throw error;
         }
+      }
+      if (lane === 'find') {
+        if (!isFindEnabled()) return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
+        const query = clip(body?.query, FIND_QUERY_MAX);
+        const locale = body?.locale === 'en' ? 'en' : 'ko';
+        const findTreeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
+        const findMomentId = typeof body?.moment_id === 'string' ? body.moment_id : '';
+        if ((findTreeId && !ID_RE.test(findTreeId)) || (findMomentId && !ID_RE.test(findMomentId))) throw new ApiError(400, 'find_invalid_request', '찾을 내용을 확인해 주세요.');
+        await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), FIND_RATE_PER_MINUTE);
+        // 문맥은 서버가 본인 문서에서 고른다 — 브라우저가 보낸 순간 정보는 받지 않는다(다른 사람 자료 방지).
+        const trees = await loadTrees({ productId, subjectId: principal.subjectId });
+        const treeList = Array.isArray(trees) ? trees : [];
+        let tree = null;
+        let moment = null;
+        if (findTreeId) {
+          tree = treeList.find((item) => item?.id === findTreeId) || null;
+          if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+        }
+        if (findMomentId) {
+          for (const host of tree ? [tree] : treeList) {
+            const found = validMoments(host).find((item) => String(item.id) === findMomentId);
+            if (found) { moment = found; tree = host; break; }
+          }
+          if (!moment) throw new ApiError(404, 'moment_not_found', '순간을 찾을 수 없어요.');
+        }
+        if (!query && !tree && !moment) throw new ApiError(400, 'find_invalid_request', '찾을 문장이나 트리가 필요해요.');
+        const excludeVideoIds = collectExcludeVideoIds(treeList);
+        const payload = buildFindRequest({ subjectId: principal.subjectId, query, locale, tree, moment, excludeVideoIds, userHashSecret });
+        const metrics = JSON_LANE_METRICS.find;
+        const started = now();
+        let answer;
+        try {
+          answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs });
+        } catch (error) {
+          const code = error instanceof LaneError ? error.code : 'find_unavailable';
+          log({ lane, result: code, ms: now() - started });
+          emit(metrics.failed);
+          if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: code === 'find_invalid_request' ? '찾을 내용을 확인해 주세요.' : '지금은 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
+          throw error;
+        }
+        const { items, dropped } = await resolveFindItems(answer.results, { excludeVideoIds, oembedClient: resolvedOembed });
+        emit(metrics.ok);
+        log({ lane, result: 'ok', ms: now() - started, results: items.length, dropped });
+        return reply(200, { items, partial: answer.partial, dropped });
       }
       const treeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
       if (!ID_RE.test(treeId)) throw new ApiError(400, 'tree_id_invalid', '트리를 확인해 주세요.');

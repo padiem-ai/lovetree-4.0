@@ -1060,6 +1060,7 @@ export default {
   'assist.greeting.board': 'How would you like to decorate the board?',
   'assist.greeting.book': 'Shall we write the opening page text or chapter names together?',
   'assist.greeting.quickadd': 'What video would you like to add? Tell me the singer, song, or stage and I will find it for you.',
+  'assist.greeting.moment': 'Shall I find other stages that fit this moment?',
   'assist.suggest.title': 'What you can do on this screen',
   'assist.suggest.toggle': '✦ Suggestions',
   'assist.suggest.group': 'Suggestions',
@@ -1084,6 +1085,8 @@ export default {
   'assist.suggest.quickadd.stage': 'Find a stage video',
   'assist.suggest.quickadd.tree': 'Which tree should I add it to?',
   'assist.suggest.quickadd.memo': 'Write a title and memo together',
+  'assist.suggest.find': 'Find by description',
+  'assist.suggest.findOther': 'Find other stages of this song',
   'assist.reason.noTree': 'Open one of your trees first.',
   'assist.reason.readonly': 'Only available on your own tree.',
   'assist.entry.tidy': 'Tidy tags',
@@ -1150,6 +1153,21 @@ export default {
   'youtubeSearch.unavailable': 'Search is unavailable right now. Paste a link instead.',
   'youtubeSearch.limit': "You've used today's searches. Paste a link instead.",
   'youtubeSearch.login': 'Sign in to search for videos.',
+
+  // Find by description (#2502) — assistant panel and quick add
+  'assist.find.placeholder': 'Describe the stage you want in a sentence',
+  'assist.find.searching': 'Searching… (10–20 seconds)',
+  'assist.find.partial': 'Found some of them',
+  'assist.find.empty': 'Nothing found — paste a link or use word search',
+  'assist.find.unavailable': 'Description search is unavailable right now. Paste a link instead.',
+  'assist.find.invalid': 'Please check what to search for.',
+  'assist.find.login': 'Sign in to use description search.',
+  'assist.find.pick': 'Add',
+  'assist.find.otherStage': 'Find other stages of this song',
+  'assistFind.label': 'Find by description',
+  'assistFind.placeholder': 'e.g. A 2019 concert fancam of this song',
+  'assistFind.hint': 'Word search uses keywords; description search uses a sentence.',
+  'assistFind.queryNeeded': 'Enter a sentence to search for.',
 
   // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
   'playlist.unavailable': 'Not available right now.',
