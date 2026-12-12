@@ -1385,7 +1385,7 @@ test('#1437 pending center is text-free until confirmed response and reserves st
  const port=Number(process.env.LT_TEST_PORT||0);
   // #2174: 이 시험은 처음 온 손님 화면이 아니다 — 중간 높이가 흔들리지 않는지 재는 자리다.
   // 첫 방문 안내(흐름 안, 60px)가 끼면 높이가 달라지므로 '다시 온 손님'으로 연다(기준값은 그대로).
-  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261205","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
+  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261213","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const tree=tree952({subject:'시험 순간',count:3});
  try{
@@ -2261,7 +2261,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
             assert.fail(tag+' 회원 새 소식 카드가 보이기를 기다렸지만 상태 '+JSON.stringify(st));
           }
           assert.equal(await guide.count(),0,tag+' 회원 첫 방문 안내 0개');
-          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),null,tag+' 회원은 안내 열쇠도 적지 않음');
+          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261213')),null,tag+' 회원은 안내 열쇠도 적지 않음');
           assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' 회원 새 소식 카드는 그대로');
           const boxesM=await page.evaluate(()=>{
             const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
@@ -2349,7 +2349,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
           return {x:r.x,y:r.y,w:r.width,h:r.height};
         });
         for(const key of ['x','y','w','h'])assert.ok(Math.abs(first.center[key]-after[key])<1,tag+' no layout movement '+key);
-        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),'1',tag+' stored once');
+        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261213')),'1',tag+' stored once');
         await page.reload({waitUntil:'domcontentloaded'});
         await page.frameLocator('#view').locator('.center .actions').waitFor({state:'visible',timeout:15000});
         assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(),0,tag+' no second appearance');

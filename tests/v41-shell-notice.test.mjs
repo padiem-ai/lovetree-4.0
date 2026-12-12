@@ -227,7 +227,7 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
         // 로그인하지 않은 손님(401·503)은 이미 와 본 손님으로 시작한다. 기대 문구·판정은 그대로다.
         await ctx.addInitScript((returning) => {
           localStorage.setItem('lt41.theme', 'night');
-          if (returning) localStorage.setItem('lt41.homeFirstGuide.261205', '1');
+          if (returning) localStorage.setItem('lt41.homeFirstGuide.261213', '1');
           window.__bootNotices = [];
           let visible = '';
           new MutationObserver(() => {
@@ -314,7 +314,16 @@ test('#2174 손님 첫 방문: 카드 없이 안내, 닫고 다시 오면 카드
       // 새 소식 응답을 받은 뒤에도 카드는 뜨지 않는다(첫 방문 손님).
       await page.waitForTimeout(1500);
       assert.equal(await page.locator('#updates-card').isVisible(), false, '첫 방문 손님에게는 새 소식 카드가 없다');
+      // #2624: 닫기 전에는 새로 고침해도 안내가 남고 기록도 남기지 않는다.
+      assert.equal(await page.evaluate(() => localStorage.getItem('lt41.homeFirstGuide.261213')), null, '보여주기만으로는 기록하지 않는다');
+      const kept = page.waitForResponse(r => r.url().includes('/v41/updates.json'), { timeout: 20000 });
+      await page.reload({ waitUntil: 'load' });
+      await kept;
+      await guide.waitFor({ state: 'visible', timeout: 20000 });
+      await page.waitForTimeout(1200);
+      assert.equal(await page.locator('#updates-card').isVisible(), false, '새로 고침 뒤에도 첫 방문 손님에게는 새 소식 카드가 없다');
       await guide.locator('button', { hasText: '닫기' }).click();
+      assert.equal(await page.evaluate(() => localStorage.getItem('lt41.homeFirstGuide.261213')), '1', '닫기를 눌렀을 때만 기록한다');
       // 안내를 닫고 다시 오면 같은 손님에게 새 소식 카드가 뜬다.
       const again = page.waitForResponse(r => r.url().includes('/v41/updates.json'), { timeout: 20000 });
       await page.reload({ waitUntil: 'load' });
@@ -322,6 +331,49 @@ test('#2174 손님 첫 방문: 카드 없이 안내, 닫고 다시 오면 카드
       await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return !!c && !c.hidden; }, null, { timeout: 15000 });
       assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(), 0, '닫은 안내는 다시 뜨지 않는다');
     } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});
+
+// #2624: 로그인 회원은 트리가 없을 때만 안내가 보이고(닫기 전까지), 트리가 있으면 숨는다.
+test('#2624 로그인: 트리 없으면 안내가 닫기 전까지 보이고 트리 있으면 숨는다', { skip: REQUIRE952N ? false : skip952n || undefined, timeout: 180000 }, async () => {
+  if (skip952n) assert.fail(skip952n);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952n.launch();
+  try {
+    for (const trees of [[], [tree952(1)]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/workspace*', route => route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ revision: 1, state: { version: 1, trees }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' })
+        }));
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+        await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 20000 });
+        const guide = page.frameLocator('#view').locator('#lt-first-home-guide');
+        if (!trees.length) {
+          await guide.waitFor({ state: 'visible', timeout: 20000 });
+          assert.equal(await page.evaluate(() => localStorage.getItem('lt41.homeFirstGuide.261213')), null, '트리 없는 회원 안내도 보여주기만으로는 기록하지 않는다');
+          await page.reload({ waitUntil: 'load' });
+          await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 20000 });
+          await guide.waitFor({ state: 'visible', timeout: 20000 });
+          await guide.locator('button', { hasText: '닫기' }).click();
+          assert.equal(await page.evaluate(() => localStorage.getItem('lt41.homeFirstGuide.261213')), '1', '닫기를 눌렀을 때만 기록한다');
+          await page.reload({ waitUntil: 'load' });
+          await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 20000 });
+          assert.equal(await guide.count(), 0, '닫은 뒤 새로 고침해도 다시 뜨지 않는다');
+        } else {
+          await page.waitForFunction(() => window.LT41?.trees?.length > 0, null, { timeout: 20000 });
+          await page.waitForTimeout(2000);
+          assert.equal(await guide.count(), 0, '트리가 있는 회원에게는 안내가 숨는다');
+          assert.equal(await page.evaluate(() => localStorage.getItem('lt41.homeFirstGuide.261213')), null, '트리가 있는 회원에게는 안내 열쇠도 적지 않는다');
+        }
+      } finally { await ctx.close(); }
+    }
   } finally { await browser.close(); server.close(); }
 });
 
