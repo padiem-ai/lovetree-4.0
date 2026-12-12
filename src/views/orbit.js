@@ -10,7 +10,6 @@ import {embedUrl} from '../../public/v41/book-usability.mjs';
 import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
-import {movedNotice} from '../../public/v41/inbox-model.mjs';
 import {tagFacets, filterMomentsByTags} from '../../public/v41/tag-filter.mjs';
 import {fallbackCardMarkup, thumbFallbackAttrs, needsFallbackCard, mountThumbFallback, VIDEO_UNAVAILABLE_TEXT, isVerticalMoment, youtubeIdFrom, thumbnailCandidates} from '../../public/v41/thumb-fallback.mjs';
 import samples from './orbit-samples.json';
@@ -56,6 +55,40 @@ let extraCSS=`:host{display:block;height:100dvh;min-height:0;font-family:var(--u
 .orbit-dialog.lt-dragging{cursor:grabbing}
 .orbit-dialog.lt-dragging [data-lt-moment-row]{pointer-events:none;opacity:.7}.index-empty{color:#b9a4be;font-size:14px;line-height:1.7;margin:6px 0 0}.indexTagTitle{margin:18px 0 0;font-size:12px;color:#bd9cad}.index-tag-filter{display:grid;gap:10px;margin:-6px 0 20px;padding:14px;border:1px solid #3a2c40;border-radius:12px;background:#1b1520}.indexTagPickedRow{display:flex;flex-wrap:wrap;gap:8px}.indexTagPicked{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #e8b8c9;border-radius:999px;background:#3a2c40;color:#fff;font:inherit;font-size:13px;cursor:pointer}.indexTagKind{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.indexTagKindName{min-width:52px;color:#bd9cad;font-size:12px}.indexTagChips{display:flex;flex-wrap:wrap;gap:8px}.indexTagChip{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #514454;border-radius:999px;background:#221b27;color:#cfc3d6;font:inherit;font-size:13px;cursor:pointer}.indexTagChip.active{border-color:#e8b8c9;color:#fff;background:#3a2c40}.indexTagMore{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border:0;background:none;color:#bd9cad;font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}.indexTagChip:focus-visible,.indexTagMore:focus-visible,.indexTagPicked:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}.detail-grid{position:relative}.detail-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:6;min-width:44px;min-height:44px;padding:8px 13px;border:1px solid #615364;border-radius:999px;background:#302537;color:#eee3eb;font:inherit;font-size:15px;cursor:pointer}.detail-nav--prev{left:10px}.detail-nav--next{right:10px}.detail-nav:disabled{opacity:.35;cursor:default}.detail-nav:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}.detail-nav-note{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;margin:0;color:#bd9cad;font-size:12px}:host([data-lt-busy]) .card{will-change:transform;--lt-orbit-busy-shadow:0 14px 34px rgba(0,0,0,.34)}:host([data-lt-busy]) .card.mine{--lt-orbit-busy-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px var(--lt-gold-line),0 0 12px var(--lt-gold-glow)}:host([data-lt-busy]) .card:after{box-shadow:none}:host([data-lt-busy]) .recent-card:hover,:host([data-lt-busy]) .recent-card:focus-within{border-color:var(--lt-gold-deep);box-shadow:0 24px 60px rgba(0,0,0,.38),0 0 0 1px var(--lt-gold-line),0 0 22px var(--lt-gold-glow);outline:none}:host([data-lt-theme=garden]) .recent-card:hover,:host([data-lt-theme=garden]) .recent-card:focus-within{border-color:var(--lt-rose)}:host([data-lt-busy]) .recent-card:hover:after,:host([data-lt-busy]) .recent-card:focus-within:after{border-color:var(--lt-gold-line)}`;
 
+/* #2630 나의 순간 목록 정리: 모든 줄 같은 높이·제목 한 줄, 카드 안 작은 원형 체크와 고른 카드 테두리,
+   칩 줄은 한 줄 가로 스크롤(넘칠 때 양끝 흐림·화살표), 고르기 도구는 칩 줄 아래 목록 바로 위. */
+extraCSS+=`
+.index-list{--index-row-h:76px}
+.index-list>[data-lt-moment-row],.index-row-line>[data-lt-moment-row]{height:var(--index-row-h);box-sizing:border-box;overflow:hidden}
+.index-row-line{height:var(--index-row-h)}
+.index-row-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.index-list.is-picking [data-lt-moment-row]{padding-left:54px}
+.index-list [data-lt-moment-row][data-picked="1"]{border-color:#e8b8c9;box-shadow:inset 0 0 0 1px #e8b8c9}
+:host([data-lt-theme=garden]) .index-list [data-lt-moment-row][data-picked="1"]{border-color:var(--lt-rose);box-shadow:inset 0 0 0 1px var(--lt-rose)}
+.index-row-line{position:relative}
+.index-row-line .indexPick{position:absolute;left:2px;top:50%;transform:translateY(-50%);z-index:4;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#eee5ed;font-size:0;display:grid;place-items:center;cursor:pointer}
+.index-row-line .indexPick:before{content:'';width:22px;height:22px;box-sizing:border-box;border:2px solid #b9a4be;border-radius:50%;background:rgba(5,4,10,.42);display:grid;place-items:center;font-size:13px;line-height:1;color:#fff}
+.index-row-line .indexPick[aria-pressed="true"]{background:transparent}
+.index-row-line .indexPick[aria-pressed="true"]:before{content:'✓';border-color:#e8b8c9;background:#3a2c40}
+:host([data-lt-theme=garden]) .index-row-line .indexPick{color:var(--lt-ink)}
+:host([data-lt-theme=garden]) .index-row-line .indexPick:before{border-color:color-mix(in srgb,var(--lt-ink,#403536) 45%,transparent);background:color-mix(in srgb,var(--lt-paper,#f7f0e8) 65%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-row-line .indexPick[aria-pressed="true"]:before{border-color:var(--lt-rose);background:color-mix(in srgb,var(--lt-rose) 30%,var(--lt-paper,#f7f0e8))}
+.indexPick:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
+.indexMoveOne{flex:0 0 auto;white-space:nowrap;min-width:72px}
+.index-list.is-picking .indexMoveOne{display:none}
+.index-pick-tools{display:flex;gap:8px;align-items:center;margin:10px 0 0}
+.index-pick-tools .indexPickToggle,.index-pick-tools .indexMovePicked{min-height:44px}
+.index-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.index-filters::-webkit-scrollbar{display:none}
+.index-filters-wrap{display:flex;align-items:center;gap:4px;min-width:0}
+.index-filters-wrap .index-filters{flex:1 1 auto;min-width:0;margin-top:0}
+.index-filters-wrap.is-overflow .index-filters{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
+.index-filter-arrow{flex:0 0 auto;width:32px;min-height:44px;padding:0;border:1px solid #514454;border-radius:999px;background:#221b27;color:#cfc3d6;font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.index-filter-arrow[hidden]{display:none}
+.index-filter-arrow:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
+:host([data-lt-theme=garden]) .index-filter-arrow{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+.indexFilter{white-space:nowrap}
+`;
 // #1084: 순간 목록·궤도 상세에서도 가로 썸네일 속 회색 여백 대신 화면 전체를 흐린 썸네일로 채운다.
 extraCSS += `
 .index-row-thumb.is-vertical{position:relative;isolation:isolate}
@@ -73,13 +106,14 @@ extraCSS += `
 .index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start}
 .index-list [data-lt-moment-row]{min-width:0}
 @media(max-width:650px){
-.index-list{padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
+.index-list{--index-row-h:68px;padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
 .index-sticky{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
 .orbit-dialog:not(#guidePanel) .index-sticky .close{position:static;grid-column:2;grid-row:1;justify-self:end}
 :host([data-lt-theme=garden]) .orbit-dialog:not(#guidePanel):not(:has(.detail-image--vertical)) .close{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
 .index-sticky>h2{grid-column:1;grid-row:1}
-.index-sticky>.index-filters{grid-column:1/-1;grid-row:2}
+.index-sticky>.index-filters,.index-sticky>.index-filters-wrap{grid-column:1/-1;grid-row:2}
+.index-sticky>.index-pick-tools{grid-column:1/-1;grid-row:3;margin-top:2px}
 .index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
@@ -89,9 +123,9 @@ extraCSS += `
 .index-list.is-picking [data-lt-moment-row]{padding-left:54px}
 .index-row-line>[data-lt-moment-row]>.index-row-thumb{width:44px;height:44px;flex:0 0 44px}
 .index-row-body{flex:1 1 auto;min-width:0;display:block}
-.index-row-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.index-row-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .index-row-body>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.index-list .indexPick{position:absolute;left:0;top:0;z-index:4;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:transparent;font-size:0}
+.index-list .indexPick{position:absolute;left:2px;top:50%;transform:translateY(-50%);z-index:4;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:inherit;font-size:0}
 .index-list .indexPick:before{content:'';width:22px;height:22px;box-sizing:border-box;border:2px solid color-mix(in srgb,currentColor 55%,transparent);border-radius:50%;background:color-mix(in srgb,#05040a 42%,transparent);display:grid;place-items:center;font-size:14px;line-height:1;color:currentColor}
 .index-list .indexPick[aria-pressed="true"]{background:transparent;border:0}
 .index-list .indexPick[aria-pressed="true"]:before{content:'✓';border-color:currentColor;background:color-mix(in srgb,currentColor 26%,transparent)}
@@ -551,27 +585,31 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const chipDots=t=>t.color?`<span class="lt-tree-dot" style="--lt-tree-dot:${t.color}" aria-hidden="true"></span>`:'';
   const filterChips=chipTrees.map(t=>`<button class="indexFilter${listFilter===t.id?' active':''}" data-tree-filter="${esc(t.id)}" aria-pressed="${listFilter===t.id}">${chipDots(t)}${esc(t.label)}</button>`).join('');
 
-  const filterMarkup=filterChips?`<div class="index-filters" role="group" aria-label="트리별로 보기"><button class="indexFilter${listFilter==='all'?' active':''}" data-tree-filter="all" aria-pressed="${listFilter==='all'}">전체</button>${filterChips}</div>`:'';
+  const filterMarkup=filterChips?`<div class="index-filters-wrap"><button type="button" class="index-filter-arrow" data-filter-scroll="-1" aria-label="${esc(t('index.filterScrollPrev'))}" hidden>‹</button><div class="index-filters" role="group" aria-label="트리별로 보기"><button class="indexFilter${listFilter==='all'?' active':''}" data-tree-filter="all" aria-pressed="${listFilter==='all'}">전체</button>${filterChips}</div><button type="button" class="index-filter-arrow" data-filter-scroll="1" aria-label="${esc(t('index.filterScrollNext'))}" hidden>›</button></div>`:'';
   const heading=listFilter==='all'?(demo?'예시 순간':'나의 순간'):(momentList?.trees||[]).find(t=>t.id===listFilter)?.label||'나의 순간';
   const treeColorOf=treeId=>(momentList?.trees||[]).find(t=>t.id===treeId)?.color||'';  const treeTag=c=>c.treeLabel?'<span class="lt-tree-tag"><span class="lt-tree-dot" style="--lt-tree-dot:'+treeColorOf(c.treeId)+'" aria-hidden="true"></span>'+esc(c.treeLabel)+'</span>':'';
   const rowOf=c=>{
    const head=momentHeadTitle(c,titleMode).main;
    const thumb=c.image?`<span class="index-row-thumb${isVerticalMoment(c)&&c.youtubeThumb?' is-vertical':''}"><img src="${esc(c.image)}" alt=""${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],mode:'thumb-slot'})} referrerpolicy="no-referrer" loading="lazy" decoding="async"></span>`:'';
    let inner;
+   const pickedNow=picking&&canMoveMoments()&&pickedKeys.has(c.key);
+   const pickedAttr=pickedNow?' data-picked="1"':'';
    if(!head&&!demo&&!c.example){
-    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row class="index-row-card">${thumb}<span class="index-row-body">${fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'row',dateStyle})}${listFilter==='all'?treeTag(c):''}</span></button>`;
+    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row${pickedAttr} class="index-row-card">${thumb}<span class="index-row-body">${fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'row',dateStyle})}${listFilter==='all'?treeTag(c):''}</span></button>`;
    }else{
-    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row>${thumb}<span class="index-row-body">${head?`<span class="index-row-title">${esc(head)}</span>`:''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
+    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row${pickedAttr}>${thumb}<span class="index-row-body">${head?`<span class="index-row-title" title="${esc(head)}">${esc(head)}</span>`:''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
    }
-   // 고르기 모드(2026-11-17): 행 왼쪽 고르기 칸 + 행별 '옮기기' 단추(키보드 길). 예시 카드는 옮기지 못한다.
-   if(picking&&canMoveMoments()&&!c.example){
-    return `<span class="index-row-line"><button type="button" class="indexPick" data-pick="${esc(c.key)}" aria-pressed="${pickedKeys.has(c.key)?'true':'false'}" aria-label="${pickedKeys.has(c.key)?'고른 순간 — 해제':'순간 고르기'}">${pickedKeys.has(c.key)?'✓':''}</button>${inner}<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}">옮기기</button></span>`;
+   // #2630: 고르기 중에는 카드 안 작은 원형 체크만 보인다(줄마다 옮기기는 숨는다). 고르지 않을 때는 행별 '옮기기'(키보드 길)만 보인다.
+   if(canMoveMoments()&&!c.example){
+    const pickBtn=picking?`<button type="button" class="indexPick" data-pick="${esc(c.key)}" aria-pressed="${pickedKeys.has(c.key)?'true':'false'}" aria-label="${pickedKeys.has(c.key)?esc(t('index.pickAriaPicked')):esc(t('index.pickAria'))}">${pickedKeys.has(c.key)?'✓':''}</button>`:'';
+    const moveBtn=picking?'':`<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}">${esc(t('index.moveOne'))}</button>`;
+    if(pickBtn||moveBtn)return `<span class="index-row-line">${pickBtn}${inner}${moveBtn}</span>`;
    }
    return inner;
 
   };
-  // 옮기기 머리 도구(고르기 전환·고른 것 옮기기)와 안내 줄(옮긴 뒤 되돌리기).
-  const headTools=canMoveMoments()&&rows.length?`<span class="index-head-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${picking?'고르기 끝':'고르기'}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">옮기기(${pickedKeys.size})</button>`:''}</span>`:'';
+  // #2630: 고르기 도구 줄 — 제목 옆이 아니라 칩 줄 아래, 목록 바로 위(붙는 머리 안 아래쪽).
+  const pickTools=canMoveMoments()&&rows.length?`<div class="index-pick-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${esc(picking?t('index.pickDone'):t('index.pickToggle'))}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">${esc(t('index.movePicked',{count:pickedKeys.size}))}</button>`:''}</div>`:'';
   // #1887: 휴대폰 고르기 띠 — 고른 수와 옮기기를 창 아래에 붙인다(넓은 화면은 CSS가 숨긴다). 동작은 기존 것 그대로.
   const pickBar=picking&&canMoveMoments()?`<div class="index-pick-bar" role="group" aria-label="고른 순간"><span>${pickedKeys.size}개 선택</span><button type="button" data-move-picked="1"${pickedKeys.size?'':' disabled'}>옮기기</button></div>`:'';
   const noticeMarkup=(indexNotice&&canMoveMoments())?`<div class="index-move-feedback" role="status"><span>${esc(indexNotice.text)}</span>${indexNotice.undo&&indexNotice.undo.pairs&&indexNotice.undo.pairs.length?`<button type="button" class="index-move-undo" data-move-undo="1">되돌리기</button>`:''}</div>`:'';
@@ -588,11 +626,15 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const emptyTreeId=listFilter!=='all'?listFilter:'';
   const canAddHere=!context.readOnly&&Boolean(momentList);
   const emptyMarkup=`<div class="index-empty-state"><p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>${canAddHere?`<button type="button" class="indexEmptyAdd" data-empty-add data-tree-id="${esc(emptyTreeId)}">+ 순간 추가</button>`:''}</div>`;
-  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${moveMenu()}${pickBar}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}</h2>${filterMarkup}${pickTools}</div>${noticeMarkup}${moveMenu()}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${pickBar}</div>`;
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
   {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
    if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
     if(chipRect.left<rowRect.left||chipRect.right>rowRect.right)activeChip.scrollIntoView({block:'nearest',inline:'center'});}}
+  // #2630: 칩 줄이 넘칠 때만 양끝 흐림과 화살표를 보인다(모든 폭에서 한 줄 가로 스크롤).
+  {const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
+   if(wrap&&chipRow){const overflow=chipRow.scrollWidth>chipRow.clientWidth+1;wrap.classList.toggle('is-overflow',overflow);wrap.querySelectorAll('.index-filter-arrow').forEach(a=>{a.hidden=!overflow;});}}
+  dialog.querySelectorAll('[data-filter-scroll]').forEach(b=>b.onclick=()=>{const row=dialog.querySelector('.index-filters');if(row)row.scrollBy({left:Number(b.dataset.filterScroll||1)*180,behavior:'smooth'});});
   dialog.querySelectorAll('[data-tree-filter]').forEach(b=>b.onclick=()=>{listFilter=b.dataset.treeFilter||'all';tagSelected.clear();tagExpanded.clear();moveMenuFor=null;index();});
   // — 옮기기 배선(2026-11-17) —
   dialog.querySelectorAll('[data-pick-toggle]').forEach(b=>b.onclick=()=>{picking=!picking;if(!picking)pickedKeys.clear();moveMenuFor=null;index();});
@@ -607,8 +649,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    const pairs=rowsFor.map(c=>({id:c.id,fromTreeId:c.treeId}));
    moveMenuFor=null;
    if(!ids.length){index();return;}
-   const notice=movedNotice({targetLabel});
-   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel,noticeText:notice.text});
+   const noticeText=t('index.movedCount',{count:ids.length,label:targetLabel});
+   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel,noticeText});
    picking=false;pickedKeys.clear();
    index();
   });
@@ -617,22 +659,35 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    indexNotice=null;
    if(undo&&undo.pairs&&undo.pairs.length){
     const label=(momentList?.trees||[]).find(t=>t.id===undo.toTreeId)?.label||'';
-    const notice=movedNotice({targetLabel:label});
-    actions.moveMoments({pairs:undo.pairs,toTreeId:undo.toTreeId,targetLabel:label,noticeText:notice.text});
+    const noticeText=t('index.movedCount',{count:undo.pairs.length,label});
+    actions.moveMoments({pairs:undo.pairs,toTreeId:undo.toTreeId,targetLabel:label,noticeText});
    }
    index();
   });
+  // #2630: 옮기기 메뉴가 열리면 첫 대상으로 초점을 옮긴다(키보드로 바로 고를 수 있게).
+  if(moveMenuFor){const firstTarget=dialog.querySelector('.index-move-menu [data-move-to]');if(firstTarget)firstTarget.focus({preventScroll:true});}
   // — 끌기(2026-11-17): 칩을 끌어 순서를 바꾸고, 행을 칩에 끌어다 옮긴다. 마우스는 바로, 손가락은 길게 누른 뒤(행은 메뉴로).
   let dragState=null;
   const chipAt=(x,y)=>[...dialog.querySelectorAll('[data-tree-filter]')].find(b=>{const r=b.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||null;
   const clearDrop=()=>dialog.querySelectorAll('.indexFilter.drop-ok').forEach(b=>b.classList.remove('drop-ok'));
+  // #2630: 끌어 놓을 수 있는 칩 — '전체'·출발 트리·지금 보고 있는 트리 칩은 뺀다. 고른 것이 있으면 고른 것 전체가 출발이다.
+  const dragGroupRows=state=>picking&&pickedKeys.size?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[state.row].filter(c=>c&&!c.example);
+  const dropSources=state=>new Set(dragGroupRows(state).map(c=>c.treeId));
+  const dropTargetOk=(chip,state)=>{
+   if(!chip||!state)return false;
+   const id=chip.dataset.treeFilter||'';
+   if(state.kind==='chip')return chip!==state.chip&&id!=='all';
+   if(!id||id==='all')return false;
+   if(listFilter!=='all'&&id===listFilter)return false;
+   return !dropSources(state).has(id);
+  };
   dialog.addEventListener('pointerdown',e=>{
    if(e.button)return;
    if(e.target.closest('.index-move-menu')||e.target.closest('[data-move-undo]')||e.target.closest('[data-pick-toggle]')||e.target.closest('[data-move-picked]')||e.target.closest('[data-pick]')||e.target.closest('[data-move-one]'))return;
    const chip=e.target.closest('[data-tree-filter]');
    const rowBtn=e.target.closest('[data-lt-moment-row]');
    if(chip){dragState={kind:'chip',chip,sx:e.clientX,sy:e.clientY,started:false,long:false,cancelled:false,pointerId:e.pointerId,timer:canMoveMoments()?setTimeout(()=>{dragState&&(dragState.long=true);},450):null};return;}
-   if(rowBtn&&canMoveMoments()&&!picking){
+   if(rowBtn&&canMoveMoments()){
     const row=findMoment(rowBtn.dataset.next);
     if(!row||row.example)return;
     suppressClickKey='';
@@ -648,7 +703,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!dragState.started)return;
    clearDrop();
    const chip=chipAt(e.clientX,e.clientY);
-   if(chip&&chip!==dragState.chip&&!(dragState.kind==='row'&&chip.dataset.treeFilter==='all'))chip.classList.add('drop-ok');
+   if(dropTargetOk(chip,dragState))chip.classList.add('drop-ok');
   },{signal});
   const endDrag=e=>{
    if(!dragState||e.pointerId!==dragState.pointerId)return;
@@ -669,16 +724,17 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
     if(fromIdx>=0&&toIdx>=0){order.splice(toIdx,0,order.splice(fromIdx,1)[0]);chipOrder=order;actions.saveTreeChipOrder(chipOrder);}
     index();return;
    }
-   // 행을 칩에 끌어다 놓기 — 그 행(고르기 중이면 고른 것들)을 그 트리로 옮긴다
+   // 행을 칩에 끌어다 놓기 — 그 행(고르기 중이면 고른 것들)을 그 트리로 옮긴다. 출발·지금 보는 트리 칩에는 못 놓는다.
    const toTreeId=chip.dataset.treeFilter||'';
-   if(!toTreeId||toTreeId==='all'){index();return;}
+   const group=dragGroupRows({row});
+   const sources=new Set(group.map(c=>c.treeId));
+   if(!toTreeId||toTreeId==='all'||sources.has(toTreeId)||(listFilter!=='all'&&toTreeId===listFilter)){index();return;}
    const target=(momentList?.trees||[]).find(t=>t.id===toTreeId);
-   const group=picking?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[row].filter(c=>c&&!c.example);
    const ids=group.map(c=>c.id).filter(Boolean);
    if(!ids.length){index();return;}
    const pairs=group.map(c=>({id:c.id,fromTreeId:c.treeId}));
-   const notice=movedNotice({targetLabel:target?.label||''});
-   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel:target?.label||'',noticeText:notice.text});
+   const noticeText=t('index.movedCount',{count:ids.length,label:target?.label||''});
+   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel:target?.label||'',noticeText});
    picking=false;pickedKeys.clear();
    index();
   };
