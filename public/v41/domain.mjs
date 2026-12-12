@@ -593,6 +593,69 @@ export function validateMomentInput(input) {
   if (scoutDraft) result.scoutDraft = scoutDraft;
   return result;
 }
+// #2554: 다시 꺼낸 순간에 더 남기는 한마디. 순간 문서 안의 배열에만 두고 새 표(migration)는 만들지 않는다.
+export const MEMORY_NOTES_LIMIT = 100;
+const validDateOnly = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+export function normalizeMemoryNotes(value, {strict = false} = {}) {
+  if (!Array.isArray(value)) {
+    if (strict && value !== undefined && value !== null) throw new Error('다시 남긴 마음을 확인해 주세요.');
+    return [];
+  }
+  const out = [];
+  for (const item of value) {
+    const text = optionalText(item?.text, '다시 보니 한마디', 500);
+    const date = String(item?.date || '');
+    if (!text || !validDateOnly(date)) {
+      if (strict) throw new Error('다시 남긴 마음을 확인해 주세요.');
+      continue;
+    }
+    out.push({date, text});
+  }
+  return out.slice(-MEMORY_NOTES_LIMIT);
+}
+export function appendMemoryNote(tree, id, input = {}, clock = new Date().toISOString()) {
+  const current = tree?.moments?.find(moment => moment.id === id);
+  if (!current) throw new Error('이 순간을 찾을 수 없어요.');
+  const entry = normalizeMemoryNotes([{date: input.date || localDateOnly(), text: input.text}], {strict: true})[0];
+  const notes = [...normalizeMemoryNotes(current.memoryNotes), entry].slice(-MEMORY_NOTES_LIMIT);
+  return {
+    ...tree,
+    updatedAt: clock,
+    moments: tree.moments.map(moment => moment.id === id ? {...moment, memoryNotes: notes} : moment)
+  };
+}
+const daysInMonth = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+export function memoryDayTargetDates(now = new Date()) {
+  const current = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date(now);
+  const valid = !Number.isNaN(current.getTime()) ? current : new Date();
+  const year = valid.getFullYear(), month = valid.getMonth(), day = valid.getDate();
+  const pad = value => String(value).padStart(2, '0');
+  const key = (y, m) => `${y}-${pad(m + 1)}-${pad(Math.min(day, daysInMonth(y, m)))}`;
+  return {
+    year: key(year - 1, month),
+    month: month === 0 ? key(year - 1, 11) : key(year, month - 1)
+  };
+}
+export function memoryDayMoment(trees, {now = new Date()} = {}) {
+  const targets = memoryDayTargetDates(now);
+  const deleted = moment => !!moment?.deletedAt || moment?.deleted === true || moment?.status === 'deleted';
+  const scan = (date, kind) => {
+    let best = null;
+    for (const tree of Array.isArray(trees) ? trees : []) {
+      if (!tree?.id || !Array.isArray(tree.moments)) continue;
+      for (const moment of tree.moments) {
+        if (!moment?.id || deleted(moment) || String(moment.date || '').slice(0, 10) !== date) continue;
+        const hasNote = !!String(moment.note || moment.memo || '').trim();
+        const candidate = {moment, treeId: tree.id, hasNote};
+        const better = !best || (hasNote && !best.hasNote) || (hasNote === best.hasNote && String(moment.createdAt || '') > String(best.moment.createdAt || ''));
+        if (better) best = candidate;
+      }
+    }
+    return best ? {treeId: best.treeId, id: best.moment.id, kind} : null;
+  };
+  return scan(targets.year, 'year') || scan(targets.month, 'month');
+}
+
 // 기억 보드 배치(선택): 카드 위치·회전·핀/카드 모양·색·키워드. 없거나 형식이 틀리면 그 항목만 버린다.
 // 저장 계약을 넓히지 않도록 허용 목록·범위만 통과시키고 나머지 필드는 그대로 두지 않는다.
 const BOARD_TOKEN = /^[a-z0-9_-]{1,24}$/i;
@@ -1164,7 +1227,8 @@ export function validateState(value) {
         ...(m.private === true ? { private: true } : {})
       };
       const scoutDraft = normalizeScoutDraftRecord(m.scoutDraft);
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom, ...(scoutDraft ? { scoutDraft } : {}), ...privacyMarks };
+      const memoryNotes = normalizeMemoryNotes(m.memoryNotes);
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom, ...(scoutDraft ? { scoutDraft } : {}), ...(memoryNotes.length ? { memoryNotes } : {}), ...privacyMarks };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));
