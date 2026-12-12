@@ -289,6 +289,8 @@ export function createYoutubeSearch(deps = {}) {
   let findStatusChecked = false;
   function checkFindStatus() {
     if (findStatusChecked || !findSection) return;
+    // 손님·예시 화면에서는 서버를 부르지 않는다(낱말 검색과 같은 규칙).
+    if (deps.findStatusReady && !deps.findStatusReady()) return;
     findStatusChecked = true;
     void fetchAiAssistStatus(fetchImpl).then((state) => {
       if (state.findEnabled) { findSection.hidden = false; findHint.hidden = false; }
