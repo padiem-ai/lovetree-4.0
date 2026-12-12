@@ -160,3 +160,94 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
   }
   assert.deepEqual(failures, [], '영어 글자 넘침:\n' + failures.join('\n'));
 });
+
+// 영상 카드 공용(media-preview.js) 화면 글은 영어 화면에서 영어로 나와야 한다: 재생 단추·상태 안내에 한글 없음 + 단추 넘침 없음.
+test('#2592 계열 영어 영상 카드: 재생 단추·상태 안내가 영어로 나오고 넘치지 않는다 (390·1440, 보드·책)', { skip }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [];
+  const HANGUL = /[가-힣]/;
+  const collect = (frame) => frame.evaluate(() => {
+    const pick = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0).map((el) => ({
+      text: (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim(),
+      aria: el.getAttribute('aria-label') || ''
+    }));
+    return {
+      play: pick('[data-lt-play], .media-play-btn'),
+      load: pick('[data-lt-load]'),
+      expand: pick('[data-lt-expand], [data-yt-expand]'),
+      status: pick('.lt-media-status'),
+      originLinks: pick('.lt-media a')
+    };
+  });
+  try {
+    const { openShellState } = await import('./helpers/shell-states.mjs');
+    for (const width of [390, 1440]) {
+      const height = width === 390 ? 844 : 900;
+      // 손님 데모 보드는 공용 영상 카드(LTMedia)를 쓰지 않으므로 시험 회원 workspace로 연다.
+      const boardSession = await openShellState(browser, origin, { kind: 'member', screen: 'board', width, height, theme: 'night' });
+      const ctx = boardSession.ctx;
+      const page = boardSession.page;
+      try {
+        await page.goto(`${origin}/v41/?lang=en&account=1#my/board`, { waitUntil: 'load' });
+        await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        let boardFrame = null;
+        for (let i = 0; i < 80 && !boardFrame; i++) {
+          boardFrame = page.frames().find((f) => /track58-pinboard/.test(f.url()));
+          if (!boardFrame) await page.waitForTimeout(250);
+        }
+        assert.ok(boardFrame, '보드 프레임을 찾지 못했다');
+        await boardFrame.waitForFunction(() => !!document.querySelector('.card'), null, { timeout: 30000 });
+        await page.waitForTimeout(1000);
+        // 첫 카드는 사진 순간일 수 있어, 영상 카드(LTMedia 단추)가 있는 상세가 나올 때까지 차례로 연다.
+        let boardMedia = { play: [], load: [], expand: [], status: [], originLinks: [] };
+        const cardCount = await boardFrame.locator('.card').count();
+        for (let i = 0; i < Math.min(cardCount, 10) && !boardMedia.play.length && !boardMedia.load.length; i++) {
+          await boardFrame.locator('.card').nth(i).click().catch(() => {});
+          await boardFrame.waitForSelector('#detail.open', { timeout: 8000 }).catch(() => {});
+          await page.waitForTimeout(900);
+          boardMedia = await collect(boardFrame);
+          if (!boardMedia.play.length && !boardMedia.load.length) await boardFrame.locator('#detailClose').click().catch(() => {});
+        }
+        const boardBtns = [...boardMedia.play, ...boardMedia.load];
+        assert.ok(boardBtns.length > 0, `보드 ${width} 영상 카드에 재생/불러오기 단추가 있다: ` + JSON.stringify(boardMedia));
+        for (const b of boardMedia.play) {
+          assert.match(b.text, /Play/, `보드 ${width} 재생 단추 영어: ${b.text}`);
+          assert.ok(b.aria === 'Play now' || b.aria === 'Watch video large', `보드 ${width} 재생 단추 aria 영어: ${b.aria}`);
+        }
+        for (const group of [boardMedia.play, boardMedia.load, boardMedia.expand, boardMedia.status, boardMedia.originLinks]) {
+          for (const item of group) assert.equal(HANGUL.test(item.text + ' ' + item.aria), false, `보드 ${width} 영상 카드에 한글 없음: ${item.text} / ${item.aria}`);
+        }
+        checkRows(await boardFrame.evaluate(MEASURE_FN, ['[data-lt-play]', '[data-lt-load]', '[data-lt-expand]']), `보드 영상 카드 ${width}`, failures);
+      } finally { await ctx.close().catch(() => {}); }
+      // 책 영상 카드
+      const bookSession = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme: 'night' });
+      const bctx = bookSession.ctx;
+      const bpage = bookSession.page;
+      try {
+        await bpage.goto(`${origin}/v41/?lang=en&account=1#my/book`, { waitUntil: 'load' });
+        await bpage.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        let bookFrame = bpage.frames().find((f) => /track59/.test(f.url()));
+        for (let i = 0; i < 80 && !bookFrame; i++) {
+          bookFrame = bpage.frames().find((f) => /track59/.test(f.url()));
+          if (!bookFrame) await bpage.waitForTimeout(250);
+        }
+        assert.ok(bookFrame, '책 프레임을 찾지 못했다');
+        await bookFrame.waitForFunction(() => document.documentElement.lang === 'en' && !!document.querySelector('.media-play-btn, [data-lt-play], [data-lt-load]'), null, { timeout: 30000 });
+        await bpage.waitForTimeout(1000);
+        const bookMedia = await collect(bookFrame);
+        const bookBtns = [...bookMedia.play, ...bookMedia.load];
+        assert.ok(bookBtns.length > 0, `책 ${width} 영상 카드에 재생/불러오기 단추가 있다: ` + JSON.stringify(bookMedia));
+        for (const group of [bookMedia.play, bookMedia.load, bookMedia.expand, bookMedia.status, bookMedia.originLinks]) {
+          for (const item of group) assert.equal(HANGUL.test(item.text + ' ' + item.aria), false, `책 ${width} 영상 카드에 한글 없음: ${item.text} / ${item.aria}`);
+        }
+        checkRows(await bookFrame.evaluate(MEASURE_FN, ['[data-lt-play]', '[data-lt-load]', '[data-lt-expand]', '.media-play-btn', '[data-yt-expand]']), `책 영상 카드 ${width}`, failures);
+      } finally { await bctx.close().catch(() => {}); }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+  assert.deepEqual(failures, [], '영어 영상 카드 넘침:\n' + failures.join('\n'));
+});
