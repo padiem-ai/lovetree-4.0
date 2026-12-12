@@ -70,6 +70,10 @@ test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 
  assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
  assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');
  assert.match(header,/assistToggle\.toggleAttribute\('data-lt-shown',on\);/,'확정 뒤 넓은 화면 표시는 서버 기록 확인 결과를 따른다');
+ // #2593: 첫 칸(auto)이 단추 폭으로 정해지므로 넓은 화면 단추 폭 자체를 고정한다(글꼴 교체로 첫 칸이 흔들리면 옆 메뉴·오른쪽 묶음도 밀린다).
+ assert.match(css,/\.header-actions>#assist-toggle\{width:96px\}/,'넓은 화면 단추 폭 고정(한국어)');
+ assert.match(css,/html\[lang=en\] \.header-actions>#assist-toggle\{width:118px\}/,'영어 단추 폭 고정(Assistant)');
+ assert.match(css,/@media\(min-width:1021px\)\{[^]*?\.header-actions>#assist-toggle\{width:96px\}/,'폭 고정은 글자가 보이는 넓은 화면에서만');
 });
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);
