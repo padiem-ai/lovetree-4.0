@@ -223,13 +223,19 @@ async function openWritePanel(page) {
 
 test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quickadd 판이 문맥을 담아 열린다', { skip: SKIP, timeout: 240000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
-    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night']]) {
-      const l = width + ' ' + theme;
+    for (const [width, height, theme, lang] of [[1440, 900, 'night', 'ko'], [390, 844, 'night', 'ko'], [390, 844, 'night', 'en']]) {
+      const l = width + ' ' + theme + ' ' + lang;
       const run = await openAssist(browser, base, { width, height, theme, touch: width < 600 });
       try {
         const { page, record } = run;
         const problems = [];
         page.on('pageerror', (error) => problems.push(error.message));
+        if (lang === 'en') {
+          await page.goto(base + '/v41/?account=1&lang=en', { waitUntil: 'load' });
+          await page.waitForFunction(() => window.LT41?.tree?.id === 't1', null, { timeout: 20000 });
+          await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
+          await page.waitForFunction(() => document.querySelector('#view')?.contentWindow?.location.pathname.endsWith('/track61-tree.html'), null, { timeout: 20000 });
+        }
         await openWritePanel(page);
         const entry = page.locator('#write-panel .lt-assist-entry');
         const box = await entry.boundingBox();
@@ -241,11 +247,11 @@ test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quick
         await entry.click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
         await page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 8000 });
-        assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.', l + ' quickadd 첫 말');
-        assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), ['무대 영상 찾아 줘', '어느 트리에 담을까?', '제목·메모 같이 쓰기'], l + ' quickadd 빠른 부탁 셋');
+        assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), lang === 'ko' ? '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.' : 'What video would you like to add? Tell me the singer, song, or stage and I will find it for you.', l + ' quickadd 첫 말');
+        assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), lang === 'ko' ? ['무대 영상 찾아 줘', '어느 트리에 담을까?', '제목·메모 같이 쓰기'] : ['Find a stage video', 'Which tree should I add it to?', 'Write a title and memo together'], l + ' quickadd 빠른 부탁 셋');
         assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, l + ' 트리 제안 단추는 숨긴다');
         const ctx = await contextText(page);
-        assert.ok(ctx.includes('주소: https://www.youtube.com/watch?v=dQw4w9WgXcQ'), l + ' 문맥에 지금 주소: ' + ctx);
+        assert.ok(ctx.includes((lang === 'ko' ? '주소: ' : 'URL: ') + 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'), l + ' 문맥에 지금 주소: ' + ctx);
         assert.ok(ctx.includes('도우미 시험 트리'), l + ' 문맥에 내 트리 이름: ' + ctx);
         assert.deepEqual(record.assistCalls, [], l + ' 누르기 전에는 창구에 요청이 가지 않는다');
         await assertContextVisible(page, l);
