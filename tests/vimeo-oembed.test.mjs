@@ -24,6 +24,7 @@ test('#791 비메오 번호 추출은 여러 모양만 받고 닮은 호스트�
   }
   assert.equal(vimeoWatchUrl('https://vimeo.com/123456789/abcdef1234'), 'https://vimeo.com/123456789/abcdef1234', '미등록 공개 주소는 해시를 살린다');
   assert.equal(vimeoWatchUrl('https://player.vimeo.com/video/123456789'), 'https://vimeo.com/123456789');
+  assert.equal(vimeoWatchUrl('https://player.vimeo.com/video/123456789?h=abcdef1234'), 'https://vimeo.com/123456789/abcdef1234', '#2672: 재생 주소의 해시도 살린다');
   assert.equal(vimeoWatchUrl('https://evil.example/123456789'), '');
 });
 
