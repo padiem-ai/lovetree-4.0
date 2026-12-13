@@ -246,6 +246,7 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
   let cache = null;
   let cachePromise = null;
   let cardShown = false; // "접속 때 한 번"
+  let cardSuppressed = false;
 
   async function ensure() {
     if (cache !== null) return cache;
@@ -258,7 +259,8 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     if (!card || cardShown) return;
     // #2174: 첫 방문 안내가 뜨는 방문(처음 온 손님)에는 카드를 띄우지 않는다. 안내를 닫아도
     // 그 방문에서는 그대로이고, 오늘 본 날짜도 적지 않으므로 다음 방문부터 기존 규칙대로 뜬다.
-    try { if (typeof suppressCard === 'function' && suppressCard()) return; } catch {}
+    try { if (typeof suppressCard === 'function' && suppressCard()) { cardSuppressed = true; return; } } catch {}
+    cardSuppressed = false;
     // #638: 하루에 한 번 — 같은 날 이미 카드를 본 접속이면 다시 띄우지 않는다(점은 그대로).
     const day = localDateOnly();
     if (!day) return; // 날짜를 알 수 없으면 기존 규칙(접속 때 한 번)만 쓴다
@@ -297,7 +299,13 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     // 단추를 가려 막지 않는다. 점과 '새 소식' 입구는 그대로 남는다(지도 화면 시험이 막혔던 자리).
     const atHome = onHome();
     if (newer && latest && atHome) showCard(latest);
+    else cardSuppressed = false;
     return { latest: latest?.version || null, newer };
+  }
+
+  // 회원 확인이 늦게 끝나 처음 방문으로 잘못 숨긴 경우에만 현재 읽음·화면 상태를 다시 확인한다.
+  function retrySuppressedCard() {
+    if (cardSuppressed) return start();
   }
 
   // 구획은 처음에 접힌 채로 두고, 자료를 못 읽으면 숨긴다(오류 문구·빈 카드 없음).
@@ -454,5 +462,5 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     if (typeof onDot === 'function') onDot(false);
   });
 
-  return { start, openUpdates };
+  return { start, openUpdates, retrySuppressedCard };
 }

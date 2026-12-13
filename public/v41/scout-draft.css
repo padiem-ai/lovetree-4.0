@@ -38,11 +38,13 @@
 /* #1316: 장면 후보 줄은 시작·끝 칸 바로 위에 둔다(DOM에서 시작·끝 칸 앞, 같은 순서 값). */
 #scout-panel .scout-fields>.scout-scenes{order:4}
 #scout-panel .scout-wide{grid-column:1/-1}
-#scout-panel .scout-fields>label,#scout-panel .scout-pair>label{
+#scout-panel .scout-fields>label,#scout-panel .scout-pair>label,#scout-panel .scout-pair>.emotion-field{
   display:flex;flex-direction:column;gap:4px;min-width:0;
   font-size:13px;line-height:1.5;color:var(--lt-pearl);
 }
 #scout-panel .scout-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;grid-column:1/-1}
+#scout-panel .emotion-select-trigger{min-height:44px;padding:8px 12px;border-radius:var(--lt-r-card);border-color:var(--lt-line);background:var(--lt-stage-2);font-size:14px;line-height:1.45}
+#scout-panel .stage-date-display{font-size:14px;line-height:1.45}
 #scout-panel input,#scout-panel select,#scout-panel textarea{
   box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 12px;
   border-radius:var(--lt-r-card);border:1px solid var(--lt-line);
@@ -104,6 +106,7 @@ html[data-lt-theme=garden] #scout-panel .assist-turn{color:var(--lt-ink)}
 #scout-panel [hidden]{display:none}
 html[data-lt-theme=garden] #scout-panel .scout-fields>label,
 html[data-lt-theme=garden] #scout-panel .scout-pair>label,
+html[data-lt-theme=garden] #scout-panel .scout-pair>.emotion-field,
 html[data-lt-theme=garden] #scout-panel .scout-duplicate,
 html[data-lt-theme=garden] #scout-panel .scout-actions button:not(.primary){color:var(--lt-ink)}
 html[data-lt-theme=garden] #scout-panel input,

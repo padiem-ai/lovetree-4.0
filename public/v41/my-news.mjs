@@ -10,6 +10,8 @@ import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 import {sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
 import {t,getLang,onLangChange} from './i18n/index.mjs';
+import {memoryDayMoment} from './domain.mjs';
+import {localDateOnly} from './local-date.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한' };
@@ -62,10 +64,16 @@ export function discoverLineText(name) {
   return t('news.discoverLine', { name: String(name || '').trim() || t('news.myTree') });
 }
 
+/** #2554: 오늘 다시 꺼낼 순간이 있으면 내 소식 한 줄 재료. 서버 소식 없이 화면 기록만으로 만든다. */
+export function memoryNewsLine(trees, {now = new Date()} = {}) {
+  const candidate = memoryDayMoment(trees, {now});
+  return candidate ? {...candidate, day: localDateOnly(now)} : null;
+}
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 
 /** 목록 HTML — 서버 순서(최신순)를 그대로 그린다. 댓글 줄에는 가장 최근 본문을 함께 쓴다(잘리지 않게 어기고). */
-export function renderMyNews(lines, { trees = [], local = [] } = {}) {
+export function renderMyNews(lines, { trees = [], local = [], memoryNow = null } = {}) {
   const treeList = Array.isArray(trees) ? trees : [];
   const serverRows = (Array.isArray(lines) ? lines : [])
     .map(line => ({ line, label: newsLineLabel(line) }))
@@ -75,14 +83,22 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     .map(item => ({ item, tree: treeList.find(tree => tree && tree.id === item?.treeId) }))
     .filter(row => row.tree)
     .map(row => ({ line: { day: row.item.day }, local: row.item, tree: row.tree }));
-  const rows = [...localRows, ...serverRows].map((row, index) => ({ ...row, index }))
+  const memoryCandidate = memoryNow ? memoryNewsLine(treeList, {now: memoryNow}) : null;
+  const memoryTree = memoryCandidate ? treeList.find(tree => tree && tree.id === memoryCandidate.treeId) : null;
+  const memoryRows = memoryCandidate && memoryTree ? [{line: {day: memoryCandidate.day}, memory: memoryCandidate, tree: memoryTree}] : [];
+  const rows = [...localRows, ...memoryRows, ...serverRows].map((row, index) => ({ ...row, index }))
     .sort((a, b) => String(b.line?.day || '').localeCompare(String(a.line?.day || '')) || a.index - b.index);
   if (!rows.length) return `<p class="panel-note my-news-empty">${esc(t('news.empty'))}</p>`;
   let lastDay = '';
-  const items = rows.map(({ line, label, local: item, tree }) => {
+  const items = rows.map(({ line, label, local: item, memory, tree }) => {
     const day = String(line?.day || '');
     const dayRow = day && day !== lastDay ? `<li class="my-news-day">${esc(newsDayLabel(day))}</li>` : '';
     if (day) lastDay = day;
+    if (memory) {
+      const text = t(memory.kind === 'month' ? 'news.memoryDayMonth' : 'news.memoryDayYear');
+      const target = newsTargetLabel({treeId: memory.treeId, momentId: memory.id}, trees);
+      return `${dayRow}<li class="my-news-line my-news-memory" role="listitem" data-news-tree="${esc(memory.treeId)}" data-news-moment="${esc(memory.id)}" tabindex="0"><span class="my-news-text">${esc(text)}</span>${target ? `<span class="my-news-target">${esc(target)}</span>` : ''}</li>`;
+    }
     if (item) {
       const name = String(tree.title || tree.subject || '').trim() || t('news.myTree');
       const action = item.done
@@ -127,7 +143,7 @@ export const MY_NEWS_PANEL_ID = 'my-news-panel';
 export const MY_NEWS_NOT_READY_TEXT = '내 소식을 불러오지 못했어요. ' + STATE_TEXT.failedDetail;
 
 /** 셸 배선. fetchNews·fetchCount는 시험에서 갈아 낀다(운영값은 shell.mjs가 community-api의 두 경로를 넘긴다). */
-export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, onOpenOwner = null, onAppeal = null, document: doc = globalThis.document } = {}) {
+export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, onOpenOwner = null, onAppeal = null, now = () => new Date(), document: doc = globalThis.document } = {}) {
   const readNews = typeof fetchNews === 'function' ? fetchNews : async () => null;
   const readCount = typeof fetchCount === 'function' ? fetchCount : async () => null;
   const $id = id => (typeof $ === 'function' ? $(id) : doc?.getElementById?.(id)) || null;
@@ -167,7 +183,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     const list = $id('my-news-list');
     let local = [];
     try { local = getLocalLines() || []; } catch { local = []; }
-    if (list) list.innerHTML = renderMyNews(lastLines, { trees: getTrees() || [], local });
+    if (list) list.innerHTML = renderMyNews(lastLines, { trees: getTrees() || [], local, memoryNow: now() });
   }
   const listEl = $id('my-news-list');
   if (listEl && typeof listEl.addEventListener === 'function') {
@@ -223,7 +239,8 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       lastLines = lines || [];
       if (lines === null) {
         // 서버 소식을 못 받아도 소개 줄은 보인다(소개 줄이 없으면 지금처럼 비운다).
-        list.innerHTML = local.length ? renderMyNews([], { trees: getTrees() || [], local }) : '';
+        const failureHtml = renderMyNews([], { trees: getTrees() || [], local, memoryNow: now() });
+        list.innerHTML = failureHtml.includes('my-news-empty') ? '' : failureHtml;
         if (error) {
           error.textContent = getLang() === 'en' ? t('news.notReady') : MY_NEWS_NOT_READY_TEXT;
           error.hidden = false;
@@ -238,7 +255,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
           }
         }
       } else {
-        list.innerHTML = renderMyNews(lines, { trees: getTrees() || [], local });
+        list.innerHTML = renderMyNews(lines, { trees: getTrees() || [], local, memoryNow: now() });
         paint(0);
       }
     }

@@ -1385,7 +1385,7 @@ test('#1437 pending center is text-free until confirmed response and reserves st
  const port=Number(process.env.LT_TEST_PORT||0);
   // #2174: 이 시험은 처음 온 손님 화면이 아니다 — 중간 높이가 흔들리지 않는지 재는 자리다.
   // 첫 방문 안내(흐름 안, 60px)가 끼면 높이가 달라지므로 '다시 온 손님'으로 연다(기준값은 그대로).
-  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261205","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
+  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261213","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const tree=tree952({subject:'시험 순간',count:3});
  try{
@@ -1655,7 +1655,8 @@ test('#1473 첫 화면 배치', {skip: REQUIRE952 ? false : skip952, timeout:240
  if(!member){
   assert.equal(m.buttons.filter(b=>b.primary).length,1,tag);
   assert.equal(m.buttons.filter(b=>b.bg!=='rgba(0, 0, 0, 0)').length,1,tag);
-  assert.equal(m.buttons.find(b=>b.action==='guide').border,'rgba(0, 0, 0, 0)',tag);
+  assert.equal(m.buttons.find(b=>b.action==='guide').border,m.buttons.find(b=>b.action==='community').border,tag+' 가이드 단추 테두리는 둘러보기와 같다(#2624)');
+  assert.notEqual(m.buttons.find(b=>b.action==='guide').border,'rgba(0, 0, 0, 0)',tag+' 가이드 단추 테두리가 투명하지 않다');
  }
  console.log('MEASURE',JSON.stringify({width,height,theme,member,...m}));
  }finally{await close952(h)}
@@ -2261,7 +2262,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
             assert.fail(tag+' 회원 새 소식 카드가 보이기를 기다렸지만 상태 '+JSON.stringify(st));
           }
           assert.equal(await guide.count(),0,tag+' 회원 첫 방문 안내 0개');
-          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),null,tag+' 회원은 안내 열쇠도 적지 않음');
+          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261213')),null,tag+' 회원은 안내 열쇠도 적지 않음');
           assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' 회원 새 소식 카드는 그대로');
           const boxesM=await page.evaluate(()=>{
             const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
@@ -2286,7 +2287,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         }
         await guide.waitFor({state:'visible',timeout:15000});
         const message=await guide.locator('.lt-first-guide-copy').textContent();
-        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
+        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·보드·지도로 다시 보세요',tag);
         // #2174: 떠 있던 의견 단추는 두 폭 모두 없다. 아래 줄 의견 링크는 넓은 화면(☰ 숨김)에서만 보인다.
         const feedbackLink=page.locator('#feedback-link');
         assert.equal(await feedbackLink.isVisible(),width===1440,tag+' bottom feedback link '+(width===1440?'shown':'hidden'));
@@ -2295,6 +2296,35 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.deepEqual(guideButtons.map(b=>b.text),['닫기'],tag+' 안내 단추는 닫기 하나');
         assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
         assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
+        // #2624: '어떻게 쓰나요'는 글 링크라 아니라 둘러보기와 같은 테두리 단추이고 세 단추 높이가 같다.
+        const centerBtns=await frame.locator('.center .actions button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return{do:e.dataset.do,tag:e.tagName,h:r.height,w:r.width,top:r.top,bottom:r.bottom,borderTopWidth:cs.borderTopWidth,borderTopStyle:cs.borderTopStyle,decoration:cs.textDecorationLine}}));
+        assert.equal(centerBtns.length,3,tag+' 가운데 단추 3개 '+JSON.stringify(centerBtns));
+        assert.ok(centerBtns.every(b=>b.tag==='BUTTON'),tag+' 세 단추 모두 button 요소');
+        assert.equal(await frame.locator('.center .actions').getByRole('button',{name:'어떻게 쓰나요'}).count(),1,tag+' 어떻게 쓰나요는 button 역할');
+        const btnHeights=centerBtns.map(b=>b.h);
+        assert.ok(Math.max(...btnHeights)-Math.min(...btnHeights)<=1,tag+' 세 단추 높이 같음 '+JSON.stringify(centerBtns));
+        const guideBtn=centerBtns.find(b=>b.do==='guide');
+        assert.ok(guideBtn,tag+' 가이드 단추를 찾는다');
+        assert.equal(guideBtn.borderTopStyle,'solid',tag+' 가이드 단추에 테두리가 있다');
+        assert.ok(parseFloat(guideBtn.borderTopWidth)>=1,tag+' 가이드 단추 테두리 1px 이상');
+        assert.equal(guideBtn.decoration,'none',tag+' 가이드 단추에 밑줄이 없다');
+        // #2625: 390에서는 단추 셋이 숫자 줄보다 위에 차례로 있고 간격이 같으며, 안내 문구는 낱말 중간에서 끊기지 않는다.
+        if(width===390){
+          const byDo=name=>centerBtns.find(b=>b.do===name);
+          const [bStart,bCommunity,bGuide]=[byDo('start'),byDo('community'),byDo('guide')];
+          assert.ok(bStart&&bCommunity&&bGuide,tag+' 390 단추 셋을 찾는다 '+JSON.stringify(centerBtns));
+          assert.ok(bStart.top<bCommunity.top&&bCommunity.top<bGuide.top,tag+' 390 단추 순서 '+JSON.stringify([bStart.top,bCommunity.top,bGuide.top]));
+          const gap1=bCommunity.top-bStart.bottom,gap2=bGuide.top-bCommunity.bottom;
+          assert.ok(Math.abs(gap1-gap2)<=1,tag+' 390 단추 간격 같음 '+gap1+' vs '+gap2);
+          const layout390=await frame.evaluate(()=>{
+            const root=document.querySelector('#orbit')?.shadowRoot;
+            const count=root?.querySelector('.actions [data-do=community]')?.parentElement?.querySelector('.home-count');
+            const copy=root?.querySelector('#lt-first-home-guide .lt-first-guide-copy');
+            return {countTop:count?count.getBoundingClientRect().top:null,copyWordBreak:copy?getComputedStyle(copy).wordBreak:null,copyAlign:copy?getComputedStyle(copy).textAlign:null};
+          });
+          assert.ok(layout390.countTop>bGuide.bottom,tag+' 390 숫자 줄이 단추 셋보다 아래 '+JSON.stringify(layout390));
+          assert.equal(layout390.copyWordBreak,'keep-all',tag+' 안내 문구는 낱말을 쪼개지 않는다');
+        }
         // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
         // #2549: 회원 판정이 끝난 뒤(data-member='out')에 단언한다 — 판정 전에 재면 카드가 아직 안 온 상태라
         //   잘못된 이유로 통과한다. 숨김 기대는 그대로다.
@@ -2349,7 +2379,7 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
           return {x:r.x,y:r.y,w:r.width,h:r.height};
         });
         for(const key of ['x','y','w','h'])assert.ok(Math.abs(first.center[key]-after[key])<1,tag+' no layout movement '+key);
-        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),'1',tag+' stored once');
+        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261213')),'1',tag+' stored once');
         await page.reload({waitUntil:'domcontentloaded'});
         await page.frameLocator('#view').locator('.center .actions').waitFor({state:'visible',timeout:15000});
         assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(),0,tag+' no second appearance');
@@ -2637,12 +2667,13 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
         assert.ok(Math.abs(big.after.h2 - big.before.h2) <= 1 && Math.abs(big.after.chips - big.before.chips) <= 1, `${tag}: 스크롤 중 제목·칩 줄 top 그대로(${JSON.stringify(big.before)} → ${JSON.stringify(big.after)})`);
         assert.equal(big.dialogRadiusClip, true, `${tag}: 목록 스크롤은 창 안쪽(둥근 모서리 밖으로 나가지 않는다)`);
         // #2231 후속: 목록 칸은 위에서부터 쌓인다 — 1개 카드도 전체·4개와 같은 높이고, 칩 줄 바로 아래에서 시작한다.
+        // #2630: 칩 줄과 첫 카드 사이에 고르기 도구 줄(44px)이 들어간다 — 그 아래에서 바로 시작하면 된다.
         const baseCardH = rows.find(r => r.name === '전체')?.cards[0]?.h;
         for (const row of rows.filter(r => r.cards.length)) {
           const hs = row.cards.map(c => c.h);
           assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${tag}: '${row.name}' 카드 높이 같음(${hs.join('·')})`);
           assert.ok(Math.abs(row.cards[0].h - baseCardH) <= 1, `${tag}: '${row.name}' 첫 카드 높이 ${row.cards[0].h}(전체 ${baseCardH})`);
-          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 16, `${tag}: '${row.name}' 첫 카드 top이 칩 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
+          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 72, `${tag}: '${row.name}' 첫 카드 top이 칩 줄·고르기 도구 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
         }
         const empty = rows.find(r => r.name === '빈 트리');
         assert.equal(empty.rowCount, 0, `${tag}: 0개 트리 행 0`);

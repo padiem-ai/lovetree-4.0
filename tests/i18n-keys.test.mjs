@@ -43,6 +43,15 @@ test('ko·en 키 집합: en에만 있는 키는 실패, en에 없는 키는 목�
   if (missing.length) console.log(`[i18n] en에 번역이 없는 ko 키 ${missing.length}개: ${missing.join(', ')}`);
 });
 
+test('#2624 숫자 줄 이름은 로그인 여부와 무관하고 안내 띠 문장에 보드가 들어간다', () => {
+  assert.equal(ko['home.countAllTrees'], '모두의 트리');
+  assert.equal(en['home.countAllTrees'], 'All trees');
+  assert.equal(Object.hasOwn(ko, 'home.countAllTreesExample'), false, '예시 키는 ko에서 지운다');
+  assert.equal(Object.hasOwn(en, 'home.countAllTreesExample'), false, '예시 키는 en에서 지운다');
+  assert.ok(ko['home.firstGuideCopy'].includes('책·보드·지도로'), ko['home.firstGuideCopy']);
+  assert.ok(en['home.firstGuideCopy'].includes('books, boards and maps'), en['home.firstGuideCopy']);
+});
+
 test('기준선: 이미 옮긴 파일은 한국어 리터럴 0개여야 한다', () => {
   const baseline = JSON.parse(readFileSync(join(ROOT, 'tests/i18n-baseline.json'), 'utf8'));
   const migrated = Array.isArray(baseline.migrated) ? baseline.migrated : [];

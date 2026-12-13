@@ -7,10 +7,10 @@ import originalCSS from './orbit-source.css?inline';
 import stateNoticeCSS from '../../public/v41/state-notice.css?inline';
 import {failedText,STATE_TEXT,paintStateNotice} from '../../public/v41/state-notice.mjs';
 import {embedUrl} from '../../public/v41/book-usability.mjs';
+import {loadYouTubeIframeApi} from '../../public/v41/segment-capture.mjs';
 import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
-import {movedNotice} from '../../public/v41/inbox-model.mjs';
 import {tagFacets, filterMomentsByTags} from '../../public/v41/tag-filter.mjs';
 import {fallbackCardMarkup, thumbFallbackAttrs, needsFallbackCard, mountThumbFallback, VIDEO_UNAVAILABLE_TEXT, isVerticalMoment, youtubeIdFrom, thumbnailCandidates} from '../../public/v41/thumb-fallback.mjs';
 import samples from './orbit-samples.json';
@@ -56,6 +56,45 @@ let extraCSS=`:host{display:block;height:100dvh;min-height:0;font-family:var(--u
 .orbit-dialog.lt-dragging{cursor:grabbing}
 .orbit-dialog.lt-dragging [data-lt-moment-row]{pointer-events:none;opacity:.7}.index-empty{color:#b9a4be;font-size:14px;line-height:1.7;margin:6px 0 0}.indexTagTitle{margin:18px 0 0;font-size:12px;color:#bd9cad}.index-tag-filter{display:grid;gap:10px;margin:-6px 0 20px;padding:14px;border:1px solid #3a2c40;border-radius:12px;background:#1b1520}.indexTagPickedRow{display:flex;flex-wrap:wrap;gap:8px}.indexTagPicked{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #e8b8c9;border-radius:999px;background:#3a2c40;color:#fff;font:inherit;font-size:13px;cursor:pointer}.indexTagKind{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.indexTagKindName{min-width:52px;color:#bd9cad;font-size:12px}.indexTagChips{display:flex;flex-wrap:wrap;gap:8px}.indexTagChip{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #514454;border-radius:999px;background:#221b27;color:#cfc3d6;font:inherit;font-size:13px;cursor:pointer}.indexTagChip.active{border-color:#e8b8c9;color:#fff;background:#3a2c40}.indexTagMore{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border:0;background:none;color:#bd9cad;font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}.indexTagChip:focus-visible,.indexTagMore:focus-visible,.indexTagPicked:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}.detail-grid{position:relative}.detail-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:6;min-width:44px;min-height:44px;padding:8px 13px;border:1px solid #615364;border-radius:999px;background:#302537;color:#eee3eb;font:inherit;font-size:15px;cursor:pointer}.detail-nav--prev{left:10px}.detail-nav--next{right:10px}.detail-nav:disabled{opacity:.35;cursor:default}.detail-nav:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}.detail-nav-note{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;margin:0;color:#bd9cad;font-size:12px}:host([data-lt-busy]) .card{will-change:transform;--lt-orbit-busy-shadow:0 14px 34px rgba(0,0,0,.34)}:host([data-lt-busy]) .card.mine{--lt-orbit-busy-shadow:0 14px 34px rgba(0,0,0,.34),0 0 0 1px var(--lt-gold-line),0 0 12px var(--lt-gold-glow)}:host([data-lt-busy]) .card:after{box-shadow:none}:host([data-lt-busy]) .recent-card:hover,:host([data-lt-busy]) .recent-card:focus-within{border-color:var(--lt-gold-deep);box-shadow:0 24px 60px rgba(0,0,0,.38),0 0 0 1px var(--lt-gold-line),0 0 22px var(--lt-gold-glow);outline:none}:host([data-lt-theme=garden]) .recent-card:hover,:host([data-lt-theme=garden]) .recent-card:focus-within{border-color:var(--lt-rose)}:host([data-lt-busy]) .recent-card:hover:after,:host([data-lt-busy]) .recent-card:focus-within:after{border-color:var(--lt-gold-line)}`;
 
+/* #2630 나의 순간 목록 정리: 모든 줄 같은 높이·제목 한 줄, 카드 안 작은 원형 체크와 고른 카드 테두리,
+   칩 줄은 한 줄 가로 스크롤(넘칠 때 양끝 흐림·화살표), 고르기 도구는 칩 줄 아래 목록 바로 위. */
+extraCSS+=`
+.index-list{--index-row-h:76px}
+.index-list>[data-lt-moment-row],.index-row-line>[data-lt-moment-row]{height:var(--index-row-h);box-sizing:border-box;overflow:hidden}
+.index-row-line{height:var(--index-row-h)}
+.index-row-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.index-list.is-picking [data-lt-moment-row]{padding-left:54px}
+.index-list [data-lt-moment-row][data-picked="1"]{border-color:#e8b8c9;box-shadow:inset 0 0 0 1px #e8b8c9}
+:host([data-lt-theme=garden]) .index-list [data-lt-moment-row][data-picked="1"]{border-color:var(--lt-rose);box-shadow:inset 0 0 0 1px var(--lt-rose)}
+.index-row-line{position:relative}
+.index-row-line .indexPick{position:absolute;left:2px;top:50%;transform:translateY(-50%);z-index:4;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#eee5ed;font-size:0;display:grid;place-items:center;cursor:pointer}
+.index-row-line .indexPick:before{content:'';width:22px;height:22px;box-sizing:border-box;border:2px solid #b9a4be;border-radius:50%;background:rgba(5,4,10,.42);display:grid;place-items:center;font-size:13px;line-height:1;color:#fff}
+.index-row-line .indexPick[aria-pressed="true"]{background:transparent}
+.index-row-line .indexPick[aria-pressed="true"]:before{content:'✓';border-color:#e8b8c9;background:#3a2c40}
+:host([data-lt-theme=garden]) .index-row-line .indexPick{color:var(--lt-ink)}
+:host([data-lt-theme=garden]) .index-row-line .indexPick:before{border-color:color-mix(in srgb,var(--lt-ink,#403536) 45%,transparent);background:color-mix(in srgb,var(--lt-paper,#f7f0e8) 65%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-row-line .indexPick[aria-pressed="true"]:before{border-color:var(--lt-rose);background:color-mix(in srgb,var(--lt-rose) 30%,var(--lt-paper,#f7f0e8))}
+.indexPick:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
+.indexMoveOne{flex:0 0 auto;white-space:nowrap;min-width:72px}
+.index-list.is-picking .indexMoveOne{display:none}
+.index-pick-tools{display:flex;gap:8px;align-items:center;margin:10px 0 0}
+.index-pick-tools .indexPickToggle,.index-pick-tools .indexMovePicked{min-height:44px}
+.index-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.index-filters::-webkit-scrollbar{display:none}
+.index-filters-wrap{display:flex;align-items:center;gap:4px;min-width:0}
+.index-filters-wrap .index-filters{flex:1 1 auto;min-width:0;margin-top:0}
+.index-filters-wrap.is-overflow .index-filters{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);padding-left:10px;padding-right:10px;box-sizing:border-box}
+.index-filters-wrap:not(.is-overflow) .index-filters{padding-left:0;padding-right:0}
+.index-filter-arrow{flex:0 0 auto;width:32px;min-height:44px;padding:0;border:1px solid #514454;border-radius:999px;background:#221b27;color:#cfc3d6;font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.index-filter-arrow[hidden]{display:none}
+.index-filter-arrow:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
+:host([data-lt-theme=garden]) .index-filter-arrow{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+.indexFilter{white-space:nowrap}
+:host([data-lt-theme=garden]) .index-move-menu{background:var(--lt-paper,#fffdf8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 28%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-move-menu .indexMoveTarget,:host([data-lt-theme=garden]) .index-move-menu .indexMoveCancel{background:var(--lt-paper,#fffdf8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+:host([data-lt-theme=garden]) .index-move-menu .indexMoveTarget:hover{border-color:var(--lt-rose)}
+:host([data-lt-theme=garden]) .index-move-menu .indexTagTitle,:host([data-lt-theme=garden]) .index-move-menu .index-empty{color:var(--lt-ink,#403536)}
+`;
 // #1084: 순간 목록·궤도 상세에서도 가로 썸네일 속 회색 여백 대신 화면 전체를 흐린 썸네일로 채운다.
 extraCSS += `
 .index-row-thumb.is-vertical{position:relative;isolation:isolate}
@@ -73,13 +112,14 @@ extraCSS += `
 .index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start}
 .index-list [data-lt-moment-row]{min-width:0}
 @media(max-width:650px){
-.index-list{padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
+.index-list{--index-row-h:68px;padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
 .index-sticky{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
 .orbit-dialog:not(#guidePanel) .index-sticky .close{position:static;grid-column:2;grid-row:1;justify-self:end}
 :host([data-lt-theme=garden]) .orbit-dialog:not(#guidePanel):not(:has(.detail-image--vertical)) .close{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
 .index-sticky>h2{grid-column:1;grid-row:1}
-.index-sticky>.index-filters{grid-column:1/-1;grid-row:2}
+.index-sticky>.index-filters,.index-sticky>.index-filters-wrap{grid-column:1/-1;grid-row:2}
+.index-sticky>.index-pick-tools{grid-column:1/-1;grid-row:3;margin-top:2px}
 .index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
@@ -89,9 +129,9 @@ extraCSS += `
 .index-list.is-picking [data-lt-moment-row]{padding-left:54px}
 .index-row-line>[data-lt-moment-row]>.index-row-thumb{width:44px;height:44px;flex:0 0 44px}
 .index-row-body{flex:1 1 auto;min-width:0;display:block}
-.index-row-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.index-row-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .index-row-body>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.index-list .indexPick{position:absolute;left:0;top:0;z-index:4;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:transparent;font-size:0}
+.index-list .indexPick{position:absolute;left:2px;top:50%;transform:translateY(-50%);z-index:4;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:inherit;font-size:0}
 .index-list .indexPick:before{content:'';width:22px;height:22px;box-sizing:border-box;border:2px solid color-mix(in srgb,currentColor 55%,transparent);border-radius:50%;background:color-mix(in srgb,#05040a 42%,transparent);display:grid;place-items:center;font-size:14px;line-height:1;color:currentColor}
 .index-list .indexPick[aria-pressed="true"]{background:transparent;border:0}
 .index-list .indexPick[aria-pressed="true"]:before{content:'✓';border-color:currentColor;background:color-mix(in srgb,currentColor 26%,transparent)}
@@ -123,6 +163,85 @@ extraCSS += `
 .detail-head{flex-basis:52px;height:52px}
 .detail-scroll .detail-grid{padding-top:16px}
 .orbit-dialog:not(#guidePanel)[open]:has(.detail-scroll){height:100dvh;max-height:100dvh}
+}`;
+// #2631 순간 자세히 판 새 디자인: 위 줄(← N/전체 →·트리·감정·날짜 칩), 영상 높이와 같은 오른쪽 칸,
+// 제목 두 줄 고정, 마음 한마디가 남는 자리를 채우고, 아래 앞뒤 순간 줄. 색은 앱 토큰(--lt-*)만 쓴다.
+extraCSS+=`
+.orbit-dialog[open]:has(.detail-scroll){width:min(1180px,96vw)}
+.detail-head{gap:10px;padding-right:64px}
+.detail-pos{flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--lt-muted,#9b98a6);white-space:nowrap}
+.detail-head-chips{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;padding-top:2px}
+.detail-chip{flex:0 1 auto;min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 11px;border:1px solid var(--lt-line,#615364);border-radius:999px;font-size:12px;line-height:1.3;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent)}
+.detail-chip--tree{border-color:var(--lt-gold-line,var(--lt-gold,#e8c98a));color:var(--lt-gold,#e8c98a);font-weight:700}
+.detail-chip--date{color:var(--lt-muted,#9b98a6)}
+.detail-grid--2631{align-items:stretch}
+.detail-stage{position:relative;height:390px;overflow:hidden;border-radius:12px;background:#08070a}
+.detail-stage img.detail-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.detail-stage .detail-paper{position:absolute;inset:0;overflow:auto}
+.detail-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.detail-stage--vertical{width:max-content;max-width:100%;margin:0 auto;aspect-ratio:9/16}
+.detail-segbar{position:absolute;left:12px;right:12px;bottom:52px;height:6px;border-radius:999px;background:rgba(255,255,255,.28);pointer-events:none}
+.detail-seg{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a);opacity:.9}
+.detail-seg-fill{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--lt-gold,#e8c98a)}
+:host([data-lt-theme=garden]) .detail-segbar{background:rgba(64,53,54,.22)}
+.detail-copy{display:flex;flex-direction:column;min-height:0}
+.detail-copy .detail-title{margin:0 0 8px;font-size:26px;line-height:1.4;min-height:calc(2.8em + 4px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.detail-notezone{flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;gap:8px}
+.detail-note-text{margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.8;color:var(--lt-pearl,#c8beca)}
+:host([data-lt-theme=garden]) .detail-note-text{color:var(--lt-ink,#403536)}
+.detail-note-box{flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;padding:14px 16px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:color-mix(in srgb,currentColor 6%,transparent);cursor:text}
+.detail-note-box:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-note-box .detail-note-text{flex:1 1 auto}
+.detail-note-box .detail-note-input{border:0;background:transparent;padding:2px 0}
+.detail-note-box .detail-note-input:focus-visible{outline:none}
+.detail-relation{font-size:13px}
+.detail-note-edit{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+.detail-note-label{font-size:12px;font-weight:700;color:var(--lt-muted,#9b98a6)}
+.detail-note-input{flex:1 1 auto;min-height:92px;resize:none;padding:12px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:color-mix(in srgb,currentColor 6%,transparent);color:inherit;font:inherit;font-size:15px;line-height:1.6}
+.detail-note-input:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-note-actions{display:flex;align-items:center;gap:10px}
+.detail-note-status{flex:1 1 auto;font-size:12px;color:var(--lt-muted,#9b98a6)}
+.detail-note-save{min-height:44px;padding:0 20px;border:1px solid var(--lt-gold-line,var(--lt-gold,#e8c98a));border-radius:999px;background:color-mix(in srgb,var(--lt-gold,#e8c98a) 18%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.detail-note-save:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-note-save:disabled{opacity:.55;cursor:default}
+.detail-note-saved{display:block;margin-top:6px;font-size:12px;color:var(--lt-gold,#e8c98a)}
+.detail-tags{display:block;margin-top:10px}
+.detail-range{margin-top:6px}
+.detail-buttons{margin-top:auto;padding-top:16px}
+.detail-buttons .detail-primary{background:var(--lt-gold,#e8c98a);border-color:transparent;color:#2a1e08;font-weight:800}
+:host([data-lt-theme=garden]) .detail-buttons .detail-primary{background:var(--lt-gold,#98505e);color:var(--lt-paper,#fffdf8)}
+.detail-buttons .detail-primary:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-more-wrap{position:relative}
+.detail-more-menu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;display:flex;flex-direction:column;min-width:210px;padding:6px;border:1px solid var(--lt-line,#615364);border-radius:14px;background:#221b27;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.detail-more-menu[hidden]{display:none}
+.detail-more-menu>button,.detail-more-targets>button{display:flex;align-items:center;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:9px;background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.detail-more-menu>button:hover,.detail-more-targets>button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.detail-more-targets{display:flex;flex-direction:column;border-top:1px solid var(--lt-line,#615364);margin-top:6px;padding-top:6px}
+.detail-more-empty{display:block;padding:10px 12px;font-size:13px;color:var(--lt-muted,#9b98a6)}
+:host([data-lt-theme=garden]) .detail-more-menu{background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536)}
+.detail-strip{min-width:0;padding:4px 42px 30px}
+.detail-strip h4{margin:0 0 10px;font-size:13px;color:var(--lt-muted,#9b98a6)}
+.detail-strip-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.detail-strip-row--scroll{display:flex;min-width:0;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.detail-strip-cell{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:44px;overflow:hidden;padding:8px;border:1px solid var(--lt-line,#615364);border-radius:12px;background:#221b27;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.detail-strip-row--scroll .detail-strip-cell{flex:0 0 136px;width:136px}
+.detail-strip-cell.is-current{border-color:var(--lt-gold,#e8c98a);box-shadow:0 0 0 1px var(--lt-gold,#e8c98a),0 0 14px var(--lt-gold-glow,transparent)}
+.detail-strip-cell:focus-visible{outline:3px solid var(--lt-gold,#e8c98a);outline-offset:2px}
+.detail-strip-thumb{display:block;height:52px;border-radius:8px;overflow:hidden;background:#08070a}
+.detail-strip-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.detail-strip-initial{display:grid;place-items:center;height:52px;border-radius:8px;background:color-mix(in srgb,var(--lt-gold,#e8c98a) 16%,transparent);font-size:20px;font-weight:800;color:var(--lt-gold,#e8c98a)}
+.detail-strip-title{display:block;font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-chip--date{flex-shrink:4}
+.detail-chip--tree{flex-shrink:1}
+:host([data-lt-theme=garden]) .detail-strip-cell{background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536)}
+@media(max-width:650px){
+.detail-stage{height:220px}
+.detail-stage--vertical{height:220px}
+.detail-strip{padding:4px 18px 24px}
+.detail-copy .detail-title{font-size:22px}
+.detail-head{flex:0 0 auto;flex-wrap:wrap;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
+.detail-head-chips{flex:1 1 100%;order:5}
+.detail-chip--tree{max-width:60vw}
 }`;
 // #426: 최근 순간 카드 — 궤도의 금빛 내 카드(.card.mine)와 같은 결(테두리·이중선·금빛 번짐). 390에서는 폭=화면-32px, 세로 썸네일 높이 제한.
 // 261118 대표 지적 1번(이슈 #884): 카드 층 아래 경계를 둔 것이 바닥에 빈 회색 띠를 만들었다 —
@@ -489,32 +608,246 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  const openDialogCentered=(d)=>{d.dataset.ltOpenedBy=lastInputWasKeyboard?'keyboard':'mouse';d.showModal();d.dataset.ltHomeKind=d.querySelector('.index-list')?'index':'detail';homeHistory?.open(d.dataset.ltHomeKind,()=>d.close());};
  function stepDetail(dir){const order=listRows();const at=order.findIndex(x=>x.key===detailMoment?.key);const next=order[at+dir];if(!next)return;renderDetail(next);dialog.querySelector(dir<0?'[data-do=prev]':'[data-do=next]')?.focus();}
  function focus(c){if(!c)return;if(!c.example){onSelect(c.id);rememberCard(c);}if(!dialog.open)opener=shadow.activeElement;renderDetail(c);}
- function renderDetail(c){
-  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const listScroll=dialog.querySelector('.index-list')?.scrollTop||0,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;const restore=()=>{const list=dialog.querySelector('.index-list');if(list)list.scrollTop=listScroll;};restore();requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')restore()})});}
-  detailMoment=c;
-  const children=c.example?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):demo?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):poolFor(c).filter(x=>x.treeId===c.treeId&&x.parentId===c.id);
-  const link = mediaLinkView(c.url);
-  // #393: 순간 상세 창도 같은 틀 규칙 — 세로 영상(쇼츠·세로 비율 정보)은 세로 틀, 썸네일 잘림 없음.
-  const vertical=!!(c.url&&globalThis.LTMedia?.verticalVideo?.(c.url,c.mediaMetadata));
-  const order=listRows(),at=order.findIndex(x=>x.key===c.key),hasNav=at>=0&&order.length>1;
-  const atStart=hasNav&&at===0,atEnd=hasNav&&at===order.length-1;
-  // #394 3번: 제목은 정리 화면과 같은 규칙(momentHeadTitle) — 자동 기본 문구("youtube.com에서 간직한 순간")는
-  // 표시하지 않고, 직접 쓴 제목이 없으면 마음 한마디를 큰 글씨로 쓴다(둘 다 없으면 짧은 대체 제목을 쓴다).
-  const head=momentHeadTitle(c,titleMode);
-  const displayed=displayFor(c);
-  const detailTags=displayed.tagTexts.length?`<small class="lt-moment-tags">${esc(displayed.tagTexts.join(' · '))}</small>`:'';
-  const nav=hasNav?`<button class="detail-nav detail-nav--prev" data-do="prev" aria-label="이전 순간"${atStart?' disabled':''}>←</button><button class="detail-nav detail-nav--next" data-do="next" aria-label="다음 순간"${atEnd?' disabled':''}>→</button>${atStart||atEnd?`<p class="detail-nav-note" role="status">${atStart?'처음 순간':'마지막 순간'}</p>`:''}`:'';
-  const body=`<div class="detail-grid"><div data-lt-thumb-host${vertical&&c.youtubeThumb?` class="detail-vertical-stage"`:''}>${c.image?`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`:(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})?fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle}):`<div class="detail-paper">${esc(c.note)}</div>`)}</div><div class="detail-copy"><small>${demo||c.example?'감상 예시':esc(c.subject||'내 순간')} · ${esc(c.emotion)}</small>${head.main?`<h2>${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<small>${esc(dateOf(c))}${(demo||c.example)&&c.type==='video'?' · 영상 포스터 예시':''}</small>${detailTags}${c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:''}${head.memoAsMain?'':`<p>${esc(c.note)}</p>`}${c.relation?`<small>이전 순간에서 이어진 이유</small><p>${esc(c.relation)}</p>`:''}<div class="detail-buttons"><button data-do="book" title="${BOOK_IS_READING}">${READ_BOOK}</button><button data-do="work">${demo||c.example?NEW_TREE:VIEW_TREE}</button>${link ? (link.kind === 'invalid' ? `<span class="media-unrecognized" role="note">${esc(link.text)}</span>` : `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.text)} ↗</a>`) : ''}${homePin&&!demo&&!c.example?`<button data-do="home-pin">${homePin.pinned(c)?'내리기':'첫 화면에 걸기'}</button>`:''}</div>${children.length?`<p>다음으로 이어진 순간</p><div class="detail-buttons">${children.map(x=>`<button data-next="${esc(x.key)}">${esc(mainOf(x))}</button>`).join('')}</div>`:'<p>다음 이야기를 기다리는 순간이에요.</p>'}</div></div>`;
-  dialog.innerHTML=`<div class="detail-head">${nav}<button class="close" data-do="close" aria-label="닫기">×</button></div><div class="detail-scroll">${body}</div>`;
-  // #1010: 예시(데모) 카드의 '책 읽기'도 onOpen으로 새지 않게 !demo를 더한다 — openBook이 기존 lt41-example 경로로 예시 기억책을 연다.
-  dialog.querySelector('[data-do=book]').onclick=()=>{dialog.close();if(onOpen&&!c.example&&!demo)onOpen(c);else actions.openBook(c.treeId,c.id,demo)};
-  dialog.querySelector('[data-do=work]').onclick=()=>{dialog.close();demo?actions.requestMoment('new'):actions.openWorkspace(c.treeId,c.id)};
-  // 261116 PR 2: '첫 화면에 걸기' — 홈이 넘겨준 배선(homePin.toggle)으로 계정 설정에 걸고, 걸려 있으면 '내리기'.
-  dialog.querySelector('[data-do=home-pin]')?.addEventListener('click',()=>homePin?.toggle?.(c));
-  dialog.querySelector('[data-do=prev]')?.addEventListener('click',()=>stepDetail(-1));
-  dialog.querySelector('[data-do=next]')?.addEventListener('click',()=>stepDetail(1));
-  if(!dialog.open)openDialogCentered(dialog);else dialog.querySelector('.close').focus();
+ let detailSeq=0;
+let detailPlayHandler=null;
+let detailPlayerStop=null;
+let pendingNote=null;
+let pendingNoteTimer=0;
+function renderDetail(c){
+ if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const listScroll=dialog.querySelector('.index-list')?.scrollTop||0,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;const restore=()=>{const list=dialog.querySelector('.index-list');if(list)list.scrollTop=listScroll;};restore();requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')restore()})});}
+ detailMoment=c;
+ const seq=++detailSeq;
+ pendingNote=null;clearTimeout(pendingNoteTimer);
+ if(detailPlayHandler){removeEventListener('message',detailPlayHandler);detailPlayHandler=null;}
+ if(detailPlayerStop){try{detailPlayerStop();}catch{}detailPlayerStop=null;}
+ // #393: 순간 상세 창도 같은 틀 규칙 — 세로 영상(쇼츠·세로 비율 정보)은 세로 틀, 썸네일 잘림 없음.
+ const vertical=!!(c.url&&globalThis.LTMedia?.verticalVideo?.(c.url,c.mediaMetadata));
+ const order=listRows(),at=order.findIndex(x=>x.key===c.key),hasNav=at>=0&&order.length>1;
+ const atStart=hasNav&&at===0,atEnd=hasNav&&at===order.length-1;
+ // #394 3번: 제목은 정리 화면과 같은 규칙(momentHeadTitle) — 자동 기본 문구("youtube.com에서 간직한 순간")는
+ // 표시하지 않고, 직접 쓴 제목이 없으면 마음 한마디를 큰 글씨로 쓴다(둘 다 없으면 짧은 대체 제목을 쓴다).
+ const head=momentHeadTitle(c,titleMode);
+ const displayed=displayFor(c);
+ const detailTags=displayed.tagTexts.length?`<small class="lt-moment-tags detail-tags">${esc(displayed.tagTexts.join(' · '))}</small>`:'';
+ const link = mediaLinkView(c.url);
+ // #2631: 열면 그 순간의 시작 시간부터 바로 재생한다 — 기존 임베드 길(embedUrl, autoplay·start) 그대로 쓰고
+ // 재생 막대 위에 이 순간 구간(시작~끝)을 금색으로 얹는다. 구간이 없으면 시작부터 끝까지가 금색이다.
+ const videoId=youtubeIdFrom(c.url||c.externalUrl||'');
+ const startSec=Number(c.startSeconds)>0?Number(c.startSeconds):0;
+ const endSec=Number(c.endSeconds)>startSec?Number(c.endSeconds):null;
+ const embed=videoId?embedUrl(videoId,startSec):null;
+ let stageMedia;
+ if(c.image){
+  stageMedia=`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`;
+ }else if(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})){
+  stageMedia=fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle});
+ }else{
+  stageMedia=`<div class="detail-paper">${esc(c.note)}</div>`;
  }
+ if(embed){
+  stageMedia=`<iframe class="detail-frame" title="${esc(head.main||c.title||'')}" src="${esc(embed+'&enablejsapi=1&origin='+encodeURIComponent(location.origin))}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="detail-segbar" hidden><span class="detail-seg"></span><span class="detail-seg-fill"></span></div>`;
+ }
+ // #2631: 마음 한마디 칸은 남는 자리를 채운다. 비어 있으면 그 자리에서 바로 쓰고 저장한다(기존 순간 저장 길).
+ const noteText=String(c.note||'').trim();
+ const canEditNote=!demo&&!c.example&&typeof actions.saveMomentNote==='function'&&(c.source==='mine'||Boolean(momentList));
+ const noteEditorMarkup=value=>`<div class="detail-note-edit" data-note-edit><label class="detail-note-label">${esc(t('moment.detail.noteLabel'))}</label><textarea class="detail-note-input" maxlength="500" rows="4" aria-label="${esc(t('moment.detail.noteLabel'))}" placeholder="${esc(t('moment.detail.notePlaceholder'))}">${esc(value||'')}</textarea><div class="detail-note-actions"><span class="detail-note-status" role="status"></span><button type="button" class="detail-note-save" data-do="note-save">${esc(t('moment.detail.noteSave'))}</button></div></div>`;
+ let noteZone='';
+ if(noteText&&!head.memoAsMain){
+  noteZone=canEditNote?`<div class="detail-note-box" data-note-box tabindex="0" role="button" aria-label="${esc(t('moment.detail.editNote'))}"><p class="detail-note-text">${esc(c.note)}</p></div>`:`<div class="detail-note-box" data-note-box><p class="detail-note-text">${esc(c.note)}</p></div>`;
+ }else if(!noteText&&canEditNote){
+  noteZone=`<div class="detail-note-box" data-note-box>${noteEditorMarkup('')}</div>`;
+ }
+ const relationZone=c.relation&&noteText?`<small>이전 순간에서 이어진 이유</small><p class="detail-note-text detail-relation">${esc(c.relation)}</p>`:'';
+ const rangeZone=c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:'';
+ // #2631: 단추는 셋 — 트리에서 보기(주 단추)·책에서 보기·⋯(외부 열기·첫 화면 걸기·고치기·옮기기).
+ const primaryLabel=demo||c.example?NEW_TREE:t('moment.detail.viewTree');
+ const body=`<div class="detail-grid detail-grid--2631"><div class="detail-stage${vertical&&c.youtubeThumb?' detail-stage--vertical detail-vertical-stage':''}" data-lt-thumb-host${vertical&&c.youtubeThumb?' data-vertical="1"':''}>${stageMedia}</div><div class="detail-copy">${head.main?`<h2 class="detail-title" title="${esc(head.main)}">${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<div class="detail-notezone">${noteZone}${relationZone}</div>${detailTags}${rangeZone}<div class="detail-buttons"><button type="button" data-do="work" class="detail-primary">${esc(primaryLabel)}</button><button type="button" data-do="book" title="${BOOK_IS_READING}">${esc(demo||c.example?READ_BOOK:t('moment.detail.readBook'))}</button><div class="detail-more-wrap"><button type="button" data-do="more" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('moment.detail.more'))}">⋯</button><div class="detail-more-menu" role="menu" hidden></div></div></div></div></div>`;
+ // #2631 아래 줄: 이 트리의 앞뒤 순간. PC는 가운데 5칸, 휴대폰은 옆으로 넘기는 줄. 지금 순간은 금색 테두리.
+ const treePool=poolFor(c).filter(x=>x.treeId===c.treeId);
+ let stripItems=treePool;
+ const stripScroll=matchMedia('(max-width:650px)').matches;
+ if(!stripScroll&&treePool.length>5){const idx=treePool.findIndex(x=>x.key===c.key);const from=Math.min(Math.max(0,idx-2),treePool.length-5);stripItems=treePool.slice(from,from+5);}
+ const strip=treePool.length>1?`<section class="detail-strip"><h4>${esc(t('moment.detail.siblings'))}</h4><div class="detail-strip-row${stripScroll?' detail-strip-row--scroll':''}">${stripItems.map(x=>{
+  const cur=x.key===c.key;
+  const title=mainOf(x)||x.title||'';
+  const initial=Array.from(String(title||x.subject||'순'))[0]||'순';
+  const thumb=x.image?`<span class="detail-strip-thumb"><img src="${esc(x.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`:`<span class="detail-strip-initial" aria-hidden="true">${esc(initial)}</span>`;
+  return `<button type="button" class="detail-strip-cell${cur?' is-current':''}" data-strip-key="${esc(x.key)}"${cur?' aria-current="true"':''} aria-label="${esc(t('moment.detail.openMoment',{title:title||initial}))}">${thumb}<span class="detail-strip-title">${esc(title)}</span></button>`;
+ }).join('')}</div></section>`:'';
+ const pos=hasNav?`<span class="detail-pos">${at+1} / ${order.length}</span>`:'';
+ const headChips=`<span class="detail-head-chips"><span class="detail-chip detail-chip--tree">${esc(c.treeLabel||c.subject||'내 순간')}</span>${c.emotion?`<span class="detail-chip">${esc(c.emotion)}</span>`:''}<span class="detail-chip detail-chip--date">${esc(dateOf(c))}</span></span>`;
+ const nav=hasNav?`<button class="detail-nav detail-nav--prev" data-do="prev" aria-label="${esc(t('moment.detail.prev'))}"${atStart?' disabled':''}>←</button>${pos}<button class="detail-nav detail-nav--next" data-do="next" aria-label="${esc(t('moment.detail.next'))}"${atEnd?' disabled':''}>→</button>`:'';
+ dialog.innerHTML=`<div class="detail-head">${nav}${headChips}<button class="close" data-do="close" aria-label="닫기">×</button></div><div class="detail-scroll">${body}${strip}</div>`;
+ // #1010: 예시(데모) 카드의 '책 읽기'도 onOpen으로 새지 않게 !demo를 더한다 — openBook이 기존 lt41-example 경로로 예시 기억책을 연다.
+ dialog.querySelector('[data-do=book]').onclick=()=>{dialog.close();if(onOpen&&!c.example&&!demo)onOpen(c);else actions.openBook(c.treeId,c.id,demo)};
+ dialog.querySelector('[data-do=work]').onclick=()=>{dialog.close();demo?actions.requestMoment('new'):actions.openWorkspace(c.treeId,c.id)};
+ dialog.querySelector('[data-do=prev]')?.addEventListener('click',()=>stepDetail(-1));
+ dialog.querySelector('[data-do=next]')?.addEventListener('click',()=>stepDetail(1));
+ // #2631 ⋯ 메뉴: 기존에 단추로 있던 외부 열기·첫 화면 걸기에 고치기·옮기기를 더한다.
+ const moreBtn=dialog.querySelector('[data-do="more"]'),moreMenu=dialog.querySelector('.detail-more-menu');
+ const closeMore=()=>{if(moreMenu){moreMenu.hidden=true;moreBtn?.setAttribute('aria-expanded','false');}};
+ const renderMore=()=>{
+  moreMenu.replaceChildren();
+  const addItem=(label,action)=>{
+   const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;b.onclick=()=>action();moreMenu.append(b);return b;
+  };
+  if(link){
+   if(link.kind==='invalid'){
+    const note=document.createElement('span');note.className='media-unrecognized';note.setAttribute('role','note');note.textContent=link.text;moreMenu.append(note);
+   }else{
+    addItem(`${link.text} ↗`,()=>{closeMore();window.open(link.href,'_blank','noopener,noreferrer');});
+   }
+  }
+  if(homePin&&!demo&&!c.example){
+   addItem(homePin.pinned(c)?t('moment.detail.unpin'):t('moment.detail.pin'),()=>{homePin?.toggle?.(c);renderMore();});
+  }
+  if(!demo&&!c.example){
+   addItem(t('moment.detail.edit'),()=>{
+    dialog.close();
+    if(typeof actions.saveMomentNote==='function')actions.requestMoment('edit',c.treeId,c.id);
+    else actions.requestMoment('edit',c.id);
+   });
+  }
+  if(canMoveMoments()){
+   const moveBtn=addItem(t('moment.detail.move'),()=>{
+    const targets=momentList?.trees||[];
+    let list=moreMenu.querySelector('[data-move-targets]');
+    if(list){list.remove();return;}
+    list=document.createElement('span');list.dataset.moveTargets='1';list.className='detail-more-targets';
+    const others=targets.filter(tr=>tr.id!==c.treeId);
+    if(!others.length){
+     const empty=document.createElement('span');empty.className='detail-more-empty';empty.textContent=t('moment.detail.move');list.append(empty);
+    }
+    for(const tr of others){
+     const tb=document.createElement('button');tb.type='button';tb.setAttribute('role','menuitem');tb.textContent=tr.label||tr.id;
+     tb.onclick=()=>{
+      const notice=movedNotice({targetLabel:tr.label||''});
+      actions.moveMoments({momentIds:[c.id],pairs:[{id:c.id,fromTreeId:c.treeId}],toTreeId:tr.id,targetLabel:tr.label||'',noticeText:notice.text});
+      dialog.close();index();
+     };
+     list.append(tb);
+    }
+    moreMenu.append(list);
+   });
+   moveBtn.setAttribute('aria-expanded','false');
+  }
+ };
+ renderMore();
+ moreBtn.onclick=event=>{
+  event.stopPropagation();
+  const open=moreMenu.hidden;
+  moreMenu.hidden=!open;
+  moreBtn.setAttribute('aria-expanded',String(open));
+ };
+ dialog.querySelectorAll('[data-strip-key]').forEach(btn=>{
+  btn.onclick=()=>{const target=findMoment(btn.dataset.stripKey);if(target)renderDetail(target);};
+ });
+ if(stripScroll){
+  const cur=dialog.querySelector('.detail-strip-cell.is-current');
+  cur?.scrollIntoView({block:'nearest',inline:'center'});
+ }
+ // 마음 한마디 바로 저장. 쓴 칸도 같은 칸을 눌러 바로 고친다(빈 칸 편집기와 같은 칸).
+ const wireNoteSave=()=>{
+  const noteSaveBtn=dialog.querySelector('[data-do="note-save"]');
+  noteSaveBtn?.addEventListener('click',()=>{
+   const ta=dialog.querySelector('.detail-note-input'),status=dialog.querySelector('.detail-note-status');
+   const value=String(ta?.value||'').trim();
+   if(!value){if(status)status.textContent=t('moment.detail.notePlaceholder');ta?.focus();return;}
+   noteSaveBtn.disabled=true;
+   if(status)status.textContent=t('moment.detail.noteSaving');
+   pendingNote={seq,treeId:c.treeId,momentId:c.id,moment:c,ta,status,btn:noteSaveBtn};
+   clearTimeout(pendingNoteTimer);
+   pendingNoteTimer=setTimeout(()=>{
+    if(!pendingNote||pendingNote.seq!==seq)return;
+    pendingNote=null;
+    const s=dialog.querySelector('.detail-note-status'),b=dialog.querySelector('[data-do="note-save"]');
+    if(s)s.textContent=t('moment.detail.noteSaveFailed');
+    if(b)b.disabled=false;
+   },8000);
+   actions.saveMomentNote(c.treeId,c.id,value);
+  });
+ };
+ wireNoteSave();
+ const noteBoxEl=dialog.querySelector('[data-note-box]');
+ if(noteBoxEl&&canEditNote){
+  const openNoteEditor=()=>{
+   if(noteBoxEl.querySelector('.detail-note-input'))return;
+   noteBoxEl.removeAttribute('tabindex');noteBoxEl.removeAttribute('role');
+   noteBoxEl.innerHTML=noteEditorMarkup(String(c.note||''));
+   wireNoteSave();
+   const ta=noteBoxEl.querySelector('.detail-note-input');
+   ta?.focus();
+   try{ta?.setSelectionRange(ta.value.length,ta.value.length);}catch{}
+  };
+  noteBoxEl.addEventListener('click',openNoteEditor);
+  noteBoxEl.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openNoteEditor();}});
+ }
+ // 재생 막대 금색 구간(#2631): 기존 순간 재생기 길(loadYouTubeIframeApi)로 임베드를 감싸
+ // 길이·현재 위치를 받아 이 순간 구간(시작~끝)을 금색으로 얹는다. 재생기를 받지 못하면 임베드만 남는다.
+ const frameEl=dialog.querySelector('.detail-frame');
+ if(frameEl){
+  const bar=dialog.querySelector('.detail-segbar'),seg=bar?.querySelector('.detail-seg'),fill=bar?.querySelector('.detail-seg-fill');
+  let duration=0,player=null,tickTimer=0;
+  const paint=current=>{
+   if(!bar||!seg||!fill||!(duration>0))return;
+   bar.hidden=false;
+   const left=Math.min(100,Math.max(0,startSec/duration*100));
+   const segEnd=endSec?Math.min(100,endSec/duration*100):100;
+   seg.style.left=left+'%';seg.style.width=Math.max(0,segEnd-left)+'%';
+   const curPct=Math.min(100,Math.max(0,(Number(current)||0)/duration*100));
+   fill.style.left=left+'%';fill.style.width=Math.max(0,Math.min(segEnd,curPct)-left)+'%';
+  };
+  const stopTick=()=>{if(tickTimer){clearInterval(tickTimer);tickTimer=0;}try{player?.destroy?.();}catch{}player=null;};
+  detailPlayerStop=stopTick;
+  void loadYouTubeIframeApi().then(YT=>{
+   if(seq!==detailSeq||!frameEl.isConnected)return;
+   try{
+    player=new YT.Player(frameEl,{events:{onReady:()=>{if(seq===detailSeq)try{player.playVideo();}catch{}}}});
+   }catch{return;}
+   tickTimer=setInterval(()=>{
+    if(seq!==detailSeq||!frameEl.isConnected){stopTick();return;}
+    try{
+     const d=Number(player.getDuration?.());
+     if(d>0)duration=d;
+     const cur=Number(player.getCurrentTime?.())||0;
+     paint(cur);
+     if(endSec&&cur>=endSec)player.pauseVideo?.();
+    }catch{}
+   },500);
+  }).catch(()=>{});
+  dialog.addEventListener('close',stopTick,{once:true,signal});
+ }
+ if(!dialog.open)openDialogCentered(dialog);else dialog.querySelector('.close').focus();
+}
+// #2631: 마음 한마디 저장 답 — 셸(momentNoteSaved)이 돌려주면 그 자리에서 글로 바꾼다.
+addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.data?.type!==MSG.momentNoteSaved)return;
+ const pending=pendingNote;pendingNote=null;clearTimeout(pendingNoteTimer);
+ if(!pending||pending.seq!==detailSeq||event.data.treeId!==pending.treeId||event.data.momentId!==pending.momentId)return;
+ const saved=String(event.data.note||pending.ta?.value||'').trim();
+ if(event.data.ok){
+  if(pending.moment)pending.moment.note=saved;
+  if(detailMoment&&detailMoment.id===pending.momentId)detailMoment.note=saved;
+  const zone=dialog.querySelector('[data-note-edit]');
+  if(zone){
+   const box=zone.closest('[data-note-box]')||zone.parentElement;
+   const text=document.createElement('p');text.className='detail-note-text';text.textContent=saved;
+   const status=document.createElement('small');status.className='detail-note-saved';status.setAttribute('role','status');status.textContent=t('moment.detail.noteSaved');
+   box.replaceChildren(text,status);
+   box.setAttribute('tabindex','0');box.setAttribute('role','button');box.setAttribute('aria-label',t('moment.detail.editNote'));
+  }
+  return;
+ }
+ if(pending.status)pending.status.textContent=String(event.data.error||'')||t('moment.detail.noteSaveFailed');
+ if(pending.btn)pending.btn.disabled=false;
+},{signal});
+// #2631: 상세 창을 닫으면 재생도 멈춘다(iframe 제거) — 닫힌 채 재생이 이어지지 않는다.
+dialog.addEventListener('close',()=>{
+ detailSeq++;
+ if(detailPlayHandler){removeEventListener('message',detailPlayHandler);detailPlayHandler=null;}
+ if(detailPlayerStop){try{detailPlayerStop();}catch{}detailPlayerStop=null;}
+ dialog.querySelectorAll('.detail-frame').forEach(frame=>frame.remove());
+},{signal});
  // #394: 순간 목록 — 모든 트리의 순간을 최근 순으로, 위에서 트리를 골라 본다([전체][모아둔 순간][트리1]…).
  // 제목은 정리 화면과 같은 규칙(momentHeadTitle): 자동 기본 문구는 표시하지 않고 마음 한마디를 큰 글씨로 쓴다.
  function index(options={}){opener=shadow.activeElement;
@@ -551,27 +884,31 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const chipDots=t=>t.color?`<span class="lt-tree-dot" style="--lt-tree-dot:${t.color}" aria-hidden="true"></span>`:'';
   const filterChips=chipTrees.map(t=>`<button class="indexFilter${listFilter===t.id?' active':''}" data-tree-filter="${esc(t.id)}" aria-pressed="${listFilter===t.id}">${chipDots(t)}${esc(t.label)}</button>`).join('');
 
-  const filterMarkup=filterChips?`<div class="index-filters" role="group" aria-label="트리별로 보기"><button class="indexFilter${listFilter==='all'?' active':''}" data-tree-filter="all" aria-pressed="${listFilter==='all'}">전체</button>${filterChips}</div>`:'';
+  const filterMarkup=filterChips?`<div class="index-filters-wrap"><button type="button" class="index-filter-arrow" data-filter-scroll="-1" aria-label="${esc(t('index.filterScrollPrev'))}" hidden>‹</button><div class="index-filters" role="group" aria-label="트리별로 보기"><button class="indexFilter${listFilter==='all'?' active':''}" data-tree-filter="all" aria-pressed="${listFilter==='all'}">전체</button>${filterChips}</div><button type="button" class="index-filter-arrow" data-filter-scroll="1" aria-label="${esc(t('index.filterScrollNext'))}" hidden>›</button></div>`:'';
   const heading=listFilter==='all'?(demo?'예시 순간':'나의 순간'):(momentList?.trees||[]).find(t=>t.id===listFilter)?.label||'나의 순간';
   const treeColorOf=treeId=>(momentList?.trees||[]).find(t=>t.id===treeId)?.color||'';  const treeTag=c=>c.treeLabel?'<span class="lt-tree-tag"><span class="lt-tree-dot" style="--lt-tree-dot:'+treeColorOf(c.treeId)+'" aria-hidden="true"></span>'+esc(c.treeLabel)+'</span>':'';
   const rowOf=c=>{
    const head=momentHeadTitle(c,titleMode).main;
    const thumb=c.image?`<span class="index-row-thumb${isVerticalMoment(c)&&c.youtubeThumb?' is-vertical':''}"><img src="${esc(c.image)}" alt=""${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],mode:'thumb-slot'})} referrerpolicy="no-referrer" loading="lazy" decoding="async"></span>`:'';
    let inner;
+   const pickedNow=picking&&canMoveMoments()&&pickedKeys.has(c.key);
+   const pickedAttr=pickedNow?' data-picked="1"':'';
    if(!head&&!demo&&!c.example){
-    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row class="index-row-card">${thumb}<span class="index-row-body">${fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'row',dateStyle})}${listFilter==='all'?treeTag(c):''}</span></button>`;
+    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row${pickedAttr} class="index-row-card">${thumb}<span class="index-row-body">${fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'row',dateStyle})}${listFilter==='all'?treeTag(c):''}</span></button>`;
    }else{
-    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row>${thumb}<span class="index-row-body">${head?`<span class="index-row-title">${esc(head)}</span>`:''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
+    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row${pickedAttr}>${thumb}<span class="index-row-body">${head?`<span class="index-row-title" title="${esc(head)}">${esc(head)}</span>`:''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
    }
-   // 고르기 모드(2026-11-17): 행 왼쪽 고르기 칸 + 행별 '옮기기' 단추(키보드 길). 예시 카드는 옮기지 못한다.
-   if(picking&&canMoveMoments()&&!c.example){
-    return `<span class="index-row-line"><button type="button" class="indexPick" data-pick="${esc(c.key)}" aria-pressed="${pickedKeys.has(c.key)?'true':'false'}" aria-label="${pickedKeys.has(c.key)?'고른 순간 — 해제':'순간 고르기'}">${pickedKeys.has(c.key)?'✓':''}</button>${inner}<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}">옮기기</button></span>`;
+   // #2630: 고르기 중에는 카드 안 작은 원형 체크만 보인다(줄마다 옮기기는 숨는다). 고르지 않을 때는 행별 '옮기기'(키보드 길)만 보인다.
+   if(canMoveMoments()&&!c.example){
+    const pickBtn=picking?`<button type="button" class="indexPick" data-pick="${esc(c.key)}" aria-pressed="${pickedKeys.has(c.key)?'true':'false'}" aria-label="${pickedKeys.has(c.key)?esc(t('index.pickAriaPicked')):esc(t('index.pickAria'))}">${pickedKeys.has(c.key)?'✓':''}</button>`:'';
+    const moveBtn=picking?'':`<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}">${esc(t('index.moveOne'))}</button>`;
+    if(pickBtn||moveBtn)return `<span class="index-row-line">${pickBtn}${inner}${moveBtn}</span>`;
    }
    return inner;
 
   };
-  // 옮기기 머리 도구(고르기 전환·고른 것 옮기기)와 안내 줄(옮긴 뒤 되돌리기).
-  const headTools=canMoveMoments()&&rows.length?`<span class="index-head-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${picking?'고르기 끝':'고르기'}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">옮기기(${pickedKeys.size})</button>`:''}</span>`:'';
+  // #2630: 고르기 도구 줄 — 제목 옆이 아니라 칩 줄 아래, 목록 바로 위(붙는 머리 안 아래쪽).
+  const pickTools=canMoveMoments()&&rows.length?`<div class="index-pick-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${esc(picking?t('index.pickDone'):t('index.pickToggle'))}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">${esc(t('index.movePicked',{count:pickedKeys.size}))}</button>`:''}</div>`:'';
   // #1887: 휴대폰 고르기 띠 — 고른 수와 옮기기를 창 아래에 붙인다(넓은 화면은 CSS가 숨긴다). 동작은 기존 것 그대로.
   const pickBar=picking&&canMoveMoments()?`<div class="index-pick-bar" role="group" aria-label="고른 순간"><span>${pickedKeys.size}개 선택</span><button type="button" data-move-picked="1"${pickedKeys.size?'':' disabled'}>옮기기</button></div>`:'';
   const noticeMarkup=(indexNotice&&canMoveMoments())?`<div class="index-move-feedback" role="status"><span>${esc(indexNotice.text)}</span>${indexNotice.undo&&indexNotice.undo.pairs&&indexNotice.undo.pairs.length?`<button type="button" class="index-move-undo" data-move-undo="1">되돌리기</button>`:''}</div>`:'';
@@ -588,11 +925,27 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const emptyTreeId=listFilter!=='all'?listFilter:'';
   const canAddHere=!context.readOnly&&Boolean(momentList);
   const emptyMarkup=`<div class="index-empty-state"><p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>${canAddHere?`<button type="button" class="indexEmptyAdd" data-empty-add data-tree-id="${esc(emptyTreeId)}">+ 순간 추가</button>`:''}</div>`;
-  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${moveMenu()}${pickBar}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}</h2>${filterMarkup}${pickTools}</div>${noticeMarkup}${moveMenu()}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${pickBar}</div>`;
+  // #2630: 칩 줄이 넘칠 때만 양끝 흐림과 화살표를 보인다(모든 폭에서 한 줄 가로 스크롤). 닫힌 창에서는 폭을 잴 수 없어 열린 뒤 한 번 더 잰다.
+  const syncFilterOverflow=()=>{
+   const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
+   if(!wrap||!chipRow)return;
+   const maxScroll=Math.max(0,chipRow.scrollWidth-chipRow.clientWidth);
+   const overflow=maxScroll>1;
+   wrap.classList.toggle('is-overflow',overflow);
+   // 화살표는 그쪽으로 더 넘길 것이 있을 때만 보인다(맨 왼쪽에서는 '‹' 없음). 칩을 가리지 않게 줄 안쪽 여백은 CSS가 둔다.
+   const prev=wrap.querySelector('[data-filter-scroll="-1"]'),next=wrap.querySelector('[data-filter-scroll="1"]');
+   if(prev)prev.hidden=!(overflow&&chipRow.scrollLeft>4);
+   if(next)next.hidden=!(overflow&&chipRow.scrollLeft<maxScroll-4);
+  };
+  syncFilterOverflow();
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
   {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
    if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
     if(chipRect.left<rowRect.left||chipRect.right>rowRect.right)activeChip.scrollIntoView({block:'nearest',inline:'center'});}}
+  requestAnimationFrame(syncFilterOverflow);
+  dialog.querySelectorAll('[data-filter-scroll]').forEach(b=>b.onclick=()=>{const row=dialog.querySelector('.index-filters');if(row)row.scrollBy({left:Number(b.dataset.filterScroll||1)*180,behavior:'smooth'});});
+  dialog.querySelector('.index-filters')?.addEventListener('scroll',syncFilterOverflow,{passive:true});
   dialog.querySelectorAll('[data-tree-filter]').forEach(b=>b.onclick=()=>{listFilter=b.dataset.treeFilter||'all';tagSelected.clear();tagExpanded.clear();moveMenuFor=null;index();});
   // — 옮기기 배선(2026-11-17) —
   dialog.querySelectorAll('[data-pick-toggle]').forEach(b=>b.onclick=()=>{picking=!picking;if(!picking)pickedKeys.clear();moveMenuFor=null;index();});
@@ -607,8 +960,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    const pairs=rowsFor.map(c=>({id:c.id,fromTreeId:c.treeId}));
    moveMenuFor=null;
    if(!ids.length){index();return;}
-   const notice=movedNotice({targetLabel});
-   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel,noticeText:notice.text});
+   const noticeText=t('index.movedCount',{count:ids.length,label:targetLabel});
+   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel,noticeText});
    picking=false;pickedKeys.clear();
    index();
   });
@@ -617,22 +970,35 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    indexNotice=null;
    if(undo&&undo.pairs&&undo.pairs.length){
     const label=(momentList?.trees||[]).find(t=>t.id===undo.toTreeId)?.label||'';
-    const notice=movedNotice({targetLabel:label});
-    actions.moveMoments({pairs:undo.pairs,toTreeId:undo.toTreeId,targetLabel:label,noticeText:notice.text});
+    const noticeText=t('index.movedCount',{count:undo.pairs.length,label});
+    actions.moveMoments({pairs:undo.pairs,toTreeId:undo.toTreeId,targetLabel:label,noticeText});
    }
    index();
   });
+  // #2630: 옮기기 메뉴가 열리면 첫 대상으로 초점을 옮긴다(키보드로 바로 고를 수 있게).
+  if(moveMenuFor){const firstTarget=dialog.querySelector('.index-move-menu [data-move-to]');if(firstTarget)firstTarget.focus({preventScroll:true});}
   // — 끌기(2026-11-17): 칩을 끌어 순서를 바꾸고, 행을 칩에 끌어다 옮긴다. 마우스는 바로, 손가락은 길게 누른 뒤(행은 메뉴로).
   let dragState=null;
   const chipAt=(x,y)=>[...dialog.querySelectorAll('[data-tree-filter]')].find(b=>{const r=b.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||null;
   const clearDrop=()=>dialog.querySelectorAll('.indexFilter.drop-ok').forEach(b=>b.classList.remove('drop-ok'));
+  // #2630: 끌어 놓을 수 있는 칩 — '전체'·출발 트리·지금 보고 있는 트리 칩은 뺀다. 고른 것이 있으면 고른 것 전체가 출발이다.
+  const dragGroupRows=state=>picking&&pickedKeys.size?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[state.row].filter(c=>c&&!c.example);
+  const dropSources=state=>new Set(dragGroupRows(state).map(c=>c.treeId));
+  const dropTargetOk=(chip,state)=>{
+   if(!chip||!state)return false;
+   const id=chip.dataset.treeFilter||'';
+   if(state.kind==='chip')return chip!==state.chip&&id!=='all';
+   if(!id||id==='all')return false;
+   if(listFilter!=='all'&&id===listFilter)return false;
+   return !dropSources(state).has(id);
+  };
   dialog.addEventListener('pointerdown',e=>{
    if(e.button)return;
    if(e.target.closest('.index-move-menu')||e.target.closest('[data-move-undo]')||e.target.closest('[data-pick-toggle]')||e.target.closest('[data-move-picked]')||e.target.closest('[data-pick]')||e.target.closest('[data-move-one]'))return;
    const chip=e.target.closest('[data-tree-filter]');
    const rowBtn=e.target.closest('[data-lt-moment-row]');
    if(chip){dragState={kind:'chip',chip,sx:e.clientX,sy:e.clientY,started:false,long:false,cancelled:false,pointerId:e.pointerId,timer:canMoveMoments()?setTimeout(()=>{dragState&&(dragState.long=true);},450):null};return;}
-   if(rowBtn&&canMoveMoments()&&!picking){
+   if(rowBtn&&canMoveMoments()){
     const row=findMoment(rowBtn.dataset.next);
     if(!row||row.example)return;
     suppressClickKey='';
@@ -648,7 +1014,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!dragState.started)return;
    clearDrop();
    const chip=chipAt(e.clientX,e.clientY);
-   if(chip&&chip!==dragState.chip&&!(dragState.kind==='row'&&chip.dataset.treeFilter==='all'))chip.classList.add('drop-ok');
+   if(dropTargetOk(chip,dragState))chip.classList.add('drop-ok');
   },{signal});
   const endDrag=e=>{
    if(!dragState||e.pointerId!==dragState.pointerId)return;
@@ -669,16 +1035,17 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
     if(fromIdx>=0&&toIdx>=0){order.splice(toIdx,0,order.splice(fromIdx,1)[0]);chipOrder=order;actions.saveTreeChipOrder(chipOrder);}
     index();return;
    }
-   // 행을 칩에 끌어다 놓기 — 그 행(고르기 중이면 고른 것들)을 그 트리로 옮긴다
+   // 행을 칩에 끌어다 놓기 — 그 행(고르기 중이면 고른 것들)을 그 트리로 옮긴다. 출발·지금 보는 트리 칩에는 못 놓는다.
    const toTreeId=chip.dataset.treeFilter||'';
-   if(!toTreeId||toTreeId==='all'){index();return;}
+   const group=dragGroupRows({row});
+   const sources=new Set(group.map(c=>c.treeId));
+   if(!toTreeId||toTreeId==='all'||sources.has(toTreeId)||(listFilter!=='all'&&toTreeId===listFilter)){index();return;}
    const target=(momentList?.trees||[]).find(t=>t.id===toTreeId);
-   const group=picking?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[row].filter(c=>c&&!c.example);
    const ids=group.map(c=>c.id).filter(Boolean);
    if(!ids.length){index();return;}
    const pairs=group.map(c=>({id:c.id,fromTreeId:c.treeId}));
-   const notice=movedNotice({targetLabel:target?.label||''});
-   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel:target?.label||'',noticeText:notice.text});
+   const noticeText=t('index.movedCount',{count:ids.length,label:target?.label||''});
+   actions.moveMoments({momentIds:ids,pairs,toTreeId,targetLabel:target?.label||'',noticeText});
    picking=false;pickedKeys.clear();
    index();
   };
@@ -723,7 +1090,7 @@ shadow.addEventListener('click',e=>{const play=e.target.closest('[data-recent-pl
  dialog.addEventListener('click',event=>{if(event.target===dialog&&!dialog.querySelector('.detail-grid'))dialog.close();},{signal});
 
  // #394 1번: 상세 창에서 화살표 키와(모바일) 옆으로 밀기로도 앞·뒤 순간으로 옮겨 간다.
- dialog.addEventListener('keydown',e=>{if(!detailMoment)return;if(e.key==='ArrowLeft'){e.preventDefault();stepDetail(-1);}else if(e.key==='ArrowRight'){e.preventDefault();stepDetail(1);}},{signal});
+ dialog.addEventListener('keydown',e=>{if(!detailMoment)return;const target=e.target;if(target&&(target.tagName==='TEXTAREA'||target.tagName==='INPUT'||target.tagName==='SELECT'||target.isContentEditable))return;if(e.key==='ArrowLeft'){e.preventDefault();stepDetail(-1);}else if(e.key==='ArrowRight'){e.preventDefault();stepDetail(1);}},{signal});
  let detailSwipe=null;
  dialog.addEventListener('touchstart',e=>{if(!detailMoment)return;const t=e.touches[0];detailSwipe={x:t.clientX,y:t.clientY};},{passive:true,signal});
  dialog.addEventListener('touchend',e=>{if(!detailSwipe||!detailMoment)return;const t=e.changedTouches[0];const dx=t.clientX-detailSwipe.x,dy=t.clientY-detailSwipe.y;detailSwipe=null;if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.5)stepDetail(dx<0?1:-1);},{passive:true,signal});

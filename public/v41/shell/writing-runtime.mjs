@@ -181,7 +181,9 @@ export function createWritingRuntime(ctx){
       installPromptRefresh:()=>shellInstallPrompt.render(),
       installRowVisible:()=>shellInstallPrompt.rowVisible(),
       // 2026-11-16 대표 요청: 처음 고르는 트리 설정(지금 보고 있는 트리/늘 같은 트리) — 바로 아래 한 벌.
-      quickTargetPreference:()=>(0,ctx.quickTargetPreference)()
+      quickTargetPreference:()=>(0,ctx.quickTargetPreference)(),
+      // #2626 2: 트리 목록 ★('늘 열릴 트리') — 같은 한 벌에 쓰고 지운다.
+      setQuickTargetPreference:pref=>(0,ctx.setQuickTargetPreference)(pref)
     });
 
     // #822 1단계: 북마크에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 쉬운 추가 탭 아래에 둔다.

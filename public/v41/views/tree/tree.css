@@ -315,7 +315,20 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-workspace:has(.ts-pathbar:not([hidden])) .ts-layout{flex:1 1 0;width:100%;height:auto;min-height:0}
 .ts-pathbar{flex:0 0 auto;display:grid;gap:6px;max-height:55%;overflow:auto;padding:8px 16px;border-block-end:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:var(--lt-ui)}
 .ts-pathbar[hidden],.ts-pathbar [hidden]{display:none}
-.ts-pathbar-chips{display:flex;gap:8px;overflow-x:auto;padding-block:2px;scrollbar-width:thin}
+/* #2640: 길 칩 줄 넘침 안내 — 양끝 흐림(mask)과 화살표(#2630 칩 줄과 같은 방식). 화살표는 옆 칸에 두어 칩을 가리지 않고, 넘칠 때만 보인다. */
+.ts-pathbar-chipsrow{display:flex;align-items:center;gap:4px;min-width:0}
+.ts-pathbar-chipsrow[hidden]{display:none}
+.ts-pathbar-arrow{flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-role-secondary-ink);font:600 22px/1 var(--lt-ui);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.ts-pathbar-arrow[hidden]{display:none}
+.ts-pathbar-arrow:disabled{cursor:default;opacity:.45}
+.ts-pathbar-arrow:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.ts-pathbar-chips{display:flex;gap:8px;overflow-x:auto;padding-block:2px;scrollbar-width:thin;flex:1 1 auto;min-width:0;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);
+  mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%)}
+.ts-pathbar-chips[data-fade=none]{-webkit-mask-image:none;mask-image:none}
+.ts-pathbar-chips[data-fade=left]{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 100%);mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 100%)}
+.ts-pathbar-chips[data-fade=right]{-webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 28px),transparent 100%)}
+.ts-pathbar-chips[data-fade=both]{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%)}
 .ts-path-chip,.ts-path-control{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
   background:var(--lt-stage-2);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);white-space:nowrap;cursor:pointer}
 .ts-path-chip{flex:0 0 auto;max-width:240px;justify-content:flex-start}
@@ -334,6 +347,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-pathbar-actions{grid-area:actions;display:flex;gap:8px;align-items:center}
 @media(min-width:700px){
   .ts-pathbar{display:flex;align-items:center;gap:12px}
+  .ts-pathbar-chipsrow{flex:0 1 auto;min-width:0}
   .ts-pathbar-chips{flex:0 1 auto;min-width:0}
   .ts-pathbar-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex:1 1 auto;min-width:0}
   .ts-pathbar-text{flex:1 1 auto}
@@ -352,7 +366,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 @media(max-width:699px){
   .ts-pathbar{padding:8px 12px}
   /* 휴대폰: 길을 고정해 보는 동안은 칩 줄을 접어 길 막대를 낮게 둔다(아래 판의 이어진 순간이 스크롤 없이 보이게). 풀면 칩이 돌아온다. */
-  .ts-pathbar[data-view=view] .ts-pathbar-chips{display:none}
+  .ts-pathbar[data-view=view] .ts-pathbar-chipsrow{display:none}
   /* 휴대폰은 칩이 접히므로 이름은 제목 줄이 보인다(넓은 화면의 알약 중복 제거와 짝). */
   .ts-pathbar[data-view=view] .ts-pathbar-title{display:block}
   .ts-pathbar-form{grid-template-columns:minmax(0,1fr) auto;row-gap:16px}

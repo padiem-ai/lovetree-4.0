@@ -1033,20 +1033,44 @@ test('#2237 단계 3 성능: 순간 60개 트리에서 고정·풀기·재생·�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); server.close(); });
-  const { frame, context } = await openStage2(browser, base, { count: 60, motion: 'no-preference', save: true });
+  const { page, frame, context } = await openStage2(browser, base, { count: 60, motion: 'no-preference', save: true });
   try {
+    const readMine = () => frame.evaluate(() => performance.getEntriesByType('measure').filter(m => m.name.startsWith('lt41:tree-')).map(m => [m.name.slice(10), Math.round(m.duration * 10) / 10]));
+    // 12-13 #2623: pin 한 번이 51.9ms로 튀어 실패했다(재실행 통과). 같은 조작을 여러 번 재어 중앙값으로 판정한다.
+    // 판정 구간(pin·unpin·play·step)과 50ms 기준은 그대로 — 한 번의 튐이 아니라 조작 자체가 무거워진 회귀를 잡는다.
+    // 먼저 같은 흐름을 한 번 미리 돌려(데움) 차가운 첫 실행을 빼고, pin·unpin·play는 각 5번, step은 20번 재어 구간별로 중앙값을 구한다.
+    const median = values => { const s = [...values].sort((a, b) => a - b); return Math.round(s[Math.floor(s.length / 2)] * 10) / 10; };
+    const spans = { pin: [], unpin: [], play: [], step: [] };
+    const collect = mine => { for (const [name, ms] of mine) if (spans[name]) spans[name].push(ms); };
+    const stepCycle = async () => {
+      for (const id of ['#treePlayNext', '#treePlayNext', '#treePlayPrev', '#treePlayRestart']) { await frame.locator(id).click(); await frame.waitForTimeout(350); }
+    };
+    const fullCycle = async () => {
+      await pinPath(frame, 'm40', { title: '긴 길' });
+      const playersBefore = await frame.evaluate(() => window.__yt?.players.length || 0);
+      await frame.locator('#treePathPlay').click();
+      await frame.waitForFunction(n => window.__yt?.players.length > n && window.__yt.last().state === 1, playersBefore, { timeout: 8000 });
+      await stepCycle();
+      await frame.locator('#treePlayClose').click();
+      await frame.locator('#treePathClose').click();
+      // 재생을 따라간 화면은 다음 주기에 원점으로 돌려야 카드 클릭이 상단 도구 줄에 막히지 않는다(재는 구간이 아니다).
+      await page.keyboard.press('Escape');
+      await frame.waitForTimeout(300);
+      await frame.locator('#goFit').click();
+      await frame.waitForTimeout(600);
+    };
+    // 데움: 첫 실행(판 모듈·재생 경로 차가운 로드)은 재지 않는다.
     await frame.evaluate(() => performance.clearMeasures());
-    await pinPath(frame, 'm40', { title: '긴 길' });
-    await frame.locator('#treePathPlay').click();
-    await frame.waitForFunction(() => window.__yt?.players.length === 1 && window.__yt.last().state === 1, null, { timeout: 8000 });
-    for (const id of ['#treePlayNext', '#treePlayNext', '#treePlayPrev', '#treePlayRestart']) { await frame.locator(id).click(); await frame.waitForTimeout(350); }
-    await frame.locator('#treePlayClose').click();
-    await frame.locator('#treePathClose').click();
-    const mine = await frame.evaluate(() => performance.getEntriesByType('measure').filter(m => m.name.startsWith('lt41:tree-')).map(m => [m.name.slice(10), Math.round(m.duration * 10) / 10]));
-    const names = new Set(mine.map(([name]) => name));
-    for (const name of ['pin', 'play', 'step', 'unpin']) assert.ok(names.has(name), name + ' 구간이 재어진다 ' + JSON.stringify(mine));
-    // 이 단계가 더한 조작(고정·풀기·재생·이전/다음)만 잰다 — 순간 판 열기(detail)·닫기는 단계 2 시험이 잰다.
-    assert.deepEqual(mine.filter(([name, ms]) => ['pin', 'unpin', 'play', 'step'].includes(name) && ms > 50), [], '50ms 넘는 작업: ' + JSON.stringify(mine));
+    await fullCycle();
+    await frame.evaluate(() => performance.clearMeasures());
+    for (let round = 0; round < 5; round++) {
+      await fullCycle();
+      collect(await readMine());
+      await frame.evaluate(() => performance.clearMeasures());
+    }
+    for (const name of Object.keys(spans)) assert.ok(spans[name].length >= 5, name + ' 구간이 재어진다(n=' + spans[name].length + ') ' + JSON.stringify(spans));
+    const medians = Object.fromEntries(Object.entries(spans).map(([name, values]) => [name, median(values)]));
+    assert.deepEqual(Object.entries(medians).filter(([, ms]) => ms > 50), [], '중앙값 50ms 넘는 구간: ' + JSON.stringify({ medians, spans }));
   } finally { await context.close(); }
 });
 

@@ -1110,6 +1110,36 @@ test('#2501 창구 답을 다시 검사한다: 요청 밖 순간·24자 넘는 �
   assert.equal(none.body.status, 'unavailable', '쓸 수 있는 제안이 하나도 없으면 unavailable');
 });
 
+test('#2646 unavailable 이유 한 단어: upstream_unavailable·empty·shape·upstream_400·upstream_503·timeout·unreachable', async () => {
+  const run = async (answer, path = TIDY_PATH, extra = {}) => { const w = jsonWorld({ answer, ...extra }); const res = await w.ask(path, { tree_id: 'jt-own' }); return { res, w }; };
+  const upstream = await run({ json: { status: 'unavailable', tag_proposals: [] } });
+  assert.deepEqual([upstream.res.body.status, upstream.w.logs[0].result, upstream.w.logs[0].reason], ['unavailable', 'unavailable', 'upstream_unavailable']);
+  const emptyList = await run({ json: { status: 'ok', tag_proposals: [] } });
+  assert.deepEqual([emptyList.res.body.status, emptyList.w.logs[0].reason], ['unavailable', 'empty']);
+  const missingField = await run({ json: { status: 'ok' } });
+  assert.deepEqual([missingField.res.body.status, missingField.w.logs[0].reason], ['unavailable', 'shape']);
+  const longTags = await run((b) => ({ json: { status: 'ok', tag_proposals: [{ moment_id: b.tidy.moments[0].id, tags: ['x'.repeat(30)] }] } }));
+  assert.deepEqual([longTags.res.body.status, longTags.w.logs[0].reason], ['unavailable', 'empty'], '24자를 넘는 태그만 오면 버려져 empty');
+  const wrongIds = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } });
+  assert.equal(wrongIds.w.logs[0].reason, 'empty');
+  const introUpstream = await run({ json: { status: 'unavailable', blurb_proposals: [] } }, INTRO_PATH);
+  assert.equal(introUpstream.w.logs[0].reason, 'upstream_unavailable');
+  const badRequest = await run({ status: 400, json: { error: { code: 'lovetree_request_invalid', details: [{ field: 'tidy.moments[0].id', reason: 'invalid' }] } } });
+  assert.deepEqual([badRequest.res.body.error.code, badRequest.w.logs[0].reason, badRequest.w.logs[0].invalid], ['assist_request_invalid', 'upstream_400', ['tidy.moments[0].id:invalid']]);
+  const serverError = await run({ status: 503, json: {} });
+  assert.deepEqual([serverError.res.body.error.code, serverError.w.logs[0].reason], ['assist_unreachable', 'upstream_503']);
+  const broken = await run({ raw: 'not json' });
+  assert.deepEqual([broken.res.body.error.code, broken.w.logs[0].reason], ['assist_invalid_response', 'shape']);
+  const refused = await run(new Error('connect refused'));
+  assert.deepEqual([refused.res.body.error.code, refused.w.logs[0].reason], ['assist_unreachable', 'unreachable']);
+  const slow = await run({ __hang: true }, TIDY_PATH, { timeoutMs: 40 });
+  assert.deepEqual([slow.res.body.error.code, slow.w.logs[0].reason], ['assist_timeout', 'timeout']);
+  const ok = await run((b) => tidyAnswer([b.tidy.moments[0].id]));
+  assert.deepEqual([ok.res.body.status, ok.res.body.proposals.length, ok.w.logs[0].result, ok.w.logs[0].reason], ['ok', 1, 'ok', undefined], '정상 제안은 그대로 나온다');
+  const allLogs = [upstream, emptyList, missingField, longTags, badRequest, broken].map((r) => JSON.stringify(r.w.logs)).join(' ');
+  assert.ok(!allLogs.includes('메모') && !allLogs.includes('순간 '), '이유 기록에도 순간 글은 없다');
+});
+
 test('#2501 장부 이름·분당 횟수·본문 없음: metric 이름이 usage-daily에 있고 세어지며, 로그에는 글이 남지 않는다', async () => {
   const names = ['assist_tree_tidy', 'assist_tree_tidy_failed', 'assist_tree_tidy_unavailable', 'assist_tree_tidy_limit', 'assist_intro', 'assist_intro_failed', 'assist_intro_unavailable', 'assist_intro_limit'];
   for (const name of names) assert.ok(USAGE_METRICS.includes(name), name);

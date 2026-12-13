@@ -404,6 +404,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     if (fixedMenuItems.length) more.hidden = false;
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
+  // 메뉴 항목이 판·다른 화면을 열어도 ⋯ 메뉴가 그 뒤에 열린 채 남지 않게 한다.
+  menu.addEventListener('click', (event) => {
+    const item = event.target.closest?.('button,a');
+    if (item && menu.contains(item)) menu.hidden = true;
+  });
   if (boardMode && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(boardMode, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
   }

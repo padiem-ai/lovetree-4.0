@@ -15,6 +15,9 @@ function boardSaveEnabled() {
 }
 
 function projectBoardMoments() {
+  // #2656: '첫 순간' 이름표는 뿌리 순간 하나만 붙인다 — 트리(tree-layout.mjs buildHierarchy의 lead)와 같은 기준이다.
+  // 부모 없는 순간이 여럿이어도 목록에서 처음 만난 하나만 뿌리로 본다. 예전엔 runtime.js가 parentId===null인 순간마다 first를 줘 이름표가 여럿 붙었다.
+  const lead = LTDEMO.moments.find(m => m.parentId == null) || LTDEMO.moments[0];
   return LTDEMO.moments.map((m, i) => {
     const saved = Number.isFinite(m.x) && Number.isFinite(m.y) && LT58Model.isPinboardSlot(m.x);
     return {
@@ -40,7 +43,7 @@ function projectBoardMoments() {
       color: m.color || ['rose', 'violet', 'cyan', 'amber'][i % 4],
       asset: m.image,
       url: m.externalUrl || '',
-      first: !!m.first
+      first: !!lead && m.id === lead.id
     };
   });
 }

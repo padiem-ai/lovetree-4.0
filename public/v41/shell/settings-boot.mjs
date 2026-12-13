@@ -148,6 +148,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #611 새 소식: 계정 메뉴·설정 아래쪽·로그아웃 작은 링크 모두 같은 창을 쓴다.
  // #2174: 첫 방문 안내가 뜨는 방문의 처음 온 손님에게는 '새로워졌어요' 카드를 띄우지 않는다(회원·다시 온 방문은 그대로).
  const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();},suppressCard:()=>globalThis.LT41_FIRST_VISIT===true&&!deps.member?.snapshot().owned});
+ window.addEventListener('lt41:member-synced',()=>updatesMount.retrySuppressedCard());
  $('account-updates').onclick=()=>{closeAccountMenu();void updatesMount.openUpdates();};
  // #1098 3단계: 내 소식 — 계정 메뉴 입구·목록 창·점. 서버 길은 #1159의 두 경로(myNewsApi)만 쓴다.
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.
@@ -252,6 +253,11 @@ const QUICK_TARGET_TREE_KEY='lt41.quickAddTreeId';
 function quickAddTargetMode(){try{return localStorage.getItem(QUICK_TARGET_KEY)==="fixed"?"fixed":"current"}catch{return "current"}}
 function quickAddFixedTreeId(){try{return localStorage.getItem(QUICK_TARGET_TREE_KEY)||""}catch{return ""}}
 function quickTargetPreference(){return {mode:quickAddTargetMode(),treeId:quickAddFixedTreeId()}}
+// #2626 2: 쉬운 추가 트리 목록의 ★('늘 열릴 트리') — 같은 한 벌을 쓰고, 별표를 끄면 설정 자체를 지운다(기본 = 모아둔 순간).
+function setQuickTargetPreference(pref){try{
+  if(pref?.mode==='fixed'&&pref.treeId){localStorage.setItem(QUICK_TARGET_KEY,'fixed');localStorage.setItem(QUICK_TARGET_TREE_KEY,String(pref.treeId));}
+  else{localStorage.removeItem(QUICK_TARGET_KEY);localStorage.removeItem(QUICK_TARGET_TREE_KEY);}
+}catch{}return quickTargetPreference();}
 function currentShareView(){try{return normalizeShareView(memberPrefs(deps.member)?.shareView)}catch{return 'book'}}
 // #1696: 보드 판 테마(종이/밤)도 계정 설정이 정본이고, 기기값은 첫 그림 캐시다.
 // 바꾸면 열린 보드·지도에 바로 반영한다(프레임 속성 + lt41-board-theme 메시지).
@@ -466,7 +472,7 @@ const settingsDialog=lazyProxy(loadSettingsDialog);
 warmOnIntent($('account-open-settings'),loadSettingsDialog);
 warmWhenIdle(()=>settingsDialog.__warm());
 return {
- updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
+ updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, setQuickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
  profileDirty:(...a)=>settingsDialog.profileDirty(...a),
  paintSettingsProfile:(...a)=>settingsDialog.paintSettingsProfile(...a),
  accountConfirmMatches:(...a)=>settingsDialog.accountConfirmMatches(...a),

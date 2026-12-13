@@ -485,7 +485,7 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
         async function fill() {
           await field('title').fill('saved title');
           await field('note').fill('saved note');
-          await page.locator('#emotion-chips [data-emotion="위로"]').click();
+          await page.locator('#emotion-select').selectOption('위로');
           await page.locator('#media-change-toggle').click();
           await field('url').fill(URL_OK);
           await field('startSeconds').fill('00:12');

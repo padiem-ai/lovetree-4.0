@@ -32,7 +32,11 @@
 </div></div><script>/* #1433: 첫 그림 전에 도구 줄을 마지막 모양으로 맞춘다. 남의 트리·예시는 트리 이름 표로 바꾸고(screen-toolbar.mjs가 같은 판정으로 이어받는다). */(function(){var bar=document.currentScript.previousElementSibling,own=false;try{var c=window.parent.LT41;own=!!(c&&c.source==='server'&&c.writable===true&&c.tree&&!c.tree.demoData)}catch(e){}var choice=bar.querySelector('.lt-toolbar-tree-choice');if(!own&&choice){var label=document.createElement('span');label.className='lt-toolbar-tree-choice lt-toolbar-tree-label';label.innerHTML='<span class="lt-toolbar-tree-name"></span>';choice.replaceWith(label)}})()</script>
 <div class="ts-workspace">
 <section class="ts-pathbar" id="treePathBar" aria-label="길" data-i18n-aria="tree.path.bar" hidden>
-  <div class="ts-pathbar-chips" id="treePathChips" role="group" aria-label="저장한 길" data-i18n-aria="tree.path.chips" hidden></div>
+  <div class="ts-pathbar-chipsrow">
+    <button class="ts-pathbar-arrow" id="treePathChipsPrev" type="button" aria-label="길 목록 왼쪽으로" data-i18n-aria="tree.path.chipsPrev" hidden>‹</button>
+    <div class="ts-pathbar-chips" id="treePathChips" role="group" aria-label="저장한 길" data-i18n-aria="tree.path.chips" hidden></div>
+    <button class="ts-pathbar-arrow" id="treePathChipsNext" type="button" aria-label="길 목록 오른쪽으로" data-i18n-aria="tree.path.chipsNext" hidden>›</button>
+  </div>
   <div class="ts-pathbar-main" id="treePathMain" hidden>
       <strong class="ts-pathbar-title" id="treePathTitle"></strong>
       <div class="ts-pathbar-text">

@@ -20,9 +20,11 @@ export function createAssistRuntime(ctx) {
     const owned = ctx.source === 'server' && !!snapshot.owned;
     return {
       // #2614: 방문(둘러보기) 화면에서는 내 작업공간 스냅샷이 남의 트리를 가리켜 owned가 아니지만,
-      // 로그인한 방문자라면 visitorAccount가 계정 subject를 준다(navigation-runtime의 getViewer와 같은 기준).
+      // 로그인한 방문자라면 visitorAccount가 계정 확인을 마친 방문자이다(navigation-runtime의 getViewer와 같은 기준).
       // 이게 없으면 로그인 상태에서도 판 대신 로그인 안내가 떴다. 손님은 여전히 빈 값이라 안내가 그대로다.
-      subject: snapshot.owned ? snapshot.subject || '' : (ctx.visitorAccount?.subject || ''),
+      // #2640: /api/account 응답에는 subject가 없어 visitorAccount.subject는 비지만, 계정 확인이 끝난
+      // 방문자 객체 자체가 로그인 회원 증거다 — subject 문자열을 게이트로 쓰지 않고 객체 존재로 판단한다.
+      subject: snapshot.owned ? snapshot.subject || '' : (ctx.visitorAccount ? (ctx.visitorAccount.subject || 'visitor') : ''),
       current: ctx.current,
       source: ctx.source,
       owned,
@@ -33,6 +35,10 @@ export function createAssistRuntime(ctx) {
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
+      // #2521 점검 카드 단추 길: 기존 셸 길만 쓴다(순간 열기·옮기기 고르기·정리 판).
+      openMoment: ({ momentId }) => { try { ctx.choose?.(tree?.id || '', momentId); } catch {} },
+      openMove: ({ momentId }) => { try { ctx.shellCleanup?.openMove?.({ momentId }); } catch {} },
+      openCleanup: ({ momentId }) => { try { ctx.shellCleanup?.open?.({ momentId }); } catch {} },
       saveBlurbs({ treeId, input }) {
         try { ctx.member.apply('editTreeBlurbs', input, { treeId }); window.dispatchEvent(new CustomEvent('lt41-blurbs-saved', { detail: { treeId } })); return { ok: true }; }
         catch (error) { return { ok: false, error: error?.message || 'failed' }; }

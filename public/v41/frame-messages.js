@@ -54,6 +54,9 @@
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),
     // #2347: 상세 판의 그 순간 댓글 열기 — 셸이 방문·공개 댓글 창을 그 순간으로 연다.
     momentComments: fromView('lt41-moment-comments', 'shareId, momentId'),
+    // #2631: 순간 자세히 판의 마음 한마디 바로 저장 — 셸이 기존 순간 수정 길(member edit)로 note만 바꾼다.
+    momentNoteSave: fromView('lt41-moment-note-save', 'treeId, momentId, note'),
+    momentNoteSaved: fromShell('lt41-moment-note-saved', 'ok, treeId, momentId, note?, error?'),
     // 셸에서 쓴 순간 댓글·반응 수를 상세 판 칩에 알린다(댓글을 쓴 뒤 칩 수가 낡지 않게).
     momentStats: fromShell('lt41-moment-stats', 'shareId, momentId, comments, hearts?, hearted?'),
     momentsOpened: fromView('lt41-moments-opened', '없음'),

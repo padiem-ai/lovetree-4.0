@@ -754,10 +754,14 @@ addEventListener('lt-title-ready', () => {
 });
 
 // #368 3차: 설정의 날짜 표기가 바뀌면 카드를 다시 그린다(상세는 다음에 열 때 새 표기).
+// #2653: 다시 그리기 전에 카드에 초점이 있으면 그 카드에 돌려준다(트리 #2648과 같은 방식).
+// 같은 표기 알림은 보내는 쪽(track58-pinboard.html 모듈)이 막으므로 여기서는 실제로 바뀐 경우만 온다.
 addEventListener('lt-date-style-changed', () => {
+  const focusedId = document.activeElement?.classList?.contains('card') ? document.activeElement.dataset.id : null;
   try {
     renderCards();
   } catch {}
+  if (focusedId) cardNodes.get(String(focusedId))?.focus({ preventScroll: true });
 });
 
 // #514 메모: 모바일 '선택한 순간' 줄의 top 을 머리줄 높이에서 계산한다.
