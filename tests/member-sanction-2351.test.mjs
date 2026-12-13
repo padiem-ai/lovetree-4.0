@@ -118,6 +118,36 @@ test('#2351 후속: 내 소식 시작 줄이 이의 신청 상태 코드와 거�
   assert.equal(afterAccept.sanction.appealStatus, 'accepted', '받아들여짐 상태 코드');
 });
 
+test('#2351 후속 격리: A의 내 소식 응답에 B의 제재·이의 상태·거절 사유가 하나도 없다', async () => {
+  const d = await setup();
+  const bobReason = 'B 전용 거절 사유 2351f';
+  const aliceSanction = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: 'A 제재 사유' });
+  const bobSanction = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', reason: 'B 제재 사유' });
+  const aliceSanctionId = (await d.community.mySanction('alice')).sanction.id;
+  const bobSanctionId = (await d.community.mySanction('bob')).sanction.id;
+  assert.notEqual(aliceSanctionId, bobSanctionId);
+  await d.community.appealSanction('bob', { body: 'B 이의 내용' });
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  const bobAppeal = overview.appeals.find(row => row.subjectId === 'bob' && row.status === 'open');
+  await d.community.decideAppeal(adminPrincipal, bobAppeal.id, { accept: false, reason: bobReason });
+  // 대조군: B 본인의 줄에는 상태와 사유가 있다.
+  const bobLines = (await d.myNews.list('bob')).lines.filter(line => line.kind === 'sanction');
+  const bobStart = bobLines.find(line => line.sanction.phase === 'start');
+  assert.equal(bobStart.sanction.sanctionId, bobSanctionId);
+  assert.equal(bobStart.sanction.appealStatus, 'rejected');
+  assert.equal(bobStart.sanction.appealReason, bobReason);
+  // A의 응답 전체에 B의 제재 id·상태·사유가 없다.
+  const aliceNews = await d.myNews.list('alice');
+  const aliceRaw = JSON.stringify(aliceNews);
+  assert.ok(!aliceRaw.includes(bobReason), 'A 응답에 B 거절 사유 없음');
+  assert.ok(!aliceRaw.includes('"sanctionId":' + bobSanctionId), 'A 응답에 B 제재 id 없음');
+  const aliceStarts = aliceNews.lines.filter(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.ok(aliceStarts.length >= 1, 'A 본인 제재 줄은 있다');
+  assert.ok(aliceStarts.every(line => line.sanction.sanctionId === aliceSanctionId), 'A 줄은 전부 A 제재 것만 있다');
+  assert.ok(aliceStarts.every(line => line.sanction.appealStatus !== 'rejected'), 'A 줄 어디에도 B 거절 상태가 없다');
+  assert.ok(aliceStarts.every(line => line.sanction.appealReason !== bobReason), 'A 줄 어디에도 B 거절 사유가 없다');
+});
+
 test('#2351 제재: 경고는 쓰기를 막지 않고 처리 기록과 내 소식에 남는다', async () => {
   const d = await setup();
   const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'warn', reason: '주의하세요' });

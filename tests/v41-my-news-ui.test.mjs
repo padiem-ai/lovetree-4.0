@@ -367,6 +367,16 @@ test('#2351 후속: 이의 신청 상태 줄 — 검토 중·받아들여짐·�
     assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '신고가 여러 건 확인됨' }), '이의 거절됨 · 사유: 신고가 여러 건 확인됨');
     assert.equal(sanctionAppealStateText({ appealStatus: 'rejected' }), '이의 거절됨');
     assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '가'.repeat(100) }), '이의 거절됨 · 사유: ' + '가'.repeat(80), '거절 사유는 앞 80자까지만');
+    // #2351 후속: 자르기는 글자(코드 포인트) 단위 — 이모지가 반으로 잘리지 않고 홀로 남은 서러게이트가 없다.
+    const emoji = '😀';
+    const boundary = sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '가'.repeat(79) + emoji + '나머지' });
+    assert.equal(boundary, '이의 거절됨 · 사유: ' + '가'.repeat(79) + emoji, '79자 뒤 이모지는 온전히 남는다');
+    assert.ok(boundary.isWellFormed(), '홀로 남은 서러게이트 없음(79자+이모지)');
+    const manyEmoji = sanctionAppealStateText({ appealStatus: 'rejected', appealReason: emoji.repeat(81) });
+    assert.equal(manyEmoji, '이의 거절됨 · 사유: ' + emoji.repeat(80), '이모지 81개는 80개까지만');
+    assert.ok(manyEmoji.isWellFormed(), '홀로 남은 서러게이트 없음(이모지 81개)');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '짧은 사유' }), '이의 거절됨 · 사유: 짧은 사유', '80자 이하는 그대로');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: emoji + '가'.repeat(79) }), '이의 거절됨 · 사유: ' + emoji + '가'.repeat(79), '이모지 포함 80자는 그대로');
     assert.equal(sanctionAppealStateText({}), '');
     assert.equal(sanctionAppealStateText(null), '');
     // 내 소식 시작 줄: 상태가 있으면 단추 대신 상태 줄이 보인다.
