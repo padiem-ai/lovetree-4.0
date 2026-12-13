@@ -170,6 +170,51 @@ test('설정 창 실행: 고친 내용이 있으면 Esc로 닫을 때 한 번 �
   } finally { await browser.close(); server.close(); }
 });
 
+test('회차 A3: 표시 이름은 프로필 탭 저장 요청과 서버 다시 읽기에 그대로 남는다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    let revision = 1;
+    let stored = { version: 1, trees: [tree952(1)], prefs: { displayName: '' } };
+    const puts = [];
+    await ctx.unroute('**/api/workspace*');
+    await ctx.route('**/api/workspace*', async route => {
+      const request = route.request();
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON();
+        puts.push(body);
+        stored = body.state;
+        revision = body.expectedRevision + 1;
+        return route.fulfill({ status: 200, json: { revision, savedAt: '2026-12-14T00:00:00.000Z' } });
+      }
+      return route.fulfill({ status: 200, json: { revision, state: stored, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-12-14T00:00:00.000Z' } });
+    });
+    await openSettings952(page);
+    await page.click('#settings-tab-profile');
+    await page.fill('#profile-name', '점검지은');
+    const firstPut = page.waitForResponse(response => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/workspace');
+    await page.click('#profile-form button[type="submit"]');
+    assert.equal((await firstPut).status(), 200);
+    assert.equal(puts[0].state.prefs.displayName, '점검지은', '저장 요청에 표시 이름이 실린다');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await openSettings952(page);
+    await page.click('#settings-tab-profile');
+    assert.equal(await page.inputValue('#profile-name'), '점검지은', '서버가 다시 준 이름을 입력 칸에 채운다');
+
+    await page.fill('#profile-name', '');
+    const secondPut = page.waitForResponse(response => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/workspace');
+    await page.click('#profile-form button[type="submit"]');
+    assert.equal((await secondPut).status(), 200);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await openSettings952(page);
+    await page.click('#settings-tab-profile');
+    assert.equal(await page.inputValue('#profile-name'), '', '원래 빈 이름도 같은 길로 돌아온다');
+    assert.equal(puts.length, 2, '이름 변경과 원복 각각 한 번씩 저장한다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); server.close(); }
+});
+
 test('#1541 계정 탈퇴는 앱 확인 창의 Esc 취소·Enter 확인을 따른다', { skip: skip952 || undefined }, async () => {
   const browser = await chromium952.launch({headless: true});
   const { server, ctx, page } = await boot952(browser);
