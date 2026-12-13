@@ -1,6 +1,23 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
+  'trash.close': '최근 삭제 닫기',
+  'trash.momentTitle': '이 순간을 삭제할까요?',
+  'trash.delete': '삭제',
+  'trash.tree': '트리',
+  'trash.moment': '순간',
+  'trash.open': '최근 삭제',
+  'trash.title': '최근 삭제',
+  'trash.empty': '최근 삭제한 항목이 없어요.',
+  'trash.untitled': '제목 없음',
+  'trash.remaining': '{days}일 남음',
+  'trash.restore': '복원',
+  'trash.purge': '영구 삭제',
+  'trash.purgeConfirm': '“{title}”을 영구 삭제할까요? 되돌릴 수 없어요.',
+  'trash.deleted': '최근 삭제로 옮겼어요.',
+  'trash.undo': '되돌리기',
+  'trash.treeConfirm': '“{title}”과 순간 {count}개를 최근 삭제로 옮길까요?',
+  'trash.momentConfirm': '“{title}”을 최근 삭제로 옮길까요?',
   'account.myReactions': '내 글 반응',
   'account.myReactionsNote': '공감·댓글',
   'account.myReactionsUnread': '내 글 반응 있음',

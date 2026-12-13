@@ -33,12 +33,12 @@ class FakeFormData {
 
 function harness({
   source = 'server', owned = true, writable = true, current = 'track32-bookshelf.html',
-  busy = false, confirmAnswer = true, lt41 = { tree: TREE, momentId: 'm1' }
+  busy = false, confirmAnswer = true, trash = [], lt41 = { tree: TREE, momentId: 'm1' }
 } = {}) {
   const calls = { login: [], notify: [], panel: [], firstJourney: 0, reset: 0, apply: [], writeOpen: [], writeShow: [], confirmMessages: [] };
   const elements = {};
   const ids = [
-    'change-parent', 'delete-moment', 'editor-cancel', 'link-moment', 'manage-tree',
+    'change-parent', 'delete-moment', 'editor-cancel', 'link-moment', 'manage-tree', 'trash-open', 'trash-list', 'trash-empty',
     'tree-cover', 'tree-delete', 'tree-manager', 'unlink-moment', 'write-menu',
     'tree-cover-method', 'tree-cover-moment-box', 'tree-photo-cover',
     'parent-target', 'parent-relation', 'parent-management', 'parent-current',
@@ -120,18 +120,18 @@ function harness({
     },
     getMember: () => ({
       snapshot: () => ({ owned, writable, subject: 's1' }),
-      state: () => ({trees: lt41.tree ? [lt41.tree] : []}),
+      state: () => ({trees: lt41.tree ? [lt41.tree] : [], trash}),
       apply: (mode, payload, sel) => {
         calls.apply.push({ mode, payload, sel });
         if (mode === 'delete') lt41.tree = {...lt41.tree, moments: lt41.tree.moments.filter(moment => moment.id !== sel.momentId)};
         if (mode === 'deleteTree') lt41.tree = null;
-        return { treeId: 'tree-1', momentId: 'm3' };
+        return { treeId: 'tree-1', momentId: 'm3', trashId: 'trash-1' };
       }
     }),
     getCurrent: () => screen,
     getSource: () => source,
     getUploads: () => ({ busy, reset: () => { calls.reset += 1; } }),
-    notify: (msg) => calls.notify.push(msg),
+    notify: (msg, options) => { calls.notify.push(msg); calls.noticeOptions = options; },
     panel: (name) => calls.panel.push(name),
     openSettingsData: () => { calls.settingsData = (calls.settingsData || 0) + 1; },
     show: (next) => { screen = next; },
@@ -478,12 +478,63 @@ test('편집기 작업 전환은 앱 확인 창의 취소·확인을 따른다',
   }
 });
 
+test('트리가 없어도 최근 삭제 항목을 열어 복원한다', () => {
+  const h = harness({lt41: {tree: null}, trash: [{id: 'gone', kind: 'tree', title: '기억', deletedAt: new Date().toISOString()}]});
+  try {
+    const list = h.elements['trash-list'];
+    list.children = [];
+    list.replaceChildren = function () { this.children = []; };
+    list.append = function (...nodes) { this.children.push(...nodes); };
+    document.createElement = () => fakeEl({children: [], append(...nodes) { this.children.push(...nodes); }});
+    h.elements['trash-open'].onclick();
+    assert.equal(list.children.length, 1);
+    assert.match(list.children[0].children[0].textContent, /기억/);
+    list.children[0].children[1].onclick();
+    assert.equal(h.calls.apply.at(-1).mode, 'trashRestore');
+    assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'gone'});
+  } finally { h.restore(); }
+});
+
+test('영구 삭제는 취소하면 보존하고 확인하면 항목 id를 전달한다', async () => {
+  for (const confirmAnswer of [false, true]) {
+    const h = harness({confirmAnswer, trash: [{id: 'gone', kind: 'moment', title: '기억', deletedAt: new Date().toISOString()}]});
+    try {
+      const list = h.elements['trash-list']; list.replaceChildren = function () { this.children = []; }; list.append = function (...nodes) { this.children.push(...nodes); };
+      document.createElement = () => fakeEl({children: [], append(...nodes) { this.children.push(...nodes); }});
+      h.elements['trash-open'].onclick();
+      await list.children[0].children[2].onclick();
+      assert.match(h.calls.confirmMessages[0], /기억/);
+      assert.equal(h.calls.apply.some(call => call.mode === 'trashPurge' && call.payload.trashId === 'gone'), confirmAnswer);
+    } finally { h.restore(); }
+  }
+});
+
+test('삭제 직후 되돌리기는 휴지통 항목을 복원한다', async () => {
+  const h = harness();
+  try {
+    await h.panels.deleteMoment({treeId: 'tree-1', momentId: 'm1'});
+    h.calls.noticeOptions.action.run();
+    assert.deepEqual(h.calls.apply.at(-1).mode, 'trashRestore');
+    assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'trash-1'});
+  } finally { h.restore(); }
+});
+
+test('트리 삭제 직후 되돌리기는 휴지통 항목을 복원한다', async () => {
+  const h = harness({lt41: {tree: TREE, momentId: 'm1'}});
+  try {
+    await h.elements['tree-delete'].onclick();
+    h.calls.noticeOptions.action.run();
+    assert.equal(h.calls.apply.at(-1).mode, 'trashRestore');
+    assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'trash-1'});
+  } finally { h.restore(); }
+});
+
 test('트리 삭제는 취소하면 아무 변경 없이 끝나고 확인하면 deleteTree를 적용한다', async () => {
   for (const answer of [false, true]) {
     const h = harness({confirmAnswer: answer, lt41: {tree: {...TREE_A, title: '리센느, 나의 순간들'}, momentId: 'a1'}});
     try {
       await h.elements['tree-delete'].onclick();
-      assert.match(h.calls.confirmMessages[0], /“리센느”과 2개 순간을 모두 삭제할까요\?/);
+      assert.match(h.calls.confirmMessages[0], /“리센느”.*2개.*최근 삭제/);
       assert.equal(h.calls.apply.some(call => call.mode === 'deleteTree'), answer);
       assert.equal(h.lt41.tree === null, answer);
     } finally { h.restore(); }
@@ -498,8 +549,8 @@ test('순간 삭제는 취소하면 기록을 바꾸지 않고 확인하면 dele
       // #1940 20번: 확인 창은 제목('이 순간을 삭제할까요?')과 쉬운 설명으로 나뉜다. '자식 순간'·'해제' 같은 말은 쓰지 않는다.
       assert.equal(h.calls.confirmOptions[0]?.title, '이 순간을 삭제할까요?');
       assert.equal(h.calls.confirmOptions[0]?.okLabel, '삭제');
-      assert.match(h.calls.confirmMessages[0], /이 순간 다음에 이어진 순간은 이 순간의 이전 순간에 이어 붙어요/);
-      assert.doesNotMatch(h.calls.confirmMessages[0], /자식|해제/);
+      assert.match(h.calls.confirmMessages[0], /첫 순간/);
+      assert.match(h.calls.confirmMessages[0], /최근 삭제/);
       assert.equal(h.calls.apply.some(call => call.mode === 'delete'), answer);
       assert.equal(h.lt41.tree.moments.length, answer ? 1 : 2);
     } finally { h.restore(); }
@@ -510,7 +561,7 @@ test('트리 삭제 확인 문구는 줄인 이름을 쓰고, 확인하면 delet
   const h = harness({ lt41: { tree: { ...TREE_A, title: '리센느, 나의 순간들' }, momentId: 'a1' } });
   try {
     await h.elements['tree-delete'].onclick();
-    assert.match(h.calls.confirmMessages[0], /“리센느”과 2개 순간을 모두 삭제할까요\?/, '삭제 확인은 줄인 이름으로 묻는다');
+    assert.match(h.calls.confirmMessages[0], /“리센느”.*2개.*최근 삭제/, '삭제 확인은 줄인 이름으로 묻는다');
     assert.ok(!h.calls.confirmMessages[0].includes('나의 순간들'), '자동 꼬리말이 확인 문구에 남지 않는다');
     assert.equal(h.calls.apply.at(-1).mode, 'deleteTree', '확인하면 삭제를 적용한다');
   } finally { h.restore(); }

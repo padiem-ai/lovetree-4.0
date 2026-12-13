@@ -18,7 +18,13 @@
 | 댓글 | 별도 `lovetree_community_comments`의 상태를 `deleted`로 바꾼다. | 소유자 복구 및 만료 처리를 별도 단계에서 제공한다. |
 | 의견 답글 | 별도 `lovetree_feedback_replies`의 상태를 `deleted`로 바꾼다. | 소유자 복구 및 만료 처리를 별도 단계에서 제공한다. |
 
-나머지 사용자 삭제 경로와 북마크 폴더의 저장 방식은 추가 조사 중이다. 계정 탈퇴와 운영자 조치의 보존·익명화 정책은 일반적인 항목 삭제와 분리해 검토한다.
+나머지 사용자 삭제 경로와 북마크 폴더의 저장 방식은 추가 조사 중이다. 계정 탈퇴와 운영자 조치의 보존·익명화 정책은 일반적인 항목 삭제와 분리해 검토한다. 위 목록은 정적 조사 결과이며 모든 화면 경로를 빠짐없이 검증한 목록은 아니다.
+
+현재 근거: `public/v41/member-session.mjs`의 삭제 분기, `public/v41/domain.mjs`의 `removeMoment`, `removePath`, `removePathMoment`, `unlinkMoments`, `server/db/community-postgres.js`의 `setFavorite`, `setReaction`, `deleteComment`, `server/db/feedback-postgres.js`의 답글 삭제, `server/db/stage-votes-postgres.js`의 담기 해제. 댓글 삭제는 번역과 언어 판별 결과도 지우므로 복구 때 재생성 또는 보관이 필요하다.
+
+### 별도 표의 후속 마이그레이션 초안
+
+문서 안 휴지통은 별도 표 마이그레이션이 필요 없다. 댓글·답글과 다른 별도 표는 기존 상태와 소유권을 검토한 뒤 삭제 시각·만료 처리용 칸이나 별도 소유자별 보관 표 및 인덱스가 필요할 수 있다. 기존 삭제 행에 신뢰할 수 있는 삭제 시각이 없다면 임의로 만들어 소급 삭제하지 않는다. 정확한 SQL, 계정 탈퇴 정리·롤백·적용 순서는 후속 PR에서 작성하며 대표 승인 전 운영 DB에 적용하지 않는다.
 
 ## 원칙
 

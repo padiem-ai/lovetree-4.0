@@ -49,6 +49,36 @@ export function createPanels(deps) {
   // #425: 순간 추가 한 창의 탭(쉬운 추가·자세한 추가)은 shell/write-panel.mjs가 맡는다.
   const dwrite = deps.writePanel;
 
+  function renderTrash() {
+    const list = $('trash-list');
+    const entries = getMember()?.state?.()?.trash || [];
+    list.replaceChildren();
+    $('trash-empty').hidden = entries.length > 0;
+    for (const entry of entries) {
+      const row = document.createElement('li');
+      const info = document.createElement('span');
+      const date = new Date(entry.deletedAt);
+      const remaining = Math.max(0, Math.ceil((date.getTime() + 30 * 86400000 - Date.now()) / 86400000));
+      const details = Number.isFinite(date.getTime()) ? `${date.toLocaleDateString()} · ${t('trash.remaining', {days: remaining})}` : '';
+      info.textContent = `${entry.title || t('trash.untitled')} · ${t(entry.kind === 'tree' ? 'trash.tree' : 'trash.moment')} · ${details}`;
+      const restore = document.createElement('button');
+      restore.type = 'button'; restore.textContent = t('trash.restore');
+      restore.onclick = () => {
+        try { getMember().apply('trashRestore', {trashId: entry.id}, selection()); renderTrash(); }
+        catch (error) { notify(error.message, {hold: true}); }
+      };
+      const purge = document.createElement('button');
+      purge.type = 'button'; purge.textContent = t('trash.purge');
+      purge.onclick = async () => {
+        if (!(await askAppConfirm(t('trash.purgeConfirm', {title: entry.title || t('trash.untitled')})))) return;
+        try { getMember().apply('trashPurge', {trashId: entry.id}, selection()); renderTrash(); }
+        catch (error) { notify(error.message, {hold: true}); }
+      };
+      row.append(info, restore, purge); list.append(row);
+    }
+  }
+  $('trash-open').onclick = () => { renderTrash(); $('trash-dialog').showModal(); };
+
   // 편집기 모드와 폼 기준값은 이 파일이 들고 있는다(셸은 formDirty·treeDirty만 묻는다).
   let editorMode = 'add';
   let restoreEditor = false;
@@ -790,13 +820,16 @@ export function createPanels(deps) {
   };
   $('tree-delete').onclick = async () => {
     const tree = window.LT41?.tree;
-    if (!tree || !(await askAppConfirm(`“${displayTreeTitle(tree.title)}”과 ${tree.moments.length}개 순간을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.`))) return;
+    if (!tree || !(await askAppConfirm(t('trash.treeConfirm', {title: displayTreeTitle(tree.title), count: tree.moments.length})))) return;
     try {
-      getMember().apply('deleteTree', {}, selection());
+      const {trashId} = getMember().apply('deleteTree', {}, selection());
       treeBaseline = '';
       if(typeof dispatchEvent==='function')dispatchEvent(new Event('lt41-trees-changed'));
       $('tree-manager').close();
-      notify('트리를 삭제하고 서버에 반영하고 있어요.');
+      notify(t('trash.deleted'), {hold: true, action: {label: t('trash.undo'), placement: 'strip', run: () => {
+        try { getMember().apply('trashRestore', {trashId}, {}); }
+        catch (error) { notify(error.message, {hold: true}); }
+      }}});
     } catch (error) { $('tree-form-error').textContent = error.message; }
   };
   // #380 4: 트리 관리 Esc·바깥 클릭 닫기와 "저장하지 않고 닫을까요?" 확인은 shell/dialogs.mjs 공통 틀이 맡는다.
@@ -975,22 +1008,20 @@ export function createPanels(deps) {
       return;
     }
     // #1940: 제목 하나와 쉬운 설명. '자식 순간'·'해제' 같은 말은 쓰지 않는다.
-    if (!(await askAppConfirm('이 순간 다음에 이어진 순간은 이 순간의 이전 순간에 이어 붙어요. 이 순간에 걸어 둔 연결은 풀려요.', { title: '이 순간을 삭제할까요?', okLabel: '삭제' }))) return;
-    const before = structuredClone(tree);
+    if (!(await askAppConfirm(t('trash.momentConfirm', {title: tree.moments.find(moment => moment.id === momentId)?.title || t('trash.untitled')}), { title: t('trash.momentTitle'), okLabel: t('trash.delete') }))) return;
     try {
-      getMember().apply('delete', {}, { treeId: tree.id, momentId });
-      const after = getMember().state().trees.find(item => item.id === tree.id);
+      const {trashId} = getMember().apply('delete', {}, { treeId: tree.id, momentId });
       draft.clear();
       draft.end();
       $('write-panel').close();
-      notify('지웠어요.', {
+      notify(t('trash.deleted'), {
         hold: true,
         action: {
-          label: '되돌리기',
+          label: t('trash.undo'),
           placement: 'strip',
           run: () => {
             try {
-              getMember().apply('undoDelete', { treeId: tree.id, momentId, record: { treeId: tree.id, before, after } }, { treeId: tree.id, momentId }, { moment: true });
+              getMember().apply('trashRestore', {trashId}, { treeId: tree.id, momentId });
             } catch (error) { notify(error.message, { hold: true }); }
           }
         }

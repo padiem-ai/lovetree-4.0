@@ -26,13 +26,45 @@ function stateAfterDelta(accountState, delta){
  for(const tree of upsertById.values())if(!remaining.some(item=>item.id===tree.id))merged.push(tree);
  const byId=new Map(merged.map(tree=>[tree.id,tree]));
  const ordered=Array.isArray(delta.treeOrder)?delta.treeOrder.map(id=>byId.get(id)).filter(Boolean):merged;
- return {version:1,trees:ordered,prefs:normalizePrefs(delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs)};
+ return {...accountState,version:1,trees:ordered,prefs:normalizePrefs(delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs)};
 }
 // #1871: 설정만 읽을 때는 문서 전체를 복제하지 않는다(트리 50개 계정에서 설정 한 번 읽는 데 0.1초가 넘게 들었다).
 // prefs()가 없는 세션 모양은 예전처럼 state()로 읽는다.
 export function memberPrefs(member){
  if(!member)return undefined;
  return typeof member.prefs==='function'?member.prefs():member.state?.().prefs;
+}
+function restoreDeletedMoment(current,entry){
+ const before=entry.before,after=entry.after;
+ if(!current||!before?.moments||!after?.moments)throw Error('복원할 수 없어요.');
+ const afterIds=new Set(after.moments.map(m=>m.id));
+ const removed=before.moments.filter(m=>!afterIds.has(m.id));
+ if(removed.length!==1||current.moments.some(m=>m.id===removed[0].id))throw Error('복원할 수 없어요.');
+ const target=removed[0],root=current.moments.find(m=>m.parentId===null);
+ if(!root)throw Error('복원할 수 없어요.');
+ const ids=new Set(current.moments.map(m=>m.id));
+ const originalRoot=target.parentId===null;
+ const successor=originalRoot?after.moments.find(m=>m.parentId===null):null;
+ const currentSuccessor=successor&&current.moments.find(m=>m.id===successor.id);
+ const restoreRoot=!!(currentSuccessor&&currentSuccessor.parentId===null&&currentSuccessor.relation===successor.relation);
+ const parentId=restoreRoot?null:ids.has(target.parentId)?target.parentId:root.id;
+ const restored={...target,parentId,links:(target.links||[]).filter(id=>ids.has(id))};
+ const oldById=new Map(before.moments.map(m=>[m.id,m])),afterById=new Map(after.moments.map(m=>[m.id,m]));
+ const moments=current.moments.map(m=>{
+  const old=oldById.get(m.id),post=afterById.get(m.id);if(!old||!post)return m;
+  let next=m;
+  if(old.parentId===target.id&&m.parentId===post.parentId&&m.relation===post.relation&&(!originalRoot||restoreRoot||m.id!==root.id))next={...next,parentId:target.id,relation:old.relation};
+  if(old.links?.includes(target.id)&&!post.links?.includes(target.id)&&JSON.stringify(m.links||[])===JSON.stringify(post.links||[]))next={...next,links:[...(next.links||[]),target.id]};
+  return next;
+ });
+ moments.splice(Math.min(before.moments.findIndex(m=>m.id===target.id),moments.length),0,restored);
+ let paths=current.paths;
+ if(paths)paths=paths.map(path=>{
+  const old=before.paths?.find(p=>p.id===path.id),post=after.paths?.find(p=>p.id===path.id);
+  if(!old?.momentIds.includes(target.id)||!post||JSON.stringify(path.momentIds)!==JSON.stringify(post.momentIds))return path;
+  return {...path,momentIds:old.momentIds};
+ });
+ return {...current,moments,...(paths?{paths}:{})};
 }
 export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},openTreeId=()=>undefined,afterPreview=async()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
@@ -50,12 +82,12 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    if(tree.inbox){if(inboxSeen){tree={...tree,inbox:false};out[i]=tree;}else inboxSeen=true;}
   }
   for(const tree of out)known.add(tree);
-  return {version:1,trees:out,prefs:normalizePrefs(value.prefs)};
+  return {...value,version:1,trees:out,prefs:normalizePrefs(value.prefs)};
  }
  // 읽어 들인 상태(가드·저장본·보관본)는 이미 트리마다 검증됐다. 설정만 정리해 그대로 세션 문서로 삼는다.
  function adoptValidated(value){
   for(const tree of value.trees)known.add(tree);
-  return {version:1,trees:value.trees,prefs:normalizePrefs(value.prefs)};
+  return {...value,version:1,trees:value.trees,prefs:normalizePrefs(value.prefs)};
  }
  let document=EMPTY_STATE(),subject=null,bound=false,active=true,mismatch=false,themeMissing=false,migrateTheme=false;
  // 화면에 넘기는 세션 문서 사본. 걸린 시간은 구간 기록(clone)으로 남긴다.
@@ -202,7 +234,25 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      sync.markLocalSave();
      return {changed:true};
    }
-    let trees=[...document.trees],tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId,pathId='';
+    if(action==='trashRestore'||action==='trashPurge'){
+     const entry=(document.trash||[]).find(item=>item.id===input.trashId);
+     if(!entry)throw Error('휴지통 항목을 찾을 수 없어요.');
+     let trees=document.trees;
+     if(action==='trashRestore'){
+       if(entry.kind==='tree'){
+         if(trees.some(tree=>tree.id===entry.tree.id))throw Error('복원할 수 없어요.');
+         trees=[...trees];trees.splice(Math.min(entry.index,trees.length),0,entry.tree);
+       }else if(entry.kind==='moment'){
+         const current=trees.find(tree=>tree.id===entry.treeId);
+         trees=trees.map(tree=>tree.id===entry.treeId?restoreDeletedMoment(current,entry):tree);
+         if(!current)throw Error('복원할 수 없어요.');
+       }else throw Error('복원할 수 없어요.');
+     }
+     document=validateReusing({...document,trees,trash:document.trash.filter(item=>item.id!==entry.id)});
+     const restoredSelection=action==='trashRestore'&&entry.kind==='tree' ? {treeId:entry.tree.id,momentId:entry.tree.moments.find(m=>m.parentId===null)?.id||null} : selection;
+     onState(snapshotDocument(),restoredSelection);sync.markLocalSave();return restoredSelection;
+   }
+   let trees=[...document.trees],trash=document.trash,tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId,pathId='',trashId='';
     // 4.1 기억 보드: 화면이 만든 순간·연결·배치를 통째로 받아 저장한다(셸은 iframe을 다시 그리지 않는다).
     if(action==='boardSync'){
       if(!tree)throw new Error('트리를 선택해 주세요.');
@@ -222,7 +272,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       const byId=new Map(boardMoments.map(bm=>[bm.id,bm]));
       const mergedFor=bm=>{const old=before.get(bm.id);if(!old)return bm;const merged={...old};for(const key of boardFields)if(Object.hasOwn(bm,key))merged[key]=bm[key];if(Object.hasOwn(bm,'note')&&bm.note)merged.note=bm.note;if(Object.hasOwn(bm,'parentId')||Object.hasOwn(bm,'links')){if(Object.hasOwn(bm,'parentId'))merged.parentId=bm.parentId;if(Object.hasOwn(bm,'relation'))merged.relation=bm.relation;if(Object.hasOwn(bm,'links'))merged.links=bm.links;}if(Object.hasOwn(bm,'keywords')&&JSON.stringify(bm.keywords||[])!==JSON.stringify(old.keywords||[]))merged.keywords=bm.keywords;if(Object.hasOwn(bm,'dismissedTagSuggestions')&&JSON.stringify(bm.dismissedTagSuggestions||[])!==JSON.stringify(old.dismissedTagSuggestions||[]))merged.dismissedTagSuggestions=bm.dismissedTagSuggestions;if(Object.hasOwn(bm,'memoryNotes')){const memoryNotes=normalizeMemoryNotes(bm.memoryNotes);if(JSON.stringify(memoryNotes)!==JSON.stringify(old.memoryNotes||[])){if(memoryNotes.length)merged.memoryNotes=memoryNotes;else delete merged.memoryNotes;}}return merged;};
       const mergedMoments=[...(tree.moments||[]).map(m=>byId.has(m.id)?mergedFor(byId.get(m.id)):m),...boardMoments.filter(bm=>!before.has(bm.id))];
-      const next=validateReusing({version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
+      const next=validateReusing({...document,version:1,trees:trees.map(t=>t.id===tree.id?{...t,updatedAt:new Date().toISOString(),moments:mergedMoments}:t),prefs:document.prefs});
       document=next;
       const chosen=next.trees.find(t=>t.id===treeId);
       momentId=chosen?.moments.some(m=>m.id===momentId)?momentId:(chosen?.moments.find(m=>m.parentId===null)?.id||momentId);
@@ -256,25 +306,26 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
     else if(action==='edit')next=editMoment(tree,momentId,input);
     else if(action==='cacheMediaMetadata'){next=cacheMomentMediaMetadata(tree,momentId,input.url,input.mediaMetadata);if(next===tree)return {treeId,momentId,changed:false};}
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
-    else if(action==='delete'){next=removeMoment(tree,momentId);momentId=next.moments.find(m=>m.id===tree.moments.find(m=>m.id===momentId)?.parentId)?.id||next.moments[0].id;}
+    else if(action==='delete'){const target=tree.moments.find(m=>m.id===momentId);next=removeMoment(tree,momentId);trashId=newId();trash=[...(trash||[]),{id:trashId,kind:'moment',deletedAt:new Date().toISOString(),title:target.title,treeId:tree.id,before:structuredClone(tree),after:structuredClone(next)}];momentId=next.moments.find(m=>m.id===target?.parentId)?.id||next.moments[0].id;}
     else if(action==='undoDelete'){next=undoMomentDelete(tree,input.record);momentId=input.momentId;}
     else if(action==='link')next=linkMoments(tree,momentId,input.targetId);
     else if(action==='unlink')next=unlinkMoments(tree,momentId,input.targetId);
-    else if(action==='deleteTree'){trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
+    else if(action==='deleteTree'){trashId=newId();trash=[...(trash||[]),{id:trashId,kind:'tree',deletedAt:new Date().toISOString(),title:tree.title,tree:structuredClone(tree),index:trees.indexOf(tree)}];trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
     // #2237 단계 3: 길 목록(tree.paths)에 길을 더하거나 지운다. 순간·연결은 건드리지 않는다.
     else if(action==='pathCreate'){next=createPath(tree,input);pathId=next.paths.at(-1).id;}
     else if(action==='pathRemove')next=removePath(tree,input.pathId);
     else throw Error('지원하지 않는 작업이에요.');
     if(next)trees=trees.map(t=>t.id===tree.id?next:t);
    }
-   document=validateReusing({version:1,trees,prefs:document.prefs});
+   if(trashId&&new TextEncoder().encode(JSON.stringify(trash)).byteLength>16*1024*1024)throw Error('휴지통 용량이 가득 찼어요.');
+  document=validateReusing({...document,version:1,trees,prefs:document.prefs,...(trash!==undefined?{trash}:{})});
    // #984: 트리 편집(이름·표지)은 보드 저장과 같은 길 — 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만
    // 갱신하고 화면을 다시 띄우지 않는다. 표지·이름은 lt41-trees-saved/renamed 알림이 바로 다시 그린다.
    // #1001 (a): 호출부가 metaHint를 주면 그 길로(한마디 저장={moment:true}) — 화면을 다시 띄우지 않아 답이 살아있는 문서에 도착한다.
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
    const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
-   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:{treeId,momentId};
+   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:trashId?{treeId,momentId,trashId}:{treeId,momentId};
  }
  function hasMoment(treeId,momentId){
    return document.trees.find(tree=>tree.id===treeId)?.moments.some(moment=>moment.id===momentId)??false;

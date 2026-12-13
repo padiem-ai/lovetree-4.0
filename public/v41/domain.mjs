@@ -938,17 +938,17 @@ export function quickAdd(state, input, clock = new Date().toISOString()) {
     // 목적지가 없거나 못 찾으면(오래된 화면·지워진 순간) 기존 규칙대로 가장 최근 순간 다음에 담는다.
     const after = chosen.moments.length === 0 ? null : (chosen.moments.some(m => m.id === input?.parentId) ? input.parentId : (latestMomentId(chosen) || chosen.moments.find(m => m.parentId === null).id));
     const grown = addMoment(chosen, source, after, clock);
-    return { state: { version: 1, trees: trees.map(tree => tree.id === chosen.id ? grown : tree), prefs: normalizePrefs(state.prefs) }, treeId: chosen.id, momentId: grown.moments.at(-1).id };
+    return { state: { ...state, version: 1, trees: trees.map(tree => tree.id === chosen.id ? grown : tree), prefs: normalizePrefs(state.prefs) }, treeId: chosen.id, momentId: grown.moments.at(-1).id };
   }
   const inbox = trees.find(tree => tree.inbox === true);
   if (!inbox) {
     if (trees.length >= MAX_TREES) throw new Error(`트리는 ${MAX_TREES}개까지 만들 수 있어요.`);
     const tree = { id: newId(), subject: INBOX_SUBJECT, title: INBOX_SUBJECT, openView: DEFAULT_TREE_OPEN_VIEW, coverMomentId: '', coverDesign: '', inbox: true, createdAt: clock, updatedAt: clock, moments: [moment] };
-    return { state: { version: 1, trees: [...trees, tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id, momentId: moment.id };
+    return { state: { ...state, version: 1, trees: [...trees, tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id, momentId: moment.id };
   }
   // '가' 결정: 빠른 추가는 이전 순간을 고를 길이 없으므로 가장 최근 순간 다음에 잇는다(첫 순간 하나뿐이면 첫 순간).
   const grown = addMoment(inbox, source, inbox.moments.length === 0 ? null : (latestMomentId(inbox) || inbox.moments.find(m => m.parentId === null).id), clock);
-  return { state: { version: 1, trees: trees.map(tree => tree.id === inbox.id ? grown : tree), prefs: normalizePrefs(state.prefs) }, treeId: inbox.id, momentId: grown.moments.at(-1).id };
+  return { state: { ...state, version: 1, trees: trees.map(tree => tree.id === inbox.id ? grown : tree), prefs: normalizePrefs(state.prefs) }, treeId: inbox.id, momentId: grown.moments.at(-1).id };
 }
 
 // #327(① 데이터 규칙): 순간 하나를 다른 트리로 옮긴다. 자식은 함께 가지 않고 원래 트리에
@@ -970,10 +970,10 @@ export function moveMoment(state, fromTreeId, momentId, toTreeId, parentId, cloc
   const targetNext = { ...target, updatedAt: clock, moments: [...target.moments, moved] };
   const moments = detachMoments(from, new Set([momentId]));
   if (!moments.length) {
-    return { state: { version: 1, trees: state.trees.filter(tree => tree.id !== fromTreeId).map(tree => tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
+    return { state: { ...state, version: 1, trees: state.trees.filter(tree => tree.id !== fromTreeId).map(tree => tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
   }
   const fromNext = prunePathsForRemovedMoments({ ...from, coverMomentId: from.coverMomentId === momentId ? '' : from.coverMomentId || '', updatedAt: clock, moments }, new Set([momentId]), clock);
-  return { state: { version: 1, trees: state.trees.map(tree => tree.id === fromTreeId ? fromNext : tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
+  return { state: { ...state, version: 1, trees: state.trees.map(tree => tree.id === fromTreeId ? fromNext : tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
 }
 
 // #327(① 데이터 규칙): 고른 순간들로 새 트리(inbox=false)를 만든다. 고른 순서의 첫 순간이
@@ -996,9 +996,9 @@ export function treeFromMoments(state, fromTreeId, momentIds, options = {}, cloc
   const root = { ...moving[0], parentId: null, relation: '', links: [] };
   const tree = { id: newId(), subject, title: `${subject}, 나의 순간들`, openView: DEFAULT_TREE_OPEN_VIEW, coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [root, ...moving.slice(1).map(m => ({ ...m, parentId: root.id, relation: '', links: [] }))] };
   const moments = detachMoments(from, movedIds);
-  if (!moments.length) return { state: { version: 1, trees: [...state.trees.filter(t => t.id !== fromTreeId), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
+  if (!moments.length) return { state: { ...state, version: 1, trees: [...state.trees.filter(t => t.id !== fromTreeId), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
   const fromNext = prunePathsForRemovedMoments({ ...from, coverMomentId: movedIds.has(from.coverMomentId) ? '' : from.coverMomentId || '', updatedAt: clock, moments }, movedIds, clock);
-  return { state: { version: 1, trees: [...state.trees.map(t => t.id === fromTreeId ? fromNext : t), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
+  return { state: { ...state, version: 1, trees: [...state.trees.map(t => t.id === fromTreeId ? fromNext : t), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
 }
 
 // #1439: 순간 정리 — 고른 순간을 다른 트리 하나로 옮기거나(move), 여러 트리에 복사한다(copy).
@@ -1099,7 +1099,7 @@ export function organizeMoments(state, { mode = '', fromTreeId = '', momentIds =
       if (target.moments.length + copies.length > MAX_MOMENTS) throw new Error(momentLimitMessage(MAX_MOMENTS));
       trees = trees.map(tree => tree.id === toTreeId ? { ...tree, updatedAt: clock, moments: [...tree.moments, ...copies] } : tree);
     }
-    next = { version: 1, trees, prefs: normalizePrefs(state.prefs) };
+    next = { ...state, version: 1, trees, prefs: normalizePrefs(state.prefs) };
   }
   if (!done.length) throw new Error('넣을 순간이 없어요. 모두 건너뛰었어요.');
   const validated = validateState(next);
@@ -1169,7 +1169,7 @@ export function undoOrganize(state, record, clock = new Date().toISOString()) {
       });
       trees.splice(Math.min(Math.max(fromBefore.index, 0), trees.length), 0, structuredClone(fromBefore.tree));
     } else {
-      let working = { version: 1, trees, prefs: normalizePrefs(state.prefs) };
+      let working = { ...state, version: 1, trees, prefs: normalizePrefs(state.prefs) };
       for (const { treeId, momentId } of record.done) {
         const holder = working.trees.find(t => t.id === treeId);
         const home = working.trees.find(t => t.id === record.fromTreeId);
@@ -1181,7 +1181,7 @@ export function undoOrganize(state, record, clock = new Date().toISOString()) {
       trees = working.trees;
     }
   }
-  const validated = validateState({ version: 1, trees, prefs: state.prefs });
+  const validated = validateState({ ...state, version: 1, trees, prefs: state.prefs });
   const backTo = record.mode === 'move' && validated.trees.some(tree => tree.id === record.fromTreeId) ? record.fromTreeId
     : validated.trees.some(tree => tree.id === record.fromTreeId) ? record.fromTreeId : (validated.trees[0]?.id || null);
   return { state: validated, treeId: backTo, exact: untouched };
@@ -1305,7 +1305,29 @@ export function validateState(value) {
     }
     return out;
   });
-  return { version: 1, trees, prefs: normalizePrefs(value.prefs) };
+  return { version: 1, trees, prefs: normalizePrefs(value.prefs), ...(value.trash !== undefined ? {trash: validateTrash(value.trash)} : {}) };
+}
+
+export function validateTrash(trash) {
+  const idValid = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+  const invalid = () => { throw new Error('휴지통 데이터가 올바르지 않아요.'); };
+  if (!Array.isArray(trash)) return invalid();
+  const ids = new Set();
+  for (const entry of trash) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !idValid(entry.id) || ids.has(entry.id) ||
+        typeof entry.deletedAt !== 'string' || entry.deletedAt.length > 40 || Number.isNaN(Date.parse(entry.deletedAt)) ||
+        typeof entry.title !== 'string' || entry.title.length > 100) return invalid();
+    ids.add(entry.id);
+    if (entry.kind === 'tree') {
+      if (!Number.isSafeInteger(entry.index) || entry.index < 0 || !entry.tree) return invalid();
+      validateState({version: 1, trees: [entry.tree]});
+    } else if (entry.kind === 'moment') {
+      if (!idValid(entry.treeId) || !entry.before || !entry.after || entry.before.id !== entry.treeId || entry.after.id !== entry.treeId) return invalid();
+      validateState({version: 1, trees: [entry.before]});
+      validateState({version: 1, trees: [entry.after]});
+    } else return invalid();
+  }
+  return structuredClone(trash);
 }
 
 // 디자인 표지가 어떤 테마 표지 색을 쓰는지. texture-1..4는 --lt-cover-1..4와 짝이고 5·6은 다시 1·2색에 다른 질감이다.
@@ -1321,7 +1343,7 @@ export function importTrees(current, incoming) {
     const ids = new Map(tree.moments.map(m => [m.id, newId()]));
     return { ...tree, id: newId(), ...(tree.paths ? { paths: tree.paths.map(path => ({ ...path, id: newId(), momentIds: path.momentIds.map(id => ids.get(id)) })) } : {}), coverMomentId: tree.coverMomentId ? ids.get(tree.coverMomentId) : '', moments: tree.moments.map(m => ({ ...m, id: ids.get(m.id), parentId: m.parentId === null ? null : ids.get(m.parentId), links: linksOf(m).map(link => ids.get(link)).filter(Boolean) })) };
   });
-  return { version: 1, trees: [...current.trees, ...copies], prefs: normalizePrefs(current.prefs) };
+  return { ...current, version: 1, trees: [...current.trees, ...copies], prefs: normalizePrefs(current.prefs) };
 }
 
 export function stemGroups(tree) {
