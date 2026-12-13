@@ -1,6 +1,6 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
 import {communityBody} from './panel-templates/community.mjs';
-import {createDiscoverViewPicker,renderDiscoverPreview,startDiscoverPreviewCycle} from './community-discover-views.mjs';
+import {createDiscoverViewPicker,renderDiscoverPreview,startDiscoverPreviewCycle,stopDiscoverPreviewCycle} from './community-discover-views.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
@@ -126,7 +126,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  favoritesToggle.setAttribute('aria-label',t('explore.favoritesToggle'));favoritesToggle.setAttribute('aria-haspopup','dialog');
  favoritesToggle.setAttribute('aria-controls','community-favorites');favoritesToggle.setAttribute('aria-expanded','false');
  // #2543: '돌려 보기'는 기본 꺼짐. 켜기 단추를 바꾸면 카드를 다시 그려 순환을 켜고 끈다.
- const discoverViews=createDiscoverViewPicker(()=>{void load(false);},()=>{void load(false);});
+ const discoverViews=createDiscoverViewPicker(()=>{swapCardViews();},()=>{swapCardViews();});
  // #2543 보충: 휴대폰에서는 [트리·순간]도 정렬 단추와 같은 접은 단추 + 같은 모양 목록이다.
  const mobileTabsWrap=el('div','community-mobile-tabs');
  const mobileTabsButton=el('button','community-mobile-tabs-button');
@@ -968,6 +968,77 @@ if(Array.isArray(state.list)){draw();return;}
  });
  globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
  function openPreview(item){delete preview.dataset.ltReturn;selectedId=item.shareId;returnScrollTop=dialog.scrollTop;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
+ const artGeneration=new WeakMap();
+ function paintCardArt(article,item,{defer=false}={}){
+  const generation=(artGeneration.get(article)||0)+1;
+  artGeneration.set(article,generation);
+  const view=discoverViews.view(),isTree=view==='tree';
+  const data=item.previews?.[view]??item.preview;
+  const mapPoints=data?.points;
+  const mapSparse=view==='map'&&!(Array.isArray(mapPoints)&&mapPoints.filter(p=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<=1&&Number.isFinite(p.y)&&p.y>=0&&p.y<=1).length>=2);
+  const mine=!!ownHandle&&item.owner?.handle===ownHandle;
+  const cover=isTree||mapSparse?renderCover(item):renderDiscoverPreview(view,data);
+  if(mine&&isTree)cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own',t('explore.myTree')));
+  stopDiscoverPreviewCycle(article);
+  const current=()=>artGeneration.get(article)===generation;
+  const clear=()=>{for(const old of article.querySelectorAll(':scope > .community-cover, :scope > .community-discover-preview, :scope > .community-discover-cycle, :scope > .community-art-loading'))old.remove();};
+  const show=()=>{
+   if(!current())return;
+   clear();
+   const cycled=isTree&&discoverViews.rotateOn()?startDiscoverPreviewCycle(article,cover,item.previews):null;
+   if(!cycled)article.insertBefore(cover,article.querySelector('.community-card-title'));
+   for(const image of cover.querySelectorAll('img.is-loading'))if(image.complete&&image.naturalWidth>0)image.classList.add('is-ready');
+   if(defer)(cycled?.slot||cover).classList.add('community-art-fade');
+  };
+  if(!defer){show();return;}
+  const images=[...cover.querySelectorAll('img')];
+  images.forEach(image=>{image.loading='eager';});
+  const pending=images.filter(image=>!image.complete);
+  if(!pending.length&&images.every(image=>image.naturalWidth>0)){show();return;}
+  const placeholder=el('div','community-art-loading');
+  placeholder.setAttribute('role','status');
+  const waiting=setTimeout(()=>{if(current()){clear();article.insertBefore(placeholder,article.querySelector('.community-card-title'));}},300);
+  const showFailure=()=>{
+   if(!current())return;
+   clear();
+   const retry=el('span','community-art-retry',t('state.retry'));retry.setAttribute('role','button');retry.tabIndex=0;
+   const again=event=>{event.preventDefault();event.stopPropagation();paintCardArt(article,item,{defer:true});};
+   retry.onclick=again;retry.onkeydown=event=>{if(event.key==='Enter'||event.key===' ')again(event);};
+   placeholder.replaceChildren(el('span','',t('state.failedPlain',{noun:t('explore.noun')})),retry);
+   article.insertBefore(placeholder,article.querySelector('.community-card-title'));
+   artGeneration.set(article,generation+1);
+  };
+  const failed=setTimeout(showFailure,10000);
+  Promise.all(images.map(image=>new Promise(resolve=>{
+   const finish=ok=>{image.removeEventListener('load',settle);image.removeEventListener('error',settle);resolve(ok);};
+   const settle=()=>{
+    if(image.dataset.ltFallbackMode==='poster'){
+     if(image.dataset.ltThumbState==='pending'||!image.dataset.ltThumbState)return;
+     finish(image.dataset.ltThumbState==='ok');return;
+    }
+    if(image.complete)finish(image.naturalWidth>0);
+   };
+   image.addEventListener('load',settle);image.addEventListener('error',settle);
+   if(image.complete)settle();
+  }))).then(results=>{clearTimeout(waiting);clearTimeout(failed);if(results.every(Boolean))show();else showFailure();});
+ }
+ function swapCardViews(){
+  for(const item of items){
+   const article=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===item.shareId);
+   if(article){
+    const labels=article.querySelector('.community-discover-card-labels');
+    const mine=!!ownHandle&&item.owner?.handle===ownHandle;
+    if(discoverViews.view()==='tree')labels?.remove();
+    else if(!labels&&(mine||item.aiTester===true)){
+     const next=el('div','community-discover-card-labels');
+     if(mine)next.append(el('span','community-cover-badge community-own',t('explore.myTree')));
+     if(item.aiTester===true)next.append(el('span','community-cover-badge community-ai','✦ AI'));
+     article.querySelector('.community-card-title')?.after(next);
+    }
+    paintCardArt(article,item,{defer:true});
+   }
+  }
+ }
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||t('explore.publicMoment');
   const emotionText=item.cover?.emotion||item.emotions?.[0]||t('explore.publicWord');
@@ -995,18 +1066,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(split){opener.type='button';article.append(opener);}
   opener.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?t('explore.myTreeAria'):''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
   const view=discoverViews.view(),isTree=view==='tree';
-  // #2318 보충: 지점(지도 점)이 둘이 미만이면 지도 칸을 그리지 않고 첫 그림(트리 표지)을 둔다 — 순환에서 빼는 것과 같은 규칙.
-  const mapPoints=item.preview?.points;
-  const mapSparse=view==='map'&&!(Array.isArray(mapPoints)&&mapPoints.filter(p=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<=1&&Number.isFinite(p.y)&&p.y>=0&&p.y<=1).length>=2);
-  const cover=isTree||mapSparse?renderCover(item):renderDiscoverPreview(view,item.preview);
-  if(mine&&isTree){
-   // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
-   cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own',t('explore.myTree')));
-  }
-  // #2318·#2543: 트리 보기에서 '돌려 보기'를 켰을 때만 미리보기를 트리→보드→지도 순으로 돌린다(기본 꺼짐).
-  // 순환이 시작되면 표지는 이미 순환 칸 안에 있으므로 따로 붙이지 않는다.
-  const cycled=isTree&&discoverViews.rotateOn()?startDiscoverPreviewCycle(article,cover,item.previews):null;
-  if(!cycled)article.append(cover);
+  paintCardArt(article,item);
   article.append(el('h3','community-card-title',titleText));
   if(!isTree&&(mine||item.aiTester===true)){
    const labels=el('div','community-discover-card-labels');
@@ -1062,13 +1122,12 @@ if(Array.isArray(state.list)){draw();return;}
    article.append(hint);
   }
   // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
-  const expectedVisit=visitEntryRoute(item.shareId,{view});
-  const visitUrl=item.visitUrl===expectedVisit?expectedVisit:'';
+
   // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
   opener.onclick=()=>{
    if(onVisitTree){
     visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId};
-    onVisitTree(item,visitUrl);
+    onVisitTree(item,visitEntryRoute(item.shareId,{view:discoverViews.view()}));
    }
    else openPreview(item);
   };
@@ -1081,7 +1140,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(moreOpen)preview.querySelector('.community-more-menu')?.setAttribute('open','');
   if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();
  }
- function render(){
+ function render({append=false}={}){
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
   if(visitItem&&preview.open){repaintPreview(visitItem,focusedAction);return;}
   // #1864: 숨긴 트리·기록자 모두 빠진다 — 검색·링크로 들어와 찾은 것은 그대로 보인다.
@@ -1090,10 +1149,11 @@ if(Array.isArray(state.list)){draw();return;}
   dupTitles=new Set();
   {const counts=new Map();for(const item of shown){const key=displayTreeTitle(item.title);counts.set(key,(counts.get(key)||0)+1);}for(const [key,count] of counts)if(count>1)dupTitles.add(key);}
   askOwnHandle();
-  const cards=shown.map(card);
+  const existing=append?new Set([...list.querySelectorAll('.community-card')].map(node=>node.dataset.shareId)):null;
+  const cards=(existing?shown.filter(item=>!existing.has(item.shareId)):shown).map(card);
   // #2440 ④: 적은 지역 안내를 지역 카드와 전 세계 카드 사이에 둔다.
-  if(regionFewActive&&!loading)cards.splice(Math.min(regionFewBoundary,cards.length),0,el('div','community-region-few',t('discover.fewTrees')));
-  list.replaceChildren(...cards);
+  if(!append&&regionFewActive&&!loading)cards.splice(Math.min(regionFewBoundary,cards.length),0,el('div','community-region-few',t('discover.fewTrees')));
+  if(append)list.append(...cards);else list.replaceChildren(...cards);
   if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
@@ -1116,29 +1176,46 @@ if(Array.isArray(state.list)){draw();return;}
   if(!append){regionNeedsCountry=false;regionFewActive=false;regionFewBoundary=0;}
   // #2440 ④: 적은 지역으로 전 세계를 이은 뒤의 다음 쪽은 계속 전 세계로 받는다.
   const regionParam=append&&regionFewActive?'':region==='all'?'':region;
-  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:regionParam});
+  const discoverTimed=async params=>{
+   let timer;
+   try{return await Promise.race([api.discover(params),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,code:'timeout'}),10000);})]);}
+   finally{clearTimeout(timer);}
+  };
+  const answer=await discoverTimed({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:'tree',viewBundle:'1',region:regionParam});
   const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
   loading=false;
   noFollows=!!followed?.ok&&Array.isArray(followed.items)&&!followed.items.length;
-  if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;paintSeenProgress();render();
+  if(!answer.ok){
+   message(answer.message||'공개 트리를 불러오지 못했어요.');
+   if(append){more.textContent=t('state.retry');more.hidden=false;more.disabled=false;return;}
+   more.hidden=true;more.disabled=false;paintSeenProgress();render();
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
    if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:t('explore.nounPublicTrees'),retry:()=>{void load(false);}}}));
    return;}
-  const prevCount=append?items.length:0;
   treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;
   const pageItems=Array.isArray(answer.items)?answer.items:[];
   if(!append&&regionParam&&answer.regionFew===true){
    // #2440 ④: 지역 트리가 적으면 안내를 두고 전 세계 첫 쪽을 바로 이어 붙인다(빈 화면 금지).
    regionFewActive=true;regionFewBoundary=pageItems.length;items=pageItems;cursor=answer.nextCursor||'';
-   const world=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor:'',limit:12,sort:sortSelect?.value||'',view:discoverViews.view(),region:''});
+   const world=await discoverTimed({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor:'',limit:12,sort:sortSelect?.value||'',view:'tree',viewBundle:'1',region:''});
    if(requestId!==loadId)return;
-   if(world?.ok){const shownIds=new Set(pageItems.map(item=>item.shareId));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId))];cursor=world.nextCursor||'';}
+   if(!world?.ok){
+    items=pageItems;cursor='';regionFewActive=true;more.hidden=false;more.disabled=false;
+    more.textContent=t('state.retry');more.onclick=()=>load(false);
+    message(world?.message||'공개 트리를 불러오지 못했어요.');paintSeenProgress();render();
+    return;
+   }
+   const shownIds=new Set(pageItems.map(item=>item.shareId));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId))];cursor=world.nextCursor||'';
   }else{
-   items=append?[...items,...pageItems]:pageItems;cursor=answer.nextCursor||'';
+   const seenIds=new Set();
+   items=[...(append?items:[]),...pageItems].filter(item=>{
+    if(!item?.shareId||seenIds.has(item.shareId))return false;
+    seenIds.add(item.shareId);return true;
+   });cursor=answer.nextCursor||'';
   }
-  more.hidden=!cursor;more.disabled=false;
+  more.hidden=!cursor;more.disabled=false;more.textContent=t('explore.moreTrees');more.onclick=()=>load(true);
  if(Number.isFinite(Number(answer.totalVisible))&&Number(answer.totalVisible)>0)totalVisible=Number(answer.totalVisible);
  else if(!append)totalVisible=items.length;
  paintSeenProgress();
@@ -1151,17 +1228,7 @@ if(Array.isArray(state.list)){draw();return;}
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
   if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`${t('explore.foundTrees',{count:answer.totalVisible})} ${(sortSelect?.value==='popular')?t('explore.foundPopularOrder'):t('explore.foundNewOrder')}`:t('explore.emptyTrees'));
-  render();
-  // #2543 7번: '다음 공개 트리 보기' 뒤에는 새 첫 카드로 내려가고 초점도 그 카드로 옮긴다.
-  if(append){
-   const firstNew=list.children[prevCount];
-   if(firstNew){
-    firstNew.scrollIntoView({block:'start'});
-    const target=firstNew.querySelector('.community-card-open')||firstNew;
-    if(target.tabIndex<0)target.tabIndex=-1;
-    target.focus?.({preventScroll:true});
-   }
-  }
+  render({append});
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);

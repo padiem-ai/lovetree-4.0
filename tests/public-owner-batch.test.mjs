@@ -60,6 +60,49 @@ test('#2270 보기를 빼면 기존 응답을 그대로 받고 트리를 고르�
  assert.equal(invalid.body.error.code,'invalid_discover_view');
 });
 
+test('둘러보기 전환 자료는 공개 순간만 담아 한 번에 제공한다',async()=>{
+ const data=ownerFixture(1);
+ const tree=data.docs.get(owner(1)).trees[0];
+ const original=tree.moments[0];
+ tree.moments.push({...original,id:'private-for-bundle',parentId:original.id,visibility:'private',note:'비공개 전환 자료',url:'https://youtu.be/00000000999'});
+ const fixture=await memoryFixture(1,false,{data});
+ const result=await fixture.makeHandler(false)(paths.shares,{view:'tree',viewBundle:'1'});
+ assert.equal(result.status,200);
+ const card=result.body.items[0];
+ assert.ok(card.previews?.board&&card.previews?.map&&card.previews?.shelf);
+ assert.ok(Array.isArray(card.previews.shelf.trees));
+ assert.equal(JSON.stringify(card.previews).includes('비공개 전환 자료'),false);
+ assert.equal(JSON.stringify(card.previews).includes('00000000999'),false);
+});
+
+test('같은 주인의 서로 다른 트리는 각 트리부터 서재 미리보기에 보인다',async()=>{
+ const data=ownerFixture(3);
+ for(const i of [2,3]){
+  data.docs.get(owner(1)).trees.push(...data.docs.get(owner(i)).trees);
+  data.docs.delete(owner(i));
+  data.shares[i-1].subjectId=owner(1);
+ }
+ const fixture=await memoryFixture(3,false,{data});
+ const result=await fixture.makeHandler(false)(paths.shares,{view:'tree',viewBundle:'1'});
+ assert.equal(result.body.items.length,3);
+ for(const card of result.body.items){
+  const shelf=card.previews.shelf.trees;
+  assert.equal(shelf[0].title,card.title,'각 카드의 트리를 첫째로 보인다');
+  assert.equal(new Set(shelf.map(tree=>tree.title)).size,shelf.length,'같은 트리를 반복하지 않는다');
+ }
+});
+
+test('같은 영상의 다른 표지 장면은 서재에도 각각 보낸다',()=>{
+ const data=ownerFixture(1);
+ const tree=data.docs.get(owner(1)).trees[0];
+ const selected={...tree,coverMode:'moment',coverMomentId:tree.moments[0].id};
+ const first=discoverPreview({...selected,coverScene:1},'shelf');
+ const second=discoverPreview({...selected,coverScene:2},'shelf');
+ assert.equal(first.videoId,second.videoId);
+ assert.notEqual(first.scene,second.scene,'서로 다른 표지 장면을 보존한다');
+ assert.deepEqual([first.scene,second.scene],[1,2]);
+});
+
 test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴·차단 계정이 새지 않는다',async()=>{
  const data=ownerFixture(20,{mixed:true});
  const main=data.docs.get(owner(1)).trees[0];
@@ -110,10 +153,10 @@ test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴�
   }
   if(view==='tree')assert.equal(card.preview,null);
   if(view==='shelf')assert.deepEqual(card.preview,{trees:[
-   {title:'긴'.repeat(60),videoId:'00000002001'},
-   {title:label(19),videoId:'00000001901'},
-   {title:label(18),videoId:'00000001801'},
-   {title:label(17),videoId:'00000001701'}
+   {title:'긴'.repeat(60),videoId:'00000002001',scene:0},
+   {title:label(19),videoId:'00000001901',scene:0},
+   {title:label(18),videoId:'00000001801',scene:0},
+   {title:label(17),videoId:'00000001701',scene:0}
   ]});
   if(view==='board')assert.deepEqual(card.preview,{moments:[0,3,4,5].map(i=>({
    videoId:videoId(i),emotion:'설렘',note:i===0?'🌱'.repeat(80):'공개 한마디 '+i
@@ -142,6 +185,8 @@ test('#2270 가짜 저장소 읽기는 보기별로 카드 한 장과 스무 장
 
 test('#2270 색인 목록은 새 요약을 쓰고 예전 요약은 요청당 한 번만 보충한다',async()=>{
  const fixture=ownerFixture(20);
+ for(const i of [2,3]){fixture.docs.get(owner(1)).trees.push(...fixture.docs.get(owner(i)).trees);fixture.docs.delete(owner(i));fixture.shares[i-1].subjectId=owner(1);}
+ for(const doc of fixture.docs.values())for(const tree of doc.trees){tree.coverMode='moment';tree.coverMomentId=tree.moments[0].id;tree.coverScene=2;}
  for(const indexed of [true,false]){
   const rows=fixture.shares.map(share=>{
    const trees=fixture.docs.get(share.subjectId).trees;
@@ -183,6 +228,17 @@ test('#2270 색인 목록은 새 요약을 쓰고 예전 요약은 요청당 한
     assert.deepEqual(await listing.list({...scope,view,limit}),result);
     assert.equal(queries,expected-1,view+' 집계 재사용');
    }
+  }
+  const bundled=await listing.list({...scope,view:'tree',viewBundle:true});
+  assert.ok(bundled.items[0].previews?.board&&bundled.items[0].previews?.map&&bundled.items[0].previews?.shelf, '색인 및 옛 행 모두 전환 자료를 준다');
+  assert.equal(bundled.items[0].previews.shelf.trees[0].scene,2,'색인과 구형 행에서 고른 장면을 복원한다');
+  const many=await listing.list({...scope,view:'tree',viewBundle:true,limit:20});
+  for(const card of many.items.slice(0,3))assert.equal(card.previews.shelf.trees[0].title,card.title,'같은 주인의 색인 카드도 각 트리를 먼저 보인다');
+  if(indexed){
+   for(const row of rows){const summary=JSON.parse(row.card_json);delete summary.viewData.previews.shelf.scene;row.card_json=JSON.stringify(summary);}
+   listing.invalidateCounts();
+   const stale=await listing.list({...scope,view:'tree',viewBundle:true});
+   assert.equal(stale.items[0].previews.shelf.trees[0].scene,2,'장면이 빠진 기존 색인을 공개 원본으로 보충한다');
   }
  }
 });
