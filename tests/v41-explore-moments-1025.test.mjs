@@ -136,6 +136,20 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
   }
 });
 
+test('#2708 순간 목록 스크롤을 다시 열어도 기억한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true});let world;
+  try {
+    world=await boot(browser,{width:1440,height:900,theme:'night'});
+    const list=world.page.locator('.moments-preview-next .moments-preview-list');
+    await list.evaluate(el=>{el.scrollTop=500;el.dispatchEvent(new Event('scroll'));});
+    await world.page.waitForFunction(()=>Number(localStorage.getItem('lt41.momentQueueScroll'))===500);
+    await world.page.reload();
+    await world.page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId);
+    await world.page.waitForFunction(()=>document.querySelector('.moments-preview-next .moments-preview-list')?.scrollTop===500,null,{timeout:4000});
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
 test('#2708 현재 트리가 주인의 뒤쪽 공개 목록에 있어도 정보를 찾는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
   if (skip) assert.fail(skip);
   const browser=await chromium.launch({headless:true});let world;
