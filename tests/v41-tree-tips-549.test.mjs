@@ -568,6 +568,8 @@ test('#876 같은 트리 같은 영상: 안내 창이 열리고 [그래도 담�
     // 이미 담은 순간은 youtu.be, 다시 담는 주소는 watch?v= — 주소 모양이 달라도 같은 영상이다(규칙 5).
     await openQuickAndFill(page, `https://www.youtube.com/watch?v=${YT_ID}`);
     await page.waitForFunction(() => document.getElementById('video-dup-panel').open, null, { timeout: 10000 });
+    assert.equal(await page.locator('#video-dup-title').textContent(), '이 트리에 같은 영상이 이미 있어요', '쉬운 추가의 중복 확인 창 제목이 화면 전체 글자에도 보인다');
+    assert.match(await page.locator('body').innerText(), /이 트리에 같은 영상이 이미 있어요/);
     const text = await page.evaluate(() => document.getElementById('video-dup-text').textContent);
     assert.ok(text.includes('이미 담은 영상이에요'), `안내 문구: ${text}`);
     assert.ok(text.includes('11월 13일'), `담은 날짜가 함께 보인다: ${text}`);
@@ -577,6 +579,24 @@ test('#876 같은 트리 같은 영상: 안내 창이 열리고 [그래도 담�
     await page.waitForFunction(() => !document.getElementById('video-dup-panel').open, null, { timeout: 10000 });
     assert.equal(await momentCount(page), 2, '그래도 담기로 담는다');
     assert.deepEqual(errors, [], '페이지 오류 없음');
+  } finally { await browser.close(); }
+});
+
+test('#876 자세한 추가도 같은 영상 확인 창을 열고 건너뛰기는 담지 않는다', { skip: REQUIRE ? false : skip }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await openWith(page, WORKSPACE_DUP);
+    await page.click('#write-menu');
+    await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
+    await page.click('#write-tab-detailed');
+    await page.locator('#media-change-toggle').click();
+    await page.fill('#moment-form [name="url"]', `https://www.youtube.com/watch?v=${YT_ID}`);
+    await page.locator('#moment-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('video-dup-panel').open, null, { timeout: 10000 });
+    assert.equal(await page.locator('#video-dup-title').textContent(), '이 트리에 같은 영상이 이미 있어요');
+    await page.click('#video-dup-skip');
+    assert.equal(await momentCount(page), 1, '건너뛰기는 새 순간을 만들지 않는다');
   } finally { await browser.close(); }
 });
 
