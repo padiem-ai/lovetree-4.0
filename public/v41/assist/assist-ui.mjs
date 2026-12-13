@@ -11,9 +11,9 @@ export function normalizeSuggestSentence(text) {
   return String(text ?? '').trim().replace(/[.?\s]+$/u, '').toLowerCase();
 }
 // #2688: 인사 제안에 대한 짧은 긍정 대답만 받는다 — 앞뒤 공백·끝 구두점과 띄어쓰기 차이만 무시하고 그 밖의 글은 받지 않는다(AI 없이 가른다).
-const SHORT_AFFIRMATIVE = new Set(['응', '네', '네네', '예', '좋아', '좋아요', '그래', '알겠어', '알겠어요', '오케이', '해', '해줘', '해주', '해요', '해주세요', '부탁해', '부탁해요', '부탁드립니다', '부탁', 'yes', 'ok', 'okay', 'sure', 'please', 'doit', 'goahead']);
+const SHORT_AFFIRMATIVE = new Set(['응', '네', '네네', '예', '좋아', '좋아요', '그래', '알겠어', '알겠어요', '오케이', 'ㅇㅇ', 'ㅇㅋ', '해', '해줘', '해주', '해요', '해주세요', '부탁해', '부탁해요', '부탁드립니다', '부탁', 'yes', 'ok', 'okay', 'sure', 'please', 'doit', 'goahead']);
 export function matchShortAffirmative(text) {
-  const raw = String(text ?? '').trim();
+  const raw = String(text ?? '').normalize('NFC').replace(/[​-‍﻿]/g, '').trim();
   // #2688 후속: 물음표로 끝나는 입력은 묻는 말이라 긍정으로 보지 않는다.
   if (/[?？]$/.test(raw)) return false;
   const compact = raw.replace(/[.?!。\s]+$/u, '').replace(/\s+/g, '').toLowerCase();
@@ -42,6 +42,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let inputModality = 'pointer'; // 마지막 입력 방식 — 판을 열 때 제목 테두리를 그릴지 가르는 기준.
   let suggestOpen = true; // #2613: 추천 칸 펼침 상태 — 처음 열면 펼치고 첫 질문·추천 선택·바깥누름에 접는다.
   let quickDismissed = false; // #2688: 첫 인사 빠른 답에서 '나중에'를 눌렀는지.
+  let pendingOffer = ''; // #2688: 판에 지금 보이는 첫 인사 빠른 답이 기다리는 기능 id — 그려 둔 것을 기억하고, 짧은 긍정은 이것으로 받는다.
   let findMode = false; // #2502: 켜져 있으면 입력칸 전송이 말로 찾기로 간다(추천 단추로 켠다).
   let findBusy = false; // 말로 찾기 대기 중 — 보내기 단추를 막는다.
   let momentId = ''; // #2502: 순간 화면에서 연 때의 순간 id — 말로 찾기 문맥으로만 쓴다(질문 페이로드에는 섞지 않는다).
@@ -115,6 +116,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (send.disabled) return;
+      const offered = pendingOffer; // 접기가 판을 다시 그리기 전에 보이던 제안을 잡아 둔다.
       foldSuggest({ keyboard: inputModality === 'keyboard' });
       const revision = draftRevision;
       notice.textContent = '';
@@ -134,9 +136,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         return;
       }
       // #2688: 인사 제안 바로 뒤의 짧은 긍정은 AI 없이 첫 제안 기능을 부른다. '나중에'를 눌렀거나 다른 말이 이미 오간 뒤면 받지 않는다.
-      if (!quickDismissed && greetingQuickNow() && matchShortAffirmative(input.value)) {
+      if (offered && !quickDismissed && matchShortAffirmative(input.value)) {
+        const entry = engine.suggestions().find((item) => item.feature.id === offered);
+        if (!entry || !entry.availability.ok) { notice.textContent = entry?.availability.reason || t('assist.notice.unavailable'); sync(); return; }
         input.value = '';
-        void engine.run('tree_tidy');
+        void engine.run(offered);
         sync();
         return;
       }
@@ -504,6 +508,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user') }));
     }
     view.log.replaceChildren(...nodes);
+    if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     if (view.composer) {
@@ -639,6 +644,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     activeCard?.onClose();
     activeCard = null;
     quickDismissed = false;
+    pendingOffer = '';
     draftRevision += 1;
     initialContent = null;
     const composer = views.panel?.composer;

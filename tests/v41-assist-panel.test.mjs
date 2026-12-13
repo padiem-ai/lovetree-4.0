@@ -749,19 +749,66 @@ test('#2688 첫 인사 빠른 답: 정리하기·분류 점검 단추가 그 기
 
 test('#2688 짧은 긍정 대답은 첫 제안을 부르고 다른 글은 일반 묻기로 간다', { skip: SKIP, timeout: 200000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
-    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', answers: { 'tree-tidy': tidyReply(['m4']), ask: askReply('일반 답이에요.') } });
+    const answers = () => ({ answers: { 'tree-tidy': tidyReply(['m4']), ask: askReply('일반 답이에요.') } });
+    const send = async (page, text) => { await page.getByLabel(ko['assist.question.label']).fill(text); await page.locator('.lt-assist-send').click(); };
+    // 운영과 같은 처음 상태(첫 인사 + 빠른 답 줄, 아직 아무것도 안 고름)에서 다섯 대답 각각 첫 제안 기능을 부른다.
+    for (const word of ['응', '좋아', '네', 'ㅇㅇ', 'yes']) {
+      const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', ...answers() });
+      try {
+        const { page, record } = run;
+        await openPanel(page);
+        assert.equal(await page.locator('#assist-panel [data-kind=greeting] button[data-quick-feature]').count(), 2, word + ' 빠른 답 줄이 보인다');
+        await send(page, word);
+        await page.locator('.lt-a2ui-choicepicker').first().waitFor();
+        assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy'], word + ': AI 상담 없이 첫 제안 기능을 부른다');
+      } finally { await run.context.close(); }
+    }
+    // 첫 제안이 없을 때(이미 말이 오간 뒤)는 지금처럼 상담 길로 간다. 그 뒤 다른 글도 같다.
+    const asked = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', ...answers() });
     try {
-      const { page, record } = run;
+      const { page, record } = asked;
       await openPanel(page);
-      await page.getByLabel(ko['assist.question.label']).fill('네.');
-      await page.locator('.lt-assist-send').click();
-      await page.locator('.lt-a2ui-choicepicker').first().waitFor();
-      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy'], '짧은 긍정은 AI 없이 첫 제안 기능을 부른다');
-      await page.getByLabel(ko['assist.question.label']).fill('모아둔 순간을 정리하는 게 좋겠네');
-      await page.locator('.lt-assist-send').click();
+      await send(page, '모아둔 순간을 정리하는 게 좋겠네');
       await page.locator('.lt-assist-log').getByText('일반 답이에요.').waitFor();
-      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy', 'ask'], '다른 글은 지금처럼 일반 묻기로 간다');
-    } finally { await run.context.close(); }
+      assert.equal(await page.locator('#assist-panel [data-quick-feature]').count(), 0, '말이 오간 뒤 빠른 답 줄이 없다');
+      await send(page, '응');
+      await page.waitForFunction(() => document.querySelectorAll('.lt-assist-msg[data-kind=text]').length >= 4);
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask', 'ask'], '첫 제안이 없으면 짧은 대답도 상담 길');
+    } finally { await asked.context.close(); }
+    // '나중에'를 누른 뒤에는 짧은 대답이 기능을 부르지 않는다.
+    const later = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', ...answers() });
+    try {
+      const { page, record } = later;
+      await openPanel(page);
+      await page.locator('#assist-panel button[data-quick-feature=later]').click();
+      await send(page, '응');
+      await page.locator('.lt-assist-log').getByText('일반 답이에요.').waitFor();
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask'], '나중에 뒤의 짧은 대답은 상담 길');
+    } finally { await later.context.close(); }
+    // 보드·책 입구(빠른 답 줄 없음)도 상담 길.
+    for (const type of ['board', 'book']) {
+      const entry = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', ...answers() });
+      try {
+        const { page, record } = entry;
+        await page.evaluate((kind) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: kind, id: kind, title: kind, text: 'x' } } })), type);
+        await page.locator('#assist-panel:not([hidden])').waitFor();
+        assert.equal(await page.locator('#assist-panel [data-quick-feature]').count(), 0, type + ' 입구에는 빠른 답 줄이 없다');
+        await send(page, '응');
+        await page.locator('.lt-assist-log').getByText('일반 답이에요.').waitFor();
+        assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask'], type + ' 입구의 짧은 대답은 상담 길');
+      } finally { await entry.context.close(); }
+    }
+    // 보인 제안은 그 뒤 화면 상태가 바뀌어도 기억한다: 기능을 못 부르면 상담으로 새지 않고 이유를 안내한다.
+    const drift = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', ...answers() });
+    try {
+      const { page, record } = drift;
+      await openPanel(page);
+      await page.evaluate(() => { window.LT41.tree = { id: 'gone', moments: [] }; });
+      await send(page, '응');
+      await page.locator('.lt-assist-send-notice').filter({ hasText: /./ }).waitFor();
+      assert.deepEqual(record.assistCalls, [], '못 부르는 제안도 상담으로 새지 않는다');
+      assert.equal(await page.getByLabel(ko['assist.question.label']).inputValue(), '응', '입력은 지우지 않는다');
+    } finally { await drift.context.close(); }
   });
 });
 
