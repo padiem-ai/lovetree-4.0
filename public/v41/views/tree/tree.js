@@ -1284,10 +1284,16 @@ new ResizeObserver(() => { if (resizeStage()) rememberTree(); }).observe(stage);
 addEventListener('message',e=>{
  if(!isShellMessage(e))return;
  if(e.data.type===MSG.dateStyle){
-  dateStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';
-  try{document.documentElement.setAttribute('data-lt-date-style',dateStyle)}catch{}
+  const nextDateStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';
+  try{document.documentElement.setAttribute('data-lt-date-style',nextDateStyle)}catch{}
+  // #2648: 같은 표기를 또 받으면 다시 그리지 않는다 — 다시 그리면 카드 DOM이 통째로 바뀌어 초점이 사라진다(뜰 때 셸이 두 번 보낸다).
+  if(nextDateStyle===dateStyle)return;
+  dateStyle=nextDateStyle;
+  const focused=document.activeElement?.classList?.contains('ts-card')?document.activeElement:null;
   if(state.root)draw();
   if(detailMoment)renderDetailText(detailMoment);
+  // 값이 실제로 바뀌어 다시 그린 뒤에는 초점이 있던 카드에 초점을 돌려준다.
+  if(focused&&state.root)focusMoment(focused.dataset.id);
   return;
  }
  if(e.data.type===MSG.titleDisplay){
