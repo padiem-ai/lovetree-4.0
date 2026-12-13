@@ -251,6 +251,8 @@ export default {
   // #2237 단계 3: 길 고정·의도·재생
   'tree.path.bar': '길',
   'tree.path.chips': '저장한 길',
+  'tree.path.chipsPrev': '길 목록 왼쪽으로',
+  'tree.path.chipsNext': '길 목록 오른쪽으로',
   'tree.path.pin': '이 길 고정',
   'tree.path.pinAria': '뿌리부터 이 순간까지의 길을 고정합니다',
   'tree.path.playThis': '이 길 재생',

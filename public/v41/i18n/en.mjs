@@ -250,6 +250,8 @@ export default {
   // #2237 stage 3: pin a path, intent, play
   'tree.path.bar': 'Paths',
   'tree.path.chips': 'Saved paths',
+  'tree.path.chipsPrev': 'Scroll paths left',
+  'tree.path.chipsNext': 'Scroll paths right',
   'tree.path.pin': 'Pin this path',
   'tree.path.pinAria': 'Pin the path from the root to this moment',
   'tree.path.playThis': 'Play this path',
