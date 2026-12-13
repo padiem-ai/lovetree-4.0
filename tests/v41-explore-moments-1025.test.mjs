@@ -1887,7 +1887,7 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      assert.equal(await previous.isVisible(),true);
      assert.equal(await next.isVisible(),true);
      assert.equal((await previous.locator('h2').textContent()).trim(),'이 장면을 모은 트리');
-     assert.deepEqual(await previewKeys(next),IDS.slice(1,5));
+     assert.deepEqual(await previewKeys(next),IDS);
      assert.ok(before.left.x>=0&&before.left.w===side&&before.right.w===side&&before.right.right<=width);
      assert.ok(before.left.right<before.info.x&&before.right.x>before.actions.right);
      assert.ok(before.left.right<before.video.x&&before.right.x>before.video.right);
@@ -1898,22 +1898,22 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
       const box=await button.boundingBox();
       assert.ok(box.width>=44&&box.height>=44,'미리보기 단추 누름 영역');
      }
-     const third=next.locator('.moments-preview-card').nth(2);
+     const third=next.locator('.moments-preview-card').nth(3);
      await third.focus();
      await page.keyboard.press('Enter');
      await waitFor(IDS[3]);
      await up.click();
      await waitFor(IDS[2]);
-     const info=next.locator('.moments-preview-info');
-     await info.click();
-     assert.equal(await info.getAttribute('aria-expanded'),'true');
-     assert.equal(await previous.isVisible(),false);
+     const closeLeft=previous.getByRole('button',{name:'왼쪽 칸 접기'});
+     await closeLeft.click();
+     assert.equal(await previous.getByRole('button',{name:'왼쪽 칸 펼치기'}).isVisible(),true);
      assert.equal(await next.isVisible(),true);
      const open=await geometry();
-     assert.deepEqual({video:open.video,top:open.top,actions:open.actions},{video:before.video,top:before.top,actions:before.actions});
-     assert.ok(open.info.w>0&&open.info.right<open.right.x&&open.right.x>open.video.right);
+     assert.ok(open.video.w>before.video.w&&open.info.w>0&&open.info.right<open.right.x&&open.right.x>open.video.right);
+     assert.deepEqual([open.top.x,open.top.y,open.top.w,open.top.h],[before.top.x,before.top.y,before.top.w,before.top.h]);
+     assert.deepEqual([open.actions.w,open.actions.h],[before.actions.w,before.actions.h]);
      assert.equal(open.overflow,0);
-     await info.click();
+     await previous.getByRole('button',{name:'왼쪽 칸 펼치기'}).click();
      assert.equal(await previous.isVisible(),true);
     }else{
      assert.equal(await previous.isVisible(),true);
@@ -1935,7 +1935,7 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      await page.keyboard.press('Enter');
      await waitFor(IDS[3]);
      assert.deepEqual(await previewKeys(previous),[IDS[0]],'건너뛴 두 순간은 본 기록에 넣지 않는다');
-     await previous.locator('button').first().click();
+     await previous.locator('.moments-preview-card').first().click();
      await waitFor(IDS[0]);
      await down.click();
      await waitFor(IDS[1]);

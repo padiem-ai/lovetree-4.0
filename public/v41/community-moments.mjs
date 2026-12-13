@@ -126,6 +126,8 @@ let soundButton=null;
    treeInfo.hidden=false;
   }).catch(()=>{});
  }
+ const PREVIEW_SCROLL_KEY='lt41.momentQueueScroll';
+ nextPreview.list.addEventListener('scroll',()=>{try{localStorage.setItem(PREVIEW_SCROLL_KEY,String(nextPreview.list.scrollTop));}catch{}},{passive:true});
  const previewInfo=el('button','moments-preview-info');previewInfo.type='button';previewInfo.setAttribute('aria-controls',context.id);
  nextPreview.heading.append(previewInfo);
  const {setLiked,paintCounts,loadStats,toggleHeart,unsharedNotice,momentStats,attachRailButtons}=createMomentReactions({api,current:()=>current(),notify,memberLogin});
@@ -314,16 +316,21 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    const previous=items.slice(0,index).filter(item=>viewed.has(item)).slice(-WIDE_PREVIEW_COUNT).reverse();
    paintPreviewList(previousPreview.list,previous,t('explore.noPrevMoment'),up);
   }
-  const rows=sidePreviews?.matches?items.slice(index):items.slice(index+1,index+1+previewCount());
+  const rows=sidePreviews?.matches?[...items.slice(index),...items.slice(0,index)]:items.slice(index+1,index+1+previewCount());
   paintPreviewList(nextPreview.list,rows,previewHasMore?'':t('explore.noNextMoment'),down);
   if(sidePreviews?.matches){
    const key=momentFeedKey(current());
-   if(key!==previewCurrentKey){nextPreview.list.scrollTop=0;previewCurrentKey=key;}
+   if(key!==previewCurrentKey){
+    if(!previewCurrentKey){try{nextPreview.list.scrollTop=Number(localStorage.getItem(PREVIEW_SCROLL_KEY))||0;}catch{nextPreview.list.scrollTop=0;}}
+    else nextPreview.list.scrollTop=0;
+    previewCurrentKey=key;
+   }
    nextPreview.note.textContent=(index+1)+' / '+(scope==='tree'&&treeMomentTotal?treeMomentTotal:items.length);
    [...nextPreview.list.querySelectorAll('.moments-preview-card')].forEach((button,i)=>{
-    button.classList.toggle('is-current',i===0);button.classList.toggle('is-next',i===1);
+    const isNext=i===1&&index+1<items.length;
+    button.classList.toggle('is-current',i===0);button.classList.toggle('is-next',isNext);
     let badge=button.querySelector('.moments-preview-badge');
-    if(i<2){if(!badge){badge=el('span','moments-preview-badge');button.append(badge);}badge.textContent=i===0?t('explore.queueNow'):t('explore.queueNext');}
+    if(i===0||isNext){if(!badge){badge=el('span','moments-preview-badge');button.append(badge);}badge.textContent=i===0?t('explore.queueNow'):t('explore.queueNext');}
     else badge?.remove();
    });
   }

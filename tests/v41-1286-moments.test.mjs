@@ -71,6 +71,8 @@ test('#1858 왼쪽 트리는 같은 영상, 같은 가수, 인기 순서로 중�
   {shareId:'popular-b',title:'인기 트리',momentCount:9,cover:cover('bbbbbbbbbbb')},
   {shareId:'popular-c',title:'비공개 트리',visibility:'private',cover:cover('ccccccccccc')},
   {shareId:'popular-d',title:'발견에서 내린 트리',discoverable:false,cover:cover('ddddddddddd')},
+  {shareId:'popular-hidden',title:'운영에서 숨긴 트리',status:'hidden',cover:cover('hhhhhhhhhhh')},
+  {shareId:'popular-suspended',title:'제재된 트리',status:'suspended',cover:cover('sssssssssss')},
   {shareId:'popular-none',title:'그림 없는 트리',momentCount:3,cover:{type:'text',thumbnailUrl:''}},
   {shareId:'popular-e',title:'뒤의 인기 트리',momentCount:2,cover:cover('eeeeeeeeeee',true)}
  ];
