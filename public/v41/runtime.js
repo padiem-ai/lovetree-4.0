@@ -61,7 +61,7 @@
     return demo ? demo.moments.map(m => ({...m})) : tree.moments.map(m => {
     const media=window.LTMedia?.describe(m.url||'');
     const outgoing = outgoingByFrom.get(m.id) || [];
-    return {id:m.id,title:m.title,date:m.date,emotion:m.emotion,memo:m.note,mediaMetadata:m.mediaMetadata||null,startSeconds:m.startSeconds,endSeconds:m.endSeconds,
+    return {id:m.id,title:m.title,date:m.date,emotion:m.emotion,memo:m.note,memoryNotes:Array.isArray(m.memoryNotes)?m.memoryNotes:[],mediaMetadata:m.mediaMetadata||null,startSeconds:m.startSeconds,endSeconds:m.endSeconds,
       whyNext:outgoing.map(e=>e.reason).filter(Boolean).join(' / '),
       kind:context.exampleMedia?.[m.id]?.type||(media?.kind==='photo'?'photo':media?.kind==='video'||media?.kind==='youtube'?'video':m.url?'link':'memo'),
       type:context.exampleMedia?.[m.id]?.type||(media?.kind==='photo'?'photo':media?.kind==='video'||media?.kind==='youtube'?'video':m.url?'link':'memo'),source:context.exampleMedia?'예시 이미지':media?.openUrl?new URL(media.openUrl).hostname:'불러온 기록',image:context.exampleMedia?.[m.id]?.image||'',externalUrl:m.url||'',

@@ -104,7 +104,7 @@ test('#2225 웹 글꼴이 1200ms 늦게 붙어도 첫 화면이 흔들리지 않
       const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
       const page = await context.newPage();
       try {
-        await page.addInitScript(t => { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.video-consent', '1'); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); }, theme);
+        await page.addInitScript(t => { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.video-consent', '1'); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); }, theme);
         await page.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await page.route('**/api/workspace**', r => r.fulfill({ status: 200, contentType: 'application/json', body: data }));
         // 웹 글꼴 요청을 1200ms 늦춘다 — #2176 조건과 같다.

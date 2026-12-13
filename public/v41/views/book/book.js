@@ -188,7 +188,9 @@ function momentContent(m,compact=false){const mark=m.first?'<span class="first-m
  const _ltSrc=rawBookMoment(m.id);
  const _ltTags=(window.LTTagLine&&_ltSrc)?window.LTTagLine.cardTags(_ltSrc.keywords):null;
  const _chips=_ltTags&&_ltTags.length?_ltTags.map(k=>`<span class="chip lt-tag-chip">${esc(k.value)}</span>`).join(''):m.keywords.map(k=>`<span class="chip">#${esc(k)}</span>`).join('');
- const info=`<div class="moment-title">${!m.url&&["photo","video","collage"].includes(m.kind)?`<h3>${esc(titleMainOf(m))}</h3>`:""}<p>${esc(dateOf(m.date))} · ${esc(m.emotion)} · ${esc(m.source)}</p><div class="chips">${_chips}</div></div>`;return v+info}
+ const _memoryNotes=(Array.isArray(m.memoryNotes)&&m.memoryNotes.length?m.memoryNotes:Array.isArray(_ltSrc?.memoryNotes)?_ltSrc.memoryNotes:[]).filter(item=>item?.date&&String(item.text||'').trim()).slice(-3);
+ const _memoryHtml=_memoryNotes.length?`<div class="memory-notes"><p class="memory-notes-title">${esc(bt('book.memoryNotes','다시 남긴 마음'))}</p><ul>${_memoryNotes.map(item=>`<li><time datetime="${esc(item.date)}">${esc(dateOf(item.date))}</time>${esc(String(item.text).trim())}</li>`).join('')}</ul></div>`:'';
+ const info=`<div class="moment-title">${!m.url&&["photo","video","collage"].includes(m.kind)?`<h3>${esc(titleMainOf(m))}</h3>`:""}<p>${esc(dateOf(m.date))} · ${esc(m.emotion)} · ${esc(m.source)}</p><div class="chips">${_chips}</div>${_memoryHtml}</div>`;return v+info}
 function pageFace(m,side){return `<div class="page-content">${momentContent(m)}</div><div class="folio ${side==='left'?'folio-left':'folio-right'}">${LT59Model.folioLabel(m.spread,side)}</div>`}
 // #295: 순간 내용이 페이지보다 길면 그 페이지만 안에서 스크롤해 끝까지 읽게 한다(여유 4px = book-usability.mjs pageOverflows).
 // 짧은 순간은 넘침이 없어 클래스가 붙지 않고 화면이 그대로다. 모바일은 현재 쪽이 넘칠 때만 book-wrap이 세로 터치 스크롤을 허용해

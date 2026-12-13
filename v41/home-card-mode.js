@@ -3,7 +3,10 @@
 // 계정 설정(state.prefs.homeMoment)에 저장한다(이미 있는 설정 저장 길 — setPrefs).
 // 저장 값의 규칙(normalizeHomeMoment)은 두 벌(src/domain.js·public/v41/domain.mjs)이 맡고,
 // 여기서는 골라 보기·머리글 문구·숫자 줄이기만 다룬다. 조건·문구는 시험이 고정한다.
-import {normalizeHomeMoment} from '../public/v41/domain.mjs';
+import {normalizeHomeMoment, memoryDayMoment, memoryDayTargetDates} from '../public/v41/domain.mjs';
+import {localDateOnly} from '../public/v41/local-date.mjs';
+
+export {memoryDayTargetDates};
 
 export {normalizeHomeMoment};
 
@@ -58,39 +61,38 @@ export function dailyIndex(length, seed = daySeed()) {
 }
 
 // 그날의 순간 — 무대 날짜(m.date)가 1년 전 오늘·한 달 전 오늘인 순간(1년을 먼저 본다).
-// 여러 장이면 가장 최근에 담은 것. 없으면 null(모드는 그대로 두고 카드는 마지막으로 돌아온다).
-const pad2 = n => String(n).padStart(2, '0');
-const isoOfDay = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+// 여러 장이면 마음 한마디가 있는 순간을 먼저, 그다음 가장 최근에 담은 순간을 고른다.
+// 날짜 경계(2월 29일·월말)와 선택 규칙은 도메인 한 벌이 맡는다. 없으면 null.
 export function homeDayMoment(trees, {now = new Date()} = {}) {
-  const year = new Date(now); year.setFullYear(year.getFullYear() - 1);
-  const month = new Date(now); month.setMonth(month.getMonth() - 1);
-  const scan = key => {
-    let best = null;
-    for (const tree of Array.isArray(trees) ? trees : []) {
-      if (!tree?.id || !Array.isArray(tree.moments)) continue;
-      for (const moment of tree.moments) {
-        if (!moment?.date || String(moment.date).slice(0, 10) !== key) continue;
-        if (!best || String(moment.createdAt || '') > String(best.moment.createdAt || '')) best = {moment, treeId: tree.id};
-      }
-    }
-    return best;
-  };
-  const one = scan(isoOfDay(year));
-  if (one) return {treeId: one.treeId, id: one.moment.id, kind: 'year'};
-  const two = scan(isoOfDay(month));
-  if (two) return {treeId: two.treeId, id: two.moment.id, kind: 'month'};
-  return null;
+  return memoryDayMoment(trees, {now});
+}
+
+// #2554: 다시 꺼낸 카드 닫기는 기기에 하루치만 기억한다 — 날짜가 바뀌면 다시 꺼낸다.
+export const MEMORY_DAY_DISMISSED_KEY = 'lt41.memoryDayDismissed';
+export function memoryDayDismissed(storage = globalThis.localStorage, now = new Date()) {
+  try { return storage?.getItem(MEMORY_DAY_DISMISSED_KEY) === localDateOnly(now); } catch { return false; }
+}
+export function dismissMemoryDay(storage = globalThis.localStorage, now = new Date()) {
+  try { storage?.setItem(MEMORY_DAY_DISMISSED_KEY, localDateOnly(now)); } catch { /* 기록을 못 해도 카드 선택은 계속된다 */ }
+  return true;
+}
+export function clearMemoryDayDismissed(storage = globalThis.localStorage) {
+  try { storage?.removeItem?.(MEMORY_DAY_DISMISSED_KEY); } catch { /* 무시 */ }
 }
 
 // 모드별 카드 순간과 머리글 문구. entries는 momentListEntries 결과(최근 순).
 // 고를 수 없으면(걸어 둔 순간이 지워졌다든지) 마지막으로 돌아온다 — 카드가 빈 자리가 되지 않게 한다.
 // header가 null이면 '마지막 순간' 기본 문구(궤도가 '· 오늘'을 붙인다)를 쓴다.
-export function homeMomentPick(entries, value, {day = null, trees = [], seed} = {}) {
+export function homeMomentPick(entries, value, {day = null, memoryDay = null, trees = [], seed} = {}) {
   const list = Array.isArray(entries) ? entries : [];
   const current = normalizeHomeMoment(value);
   if (current.mode === 'pin' && current.momentId) {
     const pinned = list.find(entry => entry.treeId === current.treeId && entry.id === current.momentId);
     if (pinned) return {moment: pinned, header: '고정한 순간'};
+  }
+  if (memoryDay) {
+    const picked = list.find(entry => entry.treeId === memoryDay.treeId && entry.id === memoryDay.id);
+    if (picked) return {moment: picked, header: memoryDay.kind === 'month' ? '한 달 전 오늘' : '1년 전 오늘', memoryDayKind: memoryDay.kind === 'month' ? 'month' : 'year'};
   }
   if (current.mode === 'day' && day) {
     const picked = list.find(entry => entry.treeId === day.treeId && entry.id === day.id);

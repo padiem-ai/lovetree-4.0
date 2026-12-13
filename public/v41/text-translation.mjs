@@ -7,6 +7,7 @@
 import { getLang, onLangChange, t } from './i18n/index.mjs';
 import { normalizeTranslationLang } from './domain.mjs';
 import { readViewPreference, writeViewPreference } from './shell/view-preference-cache.mjs';
+import { isVisitMode } from './visit-mode.mjs';
 
 // #2614: 4자 미만은 글자 종류만으로 언어를 단정하기 어렵고(예: '봄날'·'BTS') 번역 왕복만 늘어난다 — 기준은 그대로 둔다.
 export const TRANSLATION_MIN_LETTERS = 4;
@@ -145,12 +146,31 @@ function translationStorage() {
 function currentTranslationMember() {
   try { return translationMemberSource(); } catch { return null; }
 }
+// #2640: 방문 중에는 기기 저장(lt41.*) 읽기와 계정 저장(apply)이 모두 막힌다.
+// 그래서 언어 고름을 이 순간의 메모리 기기 값으로 남긴다 — 방문을 나가면 사라지지만,
+// 이 방문 안에서는 고른 언어가 다음 읽기에 그대로 반영된다(기기·계정 저장본은 건드리지 않는다).
+let visitTranslationLang = null;
+function translationAccountPref(member) {
+  if (!member || member.snapshot?.().owned !== true) return null;
+  if (isVisitMode()) return null;
+  try {
+    const prefs = typeof member.prefs === 'function' ? member.prefs() : member.state?.()?.prefs;
+    return prefs && Object.hasOwn(prefs, TRANSLATION_LANG_KEY) ? normalizeTranslationLang(prefs[TRANSLATION_LANG_KEY]) : null;
+  } catch { return null; }
+}
 export function readTranslationLangPref(storage = translationStorage()) {
-  try { return readViewPreference(currentTranslationMember(), storage, TRANSLATION_LANG_KEY); } catch { return null; }
+  try {
+    if (isVisitMode()) return visitTranslationLang;
+    const fromAccount = translationAccountPref(currentTranslationMember());
+    if (fromAccount) return fromAccount;
+    return readViewPreference(currentTranslationMember(), storage, TRANSLATION_LANG_KEY);
+  } catch { return null; }
 }
 export function writeTranslationLangPref(value, storage = translationStorage()) {
   const next = normalizeTranslationLang(value);
   const member = currentTranslationMember();
+  // #2640: 방문 중에는 기기·계정 저장을 건드리지 않고 메모리 값만 남긴다.
+  if (isVisitMode()) { visitTranslationLang = next; return next; }
   try { writeViewPreference(member, storage, TRANSLATION_LANG_KEY, next); } catch { return next; }
   try {
     const win = globalThis.window;

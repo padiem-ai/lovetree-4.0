@@ -519,7 +519,7 @@ async function openShell(browser, base, hash, { width = 1440, height = 900, them
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   // #2174: 새 소식 카드 자리·겹침을 재는 기준값은 다시 온 손님 화면에 박혀 있다.
   // 처음 온 손님에게는 카드가 뜨지 않으므로(그 단언은 #2174 시험이 지킴) 이 도우미는 다시 온 손리로 연다.
-  await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
+  await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); } catch {} }, theme);
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(String(e.message || e)));

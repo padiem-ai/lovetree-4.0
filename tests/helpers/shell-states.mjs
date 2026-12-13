@@ -30,7 +30,7 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
       localStorage.setItem('lt41.boardTheme', t === 'garden' ? 'paper' : 'night');
       localStorage.setItem('lt41.discoverAsked', JSON.stringify(ids));
       // #2174: returning 이면 이미 첫 방문 안내를 지난 방문으로 열어, 안내·그 방문의 카드 숨김 없이 화면을 잰다.
-      if (back) localStorage.setItem('lt41.homeFirstGuide.261205', '1');
+      if (back) localStorage.setItem('lt41.homeFirstGuide.261213', '1');
       if (notice) sessionStorage.setItem('lt41.logoutNotice', '1');
     } catch {}
   }, [theme, [tree.id], logoutNotice, returning]);

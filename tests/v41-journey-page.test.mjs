@@ -52,7 +52,7 @@ function pageHarness({hash = '', search = '', embedded = false, stored = null, p
   const panes = [0, 1, 2, 3, 4].map((n) => make(`pane-${n}`, {dataset: {pane: String(n)}}));
   for (const id of ['error', 'eyebrow', 'headline', 'lead', 'finish-note', 'primary', 'skip', 'back',
     'grow-stage', 'grow-kicker', 'grow-count', 'grow-note', 'emotions', 'url-preview', 'next-preview',
-    'close', 'restore', 'restore-question', 'restore-yes', 'restore-no', 'subject', 'url', 'reason', 'next-url']) make(id);
+    'close', 'restore', 'restore-question', 'restore-yes', 'restore-no', 'restore-discard', 'subject', 'url', 'reason', 'next-url']) make(id);
   elements.form = form;
 
   const doc = fakeEl({
@@ -185,6 +185,20 @@ test('단독 미리보기: 주소 기록은 #journey/NN 규칙을 따르고 단�
   assert.equal(h.calls.pushed.at(-1).state.lt41Journey, 1);
   h.page.syncHistory('replace');
   assert.equal(h.calls.replaced.at(-1).url, '#journey/01', 'replace는 깊이를 더하지 않는다');
+});
+
+test('#2645 이름만 적은 초안은 버리면 사라지고 다시 열어도 안내가 없다', () => {
+  const stored = {subject: '이름만 적은 초안'};
+  const h = pageHarness({embedded: true, hash: '#journey/00', search: '?subject=씨앗이름', stored});
+  assert.equal(h.elements.restore.hidden, false, '다시 열면 작성 중이던 첫 순간 안내가 보인다');
+  assert.ok(h.elements['restore-discard'], '안내에 버리기 단추가 있다');
+  h.click(h.elements['restore-discard']);
+  assert.equal(h.storage.getItem('lovetree.v41.first-journey'), null, '버리면 초안이 삭제된다');
+  assert.equal(h.elements.restore.hidden, true, '버린 뒤 안내는 사라진다');
+  assert.equal(h.formFields.subject.value, '', '씨앗 이름까지 비운다(닫아도 다시 저장되지 않는다)');
+  const raw = h.storage.getItem('lovetree.v41.first-journey');
+  const reopened = pageHarness({embedded: true, hash: '#journey/00', search: '?subject=씨앗이름', stored: raw ? JSON.parse(raw) : null});
+  assert.equal(reopened.elements.restore.hidden, true, '다시 열어도 안내가 없다');
 });
 
 test('닫기: 셸 안이면 메시지, 단독 미리보기면 첫 화면으로 보낸다', () => {

@@ -138,6 +138,25 @@ export function watchFrameMessages(deps, openSharePanel) {
       } catch (error) { reply(false, error?.message || '저장하지 못했어요.'); }
       return;
     }
+    // #2631: 순간 자세히 판의 마음 한마디 바로 저장 — 기존 순간 수정 길(member edit)로 note만 바꾼다(storySave와 같은 결).
+    if (data?.type === MSG.momentNoteSave) {
+      const treeId = typeof data.treeId === 'string' ? data.treeId : '';
+      const momentId = typeof data.momentId === 'string' ? data.momentId : '';
+      const note = typeof data.note === 'string' ? data.note : null;
+      const reply = (ok, error, savedNote) => { try { event.source?.postMessage({type:MSG.momentNoteSaved, ok, treeId, momentId, note: savedNote ?? '', error}, location.origin); } catch {} };
+      const member = getMember();
+      const tree = getModel()?.trees?.find(item => item.id === treeId);
+      const moment = tree?.moments?.find(item => item.id === momentId);
+      if (getSource() !== 'server' || !member?.snapshot().writable || window.LT41?.visitReadOnly === true) { reply(false, '읽기 전용 화면에서는 마음 한마디를 저장할 수 없어요.'); return; }
+      if (!tree || !moment) { reply(false, '순간을 찾지 못했어요.'); return; }
+      if (note === null || note.trim().length === 0) { reply(false, '마음 한마디를 적어 주세요.'); return; }
+      if (note.length > 500) { reply(false, '마음 한마디는 500자까지 적을 수 있어요.'); return; }
+      try {
+        member.apply('edit', { ...moment, note: note.trim() }, {treeId, momentId}, {moment:true});
+        reply(true, '', note.trim());
+      } catch (error) { reply(false, error?.message || '저장하지 못했어요.'); }
+      return;
+    }
     // #1096: 지도 '잇기' — 점을 끌어 옮기기·잇기·끊기(되돌리기 포함)를 기존 저장 길로 한 번 저장한다.
     if (data?.type === MSG.mapConnect) { handleMapConnect({ data, event, frame, deps }); return; }
     if (data?.type === MSG.theme) { applyTheme(); paintThemeControls(); }

@@ -5,6 +5,8 @@ import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-fea
 import { streamAiAssist } from '../ai-assist.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
 
+const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
+
 export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
   let running = null; // { messageId, controller }
   let history = [];
@@ -83,21 +85,29 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
     running = { messageId: pending.id, controller };
     emit();
-    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal }, fetchImpl);
+    // #2641: delta가 오는 대로 pending 말풍선에 글자를 쌓아 보여 준다. 완성된 글은 아래에서 한 번 더 그린다.
+    let streamedText = '';
+    const slowTimer = setTimer(() => { store.update(pending.id, { slow: true }); emit(); }, ASSIST_ASK_SLOW_MS);
+    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal, onText: (fragment) => { streamedText = (streamedText + fragment).slice(0, 8000); store.update(pending.id, { text: streamedText }); emit(); } }, fetchImpl);
+    clearTimer(slowTimer);
     running = null;
-    store.remove(pending.id);
     const current = getContext();
-    if (current.subject !== ctx.subject || controller.signal.aborted) {
+    if (current.subject !== ctx.subject) {
+      store.remove(pending.id);
       emit();
       return { status: 'cancelled' };
     }
-    if (outcome.status !== 'ok' && outcome.status !== 'partial') {
+    if (controller.signal.aborted || (outcome.status !== 'ok' && outcome.status !== 'partial')) {
+      // #2641: 오류·시간 초과·중지 때는 받은 글자까지 남기고 다시 묻기를 붙인다. 받은 글자가 없으면 예전처럼 지운다.
+      if (streamedText.trim()) store.update(pending.id, { kind: 'text', state: 'notice', text: streamedText, retryQuestion: question });
+      else store.remove(pending.id);
       emit();
-      return { status: outcome.status };
+      return { status: controller.signal.aborted ? 'cancelled' : outcome.status, partial: !!streamedText.trim() };
     }
+    store.remove(pending.id);
     if (!outcome.text?.trim()) {
       emit();
-      return { status: 'unavailable' };
+      return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
     store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
@@ -133,6 +143,24 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       emit();
     };
     if (action.name === 'cancel') { finish(t('assist.card.cancelled'), 'cancelled'); return { ok: true, cancelled: true }; }
+    // #2521 점검 카드 단추: 다른 기능 시작(tree_tidy 길)이나 기존 길(옮기기·정리 판·순간 열기)로 넘긴다.
+    if (action.name === 'runFeature') {
+      const target = registry.get(String(action.context?.featureId || ''));
+      if (!target) return { ok: false };
+      const availability = target.available ? await target.available(getContext()) : { ok: true };
+      if (!availability.ok) return { ok: false };
+      void run(target.id);
+      return { ok: true };
+    }
+    if (['openMoment', 'openMove', 'openCleanup'].includes(action.name)) {
+      const momentId = String(action.context?.momentId || '');
+      const ctx = getContext();
+      const tree = ctx.treeId ? ctx.treeOf?.(ctx.treeId) : null;
+      if (!momentId || !tree?.moments?.some((moment) => moment.id === momentId)) return { ok: false };
+      if (typeof ctx[action.name] !== 'function') return { ok: false };
+      ctx[action.name]({ momentId });
+      return { ok: true };
+    }
     if (action.name !== 'save' || !feature) return { ok: false };
     const ctx = getContext();
     let result;

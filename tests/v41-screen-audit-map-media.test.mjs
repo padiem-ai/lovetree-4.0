@@ -350,13 +350,15 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
               ? '.orbit-dialog[open] .index-row-thumb.is-vertical'
               : '.orbit-dialog[open] .detail-vertical-stage');
             await locator.waitFor({state: 'visible', timeout: 15000});
-            await locator.locator('.lt-video-thumb-backdrop').waitFor({state:'attached'});
+            // #2631: 상세는 열면 바로 재생이라 세로 순간도 임베드(9:16 틀)가 들어간다 — 썸네일 배경층은 목록 칸에만 남는다.
+            const hasFrame = await locator.locator('iframe').count().then(n => n > 0);
+            if (!hasFrame) await locator.locator('.lt-video-thumb-backdrop').waitFor({state:'attached'});
             if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${slot}-after-${width}-${theme}.png`), animations: 'disabled'});
             const info = await locator.evaluate(el => {
               const layer = el.querySelector('.lt-video-thumb-backdrop');
               return {fit:layer&&getComputedStyle(layer).objectFit, hidden:layer?.getAttribute('aria-hidden')};
             });
-            assert.deepEqual(info,{fit:'cover',hidden:'true'},slot + ': 장식 배경 사용');
+            if (!hasFrame) assert.deepEqual(info,{fit:'cover',hidden:'true'},slot + ': 장식 배경 사용');
             const png = await locator.screenshot({animations: 'disabled'});
             const count = await page.evaluate(async b64 => {
               const blob = await (await fetch('data:image/png;base64,' + b64)).blob();

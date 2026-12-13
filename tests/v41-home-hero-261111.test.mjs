@@ -4,7 +4,7 @@ import {applyHomeCenter} from '../v41/home-center.js';
 import {createHomeActions} from '../v41/home-actions.js';
 import {createCleanup} from '../public/v41/shell/cleanup.mjs';
 // 261116 PR 2: 첫 화면 카드 모드·숫자 줄이기 — 같은 첫 화면의 기존 시험 파일에 더한다.
-import {formatCount, homeMomentPick, homeMomentMenu, homeDayMoment, readHomeMoment, HOME_MOMENT_KEY} from '../v41/home-card-mode.js';
+import {formatCount, homeMomentPick, homeMomentMenu, homeDayMoment, readHomeMoment, HOME_MOMENT_KEY, memoryDayDismissed, dismissMemoryDay, MEMORY_DAY_DISMISSED_KEY} from '../v41/home-card-mode.js';
 
 
 // #380 2026-11-11: 가운데 버튼 — 로그인 전 [＋ 첫 순간 남기기·둘러보기·어떻게 쓰나요] / 로그인 후 [＋ 순간 추가·둘러보기·내 트리](2026-11-14 대표 결정으로 셋째 자리를 채운다).
@@ -109,6 +109,35 @@ test('그날의 순간: 무대 날짜가 1년 전 오늘·한 달 전 오늘(1�
   assert.deepEqual(only,{treeId:'t2',id:'month',kind:'month'});
   assert.equal(homeMomentPick([ENTRY('month','t2')],{mode:'day'},{day:only}).header,'한 달 전 오늘');
   assert.equal(homeDayMoment([{id:'t1',moments:[{id:'x',date:'2026-01-01'}]}],{now}),null,'없으면 null — 카드는 마지막으로 돌아온다');
+});
+
+test('#2554 다시 꺼낸 카드: 1년 전·한 달 전 우선순위, 마음 한마디 우선, 경계일과 지운 순간 제외',()=>{
+  const entries=[ENTRY('last','t1',{createdAt:'2026-11-16T00:00:00Z'}),ENTRY('year-note','t1'),ENTRY('month','t2')];
+  const now=new Date('2026-11-16T12:00:00');
+  const year=homeDayMoment([{id:'t1',moments:[{id:'year-plain',date:'2025-11-16',createdAt:'2025-11-16T12:00:00Z'},{id:'year-note',date:'2025-11-16',createdAt:'2025-11-16T00:00:00Z',note:'그날의 마음'}]}],{now});
+  assert.deepEqual(year,{treeId:'t1',id:'year-note',kind:'year'},'같은 날 여러 개면 마음 한마디가 있는 순간을 먼저 고른다');
+  const picked=homeMomentPick(entries,{mode:'last'},{memoryDay:year});
+  assert.equal(picked.moment.id,'year-note','#2554 후보가 있으면 마지막 카드 대신 다시 꺼낸 순간을 보여 준다');
+  assert.equal(picked.memoryDayKind,'year');
+  assert.equal(homeMomentPick(entries,{mode:'last'}).moment.id,'last','후보가 없으면 지금 동작(마지막 순간)으로 돌아온다');
+  const month=homeDayMoment([{id:'t2',moments:[{id:'month',date:'2026-10-16',createdAt:'2026-10-16T00:00:00Z'}]}],{now});
+  assert.equal(homeMomentPick(entries,{mode:'last'},{memoryDay:month}).moment.id,'month','1년 전이 없으면 한 달 전 오늘을 보여 준다');
+  assert.equal(homeMomentPick(entries,{mode:'last'},{memoryDay:month}).memoryDayKind,'month');
+  assert.deepEqual(homeDayMoment([{id:'t1',moments:[{id:'leap',date:'2023-02-28',createdAt:'2023-02-28T00:00:00Z'}]}],{now:new Date('2024-02-29T12:00:00')}),{treeId:'t1',id:'leap',kind:'year'},'2월 29일의 1년 전은 2월 28일로 맞춘다');
+  assert.deepEqual(homeDayMoment([{id:'t1',moments:[{id:'feb-end',date:'2026-02-28',createdAt:'2026-02-28T00:00:00Z'}]}],{now:new Date('2026-03-31T12:00:00')}),{treeId:'t1',id:'feb-end',kind:'month'},'3월 31일의 한 달 전은 2월 마지막 날로 맞춘다');
+  assert.equal(homeDayMoment([{id:'t1',moments:[{id:'gone',date:'2025-11-16',createdAt:'2025-11-16T00:00:00Z',deletedAt:'2026-01-01T00:00:00Z'}]}],{now}),null,'지운 순간은 꺼내지 않는다');
+  assert.deepEqual(homeDayMoment([{id:'t1',moments:[{id:'mine',date:'2025-11-16',createdAt:'2025-11-16T00:00:00Z',visibility:'private',note:'나만 보는 마음'}]}],{now}),{treeId:'t1',id:'mine',kind:'year'},'비공개 순간도 내 화면에서는 꺼낼 수 있다');
+});
+
+test('#2554 다시 꺼낸 카드를 닫으면 그날만 숨긴다',()=>{
+  const store=new Map();
+  const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  const day=new Date('2026-11-16T12:00:00');
+  assert.equal(memoryDayDismissed(storage,day),false);
+  dismissMemoryDay(storage,day);
+  assert.equal(store.get(MEMORY_DAY_DISMISSED_KEY),'2026-11-16','닫은 날짜를 기기에 남긴다');
+  assert.equal(memoryDayDismissed(storage,day),true,'같은 날은 다시 띄우지 않는다');
+  assert.equal(memoryDayDismissed(storage,new Date('2026-11-17T12:00:00')),false,'날짜가 바뀌면 다시 꺼낼 수 있다');
 });
 
 test('머리글 ▾ 목록: 다섯 항목, 고정은 걸어 둔 순간이 있을 때만, 트리 목록을 같이 준다',()=>{

@@ -45,3 +45,16 @@ test('#2614 내 트리 화면: owned 스냅샷이 있으면 종전대로 게이�
   await runtime.openPanel({}).catch(() => {});
   assert.equal(loginCalls.length, 0, '내 작업공간이 열려 있으면 안내하지 않는다');
 });
+
+// #2640 2번: 실제 /api/account 응답에는 subject가 없다(내부 식별자는 응답에 넣지 않는 계약).
+// 그래서 방문자 계정 확인은 account가 아니라 /api/subject로 subject를 따로 받아야 한다.
+// 이 시험은 계정 응답 모양 그대로({ok:true, subject:null})를 visitorAccount에 넣었을 때
+// 게이트가 로그인 안내를 하지 않는지를 본다 — 수정 전에는 여기서 실패해야 한다.
+test('#2640 방문 화면: subject 없는 계정 응답 모양이어도 로그인 회원은 판을 연다', async () => {
+  const { ctx, loginCalls } = fakeCtx({ owned: false, visitorSubject: '' });
+  // 실제 api 래퍼가 /api/account 응답을 합성한 모양(ok는 HTTP 성공, subject는 payload.subject 없음 → null).
+  ctx.visitorAccount = { ok: true, status: 200, subject: null, confirmKind: 'password' };
+  const runtime = createAssistRuntime(ctx);
+  await runtime.openPanel({ initialContent: { type: 'translate', id: 'x', title: '번역', text: '안녕하세요' } }).catch(() => {});
+  assert.equal(loginCalls.length, 0, 'subject가 없어도 계정 확인이 끝난 로그인 회원은 안내를 받지 않는다');
+});

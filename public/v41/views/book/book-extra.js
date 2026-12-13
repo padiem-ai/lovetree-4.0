@@ -462,7 +462,9 @@ function paintTitle(m){
     손님 책은 칸을 비워 둔다(#537: 안내 글을 내용처럼 그리지 않는다). 동반(합성) 쪽은 원본 모양을 유지한다. */
  const canWrite=!LTDEMO.readOnly&&!m.synthetic;
  const storyInvite=canWrite?'<button type="button" class="moment-story-empty" data-title-edit="'+t(m.id)+'">'+t(mediaText('book.writeNoteInvite','이 순간에 한마디 적기'))+'</button>':'';
- const story='<div class="moment-story">'+(note||storyInvite)+tagRow+'</div>';
+ const memoryNotes=(Array.isArray(m.memoryNotes)&&m.memoryNotes.length?m.memoryNotes:Array.isArray(source?.memoryNotes)?source.memoryNotes:[]).filter(item=>item?.date&&String(item.text||'').trim()).slice(-3);
+ const memoryHtml=memoryNotes.length?'<div class="memory-notes"><p class="memory-notes-title">'+t(mediaText('book.memoryNotes','다시 남긴 마음'))+'</p><ul>'+memoryNotes.map(item=>'<li><time datetime="'+t(item.date)+'">'+t(formatDisplayDate(item.date,ltDateStyle()))+'</time>'+t(String(item.text).trim())+'</li>').join('')+'</ul></div>':'';
+ const story='<div class="moment-story">'+(note||storyInvite)+memoryHtml+tagRow+'</div>';
  // Public counts belong to public books only; private cards retain their original markup.
  return '<div class="moment-title">'+meta+heading+sub+story+'</div>'+
   (!m.synthetic&&m.id&&visibleShareId()?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');

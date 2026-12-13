@@ -517,7 +517,8 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       await page.getByText('답을 만드는 중이에요.').waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
-      await page.getByRole('button', { name: '다시 보내기' }).waitFor();
+      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, ko['assist.question.send']);
+      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.noanswer'], '글자를 못 받은 질문 오류는 못 받은 사유 문구');
       assert.equal(await input.inputValue(), question);
       await send.click();
       await page.getByText('트리 소개를 다듬었어요.').waitFor();
@@ -604,6 +605,56 @@ test('#2501 A2UI 그리기(v1.0 기본 카탈로그): 글·행·열·목록 템�
       assert.deepEqual(out.radios, [['radio', true], ['radio', false]].map((x, i) => (i === 0 ? ['radio', true] : x)), '하나만 고르기는 라디오');
       assert.deepEqual(out.action.context, { agree: true, pick: ['a'], note: '길어요요' }, 'action 메시지에 지금 모델 값이 실린다');
       assert.deepEqual([out.action.name, out.action.surfaceId, out.action.sourceComponentId, typeof out.action.timestamp], ['send', 'demo', 'go', 'string']);
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은 글자와 다시 묻기가 남는다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      width: 390, height: 844, theme: 'night',
+      init: () => {
+        window.__askCtl = null;
+        window.__askCount = 0;
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const url = String(input?.url ?? input);
+          if (!url.includes('/api/ai-assist/ask')) return originalFetch(input, init);
+          window.__askCount += 1;
+          let controller;
+          const body = new ReadableStream({ start(c) { controller = c; } });
+          window.__askCtl = { push: (s) => controller.enqueue(new TextEncoder().encode(s)), close: () => controller.close() };
+          return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+        };
+      }
+    });
+    try {
+      const { page } = run;
+      const pushDelta = (text) => page.evaluate((s) => window.__askCtl.push(s), 'event: delta\ndata: ' + JSON.stringify({ delta: text }) + '\n\n');
+      await openPanel(page);
+      await page.getByLabel(ko['assist.question.label']).fill('받는 대로 보여 주세요');
+      await page.locator('.lt-assist-send').click();
+      await page.waitForFunction(() => window.__askCount === 1 && !!window.__askCtl);
+      await page.locator('.lt-assist-log').getByText('답을 만드는 중이에요.').waitFor();
+      await pushDelta('첫 ');
+      await page.locator('.lt-assist-log').getByText('첫 ', { exact: false }).waitFor();
+      await pushDelta('둘째 ');
+      await page.locator('.lt-assist-log').getByText('첫 둘째 ').waitFor();
+      await pushDelta('셋');
+      await page.locator('.lt-assist-log').getByText('첫 둘째 셋').waitFor();
+      await page.evaluate(() => { window.__askCtl.push('event: error\ndata: {"error":{"code":"x"}}\n\n'); window.__askCtl.close(); });
+      await page.locator('button[data-retry-question]').waitFor();
+      assert.match(await page.locator('.lt-assist-log').innerText(), /첫 둘째 셋/, '오류 뒤에도 받은 글자가 남는다');
+      assert.equal(await page.locator('button[data-retry-question]').innerText(), ko['assist.question.retry'], '다시 묻기 단추가 보인다');
+      assert.equal(await page.locator('#assist-panel button', { hasText: ko['assist.question.retry'] }).count(), 1, '오류 뒤 다시 보내기 단추는 대화 안 하나뿐이다');
+      assert.equal(await page.locator('.lt-assist-send').innerText(), ko['assist.question.send'], '입력칸 오른쪽 단추는 원래 보내기로 둔다');
+      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.stopped'], '질문 답 오류 문구는 끊긴 사유로 쓴다');
+      await page.locator('button[data-retry-question]').click();
+      await page.waitForFunction(() => window.__askCount === 2);
+      await pushDelta('다시 받은 답');
+      await page.evaluate(() => { window.__askCtl.push('event: complete\ndata: {"status":"ok"}\n\n'); window.__askCtl.close(); });
+      await page.locator('.lt-assist-log').getByText('다시 받은 답').waitFor();
+      assert.equal(await page.locator('[data-kind="pending"]').count(), 0, '완료 뒤 보류 말풍선은 없다');
     } finally { await run.context.close(); }
   });
 });

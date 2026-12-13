@@ -1,6 +1,7 @@
-// 첫 화면에서 한 번만 보이는 짧은 안내. 로그인 여부와 무관하게 기기에 기록한다.
+// 첫 화면의 짧은 안내. #2624: 닫기 단추를 눌렀을 때만 기기에 기록한다 — 보여주기만으로는 적지 않아
+// 새로 고침해도 다시 보이고, 예전 기록 이름으로 이미 숨은 사람에게도 새 이름으로 한 번 다시 보인다.
 import { t } from '../public/v41/i18n/index.mjs';
-export const HOME_FIRST_GUIDE_KEY = 'lt41.homeFirstGuide.261205';
+export const HOME_FIRST_GUIDE_KEY = 'lt41.homeFirstGuide.261213';
 
 let shownWithoutStorage = false;
 
@@ -24,7 +25,7 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
       border:1px solid #856678;border-radius:13px;background:#18121d;color:#f5f1e9;
       box-shadow:0 7px 20px #0007;font:500 13px/1.55 var(--ui,system-ui,sans-serif);
       pointer-events:auto;text-align:center}
-    .lt-first-home-guide .lt-first-guide-copy{flex:1 1 280px;min-width:0;color:inherit;letter-spacing:0}
+    .lt-first-home-guide .lt-first-guide-copy{flex:1 1 280px;min-width:0;color:inherit;letter-spacing:0;word-break:keep-all}
     .lt-first-home-guide .lt-first-guide-buttons{display:flex;flex:0 0 auto;align-items:center;gap:6px}
     .lt-first-home-guide button{box-sizing:border-box;min-width:44px;min-height:44px;padding:7px 11px;border:1px solid #c69da5;
       border-radius:999px;background:#302433;color:#f5f1e9;cursor:pointer;font:600 13px/1.35 var(--ui,system-ui,sans-serif)}
@@ -51,21 +52,22 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
   copy.textContent = t('home.firstGuideCopy');
   const buttons = document.createElement('div');
   buttons.className = 'lt-first-guide-buttons';
-  const createButton = (label, action, className = '') => {
+  const createButton = (label, action, className = '', { dismiss = false } = {}) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
     if (className) button.className = className;
     button.addEventListener('click', () => {
       guide.classList.add('is-dismissed');
+      // #2624: 기록은 닫기 단추를 눌렀을 때만 남긴다.
+      if (dismiss) { try { store?.setItem(HOME_FIRST_GUIDE_KEY, '1'); } catch {} }
       action?.();
     });
     return button;
   };
   // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
-  buttons.append(createButton(t('home.firstGuideClose'), null, 'lt-first-guide-dismiss'));
+  buttons.append(createButton(t('home.firstGuideClose'), null, 'lt-first-guide-dismiss', { dismiss: true }));
   guide.append(copy, buttons);
   center.append(guide);
-  try { store?.setItem(HOME_FIRST_GUIDE_KEY, '1'); } catch {}
   return guide;
 }

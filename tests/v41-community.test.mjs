@@ -1020,3 +1020,79 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
   server.close();
  }
 });
+
+// #2640 1번: 언어를 고르면 회원 저장본이 화면 언어로 읽어 덮는 일이 없어야 한다.
+// 방문 화면에서는 내 작업공간 스냅샷이 owned가 아니라 기기 저장본(lt41.translationLang)이 기준이다.
+// 시험은 컨트롤러가 아니라 실제 단추 줄(chooseLang 흐름)으로 고른 언어가 요청에 반영되는지를 본다.
+test('#2640 언어 고르기: 방문 화면에서 고른 언어가 요청 언어로 간다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const api=fakeTranslateApi();
+  const {control,body}=mounted(api);
+  await tick();
+  const {toggle,picker,menu}=parts(control);
+  await picker.click();
+  const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
+  assert.ok(ja,'자주 쓰는 언어에 일본어가 있다');
+  await ja.click();
+  await tick();await tick();
+  assert.equal(api.calls.translate.at(-1)?.lang,'ja','고른 언어가 번역 요청에 실린다');
+  assert.equal(body.textContent,'[번역] cmt1','고른 언어로 번역한 글이 보인다');
+  assert.equal(body.lang,'ja','번역문 요소 언어 표시도 고른 언어로 맞는다');
+  assert.equal(toggle.textContent,'원문 보기');
+ }finally{delete globalThis.localStorage;}
+});
+
+test('#2640 언어 고르기: 회원 저장본이 있으면 그 값을 쓰고 없으면 기기 저장본을 쓴다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ globalThis.localStorage=storage;
+ try{
+  const {readTranslationLangPref}=await import('../public/v41/text-translation.mjs');
+  const memberWithPref={snapshot:()=>({owned:true}),prefs:()=>({translationLang:'ja'})};
+  const memberWithoutPref={snapshot:()=>({owned:true}),prefs:()=>({})};
+  // setTranslationMemberSource는 모듈 전역이라 기존 시험이 건드리지 않은 자리에서 잠깐 바꾼다.
+  const {setTranslationMemberSource}=await import('../public/v41/text-translation.mjs');
+  setTranslationMemberSource(()=>memberWithPref);
+  assert.equal(readTranslationLangPref(storage),'ja','회원 저장본이 있으면 그 값을 읽는다');
+  setTranslationMemberSource(()=>memberWithoutPref);
+  storage.setItem('lt41.translationLang','th');
+  assert.equal(readTranslationLangPref(storage),'th','회원 저장본이 없으면 기기 저장본을 읽는다');
+  setTranslationMemberSource(()=>null);
+ }finally{delete globalThis.localStorage;}
+});
+
+// #2640 1번 재현 모양: 방문 화면에서는 기기 저장이 막혀 lt41.* 읽기가 null로 오고,
+// 계정 저장도 방문 중 apply가 실패해 방문자 저장본이 화면 언어로만 읽힌다.
+// 이 시험은 방문 중에도 고른 언어가 메모리 기기 값으로 남고, 요청 언어로 가는지를 본다.
+test('#2640 언어 고르기: 방문 중 저장 차단은 고른 언어를 메모리 기기 값으로 남긴다',async()=>{
+ setLang('ko');
+ const storage=fakeStorage();
+ const visitStorage={
+  getItem:(key)=>key.startsWith('lt41.')?null:storage.getItem(key),
+  setItem:(key,value)=>{if(!key.startsWith('lt41.'))storage.setItem(key,value);},
+  removeItem:(key)=>{if(!key.startsWith('lt41.'))storage.removeItem(key);},
+ };
+ globalThis.localStorage=visitStorage;
+ const {setVisitMode}=await import('../public/v41/visit-mode.mjs');
+ setVisitMode(true);
+ try{
+  const {setTranslationMemberSource,readTranslationLangPref,writeTranslationLangPref}=await import('../public/v41/text-translation.mjs');
+  const visitMember={snapshot:()=>({owned:true}),prefs:()=>({}),apply:()=>{throw Error('방문 중에는 기록을 저장할 수 없어요.');}};
+  setTranslationMemberSource(()=>visitMember);
+  try{
+   writeTranslationLangPref('ja',visitStorage);
+   assert.equal(readTranslationLangPref(visitStorage),'ja','방문 중에도 고른 언어를 읽는다');
+   const api=fakeTranslateApi();
+   const {control}=mounted(api);
+   await tick();
+   const {menu}=parts(control);
+   const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
+   await ja.click();
+   await tick();await tick();
+   assert.equal(api.calls.translate.at(-1)?.lang,'ja','방문 중 고른 언어가 번역 요청에 실린다');
+  }finally{setTranslationMemberSource(()=>null);}
+ }finally{setVisitMode(false);delete globalThis.localStorage;}
+});

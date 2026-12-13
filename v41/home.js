@@ -21,6 +21,7 @@ import {DISCOVER_MIN_MOMENTS} from '../public/v41/first-tree-guide.mjs';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
+import {normalizeMemoryNotes} from '../public/v41/domain.mjs';
 import {momentListEntries, momentListTrees, momentHeadTitle} from './moment-list.js';
 import {momentExternalView, momentConnections, treeChipView} from '../public/v41/moment-detail.mjs';
 import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
@@ -31,7 +32,7 @@ import {t,onLangChange} from '../public/v41/i18n/index.mjs';
 import {shareUrlFor,shareCopyFailure} from '../public/v41/share-link.mjs';
 import {visitEntryRoute} from '../public/v41/selection-location.mjs';
 // 261116 PR 2: 카드 모드(마지막·고정·그날·무작위·트리)·숫자 줄이기 — 순수 계산 한 벌.
-import {readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount} from './home-card-mode.js';
+import {readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount, memoryDayDismissed, dismissMemoryDay} from './home-card-mode.js';
 import {writeViewCache} from '../public/v41/shell/view-preference-cache.mjs';
 const themeHost=document.getElementById('orbit');
 function syncTheme(theme){applyThemeAttribute(themeHost,appliedTheme(theme,'home'));paintPolicyLinks(themeHost?.shadowRoot,theme);}
@@ -70,7 +71,9 @@ const cardTrees=cardsPlan.cards.length?[{id:'home-cards',title:'첫 화면 카�
 const momentsRequest=parent.LT41_MOMENTS_OPEN??null;try{console.log('[home] momentsRequest',JSON.stringify(momentsRequest||null));}catch{}
 // 261116 PR 2: 카드 모드 값 — 계정 설정(LT41.prefs.homeMoment)을 먼저 보고 기기 미러, 없으면 기본(마지막).
 let homeMomentValue=readHomeMoment({prefs:parent.LT41,storage:localStorage});
-const homeMomentDay=loggedIn?homeDayMoment(context.trees):null;
+const homeMomentCandidate=trees=>loggedIn?homeDayMoment(trees):null;
+const activeMemoryDay=trees=>memoryDayDismissed(localStorage)?null:homeMomentCandidate(trees);
+const homeMomentDay=homeMomentCandidate(context.trees);
 const momentList=loggedIn?{
  trees:momentListTrees(context.trees),
  entries:momentListEntries({trees:context.trees,youtube}),
@@ -83,7 +86,9 @@ if(momentList)momentList.entries=momentList.entries.filter(available);
 let homeRerollSeed='',homeRerollCount=0;
 // #2311: ↻로 고른 순간(트리·순간 id). 목록이 갱신돼도 이 순간을 유지하기 위해 기록해 둔다.
 let homeRerollMoment=null;
-const homeMomentChoice=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+const homeMomentChoice=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,memoryDay:activeMemoryDay(context.trees),trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+let homeMemoryKind=homeMomentChoice.memoryDayKind||null;
+let homeMemoryMoment=homeMomentChoice.memoryDayKind?homeMomentChoice.moment:null;
 if(momentList){momentList.recent=homeMomentChoice.moment;}
 const setHomePortrait=moment=>{const vertical=!!(moment&&isVerticalMoment(moment));document.getElementById('orbit')?.toggleAttribute('data-lt-home-portrait',vertical);};
 setHomePortrait(homeMomentChoice.moment);
@@ -117,8 +122,8 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
 if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened},location.origin)}catch{}}
 const shadow=document.getElementById('orbit').shadowRoot;
-// #2174: 첫 방문 안내는 로그인하지 않은 손님에게만 보인다. 회원에게는 띄우지 않고 안내 열쇠도 적지 않는다.
-// 머리줄·계정 확인이 끝나(`data-lt-auth-phase=ready`) 회원 여부가 적힌 뒤에 한 번만 정한다.
+// #2174+#2624: 첫 방문 안내는 회원 여부가 적힌 뒤 한 번만 정한다. 로그아웃은 닫기 전까지 보이고,
+// 로그인 회원은 트리가 하나도 없을 때만 닫기 전까지 보인다(트리가 있으면 띄우지 않는다).
 {
  let decided=false,observer=null;
  const decide=()=>{
@@ -128,7 +133,16 @@ const shadow=document.getElementById('orbit').shadowRoot;
   if(phase!=='ready'||!member)return;
   decided=true;
   try{observer?.disconnect()}catch{}
-  if(member==='in')return;
+  if(member==='in'){
+   let treeCount=null;
+   try{
+    const trees=parent.LT41?.trees;
+    if(Array.isArray(trees))treeCount=trees.length;
+    else if(parent.document.body.dataset.treeCount)treeCount=Number(parent.document.body.dataset.treeCount);
+   }catch{}
+   const hasTrees=treeCount===null?(hasMoments||Number(presentation.centerState.treeCount)>0):treeCount>0;
+   if(hasTrees)return;
+  }
   mountHomeFirstGuide({shadowRoot:shadow});
  };
  decide();
@@ -160,6 +174,87 @@ const viewerTrees=()=>Array.isArray(parent.LT41?.trees)?parent.LT41.trees:Array.
 const viewerTree=()=>{const trees=viewerTrees();return trees.find(tree=>tree.id===viewerMoment?.treeId)||trees.find(tree=>tree.moments?.some(moment=>moment.id===viewerMoment?.id))||null;};
 const viewerTreeIndex=tree=>Math.max(0,viewerTrees().findIndex(item=>item.id===tree?.id));
 const viewerConnectionMoments=()=>{const entries=momentList?.entries||[],ordered=viewerTree()?.moments;return Array.isArray(ordered)?ordered.map(raw=>entries.find(entry=>entry.id===raw.id)||raw):entries;};
+// #2554: 다시 꺼낸 순간 카드 — 궤도recent 카드를 갈아끼우지 않고 이 화면에서 감정·한마디·덧붙임 칸만 더한다.
+const memoryDayStyle=document.createElement('style');
+memoryDayStyle.textContent=`.memory-day{position:relative;z-index:3;display:grid;gap:8px;margin:0 14px 14px;padding:10px 12px;border:1px solid var(--lt-gold-line);border-radius:12px;color:var(--lt-pearl);background:transparent}.memory-day-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.memory-day-lines{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}.memory-day-chip{display:inline-flex;align-items:center;min-height:28px;padding:2px 9px;border:1px solid var(--lt-gold-line);border-radius:999px;font-size:12px;line-height:1.5}.memory-day-note{font-size:13px;line-height:1.5;overflow-wrap:anywhere}.memory-day-close{flex:none;width:44px;height:44px;min-width:44px;padding:0;border:0;background:none;color:inherit;font-size:20px;line-height:1;cursor:pointer}.memory-day-revisit,.memory-day-save{min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}.memory-day-form{display:grid;gap:8px}.memory-day-form[hidden]{display:none}.memory-day-form label{display:grid;gap:6px;font-size:13px;line-height:1.5}.memory-day-form textarea{width:100%;box-sizing:border-box;min-height:64px;padding:10px;border:1px solid var(--lt-line);border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1.5;resize:vertical}.memory-day-status{margin:0;font-size:12px;line-height:1.5;color:var(--lt-muted)}`;
+shadow.append(memoryDayStyle);
+const pendingMemoryNotes=new Map();
+let memoryNoteSequence=0;
+function memoryRawMoment(entry){
+  if(!entry)return null;
+  const trees=viewerTrees();
+  const tree=trees.find(item=>item.id===entry.treeId)||trees.find(item=>item.moments?.some(moment=>moment.id===entry.id));
+  return tree?.moments?.find(moment=>moment.id===entry.id)||null;
+}
+function saveMemoryNote(entry,text){
+  const clean=String(text||'').trim();
+  if(!entry?.treeId||!entry?.id||!clean||parent===window)return Promise.resolve(false);
+  const raw=memoryRawMoment(entry);
+  const notes=normalizeMemoryNotes([...normalizeMemoryNotes(raw?.memoryNotes||entry.memoryNotes),{date:localDateOnly(),text:clean}]);
+  const requestId=`memory-note-${Date.now()}-${++memoryNoteSequence}`;
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>{if(pendingMemoryNotes.delete(requestId))resolve(false);},10000);
+    pendingMemoryNotes.set(requestId,{resolve,timer,moment:entry,notes});
+    try{parent.postMessage({type:MSG.boardSync,treeId:entry.treeId,moments:[{id:entry.id,memoryNotes:notes}],requestId},location.origin);}
+    catch{clearTimeout(timer);pendingMemoryNotes.delete(requestId);resolve(false);}
+  });
+}
+function paintMemoryCard(){
+  const card=shadow.querySelector('.recent-card');
+  if(!card)return;
+  const existingMemory=card.querySelector('.memory-day');
+  if(existingMemory&&homeMemoryKind&&existingMemory.dataset.memoryDay===homeMemoryKind&&card.dataset.momentId===homeMemoryMoment?.id)return;
+  existingMemory?.remove();
+  if(!homeMemoryKind||!homeMemoryMoment||card.dataset.momentId!==homeMemoryMoment.id)return;
+  const entry=homeMemoryMoment,raw=memoryRawMoment(entry);
+  const source={...(raw||{}),...entry,memoryNotes:normalizeMemoryNotes(entry.memoryNotes||raw?.memoryNotes)};
+  const label=t(homeMemoryKind==='month'?'home.memoryDayMonth':'home.memoryDayYear');
+  const head=card.querySelector('[data-recent-head]');
+  if(head){
+    const arrow=head.querySelector('.recent-head-arrow')?.cloneNode(true)||document.createElement('span');
+    if(!arrow.classList.contains('recent-head-arrow')){arrow.className='recent-head-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=' ▾';}
+    head.replaceChildren(document.createTextNode(label+' '),arrow);
+    head.setAttribute('aria-label',t('home.recentPickAria',{name:label}));
+  }
+  const section=document.createElement('section');section.className='memory-day';section.dataset.memoryDay=homeMemoryKind;section.setAttribute('aria-label',label);
+  const top=document.createElement('div');top.className='memory-day-head';
+  const lines=document.createElement('div');lines.className='memory-day-lines';
+  if(source.emotion){const chip=document.createElement('span');chip.className='memory-day-chip';chip.textContent=source.emotion;lines.append(chip);}
+  if(source.note){const note=document.createElement('span');note.className='memory-day-note';note.textContent=source.note;lines.append(note);}
+  const close=document.createElement('button');close.type='button';close.className='memory-day-close';close.dataset.memoryDismiss='';close.setAttribute('aria-label',t('home.memoryDayClose'));close.textContent='×';
+  close.onclick=()=>{dismissMemoryDay(localStorage);homeMemoryKind=null;homeMemoryMoment=null;setHomeMoment({mode:'last'});};
+  top.append(lines,close);
+  section.append(top);
+  section.addEventListener('click',event=>{
+    if(event.target.closest?.('button,textarea,input,label,form'))event.stopPropagation();
+  });
+  const revisit=document.createElement('button');revisit.type='button';revisit.className='memory-day-revisit';revisit.dataset.memoryRevisit='';revisit.setAttribute('aria-expanded','false');revisit.textContent=t('home.memoryDayRevisit');
+  const form=document.createElement('form');form.className='memory-day-form';form.dataset.memoryForm='';form.hidden=true;
+  const fieldLabel=document.createElement('label');const fieldTitle=document.createElement('span');fieldTitle.textContent=t('home.memoryDayRevisit');
+  const textarea=document.createElement('textarea');textarea.maxLength=500;textarea.rows=3;textarea.placeholder=t('home.memoryDayPlaceholder');textarea.setAttribute('aria-label',t('home.memoryDayRevisit'));
+  fieldLabel.append(fieldTitle,textarea);
+  const save=document.createElement('button');save.type='submit';save.className='memory-day-save';save.dataset.memorySave='';save.textContent=t('home.memoryDaySave');
+  const status=document.createElement('p');status.className='memory-day-status';status.dataset.memoryStatus='';status.setAttribute('role','status');status.hidden=true;
+  form.append(fieldLabel,save,status);
+  revisit.onclick=()=>{form.hidden=!form.hidden;revisit.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)textarea.focus();};
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const text=textarea.value.trim();
+    status.hidden=false;
+    if(!text){status.textContent=t('home.memoryDayFailed');return;}
+    save.disabled=true;status.textContent=t('home.memoryDaySaving');
+    const ok=await saveMemoryNote(entry,text);
+    save.disabled=false;
+    if(!ok){status.textContent=t('home.memoryDayFailed');return;}
+    form.hidden=true;revisit.setAttribute('aria-expanded','false');textarea.value='';
+    paintMemoryCard();
+    const nextStatus=shadow.querySelector('[data-memory-status]');
+    if(nextStatus){nextStatus.textContent=t('home.memoryDaySaved');nextStatus.hidden=false;}
+  });
+  section.append(revisit,form);
+  card.append(section);
+}
+paintMemoryCard();
 function fillCover(node,model){
  node.replaceChildren();
  if(model.design)node.dataset.coverDesign=model.design;else delete node.dataset.coverDesign;
@@ -403,7 +498,7 @@ addEventListener('keydown',event=>{
 });
 shadow.addEventListener('click',event=>{
  const card=event.target.closest?.('.recent-card');if(!card)return;
- if(event.target.closest?.('[data-recent-head],[data-recent-change],[data-recent-play]'))return;
+ if(event.target.closest?.('[data-recent-head],[data-recent-change],[data-recent-play],.memory-day'))return;
  event.stopPropagation();event.preventDefault();openHomeViewer(momentList?.recent||homeMomentChoice?.moment,card.querySelector('.recent-open'));
 },true);
 shadow.addEventListener('click',event=>{
@@ -543,16 +638,20 @@ if(hasMoments){
 const isPinnedMoment=c=>!!c&&homeMomentValue.mode==='pin'&&homeMomentValue.momentId===c.id&&homeMomentValue.treeId===c.treeId;
 const setHomeMoment=(next,{notifyParent=true}={})=>{
  homeMomentValue=normalizeHomeMoment(next);
+ if(homeMomentValue.mode!=='day')dismissMemoryDay(localStorage);
  // #1696: 셸을 통해 열었으면 계정/기기 쓰기는 셸의 공용 함수 한 곳에 맡긴다.
  // 셸 없이 열린 독립 화면에서는 예전처럼 기기 선택을 보관한다.
  let shellConnected=false;
  try{shellConnected=parent!==window&&!!parent.document.getElementById('view')}catch{}
  if(!shellConnected)writeViewCache(localStorage,'homeMoment',homeMomentValue);
  try{if(shellConnected&&notifyParent)parent.postMessage({type:MSG.homeMoment,value:homeMomentValue},location.origin)}catch{}
- const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+ const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentCandidate(context.trees),memoryDay:activeMemoryDay(context.trees),trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+ homeMemoryKind=picked.memoryDayKind||null;
+ homeMemoryMoment=picked.memoryDayKind?picked.moment:null;
  // #2311: 지금 화면에 보이는 카드를 기록해 둔다 — ↻가 '화면의 순간과 다른 순간'을 고르는 기준이 된다.
  if(momentList)momentList.recent=picked.moment;
  orbit?.recent?.set(picked.moment);
+ paintMemoryCard();
  setHomePortrait(picked.moment);
  closeRecentMenu();
 };
@@ -685,9 +784,11 @@ function refreshCountsFromParent(){
   // 고른 순간이 갱신된 목록에 없을 때만(사라졌을 때만) 다시 고른다. 하루 씨 규칙 자체는 그대로 둔다.
   const kept=homeRerollMoment?entries.find(entry=>entry.treeId===homeRerollMoment.treeId&&entry.id===homeRerollMoment.id):null;
   if(homeRerollMoment&&!kept)homeRerollMoment=null;
-  const picked=kept?{moment:kept}:homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
+  const picked=kept?{moment:kept}:homeMomentPick(entries,homeMomentValue,{day:homeMomentCandidate(fresh),memoryDay:activeMemoryDay(fresh),trees});
+  homeMemoryKind=picked.memoryDayKind||null;
+  homeMemoryMoment=picked.memoryDayKind?picked.moment:null;
   if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;}
-  if(picked.moment){orbit?.recent?.set(picked.moment);setHomePortrait(picked.moment);}
+  if(picked.moment){orbit?.recent?.set(picked.moment);paintMemoryCard();setHomePortrait(picked.moment);}
   // #2248: 열린 창의 순간을 고쳤으면 창도 고친 내용으로 다시 그린다. 같은 순간이 사라졌으면 창을 닫는다.
   if(viewerMoment&&viewer.classList.contains('open')){
    const same=entries.find(entry=>entry.key===viewerMoment.key);
@@ -732,7 +833,7 @@ if(hasMoments){
  const stats=await answer.json();
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
- const allTreesName=loggedIn?t('home.countAllTrees'):t('home.countAllTreesExample'),allMomentsName=t('home.countAllMoments');
+ const allTreesName=t('home.countAllTrees'),allMomentsName=t('home.countAllMoments'); // #2624: 공개 트리 실제 수라 로그인 여부와 무관하게 같은 이름이다.
  showCount('community',[
   {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
   {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}
@@ -756,7 +857,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count button{font:inherit;font-size:13px;line-height:inherit;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;text-decoration:none}
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}
-@media(max-width:480px){.center .actions:not([data-inline]){flex-direction:column;align-items:center}.center .actions:not([data-inline]) .home-action-group{flex:none;width:100%;max-width:240px}.center .actions[data-inline] .home-action-group{max-width:150px}.center .actions[data-inline]{box-sizing:border-box;padding-inline:16px}}
+@media(max-width:480px){.center .actions:not([data-inline]){flex-direction:column;align-items:center}.center .actions:not([data-inline]) .home-action-group{flex:none;width:100%;max-width:240px}.center .actions[data-inline] .home-action-group{max-width:150px}.center .actions[data-inline]{box-sizing:border-box;padding-inline:16px}/* #2625: 휴대폰 세로 쌓기에서는 묶음을 풀어 단추 셋을 먼저 나란히(같은 간격) 두고 숫자 줄은 그 아래에 둔다. 넓은 화면·한 줄 배치는 지금 그대로다. */.center .actions:not([data-inline]) .home-action-group{display:contents}.center .actions:not([data-inline]) .subtleBtn{order:1}.center .actions:not([data-inline]) .home-count{order:2;width:100%;max-width:240px}.center[data-lt-empty-owned] .actions:not([data-inline]){padding-bottom:62px}}
 .recent-menu{position:fixed;z-index:4000;inset:auto;margin:0;min-width:220px;max-width:min(300px,86vw);max-height:calc(100dvh - 16px);overflow:hidden;padding:6px;border:1px solid var(--lt-line,rgba(255,255,255,.14));border-radius:14px;background:#07070c;box-shadow:0 18px 44px rgba(0,0,0,.5)}
 .recent-menu[open]{
  display:flex;flex-direction:column;box-sizing:border-box;
@@ -875,7 +976,11 @@ if(newsCard&&homeFrame){
 addEventListener('message',event=>{
  if(event.origin!==location.origin)return;
  const type=event.data?.type;
-  if(type===MSG.motion){motionPaused=!!event.data.paused;orbit?.motion?.set?.(motionPaused);}
+  if(type===MSG.boardSaved){
+   const pending=pendingMemoryNotes.get(event.data.requestId);
+   if(pending){pendingMemoryNotes.delete(event.data.requestId);clearTimeout(pending.timer);if(event.data.ok)pending.moment.memoryNotes=pending.notes;pending.resolve(!!event.data.ok);}
+  }
+  else if(type===MSG.motion){motionPaused=!!event.data.paused;orbit?.motion?.set?.(motionPaused);}
   else if(type===MSG.homeCards){location.reload();}
   else if(type===MSG.homeMomentSet){homeRerollMoment=null;setHomeMoment(event.data.value);}
 
@@ -934,7 +1039,7 @@ if(!loggedIn)shadow.querySelector('[data-do="index"]')?.remove();
 shadow.querySelector('[data-home-account]')?.remove();
 shadow.querySelectorAll('.firstMark').forEach(e=>e.textContent=t('tree.firstMoment'));
 const dialog=shadow.querySelector('dialog');
-const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');if(b&&b.textContent!=='책 열기')b.textContent='책 열기';});
+const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');const label=t('moment.detail.readBook');if(b&&b.textContent!==label)b.textContent=label;});
 labels.observe(dialog,{childList:true,subtree:true});
 addEventListener('pagehide',()=>labels.disconnect(),{once:true});
 addEventListener('pagehide',()=>orbit(),{once:true});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment, editTreeBlurbs, TREE_BLURB_LIMITS } from '../src/domain.js';
+import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment, editTreeBlurbs, TREE_BLURB_LIMITS, appendMemoryNote } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -29,6 +29,19 @@ test('validated serialization preserves the emotional path', () => {
   const reloaded = validateState(JSON.parse(JSON.stringify(stateOf(connected))));
   assert.equal(reloaded.trees[0].moments[1].parentId, first.moments[0].id);
   assert.equal(reloaded.trees[0].moments[1].relation, '직접 만나고 싶어서');
+});
+test('#2554 다시 보니 한마디는 새 순간이 아니라 순간 문서 안 덧붙임으로 남는다', () => {
+  const tree = createTree(input());
+  const id = tree.moments[0].id;
+  const appended = appendMemoryNote(tree, id, {text: '  지금 다시 봐도 울컥해요  ', date: '2026-11-16'}, '2026-11-16T12:00:00.000Z');
+  assert.equal(appended.moments.length, 1, '새 순간을 만들지 않는다');
+  assert.deepEqual(appended.moments[0].memoryNotes, [{date: '2026-11-16', text: '지금 다시 봐도 울컥해요'}]);
+  const saved = validateState(JSON.parse(JSON.stringify(stateOf(appended)))).trees[0].moments[0];
+  assert.deepEqual(saved.memoryNotes, [{date: '2026-11-16', text: '지금 다시 봐도 울컥해요'}], '상태 저장 검사를 지나도 덧붙임이 남는다');
+  const edited = validateState(stateOf(editMoment(appended, id, {...input('새 제목'), note: '새 마음 한마디'}))).trees[0].moments[0];
+  assert.deepEqual(edited.memoryNotes, saved.memoryNotes, '순간을 고쳐도 덧붙임은 지워지지 않는다');
+  assert.throws(() => appendMemoryNote(tree, id, {text: ' ', date: '2026-11-16'}), /다시 남긴 마음/);
+  assert.throws(() => appendMemoryNote(tree, id, {text: '날짜가 틀린 글', date: '2026-02-31'}), /다시 남긴 마음/);
 });
 test('#638: 자세한 추가에서 적은 제목은 마음 한마디가 있어도 그대로 저장된다', () => {
   // 저장 경로 전체(입력 검사 → 순간 담기 → 상태 저장 검사)를 돌린다 — 클라이언트 apply('add')가 밟는 순서.
