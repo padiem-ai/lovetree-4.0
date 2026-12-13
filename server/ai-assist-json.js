@@ -177,33 +177,64 @@ export function buildIntroRequest({ subjectId, tree, kinds = INTRO_KINDS, userHa
   };
 }
 
+// #2646: 버린 이유별 개수 — 태그 원문·순간 id 값은 남기지 않고 개수만 센다.
+function bumpDropped(droppedByReason, reason) {
+  droppedByReason[reason] = (droppedByReason[reason] || 0) + 1;
+}
+
 // 제안 태그: 창구와 같이 24자를 넘는 태그는 잘라 쓰지 않고 버린다(자른 태그는 뜻이 바뀐다). 중복은 하나만.
-function proposalTags(value, limit, maxChars) {
+// 상한을 넘겨 버리는 태그도 이유(tag_over_limit)로 센다 — 출력 태그는 종전과 같다.
+function proposalTags(value, limit, maxChars, droppedByReason = {}) {
   const out = [];
   for (const raw of Array.isArray(value) ? value : []) {
     const tag = typeof raw === 'string' ? raw.replace(CONTROL_CHARS, ' ').trim() : '';
-    if (!tag || Array.from(tag).length > maxChars || out.includes(tag)) continue;
+    if (!tag) { bumpDropped(droppedByReason, 'empty_tag'); continue; }
+    if (Array.from(tag).length > maxChars) { bumpDropped(droppedByReason, 'tag_too_long'); continue; }
+    if (out.includes(tag)) { bumpDropped(droppedByReason, 'duplicate_tag'); continue; }
+    if (out.length >= limit) { bumpDropped(droppedByReason, 'tag_over_limit'); continue; }
     out.push(tag);
-    if (out.length >= limit) break;
   }
   return out;
 }
 
-/** 창구 답을 다시 검사한다 — 요청에 없는 순간·길이를 넘는 태그는 버리고, 이미 있던 태그는 빼며, 한 순간에 TIDY_TAGS_PER_MOMENT개까지. */
+// #2646: 창구가 숫자로 돌려준 id·앞뒤 공백·대소문자만 다르게 돌려준 id를 같은 순간으로 본다.
+// 요청에 보낸 id 집합에 정확히 하나만 대응할 때만 통과한다(모호하면 버린다). 접두사 등은 맞추지 않는다.
+function tidySentId(rawId, sent, sentByLower) {
+  let candidate = '';
+  if (typeof rawId === 'string') candidate = rawId.trim();
+  else if (typeof rawId === 'number' && Number.isFinite(rawId)) candidate = String(rawId).trim();
+  else return '';
+  if (!candidate) return '';
+  if (sent.has(candidate)) return candidate;
+  return sentByLower.get(candidate.toLowerCase()) || '';
+}
+
+/** 창구 답을 다시 검사한다 — 요청에 없는 순간·길이를 넘는 태그는 버리고, 이미 있던 태그는 빼며, 한 순간에 TIDY_TAGS_PER_MOMENT개까지.
+ * #2646: 버린 개수(dropped)와 이유별 개수(droppedByReason: unknown_id·duplicate_moment·no_valid_tags·empty_tag·tag_too_long·duplicate_tag·tag_over_limit)를 돌려준다.
+ * trimmed는 종전대로 제안 자체를 버릴 때만 켠다(태그만 버려서 제안이 남으면 켜지 않는다). */
 export function normalizeTidyAnswer(raw, request) {
-  const sent = new Set(request.sentIds);
+  const sent = new Set((Array.isArray(request?.sentIds) ? request.sentIds : []).map((id) => String(id)));
+  const sentByLower = new Map();
+  for (const id of sent) {
+    const key = id.toLowerCase();
+    if (sentByLower.has(key) && sentByLower.get(key) !== id) sentByLower.set(key, null);
+    else if (!sentByLower.has(key)) sentByLower.set(key, id);
+  }
+  const droppedByReason = {};
   const proposals = [];
   const seen = new Set();
   let trimmed = false;
   for (const entry of Array.isArray(raw?.tag_proposals) ? raw.tag_proposals : []) {
-    const id = typeof entry?.moment_id === 'string' ? entry.moment_id : '';
-    if (!sent.has(id) || seen.has(id)) { trimmed = true; continue; }
-    const tags = proposalTags(entry.tags, TIDY_TAGS_PER_MOMENT, TIDY_TAG_MAX_CHARS);
-    if (!tags.length) { trimmed = true; continue; }
+    const id = tidySentId(entry?.moment_id, sent, sentByLower);
+    if (!id) { trimmed = true; bumpDropped(droppedByReason, 'unknown_id'); continue; }
+    if (seen.has(id)) { trimmed = true; bumpDropped(droppedByReason, 'duplicate_moment'); continue; }
+    const tags = proposalTags(entry.tags, TIDY_TAGS_PER_MOMENT, TIDY_TAG_MAX_CHARS, droppedByReason);
+    if (!tags.length) { trimmed = true; bumpDropped(droppedByReason, 'no_valid_tags'); continue; }
     seen.add(id);
     proposals.push({ moment_id: id, tags });
   }
-  return { proposals, trimmed };
+  const dropped = Object.values(droppedByReason).reduce((sum, count) => sum + count, 0);
+  return { proposals, trimmed, dropped, droppedByReason };
 }
 export function normalizeIntroAnswer(raw, request) {
   const proposals = [];
@@ -654,12 +685,12 @@ export function createAssistJsonHandler({
         const reason = error instanceof LaneError && error.reason ? error.reason : 'unreachable';
         log(lane === 'tree_review'
           ? { lane, result: code, reason, dropped: 0 }
-          : { lane, result: code, reason, ms: now() - started, moments: built.considered, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
+          : { lane, result: code, reason, ms: now() - started, moments: built.considered, ...(lane === 'tree_tidy' ? { dropped: {} } : {}), ...(error?.fields?.length ? { invalid: error.fields } : {}) });
         emit(metrics.failed);
         if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: FAILURE_MESSAGES[code] || FAILURE_MESSAGES.assist_unreachable } });
         throw error;
       }
-      if (answer.status === 'limited') { emit(metrics.limited); log(lane === 'tree_review' ? { lane, result: 'limited', reason: 'upstream_limited', dropped: 0 } : { lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
+      if (answer.status === 'limited') { emit(metrics.limited); log(lane === 'tree_review' ? { lane, result: 'limited', reason: 'upstream_limited', dropped: 0 } : { lane, result: 'limited', ms: now() - started, ...(lane === 'tree_tidy' ? { dropped: {} } : {}) }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
       if (lane === 'tree_review') {
         const normalized = normalizeReviewAnswer(answer, built);
         if (answer.status === 'unavailable' || (!normalized.findings.length && !normalized.proposals.length)) {
@@ -675,11 +706,12 @@ export function createAssistJsonHandler({
       if (answer.status === 'unavailable' || !normalized.proposals.length) {
         // reason(#2646): 창구가 unavailable로 답했는지(upstream_unavailable), 제안 칸 모양이 아닌지(shape), 검사 뒤 제안이 0개인지(empty)를 가른다.
         const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(lane === 'tree_tidy' ? answer.tag_proposals : answer.blurb_proposals) ? 'shape' : 'empty';
-        emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered }); return reply(200, { status: 'unavailable', proposals: [] });
+        // #2646: 버린 이유별 개수는 개수만 남긴다(태그 원문·순간 id 값 없음). tree_review의 dropped와 같은 자리다.
+        emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered, ...(lane === 'tree_tidy' ? { dropped: normalized.droppedByReason } : {}) }); return reply(200, { status: 'unavailable', proposals: [] });
       }
       const status = answer.status === 'partial' || normalized.trimmed ? 'partial' : 'ok';
       emit(metrics.ok);
-      log({ lane, result: status, ms: now() - started, moments: built.considered, proposals: normalized.proposals.length });
+      log({ lane, result: status, ms: now() - started, moments: built.considered, proposals: normalized.proposals.length, ...(lane === 'tree_tidy' ? { dropped: normalized.droppedByReason } : {}) });
       return reply(200, {
         status, proposals: normalized.proposals, considered: built.considered, remaining: built.remaining ?? 0,
         ...(lane === 'intro' ? { kinds: built.kinds } : {})
