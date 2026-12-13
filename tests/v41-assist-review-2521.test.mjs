@@ -89,9 +89,10 @@ test('#2521 2단계 A 서버: 켜지면 요청 모양(내 트리만·가지·순
   const res = await w.ask({ tree_id: 'rt-own' });
   assert.equal(w.upstream.state.calls, 1);
   const sent = w.upstream.state.bodies[0];
-  assert.deepEqual(Object.keys(sent).sort(), ['mode', 'review', 'user_hash']);
+  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'mode', 'review', 'user_hash']);
   assert.equal(sent.mode, 'tree_review');
-  assert.equal(sent.review.locale, 'ko');
+  assert.equal(sent.locale, 'ko', 'locale은 mode·user_hash와 같은 최상위 자리(Chat 계약)');
+  assert.equal('locale' in sent.review, false, 'review 안에는 locale이 없다');
   assert.deepEqual(sent.review.tree, { id: 'rt-own', name: '봄날 모음 트리' });
   assert.deepEqual(sent.review.branches.map((b) => b.id), ['brA', 'brB'], '가지 목록(시작 순간 아래 가지들)');
   assert.ok(sent.review.moments.length <= REVIEW_MOMENT_LIMIT, '순간은 한도를 넘지 않는다');
@@ -152,14 +153,14 @@ test('#2521 화면 언어를 요청에 담고 창구의 해당 언어 reason을 
   try {
     setLang('en');
     const out = await feature.request(ctx, { fetchImpl: send });
-    assert.equal(w.upstream.state.bodies[0].review.locale, 'en');
+    assert.equal(w.upstream.state.bodies[0].locale, 'en');
     assert.equal(out.data.findings[0].reason, reason);
     assert.ok(JSON.stringify(feature.card(out, ctx, 1).messages).includes(reason));
     setLang('ko');
     await feature.request(ctx, { fetchImpl: send });
-    assert.equal(w.upstream.state.bodies[1].review.locale, 'ko');
+    assert.equal(w.upstream.state.bodies[1].locale, 'ko');
     await w.ask({ tree_id: 'rt-own', locale: 'fr' });
-    assert.equal(w.upstream.state.bodies[2].review.locale, 'ko');
+    assert.equal(w.upstream.state.bodies[2].locale, 'ko');
   } finally { setLang('ko'); }
 });
 

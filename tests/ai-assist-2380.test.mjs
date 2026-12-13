@@ -921,7 +921,24 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
 });
 
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
-import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildTidyRequest, buildReviewRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+
+test('#2521 locale 위치: tree_tidy는 locale을 보내지 않고 tree_review는 최상위 자리(mode·user_hash 옆)에 둔다', () => {
+  const tree = { id: 'rt-own', title: '봄날 트리', moments: [
+    { id: 'm1', title: '봄날 무대', keywords: [], date: '2026-01-01', createdOrder: 1 },
+    { id: 'm2', title: '두 번째 무대', keywords: ['노래:봄날'], date: '2026-01-02', createdOrder: 2 },
+  ] };
+  const tidy = buildTidyRequest({ subjectId: J_SUBJECT, tree, userHashSecret: '비밀' });
+  assert.ok(tidy, '태그 없는 순간이 있어 본문을 만든다');
+  assert.deepEqual(Object.keys(tidy.body).sort(), ['mode', 'tidy', 'user_hash'], 'tree_tidy 최상위 키');
+  assert.equal(JSON.stringify(tidy.body).includes('"locale"'), false, 'tree_tidy는 locale을 어디에도 보내지 않는다');
+  const review = buildReviewRequest({ subjectId: J_SUBJECT, tree, locale: 'en', userHashSecret: '비밀' });
+  assert.ok(review);
+  assert.equal(review.body.locale, 'en', 'tree_review locale은 mode·user_hash와 같은 최상위 자리');
+  assert.equal('locale' in review.body.review, false, 'review 안에는 locale이 없다(Chat이 400으로 거절하던 자리)');
+  assert.deepEqual(Object.keys(review.body).sort(), ['locale', 'mode', 'review', 'user_hash']);
+  assert.equal(buildReviewRequest({ subjectId: J_SUBJECT, tree, locale: 'fr', userHashSecret: '비밀' }).body.locale, 'ko', '지원하지 않는 언어는 ko로');
+});
 
 test('import_sort는 로그인 회원 한도와 등급을 쓰고 파일·주소·날짜를 전달하지 않는다', async () => {
   const requests = [], rates = [];
