@@ -93,7 +93,8 @@ body[data-lt-assist=side]:not(.lt-assist-floating) #community-panel{container-ty
 .lt-assist-panel[data-side=left] .lt-assist-resize{right:-6px}
 .lt-assist-corner{position:absolute;right:0;bottom:0;width:22px;height:22px;z-index:9;cursor:nwse-resize;touch-action:none}
 .lt-assist-corner:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
-.lt-assist-panel[data-float]{position:fixed;inset:auto;z-index:60;border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);box-shadow:0 18px 60px #0009}
+/* #stage>.lt-assist-panel(ID 포함)보다 우선하려고 ID를 함께 쓴다 */
+#stage>.lt-assist-panel[data-float]{position:fixed;inset:auto;z-index:60;border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);box-shadow:0 18px 60px #0009}
 .lt-assist-panel[data-float] .lt-assist-resize{left:-6px}
 .lt-assist-panel[data-side=left]{left:0;right:auto;border-inline-start:0;border-inline-end:1px solid var(--lt-line)}
 body.lt-assist-floating[data-lt-assist=side] #stage>iframe{width:100%;margin-inline-start:0}

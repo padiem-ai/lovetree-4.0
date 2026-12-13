@@ -118,3 +118,194 @@ test('도우미 판: 1000px 아래에서는 아래에서 올라오는 판으로 
   }
   await browser.close().catch(() => {});
 });
+
+async function clickDockButton(page, needle) {
+  await page.evaluate((needle) => {
+    const btn = [...document.querySelectorAll('.lt-assist-dockbar button')].find(b => b.textContent.includes(needle));
+    if (!btn) throw new Error('dock button not found: ' + needle);
+    btn.click();
+  }, needle);
+  await page.waitForTimeout(250);
+}
+const panelRect = (page) => page.locator('#stage > .lt-assist-panel').evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+});
+
+test('도우미 판: 폭 끌기·키보드 조절과 최소/최대(300~560)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const browser = await chromium.launch({ headless: true });
+  const { server, ctx, page, base } = await openShell(browser, { width: 1440 });
+  try {
+    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(page);
+    assert.equal(Math.round((await panelRect(page)).width), 400, '기본 폭 400');
+    const handle = page.locator('.lt-assist-resize');
+    await handle.waitFor({ timeout: 10000 });
+    assert.equal(await handle.getAttribute('role'), 'separator', '손잡이에 separator 역할');
+    assert.ok(await handle.getAttribute('aria-label'), '손잡이에 접근성 이름');
+    const box = await handle.boundingBox();
+    // 손잡이 가운데(=판 왼쪽 끝)에서 80 왼쪽으로 끈다.
+    await page.mouse.move(box.x + box.width / 2, box.y + 120);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + 120, { steps: 8 });
+    await page.mouse.up();
+    assert.equal(Math.round((await panelRect(page)).width), 480, '왼쪽으로 80 끌면 폭 480');
+    await handle.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(Math.round((await panelRect(page)).width), 464, '오른쪽 화살표는 오른쪽 붙임에서 폭을 좁힌다');
+    await page.keyboard.press('End');
+    assert.equal(Math.round((await panelRect(page)).width), 560, '최대 560');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(Math.round((await panelRect(page)).width), 560, '최대에서는 더 커지지 않는다');
+    await page.keyboard.press('Home');
+    assert.equal(Math.round((await panelRect(page)).width), 300, '최소 300');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(Math.round((await panelRect(page)).width), 300, '최소에서는 줄지 않는다');
+  } finally {
+    await ctx.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('도우미 판: 왼쪽 붙이기 시 본문이 오른쪽으로 비켜선다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const browser = await chromium.launch({ headless: true });
+  const { server, ctx, page, base } = await openShell(browser, { width: 1440 });
+  try {
+    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(page);
+    await clickDockButton(page, '왼쪽에 붙이기');
+    const probe = await page.evaluate(() => {
+      const panel = document.querySelector('#stage > .lt-assist-panel').getBoundingClientRect();
+      const dialog = document.querySelector('#community-panel').getBoundingClientRect();
+      const cards = [...document.querySelectorAll('#community-list .community-card')];
+      return { panelLeft: panel.left, panelRight: panel.right, dialogLeft: dialog.left, minCardLeft: Math.min(...cards.map(c => c.getBoundingClientRect().left)) };
+    });
+    assert.ok(Math.abs(probe.panelLeft) <= 1, '판이 왼쪽 끝에 붙는다');
+    assert.ok(probe.dialogLeft >= probe.panelRight - 1, `둘러보기 창(${probe.dialogLeft})이 판 오른쪽 끝(${probe.panelRight})부터 시작한다`);
+    assert.ok(probe.minCardLeft >= probe.panelRight - 1, '첫 칸도 판에 가리지 않는다');
+    await clickDockButton(page, '오른쪽에 붙이기');
+    const back = await panelRect(page);
+    assert.ok(Math.abs(back.right - 1440) <= 1, '오른쪽으로 되돌리면 오른쪽 끝에 붙는다');
+  } finally {
+    await ctx.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('도우미 판: 떠 있기에서 옮기기·크기 조절·화면 밖 가둠, 본문은 비켜서지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const browser = await chromium.launch({ headless: true });
+  const { server, ctx, page, base } = await openShell(browser, { width: 1440 });
+  try {
+    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(page);
+    await clickDockButton(page, '떠 있기');
+    const floatState = await page.evaluate(() => {
+      const panel = document.querySelector('#stage > .lt-assist-panel');
+      return { isFloat: panel.hasAttribute('data-float'), pos: getComputedStyle(panel).position, bodyFloat: document.body.classList.contains('lt-assist-floating') };
+    });
+    assert.equal(floatState.isFloat, true, '떠 있기 상태');
+    assert.equal(floatState.pos, 'fixed', '떠 있는 판은 fixed');
+    assert.equal(floatState.bodyFloat, true, '본문 비켜서기 해제 표시');
+    const before = await panelRect(page);
+    // 머리(줄) 끌기: 왼쪽·아래로 이동
+    const grip = page.locator('.lt-assist-dock-grip');
+    const gbox = await grip.boundingBox();
+    await page.mouse.move(gbox.x + 20, gbox.y + gbox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(gbox.x - 180, gbox.y - 40, { steps: 8 });
+    await page.mouse.up();
+    const moved = await panelRect(page);
+    assert.ok(moved.left < before.left - 100, `머리를 끌면 왼쪽으로 옮겨진다 (${before.left} → ${moved.left})`);
+    // 모서리 끌기: 키우기
+    const corner = page.locator('.lt-assist-corner');
+    const cbox = await corner.boundingBox();
+    await page.mouse.move(cbox.x + 10, cbox.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(cbox.x + 90, cbox.y + 50, { steps: 8 });
+    await page.mouse.up();
+    const grown = await panelRect(page);
+    assert.ok(grown.width > moved.width + 40 && grown.height >= moved.height, `모서리를 끌면 커진다 (${moved.width}x${moved.height} → ${grown.width}x${grown.height})`);
+    // 화면 오른쪽 밖으로 끌어 가둠 확인
+    const g2 = await grip.boundingBox();
+    await page.mouse.move(g2.x + 20, g2.y + g2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2000, g2.y, { steps: 10 });
+    await page.mouse.up();
+    const clamped = await panelRect(page);
+    assert.ok(clamped.right <= 1441 && clamped.left >= 0, `화면 밖에 나가지 않는다 (left ${clamped.left}, right ${clamped.right})`);
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('.lt-assist-dockbar button')].find(b => b.textContent.trim() === '붙이기');
+      if (!btn) throw new Error('dock-back button not found');
+      btn.click();
+    });
+    await page.waitForTimeout(250);
+    const docked = await page.evaluate(() => document.querySelector('#stage > .lt-assist-panel').hasAttribute('data-float'));
+    assert.equal(docked, false, '붙이기로 돌아오면 떠 있기 속성이 빠진다');
+  } finally {
+    await ctx.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('도우미 판: 마지막 모양(폭·쪽·떠 있기 위치)을 기억해 다시 열고, 저장 실패 시 기본값으로 동작한다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const browser = await chromium.launch({ headless: true });
+  const { server, ctx, page, base } = await openShell(browser, { width: 1440 });
+  try {
+    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(page);
+    const handle = page.locator('.lt-assist-resize');
+    await handle.waitFor({ timeout: 10000 });
+    await handle.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await clickDockButton(page, '왼쪽에 붙이기');
+    await clickDockButton(page, '떠 있기');
+    const before = await panelRect(page);
+    await page.click('#assist-toggle'); // 닫기
+    await page.waitForTimeout(300);
+    await page.click('#assist-toggle'); // 다시 열기
+    await page.locator('#stage > .lt-assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(300);
+    const reopened = await panelRect(page);
+    assert.ok(Math.abs(reopened.width - before.width) <= 2 && Math.abs(reopened.left - before.left) <= 2, `다시 열면 같은 자리·크기 (${before.left},${before.width} → ${reopened.left},${reopened.width})`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(page);
+    const afterReload = await panelRect(page);
+    const isFloat = await page.evaluate(() => document.querySelector('#stage > .lt-assist-panel').hasAttribute('data-float'));
+    assert.equal(isFloat, true, '새로고침 뒤에도 떠 있기 모양을 연다');
+    assert.ok(Math.abs(afterReload.width - before.width) <= 2, '새로고침 뒤에도 같은 폭');
+  } finally {
+    await ctx.close().catch(() => {});
+    await new Promise((r) => server.close(r));
+  }
+  // 저장 실패: 기본값으로 열린다
+  const broken = await openShell(browser, {
+    width: 1440,
+    init: () => {
+      const orig = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'lt41.assistLayout') throw new Error('quota'); return orig.call(this, k, v); };
+    },
+  });
+  try {
+    await broken.page.goto(`${broken.base}/v41/?account=1#explore`, { waitUntil: 'load', timeout: 60000 });
+    await broken.page.waitForSelector('#community-panel[open] #community-list .community-card', { timeout: 20000 });
+    await openPanel(broken.page);
+    assert.equal(Math.round((await panelRect(broken.page)).width), 400, '저장 실패에도 기본 폭 400으로 열린다');
+  } finally {
+    await broken.ctx.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await new Promise((r) => broken.server.close(r));
+  }
+});
