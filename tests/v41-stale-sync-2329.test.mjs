@@ -182,7 +182,7 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-  let release, requested;
+  let release, requested, reads = 0;
   const held = new Promise(resolve => { release = resolve; });
   const requestedWorkspace = new Promise(resolve => { requested = resolve; });
   const workspace = { revision: 1, state: { version: 1, trees: [chainTree()], prefs: {} }, subject: 'fixture-2710', writeSubjectBound: true, savedAt: at(1) };
@@ -190,7 +190,7 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin !== base) return route.abort();
-      if (url.pathname === '/api/workspace') { requested(); await held; return route.fulfill({ json: workspace }).catch(() => {}); }
+      if (url.pathname === '/api/workspace') { if (++reads === 1) { requested(); await held; } return route.fulfill({ json: workspace }).catch(() => {}); }
       if (url.pathname === '/api/account' || url.pathname === '/api/subject') return route.fulfill({ json: { ok: true, subject: workspace.subject } });
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
       return route.continue();
@@ -200,12 +200,19 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
     await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
     await requestedWorkspace;
     await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
+    await page.locator('#stage-loading').waitFor({ state: 'visible', timeout: 3000 });
     await page.clock.fastForward(10500);
     const failed = page.locator('#stage-loading-failed');
     assert.equal(await failed.isVisible(), true, '10초 뒤 실패를 보인다');
     assert.match(await failed.innerText(), /불러오지 못했어요/);
     assert.equal(await failed.getByRole('button', { name: '다시 시도' }).isVisible(), true);
     assert.equal(await page.locator('#stage-loading-retry').isVisible(), false, '페이지 전체 새로고침이 아니다');
+    await failed.getByRole('button', { name: '다시 시도' }).click();
+    await page.waitForFunction(() => !document.getElementById('view')?.hidden && /track32-bookshelf/.test(document.getElementById('view')?.contentWindow?.location.pathname || ''), null, { timeout: 15000 });
+    assert.ok(reads >= 2, '다시 시도는 기록을 새로 읽는다');
+    release();
+    await page.waitForTimeout(300);
+    assert.match(await page.locator('#view').evaluate(frame => frame.contentWindow.location.pathname), /track32-bookshelf/, '이전 요청이 늦게 끝나도 선택을 유지한다');
   } finally {
     release(); await context.close(); await browser.close(); await new Promise(resolve => server.close(resolve));
   }

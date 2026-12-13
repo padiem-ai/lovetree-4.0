@@ -106,7 +106,7 @@ export function createStageLoading(deps) {
     if (text) text.hidden = false;
     if (retry) retry.hidden = true;
   }
-  function start(next) {
+  function start(next, { onTimeout } = {}) {
     // 접기 메뉴에서 목록 연결을 기다린 시간도 같은 둘러보기 요청에 포함한다.
     if (active && kind === 'explore' && next === kind) return;
     cancel();
@@ -115,7 +115,10 @@ export function createStageLoading(deps) {
     active = true;
     if (contentReady()) { ready(); return; }
     delayTimer = setTimeout(show, 800);
-    slowTimer = setTimeout(showSlow, 10000);
+    slowTimer = setTimeout(() => {
+      if (active && !failureShowing() && !contentReady() && typeof onTimeout === 'function') onTimeout();
+      else showSlow();
+    }, 10000);
     pollTimer = setInterval(() => { if (!failureShowing() && contentReady()) ready(); }, 120);
   }
   if (retry) retry.onclick = () => { try { location.reload(); } catch {} };
