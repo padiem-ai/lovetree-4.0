@@ -115,6 +115,14 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
     await assert.doesNotReject(() => list.getByText('지금', { exact: true }).waitFor({ state: 'visible', timeout: 5000 }));
     const next = list.locator('.moments-preview-card').filter({ hasText: '다음' }).first();
     await assert.doesNotReject(() => next.waitFor({ state: 'visible', timeout: 5000 }));
+    assert.match(await next.innerText(), /세로 순간 2/);
+    assert.equal(await next.evaluate(e => { const p=document.createElement('i'); p.style.color='var(--lt-gold)'; e.append(p); const v=getComputedStyle(p).color; p.remove(); return getComputedStyle(e).borderTopColor===v; }), true);
+    await assert.doesNotReject(() => list.getByText('1 / 12', { exact: true }).waitFor({ state: 'visible', timeout: 3000 }));
+    await next.click();
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm002222222b');
+    await world.page.keyboard.press('ArrowDown');
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm003333333c');
+    await assert.doesNotReject(() => list.getByText('3 / 12', { exact: true }).waitFor({ state: 'visible', timeout: 3000 }));
   } finally {
     if (world) { await world.ctx.close(); await new Promise(r => world.server.close(r)); }
     await browser.close();

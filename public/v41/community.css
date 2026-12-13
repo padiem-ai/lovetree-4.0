@@ -782,6 +782,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  .moments-preview-info{flex:0 0 auto}
  /* 카드 네 칸이 칸 높이를 똑같이 나눠 갖는다. 그림은 칸에 맞춰 늘고 줄어, 그림이 늦게 와도 칸 크기는 변하지 않는다. */
  .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:8px;min-height:0}
+ .moments-preview-next .moments-preview-list{display:grid;grid-template-rows:none;grid-auto-rows:minmax(112px,auto);overflow-y:auto;overscroll-behavior:contain}
+ .moments-preview-next .moments-preview-card.is-next{border-color:var(--lt-gold)}
  .moments-preview-card{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) min-content;align-items:stretch;gap:8px;min-height:0;text-decoration:none}
  .moments-preview-art{position:relative;width:auto;height:auto;min-height:0;background:var(--lt-stage)}
  /* 그림은 흐린 배경(.lt-video-thumb-backdrop, z-index:-1)보다 위에 둔다. 둘러보기 목록 표지(.community-cover-image)와 같은 층 순서다.

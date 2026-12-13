@@ -229,7 +229,7 @@ let soundButton=null;
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,activeTag='';
  let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null;
  const viewed=new Set();
- let previewHasMore=false;
+ let previewHasMore=false,previewCurrentKey='';
  let includeStill=readIncludeStill();
  let stillMixer=createStillMomentMixer();
  const stillTimer=createStillMomentTimer({
@@ -296,6 +296,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   const rows=sidePreviews?.matches?items.slice(index):items.slice(index+1,index+1+previewCount());
   paintPreviewList(nextPreview.list,rows,previewHasMore?'':t('explore.noNextMoment'),down);
   if(sidePreviews?.matches){
+   const key=momentFeedKey(current());
+   if(key!==previewCurrentKey){nextPreview.list.scrollTop=0;previewCurrentKey=key;}
+   nextPreview.note.textContent=(index+1)+' / '+(scope==='tree'&&treeMomentTotal?treeMomentTotal:items.length);
    [...nextPreview.list.querySelectorAll('.moments-preview-card')].forEach((button,i)=>{
     button.classList.toggle('is-current',i===0);button.classList.toggle('is-next',i===1);
     let badge=button.querySelector('.moments-preview-badge');
