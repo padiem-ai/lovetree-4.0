@@ -41,6 +41,9 @@ const NO_STORE={'cache-control':'no-store, max-age=0',pragma:'no-cache','x-conte
 // '다른 팬 보기' 응답의 개수 제한(#627 3단계) — 요청 파라미터로 늘리지 않는다.
 const TAG_MOMENT_LIMIT=30;
 const FAN_PICKS_LIMIT=12;
+// #2521 2단계 B: 추가할 만한 영상 후보 — 같은 노래 다른 무대는 #2368 상한(6) 안에서, 전체는 최대 8개.
+const MORE_VIDEO_LIMIT=8;
+const MORE_SONG_LIMIT=6;
 // #1025 1단계 '순간' 보기 — 한 번에 내려주는 세로 순간 상한(요청으로 늘리지 않는다).
 const MOMENT_FEED_LIMIT=30;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -807,6 +810,107 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     }
    }
    return {items:groupFanScenes(entries,{excludeSubjectId:viewerSubjectId,durationSeconds})};
+  },
+  // #2521 2단계 B: 이 트리에 추가할 만한 영상 후보 — AI 호출 없이 서버 규칙으로만 고른다(읽기 전용).
+  // 1) 같은 노래 다른 무대: #2368과 같은 묶음 자격(자동 태그 노래 key)인 다른 사람 공개 순간.
+  // 2) 팬이 많이 담은 장면: #2516과 같은 묶기(8초 창·서로 다른 사람 3명 이상)를 같은 노래·가수 태그가 닿는 영상에 적용한다.
+  // 이미 이 트리에 담은 영상은 두 출처에서 모두 빼고, 본인·시험 계정·AI 명예회원 공개분도 뺀다(장면 쪽 기본 판정과 동일).
+  // 영상 길이는 저장본에 없어 묻지 않는다 — #2516도 길이를 모르면 팬 장면을 그대로 낸다(유튜브 호출 없음).
+  // 응답에는 영상 정보와 장면 초·사람 수만 넣는다 — 누가 담았는지는 넣지 않는다. 트리가 없으면 null(호출 쪽이 404로 답한다).
+  async moreVideoCandidates({subjectId=null,treeId=''}={}){
+   const wantTree=String(treeId||'').trim();
+   if(!subjectId||!wantTree)return null;
+   const videoOf=m=>youtubeIdFrom(m?.url||m?.externalUrl||'')||'';
+   let ownTree=null;
+   try{
+    const stored=await workspaceRepo.load({productId,subjectId});
+    ownTree=readStoredDocument(stored?.doc)?.state?.trees?.find(t=>t.id===wantTree)||null;
+   }catch{ownTree=null;}
+   if(!ownTree)return null;
+   const treeVideos=new Set();
+   for(const m of Array.isArray(ownTree.moments)?ownTree.moments:[]){const v=videoOf(m);if(v)treeVideos.add(v);}
+   if(!treeVideos.size)return {candidates:[]};
+   const ownTags=await loadAutoTagsForMoments(videoAutoTagsRepo,ownTree.moments||[]);
+   const songKeys=new Set(),singerKeys=new Set();
+   for(const tags of ownTags.values())for(const t of tags){
+    if(t.type==='song')songKeys.add(t.key);
+    else if(t.type==='singer')singerKeys.add(t.key);
+   }
+   if(!songKeys.size&&!singerKeys.size)return {candidates:[]};
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId:subjectId,limit:400});
+   const docs=new Map(),roles=new Map();
+   await primeDocuments(shares,docs);
+   await primeRoles(shares,roles);
+   const hiddenByTree=await hiddenByTreeFor(shares);
+   const songItems=[],sceneByVideo=new Map();
+   for(const share of shares){
+    if(share.subjectId===subjectId)continue;
+    const role=admin?await listedRole(share.subjectId,roles):null;
+    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    if(isAiTesterRole(role))continue;
+    let stored=docs.get(share.subjectId);
+    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+    if(!stored)continue;
+    let tree;
+    try{
+     const scan=readStoredDocument(stored.doc);
+     const sourceTree=scan?.state?.trees?.find(t=>t.id===share.treeId);
+     const autoTags=await loadAutoTagsForMoments(videoAutoTagsRepo,sourceTree?.moments||[]);
+     tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags).tree;
+    }catch{continue;}
+    if(!tree.moments.length)continue;
+    for(const moment of tree.moments){
+     const vid=videoOf(moment);
+     if(!vid||treeVideos.has(vid))continue;
+     const mine=groupableAutoTags(cleanAutoTags(moment.autoTags),String(moment.mediaMetadata?.title||moment.title||''));
+     const songHit=mine.some(t=>t.type==='song'&&songKeys.has(t.key));
+     const singerHit=!songHit&&mine.some(t=>t.type==='singer'&&singerKeys.has(t.key));
+     if(!songHit&&!singerHit)continue;
+     const base={
+      videoId:vid,
+      title:String(moment.mediaMetadata?.title||moment.title||''),
+      channel:String(moment.mediaMetadata?.channel||''),
+      thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||youtubeStageThumbUrl(vid,'mqdefault')||'',
+      url:String(moment.url||`https://www.youtube.com/watch?v=${vid}`)
+     };
+     if(songHit)songItems.push({...base,kind:'same_song',date:moment.date||'',shareId:share.shareId});
+     let rec=sceneByVideo.get(vid);
+     if(!rec){rec={entries:[],...base};sceneByVideo.set(vid,rec);}
+     else{
+      if(!rec.title&&base.title)rec.title=base.title;
+      if(!rec.channel&&base.channel)rec.channel=base.channel;
+      if(!rec.thumbnail&&base.thumbnail)rec.thumbnail=base.thumbnail;
+      if(!rec.url&&base.url)rec.url=base.url;
+     }
+     const startSeconds=momentStartSeconds(moment);
+     if(startSeconds!==null)rec.entries.push({subjectId:share.subjectId,startSeconds});
+    }
+   }
+   // 1) 같은 노래 다른 무대: #2368과 같은 최신순으로 영상 중복을 걷어 최대 6개.
+   songItems.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.shareId).localeCompare(String(b.shareId))||String(a.videoId).localeCompare(String(b.videoId)));
+   const candidates=[],seenVideos=new Set();
+   for(const item of songItems){
+    if(candidates.length>=MORE_SONG_LIMIT)break;
+    if(seenVideos.has(item.videoId))continue;
+    seenVideos.add(item.videoId);
+    const{date,shareId,...rest}=item;
+    candidates.push(rest);
+   }
+   // 2) 팬이 많이 담은 장면: 영상별 묶기(#2516)를 그대로 쓰고 사람 수 많은 순으로 전체 최대 8개까지 채운다.
+   // 1)에서 이미 고른 영상은 장면으로 다시 내지 않는다(같은 영상이 카드에 두 번 보이지 않게).
+   const fanScenes=[];
+   for(const [vid,rec] of sceneByVideo){
+    if(seenVideos.has(vid))continue;
+    for(const pick of groupFanScenes(rec.entries,{excludeSubjectId:subjectId})){
+     fanScenes.push({kind:'fan_scene',videoId:vid,...pick,title:rec.title,channel:rec.channel,thumbnail:rec.thumbnail,url:rec.url});
+    }
+   }
+   fanScenes.sort((a,b)=>b.fanCount-a.fanCount||a.startSeconds-b.startSeconds||String(a.videoId).localeCompare(String(b.videoId)));
+   for(const item of fanScenes){
+    if(candidates.length>=MORE_VIDEO_LIMIT)break;
+    candidates.push(item);
+   }
+   return {candidates};
   },
   // #1025 1단계: 공개 순간 중 '세로 영상'만 무작위로 내려준다.
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,

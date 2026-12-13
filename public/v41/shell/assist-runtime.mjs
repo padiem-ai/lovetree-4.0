@@ -2,6 +2,7 @@
 // 도우미 모듈은 처음 쓸 때만 불러온다(셸 첫 그림에 보태지 않는다). 저장은 기존 길(shellTags.saveMoments, member.apply)만 쓴다.
 import { t } from '../i18n/index.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
+import { latestMomentId } from '../domain.mjs';
 
 export function createAssistRuntime(ctx) {
   let loading = null;
@@ -53,6 +54,29 @@ export function createAssistRuntime(ctx) {
       saveBlurbs({ treeId, input }) {
         try { ctx.member.apply('editTreeBlurbs', input, { treeId }); window.dispatchEvent(new CustomEvent('lt41-blurbs-saved', { detail: { treeId } })); return { ok: true }; }
         catch (error) { return { ok: false, error: error?.message || 'failed' }; }
+      },
+      // #2521 2단계 B: 고른 영상을 기존 담기 길(member.apply 'add')로 차례로 잇는다 — 북마크 가져오기와 같은 체이닝이다.
+      // 하나가 실패해도 나머지는 담고, 실제로 담은 수만 센다. 화면 다시 그리기는 다 담은 뒤 한 번으로 맡긴다.
+      addVideos({ treeId, items }) {
+        if (!snapshot.owned || !snapshot.writable) return { ok: false, error: 'readonly' };
+        const target = trees.find((item) => item.id === treeId);
+        if (!target || !Array.isArray(items) || !items.length) return { ok: false, error: 'failed' };
+        let parentId = latestMomentId(target) || '';
+        let count = 0;
+        for (const item of items) {
+          const input = { url: item.url, title: item.title || '' };
+          const mediaMetadata = {};
+          if (item.title) mediaMetadata.title = item.title;
+          if (item.channel) mediaMetadata.channel = item.channel;
+          if (Object.keys(mediaMetadata).length) input.mediaMetadata = mediaMetadata;
+          if (Number.isSafeInteger(item.startSeconds)) input.startSeconds = item.startSeconds;
+          try {
+            const result = ctx.member.apply('add', input, { treeId, momentId: parentId }, { moment: true, story: true });
+            parentId = result.momentId;
+            count += 1;
+          } catch { /* 하나가 막혀도 나머지는 이어서 담는다 */ }
+        }
+        return count ? { ok: true, count } : { ok: false, error: 'failed' };
       }
     };
   }

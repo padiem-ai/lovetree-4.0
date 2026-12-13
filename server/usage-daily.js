@@ -27,6 +27,9 @@ export const USAGE_METRICS = Object.freeze([
   'assist_tree_review_failed',
   'assist_tree_review_unavailable',
   'assist_tree_review_limit',
+  // #2521 2단계 B: 추가할 만한 영상 찾기(AI 호출 없이 서버 규칙). 호출 한 번에 하나씩 센다.
+  'assist_more_videos',
+  'assist_more_videos_failed',
   // #2407 3단계: 묶음별로 빠진 숫자를 같은 표에 metric 이름만 더해 센다(새 표·migration 없음).
   // 사람: 접속 기록이 실제로 쓰인 날만 센다(24시간 쓰로틀 그대로 — 일별 고유 방문자 근사).
   'visitors',

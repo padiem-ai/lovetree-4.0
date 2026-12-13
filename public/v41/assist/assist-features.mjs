@@ -4,6 +4,8 @@ import { A2UI_VERSION, BASIC_CATALOG_ID } from './a2ui-model.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 import { normalizeTags } from '../tags.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
+import { VIDEO_ID_RE } from '../youtube-id.mjs';
+import { formatVideoDuration } from '../youtube-search.mjs';
 
 export const ASSIST_WAIT_MS = 70_000; // 창구 예산 60초 + 여유. 이 안에 못 받으면 timeout 안내 한 줄.
 export const BLURB_FIELD = Object.freeze({ tree_intro: 'intro', book_opening: 'bookOpening', share_line: 'shareLine' });
@@ -41,11 +43,11 @@ const when = (cond, list) => (cond ? list : []);
 const orAll = (items) => (items.length === 1 ? items[0] : { '@call': 'or', args: { values: items } });
 
 /** 카드 공통 아래줄: 취소 · 한 번에 저장(체크한 것이 하나도 없으면 꺼진다). keys: 저장 때 화면으로 돌려받을 모델 칸. */
-function footer(t, enabledRule, keys) {
+function footer(t, enabledRule, keys, saveLabelKey = 'assist.card.saveAll') {
   return [
     comp('cancel_label', 'Text', { text: t('assist.card.cancel') }),
     comp('cancel', 'Button', { child: 'cancel_label', variant: 'borderless', action: { event: { name: 'cancel' } } }),
-    comp('save_label', 'Text', { text: t('assist.card.saveAll') }),
+    comp('save_label', 'Text', { text: t(saveLabelKey) }),
     comp('save', 'Button', {
       child: 'save_label', variant: 'primary', action: { event: { name: 'save', context: Object.fromEntries(keys.map((key) => [key, { '@path': '/' + key }])) } },
       '@checks': [{ condition: enabledRule, message: t('assist.card.nothingChecked') }]
@@ -188,6 +190,90 @@ export function createFindFeature({ t, fetchImpl } = {}) {
     card: () => null,
     apply: async () => ({ ok: false, error: 'failed' }),
     savedText: () => ''
+  };
+}
+
+/**
+ * #2521 2단계 B: 추가할 만한 영상 찾기 — 서버 규칙이 고른 후보를 카드로 보여 주고, 체크한 것만 기존 담기 길(ctx.addVideos)로 한 번에 담는다.
+ * AI 창구는 쓰지 않는다. 웹 검색(#2502)은 만들지 않는다 — find가 켜져 있을 때만 카드에 안내 한 줄을 남긴다(findEnabled를 서버가 실어 준다).
+ */
+export function createMoreVideosFeature({ t }) {
+  const cleanCandidate = (raw) => {
+    const videoId = typeof raw?.videoId === 'string' ? raw.videoId.trim() : '';
+    if (!VIDEO_ID_RE.test(videoId)) return null;
+    const candidate = {
+      kind: raw.kind === 'fan_scene' ? 'fan_scene' : 'same_song',
+      videoId,
+      url: typeof raw.url === 'string' && /^https:/i.test(raw.url) ? raw.url.trim().slice(0, 2048) : `https://www.youtube.com/watch?v=${videoId}`,
+      title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 200) : '',
+      channel: typeof raw.channel === 'string' ? raw.channel.trim().slice(0, 120) : '',
+      thumbnail: typeof raw.thumbnail === 'string' && /^https:/i.test(raw.thumbnail) ? raw.thumbnail.trim().slice(0, 2048) : ''
+    };
+    if (candidate.kind === 'fan_scene') {
+      if (Number.isSafeInteger(raw.startSeconds) && raw.startSeconds > 0) candidate.startSeconds = raw.startSeconds;
+      if (Number.isSafeInteger(raw.fanCount) && raw.fanCount > 0) candidate.fanCount = raw.fanCount;
+    }
+    return candidate;
+  };
+  const kindLabel = (candidate) => {
+    if (candidate.kind !== 'fan_scene') return t('assist.more.sameSong');
+    const parts = [t('assist.more.fanScene')];
+    if (candidate.fanCount) parts.push(t('assist.more.fans', { count: candidate.fanCount }));
+    if (candidate.startSeconds) parts.push(t('assist.more.at', { time: formatVideoDuration(candidate.startSeconds) }));
+    return parts.join(' · ');
+  };
+  return {
+    id: 'more_videos',
+    order: 40,
+    label: () => t('assist.suggest.more'),
+    userText: () => t('assist.suggest.more'),
+    relevance: (screen) => (['tree', 'board', 'shelf', 'map'].includes(screen) ? 2 : screen === 'book' ? 1 : 0),
+    available: (ctx) => (!ctx.treeId ? { ok: false, reason: t('assist.reason.noTree') } : !ctx.owned || !ctx.writable ? { ok: false, reason: t('assist.reason.readonly') } : { ok: true }),
+    request: (ctx, io) => postLane('/api/ai-assist/more-videos', ctx.treeId, io),
+    card(outcome, ctx, serial) {
+      const candidates = (Array.isArray(outcome.data?.candidates) ? outcome.data.candidates : []).map(cleanCandidate).filter(Boolean).slice(0, 8);
+      if (!candidates.length) return null;
+      const id = surfaceId('more', serial);
+      const components = [
+        comp('head', 'Text', { text: t('assist.more.head', { count: candidates.length }) }),
+        ...when(outcome.data?.findEnabled === true, [comp('find_hint', 'Text', { variant: 'caption', text: t('assist.more.findHint') })]),
+        ...candidates.flatMap((candidate, i) => {
+          const col = [
+            comp('more_title_' + i, 'Text', { text: candidate.title || t('assist.untitled') }),
+            comp('more_sub_' + i, 'Text', { variant: 'caption', text: [kindLabel(candidate), candidate.channel].filter(Boolean).join(' · ') }),
+            comp('more_pick_' + i, 'CheckBox', { label: t('assist.more.pick'), value: { '@path': '/picked/' + i } })
+          ];
+          const img = candidate.thumbnail ? [comp('more_img_' + i, 'Image', { url: candidate.thumbnail, description: candidate.title || '' })] : [];
+          const colComp = comp('more_col_' + i, 'Column', { children: col.map((c) => c.id) });
+          return [
+            comp('more_row_' + i, 'Row', { children: [...img.map((c) => c.id), colComp.id], align: 'start' }),
+            ...img,
+            colComp,
+            ...col,
+            comp('more_card_' + i, 'Card', { child: 'more_row_' + i })
+          ];
+        }),
+        comp('list', 'Column', { children: ['head', ...(outcome.data?.findEnabled === true ? ['find_hint'] : []), ...candidates.map((_, i) => 'more_card_' + i), 'actions'] }),
+        ...footer(t, orAll(candidates.map((_, i) => ({ '@path': '/picked/' + i }))), ['picked'], 'assist.more.apply'),
+        comp('root', 'Card', { child: 'list' })
+      ];
+      return { surfaceId: id, messages: create(id, components, { picked: candidates.map(() => false) }), payload: { treeId: ctx.treeId, candidates } };
+    },
+    /** 골라서 담기: 체크한 후보만 기존 담기 길로 넘긴다(저장 규칙은 담기 길이 맡는다). */
+    async apply(context, { payload, ctx }) {
+      const picked = Array.isArray(context?.picked) ? context.picked : [];
+      const items = (payload?.candidates || []).filter((_, i) => picked[i] === true).map((candidate) => ({
+        url: candidate.url,
+        title: candidate.title,
+        ...(candidate.channel ? { channel: candidate.channel } : {}),
+        ...(candidate.kind === 'fan_scene' && Number.isSafeInteger(candidate.startSeconds) ? { startSeconds: candidate.startSeconds } : {})
+      }));
+      if (!items.length) return { ok: false, error: 'empty' };
+      if (typeof ctx?.addVideos !== 'function') return { ok: false, error: 'failed' };
+      const saved = await ctx.addVideos({ treeId: payload.treeId, items });
+      return saved?.ok ? { ok: true, count: saved.count } : { ok: false, error: saved?.error === 'readonly' ? 'readonly' : 'failed' };
+    },
+    savedText: (result) => t('assist.more.saved', { count: result.count })
   };
 }
 

@@ -1,6 +1,6 @@
 // #2501: A2UI v1.0 렌더러 — a2ui-model.mjs가 계산한 표면을 DOM으로 그린다.
 // 그리기는 이 파일 한 곳이다. 모양은 assist.css의 lt-a2ui-* 클래스(--lt-* 변수만)가 정한다. 도우미 판·작은 대화창·(나중에) Chat·운영센터가 같은 파일을 쓴다.
-// 글은 모두 textContent로만 넣는다(HTML·마크다운·이미지·주소를 해석하지 않는다). 지원하지 않는 컴포넌트는 그리지 않고 onProblem으로만 알린다.
+// 글은 모두 textContent로만 넣는다(HTML·마크다운·주소를 해석하지 않는다). 이미지는 https 주소만 그림으로 넣는다. 지원하지 않는 컴포넌트는 그리지 않고 onProblem으로만 알린다.
 import { createSurfaceStore, childEntries, evaluate, failedChecks, bindingPath, pointerTokens, resolveAction, MAX_RENDER_DEPTH, UNSUPPORTED_COMPONENTS } from './a2ui-model.mjs';
 
 const ICONS = Object.freeze({ check: '✓', close: '×', info: 'ⓘ', warning: '⚠', star: '★', edit: '✎', tag: '#', add: '+', sparkle: '✦' });
@@ -96,6 +96,20 @@ export function createA2uiRenderer({ document = globalThis.document, onAction = 
         const node = wrap(el(inline ? 'span' : 'p'));
         node.dataset.variant = def.variant === 'caption' ? 'caption' : 'body';
         watch(() => { node.textContent = text(evaluate(def.text, data())); });
+        return node;
+      }
+      case 'Image': {
+        // #2521 2단계 B 후보 썸네일: https 주소만 그림으로 넣는다(서버가 이미 공개 썸네일로 거른 값을 내려준다).
+        const node = wrap(el('img'));
+        node.loading = 'lazy';
+        node.referrerPolicy = 'no-referrer';
+        watch(() => {
+          const url = text(evaluate(def.url, data()));
+          const src = /^https:/i.test(url) ? url : '';
+          node.alt = text(evaluate(def.description, data()));
+          if (src) { if (node.getAttribute('src') !== src) node.src = src; }
+          else node.removeAttribute('src');
+        });
         return node;
       }
       case 'Icon': {

@@ -25,7 +25,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   }
 
   function noticeFor(status, feature) {
-    if (status === 'nothing') return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : 'tidy'));
+    if (status === 'nothing') return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
     return t('assist.notice.' + status);
   }
 
