@@ -923,7 +923,8 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.match(moveFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요.*되돌리기/, `옮긴 뒤 안내 ${moveFeedback}`);
       await orbitLoc().locator('[data-move-undo]').click();
       const undoFeedback = await waitFeedbackChanged(moveFeedback);
-      assert.match(undoFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요/, `되돌린 뒤 안내 ${undoFeedback}`);
+      assert.match(undoFeedback.replace(/\s+/g, ' '), /^원래 트리로 되돌렸어요\.?$/, `되돌린 뒤 안내 ${undoFeedback}`);
+      assert.equal(await orbitLoc().locator('[data-move-undo]').count(), 0, '되돌린 뒤 되돌리기 단추가 없다');
       let drag = null;
       for (let attempt = 0; attempt < 10 && !drag; attempt++) {
         try { drag = await (await liveFrame()).evaluate(() => {
