@@ -3,6 +3,7 @@ import {
   deleteExpiredAccessLogs,
   deleteExpiredAccountDeletionRecords,
   deleteExpiredGuestFeedback,
+  deleteExpiredModerationAudits,
   deleteExpiredSanctions,
   deleteExpiredWithdrawalEmailHashes,
   listExpiredForceWithdrawSubjects
@@ -48,6 +49,8 @@ if (!databaseUrl || !productId) {
       await accountService.forceDeleteSubject({ subjectId });
       deletedPending += 1;
     }
+    // #2351 대표 결정 D1(12-13): 처리 기록은 90일 보관 뒤 지운다.
+    const expiredAudits = await deleteExpiredModerationAudits(pool);
     // 제재 행·차단 이메일 행은 1년 보관 뒤 지운다(위 강제 탈퇴 정리 뒤라 기록이 먼저 사라지지 않는다).
     const expiredSanctions = await deleteExpiredSanctions(pool);
     // #2382: 일반 탈퇴 이메일 해시는 90일 보관 뒤 지운다(해시만 남고 원문은 없다).
@@ -61,6 +64,7 @@ if (!databaseUrl || !productId) {
       accountDeletions: accountDeletions.deleted,
       forceWithdrawals: { deleted: deletedForceWithdrawals },
       pendingDeletions: { deleted: deletedPending },
+      moderationAudits: { deleted: expiredAudits.deleted },
       sanctions: { deletedSanctions: expiredSanctions.deletedSanctions, deletedEmails: expiredSanctions.deletedEmails, deletedAppeals: expiredSanctions.deletedAppeals ?? 0 },
       withdrawalEmailHashes: { deleted: expiredWithdrawalHashes.deleted }
     }));

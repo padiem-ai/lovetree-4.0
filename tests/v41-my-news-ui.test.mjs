@@ -325,7 +325,7 @@ test('#1443 답글 줄의 @아이디를 누르면 줄 열기가 아니라 개인
 });
 
 // #2351 3단계: 제재 줄 문구(사전)·이의 신청 단추 자리·제재 안내 창(쓰기 제한·정지 안내 화면)의 모양과 여는 규칙.
-import { sanctionNewsText, sanctionLineCanAppeal, sanctionNoticeModel, sanctionUntil } from '../public/v41/sanction-text.mjs';
+import { sanctionAppealStateText, sanctionNewsText, sanctionLineCanAppeal, sanctionNoticeModel, sanctionUntil } from '../public/v41/sanction-text.mjs';
 import { mountSanctionNotice, sanctionNoticeHtml, SANCTION_SEEN_KEY } from '../public/v41/sanction-notice.mjs';
 import { announceWriteRestricted, noticeIfWriteRestricted } from '../public/v41/write-restricted.mjs';
 import { setLang } from '../public/v41/i18n/index.mjs';
@@ -345,6 +345,8 @@ test('#2351 내 소식 제재 줄 — 시작·끝·풀림·이의 결과를 사�
     assert.equal(sanctionNewsText(SANCTION_LINE('appeal', 'accepted')), '이의 신청을 받아들였어요. 제재가 풀렸어요.');
     assert.equal(sanctionNewsText({ kind: 'sanction', lastBody: '옛 줄' }), '옛 줄', '재료가 없는 옛 줄은 서버 한 줄');
     assert.equal(sanctionLineCanAppeal(start), true);
+    // #2351 대표 결정 D6(12-13): 이미 낸 제재 시작 줄에는 이의 신청 단추를 달지 않는다.
+    assert.equal(sanctionLineCanAppeal(SANCTION_LINE('start', 'restrict_write', { sanctionId: 9, appealUsed: true })), false, '이미 낸 제재에는 단추 없음');
     assert.equal(sanctionLineCanAppeal(SANCTION_LINE('end', 'restrict_write')), false);
     assert.equal(sanctionLineCanAppeal(SANCTION_LINE('appeal', 'rejected')), false);
     const html = renderMyNews([start, SANCTION_LINE('end', 'suspend')]);
@@ -353,6 +355,52 @@ test('#2351 내 소식 제재 줄 — 시작·끝·풀림·이의 결과를 사�
     setLang('en');
     assert.equal(sanctionNewsText(SANCTION_LINE('end', 'suspend')), 'Suspension has ended.');
     assert.equal(sanctionUntil(null), 'No end date');
+  } finally { setLang('ko'); }
+});
+
+// #2351 후속: 이미 낸 이의 신청의 상태 줄 — 세 상태 모두 내 소식 줄과 안내 창에 같은 한 줄로 보인다.
+test('#2351 후속: 이의 신청 상태 줄 — 검토 중·받아들여짐·거절됨(사유 앞 80자)과 안내 창 공유', () => {
+  setLang('ko');
+  try {
+    assert.equal(sanctionAppealStateText({ appealStatus: 'open' }), '이의 신청함 · 검토 중');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'accepted' }), '이의 받아들여짐');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '신고가 여러 건 확인됨' }), '이의 거절됨 · 사유: 신고가 여러 건 확인됨');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected' }), '이의 거절됨');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '가'.repeat(100) }), '이의 거절됨 · 사유: ' + '가'.repeat(80), '거절 사유는 앞 80자까지만');
+    // #2351 후속: 자르기는 글자(코드 포인트) 단위 — 이모지가 반으로 잘리지 않고 홀로 남은 서러게이트가 없다.
+    const emoji = '😀';
+    const boundary = sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '가'.repeat(79) + emoji + '나머지' });
+    assert.equal(boundary, '이의 거절됨 · 사유: ' + '가'.repeat(79) + emoji, '79자 뒤 이모지는 온전히 남는다');
+    assert.ok(boundary.isWellFormed(), '홀로 남은 서러게이트 없음(79자+이모지)');
+    const manyEmoji = sanctionAppealStateText({ appealStatus: 'rejected', appealReason: emoji.repeat(81) });
+    assert.equal(manyEmoji, '이의 거절됨 · 사유: ' + emoji.repeat(80), '이모지 81개는 80개까지만');
+    assert.ok(manyEmoji.isWellFormed(), '홀로 남은 서러게이트 없음(이모지 81개)');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: '짧은 사유' }), '이의 거절됨 · 사유: 짧은 사유', '80자 이하는 그대로');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: emoji + '가'.repeat(79) }), '이의 거절됨 · 사유: ' + emoji + '가'.repeat(79), '이모지 포함 80자는 그대로');
+    assert.equal(sanctionAppealStateText({}), '');
+    assert.equal(sanctionAppealStateText(null), '');
+    // 내 소식 시작 줄: 상태가 있으면 단추 대신 상태 줄이 보인다.
+    const base = { phase: 'start', kind: 'restrict_write', endsAt: '2026-12-20T09:00:00.000Z', reason: '스팸 댓글', sanctionId: 9 };
+    const openHtml = renderMyNews([SANCTION_LINE('start', 'restrict_write', { ...base, appealUsed: true, appealStatus: 'open' })]);
+    assert.match(openHtml, /이의 신청함 · 검토 중/, '검토 중 상태 줄');
+    assert.ok(!/data-news-appeal/.test(openHtml), '상태 줄이 있을 때는 단추 없음');
+    const acceptedHtml = renderMyNews([SANCTION_LINE('start', 'restrict_write', { ...base, appealUsed: true, appealStatus: 'accepted' })]);
+    assert.match(acceptedHtml, /이의 받아들여짐/, '받아들여짐 상태 줄');
+    const rejectedHtml = renderMyNews([SANCTION_LINE('start', 'restrict_write', { ...base, appealUsed: true, appealStatus: 'rejected', appealReason: '확인 결과 위반이 맞음' })]);
+    assert.match(rejectedHtml, /이의 거절됨 · 사유: 확인 결과 위반이 맞음/, '거절됨 상태 줄과 사유');
+    const freshHtml = renderMyNews([SANCTION_LINE('start', 'restrict_write', { ...base, appealUsed: false })]);
+    assert.match(freshHtml, /data-news-appeal/, '아직 안 낸 줄에는 단추가 그대로');
+    assert.ok(!/my-news-appeal-state/.test(freshHtml), '아직 안 낸 줄에는 상태 줄 없음');
+    // 제재 안내 창도 같은 상태 줄을 쓴다(칸 대신).
+    const noticeOpen = sanctionNoticeModel({ id: 8, kind: 'restrict_write', reason: '스팸 댓글', endsAt: '2026-12-20T09:00:00.000Z', appeal: { status: 'open' } });
+    assert.equal(noticeOpen.appealText, '이의 신청함 · 검토 중');
+    assert.match(sanctionNoticeHtml(noticeOpen), /이의 신청함 · 검토 중/);
+    assert.ok(!/data-sanction-appeal-send/.test(sanctionNoticeHtml(noticeOpen)), '안내 창에도 보내기 칸 없음');
+    const noticeAccepted = sanctionNoticeModel({ id: 9, kind: 'restrict_write', reason: '스팸 댓글', appeal: { status: 'accepted' } });
+    assert.equal(noticeAccepted.appealText, '이의 받아들여짐');
+    setLang('en');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'open' }), 'Appeal sent · under review');
+    assert.equal(sanctionAppealStateText({ appealStatus: 'rejected', appealReason: 'Confirmed' }), 'Appeal rejected · Reason: Confirmed');
   } finally { setLang('ko'); }
 });
 
@@ -371,7 +419,7 @@ test('#2351 제재 안내 모양 — 쓰기 제한은 무엇·왜·언제까지,
   const forced = sanctionNoticeModel({ id: 6, kind: 'force_withdraw', reason: '심각한 위반', retainedUntil: '2027-03-10T09:00:00.000Z', appeal: { status: 'rejected', decisionReason: '확인됨' } });
   assert.equal(forced.mode, 'screen');
   assert.match(forced.lead, /2027/);
-  assert.equal(forced.appealText, '이의 신청을 받아들이지 않았어요. 사유: 확인됨');
+  assert.equal(forced.appealText, '이의 거절됨 · 사유: 확인됨');
   assert.equal(sanctionNoticeModel({ id: 7, kind: 'warn' }), null);
   assert.equal(sanctionNoticeModel({ id: 7, kind: 'warn' }, { includeWarn: true }).mode, 'warn');
   assert.equal(sanctionNoticeModel(null), null);

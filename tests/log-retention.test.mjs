@@ -7,11 +7,13 @@ import {
   ACCOUNT_DELETION_RETENTION_DAYS,
   FORCE_WITHDRAW_RETENTION_DAYS,
   GUEST_FEEDBACK_RETENTION_DAYS,
+  MODERATION_AUDIT_RETENTION_DAYS,
   SANCTION_RETENTION_DAYS,
   WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS,
   deleteExpiredAccessLogs,
   deleteExpiredAccountDeletionRecords,
   deleteExpiredGuestFeedback,
+  deleteExpiredModerationAudits,
   deleteExpiredSanctions,
   deleteExpiredWithdrawalEmailHashes,
   listExpiredForceWithdrawSubjects
@@ -59,9 +61,6 @@ test('90-day cutoff deletes before and exactly at the boundary, retaining newer 
     lovetree_product_role_audit: [
       { id: '1', changed_at: before }, { id: '2', changed_at: at }, { id: '3', changed_at: after }
     ],
-    lovetree_community_moderation_audit: [
-      { id: '4', changed_at: before }, { id: '5', changed_at: at }, { id: '6', changed_at: after }
-    ],
     lovetree_admin_customer_views: [
       { id: '7', viewed_at: before }, { id: '8', viewed_at: at }, { id: '9', viewed_at: after }
     ],
@@ -80,19 +79,45 @@ test('90-day cutoff deletes before and exactly at the boundary, retaining newer 
   assert.deepEqual(result.deleted, {
     lovetree_request_claims: 2,
     lovetree_product_role_audit: 2,
-    lovetree_community_moderation_audit: 2,
     lovetree_admin_customer_views: 2,
     lovetree_persona_key_logins: 2
   });
   assert.deepEqual(pool.tables.lovetree_request_claims.map((row) => row.client_key), ['after']);
   assert.deepEqual(pool.tables.lovetree_product_role_audit.map((row) => row.id), ['3']);
-  assert.deepEqual(pool.tables.lovetree_community_moderation_audit.map((row) => row.id), ['6']);
   assert.deepEqual(pool.tables.lovetree_admin_customer_views.map((row) => row.id), ['9']);
   assert.deepEqual(pool.tables.lovetree_persona_key_logins.map((row) => row.id), ['12']);
   assert.deepEqual(pool.tables.lovetree_workspaces, [{ id: 'content', saved_at: before }]);
   assert.deepEqual(pool.tables.lovetree_account_deletions, [{ id: 'deletion-evidence', deleted_at: before }]);
   assert.deepEqual(pool.tables.lovetree_payment_records, [{ id: 'payment', created_at: before }]);
   assert.deepEqual(new Set(pool.calls.map((call) => call.table)), new Set(ACCESS_LOG_RETENTION_TARGETS.map((target) => target.table)));
+});
+
+// #2351 대표 결정 D1(12-13): 처리 기록은 90일 보관 뒤 지운다(90일 경계 포함, 그보다 새 행은 남는다).
+test('처리 기록 90일 경계를 지난 행만 지운다', async () => {
+  assert.equal(MODERATION_AUDIT_RETENTION_DAYS, 90);
+  const auditCutoff = new Date(now.getTime() - MODERATION_AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  const before = new Date(auditCutoff.getTime() - 1).toISOString();
+  const at = auditCutoff.toISOString();
+  const after = new Date(auditCutoff.getTime() + 1).toISOString();
+  let rows = [
+    { id: 1, changed_at: before }, { id: 2, changed_at: at }, { id: 3, changed_at: after }
+  ];
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      assert.match(sql, /FROM lovetree_community_moderation_audit/);
+      assert.match(sql, /WHERE changed_at <= \$1/);
+      assert.deepEqual(params, [auditCutoff.toISOString(), 500]);
+      const expired = rows.filter(row => Date.parse(row.changed_at) <= Date.parse(params[0]));
+      rows = rows.filter(row => !expired.includes(row));
+      return { rowCount: expired.length };
+    }
+  };
+  const result = await deleteExpiredModerationAudits(pool, { now });
+  assert.deepEqual(result, { cutoff: auditCutoff.toISOString(), deleted: 2 });
+  assert.deepEqual(rows.map(row => row.id), [3], '90일 안의 처리 기록만 남는다');
+  assert.equal(calls.length, 1, '한 배치에 다 지우면 더 부르지 않는다');
 });
 
 test('cleanup enforces a per-table batch count and row limit', async () => {

@@ -71,6 +71,83 @@ const adminPrincipal = principal('admin');
 const isRestricted = error => error instanceof ApiError && error.status === 403 && error.code === 'member_write_restricted';
 const key = () => testId('key');
 
+test('#2351 대표 결정 D6: 제재 하나에 이의 신청은 안내 재료에 표시되고 결정 뒤에도 다시 낼 수 없다', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  const before = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(before.sanction.appealUsed, false, '아직 이의 신청을 내지 않은 제재는 낼 수 있다');
+  await d.community.appealSanction('alice', { body: '오해가 있었어요' });
+  const after = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(after.sanction.appealUsed, true, '이미 낸 제재는 다시 낼 수 없다고 표시한다');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '한 번 더' }), error => error.status === 409 && error.code === 'appeal_exists');
+  // 거절 사유는 D6 그대로 필수다.
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  await assert.rejects(() => d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false }), error => error.code === 'appeal_reason_required');
+  const rejected = await d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false, reason: '확인됨' });
+  assert.equal(rejected.appeal.status, 'rejected');
+  const afterDecision = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(afterDecision.sanction.appealUsed, true, '결정 뒤에도 같은 제재에는 다시 낼 수 없다');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '결정 뒤 한 번 더' }), error => error.status === 409 && error.code === 'appeal_exists');
+});
+
+test('#2351 후속: 내 소식 시작 줄이 이의 신청 상태 코드와 거절 사유를 싣는다(다른 사람 정보 없음)', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  const startLine = () => d.myNews.list('alice').then(news => news.lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start'));
+  const before = await startLine();
+  assert.equal(before.sanction.appealUsed, false);
+  assert.equal(before.sanction.appealStatus, undefined, '아직 안 낸 줄에는 상태 코드가 없다');
+  await d.community.appealSanction('alice', { body: '오해가 있었어요' });
+  const open = await startLine();
+  assert.equal(open.sanction.appealUsed, true);
+  assert.equal(open.sanction.appealStatus, 'open', '검토 중 상태 코드');
+  assert.equal(open.sanction.appealReason, undefined, '검토 중에는 거절 사유가 없다');
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  const rejected = await d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false, reason: '신고가 여러 건 확인됨' });
+  assert.equal(rejected.appeal.status, 'rejected');
+  const afterReject = await startLine();
+  assert.equal(afterReject.sanction.appealStatus, 'rejected', '거절 상태 코드');
+  assert.equal(afterReject.sanction.appealReason, '신고가 여러 건 확인됨', '거절 사유를 그대로 싣는다');
+  // 새 제재에 다시 내고 받아들이면 시작 줄 상태가 accepted가 된다.
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', days: 10, reason: '기간 조정' });
+  await d.community.appealSanction('alice', { body: '다시 봐 주세요' });
+  const second = await d.community.sanctionOverview(adminPrincipal);
+  const openAppeal = second.appeals.find(row => row.status === 'open');
+  await d.community.decideAppeal(adminPrincipal, openAppeal.id, { accept: true, reason: '확인 결과 오해' });
+  const afterAccept = await d.myNews.list('alice').then(news => news.lines.filter(line => line.kind === 'sanction' && line.sanction.phase === 'start').at(-1));
+  assert.equal(afterAccept.sanction.appealStatus, 'accepted', '받아들여짐 상태 코드');
+});
+
+test('#2351 후속 격리: A의 내 소식 응답에 B의 제재·이의 상태·거절 사유가 하나도 없다', async () => {
+  const d = await setup();
+  const bobReason = 'B 전용 거절 사유 2351f';
+  const aliceSanction = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: 'A 제재 사유' });
+  const bobSanction = await d.community.sanctionMember(adminPrincipal, 'bob', { kind: 'suspend', reason: 'B 제재 사유' });
+  const aliceSanctionId = (await d.community.mySanction('alice')).sanction.id;
+  const bobSanctionId = (await d.community.mySanction('bob')).sanction.id;
+  assert.notEqual(aliceSanctionId, bobSanctionId);
+  await d.community.appealSanction('bob', { body: 'B 이의 내용' });
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  const bobAppeal = overview.appeals.find(row => row.subjectId === 'bob' && row.status === 'open');
+  await d.community.decideAppeal(adminPrincipal, bobAppeal.id, { accept: false, reason: bobReason });
+  // 대조군: B 본인의 줄에는 상태와 사유가 있다.
+  const bobLines = (await d.myNews.list('bob')).lines.filter(line => line.kind === 'sanction');
+  const bobStart = bobLines.find(line => line.sanction.phase === 'start');
+  assert.equal(bobStart.sanction.sanctionId, bobSanctionId);
+  assert.equal(bobStart.sanction.appealStatus, 'rejected');
+  assert.equal(bobStart.sanction.appealReason, bobReason);
+  // A의 응답 전체에 B의 제재 id·상태·사유가 없다.
+  const aliceNews = await d.myNews.list('alice');
+  const aliceRaw = JSON.stringify(aliceNews);
+  assert.ok(!aliceRaw.includes(bobReason), 'A 응답에 B 거절 사유 없음');
+  assert.ok(!aliceRaw.includes('"sanctionId":' + bobSanctionId), 'A 응답에 B 제재 id 없음');
+  const aliceStarts = aliceNews.lines.filter(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.ok(aliceStarts.length >= 1, 'A 본인 제재 줄은 있다');
+  assert.ok(aliceStarts.every(line => line.sanction.sanctionId === aliceSanctionId), 'A 줄은 전부 A 제재 것만 있다');
+  assert.ok(aliceStarts.every(line => line.sanction.appealStatus !== 'rejected'), 'A 줄 어디에도 B 거절 상태가 없다');
+  assert.ok(aliceStarts.every(line => line.sanction.appealReason !== bobReason), 'A 줄 어디에도 B 거절 사유가 없다');
+});
+
 test('#2351 제재: 경고는 쓰기를 막지 않고 처리 기록과 내 소식에 남는다', async () => {
   const d = await setup();
   const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'warn', reason: '주의하세요' });

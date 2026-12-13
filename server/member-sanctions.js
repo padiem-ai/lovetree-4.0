@@ -151,6 +151,13 @@ export function assertRequestAllowed(sanction, request) {
   throw new ApiError(403, 'member_write_restricted', '활동이 제한되어 있어요.', { sanctionKind: sanction.kind, endsAt: sanction.endsAt || null, action: route.name });
 }
 
+// #2351 대표 결정 D6(12-13): 제재 하나에 이의 신청은 1회 — 이미 낸 제재에는 다시 낼 수 없다.
+// 제재 행(이의 신청 재료)만으로 아는 정보라 저장소·화면을 바꾸지 않고 판정한다. sanctionId가 없으면 재료 부족으로 보지 않는다.
+export function sanctionAppealUsed(line) {
+  const sanctionId = line?.sanction?.sanctionId;
+  return sanctionId !== undefined && sanctionId !== null && line?.sanction?.appealUsed === true;
+}
+
 // 내 소식 줄 재료 — 제재 행·이의 신청을 시작·끝·풀림·이의 결과 줄로 바꾼다(문구는 화면 사전이 만든다).
 // 끝 줄은 기간이 지나 저절로 풀린 행에만 생긴다: 끝나기 전에 다른 행(풀기·새 제재)이 덮었으면 끝 줄이 없다.
 export function sanctionNewsEvents(rows = [], appeals = [], atMs = Date.now()) {

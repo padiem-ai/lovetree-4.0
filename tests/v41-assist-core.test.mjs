@@ -528,3 +528,29 @@ test('#2688 ask 응답의 next_action은 러브트리가 아는 mode·scope만 �
   assert.equal(sanitizeNextAction(null), null);
   assert.equal(sanitizeNextAction('tree_tidy'), null);
 });
+
+test('#2685 말로 찾기 클라이언트: 응답이 늦으면 timeout으로 끝내 안내를 보이게 하고, 호출자 취소는 cancelled 그대로 둔다', async () => {
+  const slowFetch = async (_url, init) => {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 250);
+      init?.signal?.addEventListener?.('abort', () => { clearTimeout(timer); reject(new Error('aborted')); }, { once: true });
+    });
+    return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const timed = await findVideosBySpeech({ query: 'x' }, { fetchImpl: slowFetch, timeoutMs: 30 });
+  assert.equal(timed.ok, false);
+  assert.equal(timed.reason, 'timeout', '기한을 넘기면 timeout 안내로 간다(빈칸·무한 대기 방지)');
+
+  const controller = new AbortController();
+  const abortFetch = async (_url, init) => {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 250);
+      init?.signal?.addEventListener?.('abort', () => { clearTimeout(timer); reject(new Error('aborted')); }, { once: true });
+    });
+    return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const pending = findVideosBySpeech({ query: 'x' }, { fetchImpl: abortFetch, signal: controller.signal, timeoutMs: 5000 });
+  controller.abort();
+  const cancelled = await pending;
+  assert.equal(cancelled.reason, 'cancelled', '호출자가 취소하면 cancelled 그대로');
+});

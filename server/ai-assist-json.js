@@ -616,7 +616,7 @@ export function createAssistJsonHandler({
         }
       }
       if (lane === 'find') {
-        if (!isFindEnabled()) return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
+        if (!isFindEnabled()) { log({ lane: 'find', result: 'find_unavailable', reason: 'off' }); return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } }); }
         const query = clip(body?.query, FIND_QUERY_MAX);
         const locale = body?.locale === 'en' ? 'en' : 'ko';
         const findTreeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
@@ -717,7 +717,7 @@ export function createAssistJsonHandler({
         ...(lane === 'intro' ? { kinds: built.kinds } : {})
       });
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: NO_STORE };
+      if (error instanceof ApiError) { if (lane === 'find') log({ lane: 'find', result: error.code }); return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: NO_STORE }; }
       if (lane === 'tree_review') log({ lane, result: 'assist_unreachable', reason: 'internal', dropped: 0 });
       else logServerError(error, 'lovetree-assist-json');
       return reply(502, { error: { code: 'assist_unreachable', message: '지금은 제안을 만들 수 없어요.' } });

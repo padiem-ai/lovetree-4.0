@@ -83,7 +83,10 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       if (error && (error.code === '42P01' || error.code === '42703')) return [];
       throw error;
     }
-    return sanctionNewsEvents(rows, appeals, now()).map(event => ({
+    return sanctionNewsEvents(rows, appeals, now()).map(event => {
+      // #2351 후속: 시작 줄에는 이의 신청 상태(검토 중·받아들여짐·거절됨)와 거절 사유만 함께 준다(다른 사람 정보는 넣지 않는다).
+      const ownAppeal = event.phase === 'start' ? appeals.find(appeal => appeal.sanctionId === event.sanctionId) : null;
+      return {
       id: event.id,
       day: new Date(new Date(event.at).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
       kind: 'sanction',
@@ -95,8 +98,10 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       aiCount: 0,
       lastAt: event.at,
       lastBody: sanctionNoticeText({ kind: event.kind, endsAt: event.endsAt, reason: event.reason }, event.phase),
-      sanction: { phase: event.phase, kind: event.kind, endsAt: event.endsAt, reason: event.reason, sanctionId: event.sanctionId }
-    }));
+      // #2351 대표 결정 D6(12-13): 제재 하나에 이의 신청은 1회 — 이미 낸 제재는 화면에서도 다시 열지 않게 표를 함께 준다.
+      sanction: { phase: event.phase, kind: event.kind, endsAt: event.endsAt, reason: event.reason, sanctionId: event.sanctionId, appealUsed: !!ownAppeal, ...(ownAppeal ? { appealStatus: ownAppeal.status, ...(ownAppeal.status === 'rejected' ? { appealReason: ownAppeal.decisionReason || null } : {}) } : {}) }
+      };
+    });
   }
   return {
     // 목록을 여는 순간이 곧 읽음이다 — 먼저 읽은 시각을 남기고 목록을 읽는다. lastReadAt 은 저장된 시각(동시에

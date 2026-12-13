@@ -8,7 +8,7 @@
 import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
-import {sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
+import {sanctionAppealStateText,sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
 import {t,getLang,onLangChange} from './i18n/index.mjs';
 import {memoryDayMoment} from './domain.mjs';
 import {localDateOnly} from './local-date.mjs';
@@ -124,7 +124,8 @@ export function renderMyNews(lines, { trees = [], local = [], memoryNow = null }
     const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">${esc(t('news.ownerTree', { handle: owner }))}</a>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(t('news.aiShareAria', { ai }))}">${esc(ai)}</span>` : '';
     const source = targetRow || ownerRow || aiRow ? `<div class="my-news-source"><div class="my-news-source-label">${targetRow}${ownerRow}</div>${aiRow}</div>` : '';
-    const appeal = sanctionLineCanAppeal(line) ? `<button type="button" class="my-news-action" data-news-appeal>${esc(t('sanction.news.appealButton'))}</button>` : '';
+    const appealStateText = sanctionAppealStateText(line?.sanction);
+    const appeal = sanctionLineCanAppeal(line) ? `<button type="button" class="my-news-action" data-news-appeal>${esc(t('sanction.news.appealButton'))}</button>` : (appealStateText ? `<span class="my-news-appeal-state" role="status">${esc(appealStateText)}</span>` : '');
     const targetAttrs = line?.treeId
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
         (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +
