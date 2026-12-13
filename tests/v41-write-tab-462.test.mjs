@@ -78,7 +78,7 @@ function shell({storage = fakeStorage(), finePointer = true, viewport = null} = 
   globalThis.queueMicrotask = fn => fn();
   globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), querySelectorAll: () => [], addEventListener() {}, createElement: tag => fakeEl({tagName: tag, value: '', children: [], append(...kids) { this.children.push(...kids); }})};
 
-  const member = {snapshot: () => ({owned: true, writable: true, subject: 's1'}), apply: (mode, payload, sel) => { calls.apply.push({mode, payload, sel}); return {treeId: 'tree-1', momentId: 'm9'}; }, state: () => null};
+  const member = {status: () => ({phase: 'synced', dirty: false}), snapshot: () => ({owned: true, writable: true, subject: 's1'}), apply: (mode, payload, sel) => { calls.apply.push({mode, payload, sel}); return {treeId: 'tree-1', momentId: 'm9'}; }, state: () => null};
   const write = createWritePanel({$, storage, visualViewport: viewport});
   const panels = createPanels({$, getMember: () => member, getCurrent: () => 'track59-sketchbook.html', getSource: () => 'server', getUploads: () => ({busy: false, reset() {}}), notify: text => calls.notify.push(text), panel: id => $(id).showModal(), openSettingsData() {}, requestClose: id => { $(id).close(); return true; }, show() {}, selection: () => ({treeId: 'tree-1', momentId: globalThis.LT41.momentId}), openFirstJourney() {}, openLoginStart: intent => calls.login.push(intent), writePanel: write});
   write.setTabHook(tab => panels.onWriteTab(tab));

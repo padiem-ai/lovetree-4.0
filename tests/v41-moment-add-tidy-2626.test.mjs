@@ -27,10 +27,12 @@ function secondTree() {
   return tree;
 }
 
-async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {} } = {}) {
+async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {}, newMember = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
-  const state = { revision: 1, stored: { version: 1, trees: [inboxTree(), secondTree()], prefs }, puts: [] };
+  if (newMember) await ctx.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
+  const trees = newMember ? [] : [inboxTree(), secondTree()];
+  const state = { revision: 1, stored: { version: 1, trees, prefs: newMember ? { ...prefs, theme } : prefs }, puts: [] };
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
   await ctx.route('**/api/youtube/oembed**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '미리보기에서 길게 보이는 아주 긴 영상 제목이 두 줄을 넘어서 잘려야 하는 테스트 제목입니다 무대 영상', authorName: '시험 채널' }) }));
@@ -45,11 +47,13 @@ async function openApp(browser, base, { width = 1440, height = 900, theme = 'nig
     }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: state.revision, state: state.stored, subject: 'tidy2626', writeSubjectBound: true, savedAt: '2026-12-12T00:00:00.000Z' }) });
   });
+  if (newMember) await ctx.route('**/api/account**', (r) => r.fulfill({ json: { tier: 'free', deleted: false } }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.LT41?.trees?.length === 2, null, { timeout: 20000 });
+  await page.goto(`${base}/v41/?account=1${newMember ? '#home' : ''}`, { waitUntil: 'load' });
+  if (newMember) await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1' && document.body.dataset.member === 'in', null, { timeout: 20000 });
+  else await page.waitForFunction(() => window.LT41?.trees?.length === 2, null, { timeout: 20000 });
   return { ctx, page, state, errors };
 }
 
@@ -501,6 +505,91 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       assert.equal(await page.locator('#find-picked #quick-notice').isVisible(), true, '선택 화면에 담은 안내가 남는다');
       assert.deepEqual(errors, []);
     });
+  });
+});
+
+const SECOND_URL_2680 = 'https://www.youtube.com/watch?v=second2680a';
+const savedUrls2680 = (state) => state.stored.trees.flatMap((tree) => tree.moments.map((moment) => moment.url));
+const workspacePut2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && r.method() === 'PUT';
+const putResponse2680 = (r) => workspacePut2680(r.request());
+const waitEasySaved2680 = (page) => page.waitForFunction(() => {
+  const notice = document.getElementById('quick-notice');
+  return !notice.hidden && notice.textContent.startsWith('✓ 담았어요');
+});
+
+async function submitEasy2680(page, url) {
+  await openWritePanel(page);
+  await page.locator('#quick-url').fill(url);
+  await page.locator('#quick-submit').click();
+}
+
+test('#2680 새 회원 쉬운 추가: 같은 주소는 중복 안내, 다른 주소는 별도 저장', { skip: SKIP, timeout: 60000 }, async (t) => {
+  await withApp(t, { newMember: true }, async ({ page, state, errors }) => {
+    const first = page.waitForResponse(putResponse2680);
+    await submitEasy2680(page, URL_OK);
+    assert.equal((await first).status(), 200);
+    await waitEasySaved2680(page);
+    assert.deepEqual(savedUrls2680(state), [URL_OK]);
+
+    await submitEasy2680(page, URL_OK);
+    await page.locator('#video-dup-panel[open]').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#video-dup-title').innerText(), /같은 영상이 이미 있어요/);
+    assert.equal(await page.locator('#quick-notice').isVisible(), false, '중복 확인에는 새 저장 완료 표시가 없다');
+    await page.locator('#video-dup-skip').click();
+    assert.equal(state.puts.length, 1, '건너뛰기는 서버에 쓰지 않는다');
+    assert.deepEqual(savedUrls2680(state), [URL_OK]);
+
+    const second = page.waitForResponse(putResponse2680);
+    await submitEasy2680(page, SECOND_URL_2680);
+    assert.equal((await second).status(), 200);
+    assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680]);
+    assert.equal(await page.locator('#video-dup-panel').isVisible(), false);
+    await waitEasySaved2680(page);
+    await closeWritePanel(page);
+    await page.frameLocator('#view').locator('#lt-first-tree-guide').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('#2680 새 회원 쉬운 추가: 저장 응답 전후 성공 오표시 없음, 같은 순간 다시 저장', { skip: SKIP, timeout: 60000 }, async (t) => {
+  await withApp(t, { newMember: true }, async ({ ctx, page, state, errors }) => {
+    const first = page.waitForResponse(putResponse2680);
+    await submitEasy2680(page, URL_OK);
+    assert.equal((await first).status(), 200);
+    await waitEasySaved2680(page);
+
+    const second = Promise.withResolvers();
+    let reject = true;
+    await ctx.route('**/api/workspace**', async (r) => {
+      if (!reject || !workspacePut2680(r.request())) return r.fallback();
+      await second.promise;
+      return r.fulfill({ status: 503, json: { error: { code: 'service_unavailable' } } });
+    });
+    const dispatched = page.waitForRequest(workspacePut2680);
+    const reply = page.waitForResponse(putResponse2680);
+    const savedNotice = () => page.locator('#quick-notice').evaluate((el) => !el.hidden && el.textContent.startsWith('✓ 담았어요'));
+    let beforeReply;
+    try {
+      await submitEasy2680(page, SECOND_URL_2680);
+      await dispatched;
+      beforeReply = await savedNotice();
+    } finally { second.resolve(); }
+    assert.equal((await reply).status(), 503);
+    await page.locator('#save-feedback:not([hidden])').waitFor({ state: 'attached' });
+    assert.deepEqual({ beforeReply, afterReply: await savedNotice(), stored: savedUrls2680(state) },
+      { beforeReply: false, afterReply: false, stored: [URL_OK] }, '미확인 또는 실패 탭에서 성공을 말하지 않는다');
+    const outcome = await page.locator('#quick-notice').innerText();
+    assert.match(outcome, /저장하지 못했어요/);
+    assert.equal(await page.locator('#quick-url').inputValue(), SECOND_URL_2680, '다시 담을 주소를 남긴다');
+    assert.equal(await page.locator('#quick-submit').isEnabled(), true);
+
+    reject = false;
+    const retry = page.waitForResponse(putResponse2680);
+    await page.locator('#quick-submit').click();
+    assert.equal((await retry).status(), 200);
+    await waitEasySaved2680(page);
+    assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680], '재시도해도 두 번째 순간을 중복 생성하지 않는다');
+    assert.deepEqual(errors, []);
   });
 });
 

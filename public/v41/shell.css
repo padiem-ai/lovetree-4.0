@@ -315,7 +315,7 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
 
 /* 2026-11-08 #213 3번: 첫 트리를 만든 직후 한 번만 보여 주는 말풍선. 밤·정원 모두 --lt-* 토큰만 쓴다. */
 .tree-tips{position:fixed;top:104px;right:20px;z-index:25;width:min(360px,calc(100% - 24px));display:grid;gap:10px;padding:18px 18px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 18px 48px #0008;color:var(--lt-pearl)}
-.tree-tips[hidden]{display:none}
+.tree-tips[hidden],body.lt-assist-open .tree-tips{display:none}
 /* #1378: 첫 화면의 크게 보기 재생 중에는 첫 트리 안내가 플레이어를 덮지 않습니다. */
 .tree-tips .tree-tips-step{margin:0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-gold)}
 .tree-tips h2{margin:0;font-size:18px;line-height:1.5}

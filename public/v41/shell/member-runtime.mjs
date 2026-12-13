@@ -49,6 +49,7 @@ export function createMemberRuntime(ctx){
   }
   function memberStatus(status){
     ctx.shellIntake.flush();
+    ctx.shellQuick?.onSaveStatus?.(status);
     const failed=status.dirty&&['offline','rejected','conflict','login','throttled'].includes(status.phase);
    (0,ctx.$)('save-feedback').hidden=!failed;
    (0,ctx.$)('save-message').textContent=failed?

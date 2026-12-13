@@ -1387,6 +1387,9 @@ export default {
   'findAdd.guideTab': "'찾아서 추가'",
   'findAdd.otherResults': '다른 결과 보기',
   'findAdd.submit': '담기',
+  'quickAdd.savePending': '서버 저장을 확인하는 중이에요…',
+  'quickAdd.saveRetryPrompt': '서버에 저장하지 못했어요. 다시 담기를 눌러 주세요.',
+  'quickAdd.retrySave': '다시 담기',
 
   // 말로 찾기(#2502) — 도우미 판·쉬운 추가 공통
   'assist.find.placeholder': '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요',

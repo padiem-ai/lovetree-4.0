@@ -39,6 +39,7 @@ export function createQuickAdd(deps) {
   // #638: 담을 트리(고른 트리 우선)와, 저장 뒤에 도착한 영상 제목을 채울 대상 한 개.
   let quickTreeId = '';
   let pendingTitleFill = null;
+  let pendingSave = null;
   const inflightTitles = new Map();
   // #791: 틱톡 영상 정보(제목·올린 사람·썸네일·번호). 받은 것만 주소별로 두고(tiktokMeta), 받아 본 적 있는 주소는 tiktokTried에 적는다.
   // 실패한 주소는 미리보기를 다시 그릴 때 한 번 더 받아 본다. 저장은 받은 만큼으로 하고, 못 받았으면 주소만 담고 제목을 적어 달라고 알린다.
@@ -440,6 +441,7 @@ export function createQuickAdd(deps) {
     if($('quick-scout'))$('quick-scout').disabled = parsed.status !== 'ok';
     clearSavedNotice();
     $('quick-error').textContent = '';
+    if (pendingSave) paintSaveStatus(pendingSave.status);
     if (state === 'empty') {
       const empty = doc.createElement('p');
       empty.className = 'quick-preview-empty';
@@ -707,7 +709,52 @@ export function createQuickAdd(deps) {
     const names = others.map(tree => displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'));
     return names.length === 1 ? `'${names[0]}' 트리에도 있어요` : `'${names[0]}' 외 ${names.length - 1}개 트리에도 있어요`;
   }
+  const retryAllowed = (status) => ['offline', 'rejected'].includes(status?.phase) && status.actions?.some(a => a.name === 'retry');
+  const failedSave = (status) => ['offline', 'rejected', 'conflict', 'login'].includes(status?.phase);
+  function paintSaveStatus(status) {
+    if (!$('write-panel').open) return;
+    const retry = retryAllowed(status) && parseQuickUrl($('quick-url').value, describe).value === pendingSave?.url;
+    const key = failedSave(status) ? (retry ? 'quickAdd.saveRetryPrompt' : 'header.unsavedFailed') : 'quickAdd.savePending';
+    const notice = $('quick-notice');
+    notice.textContent = t(key);
+    notice.hidden = false;
+    const button = $('quick-submit');
+    button.disabled = !retry;
+    if (retry) button.textContent = t('quickAdd.retrySave');
+  }
+  function onSaveStatus(status) {
+    const item = pendingSave;
+    if (!item) return;
+    if (deps.getMember() !== item.member) { pendingSave = null; return; }
+    item.status = status;
+    if (status?.phase !== 'synced' || status.dirty) { paintSaveStatus(status); return; }
+    pendingSave = null;
+    if (deps.getSource() !== 'server' || isVisitMode()) return;
+    const { member, url, result, savedTitle, titleNeeded } = item;
+    if (!canRefine(result) || (member.hasMoment && !member.hasMoment(result.treeId, result.momentId))) {
+      renderPreview();
+      if ($('write-panel').open) $('quick-error').textContent = t('header.unsavedFailed');
+      else deps.notify?.(t('header.unsavedFailed'));
+      return;
+    }
+    if ($('write-panel').open && parseQuickUrl($('quick-url').value, describe).value === url) {
+      $('quick-url').value = '';
+      renderPreview();
+      if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
+    } else if ($('write-panel').open) renderPreview();
+    showSaved(url, result, savedTitle, titleNeeded);
+    const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result.treeId, url);
+    if (otherTreeNotice) deps.notify?.(otherTreeNotice);
+    deps.installPromptRefresh?.();
+  }
   function saveUrl(url, options = {}) {
+    const member = deps.getMember();
+    if (pendingSave && pendingSave.member !== member) pendingSave = null;
+    if (pendingSave) {
+      // 다시 담기는 기존 미저장 순간을 전송한다. 새 순간이나 새 요청 키를 만들지 않는다.
+      if (pendingSave.url === url && retryAllowed(pendingSave.status)) void member.act('retry');
+      return false;
+    }
     const parsed = parseQuickUrl(url, describe);
     // #791: 틱톡은 영상 정보를 받은 뒤에 담아야 platform·videoId가 같이 저장된다. 이미 받았거나 받아 본 주소는 바로,
     // 아니면 상한까지만 기다렸다 담는다(실패해도 막지 않고 주소만 담는다). 기다리는 중 같은 주소를 다시 눌러도 한 번만 담는다.
@@ -729,6 +776,7 @@ export function createQuickAdd(deps) {
       deps.notify?.(t('vimeo.privateNotice'));
       return false;
     }
+    $('quick-saved').hidden = true;
     // #638: 담을 트리는 저장 시점에 정한다 — 창을 열지 않고 끌어다 놓기로 바로 담는 길에서도 지금 고른 트리에 담긴다.
     if (!quickTreeId || !treeChoices().some(tree => tree.id === quickTreeId)) quickTreeId = resolveQuickTreeId(treeChoices());
     // 이슈 671: '그 순간 다음에 담기' 목적지가 지금 고른 트리에 유효하면 저장에 함께 넘긴다.
@@ -758,7 +806,7 @@ export function createQuickAdd(deps) {
     let held = false;
     // #1001 마지막: 고른 트리가 있으면 그 트리 안 변경 — (3)의 meta 모델 전용 길로 화면을 다시 띄우지 않는다.
     // 트리를 못 골랐으면(inbox 신규 생성) 재적재를 유지한다.
-    try { deps.holdPanel?.('write-panel', true); held = true; result = deps.getMember().apply('quickAdd', input, undefined, input.treeId ? {moment:true} : undefined) || null; }
+    try { deps.holdPanel?.('write-panel', true); held = true; result = member.apply('quickAdd', input, undefined, input.treeId ? {moment:true} : undefined) || null; }
     catch (error) { if (held) deps.holdPanel?.('write-panel', false); $('quick-error').textContent = error.message; return false; }
     if (held) deps.holdPanel?.('write-panel', false);
     quickTarget = null;
@@ -771,17 +819,9 @@ export function createQuickAdd(deps) {
     const savedTitle = savedTitleFor(url);
     // #791: 틱톡 제목을 못 받았으면 담은 뒤 안내에 '제목을 적어 주세요'를 붙인다.
     const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
-    if ($('write-panel').open) {
-      $('quick-url').value = '';
-      renderPreview();
-      $('quick-url').focus();
-    }
-    showSaved(url, result, savedTitle, titleNeeded);
-    // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다). 창 안 안내는 '담았어요'를 그대로 말한다.
-    const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result?.treeId || quickTreeId, url);
-    if (otherTreeNotice) deps.notify?.(otherTreeNotice);
-    // #2553: 첫 순간을 담은 직후부터 설치 단추 줄이 보이게 다시 그린다.
-    deps.installPromptRefresh?.();
+    // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
+    pendingSave = { member, url, result, savedTitle, titleNeeded };
+    onSaveStatus(member.status());
     return true;
   }
 
@@ -1121,6 +1161,7 @@ export function createQuickAdd(deps) {
     togglePaste,
     mountFrame: doc => { if (isFinePointer()) mountDrop(doc); },
     saveUrl,
+    onSaveStatus,
     refine,
     reset: resetQuick,
     state: () => ({ savedTimer: savedTimerBox.timer, titleCache: titleCache.size, quickTreeId })

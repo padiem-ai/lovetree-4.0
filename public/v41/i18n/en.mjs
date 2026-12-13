@@ -1384,6 +1384,9 @@ export default {
   'findAdd.guideTab': "'Find and add'",
   'findAdd.otherResults': 'Show other results',
   'findAdd.submit': 'Add',
+  'quickAdd.savePending': 'Waiting for the server to save…',
+  'quickAdd.saveRetryPrompt': 'Could not save to the server. Select Try again to retry.',
+  'quickAdd.retrySave': 'Try again',
 
   // Find by description (#2502) — assistant panel and quick add
   'assist.find.placeholder': 'Describe the stage you want in a sentence',
