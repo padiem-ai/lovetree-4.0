@@ -325,8 +325,8 @@ html[data-v41-screen=shelf][data-lt-theme=garden] .shelf-new-tree:focus-visible 
   html[data-v41-screen=shelf] .shelf-new-tree { grid-column: 2; margin-left: 0; justify-self: end; }
 }
 
-/* #2236: 책 아래 '공유·⋯' 한 쌍 — 늘 같은 자리에 가운데 정렬. 두 단추는 평소에도 분명히 보인다(흐리게 숨기지
-않는다 — 대표 판정 2266 회신). 누름 영역은 44px, 흐림(backdrop-filter)은 쓰지 않는다. */
+/* #2711: 책 아래는 새 반응 한 줄 + ⋯ 한 쌍 — 늘 같은 자리에 가운데 정렬. 새것이 없거나 비공개면 빈 자리(높이 고정)만 두고,
+⋯ 는 평소에도 분명히 보인다. 누름 영역은 44px, 흐림(backdrop-filter)은 쓰지 않는다. */
 html[data-v41-screen=shelf] .book-card .book-actions{
   position: absolute;
   left: 50%;
@@ -338,7 +338,7 @@ html[data-v41-screen=shelf] .book-card .book-actions{
   gap: 8px;
   white-space: nowrap;
 }
-html[data-v41-screen=shelf] .book-card .book-actions :is(.book-share-direct,.book-manage){
+html[data-v41-screen=shelf] .book-card .book-actions :is(.book-new-reactions,.book-manage){
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -360,16 +360,31 @@ html[data-v41-screen=shelf] .book-card .book-actions .book-manage{
   font-weight: 400;
   line-height: 1;
 }
-html[data-v41-screen=shelf] .book-card .book-actions :is(.book-share-direct,.book-manage):focus-visible{
+html[data-v41-screen=shelf] .book-card .book-actions :is(.book-new-reactions,.book-manage):focus-visible{
   outline: 2px solid var(--lt-gold);
   outline-offset: 2px;
 }
-html[data-v41-screen=shelf] .book-card .book-actions .book-share-direct.is-sharing{
-  border-color: var(--lt-gold);
+/* #2711: 새 반응은 한 줄 요약(♥99+ · 💬1 · ＋2) — 숫자가 많아도 99+로 접어 한 줄을 넘는 폭을 만들지 않는다. */
+html[data-v41-screen=shelf] .book-card .book-actions .book-new-reactions{
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-v41-screen=shelf] .book-card .book-actions .book-new-reactions.is-empty{
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+  pointer-events: none;
+}
+/* #2711: 공개 트리 제목 옆 지구 아이콘(글자 없음) — 제목 글자와 같은 줄, 제목보다 작게. */
+html[data-v41-screen=shelf] .book-public-globe{
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 4px;
   color: var(--lt-gold);
 }
-html[data-v41-screen=shelf][data-lt-theme=garden] .book-card .book-actions .book-share-direct.is-sharing{
-  border-color: var(--lt-rose-ink);
+html[data-v41-screen=shelf][data-lt-theme=garden] .book-public-globe{
   color: var(--lt-rose-ink);
 }
 /* #2236: 휴대폰(≤520px)에서는 고른 책(가운데 책)에만 쌍이 보인다. 다른 책은 이름·설명만. */

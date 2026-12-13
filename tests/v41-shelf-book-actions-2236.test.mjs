@@ -22,10 +22,10 @@ function tree(name, subject, n) {
 }
 const trees = [tree('음악 여행', '음악', 5), tree('가족 기록', '가족', 3), tree('여름 바다', '여행', 4)];
 
-async function openShelf(browser, base, { width, height, theme = 'night', stats = null }) {
+async function openShelf(browser, base, { width, height, theme = 'night', stats = null, newsCounts = null, publicTreeIds = null }) {
   const { ctx, page } = await openShellState(browser, base, {
     kind: 'member', screen: 'shelf', width, height, theme,
-    tree: trees[0], extraTrees: trees.slice(1), prefs: { displayName: '시험 계정' }, stats
+    tree: trees[0], extraTrees: trees.slice(1), prefs: { displayName: '시험 계정' }, stats, newsCounts, publicTreeIds
   });
   const frame = page.frames().find(f => /track32-bookshelf/.test(f.url()));
   assert.ok(frame, '서재 프레임이 열린다');
@@ -132,25 +132,25 @@ test('#2236 책 아래 공유·⋯ 한 쌍은 두 보기(회전·선반)·두 �
         const before = await frame.evaluate(() => {
           const card = document.querySelector('.book-card.is-center');
           const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-          return { card: box(card), share: box(card.querySelector('.book-share-direct')) };
+          return { card: box(card), share: box(card.querySelector('.book-actions')) };
         });
         await frame.locator('.book-card.is-center .book-manage').hover();
         await page.waitForTimeout(350);
         const after = await frame.evaluate(() => {
           const card = document.querySelector('.book-card.is-center');
           const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-          return { card: box(card), share: box(card.querySelector('.book-share-direct')) };
+          return { card: box(card), share: box(card.querySelector('.book-actions')) };
         });
         const rel = b => ({ dl: b.share.l - b.card.l, dt: b.share.t - b.card.t, dr: b.share.r - b.card.r, db: b.share.b - b.card.b, dw: b.share.w, dh: b.share.h });
         const beforeRel = rel(before), afterRel = rel(after);
-        for (const k of Object.keys(beforeRel)) assert.ok(Math.abs(beforeRel[k] - afterRel[k]) <= 0.5, `${width}: 올린 뒤에도 공유 단추의 책 상대 ${k}가 그대로다(${beforeRel[k]} → ${afterRel[k]})`);
+        for (const k of Object.keys(beforeRel)) assert.ok(Math.abs(beforeRel[k] - afterRel[k]) <= 0.5, `${width}: 올린 뒤에도 책 아래 쌍의 책 상대 ${k}가 그대로다(${beforeRel[k]} → ${afterRel[k]})`);
         await checkView(page, frame, width, 'shelf');
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 열리며 Esc로 닫힌다', { timeout: 120000 }, async (t) => {
+test('#2711 ⋯ 메뉴 맨 위에 공유하기가 있고 서재 판 안에서 열리며 Esc로 닫힌다', { timeout: 120000 }, async (t) => {
   if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -172,8 +172,8 @@ test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 �
           const overlap = (a, b) => { if (!b || b.height <= 0) return 0; return ok(Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))); };
           return { items, r, panel, recentOverlap: overlap(r, rr) };
         });
-        assert.deepEqual(menu.items, ['이름·표지 바꾸기', '태그 정리', '순간 정리(5)'], `${width}: 메뉴 항목은 정확히 셋이다`);
-        assert.ok(!menu.items.some(t => t.includes('공유')), `${width}: 메뉴에 공유가 없다`);
+        assert.deepEqual(menu.items, ['공유하기', '이름·표지 바꾸기', '태그 정리', '순간 정리(5)'], `${width}: 메뉴 맨 위에 공유하기가 있다`);
+        assert.equal(menu.items[0], '공유하기', `${width}: 공유 항목 이름은 늘 공유하기다`);
         assert.ok(menu.r.left >= menu.panel.left - 0.5 && menu.r.right <= menu.panel.right + 0.5 && menu.r.top >= menu.panel.top - 0.5 && menu.r.bottom <= menu.panel.bottom + 0.5, `${width}: 메뉴가 서재 판 안에 있다 (${JSON.stringify(menu.r)} vs ${JSON.stringify(menu.panel)})`);
         assert.equal(menu.recentOverlap, 0, `${width}: 메뉴가 최근 순간 칸을 덮지 않는다`);
         await frame.locator('#bookManageMenu').press('Escape');
@@ -183,7 +183,7 @@ test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 �
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2236 공유 중인 트리의 책은 공유 단추가 공유 중으로 보인다', { timeout: 120000 }, async (t) => {
+test('#2711 공개 트리 제목 옆에만 지구 아이콘이 있고 책 아래 공유 단추는 없다', { timeout: 120000 }, async (t) => {
   if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -191,15 +191,23 @@ test('#2236 공유 중인 트리의 책은 공유 단추가 공유 중으로 보
   try {
     const { ctx, page, frame } = await openShelf(browser, base, { width: 1440, height: 900, theme: 'night', stats: { totals: {} } });
     try {
-      const labels = await frame.evaluate(() => [...document.querySelectorAll('.book-share-direct')].map(b => b.textContent.trim()));
-      assert.deepEqual(labels, ['공유 중', '공유', '공유'], '첫 트리만 공유 중으로 보인다');
-      assert.equal(await frame.locator('.book-share-direct.is-sharing').count(), 1, '공유 중 표시가 붙는다');
+      await frame.locator('.book-card [role="img"][aria-label="공개 트리"]').first().waitFor({ timeout: 10000 });
+      assert.equal(await frame.locator('.book-share-direct').count(), 0, '책 아래 공유 단추는 없다');
+      const globes = await frame.evaluate(() => [...document.querySelectorAll('.book-card')].map(card => {
+        const g = card.querySelector('[role="img"][aria-label="공개 트리"]');
+        return g ? { text: g.textContent.trim(), inTitle: !!g.closest('.book-card-meta-title, .cover-title, .book-title-open') || !!card.querySelector('.book-card-meta-title')?.contains(g) } : null;
+      }));
+      assert.equal(globes.filter(Boolean).length, 1, '공개 트리 하나에만 지구 아이콘이 있다');
+      assert.equal(globes[0].text, '', '지구 아이콘에는 글자가 없다');
+      assert.equal(globes[0].inTitle, true, '지구 아이콘이 제목 줄 안에 있다');
+      assert.equal(globes[1], null, '비공개 트리에는 지구 아이콘이 없다');
+      assert.equal(globes[2], null, '비공개 트리에는 지구 아이콘이 없다');
     } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
 
-// #2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지(단추 하나)·공유·⋯·글자 줄(따로 단추)이고, 순서는 표지 → 공유 → ⋯ → 글자 줄이며, 서로 겹치지 않는다.
-test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·공유·⋯·글자 줄이고 서로 겹치지 않는다', { timeout: 240000 }, async (t) => {
+// #2266 결정 A(2711에서 공유 단추 자리만 새 반응 자리로): 회전 보기 가운데 책의 누름 영역은 표지(단추 하나)·새 반응 자리·⋯·글자 줄(따로 단추)이고, 순서는 표지 → 새 반응 자리 → ⋯ → 글자 줄이며, 서로 겹치지 않는다.
+test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·새 반응 자리·⋯·글자 줄이고 서로 겹치지 않는다', { timeout: 240000 }, async (t) => {
   if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -217,13 +225,13 @@ test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·�
           const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
           const cover = card.querySelector('.book-cover');
           const open = card.querySelector('.book-cover-open');
-          const share = card.querySelector('.book-share-direct');
+          const share = card.querySelector('.book-new-reactions');
           const manage = card.querySelector('.book-manage');
           const title = card.querySelector('.book-title-open');
           if (!open || !share || !manage || !title) return { missing: true, parts: [!!open, !!share, !!manage, !!title] };
           const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
           const orderOk = follows(open, share) && follows(share, manage) && follows(manage, title);
-          const keys = ['book-cover-open', 'book-share-direct', 'book-manage', 'book-title-open'];
+          const keys = ['book-cover-open', 'book-manage', 'book-title-open'];
           const controls = [...card.querySelectorAll('button')].map(b => keys.find(k => b.classList.contains(k))).filter(Boolean);
           const parts = { open, share, manage, title };
           const overlaps = [];
@@ -242,9 +250,9 @@ test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·�
             sizes: { cover: [o.w, o.h], share: [rect(share).w, rect(share).h], manage: [rect(manage).w, rect(manage).h], title: [rect(title).w, rect(title).h] }
           };
         });
-        assert.ok(!g.missing, `${width}: 가운데 책에 표지·공유·⋯·글자 줄 단추가 모두 있다 ${JSON.stringify(g.parts ?? {})}`);
-        assert.deepEqual(g.controls, ['book-cover-open', 'book-share-direct', 'book-manage', 'book-title-open'], `${width}: 누름 순서는 표지 → 공유 → ⋯ → 글자 줄이다`);
-        assert.equal(g.orderOk, true, `${width}: 문서 순서가 표지 → 공유 → ⋯ → 글자 줄이다`);
+        assert.ok(!g.missing, `${width}: 가운데 책에 표지·새 반응 자리·⋯·글자 줄이 모두 있다 ${JSON.stringify(g.parts ?? {})}`);
+        assert.deepEqual(g.controls, ['book-cover-open', 'book-manage', 'book-title-open'], `${width}: 누름 순서는 표지 → ⋯ → 글자 줄이다(새 반응 자리는 빈 자리)`);
+        assert.equal(g.orderOk, true, `${width}: 문서 순서가 표지 → 새 반응 자리 → ⋯ → 글자 줄이다`);
         assert.equal(g.coverMatch, true, `${width}: 표지 누름 영역이 보이는 표지와 같다`);
         assert.equal(g.titleOutsideCover, true, `${width}: 글자 줄 단추는 표지 단추 밖에 따로 있다`);
         assert.equal(g.titleText, true, `${width}: 글자 줄 단추에 제목이 있다`);
@@ -319,17 +327,22 @@ test('#261210 공유 단추를 누르기 직전 Escape면 공유 판이 열리�
         return cards.findIndex(c => c.classList.contains('is-center'));
       });
       assert.ok(centerIdx >= 0, '가운데 책이 있다');
-      const shareBtn = frame.locator(`[data-book-index="${centerIdx}"] [data-share-tree]`).first();
-      // 누르기 직전 Escape(화면 문서에서 실제로 눌린 것으로 보낸다).
+      const openShareViaMenu = async () => {
+        await frame.locator(`[data-book-index="${centerIdx}"] .book-manage`).first().click({ timeout: 10000 });
+        await frame.locator('#bookManageMenu [data-share-tree]').click({ timeout: 10000 });
+      };
+      // ⋯ 메뉴를 연 뒤 공유하기를 누르기 직전 Escape(화면 문서에서 실제로 눌린 것으로 보낸다).
+      await frame.locator(`[data-book-index="${centerIdx}"] .book-manage`).first().click({ timeout: 10000 });
+      await frame.locator('#bookManageMenu').waitFor({ state: 'visible', timeout: 10000 });
       await frame.evaluate(() => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       });
-      await shareBtn.click({ timeout: 10000 });
+      await frame.locator('#bookManageMenu [data-share-tree]').click({ timeout: 10000 });
       await page.waitForTimeout(1800);
       assert.equal(await page.evaluate(() => document.getElementById('share-panel')?.open === true), false, '직전 Escape가 있으면 공유 판이 열리지 않는다');
       // 기억이 지나간 뒤에는 평소처럼 열린다.
       await page.waitForTimeout(1200);
-      await shareBtn.click({ timeout: 10000 });
+      await openShareViaMenu();
       await page.waitForFunction(() => document.getElementById('share-panel')?.open === true, null, { timeout: 15000 });
       assert.equal(await page.evaluate(() => document.getElementById('share-panel')?.open === true), true, '시간이 지나면 공유 판이 열린다');
     } finally { await ctx.close(); }
@@ -365,18 +378,19 @@ test('#261210 회전 보기에서 옆 책을 누르면 가운데로만 오고 �
       }, sideIdx);
       assert.equal(after.centered, true, '옆 책을 누르면 그 책이 가운데가 된다');
       assert.equal(after.readerOpen, false, '한 번 눌러서는 리더가 열리지 않는다(공유 쌍에 닿을 수 있다)');
-      // 가운데가 된 책의 공유 단추를 실제로 누를 수 있고 판이 열린다.
+      // 가운데가 된 책의 ⋯ 단추를 실제로 누를 수 있고, 메뉴 공유하기로 판이 열린다.
       const shareHit = await frame.evaluate((idx) => {
-        const btn = document.querySelector(`[data-book-index="${idx}"] [data-share-tree]`);
+        const btn = document.querySelector(`[data-book-index="${idx}"] .book-manage`);
         if (!btn) return { btn: false };
         const r = btn.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return { btn: true, hitOk: !!hit && btn.contains(hit), w: Math.round(r.width), h: Math.round(r.height) };
       }, sideIdx);
-      assert.equal(shareHit.hitOk, true, `공유 단추 맞대기가 단추를 가리킨다 ${JSON.stringify(shareHit)}`);
-      assert.ok(shareHit.h >= 44, `공유 단추 누름 높이 44px 이상 (${shareHit.h}px)`);
-      // 가운데 책의 공유 단추를 실제로 누를 수 있고 판이 열린다.
-      await frame.locator(`[data-book-index="${sideIdx}"] [data-share-tree]`).first().click({ timeout: 10000 });
+      assert.equal(shareHit.hitOk, true, `⋯ 단추 맞대기가 단추를 가리킨다 ${JSON.stringify(shareHit)}`);
+      assert.ok(shareHit.h >= 44, `⋯ 단추 누름 높이 44px 이상 (${shareHit.h}px)`);
+      // 가운데 책의 ⋯ 메뉴 공유하기로 판이 실제로 열린다.
+      await frame.locator(`[data-book-index="${sideIdx}"] .book-manage`).first().click({ timeout: 10000 });
+      await frame.locator('#bookManageMenu [data-share-tree]').click({ timeout: 10000 });
       await page.waitForFunction(() => {
         const panel = document.getElementById('share-panel');
         return !!panel && (panel.open === true || panel.style.display !== 'none');
@@ -414,6 +428,86 @@ test('#261210 회전 보기에서 가운데 책을 한 번 더 누르면 리더�
       await frame.locator(`[data-book-index="${sideIdx}"] .book-cover`).first().click({ timeout: 10000 });
       await frame.waitForFunction(() => !!document.querySelector('.reader-screen.active'), null, { timeout: 10000 });
       assert.equal(await frame.evaluate(() => !!document.querySelector('.reader-screen.active')), true, '가운데 책을 다시 누르면 리더가 열린다');
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 빈 자리, 집계는 한 번만 묻는다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      let { ctx, page, frame } = await openShelf(browser, base, {
+        width, height, theme, stats: { totals: {} },
+        newsCounts: { [trees[0].id]: { heart: 120, comment: 1, favorite: 2 } }
+      });
+      try {
+        const countsRequests = [];
+        page.on('request', request => { if (new URL(request.url()).pathname === '/api/community/my-news/tree-counts') countsRequests.push(request.method()); });
+        await page.reload({ waitUntil: 'load' });
+        frame = page.frames().find(f => /track32-bookshelf/.test(f.url()));
+        assert.ok(frame, `${width}: 새로고침 뒤 서재 프레임`);
+        await frame.waitForSelector('#shelfRail [data-book-index]', { timeout: 20000 });
+        if (width > 520) {
+          await frame.locator('[data-shelf-view="shelf"]').first().click();
+          await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'shelf', null, { timeout: 10000 });
+        }
+        await frame.locator('.book-new-reactions[data-news-tree]').waitFor({ timeout: 15000 });
+        const line = await frame.evaluate(() => {
+          const btn = document.querySelector('.book-new-reactions[data-news-tree]');
+          const r = btn.getBoundingClientRect();
+          return { text: btn.textContent.trim(), h: r.height, w: r.width, scrollW: btn.scrollWidth, clientW: btn.clientWidth, tag: btn.tagName };
+        });
+        assert.equal(line.text, '♥99+ · 💬1 · ＋2', `${width}: 한 줄 요약(99+로 접는다)`);
+        assert.equal(line.tag, 'BUTTON', `${width}: 새 반응은 누를 수 있는 단추다`);
+        assert.ok(line.h >= 44 && line.h <= 48, `${width}: 누름 높이 44~48 (${line.h})`);
+        assert.ok(line.scrollW <= line.clientW + 1, `${width}: 한 줄에서 잘리지 않는다 (${line.scrollW}/${line.clientW})`);
+        const rows = await frame.evaluate(() => [...document.querySelectorAll('.book-card')].map(card => {
+          const el = card.querySelector('.book-new-reactions');
+          return el ? { tag: el.tagName, text: el.textContent.trim(), h: el.getBoundingClientRect().height } : null;
+        }));
+        assert.equal(rows.length, 3, `${width}: 책 셋 모두 자리가 있다`);
+        assert.equal(rows[0].tag, 'BUTTON', `${width}: 공개 트리만 단추`);
+        assert.deepEqual([rows[1].tag, rows[1].text], ['SPAN', ''], `${width}: 비공개 트리는 빈 자리`);
+        assert.deepEqual([rows[2].tag, rows[2].text], ['SPAN', ''], `${width}: 비공개 트리는 빈 자리`);
+        assert.ok(rows[0].h >= 44, `${width}: 가운데 책 자리는 높이가 유지된다 (${rows[0].h})`);
+        if (width > 520) assert.ok(rows[1].h >= 44 && rows[2].h >= 44, `${width}: 빈 자리도 높이가 유지된다 (${rows[1].h}/${rows[2].h})`);
+        await page.waitForTimeout(600);
+        assert.deepEqual(countsRequests, ['POST'], `${width}: 책마다 묻지 않고 집계 한 번만 요청한다`);
+        // 반응 줄을 누르면 그 트리 소식 거름이 열린다.
+        await frame.locator('.book-new-reactions[data-news-tree]').first().click({ timeout: 10000 });
+        await page.waitForFunction(() => document.getElementById('my-news-panel')?.open === true, null, { timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.getElementById('my-news-filter')?.hidden), false, `${width}: 그 트리 반응 거름 띠가 보인다`);
+        await page.locator('#my-news-panel .close').click({ timeout: 10000 });
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#2711 책을 열면 그 트리 새 반응만 0이 되고 다른 공개 트리는 남는다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page, frame } = await openShelf(browser, base, {
+      width: 1440, height: 900, theme: 'night', stats: { totals: {} },
+      publicTreeIds: [trees[0].id, trees[1].id],
+      newsCounts: { [trees[0].id]: { heart: 3, comment: 0, favorite: 0 }, [trees[1].id]: { heart: 2, comment: 0, favorite: 0 } }
+    });
+    try {
+      await frame.locator('[data-shelf-view="carousel"]').first().click();
+      await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'carousel', null, { timeout: 10000 });
+      await page.waitForTimeout(700);
+      // 가운데 책(첫 트리)을 연다.
+      await frame.locator('.book-card.is-center .book-cover').first().click({ timeout: 10000 });
+      await frame.waitForFunction(() => !!document.querySelector('.reader-screen.active'), null, { timeout: 10000 });
+      await frame.locator('#backToShelf').click({ timeout: 10000 });
+      await frame.waitForFunction((id) => !document.querySelector(`[data-book-index="0"] .book-new-reactions[data-news-tree="${id}"]`), trees[0].id, { timeout: 15000 });
+      const rest = await frame.evaluate(() => [...document.querySelectorAll('.book-new-reactions[data-news-tree]')].map(b => b.textContent.trim()));
+      assert.deepEqual(rest, ['♥2'], '연 트리만 0이 되고 다른 공개 트리의 새 반응은 남는다');
     } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });

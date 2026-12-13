@@ -111,6 +111,46 @@ import { t } from '../../i18n/index.mjs';
         if(fresh&&old&&typeof old.public==='boolean')fresh.public=old.public;
         return fresh;
       }
+      /* #2711: 책 아래 '공유 중/공유' 자리 — 마지막으로 본 뒤 새 반응 한 줄.
+         기준 시각은 전역 읽음(서버 lovetree_community_my_news_reads)과 이 기기의 책 열람 시각 중 늦은 쪽을 서버가 고른다.
+         책 열람 시각은 읽기 위치와 같은 기기 저장 패턴으로 트리마다 남긴다. 집계는 책마다 묻지 않고 한 번에 받는다. */
+      var NEWS_SEEN_KEY='lt41.shelfNewsSeen.v1';
+      var newsCounts={};
+      function readNewsSeen(){
+        try{var v=JSON.parse(localStorage.getItem(NEWS_SEEN_KEY));return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch(error){return {};}
+      }
+      function recordNewsSeen(treeId){
+        if(!treeId)return;
+        var seen=readNewsSeen();seen[treeId]=new Date().toISOString();
+        var keys=Object.keys(seen);
+        if(keys.length>200){keys.sort(function(a,b){return String(seen[a]).localeCompare(String(seen[b]))});keys.slice(0,keys.length-200).forEach(function(k){delete seen[k];});}
+        try{localStorage.setItem(NEWS_SEEN_KEY,JSON.stringify(seen));}catch(error){}
+      }
+      function newsCountText(counts){
+        if(!counts||typeof counts!=='object')return '';
+        var f=function(n){var v=Math.max(0,Math.floor(Number(n)||0));return v>99?'99+':String(v);};
+        var parts=[];
+        if(Number(counts.heart)>0)parts.push('♥'+f(counts.heart));
+        if(Number(counts.comment)>0)parts.push('💬'+f(counts.comment));
+        if(Number(counts.favorite)>0)parts.push('＋'+f(counts.favorite));
+        return parts.join(' · ');
+      }
+      var newsCountsSent={at:0,key:''};
+      function readNewsCounts(){
+        if(visiting)return;
+        // 같은 기준 시각으로 연속해 묻지 않는다(뜰 때의 focus·visibility 겹침 방지) — 책을 열거나 돌아오면 기준이 달라지거나 시간이 지나 다시 묻는다.
+        var cutoffs=readNewsSeen(),key=JSON.stringify(cutoffs),now=Date.now();
+        if(key===newsCountsSent.key&&now-newsCountsSent.at<2000)return;
+        newsCountsSent={at:now,key:key};
+        try{
+          fetch('/api/community/my-news/tree-counts',{method:'POST',headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({cutoffs:cutoffs})}).then(function(r){return r.ok?r.json():null}).then(function(body){
+            var trees=body&&body.trees&&typeof body.trees==='object'?body.trees:{};
+            var changed=JSON.stringify(trees)!==JSON.stringify(newsCounts);
+            newsCounts=trees;
+            if(changed)renderShelf();
+          }).catch(function(){});
+        }catch(error){}
+      }
       var esc = escapeShelf;
       var youtubeId = function (url) { return youtubeIdOf(url, window.LTMedia && window.LTMedia.describe); };
       function showToast(message) { var toast=$('#toast'); toast.textContent=message; toast.classList.add('show'); clearTimeout(showToast.timer); showToast.timer=setTimeout(function(){toast.classList.remove('show');},2400); }
@@ -158,26 +198,30 @@ import { t } from '../../i18n/index.mjs';
           var discoverText='<span class="mark-full">'+t('shelf.discovered')+'</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>'+t('shelf.discoverShort')+'</span>';
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverText+'</span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>':'';
-          /* #2236: 책 아래 단추는 '공유·⋯' 한 쌍으로 늘 같은 자리에 둔다. 공유 중인 트리는 '공유 중'으로 보이고,
-          ⋯ 는 평소 흐리게(자리는 그대로), 올리거나 고른 책에서 또렷해진다. */
-          var shareLabel=book.public===true?t('shelf.sharing'):t('shelf.share');
-          var bookActions=visiting?'':'<span class="book-actions"><button type="button" class="book-share-direct'+(book.public===true?' is-sharing':'')+'" data-share-tree="'+esc(book.id)+'" aria-label="'+esc(t('shelf.shareAria', { name: book.name, label: shareLabel }))+'">'+shareLabel+'</button><button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.bookMenuAria', { name: book.name }))+'">⋯</button></span>';
+          /* #2711: 책 아래 자리는 새 반응 한 줄 + ⋯ 쌍으로 늘 같은 자리에 둔다. 공개 트리만 숫자를 보이고,
+          새것이 없거나 비공개면 빈 자리(높이 유지)만 둔다. 공유하기는 ⋯ 메뉴 맨 위로 옮겼다. */
+          var summary=book.public===true?newsCountText(newsCounts[book.id]):'';
+          var reactions=summary?'<button type="button" class="book-new-reactions" data-news-tree="'+esc(book.id)+'" aria-label="'+esc(t('shelf.newReactionsAria', { name: book.name, summary: summary }))+'">'+esc(summary)+'</button>':'<span class="book-new-reactions is-empty" aria-hidden="true"></span>';
+          var bookActions=visiting?'':'<span class="book-actions">'+reactions+'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.bookMenuAria', { name: book.name }))+'">⋯</button></span>';
+          // #2711: 공개 트리는 제목 옆에 작은 지구 아이콘(글자 없음). 비공개는 아무 표시 없음.
+          var globe=book.public===true?'<span class="book-public-globe" role="img" aria-label="'+esc(t('shelf.publicTree'))+'"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.6 8h12.8M8 1.6c1.9 1.7 1.9 11.1 0 12.8M8 1.6c-1.9 1.7-1.9 11.1 0 12.8" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></span>':'';
+          var metaTitleHtml=globe+esc(book.name)+' · '+esc(metaParts[0]);
           // #2017 시험 보기: 표지는 그림(또는 색)만 — 글자·띠·단추를 올리지 않는다(#1632 원칙). 아래에 같은 표지가 젖은 바닥에 비치듯
           // 뒤집혀 사라지고(같은 그림 주소라 새 요청 0건), 그 아래에 제목 한 줄과 '3개 순간 · 오늘 추가' 한 줄을 둔다.
           if(coverTry){
             var coverCls=coverClasses(book)+(book.coverVideo?' is-video-cover':''),designAttr=book.design?' data-cover-design="'+esc(book.design)+'"':'';
             var coverImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             var reflectImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
-            // #2266 결정 A: 누름 영역은 표지만. 글자 줄은 따로 여는 단추, 순서는 표지 → 공유 → ⋯ → 글자 줄(눈으로 읽는 순서와 같다).
+            // #2266 결정 A: 누름 영역은 표지만. 글자 줄은 따로 여는 단추, 순서는 표지 → 새 반응 자리 → ⋯ → 글자 줄(눈으로 읽는 순서와 같다).
             return '<article class="book-card is-try-cover" data-book-index="'+index+'"'+cardStyle(index)+'><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'"'+designAttr+'>'+coverImg+'</button>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               (visiting?'':bookActions)+
-              '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
+              '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+globe+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverText+'</button>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
-            '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
+            '<span class="book-card-meta"><span class="book-card-meta-title">'+metaTitleHtml+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>'+t('shelf.searchEmpty')+'</strong><span>'+t('shelf.searchHint')+'</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();
@@ -394,7 +438,9 @@ import { t } from '../../i18n/index.mjs';
       }
       function getShelfCard(index) { return $('#shelfRail [data-book-index="'+index+'"]'); }
       // 읽기(펼침·장 넘김·끌기)는 shelf-reader.js가 맡는다. 상태·도우미만 넘겨 준다.
-      var reader = createReader({ $: $, $$: $$, state: state, getBook: getBook, showToast: showToast, save: save, renderShelf: renderShelf, getShelfCard: getShelfCard });
+      var reader = createReader({ $: $, $$: $$, state: state, getBook: getBook, showToast: showToast, save: save, renderShelf: renderShelf, getShelfCard: getShelfCard,
+        // #2711: 책을 열면 그 트리 새 반응을 본 것으로 남기고, 돌아오면 집계를 다시 묻는다.
+        onOpenTree: function(id){ recordNewsSeen(id); }, onBackToShelf: function(){ readNewsCounts(); } });
       var setCover = reader.setCover, renderChapterList = reader.renderChapterList, clearVideo = reader.clearVideo,
         renderPage = reader.renderPage, mountVideo = reader.mountVideo, applyOpenProgress = reader.applyOpenProgress,
         animateOpenProgress = reader.animateOpenProgress, renderReader = reader.renderReader,
@@ -410,10 +456,9 @@ import { t } from '../../i18n/index.mjs';
         var r=button.getBoundingClientRect(),menu=document.createElement('div');
         var owner=books.find(function(b){return b.id===id;});
         menu.id='bookManageMenu';menu.className='book-manage-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',t('shelf.bookMenuAria', { name: (owner&&owner.name) || t('shelf.bookWord') }));
-        /* #2236: 트리 고르기 창(#2234)과 같은 묶음 이름 — 이름·표지 바꾸기 / 꼬리표 정리 / 순간 정리(N).
-        공유는 바깥 단추에 있으니 메뉴에서 뺐다. 각 항목은 그 트리로 열린다. */
+        /* #2711: ⋯ 메뉴 맨 위에 공유하기(이름은 늘 '공유하기'). 그 아래는 #2236 묶음 — 이름·표지 바꾸기 / 꼬리표 정리 / 순간 정리(N). 각 항목은 그 트리로 열린다. */
         var momentCount=owner?(owner.momentCount??(Array.isArray(owner.chapters)?owner.chapters.length:0)):0;
-        menu.innerHTML='<button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">'+t('shelf.menuRenameCover')+'</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">'+t('shelf.menuTags')+'</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">'+t('shelf.menuCleanup', { count: momentCount })+'</button>';
+        menu.innerHTML='<button type="button" role="menuitem" data-share-tree="'+esc(id)+'">'+t('shelf.shareMenu')+'</button><button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">'+t('shelf.menuRenameCover')+'</button><button type="button" role="menuitem" data-open-tags="'+esc(id)+'">'+t('shelf.menuTags')+'</button><button type="button" role="menuitem" data-cleanup-tree="'+esc(id)+'">'+t('shelf.menuCleanup', { count: momentCount })+'</button>';
         document.body.append(menu);
         /* #2236: 메뉴는 ⋯ 바로 옆(아래)에 붙고, 아래가 모자라면 위로 연다. 서재 판(#shelfScreen) 안에
         가둬 다른 칸('최근 순간' 등)을 덮지 않고 화면 밖으로도 나가지 않는다. Esc·바깥 누르기로 닫는다. */
@@ -431,10 +476,11 @@ import { t } from '../../i18n/index.mjs';
         if(y+menu.offsetHeight>box.bottom-8)y=Math.max(box.top+8,box.bottom-8-menu.offsetHeight);
         menu.style.setProperty('--menu-x',x+'px');menu.style.setProperty('--menu-y',y+'px');
         menu.addEventListener('click',function(event){
-          var manage=event.target.closest('[data-manage-tree]'),tags=event.target.closest('[data-open-tags]'),cleanup=event.target.closest('[data-cleanup-tree]');
-          if(!manage&&!tags&&!cleanup)return;
+          var share=event.target.closest('[data-share-tree]'),manage=event.target.closest('[data-manage-tree]'),tags=event.target.closest('[data-open-tags]'),cleanup=event.target.closest('[data-cleanup-tree]');
+          if(!share&&!manage&&!tags&&!cleanup)return;
           closeBookMenu();
-          if(manage)openManageTree(manage.dataset.manageTree);
+          if(share)parent.postMessage({type:MSG.openShare,treeId:share.dataset.shareTree},location.origin);
+          else if(manage)openManageTree(manage.dataset.manageTree);
           else if(tags)parent.postMessage({type:MSG.openTags,treeId:tags.dataset.openTags},location.origin);
           else parent.postMessage({type:MSG.cleanup,treeId:cleanup.dataset.cleanupTree},location.origin);
         });
@@ -444,7 +490,7 @@ import { t } from '../../i18n/index.mjs';
       document.addEventListener('pointerdown',function(event){var menu=document.getElementById('bookManageMenu');if(menu&&!menu.contains(event.target)&&!event.target.closest('[data-manage-id]'))closeBookMenu();},true);
       // 261118 대표 지적 3: '+ 새 트리' 입구는 오른쪽 단추(#shelfNewTree) 하나다. 트리 고치기·만들기는 셸의 흐름으로 넘긴다.
       function bindTreeActions(){
-        $('#shelfRail').addEventListener('click',function(event){var shareDirect=event.target.closest('[data-share-tree]');if(shareDirect){event.stopPropagation();parent.postMessage({type:MSG.openShare,treeId:shareDirect.dataset.shareTree},location.origin);return;}var railManage=event.target.closest('[data-manage-id]');if(railManage){if(!coverTry)openManageTree(railManage.dataset.manageId);else if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
+        $('#shelfRail').addEventListener('click',function(event){var newsDirect=event.target.closest('[data-news-tree]');if(newsDirect){event.stopPropagation();recordNewsSeen(newsDirect.dataset.newsTree);try{parent.postMessage({type:MSG.myNewsTree,treeId:newsDirect.dataset.newsTree},location.origin);}catch{}readNewsCounts();return;}var railManage=event.target.closest('[data-manage-id]');if(railManage){if(!coverTry)openManageTree(railManage.dataset.manageId);else if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
         $('#shelfNewTree').addEventListener('click',openNewTree);
       }
       // 보기 전환(회전·선반): 저장과 전환은 셸이 맡긴다.
@@ -507,6 +553,9 @@ import { t } from '../../i18n/index.mjs';
       function bind(){
         // #1495: 폭이 바뀌면 표지 크기가 달라지니 투명 단추 자리를 다시 잰다.
         if(typeof addEventListener==='function')addEventListener('resize',function(){requestAnimationFrame(function(){placeDiscoverButtons();placeBookActions();});});
+        // #2711: 내 소식 창을 보고 돌아오면 전역 읽음이 남으므로, 다시 보일 때 집계를 새로 묻는다.
+        if(typeof addEventListener==='function')addEventListener('focus',function(){readNewsCounts();});
+        if(typeof document!=='undefined'&&typeof document.addEventListener==='function')document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')readNewsCounts();});
         if(visiting){
           for(const id of ['shelfNewTree','shelf-view-inline'])$('#'+id)?.setAttribute('hidden','');
           // 방문 중에는 주인 서재에 없는 '+ 새 트리' 빈 칸을 그리지 않는다(만들기 입구 막기).
@@ -584,7 +633,7 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
       ensureView();view.mount(viewCtx());
       // #1871: 첫 그리기에 걸린 시간을 구간 기록으로 남긴다.
       var drawClock=globalThis.performance,drawStart=drawClock?drawClock.now():0;
-      renderShelf();renderResumeCard();bind();if(!visiting)readPublicFlags();
+      renderShelf();renderResumeCard();bind();if(!visiting){readPublicFlags();readNewsCounts();}
       try{drawClock?.measure('lt41:draw',{start:drawStart,end:drawClock.now()});}catch(error){}
       // #1839 1단계: 서재 위쪽 '내 순간 찾기' 입구. 로그아웃·공유 감상이면 모듈이 스스로 붙지 않는다.
       try{mountShelfMomentSearch({openMoment:openMomentInShelf,getBooks:function(){return books;}});}catch(error){}

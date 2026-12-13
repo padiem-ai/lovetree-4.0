@@ -260,7 +260,9 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         const contrast=async (target,label)=>{let result;for(let attempt=0;attempt<20;attempt++){result=await target.evaluate(CONTRAST_FN).catch(()=>null);if(Number.isFinite(result?.ratio))break;await page.waitForTimeout(100);}assert.ok(result?.ratio>=4.5,label+' '+width+' '+theme+' 대비 '+JSON.stringify(result));return result.ratio;};
         // #2140: 서재는 카드가 그려질 때 공유 단추 요소가 다시 만들어질 수 있다.
         // 붙어 있고 보이는 단추를 다시 찾아 쓰고, 다시 그린 뒤에는 새 단추가 실제로 붙고 보이기를 기다린다.
-        const findEntry=()=>page.frameLocator('#view').locator('.book-card .book-share-direct:visible').first();
+        // #2711: 서재에서 공유하기는 ⋯ 메뉴 맨 위 — 입구는 가운데 책 ⋯ 단추다.
+        const findEntry=()=>page.frameLocator('#view').locator('.book-card .book-manage:visible').first();
+        const openShareFromShelf=async(entry)=>{await entry.click({timeout:5000});await page.frameLocator('#view').locator('#bookManageMenu [data-share-tree]').waitFor({state:'visible',timeout:5000});await page.frameLocator('#view').locator('#bookManageMenu [data-share-tree]').click({timeout:5000});};
         const waitAttachedVisible=async(target,label)=>{for(let attempt=0;attempt<20;attempt++){try{await target.waitFor({state:'visible',timeout:500});return;}catch{}await page.waitForTimeout(100);}assert.fail(label+' '+width+' '+theme+' 단추가 붙어 보이지 않음');};
         page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
         await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
@@ -316,7 +318,7 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         await waitAttachedVisible(entry,'서재 공유 단추(첫 누름 전)');
         await entry.scrollIntoViewIfNeeded();
         await snap('shelf-shared');
-        await entry.click({timeout:5000});
+        await openShareFromShelf(entry);
         await page.locator('#share-current:not([hidden])').waitFor({timeout:9000}).catch(async error => {
           await page.evaluate(() => document.getElementById('share-menu')?.click());
           await page.waitForTimeout(250);
@@ -357,7 +359,7 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         await entry.scrollIntoViewIfNeeded();
         await snap('shelf-unshared');
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
-        await entry.click({timeout:5000});
+        await openShareFromShelf(entry);
         await page.waitForFunction(()=>document.getElementById('share-list')?.textContent?.includes('아직 만든 공유 주소가 없어요.'),null,{timeout:9000});
         assert.equal(await page.locator('#share-current').isVisible(),false);
         assert.ok(await page.locator('#share-steps').isVisible());
