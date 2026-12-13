@@ -1560,6 +1560,8 @@ jobs:
           LT_MOMENT_LIST_2614_REQUIRE=1 node --test --test-concurrency=1 tests/v41-moment-list-2614.test.mjs
           # #2627: 같은 영상 구간 순간 셋이 트리 범위 무대에서 따로 넘어가고 댓글이 순간별로 갈린다 — 이 잡에서 함께 잰다.
           LT_STAGE_SAME_VIDEO_2627_REQUIRE=1 node --test --test-concurrency=1 tests/v41-stage-same-video-2627.test.mjs
+          # #2521: 도우미 판 트리 점검 카드와 고칠 단추가 기존 길을 여는지 잰다.
+          LT_TREE_CHECK_2521_REQUIRE=1 node --test --test-concurrency=1 tests/v41-tree-check-2521.test.mjs
           # #2351 2단계: 순간 신고 입구 화면 — 이 잡에서 함께 잰다.
           LT_2351B_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^2351b' tests/v41-explore-moments-1025.test.mjs
           echo "둘러보기 순간 보기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"

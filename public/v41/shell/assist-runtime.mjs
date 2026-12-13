@@ -35,6 +35,10 @@ export function createAssistRuntime(ctx) {
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
+      // #2521 점검 카드 단추 길: 기존 셸 길만 쓴다(순간 열기·옮기기 고르기·정리 판).
+      openMoment: ({ momentId }) => { try { ctx.choose?.(tree?.id || '', momentId); } catch {} },
+      openMove: ({ momentId }) => { try { ctx.shellCleanup?.openMove?.({ momentId }); } catch {} },
+      openCleanup: ({ momentId }) => { try { ctx.shellCleanup?.open?.({ momentId }); } catch {} },
       saveBlurbs({ treeId, input }) {
         try { ctx.member.apply('editTreeBlurbs', input, { treeId }); window.dispatchEvent(new CustomEvent('lt41-blurbs-saved', { detail: { treeId } })); return { ok: true }; }
         catch (error) { return { ok: false, error: error?.message || 'failed' }; }
