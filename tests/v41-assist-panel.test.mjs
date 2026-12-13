@@ -691,7 +691,7 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.waitForFunction(() => window.__askCount === 1 && !!window.__askCtl);
       await page.locator('.lt-assist-log').getByText(/답을 준비하는 중 · \d+초/).waitFor();
       assert.equal(await page.locator('.lt-assist-speaker').count(), 2, '인사 묶음과 답 묶음 첫 줄에만 AI 이름이 붙는다');
-      assert.deepEqual(await page.locator('.lt-assist-speaker').allInnerTexts(), ['✦ 러브트리 AI', '✦ 러브트리 AI']);
+      assert.deepEqual((await page.locator('.lt-assist-speaker').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()), ['✦ 러브트리 AI', '✦ 러브트리 AI']);
       await pushDelta('첫 ');
       await page.locator('.lt-assist-log').getByText(/답을 쓰는 중 · \d+초/).waitFor();
       assert.equal(await page.locator('.lt-assist-stop').innerText(), ko['assist.pending.cancel'], '진행 중에도 그만두기는 그대로다');

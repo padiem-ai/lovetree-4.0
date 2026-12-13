@@ -443,7 +443,7 @@ test('도우미 판 다듬기 엔진: 제안 진행도 초가 쌓이고 카드�
   const engine = createAssistEngine({
     store,
     registry: createFeatureRegistry([feature]),
-    a2ui: { process() {}, has: () => false },
+    a2ui: { process() {}, has: () => false, model: () => ({}) },
     getContext: () => ctx,
     t,
     now: () => now,

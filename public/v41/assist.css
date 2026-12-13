@@ -76,20 +76,31 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-close,.lt-assist-size,.lt-assist-expand,.lt-assist-stop,.lt-assist-suggest-btn{min-width:44px;min-height:44px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);cursor:pointer}
 .lt-assist-close,.lt-assist-size{padding:0;font-size:20px}
 .lt-assist-expand,.lt-assist-stop{padding:0 14px}
-.lt-assist-close:hover,.lt-assist-size:hover,.lt-assist-expand:hover,.lt-assist-stop:hover,.lt-assist-suggest-btn:not(:disabled):hover{border-color:var(--lt-role-accent-bg);color:var(--lt-pearl)}
+.lt-assist-close:hover,.lt-assist-size:hover,.lt-assist-expand:hover,.lt-assist-stop:hover,.lt-assist-suggest-btn:not(:disabled):hover,.lt-assist-suggest-fold:not(:disabled):hover{border-color:var(--lt-role-accent-bg);color:var(--lt-pearl)}
 .lt-assist :is(button,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-assist-panel[data-mode=side] .lt-assist-size{display:none}
-.lt-assist-privacy{margin:0;padding:8px 16px;border-bottom:1px solid var(--lt-line);color:var(--lt-muted);font-size:12px;line-height:1.5}
 .lt-assist-log{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px 16px}
 .lt-assist-msg{max-width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .lt-assist-msg p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .lt-assist-msg[data-role=user]{align-self:flex-end;max-width:88%}
 .lt-assist-msg[data-role=user] p{padding:8px 12px;border-radius:var(--lt-r-card);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .lt-assist-msg[data-role=assistant]>p{padding:8px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+/* 답 묶음 첫 줄 이름과 진행/완료 한 줄: 말풍선이 아니라 작은 안내 줄로 보인다. */
+.lt-assist-speaker{display:flex;align-items:center;gap:6px;color:var(--lt-muted);font-size:12px;font-weight:600;line-height:1.4}
+.lt-assist-progress{color:var(--lt-muted);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+.lt-assist-progress-done{color:var(--lt-muted)}
 .lt-assist-msg[data-kind=card]{align-self:stretch}
 .lt-assist-msg[data-kind=card]>.lt-a2ui{width:100%}
 .lt-assist-suggest{padding:10px 16px 14px;border-top:1px solid var(--lt-line)}
+.lt-assist-suggest-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
 .lt-assist-suggest-title,.lt-assist-reason{margin:0 0 8px;color:var(--lt-muted);font-size:12px;line-height:1.5}
+.lt-assist-suggest-head .lt-assist-suggest-title{margin:0;min-width:0}
+.lt-assist-suggest-fold{flex:none;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);cursor:pointer}
+.lt-assist-mini .lt-assist-suggest-fold{display:none}
+/* 접힌 추천 칸 자리에 남는 펼치기 한 줄 */
+.lt-assist-suggest-open{flex:none;display:flex;align-items:center;width:100%;min-height:44px;padding:8px 16px;border:0;border-top:1px solid var(--lt-line);background:none;color:var(--lt-muted);font:600 13px/1.25 var(--lt-ui);text-align:left;cursor:pointer}
+.lt-assist-suggest-open[hidden]{display:none}
+.lt-assist-suggest-open:hover,.lt-assist-suggest-open:focus-visible{color:var(--lt-pearl)}
 .lt-assist-reason{margin:8px 0 0}
 .lt-assist-suggest-list{display:flex;flex-wrap:wrap;gap:8px}
 /* #2688: 첫 인사 빠른 답과 다음 제안 단추 줄 */
@@ -134,7 +145,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
   /* 키보드 위의 실제 보임 영역에서만 판을 높이고, 맨 아래 질문 칸은 스크롤 밖에 둔다. */
   #stage>.lt-assist-panel[data-keyboard]{top:auto;bottom:var(--lt-assist-vv-inset);height:min(var(--lt-assist-vv-height),max(50%,290px));max-height:100%}
   #stage>.lt-assist-panel[data-keyboard][data-mode=full]{height:var(--lt-assist-vv-height)}
-  .lt-assist-panel :is(.lt-assist-privacy,.lt-assist-suggest){min-height:0;overflow:auto}
+  .lt-assist-panel .lt-assist-suggest{flex:none;min-height:0;overflow:auto}
   /* 반 화면일 때는 iframe의 실제 높이를 그대로 두고(787px처럼 시작해 50%(393px) 보이게 잘라서 상반을 보여준다).
      높이가 줄면 카드 배치가 가로에서 세로로 바뀌어 제목이 반으로 잘린다. 상반만 보이므로 아래쪽은 그대로 잘린다. */
   body[data-lt-assist=half] #stage>#view{width:100%;height:100%}
@@ -145,8 +156,11 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
   body[data-lt-assist-context] #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(70%,calc(50% + 160px))}
   body[data-lt-assist=half][data-lt-assist-context] #stage>iframe{clip-path:inset(0 0 min(70%,calc(50% + 160px)) 0)}
   /* #2688: 첫 말 아래 빠른 답 줄이 더해진 만큼 대화 칸·추천 칸의 위아래 여백을 줄여 함께 보낼 내용 줄이 가려지지 않게 한다. */
-  .lt-assist-panel .lt-assist-log{padding-block:8px;gap:8px}
-  .lt-assist-panel .lt-assist-suggest{padding-block:6px 8px}
+  .lt-assist-panel .lt-assist-log{padding-block:6px;gap:6px}
+  .lt-assist-panel .lt-assist-suggest{padding-block:4px 6px}
+  .lt-assist-panel .lt-assist-suggest-head{margin-bottom:4px}
+  .lt-assist-panel .lt-assist-msg[data-kind=greeting]{gap:4px}
+  .lt-assist-panel .lt-assist-speaker{line-height:1.3}
   .lt-assist-panel .lt-assist-suggest-title{margin-bottom:4px}
   .lt-assist-panel .lt-assist-suggest-list{gap:6px}
 }
@@ -162,7 +176,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 /* 작은 대화창: 단추 옆에 뜨는 메신저 크기 창(같은 대화 기록) */
 .lt-assist-mini{position:fixed;left:var(--lt-assist-mini-left,8px);top:var(--lt-assist-mini-top,8px);width:min(360px,calc(100vw - 16px));height:min(440px,calc(100dvh - 16px));z-index:90;border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);overflow:hidden;box-shadow:var(--lt-orbit-shadow,0 8px 28px rgba(0,0,0,.35))}
 .lt-assist-mini .lt-assist-log{padding:10px 12px}
-.lt-assist-mini .lt-assist-privacy,.lt-assist-mini .lt-assist-suggest{padding-inline:12px}
+.lt-assist-mini .lt-assist-suggest{padding-inline:12px}
 @media(max-width:780px){.lt-assist-mini{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:min(440px,70dvh)}}
 
 /* A2UI(v1.0 기본 카탈로그) 그리기 — a2ui-render.mjs가 만든 lt-a2ui-* 요소 */

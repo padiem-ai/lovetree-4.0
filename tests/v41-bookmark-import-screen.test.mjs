@@ -550,7 +550,6 @@ test('#2520 체크 칸 모양과 빈 대화 맨 위 여백(390 밤·1440 정원)
       await page.waitForSelector('.lt-assist-panel .bmi-guide');
       await page.waitForTimeout(300);
       const top = await page.evaluate(() => {
-        const privacy = document.querySelector('.lt-assist-privacy');
         const panel = document.getElementById('bookmark-import-panel');
         const h2 = document.getElementById('bookmark-import-title');
         const head = document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-head');
