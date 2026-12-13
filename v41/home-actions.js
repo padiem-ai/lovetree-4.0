@@ -26,7 +26,8 @@ export function createHomeActions({getContext,send,gallery=false}) {
     momentIds:Array.isArray(payload?.momentIds)?payload.momentIds.map(id=>String(id||'')).filter(Boolean):[],
     pairs:Array.isArray(payload?.pairs)?payload.pairs.map(p=>({id:String(p?.id||''),fromTreeId:String(p?.fromTreeId||''),toTreeId:String(p?.toTreeId||'')})).filter(p=>p.id&&p.fromTreeId):null,
     fromTreeId:String(payload?.fromTreeId||''),toTreeId:String(payload?.toTreeId||''),
-    targetLabel:String(payload?.targetLabel||''),noticeText:String(payload?.noticeText||'')}),
+    targetLabel:String(payload?.targetLabel||''),noticeText:String(payload?.noticeText||''),
+    records:Array.isArray(payload?.records)?payload.records:null,undoMove:payload?.undoMove===true}),
   // 트리 칩 순서: 계정 설정 칸(state.prefs.treeChipOrder)에 저장한다 — 기존 setPrefs 길(새 저장 경로 없음).
   saveTreeChipOrder:order=>send({type:MSG.prefs,patch:{treeChipOrder:Array.isArray(order)?order.map(id=>String(id||'')).filter(Boolean):[]}})
  }};
