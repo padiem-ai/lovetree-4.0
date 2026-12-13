@@ -570,7 +570,7 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       await page.getByText('답을 만드는 중이에요.').waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
-      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, ko['assist.question.send']);
+      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, '↑');
       assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.noanswer'], '글자를 못 받은 질문 오류는 못 받은 사유 문구');
       assert.equal(await input.inputValue(), question);
       await send.click();
