@@ -803,25 +803,17 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* #1858: 큰 화면의 검색 결과에만 더 많은 열을 둔다. */
 @media(min-width:1920px){
- #community-panel #community-tree-panel .community-results{max-width:1600px}
+ #community-panel #community-tree-panel{--lt-explore-max:1600px}
  #community-panel #community-list{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media(min-width:2560px){
- #community-panel #community-tree-panel .community-results{max-width:1920px}
+ #community-panel #community-tree-panel{--lt-explore-max:1920px}
  #community-panel #community-list{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 /* #2633 2번: 단추 줄 폭과 바탕을 카드 줄 폭과 같게 한다. 고정 1500px를 없애고 카드 줄과 같은 박스에 붙인다.
    줄을 카드 줄과 같은 최대 폭·가운데 정렬로 맞추고, 양옆으로 삐져나오지 않게 너비를 카드 줄 안에 제한한다. */
 #community-panel .community-top-row{width:min(100%,var(--lt-explore-max,1920px));margin-inline:auto;box-sizing:border-box}
-#community-panel #community-tree-panel .community-results{max-width:var(--lt-explore-max,1920px)}
-@media(min-width:1920px){
- #community-panel .community-top-row{width:min(100%,1600px)}
- #community-panel #community-tree-panel .community-results{max-width:1600px}
-}
-@media(min-width:2560px){
- #community-panel .community-top-row{width:min(100%,1920px)}
- #community-panel #community-tree-panel .community-results{max-width:1920px}
-}
+#community-panel #community-tree-panel :is(.community-top-row,.community-results){max-width:var(--lt-explore-max,1920px)}
 
 /* #1893: 트리 목록의 탭과 도구를 같은 44px 알약으로 맞춘다. */
 #community-panel[data-lt-panel=full]:has(.community-top-row:not(.is-moments)){padding-block-start:26px}

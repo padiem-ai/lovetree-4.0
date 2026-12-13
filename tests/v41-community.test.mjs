@@ -911,7 +911,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
    await page.locator('#open-btn').click();
    await page.waitForSelector('#community-panel[open]',{timeout:15000});
-   await page.locator('.community-card').first().click();
+   await page.locator('.community-card-open, button.community-card').first().press('Enter');
    const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
    await commentP.waitFor({timeout:20000});
    const before=await commentP.evaluate(el=>getComputedStyle(el).fontSize);
@@ -941,7 +941,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    await page.goto(`http://127.0.0.1:${port}/probe`,{waitUntil:'domcontentloaded'});
    await page.locator('#open-btn').click();
    await page.waitForSelector('#community-panel[open]',{timeout:15000});
-   await page.locator('.community-card').first().click();
+   await page.locator('.community-card-open, button.community-card').first().press('Enter');
    const commentP=page.locator('#community-preview p',{hasText:'beautiful tonight'}).first();
    await commentP.waitFor({timeout:20000});
    const box=page.locator('xpath=//p[contains(.,"beautiful tonight")]/following-sibling::*[contains(@class,"lt-translate")]').first();

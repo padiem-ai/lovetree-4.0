@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { normalizeFavoriteCountries, normalizePrefs } from '../public/v41/domain.mjs';
+import { exploreCards, openExploreFixture } from './helpers/explore-2633.mjs';
+import * as domain from '../public/v41/domain.mjs';
 
 // #2633 둘러보기 화면 정리 — CTO 확정안 1~5번을 실제 브라우저와 모듈로 확인한다.
 // 1 안내를 제목 두 줄 아래쪽 끝·오른쪽에 둔다 / 2 붙으면 선·폭·여백 / 3 카드 정보 자리 고정 /
@@ -111,24 +112,130 @@ test('#2633 1·2·3·5번: 안내 자리·선·폭·카드 고정·이어 보기
 
 test('#2633 4번: 지역 메뉴 즐겨찾기와 찾기, prefs 저장', () => {
   // 순수 규칙: favoriteCountries를 prefs에 넣고 잘못된 값을 버린다(migration 없음).
-  assert.deepEqual(normalizeFavoriteCountries(['kr', 'us', 'kr', 'xx!', 'JP']), ['kr', 'us']);
-  assert.deepEqual(normalizePrefs({ favoriteCountries: ['us', 'kr'] }).favoriteCountries, ['us', 'kr']);
-  assert.equal(normalizePrefs({}).favoriteCountries, undefined, '미설정은 기본값을 만들지 않는다');
-  const panel = readFileSync(new URL('../public/v41/community-panel.mjs', import.meta.url), 'utf8');
-  assert.match(panel, /community-region-search/, '메뉴 맨 아래에 나라 찾기 입력 칸이 있다');
-  assert.match(panel, /아직 없음|noTreesYet/, '공개 트리가 없는 나라는 아직 없음으로 보인다');
-  assert.match(panel, /getFavoriteCountries|setFavoriteCountries/, '즐겨찾기는 계정 설정으로 저장한다');
+  assert.deepEqual(domain.normalizePrefs({ favoriteCountries: ['us', 'kr'] }).favoriteCountries, ['us', 'kr']);
+  assert.deepEqual(domain.normalizePrefs({ favoriteCountries: ['kr', 'us', 'kr', 'xx!', 'JP'] }).favoriteCountries, ['kr', 'us']);
+  assert.deepEqual(domain.normalizeFavoriteCountries(['kr', 'us', 'kr', 'xx!', 'JP']), ['kr', 'us']);
+  assert.equal(domain.normalizePrefs({}).favoriteCountries, undefined, '미설정은 기본값을 만들지 않는다');
 });
 
-test('#2633 4번: 지역 메뉴에 즐겨찾기와 찾기 칸이 보인다 (1440)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+async function withExploreFixture(run, options) {
   if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
-  const browser = await chromium.launch({ headless: true });
-  let server;
+  const server = await serve();
+  let browser, fixture;
   try {
-    ({ server } = await openExplore(browser, 1440));
-    const ctxPage = server && null;
+    browser = await chromium.launch({ headless: true });
+    fixture = await openExploreFixture(browser, `http://127.0.0.1:${server.address().port}`, options);
+    await run(fixture);
   } finally {
-    await browser.close();
-    if (server) await new Promise((r) => server.close(r));
+    await fixture?.context.close();
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
   }
-});
+}
+
+const browserTest = { skip: REQUIRE ? false : skip, timeout: 60000 };
+
+test('#2633 4번: 나라 찾기에서 결과를 선택하고 즐겨찾기를 계정에 저장한다', browserTest, () => withExploreFixture(async ({ page, reads, workspace }) => {
+  const scope = page.locator('.community-region-scope');
+  await scope.locator('summary').click({ timeout: 3000 });
+  const menu = scope.locator('.community-region-options');
+  const search = menu.getByRole('searchbox', { name: '나라 찾기' });
+  assert.ok(await search.isVisible(), '지역 목록에 나라 찾기 입력 칸이 보인다');
+  const primary = menu.locator('[data-region]').filter({ visible: true });
+  assert.deepEqual(await primary.evaluateAll(rows => rows.map(row => row.dataset.region)), ['all', 'mine', 'us']);
+  const result = code => menu.locator(`.community-region-search-results [data-region="${code}"]`);
+  await search.fill('us');
+  assert.equal(await result('us').count(), 1, '즐겨찾기에서도 검색 결과가 나오고');
+  assert.equal(await primary.and(menu.locator('[data-region="us"]')).count(), 2, '원래 즐겨찾기 목록에서도 사라지지 않는다');
+  await search.fill('vn');
+  assert.match(await result('vn').innerText(), /베트남 · 1/, '즐겨찾지 않은 나라도 검색과 트리 개수는 유지한다');
+  await search.fill('일본');
+  assert.equal(await result('jp').count(), 1, '공개 트리가 없는 나라를 이름으로 찾는다');
+  assert.match(await result('jp').innerText(), /\(아직 없음\)/);
+  await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT' && response.ok(), { timeout: 7000 }),
+    result('jp').getByRole('button', { name: '즐겨찾기', exact: true }).press('Space', { timeout: 3000 }),
+  ]);
+  assert.deepEqual(workspace.state.prefs.favoriteCountries, ['jp', 'us'], '누른 나라가 계정 설정에 저장된다');
+  assert.equal(await scope.getAttribute('open'), '', '별을 눌러도 선택 목록을 닫지 않는다');
+  assert.equal(await search.inputValue(), '일본', '즐겨찾기 뒤에도 입력을 유지한다');
+  assert.equal(await result('jp').getByRole('button', { name: '즐겨찾기', exact: true }).getAttribute('aria-pressed'), 'true');
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).searchParams.get('region') === 'jp' && response.ok(), { timeout: 5000 }),
+    result('jp').locator('.community-region-option').click({ timeout: 3000 }),
+  ]);
+  await page.waitForFunction(() => document.querySelector('.community-region-trigger')?.getAttribute('aria-label')?.includes('일본'));
+  assert.equal(reads.at(-1)?.region, 'jp', '아직 트리가 없는 나라도 고를 수 있다');
+}));
+
+test('#2633 5번: 다음 쪽을 펼친 자리와 진행 수를 방문 후 유지한다', browserTest, () => withExploreFixture(async ({ page, reads }) => {
+  const panel = page.locator('#community-panel');
+  const progress = panel.locator('.community-seen-progress');
+  assert.equal(await progress.count(), 1, '공개 트리 진행 수가 있다');
+  assert.match(await progress.innerText(), /18개 중 12개 봄/);
+  await panel.locator('#community-more').click({ timeout: 6000 });
+  const card = panel.locator('.community-card-open').nth(12);
+  await card.waitFor({ timeout: 6000 });
+  assert.match(await progress.innerText(), /18개 중 18개 봄/);
+  const scroll = await panel.evaluate(node => node.scrollTop);
+  assert.ok(scroll > 100, '둘째 쪽으로 내려가 있다');
+  const firstPageReads = reads.filter(read => !read.cursor).length;
+  await card.click({ timeout: 6000 });
+  await page.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  await page.goBack({ waitUntil: 'domcontentloaded' });
+  await panel.waitFor({ state: 'visible', timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('#community-list .community-card'), null, { timeout: 8000 });
+  assert.match(await progress.innerText(), /18개 중 18개 봄/, '돌아와도 이어 붙인 수를 유지한다');
+  assert.equal(await panel.locator('.community-card').count(), 18);
+  assert.ok(Math.abs(await panel.evaluate(node => node.scrollTop) - scroll) <= 2, '돌아와도 스크롤 위치를 유지한다');
+  assert.equal(reads.filter(read => !read.cursor).length, firstPageReads, '첫 쪽을 다시 요청하지 않는다');
+}));
+
+test('#2633 2번: 넓은 화면에서 필터 줄이 카드에 맞고 상단에 붙을 때만 선이 생긴다', browserTest, () => withExploreFixture(async ({ page }) => {
+  const row = page.locator('.community-top-row');
+  const filters = await row.boundingBox();
+  const cards = await page.locator('#community-list').boundingBox();
+  assert.ok(Math.abs(filters.width - cards.width) <= 2, `필터 폭 ${filters.width}px과 목록 폭 ${cards.width}px이 같다`);
+  assert.ok(Math.abs(filters.x - cards.x) <= 2, '필터와 목록이 같은 왼쪽 끝에 맞는다');
+  assert.equal(await row.evaluate(node => getComputedStyle(node).boxShadow), 'none');
+  const distance = await row.evaluate(node => {
+    const dialog = node.closest('dialog');
+    const stickyTop = dialog.getBoundingClientRect().top + dialog.clientTop + parseFloat(getComputedStyle(dialog).paddingTop);
+    const distance = node.getBoundingClientRect().top - stickyTop;
+    dialog.scrollTop = Math.ceil(distance) + 4;
+    return distance;
+  });
+  assert.ok(distance > 4, '처음에는 머리 아래 떨어져 있다');
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.community-top-row');
+    const dialog = row.closest('dialog');
+    const stickyTop = dialog.getBoundingClientRect().top + dialog.clientTop + parseFloat(getComputedStyle(dialog).paddingTop);
+    return Math.abs(row.getBoundingClientRect().top - stickyTop) <= 2;
+  }, null, { timeout: 2000 });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.community-top-row')).boxShadow !== 'none', null, { timeout: 2000 });
+  await row.evaluate(node => { node.closest('dialog').scrollTop = 0; });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.community-top-row')).boxShadow === 'none', null, { timeout: 2000 });
+}, { width: 1920, height: 1080, cards: exploreCards(12) }));
+
+test('#2633 3번: 휴대폰 카드의 날짜와 집계는 한 줄에서 겹치지 않는다', browserTest, () => withExploreFixture(async ({ page }) => {
+  await page.evaluate(() => document.fonts.ready);
+  const owners = page.locator('.community-card-owner');
+  await owners.filter({ hasText: /^나$/ }).waitFor({ timeout: 5000 });
+  assert.equal(await owners.nth(0).getAttribute('href'), '#u/owner1');
+  assert.equal(await owners.nth(1).getAttribute('href'), '#u/owner2');
+  assert.equal(await owners.nth(2).getAttribute('href'), null, '내 트리는 나 표시이고 사람 링크가 아니다');
+  const footers = await page.locator('.community-card-footer').evaluateAll(nodes => nodes.map(footer => {
+    const box = selector => footer.querySelector(selector).getBoundingClientRect();
+    const date = footer.querySelector('.community-card-date');
+    const counts = box('.community-card-counts');
+    return { dateEnd: box('.community-card-date').right, countsStart: counts.left,
+      gap: counts.top - box('.community-card-date').bottom, countsEnd: counts.right, footerEnd: footer.getBoundingClientRect().right,
+      fullDate: date.clientWidth >= date.scrollWidth - 1 };
+  }));
+  assert.equal(footers.length, 3);
+  for (const footer of footers) {
+    assert.ok(footer.dateEnd < footer.countsStart, `날짜와 집계 사이에 틈이 있다 ${JSON.stringify(footer)}`);
+    assert.ok(footer.gap < 0 && footer.countsEnd <= footer.footerEnd + 1, '집계는 같은 줄 안에 있다');
+    assert.ok(footer.fullDate, '일반 날짜는 말줄이지 않고 전부 읽힌다');
+  }
+}, { width: 390, height: 844, ownHandle: 'owner3', cards: exploreCards(3).map((card, i) => i === 1 ? { ...card, aiTester: true, publicDisplayName: '화면 예시' } : card) }));
