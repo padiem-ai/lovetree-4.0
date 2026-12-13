@@ -78,12 +78,13 @@ export function createTidyFeature({ t }) {
       const id = surfaceId('tidy', serial);
       const components = [
         comp('head', 'Text', { text: t('assist.tidy.head', { count: proposals.length }) }),
+        comp('saveNote', 'Text', { variant: 'caption', text: t('assist.tidy.saveNote') }),
         ...when(outcome.data?.remaining > 0, [comp('rest', 'Text', { variant: 'caption', text: t('assist.tidy.rest', { count: outcome.data.remaining }) })]),
         ...proposals.flatMap((p, i) => [
           comp('pick_' + i, 'ChoicePicker', { label: p.title, variant: 'multipleSelection', displayStyle: 'chips', options: p.tags.map((tag) => ({ label: tag, value: tag })), value: { '@path': '/picked/' + i } }),
           comp('card_' + i, 'Card', { child: 'pick_' + i })
         ]),
-        comp('list', 'Column', { children: [...(outcome.data?.remaining > 0 ? ['head', 'rest'] : ['head']), ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
+        comp('list', 'Column', { children: ['head', 'saveNote', ...(outcome.data?.remaining > 0 ? ['rest'] : []), ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
         ...footer(t, orAll(proposals.map((_, i) => ({ '@call': 'required', args: { value: { '@path': '/picked/' + i } } }))), ['picked']),
         comp('root', 'Card', { child: 'list' })
       ];

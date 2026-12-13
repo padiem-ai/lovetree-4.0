@@ -488,7 +488,8 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       assert.deepEqual(record.assistCalls[0].body.item, initialContent, '빠른 부탁에도 원문 전체가 함께 간다');
       assert.equal(record.assistCalls[0].body.question, ko['assist.suggest.translate.tone'], '누른 빠른 단추 문구가 질문이다');
       await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'selection', id: 'm1', title: '고른 글', text: '다른 종류의 내용' } } })));
-      assert.match(await page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, '다른 type은 기존 트리 첫 말');
+      assert.equal(await page.locator('#assist-panel [data-kind=greeting] p').first().innerText(), ko['assist.greeting.tree'], '다른 type은 바꾼 트리 첫 말');
+      assert.equal(await page.locator('#assist-panel [data-kind=greeting] p').first().innerText().then((text) => text.includes('한 번에 저장')), false, '첫 말에는 저장 안내가 없다');
       assert.deepEqual((await page.locator('#assist-panel button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature))).sort(), ['intro', 'more_videos', 'tree_check', 'tree_tidy'], '다른 type은 트리 제안 넷(끄인 find·점검은 숨김)');
       assert.equal(await page.locator('#assist-panel button[data-assist-question]').count(), 0, '다른 type에는 번역 빠른 부탁이 없다');
       assert.equal(await page.locator('#assist-panel .lt-assist-context summary').innerText(), ko['assist.question.context'].replace('{title}', '고른 글'), '다른 type의 요약 형식은 그대로');
@@ -499,7 +500,7 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
     const plain = await openAssist(browser, base, { width: 390, height: 844, theme: 'night' });
     try {
       await openPanel(plain.page);
-      assert.match(await plain.page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, 'type 없는 기본 판은 기존 첫 말');
+      assert.equal(await plain.page.locator('#assist-panel [data-kind=greeting] p').first().innerText(), ko['assist.greeting.tree'], 'type 없는 기본 판은 바꾼 트리 첫 말');
       assert.deepEqual((await plain.page.locator('#assist-panel button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature))).sort(), ['intro', 'more_videos', 'tree_check', 'tree_tidy'], 'type 없는 기본 판은 트리 제안 넷(끄인 find·점검은 숨김)');
       assert.equal(await plain.page.locator('#assist-panel button[data-assist-question]').count(), 0, 'type 없는 기본 판에는 번역 빠른 부탁이 없다');
     } finally { await plain.context.close(); }
@@ -569,7 +570,7 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       await page.getByText('답을 만드는 중이에요.').waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
-      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, ko['assist.question.send']);
+      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, '↑');
       assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.noanswer'], '글자를 못 받은 질문 오류는 못 받은 사유 문구');
       assert.equal(await input.inputValue(), question);
       await send.click();
@@ -700,7 +701,8 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       assert.match(await page.locator('.lt-assist-log').innerText(), /첫 둘째 셋/, '오류 뒤에도 받은 글자가 남는다');
       assert.equal(await page.locator('button[data-retry-question]').innerText(), ko['assist.question.retry'], '다시 묻기 단추가 보인다');
       assert.equal(await page.locator('#assist-panel button', { hasText: ko['assist.question.retry'] }).count(), 1, '오류 뒤 다시 보내기 단추는 대화 안 하나뿐이다');
-      assert.equal(await page.locator('.lt-assist-send').innerText(), ko['assist.question.send'], '입력칸 오른쪽 단추는 원래 보내기로 둔다');
+      assert.equal(await page.locator('.lt-assist-send').innerText(), '↑', '입력칸 오른쪽 단추는 화살표로 보인다');
+      assert.equal(await page.locator('.lt-assist-send').getAttribute('aria-label'), ko['assist.question.send'], '입력칸 오른쪽 단추의 이름은 보내기다');
       assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.stopped'], '질문 답 오류 문구는 끊긴 사유로 쓴다');
       await page.locator('button[data-retry-question]').click();
       await page.waitForFunction(() => window.__askCount === 2);
@@ -708,6 +710,156 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.evaluate(() => { window.__askCtl.push('event: complete\ndata: {"status":"ok"}\n\n'); window.__askCtl.close(); });
       await page.locator('.lt-assist-log').getByText('다시 받은 답').waitFor();
       assert.equal(await page.locator('[data-kind="pending"]').count(), 0, '완료 뒤 보류 말풍선은 없다');
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2688 첫 인사 빠른 답: 정리하기·분류 점검 단추가 그 기능을 바로 부르고 꺼진 점검은 숨긴다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', reviewEnabled: true, answers: { 'tree-tidy': tidyReply(['m4']) } });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      const greetingText = await page.locator('#assist-panel [data-kind=greeting] p').first().innerText();
+      assert.equal(greetingText, ko['assist.greeting.tree'], '바꾼 첫 말');
+      assert.equal(greetingText.includes('한 번에 저장'), false, '첫 말에 저장 안내 없음');
+      const quicks = page.locator('#assist-panel [data-kind=greeting] button[data-quick-feature]');
+      assert.deepEqual(await quicks.allTextContents(), [
+        ko['assist.quick.tidy'].replace('{title}', '도우미 시험 트리'),
+        ko['assist.quick.review'],
+        ko['assist.quick.later']
+      ], '첫 말 아래 빠른 답 셋');
+      assert.deepEqual(record.assistCalls, [], '누르기 전에는 아무 기능도 부르지 않는다');
+      await quicks.first().click();
+      await page.locator('.lt-a2ui-choicepicker').first().waitFor();
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy'], '정리하기를 누르면 바로 정리 기능을 부른다');
+    } finally { await run.context.close(); }
+    const later = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', answers: { 'tree-tidy': tidyReply(['m4']) } });
+    try {
+      const { page, record } = later;
+      await openPanel(page);
+      const quicks = page.locator('#assist-panel [data-kind=greeting] button[data-quick-feature]');
+      assert.deepEqual(await quicks.evaluateAll((els) => els.map((el) => el.dataset.quickFeature)), ['tree_tidy', 'later'], '꺼진 분류 점검은 숨기고 정리·나중만 보인다');
+      await quicks.last().click();
+      assert.equal(await page.locator('#assist-panel [data-kind=greeting] button[data-quick-feature]').count(), 0, '나중을 누르면 빠른 답 줄이 사라진다');
+      assert.deepEqual(record.assistCalls, [], '나중은 아무것도 부르지 않는다');
+    } finally { await later.context.close(); }
+  });
+});
+
+test('#2688 짧은 긍정 대답은 첫 제안을 부르고 다른 글은 일반 묻기로 간다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', answers: { 'tree-tidy': tidyReply(['m4']), ask: askReply('일반 답이에요.') } });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      await page.getByLabel(ko['assist.question.label']).fill('네.');
+      await page.locator('.lt-assist-send').click();
+      await page.locator('.lt-a2ui-choicepicker').first().waitFor();
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy'], '짧은 긍정은 AI 없이 첫 제안 기능을 부른다');
+      await page.getByLabel(ko['assist.question.label']).fill('모아둔 순간을 정리하는 게 좋겠네');
+      await page.locator('.lt-assist-send').click();
+      await page.locator('.lt-assist-log').getByText('일반 답이에요.').waitFor();
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['tree-tidy', 'ask'], '다른 글은 지금처럼 일반 묻기로 간다');
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2688 보내기 단추: 화살표·테두리·입력칸과 같은 높이와 바닥선, 잘림 없음', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      const { page } = run;
+      await openPanel(page);
+      const send = page.locator('.lt-assist-send');
+      assert.equal(await send.innerText(), '↑', '보내기는 화살표로 보인다');
+      assert.equal(await send.getAttribute('aria-label'), ko['assist.question.send'], '단추 이름은 보내기다');
+      const geo = await page.evaluate(() => {
+        const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+        const panel = document.getElementById('assist-panel');
+        const btn = panel.querySelector('.lt-assist-send');
+        const input = panel.querySelector('.lt-assist-compose textarea');
+        return {
+          send: rect(btn), input: rect(input), panel: rect(panel),
+          borderTopWidth: parseFloat(getComputedStyle(btn).borderTopWidth)
+        };
+      });
+      assert.ok(geo.borderTopWidth >= 1, '보내기 단추에 분명한 테두리가 있다 ' + JSON.stringify(geo));
+      assert.ok(Math.abs(geo.send.height - geo.input.height) <= 1.01, '보내기와 입력칸 높이가 같다 ' + JSON.stringify(geo));
+      assert.ok(Math.abs(geo.send.bottom - geo.input.bottom) <= 1.01, '보내기와 입력칸 바닥선이 같다 ' + JSON.stringify(geo));
+      assert.ok(geo.send.bottom <= geo.panel.bottom + 0.5, '보내기 단추 아래가 판 밖으로 잘리지 않는다 ' + JSON.stringify(geo));
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2688 머리줄 도우미 단추: 판이 열려 있으면 눌린 모양과 aria-expanded=true', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      const { page } = run;
+      const toggle = page.locator('#assist-toggle');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', '닫힘은 접힘 상태');
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false', '닫힘은 눌리지 않음');
+      const closedBg = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+      await openPanel(page);
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '열림은 펼침 상태');
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true', '열림은 눌린 상태');
+      const openBg = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.notEqual(openBg, closedBg, '열려 있으면 눌린 모양이다');
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2688 ask next_action: 단추 줄이 보이고 누를 때만 그 기능을 부르며 모르는 mode는 버린다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      width: 1440, height: 900, theme: 'night',
+      answers: { ask: askReply('모아둔 순간부터 볼까요?', null, { mode: 'tree_tidy', scope: 'tree' }), 'tree-tidy': tidyReply(['m4']) }
+    });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      await page.getByLabel(ko['assist.question.label']).fill('정리해 주세요');
+      await page.locator('.lt-assist-send').click();
+      await page.locator('.lt-assist-log').getByText('모아둔 순간부터 볼까요?').waitFor();
+      const next = page.locator('#assist-panel button[data-next-action]').first();
+      await next.waitFor();
+      assert.equal(await next.innerText(), ko['assist.quick.tidy'].replace('{title}', '도우미 시험 트리'), '다음 제안 단추 문구');
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask'], '단추를 누르기 전에는 기능을 부르지 않는다');
+      await next.click();
+      await page.locator('.lt-a2ui-choicepicker').first().waitFor();
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask', 'tree-tidy'], '누를 때만 그 기능을 부른다');
+    } finally { await run.context.close(); }
+    const unknown = await openAssist(browser, base, {
+      width: 1440, height: 900, theme: 'night',
+      answers: { ask: askReply('답이에요.', null, { mode: 'hack', scope: 'tree' }) }
+    });
+    try {
+      const { page, record } = unknown;
+      await openPanel(page);
+      await page.getByLabel(ko['assist.question.label']).fill('질문입니다');
+      await page.locator('.lt-assist-send').click();
+      await page.locator('.lt-assist-log').getByText('답이에요.').waitFor();
+      assert.equal(await page.locator('#assist-panel button[data-next-action]').count(), 0, '모르는 mode는 단추로 보이지 않는다');
+      assert.deepEqual(record.assistCalls.map((c) => c.lane), ['ask']);
+    } finally { await unknown.context.close(); }
+  });
+});
+
+test('#2688 대화가 비어 있으면 접었던 추천 목록도 다시 펼친 채로 보인다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night' });
+    try {
+      const { page } = run;
+      await openPanel(page);
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), false, '처음 열면 추천이 펼쳐져 있다');
+      await page.locator('.lt-assist-suggest-toggle').click();
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), true, '추천 단추를 누르면 추천이 접힌다');
+      await page.locator('#assist-toggle').click();
+      await page.locator('#assist-panel').waitFor({ state: 'hidden' });
+      await page.locator('#assist-toggle').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor();
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), false, '대화가 비어 있으면 다시 열어도 추천이 펼쳐져 있다');
     } finally { await run.context.close(); }
   });
 });

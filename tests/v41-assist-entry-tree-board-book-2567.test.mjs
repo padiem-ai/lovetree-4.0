@@ -112,7 +112,9 @@ test('#2567 입구: 트리·보드·책 도구 줄에 붙어 판을 열고 첫 �
           await screen.prepare(frame);
           await clickEntry(frame);
           await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
-          assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), screen.greeting, l + ' 첫 말');
+          assert.equal((await page.locator('#assist-panel [data-kind=greeting] > p').innerText()).trim(), screen.greeting, l + ' 첫 말');
+          // #2688: 빠른 답 단추 줄은 트리 입구의 첫 말 아래에만 붙는다.
+          assert.equal(await page.locator('#assist-panel [data-kind=greeting] [data-quick-feature]').count() > 0, screen.type === 'tree', l + ' 빠른 답 줄');
           assert.ok((await contextText(page)).includes(screen.context), l + ' 함께 보낼 내용: ' + (await contextText(page)));
           await assertContextVisible(page, l);
           if (screen.type === 'tree') {

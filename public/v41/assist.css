@@ -44,7 +44,7 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
  html:not([data-lt-visit-head]) .app-header .account-slot>#account-entry{width:44px;min-width:44px;padding:0 4px}
 }
 .lt-assist-toggle{gap:6px;min-width:44px}
-.lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);color:var(--lt-gold)}
+.lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 @media(max-width:1020px){.header-actions>#assist-toggle .lt-assist-toggle-label{display:none}.header-actions>#assist-toggle{padding-inline:0;width:44px}}
 /* #2593: 넓은 화면 단추 폭을 고정한다. 격자 첫 칸(auto)은 단추 폭으로 정해지는데, 웹 글꼴(Pretendard)이 첫 그림 뒤에 오면 글자 폭이 바뀌어 첫 칸이 줄거나 늘어 옆 메뉴와 오른쪽 묶음이 밀렸다(home 1440 느림 로그인에서 10.8px). 폭을 고정하면 글꼴·언어와 무관하게 첫 그림부터 같은 자리다. 영어는 'Assistant'가 더 길어 여유 있게 잡는다. */
 @media(min-width:1021px){.header-actions>#assist-toggle{width:96px}html[lang=en] .header-actions>#assist-toggle{width:118px}}
@@ -92,6 +92,9 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-suggest-title,.lt-assist-reason{margin:0 0 8px;color:var(--lt-muted);font-size:12px;line-height:1.5}
 .lt-assist-reason{margin:8px 0 0}
 .lt-assist-suggest-list{display:flex;flex-wrap:wrap;gap:8px}
+/* #2688: 첫 인사 빠른 답과 다음 제안 단추 줄 */
+.lt-assist-quick-row{display:flex;flex-wrap:wrap;gap:8px}
+.lt-assist-msg:empty{display:none}
 .lt-assist-suggest-btn{padding:0 16px;border-color:var(--lt-gold-line)}
 .lt-assist-suggest-btn:disabled,.lt-a2ui-button:disabled{opacity:.5;cursor:default}
 /* 쉬운 추가 판 후보 카드: 누르면 주소 칸에 들어가고 판이 닫힌다(행 44px 이상). */
@@ -110,13 +113,13 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-find-why{color:var(--lt-muted);font-size:12px}
 .lt-assist-find-pick{flex:none;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);cursor:pointer}
 .lt-assist-find-pick:hover,.lt-assist-find-pick:focus-visible{border-color:var(--lt-gold-line);color:var(--lt-pearl)}
-.lt-assist-compose{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;align-items:end;padding:8px 16px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--lt-line)}
+.lt-assist-compose{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;align-items:stretch;padding:8px 16px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--lt-line)}
 /* #2613: 접힌 추천 칸을 다시 여는 작은 단추(입력칸 옆). 펼친 상태는 테두리·글자색으로 알린다. */
 .lt-assist-suggest-toggle{min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);cursor:pointer;white-space:nowrap}
 .lt-assist-suggest-toggle[aria-expanded="true"]{border-color:var(--lt-role-accent-bg);color:var(--lt-pearl)}
 .lt-assist-suggest-toggle:disabled{opacity:.5;cursor:default}
 .lt-assist-compose textarea{width:100%;min-height:44px;padding:8px 10px;resize:none;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:16px/1.25 var(--lt-ui);word-break:inherit;overflow-wrap:inherit}
-.lt-assist-send{min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font:650 13px/1.25 var(--lt-ui);cursor:pointer}
+.lt-assist-send{align-self:stretch;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font:650 18px/1 var(--lt-ui);cursor:pointer}
 .lt-assist-send:disabled{opacity:.55;cursor:default}
 .lt-assist-send-notice{grid-column:1/-1;margin:0 0 6px;color:var(--lt-rose-label);font-size:12px}
 .lt-assist-send-notice:empty{margin:0}
@@ -141,6 +144,11 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
   /* 함께 보낼 내용 줄과 첫 말이 아래 제안 칸에 잘리지 않게: 문맥을 담아 연 판만 높이고 위 화면도 그만큼 줄인다. */
   body[data-lt-assist-context] #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(70%,calc(50% + 160px))}
   body[data-lt-assist=half][data-lt-assist-context] #stage>iframe{clip-path:inset(0 0 min(70%,calc(50% + 160px)) 0)}
+  /* #2688: 첫 말 아래 빠른 답 줄이 더해진 만큼 대화 칸·추천 칸의 위아래 여백을 줄여 함께 보낼 내용 줄이 가려지지 않게 한다. */
+  .lt-assist-panel .lt-assist-log{padding-block:8px;gap:8px}
+  .lt-assist-panel .lt-assist-suggest{padding-block:6px 8px}
+  .lt-assist-panel .lt-assist-suggest-title{margin-bottom:4px}
+  .lt-assist-panel .lt-assist-suggest-list{gap:6px}
 }
 @media(max-width:780px) and (max-height:520px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
   #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(100%,max(50%,242px))}

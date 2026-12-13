@@ -36,6 +36,8 @@ export function createAssistRuntime(ctx) {
       reviewEnabled,
       treeId: tree?.id || '',
       treeTitle: tree ? displayTreeTitle(tree.title || tree.subject || '') : '',
+      // #2688: ask next_action의 scope 'collected'는 모아둔 순간 트리를 가리킨다.
+      inboxTreeId: trees.find((item) => item.inbox === true)?.id || '',
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
