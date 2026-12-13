@@ -9,7 +9,8 @@ import {
   mountMyNews,
   MY_NEWS_NOT_READY_TEXT,
   MY_NEWS_PANEL_ID,
-  discoverLineText
+  discoverLineText,
+  memoryNewsLine
 } from '../public/v41/my-news.mjs';
 
 // #1098 3단계 — 내 소식 창의 줄 모양·문구·점 숫자 규칙(순수 한 벌). 실제 창 동작은 화면 시험(브라우저)이 잡는다.
@@ -230,6 +231,35 @@ test('#1495 소개 줄과 서버 소식은 날짜 최신순으로 함께 그린�
 test('#1495 지워진 트리의 소개 줄은 그리지 않는다', () => {
   const html = renderMyNews([], { trees: TREES, local: [{ treeId: 'gone', day: '2026-11-27', done: false }] });
   assert.ok(html.includes('아직 새 소식이 없어요'));
+});
+
+test('#2554 내 소식에는 다시 꺼낼 순간 한 줄만 넣고 누르면 그 순간을 연다', async () => {
+  const trees = [
+    {id: 't-old', title: '작년 트리', moments: [{id: 'year', title: '작년 오늘의 무대', date: '2025-11-16', note: '그날의 마음'}]},
+    {id: 't-month', title: '달 트리', moments: [{id: 'month', title: '한 달 전의 무대', date: '2026-10-16'}]}
+  ];
+  const now = new Date('2026-11-16T12:00:00');
+  assert.deepEqual(memoryNewsLine(trees, {now}), {treeId: 't-old', id: 'year', kind: 'year', day: '2026-11-16'});
+  const html = renderMyNews([], {trees, memoryNow: now});
+  assert.equal((html.match(/1년 전 오늘 담은 순간이 있어요/g) || []).length, 1, '같은 날 한 줄만 넣는다');
+  assert.ok(html.includes('작년 트리 · 작년 오늘의 무대'));
+  assert.match(html, /data-news-tree="t-old"[^>]*data-news-moment="year"/);
+  const monthHtml = renderMyNews([], {trees: [trees[1]], memoryNow: now});
+  assert.ok(monthHtml.includes('한 달 전 오늘 담은 순간이 있어요'), '1년 전이 없으면 한 달 전 한 줄을 넣는다');
+  assert.ok(renderMyNews([], {trees: TREES, memoryNow: now}).includes('아직 새 소식이 없어요'), '후보가 없으면 지금처럼 빈 안내다');
+  const handlers = {};
+  const els = {
+    'my-news-list': {innerHTML: '', addEventListener: (type, fn) => { handlers[type] = fn; }},
+    'my-news-error': {hidden: true, textContent: ''}
+  };
+  const opened = [];
+  const mount = mountMyNews({
+    $: id => els[id], showPanel: () => {}, fetchNews: async () => ({ok: true, lines: []}), fetchCount: async () => 0,
+    getTrees: () => trees, now: () => now, onOpenLine: args => opened.push(args)
+  });
+  await mount.open();
+  handlers.click({target: {closest: selector => selector === '[data-news-tree]' ? {dataset: {newsTree: 't-old', newsMoment: 'year'}} : null}});
+  assert.deepEqual(opened, [{treeId: 't-old', momentId: 'year'}]);
 });
 
 test('#1495 점 숫자는 서버 안 읽은 수에 읽지 않은 소개 줄을 더한다', async () => {
