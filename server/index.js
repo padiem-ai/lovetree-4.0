@@ -57,6 +57,7 @@ import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-p
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
 import { createAiAssistHandler } from './ai-assist.js';
 import { createAssistJsonHandler } from './ai-assist-json.js';
+import { createMoreVideosHandler } from './ai-assist-more-videos.js';
 import { createTextTranslationHandler, createTextTranslationService } from './text-translation.js';
 import { createTranslationRepo } from './db/translations-postgres.js';
 import { createAiReactionSettingsReader } from './ai-reaction-settings.js';
@@ -469,6 +470,16 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   rateLimiter,
   onUsage: (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } }
 });
+// #2521 2단계 B: 추가할 만한 영상 찾기 — AI 창구를 부르지 않고 커뮤니티 서비스의 공개 자료 규칙으로만 고른다.
+// 로그인과 도우미 판과 같은 공용 카운터(분당 키·호출당 1회)만 지킨다. 말로 찾기 스위치는 카드 안내 표시용으로만 넘긴다.
+const moreVideosHandler = createMoreVideosHandler({
+  authenticate: guardedAuthenticate,
+  productId: LOVETREE_PRODUCT_ID,
+  service: communityService,
+  rateLimiter,
+  findEnabled: LT_ASSIST_FIND_ENABLED === '1',
+  onUsage: (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } }
+});
 // #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
 // 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
 const translationRepo = createTranslationRepo(pool);
@@ -532,6 +543,7 @@ const handlers = {
   assist: (request) => aiAssistHandler(request),
   // #2501: 트리 정리·소개글 제안(JSON 모드).
   assistJson: (request) => aiAssistJsonHandler(request),
+  moreVideos: (request) => moreVideosHandler(request),
   translate: (request) => textTranslationHandler(request),
   storage: (request) => storageHandler(request)
 };
