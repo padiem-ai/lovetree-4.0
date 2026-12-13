@@ -12,7 +12,7 @@ function sessionCacheStorage(){try{return globalThis.localStorage||null;}catch{r
 // 테마를 뺀 나머지 기록·설정이 같은지 견준다. 테마만 달라졌다면 전체 덮어쓰기는 필요 없다.
 function sameWithoutTheme(a,b){
  const {theme:_a,...left}=a.prefs||{}, {theme:_b,...right}=b.prefs||{};
- return JSON.stringify({...a,prefs:left})===JSON.stringify({...b,prefs:right});
+ return JSON.stringify({trees:a.trees,prefs:left})===JSON.stringify({trees:b.trees,prefs:right});
 }
 // #1815 보유 저장: 서버 확인본에 델타를 적용한 본문(테마 충돌 판정용)을 만든다.
 // #1871: 트리 내용은 다시 검증하지 않는다 — 바뀐 트리는 세션이 이미 검증했고, 나머지는 서버가 준 원본 그대로다.
@@ -34,37 +34,14 @@ export function memberPrefs(member){
  if(!member)return undefined;
  return typeof member.prefs==='function'?member.prefs():member.state?.().prefs;
 }
-function restoreDeletedMoment(current,entry){
- const before=entry.before,after=entry.after;
- if(!current||!before?.moments||!after?.moments)throw Error('복원할 수 없어요.');
- const afterIds=new Set(after.moments.map(m=>m.id));
- const removed=before.moments.filter(m=>!afterIds.has(m.id));
- if(removed.length!==1||current.moments.some(m=>m.id===removed[0].id))throw Error('복원할 수 없어요.');
- const target=removed[0],root=current.moments.find(m=>m.parentId===null);
- if(!root)throw Error('복원할 수 없어요.');
- const ids=new Set(current.moments.map(m=>m.id));
- const originalRoot=target.parentId===null;
- const successor=originalRoot?after.moments.find(m=>m.parentId===null):null;
- const currentSuccessor=successor&&current.moments.find(m=>m.id===successor.id);
- const restoreRoot=!!(currentSuccessor&&currentSuccessor.parentId===null&&currentSuccessor.relation===successor.relation);
- const parentId=restoreRoot?null:ids.has(target.parentId)?target.parentId:root.id;
- const restored={...target,parentId,links:(target.links||[]).filter(id=>ids.has(id))};
- const oldById=new Map(before.moments.map(m=>[m.id,m])),afterById=new Map(after.moments.map(m=>[m.id,m]));
- const moments=current.moments.map(m=>{
-  const old=oldById.get(m.id),post=afterById.get(m.id);if(!old||!post)return m;
-  let next=m;
-  if(old.parentId===target.id&&m.parentId===post.parentId&&m.relation===post.relation&&(!originalRoot||restoreRoot||m.id!==root.id))next={...next,parentId:target.id,relation:old.relation};
-  if(old.links?.includes(target.id)&&!post.links?.includes(target.id)&&JSON.stringify(m.links||[])===JSON.stringify(post.links||[]))next={...next,links:[...(next.links||[]),target.id]};
-  return next;
- });
- moments.splice(Math.min(before.moments.findIndex(m=>m.id===target.id),moments.length),0,restored);
- let paths=current.paths;
- if(paths)paths=paths.map(path=>{
-  const old=before.paths?.find(p=>p.id===path.id),post=after.paths?.find(p=>p.id===path.id);
-  if(!old?.momentIds.includes(target.id)||!post||JSON.stringify(path.momentIds)!==JSON.stringify(post.momentIds))return path;
-  return {...path,momentIds:old.momentIds};
- });
- return {...current,moments,...(paths?{paths}:{})};
+function trashedMomentId(entry){
+ if(entry.momentId)return entry.momentId;
+ const remaining=new Set(entry.after?.moments.map(moment=>moment.id));
+ return entry.before?.moments.find(moment=>!remaining.has(moment.id))?.id;
+}
+function findDeletedEntry(state,{treeId,momentId}){
+ return state.trash?.findLast(entry=>momentId ? entry.kind==='moment'&&entry.treeId===treeId&&trashedMomentId(entry)===momentId
+  : entry.kind==='tree'&&entry.tree.id===treeId);
 }
 export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},openTreeId=()=>undefined,afterPreview=async()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
@@ -99,7 +76,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    if(!active||!bound||mismatch||!subject)return {ok:false,status:405,code:'method_not_allowed'};
    const merged=stateAfterDelta(accountState,delta);
    const result=await api.patch({...delta,expectedSubject:subject},options);
-   if(result.ok&&merged){accountState=merged;accountThemeMissing=false;
+   if(result.ok&&merged){accountState=result.state??merged;accountThemeMissing=false;
      if(document.prefs.theme===accountState.prefs.theme)themeIntent=null;}
    return result;
  };
@@ -121,14 +98,26 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
        result.state={...result.state,prefs:{...result.state.prefs,theme:readTheme(themeStorage)}};
      }else if(!themeMissing){try{themeStorage?.setItem(THEME_KEY,accountState.prefs.theme);}catch{}}
    }return result;};
- const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};return acceptRead(result);},
+ const wrapped={get:async()=>{
+   const result=await api.get();if(!active)return {ok:false,status:401};
+   // An older check must not replace the write baseline even if sync discards the read.
+   if(result.ok&&result.subject===subject&&Number.isSafeInteger(result.revision)&&result.revision<sync.snapshot().revision)return {ok:false,status:0};
+   return acceptRead(result);
+ },
  put:async(body,options)=>{
    if(!active||!bound||mismatch||!subject)return {ok:false,status:401};
-   const result=await api.put({...body,expectedSubject:subject},options);
-   if(result.ok){accountState=validateState(body.state);accountThemeMissing=false;
+   const {trash:_ignored,...state}=body.state;
+   const result=await api.put({...body,state,expectedSubject:subject},options);
+   if(result.ok){accountState=result.state??validateState({...state,...(accountState?.trash!==undefined?{trash:accountState.trash}:{})});accountThemeMissing=false;
      if(document.prefs.theme===body.state.prefs.theme)themeIntent=null;}
    return result;
  },logout:()=>api.logout()};
+ if(typeof api.patch==='function')wrapped.trashCommand=async body=>{
+   if(!active||!bound||mismatch||!subject)return {ok:false,status:401};
+   const result=await api.patch({...body,expectedSubject:subject});
+   if(active&&result.ok&&result.state){accountState=result.state;accountThemeMissing=false;}
+   return result;
+ };
  // #1871: 첫 열기 읽기. 전체 문서가 오면 일반 읽기와 똑같이 다루고, 미리보기(트리 요약 + 고른 트리)가 오면
  // 보기 전용 상태로 만들어 돌려준다. openTreeId()가 undefined이면 이 화면은 미리보기를 쓰지 않는다(전체 읽기로 간다).
  if(typeof api.open==='function')wrapped.open=async()=>{
@@ -171,7 +160,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    if(localRecordsChanged){
      // 서버의 기록은 그대로인데 테마만 앞섰다. 로컬 기록을 새 번호로 저장한다.
      const theme=initialTheme||!localThemeChanged?latest.prefs.theme:state.prefs.theme;
-     next=validateState({...state,prefs:{...state.prefs,theme}});
+     next=validateState({...state,trash:latest.trash,prefs:{...state.prefs,theme}});
      retry=true;
    }else if(localThemeChanged&&!initialTheme&&latest.prefs.theme!==state.prefs.theme){
      // 사용자가 직접 고른 테마는 최신 계정 기록 위에서 따로 다시 시도한다.
@@ -184,7 +173,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      try{themeStorage?.setItem(THEME_KEY,next.prefs.theme);}catch{}
    }};
  }
- const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,afterPreview,getState:()=>document,replaceState:s=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument());},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch,dirty:sync.snapshot().dirty});}});
+ const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,afterPreview,getState:()=>document,replaceState:(s,selection,meta)=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument(),selection,meta);},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch&&!sync.snapshot().trashPending,dirty:sync.snapshot().dirty});}});
  // 이슈 644 3번: 탭을 다시 보거나 창으로 돌아오면 최신 기록을 확인한다. 이 화면에서 고친 게 없을 때만
  // 조용히 최신 기록을 불러온다(띠 없음) — 확인 자체는 sync 컨트롤러의 check()가 판정한다. 4초에 한 번 넘지 않게 쉰다.
  let lastQuietCheck = 0;
@@ -208,7 +197,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
  function apply(action,input={},selection={},metaHint){
    // #1443 2단계: 방문 읽기 전용 신호 하나 — 화면 입구를 지나친 저장도 여기서 멈춘다.
    if(isVisitMode())throw Error('방문 중에는 기록을 저장할 수 없어요.');
-   const snap=sync.snapshot();if(!active||!snap.owned||!bound||mismatch||['checking','login','conflict'].includes(sync.status().phase))throw Error('먼저 내 기록을 불러오고 저장 연결을 확인해 주세요.');
+   const snap=sync.snapshot();if(!active||!snap.owned||!bound||mismatch||snap.trashPending||['checking','login','conflict'].includes(sync.status().phase))throw Error('먼저 내 기록을 불러오고 저장 연결을 확인해 주세요.');
    // 계정 표시 설정(#347 후속): 나무 없이도 저장한다. 서버에는 상태 전체가 PUT된다.
    if(action==='setPrefs'){
      if(Object.hasOwn(input,'theme'))themeIntent=firstThemeSave?'migration':'user';
@@ -234,25 +223,19 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      sync.markLocalSave();
      return {changed:true};
    }
-    if(action==='trashRestore'||action==='trashPurge'){
-     const entry=(document.trash||[]).find(item=>item.id===input.trashId);
-     if(!entry)throw Error('휴지통 항목을 찾을 수 없어요.');
-     let trees=document.trees;
-     if(action==='trashRestore'){
-       if(entry.kind==='tree'){
-         if(trees.some(tree=>tree.id===entry.tree.id))throw Error('복원할 수 없어요.');
-         trees=[...trees];trees.splice(Math.min(entry.index,trees.length),0,entry.tree);
-       }else if(entry.kind==='moment'){
-         const current=trees.find(tree=>tree.id===entry.treeId);
-         trees=trees.map(tree=>tree.id===entry.treeId?restoreDeletedMoment(current,entry):tree);
-         if(!current)throw Error('복원할 수 없어요.');
-       }else throw Error('복원할 수 없어요.');
-     }
-     document=validateReusing({...document,trees,trash:document.trash.filter(item=>item.id!==entry.id)});
-     const restoredSelection=action==='trashRestore'&&entry.kind==='tree' ? {treeId:entry.tree.id,momentId:entry.tree.moments.find(m=>m.parentId===null)?.id||null} : selection;
-     onState(snapshotDocument(),restoredSelection);sync.markLocalSave();return restoredSelection;
+   if(action==='trashRestore'||action==='trashPurge'){
+     const kind=action==='trashRestore'?'restore':'purge';
+     return sync.runTrashCommand(kind, state=>input.deleted
+       ? (kind==='restore' ? findDeletedEntry(state,input.deleted) : undefined)
+       : state.trash?.find(entry=>entry.id===input.trashId), (state,entry)=>{
+       if(kind==='purge')return undefined;
+       const treeId=entry.kind==='tree'?entry.tree.id:entry.treeId;
+       const restored=state.trees.find(tree=>tree.id===treeId);
+       const momentId=entry.kind==='tree'?restored?.moments.find(moment=>moment.parentId===null)?.id:trashedMomentId(entry);
+       return restored?{treeId,momentId:momentId??null}:undefined;
+     });
    }
-   let trees=[...document.trees],trash=document.trash,tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId,pathId='',trashId='';
+   let trees=[...document.trees],tree=trees.find(t=>t.id===selection.treeId),momentId=selection.momentId,treeId=selection.treeId,pathId='';
     // 4.1 기억 보드: 화면이 만든 순간·연결·배치를 통째로 받아 저장한다(셸은 iframe을 다시 그리지 않는다).
     if(action==='boardSync'){
       if(!tree)throw new Error('트리를 선택해 주세요.');
@@ -306,30 +289,29 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
     else if(action==='edit')next=editMoment(tree,momentId,input);
     else if(action==='cacheMediaMetadata'){next=cacheMomentMediaMetadata(tree,momentId,input.url,input.mediaMetadata);if(next===tree)return {treeId,momentId,changed:false};}
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
-    else if(action==='delete'){const target=tree.moments.find(m=>m.id===momentId);next=removeMoment(tree,momentId);trashId=newId();trash=[...(trash||[]),{id:trashId,kind:'moment',deletedAt:new Date().toISOString(),title:target.title,treeId:tree.id,before:structuredClone(tree),after:structuredClone(next)}];momentId=next.moments.find(m=>m.id===target?.parentId)?.id||next.moments[0].id;}
+    else if(action==='delete'){const target=tree.moments.find(m=>m.id===momentId);next=removeMoment(tree,momentId);momentId=next.moments.find(m=>m.id===target?.parentId)?.id||next.moments[0].id;}
     else if(action==='undoDelete'){next=undoMomentDelete(tree,input.record);momentId=input.momentId;}
     else if(action==='link')next=linkMoments(tree,momentId,input.targetId);
     else if(action==='unlink')next=unlinkMoments(tree,momentId,input.targetId);
-    else if(action==='deleteTree'){trashId=newId();trash=[...(trash||[]),{id:trashId,kind:'tree',deletedAt:new Date().toISOString(),title:tree.title,tree:structuredClone(tree),index:trees.indexOf(tree)}];trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
+    else if(action==='deleteTree'){trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
     // #2237 단계 3: 길 목록(tree.paths)에 길을 더하거나 지운다. 순간·연결은 건드리지 않는다.
     else if(action==='pathCreate'){next=createPath(tree,input);pathId=next.paths.at(-1).id;}
     else if(action==='pathRemove')next=removePath(tree,input.pathId);
     else throw Error('지원하지 않는 작업이에요.');
     if(next)trees=trees.map(t=>t.id===tree.id?next:t);
    }
-   if(trashId&&new TextEncoder().encode(JSON.stringify(trash)).byteLength>16*1024*1024)throw Error('휴지통 용량이 가득 찼어요.');
-  document=validateReusing({...document,version:1,trees,prefs:document.prefs,...(trash!==undefined?{trash}:{})});
+  document=validateReusing({...document,version:1,trees,prefs:document.prefs});
    // #984: 트리 편집(이름·표지)은 보드 저장과 같은 길 — 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만
    // 갱신하고 화면을 다시 띄우지 않는다. 표지·이름은 lt41-trees-saved/renamed 알림이 바로 다시 그린다.
    // #1001 (a): 호출부가 metaHint를 주면 그 길로(한마디 저장={moment:true}) — 화면을 다시 띄우지 않아 답이 살아있는 문서에 도착한다.
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
    const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
-   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:trashId?{treeId,momentId,trashId}:{treeId,momentId};
+   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:{treeId,momentId};
  }
  function hasMoment(treeId,momentId){
    return document.trees.find(tree=>tree.id===treeId)?.moments.some(moment=>moment.id===momentId)??false;
  }
  async function start(){await sync.start();if(active&&migrateTheme&&bound&&sync.status().phase==='synced'&&!sync.snapshot().dirty){migrateTheme=false;firstThemeSave=true;try{apply('setPrefs',{theme:document.prefs.theme});}finally{firstThemeSave=false;}}return sync.status();}
- return {start,apply,hasMoment,identity:()=>identity,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
+ return {start,apply,hasMoment,hasTrashDeletion:deleted=>!!findDeletedEntry(document,deleted),identity:()=>identity,act:name=>sync.act(name),flushPending:()=>sync.flushPending(),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch&&!sync.snapshot().trashPending,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
 }

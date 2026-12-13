@@ -1322,9 +1322,16 @@ export function validateTrash(trash) {
       if (!Number.isSafeInteger(entry.index) || entry.index < 0 || !entry.tree) return invalid();
       validateState({version: 1, trees: [entry.tree]});
     } else if (entry.kind === 'moment') {
-      if (!idValid(entry.treeId) || !entry.before || !entry.after || entry.before.id !== entry.treeId || entry.after.id !== entry.treeId) return invalid();
-      validateState({version: 1, trees: [entry.before]});
-      validateState({version: 1, trees: [entry.after]});
+      if (!idValid(entry.treeId)) return invalid();
+      if (Object.hasOwn(entry, 'momentId')) {
+        if (!idValid(entry.momentId) || entry.moment?.id !== entry.momentId || entry.tree?.id !== entry.treeId ||
+            !Number.isSafeInteger(entry.index) || entry.index < 0 || !Number.isSafeInteger(entry.treeIndex) || entry.treeIndex < 0 ||
+            !Array.isArray(entry.children) || !Array.isArray(entry.linkedFrom) || !Array.isArray(entry.paths)) return invalid();
+      } else {
+        if (entry.before?.id !== entry.treeId || entry.after?.id !== entry.treeId) return invalid();
+        validateState({version: 1, trees: [entry.before]});
+        validateState({version: 1, trees: [entry.after]});
+      }
     } else return invalid();
   }
   return structuredClone(trash);

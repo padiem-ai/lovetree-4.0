@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMemberSession} from '../public/v41/member-session.mjs';
-test('trash survives a saved workspace reload',async()=>{
- let state={version:1,trees:[]},revision=0;
- const api={get:async()=>({ok:true,revision,state:structuredClone(state),subject:'a',writeSubjectBound:true}),put:async body=>{state=structuredClone(body.state);return {ok:true,revision:++revision}},logout:async()=>({ok:true})};
- const make=()=>createMemberSession({api,delay:()=>new Promise(()=>{}),draftStorage:null,cacheStorage:null});
- const s=make();await s.start();const root=s.apply('new',{subject:'Star',title:'Root',note:'',date:'2026-10-31',emotion:'설렘',url:''});const {trashId}=s.apply('deleteTree',{},root);await s.act('retry');s.dispose();
- const reloaded=make();await reloaded.start();assert.equal(reloaded.state().trash?.[0]?.id,trashId);reloaded.dispose();
+import {createTree} from '../public/v41/domain.mjs';
+import {readCachedWorkspace} from '../public/v41/workspace-cache.mjs';
+import {fixture,fields,memoryStorage,point} from './helpers/v41-trash-client.mjs';
+test('server-issued trash survives a PUT and reload; purge updates the cache and the next reload',async t=>{
+ const tree=createTree(fields), cacheStorage=memoryStorage();
+ const h=await fixture(t,[tree],{deltaWrites:false,cacheStorage});
+ h.session.apply('deleteTree',{},point(tree));
+ assert.equal(await h.session.flushPending(),true);
+ assert.equal(h.writes[0].method,'PUT');
+ assert.equal(Object.hasOwn(h.writes[0].body.state,'trash'),false);
+ const entry=h.writes[0].result.body.state.trash[0];
+ assert.equal(entry.tree.id,tree.id);
+ assert.deepEqual(readCachedWorkspace(cacheStorage,'a').state.trash,[entry]);
+ h.session.dispose();
+ const reloaded=await h.open();
+ assert.deepEqual(reloaded.state().trash,[entry]);
+ assert.equal((await reloaded.apply('trashPurge',{trashId:entry.id})).ok,true);
+ assert.equal(h.writes[1].method,'PATCH');
+ assert.deepEqual(h.writes[1].body.trashAction,{kind:'purge',id:entry.id});
+ assert.deepEqual(readCachedWorkspace(cacheStorage,'a').state.trash,[]);
+ assert.deepEqual((await h.open()).state().trash,[]);
 });

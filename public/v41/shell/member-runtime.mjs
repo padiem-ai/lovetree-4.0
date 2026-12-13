@@ -197,7 +197,7 @@ export function createMemberRuntime(ctx){
    // 미리보기 화면이 그려질 때까지만 전체 문서 적용을 미룬다(shell/preview-gate.mjs — 4초 상한의 까닭이 거기 있다).
    const afterPreview=createPreviewGate({target:window,eventName:MSG.viewReady,hasScreen:()=>generation===ctx.loadGeneration&&!!window.LT41});
    let initialized=false,startupNotice='',session,previewMissing=null;
-   session=createMemberSession({api,openTreeId,afterPreview,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
+   session=createMemberSession({api,openTreeId,afterPreview,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration||meta?.trashOnly)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.

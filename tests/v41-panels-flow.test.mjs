@@ -33,12 +33,12 @@ class FakeFormData {
 
 function harness({
   source = 'server', owned = true, writable = true, current = 'track32-bookshelf.html',
-  busy = false, confirmAnswer = true, trash = [], lt41 = { tree: TREE, momentId: 'm1' }
+  busy = false, confirmAnswer = true, trash = [], lt41 = { tree: TREE, momentId: 'm1' }, flushPending = async()=>true
 } = {}) {
   const calls = { login: [], notify: [], panel: [], firstJourney: 0, reset: 0, apply: [], writeOpen: [], writeShow: [], confirmMessages: [] };
   const elements = {};
   const ids = [
-    'change-parent', 'delete-moment', 'editor-cancel', 'link-moment', 'manage-tree', 'trash-open', 'trash-list', 'trash-empty',
+    'change-parent', 'delete-moment', 'editor-cancel', 'link-moment', 'manage-tree', 'trash-open', 'trash-list', 'trash-empty', 'trash-dialog', 'trash-feedback', 'undo-feedback', 'undo-message',
     'tree-cover', 'tree-delete', 'tree-manager', 'unlink-moment', 'write-menu',
     'tree-cover-method', 'tree-cover-moment-box', 'tree-photo-cover',
     'parent-target', 'parent-relation', 'parent-management', 'parent-current',
@@ -110,6 +110,19 @@ function harness({
   };
 
   let screen = current;
+  const member = {
+    snapshot: () => ({owned,writable,subject:'s1'}),
+    state: () => ({trees:lt41.tree?[lt41.tree]:[],trash}),
+    flushPending,
+    hasTrashDeletion:()=>true,
+    apply: (mode,payload,sel) => {
+      calls.apply.push({mode,payload,sel});
+      if(mode==='delete')lt41.tree={...lt41.tree,moments:lt41.tree.moments.filter(moment=>moment.id!==sel.momentId)};
+      if(mode==='deleteTree')lt41.tree=null;
+      if(mode==='trashRestore'||mode==='trashPurge')return Promise.resolve({ok:true});
+      return {treeId:'tree-1',momentId:'m3'};
+    }
+  };
   const panels = createPanels({
     // 화면에 있는 나머지 요소는 이름만 있으면 되는 빈 요소로 채운다(셸과 같은 조회 방식).
     $: (id) => {
@@ -118,20 +131,14 @@ function harness({
       }
       return elements[id];
     },
-    getMember: () => ({
-      snapshot: () => ({ owned, writable, subject: 's1' }),
-      state: () => ({trees: lt41.tree ? [lt41.tree] : [], trash}),
-      apply: (mode, payload, sel) => {
-        calls.apply.push({ mode, payload, sel });
-        if (mode === 'delete') lt41.tree = {...lt41.tree, moments: lt41.tree.moments.filter(moment => moment.id !== sel.momentId)};
-        if (mode === 'deleteTree') lt41.tree = null;
-        return { treeId: 'tree-1', momentId: 'm3', trashId: 'trash-1' };
-      }
-    }),
+    getMember: () => member,
     getCurrent: () => screen,
     getSource: () => source,
     getUploads: () => ({ busy, reset: () => { calls.reset += 1; } }),
-    notify: (msg, options) => { calls.notify.push(msg); calls.noticeOptions = options; },
+    notify: (msg, options) => {
+      calls.notify.push(msg); calls.noticeOptions = options;
+      if(options?.action?.placement==='strip')elements['undo-message'].textContent=msg;
+    },
     panel: (name) => calls.panel.push(name),
     openSettingsData: () => { calls.settingsData = (calls.settingsData || 0) + 1; },
     show: (next) => { screen = next; },
@@ -478,8 +485,8 @@ test('편집기 작업 전환은 앱 확인 창의 취소·확인을 따른다',
   }
 });
 
-test('트리가 없어도 최근 삭제 항목을 열어 복원한다', () => {
-  const h = harness({lt41: {tree: null}, trash: [{id: 'gone', kind: 'tree', title: '기억', deletedAt: new Date().toISOString()}]});
+test('트리가 없어도 최근 삭제 항목을 줄인 제목으로 열어 복원한다', async () => {
+  const h = harness({lt41: {tree: null}, trash: [{id: 'gone', kind: 'tree', title: '기억, 나의 순간들', deletedAt: new Date().toISOString()}]});
   try {
     const list = h.elements['trash-list'];
     list.children = [];
@@ -489,7 +496,8 @@ test('트리가 없어도 최근 삭제 항목을 열어 복원한다', () => {
     h.elements['trash-open'].onclick();
     assert.equal(list.children.length, 1);
     assert.match(list.children[0].children[0].textContent, /기억/);
-    list.children[0].children[1].onclick();
+    assert.doesNotMatch(list.children[0].children[0].textContent, /나의 순간들/);
+    await list.children[0].children[1].onclick();
     assert.equal(h.calls.apply.at(-1).mode, 'trashRestore');
     assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'gone'});
   } finally { h.restore(); }
@@ -515,7 +523,7 @@ test('삭제 직후 되돌리기는 휴지통 항목을 복원한다', async () 
     await h.panels.deleteMoment({treeId: 'tree-1', momentId: 'm1'});
     h.calls.noticeOptions.action.run();
     assert.deepEqual(h.calls.apply.at(-1).mode, 'trashRestore');
-    assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'trash-1'});
+    assert.deepEqual(h.calls.apply.at(-1).payload, {deleted:{treeId:'tree-1',momentId:'m1'}});
   } finally { h.restore(); }
 });
 
@@ -525,8 +533,22 @@ test('트리 삭제 직후 되돌리기는 휴지통 항목을 복원한다', as
     await h.elements['tree-delete'].onclick();
     h.calls.noticeOptions.action.run();
     assert.equal(h.calls.apply.at(-1).mode, 'trashRestore');
-    assert.deepEqual(h.calls.apply.at(-1).payload, {trashId: 'trash-1'});
+    assert.deepEqual(h.calls.apply.at(-1).payload, {deleted:{treeId:'tree-1'}});
   } finally { h.restore(); }
+});
+
+test('삭제 저장 확인 전에는 되돌리기 띠에 완료됐다고 표시하지 않는다', async () => {
+  let release, flushes=0;
+  const saving=new Promise(resolve=>{release=resolve;});
+  const h=harness({flushPending:()=>++flushes===1?Promise.resolve(true):saving});
+  try {
+    await h.panels.deleteMoment({treeId:'tree-1',momentId:'m1'});
+    assert.equal(h.elements['undo-message'].textContent,'최근 삭제로 옮기는 중이에요…');
+    assert.equal(h.calls.noticeOptions.action.label,'되돌리기');
+    release(true);
+    await saving;
+    assert.equal(h.elements['undo-message'].textContent,'최근 삭제로 옮겼어요.');
+  } finally {release(false);h.restore();}
 });
 
 test('트리 삭제는 취소하면 아무 변경 없이 끝나고 확인하면 deleteTree를 적용한다', async () => {

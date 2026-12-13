@@ -15,6 +15,10 @@ function status({ phase, detail = null, actions = [], changes = 0, note = null, 
 }
 
 const PENDING_DRAFT_PREFIX = 'lovetree.v41.pending-write:';
+const withTrash = (state, source) => {
+  const {trash: _ignored, ...records} = state;
+  return source?.trash === undefined ? records : {...records, trash:source.trash};
+};
 let nextDraftSessionEpoch = 0;
 function pendingDraftKey(subject) {
   return typeof subject === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(subject)
@@ -277,9 +281,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   function restorePendingDraft(subject, serverRevision) {
     const draft = readPendingDraft(subject);
     if (!draft) return false;
+    const restored = withTrash(draft.state, getState()), restoredSerial = serialize(restored);
     // 재로그인 시 서버가 이미 동일한 본문을 승인했다면 개정 차이만으로 충돌시키지 않는다.
     // 서버의 확인된 본문만 비교하며, 다른 본문과 미확인 서버 상태는 기존 보호 경로를 따른다.
-    if (lastAcknowledgedSerial !== null && draft.serial === lastAcknowledgedSerial) {
+    if (lastAcknowledgedSerial !== null && restoredSerial === lastAcknowledgedSerial) {
       attempt = null;
       dirty = false;
       editCount = 0;
@@ -288,11 +293,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       draftBackupFailed = false;
       return emit(status({phase:'synced',actions:actions.logout}));
     }
-    replaceState(draft.state);
+    replaceState(restored);
     dirty = true;
     editCount = draft.editCount;
     draftGeneration = Math.max(draftGeneration, draft.draftGeneration);
-    attempt = { serial: draft.serial, state: draft.state, expected: draft.expectedRevision, key: draft.clientKey };
+    attempt = { serial: restoredSerial, state: restored, expected: draft.expectedRevision, key: draft.clientKey };
     // #1045: 창을 닫을 때 기기에 적어 둔 분은 같은 개정이면 곧바로 이어 보낸다.
     // 서버가 이미 앞서면 일반 저장 충돌과 같은 띠·선택지를 보여 준다(자동 덮어쓰기 없음).
     if (draft.reason === 'hide') {
@@ -439,7 +444,16 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     return emit(status({phase:'synced',actions:actions.logout}));
   }
 
-  async function push(options = {}) {
+  let pendingPush = null, activeTrashCommand = false, lastTrashAttempt = null;
+  function push(options = {}) {
+    if (pendingPush) return pendingPush;
+    if (inflight) return Promise.resolve(current);
+    const running = pushNow(options);
+    pendingPush = running.finally(() => { pendingPush = null; });
+    return pendingPush;
+  }
+
+  async function pushNow(options = {}) {
     if (closed || !owned || revision === null || inflight || !dirty || current.phase === 'conflict') return current;
     const pushStart = phaseNow();
     const stateNow = getState();
@@ -497,16 +511,31 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     // PATCH를 모르는 서버(405)는 같은 번호·키로 전체 PUT으로 한 번 다시 보낸다.
     if (!answer.ok && answer.status === 405 && usePatch) {
       deltaUnusable = true;
-      return push(options);
+      return pushNow(options);
+    }
+    let authority = null;
+    if (answer.ok && answer.state != null) {
+      try { authority = guardWorkspaceState(answer.state); if (authority.unreadable) throw new Error('invalid_workspace'); }
+      catch { answer = {ok:false,status:0}; sent.uncertain = true; }
     }
     if (answer.ok) {
       resetRateRetry();
       revision = answer.revision; attempt = null; editCount = 0;
-      setAck(sent.serial, sentState);
+      let acknowledged = sentState;
+      if (authority) {
+        acknowledged = authority.state;
+        const before = getState();
+        const next = serialize(before) === sent.serial ? acknowledged : withTrash(before, acknowledged);
+        const trashOnly = serialize(withTrash(before, null)) === serialize(withTrash(next, null));
+        if (authority.skipped.length || authority.repaired.length || answer.quarantined) onGuard({...authority,quarantined:answer.quarantined});
+        replaceState(next, undefined, trashOnly ? {trashOnly:true} : undefined);
+      }
+      const ackSerial = authority ? serialize(acknowledged) : sent.serial;
+      setAck(ackSerial, acknowledged);
       // #1914(50): 서버가 받은 기록을 이 기기 저장본에도 적는다. 읽을 때만 적으면 새로고침 직후 옛 기록이 먼저 그려진다.
-      writeCachedWorkspace(cacheStorage, activeSubject, sentState, sent.serial.length, sent.serial);
+      writeCachedWorkspace(cacheStorage, activeSubject, acknowledged, ackSerial.length, ackSerial);
       const latestSerial = serialize(getState());
-      dirty = latestSerial !== sent.serial;
+      dirty = latestSerial !== ackSerial;
       if (dirty) {
         // 앞 요청만 성공했다. 숨김 보관본의 뒷편집은 새 서버 개정으로 이어 보내되
         // 그 응답까지 보관본을 유지한다(먼저 온 성공 응답은 뒤 내용을 지우지 못한다).
@@ -515,7 +544,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           attempt = newAttempt(latestSerial, getState());
           if (!savePendingDraft(attempt, 'hide')) draftBackupFailed = true;
         }
-        return push();
+        return pushNow();
       }
       clearAcknowledgedDraft(sent.serial, sentGeneration);
       draftBackupFailed = false;
@@ -561,7 +590,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
           dirty = fixed.retry === true;
           { const adopted = getState(); setAck(dirty ? null : serialize(adopted), adopted); }
-          if (dirty) return push({themeRebased:true});
+          if (dirty) return pushNow({themeRebased:true});
           editCount = 0;
           clearPendingDraft();
           return emit(status({phase:'synced',actions:actions.logout}));
@@ -607,12 +636,81 @@ export function createSyncController({getState, replaceState, api, draftStorage 
            : '쓰던 내용은 이 기기에도 보관하지 못했어요. 화면을 닫기 전에 백업을 내려받아 주세요.'
        }));
      }
-     if (sendAgainAfterFailure(sent)) return push();
+     if (sendAgainAfterFailure(sent)) return pushNow();
      return emit(status({phase:answer.status === 0 ? 'offline' : 'rejected',
        detail:draftBackupFailed
          ? '서버 저장과 기기 보관 모두 실패했어요. 이 화면을 닫지 말고 백업해 주세요.'
          : '서버에 저장되지 않았어요. 이 화면을 닫기 전에 다시 시도해 주세요.',
        actions:draftBackupFailed ? [...actions.retry,...actions.backup] : actions.retry}));
+  }
+
+  async function flushPending() {
+    if (closed || !owned || current.phase === 'conflict' || activeTrashCommand) return false;
+    if (pendingPush) await pendingPush;
+    else if (dirty && !inflight && current.phase !== 'throttled') await push();
+    return !closed && owned && !dirty && !inflight && current.phase === 'synced';
+  }
+
+  async function runTrashCommand(kind, resolveEntry, selectionFor) {
+    if (!(await flushPending())) return {ok:false,code:'trash_save_pending'};
+    if (closed || !owned || dirty || inflight || current.phase !== 'synced' || typeof api.trashCommand !== 'function') {
+      return {ok:false,code:'trash_unavailable'};
+    }
+    let entry = resolveEntry(getState());
+    if (!entry) {
+      // A duplicate acknowledgement can omit the original deletion document.
+      await check({full:true});
+      if (closed || !owned || dirty || inflight || current.phase !== 'synced') return {ok:false,code:'trash_unavailable'};
+      entry = resolveEntry(getState());
+    }
+    if (!entry) return {ok:false,code:'trash_not_found'};
+    const expectedRevision = revision, gen = generation;
+    const previous = lastTrashAttempt;
+    const clientKey = previous?.expectedRevision === expectedRevision && previous.kind === kind && previous.id === entry.id
+      ? previous.clientKey : makeClientKey();
+    lastTrashAttempt = {expectedRevision, kind, id:entry.id, clientKey};
+    activeTrashCommand = inflight = true;
+    emit(status({phase:'syncing'}));
+    let result, read;
+    try {
+      result = await api.trashCommand({expectedRevision,clientKey,trashAction:{kind,id:entry.id}});
+      if (result.ok) {
+        if (result.state == null) {
+          // A duplicate reply can confirm the commit without including its document.
+          const latest = await api.get();
+          if (!latest.ok || latest.revision < result.revision) throw new Error('missing_workspace');
+          result = {...result,revision:latest.revision,state:latest.state,quarantined:latest.quarantined};
+        }
+        read = guardWorkspaceState(result.state);
+        if (read.unreadable || !Number.isSafeInteger(result.revision) || result.revision < expectedRevision) throw new Error('invalid_workspace');
+      }
+    } catch { result = {ok:false,status:0,code:'network'}; }
+    activeTrashCommand = inflight = false;
+    if (gen !== generation) return {ok:false,code:'trash_unavailable'};
+    if (result.ok) {
+      revision = result.revision;
+      const selection = selectionFor(read.state, entry);
+      if (read.skipped.length || read.repaired.length || result.quarantined) onGuard({...read,quarantined:result.quarantined});
+      const trashOnly = kind === 'purge' && serialize(withTrash(getState(), null)) === serialize(withTrash(read.state, null));
+      replaceState(read.state, selection, trashOnly ? {trashOnly:true} : undefined);
+      const adopted = getState(), serial = serialize(adopted);
+      setAck(serial, adopted);
+      writeCachedWorkspace(cacheStorage, activeSubject, adopted, serial.length, serial);
+      lastTrashAttempt = null;
+      emit(status({phase:'synced',actions:actions.logout}));
+      return {...result,selection};
+    }
+    if (result.status === 401) {
+      owned = false; revision = null;
+      clearCachedWorkspace(cacheStorage, activeSubject);
+      forgetLoginSubject(cacheStorage);
+      replaceState(EMPTY_STATE());
+      emit(status({phase:'login',actions:actions.login}));
+    } else {
+      emit(status({phase:'synced',actions:actions.logout}));
+      if (result.code === 'revision_conflict' || result.status === 404) await check({full:true});
+    }
+    return result;
   }
 
   // 숨김·닫힘 때의 마지막 저장(창 닫힘 유실 막음): 900ms 저장 대기 중에 창이 닫히면(탭 닫기·앱 전환·휴대폰 화면 꺼짐)
@@ -683,13 +781,13 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       try { delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, going.serial, goingState); } catch {}
       const hasDelta = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       requestBody = hasDelta
-        ? {expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject,trees:delta.trees,
+        ? {expectedRevision:going.expected,clientKey:going.key,expectedSubject:activeSubject,trees:delta.trees,
             ...(delta.treeOrder !== null ? {treeOrder:delta.treeOrder} : {}), ...(delta.prefs !== null ? {prefs:delta.prefs} : {})}
-        : {state:JSON.parse(going.serial),expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject};
+        : {state:withTrash(goingState,null),expectedRevision:going.expected,clientKey:going.key,expectedSubject:activeSubject};
     } else {
-      requestBody = {state:JSON.parse(going.serial),expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject};
+      requestBody = {state:withTrash(goingState,null),expectedRevision:going.expected,clientKey:going.key,expectedSubject:activeSubject};
     }
-    if (inflight || ('state' in requestBody && going.serial.length > 60000)) return false;
+    if (inflight || ('state' in requestBody && serialize(requestBody.state).length > 60000)) return false;
     const bytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength;
     if (bytes > 60000) return false;
     void push({ keepalive: true });
@@ -698,10 +796,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
 
   // 이슈 644 3번: 다른 곳에서 기록이 바뀌었는지 조용히 확인한다. 이 화면에서 고친 게 없을 때만 서버 기록을
   // 그대로 받아 온다(띠·확인 없음). 고친 게 있으면 아무것도 하지 않는다 — 충돌 판정은 저장(push) 때 그대로 한다.
-  async function check() {
+  async function check({full = false} = {}) {
     if (closed || !owned || revision === null || dirty || inflight || current.phase === 'conflict') return current;
     const gen = generation;
-    if (!peekUnusable && typeof api.peekRevision === 'function') {
+    if (!full && !peekUnusable && typeof api.peekRevision === 'function') {
       const peek = await api.peekRevision();
       if (gen !== generation || dirty || inflight) return current;
       if (peek.ok && peek.summary === true && peek.revision === revision) return current;
@@ -712,7 +810,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     const result = await api.get();
     if (gen !== generation || dirty || inflight) return current;
-    if (!result.ok || result.revision === revision) return current;
+    if (!result.ok || (result.revision === revision && (!full || JSON.stringify(result.state?.trash) === JSON.stringify(getState().trash)))) return current;
     // #2329: 늦게 도착한 확인 응답이 더 새 개정을 덮지 않는다 — 담기 저장이 먼저 끝난 뒤 옛 개정이 오면 표시본·세션 문서를 그대로 둔다.
     if (Number.isSafeInteger(result.revision) && Number.isSafeInteger(revision) && result.revision < revision) return current;
     revision = result.revision; seenRevision = null;
@@ -767,6 +865,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
 
   async function act(name) {
     if (closed) return current;
+    if (activeTrashCommand) return current;
     // 미리보기 동안에는 로그아웃·로그인 말고는 아무것도 하지 않는다(받아 오기·덮어쓰기·다시 시도 모두 서버 확인 뒤에만 뜻이 있다).
     if (previewing && name !== 'logout' && name !== 'login') return current;
     if (name === 'login') {
@@ -809,8 +908,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       // #1914(28): 덮어쓰기는 방금 읽은 서버 기록을 기준으로 삼는다. 충돌 전의 옛 확인본과 견주면 이 화면에서 고친
       // 트리만 올라가 다른 곳에서 바뀐 트리가 서버에 남고(화면과 서버가 어긋난 채 '동기화됨'), 서버에서 이미 지워진
       // 트리를 또 지우라고 보내 404가 되풀이됐다. 기준을 세울 수 없으면 확인본을 비워 전체 저장으로 보낸다.
-      { const base = result.serverStateSerial === null ? null : overwriteBaseOf(result.state);
-        setAck(base ? serialize(base) : null, base); }
+      { const base = overwriteBaseOf(result.state);
+        if (base && JSON.stringify(base.trash) !== JSON.stringify(getState().trash)) {
+          replaceState(withTrash(getState(),base),undefined,{trashOnly:true});
+        }
+        setAck(base && result.serverStateSerial !== null ? serialize(base) : null, base); }
       emit(status({phase:'rejected'}));
       return push();
     }
@@ -842,6 +944,6 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     owned = false;
     revision = null;
   }
-  return {start, act, check, markLocalSave, flushOnHide, dispose, status:() => current,
-    subscribe:fn => {listener=fn}, snapshot:() => ({owned,revision,dirty,preview:previewing})};
+  return {start, act, check, markLocalSave, flushPending, runTrashCommand, flushOnHide, dispose, status:() => current,
+    subscribe:fn => {listener=fn}, snapshot:() => ({owned,revision,dirty,preview:previewing,...(activeTrashCommand ? {trashPending:true} : {})})};
 }
