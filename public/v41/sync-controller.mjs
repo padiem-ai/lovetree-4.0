@@ -48,6 +48,7 @@ export function hasPendingDraft(storage, subject = null) {
 // 순서가 바꾸지 않은 순서와 다르면 treeOrder를 함께 보내고, 설정만 바뀌면 prefs만 보낸다.
 export function diffWorkspaceDelta(baseState, nextState) {
   if (!baseState || !nextState || !Array.isArray(baseState.trees) || !Array.isArray(nextState.trees)) return null;
+  if (JSON.stringify(baseState.trash) !== JSON.stringify(nextState.trash)) return null;
   const baseById = new Map(baseState.trees.map(tree => [tree.id, tree]));
   const nextIds = new Set(nextState.trees.map(tree => tree.id));
   const upsert = nextState.trees.filter(tree => !baseById.has(tree.id) || JSON.stringify(tree) !== JSON.stringify(baseById.get(tree.id)));
