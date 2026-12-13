@@ -1,5 +1,6 @@
 // 바뀐 파일로 돌릴 화면 시험 명령을 뽑는다(CGI에서 직접 CI를 돌릴 때 쓴다).
 //   node tools/ci/screen-plan.mjs --base <sha> [--head <sha>] [--narrow]
+//   node tools/ci/screen-plan.mjs --files <a,b> [--narrow]   (바뀐 파일 목록을 직접 받는다 — git 기록이 얕을 때)
 // 고르기는 screen-changes.mjs의 selectJobs를 그대로 쓴다(규칙을 새로 만들지 않는다).
 // 출력은 JSON 한 줄씩이다: {job, common, file, env, args, timeoutMinutes, why}.
 //   env는 객체다 — 셸 문자열을 만들지 않으므로 Windows PowerShell에서도 그대로 쓸 수 있다.
@@ -230,27 +231,33 @@ export function buildScreenPlan(changedFiles, baseline, options = {}) {
 }
 
 export function parsePlanArgs(argv = process.argv.slice(2)) {
-  const result = { base: '', head: 'HEAD', narrow: false };
+  const result = { base: '', head: 'HEAD', narrow: false, files: [] };
+  const addFiles = text => {
+    for (const file of String(text).split(',').map(value => value.trim()).filter(Boolean)) result.files.push(file);
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const inline = arg.startsWith('--base=') ? ['base', arg.slice('--base='.length)]
       : arg.startsWith('--head=') ? ['head', arg.slice('--head='.length)]
         : arg.startsWith('--narrow=') ? ['narrow', arg.slice('--narrow='.length)]
-          : null;
+          : arg.startsWith('--files=') ? ['files', arg.slice('--files='.length)]
+            : null;
     if (inline) {
-      result[inline[0]] = inline[0] === 'narrow' ? inline[1] !== 'false' : inline[1];
+      if (inline[0] === 'files') addFiles(inline[1]);
+      else result[inline[0]] = inline[0] === 'narrow' ? inline[1] !== 'false' : inline[1];
     } else if (arg === '--narrow') {
       result.narrow = true;
-    } else if (arg === '--base' || arg === '--head') {
+    } else if (arg === '--base' || arg === '--head' || arg === '--files') {
       const value = argv[i + 1];
       if (!value || value.startsWith('--')) throw new Error(arg + ' 값(커밋)이 필요하다');
-      result[arg.slice(2)] = value;
+      if (arg === '--files') addFiles(value);
+      else result[arg.slice(2)] = value;
       i += 1;
     } else {
       throw new Error('모르는 인자: ' + arg);
     }
   }
-  if (!result.base) throw new Error('--base <sha>가 필요하다');
+  if (!result.base && !result.files.length) throw new Error('--base <sha>가 필요하다');
   return result;
 }
 
@@ -264,14 +271,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     args = parsePlanArgs();
   } catch (error) {
-    console.error('사용법: node tools/ci/screen-plan.mjs --base <sha> [--head <sha>] [--narrow]');
+    console.error('사용법: node tools/ci/screen-plan.mjs --base <sha> [--head <sha>] [--narrow] | --files <a,b> [--narrow]');
     console.error(String(error?.message ?? error));
     process.exitCode = 2;
   }
   if (args) {
     let changed;
     try {
-      changed = changedFilesBetween(args.base, args.head);
+      changed = args.files.length ? args.files : changedFilesBetween(args.base, args.head);
     } catch (error) {
       console.error('커밋 사이 바뀐 파일을 읽지 못했다: ' + String(error?.stderr?.toString?.() || error?.message || error).trim());
       process.exitCode = 1;
