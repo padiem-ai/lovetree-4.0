@@ -32,6 +32,11 @@ test('#2501 휴대폰 판: 반 화면에서도 첫 화면 카드 배치가 그�
       });
       try {
         await page.waitForFunction(want => document.documentElement.dataset.ltAuthPhase === 'ready' && document.body.dataset.member === want, 'in');
+        // #2694 보충: 셸 준비 신호만으로는 프레임 안 궤도 초기화가 끝나지 않았을 수 있다 — 배치가 정해진 뒤에 잰다.
+        await page.waitForFunction(() => {
+          const host = document.getElementById('view')?.contentDocument?.getElementById('orbit');
+          return !!host?.dataset.ltLayout && !!host.shadowRoot?.querySelector('.card');
+        }, null, { timeout: 15000 });
         const before = await page.evaluate(() => {
           const frame = document.getElementById('view');
           const doc = frame.contentDocument;

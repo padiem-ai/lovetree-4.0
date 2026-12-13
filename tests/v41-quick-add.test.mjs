@@ -237,7 +237,7 @@ test('952 실행: 쉬운 추가 창은 처음에 담기가 막혀 있고, 안내
     assert.equal(got.previewHeight, '120px', '빈 미리보기 칸은 390에서도 120px(좁은 화면 규칙 포함)');
     assert.equal(got.noticeMinHeight, '44px', '안내 줄 높이 고정');
     assert.ok(Math.abs(got.submitWidth - got.formWidth) <= 1, `크림 단추는 폭 전체(${got.submitWidth}px ≈ ${got.formWidth}px)`);
-    assert.deepEqual(got.tabGrow, ['1', '1'], '두 탭이 폭을 나눈다');
+    assert.deepEqual(got.tabGrow, ['1', '1', '1'], '세 탭이 폭을 나눈다');
     await ctx.close();
   } finally { await browser.close(); server.close(); }
 });
@@ -1059,7 +1059,9 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
     await page.locator('#scout-note').fill('이 장면에 반했어요');
     await page.locator('#scout-start').fill('1:18');
     await page.locator('#scout-end').fill('1:25');
-    await page.locator('#scout-emotion').selectOption('벅참');
+    // #2629: 감정은 드롭메뉴로 고른다(기본 select는 값 운송용으로 숨긴다).
+    await page.locator('#scout-emotion-trigger').click();
+    await page.getByRole('option', { name: '벅참', exact: true }).click();
     const selectedTree=await page.locator('#scout-tree').inputValue();
     const firstOption=await page.locator('#scout-connect option').nth(1).getAttribute('value');
     const selectedParent=JSON.parse(firstOption)[1];
