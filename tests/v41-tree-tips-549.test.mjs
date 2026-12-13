@@ -582,6 +582,24 @@ test('#876 같은 트리 같은 영상: 안내 창이 열리고 [그래도 담�
   } finally { await browser.close(); }
 });
 
+test('#876 자세한 추가도 같은 영상 확인 창을 열고 건너뛰기는 담지 않는다', { skip: REQUIRE ? false : skip }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await openWith(page, WORKSPACE_DUP);
+    await page.click('#write-menu');
+    await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
+    await page.click('#write-tab-detailed');
+    await page.locator('#media-change-toggle').click();
+    await page.fill('#moment-form [name="url"]', `https://www.youtube.com/watch?v=${YT_ID}`);
+    await page.locator('#moment-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('video-dup-panel').open, null, { timeout: 10000 });
+    assert.equal(await page.locator('#video-dup-title').textContent(), '이 트리에 같은 영상이 이미 있어요');
+    await page.click('#video-dup-skip');
+    assert.equal(await momentCount(page), 1, '건너뛰기는 새 순간을 만들지 않는다');
+  } finally { await browser.close(); }
+});
+
 test('#876 같은 트리 같은 영상: [그 순간 보기]는 담지 않고 이미 담은 순간을 열어 준다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
