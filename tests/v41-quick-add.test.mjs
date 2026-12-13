@@ -542,6 +542,7 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
   const doc = { createElement: tag => fakeEl({ tagName: tag, value: '', children: [], replaceChildren(...kids) { this.children = kids; }, append(...kids) { this.children.push(...kids); } }) };
   els['moment-form'] = fakeEl({ elements: { url: fakeEl() } });
   const member = {
+    status: () => ({ phase: 'synced', dirty: false }),
     snapshot: () => ({ owned: true, writable: true, subject: 'sub_test0003' }),
     apply: (...args) => { calls.apply.push(args); if (applyImpl) return applyImpl(...args); return { treeId: nowTreeId() || 't-inbox', momentId: 'm-new' }; },
     state: () => null

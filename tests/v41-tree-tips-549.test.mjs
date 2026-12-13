@@ -1,6 +1,7 @@
 import { closeAll } from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
+import { askReply } from './helpers/assist-panel.mjs';
 // #549: '첫 트리를 만들었어요' 안내와 모달 창의 관계. 원래 #566은 창이 열려 있는 동안 안내를 창 안
 // 맨 위로 옮겨 붙였지만, 안내 판이 창 내용 위에 포개지는 일이 반복됐다(#845·#846 사용 일지 — 순간 추가·
 // 내 의견 창, PR #851 캡처). 261118 대표 결정(#845 1단계): 창 안으로 옮기지 않고, 모달 창이 하나라도
@@ -761,5 +762,44 @@ test('#1439 쉬운 추가: 같은 영상이라도 시작 초가 다르면 묻지
     await page.waitForFunction(() => window.LT41.trees[0].moments.length === 2, null, { timeout: 10000 });
     assert.equal(await page.evaluate(() => document.getElementById('video-dup-panel').open), false, '알림 창을 열지 않는다');
     assert.deepEqual(errors, [], '페이지 오류 없음');
+  } finally { await browser.close(); }
+});
+
+test('#2680 도우미 답 앞의 첫 트리 안내를 미루고 닫으면 되돌린다', { skip: REQUIRE ? false : skip, timeout: 65000 }, async (t) => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) await t.test(`${width}px`, async () => {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await context.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
+        await context.route('**/api/ai-assist/status', (r) => r.fulfill({ json: { enabled: true } }));
+        await context.route('**/api/ai-assist/ask', (r) => r.fulfill({ contentType: 'text/event-stream', body: askReply('순간은 더하기 단추로 담아요.').sse }));
+        const page = await context.newPage();
+        await openWithFirstTree(page);
+        const tips = page.locator('#tree-tips');
+        assert.equal(await tips.isVisible(), true, '열기 전에 안내가 보인다');
+        const toggle = page.locator('#assist-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        else await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open')));
+        const panel = page.locator('#assist-panel');
+        await panel.waitFor({ state: 'visible' });
+        await panel.locator('textarea').fill('순간을 어떻게 담아요?');
+        await panel.locator('textarea').press('Enter');
+        const reply = panel.getByText('순간은 더하기 단추로 담아요.', { exact: true });
+        await reply.waitFor({ state: 'visible' });
+        const open = await reply.evaluate((el) => {
+          const tip = document.getElementById('tree-tips');
+          const a = el.getBoundingClientRect();
+          const b = tip.getBoundingClientRect();
+          const overlap = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return { guideVisible: tip.getClientRects().length > 0, overlap, seen: localStorage.getItem('lt41.tips.firstTree') };
+        });
+        await panel.locator('.lt-assist-close').click();
+        await panel.waitFor({ state: 'hidden' });
+        assert.equal(await tips.isVisible(), true, '판을 닫으면 안내가 다시 보인다');
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.tips.firstTree')), null, '봤음으로 저장하지 않는다');
+        assert.deepEqual(open, { guideVisible: false, overlap: 0, seen: null }, '판이 열려 있는 동안 안내가 답을 가리지 않는다');
+      } finally { await context.close(); }
+    });
   } finally { await browser.close(); }
 });

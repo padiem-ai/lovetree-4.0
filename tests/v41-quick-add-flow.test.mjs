@@ -49,6 +49,7 @@ function harness({ source = 'server', owned = true, writable = true, current = '
   els['quick-form'].querySelector = sel => sel === '[data-media-file]' ? quickMedia : null;
 
   const member = {
+    status: () => ({ phase: 'synced', dirty: false }),
     snapshot: () => ({ owned, writable, subject: 'sub_test0003', dirty: false }),
     apply: (...args) => { calls.apply.push(args); if (applyImpl) return applyImpl(...args); return { treeId: 'tree-inbox', momentId: 'm-new' }; },
     state: () => null

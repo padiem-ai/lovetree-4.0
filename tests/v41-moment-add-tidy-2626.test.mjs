@@ -509,7 +509,12 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
 
 const SECOND_URL_2680 = 'https://www.youtube.com/watch?v=second2680a';
 const savedUrls2680 = (state) => state.stored.trees.flatMap((tree) => tree.moments.map((moment) => moment.url));
-const workspacePut2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && r.request().method() === 'PUT';
+const workspacePut2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && r.method() === 'PUT';
+const putResponse2680 = (r) => workspacePut2680(r.request());
+const waitEasySaved2680 = (page) => page.waitForFunction(() => {
+  const notice = document.getElementById('quick-notice');
+  return !notice.hidden && notice.textContent.startsWith('✓ 담았어요');
+});
 
 async function submitEasy2680(page, url) {
   await openWritePanel(page);
@@ -519,10 +524,10 @@ async function submitEasy2680(page, url) {
 
 test('#2680 새 회원 쉬운 추가: 같은 주소는 중복 안내, 다른 주소는 별도 저장', { skip: SKIP, timeout: 60000 }, async (t) => {
   await withApp(t, { newMember: true }, async ({ page, state, errors }) => {
-    const first = page.waitForResponse(workspacePut2680);
+    const first = page.waitForResponse(putResponse2680);
     await submitEasy2680(page, URL_OK);
     assert.equal((await first).status(), 200);
-    await page.locator('#quick-notice').waitFor({ state: 'visible' });
+    await waitEasySaved2680(page);
     assert.deepEqual(savedUrls2680(state), [URL_OK]);
 
     await submitEasy2680(page, URL_OK);
@@ -533,11 +538,56 @@ test('#2680 새 회원 쉬운 추가: 같은 주소는 중복 안내, 다른 주
     assert.equal(state.puts.length, 1, '건너뛰기는 서버에 쓰지 않는다');
     assert.deepEqual(savedUrls2680(state), [URL_OK]);
 
-    const second = page.waitForResponse(workspacePut2680);
+    const second = page.waitForResponse(putResponse2680);
     await submitEasy2680(page, SECOND_URL_2680);
     assert.equal((await second).status(), 200);
     assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680]);
     assert.equal(await page.locator('#video-dup-panel').isVisible(), false);
+    await waitEasySaved2680(page);
+    await closeWritePanel(page);
+    await page.frameLocator('#view').locator('#lt-first-tree-guide').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('#2680 새 회원 쉬운 추가: 저장 응답 전후 성공 오표시 없음, 같은 순간 다시 저장', { skip: SKIP, timeout: 60000 }, async (t) => {
+  await withApp(t, { newMember: true }, async ({ ctx, page, state, errors }) => {
+    const first = page.waitForResponse(putResponse2680);
+    await submitEasy2680(page, URL_OK);
+    assert.equal((await first).status(), 200);
+    await waitEasySaved2680(page);
+
+    const second = Promise.withResolvers();
+    let reject = true;
+    await ctx.route('**/api/workspace**', async (r) => {
+      if (!reject || !workspacePut2680(r.request())) return r.fallback();
+      await second.promise;
+      return r.fulfill({ status: 503, json: { error: { code: 'service_unavailable' } } });
+    });
+    const dispatched = page.waitForRequest(workspacePut2680);
+    const reply = page.waitForResponse(putResponse2680);
+    const savedNotice = () => page.locator('#quick-notice').evaluate((el) => !el.hidden && el.textContent.startsWith('✓ 담았어요'));
+    let beforeReply;
+    try {
+      await submitEasy2680(page, SECOND_URL_2680);
+      await dispatched;
+      beforeReply = await savedNotice();
+    } finally { second.resolve(); }
+    assert.equal((await reply).status(), 503);
+    await page.locator('#save-feedback:not([hidden])').waitFor({ state: 'attached' });
+    assert.deepEqual({ beforeReply, afterReply: await savedNotice(), stored: savedUrls2680(state) },
+      { beforeReply: false, afterReply: false, stored: [URL_OK] }, '미확인 또는 실패 탭에서 성공을 말하지 않는다');
+    const outcome = await page.locator('#quick-notice').innerText();
+    assert.match(outcome, /저장하지 못했어요/);
+    assert.equal(await page.locator('#quick-url').inputValue(), SECOND_URL_2680, '다시 담을 주소를 남긴다');
+    assert.equal(await page.locator('#quick-submit').isEnabled(), true);
+
+    reject = false;
+    const retry = page.waitForResponse(putResponse2680);
+    await page.locator('#quick-submit').click();
+    assert.equal((await retry).status(), 200);
+    await waitEasySaved2680(page);
+    assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680], '재시도해도 두 번째 순간을 중복 생성하지 않는다');
     assert.deepEqual(errors, []);
   });
 });
