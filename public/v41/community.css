@@ -794,9 +794,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  .moments-preview-previous .moments-preview-note{inline-size:100%;box-sizing:border-box}
  .moments-preview-info{flex:0 0 auto}
  /* 카드 네 칸이 칸 높이를 똑같이 나눠 갖는다. 그림은 칸에 맞춰 늘고 줄어, 그림이 늦게 와도 칸 크기는 변하지 않는다. */
- .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:8px;min-height:0}
- .moments-preview-next .moments-preview-list{display:grid;grid-template-rows:none;grid-auto-rows:minmax(112px,auto);overflow-y:auto;overscroll-behavior:contain}
+ .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:7px;min-height:0}
+ .moments-preview-next .moments-preview-list{display:grid;grid-template-rows:none;grid-auto-rows:minmax(176px,auto);overflow-y:auto;overscroll-behavior:contain}
  #community-moments-panel .moments-preview-next .moments-preview-card.is-next{border-color:var(--lt-gold);box-shadow:inset 0 0 0 2px var(--lt-gold)}
+ html[data-lt-theme=garden] #community-moments-panel .moments-preview-next .moments-preview-card.is-next{border-color:#b58422;box-shadow:inset 0 0 0 2px #b58422}
  #community-moments-panel .moments-current-tree{display:grid;gap:8px}
  #community-moments-panel .moments-current-tree[hidden]{display:none}
  #community-moments-panel .moments-current-tree :is(h3,p){margin:0}

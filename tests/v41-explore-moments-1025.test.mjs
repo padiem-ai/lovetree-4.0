@@ -135,6 +135,20 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
   }
 });
 
+test('#2708 정원에서도 바로 다음 순간의 테두리는 금색이다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true }); let world;
+  try {
+    world = await boot(browser, { width: 1440, height: 900, theme: 'garden' });
+    const next = world.page.locator('.moments-preview-next .moments-preview-card.is-next');
+    await next.waitFor({state:'visible'});
+    assert.equal(await next.evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(181, 132, 34)');
+  } finally {
+    if (world) { await world.ctx.close(); await new Promise(r=>world.server.close(r)); }
+    await browser.close();
+  }
+});
+
 test('#2708 양쪽 칸은 접고 다시 열 수 있으며 새로 열어도 상태를 기억한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true }); let world;
