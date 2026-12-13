@@ -512,6 +512,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-owner-action:disabled{opacity:.6}
 #community-panel .moments-follow-notice{padding:4px 8px;color:var(--lt-role-input-ink);font-size:13px}
 #community-panel .moments-follow-notice:empty{display:none}
+/* #2351 묶음 C: 순간 신고 칸 — 좁은 주인 메뉴 안에서 고르기·설명·신고 단추가 한 줄씩 쌓인다. */
+#community-panel .moments-owner-menu .community-report-form{display:grid;grid-template-columns:1fr;gap:6px;margin-top:4px}
+#community-panel .moments-owner-menu .community-report-form select,#community-panel .moments-owner-menu .community-report-form input{width:100%;min-height:44px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:13px}
+#community-panel .moments-owner-menu .community-report-form button{min-height:44px}
 #community-panel .moments-hide-clear{font-size:12px;white-space:normal}
 #community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
 #community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}

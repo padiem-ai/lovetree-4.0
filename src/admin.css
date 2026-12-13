@@ -347,6 +347,27 @@ a.lt-cust-url { color: var(--lt-gold); }
 .lt-tier-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--lt-muted); }
 .lt-tier-reason-text { color: var(--lt-pearl); overflow-wrap: anywhere; }
 
+/* #2351 묶음 A: 'AI 확인 대기' — 고객 표(.lt-cust-head/.lt-cust-row)와 같은 줄 규칙. 좁은 화면에서는 칸 이름 줄을 숨기고 카드로 접는다. */
+.lt-ai-filter { max-width: 260px; margin-bottom: 12px; }
+.lt-ai-filter select { min-height: 44px; }
+.lt-ai-head { display: grid; grid-template-columns: 150px minmax(200px, 1.6fr) minmax(160px, 1.1fr) minmax(190px, auto); gap: 8px; padding: 0 12px; font-size: 12px; color: var(--lt-muted); }
+.lt-ai-list { display: grid; gap: 8px; margin-top: 8px; }
+.lt-ai-row { display: grid; grid-template-columns: 150px minmax(200px, 1.6fr) minmax(160px, 1.1fr) minmax(190px, auto); gap: 8px; align-items: start; padding: 12px; border: 1px solid var(--lt-line); border-radius: var(--lt-r-card); background: var(--lt-glass); }
+.lt-ai-cell { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--lt-pearl); overflow-wrap: anywhere; }
+.lt-ai-preview strong { font-weight: 600; }
+.lt-ai-preview-line { color: var(--lt-muted); font-size: 12px; }
+.lt-ai-actions .lt-actions { margin-top: 0; }
+.lt-ai-actions .lt-btn { flex: 1 1 auto; }
+.lt-ai-pager { align-items: center; }
+@media (max-width: 1020px) {
+  .lt-ai-head { display: none; }
+  .lt-ai-row { grid-template-columns: 1fr 1fr; }
+  .lt-ai-cell[data-label]::before { content: attr(data-label) " "; color: var(--lt-muted); font-size: 12px; }
+}
+@media (max-width: 780px) {
+  .lt-ai-row { grid-template-columns: 1fr; }
+}
+
 /* 좁은 화면 — 목록은 칸 이름 줄을 숨기고 두 단으로 접는다. 칸 이름은 값 앞에 붙인다.
    (이 규칙은 위 기본 규칙 뒤에 와야 이긴다 — 순서를 바꾸지 않는다.) */
 @media (max-width: 1020px) {

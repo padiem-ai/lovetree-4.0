@@ -113,7 +113,19 @@ test('2351b 순간 신고 화면 — 남의 순간 메뉴에 신고 항목·칸 
         assert.equal(menu.overflow, false, `폭 ${width} 가로 넘침 없음`);
 
         await panel.locator('#moments-owner-menu button', { hasText: '이 순간 신고하기' }).click();
+        // #2351 묶음 C: 이유 선택지 6개, 기타는 설명 필수.
+        const choice = await panel.evaluate(() => {
+          const select = document.querySelector('#moments-owner-menu form.community-report-form select');
+          return { exists: !!select, options: select ? [...select.options].map(o => o.value) : [], required: select?.required ?? null };
+        });
+        assert.equal(choice.exists, true, `폭 ${width} ${theme} 이유 고르기 있음`);
+        assert.deepEqual(choice.options.slice(1), ['copyright', 'hate', 'sexual', 'spam', 'privacy', 'other'], `폭 ${width} ${theme} 이유 선택지 6개`);
+        await panel.locator('#moments-owner-menu form.community-report-form select').selectOption('other');
+        await panel.locator('#moments-owner-menu form.community-report-form button[type="submit"]').click();
+        await h.page.waitForTimeout(400);
+        assert.equal(h.calls.reported.length, 0, '기타인데 설명이 없으면 보내지 않는다');
         await panel.locator('#moments-owner-menu form.community-report-form input').fill('이상한 영상입니다');
+        await panel.locator('#moments-owner-menu form.community-report-form select').selectOption('spam');
         const formVisible = await panel.evaluate(() => {
           const form = document.querySelector('#moments-owner-menu form.community-report-form');
           const input = form?.querySelector('input');
@@ -126,6 +138,8 @@ test('2351b 순간 신고 화면 — 남의 순간 메뉴에 신고 항목·칸 
         await h.page.waitForTimeout(800);
         assert.equal(h.calls.reported.length, 1, '신고 API 한 번');
         assert.ok(h.calls.reported[0].path.endsWith('/moments/' + MOMENT + '/report'), '순간 신고 경로');
+        const posted = JSON.parse(h.calls.reported[0].post || '{}');
+        assert.deepEqual(posted.reason, { code: 'spam', detail: '이상한 영상입니다' }, '선택지 코드+설명을 보낸다');
       } finally {
         await h.ctx.close();
         await new Promise(r => h.server.close(r));

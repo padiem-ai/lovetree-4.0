@@ -14,6 +14,7 @@ import {
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows, tierCardModel, tierResultText, TIER_LABEL, TIER_REASON_MAX
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
+import { aiReviewsPageHtml, aiReviewsPageModel, AI_REVIEW_PAGE_SIZE } from './admin-ai-reviews.js';
 
 /**
  * 러브트리 관리자 — 고객 의견·사용 일지 게시판 (#540 2차, #564 해시 라우팅, #570 탭).
@@ -37,6 +38,10 @@ let detailKind = 'opinion'; // 상세·페르소나 화면에서 눌릴 탭(원�
 let journalFilterSubject = ''; // 사용 일지 탭의 거르기(#888) — 고객별 하나. 기본은 전체.
 let journalSort = 'new'; // 사용 일지 탭의 정렬(#2179) — 'new'=최신 순, 'old'=오래된 순.
 let boardSort = 'new'; // 의견·신고 탭의 정렬(#2179) — 만든 시각 기준.
+// #2351 묶음 A: 'AI 확인 대기'는 한 번 읽은 목록을 화면에서만 거르고 페이지를 나눈다(다시 읽지 않음).
+let aiReviewCache = { error: true, items: [] };
+let aiReviewFilter = '';
+let aiReviewPage = 1;
 let replyKind = 'internal'; // 상세 화면에서만 쓰는 답글 종류(#564 8). 기본은 내부 메모.
 
 // #1917 46: 실패한 쓰기는 조용히 넘기지 않는다. 쉬운 말로 알리고, 쓴 내용은 그대로 두어 다시 누를 수 있게 한다.
@@ -160,6 +165,7 @@ async function render() {
   if (route.view === 'overview') { await renderOverview(); return; }
   if (route.view === 'customers') { await renderCustomers(); return; }
   if (route.view === 'sanctions') { await renderSanctions(); return; }
+  if (route.view === 'ai-reviews') { await renderAiReviews(); return; }
   if (route.view === 'customer' && route.id) { await renderCustomerDetail(route.id); return; }
   if (route.view === 'issues') { await renderIssues(); return; }
   if (route.view === 'feedback' && route.id) { await renderDetail(route.id); return; }
@@ -474,7 +480,7 @@ async function renderList() {
   const reportRows = reports.map(report => ({
     id: `report:${report.id}`, reportId: report.id, kind: 'report', report,
     status: report.status === 'open' ? 'reviewing' : report.status === 'resolved' ? 'fixed' : 'closed',
-    displayTitle: String(report.reason || '').slice(0, 90) || '신고', createdAt: report.createdAt, replyCount: 0
+    displayTitle: reportReasonText(report), createdAt: report.createdAt, replyCount: 0
   }));
   const rows = [...posts, ...reportRows];
   // #888: 사용 일지는 처리할 일이 아니라 고객의 하루 기록 — 상태 칩 없이 전체 최신 순으로 따로 보여 준다.
@@ -551,6 +557,17 @@ function renderJournalTab(journals) {
   </div>`;
 }
 
+/** #2351 묶음 C: 순간 신고는 서버가 고른 코드(reportReasonCode)+설명을 내려준다 — 이름표로 보여 주고, 옛 자유 글은 그대로 읽는다. */
+function reportReasonText(report) {
+  const code = report?.reportReasonCode;
+  if (code && t('report.reason.' + code) !== 'report.reason.' + code) {
+    const label = t('report.reason.' + code);
+    const detail = String(report?.reportReasonDetail || '').trim();
+    return detail ? `${label} — ${detail}` : label;
+  }
+  return String(report?.reason || '').slice(0, 90) || '신고';
+}
+
 /** 신고 카드 — 고객 글과 같은 .lt-post 모양에 신고 탭의 처리 단추를 그대로 둔다. */
 // #2351 1단계: 신고 없이 바로 숨기기·되돌리기도 같은 카드에 단추만 둔다(새 모양 없음).
 // #2351 2단계: 순간 신고(momentId 있음)는 같은 카드 안에 순간 제목·썸네일·신고 수를 싣고 순간 단추를 둔다.
@@ -569,7 +586,8 @@ function reportCard(report) {
     : '';
   return `<article class="lt-post lt-report-card" data-report="${escapeText(report.id)}">
     <div class="lt-post-top"><span class="lt-badge">${escapeText(stateLabel)}</span><span class="lt-badge">${escapeText(visibility)}</span><span class="lt-post-date">${escapeText(formatTime(report.createdAt))}</span></div>
-    <h3 class="lt-post-title">${escapeText(String(report.reason || '').slice(0, 90) || '신고')}</h3>
+    <h3 class="lt-post-title">${escapeText(reportReasonText(report))}</h3>
+    ${report.reportReasonCode ? `<div class="lt-post-meta">${escapeText(t('report.reasonLabel'))}: ${escapeText(reportReasonText(report))}</div>` : ''}
     <div class="lt-post-meta">공유 ${shareId}</div>
     ${momentMeta}
     ${report.commentAuthorLabel ? `<div class="lt-post-meta">댓글 작성자 ${escapeText(report.commentAuthorLabel)}</div>` : ''}
@@ -612,6 +630,18 @@ function memberSanctionBar() {
 async function renderSanctions(subjectId = '') {
   const res = await read('/api/community/admin/sanctions');
   host.innerHTML = `${head()}${sanctionsPageHtml(sanctionsPageModel(res), { subjectId })}`;
+}
+
+/** #2351 묶음 A 'AI 확인 대기' 탭 — 목록을 한 번 읽어 캐시에 두고 거르기·페이지·처리는 캐시로만 한다(다시 읽지 않음). */
+function paintAiReviews(message = '') {
+  host.innerHTML = `${head()}${aiReviewsPageHtml(aiReviewCache, { filter: aiReviewFilter, page: aiReviewPage, message })}`;
+}
+async function renderAiReviews() {
+  const res = await read('/api/community/admin/ai-reviews');
+  aiReviewCache = aiReviewsPageModel(res);
+  aiReviewFilter = '';
+  aiReviewPage = 1;
+  paintAiReviews();
 }
 
 async function renderDetail(id) {
@@ -886,6 +916,31 @@ document.addEventListener('click', async (event) => {
     if (status) status.textContent = res.payload?.error?.message || t('admin.sanctions.decideFailed');
     return;
   }
+  // #2351 묶음 A: AI 확인 대기 처리 — 성공하면 그 항목만 캐시에서 빼고 다시 그린다(다시 읽지 않음). 실패면 줄을 남긴다.
+  const aiAct = event.target.closest('[data-ai-act]');
+  if (aiAct) {
+    const row = aiAct.closest('[data-ai-review]');
+    if (!row) return;
+    const status = row.querySelector('[data-ai-status]');
+    aiAct.disabled = true;
+    const res = await read('/api/community/admin/ai-reviews/' + encodeURIComponent(row.dataset.targetType || '') + '/' + encodeURIComponent(row.dataset.targetId || '') + '/resolve', {method: 'POST', body: JSON.stringify({action: aiAct.dataset.aiAct})});
+    if (res.ok) {
+      aiReviewCache = { ...aiReviewCache, items: aiReviewCache.items.filter(item => !(item.targetType === row.dataset.targetType && item.targetId === row.dataset.targetId)) };
+      aiReviewPage = Math.min(aiReviewPage, Math.max(1, Math.ceil(aiReviewCache.items.filter(item => !aiReviewFilter || item.targetType === aiReviewFilter).length / AI_REVIEW_PAGE_SIZE)));
+      paintAiReviews(t('admin.aiReviews.processed'));
+    } else {
+      aiAct.disabled = false;
+      if (status) status.textContent = failureLine(res, t('admin.aiReviews.failed'));
+    }
+    return;
+  }
+  const aiPageBtn = event.target.closest('[data-ai-page]');
+  if (aiPageBtn) {
+    aiReviewPage += aiPageBtn.dataset.aiPage === 'next' ? 1 : -1;
+    if (aiReviewPage < 1) aiReviewPage = 1;
+    paintAiReviews();
+    return;
+  }
   const tab = event.target.closest('[data-tab]');
   // #801가 단추에 data-cat·data-kind를 달면서도 이 처리가 dataset.tab만 읽어 '요청·사용 일지·신고' 탭이 고장·불편에 붙었다(2026-11-18).
   if (tab) { moreOpen = false; const filters = tabClickFilters(tab.dataset); navigate(tab.dataset.tab, null, filters); return; }
@@ -1061,6 +1116,15 @@ document.addEventListener('keydown', (event) => {
 });
 
 // 주소가 바뀌면(뒤로 가기·앞으로 가기·직접 수정) 그 주소의 화면을 다시 그린다(#564 2).
+// #2351 묶음 A: 종류 거르기 드롭다운 — 다시 읽지 않고 캐시만 다시 그린다.
+document.addEventListener('change', (event) => {
+  const select = event.target.closest?.('[data-ai-filter]');
+  if (!select) return;
+  aiReviewFilter = select.value || '';
+  aiReviewPage = 1;
+  paintAiReviews();
+});
+
 window.addEventListener('hashchange', () => { route = parseHash(location.hash); render(); });
 
 await render();

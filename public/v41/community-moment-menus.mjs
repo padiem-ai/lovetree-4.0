@@ -1,4 +1,8 @@
 import {el} from './community-moment-dom.mjs';
+import {t} from './i18n/index.mjs';
+
+// #2351 묶음 C(대표 결정 D5): 순간 신고 이유 선택지. '기타'만 설명 필수 — 서버도 같은 코드로 받는다.
+export const MOMENT_REPORT_REASONS=Object.freeze(['copyright','hate','sexual','spam','privacy','other']);
 
 export function createMomentScopeControl(){
  const scopeChips=el('div','moments-scope-control');
@@ -36,9 +40,13 @@ export function createMomentOwnerMenu(){
  // #2351 2단계: 남의 순간만 신고한다 — 내 순간에는 만들지 않고, 신고 칸은 트리 신고와 같은 모양으로 그 아래에 편다.
  const reportMoment=el('button','moments-owner-action','이 순간 신고하기');reportMoment.type='button';
  const reportForm=el('form','community-report-form');reportForm.hidden=true;
- const reportInput=el('input','');reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');
- const reportButton=el('button','community-link','신고');reportButton.type='submit';
- reportForm.append(reportInput,reportButton);
+ const reportSelect=el('select','community-report-reason');reportSelect.required=true;reportSelect.setAttribute('aria-label',t('report.reasonLabel'));
+ const reportSelectPlaceholder=el('option','',t('report.reasonSelect'));reportSelectPlaceholder.value='';
+ reportSelect.append(reportSelectPlaceholder);
+ for(const code of MOMENT_REPORT_REASONS){const option=el('option','',t('report.reason.'+code));option.value=code;reportSelect.append(option);}
+ const reportInput=el('input','');reportInput.maxLength=500;reportInput.placeholder=t('report.detailPlaceholder');reportInput.setAttribute('aria-label',t('report.detailLabel'));
+ const reportButton=el('button','moments-owner-action','신고');reportButton.type='submit';
+ reportForm.append(reportSelect,reportInput,reportButton);
  ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm);
- return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput};
+ return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput,reportSelect,reportDetail:reportInput};
 }

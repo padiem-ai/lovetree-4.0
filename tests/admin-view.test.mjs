@@ -15,6 +15,7 @@ import {
   isPendingStatus, overviewModel, overviewTodos,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
 } from '../src/admin-view.js';
+import { aiReviewsPageModel, aiReviewsPageHtml, AI_REVIEW_PAGE_SIZE } from '../src/admin-ai-reviews.js';
 
 test('주소 해시를 화면 상태로 바꾼다(#564 2)', () => {
   // #655: 운영센터를 열면(주소 없이) '한눈에'가 기본이다. 기존 주소(#board 등)는 그대로다.
@@ -24,6 +25,7 @@ test('주소 해시를 화면 상태로 바꾼다(#564 2)', () => {
   assert.deepEqual(parseHash('#board'), {view: 'board', id: null, status: '', kind: 'opinion', cat: ''});
   // 2026-11-17: 없어진 탭의 옛 주소는 고객 글 거르기로 연다.
   assert.deepEqual(parseHash('#reports'), {view: 'board', id: null, status: 'pending', kind: 'report'});
+  assert.deepEqual(parseHash('#ai-reviews'), {view: 'ai-reviews', id: null, status: '', kind: ''});
   assert.deepEqual(parseHash('#issues'), {view: 'issues', id: null, status: '', kind: ''});
   assert.deepEqual(parseHash('#issues?status=closed'), {view: 'issues', id: null, status: 'closed', kind: ''});
   assert.deepEqual(parseHash('#feedback/abc'), {view: 'feedback', id: 'abc', status: '', kind: ''});
@@ -82,13 +84,16 @@ test('상단 탭 여섯을 누르면 각자의 화면·거르기로 열린다(#8
   assert.deepEqual([byLabel['사용 일지'].route.view, byLabel['사용 일지'].route.kind], ['board', 'journal']);
   assert.deepEqual([byLabel['신고'].route.view, byLabel['신고'].route.kind], ['board', 'report']);
   assert.equal(byLabel['고치는 일'].route.view, 'issues');
+  // #2351 묶음 A: 'AI 확인 대기' 탭(이름은 사전)이 #ai-reviews로 열린다.
+  assert.equal(byLabel['AI 확인 대기'].route.view, 'ai-reviews');
+  assert.equal(byLabel['AI 확인 대기'].hash, '#ai-reviews');
   // #2351 3단계: '제재' 탭(이름은 사전)이 #sanctions로 열린다.
   assert.equal(byLabel['제재'].route.view, 'sanctions');
   assert.equal(byLabel['제재'].hash, '#sanctions');
   // 탭 주소가 서로 달라야 한다(전부 #board로 붙던 것이 회귀).
   const hashes = new Set(MENU_TABS.map((t) => click(t).hash));
   assert.equal(hashes.size, MENU_TABS.length, '탭의 주소가 모두 달라야 한다');
-  assert.equal(MENU_TABS.length, 7);
+  assert.equal(MENU_TABS.length, 8);
 });
 
 test('글·페르소나 화면은 고객 글 탭이 눌려 있다', () => {
@@ -602,6 +607,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       {id: 2, subjectId: 'sub_b', handle: '', sanctionId: 2, sanctionKind: 'restrict_write', body: '이의', status: 'open', createdAt: '2026-11-18T10:00:00Z'},
       {id: 3, subjectId: 'sub_c', handle: '', sanctionId: 3, sanctionKind: 'suspend', body: '이의', status: 'rejected', createdAt: '2026-11-17T10:00:00Z', decidedAt: '2026-11-18T10:00:00Z', decidedBy: 'sub_x', decisionReason: '확인'}
     ]}}) }));
+    await context.route('**/api/community/admin/ai-reviews', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, reviews: []}) }));
     await context.route('**/api/admin/usage*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, usage: {checkedAt: '2026-11-18T00:00:00Z', youtube: null, members: {total: 8, today: 2}, visitors: {today: 3}, searches: {today: null, reason: 'not_tracked'}, ai: {assist: {today: null, reason: 'not_tracked'}, autoModeration: {today: 4, limit: 100}}}}) }));
     const page = await context.newPage();
     const read = () => page.evaluate(() => ({
@@ -631,7 +637,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.goto(`${base}/admin.html#board`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.lt-post', { timeout: 8000 });
     const opinion = await read();
-    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', '제재', '고치는 일'], '탭 일곱(#888 + #2351 제재) — 의견 탭에 새 글 3');
+    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', 'AI 확인 대기', '제재', '고치는 일'], '탭 여덟(#888 + #2351 제재 + AI 확인 대기) — 의견 탭에 새 글 3');
     assert.equal(opinion.activeTab, '의견');
     assert.deepEqual(opinion.catChips.map(c => c.label), ['전체', '고장·불편', '요청'], '갈래 칩은 의견 탭 안에');
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
@@ -718,7 +724,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.screenshot({ path: `${shotDir}/ops888-한눈에-1440.png` });
 
     // ⑧ 탭 여섯 모두 클릭 전환.
-    for (const [label, wantH1] of [['한눈에', '한눈에'], ['고객', '고객'], ['의견', '의견'], ['사용 일지', '사용 일지'], ['신고', '신고'], ['고치는 일', '고치는 일']]) {
+    for (const [label, wantH1] of [['한눈에', '한눈에'], ['고객', '고객'], ['의견', '의견'], ['사용 일지', '사용 일지'], ['신고', '신고'], ['AI 확인 대기', 'AI 확인 대기'], ['고치는 일', '고치는 일']]) {
       await clickNav(label);
       await page.waitForFunction((want) => (document.querySelector('.lt-h1')?.textContent || '').includes(want), wantH1, { timeout: 8000 });
       assert.equal((await read()).activeTab, label, label + ' 탭 클릭 전환');
@@ -791,8 +797,38 @@ test('없는 시각(null·빈 값)은 —로 보이고 1970년으로 찍히지 �
 });
 
 // 2026-11-17 운영센터 탭 셋 + 고객 글 한 줄 거르기.
-test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·제재·고치는 일 일곱이다(#888, 2026-11-18 · #2351 3단계 제재 탭)', () => {
-  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', '제재', '고치는 일']);
+// #2351 묶음 A: AI 확인 대기 모델 — 목록 정규화·빈 상태 안내·종류 거르기·페이지 나누기.
+test('AI 확인 대기 모델은 목록을 정규화하고 빈 상태·거르기·페이지 나누기를 안내한다', () => {
+  const rows = [
+    { targetType: 'moment', targetId: 'm1', shareId: 's1', state: 'auto_hidden', verdict: 'hide', category: 'spam', confidence: 0.99, changedAt: '2026-12-13T09:00:00Z', target: { title: '광고 순간', text: '링크 설명', video_title: '영상 제목' } },
+    { targetType: 'comment', targetId: 'c1', shareId: 's1', state: 'review', verdict: 'review', category: 'hate', confidence: 0.7, changedAt: '2026-12-13T10:00:00Z', target: { text: '애매한 댓글' } },
+    { targetType: 'bogus', targetId: 'x1' }
+  ];
+  const model = aiReviewsPageModel({ ok: true, payload: { reviews: rows } });
+  assert.equal(model.error, false);
+  assert.equal(model.items.length, 2, '모르는 종류는 빼고 둔다');
+  assert.equal(model.items[0].shareId, 's1');
+  const html = aiReviewsPageHtml(model);
+  assert.match(html, /AI 확인 대기/);
+  assert.match(html, /숨김 유지/, '자동 숨김 항목은 숨김 유지 단추');
+  assert.match(html, /되돌리기/, '자동 숨김 항목은 되돌리기 단추');
+  assert.match(html, / data-ai-filter/, '종류 거르기 드롭다운');
+  assert.match(html, /99%/, '신뢰도를 %로 보인다');
+  const momentOnly = aiReviewsPageHtml(model, { filter: 'moment' });
+  assert.match(momentOnly, /광고 순간/);
+  assert.doesNotMatch(momentOnly, /애매한 댓글/);
+  // 빈 상태: AI 자동 숨김이 꺼져 있어 빈 화면이 정상이라는 안내.
+  const empty = aiReviewsPageHtml(aiReviewsPageModel({ ok: true, payload: { reviews: [] } }));
+  assert.match(empty, /AI 자동 숨김이 꺼져 있어 빈 화면이 정상/);
+  assert.equal(aiReviewsPageModel({ ok: false }).error, true);
+  // 페이지 나누기: 한쪽을 넘는 목록은 페이지 단추를 남긴다.
+  const many = aiReviewsPageModel({ ok: true, payload: { reviews: Array.from({ length: AI_REVIEW_PAGE_SIZE + 1 }, (_, i) => ({ targetType: 'share', targetId: 's' + i, state: 'review', verdict: 'review', category: 'none', confidence: null, changedAt: '2026-12-13T09:00:00Z', target: { title: '트리 ' + i } })) } });
+  assert.match(aiReviewsPageHtml(many, { page: 1 }), /다음/);
+  assert.match(aiReviewsPageHtml(many, { page: 2 }), /트리 10/, '둘째 쪽에 마지막 항목');
+});
+
+test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·AI 확인 대기·제재·고치는 일 여덟이다(#888, 2026-11-18 · #2351 제재·AI 확인 대기 탭)', () => {
+  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', 'AI 확인 대기', '제재', '고치는 일']);
   assert.deepEqual(MENU_TABS.filter(t => t.kind).map(t => t.kind), ['opinion', 'journal', 'report']);
   assert.deepEqual(MENU_TABS.find(t => t.view === 'issues').label, '고치는 일');
 });
@@ -1161,6 +1197,84 @@ test('2351 운영센터: 회원 제재 칸에 걸기·풀기·이력 단추와 �
       assert.match(weakerText, /먼저 \[풀기\]로 풀고 다시 걸어/, '먼저 풀고 다시 걸기 안내');
       await ctx.close();
     }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+// #2351 묶음 A: AI 확인 대기 화면 — 목록·처리(유지/되돌리기)·빈 상태(가짜 응답). 390·1440 두 폭.
+test('2351 운영센터: AI 확인 대기 목록·되돌리기 처리·빈 상태가 보인다(390·1440)', { skip: adminSkip || !REQUIRE2351 ? adminSkip || 'LT_2351_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  if (adminSkip) assert.fail(`건너뜀=실패 — ${adminSkip}`);
+  const { mkdirSync } = await import('node:fs');
+  const shotDir = process.env.LT_OPS_SHOT_DIR || path.join(tmpdir(), 'lt-ops-captures2351ac');
+  mkdirSync(shotDir, { recursive: true });
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await adminChromium.launch({ headless: true,
+    ...(process.env.LT_ADMIN_BROWSER_EXE ? { executablePath: process.env.LT_ADMIN_BROWSER_EXE } : {}) });
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      await ctx.route('**/api/admin/session', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated: true, admin: true }) }));
+      let getCalls = 0;
+      await ctx.route('**/api/community/admin/ai-reviews', r => {
+        getCalls += 1;
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reviews: [
+          { targetType: 'moment', targetId: 'moment-ai-1', shareId: 'share-ai-1', state: 'auto_hidden', verdict: 'hide', category: 'spam', confidence: 0.99, changedAt: '2026-12-13T09:00:00Z', target: { title: '광고 순간', text: '광고 링크 설명', video_title: '광고 영상' } },
+          { targetType: 'comment', targetId: 'comment-ai-1', shareId: 'share-ai-1', state: 'review', verdict: 'review', category: 'hate', confidence: 0.7, changedAt: '2026-12-13T10:00:00Z', target: { text: '애매한 댓글 본문' } }
+        ] }) });
+      });
+      const resolveCalls = [];
+      await ctx.route('**/api/community/admin/ai-reviews/**/resolve', r => {
+        resolveCalls.push({ url: r.request().url(), body: r.request().postData() });
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, review: { resolved: true } }) });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/admin.html#ai-reviews`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-ai-review]', { timeout: 10000 });
+      const view = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('[data-ai-review]')];
+        return {
+          rows: rows.length,
+          firstBtns: rows[0] ? [...rows[0].querySelectorAll('[data-ai-act]')].map(el => el.textContent.trim()) : [],
+          secondBtns: rows[1] ? [...rows[1].querySelectorAll('[data-ai-act]')].map(el => el.textContent.trim()) : [],
+          text: document.querySelector('[data-ai-reviews]')?.textContent || '',
+          hasFilter: !!document.querySelector('[data-ai-filter]'),
+          minBtnH: Math.min(...[...document.querySelectorAll('[data-ai-act]')].map(el => Math.round(el.getBoundingClientRect().height)).filter(h => h > 0)),
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+        };
+      });
+      assert.equal(view.rows, 2, `폭 ${width} 대기 항목 2개`);
+      assert.deepEqual(view.firstBtns, ['숨김 유지', '되돌리기'], `폭 ${width} 자동 숨김 항목 단추`);
+      assert.deepEqual(view.secondBtns, ['숨기기', '그대로 두기'], `폭 ${width} 확인 대기 항목 단추`);
+      assert.match(view.text, /광고 순간/, `폭 ${width} 미리보기 제목`);
+      assert.match(view.text, /99%/, `폭 ${width} 신뢰도`);
+      assert.equal(view.hasFilter, true, `폭 ${width} 종류 거르기`);
+      assert.ok(view.minBtnH >= 40, `폭 ${width} 단추 누름 높이 ${view.minBtnH}`);
+      assert.equal(view.overflow, false, `폭 ${width} 가로 넘침 없음`);
+      await page.screenshot({ path: `${shotDir}/ops2351-ai-waiting-${width}.png` });
+      // 되돌리기: 처리 API 한 번, 항목이 빠지고 다시 읽지 않는다.
+      await page.click('[data-target-id="moment-ai-1"] [data-ai-act="restore"]');
+      await page.waitForFunction(() => document.querySelectorAll('[data-ai-review]').length === 1, null, { timeout: 8000 });
+      assert.equal(resolveCalls.length, 1, '처리 API 한 번');
+      assert.match(resolveCalls[0].url, /\/ai-reviews\/moment\/moment-ai-1\/resolve$/, '되돌리기 주소');
+      assert.deepEqual(JSON.parse(resolveCalls[0].body), { action: 'restore' });
+      assert.equal(getCalls, 1, '처리 뒤 다시 읽지 않는다');
+      const doneText = await page.evaluate(() => document.querySelector('[data-ai-page-status]')?.textContent || '');
+      assert.match(doneText, /처리 기록에 남았어요/, '처리 안내');
+      await ctx.close();
+    }
+    // 빈 상태: AI 자동 숨김이 꺼져 있어 빈 화면이 정상이라는 안내.
+    const emptyCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await emptyCtx.route('**/api/admin/session', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated: true, admin: true }) }));
+    await emptyCtx.route('**/api/community/admin/ai-reviews', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reviews: [] }) }));
+    const emptyPage = await emptyCtx.newPage();
+    await emptyPage.goto(`${base}/admin.html#ai-reviews`, { waitUntil: 'domcontentloaded' });
+    await emptyPage.waitForFunction(() => /빈 화면이 정상/.test(document.querySelector('[data-ai-reviews]')?.textContent || ''), null, { timeout: 10000 });
+    await emptyPage.screenshot({ path: `${shotDir}/ops2351-ai-waiting-empty-1440.png` });
+    await emptyCtx.close();
   } finally {
     await browser.close();
     server.close();
