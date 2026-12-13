@@ -42,6 +42,19 @@ export function sanctionNewsText(line) {
   return t('sanction.news.start', { kind: sanctionKindLabel(info.kind), until: sanctionUntil(info.endsAt) }) + reason;
 }
 
+/** 이의 신청 상태 한 줄 — 내 소식 시작 줄과 제재 안내 창이 같이 쓴다(#2351 후속).
+ *  검토 중·받아들여짐·거절됨 셋만 만들고, 거절 사유는 운영자가 쓴 것을 그대로 앞 80자까지만 보인다. 상태 재료가 없으면 빈 값. */
+export function sanctionAppealStateText(info) {
+  const status = info?.appealStatus;
+  if (status === 'open') return t('sanction.appealState.open');
+  if (status === 'accepted') return t('sanction.appealState.accepted');
+  if (status === 'rejected') {
+    const reason = String(info?.appealReason || '').trim().slice(0, 80);
+    return reason ? t('sanction.appealState.rejectedReason', { reason }) : t('sanction.appealState.rejected');
+  }
+  return '';
+}
+
 /** 이의 신청 단추를 다는 줄 — 시작 줄만(끝·풀림·결과 줄에는 달지 않는다). 재료가 없는 옛 줄은 지금처럼 단다.
  *  #2351 대표 결정 D6(12-13): 이미 이의 신청을 낸 제재 시작 줄에도 달지 않는다(제재 하나에 한 번). */
 export function sanctionLineCanAppeal(line) {
@@ -65,10 +78,8 @@ export function sanctionNoticeModel(sanction, { lang = getLang(), includeWarn = 
   const reason = String(sanction.reason || '').trim() || t('sanction.noReason');
   const appeal = sanction.appeal && typeof sanction.appeal === 'object' ? sanction.appeal : null;
   const appealState = appeal ? (['open', 'accepted', 'rejected'].includes(appeal.status) ? appeal.status : 'open') : (sanction.canAppeal ? 'can' : 'none');
-  const appealText = appealState === 'open' ? t('sanction.appeal.open')
-    : appealState === 'accepted' ? t('sanction.appeal.accepted')
-      : appealState === 'rejected' ? (appeal?.decisionReason ? t('sanction.appeal.rejectedReason', { reason: appeal.decisionReason }) : t('sanction.appeal.rejected'))
-        : '';
+  // #2351 후속: 이미 낸 이의 신청은 안내 창에서도 내 소식 줄과 같은 상태 한 줄로 보인다(칸 대신).
+  const appealText = sanctionAppealStateText({ appealStatus: appealState === 'can' || appealState === 'none' ? '' : appealState, appealReason: appeal?.decisionReason });
   const rows = warn
     ? [{ key: 'why', label: t('sanction.label.why'), value: reason }]
     : screen
