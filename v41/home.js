@@ -122,8 +122,8 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
 if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened},location.origin)}catch{}}
 const shadow=document.getElementById('orbit').shadowRoot;
-// #2174: 첫 방문 안내는 로그인하지 않은 손님에게만 보인다. 회원에게는 띄우지 않고 안내 열쇠도 적지 않는다.
-// 머리줄·계정 확인이 끝나(`data-lt-auth-phase=ready`) 회원 여부가 적힌 뒤에 한 번만 정한다.
+// #2174+#2624: 첫 방문 안내는 회원 여부가 적힌 뒤 한 번만 정한다. 로그아웃은 닫기 전까지 보이고,
+// 로그인 회원은 트리가 하나도 없을 때만 닫기 전까지 보인다(트리가 있으면 띄우지 않는다).
 {
  let decided=false,observer=null;
  const decide=()=>{
@@ -133,7 +133,16 @@ const shadow=document.getElementById('orbit').shadowRoot;
   if(phase!=='ready'||!member)return;
   decided=true;
   try{observer?.disconnect()}catch{}
-  if(member==='in')return;
+  if(member==='in'){
+   let treeCount=null;
+   try{
+    const trees=parent.LT41?.trees;
+    if(Array.isArray(trees))treeCount=trees.length;
+    else if(parent.document.body.dataset.treeCount)treeCount=Number(parent.document.body.dataset.treeCount);
+   }catch{}
+   const hasTrees=treeCount===null?(hasMoments||Number(presentation.centerState.treeCount)>0):treeCount>0;
+   if(hasTrees)return;
+  }
   mountHomeFirstGuide({shadowRoot:shadow});
  };
  decide();
@@ -824,7 +833,7 @@ if(hasMoments){
  const stats=await answer.json();
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
- const allTreesName=loggedIn?t('home.countAllTrees'):t('home.countAllTreesExample'),allMomentsName=t('home.countAllMoments');
+ const allTreesName=t('home.countAllTrees'),allMomentsName=t('home.countAllMoments'); // #2624: 공개 트리 실제 수라 로그인 여부와 무관하게 같은 이름이다.
  showCount('community',[
   {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
   {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}
@@ -848,7 +857,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count button{font:inherit;font-size:13px;line-height:inherit;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;text-decoration:none}
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}
-@media(max-width:480px){.center .actions:not([data-inline]){flex-direction:column;align-items:center}.center .actions:not([data-inline]) .home-action-group{flex:none;width:100%;max-width:240px}.center .actions[data-inline] .home-action-group{max-width:150px}.center .actions[data-inline]{box-sizing:border-box;padding-inline:16px}}
+@media(max-width:480px){.center .actions:not([data-inline]){flex-direction:column;align-items:center}.center .actions:not([data-inline]) .home-action-group{flex:none;width:100%;max-width:240px}.center .actions[data-inline] .home-action-group{max-width:150px}.center .actions[data-inline]{box-sizing:border-box;padding-inline:16px}/* #2625: 휴대폰 세로 쌓기에서는 묶음을 풀어 단추 셋을 먼저 나란히(같은 간격) 두고 숫자 줄은 그 아래에 둔다. 넓은 화면·한 줄 배치는 지금 그대로다. */.center .actions:not([data-inline]) .home-action-group{display:contents}.center .actions:not([data-inline]) .subtleBtn{order:1}.center .actions:not([data-inline]) .home-count{order:2;width:100%;max-width:240px}.center[data-lt-empty-owned] .actions:not([data-inline]){padding-bottom:62px}}
 .recent-menu{position:fixed;z-index:4000;inset:auto;margin:0;min-width:220px;max-width:min(300px,86vw);max-height:calc(100dvh - 16px);overflow:hidden;padding:6px;border:1px solid var(--lt-line,rgba(255,255,255,.14));border-radius:14px;background:#07070c;box-shadow:0 18px 44px rgba(0,0,0,.5)}
 .recent-menu[open]{
  display:flex;flex-direction:column;box-sizing:border-box;

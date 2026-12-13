@@ -33,7 +33,7 @@ async function readyPage(browser,base,width,height,theme){
   localStorage.setItem('lt41.theme',t);
   localStorage.setItem('lt41.tips.firstTree','1');
   // #2174: 첫 방문 손님에게는 새 소식 카드를 띄우지 않는 것이 맞다 — 이 시험은 이미 와 본 손님(첫 방문 안내를 닫은 상태)으로 시작한다.
-  localStorage.setItem('lt41.homeFirstGuide.261205','1');
+  localStorage.setItem('lt41.homeFirstGuide.261213','1');
  },theme);
  await ctx.route('**/api/workspace*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...fixture,state:{...fixture.state,prefs:{theme}}})}));
  await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.fallback():r.abort());
