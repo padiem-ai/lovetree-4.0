@@ -84,6 +84,40 @@ test('#2351b 이유 길이 제한은 기존과 같고 빈 이유는 받지 않�
   assert.equal(ok.status, 'open');
 });
 
+test('#2351 묶음 C 이유 선택지 코드+설명을 저장하고 운영센터 목록에 코드·설명이 보이며 옛 자유 글도 그대로 읽힌다', async () => {
+  const d = await setup();
+  const target = d.tree.moments[1];
+  // 선택지+설명: 기존 reason 칸에 코드와 설명이 함께 저장된다.
+  const coded = await d.community.reportMoment('bob', d.share.shareId, target.id, { code: 'spam', detail: '광고 링크가 반복돼요' }, 'key-code-2351c');
+  assert.equal(coded.status, 'open');
+  const reports1 = await d.community.reports(adminPrincipal);
+  const listedCoded = reports1.find(r => r.id === coded.id);
+  assert.equal(listedCoded.reportReasonCode, 'spam');
+  assert.equal(listedCoded.reportReasonDetail, '광고 링크가 반복돼요');
+  assert.ok(listedCoded.reason.startsWith('moment-report:v1:spam'), '옛 reason 칸 모양으로 저장');
+  // 기타는 설명 필수, 나머지는 설명이 없어도 된다.
+  await assert.rejects(() => d.community.reportMoment('carol', d.share.shareId, target.id, { code: 'other', detail: '   ' }, 'key-other-empty'),
+    error => error.status === 400 && error.code === 'report_reason_required');
+  const other = await d.community.reportMoment('carol', d.share.shareId, target.id, { code: 'other', detail: '직접 설명' }, 'key-other-ok');
+  assert.equal(other.status, 'open');
+  const bare = await d.community.reportMoment('dave', d.share.shareId, target.id, { code: 'copyright' }, 'key-bare-copyright');
+  assert.equal(bare.status, 'open');
+  // 모르는 코드는 받지 않는다.
+  await assert.rejects(() => d.community.reportMoment('bob', d.share.shareId, target.id, { code: 'bogus', detail: 'x' }, 'key-bogus-code'),
+    error => error.status === 400 && error.code === 'report_reason_invalid');
+  // 핸들러도 같은 객체를 받는다.
+  const viaHandler = await call(d.handler, 'POST', `/api/community/shares/${d.share.shareId}/moments/${target.id}/report`, { account: 'erin', body: { reason: { code: 'privacy', detail: '이메일이 보여요' } } });
+  assert.equal(viaHandler.status, 201);
+  // 옛 자유 글 신고는 코드 없이 그대로 읽힌다.
+  const legacy = await d.community.reportMoment('frank', d.share.shareId, target.id, '옛 방식 자유 글 신고', 'key-legacy-free');
+  const reports2 = await d.community.reports(adminPrincipal);
+  const listedLegacy = reports2.find(r => r.id === legacy.id);
+  assert.equal(listedLegacy.reason, '옛 방식 자유 글 신고');
+  assert.equal(listedLegacy.reportReasonCode, undefined);
+  assert.equal(reports2.find(r => r.id === other.id).reportReasonDetail, '직접 설명');
+  assert.equal(reports2.find(r => r.id === bare.id).reportReasonDetail, '');
+});
+
 test('#2351b 운영센터 목록에 순간 신고가 나오고 카드 처리로 숨기면 공개 응답에서 빠지고 보이면 다시 나온다', async () => {
   const d = await setup();
   const target = d.tree.moments[1];
