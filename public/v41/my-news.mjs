@@ -180,11 +180,42 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     if (error) { error.textContent = answer?.message || t('news.discoverSaveFailed'); error.hidden = false; }
   }
   let lastLines = [];
+  // #2711: 서재 책 아래 새 반응을 누르면 그 트리 줄만 거른다(서버 읽음 표시는 목록을 여는 기존 길 그대로 전역).
+  let filterTreeId = '';
+  function filteredLines(lines, local) {
+    if (!filterTreeId) return { lines, local };
+    return {
+      lines: (lines || []).filter(line => line?.treeId === filterTreeId),
+      local: (local || []).filter(item => item?.treeId === filterTreeId)
+    };
+  }
+  function filteredMemoryNow() {
+    if (!filterTreeId) return now();
+    try { return memoryNewsLine(getTrees() || [], { now: now() })?.treeId === filterTreeId ? now() : null; } catch { return null; }
+  }
+  function paintFilter() {
+    const el = $id('my-news-filter');
+    if (!el) return;
+    el.hidden = !filterTreeId;
+    if (!filterTreeId) return;
+    const text = $id('my-news-filter-text');
+    if (text) {
+      const tree = (getTrees() || []).find(item => item?.id === filterTreeId);
+      const name = String(tree?.title || tree?.subject || '').trim() || t('news.myTree');
+      text.textContent = t('news.filterTree', { name });
+    }
+  }
   function render() {
     const list = $id('my-news-list');
     let local = [];
     try { local = getLocalLines() || []; } catch { local = []; }
-    if (list) list.innerHTML = renderMyNews(lastLines, { trees: getTrees() || [], local, memoryNow: now() });
+    const shown = filteredLines(lastLines, local);
+    if (list) list.innerHTML = renderMyNews(shown.lines, { trees: getTrees() || [], local: shown.local, memoryNow: filteredMemoryNow() });
+    paintFilter();
+  }
+  const filterClearEl = $id('my-news-filter-clear');
+  if (filterClearEl && typeof filterClearEl.addEventListener === 'function') {
+    filterClearEl.addEventListener('click', () => { filterTreeId = ''; render(); });
   }
   const listEl = $id('my-news-list');
   if (listEl && typeof listEl.addEventListener === 'function') {
@@ -240,7 +271,8 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       lastLines = lines || [];
       if (lines === null) {
         // 서버 소식을 못 받아도 소개 줄은 보인다(소개 줄이 없으면 지금처럼 비운다).
-        const failureHtml = renderMyNews([], { trees: getTrees() || [], local, memoryNow: now() });
+        const shownLocal = filteredLines([], local).local;
+        const failureHtml = renderMyNews([], { trees: getTrees() || [], local: shownLocal, memoryNow: filteredMemoryNow() });
         list.innerHTML = failureHtml.includes('my-news-empty') ? '' : failureHtml;
         if (error) {
           error.textContent = getLang() === 'en' ? t('news.notReady') : MY_NEWS_NOT_READY_TEXT;
@@ -256,14 +288,17 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
           }
         }
       } else {
-        list.innerHTML = renderMyNews(lines, { trees: getTrees() || [], local, memoryNow: now() });
+        const shown = filteredLines(lines, local);
+        list.innerHTML = renderMyNews(shown.lines, { trees: getTrees() || [], local: shown.local, memoryNow: filteredMemoryNow() });
         paint(0);
       }
+      paintFilter();
     }
     try { onLocalSeen(); } catch { /* 표시만 못 바꾼다 */ }
     return lines;
   }
-  async function open() {
+  async function open(options = {}) {
+    filterTreeId = typeof options?.treeId === 'string' ? options.treeId : '';
     const lines = await load();
     if (typeof showPanel === 'function') showPanel(MY_NEWS_PANEL_ID);
     else { const panel = $id(MY_NEWS_PANEL_ID); if (panel) openDialog(panel); }

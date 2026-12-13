@@ -333,6 +333,11 @@ export function watchFrameMessages(deps, openSharePanel) {
       void openSharePanel();
       return;
     }
+    // #2711: 서재 책 아래 새 반응 — 그 트리 소식만 거른 내 소식 창을 연다(목록 읽기는 기존 전역 읽음 길).
+    if (data?.type === MSG.myNewsTree && getSource() === 'server' && getMember()?.snapshot().owned && getModel()?.trees.some(t => t.id === data.treeId)) {
+      deps.openMyNews?.({ treeId: data.treeId });
+      return;
+    }
     // #582: 보드 상세의 '지도에서 관계 보기' — 지도→책 이동과 같은 셸 방식(LT41.momentId로 그 순간을 연다).
     // 지도 파일은 건드리지 않는다. 지도는 뜰 때 LTDEMO.get()(=LT41.momentId)의 순간을 선택한다.
     if (data?.type === MSG.openNetwork) {
