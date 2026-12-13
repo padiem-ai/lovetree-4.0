@@ -143,6 +143,40 @@ test('611: 닫으면 그 버전은 다시 안 띄운다(브라우저 저장, try
   assert.equal(readSeen(storage), latest, '창을 열어도 같은 버전으로 유지된다');
 });
 
+test('#2649 숨겼던 카드는 회원 확인 뒤 한 번만 보이고 첫 방문은 계속 숨긴다', async () => {
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const els = {};
+  const $ = id => (els[id] ||= { hidden: true, textContent: '', innerHTML: '', listeners: {}, addEventListener(t, fn) { this.listeners[t] = fn; } });
+  let owned = false;
+  const mount = mountUpdates({ $, storage, fetchJson: async () => UPDATES, suppressCard: () => !owned });
+  await mount.start();
+  await mount.retrySuppressedCard();
+  assert.equal(els['updates-card'].hidden, true, '회원이 아니면 재확인해도 숨긴다');
+  assert.equal(mem.has('lt41.updatesCardDay'), false, '숨긴 날은 기록하지 않는다');
+  owned = true;
+  await mount.retrySuppressedCard();
+  assert.equal(els['updates-card'].hidden, false, '회원 확인 뒤 카드를 보인다');
+  await els['updates-dismiss'].listeners.click();
+  await mount.retrySuppressedCard();
+  assert.equal(els['updates-card'].hidden, true, '닫은 카드는 다시 뜨지 않는다');
+});
+
+test('#2649 숨긴 사이 새 소식을 읽으면 회원 확인 뒤에도 카드를 띄우지 않는다', async () => {
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const els = {};
+  const $ = id => (els[id] ||= { hidden: true, textContent: '', innerHTML: '', listeners: {}, addEventListener(t, fn) { this.listeners[t] = fn; } });
+  let owned = false;
+  const mount = mountUpdates({ $, storage, showPanel: () => {}, fetchJson: async () => UPDATES, fetchEras: async () => [], suppressCard: () => !owned });
+  await mount.start();
+  await mount.openUpdates();
+  owned = true;
+  await mount.retrySuppressedCard();
+  assert.equal(els['updates-card'].hidden, true);
+  assert.equal(mem.has('lt41.updatesCardDay'), false);
+});
+
 test('611: 버전 번호는 겹치지 않고, 위에서부터 큰 번호 순서다', () => {
   const versions = UPDATES.map(e => e.version);
   assert.equal(new Set(versions).size, versions.length, `버전 번호가 겹친다: ${versions.join(', ')}`);
