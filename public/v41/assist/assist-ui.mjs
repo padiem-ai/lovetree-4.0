@@ -13,7 +13,10 @@ export function normalizeSuggestSentence(text) {
 // #2688: 인사 제안에 대한 짧은 긍정 대답만 받는다 — 앞뒤 공백·끝 구두점과 띄어쓰기 차이만 무시하고 그 밖의 글은 받지 않는다(AI 없이 가른다).
 const SHORT_AFFIRMATIVE = new Set(['응', '네', '네네', '예', '좋아', '좋아요', '그래', '알겠어', '알겠어요', '오케이', '해', '해줘', '해주', '해요', '해주세요', '부탁해', '부탁해요', '부탁드립니다', '부탁', 'yes', 'ok', 'okay', 'sure', 'please', 'doit', 'goahead']);
 export function matchShortAffirmative(text) {
-  const compact = String(text ?? '').trim().replace(/[.?!。\s]+$/u, '').replace(/\s+/g, '').toLowerCase();
+  const raw = String(text ?? '').trim();
+  // #2688 후속: 물음표로 끝나는 입력은 묻는 말이라 긍정으로 보지 않는다.
+  if (/[?？]$/.test(raw)) return false;
+  const compact = raw.replace(/[.?!。\s]+$/u, '').replace(/\s+/g, '').toLowerCase();
   if (!compact || compact.length > 20) return false;
   return SHORT_AFFIRMATIVE.has(compact);
 }

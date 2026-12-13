@@ -513,7 +513,7 @@ test('#2688 짧은 긍정 대답만 인사 제안에 대한 답으로 본다', (
   for (const text of ['응', '네.', ' 좋아 ', '그래!', '해 줘', '해줘', '부탁해요', '좋아요', 'yes', 'Please']) {
     assert.equal(matchShortAffirmative(text), true, JSON.stringify(text));
   }
-  for (const text of ['모아둔 순간을 정리하는 게 좋겠네', '아니요', '', '태그 없는 순간 채워 줘', '네 그래도 다른 거 묻고 싶어', '응원해 줘', '네 근데', 'ok 근데', '좋아 근데 다른 거']) {
+  for (const text of ['모아둔 순간을 정리하는 게 좋겠네', '아니요', '', '태그 없는 순간 채워 줘', '네 그래도 다른 거 묻고 싶어', '응원해 줘', '네 근데', 'ok 근데', '좋아 근데 다른 거', 'ok?', '네?', '해줘?']) {
     assert.equal(matchShortAffirmative(text), false, JSON.stringify(text));
   }
 });
