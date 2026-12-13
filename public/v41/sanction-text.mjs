@@ -49,7 +49,8 @@ export function sanctionAppealStateText(info) {
   if (status === 'open') return t('sanction.appealState.open');
   if (status === 'accepted') return t('sanction.appealState.accepted');
   if (status === 'rejected') {
-    const reason = String(info?.appealReason || '').trim().slice(0, 80);
+    // #2351 후속: 글자(코드 포인트) 단위로 자른다 — 이모지가 반으로 잘려 홀로 남은 서러게이트가 생기지 않는다.
+    const reason = [...String(info?.appealReason || '').trim()].slice(0, 80).join('');
     return reason ? t('sanction.appealState.rejectedReason', { reason }) : t('sanction.appealState.rejected');
   }
   return '';
