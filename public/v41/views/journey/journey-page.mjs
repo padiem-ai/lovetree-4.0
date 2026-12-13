@@ -543,6 +543,8 @@ export function createJourneyPage(env = {}) {
         $('restore').hidden = false;
         $('restore-yes').onclick = () => restoreDraft(stored);
         $('restore-no').onclick = () => { clearJourneyDraft(storage); startFresh(seeded); };
+        // #2645: 버리기는 씨앗(?subject=)까지 비운다 — 새로 시작 뒤 닫아도 씨앗 이름으로 초안이 다시 저장되지 않게.
+        if ($('restore-discard')) $('restore-discard').onclick = () => { clearJourneyDraft(storage); startFresh(''); };
         if (seeded) { state.draft.subject = seeded; fillForm(); render(); }
         return;
       }
