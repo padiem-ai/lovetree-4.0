@@ -1118,6 +1118,8 @@ export default {
   'explore.progressAria': '재생 진행',
   'explore.prevMomentAria': '이전 순간',
   'explore.nextMomentAria': '다음 순간',
+  'explore.queueNow': '지금',
+  'explore.queueNext': '다음',
   'explore.orientationAria': '순간 비율 고르기',
   'explore.orientationHeading': '비율',
   'explore.railHeart': '마음',

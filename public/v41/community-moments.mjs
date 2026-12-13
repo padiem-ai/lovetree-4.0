@@ -293,7 +293,16 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    const previous=items.slice(0,index).filter(item=>viewed.has(item)).slice(-WIDE_PREVIEW_COUNT).reverse();
    paintPreviewList(previousPreview.list,previous,t('explore.noPrevMoment'),up);
   }
-  paintPreviewList(nextPreview.list,items.slice(index+1,index+1+previewCount()),previewHasMore?'':t('explore.noNextMoment'),down);
+  const rows=sidePreviews?.matches?items.slice(index):items.slice(index+1,index+1+previewCount());
+  paintPreviewList(nextPreview.list,rows,previewHasMore?'':t('explore.noNextMoment'),down);
+  if(sidePreviews?.matches){
+   [...nextPreview.list.querySelectorAll('.moments-preview-card')].forEach((button,i)=>{
+    button.classList.toggle('is-current',i===0);button.classList.toggle('is-next',i===1);
+    let badge=button.querySelector('.moments-preview-badge');
+    if(i<2){if(!badge){badge=el('span','moments-preview-badge');button.append(badge);}badge.textContent=i===0?t('explore.queueNow'):t('explore.queueNext');}
+    else badge?.remove();
+   });
+  }
  }
  function resetPreviews(){
   viewed.clear();previewHasMore=false;momentTrees.reset();

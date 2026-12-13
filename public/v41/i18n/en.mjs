@@ -1115,6 +1115,8 @@ export default {
   'explore.progressAria': 'Playback progress',
   'explore.prevMomentAria': 'Previous moment',
   'explore.nextMomentAria': 'Next moment',
+  'explore.queueNow': 'Now',
+  'explore.queueNext': 'Next',
   'explore.orientationAria': 'Choose moment ratio',
   'explore.orientationHeading': 'Ratio',
   'explore.railHeart': 'Heart',
