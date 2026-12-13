@@ -189,10 +189,14 @@ window.LT41 = { source: 'server', writable: true, owned: true, momentId: 'm1', p
       try {
         const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${server.address().port}/2653-host.html`, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => document.querySelector('iframe')?.contentDocument?.querySelectorAll('#cardLayer .card[data-id]').length >= 2, null, { timeout: 20000 });
+        await page.waitForFunction(() => {
+          const d = document.querySelector('iframe')?.contentDocument;
+          return d?.documentElement?.dataset?.ltBoardView === 'ready' && d.querySelectorAll('#cardLayer .card[data-id]').length >= 2;
+        }, null, { timeout: 20000 });
         const frame = page.frames().find(f => /track58-pinboard/.test(f.url()));
         assert.ok(frame, label + ' — 보드 프레임이 열린다');
         await frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await frame.waitForTimeout(300);
         const card = frame.locator('#cardLayer .card[data-id="m2"]');
         await frame.evaluate(() => {
           window.__b2653Card = document.querySelector('#cardLayer .card[data-id="m2"]');
