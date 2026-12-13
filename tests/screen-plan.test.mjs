@@ -25,8 +25,10 @@ test('기준 명령을 환경값 객체와 인자로 푼다', () => {
     parseScreenCommand(`(LT_SCREEN_AUDIT_SHARD=a ${AUDIT_REQUIRE}=1 node --test --test-name-pattern='^#657 화면 공통 검사기' ) > /tmp/screen-audit.log 2>&1 & pid=$!`),
     { env: { LT_SCREEN_AUDIT_SHARD: 'a', [AUDIT_REQUIRE]: '1' }, args: ['--test', '--test-name-pattern=^#657 화면 공통 검사기'] });
   assert.deepEqual(parseScreenCommand('run: node --test'), { env: {}, args: ['--test'] });
-  assert.deepEqual(parsePlanArgs(['--base=abc']), { base: 'abc', head: 'HEAD' });
-  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--head', 'def']), { base: 'abc', head: 'def' });
+  assert.deepEqual(parsePlanArgs(['--base=abc']), { base: 'abc', head: 'HEAD', narrow: false });
+  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--head', 'def']), { base: 'abc', head: 'def', narrow: false });
+  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--narrow']), { base: 'abc', head: 'HEAD', narrow: true });
+  assert.deepEqual(parsePlanArgs(['--base=abc', '--narrow=false']), { base: 'abc', head: 'HEAD', narrow: false });
   assert.throws(() => parsePlanArgs([]), /--base/);
 });
 
@@ -44,7 +46,8 @@ test('화면 시험 파일 하나가 바뀌면 그 화면 잡과 공통 잡만 �
     file: 'tests/v41-explore-views-2270.test.mjs',
     env: { [DISCOVER_REQUIRE]: '1' },
     args: ['--test', '--test-concurrency=1'],
-    timeoutMinutes: 12
+    timeoutMinutes: 12,
+    why: []
   });
   for (const item of plan.entries) {
     assert.equal(typeof item.env, 'object');
@@ -90,4 +93,95 @@ test('명령줄: 문서만 바뀐 커밋이면 빈 출력, 잘못된 사용법�
   const bad = spawnSync(process.execPath, ['tools/ci/screen-plan.mjs'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /사용법/);
+});
+
+// ---- --narrow: 사례(#2686·#2679·#2634·#2677) 고정 입력 ----
+const narrowFiles = plan => [...new Set(plan.entries.map(entry => entry.file))];
+const narrowEntry = (plan, file) => plan.entries.find(entry => entry.file === file);
+
+test('--narrow: 2686 사례에서 도우미 시험들이 빠지지 않는다', () => {
+  const plan = buildScreenPlan([
+    'public/v41/ai-assist.mjs', 'public/v41/shell/youtube-search.mjs', 'server/ai-assist-json.js',
+    'tests/ai-assist-2380.test.mjs', 'tests/v41-assist-core.test.mjs'
+  ], baseline, { narrow: true });
+  assert.equal(plan.all, false);
+  for (const file of ['tests/v41-moment-add-tidy-2626.test.mjs', 'tests/v41-assist-panel.test.mjs', 'tests/v41-assist-entry-tree-board-book-2567.test.mjs']) {
+    assert.ok(narrowEntry(plan, file), file);
+    assert.ok(narrowEntry(plan, file).why.includes('name'), file + ' ' + JSON.stringify(narrowEntry(plan, file).why));
+  }
+  assert.ok(narrowFiles(plan).length <= 15, '파일 수 ' + narrowFiles(plan).length);
+});
+
+test('--narrow: 2679 사례에서 제재·새 소식 시험이 빠지지 않는다', () => {
+  const plan = buildScreenPlan([
+    'public/v41/sanction-notice.mjs', 'public/v41/sanction-text.mjs', 'server/community-service.js',
+    'server/db/access-log-retention-postgres.js', 'server/member-sanctions.js', 'server/my-news-service.js',
+    'server/purge-operational-logs.js', 'tests/log-retention.test.mjs', 'tests/member-sanction-2351.test.mjs',
+    'tests/v41-my-news-ui.test.mjs'
+  ], baseline, { narrow: true });
+  assert.equal(plan.all, false);
+  for (const file of ['tests/v41-my-news-ui.test.mjs', 'tests/member-sanction-2351.test.mjs']) {
+    const entry = narrowEntry(plan, file);
+    assert.ok(entry, file);
+    assert.equal(entry.job, null, file + '은 기준 잡에 없는 시험이라 한 줄로 낸다');
+    assert.ok(entry.why.includes('name') && entry.why.includes('test'), file + ' ' + JSON.stringify(entry.why));
+  }
+  assert.ok(narrowFiles(plan).length <= 15, '파일 수 ' + narrowFiles(plan).length);
+});
+
+test('--narrow: 2634 사례에서 둘러보기 잡 파일이 모두 들어간다', () => {
+  const plan = buildScreenPlan([
+    'public/v41/community-explore.css', 'public/v41/community-panel.mjs', 'public/v41/community.css', 'public/v41/domain.mjs',
+    'public/v41/i18n/en.mjs', 'public/v41/i18n/ko.mjs', 'public/v41/panel-templates/community.mjs',
+    'public/v41/shell/community-screen.mjs', 'public/v41/shell/message-community.mjs',
+    'tests/helpers/contrast-scan.mjs', 'tests/helpers/explore-2633.mjs', 'tests/helpers/explore-followup-1583.mjs',
+    'tests/helpers/readability-2136.mjs', 'tests/v41-community.test.mjs', 'tests/v41-cto-453-cde.test.mjs',
+    'tests/v41-explore-2633.test.mjs', 'tests/v41-explore-card-count-pad-2235.test.mjs', 'tests/v41-explore-card-story-2270.test.mjs',
+    'tests/v41-explore-moments-1025.test.mjs', 'tests/v41-explore-sort-search-1363.test.mjs', 'tests/v41-shell-tree-title.test.mjs',
+    'tests/v41-visit-tree-save-1323.test.mjs'
+  ], baseline, { narrow: true });
+  assert.equal(plan.all, false);
+  const reloadFiles = [...new Set(baseline.jobs['screen-reload'].map(entry => entry.file))];
+  for (const file of reloadFiles) assert.ok(narrowEntry(plan, file), file);
+  const views = narrowEntry(plan, 'tests/v41-explore-views-2270.test.mjs');
+  assert.equal(views.job, 'screen-reload');
+  assert.ok(views.why.includes('owner'), '같은 잡의 바뀐 시험이 둘이상이라 잡 전체를 고른다: ' + JSON.stringify(views.why));
+});
+
+test('--narrow: 2677 사례에서 스카우트 시험이 빠지지 않고 서버만 바뀐 경우 import로 고른다', () => {
+  const plan = buildScreenPlan([
+    'public/v41/auto-title.mjs', 'public/v41/shell.css', 'public/v41/shell/find-add-panel.mjs', 'public/v41/shell/panels.mjs',
+    'public/v41/shell/scout-draft.mjs', 'public/v41/shell/writing-runtime.mjs', 'server/tiktok-oembed.js', 'server/vimeo-oembed.js',
+    'tests/domain.test.mjs', 'tests/scout-draft-2335.test.mjs', 'tests/tiktok-oembed.test.mjs',
+    'tests/v41-bookmark-import-screen.test.mjs', 'tests/v41-moment-add-tidy-2626.test.mjs', 'tests/vimeo-oembed.test.mjs'
+  ], baseline, { narrow: true });
+  assert.equal(plan.all, false);
+  const scout = narrowEntry(plan, 'tests/scout-draft-2335.test.mjs');
+  assert.ok(scout && scout.job === null && scout.why.includes('name') && scout.why.includes('test'), JSON.stringify(scout));
+  assert.ok(narrowEntry(plan, 'tests/v41-bookmark-import-screen.test.mjs').why.includes('test'));
+  assert.ok(narrowFiles(plan).length <= 15, '파일 수 ' + narrowFiles(plan).length);
+
+  const serverOnly = buildScreenPlan(['server/community-service.js'], baseline, { narrow: true });
+  assert.equal(serverOnly.all, false);
+  assert.ok(narrowFiles(serverOnly).length <= 15, '파일 수 ' + narrowFiles(serverOnly).length);
+  assert.ok(serverOnly.entries.some(entry => entry.file === 'tests/v41-explore-views-2270.test.mjs' && entry.why.includes('import')));
+});
+
+test('--narrow: 인프라만 바뀌면 전부, 문서만 바뀌면 아무것도 안 고른다', () => {
+  const infra = buildScreenPlan(['tools/ci/screen-plan.mjs'], baseline, { narrow: true });
+  assert.equal(infra.all, true);
+  assert.match(infra.reason, /^tools\/ci 변경/);
+  assert.ok(infra.entries.every(entry => Array.isArray(entry.why)));
+  const shellOnly = buildScreenPlan(['public/v41/shell.css'], baseline, { narrow: true });
+  assert.equal(shellOnly.all, true, '공용 셸 파일만 바뀌면 좁히지 않는다');
+  assert.deepEqual(buildScreenPlan(['docs/HANDOFF.md'], baseline, { narrow: true }), { all: false, entries: [] });
+});
+
+test('명령줄: --narrow로 623747a4를 좁히면 전부 대신 둘러보기 파일이 골라진다', () => {
+  const out = execFileSync(process.execPath, ['tools/ci/screen-plan.mjs', '--base', '623747a4^', '--head', '623747a4', '--narrow'], { cwd: ROOT, encoding: 'utf8' });
+  const lines = out.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  assert.ok(!lines.some(line => line.all === true), '인프라 파일이 섞여도 좁혀 고른다');
+  const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
+  assert.ok(entry, 'v41-explore-views-2270 항목이 있다');
+  assert.ok(entry.why.includes('owner'), JSON.stringify(entry.why));
 });
