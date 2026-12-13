@@ -25,10 +25,12 @@ test('기준 명령을 환경값 객체와 인자로 푼다', () => {
     parseScreenCommand(`(LT_SCREEN_AUDIT_SHARD=a ${AUDIT_REQUIRE}=1 node --test --test-name-pattern='^#657 화면 공통 검사기' ) > /tmp/screen-audit.log 2>&1 & pid=$!`),
     { env: { LT_SCREEN_AUDIT_SHARD: 'a', [AUDIT_REQUIRE]: '1' }, args: ['--test', '--test-name-pattern=^#657 화면 공통 검사기'] });
   assert.deepEqual(parseScreenCommand('run: node --test'), { env: {}, args: ['--test'] });
-  assert.deepEqual(parsePlanArgs(['--base=abc']), { base: 'abc', head: 'HEAD', narrow: false });
-  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--head', 'def']), { base: 'abc', head: 'def', narrow: false });
-  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--narrow']), { base: 'abc', head: 'HEAD', narrow: true });
-  assert.deepEqual(parsePlanArgs(['--base=abc', '--narrow=false']), { base: 'abc', head: 'HEAD', narrow: false });
+  assert.deepEqual(parsePlanArgs(['--base=abc']), { base: 'abc', head: 'HEAD', narrow: false, files: [] });
+  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--head', 'def']), { base: 'abc', head: 'def', narrow: false, files: [] });
+  assert.deepEqual(parsePlanArgs(['--base', 'abc', '--narrow']), { base: 'abc', head: 'HEAD', narrow: true, files: [] });
+  assert.deepEqual(parsePlanArgs(['--base=abc', '--narrow=false']), { base: 'abc', head: 'HEAD', narrow: false, files: [] });
+  assert.deepEqual(parsePlanArgs(['--files', 'docs/a.md,docs/b.md']), { base: '', head: 'HEAD', narrow: false, files: ['docs/a.md', 'docs/b.md'] });
+  assert.deepEqual(parsePlanArgs(['--files=docs/a.md', '--files', 'docs/b.md', '--narrow']), { base: '', head: 'HEAD', narrow: true, files: ['docs/a.md', 'docs/b.md'] });
   assert.throws(() => parsePlanArgs([]), /--base/);
 });
 
@@ -87,8 +89,9 @@ test('명령줄: 623747a4(#2634) 사례에서 v41-explore-views-2270 잡이 골�
   assert.equal(entry.timeoutMinutes, 12);
 });
 
-test('명령줄: 문서만 바뀐 커밋이면 빈 출력, 잘못된 사용법이면 실패한다', () => {
-  const out = execFileSync(process.execPath, ['tools/ci/screen-plan.mjs', '--base', '574e9651^', '--head', '574e9651'], { cwd: ROOT, encoding: 'utf8' });
+test('명령줄: 문서만 바뀐 파일이면 빈 출력, 잘못된 사용법이면 실패한다', () => {
+  // 저장소 기록에 기대지 않게 --files로 직접 넘긴다(얕은 기록 폴더에서도 같은 결과).
+  const out = execFileSync(process.execPath, ['tools/ci/screen-plan.mjs', '--files', 'docs/HANDOFF.md'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(out, '');
   const bad = spawnSync(process.execPath, ['tools/ci/screen-plan.mjs'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(bad.status, 2);
