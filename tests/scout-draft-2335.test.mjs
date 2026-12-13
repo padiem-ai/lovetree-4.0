@@ -679,13 +679,14 @@ function scoutShellHarness(authorName, options = {}) {
   const chosen = [];
   const openedEditor = [];
   const closedPanels = [];
+  const applied = [];
   const api = createScoutDraft({
     $: (id) => els.get(id) || null,
     document: doc,
     describe,
     fetchImpl,
     listTrees: () => options.trees || [],
-    getMember: () => ({ snapshot: () => ({ writable: true }) }),
+    getMember: () => ({ snapshot: () => ({ writable: true }), state: () => ({ trees: options.trees || [] }), apply: (...args) => { applied.push(args); return { treeId: args[2]?.treeId || 't1', momentId: 'm-new' }; } }),
     getSource: () => 'server',
     notify: () => {},
     panel: () => { els.get('scout-panel').open = true; },
@@ -693,7 +694,7 @@ function scoutShellHarness(authorName, options = {}) {
     choose: (treeId, momentId) => { chosen.push(treeId + ':' + momentId); },
     openEditor: (mode) => { openedEditor.push(mode); }
   });
-  return { api, els, bodies, doc, chosen, openedEditor, closedPanels };
+  return { api, els, bodies, doc, chosen, openedEditor, closedPanels, applied };
 }
 
 async function waitForBody(getBody) {
@@ -747,8 +748,33 @@ test('#2660 틱톡 확인 창은 oEmbed 제목을 채우고 못 받으면 안내
   assert.equal(failing.api.open({ url }), true);
   const failTitle = failing.els.get('scout-title-input');
   for (let i = 0; i < 300 && failing.els.get('scout-ai-notice').hidden; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal(failTitle.value, '', '못 받으면 제목 칸은 빈 채로 둔다');
+  assert.equal(failTitle.value, '틱톡 영상', '못 받으면 주소 대신 읽을 수 있는 기본 제목을 채운다(#2672)');
   assert.equal(failing.els.get('scout-ai-notice').hidden, false, '못 받으면 직접 채우라는 안내를 보인다');
+});
+
+// #2672: 확인 창에서 주소를 직접 바꾸면(change까지 기다리지 않고) 제목을 받아 채우고, 저장할 때 조회 중이면 기다린다.
+// 비메오로 저장하면 빠른 추가와 같은 저장 칸(platform·videoId·표지 정보)이 실린다.
+test('#2672 확인 창 수동 입력은 제목을 채우고 저장은 조회 완료를 기다린다', async () => {
+  const h = scoutShellHarness('테스트 채널');
+  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
+  const titleEl = h.els.get('scout-title-input');
+  for (let i = 0; i < 300 && !titleEl.value; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(titleEl.value, '영상 제목');
+  const urlEl = h.els.get('scout-url');
+  urlEl.value = 'https://vimeo.com/123456789';
+  urlEl.dispatch('input', {});
+  for (let i = 0; i < 400 && titleEl.value !== '비메오 영상 제목'; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(titleEl.value, '비메오 영상 제목', 'change 없이 input만으로 제목을 받아 채운다');
+  // 조회가 막 시작된 직후 저장을 눌러도 기다리고 나서 저장한다.
+  urlEl.value = 'https://www.tiktok.com/@tester/video/1234567890123456789';
+  urlEl.dispatch('change', {});
+  h.els.get('scout-form').dispatch('submit', {});
+  for (let i = 0; i < 400 && !h.applied.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(h.applied.length, 1, '조회가 끝나면 저장된다');
+  const raw = h.applied[0][1];
+  assert.equal(raw.title, '틱톡 영상 제목', '기다린 제목이 저장 제목으로 실린다');
+  assert.deepEqual([raw.platform, raw.videoId], ['tiktok', '1234567890123456789'], '틱톡 저장 칸이 실린다');
+  assert.equal(raw.mediaMetadata?.title, '틱톡 영상 제목');
 });
 
 test('#2380 상담 locale은 저장된 사전 언어·?lang·문서 lang 순이고 허용 밖이면 보이지 않는다', async () => {

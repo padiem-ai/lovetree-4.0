@@ -6,6 +6,7 @@ import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assi
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
 import { findVideosBySpeech } from '../public/v41/ai-assist.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
+import { matchSuggestSentence, normalizeSuggestSentence } from '../public/v41/assist/assist-ui.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const t = (key, vars = {}) => String(ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
@@ -484,4 +485,26 @@ test('#2502 말로 찾기 클라이언트: 서버 답을 후보로 줄이고 오
   assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'find_unavailable' } }), { status: 503 }) })).reason, 'unavailable');
   assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'find_invalid_request' } }), { status: 400 }) })).reason, 'invalid');
   assert.equal((await findVideosBySpeech({ query: 'x' }, { fetchImpl: async () => new Response('{}', { status: 401 }) })).reason, 'login');
+});
+
+test('#2675 추천 문장 매칭: 똑같은 문장만 기능을 부르고, 조금 다르면 맞추지 않는다', () => {
+  const entries = [
+    { id: 'tree_tidy', label: ko['assist.suggest.tree.tidy'], ok: true, reason: '' },
+    { id: 'tree_review', label: ko['assist.suggest.tree.review'], ok: false, reason: ko['assist.reason.noTree'] },
+    { id: 'find', label: ko['assist.suggest.find'], ok: true, reason: '' },
+  ];
+  assert.equal(normalizeSuggestSentence('  이 트리 분류 점검해 줘. '), '이 트리 분류 점검해 줘');
+  assert.equal(normalizeSuggestSentence('Check this tree?'), 'check this tree');
+  assert.equal(matchSuggestSentence('이 트리 분류 점검해 줘', entries)?.id, 'tree_review', '그대로 친 문장은 그 기능');
+  assert.equal(matchSuggestSentence('  이 트리 분류 점검해 줘.  ', entries)?.id, 'tree_review', '앞뒤 공백·끝 마침표는 무시');
+  assert.equal(matchSuggestSentence('이 트리 분류 점검해 줘?', entries)?.id, 'tree_review', '끝 물음표는 무시');
+  assert.equal(matchSuggestSentence('말로 찾기', entries)?.id, 'find');
+  assert.equal(matchSuggestSentence('CHECK THIS TREE', [{ id: 'tree_check', label: 'Check this tree', ok: true, reason: '' }])?.id, 'tree_check', '영어 대소문자는 무시');
+  assert.equal(matchSuggestSentence('이 트리 분류 점검', entries), null, '한 글자라도 다르면 기능을 부르지 않는다');
+  assert.equal(matchSuggestSentence('이 트리 분류 점검해 주세요', entries), null, '뜻이 비슷해도 문장이 다르면 일반 묻기로 간다');
+  assert.equal(matchSuggestSentence('', entries), null);
+  assert.equal(matchSuggestSentence('이 트리 분류 점검해 줘', []) , null);
+  const hit = matchSuggestSentence('이 트리 분류 점검해 줘', entries);
+  assert.equal(hit.ok, false, '꺼진 단추는 이유 안내를 넘긴다');
+  assert.equal(hit.reason, ko['assist.reason.noTree']);
 });

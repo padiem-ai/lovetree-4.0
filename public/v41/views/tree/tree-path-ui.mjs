@@ -4,7 +4,7 @@
 import { t } from '/v41/i18n/index.mjs';
 import { EMOTIONS } from '/v41/domain.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
-import { chainIds, livePathIds, playItems } from './tree-path.mjs';
+import { chainIds, livePathIds, pathDisplayTitle, playItems } from './tree-path.mjs';
 import { createPathPlayer } from './tree-path-player.mjs';
 
 const FLOW_STEP_MS = 220; // 지금 재생 중인 카드로 빛이 흐를 때 가지 하나마다 늦추는 시간
@@ -28,7 +28,7 @@ export function createTreePaths(ctx) {
   let current = null;    // 판에 열린 순간
 
   const paths = () => (Array.isArray(data.paths) ? data.paths : []);
-  const labelOf = (path, i) => path.title || t('tree.path.untitled', { n: i + 1 });
+  const labelOf = (path, i) => pathDisplayTitle(path.title) || t('tree.path.untitled', { n: i + 1 });
   let noticeTimer = 0;
   // fade: 성공 안내는 4초 뒤 사라진다(길 막대를 낮게 둔다). 실패 안내는 남는다.
   const setNotice = (text, { fade = false } = {}) => {
@@ -162,7 +162,7 @@ export function createTreePaths(ctx) {
     const ids = livePathIds(path, nodes());
     if (!ids.length) { setNotice(t('tree.path.empty')); renderBar(); return; }
     closePlay();
-    pinned = { target: ids[ids.length - 1], momentIds: ids, pathId: path.id, title: path.title || '', reflection: path.reflection || '', emotion: path.emotion || '', mode: 'view', transient: false };
+    pinned = { target: ids[ids.length - 1], momentIds: ids, pathId: path.id, title: pathDisplayTitle(path.title), reflection: path.reflection || '', emotion: path.emotion || '', mode: 'view', transient: false };
     saving = false; confirming = false;
     setNotice('');
     renderPinButton(); renderBar();
@@ -208,7 +208,7 @@ export function createTreePaths(ctx) {
     const path = message.path;
     if (path?.id) data.paths = [...paths().filter((item) => item.id !== path.id), path]; else ctx.refreshPaths();
     if (!pinned) { renderBar(); return; }
-    Object.assign(pinned, { pathId: path?.id || '', title: path?.title || '', reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
+    Object.assign(pinned, { pathId: path?.id || '', title: pathDisplayTitle(path?.title), reflection: path?.reflection || '', emotion: path?.emotion || '', momentIds: path?.momentIds?.length ? path.momentIds.map(String) : pinned.momentIds, mode: 'view' });
     setNotice(t('tree.path.pinned'), { fade: true });
     renderBar();
     $('treePathPlay').focus({ preventScroll: true });
@@ -394,7 +394,7 @@ export function createTreePaths(ctx) {
       const path = paths().find((item) => item.id === pinned.pathId);
       const ids = path ? livePathIds(path, nodes()) : [];
       if (!path || !ids.length) { unpin(); return; }
-      Object.assign(pinned, { momentIds: ids, target: ids.includes(pinned.target) ? pinned.target : ids[ids.length - 1], title: path.title || '', reflection: path.reflection || '', emotion: path.emotion || '' });
+      Object.assign(pinned, { momentIds: ids, target: ids.includes(pinned.target) ? pinned.target : ids[ids.length - 1], title: pathDisplayTitle(path.title), reflection: path.reflection || '', emotion: path.emotion || '' });
       relight();
     } else if (pinned && !nodes()?.has(pinned.target)) { unpin(); return; }
     renderBar();

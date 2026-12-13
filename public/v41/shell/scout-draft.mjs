@@ -1,5 +1,6 @@
 // #823: independent editable scout draft. Opening, editing and closing never persist.
-import {fetchVideoMetadata, fetchVimeoMetadata, fetchTiktokMetadata} from '../video-title.mjs';
+import {fetchVideoMetadata, fetchVimeoMetadata, fetchTiktokMetadata, tiktokSaveFields, vimeoSaveFields} from '../video-title.mjs';
+import {autoTitleFor} from '../auto-title.mjs';
 import {parseQuickUrl} from '../quick-add.mjs';
 import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle,normalizeCustomEmotions} from '../domain.mjs';
 import {memberPrefs} from '../member-session.mjs';
@@ -54,7 +55,28 @@ export function createScoutDraft(deps){
   const stageDate=mountStageDateInput(fields.date,{
     doc,getDateStyle:()=>{try{return memberPrefs(deps.getMember?.())?.dateStyle||'dot';}catch{return'dot';}},
   });
-  let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
+  let revision=0,metaTitle='',metaVideoId='',metaChannel='',metaCanonical='',metaThumbnail='',autoTitle='',autoTags='';
+  // #2672: 제목 조회가 도는 동안에는 저장할 때 그 결과를 기다린다(붙여넣고 바로 저장해도 제목이 채워진 채 저장되게).
+  let metaPending=null,metaForUrl='',metaInputTimer=null;
+  function startMetaFetch(url,token){
+    metaForUrl=url;
+    const pending=readVideoTitle(url,token);
+    metaPending=pending;
+    pending.finally(()=>{ if(metaPending===pending) metaPending=null; }).catch(()=>{});
+    return pending;
+  }
+  // #2672: 비메오·틱톡 제목을 받지 못했을 때 주소 대신 읽을 수 있는 기본 제목으로 칸을 채운다(사용자가 고칠 수 있다).
+  function fillDefaultTitle(url){
+    if(touched.title||fields.title.value.trim()&&fields.title.value!==autoTitle)return;
+    fields.title.value=autoTitleFor(url);
+    autoTitle=fields.title.value;
+  }
+  // #2672: 확인 창 저장은 빠른 추가와 같은 저장 칸(platform·videoId·표지)을 싣는다 — 종류를 가리지 않고 같은 모양으로.
+  function scoutPlatformFields(parsed){
+    if(parsed.kind==='tiktok')return tiktokSaveFields({videoId:metaVideoId,title:metaTitle,channel:metaChannel,thumbnail:metaThumbnail,canonicalUrl:metaCanonical});
+    if(parsed.kind==='vimeo')return vimeoSaveFields({videoId:metaVideoId,title:metaTitle,channel:metaChannel,thumbnail:metaThumbnail});
+    return parsed.videoId===metaVideoId&&metaTitle?{mediaMetadata:{title:metaTitle}}:{};
+  }
   let treeChosenByUser=false,connections=[];
   // #2626 7: 쉬운 추가에서 고른 트리를 넘겨받는다 — 확인 창의 '담을 트리' 기본값은 그 트리다(버그 수정).
   let preferredTreeId='';
@@ -289,8 +311,9 @@ export function createScoutDraft(deps){
       try{meta=await Promise.race([fetchMeta(),metaWait]);}
       finally{clearTimeout(metaTimer);}
       if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url)return;
-      if(!meta?.title){showUnsupportedAiNotice();return;}
+      if(!meta?.title){fillDefaultTitle(url);showUnsupportedAiNotice();return;}
       metaTitle=meta.title;metaVideoId=parsed.videoId||meta.videoId||'';metaChannel=typeof meta.channel==='string'?meta.channel:'';
+      metaCanonical=typeof meta.canonicalUrl==='string'?meta.canonicalUrl:'';metaThumbnail=typeof meta.thumbnail==='string'?meta.thumbnail:'';
       if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
         fields.title.value=shortenedTitle(meta.title);
         autoTitle=fields.title.value;
@@ -465,7 +488,7 @@ export function createScoutDraft(deps){
     const parsed=parseQuickUrl(url,describe);
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
     const token=++revision;
-    metaTitle='';metaVideoId='';metaChannel='';
+    metaTitle='';metaVideoId='';metaChannel='';metaCanonical='';metaThumbnail='';metaForUrl='';
     aiDraft=null;aiDraftStatus='unavailable';touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
     const aiRow=$('scout-ai-row');if(aiRow)aiRow.hidden=true;
     const aiNotice=$('scout-ai-notice');if(aiNotice){aiNotice.hidden=true;aiNotice.textContent='';}
@@ -488,12 +511,12 @@ export function createScoutDraft(deps){
     resetAssist();
     probeAssist();
     fields.title.focus();
-    void readVideoTitle(parsed.value,token);
+    startMetaFetch(parsed.value,token);
     void scenes.load(parsed.value,parsed.videoId);
     return true;
   }
 
-  function save(event){
+  async function save(event){
     event?.preventDefault?.();
     // #823: 저장하면 기다리던 초안 요청도 끊는다(늦은 답이 저장 뒤에 덮지 않는다).
     try{aiController?.abort();}catch{}
@@ -517,6 +540,8 @@ export function createScoutDraft(deps){
     if(!member?.snapshot().writable||deps.getSource?.()!=='server'){
       fields.error.textContent='내 기록을 편집할 수 있을 때 저장해 주세요.';return false;
     }
+    // #2672: 제목 조회가 아직 도는 중이면 기다리고 나서 저장한다(붙여넣고 바로 눌러도 제목이 실린다).
+    if(metaPending){ try{ await metaPending; }catch{} }
     const parsed=parseQuickUrl(fields.url.value,describe);
     if(parsed.status!=='ok'){fields.error.textContent='영상 링크 주소를 확인해 주세요.';fields.url.focus();return false;}
     const tags=scoutKeywordsFromText(fields.tags.value);
@@ -536,7 +561,7 @@ export function createScoutDraft(deps){
       emotion:fields.emotion.value,date:fields.date.value,
       startSeconds:fields.start.value.trim(),endSeconds:fields.end.value.trim(),
       relation:picked&&fields.mode.value==='next'?picked.reason:'',
-      ...(parsed.videoId===metaVideoId&&metaTitle?{mediaMetadata:{title:metaTitle}}:{})
+      ...scoutPlatformFields(parsed)
     };
     // #823 후속: 초안 상태에서 사용자가 고친 칸 이름과 초안 상태 — 글 내용은 넣지 않고 이름만 기록한다.
     const editedFields=[];
@@ -598,22 +623,31 @@ export function createScoutDraft(deps){
     }
   }
 
-  fields.url.addEventListener('change',()=>{
+  // #2672: 주소 칸은 change뿐 아니라 입력 중에도 제목을 받는다 — 붙여넣기만 하고 바로 다른 칸을 눌러도 채워진다.
+  // 같은 주소로 두 번 부르지 않게 마지막으로 조회한 주소를 기억한다.
+  function refreshFromUrlInput(){
     const url=fields.url.value.trim();
+    if(url&&url===metaForUrl)return;
     const parsed=parseQuickUrl(url,describe);
-    ++revision;metaTitle='';metaVideoId='';metaChannel='';
+    ++revision;metaTitle='';metaVideoId='';metaChannel='';metaCanonical='';metaThumbnail='';
     if(parsed.status==='ok'){
       if(!fields.start.value.trim()){
         const start=fillStartFromUrl(parsed.value,'');
         if(start!==null)fields.start.value=formatTimecode(start);
       }
-      void readVideoTitle(parsed.value,revision);
+      startMetaFetch(parsed.value,revision);
       void scenes.load(parsed.value,parsed.videoId);
     }else{
+      metaForUrl='';
       hideAiNotice();
       scenes.clear();
     }
     renderDuplicate();
+  }
+  fields.url.addEventListener('change',refreshFromUrlInput);
+  fields.url.addEventListener('input',()=>{
+    clearTimeout(metaInputTimer);
+    metaInputTimer=setTimeout(refreshFromUrlInput,250);
   });
   fields.title.addEventListener('input',()=>{if(fields.title.value!==autoTitle&&fields.title.value!==aiAutoTitle)touched.title=true;});
   fields.title.addEventListener('change',refreshTagsIfAutomatic);

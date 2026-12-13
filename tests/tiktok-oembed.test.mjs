@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tiktokVideoId, tiktokShortUrl, tiktokIdFromOembed, tiktokCanonicalFromOembed, exposedMetadata, createTiktokOembedClient, createTiktokOembedHandler } from '../server/tiktok-oembed.js';
+import { tiktokVideoId, tiktokShortUrl, tiktokIdFromOembed, tiktokCanonicalFromOembed, exposedMetadata, pageMetadataFromHtml, createTiktokOembedClient, createTiktokOembedHandler } from '../server/tiktok-oembed.js';
 import { ApiError } from '../server/errors.js';
 
 const ID = '7300000000000000001';
@@ -117,7 +117,13 @@ test('#791 짧은 주소 조회는 번호·제목·썸네일·정식 주소를 �
   let calls = 0;
   const client = createTiktokOembedClient({ fetchImpl: async (url) => {
     calls += 1;
-    assert.equal(new URL(url).searchParams.get('url'), 'https://vm.tiktok.com/ZM8abc/');
+    const parsed = new URL(url);
+    if (parsed.hostname === 'vm.tiktok.com') {
+      // 짧은 주소는 한 번 따라가 정식 주소에서 번호를 얻는다(oEmbed는 짧은 주소를 400으로 돌려준다).
+      return { ok: false, status: 302, headers: { get: (k) => String(k).toLowerCase() === 'location' ? 'https://www.tiktok.com/@scout2015/video/' + ID + '?is_from_webapp=1&sender_device=pc' : null }, async json() { return {}; } };
+    }
+    assert.equal(parsed.pathname, '/oembed');
+    assert.equal(parsed.searchParams.get('url'), 'https://www.tiktok.com/@scout2015/video/' + ID);
     return jsonResponse({ ...meta, html: CITE_HTML });
   } });
   const first = await client.metadata('https://vm.tiktok.com/ZM8abc/');
@@ -127,7 +133,42 @@ test('#791 짧은 주소 조회는 번호·제목·썸네일·정식 주소를 �
   });
   assert.equal((await client.metadata('https://vm.tiktok.com/ZM8abc/')).cached, true);
   assert.equal((await client.metadata(ID)).cached, true, '번호로도 캐시가 이어진다');
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, '짧은 주소 해석 1회 + oEmbed 1회만 부른다');
+});
+
+// #2672: 운영 oEmbed는 제목·표지를 담지 않으므로(2026-12 실측) 영상 페이지의 정적 데이터로 채운다.
+// 제목이 끝내 없으면 오래 캐시하지 않는다 — 빈 답을 24시간 들고 있으면 실제 제목이 생겨도 비어 보인다.
+test('#2672 oEmbed에 제목이 없으면 영상 페이지에서 제목·올린 사람·표지를 채우고, 빈 답은 캐시하지 않는다', async () => {
+  const pageHtml = '<html><head><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">'
+    + JSON.stringify({ __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: {
+      id: ID, desc: '페이지 설명 제목', author: { uniqueId: 'pageauthor', nickname: '페이지 작가' },
+      video: { originCover: 'https://p16-common-va.tiktokcdn.com/obj/cover.jpg' }
+    } } } } })
+    + '</script></head></html>';
+  assert.deepEqual(pageMetadataFromHtml(pageHtml, ID), { title: '페이지 설명 제목', authorName: 'pageauthor', thumbnailUrl: 'https://p16-common-va.tiktokcdn.com/obj/cover.jpg' });
+  assert.deepEqual(pageMetadataFromHtml(pageHtml, '7300000000000000002'), { title: '', authorName: '', thumbnailUrl: '' }, '다른 번호의 페이지는 쓰지 않는다');
+  const embedOnly = { html: '<iframe src="https://www.tiktok.com/player/v1/' + ID + '?aid=1988"></iframe>', embed_product_id: ID, type: 'video' };
+  let oembedCalls = 0;
+  const client = createTiktokOembedClient({ fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/oembed') { oembedCalls += 1; return jsonResponse(embedOnly); }
+    return { ok: true, status: 200, url, headers: { get: () => null }, async text() { return pageHtml; } };
+  } });
+  const filled = await client.metadata(ID);
+  assert.deepEqual([filled.title, filled.authorName, filled.thumbnailUrl], ['페이지 설명 제목', 'pageauthor', 'https://p16-common-va.tiktokcdn.com/obj/cover.jpg'], 'oEmbed에 없는 칸을 페이지가 채운다');
+  assert.equal((await client.metadata(ID)).cached, true, '제목을 얻은 답은 캐시한다');
+
+  let emptyCalls = 0;
+  const emptyClient = createTiktokOembedClient({ fetchImpl: async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/oembed') { emptyCalls += 1; return jsonResponse(embedOnly); }
+    return { ok: true, status: 200, url, headers: { get: () => null }, async text() { return '<html></html>'; } };
+  } });
+  const empty = await emptyClient.metadata(ID);
+  assert.equal(empty.title, '', '페이지에도 제목이 없으면 빈 제목으로 둔다(지어내지 않는다)');
+  await emptyClient.metadata(ID);
+  assert.equal(emptyCalls, 2, '빈 답은 캐시하지 않아 다시 묻는다');
+  assert.equal(emptyClient.size(), 0);
 });
 
 test('#791 외부 틱톡이 실패하면 서버는 지어내지 않고 오류 코드를 그대로 돌려준다', async () => {
