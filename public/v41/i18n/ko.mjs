@@ -1389,6 +1389,10 @@ export default {
   'youtubeSearch.unavailable': '지금은 검색할 수 없어요. 주소를 붙여 넣어 주세요.',
   'youtubeSearch.limit': '오늘의 검색 횟수를 다 썼어요. 주소를 붙여 넣어 주세요.',
   'youtubeSearch.login': '검색하려면 로그인이 필요해요.',
+  'findAdd.guideLead': '영상을 찾아서 담으려면',
+  'findAdd.guideTab': "'찾아서 추가'",
+  'findAdd.otherResults': '다른 결과 보기',
+  'findAdd.submit': '담기',
 
   // 말로 찾기(#2502) — 도우미 판·쉬운 추가 공통
   'assist.find.placeholder': '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요',

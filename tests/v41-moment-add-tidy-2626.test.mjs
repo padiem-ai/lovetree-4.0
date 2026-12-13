@@ -433,3 +433,72 @@ test('#2626 자세한 추가 안내 한 줄과 영상 바꾸기 자리', { skip:
     assert.deepEqual(errors, []);
   } finally { await ctx.close().catch(() => {}); }
 });
+
+test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리 저장·390', { skip: SKIP, timeout: 360000 }, async (t) => {
+  const foundUrl = 'https://www.youtube.com/watch?v=findVideo01';
+  for (const width of [1440, 390]) await t.test(`${width}px`, {timeout: 180000}, async (st) => {
+    await withApp(st, {width, height: width === 390 ? 844 : 900}, async ({ctx, page, state, errors}) => {
+      await ctx.route('**/api/youtube/search?**', (route) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({items: [
+        {videoId: 'findVideo01', title: '고른 무대 미리보기', channelTitle: '시험 채널', thumbnailUrl: 'https://i.ytimg.com/vi/findVideo01/hqdefault.jpg', durationSeconds: 215},
+        {videoId: 'otherVideo2', title: '다른 검색 결과', channelTitle: '다른 채널', thumbnailUrl: 'https://i.ytimg.com/vi/otherVideo2/hqdefault.jpg', durationSeconds: 190},
+      ]})}));
+      await ctx.route('**/api/ai-assist/status**', (route) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, enabled: false, findEnabled: false})}));
+      await openWritePanel(page);
+      await page.locator('#quick-search-input').waitFor({state: 'attached'});
+      assert.equal(await page.locator('#write-easy #quick-search').count(), 0, '쉬운 추가에 영상 찾기 칸이 없다');
+      assert.equal(await page.locator('#quick-find-guide').isVisible(), true, '쉬운 추가에는 탭 이동 안낸 한 줄이 있다');
+      await page.locator('#write-tab-easy').focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#write-tab-find').getAttribute('aria-selected'), 'true', '→: 쉬운 추가 → 찾아서 추가');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'write-tab-find');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#write-tab-detailed').getAttribute('aria-selected'), 'true', '→: 찾아서 추가 → 자세한 추가');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('#write-tab-find').getAttribute('aria-selected'), 'true', '←: 자세한 추가 → 찾아서 추가');
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#write-tab-easy').getAttribute('aria-selected'), 'true', 'Home: 쉬운 추가');
+      await page.locator('#quick-find-guide button').click();
+      assert.equal(await page.locator('#write-find').isVisible(), true, '안내 줄에서 찾아서 추가로 이동');
+      assert.equal(await page.locator('#write-easy').isVisible(), false);
+      assert.equal(await page.locator('#quick-find').isVisible(), false, '스위치가 꺼지면 말로 찾기는 보이지 않는다');
+      if (width === 390) {
+        const tabs = await page.locator('#write-tabs').evaluate((host) => {
+          const box = host.getBoundingClientRect();
+          return {scroll: host.scrollWidth, client: host.clientWidth, right: box.right, buttons: [...host.querySelectorAll('[role=tab]')].map(el => ({text: el.textContent, right: el.getBoundingClientRect().right, height: el.getBoundingClientRect().height}))};
+        });
+        assert.ok(tabs.scroll <= tabs.client + 1, '세 탭이 한 줄에 넘치지 않는다: ' + JSON.stringify(tabs));
+        assert.ok(tabs.buttons.every(b => b.right <= tabs.right + 1 && b.height >= 44), '390 세 탭 글자·누름 높이');
+        assert.deepEqual(tabs.buttons.map(b => b.text), ['쉬운 추가', '찾아서 추가', '자세한 추가']);
+      }
+      await page.locator('#quick-search-input').fill('봄날 콘서트');
+      await page.locator('#quick-search-button').click();
+      await page.locator('#quick-search-results .quick-search-card').first().waitFor();
+      assert.equal(await page.locator('#quick-search-results .quick-search-card').count(), 2);
+      await page.locator('#quick-search-results .quick-search-card').first().click();
+      await page.locator('#find-picked').waitFor({state: 'visible'});
+      assert.equal(await page.locator('#quick-search-results').isVisible(), false, '고륵면 결과 목록이 접힌다');
+      assert.equal(await page.locator('#find-picked .find-picked-title').textContent(), '고른 무대 미리보기');
+      assert.equal(await page.locator('#write-find .quick-preview').count(), 0, '고른 뒤 큰 주소 미리보기는 없다');
+      assert.equal(await page.locator('#find-picked #quick-scout').count(), 0, '고쳐서 담기는 쉬운 추가에만 있다');
+      assert.equal(await page.locator('#find-picked #quick-submit').textContent(), '담기');
+      await page.locator('#find-other-results').click();
+      assert.equal(await page.locator('#quick-search-results').isVisible(), true, '다른 결과 보기로 원래 결과를 다시 편다');
+      assert.equal(await page.locator('#find-picked').isVisible(), false);
+      await page.locator('#quick-search-results .quick-search-card').first().click();
+      await page.locator('#find-picked').waitFor({state: 'visible'});
+      await page.locator('#find-picked #quick-tree-button').click();
+      await page.locator('#find-picked #quick-tree-list .quick-tree-option').nth(1).locator('.quick-tree-option-name').click();
+      const wantedTreeId = state.stored.trees.find(tree => !tree.inbox)?.id;
+      await page.locator('#find-picked #quick-submit').click();
+      const deadline = Date.now() + 15000;
+      let saved = false;
+      while (Date.now() < deadline && !saved) {
+        saved = state.stored.trees.find(tree => tree.id === wantedTreeId)?.moments.some(moment => moment.url === foundUrl) || false;
+        if (!saved) await page.waitForTimeout(200);
+      }
+      assert.ok(saved, '선택 화면의 담기가 고른 두 번째 트리에 실제 저장된다');
+      assert.equal(await page.locator('#find-picked #quick-notice').isVisible(), true, '선택 화면에 담은 안내가 남는다');
+      assert.deepEqual(errors, []);
+    });
+  });
+});

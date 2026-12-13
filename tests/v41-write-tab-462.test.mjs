@@ -310,20 +310,26 @@ test('970 실행: 쓰기 창 탭 — 입력 유지·방향키 이동·aria-selec
 
       const tabState = () => page.evaluate(() => ({
         easySel: document.getElementById('write-tab-easy').getAttribute('aria-selected'),
+        findSel: document.getElementById('write-tab-find').getAttribute('aria-selected'),
         detSel: document.getElementById('write-tab-detailed').getAttribute('aria-selected'),
         easyHidden: document.getElementById('write-easy').hidden,
+        findHidden: document.getElementById('write-find').hidden,
         detHidden: document.getElementById('write-detailed').hidden,
         easyTab: document.getElementById('write-tab-easy').tabIndex,
+        findTab: document.getElementById('write-tab-find').tabIndex,
         detTab: document.getElementById('write-tab-detailed').tabIndex,
         focus: document.activeElement?.id || ''
       }));
       const assertTab = async (want, label) => {
         const s = await tabState();
         assert.equal(s.easySel, String(want === 'easy'), `${width}: ${label} — 쉬운 추가 aria-selected`);
+        assert.equal(s.findSel, String(want === 'find'), `${width}: ${label} — 찾아서 추가 aria-selected`);
         assert.equal(s.detSel, String(want === 'detailed'), `${width}: ${label} — 자세한 추가 aria-selected`);
         assert.equal(s.easyHidden, want !== 'easy', `${width}: ${label} — 쉬운 추가 패널 보임`);
+        assert.equal(s.findHidden, want !== 'find', `${width}: ${label} — 찾아서 추가 패널 보임`);
         assert.equal(s.detHidden, want !== 'detailed', `${width}: ${label} — 자세한 추가 패널 보임`);
         assert.equal(s.easyTab, want === 'easy' ? 0 : -1, `${width}: ${label} — 쉬운 추가 tabindex`);
+        assert.equal(s.findTab, want === 'find' ? 0 : -1, `${width}: ${label} — 찾아서 추가 tabindex`);
         assert.equal(s.detTab, want === 'detailed' ? 0 : -1, `${width}: ${label} — 자세한 추가 tabindex`);
         return s;
       };
@@ -348,11 +354,17 @@ test('970 실행: 쓰기 창 탭 — 입력 유지·방향키 이동·aria-selec
       await page.click('#write-tab-easy');
       await page.focus('#write-tab-easy');
       await page.keyboard.press('ArrowRight');
-      let s = await assertTab('detailed', 'ArrowRight');
-      assert.equal(s.focus, 'write-tab-detailed', `${width}: ArrowRight는 초점도 옮긴다`);
+      let s = await assertTab('find', 'ArrowRight');
+      assert.equal(s.focus, 'write-tab-find', `${width}: ArrowRight는 초점도 옮긴다`);
+      await page.keyboard.press('ArrowRight');
+      s = await assertTab('detailed', '두 번 ArrowRight');
+      assert.equal(s.focus, 'write-tab-detailed', `${width}: 찾아서 추가 다음은 자세한 추가`);
       await page.keyboard.press('ArrowLeft');
-      s = await assertTab('easy', 'ArrowLeft');
-      assert.equal(s.focus, 'write-tab-easy', `${width}: ArrowLeft는 초점도 옮긴다`);
+      s = await assertTab('find', 'ArrowLeft');
+      assert.equal(s.focus, 'write-tab-find', `${width}: 자세한 추가에서 찾아서 추가로 돌아간다`);
+      await page.keyboard.press('ArrowLeft');
+      s = await assertTab('easy', '두 번 ArrowLeft');
+      assert.equal(s.focus, 'write-tab-easy', `${width}: 찾아서 추가에서 쉬운 추가로 돌아간다`);
       await page.keyboard.press('End');
       s = await assertTab('detailed', 'End');
       assert.equal(s.focus, 'write-tab-detailed', `${width}: End는 자세한 추가`);

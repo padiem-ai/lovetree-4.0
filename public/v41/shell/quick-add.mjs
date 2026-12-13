@@ -15,6 +15,7 @@ import {formatDisplayDate} from '../book-usability.mjs';
 // #627 PR B: 담은 직후 안내에 붙는 꼬리표 줄 — 그리기·누르기는 tag-line.mjs 한 벌, 규칙은 tag-model.mjs 한 벌.
 // 저장은 deps.saveTags(셸 tag-save.mjs)가 기존 경로로 keywords만 바꾼다. 쓰기 창 자체 흐름은 바꾸지 않는다.
 import {renderTagLine} from '../tag-line.mjs';
+import {createFindAddPanel} from './find-add-panel.mjs';
 
 export function createQuickAdd(deps) {
   const $ = deps.$;
@@ -27,6 +28,9 @@ export function createQuickAdd(deps) {
   let scoutLoader = null;
   let youtubeSearchLoader = null;
   let youtubeSearchBar = null;
+  let findPicked = null;
+  let findPanel = null;
+  let restoreQuickActions = [];
   let previewToken = 0;
   let quickTagLine = null;
   // #739: 담은 직후 꼬리표 줄 인스턴스는 한 개만 살아 있는다 — 다시 그릴 때(연속 담기)·안내를 비울 때
@@ -172,6 +176,9 @@ export function createQuickAdd(deps) {
   }
   function resetQuick() {
     $('quick-url').value = '';
+    findPicked = null;
+    findPanel?.hide();
+    placeQuickActions();
     renderPreview();
     youtubeSearchBar?.reset?.();
   }
@@ -290,6 +297,7 @@ export function createQuickAdd(deps) {
   let treeRows = [];
   let treeListOpen = false;
   let treeActiveIndex = 0;
+  function findPickedActive() { return Boolean(findPicked && deps.writePanel?.tab?.() === 'find'); }
   function orderedTreeChoices(choices) {
     return [...choices.filter(tree => tree.inbox), ...choices.filter(tree => !tree.inbox)];
   }
@@ -363,7 +371,7 @@ export function createQuickAdd(deps) {
       }
     }
     const submit = $('quick-submit');
-    if (submit) submit.textContent = quickSubmitText();
+    if (submit) submit.textContent = findPickedActive() ? t('findAdd.submit') : quickSubmitText();
     const ordered = orderedTreeChoices(choices);
     const starred = starredTreeId();
     const button = $('quick-tree-button');
@@ -889,10 +897,10 @@ export function createQuickAdd(deps) {
     try { input.setSelectionRange?.(0, 0); } catch { /* 선택을 못 잡는 환경에서는 그대로 둔다 */ }
     input.scrollLeft = 0;
   }
-  function setQuickValue(url) {
+  function setQuickValue(url, {focus = true} = {}) {
     $('quick-url').value = url;
     renderPreview();
-    focusUrlStart();
+    if (focus) focusUrlStart();
   }
   function handleDrop(event) {
     const dataTransfer = event?.dataTransfer || null;
@@ -933,17 +941,74 @@ export function createQuickAdd(deps) {
   }
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
   // #2566: 앱 안 검색칸 — 주소 칸 아래에 처음 한 번만 얹는다. 후보를 고르면 setQuickValue로 미리보기 흐름에 그대로 탄다.
+  // #2626 1: 결과를 고륵면 검색 결과만 접고, 기존 quick URL 값과 quickAdd 저장을 작은 미리보기와 연결한다.
+  function placeQuickActions() {
+    if (findPickedActive() && findPanel && restoreQuickActions.length) {
+      for (const id of ['quick-tree-row', 'quick-notice-row', 'quick-submit']) findPanel.actions.append($(id));
+    } else for (const restore of restoreQuickActions) restore();
+    renderTreeLine();
+  }
+  function prepareQuickActionHomes() {
+    if (restoreQuickActions.length || !doc.createComment) return;
+    for (const id of ['quick-tree-row', 'quick-notice-row', 'quick-submit']) {
+      const el = $(id);
+      const marker = doc.createComment(id + '-home');
+      el?.before?.(marker);
+      restoreQuickActions.push(() => marker.after(el));
+    }
+    $('quick-submit')?.setAttribute?.('form', 'quick-form');
+  }
+  function pickFindResult(url, item = {}) {
+    findPicked = {...item, url};
+    setQuickValue(url, {focus: false});
+    findPanel?.show?.(findPicked);
+    youtubeSearchBar?.collapseResults?.();
+    placeQuickActions();
+    const button = findPanel?.actions?.querySelector?.('#quick-tree-button');
+    const target = button && button.getClientRects?.().length ? button : $('quick-submit');
+    target?.focus?.({preventScroll: true});
+  }
+  function showOtherResults() {
+    findPicked = null;
+    findPanel?.hide?.();
+    placeQuickActions();
+    youtubeSearchBar?.expandResults?.();
+    const card = [...(youtubeSearchBar?.root?.querySelectorAll?.('.quick-search-card') || [])]
+      .find(el => el.getClientRects?.().length);
+    card?.focus?.({preventScroll: true});
+  }
   async function mountYoutubeSearch(){
-    const form=$('quick-form');
-    if(!form||form.querySelector?.('#quick-search'))return;
+    const host = $('write-find');
+    if (!host || host.querySelector?.('#quick-search')) return;
+    prepareQuickActionHomes();
+    findPanel = createFindAddPanel({document: doc, host, onOtherResults: showOtherResults});
     if(!youtubeSearchLoader)youtubeSearchLoader=import('./youtube-search.mjs')
-      .then(module=>module.createYoutubeSearch({document:doc,fetchImpl,ensureWritable:()=>ensureWritable(),onPick:(url)=>setQuickValue(url),findContext:()=>({tree_id:quickTreeId||undefined}),findStatusReady:()=>{const s=deps.getMember?.()?.snapshot?.()||{};return deps.getSource?.()==='server'&&!!s.owned;}}));
+      .then(module=>module.createYoutubeSearch({document:doc,fetchImpl,ensureWritable:()=>ensureWritable(),onPick:pickFindResult,findContext:()=>({tree_id:quickTreeId||undefined}),findStatusReady:()=>{const s=deps.getMember?.()?.snapshot?.()||{};return deps.getSource?.()==='server'&&!!s.owned;}}));
     try{
       youtubeSearchBar=await youtubeSearchLoader;
-      youtubeSearchBar.mount(form);
+      youtubeSearchBar.mount(host);
     }catch(error){
       youtubeSearchLoader=null;
     }
+    deps.writePanel?.addTabListener?.(placeQuickActions);
+    placeQuickActions();
+  }
+  // 쉬운 추가에는 주소 입력과 미리보기만 남기고, 검색 탭으로 가는 안내 한 줄을 둔다.
+  {
+    const line = doc.createElement('p');
+    line.id = 'quick-find-guide';
+    line.className = 'quick-drop-hint quick-find-guide';
+    const lead = doc.createElement('span');
+    lead.textContent = t('findAdd.guideLead') + ' ';
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'quick-refine';
+    button.textContent = t('findAdd.guideTab');
+    button.addEventListener?.('click', () => { deps.writePanel?.choose?.('find'); doc.getElementById?.('quick-search-input')?.focus?.({preventScroll: true}); });
+    line.append(lead, button);
+    const hint = $('quick-hint');
+    if (hint?.after) hint.after(line);
+    else doc.querySelector?.('.quick-input-row')?.after?.(line);
   }
   void mountYoutubeSearch();
   // #2567 2번: 쉬운 추가 창 제목 줄에 AI 입구 — 주소·제목·메모와 내 트리 이름을 문맥으로 담아 판을 연다(설정과 같은 자리 규칙).

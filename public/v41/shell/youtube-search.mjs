@@ -1,4 +1,4 @@
-// #2566: 쉬운 추가 검색칸 — 주소 칸 아래에 낱말 검색과 후보 카드를 얹는다.
+// #2566+#2626 1: 찾아서 추가 검색칸 — 낱말 검색과 후보 카드.
 // 후보를 누르면 주소 칸에 그 영상 주소가 들어가고 미리보기→담기 흐름으로 그대로 이어진다(setQuickValue 경유).
 import { t } from '../i18n/index.mjs';
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
@@ -65,7 +65,7 @@ export function createYoutubeSearch(deps = {}) {
     sub.textContent = [item.channelTitle, duration].filter(Boolean).join(' · ');
     meta.append(title, sub);
     card.append(meta);
-    card.addEventListener('click', () => { deps.onPick?.(item.url); });
+    card.addEventListener('click', () => { deps.onPick?.(item.url, item); });
     li.append(card);
     return li;
   }
@@ -104,7 +104,7 @@ export function createYoutubeSearch(deps = {}) {
     pick.type = 'button';
     pick.className = 'quick-search-button quick-find-pick';
     pick.textContent = t('assist.find.pick');
-    pick.addEventListener('click', () => { deps.onPick?.(item.url); });
+    pick.addEventListener('click', () => { deps.onPick?.(item.url, item); });
     card.append(meta, pick);
     li.append(card);
     return li;
@@ -297,6 +297,15 @@ export function createYoutubeSearch(deps = {}) {
     }).catch(() => { /* 꺼진 채로 둔다 */ });
   }
 
+  function collapseResults() {
+    if (results) results.hidden = true;
+    if (findResults) findResults.hidden = true;
+  }
+  function expandResults() {
+    if (results) results.hidden = results.children.length === 0;
+    if (findResults) findResults.hidden = findResults.children.length === 0;
+  }
+
   function reset() {
     checkFindStatus();
     token += 1;
@@ -311,5 +320,5 @@ export function createYoutubeSearch(deps = {}) {
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
   }
 
-  return { mount, run, reset, get root() { return root; } };
+  return { mount, run, reset, collapseResults, expandResults, get root() { return root; } };
 }
