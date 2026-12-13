@@ -388,6 +388,11 @@ function optionalText(value, name, max) {
   if (typeof value !== 'string' || value.length > max) throw new Error(`${name}을(를) 1~${max}자로 적어 주세요.`);
   return value.trim();
 }
+// #2682: 값이 없을 때 문자열 'undefined'·'null'로 잘못 저장된 길 제목은 빈 제목으로 받는다(앞뒤 공백·대소문자 무시). 화면은 빈 제목을 '이름 없는 길 n'으로 보인다.
+function pathTitleText(value) {
+  const title = optionalText(value, '길 제목', 100);
+  return /^(undefined|null)$/i.test(title) ? '' : title;
+}
 
 // #1428: 길은 감정 연결과 분리된, 같은 트리 순간의 고정 감상 순서다.
 // 두 도메인 사본의 이 규칙은 같아야 한다. 나만 보기 여부는 공유 서버에서 따로 판단한다.
@@ -407,7 +412,7 @@ export function normalizePath(value, momentIds) {
   if (typeof published !== 'boolean') throw new Error('길 공개 상태를 확인해 주세요.');
   return {
     id: value.id,
-    title: optionalText(value.title, '길 제목', 100),
+    title: pathTitleText(value.title),
     reflection: optionalText(value.reflection, '길 감상', 500),
     // #2237 단계 3: 길을 고정할 때 고르는 감정(선택). 비어 있으면 키 자체를 두지 않는다(옛 문서와 같은 모양).
     ...pathEmotion(value.emotion),
