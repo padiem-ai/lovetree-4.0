@@ -319,8 +319,13 @@ function sentIdIndex(ids) {
   return { sent, sentByLower };
 }
 
+// #2694: 창구는 가지 이동 목적을 to_branch_id로 돌려준다 — 기존 branch_id와 함께 받는다.
+const branchTargetOf = (entry) => entry?.to_branch_id ?? entry?.branch_id ?? null;
+const isMissingBranchTarget = (raw) => raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '');
+
 /** 창구 답을 다시 검사한다 — 요청에 없는 순간·가지, 한도를 넘는 태그, 지금과 같은 제안, 순환이 되는 가지 이동은 버린다.
  * id는 tidy(#2646)와 같이 숫자·앞뒤 공백·대소문자만 다르게 와도 보낸 id로 맞춘다(모호하면 버린다). 빈 reason은 버리지 않는다.
+ * 가지 목적은 branch_id와 to_branch_id(#2694) 양쪽으로 받는다.
  * 버린 이유별 개수는 droppedByReason(drop_reasons와 같은 객체)으로 돌려준다 — id 값·글 내용은 싣지 않는다. */
 export function normalizeReviewAnswer(raw, request) {
   const moments = sentIdIndex(request?.sentIds);
@@ -333,11 +338,11 @@ export function normalizeReviewAnswer(raw, request) {
     const kind = typeof entry?.kind === 'string' ? entry.kind : '';
     if (!REVIEW_KINDS.includes(kind)) { drop('unknown_kind'); continue; }
     if (Object.hasOwn(entry ?? {}, 'branch_ids')) { drop('branch_ids_present'); continue; }
-    const rawBranchId = entry?.branch_id ?? null;
+    const rawBranchId = branchTargetOf(entry);
     let branchId = null;
-    if (rawBranchId !== null) {
+    if (!isMissingBranchTarget(rawBranchId)) {
       branchId = tidySentId(rawBranchId, branches.sent, branches.sentByLower);
-      if (!branchId) { drop('unknown_branch'); continue; }
+      if (!branchId) { drop('not_sent_branch'); continue; }
     } else if (kind !== 'tag_mismatch') { drop('missing_branch'); continue; }
     const momentIds = [];
     for (const rawId of Array.isArray(entry?.moment_ids) ? entry.moment_ids : []) {
@@ -378,8 +383,10 @@ export function normalizeReviewAnswer(raw, request) {
       seenProposals.add(momentId);
       proposals.push({ type, moment_id: momentId, tags });
     } else if (type === 'branch_move') {
-      const branchId = tidySentId(entry?.branch_id, branches.sent, branches.sentByLower);
-      if (!branchId) { drop('unknown_branch'); continue; }
+      const rawTarget = branchTargetOf(entry);
+      if (isMissingBranchTarget(rawTarget)) { drop('missing_branch'); continue; }
+      const branchId = tidySentId(rawTarget, branches.sent, branches.sentByLower);
+      if (!branchId) { drop('not_sent_branch'); continue; }
       if (branchId === request.currentBranch.get(momentId)) { drop('same_branch'); continue; }
       if (createsCycle(momentId, branchId)) { drop('branch_cycle'); continue; }
       seenProposals.add(momentId);

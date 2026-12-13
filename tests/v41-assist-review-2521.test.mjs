@@ -254,7 +254,7 @@ test('#2521 창구 답 id 형식: 숫자·공백·대소문자만 다르면 받�
     { type: 'tag_change', moment_id: '12345', tags: ['새태그'] },
     { type: 'branch_move', moment_id: 'a1', branch_id: '67890' }
   ]);
-  assert.deepEqual(out.drop_reasons ?? out.droppedByReason, { unknown_moment: 2, no_valid_moments: 1, unknown_branch: 2, duplicate_moment: 1 });
+  assert.deepEqual(out.drop_reasons ?? out.droppedByReason, { unknown_moment: 2, no_valid_moments: 1, not_sent_branch: 2, duplicate_moment: 1 });
   assert.equal(out.dropped, 6);
   assert.equal(out.trimmed, true);
 
@@ -273,6 +273,26 @@ test('#2521 창구 답 id 형식: 숫자·공백·대소문자만 다르면 받�
   ] }, ambiguousReq);
   assert.deepEqual(amb.proposals, [{ type: 'tag_change', moment_id: 'Ab1', tags: ['나'] }], '대소문자가 겹치면 정확히 맞는 것만 통과');
   assert.deepEqual(amb.drop_reasons ?? amb.droppedByReason, { unknown_moment: 1 });
+});
+
+test('#2694 branch_move 목적 가지는 to_branch_id로 와도 받고 없는 목적은 이유를 나눠 남긴다', () => {
+  const req = buildReviewRequest({ subjectId: SUBJECT, tree: numericReviewTree(), userHashSecret: '비밀' });
+  assert.ok(req.sentBranchIds.includes('67890') && req.sentBranchIds.includes('brA'), '보낸 가지 목록에 있다');
+  const out = normalizeReviewAnswer({ findings: [], proposals: [
+    { type: 'branch_move', moment_id: 'a1', to_branch_id: '67890' },
+    { type: 'branch_move', moment_id: 'b1', to_branch_id: 67890 },
+    { type: 'branch_move', moment_id: '12345', to_branch_id: '67890' },
+    { type: 'branch_move', moment_id: 'root', to_branch_id: 'brA' },
+    { type: 'branch_move', moment_id: 'brA', to_branch_id: 'ghostbr' },
+    { type: 'branch_move', moment_id: '67890' },
+    { type: 'branch_move', moment_id: 'brB', to_branch_id: 'root' }
+  ] }, req);
+  assert.deepEqual(out.proposals, [
+    { type: 'branch_move', moment_id: 'a1', branch_id: '67890' },
+    { type: 'branch_move', moment_id: 'b1', branch_id: '67890' }
+  ], '보낸 가지로 가는 이동은 to_branch_id(문자·숫자) 모두 받는다');
+  assert.deepEqual(out.drop_reasons ?? out.droppedByReason, { same_branch: 1, branch_cycle: 1, not_sent_branch: 2, missing_branch: 1 });
+  assert.equal(out.dropped, 5);
 });
 
 test('#2521 숫자 id만 온 전부 유효한 답은 ok이고 기록에 drop_reasons가 남는다', async () => {
@@ -305,7 +325,7 @@ test('#2521 전부 버려진 답은 unavailable이 아니라 빈 결과(nothing)
   assert.deepEqual([res.body.findings, res.body.proposals, res.body.remaining], [[], [], 0]);
   assert.ok(res.body.considered > 0, '점검한 순간이 있었다는 표시가 남는다');
   assert.deepEqual([w.logs[0].result, w.logs[0].reason], ['unavailable', 'empty']);
-  assert.ok(w.logs[0].dropped >= 3 && w.logs[0].drop_reasons?.unknown_moment >= 1 && w.logs[0].drop_reasons?.unknown_branch >= 1, JSON.stringify(w.logs[0]));
+  assert.ok(w.logs[0].dropped >= 3 && w.logs[0].drop_reasons?.unknown_moment >= 1 && w.logs[0].drop_reasons?.not_sent_branch >= 1, JSON.stringify(w.logs[0]));
   assert.ok(!JSON.stringify(w.logs).includes('ghost'), '없는 id 원문은 기록에 없다');
 });
 
