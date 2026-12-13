@@ -124,6 +124,11 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
     await world.page.keyboard.press('ArrowDown');
     await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm003333333c');
     await assert.doesNotReject(() => list.getByText('3 / 12', { exact: true }).waitFor({ state: 'visible', timeout: 3000 }));
+    await list.locator('.moments-preview-card').filter({has:world.page.getByText('세로 순간 1',{exact:true})}).click();
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm001111111a');
+    await world.page.keyboard.press('ArrowDown');
+    await world.page.keyboard.press('ArrowUp');
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm001111111a');
   } finally {
     if (world) { await world.ctx.close(); await new Promise(r => world.server.close(r)); }
     await browser.close();
