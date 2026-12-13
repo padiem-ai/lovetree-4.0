@@ -196,7 +196,8 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-  let release, requested, reads = 0;
+  let release, requested, oldSettled, reads = 0;
+  const oldFinished = new Promise(resolve => { oldSettled = resolve; });
   const held = new Promise(resolve => { release = resolve; });
   const requestedWorkspace = new Promise(resolve => { requested = resolve; });
   const workspace = { revision: 1, state: { version: 1, trees: [chainTree()], prefs: {} }, subject: 'fixture-2710', writeSubjectBound: true, savedAt: at(1) };
@@ -204,7 +205,13 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin !== base) return route.abort();
-      if (url.pathname === '/api/workspace') { if (++reads === 1) { requested(); await held; } return route.fulfill({ json: workspace }).catch(() => {}); }
+      if (url.pathname === '/api/workspace') {
+        const old = ++reads === 1;
+        if (old) { requested(); await held; }
+        const result = old ? { ...workspace, state: { ...workspace.state, trees: [{ ...workspace.state.trees[0], subject: '오래된 시험 트리' }] } } : workspace;
+        try { await route.fulfill({ json: result }); } catch {} finally { if (old) oldSettled(); }
+        return;
+      }
       if (url.pathname === '/api/account' || url.pathname === '/api/subject') return route.fulfill({ json: { ok: true, subject: workspace.subject } });
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
       return route.continue();
@@ -226,8 +233,10 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
     await page.waitForFunction(() => !document.getElementById('view')?.hidden && /track32-bookshelf/.test(document.getElementById('view')?.contentWindow?.location.pathname || ''), null, { timeout: 15000 });
     assert.ok(reads >= 2, '다시 시도는 기록을 새로 읽는다');
     release();
+    await oldFinished;
     await page.waitForTimeout(300);
     assert.match(await page.locator('#view').evaluate(frame => frame.contentWindow.location.pathname), /track32-bookshelf/, '이전 요청이 늦게 끝나도 선택을 유지한다');
+    assert.equal(await page.evaluate(() => window.LT41?.tree?.subject), '시험 트리', '오래된 응답은 새 기록을 덮지 않는다');
   } finally {
     release(); await context.close(); await browser.close(); await new Promise(resolve => server.close(resolve));
   }
