@@ -45,7 +45,7 @@ export function createMomentOwnerMenu(){
  reportSelect.append(reportSelectPlaceholder);
  for(const code of MOMENT_REPORT_REASONS){const option=el('option','',t('report.reason.'+code));option.value=code;reportSelect.append(option);}
  const reportInput=el('input','');reportInput.maxLength=500;reportInput.placeholder=t('report.detailPlaceholder');reportInput.setAttribute('aria-label',t('report.detailLabel'));
- const reportButton=el('button','community-link','신고');reportButton.type='submit';
+ const reportButton=el('button','moments-owner-action','신고');reportButton.type='submit';
  reportForm.append(reportSelect,reportInput,reportButton);
  ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm);
  return {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput,reportSelect,reportDetail:reportInput};
