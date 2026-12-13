@@ -2,7 +2,9 @@
 // 고르기는 screen-changes의 selectJobs를 그대로 쓰고, 출력은 JSON 한 줄씩(env는 객체)이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildScreenPlan, parseScreenCommand, parsePlanArgs } from '../tools/ci/screen-plan.mjs';
@@ -79,8 +81,32 @@ test('tools/ci가 바뀌면 전부 돌린다', () => {
   assert.equal(plan.entries.length, total);
 });
 
-test('명령줄: 623747a4(#2634) 사례에서 v41-explore-views-2270 잡이 골라진다', () => {
-  const out = execFileSync(process.execPath, ['tools/ci/screen-plan.mjs', '--base', '623747a4^', '--head', '623747a4'], { cwd: ROOT, encoding: 'utf8' });
+// git 비교 길 시험용 임시 저장소: 기준 커밋 뒤 .github 파일과 screen-reload 시험 둘을 바꾸는 커밋을 만든다.
+// 실제 저장소 기록(깊은 커밋)에 기대지 않으므로 얕은 clone에서도 같은 결과가 나온다.
+function makePlanRepo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'lt-screen-plan-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=screen-plan@test.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
+  const write = (rel, text) => { const path = join(dir, rel); mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, text); };
+  cpSync(join(ROOT, 'tools/ci'), join(dir, 'tools/ci'), { recursive: true });
+  write('.github/workflows/preview-check.yml', 'name: preview\n');
+  write('tests/v41-explore-views-2270.test.mjs', '// 기준\n');
+  write('tests/v41-explore-2633.test.mjs', '// 기준\n');
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '-m', '기준');
+  const base = git('rev-parse', 'HEAD').trim();
+  write('.github/workflows/preview-check.yml', 'name: preview-check\n');
+  write('tests/v41-explore-views-2270.test.mjs', '// 바꿈\n');
+  write('tests/v41-explore-2633.test.mjs', '// 바꿈\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', '바꿈');
+  return { dir, base, head: git('rev-parse', 'HEAD').trim() };
+}
+
+test('명령줄: .github 변경이 섞인 커밋에서 v41-explore-views-2270 잡이 골라진다(임시 저장소)', (t) => {
+  const { dir, base, head } = makePlanRepo(t);
+  const out = execFileSync(process.execPath, [join(dir, 'tools/ci/screen-plan.mjs'), '--base', base, '--head', head], { cwd: dir, encoding: 'utf8' });
   const lines = out.trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(lines[0], { all: true, reason: '.github 변경 (.github/workflows/preview-check.yml)' });
   const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
@@ -180,8 +206,9 @@ test('--narrow: 인프라만 바뀌면 전부, 문서만 바뀌면 아무것도 
   assert.deepEqual(buildScreenPlan(['docs/HANDOFF.md'], baseline, { narrow: true }), { all: false, entries: [] });
 });
 
-test('명령줄: --narrow로 623747a4를 좁히면 전부 대신 둘러보기 파일이 골라진다', () => {
-  const out = execFileSync(process.execPath, ['tools/ci/screen-plan.mjs', '--base', '623747a4^', '--head', '623747a4', '--narrow'], { cwd: ROOT, encoding: 'utf8' });
+test('명령줄: --narrow로 임시 저장소 커밋을 좁히면 전부 대신 둘러보기 파일이 골라진다', (t) => {
+  const { dir, base, head } = makePlanRepo(t);
+  const out = execFileSync(process.execPath, [join(dir, 'tools/ci/screen-plan.mjs'), '--base', base, '--head', head, '--narrow'], { cwd: dir, encoding: 'utf8' });
   const lines = out.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
   assert.ok(!lines.some(line => line.all === true), '인프라 파일이 섞여도 좁혀 고른다');
   const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
