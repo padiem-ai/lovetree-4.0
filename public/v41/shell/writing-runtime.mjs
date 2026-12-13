@@ -189,10 +189,27 @@ export function createWritingRuntime(ctx){
     // #822 1단계: 북마크에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 쉬운 추가 탭 아래에 둔다.
     // 열리면 공통 창 규칙(#933 한 장)대로 순간 추가 창을 닫고 그 자리에 뜬다.
     shellBookmarkImport=(0,ctx.lazyPanel)(()=>import('./bookmark-import.mjs').then(m=>m.createBookmarkImport({
-      openAssistant: options => {
-        ctx.shellDialogs.requestClose('write-panel');
-        return ctx.openAssistPanel(options);
-      },
+      // #2672: 쓰는 중인 순간 추가 창이 더러우면 닫기 확인이 먼저 뜬다 — 확인 전에 도우미 판을 뒤에 띄우지 않고,
+      // 창이 실제로 닫힌 뒤에야 연다. '아니요'로 남으면 열지 않은 채 돌려준다(북마크 패널이 모달 뒤에 숨어 안 보이는 문제 방지).
+      openAssistant: options => new Promise((resolve) => {
+        let settled = false;
+        const open = () => {
+          if (settled) return;
+          settled = true;
+          try { resolve(ctx.openAssistPanel(options)); } catch { resolve(undefined); }
+        };
+        if (ctx.shellDialogs.requestClose('write-panel')) { open(); return; }
+        const startedAt = Date.now();
+        const poll = setInterval(() => {
+          const writeOpen = !!document.getElementById('write-panel')?.open;
+          const confirmOpen = !!document.getElementById('lt-close-confirm')?.open;
+          if (!writeOpen) { clearInterval(poll); open(); }
+          else if (!confirmOpen || Date.now() - startedAt > 60000) {
+            clearInterval(poll);
+            if (!settled) { settled = true; resolve(undefined); }
+          }
+        }, 200);
+      }),
       $:ctx.$,
       getMember:()=>ctx.member,
       getSource:()=>ctx.source,

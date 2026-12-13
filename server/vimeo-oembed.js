@@ -48,6 +48,9 @@ export function vimeoWatchUrl(value = '') {
   if (!videoId) return '';
   try {
     const parsed = new URL(String(value ?? '').trim());
+    // 재생 주소(player.vimeo.com/video/번호?h=해시)의 해시도 경로 해시와 같이 살린다 — 잃으면 미등록 영상이 403으로 온다.
+    const hash = parsed.searchParams.get('h') || '';
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(hash)) return `https://vimeo.com/${videoId}/${hash}`;
     const segments = (parsed.pathname || '').split('/').filter(Boolean);
     if (VIMEO_VIDEO_ID.test(segments[0] || '') && segments[1] && !VIMEO_VIDEO_ID.test(segments[1])) {
       return `https://vimeo.com/${videoId}/${segments[1]}`;
@@ -102,7 +105,8 @@ export function createVimeoOembedClient({ fetchImpl = (...args) => fetch(...args
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
     try {
-      const response = await fetchImpl(`${OEMBED_ENDPOINT}?url=${encodeURIComponent(url)}&format=json`, { headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
+      // 기본 UA를 그대로 두면 데이터센터 주소에서 봇으로 막혀 403이 올 수 있다(비공개와 구별이 안 간다) — 브라우저 UA로 묻는다.
+      const response = await fetchImpl(`${OEMBED_ENDPOINT}?url=${encodeURIComponent(url)}&format=json`, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }, redirect: 'error', signal: controller.signal });
       if (!response.ok) {
         const upstream = UPSTREAM_ERRORS[response.status];
         if (upstream) throw new ApiError(response.status, upstream.code, upstream.message);

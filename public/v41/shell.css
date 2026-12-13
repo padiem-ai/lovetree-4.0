@@ -471,6 +471,8 @@ html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
 .find-picked-meta{min-width:0}
 .find-picked-title{margin:0;font-size:14px;line-height:1.45;color:var(--lt-pearl);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .find-picked-sub{margin:4px 0 0;overflow:hidden;color:var(--lt-muted);font-size:12px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.find-picked-url{margin:2px 0 0;color:var(--lt-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.find-picked-url[hidden]{display:none}
 html[data-lt-theme=garden] .find-picked-summary{background:var(--lt-paper);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .find-picked-title{color:var(--lt-ink)}
 @media(max-width:780px){.find-picked-thumb{width:96px;max-height:54px}}
