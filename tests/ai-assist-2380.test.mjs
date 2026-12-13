@@ -921,7 +921,7 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
 });
 
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
-import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildTidyRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
 
 test('import_sort는 로그인 회원 한도와 등급을 쓰고 파일·주소·날짜를 전달하지 않는다', async () => {
   const requests = [], rates = [];
@@ -1138,6 +1138,87 @@ test('#2646 unavailable 이유 한 단어: upstream_unavailable·empty·shape·u
   assert.deepEqual([ok.res.body.status, ok.res.body.proposals.length, ok.w.logs[0].result, ok.w.logs[0].reason], ['ok', 1, 'ok', undefined], '정상 제안은 그대로 나온다');
   const allLogs = [upstream, emptyList, missingField, longTags, badRequest, broken].map((r) => JSON.stringify(r.w.logs)).join(' ');
   assert.ok(!allLogs.includes('메모') && !allLogs.includes('순간 '), '이유 기록에도 순간 글은 없다');
+});
+
+test('#2646 정리 제안 버림 이유: 길마다 개수·id 형식 차이 통과·요청 밖 id 유지', () => {
+  const req = { sentIds: ['jm006', 'jm007', '12345', 'Ab1', 'aB1'] };
+  const mixed = normalizeTidyAnswer({ tag_proposals: [
+    { moment_id: 12345, tags: ['가'] },
+    { moment_id: ' jm006 ', tags: ['나'] },
+    { moment_id: 'JM007', tags: ['다'] },
+    { moment_id: 'not-sent', tags: ['라'] },
+    { moment_id: 99999, tags: ['마'] },
+    { moment_id: null, tags: ['바'] },
+    { moment_id: 'moment:jm006', tags: ['사'] }
+  ] }, req);
+  assert.deepEqual(mixed.proposals, [
+    { moment_id: '12345', tags: ['가'] },
+    { moment_id: 'jm006', tags: ['나'] },
+    { moment_id: 'jm007', tags: ['다'] }
+  ], '숫자·앞뒤 공백·대소문자만 다른 id는 보낸 id로 맞춘다');
+  assert.deepEqual(mixed.droppedByReason, { unknown_id: 4 }, '요청 밖 id·형식 깨짐·접두사는 여전히 버린다');
+  assert.deepEqual([mixed.dropped, mixed.trimmed], [4, true]);
+
+  const ambiguous = normalizeTidyAnswer({ tag_proposals: [
+    { moment_id: 'AB1', tags: ['가'] },
+    { moment_id: 'Ab1', tags: ['나'] }
+  ] }, req);
+  assert.deepEqual(ambiguous.proposals, [{ moment_id: 'Ab1', tags: ['나'] }], '대소문자가 겹치면 정확히 맞는 것만 통과');
+  assert.deepEqual(ambiguous.droppedByReason, { unknown_id: 1 });
+
+  const tags = normalizeTidyAnswer({ tag_proposals: [
+    { moment_id: 'jm006', tags: ['가', '가', '  ', 42, 'x'.repeat(25), '나', '다', '라', '마'] }
+  ] }, req);
+  assert.deepEqual(tags.proposals, [{ moment_id: 'jm006', tags: ['가', '나', '다'] }]);
+  assert.deepEqual(tags.droppedByReason, { duplicate_tag: 1, empty_tag: 2, tag_too_long: 1, tag_over_limit: 2 });
+  assert.equal(tags.dropped, 6);
+  assert.equal(tags.trimmed, false, '태그만 버려 제안이 남으면 trimmed는 종전대로 켜지 않는다');
+
+  const tooLongOnly = normalizeTidyAnswer({ tag_proposals: [{ moment_id: 'jm006', tags: ['x'.repeat(30)] }] }, req);
+  assert.deepEqual(tooLongOnly.proposals, []);
+  assert.deepEqual(tooLongOnly.droppedByReason, { tag_too_long: 1, no_valid_tags: 1 }, '24자 넘는 태그는 자르지 않고 버리고 이유로 남긴다');
+
+  const emptyTags = normalizeTidyAnswer({ tag_proposals: [{ moment_id: 'jm006', tags: [] }] }, req);
+  assert.deepEqual(emptyTags.droppedByReason, { no_valid_tags: 1 });
+
+  const duplicate = normalizeTidyAnswer({ tag_proposals: [
+    { moment_id: 'jm006', tags: [] },
+    { moment_id: 'jm006', tags: ['가'] },
+    { moment_id: ' JM006 ', tags: ['나'] }
+  ] }, req);
+  assert.deepEqual(duplicate.proposals, [{ moment_id: 'jm006', tags: ['가'] }], '쓸 태그가 없던 첫 제안은 뒤 제안을 막지 않는다');
+  assert.deepEqual(duplicate.droppedByReason, { no_valid_tags: 1, duplicate_moment: 1 });
+
+  const clean = normalizeTidyAnswer({ tag_proposals: [{ moment_id: 'jm006', tags: ['가'] }] }, req);
+  assert.deepEqual([clean.trimmed, clean.dropped, clean.droppedByReason], [false, 0, {}]);
+});
+
+test('#2646 tree_tidy 로그 dropped: 이유별 개수만 남고 태그·id 원문은 없다', async () => {
+  const run = async (answer, extra = {}) => { const w = jsonWorld({ answer, ...extra }); const res = await w.ask(TIDY_PATH, { tree_id: 'jt-own' }); return { res, w }; };
+  const mixed = await run(() => ({ json: { status: 'ok', tag_proposals: [
+    { moment_id: 'jm006', tags: ['비밀태그하나', '비밀태그하나', 'x'.repeat(30)] },
+    { moment_id: 'not-sent-secret', tags: ['비밀태그둘'] },
+    { moment_id: 'jm007', tags: ['y'.repeat(30)] }
+  ] } }));
+  assert.equal(mixed.res.body.status, 'partial');
+  assert.deepEqual(mixed.w.logs[0].dropped, { duplicate_tag: 1, tag_too_long: 2, unknown_id: 1, no_valid_tags: 1 });
+  const logText = JSON.stringify(mixed.w.logs);
+  assert.ok(!logText.includes('비밀태그') && !logText.includes('not-sent-secret') && !logText.includes('jm006'), '로그에 태그 원문·순간 id가 없다');
+
+  const gone = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } });
+  assert.deepEqual([gone.res.body.status, gone.w.logs[0].reason, gone.w.logs[0].dropped], ['unavailable', 'empty', { unknown_id: 1 }]);
+
+  const numericTrees = [{ id: 'jt-own', title: '내 트리', moments: [{ id: '12345', parentId: null, title: '숫자 순간', note: '', keywords: [], date: '2026-01-01' }] }];
+  const numeric = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 12345, tags: ['가'] }] } }, { trees: numericTrees });
+  assert.deepEqual(numeric.res.body.proposals, [{ moment_id: '12345', tags: ['가'] }], '숫자로 온 id가 문자열 id와 맞는다');
+  assert.deepEqual(numeric.w.logs[0].dropped, {});
+
+  const oneEach = [
+    await run((b) => tidyAnswer([b.tidy.moments[0].id])),
+    await run({ status: 503, json: {} }),
+    await run({ json: { status: 'limited', tag_proposals: [] } })
+  ];
+  for (const one of oneEach) assert.deepEqual(one.w.logs[0].dropped, {}, '버릴 제안이 없으면 빈 객체로 남긴다');
 });
 
 test('#2501 장부 이름·분당 횟수·본문 없음: metric 이름이 usage-daily에 있고 세어지며, 로그에는 글이 남지 않는다', async () => {
