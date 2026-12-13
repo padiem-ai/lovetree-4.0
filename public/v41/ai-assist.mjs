@@ -30,13 +30,23 @@ function cleanFindItem(raw) {
   };
 }
 
-export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null } = {}) {
+// #2685: 서버 find 예산(30초)+결과 확인 여유. 기한을 넘기면 timeout 안내로 끝낸다(무한 대기·빈칸 방지).
+export const FIND_CLIENT_TIMEOUT_MS = 75_000;
+export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null, timeoutMs = FIND_CLIENT_TIMEOUT_MS } = {}) {
   const body = {
     query: typeof payload.query === 'string' ? payload.query.slice(0, 300) : '',
     locale: payload.locale === 'en' ? 'en' : 'ko',
     ...(payload.tree_id ? { tree_id: String(payload.tree_id) } : {}),
     ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {})
   };
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener?.('abort', abortFromCaller, { once: true });
+  }
+  const timer = Number.isFinite(timeoutMs) && timeoutMs > 0 ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs) : null;
   let res;
   try {
     res = await fetchImpl('/api/ai-assist/find', {
@@ -44,10 +54,13 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(body),
-      ...(signal ? { signal } : {})
+      signal: controller.signal
     });
   } catch {
-    return { ok: false, reason: signal?.aborted ? 'cancelled' : 'unavailable', items: [] };
+    return { ok: false, reason: timedOut ? 'timeout' : signal?.aborted || controller.signal.aborted ? 'cancelled' : 'unavailable', items: [] };
+  } finally {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener?.('abort', abortFromCaller);
   }
   let data = null;
   try { data = await res.json(); } catch { data = null; }

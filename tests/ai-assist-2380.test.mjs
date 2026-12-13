@@ -1380,15 +1380,15 @@ const findTrees = () => ([
     { id: 'fm3', title: '셋째', keywords: [], date: '', createdOrder: 3, url: 'https://www.youtube.com/shorts/ownedvideo3', mediaMetadata: {} }
   ] }
 ]);
-function findWorld({ findMode = 'ok', findEnabled = true, trees = findTrees() } = {}) {
+function findWorld({ findMode = 'ok', findEnabled = true, trees = findTrees(), logs = [], rateLimiter = null } = {}) {
   const fake = createFakeAiAssistFetch({ findMode });
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId: PRODUCT, subjectId: J_SUBJECT }), productId: PRODUCT,
     assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled, userHashSecret: '비밀',
     fetchImpl: fake, oembedClient: createFakeFindOembedClient(),
-    loadTrees: async () => trees, log: () => {}
+    loadTrees: async () => trees, log: (record) => logs.push(record), ...(rateLimiter ? { rateLimiter } : {})
   });
-  return { fake, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
+  return { fake, logs, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
 }
 
 test('#2502 말로 찾기: 문장·트리 문맥·제외 목록을 보내고 재생목록·제외·oEmbed 실패를 버려 5개를 돌려준다', async () => {
@@ -1443,6 +1443,47 @@ test('#2502 말로 찾기: 스위치가 꺼져 있으면 503이고 창구를 부
   assert.equal(noContext.status, 400);
   assert.equal(noContext.body.error.code, 'find_invalid_request');
   assert.equal(bare.fake.state.calls.length, 0);
+});
+
+test('#2685 말로 찾기 앞단 실패(꺼짐·400·404·429)도 lane=find 기록을 한 줄씩 남긴다(검색어는 남기지 않는다)', async () => {
+  const cases = [];
+  const off = findWorld({ findEnabled: false });
+  const offRes = await off.ask({ query: '봄날 직캠' });
+  assert.deepEqual([offRes.status, offRes.body.error.code], [503, 'find_unavailable']);
+  cases.push(['오프', off.logs]);
+
+  const badId = findWorld();
+  const badIdRes = await badId.ask({ query: '봄날 직캠', tree_id: 'no spaces!' });
+  assert.deepEqual([badIdRes.status, badIdRes.body.error.code], [400, 'find_invalid_request']);
+  cases.push(['잘못된 트리 id', badId.logs]);
+
+  const noTree = findWorld();
+  const noTreeRes = await noTree.ask({ query: '봄날 직캠', tree_id: 'jt-none' });
+  assert.deepEqual([noTreeRes.status, noTreeRes.body.error.code], [404, 'tree_not_found']);
+  cases.push(['없는 트리', noTree.logs]);
+
+  const noMoment = findWorld();
+  const noMomentRes = await noMoment.ask({ query: '봄날 직캠', moment_id: 'fm999' });
+  assert.deepEqual([noMomentRes.status, noMomentRes.body.error.code], [404, 'moment_not_found']);
+  cases.push(['없는 순간', noMoment.logs]);
+
+  const bare = findWorld();
+  const bareRes = await bare.ask({});
+  assert.deepEqual([bareRes.status, bareRes.body.error.code], [400, 'find_invalid_request']);
+  cases.push(['문맥 없음', bare.logs]);
+
+  const limited = findWorld({ rateLimiter: { rate: async () => { throw new ApiError(429, 'rate_limited', '잠시 뒤 다시 시도해 주세요.'); } } });
+  const limitedRes = await limited.ask({ query: '봄날 직캠' });
+  assert.deepEqual([limitedRes.status, limitedRes.body.error.code], [429, 'rate_limited']);
+  cases.push(['속도 제한', limited.logs]);
+
+  for (const [name, logs] of cases) {
+    assert.equal(logs.length, 1, name + ' 기록 한 줄 ' + JSON.stringify(logs));
+    assert.equal(logs[0].lane, 'find', name);
+    assert.ok(typeof logs[0].result === 'string' && logs[0].result, name + ' result 코드만 ' + JSON.stringify(logs[0]));
+    assert.ok(!JSON.stringify(logs).includes('봄날 직캠'), name + ' 검색어는 기록에 남기지 않는다');
+  }
+  assert.deepEqual(cases.map(([, logs]) => logs[0].result), ['find_unavailable', 'find_invalid_request', 'tree_not_found', 'moment_not_found', 'find_invalid_request', 'rate_limited']);
 });
 
 test('#2502 말로 찾기: 순간 문맥은 서버가 본인 문서에서 만들고, 없는 순간은 404다', async () => {
