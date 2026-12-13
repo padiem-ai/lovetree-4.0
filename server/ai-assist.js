@@ -264,6 +264,8 @@ export function createAiAssistHandler({
   enabled = false,
   // #2502: 말로 찾기 스위치(LT_ASSIST_FIND_ENABLED) — 상태 읽기에만 실린다. 기본 꺼짐.
   findEnabled = false,
+  // #2521 2단계 A: 분류 점검 스위치(LT_ASSIST_REVIEW_ENABLED) — 상태 읽기에만 실린다. 기본 꺼짐.
+  reviewEnabled = false,
   timeoutMs = ASSIST_TIMEOUT_MS,
   askTimeoutMs = ASSIST_ASK_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
@@ -326,7 +328,7 @@ export function createAiAssistHandler({
       const path = String(req?.path ?? '');
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey) }, headers };
+        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey) }, headers };
       }
       const ask = path === ASSIST_ASK_PATH;
       if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
