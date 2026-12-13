@@ -90,6 +90,34 @@ test('#2351 대표 결정 D6: 제재 하나에 이의 신청은 안내 재료에
   await assert.rejects(() => d.community.appealSanction('alice', { body: '결정 뒤 한 번 더' }), error => error.status === 409 && error.code === 'appeal_exists');
 });
 
+test('#2351 후속: 내 소식 시작 줄이 이의 신청 상태 코드와 거절 사유를 싣는다(다른 사람 정보 없음)', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  const startLine = () => d.myNews.list('alice').then(news => news.lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start'));
+  const before = await startLine();
+  assert.equal(before.sanction.appealUsed, false);
+  assert.equal(before.sanction.appealStatus, undefined, '아직 안 낸 줄에는 상태 코드가 없다');
+  await d.community.appealSanction('alice', { body: '오해가 있었어요' });
+  const open = await startLine();
+  assert.equal(open.sanction.appealUsed, true);
+  assert.equal(open.sanction.appealStatus, 'open', '검토 중 상태 코드');
+  assert.equal(open.sanction.appealReason, undefined, '검토 중에는 거절 사유가 없다');
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  const rejected = await d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false, reason: '신고가 여러 건 확인됨' });
+  assert.equal(rejected.appeal.status, 'rejected');
+  const afterReject = await startLine();
+  assert.equal(afterReject.sanction.appealStatus, 'rejected', '거절 상태 코드');
+  assert.equal(afterReject.sanction.appealReason, '신고가 여러 건 확인됨', '거절 사유를 그대로 싣는다');
+  // 새 제재에 다시 내고 받아들이면 시작 줄 상태가 accepted가 된다.
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', days: 10, reason: '기간 조정' });
+  await d.community.appealSanction('alice', { body: '다시 봐 주세요' });
+  const second = await d.community.sanctionOverview(adminPrincipal);
+  const openAppeal = second.appeals.find(row => row.status === 'open');
+  await d.community.decideAppeal(adminPrincipal, openAppeal.id, { accept: true, reason: '확인 결과 오해' });
+  const afterAccept = await d.myNews.list('alice').then(news => news.lines.filter(line => line.kind === 'sanction' && line.sanction.phase === 'start').at(-1));
+  assert.equal(afterAccept.sanction.appealStatus, 'accepted', '받아들여짐 상태 코드');
+});
+
 test('#2351 제재: 경고는 쓰기를 막지 않고 처리 기록과 내 소식에 남는다', async () => {
   const d = await setup();
   const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'warn', reason: '주의하세요' });

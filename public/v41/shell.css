@@ -991,6 +991,8 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .my-news-action{min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px;font-weight:600}
 .my-news-action:disabled{opacity:.6}
 .my-news-done{font-size:13px;color:var(--lt-muted)}
+/* #2351 후속: 이미 낸 이의 신청의 상태 줄 — 단추 대신 조용한 한 줄로 보인다. */
+.my-news-appeal-state{flex:0 0 100%;min-width:0;font-size:13px;color:var(--lt-muted);overflow-wrap:anywhere}
 .my-news-summary,.my-news-source,.my-news-last{flex:0 0 100%;min-width:0}
 .my-news-summary{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
 .my-news-source{display:flex;align-items:last baseline;justify-content:space-between;gap:8px}
