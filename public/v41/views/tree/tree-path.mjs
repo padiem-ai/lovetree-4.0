@@ -15,6 +15,12 @@ export function chainIds(id, nodes) {
   return list.reverse();
 }
 
+/** #2675: 길 표시 이름. 빈 제목(공백 포함)과 잘못 저장돼 남은 'undefined'·'null' 문자열은 이름 없음('')으로 본다 — 화면은 사전의 기본 이름으로 채운다. */
+export function pathDisplayTitle(title) {
+  const text = String(title ?? '').trim();
+  return !text || text === 'undefined' || text === 'null' ? '' : text;
+}
+
 /** 저장한 길 가운데 지금 트리에 있는 순간만, 저장한 순서대로. */
 export function livePathIds(path, nodes) {
   return (Array.isArray(path?.momentIds) ? path.momentIds : []).map(String).filter((id) => nodes?.has?.(id));
