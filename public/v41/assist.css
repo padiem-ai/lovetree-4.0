@@ -144,6 +144,11 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
   /* 함께 보낼 내용 줄과 첫 말이 아래 제안 칸에 잘리지 않게: 문맥을 담아 연 판만 높이고 위 화면도 그만큼 줄인다. */
   body[data-lt-assist-context] #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(70%,calc(50% + 160px))}
   body[data-lt-assist=half][data-lt-assist-context] #stage>iframe{clip-path:inset(0 0 min(70%,calc(50% + 160px)) 0)}
+  /* #2688: 첫 말 아래 빠른 답 줄이 더해진 만큼 대화 칸·추천 칸의 위아래 여백을 줄여 함께 보낼 내용 줄이 가려지지 않게 한다. */
+  .lt-assist-panel .lt-assist-log{padding-block:8px;gap:8px}
+  .lt-assist-panel .lt-assist-suggest{padding-block:6px 8px}
+  .lt-assist-panel .lt-assist-suggest-title{margin-bottom:4px}
+  .lt-assist-panel .lt-assist-suggest-list{gap:6px}
 }
 @media(max-width:780px) and (max-height:520px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
   #stage>.lt-assist-panel[data-mode=half]:not([data-keyboard]){height:min(100%,max(50%,242px))}
