@@ -1172,6 +1172,12 @@ async function openTreePanelFixture(context, base, path, theme, note, thumbnails
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.theme', theme);
   }, theme);
+  await context.addInitScript(() => {
+    window.__lt1763DateStyles = 0;
+    addEventListener('message', event => {
+      if (event.data?.type === 'lt41-date-style') window.__lt1763DateStyles += 1;
+    });
+  });
   const publicVisit = path === 'visit';
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -1206,7 +1212,11 @@ async function openTreePanelFixture(context, base, path, theme, note, thumbnails
     return !view?.hidden && view?.contentDocument?.querySelector('#cards [data-id="m2"]')
       && Boolean(view.contentWindow.LTDEMO?.visitReadOnly) === publicVisit;
   }, publicVisit);
-  return { page, frame: await (await page.$('#view')).contentFrame() };
+  const frame = await (await page.$('#view')).contentFrame();
+  // 셸은 첫 값과 같은 날짜 표기를 1600ms 뒤 한 번 더 보낸다. 같은 값이어도 트리는 카드 DOM을 다시 만들어
+  // 그 사이의 닫기·자판 순서가 초점을 잃을 수 있으므로, 이 시험의 사용자 동작은 두 신호를 받은 안정 상태에서 시작한다.
+  await frame.waitForFunction(() => window.__lt1763DateStyles >= 2, null, { timeout: 10000 });
+  return { page, frame };
 }
 
 test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 이어진다', {
@@ -1325,15 +1335,16 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           assert.equal(await first.getAttribute('aria-pressed'), 'false');
           assert.equal(await second.getAttribute('aria-pressed'), 'true');
           await close.click();
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
+          await frame.waitForFunction(() => document.getElementById('treeDetail').hidden && document.activeElement?.dataset.id === 'm2');
           assert.equal(await panel.isVisible(), false);
           assert.deepEqual(await stage.boundingBox(), closedBox, '닫으면 트리가 전체 폭으로 돌아옴');
           assert.equal(await second.evaluate(node => node === document.activeElement), true, '닫은 뒤 마지막으로 고른 칸에 초점');
 
           await first.press('Enter');
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'visible' });
+          await panel.waitFor({ state: 'visible' });
+          await frame.waitForFunction(() => document.activeElement?.id === 'treeDetailClose');
           await page.keyboard.press('Escape');
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
+          await frame.waitForFunction(() => document.getElementById('treeDetail').hidden && document.activeElement?.dataset.id === 'm1');
           assert.equal(await panel.isVisible(), false);
           assert.equal(await first.evaluate(node => node === document.activeElement), true, 'Esc로 닫은 뒤 첫 칸에 초점');
           await second.click();

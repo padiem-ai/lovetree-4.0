@@ -404,12 +404,17 @@ test('#1434 순간 0개 트리는 책 화면 여섯 조건에서 오류 없이 �
         await page.goto(origin+'/v41/?account=1',{waitUntil:'load'});
         await page.waitForFunction(()=>window.LT41?.tree?.moments?.length===0,null, {timeout:20000});
         await page.locator('[data-view="track59-sketchbook.html"]').first().evaluate(el=>el.click());
-        await page.waitForTimeout(900);
+        await waitForShownScreen(page,{path:'track59-sketchbook'},20000);
         const frame=page.frames().find(f=>f.url().includes('track59-sketchbook'));
         assert.ok(frame,width+'/'+theme+': 책 화면이 열린다');
-        const bookText=await frame.locator('body').innerText();
+        // 정적 도구·쪽 넘김은 빈 트리 스크립트가 실행되기 전에도 innerText에 보인다. 실제 빈 안내가 보이는 상태를 기다린다.
+        await frame.waitForFunction(()=>{
+          const note=document.querySelector('.book-empty');
+          return note&&note.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&/순간.*없|비어 있|빈 트리/.test(note.textContent);
+        },null,{timeout:20000});
+        const bookText=await frame.locator('.book-empty').innerText();
         assert.match(bookText,/순간.*없|비어 있|빈 트리/,width+'/'+theme+': 빈 트리 안내('+bookText.slice(0,180)+')');
-        await page.waitForTimeout(450);
+        await frame.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
         assert.deepEqual(errors,[],width+'/'+theme+': 오류 0건');
       }finally{await context.close();}
     }

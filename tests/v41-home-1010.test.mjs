@@ -55,10 +55,13 @@ function treeMix1010({ subject, count }) {
   return t;
 }
 
-async function boot1010(browser, { width = 1440, member = true, mix = false, theme = '', motion = false } = {}) {
+async function boot1010(browser, { width = 1440, member = true, mix = false, theme = '', motion = false, returning = false } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  if (returning) await ctx.addInitScript(() => {
+    try { localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {}
+  });
   // 셸 문서가 받는 메시지를 기록한다 — 예시 카드 누름이 lt41-example로 이어지는지 잰다.
   await ctx.addInitScript(t => {
     window.__lt1010msgs = [];
@@ -330,7 +333,7 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
   const browser = await chromium1010.launch({ headless: true });
   try {
     for (const theme of ['night', 'garden']) for (const width of [1440, 1920]) {
-      const h = await boot1010(browser, { width, theme, motion: true });
+      const h = await boot1010(browser, { width, theme, motion: true, returning: true });
       try {
         await h.frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none'); }, null, { timeout: 20000 });
         // 새 소식 카드는 안내 줄 큐(#353)를 탄다 — 토스트가 먼저 떠 있으면 카드 글자가 차 있어도
