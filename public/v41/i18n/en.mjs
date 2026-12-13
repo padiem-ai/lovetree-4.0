@@ -1117,6 +1117,7 @@ export default {
   'explore.nextMomentAria': 'Next moment',
   'explore.queueNow': 'Now',
   'explore.currentTreeHeading': 'Tree containing this moment',
+  'explore.otherOwnerTrees': 'More public trees by this member',
   'explore.currentTreeVisit': 'View tree',
   'explore.currentTreeCounts': 'Moments {moments} · Hearts {hearts} · Comments {comments} · Saves {saves}',
   'explore.queueNext': 'Next',

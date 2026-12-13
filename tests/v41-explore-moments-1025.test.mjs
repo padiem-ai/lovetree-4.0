@@ -160,6 +160,27 @@ test('#2708 순간이 든 트리 묶음은 트리 카드의 숫자를 그대로 
   } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close();}
 });
 
+test('#2708 다른 공개 트리는 명예회원일 때만 공개 항목을 보여준다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if(skip) assert.fail(skip); const browser=await chromium.launch({headless:true});let world;
+  try {
+    const owner=items[0].owner, trees=[
+      {shareId:items[0].shareId,title:'일반 트리',owner},
+      {shareId:items[3].shareId,title:'명예 트리',owner},
+      {shareId:'public-other-000000001',title:'공개 트리',owner},
+      {shareId:'private-other-00000001',title:'비공개 트리',owner,isPublic:false},
+      {shareId:'hidden-other-000000001',title:'숨긴 트리',owner,status:'hidden'}
+    ];
+    world=await boot(browser,{width:1440,height:900,theme:'night',trees});
+    const panel=world.page.locator('.moments-context');
+    assert.equal(await panel.getByText('이 회원의 다른 공개 트리').count(),0);
+    await world.page.locator('.moments-preview-next .moments-preview-card').filter({hasText:'세로 순간 4'}).click();
+    await panel.getByText('이 회원의 다른 공개 트리').waitFor({state:'visible',timeout:5000});
+    assert.equal(await panel.getByText('공개 트리',{exact:true}).count(),1);
+    assert.equal(await panel.getByText('비공개 트리',{exact:true}).count(),0);
+    assert.equal(await panel.getByText('숨긴 트리',{exact:true}).count(),0);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
 // 판 영역의 실제 픽셀 다양성 —naturalWidth만 보면 빈 판을 통과시킨다(#1025 CTO 재검수).
 async function panelPixels(page, panel) {
   const box = await panel.locator('.moments-card').boundingBox();

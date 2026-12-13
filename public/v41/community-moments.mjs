@@ -109,7 +109,7 @@ let soundButton=null;
  function paintCurrentTree(item){
   treeInfo.hidden=true;treeInfo.replaceChildren();
   if(!sidePreviews?.matches||!item?.shareId)return;
-  void momentTrees.currentTree(item).then(tree=>{
+  void Promise.all([momentTrees.currentTree(item),momentTrees.ownerTrees(item)]).then(([tree,others])=>{
    if(!tree||current()!==item||!sidePreviews?.matches)return;
    const heading=el('h3','',t('explore.currentTreeHeading'));
    const link=el('a','moments-current-tree-link',tree.title||tree.subject||t('explore.publicTreeFallback'));
@@ -117,7 +117,13 @@ let soundButton=null;
    const summary=el('p','',tree.summary||'');summary.hidden=!tree.summary;
    const counts=el('p','',t('explore.currentTreeCounts',{moments:Number(tree.momentCount)||0,hearts:Number(tree.stats?.hearts)||0,comments:Number(tree.stats?.comments)||0,saves:Number(tree.saveCount)||0}));
    const visit=el('a','moments-current-tree-visit',t('explore.currentTreeVisit'));visit.href=link.href;visit.onclick=link.onclick;
-   treeInfo.replaceChildren(heading,link,summary,counts,visit);treeInfo.hidden=false;
+   treeInfo.replaceChildren(heading,link,summary,counts,visit);
+   if(others.length){
+    const group=el('section','moments-owner-trees');group.append(el('h3','',t('explore.otherOwnerTrees')));
+    for(const other of others){const a=el('a','',other.title||other.subject||t('explore.publicTreeFallback'));a.href=visitEntryRoute(other.shareId);group.append(a);}
+    treeInfo.append(group);
+   }
+   treeInfo.hidden=false;
   }).catch(()=>{});
  }
  const previewInfo=el('button','moments-preview-info');previewInfo.type='button';previewInfo.setAttribute('aria-controls',context.id);

@@ -44,9 +44,10 @@ export function momentArtist(moment){
  return null;
 }
 // 같은 영상 → 같은 가수 → 인기 공개 트리 순서. 현재 트리·비공개·발견에서 내린 트리·중복은 뺀다.
+const publicTree=tree=>tree&&typeof tree.shareId==='string'&&tree.shareId&&tree.isPublic!==false&&tree.public!==false&&tree.visibility!=='private'&&tree.discoverable!==false&&!['revoked','hidden','suspended'].includes(tree.status)&&tree.owner?.suspended!==true;
 export function relatedPublicTrees({moment,popular=[],matching=[],sameArtist=[]}){
  const currentShareId=typeof moment?.shareId==='string'?moment.shareId:'';
- const publicItems=trees=>(Array.isArray(trees)?trees:[]).filter(tree=>tree&&typeof tree.shareId==='string'&&tree.shareId&&tree.shareId!==currentShareId&&tree.isPublic!==false&&tree.public!==false&&tree.visibility!=='private'&&tree.discoverable!==false&&tree.status!=='revoked');
+ const publicItems=trees=>(Array.isArray(trees)?trees:[]).filter(tree=>publicTree(tree)&&tree.shareId!==currentShareId);
  const known=new Map();
  for(const tree of [...publicItems(sameArtist),...publicItems(popular)])if(!known.has(tree.shareId))known.set(tree.shareId,tree);
  const result=new Map();
@@ -108,12 +109,22 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
  async function currentTree(item){
   if(!item?.shareId||viewerHide?.hidesTree?.(item))return null;
   const cached=await popularTrees();
-  const found=cached.find(tree=>tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree));
+  const found=cached.find(tree=>publicTree(tree)&&tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree));
   if(found)return found;
   const handle=item.owner?.handle;
   if(!handle)return null;
   const rows=await once('owner:'+handle,()=>api.discover({owner:handle,limit:24,sort:'popular'}));
-  return rows.find(tree=>tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree))||null;
+  return rows.find(tree=>publicTree(tree)&&tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree))||null;
  }
- return{paint,currentTree,reset(){++paintTurn;list.replaceChildren();}};
+ async function ownerTrees(item){
+  const handle=item?.owner?.handle;
+  if(item?.aiTester!==true||!handle)return [];
+  const select=rows=>rows.filter(tree=>publicTree(tree)&&tree.shareId!==item.shareId&&tree.owner?.handle===handle&&!viewerHide?.hidesTree?.(tree));
+  const cached=select(await popularTrees());
+  if(cached.length>=3)return cached.slice(0,3);
+  const rows=await once('owner:'+handle,()=>api.discover({owner:handle,limit:24,sort:'popular'}));
+  const distinct=new Map([...cached,...select(rows)].map(tree=>[tree.shareId,tree]));
+  return [...distinct.values()].slice(0,3);
+ }
+ return{paint,currentTree,ownerTrees,reset(){++paintTurn;list.replaceChildren();}};
 }

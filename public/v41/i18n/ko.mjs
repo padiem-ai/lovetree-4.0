@@ -1120,6 +1120,7 @@ export default {
   'explore.nextMomentAria': '다음 순간',
   'explore.queueNow': '지금',
   'explore.currentTreeHeading': '이 순간이 든 트리',
+  'explore.otherOwnerTrees': '이 회원의 다른 공개 트리',
   'explore.currentTreeVisit': '트리 보기',
   'explore.currentTreeCounts': '순간 {moments} · 마음 {hearts} · 댓글 {comments} · 담은 수 {saves}',
   'explore.queueNext': '다음',
