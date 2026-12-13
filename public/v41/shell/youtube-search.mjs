@@ -114,7 +114,7 @@ export function createYoutubeSearch(deps = {}) {
     const query = String(findInput?.value ?? '').trim();
     const findCtx = deps.findContext?.() || {};
     if (!query && !findCtx.tree_id) { setFindStatus(t('assistFind.queryNeeded')); return; }
-    if (deps.ensureWritable && !deps.ensureWritable()) return;
+    if (deps.ensureWritable && !deps.ensureWritable()) { setFindStatus(t('assist.find.unavailable')); return; }
     const my = ++findToken;
     setFindStatus(t('assist.find.searching'));
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
