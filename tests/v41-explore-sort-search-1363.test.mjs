@@ -299,7 +299,8 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
     // (최근 댓글 created_at, 없으면 s.created_at) DESC, s.created_at DESC, s.share_id DESC.
     // 시험 자료의 공유 아이디는 도우미가 만드는 값(shareextra2…·shareextra4…)이라 내림차순이면 visitor가 앞선다.
     // 그래서 차례를 고정하지 않고, 같은 이름 두 트리에 공개 아이디가 하나씩 붙는지를 본다.
-    assert.deepEqual([...state.handles].sort(),['@third_moon','@visitor_pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
+    // #2669 보충: #2633 뒤 올린 사람 줄은 모든 카드에 있고 내 카드는 '나'라 함께 센다.
+    assert.deepEqual([...state.handles].sort(),['@third_moon','@visitor_pearl','나'],width+'/'+theme+' 같은 이름 카드에 공개 아이디, 내 카드는 나');
     assert.equal(state.aiHints,1,width+'/'+theme+' AI 카드에 뜻 줄이 있다');
     assert.equal(state.overflow,0,width+'/'+theme+' 가로 넘침 0');
     // #2504: 같은 이름 카드의 @아이디는 사람 페이지(#u/아이디)로 가는 별도 링크다. 카드 전체 단추(덮개)와 겹쳐도 링크가 위에서 눌리고,
