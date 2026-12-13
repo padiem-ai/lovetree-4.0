@@ -159,6 +159,7 @@ test('#2710 첫 동기화 전 서재 다음 트리를 누르면 마지막 화면
     await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
     await page.locator('#stage-loading').waitFor({ state: 'visible', timeout: 3000 });
     assert.equal(await page.evaluate(() => document.body.classList.contains('home-screen')), false, '서재를 누르면 첫 화면을 남기지 않는다');
+    if (process.env.LT_NAV_2710_CAPTURE_DIR) await page.screenshot({ path: process.env.LT_NAV_2710_CAPTURE_DIR + '/01-wait.png' });
     await page.locator('#tree-views button[data-view="track61-tree.html"]').click();
     assert.equal(await page.evaluate(() => document.body.classList.contains('home-screen')), false, '트리를 누른 뒤에도 첫 화면이 아니다');
     release();
@@ -166,6 +167,19 @@ test('#2710 첫 동기화 전 서재 다음 트리를 누르면 마지막 화면
     assert.equal(new URL(page.url()).hash.startsWith('#my/tree'), true, '마지막에 누른 트리 주소가 유지된다');
     await page.waitForTimeout(1600);
     assert.match(await page.locator('#view').evaluate(frame => frame.contentWindow.location.pathname), /track61-tree/, '늦은 서재 화면이 덮지 않는다');
+    // 느린 서재 전환 중 보이는 프레임이 비워져도 이후 트리 선택이 앞선 서재에 덮이지 않는다.
+    let releaseShelf, shelfRequested;
+    const shelfHold = new Promise(resolve => { releaseShelf = resolve; });
+    const shelfSeen = new Promise(resolve => { shelfRequested = resolve; });
+    await page.route('**/track32-bookshelf.html**', async route => { shelfRequested(); await shelfHold; await route.continue().catch(() => {}); });
+    await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
+    await shelfSeen;
+    await page.locator('#view').evaluate(frame => frame.contentWindow.location.replace('about:blank'));
+    await page.waitForFunction(() => document.getElementById('view').contentWindow.location.href === 'about:blank');
+    await page.locator('#tree-views button[data-view="track61-tree.html"]').click();
+    releaseShelf();
+    await page.waitForTimeout(1800);
+    assert.match(await page.locator('#view').evaluate(frame => frame.contentWindow.location.pathname), /track61-tree/, '빈 프레임으로 새 전환을 해도 앞선 서재는 나타나지 않는다');
   } finally {
     release();
     await context.close();
@@ -205,6 +219,7 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
     const failed = page.locator('#stage-loading-failed');
     assert.equal(await failed.isVisible(), true, '10초 뒤 실패를 보인다');
     assert.match(await failed.innerText(), /불러오지 못했어요/);
+    if (process.env.LT_NAV_2710_CAPTURE_DIR) await page.screenshot({ path: process.env.LT_NAV_2710_CAPTURE_DIR + '/02-retry.png' });
     assert.equal(await failed.getByRole('button', { name: '다시 시도' }).isVisible(), true);
     assert.equal(await page.locator('#stage-loading-retry').isVisible(), false, '페이지 전체 새로고침이 아니다');
     await failed.getByRole('button', { name: '다시 시도' }).click();

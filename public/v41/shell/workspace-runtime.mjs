@@ -55,10 +55,13 @@ export function createWorkspaceRuntime(ctx){
   let authWait=0;
   function waitAuthThenEmpty(){
     (0,ctx.$)('empty').hidden=true;
-    const failed=()=>ctx.shellStageLoading.fail('auth',{noun:'내 기록',onRetry:()=>{
-      waitAuthThenEmpty();
-      void ctx.startMember().catch(failed);
-    }});
+    const failed=()=>{
+      if(!ctx.shellStageLoading.isActive('auth'))return;
+      ctx.shellStageLoading.fail('auth',{noun:'내 기록',onRetry:()=>{
+        waitAuthThenEmpty();
+        void ctx.startMember().catch(failed);
+      }});
+    };
     ctx.shellStageLoading.start('auth',{onTimeout:failed});
     // 회원 상태가 바뀔 때(member-runtime)는 settleAuthWait를 바로 부른다. 머리줄 확정처럼 다른 길로 끝날 때를 위해 짧게도 살펴본다.
     if(!authWait)authWait=setInterval(settleAuthWait,100);
