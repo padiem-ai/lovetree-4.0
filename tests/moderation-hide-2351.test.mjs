@@ -787,3 +787,82 @@ test('#2351 예약 저장소가 던지면 실패 한 줄을 남기고 댓글은 
   assert.equal(failureLines[0].includes('본문노출금지'), false);
   assert.equal(failureLines[0].includes('평범한 응원'), false);
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #2351 묶음 B: 숨김 전파를 표면별로 고정한다 (팬 추천·둘러보기·방문·담기·내 소식·무대 색인 SQL).
+test('#2351 보완: 팬 추천은 숨긴 순간을 빼고 복원하면 돌아오며 기준 순간을 숨기면 묶음이 비어 있다', async () => {
+  const d = await setup();
+  const VIDEO2 = 'https://www.youtube.com/watch?v=abc1234567A';
+  let bobTree = createTree({ subject: '보람', title: '보람 무대', note: '', emotion: '설렘', date: '2026-11-01', url: VIDEO2 }, CLOCK);
+  bobTree = addMoment(bobTree, { title: '보람 둘째', note: '', url: VIDEO2, date: '2026-11-02' }, bobTree.moments[0].id, CLOCK);
+  bobTree = { ...bobTree, moments: bobTree.moments.map(m => ({ ...m, keywords: ['노래:테스트곡'] })) };
+  await d.workspace.write(principal('bob'), { state: { version: 1, trees: [bobTree] }, expectedRevision: 0, clientKey: 'bob-2351b' });
+  let bobShare = await d.shareRepo.create({ productId: PRODUCT, shareId: 'b'.repeat(24), subjectId: 'bob', treeId: bobTree.id, entryMomentId: bobTree.moments[0].id, view: 'book', momentCount: 2 });
+  bobShare = await d.shareRepo.setDiscoverable({ productId: PRODUCT, subjectId: 'bob', shareId: bobShare.shareId, discoverable: true });
+  d.communityRepo.seedShares([d.share, bobShare]);
+
+  const bySongTag = () => d.community.fanPicks({ tag: '테스트곡', viewerSubjectId: null });
+  const before = await bySongTag();
+  assert.ok(before.items.some(item => item.videoId === 'dQw4w9WgXcQ' && item.fanCount === 1), '앨리스 영상이 팬 추천 묶음에 있다');
+  for (const moment of d.tree.moments) {
+    await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, moment.id, { hidden: true, reason: '점검' });
+  }
+  assert.ok(!(await bySongTag()).items.some(item => item.videoId === 'dQw4w9WgXcQ'), '순간을 모두 숨기면 그 영상 묶음이 팬 추천에서 빠진다');
+  assert.ok((await bySongTag()).items.some(item => item.videoId === 'abc1234567A'), '다른 주인의 같은 곡 묶음은 남는다');
+  for (const moment of d.tree.moments) {
+    await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, moment.id, { hidden: false, reason: '정상 확인' });
+  }
+  assert.ok((await bySongTag()).items.some(item => item.videoId === 'dQw4w9WgXcQ'), '복원하면 팬 추천에 돌아온다');
+
+  const base = await d.community.fanPicks({ shareId: d.share.shareId, momentId: d.tree.moments[0].id, viewerSubjectId: null });
+  assert.ok(base.items.some(item => item.videoId === 'abc1234567A'), '기준 순간이 있으면 같은 곡의 다른 영상을 묶는다');
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, d.tree.moments[0].id, { hidden: true, reason: '점검' });
+  const baseHidden = await d.community.fanPicks({ shareId: d.share.shareId, momentId: d.tree.moments[0].id, viewerSubjectId: null });
+  assert.equal(baseHidden.items.length, 0, '기준 순간을 숨기면 묶음을 찾지 못한다');
+});
+
+test('#2351 보완: 트리 숨김은 둘러보기 후보·방문·담기·공감에서 빠지고 복원하면 돌아온다', async () => {
+  const d = await setup();
+  const listed = () => d.communityRepo.listDiscoverableSummaries({ productId: PRODUCT, viewerSubjectId: null, limit: 240 });
+  assert.ok((await listed()).some(row => row.share.shareId === d.share.shareId), '숨기기 전 둘러보기 후보에 있다');
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '신고 반복' });
+  assert.ok(!(await listed()).some(row => row.share.shareId === d.share.shareId), '숨기면 둘러보기 후보에서 빠진다');
+  await assert.rejects(() => d.shares.readVisit(d.share.shareId, {}), error => error.status === 404, '방문 화면도 막힌다');
+  await assert.rejects(() => d.community.favorite('bob', d.share.shareId, true), error => error.status === 404, '담기도 막힌다');
+  await assert.rejects(() => d.community.react('bob', d.share.shareId, true, 'heart'), error => error.status === 404, '공감도 막힌다');
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: false, reason: '정상 확인' });
+  assert.ok((await listed()).some(row => row.share.shareId === d.share.shareId), '복원하면 둘러보기 후보에 돌아온다');
+  const visit = await d.shares.readVisit(d.share.shareId, {});
+  assert.equal(visit.body.tree.moments.length, 3, '복원하면 방문 화면이 열린다');
+  const fav = await d.community.favorite('bob', d.share.shareId, true);
+  assert.ok(fav, '복원하면 다시 담을 수 있다');
+});
+
+test('#2351 보완: 순간·트리 숨김은 주인 내 소식에 알림 줄을 만들지 않는다(D8)', async () => {
+  const d = await setup();
+  await d.community.comment('bob', d.share.shareId, '응원해요', 'ck-2351b-news');
+  const targets = { [d.tree.id]: d.tree.moments.map(moment => moment.id) };
+  const linesOf = () => d.communityRepo.listMyNewsLines({ productId: PRODUCT, subjectId: 'alice', targets });
+  const unreadOf = () => d.communityRepo.unreadNewsCount({ productId: PRODUCT, subjectId: 'alice', targets });
+  const before = await linesOf();
+  assert.ok(before.length >= 1, '댓글 알림 줄이 먼저 있다');
+  const beforeUnread = await unreadOf();
+  await d.community.hideMomentDirect(adminPrincipal, d.share.shareId, d.tree.moments[1].id, { hidden: true, reason: '광고성 링크' });
+  assert.equal((await linesOf()).length, before.length, '순간 숨김은 내 소식 줄을 더하지 않는다');
+  assert.equal(await unreadOf(), beforeUnread, '순간 숨김은 안 읽은 수를 올리지 않는다');
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: true, reason: '신고 반복' });
+  assert.equal((await linesOf()).length, 0, '트리 숨김 뒤에는 그 트리 소식 줄도 함께 빠진다(숨김 알림 줄은 생기지 않는다)');
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_moment').length, 1, '처리 기록은 그대로 남는다');
+  assert.equal(hiddenAuditOf(d.communityRepo, 'hide_share').length, 1);
+  await d.community.hideTreeDirect(adminPrincipal, d.share.shareId, { hidden: false, reason: '정상 확인' });
+  assert.equal((await linesOf()).length, before.length, '복원하면 소식 줄이 돌아온다');
+});
+
+test('#2351 보완: 무대 색인 후보 SQL은 숨긴 트리·정지 주인을 거르고 순간 SQL은 숨긴 순간을 거른다', async () => {
+  const { eligibleStageTreesSql } = await import('../server/db/stage-visibility-sql.js');
+  const eligible = eligibleStageTreesSql();
+  assert.ok(eligible.includes('lovetree_community_hidden_shares'), '숨긴 트리를 거른다');
+  assert.ok(eligible.includes("ms.kind IN ('suspend','suspend_permanent','force_withdraw')"), '정지·영구 정지·강제 탈퇴 주인을 거른다');
+  const moments = visibleStageMomentsSql();
+  assert.ok(moments.includes('lovetree_community_hidden_moments'), '숨긴 순간을 거른다');
+});
