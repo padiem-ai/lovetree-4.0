@@ -290,7 +290,7 @@ test('#2501 안내 한 줄: limited·unavailable·꺼짐·400·500은 한 줄 �
           await page.locator('.lt-assist-msg[data-state=notice]').waitFor();
           assert.match(await logText(page), pattern, l);
           assert.equal(await page.locator('.lt-a2ui-card').count(), 0, l + ' 카드 없음');
-          assert.equal(await page.locator('.lt-assist-suggest-btn:not(:disabled)').count(), 2, l + ' 제안 단추가 바로 다시 켜진다');
+          assert.equal(await page.locator('#assist-panel button[data-feature="tree_tidy"]:not(:disabled)').count(), 1, l + ' 제안 단추가 바로 다시 켜진다');
           // 화면을 막지 않는다: 머리줄 단추가 눌리고, 아래 화면이 그대로 받는다.
           const view = await box(page, '#view');
           assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, { x: view.x + view.width / 2, y: view.y + 20 }), 'view', l + ' 아래 화면이 입력을 받는다');
@@ -437,7 +437,7 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       assert.equal(record.assistCalls[0].body.question, ko['assist.suggest.translate.tone'], '누른 빠른 단추 문구가 질문이다');
       await page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent: { type: 'selection', id: 'm1', title: '고른 글', text: '다른 종류의 내용' } } })));
       assert.match(await page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, '다른 type은 기존 트리 첫 말');
-      assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 2, '다른 type은 기존 제안 둘');
+      assert.deepEqual((await page.locator('#assist-panel button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature))).sort(), ['intro', 'more_videos', 'tree_check', 'tree_tidy'], '다른 type은 트리 제안 넷(끄인 find·점검은 숨김)');
       assert.equal(await page.locator('#assist-panel button[data-assist-question]').count(), 0, '다른 type에는 번역 빠른 부탁이 없다');
       assert.equal(await page.locator('#assist-panel .lt-assist-context summary').innerText(), ko['assist.question.context'].replace('{title}', '고른 글'), '다른 type의 요약 형식은 그대로');
       // 한국어 원문이면 첫 빠른 부탁은 지금처럼 '영어로'다 (#2567).
@@ -448,7 +448,7 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
     try {
       await openPanel(plain.page);
       assert.match(await plain.page.locator('#assist-panel [data-kind=greeting]').innerText(), /도우미 시험 트리/, 'type 없는 기본 판은 기존 첫 말');
-      assert.equal(await plain.page.locator('#assist-panel button[data-feature]').count(), 2, 'type 없는 기본 판은 기존 제안 둘');
+      assert.deepEqual((await plain.page.locator('#assist-panel button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature))).sort(), ['intro', 'more_videos', 'tree_check', 'tree_tidy'], 'type 없는 기본 판은 트리 제안 넷(끄인 find·점검은 숨김)');
       assert.equal(await plain.page.locator('#assist-panel button[data-assist-question]').count(), 0, 'type 없는 기본 판에는 번역 빠른 부탁이 없다');
     } finally { await plain.context.close(); }
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -585,13 +585,14 @@ test('#2501 A2UI 그리기(v1.0 기본 카탈로그): 글·행·열·목록 템�
         go.click();
         return {
           steps, action: actions[0], lastModel: models.at(-1), problems,
-          xss: window.__xss === 1, helloText: root.querySelector('.lt-a2ui-text').textContent, imgs: root.querySelectorAll('img').length,
+          xss: window.__xss === 1, helloText: root.querySelector('.lt-a2ui-text').textContent, imgs: root.querySelectorAll('img').length, imgSrc: root.querySelector('img')?.getAttribute('src') || '',
           listTexts: [...root.querySelectorAll('.lt-a2ui-list .lt-a2ui-card .lt-a2ui-text')].map((n) => n.textContent), weight: root.querySelector('[data-weighted]')?.style.getPropertyValue('--lt-a2ui-weight'),
           radios: [...root.querySelectorAll('.lt-a2ui-option input')].map((n) => [n.type, n.checked]), formatted: root.querySelector('.lt-a2ui-row .lt-a2ui-text').textContent, hr: root.querySelector('hr')?.dataset.axis
         };
       });
-      assert.deepEqual(out.problems.filter((code, i, all) => all.indexOf(code) === i).sort(), ['UNKNOWN_COMPONENT', 'UNSUPPORTED_COMPONENT'].filter((c) => c === 'UNSUPPORTED_COMPONENT'), 'Image·Modal은 그리지 않고 알린다');
-      assert.equal(out.imgs, 0, 'Image는 그리지 않는다(주소·그림을 열지 않는다)');
+      assert.deepEqual(out.problems.filter((code, i, all) => all.indexOf(code) === i).sort(), ['UNSUPPORTED_COMPONENT'], 'Modal만 그리지 않고 알린다(Image는 https만 그린다)');
+      assert.equal(out.imgs, 1, 'Image는 https 그림으로 그린다');
+      assert.equal(out.imgSrc, 'https://example.com/x.png', 'Image 주소는 준 값 그대로만 쓴다');
       assert.equal(out.xss, false);
       assert.equal(out.helloText, '<img src=x onerror=window.__xss=1>', '글은 HTML로 해석하지 않고 글자 그대로');
       assert.deepEqual(out.listTexts, ['첫째', '둘째'], '목록 템플릿: 상대 경로로 항목마다');

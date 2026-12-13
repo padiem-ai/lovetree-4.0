@@ -1,13 +1,13 @@
 // #2501: A2UI(Google, https://github.com/google/A2UI) v1.0 규격의 데이터 쪽 — 화면을 모른다(DOM 없음).
 // 메시지(createSurface·updateComponents·updateDataModel·deleteSurface)를 받아 표면(surface)별 컴포넌트 표와 데이터 모델을 들고,
 // 데이터 연결(@path), 함수 호출(@call), 검사(@checks), 동작(action.event)을 계산한다. 그리는 일은 a2ui-render.mjs가 맡는다.
-// 구현 범위: 기본 카탈로그(basic v1)의 Text·Row·Column·List·Card·Divider·Button·CheckBox·ChoicePicker·TextField·Icon과
-// 함수 required·length·not·and·or·formatString. 나머지(Image·Video·AudioPlayer·Tabs·Modal·Slider·DateTimeInput, regex·numeric·email·format*·pluralize·openUrl)는
+// 구현 범위: 기본 카탈로그(basic v1)의 Text·Row·Column·List·Card·Divider·Button·CheckBox·ChoicePicker·TextField·Icon·Image와
+// 함수 required·length·not·and·or·formatString. 나머지(Video·AudioPlayer·Tabs·Modal·Slider·DateTimeInput, regex·numeric·email·format*·pluralize·openUrl)는
 // 그리거나 계산하지 않고 문제(problem)로만 알린다 — PR 본문의 '표현하지 못한 부분'이 이 목록이다.
 export const A2UI_VERSION = '1.0';
 export const BASIC_CATALOG_ID = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
-export const SUPPORTED_COMPONENTS = Object.freeze(['Text', 'Row', 'Column', 'List', 'Card', 'Divider', 'Button', 'CheckBox', 'ChoicePicker', 'TextField', 'Icon']);
-export const UNSUPPORTED_COMPONENTS = Object.freeze(['Image', 'Video', 'AudioPlayer', 'Tabs', 'Modal', 'Slider', 'DateTimeInput']);
+export const SUPPORTED_COMPONENTS = Object.freeze(['Text', 'Row', 'Column', 'List', 'Card', 'Divider', 'Button', 'CheckBox', 'ChoicePicker', 'TextField', 'Icon', 'Image']);
+export const UNSUPPORTED_COMPONENTS = Object.freeze(['Video', 'AudioPlayer', 'Tabs', 'Modal', 'Slider', 'DateTimeInput']);
 export const SUPPORTED_FUNCTIONS = Object.freeze(['required', 'length', 'not', 'and', 'or', 'formatString']);
 const ID_PATTERN = /^[\p{XID_Start}_][\p{XID_Continue}]*$/u;
 const ENVELOPES = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];

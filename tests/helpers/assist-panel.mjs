@@ -37,7 +37,7 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
     if (url.pathname === '/api/account') return route.fulfill(json({ ok: true, subject: workspace.subject, email: 'member@example.test' }));
     if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled, findEnabled, reviewEnabled }));
     if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
-    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask|find|tree-review)$/)?.[1];
+    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask|find|tree-review|more-videos)$/)?.[1];
     if (lane) {
       const sent = route.request().postDataJSON();
       record.assistCalls.push({ lane, body: sent, at: Date.now() });
@@ -70,3 +70,5 @@ export const findReplyItem = (n) => ({ url: `https://www.youtube.com/watch?v=fin
 export const findReply = (count = 5, { partial = false, dropped = 0 } = {}) => ({ items: Array.from({ length: count }, (_, i) => findReplyItem(i + 1)), partial, dropped });
 // #2521 2단계 A: 분류 점검 가짜 답은 우리 서버가 돌려주는 모양(status·findings·proposals) 그대로다.
 export const reviewReply = ({ findings = [], proposals = [], status = 'ok', considered = 0, remaining = 0 } = {}) => ({ status, findings, proposals, considered, remaining });
+// #2521 2단계 B: 추가할 만한 영상 가짜 답은 우리 서버가 돌려주는 모양(status·candidates·findEnabled) 그대로다.
+export const moreVideosReply = ({ candidates = [], status = 'ok', findEnabled = false } = {}) => ({ status, candidates, findEnabled });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pointerTokens, tokensToPointer, readTokens, writeTokens, evaluate, formatString, failedChecks, childEntries, resolveAction, createSurfaceStore, isComponentId, BASIC_CATALOG_ID } from '../public/v41/assist/a2ui-model.mjs';
 import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assist-store.mjs';
-import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
+import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
 import { findVideosBySpeech } from '../public/v41/ai-assist.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
@@ -154,6 +154,53 @@ test('#2501 소개글 카드: 세 종류·이미 있는 글은 기본 체크 해
   const result = await feature.apply({ use: [true, false, true], text: ['고친 소개', '첫 장', '  고친 한 줄  '] }, { payload: card.payload, ctx });
   assert.deepEqual([result.ok, result.count], [true, 2]);
   assert.deepEqual(saved.blurbs, [{ treeId: 't1', input: { intro: '고친 소개', shareLine: '  고친 한 줄  ' } }], '체크한 글만, 사용자가 고친 글로');
+});
+
+test('#2521B 추가할 만한 영상 카드: 후보 → 썸네일·종류 표시·체크, 체크한 것만 골라서 담기', async () => {
+  const feature = createMoreVideosFeature({ t });
+  const savedVideos = [];
+  const { ctx } = fakeContext({ addVideos: (payload) => { savedVideos.push(payload); return { ok: true, count: payload.items.length }; } });
+  const card = feature.card({ status: 'ok', data: { findEnabled: true, candidates: [
+    { kind: 'same_song', videoId: 'summ1111111', url: 'https://www.youtube.com/watch?v=summ1111111', title: '슈퍼샤이 무대 A', channel: '채널A', thumbnail: 'https://i.ytimg.com/vi/summ1111111/mqdefault.jpg' },
+    { kind: 'fan_scene', videoId: 'long1111111', url: 'https://www.youtube.com/watch?v=long1111111', title: '콘서트 실황', channel: '채널L', thumbnail: '', startSeconds: 103, fanCount: 3 },
+    { kind: 'same_song', videoId: '짧다', url: 'https://www.youtube.com/watch?v=짧다', title: '버릴 후보', channel: '', thumbnail: '' }
+  ] } }, ctx, 7);
+  assert.equal(card.surfaceId, 'more_7');
+  assert.deepEqual(card.payload.candidates.map((c) => [c.kind, c.videoId]), [['same_song', 'summ1111111'], ['fan_scene', 'long1111111']], '영상 id가 온전한 후보만 남긴다');
+  assert.deepEqual([card.payload.candidates[1].startSeconds, card.payload.candidates[1].fanCount], [103, 3], '장면 초와 사람 수를 함께 들고 간다');
+  const store = surfaceFor(card);
+  const surface = store.get('more_7');
+  assert.deepEqual(store.model('more_7'), { picked: [false, false] }, '처음에는 아무것도 체크하지 않는다');
+  assert.equal(surface.components.get('more_img_0').component, 'Image', '썸네일이 있는 후보는 그림을 그린다');
+  assert.match(surface.components.get('more_img_0').url, /ytimg\.com/, '썸네일 주소가 실린다');
+  assert.equal(surface.components.get('more_img_1'), undefined, '썸네일이 없으면 그림 칸을 만들지 않는다');
+  assert.match(surface.components.get('more_sub_0').text, /같은 노래 다른 무대/, '같은 노래 종류를 표시한다');
+  assert.match(surface.components.get('more_sub_1').text, /팬이 많이 담은 장면/, '팬 장면 종류를 표시한다');
+  assert.match(surface.components.get('more_sub_1').text, /팬 3명/, '몇 명이 담았는지도 적는다');
+  assert.match(surface.components.get('more_sub_1').text, /1:43부터/, '장면 시작 시각을 적는다');
+  assert.match(surface.components.get('find_hint').text, /말로 찾기/, 'find가 켜져 있을 때만 말로 찾기 안내를 남긴다');
+  assert.equal(surface.components.get('save_label').text, '골라서 담기', '저장 단추 이름은 골라서 담기');
+  assert.equal(checksOf(surface, 'save', { picked: [false, false] }).length, 1, '체크가 없으면 담기 단추가 꺼진다');
+  assert.deepEqual(checksOf(surface, 'save', { picked: [true, false] }), [], '하나라도 체크하면 켜진다');
+  const action = resolveAction(surface.components.get('save').action, { model: { picked: [true, false] }, scope: [] }, { surfaceId: 'more_7', sourceComponentId: 'save' });
+  assert.deepEqual(action.context, { picked: [true, false] });
+  assert.equal(savedVideos.length, 0, '카드를 만드는 것만으로는 담지 않는다');
+  const first = await feature.apply({ picked: [true, false] }, { payload: card.payload, ctx });
+  assert.deepEqual([first.ok, first.count], [true, 1]);
+  assert.deepEqual(savedVideos, [{ treeId: 't1', items: [{ url: 'https://www.youtube.com/watch?v=summ1111111', title: '슈퍼샤이 무대 A', channel: '채널A' }] }], '체크한 후보만 담기 길로 넘긴다');
+  const second = await feature.apply({ picked: [false, true] }, { payload: card.payload, ctx });
+  assert.deepEqual([second.ok, second.count], [true, 1]);
+  assert.equal(savedVideos[1].items[0].startSeconds, 103, '장면 후보는 시작 초를 함께 넘긴다');
+  assert.equal((await feature.apply({ picked: [false, false] }, { payload: card.payload, ctx })).ok, false, '체크가 없으면 담지 않는다');
+  assert.equal(savedVideos.length, 2, '체크 없는 호출로는 새로 담지 않는다');
+  assert.equal(feature.savedText({ count: 2 }), '2개를 담았어요.');
+  assert.equal(feature.available({ ...ctx, treeId: '' }).ok, false, '트리가 없으면 쓸 수 없다');
+  assert.equal(feature.available({ ...ctx, writable: false }).ok, false, '읽기 전용이면 쓸 수 없다');
+  assert.equal(feature.card({ status: 'nothing', data: { candidates: [] } }, ctx, 8), null, '후보가 없으면 카드가 없다(안내 한 줄로 끝난다)');
+  const seen = [];
+  const outcome = await feature.request(ctx, { fetchImpl: async (url, init) => { seen.push([url, JSON.parse(init.body)]); return { ok: true, status: 200, json: async () => ({ status: 'nothing', candidates: [] }) }; } });
+  assert.deepEqual(seen, [['/api/ai-assist/more-videos', { tree_id: 't1' }]], '서버 길로 트리 번호만 보낸다');
+  assert.equal(outcome.status, 'nothing', '빈 답은 안내 문구로 이어진다');
 });
 
 test('#2501 엔진: 요청은 한 번에 하나·카드나 한 줄 안내로 끝남·저장은 save 동작에서만·취소는 아무것도 바꾸지 않음', async () => {

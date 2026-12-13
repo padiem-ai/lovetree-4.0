@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {serve} from './helpers/screen-audit.mjs';
-import {openAssist, assistWorkspace, tidyReply} from './helpers/assist-panel.mjs';
+import {openAssist, assistWorkspace, tidyReply, moreVideosReply} from './helpers/assist-panel.mjs';
 
 const REQUIRE = process.env.LT_TREE_CHECK_2521_REQUIRE === '1';
 const SKIP = REQUIRE ? false : 'LT_TREE_CHECK_2521_REQUIRE=1 일 때 실행';
@@ -147,5 +147,76 @@ test('#2521 390 ⋯ 메뉴: AI 부탁 항목 선택 후 닫힘', {skip: SKIP, ti
     assert.equal(await frame.locator('.lt-toolbar-menu').evaluate((menu) => menu.hidden), true, '도우미 판 뒤의 ⋯ 메뉴가 닫힌다');
   } finally {
     await run.context.close();
+  }
+});
+
+// #2521 2단계 B: '추가할 만한 영상 찾아 줘' — 후보 카드(썸네일·종류·체크), 체크한 것만 골라서 담기, 결과 없음 한 줄.
+const MORE_CANDIDATES = [
+  {kind: 'same_song', videoId: 'summ1111111', url: 'https://www.youtube.com/watch?v=summ1111111', title: '슈퍼샤이 무대 A', channel: '채널A', thumbnail: 'https://i.ytimg.com/vi/summ1111111/mqdefault.jpg'},
+  {kind: 'fan_scene', videoId: 'long1111111', url: 'https://www.youtube.com/watch?v=long1111111', title: '콘서트 실황 전체', channel: '채널L', thumbnail: 'https://i.ytimg.com/vi/long1111111/mqdefault.jpg', startSeconds: 103, fanCount: 3}
+];
+
+test('#2521B 추가할 만한 영상: 후보 카드에서 체크한 것만 담고 결과 없음은 한 줄 안내', {skip: SKIP, timeout: 300000}, async (t) => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless: true});
+  t.after(async () => { await browser.close(); server.close(); });
+  const run = await openAssist(browser, base, {
+    answers: {'more-videos': moreVideosReply({candidates: MORE_CANDIDATES, findEnabled: true})}
+  });
+  try {
+    const {page, record} = run;
+    const problems = [];
+    page.on('pageerror', (e) => problems.push(e.message));
+    await openTree(run);
+    const more = page.locator('#assist-panel button[data-feature="more_videos"]');
+    assert.equal(await more.count(), 1, '트리 판에 추가할 만한 영상 단추가 있다');
+    assert.equal((await more.textContent()).trim(), '추가할 만한 영상 찾아 줘');
+    await more.click();
+    await page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('슈퍼샤이 무대 A'), null, {timeout: 20000});
+    const logText = await page.evaluate(() => document.querySelector('#assist-panel .lt-assist-log')?.innerText || '');
+    assert.match(logText, /추가할 만한 영상이 2개/, '후보 수를 알린다: ' + logText.slice(0, 300));
+    assert.match(logText, /같은 노래 다른 무대/, '같은 노래 종류 표시: ' + logText.slice(0, 300));
+    assert.match(logText, /팬이 많이 담은 장면/, '팬 장면 종류 표시: ' + logText.slice(0, 300));
+    assert.match(logText, /말로 찾기/, 'find가 켜져 있을 때 안내가 남는다');
+    const thumbs = await page.locator('#assist-panel .lt-a2ui-image').evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src') || ''));
+    assert.equal(thumbs.length, 2, '후보마다 썸네일 그림이 있다');
+    assert.ok(thumbs.every((src) => src.includes('ytimg.com')), '썸네일 주소: ' + JSON.stringify(thumbs));
+    assert.deepEqual(record.assistCalls.filter((c) => c.lane === 'more-videos').map((c) => c.body), [{tree_id: 't1'}], '한 번만, 트리 번호만 보낸다');
+    const applyBtn = page.locator('#assist-panel button[data-component-id="save"]');
+    assert.equal(await applyBtn.isDisabled(), true, '체크 전에는 골라서 담기가 꺼져 있다');
+    const before = await page.evaluate(() => (window.LT41?.trees?.find((t) => t.id === 't1') || window.LT41?.tree)?.moments?.length ?? -1);
+    await page.locator('#assist-panel [data-component-id="more_pick_0"] input').click();
+    assert.equal(await applyBtn.isDisabled(), false, '체크하면 켜진다');
+    await applyBtn.click();
+    await page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('1개를 담았어요'), null, {timeout: 20000});
+    // 저장은 델타 PATCH로 갈 수 있어 화면 모델이 최종 기준이다.
+    await page.waitForFunction((url) => {
+      const lt = window.LT41;
+      const tree = lt?.trees?.find((t) => t.id === 't1') || lt?.tree;
+      return Array.isArray(tree?.moments) && tree.moments.some((m) => m.url === url);
+    }, 'https://www.youtube.com/watch?v=summ1111111', {timeout: 20000});
+    const afterUrls = await page.evaluate(() => {
+      const lt = window.LT41;
+      const tree = lt?.trees?.find((t) => t.id === 't1') || lt?.tree;
+      return (tree?.moments || []).map((m) => m.url || '');
+    });
+    assert.equal(afterUrls.length, before + 1, '체크한 후보 하나만 담긴다: ' + JSON.stringify(afterUrls));
+    assert.ok(!afterUrls.includes('https://www.youtube.com/watch?v=long1111111'), '체크하지 않은 후보는 담지 않는다');
+    assert.deepEqual(problems, []);
+  } finally {
+    await run.context.close();
+  }
+
+  const empty = await openAssist(browser, base, {
+    answers: {'more-videos': moreVideosReply({status: 'nothing', candidates: []})}
+  });
+  try {
+    await openTree(empty);
+    await empty.page.locator('#assist-panel button[data-feature="more_videos"]').click();
+    await empty.page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('지금은 추천할 영상이 없어요'), null, {timeout: 20000});
+    assert.equal(empty.record.assistCalls.filter((c) => c.lane === 'more-videos').length, 1, '한 번만 묻고 안내로 끝난다');
+  } finally {
+    await empty.context.close();
   }
 });
