@@ -225,3 +225,40 @@ window.LT41 = { source: 'server', writable: true, owned: true, momentId: 'm1', p
     await new Promise(r => server.close(r));
   }
 });
+
+test('#2656 화면: 보드 카드의 첫 순간 이름표는 뿌리 순간 하나에만 붙는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  const host2656 = moments => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>첫 순간 이름표 호스트</title></head><body>
+<script>
+window.LT41 = { source: 'server', writable: true, owned: true, momentId: 'm1', prefs: {}, tree: { id: 't1', title: '이름표 트리', moments: ${JSON.stringify(moments)}, edges: [] } };
+</script>
+<iframe src="/v41/views/track58-pinboard.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
+  const m2656 = (id, parentId, x, y) => ({ id, title: '순간 ' + id.slice(1), date: '2026-01-0' + id.slice(1), emotion: '설렘', note: '메모', parentId, url: '', x, y, rot: 0, color: 'rose', keywords: [] });
+  const cases = [
+    ['한 줄로 이어진 트리', [m2656('m1', null, 120, 150), m2656('m2', 'm1', 470, 190), m2656('m3', 'm2', 820, 140), m2656('m4', 'm3', 1170, 200)]],
+    ['가지가 있는 트리', [m2656('m1', null, 120, 150), m2656('m2', 'm1', 470, 110), m2656('m3', 'm1', 470, 300), m2656('m4', 'm2', 820, 110)]],
+    ['부모 없는 순간이 여럿인 트리', [m2656('m1', null, 120, 150), m2656('m2', null, 470, 190), m2656('m3', null, 820, 140), m2656('m4', null, 1170, 200)]]
+  ];
+  const server = await serve(Object.fromEntries(cases.map(([label, moments], i) => ['/2656-host-' + i + '.html', host2656(moments)])));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [i, [label]] of cases.entries()) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        const page = await context.newPage();
+        await page.goto(`http://127.0.0.1:${server.address().port}/2656-host-${i}.html`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => {
+          const d = document.querySelector('iframe')?.contentDocument;
+          return d?.documentElement?.dataset?.ltBoardView === 'ready' && d.querySelectorAll('#cardLayer .card[data-id]').length >= 4;
+        }, null, { timeout: 20000 });
+        const frame = page.frames().find(f => /track58-pinboard/.test(f.url()));
+        assert.ok(frame, label + ' — 보드 프레임이 열린다');
+        await frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const tagged = await frame.evaluate(() => [...document.querySelectorAll('#cardLayer .card')].filter(c => c.querySelector('.firstTag')).map(c => c.dataset.id));
+        assert.deepEqual(tagged, ['m1'], label + ' — 첫 순간 이름표는 뿌리 순간 하나에만 붙는다');
+      } finally { await context.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise(r => server.close(r));
+  }
+});
