@@ -95,7 +95,8 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       aiCount: 0,
       lastAt: event.at,
       lastBody: sanctionNoticeText({ kind: event.kind, endsAt: event.endsAt, reason: event.reason }, event.phase),
-      sanction: { phase: event.phase, kind: event.kind, endsAt: event.endsAt, reason: event.reason, sanctionId: event.sanctionId }
+      // #2351 대표 결정 D6(12-13): 제재 하나에 이의 신청은 1회 — 이미 낸 제재는 화면에서도 다시 열지 않게 표를 함께 준다.
+      sanction: { phase: event.phase, kind: event.kind, endsAt: event.endsAt, reason: event.reason, sanctionId: event.sanctionId, appealUsed: event.phase === 'start' && appeals.some(appeal => appeal.sanctionId === event.sanctionId) }
     }));
   }
   return {

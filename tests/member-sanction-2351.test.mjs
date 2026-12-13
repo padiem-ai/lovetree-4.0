@@ -71,6 +71,25 @@ const adminPrincipal = principal('admin');
 const isRestricted = error => error instanceof ApiError && error.status === 403 && error.code === 'member_write_restricted';
 const key = () => testId('key');
 
+test('#2351 대표 결정 D6: 제재 하나에 이의 신청은 안내 재료에 표시되고 결정 뒤에도 다시 낼 수 없다', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  const before = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(before.sanction.appealUsed, false, '아직 이의 신청을 내지 않은 제재는 낼 수 있다');
+  await d.community.appealSanction('alice', { body: '오해가 있었어요' });
+  const after = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(after.sanction.appealUsed, true, '이미 낸 제재는 다시 낼 수 없다고 표시한다');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '한 번 더' }), error => error.status === 409 && error.code === 'appeal_exists');
+  // 거절 사유는 D6 그대로 필수다.
+  const overview = await d.community.sanctionOverview(adminPrincipal);
+  await assert.rejects(() => d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false }), error => error.code === 'appeal_reason_required');
+  const rejected = await d.community.decideAppeal(adminPrincipal, overview.appeals[0].id, { accept: false, reason: '확인됨' });
+  assert.equal(rejected.appeal.status, 'rejected');
+  const afterDecision = (await d.myNews.list('alice')).lines.find(line => line.kind === 'sanction' && line.sanction.phase === 'start');
+  assert.equal(afterDecision.sanction.appealUsed, true, '결정 뒤에도 같은 제재에는 다시 낼 수 없다');
+  await assert.rejects(() => d.community.appealSanction('alice', { body: '결정 뒤 한 번 더' }), error => error.status === 409 && error.code === 'appeal_exists');
+});
+
 test('#2351 제재: 경고는 쓰기를 막지 않고 처리 기록과 내 소식에 남는다', async () => {
   const d = await setup();
   const applied = await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'warn', reason: '주의하세요' });

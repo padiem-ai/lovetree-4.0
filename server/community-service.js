@@ -1416,6 +1416,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const history=await communityRepo.listSanctions({productId,subjectId});
    const active=effectiveSanction(history[0]||null,now());
    if(!active)throw new ApiError(404,'sanction_not_found','이의 신청할 제재가 없어요.');
+   // #2351 대표 결정 D6(12-13): 다른 제재에 낸 이의 신청을 지금 제재 것으로 바꾸지 않는다 — 제재가 바뀌었으면 다시 열어 주세요.
    if(sanctionId!==undefined&&sanctionId!==null&&Number(sanctionId)!==active.id)throw new ApiError(409,'sanction_changed','제재가 바뀌었어요. 다시 열어 주세요.');
    const row=await communityRepo.createAppeal({productId,subjectId,sanctionId:active.id,body:text,at:new Date(now()).toISOString()});
    if(!row)throw new ApiError(409,'appeal_exists','이 제재에는 이미 이의 신청을 보냈어요.');

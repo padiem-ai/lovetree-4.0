@@ -42,10 +42,12 @@ export function sanctionNewsText(line) {
   return t('sanction.news.start', { kind: sanctionKindLabel(info.kind), until: sanctionUntil(info.endsAt) }) + reason;
 }
 
-/** 이의 신청 단추를 다는 줄 — 시작 줄만(끝·풀림·결과 줄에는 달지 않는다). 재료가 없는 옛 줄은 지금처럼 단다. */
+/** 이의 신청 단추를 다는 줄 — 시작 줄만(끝·풀림·결과 줄에는 달지 않는다). 재료가 없는 옛 줄은 지금처럼 단다.
+ *  #2351 대표 결정 D6(12-13): 이미 이의 신청을 낸 제재 시작 줄에도 달지 않는다(제재 하나에 한 번). */
 export function sanctionLineCanAppeal(line) {
   if (line?.kind !== 'sanction') return false;
-  return !line.sanction || line.sanction.phase === 'start';
+  if (!line.sanction || line.sanction.phase === 'start') return line?.sanction?.appealUsed !== true;
+  return false;
 }
 
 /**

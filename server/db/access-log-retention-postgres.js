@@ -14,6 +14,9 @@ export const ACCOUNT_DELETION_RETENTION_DAYS = 90;
 // #2351 3단계: 강제 탈퇴 회원의 자료는 90일 보관한 뒤 정리 작업이 지운다. 제재 행·차단 이메일 행은 1년 보관한다.
 export const FORCE_WITHDRAW_RETENTION_DAYS = 90;
 export const SANCTION_RETENTION_DAYS = 365;
+// #2351 대표 결정 D1(12-13): 처리 기록(lovetree_community_moderation_audit)은 90일 보관한 뒤 정리 작업이 지운다.
+// 다른 운영 로그(90일)와 같은 기간이지만 표가 달라 상수로 따로 둔다 — 제재 기록 1년과 섞지 않는다.
+export const MODERATION_AUDIT_RETENTION_DAYS = 90;
 // #2382: 일반 탈퇴 이메일 해시(원문 없음)는 90일 보관한 뒤 지운다 — 탈퇴·재가입 반복을 세는 동안만 둔다.
 export const WITHDRAWAL_EMAIL_HASH_RETENTION_DAYS = 90;
 
@@ -30,12 +33,6 @@ export const ACCESS_LOG_RETENTION_TARGETS = Object.freeze([
   }),
   Object.freeze({
     table: 'lovetree_product_role_audit',
-    timestamp: 'changed_at',
-    key: Object.freeze(['id']),
-    order: 'changed_at, id'
-  }),
-  Object.freeze({
-    table: 'lovetree_community_moderation_audit',
     timestamp: 'changed_at',
     key: Object.freeze(['id']),
     order: 'changed_at, id'
@@ -113,6 +110,44 @@ export async function deleteExpiredAccessLogs(pool, {
 
 function purgeCutoffIso(now, days) {
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+// #2351 대표 결정 D1(12-13): 처리 기록은 90일이 지난 것만 배치로 지운다(기존 정리와 같은 상한·잠금 방식, ACCESS_LOG와 같은 기간).
+export async function deleteExpiredModerationAudits(pool, {
+  now = new Date(),
+  batchSize = 500,
+  maxBatches = 4
+} = {}) {
+  if (!pool || typeof pool.query !== 'function') throw new TypeError('PostgreSQL query pool is required');
+  const current = now instanceof Date ? new Date(now) : new Date(now);
+  if (!Number.isFinite(current.getTime())) throw new RangeError('now must be a valid date');
+  boundedInteger(batchSize, 'batchSize', 1, 5000);
+  boundedInteger(maxBatches, 'maxBatches', 1, 20);
+  const cutoff = purgeCutoffIso(current, MODERATION_AUDIT_RETENTION_DAYS);
+  const sql = `WITH expired AS (
+    SELECT id FROM lovetree_community_moderation_audit
+    WHERE changed_at <= $1
+    ORDER BY changed_at, id
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+  )
+  DELETE FROM lovetree_community_moderation_audit AS target USING expired
+  WHERE target.id = expired.id
+  RETURNING 1`;
+  let deleted = 0;
+  try {
+    for (let batch = 0; batch < maxBatches; batch += 1) {
+      const result = await pool.query(sql, [cutoff, batchSize]);
+      const removed = Number(result.rowCount ?? 0);
+      if (!Number.isSafeInteger(removed) || removed < 0 || removed > batchSize) throw new Error('moderation audit cleanup returned an invalid batch count');
+      deleted += removed;
+      if (removed < batchSize) break;
+    }
+    return { cutoff, deleted };
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return { cutoff, deleted: 0 };
+    throw error;
+  }
 }
 
 // 로그인 없이 보낸 의견 6개월(183일) 보관 — 답글을 먼저 지우고 본문을 배치로 지운다.

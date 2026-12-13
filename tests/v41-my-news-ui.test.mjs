@@ -345,6 +345,8 @@ test('#2351 내 소식 제재 줄 — 시작·끝·풀림·이의 결과를 사�
     assert.equal(sanctionNewsText(SANCTION_LINE('appeal', 'accepted')), '이의 신청을 받아들였어요. 제재가 풀렸어요.');
     assert.equal(sanctionNewsText({ kind: 'sanction', lastBody: '옛 줄' }), '옛 줄', '재료가 없는 옛 줄은 서버 한 줄');
     assert.equal(sanctionLineCanAppeal(start), true);
+    // #2351 대표 결정 D6(12-13): 이미 낸 제재 시작 줄에는 이의 신청 단추를 달지 않는다.
+    assert.equal(sanctionLineCanAppeal(SANCTION_LINE('start', 'restrict_write', { sanctionId: 9, appealUsed: true })), false, '이미 낸 제재에는 단추 없음');
     assert.equal(sanctionLineCanAppeal(SANCTION_LINE('end', 'restrict_write')), false);
     assert.equal(sanctionLineCanAppeal(SANCTION_LINE('appeal', 'rejected')), false);
     const html = renderMyNews([start, SANCTION_LINE('end', 'suspend')]);

@@ -148,6 +148,7 @@ export function mountSanctionNotice({ document: doc = globalThis.document, win =
   return {
     check: options => show(options),
     // 내 소식의 이의 신청 — 지금 살아 있는 제재가 있으면(경고 포함) 창을 열고 true, 없으면 false(부르는 쪽이 의견 창을 연다).
+    // #2351 대표 결정 D6(12-13): 제재 하나에 이의 신청은 한 번만 — 이미 낸 제재는 창을 열어도 칸이 열리지 않는다(서버도 다시 받지 않는다).
     openAppeal: async () => !!(await show({ force: true, includeWarn: true, focusAppeal: true })),
     close,
     model: () => lastModel,
