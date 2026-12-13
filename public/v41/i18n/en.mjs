@@ -1339,6 +1339,7 @@ export default {
   'assist.nothing.tidy': 'No untagged moments. Every moment has tags.',
   'assist.nothing.intro': 'There are no moments to write about yet.',
   'assist.nothing.review': 'There are no moments to review yet.',
+  'assist.nothing.reviewEmpty': 'No fixes found.',
   'assist.nothing.more': 'No videos to suggest right now.',
   'assist.more.head': 'Found {count} videos you might like. Pick the ones to add.',
   'assist.more.pick': 'Add',

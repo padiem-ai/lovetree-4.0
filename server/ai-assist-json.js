@@ -307,27 +307,48 @@ export function buildReviewRequest({ subjectId, tree, locale = 'ko', userHashSec
   };
 }
 
-/** 창구 답을 다시 검사한다 — 요청에 없는 순간·가지, 한도를 넘는 태그, 지금과 같은 제안, 순환이 되는 가지 이동은 버린다. */
+// #2646 tidySentId와 같은 맞추기 — 보낸 id 집합을 대소문자 겹침까지 미리 색인한다.
+function sentIdIndex(ids) {
+  const sent = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
+  const sentByLower = new Map();
+  for (const id of sent) {
+    const key = id.toLowerCase();
+    if (sentByLower.has(key) && sentByLower.get(key) !== id) sentByLower.set(key, null);
+    else if (!sentByLower.has(key)) sentByLower.set(key, id);
+  }
+  return { sent, sentByLower };
+}
+
+/** 창구 답을 다시 검사한다 — 요청에 없는 순간·가지, 한도를 넘는 태그, 지금과 같은 제안, 순환이 되는 가지 이동은 버린다.
+ * id는 tidy(#2646)와 같이 숫자·앞뒤 공백·대소문자만 다르게 와도 보낸 id로 맞춘다(모호하면 버린다). 빈 reason은 버리지 않는다.
+ * 버린 이유별 개수는 droppedByReason(drop_reasons와 같은 객체)으로 돌려준다 — id 값·글 내용은 싣지 않는다. */
 export function normalizeReviewAnswer(raw, request) {
-  const sent = new Set(request.sentIds);
-  const sentBranches = new Set(request.sentBranchIds);
-  let dropped = 0;
+  const moments = sentIdIndex(request?.sentIds);
+  const branches = sentIdIndex(request?.sentBranchIds);
+  const droppedByReason = {};
+  const drop = (reason) => bumpDropped(droppedByReason, reason);
   const findings = [];
   for (const entry of Array.isArray(raw?.findings) ? raw.findings : []) {
-    if (findings.length >= REVIEW_FINDINGS_LIMIT) { dropped += 1; continue; }
+    if (findings.length >= REVIEW_FINDINGS_LIMIT) { drop('findings_over_limit'); continue; }
     const kind = typeof entry?.kind === 'string' ? entry.kind : '';
-    const branchId = entry?.branch_id ?? null;
-    if (!REVIEW_KINDS.includes(kind) || Object.hasOwn(entry ?? {}, 'branch_ids')
-      || (branchId !== null && (typeof branchId !== 'string' || !sentBranches.has(branchId)))
-      || (kind !== 'tag_mismatch' && branchId === null)) { dropped += 1; continue; }
+    if (!REVIEW_KINDS.includes(kind)) { drop('unknown_kind'); continue; }
+    if (Object.hasOwn(entry ?? {}, 'branch_ids')) { drop('branch_ids_present'); continue; }
+    const rawBranchId = entry?.branch_id ?? null;
+    let branchId = null;
+    if (rawBranchId !== null) {
+      branchId = tidySentId(rawBranchId, branches.sent, branches.sentByLower);
+      if (!branchId) { drop('unknown_branch'); continue; }
+    } else if (kind !== 'tag_mismatch') { drop('missing_branch'); continue; }
     const momentIds = [];
-    for (const id of Array.isArray(entry?.moment_ids) ? entry.moment_ids : []) {
-      if (typeof id !== 'string' || !sent.has(id) || momentIds.includes(id)) { dropped += 1; continue; }
+    for (const rawId of Array.isArray(entry?.moment_ids) ? entry.moment_ids : []) {
+      const id = tidySentId(rawId, moments.sent, moments.sentByLower);
+      if (!id) { drop('unknown_moment'); continue; }
+      if (momentIds.includes(id)) { drop('duplicate_moment_id'); continue; }
       momentIds.push(id);
     }
-    if (!momentIds.length) { dropped += 1; continue; }
+    if (!momentIds.length) { drop('no_valid_moments'); continue; }
     const reason = clip(entry?.reason, REVIEW_REASON_MAX);
-    if (typeof entry?.reason === 'string' && Array.from(entry.reason.trim()).length > REVIEW_REASON_MAX) dropped += 1;
+    if (typeof entry?.reason === 'string' && Array.from(entry.reason.trim()).length > REVIEW_REASON_MAX) drop('reason_too_long');
     findings.push({ kind, moment_ids: momentIds, branch_id: branchId, reason });
   }
   const createsCycle = (momentId, branchId) => {
@@ -343,32 +364,33 @@ export function normalizeReviewAnswer(raw, request) {
   const proposals = [];
   const seenProposals = new Set();
   for (const entry of Array.isArray(raw?.proposals) ? raw.proposals : []) {
-    if (proposals.length >= REVIEW_PROPOSALS_LIMIT) { dropped += 1; continue; }
+    if (proposals.length >= REVIEW_PROPOSALS_LIMIT) { drop('proposals_over_limit'); continue; }
     const type = typeof entry?.type === 'string' ? entry.type : '';
-    const momentId = typeof entry?.moment_id === 'string' ? entry.moment_id : '';
-    if (!sent.has(momentId) || seenProposals.has(momentId)) { dropped += 1; continue; }
-    seenProposals.add(momentId);
+    const momentId = tidySentId(entry?.moment_id, moments.sent, moments.sentByLower);
+    if (!momentId) { drop('unknown_moment'); continue; }
+    if (seenProposals.has(momentId)) { drop('duplicate_moment'); continue; }
     if (type === 'tag_change') {
-      const tags = [];
-      for (const rawTag of Array.isArray(entry.tags) ? entry.tags : []) {
-        const tag = typeof rawTag === 'string' ? rawTag.replace(CONTROL_CHARS, ' ').trim() : '';
-        if (!tag || Array.from(tag).length > REVIEW_TAG_MAX_CHARS || tags.includes(tag) || tags.length >= REVIEW_TAGS_PER_MOMENT) { dropped += 1; continue; }
-        tags.push(tag);
-      }
+      const tags = proposalTags(entry.tags, REVIEW_TAGS_PER_MOMENT, REVIEW_TAG_MAX_CHARS, droppedByReason);
+      if (!tags.length) { drop('no_valid_tags'); continue; }
       const current = request.currentTags.get(momentId) || [];
       const unchanged = tags.length === current.length && tags.every((tag, i) => tag === current[i]);
-      if (!tags.length || unchanged) { dropped += 1; continue; }
+      if (unchanged) { drop('unchanged_proposal'); continue; }
+      seenProposals.add(momentId);
       proposals.push({ type, moment_id: momentId, tags });
     } else if (type === 'branch_move') {
-      const branchId = typeof entry?.branch_id === 'string' ? entry.branch_id : '';
-      if (!sentBranches.has(branchId) || branchId === request.currentBranch.get(momentId) || createsCycle(momentId, branchId)) { dropped += 1; continue; }
+      const branchId = tidySentId(entry?.branch_id, branches.sent, branches.sentByLower);
+      if (!branchId) { drop('unknown_branch'); continue; }
+      if (branchId === request.currentBranch.get(momentId)) { drop('same_branch'); continue; }
+      if (createsCycle(momentId, branchId)) { drop('branch_cycle'); continue; }
+      seenProposals.add(momentId);
       proposals.push({ type, moment_id: momentId, branch_id: branchId });
     } else {
-      dropped += 1;
+      drop('unknown_type');
       continue;
     }
   }
-  return { findings, proposals, trimmed: dropped > 0, dropped };
+  const dropped = Object.values(droppedByReason).reduce((sum, count) => sum + count, 0);
+  return { findings, proposals, trimmed: dropped > 0, dropped, droppedByReason, drop_reasons: droppedByReason };
 }
 
 // #2502 말로 찾기: 주소는 watch·youtu.be·shorts만 영상 주소로 본다(재생목록·live·embed·맨 id는 버린다).
@@ -684,22 +706,29 @@ export function createAssistJsonHandler({
         const code = error instanceof LaneError ? error.code : 'assist_unreachable';
         const reason = error instanceof LaneError && error.reason ? error.reason : 'unreachable';
         log(lane === 'tree_review'
-          ? { lane, result: code, reason, dropped: 0 }
+          ? { lane, result: code, reason, dropped: 0, drop_reasons: {} }
           : { lane, result: code, reason, ms: now() - started, moments: built.considered, ...(lane === 'tree_tidy' ? { dropped: {} } : {}), ...(error?.fields?.length ? { invalid: error.fields } : {}) });
         emit(metrics.failed);
         if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: FAILURE_MESSAGES[code] || FAILURE_MESSAGES.assist_unreachable } });
         throw error;
       }
-      if (answer.status === 'limited') { emit(metrics.limited); log(lane === 'tree_review' ? { lane, result: 'limited', reason: 'upstream_limited', dropped: 0 } : { lane, result: 'limited', ms: now() - started, ...(lane === 'tree_tidy' ? { dropped: {} } : {}) }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
+      if (answer.status === 'limited') { emit(metrics.limited); log(lane === 'tree_review' ? { lane, result: 'limited', reason: 'upstream_limited', dropped: 0, drop_reasons: {} } : { lane, result: 'limited', ms: now() - started, ...(lane === 'tree_tidy' ? { dropped: {} } : {}) }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
       if (lane === 'tree_review') {
         const normalized = normalizeReviewAnswer(answer, built);
-        if (answer.status === 'unavailable' || (!normalized.findings.length && !normalized.proposals.length)) {
-          const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(answer.findings) && !Array.isArray(answer.proposals) ? 'shape' : 'empty';
-          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, dropped: normalized.dropped }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
+        if (answer.status === 'unavailable') {
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason: 'upstream_unavailable', dropped: normalized.dropped, drop_reasons: normalized.droppedByReason }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
+        }
+        if (!normalized.findings.length && !normalized.proposals.length) {
+          // 전부 버려졌거나 창구가 빈 답을 줬으면 실패가 아니라 빈 결과로 알린다(화면: 고칠 곳을 찾지 못했어요).
+          // 두 칸 모두 배열이 아니면 모양이 깨진 답으로 보고 종전대로 unavailable/shape을 쓴다.
+          if (!Array.isArray(answer.findings) && !Array.isArray(answer.proposals)) {
+            emit(metrics.unavailable); log({ lane, result: 'unavailable', reason: 'shape', dropped: normalized.dropped, drop_reasons: normalized.droppedByReason }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
+          }
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason: 'empty', dropped: normalized.dropped, drop_reasons: normalized.droppedByReason }); return reply(200, { status: 'nothing', findings: [], proposals: [], considered: built.considered, remaining: built.remaining ?? 0 });
         }
         const status = answer.status === 'partial' || normalized.trimmed ? 'partial' : 'ok';
         emit(metrics.ok);
-        log({ lane, result: status, reason: normalized.trimmed ? 'filtered' : answer.status === 'partial' ? 'upstream_partial' : 'ok', dropped: normalized.dropped });
+        log({ lane, result: status, reason: normalized.trimmed ? 'filtered' : answer.status === 'partial' ? 'upstream_partial' : 'ok', dropped: normalized.dropped, drop_reasons: normalized.droppedByReason });
         return reply(200, { status, findings: normalized.findings, proposals: normalized.proposals, considered: built.considered, remaining: built.remaining ?? 0 });
       }
       const normalized = lane === 'tree_tidy' ? normalizeTidyAnswer(answer, built) : normalizeIntroAnswer(answer, built);
@@ -718,7 +747,7 @@ export function createAssistJsonHandler({
       });
     } catch (error) {
       if (error instanceof ApiError) { if (lane === 'find') log({ lane: 'find', result: error.code }); return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: NO_STORE }; }
-      if (lane === 'tree_review') log({ lane, result: 'assist_unreachable', reason: 'internal', dropped: 0 });
+      if (lane === 'tree_review') log({ lane, result: 'assist_unreachable', reason: 'internal', dropped: 0, drop_reasons: {} });
       else logServerError(error, 'lovetree-assist-json');
       return reply(502, { error: { code: 'assist_unreachable', message: '지금은 제안을 만들 수 없어요.' } });
     }
