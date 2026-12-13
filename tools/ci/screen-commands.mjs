@@ -2,6 +2,7 @@
 // #2302: 기준은 등록 한 건당 한 줄이고, 이 도구가 같은 모양을 낸다.
 //   node tools/ci/screen-commands.mjs            기준 출력을 표준 출력에 보여 준다
 //   node tools/ci/screen-commands.mjs --write    tools/ci/screen-commands.baseline.json을 갱신한다
+//   node tools/ci/screen-commands.mjs --check    기준 파일이 워크플로와 같은지 확인한다
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { screenInvocations } from './screen-invocations.mjs';
@@ -62,5 +63,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const jobs = screenCommandContract(readFileSync(WORKFLOW, 'utf8'), SELECTABLE_JOBS);
   const text = formatScreenBaseline({ sourceRevision: old.sourceRevision, previousRevision: old.previousRevision, jobs });
   if (process.argv.includes('--write')) writeFileSync(BASELINE, text);
-  else process.stdout.write(text);
+  else if (process.argv.includes('--check')) {
+    if (readFileSync(BASELINE, 'utf8') !== text) {
+      console.error('화면 시험 기준 파일이 워크플로와 다릅니다. --write로 갱신하세요.');
+      process.exitCode = 1;
+    } else {
+      console.log('화면 시험 기준 파일이 워크플로와 일치합니다.');
+    }
+  } else process.stdout.write(text);
 }
