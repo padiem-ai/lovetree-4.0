@@ -74,6 +74,22 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
   return requests.get(key);
  }
  const popularTrees=()=>once('popular',()=>api.discover({limit:24,sort:'popular'}));
+ const ownerPages=new Map();
+ async function findOwnerTrees(handle,select,needed){
+  const found=new Map(),seen=new Set();let cursor='';
+  do{
+   const key=handle+':'+cursor;
+   if(!ownerPages.has(key))ownerPages.set(key,api.discover({owner:handle,limit:24,sort:'popular',cursor}).then(answer=>{if(!answer?.ok||!Array.isArray(answer.items))ownerPages.delete(key);return answer;}).catch(()=>{ownerPages.delete(key);return null;}));
+   const page=await ownerPages.get(key);
+   if(!page?.ok||!Array.isArray(page.items))break;
+   for(const tree of page.items)if(select(tree))found.set(tree.shareId,tree);
+   if(found.size>=needed)break;
+   cursor=typeof page.nextCursor==='string'?page.nextCursor:'';
+   if(seen.has(cursor))break;
+   seen.add(cursor);
+  }while(cursor);
+  return [...found.values()];
+ }
  const artistTrees=artist=>artist?once('artist:'+artist.key,()=>api.discover({artist:artist.value,limit:8,sort:'popular'})):Promise.resolve([]);
  const sameVideoTrees=item=>item?.id?once('same:'+item.shareId+':'+item.id,()=>api.sameMomentTrees(item.shareId,String(item.id))):Promise.resolve([]);
  const list=column.querySelector('.moments-preview-list');
@@ -113,8 +129,8 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
   if(found)return found;
   const handle=item.owner?.handle;
   if(!handle)return null;
-  const rows=await once('owner:'+handle,()=>api.discover({owner:handle,limit:24,sort:'popular'}));
-  return rows.find(tree=>publicTree(tree)&&tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree))||null;
+  const rows=await findOwnerTrees(handle,tree=>publicTree(tree)&&tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree),1);
+  return rows[0]||null;
  }
  async function ownerTrees(item){
   const handle=item?.owner?.handle;
@@ -122,8 +138,8 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
   const select=rows=>rows.filter(tree=>publicTree(tree)&&tree.shareId!==item.shareId&&tree.owner?.handle===handle&&!viewerHide?.hidesTree?.(tree));
   const cached=select(await popularTrees());
   if(cached.length>=3)return cached.slice(0,3);
-  const rows=await once('owner:'+handle,()=>api.discover({owner:handle,limit:24,sort:'popular'}));
-  const distinct=new Map([...cached,...select(rows)].map(tree=>[tree.shareId,tree]));
+  const rows=await findOwnerTrees(handle,tree=>select([tree]).length>0,3);
+  const distinct=new Map([...cached,...rows].map(tree=>[tree.shareId,tree]));
   return [...distinct.values()].slice(0,3);
  }
  return{paint,currentTree,ownerTrees,reset(){++paintTurn;list.replaceChildren();}};

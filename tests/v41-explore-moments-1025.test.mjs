@@ -49,7 +49,7 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = [] }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = [], treePages = null }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -66,7 +66,8 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       const matched = items.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
     }
-    if (u.pathname === '/api/community/shares' && trees.length) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: trees }) });
+    if (u.pathname === '/api/community/shares' && treePages && u.searchParams.has('owner')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(treePages[u.searchParams.get('cursor')||'first']||{items:[],nextCursor:null}) });
+    if (u.pathname === '/api/community/shares' && (trees.length || treePages)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: trees }) });
     if (u.pathname.startsWith('/api/')) {
       const statsPath = u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/);
       if (statsPath) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hearts: momentState.hearts, aiHearts: momentState.aiHearts, comments: momentState.comments, hearted: momentState.hearted }) });
@@ -133,6 +134,17 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
     if (world) { await world.ctx.close(); await new Promise(r => world.server.close(r)); }
     await browser.close();
   }
+});
+
+test('#2708 현재 트리가 주인의 뒤쪽 공개 목록에 있어도 정보를 찾는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true});let world;
+  try {
+    const tree={shareId:items[0].shareId,title:'뒤쪽에 있는 공개 트리',owner:items[0].owner,momentCount:9,stats:{hearts:4,comments:5},saveCount:6};
+    world=await boot(browser,{width:1440,height:900,theme:'night',treePages:{first:{items:[],nextCursor:'page2'},page2:{items:[tree],nextCursor:null}}});
+    await world.page.locator('.moments-current-tree').getByText('뒤쪽에 있는 공개 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+    assert.match(await world.page.locator('.moments-current-tree').innerText(),/9/);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
 });
 
 test('#2708 정원에서도 바로 다음 순간의 테두리는 금색이다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
