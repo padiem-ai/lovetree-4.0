@@ -159,9 +159,9 @@ export function createNavigationRuntime(ctx){
       isTreeDirty:()=>ctx.shellPanels.treeDirty(),
       // #380 4 2차: 편집기는 입력(제목·메모·주소·사진·고른 연결)이 바뀌었으면 더러움,
       // 순간 잇기는 고른 연결이 저장 전이면 더러움이다. 어느 쪽이든 공통 틀이 한 번 묻고 닫는다.
-      // #425: 한 창에서 보이는 구역만 본다 — 쉬운 추가는 주소를 적고 아직 담지 않았을 때,
+      // #425: 한 창에서 보이는 구역만 본다 — 쉬운 추가·찾아서 추가는 주소를 적고 아직 담지 않았을 때,
       // 자세한 추가는 폼(제목·마음·주소·첨부·연결)이 기준값과 다를 때 더러움이다.
-      isEditorDirty:()=>((0,ctx.$)('write-easy').hidden?ctx.shellPanels.detailedDirty():(0,ctx.$)('quick-url').value.trim()!==''),
+      isEditorDirty:()=>((0,ctx.$)('write-easy').hidden&&(0,ctx.$)('write-find').hidden?ctx.shellPanels.detailedDirty():(0,ctx.$)('quick-url').value.trim()!==''),
       isConnectionDirty:()=>(0,ctx.connectionDirty)(),
       // #380 4 마지막: 빠른 추가는 주소를 적어 두고 아직 담지 않았을 때, 공유는 공개 범위를 미리 봤는데 링크를 아직 만들지 않았을 때만 더러움이다.
       // 설정·내 보관 파일·둘러보기·추가 방식 고르기는 입력을 적어 두지 않으므로 바로 닫힌다.

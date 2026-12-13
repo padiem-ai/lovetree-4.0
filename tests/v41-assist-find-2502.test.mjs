@@ -59,8 +59,9 @@ test('#2502 말로 찾기 판: 찾는 중 안내·후보 카드(썸네일·제�
         await pick.click();
         await page.waitForFunction(() => document.querySelector('#write-panel')?.open === true, null, { timeout: 8000 });
         assert.match(await page.locator('#quick-url').inputValue(), /findvideo01/, l + ' 고른 주소로 쉬운 추가가 열린다');
+        await page.locator('#write-tab-find').click();
         await page.waitForFunction(() => document.querySelector('#quick-find')?.hidden === false, null, { timeout: 8000 });
-        assert.equal(await page.locator('#quick-find').isVisible(), true, l + ' 쉬운 추가에 말로 찾기 칸이 보인다');
+        assert.equal(await page.locator('#quick-find').isVisible(), true, l + ' 찾아서 추가에 말로 찾기 칸이 보인다');
         assert.match(await page.locator('.quick-find-hint').innerText(), /낱말로/, l + ' 두 찾기를 가르는 안내 한 줄');
         // 쉬운 추가 안 말로 찾기도 같은 후보를 그린다.
         await page.locator('#quick-find-input').fill('봄날 직캠');
@@ -137,7 +138,11 @@ test('#2502 스위치 꺼짐: 판과 쉬운 추가에서 말로 찾기 입구가
       await page.waitForFunction(() => document.querySelector('#write-panel')?.open === true, null, { timeout: 8000 });
       await page.locator('#quick-find').waitFor({ state: 'attached' });
       assert.equal(await page.locator('#quick-find').isVisible(), false, '쉬운 추가 말로 찾기 칸이 숨는다');
-      assert.equal(await page.locator('#quick-search').isVisible(), true, '낱말 검색은 그대로 있다');
+      assert.equal(await page.locator('#quick-search').isVisible(), false, '쉬운 추가에는 낱말 검색이 없다');
+      assert.equal(await page.locator('#quick-find-guide').isVisible(), true, '쉬운 추가에는 찾아서 추가 안내가 있다');
+      await page.locator('#write-tab-find').click();
+      assert.equal(await page.locator('#quick-search').isVisible(), true, '찾아서 추가에 낱말 검색은 그대로 있다');
+      assert.equal(await page.locator('#quick-find').isVisible(), false, '스위치가 꺼지면 말로 찾기 칸이 숨는다');
     } finally { await run.context.close(); }
   });
 });

@@ -1368,6 +1368,12 @@ export default {
   'youtubeSearch.unavailable': 'Search is unavailable right now. Paste a link instead.',
   'youtubeSearch.limit': "You've used today's searches. Paste a link instead.",
   'youtubeSearch.login': 'Sign in to search for videos.',
+  'findAdd.guideLead': 'To find and add a video, go to',
+  'findAdd.guideTab': "'Find and add'",
+  'findAdd.otherResults': 'Show other results',
+  'findAdd.submit': 'Add',
+
+  // Find by description (#2502) — assistant panel and quick add
   'assist.find.placeholder': 'Describe the stage you want in a sentence',
   'assist.find.searching': 'Searching… (10–20 seconds)',
   'assist.find.partial': 'Found some of them',

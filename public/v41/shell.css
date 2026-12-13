@@ -396,7 +396,7 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
 dialog#account-assets{width:min(720px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .write-tabs{display:flex;gap:6px;margin:14px 0 0;padding:4px;border:1px solid var(--lt-line);border-radius:12px;background:rgba(255,255,255,.03)}
 .write-tabs[hidden]{display:none}
-.write-tabs [role=tab]{flex:1 1 0;min-width:0;min-height:40px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:none;color:var(--lt-muted);font-size:13px;font-weight:600}
+.write-tabs [role=tab]{flex:1 1 0;min-width:0;min-height:40px;padding:0 8px;border:1px solid transparent;border-radius:9px;background:none;color:var(--lt-muted);font-size:13px;font-weight:600;white-space:nowrap}
 .write-tabs [role=tab][aria-selected=true]{border-color:var(--lt-gold-line);background:rgba(255,230,166,.1);color:var(--lt-gold)}
 .write-tabs [role=tab]:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .write-tab-panel{margin-top:6px}
@@ -458,6 +458,22 @@ html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
 #quick-find-status[hidden],#quick-find-results[hidden]{display:none}
 html[data-lt-theme=garden] #quick-find-input{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
+/* #2626 1: 쉬운 추가의 검색 이동 안내와, 찾아서 추가에서 고른 영상의 작은 미리보기. */
+.quick-find-guide{display:flex;align-items:center;gap:4px;flex-wrap:wrap;word-break:keep-all}
+.quick-find-guide button{margin:0}
+.find-picked{margin-top:16px}
+.find-picked[hidden]{display:none}
+.find-other-results{min-height:44px;padding:0;border:0;background:none;color:var(--lt-gold);font-size:13px;font-weight:600;cursor:pointer}
+.find-other-results:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.find-picked-summary{display:flex;align-items:center;gap:12px;margin-top:6px;padding:10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+.find-picked-thumb{flex:0 0 auto;width:112px;max-height:63px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--lt-stage)}
+.find-picked-thumb[hidden]{display:none}
+.find-picked-meta{min-width:0}
+.find-picked-title{margin:0;font-size:14px;line-height:1.45;color:var(--lt-pearl);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.find-picked-sub{margin:4px 0 0;overflow:hidden;color:var(--lt-muted);font-size:12px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+html[data-lt-theme=garden] .find-picked-summary{background:var(--lt-paper);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .find-picked-title{color:var(--lt-ink)}
+@media(max-width:780px){.find-picked-thumb{width:96px;max-height:54px}}
 /* 미리보기 카드: 높이 고정 — 빈 상태·입력·담은 뒤 어느 쪽이든 아래 버튼 y가 같다(이슈 343). */
 .quick-preview{position:relative;display:flex;flex-direction:column;height:120px;margin-top:12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);overflow:hidden}
 .quick-preview[data-media=yes]{height:auto;aspect-ratio:16/9}
@@ -510,10 +526,10 @@ html[data-lt-theme=garden] .quick-tree-option-name{color:var(--lt-ink)}
 /* #2626 3: 누른 칸의 금색 표시는 칸 안쪽 선으로만 — 바깥(판 가장자리)으로 나가지 않는다. 주소 칸은 줄 안쪽 그림자 그대로다. */
 #write-panel :is(input,textarea,select):focus-visible:not(#quick-url),#scout-panel :is(input,textarea,select):focus-visible{outline-offset:-2px}
 /* #2626 5: 판 안 스크롤 막대 — 가늘고 판 색에 맞춘다(트리 목록과 같은 모양). */
-#write-panel,#write-panel .editor-fields,.scout-scroll{scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
-#write-panel::-webkit-scrollbar,#write-panel .editor-fields::-webkit-scrollbar,.scout-scroll::-webkit-scrollbar{width:6px}
-#write-panel::-webkit-scrollbar-thumb,#write-panel .editor-fields::-webkit-scrollbar-thumb,.scout-scroll::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
-#write-panel::-webkit-scrollbar-track,#write-panel .editor-fields::-webkit-scrollbar-track,.scout-scroll::-webkit-scrollbar-track{background:transparent}
+#write-panel,#write-panel .editor-fields,#write-panel #write-find,.scout-scroll{scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+#write-panel::-webkit-scrollbar,#write-panel .editor-fields::-webkit-scrollbar,#write-panel #write-find::-webkit-scrollbar,.scout-scroll::-webkit-scrollbar{width:6px}
+#write-panel::-webkit-scrollbar-thumb,#write-panel .editor-fields::-webkit-scrollbar-thumb,#write-panel #write-find::-webkit-scrollbar-thumb,.scout-scroll::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
+#write-panel::-webkit-scrollbar-track,#write-panel .editor-fields::-webkit-scrollbar-track,#write-panel #write-find::-webkit-scrollbar-track,.scout-scroll::-webkit-scrollbar-track{background:transparent}
 /* #2626 8: 담기 단추 아래 입구 줄 여백을 같게 맞춘다(재생목록 줄·북마크 줄). */
 #write-easy>.quick-drop-hint{margin:12px 0 0}
 /* #788: 공유 체험 안내와 홈 화면 추가 안내 — 쉬운 추가 창 아래 작은 한 줄. */
@@ -1786,6 +1802,7 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
 #write-panel>.panel-heading,#write-panel>.write-tabs{flex:0 0 auto}
 #write-panel .write-tab-panel:not([hidden]){flex:1 1 auto;min-height:0;overflow:hidden;padding:0;margin-top:8px;border-top:0}
 #write-panel #write-easy:not([hidden]){display:block;overflow:auto;padding-bottom:18px}
+#write-panel #write-find:not([hidden]){display:block;overflow:auto;padding-bottom:18px}
 #write-panel #write-detailed:not([hidden]){display:flex;flex-direction:column}
 #write-panel #moment-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;margin-top:0}
 #write-panel #moment-form>.editor-fields{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 14px}

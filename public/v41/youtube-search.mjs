@@ -1,4 +1,4 @@
-// #2566: 쉬운 추가 앱 안 검색 — 서버 길(/api/youtube/search)만 부른다.
+// #2566+#2626 1: 찾아서 추가 검색 — 서버 길(/api/youtube/search)만 부른다.
 // 실패는 이유(reason)로만 나누고, 화면 문구는 i18n 사전(t())이 정한다.
 import { VIDEO_ID_RE, safeYoutubeThumb } from './youtube-id.mjs';
 

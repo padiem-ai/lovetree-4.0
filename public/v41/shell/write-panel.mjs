@@ -1,4 +1,4 @@
-// 순간 추가 한 창(#425, 2026-11-12) — 쉬운 추가와 자세한 추가를 한 창 안의 탭으로 오간다.
+// 순간 추가 한 창(#425+#2626) — 쉬운 추가·찾아서 추가·자세한 추가를 한 창 안의 탭으로 오간다.
 // 두 구역은 DOM에 그대로 남고 보이기만 바뀌므로, 탭을 바꿔도 적어 둔 값(주소·제목·마음 등)이 따라간다.
 // 어느 탭을 먼저 보일지는 설정 "순간 추가 › 먼저 보일 탭"의 값(lt41.writeTab)이 정하고, 값이 없으면 쉬운 추가다.
 // #462: 그 값은 설정에서만 바뀐다. 탭을 눌러 보거나 저장까지 해도 이번 열림에만 적용되고 기본 탭은 그대로다.
@@ -6,12 +6,12 @@
 import {openDialog} from '../dialog-host.mjs';
 
 export const WRITE_TAB_KEY = 'lt41.writeTab';
-export const WRITE_TABS = ['easy', 'detailed'];
-export const WRITE_TAB_LABELS = {easy: '쉬운 추가', detailed: '자세한 추가'};
+export const WRITE_TABS = ['easy', 'find', 'detailed'];
+export const WRITE_TAB_LABELS = {easy: '쉬운 추가', find: '찾아서 추가', detailed: '자세한 추가'};
 
-// 저장값 정리 한 곳: 'detailed'만 자세한 추가, 그 밖(빈 값·모르는 값)은 모두 쉬운 추가.
+// 저장값 정리 한 곳: 세 탭만 허용하고 그 밖(빈 값·모르는 값)은 모두 쉬운 추가.
 export function normalizeWriteTab(value) {
-  return value === 'detailed' ? 'detailed' : 'easy';
+  return WRITE_TABS.includes(value) ? value : 'easy';
 }
 
 export function readWriteTab(storage) {
@@ -150,15 +150,21 @@ export function createWritePanel(deps) {
   }
   // #453 B: 탭을 열 때마다 셸이 편집기 기준값을 다시 잡을 수 있게 알린다(탭만 눌렀는데 더러움으로 보던 문제).
   let onTab = () => {};
+  const tabListeners = new Set();
   function setTabHook(fn) { onTab = typeof fn === 'function' ? fn : () => {}; }
+  function addTabListener(fn) {
+    if (typeof fn !== 'function') return () => {};
+    tabListeners.add(fn);
+    return () => tabListeners.delete(fn);
+  }
 
   function paint() {
-    $('write-easy').hidden = current !== 'easy';
-    $('write-detailed').hidden = current !== 'detailed';
-    $('write-tab-easy').setAttribute('aria-selected', String(current === 'easy'));
-    $('write-tab-detailed').setAttribute('aria-selected', String(current === 'detailed'));
-    $('write-tab-easy').tabIndex = current === 'easy' ? 0 : -1;
-    $('write-tab-detailed').tabIndex = current === 'detailed' ? 0 : -1;
+    for (const tab of WRITE_TABS) {
+      $(`write-${tab}`).hidden = current !== tab;
+      const button = $(`write-tab-${tab}`);
+      button.setAttribute('aria-selected', String(current === tab));
+      button.tabIndex = current === tab ? 0 : -1;
+    }
   }
 
   // 탭 줄은 더하기(추가)일 때만 있다. 수정은 탭 없이 같은 창의 자세한 내용만 보여 준다.
@@ -166,6 +172,7 @@ export function createWritePanel(deps) {
     $('write-tabs').hidden = !visible;
     if (visible) { paint(); return; }
     $('write-easy').hidden = true;
+    $('write-find').hidden = true;
     $('write-detailed').hidden = false;
   }
 
@@ -174,6 +181,7 @@ export function createWritePanel(deps) {
     $('write-tabs').hidden = false;
     paint();
     onTab(current);
+    for (const listener of tabListeners) listener(current);
     return current;
   }
 
@@ -184,8 +192,9 @@ export function createWritePanel(deps) {
     const opening = !dialog.open;
     if (opening) { openDialog(dialog); deps.onModalShown?.(); }
     show(tab ?? readWriteTab(storage));
-    // 제목 줄의 부가 단추보다 먼저, 쉬운 추가의 원래 입력 칸에 초점을 둔다.
+    // 제목 줄의 부가 단추보다 먼저, 현재 탭의 원래 입력 칸에 초점을 둔다.
     if (opening && current === 'easy') $('quick-url')?.focus?.({ preventScroll: true });
+    if (opening && current === 'find') $('quick-search-input')?.focus?.({ preventScroll: true });
   }
 
   // #462: 탭을 고르면 이번 열림에만 그 탭을 보인다. 기본 탭(lt41.writeTab)은 저장하지 않는다 —
@@ -194,18 +203,20 @@ export function createWritePanel(deps) {
     return show(tab);
   }
 
-  $('write-tab-easy').onclick = () => choose('easy');
-  $('write-tab-detailed').onclick = () => choose('detailed');
+  for (const tab of WRITE_TABS) $(`write-tab-${tab}`).onclick = () => choose(tab);
   // 탭 줄 키보드: 좌우 화살표·Home·End는 탭 사이를 옮기고, 초점도 함께 옮긴다(roles/tablist 규칙).
   $('write-tabs').addEventListener('keydown', event => {
     const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
     if (!keys.includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 'easy' : event.key === 'End' ? 'detailed' : current === 'easy' ? 'detailed' : 'easy';
+    const index = WRITE_TABS.indexOf(current);
+    const next = event.key === 'Home' ? WRITE_TABS[0]
+      : event.key === 'End' ? WRITE_TABS.at(-1)
+        : WRITE_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + WRITE_TABS.length) % WRITE_TABS.length];
     choose(next);
-    $(next === 'easy' ? 'write-tab-easy' : 'write-tab-detailed').focus?.();
+    $(`write-tab-${next}`).focus?.();
   });
   paint();
 
-  return {open, show, choose, setTabsVisible, paint, tab: () => current, setTabHook, syncViewport};
+  return {open, show, choose, setTabsVisible, paint, tab: () => current, setTabHook, addTabListener, syncViewport};
 }

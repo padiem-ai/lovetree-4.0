@@ -658,7 +658,7 @@ test('#2022 기본(꺼짐)에서는 끌어다 놓은 사진을 받지 않는다 
 // #2566: 앱 안 검색 — 낱말 → 후보 카드 → 누르면 주소 칸 채움 → 미리보기(지금 흐름 그대로).
 async function findSearchBar(h) {
   for (let i = 0; i < 100; i += 1) {
-    const root = (h.els['quick-form'].children || []).find((node) => node.className === 'quick-search');
+    const root = (h.els['write-find'].children || []).find((node) => node.className === 'quick-search');
     if (root) return root;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -696,7 +696,8 @@ test('#2566 검색: 낱말을 넣으면 후보 카드가 뜨고, 누르면 주�
   });
   try {
     const root = await findSearchBar(h);
-    assert.ok(root, '검색칸이 주소 칸 아래에 붙는다');
+    assert.ok(root, '검색칸이 찾아서 추가 패널에 붙는다');
+    assert.equal((h.els['quick-form'].children || []).some(node => node.className === 'quick-search'), false, '쉬운 추가에는 검색칸이 없다');
     const parts = searchParts(root);
     assert.equal(parts.button.type, 'button', '찾기 단추는 제출이 아니다');
     parts.input.value = '아이유 무대';
