@@ -585,3 +585,39 @@ test('#2351 결정(12-10): 정지·영구 정지 중에는 내 비공개 기록 
   clockMs += 31 * DAY;
   assert.equal(await blockedAt(guardFor(d, 'alice'), httpRequest('PUT', '/api/workspace', { state: {} })) !== null, true, '영구 정지는 끝나지 않는다');
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #2351 묶음 B: 정지 회원의 본인 읽기와 강제 탈퇴 해제 시 복원을 고정한다.
+test('#2351 보완: 정지 회원은 로그인되고 본인 트리를 읽지만 쓰기는 막히고 공개는 숨겨진다', async () => {
+  const d = await setup();
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'suspend', reason: '운영 정책 위반' });
+  // 로그인 경계: 읽기·본인 기록은 열리고 쓰기 경로만 막힌다.
+  const guard = guardFor(d, 'alice');
+  assert.equal(await blockedAt(guard, httpRequest('GET', '/api/workspace')), null, '본인 기록 읽기는 열린다');
+  assert.equal(await blockedAt(guard, httpRequest('GET', '/api/community/me/sanction')), null, '내 제재 조회는 열린다');
+  const blockedWrite = await blockedAt(guard, httpRequest('PUT', '/api/workspace', { state: {} }));
+  assert.ok(isRestricted(blockedWrite), '본인 기록 쓰기는 막힌다');
+  // 본인 트리 문서와 주인 응답은 그대로 읽힌다(공개 응답과 별개).
+  const stored = await d.workspaceRepo.load({ productId: PRODUCT, subjectId: 'alice' });
+  assert.ok(stored?.doc?.trees?.some(tree => tree.id === d.tree.id), '본인 트리 문서를 읽을 수 있다');
+  const own = await d.shares.getTreeVisibility('alice', d.tree.id);
+  assert.equal(own.moderationHidden, true, '정지 중에도 주인 화면에는 운영 숨김으로 표시된다(숨김 판정에 정지 포함)');
+  // 공개는 여전히 막혀 있다.
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404);
+  await assert.rejects(() => d.community.favorite('alice', d.bobShare.shareId, true), isRestricted);
+  // 남의 쪽에서도 정지 회원의 트리는 담기·댓글 대상이 아니다.
+  await assert.rejects(() => d.community.favorite('bob', d.share.shareId, true), error => error.status === 404, '정지 회원 트리에는 담을 수 없다');
+  await assert.rejects(() => d.community.comment('bob', d.share.shareId, '응원해요', key()), error => error.status === 404, '정지 회원 트리에는 댓글을 달 수 없다');
+});
+
+test('#2351 보완: 강제 탈퇴를 풀면 공개 트리·댓글이 그대로 돌아온다', async () => {
+  const d = await setup();
+  await d.community.comment('alice', d.bobShare.shareId, '남긴 댓글', key());
+  await d.community.sanctionMember(adminPrincipal, 'alice', { kind: 'force_withdraw', reason: '심각한 위반' });
+  await assert.rejects(() => d.shares.read(d.share.shareId, {}), error => error.status === 404, '강제 탈퇴 직후 공개 트리는 막힌다');
+  assert.ok(!(await d.community.commentsPage(d.bobShare.shareId, null)).comments.some(row => row.body === '남긴 댓글'), '댓글도 즉시 빠진다');
+  await d.community.liftSanction(adminPrincipal, 'alice', { reason: '이의 받아들임' });
+  const restored = await d.shares.read(d.share.shareId, {});
+  assert.equal(restored.tree.moments.length, 3, '풀면 공개 트리가 돌아온다');
+  assert.ok((await d.community.commentsPage(d.bobShare.shareId, null)).comments.some(row => row.body === '남긴 댓글'), '풀면 댓글도 돌아온다');
+});
