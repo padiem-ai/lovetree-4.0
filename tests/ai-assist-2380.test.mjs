@@ -153,11 +153,11 @@ test('#2380 스위치가 꺼져 있으면 503 assist_off이고 상태는 enabled
   const ask = await off(postReq(postBody));
   assert.equal(ask.status, 503);
   assert.equal(ask.body.error.code, 'assist_off');
-  assert.deepEqual((await off({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: false, findEnabled: false });
+  assert.deepEqual((await off({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: false, findEnabled: false, reviewEnabled: false });
   const noKey = createAiAssistHandler({ authenticate, productId: PRODUCT, assistUrl: 'https://x.example', assistKey: '', enabled: true, fetchImpl: createFakeAiAssistFetch() });
   assert.equal((await noKey({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body.enabled, false, '키가 없으면 켜진 것으로 보지 않는다');
   const { handler } = buildHandler();
-  assert.deepEqual((await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: true, findEnabled: false });
+  assert.deepEqual((await handler({ path: '/api/ai-assist/status', method: 'GET', body: '' })).body, { ok: true, enabled: true, findEnabled: false, reviewEnabled: false });
 });
 
 test('#2380 스트림은 모으지 않고 흘러간다 — 첫 조각이 끝나기 전에 도착한다', async () => {
@@ -272,7 +272,7 @@ test('#2380 화면 모듈은 limited와 assist_off를 구분한다', async () =>
   assert.equal(limited.status, 'limited');
   const offFetch = async () => ({ ok: false, status: 503, async json() { return { error: { code: 'assist_off' } }; } });
   assert.equal((await streamAiAssist({ payload: postBody }, offFetch)).status, 'off');
-  assert.deepEqual(await fetchAiAssistStatus(async () => ({ ok: false, json: async () => ({}) })), { enabled: false, findEnabled: false });
+  assert.deepEqual(await fetchAiAssistStatus(async () => ({ ok: false, json: async () => ({}) })), { enabled: false, findEnabled: false, reviewEnabled: false });
 });
 
 test('#2380 화면 모듈 취소하면 cancelled로 끝난다', async () => {
@@ -1402,5 +1402,5 @@ test('#2502 상태 읽기: find 사용 가능 여부를 더해 돌려주고 화�
   const offRes = await off({ path: '/api/ai-assist/status', method: 'GET', body: '' });
   assert.equal(offRes.body.findEnabled, false, '스위치 기본값은 꺼짐');
   const client = await fetchAiAssistStatus(async () => ({ ok: true, json: async () => ({ ok: true, enabled: true, findEnabled: true }) }));
-  assert.deepEqual(client, { enabled: true, findEnabled: true });
+  assert.deepEqual(client, { enabled: true, findEnabled: true, reviewEnabled: false });
 });
