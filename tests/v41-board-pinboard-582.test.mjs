@@ -623,7 +623,8 @@ test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그�
                   }
                 }
               });
-              observer.observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'] });
+              // 요소가 생기기 전부터 뿌리의 하위 변경도 본다. 그래야 첫 자리 적용 → ready 의 실제 레코드가 빠지지 않는다.
+              observer.observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'], childList: true, characterData: true, subtree: true });
             }
             if (!label || !observer || labelWatched) return;
             labelWatched = true;
