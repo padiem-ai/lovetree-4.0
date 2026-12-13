@@ -242,6 +242,151 @@ test('#2501 엔진: limited·unavailable·off·invalid·timeout·failed·nothing
   assert.equal(screenOf('track56-network.html'), 'map');
 });
 
+// #2641: 가짜 SSE를 조각마다 넣을 수 있는 ask 창구
+function controlledAskFetch() {
+  const encoder = new TextEncoder();
+  let controller;
+  const body = new ReadableStream({ start(c) { controller = c; } });
+  const fetchImpl = async (url) => {
+    assert.equal(url, '/api/ai-assist/ask');
+    return { ok: true, status: 200, body };
+  };
+  const push = (text) => controller.enqueue(encoder.encode(text));
+  return {
+    fetchImpl,
+    delta: (text) => push('event: delta\ndata: ' + JSON.stringify({ delta: text }) + '\n\n'),
+    complete: () => push('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n'),
+    errorEvent: () => push('event: error\ndata: ' + JSON.stringify({ error: { code: 'x' } }) + '\n\n'),
+    close: () => controller.close()
+  };
+}
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('#2641 엔진: delta 세 조각이 차례로 쌓이고 complete 뒤 최종 글이 된다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  const fake = controlledAskFetch();
+  let slowFire = null;
+  let cleared = false;
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: fake.fetchImpl,
+    setTimer: (fn, ms) => { slowFire = { fn, ms }; return 1; },
+    clearTimer: () => { cleared = true; }
+  });
+  const seen = [];
+  const asked = engine.ask('무슨 노래예요?');
+  await tick(); await tick();
+  assert.equal(slowFire?.ms, 10_000, '10초 안내 타이머가 걸린다');
+  const pendingNow = () => store.list().find((m) => m.kind === 'pending');
+  assert.ok(pendingNow(), '첫 글자 전에는 보류 말풍선이 있다');
+  assert.equal(pendingNow().text, undefined, '첫 글자 전에는 쌓인 글이 없다');
+  const startedAt = performance.now();
+  fake.delta('첫 ');
+  await tick(); await tick();
+  seen.push(pendingNow()?.text);
+  const firstLag = performance.now() - startedAt;
+  fake.delta('둘째 ');
+  await tick(); await tick();
+  seen.push(pendingNow()?.text);
+  fake.delta('셋');
+  await tick(); await tick();
+  seen.push(pendingNow()?.text);
+  assert.deepEqual(seen, ['첫 ', '첫 둘째 ', '첫 둘째 셋'], 'delta가 차례로 쌓인다');
+  assert.ok(firstLag < 100, '첫 delta 표시 지연 ' + Math.round(firstLag) + 'ms');
+  fake.complete();
+  fake.close();
+  assert.equal((await asked).status, 'ok');
+  assert.equal(cleared, true, '완료 뒤 안내 타이머를 지운다');
+  assert.equal(pendingNow(), undefined, '완료 뒤 보류 말풍선은 없다');
+  const texts = store.list().filter((m) => m.kind === 'text');
+  assert.deepEqual(texts.map((m) => m.text), ['무슨 노래예요?', '첫 둘째 셋'], '완료 뒤 질문과 최종 글을 한 번씩 남긴다');
+});
+
+test('#2641 엔진: 10초가 넘으면 오래 걸린다는 안내가 붙는다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  const fake = controlledAskFetch();
+  let slowFire = null;
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: fake.fetchImpl,
+    setTimer: (fn, ms) => { slowFire = { fn, ms }; return 1; },
+    clearTimer() {}
+  });
+  const asked = engine.ask('느린 질문');
+  await tick(); await tick();
+  const pending = store.list().find((m) => m.kind === 'pending');
+  assert.equal(pending.slow, undefined, '10초 전에는 안내가 없다');
+  slowFire.fn();
+  assert.equal(store.get(pending.id).slow, true, '10초 뒤 안내가 붙는다');
+  fake.delta('늦게 온 답');
+  fake.complete();
+  fake.close();
+  assert.equal((await asked).status, 'ok');
+});
+
+test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 붙는다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  const fake = controlledAskFetch();
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: fake.fetchImpl,
+    setTimer: () => 1,
+    clearTimer() {}
+  });
+  const asked = engine.ask('끊길 질문');
+  await tick(); await tick();
+  fake.delta('받은 ');
+  await tick(); await tick();
+  fake.delta('글자');
+  await tick(); await tick();
+  fake.errorEvent();
+  fake.close();
+  const failed = await asked;
+  assert.equal(failed.status, 'unavailable');
+  assert.equal(failed.partial, true, '받은 글자가 있으면 partial로 알린다');
+  const last = store.list().at(-1);
+  assert.deepEqual([last.kind, last.state, last.text, last.retryQuestion], ['text', 'notice', '받은 글자', '끊길 질문'], '받은 글자까지 남기고 다시 묻기를 붙인다');
+  assert.equal(engine.isRunning(), false, '오류 뒤에 바로 다시 할 수 있다');
+  assert.equal(ko['assist.question.slow'], '조금 오래 걸리고 있어요.');
+  assert.equal(ko['assist.question.stopped'], '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.');
+  assert.equal(ko['assist.question.noanswer'], '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.');
+});
+
+test('#2641 엔진: 글자 없이 실패하면 예전처럼 말풍선을 지운다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: async () => ({ ok: false, status: 504, json: async () => ({}) }),
+    setTimer: () => 1,
+    clearTimer() {}
+  });
+  const timedOut = await engine.ask('타임아웃 질문');
+  assert.equal(timedOut.status, 'timeout');
+  assert.equal(timedOut.partial, false, '글자를 하나도 못 받았으면 partial이 아니다');
+  assert.equal(store.list().some((m) => m.kind === 'pending'), false, '보류 말풍선이 남지 않는다');
+  assert.equal(store.list().some((m) => m.retryQuestion), false, '받은 글자가 없으면 다시 묻기도 없다');
+});
+
 test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 줄이 들어 있다', async () => {
   const en = (await import('../public/v41/i18n/en.mjs')).default;
   const a = Object.keys(ko).filter((key) => key.startsWith('assist.')).sort();

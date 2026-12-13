@@ -31,6 +31,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return node;
   };
 
+  // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
+  function askNoticeText(result) {
+    if (result?.partial) return t('assist.question.stopped');
+    if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.question.noanswer');
+    return t('assist.notice.' + result?.status);
+  }
+
   function buildComposer() {
     const input = h('textarea', { rows: 2, maxlength: 500, enterkeyhint: 'send', 'aria-label': t('assist.question.label'), placeholder: t('assist.question.placeholder') });
     const send = h('button', { type: 'submit', class: 'lt-assist-send', text: t('assist.question.send'), disabled: true });
@@ -47,7 +54,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const busy = engine.isRunning() || findBusy;
       send.disabled = busy || !input.value.trim();
       input.readOnly = busy;
-      send.textContent = t(busy ? 'assist.question.sending' : notice.textContent ? 'assist.question.retry' : 'assist.question.send');
+      send.textContent = t(busy ? 'assist.question.sending' : 'assist.question.send');
     };
     input.addEventListener('input', () => { notice.textContent = ''; sync(); });
     input.addEventListener('keydown', (event) => {
@@ -79,7 +86,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const result = await engine.ask(input.value.trim(), initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
-      else notice.textContent = t('assist.notice.' + result.status);
+      else notice.textContent = askNoticeText(result);
       sync();
     });
     return { form, input, notice, sync, suggestToggle };
@@ -218,7 +225,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         foldSuggest({ keyboard: event.detail === 0 });
         void engine.ask(quick.dataset.assistQuestion, initialContent).then((result) => {
           if (result.status === 'ok') return;
-          composer.notice.textContent = t('assist.notice.' + result.status);
+          composer.notice.textContent = askNoticeText(result);
           composer.sync();
         });
         return;
@@ -239,6 +246,21 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
     });
     log.addEventListener('click', (event) => {
+      const retry = event.target.closest?.('button[data-retry-question]');
+      if (retry && !retry.disabled) {
+        // #2641: 받다 만 글의 다시 묻기는 같은 질문을 그대로 다시 보낸다.
+        void engine.ask(retry.dataset.retryQuestion, initialContent).then((result) => {
+          if (!views.panel?.composer) return;
+          if (result.status === 'ok') {
+            views.panel.composer.notice.textContent = '';
+            views.panel.composer.input.value = '';
+          } else {
+            views.panel.composer.notice.textContent = askNoticeText(result);
+          }
+          views.panel.composer.sync();
+        });
+        return;
+      }
       if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
       const pick = event.target.closest?.('button[data-quickadd-url]');
       if (pick && !pick.disabled) {
@@ -264,7 +286,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const role = message.role === 'user' ? 'user' : 'assistant';
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
     if (message.kind === 'pending') {
-      box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }), h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
+      // #2641: 받는 중에는 쌓인 글자를 보여 주고, 첫 글자 전에는 보류 문구를, 오래 걸리면 안내 한 줄을 더한다.
+      if (message.text) box.append(h('p', { text: message.text }));
+      else box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }));
+      if (message.slow) box.append(h('p', { class: 'lt-assist-reason', role: 'status', text: t('assist.question.slow') }));
+      box.append(h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
       box.setAttribute('aria-busy', 'true');
     } else if (message.kind === 'card' && message.surface) {
       engine.ensureSurface(message);
@@ -283,6 +309,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       box.append(list);
     } else {
       box.append(h('p', { text: message.text || '' }));
+      // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다.
+      if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t('assist.question.retry') }));
     }
     return box;
   }
