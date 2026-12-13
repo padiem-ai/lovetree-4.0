@@ -281,3 +281,12 @@ test('#2633 보완: 공감·댓글·담긴 횟수 0을 모두 숫자로 보인�
   const counts = await page.locator('.community-card').first().locator('[data-count-kind]').evaluateAll(nodes => nodes.map(node => [node.dataset.countKind, !!node.querySelector('svg'), node.textContent.trim()]));
   assert.deepEqual(counts, [['heart', true, '0'], ['comment', true, '0'], ['save', true, '0']]);
 }, { cards: exploreCards(2).map(card => ({ ...card, saveCount: 0, stats: { ...card.stats, hearts: 0, comments: 0 } })) }));
+
+test('둘러보기 보기를 바꿔도 카드와 목록 요청은 그대로다', browserTest, () => withExploreFixture(async ({ page, reads }) => {
+  await page.evaluate(() => { window.savedExploreCards = [...document.querySelectorAll('#community-list .community-card')]; });
+  const before = reads.length;
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#community-list [data-preview-view="board"]'));
+  assert.equal(reads.length, before, '보기를 바꿀 때 목록을 다시 요청하지 않는다');
+  assert.equal(await page.evaluate(() => window.savedExploreCards.every((node, i) => document.querySelectorAll('#community-list .community-card')[i] === node)), true, '기존 카드 요소가 그대로다');
+}));
