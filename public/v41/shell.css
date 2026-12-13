@@ -40,15 +40,43 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 #manage-tree{flex:0 0 auto;min-height:44px;padding:8px 13px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.07);color:var(--lt-pearl);font-size:12px}#manage-tree[hidden]{display:none}
 @media(max-width:780px){}
 
-.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}
-/* #2626 12: 감정 드롭메뉴(자세한 추가·확인 창 공용 부품 emotion-select.mjs) */
+.emotion-field{display:flex;flex-direction:column;gap:8px;min-width:0}.emotion-label{font-size:13px;color:var(--lt-muted)}
+/* #2626 12: 감정 드롭메뉴(자세한 추가·확인 창 공용 부품 emotion-select.mjs) — 트리 목록과 같은 단추+listbox. */
+#moment-form .form-pair>.emotion-field{margin:16px 0;font-size:13px;color:var(--lt-muted)}
+#moment-form .form-pair>.emotion-field>.emotion-label,#moment-form .form-pair>label{line-height:1.6}
 .emotion-select{width:100%;min-height:44px}
+.emotion-picker{position:relative;width:100%;min-width:0}
+.emotion-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;height:44px;min-height:44px;margin:0;padding:11px 12px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-family:inherit;font-size:13px;line-height:1.6;text-align:left;cursor:pointer}
+.emotion-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emotion-select-arrow{flex:0 0 auto;color:var(--lt-muted);line-height:1}
+.emotion-select-list{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:100%;max-height:330px;overflow-y:auto;box-sizing:border-box;padding:6px;border:1px solid var(--lt-line);border-radius:12px;background:var(--lt-stage-2);box-shadow:0 12px 32px rgba(0,0,0,.35);scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+.emotion-select-list[data-placement="top"]{top:auto;bottom:calc(100% + 6px)}
+.emotion-select-list[hidden]{display:none}
+.emotion-select-option{display:flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:8px;color:var(--lt-pearl);font-size:13px;cursor:pointer}
+.emotion-select-option:hover{background:rgba(255,255,255,.05)}
+.emotion-select-option[aria-selected="true"]{background:rgba(255,230,166,.12)}
+.emotion-select-option:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.emotion-select-option:last-child{margin-top:4px;border-top:1px solid var(--lt-gold-line);border-radius:0 0 8px 8px;color:var(--lt-gold)}
+#write-panel .emotion-select-trigger:focus-visible,#scout-panel .emotion-select-trigger:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 .emotion-add-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 .emotion-add-row[hidden]{display:none}
 .emotion-add-input{flex:1 1 140px;min-width:0;min-height:44px;padding:0 12px}
 .emotion-add-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px;font-weight:600}
 .emotion-add-error{flex:1 1 100%;margin:0;font-size:12px;line-height:1.5;color:var(--lt-rose-label)}
+html[data-lt-theme=garden] .emotion-select-trigger{background:var(--lt-paper);border-color:var(--lt-line-paper);color:var(--lt-ink)}
+html[data-lt-theme=garden] .emotion-select-list{background:var(--lt-paper);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .emotion-select-option{color:var(--lt-ink)}
+html[data-lt-theme=garden] .emotion-select-option:last-child{color:var(--lt-gold-ink)}
 html[data-lt-theme=garden] .emotion-add-error{color:var(--lt-rose-ink)}
+/* 저장·고르기는 date 입력이 담당하고, 겹쳐 보이는 표기만 앱 날짜 설정을 따른다. */
+.stage-date-control{position:relative;display:block;width:100%;min-width:0}
+#moment-form .stage-date-control{margin-top:8px}
+.stage-date-control>.stage-date-native{height:44px;min-height:44px;margin-top:0}
+.stage-date-native::-webkit-datetime-edit{color:transparent}
+.stage-date-display{position:absolute;left:12px;right:42px;top:50%;transform:translateY(-50%);overflow:hidden;color:var(--lt-pearl);font-size:13px;line-height:1.6;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}
+.stage-date-control.is-empty .stage-date-display{display:none}
+html[data-lt-theme=garden] .stage-date-display{color:var(--lt-ink)}
+.stage-date-hint{word-break:keep-all}
 #parent-current{margin:0;color:var(--lt-pearl);font-weight:600}@media(max-width:780px){#tree-form input,#tree-form select{font-size:16px}}
 .share-revoked{opacity:.62}.share-more{display:block;min-height:44px;min-width:112px;margin:16px auto 0;padding:8px 20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font:inherit;cursor:pointer}.share-more:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.share-more[disabled]{opacity:.55}
 .share-past{margin-top:8px;border-top:1px solid var(--lt-line)}

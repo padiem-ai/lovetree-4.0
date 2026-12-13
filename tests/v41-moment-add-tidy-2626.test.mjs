@@ -27,10 +27,10 @@ function secondTree() {
   return tree;
 }
 
-async function openApp(browser, base, { width = 1440, height = 900, theme = 'night' } = {}) {
+async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {} } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
-  const state = { revision: 1, stored: { version: 1, trees: [inboxTree(), secondTree()], prefs: {} }, puts: [] };
+  const state = { revision: 1, stored: { version: 1, trees: [inboxTree(), secondTree()], prefs }, puts: [] };
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
   await ctx.route('**/api/youtube/oembed**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '미리보기에서 길게 보이는 아주 긴 영상 제목이 두 줄을 넘어서 잘려야 하는 테스트 제목입니다 무대 영상', authorName: '시험 채널' }) }));
@@ -55,6 +55,7 @@ async function openApp(browser, base, { width = 1440, height = 900, theme = 'nig
 
 async function openWritePanel(page) {
   const opened = await page.evaluate(() => {
+    if (document.getElementById('write-panel')?.open === true) return true;
     for (const id of ['write-menu', 'mobile-add']) {
       const el = document.getElementById(id);
       if (el && el.offsetParent !== null) { el.click(); return true; }
@@ -170,10 +171,11 @@ test('#2626 감정 드롭메뉴와 사용자 감정 추가·저장', { skip: SKI
   await withApp(t, {}, async ({ page, state, errors }) => {
     await openWritePanel(page);
     await page.locator('#write-tab-detailed').click();
-    const before = await page.locator('#emotion-select option').allTextContents();
+    await page.locator('#emotion-select-trigger').click();
+    const before = await page.locator('#emotion-select-listbox [role="option"]').allTextContents();
     assert.equal(before.at(-1), '＋ 감정 추가', '맨 아래 감정 추가 줄');
     assert.deepEqual(before.slice(0, 6), [...EMOTIONS], '기본 감정 6개');
-    await page.locator('#emotion-select').selectOption('__custom__');
+    await page.locator('#emotion-select-listbox [role="option"]').last().click();
     await page.locator('.emotion-add-input').fill('뭉클');
     await page.locator('.emotion-add-button').click();
     // 계정 설정(prefs.customEmotions)으로 저장됐는지 서버 본문에서 확인한다.
@@ -191,16 +193,149 @@ test('#2626 감정 드롭메뉴와 사용자 감정 추가·저장', { skip: SKI
     await page.waitForFunction(() => window.LT41?.trees?.length === 2, null, { timeout: 20000 });
     await openWritePanel(page);
     await page.locator('#write-tab-detailed').click();
-    const after = await page.locator('#emotion-select option').allTextContents();
+    const resume = page.locator('#moment-draft-prompt .primary');
+    if (await resume.isVisible().catch(() => false)) await resume.click();
+    await page.locator('#emotion-select-trigger').click();
+    const after = await page.locator('#emotion-select-listbox [role="option"]').allTextContents();
     assert.ok(after.includes('뭉클'), '다시 열어도 사용자 감정이 보인다');
+    await page.keyboard.press('Escape');
     // 확인 창도 같은 목록이다.
     await page.locator('#write-tab-easy').click();
     await page.fill('#quick-url', URL_OK);
     await page.locator('#quick-scout').click();
     await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    const scoutOptions = await page.locator('#scout-emotion option').allTextContents();
+    await page.locator('#scout-emotion-trigger').click();
+    const scoutOptions = await page.locator('#scout-emotion-listbox [role="option"]').allTextContents();
     assert.ok(scoutOptions.includes('뭉클'), '확인 창에도 사용자 감정이 보인다');
     assert.equal(scoutOptions.at(-1), '＋ 감정 추가');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('#2626 12 감정은 select가 아닌 listbox이고 화살표·Enter·Esc로 고른다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withApp(t, {}, async ({ page, errors }) => {
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    assert.equal(await page.locator('#emotion-select').isVisible(), false, '브라우저 기본 select는 값 운송용으로 숨긴다');
+    const list = page.locator('#emotion-select-listbox');
+    assert.equal(await list.getAttribute('role'), 'listbox');
+    assert.equal(await list.isVisible(), false, '처음에는 닫혀 있다');
+    const trigger = page.locator('#emotion-select-trigger');
+    assert.equal(await trigger.getAttribute('aria-haspopup'), 'listbox');
+    await trigger.press('Enter');
+    assert.equal(await list.isVisible(), true);
+    const listBounds = await list.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const clip = el.closest('.editor-fields, .scout-scroll, dialog[open]').getBoundingClientRect();
+      const add = el.lastElementChild.getBoundingClientRect();
+      return {top: box.top, bottom: box.bottom, clipTop: clip.top, clipBottom: clip.bottom, addBottom: add.bottom};
+    });
+    assert.ok(listBounds.top >= listBounds.clipTop - 1 && listBounds.bottom <= listBounds.clipBottom + 1, '펼친 목록은 스크롤 칸에 잘리지 않는다: ' + JSON.stringify(listBounds));
+    assert.ok(listBounds.addBottom <= listBounds.clipBottom + 1, '감정 추가 행도 잘리지 않는다');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'option', '열리면 현재 감정 행에 초점');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), '위로', '아래 화살표로 다음 감정 이동');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), '설렘', '위 화살표로 이전 감정 이동');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#moment-form input[name="emotion"]').inputValue(), '위로');
+    assert.equal(await list.isVisible(), false, 'Enter로 고른 뒤 닫힌다');
+    await trigger.press('ArrowDown');
+    assert.equal(await list.isVisible(), true, '아래 화살표로도 목록을 연다');
+    await page.keyboard.press('Escape');
+    assert.equal(await list.isVisible(), false, 'Esc로 닫힌다');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'emotion-select-trigger', 'Esc 뒤 초점은 단추로 돌아온다');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('#2626 감정·무대 날짜 칸 정렬과 한국어 날짜 표기, 390 안내 낱말 유지', { skip: SKIP, timeout: 360000 }, async (t) => {
+  for (const width of [1440, 390]) await t.test(`${width}px`, {timeout: 180000}, async (st) => {
+    await withApp(st, {width, height: width === 390 ? 844 : 900}, async ({page, errors}) => {
+      await openWritePanel(page);
+      await page.locator('#write-tab-detailed').click();
+      await page.locator('#moment-form input[name="date"]').evaluate((el) => {
+        el.value = '2026-12-13';
+        el.dispatchEvent(new Event('input', {bubbles: true}));
+      });
+      const detailed = await page.evaluate(() => {
+        const label = document.getElementById('emotion-label').getBoundingClientRect();
+        const date = document.querySelector('#moment-form input[name="date"]');
+        const dateLabel = date.closest('label').getBoundingClientRect();
+        const trigger = document.getElementById('emotion-select-trigger').getBoundingClientRect();
+        const dateBox = date.getBoundingClientRect();
+        return {
+          labelTopDelta: Math.abs(label.top - dateLabel.top), boxTopDelta: Math.abs(trigger.top - dateBox.top),
+          triggerHeight: trigger.height, dateHeight: dateBox.height,
+          dateText: document.querySelector('#moment-form .stage-date-display')?.textContent || '',
+        };
+      });
+      assert.ok(detailed.labelTopDelta <= 1, `자세한 추가 제목 top 차이 ${detailed.labelTopDelta}px`);
+      assert.ok(detailed.boxTopDelta <= 1, `자세한 추가 상자 top 차이 ${detailed.boxTopDelta}px`);
+      assert.ok(Math.abs(detailed.triggerHeight - detailed.dateHeight) <= 1, '두 상자 높이가 같다');
+      assert.equal(detailed.dateText, '2026. 12. 13', '앱 기본 한국어 날짜 표기');
+      if (width === 390) {
+        const hint = await page.locator('#stage-date-hint').evaluate((el) => {
+          const text = el.textContent.trim();
+          const midWordBreaks = [];
+          let priorTop = null;
+          for (let index = 0; index < text.length; index += 1) {
+            const range = document.createRange();
+            range.setStart(el.firstChild, index);
+            range.setEnd(el.firstChild, index + 1);
+            const top = range.getBoundingClientRect().top;
+            if (priorTop !== null && Math.abs(top - priorTop) > 1 && index > 0 && !/\s/.test(text[index - 1])) midWordBreaks.push(index);
+            priorTop = top;
+          }
+          return {wordBreak: getComputedStyle(el).wordBreak, midWordBreaks};
+        });
+        assert.equal(hint.wordBreak, 'keep-all');
+        assert.deepEqual(hint.midWordBreaks, [], '390 안내는 낱말 중간에서 끊지 않는다');
+      }
+      await page.locator('#write-tab-easy').click();
+      await page.fill('#quick-url', URL_OK);
+      await page.locator('#quick-scout').click();
+      await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, {timeout: 10000});
+      const scout = await page.evaluate(() => {
+        const label = document.getElementById('scout-emotion-label').getBoundingClientRect();
+        const date = document.getElementById('scout-date');
+        const dateLabel = date.closest('label').getBoundingClientRect();
+        const trigger = document.getElementById('scout-emotion-trigger').getBoundingClientRect();
+        const dateBox = date.getBoundingClientRect();
+        return {
+          labelTopDelta: Math.abs(label.top - dateLabel.top), boxTopDelta: Math.abs(trigger.top - dateBox.top),
+          triggerHeight: trigger.height, dateHeight: dateBox.height,
+          dateText: document.querySelector('#scout-panel .stage-date-display')?.textContent || '',
+        };
+      });
+      assert.ok(scout.labelTopDelta <= 1, `확인 창 제목 top 차이 ${scout.labelTopDelta}px`);
+      assert.ok(scout.boxTopDelta <= 1, `확인 창 상자 top 차이 ${scout.boxTopDelta}px`);
+      assert.ok(Math.abs(scout.triggerHeight - scout.dateHeight) <= 1, '확인 창 두 상자 높이도 같다');
+      assert.match(scout.dateText, /^\d{4}\. \d{2}\. \d{2}$/);
+      assert.deepEqual(errors, []);
+    });
+  });
+});
+
+test('#2626 무대 날짜 입력은 저장형식을 지키고 표시는 설정의 날짜 형식을 따른다', { skip: SKIP, timeout: 240000 }, async (t) => {
+  await withApp(t, {prefs: {dateStyle: 'dash'}}, async ({page, state, errors}) => {
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    const setDate = () => page.locator('#moment-form input[name="date"]').evaluate((el) => {
+      el.value = '2026-12-13';
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await setDate();
+    assert.equal(await page.locator('#moment-form input[name="date"]').inputValue(), '2026-12-13', '저장값은 YYYY-MM-DD');
+    assert.equal(await page.locator('#moment-form .stage-date-display').textContent(), '2026-12-13', 'dash 설정');
+    state.stored.prefs.dateStyle = 'long';
+    await page.reload({waitUntil: 'load'});
+    await page.waitForFunction(() => window.LT41?.trees?.length === 2, null, {timeout: 20000});
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await setDate();
+    assert.equal(await page.locator('#moment-form .stage-date-display').textContent(), '12월 13일', 'long 설정');
     assert.deepEqual(errors, []);
   });
 });

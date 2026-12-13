@@ -3,7 +3,8 @@
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
 import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode, normalizeCustomEmotions} from '../domain.mjs';
-import {mountEmotionSelect} from './emotion-select.mjs';
+import {mountEmotionSelect} from '../emotion-select.mjs';
+import {mountStageDateInput} from '../stage-date-input.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
@@ -220,13 +221,17 @@ export function createPanels(deps) {
       draft.capture();
     },
   });
-  function syncEmotionSelect() { emotionMenu.refresh(); }
+  const stageDate = mountStageDateInput($('moment-form')?.elements?.date, {
+    getDateStyle: () => { try { return memberPrefs(getMember())?.dateStyle || 'dot'; } catch { return 'dot'; } },
+  });
+  function syncEmotionSelect() { emotionMenu.refresh(); stageDate.sync(); }
   function onWriteTab(tab) {
     if (tab !== 'detailed' || formBaseline) return;
     if (initializingEditor) return;
     const form = $('moment-form');
     if (!form.elements.date.value) { form.elements.date.value = localDateOnly(); $('stage-date-hint').hidden = false; } // #547: 기기의 오늘(UTC 아님); #627: 자동으로 채운 무대 날짜에는 안내를 붙인다
     if (!form.elements.emotion.value) form.elements.emotion.value = '설렘';
+    stageDate.sync();
     formBaseline = new URLSearchParams(new FormData(form)).toString();
     parentBaseline = parentValue();
     // '가' 결정: 쉬운 추가 탭에서 자세한 추가로 바꾸면 어디에 이어지는지 보여 준다(빈 줄만 채운다).

@@ -3,7 +3,8 @@ import {fetchVideoMetadata} from '../video-title.mjs';
 import {parseQuickUrl} from '../quick-add.mjs';
 import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle,normalizeCustomEmotions} from '../domain.mjs';
 import {memberPrefs} from '../member-session.mjs';
-import {mountEmotionSelect} from './emotion-select.mjs';
+import {mountEmotionSelect} from '../emotion-select.mjs';
+import {mountStageDateInput} from '../stage-date-input.mjs';
 
 // #2323: 자동 제목을 저장 제한(80자) 안으로 자른다 — … 포함 80자를 넘지 않는다.
 function shortenedTitle(value) {
@@ -49,6 +50,9 @@ export function createScoutDraft(deps){
     },
     getValue:()=>fields.emotion.value||'',
     setValue:(value)=>{fields.emotion.value=value;},
+  });
+  const stageDate=mountStageDateInput(fields.date,{
+    doc,getDateStyle:()=>{try{return memberPrefs(deps.getMember?.())?.dateStyle||'dot';}catch{return'dot';}},
   });
   let revision=0,metaTitle='',metaVideoId='',metaChannel='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
@@ -450,7 +454,7 @@ export function createScoutDraft(deps){
     const start=fillStartFromUrl(parsed.value,'');
     fields.start.value=start===null?'':formatTimecode(start);
     fields.end.value='';
-    fields.emotion.value='';emotionMenu.refresh();fields.date.value=localDateOnly();
+    fields.emotion.value='';emotionMenu.refresh();fields.date.value=localDateOnly();stageDate.sync();
     fields.note.value='';fields.mode.value='next';
     fields.error.textContent='';fields.firstLine.hidden=true;
     const titleError=$('scout-title-error');if(titleError){titleError.hidden=true;titleError.textContent='';}
