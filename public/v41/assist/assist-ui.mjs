@@ -31,6 +31,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return node;
   };
 
+  // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
+  function askNoticeText(result) {
+    if (result?.partial) return t('assist.question.stopped');
+    if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.question.noanswer');
+    return t('assist.notice.' + result?.status);
+  }
+
   function buildComposer() {
     const input = h('textarea', { rows: 2, maxlength: 500, enterkeyhint: 'send', 'aria-label': t('assist.question.label'), placeholder: t('assist.question.placeholder') });
     const send = h('button', { type: 'submit', class: 'lt-assist-send', text: t('assist.question.send'), disabled: true });
@@ -47,7 +54,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const busy = engine.isRunning() || findBusy;
       send.disabled = busy || !input.value.trim();
       input.readOnly = busy;
-      send.textContent = t(busy ? 'assist.question.sending' : notice.textContent ? 'assist.question.retry' : 'assist.question.send');
+      send.textContent = t(busy ? 'assist.question.sending' : 'assist.question.send');
     };
     input.addEventListener('input', () => { notice.textContent = ''; sync(); });
     input.addEventListener('keydown', (event) => {
@@ -79,7 +86,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const result = await engine.ask(input.value.trim(), initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
-      else notice.textContent = t('assist.notice.' + result.status);
+      else notice.textContent = askNoticeText(result);
       sync();
     });
     return { form, input, notice, sync, suggestToggle };
@@ -218,7 +225,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         foldSuggest({ keyboard: event.detail === 0 });
         void engine.ask(quick.dataset.assistQuestion, initialContent).then((result) => {
           if (result.status === 'ok') return;
-          composer.notice.textContent = t('assist.notice.' + result.status);
+          composer.notice.textContent = askNoticeText(result);
           composer.sync();
         });
         return;
@@ -248,7 +255,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
             views.panel.composer.notice.textContent = '';
             views.panel.composer.input.value = '';
           } else {
-            views.panel.composer.notice.textContent = t('assist.notice.' + result.status);
+            views.panel.composer.notice.textContent = askNoticeText(result);
           }
           views.panel.composer.sync();
         });

@@ -356,11 +356,15 @@ test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 �
   await tick(); await tick();
   fake.errorEvent();
   fake.close();
-  assert.equal((await asked).status, 'unavailable');
+  const failed = await asked;
+  assert.equal(failed.status, 'unavailable');
+  assert.equal(failed.partial, true, '받은 글자가 있으면 partial로 알린다');
   const last = store.list().at(-1);
   assert.deepEqual([last.kind, last.state, last.text, last.retryQuestion], ['text', 'notice', '받은 글자', '끊길 질문'], '받은 글자까지 남기고 다시 묻기를 붙인다');
   assert.equal(engine.isRunning(), false, '오류 뒤에 바로 다시 할 수 있다');
   assert.equal(ko['assist.question.slow'], '조금 오래 걸리고 있어요.');
+  assert.equal(ko['assist.question.stopped'], '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.');
+  assert.equal(ko['assist.question.noanswer'], '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.');
 });
 
 test('#2641 엔진: 글자 없이 실패하면 예전처럼 말풍선을 지운다', async () => {
@@ -376,7 +380,9 @@ test('#2641 엔진: 글자 없이 실패하면 예전처럼 말풍선을 지운�
     setTimer: () => 1,
     clearTimer() {}
   });
-  assert.equal((await engine.ask('타임아웃 질문')).status, 'timeout');
+  const timedOut = await engine.ask('타임아웃 질문');
+  assert.equal(timedOut.status, 'timeout');
+  assert.equal(timedOut.partial, false, '글자를 하나도 못 받았으면 partial이 아니다');
   assert.equal(store.list().some((m) => m.kind === 'pending'), false, '보류 말풍선이 남지 않는다');
   assert.equal(store.list().some((m) => m.retryQuestion), false, '받은 글자가 없으면 다시 묻기도 없다');
 });

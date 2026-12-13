@@ -1247,6 +1247,8 @@ export default {
   'assist.question.retry': '다시 보내기',
   'assist.question.pending': '답을 만드는 중이에요.',
   'assist.question.slow': '조금 오래 걸리고 있어요.',
+  'assist.question.stopped': '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.',
+  'assist.question.noanswer': '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.',
   'assist.question.context': '함께 보낼 내용: {title}',
   'assist.greeting.tree': '\'{title}\' 트리를 함께 정리해 볼까요? 제안은 보여 드리기만 해요. 카드에서 \'한 번에 저장\'을 눌러야 바뀌어요.',
   'assist.greeting.other': '내 트리를 열면 이 화면에 맞는 제안 단추가 나와요.',

@@ -1243,6 +1243,8 @@ export default {
   'assist.question.retry': 'Send again',
   'assist.question.pending': 'Preparing an answer.',
   'assist.question.slow': 'This is taking a little longer.',
+  'assist.question.stopped': 'The answer was cut off. What arrived so far is kept above.',
+  'assist.question.noanswer': 'No answer can be received right now. Please ask again in a moment.',
   'assist.question.context': 'Included context: {title}',
   'assist.greeting.tree': 'Shall we tidy \'{title}\' together? I only suggest things. Nothing changes until you press \'Save all\' on a card.',
   'assist.greeting.other': 'Open one of your trees to see suggestions for this screen.',

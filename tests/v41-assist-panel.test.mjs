@@ -517,7 +517,8 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       await page.getByText('답을 만드는 중이에요.').waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
-      await page.getByRole('button', { name: '다시 보내기' }).waitFor();
+      await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, ko['assist.question.send']);
+      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.noanswer'], '글자를 못 받은 질문 오류는 못 받은 사유 문구');
       assert.equal(await input.inputValue(), question);
       await send.click();
       await page.getByText('트리 소개를 다듬었어요.').waitFor();
@@ -645,6 +646,9 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.locator('button[data-retry-question]').waitFor();
       assert.match(await page.locator('.lt-assist-log').innerText(), /첫 둘째 셋/, '오류 뒤에도 받은 글자가 남는다');
       assert.equal(await page.locator('button[data-retry-question]').innerText(), ko['assist.question.retry'], '다시 묻기 단추가 보인다');
+      assert.equal(await page.locator('#assist-panel button', { hasText: ko['assist.question.retry'] }).count(), 1, '오류 뒤 다시 보내기 단추는 대화 안 하나뿐이다');
+      assert.equal(await page.locator('.lt-assist-send').innerText(), ko['assist.question.send'], '입력칸 오른쪽 단추는 원래 보내기로 둔다');
+      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.stopped'], '질문 답 오류 문구는 끊긴 사유로 쓴다');
       await page.locator('button[data-retry-question]').click();
       await page.waitForFunction(() => window.__askCount === 2);
       await pushDelta('다시 받은 답');

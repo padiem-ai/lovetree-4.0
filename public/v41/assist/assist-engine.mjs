@@ -102,12 +102,12 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       if (streamedText.trim()) store.update(pending.id, { kind: 'text', state: 'notice', text: streamedText, retryQuestion: question });
       else store.remove(pending.id);
       emit();
-      return { status: controller.signal.aborted ? 'cancelled' : outcome.status };
+      return { status: controller.signal.aborted ? 'cancelled' : outcome.status, partial: !!streamedText.trim() };
     }
     store.remove(pending.id);
     if (!outcome.text?.trim()) {
       emit();
-      return { status: 'unavailable' };
+      return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
     store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
