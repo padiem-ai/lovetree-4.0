@@ -302,7 +302,8 @@ export async function resolveFindItems(results, { excludeVideoIds = [], oembedCl
 }
 
 class LaneError extends Error {
-  constructor(code, status, fields = []) { super(code); this.code = code; this.httpStatus = status; this.fields = fields; }
+  // reason(#2646): 서버 기록용 한 단어 — upstream_400·timeout·unreachable·shape·upstream_<상태>. 글 내용은 싣지 않는다.
+  constructor(code, status, fields = [], reason = '') { super(code); this.code = code; this.httpStatus = status; this.fields = fields; this.reason = reason; }
 }
 
 /** 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 둔다(user_tier 같은 필드를 더할 때도 payload 쪽 한 곳). */
@@ -328,7 +329,7 @@ export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fe
       raw = await response.text();
     }
   } catch {
-    throw new LaneError(controller.signal.aborted ? 'assist_timeout' : 'assist_unreachable', controller.signal.aborted ? 504 : 502);
+    throw new LaneError(controller.signal.aborted ? 'assist_timeout' : 'assist_unreachable', controller.signal.aborted ? 504 : 502, [], controller.signal.aborted ? 'timeout' : 'unreachable');
   } finally {
     clearTimeout(timer);
   }
@@ -339,13 +340,13 @@ export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fe
       const details = JSON.parse(raw)?.error?.details;
       fields = (Array.isArray(details) ? details : []).slice(0, 5).map((d) => String(d?.field ?? '').replace(/[^\w.\[\]-]/g, '').slice(0, 60) + ':' + String(d?.reason ?? '').replace(/[^\w.-]/g, '').slice(0, 40));
     } catch { /* 무시 */ }
-    throw new LaneError('assist_request_invalid', 502, fields);
+    throw new LaneError('assist_request_invalid', 502, fields, 'upstream_400');
   }
-  if (!response.ok) throw new LaneError('assist_unreachable', 502);
-  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > JSON_LANE_RESPONSE_MAX_BYTES) throw new LaneError('assist_invalid_response', 502);
+  if (!response.ok) throw new LaneError('assist_unreachable', 502, [], `upstream_${response.status}`);
+  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > JSON_LANE_RESPONSE_MAX_BYTES) throw new LaneError('assist_invalid_response', 502, [], 'shape');
   let data;
-  try { data = JSON.parse(raw); } catch { throw new LaneError('assist_invalid_response', 502); }
-  if (!data || typeof data !== 'object' || !['ok', 'partial', 'unavailable', 'limited'].includes(data.status)) throw new LaneError('assist_invalid_response', 502);
+  try { data = JSON.parse(raw); } catch { throw new LaneError('assist_invalid_response', 502, [], 'shape'); }
+  if (!data || typeof data !== 'object' || !['ok', 'partial', 'unavailable', 'limited'].includes(data.status)) throw new LaneError('assist_invalid_response', 502, [], 'shape');
   return data;
 }
 
@@ -445,7 +446,7 @@ export function createAssistJsonHandler({
           const { status, trees, tag_suggestions, repaired } = await callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
           return reply(200, { status, trees, tag_suggestions, repaired });
         } catch (error) {
-          if (error instanceof LaneError) return reply(error.httpStatus, { status: 'unavailable' });
+          if (error instanceof LaneError) { log({ lane, result: error.code, reason: error.reason || 'unreachable' }); return reply(error.httpStatus, { status: 'unavailable' }); }
           throw error;
         }
       }
@@ -512,14 +513,18 @@ export function createAssistJsonHandler({
         answer = await callJsonLane({ url: assistUrl, key: assistKey, body: built.body, fetchImpl, timeoutMs });
       } catch (error) {
         const code = error instanceof LaneError ? error.code : 'assist_unreachable';
-        log({ lane, result: code, ms: now() - started, moments: built.considered, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
+        log({ lane, result: code, reason: error instanceof LaneError && error.reason ? error.reason : 'unreachable', ms: now() - started, moments: built.considered, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
         emit(metrics.failed);
         if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: FAILURE_MESSAGES[code] || FAILURE_MESSAGES.assist_unreachable } });
         throw error;
       }
       if (answer.status === 'limited') { emit(metrics.limited); log({ lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', proposals: [] }); }
       const normalized = lane === 'tree_tidy' ? normalizeTidyAnswer(answer, built) : normalizeIntroAnswer(answer, built);
-      if (answer.status === 'unavailable' || !normalized.proposals.length) { emit(metrics.unavailable); log({ lane, result: 'unavailable', ms: now() - started, moments: built.considered }); return reply(200, { status: 'unavailable', proposals: [] }); }
+      if (answer.status === 'unavailable' || !normalized.proposals.length) {
+        // reason(#2646): 창구가 unavailable로 답했는지(upstream_unavailable), 제안 칸 모양이 아닌지(shape), 검사 뒤 제안이 0개인지(empty)를 가른다.
+        const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(lane === 'tree_tidy' ? answer.tag_proposals : answer.blurb_proposals) ? 'shape' : 'empty';
+        emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered }); return reply(200, { status: 'unavailable', proposals: [] });
+      }
       const status = answer.status === 'partial' || normalized.trimmed ? 'partial' : 'ok';
       emit(metrics.ok);
       log({ lane, result: status, ms: now() - started, moments: built.considered, proposals: normalized.proposals.length });
