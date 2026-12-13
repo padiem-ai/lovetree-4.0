@@ -1342,6 +1342,7 @@ export default {
   'assist.nothing.tidy': '태그 없는 순간이 없어요. 모든 순간에 태그가 있어요.',
   'assist.nothing.intro': '소개글을 쓸 순간이 아직 없어요.',
   'assist.nothing.review': '아직 순간이 없어서 점검할 수 없어요.',
+  'assist.nothing.reviewEmpty': '고칠 곳을 찾지 못했어요.',
   'assist.nothing.more': '지금은 추천할 영상이 없어요.',
   'assist.more.head': '추가할 만한 영상이 {count}개 있어요. 담을 것만 골라 주세요.',
   'assist.more.pick': '담기',

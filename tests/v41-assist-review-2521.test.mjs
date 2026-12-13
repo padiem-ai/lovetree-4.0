@@ -3,7 +3,7 @@
 // unavailable·500 때 안내와 reason 기록. 화면은 카드 payload와 체크한 안만 저장하는지 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAssistJsonHandler, REVIEW_PATH, REVIEW_MOMENT_LIMIT, REVIEW_FINDINGS_LIMIT, REVIEW_PROPOSALS_LIMIT } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildReviewRequest, normalizeReviewAnswer, REVIEW_PATH, REVIEW_MOMENT_LIMIT, REVIEW_FINDINGS_LIMIT, REVIEW_PROPOSALS_LIMIT } from '../server/ai-assist-json.js';
 import { createAiAssistHandler, ASSIST_STATUS_PATH } from '../server/ai-assist.js';
 import { ApiError } from '../server/errors.js';
 import ko from '../public/v41/i18n/ko.mjs';
@@ -27,6 +27,15 @@ const reviewTree = () => ({ id: 'rt-own', title: '봄날 모음 트리', subject
   m('b2', 'brB', '봄날 앙코르', ['노래:봄날'])
 ]});
 const otherTree = () => ({ id: 'rt-other', title: '남의 트리', moments: [m('o1', null, '남의 순간', [])] });
+const numericReviewTree = () => ({ id: 'rt-own', title: '숫자 트리', moments: [
+  m('root', null, '숫자 트리', ['가수:에이']),
+  m('67890', 'root', '숫자 가지', ['노래:봄날']),
+  m('12345', '67890', '숫자 순간', ['기존태그']),
+  m('brA', 'root', '에이 가지', ['노래:에이']),
+  m('a1', 'brA', '에이 순간', ['노래:에이']),
+  m('brB', 'root', '비 가지', ['노래:비']),
+  m('b1', 'brB', '비 순간', ['노래:비'])
+]});
 
 function fakeUpstream(answer) {
   const state = { calls: 0, bodies: [] };
@@ -222,6 +231,84 @@ test('#2521 순간별 중복·없는 id·초과 태그·같은 가지를 다시 
   assert.equal(w.logs[0].dropped, 6);
 });
 
+test('#2521 창구 답 id 형식: 숫자·공백·대소문자만 다르면 받고 없는 대상은 버리며 빈 이유는 남긴다', () => {
+  const req = buildReviewRequest({ subjectId: SUBJECT, tree: numericReviewTree(), userHashSecret: '비밀' });
+  assert.ok(req.sentIds.includes('12345') && req.sentBranchIds.includes('67890'), '숫자 문자열 id도 보낸다');
+  const out = normalizeReviewAnswer({ findings: [
+    { kind: 'mixed_branch', moment_ids: [12345], branch_id: 67890, reason: '숫자 id' },
+    { kind: 'scattered_moments', moment_ids: [' A1 '], branch_id: 'BRA', reason: '' },
+    { kind: 'mixed_branch', moment_ids: ['ghost'], branch_id: 'brA', reason: '없는 순간' },
+    { kind: 'tag_mismatch', moment_ids: ['a1'], branch_id: 'ghostbr', reason: '없는 가지' }
+  ], proposals: [
+    { type: 'tag_change', moment_id: 12345, tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'a1', branch_id: 67890 },
+    { type: 'tag_change', moment_id: 'ghost', tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'b1', branch_id: 'ghostbr' },
+    { type: 'tag_change', moment_id: 'a1', tags: ['노래:비'] }
+  ] }, req);
+  assert.deepEqual(out.findings, [
+    { kind: 'mixed_branch', moment_ids: ['12345'], branch_id: '67890', reason: '숫자 id' },
+    { kind: 'scattered_moments', moment_ids: ['a1'], branch_id: 'brA', reason: '' }
+  ], '숫자·공백·대소문자 id는 보낸 id로 맞추고 빈 이유는 버리지 않는다');
+  assert.deepEqual(out.proposals, [
+    { type: 'tag_change', moment_id: '12345', tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'a1', branch_id: '67890' }
+  ]);
+  assert.deepEqual(out.drop_reasons ?? out.droppedByReason, { unknown_moment: 2, no_valid_moments: 1, unknown_branch: 2, duplicate_moment: 1 });
+  assert.equal(out.dropped, 6);
+  assert.equal(out.trimmed, true);
+
+  const retry = normalizeReviewAnswer({ findings: [], proposals: [
+    { type: 'tag_change', moment_id: 'a1', tags: [] },
+    { type: 'tag_change', moment_id: 'a1', tags: ['새태그'] },
+    { type: 'tag_change', moment_id: ' A1 ', tags: ['또새태그'] }
+  ] }, req);
+  assert.deepEqual(retry.proposals, [{ type: 'tag_change', moment_id: 'a1', tags: ['새태그'] }], '쓸 태그가 없던 첫 제안은 뒤 제안을 막지 않는다');
+  assert.deepEqual(retry.drop_reasons ?? retry.droppedByReason, { no_valid_tags: 1, duplicate_moment: 1 });
+
+  const ambiguousReq = { sentIds: ['Ab1', 'aB1'], sentBranchIds: [], currentTags: new Map(), currentBranch: new Map(), parentOf: new Map() };
+  const amb = normalizeReviewAnswer({ findings: [], proposals: [
+    { type: 'tag_change', moment_id: 'AB1', tags: ['가'] },
+    { type: 'tag_change', moment_id: 'Ab1', tags: ['나'] }
+  ] }, ambiguousReq);
+  assert.deepEqual(amb.proposals, [{ type: 'tag_change', moment_id: 'Ab1', tags: ['나'] }], '대소문자가 겹치면 정확히 맞는 것만 통과');
+  assert.deepEqual(amb.drop_reasons ?? amb.droppedByReason, { unknown_moment: 1 });
+});
+
+test('#2521 숫자 id만 온 전부 유효한 답은 ok이고 기록에 drop_reasons가 남는다', async () => {
+  const w = reviewWorld({ trees: [numericReviewTree()], answer: { json: { status: 'ok', findings: [
+    { kind: 'mixed_branch', moment_ids: [12345], branch_id: 67890, reason: '확인' }
+  ], proposals: [
+    { type: 'tag_change', moment_id: 12345, tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'a1', branch_id: 67890 }
+  ] } } });
+  const res = await w.ask({ tree_id: 'rt-own' });
+  assert.equal(res.body.status, 'ok', JSON.stringify(res.body));
+  assert.deepEqual(res.body.findings, [{ kind: 'mixed_branch', moment_ids: ['12345'], branch_id: '67890', reason: '확인' }]);
+  assert.deepEqual(res.body.proposals, [
+    { type: 'tag_change', moment_id: '12345', tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'a1', branch_id: '67890' }
+  ]);
+  assert.deepEqual([w.logs[0].result, w.logs[0].dropped, w.logs[0].drop_reasons], ['ok', 0, {}]);
+});
+
+test('#2521 전부 버려진 답은 unavailable이 아니라 빈 결과(nothing)로 돌려준다', async () => {
+  const w = reviewWorld({ answer: { json: { status: 'ok', findings: [
+    { kind: 'mixed_branch', moment_ids: ['ghost'], branch_id: 'brA', reason: '없는 순간' }
+  ], proposals: [
+    { type: 'tag_change', moment_id: 'ghost', tags: ['새태그'] },
+    { type: 'branch_move', moment_id: 'a1', branch_id: 'ghostbr' }
+  ] } } });
+  const res = await w.ask({ tree_id: 'rt-own' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, 'nothing', JSON.stringify(res.body));
+  assert.deepEqual([res.body.findings, res.body.proposals, res.body.remaining], [[], [], 0]);
+  assert.ok(res.body.considered > 0, '점검한 순간이 있었다는 표시가 남는다');
+  assert.deepEqual([w.logs[0].result, w.logs[0].reason], ['unavailable', 'empty']);
+  assert.ok(w.logs[0].dropped >= 3 && w.logs[0].drop_reasons?.unknown_moment >= 1 && w.logs[0].drop_reasons?.unknown_branch >= 1, JSON.stringify(w.logs[0]));
+  assert.ok(!JSON.stringify(w.logs).includes('ghost'), '없는 id 원문은 기록에 없다');
+});
+
 test('#2521 서버 기록에는 모드·상태·reason·버린 개수만 남고 응답 원문이나 잘못된 필드가 없다', async () => {
   for (const answer of [
     mixedAnswer,
@@ -233,9 +320,11 @@ test('#2521 서버 기록에는 모드·상태·reason·버린 개수만 남고 
     await w.ask({ tree_id: 'rt-own' });
     assert.ok(w.logs.length);
     for (const log of w.logs) {
-      assert.ok(Object.keys(log).every(key => ['lane', 'result', 'reason', 'dropped'].includes(key)), JSON.stringify(log));
+      assert.ok(Object.keys(log).every(key => ['lane', 'result', 'reason', 'dropped', 'drop_reasons'].includes(key)), JSON.stringify(log));
       assert.equal(log.lane, 'tree_review');
       assert.equal(typeof log.dropped, 'number');
+      assert.ok(log.drop_reasons && typeof log.drop_reasons === 'object' && !Array.isArray(log.drop_reasons), JSON.stringify(log));
+      assert.ok(Object.values(log.drop_reasons).every((count) => Number.isInteger(count) && count > 0), JSON.stringify(log));
       const text = JSON.stringify(log);
       for (const secret of ['비밀제목', 'private-tag', '봄날', '가요제', '가지 이름']) assert.ok(!text.includes(secret));
     }
@@ -345,4 +434,25 @@ test('#2521 고칠 안의 조사는 받침과 ㄹ 예외를 따르고 한글이 
   assert.match(labelFor('무대', '가지', 'tag_change'), /가지로 바꿔요$/);
   assert.match(labelFor('무대', '서울', 'tag_change'), /서울로 바꿔요$/);
   assert.match(labelFor('무대', 'Live 1', 'tag_change'), /Live 1\(으\)로 바꿔요$/);
+});
+
+test('#2521 전부 버려진 점검 답은 실패가 아니라 빈 결과 안내를 보인다', async () => {
+  const { createTreeReviewFeature } = await import('../public/v41/assist/tree-review.mjs');
+  const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
+  const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
+  const { createFeatureRegistry } = await import('../public/v41/assist/assist-features.mjs');
+  const { ctx } = clientCtx();
+  const runWith = async (request) => {
+    const feature = { ...createTreeReviewFeature({ t }), request };
+    const store = createAssistStore({});
+    const engine = createAssistEngine({ store, registry: createFeatureRegistry([feature]), a2ui: { process() {}, has: () => false, remove() {} }, getContext: () => ctx, t });
+    assert.equal(await engine.run('tree_review'), true);
+    return store.list().at(-1);
+  };
+  const checked = await runWith(async () => ({ status: 'nothing', data: { status: 'nothing', findings: [], proposals: [], considered: 7, remaining: 0 } }));
+  assert.match(checked.text, /고칠 곳을 찾지 못했어요/, '점검할 순간은 있었는데 고칠 곳이 없으면 실패가 아닌 빈 결과 안내');
+  const filteredOnClient = await runWith(async () => ({ status: 'partial', data: { status: 'partial', findings: [], proposals: [], considered: 7 } }));
+  assert.match(filteredOnClient.text, /고칠 곳을 찾지 못했어요/, '화면에서 다시 걸러 카드가 없으면 빈 결과 안내');
+  const noMoments = await runWith(async () => ({ status: 'nothing', data: { status: 'nothing', findings: [], proposals: [], considered: 0, remaining: 0 } }));
+  assert.match(noMoments.text, /아직 순간이 없어서 점검할 수 없어요/, '순간이 없는 경우는 종전 안내');
 });

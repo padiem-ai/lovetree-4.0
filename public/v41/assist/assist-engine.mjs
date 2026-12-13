@@ -24,8 +24,12 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (surface.model) a2ui.process([{ version: A2UI_VERSION, updateDataModel: { surfaceId: surface.id, value: surface.model } }]);
   }
 
-  function noticeFor(status, feature) {
-    if (status === 'nothing') return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
+  function noticeFor(status, feature, data) {
+    if (status === 'nothing') {
+      // 점검할 순간은 있었는데 고칠 곳을 찾지 못한 경우(considered>0)는 순간이 없는 경우와 가른다.
+      if (feature.id === 'tree_review' && Number(data?.considered) > 0) return t('assist.nothing.reviewEmpty');
+      return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
+    }
     return t('assist.notice.' + status);
   }
 
@@ -66,9 +70,9 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
         emit();
         return true;
       }
-      outcome = { status: 'unavailable' };
+      outcome = feature.id === 'tree_review' ? { status: 'nothing', data: outcome.data } : { status: 'unavailable' };
     }
-    store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature) });
+    store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature, outcome.data) });
     emit();
     return true;
   }
