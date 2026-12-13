@@ -129,6 +129,24 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
   }
 });
 
+test('#2708 양쪽 칸은 접고 다시 열 수 있으며 새로 열어도 상태를 기억한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true }); let world;
+  try {
+    world = await boot(browser, { width: 1440, height: 900, theme: 'night' });
+    const page=world.page, left=page.locator('.moments-preview-previous'), right=page.locator('.moments-preview-next');
+    const card=page.locator('.moments-card'); const before=(await card.boundingBox()).width;
+    await left.getByRole('button', { name: '왼쪽 칸 접기' }).click();
+    await right.getByRole('button', { name: '오른쪽 칸 접기' }).click();
+    assert.ok((await card.boundingBox()).width > before, '양쪽 칸을 접으면 가운데 영상 칸이 넓어진다');
+    assert.equal(await left.getByRole('button', { name: '왼쪽 칸 펼치기' }).isVisible(), true);
+    assert.equal(await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).isVisible(), true);
+    await page.reload(); await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible'});
+    await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).click();
+    assert.equal(await right.getByRole('button', { name: '오른쪽 칸 접기' }).isVisible(), true);
+  } finally { if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close(); }
+});
+
 // 판 영역의 실제 픽셀 다양성 —naturalWidth만 보면 빈 판을 통과시킨다(#1025 CTO 재검수).
 async function panelPixels(page, panel) {
   const box = await panel.locator('.moments-card').boundingBox();

@@ -769,12 +769,22 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* #1858: 1440 이상 넓은 화면에서는 양옆 칸을 영상 높이까지 채운다 — 왼쪽은 이어진 공개 트리, 오른쪽은 다음 순간 네 장.
    위의 1360 이상 규칙(위치·정보 칸·주인 메뉴)은 그대로 두고 칸 안쪽만 덮어쓴다. 1440 미만은 main 과 같다. */
-#community-moments-panel .moments-preview-note{display:none}
+#community-moments-panel .moments-preview-note,#community-moments-panel .moments-preview-toggle{display:none}
 @media(min-width:1440px){
  #community-moments-panel .moments-preview{
   display:grid;grid-template-rows:min-content minmax(0,1fr);align-self:start;margin:0;height:min(calc(100dvh - 184px),740px);overflow-y:auto
  }
  #community-moments-panel .moments-preview-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--lt-pearl)}
+ #community-moments-panel .moments-preview-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
+ #community-moments-panel .moments-preview-info{display:none}
+ #community-moments-panel .moments-preview.is-collapsed{inline-size:48px;overflow:hidden}
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-list,
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-note{display:none}
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-heading{display:flex;flex-direction:column}
+ #community-moments-panel .moments-preview.is-collapsed h2{writing-mode:vertical-rl;white-space:normal}
+ #community-moments-panel .moments-stage:is(.moments-pane-previous-collapsed,.moments-pane-next-collapsed){grid-template-columns:minmax(180px,250px) minmax(260px,500px) 72px}
+ #community-moments-panel .moments-stage:is(.moments-pane-previous-collapsed,.moments-pane-next-collapsed) .moments-card{width:100%}
+ #community-moments-panel .moments-stage.moments-pane-previous-collapsed.moments-pane-next-collapsed{grid-template-columns:minmax(180px,250px) minmax(260px,600px) 72px}
  .moments-preview-heading{align-items:flex-start}
  .moments-preview-heading h2{flex:0 0 auto;font-size:15px;line-height:1.5;white-space:nowrap}
  .moments-preview-previous .moments-preview-heading{flex-direction:column;gap:0}
