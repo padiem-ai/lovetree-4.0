@@ -18,6 +18,7 @@ const PHOTO='https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.j
 const SHARE='s'.repeat(24);
 const myNewsPath='/api/community/my-news';
 const unreadPath='/api/community/my-news/unread-count';
+const treeCountsPath='/api/community/my-news/tree-counts';
 const momentPath=(momentId,suffix='')=>`/api/community/shares/${SHARE}/moments/${momentId}${suffix}`;
 const treeActionPath=(action)=>`/api/community/shares/${SHARE}/${action}`;
 
@@ -135,6 +136,30 @@ test('목록을 열면 그 시점까지 읽음 — 안 읽은 수는 0이 되고
  const fresh=await setup();
  assert.equal((await call(fresh.handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0,'소식이 없으면 0이다');
  assert.equal((await call(fresh.handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0,'보는 것만으로는 읽음이 아니다');
+});
+
+test('#2711 트리별 새 반응 집계 — 종류별 사건 수, 내 소식 줄 합계와 같고, 읽으면 0',async()=>{
+ const {handle,tree,communityRepo}=await setup();
+ const own=tree.moments[0].id;
+ for(const who of ['bob','anna','carol'])assert.equal((await call(handle,'PUT',momentPath(own,'/reaction'),{account:who})).status,200);
+ await communityRepo.setReaction({productId:PRODUCT,shareId:SHARE,subjectId:'dave',enabled:true,kind:'heart'});
+ assert.equal((await call(handle,'POST',momentPath(own,'/comments'),{account:'bob',key:'counts-key-0001',body:{body:'새 댓글'}})).status,201);
+ await communityRepo.setFavorite({productId:PRODUCT,shareId:SHARE,subjectId:'erin',enabled:true});
+ const counts=await call(handle,'POST',treeCountsPath,{account:'alice',body:{}});
+ assert.equal(counts.status,200,JSON.stringify(counts.body));
+ assert.deepEqual(counts.body.trees[tree.id],{heart:4,comment:1,favorite:1},'마음·댓글·담기 사건 수(트리 반응 포함)');
+ const list=await call(handle,'GET',myNewsPath,{account:'alice'});
+ const lineTotal=list.body.lines.filter(line=>line.treeId===tree.id).reduce((sum,line)=>sum+line.count,0);
+ assert.equal(lineTotal,6,'내 소식 줄의 수 합계와 같은 사건 총수다');
+ const after=await call(handle,'POST',treeCountsPath,{account:'alice',body:{}});
+ assert.equal(after.body.trees[tree.id],undefined,'목록을 열어 전역으로 읽으면 그 트리도 0이다');
+ clockMs+=60*60*1000;
+ assert.equal((await call(handle,'PUT',momentPath(own,'/reaction'),{account:'frank'})).status,200);
+ const fresh=await call(handle,'POST',treeCountsPath,{account:'alice',body:{}});
+ assert.deepEqual(fresh.body.trees[tree.id],{heart:1,comment:0,favorite:0},'읽은 뒤 새 반응만 다시 센다');
+ const seen=await call(handle,'POST',treeCountsPath,{account:'alice',body:{cutoffs:{[tree.id]:new Date(clockMs+60000).toISOString()}}});
+ assert.equal(seen.body.trees[tree.id],undefined,'서재에서 그 트리를 연 시각 이후로는 0이다');
+ assert.equal((await call(handle,'POST',treeCountsPath,{body:{}})).status,401,'로그인이 없으면 집계하지 않는다');
 });
 
 test('시험 계정이 남긴 ♡·댓글·담기는 소식과 안 읽은 수에서 빠진다',async()=>{
