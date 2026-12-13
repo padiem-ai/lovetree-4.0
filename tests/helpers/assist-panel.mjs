@@ -64,7 +64,7 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
 }
 export const tidyReply = (ids, tags = ['노래:에이', '무대:가요제']) => ({ status: 'ok', proposals: ids.map((id) => ({ moment_id: id, tags })), considered: ids.length, remaining: 0 });
 export const introReply = (kinds = ['tree_intro', 'book_opening', 'share_line']) => ({ status: 'ok', kinds, proposals: kinds.map((kind) => ({ kind, text: { tree_intro: '에이의 무대를 모은 나무예요.', book_opening: '첫 소절이 시작되던 날부터 이 책은 시작돼요.', share_line: '에이의 무대, 같이 봐요' }[kind] })), considered: 5, remaining: 0 });
-export const askReply = (text, card) => ({ sse: `event: delta\ndata: ${JSON.stringify({ delta: text })}\n\nevent: complete\ndata: ${JSON.stringify({ status: 'ok', card })}\n\n` });
+export const askReply = (text, card, nextAction) => ({ sse: `event: delta\ndata: ${JSON.stringify({ delta: text })}\n\nevent: complete\ndata: ${JSON.stringify({ status: 'ok', card, ...(nextAction ? { next_action: nextAction } : {}) })}\n\n` });
 // #2502: 말로 찾기 가짜 답은 우리 서버가 돌려주는 모양(items·partial·dropped) 그대로다.
 export const findReplyItem = (n) => ({ url: `https://www.youtube.com/watch?v=findvideo0${n}`, videoId: `findvideo0${n}`, title: `실제 제목 ${n} — 2019 콘서트 봄날 직캠`, channel: '실제 채널', thumbnail: `https://i.ytimg.com/vi/findvideo0${n}/hqdefault.jpg`, why: '2019 콘서트에서 부른 직캠이에요' });
 export const findReply = (count = 5, { partial = false, dropped = 0 } = {}) => ({ items: Array.from({ length: count }, (_, i) => findReplyItem(i + 1)), partial, dropped });

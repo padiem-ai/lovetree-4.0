@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { pointerTokens, tokensToPointer, readTokens, writeTokens, evaluate, formatString, failedChecks, childEntries, resolveAction, createSurfaceStore, isComponentId, BASIC_CATALOG_ID } from '../public/v41/assist/a2ui-model.mjs';
 import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assist-store.mjs';
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
-import { findVideosBySpeech } from '../public/v41/ai-assist.mjs';
+import { findVideosBySpeech, sanitizeNextAction } from '../public/v41/ai-assist.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
-import { matchSuggestSentence, normalizeSuggestSentence } from '../public/v41/assist/assist-ui.mjs';
+import { matchSuggestSentence, normalizeSuggestSentence, matchShortAffirmative } from '../public/v41/assist/assist-ui.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const t = (key, vars = {}) => String(ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
@@ -507,4 +507,24 @@ test('#2675 추천 문장 매칭: 똑같은 문장만 기능을 부르고, 조�
   const hit = matchSuggestSentence('이 트리 분류 점검해 줘', entries);
   assert.equal(hit.ok, false, '꺼진 단추는 이유 안내를 넘긴다');
   assert.equal(hit.reason, ko['assist.reason.noTree']);
+});
+
+test('#2688 짧은 긍정 대답만 인사 제안에 대한 답으로 본다', () => {
+  for (const text of ['응', '네.', ' 좋아 ', '그래!', '해 줘', '해줘', '부탁해요', '좋아요', 'yes', 'Please']) {
+    assert.equal(matchShortAffirmative(text), true, JSON.stringify(text));
+  }
+  for (const text of ['모아둔 순간을 정리하는 게 좋겠네', '아니요', '', '태그 없는 순간 채워 줘', '네 그래도 다른 거 묻고 싶어', '응원해 줘']) {
+    assert.equal(matchShortAffirmative(text), false, JSON.stringify(text));
+  }
+});
+
+test('#2688 ask 응답의 next_action은 러브트리가 아는 mode·scope만 받는다', () => {
+  assert.deepEqual(sanitizeNextAction({ mode: 'tree_tidy', scope: 'tree' }), { mode: 'tree_tidy', scope: 'tree' });
+  assert.deepEqual(sanitizeNextAction({ mode: 'tree_review', scope: 'collected' }), { mode: 'tree_review', scope: 'collected' });
+  assert.deepEqual(sanitizeNextAction({ mode: 'find', scope: 'tree' }), { mode: 'find', scope: 'tree' });
+  assert.equal(sanitizeNextAction({ mode: 'hack', scope: 'tree' }), null, '모르는 mode는 버린다');
+  assert.equal(sanitizeNextAction({ mode: 'tree_tidy', scope: 'everywhere' }), null, '모르는 scope는 버린다');
+  assert.equal(sanitizeNextAction({ mode: 'tree_tidy' }), null, 'scope가 없으면 버린다');
+  assert.equal(sanitizeNextAction(null), null);
+  assert.equal(sanitizeNextAction('tree_tidy'), null);
 });
