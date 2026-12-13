@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkspaceService } from '../server/workspace-service.js';
+import { createWorkspaceService, readStoredDocument } from '../server/workspace-service.js';
+import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-card.js';
 import { createApiHandler } from '../server/http.js';
 import { createShareHandler, createShareService } from '../server/share-service.js';
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
@@ -162,11 +163,13 @@ test('retention hides the exact 30-day boundary on reads and persists pruning on
   const newerId = newer.state.trash.find(entry => entry.id !== olderId).id;
   now += 30 * 86400000 - 1;
   assert.deepEqual((await read()).trash.map(entry => entry.id), [newerId]);
+  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), [newerId]);
   assert.equal((await repo.load(principal)).revision, 3);
   await assert.rejects(patch({ trashAction: { kind: 'restore', id: olderId } }, 3, 'expired'), { code: 'trash_not_found' });
+  now += 1;
   const saved = await patch({ trees: {}, prefs: {} }, 3);
-  assert.deepEqual(saved.state.trash.map(entry => entry.id), [newerId]);
-  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), [newerId]);
+  assert.deepEqual(saved.state.trash, []);
+  assert.deepEqual((await repo.load(principal)).doc.trash, []);
 });
 
 test('16 MiB UTF-8 retention evicts the oldest timestamp, not the first array element', async () => {
@@ -176,8 +179,6 @@ test('16 MiB UTF-8 retention evicts the oldest timestamp, not the first array el
   assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 16 * 1024 * 1024);
   await repo.commit({ ...principal, doc: { ...state(), trash: entries }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
   assert.deepEqual((await read()).trash.map(entry => entry.id), ['latest', 'middle']);
-  const result = await patch({ trees: {}, prefs: {} }, 1);
-  assert.deepEqual(result.state.trash.map(entry => entry.id), ['latest', 'middle']);
   assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), ['latest', 'middle']);
 });
 
@@ -210,9 +211,18 @@ test('removed content is absent from actual share/visit reads and restoring a tr
   const shareId = 'real-trash-share'.padEnd(24, 'x');
   await put(state(tree), 0);
   await shareRepo.create({ ...principal, shareId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' });
+  const source = { ...principal, shareId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const project = async () => {
+    const scan = readStoredDocument((await repo.load(principal)).doc);
+    return { summary: buildDiscoverSummary(scan, source), views: buildDiscoverViews(scan, source) };
+  };
+  assert.match(JSON.stringify(await project()), /삭제될 비밀 순간/);
   for (const kind of ['shares', 'visits']) assert.match(JSON.stringify((await publicRead(kind)).body), /삭제될 비밀 순간/);
   const removedMoment = await put(state(removeMoment(tree, tree.moments[1].id)), 1);
   assert.match(JSON.stringify((await read()).trash), /삭제될 비밀 순간/);
+  const projected = await project();
+  assert.ok(projected.summary);
+  assert.doesNotMatch(JSON.stringify(projected), /삭제될 비밀 순간|"trash"/);
   for (const kind of ['shares', 'visits']) {
     const res = await publicRead(kind);
     assert.equal(res.status, 200);
@@ -220,6 +230,7 @@ test('removed content is absent from actual share/visit reads and restoring a tr
   }
   const removedTree = await patch({ trees: { remove: [tree.id] } }, 2);
   const entry = removedTree.state.trash.find(item => item.kind === 'tree');
+  assert.equal((await project()).summary, null);
   assert.notEqual(entry.id, removedMoment.state.trash[0].id);
   const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 3);
   assert.equal(restored.state.trees[0].id, tree.id);

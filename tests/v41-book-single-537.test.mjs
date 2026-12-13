@@ -1541,10 +1541,11 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
 
 
 // #1940 20번: 순간을 지우면 확인 창에 제목이 있고 쉬운 말로 묻는다. 지운 뒤 '되돌리기' 알림은 읽는 글 위에 뜨지 않고
-// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 가짜 서버만 쓴다.
+// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 작업공간 요청은 실제 처리기에 넘긴다.
 test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 글을 가리지 않는 위쪽 띠(1440·390 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip && REQUIRE) assert.fail(skip);
   const { openShellState } = await import('./helpers/shell-states.mjs');
+  const { workspaceContract } = await import('./helpers/v41-trash-client.mjs');
   const server = await serve(ROOT);
   const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
@@ -1552,7 +1553,7 @@ test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 �
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
-      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800, workspaceWrites:true });
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800, workspaceWrites: workspaceContract });
       const label = `${width}×${height} ${theme}`;
       try {
         const frame = page.frames().find((f) => f.url().includes('track59-sketchbook'));

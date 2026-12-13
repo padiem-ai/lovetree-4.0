@@ -692,7 +692,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const selection = selectionFor(read.state, entry);
       if (read.skipped.length || read.repaired.length || result.quarantined) onGuard({...read,quarantined:result.quarantined});
       const trashOnly = kind === 'purge' && serialize(withTrash(getState(), null)) === serialize(withTrash(read.state, null));
-      replaceState(read.state, selection, trashOnly ? {trashOnly:true} : undefined);
+      replaceState(read.state, selection, trashOnly ? {trashOnly:true} : kind === 'restore' && entry.kind === 'moment' ? {trashMomentRestored:true} : undefined);
       const adopted = getState(), serial = serialize(adopted);
       setAck(serial, adopted);
       writeCachedWorkspace(cacheStorage, activeSubject, adopted, serial.length, serial);

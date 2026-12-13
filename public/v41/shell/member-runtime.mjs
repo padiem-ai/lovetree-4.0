@@ -233,7 +233,7 @@ export function createMemberRuntime(ctx){
      const context=window.LT41;
      const sameTree=context?.tree?.id&&context.tree.id===position.position.treeId;
      const canRefresh=['src064-orbit.html','track59-sketchbook.html','track58-pinboard.html','track32-bookshelf.html','track61-tree.html'].includes(ctx.current);
-     if(initialized&&!meta&&!selection&&sameTree&&canRefresh&&ctx.source==='server'){
+     if(initialized&&((!meta&&!selection)||meta?.trashMomentRestored)&&sameTree&&canRefresh&&ctx.source==='server'){
       ctx.model=projected;
       const tree=projected.trees.find(t=>t.id===context.tree.id);
       Object.assign(context,{tree,trees:projected.trees,prefs:state.prefs,ownerVerified:ctx.ownerVerified,momentId:position.position.momentId,writable:!!ctx.member?.snapshot().writable});

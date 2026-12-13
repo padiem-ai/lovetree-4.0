@@ -302,11 +302,23 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     }
   }
 
+  async function loadForRead({ productId, subjectId }) {
+    const stored = await repo.load({ productId, subjectId });
+    if (!stored?.doc || !Object.hasOwn(stored.doc, 'trash') || !repo.pruneTrash) return stored;
+    const previous = storedTrash(stored.doc);
+    const kept = retainTrash(previous, now());
+    if (previous === kept) return stored;
+    const keep = new Set(kept);
+    const keptIndices = previous.flatMap((entry, index) => keep.has(entry) ? [index] : []);
+    await repo.pruneTrash({ productId, subjectId, revision: stored.revision, previous, keptIndices });
+    return { ...stored, doc: { ...stored.doc, trash: kept } };
+  }
+
   return {
     async read(principal) {
       // #1163: 조회 요청이 들어오면 실패 표식이 있는 보임 동기화를 응답 뒤에 다시 시도한다 — 응답을 기다리지 않는다.
       if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
-      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      const stored = await loadForRead(principal);
       return fullBodyOf(principal, stored);
     },
 
@@ -315,7 +327,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     // 화면은 이것으로 먼저 그리고 전체 문서(read)를 이어서 받는다. 그 밖의 계정은 전체 읽기와 같은 본문으로 답한다.
     async readOpen(principal, treeId = null) {
       if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
-      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      const stored = await loadForRead(principal);
       const preview = stored ? openPreviewOf(stored.doc, treeId) : null;
       if (!preview) return fullBodyOf(principal, stored);
       return {
@@ -330,7 +342,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     // 응답: { revision, savedAt, subject, summary: true, prefs, trees: [요약], skipped?, themeMissing? }
     async readSummary(principal) {
       if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
-      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      const stored = await loadForRead(principal);
       if (!stored) return { revision: 0, savedAt: null, subject: principal.subjectId, summary: true, prefs: summaryPrefsOf(null), trees: [], themeMissing: true };
       const found = summarizeStoredDocument(stored.doc);
       if (!found) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');

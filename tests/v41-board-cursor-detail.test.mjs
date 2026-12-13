@@ -15,6 +15,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testBackNavigation } from './helpers/history-assert.mjs';
+import { browserWorkspaceTrash } from './helpers/browser-workspace-trash.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUB = path.join(ROOT, 'public');
@@ -159,16 +160,16 @@ async function openShellBoard(browser, base, { width = 1440, height = 900, works
   let stored = workspace;
   let revision = Number(stored.revision) || 1;
   const puts = [];
-  const contract = trashContract ? await (await import('./helpers/v41-trash-client.mjs')).workspaceContract(
-    {...workspace.state,prefs:{...workspace.state.prefs,theme}},{subjectId:workspace.subject,now:Date.now}) : null;
+  const contract = trashContract ? browserWorkspaceTrash(
+    { ...workspace.state, prefs: { ...workspace.state.prefs, theme } }, { subjectId: workspace.subject }) : null;
   await page.route('**/api/workspace*', async route => {
     const request = route.request();
     if (contract) {
-      const url=new URL(request.url()), method=request.method(), body=request.postData()||'';
-      const answer=await contract.handle({method,path:url.pathname,query:url.searchParams,headers:request.headers(),body});
-      if(method!=='GET'&&answer.status===200){
-        const committed=await contract.read();
-        stored={...stored,state:committed.doc,revision:committed.revision};
+      const url = new URL(request.url()), method = request.method(), body = request.postData() || '';
+      const answer = contract.handle({ method, query: url.searchParams, headers: request.headers(), body });
+      if (method !== 'GET' && answer.status === 200) {
+        const committed = contract.read();
+        stored = { ...stored, state: committed.doc, revision: committed.revision };
         puts.push(JSON.parse(body));
       }
       return route.fulfill({status:answer.status,contentType:'application/json',body:JSON.stringify(answer.body)});
