@@ -771,7 +771,10 @@ const INTENTIONALLY_NOT_PROXIED = [
   // The static collector cannot reconstruct the /moments/:id segment of these real paths.
   // Full-length public URLs and rejected methods are asserted by the dedicated test below.
   { path: '/api/community/shares/fake/same-moment' },
-  { path: '/api/community/shares/fake/same-moment/trees' }
+  { path: '/api/community/shares/fake/same-moment/trees' },
+  // #2351 묶음 A: admin.js가 '/ai-reviews/' + 종류 + '/' + id + '/resolve'로 이어 붙여 수집기는 '/ai-reviews/fake/resolve'로 읽는다 —
+  // 실제 경로 '/api/community/admin/ai-reviews/(share|moment|comment)/<id>/resolve'는 프록시가 POST만 넘긴다(전용 시험이 확인).
+  { path: '/api/community/admin/ai-reviews/fake/resolve' }
 ];
 const FAKE_IDS = ['fake', 's'.repeat(24), '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
 const METHODS = ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'];
@@ -796,6 +799,20 @@ test('사이트가 부르는 /api 경로는 프록시가 모두 넘긴다', asyn
     if (!forwarded) missing.push(raw);
   }
   assert.deepEqual(missing, [], `프록시 허용 목록에 빠진 사이트 경로: ${missing.join(', ')}`);
+});
+
+// #2351 묶음 A: AI 확인 대기 처리 경로는 프록시가 POST만 넘긴다(수집기가 못 잇는 두 조각 경로 — 위 INTENTIONALLY_NOT_PROXIED 참고).
+test('#2351 AI 확인 대기 resolve POST는 프록시가 넘기고 다른 방법은 막는다', async () => {
+  for (const type of ['share', 'moment', 'comment']) {
+    const path = `/api/community/admin/ai-reviews/${type}/fake/resolve`;
+    const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const response = await onRequest(createProxy({ fetcher }), `https://lovetree.example${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(response.status, 200, path);
+    assert.equal(fetcher.calls.length, 1, path);
+    const denied = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    assert.equal((await onRequest(createProxy({ fetcher: denied }), `https://lovetree.example${path}`, { method: 'GET' })).status, 405, path);
+    assert.equal(denied.calls.length, 0, path);
+  }
 });
 
 test('#1865 actual same-moment GET and tree-card GET pass proxy; methods outside contract fail',async()=>{
