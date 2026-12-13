@@ -1030,7 +1030,7 @@ if(!loggedIn)shadow.querySelector('[data-do="index"]')?.remove();
 shadow.querySelector('[data-home-account]')?.remove();
 shadow.querySelectorAll('.firstMark').forEach(e=>e.textContent=t('tree.firstMoment'));
 const dialog=shadow.querySelector('dialog');
-const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');if(b&&b.textContent!=='책 열기')b.textContent='책 열기';});
+const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');const label=t('moment.detail.readBook');if(b&&b.textContent!==label)b.textContent=label;});
 labels.observe(dialog,{childList:true,subtree:true});
 addEventListener('pagehide',()=>labels.disconnect(),{once:true});
 addEventListener('pagehide',()=>orbit(),{once:true});

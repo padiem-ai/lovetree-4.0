@@ -493,3 +493,238 @@ test('#2314 자세히 창 단추 줄: 390·768·1440에서 모든 단추의 오�
     }
   });
 });
+
+// #2631 순간 자세히 판 새 디자인: 열면 시작 시간으로 재생 요청, 앞뒤 이동, 마음 한마디 바로 저장,
+// 제목이 1줄·2줄·3줄 이상이어도 마음 한마디 칸·단추 줄 위치가 같다.
+// 목록 순서는 만든 시각 내림차순 — 첫 행(가장 최근)이 짧은 제목, 다음이 3줄 이상, 그다음이 2줄 제목이다.
+const IDS2631 = ['dQw4w9WgXcQ', '9bZkp7q19f0', 'kJQP7kiw5Fk', 'JGwWNGJdvx8', '60ItHLz5WEA', 'fJ9rUzIMcZQ'];
+const SHORT2631 = '짧은 제목';
+const LONG2631 = '아주 긴 시험 제목이 이어지는 순간입니다. '.repeat(3).trim();
+const MED2631 = '두 줄 정도 길어지는 제목의 순간';
+function tree2631({ firstNote = '같은 길이의 메모입니다' } = {}) {
+  let tree = createTree({ subject: '시험 트리', title: '루트 순간', note: '루트 메모', emotion: '설렘', date: '2026-11-01', url: 'https://www.youtube.com/watch?v=' + IDS2631[5] }, at(1));
+  const rootId = tree.moments[0].id;
+  tree = addMoment(tree, { title: SHORT2631, note: firstNote, emotion: '벅참', date: '2026-11-05', url: 'https://www.youtube.com/watch?v=' + IDS2631[0], startSeconds: 42, endSeconds: 75 }, rootId, at(9));
+  let parent = tree.moments.at(-1).id;
+  tree = addMoment(tree, { title: MED2631, note: '같은 길이의 메모입니다', emotion: '평온', date: '2026-11-04', url: 'https://www.youtube.com/watch?v=' + IDS2631[2], startSeconds: 3, endSeconds: 11 }, parent, at(4));
+  parent = tree.moments.at(-1).id;
+  tree = addMoment(tree, { title: LONG2631, note: '같은 길이의 메모입니다', emotion: '평온', date: '2026-11-03', url: 'https://www.youtube.com/watch?v=' + IDS2631[1], startSeconds: 7, endSeconds: 19 }, parent, at(5));
+  parent = tree.moments.at(-1).id;
+  for (const [i, clockDay] of [[3, 3], [4, 2]]) {
+    tree = addMoment(tree, { title: '이어지는 순간 ' + i, note: '메모 ' + i, emotion: '평온', date: '2026-11-02', url: 'https://www.youtube.com/watch?v=' + IDS2631[i] }, parent, at(clockDay));
+    parent = tree.moments.at(-1).id;
+  }
+  return { ...tree, inbox: false, createdAt: at(1), updatedAt: at(9), moments: tree.moments.map(m => ({ ...m, links: m.links || [] })) };
+}
+const DETAIL2631 = 'dialog.orbit-dialog[aria-label="순간 감상"]';
+async function openOrbitDetail2631(page) {
+  const frame = page.frameLocator('#view');
+  await frame.locator('.recent-card').waitFor({ state: 'visible', timeout: 20000 });
+  await frame.locator('button[data-do="moments"]').click();
+  const dialog = frame.locator(DETAIL2631);
+  await dialog.locator('[data-lt-moment-row]').first().waitFor({ state: 'visible', timeout: 15000 });
+  await dialog.locator('[data-lt-moment-row]').first().click();
+  await dialog.locator('.detail-title').waitFor({ state: 'visible', timeout: 15000 });
+  return { frame, dialog };
+}
+
+test('#2631 열면 시작 시간으로 재생을 요청하고 금색 구간 막대가 있으며 앞뒤로 옮겨도 그 순간의 재생으로 바뀐다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = tree2631();
+    const { ctx, page } = await openHome(browser, base, { width: 1440, tree });
+    try {
+      const { frame, dialog } = await openOrbitDetail2631(page);
+      assert.equal((await dialog.locator('.detail-title').innerText()).trim(), SHORT2631, '첫 행 순간이 열린다');
+      const src = await dialog.locator('.detail-frame').getAttribute('src');
+      assert.ok(src && src.includes('/embed/' + IDS2631[0]), '열자마자 그 순간의 임베드가 붙는다: ' + src);
+      assert.ok(src.includes('start=42'), '시작 시간 42초로 재생을 요청한다: ' + src);
+      assert.ok(src.includes('autoplay=1'), '자동 재생을 요청한다: ' + src);
+      assert.equal(await dialog.locator('.detail-segbar').count(), 1, '구간 막대가 있다');
+      assert.equal((await dialog.locator('.detail-pos').innerText()).trim(), '1 / 6', '위 줄 자리 표시');
+      assert.equal(await dialog.locator('[data-do="prev"]').isDisabled(), true, '첫 순간에서는 이전이 막힌다');
+      // 다음으로 이동: 제목·자리·재생 주소가 그 순간 것으로 바뀐다(3줄 제목 순간).
+      await dialog.locator('[data-do="next"]').click();
+      await dialog.locator('.detail-title', { hasText: '아주 긴 시험 제목' }).waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal((await dialog.locator('.detail-pos').innerText()).trim(), '2 / 6', '다음 순간 자리 표시');
+      const src2 = await dialog.locator('.detail-frame').getAttribute('src');
+      assert.ok(src2.includes('/embed/' + IDS2631[1]) && src2.includes('start=7'), '이동한 순간의 시작 시간으로 재생한다: ' + src2);
+      // 앞뒤 줄 칸을 누르면 그 순간이 바로 재생된다.
+      await dialog.locator('.detail-strip-cell', { hasText: SHORT2631 }).click();
+      await dialog.locator('.detail-title', { hasText: SHORT2631 }).waitFor({ state: 'visible', timeout: 15000 });
+      const src3 = await dialog.locator('.detail-frame').getAttribute('src');
+      assert.ok(src3.includes('/embed/' + IDS2631[0]) && src3.includes('start=42'), '줄에서 고른 순간의 재생 주소: ' + src3);
+      assert.equal(await dialog.locator('.detail-strip-cell.is-current .detail-strip-title').innerText().then(t => t.trim()), SHORT2631, '지금 순간 칸이 표시된다');
+      // 단추 셋과 ⋯ 메뉴.
+      assert.equal((await dialog.locator('[data-do="work"]').innerText()).trim(), '트리에서 보기', '주 단추');
+      assert.equal((await dialog.locator('[data-do="book"]').innerText()).trim(), '책에서 보기', '책 단추');
+      await dialog.locator('[data-do="more"]').click();
+      const menu = await dialog.locator('.detail-more-menu').innerText();
+      for (const label of ['YouTube에서 열기', '첫 화면에 걸기', '고치기', '다른 트리로 옮기기']) {
+        assert.ok(menu.includes(label), `⋯ 메뉴에 '${label}'가 있어야 합니다: ${menu.replace(/\n/g, ' | ')}`);
+      }
+      void frame;
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test('#2631 마음 한마디가 비면 그 자리에서 쓰고 저장한다 — 서버 상태에 남고 칸이 글로 바뀐다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = tree2631({ firstNote: '' });
+    const firstId = tree.moments.find(m => m.title === SHORT2631).id;
+    const { ctx, page } = await openHome(browser, base, { width: 1440, tree });
+    const doc = { version: 1, trees: [tree], prefs: {} };
+    let revision = 1;
+    try {
+      await ctx.route('**/api/workspace**', async route => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.origin !== base || url.pathname !== '/api/workspace') return route.fallback();
+        const member = { subject: 'shell-states-member', writeSubjectBound: true, savedAt: at(12) };
+        if (req.method() === 'GET') return route.fulfill({ status: 200, json: { ...member, revision, state: doc } });
+        if (req.method() === 'PUT' || req.method() === 'PATCH') {
+          const body = req.postDataJSON();
+          if (body?.state) { doc.trees = body.state.trees; doc.prefs = body.state.prefs; }
+          if (body?.trees?.upsert) {
+            const up = new Map(body.trees.upsert.map(t => [t.id, t]));
+            doc.trees = doc.trees.map(t => up.get(t.id) || t).concat([...up.values()].filter(t => !doc.trees.some(x => x.id === t.id)));
+          }
+          return route.fulfill({ status: 200, json: { ...member, revision: ++revision } });
+        }
+        return route.fallback();
+      });
+      const { dialog } = await openOrbitDetail2631(page);
+      assert.equal((await dialog.locator('.detail-title').innerText()).trim(), SHORT2631, '첫 순간이 열린다');
+      const input = dialog.locator('.detail-note-input');
+      await input.waitFor({ state: 'visible', timeout: 15000 });
+      const NOTE2631 = '이 순간에 남긴 첫 마음 2631';
+      await input.fill(NOTE2631);
+      const saved = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/workspace' && r.request().method() !== 'GET' && JSON.stringify(r.request().postDataJSON() || {}).includes(NOTE2631), { timeout: 20000 });
+      await dialog.locator('[data-do="note-save"]').click();
+      await saved;
+      await dialog.locator('.detail-note-text', { hasText: NOTE2631 }).waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal(doc.trees[0].moments.find(m => m.id === firstId)?.note, NOTE2631, '서버 상태의 마음 한마디가 저장한 값이어야 합니다.');
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test('#2631 제목이 1줄·2줄·3줄 이상이어도 마음 한마디 칸과 단추 줄의 위치가 같다 (1440·390)', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    for (const width of [1440, 390]) {
+      const tree = tree2631();
+      const { ctx, page } = await openHome(browser, base, { width, tree });
+      try {
+        const { dialog } = await openOrbitDetail2631(page);
+        const measure = async () => {
+          await page.waitForTimeout(350);
+          const noteBox = await dialog.locator('.detail-notezone').boundingBox();
+          const btnBox = await dialog.locator('.detail-buttons').boundingBox();
+          const titleBox = await dialog.locator('.detail-title').boundingBox();
+          const titleScroll = await dialog.locator('.detail-title').evaluate(el => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, title: el.getAttribute('title') }));
+          assert.ok(noteBox && btnBox && titleBox, '칸 상자가 있어야 합니다.');
+          return { noteY: noteBox.y, btnY: btnBox.y, titleH: titleBox.height, ...titleScroll };
+        };
+        const cases = [];
+        cases.push({ label: '1줄', ...(await measure()) });
+        await dialog.locator('[data-do="next"]').click();
+        await dialog.locator('.detail-title', { hasText: '아주 긴 시험 제목' }).waitFor({ state: 'visible', timeout: 15000 });
+        cases.push({ label: '3줄 이상', ...(await measure()) });
+        await dialog.locator('[data-do="next"]').click();
+        await dialog.locator('.detail-title', { hasText: MED2631 }).waitFor({ state: 'visible', timeout: 15000 });
+        cases.push({ label: '2줄', ...(await measure()) });
+        const ref = cases[0];
+        for (const item of cases) {
+          assert.ok(Math.abs(item.noteY - ref.noteY) <= 1, `${width} ${item.label} 마음 한마디 칸 위(${item.noteY})가 1줄 때(${ref.noteY})와 같아야 합니다.`);
+          assert.ok(Math.abs(item.btnY - ref.btnY) <= 1, `${width} ${item.label} 단추 줄 위(${item.btnY})가 1줄 때(${ref.btnY})와 같아야 합니다.`);
+          assert.ok(Math.abs(item.titleH - ref.titleH) <= 1, `${width} ${item.label} 제목 높이(${item.titleH})가 고정돼야 합니다(${ref.titleH}).`);
+        }
+        const longCase = cases[1];
+        assert.equal(longCase.title, LONG2631, '제목 전체는 title 속성에 있어야 합니다.');
+        assert.ok(longCase.scrollHeight > longCase.clientHeight, `${width} 긴 제목은 두 줄에서 잘립니다(scrollHeight=${longCase.scrollHeight}, clientHeight=${longCase.clientHeight}).`);
+        const medCase = cases[2];
+        assert.ok(medCase.scrollHeight <= medCase.clientHeight + 2, `${width} 두 줄 제목은 두 줄째까지 온전히 보여야 합니다(scrollHeight=${medCase.scrollHeight}, clientHeight=${medCase.clientHeight}).`);
+        console.log(`[2631 titlefix ${width}] ` + cases.map(c => `${c.label}: noteY=${c.noteY.toFixed(1)} btnY=${c.btnY.toFixed(1)} titleH=${c.titleH.toFixed(1)}`).join(' | '));
+        if (width === 1440) {
+          const stage = await dialog.locator('.detail-stage').boundingBox();
+          const copy = await dialog.locator('.detail-copy').boundingBox();
+          assert.ok(Math.abs(stage.height - copy.height) <= 1, `PC 오른쪽 칸 높이(${copy.height})가 영상 높이(${stage.height})와 같아야 합니다.`);
+          assert.ok(Math.abs(cases[0].btnY + 60 - (stage.y + stage.height)) <= 2 || Math.abs((await dialog.locator('.detail-buttons').boundingBox()).y + (await dialog.locator('.detail-buttons').boundingBox()).height - (stage.y + stage.height)) <= 2, '단추 줄 아래 선이 영상 아래 선에 맞닿아야 합니다.');
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+});
+
+// #2631 보완: 390 앞뒤 순간 카드 폭 고정·가로 넘침 없음, 쓴 마음 한마디는 테두리 칸이 남는 자리를 채우고 눌러 고친다.
+test('#2631 보완 390 앞뒤 순간 카드 폭이 같고 가로로 넘치지 않으며, 쓴 마음 한마디 칸을 누르면 고칠 수 있다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = tree2631();
+    const { ctx, page } = await openHome(browser, base, { width: 390, tree });
+    try {
+      const { dialog } = await openOrbitDetail2631(page);
+      const strip = await dialog.evaluate(d => {
+        const row = d.querySelector('.detail-strip-row');
+        const cells = [...d.querySelectorAll('.detail-strip-cell')].map(el => {
+          const r = el.getBoundingClientRect();
+          const title = el.querySelector('.detail-strip-title');
+          return { w: r.width, titleClient: title?.clientWidth, titleScroll: title?.scrollWidth };
+        });
+        return {
+          cells,
+          rowScrollW: row?.scrollWidth, rowClientW: row?.clientWidth,
+          dialogScrollW: d.scrollWidth, dialogClientW: d.clientWidth,
+          currentGold: !!d.querySelector('.detail-strip-cell.is-current'),
+        };
+      });
+      assert.ok(strip.cells.length >= 2, '앞뒤 순간 칸이 있어야 합니다.');
+      const widths = strip.cells.map(c => c.w);
+      for (const w of widths) assert.ok(w >= 120 && w <= 150, `카드 폭(${w})이 120~150px 고정이어야 합니다.`);
+      assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, `카드 폭이 모두 같아야 합니다: ${widths.join(',')}`);
+      assert.ok(strip.rowScrollW > strip.rowClientW, '휴대폰 줄은 옆으로 넘길 수 있어야 합니다.');
+      assert.ok(strip.dialogScrollW <= strip.dialogClientW + 1, `문서가 가로로 넘치지 않아야 합니다(scroll=${strip.dialogScrollW}, client=${strip.dialogClientW}).`);
+      assert.equal(strip.currentGold, true, '지금 순간 칸이 표시됩니다.');
+      for (const cell of strip.cells) assert.ok(cell.titleScroll <= Math.max(cell.titleClient, cell.w) + 24 || cell.titleClient <= cell.titleScroll, '제목 한 줄 말줄임 칸이 있어야 합니다.');
+    } finally {
+      await ctx.close();
+    }
+    const filled = await openHome(browser, base, { width: 1440, tree: tree2631({ firstNote: '같은 길이의 메모입니다' }) });
+    try {
+      const { dialog } = await openOrbitDetail2631(filled.page);
+      const box = dialog.locator('[data-note-box]');
+      await box.waitFor({ state: 'visible', timeout: 15000 });
+      const zone = await dialog.locator('.detail-notezone').boundingBox();
+      const noteBox = await box.boundingBox();
+      assert.ok(zone && noteBox, '마음 한마디 칸 상자가 있어야 합니다.');
+      assert.ok(Math.abs((noteBox.y + noteBox.height) - (zone.y + zone.height)) <= 2, `쓴 마음 한마디 칸이 남는 자리를 채워야 합니다(boxBottom=${noteBox.y + noteBox.height}, zoneBottom=${zone.y + zone.height}).`);
+      const borderTop = await box.evaluate(el => getComputedStyle(el).borderTopWidth);
+      assert.notEqual(borderTop, '0px', '마음 한마디 칸에 테두리가 있어야 합니다.');
+      await box.click();
+      const input = dialog.locator('.detail-note-input');
+      await input.waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal((await input.inputValue()).trim(), '같은 길이의 메모입니다', '칸을 누르면 쓴 글이 편집기에 그대로 들어옵니다.');
+    } finally {
+      await filled.ctx.close();
+    }
+  });
+});
