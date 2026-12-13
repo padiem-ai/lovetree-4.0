@@ -8,11 +8,11 @@ const DONE_STATUSES = new Set(['ok', 'partial', 'unavailable', 'limited']);
 export async function fetchAiAssistStatus(fetchImpl = (...args) => globalThis.fetch(...args)) {
   try {
     const res = await fetchImpl('/api/ai-assist/status', { headers: { accept: 'application/json' } });
-    if (!res?.ok) return { enabled: false, findEnabled: false };
+    if (!res?.ok) return { enabled: false, findEnabled: false, reviewEnabled: false };
     const data = await res.json();
-    return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true };
+    return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true, reviewEnabled: data?.reviewEnabled === true };
   } catch {
-    return { enabled: false, findEnabled: false };
+    return { enabled: false, findEnabled: false, reviewEnabled: false };
   }
 }
 

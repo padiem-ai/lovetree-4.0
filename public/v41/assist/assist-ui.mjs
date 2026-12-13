@@ -382,7 +382,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     // #2502: 꺼진 스위치의 기능은 숨긴다(Let게 하지 않는다) — 말로 찾기가 대표 예.
     const visibleEntries = entries.filter((entry) => !entry.availability.hidden);
     let buttons = treeEntry ? [
-      ...[['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check']].map(([id, key]) => {
+      ...[['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['tree_review', 'assist.suggest.tree.review']].map(([id, key]) => {
         const entry = entries.find((item) => item.feature.id === id);
         const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': id, text: t(key) });
         if (busy || !entry || !entry.availability.ok) button.disabled = true;
@@ -410,7 +410,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (findOk && momentId) {
       buttons.unshift(h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-find-other': 'true', text: t('assist.suggest.findOther'), disabled: busy || findBusy }));
     }
-    const reasons = entries.filter((entry) => !entry.availability.ok && !entry.availability.hidden && (!treeEntry || ['tree_tidy', 'intro', 'tree_check'].includes(entry.feature.id))).map((entry) => entry.availability.reason);
+    // #2521 2단계 A: 분류 점검 단추는 스위치가 꺼져 있으면 숨긴다(꺼진 단추를 보여 주지 않는다).
+    if (treeEntry) {
+      const reviewEntry = entries.find((entry) => entry.feature.id === 'tree_review');
+      if (reviewEntry?.availability.hidden) buttons = buttons.filter((button) => button.dataset?.feature !== 'tree_review');
+    }
+    const reasons = entries.filter((entry) => !entry.availability.ok && !entry.availability.hidden && (!treeEntry || ['tree_tidy', 'intro', 'tree_check', 'tree_review'].includes(entry.feature.id))).map((entry) => entry.availability.reason);
     view.suggest.replaceChildren(...[
       h('p', { class: 'lt-assist-suggest-title', text: t('assist.suggest.title') }),
       h('div', { class: 'lt-assist-suggest-list' }, ...buttons),
