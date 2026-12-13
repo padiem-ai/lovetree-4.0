@@ -105,6 +105,21 @@ let soundButton=null;
  stage.append(context,card,rail);
  const {widePreviews,sidePreviews,previewCount,previousPreview,nextPreview,paintPreviewHeadings,paintPreviewList}=createMomentPreviews(stage,previewCard);
  const momentTrees=createMomentTrees({api,column:previousPreview.column,onOpenShare:item=>{resumePlayback={item:current(),seconds:playbackTime};onOpenShare?.({shareId:item.shareId});},isWide:sidePreviews,viewerHide});
+ const treeInfo=el('section','moments-current-tree');treeInfo.hidden=true;context.append(treeInfo);
+ function paintCurrentTree(item){
+  treeInfo.hidden=true;treeInfo.replaceChildren();
+  if(!sidePreviews?.matches||!item?.shareId)return;
+  void momentTrees.currentTree(item).then(tree=>{
+   if(!tree||current()!==item||!sidePreviews?.matches)return;
+   const heading=el('h3','',t('explore.currentTreeHeading'));
+   const link=el('a','moments-current-tree-link',tree.title||tree.subject||t('explore.publicTreeFallback'));
+   link.href=visitEntryRoute(tree.shareId);link.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:tree.shareId});};
+   const summary=el('p','',tree.summary||'');summary.hidden=!tree.summary;
+   const counts=el('p','',t('explore.currentTreeCounts',{moments:Number(tree.momentCount)||0,hearts:Number(tree.stats?.hearts)||0,comments:Number(tree.stats?.comments)||0,saves:Number(tree.saveCount)||0}));
+   const visit=el('a','moments-current-tree-visit',t('explore.currentTreeVisit'));visit.href=link.href;visit.onclick=link.onclick;
+   treeInfo.replaceChildren(heading,link,summary,counts,visit);treeInfo.hidden=false;
+  }).catch(()=>{});
+ }
  const previewInfo=el('button','moments-preview-info');previewInfo.type='button';previewInfo.setAttribute('aria-controls',context.id);
  nextPreview.heading.append(previewInfo);
  const {setLiked,paintCounts,loadStats,toggleHeart,unsharedNotice,momentStats,attachRailButtons}=createMomentReactions({api,current:()=>current(),notify,memberLogin});
@@ -851,7 +866,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   noteLine.textContent=item.note||'';
   noteLine.setAttribute('aria-expanded','false');noteLine.setAttribute('aria-label',t('explore.expandNoteAria'));
   noteLine.hidden=!item.note;
-  showSameMoment(item);
+  showSameMoment(item);paintCurrentTree(item);
   renderScopeChips();
   // 지금 것 + 다음 것만 iframe — 다음 것은 autoplay=0, mute=1로 준비한다.
   clearFrames();

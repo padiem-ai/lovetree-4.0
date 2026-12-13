@@ -105,5 +105,15 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
    list.replaceChildren(empty);
   });
  }
- return{paint,reset(){++paintTurn;list.replaceChildren();}};
+ async function currentTree(item){
+  if(!item?.shareId||viewerHide?.hidesTree?.(item))return null;
+  const cached=await popularTrees();
+  const found=cached.find(tree=>tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree));
+  if(found)return found;
+  const handle=item.owner?.handle;
+  if(!handle)return null;
+  const rows=await once('owner:'+handle,()=>api.discover({owner:handle,limit:24,sort:'popular'}));
+  return rows.find(tree=>tree.shareId===item.shareId&&!viewerHide?.hidesTree?.(tree))||null;
+ }
+ return{paint,currentTree,reset(){++paintTurn;list.replaceChildren();}};
 }

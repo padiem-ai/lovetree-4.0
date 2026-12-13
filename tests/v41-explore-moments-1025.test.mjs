@@ -49,7 +49,7 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = [] }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -66,6 +66,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       const matched = items.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
     }
+    if (u.pathname === '/api/community/shares' && trees.length) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: trees }) });
     if (u.pathname.startsWith('/api/')) {
       const statsPath = u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/);
       if (statsPath) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hearts: momentState.hearts, aiHearts: momentState.aiHearts, comments: momentState.comments, hearted: momentState.hearted }) });
@@ -145,6 +146,18 @@ test('#2708 양쪽 칸은 접고 다시 열 수 있으며 새로 열어도 상�
     await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).click();
     assert.equal(await right.getByRole('button', { name: '오른쪽 칸 접기' }).isVisible(), true);
   } finally { if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close(); }
+});
+
+test('#2708 순간이 든 트리 묶음은 트리 카드의 숫자를 그대로 보여준다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true}); let world;
+  try {
+    const tree={shareId:items[0].shareId,title:'첫 트리',momentCount:8,saveCount:6,stats:{hearts:4,comments:5},owner:items[0].owner};
+    world=await boot(browser,{width:1440,height:900,theme:'night',trees:[tree]});
+    const box=world.page.locator('.moments-context');
+    await box.getByText('첫 트리',{exact:true}).waitFor({state:'visible',timeout:5000});
+    assert.match(await box.innerText(),/4/); assert.match(await box.innerText(),/5/); assert.match(await box.innerText(),/6/); assert.match(await box.innerText(),/8/);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close();}
 });
 
 // 판 영역의 실제 픽셀 다양성 —naturalWidth만 보면 빈 판을 통과시킨다(#1025 CTO 재검수).
