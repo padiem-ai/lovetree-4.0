@@ -17,7 +17,7 @@ import {
   INSTALL_PROMPT_DISMISSED_KEY, INSTALL_JUST_INSTALLED_KEY, INSTALL_WELCOMED_KEY, INSTALL_WELCOME_TEXT
 } from '../public/v41/quick-add.mjs';
 import vm from 'node:vm';
-import { fakeEl } from './helpers/fake-dom.mjs';
+import { fakeEl, fakeText } from './helpers/fake-dom.mjs';
 import { createQuickAdd } from '../public/v41/shell/quick-add.mjs';
 import { quickAdd, cacheMomentMediaMetadata, validateState, createTree, addMoment } from '../public/v41/domain.mjs';
 import {scoutTagCandidates,getScoutSuggestions,findScoutDuplicate,scoutKeywordsFromText} from '../public/v41/scout-draft.mjs';
@@ -534,6 +534,8 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
   // 하은 2회차 ③ 재현을 위해 문자열 대신 함수도 받는다 — 트리를 바꾸고 다시 여는 시험에서 쓴다.
   const nowTreeId = () => (typeof currentTreeId === 'function' ? currentTreeId() : currentTreeId);
   const calls = { apply: [], notify: [], editors: [], hold: [] };
+  // #2626 2: ★('늘 열릴 트리') 설정 한 벌 — 고치면 그 자리에서 읽는 값을 바꾼다.
+  const prefState = { value: quickTarget };
   const els = {};
   const $ = id => { if (!els[id]) els[id] = fakeEl({ value: '', children: [], replaceChildren(...kids) { this.children = kids; }, append(...kids) { this.children.push(...kids); } }); return els[id]; };
   els['write-panel'] = fakeEl({ value: '', children: [], open: false, replaceChildren(...kids) { this.children = kids; }, append(...kids) { this.children.push(...kids); } });
@@ -570,40 +572,45 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
     currentTreeId: nowTreeId,
     listTrees: () => trees,
     // 2026-11-16 대표 요청: 쉬운 추가로 담을 곳 설정(늘 같은 트리) — 셸이 넘기는 한 벌을 흉내 낸다.
-    quickTargetPreference: () => quickTarget,
+    quickTargetPreference: () => prefState.value,
+    setQuickTargetPreference: (pref) => { prefState.value = pref; calls.starPref = pref; },
     isFinePointer: () => false,
     hintStorage,
     userAgent,
     standalone,
     fetchImpl: titleFetch
   });
-  return { api, els, calls, resolveTitle: value => resolveTitle(value) };
+  return { api, els, calls, prefState, resolveTitle: value => resolveTitle(value) };
 }
 
 test('#638 담기 창은 고른 트리 이름을 한 줄 보이고, 그 자리에서 바꿀 수 있다', () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'current', treeId: '' } });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'));
-  assert.equal(h.els['quick-submit'].textContent, quickSubmitText('두 번째 트리'));
+  // #2626 2: ★가 없으면 '모아둔 순간'이 기본이고 목록 맨 위다. #2626 6: 단추는 '바로 담기'다.
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL));
+  assert.equal(h.els['quick-submit'].textContent, quickSubmitText());
   const select = h.els['quick-tree-select'];
-  assert.equal(select.hidden, false, '트리가 둘이면 고르기를 보인다');
-  // 트리 메뉴와 같은 순서(inbox 먼저)·같은 이름 규칙이다.
-  assert.deepEqual(select.children.map(option => option.textContent), [QUICK_INBOX_LABEL, '두 번째 트리']);
-  assert.equal(select.value, 't-second', '지금 고른 트리가 담길 트리다');
-  // 그 자리에서 바꾸면 줄·단추·저장 대상이 같이 바뀐다.
-  select.value = 't-inbox';
-  select.dispatch('change', {});
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText(QUICK_INBOX_LABEL));
-  assert.equal(h.els['quick-submit'].textContent, quickSubmitText(QUICK_INBOX_LABEL));
+  assert.equal(select.hidden, true, '기본 select는 숨은 값 운반용이다(#2626 2)');
+  assert.equal(h.els['quick-tree-button'].hidden, false, '트리가 둘이면 고르기 단추가 보인다');
+  assert.equal(select.value, 't-inbox', '기본으로 고른 트리');
+  const list = h.els['quick-tree-list'];
+  assert.deepEqual(list.children.map(row => row.children[0].textContent), [QUICK_INBOX_LABEL, '두 번째 트리'], '모아둔 순간이 목록 맨 위');
+  // 그 자리에서 바꾸면 줄·단추·저장 대상이 같이 바뀐다(목록 줄을 누른다).
+  h.els['quick-tree-button'].dispatch('click', {});
+  const second = list.children[1];
+  // 가짜 DOM에는 버블링이 없으므로 목록에 target을 실어 보낸다(실제 브라우저와 같은 모양).
+  list.dispatch('click', { target: second, preventDefault() {}, stopPropagation() {} });
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText('두 번째 트리'));
+  assert.equal(select.value, 't-second', '바꾼 트리가 담길 트리다');
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
   assert.equal(h.calls.apply[0][0], 'quickAdd');
-  assert.equal(h.calls.apply[0][1].treeId, 't-inbox', '바꾼 트리에 담는다');
+  assert.equal(h.calls.apply[0][1].treeId, 't-second', '바꾼 트리에 담는다');
 });
 
 test('#638 두 번째 트리를 고른 상태에서 담으면 그 트리로 저장 입력을 보낸다', () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
@@ -614,7 +621,7 @@ test('#638 트리가 0개면 기본 트리 문구를 보이고 treeId를 보내�
   const h = harness638({ trees: [], currentTreeId: '' });
   h.api.openQuick();
   // #1940 26번: 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 처음이라 새로 만들어진다는 문구를 본다.
-  assert.equal(h.els['quick-tree-line'].textContent, QUICK_FIRST_TREE_LINE);
+  assert.equal(fakeText(h.els['quick-tree-line']), QUICK_FIRST_TREE_LINE);
   assert.ok(QUICK_FIRST_TREE_LINE.includes('새로 만들어'), '새로 만들어진다는 것을 말한다');
   assert.equal(h.els['quick-tree-select'].hidden, true, '트리가 없으면 고를 것도 없다');
   h.els['quick-url'].value = URL_OK;
@@ -627,7 +634,7 @@ test('#638 트리가 하나뿐이면 고르기를 숨기고 그 트리 이름을
   const h = harness638({ trees: [inboxTree], currentTreeId: 't-inbox' });
   h.api.openQuick();
   assert.equal(h.els['quick-tree-select'].hidden, true);
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText(QUICK_INBOX_LABEL));
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL));
 });
 
 // #978: 담는 동안에는 열린 창이 닫히지 않게 붙잡고(저장 뒤 화면 다시 그리기가 창을 닫으려 한다),
@@ -651,7 +658,7 @@ test('#671 openWrite는 목적지 순간 다음에 담기 문구를 보이고 �
   const h = harness638();
   h.api.openWrite({ parentId: 's9' });
   assert.equal(h.els['write-panel'].open, true, '같은 쓰기 창을 연다');
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeAfterText('담는 순간', '두 번째 트리'));
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeAfterText('담는 순간', '두 번째 트리'));
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
@@ -659,10 +666,10 @@ test('#671 openWrite는 목적지 순간 다음에 담기 문구를 보이고 �
 });
 
 test('#671 목적지 없이 열면 기존 한 줄로 열고 parentId를 보내지 않는다', () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.api.openWrite({ parentId: 's9' });
   h.api.openWrite({});
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'), '다시 열면 목적지를 지운다');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText('두 번째 트리'), '다시 열면 목적지를 지운다');
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
@@ -670,9 +677,9 @@ test('#671 목적지 없이 열면 기존 한 줄로 열고 parentId를 보내�
 });
 
 test('#671 목적지 순간을 못 찾으면 목적지 없이 열린다', () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.api.openWrite({ parentId: 'm-missing' });
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'));
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText('두 번째 트리'));
   assert.deepEqual(h.calls.editors, []);
 });
 
@@ -689,7 +696,7 @@ test('#671 트리 고르기를 바꾸면 목적지를 지운다', () => {
   const select = h.els['quick-tree-select'];
   select.value = 't-inbox';
   select.dispatch('change', {});
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText(QUICK_INBOX_LABEL), '다른 트리의 순간 다음이 아니게 된다');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL), '다른 트리의 순간 다음이 아니게 된다');
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
@@ -697,7 +704,7 @@ test('#671 트리 고르기를 바꾸면 목적지를 지운다', () => {
 });
 
 test('#638 제목이 늦게 도착하면 방금 담은 순간의 영상 제목을 채운다(backfillTitles)', async () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview(); // 미리보기 때 제목 요청이 나간다(아직 응답 전)
   h.api.submitQuick({ preventDefault() {} }); // 제목을 못 받은 채 담는다 — 기본 문구로 저장됨
@@ -711,7 +718,7 @@ test('#638 제목이 늦게 도착하면 방금 담은 순간의 영상 제목�
 });
 
 test('#638 제목을 받아 둔 뒤 담으면 mediaMetadata가 저장 입력에 함께 간다(채움 저장 없음)', async () => {
-  const h = harness638({ fetchImpl: async () => ({ ok: true, json: async () => ({ title: VIDEO_TITLE }) }) });
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' }, fetchImpl: async () => ({ ok: true, json: async () => ({ title: VIDEO_TITLE }) }) });
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   await new Promise(resolve => setImmediate(resolve));
@@ -722,7 +729,7 @@ test('#638 제목을 받아 둔 뒤 담으면 mediaMetadata가 저장 입력에 
 });
 
 test('#638 끌어다 놓기로 바로 담았을 때도(미리보기 요청이 없어도) 제목이 오면 채운다', async () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.api.saveUrl(URL_OK); // 미리보기 없이 바로 담는다
   assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK, treeId: 't-second' }, undefined, {moment:true}]);
   h.resolveTitle(VIDEO_TITLE);
@@ -733,7 +740,7 @@ test('#638 끌어다 놓기로 바로 담았을 때도(미리보기 요청이 �
 });
 
 test('#638 담은 안내(떠 있는 알림)도 담긴 트리 이름을 따른다', () => {
-  const h = harness638();
+  const h = harness638({ quickTarget: { mode: 'fixed', treeId: 't-second' } });
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
@@ -744,49 +751,70 @@ test('#638 담은 안내(떠 있는 알림)도 담긴 트리 이름을 따른다
 test('설정 늘 같은 트리(모아둔 순간): 다른 트리를 보다가 쉬운 추가를 열어도 그 트리가 골라져 있다', () => {
   const h = harness638({ currentTreeId: 't-second', quickTarget: { mode: 'fixed', treeId: 't-inbox' } });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText(QUICK_INBOX_LABEL), '줄은 지정한 트리 이름을 보인다');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL), '줄은 지정한 트리 이름을 보인다');
   assert.equal(h.els['quick-tree-select'].value, 't-inbox', '지금 보는 트리(t-second)가 아니라 지정한 트리가 기본');
-  assert.equal(h.els['quick-submit'].textContent, quickSubmitText(QUICK_INBOX_LABEL));
-  // 창 안 드롭다운은 그대로 두어 그때그때 바꿀 수 있다.
-  assert.equal(h.els['quick-tree-select'].hidden, false, '트리가 둘이면 그 자리에서 바꾸는 고르기가 보인다');
+  assert.equal(h.els['quick-submit'].textContent, quickSubmitText());
+  // 창 안 목록은 그대로 두어 그때그때 바꿀 수 있다.
+  assert.equal(h.els['quick-tree-button'].hidden, false, '트리가 둘이면 그 자리에서 바꾸는 고르기가 보인다');
   const select = h.els['quick-tree-select'];
   select.value = 't-second';
   select.dispatch('change', {});
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'), '그 자리에서 바꾸면 저장 대상도 바뀐다');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText('두 번째 트리'), '그 자리에서 바꾸면 저장 대상도 바뀐다');
 });
 
-test('설정 기본값(지금 보고 있는 트리)이면 보던 트리가 골라져 있다', () => {
+// #2626 2(대표 결정 12-13): 기본 규칙이 '지금 보는 트리'에서 '모아둔 순간 + ★'로 바뀌었다.
+test('별표(★)가 없으면 모아둔 순간이 기본이다(#2626 2)', () => {
   const h = harness638({ currentTreeId: 't-second', quickTarget: { mode: 'current', treeId: '' } });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-select'].value, 't-second', '기본값은 지금 보는 트리');
+  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '지금 보는 트리가 아니라 모아둔 순간이 기본');
 });
 
-test('설정에 고른 트리가 지워졌으면 지금 보고 있는 트리로 돌아간다', () => {
+test('별표 트리가 지워졌으면 모아둔 순간으로 돌아간다', () => {
   const h = harness638({ currentTreeId: 't-second', quickTarget: { mode: 'fixed', treeId: 't-gone' } });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-select'].value, 't-second', '지워진 트리 대신 지금 보는 트리로 돌아간다');
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'));
+  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '지워진 ★ 트리 대신 모아둔 순간');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL));
 });
 
 // '설정 줄과 안내 문구가 셸 문서에 있다' 글자 검사는 지웠다(이슈 952) — 설정이 실제로 하는 일
 // (기본값·지운 트리 복귀·다시 열 때 다시 읽기)은 위 harness638 시험들이 동작으로 확인하고,
 // 문구는 화면 카피라 글자로 고정하지 않는다.
 
-// ── 하은 2회차(261116) ③: 쉬운 추가 '담을 트리' 설정이 다시 열 때는 안 먹는다 ───────────────
-// 재현(하은 캡처 2d_쉬운추가·운영일지 2회차): 설정이 기본값('지금 보고 있는 트리')인데
-//   트리를 바꾸고 쉬운 추가를 다시 열면 '모아둔 순간'으로 열린다 — 2·3번째가 옛 트리에 오담했다.
-//   원인: renderTreeLine은 quickTreeId가 빈 값·없는 트리일 때만 다시 정한다 — 첫 열 때 정한
-//   quickTreeId가 유효한 한 '지금 보고 있는 트리' 설정을 다시 읽지 않는다.
-test('설정 지금 보고 있는 트리: 트리를 바꾸고 다시 열면 방금 보는 트리로 다시 골라진다(하은 2회차 ③)', () => {
-  let now = 't-inbox';
-  const h = harness638({ currentTreeId: () => now, quickTarget: { mode: 'current', treeId: '' } });
+// ── #2626 2: 기본 규칙이 '모아둔 순간 + ★'로 바뀌었다(대표 결정 12-13) ─────────────────────
+// 옛 하은 2회차 ③('지금 보는 트리'를 다시 읽지 않던 문제)은 새 규칙에서 ★가 맡는다:
+// 손으로 고른 트리는 그 세션 안에서만 유지되고, 다시 열면 ★ 트리(없으면 모아둔 순간)로 돌아간다.
+test('별표 없이 손으로 고르고 다시 열면 모아둔 순간으로 돌아온다(#2626 2)', () => {
+  const h = harness638({ quickTarget: { mode: 'current', treeId: '' } });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '첫 열기: 지금 보는 트리(모아둔 순간)');
-  now = 't-second';
-  h.els['write-panel'].open = false; // 창을 닫고 다른 트리를 보다가 다시 연다(하은의 실제 흐름).
+  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '첫 열기: 모아둔 순간');
+  const select = h.els['quick-tree-select'];
+  select.value = 't-second';
+  select.dispatch('change', {});
+  assert.equal(select.value, 't-second', '그 자리에서 바꾸면 유지된다');
+  h.els['write-panel'].open = false; // 창을 닫고 다시 연다.
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-select'].value, 't-second', '다시 열면 지금 보는 트리를 다시 읽는다 — 모아둔 순간에 머물지 않는다');
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText('두 번째 트리'));
+  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '다시 열면 ★이 없으므로 모아둔 순간');
+  assert.equal(fakeText(h.els['quick-tree-line']), quickTreeLineText(QUICK_INBOX_LABEL));
+});
+
+test('#2626 ★를 켜면 다음 열림에서 그 트리가 골라지고, 끄면 모아둔 순간으로 돌아간다', () => {
+  const h = harness638({ quickTarget: { mode: 'current', treeId: '' } });
+  h.api.openQuick();
+  h.els['quick-tree-button'].dispatch('click', {});
+  const starOfSecond = () => h.els['quick-tree-list'].children[1].children[1];
+  const star = starOfSecond();
+  h.els['quick-tree-list'].dispatch('click', { target: star, preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(h.calls.starPref, { mode: 'fixed', treeId: 't-second' }, '별표 켜기');
+  h.els['write-panel'].open = false;
+  h.api.openQuick();
+  assert.equal(h.els['quick-tree-select'].value, 't-second', '다음 열림: ★ 트리');
+  h.els['quick-tree-button'].dispatch('click', {});
+  const starAgain = starOfSecond();
+  h.els['quick-tree-list'].dispatch('click', { target: starAgain, preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.calls.starPref, null, '별표 끄기');
+  h.els['write-panel'].open = false;
+  h.api.openQuick();
+  assert.equal(h.els['quick-tree-select'].value, 't-inbox', '★를 끄면 모아둔 순간');
 });
 
 test('설정 늘 같은 트리: 다시 열어도 지정한 트리가 유지되고, 손으로 고른 것은 그 세션 안에서만 유지된다', () => {
@@ -999,6 +1027,9 @@ async function openScoutForTest(page){
   await page.evaluate(()=>document.getElementById('write-menu').click());
   await page.waitForSelector('#write-panel[open]',{timeout:9000});
   await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=abc12345678&t=76');
+  // #2626 7: 쉬운 추가에서 고른 트리가 확인 창으로 넘어가는지 — BTS 트리를 먼저 고른다.
+  await page.locator('#quick-tree-button').click();
+  await page.locator('#quick-tree-list .quick-tree-option', { hasText: 'BTS' }).first().click();
   await page.locator('#quick-scout').click();
   await page.waitForSelector('#scout-panel[open]',{timeout:8000});
   await page.waitForFunction(()=>document.querySelector('#scout-title-input')?.value==='BTS - Dynamite | Music Bank',

@@ -287,6 +287,19 @@ export function normalizeTreeChipOrder(value) {
   }
   return out;
 }
+// #2626 12: 사용자 감정 목록 — 계정 설정 칸(state.prefs)에 저장한다(새 표·마이그레이션 없음).
+// 순간의 감정 규칙(normalizeEmotion)과 같은 잣대: 12자 이하·제어 문자 없음, 기본 감정과 중복은 빼고, 최대 20개.
+export function normalizeCustomEmotions(value) {
+  const list = Array.isArray(value) ? value : [];
+  const out = [];
+  for (const item of list) {
+    const name = String(item ?? '').trim();
+    if (!name || name.length > 12 || /[\u0000-\u001f]/.test(name) || EMOTIONS.includes(name) || out.includes(name)) continue;
+    out.push(name);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
 export const MAX_UNKNOWN_PREFS = 32;
 export const MAX_UNKNOWN_PREF_BYTES = 16 * 1024;
 const UNSAFE_PREF_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -333,6 +346,8 @@ export function normalizePrefs(value) {
     const translationLang = normalizeTranslationLang(raw.translationLang);
     if (translationLang) known.translationLang = translationLang;
   }
+  // #2626 12: 사용자 감정 목록도 고르기 전까지 기본값을 만들지 않는다(미설정 = 기본 감정만).
+  if (Object.hasOwn(raw, 'customEmotions')) known.customEmotions = normalizeCustomEmotions(raw.customEmotions);
   return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {

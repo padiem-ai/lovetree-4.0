@@ -41,7 +41,7 @@ test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상�
 
     // 한마디와 감정을 바꾸고 저장한다.
     await page.fill('#moment-form textarea[name="note"]', EDITED_NOTE);
-    await page.click(`#emotion-chips [data-emotion="${EDITED_EMOTION}"]`);
+    await page.locator('#emotion-select').selectOption(EDITED_EMOTION);
     const saveResponse = page.waitForResponse(r => r.url().includes("/api/workspace") && r.request().method() !== "GET", { timeout: 15000 });
     await page.click('#moment-form button[type="submit"]');
 

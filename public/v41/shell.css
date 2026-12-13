@@ -40,7 +40,43 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 #manage-tree{flex:0 0 auto;min-height:44px;padding:8px 13px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.07);color:var(--lt-pearl);font-size:12px}#manage-tree[hidden]{display:none}
 @media(max-width:780px){}
 
-.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
+.emotion-field{display:flex;flex-direction:column;gap:8px;min-width:0}.emotion-label{font-size:13px;color:var(--lt-muted)}
+/* #2626 12: 감정 드롭메뉴(자세한 추가·확인 창 공용 부품 emotion-select.mjs) — 트리 목록과 같은 단추+listbox. */
+#moment-form .form-pair>.emotion-field{margin:16px 0;font-size:13px;color:var(--lt-muted)}
+#moment-form .form-pair>.emotion-field>.emotion-label,#moment-form .form-pair>label{line-height:1.6}
+.emotion-select{width:100%;min-height:44px}
+.emotion-picker{position:relative;width:100%;min-width:0}
+.emotion-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;height:44px;min-height:44px;margin:0;padding:11px 12px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-family:inherit;font-size:13px;line-height:1.6;text-align:left;cursor:pointer}
+.emotion-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emotion-select-arrow{flex:0 0 auto;color:var(--lt-muted);line-height:1}
+.emotion-select-list{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:100%;max-height:330px;overflow-y:auto;box-sizing:border-box;padding:6px;border:1px solid var(--lt-line);border-radius:12px;background:var(--lt-stage-2);box-shadow:0 12px 32px rgba(0,0,0,.35);scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+.emotion-select-list[data-placement="top"]{top:auto;bottom:calc(100% + 6px)}
+.emotion-select-list[hidden]{display:none}
+.emotion-select-option{display:flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:8px;color:var(--lt-pearl);font-size:13px;cursor:pointer}
+.emotion-select-option:hover{background:rgba(255,255,255,.05)}
+.emotion-select-option[aria-selected="true"]{background:rgba(255,230,166,.12)}
+.emotion-select-option:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.emotion-select-option:last-child{margin-top:4px;border-top:1px solid var(--lt-gold-line);border-radius:0 0 8px 8px;color:var(--lt-gold)}
+#write-panel .emotion-select-trigger:focus-visible,#scout-panel .emotion-select-trigger:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.emotion-add-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.emotion-add-row[hidden]{display:none}
+.emotion-add-input{flex:1 1 140px;min-width:0;min-height:44px;padding:0 12px}
+.emotion-add-button{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:none;color:var(--lt-gold);font-size:13px;font-weight:600}
+.emotion-add-error{flex:1 1 100%;margin:0;font-size:12px;line-height:1.5;color:var(--lt-rose-label)}
+html[data-lt-theme=garden] .emotion-select-trigger{background:var(--lt-paper);border-color:var(--lt-line-paper);color:var(--lt-ink)}
+html[data-lt-theme=garden] .emotion-select-list{background:var(--lt-paper);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .emotion-select-option{color:var(--lt-ink)}
+html[data-lt-theme=garden] .emotion-select-option:last-child{color:var(--lt-gold-ink)}
+html[data-lt-theme=garden] .emotion-add-error{color:var(--lt-rose-ink)}
+/* 저장·고르기는 date 입력이 담당하고, 겹쳐 보이는 표기만 앱 날짜 설정을 따른다. */
+.stage-date-control{position:relative;display:block;width:100%;min-width:0}
+#moment-form .stage-date-control{margin-top:8px}
+.stage-date-control>.stage-date-native{height:44px;min-height:44px;margin-top:0}
+.stage-date-native::-webkit-datetime-edit{color:transparent}
+.stage-date-display{position:absolute;left:12px;right:42px;top:50%;transform:translateY(-50%);overflow:hidden;color:var(--lt-pearl);font-size:13px;line-height:1.6;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}
+.stage-date-control.is-empty .stage-date-display{display:none}
+html[data-lt-theme=garden] .stage-date-display{color:var(--lt-ink)}
+.stage-date-hint{word-break:keep-all}
 #parent-current{margin:0;color:var(--lt-pearl);font-weight:600}@media(max-width:780px){#tree-form input,#tree-form select{font-size:16px}}
 .share-revoked{opacity:.62}.share-more{display:block;min-height:44px;min-width:112px;margin:16px auto 0;padding:8px 20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font:inherit;cursor:pointer}.share-more:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.share-more[disabled]{opacity:.55}
 .share-past{margin-top:8px;border-top:1px solid var(--lt-line)}
@@ -431,10 +467,11 @@ html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
 .quick-preview-media img{display:block;width:100%;height:100%;object-fit:cover}
 /* #791: 틱톡 썸네일은 세로 그림이라 가로 칸에서 잘리지 않게 담는다(바탕은 무대색). */
 .quick-preview[data-source=tiktok] .quick-preview-media img{object-fit:contain}
-.quick-preview-meta{display:flex;flex-direction:column;gap:8px;padding:12px 14px;flex:0 0 auto}
+/* #2626 13: 표시(YOUTUBE 등)는 제목 앞 작은 알약으로 한 줄에 — 제목은 두 줄까지, 넘치면 '…'. */
+.quick-preview-meta{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;flex:0 0 auto}
 .quick-preview[data-media=no] .quick-preview-meta{margin:auto 0;max-height:100%;overflow:hidden}
-.quick-preview-tag{align-self:flex-start;padding:4px 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:10px;font-weight:700;letter-spacing:.12em}
-.quick-preview-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;font-size:15px;font-weight:600;line-height:1.5;color:var(--lt-pearl);overflow-wrap:anywhere}
+.quick-preview-tag{flex:0 0 auto;align-self:flex-start;margin-top:2px;padding:4px 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:10px;font-weight:700;letter-spacing:.12em;white-space:nowrap}
+.quick-preview-title{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;font-size:15px;font-weight:600;line-height:1.5;color:var(--lt-pearl);overflow-wrap:anywhere}
 /* 오류 줄도 높이 고정 — 오류 문구가 버튼 자리를 밀지 않는다. 정원 글자는 진한 장미(기존 선례). */
 .quick-error-line{min-height:18px;max-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:1.5;color:var(--lt-rose-label)}
 #write-panel .quick-error-line{margin:8px 0 0}
@@ -447,9 +484,38 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 .quick-tree-row:has(#quick-tree-select[hidden]){min-height:0}
 .quick-tree-line{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-tree-line{margin:0}
-#quick-tree-select{flex:0 1 auto;max-width:46%;min-height:36px;padding:0 8px;border:1px solid var(--lt-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
-#quick-tree-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #quick-tree-select[hidden]{display:none}
+/* #2626 4: 'OO에 담겨요'에서 트리 이름만 금색·굵게. */
+.quick-tree-name{color:var(--lt-gold);font-weight:700}
+/* #2626 2: 우리 모양 트리 목록 — 단추 + 토글 목록(★ 늘 열릴 트리). 숨은 select는 값 운반만 한다. */
+.quick-tree-picker{position:relative;flex:0 1 auto;max-width:46%}
+.quick-tree-picker:has(.quick-tree-button[hidden]){display:none}
+.quick-tree-button{max-width:100%;min-height:36px;padding:0 10px;border:1px solid var(--lt-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-tree-button[hidden]{display:none}
+.quick-tree-list{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:200px;max-width:min(320px,80vw);max-height:240px;overflow-y:auto;padding:6px;border:1px solid var(--lt-line);border-radius:12px;background:var(--lt-stage-2);box-shadow:0 12px 32px rgba(0,0,0,.35);scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+.quick-tree-list[hidden]{display:none}
+.quick-tree-list::-webkit-scrollbar{width:6px}
+.quick-tree-list::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
+.quick-tree-list::-webkit-scrollbar-track{background:transparent}
+.quick-tree-option{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px 4px 10px;border-radius:8px;cursor:pointer}
+.quick-tree-option:hover{background:rgba(255,255,255,.05)}
+.quick-tree-option[aria-selected="true"]{background:rgba(255,230,166,.12)}
+.quick-tree-option:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.quick-tree-option-name{flex:1;min-width:0;font-size:13px;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-tree-star{flex:0 0 auto;width:36px;height:36px;border:0;border-radius:8px;background:none;color:var(--lt-muted);font-size:16px;line-height:1}
+.quick-tree-star.is-on{color:var(--lt-gold)}
+html[data-lt-theme=garden] .quick-tree-button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-tree-list{background:var(--lt-paper);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] .quick-tree-option-name{color:var(--lt-ink)}
+/* #2626 3: 누른 칸의 금색 표시는 칸 안쪽 선으로만 — 바깥(판 가장자리)으로 나가지 않는다. 주소 칸은 줄 안쪽 그림자 그대로다. */
+#write-panel :is(input,textarea,select):focus-visible:not(#quick-url),#scout-panel :is(input,textarea,select):focus-visible{outline-offset:-2px}
+/* #2626 5: 판 안 스크롤 막대 — 가늘고 판 색에 맞춘다(트리 목록과 같은 모양). */
+#write-panel,#write-panel .editor-fields,.scout-scroll{scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+#write-panel::-webkit-scrollbar,#write-panel .editor-fields::-webkit-scrollbar,.scout-scroll::-webkit-scrollbar{width:6px}
+#write-panel::-webkit-scrollbar-thumb,#write-panel .editor-fields::-webkit-scrollbar-thumb,.scout-scroll::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
+#write-panel::-webkit-scrollbar-track,#write-panel .editor-fields::-webkit-scrollbar-track,.scout-scroll::-webkit-scrollbar-track{background:transparent}
+/* #2626 8: 담기 단추 아래 입구 줄 여백을 같게 맞춘다(재생목록 줄·북마크 줄). */
+#write-easy>.quick-drop-hint{margin:12px 0 0}
 /* #788: 공유 체험 안내와 홈 화면 추가 안내 — 쉬운 추가 창 아래 작은 한 줄. */
 .quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
 .quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
@@ -1321,13 +1387,15 @@ html[data-lt-theme=garden] #cleanup-panel .panel-foot button:not(.primary){backg
 
 
 /* #1097: 순간 수정 창 — 영상 먼저, 저장 하나, 이어짐 한 칸. 색은 --lt-* 토큰만 쓴다. */
-#editor-context{display:block;margin:6px 0 0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
+#editor-context{display:block;margin:6px 0 0;font-size:13px;line-height:1.6;color:var(--lt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #moment-form .moment-video{margin:18px 0 0}
 #moment-form .moment-media-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 #moment-form .moment-media-actions #moment-media-open{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
 #moment-form .moment-media-actions button,#moment-form .moment-media-actions a{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px;text-decoration:none;white-space:nowrap}
 #moment-form .moment-media-actions button:hover,#moment-form .moment-media-actions a:hover{border-color:var(--lt-gold-line)}
 #moment-form .moment-media-actions .media-change-toggle{margin-left:auto;color:var(--lt-gold);border-color:var(--lt-gold-line)}
+/* #2626 10: 이전 순간 줄 오른쪽의 '영상 바꾸기' — 줄 안 단추와 같은 모양, 제목을 밀지 않게 고정. */
+#editor-parent-summary .media-change-toggle{flex:0 0 auto;margin-left:auto;min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-gold);font-size:13px;white-space:nowrap}
 #moment-form .moment-media-status{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
 #moment-form .moment-media-status:empty{display:none}
 #moment-form .media-change-box{margin:14px 0 0;padding:14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}

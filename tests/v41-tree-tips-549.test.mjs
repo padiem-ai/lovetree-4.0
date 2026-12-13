@@ -633,7 +633,8 @@ test('#876 다른 트리에 같은 영상: 막지 않고 담은 뒤 한 줄 알�
     await page.click('#write-menu');
     await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
     // 담을 트리를 리센느(tree2)로 바꾼다 — 같은 영상은 모아둔 순간(tree1)에 있다.
-    await page.selectOption('#quick-tree-select', 'tree2');
+    await page.click('#quick-tree-button');
+    await page.locator('#quick-tree-list .quick-tree-option', { hasText: '리센느' }).first().click();
     await page.fill('#quick-url', `https://youtu.be/${YT_ID}`);
     await page.click('#quick-submit');
     await page.waitForFunction(() => !document.getElementById('quick-url').value, null, { timeout: 10000 });

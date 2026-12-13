@@ -25,7 +25,13 @@ export const QUICK_FIRST_TREE_LINE = '처음이라 ‘모아둔 순간’이라�
 // 이슈 671: '그 순간 다음에 담기'로 열렸을 때의 트리 한 줄 — 어디에 담기는지 순간 제목까지 알려 준다.
 // 하은 2회차 손질 ③(261116): '두 번째 트리 트리에 담겨요'처럼 이름이 '트리'로 끝나면 겹쳤다 — 이름을 그대로 쓴다.
 export function quickTreeAfterText(momentTitle, name) { return `${momentTitle} 다음에 ${name}에 담겨요`; }
-export function quickSubmitText(name) { return `${name}에 담기`; }
+// #2626 6: 바로 저장 단추와 확인 창 단추의 차이를 이름으로 보인다 — 트리 이름은 위 줄이 말한다.
+export const QUICK_SUBMIT_TEXT = '바로 담기';
+export const QUICK_SCOUT_TEXT = '고쳐서 담기';
+export function quickSubmitText() { return QUICK_SUBMIT_TEXT; }
+// #2626 2: '늘 열릴 트리' 별표 — 목록의 각 트리 옆에 하나만 표시한다(화면 읽기용 이름 포함).
+export const QUICK_STAR_TEXT = '★';
+export function quickStarLabel(name, starred) { return starred ? `${name}: 늘 열릴 트리(켜짐)` : `${name}: 늘 열릴 트리로 정하기`; }
 export function quickSavedTreeText(name) { return `${name}에 담았어요`; }
 
 function httpUrl(value) {
