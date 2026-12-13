@@ -289,8 +289,8 @@ export function buildReviewRequest({ subjectId, tree, locale = 'ko', userHashSec
     body: {
       mode: 'tree_review',
       user_hash: assistUserHash(subjectId, userHashSecret),
+      locale: locale === 'en' ? 'en' : 'ko',
       review: {
-        locale: locale === 'en' ? 'en' : 'ko',
         tree: { id: String(tree.id), name: clip(tree.title || tree.subject, 200) || '트리' },
         branches,
         moments,
