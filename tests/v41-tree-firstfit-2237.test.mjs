@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { S2_PARENTS, S2_WHY, S2_VIDEOS, stage2Workspace, openStage2, contrastProbe } from './helpers/tree-2237.mjs';
 import { validateState, createPath, removePath, removeMoment } from '../public/v41/domain.mjs';
-import { chainIds, livePathIds, limitSeconds, playItemOf, START_WAIT_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
+import { chainIds, livePathIds, limitSeconds, pathDisplayTitle, playItemOf, START_WAIT_SECONDS } from '../public/v41/views/tree/tree-path.mjs';
 
 const REQUIRE = process.env.LT_2237_REQUIRE === '1';
 const QA_DIR = process.env.LT_2237_QA_DIR || '';
@@ -1093,6 +1093,16 @@ test('#2237 단계 3 길 계산: 뿌리에서 고른 순간까지, 지금 트리
   assert.equal(playItemOf({ id: 'a', url: 'https://www.youtube.com/watch?v=abc', startSeconds: 5, endSeconds: 5 }, describe).end, null, '끝이 시작보다 크지 않으면 끝 초 없음');
   assert.deepEqual([playItemOf({ id: 'b', url: 'https://example.com/x' }, describe).unavailable, playItemOf({ id: 'c', url: '' }, describe).unavailable], [true, true], '영상이 아니면 건너뛴다');
   assert.equal(playItemOf({ id: 'b', url: 'https://example.com/x' }, describe).openUrl, 'https://example.com/x', '건너뛴 칸은 원래 주소를 안내한다');
+});
+test('#2675 이름 없는 길 표시: 빈 제목과 잘못 남은 undefined·null 문자열은 이름 없음으로 본다', () => {
+  assert.equal(pathDisplayTitle(''), '', '빈 제목은 이름 없음');
+  assert.equal(pathDisplayTitle('   '), '', '공백만 있으면 이름 없음');
+  assert.equal(pathDisplayTitle('undefined'), '', "문자열 'undefined'는 이름 없음(칩에 그대로 보이던 결함)");
+  assert.equal(pathDisplayTitle('null'), '', "문자열 'null'도 이름 없음");
+  assert.equal(pathDisplayTitle(undefined), '');
+  assert.equal(pathDisplayTitle(null), '');
+  assert.equal(pathDisplayTitle('사이클2 릭길'), '사이클2 릭길', '있는 이름은 그대로');
+  assert.equal(pathDisplayTitle('  봄날 길  '), '봄날 길', '앞뒤 공백은 다듬는다');
 });
 test('#2237 단계 3 길 자료: 개수 무제한(대표 결정 12-12)·감정은 선택·지운 순간은 길에서만 빠지고 길은 남는다', () => {
   const state = validateState(stage2Workspace(12).state);
