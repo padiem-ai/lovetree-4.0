@@ -134,6 +134,7 @@ const ALLOWED = new Map([
   // #1098 3단계 '내 소식' — 로그인한 사람의 목록(열면 읽음 표시)·안 읽은 수(읽기만).
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
+  ['/api/community/my-news/tree-counts', new Set(['POST'])],
   ['/api/community/admin/reports', new Set(['GET'])],
   // #2351 3단계 보완: 운영센터 '제재' 탭 목록(GET만), 회원 본인의 제재 보기(GET)·이의 신청(POST).
   ['/api/community/admin/sanctions', new Set(['GET'])],
