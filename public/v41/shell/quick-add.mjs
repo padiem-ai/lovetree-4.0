@@ -973,6 +973,9 @@ export function createQuickAdd(deps) {
   globalThis.addEventListener?.('lt41-quickadd-pick', (event) => {
     const url = String(event.detail?.url || '');
     if (!url || !ensureWritable()) return;
+    // #2647: 다른 입구(openWrite·openQuick)와 같은 순서로 편집기 기준을 먼저 되돌린다.
+    // 직전 수정 상태나 마크업 기본값이 남은 채로 열리면 자세한 추가에 삭제 단추가 보였다.
+    deps.resetEditorBaseline?.();
     setQuickValue(url);
     deps.writePanel?.open?.('easy');
   });
