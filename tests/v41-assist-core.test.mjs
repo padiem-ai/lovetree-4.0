@@ -441,6 +441,8 @@ test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 �
   const en = (await import('../public/v41/i18n/en.mjs')).default;
   const a = Object.keys(ko).filter((key) => key.startsWith('assist.')).sort();
   assert.deepEqual(Object.keys(en).filter((key) => key.startsWith('assist.')).sort(), a);
+  assert.equal(ko['assist.card.nothingChecked'], '반영할 제안을 골라 주세요');
+  assert.equal(en['assist.card.nothingChecked'], 'Choose a suggestion to apply.');
   assert.match(ko['assist.privacy'], /질문과 .*외부 AI 모델 공급처로 보내져요/);
   assert.match(en['assist.privacy'], /question.*outside AI model provider/);
   assert.ok(a.length >= 50);

@@ -43,14 +43,14 @@ const when = (cond, list) => (cond ? list : []);
 const orAll = (items) => (items.length === 1 ? items[0] : { '@call': 'or', args: { values: items } });
 
 /** 카드 공통 아래줄: 취소 · 한 번에 저장(체크한 것이 하나도 없으면 꺼진다). keys: 저장 때 화면으로 돌려받을 모델 칸. */
-function footer(t, enabledRule, keys, saveLabelKey = 'assist.card.saveAll') {
+function footer(t, selection, keys, { saveLabelKey = 'assist.card.saveAll', checks = [] } = {}) {
   return [
     comp('cancel_label', 'Text', { text: t('assist.card.cancel') }),
     comp('cancel', 'Button', { child: 'cancel_label', variant: 'borderless', action: { event: { name: 'cancel' } } }),
     comp('save_label', 'Text', { text: t(saveLabelKey) }),
     comp('save', 'Button', {
       child: 'save_label', variant: 'primary', action: { event: { name: 'save', context: Object.fromEntries(keys.map((key) => [key, { '@path': '/' + key }])) } },
-      '@checks': [{ condition: enabledRule, message: t('assist.card.nothingChecked') }]
+      '@checks': [{ condition: selection, message: t('assist.card.nothingChecked') }, ...checks]
     }),
     comp('actions', 'Row', { children: ['cancel', 'save'], justify: 'end', align: 'center' })
   ];
@@ -144,7 +144,7 @@ export function createIntroFeature({ t }) {
         comp('head', 'Text', { text: t('assist.intro.head') }),
         ...rows,
         comp('list', 'Column', { children: ['head', ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
-        ...footer(t, { '@call': 'and', args: { values: [ready, ...fits] } }, ['use', 'text']),
+        ...footer(t, ready, ['use', 'text'], { checks: [{ condition: { '@call': 'and', args: { values: fits } } }] }),
         comp('root', 'Card', { child: 'list' })
       ];
       return {
@@ -254,7 +254,7 @@ export function createMoreVideosFeature({ t }) {
           ];
         }),
         comp('list', 'Column', { children: ['head', ...(outcome.data?.findEnabled === true ? ['find_hint'] : []), ...candidates.map((_, i) => 'more_card_' + i), 'actions'] }),
-        ...footer(t, orAll(candidates.map((_, i) => ({ '@path': '/picked/' + i }))), ['picked'], 'assist.more.apply'),
+        ...footer(t, orAll(candidates.map((_, i) => ({ '@path': '/picked/' + i }))), ['picked'], { saveLabelKey: 'assist.more.apply' }),
         comp('root', 'Card', { child: 'list' })
       ];
       return { surfaceId: id, messages: create(id, components, { picked: candidates.map(() => false) }), payload: { treeId: ctx.treeId, candidates } };

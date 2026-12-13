@@ -144,13 +144,28 @@ export function createA2uiRenderer({ document = globalThis.document, onAction = 
         if (def.variant === 'primary' || def.variant === 'borderless') node.dataset.variant = def.variant;
         const child = typeof def.child === 'string' ? component(def.child, scope, here, index, true) : null;
         if (child) node.append(child);
-        watch(() => { node.disabled = failedChecks(def, data()).length > 0; });
         node.addEventListener('click', () => {
           if (node.disabled) return;
           const action = resolveAction(def.action, data(), { surfaceId: surface.id, sourceComponentId: id, now });
           if (action) onAction(action);
         });
-        return node;
+        if (!Array.isArray(def['@checks']) || !def['@checks'].length) return node;
+        // 안내를 단추 밖에 두어 비활성 단추의 흐림이나 누름 영역에 영향을 받지 않게 한다.
+        const hint = el('p', 'lt-a2ui-text lt-a2ui-button-hint');
+        hint.id = nextId('lt-a2ui-button-hint');
+        hint.dataset.variant = 'caption';
+        hint.setAttribute('role', 'status');
+        node.setAttribute('aria-describedby', hint.id);
+        watch(() => {
+          const failed = failedChecks(def, data());
+          node.disabled = failed.length > 0;
+          const message = failed.filter(Boolean).join(' ');
+          if (hint.textContent !== message) hint.textContent = message;
+          hint.hidden = !message;
+        });
+        const fragment = document.createDocumentFragment();
+        fragment.append(node, hint);
+        return fragment;
       }
       case 'CheckBox': {
         const node = wrap(el('label'));
