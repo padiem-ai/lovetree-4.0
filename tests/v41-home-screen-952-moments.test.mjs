@@ -401,9 +401,9 @@ test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체
         assert.ok(all.chipHeight >= 44, `${tail}: 칩 높이 44px 이상 (${all.chipHeight})`);
         assert.ok(all.chipScroll.scrollW > all.chipScroll.clientW, `${tail}: 칩 줄은 가로로 넘긴다 ${JSON.stringify(all.chipScroll)}`);
         assert.ok(all.gapAboveTitle <= 24, `${tail}: 위 빈 띠 없이 제목이 창 위에 붙는다 (${all.gapAboveTitle})`);
-        assert.equal(all.titleClamp, '2', `${tail}: 제목은 두 줄까지`);
+        assert.ok(all.titleClamp === '1' || all.titleClamp === 'none' || all.titleClamp === '', `${tail}: 제목은 한 줄로만 보인다 (clamp=${all.titleClamp})`);
         const single = all.titleFont * 1.45;
-        assert.ok(Math.max(...all.titleHeights) <= single * 2 + 3, `${tail}: 어떤 제목도 두 줄을 넘지 않는다 ${JSON.stringify(all.titleHeights)}`);
+        assert.ok(Math.max(...all.titleHeights) <= single + 4, `${tail}: 어떤 제목도 한 줄을 넘지 않는다 ${JSON.stringify(all.titleHeights)}`);
         assert.ok(all.stickyAfterScroll.scroll > 0, `${tail}: 목록 창이 실제로 스크롤된다`);
         assert.ok(all.stickyAfterScroll.top <= 24 && all.stickyAfterScroll.chips !== null && all.stickyAfterScroll.chips <= 140,
           `${tail}: 스크롤해도 제목 줄·칩 줄이 위에 붙어 있다 ${JSON.stringify(all.stickyAfterScroll)}`);
@@ -445,15 +445,16 @@ test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체
       const plain = await read(frame);
       assert.equal(plain.dialogWidth, 900, '1440: 창 폭 900 그대로');
       assert.equal(plain.paddingLeft, 35, '1440: 목록 여백 35px 그대로');
-      assert.equal(plain.chipScroll.scrollW, plain.chipScroll.clientW, `1440: 칩은 지금처럼 접히지 않고 줄로 감긴다 ${JSON.stringify(plain.chipScroll)}`);
+      assert.equal(plain.chipScroll.scrollW, plain.chipScroll.clientW, `1440: 칩이 넘치지 않으면 한 줄로 그대로 보인다 ${JSON.stringify(plain.chipScroll)}`);
       assert.equal(plain.gapAboveTitle, 65, `1440: 제목 위 여백 그대로 (${plain.gapAboveTitle})`);
-      assert.ok(plain.titleHeights.every(h => h <= plain.titleFont * 1.45 + 3), '1440: 제목을 자르지 않는다');
+      assert.ok(plain.titleHeights.every(h => h <= plain.titleFont * 1.45 + 4), '1440: 제목은 한 줄로만 보인다');
       await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; sr.querySelector('dialog[open] [data-pick-toggle]').click(); });
       await wide.page.waitForTimeout(300);
       const widePick = await read(frame);
-      assert.equal(widePick.moveOneVisible, true, '1440: 고르기에서 행마다 옮기기 단추가 그대로 있다');
+      assert.equal(widePick.moveOneVisible, false, '1440: 고르기에서는 행마다 옮기기 단추가 숨는다(#2630)');
       assert.equal(widePick.pickBar, null, '1440: 아래 띠는 뜨지 않는다');
-      assert.equal(widePick.pick.w, 44, '1440: 체크 칸 폭 44 그대로');
+      assert.equal(widePick.pick.w, 44, '1440: 체크 누름 영역 44 그대로');
+      assert.ok(widePick.pickOffsetInRow >= 0 && widePick.pickOffsetInRow < 8, `1440: 체크는 카드 안 왼쪽에 있다(따로 열을 만들지 않는다) ${widePick.pickOffsetInRow}`);
       assert.deepEqual(wide.errors, [], '1440: 페이지 오류 없음');
     } finally { await close952(wide); }
   } finally { await browser.close(); }
@@ -807,4 +808,191 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
       } finally { await close952(wide); }
     }
   } finally { await browser.close(); }
+});
+
+// #2630: 나의 순간 목록 — 모든 줄 같은 높이·단추 크기, 고르기 중 줄 단추 숨김, N개 한 번에 옮기기·되돌리기,
+// 끌어 칩에 놓아 옮기기(지금 보는 트리·출발 트리 칩은 못 놓음), 칩 줄 한 줄 가로 스크롤.
+test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 옮기기 되돌리기·끌어 놓기·칩 한 줄', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const LONG = '무대에서본그순간을정말오래기억하고싶어서적어두는아주긴제목입니다정말깁니다';
+  const trees = [];
+  for (let t = 0; t < 8; t++) {
+    let tree = createTree({ subject: '아주 긴 이름의 트리 ' + t + ' 번째 기록', title: '아주 긴 이름의 트리 ' + t + ' 번째 기록', date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+    tree.moments[0].title = LONG;
+    tree.moments[0].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+    tree.moments[0].youtubeThumb = true;
+    tree = addMoment(tree, { title: '짧은 제목 ' + t, note: '', emotion: '평온', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+    tree.moments[1].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+    tree.moments[1].youtubeThumb = true;
+    trees.push(tree);
+  }
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const read2630 = (frame) => frame.evaluate(() => {
+    const sr = document.getElementById('orbit').shadowRoot;
+    const list = sr.querySelector('dialog[open] .index-list');
+    const rows = [...list.querySelectorAll('[data-lt-moment-row]')];
+    const moveOnes = [...list.querySelectorAll('.indexMoveOne')];
+    const chipRow = list.querySelector('.index-filters');
+    const chips = [...list.querySelectorAll('.indexFilter')];
+    const box = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+    const menu = list.querySelector('.index-move-menu');
+    return {
+      rowHeights: rows.map(r => Math.round(r.getBoundingClientRect().height)),
+      moveOneBoxes: moveOnes.map(b => ({ ...box(b), wrap: getComputedStyle(b).whiteSpace })),
+      chipRows: chipRow && chips.length ? Math.round(chipRow.getBoundingClientRect().height / chips[0].getBoundingClientRect().height) : 0,
+      chipOverflow: chipRow ? chipRow.scrollWidth > chipRow.clientWidth + 1 : false,
+      arrows: [...list.querySelectorAll('.index-filter-arrow')].filter(a => !a.hidden).length,
+      arrowPrevHidden: list.querySelector('[data-filter-scroll="-1"]')?.hidden ?? null,
+      arrowNextHidden: list.querySelector('[data-filter-scroll="1"]')?.hidden ?? null,
+      prevArrowBox: (() => { const a = list.querySelector('[data-filter-scroll="-1"]'); return a ? box(a) : null; })(),
+      chipRowBox: chipRow ? box(chipRow) : null,
+      secondChipBox: (() => { const c = list.querySelectorAll('.indexFilter')[1]; return c ? box(c) : null; })(),
+      tools: (() => { const t2 = list.querySelector('.index-pick-tools'); return t2 ? { top: Math.round(t2.getBoundingClientRect().top), text: t2.textContent.trim() } : null; })(),
+      heading: (() => { const h = list.querySelector('h2'); return h ? { text: h.textContent.trim() } : null; })(),
+      pickedCards: list.querySelectorAll('[data-picked="1"]').length,
+      menuTop: menu ? Math.round(menu.getBoundingClientRect().top) : null,
+      menuBg: menu ? getComputedStyle(menu).backgroundColor : null,
+      firstRowTop: rows.length ? Math.round(rows[0].getBoundingClientRect().top) : null,
+      feedback: (() => { const f = list.querySelector('.index-move-feedback'); return f ? f.textContent.trim() : null; })()
+    };
+  }, undefined, { timeout: 5000 });
+  try {
+    const h = await boot952(browser, { member: true, width: 1440, height: 900, routes });
+    // 옮기면 셸이 첫 화면을 다시 띄우므로 프레임 참조를 새로 잡는다.
+    const liveFrame = async () => {
+      for (let i = 0; i < 40; i++) {
+        try {
+          const handle = await h.page.evaluateHandle(() => document.getElementById('view'));
+          const el = handle.asElement();
+          const f = el ? el.contentFrame() : null;
+          if (f && await f.evaluate(() => !!document.querySelector('#orbit')?.shadowRoot, undefined, { timeout: 3000 }).catch(() => false)) return f;
+        } catch { /* 다시 잰다 */ }
+        await h.page.waitForTimeout(200);
+      }
+      return h.frame;
+    };
+    const orbitLoc = () => h.page.frameLocator('#view');
+    // 옮길 때마다 셸이 다시 띄우므로, 이전 안내와 달라질 때까지 기다린다(낡은 안내를 집지 않게).
+    const waitFeedbackChanged = async (prev) => {
+      const end = Date.now() + 25000;
+      for (;;) {
+        const t = await orbitLoc().locator('.index-move-feedback').innerText({ timeout: 1500 }).catch(() => null);
+        if (t && t.replace(/\s+/g, ' ') !== prev.replace(/\s+/g, ' ')) return t;
+        if (Date.now() > end) throw new Error('안내가 바뀌지 않았다: ' + prev);
+        await h.page.waitForTimeout(300);
+      }
+    };
+    try {
+      const frame = await openList1887(h);
+      const plain = await read2630(frame);
+      assert.ok(new Set(plain.rowHeights).size === 1, `모든 줄 높이가 같다 ${JSON.stringify(plain.rowHeights)}`);
+      assert.ok(plain.moveOneBoxes.length > 1 && new Set(plain.moveOneBoxes.map(b => b.w + 'x' + b.h)).size === 1, `행별 옮기기 단추 크기가 모두 같다 ${JSON.stringify(plain.moveOneBoxes.slice(0, 3))}`);
+      assert.ok(plain.moveOneBoxes.every(b => b.wrap === 'nowrap'), '옮기기 단추는 줄을 바꾸지 않는다');
+      assert.equal(plain.chipRows, 1, `칩 줄은 한 줄이다 ${JSON.stringify(plain.chipOverflow)}`);
+      assert.equal(plain.chipOverflow, true, '칩 줄이 옆으로 넘친다');
+      assert.equal(plain.arrowPrevHidden, true, "맨 왼쪽에서는 '‹' 화살표가 숨는다");
+      assert.equal(plain.arrowNextHidden, false, '오른쪽으로 넘길 것이 있어 ' + "'›'" + ' 화살표가 보인다');
+      assert.equal(plain.arrows, 1, '처음에는 오른쪽 화살표 하나만 보인다');
+      // 오른쪽으로 넘긴 뒤에는 '‹'가 보이고, 화살표가 칩을 덮지 않는다.
+      await frame.evaluate(() => { const row = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-filters'); row.scrollLeft = 320; row.dispatchEvent(new Event('scroll')); });
+      await h.page.waitForTimeout(400);
+      const scrolled = await read2630(frame);
+      assert.equal(scrolled.arrowPrevHidden, false, "넘긴 뒤에는 '‹' 화살표가 보인다");
+      assert.ok(scrolled.prevArrowBox && scrolled.chipRowBox && scrolled.prevArrowBox.x + scrolled.prevArrowBox.w <= scrolled.chipRowBox.x + 1, `화살표가 칩 줄을 덮지 않는다 ${JSON.stringify({ prev: scrolled.prevArrowBox, row: scrolled.chipRowBox })}`);
+      await frame.evaluate(() => { const row = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-filters'); row.scrollLeft = 0; row.dispatchEvent(new Event('scroll')); });
+      await h.page.waitForTimeout(300);
+      assert.ok(plain.tools && plain.heading && !plain.heading.text.includes(plain.tools.text.split(' ')[0]), `고르기 도구는 제목 옆이 아니다 ${JSON.stringify(plain.heading)} ${JSON.stringify(plain.tools)}`);
+      await frame.locator('[data-pick-toggle]').click();
+      await frame.locator('[data-pick]').first().click();
+      await frame.locator('[data-pick]').nth(1).click();
+      const pickingState = await read2630(frame);
+      assert.equal(pickingState.moveOneBoxes.length, 0, '고르기 중에는 줄마다 옮기기가 숨는다');
+      assert.equal(pickingState.pickedCards, 2, '고른 카드는 테두리로 표시된다');
+      assert.match(pickingState.tools.text, /옮기기\(2\)/, `도구 줄에 옮기기(2) ${pickingState.tools.text}`);
+      assert.ok(new Set(pickingState.rowHeights).size === 1, `고르기 중에도 줄 높이가 같다 ${JSON.stringify(pickingState.rowHeights)}`);
+      await frame.locator('.indexMovePicked').click();
+      await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
+      const menuState = await read2630(frame);
+      assert.ok(menuState.menuTop !== null && menuState.firstRowTop !== null && menuState.menuTop < menuState.firstRowTop, `옮기기 메뉴가 목록 위에 뜬다 menu=${menuState.menuTop} firstRow=${menuState.firstRowTop}`);
+      await frame.locator('.index-move-menu [data-move-to]').first().click();
+      await orbitLoc().locator('.index-move-feedback').waitFor({ state: 'visible', timeout: 20000 });
+      const moveFeedback = await orbitLoc().locator('.index-move-feedback').innerText({ timeout: 20000 });
+      assert.match(moveFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요.*되돌리기/, `옮긴 뒤 안내 ${moveFeedback}`);
+      await orbitLoc().locator('[data-move-undo]').click();
+      const undoFeedback = await waitFeedbackChanged(moveFeedback);
+      assert.match(undoFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요/, `되돌린 뒤 안내 ${undoFeedback}`);
+      let drag = null;
+      for (let attempt = 0; attempt < 10 && !drag; attempt++) {
+        try { drag = await (await liveFrame()).evaluate(() => {
+        const sr = document.getElementById('orbit').shadowRoot;
+        const dialog = sr.querySelector('dialog[open]');
+        const row = dialog.querySelector('[data-lt-moment-row]');
+        const chips = [...dialog.querySelectorAll('[data-tree-filter]')];
+        const rr = row.getBoundingClientRect();
+        const fire = (type, x, y) => dialog.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, button: 0, pointerType: 'mouse', clientX: x, clientY: y }));
+        const sx = Math.round(rr.left + rr.width / 2), sy = Math.round(rr.top + rr.height / 2);
+        row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 9, button: 0, pointerType: 'mouse', clientX: sx, clientY: sy }));
+        fire('pointermove', sx + 40, sy);
+        const tag = row.querySelector('.lt-tree-tag')?.textContent?.trim() || '';
+        const srcByTag = chips.find(c => c.textContent.trim() === tag);
+        let hotOnSource = -1;
+        if (srcByTag) {
+          const cr = srcByTag.getBoundingClientRect();
+          fire('pointermove', Math.round(cr.left + cr.width / 2), Math.round(cr.top + cr.height / 2));
+          hotOnSource = srcByTag.classList.contains('drop-ok') ? 1 : 0;
+        }
+        const target = chips.find(c => c.dataset.treeFilter && c.dataset.treeFilter !== 'all' && c !== srcByTag && !c.classList.contains('active'));
+        let hotOnTarget = 0, targetLabel = '';
+        if (target) {
+          const cr = target.getBoundingClientRect();
+          targetLabel = target.textContent.trim();
+          fire('pointermove', Math.round(cr.left + cr.width / 2), Math.round(cr.top + cr.height / 2));
+          hotOnTarget = target.classList.contains('drop-ok') ? 1 : 0;
+          fire('pointerup', Math.round(cr.left + cr.width / 2), Math.round(cr.top + cr.height / 2));
+        }
+        return { hotOnSource, hotOnTarget, targetLabel, tag };
+        }); } catch { await h.page.waitForTimeout(300); } }
+      assert.ok(drag, '끌기 시험을 실행할 프레임을 찾지 못했다');
+      assert.equal(drag.hotOnSource, 0, `출발 트리 칩은 강조되지 않는다 ${JSON.stringify(drag)}`);
+      assert.equal(drag.hotOnTarget, 1, `놓을 수 있는 칩이 강조된다 ${JSON.stringify(drag)}`);
+      const dragFeedback = await waitFeedbackChanged(undoFeedback);
+      assert.match(dragFeedback.replace(/\s+/g, ' '), /1개를 .*로 옮겼어요/, `끌어 옮긴 뒤 안내 ${dragFeedback}`);
+      assert.deepEqual(h.errors, [], '페이지 오류 없음');
+    } finally { await close952(h); }
+  } finally { await browser.close(); }
+});
+
+// #2635 복귀: 정원 테마에서 옮기기 메뉴 바탕은 테마 바탕색(밝은 판)이어야 한다(밤 색 #1b1520이 아님).
+test('#2630 정원 옮기기 메뉴 바탕은 테마 색', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const trees = [];
+  for (let t = 0; t < 3; t++) {
+    let tree = createTree({ subject: `정원 시험 트리 ${t}`, title: `정원 시험 트리 ${t}`, date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+    tree = addMoment(tree, { title: `정원 시험 순간 ${t}`, note: '', emotion: '설렘', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+    trees.push(tree);
+  }
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const h = await boot952(browser, { member: true, width: 1440, initStorage: { 'lt41.theme': 'garden' }, routes });
+  try { try {
+    const frame = await openList1887(h);
+    await frame.locator('[data-pick-toggle]').click();
+    await frame.locator('[data-pick]').first().click();
+    await frame.locator('.indexMovePicked').click();
+    await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
+    const bg = await frame.evaluate(() => {
+      const sr = document.getElementById('orbit').shadowRoot;
+      const menu = sr.querySelector('dialog[open] .index-move-menu');
+      const host = document.getElementById('orbit');
+      return { bg: menu ? getComputedStyle(menu).backgroundColor : null, paper: getComputedStyle(host).getPropertyValue('--lt-paper').trim() };
+    });
+    const rgb = (bg.bg || '').match(/\d+/g)?.map(Number) || [];
+    assert.ok(rgb.length >= 3 && rgb[0] > 200 && rgb[1] > 200 && rgb[2] > 200, `정원 옮기기 메뉴 바탕이 밝은 판 ${JSON.stringify(bg)}`);
+    assert.notEqual(bg.bg, 'rgb(27, 21, 32)', '밤 메뉴 바탕(#1b1520)이 아니다');
+    assert.deepEqual(h.errors, [], '페이지 오류 없음');
+  } finally { await close952(h); } } finally { await browser.close(); }
 });
