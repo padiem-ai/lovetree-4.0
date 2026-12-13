@@ -27,18 +27,18 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false } = {}) {
+function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false } = {}) {
   const saved = {window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'confirm']) delete globalThis[key];
   const els = {};
   const events = {};
-  const calls = {notify: [], panels: []};
+  const calls = {notify: [], panels: [], confirm: []};
   const requests = [];
   globalThis.addEventListener = (type, fn) => { events[type] = fn; };
   globalThis.location = {origin: 'https://lovetree-4-0.pages.dev', hostname: 'lovetree-4-0.pages.dev', hash: ''};
   globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), createElement: () => fakeElement(), querySelectorAll: () => []};
   globalThis.confirm = () => confirmAnswer;
-  globalThis.LT41Confirm = {ask: async () => confirmAnswer};
+  globalThis.LT41Confirm = {ask: async (message, options) => { calls.confirm.push([message, options]); return confirmAnswer; }};
   if (clipboard) Object.defineProperty(globalThis, 'navigator', {value: {clipboard}, configurable: true});
   globalThis.window = {LT41: {tree: {id: 'tree1', title: '윤슬', moments: [{id: 'm1', title: '첫 순간'}]}, momentId: 'm1', trees: [{id: 'tree1', moments: [{id: 'm1'}]}]}};
   els['community-panel'] = fakeElement();
@@ -53,10 +53,10 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   const shareApi = {
     preview: async payload => { requests.push(['preview', payload]); return {ok: true, preview: {previewToken: 'tok-1', tree: {title: '윤슬', moments: [{title: '첫 순간', emotion: '설렘', date: '2026-11-01'}]}}}; },
     create: async payload => { requests.push(['create', payload]); return {ok: true, share: {id: 'share-1', view: 'book'}}; },
-    list: async () => ({ok: true, shares: requests.filter(r => r[0] === 'list').length ? {id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false} : []}),
+    list: async () => ({ok: true, shares: activeShare ? [{id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false}] : []}),
     setDiscoverable: async (id, next) => { requests.push(['discoverable', id, next]); return {ok: true}; },
-    setTreeVisibility: async (treeId, visibility) => { requests.push(['visibility', treeId, visibility]); return visibilityAnswer; },
-    getTreeVisibility: async () => ({ok: true, visibility: 'public'}), // #830: 비공개는 누구나 무료 — 조회는 공개로 본다
+    setTreeVisibility: async (treeId, nextVisibility) => { requests.push(['visibility', treeId, nextVisibility]); return visibilityAnswer ?? {ok: true}; },
+    getTreeVisibility: async () => ({ok: true, visibility}),
     getTreeDiscover: async () => ({ok: true, discover: discoverNow.discover}),
     setTreeDiscover: async (treeId, next) => { requests.push(['discover', treeId, next]); discoverNow.discover = next === true; return {ok: true}; }, // 261116 결정 — 스위치가 쓰는 discover 한 벌
     revoke: async id => { requests.push(['revoke', id]); return {ok: true}; }
@@ -175,6 +175,30 @@ test('둘러보기 소개 스위치: 고른 값은 discover PUT으로 저장되�
     assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), 'true');
     assert.equal(h.els['share-disc-off'].getAttribute('aria-checked'), 'false');
     assert.match(h.els['share-feedback'].textContent, /둘러보기에 소개했어요/);
+  } finally { h.restore(); }
+});
+
+test('#2711 비공개 트리 공유 창: 공개 확인을 한 번 묻고, 확인하면 공개로 바꾸고 링크를 복사한다', async () => {
+  const copied = [];
+  const h = shareHarness({ visibility: 'private', activeShare: true, clipboard: { writeText: async text => { copied.push(text); } } });
+  try {
+    await h.messages.openSharePanel();
+    assert.equal(h.calls.confirm.length, 1, '열자마자 한 번만 묻는다');
+    assert.match(h.calls.confirm[0][0], /공개해야 링크로 볼 수 있어요/, '확인 문구에 이유가 있다');
+    assert.equal(h.calls.confirm[0][1].okLabel, '공개하고 링크 복사', '확인 단추 이름');
+    assert.deepEqual(h.requests.filter(r => r[0] === 'visibility'), [['visibility', 'tree1', 'public']], '확인하면 공개로 바꾼다');
+    assert.deepEqual(copied, ['https://lovetree-4-0.pages.dev/t/share-1'], '바꾼 뒤 기존 링크를 복사한다');
+  } finally { h.restore(); }
+});
+
+test('#2711 비공개 트리 공유 창: 확인을 취소하면 공개로 바꾸지 않고 복사하지 않는다', async () => {
+  const copied = [];
+  const h = shareHarness({ visibility: 'private', activeShare: true, confirmAnswer: false, clipboard: { writeText: async text => { copied.push(text); } } });
+  try {
+    await h.messages.openSharePanel();
+    assert.equal(h.calls.confirm.length, 1, '한 번 묻는다');
+    assert.deepEqual(h.requests.filter(r => r[0] === 'visibility'), [], '취소하면 공개로 바꾸지 않는다');
+    assert.deepEqual(copied, [], '취소하면 링크를 복사하지 않는다');
   } finally { h.restore(); }
 });
 
