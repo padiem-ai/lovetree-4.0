@@ -850,8 +850,12 @@ test(`23. 화면: 보드 삭제는 공용 저장과 되돌리기로 원래 순�
   const { context, page, frame, puts, stored } = await openShellBoard(browser, base, { ...variant });
   t.after(async () => { await context.close(); await browser.close(); server.close(); });
   const before = await page.evaluate(() => structuredClone(window.LT41.tree.moments));
+  // 회차 재현: 앞 카드를 연 뒤 지울 카드를 눌러도 선택·상세·저장 대상이 마지막으로 누른 m2 여야 한다.
+  await frame.click('.card[data-id="m1"]');
+  await frame.waitForFunction(() => document.getElementById('dTitle')?.textContent.includes('순간 1'), null, { timeout: 5000 });
   await frame.click('.card[data-id="m2"]');
   await frame.waitForSelector('#detail.open');
+  assert.equal(await frame.locator('#dTitle').textContent(), '순간 2', '앞 선택 A가 아니라 마지막으로 누른 B의 제목이 상세에 보인다');
   await frame.evaluate(() => { document.getElementById('detailMoreBtn').click(); document.getElementById('deleteMomentBtn').click(); });
   await page.waitForSelector('#lt-confirm[open]', { timeout: 10000 });
   await page.click('#lt-confirm-ok');
