@@ -63,24 +63,34 @@ export function relatedPublicTrees({moment,popular=[],matching=[],sameArtist=[]}
  return [...result.values()].slice(0,MOMENT_TREE_COUNT);
 }
 export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
- const requests=new Map();
+ const requests=new Map(),ownerPages=new Map();
+ const CACHE_MS=30000;
  let paintTurn=0;
- // 실패한 응답은 남기지 않아 다음 순간에서 다시 읽는다. 성공한 응답은 한 번만 쓴다.
- function once(key,load){
-  if(!requests.has(key))requests.set(key,Promise.resolve().then(load).then(answer=>{
-   if(answer?.ok&&Array.isArray(answer.items))return answer.items;
-   requests.delete(key);return [];
-  }).catch(()=>{requests.delete(key);return [];}));
-  return requests.get(key);
+ // 공개 목록·가수·같은 영상·주인별 페이지는 30초만 재사용한다. 실패·포커스 복귀 시 버린다.
+ function cached(map,key,load){
+  const old=map.get(key);
+  if(old&&Date.now()-old.at<CACHE_MS)return old.promise;
+  const entry={at:Date.now()};
+  entry.promise=Promise.resolve().then(load).then(answer=>{
+   if(!answer?.ok||!Array.isArray(answer.items)){
+    if(map.get(key)===entry)map.delete(key);
+    return null;
+   }
+   return answer;
+  }).catch(()=>{
+   if(map.get(key)===entry)map.delete(key);
+   return null;
+  });
+  map.set(key,entry);
+  return entry.promise;
  }
+ const once=(key,load)=>cached(requests,key,load).then(answer=>answer?.items||[]);
  const popularTrees=()=>once('popular',()=>api.discover({limit:24,sort:'popular'}));
- const ownerPages=new Map();
  async function findOwnerTrees(handle,select,needed){
   const found=new Map(),seen=new Set();let cursor='';
   do{
    const key=handle+':'+cursor;
-   if(!ownerPages.has(key))ownerPages.set(key,api.discover({owner:handle,limit:24,sort:'popular',cursor}).then(answer=>{if(!answer?.ok||!Array.isArray(answer.items))ownerPages.delete(key);return answer;}).catch(()=>{ownerPages.delete(key);return null;}));
-   const page=await ownerPages.get(key);
+   const page=await cached(ownerPages,key,()=>api.discover({owner:handle,limit:24,sort:'popular',cursor}));
    if(!page?.ok||!Array.isArray(page.items))break;
    for(const tree of page.items)if(select(tree))found.set(tree.shareId,tree);
    if(found.size>=needed)break;
@@ -142,5 +152,5 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
   const distinct=new Map([...cached,...rows].map(tree=>[tree.shareId,tree]));
   return [...distinct.values()].slice(0,3);
  }
- return{paint,currentTree,ownerTrees,reset(){++paintTurn;list.replaceChildren();}};
+ return{paint,currentTree,ownerTrees,invalidate(){requests.clear();ownerPages.clear();++paintTurn;list.replaceChildren();},reset(){++paintTurn;list.replaceChildren();}};
 }

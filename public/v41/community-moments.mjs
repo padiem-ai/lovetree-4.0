@@ -106,11 +106,13 @@ let soundButton=null;
  const {widePreviews,sidePreviews,previewCount,previousPreview,nextPreview,paintPreviewHeadings,paintPreviewList}=createMomentPreviews(stage,previewCard);
  const momentTrees=createMomentTrees({api,column:previousPreview.column,onOpenShare:item=>{resumePlayback={item:current(),seconds:playbackTime};onOpenShare?.({shareId:item.shareId});},isWide:sidePreviews,viewerHide});
  const treeInfo=el('section','moments-current-tree');treeInfo.hidden=true;context.append(treeInfo);
+ let treeInfoTurn=0;
  function paintCurrentTree(item){
+  const turn=++treeInfoTurn;
   treeInfo.hidden=true;treeInfo.replaceChildren();
   if(!sidePreviews?.matches||!item?.shareId)return;
   void Promise.all([momentTrees.currentTree(item),momentTrees.ownerTrees(item)]).then(([tree,others])=>{
-   if(!tree||current()!==item||!sidePreviews?.matches)return;
+   if(turn!==treeInfoTurn||!tree||current()!==item||!sidePreviews?.matches)return;
    const heading=el('h3','',t('explore.currentTreeHeading'));
    const link=el('a','moments-current-tree-link',tree.title||tree.subject||t('explore.publicTreeFallback'));
    link.href=visitEntryRoute(tree.shareId);link.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:tree.shareId});};
@@ -250,7 +252,9 @@ let soundButton=null;
  const {addDialog,commentsDialog,openAddDialog,openComments,closeComments,copyShare}=createMomentDialogs({panel,historyLayers,isMember,requireLogin,notify,memberLogin,hasOwnTree,onStartRecord,onAddToTree,onOpenShare,addButton,commentsButton,current:()=>current(),api,when,handleOf,momentStats,paintCounts,resumeAfterComments});
 
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,activeTag='';
- let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null;
+ let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null,treeRefreshTimer=null;
+ function refreshPublicTrees(){if(!panelActive||!sidePreviews?.matches||!current())return;momentTrees.invalidate();paintPreviews();paintCurrentTree(current());}
+ globalThis.addEventListener?.('focus',refreshPublicTrees);
  const viewed=new Set();
  let previewHasMore=false,previewCurrentKey='';
  let includeStill=readIncludeStill();
@@ -344,7 +348,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  widePreviews?.addEventListener?.('change',()=>{paintPreviews();fillPreviews();});
  // 1440 을 넘나들면 왼쪽 칸의 내용이 바뀐다(이어진 공개 트리 ↔ 지금까지 본 순간). 이전 칸을 비우고 다시 그린다.
- sidePreviews?.addEventListener?.('change',()=>{momentTrees.reset();previousPreview.list.replaceChildren();nextPreview.list.replaceChildren();paintPreviews();fillPreviews();});
+ sidePreviews?.addEventListener?.('change',()=>{momentTrees.reset();previousPreview.list.replaceChildren();nextPreview.list.replaceChildren();paintPreviews();paintCurrentTree(current());fillPreviews();});
  const INFO_KEY='lt41.momentInfoOpen';
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
@@ -1148,6 +1152,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function activate(){
   if(panelActive)return;
   panelActive=true;
+  treeRefreshTimer=setInterval(refreshPublicTrees,30000);
   const sharedContext=String(getShareContext?.()||'');
   applyRememberedArtist();
   if(!scopeSettled&&!sharedContext){
@@ -1163,7 +1168,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }
  function deactivate(){
-  panelActive=false;bigView=false;paintBands();
+  panelActive=false;clearInterval(treeRefreshTimer);treeRefreshTimer=null;bigView=false;paintBands();
   stillTimer.stop();nextAfterLoad=null;closeOwnerMenu();
   clearTimeout(translationResumeTimer);translationResumeTimer=null;
   clearTimeout(unavailableTimer);unavailableTimer=0;
