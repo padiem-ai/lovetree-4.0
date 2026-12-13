@@ -3,6 +3,7 @@
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
 import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode, normalizeCustomEmotions} from '../domain.mjs';
+import {autoTitleFor} from '../auto-title.mjs';
 import {mountEmotionSelect} from '../emotion-select.mjs';
 import {mountStageDateInput} from '../stage-date-input.mjs';
 import {memberPrefs} from '../member-session.mjs';
@@ -483,6 +484,8 @@ export function createPanels(deps) {
   const videoTitleCache = new Map();
   let editorVideoTitle = '';
   let editorVideoUrl = '';
+  // #2672: 자동으로 채운 제목을 기억한다 — 사용자가 직접 쓴 제목은 덮지 않고, 자동으로 채운 것만 다음 주소에서 바꾼다.
+  let editorAutoTitle = '', editorLastUrl = '';
   // #791: 틱톡 주소를 넣으면 서버 oEmbed 프록시로 영상 정보(제목·번호·썸네일)를 받아 둔다. 저장 때 platform·videoId·영상 정보로 함께 넘긴다.
   let editorTiktokMeta = null;
   let editorTiktokUrl = '';
@@ -605,9 +608,23 @@ export function createPanels(deps) {
   // #1922 21: 미리보기는 주소가 바뀔 때만 새로 만든다. 제목을 한 글자 칠 때마다 다시 만들면
   // 그 안에서 틀어 둔 영상이 끊긴다(같은 주소면 같은 미리보기다).
   let previewUrl = null;
+  // #2672: 받아 둔 영상 제목을 제목 칸이 비었을 때만 채운다(사용자가 쓴 제목은 그대로 둔다).
+  function fillEditorTitle(title) {
+    const text = String(title || '').trim().slice(0, 80);
+    if (!text) return;
+    const input = $('moment-form').elements.title;
+    if (!input) return;
+    if (!input.value.trim() || input.value === editorAutoTitle) { input.value = text; editorAutoTitle = text; }
+  }
   function updateMediaPreview() {
     resetSegmentCapture();
     const form = $('moment-form'), url = form.elements.url.value, info = LTMedia.describe(url);
+    if (url !== editorLastUrl) {
+      editorLastUrl = url;
+      // 지난 영상의 자동 제목이 칸에 남아 있으면 지운다 — 새 주소의 제목으로 채우기 전 옛 제목으로 저장되지 않게.
+      const titleInput = form.elements.title;
+      if (titleInput && editorAutoTitle && titleInput.value === editorAutoTitle) titleInput.value = '';
+    }
     // #462: 주소가 비었을 때의 긴 안내는 칸 이름·파일 고르기와 같은 말이라 비운다(주소를 넣으면 종류·형식만 알린다).
     $('url-media-hint').textContent = info.kind === 'none' ? '' : info.kind === 'invalid' ? '링크 형식을 확인해 주세요.' : info.label;
     // #1097: 영상은 미리보기 본문(compact)만 — 크게 보기·열기는 아래 한 줄(renderMediaActions)로 옮긴다.
@@ -642,7 +659,7 @@ export function createPanels(deps) {
     loadEditorVimeo(info, url);
     if (editorVideoUrl) {
       const videoId = info.videoId;
-      void fetchVideoTitle(videoId).then(title => { if (title && editorVideoUrl === url) { editorVideoTitle = title; videoTitleCache.set(videoId, title); } });
+      void fetchVideoTitle(videoId).then(title => { if (title && editorVideoUrl === url) { editorVideoTitle = title; videoTitleCache.set(videoId, title); fillEditorTitle(title); } });
     }
   }
   function loadEditorTiktok(info, url) {
@@ -654,6 +671,8 @@ export function createPanels(deps) {
     void fetchTiktokMetadata(url).then(meta => {
       if (editorTiktokUrl !== url) return;
       editorTiktokMeta = meta;
+      // #2672: 제목을 받으면 칸을 채우고, 못 받으면 읽을 수 있는 기본 제목을 채운다(사용자가 고칠 수 있다).
+      if (meta?.title) fillEditorTitle(meta.title); else fillEditorTitle(autoTitleFor(url));
       const hint = $('url-media-hint');
       if (!hint) return;
       hint.textContent = meta?.title ? info.label + ' · ' + meta.title : info.label + ' · ' + t('tiktok.titleNeeded');
@@ -667,6 +686,9 @@ export function createPanels(deps) {
     void fetchVimeoMetadata(url).then(meta => {
       if (editorVimeoUrl !== url) return;
       editorVimeoMeta = meta;
+      // #2672: 비공개는 제목을 지어내지 않고, 그 밖에는 제목 또는 기본 제목으로 칸을 채운다.
+      if (meta?.title) fillEditorTitle(meta.title);
+      else if (!meta?.blocked) fillEditorTitle(autoTitleFor(url));
       const hint = $('url-media-hint');
       if (!hint) return;
       hint.textContent = meta?.blocked ? t('vimeo.privateNotice') : meta?.title ? info.label + ' · ' + meta.title : info.label + ' · ' + t('vimeo.titleNeeded');

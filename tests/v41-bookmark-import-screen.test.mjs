@@ -609,3 +609,31 @@ test('#2520 체크 칸 모양과 빈 대화 맨 위 여백(390 밤·1440 정원)
     server.close();
   }
 });
+
+// #2672: 주소가 적힌 쓰기 창에서 북마크를 열면 닫기 확인이 먼저 뜬다. '아니요'면 열지 않고, '예'면 그 뒤에 열린다.
+test('#2672 북마크 열기: 더러운 쓰기 창은 확인 뒤에 열리고 아니요면 열리지 않는다', { skip: skip || !REQUIRE }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page } = await openContext(browser, { width: 1440, height: 900, theme: 'night', trees: fixtureTrees() });
+    await page.goto(`http://127.0.0.1:${server.address().port}/v41/?account=1#shelf`);
+    await page.waitForFunction(() => !!window.LT41?.trees?.length);
+    await openWritePanel(page);
+    await page.fill('#quick-url', 'https://www.youtube.com/watch?v=9bZkp7q19f0');
+    await page.click('#bookmark-import-open');
+    await page.waitForFunction(() => document.getElementById('lt-close-confirm')?.open === true, null, { timeout: 10000 });
+    await page.click('#lt-close-confirm-no');
+    await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(() => document.getElementById('write-panel')?.open === true), true, '아니요를 고르면 쓰기 창은 그대로 열린다');
+    assert.equal(await page.locator('.lt-assist-panel .bmi-guide').count(), 0, '아니요를 고르면 북마크 카드는 도우미 판에 들어가지 않는다');
+    await page.click('#bookmark-import-open');
+    await page.waitForFunction(() => document.getElementById('lt-close-confirm')?.open === true, null, { timeout: 10000 });
+    await page.click('#lt-close-confirm-yes');
+    await page.waitForSelector('.lt-assist-panel .bmi-guide', { timeout: 15000 });
+    assert.equal(await page.evaluate(() => document.getElementById('write-panel')?.open === true), false, '예를 고르면 쓰기 창이 닫힌다');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

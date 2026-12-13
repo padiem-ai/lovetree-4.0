@@ -478,6 +478,7 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       await page.locator('#find-picked').waitFor({state: 'visible'});
       assert.equal(await page.locator('#quick-search-results').isVisible(), false, '고륵면 결과 목록이 접힌다');
       assert.equal(await page.locator('#find-picked .find-picked-title').textContent(), '고른 무대 미리보기');
+      assert.equal(await page.locator('#find-picked .find-picked-url').textContent(), foundUrl, '#2672: 고른 영상의 주소가 찾아서 추가 탭에 바로 보인다');
       assert.equal(await page.locator('#write-find .quick-preview').count(), 0, '고른 뒤 큰 주소 미리보기는 없다');
       assert.equal(await page.locator('#find-picked #quick-scout').count(), 0, '고쳐서 담기는 쉬운 추가에만 있다');
       assert.equal(await page.locator('#find-picked #quick-submit').textContent(), '담기');
@@ -500,5 +501,25 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       assert.equal(await page.locator('#find-picked #quick-notice').isVisible(), true, '선택 화면에 담은 안내가 남는다');
       assert.deepEqual(errors, []);
     });
+  });
+});
+
+// #2672: 자세한 추가 편집기는 주소를 넣으면 받아 둔 영상 제목으로 제목 칸을 채운다(틱톡은 못 받으면 기본 제목).
+test('#2672 자세한 추가: 주소 입력 시 제목 칸이 채워진다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withApp(t, {width: 1440, height: 900}, async ({ctx, page, errors}) => {
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await page.locator('#media-change-toggle').click();
+    await page.waitForFunction(() => { const b = document.getElementById('media-change-box'); return !!b && !b.hidden; }, null, {timeout: 10000});
+    await page.waitForTimeout(600);
+    await page.locator('#moment-form input[name="url"]').fill(URL_OK);
+    await page.waitForFunction(() => document.querySelector('#moment-form input[name="title"]')?.value?.length > 0, null, {timeout: 15000});
+    const ytTitle = await page.locator('#moment-form input[name="title"]').inputValue();
+    assert.ok(ytTitle.startsWith('미리보기에서 길게 보이는'), '유튜브 제목이 칸에 채워진다: ' + ytTitle);
+    assert.ok(ytTitle.length <= 80, '채운 제목은 80자를 넘지 않는다');
+    await page.locator('#moment-form input[name="url"]').fill('https://www.tiktok.com/@tester/video/1234567890123456789');
+    await page.waitForFunction(() => document.querySelector('#moment-form input[name="title"]')?.value === '틱톡 영상', null, {timeout: 15000});
+    assert.deepEqual(errors, []);
+    void ctx;
   });
 });

@@ -31,7 +31,10 @@ export function createFindAddPanel({document: doc = globalThis.document, host, o
   title.className = 'find-picked-title';
   const sub = doc.createElement('p');
   sub.className = 'find-picked-sub';
-  meta.append(title, sub);
+  // #2672: 고른 영상의 주소를 이 탭에서 바로 볼 수 있게 한다(쉬운 추가 탭의 숨은 칸에만 채워지면 고른 뒤에도 주소 안내가 안 보인다).
+  const pickedUrl = doc.createElement('p');
+  pickedUrl.className = 'find-picked-url';
+  meta.append(title, sub, pickedUrl);
   summary.append(image, meta);
 
   // 쉬운 추가의 실제 트리 행·안내 행·담기 단추를 이 박스로 옮긴다.
@@ -46,6 +49,8 @@ export function createFindAddPanel({document: doc = globalThis.document, host, o
     actions,
     show(item = {}) {
       const url = String(item.url || '');
+      pickedUrl.textContent = url;
+      pickedUrl.hidden = !url;
       title.textContent = item.title || url;
       sub.textContent = [item.channelTitle || item.channel || '', formatVideoDuration(item.durationSeconds)].filter(Boolean).join(' · ');
       const src = String(item.thumbnailUrl || item.thumbnail || '');

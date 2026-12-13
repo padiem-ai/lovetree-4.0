@@ -18,6 +18,9 @@ test('quick entry accepts a short note or link and derives a stable title', () =
   assert.equal(photoOnly.title, '사진으로 남긴 순간');
   const linkOnly = validateMomentInput({ title: '', note: '', emotion: '설렘', date: '2026-11-01', url: 'https://www.example.com/watch?id=1' });
   assert.equal(linkOnly.title, 'example.com에서 간직한 순간');
+  // #2672: 비메오·틱톡은 제목을 받지 못해도 주소가 아닌 읽을 수 있는 기본 제목을 준다.
+  assert.equal(validateMomentInput({ title: '', note: '', emotion: '설렘', date: '2026-11-01', url: 'https://vimeo.com/123456789' }).title, '비메오 영상');
+  assert.equal(validateMomentInput({ title: '', note: '', emotion: '설렘', date: '2026-11-01', url: 'https://vm.tiktok.com/ZM8abc/' }).title, '틱톡 영상');
   assert.equal(suggestMomentTitle({ note: '첫 줄 제목\n둘째 줄은 본문' }), '첫 줄 제목');
   assert.throws(() => validateMomentInput({ title: '', note: '', emotion: '설렘', date: '2026-11-01', url: '' }), /하나는 남겨/);
   const tree = createTree({ subject: '윤슬', title: '', note: '짧은 마음', emotion: '설렘', date: '2026-11-01', url: '' });
