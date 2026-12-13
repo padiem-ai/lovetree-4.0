@@ -1023,7 +1023,7 @@ if(Array.isArray(state.list)){draw();return;}
    article.append(link);
   }else{
    const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
-   article.append(el('small','community-card-owner'+(mine?' community-card-owner-me':''),label));
+   article.append(el('span','community-card-owner community-card-handle'+(mine?' community-card-owner-me':''),label));
   }
   // 설명은 두 줄 높이로 고정한다(짧으면 빈자리, 길면 …). 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 보인다.
   const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.join(' → '):'');
@@ -1043,7 +1043,7 @@ if(Array.isArray(state.list)){draw();return;}
    path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');
    path.setAttribute('d',label==='heart'?'M12 20.3 4.6 13.4C2.8 11.7 2 9.9 2 8 2 5.2 4.2 3 6.8 3c2 0 3.9 1.1 5.2 3 1.3-1.9 3.2-3 5.2-3C19.8 3 22 5.2 22 8c0 1.9-.8 3.7-2.6 5.4L12 20.3Z':label==='comment'?'M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.2-3.4-.7L3 21l1.7-4.2A8.5 8.5 0 1 1 21 11.5Z':'M5 3h11l3 3v15H5V3Zm11 0v3h3M8 12h8M8 16h8');
    icon.append(path);
-   span.append(icon,el('span','community-card-count-num',Number(count)>=3?String(count):''));
+   span.append(icon,el('span','community-card-count-num',count===0||count>=3?String(count):''));
    span.setAttribute('data-count-kind',label);
    span.setAttribute('aria-label',label==='heart'?t('explore.heartCount',{count}):label==='comment'?t('explore.commentCount',{count}):t('explore.saveCountCard',{count}));
    return span;

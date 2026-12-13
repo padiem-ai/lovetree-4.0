@@ -112,12 +112,12 @@
 #community-panel .community-card-count-icon{width:16px;height:16px;flex:none}
 #community-panel .community-card-count-empty{color:var(--lt-card-info-muted)}
 @media(max-width:640px){
- #community-panel .community-card-meta.community-card-footer{gap:4px;margin-inline:7px}
+ #community-panel .community-card-meta.community-card-footer{gap:3px;margin-inline:10px 7px}
  #community-panel .community-card-footer-left{flex:1;gap:3px}
  #community-panel .community-card-emotion{display:block;padding:4px;white-space:nowrap}
  #community-panel :is(.community-card-emotion,.community-card-date,.community-card-weekly,.community-card-count-num){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #community-panel .community-card-date{letter-spacing:-.02em;word-spacing:-.2em}
- #community-panel .community-card-counts{flex:0 1 auto;min-width:0;max-width:60%;gap:3px}
+ #community-panel .community-card-counts{flex:0 1 auto;min-width:0;max-width:60%;gap:2px}
  #community-panel .community-card-count{min-width:0;gap:1px;font-size:12px}
  #community-panel .community-card-count-icon{width:12px;height:12px}
 }
@@ -152,9 +152,8 @@
 @media(prefers-reduced-motion:reduce){#community-panel .community-card{transition:none}}
 
 @media(max-width:780px){#community-panel .community-card-owner{margin:3px 10px 0;font-size:12px}}
-/* #1583: programmatic focus의 기본 검은 외곽선을 테마 강조색으로 대체.
-   키보드로 접근한 경우 초점 표시는 계속 유지한다. */
-#community-panel:focus{outline:none}
+/* #1583: 키보드로 접근할 때만 기존 테마 초점선을 그린다. */
+#community-panel:focus:not(:focus-visible){outline:0}
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
 

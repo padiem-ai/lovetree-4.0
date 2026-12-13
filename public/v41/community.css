@@ -245,7 +245,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-top-row::before{content:"";position:absolute;left:0;right:0;top:-26px;height:26px;background:var(--lt-stage)}
 /* #2633 1번: ※ 안내는 제목 두 줄 아래쪽 끝 높이·오른쪽 정렬로 옮긴다.
    제목 블록을 오른쪽 정렬된 한 줄(안내)을 감싸는 줄로 바꾸고, 안내만 아래쪽 끝에 둔다. */
-#community-panel #community-tree-panel .panel-heading{align-items:flex-end}
+#community-panel #community-tree-panel .panel-heading{align-items:flex-end;width:min(100%,var(--lt-explore-max,1500px));max-width:none}
 #community-panel #community-tree-panel .panel-heading .community-note{flex:0 1 auto;margin:0 0 4px;text-align:right;white-space:nowrap}
 #community-panel #community-tree-panel .panel-heading,#community-panel #community-tree-panel .panel-note{position:relative;z-index:30}
 @media(max-width:780px){#community-panel .community-top-row::before{top:-20px;height:20px}}

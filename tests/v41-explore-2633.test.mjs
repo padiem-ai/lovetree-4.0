@@ -125,7 +125,7 @@ async function withExploreFixture(run, options) {
   try {
     browser = await chromium.launch({ headless: true });
     fixture = await openExploreFixture(browser, `http://127.0.0.1:${server.address().port}`, options);
-    await run(fixture);
+    return await run(fixture);
   } finally {
     await fixture?.context.close();
     await browser?.close();
@@ -239,3 +239,45 @@ test('#2633 3번: 휴대폰 카드의 날짜와 집계는 한 줄에서 겹치�
     assert.ok(footer.fullDate, '일반 날짜는 말줄이지 않고 전부 읽힌다');
   }
 }, { width: 390, height: 844, ownHandle: 'owner3', cards: exploreCards(3).map((card, i) => i === 1 ? { ...card, aiTester: true, publicDisplayName: '화면 예시' } : card) }));
+
+for (const width of [1440, 390]) {
+  test(`#2633 보완: 일반·AI·내 트리 정보 높이 ${width}`, browserTest, () => withExploreFixture(async ({ page }) => {
+    const cards = page.locator('.community-card');
+    assert.equal(await cards.count(), 3);
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator('.community-card-owner-me, .community-own').first().waitFor({ timeout: 5000 });
+    const rows = await cards.evaluateAll(nodes => nodes.map(card => {
+      const owner = card.querySelector('.community-card-owner');
+      if (!owner) return null;
+      const top = selector => card.querySelector(selector).getBoundingClientRect().top - card.getBoundingClientRect().top;
+      return { owner: top('.community-card-owner'), ownerHeight: owner.getBoundingClientRect().height, font: getComputedStyle(owner).fontSize,
+        story: top('.community-card-story'), date: top('.community-card-date') };
+    }));
+    assert.ok(rows.every(Boolean), '세 종류 카드 모두 같은 작성자 줄을 사용한다');
+    for (const row of rows.slice(1)) {
+      for (const key of ['owner', 'ownerHeight', 'story', 'date']) assert.ok(Math.abs(row[key] - rows[0][key]) <= 1, `${key}: ${JSON.stringify(rows)}`);
+      assert.equal(row.font, rows[0].font);
+    }
+  }, { width, height: width === 390 ? 844 : 900, ownHandle: 'owner3', cards: exploreCards(3).map((card, i) => i === 1 ? { ...card, aiTester: true, publicDisplayName: '화면 예시' } : card) }));
+}
+
+test('#2633 보완: 주소로 연 판은 초점선 없이 키보드로 연 판만 초점선을 보인다', browserTest, async () => {
+  const probe = ({ page }) => page.locator('#community-panel').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { focus: node.matches(':focus'), visible: node.matches(':focus-visible'), outline: style.outlineWidth, border: style.borderTopWidth };
+  });
+  const automatic = await withExploreFixture(probe);
+  const keyboard = await withExploreFixture(probe, { keyboardEntry: true });
+  assert.deepEqual(automatic, {focus: true, visible: false, outline: '0px', border: '0px'}, `주소 진입: ${JSON.stringify(automatic)}`);
+  assert.deepEqual(keyboard, {focus: true, visible: true, outline: '2px', border: '0px'}, `키보드 진입: ${JSON.stringify(keyboard)}`);
+});
+
+test('#2633 보완: 1920에서 제목·필터·카드 왼쪽이 같다', browserTest, () => withExploreFixture(async ({ page }) => {
+  const xs = await page.evaluate(() => ['#community-title', '.community-top-row', '#community-list'].map(s => document.querySelector(s).getBoundingClientRect().left));
+  assert.ok(Math.max(...xs) - Math.min(...xs) <= 1, `제목·필터·카드 x: ${xs.join(', ')}`);
+}, { width: 1920, height: 1080 }));
+
+test('#2633 보완: 공감·댓글·담긴 횟수 0을 모두 숫자로 보인다', browserTest, () => withExploreFixture(async ({ page }) => {
+  const counts = await page.locator('.community-card').first().locator('[data-count-kind]').evaluateAll(nodes => nodes.map(node => [node.dataset.countKind, !!node.querySelector('svg'), node.textContent.trim()]));
+  assert.deepEqual(counts, [['heart', true, '0'], ['comment', true, '0'], ['save', true, '0']]);
+}, { cards: exploreCards(2).map(card => ({ ...card, saveCount: 0, stats: { ...card.stats, hearts: 0, comments: 0 } })) }));

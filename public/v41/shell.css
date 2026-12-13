@@ -1184,7 +1184,8 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-card-split .community-cover-badges{pointer-events:none}
 #community-panel .community-card-open:focus-visible{outline:3px solid var(--lt-gold);outline-offset:3px}
 #community-panel .community-card-split:focus-within :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
-#community-panel .community-card .community-card-owner.community-card-handle-link{position:relative;z-index:2;display:flex;align-items:center;align-self:flex-start;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 28px);padding:0 4px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+#community-panel .community-card .community-card-owner.community-card-handle{position:relative;display:flex;align-items:center;align-self:flex-start;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 28px);padding:0 4px}
+#community-panel .community-card .community-card-owner.community-card-handle-link{z-index:2;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 #community-panel .community-card .community-card-owner.community-card-handle-link:hover{color:var(--lt-role-hover-ink)}
 /* #2130: '내 트리' 표지 배지 — 금색 채움 위 어두운 글자(#1982 토큰). AI 표시보다 앞에 온다. */
 #community-panel .community-cover-badge.community-own{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-size:14px}

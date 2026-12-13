@@ -11,7 +11,7 @@ export function exploreCards(count, coverUrl = '') {
   }));
 }
 
-export async function openExploreFixture(browser, base, { width = 1440, height = 900, theme = 'night', cards = exploreCards(18), ownHandle = '' } = {}) {
+export async function openExploreFixture(browser, base, { width = 1440, height = 900, theme = 'night', cards = exploreCards(18), ownHandle = '', keyboardEntry = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
   const workspace = { revision: 1, subject: 'fixture-explore', writeSubjectBound: true, savedAt: STAMP,
     state: { version: 1, trees: [{ id: 'mine', title: '내 시험 트리', subject: '기록', moments: [] }], prefs: { country: 'kr', favoriteCountries: ['us'], theme } } };
@@ -55,7 +55,8 @@ export async function openExploreFixture(browser, base, { width = 1440, height =
       return route.continue();
     });
     const page = await context.newPage();
-    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/v41/?account=1#${keyboardEntry ? 'home' : 'explore'}`, { waitUntil: 'domcontentloaded' });
+    if (keyboardEntry) await page.locator('#community-menu').press('Enter', { timeout: 5000 });
     await page.locator('#community-panel[open] #community-list .community-card').first().waitFor({ timeout: 12000 });
     await page.waitForFunction(() => document.body.dataset.member === 'in' && window.LT41?.prefs?.country === 'kr', null, { timeout: 12000 });
     return { context, page, reads, workspace };
