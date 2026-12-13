@@ -14,7 +14,9 @@
 | `deploy/host-com2/lovetree-api/lovetree-api-autodeploy.timer` | `/etc/systemd/system/lovetree-api-autodeploy.timer` |
 
 상태·백업·저장소 사본은 `/var/lib/lovetree-api-autodeploy/`에 있다.
-잠금 파일은 `/run/lock/lovetree-api-deploy.lock` 하나이며 수동 `install.sh`도 같은 파일을 쓴다.
+잠금 파일은 `/run/lock/padiem-com2-deploy.lock` 하나이며 수동 `install.sh`도 같은 파일을 쓴다. 컴2 공용 잠금이라 Chat 배포도 같은 파일을 기다리며 잡는다(Chat #9894).
+
+API 설치는 설치 허용 표시가 있는 main SHA만 한다(12-13 대표 승인). CTO가 CGI CI 통과를 확인하고 병합한 뒤 `/usr/local/sbin/lovetree-api-autodeploy approve <40자 SHA>`로 표시한다. 표시가 없으면 `AUTODEPLOY=SKIPPED reason=not_approved`를 남기고 설치하지 않는다. 표시는 `/var/lib/lovetree-api-autodeploy/approved/<SHA>`에 남는다.
 
 **autodeploy.sh 를 고치면 컴2의 `/usr/local/sbin` 사본도 같이 갱신한다** — 자동 설치는 이 파일 자체를 옮기지 않는다(설치 스크립트라서). 사본이 옛 판정을 쓰면 새 규칙(tools 판독기 설치 목록 등)이 무시된다(2026-11-14 실측 — ee8172a 가 skipped 로 지나가 수동 설치로 회복). 갱신 방법 한 줄:
 

@@ -15,6 +15,9 @@
 #   /usr/local/sbin/lovetree-api-autodeploy status
 #   /usr/local/sbin/lovetree-api-autodeploy run
 #   LOVETREE_DEPLOY_LOCK_HELD=0 ...   # 일반 run
+#   /usr/local/sbin/lovetree-api-autodeploy approve <40자 SHA>
+#     ↑ CTO가 CGI CI 통과를 확인한 main SHA에 설치 허용 표시를 남긴다. API 설치는 표시가 있는 SHA만 한다
+#       (AUTODEPLOY_REQUIRE_APPROVAL=0 이면 끔). 프런트만 바뀐 SHA는 표시가 없어도 상태만 갱신한다.
 #   AUTODEPLOY_ACCEPT_MIGRATIONS=<NEEDS_MANUAL_MIGRATION 줄의 40자 SHA> /usr/local/sbin/lovetree-api-autodeploy run
 #     ↑ 사람이 그 SHA의 migration 적용을 확인한 뒤 1회만. 허용은 SHA 하나에 묶인다: 실행 때의 main이 그 SHA와
 #       다르면(확인하지 않은 migration이 더 들어왔으면) 설치하지 않고 다시 멈춘다. 1 같은 값은 거부한다. 기본값은 빈 값(금지).
@@ -34,7 +37,10 @@ branch=${AUTODEPLOY_BRANCH:-main}
 state_file=$state_dir/state.json
 backup_dir=$state_dir/backups
 # 수동 install.sh와 같은 잠금 파일을 쓴다. 두 경로가 겹쳐 돌지 않게 하는 유일한 표지다.
-lock_file=${LOVETREE_DEPLOY_LOCK:-/run/lock/lovetree-api-deploy.lock}
+# 컴2 공용 배포 잠금(Chat 배포도 같은 파일을 기다리며 잡는다, Chat #9894).
+lock_file=${LOVETREE_DEPLOY_LOCK:-/run/lock/padiem-com2-deploy.lock}
+approved_dir=${AUTODEPLOY_APPROVED_DIR:-$state_dir/approved}
+require_approval=${AUTODEPLOY_REQUIRE_APPROVAL:-1}
 unit=${AUTODEPLOY_UNIT:-lovetree-api.service}
 health_url=${AUTODEPLOY_HEALTH_URL:-http://127.0.0.1:8790/api/community/shares}
 http_expect=${AUTODEPLOY_HTTP_EXPECT:-200}
@@ -50,6 +56,21 @@ accept_migrations=${AUTODEPLOY_ACCEPT_MIGRATIONS:-}
 
 command=${1:-run}
 shift || true
+
+# ── 설치 허용 표시: CTO가 CGI CI 통과를 확인한 main SHA 하나에 남긴다.
+if [[ "$command" == "approve" ]]; then
+  sha=${1:-}
+  if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    log "AUTODEPLOY=FAIL stage=approve_invalid reason=sha_required"
+    exit 2
+  fi
+  mkdir -p "$approved_dir"
+  chmod 0700 "$approved_dir" 2>/dev/null || true
+  printf '%s\n' "$(now)" > "$approved_dir/$sha"
+  log "AUTODEPLOY=APPROVED sha=$sha"
+  exit 0
+fi
+
 for arg in "$@"; do
   case "$arg" in
     --accept-migrations=*) accept_migrations=${arg#--accept-migrations=} ;;
@@ -200,6 +221,13 @@ if (( ! has_api )); then
   state_write last_checked_at="$(now)" checked_sha="$target" target_sha="$target" \
     installed_sha="$target" result=skipped failed_stage=
   log "AUTODEPLOY=SKIPPED reason=no_api_change sha=$target from=$installed"
+  exit 0
+fi
+
+# ── 설치 허용 표시가 없는 SHA는 설치하지 않는다(CGI CI 통과를 CTO가 확인한 SHA만). 설치 기록은 그대로 둔다.
+if [[ "$require_approval" == "1" && ! -f "$approved_dir/$target" ]]; then
+  state_write last_checked_at="$(now)" checked_sha="$target" target_sha="$target"
+  log "AUTODEPLOY=SKIPPED reason=not_approved sha=$target from=$installed"
   exit 0
 fi
 

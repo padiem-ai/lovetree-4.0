@@ -152,6 +152,7 @@ run_autodeploy_raw() {
     AUTODEPLOY_OBSERVE_SECONDS=0 \
     AUTODEPLOY_HTTP_RETRIES=1 \
     AUTODEPLOY_HTTP_RETRY_SLEEP=0 \
+    AUTODEPLOY_REQUIRE_APPROVAL=0 \
     LOVETREE_DEPLOY_LOCK="$root/deploy.lock" \
     FAKE_LOG="$root/fake.log" \
     FAKE_INSTALL_LOG="$root/install.log" \
@@ -291,8 +292,20 @@ assert_eq "installed" "$(field result)" proof_result
 if grep -q "$proof_value" "$root/run.log"; then fail proof_value_logged; fi
 pass health_check_sends_proxy_proof
 
+# 7b) 설치 허용 표시: 표시 없는 SHA는 API 설치를 하지 않고, approve 뒤에 설치한다.
+printf 'v6\n' > "$seed/server/index.js"
+H=$(push_commit h)
+run_autodeploy env AUTODEPLOY_REQUIRE_APPROVAL=1
+grep -q "AUTODEPLOY=SKIPPED reason=not_approved sha=$H" "$root/run.log" || { cat "$root/run.log"; fail not_approved_log; }
+assert_eq "$G" "$(field installed_sha)" not_approved_installed
+if env AUTODEPLOY_STATE_DIR="$state" bash "$script" approve 1 > "$root/approve.log" 2>&1; then fail approve_bad_sha_accepted; fi
+env AUTODEPLOY_STATE_DIR="$state" bash "$script" approve "$H" > "$root/approve.log" 2>&1 || { cat "$root/approve.log"; fail approve_exit; }
+run_autodeploy env AUTODEPLOY_REQUIRE_APPROVAL=1
+assert_eq "$H" "$(field installed_sha)" approved_installed
+pass approval_gate
+
 # 8) 수동 install.sh가 같은 잠금 파일을 쓰는지(정적 확인 — 적용 경로에 flock이 있어야 한다)
-grep -q 'lovetree-api-deploy.lock' "$repo_root/deploy/host-com2/lovetree-api/install.sh" || fail install_lock_path_missing
+grep -q 'padiem-com2-deploy.lock' "$repo_root/deploy/host-com2/lovetree-api/install.sh" || fail install_lock_path_missing
 grep -q 'flock -w 300 9' "$repo_root/deploy/host-com2/lovetree-api/install.sh" || fail install_lock_flock_missing
 grep -q 'LOVETREE_DEPLOY_LOCK_HELD' "$repo_root/deploy/host-com2/lovetree-api/install.sh" || fail install_lock_bypass_missing
 pass install_lock
