@@ -41,10 +41,10 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
   }
 
-  async function run(featureId) {
+  async function run(featureId, contextOverride = {}) {
     const feature = registry.get(featureId);
     if (!feature || running) return false;
-    const ctx = getContext();
+    const ctx = { ...getContext(), ...(contextOverride || {}) };
     const availability = feature.available(ctx);
     if (!availability.ok) return false;
     store.add({ role: 'user', kind: 'text', text: feature.userText() });
@@ -60,7 +60,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     running = null;
     const done = { kind: 'text', role: 'assistant', featureId, state: 'notice' };
     if (outcome.status === 'ok' || outcome.status === 'partial') {
-      const card = feature.card(outcome, getContext(), ++surfaceSerial);
+      const card = feature.card(outcome, ctx, ++surfaceSerial);
       if (card) {
         putCard(pending, featureId, card, outcome.status === 'partial');
         emit();
@@ -111,6 +111,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
     store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
+    // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
+    if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
     history = [...history, { role: 'user', content: question }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
     // 카드의 컴포넌트·동작은 기존 소개글 기능이 만든다. 응답이 임의 동작이나 저장 대상을 지정할 수 없다.
     if (outcome.card?.kind === 'intro' && current.owned && current.writable && current.treeId && current.treeId === ctx.treeId && (!item || (item.type === 'tree' && item.id === current.treeId))) {
@@ -127,7 +129,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       }
     }
     emit();
-    return { status: 'ok' };
+    return { status: 'ok', nextAction: outcome.nextAction || null };
   }
 
   function cancel() { running?.controller.abort('cancel'); }

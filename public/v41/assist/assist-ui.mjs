@@ -10,6 +10,13 @@ const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.
 export function normalizeSuggestSentence(text) {
   return String(text ?? '').trim().replace(/[.?\s]+$/u, '').toLowerCase();
 }
+// #2688: 인사 제안에 대한 짧은 긍정 대답만 받는다 — 앞뒤 공백·끝 구두점과 띄어쓰기 차이만 무시하고 그 밖의 글은 받지 않는다(AI 없이 가른다).
+const SHORT_AFFIRMATIVE = new Set(['응', '네', '네네', '예', '좋아', '좋아요', '그래', '알겠어', '알겠어요', '오케이', '해', '해줘', '해주', '해요', '해주세요', '부탁해', '부탁해요', '부탁드립니다', '부탁', 'yes', 'ok', 'okay', 'sure', 'please', 'doit', 'goahead']);
+export function matchShortAffirmative(text) {
+  const compact = String(text ?? '').trim().replace(/[.?!。\s]+$/u, '').replace(/\s+/g, '').toLowerCase();
+  if (!compact || compact.length > 20) return false;
+  return SHORT_AFFIRMATIVE.has(compact);
+}
 export function matchSuggestSentence(text, entries) {
   const needle = normalizeSuggestSentence(text);
   if (!needle) return null;
@@ -31,9 +38,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   let draftRevision = 0;
   let inputModality = 'pointer'; // 마지막 입력 방식 — 판을 열 때 제목 테두리를 그릴지 가르는 기준.
   let suggestOpen = true; // #2613: 추천 칸 펼침 상태 — 처음 열면 펼치고 첫 질문·추천 선택·바깥누름에 접는다.
+  let quickDismissed = false; // #2688: 첫 인사 빠른 답에서 '나중에'를 눌렀는지.
   let findMode = false; // #2502: 켜져 있으면 입력칸 전송이 말로 찾기로 간다(추천 단추로 켠다).
   let findBusy = false; // 말로 찾기 대기 중 — 보내기 단추를 막는다.
   let momentId = ''; // #2502: 순간 화면에서 연 때의 순간 id — 말로 찾기 문맥으로만 쓴다(질문 페이로드에는 섞지 않는다).
+  toggleButton?.setAttribute('aria-pressed', 'false'); // #2688: 처음부터 눌리지 않은 상태로 시작한다.
 
   const h = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -77,7 +86,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   function buildComposer() {
     const input = h('textarea', { rows: 2, maxlength: 500, enterkeyhint: 'send', 'aria-label': t('assist.question.label'), placeholder: t('assist.question.placeholder') });
-    const send = h('button', { type: 'submit', class: 'lt-assist-send', text: t('assist.question.send'), disabled: true });
+    const send = h('button', { type: 'submit', class: 'lt-assist-send', 'aria-label': t('assist.question.send'), text: '↑', disabled: true });
     const notice = h('p', { class: 'lt-assist-send-notice', role: 'status' });
     const suggestToggle = h('button', { type: 'button', class: 'lt-assist-suggest-toggle', 'aria-expanded': 'true', text: t('assist.suggest.toggle') });
     suggestToggle.addEventListener('click', (event) => {
@@ -91,7 +100,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const busy = engine.isRunning() || findBusy;
       send.disabled = busy || !input.value.trim();
       input.readOnly = busy;
-      send.textContent = t(busy ? 'assist.question.sending' : 'assist.question.send');
+      send.textContent = busy ? '…' : '↑';
+      send.setAttribute('aria-label', t(busy ? 'assist.question.sending' : 'assist.question.send'));
     };
     input.addEventListener('input', () => { notice.textContent = ''; sync(); });
     input.addEventListener('keydown', (event) => {
@@ -117,6 +127,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         const found = await runQuickaddSearch(input.value.trim());
         if (revision !== draftRevision) return;
         if (found) input.value = '';
+        sync();
+        return;
+      }
+      // #2688: 인사 제안 바로 뒤의 짧은 긍정은 AI 없이 첫 제안 기능을 부른다. '나중에'를 눌렀거나 다른 말이 이미 오간 뒤면 받지 않는다.
+      if (!quickDismissed && greetingQuickNow() && matchShortAffirmative(input.value)) {
+        input.value = '';
+        void engine.run('tree_tidy');
         sync();
         return;
       }
@@ -293,6 +310,29 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
     });
     log.addEventListener('click', (event) => {
+      // #2688: 첫 인사 빠른 답 — 누른 기능만 바로 부르고, '나중'은 줄만 접는다.
+      const quick = event.target.closest?.('button[data-quick-feature]');
+      if (quick && !quick.disabled) {
+        if (quick.dataset.quickFeature === 'later') { quickDismissed = true; render(); return; }
+        foldSuggest({ keyboard: event.detail === 0 });
+        void engine.run(quick.dataset.quickFeature);
+        return;
+      }
+      // #2688: 다음 제안 단추 — 누를 때만 부른다(자동 호출 금지).
+      const nextAction = event.target.closest?.('button[data-next-action]');
+      if (nextAction && !nextAction.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        if (nextAction.dataset.nextAction === 'find') {
+          setFindMode(true);
+          if (views.panel?.composer) views.panel.composer.input.focus();
+          else { expandMini(); views.panel?.composer?.input.focus({ preventScroll: true }); }
+          return;
+        }
+        const ctx = getContext();
+        const treeId = nextAction.dataset.nextScope === 'collected' ? (ctx.inboxTreeId || '') : (ctx.treeId || '');
+        void engine.run(nextAction.dataset.nextAction, treeId ? { treeId } : {});
+        return;
+      }
       const retry = event.target.closest?.('button[data-retry-question]');
       if (retry && !retry.disabled) {
         // #2641: 받다 만 글의 다시 묻기는 같은 질문을 그대로 다시 보낸다.
@@ -329,7 +369,25 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return views[kind];
   }
 
-  function messageNode(message) {
+  // #2688: ask 응답의 다음 제안 단추 하나. 지금 쓸 수 없으면 만들지 않는다.
+  function nextActionButton(action) {
+    const ctx = getContext();
+    const entry = engine.suggestions().find((item) => item.feature.id === action.mode);
+    if (!entry || entry.availability.hidden) return null;
+    const attrs = { type: 'button', class: 'lt-assist-suggest-btn', 'data-next-action': action.mode, 'data-next-scope': action.scope };
+    if (action.mode === 'find') {
+      return entry.availability.ok ? h('button', { ...attrs, text: t('assist.suggest.find') }) : null;
+    }
+    const treeId = action.scope === 'collected' ? (ctx.inboxTreeId || '') : (ctx.treeId || '');
+    const okForTree = entry.availability.ok || (action.scope === 'collected' && !!ctx.inboxTreeId && !!ctx.owned && !!ctx.writable);
+    if (!treeId || !okForTree) return null;
+    const text = action.mode === 'tree_tidy'
+      ? (action.scope === 'collected' ? t('assist.quick.collectedTidy') : (ctx.treeTitle ? t('assist.quick.tidy', { title: ctx.treeTitle }) : t('assist.suggest.tree.tidy')))
+      : t('assist.quick.review');
+    return h('button', { ...attrs, text });
+  }
+
+  function messageNode(message, { superseded = false } = {}) {
     const role = message.role === 'user' ? 'user' : 'assistant';
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
     if (message.kind === 'pending') {
@@ -350,6 +408,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       for (const item of message.items || []) list.append(findCandidateNode(item));
       wrap.append(list);
       box.append(wrap);
+    } else if (message.kind === 'next-action') {
+      // 뒤에 사용자 말이 오갔으면 지난 제안 단추는 보이지 않는다.
+      if (!superseded && message.nextAction) {
+        const button = nextActionButton(message.nextAction);
+        if (button) box.append(h('div', { class: 'lt-assist-quick-row' }, button));
+      }
     } else if (message.kind === 'quickadd-candidates') {
       const list = h('div', { class: 'lt-assist-candidates' });
       for (const item of message.items || []) list.append(candidateNode(item));
@@ -362,12 +426,36 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return box;
   }
 
+  // #2688: 첫 인사 빠른 답을 보일 수 있는지 — 사용자가 아직 아무 말도 하지 않았고, 첫 제안(tree_tidy)이 꺼지지 않았을 때만.
+  function greetingQuickNow() {
+    if (quickDismissed) return false;
+    if (store.list().some((message) => message.role === 'user')) return false;
+    const ctx = getContext();
+    if (!ctx.treeId || !ctx.owned || !ctx.writable) return false;
+    const entry = engine.suggestions().find((item) => item.feature.id === 'tree_tidy');
+    return !!(entry && entry.availability.ok && !entry.availability.hidden);
+  }
+
+  function quickRow() {
+    if (!greetingQuickNow()) return null;
+    const ctx = getContext();
+    const review = engine.suggestions().find((item) => item.feature.id === 'tree_review');
+    return h('div', { class: 'lt-assist-quick-row', role: 'group', 'aria-label': t('assist.suggest.group') },
+      h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-quick-feature': 'tree_tidy', text: ctx.treeTitle ? t('assist.quick.tidy', { title: ctx.treeTitle }) : t('assist.suggest.tree.tidy') }),
+      review && review.availability.ok && !review.availability.hidden
+        ? h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-quick-feature': 'tree_review', text: t('assist.quick.review') })
+        : null,
+      h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-quick-feature': 'later', text: t('assist.quick.later') }));
+  }
+
   function greeting(type = '') {
     const key = { translate: 'translate', help: 'help', quickadd: 'quickadd', tree: 'treeAsk', board: 'board', book: 'book', moment: 'moment' }[type];
-    if (key) return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text: t('assist.greeting.' + key) }));
     const ctx = getContext();
-    const text = ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other');
-    return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
+    const text = key ? t('assist.greeting.' + key) : (ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other'));
+    const box = h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
+    // #2688: 트리 정리 인사일 때만 첫 말 바로 아래 빠른 답을 붙인다.
+    if (!key || type === 'tree') { const row = quickRow(); if (row) box.append(row); }
+    return box;
   }
 
   // #2613: 추천 칸 접기 — 키보드로 보낸 질문·추천 선택일 때만 '✦ 추천' 단추에 포커스를 옮긴다(테두리는 :focus-visible가 가른다).
@@ -406,10 +494,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         h('summary', { text: summary + preview }),
         h('p', { text: initialContent.text || '' })));
     }
-    for (const message of messages) {
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index];
       if (card && card.previous.has(message.id)) continue;
       if (message.question) nodes.push(messageNode({ role: 'user', kind: 'text', text: message.question }));
-      nodes.push(messageNode(message));
+      nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user') }));
     }
     view.log.replaceChildren(...nodes);
     if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
@@ -506,6 +595,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   function setToggle(open) {
     toggleButton?.setAttribute('aria-expanded', String(open));
+    toggleButton?.setAttribute('aria-pressed', String(open));
   }
 
   function openPanel({ from = null, initialContent: content, card, keyboardFocus } = {}) {
@@ -523,6 +613,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       momentId = typeof content?.momentId === 'string' ? content.momentId : '';
     }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
+    // #2688: 대화가 비어 있으면 접혀 있던 추천 목록도 펼친 채로 보인다.
+    if (!store.list().length) suggestOpen = true;
     view.root.hidden = false;
     document.body.classList.add('lt-assist-open');
     applyMode();
@@ -543,6 +635,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (activeCard) size = activeCard.previousSize;
     activeCard?.onClose();
     activeCard = null;
+    quickDismissed = false;
     draftRevision += 1;
     initialContent = null;
     const composer = views.panel?.composer;

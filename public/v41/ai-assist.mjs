@@ -92,6 +92,15 @@ function fragmentText(eventName, data) {
   }
 }
 
+// #2688: ask 완료 이벤트의 next_action은 러브트리가 아는 mode·scope만 받는다(모르는 값은 버린다).
+const NEXT_ACTION_MODES = new Set(['tree_tidy', 'tree_review', 'find']);
+const NEXT_ACTION_SCOPES = new Set(['tree', 'collected']);
+export function sanitizeNextAction(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!NEXT_ACTION_MODES.has(raw.mode) || !NEXT_ACTION_SCOPES.has(raw.scope)) return null;
+  return { mode: raw.mode, scope: raw.scope };
+}
+
 function donePayloadOf(eventName, data, ask) {
   if (eventName === 'error') return { status: 'unavailable' };
   try {
@@ -101,7 +110,7 @@ function donePayloadOf(eventName, data, ask) {
     const named = ['done', 'complete', 'completed', 'final', 'result'].includes(eventName);
     if (!status && !named) return null;
     return ask
-      ? { status: status || 'ok', card: json.card }
+      ? { status: status || 'ok', card: json.card, nextAction: sanitizeNextAction(json.next_action) }
       : { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
   } catch {
     return null;

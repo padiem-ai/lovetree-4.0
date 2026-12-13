@@ -853,9 +853,8 @@ test('#2688 대화가 비어 있으면 접었던 추천 목록도 다시 펼친 
       const { page } = run;
       await openPanel(page);
       assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), false, '처음 열면 추천이 펼쳐져 있다');
-      await page.mouse.click(120, 300);
-      await page.waitForTimeout(300);
-      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), true, '바깥을 누르면 추천이 접힌다');
+      await page.locator('.lt-assist-suggest-toggle').click();
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), true, '추천 단추를 누르면 추천이 접힌다');
       await page.locator('#assist-toggle').click();
       await page.locator('#assist-panel').waitFor({ state: 'hidden' });
       await page.locator('#assist-toggle').click();
