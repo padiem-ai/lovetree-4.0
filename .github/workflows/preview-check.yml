@@ -434,6 +434,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-tree-firstfit-2237.test.mjs
           echo "트리 첫 맞춤 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2663: 크리스마스 미리보기 도구 줄이 좁은 화면에서 트리와 겹치지 않는지 실제 화면에서 잰다. 건너뜀=실패.
+      - name: 크리스마스 도구 줄 겹침 시험(건너뜀=실패 — #2663)
+        env:
+          LT_2663_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-xmas-toolbar-2663.test.mjs
+          echo "크리스마스 도구 줄 겹침 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # B-04: CI에서 한 번도 돌지 않던 시험 연결(건너뜀=실패).
       - name: 보드 범례·바닥 링크 시험(건너뜀=실패 — #932·#937·#850)
         env:
