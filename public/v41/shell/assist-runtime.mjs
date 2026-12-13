@@ -8,6 +8,8 @@ export function createAssistRuntime(ctx) {
   let subject = '';
   // #2502: 말로 찾기 스위치 상태 — 상태 읽기(/api/ai-assist/status)에서 확인한다. 꺼져 있으면 입구가 숨는다.
   let findEnabled = false;
+  // #2521 2단계 A: 분류 점검 스위치 상태도 같은 읽기에 실린다. 꺼져 있으면 입구가 숨는다.
+  let reviewEnabled = false;
   let findStatusSubject = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
@@ -30,11 +32,20 @@ export function createAssistRuntime(ctx) {
       owned,
       writable: owned && !!snapshot.writable,
       findEnabled,
+      reviewEnabled,
       treeId: tree?.id || '',
       treeTitle: tree ? displayTreeTitle(tree.title || tree.subject || '') : '',
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
+      // #2521 2단계 A: 가지 옮기기 — 보드 저장이 이미 받는 parentId 병합(boardSync)으로 부모만 바꾼다.
+      moveMoments: ({ treeId, moments }) => {
+        if (!snapshot.owned || !snapshot.writable) return { ok: false, error: 'readonly' };
+        try {
+          ctx.member.apply('boardSync', { moments: moments.map((moment) => ({ id: moment.id, parentId: moment.parentId })) }, { treeId });
+          return { ok: true };
+        } catch (error) { return { ok: false, error: error?.message || 'failed' }; }
+      },
       // #2521 점검 카드 단추 길: 기존 셸 길만 쓴다(순간 열기·옮기기 고르기·정리 판).
       openMoment: ({ momentId }) => { try { ctx.choose?.(tree?.id || '', momentId); } catch {} },
       openMove: ({ momentId }) => { try { ctx.shellCleanup?.openMove?.({ momentId }); } catch {} },
@@ -65,10 +76,11 @@ export function createAssistRuntime(ctx) {
     if (findStatusSubject !== next) {
       findStatusSubject = next;
       findEnabled = false;
+      reviewEnabled = false;
       try {
         const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
         const state = await fetchAiAssistStatus();
-        if (findStatusSubject === next) { findEnabled = state.findEnabled === true; loaded.ui.render(); }
+        if (findStatusSubject === next) { findEnabled = state.findEnabled === true; reviewEnabled = state.reviewEnabled === true; loaded.ui.render(); }
       } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
     }
     return loaded;

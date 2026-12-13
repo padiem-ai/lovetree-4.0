@@ -5,11 +5,12 @@ import { createAssistEngine } from './assist-engine.mjs';
 import { createAssistUi } from './assist-ui.mjs';
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature } from './assist-features.mjs';
 import { createTreeCheckFeature } from './tree-check.mjs';
+import { createTreeReviewFeature } from './tree-review.mjs';
 
 /** features: 이 자리에서 더 붙일 기능(registerFeature) — 기본은 트리 정리·소개글. */
 export function createAssist({ document = globalThis.document, getContext, t, storage = null, subject = '', toggleButton = null, extraFeatures = [], onProblem = () => {}, fetchImpl } = {}) {
   const store = createAssistStore({ storage, subject });
-  const registry = createFeatureRegistry([createTidyFeature({ t }), createIntroFeature({ t }), createFindFeature({ t, fetchImpl }), createTreeCheckFeature({ t }), ...extraFeatures]);
+  const registry = createFeatureRegistry([createTidyFeature({ t }), createIntroFeature({ t }), createFindFeature({ t, fetchImpl }), createTreeCheckFeature({ t }), createTreeReviewFeature({ t }), ...extraFeatures]);
   const state = { engine: null };
   const a2ui = createA2uiRenderer({
     document,

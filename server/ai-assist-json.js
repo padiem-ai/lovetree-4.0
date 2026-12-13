@@ -14,6 +14,17 @@ export const TIDY_PATH = '/api/ai-assist/tree-tidy';
 export const INTRO_PATH = '/api/ai-assist/intro';
 export const IMPORT_PATH = '/api/ai-assist/import-sort';
 export const FIND_PATH = '/api/ai-assist/find';
+// #2521 2단계 A: 분류 점검(tree_review) — Chat B14에 아직 없는 모드라 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 연다(기본 꺼짐).
+export const REVIEW_PATH = '/api/ai-assist/tree-review';
+export const REVIEW_MOMENT_LIMIT = 40;
+export const REVIEW_BRANCH_LIMIT = 20;
+export const REVIEW_TITLE_MAX = 100;
+export const REVIEW_TAGS_PER_MOMENT = 3;
+export const REVIEW_TAG_MAX_CHARS = 24;
+export const REVIEW_REASON_MAX = 120;
+export const REVIEW_FINDINGS_LIMIT = 12;
+export const REVIEW_PROPOSALS_LIMIT = 12;
+export const REVIEW_KINDS = Object.freeze(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
 // #2502: 말로 찾기 — 창구 예산 25초(넘으면 partial). 우리 쪽 호출은 그보다 조금 길게 기다린다.
 export const FIND_LANE_BUDGET_MS = 30_000;
 export const FIND_QUERY_MAX = 300;
@@ -40,7 +51,8 @@ export const INTRO_KINDS = Object.freeze(Object.keys(BLURB_LIMITS));
 export const JSON_LANE_METRICS = Object.freeze({
   tree_tidy: Object.freeze({ ok: 'assist_tree_tidy', failed: 'assist_tree_tidy_failed', unavailable: 'assist_tree_tidy_unavailable', limited: 'assist_tree_tidy_limit' }),
   intro: Object.freeze({ ok: 'assist_intro', failed: 'assist_intro_failed', unavailable: 'assist_intro_unavailable', limited: 'assist_intro_limit' }),
-  find: Object.freeze({ ok: 'assist_find', failed: 'assist_find_failed', unavailable: 'assist_find_unavailable', limited: 'assist_find_limit' })
+  find: Object.freeze({ ok: 'assist_find', failed: 'assist_find_failed', unavailable: 'assist_find_unavailable', limited: 'assist_find_limit' }),
+  tree_review: Object.freeze({ ok: 'assist_tree_review', failed: 'assist_tree_review_failed', unavailable: 'assist_tree_review_unavailable', limited: 'assist_tree_review_limit' })
 });
 export const JSON_LANE_RATE_PER_MINUTE = ASSIST_PANEL_RATE_PER_MINUTE;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
@@ -207,6 +219,112 @@ export function normalizeIntroAnswer(raw, request) {
     proposals.push({ kind, text });
   }
   return { proposals, trimmed };
+}
+
+/** 순간이 속한 가지의 시작 순간 id(부모가 시작 순간인 순간). 화면 점검(tree-check)과 같은 규칙이다. */
+function branchRootOf(moment, byId, roots) {
+  let node = moment;
+  const seen = new Set();
+  while (node && !roots.has(node.id) && !seen.has(node.id)) {
+    seen.add(node.id);
+    const parent = byId.get(node.parentId);
+    if (!parent || roots.has(parent.id)) return node.id;
+    node = parent;
+  }
+  return node?.id || moment.id;
+}
+
+/** tree_review 요청 본문. 순간 최대 40개(처음·마지막 포함 고르게), 가지 목록은 시작 순간 아래 가지들. 순간이 없으면 null. */
+export function buildReviewRequest({ subjectId, tree, userHashSecret = '' } = {}) {
+  const all = validMoments(tree).sort(byTime);
+  if (!all.length) return null;
+  const byId = new Map(all.map((moment) => [moment.id, moment]));
+  const roots = new Set(all.filter((moment) => !moment.parentId || !byId.has(moment.parentId)).map((moment) => moment.id));
+  const picked = pickIntroMoments(tree, REVIEW_MOMENT_LIMIT);
+  const branches = all
+    .filter((moment) => moment.parentId && roots.has(moment.parentId))
+    .slice(0, REVIEW_BRANCH_LIMIT)
+    .map((moment) => ({ id: String(moment.id), name: clip(moment.title, REVIEW_TITLE_MAX) || '가지' }));
+  const currentTags = new Map();
+  const currentBranch = new Map();
+  const moments = picked.map((moment) => {
+    const tags = tagList(keywordsOf(moment), 10, 100);
+    const branchId = branchRootOf(moment, byId, roots);
+    currentTags.set(moment.id, tags);
+    currentBranch.set(moment.id, branchId);
+    return { id: String(moment.id), title: clip(moment.title, REVIEW_TITLE_MAX) || '순간', tags, branch_id: branchId };
+  });
+  return {
+    body: {
+      mode: 'tree_review',
+      user_hash: assistUserHash(subjectId, userHashSecret),
+      review: {
+        tree: { id: String(tree.id), name: clip(tree.title || tree.subject, 200) || '트리' },
+        branches,
+        moments,
+        limits: { max_moments: REVIEW_MOMENT_LIMIT, max_tags_per_moment: REVIEW_TAGS_PER_MOMENT, tag_max_chars: REVIEW_TAG_MAX_CHARS }
+      }
+    },
+    sentIds: moments.map((moment) => moment.id),
+    sentBranchIds: branches.map((branch) => branch.id),
+    currentTags,
+    currentBranch,
+    parentOf: new Map(all.map((moment) => [moment.id, moment.parentId ? String(moment.parentId) : ''])),
+    considered: moments.length,
+    remaining: all.length - moments.length
+  };
+}
+
+/** 창구 답을 다시 검사한다 — 요청에 없는 순간·가지, 한도를 넘는 태그, 지금과 같은 제안, 순환이 되는 가지 이동은 버린다. */
+export function normalizeReviewAnswer(raw, request) {
+  const sent = new Set(request.sentIds);
+  const sentBranches = new Set(request.sentBranchIds);
+  let trimmed = false;
+  const findings = [];
+  for (const entry of Array.isArray(raw?.findings) ? raw.findings : []) {
+    const kind = typeof entry?.kind === 'string' ? entry.kind : '';
+    const momentIds = [...new Set((Array.isArray(entry?.moment_ids) ? entry.moment_ids : []).filter((id) => typeof id === 'string' && sent.has(id)))];
+    const branchIds = [...new Set((Array.isArray(entry?.branch_ids) ? entry.branch_ids : []).filter((id) => typeof id === 'string' && sentBranches.has(id)))];
+    if (!REVIEW_KINDS.includes(kind) || !momentIds.length) { trimmed = true; continue; }
+    if (findings.length >= REVIEW_FINDINGS_LIMIT) { trimmed = true; break; }
+    findings.push({ kind, moment_ids: momentIds, branch_ids: branchIds, reason: clip(entry?.reason, REVIEW_REASON_MAX) });
+  }
+  const createsCycle = (momentId, branchId) => {
+    let node = branchId;
+    const seen = new Set();
+    while (node && !seen.has(node)) {
+      if (node === momentId) return true;
+      seen.add(node);
+      node = request.parentOf.get(node) || '';
+    }
+    return false;
+  };
+  const proposals = [];
+  const seenProposals = new Set();
+  for (const entry of Array.isArray(raw?.proposals) ? raw.proposals : []) {
+    const type = typeof entry?.type === 'string' ? entry.type : '';
+    const momentId = typeof entry?.moment_id === 'string' ? entry.moment_id : '';
+    const key = type + ':' + momentId;
+    if (!sent.has(momentId) || seenProposals.has(key)) { trimmed = true; continue; }
+    if (type === 'tag_change') {
+      const tags = proposalTags(entry.tags, REVIEW_TAGS_PER_MOMENT, REVIEW_TAG_MAX_CHARS);
+      const current = request.currentTags.get(momentId) || [];
+      const unchanged = tags.length === current.length && tags.every((tag, i) => tag === current[i]);
+      if (!tags.length || unchanged) { trimmed = true; continue; }
+      seenProposals.add(key);
+      proposals.push({ type, moment_id: momentId, tags });
+    } else if (type === 'branch_move') {
+      const branchId = typeof entry?.branch_id === 'string' ? entry.branch_id : '';
+      if (!sentBranches.has(branchId) || branchId === request.currentBranch.get(momentId) || createsCycle(momentId, branchId)) { trimmed = true; continue; }
+      seenProposals.add(key);
+      proposals.push({ type, moment_id: momentId, branch_id: branchId });
+    } else {
+      trimmed = true;
+      continue;
+    }
+    if (proposals.length >= REVIEW_PROPOSALS_LIMIT) { trimmed = true; break; }
+  }
+  return { findings, proposals, trimmed };
 }
 
 // #2502 말로 찾기: 주소는 watch·youtu.be·shorts만 영상 주소로 본다(재생목록·live·embed·맨 id는 버린다).
@@ -406,23 +524,26 @@ export function createAssistJsonHandler({
   authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
   // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
+  // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
+  reviewEnabled = false,
   fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, rateLimiter = null, onUsage = null,
   log = (record) => console.warn('[lovetree-assist-json]', JSON.stringify(record)), now = () => Date.now()
 } = {}) {
   const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
   const isFindEnabled = () => findEnabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  const isReviewEnabled = () => reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey);
   const resolvedOembed = oembedClient ?? createYoutubeOembedClient();
   const emit = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const reply = (status, body) => ({ status, body, headers: NO_STORE });
 
   return async function request(req) {
     const path = String(req?.path ?? '');
-    const lane = path === FIND_PATH ? 'find' : path === IMPORT_PATH ? 'import_sort' : path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
+    const lane = path === FIND_PATH ? 'find' : path === REVIEW_PATH ? 'tree_review' : path === IMPORT_PATH ? 'import_sort' : path === TIDY_PATH ? 'tree_tidy' : path === INTRO_PATH ? 'intro' : '';
     try {
       if (!lane) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
-      if (!isEnabled() && lane !== 'find') return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
+      if (!isEnabled() && lane !== 'find' && lane !== 'tree_review') return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
       let body;
       try { body = JSON.parse(typeof req?.body === 'string' && req.body ? req.body : '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
       if (lane === 'import_sort') {
@@ -494,6 +615,8 @@ export function createAssistJsonHandler({
         log({ lane, result: 'ok', ms: now() - started, results: items.length, dropped });
         return reply(200, { items, partial: answer.partial, dropped });
       }
+      // #2521 2단계 A: 스위치가 꺼져 있으면 트리도 읽지 않고 창구도 부르지 않는다(말로 찾기와 같은 방식).
+      if (lane === 'tree_review' && !isReviewEnabled()) return reply(503, { error: { code: 'review_off', message: '지금은 분류 점검을 쓸 수 없어요.' } });
       const treeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
       if (!ID_RE.test(treeId)) throw new ApiError(400, 'tree_id_invalid', '트리를 확인해 주세요.');
       if (rateLimiter) await rateLimiter.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
@@ -503,9 +626,11 @@ export function createAssistJsonHandler({
       if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const built = lane === 'tree_tidy'
         ? buildTidyRequest({ subjectId: principal.subjectId, tree, trees, userHashSecret })
-        : buildIntroRequest({ subjectId: principal.subjectId, tree, userHashSecret });
+        : lane === 'tree_review'
+          ? buildReviewRequest({ subjectId: principal.subjectId, tree, userHashSecret })
+          : buildIntroRequest({ subjectId: principal.subjectId, tree, userHashSecret });
       // 보낼 순간이 없으면 창구를 부르지 않는다(횟수도 쓰지 않는다).
-      if (!built) return reply(200, { status: 'nothing', proposals: [], considered: 0, remaining: 0 });
+      if (!built) return reply(200, { status: 'nothing', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [], considered: 0, remaining: 0 });
       const metrics = JSON_LANE_METRICS[lane];
       const started = now();
       let answer;
@@ -518,7 +643,18 @@ export function createAssistJsonHandler({
         if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: FAILURE_MESSAGES[code] || FAILURE_MESSAGES.assist_unreachable } });
         throw error;
       }
-      if (answer.status === 'limited') { emit(metrics.limited); log({ lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', proposals: [] }); }
+      if (answer.status === 'limited') { emit(metrics.limited); log({ lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
+      if (lane === 'tree_review') {
+        const normalized = normalizeReviewAnswer(answer, built);
+        if (answer.status === 'unavailable' || (!normalized.findings.length && !normalized.proposals.length)) {
+          const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(answer.findings) && !Array.isArray(answer.proposals) ? 'shape' : 'empty';
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
+        }
+        const status = answer.status === 'partial' || normalized.trimmed ? 'partial' : 'ok';
+        emit(metrics.ok);
+        log({ lane, result: status, ms: now() - started, moments: built.considered, findings: normalized.findings.length, proposals: normalized.proposals.length });
+        return reply(200, { status, findings: normalized.findings, proposals: normalized.proposals, considered: built.considered, remaining: built.remaining ?? 0 });
+      }
       const normalized = lane === 'tree_tidy' ? normalizeTidyAnswer(answer, built) : normalizeIntroAnswer(answer, built);
       if (answer.status === 'unavailable' || !normalized.proposals.length) {
         // reason(#2646): 창구가 unavailable로 답했는지(upstream_unavailable), 제안 칸 모양이 아닌지(shape), 검사 뒤 제안이 0개인지(empty)를 가른다.

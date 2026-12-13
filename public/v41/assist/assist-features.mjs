@@ -29,7 +29,7 @@ export async function postLane(path, treeId, { signal, fetchImpl = (...args) => 
   if (response.ok && json && ['ok', 'partial', 'nothing', 'limited', 'unavailable'].includes(json.status)) return { status: json.status, data: json };
   const code = json?.error?.code || '';
   if (response.status === 401) return { status: 'login' };
-  if (response.status === 503 && code === 'assist_off') return { status: 'off' };
+  if (response.status === 503 && (code === 'assist_off' || code === 'review_off')) return { status: 'off' };
   if (response.status === 400 || response.status === 404) return { status: 'invalid' };
   if (response.status === 504) return { status: 'timeout' };
   return { status: 'failed' };
