@@ -216,3 +216,25 @@ test('#2521 2단계 A 화면: 카드 payload는 있는 순간만 남기고, 체�
   assert.equal(none.error, 'empty');
   assert.match(feature.savedText({ count: 2 }), /2/);
 });
+
+test('#2521 고칠 안의 조사는 받침과 ㄹ 예외를 따르고 한글이 아니면 괄호로 둔다', async () => {
+  const { createTreeReviewFeature } = await import('../public/v41/assist/tree-review.mjs');
+  const feature = createTreeReviewFeature({ t });
+  const { ctx, tree } = clientCtx();
+  const labelFor = (title, tags, type) => {
+    tree.moments.find((moment) => moment.id === 'b2').title = title;
+    const proposal = type === 'branch_move'
+      ? { type, moment_id: 'b2', branch_id: 'brA' }
+      : { type, moment_id: 'b2', tags: [tags] };
+    const card = feature.card({ data: { proposals: [proposal] } }, ctx, 1);
+    return card.messages[0].createSurface.components.find((item) => item.id === 'rev_use_0').label;
+  };
+  assert.match(labelFor('봄날 앙코르', '', 'branch_move'), /^봄날 앙코르를 /);
+  assert.match(labelFor('무대', '', 'branch_move'), /^무대를 /);
+  assert.match(labelFor('방송', '', 'branch_move'), /^방송을 /);
+  assert.match(labelFor('Live 1', '', 'branch_move'), /^Live 1을\(를\) /);
+  assert.match(labelFor('무대', '방송', 'tag_change'), /방송으로 바꿔요$/);
+  assert.match(labelFor('무대', '가지', 'tag_change'), /가지로 바꿔요$/);
+  assert.match(labelFor('무대', '서울', 'tag_change'), /서울로 바꿔요$/);
+  assert.match(labelFor('무대', 'Live 1', 'tag_change'), /Live 1\(으\)로 바꿔요$/);
+});

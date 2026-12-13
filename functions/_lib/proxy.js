@@ -170,6 +170,7 @@ const ALLOWED = new Map([
   ['/api/ai-assist/status', new Set(['GET'])],
   // #2501: AI 도우미 2단계(트리 정리·소개글) — 제안만 만드는 POST 두 개. 창구 예산 60초를 기다린다.
   ['/api/ai-assist/tree-tidy', new Set(['POST'])],
+  ['/api/ai-assist/tree-review', new Set(['POST'])],
   ['/api/ai-assist/intro', new Set(['POST'])],
   ['/api/ai-assist/import-sort', new Set(['POST'])],
   // #2502: 말로 찾기 — POST만 넘긴다(창구 예산 25초를 JSON 기한으로 기다린다).
@@ -390,7 +391,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const assistChat = assistAsk || incoming.pathname === '/api/ai-assist';
     // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
     const textTranslation = incoming.pathname === '/api/text-translations';
-    const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/intro' || incoming.pathname === '/api/ai-assist/import-sort' || incoming.pathname === '/api/ai-assist/find';
+    const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/tree-review' || incoming.pathname === '/api/ai-assist/intro' || incoming.pathname === '/api/ai-assist/import-sort' || incoming.pathname === '/api/ai-assist/find';
     const assistBudget = assistAsk || assistJson ? ASSIST_JSON_PROXY_TIMEOUT_MS : ASSIST_PROXY_TIMEOUT_MS;
     const timer = setTimeout(() => {
       expired = true;

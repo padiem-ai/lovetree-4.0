@@ -3,6 +3,8 @@
 import { A2UI_VERSION, BASIC_CATALOG_ID } from './a2ui-model.mjs';
 import { postLane } from './assist-features.mjs';
 import { normalizeTags } from '../tags.mjs';
+import { eulReul } from '../state-notice.mjs';
+import { josaRo } from '../inbox-model.mjs';
 
 const KINDS = new Set(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
 const MAX_TAGS = 3;
@@ -121,8 +123,14 @@ export function createTreeReviewFeature({ t }) {
       const proposalRows = proposals.flatMap((proposal, i) => [
         comp('rev_use_' + i, 'CheckBox', {
           label: proposal.type === 'tag_change'
-            ? t('assist.review.proposal.tag', { title: proposal.title, tags: proposal.tags.join(', ') })
-            : t('assist.review.proposal.move', { title: proposal.title, branch: proposal.branchName }),
+            ? t('assist.review.proposal.tag', {
+              title: proposal.title, tags: proposal.tags.join(', '),
+              directionParticle: /[가-힣]$/.test(proposal.tags.at(-1)) ? josaRo(proposal.tags.at(-1)) : '(으)로'
+            })
+            : t('assist.review.proposal.move', {
+              title: proposal.title, branch: proposal.branchName,
+              objectParticle: /[가-힣]$/.test(proposal.title.trim()) ? eulReul(proposal.title).slice(proposal.title.trim().length) : '을(를)'
+            }),
           value: { '@path': '/use/' + i }
         }),
         comp('rev_p_card_' + i, 'Card', { child: 'rev_use_' + i })
