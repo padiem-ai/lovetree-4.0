@@ -93,7 +93,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   translateText:({kind,id,shareId,lang})=>call('/api/text-translations',{method:'POST',body:JSON.stringify({source_kind:kind,source_id:id,share_id:shareId,target_lang:lang})}),
   report:(id,reason)=>call('/api/community/shares/'+encodeURIComponent(id)+'/report',{method:'POST',headers:{'idempotency-key':key('report')},body:JSON.stringify({reason})}),
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다(로그인 필수, 서버가 막는다).
-  reportMoment:(shareId,momentId,reason)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/report',{method:'POST',headers:{'idempotency-key':key('moment-report')},body:JSON.stringify({reason})}),
+  reportMoment:(shareId,momentId,reason)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/report',{method:'POST',headers:{'idempotency-key':key('moment-report')},body:JSON.stringify({reason})}), // #2351 묶음 C: reason은 옛 문자열 또는 {code,detail} 객체
   block:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/block',{method:'POST'}),
   // #1918 10번: 숨긴 공개자 목록과 풀기(공개 아이디로 찾는다).
   blocks:()=>call('/api/community/me/blocks'),

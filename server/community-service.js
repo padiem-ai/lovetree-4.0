@@ -44,6 +44,23 @@ const FAN_PICKS_LIMIT=12;
 // #1025 1단계 '순간' 보기 — 한 번에 내려주는 세로 순간 상한(요청으로 늘리지 않는다).
 const MOMENT_FEED_LIMIT=30;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+// #2351 묶음 C(대표 결정 D5): 순간 신고 이유 선택지. 기존 reason 칸(500자)에 코드+설명을 함께 저장한다 —
+// 모양은 'moment-report:v1:<code>' + (설명 있으면 '\n'+설명). 옛 자유 글 신고는 이 앞머리가 없어 그대로 읽힌다.
+const MOMENT_REPORT_REASONS=new Set(['copyright','hate','sexual','spam','privacy','other']);
+const MOMENT_REPORT_PREFIX='moment-report:v1:';
+function encodeMomentReportReason(code,detail=''){
+ const text=detail?MOMENT_REPORT_PREFIX+code+'\n'+detail:MOMENT_REPORT_PREFIX+code;
+ return text;
+}
+function decodeMomentReportReason(value){
+ const text=typeof value==='string'?value:'';
+ if(!text.startsWith(MOMENT_REPORT_PREFIX))return null;
+ const rest=text.slice(MOMENT_REPORT_PREFIX.length);
+ const nl=rest.indexOf('\n');
+ const code=nl<0?rest:rest.slice(0,nl);
+ if(!MOMENT_REPORT_REASONS.has(code))return null;
+ return {code,detail:nl<0?'':rest.slice(nl+1)};
+}
 // #1918 40번: 그만 보기 항목의 종류와 아이디 검사 — 기록자 아이디는 소문자, 나머지는 있는 그대로(길이만 본다).
 const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner']);
 function viewerHideKey(kind,value){
@@ -1017,10 +1034,21 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   async reportMoment(subjectId,shareId,momentId,reason,key){
    await rate(subjectId,'moment-report',6);
    if(!ITEM_ID.test(String(momentId||'')))throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
-   const raw=typeof reason==='string'?reason.trim():'';
-   if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
-   const text=clean(reason,500);
-   if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
+   // #2351 묶음 C: 문자열이면 옛 자유 글 그대로, 객체 {code,detail}이면 선택지 코드+설명을 기존 reason 칸에 저장한다.
+   let text='';
+   if(reason&&typeof reason==='object'){
+    const code=typeof reason.code==='string'?reason.code.trim():'';
+    if(!MOMENT_REPORT_REASONS.has(code))throw new ApiError(400,'report_reason_invalid','신고 이유를 골라 주세요.');
+    const detailRaw=typeof reason.detail==='string'?reason.detail.trim():(typeof reason.text==='string'?reason.text.trim():'');
+    if(code==='other'&&!detailRaw)throw new ApiError(400,'report_reason_required','기타를 골랐을 때는 설명을 꼭 적어 주세요.');
+    text=encodeMomentReportReason(code,detailRaw);
+    if(text.length>500)throw new ApiError(400,'report_reason_required','신고 설명은 500자까지만 적을 수 있어요.');
+   }else{
+    const raw=typeof reason==='string'?reason.trim():'';
+    if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
+    text=clean(reason,500);
+    if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
+   }
    const {share}=await publicMoment(shareId,momentId,subjectId,'community_blocked');
    if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_moment','내 순간은 신고할 수 없어요.');
    const reportId=makeId();
@@ -1064,7 +1092,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return rows.map(row=>{
     const {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden}=row;
     const handle=handles.get(row.commentAuthorSubjectId)||'';
-    return {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden,
+    const decoded=decodeMomentReportReason(reason);
+     return {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden,...(decoded?{reportReasonCode:decoded.code,reportReasonDetail:decoded.detail}:{}),
      ...(commentId?{commentAuthorHandle:handle,commentAuthorLabel:row.commentDeleted?'':handle?'@'+handle:'떠난 회원'}:{})};
    });
   },
@@ -1078,10 +1107,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
    if(!autoModeration)throw new ApiError(503,'moderation_unavailable','자동 판단 기능을 사용할 수 없어요.');
    assertAiReviewTarget(targetType,targetId);
-   if(action!=='keep')throw new ApiError(400,'moderation_status_invalid','처리 상태를 확인해 주세요.');
+   // #2351 묶음 A: keep(지금 상태 그대로 닫기)·hide(숨기기)·restore(되돌리기)를 같은 관리자 길에서 받는다.
+    if(!['keep','hide','restore'].includes(action))throw new ApiError(400,'moderation_status_invalid','처리 상태를 확인해 주세요.');
    const note=typeof reason==='string'?reason.trim():'';
    if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
-   const row=await autoModeration.resolveReview({targetType,targetId,actorSubjectId:principal.subjectId,reason:note});
+   const row=await autoModeration.resolveReview({targetType,targetId,actorSubjectId:principal.subjectId,reason:note,action});
    if(!row)throw new ApiError(404,'ai_review_not_found','확인할 판단을 찾을 수 없어요.');
    return row;
   },

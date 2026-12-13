@@ -515,7 +515,7 @@ test('#2351 4단계 관리자만 확인·복원할 수 있고 처리한 뒤에�
     assert.equal((await call(d.handler, 'POST', `/api/community/admin/ai-reviews/moment/${reviewId}/resolve`, { account, body: { action: 'keep' } })).status, 403, account);
     await assert.rejects(() => d.community.resolveAiReview(principal(account), 'moment', reviewId, { action: 'keep' }), error => error.status === 403, account);
   }
-  await assert.rejects(() => d.community.resolveAiReview(adminPrincipal, 'moment', reviewId, { action: 'hide' }), error => error.status === 400);
+  await assert.rejects(() => d.community.resolveAiReview(adminPrincipal, 'moment', reviewId, { action: 'bogus' }), error => error.status === 400);
   const kept = await call(d.handler, 'POST', `/api/community/admin/ai-reviews/moment/${reviewId}/resolve`, { account: 'admin', body: { action: 'keep', reason: '유지' } });
   assert.equal(kept.status, 200);
   assert.equal(kept.body.review.resolved, true);
@@ -525,6 +525,47 @@ test('#2351 4단계 관리자만 확인·복원할 수 있고 처리한 뒤에�
   const back = await d.shares.read(d.share.shareId, {});
   assert.ok(back.tree.moments.some(moment => moment.id === hiddenId));
   await assert.rejects(() => d.community.resolveAiReview(adminPrincipal, 'moment', reviewId, { action: 'keep' }), error => error.status === 404);
+});
+
+test('#2351 묶음 A 대기 목록은 공유 id를 싣고 되돌리기·숨기기가 공개 응답과 대기 목록에 그대로 반영된다', async () => {
+  const { judge } = scripted(payload => {
+    if (payload.target.text.includes('둘째')) return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'hide', category: 'spam', confidence: 0.99 } };
+    if (payload.target.text.includes('셋째')) return { status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'review', category: 'hate', confidence: 0.9 } };
+    return allowDecision(payload);
+  });
+  const d = await aiSetup({ judge, maxConcurrent: 1 });
+  await d.moderator.reviewPublicTree(d.share.shareId);
+  await d.moderator.waitForIdle();
+  const hiddenId = d.tree.moments[1].id;
+  const reviewId = d.tree.moments[2].id;
+  const listed = await d.moderator.listReviews();
+  const hiddenItem = listed.find(item => item.targetId === hiddenId);
+  const reviewItem = listed.find(item => item.targetId === reviewId);
+  assert.equal(hiddenItem.state, 'auto_hidden');
+  assert.equal(hiddenItem.shareId, d.share.shareId, '순간 복원에 필요한 공유 id를 싣는다');
+  assert.equal(reviewItem.state, 'review');
+  assert.equal(reviewItem.shareId, d.share.shareId);
+  // 권한: 관리자만 되돌리기·숨기기를 처리한다.
+  for (const account of ['alice', 'bob', 'tester1', 'ai1']) {
+    await assert.rejects(() => d.community.resolveAiReview(principal(account), 'moment', hiddenId, { action: 'restore' }), error => error.status === 403, account);
+    await assert.rejects(() => d.community.resolveAiReview(principal(account), 'moment', reviewId, { action: 'hide' }), error => error.status === 403, account);
+  }
+  // 되돌리기: 자동 숨검이 풀리고 대기에서 빠지며 처리 기록(restore_moment, 관리자)이 남는다.
+  const restored = await d.community.resolveAiReview(adminPrincipal, 'moment', hiddenId, { action: 'restore', reason: '사람이 확인해 정상' });
+  assert.equal(restored.hidden, false);
+  const back = await d.shares.read(d.share.shareId, {});
+  assert.ok(back.tree.moments.some(moment => moment.id === hiddenId), '되돌리면 공개 응답에 다시 나온다');
+  assert.ok(hiddenAuditOf(d.communityRepo, 'restore_moment').some(row => row.targetId === hiddenId && row.actorSubjectId === 'admin'), '처리 기록에 남는다');
+  // 숨기기: 확인 대기(보이는 상태)를 숨기고 대기에서 빠진다.
+  const hid = await d.community.resolveAiReview(adminPrincipal, 'moment', reviewId, { action: 'hide', reason: '사람이 확인해 숨김' });
+  assert.equal(hid.hidden, true);
+  const gone = await d.shares.read(d.share.shareId, {});
+  assert.ok(!gone.tree.moments.some(moment => moment.id === reviewId), '숨기면 공개 응답에서 빠진다');
+  assert.ok(hiddenAuditOf(d.communityRepo, 'hide_moment').some(row => row.targetId === reviewId && row.actorSubjectId === 'admin'), '숨김도 처리 기록에 남는다');
+  const after = await d.moderator.listReviews();
+  assert.equal(after.some(item => item.targetId === hiddenId || item.targetId === reviewId), false, '처리한 뒤에는 대기에서 빠진다');
+  // 이미 처리한 항목은 다시 처리할 수 없다.
+  await assert.rejects(() => d.community.resolveAiReview(adminPrincipal, 'moment', hiddenId, { action: 'restore' }), error => error.status === 404);
 });
 
 test('#2351 4단계 스위치가 꺼지면 판단도 예약도 만들지 않는다', async () => {

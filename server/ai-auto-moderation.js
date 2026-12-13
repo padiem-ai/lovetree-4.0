@@ -340,15 +340,29 @@ export function createAutoModerator({
     }
   }
 
-  async function applyHide(loaded, reason) {
+  async function applyHide(loaded, reason, actorSubjectId = AI_MODERATION_ACTOR) {
     const { share, targetType } = loaded;
     if (targetType === 'share') {
-      return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: true, actorSubjectId: AI_MODERATION_ACTOR, reason });
+      return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: true, actorSubjectId, reason });
     }
     if (targetType === 'moment') {
-      return communityRepo.setMomentHidden({ productId, subjectId: share.subjectId, treeId: share.treeId, momentId: loaded.moment.id, hidden: true, actorSubjectId: AI_MODERATION_ACTOR, reason });
+      return communityRepo.setMomentHidden({ productId, subjectId: share.subjectId, treeId: share.treeId, momentId: loaded.moment.id, hidden: true, actorSubjectId, reason });
     }
-    const row = await communityRepo.deleteComment({ productId, commentId: loaded.comment.id, subjectId: AI_MODERATION_ACTOR, admin: true, reason });
+    const row = await communityRepo.deleteComment({ productId, commentId: loaded.comment.id, subjectId: actorSubjectId, admin: true, reason });
+    return { changed: !!row };
+  }
+
+  // #2351 묶음 A: 사람이 확인 대기에서 되돌리면 숨김을 푼다(처리 기록은 저장소가 남긴다).
+  async function applyRestore(loaded, actorSubjectId, reason) {
+    const { share, targetType } = loaded;
+    if (targetType === 'share') {
+      return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: false, actorSubjectId, reason });
+    }
+    if (targetType === 'moment') {
+      return communityRepo.setMomentHidden({ productId, subjectId: share.subjectId, treeId: share.treeId, momentId: loaded.moment.id, hidden: false, actorSubjectId, reason });
+    }
+    if (typeof communityRepo.restoreComment !== 'function') return { changed: false };
+    const row = await communityRepo.restoreComment({ productId, commentId: loaded.comment.id, actorSubjectId, reason });
     return { changed: !!row };
   }
 
@@ -498,6 +512,7 @@ export function createAutoModerator({
         items.push({
           targetType: row.targetType,
           targetId: row.targetId,
+          shareId: data.shareId,
           state: autoHidden ? 'auto_hidden' : 'review',
           source: 'ai_auto',
           actorLabel: AI_MODERATION_ACTOR_LABEL,
@@ -510,18 +525,35 @@ export function createAutoModerator({
       }
       return items;
     },
-    async resolveReview({ targetType, targetId, actorSubjectId, reason = '' }) {
+    async resolveReview({ targetType, targetId, actorSubjectId, reason = '', action = 'keep' }) {
       if (!TARGET_TYPES.has(targetType)) return null;
+      if (!['keep', 'hide', 'restore'].includes(action)) return null;
       const latest = await communityRepo.latestModerationAudit({ productId, targetType, targetId });
       if (latest?.actorSubjectId !== AI_MODERATION_ACTOR) return null;
       const data = readAiModerationReason(latest.reason);
       if (!data || data.state === 'allow') return null;
+      const note = text(reason, 500) || null;
+      // #2351 묶음 A: 확인 대기에서 숨기기·되돌리기도 같은 처리 길에서 한다. keep은 지금 상태 그대로 닫는다.
+      const loaded = await loadTarget(targetType, data.shareId, targetId, true).catch(() => null);
+      if (action === 'hide' && loaded && !loaded.hidden) {
+        const changed = await applyHide(loaded, note, actorSubjectId);
+        if (changed?.changed) await afterHide(loaded);
+      }
+      if (action === 'restore' && loaded?.hidden) {
+        const changed = await applyRestore(loaded, actorSubjectId, note);
+        if (changed?.changed) await afterHide(loaded);
+      }
       const hidden = data.state === 'hidden';
       await communityRepo.recordAiModerationAudit({
-        productId, targetType, targetId, action: hidden ? 'resolved' : 'dismissed', actorSubjectId,
-        reason: text(reason, 500) || null
+        productId, targetType, targetId, action: hidden && action !== 'restore' ? 'resolved' : 'dismissed', actorSubjectId,
+        reason: note
       });
-      return { targetType, targetId, resolved: true };
+      return {
+        targetType, targetId, resolved: true, action,
+        state: data.state,
+        hidden: action === 'restore' ? false : action === 'hide' ? true : hidden,
+        shareId: data.shareId || loaded?.share?.shareId || ''
+      };
     },
     async waitForIdle() {
       while (tasks.size || queue.length) await Promise.allSettled([...tasks]);
