@@ -132,6 +132,85 @@ test('#2329 여는 길: 배경 확인 전용 읽기(view=summary)가 있으면 c
   }
 });
 
+test('#2710 첫 동기화 전 서재 다음 트리를 누르면 마지막 화면만 열린다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false, timeout: 60000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  let release, requested;
+  const held = new Promise(resolve => { release = resolve; });
+  const requestedWorkspace = new Promise(resolve => { requested = resolve; });
+  const workspace = { revision: 1, state: { version: 1, trees: [chainTree()], prefs: {} }, subject: 'fixture-2710', writeSubjectBound: true, savedAt: at(1) };
+  try {
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/api/workspace') { requested(); await held; return route.fulfill({ json: workspace }).catch(() => {}); }
+      if (url.pathname === '/api/account' || url.pathname === '/api/subject') return route.fulfill({ json: { ok: true, subject: workspace.subject } });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+    await requestedWorkspace;
+    await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
+    await page.locator('#stage-loading').waitFor({ state: 'visible', timeout: 3000 });
+    assert.equal(await page.evaluate(() => document.body.classList.contains('home-screen')), false, '서재를 누르면 첫 화면을 남기지 않는다');
+    await page.locator('#tree-views button[data-view="track61-tree.html"]').click();
+    assert.equal(await page.evaluate(() => document.body.classList.contains('home-screen')), false, '트리를 누른 뒤에도 첫 화면이 아니다');
+    release();
+    await page.waitForFunction(() => !document.getElementById('view')?.hidden && /track61-tree/.test(document.getElementById('view')?.contentWindow?.location.pathname || ''), null, { timeout: 15000 });
+    assert.equal(new URL(page.url()).hash.startsWith('#my/tree'), true, '마지막에 누른 트리 주소가 유지된다');
+    await page.waitForTimeout(1600);
+    assert.match(await page.locator('#view').evaluate(frame => frame.contentWindow.location.pathname), /track61-tree/, '늦은 서재 화면이 덮지 않는다');
+  } finally {
+    release();
+    await context.close();
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다시 시도를 보인다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false, timeout: 60000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  let release, requested;
+  const held = new Promise(resolve => { release = resolve; });
+  const requestedWorkspace = new Promise(resolve => { requested = resolve; });
+  const workspace = { revision: 1, state: { version: 1, trees: [chainTree()], prefs: {} }, subject: 'fixture-2710', writeSubjectBound: true, savedAt: at(1) };
+  try {
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/api/workspace') { requested(); await held; return route.fulfill({ json: workspace }).catch(() => {}); }
+      if (url.pathname === '/api/account' || url.pathname === '/api/subject') return route.fulfill({ json: { ok: true, subject: workspace.subject } });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+    await requestedWorkspace;
+    await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click();
+    await page.clock.fastForward(10500);
+    const failed = page.locator('#stage-loading-failed');
+    assert.equal(await failed.isVisible(), true, '10초 뒤 실패를 보인다');
+    assert.match(await failed.innerText(), /불러오지 못했어요/);
+    assert.equal(await failed.getByRole('button', { name: '다시 시도' }).isVisible(), true);
+    assert.equal(await page.locator('#stage-loading-retry').isVisible(), false, '페이지 전체 새로고침이 아니다');
+  } finally {
+    release(); await context.close(); await browser.close(); await new Promise(resolve => server.close(resolve));
+  }
+});
+
 async function openHome(browser, base, { width = 1440, tree, theme = 'night' } = {}) {
   return openShellState(browser, base, { kind: 'member', screen: 'home', width, height: width === 390 ? 844 : 900, theme, tree });
 }
