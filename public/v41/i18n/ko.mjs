@@ -1,7 +1,6 @@
 // #790: 한국어 원본 사전. 키의 기준이다. en에 없는 키는 이 문구로 대체된다.
 // 문구를 옮기는 화면마다 여기에 키를 더한다(화면 접두: common.·header.·shelf.·board. …).
 export default {
-  // #2542: 계정 메뉴 이름·등급 배지.
   'account.myReactions': '내 글 반응',
   'account.myReactionsNote': '공감·댓글',
   'account.myReactionsUnread': '내 글 반응 있음',
@@ -22,7 +21,6 @@ export default {
   'account.tierPro': 'Pro',
   'account.tierMax': 'Max',
   'account.tierAdmin': '관리자',
-  // 운영센터 사용량(#2407) — 새 문구는 t()로만 넣는다.
   'admin.usage.activeToday': '오늘 접속자',
   'admin.usage.activeWindow': '최근 {days}일 접속자',
   'admin.usage.withdrawalsRequested': '탈퇴 신청',
@@ -41,7 +39,6 @@ export default {
   'admin.usage.aiAssist': '도우미 오늘',
   'admin.usage.aiLimit': '상한 {limit}',
   'admin.usage.searches': '검색 오늘',
-  // #2520 1단계: 북마크 가져오기 담는 방식과 묶음 고치기(미리보기).
   'bookmark.modeTitle': '담는 방식',
   'bookmark.importTitle': '북마크에서 가져오기',
   'bookmark.editHelp': '이름 바꾸기·합치기·빼기·다시 나누기는 미리보기에서 할 수 있어요. 확인을 눌러야 담겨요.',
@@ -77,7 +74,6 @@ export default {
   'bookmark.errNameLong': '트리 이름은 {max}자까지 쓸 수 있어요.',
   'bookmark.errTreeLimit': '트리는 {max}개까지 만들 수 있어요.',
   'bookmark.errMomentLimit': '한 트리에는 {max}개까지 담을 수 있어요.',
-  // #2407 2단계: 날짜별 사용량 표.
   'admin.usage.dailyTitle': '최근 7일 사용량',
   'admin.usage.dailyMetric': '기능',
   'admin.usage.metric.ai_assist': '도우미 묻기',
@@ -92,7 +88,6 @@ export default {
   'admin.usage.metric.moment_add': '순간 담기',
   'admin.usage.metric.share_create': '공유 만들기',
   'admin.usage.metric.visibility_public': '공개 전환',
-  // #2407 3단계: 묶음 머리행·새 metric·안내 줄.
   'admin.usage.bundle.people': '사람',
   'admin.usage.bundle.ai': 'AI',
   'admin.usage.bundle.youtube': 'YouTube API',
@@ -135,7 +130,6 @@ export default {
   'admin.usage.youtubeOverHalf': '50% 초과',
   'admin.usage.searchEmptyRate': '결과 없음 {empty} · {percent}%',
   'admin.usage.searchEmptyCount': '결과 없음 {empty}',
-  // 공통
   'common.login': '로그인',
   'common.myAccount': '내 계정',
   'common.loginPrompt': '로그인하면 이 기능을 사용할 수 있어요.',
@@ -145,7 +139,6 @@ export default {
   'common.emailMasked': '가림',
   'common.momentLimit': '한 트리에는 {limit}개의 순간까지 담을 수 있어요.',
   'common.revisionCheckFailed': '저장 번호를 확인할 수 없어요.',
-  // 순간 종류 이름(labels.js type)
   'label.type.photo': '사진',
   'label.type.video': '영상',
   'label.type.link': '링크',
@@ -156,15 +149,11 @@ export default {
   'label.type.archive': '기록',
   'label.type.companion': '연결된 순간',
   'label.type.moment': '순간',
-  // 설정 테마(theme.mjs)
   'settings.themeSessionOnly': '저장할 수 없어 이번 접속에서만 적용해요.',
-  // 패널(video-dup.mjs)
   'panel.videoDupView': '그 순간 보기',
   'panel.videoDupSkip': '건너뛰기',
   'panel.videoDupContinue': '그래도 넣기',
-  // 보드(board-wiring.js)
   'board.themeChanged': '{name} 테마로 바꿨어요.',
-  // 순간 보기(home.js)
   'moment.sameSongTitle': '같은 노래 다른 무대',
   'moment.sameSongStage': '무대',
   'moment.sameSongBy': '{handle} 님의 무대',
@@ -190,12 +179,9 @@ export default {
   // 책 유튜브 안내(book-youtube-availability.mjs)
   'book.youtubeUnavailable': '이 영상은 여기서 재생할 수 없습니다.',
   'book.watchOnYoutube': 'YouTube에서 보기',
-  // 셸(navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': '파일 전송을 마치거나 취소해 주세요.',
-  // 보드 안내(board-layout.js·board-plus.js)
   'board.moreHintScroll': '아래에도 순간이 있어요. 스크롤해 보세요.',
   'board.moreHintDrag': '아래에도 순간이 있어요. 빈 판을 끌어 보세요.',
-  // 보드 전체 화면·모델·시네마(board.js·board-model.js·board-cinema.js)
   'board.exitFullscreenText': '창으로',
   'board.enterFullscreenText': '전체 화면',
   'board.exitFullscreenAria': '창으로 — 머리줄을 다시 보입니다',
@@ -214,13 +200,11 @@ export default {
   'board.pause': '일시정지',
   'board.resume': '계속 보기',
   'board.enteredFromCinema': '이 장면에서 기억 보드로 들어왔어요.',
-  // 트리(xmas-tree.mjs)
   'tree.firstMoment': '첫 순간',
   'tree.untitled': '제목 없음',
   'tree.selectedPrefix': '선택한 순간 · ',
   'tree.firstPrefix': '첫 순간 · ',
   'tree.momentCount': '순간 {done}/{total}개',
-  // 트리 보기 단계 2(views/tree/tree.js, #2237): 미리보기 카드·오른쪽 판·연결 이유
   'tree.panel.path': '이어진 순간',
   'tree.panel.prev': '← 이전 순간',
   'tree.panel.next': '다음 순간 →',
@@ -248,7 +232,6 @@ export default {
   'tree.panel.me': '나',
   'tree.panel.channel': '영상 채널',
   'tree.why.dot': '연결 한마디: {text}',
-  // #2237 단계 3: 길 고정·의도·재생
   'tree.path.bar': '길',
   'tree.path.chips': '저장한 길',
   'tree.path.chipsPrev': '길 목록 왼쪽으로',
@@ -301,7 +284,6 @@ export default {
   'tree.play.done': '길의 끝이에요. 처음부터 다시 볼 수 있어요.',
   'tree.play.apiFailed': '영상을 불러오지 못했어요. 다시 시도해 주세요.',
   'tree.play.retry': '다시 시도',
-  // 트리 도구 줄·상태 줄·접힌 알약(track61-tree.html, tree.js, xmas-ornament-view.mjs)
   'tree.goRoot': '뿌리로',
   'tree.fitAria': '맞춤',
   'tree.zoomOutAria': '축소',
@@ -342,14 +324,12 @@ export default {
   'tree.xmasStarFirst': '첫 순간 맨 위',
   'tree.xmasStarRecent': '최근 순간 맨 위',
   'tree.xmasStarAria': '꼭대기 별에 놓는 순간',
-  // 보드 카드·상세(board-card-window.js·board-cards.js·board-detail.js)
   'board.untitledMoment': '이름 없는 순간',
   'board.dropHereHint': '순간을 끌어 여기에 놓아 보세요',
   'board.dragToMove': '끌어서 자리 옮기기',
   'board.enterValidYoutubeUrl': '유효한 YouTube URL을 입력하세요',
   'board.youtubePreview': 'YouTube 미리보기',
   'board.watchVideoLarge': '영상 크게 보기',
-  // --- board ---
   'board.docTitle': '러브트리 4.1 · 기억 보드',
   'board.otherTreeAria': '다른 트리',
   'board.toolbarAria': '화면 도구',
@@ -504,7 +484,6 @@ export default {
   'board.playFromHereAria': '{label} — 이 순간부터 이어진 길을 재생합니다',
   'board.watchThisMoment': '이 순간을 감상합니다',
   'board.momentFallback': '순간',
-  // 모바일 고르기 줄(mobile-moments.js)·넓은 화면 요약(wide-info-panel.js)·필터 이름(view-a11y.mjs)
   'board.momentPicker': '순간 탐색',
   'board.mobileSelectedCaption': '선택한 순간',
   'board.momentSelect': '순간 선택',
@@ -516,7 +495,6 @@ export default {
   'board.keywordFilterLabel': '키워드 필터',
   'board.connectionLabel.one': '이어진 선 {count}개',
   'board.connectionLabel.other': '이어진 선 {count}개',
-  // --- shelf ---
   'shelf.docTitle': '러브트리 4.1 · 서재',
   'shelf.brandAria': '러브트리 첫 화면',
   'shelf.brandName': '러브트리',
@@ -630,12 +608,9 @@ export default {
   'shelf.findMore': '더 보기',
   'shelf.untitledMoment': '제목 없는 순간',
   'shelf.findCount': '{count}개',
-  // #2509: 지도 '이어진 길' 보기 위 안내 줄(묶음 사이는 대표 선만).
   'map.heroNetwork': '묶음 사이는 대표 선만 보여요. 순간을 누르면 지나온 길이 모두 보여요.',
-  // #2165: 넓은 화면 요약 판 제목 — 내 트리일 때와 남의 트리를 방문할 때를 가른다.
   'map.widePanelMine': '내 트리 한눈에',
   'map.widePanelOther': '이 트리 한눈에',
-  // #1096 지도 '잇기' — 켠 상태에서만 점을 끌어 다른 순간에 잇거나 옮기고, 선을 눌러 관련 연결을 끊는다.
   'map.connect.toggle': '잇기',
   'map.connect.toggleAria': '잇기 켜기 — 점을 끌어 다른 순간에 잇거나 옮기고, 선을 눌러 관련 연결을 끊습니다',
   'map.connect.region': '지도에서 순간 잇기',
@@ -678,19 +653,14 @@ export default {
   'map.connect.err.linked': '이미 관련 연결로 이어져 있어요.',
   'map.connect.err.max': '한 순간에 이을 수 있는 관련 연결 수를 넘었어요.',
   'map.connect.err.reason': '연결 이유는 100자까지 적을 수 있어요.',
-  // #2165 재생 단추 이름(지도·보드 공용): 위쪽은 처음부터, 순간 상세는 그 순간부터.
   'map.playFromStart': '▶ 처음부터 이어 보기',
   'map.playFromHere': '▶ 여기부터 이어 보기',
   'map.playFromStartAria': '처음부터 이어 보기 — 첫 순간부터 지나온 길을 재생합니다',
   'map.playFromHereAria': '여기부터 이어 보기 — 이 순간부터 이어진 길을 재생합니다',
-  // 순간 상세의 마음 줄 이름표 — 내 트리일 때와 남의 트리를 방문할 때를 가른다.
   'detail.momentNoteMine': '내가 남긴 마음',
   'detail.momentNoteOther': '남긴 마음',
-  // 한국어 문법 글자 — 다른 언어 사전에는 없다(각 언어가 자기 문장 틀에서 처리).
   'grammar.ro': '로',
   'grammar.euro': '으로',
-
-  // 공통 머리글(header-state.mjs)
   'header.accountMenuAria': '내 계정 메뉴, {who}{particle} 로그인됨',
   'header.emptyInitial': '나',
   'header.treePicker': '트리 고르기',
@@ -722,7 +692,6 @@ export default {
   'header.shelfCarousel': '회전',
   'header.shelf': '선반',
   'header.shelfCarouselAria': '회전 서재 보기',
-  // 긴 영상 장면 후보(scene-picks.mjs, #1316) — 누가 담았는지는 보이지 않고 사람 수만
   'scenes.fanTitle': '다른 팬들이 담은 장면',
   'scenes.fanItem': '다른 팬 {count}명이 {time}부터 담았어요',
   'scenes.chapterTitle': '영상 챕터',
@@ -731,14 +700,12 @@ export default {
   'scenes.chaptersCollapse': '접기',
   'scenes.chaptersTruncated': '앞 {count}개만 보여요',
   'header.shelfAria': '선반 보기',
-  // 도구 줄 요약(screen-toolbar.mjs)·테마 이름
   'header.treeMetaCount.one': '순간 {count}개',
   'header.treeMetaCount.other': '순간 {count}개',
   'header.treeMetaLast.one': '순간 {count}개 · 마지막 {last}',
   'header.treeMetaLast.other': '순간 {count}개 · 마지막 {last}',
   'book.toc': '목차',
   'book.momentToc': '순간 목차',
-  // #2562 후속: 책 화면(book.js·book-extra.js·book-model.js·book-playback.mjs·track59) 화면 글.
   'book.fromBookmark': '북마크에서 가져옴',
   'book.fromBackup': '백업에서 가져옴',
   'book.recordWord': '기록',
@@ -877,7 +844,6 @@ export default {
   'book.playbackChipsAria': '이어 보기할 순간',
   'book.playbackDoneShort': '다 봤어요',
   'book.playbackPrev': '← 이전',
-  // 상태 화면(state-notice.mjs)
   'state.retry': '다시 시도',
   'state.retrying': '불러오는 중…',
   'state.close': '닫기',
@@ -889,7 +855,6 @@ export default {
   'state.failedPlain': '{noun}를 불러오지 못했어요',
   'state.emptyObject': '{noun}이 아직 없어요',
   'state.emptyPlain': '{noun}가 아직 없어요',
-  // 첫 여정(first-journey.mjs)
   'journey.stepSubject': '트리 이름',
   'journey.stepFirst': '첫 순간',
   'journey.stepMemory': '마음 남기기',
@@ -905,7 +870,6 @@ export default {
   'journey.problemDate': '기억할 시점을 확인해 주세요.',
   'journey.problemNextUrl': '다음 링크를 넣거나 나중에 잇기를 눌러 주세요.',
   'journey.previewEmpty': '아직 비어 있는 첫 순간',
-  // #2535 A3: 셸 머리줄·계정 메뉴·☰ 판의 정적 문구 (index.html data-i18n 표기 전용)
   'shell.skip': '화면으로 건너뛰기',
   'shell.brandAria': 'LoveTree4.1 첫 화면',
   'shell.navAria': '화면 선택',
@@ -947,7 +911,6 @@ export default {
   'header.writeTitleReading': '선택한 순간에서 이어지는 새 순간을 기록합니다.',
   'header.writeTitleNew': '새 트리의 첫 순간을 기록합니다.',
   'header.writeTitleGuest': '로그인한 계정에 내 트리를 만듭니다. 예시에는 저장하지 않아요.',
-  // #2562: 첫 화면 안쪽 문구(home.js·orbit.js)와 앱 설치 안내.
   'home.memberEyebrow': '다시 만나 반가워요',
   'home.memberTitle': '다시, 그 순간으로.',
   'home.memberDesc': '기억은 아직 여기에서 이어지고 있어요.',
@@ -1025,18 +988,13 @@ export default {
   'updates.cardTitle': '러브트리가 새로워졌어요 — {version}',
   'updates.view': '보기',
   'updates.closeAria': '새 소식 알림 닫기',
-
-  // 태그(tag-line.mjs) — #2369 자동 태그 배지
   'tag.autoBadge': '자동',
-
-  // #2440 둘러보기 지역·나라 고르기
   'discover.world': '전 세계',
   'discover.myCountry': '내 나라',
   'discover.pickCountry': '설정에서 나라를 골라 주세요. 내 나라로 둘러보려면 나라가 필요해요.',
   'discover.fewTrees': '이 지역 트리가 아직 적어요. 아래에 전 세계 트리를 이어 보여 줘요.',
   'discover.fewMoments': '이 지역 순간이 아직 적어요. 전 세계 순간으로 이어 봐요.',
   'discover.openSettings': '설정 열기',
-  // 둘러보기 화면(#explore)
   'explore.tabTrees': '트리',
   'explore.tabMoments': '순간',
   'explore.viewAria': '보기',
@@ -1257,7 +1215,6 @@ export default {
   'country.tw': '대만',
   'settings.countrySaved': '나라를 저장했어요. 내 나라 둘러보기에 반영돼요.',
   'settings.countryFailed': '나라를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
-  // #2249: AI 회원 반응 받는 범위.
   'settings.aiScope': 'AI 반응의 범위',
   'settings.aiScopeAll': '모두 받기',
   'settings.aiScopeNoComments': '댓글은 빼기',
@@ -1265,16 +1222,12 @@ export default {
   'settings.aiScopeSavedAll': 'AI 회원의 공감·댓글·담기를 모두 받기로 했어요.',
   'settings.aiScopeSavedNoComments': 'AI 회원의 댓글은 받지 않고 공감·담기만 받기로 했어요.',
   'settings.aiScopeFailed': '받는 범위를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.',
-
-  // 스카우트 초안(shell/scout-draft.mjs) — 후보에서 태그가 없을 때 새 태그 제안 예고 (#823)
   'scout.newTags': '새 태그 제안',
-  // 첫 트리 안내(v41/home-first-tree-guide.js) — 좁은·낮은 화면의 한 줄 안내
   'firstTree.smallLine': '첫 순간을 담아 보세요',
   'firstTree.makeFirst': '첫 트리 만들기',
   'firstTree.discoverHint': '순간이 {count}개가 되면 둘러보기에 내 트리가 소개될 수 있어요',
   'firstTree.createdNotice': '첫 트리가 생겼어요. 공개하면 둘러보기에 소개될 수 있어요. 트리 설정에서 바꿀 수 있어요.',
   'scout.assistOpen': 'AI 도우미에게 묻기',
-  // #2501 AI 도우미 판·작은 대화창·카드
   'assist.title': '도우미',
   'assist.open': '도우미 열기',
   'assist.close': '도우미 닫기',
@@ -1287,6 +1240,9 @@ export default {
   'assist.question.sending': '보내는 중',
   'assist.question.retry': '다시 보내기',
   'assist.question.pending': '답을 만드는 중이에요.',
+  'assist.question.slow': '조금 오래 걸리고 있어요.',
+  'assist.question.stopped': '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.',
+  'assist.question.noanswer': '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.',
   'assist.question.context': '함께 보낼 내용: {title}',
   'assist.greeting.tree': '\'{title}\' 트리를 함께 정리해 볼까요? 제안은 보여 드리기만 해요. 카드에서 \'한 번에 저장\'을 눌러야 바뀌어요.',
   'assist.greeting.other': '내 트리를 열면 이 화면에 맞는 제안 단추가 나와요.',
@@ -1311,6 +1267,33 @@ export default {
   'assist.suggest.tree.tidy': '태그 없는 순간 채워 줘',
   'assist.suggest.tree.intro': '트리 소개글 써 줘',
   'assist.suggest.tree.branches': '가지 나누기 제안',
+  'assist.suggest.tree.check': '이 트리 점검해 줘',
+  'assist.suggest.tree.review': '이 트리 분류 점검해 줘',
+  'assist.check.needTree': '내 트리를 열고 부탁해요.',
+  'assist.check.clean': '정리가 잘 되어 있어요',
+  'assist.check.head': '이 트리 점검 결과예요.',
+  'assist.check.untagged': '태그가 없는 순간 {count}개',
+  'assist.check.fillTags': '태그 채워 줘',
+  'assist.check.scattered': '같은 노래가 여러 가지에 흩어져 있어요: {song}',
+  'assist.check.scatteredCount': '순간 {count}개 · 가지 {branches}곳',
+  'assist.check.gather': '한 가지로 모으기',
+  'assist.check.longBranch': '너무 긴 가지예요',
+  'assist.check.longBranchCount': '순간 {count}개',
+  'assist.check.splitBranch': '가지 나누기 제안',
+  'assist.check.duplicate': '같은 구간을 두 번 담았어요',
+  'assist.check.duplicateCount': '순간 {count}개',
+  'assist.check.open': '열어 보기',
+  'assist.check.more': '외에도 {count}개가 있어요.',
+  'assist.review.head': '이 트리 분류를 보고 왔어요. 짚은 곳과 고칠 안을 확인해 주세요.',
+  'assist.review.findings': '짚은 곳',
+  'assist.review.proposals': '고칠 안 — 쓸 것만 체크해 두세요',
+  'assist.review.apply': '골라서 반영',
+  'assist.review.saved': '{count}개를 반영했어요.',
+  'assist.review.kind.mixed_branch': '가지가 섞였어요',
+  'assist.review.kind.scattered_moments': '같은 노래가 여러 가지에 흩어져 있어요',
+  'assist.review.kind.tag_mismatch': '태그가 어긋난 순간이 있어요',
+  'assist.review.proposal.tag': '{title} 태그를 {tags}{directionParticle} 바꿔요',
+  'assist.review.proposal.move': '{title}{objectParticle} ‘{branch}’ 가지로 옮겨요',
   'assist.suggest.board.order': '순간 순서 추천',
   'assist.suggest.board.title': '보드 제목 지어 줘',
   'assist.suggest.board.share': '공유할 한 줄 써 줘',
@@ -1351,6 +1334,7 @@ export default {
   'assist.notice.cancelled': '그만뒀어요. 아무것도 바뀌지 않았어요.',
   'assist.nothing.tidy': '태그 없는 순간이 없어요. 모든 순간에 태그가 있어요.',
   'assist.nothing.intro': '소개글을 쓸 순간이 아직 없어요.',
+  'assist.nothing.review': '아직 순간이 없어서 점검할 수 없어요.',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
   'assist.card.nothingChecked': '체크한 것이 있어야 저장할 수 있어요.',
@@ -1378,8 +1362,6 @@ export default {
   'assist.share.copyWithLine': '한 줄과 함께 복사',
   'assist.share.lineSaved': '공유 한 줄을 저장했어요.',
   'assist.share.copied': '한 줄과 함께 복사했어요.',
-
-  // 쉬운 추가 앱 안 검색(shell/youtube-search.mjs, #2566)
   'youtubeSearch.label': '영상 찾기',
   'youtubeSearch.placeholder': '가수·노래·무대 이름으로 찾기',
   'youtubeSearch.button': '찾기',
@@ -1408,13 +1390,9 @@ export default {
   'assistFind.placeholder': '예: 2019 콘서트에서 부른 봄날 직캠',
   'assistFind.hint': '영상 찾기는 낱말로, 말로 찾기는 문장으로 찾아요.',
   'assistFind.queryNeeded': '찾을 문장을 넣어 주세요.',
-
-  // 재생목록 가져오기(playlist-import.mjs, #822) — 서버 이유 코드별 실패 안내
   'playlist.unavailable': '지금은 불러올 수 없어요.',
   'playlist.notPublic': '공개 재생목록이 아닌 것 같아요. 주소를 확인해 주세요.',
   'playlist.mixUnsupported': '믹스 목록은 불러올 수 없어요. 재생목록 주소(list=…)를 넣어 주세요.',
-
-  // 사용자 글 AI 번역(text-translation.mjs, #2441) — 공개 글 옆 '번역 보기'. 새 문구는 t()로만 넣는다.
   'translation.show': '번역 보기',
   'translation.original': '원문 보기',
   'translation.badge': 'AI 번역',
@@ -1443,7 +1421,6 @@ export default {
 'translation.langTh': 'ไทย',
 'translation.langZh': '中文',
 'translation.langEs': 'Español',
-  // #media-preview 화면 글: 영상 카드 공용 파일(media-preview.js)의 단추·상태 안내.
   'media.rangeFrom': '{from}부터',
   'media.invalidLink': '링크를 열 수 없어요. 원본 주소를 확인해 주세요.',
   'media.loadThumbnail': '영상 썸네일 불러오기',
@@ -1516,7 +1493,6 @@ export default {
   'media.kindVideo': '영상',
   'media.kindPhoto': '사진',
   'media.kindLink': '링크',
-  // 회원 제재 안내·운영센터 제재 탭(#2351 3단계) — sanction-text.mjs·sanction-notice.mjs·src/admin-sanctions.js
   'sanction.kind.warn': '경고',
   'sanction.kind.restrict_write': '쓰기 제한',
   'sanction.kind.suspend': '정지',
@@ -1604,7 +1580,6 @@ export default {
   'admin.sanctions.loadFailed': '제재 목록을 불러오지 못했어요.',
   'admin.sanctions.appealCard': '이의 신청 대기',
   'admin.sanctions.weakerThanCurrent': '지금 걸린 제재({kind})보다 가벼운 제재는 걸 수 없어요. 먼저 [풀기]로 풀고 다시 걸어 주세요.',
-  // 사람 페이지(person-page.mjs, #1443·#2504)
   'person.back': '돌아가기',
   'person.loading': '불러오는 중이에요.',
   'person.missingTitle': '없는 페이지예요',
@@ -1635,19 +1610,16 @@ export default {
   'person.momentsMoreFailed': '순간을 더 불러오지 못했어요. 다시 눌러 보세요.',
   'person.momentUntitled': '제목 없는 순간',
   'person.treeUntitled': '트리',
-  // #791 틱톡 담기·재생(moment-source.mjs, tiktok-player.mjs, 담기 창)
   'source.openOn': '{name}에서 열기',
   'tiktok.frameTitle': 'TikTok 영상',
   'tiktok.titleNeeded': '제목을 적어 주세요. 이 영상의 제목을 불러오지 못했어요.',
   'tiktok.playFailed': '바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.',
   'tiktok.previewTitle': 'TikTok 영상',
   'tiktok.previewNote': '재생을 누르면 TikTok 재생기가 열려요.',
-  // #791 2단계 비메오 담기·재생(moment-source.mjs, vimeo-player.mjs, 담기 창)
   'vimeo.frameTitle': 'Vimeo 영상',
   'vimeo.titleNeeded': '제목을 적어 주세요. 이 영상의 제목을 불러오지 못했어요.',
   'vimeo.privateNotice': '공개 영상만 담을 수 있어요.',
   'vimeo.playFailed': '바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.',
-  // --- settings ---
   'settings.eyebrow': '계정',
   'settings.closeAria': '계정 설정 닫기',
   'settings.tabsAria': '설정 묶음',
@@ -1924,7 +1896,6 @@ export default {
   'settings.viewerHideClearBtn': '모두 다시 보기',
   'settings.blockedNote': '숨긴 공개자는 서로의 트리와 댓글이 보이지 않아요. 다시 보게 하면 바로 돌아옵니다.',
   'settings.followsNote': '조용히 팔로우한 공개 기록자예요. 상대에게는 알리지 않아요. 끊으면 바로 빠지고, 되돌리기로 다시 잇습니다.',
-  // --- news ---
   'news.myNewsCloseAria': '내 소식 창 닫기',
   'news.noticesCloseAria': '공지 닫기',
   'news.updatesCloseAria': '닫기',
@@ -1999,7 +1970,6 @@ export default {
   'news.helpStep4': '순간이 {count}개 이상이면 둘러보기에서 다른 팬도 볼 수 있어요(이름·아이디는 보이지 않아요)',
   'news.helpAddMoment': '순간 추가',
   'news.helpFirstMoment': '첫 순간 추가',
-  // --- feedback ---
   'feedback.closeAria': '의견 창 닫기',
   'feedback.journalCloseAria': '사용 일지 닫기',
   'feedback.myPostsCloseAria': '내 의견 닫기',
@@ -2085,4 +2055,20 @@ export default {
   'feedback.journalScoreNone': '안 정함',
   'feedback.myPostsNote': '보낸 의견과 운영센터 답변을 봅니다.',
   'feedback.journalDesignNote': '(선택) 디자인 느낌도 한 줄 남겨 주세요 — 내가 자주 쓰는 ○○와 비교해서: 익숙했던 점 / 어색했던 점',
+  'discover.publicMoment': '공개된 순간',
+  'discover.publicWord': '공개',
+  'discover.me': '나',
+  'discover.myTree': '내 트리',
+  'discover.aiTesterNote': 'AI 테스터가 써 보는 트리예요',
+  'discover.heartCount': '공감 {count}',
+  'discover.commentCount': '댓글 {count}',
+  'discover.saveCount': '담긴 횟수 {count}',
+  'discover.noTreesYet': '(아직 없음)',
+  'discover.searchCountry': '나라 찾기',
+  'discover.searchCountryHint': '나라를 검색해 고르세요',
+  'discover.favoriteCountry': '즐겨찾기',
+  'discover.removeFavoriteCountry': '즐겨찾기에서 빼기',
+  'discover.seenProgress': '{total}개 중 {seen}개 봄',
+  'discover.moreTrees': '다음 공개 트리 보기',
+  'discover.regionLabel': '지역',
 };

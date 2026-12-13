@@ -434,6 +434,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-tree-firstfit-2237.test.mjs
           echo "트리 첫 맞춤 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2663: 크리스마스 미리보기 도구 줄이 좁은 화면에서 트리와 겹치지 않는지 실제 화면에서 잰다. 건너뜀=실패.
+      - name: 크리스마스 도구 줄 겹침 시험(건너뜀=실패 — #2663)
+        env:
+          LT_2663_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-xmas-toolbar-2663.test.mjs
+          echo "크리스마스 도구 줄 겹침 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # B-04: CI에서 한 번도 돌지 않던 시험 연결(건너뜀=실패).
       - name: 보드 범례·바닥 링크 시험(건너뜀=실패 — #932·#937·#850)
         env:
@@ -1560,6 +1571,8 @@ jobs:
           LT_MOMENT_LIST_2614_REQUIRE=1 node --test --test-concurrency=1 tests/v41-moment-list-2614.test.mjs
           # #2627: 같은 영상 구간 순간 셋이 트리 범위 무대에서 따로 넘어가고 댓글이 순간별로 갈린다 — 이 잡에서 함께 잰다.
           LT_STAGE_SAME_VIDEO_2627_REQUIRE=1 node --test --test-concurrency=1 tests/v41-stage-same-video-2627.test.mjs
+          # #2521: 도우미 판 트리 점검 카드와 고칠 단추가 기존 길을 여는지 잰다.
+          LT_TREE_CHECK_2521_REQUIRE=1 node --test --test-concurrency=1 tests/v41-tree-check-2521.test.mjs
           # #2351 2단계: 순간 신고 입구 화면 — 이 잡에서 함께 잰다.
           LT_2351B_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^2351b' tests/v41-explore-moments-1025.test.mjs
           echo "둘러보기 순간 보기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
@@ -1582,6 +1595,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-explore-card-count-pad-2235.test.mjs
           echo "둘러보기 트리 카드 여백 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2633: 둘러보기 화면 정리(안내 자리·붙을 때 선·카드 정보 고정·지역 즐겨찾기·이어 보기) 시험. 건너뜀은 실패로 본다.
+      - name: 둘러보기 화면 정리 시험(건너뜀=실패 — #2633)
+        env:
+          LT_2633_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-explore-2633.test.mjs
+          echo "둘러보기 화면 정리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 둘러보기 카드 보기·미리보기·방문 시험(건너뜀=실패 — #2270)
         env:
           LT_DISCOVER_2270_REQUIRE: '1'

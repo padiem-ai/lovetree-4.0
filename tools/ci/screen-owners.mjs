@@ -67,6 +67,7 @@ export const TEST_OWNERS = {
   "tests/v41-visit-moments-entry-2271.test.mjs": ["explore/settings"],
   "tests/v41-moment-list-2614.test.mjs": ["explore/settings"],
   "tests/v41-stage-same-video-2627.test.mjs": ["explore/settings"],
+  "tests/v41-tree-check-2521.test.mjs": ["explore/settings"],
   "tests/v41-explore-card-story-2270.test.mjs": ["explore/settings"],
   "tests/v41-font-floor-548.test.mjs": ["common"],
   "tests/v41-frame-blank-996.test.mjs": ["common"],
@@ -135,6 +136,7 @@ export const TEST_OWNERS = {
   "tests/v41-topmenu-885.test.mjs": ["shell", "board", "book", "shelf", "map"],
   "tests/v41-tree-layout-777.test.mjs": ["shell", "book"],
   "tests/v41-tree-firstfit-2237.test.mjs": ["shell"],
+  "tests/v41-xmas-toolbar-2663.test.mjs": ["shell"],
   "tests/v41-tree-line-view-row.test.mjs": ["book", "board", "shelf", "map", "shell"],
   "tests/v41-tree-rename-tips-571.test.mjs": ["shell", "book"],
   "tests/v41-tree-tag-small-862.test.mjs": ["shell"],
@@ -142,7 +144,8 @@ export const TEST_OWNERS = {
   "tests/v41-view-a11y-panel.test.mjs": ["shell"],
   "tests/v41-write-panel-868.test.mjs": ["shell"],
   "tests/v41-write-tab-462.test.mjs": ["shell", "book"],
-  "tests/v41-explore-card-count-pad-2235.test.mjs": ["explore/settings"]
+  "tests/v41-explore-card-count-pad-2235.test.mjs": ["explore/settings"],
+  "tests/v41-explore-2633.test.mjs": ["explore/settings"]
 };
 
 // 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.

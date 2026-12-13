@@ -1,6 +1,5 @@
 // #790: 영어 사전. 없는 키는 ko로 대체된다(시험이 목록을 보고한다).
 export default {
-  // #2542: account menu labels and tier badge.
   'account.myReactions': 'My reactions',
   'account.myReactionsNote': 'likes & comments',
   'account.myReactionsUnread': 'Unread reactions to my posts',
@@ -21,7 +20,6 @@ export default {
   'account.tierPro': 'Pro',
   'account.tierMax': 'Max',
   'account.tierAdmin': 'Admin',
-  // Admin usage (#2407)
   'admin.usage.activeToday': 'Active today',
   'admin.usage.activeWindow': 'Active in last {days} days',
   'admin.usage.withdrawalsRequested': 'Withdrawal requests',
@@ -40,7 +38,6 @@ export default {
   'admin.usage.aiAssist': 'Assistant today',
   'admin.usage.aiLimit': 'Cap {limit}',
   'admin.usage.searches': 'Searches today',
-  // #2520 step 1: bookmark import modes and group editing (preview).
   'bookmark.modeTitle': 'How to save',
   'bookmark.importTitle': 'Import bookmarks',
   'bookmark.editHelp': 'Rename, merge, remove or regroup in the preview. Only Confirm saves the videos.',
@@ -76,7 +73,6 @@ export default {
   'bookmark.errNameLong': 'Tree names can be up to {max} characters.',
   'bookmark.errTreeLimit': 'You can make up to {max} trees.',
   'bookmark.errMomentLimit': 'A tree can hold up to {max}.',
-  // #2407 stage 2: daily usage table.
   'admin.usage.dailyTitle': 'Usage, last 7 days',
   'admin.usage.dailyMetric': 'Feature',
   'admin.usage.metric.ai_assist': 'Assistant questions',
@@ -91,7 +87,6 @@ export default {
   'admin.usage.metric.moment_add': 'Moments added',
   'admin.usage.metric.share_create': 'Shares created',
   'admin.usage.metric.visibility_public': 'Made public',
-  // #2407 stage 3: bundle headings, new metrics, notes.
   'admin.usage.bundle.people': 'People',
   'admin.usage.bundle.ai': 'AI',
   'admin.usage.bundle.youtube': 'YouTube API',
@@ -134,7 +129,6 @@ export default {
   'admin.usage.youtubeOverHalf': 'Over 50%',
   'admin.usage.searchEmptyRate': 'No results {empty} · {percent}%',
   'admin.usage.searchEmptyCount': 'No results {empty}',
-  // Common
   'common.login': 'Log in',
   'common.myAccount': 'My account',
   'common.loginPrompt': 'Log in to use this feature.',
@@ -144,7 +138,6 @@ export default {
   'common.emailMasked': 'Hidden',
   'common.momentLimit': 'A tree can hold up to {limit} moments.',
   'common.revisionCheckFailed': "Couldn't check the save number.",
-  // Moment type names (labels.js type)
   'label.type.photo': 'Photo',
   'label.type.video': 'Video',
   'label.type.link': 'Link',
@@ -155,15 +148,11 @@ export default {
   'label.type.archive': 'Archive',
   'label.type.companion': 'Connected moment',
   'label.type.moment': 'Moment',
-  // Settings theme (theme.mjs)
   'settings.themeSessionOnly': "Couldn't save, so this will only apply for this session.",
-  // Panel (video-dup.mjs)
   'panel.videoDupView': 'View that moment',
   'panel.videoDupSkip': 'Skip',
   'panel.videoDupContinue': 'Add anyway',
-  // Board (board-wiring.js)
   'board.themeChanged': 'Switched to the {name} theme.',
-  // Moment view (home.js)
   'moment.sameSongTitle': 'Other stages of the same song',
   'moment.sameSongStage': 'Stage',
   'moment.sameSongBy': 'Stage by @{handle}',
@@ -189,12 +178,9 @@ export default {
   // Book YouTube notice (book-youtube-availability.mjs)
   'book.youtubeUnavailable': "This video can't be played here.",
   'book.watchOnYoutube': 'Watch on YouTube',
-  // Shell (navigation-runtime.mjs)
   'shell.navigationRuntime.uploadBlocked': 'Finish or cancel the file transfer first.',
-  // Board hints (board-layout.js, board-plus.js)
   'board.moreHintScroll': 'There are moments below too. Scroll to see them.',
   'board.moreHintDrag': 'There are moments below too. Drag the empty board to see them.',
-  // Board fullscreen, model and cinema (board.js, board-model.js, board-cinema.js)
   'board.exitFullscreenText': 'Window',
   'board.enterFullscreenText': 'Full screen',
   'board.exitFullscreenAria': 'Window — show the header again',
@@ -213,13 +199,11 @@ export default {
   'board.pause': 'Pause',
   'board.resume': 'Continue',
   'board.enteredFromCinema': 'Entered the memory board from this scene.',
-  // Tree (xmas-tree.mjs)
   'tree.firstMoment': 'First moment',
   'tree.untitled': 'Untitled',
   'tree.selectedPrefix': 'Selected moment · ',
   'tree.firstPrefix': 'First moment · ',
   'tree.momentCount': 'Moment {done}/{total}',
-  // Tree view stage 2 (views/tree/tree.js, #2237): preview card, side panel, connection notes
   'tree.panel.path': 'Connected moments',
   'tree.panel.prev': '← Previous',
   'tree.panel.next': 'Next →',
@@ -247,7 +231,6 @@ export default {
   'tree.panel.me': 'Me',
   'tree.panel.channel': 'Video channel',
   'tree.why.dot': 'Link note: {text}',
-  // #2237 stage 3: pin a path, intent, play
   'tree.path.bar': 'Paths',
   'tree.path.chips': 'Saved paths',
   'tree.path.chipsPrev': 'Scroll paths left',
@@ -300,7 +283,6 @@ export default {
   'tree.play.done': 'End of the path. You can watch it again from the start.',
   'tree.play.apiFailed': 'Could not load the video. Please try again.',
   'tree.play.retry': 'Try again',
-  // Tree toolbar, status line and folded pills (track61-tree.html, tree.js, xmas-ornament-view.mjs)
   'tree.goRoot': 'To the root',
   'tree.fitAria': 'Fit',
   'tree.zoomOutAria': 'Zoom out',
@@ -341,14 +323,12 @@ export default {
   'tree.xmasStarFirst': 'First moment on top',
   'tree.xmasStarRecent': 'Latest moment on top',
   'tree.xmasStarAria': 'Moment placed on the top star',
-  // Board cards and detail (board-card-window.js, board-cards.js, board-detail.js)
   'board.untitledMoment': 'Untitled moment',
   'board.dropHereHint': 'Drag a moment here to place it',
   'board.dragToMove': 'Drag to move',
   'board.enterValidYoutubeUrl': 'Enter a valid YouTube URL',
   'board.youtubePreview': 'YouTube preview',
   'board.watchVideoLarge': 'Watch video large',
-  // --- board ---
   'board.docTitle': 'LoveTree 4.1 · Memory board',
   'board.otherTreeAria': 'Other trees',
   'board.toolbarAria': 'Screen tools',
@@ -503,7 +483,6 @@ export default {
   'board.playFromHereAria': '{label} — play the path from this moment',
   'board.watchThisMoment': 'Watch this moment',
   'board.momentFallback': 'Moment',
-  // Mobile moment picker (mobile-moments.js), wide info panel (wide-info-panel.js), filter names (view-a11y.mjs)
   'board.momentPicker': 'Moment picker',
   'board.mobileSelectedCaption': 'Selected moment',
   'board.momentSelect': 'Choose a moment',
@@ -515,7 +494,6 @@ export default {
   'board.keywordFilterLabel': 'Keyword filter',
   'board.connectionLabel.one': '{count} connected line',
   'board.connectionLabel.other': '{count} connected lines',
-  // --- shelf ---
   'shelf.docTitle': 'LoveTree 4.1 · Library',
   'shelf.brandAria': 'LoveTree home',
   'shelf.brandName': 'LoveTree',
@@ -629,12 +607,9 @@ export default {
   'shelf.findMore': 'Show more',
   'shelf.untitledMoment': 'Untitled moment',
   'shelf.findCount': '{count}',
-  // #2509: map 'path' view guide line.
   'map.heroNetwork': 'Groups are linked by one line each. Tap a moment to see its whole path.',
-  // #2165: wide-screen summary panel title — own tree vs visiting someone else's tree.
   'map.widePanelMine': 'My tree at a glance',
   'map.widePanelOther': 'This tree at a glance',
-  // #1096 Map "Connect": only while on, drag a dot onto another moment to move or link it, and tap a line to unlink a related connection.
   'map.connect.toggle': 'Connect',
   'map.connect.toggleAria': 'Turn on Connect — drag a dot onto another moment to move or link it, and tap a line to unlink a related connection',
   'map.connect.region': 'Connect moments on the map',
@@ -677,16 +652,12 @@ export default {
   'map.connect.err.linked': 'These moments are already linked.',
   'map.connect.err.max': 'This moment has reached the limit of related connections.',
   'map.connect.err.reason': 'The reason can be up to 100 characters.',
-  // #2165 play button names (shared by map and board).
   'map.playFromStart': 'Play from start',
   'map.playFromHere': 'Play from here',
   'map.playFromStartAria': 'Play from start — plays the path from the first moment',
   'map.playFromHereAria': 'Play from here — plays the path from this moment',
-  // Moment detail note label — own tree vs visiting someone else's tree.
   'detail.momentNoteMine': 'My note',
   'detail.momentNoteOther': 'Note left',
-
-  // Shared header (header-state.mjs)
   'header.accountMenuAria': 'My account menu, signed in as {who}',
   'header.emptyInitial': 'Me',
   'header.treePicker': 'Choose a tree',
@@ -718,7 +689,6 @@ export default {
   'header.shelfCarousel': 'Carousel',
   'header.shelf': 'Shelf',
   'header.shelfCarouselAria': 'Carousel library view',
-  // Long-video scene candidates (scene-picks.mjs, #1316) — counts only, never who saved them
   'scenes.fanTitle': 'Scenes other fans saved',
   'scenes.fanItem': '{count} other fans saved from {time}',
   'scenes.chapterTitle': 'Video chapters',
@@ -727,14 +697,12 @@ export default {
   'scenes.chaptersCollapse': 'Show less',
   'scenes.chaptersTruncated': 'Showing the first {count} only',
   'header.shelfAria': 'Shelf view',
-  // Toolbar summary (screen-toolbar.mjs) and theme names
   'header.treeMetaCount.one': '{count} moment',
   'header.treeMetaCount.other': '{count} moments',
   'header.treeMetaLast.one': '{count} moment · last {last}',
   'header.treeMetaLast.other': '{count} moments · last {last}',
   'book.toc': 'Contents',
   'book.momentToc': 'Moment contents',
-  // #2562 follow-up: book screen text (book.js, book-extra.js, book-model.js, book-playback.mjs, track59).
   'book.fromBookmark': 'Imported from bookmarks',
   'book.fromBackup': 'Imported from a backup',
   'book.recordWord': 'Record',
@@ -873,7 +841,6 @@ export default {
   'book.playbackChipsAria': 'Moments to continue with',
   'book.playbackDoneShort': 'All done',
   'book.playbackPrev': '← Previous',
-  // State screens (state-notice.mjs)
   'state.retry': 'Try again',
   'state.retrying': 'Loading…',
   'state.close': 'Close',
@@ -885,7 +852,6 @@ export default {
   'state.failedPlain': 'Couldn’t load {noun}.',
   'state.emptyObject': 'No {noun} yet.',
   'state.emptyPlain': 'No {noun} yet.',
-  // First journey (first-journey.mjs)
   'journey.stepSubject': 'Tree name',
   'journey.stepFirst': 'First moment',
   'journey.stepMemory': 'Leave a memory',
@@ -901,7 +867,6 @@ export default {
   'journey.problemDate': 'Please check the date to remember.',
   'journey.problemNextUrl': 'Add the next link, or press Connect later.',
   'journey.previewEmpty': 'A first moment, still empty',
-  // #2535 A3: shell header·account menu·overflow static strings (index.html data-i18n only)
   'shell.skip': 'Skip to content',
   'shell.brandAria': 'LoveTree 4.1 home',
   'shell.navAria': 'Choose a screen',
@@ -943,7 +908,6 @@ export default {
   'header.writeTitleReading': 'Record a new moment continuing from the selected moment.',
   'header.writeTitleNew': 'Record the first moment of a new tree.',
   'header.writeTitleGuest': 'Create your tree in your signed-in account. Examples are not saved.',
-  // #2562: home inner text (home.js·orbit.js) and app install guide.
   'home.memberEyebrow': 'Welcome back',
   'home.memberTitle': 'Back to that moment.',
   'home.memberDesc': 'Your memories are still here.',
@@ -1021,18 +985,13 @@ export default {
   'updates.cardTitle': 'LoveTree has been updated — {version}',
   'updates.view': 'View',
   'updates.closeAria': 'Dismiss update notice',
-
-  // Tags (tag-line.mjs) — #2369 auto tag badge
   'tag.autoBadge': 'Auto',
-
-  // #2440 discover region · country picker
   'discover.world': 'Worldwide',
   'discover.myCountry': 'My country',
   'discover.pickCountry': 'Pick your country in Settings to browse your country.',
   'discover.fewTrees': 'Few trees from this region yet — worldwide trees follow below.',
   'discover.fewMoments': 'Few moments from this region yet — continuing with worldwide moments.',
   'discover.openSettings': 'Open settings',
-  // Explore screen (#explore)
   'explore.tabTrees': 'Trees',
   'explore.tabMoments': 'Moments',
   'explore.viewAria': 'View',
@@ -1253,7 +1212,6 @@ export default {
   'country.tw': 'Taiwan',
   'settings.countrySaved': 'Country saved. It applies to My country browsing.',
   'settings.countryFailed': 'Could not save your country. Please try again shortly.',
-  // #2249: which AI member reactions to receive.
   'settings.aiScope': 'AI reactions to receive',
   'settings.aiScopeAll': 'Receive all',
   'settings.aiScopeNoComments': 'No comments',
@@ -1261,16 +1219,12 @@ export default {
   'settings.aiScopeSavedAll': 'You will receive all AI member reactions: hearts, comments and saves.',
   'settings.aiScopeSavedNoComments': 'You will receive AI hearts and saves, but not AI comments.',
   'settings.aiScopeFailed': 'Could not change which reactions you receive. Please try again shortly.',
-
-  // Scout draft (shell/scout-draft.mjs) — new tag suggestions when no candidate tags matched (#823)
   'scout.newTags': 'New tag suggestions',
-  // First tree guide (v41/home-first-tree-guide.js) — one-line guide on small screens
   'firstTree.smallLine': 'Add a moment to get started',
   'firstTree.makeFirst': 'Make your first tree',
   'firstTree.discoverHint': 'When your tree has {count} moments, it can be featured in Explore',
   'firstTree.createdNotice': 'Your first tree is ready. Making it public can feature it in Explore. You can change this in tree settings.',
   'scout.assistOpen': 'Ask the AI assistant',
-  // #2501 AI assistant panel, mini window and cards
   'assist.title': 'Assistant',
   'assist.open': 'Open assistant',
   'assist.close': 'Close assistant',
@@ -1283,6 +1237,9 @@ export default {
   'assist.question.sending': 'Sending',
   'assist.question.retry': 'Send again',
   'assist.question.pending': 'Preparing an answer.',
+  'assist.question.slow': 'This is taking a little longer.',
+  'assist.question.stopped': 'The answer was cut off. What arrived so far is kept above.',
+  'assist.question.noanswer': 'No answer can be received right now. Please ask again in a moment.',
   'assist.question.context': 'Included context: {title}',
   'assist.greeting.tree': 'Shall we tidy \'{title}\' together? I only suggest things. Nothing changes until you press \'Save all\' on a card.',
   'assist.greeting.other': 'Open one of your trees to see suggestions for this screen.',
@@ -1307,6 +1264,33 @@ export default {
   'assist.suggest.tree.tidy': 'Fill in untagged moments',
   'assist.suggest.tree.intro': 'Write the tree intro',
   'assist.suggest.tree.branches': 'Suggest splitting branches',
+  'assist.suggest.tree.check': 'Check this tree',
+  'assist.suggest.tree.review': 'Review this tree\'s categories',
+  'assist.check.needTree': 'Open your tree and ask.',
+  'assist.check.clean': 'Everything is tidy',
+  'assist.check.head': 'Here is the check for this tree.',
+  'assist.check.untagged': '{count} moments have no tags',
+  'assist.check.fillTags': 'Fill in tags',
+  'assist.check.scattered': 'The same song is scattered across branches: {song}',
+  'assist.check.scatteredCount': '{count} moments · {branches} branches',
+  'assist.check.gather': 'Gather into one branch',
+  'assist.check.longBranch': 'This branch is too long',
+  'assist.check.longBranchCount': '{count} moments',
+  'assist.check.splitBranch': 'Suggest splitting the branch',
+  'assist.check.duplicate': 'The same clip was added twice',
+  'assist.check.duplicateCount': '{count} moments',
+  'assist.check.open': 'Open it',
+  'assist.check.more': 'And {count} more.',
+  'assist.review.head': 'I reviewed how this tree is organized. Check the findings and proposed fixes.',
+  'assist.review.findings': 'Findings',
+  'assist.review.proposals': 'Proposed fixes — check only the ones you want',
+  'assist.review.apply': 'Apply selected',
+  'assist.review.saved': 'Applied {count} change(s).',
+  'assist.review.kind.mixed_branch': 'Mixed-up branch',
+  'assist.review.kind.scattered_moments': 'The same song is scattered across branches',
+  'assist.review.kind.tag_mismatch': 'A moment has mismatched tags',
+  'assist.review.proposal.tag': 'Change tags on {title} to {tags}',
+  'assist.review.proposal.move': 'Move {title} to the ‘{branch}’ branch',
   'assist.suggest.board.order': 'Recommend a moment order',
   'assist.suggest.board.title': 'Name this board',
   'assist.suggest.board.share': 'Write a one-line share text',
@@ -1347,6 +1331,7 @@ export default {
   'assist.notice.cancelled': 'Stopped. Nothing was changed.',
   'assist.nothing.tidy': 'No untagged moments. Every moment has tags.',
   'assist.nothing.intro': 'There are no moments to write about yet.',
+  'assist.nothing.review': 'There are no moments to review yet.',
   'assist.card.saveAll': 'Save all',
   'assist.card.cancel': 'Cancel',
   'assist.card.nothingChecked': 'Check something to save.',
@@ -1374,8 +1359,6 @@ export default {
   'assist.share.copyWithLine': 'Copy with the line',
   'assist.share.lineSaved': 'Saved the share line.',
   'assist.share.copied': 'Copied with the line.',
-
-  // In-app video search in Easy add (shell/youtube-search.mjs, #2566)
   'youtubeSearch.label': 'Find a video',
   'youtubeSearch.placeholder': 'Search by artist, song, or stage',
   'youtubeSearch.button': 'Search',
@@ -1404,13 +1387,9 @@ export default {
   'assistFind.placeholder': 'e.g. A 2019 concert fancam of this song',
   'assistFind.hint': 'Word search uses keywords; description search uses a sentence.',
   'assistFind.queryNeeded': 'Enter a sentence to search for.',
-
-  // Playlist import (playlist-import.mjs, #822) — failure messages by server reason code
   'playlist.unavailable': 'Not available right now.',
   'playlist.notPublic': "This doesn't look like a public playlist. Please check the address.",
   'playlist.mixUnsupported': "Mixes can't be loaded. Please paste a playlist address (list=…).",
-
-  // User text AI translation (text-translation.mjs, #2441) — "Translate" next to public text. New copy goes through t() only.
   'translation.show': 'Translate',
   'translation.original': 'View original',
   'translation.badge': 'AI translation',
@@ -1439,7 +1418,6 @@ export default {
 'translation.langTh': 'ไทย',
 'translation.langZh': '中文',
 'translation.langEs': 'Español',
-  // Shared video-card (media-preview.js) screen text.
   'media.rangeFrom': 'from {from}',
   'media.invalidLink': 'This link cannot be opened. Check the original address.',
   'media.loadThumbnail': 'Load video thumbnail',
@@ -1512,7 +1490,6 @@ export default {
   'media.kindVideo': 'video',
   'media.kindPhoto': 'photo',
   'media.kindLink': 'link',
-  // Member sanctions (#2351 stage 3)
   'sanction.kind.warn': 'Warning',
   'sanction.kind.restrict_write': 'Write restriction',
   'sanction.kind.suspend': 'Suspension',
@@ -1600,7 +1577,6 @@ export default {
   'admin.sanctions.loadFailed': 'Couldn\'t load sanctions.',
   'admin.sanctions.appealCard': 'Appeals waiting',
   'admin.sanctions.weakerThanCurrent': 'A lighter sanction than the current one ({kind}) can\'t be applied. Lift it first, then apply again.',
-  // Person page (person-page.mjs, #1443·#2504)
   'person.back': 'Go back',
   'person.loading': 'Loading…',
   'person.missingTitle': 'Page not found',
@@ -1631,19 +1607,16 @@ export default {
   'person.momentsMoreFailed': "Couldn't load more moments. Tap to try again.",
   'person.momentUntitled': 'Untitled moment',
   'person.treeUntitled': 'Tree',
-  // #791 TikTok add & playback (moment-source.mjs, tiktok-player.mjs, add dialog)
   'source.openOn': 'Open on {name}',
   'tiktok.frameTitle': 'TikTok video',
   'tiktok.titleNeeded': 'Please add a title. We could not load this video\'s title.',
   'tiktok.playFailed': 'Cannot play it here. Open it from the original link below.',
   'tiktok.previewTitle': 'TikTok video',
   'tiktok.previewNote': 'The TikTok player opens when you press play.',
-  // #791 stage 2 Vimeo add & playback (moment-source.mjs, vimeo-player.mjs, add dialog)
   'vimeo.frameTitle': 'Vimeo video',
   'vimeo.titleNeeded': 'Please add a title. We could not load this video\'s title.',
   'vimeo.privateNotice': 'Only public videos can be added.',
   'vimeo.playFailed': 'Cannot play it here. Open it from the original link below.',
-  // --- settings ---
   'settings.eyebrow': 'Account',
   'settings.closeAria': 'Close settings',
   'settings.tabsAria': 'Settings groups',
@@ -1920,7 +1893,6 @@ export default {
   'settings.viewerHideClearBtn': 'Show all again',
   'settings.blockedNote': 'Hidden authors can’t see each other’s trees or comments. Showing them again restores everything right away.',
   'settings.followsNote': 'People you follow quietly. They aren’t notified. Unfollowing removes them right away, and Undo reconnects.',
-  // --- news ---
   'news.myNewsCloseAria': 'Close My news',
   'news.noticesCloseAria': 'Close notices',
   'news.updatesCloseAria': 'Close',
@@ -1995,7 +1967,6 @@ export default {
   'news.helpStep4': 'With {count} or more moments, other fans can find them in Explore (your name and handle stay hidden)',
   'news.helpAddMoment': 'Add a moment',
   'news.helpFirstMoment': 'Add your first moment',
-  // --- feedback ---
   'feedback.closeAria': 'Close feedback',
   'feedback.journalCloseAria': 'Close journal',
   'feedback.myPostsCloseAria': 'Close My opinions',
@@ -2081,4 +2052,20 @@ export default {
   'feedback.journalScoreNone': 'Not set',
   'feedback.myPostsNote': 'Feedback you sent and replies from the ops center.',
   'feedback.journalDesignNote': '(Optional) Add a line on how the design felt — compared with ○○ you often use: what felt familiar / what felt awkward',
+  'discover.publicMoment': 'Public moment',
+  'discover.publicWord': 'Public',
+  'discover.me': 'Me',
+  'discover.myTree': 'My tree',
+  'discover.aiTesterNote': 'A tree an AI tester is trying out',
+  'discover.heartCount': '{count} likes',
+  'discover.commentCount': '{count} comments',
+  'discover.saveCount': 'Saved {count} times',
+  'discover.noTreesYet': '(none yet)',
+  'discover.searchCountry': 'Find country',
+  'discover.searchCountryHint': 'Search and select a country',
+  'discover.favoriteCountry': 'Favorite',
+  'discover.removeFavoriteCountry': 'Remove from favorites',
+  'discover.seenProgress': 'Seen {seen} of {total}',
+  'discover.moreTrees': 'Show next public trees',
+  'discover.regionLabel': 'Region',
 };

@@ -102,6 +102,7 @@ const {
  LT_AI_ASSIST_ENABLED = '',
  LT_AI_ASSIST_LOCALE = '',
  LT_ASSIST_FIND_ENABLED = '',
+ LT_ASSIST_REVIEW_ENABLED = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
@@ -440,6 +441,7 @@ const aiAssistHandler = createAiAssistHandler({
   assistKey: LT_AI_ASSIST_KEY,
   enabled: LT_AI_ASSIST_ENABLED === '1',
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
+  reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
@@ -459,6 +461,8 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   enabled: LT_AI_ASSIST_ENABLED === '1',
   // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 '1'일 때만 연다(기본 꺼짐). oEmbed 확인은 공용 클라이언트 하나로.
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
+  // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 '1'일 때만 연다(기본 꺼짐). Chat 모드가 준비되기 전에는 켜지 않는다.
+  reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
   oembedClient: youtubeOembedClient,
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,

@@ -1,5 +1,5 @@
 // #823: independent editable scout draft. Opening, editing and closing never persist.
-import {fetchVideoMetadata} from '../video-title.mjs';
+import {fetchVideoMetadata, fetchVimeoMetadata, fetchTiktokMetadata} from '../video-title.mjs';
 import {parseQuickUrl} from '../quick-add.mjs';
 import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle,normalizeCustomEmotions} from '../domain.mjs';
 import {memberPrefs} from '../member-session.mjs';
@@ -277,8 +277,29 @@ export function createScoutDraft(deps){
 
   async function readVideoTitle(url,token){
     const parsed=parseQuickUrl(url,describe);
-    if(parsed.status!=='ok'||parsed.kind!=='youtube'||!parsed.videoId){
-      if(parsed.status==='ok')showUnsupportedAiNotice();
+    if(parsed.status!=='ok')return;
+    // #2645+#2660: 비메오-틱톡도 담기 전에 서버 oEmbed 프록시로 제목을 받아 자동 제목으로 채운다(유튜브와 같은 규칙).
+    // 못 받으면(비공개 포함) '직접 채워 주세요' 안내를 보인다. AI 초안은 유튜브만 부른다.
+    if(parsed.kind==='vimeo'||parsed.kind==='tiktok'){
+      const fetchMeta=parsed.kind==='vimeo'?()=>fetchVimeoMetadata(url,fetchImpl):()=>fetchTiktokMetadata(url,fetchImpl);
+      hideAiNotice();
+      let metaTimer=null;
+      const metaWait=new Promise(resolve=>{metaTimer=setTimeout(()=>resolve(null),4000);});
+      let meta;
+      try{meta=await Promise.race([fetchMeta(),metaWait]);}
+      finally{clearTimeout(metaTimer);}
+      if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url)return;
+      if(!meta?.title){showUnsupportedAiNotice();return;}
+      metaTitle=meta.title;metaVideoId=parsed.videoId||meta.videoId||'';metaChannel=typeof meta.channel==='string'?meta.channel:'';
+      if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
+        fields.title.value=shortenedTitle(meta.title);
+        autoTitle=fields.title.value;
+        refreshTagsIfAutomatic();
+      }
+      return;
+    }
+    if(parsed.kind!=='youtube'||!parsed.videoId){
+      showUnsupportedAiNotice();
       return;
     }
     hideAiNotice();

@@ -1172,6 +1172,12 @@ async function openTreePanelFixture(context, base, path, theme, note, thumbnails
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.theme', theme);
   }, theme);
+  await context.addInitScript(() => {
+    window.__lt1763DateStyles = 0;
+    addEventListener('message', event => {
+      if (event.data?.type === 'lt41-date-style') window.__lt1763DateStyles += 1;
+    });
+  });
   const publicVisit = path === 'visit';
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -1206,7 +1212,11 @@ async function openTreePanelFixture(context, base, path, theme, note, thumbnails
     return !view?.hidden && view?.contentDocument?.querySelector('#cards [data-id="m2"]')
       && Boolean(view.contentWindow.LTDEMO?.visitReadOnly) === publicVisit;
   }, publicVisit);
-  return { page, frame: await (await page.$('#view')).contentFrame() };
+  const frame = await (await page.$('#view')).contentFrame();
+  // 셸은 첫 값과 같은 날짜 표기를 1600ms 뒤 한 번 더 보낸다. 같은 값이어도 트리는 카드 DOM을 다시 만들어
+  // 그 사이의 닫기·자판 순서가 초점을 잃을 수 있으므로, 이 시험의 사용자 동작은 두 신호를 받은 안정 상태에서 시작한다.
+  await frame.waitForFunction(() => window.__lt1763DateStyles >= 2, null, { timeout: 10000 });
+  return { page, frame };
 }
 
 test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 이어진다', {
@@ -1325,15 +1335,16 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           assert.equal(await first.getAttribute('aria-pressed'), 'false');
           assert.equal(await second.getAttribute('aria-pressed'), 'true');
           await close.click();
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
+          await frame.waitForFunction(() => document.getElementById('treeDetail').hidden && document.activeElement?.dataset.id === 'm2');
           assert.equal(await panel.isVisible(), false);
           assert.deepEqual(await stage.boundingBox(), closedBox, '닫으면 트리가 전체 폭으로 돌아옴');
           assert.equal(await second.evaluate(node => node === document.activeElement), true, '닫은 뒤 마지막으로 고른 칸에 초점');
 
           await first.press('Enter');
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'visible' });
+          await panel.waitFor({ state: 'visible' });
+          await frame.waitForFunction(() => document.activeElement?.id === 'treeDetailClose');
           await page.keyboard.press('Escape');
-          if (width === 844 && path === 'visit') await panel.waitFor({ state: 'hidden' });
+          await frame.waitForFunction(() => document.getElementById('treeDetail').hidden && document.activeElement?.dataset.id === 'm1');
           assert.equal(await panel.isVisible(), false);
           assert.equal(await first.evaluate(node => node === document.activeElement), true, 'Esc로 닫은 뒤 첫 칸에 초점');
           await second.click();
@@ -1343,6 +1354,53 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           await context.close();
         }
       });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#2648 날짜 표기를 두 번 받아도 카드를 다시 그리지 않고, 값이 바뀌면 새 표기로 그리고 초점을 돌려준다', {
+  skip: REQUIRE ? false : skip || 'LT_TREE_777_REQUIRE=1 일 때 실행', timeout: 120_000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const sendDateStyle = (page, value) => page.evaluate(v => {
+      document.querySelector('#view').contentWindow.postMessage({ type: 'lt41-date-style', value: v }, location.origin);
+    }, value);
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const label = width + '×' + height;
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        const { page, frame } = await openTreePanelFixture(context, base, 'own', 'night');
+        // 셸이 뜰 때 보내는 두 번째 알림(1.6초 뒤)이 먼저 지나간 뒤에 잰다.
+        await frame.waitForTimeout(2000);
+        const card = frame.locator('#cards [data-id="m2"]');
+        await card.focus();
+        assert.equal(await frame.evaluate(() => document.activeElement?.dataset?.id), 'm2', label + ' — 시험 시작: 둘째 카드 초점');
+        assert.ok((await card.textContent()).includes('2026. 01. 02'), label + ' — 처음 표기는 점 표기');
+        await frame.evaluate(() => { window.__lt2648Card = document.querySelector('#cards [data-id="m2"]'); });
+        await sendDateStyle(page, 'dot');
+        await sendDateStyle(page, 'dot');
+        await frame.waitForTimeout(200);
+        assert.equal(await frame.evaluate(() => document.querySelector('#cards [data-id="m2"]') === window.__lt2648Card), true, label + ' — 같은 표기를 두 번 받아도 카드 DOM이 바뀌지 않음');
+        assert.equal(await frame.evaluate(() => document.activeElement === window.__lt2648Card), true, label + ' — 같은 표기 뒤에도 카드 초점 유지');
+        await sendDateStyle(page, 'dash');
+        await frame.waitForTimeout(200);
+        assert.ok((await card.textContent()).includes('2026-01-02'), label + ' — 값이 바뀌면 날짜가 새 표기로 바뀜');
+        assert.equal(await frame.evaluate(() => document.activeElement?.dataset?.id === 'm2' && document.activeElement?.classList.contains('ts-card')), true, label + ' — 다시 그린 뒤 초점이 카드에 돌아옴');
+        await frame.evaluate(() => { window.__lt2648Card = document.querySelector('#cards [data-id="m2"]'); });
+        await sendDateStyle(page, 'dash');
+        await frame.waitForTimeout(200);
+        assert.equal(await frame.evaluate(() => document.querySelector('#cards [data-id="m2"]') === window.__lt2648Card), true, label + ' — 바뀐 표기를 또 받아도 카드 DOM이 바뀌지 않음');
+        assert.equal(await frame.evaluate(() => document.activeElement === window.__lt2648Card), true, label + ' — 바뀐 표기 뒤에도 카드 초점 유지');
+      } finally { await context.close(); }
     }
   } finally {
     await browser?.close();

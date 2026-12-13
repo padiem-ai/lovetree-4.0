@@ -228,6 +228,19 @@ export function normalizeStartPlace(value) {
 export function normalizeCountry(value) {
   return typeof value === 'string' && /^[a-z]{2}$/.test(value) ? value : '';
 }
+// #2633 4번: 둘러보기 지역 즐겨찾기 나라 — 계정 설정(state.prefs.favoriteCountries)에 코드 순서로 저장한다.
+// 잘못된 값·중복을 버리고, 너무 긴 목록은 24개에서 끊는다(미설정은 기본값 만들지 않음).
+export function normalizeFavoriteCountries(value) {
+  const list = Array.isArray(value) ? value : [];
+  const out = [];
+  for (const item of list) {
+    const code = normalizeCountry(item);
+    if (!code || out.includes(code)) continue;
+    out.push(code);
+    if (out.length >= 24) break;
+  }
+  return out;
+}
 // #2530: 번역 언어 고름 — 코드(두세 글자)는 소문자로, 아니면 사용자가 쓴 이름 그대로(공백 접고 60자까지). 미설정은 null(기본값 만들지 않음).
 export function normalizeTranslationLang(value) {
   if (typeof value !== 'string') return null;
@@ -341,6 +354,8 @@ export function normalizePrefs(value) {
   if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
   // #2440: 나라는 설정에서 고르기 전까지 기본값을 만들지 않는다(미설정 = 없음).
   if (Object.hasOwn(raw, 'country')) known.country = normalizeCountry(raw.country);
+  // #2633: 지역 즐겨찾기는 고르기 전까지 기본값을 만들지 않는다(미설정 = 없음).
+  if (Object.hasOwn(raw, 'favoriteCountries')) known.favoriteCountries = normalizeFavoriteCountries(raw.favoriteCountries);
   // #2530: 번역 언어는 고르기 전까지 기본값을 만들지 않는다(미설정 = 화면 언어).
   if (Object.hasOwn(raw, 'translationLang')) {
     const translationLang = normalizeTranslationLang(raw.translationLang);

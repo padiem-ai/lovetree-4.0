@@ -98,7 +98,23 @@ function collectInFrame(options = {}) {
       // 그림자 DOM 안의 글자(첫 화면의 순간 목록 등)는 문서의 elementFromPoint 가 호스트만 돌려줘 늘 '가려짐'으로 읽힌다 — shadowAware 일 때는 그 글자가 속한 뿌리에서 묻는다.
       const root = options.shadowAware && el.getRootNode && el.getRootNode().elementFromPoint ? el.getRootNode() : document;
       const top = root.elementFromPoint(rects[0].x + rects[0].w / 2, rects[0].y + rects[0].h / 2);
-      const covered = !(top && (top === el || el.contains(top) || top.contains(el) || (top.getRootNode && top.getRootNode().host && (el.contains(top.getRootNode().host) || top.getRootNode().host.contains(el)))));
+      // #2633: 분할 카드에서는 카드 전체를 덮는 .community-card-open 아래 글자(제목·설명)가 '가려짐'으로 읽힌다.
+      // 덮개는 투명 단추라 글자를 가리지 않으므로, 같은 카드 안의 덮개가 맨 위에 있어도 가려진 것으로 보지 않는다.
+      // 맨 아래 줄(.community-card-meta)은 직접 텍스트가 없고 감정·날짜·수 칩 자식들의 글자만 있으므로, 그 자식들도 함께 본다.
+      const cardOpen = top && top.classList && top.classList.contains('community-card-open') ? top.closest('.community-card') : null;
+      let covered = !(top && (top === el || el.contains(top) || top.contains(el) || (cardOpen && cardOpen.contains(el)) || (top.getRootNode && top.getRootNode().host && (el.contains(top.getRootNode().host) || top.getRootNode().host.contains(el)))));
+      if (covered && el.classList && el.classList.contains('community-card-meta')) {
+        // 자식 글자의 위치에서도 덮개가 글자를 가리는지 다시 본다(덮개 아래여도 가려진 것으로 보지 않는다).
+        for (const child of el.querySelectorAll('*')) {
+          const cs2 = getComputedStyle(child);
+          if (cs2.display === 'none' || cs2.visibility === 'hidden') continue;
+          const b = child.getBoundingClientRect();
+          if (b.width < 2 || b.height < 2) continue;
+          const t2 = root.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          const co2 = t2 && t2.classList && t2.classList.contains('community-card-open') ? t2.closest('.community-card') : null;
+          if (t2 && (t2 === child || t2 === el || el.contains(t2) || t2.contains(child) || t2.contains(el) || (co2 && co2 === el.closest('.community-card')))) { covered = false; break; }
+        }
+      }
       const fill = cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color ? cs.webkitTextFillColor : cs.color;
       const opacity = up(el).reduce((product, n) => product * Number(getComputedStyle(n).opacity || 1), 1);
       const scale = up(el).reduce((product,n)=>{const transform=getComputedStyle(n).transform;return transform==='none'?product:product*Math.hypot(new DOMMatrixReadOnly(transform).c,new DOMMatrixReadOnly(transform).d);},1);

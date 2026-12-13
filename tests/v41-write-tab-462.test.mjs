@@ -202,6 +202,45 @@ test('#462 ＋ 순간 추가는 늘 새 순간이다 — 직전에 연 "이 순�
   } finally { h.restore(); }
 });
 
+test('#2647 후보를 고른 뒤에는 어떤 순서로 열어도 순간 추가에서 삭제 단추를 숨긴다', () => {
+  const bus = new EventTarget();
+  const prevAdd = globalThis.addEventListener;
+  const prevDispatch = globalThis.dispatchEvent;
+  globalThis.addEventListener = bus.addEventListener.bind(bus);
+  globalThis.dispatchEvent = bus.dispatchEvent.bind(bus);
+  const h = shell();
+  try {
+    const pick = () => globalThis.dispatchEvent(new CustomEvent('lt41-quickadd-pick', {detail: {url: URL_OK}}));
+    // 처음 열 때(아직 수정 모드를 연 적이 없음 — 마크업 기본값 그대로)
+    pick();
+    assert.equal(h.shown(), 'easy', '후보를 고르면 쉬운 추가로 열린다');
+    assert.equal(h.els['quick-url'].value, URL_OK, '고른 주소가 칸에 들어 있다');
+    h.els['write-tab-detailed'].onclick();
+    assert.equal(h.els['delete-moment'].hidden, true, '처음 연 순간 추가에서도 삭제 단추는 숨는다');
+    assert.equal(h.panels.editorMode(), 'add');
+    // 수정 → 닫고 → 후보 고르기
+    h.panels.openEditor('edit');
+    assert.equal(h.els['delete-moment'].hidden, false, '수정 모드에서는 삭제 단추가 보인다');
+    h.dialog.close();
+    pick();
+    h.els['write-tab-detailed'].onclick();
+    assert.equal(h.els['delete-moment'].hidden, true, '수정을 닫고 후보로 열어도 삭제 단추는 숨는다');
+    assert.equal(h.els['write-panel-title'].textContent, '순간 추가', '제목도 순간 추가로 돌아온다');
+    // 수정 → 닫지 않고 → 후보 고르기
+    h.panels.openEditor('edit');
+    assert.equal(h.els['delete-moment'].hidden, false, '수정 모드에서는 삭제 단추가 보인다');
+    pick();
+    h.els['write-tab-detailed'].onclick();
+    assert.equal(h.els['delete-moment'].hidden, true, '수정을 닫지 않고 후보로 열어도 삭제 단추는 숨는다');
+    assert.equal(h.els['write-panel-title'].textContent, '순간 추가', '제목도 순간 추가로 돌아온다');
+    assert.equal(h.panels.editorMode(), 'add');
+  } finally {
+    h.restore();
+    if (prevAdd === undefined) delete globalThis.addEventListener; else globalThis.addEventListener = prevAdd;
+    if (prevDispatch === undefined) delete globalThis.dispatchEvent; else globalThis.dispatchEvent = prevDispatch;
+  }
+});
+
 test('#462 키보드: 보이는 화면 높이·위치를 창에 넘긴다(모바일 CSS가 쓴다)', async () => {
   assert.equal(viewportBox(null), null);
   assert.equal(viewportBox({height: 0}), null);

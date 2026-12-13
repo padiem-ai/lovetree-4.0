@@ -83,6 +83,11 @@ export function createCommunityScreen(deps) {
   const shareContext=watchCommunityShare();
   let mountPanel;
   let opening=false;
+  let keyboardEntry=false;
+  document.addEventListener('pointerdown', () => { keyboardEntry=false; }, true);
+  document.addEventListener('keydown', event => {
+    if (['Tab','Enter',' '].includes(event.key)) keyboardEntry=true;
+  }, true);
 
   function startExplore() {
     if (opening) return;
@@ -166,7 +171,7 @@ export function createCommunityScreen(deps) {
     // 주소도 다른 화면과 같은 방식 — 탭·메뉴로 열 때는 #explore 기록을 새로 쌓는다.
     // 주소(#explore·#explore/moments)로 열렸다면 이미 주소가 있으니 덮지 않는다.
     if (!exploreHash()) { history.pushState(null, '', '#explore'); setHandled?.('#explore'); }
-    try { dialog.focus(); } catch { /* 초점은 그대로 둔다 */ }
+    try { dialog.focus({preventScroll:true,focusVisible:keyboardEntry}); } catch { /* 초점은 그대로 둔다 */ }
   }
 
   // 모든 닫기 길(화면 이동·로고·공유 판·요청 닫기)이 공용 closeDialog()를 거쳐 이 규칙으로 모인다.

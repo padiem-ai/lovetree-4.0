@@ -55,10 +55,13 @@ function treeMix1010({ subject, count }) {
   return t;
 }
 
-async function boot1010(browser, { width = 1440, member = true, mix = false, theme = '', motion = false } = {}) {
+async function boot1010(browser, { width = 1440, member = true, mix = false, theme = '', motion = false, returning = false } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  if (returning) await ctx.addInitScript(() => {
+    try { localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {}
+  });
   // 셸 문서가 받는 메시지를 기록한다 — 예시 카드 누름이 lt41-example로 이어지는지 잰다.
   await ctx.addInitScript(t => {
     window.__lt1010msgs = [];
@@ -97,6 +100,60 @@ async function close1010({ server, ctx }) {
   await ctx.close();
   await new Promise(r => server.close(r));
 }
+
+test('#2649 새 소식이 먼저 와도 늦게 확인된 회원에게만 카드를 보인다', { skip: REQUIRE1010 ? false : skip1010, timeout: 90000 }, async t => {
+  if (skip1010) assert.fail(skip1010);
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium1010.launch({ headless: true });
+  try {
+    for (const member of [true, false]) await t.test(member ? '기존 회원' : '첫 방문', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      let releaseWorkspace;
+      const workspaceGate = new Promise(resolve => { releaseWorkspace = resolve; });
+      try {
+        const trees = [tree1010({ subject: '시험 트리', count: 2 })];
+        const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true };
+        await ctx.route('**/*', async route => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+          if (u.pathname === '/api/workspace') {
+            await workspaceGate;
+            return route.fulfill(member
+              ? { status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }
+              : { status: 401, contentType: 'application/json', body: '{"ok":false}' });
+          }
+          if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => document.querySelector('#account-updates.has-dot'), null, { timeout: 20000 });
+        assert.equal(await page.evaluate(() => window.LT41_FIRST_VISIT), true, '첫 방문 표식을 지우지 않은 조건');
+        assert.equal(await page.locator('#updates-card').evaluate(el => el.hidden), true, '작업 공간 확인 전에는 카드를 숨긴다');
+        assert.equal(await page.locator('#updates-card-text').textContent(), '', '새 소식이 먼저 도착했지만 문구는 아직 없다');
+        releaseWorkspace();
+        await page.waitForFunction(member
+          ? () => document.documentElement.dataset.ltMemberSynced === '1'
+          : () => document.documentElement.dataset.ltMemberFailed === 'login', null, { timeout: 20000 });
+        if (member) {
+          await page.locator('#updates-card').waitFor({ state: 'visible', timeout: 10000 });
+          assert.match(await page.locator('#updates-card-text').textContent(), /\d+\.\d+\.\d+/, '기존 회원의 새 소식 문구');
+        } else {
+          assert.equal(await page.locator('#updates-card').evaluate(el => el.hidden), true, '작업 공간이 없는 첫 방문은 계속 숨긴다');
+          assert.equal(await page.locator('#updates-card-text').textContent(), '');
+          assert.equal(await page.evaluate(() => localStorage.getItem('lt41.updatesCardDay')), null, '첫 방문에서 카드 본 날짜를 쓰지 않는다');
+        }
+      } finally {
+        releaseWorkspace();
+        await ctx.close();
+      }
+    });
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 
 // #1204(대표 결정 11-23): 첫 화면 단추 아래의 안내 문장(감상 예시·테두리 카드·드래그 힌트)을 모든 상태에서 없앴다.
 // 아래 네 시험은 상태마다 안내 줄이 다시 생기지 않는지 확인한다.
@@ -276,7 +333,7 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
   const browser = await chromium1010.launch({ headless: true });
   try {
     for (const theme of ['night', 'garden']) for (const width of [1440, 1920]) {
-      const h = await boot1010(browser, { width, theme, motion: true });
+      const h = await boot1010(browser, { width, theme, motion: true, returning: true });
       try {
         await h.frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none'); }, null, { timeout: 20000 });
         // 새 소식 카드는 안내 줄 큐(#353)를 탄다 — 토스트가 먼저 떠 있으면 카드 글자가 차 있어도

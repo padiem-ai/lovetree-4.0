@@ -15,7 +15,7 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 }
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
-export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, shares = [], init } = {}) {
+export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, reviewEnabled = false, shares = [], init } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   if (init) await context.addInitScript(init);
@@ -35,9 +35,9 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
     }
     if (url.pathname === '/api/workspace') return route.fulfill(json(workspace));
     if (url.pathname === '/api/account') return route.fulfill(json({ ok: true, subject: workspace.subject, email: 'member@example.test' }));
-    if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled, findEnabled }));
+    if (url.pathname === '/api/ai-assist/status') return route.fulfill(json({ ok: true, enabled, findEnabled, reviewEnabled }));
     if (url.pathname === '/api/shares' && method === 'GET') return route.fulfill(json({ ok: true, shares }));
-    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask|find)$/)?.[1];
+    const lane = url.pathname.match(/^\/api\/ai-assist\/(tree-tidy|intro|ask|find|tree-review)$/)?.[1];
     if (lane) {
       const sent = route.request().postDataJSON();
       record.assistCalls.push({ lane, body: sent, at: Date.now() });
@@ -68,3 +68,5 @@ export const askReply = (text, card) => ({ sse: `event: delta\ndata: ${JSON.stri
 // #2502: 말로 찾기 가짜 답은 우리 서버가 돌려주는 모양(items·partial·dropped) 그대로다.
 export const findReplyItem = (n) => ({ url: `https://www.youtube.com/watch?v=findvideo0${n}`, videoId: `findvideo0${n}`, title: `실제 제목 ${n} — 2019 콘서트 봄날 직캠`, channel: '실제 채널', thumbnail: `https://i.ytimg.com/vi/findvideo0${n}/hqdefault.jpg`, why: '2019 콘서트에서 부른 직캠이에요' });
 export const findReply = (count = 5, { partial = false, dropped = 0 } = {}) => ({ items: Array.from({ length: count }, (_, i) => findReplyItem(i + 1)), partial, dropped });
+// #2521 2단계 A: 분류 점검 가짜 답은 우리 서버가 돌려주는 모양(status·findings·proposals) 그대로다.
+export const reviewReply = ({ findings = [], proposals = [], status = 'ok', considered = 0, remaining = 0 } = {}) => ({ status, findings, proposals, considered, remaining });

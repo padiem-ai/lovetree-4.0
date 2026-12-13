@@ -71,4 +71,8 @@ html[data-lt-tree-shape="xmas"] .lt-tree-xmas-card:focus-visible{
     height:44px;min-height:44px;line-height:1.2;font-size:12px;padding:0 4px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices :is(select,label)[hidden]{display:none}
+  /* #2663: 넘치는 도구를 접은 '…' 단추가 셋째 줄로 내려가면 도구 줄 높이에 포함한다 —
+     작업 영역(--lt-content-top)이 그만큼 아래로 내려가 나무와 겹치지 않는다. '…'가 없으면 두 줄 그대로다. */
+  html[data-v41-screen="tree"]:has(.lt-tree-xmas-choices):has(.lt-toolbar-more:not([hidden])){--lt-toolbar-height:152px}
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices):has(.lt-toolbar-more:not([hidden])){height:152px}
 }

@@ -220,6 +220,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 @media(max-width:780px){
  #community-tree-panel{display:flex;flex-direction:column}
  #community-tree-panel .panel-heading,
+ #community-tree-panel .panel-heading .panel-note,
  #community-tree-panel > .panel-note{display:none}
  #community-search-form{order:1;margin:44px 0 0;width:100%;box-sizing:border-box}
  #community-popular-stages{order:3;margin:0}
@@ -237,9 +238,15 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* 둘러보기: 탭·검색·정렬을 고정 높이의 한 줄로. 색은 기존 토큰만 사용한다. */
 /* #1766: 한 줄의 높이를 48px로 맞춘다(작은 쪽을 올려 맞추고, 누름 영역은 44px 이상 유지). */
-#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px;background:var(--lt-stage);box-shadow:0 1px 0 var(--lt-role-line)}
+#community-panel .community-top-row{position:sticky;top:0;z-index:22;display:flex;align-items:center;gap:8px;width:auto;min-width:0;height:48px;margin:0 0 18px;background:var(--lt-stage);box-shadow:none}
+/* #2633 2번: 아래 선은 줄이 위에 붙어 스크롤된 뒤에만 보인다. 처음 화면에서는 선이 없다. */
+#community-panel .community-top-row.is-stuck{box-shadow:0 1px 0 rgba(245,241,233,.4)}
 /* #2543 후속: 붙었을 때 패널 안쪽 여백(위 26px·휴대폰 20px) 틈으로 카드가 비치지 않게 바탕을 같은 색으로 덮는다. 제목·안내문은 이 띠 위로 그린다. */
 #community-panel .community-top-row::before{content:"";position:absolute;left:0;right:0;top:-26px;height:26px;background:var(--lt-stage)}
+/* #2633 1번: ※ 안내는 제목 두 줄 아래쪽 끝 높이·오른쪽 정렬로 옮긴다.
+   제목 블록을 오른쪽 정렬된 한 줄(안내)을 감싸는 줄로 바꾸고, 안내만 아래쪽 끝에 둔다. */
+#community-panel #community-tree-panel .panel-heading{align-items:flex-end;width:min(100%,var(--lt-explore-max,1500px));max-width:none}
+#community-panel #community-tree-panel .panel-heading .community-note{flex:0 1 auto;margin:0 0 4px;text-align:right;white-space:nowrap}
 #community-panel #community-tree-panel .panel-heading,#community-panel #community-tree-panel .panel-note{position:relative;z-index:30}
 @media(max-width:780px){#community-panel .community-top-row::before{top:-20px;height:20px}}
 #community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:48px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
@@ -629,6 +636,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 @media (min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  /* #1779: 세로가 짧은 화면에서는 큰 제목·설명을 접어 첫 카드 줄이 처음부터 보이게 한다. 글자는 줄이지 않는다. */
  #community-tree-panel .panel-heading,
+ #community-tree-panel .panel-heading .panel-note,
  #community-tree-panel > .panel-note{display:none}
  #community-panel[data-lt-panel="full"]:has(#community-tab-trees[aria-selected="true"]){
   overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;
@@ -795,20 +803,24 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* #1858: 큰 화면의 검색 결과에만 더 많은 열을 둔다. */
 @media(min-width:1920px){
- #community-panel #community-tree-panel .community-results{max-width:1600px}
+ #community-panel #community-tree-panel{--lt-explore-max:1600px}
  #community-panel #community-list{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media(min-width:2560px){
- #community-panel #community-tree-panel .community-results{max-width:1920px}
+ #community-panel #community-tree-panel{--lt-explore-max:1920px}
  #community-panel #community-list{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
+/* #2633 2번: 단추 줄 폭과 바탕을 카드 줄 폭과 같게 한다. 고정 1500px를 없애고 카드 줄과 같은 박스에 붙인다.
+   줄을 카드 줄과 같은 최대 폭·가운데 정렬로 맞추고, 양옆으로 삐져나오지 않게 너비를 카드 줄 안에 제한한다. */
+#community-panel .community-top-row{width:min(100%,var(--lt-explore-max,1920px));margin-inline:auto;box-sizing:border-box}
+#community-panel #community-tree-panel :is(.community-top-row,.community-results){max-width:var(--lt-explore-max,1920px)}
 
 /* #1893: 트리 목록의 탭과 도구를 같은 44px 알약으로 맞춘다. */
 #community-panel[data-lt-panel=full]:has(.community-top-row:not(.is-moments)){padding-block-start:26px}
 /* #2235: 순간 보기도 트리 보기와 같은 26px 위 여백으로 전환 단추 자리를 맞춘다(머리줄은 위에서 접었다). */
 @media(min-width:781px){#community-panel:has(#community-tab-moments[aria-selected="true"]){padding-block-start:26px}}
 #community-panel:has(.community-top-row:not(.is-moments)) .community-top{display:none}
-#community-panel .community-top-row:not(.is-moments){height:48px;margin-bottom:6px}
+#community-panel .community-top-row:not(.is-moments){height:48px;margin-bottom:18px}
 #community-panel .community-top-row:not(.is-moments) .community-tabs{height:48px}
 /* #1942 9번: 탭의 크기·쉬는 모양은 트리·순간 두 보기에서 같다(순간 보기만 88×48 금색 채움이었다). */
 #community-panel .community-top-row .community-tabs button,

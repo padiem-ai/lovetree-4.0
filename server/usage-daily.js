@@ -22,6 +22,11 @@ export const USAGE_METRICS = Object.freeze([
   'assist_intro_failed',
   'assist_intro_unavailable',
   'assist_intro_limit',
+  // #2521 2단계 A: 분류 점검(tree_review)도 같은 이름 규칙으로 센다.
+  'assist_tree_review',
+  'assist_tree_review_failed',
+  'assist_tree_review_unavailable',
+  'assist_tree_review_limit',
   // #2407 3단계: 묶음별로 빠진 숫자를 같은 표에 metric 이름만 더해 센다(새 표·migration 없음).
   // 사람: 접속 기록이 실제로 쓰인 날만 센다(24시간 쓰로틀 그대로 — 일별 고유 방문자 근사).
   'visitors',

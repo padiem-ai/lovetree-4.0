@@ -74,6 +74,8 @@
 #community-panel .community-cover-badge{display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-ink);color:var(--lt-paper);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
 /* #1273 7번: 사람 카드의 기본 배지와 달리 AI 명예회원은 장미 토큰으로 구분한다(새 색 없음). */
 #community-panel .community-cover-badges .community-ai{position:static;z-index:auto;top:auto;left:auto;background:color-mix(in srgb,var(--lt-rose) 22%,var(--lt-ink))}
+/* #2633: 분할 카드는 표지 배지가 덮개 단추를 막지 않게 한다(표시는 그대로, 눌림은 단추가 받는다). */
+#community-panel .community-card-split .community-cover-badges{pointer-events:none}
 #community-panel .community-cover-badge.community-ai{border-color:var(--lt-rose);color:var(--lt-rose-on-dark)}
 /* #1026 묶음 D: 사진은 다 받은 뒤 0.2초로 나타난다. 칸 크기(aspect-ratio)는 처음부터 같다. */
 #community-panel .community-cover-image{transition:opacity .2s ease}
@@ -96,8 +98,46 @@
 /* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
 #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+/* #2633 3번: 카드 정보 자리 고정 — 제목 한 줄, 설명 두 줄 높이 고정, 맨 아래 한 줄은 카드 바닥에 붙인다. */
+#community-panel .community-card .community-card-title{-webkit-line-clamp:1}
+#community-panel .community-card:focus .community-card-title{-webkit-line-clamp:unset}
+#community-panel .community-card-owner{flex:none}
+#community-panel .community-card-moment.community-card-story{flex:none;min-height:calc(13px*1.45*2);-webkit-line-clamp:2}
+#community-panel .community-card-meta.community-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;margin-top:auto;padding-top:8px;border-top:1px solid var(--lt-line-paper);-webkit-line-clamp:unset;white-space:normal;overflow:visible;text-overflow:clip}
+#community-panel .community-card-footer-left{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap}
+#community-panel .community-card-emotion{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border-radius:var(--lt-r-pill);background:color-mix(in srgb,var(--lt-role-accent-bg) 28%,var(--lt-card-info));color:var(--lt-card-info-ink);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+#community-panel .community-card-date{font-size:12px;line-height:1.2;white-space:nowrap}
+#community-panel .community-card-counts{display:flex;align-items:center;gap:8px;flex:none;color:var(--lt-card-info-ink)}
+#community-panel .community-card-count{display:inline-flex;align-items:center;gap:3px;font-size:13px;line-height:1.2}
+#community-panel .community-card-count-icon{width:16px;height:16px;flex:none}
+#community-panel .community-card-count-empty{color:var(--lt-card-info-muted)}
+@media(max-width:640px){
+ #community-panel .community-card-meta.community-card-footer{gap:3px;margin-inline:10px 7px}
+ #community-panel .community-card-footer-left{flex:1;gap:3px}
+ #community-panel .community-card-emotion{display:block;padding:4px;white-space:nowrap}
+ #community-panel :is(.community-card-emotion,.community-card-date,.community-card-weekly,.community-card-count-num){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #community-panel .community-card-date{letter-spacing:-.02em;word-spacing:-.2em}
+ #community-panel .community-card-counts{flex:0 1 auto;min-width:0;max-width:60%;gap:2px}
+ #community-panel .community-card-count{min-width:0;gap:1px;font-size:12px}
+ #community-panel .community-card-count-icon{width:12px;height:12px}
+}
+#community-panel .community-region-option-empty{opacity:.55}
+#community-panel .community-region-row{display:flex;align-items:center;gap:4px}
+#community-panel .community-region-row .community-region-option{flex:1;min-width:0;text-align:start}
+#community-panel .community-region-star{flex:none;width:44px;min-height:44px;padding:0;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-weight:700}
+#community-panel .community-region-star[aria-pressed=true]{color:var(--lt-accent-orange)}
+#community-panel .community-region-search{display:flex;flex-direction:column;gap:6px;padding:8px 2px 2px;border-top:1px solid var(--lt-line-paper)}
+#community-panel .community-region-search-label{font-size:12px;color:var(--lt-muted)}
+#community-panel .community-region-search-input{min-height:40px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);padding:0 12px}
+#community-panel .community-region-search-results{display:flex;flex-direction:column;gap:2px}
+#community-panel .community-seen-progress{font-size:13px;color:var(--lt-muted);margin-inline-start:10px}
+#community-panel .community-more-row{display:flex;align-items:center;gap:6px}
 @media(min-width:1440px){
  #community-panel :is(.community-card-owner,.community-card-meta,.community-card-saves,.community-cover-badge){font-size:14px}
+ #community-panel .community-card-meta.community-card-footer{font-size:14px}
+ #community-panel .community-card-moment.community-card-story{font-size:14px;min-height:calc(14px*1.3*2)}
+ #community-panel .community-card-date{font-size:14px}
+ #community-panel .community-card-count{font-size:14px}
  #community-panel .community-cover-badge.community-ai{color:var(--lt-paper)}
  #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){line-height:1.3}
 }
@@ -112,9 +152,8 @@
 @media(prefers-reduced-motion:reduce){#community-panel .community-card{transition:none}}
 
 @media(max-width:780px){#community-panel .community-card-owner{margin:3px 10px 0;font-size:12px}}
-/* #1583: programmatic focus의 기본 검은 외곽선을 테마 강조색으로 대체.
-   키보드로 접근한 경우 초점 표시는 계속 유지한다. */
-#community-panel:focus{outline:none}
+/* #1583: 키보드로 접근할 때만 기존 테마 초점선을 그린다. */
+#community-panel:focus:not(:focus-visible){outline:0}
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
 
