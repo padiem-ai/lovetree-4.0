@@ -609,12 +609,15 @@ test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그�
             const root = document.documentElement, label = document.getElementById('zoomLabel');
             if (root && !observer) {
               observer = new MutationObserver((records) => {
+                // 감시자를 처음 만들 때는 #zoomLabel이 아직 없을 수 있다. 그때의 null을 callback에 닫아 두지 않고
+                // 실제 변경을 처리할 때 현재 요소를 읽는다.
+                const currentLabel = document.getElementById('zoomLabel');
                 for (const record of records) {
                   if (record.type === 'attributes' && record.target === root && log.readyAt === null && root.dataset.ltBoardView === 'ready') {
                     log.readyAt = performance.now();
                     log.readySeq = ++log.seq;
                   }
-                  if (label && (record.target === label || label.contains(record.target))) {
+                  if (currentLabel && (record.target === currentLabel || currentLabel.contains(record.target))) {
                     log.applied.push(performance.now());
                     log.appliedSeq.push(++log.seq);
                   }
