@@ -780,7 +780,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-preview-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--lt-pearl)}
  #community-moments-panel .moments-preview-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
  #community-moments-panel .moments-preview-info{display:none}
- #community-moments-panel .moments-preview.is-collapsed{inline-size:48px;overflow:hidden}
+ #community-moments-panel .moments-preview.is-collapsed{inline-size:48px;overflow:hidden;cursor:pointer}
  #community-moments-panel .moments-preview.is-collapsed .moments-preview-list,
  #community-moments-panel .moments-preview.is-collapsed .moments-preview-note{display:none}
  #community-moments-panel .moments-preview.is-collapsed .moments-preview-heading{display:flex;flex-direction:column}

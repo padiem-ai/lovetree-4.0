@@ -34,6 +34,7 @@ export function createMomentPreviews(stage,previewCard){
    toggle.textContent=collapsed?(side==='previous'?'▶':'◀'):(side==='previous'?'◀':'▶');
   };
   toggle.onclick=()=>{collapsed=!collapsed;try{localStorage.setItem(key,collapsed?'1':'0');}catch{}paint();};
+  column.addEventListener('click',event=>{if(sidePreviews?.matches&&collapsed&&!toggle.contains(event.target))toggle.click();});
   heading.append(toggle);column.append(heading,list);stage.append(column);paint();
   return {column,heading,title,note,list};
  }

@@ -174,6 +174,8 @@ test('#2708 양쪽 칸은 접고 다시 열 수 있으며 새로 열어도 상�
     assert.equal(await left.getByRole('button', { name: '왼쪽 칸 펼치기' }).isVisible(), true);
     assert.equal(await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).isVisible(), true);
     await page.reload(); await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible'});
+    await left.locator('h2').click();
+    assert.equal(await left.getByRole('button', { name: '왼쪽 칸 접기' }).isVisible(), true);
     await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).click();
     assert.equal(await right.getByRole('button', { name: '오른쪽 칸 접기' }).isVisible(), true);
   } finally { if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close(); }
