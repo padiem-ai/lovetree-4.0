@@ -120,8 +120,9 @@ test('보드 상세: 열린 겹은 탭 가능, 닫으면 겹은 탭 불가(inert
       assert.equal(closed.focusMomentId, 'm3', '닫는 순간 초점의 카드는 주소가 가리킨 순간이다');
       assert.equal(closed.cardVisible, true, '초점이 돌아간 카드가 화면에 보여야 한다');
 
-      // #923: 회원 화면이 뜬 직후 카드가 다시 그려지면(요소 교체) 초점이 몸통으로 빠지지 않는다 —
-      // 재렌더가 지나간 뒤에도 activeElement는 같은 순간 id의 새 카드여야 한다.
+      // #923: 카드가 다시 그려지면(요소 교체) 초점이 몸통으로 빠지지 않는다. #2653 뒤로는 같은 날짜 표기
+      // 알림이 다시 그리지 않으므로, 지금 표기와 다른 표기를 보내 다시 그리기와 초점 복귀를 잰다.
+      await page.evaluate(`(() => { const f = [...document.querySelectorAll('#view,#view-next')].filter((x) => !x.hidden).pop(); const docEl = f.contentDocument.documentElement; const raw = docEl.getAttribute('data-lt-date-style') || f.contentWindow.localStorage.getItem('lt41.dateStyle'); const cur = raw === 'dash' || raw === 'long' ? raw : 'dot'; f.contentWindow.postMessage({ type: 'lt41-date-style', value: cur === 'long' ? 'dash' : 'long' }, location.origin); })()`);
       await page.waitForFunction(`(() => { const f = [...document.querySelectorAll('#view,#view-next')].filter((x) => !x.hidden).pop(); const d = f.contentDocument; const card = d.querySelector('#cardLayer article.card[data-id="m3"]'); return card && card !== f.contentWindow.__cardAtOpen && d.activeElement === card; })()`, null, { timeout: 15000 });
       const rerendered = await page.evaluate(`(() => { const f = [...document.querySelectorAll('#view,#view-next')].filter((x) => !x.hidden).pop(); const d = f.contentDocument; const card = d.querySelector('#cardLayer article.card[data-id="m3"]'); return { focusTag: d.activeElement.tagName, focusMomentId: d.activeElement.dataset?.id || '', replaced: card && card !== f.contentWindow.__cardAtOpen, cardVisible: card ? card.getClientRects().length > 0 : false }; })()`);
       assert.equal(rerendered.replaced, true, '카드가 실제로 다시 그려졌어야 한다(요소 교체 확인)');

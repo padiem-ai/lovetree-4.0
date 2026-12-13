@@ -497,7 +497,9 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
         async function fill() {
           await field('title').fill('saved title');
           await field('note').fill('saved note');
-          await page.locator('#emotion-select').selectOption('위로');
+          // #2629: 감정은 드롭메뉴로 고른다(기본 select는 값 운송용으로 숨긴다).
+          await page.locator('#emotion-select-trigger').click();
+          await page.getByRole('option', { name: '위로', exact: true }).click();
           await page.locator('#media-change-toggle').click();
           await field('url').fill(URL_OK);
           await field('startSeconds').fill('00:12');
