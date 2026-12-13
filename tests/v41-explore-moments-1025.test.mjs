@@ -927,7 +927,7 @@ test('빈 인기 무대는 줄을 접고 도구 줄 아래 간격을 줄인다(3
           return { hidden: document.querySelector('#community-popular-stages').hidden, feedbackHidden: feedback.hidden, railToCard: Math.round(card.top - rail.bottom) };
         });
         assert.equal(facts.hidden, true, `${width}/${theme}: 빈 인기 무대 줄을 접는다`);
-        assert.equal(facts.feedbackHidden,true,'필터가 없을 때 결과 안내 숨김'); assert.ok(facts.railToCard>=6 && (width!==390||facts.railToCard<=10),'빈 인기 무대 줄이 없으면 도구 줄과 카드가 겹치지 않는다');
+        assert.equal(facts.feedbackHidden,true,'필터가 없을 때 결과 안내 숨김'); assert.ok(facts.railToCard>=16 && facts.railToCard<=20,'#2633: 도구 줄과 카드 사이 간격 16~20px');
         await ctx.close();
       } finally { await new Promise((r) => server.close(r)); }
     }
@@ -1069,7 +1069,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
     assert.equal(initial.queryName,'가수·노래·무대 찾기');
     assert.equal(initial.feedbackHidden,true,width+'/'+theme+': 검색·필터 없는 안내 숨김');
     assert.equal(initial.findVisible,false,width+'/'+theme+': 그룹 찾기 칩 제거');
-    assert.deepEqual(initial.names,['AI 명예회원 하늘'],width+'/'+theme+': AI 카드만 이름');
+    assert.deepEqual(initial.names.filter(Boolean),['AI 명예회원 하늘'],width+'/'+theme+': AI 카드만 이름');
     assert.equal(initial.ownerLink,false,width+'/'+theme+': 만든 사람은 링크 아님');
     assert.deepEqual(initial.groups,[],width+'/'+theme+': 가수 칩 줄 제거');
     assert.deepEqual([initial.firstTab.w,initial.firstTab.h],[initial.secondTab.w,initial.secondTab.h],width+'/'+theme+': 선택·비선택 탭 크기 같음');

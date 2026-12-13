@@ -1,5 +1,7 @@
 import {copyPublicMoment} from '../moments-copy.mjs';
 import {closeDialog} from '../dialog-host.mjs';
+import {memberPrefs} from '../member-session.mjs';
+import {normalizeFavoriteCountries} from '../domain.mjs';
 
 export function createCommunityMount(deps, panelLinks) {
   // 이어받은 연결(공유 판·들어갈 주소·트리 이름)은 여기서 받은 이름으로만 쓴다.
@@ -67,6 +69,16 @@ export function createCommunityMount(deps, panelLinks) {
       || (getSource() === 'share' && !!deps.getVisitorAccount?.()),
     requireLogin: intent => requireLogin(intent),
     writeMember: () => deps.writeMember?.() || false,
+    // #2633 4번: 지역 즐겨찾기는 계정 설정(prefs.favoriteCountries)에 저장한다. migration 없음.
+    getFavoriteCountries: () => normalizeFavoriteCountries(memberPrefs(getMember())?.favoriteCountries),
+    setFavoriteCountries: codes => {
+      const member = getMember();
+      const next = normalizeFavoriteCountries(codes);
+      if (!member?.snapshot?.().owned) return false;
+      try { member.apply('setPrefs', {favoriteCountries: next}); } catch { return false; }
+      if (window.LT41) window.LT41.prefs = memberPrefs(member);
+      return true;
+    },
     communityFollows: deps.communityFollows,
     onShareOwn: () => {
       closeDialog($('community-panel'));

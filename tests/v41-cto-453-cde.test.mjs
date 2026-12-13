@@ -164,7 +164,7 @@ test('#824: 3 미만 숫자는 라벨만 남기고, 3부터 숫자가 보인다'
   try {
     await small.search();
     const card = small.get('community-list').children.find(node => node.dataset.shareId === 's1');
-    const meta = card.children.find(node => node.className === 'community-card-meta').textContent;
+    const meta = card.children.find(node => (node.className||'').split(' ').includes('community-card-meta')).attrs['aria-label']||'';
     assert.doesNotMatch(meta, /공감 2/, '공감 2는 숫자를 숨긴다');
     assert.doesNotMatch(meta, /이번 주/, '이번 주 2명도 숨긴다');
     card.onclick();
@@ -178,7 +178,7 @@ test('#824: 3 미만 숫자는 라벨만 남기고, 3부터 숫자가 보인다'
   try {
     await big.search();
     const card = big.get('community-list').children.find(node => node.dataset.shareId === 's1');
-    const meta = card.children.find(node => node.className === 'community-card-meta').textContent;
+    const meta = card.children.find(node => (node.className||'').split(' ').includes('community-card-meta')).attrs['aria-label']||'';
     assert.match(meta, /공감 4/, '3 이상은 숫자를 보여 준다');
     assert.match(meta, /이번 주 5명/, '이번 주 담은 수는 3 이상일 때 따라온다');
     card.onclick();
@@ -363,7 +363,7 @@ test('이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0�
 });
 
 // #2440 2단계: 지역 고르기 — 기본값(기억값 우선·없으면 내 나라)·나라 목록·적은 지역 이어붙이기·랜덤 순간 지역.
-function regionHarness({ remembered = null, ownCountry = '', countries = [], discoverByRegion = {}, momentBody = { items: [], total: 0, groups: [] } } = {}) {
+function regionHarness({ remembered = null, ownCountry = '', countries = [], favorites = [], discoverByRegion = {}, momentBody = { items: [], total: 0, groups: [] } } = {}) {
   const saved = {};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'fetch', 'LT41Confirm', 'localStorage', 'LT41', 'history', 'matchMedia']) { saved[key] = globalThis[key]; delete globalThis[key]; }
   globalThis.addEventListener = () => {};
@@ -404,8 +404,8 @@ function regionHarness({ remembered = null, ownCountry = '', countries = [], dis
   const get = (id) => (els[id] ||= fakeElement({ id }));
   const dialog = fakeElement({ id: 'community-panel' });
   dialog.querySelector = (sel) => get(String(sel).replace(/^#/, ''));
-  mountCommunity({ button: get('community-menu'), dialog, onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {}, hasOwnTree: () => false, getDateStyle: () => 'dot' });
-  const tick = async () => { await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); };
+  mountCommunity({ button: get('community-menu'), dialog, onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {}, hasOwnTree: () => false, getDateStyle: () => 'dot', getFavoriteCountries: () => favorites });
+  const tick = async () => { for (let i = 0; i < 4; i += 1) await new Promise((r) => setTimeout(r, 0)); };
   return {
     get, requests, store, tick,
     open: () => get('community-menu').onclick(),
@@ -419,10 +419,11 @@ test('#2440 2단계: 처음이면 내 나라로 시작하고, 고른 값은 기�
   const usItem = { ...COMMUNITY_ITEM, shareId: 'us00000000000000000002' };
   const worldItem = { ...COMMUNITY_ITEM, shareId: 'wo00000000000000000003' };
 
-  // ① 기억값 없음 + 내 나라(kr) → region=mine으로 시작하고, 목록은 전 세계·내 나라·다른 나라 순서다.
+  // ① 기억값 없음 + 내 나라(kr) → region=mine으로 시작하고, 목록은 전 세계·내 나라·즐겨찾기 순서다.
   const first = regionHarness({
     ownCountry: 'kr',
-    countries: [{ code: 'kr', count: 1 }, { code: 'us', count: 1 }],
+    countries: [{ code: 'kr', count: 1 }, { code: 'us', count: 1 }, { code: 'vn', count: 1 }],
+    favorites: ['kr', 'us'],
     discoverByRegion: { mine: { items: [krItem], totalVisible: 1 } }
   });
   try {
@@ -430,7 +431,8 @@ test('#2440 2단계: 처음이면 내 나라로 시작하고, 고른 값은 기�
     const firstShares = first.requests.find((url) => url.startsWith('/api/community/shares'));
     assert.equal(new URL(firstShares, 'https://example.test').searchParams.get('region'), 'mine', '처음 열면 내 나라로 시작한다');
     const options = first.findByClass('community-region-options')[0];
-    assert.deepEqual(options.children.map((button) => button.dataset.region), ['all', 'mine', 'us'], '내 나라가 맨 위이고, 다른 나라 목록이 뒤를 잇는다(내 나라는 중복되지 않는다)');
+    assert.deepEqual(options.children.filter((row) => row.dataset.region).map((row) => row.dataset.region), ['all', 'mine', 'us'], '내 나라를 중복하지 않고 저장한 즐겨찾기만 찾기 칸 앞에 둔다');
+    assert.equal(options.children.at(-1).className, 'community-region-search', '메뉴 맨 아래에 나라 찾기 입력 칸이 있다');
     assert.match(first.findByClass('community-region-trigger')[0].textContent, /내 나라/, '고르기 단추에 내 나라가 적힌다');
   } finally { first.restore(); }
 

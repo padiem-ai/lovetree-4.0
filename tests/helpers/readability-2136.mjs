@@ -25,7 +25,7 @@ const groups={
  home:{label:'.home-count-name',value:'.home-count-value'},
  book:{title:'.journey-title',emotion:'.journey-emotion'},
  tree:{title:'.ts-title'},
- explore:{title:'.community-card-title',description:'.community-card-moment',meta:'.community-card-meta',badge:'.community-cover-badge',owner:'.community-card-owner'}
+ explore:{title:'.community-card-title',description:'.community-card-moment',meta:'.community-card-date',badge:'.community-cover-badge',owner:'.community-card-owner'}
 };
 async function guestTree(browser,base,{theme,width,height}){
  const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1});
@@ -105,9 +105,17 @@ async function verifyReveal(page,area,frame){
   const before=await cover.boundingBox();
   for(const el of [title,description]){
    const closed=await wrapping(el,false);
-   assert.equal(closed.clamp,'2');assert.ok(closed.lines>1&&closed.lines<=2.1,'둘러보기 두 줄');
+   if(el===title){ // #2633: 제목은 한 줄로 접는다.
+    assert.equal(closed.clamp,'1','둘러보기 제목 한 줄');
+    assert.ok(closed.lines>=0.9&&closed.lines<=1.1,'둘러보기 제목 한 줄 높이');
+    assert.ok(closed.clipped,'긴 제목 시험 자료');
+   }else{
+    assert.equal(closed.clamp,'2','둘러보기 설명 두 줄');
+    assert.ok(closed.lines>1&&closed.lines<=2.1,'둘러보기 설명 두 줄');
+   }
   }
-  await card.focus();
+  const opener=card.locator('.community-card-open');
+  if(await opener.count())await opener.first().focus();else await card.focus();
   assert.equal((await wrapping(title,true)).clipped,false,'초점에서 카드 전체 제목');
   assert.equal((await wrapping(description,true)).clipped,false,'초점에서 카드 전체 설명');
   const after=await cover.boundingBox();

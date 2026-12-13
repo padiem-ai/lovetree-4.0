@@ -46,7 +46,13 @@ test('#1583 첫 순간 안내·테마 초점선은 카드와 키보드 조작을
      return r.continue();
     });
     const page=await ctx.newPage();
-    await page.goto(base+'/v41/'+(member?'?account=1':'')+'#explore',{waitUntil:'domcontentloaded'});
+    await page.goto(base+'/v41/'+(member?'?account=1':'')+'#home',{waitUntil:'domcontentloaded'});
+    const entry=page.locator('#community-menu');
+    if(await entry.isVisible()) await entry.press('Enter');
+    else {
+     await page.locator('#mobile-more').press('Enter');
+     await page.locator('[data-open-community]:visible, #header-overflow button:visible').filter({hasText:'둘러보기'}).first().press('Enter');
+    }
     await page.locator('.community-card').first().waitFor({timeout:20000});
     if(member)await page.waitForFunction(()=>document.querySelector('#toast')?.textContent?.includes('첫 순간을 남겨 보세요.'),null,{timeout:12000});
     const panel=page.locator('#community-panel');
