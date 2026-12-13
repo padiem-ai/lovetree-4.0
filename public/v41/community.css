@@ -523,6 +523,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-pick-meta{font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .moments-tree-thumb{flex:none;width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--lt-role-input-bg)}
 #community-panel .moments-tree-owner{border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link){cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link):hover{color:var(--lt-gold);text-decoration-color:currentColor;text-decoration-thickness:2px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link):focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #community-panel .moments-owner-tree-icon{width:14px;height:14px;flex:0 0 auto}
 #community-panel .moments-owner-menu{position:relative;z-index:6;display:grid;gap:4px;max-width:100%;padding:4px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg)}
 #community-moments-panel .moments-stage{grid-template-columns:minmax(180px,250px) minmax(260px,420px) 72px;max-width:1150px}

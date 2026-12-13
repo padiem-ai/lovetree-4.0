@@ -181,6 +181,18 @@ test('#2708 다른 공개 트리는 명예회원일 때만 공개 항목을 보�
   } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
 });
 
+test('#2708 아이디는 마우스와 키보드 초점에서 눌림을 알린다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if(skip)assert.fail(skip);const browser=await chromium.launch({headless:true});let world;
+  try {
+    world=await boot(browser,{width:1440,height:900,theme:'night'});
+    const owner=world.page.locator('.moments-tree-owner');
+    await owner.hover();
+    assert.equal(await owner.evaluate(e=>getComputedStyle(e).textDecorationLine.includes('underline')),true);
+    await owner.focus();
+    assert.notEqual(await owner.evaluate(e=>getComputedStyle(e).outlineStyle),'none');
+  }finally{if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
 // 판 영역의 실제 픽셀 다양성 —naturalWidth만 보면 빈 판을 통과시킨다(#1025 CTO 재검수).
 async function panelPixels(page, panel) {
   const box = await panel.locator('.moments-card').boundingBox();

@@ -804,7 +804,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   const initial=handle?handle.slice(0,1):displayOwner.slice(0,1);
   owner.textContent=initial;
   ownerText.textContent=displayOwner;
-  const treeOwnerButton=el('button','moments-tree-owner');treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label',t('explore.ownerIdAria'));
+  const treeOwnerButton=el('button','moments-tree-owner');treeOwnerButton.type='button';treeOwnerButton.classList.toggle('has-handle',!!handle);treeOwnerButton.setAttribute('aria-label',t('explore.ownerIdAria'));
   const ownerIcon=treeIcon();ownerIcon.setAttribute('class','moments-owner-tree-icon');
   treeOwnerButton.append(ownerIcon,document.createTextNode(displayOwner));
   treeLine.append(owner,treeOwnerButton);
