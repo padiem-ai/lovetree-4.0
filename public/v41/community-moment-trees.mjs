@@ -65,7 +65,7 @@ export function relatedPublicTrees({moment,popular=[],matching=[],sameArtist=[]}
 export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
  const requests=new Map(),ownerPages=new Map();
  const CACHE_MS=30000;
- let paintTurn=0;
+ let paintTurn=0,paintSignature='';
  // 공개 목록·가수·같은 영상·주인별 페이지는 30초만 재사용한다. 실패·포커스 복귀 시 버린다.
  function cached(map,key,load){
   const old=map.get(key);
@@ -122,14 +122,21 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
  }
  function paint(item){
   const turn=++paintTurn;
-  if(!isWide.matches||!item?.shareId||viewerHide?.hidesTree?.(item)){list.replaceChildren();return;}
+  if(!isWide.matches||!item?.shareId||viewerHide?.hidesTree?.(item)){paintSignature='';list.replaceChildren();return;}
   Promise.all([sameVideoTrees(item),artistTrees(momentArtist(item)),popularTrees()]).then(([matching,sameArtist,popular])=>{
    if(turn!==paintTurn||!isWide.matches)return;
    const visible=trees=>trees.filter(tree=>!viewerHide?.hidesTree?.(tree));
    const trees=relatedPublicTrees({moment:item,popular:visible(popular),sameArtist:visible(sameArtist),matching:visible(matching)});
-   if(trees.length){list.replaceChildren(...trees.map(treeCard));return;}
-   const empty=document.createElement('p');empty.className='moments-preview-empty';empty.textContent=t('explore.noLinkedTrees');
-   list.replaceChildren(empty);
+   const signature=JSON.stringify(trees.map(tree=>[tree.shareId,tree.title,tree.subject,tree.momentCount,tree.connection,tree.thumbnails,tree.vertical]));
+   if(signature===paintSignature)return;
+   paintSignature=signature;
+   const active=list.contains(document.activeElement)?document.activeElement?.dataset?.shareId:'';
+   if(trees.length)list.replaceChildren(...trees.map(treeCard));
+   else{
+    const empty=document.createElement('p');empty.className='moments-preview-empty';empty.textContent=t('explore.noLinkedTrees');
+    list.replaceChildren(empty);
+   }
+   if(active)[...list.querySelectorAll('.moments-preview-link')].find(link=>link.dataset.shareId===active)?.focus({preventScroll:true});
   });
  }
  async function currentTree(item){
@@ -152,5 +159,5 @@ export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
   const distinct=new Map([...cached,...rows].map(tree=>[tree.shareId,tree]));
   return [...distinct.values()].slice(0,3);
  }
- return{paint,currentTree,ownerTrees,invalidate(){requests.clear();ownerPages.clear();++paintTurn;list.replaceChildren();},reset(){++paintTurn;list.replaceChildren();}};
+ return{paint,currentTree,ownerTrees,invalidate(){requests.clear();ownerPages.clear();++paintTurn;},reset(){++paintTurn;paintSignature='';list.replaceChildren();}};
 }

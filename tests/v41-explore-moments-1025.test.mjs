@@ -138,6 +138,111 @@ test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { 
   }
 });
 
+test('#2708 판을 다시 열면 캐시를 보여주고 만료된 공개 목록을 바로 확인한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ let release;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'바뀔 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const box=world.page.locator('.moments-current-tree');
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'visible'});
+  await world.page.locator('#community-tab-trees').click();
+  await world.page.clock.fastForward(31000);
+  trees.pop();
+  let started;
+  const requested=new Promise(resolve=>{started=resolve;});
+  const held=new Promise(resolve=>{release=resolve;});
+  await world.page.route('**/api/community/shares?*',async route=>{started();await held;await route.fallback();});
+  await world.page.locator('#community-tab-moments').click();
+  await requested;
+  assert.equal(await box.getByText('바뀔 트리',{exact:true}).isVisible(),true);
+  release();
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'detached',timeout:4000});
+ }finally{
+  release?.();
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 트리 내용이 바뀌어 다시 그려도 같은 링크로 초점을 돌린다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner,momentCount:3},{shareId:'other-public-1',title:'다른 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const box=world.page.locator('.moments-current-tree');
+  const link=box.getByText('다른 트리',{exact:true});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  trees[0].momentCount=9;
+  await world.page.clock.fastForward(31000);
+  await box.getByText(/9/).waitFor({state:'visible',timeout:4000});
+  assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 연결된 트리 카드도 갱신 중 초점을 유지한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'연결된 트리',owner,cover:{thumbnailUrl:'https://i.ytimg.com/vi/m001111111a/mqdefault.jpg'}}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const link=world.page.locator('.moments-preview-previous a').filter({hasText:'연결된 트리'});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  await link.evaluate(el=>window.__sideFocus=el);
+  const request=world.page.waitForResponse(r=>r.url().includes('/api/community/shares?')&&r.ok());
+  await world.page.clock.fastForward(31000);
+  await request;
+  await world.page.waitForFunction(()=>document.activeElement===window.__sideFocus&&window.__sideFocus.isConnected,null,{timeout:4000});
+  trees[1].momentCount=9;
+  await world.page.clock.fastForward(31000);
+  await link.getByText(/9/).waitFor({state:'visible',timeout:4000});
+  assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+ }finally{
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 갱신된 트리 내용이 같으면 링크와 키보드 초점을 유지한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'다른 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const link=world.page.locator('.moments-current-tree').getByText('다른 트리',{exact:true});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  await link.evaluate(el=>window.__focusBefore=el);
+  const request=world.page.waitForResponse(r=>r.url().includes('/api/community/shares?')&&r.ok());
+  await world.page.clock.fastForward(31000);
+  await request;
+  await world.page.waitForFunction(()=>document.activeElement===window.__focusBefore&&window.__focusBefore.isConnected,null,{timeout:4000});
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
 test('#2708 공개 목록은 시간이 지나면 다시 받아 사라진 트리를 지운다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
  const browser=await chromium.launch({headless:true});
  let world;

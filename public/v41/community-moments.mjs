@@ -106,26 +106,40 @@ let soundButton=null;
  const {widePreviews,sidePreviews,previewCount,previousPreview,nextPreview,paintPreviewHeadings,paintPreviewList}=createMomentPreviews(stage,previewCard);
  const momentTrees=createMomentTrees({api,column:previousPreview.column,onOpenShare:item=>{resumePlayback={item:current(),seconds:playbackTime};onOpenShare?.({shareId:item.shareId});},isWide:sidePreviews,viewerHide});
  const treeInfo=el('section','moments-current-tree');treeInfo.hidden=true;context.append(treeInfo);
- let treeInfoTurn=0;
+ let treeInfoTurn=0,treeInfoItem=null;
  function paintCurrentTree(item){
   const turn=++treeInfoTurn;
-  treeInfo.hidden=true;treeInfo.replaceChildren();
+  if(treeInfoItem!==item||!sidePreviews?.matches||!item?.shareId){
+   treeInfo.hidden=true;
+   treeInfo.replaceChildren();
+   treeInfoItem=item;
+  }
   if(!sidePreviews?.matches||!item?.shareId)return;
   void Promise.all([momentTrees.currentTree(item),momentTrees.ownerTrees(item)]).then(([tree,others])=>{
-   if(turn!==treeInfoTurn||!tree||current()!==item||!sidePreviews?.matches)return;
+   if(turn!==treeInfoTurn||current()!==item||!sidePreviews?.matches)return;
+   if(!tree){treeInfo.hidden=true;treeInfo.replaceChildren();return;}
+   const next=el('section','moments-current-tree');
    const heading=el('h3','',t('explore.currentTreeHeading'));
    const link=el('a','moments-current-tree-link',tree.title||tree.subject||t('explore.publicTreeFallback'));
    link.href=visitEntryRoute(tree.shareId);link.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:tree.shareId});};
    const summary=el('p','',tree.summary||'');summary.hidden=!tree.summary;
    const counts=el('p','',t('explore.currentTreeCounts',{moments:Number(tree.momentCount)||0,hearts:Number(tree.stats?.hearts)||0,comments:Number(tree.stats?.comments)||0,saves:Number(tree.saveCount)||0}));
    const visit=el('a','moments-current-tree-visit',t('explore.currentTreeVisit'));visit.href=link.href;visit.onclick=link.onclick;
-   treeInfo.replaceChildren(heading,link,summary,counts,visit);
+   next.append(heading,link,summary,counts,visit);
    if(others.length){
     const group=el('section','moments-owner-trees');group.append(el('h3','',t('explore.otherOwnerTrees')));
     for(const other of others){const a=el('a','',other.title||other.subject||t('explore.publicTreeFallback'));a.href=visitEntryRoute(other.shareId);group.append(a);}
-    treeInfo.append(group);
+    next.append(group);
    }
+   if(treeInfo.isEqualNode(next))return;
+   const active=treeInfo.contains(document.activeElement)?document.activeElement:null;
+   const href=active?.getAttribute('href'),className=active?.className;
+   treeInfo.replaceChildren(...next.childNodes);
    treeInfo.hidden=false;
+   if(href){
+    const same=[...treeInfo.querySelectorAll('a')].find(a=>a.getAttribute('href')===href&&a.className===className);
+    same?.focus({preventScroll:true});
+   }
   }).catch(()=>{});
  }
  const PREVIEW_SCROLL_KEY='lt41.momentQueueScroll';
