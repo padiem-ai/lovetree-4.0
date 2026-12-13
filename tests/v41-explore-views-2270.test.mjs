@@ -263,6 +263,8 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
             // 실제 시간을 기다린 뒤 그 순간 값을 단정하지 않는다 — 러너가 바쁠 때 단계 전환이 단정보다 늦어진다(#2410).
             // 단계가 바뀌기를 기다려 순서대로 보고, 간격 자체가 제품 기능이라 그대로 둔다.
             const target=cyclePage.locator('#community-panel .community-card',{hasText:withXY});
+            // #2669 보충: #2633 카드 자리 고정 뒤 마지막 카드는 390px에서 접힌 아래에 있다. 순환은 화면에 보일 때만 도므로 보고 나서 잰다.
+            await target.scrollIntoViewIfNeeded();
             const boxBefore=await rect(target);
             const cycleSlot=target.locator('.community-discover-cycle');
             await cycleSlot.waitFor({state:'visible',timeout:15000});
@@ -380,8 +382,12 @@ test('#2543 휴대폰: 탭으로는 넘어가지 않고 바로 연다', {
       await page.locator('.community-discover-rotate-item').click();
       await page.locator('.community-discover-cycle').first().waitFor({timeout:20000});
       assert.equal(await cycleViewsOf(page,names[0]),'tree,board,map','켜면 좌표 있는 트리는 세 단계로 돈다');
-      const cover=page.locator('#community-panel .community-card',{hasText:names[0]}).locator('.community-discover-cycle');
-      await cover.tap();
+      const card=page.locator('#community-panel .community-card',{hasText:names[0]});
+      const cover=card.locator('.community-discover-cycle');
+      // #2669 보충: #2633 뒤 분할 카드는 덮개 단추(.community-card-open)가 눌림을 받는다 — 순환 칸 한가운데를 카드 누름으로 친다.
+      const cardBox=await card.boundingBox(),coverBox=await cover.boundingBox();
+      assert.ok(cardBox&&coverBox,'카드와 순환 칸에 자리가 있어야 한다');
+      await card.tap({position:{x:coverBox.x-cardBox.x+coverBox.width/2,y:coverBox.y-cardBox.y+coverBox.height/2}});
       await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:20000,polling:100});
       assert.deepEqual(errors,[]);
       console.log('CYCLE-TAP #2543 PASSED');
