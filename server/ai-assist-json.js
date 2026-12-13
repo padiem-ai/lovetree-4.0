@@ -642,11 +642,15 @@ export function createAssistJsonHandler({
         if (!query && !tree && !moment) throw new ApiError(400, 'find_invalid_request', '찾을 문장이나 트리가 필요해요.');
         const excludeVideoIds = collectExcludeVideoIds(treeList);
         const payload = buildFindRequest({ subjectId: principal.subjectId, query, locale, tree, moment, excludeVideoIds, userHashSecret });
+        // #2528: import_sort·캡처 상담과 같은 등급 싣기 — 없으면 창구가 free로 보고 하루 20번에 거른다.
+        if (unlimited && tierSupport.shouldSend()) {
+          try { payload.user_tier = await unlimited.userTier(principal.subjectId); } catch { payload.user_tier = 'free'; }
+        }
         const metrics = JSON_LANE_METRICS.find;
         const started = now();
         let answer;
         try {
-          answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs });
+          answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
         } catch (error) {
           const code = error instanceof LaneError ? error.code : 'find_unavailable';
           log({ lane, result: code, ms: now() - started });
@@ -675,11 +679,15 @@ export function createAssistJsonHandler({
           : buildIntroRequest({ subjectId: principal.subjectId, tree, userHashSecret });
       // 보낼 순간이 없으면 창구를 부르지 않는다(횟수도 쓰지 않는다).
       if (!built) return reply(200, { status: 'nothing', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [], considered: 0, remaining: 0 });
+      // #2528: import_sort와 같은 등급 싣기 — 지금까지는 이 길만 등급을 빼서, 페르소나·Max도 free로 읽혀 하루 20번에 걸렸다.
+      if (unlimited && tierSupport.shouldSend()) {
+        try { built.body.user_tier = await unlimited.userTier(principal.subjectId); } catch { built.body.user_tier = 'free'; }
+      }
       const metrics = JSON_LANE_METRICS[lane];
       const started = now();
       let answer;
       try {
-        answer = await callJsonLane({ url: assistUrl, key: assistKey, body: built.body, fetchImpl, timeoutMs });
+        answer = await callJsonLane({ url: assistUrl, key: assistKey, body: built.body, fetchImpl, timeoutMs, tierSupport });
       } catch (error) {
         const code = error instanceof LaneError ? error.code : 'assist_unreachable';
         const reason = error instanceof LaneError && error.reason ? error.reason : 'unreachable';

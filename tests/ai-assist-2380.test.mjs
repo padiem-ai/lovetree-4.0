@@ -921,7 +921,7 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
 });
 
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
-import { createAssistJsonHandler, buildTidyRequest, buildReviewRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildTidyRequest, buildReviewRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, REVIEW_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
 
 test('#2521 locale 위치: tree_tidy는 locale을 보내지 않고 tree_review는 최상위 자리(mode·user_hash 옆)에 둔다', () => {
   const tree = { id: 'rt-own', title: '봄날 트리', moments: [
@@ -995,7 +995,7 @@ function fakeLane(answer = null) {
   };
   return { state, fetchImpl };
 }
-function jsonWorld({ trees = jTrees(), answer, enabled = true, authenticateAs = J_SUBJECT, timeoutMs = 5000, rateLimiter = null } = {}) {
+function jsonWorld({ trees = jTrees(), answer, enabled = true, authenticateAs = J_SUBJECT, timeoutMs = 5000, rateLimiter = null, unlimited = null, reviewEnabled = false, tierSupport = undefined } = {}) {
   const lane = fakeLane(answer);
   const usage = [];
   const logs = [];
@@ -1003,7 +1003,7 @@ function jsonWorld({ trees = jTrees(), answer, enabled = true, authenticateAs = 
   const writes = [];
   const handler = createAssistJsonHandler({
     authenticate: async () => { if (!authenticateAs) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); return { productId: PRODUCT, subjectId: authenticateAs }; },
-    productId: PRODUCT, assistUrl: JSON_URL, assistKey: '시험키', enabled, userHashSecret: '비밀', fetchImpl: lane.fetchImpl, timeoutMs, rateLimiter,
+    productId: PRODUCT, assistUrl: JSON_URL, assistKey: '시험키', enabled, userHashSecret: '비밀', fetchImpl: lane.fetchImpl, timeoutMs, rateLimiter, unlimited, reviewEnabled, tierSupport,
     // 저장 쪽 함수는 아예 받지 않는다 — 읽기 함수가 불린 횟수와 쓰기 흔적(writes)이 비어 있는지로 '제안만 한다'를 지킨다.
     loadTrees: async ({ subjectId }) => { loads.push(subjectId); return subjectId === J_SUBJECT ? trees : []; },
     onUsage: (metric) => usage.push(metric), log: (record) => logs.push(record)
@@ -1012,6 +1012,57 @@ function jsonWorld({ trees = jTrees(), answer, enabled = true, authenticateAs = 
   return { ask, lane, usage, logs, loads, writes };
 }
 const tidyAnswer = (ids, extra = {}) => ({ json: { status: 'ok', tag_proposals: ids.map((id) => ({ moment_id: id, tags: ['노래:에이', '무대:가요제'] })), ...extra } });
+
+// #2528 후속(12-14 창5에서 페르소나 지은이 하루 20번 한도에 걸림): import_sort·캡처 상담과 달리
+// tree_tidy·intro·tree_review 길은 user_tier를 싣지 않아 페르소나·Max도 창구에서 free로 읽혔다(upstream_limited).
+test('#2528 도우미 JSON: 트리 정리·소개글·분류 점검에도 서버 등급을 싣는다(페르소나·Max·PADIEM 계정 잇기)', async () => {
+  const cases = [
+    ['러브트리 max 행', { admin: { roleFor: async () => null }, tierRepo: { tierFor: async () => ({ tier: 'max', expiresAt: null }) } }, 'max'],
+    ['ai_customer 역할', { admin: { roleFor: async () => 'ai_customer' }, tierRepo: null }, 'max'],
+    ['ai_customer 역할 + PADIEM free (계정 잇기 뒤)', { admin: { roleFor: async () => 'ai_customer' }, tierRepo: null, padiemTierReader: { tierFor: async () => ({ tier: 'free' }) } }, 'max'],
+    ['PADIEM max만 (계정 잇기 뒤)', { admin: { roleFor: async () => null }, tierRepo: null, padiemTierReader: { tierFor: async () => ({ tier: 'max' }) } }, 'max'],
+    ['plus 행', { admin: { roleFor: async () => null }, tierRepo: { tierFor: async () => ({ tier: 'plus', expiresAt: null }) } }, 'plus'],
+    ['일반 회원', { admin: { roleFor: async () => null }, tierRepo: null }, 'free']
+  ];
+  for (const [label, spec, expected] of cases) {
+    const unlimited = createUnlimitedResolver({ ...spec, productId: PRODUCT });
+    const w = jsonWorld({
+      unlimited, reviewEnabled: true,
+      answer: (body) => body.mode === 'tree_tidy'
+        ? tidyAnswer(body.tidy.moments.slice(0, 1).map((m) => m.id))
+        : body.mode === 'intro'
+          ? { json: { status: 'ok', blurb_proposals: [{ kind: 'tree_intro', text: '소개' }] } }
+          : { json: { status: 'ok', findings: [], proposals: [] } }
+    });
+    assert.equal((await w.ask(TIDY_PATH, { tree_id: 'jt-own', user_tier: 'free' })).status, 200, label + ' 트리 정리');
+    assert.equal((await w.ask(INTRO_PATH, { tree_id: 'jt-own' })).status, 200, label + ' 소개글');
+    assert.equal((await w.ask(REVIEW_PATH, { tree_id: 'jt-own', locale: 'ko' })).status, 200, label + ' 분류 점검');
+    assert.deepEqual(w.lane.state.bodies.map((b) => b.user_tier), [expected, expected, expected], label + ' — 브라우저가 보낸 등급은 쓰지 않고 서버 판정을 싣는다');
+  }
+  const broken = createUnlimitedResolver({
+    admin: { roleFor: async () => { throw new Error('x'); } },
+    tierRepo: { tierFor: async () => { throw new Error('y'); } }, productId: PRODUCT
+  });
+  const wBroken = jsonWorld({ unlimited: broken, answer: (body) => tidyAnswer(body.tidy.moments.slice(0, 1).map((m) => m.id)) });
+  await wBroken.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal(wBroken.lane.state.bodies[0].user_tier, 'free', '읽지 못하면 free로 닫는다');
+  const plain = jsonWorld({ answer: (body) => tidyAnswer(body.tidy.moments.slice(0, 1).map((m) => m.id)) });
+  await plain.ask(TIDY_PATH, { tree_id: 'jt-own' });
+  assert.equal('user_tier' in plain.lane.state.bodies[0], false, '판정 도구가 없으면 옛 모양 그대로다');
+});
+
+test('#2528 도우미 JSON: 창구가 user_tier를 아직 모르면 필드 없이 한 번 다시 보내고 한동안 뺀다(트리 정리)', async () => {
+  const unlimited = createUnlimitedResolver({ admin: { roleFor: async () => 'ai_customer' }, tierRepo: null, productId: PRODUCT });
+  const w = jsonWorld({
+    unlimited,
+    answer: (body) => ('user_tier' in body
+      ? { status: 400, raw: JSON.stringify({ error: { code: 'lovetree_request_invalid', details: [{ field: 'user_tier', reason: 'unknown_field' }] } }) }
+      : tidyAnswer(body.tidy.moments.slice(0, 1).map((m) => m.id)))
+  });
+  assert.equal((await w.ask(TIDY_PATH, { tree_id: 'jt-own' })).status, 200, '구버전 창구에서도 된다');
+  assert.equal((await w.ask(TIDY_PATH, { tree_id: 'jt-own' })).status, 200);
+  assert.deepEqual(w.lane.state.bodies.map((b) => 'user_tier' in b), [true, false, false], '첫 시도만 싣고 거절 뒤에는 한동안 뺀다');
+});
 
 test('#2501 트리 정리 요청: 태그 없는 순간 40개 이하(오래된 순)·제목 100자·메모 300자·vocab 30개 이하만 보내고 주소·사진은 보내지 않는다', async () => {
   const w = jsonWorld({ answer: (body) => tidyAnswer(body.tidy.moments.slice(0, 2).map((m) => m.id)) });
@@ -1397,16 +1448,26 @@ const findTrees = () => ([
     { id: 'fm3', title: '셋째', keywords: [], date: '', createdOrder: 3, url: 'https://www.youtube.com/shorts/ownedvideo3', mediaMetadata: {} }
   ] }
 ]);
-function findWorld({ findMode = 'ok', findEnabled = true, trees = findTrees(), logs = [], rateLimiter = null } = {}) {
+function findWorld({ findMode = 'ok', findEnabled = true, trees = findTrees(), logs = [], rateLimiter = null, unlimited = null } = {}) {
   const fake = createFakeAiAssistFetch({ findMode });
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId: PRODUCT, subjectId: J_SUBJECT }), productId: PRODUCT,
-    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled, userHashSecret: '비밀',
+    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled, userHashSecret: '비밀', unlimited,
     fetchImpl: fake, oembedClient: createFakeFindOembedClient(),
     loadTrees: async () => trees, log: (record) => logs.push(record), ...(rateLimiter ? { rateLimiter } : {})
   });
   return { fake, logs, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
 }
+
+test('#2528 말로 찾기: 서버 등급을 싣고(페르소나는 max), 판정 도구가 없으면 싣지 않는다', async () => {
+  const unlimited = createUnlimitedResolver({ admin: { roleFor: async () => 'ai_customer' }, tierRepo: null, productId: PRODUCT });
+  const w = findWorld({ unlimited });
+  assert.equal((await w.ask({ query: '봄날 직캠', locale: 'ko' })).status, 200);
+  assert.equal(w.fake.state.payloads[0].user_tier, 'max', 'AI 고객·페르소나는 max로 보낸다');
+  const plain = findWorld();
+  assert.equal((await plain.ask({ query: '봄날 직캠', locale: 'ko' })).status, 200);
+  assert.equal('user_tier' in plain.fake.state.payloads[0], false, '판정 도구가 없으면 옛 모양 그대로다');
+});
 
 test('#2502 말로 찾기: 문장·트리 문맥·제외 목록을 보내고 재생목록·제외·oEmbed 실패를 버려 5개를 돌려준다', async () => {
   const w = findWorld();
