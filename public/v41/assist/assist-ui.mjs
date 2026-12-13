@@ -4,6 +4,20 @@
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
+const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
+
+// #2675: 추천 단추 문장을 입력칸에 그대로 쳐서 보낸 글도 그 기능을 부른다. 앞뒤 공백·끝 마침표/물음표·영어 대소문자만 무시하고, 조금이라도 다르면 맞추지 않는다(추측해서 부르지 않는다).
+export function normalizeSuggestSentence(text) {
+  return String(text ?? '').trim().replace(/[.?\s]+$/u, '').toLowerCase();
+}
+export function matchSuggestSentence(text, entries) {
+  const needle = normalizeSuggestSentence(text);
+  if (!needle) return null;
+  for (const entry of entries || []) {
+    if (entry?.label != null && normalizeSuggestSentence(entry.label) === needle) return entry;
+  }
+  return null;
+}
 export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.(PHONE)?.matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
   const views = { panel: null, mini: null };
   let size = 'half'; // 휴대폰 판: half | full
@@ -36,6 +50,29 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (result?.partial) return t('assist.question.stopped');
     if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.question.noanswer');
     return t('assist.notice.' + result?.status);
+  }
+
+  // #2675: 지금 판에 실제로 보이는 기능 단추와 같은 목록으로 입력 문장을 맞춘다. 숨긴 기능은 단추 자체가 없으므로 빼고, 꺼진 단추는 이유 안내를 그대로 돌려준다.
+  function typedFeatureEntries() {
+    const typed = initialContent?.type || '';
+    const all = engine.suggestions();
+    const byId = new Map(all.map((entry) => [entry.feature.id, entry]));
+    const out = [];
+    const push = (id, label) => {
+      const entry = byId.get(id);
+      if (!entry || entry.availability.hidden) return;
+      out.push({ id, label, ok: !!entry.availability.ok, reason: entry.availability.reason || '' });
+    };
+    if (typed === 'tree') {
+      for (const [id, key] of TREE_SUGGEST_FEATURES) push(id, t(key));
+    } else if (!['translate', 'help', 'quickadd', 'board', 'book'].includes(typed)) {
+      for (const entry of all) if (!entry.availability.hidden) push(entry.feature.id, entry.feature.label());
+    }
+    const findEntry = byId.get('find');
+    if (findEntry?.availability.ok && !findEntry.availability.hidden && !out.some((item) => item.id === 'find')) {
+      out.push({ id: 'find', label: t('assist.suggest.find'), ok: true, reason: '' });
+    }
+    return out;
   }
 
   function buildComposer() {
@@ -80,6 +117,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         const found = await runQuickaddSearch(input.value.trim());
         if (revision !== draftRevision) return;
         if (found) input.value = '';
+        sync();
+        return;
+      }
+      // #2675: 추천 단추 문장과 똑같은 글을 쳐서 보내면 그 기능을 부른다(단추를 눌렀을 때와 같은 길). 꺼진 기능은 단추의 이유 안내를 그대로 보인다.
+      const hit = matchSuggestSentence(input.value, typedFeatureEntries());
+      if (hit) {
+        if (!hit.ok) { notice.textContent = hit.reason || t('assist.notice.unavailable'); sync(); return; }
+        if (hit.id === 'find') { setFindMode(true); input.focus(); sync(); return; }
+        input.value = '';
+        void engine.run(hit.id);
         sync();
         return;
       }
@@ -382,7 +429,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     // #2502: 꺼진 스위치의 기능은 숨긴다(Let게 하지 않는다) — 말로 찾기가 대표 예.
     const visibleEntries = entries.filter((entry) => !entry.availability.hidden);
     let buttons = treeEntry ? [
-      ...[['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']].map(([id, key]) => {
+      ...TREE_SUGGEST_FEATURES.map(([id, key]) => {
         const entry = entries.find((item) => item.feature.id === id);
         const button = h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-feature': id, text: t(key) });
         if (busy || !entry || !entry.availability.ok) button.disabled = true;
