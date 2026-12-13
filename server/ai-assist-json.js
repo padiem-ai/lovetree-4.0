@@ -22,8 +22,8 @@ export const REVIEW_TITLE_MAX = 100;
 export const REVIEW_TAGS_PER_MOMENT = 3;
 export const REVIEW_TAG_MAX_CHARS = 24;
 export const REVIEW_REASON_MAX = 120;
-export const REVIEW_FINDINGS_LIMIT = 12;
-export const REVIEW_PROPOSALS_LIMIT = 12;
+export const REVIEW_FINDINGS_LIMIT = 20;
+export const REVIEW_PROPOSALS_LIMIT = 40;
 export const REVIEW_KINDS = Object.freeze(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
 // #2502: 말로 찾기 — 창구 예산 25초(넘으면 partial). 우리 쪽 호출은 그보다 조금 길게 기다린다.
 export const FIND_LANE_BUDGET_MS = 30_000;
@@ -235,7 +235,7 @@ function branchRootOf(moment, byId, roots) {
 }
 
 /** tree_review 요청 본문. 순간 최대 40개(처음·마지막 포함 고르게), 가지 목록은 시작 순간 아래 가지들. 순간이 없으면 null. */
-export function buildReviewRequest({ subjectId, tree, userHashSecret = '' } = {}) {
+export function buildReviewRequest({ subjectId, tree, locale = 'ko', userHashSecret = '' } = {}) {
   const all = validMoments(tree).sort(byTime);
   if (!all.length) return null;
   const byId = new Map(all.map((moment) => [moment.id, moment]));
@@ -259,6 +259,7 @@ export function buildReviewRequest({ subjectId, tree, userHashSecret = '' } = {}
       mode: 'tree_review',
       user_hash: assistUserHash(subjectId, userHashSecret),
       review: {
+        locale: locale === 'en' ? 'en' : 'ko',
         tree: { id: String(tree.id), name: clip(tree.title || tree.subject, 200) || '트리' },
         branches,
         moments,
@@ -279,15 +280,24 @@ export function buildReviewRequest({ subjectId, tree, userHashSecret = '' } = {}
 export function normalizeReviewAnswer(raw, request) {
   const sent = new Set(request.sentIds);
   const sentBranches = new Set(request.sentBranchIds);
-  let trimmed = false;
+  let dropped = 0;
   const findings = [];
   for (const entry of Array.isArray(raw?.findings) ? raw.findings : []) {
+    if (findings.length >= REVIEW_FINDINGS_LIMIT) { dropped += 1; continue; }
     const kind = typeof entry?.kind === 'string' ? entry.kind : '';
-    const momentIds = [...new Set((Array.isArray(entry?.moment_ids) ? entry.moment_ids : []).filter((id) => typeof id === 'string' && sent.has(id)))];
-    const branchIds = [...new Set((Array.isArray(entry?.branch_ids) ? entry.branch_ids : []).filter((id) => typeof id === 'string' && sentBranches.has(id)))];
-    if (!REVIEW_KINDS.includes(kind) || !momentIds.length) { trimmed = true; continue; }
-    if (findings.length >= REVIEW_FINDINGS_LIMIT) { trimmed = true; break; }
-    findings.push({ kind, moment_ids: momentIds, branch_ids: branchIds, reason: clip(entry?.reason, REVIEW_REASON_MAX) });
+    const branchId = entry?.branch_id ?? null;
+    if (!REVIEW_KINDS.includes(kind) || Object.hasOwn(entry ?? {}, 'branch_ids')
+      || (branchId !== null && (typeof branchId !== 'string' || !sentBranches.has(branchId)))
+      || (kind !== 'tag_mismatch' && branchId === null)) { dropped += 1; continue; }
+    const momentIds = [];
+    for (const id of Array.isArray(entry?.moment_ids) ? entry.moment_ids : []) {
+      if (typeof id !== 'string' || !sent.has(id) || momentIds.includes(id)) { dropped += 1; continue; }
+      momentIds.push(id);
+    }
+    if (!momentIds.length) { dropped += 1; continue; }
+    const reason = clip(entry?.reason, REVIEW_REASON_MAX);
+    if (typeof entry?.reason === 'string' && Array.from(entry.reason.trim()).length > REVIEW_REASON_MAX) dropped += 1;
+    findings.push({ kind, moment_ids: momentIds, branch_id: branchId, reason });
   }
   const createsCycle = (momentId, branchId) => {
     let node = branchId;
@@ -302,29 +312,32 @@ export function normalizeReviewAnswer(raw, request) {
   const proposals = [];
   const seenProposals = new Set();
   for (const entry of Array.isArray(raw?.proposals) ? raw.proposals : []) {
+    if (proposals.length >= REVIEW_PROPOSALS_LIMIT) { dropped += 1; continue; }
     const type = typeof entry?.type === 'string' ? entry.type : '';
     const momentId = typeof entry?.moment_id === 'string' ? entry.moment_id : '';
-    const key = type + ':' + momentId;
-    if (!sent.has(momentId) || seenProposals.has(key)) { trimmed = true; continue; }
+    if (!sent.has(momentId) || seenProposals.has(momentId)) { dropped += 1; continue; }
+    seenProposals.add(momentId);
     if (type === 'tag_change') {
-      const tags = proposalTags(entry.tags, REVIEW_TAGS_PER_MOMENT, REVIEW_TAG_MAX_CHARS);
+      const tags = [];
+      for (const rawTag of Array.isArray(entry.tags) ? entry.tags : []) {
+        const tag = typeof rawTag === 'string' ? rawTag.replace(CONTROL_CHARS, ' ').trim() : '';
+        if (!tag || Array.from(tag).length > REVIEW_TAG_MAX_CHARS || tags.includes(tag) || tags.length >= REVIEW_TAGS_PER_MOMENT) { dropped += 1; continue; }
+        tags.push(tag);
+      }
       const current = request.currentTags.get(momentId) || [];
       const unchanged = tags.length === current.length && tags.every((tag, i) => tag === current[i]);
-      if (!tags.length || unchanged) { trimmed = true; continue; }
-      seenProposals.add(key);
+      if (!tags.length || unchanged) { dropped += 1; continue; }
       proposals.push({ type, moment_id: momentId, tags });
     } else if (type === 'branch_move') {
       const branchId = typeof entry?.branch_id === 'string' ? entry.branch_id : '';
-      if (!sentBranches.has(branchId) || branchId === request.currentBranch.get(momentId) || createsCycle(momentId, branchId)) { trimmed = true; continue; }
-      seenProposals.add(key);
+      if (!sentBranches.has(branchId) || branchId === request.currentBranch.get(momentId) || createsCycle(momentId, branchId)) { dropped += 1; continue; }
       proposals.push({ type, moment_id: momentId, branch_id: branchId });
     } else {
-      trimmed = true;
+      dropped += 1;
       continue;
     }
-    if (proposals.length >= REVIEW_PROPOSALS_LIMIT) { trimmed = true; break; }
   }
-  return { findings, proposals, trimmed };
+  return { findings, proposals, trimmed: dropped > 0, dropped };
 }
 
 // #2502 말로 찾기: 주소는 watch·youtu.be·shorts만 영상 주소로 본다(재생목록·live·embed·맨 id는 버린다).
@@ -627,7 +640,7 @@ export function createAssistJsonHandler({
       const built = lane === 'tree_tidy'
         ? buildTidyRequest({ subjectId: principal.subjectId, tree, trees, userHashSecret })
         : lane === 'tree_review'
-          ? buildReviewRequest({ subjectId: principal.subjectId, tree, userHashSecret })
+          ? buildReviewRequest({ subjectId: principal.subjectId, tree, locale: body?.locale, userHashSecret })
           : buildIntroRequest({ subjectId: principal.subjectId, tree, userHashSecret });
       // 보낼 순간이 없으면 창구를 부르지 않는다(횟수도 쓰지 않는다).
       if (!built) return reply(200, { status: 'nothing', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [], considered: 0, remaining: 0 });
@@ -638,21 +651,24 @@ export function createAssistJsonHandler({
         answer = await callJsonLane({ url: assistUrl, key: assistKey, body: built.body, fetchImpl, timeoutMs });
       } catch (error) {
         const code = error instanceof LaneError ? error.code : 'assist_unreachable';
-        log({ lane, result: code, reason: error instanceof LaneError && error.reason ? error.reason : 'unreachable', ms: now() - started, moments: built.considered, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
+        const reason = error instanceof LaneError && error.reason ? error.reason : 'unreachable';
+        log(lane === 'tree_review'
+          ? { lane, result: code, reason, dropped: 0 }
+          : { lane, result: code, reason, ms: now() - started, moments: built.considered, ...(error?.fields?.length ? { invalid: error.fields } : {}) });
         emit(metrics.failed);
         if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: FAILURE_MESSAGES[code] || FAILURE_MESSAGES.assist_unreachable } });
         throw error;
       }
-      if (answer.status === 'limited') { emit(metrics.limited); log({ lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
+      if (answer.status === 'limited') { emit(metrics.limited); log(lane === 'tree_review' ? { lane, result: 'limited', reason: 'upstream_limited', dropped: 0 } : { lane, result: 'limited', ms: now() - started }); return reply(200, { status: 'limited', ...(lane === 'tree_review' ? { findings: [] } : {}), proposals: [] }); }
       if (lane === 'tree_review') {
         const normalized = normalizeReviewAnswer(answer, built);
         if (answer.status === 'unavailable' || (!normalized.findings.length && !normalized.proposals.length)) {
           const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(answer.findings) && !Array.isArray(answer.proposals) ? 'shape' : 'empty';
-          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, dropped: normalized.dropped }); return reply(200, { status: 'unavailable', findings: [], proposals: [] });
         }
         const status = answer.status === 'partial' || normalized.trimmed ? 'partial' : 'ok';
         emit(metrics.ok);
-        log({ lane, result: status, ms: now() - started, moments: built.considered, findings: normalized.findings.length, proposals: normalized.proposals.length });
+        log({ lane, result: status, reason: normalized.trimmed ? 'filtered' : answer.status === 'partial' ? 'upstream_partial' : 'ok', dropped: normalized.dropped });
         return reply(200, { status, findings: normalized.findings, proposals: normalized.proposals, considered: built.considered, remaining: built.remaining ?? 0 });
       }
       const normalized = lane === 'tree_tidy' ? normalizeTidyAnswer(answer, built) : normalizeIntroAnswer(answer, built);
@@ -670,7 +686,8 @@ export function createAssistJsonHandler({
       });
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: NO_STORE };
-      logServerError(error, 'lovetree-assist-json');
+      if (lane === 'tree_review') log({ lane, result: 'assist_unreachable', reason: 'internal', dropped: 0 });
+      else logServerError(error, 'lovetree-assist-json');
       return reply(502, { error: { code: 'assist_unreachable', message: '지금은 제안을 만들 수 없어요.' } });
     }
   };

@@ -5,6 +5,7 @@ import { postLane } from './assist-features.mjs';
 import { normalizeTags } from '../tags.mjs';
 import { eulReul } from '../state-notice.mjs';
 import { josaRo } from '../inbox-model.mjs';
+import { getLang } from '../i18n/index.mjs';
 
 const KINDS = new Set(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
 const MAX_TAGS = 3;
@@ -104,7 +105,7 @@ export function createTreeReviewFeature({ t }) {
     available: (ctx) => (ctx.reviewEnabled !== true
       ? { ok: false, hidden: true }
       : !ctx.treeId ? { ok: false, reason: t('assist.reason.noTree') } : !ctx.owned || !ctx.writable ? { ok: false, reason: t('assist.reason.readonly') } : { ok: true }),
-    request: (ctx, io) => postLane('/api/ai-assist/tree-review', ctx.treeId, io),
+    request: (ctx, io) => postLane('/api/ai-assist/tree-review', ctx.treeId, { ...io, locale: getLang() }),
     card(outcome, ctx, serial) {
       const prepared = prepareReview(outcome, ctx);
       if (!prepared || (!prepared.findings.length && !prepared.proposals.length)) return null;

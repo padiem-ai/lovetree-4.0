@@ -16,10 +16,10 @@ const SCREEN_OF = Object.freeze({
 export const screenOf = (file) => SCREEN_OF[file] || 'other';
 
 /** 요청 한 번. 서버 답을 화면이 다루는 status 한 낱말로 줄인다. */
-export async function postLane(path, treeId, { signal, fetchImpl = (...args) => fetch(...args) } = {}) {
+export async function postLane(path, treeId, { signal, locale, fetchImpl = (...args) => fetch(...args) } = {}) {
   let response;
   try {
-    response = await fetchImpl(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ tree_id: treeId }), signal });
+    response = await fetchImpl(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ tree_id: treeId, ...(locale ? { locale } : {}) }), signal });
   } catch {
     // abort(이유)로 끊으면 fetch는 그 이유를 그대로 던진다 — 이름이 아니라 신호를 본다.
     return { status: signal?.aborted ? (signal.reason === 'timeout' ? 'timeout' : 'cancelled') : 'failed' };
