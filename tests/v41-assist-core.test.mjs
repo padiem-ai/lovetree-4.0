@@ -151,6 +151,9 @@ test('#2501 소개글 카드: 세 종류·이미 있는 글은 기본 체크 해
   assert.equal(checksOf(surface, 'save', { use: [false, false, true], text: ['a', 'b', 'x'.repeat(81)] }).length, 1, '체크한 글이 80자를 넘으면 꺼진다');
   assert.equal(checksOf(surface, 'save', { use: [true, false, false], text: ['a', 'b'.repeat(900), 'c'] }).length, 0, '체크하지 않은 글의 길이는 상관없다');
   assert.equal(checksOf(surface, 'text_0', { use: [], text: ['가'.repeat(301)] }).length, 1, '입력 칸도 상한 메시지를 보인다');
+  const unselected = { ...store.model('intro_3'), use: [false, false, false] };
+  assert.deepEqual(await feature.apply(unselected, { payload: card.payload, ctx }), { ok: false, error: 'empty' });
+  assert.deepEqual(saved.blurbs, [], '체크가 없으면 소개글 저장을 부르지 않는다');
   const result = await feature.apply({ use: [true, false, true], text: ['고친 소개', '첫 장', '  고친 한 줄  '] }, { payload: card.payload, ctx });
   assert.deepEqual([result.ok, result.count], [true, 2]);
   assert.deepEqual(saved.blurbs, [{ treeId: 't1', input: { intro: '고친 소개', shareLine: '  고친 한 줄  ' } }], '체크한 글만, 사용자가 고친 글로');
