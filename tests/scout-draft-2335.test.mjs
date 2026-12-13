@@ -722,7 +722,11 @@ test('#2645 비메오 확인 창은 oEmbed 제목을 채우고 허용 밖 주소
   for (let i = 0; i < 300 && !titleEl.value; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(titleEl.value, '비메오 영상 제목', '비메오 제목이 확인 창 제목 칸에 채워진다');
   assert.equal(h.els.get('scout-ai-notice').hidden, true, '제목을 받았으면 지원하지 않는다는 안내를 보이지 않는다');
-  assert.equal(h.api.open({ url: 'https://vimeo.com.evil.example/123456789' }), false, '허용 목록 밖 주소로는 확인 창이 열리지 않는다');
+  // 허용 목록 밖 주소(vimeo.com 사칭)는 oEmbed 제목으로 채워지지 않는다 — 서버 허용 목록 차단은 tests/vimeo-oembed.test.mjs가 본다.
+  assert.equal(h.api.open({ url: 'https://vimeo.com.evil.example/123456789' }), true, '일반 링크로는 확인 창이 열린다');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(titleEl.value, '', '허용 목록 밖 주소는 비메오 제목으로 채워지지 않는다');
+  assert.equal(h.els.get('scout-ai-notice').hidden, false, '못 받는 링크는 직접 채우라는 안내를 보인다');
 });
 
 test('#2380 상담 locale은 저장된 사전 언어·?lang·문서 lang 순이고 허용 밖이면 보이지 않는다', async () => {
