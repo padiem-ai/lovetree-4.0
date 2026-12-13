@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { openAssist, assistWorkspace, tidyReply, introReply, askReply } from './helpers/assist-panel.mjs';
+import { openAssist, assistWorkspace, tidyReply, introReply, askReply, reviewReply, moreVideosReply } from './helpers/assist-panel.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const REQUIRE = process.env.LT_2501_REQUIRE === '1';
@@ -240,6 +240,58 @@ test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)
     await page.locator('#share-panel[open]').waitFor();
     assert.equal(await page.locator('#share-line').inputValue(), '고친 한 줄입니다', l + ' 공유 창의 한 줄 기본값');
   }, () => ({ answers: { intro: introReply() }, workspace: assistWorkspace({ tree: { shareLine: '예전 한 줄' } }) }));
+});
+
+test('#2673 도우미 제안: 미선택이면 안내와 비활성화, 하나 고르면 그 제안만 저장', { skip: SKIP, timeout: 90000 }, async (t) => {
+  const old = { intro: '예전 소개', bookOpening: '예전 첫 장', shareLine: '예전 한 줄' };
+  const intro = introReply();
+  const videos = ['summ1111111', 'long1111111'].map((videoId) => ({ kind: 'same_song', videoId, title: '후보 ' + videoId }));
+  const tags = (tree) => ['m4', 'm5'].map((id) => tree.moments.find((m) => m.id === id).keywords ?? []);
+  const cases = [
+    ['intro', 'intro', intro, '한 번에 저장', (tree) => {
+      assert.deepEqual([tree.intro, tree.bookOpening, tree.shareLine], [intro.proposals[0].text, old.bookOpening, old.shareLine]);
+    }],
+    ['tree_tidy', 'tree-tidy', tidyReply(['m4', 'm5'], ['노래:에이']), '한 번에 저장', (tree) => assert.deepEqual(tags(tree), [['노래:에이'], []])],
+    ['tree_review', 'tree-review', reviewReply({ proposals: ['m4', 'm5'].map((moment_id) => ({ type: 'tag_change', moment_id, tags: ['노래:에이'] })) }), '골라서 반영', (tree) => assert.deepEqual(tags(tree), [['노래:에이'], []])],
+    ['more_videos', 'more-videos', moreVideosReply({ candidates: videos }), '골라서 담기', (tree) => {
+      assert.deepEqual(tree.moments.map((m) => m.url).filter(Boolean), ['https://www.youtube.com/watch?v=' + videos[0].videoId]);
+    }]
+  ];
+  await withBrowser(t, async (browser, base) => {
+    for (const [feature, lane, reply, action, verify] of cases) {
+      await t.test(feature, async () => {
+        const { context, page, record } = await openAssist(browser, base, {
+          workspace: assistWorkspace({ tree: old }), answers: { [lane]: reply }, reviewEnabled: true
+        });
+        try {
+          await openPanel(page);
+          await page.locator(`button[data-feature="${feature}"]`).click();
+          const card = page.locator('#assist-panel [data-kind=card]');
+          const save = card.getByRole('button', { name: action, exact: true });
+          await save.waitFor();
+          const choices = card.getByRole('checkbox');
+          assert.ok(await choices.count() > 1, '여러 제안 중 하나를 고를 수 있다');
+          for (const choice of await choices.all()) await choice.uncheck();
+          assert.equal(await choices.and(card.locator(':checked')).count(), 0);
+          assert.equal(await save.evaluate((button) => button.disabled), true, '미선택이면 실제 저장 단추가 꺼진다');
+          const hint = card.getByText('반영할 제안을 골라 주세요', { exact: true });
+          assert.equal(await hint.isVisible(), true, '미선택 안내가 버튼 근처에 보인다');
+          assert.equal(await save.getAttribute('aria-describedby'), await hint.getAttribute('id'));
+          await save.evaluate((button) => button.click());
+          assert.equal(record.puts.length, 0, '미선택 상태로는 저장하지 않는다');
+          await choices.first().check();
+          assert.equal(await save.isEnabled(), true, '하나를 고르면 저장 단추가 켜진다');
+          assert.equal(await hint.isVisible(), false, '선택 후에는 미선택 안내를 숨긴다');
+          await Promise.all([
+            page.waitForResponse((res) => res.url().endsWith('/api/workspace') && res.request().method() === 'PUT' && res.ok(), { timeout: 15000 }),
+            save.click()
+          ]);
+          await page.locator('#assist-panel [data-state=saved]').waitFor();
+          verify(savedTree(record));
+        } finally { await context.close(); }
+      });
+    }
+  });
 });
 
 test('#2501 공유 한 줄: 쓰기 가능한 내 트리에서만 보이고, 고치면 저장되며, 한 줄과 함께 복사는 "한 줄 + 줄바꿈 + 주소"를 복사한다(링크만 복사는 그대로)', { skip: SKIP, timeout: 200000 }, async (t) => {

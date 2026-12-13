@@ -178,6 +178,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-a2ui-image:not([src]){visibility:hidden}
 .lt-a2ui-button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:600 14px/1.25 var(--lt-ui);cursor:pointer}
 .lt-a2ui-button>.lt-a2ui-text{white-space:nowrap}
+.lt-a2ui-button-hint{flex-basis:100%;text-align:end}
 .lt-a2ui-button[data-variant=primary]{border-color:transparent;background:var(--lt-primary);color:var(--lt-primary-ink)}
 .lt-a2ui-button[data-variant=borderless]{border-color:transparent;background:none}
 .lt-a2ui-button:not(:disabled):hover{border-color:var(--lt-role-accent-bg)}

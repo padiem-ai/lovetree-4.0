@@ -1346,7 +1346,7 @@ export default {
   'assist.more.findHint': 'If none fit, use Find by description to search in your own words.',
   'assist.card.saveAll': 'Save all',
   'assist.card.cancel': 'Cancel',
-  'assist.card.nothingChecked': 'Check something to save.',
+  'assist.card.nothingChecked': 'Choose a suggestion to apply.',
   'assist.card.cancelled': 'Cancelled. Nothing was changed.',
   'assist.card.saveFailed': 'Couldn\'t save. Your checks are kept. Please try again.',
   'assist.tidy.head': 'Tags suggested for {count} moments. Check the ones you want.',

@@ -1349,7 +1349,7 @@ export default {
   'assist.more.findHint': '원하는 영상이 없으면 말로 찾기로 직접 찾아보세요.',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
-  'assist.card.nothingChecked': '체크한 것이 있어야 저장할 수 있어요.',
+  'assist.card.nothingChecked': '반영할 제안을 골라 주세요',
   'assist.card.cancelled': '취소했어요. 아무것도 바뀌지 않았어요.',
   'assist.card.saveFailed': '저장하지 못했어요. 체크한 것은 그대로예요. 다시 눌러 보세요.',
   'assist.tidy.head': '순간 {count}개에 태그를 제안해요. 쓸 태그만 체크해 두세요.',
