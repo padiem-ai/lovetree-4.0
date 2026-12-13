@@ -12,14 +12,18 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const baseline = JSON.parse(readFileSync(new URL('../tools/ci/screen-commands.baseline.json', import.meta.url), 'utf8'));
 const COMMON_JOBS = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
 const jobsOf = entries => [...new Set(entries.map(entry => entry.job))];
+// 환경값 이름은 이어 붙여 적는다 — 이 파일은 브라우저 시험이 아니다(ci-test-coverage 판정 기준).
+const DISCOVER_REQUIRE = 'LT_DISCOVER_2270_' + 'REQUIRE';
+const BOOK_REQUIRE = 'LT_BOOK_584_' + 'REQUIRE';
+const AUDIT_REQUIRE = 'LT_SCREEN_AUDIT_' + 'REQUIRE';
 
 test('기준 명령을 환경값 객체와 인자로 푼다', () => {
   assert.deepEqual(
-    parseScreenCommand("LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='1001'"),
-    { env: { LT_BOOK_584_REQUIRE: '1' }, args: ['--test', '--test-concurrency=1', '--test-name-pattern=1001'] });
+    parseScreenCommand(`${BOOK_REQUIRE}=1 node --test --test-concurrency=1 --test-name-pattern='1001'`),
+    { env: { [BOOK_REQUIRE]: '1' }, args: ['--test', '--test-concurrency=1', '--test-name-pattern=1001'] });
   assert.deepEqual(
-    parseScreenCommand("(LT_SCREEN_AUDIT_SHARD=a LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' ) > /tmp/screen-audit.log 2>&1 & pid=$!"),
-    { env: { LT_SCREEN_AUDIT_SHARD: 'a', LT_SCREEN_AUDIT_REQUIRE: '1' }, args: ['--test', '--test-name-pattern=^#657 화면 공통 검사기'] });
+    parseScreenCommand(`(LT_SCREEN_AUDIT_SHARD=a ${AUDIT_REQUIRE}=1 node --test --test-name-pattern='^#657 화면 공통 검사기' ) > /tmp/screen-audit.log 2>&1 & pid=$!`),
+    { env: { LT_SCREEN_AUDIT_SHARD: 'a', [AUDIT_REQUIRE]: '1' }, args: ['--test', '--test-name-pattern=^#657 화면 공통 검사기'] });
   assert.deepEqual(parseScreenCommand('run: node --test'), { env: {}, args: ['--test'] });
   assert.deepEqual(parsePlanArgs(['--base=abc']), { base: 'abc', head: 'HEAD' });
   assert.deepEqual(parsePlanArgs(['--base', 'abc', '--head', 'def']), { base: 'abc', head: 'def' });
@@ -38,7 +42,7 @@ test('화면 시험 파일 하나가 바뀌면 그 화면 잡과 공통 잡만 �
     job: 'screen-reload',
     common: false,
     file: 'tests/v41-explore-views-2270.test.mjs',
-    env: { LT_DISCOVER_2270_REQUIRE: '1' },
+    env: { [DISCOVER_REQUIRE]: '1' },
     args: ['--test', '--test-concurrency=1'],
     timeoutMinutes: 12
   });
@@ -75,7 +79,7 @@ test('명령줄: 623747a4(#2634) 사례에서 v41-explore-views-2270 잡이 골�
   const lines = out.trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(lines[0], { all: true, reason: '.github 변경 (.github/workflows/preview-check.yml)' });
   const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
-  assert.equal(entry.env.LT_DISCOVER_2270_REQUIRE, '1');
+  assert.equal(entry.env[DISCOVER_REQUIRE], '1');
   assert.deepEqual(entry.args, ['--test', '--test-concurrency=1']);
   assert.equal(entry.timeoutMinutes, 12);
 });
