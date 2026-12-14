@@ -27,7 +27,7 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false } = {}) {
+function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, listWait = null } = {}) {
   const saved = {window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'confirm']) delete globalThis[key];
   const els = {};
@@ -53,7 +53,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   const shareApi = {
     preview: async payload => { requests.push(['preview', payload]); return {ok: true, preview: {previewToken: 'tok-1', tree: {title: '윤슬', moments: [{title: '첫 순간', emotion: '설렘', date: '2026-11-01'}]}}}; },
     create: async payload => { requests.push(['create', payload]); return {ok: true, share: {id: 'share-1', view: 'book'}}; },
-    list: async () => ({ok: true, shares: activeShare ? [{id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false}] : []}),
+    list: async () => { if(listWait)await listWait; return {ok: true, shares: activeShare ? [{id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false}] : []}; },
     setDiscoverable: async (id, next) => { requests.push(['discoverable', id, next]); return {ok: true}; },
     setTreeVisibility: async (treeId, nextVisibility) => { requests.push(['visibility', treeId, nextVisibility]); return visibilityAnswer ?? {ok: true}; },
     getTreeVisibility: async () => ({ok: true, visibility}),
@@ -72,7 +72,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     discoverOf: treeId => discoverNow.has ? discoverNow.discover : null,
     rememberDiscover: (treeId, value) => { discoverNow.has = true; discoverNow.discover = value === true; },
     notify: text => calls.notify.push(text),
-    panel: id => calls.panels.push(id),
+    panel: id => { calls.panels.push(id); (els[id] ||= fakeElement()).open = true; },
     show: () => {},
     links: () => {},
     writeLocation: () => {},
@@ -200,6 +200,35 @@ test('#2711 비공개 트리 공유 창: 확인을 취소하면 공개로 바꾸
     assert.deepEqual(h.requests.filter(r => r[0] === 'visibility'), [], '취소하면 공개로 바꾸지 않는다');
     assert.deepEqual(copied, [], '취소하면 링크를 복사하지 않는다');
   } finally { h.restore(); }
+});
+
+test('#2711 공유 창을 닫으면 늦은 목록이나 확인 응답이 트리를 공개하지 않는다', async () => {
+  let releaseList;
+  const listWait=new Promise(resolve=>{releaseList=resolve;});
+  const h=shareHarness({visibility:'private',activeShare:true,listWait});
+  try {
+    const opening=h.messages.openSharePanel();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(h.els['share-panel'].open,true,'공유 창이 열린다');
+    h.els['share-panel'].close();
+    releaseList();
+    await opening;
+    assert.deepEqual(h.calls.confirm,[],'닫은 창에 공개 확인을 띄우지 않는다');
+    assert.deepEqual(h.requests.filter(r=>r[0]==='visibility'),[],'공개 설정을 바꾸지 않는다');
+  } finally { releaseList(); h.restore(); }
+
+  let releaseConfirm;
+  const answer=new Promise(resolve=>{releaseConfirm=resolve;});
+  const next=shareHarness({visibility:'private',activeShare:true,confirmAnswer:answer});
+  try {
+    const opening=next.messages.openSharePanel();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(next.calls.confirm.length,1,'확인 창을 띄운다');
+    next.els['share-panel'].close();
+    releaseConfirm(true);
+    await opening;
+    assert.deepEqual(next.requests.filter(r=>r[0]==='visibility'),[],'닫은 뒤 늦게 확인해도 공개하지 않는다');
+  } finally { releaseConfirm(false); next.restore(); }
 });
 
 // #538: '둘러보기에도 올리기' 스위치와 확인창 흐름은 공개 기본으로 바뀌면서 정리됐다.
