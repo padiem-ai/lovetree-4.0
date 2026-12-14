@@ -270,7 +270,21 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     head.append(h('button', { type: 'button', class: 'lt-assist-close', 'aria-label': t(kind === 'panel' ? 'assist.close' : 'assist.mini.close'), text: '×' }));
     const log = h('div', { class: 'lt-assist-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('assist.log'), tabindex: '0' });
     const suggest = h('div', { id: id + '-suggest', class: 'lt-assist-suggest', role: 'group', 'aria-label': t('assist.suggest.group') });
-    root.append(head, h('p', { class: 'lt-assist-privacy', text: t('assist.privacy') }), log, suggest);
+    const suggestFold = h('button', { type: 'button', class: 'lt-assist-suggest-fold', 'aria-expanded': 'true', 'aria-controls': suggest.id, text: t('assist.suggest.fold') });
+    suggestFold.addEventListener('click', (event) => { foldSuggest({ keyboard: event.detail === 0 }); });
+    const suggestHead = h('div', { class: 'lt-assist-suggest-head' },
+      h('p', { class: 'lt-assist-suggest-title', text: t('assist.suggest.title') }), suggestFold);
+    const suggestFolded = kind === 'panel'
+      ? h('button', { type: 'button', class: 'lt-assist-suggest-open', 'aria-expanded': 'false', 'aria-controls': suggest.id, text: t('assist.suggest.expand'), hidden: true })
+      : null;
+    suggestFolded?.addEventListener('click', (event) => {
+      const keyboard = event.detail === 0;
+      suggestOpen = true;
+      if (views.panel) renderView(views.panel);
+      if (keyboard) views.panel?.suggestHead?.querySelector('.lt-assist-suggest-fold')?.focus({ preventScroll: true });
+      else if (document.activeElement === suggestFolded) suggestFolded.blur();
+    });
+    root.append(head, log, ...(suggestFolded ? [suggestFolded] : []), suggest);
     const composer = kind === 'panel' ? buildComposer() : null;
     if (composer) {
       composer.suggestToggle.setAttribute('aria-controls', suggest.id);
@@ -364,7 +378,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
     });
     (kind === 'panel' ? stage : (miniAnchor?.closest?.('dialog[open]') || document.body)).append(root);
-    return { root, log, suggest, title, kind, composer };
+    return { root, log, suggest, suggestHead, suggestFolded, title, kind, composer };
   }
 
   function ensure(kind) {
@@ -394,17 +408,34 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return h('button', { ...attrs, text });
   }
 
-  function messageNode(message, { superseded = false } = {}) {
+  // 이어지는 답 묶음의 첫 줄에만 붙이는 이름(✦ + 러브트리 AI).
+  function speakerNode() {
+    return h('div', { class: 'lt-assist-speaker' },
+      h('span', { class: 'lt-assist-mark', 'aria-hidden': 'true', text: '✦' }),
+      h('span', { text: ' ' + t('assist.speaker') }));
+  }
+
+  function progressText(message) {
+    const stage = message.stage === 'writing' ? 'assist.progress.writing'
+      : message.stage === 'proposal' ? 'assist.progress.proposal'
+        : message.stage === 'waiting' ? 'assist.progress.waiting'
+          : (message.featureId === 'ask' ? 'assist.progress.waiting' : 'assist.progress.proposal');
+    return t('assist.progress.elapsed', { stage: t(stage), sec: Number(message.elapsedSec) || 0 });
+  }
+
+  function messageNode(message, { superseded = false, showSpeaker = false } = {}) {
     const role = message.role === 'user' ? 'user' : 'assistant';
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
+    if (showSpeaker && role === 'assistant') box.append(speakerNode());
     if (message.kind === 'pending') {
-      // #2641: 받는 중에는 쌓인 글자를 보여 주고, 첫 글자 전에는 보류 문구를, 오래 걸리면 안내 한 줄을 더한다.
+      // 진행 줄: 지금 단계 한 마디와 지난 초. 받는 중에는 쌓인 글자도 함께 보여 준다(#2641).
+      box.append(h('div', { class: 'lt-assist-progress', role: 'status', text: progressText(message) }));
       if (message.text) box.append(h('p', { text: message.text }));
-      else box.append(h('p', { role: 'status', text: t(message.featureId === 'ask' ? 'assist.question.pending' : 'assist.pending') }));
       if (message.slow) box.append(h('p', { class: 'lt-assist-reason', role: 'status', text: t('assist.question.slow') }));
       box.append(h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
       box.setAttribute('aria-busy', 'true');
     } else if (message.kind === 'card' && message.surface) {
+      if (message.doneSec !== undefined) box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
       engine.ensureSurface(message);
       const card = a2ui.element(message.surface.id);
       if (card) box.append(card);
@@ -426,6 +457,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       for (const item of message.items || []) list.append(candidateNode(item));
       box.append(list);
     } else {
+      if (role === 'assistant' && message.doneSec !== undefined) box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
       box.append(h('p', { text: message.text || '' }));
       // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다.
       if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t('assist.question.retry') }));
@@ -459,10 +491,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const key = { translate: 'translate', help: 'help', quickadd: 'quickadd', tree: 'treeAsk', board: 'board', book: 'book', moment: 'moment' }[type];
     const ctx = getContext();
     const text = key ? t('assist.greeting.' + key) : (ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other'));
-    const box = h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, h('p', { text }));
+    const box = h('div', { class: 'lt-assist-greeting', 'data-kind': 'greeting' }, h('p', { text }));
     // #2688: 트리 정리 인사일 때만 첫 말 바로 아래 빠른 답을 붙인다.
     if (!key || type === 'tree') { const row = quickRow(); if (row) box.append(row); }
-    return box;
+    return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant' }, speakerNode(), box);
   }
 
   // #2613: 추천 칸 접기 — 키보드로 보낸 질문·추천 선택일 때만 '✦ 추천' 단추에 포커스를 옮긴다(테두리는 :focus-visible가 가른다).
@@ -481,6 +513,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view?.composer || activeCard) return;
     suggestOpen = false;
     view.suggest.hidden = true;
+    if (view.suggestFolded) view.suggestFolded.hidden = false;
+    view.suggestHead?.querySelector('.lt-assist-suggest-fold')?.setAttribute('aria-expanded', 'false');
     const toggle = view.composer.suggestToggle;
     toggle.setAttribute('aria-expanded', 'false');
     if (document.activeElement === toggle) toggle.blur();
@@ -501,11 +535,18 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         h('summary', { text: summary + preview }),
         h('p', { text: initialContent.text || '' })));
     }
+    // 이어지는 답 묶음의 첫 말에만 이름을 붙인다. 인사(greeting)가 첫 묶음의 시작이다.
+    let previousRole = card ? null : 'assistant';
     for (let index = 0; index < messages.length; index += 1) {
       const message = messages[index];
       if (card && card.previous.has(message.id)) continue;
-      if (message.question) nodes.push(messageNode({ role: 'user', kind: 'text', text: message.question }));
-      nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user') }));
+      if (message.question) {
+        nodes.push(messageNode({ role: 'user', kind: 'text', text: message.question }));
+        previousRole = 'user';
+      }
+      const role = message.role === 'user' ? 'user' : 'assistant';
+      nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user'), showSpeaker: role === 'assistant' && previousRole !== 'assistant' }));
+      previousRole = role;
     }
     view.log.replaceChildren(...nodes);
     if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
@@ -515,7 +556,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       view.suggest.hidden = !!card || !suggestOpen;
       view.composer.suggestToggle.setAttribute('aria-expanded', String(!view.suggest.hidden));
       view.composer.suggestToggle.disabled = !!card;
+      if (view.suggestFolded) view.suggestFolded.hidden = !!card || suggestOpen;
     } else view.suggest.hidden = !!card;
+    view.suggestHead?.querySelector('.lt-assist-suggest-fold')?.setAttribute('aria-expanded', String(!view.suggest.hidden));
     const treeEntry = typed === 'tree';
     const screenIds = typed === 'board' ? ['order', 'title', 'share'] : typed === 'book' ? ['first', 'chapter', 'moment'] : null;
     // 번역 판: 원문에 한글이 있으면 영어로, 없으면(영어 원문) 한국어로 묻는다.
@@ -561,7 +604,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     }
     const reasons = entries.filter((entry) => !entry.availability.ok && !entry.availability.hidden && (!treeEntry || ['tree_tidy', 'intro', 'tree_check', 'more_videos', 'tree_review'].includes(entry.feature.id))).map((entry) => entry.availability.reason);
     view.suggest.replaceChildren(...[
-      h('p', { class: 'lt-assist-suggest-title', text: t('assist.suggest.title') }),
+      view.suggestHead,
       h('div', { class: 'lt-assist-suggest-list' }, ...buttons),
       reasons.length ? h('p', { class: 'lt-assist-reason', text: [...new Set(reasons)].join(' ') }) : null
     ].filter(Boolean));

@@ -130,9 +130,10 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
   return {element,view:()=>view,rotateOn:()=>rotating,menuState:()=>({menu:mobileMenu,trigger:mobileButton,open:!mobileMenu.hidden})};
 }
 
-function videoCover(videoId){
+function videoCover(videoId,scene=0){
   const art=make('span','community-mini-cover');
-  const url=youtubeStageThumbUrl(videoId,'mqdefault');
+  const variant=Number.isInteger(scene)&&scene>=1&&scene<=3?'mq'+scene:'mqdefault';
+  const url=youtubeStageThumbUrl(videoId,variant);
   if(url){
     const image=make('img','community-mini-image');
     image.alt='';
@@ -152,7 +153,7 @@ function shelfPreview(host,trees){
   for(const tree of list){
     if(!tree||typeof tree.title!=='string')continue;
     const book=make('span','community-mini-book');
-    book.append(videoCover(tree.videoId),make('span','community-mini-book-title',tree.title));
+    book.append(videoCover(tree.videoId,tree.scene),make('span','community-mini-book-title',tree.title));
     host.append(book);
   }
 }

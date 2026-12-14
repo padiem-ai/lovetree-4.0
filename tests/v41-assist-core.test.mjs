@@ -385,6 +385,86 @@ test('#2641 엔진: 10초가 넘으면 오래 걸린다는 안내가 붙는다',
   assert.equal((await asked).status, 'ok');
 });
 
+test('도우미 판 다듬기 엔진: 질문 진행은 준비→쓰는 단계와 초가 쌓이고 끝나면 완료 초를 남긴다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  const fake = controlledAskFetch();
+  let now = 100_000;
+  let tickFn = null;
+  let cleared = false;
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: fake.fetchImpl,
+    setTimer: () => 1,
+    clearTimer() {},
+    now: () => now,
+    setTick: (fn) => { tickFn = fn; return 7; },
+    clearTick: () => { cleared = true; }
+  });
+  const asked = engine.ask('진행 질문');
+  await tick(); await tick();
+  const pendingNow = () => store.list().find((m) => m.kind === 'pending');
+  assert.equal(pendingNow().stage, 'waiting', '첫 글자 전에는 준비 단계');
+  assert.equal(pendingNow().elapsedSec, 0);
+  now += 3000;
+  tickFn();
+  assert.equal(pendingNow().elapsedSec, 3, '지난 초가 쌓인다');
+  fake.delta('답 ');
+  await tick(); await tick();
+  assert.equal(pendingNow().stage, 'writing', '글자가 오면 쓰는 단계');
+  assert.equal(pendingNow().text, '답 ');
+  now += 2000;
+  fake.complete();
+  fake.close();
+  assert.equal((await asked).status, 'ok');
+  assert.equal(cleared, true, '끝나면 진행 틱을 멈춘다');
+  assert.equal(pendingNow(), undefined, '완료 뒤 진행 말풍선은 없다');
+  const answer = store.list().filter((m) => m.kind === 'text').at(-1);
+  assert.equal(answer.text, '답 ');
+  assert.equal(answer.doneSec, 5, '완료 · N초로 접을 초를 최종 답에 남긴다');
+});
+
+test('도우미 판 다듬기 엔진: 제안 진행도 초가 쌓이고 카드에 완료 초를 남긴다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  let now = 200_000;
+  let tickFn = null;
+  let cleared = false;
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const feature = {
+    ...createTidyFeature({ t }),
+    request: async () => { await waiting; return { status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['무대:가요제'] }] } }; }
+  };
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([feature]),
+    a2ui: { process() {}, has: () => false, model: () => ({}) },
+    getContext: () => ctx,
+    t,
+    now: () => now,
+    setTick: (fn) => { tickFn = fn; return 3; },
+    clearTick: () => { cleared = true; }
+  });
+  const run = engine.run('tree_tidy');
+  const pending = store.list().find((m) => m.kind === 'pending');
+  assert.ok(pending, '제안 만드는 중 말풍선이 있다');
+  assert.equal(pending.stage, 'proposal');
+  assert.equal(pending.elapsedSec, 0);
+  now += 4000;
+  tickFn();
+  assert.equal(store.get(pending.id).elapsedSec, 4);
+  release();
+  assert.equal(await run, true);
+  assert.equal(cleared, true, '끝나면 진행 틱을 멈춘다');
+  const card = store.list().find((m) => m.kind === 'card');
+  assert.equal(card.doneSec, 4, '완료 초가 카드에 남는다');
+});
+
 test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 붙는다', async () => {
   const { ctx } = fakeContext();
   const store = createAssistStore({});
@@ -444,8 +524,14 @@ test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 �
   assert.deepEqual(Object.keys(en).filter((key) => key.startsWith('assist.')).sort(), a);
   assert.equal(ko['assist.card.nothingChecked'], '반영할 제안을 골라 주세요');
   assert.equal(en['assist.card.nothingChecked'], 'Choose a suggestion to apply.');
-  assert.match(ko['assist.privacy'], /질문과 .*외부 AI 모델 공급처로 보내져요/);
-  assert.match(en['assist.privacy'], /question.*outside AI model provider/);
+  assert.equal('assist.privacy' in ko, false, '맨 위 안내 줄(assist.privacy)은 뺀다');
+  assert.equal('assist.privacy' in en, false, '맨 위 안내 줄(assist.privacy)은 뺀다');
+  assert.equal(ko['assist.speaker'], '러브트리 AI');
+  assert.equal(en['assist.speaker'], 'LoveTree AI');
+  assert.equal(ko['assist.suggest.fold'], '접기');
+  assert.equal(ko['assist.suggest.expand'], '추천 펼치기');
+  assert.match(ko['assist.progress.done'], /완료 · \{sec\}초/);
+  assert.match(en['assist.progress.done'], /Done · \{sec\}s/);
   assert.ok(a.length >= 50);
 });
 

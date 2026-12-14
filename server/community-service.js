@@ -461,7 +461,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
    return {following:!!followeeSubjectId&&await followRepo.isFollowing({productId,followerSubjectId:subjectId,followeeSubjectId})};
   },
-  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false,view=null,region=''}={}){
+  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false,view=null,viewBundle=false,region=''}={}){
    if(view!==null&&!DISCOVER_VIEWS.has(view))throw new ApiError(400,'invalid_discover_view','둘러보기 방식을 확인해 주세요.');
    const q=clean(query,80).toLocaleLowerCase('ko-KR'),tag=clean(emotion,12),artistKey=tagKey(clean(artistGroup,24)),size=Math.max(1,Math.min(24,Number(limit)||12));
    // #824 결정 2: sort='popular'면 이번 주 표 수 내림차순. 모르는 값은 기본(latest)으로 돌린다.
@@ -481,7 +481,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const {since,until}=votingWeek();
    if(discoverListing){
     const scope={productId,viewerSubjectId,followOnly,sort:sortKey,weekSince:since,ownerHandle:ownerRequested?owner:'',
-     query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size),view,countryCode:selectedCountry};
+     query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size),view,viewBundle:view==='tree'&&viewBundle,countryCode:selectedCountry};
     const found=await discoverListing.list(scope);
     if(found){
      const {ownerTreeCount,...response}=found;
@@ -541,12 +541,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const start=cursor?Math.max(0,matched.findIndex(entry=>entry.share.shareId===cursor)+1):0;
    const page=matched.slice(start,start+size);
    const next=start+size<matched.length?page.at(-1)?.share.shareId||null:null;
-   const shelves=view==='shelf'?new Map():null;
+   const shelves=view==='shelf'||(view==='tree'&&viewBundle)?new Map():null;
    if(shelves){
     for(const {share} of page)shelves.set(share.subjectId,[]);
     for(const {share,summary} of entries){
      const shelf=shelves.get(share.subjectId);
-     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push(discoverPreview(summary.tree,view));
+     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push({shareId:share.shareId,preview:discoverPreview(summary.tree,'shelf')});
     }
    }
    // 공개 목록의 필터와 집계는 후보 전체를 보고, 표지·반응·미리보기는 이 쪽의 카드에만 붙인다.
@@ -560,13 +560,16 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
     const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
     if(view){
-     const preview=shelves?{trees:shelves.get(share.subjectId)}:discoverPreview(summary.tree,view);
+     const preview=view==='shelf'?{trees:shelves.get(share.subjectId).map(entry=>entry.preview)}:discoverPreview(summary.tree,view);
      Object.assign(card,discoverViewFields(share.shareId,view,preview));
     }
     // #2318: 트리 보기 카드의 미리보기 순환(트리→보드→지도)에 쓸 보드·지도 미리보기를 함께 싣는다.
     // 보드 보기 응답에서는 이미 preview에 보드가 있으므로, 트리 보기일 때만 더한다.
     if(!view||view==='tree'){
-     card.previews={board:discoverPreview(summary.tree,'board'),map:discoverPreview(summary.tree,'map')};
+     const siblings=shelves?.get(share.subjectId)||[];
+     const own=discoverPreview(summary.tree,'shelf');
+     const shelf=[own,...siblings.filter(entry=>entry.shareId!==share.shareId).map(entry=>entry.preview)].filter(Boolean).slice(0,DISCOVER_SHELF_LIMIT);
+     card.previews={board:discoverPreview(summary.tree,'board'),map:discoverPreview(summary.tree,'map'),...(shelves&&viewBundle?{shelf:{trees:shelf}}:{})};
     }
     return card;
    }));
@@ -1653,7 +1656,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
-  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),region:query.get('region')||''});
+  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.
    if(String(query.get('q')||'').trim()){emitUsage('explore_search');if(!(query.get('cursor')||'')&&Array.isArray(body?.items)&&body.items.length===0)emitUsage('explore_search_empty');}
    return {status:200,body,headers:NO_STORE};}
