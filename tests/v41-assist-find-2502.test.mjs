@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { openAssist, findReply } from './helpers/assist-panel.mjs';
+import { openAssist, findReply, assistWorkspace, askReply } from './helpers/assist-panel.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const REQUIRE = process.env.LT_ASSIST_FIND_REQUIRE === '1';
@@ -29,6 +29,79 @@ async function runFindFromPanel(page, query) {
   await input.fill(query);
   await page.locator('.lt-assist-send').click();
 }
+
+test('#2731 순간 0개 계정도 item 없이 질문을 전송하고 400·502·서버 순간 확인을 각각 안내한다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const questions = {
+      success: '여기서 무엇을 할 수 있어요?',
+      badRequest: '형식 확인 부탁',
+      unavailable: '연결 상태 확인 부탁',
+      needsMoment: '서버 확인 부탁'
+    };
+    const run = await openAssist(browser, base, {
+      workspace: assistWorkspace({ tagged: 0, untagged: 0 }),
+      view: 'track32-bookshelf.html',
+      answers: { ask: (body) => {
+        if (body.question === questions.success) return askReply('자유 질문 답이에요.');
+        if (body.question === questions.badRequest) return { http: { status: 400, body: { error: { code: 'assist_bad_request' } } } };
+        if (body.question === questions.unavailable) return { http: { status: 502, body: { error: { code: 'assist_unreachable' } } } };
+        return { http: { status: 400, body: { error: { code: 'assist_needs_moment' } } } };
+      } }
+    });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      const input = page.locator('#assist-panel textarea');
+      const notice = page.locator('.lt-assist-send-notice');
+      const send = async (question, expected) => {
+        await input.fill(question);
+        await input.press('Enter');
+        if (expected) {
+          await page.waitForFunction(text => document.querySelector('.lt-assist-send-notice')?.textContent === text, expected);
+          assert.equal(await notice.innerText(), expected);
+          assert.equal(await input.inputValue(), question);
+        }
+      };
+      await send(questions.success);
+      await page.getByText('자유 질문 답이에요.', { exact: true }).waitFor();
+      assert.equal(await input.inputValue(), '');
+      assert.equal(record.assistCalls.length, 1);
+      assert.equal(record.assistCalls[0].lane, 'ask');
+      assert.equal('item' in record.assistCalls[0].body, false, '기본 문맥 스위치가 꺼져 있어도 item 칸을 만들지 않는다');
+      assert.equal('screen_context' in record.assistCalls[0].body, false, '화면 문맥 스위치 기본 꺼짐은 그대로다');
+      assert.equal(await page.getByText(ko['assist.notice.needsMoment'], { exact: true }).count(), 0, '화면이 먼저 순간 필요 안내를 내지 않는다');
+      await send(questions.badRequest, ko['assist.notice.badRequest']);
+      await send(questions.unavailable, ko['assist.question.noanswer']);
+      assert.notEqual(ko['assist.notice.badRequest'], ko['assist.question.noanswer']);
+      assert.equal(await page.getByText(ko['assist.notice.needsMoment'], { exact: true }).count(), 0);
+      await send(questions.needsMoment, ko['assist.notice.needsMoment']);
+      assert.deepEqual(record.assistCalls.map(call => call.lane), ['ask', 'ask', 'ask', 'ask']);
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2731 찾기 의도는 일반 질문 대신 말로 찾기 제안으로 이어지고 제안 단추가 find를 부른다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { findEnabled: true, answers: { find: findReply(8) } });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      const query = '스트레이 키즈 \uBB34\uB300 영상 찾아줘';
+      const input = page.locator('#assist-panel textarea');
+      await input.fill(query);
+      await input.press('Enter');
+      const offer = page.locator('button[data-find-offer]');
+      await offer.waitFor();
+      assert.equal(await offer.innerText(), ko['assist.find.offer']);
+      assert.equal(record.assistCalls.length, 0, '제안을 고르기 전에는 일반 질문이나 찾기를 전송하지 않는다');
+      await offer.click();
+      await page.locator('.lt-assist-find-card').first().waitFor();
+      assert.equal(await page.locator('.lt-assist-find-card').count(), 8);
+      assert.deepEqual(record.assistCalls.map(call => [call.lane, call.body.query]), [['find', query]]);
+      assert.equal(await page.getByText(query, { exact: true }).count(), 1, '원래 부탁을 대화에 두 번 넣지 않는다');
+    } finally { await run.context.close(); }
+  });
+});
 
 test('#2502 말로 찾기 판: 찾는 중 안내·후보 카드(썸네일·제목·채널·이유·담기)·담으면 쉬운 추가 확인이 열리고 요청은 문장·트리만 보낸다', { skip: SKIP, timeout: 300000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {

@@ -1453,6 +1453,7 @@ export default {
   // 말로 찾기(#2502) — 도우미 판·쉬운 추가 공통
   'assist.find.placeholder': '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요',
   'assist.find.searching': '찾는 중…(10~20초)',
+  'assist.find.offer': '말로 찾기로 찾아 드릴까요?',
   'assist.find.partial': '일부만 찾았어요',
   'assist.find.empty': '못 찾았어요 — 주소를 붙여 넣거나 낱말 검색을 써 주세요',
   'assist.find.unavailable': '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.',

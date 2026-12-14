@@ -6,7 +6,7 @@ import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assi
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
 import { findVideosBySpeech, sanitizeNextAction } from '../public/v41/ai-assist.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
-import { matchSuggestSentence, normalizeSuggestSentence, matchShortAffirmative } from '../public/v41/assist/assist-ui.mjs';
+import { matchSuggestSentence, normalizeSuggestSentence, matchShortAffirmative, matchFindIntent } from '../public/v41/assist/assist-ui.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const t = (key, vars = {}) => String(ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
@@ -604,6 +604,15 @@ test('#2688 짧은 긍정 대답만 인사 제안에 대한 답으로 본다', (
   }
 });
 
+test('#2731 찾기 부탁만 말로 찾기 제안으로 가르고 사용법·과거 질문은 일반 질문으로 남긴다', () => {
+  for (const text of ['스트레이 키즈 무대 영상 찾아줘', '2019 콘서트 직캠 찾아 주세요', 'Find a spring stage video for me', 'Can you find this performance?', 'Search for the 2019 concert']) {
+    assert.equal(matchFindIntent(text), true, text);
+  }
+  for (const text of ['영상 찾는 법 알려줘', '이 영상은 언제 찾았어?', '찾기 버튼은 어디 있어?', '', '트리 소개를 써 줘']) {
+    assert.equal(matchFindIntent(text), false, text);
+  }
+});
+
 test('#2688 ask 응답의 next_action은 러브트리가 아는 mode·scope만 받는다', () => {
   assert.deepEqual(sanitizeNextAction({ mode: 'tree_tidy', scope: 'tree' }), { mode: 'tree_tidy', scope: 'tree' });
   assert.deepEqual(sanitizeNextAction({ mode: 'tree_review', scope: 'collected' }), { mode: 'tree_review', scope: 'collected' });
@@ -730,12 +739,12 @@ test('#2709 트리·Q15 보드·책·Q17 지도·순간 자세히: 펼친 항목
   }
 });
 
-async function relay(screenContextEnabled, readPublicTree, body) {
+async function relay(screenContextEnabled, readPublicTree, body, loadTrees = null) {
   const { createAiAssistHandler, ASSIST_ASK_PATH, ASSIST_STATUS_PATH } = await import('../server/ai-assist.js');
   const productId = 'lovetree-4-0', subjectId = 'trial-visitor';
   const requests = [];
   const handler = createAiAssistHandler({
-    enabled: true, productId, screenContextEnabled, readPublicTree, assistUrl: 'fixture', assistKey: 'fixture',
+    enabled: true, productId, screenContextEnabled, readPublicTree, loadTrees, assistUrl: 'fixture', assistKey: 'fixture',
     authenticate: async () => ({ productId, subjectId }), unlimited: { userTier: async () => 'plus' },
     fetchImpl: async (_, init) => {
       requests.push(JSON.parse(init.body));
@@ -936,9 +945,7 @@ test('#2709 B14 400: 등급 호환 전후로 원인 칸만 남기며 값·본문
   }
 });
 
-test('#2709 순간 0개: 꺼짐은 양쪽에서 보내지 않고 켜짐은 선택 탭과 질문만 보낸다', async () => {
-  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
-  const productId = 'lovetree-4-0';
+test('#2731 순간 0개: 화면 문맥 스위치와 무관하게 item 없이 질문 전송', async () => {
   const sent = [], ctx = { subject: 'viewer', hasMoments: false, owned: true, screenContextEnabled: false,
     readScreen: () => ({ screen: 'settings', cards: [{ code: 'account', type: 'section', title: '계정·개인정보', selected: true }] }) };
   const engine = createAssistEngine({ store: createAssistStore({}), t, getContext: () => ctx,
@@ -946,20 +953,15 @@ test('#2709 순간 0개: 꺼짐은 양쪽에서 보내지 않고 켜짐은 선�
       sent.push(JSON.parse(init.body));
       return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
     } });
-  assert.equal((await engine.ask('질문')).status, 'needsMoment');
-  assert.equal(sent.length, 0);
-  const handler = createAiAssistHandler({ enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
-    authenticate: async () => ({ productId, subjectId: 'new-member' }), loadTrees: async () => [{ moments: [] }],
-    fetchImpl: async () => { sent.push('전송'); return new Response(); } });
-  for (const item of [null, { type: 'moment', id: 'm1', title: '  ' }]) {
-    const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ question: '질문', item }) });
-    assert.equal(result.body?.error?.code, 'assist_needs_moment');
-  }
-  assert.equal(sent.length, 0);
+  assert.equal((await engine.ask('질문')).status, 'ok');
+  assert.equal(sent.length, 1);
+  assert.equal('item' in sent[0], false);
+  assert.equal('item' in await relay(false, null, sent[0], async () => [{ moments: [] }]), false);
   ctx.screenContextEnabled = true;
   assert.equal((await engine.ask('질문')).status, 'ok');
-  assert.equal('item' in sent[0], false);
-  const result = await relay(true, null, sent[0]);
+  assert.equal(sent.length, 2);
+  assert.equal('item' in sent[1], false);
+  const result = await relay(true, null, sent[1]);
   assert.equal('item' in result, false);
   assert.equal(result.screen_context.items[0].title, '계정·개인정보');
   assert.equal(result.profile, 'lovetree.assist');
@@ -1010,10 +1012,13 @@ test('#2709 명시적 대상: 구형 요청에 이미 담긴 유효한 도움말
       return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
     } });
   const item = { type: 'help', id: 'settings', title: '설정', text: '사용법' };
-  assert.equal((await engine.ask('알려주세요', { ...item, title: '  ' })).status, 'needsMoment');
-  assert.equal(sent.length, 0);
+  assert.equal((await engine.ask('알려주세요', { ...item, title: '  ' })).status, 'ok');
+  assert.equal(sent.length, 1);
   assert.equal((await engine.ask('알려주세요', item)).status, 'ok');
-  assert.deepEqual(sent, [{ question: '알려주세요', item, history: [] }]);
+  assert.deepEqual(sent, [
+    { question: '알려주세요', item: { ...item, title: '  ' }, history: [] },
+    { question: '알려주세요', item, history: [{ role: 'user', content: '알려주세요' }, { role: 'assistant', content: '확인' }] }
+  ]);
 });
 
 test('#2709 잘못된 화면 이름을 문자열로 간주하지 않는다', async () => {

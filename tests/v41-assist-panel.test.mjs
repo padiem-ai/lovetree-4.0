@@ -973,34 +973,27 @@ test('#2709 실제 서재: 공개 표지만, 비공개 안내, 화면 밖 카드
   });
 });
 
-test('#2709 순간 없는 회원의 입력 보존과 화면 문맥 전송, 400 안내', { skip: SKIP }, async t => {
+test('#2709 순간 없는 회원도 화면 문맥이 켜지면 빈 서재 문맥과 400 안내를 유지한다', { skip: SKIP }, async t => {
   await withBrowser(t, async (browser, base) => {
-    for (const enabled of [false, true]) {
-      const workspace = assistWorkspace({ tagged: 0, untagged: 0 });
-      const run = await openAssist(browser, base, { workspace, view: 'track32-bookshelf.html' });
-      const { page, record } = run;
-      try {
-        await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { ok: true, enabled: true, screenContextEnabled: enabled } }));
-        await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [] } }));
-        await page.route('**/api/ai-assist/ask', route => {
-          record.assistCalls.push(route.request().postDataJSON());
-          return route.fulfill({ status: 400, json: { error: { code: 'assist_bad_request' } } });
-        });
-        await openPanel(page);
-        const input = page.locator('#assist-panel textarea');
-        const question = '여기서 무엇을 할 수 있어요?';
-        await input.fill(question);
-        await input.press('Enter');
-        const message = enabled ? '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.' : '순간을 하나 담으면 물어볼 수 있어요';
-        await page.getByText(message, { exact: true }).waitFor({ timeout: 4000 });
-        assert.equal(await input.inputValue(), question);
-        assert.equal(record.assistCalls.length, enabled ? 1 : 0);
-        if (enabled) {
-          assert.equal('item' in record.assistCalls[0], false);
-          assert.equal(record.assistCalls[0].screen_context.screen, 'shelf');
-          assert.deepEqual(record.assistCalls[0].screen_context.items, []);
-        }
-      } finally { await run.context.close(); }
-    }
+    const run = await openAssist(browser, base, { workspace: assistWorkspace({ tagged: 0, untagged: 0 }), view: 'track32-bookshelf.html' });
+    const { page, record } = run;
+    try {
+      await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { ok: true, enabled: true, screenContextEnabled: true } }));
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [] } }));
+      await page.route('**/api/ai-assist/ask', route => {
+        record.assistCalls.push(route.request().postDataJSON());
+        return route.fulfill({ status: 400, json: { error: { code: 'assist_bad_request' } } });
+      });
+      await openPanel(page);
+      const input = page.locator('#assist-panel textarea'), question = '여기서 무엇을 할 수 있어요?';
+      await input.fill(question);
+      await input.press('Enter');
+      await page.getByText(ko['assist.notice.badRequest'], { exact: true }).waitFor();
+      assert.equal(await input.inputValue(), question);
+      assert.equal(record.assistCalls.length, 1);
+      assert.equal('item' in record.assistCalls[0], false);
+      assert.equal(record.assistCalls[0].screen_context.screen, 'shelf');
+      assert.deepEqual(record.assistCalls[0].screen_context.items, []);
+    } finally { await run.context.close(); }
   });
 });

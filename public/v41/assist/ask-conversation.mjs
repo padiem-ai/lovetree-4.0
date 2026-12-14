@@ -43,7 +43,7 @@ export function askConversation(getContext) {
       const stamp = JSON.stringify([key, wire.screen_refs, wire.screen_context]);
       if (previous !== stamp || (enabled && !wire.screen_context)) reset();
       previous = stamp;
-      if (!enabled) return { question, item, history };
+      if (!enabled) return { question, ...(item == null ? {} : { item }), history };
       return fitAsk({ question, history, ...wire, ...(proof ? { history_proof: proof } : {}) });
     }
     function remember(outcome) {
