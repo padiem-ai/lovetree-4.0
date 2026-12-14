@@ -422,7 +422,7 @@ test("서재에서 트리를 고르면 서재가 그대로 남고 트리만 바�
     await page.evaluate(() => { location.hash = '#my/shelf'; });
     await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => { try { return /track32-bookshelf/.test(f.contentWindow.location.href) && f.contentDocument.querySelector('.book-card.is-center'); } catch { return false; } }), null, { timeout: 15000 });
     await clickToolbarTreeChoice(page);
-    await page.click(`[data-tree-id="${two[1].id}"]`);
+    await page.locator(`#tree-popover .tree-list [data-tree-id="${two[1].id}"]`).click();
     await page.waitForFunction((id) => window.LT41?.tree?.id === id &&
       [...document.querySelectorAll('iframe')].some(f => f.id==='view' && /track32-bookshelf/.test(f.contentWindow.location.href)),
       two[1].id, { timeout: 10000 });
@@ -463,7 +463,7 @@ test('#2134 화면을 둔 채 트리 바꾸기: 같은 화면 유지(1440·390 �
             await page.waitForTimeout(400);
             await clickToolbarTreeChoice(page);
             await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
-            await page.click(`[data-tree-id="${two[1].id}"]`);
+            await page.locator(`#tree-popover .tree-list [data-tree-id="${two[1].id}"]`).click();
             await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
             await page.waitForTimeout(600);
             const after = await page.evaluate(() => {
@@ -531,7 +531,7 @@ test('#2134 펼친 책 머리줄 트리 고르기: 44px·대비 4.5:1(밤·정�
           assert.ok(probe.ratio >= 4.5, theme + ' 대비 4.5:1 이상: ' + probe.ratio);
           await page.frameLocator('iframe#view').locator('.reader-tree-host .lt-toolbar-tree-choice').click();
           await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
-          await page.click(`[data-tree-id="${two[1].id}"]`);
+          await page.locator(`#tree-popover .tree-list [data-tree-id="${two[1].id}"]`).click();
           await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
           const kept = await page.evaluate(() => {
             const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);
