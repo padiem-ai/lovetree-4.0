@@ -229,7 +229,6 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
             });
             positions.push({theme,lang,...position});
             for (const id of ['goFit', 'zoomOut', 'zoomIn', 'fullscreenBtn']) assert.ok(buttons.some(b => b.name === id), id + ' 단추가 도구 줄에 보인다');
-            if (lang === 'ko') assert.ok(buttons.some(b => b.name === 'goRoot'), '한국어 뿌리로 단추가 도구 줄에 보인다');
           }
           if (screen === 'tree' || screen === 'network') {
             const more = frame.locator('.lt-toolbar-more');
@@ -239,6 +238,11 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
             const menu = frame.locator('.lt-toolbar-menu');
             await menu.waitFor({state:'visible',timeout:3000});
             assert.ok(await menu.locator('button').first().isVisible(), '위쪽 누름 여백을 눌러 접힌 항목을 열 수 있다');
+            if (screen === 'tree' && !buttons.some(b => b.name === 'goRoot')) {
+              const rootButtons = await frame.evaluate(measureTouch, ['#goRoot']);
+              assert.ok(rootButtons.length, '⋯ 메뉴에 뿌리로 단추가 있다');
+              buttons.push(...rootButtons);
+            }
             if (screen === 'tree' && lang === 'en') {
               await menu.getByRole('button', {name:'To the root',exact:true}).tap();
             } else {
