@@ -37,7 +37,7 @@ export function askConversation(getContext) {
         try {
           const own = shot?.needsShares || shot?.cards?.some(c => c.treeId);
           const shares = own ? await ctx.publicShares(signal) : null;
-          if (!own || shares instanceof Map) wire = buildScreen(snapshot(ctx, item).shot, shares);
+          if (!own || shares instanceof Map) wire = buildScreen(shot, shares);
         } catch { /* 공개 목록을 못 읽으면 배경이나 예전 화면으로 대신하지 않는다. */ }
       }
       const stamp = JSON.stringify([key, wire.screen_refs, wire.screen_context]);

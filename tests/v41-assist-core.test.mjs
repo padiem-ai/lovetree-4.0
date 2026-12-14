@@ -914,3 +914,41 @@ test('#2709 옛 요청: 공백인 필수 칸은 빈 제목으로 전송하지 �
   assert.deepEqual((await relay(false, null, body)).item, { type: 'screen', id: 'assistant', title: 'LoveTree', text: '' });
   assert.equal('item' in await relay(true, null, body), false);
 });
+
+test('#2709 명시적 대상: 구형 요청에 이미 담긴 유효한 도움말은 순간 없이도 유지한다', async () => {
+  const sent = [];
+  const engine = createAssistEngine({ store: createAssistStore({}), t,
+    getContext: () => ({ subject: 'viewer', hasMoments: false, screenContextEnabled: false }),
+    fetchImpl: async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
+    } });
+  const item = { type: 'help', id: 'settings', title: '설정', text: '사용법' };
+  assert.equal((await engine.ask('알려주세요', { ...item, title: '  ' })).status, 'needsMoment');
+  assert.equal(sent.length, 0);
+  assert.equal((await engine.ask('알려주세요', item)).status, 'ok');
+  assert.deepEqual(sent, [{ question: '알려주세요', item, history: [] }]);
+});
+
+test('#2709 잘못된 화면 이름을 문자열로 간주하지 않는다', async () => {
+  const body = { question: '목록', screen_context: { screen: ['shelf'], items: [] }, screen_refs: [] };
+  const sent = await relay(true, assert.fail, body);
+  assert.equal('screen_context' in sent, false);
+});
+
+test('#2709 전송 시점: 공개 확인 중 스크롤해도 다른 표지로 바꾸지 않는다', async () => {
+  const { askConversation } = await import('../public/v41/assist/ask-conversation.mjs');
+  let index = 0;
+  const ctx = { screenContextEnabled: true,
+    readScreen: () => ({ screen: 'shelf', needsShares: true, cards: [
+      { type: 'tree', treeId: String(index), title: ['첫 표지', '나중 표지'][index] }
+    ] }),
+    publicShares: async () => {
+      index = 1;
+      return new Map([['0', share(1)], ['1', share(2)]]);
+    } };
+  const turn = askConversation(() => ctx).start(ctx, null, '어떤 책이 보여요?');
+  const wire = await turn.request();
+  assert.deepEqual(wire.screen_context.items.map(item => item.title), ['첫 표지']);
+  assert.deepEqual(wire.screen_refs.map(ref => ref.shareId), [share(1)]);
+});

@@ -19,6 +19,7 @@ export const menuLabels = {
 };
 
 export function allowedTypes(screen, view) {
+  if (typeof screen !== 'string') return null;
   if (screen === 'explore') {
     if (view === 'moments') return ['moment'];
     return ['trees.tree', 'trees.shelf', 'trees.board', 'trees.map'].includes(view) ? ['tree'] : null;

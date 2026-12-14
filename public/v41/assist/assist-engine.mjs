@@ -79,7 +79,11 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   async function ask(question, item = null) {
     if (running || !question.trim()) return { status: 'invalid' };
     const ctx = getContext();
-    if (!ctx.screenContextEnabled && ctx.hasMoments === false) return { status: 'needsMoment' };
+    // 기존 도움말처럼 이미 대상이 있는 요청까지 막지는 않는다.
+    if (!ctx.screenContextEnabled && ctx.hasMoments === false &&
+        !['type', 'id', 'title'].every(key => typeof item?.[key] === 'string' && item[key].trim())) {
+      return { status: 'needsMoment' };
+    }
     const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
