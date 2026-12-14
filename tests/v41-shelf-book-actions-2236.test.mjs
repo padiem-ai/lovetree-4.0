@@ -497,6 +497,21 @@ test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 �
         await page.waitForFunction(() => document.getElementById('my-news-panel')?.open === true, null, { timeout: 15000 });
         assert.equal(await page.evaluate(() => document.getElementById('my-news-filter')?.hidden), false, `${width}: 그 트리 반응 거름 띠가 보인다`);
         await page.locator('#my-news-panel .close').click({ timeout: 10000 });
+        // 반응이 없어져 단추를 걷을 때는 같은 책의 ⋯로 초점을 넘긴다.
+        await ctx.route('**/api/community/my-news/tree-counts', route => route.fulfill({ json: { trees: {} } }));
+        const zeroFocus=await frame.evaluate(() => {
+          const button=document.querySelector('.book-new-reactions[data-news-tree]');
+          window.__zeroCard=button.closest('.book-card');
+          button.focus();
+          const before=document.activeElement===button;
+          const now=Date.now;Date.now=()=>now()+6000;
+          try{window.dispatchEvent(new Event('focus'));}finally{Date.now=now;}
+          return before;
+        });
+        assert.equal(zeroFocus,true,`${width}: 갱신 전에 반응 단추에 초점이 있다`);
+        await frame.waitForFunction(() => window.__zeroCard?.querySelector('.book-new-reactions')?.classList.contains('is-empty'));
+        assert.equal(await frame.evaluate(() => document.activeElement===window.__zeroCard.querySelector('.book-manage')), true, `${width}: 반응이 없어지면 같은 책 메뉴에 초점을 둔다`);
+
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }

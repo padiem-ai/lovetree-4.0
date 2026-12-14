@@ -174,7 +174,11 @@ import { t } from '../../i18n/index.mjs';
             if(news.tagName===next.tagName){
               news.textContent=next.textContent;
               if(next.hasAttribute('aria-label'))news.setAttribute('aria-label',next.getAttribute('aria-label'));
-            }else news.replaceWith(next);
+            }else{
+              var wasFocused=document.activeElement===news;
+              news.replaceWith(next);
+              if(wasFocused)card.querySelector('.book-manage')?.focus();
+            }
           }
         });
       }
