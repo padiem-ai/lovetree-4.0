@@ -183,6 +183,43 @@ import { t } from '../../i18n/index.mjs';
           }
         });
       }
+      function discoverTextMarkup(){
+        return '<span class="mark-full">'+t('shelf.discovered')+'</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>'+t('shelf.discoverShort')+'</span>';
+      }
+      // 소개 상태만 제자리에 갱신한다. 늦은 배치 응답이 카드와 초점을 통째로 다시 그리지 않게 한다.
+      function paintShelfDiscover(){
+        $$('#shelfRail .book-card').forEach(function(card){
+          var book=state.shelfList[Number(card.dataset.bookIndex)];
+          if(!book)return;
+          var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
+          if(coverTry){
+            var inline=card.querySelector('.book-discover-inline');
+            if(discovered&&!inline){
+              var template=document.createElement('template');
+              template.innerHTML='<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverTextMarkup()+'</button>';
+              card.appendChild(template.content.firstElementChild);
+            }else if(!discovered&&inline)inline.remove();
+            return;
+          }
+          var cover=card.querySelector('.book-cover'),mark=card.querySelector('.book-discover-mark'),badge=card.querySelector('.book-discover');
+          if(discovered){
+            if(!mark&&cover){
+              var markTemplate=document.createElement('template');
+              markTemplate.innerHTML='<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverTextMarkup()+'</span>';
+              cover.appendChild(markTemplate.content.firstElementChild);
+            }
+            if(!badge){
+              var badgeTemplate=document.createElement('template');
+              badgeTemplate.innerHTML='<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>';
+              card.appendChild(badgeTemplate.content.firstElementChild);
+            }
+          }else{
+            if(mark)mark.remove();
+            if(badge)badge.remove();
+          }
+        });
+        placeDiscoverButtons();placeBookActions();
+      }
       var youtubeId = function (url) { return youtubeIdOf(url, window.LTMedia && window.LTMedia.describe); };
       function showToast(message) { var toast=$('#toast'); toast.textContent=message; toast.classList.add('show'); clearTimeout(showToast.timer); showToast.timer=setTimeout(function(){toast.classList.remove('show');},2400); }
       function coverClasses(book) {
@@ -226,7 +263,7 @@ import { t } from '../../i18n/index.mjs';
           var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
           // 보이는 글자는 표지 안(테두리 안쪽 8px)에 두어 표지의 기울기·떠오름을 그대로 따르고, 마우스·손가락 누름도 이 글자가 받는다.
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
-          var discoverText='<span class="mark-full">'+t('shelf.discovered')+'</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>'+t('shelf.discoverShort')+'</span>';
+          var discoverText=discoverTextMarkup();
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverText+'</span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>':'';
           /* #2711: 책 아래 자리는 새 반응 한 줄 + ⋯ 쌍으로 늘 같은 자리에 둔다. 공개 트리만 숫자를 보이고,
@@ -611,7 +648,7 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
   // 배치(서재가 뜬 뒤의 확인)가 끝난 알림이면 그린 뒤 레일에 '확인 끝남' 표시를 남긴다 — 시험·호춣이 그리기 끝남을 기다리게.
  if(e.data?.type===MSG.discoverState){
    if(e.data.batch)state.discoverBatchSeen=true;
-   if(!state.discoverPaintQueued){state.discoverPaintQueued=true;requestAnimationFrame(function(){state.discoverPaintQueued=false;renderShelf();if(state.discoverBatchSeen){var rail=document.getElementById('shelfRail');if(rail)rail.dataset.ltDiscoverBatch='done';}});}
+   if(!state.discoverPaintQueued){state.discoverPaintQueued=true;requestAnimationFrame(function(){state.discoverPaintQueued=false;paintShelfDiscover();if(state.discoverBatchSeen){var rail=document.getElementById('shelfRail');if(rail)rail.dataset.ltDiscoverBatch='done';}});}
    return;}
  if(e.data?.type===MSG.shelfFilter){
    state.filter=e.data.value==='public'?'public':'all';
