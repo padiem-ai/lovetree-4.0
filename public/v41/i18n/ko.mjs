@@ -949,6 +949,7 @@ export default {
   'index.movePicked': '옮기기({count})',
   'index.moveOne': '옮기기',
   'index.movedCount': '{count}개를 {label}로 옮겼어요.',
+  'index.undoDone': '원래 트리로 되돌렸어요.',
   'index.filterScrollPrev': '트리 목록 왼쪽으로',
   'index.filterScrollNext': '트리 목록 오른쪽으로',
   'index.pickAria': '순간 고르기',
