@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { prepareScreenAsk } from './assist-screen-context.js';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
@@ -266,6 +267,8 @@ export function createAiAssistHandler({
   findEnabled = false,
   // #2521 2단계 A: 분류 점검 스위치(LT_ASSIST_REVIEW_ENABLED) — 상태 읽기에만 실린다. 기본 꺼짐.
   reviewEnabled = false,
+  screenContextEnabled = false,
+  readPublicTree = null,
   timeoutMs = ASSIST_TIMEOUT_MS,
   askTimeoutMs = ASSIST_ASK_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
@@ -328,15 +331,17 @@ export function createAiAssistHandler({
       const path = String(req?.path ?? '');
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey) }, headers };
+        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey),
+          ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}) }, headers };
       }
       const ask = path === ASSIST_ASK_PATH;
       if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       if (!isEnabled()) { emitUsage('ai_assist_unavailable'); return assistOff(); }
       const body = readBody(req);
+      const withScreen = ask && screenContextEnabled === true;
       const payload = ask
-        ? buildAskPayload(body, principal.subjectId, userHashSecret)
+        ? buildAskPayload(withScreen ? { question: body.question, history: body.history } : body, principal.subjectId, userHashSecret)
         : await capturePayload(body, principal.subjectId);
       if (ask) await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), ASSIST_PANEL_RATE_PER_MINUTE);
       // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
@@ -346,6 +351,9 @@ export function createAiAssistHandler({
       }
       const withTier = userTier && userTierSupport.shouldSend();
       if (withTier) payload[B14_USER_TIER_FIELD] = userTier;
+      const addProof = withScreen
+        ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret)
+        : null;
       const controller = new AbortController();
       const budget = ask ? askTimeoutMs : timeoutMs;
       const started = Date.now();
@@ -394,7 +402,7 @@ export function createAiAssistHandler({
       emitUsage('ai_assist');
       const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs: ask ? budget - (Date.now() - started) : budget });
       clearTimeout(timer);
-      return { status: 200, headers: { ...headers, ...STREAM_HEADERS }, stream };
+      return { status: 200, headers: { ...headers, ...STREAM_HEADERS }, stream: addProof ? addProof(stream) : stream };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
       logServerError(error, 'lovetree-assist');

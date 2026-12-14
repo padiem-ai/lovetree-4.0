@@ -554,3 +554,202 @@ test('#2685 말로 찾기 클라이언트: 응답이 늦으면 timeout으로 끝
   const cancelled = await pending;
   assert.equal(cancelled.reason, 'cancelled', '호출자가 취소하면 cancelled 그대로');
 });
+
+// #2709: 화면 대신 고정된 표시 후보만 넣는다. 실제 배치·스크롤은 판 시험에서 확인한다.
+const screenModule = () => import('../public/v41/assist/screen-context.mjs');
+const share = (i) => `public-test-${String(i).padStart(12, '0')}`;
+const treeCard = (title, i = 1, extra = {}) => ({ type: 'tree', shareId: share(i), title, ...extra });
+const momentCard = (title, i = 1, extra = {}) => ({ ...treeCard(title), type: 'moment', momentId: `moment-${i}`, ...extra });
+const explore = (cards, view = 'trees.tree') => ({ screen: 'explore', view, cards });
+
+test('#2709 첫 화면·설정 Q20: 단추·선택 탭의 고정 이름만', async () => {
+  const { buildScreen } = await screenModule();
+  const home = buildScreen({ screen: 'home', cards: [{ code: 'community', type: 'entry', title: '둘러보기' }] });
+  assert.deepEqual(home.screen_context.items, [{ type: 'entry', id: 'e1', title: '둘러보기', tags: [] }]);
+  const settings = buildScreen({ screen: 'settings', cards: [
+    { type: 'section', code: 'account', title: '계정·개인정보', selected: true, account: '회원값', tags: ['회원값'] }
+  ] });
+  assert.deepEqual(settings.screen_context.items, [{ type: 'section', id: 's1', title: '계정·개인정보', tags: [] }]);
+  assert.doesNotMatch(JSON.stringify(settings), /회원값/);
+});
+
+test('#2709 Q03·Q05: 둘러보기 서재 모양, 필터 뒤 공개 트리 수와 그 안의 순간 수', async () => {
+  const { buildScreen } = await screenModule();
+  const cards = [treeCard('봄 공연', 1, { tags: ['설렘'] }), treeCard('여름 연습', 2, { tags: ['뿌듯함'] })];
+  assert.deepEqual(buildScreen(explore(cards, 'trees.shelf')).screen_context, {
+    screen: 'explore', view: 'trees.shelf', filters: [], total: 2, truncated: false, items: [
+      { type: 'tree', id: 't1', title: '봄 공연', tags: ['설렘'] },
+      { type: 'tree', id: 't2', title: '여름 연습', tags: ['뿌듯함'] }
+    ]
+  });
+  const one = buildScreen({ ...explore([treeCard('파도', 1, { count: 7 }), treeCard('밖', 2, { visible: false })]), filters: ['popular', '검색 원문'] });
+  assert.equal(one.screen_context.total, 1);
+  assert.deepEqual(one.screen_context.filters, ['popular']);
+  assert.deepEqual(one.screen_context.items, [{ type: 'tree', id: 't1', title: '파도', tags: [], count: 7 }]);
+});
+
+test('#2709 Q06: 31개·81자·태그 한도와 마지막 선택 보존', async () => {
+  const { buildScreen } = await screenModule();
+  const cards = Array.from({ length: 31 }, (_, i) => treeCard(i ? String(i) : '🌸'.repeat(81), i));
+  const first = buildScreen(explore(cards)).screen_context;
+  assert.deepEqual([first.total, first.truncated, first.items.length, first.items[0].title, first.items.at(-1).title], [31, true, 30, '🌸'.repeat(80), '29']);
+  cards.at(-1).selected = true;
+  const next = buildScreen(explore(cards)).screen_context;
+  assert.equal(next.items.at(-1).title, '30');
+  assert.equal(next.selected_id, next.items.at(-1).id);
+  const tags = ['빛'.repeat(25), ...Array.from({ length: 20 }, (_, i) => String(i))];
+  const tagged = buildScreen(explore([treeCard('봄', 1, { tags })])).screen_context;
+  assert.deepEqual([tagged.truncated, tagged.items[0].tags.length, tagged.items[0].tags[0]], [true, 20, '빛'.repeat(24)]);
+});
+
+test('#2709 Q08·Q22: 현재 순간과 대기 영상 구분, 실패·로딩·빈 목록 구분', async () => {
+  const { buildScreen } = await screenModule();
+  const shot = explore([momentCard('앵콜', 1, { tags: ['환희'], selected: true, url: '영상 주소' }), momentCard('퇴장', 2, { visible: false })], 'moments');
+  const wire = buildScreen(shot);
+  assert.deepEqual(wire.screen_context.items, [{ type: 'moment', id: 'm1', title: '앵콜', tags: ['환희'] }]);
+  assert.doesNotMatch(JSON.stringify(wire), /퇴장|영상 주소/);
+  for (const state of [{ loading: true }, { failed: true }, null]) {
+    assert.equal(buildScreen(state && { ...shot, ...state }).screen_context, undefined);
+  }
+  assert.deepEqual(buildScreen(explore([])).screen_context.items, []);
+});
+
+test('#2709 Q09: 내 서재 비공개·타인 비공개·제목과 태그 속 주소·메모·계정 제외', async () => {
+  const { buildScreen } = await screenModule();
+  const cards = [
+    { type: 'tree', treeId: 'my-open', title: '달빛', tags: ['봄', 'a.invalid/path', '@user', '봄'], note: '메모', comments: ['댓글'] },
+    { type: 'tree', treeId: 'my-private', title: '숨은별', count: 999, tags: ['비밀'], selected: true },
+    treeCard('타인', 2, { visibility: 'private' }), treeCard('제목 https://a.invalid/길', 3), treeCard('이름 user@example.invalid', 4),
+    treeCard('', 5, { memo: '메모' }), treeCard('공유 /t/' + share(2), 6)
+  ];
+  const wire = buildScreen({ screen: 'shelf', cards }, new Map([['my-open', share(1)]]));
+  assert.deepEqual(wire.screen_context, { screen: 'shelf', filters: [], total: 1, truncated: false, items: [{ type: 'tree', id: 't1', title: '달빛', tags: ['봄'] }] });
+  assert.doesNotMatch(JSON.stringify(wire), /숨은별|비밀|999|타인|메모|댓글|invalid|my-private|@user/);
+});
+
+test('#2709 트리·Q15 보드·책·Q17 지도·순간 자세히: 펼친 항목, 선택, 좌표 제외', async () => {
+  const { buildScreen } = await screenModule();
+  const a = momentCard('노을'), b = momentCard('새벽', 2, { selected: true });
+  const hidden = momentCard('중간', 3, { visible: false });
+  for (const [screen, cards, expected] of [
+    ['tree', [treeCard('하늘'), a, hidden], ['하늘', '노을']], ['board', [a, b], ['노을', '새벽']],
+    ['book', [a, hidden], ['노을']], ['map', [momentCard('출발', 1, { lat: 33 }), hidden, momentCard('도착', 2)], ['출발', '도착']],
+    ['moment', [b], ['새벽']]
+  ]) {
+    const { screen_context: context } = buildScreen({ screen, cards });
+    assert.equal(context.screen, screen);
+    assert.deepEqual(context.items.map((c) => c.title), expected);
+    assert.doesNotMatch(JSON.stringify(context), /lat|중간|public-test|moment-/);
+    if (cards.includes(b)) assert.equal(context.items.find((c) => c.id === context.selected_id).title, '새벽');
+  }
+});
+
+async function relay(screenContextEnabled, readPublicTree, body) {
+  const { createAiAssistHandler, ASSIST_ASK_PATH, ASSIST_STATUS_PATH } = await import('../server/ai-assist.js');
+  const productId = 'lovetree-4-0', subjectId = 'trial-visitor';
+  const requests = [];
+  const handler = createAiAssistHandler({
+    enabled: true, productId, screenContextEnabled, readPublicTree, assistUrl: 'fixture', assistKey: 'fixture',
+    authenticate: async () => ({ productId, subjectId }), unlimited: { userTier: async () => 'plus' },
+    fetchImpl: async (_, init) => {
+      requests.push(JSON.parse(init.body));
+      return new Response('event: complete\ndata: {"status":"ok"}\n\n');
+    }
+  });
+  const status = await handler({ method: 'GET', path: ASSIST_STATUS_PATH });
+  assert.equal(status.body.screenContextEnabled === true, screenContextEnabled === true);
+  const result = await handler({ method: 'POST', path: ASSIST_ASK_PATH, body: JSON.stringify(body) });
+  assert.equal(result.status, 200);
+  await new Response(result.stream).text();
+  assert.equal(requests.length, 1);
+  return requests[0];
+}
+
+test('#2709 기본 꺼짐: 상태와 옛 요청 동일, 새 칸·임의 profile 무시', async () => {
+  const body = { question: '알려 줘', item: { type: 'selection', id: 'x', title: '범위', text: '선택한 글' }, history: [{ role: 'user', content: '안녕' }] };
+  const old = await relay(undefined, null, body);
+  const disabled = await relay(false, assert.fail, { ...body, screen_context: { screen: 'home' }, profile: '위조' });
+  assert.deepEqual(disabled, old);
+  assert.deepEqual(disabled.item, body.item);
+  assert.deepEqual(disabled.history, body.history);
+  assert.deepEqual(Object.keys(old).sort(), ['history', 'item', 'mode', 'question', 'user_hash', 'user_tier']);
+});
+
+test('#2709 서버: 철회·차단·조작된 공개 주장, 옛 item·history, 표지 개수와 별칭 재검증', async () => {
+  const seen = [];
+  const read = async (shareId, viewer) => {
+    seen.push([shareId, viewer]);
+    if (shareId !== share(1)) return null;
+    return { tree: { title: '달빛', moments: [{ id: 'one', emotion: '설렘', note: '메모' }] } };
+  };
+  const body = {
+    question: '무엇이 보여?', profile: '조작', item: { type: 'board', title: '숨은별', text: '메모' },
+    history: [{ role: 'user', content: '비밀' }, { role: 'assistant', content: '숨은별' }],
+    screen_context: { screen: 'explore', view: 'trees.tree', total: 567, truncated: false, selected_id: 't2', filters: ['검색 원문'], items: [
+      { type: 'tree', id: 't1', title: '달빛', tags: ['설렘', '메모'], count: 777, note: '메모' },
+      { type: 'tree', id: 't2', title: '숨은별', public: true, tags: ['비밀'] }
+    ] }, screen_refs: [1, 2].map(i => ({ type: 'tree', id: `t${i}`, shareId: share(i), public: true }))
+  };
+  const result = await relay(true, read, body);
+  assert.equal(result.profile, 'lovetree.assist');
+  assert.deepEqual(seen, [1, 2].map(i => [share(i), 'trial-visitor']));
+  assert.deepEqual(result.screen_context, { screen: 'explore', view: 'trees.tree', total: 1, filters: [], truncated: false, items: [
+    { type: 'tree', id: 't1', title: '달빛', tags: ['설렘'], count: 1 }
+  ] });
+  assert.doesNotMatch(JSON.stringify(result), /public-test|trial-visitor|메모|숨은별|비밀|screen_refs|selected_id|조작|검색 원문/);
+  const failed = await relay(true, async () => { throw new Error('조회 실패'); }, body);
+  assert.equal(failed.screen_context, undefined);
+  assert.deepEqual(failed.history, []);
+});
+
+test('#2709 UTF-8: 두 구간에서 선택 카드·자르기 전 수 보존, 기본 요청부터 넘치면 보내지 않음', async () => {
+  const { buildScreen, fitAsk } = await screenModule();
+  const tags = Array.from({ length: 20 }, (_, i) => String(i) + '빛'.repeat(22));
+  const cards = Array.from({ length: 40 }, (_, i) => momentCard('🌸'.repeat(80), i, { tags, selected: i === 39 }));
+  const wire = buildScreen({ screen: 'board', cards });
+  const question = '보이는 카드는?';
+  const history = Array.from({ length: 10 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: '가'.repeat(1000) }));
+  const body = fitAsk({ question, history, ...wire });
+  const tree = { moments: cards.map(c => ({ id: c.momentId, title: c.title, keywords: tags })) };
+  const result = await relay(true, async () => ({ tree }), body);
+  for (const request of [body, result]) {
+    assert.ok(Buffer.byteLength(JSON.stringify(request)) <= 65536);
+    const context = request.screen_context;
+    assert.equal(context.total, 40);
+    assert.ok(context.truncated && context.items.length < 30);
+    assert.equal(context.selected_id, context.items.at(-1).id);
+  }
+  assert.equal(fitAsk({ question: '가'.repeat(23000) }), null);
+  assert.ok(!('screen_refs' in result));
+});
+
+test('#2709 값이 같으면 대화 유지, 계정·방문·화면·탭·선택·필터가 바뀌면 기록과 늦은 답·제안 폐기', async () => {
+  const scope = { subject: 'one', shareId: share(1), current: 'track58-pinboard.html', treeId: 'a', screenContextEnabled: true };
+  const snapshot = { screen: 'board', cards: [momentCard('새벽')], selection: 'one', tab: 'a', filters: [] };
+  const requests = [];
+  let release;
+  const store = createAssistStore({});
+  const engine = createAssistEngine({ store, t, getContext: () => ({ ...scope, readScreen: () => structuredClone(snapshot) }),
+    fetchImpl: async (_, init) => {
+      requests.push(JSON.parse(init.body));
+      const late = requests.at(-1).question === '지연';
+      if (late) await new Promise(resolve => { release = resolve; });
+      return new Response(`event: delta\ndata: {"delta":"${late ? '늦은 답' : '확인'}"}\n\nevent: complete\ndata: {"status":"ok"${late ? ',"next_action":{"mode":"find","scope":"tree"}' : ''}}\n\n`);
+    } });
+  const ask = (q) => engine.ask(q, { type: 'board', id: 'board', title: '숨은별', text: '메모' });
+  await ask('하나');
+  await ask('둘');
+  assert.equal(requests.at(-1).history.length, 2);
+  assert.doesNotMatch(JSON.stringify(requests), /숨은별|메모/);
+  for (const [target, field, value] of [[scope, 'subject', 'two'], [scope, 'shareId', share(2)], [scope, 'current', 'track59-sketchbook.html'],
+    [snapshot, 'tab', 'b'], [snapshot, 'selection', 'two'], [snapshot, 'filters', ['popular']]]) {
+    const pending = ask('지연');
+    await tick();
+    target[field] = value;
+    release();
+    assert.equal((await pending).status, 'cancelled', field);
+    await ask('다시');
+    assert.deepEqual(requests.at(-1).history, [], field);
+    assert.ok(!store.list().some(m => m.kind === 'next-action' || m.text === '늦은 답'));
+  }
+});

@@ -1,0 +1,118 @@
+// #2709 자유 질문에만 쓰는 자료 형식. 공개 확인용 참조와 화면 안의 별칭을 분리한다.
+import { TAG_MAX_COUNT, TAG_MAX_LENGTH } from '../tags.mjs';
+
+const MAX_ITEMS = 30;
+const MAX_TITLE = 80;
+const MAX_BYTES = 65_536;
+const prefixes = { entry: 'e', section: 's', tree: 't', moment: 'm' };
+const screens = {
+  home: ['entry'], settings: ['section'], shelf: ['tree'], tree: ['tree', 'moment'],
+  board: ['moment'], book: ['moment'], map: ['moment'], moment: ['moment']
+};
+const filters = new Set(['popular', 'newest', 'public', 'follow', 'portrait', 'landscape', 'all']);
+export const menuLabels = {
+  entry: {
+    moments: 'header.homeMoments', community: 'header.homeBrowse', trees: 'header.homeShelf',
+    start: 'header.homeFirstMoment', guide: 'header.homeGuide', new: 'home.firstMomentAdd', example: 'home.exampleBrowse'
+  },
+  section: { account: 'settings.tabAccount', profile: 'settings.tabProfile', records: 'settings.tabRecords', screen: 'settings.tabScreen' }
+};
+
+export function allowedTypes(screen, view) {
+  if (screen === 'explore') {
+    if (view === 'moments') return ['moment'];
+    return ['trees.tree', 'trees.shelf', 'trees.board', 'trees.map'].includes(view) ? ['tree'] : null;
+  }
+  return Object.hasOwn(screens, screen) ? screens[screen] : null;
+}
+
+// 일부만 가리면 주소 뒷부분·계정명이 남을 수 있어 이런 값은 자르기 전에 통째로 뺀다.
+export function safeText(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/gu, ' ').trim();
+  const probe = text.normalize('NFKC').replace(/\s+/gu, ' ');
+  if (/@|:\/\/|\/\/|(?:https?|mailto|tel|data|file):|(?:^|[\s#])\/?(?:t|share|visit)\/|(?:[\p{L}\d-]+\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b/iu.test(probe)) return '';
+  if (/(?:계정|이메일|아이디|email|account)\s*[:=]|\b\d{2,3}[- ]\d{3,4}[- ]\d{4}\b/iu.test(probe)) return '';
+  return text;
+}
+
+function reference(card, shares) {
+  const { type, code, treeId, momentId } = card;
+  if (type === 'entry' || type === 'section') return Object.hasOwn(menuLabels[type], code) ? { type, code } : null;
+  const shareId = treeId ? shares?.get(treeId) : card.shareId;
+  if (typeof shareId !== 'string' || !/^[\w-]{20,64}$/.test(shareId)) return null;
+  if (type === 'tree') return { type, shareId };
+  return typeof momentId === 'string' && /^[\w-]{1,128}$/.test(momentId) ? { type, shareId, momentId } : null;
+}
+
+function summary(card, id, title, context) {
+  const clip = (text, limit) => {
+    const chars = Array.from(text);
+    if (chars.length > limit) context.truncated = true;
+    return chars.slice(0, limit).join('');
+  };
+  const item = { type: card.type, id, title: clip(title, MAX_TITLE), tags: [] };
+  if (['entry', 'section'].includes(card.type)) return item;
+  if (card.type === 'tree' && Number.isSafeInteger(card.count) && card.count >= 0) item.count = card.count;
+  const tags = new Set();
+  for (const raw of Array.isArray(card.tags) ? card.tags : []) {
+    const tag = safeText(raw);
+    if (tag) tags.add(clip(tag, TAG_MAX_LENGTH));
+  }
+  if (tags.size > TAG_MAX_COUNT) context.truncated = true;
+  item.tags = [...tags].slice(0, TAG_MAX_COUNT);
+  return item;
+}
+
+// 카드 순서는 화면이 정한다. 나머지 후보는 서버에서 total을 재기 위한 참조만 보낸다.
+export function buildScreen(shot, shares) {
+  if (!shot || shot.loading || shot.failed || !Array.isArray(shot.cards)) return {};
+  const { screen, view } = shot;
+  const types = allowedTypes(screen, view);
+  if (!types) return {};
+  const context = { screen, filters: [], items: [], total: 0, truncated: false };
+  if (screen === 'explore') context.view = view;
+  if (Array.isArray(shot.filters)) context.filters = [...new Set(shot.filters.filter(f => filters.has(f)))];
+  const refs = [], seen = new Set();
+  const counts = { entry: 0, section: 0, tree: 0, moment: 0 };
+  for (const card of shot.cards) {
+    if (!types.includes(card?.type) || card.visible === false || card.visibility === 'private' || card.public === false || card.isPublic === false) continue;
+    const ref = reference(card, shares);
+    const title = safeText(card.title);
+    if (!ref || !title) continue;
+    const key = JSON.stringify(ref);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const id = prefixes[card.type] + ++counts[card.type];
+    refs.push({ id, ...ref });
+    if (card.selected && !context.selected_id) context.selected_id = id;
+    if (context.items.length === MAX_ITEMS) {
+      context.truncated = true;
+      if (context.selected_id !== id) continue;
+      context.items.pop();
+    }
+    context.items.push(summary(card, id, title, context));
+    if (screen === 'moment' || screen === 'settings') break;
+  }
+  context.total = refs.length;
+  return { screen_context: context, screen_refs: refs };
+}
+
+// 두 구간 모두 직렬화가 끝난 요청 전체로 잰다. 서버에서는 등급을 붙인 뒤 부른다.
+export function fitAsk(body) {
+  const fits = () => new TextEncoder().encode(JSON.stringify(body)).length <= MAX_BYTES;
+  const ctx = body.screen_context;
+  if (fits()) return body;
+  if (!ctx) return null;
+  for (let i = ctx.items.length - 1; i >= 0; i--) {
+    if (ctx.items[i].id === ctx.selected_id) continue;
+    ctx.items.splice(i, 1);
+    ctx.truncated = true;
+    if (ctx.items.length && fits()) return body;
+  }
+  delete body.screen_context;
+  delete body.screen_refs;
+  delete body.history_proof;
+  body.history = [];
+  return fits() ? body : null;
+}

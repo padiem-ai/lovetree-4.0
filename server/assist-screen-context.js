@@ -1,0 +1,133 @@
+// 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { allowedTypes, buildScreen, fitAsk, menuLabels, safeText } from '../public/v41/assist/screen-context.mjs';
+import { parseTag } from '../public/v41/tags.mjs';
+import { displayTreeTitle } from '../public/v41/tree-name.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
+import en from '../public/v41/i18n/en.mjs';
+import { ApiError } from './errors.js';
+
+// 한 질문에서 같은 공유를 여러 번 읽지 않는다. 조작한 참조로 무제한 조회도 못 한다.
+const MAX_SHARES = 64;
+const localSecret = randomBytes(32);
+async function publicTrees(refs, viewer, read) {
+  const ids = [...new Set(refs.map(r => r.shareId).filter(Boolean))];
+  if (ids.length > MAX_SHARES) return null;
+  const trees = new Map();
+  for (let i = 0; i < ids.length; i += 4) {
+    await Promise.all(ids.slice(i, i + 4).map(async id => {
+      try {
+        const result = await read(id, viewer);
+        const tree = result?.tree;
+        if (tree?.moments?.length) trees.set(id, tree);
+      } catch (error) {
+        if (!(error instanceof ApiError && [403, 404, 410, 422].includes(error.status))) throw error;
+      }
+    }));
+  }
+  return trees;
+}
+
+function verifiedCard(ref, claim, trees) {
+  const { type, code, shareId, momentId } = ref;
+  if (type === 'section' || type === 'entry') {
+    if (!Object.hasOwn(menuLabels[type], code)) return null;
+    const key = menuLabels[type][code];
+    const title = [ko[key], en[key]].find(label => label === claim?.title);
+    return title ? { type, code, title } : null;
+  }
+  const tree = trees.get(shareId);
+  if (!tree) return null;
+  const moment = type === 'moment' ? tree.moments.find(m => m.id === momentId) : null;
+  if (type === 'moment' && !moment) return null;
+  const candidates = moment ? [moment.title, moment.mediaMetadata?.title] : [displayTreeTitle(tree.title), tree.title];
+  // 상한 뒤의 참조는 세기만 한다. 화면에 없던 제목으로 바뀌었으면 대신 보내지 않는다.
+  const title = candidates.map(safeText).find(value => value && (!claim || Array.from(value).slice(0, 80).join('') === claim.title));
+  if (!title) return null;
+  const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : tree.moments.map(m => m.emotion));
+  const tags = Array.isArray(claim?.tags) ? claim.tags.filter(tag => allowed.has(tag)) : [];
+  const card = { type, shareId, momentId, title, tags, displayed: !!claim };
+  if (!moment && Number.isSafeInteger(claim?.count)) card.count = tree.moments.length;
+  return card;
+}
+
+async function reconstruct(body, viewer, read) {
+  const raw = body.screen_context, refs = body.screen_refs;
+  const types = allowedTypes(raw?.screen, raw?.view);
+  if (!types || !Array.isArray(raw.items) || raw.items.length > 30 || !Array.isArray(refs)) return;
+  const claims = new Map(raw.items.map(item => [item?.id, item]));
+  const ids = new Set();
+  for (const r of refs) {
+    if (!types.includes(r?.type) || typeof r.id !== 'string' || !/^[tesm]\d+$/.test(r.id) || ids.has(r.id)) return;
+    if (['moment', 'tree'].includes(r.type) && (typeof r.shareId !== 'string' || !/^[\w-]{20,64}$/.test(r.shareId))) return;
+    if (claims.has(r.id) && claims.get(r.id)?.type !== r.type) return;
+    ids.add(r.id);
+  }
+  if (claims.size !== raw.items.length || [...claims.keys()].some(id => !ids.has(id))) return;
+  const trees = await publicTrees(refs, viewer, read);
+  if (!trees) return;
+  const cards = [];
+  const seen = new Set();
+  for (const r of refs) {
+    const card = verifiedCard(r, claims.get(r.id), trees);
+    if (!card) continue;
+    const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId]);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    if (claims.has(r.id)) cards.push({ ...card, selected: r.id === raw.selected_id });
+  }
+  const { screen_context: context } = buildScreen({ screen: raw.screen, view: raw.view, filters: raw.filters, cards });
+  if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
+  if (context.total > context.items.length || (raw.truncated === true && context.items.length)) context.truncated = true;
+  return context;
+}
+
+// 자동 첨부 기록에 임의 메모를 보탤 수 없도록 직전 문답과 검증된 공개 범위를 함께 인증한다.
+// 서버에는 대화를 저장하지 않는다. 서명은 두 러브트리 끝점 사이에서만 쓰며 외부 요청에 넣지 않는다.
+function proofFor(secret, payload, refs, history) {
+  return createHmac('sha256', secret || localSecret)
+    .update(JSON.stringify(['assist.history', payload.user_hash, payload.screen_context, refs, history])).digest('hex');
+}
+
+export async function prepareScreenAsk(payload, body, subject, read, secret) {
+  payload.profile = 'lovetree.assist';
+  let context;
+  try { context = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  if (context) payload.screen_context = context;
+  const selected = context?.items.find(item => item.id === context.selected_id);
+  if (selected) payload.item = { type: selected.type, id: selected.id, title: selected.title, text: '' };
+  const sign = history => proofFor(secret, payload, body.screen_refs, history);
+  const proof = body.history_proof;
+  if (!context || typeof proof !== 'string' || !/^[a-f0-9]{64}$/.test(proof) ||
+      !timingSafeEqual(Buffer.from(proof), Buffer.from(sign(payload.history)))) payload.history = [];
+  if (!fitAsk(payload)) throw new ApiError(400, 'ask_too_large', '질문을 줄여 주세요.');
+  if (!payload.screen_context) return null;
+  return stream => signedHistory(stream, payload, sign);
+}
+
+// B14의 delta는 즉시 중계한다. 정상 종료한 경우만 다음 요청용 확인값을 끝에 한 번 붙인다.
+function signedHistory(stream, payload, sign) {
+  const decoder = new TextDecoder();
+  let buffer = '', answer = '', complete = false;
+  return stream.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      buffer += decoder.decode(chunk, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop().slice(-65_536);
+      for (const block of blocks) {
+        if (complete) break;
+        try {
+          const data = JSON.parse(block.match(/^data: *(.*)$/m)?.[1]);
+          if (/^event: *complete\s*$/m.test(block)) complete = data.status === 'ok';
+          if (typeof data.delta === 'string') answer = (answer + data.delta).slice(0, 1000);
+        } catch { /* 알림·주석 */ }
+      }
+    },
+    flush(controller) {
+      if (!complete || !safeText(answer) || !safeText(payload.question)) return;
+      const history = [...payload.history, { role: 'user', content: payload.question }, { role: 'assistant', content: answer }].slice(-10);
+      controller.enqueue(new TextEncoder().encode(`event: history_proof\ndata: ${sign(history)}\n\n`));
+    }
+  }));
+}

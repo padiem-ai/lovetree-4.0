@@ -55,6 +55,7 @@ import { createVimeoOembedHandler } from './vimeo-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
 import { createVideoAutoTagsRepo, loadSiteTagRows } from './db/video-auto-tags-postgres.js';
 import { createVideoAutoTagsReadHandler } from './video-auto-tags-read.js';
+import { createSocialAccess } from './social-access.js';
 import { createAiAssistHandler } from './ai-assist.js';
 import { createAssistJsonHandler } from './ai-assist-json.js';
 import { createMoreVideosHandler } from './ai-assist-more-videos.js';
@@ -104,6 +105,7 @@ const {
  LT_AI_ASSIST_LOCALE = '',
  LT_ASSIST_FIND_ENABLED = '',
  LT_ASSIST_REVIEW_ENABLED = '',
+ LT_ASSIST_SCREEN_CONTEXT_ENABLED = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
@@ -443,6 +445,8 @@ const aiAssistHandler = createAiAssistHandler({
   enabled: LT_AI_ASSIST_ENABLED === '1',
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
+  screenContextEnabled: LT_ASSIST_SCREEN_CONTEXT_ENABLED === '1',
+  readPublicTree: createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree,
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
