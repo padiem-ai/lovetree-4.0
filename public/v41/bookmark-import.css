@@ -3,8 +3,7 @@
 #bookmark-import-panel{width:min(720px,94vw)}
 .lt-assist-log>#bookmark-import-panel{width:100%;min-width:0;flex:none;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
 .lt-assist-panel:has(#bookmark-import-panel) .lt-assist-suggest{display:none}
-/* #2520: 대화가 비어 가져오기 판이 맨 위에 올 때만 안내 줄 아래 구분선과 위쪽 빈 칸(여백 22px+12px)을 걷는다. */
-.lt-assist-panel:has(.lt-assist-log>#bookmark-import-panel:first-child) .lt-assist-privacy{border-bottom:0;padding-bottom:0}
+/* #2520: 대화가 비어 가져오기 판이 맨 위에 올 때 위쪽 빈 칸(여백 22px+12px)을 걷는다. */
 .lt-assist-log:has(>#bookmark-import-panel:first-child){padding-top:0}
 .lt-assist-log>#bookmark-import-panel:first-child{margin-top:0}
 #bookmark-import-panel .bmi-guide{white-space:pre-line;margin:0}
@@ -21,7 +20,6 @@
 .lt-assist-log .bmi .button-row{display:flex;flex-wrap:wrap;gap:8px}
 .lt-assist-log .bmi button{cursor:pointer;word-break:keep-all}
 .lt-assist-log .bmi :is(input,select){box-sizing:border-box;min-width:0}
-@media(max-height:420px){.lt-assist-panel:has(#bookmark-import-panel) .lt-assist-privacy{padding-block:2px}}
 dialog#bookmark-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 /* 재생목록 창도 같은 틀 — 목록(.bmi-scroll)이 스크롤되고 담기 줄(.bmi-foot)은 항상 보인다(#2450 A). */
 #playlist-import-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}

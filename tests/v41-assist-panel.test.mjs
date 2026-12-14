@@ -91,10 +91,10 @@ test('#2501 도우미 판: 머리줄 ✦ 단추로 열고 닫기·초점·PC는 
     // 누름 영역·글자·대비·흐림·영상 위 덮개 없음
     const sizes = await page.evaluate(() => [...document.querySelectorAll('#assist-panel button')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return { id: b.className, w: r.width, h: r.height }; }));
     assert.ok(sizes.length >= 3 && sizes.every((s) => s.w >= 44 && s.h >= 44), l + ' 판 안 단추 누름 영역 44px ' + JSON.stringify(sizes.filter((s) => s.w < 44 || s.h < 44)));
-    for (const c of await page.evaluate(contrastProbe, ['#assist-panel h2', '.lt-assist-privacy', '.lt-assist-msg p', '.lt-assist-suggest-title', '.lt-assist-suggest-btn', '.lt-assist-close'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, l + ' 대비·글자 ' + JSON.stringify(c));
+    for (const c of await page.evaluate(contrastProbe, ['#assist-panel h2', '.lt-assist-speaker', '.lt-assist-msg p', '.lt-assist-suggest-title', '.lt-assist-suggest-btn', '.lt-assist-close'])) assert.ok(c.ratio >= 4.5 && c.size >= 12, l + ' 대비·글자 ' + JSON.stringify(c));
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#assist-panel, #assist-panel *')].filter((el) => { const s = getComputedStyle(el); return (s.backdropFilter && s.backdropFilter !== 'none') || /blur/.test(s.filter); }).length), 0, l + ' 흐림 효과 없음');
     assert.equal(await page.locator('#assist-panel iframe, #assist-panel video').count(), 0, l + ' 영상 위·판 안에 재생기 없음');
-    assert.match(await page.locator('.lt-assist-privacy').innerText(), /질문과 .*외부 AI 모델 공급처로 보내져요/);
+    assert.equal(await page.locator('.lt-assist-privacy').count(), 0, l + ' 맨 위 안내 줄은 없다');
     // Esc: 닫히고 초점이 단추로 돌아오며 화면이 원래 폭으로
     await page.keyboard.press('Escape');
     await page.locator('#assist-panel').waitFor({ state: 'hidden' });
@@ -567,7 +567,7 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       assert.equal(await input.inputValue(), question);
       assert.equal(record.assistCalls.length, 0);
       await input.press('Enter');
-      await page.getByText('답을 만드는 중이에요.').waitFor();
+      await page.getByText(/답을 준비하는 중 · \d+초/).waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
       await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, '↑');
@@ -689,8 +689,12 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.getByLabel(ko['assist.question.label']).fill('받는 대로 보여 주세요');
       await page.locator('.lt-assist-send').click();
       await page.waitForFunction(() => window.__askCount === 1 && !!window.__askCtl);
-      await page.locator('.lt-assist-log').getByText('답을 만드는 중이에요.').waitFor();
+      await page.locator('.lt-assist-log').getByText(/답을 준비하는 중 · \d+초/).waitFor();
+      assert.equal(await page.locator('.lt-assist-speaker').count(), 2, '인사 묶음과 답 묶음 첫 줄에만 AI 이름이 붙는다');
+      assert.deepEqual((await page.locator('.lt-assist-speaker').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()), ['✦ 러브트리 AI', '✦ 러브트리 AI']);
       await pushDelta('첫 ');
+      await page.locator('.lt-assist-log').getByText(/답을 쓰는 중 · \d+초/).waitFor();
+      assert.equal(await page.locator('.lt-assist-stop').innerText(), ko['assist.pending.cancel'], '진행 중에도 그만두기는 그대로다');
       await page.locator('.lt-assist-log').getByText('첫 ', { exact: false }).waitFor();
       await pushDelta('둘째 ');
       await page.locator('.lt-assist-log').getByText('첫 둘째 ').waitFor();
@@ -710,6 +714,9 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.evaluate(() => { window.__askCtl.push('event: complete\ndata: {"status":"ok"}\n\n'); window.__askCtl.close(); });
       await page.locator('.lt-assist-log').getByText('다시 받은 답').waitFor();
       assert.equal(await page.locator('[data-kind="pending"]').count(), 0, '완료 뒤 보류 말풍선은 없다');
+      await page.locator('.lt-assist-log').getByText(/완료 · \d+초/).waitFor();
+      assert.equal(await page.locator('.lt-assist-progress-done').count(), 1, '완료 뒤에는 완료 한 줄만 남는다');
+      assert.equal(await page.locator('.lt-assist-speaker').count(), 3, '인사·끊긴 답·완료 답 세 묶음의 첫 줄에만 AI 이름이 붙는다');
     } finally { await run.context.close(); }
   });
 });
@@ -900,6 +907,15 @@ test('#2688 대화가 비어 있으면 접었던 추천 목록도 다시 펼친 
       const { page } = run;
       await openPanel(page);
       assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), false, '처음 열면 추천이 펼쳐져 있다');
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest-fold').innerText(), ko['assist.suggest.fold'], '칸 머리 오른쪽에 접기 단추가 있다');
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest-open').isHidden(), true, '펼쳐 있으면 펼치기 줄은 없다');
+      await page.locator('#assist-panel .lt-assist-suggest-fold').click();
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), true, '접기 단추를 누르면 추천이 접힌다');
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest-open').innerText(), ko['assist.suggest.expand'], '접히면 그 자리에 추천 펼치기 줄이 남는다');
+      assert.equal(await page.locator('.lt-assist-suggest-toggle').getAttribute('aria-expanded'), 'false', '접히면 입력칸 추천 단추도 접힌 상태다');
+      await page.locator('#assist-panel .lt-assist-suggest-open').click();
+      assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), false, '추천 펼치기를 누르면 다시 펼쳐진다');
+      assert.equal(await page.locator('.lt-assist-suggest-toggle').getAttribute('aria-expanded'), 'true', '펼쳐지면 입력칸 추천 단추도 펼친 상태다');
       await page.locator('.lt-assist-suggest-toggle').click();
       assert.equal(await page.locator('#assist-panel .lt-assist-suggest').isHidden(), true, '추천 단추를 누르면 추천이 접힌다');
       await page.locator('#assist-toggle').click();
