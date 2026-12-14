@@ -498,6 +498,8 @@ test('이슈 644 화면(1440·정원): 토스트·보드 트리 이름이 정원
       const picker = document.getElementById('move-picker');
       return picker?.open === true && document.activeElement === document.getElementById('move-picker-title');
     }, null, { timeout: 8000 });
+    await p1.waitForTimeout(300);
+    await p1.waitForFunction(() => document.activeElement?.id === 'move-picker-title', null, { timeout: 5000 });
     assert.equal(await p1.evaluate(() => document.activeElement?.id), 'move-picker-title', '옮기기 창의 첫 포커스는 제목이다(X 아님)');
     await shot644(p1, '644-move-picker-focus-1440-garden');
     await context.close();
