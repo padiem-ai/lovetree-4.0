@@ -103,13 +103,11 @@ export function createAssistRuntime(ctx) {
       findStatusSubject = next;
       findEnabled = false;
       reviewEnabled = false;
-      void (async () => {
-        try {
-          const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
-          const state = await fetchAiAssistStatus();
-          if (findStatusSubject === next) { findEnabled = state.findEnabled === true; reviewEnabled = state.reviewEnabled === true; loaded.ui.render(); }
-        } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
-      })();
+      try {
+        const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
+        const state = await fetchAiAssistStatus();
+        if (findStatusSubject === next) { findEnabled = state.findEnabled === true; reviewEnabled = state.reviewEnabled === true; loaded.ui.render(); }
+      } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
     }
     return loaded;
   }
