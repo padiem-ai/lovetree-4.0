@@ -290,7 +290,7 @@ test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·�
         await page.goto(world.origin+'/v41/?account=1#explore');
         await page.locator('.community-tree-scope-trigger').waitFor({state:'visible',timeout:10000});
         const card = page.locator('.community-card').first();
-        await card.waitFor({state:'visible',timeout:10000});
+        await card.locator('.community-card-footer').waitFor({state:'visible',timeout:10000});
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(() => {
           const row = document.querySelector('.community-top-row');
@@ -301,10 +301,14 @@ test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·�
             const el = footer.querySelector(cls);
             const range = document.createRange();
             range.selectNodeContents(el);
-            return { text:el.textContent, overflow:el.scrollWidth-el.clientWidth, outside:[...range.getClientRects()].some(box => box.right > el.getBoundingClientRect().right + 1) };
+            const boxes = [...range.getClientRects()];
+            return { text:el.textContent, overflow:el.scrollWidth-el.clientWidth, rows:new Set(boxes.map(box => box.top)).size,
+              outside:boxes.some(box => box.right > el.getBoundingClientRect().right + 1) };
           };
+          const date = footer.querySelector('.community-card-date').getBoundingClientRect();
+          const counts = footer.querySelector('.community-card-counts').getBoundingClientRect();
           return { overflow:row.scrollWidth-row.clientWidth, rightCut:r.right-row.getBoundingClientRect().right, clickable:region.contains(document.elementFromPoint(r.right-4,r.top+r.height/2)),
-            rate:clip('.community-card-emotion'), date:clip('.community-card-date') };
+            rate:clip('.community-card-emotion'), date:clip('.community-card-date'), countGap:counts.left-date.right, countRow:Math.abs(counts.bottom-date.bottom) };
         });
         assert.equal(measured.rate.text, tree.moments[0].emotion, '긴 감정 이름이 있는 카드다');
         const title = card.locator('.community-card-title');
@@ -322,5 +326,45 @@ test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·�
     }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
   t.diagnostic(JSON.stringify(measures));
+  assert.deepEqual(measures.filter(m => m.rate.rows > 2 || m.countGap <= 0 || m.countRow > 1), [], '감정은 두 줄 안에서 읽히고 날짜와 집계는 같은 줄에서 겹치지 않는다');
   assert.deepEqual(measures.filter(m => m.overflow || m.rightCut > 0 || !m.clickable || !m.menuInside || m.rate.overflow || m.rate.outside || m.date.overflow || m.date.outside || m.focus <= m.rest), [], '칩·목록은 화면 안, 날짜·감정과 초점 받은 제목은 온전히 읽힌다');
+});
+
+test('#2718 둘러보기 390: 영문 주간 담기 문구가 날짜와 집계를 갈라놓지 않는다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, async t => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('A public tree to revisit', 0, XY);
+  const world = await startVisitWorld({ownerShelf: [{tree, visibility: 'public'}]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'en-US'});
+    try {
+      await ctx.route('**/*', route => new URL(route.request().url()).origin === world.origin ? route.continue() : route.abort());
+      await ctx.route(world.origin+'/api/community/shares?**', async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const item of body.items) item.stats = { ...item.stats, weeklyFavorites: 3, comments: 12, hearts: 23 };
+        return route.fulfill({response, json:body});
+      });
+      const page = await ctx.newPage();
+      await page.goto(world.origin+'/v41/?lang=en#explore');
+      const footer = cardOf(page,tree.title).locator('.community-card-footer');
+      const weekly = footer.locator('.community-card-weekly');
+      await weekly.waitFor({state:'visible',timeout:10000});
+      assert.equal(await weekly.innerText(), '3 people this week', '주간 담기 문구가 영어로 표시된다');
+      await page.evaluate(() => document.fonts.ready);
+      const measured = await footer.evaluate(el => {
+        const date = el.querySelector('.community-card-date').getBoundingClientRect();
+        const counts = el.querySelector('.community-card-counts').getBoundingClientRect();
+        const note = el.querySelector('.community-card-weekly');
+        return {gap:counts.left-date.right, offset:counts.bottom-date.bottom,
+          noteCut:note.scrollWidth-note.clientWidth, noteHeight:note.getBoundingClientRect().height};
+      });
+      t.diagnostic(JSON.stringify(measured));
+      assert.ok(measured.gap > 0 && Math.abs(measured.offset) <= 1, '날짜와 집계는 같은 줄에서 겹치지 않는다');
+      assert.ok(measured.noteHeight > 0 && measured.noteCut <= 0, '주간 담기 문구도 잘리지 않는다');
+    } finally { await ctx.close(); }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
