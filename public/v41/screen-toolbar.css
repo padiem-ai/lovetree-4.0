@@ -489,8 +489,8 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
 @media(min-width:390px) and (max-width:600px){
  html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)){gap:0;padding-inline:3px}
  html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-left{flex:none;margin-inline-end:8px}
- html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tree-choice{max-width:calc(100vw - 278px)}
- html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools{flex:1 1 auto;gap:0}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tree-choice{max-width:calc(100vw - 298px)}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools{flex:1 1 auto;gap:4px}
  html[data-v41-screen=tree]:not([lang=en]) .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools>#goRoot{flex:none;width:44px;padding-inline:0}
  html[data-v41-screen=tree]:not([lang=en]) .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools>#goRoot::before{left:-1px;right:-1px}
  /* 투명 테두리는 누름 자리, 안쪽 배경과 안선은 기존 36px 또는 30px 모양이다. */

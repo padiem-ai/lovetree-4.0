@@ -1041,6 +1041,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* 390 한국어 줄은 양옆 여백만 줄여 일곱 칩을 보인다. 글자 크기와 44px 누름 영역은 그대로다. */
 @media(max-width:420px){
- html[lang=ko] #community-panel .community-top-row:not(.is-moments,.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger,.community-region-trigger){padding-inline:2px}
+ html[lang=ko] #community-panel .community-top-row:not(.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger,.community-region-trigger){padding-inline:2px}
  html[lang=ko] #community-panel .community-top-row:not(.is-crowded,.is-moments,.is-searching) :is(.community-tree-scope-options,.community-region-options){inset-inline-start:auto;inset-inline-end:0}
 }
