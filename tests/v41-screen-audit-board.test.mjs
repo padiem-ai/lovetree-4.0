@@ -172,6 +172,7 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
   try {
     for (const [condition, delay, shareDelay] of [['느림', 2000, 2000], ['빠름', 0, 0], ['다시 시도', 0, 11500]]) {
       let intercepted = 0;
+      let shareRequests = 0;
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.route('**/*', async route => {
@@ -191,7 +192,8 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
             return route.continue();
           }
           const shares = url.pathname === '/api/community/shares';
-          const hold = shares ? shareDelay : delay;
+          if (shares) shareRequests += 1;
+          const hold = shares ? (condition === '다시 시도' && shareRequests > 1 ? 0 : shareDelay) : delay;
           if (hold) await wait(hold);
           const json = shares ? { ok: true, items: [share], totalVisible: 1, nextCursor: '', groups: [], groupsAll: [] }
             : url.pathname === '/api/workspace' ? workspace : { ok: true, items: [] };
@@ -219,7 +221,9 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
           const notice = () => [...document.querySelectorAll('[role="status"]')].find(el =>
             el.textContent.includes('불러오는 중') && visible(el) && el.innerText.trim() === '불러오는 중'
           );
-          const retry = () => [...document.querySelectorAll('button')].find(el => /느리게 불러오고 있어요.*다시 시도/.test(el.textContent) && visible(el));
+          const retry = () => [...document.querySelectorAll('button')].find(el =>
+            (/느리게 불러오고 있어요.*다시 시도/.test(el.textContent) ||
+             (el.closest('#stage-loading-failed') && /다시 시도/.test(el.textContent))) && visible(el));
           // stage-loading의 둘러보기 준비 판정과 같은 화면 상태 기준이다.
           const contentReady = () => {
             const panel = document.querySelector('#community-panel[open]');
@@ -275,10 +279,13 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         await page.getByRole('button', { name: '둘러보기', exact: true }).click();
         const card = page.getByRole('button', { name: new RegExp(share.title) });
         if (condition === '다시 시도') {
-          await page.getByRole('button', { name: /느리게 불러오고 있어요.*다시 시도/ }).waitFor();
+          await page.waitForFunction(() => window.stageAudit.retryAt !== null);
           await page.waitForFunction(() => window.stageAudit.at10000 !== null);
+          await page.locator('#stage-loading-failed').getByRole('button', { name: '다시 시도', exact: true }).click();
+          assert.ok(shareRequests >= 1, '지연된 첫 요청이 실제로 시작되었다');
         }
         await page.getByRole('heading', { name: share.title, exact: true }).waitFor();
+        if (condition === '다시 시도') assert.ok(shareRequests >= 2, '다시 시도로 목록을 다시 요청했다');
         const cover = await card.locator('img').elementHandle();
         await page.waitForFunction(img => img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true }), cover);
         await page.waitForFunction(needsFastCheck => {

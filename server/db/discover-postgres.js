@@ -189,7 +189,7 @@ function previewSourcesQuery(input, page) {
     FROM lovetree_discover_projection p WHERE ${where}`;
   const ids = bind(page.map(row => row.share_id));
   const ctes = [`selected AS (${find} AND p.share_id=ANY(${ids}::text[]))`];
-  if (input.view === 'shelf') {
+  if (input.view === 'shelf' || input.viewBundle) {
     // 요청 페이지의 주인만 읽고, 주인별 정렬 색인에서 공개 트리 최대 네 개를 고른다.
     ctes.push(`shelves AS (
       SELECT sibling.* FROM (SELECT DISTINCT subject_id FROM selected) owners
@@ -199,13 +199,17 @@ function previewSourcesQuery(input, page) {
   }
   ctes.push(`wanted AS (
     SELECT *, false AS on_shelf FROM selected
-    ${input.view === 'shelf' ? 'UNION ALL SELECT *, true AS on_shelf FROM shelves' : ''}
+    ${input.view === 'shelf' || input.viewBundle ? 'UNION ALL SELECT *, true AS on_shelf FROM shelves' : ''}
   )`);
+  const sceneNeeded = input.view === 'shelf' || input.viewBundle;
+  const needsSource = sceneNeeded
+    ? "(NOT (card_json::jsonb ? 'viewData') OR card_json::jsonb #> '{viewData,previews,shelf,scene}' IS NULL)"
+    : "NOT (card_json::jsonb ? 'viewData')";
   return {
     values,
     text: `WITH ${ctes.join(',\n')},
     owners AS (SELECT subject_id, array_agg(DISTINCT tree_id) AS tree_ids FROM wanted
-      WHERE NOT (card_json::jsonb ? 'viewData') GROUP BY subject_id),
+      WHERE ${needsSource} GROUP BY subject_id),
     sources AS (
       SELECT o.subject_id, t.data->>'id' AS tree_id, jsonb_agg(t.data ORDER BY t.ordinality) AS trees
       FROM owners o JOIN lovetree_workspaces w ON w.product_id=$1 AND w.subject_id=o.subject_id
@@ -243,12 +247,15 @@ async function legacyHiddenByTree(pool, input, page) {
   return byTree;
 }
 
-function previewItem(row, view, data, shelf) {
+function previewItem(row, view, data, shelf, viewBundle = false) {
   if (!data) return [];
-  const preview = view === 'shelf' ? { trees: shelf ?? [] } : data.previews[view];
+  const trees = viewBundle
+    ? [data.previews?.shelf, ...(shelf ?? []).filter(entry => entry.shareId !== row.share_id).map(entry => entry.preview)].filter(Boolean).slice(0, DISCOVER_SHELF_LIMIT)
+    : (shelf ?? []).map(entry => entry.preview);
+  const preview = view === 'shelf' ? { trees } : data.previews[view];
   const item = discoverItem(row, { ...data.card, ...discoverViewFields(row.share_id, view, preview) });
   // #2318 보충: 트리 보기 응답에도 순환 재료(보드·지도 미리보기)를 싣는다 — 색인 경로에서도 카드 순환이 돌게.
-  if (view === 'tree' && data.previews?.board && data.previews?.map) item.previews = { board: data.previews.board, map: data.previews.map };
+  if (view === 'tree' && data.previews?.board && data.previews?.map) item.previews = { board: data.previews.board, map: data.previews.map, ...(viewBundle ? {shelf: {trees}} : {}) };
   return [item];
 }
 
@@ -266,7 +273,7 @@ function cyclePreviews(row) {
 async function previewItems(pool, input, page) {
   if (!page.length) return [];
   const { view } = input;
-  if (view !== 'shelf') {
+  if (view !== 'shelf' && !input.viewBundle) {
     const summaries = page.map(row => JSON.parse(row.card_json));
     if (summaries.every(summary => Object.hasOwn(summary, 'viewData'))) {
       return page.flatMap((row, i) => previewItem(row, view, summaries[i].viewData));
@@ -275,11 +282,15 @@ async function previewItems(pool, input, page) {
   const { rows } = await pool.query(previewSourcesQuery(input, page));
   const selected = new Map(), shelves = new Map(), legacy = new Map();
   // #2351 후속: 옛 행을 다시 만들 때 숨긴 순간 집합을 함께 넘긴다(판정 표 한 번 조회).
-  const hiddenByTree = await legacyHiddenByTree(pool, input, rows.filter(row => !Object.hasOwn(JSON.parse(row.card_json), 'viewData')));
+  const needsRefresh = row => {
+    const summary = JSON.parse(row.card_json);
+    return !Object.hasOwn(summary, 'viewData') || ((view === 'shelf' || input.viewBundle) && !Object.hasOwn(summary.viewData?.previews?.shelf || {}, 'scene'));
+  };
+  const hiddenByTree = await legacyHiddenByTree(pool, input, rows.filter(needsRefresh));
   for (const row of rows) {
     const summary = JSON.parse(row.card_json);
     let data = summary.viewData;
-    if (!Object.hasOwn(summary, 'viewData')) {
+    if (needsRefresh(row)) {
       // 예전 공개 목록은 보기에 필요한 자료를 갖고 있지 않다. 이번 요청에서 선택한 트리만 읽는다.
       if (!legacy.has(row.share_id)) {
         const scan = readStoredDocument({ version: 1, trees: row.trees });
@@ -292,11 +303,11 @@ async function previewItems(pool, input, page) {
     if (row.on_shelf) {
       if (!data) continue;
       const trees = shelves.get(row.subject_id) ?? [];
-      trees.push(data.previews.shelf);
+      trees.push({shareId:row.share_id,preview:data.previews.shelf});
       shelves.set(row.subject_id, trees);
     } else selected.set(row.share_id, data);
   }
-  return page.flatMap(row => previewItem(row, view, selected.get(row.share_id), shelves.get(row.subject_id)));
+  return page.flatMap(row => previewItem(row, view, selected.get(row.share_id), shelves.get(row.subject_id), input.viewBundle));
 }
 
 const COUNTS_TTL_MS = 60_000;

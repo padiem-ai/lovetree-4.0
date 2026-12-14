@@ -66,10 +66,9 @@ async function readyCard(page,id,view){
 }
 
 async function chooseView(page,width,view,label){
-  const answer=page.waitForResponse(response=>{
-    const url=new URL(response.url());
-    return url.pathname==='/api/community/shares'&&url.searchParams.get('view')===view&&response.ok();
-  });
+  let reads=0;
+  const onRequest=request=>{if(new URL(request.url()).pathname==='/api/community/shares')reads++;};
+  page.on('request',onRequest);
   const picker=page.locator('.community-discover-picker');
   // #2543 보충: 휴대폰은 접은 단추 + 정렬 목록과 같은 모양의 목록에서 고른다.
   if(width===390){
@@ -77,7 +76,9 @@ async function chooseView(page,width,view,label){
     await picker.locator('.community-discover-view-menu .community-sort-option').filter({hasText:label}).first().click();
   }
   else await picker.getByRole('button',{name:label,exact:true}).click();
-  await answer;
+  await page.waitForFunction(view=>view==='tree'?!!document.querySelector('#community-list .community-card .community-cover'):!!document.querySelector('#community-list .community-card [data-preview-view="'+view+'"]'),view);
+  page.off('request',onRequest);
+  assert.equal(reads,0,'보기 전환은 목록을 다시 요청하지 않는다');
 }
 
 async function rect(locator){
@@ -123,13 +124,9 @@ async function checkPreview(page,art,view,width){
   }));
   assert.ok(visible.every(item=>item.loaded&&item.filter==='none'&&item.pictureBottom<=item.captionTop+0.5),'사진과 글이 겹치거나 흐려지지 않는다');
   if(view==='shelf'){
-    // #2318 보충: 서재 제목은 규칙으로 계산한 것과 정확히 같아야 한다(순서 포함).
-    // 규칙: 서버 둘러보기 후보를 최신순(createdAt 내림차순, 동률이면 shareId 내림차순)으로 정렬해
-    // (server/testing/memory-community-repo.js:8·109) 소개 켜짐·순간 3개 이상인 것 중 앞에서 네 개를 고른다
-    // (server/community-service.js:436-440, DISCOVER_SHELF_LIMIT=4).
-    // 시험 자료는 시작 시각이 이제 순서로 들어간 것부터 차례로 심어지므로 마지막에 심은 것부터 네 개다.
+    // 카드의 트리를 앞에 두고 나머지는 공개 최신순으로 보인다.
     const shelfTitles=await art.locator('.community-mini-book-title').allTextContents();
-    const expectedShelf=['메모만 있는 트리','좌표 없는 트리',names[3],names[2]];
+    const expectedShelf=[names[0],'메모만 있는 트리','좌표 없는 트리',names[3]];
     assert.deepEqual(shelfTitles,expectedShelf,'서재 제목이 규칙으로 계산한 네 개와 순서까지 같아야 한다: '+shelfTitles.join(','));
     assert.equal(await page.getByText(privateTitle,{exact:true}).count(),0,'서재에 비공개 트리 이름이 나오지 않는다');
     assert.ok(visible[0].x<visible[1].x);
@@ -226,7 +223,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         }
         const remembered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/community/shares'&&response.ok());
         await page.reload();
-        assert.equal(new URL((await remembered).url()).searchParams.get('view'),'map','새로고침 뒤 기억한 보기를 요청한다');
+        assert.equal(new URL((await remembered).url()).searchParams.get('view'),'tree','새로고침은 전환 자료가 포함된 목록을 받는다');
         await readyCard(page,world.shareId,'map');
         if(width===390)assert.match(await picker.locator('.community-discover-view-menu-button').textContent(),/지도/,'휴대폰 단추가 기억한 보기를 보인다');
         else assert.equal(await picker.getByRole('button',{name:'지도'}).getAttribute('aria-pressed'),'true');
