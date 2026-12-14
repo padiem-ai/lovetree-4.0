@@ -451,6 +451,27 @@ test('이미 있는 트리에 담기: 순간 수가 고른 만큼 늘고, 날짜
   session.dispose();
 });
 
+test('북마크 순간도 다른 순간이 남아 있으면 지워지고, 혼자 남으면 기존 마지막 순간 규칙을 지킨다', async () => {
+  const tree = seedTree(1);
+  const { session, writes } = await startSession([tree]);
+  const [bookmark] = picked([[1, '2024-03-15', 'PSY - GANGNAM STYLE(강남스타일) M/V']]);
+  const outcome = await saveBookmarkVideos({
+    videos: [bookmark],
+    target: { treeId: tree.id, afterMomentId: tree.moments[0].id },
+    apply: (...args) => session.apply(...args),
+  });
+  const psyId = outcome.saved[0].momentId;
+  assert.equal(session.state().trees[0].moments.find(moment => moment.id === psyId)?.importedFrom, 'bookmark');
+
+  session.apply('delete', {}, { treeId: tree.id, momentId: psyId });
+  assert.deepEqual(session.state().trees[0].moments.map(moment => moment.id), [tree.moments[0].id], '가져온 순간만 지우고 원래 순간은 남긴다');
+  await session.act('retry');
+  assert.equal(writes.at(-1).state.trees[0].moments.length, 1, '삭제도 같은 로컬 서버 저장 경로로 나간다');
+  assert.throws(() => session.apply('delete', {}, { treeId: tree.id, momentId: tree.moments[0].id }), /마지막 순간이에요/, '마지막 한 개는 출처와 무관하게 트리 삭제 길로 안내한다');
+  assert.equal(session.state().trees[0].moments.length, 1, '거절된 마지막 삭제는 자료를 바꾸지 않는다');
+  session.dispose();
+});
+
 test('새 트리에 담기: 가장 이른 영상으로 트리를 만들고 나머지를 잇는다', async () => {
   const { session, writes } = await startSession([seedTree(2)]);
   const videos = picked([[1, '2024-05-01'], [2, '2024-03-15'], [3, '2024-04-08']]);

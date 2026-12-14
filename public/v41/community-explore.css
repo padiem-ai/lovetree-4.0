@@ -63,6 +63,11 @@
 #community-panel .community-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px color-mix(in srgb,var(--lt-stage) 38%,transparent)}
 #community-panel .community-card:focus-visible{outline:3px solid var(--lt-gold);outline-offset:3px}
 #community-panel .community-cover{position:relative;display:block;min-height:0;aspect-ratio:.95;overflow:hidden;background:var(--lt-stage);background-image:none}
+#community-panel .community-art-loading{position:relative;z-index:2;display:grid;place-content:center;justify-items:center;gap:8px;min-width:0;width:100%;aspect-ratio:.95;background:var(--lt-stage-2);color:var(--lt-role-text-strong);font-size:13px}
+#community-panel .community-art-retry{position:relative;z-index:3;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);cursor:pointer}
+#community-panel .community-art-fade{animation:community-art-in .15s ease both}
+@keyframes community-art-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#community-panel .community-art-fade{animation:none}}
 /* #1322: 가독성 그라데이션은 제목·배지 아래쪽 한 겹만. */
 #community-panel .community-cover::after{content:"";position:absolute;inset:auto 0 0;height:56%;z-index:2;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--lt-ink) 78%,transparent),transparent)}
 #community-panel .community-cover-art{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}

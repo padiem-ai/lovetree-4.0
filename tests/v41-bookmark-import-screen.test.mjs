@@ -550,30 +550,27 @@ test('#2520 체크 칸 모양과 빈 대화 맨 위 여백(390 밤·1440 정원)
       await page.waitForSelector('.lt-assist-panel .bmi-guide');
       await page.waitForTimeout(300);
       const top = await page.evaluate(() => {
-        const privacy = document.querySelector('.lt-assist-privacy');
         const panel = document.getElementById('bookmark-import-panel');
         const h2 = document.getElementById('bookmark-import-title');
+        const head = document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-head');
         const log = document.querySelector('.lt-assist-log');
         return {
-          borderBottom: privacy ? getComputedStyle(privacy).borderBottomWidth : null,
+          privacyCount: document.querySelectorAll('.lt-assist-privacy').length,
           logPaddingTop: log ? getComputedStyle(log).paddingTop : null,
           panelMarginTop: panel ? getComputedStyle(panel).marginTop : null,
-          gap: privacy && h2 ? Math.round(h2.getBoundingClientRect().top - privacy.getBoundingClientRect().bottom) : null
+          gap: head && h2 ? Math.round(h2.getBoundingClientRect().top - head.getBoundingClientRect().bottom) : null
         };
       });
-      assert.equal(top.borderBottom, '0px', `${label}: 안내 줄 아래 구분선 없음`);
+      assert.equal(top.privacyCount, 0, `${label}: 맨 위 안내 줄 없음`);
       assert.equal(top.logPaddingTop, '0px', `${label}: 빈 대화 맨 위 칸 없음`);
       assert.equal(top.panelMarginTop, '0px', `${label}: 가져오기 판 위쪽 여백 없음`);
-      assert.ok(top.gap !== null && top.gap <= 28, `${label}: 안내 줄 아래~제목 위 빈 칸 ${top.gap}px (판 안쪽 여백만 남는다)`);
-      // 일반 대화(카드 없음)에서는 구분선이 그대로 있다.
+      assert.ok(top.gap !== null && top.gap <= 28, `${label}: 머리 아래~제목 위 빈 칸 ${top.gap}px (판 안쪽 여백만 남는다)`);
+      // 일반 대화에서도 안내 줄은 없다.
       await page.evaluate(() => document.querySelector('.lt-assist-close')?.click());
       await page.evaluate(() => document.getElementById('assist-toggle')?.click());
       await page.waitForFunction(() => !!document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-log'), null, { timeout: 8000 });
-      const plain = await page.evaluate(() => {
-        const privacy = document.querySelector('.lt-assist-panel:not([hidden]) .lt-assist-privacy');
-        return privacy ? getComputedStyle(privacy).borderBottomWidth : null;
-      });
-      assert.equal(plain, '1px', `${label}: 일반 대화의 구분선은 그대로다`);
+      const plain = await page.evaluate(() => document.querySelectorAll('.lt-assist-panel:not([hidden]) .lt-assist-privacy').length);
+      assert.equal(plain, 0, `${label}: 일반 대화에도 안내 줄 없음`);
       // 미리보기 체크 칸: 기본 모양이 아니고 누름 영역 44px, 키보드 초점 테두리가 보인다.
       await page.click('#assist-toggle').catch(() => {});
       await page.evaluate(() => document.querySelector('.lt-assist-panel .lt-assist-close')?.click());

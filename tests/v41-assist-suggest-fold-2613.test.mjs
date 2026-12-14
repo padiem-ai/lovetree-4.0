@@ -24,6 +24,12 @@ async function assertSuggest(page, open, label) {
   assert.equal(await suggestOf(page).isVisible(), open, label + (open ? ' 추천 칸 펼침' : ' 추천 칸 접힘'));
   assert.equal(await toggleOf(page).getAttribute('aria-expanded'), String(open), label + ' aria-expanded=' + open);
   assert.equal((await toggleOf(page).innerText()).trim(), '✦ 추천', label + ' 단추 글자');
+  const fold = page.locator('#assist-panel .lt-assist-suggest-fold');
+  const strip = page.locator('#assist-panel .lt-assist-suggest-open');
+  assert.equal(await fold.isVisible(), open, label + (open ? ' 머리 접기 단추가 보인다' : ' 접히면 머리 접기 단추는 숨는다'));
+  if (open) assert.equal((await fold.innerText()).trim(), '접기', label + ' 접기 단추 글자');
+  assert.equal(await strip.isVisible(), !open, label + (open ? ' 펼치기 줄은 숨는다' : ' 접히면 추천 펼치기 줄이 남는다'));
+  if (!open) assert.equal((await strip.innerText()).trim(), '추천 펼치기', label + ' 펼치기 줄 글자');
 }
 
 async function openTyped(page, content) {

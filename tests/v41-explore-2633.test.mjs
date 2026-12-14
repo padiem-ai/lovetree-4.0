@@ -177,6 +177,7 @@ test('#2633 5번: 다음 쪽을 펼친 자리와 진행 수를 방문 후 유지
   const card = panel.locator('.community-card-open').nth(12);
   await card.waitFor({ timeout: 6000 });
   assert.match(await progress.innerText(), /18개 중 18개 봄/);
+  await card.scrollIntoViewIfNeeded();
   const scroll = await panel.evaluate(node => node.scrollTop);
   assert.ok(scroll > 100, '둘째 쪽으로 내려가 있다');
   const firstPageReads = reads.filter(read => !read.cursor).length;
@@ -281,3 +282,239 @@ test('#2633 보완: 공감·댓글·담긴 횟수 0을 모두 숫자로 보인�
   const counts = await page.locator('.community-card').first().locator('[data-count-kind]').evaluateAll(nodes => nodes.map(node => [node.dataset.countKind, !!node.querySelector('svg'), node.textContent.trim()]));
   assert.deepEqual(counts, [['heart', true, '0'], ['comment', true, '0'], ['save', true, '0']]);
 }, { cards: exploreCards(2).map(card => ({ ...card, saveCount: 0, stats: { ...card.stats, hearts: 0, comments: 0 } })) }));
+
+test('둘러보기 보기를 바꿔도 카드와 목록 요청은 그대로다', browserTest, () => withExploreFixture(async ({ page, reads }) => {
+  await page.evaluate(() => { window.savedExploreCards = [...document.querySelectorAll('#community-list .community-card')]; });
+  const before = reads.length;
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#community-list [data-preview-view="board"]'));
+  assert.equal(reads.length, before, '보기를 바꿀 때 목록을 다시 요청하지 않는다');
+  assert.equal(await page.evaluate(() => window.savedExploreCards.every((node, i) => document.querySelectorAll('#community-list .community-card')[i] === node)), true, '기존 카드 요소가 그대로다');
+}));
+
+test('서재의 같은 영상도 선택한 표지 장면을 각각 그린다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  await context.route('https://i.ytimg.com/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>' }));
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '서재', exact: true }).click();
+  const art = page.locator('#community-list .community-card [data-preview-view="shelf"]').first();
+  await art.waitFor({ state: 'visible' });
+  const urls = await art.locator('.community-mini-book img').evaluateAll(images => images.map(image => new URL(image.src).pathname));
+  assert.match(urls[0], /\/mq1\.jpg$/);
+  assert.match(urls[1], /\/mq2\.jpg$/);
+  assert.match(urls[2], /\/mqdefault\.jpg$/, '장면이 없는 옛 자료는 기본 그림을 쓴다');
+}, { cards: exploreCards(1).map(card => ({ ...card, previews: { shelf: { trees: [
+  {title:'첫 장면',videoId:'00000000001',scene:1}, {title:'둘째 장면',videoId:'00000000001',scene:2}, {title:'옛 자료',videoId:'00000000001'}
+] } } })) }));
+
+test('보기 전환 뒤에도 AI 표시를 잃지 않는다', browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator('#community-list .community-card').first();
+  assert.match(await card.locator('.community-cover-badges').innerText(), /AI/);
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#community-list [data-preview-view="board"]'));
+  assert.match(await card.locator('.community-discover-card-labels').innerText(), /AI/);
+}, { cards: exploreCards(1).map(card => ({ ...card, aiTester: true, previews: { board: { moments: [] } } })) }));
+
+test('둘러보기 이어 보기는 앞 카드를 유지하고 새 카드만 덧붙인다', browserTest, () => withExploreFixture(async ({ page }) => {
+  const more = page.locator('#community-more');
+  await more.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    window.savedExploreCards = [...document.querySelectorAll('#community-list .community-card')];
+    const panel = document.getElementById('community-panel');
+    panel.scrollTop = 200;
+    window.exploreScroll = panel.scrollTop;
+    document.getElementById('community-more').click();
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length === 18);
+  const after = await page.evaluate(() => ({
+    same: window.savedExploreCards.every((node, i) => document.querySelectorAll('#community-list .community-card')[i] === node),
+    beforeScroll: window.exploreScroll,
+    scroll: document.getElementById('community-panel').scrollTop,
+    progress: document.querySelector('.community-seen-progress').textContent
+  }));
+  assert.equal(after.same, true, '앞 카드 요소는 바꾸지 않는다');
+  assert.equal(after.scroll, after.beforeScroll, '스크롤 위치는 그대로다');
+  assert.match(after.progress, /18개 중 18개 봄/);
+}));
+
+test('이어 보기 응답의 겹친 ID는 한 장만 보인다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  const cards = exploreCards(13);
+  await context.route('**/api/community/shares?*', route => {
+    if (!new URL(route.request().url()).searchParams.get('cursor')) return route.fallback();
+    return route.fulfill({ json: { ok: true, items: [cards[0], cards[12], cards[12]], totalVisible: 13, nextCursor: '' } });
+  });
+  await page.locator('#community-more').click();
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length >= 13);
+  const ids = await page.locator('#community-list .community-card').evaluateAll(cards => cards.map(card => card.dataset.shareId));
+  assert.equal(ids.length, 13);
+  assert.equal(new Set(ids).size, 13);
+}));
+
+test('이어 보기 실패는 앞 카드를 유지하고 같은 쪽을 다시 시도한다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let fail = true;
+  await context.route('**/api/community/shares?*', route => {
+    const url = new URL(route.request().url());
+    if (fail && url.searchParams.get('cursor')) return route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } });
+    return route.fallback();
+  });
+  await page.evaluate(() => { window.savedExploreCards = [...document.querySelectorAll('#community-list .community-card')]; });
+  await page.locator('#community-more').click();
+  const retry = page.locator('#community-more');
+  await page.getByRole('button', { name: '다시 시도', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#community-list .community-card').count(), 12);
+  assert.equal(await page.evaluate(() => window.savedExploreCards.every((node, i) => document.querySelectorAll('#community-list .community-card')[i] === node)), true);
+  fail = false;
+  await retry.click();
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length === 18);
+  assert.equal(await page.evaluate(() => window.savedExploreCards.every((node, i) => document.querySelectorAll('#community-list .community-card')[i] === node)), true);
+}));
+
+test('지역 뒤 세계 목록 실패는 잘못된 커서를 쓰지 않고 다시 시도한다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let fail = true;
+  const cards = exploreCards(2);
+  await context.route('**/api/community/shares?*', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('region') === 'us') return route.fulfill({ json: { ok: true, items: cards.slice(0, 1), totalVisible: 1, nextCursor: 'region-cursor', regionFew: true } });
+    if (fail && !url.searchParams.get('region')) return route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } });
+    return route.fallback();
+  });
+  await page.locator('.community-region-scope summary').click();
+  await page.locator('.community-region-options [data-region="us"] .community-region-option').first().click();
+  const retry = page.locator('#community-more');
+  await page.getByRole('button', { name: '다시 시도', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await page.locator('#community-feedback').innerText(), /불러오지 못했어요/);
+  assert.equal(await page.locator('#community-list .community-card').count(), 1, '받은 지역 카드를 유지한다');
+  fail = false;
+  await retry.click();
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length > 1);
+}));
+
+test('느린 서재 자료를 기다리는 동안 둘러보기 주소와 기존 카드를 유지한다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let release, intercepted = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  await context.route('https://i.ytimg.com/**', async route => {
+    intercepted++;
+    await held;
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>' });
+  });
+  try {
+    await page.evaluate(() => { window.savedExploreCard = document.querySelector('#community-list .community-card'); });
+    await page.locator('.community-discover-view-buttons').getByRole('button', { name: '서재', exact: true }).click();
+    await page.locator('#community-list .community-art-loading').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert.ok(intercepted > 0, '서재 그림 요청을 실제로 지연했다');
+    assert.equal(await page.evaluate(() => location.hash), '#explore');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('community-screen')), true);
+    assert.equal(await page.evaluate(() => document.querySelector('#community-list .community-card') === window.savedExploreCard), true, '자료가 늦어도 기존 카드를 유지한다');
+    release();
+    await page.locator('#community-list [data-preview-view="shelf"]').first().waitFor({ state: 'visible' });
+  } finally { release(); }
+}, { cards: exploreCards(1).map(card => ({ ...card, previews: { shelf: { trees: [{ title: '시험', videoId: '00000000001' }] } } })) }));
+
+test('그림이 늦으면 기존 카드를 유지하면서 그림 칸에 자리 표시를 보인다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await context.route('https://i.ytimg.com/**', async route => {
+    await held;
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="gray"/></svg>' });
+  });
+  try {
+    await page.evaluate(() => { window.savedExploreCard = document.querySelector('#community-list .community-card'); });
+    await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+    await page.locator('#community-list .community-card .community-art-loading').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.evaluate(() => document.querySelector('#community-list .community-card') === window.savedExploreCard), true);
+    release();
+    await page.waitForFunction(() => [...document.querySelectorAll('#community-list .community-card img')].some(img => img.complete && img.naturalWidth > 0));
+  } finally { release(); }
+}, { cards: exploreCards(2).map(card => ({ ...card, previews: { board: { moments: [{ videoId: '00000000001', emotion: '설렘', note: '시험' }] } } })) }));
+
+test('보기 그림이 실패하면 카드와 주소를 유지하고 다시 시도한다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let fail = true;
+  await context.route('https://i.ytimg.com/**', route => fail
+    ? route.fulfill({ status: 503, body: '' })
+    : route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="gray"/></svg>' }));
+  await page.evaluate(() => { window.savedExploreCard = document.querySelector('#community-list .community-card'); });
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+  const card = page.locator('#community-list .community-card').first();
+  const failure = card.locator('.community-art-loading');
+  await failure.getByRole('button', { name: '다시 시도' }).waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await failure.innerText(), /불러오지 못했어요/);
+  assert.equal(new URL(page.url()).hash, '#explore');
+  assert.equal(await page.evaluate(() => document.querySelector('#community-list .community-card') === window.savedExploreCard), true);
+  fail = false;
+  await failure.getByRole('button', { name: '다시 시도' }).click();
+  await card.locator('[data-preview-view="board"] img').first().waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await card.locator('.community-art-loading').count(), 0);
+}, { cards: exploreCards(1).map(card => ({ ...card, previews: { board: { moments: [{ videoId: '00000000001', emotion: '설렘', note: '시험' }] } } })) }));
+
+test('표지의 첫 그림이 실패해도 다음 후보가 성공하면 표지를 보인다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+  let requests = 0;
+  await context.route('https://i.ytimg.com/**', route => {
+    requests++;
+    return requests === 1 ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="gray"/></svg>' });
+  });
+  await page.locator('.community-discover-view-buttons').getByRole('button', { name: '표지', exact: true }).click();
+  const card = page.locator('#community-list .community-card').first();
+  await card.locator('.community-cover img').waitFor({ state: 'visible', timeout: 5000 });
+  assert.ok(requests >= 2, '첫 그림 실패 뒤 다음 후보를 실제로 요청한다');
+  assert.equal(await card.locator('.community-art-loading').count(), 0);
+}, { cards: exploreCards(1).map(card => ({ ...card, cover: { ...card.cover, type: 'youtube', url: 'https://youtu.be/00000000001', thumbnailUrl: 'https://i.ytimg.com/vi/00000000001/mqdefault.jpg' }, previews: { board: { moments: [] } } })) }));
+
+test('보기 그림이 10초 넘게 준비되지 않으면 다시 시도할 수 있다', browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await context.route('https://i.ytimg.com/**', async route => {
+    await held;
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>' });
+  });
+  try {
+    await page.clock.install();
+    await page.evaluate(() => { window.savedExploreCard = document.querySelector('#community-list .community-card'); });
+    await page.locator('.community-discover-view-buttons').getByRole('button', { name: '보드', exact: true }).click();
+    await page.clock.fastForward(10000);
+    const card = page.locator('#community-list .community-card').first();
+    const failure = card.locator('.community-art-loading');
+    assert.match(await failure.innerText(), /불러오지 못했어요/);
+    assert.equal(await failure.getByRole('button', { name: '다시 시도' }).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.querySelector('#community-list .community-card') === window.savedExploreCard), true);
+    assert.equal(new URL(page.url()).hash, '#explore');
+  } finally { release(); }
+}, { cards: exploreCards(1).map(card => ({ ...card, previews: { board: { moments: [{ videoId: '00000000001', emotion: '설렘', note: '시험' }] } } })) }));
+
+test('첫 목록이 10초 넘게 지연되면 주소를 유지하고 실패와 다시 시도를 보인다', browserTest, async () => {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  try {
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/api/community/shares') {
+        await held;
+        return route.fulfill({ json: { ok: true, items: exploreCards(2), totalVisible: 2, nextCursor: '' } });
+      }
+      if (url.pathname === '/api/workspace') return route.fulfill({ json: { revision: 1, subject: 'fixture-explore', writeSubjectBound: true, state: { version: 1, trees: [], prefs: {} } } });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(`${base}/v41/?account=1#explore`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#community-panel[open]').waitFor();
+    const failed = page.locator('#stage-loading-failed');
+    await failed.waitFor({ state: 'visible', timeout: 13000 });
+    assert.match(await failed.innerText(), /불러오지 못했어요/);
+    assert.equal(await failed.getByRole('button', { name: '다시 시도' }).isVisible(), true);
+    assert.equal(new URL(page.url()).hash, '#explore');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('community-screen')), true);
+    release();
+    await failed.getByRole('button', { name: '다시 시도' }).click();
+    await page.locator('#community-list .community-card').first().waitFor({ state: 'visible' });
+    assert.equal(new URL(page.url()).hash, '#explore');
+  } finally {
+    release();
+    await context.close();
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

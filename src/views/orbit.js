@@ -40,6 +40,7 @@ let extraCSS=`:host{display:block;height:100dvh;min-height:0;font-family:var(--u
 /* 옮기기·칩 순서(2026-11-17): 고르기 칸·행별 옮기기·대상 메뉴·안내 줄·끌기 표시. 색은 이 찾의 기존 값(#514454·#e8b8c9 계열)을 쓴다. */
 .index-head-tools{display:inline-flex;gap:8px;margin-left:12px;vertical-align:middle}
 .indexPickToggle,.indexMovePicked{min-height:36px;padding:7px 14px;border-radius:999px;border:1px solid #514454;background:#221b27;color:#cfc3d6;font:inherit;font-size:13px;cursor:pointer}
+.indexMovePicked{background:#e8b8c9;border-color:#e8b8c9;color:#221b27;font-weight:700}
 .indexPickToggle[aria-pressed="true"],.indexMovePicked{border-color:#e8b8c9;color:#fff;background:#3a2c40}
 .index-row-line{display:flex;gap:8px;align-items:stretch}
 .indexPick{flex:0 0 auto;width:44px;min-height:44px;border:1px solid #514454;border-radius:10px;background:#221b27;color:#eee5ed;font:inherit;font-size:16px;cursor:pointer}
@@ -77,8 +78,8 @@ extraCSS+=`
 .indexPick:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
 .indexMoveOne{flex:0 0 auto;white-space:nowrap;min-width:72px}
 .index-list.is-picking .indexMoveOne{display:none}
-.index-pick-tools{display:flex;gap:8px;align-items:center;margin:10px 0 0}
-.index-pick-tools .indexPickToggle,.index-pick-tools .indexMovePicked{min-height:44px}
+.index-pick-tools{display:flex;gap:8px;align-items:center;margin:14px 0 0;padding-top:10px;border-top:1px solid #514454}
+.index-pick-tools .indexPickToggle,.index-pick-tools .indexMovePicked{min-height:44px;border-radius:999px}
 .index-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .index-filters::-webkit-scrollbar{display:none}
 .index-filters-wrap{display:flex;align-items:center;gap:4px;min-width:0}
@@ -119,7 +120,7 @@ extraCSS += `
 :host([data-lt-theme=garden]) .orbit-dialog:not(#guidePanel):not(:has(.detail-image--vertical)) .close{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
 .index-sticky>h2{grid-column:1;grid-row:1}
 .index-sticky>.index-filters,.index-sticky>.index-filters-wrap{grid-column:1/-1;grid-row:2}
-.index-sticky>.index-pick-tools{grid-column:1/-1;grid-row:3;margin-top:2px}
+.index-sticky>.index-pick-tools{grid-column:1/-1;grid-row:3;margin-top:12px}
 .index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
@@ -901,31 +902,31 @@ dialog.addEventListener('close',()=>{
    // #2630: 고르기 중에는 카드 안 작은 원형 체크만 보인다(줄마다 옮기기는 숨는다). 고르지 않을 때는 행별 '옮기기'(키보드 길)만 보인다.
    if(canMoveMoments()&&!c.example){
     const pickBtn=picking?`<button type="button" class="indexPick" data-pick="${esc(c.key)}" aria-pressed="${pickedKeys.has(c.key)?'true':'false'}" aria-label="${pickedKeys.has(c.key)?esc(t('index.pickAriaPicked')):esc(t('index.pickAria'))}">${pickedKeys.has(c.key)?'✓':''}</button>`:'';
-    const moveBtn=picking?'':`<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}">${esc(t('index.moveOne'))}</button>`;
-    if(pickBtn||moveBtn)return `<span class="index-row-line">${pickBtn}${inner}${moveBtn}</span>`;
+    const moveBtn=picking?'':`<button type="button" class="indexMoveOne" data-move-one="${esc(c.key)}" aria-expanded="${moveMenuFor===c.key?'true':'false'}">${esc(t('index.moveOne'))}</button>`;
+    if(pickBtn||moveBtn)return `<span class="index-row-line">${pickBtn}${inner}${moveBtn}</span>${moveMenuFor===c.key?moveMenu(c.key):''}`;
    }
    return inner;
 
   };
   // #2630: 고르기 도구 줄 — 제목 옆이 아니라 칩 줄 아래, 목록 바로 위(붙는 머리 안 아래쪽).
-  const pickTools=canMoveMoments()&&rows.length?`<div class="index-pick-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${esc(picking?t('index.pickDone'):t('index.pickToggle'))}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">${esc(t('index.movePicked',{count:pickedKeys.size}))}</button>`:''}</div>`:'';
+  const pickTools=canMoveMoments()&&rows.length?`<div class="index-pick-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${esc(picking?t('index.pickDone'):t('index.pickToggle'))}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1" aria-expanded="${moveMenuFor==='picked'?'true':'false'}">${esc(t('index.movePicked',{count:pickedKeys.size}))}</button>`:''}</div>`:'';
   // #1887: 휴대폰 고르기 띠 — 고른 수와 옮기기를 창 아래에 붙인다(넓은 화면은 CSS가 숨긴다). 동작은 기존 것 그대로.
-  const pickBar=picking&&canMoveMoments()?`<div class="index-pick-bar" role="group" aria-label="고른 순간"><span>${pickedKeys.size}개 선택</span><button type="button" data-move-picked="1"${pickedKeys.size?'':' disabled'}>옮기기</button></div>`:'';
-  const noticeMarkup=(indexNotice&&canMoveMoments())?`<div class="index-move-feedback" role="status"><span>${esc(indexNotice.text)}</span>${indexNotice.undo&&indexNotice.undo.pairs&&indexNotice.undo.pairs.length?`<button type="button" class="index-move-undo" data-move-undo="1">되돌리기</button>`:''}</div>`:'';
+  const pickBar=picking&&canMoveMoments()?`<div class="index-pick-bar" role="group" aria-label="고른 순간"><span>${pickedKeys.size}개 선택</span><button type="button" data-move-picked="1" aria-expanded="${moveMenuFor==='picked'?'true':'false'}"${pickedKeys.size?'':' disabled'}>옮기기</button></div>`:'';
+  const noticeMarkup=(indexNotice&&canMoveMoments())?`<div class="index-move-feedback" role="status"><span>${esc(indexNotice.text)}</span>${indexNotice.undo&&Array.isArray(indexNotice.undo.records)&&indexNotice.undo.records.length?`<button type="button" class="index-move-undo" data-move-undo="1">되돌리기</button>`:''}</div>`:'';
   // 옮기기 메뉴: 대상 트리 목록(출발 트리는 뺀다) — 행별 '옮기기'·길게 누르기·고른 것 옮기기가 같은 메뉴를 연다.
-  const moveMenu=()=>{
-   if(!moveMenuFor)return '';
-   const rowsFor=moveMenuFor==='picked'?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[findMoment(moveMenuFor)].filter(Boolean).filter(c=>c&&!c.example);
+  const moveMenu=(forKey=moveMenuFor)=>{
+   if(!forKey)return '';
+   const rowsFor=forKey==='picked'?rows.filter(c=>pickedKeys.has(c.key)&&!c.example):[findMoment(forKey)].filter(Boolean).filter(c=>c&&!c.example);
    const sources=new Set(rowsFor.map(c=>c.treeId));
    const targets=chipTrees.filter(t=>!sources.has(t.id));
-   const what=moveMenuFor==='picked'?`고른 순간 ${rowsFor.length}개`:(()=>{const c=findMoment(moveMenuFor);return c?`‘${momentHeadTitle(c,titleMode).main||c.treeLabel}’ 순간`:'';})();
+   const what=forKey==='picked'?`고른 순간 ${rowsFor.length}개`:(()=>{const c=findMoment(forKey);return c?`‘${momentHeadTitle(c,titleMode).main||c.treeLabel}’ 순간`:'';})();
    if(!targets.length||!rowsFor.length)return `<div class="index-move-menu" role="menu"><p class="index-empty">옮길 다른 트리가 없어요.</p><button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
    return `<div class="index-move-menu" role="menu" aria-label="${esc(what)} 옮길 트리"><p class="indexTagTitle">${esc(what)} 옮길 트리</p>${targets.map(t=>`<button type="button" class="indexMoveTarget" data-move-to="${esc(t.id)}" data-move-label="${esc(t.label)}">${chipDots(t)}${esc(t.label)}</button>`).join('')}<button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
   };
   const emptyTreeId=listFilter!=='all'?listFilter:'';
   const canAddHere=!context.readOnly&&Boolean(momentList);
   const emptyMarkup=`<div class="index-empty-state"><p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>${canAddHere?`<button type="button" class="indexEmptyAdd" data-empty-add data-tree-id="${esc(emptyTreeId)}">+ 순간 추가</button>`:''}</div>`;
-  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}</h2>${filterMarkup}${pickTools}</div>${noticeMarkup}${moveMenu()}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${pickBar}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}</h2>${filterMarkup}${pickTools}</div>${noticeMarkup}${moveMenuFor==='picked'?moveMenu('picked'):''}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${pickBar}</div>`;
   // #2630: 칩 줄이 넘칠 때만 양끝 흐림과 화살표를 보인다(모든 폭에서 한 줄 가로 스크롤). 닫힌 창에서는 폭을 잴 수 없어 열린 뒤 한 번 더 잰다.
   const syncFilterOverflow=()=>{
    const wrap=dialog.querySelector('.index-filters-wrap'),chipRow=dialog.querySelector('.index-filters');
@@ -950,8 +951,8 @@ dialog.addEventListener('close',()=>{
   // — 옮기기 배선(2026-11-17) —
   dialog.querySelectorAll('[data-pick-toggle]').forEach(b=>b.onclick=()=>{picking=!picking;if(!picking)pickedKeys.clear();moveMenuFor=null;index();});
   dialog.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const key=b.dataset.pick||'';if(pickedKeys.has(key))pickedKeys.delete(key);else pickedKeys.add(key);index();});
-  dialog.querySelectorAll('[data-move-picked]').forEach(b=>b.onclick=()=>{moveMenuFor='picked';index();});
-  dialog.querySelectorAll('[data-move-one]').forEach(b=>b.onclick=()=>{moveMenuFor=b.dataset.moveOne||'';index();});
+  dialog.querySelectorAll('[data-move-picked]').forEach(b=>b.onclick=()=>{moveMenuFor=moveMenuFor==='picked'?null:'picked';index();});
+  dialog.querySelectorAll('[data-move-one]').forEach(b=>b.onclick=()=>{const key=b.dataset.moveOne||'';moveMenuFor=moveMenuFor===key?null:key;index();});
   dialog.querySelectorAll('[data-move-cancel]').forEach(b=>b.onclick=()=>{moveMenuFor=null;index();});
   dialog.querySelectorAll('[data-move-to]').forEach(b=>b.onclick=()=>{
    const toTreeId=b.dataset.moveTo||'',targetLabel=b.dataset.moveLabel||'';
@@ -968,10 +969,8 @@ dialog.addEventListener('close',()=>{
   dialog.querySelectorAll('[data-move-undo]').forEach(b=>b.onclick=()=>{
    const undo=indexNotice&&indexNotice.undo;
    indexNotice=null;
-   if(undo&&undo.pairs&&undo.pairs.length){
-    const label=(momentList?.trees||[]).find(t=>t.id===undo.toTreeId)?.label||'';
-    const noticeText=t('index.movedCount',{count:undo.pairs.length,label});
-    actions.moveMoments({pairs:undo.pairs,toTreeId:undo.toTreeId,targetLabel:label,noticeText});
+   if(undo&&Array.isArray(undo.records)&&undo.records.length){
+    actions.moveMoments({records:undo.records,undoMove:true,noticeText:t('index.undoDone')});
    }
    index();
   });
