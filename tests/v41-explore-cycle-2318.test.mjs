@@ -225,3 +225,42 @@ test('#2718 휴대폰 보기 고르기: 메뉴와 각 선택지가 화면 안에
     }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+test('#2718 390 공개 지도에서 이어 보기와 순간 보기가 열린다', {skip: !REQUIRE && !available, timeout: 60000}, async () => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('지도 이어 보기 확인', 0, XY);
+  const world = await startVisitWorld({ownerShelf:[{tree, visibility:'public'}]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    await ctx.addCookies([world.cookie('visitor')]);
+    await ctx.addInitScript(() => {
+      localStorage.setItem('lt41.theme','night');
+      localStorage.setItem('lt41.headerAuthHint.v1','in');
+      localStorage.setItem('lt41.tips.firstTree','1');
+    });
+    await ctx.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType:'image/svg+xml',body:poster(url)});
+      return url.origin === world.origin ? route.continue() : route.abort();
+    });
+    const page = await ctx.newPage();
+    // 원본 캡처의 공개 지도 주소로 진입해 둘러보기 카드 진입과 재생 조작을 분리한다.
+    await page.goto(world.origin+'/v41/#visit/'+world.shareId+'/map');
+    await page.waitForFunction(() => window.LT41?.visitReadOnly && location.hash.endsWith('/map'),null,{timeout:10000});
+    const map = page.frameLocator('#view');
+    const play = map.locator('#mapPlayBtn');
+    await play.tap({timeout:8000});
+    const flight = map.locator('#mapFlight[data-phase="scene"]');
+    await flight.waitFor({state:'visible',timeout:8000});
+    assert.equal(await play.getAttribute('aria-expanded'),'true');
+    assert.equal((await flight.locator('#mapFlyTitle').innerText()).trim(),tree.moments[0].title,'첫 순간에서 시작한다');
+    const size = await flight.evaluate(el => ({width:el.getBoundingClientRect().width, viewport:innerWidth}));
+    assert.ok(size.width>0 && size.width<=size.viewport,'이어 보기 판이 화면 안에 펼쳐진다 '+JSON.stringify(size));
+    await map.locator('#mapFlyOpen').tap({timeout:8000});
+    const viewer = map.locator('#ltViewer.open');
+    await viewer.waitFor({state:'visible',timeout:8000});
+    assert.equal((await viewer.locator('#vTitle').innerText()).trim(),tree.moments[0].title,'첫 순간이 순간 보기에서 열린다');
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});

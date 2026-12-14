@@ -67,7 +67,7 @@
 <script type="module" src="/v41/views/tree-title.mjs"></script><script type="module">
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 mountScreenToolbar({ screen: 'network', titleFrom: document.getElementById('treeTitleText'), meta: true, tools: [document.querySelector('.view-switch'), document.getElementById('overviewBtn'), document.getElementById('focusFirst'), document.getElementById('zoomOut'), document.getElementById('zoomIn'), document.getElementById('fullscreenBtn'), document.getElementById('netBgDrop'), document.getElementById('mapPlayBtn'), document.getElementById('mapFlyBtn'), document.getElementById('mapConnectBtn')] });
-const mapPlay=document.getElementById('mapPlayBtn');if(mapPlay)mapPlay.addEventListener('click',()=>{try{window.__lt&&window.__lt.startPlayback&&window.__lt.startPlayback()}catch{}});
+
 </script><script type="module">
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {formatDisplayDate,titleView,normalizeTitleDisplay} from '/v41/book-usability.mjs';
