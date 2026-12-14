@@ -20,6 +20,17 @@ export function matchShortAffirmative(text) {
   if (!compact || compact.length > 20) return false;
   return SHORT_AFFIRMATIVE.has(compact);
 }
+// #2731: 자유 질문에서 영상을 찾아 달라는 부탁만 가른다. 사용법 물음·과거형은 일반 질문으로 남긴다.
+export function matchFindIntent(text) {
+  const raw = String(text ?? '').normalize('NFC').trim();
+  if (!raw) return false;
+  return /찾아\s*(?:줘|주세요|주시겠어요|줄래|봐|볼래|줄\s*수\s*있어)/u.test(raw)
+    || /검색\s*해\s*(?:줘|주세요|줄래|봐|볼래)/u.test(raw)
+    || /\b(?:can|could)\s+you\s+(?:please\s+)?find\b/i.test(raw)
+    || /\bfind\b[\s\S]*\bfor\s+me\b/i.test(raw)
+    || /\b(?:search|look)\s+for\b/i.test(raw);
+}
+
 export function matchSuggestSentence(text, entries) {
   const needle = normalizeSuggestSentence(text);
   if (!needle) return null;
@@ -154,7 +165,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         sync();
         return;
       }
-      const result = await engine.ask(input.value.trim(), initialContent);
+      const question = input.value.trim();
+      const findEntry = engine.suggestions().find((entry) => entry.feature.id === 'find');
+      if (matchFindIntent(question) && findEntry?.availability.ok && !findEntry.availability.hidden) {
+        store.add({ role: 'user', kind: 'text', text: question, featureId: 'find' });
+        store.add({ role: 'assistant', kind: 'find-offer', query: question });
+        input.value = '';
+        sync();
+        return;
+      }
+      const result = await engine.ask(question, initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
       else notice.textContent = askNoticeText(result);
@@ -190,7 +210,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   // 말로 찾기 한 번. 순간에서 열었으면 moment_id도 함께 보내 서버가 그 순간의 문맥으로 찾는다.
-  async function runFindSpeech(query) {
+  async function runFindSpeech(query, { addUser = true } = {}) {
     if (findBusy) return false;
     const ctx = getContext() || {};
     const locale = String(document.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
@@ -199,7 +219,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (momentId) payload.moment_id = momentId;
     findBusy = true;
     views.panel?.composer?.sync();
-    store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
+    if (addUser) store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
     const pending = store.add({ role: 'assistant', kind: 'text', text: t('assist.find.searching') });
     const answer = await findVideosBySpeech(payload);
     findBusy = false;
@@ -339,6 +359,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         void engine.run(quick.dataset.quickFeature);
         return;
       }
+      // #2731: 원래 부탁은 이미 대화에 있으므로 선택하면 그 문장을 다시 넣지 않고 find만 부른다.
+      const findOffer = event.target.closest?.('button[data-find-offer]');
+      if (findOffer && !findOffer.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        store.remove(findOffer.dataset.messageId);
+        void runFindSpeech(findOffer.dataset.findOffer, { addUser: false });
+        return;
+      }
       // #2688: 다음 제안 단추 — 누를 때만 부른다(자동 호출 금지).
       const nextAction = event.target.closest?.('button[data-next-action]');
       if (nextAction && !nextAction.disabled) {
@@ -446,6 +474,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       for (const item of message.items || []) list.append(findCandidateNode(item));
       wrap.append(list);
       box.append(wrap);
+    } else if (message.kind === 'find-offer') {
+      if (!superseded && message.query) {
+        const button = h('button', {
+          type: 'button', class: 'lt-assist-suggest-btn', 'data-find-offer': message.query,
+          'data-message-id': message.id, text: t('assist.find.offer'), disabled: findBusy || engine.isRunning()
+        });
+        box.append(h('div', { class: 'lt-assist-quick-row' }, button));
+      }
     } else if (message.kind === 'next-action') {
       // 뒤에 사용자 말이 오갔으면 지난 제안 단추는 보이지 않는다.
       if (!superseded && message.nextAction) {
