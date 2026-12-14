@@ -6,8 +6,8 @@ import { serve } from './helpers/screen-audit.mjs';
 import { assistWorkspace } from './helpers/assist-panel.mjs';
 
 // 도우미 판 바깥 틀: 붙이기 비켜서기(1440 둘러보기 4칸→3칸)·좁은 화면 아래 판·폭 조절·붙일 쪽·떠 있기·기억.
-// 화면 전용 시험은 LT_ASSIST_LAYOUT_REQUIRE=1(CI 화면 잡)에서 건너뜀을 실패로 본다.
-const REQUIRE = process.env.LT_ASSIST_LAYOUT_REQUIRE === '1';
+// 화면 전용 시험은 LT_2501_REQUIRE=1(CI 화면 잡, 형제 도우미 시험과 같은 단계)에서 건너뜀을 실패로 본다.
+const REQUIRE = process.env.LT_2501_REQUIRE === '1';
 let skip = false;
 try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright chromium이 설치되어 있지 않아 건너뜀';
