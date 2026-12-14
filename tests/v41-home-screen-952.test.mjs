@@ -2859,6 +2859,46 @@ test('#2718 도우미 상태 응답이 늦어도 판은 먼저 열린다', { ski
   } finally { await browser.close(); }
 });
 
+test('#2718 안드로이드 390 새 소식과 첫 트리 안내 겹침은 0px²이다', { skip: REQUIRE952 ? false : skip952, timeout: 60000 }, async (t) => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot2372(browser, { width: 390, theme: 'night', trees: [], userAgent: ANDROID_UA_2372 });
+    try {
+      await h.frameLocator.locator('#lt-first-tree-guide').waitFor({ state: 'visible', timeout: 15000 });
+      const news = h.page.locator('#updates-card');
+      // 읽지 않은 배너를 켜서 첫 방문 표시 정책과 배치 검사를 분리한다.
+      await news.evaluate(el => { el.hidden = false; });
+      await news.waitFor({ state: 'visible' });
+      const measure = () => h.page.evaluate(async () => {
+        const frame = document.getElementById('view');
+        const shadow = frame.contentDocument.getElementById('orbit').shadowRoot;
+        await frame.contentDocument.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = (el, origin = { left: 0, top: 0 }) => {
+          const r = el.getBoundingClientRect();
+          const css = el.ownerDocument.defaultView.getComputedStyle(el);
+          return { left: r.left + origin.left, top: r.top + origin.top, right: r.right + origin.left, bottom: r.bottom + origin.top, width: r.width, height: r.height, position: css.position, z: css.zIndex, parent: el.parentElement.id || el.parentElement.className || el.parentElement.tagName };
+        };
+        const origin = frame.getBoundingClientRect();
+        const guide = rect(shadow.getElementById('lt-first-tree-guide'), origin);
+        const banner = rect(document.getElementById('updates-card'));
+        const overlap = Math.max(0, Math.min(guide.right, banner.right) - Math.max(guide.left, banner.left)) * Math.max(0, Math.min(guide.bottom, banner.bottom) - Math.max(guide.top, banner.top));
+        return { overlap, guide, banner, center: rect(shadow.querySelector('.center'), origin), frame: rect(frame), fab: rect(document.getElementById('mobile-add')), links: rect(document.querySelector('.home-links')) };
+      });
+      const initial = await measure();
+      await h.frame.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const end = await measure();
+      t.diagnostic(JSON.stringify({ initial, end }));
+      for (const at of [initial, end]) {
+        assert.ok(at.guide.height > 0 && at.banner.height > 0, '안내와 배너가 둘 다 보인다');
+        assert.ok(at.guide.top >= at.frame.top && at.guide.bottom <= at.frame.bottom, '안내는 무대 안에 보인다');
+      }
+      assert.deepEqual([initial.overlap, end.overlap], [0, 0], '첫 화면과 스크롤 끝에서 가리지 않는다');
+    } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+  } finally { await browser.close(); }
+});
+
 test('#2372 첫 트리 안내 카드 — 순간 0·1개는 보이고 2개는 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
