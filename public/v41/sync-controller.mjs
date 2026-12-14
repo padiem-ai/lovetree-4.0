@@ -520,9 +520,13 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     if (answer.ok) {
       resetRateRetry();
-      revision = answer.revision; attempt = null; editCount = 0;
+      // 낡은 성공 응답 가드: 답의 개정이 보낸 기준보다 크지 않으면(시험 서버·복제 회신이 옛 본문을 실어 왔을 때)
+      // 그 본문과 개정으로 덮지 않는다. 서버가 받았다는 뜻이므로 보낸 본문을 확인본으로 삼고 개정은 올리지 않는다.
+      const staleAnswer = Number.isSafeInteger(answer.revision) && Number.isSafeInteger(revision) && answer.revision <= revision;
+      if (!staleAnswer) revision = answer.revision;
+      attempt = null; editCount = 0;
       let acknowledged = sentState;
-      if (authority) {
+      if (authority && !staleAnswer) {
         acknowledged = authority.state;
         const before = getState();
         const next = serialize(before) === sent.serial ? acknowledged : withTrash(before, acknowledged);
@@ -530,7 +534,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         if (authority.skipped.length || authority.repaired.length || answer.quarantined) onGuard({...authority,quarantined:answer.quarantined});
         replaceState(next, undefined, trashOnly ? {trashOnly:true} : undefined);
       }
-      const ackSerial = authority ? serialize(acknowledged) : sent.serial;
+      const ackSerial = authority && !staleAnswer ? serialize(acknowledged) : sent.serial;
       setAck(ackSerial, acknowledged);
       // #1914(50): 서버가 받은 기록을 이 기기 저장본에도 적는다. 읽을 때만 적으면 새로고침 직후 옛 기록이 먼저 그려진다.
       writeCachedWorkspace(cacheStorage, activeSubject, acknowledged, ackSerial.length, ackSerial);
