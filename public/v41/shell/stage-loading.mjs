@@ -37,12 +37,13 @@ export function createStageLoading(deps) {
   }
   // 실패 안내가 떠 있는 동안은 준비 완료로 걷지 않는다 — 빠른 오류 응답에서 안내가 사라지지 않게(#2494).
   const failureShowing = () => !!(failedBox && !failedBox.hidden);
-  function show() {
+  function show({ immediate = false } = {}) {
     if (!active || !el) return;
     if (failureShowing()) return;
     if (contentReady()) { ready(); return; }
     el.hidden = false;
-    if (deps.isMotionOff?.()) el.classList.add('is-still');
+    if (immediate || deps.isMotionOff?.()) el.classList.add('is-still');
+    if (immediate) { el.classList.add('is-on'); return; }
     const owner = generation;
     requestAnimationFrame(() => { if (active && owner === generation) el.classList.add('is-on'); });
   }
@@ -110,7 +111,7 @@ export function createStageLoading(deps) {
     if (text) text.hidden = false;
     if (retry) retry.hidden = true;
   }
-  function start(next, { onTimeout } = {}) {
+  function start(next, { onTimeout, immediate = false } = {}) {
     // 접기 메뉴에서 목록 연결을 기다린 시간도 같은 둘러보기 요청에 포함한다.
     if (active && kind === 'explore' && next === kind) return;
     cancel();
@@ -118,7 +119,8 @@ export function createStageLoading(deps) {
     kind = next;
     active = true;
     if (contentReady()) { ready(); return; }
-    delayTimer = setTimeout(show, 800);
+    if (immediate) show({ immediate });
+    else delayTimer = setTimeout(show, 800);
     slowTimer = setTimeout(() => {
       if (active && !failureShowing() && !contentReady() && typeof onTimeout === 'function') onTimeout();
       else showSlow();
