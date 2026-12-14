@@ -87,26 +87,80 @@
 | 설정 | `update_preferences` — 표시·홈 등 내 설정 변경 | `domain.mjs:368; shell/settings.mjs:311` | `{"type":"object","properties":{"patch":{"type":"object"}},"required":["patch"],"additionalProperties":false}` | 설정 | 없음 | 2 |
 | 계정 | `account_delete` — 계정 탈퇴 안내만 | `server/http.js:131; functions/_lib/proxy.js:115` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 설정 | 없음 | 4 |
 
+| 이동 | `open_screen` — 첫 화면·둘러보기·서재·트리·보드·책·지도 열기 | `shell/navigation-menu.mjs:90; shell/navigation-menu.mjs:105` | `{"type":"object","properties":{"screen":{"type":"string","enum":["home","explore","shelf","tree","board","book","map"]}},"required":["screen"],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 안내 | `open_guide` — 사용법 안내 열기 | `shell/settings-boot.mjs:77; shell/navigation-menu.mjs:162` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 안내 | `open_feedback` — 의견 입력판 열기(전송 아님) | `shell/settings-boot.mjs:186` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 안내 | `open_my_posts` — 내가 보낸 의견 판 열기 | `shell/settings-boot.mjs:140; feedback-board.mjs:175` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 안내 | `open_updates` — 업데이트 내용 열기 | `shell/settings-boot.mjs:184; updates.mjs:360` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 안내 | `open_notices` — 공지 열기 | `shell/navigation-menu.mjs:158` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 설정 | `open_settings` — 설정 판 열기 | `shell/settings-boot.mjs:42` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 찾기 | `open_favorites` — 즐겨찾기 판 열기 | `community-panel.mjs:1443; community-panel.mjs:1451` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 둘러보기 | 없음 | 1 |
+| 안내 | `open_assist` — 도우미 판 열기 | `assist/assist-ui.mjs:609; shell/assist-runtime.mjs:116` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 공통 | 없음 | 1 |
+| 찾기 | `open_search` — 둘러보기 검색 창 열기 | `community-panel.mjs:1307` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 둘러보기 | 없음 | 1 |
+| 기존 AI | `find` — 말로 영상 후보 찾기 | `assist/assist-features.mjs:177` | `{"type":"object","properties":{"query":{"type":"string","minLength":1,"maxLength":300}},"required":["query"],"additionalProperties":false}` | 첫 화면·둘러보기·내 트리 | 없음 | 1 |
+| 기존 AI | `tree_tidy` — 태그 없는 순간의 태그 제안 | `assist/assist-features.mjs:61` | `{"type":"object","properties":{"scope":{"type":"string","enum":["tree","collected"]}},"required":["scope"],"additionalProperties":false}` | 내 트리·서재 | 없음 | 2 |
+| 기존 AI | `tree_review` — 태그·가지 분류 제안 | `assist/tree-review.mjs:98` | `{"type":"object","properties":{"scope":{"type":"string","enum":["tree","collected"]}},"required":["scope"],"additionalProperties":false}` | 내 트리·서재 | 없음 | 2 |
+| 기존 AI | `intro` — 소개글 초안 제안 | `assist/assist-features.mjs:113` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 내 트리 | 없음 | 2 |
+| 기존 AI | `tree_check` — 태그·가지·중복 규칙 점검 | `assist/tree-check.mjs:166` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 내 트리 | 없음 | 1 |
+| 기존 AI | `more_videos` — 추가 영상 후보 제안 | `assist/assist-features.mjs:201; server/ai-assist-more-videos.js:20` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 내 트리 | 없음 | 1 |
+| 기존 AI | `bookmark_import` — 북마크 가져오기 판 열기 | `shell/bookmark-import.mjs:820` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 첫 화면·서재·내 트리 | 없음 | 1 |
+| 기존 AI | `import_sort` — 가져오기 영상 분류 제안 | `shell/bookmark-import.mjs:378; bookmark-sort.mjs:4` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 가져오기 미리보기 | 없음 | 2 |
+| 보기 | `turn_book_page` — 책의 앞·뒤 페이지로 이동 | `views/book/book.js:389` | `{"type":"object","properties":{"direction":{"type":"string","enum":["previous","next"]}},"required":["direction"],"additionalProperties":false}` | 책 | 없음 | 1 |
+| 보기 | `control_book_playback` — 책 재생에서 앞·뒤로 이동하거나 닫기 | `views/book/book-playback.mjs:697` | `{"type":"object","properties":{"action":{"type":"string","enum":["previous","next","close"]}},"required":["action"],"additionalProperties":false}` | 책 | 없음 | 1 |
+| 보기 | `move_tree_view` — 트리 이동·확대·축소·시작점으로 이동 | `views/tree/tree.js:755` | `{"type":"object","properties":{"action":{"type":"string","enum":["left","right","up","down","zoom_in","zoom_out","home"]}},"required":["action"],"additionalProperties":false}` | 트리 | 없음 | 1 |
+
+| 보기 | `control_path_playback` — 길 재생 일시정지·이전·다음·처음·다시 시도 | `views/tree/tree-path-ui.mjs:458` | `{"type":"object","properties":{"action":{"enum":["close","previous","next","toggle","restart","retry"]}},"required":["action"],"additionalProperties":false}` | 트리 | 없음 | 1 |
+| 보기 | `set_explore_moment_playback` — 둘러보기 순간 자동 넘김 또는 소리 조정 | `community-moments.mjs:82; community-moments.mjs:142` | `{"type":"object","properties":{"action":{"enum":["auto_next","sound"]}},"required":["action"],"additionalProperties":false}` | 둘러보기 순간 | 없음 | 1 |
+| 보기 | `set_explore_moment_scope` — 둘러보기 순간 범위 선택 | `community-moments.mjs:392` | `{"type":"object","properties":{"scope":{"enum":["all","follow","tree"]}},"required":["scope"],"additionalProperties":false}` | 둘러보기 순간 | 없음 | 1 |
+| 보기 | `step_explore_moment` — 둘러보기 순간 앞뒤 이동 | `community-moment-input.mjs:2` | `{"type":"object","properties":{"direction":{"enum":["previous","next"]}},"required":["direction"],"additionalProperties":false}` | 둘러보기 순간 | 없음 | 1 |
+| 보기 | `set_explore_display` — 둘러보기 표시 형태 선택 | `community-discover-views.mjs:30` | `{"type":"object","properties":{"view":{"type":"string"}},"required":["view"],"additionalProperties":false}` | 둘러보기 | 없음 | 1 |
+| 보기 | `set_explore_sort` — 둘러보기 정렬 선택 | `community-panel.mjs:213` | `{"type":"object","properties":{"sort":{"type":"string"}},"required":["sort"],"additionalProperties":false}` | 둘러보기 트리 | 없음 | 1 |
+| 보기 | `filter_shelf` — 서재의 전체·공개 필터 | `views/shelf/shelf.js:458` | `{"type":"object","properties":{"filter":{"enum":["all","public"]}},"required":["filter"],"additionalProperties":false}` | 서재 | 없음 | 1 |
+| 보기 | `move_shelf` — 서재에서 이전·다음 이동 | `views/shelf/shelf.js:462` | `{"type":"object","properties":{"direction":{"enum":["previous","next"]}},"required":["direction"],"additionalProperties":false}` | 서재 | 없음 | 1 |
+| 보기 | `open_shelf_book` — 선택한 책 열기·닫기 | `views/shelf/shelf.js:499` | `{"type":"object","properties":{"action":{"enum":["open","close"]}},"required":["action"],"additionalProperties":false}` | 서재 | 없음 | 1 |
+| 보기 | `turn_shelf_page` — 서재의 열린 책 페이지 넘기기 | `views/shelf/shelf.js:501` | `{"type":"object","properties":{"direction":{"enum":["previous","next"]}},"required":["direction"],"additionalProperties":false}` | 서재 | 없음 | 1 |
+| 보기 | `change_book_spread` — 책을 한 쪽·두 쪽으로 보기 | `views/book/book.js:540` | `{"type":"object","properties":{"view":{"enum":["single","double"]}},"required":["view"],"additionalProperties":false}` | 책 | 없음 | 1 |
+| 보기 | `set_book_magnifier` — 책 돋보기 켜기·끄기 | `views/book/book-extra.js:838` | `{"type":"object","properties":{"enabled":{"type":"boolean"}},"required":["enabled"],"additionalProperties":false}` | 책 | 없음 | 2 |
+| 보기 | `open_book_index` — 책의 목차 열기 | `views/book/book.js:495` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 책 | 없음 | 1 |
+| 보기 | `open_book_branch` — 책의 가지 선택 판 열기 | `views/book/book.js:514` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 책 | 없음 | 1 |
+| 보기 | `control_map_flight` — 지도 따라가기 시작·이전·다음·끝·일시정지 | `views/network/network-flight.js:296` | `{"type":"object","properties":{"action":{"enum":["start","previous","next","finish","pause"]}},"required":["action"],"additionalProperties":false}` | 지도 | 없음 | 1 |
+| 보기 | `set_map_view` — 지도 모양을 연결·태그·시간으로 바꾸기 | `views/network/network.js:527` | `{"type":"object","properties":{"view":{"enum":["network","tag","time"]}},"required":["view"],"additionalProperties":false}` | 지도 | 없음 | 1 |
+| 보기 | `move_map_view` — 지도 확대·축소·전체 보기 | `views/network/network.js:504` | `{"type":"object","properties":{"action":{"enum":["zoom_in","zoom_out","overview"]}},"required":["action"],"additionalProperties":false}` | 지도 | 없음 | 1 |
+| 보기 | `move_board_view` — 보드 확대·축소·전체 보기 | `views/board/board.js:257` | `{"type":"object","properties":{"action":{"enum":["zoom_in","zoom_out","fit"]}},"required":["action"],"additionalProperties":false}` | 보드 | 없음 | 1 |
+| 보기 | `set_fullscreen` — 트리·보드·지도 전체 화면 전환 | `views/tree/tree.js:806; views/board/board.js:258; views/network/network.js:515` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 트리·보드·지도 | 없음 | 1 |
+| 설정 | `set_theme` — 밤·정원 등 화면 테마 선택 | `shell/settings-boot.mjs:39; shell/theme.mjs:21` | `{"type":"object","properties":{"theme":{"type":"string"}},"required":["theme"],"additionalProperties":false}` | 설정 | 없음 | 2 |
+| 반응 | `hide_viewer_content` — 둘러보기 트리·순간·사용자 그만 보기 | `community-moments.mjs:782; community-api.mjs:103` | `{"type":"object","properties":{"target":{"enum":["selected","__visible_alias__"]},"kind":{"enum":["tree","moment","owner"]}},"required":["target","kind"],"additionalProperties":false}` | 둘러보기 순간 | 선택·공개 별칭 | 2 |
+| 반응 | `clear_viewer_hides` — 그만 보기 목록 지우기 | `community-moments.mjs:400; community-api.mjs:105` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 둘러보기·설정 | 없음 | 2 |
+| 공개 | `revoke_share` — 기존 공유 링크 비활성화 | `shell/message-share.mjs:183; share-api.mjs:24` | `{"type":"object","properties":{"target":{"enum":["selected","__visible_alias__"]}},"required":["target"],"additionalProperties":false}` | 공유 판 | 선택·공개 별칭 | 3 |
+| 안내 | `open_my_journal` — 나의 오늘 기록 판 열기 | `shell/settings-boot.mjs:139; feedback-board.mjs:75` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 메뉴 | 없음 | 1 |
+| 계정 | `logout` — 로그아웃 안내만 | `shell/settings-boot.mjs:319` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 메뉴 | 없음 | 4 |
+| 자료 | `export_backup` — 기록 백업 내려받기 안내만 | `shell/settings.mjs:537` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 설정 | 없음 | 4 |
+| 자료 | `import_backup` — 파일에서 기록 가져오기 안내만 | `shell/settings.mjs:549` | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` | 설정 | 없음 | 4 |
+
 ## 1단계 후보 (임시)
 
-자주 찾고 내용을 고치는 흐름을 우선해 `search_my_moments`, `play_path`, `preview_share`, `add_moment`, `quick_add`, `edit_moment`, `reparent_moment`, `move_moment`, `link_moments`, `unlink_moments`, `edit_tree`, `edit_tree_blurbs`, `organize_moments`, `create_path`, `reorder_path`, `undo_moment_delete` 16개를 후보로 둔다. 편집·되돌리기 경계와 실제 화면·권한을 확인한 뒤 확정한다. 삭제는 휴지통 연결을 확인할 때까지 실행하지 않는다.
+자주 찾고 화면을 이동하며 내 기록을 고치는 20개를 우선 후보로 둔다: `open_screen`, `open_guide`, `open_feedback`, `open_settings`, `open_search`, `search_my_moments`, `find`, `tree_check`, `add_moment`, `quick_add`, `edit_moment`, `reparent_moment`, `move_moment`, `link_moments`, `unlink_moments`, `edit_tree`, `edit_tree_blurbs`, `create_path`, `reorder_path`, `play_path`. 읽기·이동은 ①, 내 자료 변경은 ②로, 이름을 지을 때 기존 비공개 내용을 모델로 보내지 않고 사용자가 지정한 새 값만 받는다. ②는 확인과 실제 되돌리기 수단이 준비되기 전에는 실행하지 않는다. 삭제는 휴지통 연결을 확인할 때까지 실행하지 않는다. 화면 접근·권한과 함수 인자는 아직 검증 중이므로 확정 목록은 아니다.
 
 ## 화면별 전달 묶음 (임시)
 
-각 묶음은 현재 조사된 후보에서만 고른 임시안이다. 추가 조사로 바뀔 수 있다. CTO 결정은 **공통 묶음(모든 화면, 읽기·이동·안내·찾기 위주 약 12개) + 화면별 추가 묶음**이며, 기존 8종도 합계에 포함한다. 같은 화면에서 32개를 넘으면 위험도 ③이고 쓰임이 적은 것부터 선언에서 빼고, 빠진 동작은 대화로 안내만 한다. 합계는 중복 제거 후 화면별로 계산하며, 기능별 실제 사용 가능 조건과 소유권·상태·공개 여부는 별도로 적용한다. 공통 묶음과 화면별 총수는 전수 조사 후 확정한다.
+CTO 결정: 공통 묶음과 화면별 추가를 합해 중복을 없앤다. **기존 8종도 한도에 포함**하고, 32개를 넘으면 위험도 ③ 중 사용 빈도가 낮은 것부터 빼고 대화 안내만 한다. 아래는 공통 12개를 모두 보낸다고 가정한 설계상 최대치다. 실제 선언은 기존 하네스의 화면·로그인·기능 활성·쓰기 권한 조건을 통과한 도구만 포함한다. 전수 조사 전이므로 이 묶음이 모든 화면 동작을 포괄한다고 볼 수 없다.
 
-| 화면 | 화면별 후보 |
-|---|---|
-| 첫 화면 | `quick_add` |
-| 둘러보기 트리 | `preview_share`, `favorite_tree`, `react_tree`, `follow_person`, `add_comment`, `report_share` |
-| 둘러보기 순간 | `react_moment`, `follow_person`, `add_comment`, `report_moment` |
-| 서재 | `search_my_moments`, `quick_add` |
-| 트리 | `add_moment`, `search_my_moments`, `edit_tree`, `edit_tree_blurbs`, `create_path`, `reorder_path`, `play_path`, `organize_moments`, `preview_share` |
-| 보드 | `add_moment`, `search_my_moments`, `organize_moments` |
-| 책 | `add_moment`, `search_my_moments`, `edit_tree_blurbs` |
-| 지도 | `add_moment`, `search_my_moments` |
-| 순간 자세히 | `edit_moment`, `reparent_moment`, `move_moment`, `link_moments`, `unlink_moments` |
-| 설정 | `update_preferences`, `account_delete`(안내만) |
+공통 12개: `open_screen`, `open_guide`, `open_feedback`, `open_my_posts`, `open_updates`, `open_notices`, `open_settings`, `open_favorites`, `open_assist`, `open_search`, `find`, `search_my_moments`. `open_favorites`·`open_search`는 둘러보기 기능이므로 화면 전환 경로와 실제 사용 가능 여부를 검증하기 전에는 선언에서 뺀다. `find` 역시 기능 활성 조건이 필요하다. 목록 열기와 실제 쓰기는 별개다.
+
+| 화면 | 화면별 추가 | 공통+추가 최대 |
+|---|---|---:|
+| 첫 화면 | `quick_add`, `bookmark_import` | 14 |
+| 둘러보기 트리 | `favorite_tree`, `react_tree`, `follow_person`, `add_comment`, `report_share` | 17 |
+| 둘러보기 순간 | `react_moment`, `follow_person`, `add_comment`, `report_moment` | 16 |
+| 서재 | `quick_add`, `bookmark_import`, `tree_tidy`, `tree_review` | 16 |
+| 트리 | `add_moment`, `edit_tree`, `edit_tree_blurbs`, `create_path`, `reorder_path`, `play_path`, `organize_moments`, `preview_share`, `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos`, `bookmark_import`, `move_tree_view` | 27 |
+| 보드 | `add_moment`, `organize_moments`, `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos` | 19 |
+| 책 | `add_moment`, `edit_tree_blurbs`, `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos`, `turn_book_page`, `control_book_playback` | 21 |
+| 지도 | `add_moment`, `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos` | 18 |
+| 순간 자세히 | `edit_moment`, `reparent_moment`, `move_moment`, `link_moments`, `unlink_moments`, `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos` | 22 |
+| 설정 | `update_preferences` | 13 |
+
+가져오기 미리보기가 화면 위에 열리면 `import_sort` 하나를 추가한다. 가장 큰 트리 묶음에도 더해 28개다. 기존 8종은 `find`(공통), `tree_tidy`, `tree_review`, `intro`, `tree_check`, `more_videos`, `bookmark_import`, `import_sort`이며, 위 화면·판 조건에서만 켠다. 별도 판과 배경 화면의 중복은 제거한다. 위 묶음에 없는 나머지 후보는 아직 선언하지 않고 대화로 안내만 한다.
 
 ## 결정이 필요한 사항
 
