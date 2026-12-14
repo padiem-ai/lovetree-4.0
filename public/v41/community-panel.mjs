@@ -304,6 +304,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let returnScrollTop=null;
  let visitReturn=null;
  let visitScrollToken=0;
+ let visitAnchorCleanup=null;
  let treesLoaded=false;
  let treeReadFailed=false;
  // 표시된 목록은 #community-list에서만 읽는다. 검색어·주인은 대화 전환 비교용이다.
@@ -1133,9 +1134,14 @@ if(Array.isArray(state.list)){draw();return;}
   // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
 
   // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
+  const rememberVisit=()=>{
+   // #2730: pointerdown은 :focus로 글자가 풀리기 전의 카드·스크롤 자리다. 키보드 실행은 onclick에서 보완한다.
+   visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId,cardTop:article.getBoundingClientRect().top};
+  };
+  opener.addEventListener('pointerdown',()=>{if(onVisitTree)rememberVisit();});
   opener.onclick=()=>{
    if(onVisitTree){
-    visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId};
+    if(visitReturn?.shareId!==item.shareId||visitReturn?.hash!==hashNow())rememberVisit();
     onVisitTree(item,visitEntryRoute(item.shareId,{view:discoverViews.view()}));
    }
    else openPreview(item);
@@ -1284,14 +1290,33 @@ if(Array.isArray(state.list)){draw();return;}
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
   const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
-  // D21: 복귀 직후 바로 대입하면 위쪽 뼈대·글꼴·그림이 늦게 자리 잡을 때 스크롤 앵커가 원래 자리를 밀 수 있다.
-  // 목록 높이와 글꼴·그림이 안정된 뒤(늦어도 제한 시간 안) 원래 자리로 돌린다. 그 사이 사용자가 직접 스크롤하면 맡기지 않는다.
+  // #2716: 늦은 뼈대·글꼴·그림을 기다리되, #2730처럼 그 뒤에도 높이가 바뀌면 원래 카드의 화면 안 자리를 지킨다.
+  // 픽셀 scrollTop을 다시 넣는 대신 초점 복원 뒤 카드 좌표를 맞추고, 이후 목록 크기 변화에도 같은 좌표로 보정한다.
   const restoreVisitScroll=(resume)=>{
+   visitAnchorCleanup?.();
    const token=++visitScrollToken;
    const cancelled=()=>token!==visitScrollToken||!dialog.open||currentTab!=='trees'||hashNow()!==resume.hash;
-   const cancelOnInput=()=>{if(token===visitScrollToken)visitScrollToken++;};
+   let observer=null;
+   const cleanup=()=>{
+    observer?.disconnect();observer=null;
+    dialog.removeEventListener?.('wheel',cancelOnInput);
+    dialog.removeEventListener?.('touchmove',cancelOnInput);
+    dialog.removeEventListener?.('keydown',cancelOnInput);
+    dialog.removeEventListener?.('load',alignCard,true);
+    if(visitAnchorCleanup===cleanup)visitAnchorCleanup=null;
+   };
+   visitAnchorCleanup=cleanup;
+   const cancelOnInput=()=>{if(token===visitScrollToken){visitScrollToken++;cleanup();}};
+   const alignCard=()=>{
+    if(cancelled()){cleanup();return;}
+    const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
+    if(!card?.isConnected){cleanup();return;}
+    if(Number.isFinite(resume.cardTop))dialog.scrollTop+=card.getBoundingClientRect().top-resume.cardTop;
+    else dialog.scrollTop=resume.scrollTop;
+   };
    dialog.addEventListener?.('wheel',cancelOnInput,{once:true,passive:true});
    dialog.addEventListener?.('touchmove',cancelOnInput,{once:true,passive:true});
+   dialog.addEventListener?.('keydown',cancelOnInput,{once:true});
    const raf=cb=>{if(typeof requestAnimationFrame==='function')requestAnimationFrame(cb);else setTimeout(cb,16);};
    (async()=>{
     try{await document.fonts?.ready;}catch{}
@@ -1300,12 +1325,12 @@ if(Array.isArray(state.list)){draw();return;}
     const deadline=Date.now()+1200;
     while(!cancelled()&&document.querySelector('#community-panel .community-stages-skeleton')&&Date.now()<deadline)await new Promise(r=>raf(r));
     await new Promise(r=>raf(()=>raf(r)));
-    dialog.removeEventListener?.('wheel',cancelOnInput);
-    dialog.removeEventListener?.('touchmove',cancelOnInput);
-    if(cancelled())return;
-    dialog.scrollTop=resume.scrollTop;
+    if(cancelled()){cleanup();return;}
     const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
     (card?.querySelector('.community-card-open')||card)?.focus?.({preventScroll:true});
+    alignCard();
+    if(typeof ResizeObserver==='function'){observer=new ResizeObserver(alignCard);observer.observe(list);}
+    dialog.addEventListener?.('load',alignCard,true);
    })();
   };
   const openPanel=()=>{
@@ -1345,7 +1370,7 @@ if(Array.isArray(state.list)){draw();return;}
     applyMomentsAddress(scope);
    }
   });
- dialog.addEventListener('close',()=>{visitScrollToken++;if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
+ dialog.addEventListener('close',()=>{visitAnchorCleanup?.();visitScrollToken++;if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');if(returnScrollTop!==null){dialog.scrollTop=returnScrollTop;returnScrollTop=null;}[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus({preventScroll:true});});
