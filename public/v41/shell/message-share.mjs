@@ -282,10 +282,11 @@ export function createSharePanel(deps) {
     $('share-feedback').textContent = '';
     $('share-copy-note').textContent = '';
     paintShareDiscover();
-    const visibility = await paintShareVisibility();
+    const visibilityPending = paintShareVisibility();
     paintShareSteps('choose');
     paintShareLine();
     panel('share-panel');
+    const visibility = await visibilityPending;
     await loadShareList();
     // #2711: 비공개 트리면 공유 창 안에서 한 번 묻는다 — 확인하면 공개로 바꾸고 기존 링크를 복사한다(링크가 없으면 미리보기 단계로 안내).
     if (visibility === 'private' && window.LT41?.tree?.id === tree.id) await askMakePublic(tree.id);

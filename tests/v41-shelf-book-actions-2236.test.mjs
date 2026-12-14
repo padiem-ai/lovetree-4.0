@@ -504,7 +504,7 @@ test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 �
           window.__zeroCard=button.closest('.book-card');
           button.focus();
           const before=document.activeElement===button;
-          const now=Date.now;Date.now=()=>now()+6000;
+          const now=Date.now;Date.now=()=>now()+60000;
           try{window.dispatchEvent(new Event('focus'));}finally{Date.now=now;}
           return before;
         });
