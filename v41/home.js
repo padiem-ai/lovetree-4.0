@@ -120,7 +120,7 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
  authHtml:`<button class="menuBtn auth-entry" data-home-account>${presentation.accountLabel}</button>`,actions:bridge.actions
 });
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
-if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened},location.origin)}catch{}}
+if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened,noticeDone:!momentsRequest?.notice?.text},location.origin)}catch{}}
 const shadow=document.getElementById('orbit').shadowRoot;
 // #2174+#2624: 첫 방문 안내는 회원 여부가 적힌 뒤 한 번만 정한다. 로그아웃은 닫기 전까지 보이고,
 // 로그인 회원은 트리가 하나도 없을 때만 닫기 전까지 보인다(트리가 있으면 띄우지 않는다).

@@ -514,10 +514,10 @@ test('#1245 390px 손가락: 짧게 누르면 순간을 열고 끌면 빈 칸·�
   } finally { await browser.close(); server.close(); }
 });
 
-test('#1273 9번 되돌리기 토스트: 단추 있음 8초·없음 기존 시간·올려 두면 멈춤', () => {
+test('#1273 9번 되돌리기 토스트: 단추 있음 10초·없음 기존 시간·올려 두면 멈춤', () => {
   const api = globalThis.LTToastTimer;
   assert.equal(typeof api.createToastTimer, 'function');
-  assert.ok(api.ACTION_TOAST_MS >= 8000, `단추 있는 안내는 8초 이상(${api.ACTION_TOAST_MS})`);
+  assert.ok(api.ACTION_TOAST_MS >= 10000, `단추 있는 안내는 10초 이상(${api.ACTION_TOAST_MS})`);
   assert.equal(api.PLAIN_TOAST_MS, 2200, '단추 없는 안내 시간은 그대로');
 
   let clock = 0, seq = 0;
@@ -537,19 +537,19 @@ test('#1273 9번 되돌리기 토스트: 단추 있음 8초·없음 기존 시�
   };
   let expired = 0;
   timer.arm(el, api.ACTION_TOAST_MS, () => { expired += 1; });
-  assert.equal(timer.snapshot().remaining, 8000);
+  assert.equal(timer.snapshot().remaining, 10000);
   clock = 3000; fire();
   assert.equal(expired, 0, '3초에는 사라지지 않는다');
   el.emit('mouseenter');
   assert.equal(timer.snapshot().paused, true);
-  assert.equal(timer.snapshot().remaining, 5000, '올린 시점의 남은 시간을 지킨다');
+  assert.equal(timer.snapshot().remaining, 7000, '올린 시점의 남은 시간을 지킨다');
   clock = 20000; fire();
   assert.equal(expired, 0, '마우스를 올려 둔 동안에는 시간이 흐르지 않는다');
   el.emit('mouseleave');
   assert.equal(timer.snapshot().paused, false);
-  clock = 24000; fire();
+  clock = 26000; fire();
   assert.equal(expired, 0);
-  clock = 25000; fire();
+  clock = 27000; fire();
   assert.equal(expired, 1, '벗어난 뒤 남은 시간이 지나면 사라진다');
 
   timer.arm(el, api.ACTION_TOAST_MS, () => { expired += 1; });
@@ -559,8 +559,21 @@ test('#1273 9번 되돌리기 토스트: 단추 있음 8초·없음 기존 시�
   clock += 20000; fire();
   assert.equal(expired, 1, '초점이 있는 동안에는 사라지지 않는다');
   el.emit('focusout', { relatedTarget: null });
-  clock += 8000; fire();
+  clock += 10000; fire();
   assert.equal(expired, 2, '초점이 빠진 뒤 남은 시간 뒤 사라진다');
+
+  // 안내 노드를 다시 그리는 목록은 노드가 없는 자리에 걸고 부모 위임 사건으로 멈춘다.
+  timer.arm(null, api.ACTION_TOAST_MS, () => { expired += 1; });
+  timer.setHovering(true);
+  clock += 20000; fire();
+  assert.equal(expired, 2, '위임한 마우스 상태도 10초를 넘겨 지킨다');
+  timer.setHovering(false);
+  timer.setFocusing(true);
+  clock += 20000; fire();
+  assert.equal(expired, 2, '위임한 초점 상태도 10초를 넘겨 지킨다');
+  timer.setFocusing(false);
+  clock += 10000; fire();
+  assert.equal(expired, 3, '두 상태가 모두 풀린 뒤에는 남은 시간 뒤 사라진다');
 });
 
 test('#1273 9번 보드 토스트는 공통 타이머를 쓰고 단추 없는 시간은 그대로다', () => {
