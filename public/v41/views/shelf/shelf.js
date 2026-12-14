@@ -137,7 +137,8 @@ import { t } from '../../i18n/index.mjs';
       }
       var newsCountsSent={at:0,key:''};
       function readNewsCounts(){
-        if(visiting)return;
+        // 예시·방문 화면은 내 반응을 묻지 않는다. 열려 있던 옛 프레임도 방문 중에는 요청하지 않는다.
+        if(visiting||parent.LT41_VISIT_READ_ONLY===true||parent.LT41?.source!=='server')return;
         // 같은 기준 시각으로 연속해 묻지 않는다(뜰 때의 focus·visibility 겹침 방지) — 책을 열거나 돌아오면 기준이 달라지거나 시간이 지나 다시 묻는다.
         var cutoffs=readNewsSeen(),key=JSON.stringify(cutoffs),now=Date.now();
         if(key===newsCountsSent.key&&now-newsCountsSent.at<2000)return;

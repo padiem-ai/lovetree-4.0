@@ -492,11 +492,6 @@ test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 �
           return [card===old.card,card.querySelector('.book-cover')===old.cover,document.activeElement===old.button];
         }), [true,true,true], `${width}: 새 반응을 갱신해도 카드·표지·초점을 유지한다`);
 
-        // 반응 줄을 누르면 그 트리 소식 거름이 열린다.
-        await frame.locator('.book-new-reactions[data-news-tree]').first().click({ timeout: 10000 });
-        await page.waitForFunction(() => document.getElementById('my-news-panel')?.open === true, null, { timeout: 15000 });
-        assert.equal(await page.evaluate(() => document.getElementById('my-news-filter')?.hidden), false, `${width}: 그 트리 반응 거름 띠가 보인다`);
-        await page.locator('#my-news-panel .close').click({ timeout: 10000 });
         // 반응이 없어져 단추를 걷을 때는 같은 책의 ⋯로 초점을 넘긴다.
         await ctx.route('**/api/community/my-news/tree-counts', route => route.fulfill({ json: { trees: {} } }));
         const zeroFocus=await frame.evaluate(() => {
@@ -511,6 +506,17 @@ test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 �
         assert.equal(zeroFocus,true,`${width}: 갱신 전에 반응 단추에 초점이 있다`);
         await frame.waitForFunction(() => window.__zeroCard?.querySelector('.book-new-reactions')?.classList.contains('is-empty'));
         assert.equal(await frame.evaluate(() => document.activeElement===window.__zeroCard.querySelector('.book-manage')), true, `${width}: 반응이 없어지면 같은 책 메뉴에 초점을 둔다`);
+        await ctx.route('**/api/community/my-news/tree-counts', route => route.fulfill({ json: { trees: { [trees[0].id]: { heart: 4, comment: 1, favorite: 0 } } } }));
+        await frame.evaluate(() => {
+          const now=Date.now;Date.now=()=>now()+120000;
+          try{window.dispatchEvent(new Event('focus'));}finally{Date.now=now;}
+        });
+        await frame.locator('.book-new-reactions[data-news-tree]').first().waitFor();
+        // 반응 줄을 누르면 그 트리 소식 거름이 열린다.
+        await frame.locator('.book-new-reactions[data-news-tree]').first().click({ timeout: 10000 });
+        await page.waitForFunction(() => document.getElementById('my-news-panel')?.open === true, null, { timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.getElementById('my-news-filter')?.hidden), false, `${width}: 그 트리 반응 거름 띠가 보인다`);
+        await page.locator('#my-news-panel .close').click({ timeout: 10000 });
 
       } finally { await ctx.close(); }
     }
