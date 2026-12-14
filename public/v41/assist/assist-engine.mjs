@@ -1,5 +1,6 @@
 // #2501: 도우미 엔진 — 질문과 제안 요청을 한 번에 하나씩 보내고 글과 카드를 대화에 남긴다.
 // 판과 작은 대화창은 이 엔진·이 기록 하나를 같이 쓴다. 저장은 사용자가 카드의 '한 번에 저장'을 눌렀을 때만 일어난다.
+import { askConversation } from './ask-conversation.mjs';
 import { A2UI_VERSION } from './a2ui-model.mjs';
 import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
 import { streamAiAssist } from '../ai-assist.mjs';
@@ -9,9 +10,7 @@ const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구�
 
 export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), now = () => Date.now(), setTick = (fn, ms) => setInterval(fn, ms), clearTick = (id) => clearInterval(id) }) {
   let running = null; // { messageId, controller }
-  let history = [];
-  let historyItem = null;
-  let historySubject = null;
+  const conversation = askConversation(getContext);
   let surfaceSerial = Date.now();
   const listeners = new Set();
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
@@ -92,11 +91,12 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   async function ask(question, item = null) {
     if (running || !question.trim()) return { status: 'invalid' };
     const ctx = getContext();
-    if (item !== historyItem || ctx.subject !== historySubject) {
-      historyItem = item;
-      historySubject = ctx.subject;
-      history = [];
+    // 기존 도움말처럼 이미 대상이 있는 요청까지 막지는 않는다.
+    if (!ctx.screenContextEnabled && ctx.hasMoments === false &&
+        !['type', 'id', 'title'].every(key => typeof item?.[key] === 'string' && item[key].trim())) {
+      return { status: 'needsMoment' };
     }
+    const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
     const finishProgress = startProgress(pending, 'waiting');
@@ -105,12 +105,21 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     // #2641: delta가 오는 대로 pending 말풍선에 글자를 쌓아 보여 준다. 완성된 글은 아래에서 한 번 더 그린다.
     let streamedText = '';
     const slowTimer = setTimer(() => { store.update(pending.id, { slow: true }); emit(); }, ASSIST_ASK_SLOW_MS);
-    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal, onText: (fragment) => { streamedText = (streamedText + fragment).slice(0, 8000); store.update(pending.id, { text: streamedText, stage: 'writing' }); emit(); } }, fetchImpl);
+    const payload = await turn.request(controller.signal);
+    const onText = (fragment) => {
+      if (turn.changed()) { controller.abort(); return; }
+      streamedText = (streamedText + fragment).slice(0, 8000);
+      store.update(pending.id, { text: streamedText, stage: 'writing' });
+      emit();
+    };
+    const outcome = !payload ? { status: 'tooLarge' }
+      : turn.changed() || controller.signal.aborted ? { status: 'cancelled' }
+      : await streamAiAssist({ ask: true, timeoutMs: null, payload, signal: controller.signal, onText }, fetchImpl);
     clearTimer(slowTimer);
     const doneSec = finishProgress();
     running = null;
     const current = getContext();
-    if (current.subject !== ctx.subject) {
+    if (turn.changed()) {
       store.remove(pending.id);
       emit();
       return { status: 'cancelled' };
@@ -131,7 +140,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask', doneSec });
     // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
     if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
-    history = [...history, { role: 'user', content: question }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
+    turn.remember(outcome);
     // 카드의 컴포넌트·동작은 기존 소개글 기능이 만든다. 응답이 임의 동작이나 저장 대상을 지정할 수 없다.
     if (outcome.card?.kind === 'intro' && current.owned && current.writable && current.treeId && current.treeId === ctx.treeId && (!item || (item.type === 'tree' && item.id === current.treeId))) {
       const raw = Array.isArray(outcome.card.proposals) ? outcome.card.proposals : [];
@@ -196,7 +205,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   }
 
   return {
-    run, ask, cancel, act, suggestions, ensureSurface,
+    run, ask, cancel, act, suggestions, ensureSurface, resetConversation: conversation.reset,
     isRunning: () => running !== null,
     runningMessageId: () => running?.messageId || null,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }

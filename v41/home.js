@@ -330,6 +330,8 @@ function closeHomeViewer(){
 function paintHomeViewer(moment){
  cancelAnimationFrame(viewerFocusFrame);viewerFocusFrame=0;
  const videoId=youtubeIdFrom(moment.url||''),sequence=++viewerSequence;viewerSignal.abort();viewerSignal=new AbortController();viewerMoment=moment;closeMoreMenu();
+ viewer.dataset.treeId=viewerTree()?.id||'';
+ viewer.dataset.momentId=moment.id||'';
  const mainTitle=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
  vEl('mediaTitleHome').textContent=mainTitle||(videoId?fallbackVideoTitle:'간직한 순간');
  if(videoId&&!mainTitle)fetchVideoMetadata(videoId).then(meta=>{if(sequence===viewerSequence&&viewer.classList.contains('open')&&meta?.title)vEl('mediaTitleHome').textContent=meta.title;}).catch(()=>{});

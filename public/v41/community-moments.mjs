@@ -251,6 +251,21 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  },{root:panel.closest?.('dialog')||null,threshold:[0,0.5,0.51,1]}):null;
  observer?.observe(card);
  const current=()=>items[index]||null;
+ // 다음 재생을 위해 준비한 영상은 빼고 현재 칸과 화면에 나타난 옆 카드만 읽는다.
+ panel.assistView=visible=>{
+  const item=current(),cards=[];
+  if(item&&visible(stage)){
+   const tags=visible(tagLine)?(item.keywords||[]).slice(0,4).map(raw=>parseTag(raw)?.value||raw):[];
+   cards.push({type:'moment',shareId:item.shareId,momentId:item.id,title:item.title,tags,selected:true});
+   for(const el of panel.querySelectorAll('.moments-preview-card')){
+    if(visible(el.querySelector('.moments-preview-title'))&&el.assistMoment)cards.push(el.assistMoment);
+   }
+  }
+  return {screen:'explore',view:'moments',cards,needsShares:scope==='mine'&&!ownerScope&&!followScope,
+   loading:!panelActive||(!item&&(loading||empty.hidden)),
+   failed:!item&&!emptyRetry.hidden,selection:[item?.shareId,item?.id],filters:[orientation],
+   filterKey:[scope,scopeShareId,ownerScope,followScope,activeTag,getRegion(),includeStill]};
+ };
  // #1865 3단계: '내 순간'은 공개 트리에 있는 순간만 같은 줄을 묻는다. 공유 주소만 남은 나만 보기·비공개 트리의
  // 순간은 줄도 숫자 요청도 없다(공개 주소 목록은 탭에서 한 번만 읽는다).
  let appealTurn=0;
@@ -267,6 +282,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function previewCard(item){
   const title=item.title||t('explore.untitledMoment'),treeTitle=item.treeTitle||t('explore.tabTrees');
   const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentFeedKey(item);
+  button.assistMoment={type:'moment',shareId:item.shareId,momentId:item.id,title:item.title};
   const side=!!sidePreviews?.matches;
   if(side)button.setAttribute('aria-label',t('explore.viewThisMomentAria',{title,tree:treeTitle}));
   const art=el('span','moments-preview-art');art.setAttribute('aria-hidden','true');
