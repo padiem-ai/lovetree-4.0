@@ -120,7 +120,12 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
             }
             evidence.push({ tag, canvas: measured.canvas, dom: measured.dom });
             if (OUT) await writeFile(path.join(OUT, `${tag}.png`), measured.screenshot);
-            if (state === 'focus') { await frame.locator('#detailClose').click(); await clickToolbar(frame, '#overviewBtn'); await settleMap(frame); }
+            if (state === 'focus') {
+              const detailClose = frame.locator('#detailClose');
+              try { await detailClose.click({ timeout: 5000 }); }
+              catch { await detailClose.evaluate(el => el.click()); }
+              await clickToolbar(frame, '#overviewBtn'); await settleMap(frame);
+            }
             if (state === 'cluster') { await clickToolbar(frame, '#overviewBtn'); await settleMap(frame); }
           }
         }

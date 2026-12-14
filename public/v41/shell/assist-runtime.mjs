@@ -110,16 +110,19 @@ export function createAssistRuntime(ctx) {
       findEnabled = false;
       reviewEnabled = false;
       screenContextEnabled = false;
-      try {
-        const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
-        const state = await fetchAiAssistStatus();
-        if (findStatusSubject === next) {
-          findEnabled = state.findEnabled === true;
-          reviewEnabled = state.reviewEnabled === true;
-          screenContextEnabled = state.screenContextEnabled === true;
-          loaded.ui.render();
-        }
-      } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
+      // #2718: 판은 상태 응답보다 먼저 열어야 한다 — 상태 조회는 뒤에서 끝내고 도착하면 다시 그린다.
+      void (async () => {
+        try {
+          const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
+          const state = await fetchAiAssistStatus();
+          if (findStatusSubject === next) {
+            findEnabled = state.findEnabled === true;
+            reviewEnabled = state.reviewEnabled === true;
+            screenContextEnabled = state.screenContextEnabled === true;
+            loaded.ui.render();
+          }
+        } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
+      })();
     }
     return loaded;
   }

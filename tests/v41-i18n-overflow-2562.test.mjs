@@ -209,6 +209,7 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       const badges = await page.locator('.community-cover-badge').allTextContents();
       assert.ok(badges.some((b) => b.includes('1 moment')), `${width} 카드 이름표 단수: ${badges.join(' | ')}`);
       assert.ok(badges.some((b) => b.includes('3 moments')), `${width} 카드 이름표 복수: ${badges.join(' | ')}`);
+      await page.waitForFunction(() => [...document.querySelectorAll('.community-card-saves')].some(el => /save/.test(el.textContent || '')), null, { timeout: 15000 });
       const saves = await page.locator('.community-card-saves').allTextContents();
       assert.ok(saves.some((s) => s.includes('1 save')), `${width} 카드 담기 수 단수: ${saves.join(' | ')}`);
       const cardMeta = await page.locator('.community-card-meta').allTextContents();

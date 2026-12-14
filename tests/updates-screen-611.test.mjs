@@ -143,9 +143,10 @@ test('611 실행: 새 소식은 로그아웃 상태에서도 보이고, 알림 �
     let text = await page.locator('#updates-list').textContent();
     assert.equal(await page.locator('#updates-list .updates-version').getAttribute('data-updates-version'), latestVersion, '목록에서 최신 버전을 연다');
     assert.match(text, new RegExp('러브트리 ' + latestVersion.replaceAll('.', '\\.')), '최신 버전 제목');
-    assert.match(text, /새로 생긴 것/, '새로 생긴 것 묶음');
-    assert.match(text, /고친 것/, '고친 것 묶음');
-    assert.match(text, /AI 테스터가 찾아 준 것/, 'AI 테스터 묶음');
+    const latestKinds = new Set(latestEntry(UPDATES_JSON).items.map(item => item.kind));
+    if (latestKinds.has('new')) assert.match(text, /새로 생긴 것/, '새로 생긴 것 묶음');
+    if (latestKinds.has('fix')) assert.match(text, /고친 것/, '고친 것 묶음');
+    if (latestEntry(UPDATES_JSON).items.some(item => item.source === 'ai_tester')) assert.match(text, /AI 테스터가 찾아 준 것/, 'AI 테스터 묶음');
     assert.doesNotMatch(text, /undefined|null|NaN/, '화면 글자에 undefined·null·NaN 없다');
     // 이름표·집계 줄·아직 준비 중은 4.1.6 버전 화면에서 본다(이름이 있는 출처가 그 버전에 있다).
     await page.evaluate(() => window.__mount?.openUpdates('4.1.6'));

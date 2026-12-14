@@ -2416,8 +2416,8 @@ jobs:
           r1=0; wait $p1 || r1=$?
           r2=0; wait $p2 || r2=$?
           echo "map-517 exit=$r1 · map-relations exit=$r2"
-          echo '— 지도 도구 줄·책 이동 시험 출력(마지막 60줄) —'
-          tail -60 /tmp/map-517.log || true
+          echo '— 지도 도구 줄·책 이동 시험 출력 —'
+          cat /tmp/map-517.log || true
           echo '— 지도 관계 시험(#601) 출력 —'
           cat /tmp/map-relations.log || true
           [ $r1 -eq 0 ] && [ $r2 -eq 0 ] || exit 1
