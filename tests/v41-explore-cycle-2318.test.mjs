@@ -264,3 +264,63 @@ test('#2718 390 공개 지도에서 이어 보기와 순간 보기가 열린다'
     assert.equal((await viewer.locator('#vTitle').innerText()).trim(),tree.moments[0].title,'첫 순간이 순간 보기에서 열린다');
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·감정이 잘리지 않는다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, async t => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('공개 트리 제목이 길어도 끝까지 확인할 수 있어야 합니다', 0, XY);
+  tree.moments[0] = { ...tree.moments[0], emotion: '즐거움이 남아요' };
+  const world = await startVisitWorld({ownerShelf: [{tree, visibility: 'public'}]});
+  let browser;
+  const measures = [];
+  try {
+    browser = await chromium.launch({headless:true});
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+      try {
+        await ctx.addCookies([world.cookie('visitor')]);
+        await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
+        await ctx.route('**/*', route => {
+          const url = new URL(route.request().url());
+          if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType:'image/svg+xml',body:poster(url)});
+          return url.origin === world.origin ? route.continue() : route.abort();
+        });
+        const page = await ctx.newPage();
+        await page.goto(world.origin+'/v41/?account=1#explore');
+        await page.locator('.community-tree-scope-trigger').waitFor({state:'visible',timeout:10000});
+        const card = page.locator('.community-card').first();
+        await card.waitFor({state:'visible',timeout:10000});
+        await page.evaluate(() => document.fonts.ready);
+        const measured = await page.evaluate(() => {
+          const row = document.querySelector('.community-top-row');
+          const region = row.querySelector('.community-region-trigger');
+          const r = region.getBoundingClientRect();
+          const footer = document.querySelector('.community-card-footer');
+          const clip = cls => {
+            const el = footer.querySelector(cls);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return { text:el.textContent, overflow:el.scrollWidth-el.clientWidth, outside:[...range.getClientRects()].some(box => box.right > el.getBoundingClientRect().right + 1) };
+          };
+          return { overflow:row.scrollWidth-row.clientWidth, rightCut:r.right-row.getBoundingClientRect().right, clickable:region.contains(document.elementFromPoint(r.right-4,r.top+r.height/2)),
+            rate:clip('.community-card-emotion'), date:clip('.community-card-date') };
+        });
+        assert.equal(measured.rate.text, tree.moments[0].emotion, '긴 감정 이름이 있는 카드다');
+        const title = card.locator('.community-card-title');
+        const rest = await title.evaluate(el => el.getBoundingClientRect().height);
+        await card.locator('.community-card-open').press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        const focus = await title.evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(await card.locator('.community-card-open').evaluate(el => el.matches(':focus-visible')), '카드 단추가 키보드 초점을 받은 상태다');
+        await page.locator('.community-region-trigger').tap({timeout:5000});
+        const menu = page.locator('.community-region-options');
+        await menu.waitFor({state:'visible',timeout:5000});
+        const menuBox = await menu.boundingBox();
+        measures.push({theme,...measured,rest,focus,menuInside:!!menuBox && menuBox.x>=0 && menuBox.x+menuBox.width<=390});
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+  t.diagnostic(JSON.stringify(measures));
+  assert.deepEqual(measures.filter(m => m.overflow || m.rightCut > 0 || !m.clickable || !m.menuInside || m.rate.overflow || m.rate.outside || m.date.overflow || m.date.outside || m.focus <= m.rest), [], '칩·목록은 화면 안, 날짜·감정과 초점 받은 제목은 온전히 읽힌다');
+});

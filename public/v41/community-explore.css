@@ -114,9 +114,9 @@
 @media(max-width:640px){
  #community-panel .community-card-meta.community-card-footer{gap:3px;margin-inline:10px 7px}
  #community-panel .community-card-footer-left{flex:1;gap:3px}
- #community-panel .community-card-emotion{display:block;padding:4px;white-space:nowrap}
- #community-panel :is(.community-card-emotion,.community-card-date,.community-card-weekly,.community-card-count-num){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- #community-panel .community-card-date{letter-spacing:-.02em;word-spacing:-.2em}
+ #community-panel .community-card-emotion{display:block;min-width:0;padding:4px;white-space:normal;overflow-wrap:anywhere}
+ #community-panel :is(.community-card-weekly,.community-card-count-num){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #community-panel .community-card-date{flex:none;letter-spacing:-.02em;word-spacing:-.2em}
  #community-panel .community-card-counts{flex:0 1 auto;min-width:0;max-width:60%;gap:2px}
  #community-panel .community-card-count{min-width:0;gap:1px;font-size:12px}
  #community-panel .community-card-count-icon{width:12px;height:12px}
