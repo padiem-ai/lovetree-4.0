@@ -299,6 +299,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     if (reset.parentElement !== boardMode) boardMode.append(reset);
   };
   let stashed = [];
+  const rootBtnEl = screen === 'tree' ? group.querySelector('#goRoot') : null;
   const isPlay = (el) => /^(playAllBtn|cinemaBtn|mapPlayBtn)$/.test(el.id || '');
   // 오른쪽 정렬(group justify-content:flex-end)에서는 넘치는 칸이 왼쪽 밖으로 나가 scrollWidth에 잡히지 않는다.
   // 보이는 단추 폭의 합으로 직접 재어 넘침을 판정한다(기준을 낮추지 않는다).
@@ -318,6 +319,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   reflow = () => {
     align();
     const menuWasOpen = !menu.hidden;
+    const rootWasStashed = stashed.includes(rootBtnEl);
     for (const el of stashed) if (el.parentElement === menu) group.append(el);
     keepBookPhonePlay();
     placeShelfSearch();
@@ -333,23 +335,34 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // #2342: 더보기(more) 단추가 보이면 그 폭만큼 줄이 좁아진다. 고정 항목 때문에 여는 경우에도
     // 첫 판정부터 더보기 폭을 더해, 필수 전환(book-view-toggle)이 메뉴로 접히는 일을 막는다.
     if (screen === 'tree') {
-      // #2548-fix: 트리는 다른 도구를 접지 않고, 좁은 화면에서 이름 알약과 도구 사이가 8px보다 좁으면 공유만 ⋯ 맨 위로 접는다.
-      // 넓은 화면(가로 844×390 포함)은 여섯 단추를 그대로 둔다.
-      // #2567: AI 입구가 줄을 넘치면 입구만 ⋯ 메뉴에 접는다(공유 다음 항목).
+      // #2548·#2567: 좁으면 공유가 ⋯ 맨 위, 도우미는 그 다음이다. 넓은 화면은 원래 순서를 유지한다.
+      if (rootWasStashed && rootBtnEl?.parentElement === group) group.prepend(rootBtnEl);
       if (shareBtnEl && shareBtnEl.parentElement === group && group.firstElementChild !== shareBtnEl) group.prepend(shareBtnEl);
       if (!matchMedia('(max-width:600px)').matches) return;
       const choice = bar.querySelector('.lt-toolbar-tree-choice');
       if (!choice) return;
-      if (assistBtnEl && assistBtnEl.parentElement === group && !fits()) {
+      const foldAssist = () => {
         menu.append(assistBtnEl);
         stashed.push(assistBtnEl);
         more.hidden = false;
+      };
+      if (assistBtnEl?.parentElement === group && !fits()) foldAssist();
+      const touchesChoice = el => el.getBoundingClientRect().left - choice.getBoundingClientRect().right < 8;
+      if (shareBtnEl?.parentElement === group && touchesChoice(shareBtnEl)) {
+        menu.prepend(shareBtnEl);
+        stashed.push(shareBtnEl);
+        more.hidden = false;
       }
-      if (!shareBtnEl || shareBtnEl.parentElement !== group) return;
-      if (shareBtnEl.getBoundingClientRect().left - choice.getBoundingClientRect().right >= 8) return;
-      menu.prepend(shareBtnEl);
-      stashed.push(shareBtnEl);
-      more.hidden = false;
+      // 오른쪽에 붙은 묶음은 내부가 맞아도 왼쪽 이름을 덮을 수 있다. ⋯가 생긴 뒤 다시 잰다.
+      const firstVisible = [...group.children].find(el => !el.hidden && el.getClientRects().length);
+      if (assistBtnEl?.parentElement === group && firstVisible && touchesChoice(firstVisible)) foldAssist();
+      // 폭이 넓은 영어 '뿌리로'는 이름을 덮을 때만 마지막 메뉴 자리로 보낸다. 네 기호 도구는 줄에 남긴다.
+      const compactTree = matchMedia('(min-width:390px)').matches && !bar.querySelector('.lt-tree-xmas-choices');
+      if (compactTree && rootBtnEl?.parentElement === group && touchesChoice(rootBtnEl)) {
+        menu.append(rootBtnEl);
+        stashed.push(rootBtnEl);
+        more.hidden = false;
+      }
       return;
     }
     if (fits()) return;

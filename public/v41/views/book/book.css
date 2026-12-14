@@ -85,7 +85,7 @@ html[data-lt-theme=garden] .shelf-back:hover{background:var(--lt-glass-strong);b
 .book-wrap.turning .binding-light{opacity:.9;transform:translateX(-50%) scaleY(1)}
 .turn-why{position:absolute;z-index:70;left:50%;top:50%;width:min(520px,60vw);transform:translate(-50%,-50%) translateY(14px);padding:14px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(34,23,30,.84);box-shadow:0 14px 30px rgba(0,0,0,.28);text-align:center;opacity:0;pointer-events:none;transition:.14s}
 .turn-why.show{opacity:1;transform:translate(-50%,-50%)}
-.turn-why b{display:block;font-size:8px;letter-spacing:.2em;color:#d39ab0;margin-bottom:7px}
+.turn-why b{display:block;font-size:12px;letter-spacing:.2em;color:#d39ab0;margin-bottom:7px}
 .turn-why span{font:15px/1.5 var(--book-serif);color:#f5e9e3}
 /* Physical flip sheet — front/back paper anchored to center binding */
 /* #393 3: 넘김 그림자는 매 프레임 filter를 다시 계산하지 않고 — 미리 만든 그림자 층의 opacity만 바꾼다. */
@@ -488,7 +488,7 @@ html[data-lt-theme=garden] .playback-controls{background:linear-gradient(180deg,
     border-radius:10px;
   }
   html[data-v41-screen=book] .turn-why.show{transform:translateX(-50%)}
-  html[data-v41-screen=book] .turn-why b{display:inline;font-size:11px;letter-spacing:.07em;margin:0 8px 0 0}
+  html[data-v41-screen=book] .turn-why b{display:inline;font-size:12px;letter-spacing:.07em;margin:0 8px 0 0}
   html[data-v41-screen=book] .turn-why span{font-size:12px;line-height:1.35}
   html[data-v41-screen=book] .book-wrap.turning .why-margin{opacity:0}
 }

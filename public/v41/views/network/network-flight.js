@@ -18,6 +18,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   const finish = $('mapFlyEnd');
   const lerp = (from, to, t) => from + (to - from) * t;
   let timer = 0;
+  let opener = launch;
 
   // 첫 순간(뿌리)에서 시작해 이어짐 순서(#2513)로 간다. 갈림길에서는 한 가지의 끝까지 본 뒤 다음 가지로 넘어간다.
   function orderedMoments() {
@@ -92,7 +93,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   }
 
   function restoreFocus() {
-    const target = launch.getClientRects().length ? launch : document.querySelector('.lt-toolbar-more');
+    const target = opener.getClientRects().length ? opener : document.querySelector('.lt-toolbar-more');
     target?.focus({ preventScroll: true });
   }
 
@@ -101,7 +102,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     clearTimeout(timer);
     state.flight = null;
     panel.hidden = true;
-    launch.setAttribute('aria-expanded', 'false');
+    opener.setAttribute('aria-expanded', 'false');
     // 날아가며 보기가 끝나면 '내 트리 한눈에' 판을 되돌린다.
     document.querySelector('.app')?.classList.remove('lt-flight-on');
     Object.assign(state, fitTransform());
@@ -258,11 +259,12 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     } else arm(flight);
   }
 
-  function start() {
+  function start(from = launch) {
     if (state.flight) return;
     const order = orderedMoments();
     if (!order.length) return;
-    const menu = launch.closest('.lt-toolbar-menu');
+    opener = from;
+    const menu = opener.closest('.lt-toolbar-menu');
     if (menu) menu.hidden = true;
     prepare();
     // 날아가는 동안 '내 트리 한눈에' 판을 숨겨 비행 판과 겹치지 않게 한다.
@@ -270,7 +272,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const flight = state.flight = { order, index: -1, paused: false, returning: false };
     measure(flight);
     panel.hidden = false;
-    launch.setAttribute('aria-expanded', 'true');
+    opener.setAttribute('aria-expanded', 'true');
     next.disabled = pause.disabled = false;
     pause.textContent = '멈춤';
     pause.focus({ preventScroll: true });
@@ -293,7 +295,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     return true;
   }
 
-  launch.onclick = start;
+  launch.onclick = () => start();
   previous.onclick = () => step(-1);
   next.onclick = () => step(1);
   finish.onclick = end;
@@ -333,6 +335,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   });
 
   return {
+    start,
     cancel: close,
     resize,
     tick,

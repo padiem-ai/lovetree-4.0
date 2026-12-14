@@ -18,6 +18,7 @@ const STYLE = `
   .lt-first-tree-guide{box-sizing:border-box;width:min(500px,calc(100% - 32px));margin:16px auto 0;pointer-events:auto;
     padding:14px 16px 10px;border:1px solid #856678;border-radius:13px;background:#18121d;color:#f5f1e9;
     box-shadow:0 7px 20px #0007;font:500 13px/1.55 var(--ui,system-ui,sans-serif);text-align:left}
+  :host([data-lt-assist-open]) .lt-first-tree-guide{display:none}
   .lt-first-tree-guide .lt-first-tree-title{font:600 13px/1.4 var(--ui,system-ui,sans-serif)}
   .lt-first-tree-guide .lt-first-tree-progress{margin-left:8px;color:#e8b8c9;font-weight:600}
   .lt-first-tree-guide .lt-first-tree-rows{display:grid;gap:2px;margin-top:6px}

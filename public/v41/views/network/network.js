@@ -485,6 +485,15 @@
     flight.cancel();
     playback.startPlayback();
   }
+  const playFromStart = $('mapPlayBtn');
+  if (playFromStart) {
+    // 예시의 경로 재생은 그대로 두고, 실제 기록은 이어진 순간을 걷는 기존 판으로 연다.
+    if (!LTDEMO.example) {
+      playFromStart.setAttribute('aria-controls','mapFlight');
+      playFromStart.setAttribute('aria-expanded','false');
+    }
+    playFromStart.onclick = () => LTDEMO.example ? startPlayback() : flight.start(playFromStart);
+  }
   let input = null;
   connect = createLT56Connect({$,state,canvas,byId,hitTest,edgeAt:(x,y)=>input.edgeAt(x,y),dotRadius,thumbRects:renderer.thumbRects,labels:renderer.labels,shouldDrawNode,w2s,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,toast});
   input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),connect});
