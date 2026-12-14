@@ -439,10 +439,24 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
         let subject = 'test-account-a';
         const state = {version:1,trees:[tree970()],prefs:{}};
         await ctx.route('**/api/**',route => route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
-        await ctx.route('**/api/workspace**',route => route.fulfill({
-          status:subject?200:401,contentType:'application/json',
-          body:JSON.stringify(subject?{revision:1,state,subject,writeSubjectBound:true,savedAt:'2026-11-18T09:00:00.000Z'}:{error:{code:'login_required'}})
-        }));
+        // 실제 서버 모양: 계정별 보관, 적은 대로 개정 증가, 옛 개정 저장은 409, 성공 답은 본문 없이 개정만.
+        const workspaceBySubject = new Map();
+        await ctx.route('**/api/workspace**', async route => {
+          if (!subject) return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:{code:'login_required'}})});
+          let entry = workspaceBySubject.get(subject);
+          if (!entry) { entry = {revision:1,state:JSON.parse(JSON.stringify(state))}; workspaceBySubject.set(subject,entry); }
+          const req = route.request();
+          if (req.method() === 'PUT') {
+            let body = {}; try { body = req.postDataJSON() || {}; } catch { body = {}; }
+            if (Number.isSafeInteger(body.expectedRevision) && body.expectedRevision !== entry.revision) {
+              return route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:{code:'revision_conflict',message:'다른 곳에서 먼저 저장했어요.',currentRevision:entry.revision}})});
+            }
+            if (body.state && typeof body.state === 'object') entry.state = body.state;
+            entry.revision += 1;
+            return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:entry.revision,savedAt:'2026-11-18T09:00:00.000Z'})});
+          }
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:entry.revision,state:entry.state,subject,writeSubjectBound:true,savedAt:'2026-11-18T09:00:00.000Z'})});
+        });
         await ctx.route('**://i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'}));
         const page = await ctx.newPage();
         const field = name=>page.locator('#moment-form [name="' + name + '"]');
@@ -585,7 +599,8 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
         await openEdit(true);
         await assertPrompt('edit discard');
         await page.getByRole('button',{name:'버리기',exact:true}).click();
-        assert.equal(await field('note').inputValue(),state.trees[0].moments[0].note || '','edit discard original note');
+        // 저장→편집→버림 순서: 버린 뒤 원문은 마지막으로 저장한 메모다(처음 비품 메모가 아니다).
+        assert.equal(await field('note').inputValue(),'saved note','edit discard original note');
         await assertDraftCount(1,'edit discard clears');
         await cancel();
 

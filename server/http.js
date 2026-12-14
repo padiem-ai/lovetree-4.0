@@ -329,7 +329,7 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
   return async function requestHandler(request) {
     try {
       const { status, body, headers } = await handle(request);
-      // 저장 경로의 응답 모양은 바꾸지 않는다 — 헤더는 실제로 붙인 자리만 지나간다.
+      // 저장·휴지통 응답은 서비스가 정한 본문을 그대로 전달한다. 헤더는 붙인 자리만 지나간다.
       return headers ? { status, body, headers } : { status, body };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: errorBody(error), ...(error.code === 'rate_limited' ? { headers: retryAfterHeaders({}, error) } : {}) };

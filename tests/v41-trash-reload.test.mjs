@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createTree} from '../public/v41/domain.mjs';
+import {readCachedWorkspace} from '../public/v41/workspace-cache.mjs';
+import {fixture,fields,memoryStorage,point} from './helpers/v41-trash-client.mjs';
+test('server-issued trash survives a PUT and reload; purge updates the cache and the next reload',async t=>{
+ const tree=createTree(fields), cacheStorage=memoryStorage();
+ const h=await fixture(t,[tree],{deltaWrites:false,cacheStorage});
+ h.session.apply('deleteTree',{},point(tree));
+ assert.equal(await h.session.flushPending(),true);
+ assert.equal(h.writes[0].method,'PUT');
+ assert.equal(Object.hasOwn(h.writes[0].body.state,'trash'),false);
+ const entry=h.writes[0].result.body.state.trash[0];
+ assert.equal(entry.tree.id,tree.id);
+ assert.deepEqual(readCachedWorkspace(cacheStorage,'a').state.trash,[entry]);
+ h.session.dispose();
+ const reloaded=await h.open();
+ assert.deepEqual(reloaded.state().trash,[entry]);
+ assert.equal((await reloaded.apply('trashPurge',{trashId:entry.id})).ok,true);
+ assert.equal(h.writes[1].method,'PATCH');
+ assert.deepEqual(h.writes[1].body.trashAction,{kind:'purge',id:entry.id});
+ assert.deepEqual(readCachedWorkspace(cacheStorage,'a').state.trash,[]);
+ assert.deepEqual((await h.open()).state().trash,[]);
+});

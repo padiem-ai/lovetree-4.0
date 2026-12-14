@@ -453,9 +453,10 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
         return new Response(upstream.body, { status: upstream.status, headers: streamOut });
       }
 
-      const workspaceRead = incoming.pathname === '/api/workspace' && request.method === 'GET';
+      // Workspace writes can return the full authoritative state after a trash change.
+      const workspaceResponse = incoming.pathname === '/api/workspace';
       const responseLimit = maxResponseBytes ?? (publicTreeResponse ? PUBLIC_TREE_RESPONSE_LIMIT_BYTES
-        : workspaceRead ? WORKSPACE_RESPONSE_LIMIT_BYTES : DEFAULT_RESPONSE_LIMIT_BYTES);
+        : workspaceResponse ? WORKSPACE_RESPONSE_LIMIT_BYTES : DEFAULT_RESPONSE_LIMIT_BYTES);
       const body = await readWithDeadline(upstream, { limit: responseLimit, timedOut, cancel });
       if (body === null) return jsonError(504, 'upstream_timeout', '서버 응답이 제때 오지 않았어요.');
 

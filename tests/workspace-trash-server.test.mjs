@@ -1,0 +1,291 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorkspaceService, readStoredDocument } from '../server/workspace-service.js';
+import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-card.js';
+import { createApiHandler } from '../server/http.js';
+import { createShareHandler, createShareService } from '../server/share-service.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createTree, addMoment, removeMoment, linkMoments, validateState } from '../src/domain.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
+
+const principal = { productId: 'test', subjectId: 'owner' };
+const state = (...trees) => ({ version: 1, trees, prefs: {} });
+const args = { subject: 'A', date: '2026-01-01', note: 'n', emotion: '기쁨' };
+const make = (title = 'A') => createTree({ ...args, title });
+const add = (tree, title, parentId = tree.moments[0].id) => addMoment(tree, { ...args, title, relation: '관계' }, parentId);
+function setup(options = {}) {
+  const repo = createMemoryWorkspaceRepo();
+  const service = createWorkspaceService({ repo, productId: 'test', ...options });
+  const put = (state, expectedRevision, clientKey = `put-${expectedRevision}`) => service.write(principal, { state, expectedRevision, clientKey });
+  const patch = (fields, expectedRevision, clientKey = `patch-${expectedRevision}`) => service.patch(principal, { ...fields, expectedRevision, clientKey });
+  const read = async () => (await service.read(principal)).state;
+  return { repo, service, put, patch, read };
+}
+
+test('old PUT deletion atomically keeps the original tree at its index and is replayable', async () => {
+  const { put, read, repo } = setup();
+  const a = make(), b = make('비공개 원본');
+  await put(state(a, b), 0);
+  const result = await put(state(a), 1);
+  const [entry] = result.state.trash;
+  assert.ok(entry.id);
+  assert.ok(Number.isFinite(Date.parse(entry.deletedAt)));
+  assert.deepEqual({ ...entry, id: null, deletedAt: null }, { id: null, deletedAt: null, kind: 'tree', title: b.title, index: 1, tree: validateState(state(b)).trees[0] });
+  assert.deepEqual(result.state, await read());
+  assert.deepEqual((await repo.load(principal)).doc.trash, [entry]);
+  assert.deepEqual(await put(state(a), 1), result);
+});
+
+test('PATCH stores only the deleted moment, not a moved moment', async () => {
+  const { put, patch, read } = setup();
+  const a = add(add(make(), '이동'), '삭제'), b = make('B');
+  const [root, moved, gone] = a.moments;
+  await put(state(a, b), 0);
+  const result = await patch({ trees: { upsert: [{ ...a, moments: [root] }, { ...b, moments: [...b.moments, { ...moved, parentId: b.moments[0].id }] }] } }, 1);
+  assert.deepEqual(result.state, await read());
+  assert.equal(result.state.trash.length, 1);
+  const [entry] = result.state.trash;
+  assert.deepEqual([entry.kind, entry.treeId, entry.momentId, entry.index, entry.moment.parentId, entry.moment.relation], ['moment', a.id, gone.id, 2, root.id, gone.relation]);
+});
+
+test('direct replacement is ignored and an existing item cannot be erased on PUT or PATCH', async () => {
+  const { put, patch, read, service } = setup();
+  const tree = make('비공개 원본');
+  await put({ ...state(tree), trash: [{ id: 'forged' }] }, 0);
+  assert.deepEqual((await read()).trash, []);
+  const deleted = await patch({ trees: { remove: [tree.id] }, trash: [{ id: 'forged' }] }, 1);
+  assert.equal(deleted.state.trash.length, 1);
+  assert.equal(deleted.state.trash[0].tree.id, tree.id);
+  const erased = await put({ ...state(), trash: [] }, 2);
+  assert.deepEqual(erased.state.trash, deleted.state.trash);
+  await patch({ trees: {}, prefs: {}, trash: [] }, 3);
+  assert.deepEqual((await read()).trash, deleted.state.trash);
+  assert.doesNotMatch(JSON.stringify(await service.readSummary(principal)), /비공개 원본/);
+  assert.doesNotMatch(JSON.stringify(await service.read({ ...principal, subjectId: 'other' })), /비공개 원본/);
+});
+
+test('HTTP restore and purge bind account, revision and key and return authoritative state', async () => {
+  const { put, patch, read, service } = setup();
+  const tree = make();
+  await put(state(tree), 0);
+  const removed = await patch({ trees: { remove: [tree.id] } }, 1);
+  const id = removed.state.trash[0].id;
+  const call = (fields, who = principal, subject = who.subjectId, method = 'PATCH') => createApiHandler({ service, authenticate: async () => who, productId: principal.productId })({
+    method, path: '/api/workspace', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...fields, expectedSubject: subject })
+  });
+  const restore = { trashAction: { kind: 'restore', id }, expectedRevision: 2, clientKey: 'restore' };
+  const error = async (promise, status, code) => { const result = await promise; assert.deepEqual([result.status, result.body.error?.code], [status, code]); };
+  await error(call(restore, { ...principal, subjectId: 'other' }, principal.subjectId), 401, 'account_changed');
+  await error(call({ ...restore, expectedRevision: 0 }), 409, 'revision_conflict');
+  await error(call({ ...restore, trees: {} }), 400, 'invalid_request');
+  await error(call({ ...restore, state: state() }, principal, principal.subjectId, 'PUT'), 400, 'invalid_request');
+  await error(call({ ...restore, expectedRevision: 0 }, { ...principal, subjectId: 'other' }), 404, 'trash_not_found');
+  const restored = await call(restore);
+  assert.equal(restored.status, 200);
+  assert.deepEqual(restored.body.state, await read());
+  assert.deepEqual(restored.body.state.trees.map(t => t.id), [tree.id]);
+  assert.deepEqual(restored.body.state.trash, []);
+  assert.deepEqual(await call(restore), restored);
+  await error(call({ ...restore, trashAction: { kind: 'purge', id } }), 409, 'client_key_conflict');
+  const removedAgain = await patch({ trees: { remove: [tree.id] } }, 3);
+  const purge = { trashAction: { kind: 'purge', id: removedAgain.state.trash[0].id }, expectedRevision: 4, clientKey: 'purge' };
+  const purged = await call(purge);
+  assert.equal(purged.status, 200);
+  assert.deepEqual(purged.body.state, await read());
+  assert.deepEqual([purged.body.state.trees, purged.body.state.trash], [[], []]);
+  assert.deepEqual(await call(purge), purged);
+});
+
+test('restores moment position, children, links, path membership and cover without reverting edits', async () => {
+  const { put, patch } = setup();
+  let a = add(make(), '지울 순간');
+  const [root, target] = a.moments;
+  a = add(a, '자식', target.id);
+  const child = a.moments[2];
+  a = linkMoments(a, root.id, target.id);
+  a = { ...a, coverMomentId: target.id, paths: [{ id: 'path', name: '길', momentIds: [child.id, target.id, root.id], createdAt: a.createdAt, updatedAt: a.updatedAt }] };
+  const normalized = validateState(state(a)).trees[0];
+  assert.equal(normalized.paths[0].momentIds.length, 3);
+  await put(state(a), 0);
+  const removed = await put(state(removeMoment(a, target.id)), 1);
+  const live = removed.state.trees[0];
+  await patch({ trees: { upsert: [{ ...live, title: '새 제목', moments: live.moments.map(m => m.id === child.id ? { ...m, note: '나중에 고친 글' } : m) }] } }, 2);
+  const result = await patch({ trashAction: { kind: 'restore', id: removed.state.trash[0].id } }, 3);
+  const out = result.state.trees[0];
+  assert.deepEqual(out.moments.map(m => m.id), [root.id, target.id, child.id]);
+  assert.deepEqual(out.moments[1], normalized.moments[1]);
+  assert.deepEqual([out.moments[2].parentId, out.moments[2].relation, out.moments[2].note], [target.id, child.relation, '나중에 고친 글']);
+  assert.deepEqual(out.moments[0].links, [target.id]);
+  assert.deepEqual(out.paths[0].momentIds, [child.id, target.id, root.id]);
+  assert.deepEqual([out.title, out.coverMomentId, result.restoreNotice], ['새 제목', target.id, undefined]);
+});
+
+test('missing parent falls back to the root, appends the moment and clears original relation', async () => {
+  const { put, patch } = setup();
+  let a = add(make(), '부모');
+  const [root, parent] = a.moments;
+  a = add(add(a, '자식', parent.id), '유지');
+  const [, , target, keep] = a.moments;
+  await put(state(a), 0);
+  const deleted = await put(state(removeMoment(a, target.id)), 1);
+  await put(state(removeMoment(deleted.state.trees[0], parent.id)), 2);
+  const restored = await patch({ trashAction: { kind: 'restore', id: deleted.state.trash[0].id } }, 3);
+  const moments = restored.state.trees[0].moments;
+  assert.equal(restored.restoreNotice, 'parent_missing');
+  assert.deepEqual(moments.map(m => m.id), [root.id, keep.id, target.id]);
+  assert.deepEqual([moments.at(-1).parentId, moments.at(-1).relation], [root.id, '']);
+  assert.deepEqual(restored.state.trash.map(entry => entry.momentId), [parent.id]);
+});
+
+test('a missing tree is also restored at its original position', async () => {
+  const { put, patch } = setup();
+  const a = add(make(), '순간'), b = make('B');
+  const target = a.moments[1];
+  await put(state(a, b), 0);
+  const deleted = await put(state(removeMoment(a, target.id), b), 1);
+  await patch({ trees: { remove: [a.id] } }, 2);
+  const restored = await patch({ trashAction: { kind: 'restore', id: deleted.state.trash[0].id } }, 3);
+  assert.equal(restored.restoreNotice, 'tree_restored');
+  assert.deepEqual(restored.state.trees.map(t => t.id), [a.id, b.id]);
+  assert.deepEqual(restored.state.trees[0].moments.map(m => m.id), a.moments.map(m => m.id));
+  assert.deepEqual(restored.state.trash, []);
+});
+
+test('retention hides the exact 30-day boundary on reads and persists pruning on writes', async () => {
+  let now = Date.parse('2026-10-01T00:00:00.000Z');
+  const { repo, put, patch, read } = setup({ now: () => now });
+  const a = make(), b = make('B');
+  await put(state(a, b), 0);
+  const older = await put(state(b), 1);
+  now += 1;
+  const newer = await patch({ trees: { remove: [b.id] } }, 2);
+  const olderId = older.state.trash[0].id;
+  const newerId = newer.state.trash.find(entry => entry.id !== olderId).id;
+  now += 30 * 86400000 - 1;
+  assert.deepEqual((await read()).trash.map(entry => entry.id), [newerId]);
+  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), [newerId]);
+  assert.equal((await repo.load(principal)).revision, 3);
+  await assert.rejects(patch({ trashAction: { kind: 'restore', id: olderId } }, 3, 'expired'), { code: 'trash_not_found' });
+  now += 1;
+  const saved = await patch({ trees: {}, prefs: {} }, 3);
+  assert.deepEqual(saved.state.trash, []);
+  assert.deepEqual((await repo.load(principal)).doc.trash, []);
+});
+
+test('16 MiB UTF-8 retention evicts the oldest timestamp, not the first array element', async () => {
+  const { repo, patch, read } = setup({ now: () => Date.parse('2026-10-30T00:00:00.000Z') });
+  const record = (id, day, padding) => ({ id, kind: 'tree', title: id, deletedAt: `2026-10-${day}T00:00:00.000Z`, tree: make(id), index: 0, padding });
+  const entries = [record('latest', '29', ''), record('oldest', '12', '가'.repeat(5_592_300)), record('middle', '15', '')];
+  assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 16 * 1024 * 1024);
+  await repo.commit({ ...principal, doc: { ...state(), trash: entries }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  assert.deepEqual((await read()).trash.map(entry => entry.id), ['latest', 'middle']);
+  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), ['latest', 'middle']);
+});
+
+test('deleting a duplicated tree keeps its quarantined shadow private and unmodified', async () => {
+  const { repo, patch, read, service } = setup();
+  const active = make('활성 트리');
+  const shadow = { ...active, title: '격리된 원본' };
+  await repo.commit({ ...principal, doc: state(active, shadow), expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  const removed = await patch({ trees: { remove: [active.id] } }, 1);
+  assert.deepEqual(removed.state.trees, []);
+  assert.equal(removed.state.trash.length, 1);
+  assert.equal(removed.state.trash[0].tree.title, active.title);
+  assert.equal((await service.read(principal)).quarantined, 1);
+  const stored = (await repo.load(principal)).doc;
+  assert.deepEqual(stored.quarantinedTrees, [shadow]);
+  const restored = await patch({ trashAction: { kind: 'restore', id: removed.state.trash[0].id } }, 2);
+  assert.deepEqual(restored.state.trees.map(t => t.title), [active.title]);
+  assert.deepEqual(restored.state, await read());
+  assert.deepEqual((await repo.load(principal)).doc.quarantinedTrees, [shadow]);
+});
+
+test('removed content is absent from actual share/visit reads and restoring a tree does not republish it', async () => {
+  const shareRepo = createMemoryShareRepo();
+  let share;
+  const { repo, put, patch, read } = setup({ onCommit: ({ subjectId, changedTreeIds }) => share?.afterSave(subjectId, changedTreeIds) });
+  share = createShareService({ shareRepo, workspaceRepo: repo, productId: principal.productId });
+  const handle = createShareHandler({ service: share, authenticate: async () => principal, productId: principal.productId });
+  const publicRead = kind => handle({ method: 'GET', path: `/api/public/${kind}/${shareId}`, headers: {} });
+  const tree = add(make('검증 트리'), '삭제될 비밀 순간');
+  const shareId = 'real-trash-share'.padEnd(24, 'x');
+  await put(state(tree), 0);
+  await shareRepo.create({ ...principal, shareId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' });
+  const source = { ...principal, shareId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const project = async () => {
+    const scan = readStoredDocument((await repo.load(principal)).doc);
+    return { summary: buildDiscoverSummary(scan, source), views: buildDiscoverViews(scan, source) };
+  };
+  assert.match(JSON.stringify(await project()), /삭제될 비밀 순간/);
+  for (const kind of ['shares', 'visits']) assert.match(JSON.stringify((await publicRead(kind)).body), /삭제될 비밀 순간/);
+  const removedMoment = await put(state(removeMoment(tree, tree.moments[1].id)), 1);
+  assert.match(JSON.stringify((await read()).trash), /삭제될 비밀 순간/);
+  const projected = await project();
+  assert.ok(projected.summary);
+  assert.doesNotMatch(JSON.stringify(projected), /삭제될 비밀 순간|"trash"/);
+  for (const kind of ['shares', 'visits']) {
+    const res = await publicRead(kind);
+    assert.equal(res.status, 200);
+    assert.doesNotMatch(JSON.stringify(res.body), /삭제될 비밀 순간|"trash"/);
+  }
+  const removedTree = await patch({ trees: { remove: [tree.id] } }, 2);
+  const entry = removedTree.state.trash.find(item => item.kind === 'tree');
+  assert.equal((await project()).summary, null);
+  assert.notEqual(entry.id, removedMoment.state.trash[0].id);
+  const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 3);
+  assert.equal(restored.state.trees[0].id, tree.id);
+  for (const kind of ['shares', 'visits']) {
+    const res = await publicRead(kind);
+    assert.deepEqual([res.status, res.body.error?.code], [410, 'share_revoked']);
+    assert.doesNotMatch(JSON.stringify(res.body), /검증 트리|삭제될 비밀 순간|"trash"/);
+  }
+});
+
+test('a retried trash command returns the current authoritative state after a newer save', async () => {
+  const { put, patch, read } = setup();
+  const a = make();
+  await put(state(a), 0);
+  const gone = await put(state(), 1);
+  const restore = { trashAction: { kind: 'restore', id: gone.state.trash[0].id } };
+  assert.equal((await patch(restore, 2)).revision, 3);
+  await put(state({ ...a, title: '나중에 저장된 제목' }), 3);
+  const replayed = await patch(restore, 2);
+  assert.equal(replayed.revision, 4);
+  assert.deepEqual(replayed.state, await read());
+  assert.equal(replayed.state.trees[0].title, '나중에 저장된 제목');
+});
+
+test('an unreadable draft trash record cannot be restored and remains available to purge', async () => {
+  const { repo, patch, read } = setup();
+  const invalid = { id: 'draft', kind: 'tree', title: '깨진 초안', index: 0, tree: { id: 'bad' }, deletedAt: new Date().toISOString() };
+  await repo.commit({ ...principal, doc: { ...state(), trash: [invalid] }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  await assert.rejects(patch({ trashAction: { kind: 'restore', id: invalid.id } }, 1), { status: 409, code: 'trash_restore_conflict' });
+  assert.deepEqual((await read()).trash, [], 'a malformed draft must not block client document validation');
+  assert.deepEqual((await repo.load(principal)).doc.trash, [invalid]);
+  const saved = await patch({ trashAction: { kind: 'purge', id: invalid.id } }, 1, 'purge-invalid');
+  assert.deepEqual(saved.state.trash, []);
+});
+
+test('overlapping requests with the same trash command key commit only once and both succeed', async () => {
+  const { repo, put, patch } = setup();
+  const tree = make();
+  await put(state(tree), 0);
+  const removed = await put(state(), 1);
+  const request = { trashAction: { kind: 'restore', id: removed.state.trash[0].id } };
+  const find = repo.findClaim;
+  let entered, unblocked;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  const blocked = new Promise(resolve => { unblocked = resolve; });
+  let first = true;
+  repo.findClaim = async key => {
+    const claim = await find(key);
+    if (first) { first = false; entered(); await blocked; }
+    return claim;
+  };
+  const firstResult = patch(request, 2);
+  await waiting;
+  const saved = await patch(request, 2);
+  unblocked();
+  assert.deepEqual(await firstResult, saved);
+  assert.equal((await repo.load(principal)).revision, 3);
+});

@@ -475,7 +475,9 @@ test('#1871 부분 검증 PATCH와 전체 검증 PATCH는 같은 결과를 낸�
     const hooks = { partial: [], full: [] };
     const run = async kind => {
       const repo = createMemoryWorkspaceRepo();
-      const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: event => hooks[kind].push(event.changedTreeIds) });
+      let trashId = 0;
+      const service = createWorkspaceService({ repo, productId: PRODUCT, now: () => Date.parse(CLOCK),
+        makeTrashId: () => `trash-${++trashId}`, onCommit: event => hooks[kind].push(event.changedTreeIds) });
       const principal = { productId: PRODUCT, subjectId: 'usr_a' };
       await service.write(principal, { state: { version: 1, trees: [first, second, third] }, expectedRevision: 0, clientKey: 'k-1' });
       hooks[kind].length = 0;

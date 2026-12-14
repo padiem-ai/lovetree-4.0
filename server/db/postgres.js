@@ -81,6 +81,16 @@ export function createWorkspaceRepo(pool) {
       return { revision: Number(row.revision), savedAt: iso(row.saved_at), doc: row.doc };
     },
 
+    async pruneTrash({ productId, subjectId, revision, previous, keptIndices }) {
+      // 활성 기록이 바뀌지 않으므로 판 번호와 공개 투영은 유지한다.
+      return pool.query(`UPDATE lovetree_workspaces SET doc = jsonb_set(doc, '{trash}',
+          COALESCE((SELECT jsonb_agg(item.value ORDER BY item.ordinality)
+            FROM jsonb_array_elements(doc->'trash') WITH ORDINALITY AS item(value, ordinality)
+            WHERE (item.ordinality - 1) = ANY($5::int[])), '[]'::jsonb))
+        WHERE product_id = $1 AND subject_id = $2 AND revision = $3 AND doc->'trash' = $4::jsonb`,
+      [productId, subjectId, revision, JSON.stringify(previous), keptIndices]);
+    },
+
     async findClaim({ productId, subjectId, clientKey }) {
       const { rows } = await pool.query(
         'SELECT request_hash, result_revision, result_saved_at FROM lovetree_request_claims WHERE product_id = $1 AND subject_id = $2 AND client_key = $3',

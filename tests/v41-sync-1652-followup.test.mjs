@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {EMPTY_STATE} from '../public/v41/domain.mjs';
+import {diffStateByTree} from '../public/v41/state-serial.mjs';
+import {diffWorkspaceDelta} from '../public/v41/sync-controller.mjs';
+
+test('delta falls back to full save when trash changes', () => {
+  const base = {...EMPTY_STATE(), trash: []};
+  const next = {...base, trash: [{id:'deleted'}]};
+  assert.equal(diffStateByTree(base, next), null);
+  assert.equal(diffWorkspaceDelta(base, next), null);
+});
 
 function memStorage() {
   const map = new Map();

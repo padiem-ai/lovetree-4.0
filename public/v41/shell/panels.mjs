@@ -49,6 +49,85 @@ export function createPanels(deps) {
   // #425: 순간 추가 한 창의 탭(쉬운 추가·자세한 추가)은 shell/write-panel.mjs가 맡는다.
   const dwrite = deps.writePanel;
 
+  let trashBusy=false, newestDeletion=null;
+  function trashTitle(entry) {
+    return (entry.kind==='tree' ? displayTreeTitle(entry.title) : entry.title) || t('trash.untitled');
+  }
+  function trashMessage(result, action) {
+    if(result.ok) {
+      if(action==='trashPurge')return t('trash.purged');
+      if(result.restoreNotice==='parent_missing')return t('trash.parentMissing');
+      if(result.restoreNotice==='tree_restored')return t('trash.treeRestored');
+      return t('trash.restored');
+    }
+    const labels=new Map([['trash_not_found','notFound'],['trash_save_pending','savePending'],['revision_conflict','revisionConflict'],['trash_restore_conflict','restoreConflict']]);
+    return t(`trash.${labels.get(result.code)||'failed'}`);
+  }
+  async function changeTrash(member, action, input) {
+    if(trashBusy||member!==getMember()||!member?.snapshot().writable) return;
+    trashBusy=true;
+    const list=$('trash-list'), dialog=$('trash-dialog');
+    list.setAttribute('aria-busy','true');
+    for(const button of list.querySelectorAll('button')) button.disabled=true;
+    let result;
+    try { result=await member.apply(action,input); }
+    catch { result={ok:false}; }
+    finally { trashBusy=false; list.removeAttribute('aria-busy'); }
+    if(member!==getMember())return;
+    const message=trashMessage(result,action);
+    if(dialog.open) {
+      renderTrash(message);
+      (list.querySelector('button')||dialog.querySelector('[data-close]'))?.focus();
+    }
+    else notify(message,{hold:true});
+  }
+  function showDeleteUndo(member,deleted) {
+    const token={}; newestDeletion=token;
+    let clicked=false;
+    notify(t('trash.pending'),{hold:true,action:{label:t('trash.undo'),placement:'strip',run:()=>{
+      clicked=true;
+      void changeTrash(member,'trashRestore',{deleted});
+    }}});
+    void member.flushPending().then(saved=>{
+      const strip=$('undo-feedback');
+      if(clicked||newestDeletion!==token||member!==getMember()||!strip||strip.hidden)return;
+      if(saved&&member.hasTrashDeletion(deleted)) $('undo-message').textContent=t('trash.deleted');
+      else {
+        strip.hidden=true;
+        notify(t(saved?'trash.notRetained':'trash.savePending'),{hold:true});
+      }
+    });
+  }
+  function renderTrash(message='') {
+    const list = $('trash-list');
+    const entries = getMember()?.state?.()?.trash || [];
+    list.replaceChildren();
+    $('trash-empty').hidden = entries.length > 0;
+    $('trash-feedback').textContent=message;
+    for (const entry of entries) {
+      const row = document.createElement('li');
+      const info = document.createElement('span');
+      const date = new Date(entry.deletedAt);
+      const remaining = Math.max(0, Math.ceil((date.getTime() + 30 * 86400000 - Date.now()) / 86400000));
+      const details = Number.isFinite(date.getTime()) ? `${date.toLocaleDateString()} · ${t('trash.remaining', {days: remaining})}` : '';
+      info.textContent = `${trashTitle(entry)} · ${t(entry.kind === 'tree' ? 'trash.tree' : 'trash.moment')} · ${details}`;
+      const restore = document.createElement('button');
+      restore.type = 'button'; restore.textContent = t('trash.restore');
+      restore.disabled=trashBusy;
+      restore.onclick = () => changeTrash(getMember(),'trashRestore',{trashId:entry.id});
+      const purge = document.createElement('button');
+      purge.type = 'button'; purge.textContent = t('trash.purge');
+      purge.onclick = async () => {
+        const member=getMember();
+        if (!(await askAppConfirm(t('trash.purgeConfirm', {title:trashTitle(entry)})))) return;
+        await changeTrash(member,'trashPurge',{trashId:entry.id});
+      };
+      purge.disabled=trashBusy;
+      row.append(info, restore, purge); list.append(row);
+    }
+  }
+  $('trash-open').onclick = () => { if(getMember()?.snapshot().writable){renderTrash(); $('trash-dialog').showModal();} };
+
   // 편집기 모드와 폼 기준값은 이 파일이 들고 있는다(셸은 formDirty·treeDirty만 묻는다).
   let editorMode = 'add';
   let restoreEditor = false;
@@ -789,14 +868,16 @@ export function createPanels(deps) {
     } catch (error) { $('tree-form-error').textContent = error.message; }
   };
   $('tree-delete').onclick = async () => {
-    const tree = window.LT41?.tree;
-    if (!tree || !(await askAppConfirm(`“${displayTreeTitle(tree.title)}”과 ${tree.moments.length}개 순간을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.`))) return;
+    const member=getMember(), tree = window.LT41?.tree;
+    if (!tree || !(await askAppConfirm(t('trash.treeConfirm', {title: displayTreeTitle(tree.title), count: tree.moments.length})))) return;
     try {
-      getMember().apply('deleteTree', {}, selection());
+      if(member!==getMember()||!member||!(await member.flushPending()))throw Error(t('trash.savePending'));
+      if(member!==getMember())return;
+      member.apply('deleteTree', {}, {treeId:tree.id});
       treeBaseline = '';
       if(typeof dispatchEvent==='function')dispatchEvent(new Event('lt41-trees-changed'));
       $('tree-manager').close();
-      notify('트리를 삭제하고 서버에 반영하고 있어요.');
+      showDeleteUndo(member,{treeId:tree.id});
     } catch (error) { $('tree-form-error').textContent = error.message; }
   };
   // #380 4: 트리 관리 Esc·바깥 클릭 닫기와 "저장하지 않고 닫을까요?" 확인은 shell/dialogs.mjs 공통 틀이 맡는다.
@@ -969,32 +1050,21 @@ export function createPanels(deps) {
     }
   };
   async function deleteMoment({ treeId = '', momentId = '' } = {}) {
-    const tree = getMember()?.state?.().trees.find(item => item.id === treeId);
+    const member=getMember(), tree = member?.state?.().trees.find(item => item.id === treeId);
     if (!tree?.moments.some(moment => moment.id === momentId)) {
       notify('이 순간을 찾을 수 없어요.');
       return;
     }
     // #1940: 제목 하나와 쉬운 설명. '자식 순간'·'해제' 같은 말은 쓰지 않는다.
-    if (!(await askAppConfirm('이 순간 다음에 이어진 순간은 이 순간의 이전 순간에 이어 붙어요. 이 순간에 걸어 둔 연결은 풀려요.', { title: '이 순간을 삭제할까요?', okLabel: '삭제' }))) return;
-    const before = structuredClone(tree);
+    if (!(await askAppConfirm(t('trash.momentConfirm', {title: tree.moments.find(moment => moment.id === momentId)?.title || t('trash.untitled')}), { title: t('trash.momentTitle'), okLabel: t('trash.delete') }))) return;
     try {
-      getMember().apply('delete', {}, { treeId: tree.id, momentId });
-      const after = getMember().state().trees.find(item => item.id === tree.id);
+      if(member!==getMember()||!(await member.flushPending()))throw Error(t('trash.savePending'));
+      if(member!==getMember())return;
+      member.apply('delete', {}, { treeId: tree.id, momentId });
       draft.clear();
       draft.end();
       $('write-panel').close();
-      notify('지웠어요.', {
-        hold: true,
-        action: {
-          label: '되돌리기',
-          placement: 'strip',
-          run: () => {
-            try {
-              getMember().apply('undoDelete', { treeId: tree.id, momentId, record: { treeId: tree.id, before, after } }, { treeId: tree.id, momentId }, { moment: true });
-            } catch (error) { notify(error.message, { hold: true }); }
-          }
-        }
-      });
+      showDeleteUndo(member,{treeId:tree.id,momentId});
     } catch (error) { notify(error.message); }
   }
   $('delete-moment').onclick = () => {

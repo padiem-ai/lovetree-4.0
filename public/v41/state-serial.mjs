@@ -23,6 +23,7 @@ export function serializeState(state) {
 // sync-controller의 diffWorkspaceDelta와 같은 규칙이다(tests/workspace-delta-client.test.mjs가 같은 결과인지 견준다).
 export function diffStateByTree(baseState, nextState) {
   if (!baseState || !nextState || !Array.isArray(baseState.trees) || !Array.isArray(nextState.trees)) return null;
+  if (JSON.stringify(baseState.trash) !== JSON.stringify(nextState.trash)) return null;
   const baseById = new Map(baseState.trees.map(tree => [tree.id, tree]));
   const nextIds = new Set(nextState.trees.map(tree => tree.id));
   const upsert = nextState.trees.filter(tree => {
