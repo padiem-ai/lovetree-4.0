@@ -73,13 +73,14 @@ export function buildScreen(shot, shares) {
   const context = { screen, filters: [], items: [], total: 0, truncated: false };
   if (screen === 'explore') context.view = view;
   if (Array.isArray(shot.filters)) context.filters = [...new Set(shot.filters.filter(f => filters.has(f)))];
+  const permitted = shot.needsShares ? new Set(shares?.values()) : null;
   const refs = [], seen = new Set();
   const counts = { entry: 0, section: 0, tree: 0, moment: 0 };
   for (const card of shot.cards) {
     if (!types.includes(card?.type) || card.visible === false || card.visibility === 'private' || card.public === false || card.isPublic === false) continue;
     const ref = reference(card, shares);
     const title = safeText(card.title);
-    if (!ref || !title) continue;
+    if (!ref || !title || (permitted && !permitted.has(ref.shareId))) continue;
     const key = JSON.stringify(ref);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -113,6 +114,7 @@ export function fitAsk(body) {
   delete body.screen_context;
   delete body.screen_refs;
   delete body.history_proof;
+  delete body.item;
   body.history = [];
   return fits() ? body : null;
 }

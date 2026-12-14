@@ -753,3 +753,164 @@ test('#2709 값이 같으면 대화 유지, 계정·방문·화면·탭·선택�
     assert.ok(!store.list().some(m => m.kind === 'next-action' || m.text === '늦은 답'));
   }
 });
+
+test('#2709 서명한 문답만 이어지고 기록 변조·공개 철회·다른 사용자·옛 첨부는 넘어가지 않는다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  const { streamAiAssist } = await import('../public/v41/ai-assist.mjs');
+  const { buildScreen } = await screenModule();
+  const sent = [];
+  let subjectId = 'viewer1', open = true;
+  const productId = 'lovetree-4-0';
+  const handler = createAiAssistHandler({ productId, authenticate: async () => ({ productId, subjectId }),
+    enabled: true, screenContextEnabled: true, assistUrl: 'fixture', assistKey: 'fixture',
+    readPublicTree: async () => open ? { tree: { title: '달빛', moments: [{ id: 'moment-1', title: '새벽' }] } } : null,
+    fetchImpl: async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      const bytes = new TextEncoder().encode('event: delta\ndata: {"delta":"달빛"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
+      return new Response(new ReadableStream({ start(c) {
+        c.enqueue(bytes.slice(0, 31));
+        c.enqueue(bytes.slice(31));
+        c.close();
+      } }));
+    } });
+  const post = async (_, init) => {
+    const result = await handler({ method: 'POST', path: ASSIST_ASK_PATH, body: init.body });
+    return new Response(result.stream, { status: result.status });
+  };
+  const wire = buildScreen({ screen: 'board', cards: [momentCard('새벽', 1, { selected: true })] });
+  const ask = payload => streamAiAssist({ ask: true, payload: { ...wire, item: { type: 'moment', id: 'moment-1', title: '댓글' }, ...payload } }, post);
+  const question = '제목은?';
+  const result = await ask({ question });
+  assert.equal(result.text, '달빛');
+  const history = [{ role: 'user', content: question }, { role: 'assistant', content: '달빛' }];
+  const next = { question: '다시', history, history_proof: result.historyProof };
+  await ask(next);
+  assert.deepEqual(sent.at(-1).history, history);
+  assert.deepEqual(sent.at(-1).item, { type: 'moment', id: 'm1', title: '새벽', text: '' });
+  await ask({ ...next, history: [history[0], { role: 'assistant', content: '댓글' }] });
+  assert.deepEqual(sent.at(-1).history, []);
+  subjectId = 'viewer2';
+  await ask(next);
+  assert.deepEqual(sent.at(-1).history, []);
+  subjectId = 'viewer1';
+  open = false;
+  await ask(next);
+  assert.deepEqual(sent.at(-1).history, []);
+  assert.doesNotMatch(JSON.stringify(sent), /history_proof|public-test|moment-1|댓글/);
+  assert.doesNotMatch(JSON.stringify(sent.at(-1)), /달빛|새벽/);
+});
+
+test('#2709 둘러보기 내 순간도 공개 목록에 없는 공유 주소는 무시한다', async () => {
+  const { buildScreen } = await screenModule();
+  const wire = buildScreen({ ...explore([momentCard('비공개', 1)], 'moments'), needsShares: true }, new Map());
+  assert.deepEqual(wire.screen_context.items, []);
+  assert.equal(wire.screen_context.total, 0);
+});
+
+test('#2709 빈 참조나 제목 위조로 임의 자료를 만들 수 없다. Q06의 원본 수는 서버도 다시 센다', async () => {
+  const { buildScreen } = await screenModule();
+  const cards = Array.from({ length: 31 }, (_, i) => treeCard(i ? '나무' : '🌸'.repeat(81), i));
+  const wire = buildScreen(explore(cards));
+  const read = async id => ({ tree: { title: cards.find(c => c.shareId === id).title, moments: [{ id: 'one' }] } });
+  const { screen_context: ctx } = await relay(true, read, { ...wire, question: '전부야?' });
+  assert.deepEqual([ctx.items.length, ctx.total, ctx.truncated, Array.from(ctx.items[0].title).length], [30, 31, true, 80]);
+  const bad = buildScreen(explore([treeCard('임의 제목')]));
+  const { screen_context: empty } = await relay(true, read, { ...bad, question: '공개야?' });
+  assert.equal(empty.total, 0);
+  assert.deepEqual(empty.items, []);
+  assert.equal((await relay(true, read, { ...bad, screen_refs: [], question: '공개야?' })).screen_context, undefined);
+});
+
+test('#2709 B14 400: 등급 호환 전후로 원인 칸만 남기며 값·본문은 기록하거나 돌려주지 않는다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  const productId = 'lovetree-4-0';
+  for (const mode of ['plain', 'tier', 'retry']) {
+    const logs = [], sent = [];
+    const handler = createAiAssistHandler({ enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+      authenticate: async () => ({ productId, subjectId: 'new-member' }), log: row => logs.push(row),
+      unlimited: mode === 'plain' ? null : { userTier: async () => 'free' },
+      fetchImpl: async (_, { body }) => {
+        sent.push(JSON.parse(body));
+        const details = mode === 'retry' && sent.length === 1 ? [{ field: 'user_tier', reason: 'unknown_field' }] : [
+          { field: 'item.title', reason: 'invalid_value', value: '제목 원문', message: '사적인 글' },
+          { field: 'history[1].content', reason: 'too_long', value: '질문 원문' },
+          { field: '위험한 값', reason: '본문' }
+        ];
+        return Response.json({ error: { code: 'lovetree_request_invalid', message: '사적인 글', details } }, { status: 400 });
+      } });
+    const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({
+      question: '질문 원문', item: { type: 'tree', id: 'tree', title: '제목 원문' }
+    }) });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error.code, 'assist_bad_request');
+    assert.deepEqual(logs, [{ field: 'item.title', reason: 'invalid_value' }, { field: 'history[1].content', reason: 'too_long' }]);
+    assert.doesNotMatch(JSON.stringify(result.body), /item.title|원문|사적인 글|details|invalid_value/);
+    assert.equal(sent.length, mode === 'retry' ? 2 : 1);
+    if (mode === 'retry') assert.equal('user_tier' in sent[1], false);
+  }
+});
+
+test('#2709 순간 0개: 꺼짐은 양쪽에서 보내지 않고 켜짐은 선택 탭과 질문만 보낸다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  const productId = 'lovetree-4-0';
+  const sent = [], ctx = { subject: 'viewer', hasMoments: false, owned: true, screenContextEnabled: false,
+    readScreen: () => ({ screen: 'settings', cards: [{ code: 'account', type: 'section', title: '계정·개인정보', selected: true }] }) };
+  const engine = createAssistEngine({ store: createAssistStore({}), t, getContext: () => ctx,
+    fetchImpl: async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
+    } });
+  assert.equal((await engine.ask('질문')).status, 'needsMoment');
+  assert.equal(sent.length, 0);
+  const handler = createAiAssistHandler({ enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    authenticate: async () => ({ productId, subjectId: 'new-member' }), loadTrees: async () => [{ moments: [] }],
+    fetchImpl: async () => { sent.push('전송'); return new Response(); } });
+  for (const item of [null, { type: 'moment', id: 'm1', title: '  ' }]) {
+    const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ question: '질문', item }) });
+    assert.equal(result.body?.error?.code, 'assist_needs_moment');
+  }
+  assert.equal(sent.length, 0);
+  ctx.screenContextEnabled = true;
+  assert.equal((await engine.ask('질문')).status, 'ok');
+  assert.equal('item' in sent[0], false);
+  const result = await relay(true, null, sent[0]);
+  assert.equal('item' in result, false);
+  assert.equal(result.screen_context.items[0].title, '계정·개인정보');
+  assert.equal(result.profile, 'lovetree.assist');
+  assert.equal('item' in await relay(true, null, { question: '질문', item: { title: '   ' } }), false);
+});
+
+test('#2709 기존 공개 조회를 거쳐 내 비공개·다른 사람 비공개·숨김·차단·취소·삭제된 공유를 걸러 낸다', async () => {
+  const { createSocialAccess } = await import('../server/social-access.js');
+  const { buildScreen } = await screenModule();
+  const owners = ['trial-visitor', 'other', 'hidden', 'blocked', 'revoked', 'deleted'];
+  const access = createSocialAccess({ productId: 'lovetree-4-0',
+    shareRepo: { load: async ({ shareId }) => {
+      const subjectId = owners[Number(shareId.slice(-1))];
+      return { shareId, subjectId, treeId: 'tree', status: subjectId === 'revoked' ? 'revoked' : 'active' };
+    } },
+    visibilityRepo: { get: async ({ subjectId }) => ({ visibility: owners.indexOf(subjectId) < 2 ? 'private' : 'public' }) },
+    communityRepo: {
+      isHiddenShare: async ({ subjectId }) => subjectId === 'hidden',
+      isBlocked: async ({ blockerSubjectId, blockedSubjectId }) => blockerSubjectId === 'trial-visitor' && blockedSubjectId === 'blocked'
+    },
+    workspaceRepo: { load: async () => null }
+  });
+  const reads = [];
+  const wire = buildScreen(explore(owners.map((_, i) => treeCard('드러나면 안 되는 제목', i, { count: 888, public: true }))));
+  const result = await relay(true, async (id, viewer) => {
+    try { return await access.publicTree(id, viewer); }
+    catch (error) { reads.push(error.status); throw error; }
+  }, { question: '여기에는?', ...wire });
+  assert.deepEqual(reads.sort(), [403, 403, 403, 404, 404, 410]);
+  assert.deepEqual(result.screen_context.items, []);
+  assert.equal(result.screen_context.total, 0);
+  assert.equal(result.screen_context.truncated, false);
+  assert.doesNotMatch(JSON.stringify(result.screen_context), /드러나면|888/);
+});
+
+test('#2709 옛 요청: 공백인 필수 칸은 빈 제목으로 전송하지 않는다', async () => {
+  const body = { question: '도와줘', item: { type: '', id: ' ', title: '\n  ' } };
+  assert.deepEqual((await relay(false, null, body)).item, { type: 'screen', id: 'assistant', title: 'LoveTree', text: '' });
+  assert.equal('item' in await relay(true, null, body), false);
+});

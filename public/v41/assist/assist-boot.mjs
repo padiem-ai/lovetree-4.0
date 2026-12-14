@@ -2,6 +2,7 @@
 import { createA2uiRenderer } from './a2ui-render.mjs';
 import { createAssistStore } from './assist-store.mjs';
 import { createAssistEngine } from './assist-engine.mjs';
+import { readScreen, publicShares } from './screen-reader.mjs';
 import { createAssistUi } from './assist-ui.mjs';
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature } from './assist-features.mjs';
 import { createTreeCheckFeature } from './tree-check.mjs';
@@ -26,7 +27,12 @@ export function createAssist({ document = globalThis.document, getContext, t, st
       if (message) store.update(message.id, { surface: { ...message.surface, model } }, { silent: true });
     }
   });
-  const engine = createAssistEngine({ store, registry, a2ui, getContext, t, ...(fetchImpl ? { fetchImpl } : {}) });
+  const askContext = () => {
+    const ctx = getContext();
+    if (!ctx.screenContextEnabled) return ctx;
+    return { ...ctx, publicShares, readScreen: item => readScreen(ctx, item, document, t) };
+  };
+  const engine = createAssistEngine({ store, registry, a2ui, getContext: askContext, t, ...(fetchImpl ? { fetchImpl } : {}) });
   state.engine = engine;
   const ui = createAssistUi({ document, store, engine, a2ui, getContext, t, toggleButton });
   return { store, registry, engine, a2ui, ui, registerFeature: (feature) => { registry.register(feature); ui.render(); } };

@@ -11,6 +11,7 @@ export function createAssistRuntime(ctx) {
   let findEnabled = false;
   // #2521 2단계 A: 분류 점검 스위치 상태도 같은 읽기에 실린다. 꺼져 있으면 입구가 숨는다.
   let reviewEnabled = false;
+  let screenContextEnabled = false;
   let findStatusSubject = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
@@ -34,6 +35,10 @@ export function createAssistRuntime(ctx) {
       writable: owned && !!snapshot.writable,
       findEnabled,
       reviewEnabled,
+      screenContextEnabled,
+      hasMoments: owned ? trees.some(t => t.moments?.length || t.momentCount > 0) : undefined,
+      shareId: ctx.activeShareId || lt?.shareId || '',
+      accountId: ctx.visitorAccount?.handle || snapshot.subject || '',
       treeId: tree?.id || '',
       treeTitle: tree ? displayTreeTitle(tree.title || tree.subject || '') : '',
       // #2688: ask next_action의 scope 'collected'는 모아둔 순간 트리를 가리킨다.
@@ -95,6 +100,7 @@ export function createAssistRuntime(ctx) {
     const next = context().subject;
     if (next !== subject) {
       loaded.engine.cancel();
+      loaded.engine.resetConversation();
       loaded.ui.resetComposer();
       loaded.store.bindSubject(next);
       subject = next;
@@ -103,10 +109,16 @@ export function createAssistRuntime(ctx) {
       findStatusSubject = next;
       findEnabled = false;
       reviewEnabled = false;
+      screenContextEnabled = false;
       try {
         const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
         const state = await fetchAiAssistStatus();
-        if (findStatusSubject === next) { findEnabled = state.findEnabled === true; reviewEnabled = state.reviewEnabled === true; loaded.ui.render(); }
+        if (findStatusSubject === next) {
+          findEnabled = state.findEnabled === true;
+          reviewEnabled = state.reviewEnabled === true;
+          screenContextEnabled = state.screenContextEnabled === true;
+          loaded.ui.render();
+        }
       } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
     }
     return loaded;

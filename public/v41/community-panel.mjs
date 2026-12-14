@@ -304,6 +304,13 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let returnScrollTop=null;
  let visitReturn=null;
  let treesLoaded=false;
+ let treeReadFailed=false;
+ // 표시된 목록은 #community-list에서만 읽는다. 검색어·주인은 대화 전환 비교용이다.
+ dialog.assistView=()=>currentTab==='moments'?{view:'moments'}:{
+  view:'trees.'+discoverViews.view(), loading:loading||!treesLoaded, failed:treeReadFailed||preview.open,
+  filters:[sortSelect?.value,treeFollowing?'follow':''].filter(Boolean),
+  filterKey:[query.value,selectedArtist,ownerHandle,discoverRegion], selection:preview.open?selectedId:null
+ };
  // #2440: 지역 고르기 상태는 순간 모듈 연결부 위(REGION_KEY)에 있다 — 아래는 고르기 판만 그린다.
  // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
  let ownerHandle=ownerHash(),ownerCount=0;
@@ -991,6 +998,7 @@ if(Array.isArray(state.list)){draw();return;}
   const article=el(split?'div':'button','community-card'+(split?' community-card-split':''));
   if(!split)article.type='button';
   article.dataset.shareId=item.shareId;
+  article.assistCount=item.momentCount;
   const opener=split?el('button','community-card-open'):article;
   if(split){opener.type='button';article.append(opener);}
   opener.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?t('explore.myTreeAria'):''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
@@ -1121,6 +1129,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
   loading=false;
+  treeReadFailed=!answer.ok;
   noFollows=!!followed?.ok&&Array.isArray(followed.items)&&!followed.items.length;
   if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;paintSeenProgress();render();
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).

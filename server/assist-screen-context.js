@@ -11,7 +11,7 @@ import { ApiError } from './errors.js';
 const MAX_SHARES = 64;
 const localSecret = randomBytes(32);
 async function publicTrees(refs, viewer, read) {
-  const ids = [...new Set(refs.map(r => r.shareId).filter(Boolean))];
+  const ids = [...new Set(refs.filter(r => r.type === 'tree' || r.type === 'moment').map(r => r.shareId))];
   if (ids.length > MAX_SHARES) return null;
   const trees = new Map();
   for (let i = 0; i < ids.length; i += 4) {
@@ -46,7 +46,7 @@ function verifiedCard(ref, claim, trees) {
   if (!title) return null;
   const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : tree.moments.map(m => m.emotion));
   const tags = Array.isArray(claim?.tags) ? claim.tags.filter(tag => allowed.has(tag)) : [];
-  const card = { type, shareId, momentId, title, tags, displayed: !!claim };
+  const card = { type, shareId, momentId: moment?.id, title, tags };
   if (!moment && Number.isSafeInteger(claim?.count)) card.count = tree.moments.length;
   return card;
 }
@@ -60,6 +60,7 @@ async function reconstruct(body, viewer, read) {
   for (const r of refs) {
     if (!types.includes(r?.type) || typeof r.id !== 'string' || !/^[tesm]\d+$/.test(r.id) || ids.has(r.id)) return;
     if (['moment', 'tree'].includes(r.type) && (typeof r.shareId !== 'string' || !/^[\w-]{20,64}$/.test(r.shareId))) return;
+    if (r.type === 'moment' && (typeof r.momentId !== 'string' || !/^[\w-]{1,128}$/.test(r.momentId))) return;
     if (claims.has(r.id) && claims.get(r.id)?.type !== r.type) return;
     ids.add(r.id);
   }
@@ -95,7 +96,10 @@ export async function prepareScreenAsk(payload, body, subject, read, secret) {
   try { context = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
   if (context) payload.screen_context = context;
   const selected = context?.items.find(item => item.id === context.selected_id);
-  if (selected) payload.item = { type: selected.type, id: selected.id, title: selected.title, text: '' };
+  // 선택 탭·메뉴는 item이 아니다. 옛 명시적 순간 첨부도 검증된 별칭만 사용한다.
+  if (body.item?.type === 'moment' && selected?.type === 'moment') {
+    payload.item = { type: selected.type, id: selected.id, title: selected.title, text: '' };
+  }
   const sign = history => proofFor(secret, payload, body.screen_refs, history);
   const proof = body.history_proof;
   if (!context || typeof proof !== 'string' || !/^[a-f0-9]{64}$/.test(proof) ||

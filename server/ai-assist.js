@@ -59,22 +59,43 @@ function assistMessages(raw) {
   return turns.slice(-ASSIST_MAX_MESSAGES);
 }
 
-function buildAskPayload(body, subjectId, userHashSecret) {
+// 거절된 JSON에는 사용자 입력이 있을 수 있다. 경로와 사유도 계약에서 아는 이름만 기록한다.
+const BAD_FIELDS = [
+  /^(?:mode|profile|user_hash|user_tier|locale|question|item(?:\.(?:type|id|title|text))?)$/,
+  /^(?:history|messages)(?:\[\d{1,2}\](?:\.(?:role|content))?)?$/,
+  /^screen_context(?:\.(?:screen|view|total|truncated|selected_id|filters(?:\[\d{1,2}\])?))?$/,
+  /^screen_context\.items(?:\[\d{1,2}\](?:\.(?:type|id|title|count|tags(?:\[\d{1,2}\])?))?)?$/
+];
+const BAD_REASONS = new Set(['invalid_type', 'invalid_value', 'missing', 'private_field', 'too_long', 'too_many', 'unknown_field']);
+function logBadRequest(raw, log) {
+  try {
+    const parsed = JSON.parse(raw);
+    const details = parsed?.error?.details ?? parsed?.details;
+    if (!Array.isArray(details)) return;
+    for (const entry of details.slice(0, 10)) {
+      const field = entry?.field, reason = entry?.reason;
+      if (typeof field === 'string' && BAD_FIELDS.some(pattern => pattern.test(field)) && BAD_REASONS.has(reason)) log({ field, reason });
+    }
+  } catch { /* 본문 해석·기록 실패가 거절 사유를 바꾸지 않는다. */ }
+}
+
+function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   if (!question || question.length > 500) throw new ApiError(400, 'invalid_question', '질문을 500자 이내로 써 주세요.');
-  const item = body.item;
+  // 옛 계약은 필수 칸에 빈 문자열을 보내지 않는다. 새 계약에서는 검증 전 item을 만들지 않는다.
+  const item = withScreen ? undefined : {
+    type: cleanText(body.item?.type, 32) || 'screen',
+    id: cleanText(body.item?.id, 128) || 'assistant',
+    title: cleanText(body.item?.title, 200) || 'LoveTree',
+    text: typeof body.item?.text === 'string' ? body.item.text.slice(0, 2000) : ''
+  };
   const history = (Array.isArray(body.history) ? body.history.slice(-10) : [])
     .filter((turn) => (turn?.role === 'user' || turn?.role === 'assistant') && typeof turn.content === 'string' && turn.content.trim())
     .map(({ role, content }) => ({ role, content: content.slice(0, 1000) }));
   return {
     mode: 'ask',
     user_hash: assistUserHash(subjectId, userHashSecret),
-    item: {
-      type: cleanText(item?.type, 32) || 'screen',
-      id: cleanText(item?.id, 128) || 'assistant',
-      title: cleanText(item?.title, 200) || 'LoveTree',
-      text: typeof item?.text === 'string' ? item.text.slice(0, 2000) : ''
-    },
+    ...(item ? { item } : {}),
     question,
     history
   };
@@ -269,6 +290,7 @@ export function createAiAssistHandler({
   reviewEnabled = false,
   screenContextEnabled = false,
   readPublicTree = null,
+  log = record => console.warn('[lovetree-assist]', JSON.stringify(record)),
   timeoutMs = ASSIST_TIMEOUT_MS,
   askTimeoutMs = ASSIST_ASK_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args),
@@ -341,9 +363,16 @@ export function createAiAssistHandler({
       const body = readBody(req);
       const withScreen = ask && screenContextEnabled === true;
       const payload = ask
-        ? buildAskPayload(withScreen ? { question: body.question, history: body.history } : body, principal.subjectId, userHashSecret)
+        ? buildAskPayload(body, principal.subjectId, userHashSecret, withScreen)
         : await capturePayload(body, principal.subjectId);
       if (ask) await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), ASSIST_PANEL_RATE_PER_MINUTE);
+      // 구형 브라우저가 대상 없이 직접 요청한 때에도 빈 작업공간을 외부로 보내지 않는다.
+      if (ask && !withScreen && loadTrees && !['type', 'id', 'title'].every(k => cleanText(body.item?.[k], 200))) {
+        const trees = await loadTrees({ productId, subjectId: principal.subjectId });
+        if (!trees?.some(tree => tree.moments?.length || tree.momentCount > 0)) {
+          throw new ApiError(400, 'assist_needs_moment', '순간을 하나 담으면 물어볼 수 있어요');
+        }
+      }
       // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
       let userTier = null;
       if (unlimited) {
@@ -371,20 +400,27 @@ export function createAiAssistHandler({
         signal: controller.signal,
         redirect: 'error'
       });
-      let upstream;
+      let upstream, rejected;
       try {
         upstream = await post(payload);
         // 아직 user_tier 를 모르는 창구는 모르는 필드로 400 을 돌려준다 — 필드 없이 한 번 다시 보내고 한동안은 처음부터 뺀다.
         if (withTier && upstream?.status === 400) {
-          let raw = '';
-          try { raw = await upstream.text(); } catch { raw = ''; }
-          if (rejectsUserTier(400, raw)) {
+          rejected = await upstream.text().catch(() => '');
+          if (rejectsUserTier(400, rejected)) {
+            rejected = undefined;
             userTierSupport.markUnsupported();
             const { [B14_USER_TIER_FIELD]: ignored, ...plain } = payload;
             upstream = await post(plain);
           }
         } else if (withTier && upstream?.ok) {
           userTierSupport.markSupported();
+        }
+        if (upstream?.status === 400) {
+          rejected ??= await upstream.text().catch(() => '');
+          clearTimeout(timer);
+          emitUsage('ai_assist_failed');
+          logBadRequest(rejected, log);
+          return { status: ask ? 400 : 502, body: { error: { code: 'assist_bad_request', message: '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.' } }, headers };
         }
       } catch {
         clearTimeout(timer);

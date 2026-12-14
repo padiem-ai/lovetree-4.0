@@ -44,7 +44,7 @@ export function askConversation(getContext) {
       if (previous !== stamp || (enabled && !wire.screen_context)) reset();
       previous = stamp;
       if (!enabled) return { question, item, history };
-      return fitAsk({ question, item: null, history, ...wire, ...(proof ? { history_proof: proof } : {}) });
+      return fitAsk({ question, history, ...wire, ...(proof ? { history_proof: proof } : {}) });
     }
     function remember(outcome) {
       if (enabled && (!safeText(question) || !safeText(outcome.text))) return reset();

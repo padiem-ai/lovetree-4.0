@@ -150,7 +150,12 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : (callerSignal ? { signal: callerSignal } : {}))
     });
-    if (ask && res?.status === 400 && (await res.json().catch(() => null))?.error?.code === 'ask_too_large') return { status: 'tooLarge', text: '' };
+    if (res?.status === 400 || res?.status === 502) {
+      const code = (await res.json?.().catch(() => null))?.error?.code;
+      if (code === 'assist_bad_request') return { status: 'badRequest', text: '' };
+      if (ask && code === 'assist_needs_moment') return { status: 'needsMoment', text: '' };
+      if (ask && code === 'ask_too_large') return { status: 'tooLarge', text: '' };
+    }
     if (ask && res?.status === 401) return { status: 'login', text: '' };
     if (ask && res?.status === 429) {
       const code = (await res.json().catch(() => null))?.error?.code;

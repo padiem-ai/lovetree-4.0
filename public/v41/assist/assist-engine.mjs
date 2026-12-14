@@ -79,6 +79,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   async function ask(question, item = null) {
     if (running || !question.trim()) return { status: 'invalid' };
     const ctx = getContext();
+    if (!ctx.screenContextEnabled && ctx.hasMoments === false) return { status: 'needsMoment' };
     const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
