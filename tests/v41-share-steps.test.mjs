@@ -50,14 +50,15 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   els['share-create-reason'] = fakeElement({textContent: '먼저 미리보기를 확인해 주세요.'});
   const member = {snapshot: () => ({owned: true, writable: true, dirty: false})};
   const discoverNow = {discover: discoverAnswer, has: false}; // has=false = 아직 서버 값을 못 본 상태(null)
+  let visibilityReads = 0, discoverReads = 0;
   const shareApi = {
     preview: async payload => { requests.push(['preview', payload]); return {ok: true, preview: {previewToken: 'tok-1', tree: {title: '윤슬', moments: [{title: '첫 순간', emotion: '설렘', date: '2026-11-01'}]}}}; },
-    create: async payload => { requests.push(['create', payload]); return {ok: true, share: {id: 'share-1', view: 'book'}}; },
+    create: async payload => { requests.push(['create', payload]); return {ok: true, share: {id: 'share-1', view: 'book'}, treeId: 'tree1', visibility: 'private', discover: discoverAnswer}; },
     list: async () => ({ok: true, shares: requests.filter(r => r[0] === 'list').length ? {id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false} : []}),
     setDiscoverable: async (id, next) => { requests.push(['discoverable', id, next]); return {ok: true}; },
     setTreeVisibility: async (treeId, visibility) => { requests.push(['visibility', treeId, visibility]); return visibilityAnswer; },
-    getTreeVisibility: async () => ({ok: true, visibility: 'public'}), // #830: 비공개는 누구나 무료 — 조회는 공개로 본다
-    getTreeDiscover: async () => ({ok: true, discover: discoverNow.discover}),
+    getTreeVisibility: async () => { visibilityReads += 1; return {ok: true, visibility: 'public'}; },
+    getTreeDiscover: async () => { discoverReads += 1; return {ok: true, discover: discoverNow.discover}; },
     setTreeDiscover: async (treeId, next) => { requests.push(['discover', treeId, next]); discoverNow.discover = next === true; return {ok: true}; }, // 261116 결정 — 스위치가 쓰는 discover 한 벌
     revoke: async id => { requests.push(['revoke', id]); return {ok: true}; }
   };
@@ -89,6 +90,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   });
   return {
     messages, els, calls, requests, shareSteps,
+    readCounts: () => ({visibilityReads, discoverReads}),
     stage: () => shareSteps.map(li => li.dataset.state).join(','),
     next: () => els['share-next'].textContent,
     reason: () => ({hidden: els['share-create-reason'].hidden, text: els['share-create-reason'].textContent}),
@@ -138,7 +140,13 @@ test('링크를 만들면 열어 보기 주소가 채워진다(#538: 둘러보�
   try {
     await h.messages.openSharePanel();
     await h.els['share-preview'].onclick();
+    const readsBeforeCreate = h.readCounts();
     await h.els['share-create'].onclick();
+    assert.deepEqual(h.readCounts(), readsBeforeCreate, '생성 응답의 상태를 쓰고 같은 값을 다시 조회하지 않는다');
+    assert.equal(h.els['share-vis-private'].getAttribute('aria-checked'), 'true', '응답의 나만 보기 상태를 그린다');
+    assert.equal(h.els['share-vis-public'].getAttribute('aria-checked'), 'false');
+    assert.equal(h.els['share-disc-off'].getAttribute('aria-checked'), 'true', '응답의 둘러보기 꺼짐을 유지한다');
+    assert.match(h.els['share-feedback'].textContent, /공개 상태와 둘러보기 설정은 그대로/);
     assert.equal(h.els['share-open'].href, 'https://lovetree-4-0.pages.dev/t/share-1');
     assert.equal(h.els['share-open'].hidden, false);
     assert.equal(h.stage(), 'done,done,done', '세 단계 모두 끝');
