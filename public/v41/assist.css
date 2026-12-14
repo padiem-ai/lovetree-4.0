@@ -85,6 +85,8 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
 .lt-assist-msg[data-role=user]{align-self:flex-end;max-width:88%}
 .lt-assist-msg[data-role=user] p{padding:8px 12px;border-radius:var(--lt-r-card);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .lt-assist-msg[data-role=assistant]>p{padding:8px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.lt-assist-greeting{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.lt-assist-greeting>p{padding:8px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
 /* 답 묶음 첫 줄 이름과 진행/완료 한 줄: 말풍선이 아니라 작은 안내 줄로 보인다. */
 .lt-assist-speaker{display:flex;align-items:center;gap:6px;color:var(--lt-muted);font-size:12px;font-weight:600;line-height:1.4}
 .lt-assist-progress{color:var(--lt-muted);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
@@ -159,7 +161,7 @@ body[data-lt-assist=side] #stage>iframe{width:calc(100% - 400px)}
   .lt-assist-panel .lt-assist-log{padding-block:6px;gap:6px}
   .lt-assist-panel .lt-assist-suggest{padding-block:4px 6px}
   .lt-assist-panel .lt-assist-suggest-head{margin-bottom:4px}
-  .lt-assist-panel .lt-assist-msg[data-kind=greeting]{gap:4px}
+  .lt-assist-panel .lt-assist-greeting{gap:4px}
   .lt-assist-panel .lt-assist-speaker{line-height:1.3}
   .lt-assist-panel .lt-assist-suggest-title{margin-bottom:4px}
   .lt-assist-panel .lt-assist-suggest-list{gap:6px}

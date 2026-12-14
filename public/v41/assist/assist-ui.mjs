@@ -491,10 +491,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const key = { translate: 'translate', help: 'help', quickadd: 'quickadd', tree: 'treeAsk', board: 'board', book: 'book', moment: 'moment' }[type];
     const ctx = getContext();
     const text = key ? t('assist.greeting.' + key) : (ctx.treeId && ctx.owned && ctx.writable ? t('assist.greeting.tree', { title: ctx.treeTitle || '' }) : t('assist.greeting.other'));
-    const box = h('div', { class: 'lt-assist-msg', 'data-role': 'assistant', 'data-kind': 'greeting' }, speakerNode(), h('p', { text }));
+    const box = h('div', { class: 'lt-assist-greeting', 'data-kind': 'greeting' }, h('p', { text }));
     // #2688: 트리 정리 인사일 때만 첫 말 바로 아래 빠른 답을 붙인다.
     if (!key || type === 'tree') { const row = quickRow(); if (row) box.append(row); }
-    return box;
+    return h('div', { class: 'lt-assist-msg', 'data-role': 'assistant' }, speakerNode(), box);
   }
 
   // #2613: 추천 칸 접기 — 키보드로 보낸 질문·추천 선택일 때만 '✦ 추천' 단추에 포커스를 옮긴다(테두리는 :focus-visible가 가른다).
