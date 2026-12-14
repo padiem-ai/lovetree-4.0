@@ -528,7 +528,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const help = typed === 'help';
     const quickadd = typed === 'quickadd';
     const nodes = card ? [card.element] : [greeting(typed)];
-    if (view.composer && initialContent && !card) {
+    const context = getContext();
+    const screened = context.screenContextEnabled === true;
+    // 휴대폰에서 인사·추천 아래가 잘려도 안내는 질문 입력 전부터 읽을 수 있게 한다.
+    if (view.composer) {
+      const warn = screened && !card && (context.owned || document.querySelector('#community-panel[open] #community-moments-panel:not([hidden])'));
+      const line = view.root.querySelector('[data-private-notice]');
+      if (warn && !line) view.log.before(h('p', { class: 'lt-assist-privacy lt-assist-context', 'data-private-notice': '', text: t('assist.question.private') }));
+      if (!warn) line?.remove();
+    }
+    if (!screened && view.composer && initialContent && !card) {
       const summary = t('assist.question.context', { title: initialContent.title || initialContent.id || '' });
       const preview = translate && initialContent.text ? ' · ' + initialContent.text.slice(0, 80) + (initialContent.text.length > 80 ? '…' : '') : '';
       nodes.push(h('details', { class: 'lt-assist-context' },
@@ -652,6 +661,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   function openPanel({ from = null, initialContent: content, card, keyboardFocus } = {}) {
     if (activeCard?.busy()) return;
     closeMini({ restoreFocus: false });
+    if (content === undefined && initialContent?.section) resetComposer();
     const view = ensure('panel');
     if (content !== undefined) {
       suggestOpen = true;
@@ -662,6 +672,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
       initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
       momentId = typeof content?.momentId === 'string' ? content.momentId : '';
+      if (initialContent && getContext().screenContextEnabled) Object.assign(initialContent, { momentId, section: content.section });
     }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
     // #2688: 대화가 비어 있으면 접혀 있던 추천 목록도 펼친 채로 보인다.

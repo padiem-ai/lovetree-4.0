@@ -10,7 +10,8 @@ export async function fetchAiAssistStatus(fetchImpl = (...args) => globalThis.fe
     const res = await fetchImpl('/api/ai-assist/status', { headers: { accept: 'application/json' } });
     if (!res?.ok) return { enabled: false, findEnabled: false, reviewEnabled: false };
     const data = await res.json();
-    return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true, reviewEnabled: data?.reviewEnabled === true };
+    return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true, reviewEnabled: data?.reviewEnabled === true,
+      ...(data?.screenContextEnabled === true ? { screenContextEnabled: true } : {}) };
   } catch {
     return { enabled: false, findEnabled: false, reviewEnabled: false };
   }
@@ -149,6 +150,12 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : (callerSignal ? { signal: callerSignal } : {}))
     });
+    if (res?.status === 400 || res?.status === 502) {
+      const code = (await res.json?.().catch(() => null))?.error?.code;
+      if (code === 'assist_bad_request') return { status: 'badRequest', text: '' };
+      if (ask && code === 'assist_needs_moment') return { status: 'needsMoment', text: '' };
+      if (ask && code === 'ask_too_large') return { status: 'tooLarge', text: '' };
+    }
     if (ask && res?.status === 401) return { status: 'login', text: '' };
     if (ask && res?.status === 429) {
       const code = (await res.json().catch(() => null))?.error?.code;
@@ -165,7 +172,11 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
     const decoder = new TextDecoder();
     let buffer = '';
     const handleBlock = (block) => {
-      if (ask && done) return;
+      if (ask && done) {
+        const proof = block.match(/^event: history_proof\ndata: ([a-f0-9]{64})$/);
+        if (proof) done.historyProof = proof[1];
+        return;
+      }
       let eventName = '';
       const dataLines = [];
       for (const line of block.split('\n')) {

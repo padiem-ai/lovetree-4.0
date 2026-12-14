@@ -106,6 +106,17 @@ fi
 if [[ -f "$source_root/public/v41/community-moments-order.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/community-moments-order.mjs" "$app/public/v41/community-moments-order.mjs"
 fi
+# 도우미 화면 자료 검증(server/assist-screen-context.js)이 화면과 같은 규칙 모듈(screen-context.mjs·tree-name)을 읽는다. 이전 소스로 되돌릴 때는 없다.
+install -d -m 0755 "$app/public/v41/assist"
+if [[ -f "$source_root/public/v41/assist/screen-context.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/assist/screen-context.mjs" "$app/public/v41/assist/screen-context.mjs"
+fi
+if [[ -f "$source_root/public/v41/tree-name.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/tree-name.mjs" "$app/public/v41/tree-name.mjs"
+fi
+if [[ -f "$source_root/public/v41/tree-name.js" ]]; then
+  install -m 0644 "$source_root/public/v41/tree-name.js" "$app/public/v41/tree-name.js"
+fi
 install -m 0644 "$source_root/public/v41/youtube-id.mjs" "$app/public/v41/youtube-id.mjs"
 if [[ -f "$source_root/public/v41/youtube-id.js" ]]; then
   install -m 0644 "$source_root/public/v41/youtube-id.js" "$app/public/v41/youtube-id.js"

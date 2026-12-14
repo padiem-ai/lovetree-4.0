@@ -454,7 +454,7 @@ if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=
    beforeOpen:()=>shellDialogs?.requestClose?.('account-settings'),
    makeContent:()=>{
     const tab=document.querySelector('#account-settings [role=tab][aria-selected="true"]');
-    return {type:'help',id:'settings',title:t('assist.entry.usageTitle'),text:t('assist.entry.settingsContext',{tab:tab?.textContent.trim()||t('account.settings')})};
+    return {type:'help',id:'settings',section:tab?.id.replace(/^settings-tab-/,''),title:t('assist.entry.usageTitle'),text:t('assist.entry.settingsContext',{tab:tab?.textContent.trim()||t('account.settings')})};
    },
   })).catch(()=>{row.remove();});
  }
