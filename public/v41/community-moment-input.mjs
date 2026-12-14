@@ -1,7 +1,7 @@
 export function bindMomentNavigation({up,down,stage,step}){
  up.onclick=()=>step(-1);
  down.onclick=()=>step(1);
- stage.addEventListener('wheel',event=>{if(event.target?.closest?.('.moments-media,.moments-card')||Math.abs(event.deltaY)<4)return;event.preventDefault();step(event.deltaY>0?1:-1);},{passive:false});
+ stage.addEventListener('wheel',event=>{if(event.target?.closest?.('.moments-media,.moments-card,.moments-preview-list')||Math.abs(event.deltaY)<4)return;event.preventDefault();step(event.deltaY>0?1:-1);},{passive:false});
 }
 
 export function bindMomentInput({panel,commentsDialog,addDialog,stage,toolbar,step}){

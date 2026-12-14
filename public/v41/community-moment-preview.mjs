@@ -23,7 +23,19 @@ export function createMomentPreviews(stage,previewCard){
   const title=el('h2','',label),note=el('small','moments-preview-note');
   heading.append(title,note);
   const list=el('div','moments-preview-list');
-  column.append(heading,list);stage.append(column);
+  const toggle=el('button','moments-preview-toggle');toggle.type='button';
+  const key='lt41.momentPane.'+side;
+  let collapsed=false;try{collapsed=localStorage.getItem(key)==='1';}catch{}
+  const paint=()=>{
+   column.classList.toggle('is-collapsed',collapsed);
+   stage.classList.toggle('moments-pane-'+side+'-collapsed',collapsed);
+   toggle.setAttribute('aria-expanded',String(!collapsed));
+   toggle.setAttribute('aria-label',t('explore.pane'+(side==='previous'?'Left':'Right')+(collapsed?'Open':'Close')));
+   toggle.textContent=collapsed?(side==='previous'?'▶':'◀'):(side==='previous'?'◀':'▶');
+  };
+  toggle.onclick=()=>{collapsed=!collapsed;try{localStorage.setItem(key,collapsed?'1':'0');}catch{}paint();};
+  column.addEventListener('click',event=>{if(sidePreviews?.matches&&collapsed&&!toggle.contains(event.target))toggle.click();});
+  heading.append(toggle);column.append(heading,list);stage.append(column);paint();
   return {column,heading,title,note,list};
  }
  const previousPreview=previewColumn('previous',t('explore.prevMomentAria'));
