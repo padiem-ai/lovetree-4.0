@@ -229,7 +229,11 @@ function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {
 }
 
 export function discoverPreview(tree, view) {
-  if (view === 'shelf') return { title: previewText(tree.title, 60), videoId: previewVideoId(videoShelfCover(tree)?.url) };
+  if (view === 'shelf') {
+    const cover = videoShelfCover(tree);
+    const scene = Number(/\/mq([123])\.jpg(?:[?#]|$)/.exec(cover?.thumbnailUrl || '')?.[1] || 0);
+    return { title: previewText(tree.title, 60), videoId: previewVideoId(cover?.url), scene };
+  }
   if (view === 'board') return { moments: tree.moments.slice(0, BOARD_LIMIT).map(moment => ({
     videoId: previewVideoId(moment.url), emotion: previewText(moment.emotion, 12), note: previewText(moment.note, 80)
   })) };
