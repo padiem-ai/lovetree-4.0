@@ -303,6 +303,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const paintSeenProgress=()=>{if(!totalVisible||!items.length){seenProgress.hidden=true;return;}seenProgress.hidden=false;seenProgress.textContent=t('discover.seenProgress',{total:totalVisible,seen:Math.min(items.length,totalVisible)});};
  let returnScrollTop=null;
  let visitReturn=null;
+ let visitScrollToken=0;
  let treesLoaded=false;
  // #2440: 지역 고르기 상태는 순간 모듈 연결부 위(REGION_KEY)에 있다 — 아래는 고르기 판만 그린다.
  // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
@@ -1207,6 +1208,30 @@ if(Array.isArray(state.list)){draw();return;}
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
   const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
+  // D21: 복귀 직후 바로 대입하면 위쪽 뼈대·글꼴·그림이 늦게 자리 잡을 때 스크롤 앵커가 원래 자리를 밀 수 있다.
+  // 목록 높이와 글꼴·그림이 안정된 뒤(늦어도 제한 시간 안) 원래 자리로 돌린다. 그 사이 사용자가 직접 스크롤하면 맡기지 않는다.
+  const restoreVisitScroll=(resume)=>{
+   const token=++visitScrollToken;
+   const cancelled=()=>token!==visitScrollToken||!dialog.open||currentTab!=='trees'||hashNow()!==resume.hash;
+   const cancelOnInput=()=>{if(token===visitScrollToken)visitScrollToken++;};
+   dialog.addEventListener?.('wheel',cancelOnInput,{once:true,passive:true});
+   dialog.addEventListener?.('touchmove',cancelOnInput,{once:true,passive:true});
+   const raf=cb=>{if(typeof requestAnimationFrame==='function')requestAnimationFrame(cb);else setTimeout(cb,16);};
+   (async()=>{
+    try{await document.fonts?.ready;}catch{}
+    const pending=(typeof list.querySelectorAll==='function'?[...list.querySelectorAll('img')]:[]).filter(img=>!img.complete);
+    if(pending.length)await Promise.race([Promise.allSettled(pending.map(img=>img.decode?.().catch(()=>{}))),new Promise(r=>setTimeout(r,1500))]);
+    const deadline=Date.now()+1200;
+    while(!cancelled()&&document.querySelector('#community-panel .community-stages-skeleton')&&Date.now()<deadline)await new Promise(r=>raf(r));
+    await new Promise(r=>raf(()=>raf(r)));
+    dialog.removeEventListener?.('wheel',cancelOnInput);
+    dialog.removeEventListener?.('touchmove',cancelOnInput);
+    if(cancelled())return;
+    dialog.scrollTop=resume.scrollTop;
+    const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
+    (card?.querySelector('.community-card-open')||card)?.focus?.({preventScroll:true});
+   })();
+  };
   const openPanel=()=>{
    if(dialog.open)return;
    // #1918 40번: 회원이면 열 때 서버의 그만 보기 목록을 받는다(로그아웃 방문자는 요청하지 않는다).
@@ -1222,9 +1247,7 @@ if(Array.isArray(state.list)){draw();return;}
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
    const resume=visitReturn;visitReturn=null;
    if(!wantMoments&&resume?.hash===hashNow()&&treesLoaded&&!loading){
-    dialog.scrollTop=resume.scrollTop;
-    const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
-    (card?.querySelector('.community-card-open')||card)?.focus?.({preventScroll:true});
+    restoreVisitScroll(resume);
     painted('trees',()=>!loading&&!!list.firstElementChild);
     return;
    }
@@ -1246,7 +1269,7 @@ if(Array.isArray(state.list)){draw();return;}
     applyMomentsAddress(scope);
    }
   });
- dialog.addEventListener('close',()=>{if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
+ dialog.addEventListener('close',()=>{visitScrollToken++;if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');if(returnScrollTop!==null){dialog.scrollTop=returnScrollTop;returnScrollTop=null;}[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus({preventScroll:true});});
