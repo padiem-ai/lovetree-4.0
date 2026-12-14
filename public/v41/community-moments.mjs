@@ -1167,6 +1167,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(panelActive)return;
   panelActive=true;
   treeRefreshTimer=setInterval(refreshPublicTrees,30000);
+  // Node 하네스에서는 창 닫기 없이 전역 객체를 되돌리는 시험이 있어, 갱신 타이머가 시험 종료를 붙잡지 않게 한다.
+  // 브라우저 timer id는 숫자라 unref가 없고, 닫기·탭 이동의 deactivate에서는 어느 환경이나 clearInterval로 끈다.
+  treeRefreshTimer?.unref?.();
   const sharedContext=String(getShareContext?.()||'');
   applyRememberedArtist();
   if(!scopeSettled&&!sharedContext){
