@@ -23,6 +23,7 @@ import {SERVICE, GO_TREES, READ_BOOK, VIEW_TREE, NEW_TREE, BOOK_IS_READING} from
 import {mediaLinkView} from '../media.js';
 import {createView} from './lifecycle.js';
 import {safeZoneOf, zoneOverlapArea} from '../../public/v41/orbit-safe-zone.mjs';
+import '../../public/v41/toast-timer.js';
 
 export const ORBIT_EXAMPLE = {
   id: 'orbit-example', title: '다시, 그 순간으로', subject: '감상 예시', updatedAt: '2026-01-01',
@@ -417,6 +418,24 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   let picking=initialPicking===true||momentList?.initialPicking===true;
   let pickedKeys=new Set();
   let indexNotice=(initialNotice&&initialNotice.text)?initialNotice:((momentList?.initialNotice&&momentList.initialNotice.text)?momentList.initialNotice:null);
+  // #2714 후속: 되돌리기는 읽고 누를 시간이 필요하다. 안내 노드를 다시 그려도 같은 시계가 남는다.
+  const moveNoticeTimer=globalThis.LTToastTimer.createToastTimer();
+  const MOVE_NOTICE_MS=globalThis.LTToastTimer.ACTION_TOAST_MS||10000;
+  function finishMoveNotice(){
+   moveNoticeTimer.cancel();indexNotice=null;
+   try{parent.postMessage({type:MSG.momentsOpened,noticeDone:true},location.origin)}catch{}
+  }
+  function armMoveNotice(){
+   moveNoticeTimer.cancel();
+   if(indexNotice?.text)moveNoticeTimer.arm(null,MOVE_NOTICE_MS,()=>{finishMoveNotice();index();});
+  }
+  function syncMoveNoticeInteraction(){
+   const bar=dialog.querySelector('.index-move-feedback'),active=shadow.activeElement||document.activeElement;
+   moveNoticeTimer.setHovering(!!bar?.matches(':hover'));
+   moveNoticeTimer.setFocusing(!!(bar&&active&&bar.contains(active)));
+  }
+  track(()=>moveNoticeTimer.cancel());
+  armMoveNotice();
   let moveMenuFor=null; // 옮기기 메뉴를 띄운 대상('picked' 또는 행 key)
   let suppressClickKey=''; // 손가락 길게 누른 뒤 이어지는 click이 상세를 열지 않게 한 번만 막는다
   const listRows=()=>momentList?filterMomentEntries(momentList.entries,listFilter):all;
@@ -481,6 +500,10 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  extraCSS+=`.recent-video-unavailable-note{display:none;position:absolute;right:10px;bottom:10px;z-index:3;padding:5px 8px;max-width:calc(100% - 20px);border:1px solid var(--lt-gold-line);border-radius:8px;background:color-mix(in srgb,var(--lt-stage) 90%,transparent);color:var(--lt-pearl);font:600 11px/1.3 var(--ui);pointer-events:none}.recent-media[data-recent-playback=unavailable]:not([data-recent-state=failed]) .recent-video-unavailable-note{display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback{padding:0;background:transparent;display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback>.lt-fallback-card{box-sizing:border-box;width:100%;height:100%;min-height:0;border:0;border-radius:0}:host([data-lt-theme=garden]) .recent-video-unavailable-note{background:var(--lt-paper);color:var(--lt-ink)}`;
  performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}${stateNoticeCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">${t('header.homeMoments')}</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="lt-home-failed" hidden></div><div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?t('home.firstEyebrow'):t('home.memberEyebrow')}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?t('home.firstTitle'):t('home.memberTitle')}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?`${t('home.firstDesc1')}<br>${t('home.firstDesc2')}`:t('home.memberDesc')}</p>${recentMoment?renderedRecent:''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?t('home.newTree'):t('home.continueMoment')}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?t('home.exampleView'):t('home.newTree')}</button><button class="subtleBtn" data-do="trees">${titlePending?'':t('header.homeShelf')}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
  const app=shadow.querySelector('.app'),world=shadow.querySelector('.world'),dialog=shadow.querySelector('dialog');
+ dialog.addEventListener('mouseover',syncMoveNoticeInteraction,{signal});
+ dialog.addEventListener('mouseout',syncMoveNoticeInteraction,{signal});
+ dialog.addEventListener('focusin',syncMoveNoticeInteraction,{signal});
+ dialog.addEventListener('focusout',()=>{queueMicrotask(syncMoveNoticeInteraction);},{signal});
  const centerTitle=shadow.querySelector('.center');
  const pendingIndicator=centerTitle?.querySelector('.lt-home-pending-indicator');
  let pendingShowTimer=0,pendingSlowTimer=0;
@@ -855,7 +878,7 @@ dialog.addEventListener('close',()=>{
   // #776가 쓸 문(2026-11-17): 목록을 열 때 트리 칩·고르기·안내를 정해 받을 수 있다(인자만 열어 두었다).
   if(options.treeFilter!==undefined)listFilter=options.treeFilter||'all';
   if(options.picking!==undefined)picking=options.picking===true;
-  if(options.notice!==undefined)indexNotice=options.notice||null;
+  if(options.notice!==undefined){indexNotice=options.notice||null;armMoveNotice();}
   if(!canMoveMoments())picking=false;
   // #678 후속(꼬리표 걸러 보기): 고른 꼬리표가 모두 붙은 순간만 남긴다(그리고). 꼬리표가 하나도 없는
   // 트리에서는 꼬리표 줄 자체가 숨는다(facets가 비면 tagRowMarkup이 빈 문자열).
@@ -968,7 +991,7 @@ dialog.addEventListener('close',()=>{
   });
   dialog.querySelectorAll('[data-move-undo]').forEach(b=>b.onclick=()=>{
    const undo=indexNotice&&indexNotice.undo;
-   indexNotice=null;
+   finishMoveNotice();
    if(undo&&Array.isArray(undo.records)&&undo.records.length){
     actions.moveMoments({records:undo.records,undoMove:true,noticeText:t('index.undoDone')});
    }
@@ -976,6 +999,7 @@ dialog.addEventListener('close',()=>{
   });
   // #2630: 옮기기 메뉴가 열리면 첫 대상으로 초점을 옮긴다(키보드로 바로 고를 수 있게).
   if(moveMenuFor){const firstTarget=dialog.querySelector('.index-move-menu [data-move-to]');if(firstTarget)firstTarget.focus({preventScroll:true});}
+  syncMoveNoticeInteraction();
   // — 끌기(2026-11-17): 칩을 끌어 순서를 바꾸고, 행을 칩에 끌어다 옮긴다. 마우스는 바로, 손가락은 길게 누른 뒤(행은 메뉴로).
   let dragState=null;
   const chipAt=(x,y)=>[...dialog.querySelectorAll('[data-tree-filter]')].find(b=>{const r=b.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||null;
@@ -1083,7 +1107,7 @@ const toggleRecentPlay=btn=>{if(!recentMoment)return;const card=shadow.querySele
 addEventListener('popstate',()=>{if(recentFrame&&recentHistory){recentHistory=false;const btn=shadow.querySelector('[data-recent-play]');if(btn){toggleRecentPlay(btn);btn.focus();}}},{signal});
 shadow.addEventListener('keydown',e=>{if(e.key==='Escape'&&recentFrame){const btn=shadow.querySelector('[data-recent-play]');if(btn){e.preventDefault();toggleRecentPlay(btn);btn.focus();}}},{signal});
 shadow.addEventListener('click',e=>{const play=e.target.closest('[data-recent-play]');if(play){e.stopPropagation();toggleRecentPlay(play);return;}const b=e.target.closest('button');if(!b){if(!e.target.closest?.('[data-lt-title-edit]')&&e.target.closest?.('[data-do=recent]'))openRecent();return;}if(b.dataset.next){if(suppressClickKey&&suppressClickKey===b.dataset.next){suppressClickKey='';return;}if(picking){const key=b.dataset.next;if(pickedKeys.has(key))pickedKeys.delete(key);else pickedKeys.add(key);index();return;}focus(findMoment(b.dataset.next));return;}switch(b.dataset.do){case'close':dialog.close();break;case'new':actions.requestMoment('new');break;case'example':actions.community();break;case'title-retry':window.parent.location.reload();break;case'trees':actions.navigate('trees');break;case'continue':focus(lastCard);break;case'index':index();break;case'recent':if(!e.target.closest?.('[data-lt-title-edit]'))openRecent();break;}},{signal});
- dialog.addEventListener('close',()=>{opener?.focus();syncMotion();schedule();tagSelected.clear();tagExpanded.clear();picking=false;pickedKeys.clear();moveMenuFor=null;suppressClickKey='';indexNotice=null;},{signal});
+ dialog.addEventListener('close',()=>{opener?.focus();syncMotion();schedule();tagSelected.clear();tagExpanded.clear();picking=false;pickedKeys.clear();moveMenuFor=null;suppressClickKey='';finishMoveNotice();},{signal});
  dialog.addEventListener('close',()=>{opener?.focus();syncMotion();schedule();tagSelected.clear();tagExpanded.clear();},{signal});
  // 목록 창도 바깥(동영상 뒤 배경)을 누르면 닫힌다(2026-11-16 대표 지적) — 상세 창은 '맨 위 창 하나' 규칙 그대로.
  dialog.addEventListener('click',event=>{if(event.target===dialog&&!dialog.querySelector('.detail-grid'))dialog.close();},{signal});

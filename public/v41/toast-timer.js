@@ -1,9 +1,9 @@
 // 안내(토스트) 시간 한 벌(#1273 9번). 보드 스크립트가 일반 스크립트라 전역에 올린다.
-// 단추가 있는 안내는 8초, 단추 없는 안내는 기존 시간(2.2초)을 쓴다.
+// 단추가 있는 안내는 10초, 단추 없는 안내는 기존 시간(2.2초)을 쓴다.
 // 마우스나 초점이 안내 안으로 들어가면 남은 시간을 멈추고, 벗어나면 이어서 센다.
 (function () {
   var PLAIN_TOAST_MS = 2200;
-  var ACTION_TOAST_MS = 8000;
+  var ACTION_TOAST_MS = 10000;
 
   function createToastTimer(options) {
     var opts = options || {};
@@ -59,6 +59,9 @@
         hovering = false;
         focusing = false;
       },
+      // 목록처럼 안내 노드를 다시 그리는 화면은 부모에 위임한 사건으로도 멈춤을 전한다.
+      setHovering: function (value) { hovering = !!value; if (hovering) stopClock(); else startClock(); },
+      setFocusing: function (value) { focusing = !!value; if (focusing) stopClock(); else startClock(); },
       snapshot: function () {
         return job ? { remaining: job.remaining, paused: hovering || focusing } : null;
       }

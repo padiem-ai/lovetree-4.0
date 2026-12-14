@@ -367,7 +367,9 @@ export function watchFrameMessages(deps, openSharePanel) {
       setCurrent(data.view === 'board' ? 'track58-pinboard.html' : 'track56-network.html'); choose(data.treeId); writeLocation();
     }
     // #394: 첫 화면이 순간 목록을 열었다(시작 트리 전달 완료) — 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
-    if (data?.type === MSG.momentsOpened) delete window.LT41_MOMENTS_OPEN;
+    // 되돌리기 안내는 홈에서 10초 동안 관리한다. 만료·닫기 신호가 올 때만 열기 요청과 기록을 거둬
+    // 목록 갱신·다른 화면을 거쳐 같은 홈을 다시 그려도 그사이에는 복원한다.
+    if (data?.type === MSG.momentsOpened && data.noticeDone) delete window.LT41_MOMENTS_OPEN;
     if (data?.type === MSG.start) { requireLogin('first'); return; }
     if (data?.type === MSG.account) {
       if (getMember()?.snapshot().owned) openAccountMenu(); else $('account-entry').click();
