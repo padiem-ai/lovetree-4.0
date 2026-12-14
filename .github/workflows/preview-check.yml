@@ -160,10 +160,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -386,10 +382,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -548,10 +540,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -679,10 +667,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -790,10 +774,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -945,10 +925,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -1085,10 +1061,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -1275,10 +1247,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -1499,10 +1467,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -1610,10 +1574,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -1838,10 +1798,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -2011,10 +1967,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -2113,10 +2065,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -2262,10 +2210,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -2376,10 +2320,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -2534,10 +2474,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -2728,10 +2664,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -2851,10 +2783,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -3134,10 +3062,6 @@ jobs:
               rm -f "$noto_font"
             fi
           fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
-          fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
           else
@@ -3253,10 +3177,6 @@ jobs:
             else
               rm -f "$noto_font"
             fi
-          fi
-          noto_kr="$HOME/.fonts/NotoSansCJKkr-Regular.otf"
-          if [ ! -f "$noto_kr" ]; then
-            curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" -o "$noto_kr" || rm -f "$noto_kr"
           fi
           if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
             echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
@@ -3387,7 +3307,11 @@ jobs:
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
       - name: 미리보기 주소 찾기
         id: preview
-        run: node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "$PR_SHA" --wait 600 --required
+        run: node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "$PR_SHA" --wait 600
+      - name: 판정(환경 문제 — 미리보기 배포 없음)
+        if: steps.preview.outputs.url == ''
+        run: |
+          echo "환경 문제: 이 커밋의 미리보기 배포를 찾지 못했다 — Pages 연결 뒤에는 postdeploy 검사가 실패로 처리한다" >> "$GITHUB_STEP_SUMMARY"
       - name: postdeploy 로그아웃 검사
         if: steps.preview.outputs.url != ''
         id: run

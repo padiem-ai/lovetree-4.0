@@ -858,6 +858,7 @@ test('#2015 스위치 꺼짐(기본): 기본 문패 표시 — 테두리·전환
         assert.match(state.tint, /^[1-4]$/, key + ' 문패 표지 색 번호');
         assert.match(state.captionClass, /lt-visit-plate/, key + ' 기본 문패');
         assert.match(state.caption, /lt-plate-name.*다른 공개 트리/);assert.match(state.caption,/구경 중/);assert.match(state.caption,/lt-visit-exit/);
+        for (let i = 0; i < 60 && !run.requests.some((r) => r.includes('same-moment')); i++) await h.page.waitForTimeout(250);
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
       } finally {
         await h.ctx.close();
@@ -899,6 +900,7 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
         assert.equal(state.exitHref, '#explore', key + ' 나가기는 들어오기 전 화면');
         assert.equal(state.theme, null, key + ' 방문 중 기기 저장 읽기 0');
         assert.equal(state.tryRaw, null, key + ' 방문 중에는 스위치 값도 읽히지 않는다(들어오기 전에 읽어 둔 값만 쓴다)');
+        for (let i = 0; i < 60 && !run.requests.some((r) => r.includes('same-moment')); i++) await h.page.waitForTimeout(250);
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 켜도 방문에 들어갈 때 나가는 요청이 늘지 않는다');
         await h.page.click('#lt-visitor-caption .lt-visit-exit');
         await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });

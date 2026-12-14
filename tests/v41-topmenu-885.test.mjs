@@ -76,6 +76,8 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const capture=async (name)=>{if(shots)await page.screenshot({path:`${shots}/${key}-${name}.png`,animations:'disabled'});};
           const count=frame.locator('.home-count-name').filter({hasText:/^모두의 순간$/});
           await count.waitFor({state:'visible',timeout:15000});
+          await count.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(400);
           const stats=await frame.locator('.home-count-item').evaluateAll(elements=>elements.map(el=>{
             const box=el.getBoundingClientRect();
             const shift=frameElement.getBoundingClientRect();
