@@ -107,6 +107,8 @@ export function createScreens(deps) {
   }
 
   function showInFrame(url, title, afterReveal) {
+    const token = ++viewToken;
+    clearTimeout(blankTimer);
     emptyScreen = null;
     const active = $('view'), next = $('view-next');
     // #1300: 공유 감상 진입은 안쪽 문서가 보이기 전까지 로딩 화면을 유지한다.
@@ -116,7 +118,7 @@ export function createScreens(deps) {
     const loadedInitial = frame => {
       if (!shareLoading) return;
       const finish = () => {
-        if (getSource() !== 'share' || frame !== $('view')) return;
+        if (token !== viewToken || getSource() !== 'share' || frame !== $('view')) return;
         try { if (!sameScreenUrl(frame.contentWindow.location.href, url)) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
         $('empty').hidden = true;
       };
@@ -127,7 +129,7 @@ export function createScreens(deps) {
       active.title = title;
       loadedInitial(active);
       observeNavigation(active, url, viewForFile(getCurrent()));
-      active.addEventListener('load', () => afterReveal?.(), { once: true });
+      active.addEventListener('load', () => { if (token === viewToken) afterReveal?.(); }, { once: true });
       active.contentWindow.location.replace(url);
       return;
     }
@@ -142,15 +144,13 @@ export function createScreens(deps) {
       active.title = title;
       loadedInitial(active);
       observeNavigation(active, url, viewForFile(getCurrent()));
-      active.addEventListener('load', () => afterReveal?.(), { once: true });
+      active.addEventListener('load', () => { if (token === viewToken) afterReveal?.(); }, { once: true });
       active.contentWindow.location.replace(url);
       return;
     }
     // #428: 뒤에서 불러오는 동안 이 장은 초점을 받지 않는다.
     setFrameFocusGuard(next, true);
-    const token = ++viewToken;
     // #996: 앞 전환이 비우려던 프레임은 이제 새 불러오기의 대상이다 — 대기 중인 비우기를 취소한다.
-    clearTimeout(blankTimer);
     let settled = false;
     // #2096: 스타일시트가 아직 적용되지 않은 문서를 내보면 안 내용이 한 번 그려졌다가 다시 뒤집힌다(큰 CLS·깜빡임).
     // 글꼴이 늦어도 화면은 넘어가되(아래 기한), 스타일시트가 받아지는 동안은 내보내기를 미룬다.

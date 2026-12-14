@@ -952,6 +952,7 @@ export default {
   'index.movePicked': 'Move ({count})',
   'index.moveOne': 'Move',
   'index.movedCount': 'Moved {count} to {label}.',
+  'index.undoDone': 'Moved back to the original tree.',
   'index.filterScrollPrev': 'Scroll trees left',
   'index.filterScrollNext': 'Scroll trees right',
   'index.pickAria': 'Select moment',

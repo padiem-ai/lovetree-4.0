@@ -242,33 +242,53 @@ export function watchFrameMessages(deps, openSharePanel) {
     // member.apply('moveMoment') 한 길(cleanup.mjs와 같다). 옮긴 뒤에는 지금 보기를 다시 그려 목록을
     // 열어 둔다(LT41_MOMENTS_OPEN을 되살려 목록이 다시 뜰 때 같은 목록·되돌리기 안내를 받게 한다).
     if (data?.type === MSG.moveMoments && getSource() === 'server') {
+      // 되돌리기: 옮기기 때 기록한 record로 통째로 되돌린다(새 옮기기로 만들지 않는다).
+      if (data.undoMove) {
+        const records = Array.isArray(data.records) ? data.records : [];
+        if (!records.length) return;
+        try {
+          for (const record of [...records].reverse()) getMember().apply('undoOrganize', { record }, { treeId: record.fromTreeId });
+        } catch (error) { notify(error?.message || '되돌리지 못했어요.'); return; }
+        notify(data.noticeText || '원래 트리로 되돌렸어요.');
+        window.LT41_MOMENTS_OPEN = { treeId: String(data.keepTreeId || 'all'), notice: { text: String(data.noticeText || ''), undo: null } };
+        show(getCurrent());
+        return;
+      }
       const wanted = Array.isArray(data.pairs) && data.pairs.length
         ? data.pairs.map(p => ({ id: String(p?.id || ''), fromTreeId: String(p?.fromTreeId || ''), toTreeId: String(p?.toTreeId || data.toTreeId || '') })).filter(p => p.id && p.toTreeId)
         : (Array.isArray(data.momentIds) ? data.momentIds.map(id => ({ id: String(id || ''), fromTreeId: String(data.fromTreeId || ''), toTreeId: String(data.toTreeId || '') })).filter(p => p.id && p.toTreeId) : []);
       if (!wanted.length) return;
-      const movedPairs = [];
+      // 각 순간이 실제로 있는 트리를 출발로 잡고(출발==도착은 뺀다), 출발·도착 쌍으로 묶어 한 번씩 옮긴다.
+      // 되돌리기 기록(record)도 쌍마다 남긴다 — 되돌리면 원래 트리·원래 자리로 정확히 돌아간다.
+      const seen = new Set();
+      const groups = new Map();
+      for (const item of wanted) {
+        const model = getModel();
+        const from = (item.fromTreeId && model?.trees.find(t => t.id === item.fromTreeId && t.moments.some(m => m.id === item.id)))
+          || model?.trees.find(t => t.moments.some(m => m.id === item.id));
+        if (!from) continue;
+        const toTree = model?.trees.find(t => t.id === item.toTreeId);
+        if (!toTree || from.id === toTree.id) continue;
+        const once = from.id + '|' + toTree.id + '|' + item.id;
+        if (seen.has(once)) continue;
+        seen.add(once);
+        const key = from.id + '|' + toTree.id;
+        if (!groups.has(key)) groups.set(key, { fromTreeId: from.id, toTreeId: toTree.id, momentIds: [] });
+        groups.get(key).momentIds.push(item.id);
+      }
+      if (!groups.size) return;
+      const records = [];
       try {
-        for (const wantedItem of wanted) {
-          const toTree = getModel()?.trees.find(t => t.id === wantedItem.toTreeId);
-          if (!toTree) continue;
-          const from = wantedItem.fromTreeId && getModel()?.trees.find(t => t.id === wantedItem.fromTreeId && t.moments.some(m => m.id === wantedItem.id))
-            || getModel()?.trees.find(t => t.moments.some(m => m.id === wantedItem.id));
-          if (!from || from.id === toTree.id) continue;
-          try{getMember().apply('moveMoment', { toTreeId: toTree.id }, { treeId: from.id, momentId: wantedItem.id });}catch(err){throw err;}
-          movedPairs.push({ id: wantedItem.id, fromTreeId: from.id });
+        for (const group of groups.values()) {
+          const result = getMember().apply('organizeMoments', { mode: 'move', momentIds: group.momentIds, toTreeIds: [group.toTreeId] }, { treeId: group.fromTreeId });
+          if (result?.record) records.push(result.record);
         }
       } catch (error) { notify(error?.message || '옮기지 못했어요. 다시 시도해 주세요.'); return; }
-      if (!movedPairs.length) return;
+      if (!records.length) return;
       notify(data.noticeText || '옮겼어요.');
-      // 되돌리기는 출발 트리가 남아 있을 때만(정리 창의 canUndo 규칙과 같다) — 옮기고 비워진 트리는
-      // 삭제되므로 그 짝은 되돌릴 수 없다.
-      const undoPairs = movedPairs.filter(p => getModel()?.trees.some(t => t.id === p.fromTreeId))
-        .map(p => ({ id: p.id, fromTreeId: data.toTreeId || '', toTreeId: p.fromTreeId }));
-      // 목록 유지: 옮긴 뒤 지금 보기를 다시 그린다 — 되돌리기 짝을 함께 넘겨 목록 창의 되돌리기가 쓴다
-      // (undo의 fromTreeId는 옮겨진 지금 자리, toTreeId는 원래 자리다).
       window.LT41_MOMENTS_OPEN = {
         treeId: String(data.keepTreeId || 'all'),
-        notice: { text: String(data.noticeText || ''), undo: undoPairs.length ? { pairs: undoPairs, toTreeId: movedPairs[0].fromTreeId } : null }
+        notice: { text: String(data.noticeText || ''), undo: { records } }
       };
       show(getCurrent());
       return;

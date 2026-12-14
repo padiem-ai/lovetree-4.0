@@ -923,7 +923,8 @@ test('#2630 나의 순간 목록: 줄 높이 통일·고르기 중 숨김·N개 
       assert.match(moveFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요.*되돌리기/, `옮긴 뒤 안내 ${moveFeedback}`);
       await orbitLoc().locator('[data-move-undo]').click();
       const undoFeedback = await waitFeedbackChanged(moveFeedback);
-      assert.match(undoFeedback.replace(/\s+/g, ' '), /2개를 .*로 옮겼어요/, `되돌린 뒤 안내 ${undoFeedback}`);
+      assert.match(undoFeedback.replace(/\s+/g, ' '), /^원래 트리로 되돌렸어요\.?$/, `되돌린 뒤 안내 ${undoFeedback}`);
+      assert.equal(await orbitLoc().locator('[data-move-undo]').count(), 0, '되돌린 뒤 되돌리기 단추가 없다');
       let drag = null;
       for (let attempt = 0; attempt < 10 && !drag; attempt++) {
         try { drag = await (await liveFrame()).evaluate(() => {
@@ -995,4 +996,126 @@ test('#2630 정원 옮기기 메뉴 바탕은 테마 색', { skip: REQUIRE952 ? 
     assert.notEqual(bg.bg, 'rgb(27, 21, 32)', '밤 메뉴 바탕(#1b1520)이 아니다');
     assert.deepEqual(h.errors, [], '페이지 오류 없음');
   } finally { await close952(h); } } finally { await browser.close(); }
+});
+
+test('#2688후속 나의 순간 옮기기: 줄 옮기기는 목록을 열고 골라야 옮기며 되돌리기는 원래 트리·자리로 돌아간다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async (t) => {
+  const browser = await chromium952.launch({ headless: true });
+  t.after(async () => { await browser.close().catch(() => {}); });
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const makeTree = (name, titles) => {
+    let tree = createTree({ subject: name, title: name, date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+    tree.moments[0].title = titles[0];
+    for (const title of titles.slice(1)) tree = addMoment(tree, { title, note: '', emotion: '평온', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+    return tree;
+  };
+  const trees = [makeTree('남돌', ['표적 순간', '남돌 둘째']), makeTree('NMIXX', ['엔믹스 순간']), makeTree('빌리 하루나', ['빌리 순간'])];
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const h = await boot952(browser, { member: true, width: 1440, routes });
+  const frameLoc = () => h.page.frameLocator('#view');
+  const momentOf = (title) => h.page.evaluate((t) => {
+    for (const tree of window.LT41?.trees || []) {
+      const m = tree.moments.find(x => x.title === t);
+      if (m) return { treeId: tree.id, treeTitle: tree.title || tree.subject, parentId: m.parentId ?? null };
+    }
+    return null;
+  }, title);
+  const waitFeedback = async (re) => {
+    const end = Date.now() + 20000;
+    for (;;) {
+      const text = await frameLoc().locator('.index-move-feedback').innerText({ timeout: 1500 }).catch(() => '');
+      if (text && re.test(text.replace(/\s+/g, ' '))) return text;
+      if (Date.now() > end) throw new Error('안내가 오지 않았다: ' + re);
+      await h.page.waitForTimeout(300);
+    }
+  };
+  try {
+    await openList1887(h);
+    const before = await momentOf('표적 순간');
+    assert.ok(before && before.treeTitle === '남돌', '처음에는 남돌에 있다 ' + JSON.stringify(before));
+    // 줄 오른쪽 '옮기기'만 눌러서는 옮겨지지 않는다 — 그 줄 아래에 고를 목록이 열린다.
+    await frameLoc().locator('.index-row-line', { hasText: '표적 순간' }).locator('.indexMoveOne').click();
+    await frameLoc().locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 8000 });
+    assert.equal(await frameLoc().locator('.index-move-feedback').count(), 0, '목록을 연 것만으로 안내가 없다');
+    assert.deepEqual(await momentOf('표적 순간'), before, '고르기 전에는 트리가 그대로다');
+    const menuGeom = await frameLoc().locator('.index-move-menu').evaluate((menu) => {
+      const list = menu.closest('.index-list');
+      const rows = [...list.querySelectorAll('[data-lt-moment-row]')];
+      const row = rows.find(r => r.textContent.includes('표적 순간'));
+      return { menuTop: Math.round(menu.getBoundingClientRect().top), rowBottom: row ? Math.round(row.getBoundingClientRect().bottom) : null,
+        targets: [...menu.querySelectorAll('[data-move-to]')].map(b => b.textContent.trim()) };
+    });
+    assert.ok(menuGeom.rowBottom !== null && menuGeom.menuTop >= menuGeom.rowBottom - 4, '메뉴가 그 줄 아래에 뜬다 ' + JSON.stringify(menuGeom));
+    assert.ok(!menuGeom.targets.some(t => t.includes('남돌')), '지금 트리는 목록에 없다 ' + JSON.stringify(menuGeom.targets));
+    // 트리를 눌러야 옮겨진다.
+    await frameLoc().locator('.index-move-menu [data-move-to]', { hasText: 'NMIXX' }).click();
+    await waitFeedback(/1개를 NMIXX로 옮겼어요/);
+    assert.equal((await momentOf('표적 순간')).treeTitle, 'NMIXX', '고른 트리로 옮겨졌다');
+    // 되돌리기: 원래 트리·원래 자리로, 안내는 한 번, 단추는 사라진다.
+    await frameLoc().locator('[data-move-undo]').click();
+    await waitFeedback(/^원래 트리로 되돌렸어요\.?$/);
+    assert.equal(await frameLoc().locator('[data-move-undo]').count(), 0, '되돌린 뒤 되돌리기 단추가 없다');
+    assert.deepEqual(await momentOf('표적 순간'), before, '원래 트리·원래 자리로 돌아갔다');
+    // 도구 줄은 칩 줄과 구분된다.
+    const toolStyle = await frameLoc().locator('.index-pick-tools').evaluate((tools) => {
+      const cs = getComputedStyle(tools);
+      const btn = tools.querySelector('.indexPickToggle');
+      const chip = tools.closest('.index-list').querySelector('.indexFilter');
+      return { borderTop: cs.borderTopWidth, toggleRadius: btn ? getComputedStyle(btn).borderRadius : null, chipRadius: chip ? getComputedStyle(chip).borderRadius : null };
+    });
+    assert.ok(parseFloat(toolStyle.borderTop) >= 1, '도구 줄에 구분선이 있다 ' + JSON.stringify(toolStyle));
+    assert.notEqual(toolStyle.toggleRadius, toolStyle.chipRadius, '도구 단추 모양이 칩과 다르다 ' + JSON.stringify(toolStyle));
+    // 고르기: 서로 다른 트리 두 개를 골라 옮기고 되돌리면 각자 원래 트리로 간다.
+    await frameLoc().locator('[data-pick-toggle]').click();
+    const pickByTitle = async (title) => {
+      const box = frameLoc().locator('[data-lt-moment-row]', { hasText: title });
+      const key = await box.getAttribute('data-next');
+      await frameLoc().locator(`[data-pick="${key}"]`).click();
+    };
+    await pickByTitle('표적 순간');
+    await pickByTitle('빌리 순간');
+    const movePicked = frameLoc().locator('.indexMovePicked');
+    assert.match(await movePicked.innerText(), /옮기기\(2\)/, '고른 수만큼 옮기기 단추');
+    // 옮기기(2)를 두 번 누르면 목록이 닫힌다(aria-expanded 맞춤).
+    await movePicked.click();
+    await frameLoc().locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 8000 });
+    assert.equal(await movePicked.getAttribute('aria-expanded'), 'true', '열리면 aria-expanded=true');
+    await movePicked.click();
+    await h.page.waitForTimeout(600);
+    assert.equal(await frameLoc().locator('.index-move-menu [data-move-to]').count(), 0, '한 번 더 누르면 목록이 닫힌다');
+    assert.equal(await movePicked.getAttribute('aria-expanded'), 'false', '닫히면 aria-expanded=false');
+    // 다시 열고 그만두기로도 닫힌다.
+    await movePicked.click();
+    await frameLoc().locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 8000 });
+    const pickedTargets = await frameLoc().locator('.index-move-menu [data-move-to]').allTextContents();
+    assert.deepEqual(pickedTargets.map(t => t.trim()), ['NMIXX'], '출발 트리 둘은 빠지고 남은 트리만 보인다');
+    await frameLoc().locator('[data-move-cancel]').click();
+    await h.page.waitForTimeout(600);
+    assert.equal(await frameLoc().locator('.index-move-menu [data-move-to]').count(), 0, '그만두면 목록이 닫힌다');
+    assert.equal(await movePicked.getAttribute('aria-expanded'), 'false', '그만두면 aria-expanded=false');
+    const billyBefore = await momentOf('빌리 순간');
+    await movePicked.click();
+    await frameLoc().locator('.index-move-menu [data-move-to]', { hasText: 'NMIXX' }).click();
+    await waitFeedback(/2개를 NMIXX로 옮겼어요/);
+    assert.equal((await momentOf('표적 순간')).treeTitle, 'NMIXX', '첫째가 옮겨졌다');
+    assert.equal((await momentOf('빌리 순간')).treeTitle, 'NMIXX', '둘째도 옮겨졌다');
+    await frameLoc().locator('[data-move-undo]').click();
+    await waitFeedback(/^원래 트리로 되돌렸어요\.?$/);
+    assert.deepEqual(await momentOf('표적 순간'), before, '첫째가 원래 트리·자리로 돌아갔다');
+    assert.deepEqual(await momentOf('빌리 순간'), billyBefore, '둘째가 원래 트리·자리로 돌아갔다');
+    assert.equal(await frameLoc().locator('[data-move-undo]').count(), 0, '되돌린 뒤 단추가 없다');
+    assert.deepEqual(h.errors, [], '페이지 오류 없음');
+  } finally { await close952(h); }
+  // 390에서도 도구 줄 구분이 보인다.
+  const h390 = await boot952(browser, { member: true, width: 390, touch: true, routes });
+  try {
+    await openList1887(h390);
+    const style390 = await h390.page.frameLocator('#view').locator('.index-pick-tools').evaluate((tools) => {
+      const btn = tools.querySelector('.indexPickToggle');
+      const chip = tools.closest('.index-list').querySelector('.indexFilter');
+      return { borderTop: getComputedStyle(tools).borderTopWidth, toggleRadius: btn ? getComputedStyle(btn).borderRadius : null, chipRadius: chip ? getComputedStyle(chip).borderRadius : null };
+    });
+    assert.ok(parseFloat(style390.borderTop) >= 1, '390 도구 줄에 구분선이 있다 ' + JSON.stringify(style390));
+    assert.notEqual(style390.toggleRadius, style390.chipRadius, '390 도구 단추 모양이 칩과 다르다 ' + JSON.stringify(style390));
+  } finally { await close952(h390); }
 });
