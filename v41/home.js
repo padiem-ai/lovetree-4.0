@@ -1017,6 +1017,11 @@ const firstTreeGuide=mountFirstTreeGuide({
  onOpen:act=>{try{parent.postMessage({type:MSG.firstTreeGuideOpen,act},location.origin)}catch{}},
 });
 if(firstTreeGuide){
+ const syncAssistGuide=()=>themeHost.toggleAttribute('data-lt-assist-open',shellBody.classList.contains('lt-assist-open'));
+ const assistGuideWatch=new MutationObserver(syncAssistGuide);
+ assistGuideWatch.observe(shellBody,{attributes:true,attributeFilter:['class']});
+ syncAssistGuide();
+ addEventListener('pagehide',()=>assistGuideWatch.disconnect(),{once:true});
  try{
   const standalone=parent===window||!parent.document?.getElementById?.('view');
   if(standalone)firstTreeGuide.paint(ownFirstTreeGuideState({trees:context.trees,ownedSource:context.source}));

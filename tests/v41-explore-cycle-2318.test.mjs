@@ -178,3 +178,50 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
     }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+test('#2718 휴대폰 보기 고르기: 메뉴와 각 선택지가 화면 안에서 온전히 보인다', {
+  skip: !REQUIRE && !available,
+  timeout: 120000
+}, async () => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const world = await startVisitWorld({ownerShelf: [
+    {tree: publicTree('보기 고르기 확인', 0, XY), visibility: 'public'}
+  ]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless: true});
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+      try {
+        await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
+        await ctx.route('**/*', route => {
+          const url = new URL(route.request().url());
+          if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType: 'image/svg+xml', body: poster(url)});
+          return url.origin === world.origin ? route.continue() : route.abort();
+        });
+        const page = await ctx.newPage();
+        await page.goto(world.origin + '/v41/#explore');
+        await page.locator('#community-panel .community-card').first().waitFor({timeout: 30000});
+        await page.locator('.community-discover-view-menu-button').click();
+        const menu = page.locator('.community-discover-view-menu');
+        await menu.waitFor({state: 'visible'});
+        const rect = await menu.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const row = el.closest('.community-top-row').getBoundingClientRect();
+          return {left: box.left, right: box.right, top: box.top, bottom: box.bottom, rowBottom: row.bottom, width: innerWidth};
+        });
+        assert.ok(rect.left >= 0 && rect.right <= rect.width, theme + ': 메뉴 가로 잘림 ' + JSON.stringify(rect));
+        assert.ok(rect.bottom > rect.rowBottom, theme + ': 메뉴가 칩 줄 아래까지 펼쳐진다 ' + JSON.stringify(rect));
+        const option = menu.locator('[role=menuitemradio]').last();
+        const target = await option.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return {x, y, hit: el.contains(hit), hitTag: hit?.tagName, hitClass: hit?.className, parent: el.parentElement?.getBoundingClientRect().toJSON()};
+        });
+        assert.equal(target.hit, true, theme + ': 마지막 선택지가 실제로 눌린다 ' + JSON.stringify(target));
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});

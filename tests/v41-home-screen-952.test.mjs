@@ -2814,6 +2814,51 @@ async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUn
   return { server, ctx, page, frame, frameLocator, setTrees };
 }
 
+test('#2718 빈 계정의 도우미 판과 첫 트리 안내는 겹치지 않고 닫으면 되돌아온다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) {
+      const h = await boot2372(browser, { width, theme: 'night', trees: [] });
+      try {
+        const card = h.frameLocator.locator('#lt-first-tree-guide');
+        await card.waitFor({ state: 'visible', timeout: 15000 });
+        const before = await h.page.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.snoozedUntil'));
+        await h.page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open')));
+        const panel = h.page.locator('#assist-panel');
+        await panel.waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await card.isVisible(), false, `${width}px: 판을 열면 첫 트리 안내가 숨는다`);
+        await panel.locator('.lt-assist-close').click();
+        await panel.waitFor({ state: 'hidden' });
+        await card.waitFor({ state: 'visible' });
+        assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.snoozedUntil')), before, '안내를 미루지 않는다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2718 도우미 상태 응답이 늦어도 판은 먼저 열린다', { skip: REQUIRE952 ? false : skip952, timeout: 60000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot2372(browser, { width: 390, theme: 'night', trees: [] });
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    let requested;
+    const started = new Promise(resolve => { requested = resolve; });
+    try {
+      await h.ctx.route('**/api/ai-assist/status', async route => {
+        requested();
+        await held;
+        await route.fulfill({ json: { enabled: true, findEnabled: true } }).catch(() => {});
+      });
+      await h.page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open')));
+      await started;
+      await h.page.locator('#assist-panel').waitFor({ state: 'visible', timeout: 2000 });
+    } finally { release(); await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
 test('#2372 첫 트리 안내 카드 — 순간 0·1개는 보이고 2개는 보이지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });

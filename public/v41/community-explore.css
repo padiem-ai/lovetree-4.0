@@ -170,6 +170,8 @@
 #community-panel .community-discover-rotate-toggle[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:600}
 #community-panel .community-discover-rotate-toggle:not([aria-pressed=true]):hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #community-panel .community-discover-view-mobile{display:none;position:relative}
+#community-panel .community-top-row .community-discover-view-menu{left:0;right:auto}
+#community-panel .community-top-row.is-crowded:has(.community-discover-view-menu-button[aria-expanded=true]){overflow:visible}
 #community-panel .community-discover-view-menu-button{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
 #community-panel .community-discover-view-menu-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink)}
 @media(max-width:780px){
