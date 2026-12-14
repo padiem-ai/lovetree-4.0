@@ -10,7 +10,7 @@ export function createStageLoading(deps) {
   const failedBox = $('stage-loading-failed');
   const frame = el?.querySelector?.('.stage-loading-frame');
   let delayTimer = 0, slowTimer = 0, pollTimer = 0;
-  let active = false, kind = '';
+  let active = false, kind = '', generation = 0;
 
   function clearTimers() {
     clearTimeout(delayTimer); clearTimeout(slowTimer); clearInterval(pollTimer);
@@ -43,7 +43,8 @@ export function createStageLoading(deps) {
     if (contentReady()) { ready(); return; }
     el.hidden = false;
     if (deps.isMotionOff?.()) el.classList.add('is-still');
-    requestAnimationFrame(() => el.classList.add('is-on'));
+    const owner = generation;
+    requestAnimationFrame(() => { if (active && owner === generation) el.classList.add('is-on'); });
   }
   function showSlow() {
     if (!active || !text || !retry) return;
@@ -57,10 +58,11 @@ export function createStageLoading(deps) {
     clearTimers();
     active = false;
     kind = '';
+    const owner = generation;
     if (!el) return;
     el.classList.remove('is-on');
     const done = () => {
-      if (failureShowing()) return;
+      if (owner !== generation || failureShowing()) return;
       resetFailure();
       el.hidden = true;
       if (text) text.hidden = false;
@@ -79,6 +81,7 @@ export function createStageLoading(deps) {
   // onRetry는 부른 화면이 준 다시 받기 길이다. 누르면 불러오는 중으로 돌아가 그 길을 다시 부른다.
   function fail(next, { noun = '목록', onRetry = null } = {}) {
     if (!el || !failedBox) return;
+    generation++;
     clearTimers();
     kind = next;
     active = true;
@@ -96,6 +99,7 @@ export function createStageLoading(deps) {
     el.classList.add('is-on');
   }
   function cancel() {
+    generation++;
     clearTimers();
     active = false;
     kind = '';
@@ -106,7 +110,7 @@ export function createStageLoading(deps) {
     if (text) text.hidden = false;
     if (retry) retry.hidden = true;
   }
-  function start(next) {
+  function start(next, { onTimeout } = {}) {
     // 접기 메뉴에서 목록 연결을 기다린 시간도 같은 둘러보기 요청에 포함한다.
     if (active && kind === 'explore' && next === kind) return;
     cancel();
@@ -115,9 +119,12 @@ export function createStageLoading(deps) {
     active = true;
     if (contentReady()) { ready(); return; }
     delayTimer = setTimeout(show, 800);
-    slowTimer = setTimeout(showSlow, 10000);
+    slowTimer = setTimeout(() => {
+      if (active && !failureShowing() && !contentReady() && typeof onTimeout === 'function') onTimeout();
+      else showSlow();
+    }, 10000);
     pollTimer = setInterval(() => { if (!failureShowing() && contentReady()) ready(); }, 120);
   }
   if (retry) retry.onclick = () => { try { location.reload(); } catch {} };
-  return { start, ready, cancel, fail };
+  return { start, ready, cancel, fail, isActive: next => active && kind === next };
 }
