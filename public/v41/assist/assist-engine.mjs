@@ -7,7 +7,7 @@ import { TREE_BLURB_LIMITS } from '../domain.mjs';
 
 const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
 
-export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
+export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), now = () => Date.now(), setTick = (fn, ms) => setInterval(fn, ms), clearTick = (id) => clearInterval(id) }) {
   let running = null; // { messageId, controller }
   let history = [];
   let historyItem = null;
@@ -15,6 +15,16 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   let surfaceSerial = Date.now();
   const listeners = new Set();
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
+
+  // 진행 줄: 지금 아는 단계(stage)와 지난 초(elapsedSec)를 pending에 쌓고, 끝나면 완료 초를 돌려준다.
+  function startProgress(pending, stage) {
+    const startedAt = now();
+    store.update(pending.id, { stage, elapsedSec: 0, startedAt });
+    const timer = setTick(() => {
+      store.update(pending.id, { elapsedSec: Math.max(0, Math.floor((now() - startedAt) / 1000)) });
+    }, 1000);
+    return () => { clearTick(timer); return Math.max(0, Math.floor((now() - startedAt) / 1000)); };
+  }
 
   /** 기록에 있는 카드의 표면이 아직 렌더러에 없으면(새로 고침 뒤 복원) 메시지와 칸 상태로 다시 만든다. */
   function ensureSurface(message) {
@@ -40,9 +50,9 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       .sort((a, b) => b.relevance - a.relevance || (a.feature.order ?? 100) - (b.feature.order ?? 100));
   }
 
-  function putCard(pending, featureId, card, partial) {
+  function putCard(pending, featureId, card, partial, doneSec) {
     a2ui.process(card.messages);
-    store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
+    store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, ...(doneSec === undefined ? {} : { doneSec }), payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
   }
 
   async function run(featureId, contextOverride = {}) {
@@ -53,6 +63,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (!availability.ok) return false;
     store.add({ role: 'user', kind: 'text', text: feature.userText() });
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId });
+    const finishProgress = startProgress(pending, 'proposal');
     const controller = new AbortController();
     running = { messageId: pending.id, controller };
     emit();
@@ -61,12 +72,13 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     try { outcome = await feature.request(ctx, { signal: controller.signal, ...(fetchImpl ? { fetchImpl } : {}) }); }
     catch { outcome = { status: 'failed' }; }
     clearTimer(timer);
+    const doneSec = finishProgress();
     running = null;
     const done = { kind: 'text', role: 'assistant', featureId, state: 'notice' };
     if (outcome.status === 'ok' || outcome.status === 'partial') {
       const card = feature.card(outcome, ctx, ++surfaceSerial);
       if (card) {
-        putCard(pending, featureId, card, outcome.status === 'partial');
+        putCard(pending, featureId, card, outcome.status === 'partial', doneSec);
         emit();
         return true;
       }
@@ -87,13 +99,15 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     }
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
+    const finishProgress = startProgress(pending, 'waiting');
     running = { messageId: pending.id, controller };
     emit();
     // #2641: delta가 오는 대로 pending 말풍선에 글자를 쌓아 보여 준다. 완성된 글은 아래에서 한 번 더 그린다.
     let streamedText = '';
     const slowTimer = setTimer(() => { store.update(pending.id, { slow: true }); emit(); }, ASSIST_ASK_SLOW_MS);
-    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal, onText: (fragment) => { streamedText = (streamedText + fragment).slice(0, 8000); store.update(pending.id, { text: streamedText }); emit(); } }, fetchImpl);
+    const outcome = await streamAiAssist({ ask: true, timeoutMs: null, payload: { question, item, history }, signal: controller.signal, onText: (fragment) => { streamedText = (streamedText + fragment).slice(0, 8000); store.update(pending.id, { text: streamedText, stage: 'writing' }); emit(); } }, fetchImpl);
     clearTimer(slowTimer);
+    const doneSec = finishProgress();
     running = null;
     const current = getContext();
     if (current.subject !== ctx.subject) {
@@ -114,7 +128,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
-    store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask' });
+    store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask', doneSec });
     // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
     if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
     history = [...history, { role: 'user', content: question }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
@@ -129,7 +143,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       const card = feature?.card({ data: { proposals } }, current, ++surfaceSerial);
       if (card) {
         const message = store.add({ role: 'assistant', kind: 'pending' });
-        putCard(message, 'intro', card, outcome.status === 'partial');
+        putCard(message, 'intro', card, outcome.status === 'partial', doneSec);
       }
     }
     emit();

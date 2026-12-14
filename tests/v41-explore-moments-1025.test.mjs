@@ -49,7 +49,7 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = [], treePages = null, legacyInfo = null, fakeClock = false }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = null, treePages = null, legacyInfo = null, fakeClock = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -68,7 +68,10 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
     }
     if (u.pathname === '/api/community/shares' && treePages && u.searchParams.has('owner')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(treePages[u.searchParams.get('cursor')||'first']||{items:[],nextCursor:null}) });
-    if (u.pathname === '/api/community/shares' && (trees.length || treePages)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: trees }) });
+    if (u.pathname === '/api/community/shares' && (trees || treePages)) {
+      const list = trees || [];
+      return route.fulfill({ json: { items: list, totalVisible: list.length, nextCursor: null, groups: [], groupsAll: [] } });
+    }
     if (u.pathname.startsWith('/api/')) {
       const statsPath = u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/);
       if (statsPath) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hearts: momentState.hearts, aiHearts: momentState.aiHearts, comments: momentState.comments, hearted: momentState.hearted }) });
@@ -2090,9 +2093,9 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
  try{
   const sizes=[[1360,900],[1440,900],[1920,1080],[2560,1440],[1279,900],[390,844],[360,800],[844,390]];
   const sizesByWidth=new Map([[390,[358,796]],[360,[328,752]],[844,[186,330]]]);
-  const trees=Array.from({length:12},(_,i)=>exploreTree(i+1));
+  const trees=Array.from({length:12},(_,i)=>EXPLORE_CARD(i));
   for(const [width,height] of sizes)for(const theme of (width===1360||width===1279||width===360||width===844?['night']:['night','garden'])){
-   const {ctx,page,server}=await boot(browser,{width,height,theme});
+   const {ctx,page,server}=await boot(browser,{width,height,theme,trees});
    try{
     const panel=page.locator('#community-moments-panel'),stage=panel.locator('.moments-stage');
     const previous=panel.locator('.moments-preview-previous'),next=panel.locator('.moments-preview-next');
@@ -2194,7 +2197,6 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      await info.click();
      assert.equal(await previous.isVisible(),true);
     }
-    await ctx.route('**/api/community/shares?*',route=>route.fulfill({json:{items:trees,totalVisible:trees.length,nextCursor:null,groups:[],groupsAll:[]}}));
     await clickTab(page,'trees');
     const list=page.locator('#community-list');
     await list.locator('.community-card').first().waitFor({state:'visible'});

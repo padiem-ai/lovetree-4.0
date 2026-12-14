@@ -116,3 +116,61 @@ test('#1576 둘러보기 목록·미리보기·순간 아이콘 크기', {skip:u
   await closeAll(()=>browser.close(),()=>closeServer(server));
  }
 });
+
+// D21: 방문에서 돌아올 때 위쪽 뼈대·그림이 늦게 자리 잡혀도 스크롤 자리가 원래대로 돌아온다.
+test('#1576 D21 방문 복귀 스크롤은 늦은 높이 변화를 기다린 뒤 원래 자리에 선다', {skip:unavailable||undefined,timeout:180000},async()=>{
+  if(unavailable)assert.fail(unavailable);
+  const server2=await serve({}, {port:Number(process.env.LT_TEST_PORT||0)});
+  const base='http://127.0.0.1:'+server2.address().port;
+  const browser2=await chromium.launch({headless:true});
+  try{
+   const ctx=await browser2.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',locale:'ko-KR',timezoneId:'Asia/Seoul'});
+   await ctx.route('**/*',async route=>{
+    const u=new URL(route.request().url());
+    if(u.hostname==='i.ytimg.com'){await new Promise(r=>setTimeout(r,1200));return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#526177"/></svg>'});}
+    if(u.hostname==='www.youtube-nocookie.com'||u.hostname==='www.youtube.com')return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><body style="margin:0;background:#333"></body>'});
+    if(u.origin!==base)return route.abort();
+    if(u.pathname==='/api/workspace')return respond(route,workspace);
+    if(u.pathname==='/api/community/stages/popular'){await new Promise(r=>setTimeout(r,5000));return respond(route,{ok:true,items:[]});}
+    if(u.pathname==='/api/community/shares'){
+      await new Promise(r=>setTimeout(r,200));
+      if(u.searchParams.get('cursor')==='page2')return respond(route,{ok:true,items:cards.slice(12),totalVisible:cards.length,groups:[],groupsAll:[],nextCursor:''});
+      return respond(route,{ok:true,items:cards.slice(0,12),totalVisible:cards.length,groups:[],groupsAll:[],nextCursor:'page2'});
+    }
+    if(u.pathname==='/api/public/moments')return respond(route,{items:moments,total:1,groups:[]});
+    if(u.pathname.includes('/moments/')&&u.pathname.startsWith('/api/community/'))return respond(route,{hearts:3,comments:0,hearted:false,items:[]});
+    if(u.pathname.startsWith('/api/'))return respond(route,{ok:true,items:[],trees:[],shares:[]});
+    return route.continue();
+   });
+   const page=await ctx.newPage();
+   await page.goto(base+'/v41/?account=1#explore',{waitUntil:'domcontentloaded'});
+   await page.locator('.community-card').first().waitFor({timeout:20000});
+   const visitAndReturn=async(target)=>{
+     const saved=await page.evaluate(async(want)=>{
+       const panel=document.getElementById('community-panel');
+       panel.scrollTop=want;
+       const pr=panel.getBoundingClientRect();
+       const opener=[...panel.querySelectorAll('.community-card-open,button.community-card')].find(e=>{const r=e.getBoundingClientRect();return r.bottom>pr.top&&r.top<pr.bottom;});
+       if(!opener)return{scrollTop:panel.scrollTop,clicked:false};
+       const beforeClick=panel.scrollTop;
+       opener.click();
+       await new Promise(r=>setTimeout(r,30));
+       history.back();
+       return{scrollTop:beforeClick,clicked:true};
+     },target);
+     assert.equal(saved.clicked,true,'화면 안 카드가 있어야 한다');
+     await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:15000});
+     await page.waitForTimeout(2600);
+     const after=await page.evaluate(()=>document.getElementById('community-panel').scrollTop);
+     assert.ok(Math.abs(after-saved.scrollTop)<=10,'방문 복귀 스크롤 '+saved.scrollTop+' → '+after);
+     return after;
+   };
+   await visitAndReturn(400);
+   await page.locator('#community-more').click();
+   await page.waitForFunction(()=>document.querySelectorAll('.community-card').length>=18,null,{timeout:15000});
+   await page.waitForTimeout(400);
+   await visitAndReturn(900);
+  }finally{
+   await closeAll(()=>browser2.close(),()=>closeServer(server2));
+  }
+});
