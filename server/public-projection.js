@@ -168,7 +168,7 @@ export function projectPublicTree(source, hiddenMomentIds, autoTagsByVideoId = n
   // #2017: 표지 장면 번호(1~3)만 그대로 내보낸다. 표지 순간이 공개 쪽에서 그릴 수 없으면 화면이 자동 표지로 대신한다.
   if (Number.isInteger(source?.coverScene) && source.coverScene >= 1 && source.coverScene <= 3) tree.coverScene = source.coverScene;
   // 본인 문서의 경로 전체를 내보내지 않는다. 공개 동의한 길과 공개 순간 id만 허용한다.
-  // 나만 보기 트리는 공유 접근 검사(loadPublicShare)에서 먼저 막는다.
+  // 활성 링크가 없거나 취소된 트리는 공유 접근 검사(loadPublicShare)에서 먼저 막는다.
   if (Array.isArray(source?.paths)) {
     tree.paths = source.paths.filter(path => path?.public === true).map(path => ({
       id: text(path.id),
