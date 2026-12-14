@@ -117,11 +117,13 @@
 #community-panel .community-card-count-icon{width:16px;height:16px;flex:none}
 #community-panel .community-card-count-empty{color:var(--lt-card-info-muted)}
 @media(max-width:640px){
- #community-panel .community-card-meta.community-card-footer{gap:3px;margin-inline:10px 7px}
- #community-panel .community-card-footer-left{flex:1;gap:3px}
- #community-panel .community-card-emotion{display:block;padding:4px;white-space:nowrap}
- #community-panel :is(.community-card-emotion,.community-card-date,.community-card-weekly,.community-card-count-num){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- #community-panel .community-card-date{letter-spacing:-.02em;word-spacing:-.2em}
+ #community-panel .community-card-meta.community-card-footer{gap:3px;margin-inline:10px 7px;align-items:last baseline}
+ #community-panel .community-card-footer-left{flex:1;gap:3px;flex-wrap:wrap;align-items:baseline}
+ #community-panel .community-card-emotion{display:block;flex:none;max-width:100%;box-sizing:border-box;padding:4px;white-space:normal;overflow-wrap:anywhere}
+ /* 주간 안내는 위에 두고 마지막 줄은 날짜와 집계가 나눠 쓴다. */
+ #community-panel .community-card-weekly{order:-1;flex:0 0 100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ #community-panel .community-card-count-num{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #community-panel .community-card-date{flex:none;letter-spacing:-.02em;word-spacing:-.2em}
  #community-panel .community-card-counts{flex:0 1 auto;min-width:0;max-width:60%;gap:2px}
  #community-panel .community-card-count{min-width:0;gap:1px;font-size:12px}
  #community-panel .community-card-count-icon{width:12px;height:12px}
@@ -175,6 +177,8 @@
 #community-panel .community-discover-rotate-toggle[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:600}
 #community-panel .community-discover-rotate-toggle:not([aria-pressed=true]):hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #community-panel .community-discover-view-mobile{display:none;position:relative}
+#community-panel .community-top-row .community-discover-view-menu{left:0;right:auto}
+#community-panel .community-top-row.is-crowded:has(.community-discover-view-menu-button[aria-expanded=true]){overflow:visible}
 #community-panel .community-discover-view-menu-button{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
 #community-panel .community-discover-view-menu-button:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink)}
 @media(max-width:780px){

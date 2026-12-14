@@ -138,13 +138,13 @@ test('익명 방문과 날짜 경계 중복, 만료 정리 뒤 누적값 유지'
   assert.equal(updated.status,304); assert.equal(updated.headers.etag,owner.headers.etag,'공개 응답은 방문 수로 바뀌지 않는다');
 });
 
-test('주인·숨김·비공개·취소 공유 제외',async()=>{
+test('주인·숨김·취소 공유는 세지 않고 나만 보기 트리의 활성 링크 방문은 센다',async()=>{
   const f=await fixture();
   assert.equal('visits' in (await f.get({cookie:'__Host-lovetree-access=fixture'})).body.stats,false);
   f.hide(true); assert.equal((await f.get({})).status,404); assert.equal(await f.repo.count(scope),0);
-  f.hide(false); f.privatize(true); assert.equal((await f.get({})).status,403); assert.equal(await f.repo.count(scope),0);
+  f.hide(false); f.privatize(true); const linked=await f.get({}); assert.equal(linked.status,200); await linked.afterResponse(); assert.equal(await f.repo.count(scope),1);
   f.privatize(false); await f.shareRepo.revoke({...scope,subjectId});
-  assert.equal((await f.get({})).status,410); assert.equal(await f.repo.count(scope),0);
+  assert.equal((await f.get({})).status,410); assert.equal(await f.repo.count(scope),1);
 });
 
 test('집계 저장 실패에도 방문 읽기 성공',async()=>{
@@ -240,18 +240,18 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   assert.equal(response.body.shelf.length,24);
   assert.ok(!response.body.shelf.some(item=>[shares[1].shareId,shares[2].shareId].includes(item.shareId)));
   assert.equal('visits' in response.body.stats,false);
-  assert.equal(calls.length,10);
-  assert.equal(calls.filter(n=>n==='공개 여부 단건').length,1);
+  assert.equal(calls.length,9);
+  assert.equal(calls.filter(n=>n==='공개 여부 단건').length,0,'링크 읽기에는 트리 공개 상태를 묻지 않는다');
   assert.equal(calls.filter(n=>n==='공개 여부 일괄').length,1);
   await response.afterResponse();
-  assert.equal(calls.length,14);
-  assert.deepEqual(calls.slice(10),['BEGIN','방문자 잠금','원자적 집계','COMMIT']);
+  assert.equal(calls.length,13);
+  assert.deepEqual(calls.slice(9),['BEGIN','방문자 잠금','원자적 집계','COMMIT']);
 
   const stats={favorites:2,hearts:3,comments:4,reactions:{heart:3},favored:true,hearted:true,mine:['heart'],weeklyFavorites:7};
   summaries[0]={share:shares[0],stats};
   calls.length=0;
   const reused=await service.readVisit(shareId,visitor);
-  assert.equal(calls.length,8,'방문 트리와 공유 주소가 같으면 후보의 집계를 재사용한다');
+  assert.equal(calls.length,7,'방문 트리와 공유 주소가 같으면 후보의 집계를 재사용한다');
   assert.deepEqual(reused.body.stats,{
     favorites:2,hearts:3,comments:4,favored:false,hearted:false,mine:[],
     reactions:{heart:3,like:0,love:0,laugh:0,wow:0,sad:0,angry:0}
@@ -259,9 +259,9 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   summaries[0]={share:{...shares[0],shareId:'a'.repeat(24)},stats};
   calls.length=0;
   const alias=await service.readVisit(shareId,visitor);
-  assert.equal(calls.length,10,'다른 공유 주소의 집계는 쓰지 않는다');
+  assert.equal(calls.length,9,'다른 공유 주소의 집계는 쓰지 않는다');
   assert.deepEqual(alias.body.stats,response.body.stats);
-  t.diagnostic('서재 24권 응답 10회, 뒤처리 4회, 합계 14회');
+  t.diagnostic('서재 24권 응답 9회, 뒤처리 4회, 합계 13회');
 });
 
 test('느린 방문 뒤처리는 실행 2개·대기 4개로 제한하고 다른 DB 요청을 막지 않는다', async t=>{

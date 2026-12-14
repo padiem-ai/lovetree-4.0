@@ -135,3 +135,135 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
     server.close();
   }
 });
+
+// 통과 여부는 선언된 의사 요소의 너비가 아니라 안쪽·바깥쪽 문서에서 실제 눌리는 점으로 잰다.
+function measureTouch(selectors) {
+  const host = frameElement;
+  const parentBox = host?.getBoundingClientRect();
+  const hit = (el, x, y) => {
+    if (host && host.ownerDocument.elementFromPoint(x + parentBox.left, y + parentBox.top) !== host) return false;
+    return el.contains(document.elementFromPoint(x, y));
+  };
+  const span = (el, x, y, axis, limit) => {
+    if (!hit(el, x, y)) return 0;
+    const edge = direction => {
+      for (let delta = 0.25; delta < limit; delta += 0.25) {
+        const p = delta * direction;
+        if (!hit(el, x + (axis === 0 ? p : 0), y + (axis === 1 ? p : 0))) return delta - 0.25;
+      }
+      return limit;
+    };
+    return edge(-1) + edge(1) + 0.25;
+  };
+  const screen = document.documentElement.dataset.v41Screen;
+  const treeControls = '#goRoot,#goFit,#zoomOut,#zoomIn,#fullscreenBtn';
+  return [...new Set(selectors.flatMap(sel => [...document.querySelectorAll(sel)]))].flatMap(el => {
+    const r = el.getBoundingClientRect();
+    if (el.disabled || !r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight || !el.checkVisibility({visibilityProperty:true})) return [];
+    const x = (r.left + r.right) / 2;
+    const y = (r.top + r.bottom) / 2;
+    const more = el.matches('.lt-toolbar-more');
+    const checkCorners = (screen === 'tree' && el.matches(treeControls)) || (more && ['tree', 'network', 'shelf'].includes(screen));
+    // 지도·서재 더 보기의 투명 사각형은 오른쪽으로 1px 치우쳐 있다.
+    const mid = x + (screen !== 'tree' && more ? 1 : 0);
+    const left = Math.ceil(mid - 22);
+    const top = Math.ceil(r.bottom - 44);
+    // 분수 좌표의 브라우저 반올림에 이웃 칸을 찍지 않도록 44개 CSS 픽셀의 양끝을 잰다.
+    const corners = checkCorners ? [left, left + 43].flatMap(cx => [top, top + 43].map(cy => hit(el, cx, cy))) : [];
+    return [{
+      name: el.id || el.dataset.shelfView || el.dataset.filter || el.dataset.boardMode || el.dataset.orderDir || el.className,
+      label: (el.textContent || '').trim().slice(0, 20),
+      box: [r.width, r.height],
+      hit: [span(el, x, y, 0, r.width + 26), span(el, x, y, 1, r.height + 26)],
+      corners
+    }];
+  });
+}
+
+test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 누름 영역은 44px 이상이다', {skip:!REQUIRE,timeout:90000}, async t=>{
+  assert.ok(existsSync(chromium.executablePath()),'Playwright Chromium 없음');
+  const server=await serve();
+  const base=`http://127.0.0.1:${server.address().port}`;
+  let browser;
+  const sizes=[];
+  const positions=[];
+  const toolbar=['.lt-toolbar-left>button','.lt-toolbar-tools button','.lt-toolbar-more'];
+  const views=[...VIEWS,['shelf','track32-bookshelf.html']];
+  try {
+    browser=await chromium.launch({headless:true});
+    for (const [theme, lang] of [['night', 'ko'], ['garden', 'ko'], ['night', 'en']]) {
+      const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+      try {
+        await ctx.addInitScript(t => {
+          localStorage.setItem('lt41.theme', t);
+          localStorage.setItem('lt41.tips.firstTree', '1');
+        }, theme);
+        await ctx.route('**/*',route=>new URL(route.request().url()).origin===base ? route.fallback() : route.abort());
+        const tree = observationTree();
+        if (lang === 'en') tree.title = '가나다라마바사아자차카타파하거너더러머버서';
+        await ctx.route('**/api/**',observationRoutes(tree));
+        const page=await ctx.newPage();
+        await page.goto(base+'/v41/?account=1'+(lang === 'en' ? '&lang=en' : '')+'#home');
+        await page.waitForFunction(()=>window.LT41?.trees?.length===1);
+        if (lang === 'ko') {
+          await page.locator('#updates-card').evaluate(el => { el.hidden = false; });
+          await page.locator('#updates-card').waitFor();
+          sizes.push({screen:'home',theme,lang,buttons:await page.evaluate(measureTouch,['#updates-view','#updates-dismiss'])});
+        }
+        for (const [screen,file] of views) {
+          if (lang === 'en' && screen !== 'tree') continue;
+          const frame=await openFrame(page,file);
+          await frame.waitForFunction(lang => document.documentElement.lang === lang, lang, {timeout:5000});
+          if (screen === 'board') await frame.locator('#cardLayer .card').first().waitFor({state:'visible',timeout:8000});
+          if (screen === 'shelf') await frame.locator('.book-share-direct').first().waitFor({state:'visible',timeout:8000});
+          await frame.evaluate(async ()=>{
+            await document.fonts.ready;
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          });
+          const buttons=await frame.evaluate(measureTouch,screen==='shelf'?[...toolbar,'#shelf-filter-inline>button','.book-share-direct']:toolbar);
+          if (screen==='tree') {
+            const position = await frame.evaluate(() => {
+              const choice = document.querySelector('.lt-toolbar-tree-choice').getBoundingClientRect();
+              const first = [...document.querySelectorAll('.lt-toolbar-tools > *')].find(el => el.getClientRects().length);
+              return { width: choice.width, gap: first.getBoundingClientRect().left - choice.right };
+            });
+            positions.push({theme,lang,...position});
+            for (const id of ['goFit', 'zoomOut', 'zoomIn', 'fullscreenBtn']) assert.ok(buttons.some(b => b.name === id), id + ' 단추가 도구 줄에 보인다');
+            if (lang === 'ko') assert.ok(buttons.some(b => b.name === 'goRoot'), '한국어 뿌리로 단추가 도구 줄에 보인다');
+          }
+          if (screen === 'tree' || screen === 'network') {
+            const more = frame.locator('.lt-toolbar-more');
+            const box = await more.boundingBox();
+            assert.ok(box, screen + ': 더 보기가 있다');
+            await page.touchscreen.tap(box.x + box.width / 2, box.y - 4);
+            const menu = frame.locator('.lt-toolbar-menu');
+            await menu.waitFor({state:'visible',timeout:3000});
+            assert.ok(await menu.locator('button').first().isVisible(), '위쪽 누름 여백을 눌러 접힌 항목을 열 수 있다');
+            if (screen === 'tree' && lang === 'en') {
+              await menu.getByRole('button', {name:'To the root',exact:true}).tap();
+            } else {
+              await page.touchscreen.tap(box.x + box.width / 2, box.y - 4);
+            }
+            await menu.waitFor({state:'hidden',timeout:3000});
+          }
+          if (screen==='board') {
+            for (const name of ['date', 'mine']) assert.ok(buttons.some(b => b.name === name), name + ' 배치 단추를 쟀다');
+            const order=frame.locator('.cardOrder:has(button[data-order-dir="prev"]:enabled):has(button[data-order-dir="next"]:enabled)').first();
+            await order.scrollIntoViewIfNeeded({timeout:5000});
+            buttons.push(...await frame.evaluate(measureTouch,['.cardOrder button']));
+            for (const name of ['prev', 'next']) assert.ok(buttons.some(b => b.name === name), name + ' 순서 단추를 쟀다');
+          }
+          if (screen === 'shelf') assert.ok(buttons.some(b => b.name === 'book-share-direct'), '서재 공유 단추를 쟀다');
+          sizes.push({screen,theme,lang,buttons});
+        }
+      } finally { await ctx.close(); }
+    }
+    const short = sizes.flatMap(({screen,theme,lang,buttons}) => buttons.filter(b => b.hit.some(n => n < 44) || b.corners.includes(false)).map(b => ({screen,theme,lang,...b})));
+    t.diagnostic(JSON.stringify({targets:sizes.map(({screen,theme,lang,buttons}) => [screen,theme,lang,buttons.map(b => b.name)]),positions,short}));
+    assert.ok(sizes.every(s=>s.buttons.length>=2),'모든 화면의 측정 대상이 있다');
+    assert.deepEqual({short, cramped:positions.filter(p => p.width < 112 || p.gap < 8)}, {short:[],cramped:[]}, '44px 누름 영역과 112px 이름 칸 사이의 8px 간격을 보존한다');
+  } finally {
+    await browser?.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});

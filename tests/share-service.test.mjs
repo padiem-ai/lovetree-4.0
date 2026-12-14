@@ -359,7 +359,7 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.equal(linkResponse.status,200);assert.deepEqual(linkResponse.body.shelf.map(item=>item.shareId),[shares[2].shareId],'링크 전용 입구는 자기 트리만 서재에 둔다');
  assert.deepEqual(linkResponse.body.visit.prefs.treeChipOrder,[shares[2].shareId]);
  const privateResponse=await request(handle,'GET','/api/public/visits/'+shares[3].shareId);
- assert.equal(privateResponse.status,403);assert.equal(privateResponse.body.error.code,'share_private');
+ assert.equal(privateResponse.status,200);assert.deepEqual(privateResponse.body.shelf.map(item=>item.shareId),[shares[3].shareId],'나만 보기 트리도 활성 링크로는 자기 트리를 읽는다');
  await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:shares[0].shareId});
  const revoked=await request(handle,'GET','/api/public/visits/'+shares[0].shareId);
  assert.equal(revoked.status,410);assert.equal(revoked.body.error.code,'share_revoked');
@@ -703,7 +703,7 @@ test('공유·방문 열람은 같은 IP와 계정의 짧은 창과 분당 한�
   assert.equal((await get(share + ids[1], ip)).status, 200);
 });
 
-test('#1443 public read states agree for shares and visits: hidden 404, private 403, revoked 410, missing 404',async()=>{
+test('#1443 public read states agree for shares and visits: hidden 404, private with active link 200, revoked 410, missing 404',async()=>{
  let isPrivate=false, hidden=false;
  const visibilityRepo={get:async()=>({visibility:isPrivate?'private':'public'})};
  const communityRepo={isHiddenShare:async()=>hidden};
@@ -712,7 +712,6 @@ test('#1443 public read states agree for shares and visits: hidden 404, private 
  const read=(kind,share)=>request(handle,'GET','/api/public/'+kind+'/'+share);
  const states={
   hidden:{status:404,code:'share_not_found',message:'공유 주소를 찾을 수 없어요.'},
-  private:{status:403,code:'share_private',message:'소유자가 이 트리를 나만 보기로 바꿨어요.'},
   revoked:{status:410,code:'share_revoked',message:'소유자가 이 공유를 취소했어요.'}
  };
  const seen=new Map();
@@ -726,7 +725,8 @@ test('#1443 public read states agree for shares and visits: hidden 404, private 
   assert.equal(absent.body.error.code,'share_not_found',kind+':missing');
   if(seen.has('missing'))assert.deepEqual(absent.body.error,seen.get('missing'),kind+':missing');
   else seen.set('missing',absent.body.error);
-  for(const state of ['hidden','private','revoked']){
+  isPrivate=true;const linked=await read(kind,id);assert.equal(linked.status,200,kind+':private active link');assert.equal(linked.body.tree.id,id);isPrivate=false;
+  for(const state of ['hidden','revoked']){
    hidden=state==='hidden';isPrivate=state==='private';
    if(state==='revoked')await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:id});
    const actual=await read(kind,id);
@@ -837,10 +837,10 @@ test('방문 담기는 공개 순간과 출처만 내 트리에 새 순간으로
  const stale=await f.save({key:'save-4'});assert.equal(stale.body.error.code,'revision_conflict');
  assert.equal(stale.body.error.currentRevision,3);
  const ownBefore=await f.workspace.read(principal('bob'));
- for(const [toggle,status,code] of [[()=>f.setHidden(true),404,'share_not_found'],[()=>{f.setHidden(false);f.setVisibility('private');},403,'share_private'],
+ for(const [toggle,status,code] of [[()=>f.setHidden(true),404,'share_not_found'],[()=>{f.setHidden(false);f.setVisibility('private');},200,null],
    [async()=>{f.setVisibility('public');await f.shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:f.id});},410,'share_revoked']]){
    await toggle();
-   const stopped=await f.save();assert.equal(stopped.status,status);assert.equal(stopped.body.error.code,code);
+   const stopped=await f.save();assert.equal(stopped.status,status);assert.equal(stopped.body.error?.code??null,code);
    const source=await request(f.handle,'GET','/api/public/visits/'+copy.visitSource.shareId);
    assert.equal(source.status,status);assert.deepEqual(await f.workspace.read(principal('bob')),ownBefore);
  }
@@ -915,9 +915,9 @@ test('#1428: 작업공간 길 검증과 공개 투영은 나만 보기·길 동�
  assert.deepEqual(projectSharedTreeFromScan({state:{trees:[tampered]}},tampered.id,publicId).tree.paths[0].momentIds,[first.moments[0].id],'공개 응답에 없는 순간 ID 제거');
  visibility='private';
  for(const kind of ['shares','visits']){
-   const denied=await request(handle,'GET','/api/public/'+kind+'/'+publicId);
-   assert.equal(denied.status,403,'나만 보기 트리의 길은 공개 주소에서 차단');
-   assert.equal(JSON.stringify(denied.body).includes('공유 길'),false);
+   const linked=await request(handle,'GET','/api/public/'+kind+'/'+publicId);
+   assert.equal(linked.status,200,'나만 보기 트리도 활성 링크로는 읽는다');
+   assert.equal(linked.body.tree.paths.length,1,'공개로 표시한 길만 링크에 남긴다');assert.equal(JSON.stringify(linked.body).includes('비밀 길'),false);
  }
 });
 

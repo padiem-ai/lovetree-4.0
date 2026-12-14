@@ -480,3 +480,31 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
  html[data-v41-screen=tree] .lt-toolbar-tools>:is(#goFit,#fullscreenBtn)::before{left:50%;right:auto;width:44px;transform:translateX(-50%)}
 }
 
+@media(max-width:600px){
+ html:is([data-v41-screen=tree],[data-v41-screen=network],[data-v41-screen=shelf]) .lt-screen-toolbar .lt-toolbar-more::before{left:-4px;right:-6px}
+ html:is([data-v41-screen=tree],[data-v41-screen=network],[data-v41-screen=shelf]) .lt-screen-toolbar .lt-toolbar-more::after{inset:-5px -6px -5px -4px}
+}
+
+/* 기본 트리의 390px 한 줄: 44px 여섯 칸, 이름 112px, 간격 8px와 양옆 여백 3px씩. */
+@media(min-width:390px) and (max-width:600px){
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)){gap:0;padding-inline:3px}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-left{flex:none;margin-inline-end:8px}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tree-choice{max-width:calc(100vw - 298px)}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools{flex:1 1 auto;gap:4px}
+ html[data-v41-screen=tree]:not([lang=en]) .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools>#goRoot{flex:none;width:44px;padding-inline:0}
+ html[data-v41-screen=tree]:not([lang=en]) .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools>#goRoot::before{left:-1px;right:-1px}
+ /* 투명 테두리는 누름 자리, 안쪽 배경과 안선은 기존 36px 또는 30px 모양이다. */
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) :is(#goFit,#zoomOut,#zoomIn,#fullscreenBtn,.lt-toolbar-more){
+  --lt-tree-glyph-inset:4px;
+  flex:none;width:44px;min-width:44px;padding-inline:0;border-block:0;border-inline:var(--lt-tree-glyph-inset) solid transparent;
+  background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--lt-tree-glyph-line,var(--lt-line))
+ }
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) :is(#zoomOut,#zoomIn){--lt-tree-glyph-inset:7px}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) :is(#goFit,#zoomOut,#zoomIn,#fullscreenBtn,.lt-toolbar-more)::before{
+  inset:-9px calc(-1 * var(--lt-tree-glyph-inset)) 0;width:auto;transform:none
+ }
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) :is(#goFit,#zoomOut,#zoomIn,#fullscreenBtn,.lt-toolbar-more)::after{content:none}
+ html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) :is(#goFit,#zoomOut,#zoomIn,#fullscreenBtn,.lt-toolbar-more):is(:hover,:focus-visible){
+  --lt-tree-glyph-line:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);background-clip:padding-box;border-color:transparent
+ }
+}

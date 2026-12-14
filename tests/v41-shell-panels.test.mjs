@@ -68,7 +68,7 @@ function harness({ owned = true, writable = true, source = 'server', busy = fals
   globalThis.confirm = () => true;
   globalThis.LT41Confirm = {ask: async () => true};
 
-  const member = { snapshot: () => ({ owned, writable, dirty: false, subject: 'sub_test0001' }), apply: (...args) => { calls.push(args); return applyImpl ? applyImpl(...args) : {}; }, dispose() {} };
+  const member = { snapshot: () => ({ owned, writable, dirty: false, subject: 'sub_test0001' }), flushPending:async()=>true, hasTrashDeletion:()=>true, apply: (...args) => { calls.push(args); return applyImpl ? applyImpl(...args) : {}; }, dispose() {} };
   const uploads = { busy, resets: 0, reset() { this.resets += 1; } };
   let openedJourney = 0, loginIntent = null, editorPanel = 0, settingsData = 0, tabsVisible = null;
   const panels = createPanels({
@@ -271,6 +271,8 @@ test('책 정보 관리는 값·기준값·저장·삭제를 그대로 쓴다', 
     assert.equal(h.calls[0][1].title, '새 이름');
     await h.els['tree-delete'].onclick();
     assert.equal(h.calls[1][0], 'deleteTree');
+    assert.equal(h.calls[1][2].treeId, 'tree1');
+    assert.ok(h.notes.some(note=>note.includes('최근 삭제')));
   } finally { h.restore(); }
 });
 

@@ -523,6 +523,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-pick-meta{font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .moments-tree-thumb{flex:none;width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--lt-role-input-bg)}
 #community-panel .moments-tree-owner{border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link){cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link):hover{color:var(--lt-gold);text-decoration-color:currentColor;text-decoration-thickness:2px}
+#community-panel :is(.moments-tree-owner.has-handle,.community-card-handle-link):focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #community-panel .moments-owner-tree-icon{width:14px;height:14px;flex:0 0 auto}
 #community-panel .moments-owner-menu{position:relative;z-index:6;display:grid;gap:4px;max-width:100%;padding:4px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg)}
 #community-moments-panel .moments-stage{grid-template-columns:minmax(180px,250px) minmax(260px,420px) 72px;max-width:1150px}
@@ -769,19 +772,39 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* #1858: 1440 이상 넓은 화면에서는 양옆 칸을 영상 높이까지 채운다 — 왼쪽은 이어진 공개 트리, 오른쪽은 다음 순간 네 장.
    위의 1360 이상 규칙(위치·정보 칸·주인 메뉴)은 그대로 두고 칸 안쪽만 덮어쓴다. 1440 미만은 main 과 같다. */
-#community-moments-panel .moments-preview-note{display:none}
+#community-moments-panel .moments-preview-note,#community-moments-panel .moments-preview-toggle{display:none}
 @media(min-width:1440px){
  #community-moments-panel .moments-preview{
   display:grid;grid-template-rows:min-content minmax(0,1fr);align-self:start;margin:0;height:min(calc(100dvh - 184px),740px);overflow-y:auto
  }
+ #community-moments-panel .moments-stage.moments-info-open .moments-preview-previous{display:grid}
  #community-moments-panel .moments-preview-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--lt-pearl)}
+ #community-moments-panel .moments-preview-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;background:transparent;border:0;color:inherit;cursor:pointer}
+ #community-moments-panel .moments-preview-info{display:none}
+ #community-moments-panel .moments-preview.is-collapsed{inline-size:48px;overflow:hidden;cursor:pointer}
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-list,
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-note{display:none}
+ #community-moments-panel .moments-preview.is-collapsed .moments-preview-heading{display:flex;flex-direction:column}
+ #community-moments-panel .moments-preview.is-collapsed h2{writing-mode:vertical-rl;white-space:normal}
+ #community-moments-panel .moments-stage:is(.moments-pane-previous-collapsed,.moments-pane-next-collapsed){grid-template-columns:minmax(180px,250px) minmax(260px,500px) 72px}
+ #community-moments-panel .moments-stage:is(.moments-pane-previous-collapsed,.moments-pane-next-collapsed) .moments-card{width:100%}
+ #community-moments-panel .moments-stage.moments-pane-previous-collapsed.moments-pane-next-collapsed{grid-template-columns:minmax(180px,250px) minmax(260px,600px) 72px}
  .moments-preview-heading{align-items:flex-start}
  .moments-preview-heading h2{flex:0 0 auto;font-size:15px;line-height:1.5;white-space:nowrap}
  .moments-preview-previous .moments-preview-heading{flex-direction:column;gap:0}
  .moments-preview-previous .moments-preview-note{inline-size:100%;box-sizing:border-box}
  .moments-preview-info{flex:0 0 auto}
  /* 카드 네 칸이 칸 높이를 똑같이 나눠 갖는다. 그림은 칸에 맞춰 늘고 줄어, 그림이 늦게 와도 칸 크기는 변하지 않는다. */
- .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:8px;min-height:0}
+ .moments-preview-list{grid-template-rows:repeat(4,minmax(112px,1fr));gap:7px;min-height:0}
+ .moments-preview-next .moments-preview-list{display:grid;grid-template-rows:none;grid-auto-rows:minmax(176px,auto);overflow-y:auto;overscroll-behavior:contain}
+ #community-moments-panel .moments-preview-next .moments-preview-card.is-next{border-color:var(--lt-gold);box-shadow:inset 0 0 0 2px var(--lt-gold)}
+ html[data-lt-theme=garden] #community-moments-panel .moments-preview-next .moments-preview-card.is-next{border-color:#b58422;box-shadow:inset 0 0 0 2px #b58422}
+ #community-moments-panel .moments-current-tree{display:grid;gap:8px}
+ #community-moments-panel .moments-current-tree[hidden]{display:none}
+ #community-moments-panel .moments-current-tree :is(h3,p){margin:0}
+ #community-moments-panel .moments-current-tree a{min-height:44px;display:inline-flex;align-items:center;color:inherit;text-decoration:underline;text-underline-offset:3px}
+ #community-moments-panel .moments-owner-trees{display:grid;gap:4px}
+ #community-moments-panel .moments-owner-trees a{display:flex}
  .moments-preview-card{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) min-content;align-items:stretch;gap:8px;min-height:0;text-decoration:none}
  .moments-preview-art{position:relative;width:auto;height:auto;min-height:0;background:var(--lt-stage)}
  /* 그림은 흐린 배경(.lt-video-thumb-backdrop, z-index:-1)보다 위에 둔다. 둘러보기 목록 표지(.community-cover-image)와 같은 층 순서다.
@@ -1037,4 +1060,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments) .community-region-scope{order:4}
  #community-panel:has(#community-tab-trees) .community-top-row .community-tabs,
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{display:none}
+}
+
+/* 390 한국어 줄은 양옆 여백만 줄여 일곱 칩을 보인다. 글자 크기와 44px 누름 영역은 그대로다. */
+@media(max-width:420px){
+ html[lang=ko] #community-panel .community-top-row:not(.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger,.community-region-trigger){padding-inline:2px}
+ html[lang=ko] #community-panel .community-top-row:not(.is-crowded,.is-moments,.is-searching) :is(.community-tree-scope-options,.community-region-options){inset-inline-start:auto;inset-inline-end:0}
 }

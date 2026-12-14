@@ -1541,10 +1541,11 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
 
 
 // #1940 20번: 순간을 지우면 확인 창에 제목이 있고 쉬운 말로 묻는다. 지운 뒤 '되돌리기' 알림은 읽는 글 위에 뜨지 않고
-// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 가짜 서버만 쓴다.
+// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 작업공간 요청은 실제 처리기에 넘긴다.
 test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 글을 가리지 않는 위쪽 띠(1440·390 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip && REQUIRE) assert.fail(skip);
   const { openShellState } = await import('./helpers/shell-states.mjs');
+  const { workspaceContract } = await import('./helpers/v41-trash-client.mjs');
   const server = await serve(ROOT);
   const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
@@ -1552,7 +1553,7 @@ test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 �
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
-      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800 });
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800, workspaceWrites: workspaceContract });
       const label = `${width}×${height} ${theme}`;
       try {
         const frame = page.frames().find((f) => f.url().includes('track59-sketchbook'));
@@ -1576,7 +1577,7 @@ test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 �
         assert.ok(dialog.box.x >= 0 && dialog.box.r <= dialog.vw && dialog.box.y >= 0 && dialog.box.b <= dialog.vh, label + ': 확인 창이 화면 안');
         await page.locator('#lt-confirm-ok').click();
         await page.waitForSelector('#undo-feedback:not([hidden])', { timeout: 10000 });
-        await page.waitForTimeout(500);
+        await page.waitForFunction(() => document.getElementById('undo-message').textContent === '최근 삭제로 옮겼어요.');
         const m = await page.evaluate(() => {
           const strip = document.getElementById('undo-feedback');
           const toast = document.getElementById('toast');
@@ -1602,13 +1603,13 @@ test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 �
           return { text: strip.innerText.replace(/\s+/g, ' '), strip: sb, stageTop: box(document.getElementById('stage')).y, toastText: toast && !toast.hidden ? toast.textContent : '', undo: undo ? box(undo) : null, undoText: undo?.textContent.trim(), overlaps, vw: innerWidth };
         });
         rows.push({ label, ...m });
-        assert.match(m.text, /지웠어요/, label + ': 지웠다는 말');
+        assert.match(m.text, /최근 삭제로 옮겼어요/, label + ': 서버가 삭제를 확인했다는 말');
         assert.equal(m.undoText, '되돌리기', label + ': 되돌리기 단추');
         assert.ok(m.undo.w >= 44 && m.undo.h >= 44, label + ': 되돌리기 누름 영역 44×44 이상(' + Math.round(m.undo.w) + '×' + Math.round(m.undo.h) + ')');
         assert.ok(m.strip.x >= 0 && m.strip.r <= m.vw + 1, label + ': 띠가 화면 안');
         assert.ok(m.stageTop >= m.strip.b - 1, label + ': 띠가 자리를 차지해 화면(책)이 그 아래로 내려간다(띠 아래 ' + Math.round(m.strip.b) + ', 책 위 ' + Math.round(m.stageTop) + ')');
         assert.equal(m.overlaps, 0, label + ': 읽는 글과 겹치지 않는다');
-        assert.doesNotMatch(m.toastText, /지웠어요/, label + ': 떠 있는 알림으로는 따로 알리지 않는다');
+        assert.doesNotMatch(m.toastText, /최근 삭제로 옮겼어요/, label + ': 떠 있는 알림으로는 따로 알리지 않는다');
         assert.equal(await count(), before - 1, label + ': 순간이 하나 줄었다');
         await page.locator('#undo-actions button').click();
         await page.waitForFunction((n) => window.LT41.tree.moments.length === n, before, { timeout: 15000 });

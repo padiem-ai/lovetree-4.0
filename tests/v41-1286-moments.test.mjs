@@ -71,6 +71,8 @@ test('#1858 왼쪽 트리는 같은 영상, 같은 가수, 인기 순서로 중�
   {shareId:'popular-b',title:'인기 트리',momentCount:9,cover:cover('bbbbbbbbbbb')},
   {shareId:'popular-c',title:'비공개 트리',visibility:'private',cover:cover('ccccccccccc')},
   {shareId:'popular-d',title:'발견에서 내린 트리',discoverable:false,cover:cover('ddddddddddd')},
+  {shareId:'popular-hidden',title:'운영에서 숨긴 트리',status:'hidden',cover:cover('hhhhhhhhhhh')},
+  {shareId:'popular-suspended',title:'제재된 트리',status:'suspended',cover:cover('sssssssssss')},
   {shareId:'popular-none',title:'그림 없는 트리',momentCount:3,cover:{type:'text',thumbnailUrl:''}},
   {shareId:'popular-e',title:'뒤의 인기 트리',momentCount:2,cover:cover('eeeeeeeeeee',true)}
  ];
@@ -227,13 +229,13 @@ test('#1858 넓은 화면 양옆 공개 트리·다음 순간, 영상 불변과 
    assert.equal(sides.ids.includes('duplicate'),false,key+' 같은 트리 중복 0');
    assert.ok(sides.cards.every(c=>!/비공개|나만 보기|지금 보는 공개 정원/.test(c.label)),key+' 비공개·현재 트리 없음');
    assert.ok(sides.cards.every(c=>c.href.startsWith('#visit/')),key+' 공개 방문 길');
-   assert.equal(sides.next.length,4,key+' 다음 네 장');
-   assert.deepEqual(sides.next.map(c=>c.key),IDS.slice(1,5),key+' 다음 순서는 원래 다음 네 장');
+   assert.equal(sides.next.length,IDS.length,key+' 전체 순간 목록');
+   assert.deepEqual(sides.next.map(c=>c.key),IDS,key+' 현재 다음의 원래 재생 순서');
    assert.ok(sides.next.every(c=>c.minFont>=12),key+' 글자 12px 이상');
-   await page.waitForFunction(()=>[...document.querySelectorAll('.moments-preview-next .lt-video-thumb-image')].length===4);
+   await page.waitForFunction(count=>[...document.querySelectorAll('.moments-preview-next .lt-video-thumb-image')].length===count,IDS.length);
    assert.equal(sides.overflow,false,key+' 가로 넘침 없음');
    // #1858 정정: 그림 요소의 naturalWidth 만으로는 흐린 배경 canvas 에 가려진 것을 못 잡는다. 화면에 그려진 픽셀로 단정한다.
-   await page.waitForFunction(()=>document.querySelectorAll('.moments-preview img.is-ready').length===8,null,{timeout:15000});
+   await page.waitForFunction(count=>document.querySelectorAll('.moments-preview img.is-ready').length===count,IDS.length+4,{timeout:15000});
    const decoder=await h.ctx.newPage();
    try{
     for(const side of ['previous','next'])for(let i=0;i<4;i++){
@@ -244,16 +246,16 @@ test('#1858 넓은 화면 양옆 공개 트리·다음 순간, 영상 불변과 
      assert.ok(stat.edges>=8&&stat.colors>=4,key+' '+side+' '+i+' 그림이 흐린 배경에 가리지 않고 실제로 그려진다(가로 한 줄 경계 '+stat.edges+', 색 '+stat.colors+')');
     }
    }finally{await decoder.close();}
-   const fit=await page.evaluate(()=>[...document.querySelectorAll('.moments-preview')].map(column=>{const bottom=column.getBoundingClientRect().bottom;return {fits:column.scrollHeight<=column.clientHeight,inside:[...column.querySelectorAll('.moments-preview-card')].every(card=>card.getBoundingClientRect().bottom<=bottom+.5)};}));
-   assert.ok(fit.every(column=>column.fits&&column.inside),key+' 네 카드가 칸 안에 스크롤 없이 들어온다');
+   const fit=await page.evaluate(()=>{const left=document.querySelector('.moments-preview-previous'),right=document.querySelector('.moments-preview-next'),list=right.querySelector('.moments-preview-list');return {leftFits:left.scrollHeight<=left.clientHeight&&[...left.querySelectorAll('.moments-preview-card')].every(card=>card.getBoundingClientRect().bottom<=left.getBoundingClientRect().bottom+.5),rightFits:right.scrollHeight<=right.clientHeight,queueScrolls:list.scrollHeight>list.clientHeight};});
+   assert.ok(fit.leftFits&&fit.rightFits&&fit.queueScrolls,key+' 트리 네 장은 칸 안에, 순간 목록은 칸 안에서만 스크롤');
    const left=await page.evaluate(()=>[...document.querySelectorAll('.moments-preview-previous .moments-preview-link')].map(a=>({id:a.dataset.shareId,text:a.textContent,src:a.querySelector('img')?.currentSrc||''})));
    assert.deepEqual(left.map(card=>card.id),['public-same','public-side-2','public-side-0','public-side-1'],key+' 같은 영상, 같은 가수(서버가 가수로 거른 목록), 인기 순서');
    assert.ok(left[0].src.includes('/vi/'+IDS[0]+'/'),key+' 표지 없는 같은 영상 트리는 지금 영상의 그림');
    assert.ok(left.every(card=>card.src&&!/0개/.test(card.text)),key+' 모든 트리에 그림이 있고 모르는 순간 수를 0개로 쓰지 않는다');
    assert.deepEqual(left.map(card=>card.text.match(/같은 영상|같은 가수|인기 트리/)?.[0]),['같은 영상','같은 가수','인기 트리','인기 트리'],key+' 이어진 까닭');
-   await page.locator('.moments-preview-next .moments-preview-card').first().click();
+   await page.locator('.moments-preview-next .moments-preview-card').nth(1).click();
    assert.equal(await momentId(page),IDS[1],key+' 큰 다음 카드를 눌러 기존 다음 순간으로 간다');
-   assert.equal(await page.locator('.moments-preview-next .moments-preview-card').count(),4,key+' 다음 순간 다시 네 장');
+   assert.equal(await page.locator('.moments-preview-next .moments-preview-card').count(),IDS.length,key+' 이동 후에도 전체 순간 목록 유지');
    await page.locator('.moments-step[aria-label="이전 순간"]').click();
    assert.equal(await momentId(page),IDS[0],key+' ▲는 이전 순간');
    await page.keyboard.press('ArrowDown');assert.equal(await momentId(page),IDS[1],key+' 아래 키 다음');
@@ -302,7 +304,7 @@ test('#1858 공개 트리 응답이 늦거나 비어 있어도 영상·다음 �
    assert.equal(await momentId(h.page),IDS[0]);
    await h.page.locator('.moments-preview-previous .moments-preview-link').first().waitFor();
    assert.equal(await momentId(h.page),IDS[0]);
-   assert.equal(await h.page.locator('.moments-preview-next .moments-preview-card').count(),4);
+   assert.equal(await h.page.locator('.moments-preview-next .moments-preview-card').count(),IDS.length);
    await h.page.locator('.moments-preview-next .moments-preview-card').nth(2).focus();
    await h.page.keyboard.press('Tab');
    const expected=await h.page.evaluate(()=>document.activeElement?.getAttribute('aria-label'));

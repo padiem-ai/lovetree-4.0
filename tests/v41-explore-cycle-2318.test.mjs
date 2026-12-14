@@ -178,3 +178,193 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
     }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+test('#2718 휴대폰 보기 고르기: 메뉴와 각 선택지가 화면 안에서 온전히 보인다', {
+  skip: !REQUIRE && !available,
+  timeout: 120000
+}, async () => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const world = await startVisitWorld({ownerShelf: [
+    {tree: publicTree('보기 고르기 확인', 0, XY), visibility: 'public'}
+  ]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless: true});
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+      try {
+        await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
+        await ctx.route('**/*', route => {
+          const url = new URL(route.request().url());
+          if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType: 'image/svg+xml', body: poster(url)});
+          return url.origin === world.origin ? route.continue() : route.abort();
+        });
+        const page = await ctx.newPage();
+        await page.goto(world.origin + '/v41/#explore');
+        await page.locator('#community-panel .community-card').first().waitFor({timeout: 30000});
+        await page.locator('.community-discover-view-menu-button').click();
+        const menu = page.locator('.community-discover-view-menu');
+        await menu.waitFor({state: 'visible'});
+        const rect = await menu.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const row = el.closest('.community-top-row').getBoundingClientRect();
+          return {left: box.left, right: box.right, top: box.top, bottom: box.bottom, rowBottom: row.bottom, width: innerWidth};
+        });
+        assert.ok(rect.left >= 0 && rect.right <= rect.width, theme + ': 메뉴 가로 잘림 ' + JSON.stringify(rect));
+        assert.ok(rect.bottom > rect.rowBottom, theme + ': 메뉴가 칩 줄 아래까지 펼쳐진다 ' + JSON.stringify(rect));
+        const option = menu.locator('[role=menuitemradio]').last();
+        const target = await option.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return {x, y, hit: el.contains(hit), hitTag: hit?.tagName, hitClass: hit?.className, parent: el.parentElement?.getBoundingClientRect().toJSON()};
+        });
+        assert.equal(target.hit, true, theme + ': 마지막 선택지가 실제로 눌린다 ' + JSON.stringify(target));
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});
+
+test('#2718 390 공개 지도에서 이어 보기와 순간 보기가 열린다', {skip: !REQUIRE && !available, timeout: 60000}, async () => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('지도 이어 보기 확인', 0, XY);
+  const world = await startVisitWorld({ownerShelf:[{tree, visibility:'public'}]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    await ctx.addCookies([world.cookie('visitor')]);
+    await ctx.addInitScript(() => {
+      localStorage.setItem('lt41.theme','night');
+      localStorage.setItem('lt41.headerAuthHint.v1','in');
+      localStorage.setItem('lt41.tips.firstTree','1');
+    });
+    await ctx.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType:'image/svg+xml',body:poster(url)});
+      return url.origin === world.origin ? route.continue() : route.abort();
+    });
+    const page = await ctx.newPage();
+    // 원본 캡처의 공개 지도 주소로 진입해 둘러보기 카드 진입과 재생 조작을 분리한다.
+    await page.goto(world.origin+'/v41/#visit/'+world.shareId+'/map');
+    await page.waitForFunction(() => window.LT41?.visitReadOnly && location.hash.endsWith('/map'),null,{timeout:10000});
+    const map = page.frameLocator('#view');
+    const play = map.locator('#mapPlayBtn');
+    await play.tap({timeout:8000});
+    const flight = map.locator('#mapFlight[data-phase="scene"]');
+    await flight.waitFor({state:'visible',timeout:8000});
+    assert.equal(await play.getAttribute('aria-expanded'),'true');
+    assert.equal((await flight.locator('#mapFlyTitle').innerText()).trim(),tree.moments[0].title,'첫 순간에서 시작한다');
+    const size = await flight.evaluate(el => ({width:el.getBoundingClientRect().width, viewport:innerWidth}));
+    assert.ok(size.width>0 && size.width<=size.viewport,'이어 보기 판이 화면 안에 펼쳐진다 '+JSON.stringify(size));
+    await map.locator('#mapFlyOpen').tap({timeout:8000});
+    const viewer = map.locator('#ltViewer.open');
+    await viewer.waitFor({state:'visible',timeout:8000});
+    assert.equal((await viewer.locator('#vTitle').innerText()).trim(),tree.moments[0].title,'첫 순간이 순간 보기에서 열린다');
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});
+
+test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·감정이 잘리지 않는다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, async t => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('공개 트리 제목이 길어도 끝까지 확인할 수 있어야 합니다', 0, XY);
+  tree.moments[0] = { ...tree.moments[0], emotion: '즐거움이 남아요' };
+  const world = await startVisitWorld({ownerShelf: [{tree, visibility: 'public'}]});
+  let browser;
+  const measures = [];
+  try {
+    browser = await chromium.launch({headless:true});
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+      try {
+        await ctx.addCookies([world.cookie('visitor')]);
+        await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
+        await ctx.route('**/*', route => {
+          const url = new URL(route.request().url());
+          if (url.hostname === 'i.ytimg.com') return route.fulfill({contentType:'image/svg+xml',body:poster(url)});
+          return url.origin === world.origin ? route.continue() : route.abort();
+        });
+        const page = await ctx.newPage();
+        await page.goto(world.origin+'/v41/?account=1#explore');
+        await page.locator('.community-tree-scope-trigger').waitFor({state:'visible',timeout:10000});
+        const card = page.locator('.community-card').first();
+        await card.locator('.community-card-footer').waitFor({state:'visible',timeout:10000});
+        await page.evaluate(() => document.fonts.ready);
+        const measured = await page.evaluate(() => {
+          const row = document.querySelector('.community-top-row');
+          const region = row.querySelector('.community-region-trigger');
+          const r = region.getBoundingClientRect();
+          const footer = document.querySelector('.community-card-footer');
+          const clip = cls => {
+            const el = footer.querySelector(cls);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const boxes = [...range.getClientRects()];
+            return { text:el.textContent, overflow:el.scrollWidth-el.clientWidth, rows:new Set(boxes.map(box => box.top)).size,
+              outside:boxes.some(box => box.right > el.getBoundingClientRect().right + 1) };
+          };
+          const date = footer.querySelector('.community-card-date').getBoundingClientRect();
+          const counts = footer.querySelector('.community-card-counts').getBoundingClientRect();
+          return { overflow:row.scrollWidth-row.clientWidth, rightCut:r.right-row.getBoundingClientRect().right, clickable:region.contains(document.elementFromPoint(r.right-4,r.top+r.height/2)),
+            rate:clip('.community-card-emotion'), date:clip('.community-card-date'), countGap:counts.left-date.right, countRow:Math.abs(counts.bottom-date.bottom) };
+        });
+        assert.equal(measured.rate.text, tree.moments[0].emotion, '긴 감정 이름이 있는 카드다');
+        const title = card.locator('.community-card-title');
+        const rest = await title.evaluate(el => el.getBoundingClientRect().height);
+        await card.locator('.community-card-open').press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        const focus = await title.evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(await card.locator('.community-card-open').evaluate(el => el.matches(':focus-visible')), '카드 단추가 키보드 초점을 받은 상태다');
+        await page.locator('.community-region-trigger').tap({timeout:5000});
+        const menu = page.locator('.community-region-options');
+        await menu.waitFor({state:'visible',timeout:5000});
+        const menuBox = await menu.boundingBox();
+        measures.push({theme,...measured,rest,focus,menuInside:!!menuBox && menuBox.x>=0 && menuBox.x+menuBox.width<=390});
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+  t.diagnostic(JSON.stringify(measures));
+  assert.deepEqual(measures.filter(m => m.rate.rows > 2 || m.countGap <= 0 || m.countRow > 1), [], '감정은 두 줄 안에서 읽히고 날짜와 집계는 같은 줄에서 겹치지 않는다');
+  assert.deepEqual(measures.filter(m => m.overflow || m.rightCut > 0 || !m.clickable || !m.menuInside || m.rate.overflow || m.rate.outside || m.date.overflow || m.date.outside || m.focus <= m.rest), [], '칩·목록은 화면 안, 날짜·감정과 초점 받은 제목은 온전히 읽힌다');
+});
+
+test('#2718 둘러보기 390: 영문 주간 담기 문구가 날짜와 집계를 갈라놓지 않는다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, async t => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const tree = publicTree('A public tree to revisit', 0, XY);
+  const world = await startVisitWorld({ownerShelf: [{tree, visibility: 'public'}]});
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'en-US'});
+    try {
+      await ctx.route('**/*', route => new URL(route.request().url()).origin === world.origin ? route.continue() : route.abort());
+      await ctx.route(world.origin+'/api/community/shares?**', async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const item of body.items) item.stats = { ...item.stats, weeklyFavorites: 3, comments: 12, hearts: 23 };
+        return route.fulfill({response, json:body});
+      });
+      const page = await ctx.newPage();
+      await page.goto(world.origin+'/v41/?lang=en#explore');
+      const footer = cardOf(page,tree.title).locator('.community-card-footer');
+      const weekly = footer.locator('.community-card-weekly');
+      await weekly.waitFor({state:'visible',timeout:10000});
+      assert.equal(await weekly.innerText(), '3 people this week', '주간 담기 문구가 영어로 표시된다');
+      await page.evaluate(() => document.fonts.ready);
+      const measured = await footer.evaluate(el => {
+        const date = el.querySelector('.community-card-date').getBoundingClientRect();
+        const counts = el.querySelector('.community-card-counts').getBoundingClientRect();
+        const note = el.querySelector('.community-card-weekly');
+        return {gap:counts.left-date.right, offset:counts.bottom-date.bottom,
+          noteCut:note.scrollWidth-note.clientWidth, noteHeight:note.getBoundingClientRect().height};
+      });
+      t.diagnostic(JSON.stringify(measured));
+      assert.ok(measured.gap > 0 && Math.abs(measured.offset) <= 1, '날짜와 집계는 같은 줄에서 겹치지 않는다');
+      assert.ok(measured.noteHeight > 0 && measured.noteCut <= 0, '주간 담기 문구도 잘리지 않는다');
+    } finally { await ctx.close(); }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});

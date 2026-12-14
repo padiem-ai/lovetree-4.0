@@ -15,6 +15,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testBackNavigation } from './helpers/history-assert.mjs';
+import { browserWorkspaceTrash } from './helpers/browser-workspace-trash.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUB = path.join(ROOT, 'public');
@@ -138,7 +139,7 @@ const BOARD_1538_MATRIX = [
   { width: 1440, height: 900, theme: 'garden' }
 ];
 
-async function openShellBoard(browser, base, { width = 1440, height = 900, workspace = shellWorkspace(), writeTab = 'easy', empty = false, theme = 'night' } = {}) {
+async function openShellBoard(browser, base, { width = 1440, height = 900, workspace = shellWorkspace(), writeTab = 'easy', empty = false, theme = 'night', trashContract = false } = {}) {
   const treeId = workspace.state.trees[0]?.id || 't6';
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(({ writeTab, treeId, theme }) => {
@@ -159,8 +160,20 @@ async function openShellBoard(browser, base, { width = 1440, height = 900, works
   let stored = workspace;
   let revision = Number(stored.revision) || 1;
   const puts = [];
-  await page.route('**/api/workspace*', route => {
+  const contract = trashContract ? browserWorkspaceTrash(
+    { ...workspace.state, prefs: { ...workspace.state.prefs, theme } }, { subjectId: workspace.subject }) : null;
+  await page.route('**/api/workspace*', async route => {
     const request = route.request();
+    if (contract) {
+      const url = new URL(request.url()), method = request.method(), body = request.postData() || '';
+      const answer = contract.handle({ method, query: url.searchParams, headers: request.headers(), body });
+      if (method !== 'GET' && answer.status === 200) {
+        const committed = contract.read();
+        stored = { ...stored, state: committed.doc, revision: committed.revision };
+        puts.push(JSON.parse(body));
+      }
+      return route.fulfill({status:answer.status,contentType:'application/json',body:JSON.stringify(answer.body)});
+    }
     if (request.method() === 'PUT') {
       const body = JSON.parse(request.postData() || '{}');
       puts.push(body);
@@ -847,7 +860,7 @@ test(`23. 화면: 보드 삭제는 공용 저장과 되돌리기로 원래 순�
   const browser = await chromium.launch({ headless: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const { context, page, frame, puts, stored } = await openShellBoard(browser, base, { ...variant });
+  const { context, page, frame, puts, stored } = await openShellBoard(browser, base, { ...variant,trashContract:true });
   t.after(async () => { await context.close(); await browser.close(); server.close(); });
   const before = await page.evaluate(() => structuredClone(window.LT41.tree.moments));
   // 회차 재현: 앞 카드를 연 뒤 지울 카드를 눌러도 선택·상세·저장 대상이 마지막으로 누른 m2 여야 한다.
@@ -866,12 +879,15 @@ test(`23. 화면: 보드 삭제는 공용 저장과 되돌리기로 원래 순�
   assert.equal(deleted.some(moment => moment.id === 'm2'), false, '고른 순간이 삭제된다');
   assert.equal(deleted.find(moment => moment.id === 'm3').parentId, 'm1', '자식 순간은 이전 순간으로 이어진다');
   assert.equal(deleted.some(moment => (moment.links || []).includes('m2')), false, '남은 관련 연결에서 삭제 순간을 뺀다');
+  const entry=stored().state.trash.find(item=>item.momentId==='m2');
+  assert.ok(entry,'서버가 삭제한 순간을 최근 삭제에 넣는다');
   // #1940 20번: 지운 뒤 되돌리기는 떠 있는 알림이 아니라 위쪽 띠(#undo-feedback)에 있다.
   assert.equal(await page.locator('#undo-actions button').textContent(), '되돌리기');
   await page.click('#undo-actions button');
   deadline = Date.now() + 10000;
   while (Date.now() < deadline && puts.length < 2) await page.waitForTimeout(100);
   assert.equal(puts.length, 2, '되돌리기가 복원 저장 요청을 보낸다');
+  assert.deepEqual(puts[1].trashAction,{kind:'restore',id:entry.id},'복원은 서버 휴지통 번호만 보낸다');
   assert.deepEqual(stored().state.trees[0].moments, before, '되돌리기가 순간·부모·연결·순서를 원래대로 복원한다');
   await frame.waitForSelector('.card[data-id="m2"]');
 });
@@ -902,11 +918,11 @@ test('24. 화면: 보드 크게 보기는 공용 미디어 창을 쓰고 닫으�
   assert.equal(await frame.locator('.lt-lightbox iframe').count(), 0, '닫은 뒤 영상 iframe이 남지 않는다');
 });
 
-test('25. 화면: 삭제 뒤 기록이 바뀌면 되돌리기 실패를 보여 주고 변경을 지우지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('25. 화면: 저장된 뒤의 빠른 추가를 보존하며 삭제한 순간만 복원한다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const browser = await chromium.launch({ headless: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const { context, page, frame, puts, stored } = await openShellBoard(browser, base);
+  const { context, page, frame, puts, stored } = await openShellBoard(browser, base,{trashContract:true});
   t.after(async () => { await context.close(); await browser.close(); server.close(); });
   await frame.click('.card[data-id="m2"]');
   await frame.evaluate(() => { document.getElementById('detailMoreBtn').click(); document.getElementById('deleteMomentBtn').click(); });
@@ -921,10 +937,14 @@ test('25. 화면: 삭제 뒤 기록이 바뀌면 되돌리기 실패를 보여 �
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline && !stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete')) await page.waitForTimeout(100);
   assert.equal(stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete'), true, '삭제 뒤 빠른 추가가 저장된다');
+  const entry=stored().state.trash.find(item=>item.momentId==='m2'), revision=stored().revision;
+  assert.ok(entry);
   await page.evaluate(() => document.getElementById('write-panel').close());
   await page.click('#undo-actions button');
-  await page.waitForFunction(() => document.getElementById('toast')?.textContent.includes('되돌릴 작업을 찾을 수 없어요'), null, { timeout: 5000 });
-  assert.equal(stored().state.trees[0].moments.some(moment => moment.id === 'm2'), false, '실패한 되돌리기가 삭제 상태를 복원하지 않는다');
+  await page.waitForFunction(() => window.LT41?.tree?.moments.some(moment=>moment.id==='m2'), null, {timeout:10000});
+  assert.deepEqual(puts.at(-1).trashAction,{kind:'restore',id:entry.id});
+  assert.equal(puts.at(-1).expectedRevision,revision);
+  assert.equal(stored().state.trees[0].moments.some(moment => moment.id === 'm2'), true, '삭제한 순간을 원래 번호로 복원한다');
   assert.equal(stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete'), true, '뒤의 추가는 그대로 남는다');
 });
 

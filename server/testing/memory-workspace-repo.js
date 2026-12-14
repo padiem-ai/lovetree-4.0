@@ -24,6 +24,13 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       return row ? { revision: row.revision, savedAt: row.savedAt, doc: structuredClone(row.doc) } : null;
     },
 
+    async pruneTrash({ productId, subjectId, revision, previous, keptIndices }) {
+      const row = docs.get(docKey(productId, subjectId));
+      if (row?.revision !== revision || JSON.stringify(row.doc.trash) !== JSON.stringify(previous)) return { rowCount: 0 };
+      row.doc.trash = keptIndices.map(index => row.doc.trash[index]);
+      return { rowCount: 1 };
+    },
+
     async findClaim({ productId, subjectId, clientKey }) {
       return claims.get(`${docKey(productId, subjectId)}\u0000${clientKey}`) ?? null;
     },

@@ -1,3 +1,10 @@
+#trash-dialog{box-sizing:border-box;width:min(34rem,calc(100vw - 2rem));max-height:85vh;overflow:auto}
+.trash-list{list-style:none;padding:0;margin:0;display:grid;gap:.75rem}
+#trash-feedback:empty{margin:0}
+.trash-list li{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;min-width:0}
+.trash-list li span{flex:1 1 100%;overflow-wrap:anywhere}
+.trash-list button{min-height:44px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media (max-width:390px){.trash-list li{display:grid;grid-template-columns:minmax(0,1fr)}.trash-list button{width:100%}}
 @media(min-width:900px){
 #account-settings{padding-inline:25%;align-content:safe center}
 #account-settings .settings-layout{grid-template-columns:minmax(128px,18%) minmax(0,1fr)}}

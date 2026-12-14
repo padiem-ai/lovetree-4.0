@@ -603,6 +603,12 @@ test('#1365 여덟 화면의 첫 그림 신호는 문서마다 한 번만 기록
   await verifyViewReady(chromium, t);
 });
 
+test('#2718 정원 390 서재 첫 진입은 첫 그림까지 자리 표시를 보인다', {skip: !REQUIRE, timeout: 50000}, async () => {
+  assert.ok(chromium && !skip && existsSync(DIST_HOME), '빌드와 브라우저가 필요하다');
+  const {verifyFirstShelfLoading} = await import('./helpers/view-ready.mjs');
+  await verifyFirstShelfLoading(chromium);
+});
+
 test('빠른 책↔보드 전환에서 이전 문서의 준비·선택은 현재 화면을 바꾸지 않는다', {skip: !REQUIRE, timeout: 180000}, async t => {
   assert.ok(chromium && !skip, '브라우저 준비 실패: ' + (skip || '알 수 없음'));
   assert.ok(existsSync(DIST_HOME), '빌드 결과가 없다');

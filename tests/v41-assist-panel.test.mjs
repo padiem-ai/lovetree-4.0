@@ -926,3 +926,74 @@ test('#2688 대화가 비어 있으면 접었던 추천 목록도 다시 펼친 
     } finally { await run.context.close(); }
   });
 });
+
+test('#2709 실제 서재: 공개 표지만, 비공개 안내, 화면 밖 카드와 로딩 실패 구분', { skip: SKIP }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    const workspace = assistWorkspace({ tree: { title: '달빛' } });
+    const other = structuredClone(workspace.state.trees[0]);
+    other.id = 'second';
+    other.title = '숨은별';
+    other.moments = [];
+    workspace.state.trees.push(other);
+    const run = await openAssist(browser, base, { view: 'track32-bookshelf.html', workspace, answers: { ask: askReply('확인했어요.') } });
+    const { page, frame, record } = run;
+    try {
+      const respond = (route, body) => route.fulfill({ json: { ok: true, ...body } });
+      await page.route('**/api/ai-assist/status', route => respond(route, { enabled: true, screenContextEnabled: true }));
+      let fail = false;
+      await page.route('**/api/community/me/public-trees', route => fail ? route.abort() : respond(route, {
+        trees: [{ treeId: 't1', shareId: 'public-test-000000000001' }]
+      }));
+      const cover = frame.locator('[data-book-id="t1"]').first();
+      await cover.waitFor();
+      await openPanel(page);
+      const note = page.getByText('비공개 내용은 자동으로 보내지 않아요', { exact: true });
+      assert.equal(await note.count(), 1);
+      assert.equal(await note.evaluate(n => n.getBoundingClientRect().bottom <= innerHeight), true);
+      const input = page.locator('#assist-panel textarea');
+      async function ask(query) {
+        const response = page.waitForResponse(r => r.url().endsWith('/api/ai-assist/ask'));
+        await input.fill(query);
+        await input.press('Enter');
+        await response;
+        await page.waitForFunction(() => !document.querySelector('#assist-panel textarea').value);
+        return record.assistCalls.at(-1).body;
+      }
+      const first = await ask('어떤 표지가 보여?');
+      assert.deepEqual(first.screen_context.items.map(item => item.title), ['달빛']);
+      assert.doesNotMatch(JSON.stringify(first), /숨은별|처음 들은 목소리/);
+      await cover.evaluate(el => { el.closest('article').style.transform = 'translateY(300vh)'; });
+      await frame.waitForFunction(() => document.querySelector('[data-book-id="t1"]').getBoundingClientRect().top >= innerHeight);
+      assert.equal((await ask('이제 몇 개야?')).screen_context.total, 0);
+      fail = true;
+      const last = await ask('읽을 수 있어?');
+      assert.equal(last.screen_context, undefined);
+      assert.deepEqual(last.history, []);
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2709 순간 없는 회원도 화면 문맥이 켜지면 빈 서재 문맥과 400 안내를 유지한다', { skip: SKIP }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { workspace: assistWorkspace({ tagged: 0, untagged: 0 }), view: 'track32-bookshelf.html' });
+    const { page, record } = run;
+    try {
+      await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { ok: true, enabled: true, screenContextEnabled: true } }));
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [] } }));
+      await page.route('**/api/ai-assist/ask', route => {
+        record.assistCalls.push(route.request().postDataJSON());
+        return route.fulfill({ status: 400, json: { error: { code: 'assist_bad_request' } } });
+      });
+      await openPanel(page);
+      const input = page.locator('#assist-panel textarea'), question = '여기서 무엇을 할 수 있어요?';
+      await input.fill(question);
+      await input.press('Enter');
+      await page.getByText(ko['assist.notice.badRequest'], { exact: true }).waitFor();
+      assert.equal(await input.inputValue(), question);
+      assert.equal(record.assistCalls.length, 1);
+      assert.equal('item' in record.assistCalls[0], false);
+      assert.equal(record.assistCalls[0].screen_context.screen, 'shelf');
+      assert.deepEqual(record.assistCalls[0].screen_context.items, []);
+    } finally { await run.context.close(); }
+  });
+});

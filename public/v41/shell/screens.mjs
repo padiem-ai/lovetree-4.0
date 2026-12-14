@@ -30,6 +30,7 @@ export function createScreens(deps) {
     takeBoardOpen,
     onFrameReady,
     onFrameReveal,
+    onInitialShelfLoading,
     deployTakeOver = () => false
   } = deps;
 
@@ -138,6 +139,7 @@ export function createScreens(deps) {
     try { blank = active.contentWindow.location.href === 'about:blank'; } catch { blank = false; }
     if (blank) {
       if (next) next.hidden = true;
+      if (!shareLoading && viewForFile(getCurrent()) === 'shelf') onInitialShelfLoading?.();
       active.hidden = false;
       // #428: 이 자리는 곧바로 보이는 장이므로 초점 가드를 푼다(이전 hideFrames에서 막혔을 수 있다).
       setFrameFocusGuard(active, false);

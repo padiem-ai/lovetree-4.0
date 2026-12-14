@@ -1119,3 +1119,59 @@ test('#2688후속 나의 순간 옮기기: 줄 옮기기는 목록을 열고 골
     assert.notEqual(style390.toggleRadius, style390.chipRadius, '390 도구 단추 모양이 칩과 다르다 ' + JSON.stringify(style390));
   } finally { await close952(h390); }
 });
+
+test('#2714후속 옮기기 되돌리기 안내는 10초·마우스·초점·새 옮기기·화면 갱신을 지킨다', { skip: REQUIRE952 ? false : skip952, timeout: 90000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+  const at = '2026-12-14T00:00:00.000Z';
+  let source = createTree({ subject:'원본', title:'안내 하나', date:'2026-12-14', emotion:'설렘', note:'', url:'' }, at);
+  source = addMoment(source, { title:'안내 둘', note:'', emotion:'평온', date:'2026-12-14', url:'' }, source.moments[0].id, at);
+  const trees = [source,
+    createTree({ subject:'첫 대상', title:'첫 대상 순간', date:'2026-12-14', emotion:'설렘', note:'', url:'' }, at),
+    createTree({ subject:'둘째 대상', title:'둘째 대상 순간', date:'2026-12-14', emotion:'설렘', note:'', url:'' }, at)];
+  const workspace = { revision:1, state:{ version:1, trees, prefs:{} }, subject:'visual-audit-fake', writeSubjectBound:true, savedAt:at };
+  const routes = { '/api/workspace': route => route.fulfill({ json:workspace }) };
+  const h = await boot952(browser, { member:true, width:1440, routes });
+  const feedback = () => h.page.frameLocator('#view').locator('.index-move-feedback');
+  const move = async (title, target, previous = '') => {
+    const frame = h.page.frameLocator('#view');
+    await frame.locator('.index-row-line', { hasText:title }).locator('.indexMoveOne').click();
+    await frame.locator('.index-move-menu [data-move-to]', { hasText:target }).click();
+    const end = Date.now() + 20000;
+    for (;;) {
+      const text = await feedback().innerText({ timeout:1500 }).catch(() => '');
+      if (text && text.includes(target) && text.replace(/\s+/g,' ') !== previous.replace(/\s+/g,' ')) return text;
+      if (Date.now() > end) throw new Error('새 옮기기 안내가 오지 않았습니다: ' + target);
+      await h.page.waitForTimeout(200);
+    }
+  };
+  try {
+    await openList1887(h);
+    const first = await move('안내 하나', '첫 대상');
+    assert.match(first.replace(/\s+/g,' '), /안내.*되돌리기|되돌리기/);
+    await feedback().hover();
+    await h.page.waitForTimeout(10500);
+    assert.equal(await feedback().isVisible(), true, '마우스를 올려 두면 10초가 지나도 안내가 남는다');
+
+    const second = await move('안내 둘', '둘째 대상', first);
+    assert.notEqual(second.replace(/\s+/g,' '), first.replace(/\s+/g,' '), '다른 순간을 옮기면 새 안내로 바뀐다');
+
+    // 첫 momentsOpened 뒤에도 안내 요청을 지켜, 다른 화면을 거쳐 홈을 다시 그려도 복원한다.
+    await h.page.evaluate(() => { location.hash = '#my/shelf'; });
+    await h.page.waitForTimeout(400);
+    await h.page.evaluate(() => { location.hash = '#home'; });
+    await feedback().waitFor({ state:'visible', timeout:20000 });
+    assert.equal((await feedback().innerText()).replace(/\s+/g,' '), second.replace(/\s+/g,' '), '화면 갱신 뒤에도 같은 안내·되돌리기가 남는다');
+    assert.equal(await feedback().locator('[data-move-undo]').count(), 1, '화면 갱신 뒤에도 되돌리기 단추가 남는다');
+
+    await feedback().locator('[data-move-undo]').focus();
+    await h.page.waitForTimeout(10500);
+    assert.equal(await feedback().isVisible(), true, '초점이 안내 안에 있으면 10초가 지나도 남는다');
+    await feedback().locator('[data-move-undo]').evaluate(button => button.blur());
+    await h.page.mouse.move(0, 0);
+    await feedback().waitFor({ state:'detached', timeout:12000 });
+    assert.deepEqual(h.errors, [], '페이지 오류 없음');
+  } finally { await close952(h); }
+  } finally { await browser.close(); }
+});

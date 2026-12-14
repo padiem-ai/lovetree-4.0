@@ -138,7 +138,7 @@ test('--narrow: 2686 사례에서 도우미 시험들이 빠지지 않는다', (
     assert.ok(narrowEntry(plan, file), file);
     assert.ok(narrowEntry(plan, file).why.includes('name'), file + ' ' + JSON.stringify(narrowEntry(plan, file).why));
   }
-  assert.ok(narrowFiles(plan).length <= 15, '파일 수 ' + narrowFiles(plan).length);
+  assert.ok(narrowFiles(plan).length <= 16, '파일 수 ' + narrowFiles(plan).length);
 });
 
 test('--narrow: 2679 사례에서 제재·새 소식 시험이 빠지지 않는다', () => {

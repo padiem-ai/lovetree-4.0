@@ -422,7 +422,7 @@ test("서재에서 트리를 고르면 서재가 그대로 남고 트리만 바�
     await page.evaluate(() => { location.hash = '#my/shelf'; });
     await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => { try { return /track32-bookshelf/.test(f.contentWindow.location.href) && f.contentDocument.querySelector('.book-card.is-center'); } catch { return false; } }), null, { timeout: 15000 });
     await clickToolbarTreeChoice(page);
-    await page.click(`[data-tree-id="${two[1].id}"]`);
+    await page.locator(`#tree-popover .tree-list [data-tree-id="${two[1].id}"]`).click();
     await page.waitForFunction((id) => window.LT41?.tree?.id === id &&
       [...document.querySelectorAll('iframe')].some(f => f.id==='view' && /track32-bookshelf/.test(f.contentWindow.location.href)),
       two[1].id, { timeout: 10000 });
@@ -461,10 +461,14 @@ test('#2134 화면을 둔 채 트리 바꾸기: 같은 화면 유지(1440·390 �
             await page.evaluate((target) => { location.hash = target; }, hash);
             await page.waitForFunction((want) => [...document.querySelectorAll('iframe')].some((f) => { try { return f.id === 'view' && f.contentDocument?.documentElement?.dataset?.v41Screen === want } catch { return false } }), name, { timeout: 20000 });
             await page.waitForTimeout(400);
+            const previousId = await page.evaluate(() => window.LT41?.tree?.id);
+            const targetIndex = previousId === two[1].id ? 0 : 1;
+            const target = two[targetIndex];
+            assert.notEqual(target.id, previousId, name + '에서 다른 트리를 고른다');
             await clickToolbarTreeChoice(page);
             await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
-            await page.click(`[data-tree-id="${two[1].id}"]`);
-            await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
+            await page.locator(`#tree-popover .tree-list [data-tree-id="${target.id}"]`).click();
+            await page.waitForFunction((id) => window.LT41?.tree?.id === id, target.id, { timeout: 15000 });
             await page.waitForTimeout(600);
             const after = await page.evaluate(() => {
               const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);
@@ -472,7 +476,7 @@ test('#2134 화면을 둔 채 트리 바꾸기: 같은 화면 유지(1440·390 �
               return { href, title: f?.contentDocument?.getElementById('bookTitleText')?.textContent?.trim() || '' };
             });
             assert.match(after.href, new RegExp(file.replace('.', '\\.') + '\\?tree='), name + ' 화면이 그대로다: ' + after.href);
-            if (file === 'track59-sketchbook.html') assert.ok(after.title.includes('시험2'), '책에서는 새 트리의 책 제목이 보인다: ' + after.title);
+            if (file === 'track59-sketchbook.html') assert.ok(after.title.includes('시험' + (targetIndex + 1)), '책에서는 새 트리의 책 제목이 보인다: ' + after.title);
           }
         } finally { await ctx.close(); }
       });
@@ -531,7 +535,7 @@ test('#2134 펼친 책 머리줄 트리 고르기: 44px·대비 4.5:1(밤·정�
           assert.ok(probe.ratio >= 4.5, theme + ' 대비 4.5:1 이상: ' + probe.ratio);
           await page.frameLocator('iframe#view').locator('.reader-tree-host .lt-toolbar-tree-choice').click();
           await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
-          await page.click(`[data-tree-id="${two[1].id}"]`);
+          await page.locator(`#tree-popover .tree-list [data-tree-id="${two[1].id}"]`).click();
           await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
           const kept = await page.evaluate(() => {
             const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);

@@ -49,12 +49,13 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = null, treePages = null, legacyInfo = null, fakeClock = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (viewerHide) await ctx.addInitScript(value => localStorage.setItem('lt41.viewerHide', JSON.stringify(value)), viewerHide);
+  if (legacyInfo !== null) await ctx.addInitScript(value => localStorage.setItem('lt41.momentInfoOpen', value), legacyInfo);
   // #1098 2단계: 그 순간의 ♡·댓글 모의 응답 — moment 값을 넣지 않으면 숫자 0·안 눌림(기존 시험과 같은 기본).
   const momentState = moment || { hearts: 0, aiHearts: 0, comments: 0, hearted: false, reactionCalls: 0, commentCalls: 0, commentList: [], failReaction: false };
   await ctx.route('**/*', (route) => {
@@ -66,8 +67,10 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       const matched = items.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
     }
-    if (u.pathname === '/api/community/shares' && trees) {
-      return route.fulfill({ json: { items: trees, totalVisible: trees.length, nextCursor: null, groups: [], groupsAll: [] } });
+    if (u.pathname === '/api/community/shares' && treePages && u.searchParams.has('owner')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(treePages[u.searchParams.get('cursor')||'first']||{items:[],nextCursor:null}) });
+    if (u.pathname === '/api/community/shares' && (trees || treePages)) {
+      const list = trees || [];
+      return route.fulfill({ json: { items: list, totalVisible: list.length, nextCursor: null, groups: [], groupsAll: [] } });
     }
     if (u.pathname.startsWith('/api/')) {
       const statsPath = u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/);
@@ -96,6 +99,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
   });
   await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   const page = await ctx.newPage();
+  if(fakeClock)await page.clock.install();
   try {
     await page.goto(`${base}/v41/#explore/moments`, { waitUntil: 'load' });
     await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
@@ -107,6 +111,321 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
     throw error;
   }
 }
+
+test('#2708 다음 순간 목록은 현재와 바로 다음을 구별한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  let world;
+  try {
+    world = await boot(browser, { width: 1440, height: 900, theme: 'night' });
+    const list = world.page.locator('.moments-preview-next');
+    await assert.doesNotReject(() => list.getByText('지금', { exact: true }).waitFor({ state: 'visible', timeout: 5000 }));
+    const next = list.locator('.moments-preview-card').filter({ hasText: '다음' }).first();
+    await assert.doesNotReject(() => next.waitFor({ state: 'visible', timeout: 5000 }));
+    assert.match(await next.innerText(), /세로 순간 2/);
+    assert.equal(await next.evaluate(e => { const p=document.createElement('i'); p.style.color='var(--lt-gold)'; e.append(p); const v=getComputedStyle(p).color; p.remove(); return getComputedStyle(e).borderTopColor===v; }), true);
+    await assert.doesNotReject(() => list.getByText('1 / 12', { exact: true }).waitFor({ state: 'visible', timeout: 3000 }));
+    await next.click();
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm002222222b');
+    await world.page.keyboard.press('ArrowDown');
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm003333333c');
+    await assert.doesNotReject(() => list.getByText('3 / 12', { exact: true }).waitFor({ state: 'visible', timeout: 3000 }));
+    await list.locator('.moments-preview-card').filter({has:world.page.getByText('세로 순간 1',{exact:true})}).click();
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm001111111a');
+    await world.page.keyboard.press('ArrowDown');
+    await world.page.keyboard.press('ArrowUp');
+    await world.page.waitForFunction(() => document.querySelector('.moments-stage')?.dataset.ltMomentsId === 'm001111111a');
+  } finally {
+    if (world) { await world.ctx.close(); await new Promise(r => world.server.close(r)); }
+    await browser.close();
+  }
+});
+
+test('#2708 판을 다시 열면 캐시를 보여주고 만료된 공개 목록을 바로 확인한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ let release;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'바뀔 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const box=world.page.locator('.moments-current-tree');
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'visible'});
+  await world.page.locator('#community-tab-trees').click();
+  await world.page.clock.fastForward(31000);
+  trees.pop();
+  let started;
+  const requested=new Promise(resolve=>{started=resolve;});
+  const held=new Promise(resolve=>{release=resolve;});
+  await world.page.route('**/api/community/shares?*',async route=>{started();await held;await route.fallback();});
+  await world.page.locator('#community-tab-moments').click();
+  await requested;
+  assert.equal(await box.getByText('바뀔 트리',{exact:true}).isVisible(),true);
+  release();
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'detached',timeout:4000});
+ }finally{
+  release?.();
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 트리 내용이 바뀌어 다시 그려도 같은 링크로 초점을 돌린다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner,momentCount:3},{shareId:'other-public-1',title:'다른 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const box=world.page.locator('.moments-current-tree');
+  const link=box.getByText('다른 트리',{exact:true});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  trees[0].momentCount=9;
+  await world.page.clock.fastForward(31000);
+  await box.getByText(/9/).waitFor({state:'visible',timeout:4000});
+  assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 연결된 트리 카드도 갱신 중 초점을 유지한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'연결된 트리',owner,cover:{thumbnailUrl:'https://i.ytimg.com/vi/m001111111a/mqdefault.jpg'}}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const link=world.page.locator('.moments-preview-previous a').filter({hasText:'연결된 트리'});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  await link.evaluate(el=>window.__sideFocus=el);
+  const request=world.page.waitForResponse(r=>r.url().includes('/api/community/shares?')&&r.ok());
+  await world.page.clock.fastForward(31000);
+  await request;
+  await world.page.waitForFunction(()=>document.activeElement===window.__sideFocus&&window.__sideFocus.isConnected,null,{timeout:4000});
+  trees[1].momentCount=9;
+  await world.page.clock.fastForward(31000);
+  await link.getByText(/9/).waitFor({state:'visible',timeout:4000});
+  assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+ }finally{
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 갱신된 트리 내용이 같으면 링크와 키보드 초점을 유지한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'다른 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const link=world.page.locator('.moments-current-tree').getByText('다른 트리',{exact:true});
+  await link.waitFor({state:'visible'});
+  await link.focus();
+  await link.evaluate(el=>window.__focusBefore=el);
+  const request=world.page.waitForResponse(r=>r.url().includes('/api/community/shares?')&&r.ok());
+  await world.page.clock.fastForward(31000);
+  await request;
+  await world.page.waitForFunction(()=>document.activeElement===window.__focusBefore&&window.__focusBefore.isConnected,null,{timeout:4000});
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 공개 목록은 시간이 지나면 다시 받아 사라진 트리를 지운다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'바뀔 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees,fakeClock:true});
+  const box=world.page.locator('.moments-current-tree');
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+  trees.pop();
+  await world.page.clock.fastForward(31000);
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'detached',timeout:4000});
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 공개 상태가 바뀐 트리는 다시 확인하면 다른 트리에서 빠진다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'바뀔 트리',owner}];
+  world=await boot(browser,{width:1440,height:900,theme:'night',trees});
+  const box=world.page.locator('.moments-current-tree');
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+  trees.pop();
+  await world.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await box.getByText('바뀔 트리',{exact:true}).waitFor({state:'detached',timeout:4000});
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 창을 넓히면 현재 순간의 트리와 명예회원 다른 트리를 바로 표시한다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ const was=items[0].aiTester;
+ items[0].aiTester=true;
+ try{
+  const owner=items[0].owner;
+  const trees=[{shareId:items[0].shareId,title:'현재 트리',owner},{shareId:'other-public-1',title:'다른 트리',owner}];
+  world=await boot(browser,{width:390,height:844,theme:'night',trees});
+  await world.page.setViewportSize({width:1440,height:900});
+  const box=world.page.locator('.moments-current-tree');
+  await box.getByText('현재 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+  await box.getByText('다른 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+ }finally{
+  items[0].aiTester=was;
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 예전 정보 열림 값이 있어도 왼쪽 칸을 쓸 수 있다',{skip:REQUIRE?false:skip,timeout:30000},async()=>{
+ const browser=await chromium.launch({headless:true});
+ let world;
+ try{
+  world=await boot(browser,{width:1440,height:900,theme:'night',legacyInfo:'1'});
+  const left=world.page.locator('.moments-preview-previous');
+  assert.equal(await left.isVisible(),true);
+  await left.getByRole('button',{name:'왼쪽 칸 접기'}).click();
+  assert.equal(await left.getByRole('button',{name:'왼쪽 칸 펼치기'}).isVisible(),true);
+ }finally{
+  if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}
+  await browser.close();
+ }
+});
+
+test('#2708 순간 목록 스크롤을 다시 열어도 기억한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true});let world;
+  try {
+    world=await boot(browser,{width:1440,height:900,theme:'night'});
+    const list=world.page.locator('.moments-preview-next .moments-preview-list');
+    await list.evaluate(el=>{el.scrollTop=500;el.dispatchEvent(new Event('scroll'));});
+    await world.page.waitForFunction(()=>Number(localStorage.getItem('lt41.momentQueueScroll'))===500);
+    await world.page.reload();
+    await world.page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId);
+    await world.page.waitForFunction(()=>document.querySelector('.moments-preview-next .moments-preview-list')?.scrollTop===500,null,{timeout:4000});
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
+test('#2708 현재 트리가 주인의 뒤쪽 공개 목록에 있어도 정보를 찾는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true});let world;
+  try {
+    const tree={shareId:items[0].shareId,title:'뒤쪽에 있는 공개 트리',owner:items[0].owner,momentCount:9,stats:{hearts:4,comments:5},saveCount:6};
+    world=await boot(browser,{width:1440,height:900,theme:'night',treePages:{first:{items:[],nextCursor:'page2'},page2:{items:[tree],nextCursor:null}}});
+    await world.page.locator('.moments-current-tree').getByText('뒤쪽에 있는 공개 트리',{exact:true}).waitFor({state:'visible',timeout:4000});
+    assert.match(await world.page.locator('.moments-current-tree').innerText(),/9/);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
+test('#2708 정원에서도 바로 다음 순간의 테두리는 금색이다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true }); let world;
+  try {
+    world = await boot(browser, { width: 1440, height: 900, theme: 'garden' });
+    const next = world.page.locator('.moments-preview-next .moments-preview-card.is-next');
+    await next.waitFor({state:'visible'});
+    assert.equal(await next.evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(181, 132, 34)');
+  } finally {
+    if (world) { await world.ctx.close(); await new Promise(r=>world.server.close(r)); }
+    await browser.close();
+  }
+});
+
+test('#2708 양쪽 칸은 접고 다시 열 수 있으며 새로 열어도 상태를 기억한다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true }); let world;
+  try {
+    world = await boot(browser, { width: 1440, height: 900, theme: 'night' });
+    const page=world.page, left=page.locator('.moments-preview-previous'), right=page.locator('.moments-preview-next');
+    const card=page.locator('.moments-card'); const before=(await card.boundingBox()).width;
+    await left.getByRole('button', { name: '왼쪽 칸 접기' }).click();
+    await right.getByRole('button', { name: '오른쪽 칸 접기' }).click();
+    assert.ok((await card.boundingBox()).width > before, '양쪽 칸을 접으면 가운데 영상 칸이 넓어진다');
+    assert.equal(await left.getByRole('button', { name: '왼쪽 칸 펼치기' }).isVisible(), true);
+    assert.equal(await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).isVisible(), true);
+    await page.reload(); await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible'});
+    await left.locator('h2').click();
+    assert.equal(await left.getByRole('button', { name: '왼쪽 칸 접기' }).isVisible(), true);
+    await right.getByRole('button', { name: '오른쪽 칸 펼치기' }).click();
+    assert.equal(await right.getByRole('button', { name: '오른쪽 칸 접기' }).isVisible(), true);
+  } finally { if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close(); }
+});
+
+test('#2708 순간이 든 트리 묶음은 트리 카드의 숫자를 그대로 보여준다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser=await chromium.launch({headless:true}); let world;
+  try {
+    const tree={shareId:items[0].shareId,title:'첫 트리',momentCount:8,saveCount:6,stats:{hearts:4,comments:5},owner:items[0].owner};
+    world=await boot(browser,{width:1440,height:900,theme:'night',trees:[tree]});
+    const box=world.page.locator('.moments-context');
+    await box.getByText('첫 트리',{exact:true}).waitFor({state:'visible',timeout:5000});
+    assert.match(await box.innerText(),/4/); assert.match(await box.innerText(),/5/); assert.match(await box.innerText(),/6/); assert.match(await box.innerText(),/8/);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));} await browser.close();}
+});
+
+test('#2708 다른 공개 트리는 명예회원일 때만 공개 항목을 보여준다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if(skip) assert.fail(skip); const browser=await chromium.launch({headless:true});let world;
+  try {
+    const owner=items[0].owner, trees=[
+      {shareId:items[0].shareId,title:'일반 트리',owner},
+      {shareId:items[3].shareId,title:'명예 트리',owner},
+      {shareId:'public-other-000000001',title:'공개 트리',owner},
+      {shareId:'private-other-00000001',title:'비공개 트리',owner,isPublic:false},
+      {shareId:'hidden-other-000000001',title:'숨긴 트리',owner,status:'hidden'}
+    ];
+    world=await boot(browser,{width:1440,height:900,theme:'night',trees});
+    const panel=world.page.locator('.moments-context');
+    assert.equal(await panel.getByText('이 회원의 다른 공개 트리').count(),0);
+    await world.page.locator('.moments-preview-next .moments-preview-card').filter({hasText:'세로 순간 4'}).click();
+    await panel.getByText('이 회원의 다른 공개 트리').waitFor({state:'visible',timeout:5000});
+    assert.equal(await panel.getByText('공개 트리',{exact:true}).count(),1);
+    assert.equal(await panel.getByText('비공개 트리',{exact:true}).count(),0);
+    assert.equal(await panel.getByText('숨긴 트리',{exact:true}).count(),0);
+  } finally {if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
+
+test('#2708 아이디는 마우스와 키보드 초점에서 눌림을 알린다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async () => {
+  if(skip)assert.fail(skip);const browser=await chromium.launch({headless:true});let world;
+  try {
+    world=await boot(browser,{width:1440,height:900,theme:'night'});
+    const owner=world.page.locator('.moments-tree-owner');
+    await owner.hover();
+    assert.equal(await owner.evaluate(e=>getComputedStyle(e).textDecorationLine.includes('underline')),true);
+    await owner.focus();
+    assert.notEqual(await owner.evaluate(e=>getComputedStyle(e).outlineStyle),'none');
+  }finally{if(world){await world.ctx.close();await new Promise(r=>world.server.close(r));}await browser.close();}
+});
 
 // 판 영역의 실제 픽셀 다양성 —naturalWidth만 보면 빈 판을 통과시킨다(#1025 CTO 재검수).
 async function panelPixels(page, panel) {
@@ -1802,7 +2121,7 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      assert.equal(await previous.isVisible(),true);
      assert.equal(await next.isVisible(),true);
      assert.equal((await previous.locator('h2').textContent()).trim(),'이 장면을 모은 트리');
-     assert.deepEqual(await previewKeys(next),IDS.slice(1,5));
+     assert.deepEqual(await previewKeys(next),IDS);
      assert.ok(before.left.x>=0&&before.left.w===side&&before.right.w===side&&before.right.right<=width);
      assert.ok(before.left.right<before.info.x&&before.right.x>before.actions.right);
      assert.ok(before.left.right<before.video.x&&before.right.x>before.video.right);
@@ -1813,22 +2132,22 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
       const box=await button.boundingBox();
       assert.ok(box.width>=44&&box.height>=44,'미리보기 단추 누름 영역');
      }
-     const third=next.locator('.moments-preview-card').nth(2);
+     const third=next.locator('.moments-preview-card').nth(3);
      await third.focus();
      await page.keyboard.press('Enter');
      await waitFor(IDS[3]);
      await up.click();
      await waitFor(IDS[2]);
-     const info=next.locator('.moments-preview-info');
-     await info.click();
-     assert.equal(await info.getAttribute('aria-expanded'),'true');
-     assert.equal(await previous.isVisible(),false);
+     const closeLeft=previous.getByRole('button',{name:'왼쪽 칸 접기'});
+     await closeLeft.click();
+     assert.equal(await previous.getByRole('button',{name:'왼쪽 칸 펼치기'}).isVisible(),true);
      assert.equal(await next.isVisible(),true);
      const open=await geometry();
-     assert.deepEqual({video:open.video,top:open.top,actions:open.actions},{video:before.video,top:before.top,actions:before.actions});
-     assert.ok(open.info.w>0&&open.info.right<open.right.x&&open.right.x>open.video.right);
+     assert.ok(open.video.w>before.video.w&&open.info.w>0&&open.info.right<open.right.x&&open.right.x>open.video.right);
+     assert.deepEqual([open.top.x,open.top.y,open.top.w,open.top.h],[before.top.x,before.top.y,before.top.w,before.top.h]);
+     assert.deepEqual([open.actions.w,open.actions.h],[before.actions.w,before.actions.h]);
      assert.equal(open.overflow,0);
-     await info.click();
+     await previous.getByRole('button',{name:'왼쪽 칸 펼치기'}).click();
      assert.equal(await previous.isVisible(),true);
     }else{
      assert.equal(await previous.isVisible(),true);
@@ -1850,7 +2169,7 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      await page.keyboard.press('Enter');
      await waitFor(IDS[3]);
      assert.deepEqual(await previewKeys(previous),[IDS[0]],'건너뛴 두 순간은 본 기록에 넣지 않는다');
-     await previous.locator('button').first().click();
+     await previous.locator('.moments-preview-card').first().click();
      await waitFor(IDS[0]);
      await down.click();
      await waitFor(IDS[1]);

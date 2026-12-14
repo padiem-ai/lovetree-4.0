@@ -217,6 +217,9 @@ export function createNavigationRuntime(ctx){
       delegate:{syncTreeTips:()=>(0,ctx.syncTreeTips)()}
     });
 
+    addEventListener(MSG.viewReady,event=>{
+      if(event.detail?.screen==='shelf'&&ctx.shellStageLoading.isActive('shelf'))ctx.shellStageLoading.ready();
+    });
     // 화면 전환·iframe 두 장 교대는 shell/screens.mjs가 맡는다(#231 1-B). 셸은 지금 화면과 나머지 일을 넘긴다.
     shellScreens=createScreens({
       $:ctx.$,
@@ -242,6 +245,10 @@ export function createNavigationRuntime(ctx){
       writeLocation,
       links:(...args)=>(0,ctx.links)(...args),
       onFrameReveal:()=>ctx.syncFrameSheet?.(),
+      // 첫 서재는 교체 전 보여 줄 화면이 없다. 문서가 아니라 책의 첫 그림 신호로 자리 표시를 걷는다.
+      onInitialShelfLoading:()=>{
+        if(matchMedia('(max-width:780px)').matches)ctx.shellStageLoading.start('shelf',{immediate:true});
+      },
       // #1907: 안쪽 화면을 새로 열기 직전에 새 판인지 묻는다(새 판이면 다시 연다).
       deployTakeOver:()=>!!ctx.deploySwitch?.takeOver(),
       onFrameReady:frame=>{

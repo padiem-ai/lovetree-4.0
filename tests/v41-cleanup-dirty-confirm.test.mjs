@@ -493,7 +493,7 @@ test('#1439 여러 순간 옮기기 → 되돌리기: 원래 트리·원래 자�
   } finally { h.restore(); }
 });
 
-test('#1439 안내 줄은 공통 타이머(#1273)로 단추 있으면 8초, 마우스를 올리면 멈춘다', async () => {
+test('#1439 안내 줄은 공통 타이머(#1273)로 단추 있으면 10초, 마우스를 올리면 멈춘다', async () => {
   const h = organizeHarness();
   try {
     h.cleanup.open({});
@@ -502,7 +502,7 @@ test('#1439 안내 줄은 공통 타이머(#1273)로 단추 있으면 8초, 마�
     await h.click('cleanup-copy');
     const bar = h.els['move-feedback'];
     assert.equal(typeof globalThis.LTToastTimer?.createToastTimer, 'function', '공통 타이머 한 벌을 불러 쓴다');
-    assert.equal(globalThis.LTToastTimer.ACTION_TOAST_MS, 8000);
+    assert.equal(globalThis.LTToastTimer.ACTION_TOAST_MS, 10000);
     assert.ok((bar.listeners.mouseenter || []).length > 0 && (bar.listeners.focusin || []).length > 0, '올리면 멈추는 고리가 걸린다');
     h.els['move-actions'].children[0].onclick();
   } finally { h.restore(); }

@@ -1,4 +1,4 @@
-import {validateState, normalizePrefs, MAX_TREES} from './domain.mjs';
+import {validateState, validateTrash, normalizePrefs, MAX_TREES} from './domain.mjs';
 
 // #977: 작업 공간(/api/workspace)에는 도메인 규칙을 어긴 트리가 섞여 있을 수 있다.
 // 트리 하나가 어긋났다고 셸 전체를 못 열면(게다가 안내도 없으면) 화면은 빈 채로 멈춘다.
@@ -94,6 +94,6 @@ export function guardWorkspaceState(value, { now = new Date().toISOString() } = 
     if (fields.length && idValid(tree?.id)) repaired.push({ id: tree.id, fields });
   }
   // 읽을 수 있는 트리가 하나도 없으면 설정은 받은 그대로 둔다(뒤의 검증이 정리한다).
-  const state = { version: 1, trees, prefs: trees.length ? normalizePrefs(prefs) : prefs };
+  const state = { version: 1, trees, prefs: trees.length ? normalizePrefs(prefs) : prefs, ...(value?.trash !== undefined ? {trash: validateTrash(value.trash)} : {}) };
   return { state, skipped, repaired, unreadable };
 }

@@ -19,8 +19,17 @@ export function fixtureTree() {
   return { ...tree, inbox: false, createdAt: T, updatedAt: T, moments: tree.moments.map((m) => ({ ...m, createdAt: T, links: m.links || [] })) };
 }
 
-/** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null } = {}) {
+/** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님).
+ * workspaceWrites: 쓰기가 필요한 호출자가 주입하는 (state, options) => { handle } 팩터리.
+ */
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
+  const memberState = {version:1,trees:emptyAccount?[]:[tree,...extraTrees],prefs};
+  if (workspaceWrites !== false && typeof workspaceWrites !== 'function') {
+    throw new TypeError('workspaceWrites에는 작업공간 쓰기 팩터리를 넘겨 주세요.');
+  }
+  const workspace = workspaceWrites && kind === 'member'
+    ? await workspaceWrites({...memberState,prefs:{theme,...prefs}},{subjectId:'shell-states-member',now:Date.now})
+    : null;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   // #2022: 기본은 올리기 꺼짐이다. uploads 를 켠 시험만 보관 파일 입구가 있던 때의 화면을 본다(그 시험에만 켠다).
   if (uploads) await ctx.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
@@ -38,7 +47,7 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   await ctx.route('**://img.youtube.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await ctx.route('**://www.youtube.com/**', (r) => r.abort());
   await ctx.route('**://www.youtube-nocookie.com/**', (r) => r.abort());
-  await ctx.route('**/api/**', (r) => {
+  await ctx.route('**/api/**', async (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const member = kind === 'member';
@@ -51,7 +60,14 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
     if (u.pathname === '/api/public/visits/' + SHARE_ID) return json(200, { ok: true, visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] });
     if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test', ...account }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
-    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: emptyAccount ? [] : [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/workspace') {
+      if (workspace) {
+        const request=r.request();
+        const result=await workspace.handle({method:request.method(),path:u.pathname,query:u.searchParams,headers:request.headers(),body:request.postData()||''});
+        return json(result.status,result.body);
+      }
+      return member ? json(200, {revision:1,state:memberState,subject:'shell-states-member',writeSubjectBound:true,savedAt:T}) : json(401, {ok:false,error:{code:'not_logged_in'}});
+    }
     if (u.pathname === '/api/community/stats' && stats) return json(200, stats);
     // #2711: 서재 새 반응 배치 집계 — 고른 트리별 {heart,comment,favorite}. 요청의 cutoffs(책 열람 시각)에 든 트리는 이미 본 것으로 보고 뺀다(가짜 자료는 모두 그 시각보다 이르다).
     if (u.pathname === '/api/community/my-news/tree-counts') {

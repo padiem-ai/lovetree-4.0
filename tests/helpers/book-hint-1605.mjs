@@ -55,3 +55,22 @@ test('#1605 1440 책장 넘기기 안내 풍선은 책 본문 밖에 놓인다',
   assert.equal(area,0,'안내 풍선은 책 페이지 위가 아닌 책 아래 별도 공간에 있어야 한다');
  }finally{await ctx.close()}
 });
+
+test('#2718 390 책장 넘기기 안내의 제목은 12px 이상이다', {skip:missing}, async t=>{
+ const server=await serve({}, {port});
+ const browser=await chromium.launch({headless:true});
+ t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server))});
+ for(const theme of ['night','garden']){
+  const{ctx,select}=await setup(browser,'http://127.0.0.1:'+server.address().port,{width:390,height:844,theme,count:5});
+  try{
+   const frame=await select('track59-sketchbook.html','book');
+   await frame.locator('#turnWhy').evaluate(el=>el.classList.add('show'));
+   const title=await frame.locator('#turnWhy b').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return {size:parseFloat(getComputedStyle(el).fontSize),width:r.width,height:r.height,scroll:el.scrollWidth,client:el.clientWidth};
+   });
+   assert.ok(title.size>=12,theme+': 안내 제목 글자 크기 '+JSON.stringify(title));
+   assert.ok(title.width>0&&title.height>0&&title.scroll<=title.client,theme+': 제목이 잘리지 않음 '+JSON.stringify(title));
+  }finally{await ctx.close()}
+ }
+});

@@ -124,6 +124,44 @@ async function mock(context, base, waitWorkspace, publicGate, {observePage=obser
   });
   return state;
 }
+
+export async function verifyFirstShelfLoading(chromium) {
+  const server = await serve({}, {port:0});
+  const base = 'http://127.0.0.1:'+server.address().port;
+  let browser, release;
+  const holdShelf = new Promise(resolve => { release = resolve; });
+  try {
+    browser = await chromium.launch({headless:true});
+    const ctx = await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
+    await mock(ctx, base, Promise.resolve(), {}, {observePage:() => localStorage.setItem('lt41.theme','garden')});
+    const source = '**/v41/views/shelf/shelf.js';
+    await ctx.route(source, async route => { await holdShelf; await route.continue().catch(() => {}); });
+    const page = await ctx.newPage();
+    await Promise.all([
+      page.waitForRequest(source, {timeout:12000}),
+      page.goto(base+'/v41/?account=1#my/shelf', {waitUntil:'domcontentloaded'}),
+    ]);
+    const pending = await page.evaluate(() => {
+      const stage = document.getElementById('stage');
+      const loading = document.getElementById('stage-loading');
+      const box = loading.getBoundingClientRect();
+      const visible = loading.checkVisibility({opacityProperty:true,visibilityProperty:true});
+      return {
+        theme:document.documentElement.dataset.ltTheme,
+        waitingForBook:!document.getElementById('view').contentDocument?.querySelector('#shelfRail .book-card'),
+        placeholderArea:visible?box.width*box.height:0,
+        stageArea:stage.clientWidth*stage.clientHeight,
+      };
+    });
+    assert.equal(pending.theme,'garden','정원 테마');
+    assert.equal(pending.waitingForBook,true,'서재 책이 그려지기 전');
+    assert.ok(pending.stageArea>0 && pending.placeholderArea===pending.stageArea, '느린 서재의 첫 무대는 자리 표시로 채운다: '+JSON.stringify(pending));
+    release();
+    await page.frameLocator('#view').locator('#shelfRail .book-card').first().waitFor({state:'visible',timeout:12000});
+    await page.locator('#stage-loading').waitFor({state:'hidden',timeout:12000});
+  } finally { release(); await closeAll(() => browser?.close(), () => closeServer(server)); }
+}
+
 async function visitTab(page, view) {
   const [file, name] = {shelf:['track32-bookshelf.html','서재'], board:['track58-pinboard.html','보드'], book:['track59-sketchbook.html','책']}[view];
   const tab = page.locator('#tree-views button[data-view="'+file+'"]');

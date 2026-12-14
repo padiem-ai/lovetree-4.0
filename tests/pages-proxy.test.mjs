@@ -434,6 +434,11 @@ test('#1870: /api/workspace GET은 서버 작업공간 한도와 같은 상한�
   const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/workspace');
   assert.equal(response.status, 200, '9.58MB GET은 통과한다');
   assert.equal((await response.text()).length, big.length, '9.58MB 본문이 잘리지 않는다');
+  for (const method of ['PUT', 'PATCH']) {
+    const write = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/workspace', { method });
+    assert.equal(write.status, 200, `${method}도 휴지통 변경 뒤 같은 크기의 상태를 돌려준다`);
+    assert.equal(await write.text(), big);
+  }
   // 작업공간 상한을 넘으면 지금처럼 502 upstream_response_too_large 다.
   // 160MiB 본문을 실제로 만들지 않도록 상한을 낮춰 같은 판정을 확인한다.
   const tiny = createProxy({ fetcher, maxResponseBytes: 1024 });
