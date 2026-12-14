@@ -937,27 +937,10 @@ if(newsCard&&homeFrame){
  endSpace.setAttribute('aria-hidden','true');
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
- const center=shadow.querySelector('.center');
- let guideLift=0;
- const placeAboveNews=(notice,frame)=>{
-  let lift=0;
-  const guide=shadow.querySelector('#lt-first-tree-guide')?.getBoundingClientRect();
-  if(guide?.height&&notice&&notice.top>frame.top+frame.height/2&&
-     guide.right+frame.left>notice.left&&guide.left+frame.left<notice.right){
-   // 내리기 전 위치로 계산한다. 이미 올려 둔 거리를 더해야 반복해서 밀리지 않는다.
-   const origin=frame.top+document.scrollingElement.scrollTop+guideLift;
-   const overlap=guide.bottom+origin-notice.top;
-   if(overlap>0&&guide.top+origin<notice.bottom)lift=Math.ceil(overlap+8);
-  }
-  if(!center||guideLift===lift)return;
-  guideLift=lift;
-  center.style.translate=lift?`0 ${-lift}px`:'';
- };
  const reserveNewsEnd=()=>{
   let height=0;
   if(newsOverlay.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
    const notice=newsCard.getBoundingClientRect(),frame=homeFrame.getBoundingClientRect();
-   placeAboveNews(notice.height&&frame.height?notice:null,frame);
    const actions=shadow.querySelector('.center .actions')?.getBoundingClientRect();
    if(actions&&notice.width>0&&notice.height>0&&frame.height>0&&
       actions.right+frame.left>notice.left&&actions.left+frame.left<notice.right){
@@ -968,12 +951,12 @@ if(newsCard&&homeFrame){
     // 이미 보이는 화면에는 불필요한 스크롤을 만들지 않는다.
     if(last>notice.top&&notice.bottom>actions.top+frame.top)height=Math.ceil(Math.max(notice.height,last-notice.top+8));
    }
-  }else placeAboveNews(null);
+  }
   const value=height+'px';
   if(endSpace.style.height!==value)endSpace.style.height=value;
  };
  const newsResize=new ResizeObserver(reserveNewsEnd);
- for(const element of [newsCard,homeFrame,themeHost,center])if(element)newsResize.observe(element);
+ for(const element of [newsCard,homeFrame,themeHost,shadow.querySelector('.center')])if(element)newsResize.observe(element);
  const newsWatch=new MutationObserver(reserveNewsEnd);
  newsWatch.observe(newsCard,{attributes:true,attributeFilter:['hidden','class','style']});
  newsWatch.observe(shellBody,{attributes:true,attributeFilter:['class']});
