@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-// 2026-11-30 #1813 새 트리는 나만 보기: 공유하기를 눌러야 공유 행과 공개 행이 생긴다. 저장 성공 뒤에는 순간 수(moment_count)만 동기화한다(자동 공유 행은 더 만들지 않는다). 비공개 전환은 누구나 무료(본인 트리만, #830).
+// 2026-11-30 #1813 새 트리는 나만 보기: 공유하기를 눌러야 공유 행이 생긴다. 저장 성공 뒤에는 순간 수(moment_count)만 동기화한다(자동 공유 행은 더 만들지 않는다).
+// #2729: 링크 생성은 트리 공개 행을 만들지 않는다. 활성 링크의 읽기와 트리 공개·둘러보기 소개는 서로 다른 동의다.
 // 2026-11-16 대표 결정으로 '둘러보기 소개'는 기본 꼬짐이 됐다 — 고객이 켜야 둘러보기·다른 팬 보기에 나오고(무료),
 // 마이그레이션은 지금 나오던 트리를 켜짐으로 채운다. 이 파일의 나열 시험은 그 결정을 따른다.
 import { createTree, addMoment, removeMoment } from '../src/domain.js';
@@ -79,14 +80,91 @@ async function setup({ roles = {}, stageIndex = null, handleRepo = null } = {}) 
   return { workspace, workspaceRepo, shareRepo, visibilityRepo, discoverRepo, shareService, shareHandle, communityHandle, request, browse, discoverOn, pendingShowSync, waitForShowSync: () => shareService.waitForShowSync() };
 }
 
-// 주인이 '공유하기'를 누른 것과 같은 길(미리보기 → 만들기)로 공유 행을 만든다. 만들면 공개 행도 생긴다(#1813).
-async function ownerShareId(h, tree, who = 'alice') {
+// 주인이 '공유하기'를 누른 것과 같은 길(미리보기 → 만들기)로 공유 행을 만든다.
+// 나열 시험은 공개 상태를 명시적으로 먼저 켠다. 링크 생성 자체가 공개 상태를 켜지는 않는다(#2729).
+async function ownerShareId(h, tree, who = 'alice', { publicTree = true } = {}) {
+  if (publicTree) await h.shareService.setTreeVisibility(who, tree.id, 'public');
   const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, who);
   const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, who);
   assert.equal(made.status, 201);
   return made.body.share.id;
 }
+
+test('#2729 비공개 트리의 생성·재시도·기존 링크·회수·오류에서 공개와 소개 상태가 그대로다', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-private-link' });
+  await h.waitForShowSync();
+  const status = async () => (await h.shareService.getTreeVisibility('alice', tree.id));
+  const initial = await status();
+  assert.equal(initial.visibility, 'private');
+  assert.equal(initial.discover, false);
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+
+  const otherPreview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'bob');
+  assert.equal(otherPreview.status, 404, '다른 계정은 주인 문서로 미리보기를 만들 수 없다');
+  const invalid = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: 'invalid' }, 'alice');
+  assert.equal(invalid.status, 409, '미리보기 없는 생성 시도는 오류로 끝난다');
+  assert.deepEqual(await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' }), [], '실패한 요청은 링크를 만들지 않는다');
+  assert.deepEqual(await status(), initial, '실패 전후의 두 설정이 같다');
+
+  const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+  assert.deepEqual(await status(), initial, '미리보기만 보고 생성을 취소해도 두 설정이 같다');
+  const payload = { ...input, previewToken: preview.body.preview.previewToken };
+  const made = await h.request(h.shareHandle, 'POST', '/api/shares', payload, 'alice');
+  assert.equal(made.status, 201);
+  assert.equal(made.body.treeId, tree.id);
+  assert.equal(made.body.visibility, 'private');
+  assert.equal(made.body.discover, false);
+  assert.deepEqual(await status(), initial, '생성 후에도 나만 보기·소개 꺼짐이다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '링크 소지자는 읽을 수 있다');
+  assert.deepEqual((await h.browse()).items, [], '둘러보기에는 나오지 않는다');
+
+  const replay = await h.request(h.shareHandle, 'POST', '/api/shares', payload, 'alice');
+  assert.equal(replay.status, 201);
+  assert.equal(replay.body.share.id, made.body.share.id, '같은 요청 재시도는 같은 링크를 돌려준다');
+  assert.equal(replay.body.visibility, 'private');
+  assert.equal(replay.body.discover, false);
+  assert.deepEqual(await status(), initial, '재시도도 두 설정을 바꾸지 않는다');
+
+  const nextPreview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+  const next = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: nextPreview.body.preview.previewToken }, 'alice');
+  assert.equal(next.status, 201);
+  assert.notEqual(next.body.share.id, made.body.share.id, '기존 링크가 있어도 새 링크를 만들 수 있다');
+  assert.equal(next.body.visibility, 'private');
+  assert.equal(next.body.discover, false);
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '기존 링크는 유지된다');
+  assert.deepEqual(await status(), initial, '추가 생성도 두 설정을 바꾸지 않는다');
+
+  const deniedRevoke = await h.request(h.shareHandle, 'DELETE', `/api/shares/${next.body.share.id}`, null, 'bob');
+  assert.equal(deniedRevoke.status, 403, '권한 없는 회수는 거절된다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${next.body.share.id}`)).status, 200);
+  const revoked = await h.request(h.shareHandle, 'DELETE', `/api/shares/${next.body.share.id}`, null, 'alice');
+  assert.equal(revoked.status, 200);
+  assert.equal(revoked.body.share.status, 'revoked');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${next.body.share.id}`)).status, 410);
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '다른 기존 링크는 회수하지 않는다');
+  assert.deepEqual(await status(), initial, '회수·권한 오류 뒤에도 두 설정이 초기 상태다');
+});
+
+test('#2729 이미 공개·소개한 트리는 새 링크를 만들어도 두 상태가 유지된다', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-public-link' });
+  await h.waitForShowSync();
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  await h.discoverOn(tree);
+  const initial = await h.shareService.getTreeVisibility('alice', tree.id);
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+  const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
+  assert.equal(made.status, 201);
+  assert.equal(made.body.visibility, 'public');
+  assert.equal(made.body.discover, true);
+  assert.deepEqual(await h.shareService.getTreeVisibility('alice', tree.id), initial);
+  assert.equal((await h.browse()).items.length, 1, '기존 둘러보기 소개를 내리지 않는다');
+});
 
 test('오래된 저장 요청을 재시도해도 현재 트리의 공유와 소개 동의가 유지된다', async () => {
   const h = await setup();
@@ -230,7 +308,7 @@ test('순간 1개면 둘러보기에 나오지 않고, 2개부터 나온다 — 
   assert.equal(items[0].cover.url, '', '공개 카드 대표 그림은 올린 사진을 쓰지 않는다(#427 전까지)');
 });
 
-test('비공개는 누구나 무료로 바꿀 수 있다 — 둘러보기·공유 링크에서는 빠지고 내 서재에는 남는다(#830)', async () => {
+test('비공개 전환은 둘러보기에서만 내리고 활성 링크·내 서재에는 영향이 없다(#2729)', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-3' });
@@ -240,14 +318,13 @@ test('비공개는 누구나 무료로 바꿀 수 있다 — 둘러보기·공�
   const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   assert.equal((await h.browse()).items.length, 1, '켜면 둘러보기에 나온다');
   const made = await h.request(h.shareHandle, 'PUT', `/api/trees/${tree.id}/visibility`, { visibility: 'private' }, 'alice');
-  assert.equal(made.status, 200, '무료 계정도 비공개 지정이 성공한다');
+  assert.equal(made.status, 200, '비공개 지정이 성공한다');
   assert.equal(made.body.visibility, 'private');
   const state = await h.request(h.shareHandle, 'GET', `/api/trees/${tree.id}/visibility`, null, 'alice');
   assert.equal(state.body.visibility, 'private', '바꾼 상태가 유지된다');
   assert.deepEqual((await h.browse()).items, [], '비공개 트리는 공개 목록에 나오지 않는다');
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${auto.shareId}`);
-  assert.equal(read.status, 403, '비공개 트리는 공유 링크로도 안 보인다');
-  assert.equal(read.body.error.code, 'share_private');
+  assert.equal(read.status, 200, '활성 링크는 나만 보기 설정과 독립적으로 열린다');
   // 남의 트리는 여전히 바꿀 수 없다 — 내 목록에 없는 것과 같다.
   const other = await h.request(h.shareHandle, 'PUT', `/api/trees/${tree.id}/visibility`, { visibility: 'private' }, 'bob');
   assert.equal(other.status, 404, '남의 트리 비공개 지정은 거절된다');
@@ -283,6 +360,7 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
   await h.discoverOn(gone);
   await h.discoverOn(kept);
   const ownerShare = async tree => {
+    await h.shareService.setTreeVisibility('alice', tree.id, 'public');
     const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' }, 'alice');
     const made = await h.request(h.shareHandle, 'POST', '/api/shares', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', previewToken: preview.body.preview.previewToken }, 'alice');
     assert.equal(made.status, 201);
@@ -313,6 +391,7 @@ test('moment_count는 저장 때마다 갱신된다 — 순간 추가·삭제·�
   let tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-5' });
   await h.waitForShowSync();
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   await h.discoverOn(tree);
   // 주인이 만든 공유 링크도 같은 훅에서 moment_count 를 갱신받는다.
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' }, 'alice');
@@ -347,6 +426,7 @@ test('순간이 1→0→1로 바뀌면 공유 수·공개 읽기·둘러보기�
   let tree = treeWithMoments(3);
   await h.workspace.write(owner, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-empty-share' });
   await h.waitForShowSync();
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   await h.discoverOn(tree);
   const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
@@ -440,7 +520,7 @@ test('주인이 공유하기를 누르면 링크로 보이고, 취소하면 다�
   await h.waitForShowSync();
   const shareId = await ownerShareId(h, tree);
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${shareId}`)).status, 200, '공유하기를 누르면 링크로 보인다');
-  assert.equal((await h.visibilityRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id })).visibility, 'public', '공유와 함께 공개 상태가 열린다');
+  assert.equal((await h.visibilityRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id })).visibility, 'public', '미리 켠 공개 상태가 생성 뒤에도 유지된다');
   await h.shareService.revoke('alice', shareId);
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${shareId}`)).status, 410, '취소하면 다시 안 보인다');
   // 취소 뒤 저장과 공개 전환이 옛 주소를 되살리지 않는다.

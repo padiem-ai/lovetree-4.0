@@ -286,13 +286,13 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     if (!discoverRepo) return { discover: true };
     return discoverRepo.get({ productId, subjectId, treeId });
   }
-  // Public share and visit reads must use the same visibility decision.
+  // Public share and visit reads use the active link itself as the read grant.
   async function publicShareRow(shareId, visitor) {
     await rateRequest(rateLimiter, {
       productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
       ...REQUEST_RATE_LIMITS.visitRead
     });
-    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
+    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId, {allowPrivate: true});
   }
   async function sharedTree(row) {
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });
@@ -348,14 +348,14 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (outcome.status === 'expired') throw new ApiError(409, 'share_preview_expired', '미리보기 유효 시간이 지났어요. 다시 미리 봐 주세요.');
       if (outcome.status !== 'created' && outcome.status !== 'replayed')
         throw new ApiError(409, 'share_preview_stale', '공개 내용이 바뀌었어요. 다시 미리 본 뒤 링크를 만들어 주세요.');
-      if (outcome.status === 'created') {
-        // 2026-11-30(#1813): 새 트리는 나만 보기라서, 공유하기로 만든 링크가 보이도록 공개 상태를 함께 연다.
-        if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId: preview.tree.id, visibility: 'public' });
-        await refreshStages(subjectId);
-      }
+      if (outcome.status === 'created') await refreshStages(subjectId);
       await refreshDiscover(subjectId, preview.tree.id);
       if (outcome.status === 'created') void autoModeration?.reviewPublicTree(outcome.share.shareId);
-      return { share: shareSummary(outcome.share), preview: { ...preview, previewToken: input.previewToken } };
+      // #2729: 링크 생성은 링크 소지자의 읽기 권한만 만든다. 트리 공개·둘러보기 선택은 바꾸지 않고 현재값을 알린다.
+      return { share: shareSummary(outcome.share), treeId: preview.tree.id,
+        visibility: await treeVisibility(subjectId, preview.tree.id),
+        discover: (await treeDiscover(subjectId, preview.tree.id)).discover,
+        preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
       const rows = await shareRepo.list({ productId, subjectId });
