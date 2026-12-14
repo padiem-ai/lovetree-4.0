@@ -199,8 +199,8 @@ async function renderOverview() {
   const model = overviewModel({feedback: feedbackRes, journals: journalsRes, reports: reportsRes, issues: {ok: issuesOk, states}, sanctions: sanctionsRes});
   const fb = model.feedbackCard, rp = model.reportCard, is = model.issueCard, jr = model.journalCard, ap = model.appealCard;
   const card = (value, label, view, status = '', failed = false, unanswered = false) => failed
-    ? `<button type="button" class="lt-ov-card" role="button" tabindex="0" disabled><span class="lt-ov-value">—</span><span class="lt-ov-label">${escapeText(label)}</span><span class="lt-ov-fail">불러오지 못했어요</span></button>`
-    : `<button type="button" class="lt-ov-card" role="button" tabindex="0" data-ov-view="${escapeText(view)}"${status ? ` data-ov-status="${escapeText(status)}"` : ''}${unanswered ? ' data-ov-unanswered="1"' : ''}><span class="lt-ov-value">${escapeText(value)}</span><span class="lt-ov-label">${escapeText(label)}</span></button>`;
+    ? `<button type="button" class="lt-ov-card" role="button" tabindex="0" disabled><span class="lt-ov-value">—</span><span class="lt-ov-label" title="${escapeText(label)}">${escapeText(label)}</span><span class="lt-ov-fail">불러오지 못했어요</span></button>`
+    : `<button type="button" class="lt-ov-card" role="button" tabindex="0" data-ov-view="${escapeText(view)}"${status ? ` data-ov-status="${escapeText(status)}"` : ''}${unanswered ? ' data-ov-unanswered="1"' : ''}><span class="lt-ov-value">${escapeText(value)}</span><span class="lt-ov-label" title="${escapeText(label)}">${escapeText(label)}</span></button>`;
   // 2026-11-17: 처리할 일 카드 — 할 일·답 안 단 글·신고 대기. #2351 3단계: 이의 신청 대기를 넷째로 더한다('제재' 탭으로 연다).
   const cards = [
     card(fb.pending, '할 일', 'board', PENDING_STATUS, Boolean(fb.error)),
@@ -229,8 +229,8 @@ async function renderOverview() {
     return `<div class="lt-stat-detail" id="stat-detail-${escapeText(item.key)}" hidden>${statSplit(item)}${titles}</div>`;
   };
   const statCell = (item) => item.error
-    ? `<div class="lt-stat-cell"><button type="button" class="lt-stat" role="button" tabindex="0" disabled><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(item.label)}</span><span class="lt-stat-fail">불러오지 못했어요</span></button></div>`
-    : `<div class="lt-stat-cell"><button type="button" class="lt-stat" role="button" tabindex="0" data-stat-toggle="${escapeText(item.key)}" aria-expanded="false" aria-controls="stat-detail-${escapeText(item.key)}"><span class="lt-stat-value">${escapeText(item.real)}</span><span class="lt-stat-label">${escapeText(item.label)}</span><span class="lt-stat-mean">실제 고객</span><span class="lt-stat-others">전체 ${escapeText(item.total)} · AI ${escapeText(item.aiTester)} · 시험 ${escapeText(item.tester)}</span></button>${statDetail(item)}</div>`;
+    ? `<div class="lt-stat-cell"><button type="button" class="lt-stat" role="button" tabindex="0" disabled><span class="lt-stat-value">—</span><span class="lt-stat-label" title="${escapeText(item.label)}">${escapeText(item.label)}</span><span class="lt-stat-fail">불러오지 못했어요</span></button></div>`
+    : `<div class="lt-stat-cell"><button type="button" class="lt-stat" role="button" tabindex="0" data-stat-toggle="${escapeText(item.key)}" aria-expanded="false" aria-controls="stat-detail-${escapeText(item.key)}"><span class="lt-stat-value">${escapeText(item.real)}</span><span class="lt-stat-label" title="${escapeText(item.label)}">${escapeText(item.label)}</span><span class="lt-stat-mean">실제 고객</span><span class="lt-stat-others" title="전체 ${escapeText(item.total)} · AI ${escapeText(item.aiTester)} · 시험 ${escapeText(item.tester)}">전체 ${escapeText(item.total)} · AI ${escapeText(item.aiTester)} · 시험 ${escapeText(item.tester)}</span></button>${statDetail(item)}</div>`;
   // 두 묶음 사이에 작은 제목을 단다: '전체 숫자'(계정·트리·순간…) / '처리할 일'(고객 글·신고·이슈).
   const statsRow = statModel.error
     ? '<section class="lt-ov-section"><h2 class="lt-ov-heading">전체 숫자</h2><div class="lt-stats" aria-label="전체 숫자"><p class="lt-empty">불러오지 못했어요</p></div></section>'
@@ -238,8 +238,8 @@ async function renderOverview() {
   // #2407 사용량 줄 — 전체 건수만(계정 구분 없음). 유튜브 임계 배지는 숫자만 표시한다.
   const usage = statModel.usage;
   const usageCell = (value, label, note = '') => value && typeof value === 'object' && !value.error && Number.isSafeInteger(value.value)
-    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(value.value)}</span><span class="lt-stat-label">${escapeText(label)}</span>${note ? `<span class="lt-stat-others">${escapeText(note)}</span>` : ''}</div></div>`
-    : `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="lt-stat-fail">${escapeText(t('admin.usage.unavailable'))}</span></div></div>`;
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(value.value)}</span><span class="lt-stat-label" title="${escapeText(label)}">${escapeText(label)}</span>${note ? `<span class="lt-stat-others" title="${escapeText(note)}">${escapeText(note)}</span>` : ''}</div></div>`
+    : `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label" title="${escapeText(label)}">${escapeText(label)}</span><span class="lt-stat-fail">${escapeText(t('admin.usage.unavailable'))}</span></div></div>`;
   const youtubeBadge = (item) => {
     if (!item || item.error) return '';
     if (item.blocked) return `<span class="lt-usage-badge is-danger">${escapeText(t('admin.usage.youtubeBlocked'))}</span>`;
@@ -248,21 +248,24 @@ async function renderOverview() {
     return '';
   };
   const windowDays = statsRes?.payload?.stats?.window?.days;
+  const withdrawalsNote = usage?.withdrawals && !usage.withdrawals.error
+    ? t('admin.usage.withdrawals', { requested: usage.withdrawals.requested, completed: usage.withdrawals.completed }) : '';
   const usageWithdrawals = usage?.withdrawals && !usage.withdrawals.error
-    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.withdrawals.requested)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.withdrawalsRequested'))}</span><span class="lt-stat-others">${escapeText(t('admin.usage.withdrawals', { requested: usage.withdrawals.requested, completed: usage.withdrawals.completed }))}</span></div></div>`
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.withdrawals.requested)}</span><span class="lt-stat-label" title="${escapeText(t('admin.usage.withdrawalsRequested'))}">${escapeText(t('admin.usage.withdrawalsRequested'))}</span><span class="lt-stat-others" title="${escapeText(withdrawalsNote)}">${escapeText(withdrawalsNote)}</span></div></div>`
     : usageCell(null, t('admin.usage.withdrawalsRequested'));
   const youtubeDetail = (!usage?.youtube || usage.youtube.error) ? '' : usage.youtube.percent !== null && usage.youtube.percent !== undefined
     ? t('admin.usage.youtubeDetailPercent', {used: usage.youtube.totalUnits, cap: usage.youtube.cap, percent: usage.youtube.percent})
     : t('admin.usage.youtubeDetail', {used: usage.youtube.totalUnits, cap: usage.youtube.cap});
-  const youtubeKinds = usage?.youtube?.kinds
-    ? `<span class="lt-stat-others">${escapeText(t('admin.usage.youtubeKinds', {videos: usage.youtube.kinds.videosCalls, playlist: usage.youtube.kinds.playlistCalls, comments: usage.youtube.kinds.commentsCalls, cache: usage.youtube.kinds.cacheHits}))}</span>`
+  // 유튜브 칸: 카드 안에는 '상한 … 중 … 사용' 한 줄만 두고 종류별 내역은 접어 둔다 — 마우스를 올리면 title로, 숫자를 누르면 아래 판이 펼쳐져 보인다.
+  const youtubeKindsText = usage?.youtube?.kinds
+    ? t('admin.usage.youtubeKinds', {videos: usage.youtube.kinds.videosCalls, playlist: usage.youtube.kinds.playlistCalls, comments: usage.youtube.kinds.commentsCalls, cache: usage.youtube.kinds.cacheHits})
     : '';
   const youtubeCell = usage?.youtube && !usage.youtube.error
-    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others">${escapeText(youtubeDetail)}</span>${youtubeKinds}${youtubeBadge(usage.youtube)}</div></div>`
+    ? `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static${youtubeKindsText ? ' lt-usage-youtube' : ''}"${youtubeKindsText ? ` data-youtube-cell title="${escapeText(youtubeKindsText)}"` : ''}><span class="lt-stat-value">${escapeText(usage.youtube.totalUnits)}</span><span class="lt-stat-label" title="${escapeText(t('admin.usage.youtube'))}">${escapeText(t('admin.usage.youtube'))}</span><span class="lt-stat-others" title="${escapeText(youtubeDetail)}">${escapeText(youtubeDetail)}</span>${youtubeBadge(usage.youtube)}</div>${youtubeKindsText ? `<div class="lt-stat-detail" id="stat-detail-youtube" hidden><p class="lt-stat-note">${escapeText(youtubeKindsText)}</p></div>` : ''}</div>`
     : usageCell(null, t('admin.usage.youtube'));
   // #2407 1단계: 사용량 엔드포인트의 새 칸 — 없는 항목은 이유(not_tracked 등)만 보이고 숫자를 지어내지 않는다.
   const extraUsage = endpointUsageCards(usageRes);
-  const usageNullCell = (label, reason) => `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label">${escapeText(label)}</span><span class="${reason === 'not_tracked' ? 'lt-stat-others' : 'lt-stat-fail'}">${escapeText(reason === 'not_tracked' ? t('admin.usage.notTracked') : t('admin.usage.unavailable'))}</span></div></div>`;
+  const usageNullCell = (label, reason) => `<div class="lt-stat-cell lt-usage-cell"><div class="lt-stat lt-usage-static"><span class="lt-stat-value">—</span><span class="lt-stat-label" title="${escapeText(label)}">${escapeText(label)}</span><span class="${reason === 'not_tracked' ? 'lt-stat-others' : 'lt-stat-fail'}">${escapeText(reason === 'not_tracked' ? t('admin.usage.notTracked') : t('admin.usage.unavailable'))}</span></div></div>`;
   const extraCell = (item, label, note = '') => {
     if (!item || item.error) return usageCell(null, label);
     if (item.value === null) return usageNullCell(label, item.reason);
@@ -489,8 +492,10 @@ async function renderList() {
   // 첫 열기는 상태를 고르지 않은 '전체'다(#888 — 일지·신고처럼 탭은 그 종류 전체를 보여 주고, 좁히는 건 칩이 한다).
   const activeStatus = route.status || ALL_STATUS;
   const visible = filterBoardRows(rows, {kind: route.kind, cat: route.cat, status: activeStatus});
-  const tabBtn = (data, value, label, count, active) =>
-    `<button type="button" ${data}="${escapeText(value)}" class="lt-tab${active ? ' is-active' : ''}" aria-label="${escapeText(label)} ${count}건">${escapeText(label)} <span class="lt-tab-count">${count}</span></button>`;
+  const tabBtn = (data, value, label, count, active, dot = '') =>
+    `<button type="button" ${data}="${escapeText(value)}" class="lt-tab${active ? ' is-active' : ''}" aria-label="${escapeText(label)} ${count}건">${dot}${escapeText(label)} <span class="lt-tab-count">${count}</span></button>`;
+  // 상태 단추의 작은 점 — 카드 이름표 색과 맞춘다(할 일 빨강·고침 초록·더 보기 회색). 할 일 건수가 있으면 빨간 점을 크게 보인다.
+  const statusDot = (key, count) => `<span class="lt-seg-dot${key === PENDING_STATUS && count > 0 ? ' is-alert' : ''}" data-dot="${escapeText(key)}" aria-hidden="true"></span>`;
   // #888: 갈래 칩(전체·고장·불편·요청)과 상태 칩은 '의견' 탭에만 둔다. 갈래 칩의 기본은 '전체'.
   const isOpinionTab = route.kind === 'opinion';
   const catRow = isOpinionTab
@@ -498,7 +503,11 @@ async function renderList() {
     : '';
   const statusRow = isOpinionTab
     ? boardStatusTabs(rows, route.kind, route.cat).filter(t => t.count > 0)
-      .map(t => tabBtn('data-status-tab', t.key, t.label, t.count, activeStatus === t.key)).join('')
+      .map(t => tabBtn('data-status-tab', t.key, t.label, t.count, activeStatus === t.key, statusDot(t.key, t.count))).join('')
+    : '';
+  // 필터 두 묶음(종류·상태)을 한 줄에 이름표와 함께 나란히 — 좁은 화면에서는 두 줄로 내린다(CSS .lt-filter-row).
+  const filterRow = isOpinionTab
+    ? `<div class="lt-filter-row">${catRow ? `<div class="lt-filter-group"><span class="lt-filter-label">종류</span><div class="lt-tabs lt-seg lt-cat-row" role="group" aria-label="종류">${catRow}</div></div>` : ''}${statusRow ? `<div class="lt-filter-group"><span class="lt-filter-label">상태</span><div class="lt-tabs lt-seg lt-status-row" role="group" aria-label="상태">${statusRow}</div></div>` : ''}</div>`
     : '';
   const listTitle = route.kind === 'report' ? '신고' : '의견';
   const list = visible.length
@@ -509,17 +518,18 @@ async function renderList() {
       </article>`).join('')
     : '<p class="lt-empty">지금 조건에 맞는 글이 없습니다.</p>';
   // #2179: '· 최신 순' 글자 대신 정렬 단추 두 개(고른 쪽 표시). 제목은 '의견 N건'만 남긴다.
+  // 의견 탭만 정렬을 드롭다운으로 바꿔 맨 윗줄 오른쪽 끝에 둔다(신고 탭은 기존 단추 그대로).
   const sortRow = `<div class="lt-tabs lt-sort-row" role="group" aria-label="정렬">
     <button type="button" class="lt-tab${boardSort === 'old' ? '' : ' is-active'}" data-board-sort="new" aria-pressed="${boardSort === 'old' ? 'false' : 'true'}">최신 순</button>
     <button type="button" class="lt-tab${boardSort === 'old' ? ' is-active' : ''}" data-board-sort="old" aria-pressed="${boardSort === 'old' ? 'true' : 'false'}">오래된 순</button>
   </div>`;
+  const sortSelect = `<label class="lt-sort-select-wrap"><span class="lt-visually-hidden">정렬</span><select class="lt-sort-select" data-board-sort aria-label="정렬"><option value="new"${boardSort === 'old' ? '' : ' selected'}>최신 순</option><option value="old"${boardSort === 'old' ? ' selected' : ''}>오래된 순</option></select></label>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
-    <div class="lt-board-head">
+    <div class="lt-board-head${isOpinionTab ? ' lt-board-head--opinion' : ''}">
       <h1 class="lt-h1">${listTitle} ${visible.length}건</h1>
-      ${sortRow}
+      ${isOpinionTab ? sortSelect : sortRow}
     </div>
-    ${catRow ? `<div class="lt-tabs lt-cat-row" role="group" aria-label="갈래">${catRow}</div>` : ''}
-    ${statusRow ? `<div class="lt-tabs lt-status-row" role="group" aria-label="상태">${statusRow}</div>` : ''}
+    ${filterRow}
     ${route.unanswered ? '<p class="lt-post-meta">답글 0인 글만 보는 중 · <button type="button" class="lt-btn" data-clear-filter="board">조건 지우기</button></p>' : ''}
     ${route.kind === 'report' ? momentHideBar() + memberSanctionBar() : ''}
     <div class="lt-post-list">${list}</div>
@@ -953,6 +963,16 @@ document.addEventListener('click', async (event) => {
     navigate(view, null, {status: ovCard.dataset.ovStatus || '', kind: view === 'board' ? 'opinion' : '', unanswered: ovCard.dataset.ovUnanswered === '1'});
     return;
   }
+  // 유튜브 칸은 카드 아래 종류별 내역을 펼친다(다시 누르면 접힘) — 카드 안에는 상한 줄만 남겨 둔다.
+  const youtubeCell = event.target.closest('[data-youtube-cell]');
+  if (youtubeCell) {
+    const detail = document.getElementById('stat-detail-youtube');
+    if (detail) {
+      detail.hidden = !detail.hidden;
+      youtubeCell.classList.toggle('is-open', !detail.hidden);
+    }
+    return;
+  }
   // #743: 갈 탭이 없는 카드(계정·트리·순간…)는 카드 아래 내역을 펼친다(다시 누르면 접힘).
   const statToggle = event.target.closest('[data-stat-toggle]');
   if (statToggle) {
@@ -1087,10 +1107,16 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('click', (event) => {
   const sort = event.target.closest('[data-journal-sort]');
   if (sort) { journalSort = sort.dataset.journalSort === 'old' ? 'old' : 'new'; render(); return; }
-  const boardSortBtn = event.target.closest('[data-board-sort]');
+  const boardSortBtn = event.target.closest('button[data-board-sort]');
   if (boardSortBtn) { boardSort = boardSortBtn.dataset.boardSort === 'old' ? 'old' : 'new'; render(); return; }
   const filter = event.target.closest('button[data-journal-filter]');
   if (filter) { journalFilterSubject = filter.dataset.journalFilter || ''; render(); return; }
+});
+
+// 의견 탭 정렬 드롭다운(select) — 고르면 그 정렬로 다시 그린다.
+document.addEventListener('change', (event) => {
+  const sort = event.target.closest('select[data-board-sort]');
+  if (sort) { boardSort = sort.value === 'old' ? 'old' : 'new'; render(); }
 });
 
 document.addEventListener('submit', async (event) => {

@@ -215,17 +215,18 @@ body {
 }
 .lt-badge.warn { border-color: var(--lt-rose); color: var(--lt-rose-ink); }
 
-/* '한눈에' 탭(#655) — 숫자 카드 + 오늘 할 일. 기존 --lt-* 토큰과 카드 모양을 그대로 쓴다. */
-.lt-ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.lt-ov-card { display: grid; gap: 3px; justify-items: start; align-content: start; text-align: left; padding: 14px 16px; border: 1px solid var(--lt-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); color: inherit; font: inherit; cursor: pointer; }
+/* '한눈에' 탭(#655) — 숫자 카드 + 오늘 할 일. 기존 --lt-* 토큰과 카드 모양을 그대로 쓴다.
+   카드 크기 고정: 모든 숫자 카드(.lt-stat·.lt-ov-card)는 같은 높이(176px) — 설명 줄이 없는 카드도
+   그 자리를 비워 둔 채 같은 높이로 맞춘다. 칸 수는 전체 숫자와 같은 4칸(좁은 화면 2칸·모바일 1칸, 아래 미디어 쿼리). */
+.lt-ov-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lt-ov-card { display: grid; gap: 3px; justify-items: start; align-content: start; height: 176px; text-align: left; padding: 14px 16px; border: 1px solid var(--lt-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); color: inherit; font: inherit; cursor: pointer; }
 .lt-ov-card:hover, .lt-ov-card:focus-visible { border-color: var(--lt-gold-line); outline: none; }
 .lt-ov-card[disabled] { cursor: default; }
 .lt-ov-card[disabled]:hover { border-color: var(--lt-line); }
 .lt-ov-value { font-size: 22px; font-weight: 700; color: var(--lt-gold); }
-.lt-ov-label { font-size: 12px; color: var(--lt-muted); overflow-wrap: anywhere; }
+/* 이름표·설명은 두 줄까지만 보이고 나머지는 말줄임(…) — 전체 문장은 title로 마우스를 올리면 보인다. 높이는 두 줄로 고정해 카드 높이가 흔들리지 않는다. */
+.lt-ov-label { font-size: 12px; line-height: 1.5; height: 3em; color: var(--lt-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lt-ov-fail { font-size: 11px; color: var(--lt-rose-ink); }
-/* 390에서 카드 두 줄 셀의 긴 이름이 잘리지 않게 — 라벨은 두 줄까지 늘어난다. */
-.lt-ov-cards .lt-ov-label { min-height: 2.6em; }
 
 /* '한눈에' 두 묶음 제목(#655 2차) — '전체 숫자' / '처리할 일'. 묶음 사이만 벌리고 카드 사이 간격은 그대로. */
 .lt-ov-section { display: grid; gap: 8px; }
@@ -233,24 +234,28 @@ body {
 .lt-ov-heading { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--lt-muted); }
 
 /* '한눈에' 맨 위 전체 숫자 줄(#655 2차) — 실제 사용자를 크게, AI 명예회원·시험 계정(#671)을 작게 나란히. */
-.lt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
+.lt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 /* #743: 숫자 카드도 누를 수 있는 카드다 — 처리할 일 카드(.lt-ov-card)와 같은 누름 모양(커서·hover·초점). */
 .lt-stat-cell { display: grid; gap: 0; }
-.lt-stat { display: grid; gap: 3px; justify-items: start; align-content: start; width: 100%; min-height: 44px; text-align: left; padding: 14px 16px; border: 1px solid var(--lt-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); color: inherit; font: inherit; cursor: pointer; }
+.lt-stat { display: grid; gap: 3px; justify-items: start; align-content: start; width: 100%; min-height: 44px; height: 176px; text-align: left; padding: 14px 16px; border: 1px solid var(--lt-line); border-radius: var(--lt-r-panel); background: var(--lt-glass); color: inherit; font: inherit; cursor: pointer; }
 .lt-stat:hover, .lt-stat:focus-visible, .lt-ov-card:hover, .lt-ov-card:focus-visible { border-color: var(--lt-gold-line); outline: none; }
 .lt-stat:focus-visible, .lt-ov-card:focus-visible { outline: 3px solid var(--lt-gold-line); outline-offset: 2px; }
 .lt-stat.is-open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .lt-stat[disabled] { cursor: default; }
 .lt-stat[disabled]:hover { border-color: var(--lt-line); }
 .lt-stat-value { font-size: 24px; font-weight: 700; color: var(--lt-pearl); font-variant-numeric: tabular-nums; }
-.lt-stat-label { font-size: 12px; color: var(--lt-muted); overflow-wrap: anywhere; min-height: 2.6em; }
+.lt-stat-label { font-size: 12px; line-height: 1.5; height: 3em; color: var(--lt-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* #743: 큰 숫자가 무엇을 세는지 카드 안에 적는다('실제 고객'). 전체 = 실제 + AI + 시험을 함께 적어 숫자가 어긋나지 않게. */
 .lt-stat-mean { font-size: 12px; font-weight: 600; color: var(--lt-gold); }
-.lt-stat-others { font-size: 12px; color: var(--lt-muted); font-variant-numeric: tabular-nums; }
+/* 설명 줄도 두 줄까지만(말줄임) — 고정 높이 카드 안에서 넘치지 않게. 전체 문장은 title. */
+.lt-stat-others { font-size: 12px; line-height: 1.5; color: var(--lt-muted); font-variant-numeric: tabular-nums; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lt-stat-fail { font-size: 12px; color: var(--lt-rose-ink); }
 /* #2407: 사용량 카드는 누르지 않는 읽기 전용 칸. 임계 배지는 숫자만 알린다. */
 .lt-usage-static { cursor: default; }
 .lt-usage-static:hover { border-color: var(--lt-line); }
+/* 유튜브 칸만 예외: 카드 안에는 '상한 … 중 … 사용' 한 줄만 두고, 종류별 호출 내역은 아래 펼치는 판에 접어 둔다(마우스를 올리면 title, 누르면 펼침). */
+.lt-usage-youtube { cursor: pointer; }
+.lt-usage-youtube.is-open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .lt-usage-badge { justify-self: start; font-size: 12px; font-weight: 600; color: var(--lt-gold); border: 1px solid var(--lt-gold-line); border-radius: var(--lt-r-pill); padding: 2px 8px; }
 .lt-usage-badge.is-danger { color: var(--lt-rose-ink); border-color: var(--lt-rose-ink); }
 /* #2407 2단계: 날짜별 사용량 표 — 기존 칸 모양(var(--lt-glass)·var(--lt-line))만 쓴다. */
@@ -274,19 +279,18 @@ body {
 .lt-stat-titles { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--lt-pearl); }
 .lt-stat-titles li { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
-  .lt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lt-stat { padding: 12px 12px; }
   .lt-stat-value { font-size: 20px; }
 }
 
-/* 2026-11-17: '한눈에' 숫자 4장·할 일 카드가 1440에서 각각 한 줄. 판 폭은 다른 탭과 같다(1180).
-   #2351 3단계: 할 일 카드가 넷(이의 신청 대기)이 되어 한 줄 넷이다. */
-@media (min-width: 1100px) {
-  .is-overview .lt-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .is-overview .lt-ov-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 칸 수 고정: 기본 4칸(전체 숫자와 같은 줄) — 좁은 화면 2칸, 모바일 1칸. 창 폭에 따라 자동 줄바꿈으로 칸이 흔들리지 않게 한다. */
+@media (max-width: 1020px) {
+  .lt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lt-ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
-  .lt-ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lt-stats { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .lt-ov-cards { grid-template-columns: repeat(1, minmax(0, 1fr)); }
   .lt-ov-value { font-size: 20px; }
 }
 
@@ -396,9 +400,43 @@ html[data-lt-theme=garden] .lt-reply { background: rgba(255,253,248,.75); }
 html[data-lt-theme=garden] .lt-reply-form textarea,
 html[data-lt-theme=garden] .lt-field input,
 html[data-lt-theme=garden] .lt-field textarea,
-html[data-lt-theme=garden] .lt-field select { background: rgba(255,253,248,.9); color: var(--lt-ink); border-color: rgba(119,91,82,.3); }
+html[data-lt-theme=garden] .lt-field select,
+html[data-lt-theme=garden] .lt-sort-select { background: rgba(255,253,248,.9); color: var(--lt-ink); border-color: rgba(119,91,82,.3); }
 
 .lt-cat-row { margin-bottom: 6px; }
+
+/* '의견' 탭 필터 정리 — 맨 윗줄 오른쪽 끝 정렬 드롭다운 + 아래 한 줄에 종류·상태 세그먼트 두 묶음.
+   고른 단추는 금색으로 채우고 글자는 어둡게(--lt-gold×--lt-primary-ink 쌍). 상태 색은 카드 이름표 색과 맞춘 작은 점(.lt-seg-dot):
+   할 일 빨강(--lt-rose)·고침 초록(badge fixed 색)·더 보기 회색(--lt-muted, 닫음 포함). 할 일 건수가 있으면 빨간 점을 크게(is-alert). */
+.lt-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.lt-board-head--opinion { justify-content: space-between; align-items: center; }
+.lt-sort-select-wrap { margin-left: auto; display: inline-flex; }
+.lt-sort-select { min-height: 44px; padding: 0 14px; border-radius: var(--lt-r-pill); border: 1px solid var(--lt-line); background: rgba(255,255,255,.04); color: var(--lt-pearl); font: inherit; font-size: 13px; cursor: pointer; }
+.lt-filter-row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.lt-filter-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lt-filter-group .lt-tabs { margin-bottom: 0; }
+.lt-filter-label { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--lt-muted); flex: none; }
+.lt-tabs.lt-seg { gap: 0; flex-wrap: nowrap; }
+.lt-seg .lt-tab { min-height: 44px; border-radius: 0; margin-left: -1px; position: relative; flex: none; white-space: nowrap; }
+.lt-seg .lt-tab:first-child { margin-left: 0; border-radius: var(--lt-r-pill) 0 0 var(--lt-r-pill); }
+.lt-seg .lt-tab:last-child { border-radius: 0 var(--lt-r-pill) var(--lt-r-pill) 0; }
+.lt-seg .lt-tab:only-child { border-radius: var(--lt-r-pill); }
+.lt-seg .lt-tab:focus-visible { outline: 3px solid var(--lt-gold-line); outline-offset: 2px; z-index: 2; }
+.lt-seg .lt-tab.is-active { background: var(--lt-gold); border-color: var(--lt-gold); color: var(--lt-primary-ink); font-weight: 700; z-index: 1; }
+.lt-seg .lt-tab.is-active .lt-tab-count { background: rgba(10,9,13,.16); color: var(--lt-primary-ink); }
+.lt-seg .lt-tab-count { font-size: 12px; }
+.lt-seg [data-status-tab="pending"] .lt-tab-count { background: color-mix(in srgb, var(--lt-rose) 26%, transparent); color: var(--lt-rose-ink); font-weight: 700; }
+.lt-seg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lt-muted); flex: none; }
+.lt-seg-dot[data-dot="pending"] { background: var(--lt-rose); }
+.lt-seg-dot[data-dot="fixed"] { background: #8fd0a0; }
+.lt-seg-dot[data-dot="more"] { background: var(--lt-muted); }
+.lt-seg-dot.is-alert { width: 10px; height: 10px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lt-rose) 32%, transparent); }
+.lt-seg .lt-tab.is-active .lt-seg-dot { box-shadow: 0 0 0 1px var(--lt-primary-ink); }
+.lt-seg .lt-tab.is-active .lt-seg-dot.is-alert { box-shadow: 0 0 0 1px var(--lt-primary-ink), 0 0 0 4px color-mix(in srgb, var(--lt-rose) 32%, transparent); }
+@media (max-width: 480px) {
+  .lt-filter-group { gap: 6px; }
+  .lt-seg .lt-tab { padding: 0 10px; }
+}
 
 /* #1571: 운영센터 머리줄의 양쪽 여백을 첫 화면(390px)과 맞춘다. */
 @media(max-width:390px){.app-header{padding-inline:16px}}

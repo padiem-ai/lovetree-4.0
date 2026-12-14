@@ -95,6 +95,9 @@ export async function audit657Ops({ page, context, take, base, width, height, th
         roles: all.map((el) => el.getAttribute('role')), tabs: all.map((el) => el.getAttribute('tabindex')),
         cursors: [...new Set(all.map((el) => getComputedStyle(el).cursor))],
         overflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        allHeights: [...new Set([...stat, ...usageCells, ...todo].map((el) => Math.round(el.getBoundingClientRect().height)))],
+        youtubeDetailHidden: document.getElementById('stat-detail-youtube')?.hidden ?? null,
+        youtubeKindsTitle: document.querySelector('[data-youtube-cell]')?.getAttribute('title') || '',
         firstStatText: flat(stat[0]),
         treeCardText: flat(stat.find((el) => el.dataset.statToggle === 'public-trees'))
       };
@@ -102,6 +105,9 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     assert.equal(adminCards.statCount, 4, '전체 숫자 카드 4개');
     assert.equal(adminCards.usageCount, 7, '사용량 칸 7개(#2407: 기존 3 + 회원·자동검토·도우미·검색)');
     assert.equal(adminCards.todoCount, 4, '처리할 일 카드 4개');
+    assert.equal(adminCards.allHeights.length, 1, `모든 숫자 카드 높이가 같다(실측 ${JSON.stringify(adminCards.allHeights)})`);
+    assert.equal(adminCards.youtubeDetailHidden, true, '유튜브 종류별 내역은 처음엔 접혀 있다');
+    assert.ok(adminCards.youtubeKindsTitle.includes('영상 호출'), `유튜브 내역은 마우스를 올리면 title로 보인다(실측 ${adminCards.youtubeKindsTitle})`);
     if (width >= 1440) {
       assert.equal(adminCards.statTops.length, 1, `전체 숫자 카드가 한 줄이다(카드 위 좌표 ${JSON.stringify(adminCards.statTops)})`);
       assert.equal(adminCards.todoTops.length, 1, `처리할 일 카드가 한 줄이다(카드 위 좌표 ${JSON.stringify(adminCards.todoTops)})`);
@@ -163,6 +169,18 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     assert.deepEqual([byEnter.hidden, byEnter.expanded], [false, 'true'], 'Enter로도 내역이 펼쳐진다');
     await pageAdm.keyboard.press('Enter');
     await pageAdm.waitForTimeout(200);
+
+    // 유튜브 칸을 누르면 종류별 내역이 펼쳐지고 다시 누르면 접힌다.
+    const ytToggle = await pageAdm.evaluate(() => {
+      const cell = document.querySelector('[data-youtube-cell]');
+      const detail = document.getElementById('stat-detail-youtube');
+      const before = detail?.hidden;
+      cell?.click();
+      const open = detail?.hidden;
+      cell?.click();
+      return { before, open, closed: detail?.hidden };
+    });
+    assert.deepEqual([ytToggle.before, ytToggle.open, ytToggle.closed], [true, false, true], '유튜브 칸을 누르면 종류별 내역이 펼쳐지고 다시 누르면 접힌다');
 
     // 탭이 있는 카드는 그 탭을 해당 조건으로 걸러 연다(주소에 조건이 남는다).
     const jump = async (selector) => {

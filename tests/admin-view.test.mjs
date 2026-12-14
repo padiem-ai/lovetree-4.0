@@ -619,7 +619,9 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       cards: document.querySelectorAll('.lt-post').length,
       unread: document.querySelectorAll('[data-unread]').length,
       filterButtons: document.querySelector('[data-journal-filter]') ? [...document.querySelectorAll('[data-journal-filter]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})) : null,
-      sortButtons: [...document.querySelectorAll('[data-journal-sort],[data-board-sort]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})),
+      sortButtons: [...document.querySelectorAll('[data-journal-sort],button[data-board-sort]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})),
+      sortSelect: document.querySelector('select[data-board-sort]')?.value ?? null,
+      filterLabels: [...document.querySelectorAll('.lt-filter-label')].map(s => s.textContent.trim()),
       subText: document.querySelector('.lt-board-head .lt-sub')?.textContent || null,
       filterLabelText: [...document.querySelectorAll('.lt-journal-filter label span, .lt-journal-filter > span')].map(s => s.textContent.trim()),
       firstCard: (() => { const card = document.querySelector('.lt-journal-row'); if (!card) return null; const line = card.querySelector('.lt-post-line'); const r = line ? line.getBoundingClientRect() : null; return {title: (card.querySelector('.lt-post-title')?.textContent || '').trim(), oneLine: line ? Math.abs((line.querySelector('.lt-post-title')?.getBoundingClientRect().top || 0) - (line.querySelector('.lt-post-date')?.getBoundingClientRect().top || 0)) < 8 : false, top: r ? Math.round(r.top) : 0}; })(),
@@ -643,7 +645,8 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
     assert.equal(opinion.cards, 5, '의견 5건(고장 3·요청 2)');
     assert.match(opinion.h1, /^의견 5건$/, "'N건 · 최신 순' 글자 대신 제목은 '의견 N건'만 남는다");
-    assert.deepEqual(opinion.sortButtons, [{label: '최신 순', active: true}, {label: '오래된 순', active: false}], '의견 탭에도 정렬 단추가 있다(#2179)');
+    assert.equal(opinion.sortSelect, 'new', '의견 탭 정렬은 드롭다운 — 처음엔 최신 순(#2179 후속: 단추→드롭다운)');
+    assert.deepEqual(opinion.filterLabels, ['종류', '상태'], '필터 두 묶음에 이름표 종류·상태');
     assert.equal(opinion.subText, null, '의견 탭 머리에 설명 글이 없다');
     await page.screenshot({ path: `${shotDir}/ops888-의견-1440.png` });
 
@@ -654,6 +657,15 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.evaluate(() => [...document.querySelectorAll('[data-cat-tab]')].find(b => !b.dataset.catTab)?.click());
     await page.waitForFunction(() => document.querySelectorAll('.lt-post').length === 5, null, { timeout: 8000 });
     assert.match((await read()).h1, /의견 5건/, '전체 칩 → 5건');
+
+    // ②-긴: 정렬 드롭다운 — 오래된 순으로 고르면 맨 위 카드가 바뀌고 건수는 같다.
+    const firstBeforeSort = await page.evaluate(() => document.querySelector('.lt-post .lt-post-title')?.textContent?.trim());
+    await page.evaluate(() => { const s = document.querySelector('select[data-board-sort]'); s.value = 'old'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForFunction((before) => document.querySelector('.lt-post .lt-post-title')?.textContent?.trim() !== before, firstBeforeSort, { timeout: 8000 });
+    assert.equal((await read()).sortSelect, 'old', '정렬 드롭다운에서 오래된 순을 고른다');
+    assert.match((await read()).h1, /^의견 5건$/, '정렬을 바꿔도 건수는 같다');
+    await page.evaluate(() => { const s = document.querySelector('select[data-board-sort]'); s.value = 'new'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForFunction(() => document.querySelector('select[data-board-sort]')?.value === 'new', null, { timeout: 8000 });
 
     // ③ 사용 일지 탭 — 상태 칩 0, 전체 5건 최신 순, 새 글 3, 거르기는 고객별 하나.
     await clickNav('사용 일지');
