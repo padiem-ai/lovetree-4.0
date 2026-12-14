@@ -101,8 +101,8 @@ import { t } from '../../i18n/index.mjs';
         fetch('/api/shares',{headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).then(function(body){
          var ids={};(Array.isArray(body&&body.shares)?body.shares:[]).forEach(function(s){if(s&&s.status==='active'&&s.treeId)ids[s.treeId]=true;});
          var changed=false;
-         books.forEach(function(book){var next=ids[book.id]===true;if(book.public!==next){book.public=next;changed=true;}});
-         if(changed)renderShelf();
+         books.forEach(function(book){var next=ids[book.id]===true;if((book.public===true)!==next)changed=true;book.public=next;});
+         if(changed){if(state.filter==='public')renderShelf();else paintShelfIndicators();}
         }).catch(function(){});
        }catch(error){}
       }
@@ -147,11 +147,37 @@ import { t } from '../../i18n/index.mjs';
             var trees=body&&body.trees&&typeof body.trees==='object'?body.trees:{};
             var changed=JSON.stringify(trees)!==JSON.stringify(newsCounts);
             newsCounts=trees;
-            if(changed)renderShelf();
+            if(changed)paintShelfIndicators();
           }).catch(function(){});
         }catch(error){}
       }
       var esc = escapeShelf;
+      function newsMarkup(book){
+        var summary=book.public===true?newsCountText(newsCounts[book.id]):'';
+        return summary?'<button type="button" class="book-new-reactions" data-news-tree="'+esc(book.id)+'" aria-label="'+esc(t('shelf.newReactionsAria', { name: book.name, summary: summary }))+'">'+esc(summary)+'</button>':'<span class="book-new-reactions is-empty" aria-hidden="true"></span>';
+      }
+      function globeMarkup(){
+        return '<span class="book-public-globe" role="img" aria-label="'+esc(t('shelf.publicTree'))+'"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.6 8h12.8M8 1.6c1.9 1.7 1.9 11.1 0 12.8M8 1.6c-1.9 1.7-1.9 11.1 0 12.8" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></span>';
+      }
+      // 숫자와 공개 표시만 갱신한다. 늦게 오는 응답이 표지 이미지를 다시 요청하거나 초점을 잃지 않게 한다.
+      function paintShelfIndicators(){
+        $$('#shelfRail .book-card').forEach(function(card){
+          var book=state.shelfList[Number(card.dataset.bookIndex)];
+          if(!book)return;
+          var row=card.querySelector('.book-title-row'),globe=row&&row.querySelector('.book-public-globe');
+          if(row&&book.public===true&&!globe)row.insertAdjacentHTML('afterbegin',globeMarkup());
+          else if(globe&&book.public!==true)globe.remove();
+          var news=card.querySelector('.book-new-reactions');
+          if(news){
+            var template=document.createElement('template');template.innerHTML=newsMarkup(book);
+            var next=template.content.firstElementChild;
+            if(news.tagName===next.tagName){
+              news.textContent=next.textContent;
+              if(next.hasAttribute('aria-label'))news.setAttribute('aria-label',next.getAttribute('aria-label'));
+            }else news.replaceWith(next);
+          }
+        });
+      }
       var youtubeId = function (url) { return youtubeIdOf(url, window.LTMedia && window.LTMedia.describe); };
       function showToast(message) { var toast=$('#toast'); toast.textContent=message; toast.classList.add('show'); clearTimeout(showToast.timer); showToast.timer=setTimeout(function(){toast.classList.remove('show');},2400); }
       function coverClasses(book) {
@@ -200,12 +226,11 @@ import { t } from '../../i18n/index.mjs';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>':'';
           /* #2711: 책 아래 자리는 새 반응 한 줄 + ⋯ 쌍으로 늘 같은 자리에 둔다. 공개 트리만 숫자를 보이고,
           새것이 없거나 비공개면 빈 자리(높이 유지)만 둔다. 공유하기는 ⋯ 메뉴 맨 위로 옮겼다. */
-          var summary=book.public===true?newsCountText(newsCounts[book.id]):'';
-          var reactions=summary?'<button type="button" class="book-new-reactions" data-news-tree="'+esc(book.id)+'" aria-label="'+esc(t('shelf.newReactionsAria', { name: book.name, summary: summary }))+'">'+esc(summary)+'</button>':'<span class="book-new-reactions is-empty" aria-hidden="true"></span>';
+          var reactions=newsMarkup(book);
           var bookActions=visiting?'':'<span class="book-actions">'+reactions+'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.bookMenuAria', { name: book.name }))+'">⋯</button></span>';
           // #2711: 공개 트리는 제목 옆에 작은 지구 아이콘(글자 없음). 비공개는 아무 표시 없음.
-          var globe=book.public===true?'<span class="book-public-globe" role="img" aria-label="'+esc(t('shelf.publicTree'))+'"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.6 8h12.8M8 1.6c1.9 1.7 1.9 11.1 0 12.8M8 1.6c-1.9 1.7-1.9 11.1 0 12.8" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></span>':'';
-          var metaTitleHtml=globe+esc(book.name)+' · '+esc(metaParts[0]);
+          var globe=book.public===true?globeMarkup():'';
+          var metaTitleHtml=esc(book.name)+' · '+esc(metaParts[0]);
           // #2017 시험 보기: 표지는 그림(또는 색)만 — 글자·띠·단추를 올리지 않는다(#1632 원칙). 아래에 같은 표지가 젖은 바닥에 비치듯
           // 뒤집혀 사라지고(같은 그림 주소라 새 요청 0건), 그 아래에 제목 한 줄과 '3개 순간 · 오늘 추가' 한 줄을 둔다.
           if(coverTry){
@@ -216,12 +241,12 @@ import { t } from '../../i18n/index.mjs';
             return '<article class="book-card is-try-cover" data-book-index="'+index+'"'+cardStyle(index)+'><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'"'+designAttr+'>'+coverImg+'</button>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               (visiting?'':bookActions)+
-              '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+globe+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
+              '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-title-row">'+globe+'<span class="book-card-meta-title">'+esc(book.name)+'</span></span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverText+'</button>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
-            '<span class="book-card-meta"><span class="book-card-meta-title">'+metaTitleHtml+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
+            '<span class="book-card-meta"><span class="book-title-row">'+globe+'<span class="book-card-meta-title">'+metaTitleHtml+'</span></span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>'+t('shelf.searchEmpty')+'</strong><span>'+t('shelf.searchHint')+'</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();

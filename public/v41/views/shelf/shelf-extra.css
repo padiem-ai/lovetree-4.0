@@ -376,6 +376,9 @@ html[data-v41-screen=shelf] .book-card .book-actions .book-new-reactions.is-empt
   cursor: default;
   pointer-events: none;
 }
+/* 제목과 공개 표시는 같은 줄이되, 제목의 읽기 영역과 아이콘 영역은 분리한다. */
+html[data-v41-screen=shelf] .book-card-meta .book-title-row{display:flex;justify-content:center;align-items:center;min-width:0;max-width:100%}
+html[data-v41-screen=shelf] .book-title-row .book-card-meta-title{min-width:0}
 /* #2711: 공개 트리 제목 옆 지구 아이콘(글자 없음) — 제목 글자와 같은 줄, 제목보다 작게. */
 html[data-v41-screen=shelf] .book-public-globe{
   display: inline-flex;

@@ -476,6 +476,22 @@ test('#2711 새 반응 한 줄: 공개 트리만 ♥99+ 한 줄, 비공개는 �
         if (width > 520) assert.ok(rows[1].h >= 44 && rows[2].h >= 44, `${width}: 빈 자리도 높이가 유지된다 (${rows[1].h}/${rows[2].h})`);
         await page.waitForTimeout(600);
         assert.deepEqual(countsRequests, ['POST'], `${width}: 책마다 묻지 않고 집계 한 번만 요청한다`);
+        // 새 집계가 도착해도 책 표지와 반응 단추의 초점은 그대로 둔다.
+        await ctx.route('**/api/community/my-news/tree-counts', route => route.fulfill({ json: { trees: { [trees[0].id]: { heart: 4, comment: 1, favorite: 0 } } } }));
+        await frame.evaluate(() => {
+          const card=document.querySelector('.book-card');
+          const button=card.querySelector('.book-new-reactions[data-news-tree]');
+          button.focus();
+          window.__newsBefore={card,cover:card.querySelector('.book-cover'),button};
+          const now=Date.now;Date.now=()=>now()+3000;
+          try{window.dispatchEvent(new Event('focus'));}finally{Date.now=now;}
+        });
+        await frame.waitForFunction(() => document.querySelector('.book-new-reactions[data-news-tree]')?.textContent.trim()==='♥4 · 💬1');
+        assert.deepEqual(await frame.evaluate(() => {
+          const card=document.querySelector('.book-card'),old=window.__newsBefore;
+          return [card===old.card,card.querySelector('.book-cover')===old.cover,document.activeElement===old.button];
+        }), [true,true,true], `${width}: 새 반응을 갱신해도 카드·표지·초점을 유지한다`);
+
         // 반응 줄을 누르면 그 트리 소식 거름이 열린다.
         await frame.locator('.book-new-reactions[data-news-tree]').first().click({ timeout: 10000 });
         await page.waitForFunction(() => document.getElementById('my-news-panel')?.open === true, null, { timeout: 15000 });
