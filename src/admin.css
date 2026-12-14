@@ -407,7 +407,7 @@ html[data-lt-theme=garden] .lt-sort-select { background: rgba(255,253,248,.9); c
 
 /* '의견' 탭 필터 정리 — 맨 윗줄 오른쪽 끝 정렬 드롭다운 + 아래 한 줄에 종류·상태 세그먼트 두 묶음.
    고른 단추는 금색으로 채우고 글자는 어둡게(--lt-gold×--lt-primary-ink 쌍). 상태 색은 카드 이름표 색과 맞춘 작은 점(.lt-seg-dot):
-   할 일 빨강(--lt-rose)·고침 초록(badge fixed 색)·더 보기 회색(--lt-muted, 닫음 포함). 할 일 건수가 있으면 빨간 점을 크게(is-alert). */
+   할 일 빨강(--lt-rose)·고침 초록(badge fixed 색)·닫음 회색·더 보기 회색(--lt-muted, 닫음 포함). 할 일 건수가 있으면 빨간 점을 크게(is-alert). */
 .lt-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .lt-board-head--opinion { justify-content: space-between; align-items: center; }
 .lt-sort-select-wrap { margin-left: auto; display: inline-flex; }
@@ -429,13 +429,15 @@ html[data-lt-theme=garden] .lt-sort-select { background: rgba(255,253,248,.9); c
 .lt-seg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lt-muted); flex: none; }
 .lt-seg-dot[data-dot="pending"] { background: var(--lt-rose); }
 .lt-seg-dot[data-dot="fixed"] { background: #8fd0a0; }
+.lt-seg-dot[data-dot="closed"] { background: var(--lt-muted); }
 .lt-seg-dot[data-dot="more"] { background: var(--lt-muted); }
 .lt-seg-dot.is-alert { width: 10px; height: 10px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lt-rose) 32%, transparent); }
 .lt-seg .lt-tab.is-active .lt-seg-dot { box-shadow: 0 0 0 1px var(--lt-primary-ink); }
 .lt-seg .lt-tab.is-active .lt-seg-dot.is-alert { box-shadow: 0 0 0 1px var(--lt-primary-ink), 0 0 0 4px color-mix(in srgb, var(--lt-rose) 32%, transparent); }
 @media (max-width: 480px) {
   .lt-filter-group { gap: 6px; }
-  .lt-seg .lt-tab { padding: 0 10px; }
+  .lt-seg .lt-tab { padding: 0 6px; gap: 5px; }
+  .lt-seg .lt-tab-count { padding: 1px 4px; }
 }
 
 /* #1571: 운영센터 머리줄의 양쪽 여백을 첫 화면(390px)과 맞춘다. */

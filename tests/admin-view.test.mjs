@@ -862,20 +862,20 @@ const boardFixture = () => [
   {id: 7, kind: 'opinion', status: 'closed', issueNumber: '', replyCount: 1}
 ];
 
-test('고객 글 상태 한 줄: 할 일·고침·더 보기 숫자가 고른 종류 안에서 센다', () => {
+test('고객 글 상태 한 줄: 할 일·고침·닫음·더 보기 숫자가 고른 종류 안에서 센다', () => {
   const rows = boardFixture();
   const tabs = boardStatusTabs(rows);
-  assert.deepEqual(tabs.map(t => t.key), ['pending', 'fixed', 'more']); // 종류 '전체'와 겹치던 상태 '전체' 칸 제거
-  assert.deepEqual(tabs.map(t => t.count), [4, 1, 4]); // 할 일 1·2·4·5, 고침 3, 더 보기 2·3·6·7(이슈 있는 2·3 포함)
-  // 종류를 골라도 같은 식으로 센다 — '의견'이면 의견 중 할 일 2·고침 1·더 보기 4.
+  assert.deepEqual(tabs.map(t => t.key), ['pending', 'fixed', 'closed', 'more']); // 종류 '전체'와 겹치던 상태 '전체' 칸은 없다
+  assert.deepEqual(tabs.map(t => t.count), [4, 1, 1, 4]); // 할 일 1·2·4·5, 고침 3, 닫음 7, 더 보기 2·3·6·7(이슈 있는 2·3 포함)
+  // 종류를 골라도 같은 식으로 센다 — '의견'이면 의견 중 할 일 2·고침 1·닫음 1·더 보기 4.
   const opinion = boardStatusTabs(rows, 'opinion');
-  assert.deepEqual(opinion.map(t => t.count), [2, 1, 4]);
+  assert.deepEqual(opinion.map(t => t.count), [2, 1, 1, 4]);
   for (const t of tabs) {
     assert.equal(t.count, filterBoardRows(rows, {status: t.key}).length, t.label + ' 숫자 = 실제 줄 수');
   }
   // 칩 숫자 = 그 종류·상태로 실제 화면에 그리는 카드 수.
   for (const kind of ['', 'opinion', 'journal', 'report']) {
-    for (const status of ['pending', 'fixed', 'more']) {
+    for (const status of ['pending', 'fixed', 'closed', 'more']) {
       const expected = boardStatusTabs(rows, kind).find(t => t.key === status).count;
       assert.equal(filterBoardRows(rows, {kind, status}).length, expected, `${kind || '전체'}×${status} 카드 수`);
     }
@@ -952,14 +952,14 @@ test('#843·#888 오늘 할 일·답 안 단 글 숫자에 일지는 섞이지 �
 test('첫 열기는 할 일, 숫자 0인 칸은 화면에서 숨긴다', () => {
   const rows = boardFixture();
   assert.equal(filterBoardRows(rows).length, 4, '상태를 고르지 않으면 할 일');
-  assert.deepEqual(boardStatusTabs(rows).map(t => t.count > 0), [true, true, true]);
-  // 신고만 있으면 상태 칸은 할 일 1개뿐 — 고침·더 보기는 0 → 숨김 대상이다.
+  assert.deepEqual(boardStatusTabs(rows).map(t => t.count > 0), [true, true, true, true]);
+  // 신고만 있으면 상태 칸은 할 일 1개뿐 — 고침·닫음·더 보기는 0 → 숨김 대상이다.
   const reports = boardStatusTabs(rows, 'report');
-  assert.deepEqual(reports.map(t => t.count), [1, 0, 0]);
+  assert.deepEqual(reports.map(t => t.count), [1, 0, 0, 0]);
   assert.deepEqual(reports.filter(t => t.count > 0).map(t => t.label), ['할 일']);
   // 고른 칩을 다시 누르면 status=all — 칸은 없고 그 종류의 모든 글이 보인다.
   assert.equal(filterBoardRows(rows, {status: 'all'}).length, 7, '전체 해제 = 모든 글');
-  assert.deepEqual(boardStatusTabs(rows).map(t => t.key), ['pending', 'fixed', 'more'], 'all은 칸으로 보이지 않는다');
+  assert.deepEqual(boardStatusTabs(rows).map(t => t.key), ['pending', 'fixed', 'closed', 'more'], 'all은 칸으로 보이지 않는다');
 });
 
 test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·390 × 밤·정원)', { skip: adminSkip || false, timeout: 180000 }, async () => {

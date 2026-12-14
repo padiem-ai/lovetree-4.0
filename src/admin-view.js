@@ -197,6 +197,7 @@ export const ALL_STATUS = 'all';
 export const BOARD_STATUS_TABS = [
   {key: PENDING_STATUS, label: '할 일'},
   {key: 'fixed', label: '고침'},
+  {key: 'closed', label: '닫음'},
   {key: 'more', label: '더 보기 ▾'}
 ];
 
@@ -205,6 +206,7 @@ export function inBoardStatus(row, key) {
   const status = String(row?.status || '');
   if (key === PENDING_STATUS) return isPendingStatus(status);
   if (key === 'fixed') return status === 'fixed';
+  if (key === 'closed') return status === 'closed';
   if (key === 'all') return true;
   if (key === 'more') return status === 'later' || status === 'closed' || Boolean(normalizeIssueNumber(row?.issueNumber));
   return false;
