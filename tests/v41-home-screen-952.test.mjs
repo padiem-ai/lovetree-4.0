@@ -2625,7 +2625,7 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
           rows.push({ name, ...(await frame.evaluate(() => {
             const sr = document.getElementById('orbit').shadowRoot;
             const dialog = sr.querySelector('dialog[open]'), list = dialog.querySelector('.index-list');
-            const h2 = list.querySelector('h2'), chips = list.querySelector('.index-filters'), sticky = list.querySelector('.index-sticky');
+            const h2 = list.querySelector('h2'), chips = list.querySelector('.index-filters'), sticky = list.querySelector('.index-sticky'), tools = list.querySelector('.index-pick-tools');
             const rect = dialog.getBoundingClientRect();
             const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
             const before = { h2: h2.getBoundingClientRect().top, chips: chips ? chips.getBoundingClientRect().top : null };
@@ -2649,7 +2649,8 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
               scrollbar: sr2,
               empty: emptyState ? { text: emptyState.textContent.trim(), box: boxOf(emptyState) } : null,
               add: add ? { text: add.textContent.trim(), box: boxOf(add), visible: add.getBoundingClientRect().width > 0 } : null,
-              cards, chipsBottom,
+              cards, chipsBottom, toolsBox: tools ? boxOf(tools) : null,
+              stickyPaddingBottom: sticky && getComputedStyle(sticky).display !== 'contents' ? parseFloat(getComputedStyle(sticky).paddingBottom) || 0 : 0,
               listBox: boxOf(list),
               contentBottom: boxOf(list).y + boxOf(list).h - parseFloat(getComputedStyle(list).paddingBottom),
               rowGap: parseFloat(getComputedStyle(list).rowGap) || 0,
@@ -2667,13 +2668,15 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
         assert.ok(Math.abs(big.after.h2 - big.before.h2) <= 1 && Math.abs(big.after.chips - big.before.chips) <= 1, `${tag}: 스크롤 중 제목·칩 줄 top 그대로(${JSON.stringify(big.before)} → ${JSON.stringify(big.after)})`);
         assert.equal(big.dialogRadiusClip, true, `${tag}: 목록 스크롤은 창 안쪽(둥근 모서리 밖으로 나가지 않는다)`);
         // #2231 후속: 목록 칸은 위에서부터 쌓인다 — 1개 카드도 전체·4개와 같은 높이고, 칩 줄 바로 아래에서 시작한다.
-        // #2630: 칩 줄과 첫 카드 사이에 고르기 도구 줄(44px)이 들어간다 — 그 아래에서 바로 시작하면 된다.
+        // #2714: 구분선과 여백이 있는 고르기 도구 줄의 실제 아래 끝을 기준으로 잰다.
         const baseCardH = rows.find(r => r.name === '전체')?.cards[0]?.h;
         for (const row of rows.filter(r => r.cards.length)) {
           const hs = row.cards.map(c => c.h);
           assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${tag}: '${row.name}' 카드 높이 같음(${hs.join('·')})`);
           assert.ok(Math.abs(row.cards[0].h - baseCardH) <= 1, `${tag}: '${row.name}' 첫 카드 높이 ${row.cards[0].h}(전체 ${baseCardH})`);
-          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 72, `${tag}: '${row.name}' 첫 카드 top이 칩 줄·고르기 도구 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
+          assert.ok(row.chipsBottom !== null && row.toolsBox && row.toolsBox.y >= row.chipsBottom - 1 && row.toolsBox.h >= 44, `${tag}: '${row.name}' 고르기 도구가 칩 줄 아래 보인다`);
+          const toolGap = row.cards[0].top - (row.toolsBox.y + row.toolsBox.h);
+          assert.ok(Math.abs(toolGap - row.rowGap - row.stickyPaddingBottom) <= 1, `${tag}: '${row.name}' 첫 카드가 고르기 도구 줄 바로 아래에 있다(${toolGap}px)`);
         }
         const empty = rows.find(r => r.name === '빈 트리');
         assert.equal(empty.rowCount, 0, `${tag}: 0개 트리 행 0`);
