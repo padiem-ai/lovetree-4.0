@@ -179,7 +179,8 @@ async function interactions({ page, frame, width }) {
       await button.waitFor({ state: 'visible', timeout: 5000 });
     }
     await button.click();
-    if (openedMore) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+    // 메뉴 항목을 누르면 ⋯ 메뉴가 스스로 닫힌다 — 아직 열려 있을 때만 닫는다(다시 누르면 열려 상세 판을 덮는다).
+    if (openedMore && await frame.locator('.lt-screen-toolbar .lt-toolbar-menu').isVisible().catch(() => false)) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
   };
   const stored = await page.evaluate(() => localStorage.getItem('lt41.boardTheme'));
   for (const surface of [page, frame]) await surface.evaluate(() => {
