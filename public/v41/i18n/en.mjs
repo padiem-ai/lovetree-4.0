@@ -193,6 +193,17 @@ export default {
   'moment.sameSongTitle': 'Other stages of the same song',
   'moment.sameSongStage': 'Stage',
   'moment.sameSongBy': 'Stage by @{handle}',
+  // #2368 step 2: "Find a new stage" in moment detail — finds other stages of the same song outside our site.
+  'moment.newStageButton': 'Find a new stage',
+  'moment.newStageAdd': 'Add as a moment',
+  'moment.newStageSearching': 'Searching…',
+  'moment.newStageEmpty': 'No new stage found.',
+  'moment.newStagePartial': 'Found only some results.',
+  'moment.newStageFailed': 'Could not find a new stage. Please try again in a moment.',
+  'moment.newStageOff': 'Finding a new stage is not available right now.',
+  'moment.newStageLimited': 'You have reached the search limit for now. Please try again later.',
+  'moment.newStageTimeout': 'Searching is taking too long. Please try again in a moment.',
+  'moment.newStageLogin': 'Sign in to find a new stage.',
   // Moment detail panel (orbit.js detail dialog, #2631)
   'moment.detail.viewTree': 'View tree',
   'moment.detail.readBook': 'View in book',
