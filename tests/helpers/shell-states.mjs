@@ -22,7 +22,7 @@ export function fixtureTree() {
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님).
  * workspaceWrites: 쓰기가 필요한 호출자가 주입하는 (state, options) => { handle } 팩터리.
  */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false, returning = false, workspaceWrites = false } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
   const memberState = {version:1,trees:emptyAccount?[]:[tree,...extraTrees],prefs};
   if (workspaceWrites !== false && typeof workspaceWrites !== 'function') {
     throw new TypeError('workspaceWrites에는 작업공간 쓰기 팩터리를 넘겨 주세요.');
@@ -69,7 +69,15 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
       return member ? json(200, {revision:1,state:memberState,subject:'shell-states-member',writeSubjectBound:true,savedAt:T}) : json(401, {ok:false,error:{code:'not_logged_in'}});
     }
     if (u.pathname === '/api/community/stats' && stats) return json(200, stats);
-    if (u.pathname === '/api/shares' && stats && member) return json(200, { ok: true, shares: [{ treeId: tree.id, status: 'active' }] });
+    // #2711: 서재 새 반응 배치 집계 — 고른 트리별 {heart,comment,favorite}. 요청의 cutoffs(책 열람 시각)에 든 트리는 이미 본 것으로 보고 뺀다(가짜 자료는 모두 그 시각보다 이르다).
+    if (u.pathname === '/api/community/my-news/tree-counts') {
+      let cutoffs = {};
+      try { cutoffs = JSON.parse(r.request().postData() || '{}').cutoffs || {}; } catch {}
+      const trees = {};
+      for (const [treeId, counts] of Object.entries(newsCounts || {})) if (!cutoffs[treeId]) trees[treeId] = counts;
+      return json(200, { ok: true, trees, lastReadAt: null });
+    }
+    if (u.pathname === '/api/shares' && stats && member) return json(200, { ok: true, shares: (publicTreeIds || [tree.id]).map(treeId => ({ treeId, status: 'active' })) });
     if (u.pathname.startsWith('/api/youtube/oembed')) return json(200, { title: '시험 영상', author_name: '시험 채널', thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg', width: 480, height: 270 });
     return json(200, { ok: true, items: [], shares: [] });
   });

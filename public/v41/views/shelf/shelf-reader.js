@@ -8,7 +8,7 @@ import { mountExpandControls } from '../../yt-expand.mjs';
 import { t } from '../../i18n/index.mjs';
 
 export function createReader(deps) {
-  const { $, $$, state, getBook, showToast, save, renderShelf, getShelfCard } = deps;
+  const { $, $$, state, getBook, showToast, save, renderShelf, getShelfCard, onOpenTree, onBackToShelf } = deps;
   // #1920 3: 표지 끌기 상태. shelf.js 가 만든 drag 는 이 파일로 넘어오지 않아 끌 때마다 'drag is not defined' 예외로 죽었다 — 쓰는 곳(bindBookDrag)이 직접 가진다.
   const drag = { active: false, mode: '', startX: 0, startY: 0, moved: false, startProgress: 0 };
   const esc = escapeShelf;
@@ -178,6 +178,8 @@ export function createReader(deps) {
   function openReader(id,sourceCard,momentId,options) {
         var book=getBook(id);
         if(!book)return;
+        // #2711: 책을 열면 그 트리 새 반응을 본 것으로 남긴다(셸이 기기 저장 시각으로 받는다).
+        if(typeof onOpenTree==='function')onOpenTree(id);
         var local=!!(options&&options.local);
         var wanted=momentId?book.chapters.findIndex(function(chapter){return chapter.id===momentId;}):book.chapters.findIndex(m=>m.id===LTDEMO.get());
         state.selectedId=id;state.shelfIndex=Math.max(0,state.shelfList.findIndex(function(item){return item.id===id;}));state.chapterIndex=Math.max(0,wanted);state.open=false;state.openProgress=0;save();
@@ -224,6 +226,8 @@ export function createReader(deps) {
         $('#readerScreen').classList.add('is-preparing');
         $('#shelfScreen').classList.remove('is-covered');
         renderShelf();
+        // #2711: 돌아오면 새 반응 집계를 다시 묻는다(열어 본 트리는 그 시각 이후만 센다).
+        if(typeof onBackToShelf==='function')onBackToShelf();
         var target=getShelfCard(state.shelfIndex);
         var targetRect=target?target.querySelector('.book-cover').getBoundingClientRect():null;
         animateSharedBook(sourceRect,targetRect,function(){

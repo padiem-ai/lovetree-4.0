@@ -110,6 +110,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   setAiReactionScope:(scope)=>call('/api/community/me/ai-reactions',{method:'PUT',body:JSON.stringify({scope})}),
   // #1098 3단계 내 소식 — #1159에서 만든 두 읽기 경로만 쓴다(새 서버 경로 없음). 목록을 열면 서버가 읽음 표시를 남긴다.
   myNews:()=>guardVisitWrite('/api/community/my-news',{method:'POST'}) || call('/api/community/my-news'),
-  myNewsUnread:()=>call('/api/community/my-news/unread-count')
+  myNewsUnread:()=>call('/api/community/my-news/unread-count'),
+  // #2711: 서재 새 반응 배치 집계 — cutoffs는 책마다 마지막으로 본 시각(기기 저장), 서버가 전역 읽음과 늦은 쪽을 쓴다.
+  myNewsTreeCounts:(cutoffs)=>call('/api/community/my-news/tree-counts',{method:'POST',body:JSON.stringify({cutoffs:cutoffs||{}})})
  };
 }

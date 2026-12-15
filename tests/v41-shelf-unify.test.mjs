@@ -143,7 +143,10 @@ test('#서재 이어 보기 띠는 문구·이동·썸네일을 shelf-model 한 
   assert.match(shelf, /resumeCard\(\{/, '문구·칸 판정은 shelf-model의 resumeCard를 쓴다');
   assert.match(shelf, /renderShelf\(\);renderResumeCard\(\);bind\(\);/, '화면 진입 때 한 번 그린다');
   // 마지막 위치를 새로 저장하지 않는다(읽기만).
-  assert.ok(!/setItem\(/.test(shelf), 'shelf.js는 위치를 저장하지 않는다');
+  const storageKeys=[...shelf.matchAll(/localStorage\.setItem\(\s*([^,]+)/g)].map(match=>match[1].trim());
+  assert.deepEqual(storageKeys,['NEWS_SEEN_KEY'], '서재는 새 반응 읽음 시각만 저장하고 위치는 저장하지 않는다');
+  assert.match(shelf,/NEWS_SEEN_KEY\s*=\s*['"]lt41\.shelfNewsSeen\.v1['"]/, '허용한 키는 새 반응 시각 전용이다');
+  assert.doesNotMatch(shelf,/sessionStorage\.setItem\(/, '서재는 세션에도 위치를 저장하지 않는다');
 });
 
 // 화면은 모듈이 아니라 클래식 스크립트를 싣는다. 두 판본이 같은 결과를 내야 한다.
