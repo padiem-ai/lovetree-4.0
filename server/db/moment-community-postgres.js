@@ -1,5 +1,6 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { normalizeHideAi } from '../ai-reaction-settings.js';
+import { lockReportTarget } from './moderation-lock-postgres.js';
 import { blockedPairSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
@@ -133,6 +134,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
+   await lockReportTarget(client,productId,reportId,'comment');
     const {rows}=await client.query(
      `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
        WHERE product_id=$1 AND report_id=$2 AND comment_id IS NOT NULL RETURNING *`,

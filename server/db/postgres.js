@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { lockWorkspace } from './moderation-lock-postgres.js';
 
 const SCHEMA_PATH = fileURLToPath(new URL('./schema.sql', import.meta.url));
 
@@ -128,6 +129,7 @@ export function createWorkspaceRepo(pool) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await lockWorkspace(client,input.productId,input.subjectId);
         const outcome = await commit(client, input);
         if (outcome.status === 'saved' && input.treeSaveCount) {
           const { subjectId: ownerSubjectId, treeId } = input.treeSaveCount;
