@@ -367,7 +367,10 @@ test('#822 북마크에서 가져오기 화면: 입구 → 미리보기 → 담�
       for (const secret of ['example.test', '가짜 소식', '가짜 채널', '북마크바', '직캠 모음', 'NETSCAPE']) assert.ok(!dump.includes(secret), `${label}: 요청에 '${secret}'이(가) 실리지 않는다`);
       assert.ok(sent.filter((request) => request.url.includes('/api/youtube/oembed')).every((request) => /\/api\/youtube\/oembed\?v=[A-Za-z0-9_-]{11}$/.test(request.url)), `${label}: 제목 조회는 영상 id만 보낸다`);
       // 쓰는 요청은 기존 저장 주소 하나뿐이다(위에서 이 시험이 답한 둘러보기 소개 질문의 답은 뺀다).
-      const writes = sent.filter((request) => request.method !== 'GET' && !/\/api\/trees\/[^/]+\/discover$/.test(request.url));
+      // #2742: tree-counts는 기준 시각을 실어 보내려고 POST를 쓰지만 읽기 전용 집계다(#2711, 서버는 SELECT만 한다) —
+      // 주소로 가려 쓰기에서 뺀다. 화면이 책마다 새 반응을 한 번에 세면서 두 번 부른다.
+      const readsByPost = /\/api\/community\/my-news\/tree-counts$/;
+      const writes = sent.filter((request) => request.method !== 'GET' && !readsByPost.test(request.url) && !/\/api\/trees\/[^/]+\/discover$/.test(request.url));
       assert.ok(writes.length > 0 && writes.every((request) => request.url.endsWith('/api/workspace')), `${label}: 쓰는 요청은 기존 저장 주소 하나뿐 — ${writes.map((request) => request.url)}`);
       // 닫으면 붙잡기가 풀리고 화면으로 돌아간다.
       await page.click('#bookmark-import-panel .bmi-done-actions button:last-child');

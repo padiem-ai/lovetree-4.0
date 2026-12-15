@@ -4,6 +4,7 @@ import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {attachTextTranslation} from './text-translation.mjs';
+import {showCommentUndo} from './comment-undo.mjs';
 import {momentItemKey} from './community-moments-media.mjs';
 import {shareUrlFor,shareCopyFailure} from './share-link.mjs';
 import {MSG} from './frame-messages.mjs';
@@ -91,6 +92,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
     if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
     // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 다시 읽어 그 아래 답글을 남긴다(#1846 2단계).
     await openComments();
+    if(answer.canRestore&&current()===target&&commentsDialog.isConnected)showCommentUndo({host:commentsDialog,restore:()=>api.restoreComment(comment.id,{shareId:target.shareId,momentId:target.id}),onRestored:()=>openComments()});
    };
    const tools=el('div','community-comment-tools');
    tools.append(remove);item.append(tools);
@@ -117,9 +119,11 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  };
  const paintCommentRows=(list)=>{
   const threads=commentThreads(list);
-  commentsList.replaceChildren(...(threads.length?threadNodes({threads,rowFor:paintCommentsRow,formFor:paintCommentForm,requireLogin}):[emptyComments()]));
-  commentsTitle.textContent=Number(list.length)>=3?`댓글 ${list.length}`:'댓글';
-  momentStats.comments=list.length;paintCounts();
+  const onRestore=async(comment,button)=>{const target=current();button.disabled=true;const answer=await api.restoreComment(comment.id,{shareId:target.shareId,momentId:target.id});if(answer.ok&&current()===target)await openComments();else if(!answer.ok){button.disabled=false;commentsNotice.textContent=answer.message||'댓글을 되살리지 못했어요.';commentsNotice.hidden=false;}};
+  commentsList.replaceChildren(...(threads.length?threadNodes({threads,rowFor:paintCommentsRow,formFor:paintCommentForm,onRestore,requireLogin}):[emptyComments()]));
+  const visibleCount=list.filter(comment=>!comment.deleted).length;
+  commentsTitle.textContent=visibleCount>=3?`댓글 ${visibleCount}`:'댓글';
+  momentStats.comments=visibleCount;paintCounts();
   // 상세 판 안 칩도 같은 수로 맞춘다 — 셸에서 쓴 댓글 수를 화면 쪽 반응 줄(#view)에 알린다.
   try{
    const done=current();
@@ -138,7 +142,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   if(wasHidden)commentsModal.opened(commentsClose);
   commentsTitle.textContent='댓글';
   commentsList.replaceChildren(el('p','community-muted','댓글을 불러오는 중…'));
-  const answer=await api.momentComments(item.shareId,item.id);
+  const answer=await api.momentComments(item.shareId,item.id,{includeDeleted:true});
   if(current()!==item){dismissComments();return;} // 넘겨 뒤 늦게 온 응답은 버린다
   if(!answer.ok){
    commentsNotice.textContent=(answer&&answer.message)||(answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 불러오지 못했어요.');

@@ -126,6 +126,16 @@ for(const [kind,batch] of [['기존',false],['묶음',true]]){
  });
 }
 
+test('순간 댓글 일반 목록과 복원 목록은 구분되고 옛 댓글은 주인만 볼 수 있다',async()=>{
+ const {handle,tree,communityRepo}=await setup();
+ const momentId=tree.moments[0].id,id='legacy-moment';
+ communityRepo.seedComments([{id,productId:PRODUCT,shareId:SHARE,momentId,targetKind:'moment',subjectId:'bob',body:'예전 댓글',clientKey:id,status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+ const read=(account,query)=>call(handle,'GET',commentPath(momentId),{account,query});
+ assert.equal((await read('alice','')).body.comments.some(row=>row.id===id),false);
+ assert.equal((await read('alice','includeDeleted=1')).body.comments.find(row=>row.id===id)?.canRestore,true);
+ assert.equal((await read('bob','includeDeleted=1')).body.comments.some(row=>row.id===id),false);
+});
+
 test('순간 통계 응답은 허용 목록만 내린다',async()=>{
  const {handle,tree,communityRepo}=await setup();
  communityRepo.momentStats=async()=>({hearts:1,aiHearts:0,comments:2,hearted:true,futureStat:'future-moment-stat'});

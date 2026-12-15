@@ -52,10 +52,11 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
   react:(id,enabled,kind)=>kind?call('/api/community/shares/'+encodeURIComponent(id)+'/reaction'+(enabled?'':'?kind='+encodeURIComponent(kind)),{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind}):undefined}):call('/api/community/shares/'+encodeURIComponent(id)+'/reaction',{method:enabled?'PUT':'DELETE'}),
   // #1918 15번: 댓글은 최신 50개씩 — before 는 받은 마지막 쪽의 nextBefore 시각이다.
-  comments:(id,before='')=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments'+(before?'?before='+encodeURIComponent(before):'')),
+  comments:(id,before='',{includeDeleted=false}={})=>{const q=new URLSearchParams();if(before)q.set('before',before);if(includeDeleted)q.set('includeDeleted','1');return call('/api/community/shares/'+encodeURIComponent(id)+'/comments'+(q.size?'?'+q:''));},
   // #1846 2단계: parentId가 있으면 그 댓글의 답글이다(한 단계 — 서버가 부모를 확인한다).
   comment:(id,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments',{method:'POST',headers:{'idempotency-key':key('comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),
+  restoreComment:(id,scope)=>call(commentPath(id,scope)+'/restore',{method:'POST'}),
   // #1098 2단계: 순간 단위 ♡·댓글(서버 #1136의 순간 경로) — 통계 읽기·♡ 켜기/끄기·댓글 읽기/쓰기.
   // #1356: 순간 보기 세 가지 범위. '이 트리만'은 공개 조건에 shareId만 더하고, '내 순간'은 로그인 전용이다.
   publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12,orientation='',region=''}={})=>{
@@ -85,7 +86,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   momentStatsList:shareId=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments'),
   momentStats:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)),
   momentReact:(shareId,momentId,enabled)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/reaction',{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind:'heart'}):undefined}),
-  momentComments:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments'),
+  momentComments:(shareId,momentId,{includeDeleted=false}={})=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments'+(includeDeleted?'?includeDeleted=1':'')),
   momentComment:(shareId,momentId,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments',{method:'POST',headers:{'idempotency-key':key('moment-comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   editComment:(id,body,scope)=>call(commentPath(id,scope),{method:'PATCH',body:JSON.stringify({body})}),
   // #2441: 사용자 글 AI 번역 — 켜져 있는지(읽기)와 번역 요청(로그인 필요, 누를 때만). 요청에는 글 번호·종류·대상 언어만 싣는다.

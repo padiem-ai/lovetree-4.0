@@ -9,7 +9,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { latestEntry } from '../public/v41/updates.mjs';
+import { compareVersions, latestEntry } from '../public/v41/updates.mjs';
 
 const UPDATES_JSON = JSON.parse(readFileSync(new URL('../public/v41/updates.json', import.meta.url), 'utf8'));
 
@@ -414,43 +414,49 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
   }
 });
 
-test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 나타나고 네 화면에서 줄이 넘치지 않는다', { skip }, async () => {
+test('최신 실행: 이전 판을 본 사람에게 새 점과 최신 판이 나타나고 네 화면에서 줄이 넘치지 않는다', { skip }, async () => {
+  const latest = latestEntry(UPDATES_JSON);
+  const latestVersion = latest.version;
+  const previousVersion = UPDATES_JSON.map(e => e.version).filter(v => compareVersions(v, latestVersion) < 0).sort(compareVersions).at(-1) || latestVersion;
   const capture = process.env.LT_NEWS_4116_CAPTURE || '';
   if (capture) mkdirSync(capture, { recursive:true });
-  const release = UPDATES_JSON.findIndex(entry => entry.version === '4.1.21');
-  assert.notEqual(release, -1, '4.1.21 실제 새 소식이 남아 있다');
+  const release = UPDATES_JSON.findIndex(entry => entry.version === latestVersion);
+  assert.notEqual(release, -1, '최신 실제 새 소식이 남아 있다');
   const history = UPDATES_JSON.slice(release);
   const browser = await chromium.launch({ headless:true });
   try {
     for (const theme of ['night','garden']) for (const [width,height] of [[390,844],[1440,900]]) {
       const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
       try {
-        await ctx.addInitScript(() => {
-          localStorage.setItem('lt41.updatesSeen','4.1.20');
+        await ctx.addInitScript((seen) => {
+          localStorage.setItem('lt41.updatesSeen',seen);
           localStorage.removeItem('lt41.updatesCardDay');
-        });
+        }, previousVersion);
         await ctx.route('**/v41/updates.json', route => route.fulfill({ json: history }));
         const page = await ctx.newPage();
         await page.goto(`${base}/host611`,{waitUntil:'load'});
         await page.evaluate(t => { document.documentElement.dataset.ltTheme = t; },theme);
         await page.locator('#updates-card').waitFor({state:'visible',timeout:8000});
-        assert.match(await page.locator('#updates-card-text').textContent(),/4\.1\.21/);
+        assert.match(await page.locator('#updates-card-text').textContent(),new RegExp(latestVersion.replaceAll('.','\\.')));
         assert.equal(await page.locator('#account-avatar').evaluate(el=>el.classList.contains('has-dot')),true,
-          width+'/'+theme+': 4.1.20을 읽은 사람에게 다시 새 소식 점');
+          width+'/'+theme+': '+previousVersion+'을 읽은 사람에게 다시 새 소식 점');
         await page.locator('#updates-view').click();
         const panel=page.locator('#updates-panel');
         await panel.waitFor({state:'visible',timeout:8000});
         const version=page.locator('#updates-list .updates-version').first();
-        assert.equal(await version.getAttribute('data-updates-version'),'4.1.21');
+        assert.equal(await version.getAttribute('data-updates-version'),latestVersion);
         assert.equal(await version.getAttribute('data-active'),'true','최신 판 표시');
-        assert.match(await version.locator('h2').textContent(),/러브트리 4\.1\.21/);
+        assert.match(await version.locator('h2').textContent(),new RegExp('러브트리 ' + latestVersion.replaceAll('.','\\.')));
         await page.waitForFunction(()=>!document.getElementById('account-avatar').classList.contains('has-dot'));
         const newestItems=version.locator('li');
-        assert.equal(await newestItems.count(),6,'처음에는 여섯 줄만 보인다');
-        const more=version.getByRole('button',{name:'더 보기 (4개)',exact:true});
-        await more.click();
-        assert.equal(await newestItems.count(),10,'펼치면 확정 문구 열 줄이 모두 보인다');
-        assert.equal(await more.count(),0,'펼친 뒤 더 보기 단추가 남지 않는다');
+        const totalLines=latest.items.length;
+        assert.equal(await newestItems.count(),Math.min(6,totalLines),'처음에는 여섯 줄만 보인다');
+        if (totalLines > 6) {
+          const more=version.getByRole('button',{name:`더 보기 (${totalLines - 6}개)`,exact:true});
+          await more.click();
+          assert.equal(await newestItems.count(),totalLines,'펼치면 확정 문구 전체 줄이 모두 보인다');
+          assert.equal(await more.count(),0,'펼친 뒤 더 보기 단추가 남지 않는다');
+        }
         const sizes=await page.evaluate(()=>{
           const panel=document.getElementById('updates-panel');
           const items=[...document.querySelectorAll('#updates-list .updates-version[data-active="true"] li')];
@@ -459,7 +465,7 @@ test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 �
               height:Math.round(el.getBoundingClientRect().height),
               lineHeight:getComputedStyle(el).lineHeight}))};
         });
-        assert.equal(sizes.rows.length,10,'펼친 최신 판 열 줄의 넘침을 모두 잰다');
+        assert.equal(sizes.rows.length,totalLines,'펼친 최신 판 전체 줄의 넘침을 모두 잰다');
         assert.ok(sizes.overflow<=1,width+'/'+theme+': 새 소식 창 가로 넘침 없음');
         for(const row of sizes.rows)assert.ok(row.horizontal<=1,width+'/'+theme+': 항목 가로 넘침 없음');
         if(capture){
@@ -468,7 +474,7 @@ test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 �
           await newestItems.last().scrollIntoViewIfNeeded();
           await page.screenshot({path:path.join(capture,'4117-'+width+'-'+theme+'-last.png'),animations:'disabled'});
         }
-        console.log('NEWS_4121_SCREEN',JSON.stringify({width,theme,latest:'4.1.21',rows:sizes.rows.length,overflow:sizes.overflow,
+        console.log('NEWS_4121_SCREEN',JSON.stringify({width,theme,latest:latestVersion,rows:sizes.rows.length,overflow:sizes.overflow,
           wrapped:sizes.rows.filter(row=>Number.parseFloat(row.lineHeight)>0 && row.height>Number.parseFloat(row.lineHeight)*1.4).length}));
       } finally { await ctx.close(); }
     }

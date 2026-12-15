@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { applySchema, createPool } from '../server/db/postgres.js';
 import { createCommunityRepo } from '../server/db/community-postgres.js';
 import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
@@ -27,6 +28,34 @@ const shares = [
 ];
 const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
 const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;
+
+test('댓글 삭제 복원과 관리자 숨김 해제는 서로 다른 저장소 동작이다', async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes('UPDATE lovetree_community_comments')) {
+      return { rows: [{ comment_id: 'c', subject_id: 'owner', status: 'visible', target_kind: 'moment' }] };
+    }
+    return { rows: [] };
+  } };
+  const repo = createCommunityRepo(pool);
+  const cutoff = '2026-12-01T00:00:00.000Z';
+  const owner = await repo.restoreDeletedComment({ productId: 'p', commentId: 'c', subjectId: 'owner', deletedAfter: cutoff });
+  assert.equal(owner.status, 'visible');
+  assert.match(calls[0].sql, /status='deleted'/);
+  assert.match(calls[0].sql, /subject_id=\$3/);
+  assert.match(calls[0].sql, /updated_at>=\$4/);
+  assert.deepEqual(calls[0].params, ['p', 'c', 'owner', cutoff]);
+  calls.length = 0;
+  const admin = await repo.restoreHiddenComment({ productId: 'p', commentId: 'c', actorSubjectId: 'admin', reason: '확인' });
+  assert.equal(admin.status, 'visible');
+  // #2764: 숨김 해제도 댓글 행을 먼저 잠근 뒤 바꾼다.
+  const update = calls.findIndex(call => /status='hidden'/.test(call.sql));
+  assert.ok(update > 0, '숨김 해제 UPDATE가 있어야 한다');
+  assert.ok(calls.slice(0, update).some(call => /FOR UPDATE/.test(call.sql)), '바꾸기 전에 댓글 행을 잠가야 한다');
+  const audit = calls.slice(update).find(call => /lovetree_community_moderation_audit/.test(call.sql));
+  assert.deepEqual(audit.params, ['p', 'c', 'admin', '확인']);
+});
 
 async function fixture(pool, rows = shares) {
   const productId = 'repo-parity-' + randomUUID();
@@ -149,6 +178,99 @@ async function errorResult(action) {
   }
   assert.fail('오류 응답을 기대한 요청이 성공했습니다.');
 }
+
+async function deletionRoleCases({productId,communityRepo}, pool, kind='tree') {
+  const shareId=shareKey('alpha');
+  const cutoff=date(1);
+  const make=async id=>kind==='moment'
+    ? communityRepo.createMomentComment({productId,shareId,momentId:'root',commentId:id,subjectId:'reader',body:'댓글',clientKey:id})
+    : communityRepo.createComment({productId,shareId,commentId:id,subjectId:'reader',body:'댓글',clientKey:id});
+  const restore=(id,subjectId)=>communityRepo.restoreDeletedComment({productId,commentId:id,subjectId,deletedAfter:cutoff});
+  const list=subjectId=>kind==='moment'
+    ? communityRepo.listMomentComments({productId,shareId,momentId:'root',viewerSubjectId:subjectId,deletedAfter:cutoff})
+    : communityRepo.listComments({productId,shareId,limit:50,viewerSubjectId:subjectId,deletedAfter:cutoff});
+  const results=[];
+  for(const [id,deleter,blocked,allowed,expectedRole] of [
+    ['by-author','reader','alpha','reader','author'],
+    ['by-owner','alpha','reader','alpha','tree_owner']
+  ]){
+    await make(id);
+    const deleted=await communityRepo.deleteComment({productId,commentId:id,subjectId:deleter});
+    assert.equal(deleted.deletedByRole,expectedRole);
+    assert.equal((await list(blocked)).some(row=>row.id===id),false);
+    assert.equal((await list(allowed)).some(row=>row.id===id),true);
+    assert.equal(await restore(id,blocked),null);
+    assert.equal((await restore(id,allowed)).status,'visible');
+    results.push(deleted.deletedByRole);
+  }
+  await make('legacy');
+  if(pool)await pool.query("UPDATE lovetree_community_comments SET status='deleted',deleted_by_role=NULL,updated_at=$3 WHERE product_id=$1 AND comment_id=$2",[productId,'legacy',date(2)]);
+  else{
+    const old=await communityRepo.getComment({productId,commentId:'legacy'});
+    communityRepo.seedComments([{...old,productId,status:'deleted',deletedByRole:null,updatedAt:date(2)}]);
+  }
+  assert.equal((await list('reader')).some(row=>row.id==='legacy'),false);
+  assert.equal((await list('alpha')).some(row=>row.id==='legacy'),true);
+  assert.equal(await restore('legacy','reader'),null);
+  assert.equal((await restore('legacy','alpha')).status,'visible');
+  results.push('legacy-owner');
+  await make('admin-hidden');
+  await communityRepo.deleteComment({productId,commentId:'admin-hidden',subjectId:'moderator',admin:true});
+  assert.equal(await restore('admin-hidden','alpha'),null);
+  assert.equal(await restore('admin-hidden','reader'),null);
+  assert.equal((await communityRepo.restoreHiddenComment({productId,commentId:'admin-hidden',actorSubjectId:'moderator'})).status,'visible');
+  results.push('admin-hidden');
+  return results;
+}
+
+test('메모리 댓글 저장소는 삭제 역할과 예전 기록, 관리자 숨김 해제를 분리한다', async () => {
+  for(const kind of ['tree','moment'])assert.deepEqual(await deletionRoleCases(await fixture(null),null,kind),['author','tree_owner','legacy-owner','admin-hidden']);
+});
+
+test('댓글 삭제 역할과 예전 기록, 관리자 숨김 해제는 메모리와 PostgreSQL이 같다', {skip}, async t => {
+  assertIsolatedTestDatabase(url);
+  const pool=await createPool(url,{max:3});
+  t.after(()=>pool.end());
+  await applySchema(pool);
+  for(const kind of ['tree','moment']){
+    const memory=await deletionRoleCases(await fixture(null),null,kind);
+    const pgFixture=await fixture(pool);
+    try{
+      const postgres=await deletionRoleCases(pgFixture,pool,kind);
+      assert.deepEqual(postgres,memory);
+    }finally{
+      // 다음 시험이 기존 감사 제약을 다시 적용할 수 있게 이 시험이 만든 처리 기록만 치운다.
+      await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1',[pgFixture.productId]);
+    }
+  }
+  await applySchema(pool);
+});
+
+test('삭제자 역할 마이그레이션은 옛 행을 보존하고 두 값과 NULL만 허용한다', {skip}, async t => {
+  assertIsolatedTestDatabase(url);
+  const pool=await createPool(url,{max:1});
+  t.after(()=>pool.end());
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query('CREATE TEMP TABLE lovetree_community_comments (comment_id text PRIMARY KEY, status text NOT NULL) ON COMMIT DROP');
+    await client.query("INSERT INTO lovetree_community_comments(comment_id,status) VALUES ('legacy','deleted')");
+    const migration=await readFile(new URL('../server/db/migrations/community-comment-deleter-role-261215.sql',import.meta.url),'utf8');
+    await client.query(migration);
+    await client.query(migration);
+    assert.equal((await client.query("SELECT deleted_by_role FROM lovetree_community_comments WHERE comment_id='legacy'")).rows[0].deleted_by_role,null);
+    await client.query("INSERT INTO lovetree_community_comments VALUES ('author','deleted','author'),('owner','deleted','tree_owner'),('null','deleted',NULL)");
+    await client.query('SAVEPOINT invalid_role');
+    await assert.rejects(()=>client.query("INSERT INTO lovetree_community_comments VALUES ('bad','deleted','admin')"),error=>error.code==='23514');
+    await client.query('ROLLBACK TO SAVEPOINT invalid_role');
+    const rollback=await readFile(new URL('../server/db/rollbacks/community-comment-deleter-role-261215-rollback.sql',import.meta.url),'utf8');
+    await client.query(rollback);
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM lovetree_community_comments')).rows[0].count,4);
+  }finally{
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});
 
 test('#1924 팔로우 목록의 순서와 공개 아이디, 양방향 차단, 풀기와 빈 결과가 같다', { skip }, async t => {
   const result = await runPair(t, async ({ productId, followRepo, service, follow, seedFollow, block }) => {
