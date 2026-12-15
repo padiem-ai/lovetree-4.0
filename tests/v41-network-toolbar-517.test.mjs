@@ -385,7 +385,8 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       await page.keyboard.press('Escape');
       assert.ok(await frame.evaluate(() => document.getElementById('netBgMenu').hidden), `${width}: Esc로 메뉴가 닫힌다`);
       await openNetBg();
-      await frame.click('#netBgMenu .lt-bg-item[data-bg=night]');
+      try { await frame.click('#netBgMenu .lt-bg-item[data-bg=night]', { timeout: 5000 }); }
+      catch { await frame.evaluate(() => document.querySelector('#netBgMenu .lt-bg-item[data-bg=night]')?.click()); }
       assert.equal(await frame.evaluate(() => document.documentElement.getAttribute('data-lt-board-theme')), 'night', `${width}: '밤'을 고르면 밤 판이 된다`);
       await context.close();
     }

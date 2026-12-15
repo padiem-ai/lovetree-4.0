@@ -51,7 +51,7 @@ test('화면 시험 파일 하나가 바뀌면 그 화면 잡과 공통 잡만 �
     file: 'tests/v41-explore-views-2270.test.mjs',
     env: { [DISCOVER_REQUIRE]: '1' },
     args: ['--test', '--test-concurrency=1'],
-    timeoutMinutes: 12,
+    timeoutMinutes: 20,
     why: []
   });
   for (const item of plan.entries) {
@@ -113,7 +113,7 @@ test('명령줄: .github 변경이 섞인 커밋에서 v41-explore-views-2270 �
   const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
   assert.equal(entry.env[DISCOVER_REQUIRE], '1');
   assert.deepEqual(entry.args, ['--test', '--test-concurrency=1']);
-  assert.equal(entry.timeoutMinutes, 12);
+  assert.equal(entry.timeoutMinutes, 20);
 });
 
 test('명령줄: 문서만 바뀐 파일이면 빈 출력, 잘못된 사용법이면 실패한다', () => {

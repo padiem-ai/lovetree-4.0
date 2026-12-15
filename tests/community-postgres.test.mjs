@@ -1340,6 +1340,7 @@ test('#1876 공유와 문서를 갱신하고 실패 시 닫으며 댓글, 주간
     });
     const publish = async (id, selected) => {
       const entry = { treeId:selected.id, view:'book' };
+      await shareService.setTreeVisibility(id,selected.id,'public');
       await shareService.setTreeDiscover(id,selected.id,true);
       const { previewToken } = await shareService.projection(id,entry);
       return (await shareService.create(id,{...entry,previewToken})).share.id;
