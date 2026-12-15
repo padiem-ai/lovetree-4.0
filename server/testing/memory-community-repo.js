@@ -402,7 +402,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return copy(row);
   },
   // 지운 댓글 되살리기 — PostgreSQL 저장소와 같은 규칙(본인·deleted·기간 안).
-  async restoreComment({productId,commentId,subjectId,deletedAfter}){
+  async restoreDeletedComment({productId,commentId,subjectId,deletedAfter}){
    const row=comments.get(key(productId,commentId));
    if(!row||row.status!=='deleted'||row.subjectId!==subjectId||row.updatedAt<deletedAfter)return null;
    row.status='visible';row.updatedAt=now();

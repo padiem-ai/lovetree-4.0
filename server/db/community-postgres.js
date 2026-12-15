@@ -437,7 +437,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    });
   },
   // 지운 댓글 되살리기: 본인 댓글만, status='deleted'이고 지운 시각(updated_at) 기준 기간 안에만.
-  async restoreComment({productId,commentId,subjectId,deletedAfter}){
+  async restoreDeletedComment({productId,commentId,subjectId,deletedAfter}){
    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='visible',updated_at=now()
      WHERE product_id=$1 AND comment_id=$2 AND subject_id=$3 AND status='deleted' AND updated_at>=$4::timestamptz RETURNING *`,[productId,commentId,subjectId,deletedAfter]);
    return rows[0]?commentRow(rows[0]):null;

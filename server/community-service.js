@@ -1150,7 +1150,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 지운 시각은 삭제 때 남은 updated_at이다 — 지워진 댓글은 고칠 수 없어 그 뒤로 바뀌지 않는다.
    const limitMs=30*24*60*60*1000,deletedAt=Date.parse(comment.updatedAt||'');
    if(!Number.isFinite(deletedAt)||now()-deletedAt>limitMs)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
-   const row=await communityRepo.restoreComment({productId,commentId,subjectId,deletedAfter:new Date(now()-limitMs).toISOString()});
+   const row=await communityRepo.restoreDeletedComment({productId,commentId,subjectId,deletedAfter:new Date(now()-limitMs).toISOString()});
    if(!row)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
    return shape(row);
   },

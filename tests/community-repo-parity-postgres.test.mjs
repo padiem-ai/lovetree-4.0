@@ -28,6 +28,31 @@ const shares = [
 const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
 const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;
 
+test('댓글 삭제 복원과 관리자 숨김 해제는 서로 다른 저장소 동작이다', async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes('UPDATE lovetree_community_comments')) {
+      return { rows: [{ comment_id: 'c', subject_id: 'owner', status: 'visible', target_kind: 'moment' }] };
+    }
+    return { rows: [] };
+  } };
+  const repo = createCommunityRepo(pool);
+  const cutoff = '2026-12-01T00:00:00.000Z';
+  const owner = await repo.restoreDeletedComment({ productId: 'p', commentId: 'c', subjectId: 'owner', deletedAfter: cutoff });
+  assert.equal(owner.status, 'visible');
+  assert.match(calls[0].sql, /status='deleted'/);
+  assert.match(calls[0].sql, /subject_id=\$3/);
+  assert.match(calls[0].sql, /updated_at>=\$4/);
+  assert.deepEqual(calls[0].params, ['p', 'c', 'owner', cutoff]);
+  calls.length = 0;
+  const admin = await repo.restoreComment({ productId: 'p', commentId: 'c', actorSubjectId: 'admin', reason: '확인' });
+  assert.equal(admin.status, 'visible');
+  assert.match(calls[0].sql, /status='hidden'/);
+  assert.match(calls[1].sql, /lovetree_community_moderation_audit/);
+  assert.deepEqual(calls[1].params, ['p', 'c', 'admin', '확인']);
+});
+
 async function fixture(pool, rows = shares) {
   const productId = 'repo-parity-' + randomUUID();
   const seeded = rows.map(row => ({ ...row, productId, entryMomentId: 'root', view: 'book' }));
