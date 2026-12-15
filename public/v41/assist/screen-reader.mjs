@@ -2,12 +2,20 @@
 import { createCommunityApi } from '../community-api.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
 import { screenOf } from './assist-features.mjs';
-import { menuLabels } from './screen-context.mjs';
+import { menuLabels, privateCard } from './screen-context.mjs';
 
 export async function publicShares(signal) {
   // 공개에서 내 전용으로 바뀔 수 있어 공감 줄의 캐시 대신 질문마다 현재 공개 목록을 확인한다.
   const limit = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   const api = createCommunityApi({ fetchImpl: (url, init) => fetch(url, { ...init, signal: limit, cache: 'no-store' }) });
+  // 지도 방문은 링크만으로도 가능하다. 공감 통계 읽기는 지금 공개 중인 트리만 허용한다.
+  const current = globalThis.LT41;
+  if (current?.source === 'share') {
+    const id = current.tree?.id;
+    if (typeof id !== 'string' || !/^[\w-]{20,64}$/.test(id)) return null;
+    const answer = await api.socialStats(id);
+    return answer.ok && answer.stats ? new Map([[id, id]]) : new Map();
+  }
   const result = await api.myPublicTrees();
   if (!result?.ok || !Array.isArray(result.trees)) return null;
   return new Map(result.trees.map(row => [row.treeId, row.shareId]));
@@ -105,32 +113,87 @@ function home(doc, ctx) {
   return { screen: 'home', cards };
 }
 
-function mapCards(win, ctx, picked) {
-  const map = win.__lt;
-  if (!map?.labels || !visible(win.document.querySelector('#stage'))) return null;
-  const dots = new Set(map.dots().filter(p => p.x >= 0 && p.y >= 0 && p.x < win.innerWidth && p.y < win.innerHeight).map(p => p.id));
-  const cards = [];
-  for (const label of map.labels()) {
-    if (!dots.has(label.id)) continue;
-    const m = ctx.momentOf(ctx.treeId, label.id);
-    const shown = (label.lines || [label.text]).join('').replace(/\s+/g, '').replace(/…$/, '');
-    const title = [m?.title, m?.mediaMetadata?.title].find(s => s && shown && s.replace(/\s+/g, '').startsWith(shown));
-    const card = momentCard(ctx, ctx.treeId, label.id, title, label.id === picked);
-    if (card) cards.push(card);
+// 문패는 셸에, 지도 글자와 캔버스 이름표는 프레임 안에 있다. 판과 겹치는지 셸 좌표로 비교한다.
+function mapVisibility(win) {
+  const frame = win.frameElement;
+  const box = frame.getBoundingClientRect(), css = win.parent.getComputedStyle(frame);
+  const dx = box.left + frame.clientLeft + parseFloat(css.paddingLeft);
+  const dy = box.top + frame.clientTop + parseFloat(css.paddingTop);
+  const panel = win.parent.document.getElementById('assist-panel');
+  const cover = visible(panel) ? panel.getBoundingClientRect() : null;
+  const { offsetLeft = 0, offsetTop = 0, width = win.parent.innerWidth, height = win.parent.innerHeight } = win.parent.visualViewport ?? {};
+  function clear(left, top, right, bottom, framed = true) {
+    const x = framed ? dx : 0, y = framed ? dy : 0;
+    if (Math.min(right + x, offsetLeft + width) <= Math.max(left + x, offsetLeft) ||
+        Math.min(bottom + y, offsetTop + height) <= Math.max(top + y, offsetTop)) return false;
+    return !cover || right + x <= cover.left || left + x >= cover.right || bottom + y <= cover.top || top + y >= cover.bottom;
   }
-  return { screen: 'map', cards, selection: picked, tab: map.state?.view, filterKey: map.state?.mode };
+  function shown(node) {
+    if (!visible(node)) return false;
+    const framed = node.ownerDocument === win.document;
+    if (!framed && (node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight)) return false;
+    const { left, top, right, bottom } = node.getBoundingClientRect();
+    return clear(left, top, right, bottom, framed);
+  }
+  return { clear, shown, read: node => shown(node) ? node.innerText.trim() : '' };
+}
+
+// #2567: 점 목록은 읽지 않는다. 범례·묶음 단추와 캔버스에서 실제로 그린 이름표만 본다.
+function mapCards(win, ctx) {
+  const { document: doc, __lt: map, LTDEMO: data } = win;
+  const canvas = doc.getElementById('stage');
+  if (!map?.labels || !visible(canvas) || data.treeId !== ctx.treeId) return null;
+  const tree = ctx.treeOf(ctx.treeId);
+  if (!tree || privateCard(tree) || data.example) return { screen: 'map', cards: [] };
+  const { view, mode, cluster, selected } = map.state;
+  const picked = mode === 'CLUSTER_PATH_OVERVIEW' ? cluster?.id : null;
+  const ref = ownerRef(ctx, ctx.treeId);
+  const cards = [];
+  const shot = { screen: 'map', cards, needsShares: true, selection: [picked, selected?.id], tab: view, filterKey: mode };
+  const { clear, shown, read } = mapVisibility(win);
+  const caption = ctx.source === 'share' ? win.parent.document.getElementById('lt-visitor-caption') : null;
+  const title = read(doc.querySelector('.lt-toolbar-tree-name')) || read(caption?.querySelector('.lt-plate-name')) ||
+    read(caption?.querySelector(':scope:not(.lt-visit-plate) > span:first-child')).match(/'(.+)'/)?.[1];
+  // 비공개 순간의 태그도 묶음 이름을 만들 수 있다. 원본과 화면 중 어느 쪽에 남아 있어도 집계는 빼 둔다.
+  const mixed = tree.moments?.some(privateCard) || data.moments.some(privateCard);
+  if (title && tree.title && [tree.title, displayTreeTitle(tree.title)].includes(title)) {
+    const counts = [caption?.querySelector('.lt-plate-details small'), doc.querySelector('.lt-toolbar-meta'), doc.getElementById('connection-tool')];
+    const counted = !mixed && counts.some(el => read(el).match(/(?:순간\s+|^)(\d+)(?=개| moments?\b| ·)/)?.[1] === String(data.moments.length));
+    cards.push({ type: 'tree', ...ref, title, count: counted ? data.moments.length : undefined,
+      selected: !picked && !selected && shown(doc.querySelector('.lt-toolbar-tree-choice[aria-pressed="true"]')) });
+  }
+  if (mixed) return shot;
+  const groups = view === 'network' ? map.CLUSTERS : view === 'tag' ? map.TAG_CLUSTERS : [];
+  const rows = all(doc, '.legend-row');
+  const chips = new Map(all(doc, '#mobileRibbon button[data-i]').map(b => [Number(b.dataset.i), b]));
+  const labels = new Map();
+  for (const { id, text, rect } of map.labels()) {
+    if (!rect || rect.l < 0 || rect.t < 0 || rect.r > win.innerWidth || rect.b > win.innerHeight) continue;
+    if (!clear(rect.l, rect.t, rect.r, rect.b)) continue;
+    if (doc.elementFromPoint((rect.l + rect.r) / 2, (rect.t + rect.b) / 2) === canvas) labels.set(id, text);
+  }
+  for (const group of groups) {
+    if (group.shelf) continue;
+    const row = read(rows[group.index]).replace(/^\d+\s+/, '');
+    const chip = read(chips.get(group.index)).replace(/^\d+묶음\s*·\s*/, '');
+    const counted = [row, chip].includes(`${group.name} · ${group.count}개`);
+    if (!counted && row !== group.name && chip !== group.name && labels.get(group.id) !== group.name) continue;
+    cards.push({ type: 'section', ...ref, group: group.id, title: group.name,
+      count: counted ? group.count : undefined, selected: group.id === picked });
+  }
+  return shot;
 }
 
 const layouts = {
   tree: ['[data-kind="moment"][data-id]', '.ts-title', '#treeDetail:not([hidden])', '#treeDetailTitle'],
   board: ['.card[data-id]', '.cardTitle', '#detail.open', '#dTitle'],
-  book: ['.page .moment[data-moment], .mobile-page .moment[data-moment]', '.moment-title-button, .moment-title h3, h2', '#detailSide:not([hidden]), .page-detail', '#detailTitle'],
-  map: [null, null, '#detail.open', '#detailTitle']
+  book: ['.page .moment[data-moment], .mobile-page .moment[data-moment]', '.moment-title-button, .moment-title h3, h2', '#detailSide:not([hidden]), .page-detail', '#detailTitle']
 };
 
 function openedTree(doc, ctx, screen) {
   const win = doc.defaultView;
   if (!win.LTDEMO || !ctx.treeId) return null;
+  if (screen === 'map') return mapCards(win, ctx);
   const [cardSelector, titleSelector, detailSelector, heading] = layouts[screen];
   const picked = doc.querySelector('.card.selected[data-id], [data-kind="moment"].is-pick')?.dataset.id
     || doc.querySelector('.detail-open[data-moment]')?.dataset.moment || win.__lt?.state?.selected?.id || win.LTDEMO.get?.();
@@ -141,7 +204,6 @@ function openedTree(doc, ctx, screen) {
     const card = momentCard(ctx, ctx.treeId, picked, title, true, tags);
     return { screen: 'moment', selection: picked, cards: card ? [card] : [] };
   }
-  if (screen === 'map') return mapCards(win, ctx, picked);
   const cards = [];
   if (screen === 'tree') {
     const tree = ctx.treeOf(ctx.treeId);
@@ -184,5 +246,5 @@ export function readScreen(ctx, item, doc, t) {
     return { screen: ctx.current === 'first-journey.html' ? 'home' : 'map', cards: [], auxiliary: ctx.current };
   }
   if (screen === 'shelf') return shelf(inner, ctx);
-  return Object.hasOwn(layouts, screen) ? openedTree(inner, ctx, screen) : null;
+  return screen === 'map' || Object.hasOwn(layouts, screen) ? openedTree(inner, ctx, screen) : null;
 }

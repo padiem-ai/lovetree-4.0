@@ -309,3 +309,263 @@ test('화면 재검사: 대상 없는 이동도 다른 화면·읽기 실패·�
     assert.equal(await proposal.check(), false);
   }
 });
+
+test('지도: 공개 사본에서 트리·선택 묶음의 이름과 개수를 다시 확인한다', async () => {
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const tree = { title: '공개 나무', moments: [
+    { id: 'a', date: '2026-01-01', keywords: ['노래:겨울'] },
+    { id: 'b', date: '2026-02-01', keywords: ['노래:겨울'] }
+  ] };
+  const cards = [
+    { type: 'tree', treeId: 'mine', title: tree.title, count: 2 },
+    { type: 'section', treeId: 'mine', group: 't0', title: '노래 겨울', count: 2, selected: true },
+    { type: 'section', treeId: 'private', group: 'c0', title: '내 비공개 묶음', count: 7 },
+    { type: 'tree', treeId: 'private', title: '내 비공개 트리' }
+  ];
+  const wire = buildScreen({ screen: 'map', cards }, new Map([['mine', shareId]]));
+  assert.doesNotMatch(JSON.stringify(wire), /private|비공개/);
+  assert.deepEqual(wire.screen_context.items.map(c => c.title), ['공개 나무', '노래 겨울']);
+  const relay = async (body, publicTree = tree) => {
+    const sent = { question: '지도 설명', history: [] };
+    await prepareScreenAsk(sent, body, 'viewer', async (id, viewer) => {
+      assert.equal(viewer, 'viewer');
+      return id === shareId ? { tree: publicTree } : null;
+    });
+    assert.doesNotMatch(JSON.stringify(sent), /public-test|비공개|screen_refs|momentId|group/);
+    return sent.screen_context;
+  };
+  const checked = await relay(wire);
+  assert.deepEqual(checked.items, [
+    { type: 'tree', id: 't1', title: tree.title, count: 2, tags: [] },
+    { type: 'section', id: 's1', title: '노래 겨울', count: 2, tags: [] }
+  ]);
+  assert.equal(checked.selected_id, 's1');
+  assert.deepEqual((await relay(wire, null)).items, []);
+  const forged = structuredClone(wire);
+  forged.screen_context.items[1].title = '남의 비공개 자료';
+  forged.screen_context.items[0].count = 444;
+  assert.deepEqual((await relay(forged)).items, checked.items.slice(0, 1));
+  forged.screen_refs.forEach(ref => { ref.shareId = 'someone-private-00000001'; });
+  assert.deepEqual((await relay(forged)).items, []);
+  const reduced = await relay(wire, { ...tree, moments: tree.moments.slice(0, 1) });
+  assert.equal(reduced.items.length, 1);
+  assert.equal(reduced.items[0].count, 1);
+  assert.equal(reduced.selected_id, undefined);
+});
+
+test('지도: 화면을 바꿔 보낸 순간과 구버전 buildScreen의 순간 참조를 조회 전에 거절한다', async () => {
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const moment = { id: 'a', title: '공개 순간 제목' };
+  const cards = [{ type: 'moment', shareId, momentId: moment.id, title: moment.title, selected: true }];
+  const reads = [];
+  const relay = async wire => {
+    const sent = { question: '선택 설명', history: [] };
+    await prepareScreenAsk(sent, { ...wire, item: { type: 'moment' } }, 'viewer', async id => {
+      reads.push(id);
+      return { tree: { moments: [moment] } };
+    });
+    return sent;
+  };
+  const forged = buildScreen({ screen: 'tree', cards });
+  assert.equal((await relay(forged)).item.title, moment.title);
+  forged.screen_context.screen = 'map';
+  for (const wire of [forged, buildScreen({ screen: 'map', cards })]) {
+    assert.equal(wire.screen_refs[0].type, 'moment');
+    const sent = await relay(wire);
+    assert.equal(sent.screen_context, undefined);
+    assert.equal(sent.item, undefined);
+  }
+  assert.deepEqual(reads, [shareId]);
+});
+
+for (const flag of [{ private: true }, { visibility: 'private' }, { public: false }, { isPublic: false }]) {
+  test(`지도: ${JSON.stringify(flag)} 트리는 제외하고 비공개 순간이 섞이면 공개 트리 제목만 남긴다`, async () => {
+    const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+    const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+    const shareId = 'public-test-000000000001';
+    const title = '공개 나무';
+    const moments = ['a', 'b', 'c'].map(id => ({ id, keywords: ['노래:겨울'] }));
+    const relay = async (tree, selected) => {
+      const wire = buildScreen({ screen: 'map', cards: [
+        { type: 'tree', shareId, title, count: 3, selected: selected === 'tree' },
+        { type: 'section', shareId, group: 't0', title: '노래 겨울', count: 3, selected: selected === 'section' }
+      ] });
+      const sent = { question: '지도 설명', history: [] };
+      await prepareScreenAsk(sent, wire, 'viewer', async () => ({ tree }));
+      return sent.screen_context;
+    };
+    const empty = { screen: 'map', items: [], total: 0, truncated: false, filters: [] };
+    assert.deepEqual(await relay({ title, moments, ...flag }, 'section'), empty);
+    const mixed = { title, moments: [moments[0], moments[1], { ...moments[2], ...flag }] };
+    for (const selected of ['section', 'tree']) {
+      assert.deepEqual(await relay(mixed, selected), {
+        ...empty, total: 1, items: [{ type: 'tree', id: 't1', title, tags: [] }]
+      });
+    }
+  });
+}
+
+test('지도: #2567 방문 중 숨김·비공개로 빠진 묶음은 선택도 지우고 표시된 공개 묶음만 다시 센다', async () => {
+  const { createSocialAccess } = await import('../server/social-access.js');
+  const { createMemoryCommunityRepo } = await import('../server/testing/memory-community-repo.js');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const shareId = 'visitor-test-000000000001';
+  const owner = { productId: 'lovetree-4-0', subjectId: 'other', treeId: 'other-tree' };
+  const createdAt = '2026-01-01T00:00:00.000Z';
+  const moment = (id, title, tag) => ({
+    id, title, keywords: [tag], parentId: id === 'root' ? null : 'root', date: '2026-01-01', createdAt
+  });
+  const tree = { id: owner.treeId, subject: '공연', title: '공개 나무', createdAt, updatedAt: createdAt, moments: [
+    moment('root', '첫 곡', '무대:별빛'), moment('second', '둘째 곡', '무대:별빛'),
+    moment('off-a', '첫 앙코르', '가수:여름'), moment('off-b', '둘째 앙코르', '가수:여름')
+  ] };
+  const communityRepo = createMemoryCommunityRepo();
+  const { publicTree } = createSocialAccess({
+    productId: owner.productId, communityRepo,
+    shareRepo: { load: async ({ shareId: id }) => id === shareId ? { ...owner, shareId, status: 'active' } : null },
+    visibilityRepo: { get: async () => ({ visibility: 'public' }) },
+    workspaceRepo: { load: async () => ({ doc: { version: 1, trees: [tree] } }) }
+  });
+  const visit = async () => (await publicTree(shareId, 'viewer')).tree;
+  const wire = (copy, selected) => buildScreen({ screen: 'map', cards: [
+    { type: 'tree', shareId: copy.id, title: copy.title, count: copy.moments.length },
+    ...globalThis.LT56Model.tagGroups(copy.moments).groups.map(({ name, ids }, index) => ({
+      type: 'section', shareId: copy.id, group: `t${index}`, title: name, count: ids.length,
+      visible: name !== '가수 여름', selected: name === selected
+    }))
+  ] });
+  const ask = async body => {
+    const sent = { question: '선택한 묶음은?', history: [] };
+    await prepareScreenAsk(sent, body, 'viewer', publicTree);
+    return sent;
+  };
+
+  const publicOnly = await visit();
+  const stage = moment('private-stage', '비밀 무대', '무대:별빛');
+  const first = moment('private-a', '비밀 첫 곡', '노래:안개');
+  const second = moment('private-b', '비밀 둘째 곡', '노래:안개');
+  tree.moments.push(stage, first, second,
+    moment('hidden-a', '숨긴 첫 곡', '노래:파도'), moment('hidden-b', '숨긴 둘째 곡', '노래:파도'));
+  const before = await visit();
+  const stale = ['무대 별빛', '노래 안개', '노래 파도'].map(name => wire(before, name));
+  assert.deepEqual(stale[0].screen_context.items.map(item => [item.title, item.count]), [
+    ['공개 나무', 9], ['무대 별빛', 3], ['노래 안개', 2], ['노래 파도', 2]
+  ]);
+  assert.deepEqual(stale.map(body => body.screen_context.selected_id), ['s1', 's2', 's3']);
+  for (const body of stale) assert.deepEqual((await ask(body)).screen_context, body.screen_context);
+
+  stage.visibility = 'private';
+  first.private = true;
+  second.public = false;
+  for (const momentId of ['hidden-a', 'hidden-b']) {
+    await communityRepo.setMomentHidden({ ...owner, momentId, hidden: true, actorSubjectId: 'admin' });
+  }
+  const after = await visit();
+  assert.deepEqual(after, publicOnly, '방문 사본은 처음부터 공개 순간만 있던 트리와 같다');
+  const expected = { screen: 'map', total: 2, truncated: false, filters: [], items: [
+    { type: 'tree', id: 't1', title: '공개 나무', count: 4, tags: [] },
+    { type: 'section', id: 's1', title: '무대 별빛', count: 2, tags: [] }
+  ] };
+  const current = wire(after, '무대 별빛');
+  const selected = { ...expected, selected_id: 's1' };
+  assert.deepEqual(current.screen_context, selected);
+  const [kept, madePrivate, hidden] = stale;
+  for (const [body, context] of [
+    [current, selected], [kept, selected], [madePrivate, expected], [hidden, expected]
+  ]) {
+    const sent = await ask(body);
+    assert.deepEqual(sent.screen_context, context);
+    assert.doesNotMatch(JSON.stringify(sent), /숨긴|비밀|안개|파도|여름|visitor-test|other-tree|screen_refs/);
+  }
+});
+
+test('지도: 30장·제목 80자·요청 65,536바이트 한도와 선택 묶음을 지킨다', async () => {
+  const { buildScreen, fitAsk } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const title = '🌙'.repeat(81);
+  const moments = [], cards = [{ type: 'tree', shareId, title }];
+  for (let i = 0; i < 32; i++) {
+    const name = `봄${String(i).padStart(2, '0')}`;
+    for (const suffix of ['a', 'b']) moments.push({ id: name + suffix, keywords: ['무대:' + name] });
+    cards.push({ type: 'section', shareId, group: 't' + i, title: '무대 ' + name, count: 2, selected: i === 31 });
+  }
+  const wire = buildScreen({ screen: 'map', cards });
+  const sent = { question: '선택한 묶음', history: [] };
+  await prepareScreenAsk(sent, wire, 'viewer', async () => ({ tree: { title, moments } }));
+  for (const context of [wire.screen_context, sent.screen_context]) {
+    assert.equal(context.total, 33);
+    assert.equal(context.items.length, 30);
+    assert.equal(context.truncated, true);
+    assert.equal(context.items[0].title, '🌙'.repeat(80));
+    assert.equal(context.items.find(x => x.id === context.selected_id).title, '무대 봄31');
+  }
+  const body = fitAsk({ ...wire, history: [{ role: 'user', content: '가'.repeat(20200) }] });
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) <= 65_536);
+  assert.ok(body.screen_context.items.length < 30);
+  assert.ok(body.screen_context.items.some(x => x.id === body.screen_context.selected_id));
+});
+
+test('지도: 남의 링크 전용 트리는 보이더라도 현재 공개가 확인돼야 질문에 담는다', async t => {
+  const { publicShares } = await import('../public/v41/assist/screen-reader.mjs');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const shareId = 'visitor-test-000000000001';
+  const prior = window.LT41;
+  window.LT41 = { source: 'share', tree: { id: shareId } };
+  t.after(() => { window.LT41 = prior; });
+  const shot = { screen: 'map', needsShares: true, cards: [
+    { type: 'tree', shareId, title: '방문 나무' }, { type: 'section', shareId, group: 'c0', title: '2026년 1월', count: 2, selected: true }
+  ] };
+  let status = 200;
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([url, init.cache]);
+    return Response.json(status === 200 ? { stats: {} } : { error: { code: 'share_private' } }, { status });
+  });
+  for (status of [200, 403, 410, 503]) {
+    const shares = await publicShares(new AbortController().signal);
+    const body = buildScreen(shot, shares);
+    assert.equal(body.screen_context.items.length, status === 200 ? 2 : 0);
+    if (status !== 200) assert.doesNotMatch(JSON.stringify(body), /방문 나무|2026년|visitor-test|selected_id/);
+    assert.deepEqual(calls.at(-1), [`/api/community/shares/${shareId}/stats`, 'no-store']);
+  }
+});
+
+test('지도: 공개 확인 사이에 다른 사람의 트리가 비공개로 바뀌면 서버가 문맥과 선택을 지운다', async () => {
+  const { createSocialAccess } = await import('../server/social-access.js');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const shareId = 'visitor-test-000000000001';
+  const cards = [
+    { type: 'tree', shareId, title: '다른 사람의 나무', count: 2 },
+    { type: 'section', shareId, group: 'c1', title: '2026년 2월', count: 1, selected: true },
+    { type: 'section', shareId, group: 'c0', title: '화면 밖', visible: false },
+    { type: 'section', shareId, group: 'c2', title: '비공개', private: true }
+  ];
+  const wire = buildScreen({ screen: 'map', cards });
+  assert.doesNotMatch(JSON.stringify(wire), /화면 밖|비공개/);
+  const payload = { question: '선택한 묶음은?', history: [] };
+  const moments = [{ id: 'a', date: '2026-01-01' }, { id: 'b', date: '2026-02-01' }];
+  await prepareScreenAsk(payload, wire, 'viewer', async () => ({ tree: { title: cards[0].title, moments } }));
+  assert.equal(payload.screen_context.selected_id, 's1');
+  assert.equal(payload.screen_context.items[1].title, '2026년 2월');
+  const reads = [];
+  const { publicTree } = createSocialAccess({
+    productId: 'lovetree-4-0',
+    shareRepo: { load: async () => ({ shareId, status: 'active', treeId: 'other-tree', subjectId: 'other' }) },
+    visibilityRepo: { get: async ({ subjectId, treeId }) => {
+      reads.push([subjectId, treeId]);
+      return { visibility: 'private' };
+    } }
+  });
+  const after = { question: payload.question, history: [] };
+  await prepareScreenAsk(after, wire, 'viewer', publicTree);
+  assert.deepEqual(reads, [['other', 'other-tree']]);
+  assert.deepEqual(after.screen_context, { screen: 'map', items: [], total: 0, truncated: false, filters: [] });
+  assert.doesNotMatch(JSON.stringify(after), /나무|2026년|visitor-test|other-tree/);
+});

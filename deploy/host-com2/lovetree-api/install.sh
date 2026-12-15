@@ -139,6 +139,10 @@ if [[ -f "$source_root/public/v41/assist/tool-catalog.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/views/shelf/shelf-model.mjs" "$app/public/v41/views/shelf/shelf-model.mjs"
   install -m 0644 "$source_root/public/v41/visit-mode.mjs" "$app/public/v41/visit-mode.mjs"
 fi
+if [[ -f "$source_root/public/v41/views/network/network-model.js" ]]; then
+  install -d -m 0755 "$app/public/v41/views/network"
+  install -m 0644 "$source_root/public/v41/views/network/network-model.js" "$app/public/v41/views/network/network-model.js"
+fi
 if [[ -f "$source_root/public/v41/tree-name.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/tree-name.mjs" "$app/public/v41/tree-name.mjs"
 fi
