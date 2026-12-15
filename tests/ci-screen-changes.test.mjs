@@ -643,7 +643,8 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
   assert.equal(classify(['server/index.js']).changed, false);
   assert.equal(pickScreens(['tests/helpers/map-contrast.mjs']), 'all');
   assert.equal(mapPicked(['tests/helpers/map-contrast.mjs']), true);
-  assert.equal(mapPicked(['server/http.js']), false);
+  // 지도 화면도 여는 방문 화면 시험(지도 소유)이 visit-world로 http 처리기를 불러 써 지도 바뀜이다.
+  assert.equal(mapPicked(['server/http.js']), true);
   assert.equal(mapPicked(['AGENTS.md']), false);
 });
 

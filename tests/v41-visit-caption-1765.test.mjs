@@ -811,13 +811,13 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 // 꺼짐(기본): 방문 화면의 모양과 요청이 스위치가 없던 때와 같다 — 테두리·전환 요소 0개, 감상 띠는 지금 띠 그대로.
 // 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
 const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door';
-// 둘러보기 카드를 눌러 방문 화면(책)이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
+// 둘러보기 카드를 눌러 방문 화면이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
 // 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
-const visitRequests2015 = (width) => [
+// #2707: 카드 클릭은 그때 고른 보기(기본 트리)로 방문 길을 계산한다 — 예전에는 렌더 때 잡은
+// 방문 주소가 서버가 준 visitUrl과 다르면 빈 길로 기댔고, 이 시험 목에는 visitUrl이 없어
+// 책으로 기댄 뒤에야 같은 순간 요청이 나갔다. 실서버 응답(visitUrl 포함)에서는 전후 모두 트리 보기다.
+const visitRequests2015 = () => [
   'GET /api/account',
-  'GET /api/community/shares/' + CARD_ID + '/moments/m1/same-moment',
-  // 넓은 화면의 책은 두 쪽을 함께 펴서 둘째 순간의 '같은 순간' 수도 읽는다.
-  ...(width >= 1000 ? ['GET /api/community/shares/' + CARD_ID + '/moments/m2/same-moment'] : []),
   'GET /api/public/visits/' + CARD_ID
 ];
 async function visitByCard2015(h, { motion, tryNames = '' }) {
@@ -844,17 +844,7 @@ async function visitByCard2015(h, { motion, tryNames = '' }) {
     && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
   await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
   await quiet();
-  // 방문 화면에서 순간을 열면 같은 순간 줄이 그 순간을 묻는다 — 요청 목록을 재기 전에 열어 둔다.
-  const cards = h.page.frameLocator('#view').locator('.ts-card');
-  const cardCount = await cards.count().catch(() => 0);
-  if (cardCount) {
-    await cards.first().click();
-    await h.page.waitForTimeout(400);
-    if ((h.page.viewportSize()?.width || 0) >= 1000 && cardCount > 1) { await cards.nth(1).click(); await h.page.waitForTimeout(400); }
-    await cards.first().press('Escape').catch(() => {});
-    await quiet();
-  }
-  return { before, requests: [...new Set(requests.slice(from).filter((r) => !/\/moments\/[^/]+$/.test(r)))].sort() };
+  return { before, requests: [...new Set(requests.slice(from))].sort() };
 }
 
 test('#2015 기본 문패와 나가기 및 방문 저장 보호',{skip:REQUIRE?false:skip,timeout:180000},async()=>{
