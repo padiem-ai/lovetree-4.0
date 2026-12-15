@@ -1500,6 +1500,7 @@ jobs:
           node --test --test-concurrency=1 tests/v41-account-settings.test.mjs tests/v41-header-tabs-mobile.test.mjs tests/v41-shell-notice.test.mjs
           LT_MEDIA_TRASH_REQUIRE=1 node --test --test-concurrency=1 tests/v41-media-trash-screen.test.mjs
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
+          LT_EXPORT_2251_REQUIRE=1 node --test --test-concurrency=1 tests/v41-export-blueprint-2251.test.mjs
           echo "셸·설정·테마 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다

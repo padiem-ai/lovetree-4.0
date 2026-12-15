@@ -655,7 +655,7 @@ test('상단 메뉴 261119: 트리 단추 폭·⌄ 자리·목록 규칙·메뉴
       // #2234: 아래는 작은 제목 + '이 트리에서' 4칸 + 모두 보기 한 줄. 새 트리는 목록 맨 끝 줄로 옮겼다.
       assert.deepEqual(list.foot.slice(0, 3), ['이름·표지 바꾸기', '공유하기', '태그 정리'], `${width}: 이 트리에서 칸 순서`);
       assert.match(list.foot[3] || '', /^순간 정리( \(\d+\))?$/, `${width}: 순간 정리 숫자 꼴 — ${JSON.stringify(list.foot)}`);
-      assert.deepEqual(list.foot.slice(4), ['✦ 트리 정리', '✦ 소개글 쓰기', '서재', '내 모든 순간'], `${width}: #2501 도우미 입구 둘 + 모두 보기 링크 둘`);
+      assert.deepEqual(list.foot.slice(4), ['✦ 트리 정리', '✦ 소개글 쓰기', '편집 설계도 CSV', '편집 설계도 JSON', '서재', '내 모든 순간'], `${width}: #2501 도우미 입구 둘 + #2251 설계도 둘 + 모두 보기 링크 둘`);
       assert.ok(list.checked.every((c) => c.bg !== 'rgba(0, 0, 0, 0)' && c.shadow === 'none'), `${width}: 지금 트리는 옅은 바탕 + ✓ — ${JSON.stringify(list.checked)}`);
       assert.ok(list.plain.every((bg) => bg === 'rgba(0, 0, 0, 0)'), `${width}: 평상시 항목 바탕 투명 — ${JSON.stringify(list.plain)}`);
       assert.equal(list.checkMarks, 1, `${width}: ✓는 지금 트리 하나`);
