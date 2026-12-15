@@ -211,6 +211,21 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    audits.push(row);
    return {id:row.id,changedAt:row.changedAt};
   },
+  async latestHumanModerationAudit({productId,targetType,targetId,subjectId,treeId,actorSubjectId}){
+   const matchesShare=shareId=>shareId===targetId&&targetType==='share'||(this.shares||[]).some(row=>
+    row.productId===productId&&row.shareId===shareId&&row.subjectId===subjectId&&row.treeId===treeId);
+   const row=audits.findLast(value=>{
+    if(value.productId!==productId||value.actorSubjectId===actorSubjectId)return false;
+    if(value.targetType===targetType&&(targetType==='share'?matchesShare(value.targetId):value.targetId===targetId))return true;
+    if(!value.reportId)return false;
+    const report=reports.get(key(productId,value.reportId));
+    if(!report)return false;
+    if(targetType==='comment')return report.commentId===targetId;
+    if(report.commentId||!matchesShare(report.shareId))return false;
+    return targetType==='moment'?report.momentId===targetId:!report.momentId;
+   });
+   return row?{...copy(row),id:audits.indexOf(row)+1}:null;
+  },
   async latestModerationAudit({productId,targetType,targetId}){
    const row=audits.findLast(value=>value.productId===productId&&value.targetType===targetType&&value.targetId===targetId);
    return row?copy(row):null;

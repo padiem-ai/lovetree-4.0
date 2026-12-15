@@ -1,4 +1,5 @@
 import { createDiscoverProjectionRepo, DISCOVER_PROJECTION_TABLE } from './discover-projection-postgres.js';
+import { lockWorkspace } from './moderation-lock-postgres.js';
 
 /**
  * 계정 탈퇴 저장소. CASCADE 선언에 기대지 않고 사용자 키가 있는 표를 자식→부모 순서로 명시 삭제한다.
@@ -296,6 +297,10 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
       try {
         await client.query('BEGIN');
         await lockStageVoterAccount(client, { productId, subjectId }, { exclusive: true });
+        // 판단 적용과 같은 순서: 댓글 → 작업공간 → 순위. 순위 갱신의 외래 키 읽기는 막지 않는다.
+        await client.query(`SELECT 1 FROM lovetree_community_comments
+          WHERE product_id=$1 AND subject_id=$2 ORDER BY comment_id FOR UPDATE`, [productId, subjectId]);
+        await lockWorkspace(client, productId, subjectId, { noKeyUpdate: true });
         const order = await projection.orderFor(client, productId);
         const voted = order ? await order.votesBySubject(subjectId) : [];
         const commented = order ? await order.commentsBySubject(subjectId) : [];

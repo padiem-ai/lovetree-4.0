@@ -176,12 +176,18 @@ async function interactions({ page, frame, width }) {
       const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
       await more.click();
       openedMore = true;
+      // 느린 실행기에서는 ⋯를 눌러도 메뉴가 열리는 상태가 바로 오지 않는다 — 항목을 누르기 전에 메뉴가 열린 것을 기다린다.
+      await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
       await button.waitFor({ state: 'visible', timeout: 5000 });
     }
     await button.click();
-    // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 아직 열려 있을 때만 다시 눌러 닫는다.
-    if (openedMore && !(await frame.evaluate(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true))) {
-      await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+    // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 닫힌 것을 기다리고 아직 열려 있을 때만 다시 눌러 닫는다.
+    if (openedMore) {
+      const closed = await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 5000 }).then(() => true).catch(() => false);
+      if (!closed) {
+        await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+        await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 10000 });
+      }
     }
   };
   const stored = await page.evaluate(() => localStorage.getItem('lt41.boardTheme'));
@@ -338,6 +344,7 @@ test('지도 판 실제 흐름: 설정·저장 복원·두 보기·누르기·�
         assert.ok(board, '예시 보드가 열린다');
         // #891②: 보드 도구 줄의 '배경 ▾' 드롭 — 열어서 밤을 고른다.
         await board.locator('#boardBgBtn').click();
+        await board.waitForFunction(() => { const m = document.querySelector('#boardBgMenu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
         await board.locator('#boardBgMenu button[data-bg="night"]').click();
         await live.page.waitForTimeout(150);
         assert.equal(await live.page.evaluate(() => localStorage.getItem('lt41.boardTheme')), 'night', '보드 도구 줄 저장');

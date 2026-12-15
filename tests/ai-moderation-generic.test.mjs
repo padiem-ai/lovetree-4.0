@@ -1,0 +1,291 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createTree } from '../src/domain.js';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
+import { createCommunityService } from '../server/community-service.js';
+import * as moderation from '../server/ai-auto-moderation.js';
+import { createGenericModerationJudge } from '../server/ai-moderation-generic.js';
+
+const productId = 'moderation-generic-test';
+const principal = subjectId => ({ productId, subjectId });
+const clock = '2026-11-01T00:00:00.000Z';
+const shareId = 's'.repeat(24);
+const config = { genericEnabled: true, genericUrl: 'https://generic.example', genericKey: 'test-key', userHashSecret: 'test-secret', genericTimeoutMs: 30 };
+
+function fakeGateway(mode, verdict = 'allow', category = 'none', confidence = 0.99) {
+  const calls = [];
+  return {
+    calls,
+    fetchImpl: async (url, init) => {
+      const payload = JSON.parse(init.body);
+      calls.push({ url: String(url), payload, headers: init.headers });
+      if (String(url).includes('/v1/tasks/generic')) {
+        if (mode === 'timeout') return new Promise(() => {});
+        if (mode === 'slow') await new Promise(resolve => setTimeout(resolve, 150));
+        if (mode === 'bad-json') return Response.json({ status: 'ok', text: 'not json' });
+        if (mode === 'invalid-shape') return Response.json({ status: 'ok', text: JSON.stringify({ verdict: 'hide', category: 'none', confidence: 1 }) });
+        if (typeof mode === 'number') return Response.json({ error: { code: 'failed' } }, { status: mode });
+        return Response.json({ status: 'ok', text: JSON.stringify({ verdict, category, confidence }), attempt_id: 17 });
+      }
+      return Response.json({ status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'allow', category: 'none', confidence: 0.99 } });
+    }
+  };
+}
+
+async function world(gateway, options = {}) {
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  const workspace = createWorkspaceService({ repo: workspaceRepo, productId });
+  const tree = createTree({ subject: '시험', title: '시험 순간', note: '가짜 내용', emotion: '설렘', date: '2026-11-01', url: '' }, clock);
+  await workspace.write(principal('owner'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed' });
+  const shareRepo = createMemoryShareRepo();
+  let share = await shareRepo.create({ productId, shareId, subjectId: 'owner', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 1 });
+  share = await shareRepo.setDiscoverable({ productId, subjectId: 'owner', shareId, discoverable: true });
+  const visibilityRepo = createMemoryTreeVisibilityRepo();
+  await visibilityRepo.set({ productId, subjectId: 'owner', treeId: tree.id, visibility: 'public' });
+  const communityRepo = createMemoryCommunityRepo({ now: () => clock });
+  communityRepo.seedShares([share]);
+  const community = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId, admin: { roleFor: async () => null }, makeId: () => 'c'.repeat(24), now: () => Date.parse(clock) });
+  const comment = await community.comment('reader', shareId, '확인할 공개 글', 'comment-seed');
+  const moderator = moderation.createAutoModerator({
+    communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId, enabled: true, autoHide: true,
+    url: 'https://legacy.example/legacy', key: 'legacy-test-key', fetchImpl: gateway.fetchImpl,
+    ...config, ...options
+  });
+  assert.equal(moderator.reviewComment({ id: comment.id, shareId }), true);
+  if (options.onPending) await options.onPending({ moderator, comment, communityRepo, visibilityRepo, tree });
+  await moderator.waitForIdle();
+  return { moderator, comment, communityRepo };
+}
+
+test('일반 판단 설정은 명시적으로 켠 경우만 사용한다', () => {
+  const defaults = moderation.readAiModerationSettings({});
+  assert.equal(defaults.genericEnabled, false);
+  const settings = moderation.readAiModerationSettings({ LT_MODERATION_GENERIC_ENABLED: '1', LT_MODERATION_GENERIC_URL: 'https://generic.example', LT_MODERATION_GENERIC_KEY: 'test-key' });
+  assert.equal(settings.genericEnabled, true);
+  assert.equal(settings.genericUrl, 'https://generic.example');
+  assert.equal(settings.genericKey, 'test-key');
+});
+
+test('일반 판단은 공개 대상만 보내고 숨김·통과·보류를 기존 처리에 전달한다', async () => {
+  for (const [verdict, category, state, hidden] of [['hide', 'spam', 'hidden', true], ['allow', 'none', 'allow', false], ['review', 'hate', 'review', false]]) {
+    const gateway = fakeGateway('ok', verdict, category);
+    const w = await world(gateway);
+    assert.equal(gateway.calls.length, 1);
+    const sent = gateway.calls[0];
+    assert.ok(sent.url.endsWith('/v1/tasks/generic'));
+    assert.equal(sent.headers['x-padiem-app-id'], 'lovetree');
+    assert.equal(sent.headers['x-padiem-app-key'], 'test-key');
+    assert.match(sent.payload.user_hash, /^[a-f0-9]{64}$/);
+    assert.ok(sent.payload.first_content_ms >= 1000 && sent.payload.first_content_ms <= 30000);
+    assert.deepEqual(sent.payload.response_schema.required, ['verdict', 'category', 'confidence']);
+    const inner = JSON.parse(sent.payload.messages[0].content);
+    assert.deepEqual(Object.keys(inner).sort(), ['tags', 'target_type', 'text', 'title', 'url', 'video_channel', 'video_title']);
+    assert.equal(JSON.stringify(sent.payload).includes('owner'), false);
+    assert.equal(JSON.stringify(sent.payload).includes('reader'), false);
+    assert.equal(JSON.stringify(sent.payload).includes(w.comment.id), false);
+    const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
+    assert.equal(saved.status === 'hidden', hidden, verdict);
+    const rows = w.communityRepo.auditRows().filter(row => row.actorSubjectId === moderation.AI_MODERATION_ACTOR);
+    assert.equal(JSON.parse(rows.at(-1).reason).state, state, verdict);
+  }
+});
+
+test('오류와 시간 초과는 숨김이나 통과 없이 사람 확인 대기로 남는다', async () => {
+  for (const mode of [400, 422, 502, 'timeout', 'bad-json', 'invalid-shape']) {
+    const gateway = fakeGateway(mode);
+    const w = await world(gateway);
+    const comment = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
+    assert.equal(comment.status, 'visible', String(mode));
+    assert.equal(w.communityRepo.auditRows().some(row => row.action === 'hide_comment'), false, String(mode));
+    const reviews = await w.moderator.listReviews();
+    assert.equal(reviews.find(row => row.targetId === w.comment.id)?.state, 'review', String(mode));
+  }
+});
+
+test('일반 스위치를 끄면 전용 창구를 그대로 사용한다', async () => {
+  const gateway = fakeGateway('ok');
+  const w = await world(gateway, { genericEnabled: false });
+  assert.equal(gateway.calls.length, 1);
+  assert.equal(gateway.calls[0].url, 'https://legacy.example/legacy');
+  assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible');
+});
+
+test('일반 창구가 켜진 상태에서 설정이 빠지면 전용 창구로도 보내지 않고 사람 확인을 기다린다', async () => {
+  for (const missing of [{ genericUrl: '' }, { genericKey: '' }, { userHashSecret: '' }]) {
+    const gateway = fakeGateway('ok', 'hide', 'spam');
+    const w = await world(gateway, missing);
+    assert.equal(gateway.calls.length, 0);
+    assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible');
+    assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
+  }
+});
+
+test('전용 판단과 같이 확신도는 소수 셋째 자리로 정리한 뒤 숨김 기준을 적용한다', async () => {
+  const gateway = fakeGateway('ok', 'hide', 'spam', 0.9799);
+  const w = await world(gateway);
+  const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
+  assert.equal(saved.status, 'hidden');
+});
+
+test('로컬 가짜 창구의 HTTP 성공과 실패를 실제 요청으로 처리한다', async () => {
+  let mode = 'allow';
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    requests.push({ path: req.url, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+    if (mode === 'timeout') return;
+    res.setHeader('content-type', 'application/json');
+    if (typeof mode === 'number') {
+      res.statusCode = mode;
+      res.end(JSON.stringify({ error: { code: 'test_failure' } }));
+      return;
+    }
+    const category = mode === 'hide' ? 'spam' : 'none';
+    res.end(JSON.stringify({ status: 'ok', text: JSON.stringify({ verdict: mode, category, confidence: 0.99 }) }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const gateway = { fetchImpl: (...args) => fetch(...args) };
+  try {
+    for (const next of ['hide', 'allow', 'review', 400, 422, 502, 'timeout']) {
+      mode = next;
+      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 150, genericAllowInsecureLocalhost: true });
+      const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
+      assert.equal(saved.status === 'hidden', mode === 'hide', String(mode));
+      if (mode !== 'hide' && mode !== 'allow') {
+        assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review', String(mode));
+      }
+    }
+    assert.equal(requests.length, 7);
+    assert.ok(requests.every(request => request.path === '/v1/tasks/generic'));
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('일반 창구는 평문 주소를 거부하고 시험에서 명시한 로컬 주소만 예외로 둔다', async () => {
+  for (const [url, allowLocal] of [['http://external.example', false], ['http://external.example', true], ['http://127.0.0.1:3456', false]]) {
+    let called = false;
+    const judge = createGenericModerationJudge({ url, key: 'test', productId, userHashSecret: 'test', allowInsecureLocalhost: allowLocal, fetchImpl: async () => { called = true; return Response.json({}); } });
+    assert.equal((await judge({ target: { target_id: 'test' } })).status, 'unavailable');
+    assert.equal(called, false);
+  }
+});
+
+test('너무 큰 응답은 전부 받기 전에 스트림을 중단한다', async () => {
+  let read = 0;
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      read += 1;
+      controller.enqueue(new Uint8Array(16384));
+      if (read === 100) controller.close();
+    },
+    cancel() { cancelled = true; }
+  });
+  const judge = createGenericModerationJudge({ url: 'https://generic.example', key: 'test', productId, userHashSecret: 'test', fetchImpl: async () => new Response(body) });
+  assert.equal((await judge({ target: { target_id: 'test' } })).status, 'unavailable');
+  assert.equal(cancelled, true);
+  assert.ok(read < 100);
+});
+
+test('일반 창구도 기존에 지정한 요청 시간 제한을 따른다', async () => {
+  const gateway = fakeGateway('slow');
+  const w = await world(gateway, { timeoutMs: 30, genericTimeoutMs: undefined });
+  assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
+});
+
+function heldDecision() {
+  const arrived = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  return {
+    arrived: arrived.promise,
+    release: () => release.resolve(),
+    fetchImpl: async (url, init) => {
+      const request = JSON.parse(init.body);
+      arrived.resolve();
+      await release.promise;
+      const decision = {verdict:'hide', category:'spam', confidence:0.99};
+      return String(url).includes('/v1/tasks/generic')
+        ? Response.json({status:'ok', text:JSON.stringify(decision)})
+        : Response.json({status:'ok', decision:{target_id:request.target.target_id, ...decision}});
+    }
+  };
+}
+
+for (const genericEnabled of [false, true]) {
+  const mode = genericEnabled ? '일반' : '전용';
+  test(`${mode} 판단을 기다리는 동안 댓글이 수정되면 이전 판단을 숨김에 적용하지 않는다`, async () => {
+    const gateway = heldDecision();
+    const w = await world(gateway, {genericEnabled, genericTimeoutMs:2000, onPending:async ({comment, communityRepo}) => {
+      try {
+        await gateway.arrived;
+        assert.ok(await communityRepo.updateComment({productId, commentId:comment.id, subjectId:'reader', body:'수정된 내용'}));
+      } finally { gateway.release(); }
+    }});
+    assert.equal((await w.communityRepo.getComment({productId,commentId:w.comment.id})).status, 'visible');
+    assert.equal((await w.moderator.listReviews()).find(row=>row.targetId===w.comment.id)?.state, 'review');
+  });
+  test(`${mode} 판단을 기다리는 동안 운영자가 통과 처리하면 이전 판단으로 숨기지 않는다`, async () => {
+    const gateway = heldDecision();
+    const w = await world(gateway, {genericEnabled, genericTimeoutMs:2000, onPending:async ({moderator, comment}) => {
+      try {
+        await gateway.arrived;
+        assert.ok(await moderator.resolveReview({targetType:'comment', targetId:comment.id, actorSubjectId:'operator', action:'keep'}));
+      } finally { gateway.release(); }
+    }});
+    assert.equal((await w.communityRepo.getComment({productId,commentId:w.comment.id})).status, 'visible');
+    assert.equal(w.communityRepo.auditRows().some(row=>row.actorSubjectId===moderation.AI_MODERATION_ACTOR&&row.action==='hide_comment'), false);
+    assert.equal((await w.moderator.listReviews()).find(row=>row.targetId===w.comment.id)?.state, 'review');
+  });
+}
+
+
+test('판단 중 운영자가 부모 트리를 숨기면 늦은 결과로 댓글까지 숨기지 않는다', async () => {
+  const gateway = heldDecision();
+  const w = await world(gateway, { genericTimeoutMs: 2000, onPending: async ({ communityRepo }) => {
+    try {
+      await gateway.arrived;
+      assert.equal((await communityRepo.setShareHidden({ productId, shareId, hidden: true, actorSubjectId: 'operator' })).changed, true);
+    } finally {
+      gateway.release();
+    }
+  } });
+  assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible');
+  const audits = w.communityRepo.auditRows().filter(row => row.actorSubjectId === moderation.AI_MODERATION_ACTOR);
+  assert.equal(JSON.parse(audits.at(-1).reason).state, 'review');
+});
+
+
+for (const [name, changeVisibility] of [
+  ['공개 범위', async ({ visibilityRepo, tree }) => {
+    const scope = { productId, subjectId: 'owner', treeId: tree.id };
+    await visibilityRepo.set({ ...scope, visibility: 'private' });
+    await visibilityRepo.set({ ...scope, visibility: 'public' });
+  }],
+  ['부모 트리 숨김', async ({ communityRepo }) => {
+    const scope = { productId, shareId, actorSubjectId: 'operator' };
+    await communityRepo.setShareHidden({ ...scope, hidden: true });
+    await communityRepo.setShareHidden({ ...scope, hidden: false });
+  }]
+]) {
+  test(`${name} 상태가 판단 중에 바뀌었다가 돌아와도 이전 판단은 사람 검토로 넘긴다`, async () => {
+    const gateway = heldDecision();
+    const w = await world(gateway, { genericTimeoutMs: 2000, onPending: async ctx => {
+      try {
+        await gateway.arrived;
+        await changeVisibility(ctx);
+      } finally {
+        gateway.release();
+      }
+    } });
+    assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible');
+    assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
+  });
+}

@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createScoutDraftHandler, requestGenericScoutDraft } from '../server/scout-draft.js';
+import { runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
+
+const fakeUrl = () => new URL('https:' + '//' + randomUUID()).href;
+const config = () => ({ genericUrl: fakeUrl(), genericKey: randomUUID(), userHashSecret: randomUUID() });
+const auth = async () => ({ productId: 'lovetree', subjectId: 'member-1' });
+const video = { id: 'video123456', title: '공개 제목', channel: '공개 채널' };
+const req = { method: 'POST', path: '/api/scout/draft', body: JSON.stringify({ video, known_tags: [] }) };
+const empty = status => ({ title: '', tags: [], new_tag_suggestions: [], emotions: [], status });
+const response = (value, status = 200) => ({ ok: status === 200, status, async text() { return JSON.stringify(value); } });
+const answer = { title: '제목', tags: [], new_tag_suggestions: [], emotions: [] };
+
+test('일반 창구: 기존 공개 입력만 전송하고 스키마 결과를 기존 화면 형식으로 바꾼다', async () => {
+  let sent;
+  const options = config();
+  const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', genericEnabled: true, ...options,
+    fetchImpl: async (url, init) => { sent = { url, init, payload: JSON.parse(init.body) }; return response({ status: 'ok', text: JSON.stringify(answer) }); }
+  });
+  const result = await handler(req);
+  assert.deepEqual(result.body, { ...answer, status: 'ok' });
+  assert.ok(sent.url.endsWith('/v1/tasks/generic'));
+  assert.equal(sent.init.method, 'POST');
+  assert.match(sent.payload.user_hash, /^[0-9a-f]{64}$/);
+  assert.ok(sent.payload.system);
+  assert.deepEqual(sent.payload.response_schema.required, ['title', 'tags', 'new_tag_suggestions', 'emotions']);
+  const input = JSON.parse(sent.payload.messages[0].content);
+  assert.deepEqual(input.video, { title: video.title, channel: video.channel });
+  assert.equal(Object.hasOwn(input.video, 'id'), false);
+  assert.ok(Buffer.byteLength(sent.init.body, 'utf8') <= 65536);
+});
+
+test('응답 오류는 기존 실패 화면이며 재시도하지 않는다', async () => {
+  for (const status of [400, 422, 502]) {
+    let calls = 0;
+    const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', genericEnabled: true, ...config(),
+      fetchImpl: async () => { calls++; return response({}, status); } });
+    assert.deepEqual((await handler(req)).body, empty('unavailable'));
+    assert.equal(calls, 1);
+  }
+  for (const invalid of [{ status: 'ok', text: '{' }, { status: 'ok', text: '{}' }, { status: 'ok', text: JSON.stringify({ ...answer, tags: [42] }) }, { status: 'limited' }]) {
+    const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', genericEnabled: true, ...config(), fetchImpl: async () => response(invalid) });
+    assert.deepEqual((await handler(req)).body, empty('unavailable'));
+  }
+});
+
+test('시간 초과는 기존 timeout 화면이다', async () => {
+  const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', genericEnabled: true, genericTimeoutMs: 20, ...config(),
+    fetchImpl: async (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))) });
+  assert.deepEqual((await handler(req)).body, empty('timeout'));
+});
+
+test('스위치 기본 꺼짐은 옛 전용 형식과 응답을 유지한다', async () => {
+  let payload;
+  const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: randomUUID(), draftKey: randomUUID(), ...config(),
+    fetchImpl: async (_url, init) => { payload = JSON.parse(init.body); return { ok: true, status: 200, async json() { return { ...answer, status: 'ok' }; } }; } });
+  assert.deepEqual((await handler(req)).body, { ...answer, status: 'ok' });
+  assert.equal(payload.video.id, video.id);
+  assert.equal(payload.system, undefined);
+});
+
+test('다국어 사용자 입력을 UTF-8 상한 내에서 유효한 JSON으로 자른다', async () => {
+  let sent;
+  await requestGenericScoutDraft({ url: fakeUrl(), key: randomUUID(), userHash: 'a'.repeat(64),
+    payload: { video: { title: '가'.repeat(100000), channel: '채널' }, tag_candidates: [], emotion_choices: ['설렘'], locale: 'ko' },
+    fetchImpl: async (_url, init) => { sent = init.body; return response({ status: 'ok', text: JSON.stringify(answer) }); } });
+  assert.ok(Buffer.byteLength(sent, 'utf8') <= 65536);
+  assert.doesNotThrow(() => JSON.parse(JSON.parse(sent).messages[0].content));
+});
+
+test('직렬화가 커진 후보 목록도 실제 요청 전체를 상한 안에 넣는다', async () => {
+  let sent;
+  const tag_candidates = Array.from({ length: 50 }, (_, i) => ({ key: '가수:' + i, type: '가수', label: '\u0000'.repeat(200) }));
+  await requestGenericScoutDraft({ url: fakeUrl(), key: randomUUID(), userHash: 'a'.repeat(64),
+    payload: { video, tag_candidates, emotion_choices: ['설렘'], locale: 'ko' },
+    fetchImpl: async (_url, init) => { sent = init.body; return response({ status: 'ok', text: JSON.stringify(answer) }); } });
+  assert.ok(Buffer.byteLength(sent, 'utf8') <= 65536);
+  assert.ok(JSON.parse(JSON.parse(sent).messages[0].content).tag_candidates.length < 50);
+});
+
+test('후보 해시를 원래 태그로 복원하고 모르는 후보는 버린다', async () => {
+  const payload = { video, tag_candidates: [{ key: '가수:가수', type: '가수', label: '가수' }], emotion_choices: ['설렘'], locale: 'ko' };
+  const result = await requestGenericScoutDraft({ url: fakeUrl(), key: randomUUID(), userHash: 'a'.repeat(64), payload,
+    fetchImpl: async (_url, init) => {
+      const input = JSON.parse(JSON.parse(init.body).messages[0].content);
+      const tag = { key: input.tag_candidates[0].key, confidence: 'high' };
+      return response({ status: 'ok', text: JSON.stringify({ ...answer, tags: [tag, tag, { key: 'unknown', confidence: 'low' }] }) });
+    } });
+  assert.deepEqual(result.tags, ['가수:가수']);
+  assert.equal(result.status, 'partial');
+});
+
+test('본문 읽기가 멈춰도 시간 제한으로 돌아온다', async () => {
+  const result = await requestGenericScoutDraft({ url: fakeUrl(), key: randomUUID(), userHash: 'a'.repeat(64), timeoutMs: 20,
+    fetchImpl: async () => ({ ok: true, text: () => new Promise(() => {}) }) });
+  assert.deepEqual(result, empty('timeout'));
+});
+
+test('응답 스트림이 멈추면 시간 초과와 함께 읽기를 취소한다', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({ cancel() { cancelled = true; } });
+  const result = await requestGenericScoutDraft({ url: fakeUrl(), key: randomUUID(), userHash: 'a'.repeat(64), timeoutMs: 20,
+    fetchImpl: async () => ({ ok: true, body }) });
+  assert.deepEqual(result, empty('timeout'));
+  assert.equal(cancelled, true);
+});
+
+test('안전하지 않은 주소로 비밀값을 보내지 않고 큰 응답은 읽는 중 끊는다', async () => {
+  let calls = 0;
+  const params = { url: fakeUrl().replace('https:', 'http:'), key: randomUUID(), userHash: 'a'.repeat(64),
+    fetchImpl: async () => { calls++; throw new Error('must not call'); } };
+  assert.deepEqual(await requestGenericScoutDraft(params), empty('unavailable'));
+  assert.equal(calls, 0);
+  let cancelled = false;
+  const oversized = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(65537)); },
+    cancel() { cancelled = true; }
+  });
+  const result = await requestGenericScoutDraft({ ...params, url: fakeUrl(), fetchImpl: async () => ({ ok: true, body: oversized }) });
+  assert.deepEqual(result, empty('unavailable'));
+  assert.equal(cancelled, true);
+});
+
+test('야간 자동 태그도 일반 창구를 쓰고 익명 작업 해시로 결과를 저장한다', async () => {
+  let done = false;
+  let sent;
+  const repo = {
+    async ensurePending(videoId) { return { videoId, catalogVersion: 'tags-1' }; },
+    async listDue() { return done ? [] : [{ videoId: video.id, catalogVersion: 'tags-1' }]; },
+    async saveResult() { done = true; },
+    async recordFailure() { done = true; throw new Error('unexpected failure'); }
+  };
+  const result = await runVideoAutoTagsBatch({ enabled: true, videoIds: [video.id], repo, genericEnabled: true, ...config(),
+    youtubeVideos: async () => [{ title: video.title, channelTitle: video.channel }],
+    fetchImpl: async (_url, init) => { sent = JSON.parse(init.body); return response({ status: 'ok', text: JSON.stringify(answer) }); } });
+  assert.equal(result.saved, 1);
+  assert.match(sent.user_hash, /^[0-9a-f]{64}$/);
+  assert.equal(JSON.parse(sent.messages[0].content).video.id, undefined);
+});

@@ -324,10 +324,10 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
 }
 
 // #1924: 서버가 먼저 끝나게 프록시의 대기 시간을 35초·미디어 65초로 둔다.
-// #823: 스카우트 초안은 서버 45초 + 여유를 더해 50초로 둔다(경로별 예외).
+// 스카우트 일반 창구는 서버 60초 + 여유를 기다린다(경로별 예외).
 export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
 export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
-export const SCOUT_PROXY_TIMEOUT_MS = 50_000;
+export const SCOUT_PROXY_TIMEOUT_MS = 65_000;
 // #2380: AI 상담 스트림도 서버 45초 + 여유를 더해 50초로 둔다(스트림을 모으지 않고 그대로 넘긴다).
 export const ASSIST_PROXY_TIMEOUT_MS = 50_000;
 // #2501: 트리 정리·소개글은 창구 예산 60초 + 서버 여유라 70초로 둔다(창구 62초 < 서버 66초 < 프록시 70초).
