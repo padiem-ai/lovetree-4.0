@@ -217,12 +217,23 @@ test('답글이 없는 예전 댓글과 지운 답글도 복원 권한이 있는
   await d.communityRepo.createComment({productId:PRODUCT,commentId:'reply-parent',shareId,subjectId:'bob',body:'부모',clientKey:'reply-parent'});
   await d.communityRepo.createComment({productId:PRODUCT,commentId:'deleted-reply',shareId,subjectId:'bob',body:'답글',clientKey:'deleted-reply',parentId:'reply-parent'});
   await d.community.deleteComment('alice','deleted-reply');
-  const owner=(await d.community.commentsPage(shareId,'alice')).comments;
+  const owner=(await d.community.commentsPage(shareId,'alice',{includeDeleted:true})).comments;
   assert.equal(owner.find(row=>row.id==='legacy-leaf')?.canRestore,true);
   assert.equal(owner.find(row=>row.id==='deleted-reply')?.canRestore,true);
-  const author=(await d.community.commentsPage(shareId,'bob')).comments;
+  const author=(await d.community.commentsPage(shareId,'bob',{includeDeleted:true})).comments;
   assert.notEqual(author.find(row=>row.id==='legacy-leaf')?.canRestore,true);
   assert.notEqual(author.find(row=>row.id==='deleted-reply')?.canRestore,true);
+});
+
+test('일반 댓글 목록은 삭제 댓글을 감추고 요청한 복원 목록만 권한을 확인해 싣는다', async () => {
+  const d=await setup();
+  const id='legacy-opt-in';
+  d.communityRepo.seedComments([{id,productId:PRODUCT,shareId:d.share.shareId,subjectId:'bob',body:'댓글',clientKey:id,status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+  const path=`/api/community/shares/${d.share.shareId}/comments`;
+  const read=(account,query)=>d.handler({method:'GET',path,query:new URLSearchParams(query),headers:{account},body:''});
+  assert.equal((await read('alice','')).body.comments.some(row=>row.id===id),false);
+  assert.equal((await read('alice','includeDeleted=1')).body.comments.find(row=>row.id===id)?.canRestore,true);
+  assert.equal((await read('bob','includeDeleted=1')).body.comments.some(row=>row.id===id),false);
 });
 
 test('탈퇴 계정의 지워진 댓글 자리는 주인도 공개 댓글로 되살리지 못한다', async () => {

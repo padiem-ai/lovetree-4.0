@@ -1080,7 +1080,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return (await service.commentsPage(shareId,viewerSubjectId)).comments;
   },
   // #1918 15번: 댓글은 최신 50개씩 나눠 준다. nextBefore 를 주면 그 시각보다 오래된 댓글을 '이전 댓글 더 보기'로 이어 받는다.
-  async commentsPage(shareId,viewerSubjectId,{before=''}={}){
+  async commentsPage(shareId,viewerSubjectId,{before='',includeDeleted=false}={}){
    const share=await activeShare(shareId,viewerSubjectId);
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다.
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await isAdminSubject(viewerSubjectId));
@@ -1089,7 +1089,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const cursorAt=at&&Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;
    const cursorId=cursorAt&&/^[A-Za-z0-9_-]{1,80}$/.test(cid)?cid:null;
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi,viewerSubjectId,deletedAfter:new Date(now()-30*24*60*60*1000).toISOString()});
+   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi,viewerSubjectId,deletedAfter:includeDeleted?new Date(now()-30*24*60*60*1000).toISOString():null});
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
    const parents=rows.filter(row=>!row.parentId);
    const oldest=parents.at(-1)||null;
@@ -1746,7 +1746,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(memberSanction&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{sanction:await service.sanctionMember(who,memberSanction[1],body)},headers:NO_STORE};}
   if(memberSanction&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.memberSanctions(who,memberSanction[1])},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
-  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||''});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
+  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||'',includeDeleted:query.get('includeDeleted')==='1'});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
   if(socialStats&&method==='GET'){
    const who=await principal(request,false);

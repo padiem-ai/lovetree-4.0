@@ -686,7 +686,7 @@ if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?'�
 const loadOlder=async()=>{
  if(state.moreBusy||!state.nextBefore||!Array.isArray(state.list))return;
  state.moreBusy=true;draw();
- const answer=await api.comments(item.shareId,state.nextBefore);
+ const answer=await api.comments(item.shareId,state.nextBefore,{includeDeleted:true});
  state.moreBusy=false;
  if(!host.isConnected||commentStates.get(item.shareId)!==state)return;
  if(!answer.ok){message('댓글을 더 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');draw();return;}
@@ -697,7 +697,7 @@ const loadOlder=async()=>{
  draw();
 };
 if(Array.isArray(state.list)){draw();return;}
-  const pending=state.pending??=api.comments(item.shareId);
+  const pending=state.pending??=api.comments(item.shareId,'',{includeDeleted:true});
   host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
   const answer=await pending;
   // 미리보기를 다시 그리거나 닫아 댓글 자리가 이미 떠났으면(연결 끊김) 그리지 않는다(mountStageVote와 같은 가드).

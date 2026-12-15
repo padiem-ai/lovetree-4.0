@@ -151,7 +151,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   };
   // 삭제·답글 뒤에는 서버 목록을 다시 읽는다 — 지운 부모는 자리 표시로 오고 그 아래 답글이 남는다.
   const reloadComments=async()=>{
-   const answer=await api.momentComments(shareId,moment.id);
+   const answer=await api.momentComments(shareId,moment.id,{includeDeleted:true});
    if(!answer.ok||!Array.isArray(answer.comments)){showNote(serverMessage(answer,'댓글을 불러오지 못했어요.'),answer.status===401);return false;}
    commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.filter(comment=>!comment.deleted).length;paintToggle(!box.hidden);notifyStats();box.dataset.loaded='1';return true;
   };

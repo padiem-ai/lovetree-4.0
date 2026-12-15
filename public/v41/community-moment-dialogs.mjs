@@ -142,7 +142,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
   if(wasHidden)commentsModal.opened(commentsClose);
   commentsTitle.textContent='댓글';
   commentsList.replaceChildren(el('p','community-muted','댓글을 불러오는 중…'));
-  const answer=await api.momentComments(item.shareId,item.id);
+  const answer=await api.momentComments(item.shareId,item.id,{includeDeleted:true});
   if(current()!==item){dismissComments();return;} // 넘겨 뒤 늦게 온 응답은 버린다
   if(!answer.ok){
    commentsNotice.textContent=(answer&&answer.message)||(answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 불러오지 못했어요.');

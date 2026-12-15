@@ -231,9 +231,16 @@ test('댓글 삭제 역할과 예전 기록, 관리자 숨김 해제는 메모�
   await applySchema(pool);
   for(const kind of ['tree','moment']){
     const memory=await deletionRoleCases(await fixture(null),null,kind);
-    const postgres=await deletionRoleCases(await fixture(pool),pool,kind);
-    assert.deepEqual(postgres,memory);
+    const pgFixture=await fixture(pool);
+    try{
+      const postgres=await deletionRoleCases(pgFixture,pool,kind);
+      assert.deepEqual(postgres,memory);
+    }finally{
+      // 다음 시험이 기존 감사 제약을 다시 적용할 수 있게 이 시험이 만든 처리 기록만 치운다.
+      await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1',[pgFixture.productId]);
+    }
   }
+  await applySchema(pool);
 });
 
 test('삭제자 역할 마이그레이션은 옛 행을 보존하고 두 값과 NULL만 허용한다', {skip}, async t => {
