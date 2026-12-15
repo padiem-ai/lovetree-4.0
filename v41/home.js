@@ -915,6 +915,7 @@ homeDesign1571.textContent=`
 }
 /* #2732: 가운데 내용이 안전 아래 여백을 뺀 높이보다 커서 가운데 정렬로 올릴 공간이 없으면(data-lt-home-tight)
    내용을 위에서 시작해 문서 흐름에 둔다. 이때는 아래 여백 덕분에 안내 띠와 숫자 줄이 겹치지 않는다. */
+:host([data-lt-home-measuring]) .center{transition:opacity .35s}
 :host([data-lt-home-tight]) .center{position:relative;left:auto;top:auto;width:min(500px,calc(100% - 32px));margin:0 auto var(--lt-safe-bottom,0px);transform:none}
 :host([data-lt-home-tight]) .center.dim{transform:scale(.96)}
 :host([data-lt-home-tight]) .memory-day{display:none}
@@ -949,10 +950,16 @@ if(newsCard&&homeFrame){
    const centerNode=shadow.querySelector('.center');
    if(centerNode){
     const reserve=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-bottom'))||0;
-    if(themeHost.hasAttribute('data-lt-home-tight'))themeHost.removeAttribute('data-lt-home-tight');
-    const natural=centerNode.getBoundingClientRect().height;
-    const tight=!themeHost.hasAttribute('data-lt-home-portrait')&&newsOverlay.matches&&!newsCard.hidden&&natural>0&&natural>innerHeight-reserve;
-    if(tight)themeHost.setAttribute('data-lt-home-tight','');
+    // 측정과 정렬 변경 때만 위치 전환을 막고, 평소 dim 크기 전환은 그대로 둔다.
+    themeHost.setAttribute('data-lt-home-measuring','');
+    try{
+     if(themeHost.hasAttribute('data-lt-home-tight'))themeHost.removeAttribute('data-lt-home-tight');
+     const natural=centerNode.getBoundingClientRect().height;
+     const tight=!themeHost.hasAttribute('data-lt-home-portrait')&&newsOverlay.matches&&!newsCard.hidden&&natural>0&&natural>innerHeight-reserve;
+     if(tight)themeHost.setAttribute('data-lt-home-tight','');
+     // 전환을 복구하기 전에 최종 위치를 계산해 중간 프레임을 없앤다.
+     void getComputedStyle(centerNode).transform;
+    }finally{themeHost.removeAttribute('data-lt-home-measuring');}
    }
   let height=0;
   if(newsOverlay.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
