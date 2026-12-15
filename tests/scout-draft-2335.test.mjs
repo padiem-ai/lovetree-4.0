@@ -251,9 +251,9 @@ test('#823 서버 대기는 45초다', async () => {
   assert.equal(SCOUT_TIMEOUT_MS, 45000);
 });
 
-test('#823 화면 대기는 45초다', async () => {
+test('#823 화면 대기는 서버와 프록시 응답을 기다린다', async () => {
   const { SCOUT_CLIENT_TIMEOUT_MS } = await import('../public/v41/scout-ai-draft.mjs');
-  assert.equal(SCOUT_CLIENT_TIMEOUT_MS, 45000);
+  assert.equal(SCOUT_CLIENT_TIMEOUT_MS, 70000);
 });
 
 test('#823 30초 지연 가짜 창구는 제한 안에 ok이고 50초는 timeout이다', async () => {
@@ -275,9 +275,9 @@ test('#823 취소 신호는 cancelled로 남는다', async () => {
   assert.equal(out.status, 'cancelled');
 });
 
-test('#823 프록시 스카우트 대기는 45초 이상이다', async () => {
+test('#823 프록시 스카우트 대기는 서버 제한보다 길다', async () => {
   const { SCOUT_PROXY_TIMEOUT_MS } = await import('../functions/_lib/proxy.js');
-  assert.ok(SCOUT_PROXY_TIMEOUT_MS >= 45000);
+  assert.equal(SCOUT_PROXY_TIMEOUT_MS, 65000);
 });
 
 // #823: 창구 계약 변환 — 한글 후보가 영문 type·내용 해시 key가 되고 이름은 label로 간다.

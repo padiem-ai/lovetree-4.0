@@ -1,9 +1,9 @@
 // #2335: 서버 초안 길(/api/scout/draft)만 부른다. 실패하면 unavailable로 두고 화면은 손으로 채운다.
-// #823: 창구 대기는 서버와 같은 45초다. 취소는 호출자 신호를 그대로 넘겨 끊는다.
+// 서버의 일반 창구 60초 제한과 프록시 처리 여유를 기다린다. 취소는 호출자 신호를 그대로 넘긴다.
 import { EMOTIONS } from './domain.mjs';
 import { scoutTagCandidates } from './scout-draft.mjs';
 
-export const SCOUT_CLIENT_TIMEOUT_MS = 45000;
+export const SCOUT_CLIENT_TIMEOUT_MS = 70000;
 // #823: AI 초안을 부르지 않는 링크(틱톡·일반 링크)에서 보이는 안내 한 줄.
 export const SCOUT_UNSUPPORTED_LINK_NOTICE = '이 링크는 AI 초안을 지원하지 않아요. 직접 채워 주세요.';
 
