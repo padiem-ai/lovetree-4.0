@@ -457,8 +457,20 @@ async function load(root){
   else{element.alt=root.dataset.ltTitle||mt('media.recordedPhotoAlt', '기록한 사진');element.referrerPolicy='no-referrer';element.addEventListener('load',()=>{if(m.kind==='youtube'&&element.naturalWidth===120&&element.naturalHeight===90){advanceOrFail();return;}setStatus(m.kind==='youtube'?mt('media.thumbLoaded', '썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.'):mt('media.photoLoaded', '사진을 불러왔어요.'));if(m.kind==='youtube')void youtubeMeta(root,m,failed);});}
  let src=loadCandidates[0]||m.loadUrl;
  if(m.privateFile){
-  try{const {createWorkspaceApi}=await import('/v41/api.mjs');const answer=await createWorkspaceApi().fetchMedia(new URL(m.loadUrl).pathname.slice(11));if(!answer.ok)throw Error('unavailable');if(!root.isConnected)return;src=URL.createObjectURL(answer.blob);ownedUrls.set(element,src);}
-  catch{failed();setStatus(mt('media.fileMissingLogin', '파일이 없거나 로그인 확인이 필요해요. 내 기록을 다시 불러온 뒤 시도해 주세요.'));return;}
+  const token={};
+  privateLoads.set(root,token);
+  const current=()=>root.isConnected&&privateLoads.get(root)===token;
+  try{
+   const {createWorkspaceApi}=await import('/v41/api.mjs');
+   const answer=await createWorkspaceApi().fetchMedia(new URL(m.loadUrl).pathname.slice(11));
+   if(!current())return;
+   if(!answer.ok)throw Error('unavailable');
+   src=URL.createObjectURL(answer.blob);
+   ownedUrls.set(element,src);
+  }catch{
+   if(current()){failed();setStatus(mt('media.fileMissingLogin', '파일이 없거나 로그인 확인이 필요해요. 내 기록을 다시 불러온 뒤 시도해 주세요.'));}
+   return;
+  }
  }
  delete root.dataset.ltLoading;
  if(thumbnail){
@@ -482,6 +494,25 @@ async function load(root){
  }else element.src=src;
 }
 const ownedUrls=new Map();
+// Only refresh previews which already requested this private asset in this document.
+const privateLoads=new WeakMap();
+function refreshPrivateAsset(name,restored){
+ if(!restored&&lightbox?.dataset.ltPrivateAsset===name)closeLightbox();
+ for(const root of document.querySelectorAll('.lt-media[data-lt-url]')){
+  if(!privateLoads.has(root)||privateAssetName(root.dataset.ltUrl)!==name)continue;
+  privateLoads.set(root,null);
+  delete root.dataset.ltLoading;
+  if(restored){void load(root);continue;}
+  const body=root.querySelector('.lt-media-body');
+  if(!body)continue;
+  const notice=document.createElement('p');
+  notice.className='lt-media-fallback';
+  notice.textContent=mt('trash.mediaDeleted', '최근 삭제로 옮긴 파일이에요.');
+  body.replaceChildren(notice);
+  const status=root.querySelector('.lt-media-status');
+  if(status)status.textContent='';
+ }
+}
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.
 // 세로 영상은 화면 높이 가득, 가로는 폭 가득. 바깥 클릭·Esc·닫기 단추로 복귀하고,
 // 닫으면 iframe/video 를 치워 재생도 멈춘다. 유튜브 자체 전체 화면은 iframe allowFullscreen 그대로.
@@ -540,6 +571,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
  const overlay=document.createElement('div');
  const sequence=details?.sequence;
  overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'')+(sequence?' lt-lightbox-sequence':'');
+ if(m.privateFile)overlay.dataset.ltPrivateAsset=privateAssetName(url);
  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',details?mt('media.lightboxMomentAria', '순간 크게 보기'):mt('board.watchVideoLarge', '영상 크게 보기'));
  overlay.innerHTML=(sequence?'<div class="lt-lightbox-stage-wrap"><div class="lt-lightbox-stage"></div></div>':'<div class="lt-lightbox-stage"></div>')+'<button type="button" class="lt-lightbox-close" aria-label="' + esc(mt('media.lightboxCloseAria', '크게 보기 닫기 (Esc)')) + '" title="' + esc(mt('media.closeEscTitle', '닫기 (Esc)')) + '">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p>'+(sequence?'<div class="lt-lightbox-meta" hidden></div>':'<p class="lt-lightbox-meta" hidden></p>')+'';
  overlay.querySelector('.lt-lightbox-title').textContent=title||kindLinkLabel(m)||'';
@@ -857,7 +889,7 @@ function queueWatchVanished(){ // 끌기·넘기기 동안 몰리는 바뀜마�
  if(vanishedWatchTimer)return;
  vanishedWatchTimer=setTimeout(()=>{vanishedWatchTimer=0;watchVanished();},300);
 }
-window.LTMedia={describe,markup,privateAssetName,autoLoadMedia,currentContext:mediaContext,youtubeThumbUrl,youtubeCandidates,verticalVideo,probeVertical,upgradeVerticals,openLightbox,closeLightbox,applyVanished,applyNoEmbed,scheduleVanishedCheck,checkVanished,watchVanished,setVideoStatusLoader(fn){videoStatusLoader=typeof fn==='function'?fn:null;}};
+window.LTMedia={describe,markup,privateAssetName,refreshPrivateAsset,autoLoadMedia,currentContext:mediaContext,youtubeThumbUrl,youtubeCandidates,verticalVideo,probeVertical,upgradeVerticals,openLightbox,closeLightbox,applyVanished,applyNoEmbed,scheduleVanishedCheck,checkVanished,watchVanished,setVideoStatusLoader(fn){videoStatusLoader=typeof fn==='function'?fn:null;}};
 if(typeof document!=='undefined'){
  const cleanup=()=>{for(const [node,url] of ownedUrls)if(!node.isConnected){URL.revokeObjectURL(url);ownedUrls.delete(node);}};
  new MutationObserver(()=>{cleanup();queueWatchVanished();}).observe(document.documentElement,{childList:true,subtree:true});

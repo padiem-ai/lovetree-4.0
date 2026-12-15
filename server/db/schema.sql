@@ -386,6 +386,7 @@ CREATE TABLE IF NOT EXISTS lovetree_community_comments (
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
   client_key text NOT NULL,
   status text NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','deleted','hidden')),
+  deleted_by_role text CHECK (deleted_by_role IN ('author','tree_owner')),
   target_kind text NOT NULL DEFAULT 'tree' CONSTRAINT lovetree_community_comments_target_kind_check CHECK (target_kind IN ('tree','moment')),
   moment_id text NOT NULL DEFAULT '',
   parent_id text,
@@ -398,6 +399,8 @@ CREATE TABLE IF NOT EXISTS lovetree_community_comments (
   CONSTRAINT lovetree_community_comments_parent_self_check CHECK (parent_id IS NULL OR parent_id <> comment_id),
   CONSTRAINT lovetree_community_comments_parent_fkey FOREIGN KEY (product_id, parent_id) REFERENCES lovetree_community_comments (product_id, comment_id)
 );
+-- 기존 삭제 기록은 NULL 그대로 둔다. 새 삭제만 역할을 기록한다.
+ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS deleted_by_role text CHECK (deleted_by_role IN ('author','tree_owner'));
 -- Existing deployments lack edited_at. The column is nullable so old rows
 -- remain valid; the same ALTER lives in
 -- server/db/migrations/community-comments-enhance-261104.sql (not auto-applied).

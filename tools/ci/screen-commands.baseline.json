@@ -155,6 +155,7 @@
       {"file":"tests/v41-moment-list-2614.test.mjs","command":"LT_MOMENT_LIST_2614_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-stage-same-video-2627.test.mjs","command":"LT_STAGE_SAME_VIDEO_2627_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-check-2521.test.mjs","command":"LT_TREE_CHECK_2521_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-visit-caption-1765.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='#1929|#2015'","timeoutMinutes":12,"env":{"LT_1765_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-visit-moments-entry-2271.test.mjs","command":"LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
@@ -181,6 +182,7 @@
       {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-header-tabs-mobile.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-media-trash-screen.test.mjs","command":"LT_MEDIA_TRASH_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shell-notice.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell-extra-b": [

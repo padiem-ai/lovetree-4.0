@@ -81,9 +81,9 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi,viewerSubjectId});
+   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi,viewerSubjectId,deletedAfter:new Date(now()-30*24*60*60*1000).toISOString()});
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
-   return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId}));
+   return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId,at:now()}));
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');

@@ -913,6 +913,11 @@ homeDesign1571.textContent=`
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
 }
+/* #2732: 가운데 내용이 안전 아래 여백을 뺀 높이보다 커서 가운데 정렬로 올릴 공간이 없으면(data-lt-home-tight)
+   내용을 위에서 시작해 문서 흐름에 둔다. 이때는 아래 여백 덕분에 안내 띠와 숫자 줄이 겹치지 않는다. */
+:host([data-lt-home-tight]) .center{position:relative;left:auto;top:auto;width:min(500px,calc(100% - 32px));margin:0 auto var(--lt-safe-bottom,0px);transform:none}
+:host([data-lt-home-tight]) .center.dim{transform:scale(.96)}
+:host([data-lt-home-tight]) .memory-day{display:none}
 /* 짧은 세로 화면에서는 보조 문장과 위아래 여백을 접어 제목과 집계를 모두 남긴다.
    알림 표시 여부에 따라 사진 띠를 옮기지 않는다. */
 @media(max-width:520px) and (min-height:501px) and (max-height:570px) and (orientation:portrait){
@@ -940,6 +945,15 @@ if(newsCard&&homeFrame){
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
  const reserveNewsEnd=()=>{
+   // #2732: 가운데 내용이 (보이는 높이 - 아래 안전 여백)보다 크면 위쪽 흐름 배치로 바꾼다.
+   const centerNode=shadow.querySelector('.center');
+   if(centerNode){
+    const reserve=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-bottom'))||0;
+    if(themeHost.hasAttribute('data-lt-home-tight'))themeHost.removeAttribute('data-lt-home-tight');
+    const natural=centerNode.getBoundingClientRect().height;
+    const tight=!themeHost.hasAttribute('data-lt-home-portrait')&&newsOverlay.matches&&!newsCard.hidden&&natural>0&&natural>innerHeight-reserve;
+    if(tight)themeHost.setAttribute('data-lt-home-tight','');
+   }
   let height=0;
   if(newsOverlay.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
    const notice=newsCard.getBoundingClientRect(),frame=homeFrame.getBoundingClientRect();

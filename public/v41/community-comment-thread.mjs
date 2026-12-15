@@ -37,13 +37,13 @@ function toolsBox(row){
  return box;
 }
 
-function repliesGroup(replies,rowFor,visibleReplies){
+function repliesGroup(replies,rowFor,visibleReplies,onRestore){
  const group=document.createElement('div');
  group.className='community-replies';
  let expanded=false;
  const paint=()=>{
   const shown=expanded?replies:replies.slice(0,visibleReplies);
-  const parts=shown.map(comment=>rowFor(comment,{isReply:true}));
+  const parts=shown.map(comment=>comment.deleted===true?deletedRowWithRestore(comment,onRestore):rowFor(comment,{isReply:true}));
   if(!expanded&&replies.length>visibleReplies){
    const more=document.createElement('button');
    more.type='button';more.className='community-link community-replies-more';
@@ -58,14 +58,25 @@ function repliesGroup(replies,rowFor,visibleReplies){
  return group;
 }
 
+function deletedRowWithRestore(comment,onRestore){
+ const row=deletedRow();
+ if(comment.canRestore===true&&onRestore){
+  const button=document.createElement('button');
+  button.type='button';button.className='community-link';button.textContent='되살리기';
+  button.onclick=()=>onRestore(comment,button);
+  toolsBox(row).append(button);
+ }
+ return row;
+}
+
 // threads: commentThreads(list) 결과. rowFor(comment,{isReply})는 그 사이트의 댓글 한 줄을 만든다.
 // formFor(comment,{close})는 그 댓글에 다는 답글 쓰기 칸을 만든다(보내기·안내는 그 사이트가 맡는다).
-export function threadNodes({threads,rowFor,formFor,requireLogin=null,visibleReplies=REPLY_PREVIEW_COUNT}){
+export function threadNodes({threads,rowFor,formFor,onRestore=null,requireLogin=null,visibleReplies=REPLY_PREVIEW_COUNT}){
  const nodes=[];
  for(const thread of Array.isArray(threads)?threads:[]){
   const comment=thread.comment,replies=Array.isArray(thread.replies)?thread.replies:[];
   const deleted=comment.deleted===true;
-  const row=deleted?deletedRow():rowFor(comment,{isReply:false});
+  const row=deleted?deletedRowWithRestore(comment,onRestore):rowFor(comment,{isReply:false});
   nodes.push(row);
   if(!deleted){
    const slot=document.createElement('div');
@@ -86,7 +97,7 @@ export function threadNodes({threads,rowFor,formFor,requireLogin=null,visibleRep
    };
    tools.append(button);
   }
-  if(replies.length)nodes.push(repliesGroup(replies,rowFor,visibleReplies));
+  if(replies.length)nodes.push(repliesGroup(replies,rowFor,visibleReplies,onRestore));
  }
  return nodes;
 }

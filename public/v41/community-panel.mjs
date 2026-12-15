@@ -632,7 +632,8 @@ momentsMenu.before(regionScope);
   const draw=()=>{
    const list=Array.isArray(state.list)?state.list:[];
    // #1918 15번: 제목 수는 서버가 센 전체 수를 쓴다(목록은 최신 50개씩 나눠 받는다).
-if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)||0)>=3?t('explore.commentCount',{count:Math.max(list.length,Number(item.stats?.comments)||0)}):t('explore.comments');
+const visibleCommentCount=list.filter(comment=>!comment.deleted).length;
+if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.comments)||0)>=3?t('explore.commentCount',{count:Math.max(visibleCommentCount,Number(item.stats?.comments)||0)}):t('explore.comments');
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    // 방문 안내 줄 댓글 칩도 같은 수로 맞춘다 — 쓴 직후에도 단추 수가 어긋나지 않게(새로고침 때와 같은 값을 칩에 바로 반영한다).
    if(item===visitItem){
@@ -652,7 +653,7 @@ if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)
     attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };
@@ -673,7 +674,8 @@ if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)
    };
    const threads=commentThreads(list),shown=state.expanded?threads:threads.slice(0,3);
    const rows=el('div','community-comments');
-   rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
+   const onRestore=async(comment,button)=>{button.disabled=true;const result=await api.restoreComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else{button.disabled=false;nearNote(button.parentNode,loginMessage(result));}};
+   rows.append(...threadNodes({threads:shown,rowFor,formFor,onRestore,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
 // #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
@@ -691,7 +693,7 @@ const loadOlder=async()=>{
  const seen=new Set(state.list.map(comment=>comment.id));
  state.list=[...state.list,...(Array.isArray(answer.comments)?answer.comments:[]).filter(comment=>!seen.has(comment.id))];
  state.nextBefore=answer.nextBefore||null;
- if(item.stats)item.stats.comments=Math.max(item.stats.comments||0,state.list.length);
+ if(item.stats)item.stats.comments=Math.max(item.stats.comments||0,state.list.filter(comment=>!comment.deleted).length);
  draw();
 };
 if(Array.isArray(state.list)){draw();return;}
@@ -705,7 +707,7 @@ if(Array.isArray(state.list)){draw();return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
   state.nextBefore=answer.nextBefore||null;
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
-  if(item.stats)item.stats.comments=state.list.length<50?state.list.length:Math.max(item.stats.comments||0,state.list.length);
+  if(item.stats){const visible=state.list.filter(comment=>!comment.deleted).length;item.stats.comments=state.list.length<50?visible:Math.max(item.stats.comments||0,visible);}
   draw();
  }
  function startEdit(row,comment,item){

@@ -169,6 +169,24 @@ test('27번: 지운 뒤 서버가 내리는 모양대로 화면은 지워진 댓
   }
 });
 
+test('지워진 댓글 자리의 되살리기 단추는 서버가 허용한 사람에게만 보인다', () => {
+  const real=globalThis.document;
+  const make=tag=>({tag,className:'',textContent:'',children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){},querySelector(){return null;}});
+  globalThis.document={createElement:make};
+  try{
+    const restored=[];
+    const render=canRestore=>threadNodes({threads:[{comment:{id:'legacy',deleted:true,canRestore},replies:[]}],rowFor:()=>make('article'),formFor:()=>make('form'),onRestore:comment=>restored.push(comment.id)})[0];
+    const noButton=render(false);
+    assert.equal(noButton.children.length,1);
+    const allowed=render(true);
+    assert.equal(allowed.children.length,2);
+    const button=allowed.children[1].children[0];
+    assert.equal(button.textContent,'되살리기');
+    button.onclick();
+    assert.deepEqual(restored,['legacy']);
+  }finally{if(real===undefined)delete globalThis.document;else globalThis.document=real;}
+});
+
 test('27번: PostgreSQL 저장소는 댓글을 지우기 전에 남의 답글이 달린 것부터 지워진 댓글 자리로 바꾼다', async () => {
   const statements = [];
   const client = {

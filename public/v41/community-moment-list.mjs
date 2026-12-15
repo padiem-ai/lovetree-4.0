@@ -123,7 +123,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
       if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
      // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 화면에서 행만 지우지 않고 다시 읽는다(#1846 2단계).
      await reloadComments();
-     if(box.isConnected)showCommentUndo({host:box,restore:()=>api.restoreComment(comment.id,{shareId,momentId:moment.id}),onRestored:()=>reloadComments()});
+     if(answer.canRestore&&box.isConnected)showCommentUndo({host:box,restore:()=>api.restoreComment(comment.id,{shareId,momentId:moment.id}),onRestored:()=>reloadComments()});
     };
     tools.append(remove);
     item.append(tools);
@@ -140,19 +140,20 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
     const answer=await api.momentComment(shareId,moment.id,input.value,comment.id);
     submit.disabled=false;
     if(!answer.ok){if(answer.code==='login_required')return;showNote(serverMessage(answer,'답글을 남기지 못했어요.'),answer.status===401);return;}
-    if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);notifyStats();}
+    if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.filter(comment=>!comment.deleted).length;paintToggle(true);notifyStats();}
    };
    return write;
   };
   const paintComments=(list)=>{
    const threads=commentThreads(list);
-   commentHost.replaceChildren(...(threads.length?threadNodes({threads,rowFor:commentRowFor,formFor:commentFormFor,requireLogin}):[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
+   const onRestore=async(comment,button)=>{button.disabled=true;const answer=await api.restoreComment(comment.id,{shareId,momentId:moment.id});if(answer.ok)await reloadComments();else{button.disabled=false;showNote(serverMessage(answer,'댓글을 되살리지 못했어요.'),answer.status===401);}};
+   commentHost.replaceChildren(...(threads.length?threadNodes({threads,rowFor:commentRowFor,formFor:commentFormFor,onRestore,requireLogin}):[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
   };
   // 삭제·답글 뒤에는 서버 목록을 다시 읽는다 — 지운 부모는 자리 표시로 오고 그 아래 답글이 남는다.
   const reloadComments=async()=>{
    const answer=await api.momentComments(shareId,moment.id);
    if(!answer.ok||!Array.isArray(answer.comments)){showNote(serverMessage(answer,'댓글을 불러오지 못했어요.'),answer.status===401);return false;}
-   commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);notifyStats();box.dataset.loaded='1';return true;
+   commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.filter(comment=>!comment.deleted).length;paintToggle(!box.hidden);notifyStats();box.dataset.loaded='1';return true;
   };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini','댓글 남기기');
   input.maxLength=1000;input.required=true;input.placeholder='이 순간에 남길 말을 적어 주세요.';submit.type='submit';
@@ -170,7 +171,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    }
    input.value='';note.hidden=true;
    // 서버가 돌려 준 그 댓글을 그 자리에 더한다(POST 응답 {comment}) — 트리 댓글 묶음과는 섞이지 않는다.
-   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);notifyStats();}
+   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.filter(comment=>!comment.deleted).length;paintToggle(!box.hidden);notifyStats();}
   };
   toggle.onclick=async()=>{
    const open=box.hidden;

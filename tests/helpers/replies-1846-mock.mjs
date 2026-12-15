@@ -52,7 +52,7 @@ export async function installReplyRoutes(ctx,base,state){
   const path=url.pathname,method=route.request().method();
   const body=()=>{try{return route.request().postDataJSON();}catch{return {};}};
   const byId=path.match(/^\/api\/community\/comments\/([^/]+)$/);
-  if(byId&&method==='DELETE'){for(const list of Object.values(state.comments))remove(list,byId[1]);return json(route,200,{deleted:true});}
+  if(byId&&method==='DELETE'){for(const list of Object.values(state.comments))remove(list,byId[1]);return json(route,200,{deleted:true,canRestore:true});}
   const byIdRestore=path.match(/^\/api\/community\/comments\/([^/]+)\/restore$/);
   if(byIdRestore&&method==='POST'){const row=restore(byIdRestore[1]);return row?json(route,200,{comment:row}):json(route,404,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});}
   if(path==='/api/public/moments')return json(route,200,{items:SHORTS_ITEMS,total:SHORTS_ITEMS.length,groups:[]});
@@ -68,7 +68,7 @@ export async function installReplyRoutes(ctx,base,state){
    if(!list)return json(route,200,{comments:[]});
    if(method==='GET')return json(route,200,{comments:list});
    if(method==='POST')return json(route,201,{comment:make(list,body())});
-   if(method==='DELETE'){remove(list,moment[2]);return json(route,200,{deleted:true});}
+   if(method==='DELETE'){remove(list,moment[2]);return json(route,200,{deleted:true,canRestore:true});}
   }
   if(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/.test(path))return json(route,200,{hearts:0,aiHearts:0,comments:state.comments[MOMENT_LIST_ID]?.length||0,hearted:false});
   if(/^\/api\/community\/shares\/[^/]+\/stats$/.test(path))return json(route,200,{stats:{hearts:0,favorites:0,comments:5,favored:false,hearted:false,reactions:{heart:0},mine:[]}});
@@ -79,7 +79,7 @@ export async function installReplyRoutes(ctx,base,state){
    const list=state.comments.tree;
    if(method==='GET')return json(route,200,{comments:list});
    if(method==='POST')return json(route,201,{comment:make(list,body())});
-   if(method==='DELETE'){remove(list,tree[1]);return json(route,200,{deleted:true});}
+   if(method==='DELETE'){remove(list,tree[1]);return json(route,200,{deleted:true,canRestore:true});}
   }
   if(path==='/api/community/shares')return json(route,200,{ok:true,items:[card()],totalVisible:1,groups:[],groupsAll:[],nextCursor:''});
   if(path.startsWith('/api/'))return json(route,200,{ok:true,items:[]});

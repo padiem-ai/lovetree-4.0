@@ -19,6 +19,7 @@ export const TEST_OWNERS = {
   "tests/v41-a11y-views.test.mjs": ["common"],
   "tests/v41-account-menu-2078.test.mjs": ["shell", "explore/settings"],
   "tests/v41-account-settings.test.mjs": ["explore/settings", "board"],
+  "tests/v41-media-trash-screen.test.mjs": ["explore/settings"],
   "tests/v41-auth-skin.test.mjs": ["shell"],
   "tests/v41-board-card-contrast.test.mjs": ["board"],
   "tests/v41-board-frame-height-2328.test.mjs": ["board"],
@@ -146,7 +147,8 @@ export const TEST_OWNERS = {
   "tests/v41-write-panel-868.test.mjs": ["shell"],
   "tests/v41-write-tab-462.test.mjs": ["shell", "book"],
   "tests/v41-explore-card-count-pad-2235.test.mjs": ["explore/settings"],
-  "tests/v41-explore-2633.test.mjs": ["explore/settings"]
+  "tests/v41-explore-2633.test.mjs": ["explore/settings"],
+  "tests/v41-visit-caption-1765.test.mjs": ["explore/settings", "book", "board", "map"]
 };
 
 // 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
@@ -154,6 +156,23 @@ export const SCREEN_SOURCE_OWNERS = Object.freeze({
   "public/v41/community-discover-views.mjs": ["explore/settings"],
   "public/v41/shell/message-share.mjs": ["shelf", "book"],
   "public/v41/shell/message-community.mjs": ["explore/settings"]
+});
+
+// #2750: 공유 소스가 바뀌면 방문 화면 시험(tests/v41-visit-caption-1765)이 골라져야 한다.
+// 이 시험은 화면 잡 기준 명령(baseline)에 없어 영역 소유만으로는 좁혀 고르기에 들어가지 못했다(#2733에서 못 잡음).
+// 그래서 소스 파일을 시험 파일로 직접 짚고, 브라우저 시험 환경값도 함께 적는다.
+export const SCREEN_SOURCE_TESTS = Object.freeze({
+  "server/share-service.js": ["tests/v41-visit-caption-1765.test.mjs"],
+  "server/public-share-access.js": ["tests/v41-visit-caption-1765.test.mjs"],
+  "server/share-visits-service.js": ["tests/v41-visit-caption-1765.test.mjs"],
+  "server/social-access.js": ["tests/v41-visit-caption-1765.test.mjs"],
+  "server/hidden-share.js": ["tests/v41-visit-caption-1765.test.mjs"],
+  "public/v41/shell/message-share.mjs": ["tests/v41-visit-caption-1765.test.mjs"],
+  "tests/helpers/visit-world-1929.mjs": ["tests/v41-visit-caption-1765.test.mjs"]
+});
+
+export const SCREEN_TEST_ENV = Object.freeze({
+  "tests/v41-visit-caption-1765.test.mjs": Object.freeze({ LT_1765_REQUIRE: "1" })
 });
 
 // Source-wide shared paths are separate from test owners. A change here affects every screen.

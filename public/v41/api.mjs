@@ -181,6 +181,10 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
   return {
     uploadMedia: (file, subject, id, signal, label) => { const headers={'content-type':file.type,'x-lovetree-subject':subject,'x-lovetree-upload-id':id}; if(label)headers['x-lovetree-file-name']=encodeURIComponent(String(label).slice(0,100)); return call('/api/media', {method:'POST', headers, body:file}, {requestTimeout:longTimeoutMs,signal}); },
     listMedia: () => call('/api/media', {method:'GET'}, {requestTimeout:longTimeoutMs}),
+    listMediaTrash: () => call('/api/media/trash', {method:'GET'}, {requestTimeout:longTimeoutMs}),
+    changeMediaTrash: (id, subject, purge) => call('/api/media/trash/'+encodeURIComponent(id), {
+      method:purge?'DELETE':'PATCH',headers:{'x-lovetree-subject':subject}
+    }, {requestTimeout:longTimeoutMs}),
     removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}, {requestTimeout:longTimeoutMs}),
     fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:longTimeoutMs}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),
