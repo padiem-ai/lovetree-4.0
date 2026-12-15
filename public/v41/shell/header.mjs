@@ -266,7 +266,9 @@ function flowNavigation(){
     b.removeAttribute('aria-hidden');
     b.disabled=false;b.title='';
   }
-  $('tree-views').setAttribute('aria-label','이 트리 보기');
+  // #2608: 묶음 이름은 화면 언어를 따른다(사전이 없으면 지금의 한국어 이름).
+  const treeViewsLabel = t('shell.treeViewsAria');
+  $('tree-views').setAttribute('aria-label', treeViewsLabel && treeViewsLabel !== 'shell.treeViewsAria' ? treeViewsLabel : '이 트리 보기');
   // #1094: 보기 방식(책/목록) 전환 묶음은 책 화면에서만, #1093 서재 진열 묶음은 서재 화면에서만 보인다.
   // #1092 후속: 둘러보기는 서재 위에 뜨는 화면이라 현재 화면 값이 서재로 남는다 — 둘러보기 화면에서는 둘 다 접는다.
   const entryScreen={'track32-bookshelf.html':'shelf','track59-sketchbook.html':'book','track58-pinboard.html':'board'}[getCurrent()]||'';

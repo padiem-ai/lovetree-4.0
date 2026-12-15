@@ -4,6 +4,7 @@ import { MSG } from '../frame-messages.mjs';
 // 여정 화면(iframe)과 셸 사이의 저장·이동·뒤로가기 기록을 이 파일 하나가 맡는다.
 import {journeyEntry, journeySavePlan, journeyRouteHash, parseJourneyRoute} from '../first-journey.mjs';
 import {closeDialog} from '../dialog-host.mjs';
+import {t} from '../i18n/index.mjs';
 
 export function createJourney(deps) {
   const {$} = deps;
@@ -102,7 +103,10 @@ export function createJourney(deps) {
     const frame = $('view');
     frame.hidden = false;
     deps.unguardFrame?.(frame);
-    frame.title = '러브트리 · 첫 여정';
+    // #2608: 프레임 이름은 화면 언어를 따른다(사전이 없으면 지금의 한국어 이름).
+    const journeyName = t('shell.screenJourney');
+    const journeyTitle = t('shell.frameTitle', { screen: journeyName && journeyName !== 'shell.screenJourney' ? journeyName : '첫 여정' });
+    frame.title = journeyTitle && journeyTitle !== 'shell.frameTitle' ? journeyTitle : '러브트리 · 첫 여정';
     const query = new URLSearchParams();
     if (subject) query.set('subject', subject);
     if (routed) query.set('step', String(start));
