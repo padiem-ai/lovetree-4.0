@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {showCommentUndo} from './comment-undo.mjs';
 import {communityBody} from './panel-templates/community.mjs';
 import {createDiscoverViewPicker,renderDiscoverPreview,startDiscoverPreviewCycle,stopDiscoverPreviewCycle} from './community-discover-views.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
@@ -651,7 +652,7 @@ if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)
     attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };

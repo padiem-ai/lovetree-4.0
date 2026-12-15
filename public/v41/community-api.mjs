@@ -56,6 +56,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   // #1846 2단계: parentId가 있으면 그 댓글의 답글이다(한 단계 — 서버가 부모를 확인한다).
   comment:(id,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments',{method:'POST',headers:{'idempotency-key':key('comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),
+  restoreComment:(id,scope)=>call(commentPath(id,scope)+'/restore',{method:'POST'}),
   // #1098 2단계: 순간 단위 ♡·댓글(서버 #1136의 순간 경로) — 통계 읽기·♡ 켜기/끄기·댓글 읽기/쓰기.
   // #1356: 순간 보기 세 가지 범위. '이 트리만'은 공개 조건에 shareId만 더하고, '내 순간'은 로그인 전용이다.
   publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12,orientation='',region=''}={})=>{

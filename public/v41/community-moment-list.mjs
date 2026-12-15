@@ -11,6 +11,7 @@ import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·쇼츠 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {attachTextTranslation} from './text-translation.mjs';
+import {showCommentUndo} from './comment-undo.mjs';
 import {readTheme} from './header-state.mjs';
 import {MSG} from './frame-messages.mjs';
 
@@ -122,6 +123,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
       if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
      // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 화면에서 행만 지우지 않고 다시 읽는다(#1846 2단계).
      await reloadComments();
+     if(box.isConnected)showCommentUndo({host:box,restore:()=>api.restoreComment(comment.id,{shareId,momentId:moment.id}),onRestored:()=>reloadComments()});
     };
     tools.append(remove);
     item.append(tools);

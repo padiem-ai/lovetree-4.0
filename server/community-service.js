@@ -1134,6 +1134,26 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
    return {deleted:true};
   },
+  async restoreComment(subjectId,commentId,scope){
+   await rate(subjectId,'comment',12);
+   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   const comment=await communityRepo.getComment({productId,commentId});
+   if(!comment||(scope&&(scope.shareId!==comment.shareId||scope.momentId!==(comment.momentId||''))))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   if(comment.subjectId!==subjectId)throw new ApiError(403,'comment_forbidden','이 댓글을 되살릴 수 없어요.');
+   if(comment.status==='hidden')throw new ApiError(403,'comment_forbidden','운영자가 숨긴 댓글은 되살릴 수 없어요.');
+   const share=comment.targetKind==='moment'
+    ? (await publicMoment(comment.shareId,comment.momentId,subjectId,'comment_blocked')).share
+    : await activeShare(comment.shareId,subjectId,'comment_blocked');
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([comment]));
+   const shape=async row=>publicComment(row,subjectId,{handles,ownerId:share.subjectId,aiTester:await aiTesterFor({admin,productId,subjectId})});
+   if(comment.status==='visible')return shape(comment);
+   // 지운 시각은 삭제 때 남은 updated_at이다 — 지워진 댓글은 고칠 수 없어 그 뒤로 바뀌지 않는다.
+   const limitMs=30*24*60*60*1000,deletedAt=Date.parse(comment.updatedAt||'');
+   if(!Number.isFinite(deletedAt)||now()-deletedAt>limitMs)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
+   const row=await communityRepo.restoreComment({productId,commentId,subjectId,deletedAfter:new Date(now()-limitMs).toISOString()});
+   if(!row)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
+   return shape(row);
+  },
   async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
   // 여러 번 신고해도 client_key 유일 제약으로 한 번으로 셈(기존 트리 신고 규칙과 같다).
@@ -1733,6 +1753,12 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    const body=method==='DELETE'?await service.deleteComment(who.subjectId,commentId,scope)
     : {comment:await service.updateComment(who.subjectId,commentId,jsonBody(request).body,scope)};
    return {status:200,body,headers:NO_STORE};
+  }
+  const commentRestore=path.match(/^\/api\/community\/(?:shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?)?comments\/([A-Za-z0-9_-]{1,80})\/restore$/);
+  if(commentRestore&&method==='POST'){
+   const who=await principal(request);
+   const [,shareId,momentId='',commentId]=commentRestore,scope=shareId?{shareId,momentId}:null;
+   return {status:200,body:{comment:await service.restoreComment(who.subjectId,commentId,scope)},headers:NO_STORE};
   }
   const action=path.match(/^\/api\/community\/shares\/([^/]+)\/(favorite|reaction|report|block)$/);
   if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};if(kind==='block'&&method==='DELETE')return {status:200,body:await service.unblock(who.subjectId,shareId),headers:NO_STORE};}

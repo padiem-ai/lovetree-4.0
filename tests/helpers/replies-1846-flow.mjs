@@ -59,6 +59,15 @@ export async function exerciseReplies(page,{root,list,prefix,width,height,label}
  assert.equal(await page.locator(list+' .community-comment.is-deleted .community-reply-open').count(),0,label+' 지운 부모에는 답글 단추 없음');
  await expandReplies(page,list);
  assert.equal(await hasText(page,list,REPLY_TEXT),true,label+' 지운 부모 아래 답글 유지');
+ // 지운 직후 되돌리기 띠가 떠 있고, 누르면 부모 댓글이 본문 그대로 돌아온다. 아래 흐름은 지운 상태부터 이어진다.
+ const undo=page.locator(root+' .community-comment-undo button').first();
+ await undo.waitFor();
+ assert.ok((await undo.boundingBox()).height>=44,label+' 되돌리기 단추 44px 이상');
+ await undo.click();
+ await page.waitForFunction(sel=>document.querySelectorAll(sel+' .community-comment.is-deleted').length===0,list);
+ assert.equal(await page.evaluate(sel=>[...document.querySelectorAll(sel+' .community-comment p')].some(node=>node.textContent==='부모 댓글'),list),true,label+' 되살린 부모 댓글 본문');
+ await page.locator(list+' > .community-comment').first().locator('button').filter({hasText:'삭제'}).first().click();
+ await page.locator(list+' .community-comment.is-deleted').first().waitFor();
  await auditReplyControls(page,root,width,height,label);
  return {parentId:prefix+'-parent'};
 }

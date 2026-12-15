@@ -436,6 +436,12 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return commentRow(row);
    });
   },
+  // 지운 댓글 되살리기: 본인 댓글만, status='deleted'이고 지운 시각(updated_at) 기준 기간 안에만.
+  async restoreComment({productId,commentId,subjectId,deletedAfter}){
+   const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='visible',updated_at=now()
+     WHERE product_id=$1 AND comment_id=$2 AND subject_id=$3 AND status='deleted' AND updated_at>=$4::timestamptz RETURNING *`,[productId,commentId,subjectId,deletedAfter]);
+   return rows[0]?commentRow(rows[0]):null;
+  },
   async createReport(input){
    // #2351 2단계: 순간 신고는 moment_id를 함께 넣는다. 칸이 없는 배포 구간(42703)에서는
    // 옛 모양으로 다시 넣어 신고 자체는 살린다(순간 대상 정보는 적용 뒤부터 붙는다).
