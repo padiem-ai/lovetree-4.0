@@ -27,7 +27,10 @@ async function clickToolbar(frame, selector) {
     await button.waitFor({ state: 'visible', timeout: 5000 });
   }
   await button.click();
-  if (openedMore) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+  // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 아직 열려 있을 때만 다시 눌러 닫는다.
+  if (openedMore && !(await frame.evaluate(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true))) {
+    await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+  }
 }
 
 function serve(root) {
