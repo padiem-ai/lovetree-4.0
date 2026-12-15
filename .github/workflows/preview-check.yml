@@ -3277,6 +3277,7 @@ jobs:
     outputs:
       previewUrl: ${{ steps.preview.outputs.url }}
       postdeploy: ${{ steps.verdict.outcome }}
+      previewMissing: ${{ steps.preview-env.outputs.missing }}
     env:
       PR_SHA: ${{ github.event.pull_request.head.sha }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -3309,8 +3310,10 @@ jobs:
         id: preview
         run: node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "$PR_SHA" --wait 600
       - name: 판정(환경 문제 — 미리보기 배포 없음)
+        id: preview-env
         if: steps.preview.outputs.url == ''
         run: |
+          echo "missing=true" >> "$GITHUB_OUTPUT"
           echo "환경 문제: 이 커밋의 미리보기 배포를 찾지 못했다 — Pages 연결 뒤에는 postdeploy 검사가 실패로 처리한다" >> "$GITHUB_STEP_SUMMARY"
       - name: postdeploy 로그아웃 검사
         if: steps.preview.outputs.url != ''

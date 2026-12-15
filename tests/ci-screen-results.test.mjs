@@ -124,6 +124,11 @@ test('필수 배포 검사는 주소 누락, 미실행, 실패를 모두 거부�
     { result: 'failure' }
   ]) assert.equal(checkScreenResults({ ...needs, deploy }).ok, false);
   assert.equal(checkScreenResults(needs).ok, true);
+  // 환경 미연결(Pages 없음)을 배포 잡이 명시했을 때만 통과하고 사유를 남긴다.
+  const envMissing = { result: 'success', outputs: { previewUrl: '', postdeploy: 'skipped', previewMissing: 'true' } };
+  const envOutcome = checkScreenResults({ ...needs, deploy: envMissing });
+  assert.equal(envOutcome.ok, true);
+  assert.match(envOutcome.previewNote, /미리보기 배포 없음/);
   const deployOnly = results('skipped', gate('success', 'false', 'true'));
   assert.equal(checkScreenResults({ ...deployOnly, deploy: { result: 'skipped' } }).ok, false);
   delete needs['screen-changes'].outputs.preview_required;
