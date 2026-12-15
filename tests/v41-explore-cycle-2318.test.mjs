@@ -368,3 +368,106 @@ test('#2718 둘러보기 390: 영문 주간 담기 문구가 날짜와 집계를
     } finally { await ctx.close(); }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+
+function measureFailedCover(el) {
+  const surface = el.closest('.community-cover');
+  const slot = surface.closest('.community-discover-cycle');
+  const cover = surface.getBoundingClientRect();
+  const clip = slot?.getBoundingClientRect() ?? cover;
+  const area = el.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const boxes = [...range.getClientRects()];
+  const badges = [...surface.querySelectorAll('.community-cover-badge')].map(badge => badge.getBoundingClientRect());
+  const gap = Math.min(...badges.map(badge => badge.top)) - Math.max(...boxes.map(box => box.bottom));
+  const outside = (box, bounds) => bounds.some(rect =>
+    box.left < rect.left || box.right > rect.right || box.top < rect.top || box.bottom > rect.bottom);
+  return {text:el.textContent, lines:boxes.length, badges:badges.length, gap,
+    rotating:!!slot, badgeClipped:badges.some(badge => outside(badge,[cover,clip])),
+    clipped:boxes.some(box => outside(box,[cover,clip,area]))};
+}
+
+function rotatingCoverLayout(slot) {
+  const card = slot.closest('.community-card');
+  const below = ['.community-card-title','.community-card-handle','.community-card-footer'];
+  return [slot.getBoundingClientRect().height, card.getBoundingClientRect().height,
+    ...below.map(selector => card.querySelector(selector).getBoundingClientRect().top)];
+}
+
+async function checkFailedCovers(t, rotating) {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const covers = [
+    {tree:publicTree('긴 영문 표지', 0, XY), title:'FirstLiveEncore'.repeat(5) + 'Lives'},
+    {tree:publicTree('긴 한글 표지', 1, XY), title:'처음무대의기억을다시꺼내며'.repeat(7).slice(0,80)}
+  ];
+  const world = await startVisitWorld({ownerShelf: covers.map(({tree}) => ({tree, visibility:'public'}))});
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    for (const [width, height] of [[360,740], [390,740], [1440,900]]) {
+      const ctx = await browser.newContext({viewport:{width,height}, reducedMotion:'no-preference'});
+      try {
+        await ctx.route('**/*', route => new URL(route.request().url()).origin === world.origin ? route.continue() : route.abort());
+        await ctx.route(world.origin+'/api/community/shares?**', async route => {
+          const response = await route.fetch();
+          const body = await response.json();
+          for (const item of body.items) {
+            const {title} = covers.find(({tree}) => item.title === tree.title);
+            item.cover = {type:'photo', title, url:world.origin+'/missing-cover-2718.jpg'};
+          }
+          await route.fulfill({response,json:body});
+        });
+        await ctx.route('**/missing-cover-2718.jpg', route => route.fulfill({status:404}));
+        if (rotating) {
+          // 저장한 순환 설정이 있는 방문자로 들어가 실제 표지 단계에서 404를 받는다.
+          await ctx.addInitScript(() => localStorage.setItem('lt41.discover.cardRotate','1'));
+          await ctx.clock.install();
+        }
+        const page = await ctx.newPage();
+        await page.goto(world.origin+'/v41/#explore');
+        await page.evaluate(() => document.fonts.ready);
+        const results = [];
+        for (const {tree,title} of covers) {
+          const fallback = cardOf(page,tree.title).locator('.community-cover-fallback');
+          await fallback.waitFor({state:'visible',timeout:10000});
+          const result = await fallback.evaluate(measureFailedCover);
+          t.diagnostic(`${width}px ${tree.title}: 줄 ${result.lines}, 배지 위 ${result.gap.toFixed(1)}px, 글자 잘림 ${result.clipped}, 배지 잘림 ${result.badgeClipped}`);
+          assert.equal(result.text,title);
+          assert.ok(result.lines > 1, '긴 대체 문구가 여러 줄로 그려진다');
+          assert.ok(result.badges > 0, '순간 개수 배지가 그려진다');
+          assert.equal(result.rotating,rotating,'설정에 맞는 표지 칸에서 측정한다');
+          results.push({name:tree.title,gap:result.gap,clipped:result.clipped,badgeClipped:result.badgeClipped});
+        }
+        assert.deepEqual(results.filter(result => result.clipped || result.badgeClipped || result.gap < 2), [],
+          '대체 문구와 모든 배지가 표지 안에서 읽히고 사이에 최소 2px가 남는다');
+        if (rotating) {
+          const slots = await page.locator('.community-discover-cycle').all();
+          assert.equal(slots.length,covers.length);
+          const layout = await Promise.all(slots.map(async slot => {
+            assert.equal(await slot.getAttribute('data-cycle-view'),'tree');
+            return slot.evaluate(rotatingCoverLayout);
+          }));
+          for (const stage of ['board','map','tree']) {
+            await page.clock.fastForward(4000);
+            for (const [index,slot] of slots.entries()) {
+              assert.equal(await slot.getAttribute('data-cycle-view'),stage);
+              assert.equal(await slot.locator('.is-cycle-on').getAttribute('data-cycle-stage'),stage);
+              assert.deepEqual(await slot.evaluate(rotatingCoverLayout),layout[index],
+                `${width}px ${stage}: 순환 칸·카드 높이와 아래 글 및 링크 위치가 그대로다`);
+            }
+          }
+          t.diagnostic(`${width}px 순환 칸 높이 ${layout.map(bounds => bounds[0].toFixed(1)).join('/')}px, 단계 전환 뒤 높이와 아래 글·링크 이동 0px`);
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+}
+
+test('#2718 표지 사진 실패: 긴 순간 이름도 표지 안에서 읽힌다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, t => checkFailedCovers(t,false));
+
+test('#2718 순환 표지 사진 실패: 문구와 배지가 보이고 순환 중 카드 높이가 유지된다', {
+  skip: !REQUIRE && !available, timeout: 60000
+}, t => checkFailedCovers(t,true));

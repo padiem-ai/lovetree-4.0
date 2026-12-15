@@ -73,7 +73,11 @@
 #community-panel .community-cover-art{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
 #community-panel .community-cover-image{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 #community-panel .community-cover-image.lt-video-thumb-image{object-fit:contain}
-#community-panel .community-cover-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:20px;color:var(--lt-pearl);font-size:14px;text-align:center}
+/* 글이 길면 대체 표지만 높아진다. 배지에는 별도 줄을 쓰고 표지 안쪽 스크롤은 만들지 않는다. */
+#community-panel .community-cover:has(.community-cover-fallback){display:grid;min-height:auto;grid-template-rows:minmax(min-content,1fr) auto;overflow:clip}
+#community-panel .community-cover:has(.community-cover-fallback) .community-cover-art{position:static;min-width:0;min-height:min-content}
+#community-panel .community-cover-fallback{position:static;display:block;min-width:0;align-content:center;padding:6px 8px;color:var(--lt-pearl);font-size:14px;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+#community-panel .community-cover:has(.community-cover-fallback) .community-cover-badges{position:relative;inset:auto;margin:0 10px 10px}
 /* #1322: 모든 배지는 같은 자리·같은 크기로 아래 한 줄에 모인다. */
 #community-panel .community-cover-badges{position:absolute;z-index:3;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #community-panel .community-cover-badge{display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-ink);color:var(--lt-paper);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
@@ -89,6 +93,9 @@
 /* #2318 카드 미리보기 순환: 단계들은 같은 칸에 겹쳐 쌓고 opacity 300ms로만 바꾼다(카드 크기 그대로). */
 #community-panel .community-discover-cycle{position:relative;display:block;width:100%;aspect-ratio:.95;overflow:hidden;background:var(--lt-stage)}
 #community-panel .community-discover-cycle>*{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .3s ease}
+/* #2318: 실패한 표지만 순환 칸 높이를 잡는다. 다른 단계는 겹쳐 놓아 바뀔 때 높이가 그대로다. */
+#community-panel .community-discover-cycle:has(>.community-cover .community-cover-fallback){overflow:clip}
+#community-panel .community-discover-cycle>.community-cover:has(.community-cover-fallback){position:relative;inset:auto;height:auto}
 #community-panel .community-discover-cycle>.is-cycle-on{opacity:1}
 #community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-card-info-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-card-info-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
