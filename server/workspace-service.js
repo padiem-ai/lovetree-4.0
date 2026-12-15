@@ -498,9 +498,14 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         // #1871: 바뀐 트리만 검증해 보관 원본에 합친다. 순서가 오거나(treeOrder) 트리 수 상한·inbox 중복처럼
         // 문서 전체를 봐야 하는 경우만 아래 전체 검증 경로로 처리한다.
         const upsertById = new Map(upsert.map(tree => [tree.id, new Set(tree.moments.map(m => m.id))]));
+        const upsertPathIds = new Map(upsert.map(tree => [tree.id, new Set((tree.paths ?? []).map(path => path.id))]));
         const couldDelete = remove.length || stored?.doc?.trees?.some(tree => {
           const ids = upsertById.get(tree?.id);
-          return ids && Array.isArray(tree.moments) && tree.moments.some(m => !ids.has(m?.id));
+          if (!ids || !Array.isArray(tree.moments)) return false;
+          // 순간이 줄었을 때뿐 아니라 길이 사라졌을 때도 삭제 판정(휴지통 보관)이 필요하다.
+          const pathIds = upsertPathIds.get(tree.id);
+          return tree.moments.some(m => !ids.has(m?.id))
+            || (Array.isArray(tree.paths) && tree.paths.some(path => !pathIds.has(path.id)));
         });
         const priorScan = couldDelete ? readStoredDocument(stored?.doc) : null;
         // A raw quarantined tree is not an actionable target, even when it has a valid ID.
