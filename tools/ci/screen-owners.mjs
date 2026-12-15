@@ -2,6 +2,7 @@
 // Unknown tests fail open to all. Common tests are consolidated into screen-common-a/b.
 export const TEST_OWNERS = {
   "tests/admin-view.test.mjs": ["common"],
+  "tests/helper-close-1958.test.mjs": ["common"],
   "tests/save-state-1985.test.mjs": ["shell"],
   "tests/updates-card-611-followup.test.mjs": ["explore/settings", "book"],
   "tests/updates-screen-611.test.mjs": ["explore/settings"],
@@ -100,6 +101,7 @@ export const TEST_OWNERS = {
   "tests/v41-tiktok-detail-791.test.mjs": ["home", "book", "board"],
   "tests/v41-moment-detail-2230.test.mjs": ["home"],
   "tests/v41-detail-fan-picks-818.test.mjs": ["home"],
+  "tests/v41-detail-new-stage-2368.test.mjs": ["home"],
   "tests/v41-stale-sync-2329.test.mjs": ["home", "shelf"],
   "tests/v41-my-news-screen-1098.test.mjs": ["explore/settings"],
   "tests/v41-network-toolbar-517.test.mjs": ["map"],

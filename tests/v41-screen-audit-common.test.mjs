@@ -101,9 +101,10 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
 
 
 test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤·정원에서 겹침·잘림·흔적 값·작은 글자가 0이다', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
+  const auditRequest = process.env.LT_SCREEN_AUDIT_SCREENS || 'all';
+  const auditAreas = new Set(auditRequest.split(','));
+  assert.ok(auditRequest === 'all' || [...auditAreas].every(x => ['home','board','book','shelf','map','shell','explore/settings'].includes(x)), 'invalid audit areas');
   if (skip) assert.fail(`미리보기 검사에서는 건너뜀이 실패다 — ${skip}`);
-  const server = await serve({ '/share-host.html': shareHost, '/home-host.html': homeHost, '/graph-host.html': graphHost });
-  const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
   const known = [], fresh = [];
   const SIZES = [[1440, 900], [390, 844]];
@@ -115,9 +116,8 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   for (const theme of ['night', 'garden']) for (const size of SIZES) if (!SHARD || SHARD === shardOf(theme, size[0])) COMBOS.push([size, theme]);
 
   // 한 조합(크기·테마)을 돌고 실패 줄을 돌려준다.
-  const auditRequest = process.env.LT_SCREEN_AUDIT_SCREENS || 'all';
-  const auditAreas = new Set(auditRequest.split(','));
-  assert.ok(auditRequest === 'all' || [...auditAreas].every(x => ['home','board','book','shelf','map','shell','explore/settings'].includes(x)), 'invalid audit areas');
+  const server = await serve({ '/share-host.html': shareHost, '/home-host.html': homeHost, '/graph-host.html': graphHost });
+  const base = `http://127.0.0.1:${server.address().port}`;
   const auditSelected = (...owners) => auditRequest === 'all' || owners.includes('common') || owners.some(x => auditAreas.has(x));
   const runCombo = async ([width, height], theme) => {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });

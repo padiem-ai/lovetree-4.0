@@ -439,6 +439,28 @@ export function collectExcludeVideoIds(trees, limit = FIND_EXCLUDE_LIMIT) {
   return out;
 }
 
+/** 브라우저가 보낸 제외 영상 id(순간 자세히 보기의 '새 무대 찾기' — 이 순간의 영상과 1단계 카드) — 실제 영상 id만, 중복·상한을 지킨다. */
+export function clientExcludeVideoIds(value, limit = FIND_EXCLUDE_LIMIT) {
+  const out = [];
+  for (const raw of Array.isArray(value) ? value : []) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!YOUTUBE_VIDEO_ID.test(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** 브라우저가 보낸 제외(이 순간·1단계 카드) + 이 사용자가 이미 담은 영상 — 겹치지 않게 합쳐 상한까지. */
+export function mergeExcludeVideoIds(client = [], owned = [], limit = FIND_EXCLUDE_LIMIT) {
+  const out = [];
+  for (const id of [...client, ...owned]) {
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** find 요청 본문(Chat 계약 mode=find). moment는 순간 화면에서 연 때만 서버가 찾은 것만 실린다. */
 export function buildFindRequest({ subjectId, query = '', locale = 'ko', tree = null, moment = null, excludeVideoIds = [], userHashSecret = '' } = {}) {
   const context = {};
@@ -707,7 +729,8 @@ export function createAssistJsonHandler({
           if (!moment) throw new ApiError(404, 'moment_not_found', '순간을 찾을 수 없어요.');
         }
         if (!query && !tree && !moment) throw new ApiError(400, 'find_invalid_request', '찾을 문장이나 트리가 필요해요.');
-        const excludeVideoIds = collectExcludeVideoIds(treeList);
+        // #2368 2단계: 브라우저가 보낸 제외(이 순간의 영상 + 1단계 '같은 노래 다른 무대' 카드)를 내가 이미 담은 영상과 합친다.
+        const excludeVideoIds = mergeExcludeVideoIds(clientExcludeVideoIds(body?.exclude_video_ids), collectExcludeVideoIds(treeList));
         const payload = buildFindRequest({ subjectId: principal.subjectId, query, locale, tree, moment, excludeVideoIds, userHashSecret });
         // #2528: import_sort·캡처 상담과 같은 등급 싣기 — 없으면 창구가 free로 보고 하루 20번에 거른다.
         if (unlimited && tierSupport.shouldSend()) {

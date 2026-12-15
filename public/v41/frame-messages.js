@@ -110,7 +110,8 @@
     treesSaved: fromShell('lt41-trees-saved', 'background?, treeId?, momentId?'),
     viewReady: fromView('lt41-view-ready', 'transitionToken, documentId, view, screen, shareId'),
     viewer: fromView('lt41-viewer', 'open'),
-    write: fromView('lt41-write', 'mode, treeId?, momentId?, parentId?, focusTitle?'),
+    // #2368 2단계: url이 있으면 그 주소를 채운 쉬운 추가 확인을 연다(순간 자세히 보기의 '새 무대 찾기' → '순간으로 담기').
+    write: fromView('lt41-write', 'mode, treeId?, momentId?, parentId?, focusTitle?, url?'),
   });
 
   // 화면이 받는 셸→화면 메시지인지 보는 공통 확인 (#1161).

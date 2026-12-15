@@ -88,6 +88,7 @@
       {"file":"tests/v41-token-color-886.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TOKEN_COLOR_886_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-common-c": [
+      {"file":"tests/helper-close-1958.test.mjs","command":"run: node --test","timeoutMinutes":1,"env":{"LT_SCREEN_AUDIT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-a11y-514-remaining.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_A11Y514_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-frame-blank-996.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]}
     ],
@@ -106,6 +107,7 @@
     "screen-home-detail": [
       {"file":"tests/v41-bookmark-import-2520-finish.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_BOOKMARK_IMPORT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-detail-fan-picks-818.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_FAN_PICKS_818_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-detail-new-stage-2368.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_DETAIL_NEW_STAGE_2368_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-add-1349.test.mjs","command":"run: node --test","timeoutMinutes":20,"env":{"LT_HOME_ADD_1349_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-screen-952-moments.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_HOME_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-moment-detail-2230.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENT_DETAIL_2230_REQUIRE":"'1'"},"retry":[]},

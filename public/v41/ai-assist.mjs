@@ -35,11 +35,15 @@ function cleanFindItem(raw) {
 // #2685: 서버 find 예산(30초)+결과 확인 여유. 기한을 넘기면 timeout 안내로 끝낸다(무한 대기·빈칸 방지).
 export const FIND_CLIENT_TIMEOUT_MS = 75_000;
 export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null, timeoutMs = FIND_CLIENT_TIMEOUT_MS } = {}) {
+  // #2368 2단계: 이 순간의 영상과 1단계 카드처럼 '빼 줘' 영상 id는 서버가 받는 이름 그대로 exclude_video_ids로 보낸다.
+  const exclude = [...new Set((Array.isArray(payload.exclude_video_ids) ? payload.exclude_video_ids : [])
+    .filter(id => typeof id === 'string' && VIDEO_ID_RE.test(id)))].slice(0, 50);
   const body = {
     query: typeof payload.query === 'string' ? payload.query.slice(0, 300) : '',
     locale: payload.locale === 'en' ? 'en' : 'ko',
     ...(payload.tree_id ? { tree_id: String(payload.tree_id) } : {}),
-    ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {})
+    ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {}),
+    ...(exclude.length ? { exclude_video_ids: exclude } : {})
   };
   const controller = new AbortController();
   let timedOut = false;
