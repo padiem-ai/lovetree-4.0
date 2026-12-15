@@ -3,7 +3,24 @@ import { MAX_LINKS, validateState, validateTrash } from '../public/v41/domain.mj
 import { ApiError } from './errors.js';
 
 const MAX_TRASH_BYTES = 16 * 1024 * 1024;
+// 한 건당 상한(#2703 1단계 결정): 새로 휴지통에 넣는 항목은 4 MiB 이하여야 하고,
+// 넘으면 그 삭제를 막아 알린다. 이미 들어 있는 항목의 전체 보관 한도(16 MiB)는 그대로라
+// 기존에 들어 있던 큰 항목도 되살릴 수 있다.
+export const MAX_TRASH_ITEM_BYTES = 4 * 1024 * 1024;
 const TRASH_AGE = 30 * 86400000;
+
+export function trashEntryBytes(entry) {
+  return Buffer.byteLength(JSON.stringify(entry), 'utf8');
+}
+
+// 새 항목만 검사한다. 이미 휴지통에 있는 항목은 이 검사의 대상이 아니다.
+export function assertTrashItemsWithinLimit(entries) {
+  for (const entry of entries) {
+    if (trashEntryBytes(entry) > MAX_TRASH_ITEM_BYTES) {
+      throw new ApiError(413, 'trash_item_too_large', '삭제할 항목이 너무 커서 최근 삭제에 넣을 수 없어요. 지우지 않았어요.');
+    }
+  }
+}
 
 export function storedTrash(doc) {
   if (!doc || !Object.hasOwn(doc, 'trash')) return [];
@@ -17,7 +34,7 @@ export function retainTrash(entries, now) {
   for (const entry of entries) {
     const time = typeof entry?.deletedAt === 'string' ? Date.parse(entry.deletedAt) : NaN;
     if (!Number.isFinite(time) || time <= now - TRASH_AGE) continue;
-    const bytes = Buffer.byteLength(JSON.stringify(entry), 'utf8');
+    const bytes = trashEntryBytes(entry);
     total += bytes + (live.length ? 1 : 0);
     live.push({ entry, time, index: live.length, bytes });
   }
