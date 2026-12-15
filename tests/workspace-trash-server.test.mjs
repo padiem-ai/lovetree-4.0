@@ -289,3 +289,163 @@ test('overlapping requests with the same trash command key commit only once and 
   assert.deepEqual(await firstResult, saved);
   assert.equal((await repo.load(principal)).revision, 3);
 });
+
+const STAMP = '2026-01-01T00:00:00.000Z';
+const pathOf = (id, title, momentIds) => ({ id, title, reflection: '감상', momentIds, createdAt: STAMP, updatedAt: STAMP, public: false });
+const treeWithPaths = () => {
+  let a = add(add(make(), '둘째'), '셋째');
+  const [m1, m2, m3] = a.moments;
+  return validateState(state({ ...a, paths: [pathOf('p1', '첫 길', [m1.id, m2.id]), pathOf('p2', '봄날 길', [m2.id, m3.id]), pathOf('p3', '마지막 길', [m1.id])] })).trees[0];
+};
+
+test('path deletion keeps the original path in trash and restores it at the original index (PUT)', async () => {
+  const { put, patch, read } = setup();
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await put(state({ ...a, paths: a.paths.filter(path => path.id !== 'p2') }), 1);
+  assert.equal(removed.state.trash.length, 1);
+  const [entry] = removed.state.trash;
+  const { moments: _m, paths: _p, ...shell } = a;
+  assert.deepEqual({ ...entry, id: null, deletedAt: null }, {
+    id: null, deletedAt: null, kind: 'path', treeId: a.id, treeIndex: 0, title: '봄날 길',
+    tree: shell,
+    pathId: 'p2', path: a.paths[1], index: 1
+  });
+  assert.deepEqual(removed.state.trees[0].paths.map(path => path.id), ['p1', 'p3']);
+  const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 2);
+  assert.equal(restored.restoreNotice, undefined);
+  assert.deepEqual(restored.state.trees[0].paths, a.paths);
+  assert.deepEqual(restored.state.trash, []);
+  assert.deepEqual(restored.state, await read());
+});
+
+test('PATCH path deletion is also kept, and a stale revision cannot overwrite it', async () => {
+  const { put, patch, read } = setup();
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await patch({ trees: { upsert: [{ ...a, paths: a.paths.filter(path => path.id !== 'p1') }] } }, 1);
+  assert.deepEqual(removed.state.trash.map(entry => [entry.kind, entry.pathId]), [['path', 'p1']]);
+  await assert.rejects(put(state(a), 1), { code: 'revision_conflict' });
+  const after = await read();
+  assert.deepEqual(after.trash.map(entry => entry.pathId), ['p1'], '오래된 revision은 휴지통을 지우지 않는다');
+  assert.deepEqual(after.trees[0].paths.map(path => path.id), ['p2', 'p3'], '오래된 revision은 되살리지 않는다');
+});
+
+test('restoring a path keeps only moments that still exist and says so', async () => {
+  const { put, patch } = setup();
+  const a = treeWithPaths();
+  const [, m2] = a.moments;
+  await put(state(a), 0);
+  const withoutP2 = { ...a, paths: a.paths.filter(path => path.id !== 'p2') };
+  const deleted = await patch({ trees: { upsert: [withoutP2] } }, 1);
+  const entry = deleted.state.trash.find(item => item.pathId === 'p2');
+  assert.ok(entry, '길 삭제가 휴지통에 남는다');
+  await put(state(removeMoment(withoutP2, m2.id)), 2);
+  const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 3);
+  assert.equal(restored.restoreNotice, 'path_moments_missing');
+  const paths = restored.state.trees[0].paths;
+  assert.deepEqual(paths.map(path => path.id), ['p1', 'p2', 'p3']);
+  assert.deepEqual(paths[1].momentIds, [a.moments[2].id], '지워진 순간은 빠지고 남은 순간만 순서대로 남는다');
+  assert.equal(paths[1].title, '봄날 길');
+});
+
+test('path trash entries expire after 30 days like other entries', async () => {
+  let now = Date.parse('2026-10-01T00:00:00.000Z');
+  const { put, patch, read } = setup({ now: () => now });
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await patch({ trees: { upsert: [{ ...a, paths: a.paths.filter(path => path.id !== 'p3') }] } }, 1);
+  const entry = removed.state.trash.find(item => item.pathId === 'p3');
+  assert.ok(entry);
+  now += 30 * 86400000 - 1;
+  assert.deepEqual((await read()).trash.map(item => item.id), [entry.id]);
+  now += 1;
+  assert.deepEqual((await read()).trash, []);
+  await assert.rejects(patch({ trashAction: { kind: 'restore', id: entry.id } }, 2, 'expired-path'), { code: 'trash_not_found' });
+});
+
+test('16 MiB cap evicts the oldest entry even when it is a path', async () => {
+  const { repo, read } = setup({ now: () => Date.parse('2026-10-30T00:00:00.000Z') });
+  const a = treeWithPaths();
+  const pathEntry = {
+    id: 'old-path', kind: 'path', title: '봄날 길', deletedAt: '2026-10-12T00:00:00.000Z',
+    treeId: a.id, treeIndex: 0, tree: { id: a.id }, pathId: 'p2', path: a.paths[1], index: 1,
+    padding: '가'.repeat(5_592_300)
+  };
+  const treeEntry = { id: 'new-tree', kind: 'tree', title: 'new-tree', deletedAt: '2026-10-29T00:00:00.000Z', tree: make('new-tree'), index: 0 };
+  const entries = [pathEntry, treeEntry];
+  assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 16 * 1024 * 1024);
+  await repo.commit({ ...principal, doc: { ...state(), trash: entries }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  assert.deepEqual((await read()).trash.map(entry => entry.id), ['new-tree']);
+  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), ['new-tree']);
+});
+
+// 한 건 상한 4 MiB 경계값 시험용 트리: 서버가 만드는 트리 휴지통 항목의 UTF-8 바이트 수가
+// target이 되게 순간 수(거친 조정)와 첫 순간의 마음 한마디 길이(1바이트 단위 조정)를 맞춘다.
+const entryBytesOfTree = tree => {
+  const normalized = validateState(state(tree)).trees[0];
+  const projected = { id: 'x'.repeat(36), deletedAt: '2026-10-01T00:00:00.000Z', kind: 'tree', title: normalized.title, tree: normalized, index: 0 };
+  return Buffer.byteLength(JSON.stringify(projected), 'utf8');
+};
+const rawMoments = (count, rootNote = '') => Array.from({ length: count }, (_, i) => ({
+  id: `m${i}`, parentId: i ? `m${i - 1}` : null, title: 't', note: i ? '' : rootNote,
+  emotion: '기쁨', date: '2026-01-01', relation: '', url: '', links: [], createdAt: STAMP
+}));
+function treeWithExactEntryBytes(target) {
+  let count = Math.max(1, Math.floor(target / 200));
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const tree = { id: 'big-tree', subject: '대상', title: '큰 트리', coverMomentId: '', inbox: false, createdAt: STAMP, updatedAt: STAMP, moments: rawMoments(count) };
+    const bytes = entryBytesOfTree(tree);
+    const diff = target - bytes;
+    if (diff >= 0 && diff <= 500) {
+      tree.moments = rawMoments(count, 'a'.repeat(diff));
+      assert.equal(entryBytesOfTree(tree), target);
+      return tree;
+    }
+    count = Math.max(1, count + Math.ceil(diff / Math.max(1, Math.round(bytes / count))));
+  }
+  throw new Error('목표 크기에 맞추지 못했어요.');
+}
+
+test('a trash item of exactly 4 MiB is kept when its tree is deleted by PUT', async () => {
+  const { put, patch, read } = setup({ now: () => Date.parse('2026-10-01T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(4 * 1024 * 1024);
+  await put(state(tree), 0);
+  const result = await put(state(), 1);
+  assert.deepEqual(result.state.trees, []);
+  assert.equal(result.state.trash.length, 1);
+  assert.equal(Buffer.byteLength(JSON.stringify(result.state.trash[0]), 'utf8'), 4 * 1024 * 1024);
+  const restored = await patch({ trashAction: { kind: 'restore', id: result.state.trash[0].id } }, 2);
+  assert.deepEqual(restored.state.trees.map(item => item.id), [tree.id]);
+  assert.deepEqual(restored.state.trash, []);
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id]);
+});
+
+test('a trash item of 4 MiB + 1 byte blocks PUT and PATCH deletion and deletes nothing', async () => {
+  const { put, patch, read, repo } = setup({ now: () => Date.parse('2026-10-01T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(4 * 1024 * 1024 + 1);
+  await put(state(tree), 0);
+  await assert.rejects(put(state(), 1), { status: 413, code: 'trash_item_too_large' });
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id], 'PUT이 막히면 트리는 그대로 남는다');
+  assert.deepEqual((await read()).trash ?? [], []);
+  assert.equal((await repo.load(principal)).revision, 1);
+  await assert.rejects(patch({ trees: { remove: [tree.id] } }, 1), { status: 413, code: 'trash_item_too_large' });
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id], 'PATCH이 막히면 트리는 그대로 남는다');
+  assert.deepEqual((await read()).trash ?? [], []);
+  assert.equal((await repo.load(principal)).revision, 1);
+});
+
+test('a pre-existing trash item over 4 MiB but within 16 MiB can still be restored', async () => {
+  const { repo, patch, read } = setup({ now: () => Date.parse('2026-10-30T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(5 * 1024 * 1024);
+  const normalized = validateState(state(tree)).trees[0];
+  const entry = { id: 'legacy-big', kind: 'tree', title: normalized.title, deletedAt: '2026-10-29T00:00:00.000Z', tree: normalized, index: 0 };
+  const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8');
+  assert.ok(entryBytes > 4 * 1024 * 1024, '새 상한보다 큰 기존 항목이다');
+  assert.ok(entryBytes <= 16 * 1024 * 1024);
+  await repo.commit({ ...principal, doc: { ...state(), trash: [entry] }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  assert.deepEqual((await read()).trash.map(item => item.id), ['legacy-big']);
+  const restored = await patch({ trashAction: { kind: 'restore', id: 'legacy-big' } }, 1);
+  assert.deepEqual(restored.state.trees.map(item => item.id), [tree.id]);
+  assert.deepEqual(restored.state.trash, []);
+});

@@ -142,11 +142,16 @@ test('611 실행: 새 소식은 로그아웃 상태에서도 보이고, 알림 �
     await page.waitForFunction((v) => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === v, latestVersion, { timeout: 8000 });
     let text = await page.locator('#updates-list').textContent();
     assert.equal(await page.locator('#updates-list .updates-version').getAttribute('data-updates-version'), latestVersion, '목록에서 최신 버전을 연다');
-    assert.match(text, /러브트리 4\.1\.20/, '최신 버전 제목');
+    const heading = page.locator('#updates-list .updates-version h2');
+    assert.equal(await heading.evaluate(el => el.firstChild.textContent.trim()), `러브트리 ${latestVersion}`, '최신 버전 제목');
+    assert.doesNotMatch(text, /undefined|null|NaN/, '화면 글자에 undefined·null·NaN 없다');
+    // 갈래가 모두 있는 판에서 각 갈래를 검사한다. 모든 출시판에 같은 갈래가 있는 것은 아니다.
+    await page.evaluate(() => window.__mount.openUpdates('4.1.20'));
+    await page.locator('#updates-list .updates-version[data-updates-version="4.1.20"]').waitFor({ state: 'visible', timeout: 8000 });
+    text = await page.locator('#updates-list').textContent();
     assert.match(text, /새로 생긴 것/, '새로 생긴 것 묶음');
     assert.match(text, /고친 것/, '고친 것 묶음');
     assert.match(text, /AI 테스터가 찾아 준 것/, 'AI 테스터 묶음');
-    assert.doesNotMatch(text, /undefined|null|NaN/, '화면 글자에 undefined·null·NaN 없다');
     // 이름표·집계 줄·아직 준비 중은 4.1.6 버전 화면에서 본다(이름이 있는 출처가 그 버전에 있다).
     await page.evaluate(() => window.__mount?.openUpdates('4.1.6'));
     await page.waitForFunction(() => document.querySelector('#updates-list .updates-version')?.dataset.updatesVersion === '4.1.6', null, { timeout: 8000 });
@@ -412,6 +417,9 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
 test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 나타나고 네 화면에서 줄이 넘치지 않는다', { skip }, async () => {
   const capture = process.env.LT_NEWS_4116_CAPTURE || '';
   if (capture) mkdirSync(capture, { recursive:true });
+  const release = UPDATES_JSON.findIndex(entry => entry.version === '4.1.21');
+  assert.notEqual(release, -1, '4.1.21 실제 새 소식이 남아 있다');
+  const history = UPDATES_JSON.slice(release);
   const browser = await chromium.launch({ headless:true });
   try {
     for (const theme of ['night','garden']) for (const [width,height] of [[390,844],[1440,900]]) {
@@ -421,6 +429,7 @@ test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 �
           localStorage.setItem('lt41.updatesSeen','4.1.20');
           localStorage.removeItem('lt41.updatesCardDay');
         });
+        await ctx.route('**/v41/updates.json', route => route.fulfill({ json: history }));
         const page = await ctx.newPage();
         await page.goto(`${base}/host611`,{waitUntil:'load'});
         await page.evaluate(t => { document.documentElement.dataset.ltTheme = t; },theme);
@@ -435,17 +444,22 @@ test('4121 실행: 4.1.20을 본 사람에게 새 점과 4.1.21 최신 판이 �
         assert.equal(await version.getAttribute('data-updates-version'),'4.1.21');
         assert.equal(await version.getAttribute('data-active'),'true','최신 판 표시');
         assert.match(await version.locator('h2').textContent(),/러브트리 4\.1\.21/);
-        const newestItems=version.locator('li');
-        assert.equal(await newestItems.count(),10,'확정 문구 열 줄');
         await page.waitForFunction(()=>!document.getElementById('account-avatar').classList.contains('has-dot'));
+        const newestItems=version.locator('li');
+        assert.equal(await newestItems.count(),6,'처음에는 여섯 줄만 보인다');
+        const more=version.getByRole('button',{name:'더 보기 (4개)',exact:true});
+        await more.click();
+        assert.equal(await newestItems.count(),10,'펼치면 확정 문구 열 줄이 모두 보인다');
+        assert.equal(await more.count(),0,'펼친 뒤 더 보기 단추가 남지 않는다');
         const sizes=await page.evaluate(()=>{
           const panel=document.getElementById('updates-panel');
-          const items=[...document.querySelectorAll('#updates-list .updates-version:first-child li')];
+          const items=[...document.querySelectorAll('#updates-list .updates-version[data-active="true"] li')];
           return {overflow:panel.scrollWidth-panel.clientWidth,
             rows:items.map(el=>({horizontal:el.scrollWidth-el.clientWidth,
               height:Math.round(el.getBoundingClientRect().height),
               lineHeight:getComputedStyle(el).lineHeight}))};
         });
+        assert.equal(sizes.rows.length,10,'펼친 최신 판 열 줄의 넘침을 모두 잰다');
         assert.ok(sizes.overflow<=1,width+'/'+theme+': 새 소식 창 가로 넘침 없음');
         for(const row of sizes.rows)assert.ok(row.horizontal<=1,width+'/'+theme+': 항목 가로 넘침 없음');
         if(capture){

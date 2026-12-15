@@ -30,9 +30,9 @@
 
 기초표의 **467개**는 서로 다른 화면 동작이다. 한 도구가 `action` 등으로 여러 동작에 연결되므로 선언 이름과 구분한다. 첫 묶음은 **89개 선언**(① 이동·열기·조회 82개, ② 쓰기 6개, ④ 안내 1개)이다. 쓰기는 공개 중인 트리에서 ③으로 올리고, 다른 트리로 옮길 때는 목적지가 공개일 수 있어 항상 ③으로 다룬다. 공개 전환·공유 링크 발행 자체는 포함하지 않는다.
 
-- 첫 묶음과 대응하는 후보 205개: ① 입구·목록 이동 포함 198개, ② 쓰기 6개, ④ `account_help` 1개. 같은 입구를 여러 곳에서 열어도 후보는 한 번만 센다. 나머지는 다음 단계 240개와 별도 안내 전용 22개다. 안내 전용은 차기 실행 수에 넣지 않는다.
+- 첫 묶음과 대응하는 후보 205개: ① 입구·목록 이동 포함 198개, ② 쓰기 6개, ④ `account_help` 1개. 같은 입구를 여러 곳에서 열어도 후보는 한 번만 센다. 나머지는 다음 단계 242개와 별도 안내 전용 20개다. 안내 전용은 차기 실행 수에 넣지 않는다.
 - ①은 제안에서 사용자가 해당 입구를 누르면 실행한다. 한 건을 고르지 않은 목록은 초점만 옮긴다. 읽음·저장·공개·복사·전송·입력 폐기·외부 이동·기기 권한이 따라오는 단추는 그 동작을 대신 누르지 않는다. 예를 들어 내 소식·공유·원본·첫 여정 제출·전체 화면은 해당 단추까지 안내한다. 숨김, 모달 뒤, 다른 화면, 대상 없음은 실패로 돌려 다시 고르게 한다. 새 값이나 대상 선택을 대신하는 기능까지 구현했다는 뜻은 아니다.
-- ②는 사용자 기기에서 제목·메모, 목적지, 링크·부모, 상대 순간, 길 제목·순서를 받는다. 길은 비공개로 만들며 감상·감정은 기존 편집 판에서 다룬다. 저장 직전 재검사하고 서버 확인 뒤에만 되돌리기를 표시한다. 공용 알림은 10초 이상 표시하며 포인터와 초점이 모두 벗어나야 다시 흐른다. 지우기는 마지막 순간·복구 충돌·휴지통 용량 부족을 미리 막고 서버 보관분으로만 복원한다.
+- ②는 사용자 기기에서 제목·메모, 목적지, 링크·부모, 상대 순간, 길 제목·순서를 받는다. 길은 비공개로 만들며 감상·감정은 기존 편집 판에서 다룬다. 저장 직전 재검사하고 서버 확인 뒤에만 되돌리기를 표시한다. 공용 알림은 10초 이상 표시하며 포인터와 초점이 모두 벗어나야 다시 흐른다. 지우기는 마지막 순간·복구 충돌·휴지통 용량 부족을 미리 막고 서버 보관분으로만 복원한다. 링크 담기와 길 만들기도 취소에 필요한 보관 공간을 먼저 계산하고, 되돌리기 직전 저장된 새 식별자와 회원 원본으로 다시 검사한다.
 - 설정은 기존 `LT_ASSIST_SCREEN_CONTEXT_ENABLED=1`과 새 `LT_ASSIST_TOOL_EXECUTION_ENABLED=1`을 함께 사용한다. 새 설정은 기본 꺼짐이다. 화면·서버·프록시를 함께 배포하며 새 자료 구조 이관은 없다. `lovetree.assist.v1`의 자유 질문 한 번에 선언 32개 이하, 완료 응답의 `tool_call`은 0~1개다. 서버는 공개 자료에서 다시 만든 문맥과 등록표로만 선언한다. 브라우저에서 보낸 임의 스키마나 제안문은 실행 근거가 아니다.
 
 ### 화면별 선언 상한
@@ -154,7 +154,7 @@
 목록 안의 고르기·입력·필터·재생 등 나머지 ①, 이후 편집 ②와 외부 노출 ③을 화면별로 정리했다. 각 화면에서 해당 메뉴나 판이 열릴 때만 기존 묶음을 교체하고 32개를 넘는 묶음은 내보내지 않는다. 일괄 정리·기록 전달은 [모아둔 순간 배치 계약](assist-batch-collected.md)을 따른다.
 
 - 공통 이동·메뉴와 첫 화면(15): `close_panel`, `retry_screen`, `play_home_media`, `pin_home_moment`, `save_home_note`, `save_memory_note`, `hide_memory_day`, `reroll_home_card`, `snooze_first_tree_guide`, `filter_home_moments`, `reorder_tree_chips`, `select_home_moments`, `move_home_moments`, `undo_home_move`, `dismiss_tree_tips`
-- 설정·내 파일·최근 지운 항목과 계정(35): `update_preferences`, `set_theme`, `set_cleanup_view`, `set_book_display`, `set_shelf_view`, `set_shelf_open_mode`, `set_home_motion`, `set_start_place`, `set_home_cards`, `set_home_moment`, `set_board_theme`, `set_network_default`, `set_page_turn`, `set_date_style`, `set_title_display`, `set_advanced`, `dismiss_install`, `edit_profile`, `reset_profile_form`, `edit_public_handle`, `set_quick_target`, `set_write_default`, `set_share_view`, `set_country`, `set_ai_reaction_scope`, `set_translation_language`, `filter_assets`, `attach_asset`, `upload_asset`, `cancel_upload`, `restore_trash`, `load_member_records`, `load_example`, `toggle_try_view`, `choose_handle_suggestion`
+- 설정·내 파일·최근 지운 항목과 계정(36): `update_preferences`, `set_theme`, `set_cleanup_view`, `set_book_display`, `set_shelf_view`, `set_shelf_open_mode`, `set_home_motion`, `set_start_place`, `set_home_cards`, `set_home_moment`, `set_board_theme`, `set_network_default`, `set_page_turn`, `set_date_style`, `set_title_display`, `set_advanced`, `dismiss_install`, `edit_profile`, `reset_profile_form`, `edit_public_handle`, `set_quick_target`, `set_write_default`, `set_share_view`, `set_country`, `set_ai_reaction_scope`, `set_translation_language`, `filter_assets`, `attach_asset`, `upload_asset`, `cancel_upload`, `trash_asset`, `restore_trash`, `load_member_records`, `load_example`, `toggle_try_view`, `choose_handle_suggestion`
 - 공지·새 소식·내 소식·의견(13): `read_notice`, `follow_notice_link`, `dismiss_notice`, `read_update_version`, `dismiss_update`, `open_sanction`, `appeal_sanction`, `send_feedback`, `followup_feedback`, `save_journal`, `mark_my_news_read`, `mark_my_posts_read`, `mark_updates_seen`
 - 트리 관리·기록과 정리(31): `create_tree`, `edit_tree`, `set_tree_open_view`, `set_tree_cover`, `upload_tree_cover`, `pick_cover_scene`, `edit_tree_blurbs`, `trash_tree`, `undo_tree_delete`, `select_write_tab`, `reparent_moment`, `undo_moment_delete`, `restore_moment_draft`, `clear_moment_photo`, `capture_segment`, `set_segment_duration`, `loop_segment`, `add_custom_emotion`, `choose_cleanup_items`, `organize_moments`, `make_tree_from_moments`, `undo_organize`, `undo_move_moment`, `rename_tag`, `merge_tag`, `suggest_local_tags`, `add_moment_tags`, `edit_moment_fields`, `select_emotion`, `stage_moment_link`, `select_tag_suggestions`
 - 첫 여정·쉬운 추가·검색과 초안(20): `resume_journey`, `start_journey`, `quick_add`, `paste_quick_link`, `intake_link`, `choose_quick_tree`, `star_quick_tree`, `search_videos`, `choose_video_result`, `skip_duplicate`, `continue_duplicate`, `open_scout`, `select_scout_suggestions`, `cancel_scout_draft`, `ask_scout`, `cancel_scout_question`, `apply_scout_answer`, `start_scout`, `retry_quick_save`, `select_scout_connection`
@@ -164,7 +164,7 @@
 - 둘러보기 순간·사람·방문(13): `set_explore_moment_scope`, `set_moment_orientation`, `include_still_moments`, `toggle_moment_info`, `toggle_moment_preview`, `retry_person`, `copy_person_link`, `select_visit_items`, `save_visit_tree`, `save_visit_moment`, `save_feed_moment`, `copy_moment_share`, `set_moment_auto_next`
 - 반응·댓글·번역·관계와 신고(20): `react_tree`, `react_moment`, `vote_stage`, `add_comment`, `edit_comment`, `translate_text`, `show_original_text`, `choose_translation_target`, `ask_translation`, `follow_person`, `unfollow_from_settings`, `undo_unfollow`, `block_owner`, `unblock_owner`, `hide_viewer_content`, `undo_viewer_hide`, `unhide_viewer_content`, `clear_viewer_hides`, `report_share`, `report_moment`
 - 서재·책장과 책 미리보기(8): `filter_shelf`, `reset_shelf`, `open_shelf_news`, `resume_shelf`, `play_shelf_video`, `open_shelf_result`, `select_shelf_cover`, `show_shelf_manage`
-- 트리·길·연결 이야기(6): `peek_tree_moment`, `write_story_relation`, `pin_tree_chain`, `set_preview_tree_shape`, `set_preview_tree_top`, `remember_tree_view`
+- 트리·길·연결 이야기(7): `trash_path`, `peek_tree_moment`, `write_story_relation`, `pin_tree_chain`, `set_preview_tree_shape`, `set_preview_tree_top`, `remember_tree_view`
 - 책·목차와 재생(5): `change_book_spread`, `set_book_magnifier`, `dismiss_story_tip`, `play_book_inline`, `open_video_playlist`
 - 보드·카드·감상(11): `set_board_background`, `change_board_mode`, `dismiss_board_guide`, `set_board_order`, `move_board_card`, `undo_board_change`, `filter_board`, `preview_board_theme`, `choose_default_board_style`, `set_board_style`, `set_board_feeling`
 - 지도·잇기와 조건부 그래프(10): `set_map_view`, `set_map_background`, `read_map_edge`, `clear_map_selection`, `inspect_map_edge`, `cancel_map_pair`, `reparent_on_map`, `link_on_map`, `undo_map_connect`, `return_to_map`
@@ -173,12 +173,11 @@
 ### 별도 안내 전용 후보
 
 - 공통 이동·메뉴와 첫 화면(1): `reload_app`
-- 설정·내 파일·최근 지운 항목과 계정(12): `install_app`, `trash_asset`, `purge_trash`, `export_backup`, `import_backup`, `clear_workspace_view`, `sync_recovery`, `login`, `logout`, `account_delete`, `account_restore`, `open_operations`
+- 설정·내 파일·최근 지운 항목과 계정(11): `install_app`, `purge_trash`, `export_backup`, `import_backup`, `clear_workspace_view`, `sync_recovery`, `login`, `logout`, `account_delete`, `account_restore`, `open_operations`
 - 공지·새 소식·내 소식·의견(1): `trash_followup`
 - 트리 관리·기록과 정리(3): `unlink_moments`, `discard_moment_draft`, `reset_moment_form`
 - 첫 여정·쉬운 추가·검색과 초안(1): `discard_journey`
 - 반응·댓글·번역·관계와 신고(1): `trash_comment`
-- 트리·길·연결 이야기(1): `trash_path`
 - 지도·잇기와 조건부 그래프(1): `unlink_on_map`
 - 여러 화면에서 쓰는 상세·도구 줄과 입력(1): `remove_moment_tag`
 
@@ -255,15 +254,15 @@
 | `set_translation_language` | 번역 도착 언어 바꾸기 | 계정 설정 | 없음 | 로컬: 목록 또는 직접 입력 | ② | `chooseTranslationLang(public/v41/shell/settings.mjs:646)` |
 | `view_storage_usage` | 자료·파일 사용량을 기기 화면에서만 확인 | 계정 설정 | 없음 | 없음 | ① | `paintSettingsUsage(public/v41/shell/settings.mjs:155)` |
 | `open_assets` | 내가 올린 사진·영상 판 열기 | 계정 설정·순간 편집 | 없음 | 없음 | ① | `openAssets(public/v41/shell/boot-runtime.mjs:25)` |
-| `filter_assets` | 전체·사진·영상·미사용 보기 및 새로고침 | 내 파일 | 없음 | 로컬: 분류 선택 | ① | `onclick(public/v41/private-upload.mjs:163)` · `refresh(public/v41/private-upload.mjs:149)` |
-| `open_asset` | 내 파일과 이 파일을 쓰는 순간 확인 | 내 파일 | selected | 없음 | ① | `showAssetDetail(public/v41/private-upload.mjs:100)` |
-| `attach_asset` | 선택 파일 편집기에 붙이기, 저장 별도 | 내 파일 | selected | 없음 | ① | `usePrivateAsset(public/v41/shell/boot-runtime.mjs:27)` · `onclick(public/v41/private-upload.mjs:111)` |
-| `upload_asset` | 기기 파일 올리기, 선택 즉시 전송 주의 | 내 파일·편집기 | 없음 | 로컬: 파일 직접 선택 | ② | `upload(public/v41/private-upload.mjs:56)` · `uploadFromAssets(public/v41/private-upload.mjs:137)` |
-| `cancel_upload` | 진행 중인 파일 전송 중지, 이미 저장된 파일은 지우지 않음 | 편집기 | 없음 | 없음 | ① | `abort(public/v41/private-upload.mjs:86)` |
-| `trash_asset` | 올린 파일 지우기는 30일 복구를 지원하지 않아 안내만 | 내 파일 | selected | 없음 | ④ | `onclick(public/v41/private-upload.mjs:113)` |
-| `open_trash` | 최근 지운 트리·순간 목록과 남은 날 확인 | 계정 설정 | 없음 | 없음 | ① | `renderTrash(public/v41/shell/panels.mjs:101)` · `onclick(public/v41/shell/panels.mjs:129)` |
-| `restore_trash` | 내 트리·순간 복구, 부모 트리 동반 여부 및 공개 상태 재확인 | 최근 지운 항목 | selected | 로컬: 선택한 삭제 건 대조 | ② | `changeTrash(public/v41/shell/panels.mjs:117)` |
-| `purge_trash` | 영구 삭제는 도우미가 실행하지 않음, 복구 경로만 안내 | 최근 지운 항목 | selected | 없음 | ④ | `onclick(public/v41/shell/panels.mjs:120)` |
+| `filter_assets` | 전체·사진·영상·미사용 보기 및 새로고침 | 내 파일 | 없음 | 로컬: 분류 선택 | ① | `onclick(public/v41/private-upload.mjs:173)` · `refresh(public/v41/private-upload.mjs:159)` |
+| `open_asset` | 내 파일과 이 파일을 쓰는 순간 확인 | 내 파일 | selected | 없음 | ① | `showAssetDetail(public/v41/private-upload.mjs:110)` |
+| `attach_asset` | 선택 파일 편집기에 붙이기, 저장 별도 | 내 파일 | selected | 없음 | ① | `usePrivateAsset(public/v41/shell/boot-runtime.mjs:27)` · `onclick(public/v41/private-upload.mjs:121)` |
+| `upload_asset` | 기기 파일 올리기, 선택 즉시 전송 주의 | 내 파일·편집기 | 없음 | 로컬: 파일 직접 선택 | ② | `upload(public/v41/private-upload.mjs:66)` · `uploadFromAssets(public/v41/private-upload.mjs:147)` |
+| `cancel_upload` | 진행 중인 파일 전송 중지, 이미 저장된 파일은 지우지 않음 | 편집기 | 없음 | 없음 | ① | `abort(public/v41/private-upload.mjs:96)` |
+| `trash_asset` | 사진·영상 원본을 30일 파일 휴지통으로, 참조가 남는 순간 안내 | 내 파일 | selected | 로컬: 원본 및 사용 중인 순간 확인 | ② | `onclick(public/v41/private-upload.mjs:123)` |
+| `open_trash` | 최근 지운 트리·순간·길·파일 목록과 남은 날 확인 | 계정 설정 | 없음 | 없음 | ① | `renderTrash(public/v41/shell/panels.mjs:116)` · `openTrash(public/v41/shell/panels.mjs:148)` · `onclick(public/v41/shell/panels.mjs:173)` |
+| `restore_trash` | 내 트리·순간·길·파일 복구, 부모 트리 동반 여부 및 공개 상태 재확인 | 최근 지운 항목 | selected | 로컬: 선택한 삭제 건 대조 | ② | `changeTrash(public/v41/shell/panels.mjs:71)` · `onclick(public/v41/shell/panels.mjs:136)` |
+| `purge_trash` | 영구 삭제는 도우미가 실행하지 않음, 복구 경로만 안내 | 최근 지운 항목 | selected | 없음 | ④ | `onclick(public/v41/shell/panels.mjs:139)` |
 | `export_backup` | 내 자료 백업 내려받기 안내만 | 고급 설정 | 없음 | 없음 | ④ | `onclick(public/v41/shell/settings.mjs:537)` |
 | `import_backup` | 기기 백업 파일 읽기 안내만 | 고급 설정·빈 화면 | 없음 | 없음 | ④ | `onchange(public/v41/shell/settings-boot.mjs:320)` |
 | `load_member_records` | 내 저장 기록 불러오기, 미저장이 있으면 중단 | 설정·빈 화면 | 없음 | 없음 | ① | `startMember(public/v41/shell/settings-boot.mjs:222)` · `onclick(public/v41/shell/settings-boot.mjs:211)` |
@@ -312,33 +311,33 @@
 
 | 이름 | 동작 | 화면 | 대상 | 인자 | 등급 | 함수(파일:줄) |
 |---|---|---|---|---|---|---|
-| `open_tree_manager` | 트리 관리 판 열기, 첫 안내의 이름 바꾸기도 같은 판 | 트리 메뉴·서재·도움말 | selected / current_tree / 보이는 별칭 | 없음 | ① | `openTreeManager(public/v41/shell/panels.mjs:534)` · `openTreeManager(public/v41/shell/tree-tips.mjs:84)` |
-| `create_tree` | 새 트리와 첫 순간 만들기 | 트리 메뉴·서재·쓰기 | 없음 | 로컬: 트리 주제·첫 순간 입력 | ② | `new(public/v41/shell/tree-menu.mjs:97)` · `apply(public/v41/shell/panels.mjs:971)` · `createTree(public/v41/domain.mjs:717)` |
-| `edit_tree` | 이름·대상 수정 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 바꿀 이름·주제, 표지와 보기는 별도 | ② | `onsubmit(public/v41/shell/panels.mjs:847)` · `apply(public/v41/shell/panels.mjs:863)` |
-| `set_tree_open_view` | 기본으로 열 보기 설정 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 트리·보드·책·지도 | ② | `apply(public/v41/shell/panels.mjs:863)` |
-| `set_tree_cover` | 기본·순간·무늬·사진 선택, 사진 해제 시 첫 순간으로 복귀 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 방식·표지 선택, 새 파일은 별도 | ② | `showTreeCoverMethod(public/v41/shell/panels.mjs:483)` · `onsubmit(public/v41/shell/panels.mjs:847)` · `onclick(public/v41/shell/panels.mjs:803)` |
-| `upload_tree_cover` | 파일로 표지 만들기, 순간 추가와 표지 저장이 분리됨 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 사진·제목 | ② | `makeCoverFromUpload(public/v41/shell/panels.mjs:810)` |
+| `open_tree_manager` | 트리 관리 판 열기, 첫 안내의 이름 바꾸기도 같은 판 | 트리 메뉴·서재·도움말 | selected / current_tree / 보이는 별칭 | 없음 | ① | `openTreeManager(public/v41/shell/panels.mjs:578)` · `openTreeManager(public/v41/shell/tree-tips.mjs:84)` |
+| `create_tree` | 새 트리와 첫 순간 만들기 | 트리 메뉴·서재·쓰기 | 없음 | 로컬: 트리 주제·첫 순간 입력 | ② | `new(public/v41/shell/tree-menu.mjs:97)` · `apply(public/v41/shell/panels.mjs:1015)` · `createTree(public/v41/domain.mjs:717)` |
+| `edit_tree` | 이름·대상 수정 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 바꿀 이름·주제, 표지와 보기는 별도 | ② | `onsubmit(public/v41/shell/panels.mjs:891)` · `apply(public/v41/shell/panels.mjs:907)` |
+| `set_tree_open_view` | 기본으로 열 보기 설정 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 트리·보드·책·지도 | ② | `apply(public/v41/shell/panels.mjs:907)` |
+| `set_tree_cover` | 기본·순간·무늬·사진 선택, 사진 해제 시 첫 순간으로 복귀 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 방식·표지 선택, 새 파일은 별도 | ② | `showTreeCoverMethod(public/v41/shell/panels.mjs:527)` · `onsubmit(public/v41/shell/panels.mjs:891)` · `onclick(public/v41/shell/panels.mjs:847)` |
+| `upload_tree_cover` | 파일로 표지 만들기, 순간 추가와 표지 저장이 분리됨 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 사진·제목 | ② | `makeCoverFromUpload(public/v41/shell/panels.mjs:854)` |
 | `open_cover_picker` | 표지 순간·영상 장면 선택 판 열기 | 서재·책 조건부 | selected / current_tree / 보이는 별칭 | 없음 | ① | `openCoverPicker(public/v41/shell/cover-picker.mjs:97)` |
 | `pick_cover_scene` | 순간·영상 장면 지정 또는 처음대로 | 표지 선택 판 | selected / current_tree / 보이는 별칭 | 로컬: 순간·장면 또는 초기화 | ② | `save(public/v41/shell/cover-picker.mjs:80)` |
 | `edit_tree_blurbs` | 비공개 소개글·책 첫 글 저장, 공유용 한 줄은 별도 이중 확인 | 내 트리 도우미 결과 | selected / current_tree / 보이는 별칭 | 로컬: 비공개 글 종류·직접 편집한 글 | ② | `saveBlurbs(public/v41/assist/assist-features.mjs:163)` · `editTreeBlurbs(public/v41/domain.mjs:738)` |
-| `trash_tree` | 내 트리 전체를 30일 휴지통으로 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 범위 확인 | ② | `apply(public/v41/shell/panels.mjs:876)` |
-| `undo_tree_delete` | 방금 지운 트리 되살리기 | 삭제 안내 | selected | 로컬: 직전 삭제 대조 | ② | `showDeleteUndo(public/v41/shell/panels.mjs:84)` |
-| `open_write` | 새 순간 입력 판만 열기 | 첫 화면·서재·내 트리 보기·상세 | 없음 | 없음 | ① | `openWrite(public/v41/shell/quick-add.mjs:80)` · `openEditor(public/v41/shell/panels.mjs:446)` · `postMessage(public/v41/views/board/board-extras.js:658)` · `onclick(public/v41/shell/writing-runtime.mjs:258)` |
+| `trash_tree` | 내 트리 전체를 30일 휴지통으로 | 트리 관리 | selected / current_tree / 보이는 별칭 | 로컬: 범위 확인 | ② | `apply(public/v41/shell/panels.mjs:920)` |
+| `undo_tree_delete` | 방금 지운 트리 되살리기 | 삭제 안내 | selected | 로컬: 직전 삭제 대조 | ② | `showDeleteUndo(public/v41/shell/panels.mjs:99)` |
+| `open_write` | 새 순간 입력 판만 열기 | 첫 화면·서재·내 트리 보기·상세 | 없음 | 없음 | ① | `openWrite(public/v41/shell/quick-add.mjs:80)` · `openEditor(public/v41/shell/panels.mjs:490)` · `postMessage(public/v41/views/board/board-extras.js:658)` · `onclick(public/v41/shell/writing-runtime.mjs:258)` |
 | `select_write_tab` | 쉬운 추가·찾기·자세히 탭 변경(←·→·Home·End), 선호 저장 주의 | 쓰기 판 | 없음 | 로컬: 탭 선택 | ② | `choose(public/v41/shell/write-panel.mjs:202)` |
-| `open_moment_editor` | 선택 순간 편집 판 열기, 새 값은 직접 입력 | 내 순간 상세·보드·지도·목록·책 | selected / 보이는 별칭 | 없음 | ① | `openEditor(public/v41/shell/panels.mjs:446)` |
-| `add_moment` | 링크로 순간 하나 추가, 파일과 여러 건 가져오기는 분리 | 내 트리·쓰기 판 | current_tree | 로컬: 링크·선택 항목 | ② | `apply(public/v41/shell/panels.mjs:971)` · `addMoment(public/v41/domain.mjs:773)` |
-| `edit_moment` | 선택 순간 제목·메모 수정, 다른 속성은 원래 편집 판 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 제목·메모 중 바꿀 항목 | ② | `apply(public/v41/shell/panels.mjs:971)` · `editMoment(public/v41/domain.mjs:780)` |
-| `reparent_moment` | 이전 순간·이어진 이유 바꾸기 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 다른 부모와 관계 글 | ② | `apply(public/v41/shell/panels.mjs:984)` · `reparentMoment(public/v41/domain.mjs:845)` |
-| `link_moments` | 다른 순간을 관련 순간으로 잇기 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 같은 트리의 두 번째 순간 | ② | `apply(public/v41/shell/panels.mjs:998)` · `linkMoments(public/v41/domain.mjs:1201)` |
-| `unlink_moments` | 연결 끊기, 관계 원본 복구 미지원 | 내 순간 편집 | selected / 보이는 별칭 | 없음 | ④ | `apply(public/v41/shell/panels.mjs:993)` · `unlinkMoments(public/v41/domain.mjs:1213)` |
-| `trash_moment` | 내 순간을 30일 휴지통으로 | 내 트리·보드·책·지도·순간 상세 | selected / 보이는 별칭 | 로컬: 선택 및 영향 확인 | ② | `deleteMoment(public/v41/shell/panels.mjs:1052)` · `apply(public/v41/shell/panels.mjs:1063)` · `removeMoment(public/v41/domain.mjs:859)` |
-| `undo_moment_delete` | 방금 지운 순간 되살리기 | 삭제 안내 | selected | 로컬: 직전 삭제 대조 | ② | `changeTrash(public/v41/shell/panels.mjs:89)` |
+| `open_moment_editor` | 선택 순간 편집 판 열기, 새 값은 직접 입력 | 내 순간 상세·보드·지도·목록·책 | selected / 보이는 별칭 | 없음 | ① | `openEditor(public/v41/shell/panels.mjs:490)` |
+| `add_moment` | 링크로 순간 하나 추가, 파일과 여러 건 가져오기는 분리 | 내 트리·쓰기 판 | current_tree | 로컬: 링크·선택 항목 | ② | `apply(public/v41/shell/panels.mjs:1015)` · `addMoment(public/v41/domain.mjs:773)` |
+| `edit_moment` | 선택 순간 제목·메모 수정, 다른 속성은 원래 편집 판 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 제목·메모 중 바꿀 항목 | ② | `apply(public/v41/shell/panels.mjs:1015)` · `editMoment(public/v41/domain.mjs:780)` |
+| `reparent_moment` | 이전 순간·이어진 이유 바꾸기 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 다른 부모와 관계 글 | ② | `apply(public/v41/shell/panels.mjs:1028)` · `reparentMoment(public/v41/domain.mjs:845)` |
+| `link_moments` | 다른 순간을 관련 순간으로 잇기 | 내 순간 편집 | selected / 보이는 별칭 | 로컬: 같은 트리의 두 번째 순간 | ② | `apply(public/v41/shell/panels.mjs:1042)` · `linkMoments(public/v41/domain.mjs:1201)` |
+| `unlink_moments` | 연결 끊기, 관계 원본 복구 미지원 | 내 순간 편집 | selected / 보이는 별칭 | 없음 | ④ | `apply(public/v41/shell/panels.mjs:1037)` · `unlinkMoments(public/v41/domain.mjs:1213)` |
+| `trash_moment` | 내 순간을 30일 휴지통으로 | 내 트리·보드·책·지도·순간 상세 | selected / 보이는 별칭 | 로컬: 선택 및 영향 확인 | ② | `deleteMoment(public/v41/shell/panels.mjs:1096)` · `apply(public/v41/shell/panels.mjs:1107)` · `removeMoment(public/v41/domain.mjs:859)` |
+| `undo_moment_delete` | 방금 지운 순간 되살리기 | 삭제 안내 | selected | 로컬: 직전 삭제 대조 | ② | `changeTrash(public/v41/shell/panels.mjs:104)` |
 | `restore_moment_draft` | 기기에 남은 순간 초안 이어쓰기 | 쓰기 판 | 없음 | 로컬: 해당 초안 선택 | ② | `resolve(public/v41/shell/moment-draft.mjs:48)` |
 | `discard_moment_draft` | 초안 버리기는 복구 미지원 | 쓰기 판 | 없음 | 없음 | ④ | `resolve(public/v41/shell/moment-draft.mjs:43)` |
-| `reset_moment_form` | 저장된 값으로 되돌려 입력 분량 버리기 안내 | 내 순간 편집 | selected | 없음 | ④ | `onclick(public/v41/shell/panels.mjs:1031)` |
-| `change_editor_media` | 사진·영상 교체 입력칸 열기, 저장 별도 | 순간 편집 | selected | 없음 | ① | `setMediaChangeOpen(public/v41/shell/panels.mjs:659)` |
-| `clear_moment_photo` | 사진·구간 참조만 빼기, 파일 삭제 아님 | 순간 편집 | selected | 로컬: 새 입력 검토 | ② | `onclick(public/v41/shell/panels.mjs:1021)` |
-| `expand_editor_media` | 미디어 크게 보기 | 순간 편집 | 없음 | 없음 | ① | `openLightbox(public/v41/shell/panels.mjs:674)` |
+| `reset_moment_form` | 저장된 값으로 되돌려 입력 분량 버리기 안내 | 내 순간 편집 | selected | 없음 | ④ | `onclick(public/v41/shell/panels.mjs:1075)` |
+| `change_editor_media` | 사진·영상 교체 입력칸 열기, 저장 별도 | 순간 편집 | selected | 없음 | ① | `setMediaChangeOpen(public/v41/shell/panels.mjs:703)` |
+| `clear_moment_photo` | 사진·구간 참조만 빼기, 파일 삭제 아님 | 순간 편집 | selected | 로컬: 새 입력 검토 | ② | `onclick(public/v41/shell/panels.mjs:1065)` |
+| `expand_editor_media` | 미디어 크게 보기 | 순간 편집 | 없음 | 없음 | ① | `openLightbox(public/v41/shell/panels.mjs:718)` |
 | `capture_segment` | 재생 중인 시점으로 시작 잡기, 저장 별도 | 구간 잡기 | 없음 | 로컬: 재생 시점 | ① | `click(public/v41/segment-capture.mjs:133)` |
 | `set_segment_duration` | 끝 위치 정하기·비우기 | 구간 잡기 | 없음 | 로컬: 5·10·15초 또는 시작만 | ① | `click(public/v41/segment-capture.mjs:144)` |
 | `loop_segment` | 구간 반복 미리듣기 | 구간 잡기 | 없음 | 로컬: 반복 여부 | ① | `change(public/v41/segment-capture.mjs:162)` |
@@ -359,12 +358,12 @@
 | `merge_tag` | 두 꼬리표 합치기 | 꼬리표 관리 | selected / current_tree | 로컬: 출발·도착 꼬리표 | ② | `mergedMoments(public/v41/shell/tag-manager.mjs:142)` · `saveMoments(public/v41/shell/tag-save.mjs:58)` |
 | `suggest_local_tags` | 기기에서 제목 기반 제안, 고른 항목만 저장 | 꼬리표 관리 | selected / current_tree | 로컬: 체크한 제안 | ② | `onSuggest(public/v41/shell/tag-manager.mjs:155)` · `onSavePicks(public/v41/shell/tag-manager.mjs:194)` |
 | `add_moment_tags` | 선택 순간에 꼬리표 추가(직접 입력은 Enter) | 순간·꼬리표 줄 | selected / 보이는 별칭 | 로컬: 꼬리표 목록 | ② | `save(public/v41/shell/tag-save.mjs:29)` · `apply(public/v41/shell/tag-save.mjs:48)` |
-| `open_tree_panel` | 선택·관리·순간 정리·꼬리표·내 순간 중 입력판만 열기 | 서재·내 트리 보기 | 없음 | 로컬: 판 선택 | ① | `openTreeMenu(public/v41/shell/tree-menu.mjs:139)` · `openTreeManager(public/v41/shell/panels.mjs:534)` |
-| `edit_moment_fields` | 기타 순간 정보 수정, 관계 변경·공개 영향은 분리 | 순간 편집 | selected / 보이는 별칭 | 로컬: 날짜·감정·사진·시작·끝·핀·카드 등 변경할 항목 | ② | `apply(public/v41/shell/panels.mjs:971)` · `editMoment(public/v41/domain.mjs:780)` |
+| `open_tree_panel` | 선택·관리·순간 정리·꼬리표·내 순간 중 입력판만 열기 | 서재·내 트리 보기 | 없음 | 로컬: 판 선택 | ① | `openTreeMenu(public/v41/shell/tree-menu.mjs:139)` · `openTreeManager(public/v41/shell/panels.mjs:578)` |
+| `edit_moment_fields` | 기타 순간 정보 수정, 관계 변경·공개 영향은 분리 | 순간 편집 | selected / 보이는 별칭 | 로컬: 날짜·감정·사진·시작·끝·핀·카드 등 변경할 항목 | ② | `apply(public/v41/shell/panels.mjs:1015)` · `editMoment(public/v41/domain.mjs:780)` |
 | `open_new_tree` | 서재 빈칸·새 트리 단추로 입력 시작, 생성은 분리 | 트리 메뉴·서재 | 없음 | 없음 | ① | `openNewTree(public/v41/views/shelf/shelf.js:517)` · `newTree(public/v41/views/shelf/shelf-views.mjs:61)` · `click(public/v41/shell/tree-menu.mjs:97)` |
 | `select_emotion` | 기존 감정 선택(↑·↓·Home·End·Enter·공백), 새 감정 저장과 분리 | 쓰기·초안 감정 목록 | 없음 | 로컬: 목록에서 선택 | ① | `choose(public/v41/emotion-select.mjs:111)` · `keydown(public/v41/emotion-select.mjs:189)` |
-| `preview_moment_parent` | 이전 순간 후보와 관계를 미리 보기, 저장 전까지 원본 유지 | 순간 편집 | selected | 로컬: 부모 직접 선택 | ① | `updateParentPreview(public/v41/shell/panels.mjs:1041)` |
-| `stage_moment_link` | 연결 후보를 임시 목록에 올리기, 연결·해제 저장은 분리 | 순간 편집 | selected | 로컬: 같은 트리에서 다른 순간 선택 | ① | `onchange(public/v41/shell/panels.mjs:1043)` · `renderRelatedChips(public/v41/shell/panels.mjs:1047)` |
+| `preview_moment_parent` | 이전 순간 후보와 관계를 미리 보기, 저장 전까지 원본 유지 | 순간 편집 | selected | 로컬: 부모 직접 선택 | ① | `updateParentPreview(public/v41/shell/panels.mjs:1085)` |
+| `stage_moment_link` | 연결 후보를 임시 목록에 올리기, 연결·해제 저장은 분리 | 순간 편집 | selected | 로컬: 같은 트리에서 다른 순간 선택 | ① | `onchange(public/v41/shell/panels.mjs:1087)` · `renderRelatedChips(public/v41/shell/panels.mjs:1091)` |
 | `select_tag_suggestions` | 추천 꼬리표 선택·해제만, 저장은 분리 | 꼬리표 정리 | 없음 | 로컬: 추천 항목 직접 선택 | ① | `change(public/v41/shell/tag-manager.mjs:182)` |
 
 ### 첫 여정·쉬운 추가·검색과 초안
@@ -601,7 +600,7 @@
 | `select_path` | 저장한 길 직접 선택·고정 풀기, 이름 줄 앞뒤 이동 | 트리 길 목록 | 없음 | 로컬: 길 직접 선택 | ① | `pinSaved(public/v41/views/tree/tree-path-ui.mjs:161)` · `unpin(public/v41/views/tree/tree-path-ui.mjs:174)` |
 | `scroll_paths` | 이전·다음 길 이름 묶음 보기 | 트리 길 목록 | 없음 | 로컬: 방향 | ① | `stepChips(public/v41/views/tree/tree-path-ui.mjs:446)` |
 | `expand_path_reflection` | 감상 펼치기·접기 | 트리 길 | selected | 로컬: 표시 여부 | ① | `click(public/v41/views/tree/tree-path-ui.mjs:422)` |
-| `trash_path` | 길 삭제는 30일 복원 전까지 안내만 | 트리 길 | selected | 없음 | ④ | `confirmDelete(public/v41/views/tree/tree-path-ui.mjs:220)` · `apply(public/v41/shell/message-frames.mjs:112)` |
+| `trash_path` | 길 원본을 30일 휴지통으로, 순간은 유지 | 트리 길 | selected | 로컬: 대상 길과 공개 상태 확인 | ② | `confirmDelete(public/v41/views/tree/tree-path-ui.mjs:220)` · `apply(public/v41/shell/message-frames.mjs:112)` |
 | `play_path` | 현재 고정한 길 재생 | 트리 길 | 없음 | 없음 | ① | `openPlay(public/v41/views/tree/tree-path-ui.mjs:291)` |
 | `control_path_playback` | 이전·다음·멈춤·계속·처음·재시도·닫기 | 길 재생 | 없음 | 로컬: 조작 선택 | ① | `closePlay(public/v41/views/tree/tree-path-ui.mjs:458)` · `toggle(public/v41/views/tree/tree-path-ui.mjs:461)` · `retry(public/v41/views/tree/tree-path-ui.mjs:463)` |
 | `jump_path_moment` | 목록의 지정 순간부터 보기 | 길 재생 | selected | 로컬: 순간 선택 | ① | `jump(public/v41/views/tree/tree-path-ui.mjs:474)` |
@@ -715,12 +714,12 @@
 | `choose_mobile_moment` | 목록에서 순간 고르고 열기 | 좁은 보드·지도 | selected / 보이는 별칭 | 없음 | ① | `onchange(public/v41/mobile-moments.js:19)` · `onOpen(public/v41/mobile-moments.js:20)` |
 | `open_toolbar_more` | 도구 줄에 다 들어가지 않은 메뉴 펼치기 | 안쪽 화면 | 없음 | 없음 | ① | `click(public/v41/screen-toolbar.mjs:419)` |
 | `set_fullscreen` | 전체 화면 켜기·끄기, 사용자 동작 필요 | 트리·보드·지도 | 없음 | 로컬: 전체 화면 여부 | ① | `click(public/v41/views/tree/tree.js:806)` · `onclick(public/v41/views/board/board.js:258)` · `click(public/v41/views/network/network.js:524)` |
-| `open_title_editor` | 미입력 제목 고치기 판 열기(Enter·공백) | 제목 대체 표시 | selected / 보이는 별칭 | 없음 | ① | `onClick(public/v41/thumb-fallback.mjs:682)` · `onKeyDown(public/v41/thumb-fallback.mjs:688)` |
+| `open_title_editor` | 미입력 제목 고치기 판 열기(Enter·공백) | 제목 대체 표시 | selected / 보이는 별칭 | 없음 | ① | `onClick(public/v41/thumb-fallback.mjs:745)` · `onKeyDown(public/v41/thumb-fallback.mjs:751)` |
 | `open_source` | 직접 고른 원본만 외부에서 열기, 주소를 도구 인자로 받지 않음 | 순간 상세·책·보드·지도 | selected / 보이는 별칭 | 로컬: 원본 열기 확인 | ① | `open(src/views/orbit.js:722)` · `href(public/v41/views/tree/tree.js:1018)` |
-| `play_media` | 직접 불러오기·구간 재생·처음부터 재생 | 공통 미디어 | selected | 로컬: 재생 방법 | ① | `playInPlace(public/v41/media-preview.js:870)` |
-| `expand_media` | 사진·영상 크게 보기, Esc로 닫기 | 공통 미디어 | selected | 없음 | ① | `openLightbox(public/v41/media-preview.js:870)` |
-| `step_media` | 같은 목록에서 이전·다음 이동(←·→) | 미디어 확대 | 없음 | 로컬: 방향 | ① | `lightboxKey(public/v41/media-preview.js:502)` |
-| `retry_photo` | 실패한 사진 다시 불러오기 | 미디어 확대 | selected | 없음 | ① | `loadPhoto(public/v41/media-preview.js:712)` |
+| `play_media` | 직접 불러오기·구간 재생·처음부터 재생 | 공통 미디어 | selected | 로컬: 재생 방법 | ① | `playInPlace(public/v41/media-preview.js:902)` |
+| `expand_media` | 사진·영상 크게 보기, Esc로 닫기 | 공통 미디어 | selected | 없음 | ① | `openLightbox(public/v41/media-preview.js:902)` |
+| `step_media` | 같은 목록에서 이전·다음 이동(←·→) | 미디어 확대 | 없음 | 로컬: 방향 | ① | `lightboxKey(public/v41/media-preview.js:533)` |
+| `retry_photo` | 실패한 사진 다시 불러오기 | 미디어 확대 | selected | 없음 | ① | `loadPhoto(public/v41/media-preview.js:744)` |
 | `open_tag_input` | 꼬리표 입력 펼치기·분류 선택, Enter로 추가 시 별도 확인 | 순간 꼬리표 줄 | selected | 로컬: 분류 선택 | ① | `click(public/v41/tag-line.mjs:214)` · `change(public/v41/tag-line.mjs:224)` |
 | `remove_moment_tag` | 이미 붙은 꼬리표 빼기, 단기 취소와 휴지통은 다름 | 순간 꼬리표 줄 | selected | 없음 | ④ | `commit(public/v41/tag-line.mjs:192)` |
 | `undo_tag_toggle` | 직전 꼬리표 빼기 복원, 삭제 방향은 차단 | 순간 꼬리표 줄 | selected | 로컬: 직전 변경 확인 | ② | `commit(public/v41/tag-line.mjs:201)` |
@@ -744,17 +743,18 @@
 
 ### 기록·관계·가져오기
 
-- 순간 편집은 `public/v41/shell/panels.mjs:971`에서 본문을 저장한 뒤 `public/v41/shell/panels.mjs:984`의 부모 변경, `public/v41/shell/panels.mjs:993`의 연결 해제, `public/v41/shell/panels.mjs:998`의 연결 추가가 이어질 수 있다. 제목만 고칠 때는 관계를 바꾸지 않는다. 연결 해제를 끼워 넣지 않고 각 단계의 저장 결과를 확인한다.
-- 사진 표지는 `public/v41/shell/panels.mjs:819`의 순간 추가와 `public/v41/shell/panels.mjs:822`의 표지 저장이 별개다. 뒤 단계가 실패해도 앞서 만든 순간이나 올린 파일을 지우지 않는다. 사진 표지 해제는 `public/v41/shell/panels.mjs:803`에서 기본 표지로 바꾸는 조작이다.
+- 순간 편집은 `public/v41/shell/panels.mjs:1015`에서 본문을 저장한 뒤 `public/v41/shell/panels.mjs:1028`의 부모 변경, `public/v41/shell/panels.mjs:1037`의 연결 해제, `public/v41/shell/panels.mjs:1042`의 연결 추가가 이어질 수 있다. 제목만 고칠 때는 관계를 바꾸지 않는다. 연결 해제를 끼워 넣지 않고 각 단계의 저장 결과를 확인한다.
+- 사진 표지는 `public/v41/shell/panels.mjs:863`의 순간 추가와 `public/v41/shell/panels.mjs:866`의 표지 저장이 별개다. 뒤 단계가 실패해도 앞서 만든 순간이나 올린 파일을 지우지 않는다. 사진 표지 해제는 `public/v41/shell/panels.mjs:847`에서 기본 표지로 바꾸는 조작이다.
 - 다른 트리로 이동은 `public/v41/shell/cleanup.mjs:509`에서 `public/v41/shell/cleanup.mjs:512`의 묶음 정리로 이어진다. 나간 트리·도착 트리·부모·자식·연결·중복·빈 트리 변화까지 확인하고, 실행 기록이 현재 상태와 맞을 때만 `public/v41/shell/cleanup.mjs:436`의 복구를 쓴다. 복사·가져오기는 생성한 항목과 건너뛴 항목을 분리한다. 일괄 복구를 가정하지 않는다.
 - 길 만들기는 `public/v41/views/tree/tree-path-ui.mjs:147`의 부모 사슬과 선택 입력을 사용하고 `public/v41/shell/message-frames.mjs:105`에서 새 길을 만든다. `reorderPath`와 `removePathMoment`는 `public/v41/domain.mjs:459`, `public/v41/domain.mjs:468`에 있지만 별도 조작 입구를 확인하지 못했다. 길 재생 순서 이동을 원본 순서 편집으로 세지 않았다.
-- 작업공간 저장 경계는 `functions/_lib/proxy.js:119`, `server/http.js:319`, `server/workspace-service.js:530`이다. 원본 자료를 별칭으로 바꾸는 것만으로는 권한이 생기지 않는다. 회원이 바뀌거나 다른 곳에서 먼저 저장했으면 다시 읽고 새 확인을 받는다.
+- 작업공간 저장 경계는 `functions/_lib/proxy.js:121`, `server/http.js:319`, `server/workspace-service.js:539`이다. 원본 자료를 별칭으로 바꾸는 것만으로는 권한이 생기지 않는다. 회원이 바뀌거나 다른 곳에서 먼저 저장했으면 다시 읽고 새 확인을 받는다.
 
 ### 휴지통과 외부 노출
 
-- [휴지통 설계](trash.md)와 `server/workspace-service.js:404`, `server/workspace-service.js:520`에서 트리·순간의 전체 저장과 부분 저장을 구분한다. `server/workspace-trash.js:6`, `server/workspace-trash.js:14` 기준으로 삭제 후 30일이 되면 복원할 수 없다. 용량 상한은 16 MiB이며 오래된 항목이 더 일찍 밀려날 수 있다. **기존 건이나 새 건의 30일 보관이 깨질 수 있으면 삭제를 보류**한다. 읽기·쓰기 때의 만료 처리가 정기 물리 삭제를 뜻하지 않는다.
-- `public/v41/shell/panels.mjs:117`의 복구는 `server/workspace-service.js:475`에서 처리한다. 순간의 원래 트리까지 지운 경우 `server/workspace-trash.js:179`에서 보관 중인 트리도 함께 되살릴 수 있다. 원본 트리 보관분이 없으면 남은 정보로 트리 틀과 요청한 순간을 복구하는 경우를 구분한다. 충돌·만료 시 중지한다. `public/v41/shell/panels.mjs:120`의 영구 삭제 단추는 사용하지 않는다.
-- 길·관계·원본 파일·초안·꼬리표 제거는 지속 복구를 확인하기 전에는 실행하지 않는다. `server/community-service.js:1126`의 댓글과 `server/feedback-service.js:381`의 덧붙임도 삭제 표시가 남는 것만으로 사용자 복구를 보장하지 않는다. 복구 지원 뒤에도 다른 사람에게 보이는 변경이면 ③이다. 숨김·반응 같은 상태 전환을 원문 삭제에 대신 쓰지 않는다.
+- [휴지통 설계](trash.md)와 `server/workspace-service.js:404`, `server/workspace-service.js:527`에서 트리·순간·길의 전체 저장과 부분 저장을 구분한다. `server/workspace-trash.js:10`, `server/workspace-trash.js:31` 기준으로 삭제 후 30일이 되면 복원할 수 없다. 새 보관 항목 한 건은 4 MiB, 전체는 16 MiB가 상한이며 오래된 항목이 더 일찍 밀려날 수 있다. **기존 건이나 새 건의 30일 보관이 깨질 수 있으면 삭제를 보류**한다. 읽기·쓰기 때의 만료 처리가 정기 물리 삭제를 뜻하지 않는다.
+- `public/v41/shell/panels.mjs:136`의 트리·순간·길 복구는 `server/workspace-service.js:477`에서 처리한다. 순간의 원래 트리까지 지운 경우 `server/workspace-trash.js:228`에서 보관 중인 트리도 함께 되살릴 수 있다. 원본 트리 보관분이 없으면 남은 정보로 트리 틀과 요청한 순간을 복구하는 경우를 구분한다. 충돌·만료 시 중지한다. `public/v41/shell/panels.mjs:139`의 영구 삭제 단추는 사용하지 않는다.
+- 길과 올린 파일은 30일 복원이 생겨 후속 ②로 옮겼다. 길은 `server/workspace-trash.js:125`에서 별도로 보관한다. 파일은 `public/v41/shell/panels.mjs:161`에서 따로 불러오며 `public/v41/shell/panels.mjs:82`에서 파일 전용 요청으로 복원한다. 두 종류 모두 이번 묶음에서 기존 자료를 지우는 도구는 제공하지 않는다. 공개 결과에 영향을 주면 ③이다.
+- 관계·초안·꼬리표 제거는 지속 복구를 확인하기 전에는 실행하지 않는다. `server/community-service.js:1126`의 댓글과 `server/feedback-service.js:381`의 덧붙임도 삭제 표시가 남는 것만으로 사용자 복구를 보장하지 않는다. 복구 지원 뒤에도 다른 사람에게 보이는 변경이면 ③이다. 숨김·반응 같은 상태 전환을 원문 삭제에 대신 쓰지 않는다.
 - 공유 판을 열면 비공개 트리에서 `public/v41/shell/message-share.mjs:292`의 공개 질문이 이어질 수 있다. 수락하면 `public/v41/shell/message-share.mjs:297`에서 공개한 뒤 기존 주소가 있을 때 `public/v41/shell/message-share.mjs:304`에서 복사한다. **복사 실패가 공개 실패는 아니다.** 공유 판 열기, 공개 전환, 주소 발급, 복사, 회수, 둘러보기 소개를 같은 승인으로 묶지 않는다.
 - 미리보기와 발급은 `public/v41/shell/message-share.mjs:316`, `public/v41/shell/message-share.mjs:339`로 나뉜다. `server/share-service.js:340`의 발급과 `server/db/shares-postgres.js:65`의 소유자·만료·요청 일치 검사를 거쳐 `server/share-service.js:356`에서 공개 상태를 돌려준다. 종전 조사와 달리 이 코드에서 발급 자체가 곧 공개 전환이라고 단정하지 않는다. 공개 상태 쓰기는 `server/share-service.js:529`, 둘러보기 소개는 `server/share-service.js:565`, 특정 링크 회수는 `server/share-service.js:389`에서 각각 확인한다.
 

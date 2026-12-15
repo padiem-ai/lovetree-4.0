@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {mkdtemp,rm,access} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {serve} from './helpers/screen-audit.mjs';
+import {closeAll,closeServer} from './helpers/close-all.mjs';
+import {openHeaderSettings} from './helpers/shell-states.mjs';
+import {createMediaHandler,createPrivateMediaStore} from '../server/private-media.js';
+
+const principal={productId:'lovetree-4-0',subjectId:'media-test'};
+const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOasAAAAASUVORK5CYII=','base64');
+// Synthetic 16×16 black VP8 clip, two frames; no fixture download.
+const clip=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAILEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggH17AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDFXQYxMYXZmNjMuMS4xMDFEiYhAf0AAAAAAABZUrmvXrgEAAAAAAABO14EBc8WIhIhZGPvprFacgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QO5rKA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAElTDZ/pzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYzLjEuMTAxc3PVY8CLY8WIhIhZGPvprFZnyKBFo4dFTkNPREVSRIeTTGF2YzYzLjEuMTAxIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuNTAwMDAwMDAwAB9DtnW/54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiIWEiAICAAwNYAD+/6tQgKOVgQD6ALEBAAUQrAAYABhYL/QACAAAHFO7a5G7j7OBALeK94EB8YIBsfCBAw==','base64');
+const dist=new URL('../dist/v41/home.html',import.meta.url);
+const ready=await Promise.all([access(dist),access(chromium.executablePath())]).then(()=>true,()=>false);
+const required=process.env.LT_MEDIA_TRASH_REQUIRE==='1';
+
+for(const width of [1440,390])test(`최근 삭제 사진·영상 복원과 영구 삭제 (${width}px)`,{
+ skip:!required&&!ready,timeout:45000
+},async t=>{
+ assert.ok(ready,'빌드와 Chromium이 필요하다');
+ const directory=await mkdtemp(join(tmpdir(),'lt-media-trash-screen-'));
+ const store=createPrivateMediaStore({directory});
+ const server=await serve();
+ const base=`http://127.0.0.1:${server.address().port}`;
+ let browser;
+ t.after(()=>closeAll(()=>browser?.close(),()=>closeServer(server),()=>rm(directory,{recursive:true,force:true})));
+ const asset=await store.put(principal,{id:randomUUID(),mime:'image/png',bytes:photo,label:encodeURIComponent('공연 사진.png')});
+ const video=await store.put(principal,{id:randomUUID(),mime:'video/webm',bytes:clip,label:encodeURIComponent('공연 영상.webm')});
+ const discarded=await store.put(principal,{id:randomUUID(),mime:'video/webm',bytes:clip,label:encodeURIComponent('버린 영상.webm')});
+ await store.remove(principal,video.name);
+ await store.remove(principal,discarded.name);
+ const handler=createMediaHandler({authenticate:async()=>principal,productId:principal.productId,store,publicOrigin:base});
+ let delayPhoto=false;
+ const oldPhoto=Promise.withResolvers(), releaseOldPhoto=Promise.withResolvers(), oldPhotoFinished=Promise.withResolvers();
+ t.after(()=>releaseOldPhoto.resolve());
+ browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+ await page.addInitScript(()=>{
+  window.LT41_UPLOADS_ENABLED=true;
+  localStorage.setItem('lt41.tips.firstTree','1');
+ });
+ const workspace=photoWorkspace(base+'/api/media/'+asset.name);
+ await page.route('**/*',route=>{
+  const request=route.request();
+  const url=new URL(request.url());
+  if(url.origin!==base)return route.abort();
+  if(url.pathname.startsWith('/api/media')){
+   if(delayPhoto&&url.pathname==='/api/media/'+asset.name&&request.method()==='GET'){
+    delayPhoto=false;
+    return deliverMedia(route,handler,url.pathname,async answer=>{
+     oldPhoto.resolve(answer.status);
+     await releaseOldPhoto.promise;
+    }).catch(()=>{}).finally(()=>oldPhotoFinished.resolve());
+   }
+   return deliverMedia(route,handler,url.pathname);
+  }
+  if(url.pathname==='/api/workspace')return route.fulfill({json:workspace});
+  if(url.pathname==='/api/account')return route.fulfill({json:{ok:true,subject:principal.subjectId}});
+  if(url.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[]}});
+  return route.continue();
+ });
+ await page.goto(base+'/v41/?account=1#home');
+ await page.waitForFunction(()=>document.querySelector('#trash-open')?.disabled===false&&document.body.dataset.member==='in');
+ await page.waitForFunction(()=>window.LT41?.tree?.id==='media-tree');
+ await page.locator('[data-view="track61-tree.html"]').evaluate(button=>button.click());
+ await page.waitForFunction(()=>document.querySelector('#view')?.contentDocument?.querySelector('#cards [data-id="m1"]'),null,{timeout:7000});
+ const treeView=await (await page.waitForSelector('#view')).contentFrame();
+ await treeView.locator('#cards [data-id="m1"]').click();
+ const treePhotos=['#cards [data-id="m1"] img','#cards [data-id="m2"] img','#treeDetailMedia .ts-detail-photo'];
+ const photoState=selectors=>selectors.every(selector=>{
+  const img=document.querySelector(selector);
+  return img?.naturalWidth>0&&!img.hidden;
+ });
+ await treeView.waitForFunction(photoState,treePhotos);
+ await treeView.evaluate(name=>{
+  const img=document.createElement('img');
+  img.id='other-origin-photo';
+  // URL parsing treats the second slash as an authority separator.
+  img.setAttribute('src','/'+String.fromCharCode(92)+'other.invalid/api/media/'+name);
+  document.body.append(img);
+ },asset.name);
+ const unrelated=treeView.locator('#other-origin-photo');
+ const unrelatedSource=await unrelated.getAttribute('src');
+ // 같은 파일을 참조하는 두 미리보기 (실제 미디어 모듈, 실제 저장소 응답).
+ await page.evaluate(([url,videoUrl])=>{
+  const host=document.createElement('section');
+  host.id='media-trash-previews';
+  host.innerHTML=['첫 순간','둘째 순간'].map(title=>window.LTMedia.markup(url,title)).join('')+window.LTMedia.markup(videoUrl,'영상 순간');
+  document.body.append(host);
+  for(const button of host.querySelectorAll('[data-lt-load]'))button.click();
+ },[asset.name,video.name].map(name=>base+'/api/media/'+name));
+ const loadedPreviews=()=>[...document.querySelectorAll('#media-trash-previews img')].filter(img=>img.naturalWidth>0).length===2;
+ await page.waitForFunction(loadedPreviews);
+ await openHeaderSettings(page);
+ await page.locator('#settings-tab-account').click();
+ await page.locator('#settings-assets-open').click();
+ const assets=page.locator('#account-assets[open]');
+ await assets.getByRole('button',{name:'공연 사진.png 보기'}).click();
+ await assets.getByRole('button',{name:'파일 삭제',exact:true}).click();
+ await page.locator('#lt-confirm[open] button').filter({hasText:'확인'}).click();
+ await page.waitForFunction(()=>document.querySelectorAll('#media-trash-previews .lt-media-fallback').length===3&&
+  !document.querySelector('#media-trash-previews img'));
+ await assert.rejects(store.get(principal,asset.name),{status:404});
+ await treeView.waitForFunction(selectors=>selectors.every(selector=>{
+  const img=document.querySelector(selector);
+  return !img||!img.getAttribute('src')||img.hidden||!img.naturalWidth;
+ }),treePhotos,{timeout:5000});
+ assert.equal(await unrelated.getAttribute('src'),unrelatedSource);
+ assert.equal(await unrelated.evaluate(img=>img.hidden),false);
+ await assets.locator('[data-close]').click();
+ // 격리된 동안 다른 순간을 열어도 같은 상세 자리에서 복원되어야 한다.
+ delayPhoto=width===390;
+ await treeView.locator('#cards [data-id="m2"]').evaluate(card=>card.click());
+ if(width===390){
+  assert.equal(await oldPhoto.promise,404);
+ }else{
+  await treeView.waitForFunction(()=>{
+   const img=document.querySelector('#treeDetailMedia .ts-detail-photo');
+   return document.querySelector('#treeDetailTitle')?.textContent.includes('둘째 사진 순간')&&img?.hidden&&!img.getAttribute('src');
+  },null,{timeout:5000});
+ }
+ await page.locator('#trash-open').click();
+ const dialog=page.locator('#trash-dialog[open]');
+ const imageRow=dialog.getByRole('listitem').filter({hasText:'공연 사진.png'});
+ const videoRow=dialog.getByRole('listitem').filter({hasText:'공연 영상.webm'});
+ const discardedRow=dialog.getByRole('listitem').filter({hasText:'버린 영상.webm'});
+ await imageRow.waitFor({state:'visible'});
+ await videoRow.waitFor({state:'visible'});
+ const restore=imageRow.getByRole('button',{name:'되살리기'});
+ await restore.evaluate(async()=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+ const size=await restore.boundingBox();
+ assert.ok(size.height>=44&&size.x>=0&&size.x+size.width<=width,`복원 단추가 화면 안에 있다: ${JSON.stringify(size)}`);
+ await restore.click();
+ await imageRow.waitFor({state:'detached'});
+ assert.deepEqual((await store.get(principal,asset.name)).bytes,photo);
+ await page.waitForFunction(loadedPreviews,undefined,{timeout:5000});
+ await treeView.waitForFunction(photoState,treePhotos,{timeout:5000});
+ if(width===390){
+  releaseOldPhoto.resolve();
+  await oldPhotoFinished.promise;
+  await treeView.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await treeView.evaluate(photoState,treePhotos),true,'복원에 앞서 시작한 404가 늦게 돌아와도 사진이 남는다');
+ }
+ await videoRow.getByRole('button',{name:'되살리기'}).click();
+ await videoRow.waitFor({state:'detached'});
+ await page.waitForFunction(()=>document.querySelector('#media-trash-previews video')?.videoWidth===16);
+ assert.deepEqual((await store.get(principal,video.name)).bytes,clip);
+ await discardedRow.getByRole('button',{name:'완전히 지우기'}).click();
+ await page.locator('#lt-confirm[open] button').filter({hasText:'확인'}).click();
+ await discardedRow.waitFor({state:'detached'});
+ await assert.rejects(store.get(principal,discarded.name),{status:404});
+ assert.equal((await store.listTrash(principal)).items.length,0);
+});
+
+async function deliverMedia(route,handler,path,beforeReply){
+ const request=route.request();
+ const answer=await handler({method:request.method(),path,headers:request.headers()});
+ await beforeReply?.(answer);
+ return route.fulfill({status:answer.status,headers:answer.headers,...(answer.binary?{body:answer.binary}:{json:answer.body})});
+}
+
+function photoWorkspace(url){
+ const createdAt='2026-01-01T00:00:00.000Z';
+ const moments=['첫 사진 순간','둘째 사진 순간'].map((title,i)=>({id:`m${i+1}`,title,url,
+  parentId:i?'m1':null,date:'2026-01-01',type:'photo',createdAt,createdOrder:i+1,keywords:[],links:[]}));
+ return {revision:1,subject:principal.subjectId,writeSubjectBound:true,state:{version:1,prefs:{},trees:[{
+  id:'media-tree',title:'미디어 시험',subject:'미디어 시험',coverMomentId:'',inbox:false,createdAt,updatedAt:createdAt,moments
+ }]}};
+}

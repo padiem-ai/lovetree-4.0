@@ -520,7 +520,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
   } finally { await browser.close(); }
 });
 
-test('#1929 4번·5번: 볼 수 없는 공유 화면 머리에는 로그인한 회원에게 계정 단추가, 거둔 공유 주소에는 안내 화면이 보인다', WORLD_TEST, async () => {
+test('#1929 4번·5번: 나만 보기 트리도 활성 링크는 읽히고 소셜 쓰기는 거절되며, 볼 수 없는 공유(없는 주소·운영 숨김·거둔 링크) 화면 머리의 계정 단추와 안내 화면', WORLD_TEST, async () => {
   const { startVisitWorld } = await import('./helpers/visit-world-1929.mjs');
   const browser = await chromium.launch({ headless: true });
   const world = await startVisitWorld();
@@ -530,19 +530,56 @@ test('#1929 4번·5번: 볼 수 없는 공유 화면 머리에는 로그인한 �
       login: !document.getElementById('account-entry')?.hidden, avatar: !document.getElementById('account-avatar')?.hidden,
       home: document.body.classList.contains('home-screen')
     }));
+    // 볼 수 없는 공유 주소의 안내 화면(#empty h1)과 머리 계정 단추를 본다(로그인 회원=계정 단추, 로그아웃=로그인 단추).
+    const invisibleScreen = async (who, path, h1) => {
+      const { ctx, page } = await worldPage(browser, world, { who });
+      try {
+        await page.goto(world.origin + path, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(want => document.querySelector('#empty h1')?.textContent === want, h1, { timeout: 20000 });
+        if (who) await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 10000 });
+        else await page.waitForTimeout(800);
+        const head = await headerOf(page);
+        assert.equal(head.avatar, !!who, (who || '로그아웃') + ' 계정 단추');
+        assert.equal(head.login, !who, (who || '로그아웃') + ' 로그인 단추');
+      } finally { await ctx.close(); }
+    };
+    // 4번(새 동작 #2729/#2733): 나만 보기 트리라도 활성 링크는 링크를 가진 사람이 읽을 수 있다.
     await world.ctl.makePrivate();
-    for (const [who, wantAvatar] of [['visitor', true], ['', false]]) {
+    for (const who of ['visitor', '']) {
       const { ctx, page } = await worldPage(browser, world, { who });
       try {
         await page.goto(world.origin + '/v41/#share/' + world.shareId + '/book', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => document.querySelector('#empty h1')?.textContent === '이 공유는 볼 수 없어요.', null, { timeout: 20000 });
-        if (wantAvatar) await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 10000 });
-        else await page.waitForTimeout(800);
-        const head = await headerOf(page);
-        assert.equal(head.avatar, wantAvatar, (who || '로그아웃') + ' 계정 단추');
-        assert.equal(head.login, !wantAvatar, (who || '로그아웃') + ' 로그인 단추');
+        await waitBook(page);
+        await page.waitForFunction(() => /첫 순간의 글/.test(document.querySelector('#view')?.contentDocument?.body?.innerText || ''), null, { timeout: 20000 });
+        const text = await page.evaluate(() => document.querySelector('#view')?.contentDocument?.body?.innerText || '');
+        assert.match(text, /첫 순간의 글/, (who || '로그아웃') + ' 나만 보기 트리의 첫 순간 글이 책에 보인다');
       } finally { await ctx.close(); }
     }
+    // 읽기는 열려도 소셜 쓰기는 그대로 거절된다 — 비공개 트리는 회원도 403 share_private, 로그아웃은 401.
+    const privateComment = await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { account: 'visitor', body: { body: '나만 보기에 남긴 댓글' } });
+    assert.equal(privateComment.status, 403, '나만 보기 트리 댓글은 거절된다');
+    assert.equal(privateComment.body.error.code, 'share_private');
+    const privateReaction = await world.ctl.call('PUT', '/api/community/shares/' + world.shareId + '/reaction', { account: 'visitor', body: { kind: 'heart' } });
+    assert.equal(privateReaction.status, 403, '나만 보기 트리 반응은 거절된다');
+    assert.equal(privateReaction.body.error.code, 'share_private');
+    const anonComment = await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { body: { body: '로그아웃 댓글' } });
+    assert.equal(anonComment.status, 401, '로그아웃 댓글은 거절된다');
+    assert.equal(anonComment.body.error.code, 'unauthenticated');
+    const anonReaction = await world.ctl.call('PUT', '/api/community/shares/' + world.shareId + '/reaction', { body: { kind: 'heart' } });
+    assert.equal(anonReaction.status, 401, '로그아웃 반응은 거절된다');
+    assert.equal(anonReaction.body.error.code, 'unauthenticated');
+    // 없는 공유 주소는 404 안내 화면이다.
+    for (const who of ['visitor', ''])
+      await invisibleScreen(who, '/v41/#share/' + 'nope1929'.padEnd(24, 'x') + '/book', '공유 주소를 찾을 수 없어요.');
+    // 운영이 숨긴 링크는 404 안내 화면이다(복원하면 다시 읽힌다).
+    await world.ctl.hideShare();
+    try {
+      const hiddenRead = await world.ctl.call('GET', '/api/public/shares/' + world.shareId, { account: 'visitor' });
+      assert.equal(hiddenRead.status, 404, '운영 숨김 링크 읽기는 404다');
+      assert.equal(hiddenRead.body.error.code, 'share_not_found');
+      for (const who of ['visitor', ''])
+        await invisibleScreen(who, '/v41/#share/' + world.shareId + '/book', '공유 주소를 찾을 수 없어요.');
+    } finally { await world.ctl.restoreShare(); }
     // 5번: 거둔 공유 주소(/t/…)도 첫 화면이 아니라 같은 안내 화면이다.
     await world.ctl.makePublic();
     assert.equal((await world.ctl.revokeShare()).status, 200);
@@ -558,6 +595,9 @@ test('#1929 4번·5번: 볼 수 없는 공유 화면 머리에는 로그인한 �
         if (who) { await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 10000 }); }
       } finally { await ctx.close(); }
     }
+    // 거둔 링크를 셸 주소(#share/…)로 열어도 같은 취소 안내 화면이다.
+    for (const who of ['visitor', ''])
+      await invisibleScreen(who, '/v41/#share/' + world.shareId + '/book', '공유가 취소됐어요.');
   } finally { await browser.close(); await world.close(); }
 });
 

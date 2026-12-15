@@ -6,10 +6,20 @@ import {askAppConfirm} from './confirm.mjs';
 // #1960: 사진·영상 크기와 보관 한도는 서버와 같은 정본에서 읽는다(media-limits.mjs).
 import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, SIZE_PROBLEM, MEDIA_NOTE_KEEP, mediaNoteKeep, MEDIA_NOTE_LIMIT, mediaUsageRange} from './media-limits.mjs';
 import {isUnlimitedMember} from './unlimited-state.mjs';
+import {t} from './i18n/index.mjs';
 // #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다(대표 결정 2026-12-03). 기본은 꺼짐이고,
 // 화면 시험이 켜서 확인할 때만 `window.LT41_UPLOADS_ENABLED=true` 로 연다. 서버는 같은 뜻의
 // 설정(LOVETREE_UPLOADS_ENABLED, 기본 꺼짐)으로 새 업로드를 거부한다.
 export const uploadsEnabled = () => globalThis.LT41_UPLOADS_ENABLED === true;
+export function notifyPrivateAssetChanged(name,restored){
+ if(!name||typeof window==='undefined')return;
+ for(const view of [window,...Array.from(window.frames??[])]){
+  try{
+   view.LTMedia?.refreshPrivateAsset?.(name,restored);
+   view.LTThumbFallback?.refreshPrivatePhoto?.(name,restored);
+  }catch{/* 타 출처/닫힌 프레임 */}
+ }
+}
 // 꺼져 있으면 올리기 입구를 화면에서 치운다 — '막혔다'는 안내는 넣지 않는다.
 // 빈 자리나 홀로 남는 제목이 생기지 않도록, 올리기만을 위해 있던 요소를 통째로 숨긴다.
 export function applyUploadGate(doc = document) {
@@ -110,13 +120,13 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
   const row=document.createElement('div');row.className='button-row';
   const use=document.createElement('button');use.type='button';use.textContent='이 파일 첨부';use.onclick=()=>{if(busy||getSubject()!==subject)return;const url=mediaAssetUrl(asset.name,location.origin);assets.close();const accepted=onUseAsset?onUseAsset(url):true;if(accepted===false)return;form.elements.url.value=url;onChange();form.elements.url.focus?.();status.textContent='첨부할 파일을 골랐어요. 순간을 저장해 주세요.';};
   const remove=document.createElement('button');remove.type='button';remove.textContent='파일 삭제';remove.className='danger';
-  remove.onclick=async()=>{if(busy||getSubject()!==subject||!(await askAppConfirm('이 파일을 지우면 이 파일을 쓴 순간에서도 볼 수 없게 돼요. 지울까요?')))return;remove.disabled=true;const result=await api.removeMedia(asset.name,subject);if(getSubject()!==subject)return;if(result.ok){if(assetName(form.elements.url.value)===asset.name){form.elements.url.value='';onChange();}host.replaceChildren();await refresh();}else{status.textContent=result.message||'삭제하지 못했어요. 다시 시도해 주세요.';remove.disabled=false;}};
+  remove.onclick=async()=>{if(busy||getSubject()!==subject||!(await askAppConfirm(t('trash.mediaConfirm')))||getSubject()!==subject)return;remove.disabled=true;const result=await api.removeMedia(asset.name,subject);if(getSubject()!==subject)return;if(result.ok){notifyPrivateAssetChanged(asset.name,false);host.replaceChildren();await refresh();}else{status.textContent=result.message||'삭제하지 못했어요. 다시 시도해 주세요.';remove.disabled=false;}};
   row.append(use,remove);host.append(row);
  }
  function renderAssets(data,subject){
   const host=A('[data-assets]');if(!host)return;
   // 용량은 화면·서버가 같은 정본(media-limits.mjs)의 1MB=1024×1024 규칙으로 적는다.
-  A('[data-usage]').textContent=mediaUsageRange(data.usedBytes||0,data.quotaBytes===null?null:(data.quotaBytes||0),data.items.length,data.maxItems===null?null:data.maxItems);
+  A('[data-usage]').textContent=mediaUsageRange(data.usedBytes||0,data.quotaBytes===null?null:(data.quotaBytes||0),data.usedItems??data.items.length,data.maxItems===null?null:data.maxItems);
   const fill=A('[data-usage-fill]');if(fill?.style?.setProperty)fill.style.setProperty('--fill',(data.quotaBytes>0?Math.min(100,Math.round(data.usedBytes/data.quotaBytes*100)):0)+'%');
   const items=(data.items||[]).filter(assetFiltered);
   if(!items.length){host.textContent=(data.items||[]).length?'이 보기에서는 파일이 없어요.':'보관한 파일이 없어요.';return;}

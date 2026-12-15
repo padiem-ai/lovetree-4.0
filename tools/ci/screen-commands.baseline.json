@@ -181,6 +181,7 @@
       {"file":"tests/v41-1440-cleanup-cards.test.mjs","command":"LT_1440_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-account-settings.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-header-tabs-mobile.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-media-trash-screen.test.mjs","command":"LT_MEDIA_TRASH_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shell-notice.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell-extra-b": [

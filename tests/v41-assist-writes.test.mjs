@@ -240,7 +240,76 @@ test('path: preserve local choice order, require distinct moments, create privat
   await notices[0].action.run();
   const after = (await saved()).trees[0];
   assert.deepEqual(after.paths, old.paths);
+  assert.deepEqual((await saved()).trash.map(row => [row.kind, row.pathId]), [['path', path.id]]);
   assert.deepEqual(after.moments, old.moments);
+});
+
+function pathCard(prepare, tree) {
+  const card = prepare('create_path', { treeId: tree.id });
+  control(card, 'title').value = '산책';
+  const picker = control(card, 'momentIds');
+  for (const moment of tree.moments) {
+    picker.value = moment.id;
+    picker.dispatch('change', { target: picker });
+  }
+  return card;
+}
+
+test('길 생성: 기존 휴지통 보관분을 밀어내야 되돌릴 수 있으면 만들지 않는다', async tr => {
+  const tree = example();
+  const { prepare, writes, session } = await setup(tr, [tree], { trash: nearlyFullTrash() });
+  const card = pathCard(prepare, tree);
+  assert.throws(card.preview);
+  await assert.rejects(card.commit(ready));
+  assert.equal(writes.length, 0);
+  assert.equal(session.snapshot().dirty, false);
+});
+
+test('길 되돌리기: 새로 받은 보관분으로 자리가 부족하면 만든 길과 원래 보관분을 유지한다', async tr => {
+  const tree = example();
+  const { prepare, writes, session, saved, notices } = await setup(tr, [tree], { trash: nearlyFullTrash() });
+  const state = session.state;
+  session.state = () => ({ trees: state().trees });
+  const card = pathCard(prepare, tree);
+  card.preview();
+  await card.commit(ready);
+  session.state = state;
+  const before = await saved();
+  assert.equal(before.trees[0].paths.at(-1).title, '산책');
+  await notices[0].action.run();
+  const after = await saved();
+  assert.deepEqual(after.trash, before.trash);
+  assert.deepEqual(after.trees, before.trees);
+  assert.equal(writes.length, 1);
+  assert.equal(session.snapshot().dirty, false);
+});
+
+test('길 되돌리기: 생성 결과가 기존 길을 가리키면 삭제하지 않는다', async tr => {
+  const base = example();
+  const tree = createPath(base, { title: '기존', momentIds: base.moments.map(m => m.id) });
+  const { prepare, writes, session, saved, notices } = await setup(tr, [tree]);
+  const apply = session.apply;
+  session.apply = (action, ...args) => {
+    const result = apply(action, ...args);
+    return action === 'pathCreate' ? { ...result, pathId: tree.paths[0].id } : result;
+  };
+  const card = pathCard(prepare, tree);
+  card.preview();
+  await card.commit(ready);
+  const before = await saved();
+  await notices[0].action.run();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(await saved(), before);
+});
+
+test('보관함 전체가 비어 있어도 한 건 상한을 초과하는 순간은 삭제 전에 중단한다', async tr => {
+  const { prepare, session, writes } = await setup(tr);
+  const source = session.state();
+  source.trees[0].moments.at(-1).padding = '가'.repeat(1_400_000);
+  session.state = () => source;
+  assert.throws(() => prepare('trash_moment').preview());
+  assert.equal(writes.length, 0);
+  assert.equal(session.snapshot().dirty, false);
 });
 
 test('trash: wait for the server entry, then restore exactly that moment using the new revision', async tr => {

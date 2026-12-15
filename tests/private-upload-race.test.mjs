@@ -121,7 +121,7 @@ test('보관 파일 삭제는 앱 확인 창의 취소·확인을 따른다', as
    const row=detail.children.find(node=>node.className==='button-row');
    await row.children[1].onclick();
    assert.equal(deletes.length-before,answer?1:0);
-   assert.equal(form.elements.url.value,answer?'':'https://example.test/api/media/a.png');
+   assert.equal(form.elements.url.value,'https://example.test/api/media/a.png','파일을 지워도 편집 중인 순간의 참조를 보존한다');
   }
  }finally{globalThis.document=oldDocument;globalThis.fetch=oldFetch;globalThis.window=oldWindow;globalThis.location=oldLocation;globalThis.LT41Confirm=oldConfirm;}
 });

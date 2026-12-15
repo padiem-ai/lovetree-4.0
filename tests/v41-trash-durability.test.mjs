@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTree, quickAdd, moveMoment, treeFromMoments, organizeMoments, undoOrganize, importTrees, validateState} from '../public/v41/domain.mjs';
+import {createTree, createPath, quickAdd, moveMoment, treeFromMoments, organizeMoments, undoOrganize, importTrees, validateState} from '../public/v41/domain.mjs';
 import {guardWorkspaceState} from '../public/v41/workspace-guard.mjs';
 import {fixture as integration,memoryStorage,point} from './helpers/v41-trash-client.mjs';
 const fields={subject:'Star',title:'Root',note:'',date:'2026-10-31',emotion:'설렘',url:''};
@@ -83,4 +83,22 @@ test('read-only trash bytes are not counted against the pagehide PUT body',async
  assert.equal(h.writes[0].keepalive,true);
  assert.equal(Object.hasOwn(h.writes[0].body.state,'trash'),false);
  assert.deepEqual((await h.read()).doc.trash,trash);
+});
+test('deleting a path keeps it in server trash and restoring brings it back after reload',async t=>{
+ let s={version:1,trees:[createTree(fields)]};
+ s=quickAdd(s,{url:'https://example.com/1',treeId:s.trees[0].id}).state;
+ s=quickAdd(s,{url:'https://example.com/2',treeId:s.trees[0].id}).state;
+ const tree=createPath(s.trees[0],{title:'봄날 길',momentIds:s.trees[0].moments.map(m=>m.id)},fields.date+'T00:00:00.000Z');
+ const h=await integration(t,[tree]);
+ h.session.apply('pathRemove',{pathId:tree.paths[0].id},point(tree));
+ assert.equal(await h.session.flushPending(),true);
+ assert.deepEqual(h.session.state().trees[0].paths,[]);
+ const entry=(await h.read()).doc.trash.find(item=>item.kind==='path');
+ assert.ok(entry,'서버가 지운 길을 최근 삭제에 넣는다');
+ assert.deepEqual([entry.pathId,entry.title,entry.path.momentIds],[tree.paths[0].id,'봄날 길',tree.paths[0].momentIds]);
+ const reloaded=await h.open();
+ assert.deepEqual(reloaded.state().trash.map(item=>item.id),[entry.id],'다시 열어도 휴지통 항목이 남는다');
+ assert.equal((await reloaded.apply('trashRestore',{trashId:entry.id})).ok,true);
+ assert.deepEqual(reloaded.state().trees[0].paths,tree.paths,'같은 이름·순서로 되살린다');
+ assert.deepEqual((await h.read()).doc.trash,[]);
 });

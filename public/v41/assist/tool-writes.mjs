@@ -1,6 +1,6 @@
 import { parseMomentLink, MAX_URL_LENGTH } from '../media-rules.mjs';
-import { MAX_TRASH_BYTES, momentRecords } from '../trash-records.mjs';
-import { addMoment, removeMoment, latestMomentId, linksOf, MAX_LINKS, MAX_MOMENTS, relatedMoments, startFromUrl, validateMomentInput } from '../domain.mjs';
+import { MAX_TRASH_BYTES, MAX_TRASH_ITEM_BYTES, momentRecords, pathRecord } from '../trash-records.mjs';
+import { addMoment, createPath, removeMoment, latestMomentId, linksOf, MAX_LINKS, MAX_MOMENTS, relatedMoments, startFromUrl, validateMomentInput } from '../domain.mjs';
 import { findSameVideoInTree, isSameMoment } from '../quick-intake.mjs';
 import { isVisitMode } from '../visit-mode.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
@@ -127,14 +127,14 @@ function add({ field, choose, tree, moment, member, model, copy }) {
         ...(startSeconds === null ? {} : { startSeconds }) });
     } catch { throw new Error(copy.badUrl); }
     const selection = { treeId: tree.id, momentId: after.id };
-    checkTrash(member, selection, copy, model, input);
+    checkTrash(member, selection, copy, model, { newMoment: input });
     const duplicate = findSameVideoInTree(tree, input.url);
     const summary = `${copy.after}: ${numbered(tree.moments.indexOf(after), after.title)} → ${input.title}\n${input.url}${duplicate ? `\n${copy.duplicate}` : ''}`;
     return { summary, action: 'add', selection, input, reverse: added => ['delete', {}, added] };
   };
 }
 
-function path({ doc, form, field, choose, tree, moment, selection, copy }) {
+function path({ doc, form, field, choose, tree, moment, selection, member, model, copy }) {
   requireThat(tree.moments.length >= 2, copy.needPath);
   const title = field('input', 'title', copy.pathTitle, { required: true, maxLength: 100 });
   const picker = choose('momentIds', copy.order, tree.moments);
@@ -170,29 +170,40 @@ function path({ doc, form, field, choose, tree, moment, selection, copy }) {
     requireThat(text && text.length <= 100 && !/^(undefined|null)$/i.test(text), copy.needTitle);
     requireThat(order.size >= 2, copy.needPath);
     const input = { title: text, public: false, momentIds: [...order.keys()] };
+    checkTrash(member, selection, copy, model, { newPath: input });
     return { summary: `${copy.privatePath}: ${text}\n${sequence()}`, action: 'pathCreate', input,
-      reverse: ({ pathId }) => ['pathRemove', { pathId }, selection] };
+      reverse: added => ['pathRemove', { pathId: added.pathId }, added] };
   };
 }
 
-function canRetain(model, { treeId, momentId }, input) {
+function fitsTrash(model, record) {
+  // 서버가 붙이는 UUID와 ISO 시각까지 포함한다. 기존 보관분에는 한 건 상한을 다시 적용하지 않는다.
+  const entry = { id: '0'.repeat(36), deletedAt: new Date().toISOString(), ...record };
+  const size = value => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  return size(entry) <= MAX_TRASH_ITEM_BYTES && size([...(model.trash ?? []), entry]) <= MAX_TRASH_BYTES;
+}
+
+function canRetain(model, { treeId, momentId, pathId }, { newPath, newMoment } = {}) {
   const treeIndex = model.trees.findIndex(item => item.id === treeId);
   let tree = model.trees[treeIndex];
-  if (!tree?.moments.some(item => item.id === momentId)) return false;
+  if (!tree) return false;
+  if (newPath || pathId) {
+    if (newPath) tree = createPath(tree, newPath);
+    const index = newPath ? tree.paths.length - 1 : (tree.paths ?? []).findIndex(p => p.id === pathId);
+    return index >= 0 && fitsTrash(model, pathRecord(tree, treeIndex, index));
+  }
+  if (!tree.moments.some(item => item.id === momentId)) return false;
   // 추가 전에는 크기만 예측한다. 되돌릴 때는 저장을 확인한 실제 ID로 다시 잰다.
-  if (input) {
-    tree = addMoment(tree, input, momentId);
+  if (newMoment) {
+    tree = addMoment(tree, newMoment, momentId);
     momentId = tree.moments.at(-1).id;
   }
   if (tree.moments.length <= 1) return false;
   // Restore rejects an ID still active elsewhere, even though IDs need only be unique per tree.
   if (model.trees.some(item => item.id !== treeId && item.moments.some(m => m.id === momentId))) return false;
-  // 서버가 붙이는 UUID와 ISO 시각까지 포함한다. 만료 직전 항목도 비어 있다고 가정하지 않는다.
   const next = removeMoment(tree, momentId);
   const [record] = momentRecords(tree, next, treeIndex, new Set([momentId]));
-  const entry = { id: '0'.repeat(36), deletedAt: new Date().toISOString(), ...record };
-  const bytes = new TextEncoder().encode(JSON.stringify([...(model.trash ?? []), entry]));
-  return bytes.byteLength <= MAX_TRASH_BYTES;
+  return fitsTrash(model, record);
 }
 
 function checkTrash(member, selection, copy, model, input) {
@@ -283,6 +294,10 @@ export function prepareWrite(ctx, name, target, t) {
           const added = reverse[2];
           requireThat(added.treeId === treeId && !tree.moments.some(item => item.id === added.momentId), copy.changed);
           checkTrash(member, added, copy);
+        } else if (reverse[0] === 'pathRemove') {
+          const added = reverse[2];
+          requireThat(added.treeId === treeId && added.pathId && !tree.paths?.some(p => p.id === added.pathId), copy.changed);
+          checkTrash(member, { treeId, pathId: added.pathId }, copy);
         }
         const result = member.apply(...reverse);
         if (reverse[0] === 'trashRestore') requireThat((await result).ok, copy.undoFailed);

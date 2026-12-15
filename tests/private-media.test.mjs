@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {createPrivateMediaStore,createMediaHandler,MAX_MEDIA_BYTES,IMAGE_LIMIT_BYTES} from '../server/private-media.js';
+import {createPrivateMediaStore,createMediaHandler,startMediaTrashCleanup,MAX_MEDIA_BYTES,IMAGE_LIMIT_BYTES} from '../server/private-media.js';
+import {projectPublicMoment} from '../server/public-projection.js';
 import {createNodeHandler} from '../server/http.js';
 import {createProxy} from '../functions/_lib/proxy.js';
 import {createWorkspaceApi} from '../public/v41/api.mjs';
@@ -36,7 +37,92 @@ test('private media round trip, account/product isolation, restart and deletion'
  await assert.rejects(store.get({...A,productId:'other'},asset.name),{status:404});
  assert.equal((await createPrivateMediaStore({directory}).list(A)).items[0].id,id);
  assert.equal((await store.list(B)).items.length,0);
- await store.remove(A,asset.name);await assert.rejects(store.get(A,asset.name),{status:404});assert.equal((await store.list(A)).usedBytes,0);
+ const {trashId}=await store.remove(A,asset.name);
+ await assert.rejects(store.get(A,asset.name),{status:404});
+ const reopened=createPrivateMediaStore({directory});
+ const listed=await reopened.list(A);
+ assert.equal(listed.usedBytes,png.length);
+ assert.equal(listed.items.length,0);
+ assert.equal(listed.usedItems,1);
+ assert.equal((await reopened.listTrash(A)).items[0].trashId,trashId);
+ assert.deepEqual((await reopened.listTrash(B)).items,[]);
+ await assert.rejects(reopened.restore(B,trashId),{status:404});
+ await assert.rejects(reopened.purge(B,trashId),{status:404});
+ await reopened.restore(A,trashId);
+ assert.deepEqual((await reopened.get(A,asset.name)).bytes,png);
+});
+
+test('media quarantine reserves quota, expires without account activity, and can be purged early',async t=>{
+ let now=Date.parse('2026-12-15T00:00:00Z');
+ const {store,directory}=await setup(t,{now:()=>now,quotaBytes:png.length,maxItems:1});
+ const put=()=>store.put(A,{id:randomUUID(),mime:'image/png',bytes:png});
+ const first=await put();
+ const {trashId,expiresAt}=await store.remove(A,first.name);
+ assert.equal(expiresAt,'2027-01-14T00:00:00.000Z');
+ await assert.rejects(put(),{code:'media_quota'});
+ await assert.rejects(store.put(A,{id:first.id,mime:'image/png',bytes:png}),{status:409});
+ now=Date.parse(expiresAt)-1;
+ assert.equal((await store.purgeExpired()).removed,0);
+ assert.equal((await store.listTrash(A)).items.length,1);
+ now++;
+ assert.equal((await store.listTrash(A)).items.length,0);
+ await assert.rejects(store.restore(A,trashId),{status:404});
+ assert.equal((await store.purgeExpired()).removed,1);
+ assert.equal((await readdir(join(directory,(await readdir(directory))[0]))).length,0);
+ const next=await put();
+ await store.purge(A,(await store.remove(A,next.name)).trashId);
+ assert.equal((await store.list(A)).usedBytes,0);
+});
+
+test('an upload reclaims expired quota before the next scheduled cleanup',async t=>{
+ let now=Date.parse('2026-12-15T00:00:00Z');
+ const {store}=await setup(t,{now:()=>now,quotaBytes:png.length,maxItems:1});
+ const put=()=>store.put(A,{id:randomUUID(),mime:'image/png',bytes:png});
+ const old=await put();
+ const {expiresAt}=await store.remove(A,old.name);
+ now=Date.parse(expiresAt);
+ const next=await put();
+ assert.equal((await store.list(A)).usedItems,1);
+ assert.equal((await store.list(A)).usedBytes,png.length);
+ assert.deepEqual((await store.get(A,next.name)).bytes,png);
+ assert.equal((await store.purgeExpired()).removed,0);
+});
+
+test('cleanup runs on startup, reports failures, and retries without overlapping a scan',async t=>{
+ let count=0,active=0,peak=0;
+ let release,first,second;
+ const held=new Promise(r=>release=r),started=new Promise(r=>first=r),retried=new Promise(r=>second=r);
+ let failures=0;
+ const stop=startMediaTrashCleanup({async purgeExpired(){
+  count++;active++;peak=Math.max(peak,active);
+  if(count===1){first();await held;active--;throw Error('scan failed');}
+  active--;second();return {removed:1,failed:0};
+ }},{intervalMs:10,onFailure:()=>failures++});
+ t.after(()=>{release();return stop();});
+ await started;
+ await new Promise(resolve=>setTimeout(resolve,30));
+ assert.equal(count,1);
+ release();
+ let timeout;
+ try{await Promise.race([retried,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('cleanup did not retry')),1000);})]);}
+ finally{clearTimeout(timeout);}
+ await stop();
+ assert.equal(failures,1);
+ assert.equal(peak,1);
+});
+
+test('media trash serializes competing deletion and restore; a past trash receipt cannot purge a new one',async t=>{
+ const {store}=await setup(t);
+ const asset=await store.put(A,{id:randomUUID(),mime:'image/png',bytes:png});
+ const [first,duplicate]=await Promise.all([store.remove(A,asset.name),store.remove(A,asset.name)]);
+ assert.equal(first.trashId,duplicate.trashId);
+ const [,second]=await Promise.all([store.restore(A,first.trashId),store.remove(A,asset.name)]);
+ assert.notEqual(first.trashId,second.trashId);
+ await assert.rejects(store.purge(A,first.trashId),{status:404});
+ const [purged,restore]=await Promise.allSettled([store.purge(A,second.trashId),store.restore(A,second.trashId)]);
+ assert.equal(purged.status,'fulfilled');
+ assert.equal(restore.reason.status,404);
+ await assert.rejects(store.get(A,asset.name),{status:404});
 });
 test('same request replay is idempotent; a different file conflicts, bounded quota serializes parallel uploads',async t=>{
  const {store}=await setup(t,{quotaBytes:png.length,maxItems:1}),id=randomUUID();
@@ -104,6 +190,33 @@ test('real Node binary adapter + Pages proxy preserve upload/get/delete and cook
  assert.equal((await request('/api/media',{method:'PUT'})).status,405);
  assert.equal((await request('/api/media/'+asset.name,{method:'DELETE',headers:{'x-lovetree-subject':A.subjectId}})).status,200);
  assert.equal((await request('/api/media/'+asset.name)).status,404);
+ const trash='/api/media/trash';
+ const listed=await request(trash);
+ assert.equal(listed.status,200);
+ const row=(await listed.json()).items[0];
+ assert.equal(row.name,asset.name);
+ const otherTrash=await request(trash,{headers:{cookie:'test=B'}});
+ assert.deepEqual((await otherTrash.json()).items,[]);
+ const action=(method,subject,headers={})=>request(trash+'/'+row.trashId,{method,headers:{'x-lovetree-subject':subject,...headers}});
+ assert.equal((await action('PATCH',B.subjectId,{cookie:'test=B'})).status,404);
+ assert.equal((await action('DELETE',B.subjectId,{cookie:'test=B'})).status,404);
+ assert.equal((await action('PATCH',B.subjectId)).status,401);
+ assert.equal((await action('PATCH',A.subjectId,{origin:'https://untrusted.test'})).status,403);
+ assert.equal((await request(trash+'/'+row.trashId)).status,405);
+ const refs=['one','two'].map(id=>({id,url:asset.url}));
+ for(const moment of refs){
+  assert.equal(projectPublicMoment(moment).url,'');
+  assert.equal((await request(new URL(moment.url).pathname)).status,404);
+ }
+ const restore=await request(trash+'/'+row.trashId,{method:'PATCH',headers:{'x-lovetree-subject':A.subjectId}});
+ assert.equal(restore.status,200);
+ for(const moment of refs){
+  assert.deepEqual(Buffer.from(await (await request(new URL(moment.url).pathname)).arrayBuffer()),png);
+  assert.equal(projectPublicMoment(moment).url,'');
+ }
+ const reloaded=await request('/api/media/'+asset.name+'?lt-restored=1');
+ assert.equal(reloaded.status,200);
+ assert.deepEqual(Buffer.from(await reloaded.arrayBuffer()),png);
 });
 test('browser API keeps binary bytes and upload id, including cancellation',async()=>{
  const id=randomUUID();let sent;

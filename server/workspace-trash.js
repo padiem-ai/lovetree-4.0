@@ -1,9 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_LINKS, validateState, validateTrash } from '../public/v41/domain.mjs';
+import { MAX_TRASH_BYTES, MAX_TRASH_ITEM_BYTES, momentRecords, pathRecord } from '../public/v41/trash-records.mjs';
 import { ApiError } from './errors.js';
 
-import { MAX_TRASH_BYTES, momentRecords } from '../public/v41/trash-records.mjs';
+// 한 건당 상한(#2703 1단계 결정): 새로 휴지통에 넣는 항목은 4 MiB 이하여야 하고,
+// 넘으면 그 삭제를 막아 알린다. 이미 들어 있는 항목의 전체 보관 한도(16 MiB)는 그대로라
+// 기존에 들어 있던 큰 항목도 되살릴 수 있다.
+export { MAX_TRASH_ITEM_BYTES };
 const TRASH_AGE = 30 * 86400000;
+
+export function trashEntryBytes(entry) {
+  return Buffer.byteLength(JSON.stringify(entry), 'utf8');
+}
+
+// 새 항목만 검사한다. 이미 휴지통에 있는 항목은 이 검사의 대상이 아니다.
+export function assertTrashItemsWithinLimit(entries) {
+  for (const entry of entries) {
+    if (trashEntryBytes(entry) > MAX_TRASH_ITEM_BYTES) {
+      throw new ApiError(413, 'trash_item_too_large', '삭제할 항목이 너무 커서 최근 삭제에 넣을 수 없어요. 지우지 않았어요.');
+    }
+  }
+}
 
 export function storedTrash(doc) {
   if (!doc || !Object.hasOwn(doc, 'trash')) return [];
@@ -17,7 +34,7 @@ export function retainTrash(entries, now) {
   for (const entry of entries) {
     const time = typeof entry?.deletedAt === 'string' ? Date.parse(entry.deletedAt) : NaN;
     if (!Number.isFinite(time) || time <= now - TRASH_AGE) continue;
-    const bytes = Buffer.byteLength(JSON.stringify(entry), 'utf8');
+    const bytes = trashEntryBytes(entry);
     total += bytes + (live.length ? 1 : 0);
     live.push({ entry, time, index: live.length, bytes });
   }
@@ -99,7 +116,16 @@ export function inferredTrash(before, after, now, makeId = randomUUID) {
     }
     const next = nextTrees.get(tree.id);
     if (!next) entries.push({ kind: 'tree', title: tree.title, tree: withoutMoved(tree, gone), index });
-    else if (gone.size) entries.push(...momentRecords(tree, next, index, gone));
+    else {
+      if (gone.size) entries.push(...momentRecords(tree, next, index, gone));
+      // 길이 사라진 것도 삭제다: 트리가 살아 있을 때만 길 항목을 따로 보관한다(트리째 지우면 트리 원본에 길이 포함된다).
+      const livePathIds = new Set((next.paths ?? []).map(path => path.id));
+      for (const [pathIndex, path] of (tree.paths ?? []).entries()) {
+        if (!livePathIds.has(path.id)) {
+          entries.push(pathRecord(tree, index, pathIndex));
+        }
+      }
+    }
   }
   return entries.map(entry => ({ id: makeId(), deletedAt, ...entry }));
 }
@@ -168,6 +194,28 @@ export function applyTrashAction({ trees, occupied, trash, action, now }) {
     if (hasTree(entry.tree.id) || entry.tree.moments.some(m => momentIds.has(m.id))) throw conflict();
     const tree = { ...entry.tree, inbox: !trees.some(t => t.inbox) && entry.tree.inbox };
     return { trees: insertAt(trees, entry.index, tree), trash: rest };
+  }
+  if (entry.kind === 'path' && entry.path) {
+    let tree = trees.find(t => t.id === entry.treeId);
+    let restoreNotice;
+    if (!tree) {
+      if (hasTree(entry.treeId)) throw conflict();
+      // 순간 복구와 같이: 지워진 트리가 휴지통에 있으면 먼저 되살리고, 없으면 껍데기만 되살린 뒤 길을 넣는다.
+      const tombstone = [...rest].reverse().find(item => item?.kind === 'tree' && item.tree?.id === entry.treeId);
+      tree = tombstone?.tree ?? { ...entry.tree, moments: [], coverMomentId: '' };
+      if (tree.moments.some(m => momentIds.has(m.id))) throw conflict();
+      tree = { ...tree, inbox: !trees.some(t => t.inbox) && tree.inbox };
+      trees = insertAt(trees, tombstone?.index ?? entry.treeIndex, tree);
+      if (tombstone) rest = rest.filter(item => item !== tombstone);
+      restoreNotice = 'tree_restored';
+    }
+    const paths = [...(tree.paths ?? [])];
+    if (paths.some(path => path.id === entry.pathId)) throw conflict();
+    const alive = new Set(tree.moments.map(m => m.id));
+    const kept = entry.path.momentIds.filter(id => alive.has(id));
+    if (kept.length !== entry.path.momentIds.length && !restoreNotice) restoreNotice = 'path_moments_missing';
+    const restoredTree = { ...tree, updatedAt: new Date(now).toISOString(), paths: insertAt(paths, Math.min(entry.index, paths.length), { ...entry.path, momentIds: kept }) };
+    return { trees: trees.map(t => t.id === entry.treeId ? restoredTree : t), trash: rest, ...(restoreNotice ? { restoreNotice } : {}) };
   }
   const record = entry.kind === 'moment' && (entry.moment ? entry : legacyMomentRecord(entry));
   if (!record) throw conflict();

@@ -175,6 +175,61 @@ const videoThumbnails = new WeakMap();
 const thumbnailFallbacks = new WeakMap();
 const thumbnailResults = new WeakMap();
 const managedPosters = new WeakSet();
+const heldPrivatePhotos = new WeakMap();
+const reloadedPrivatePhotos = new WeakMap();
+const mountedShadowRoots = new Set();
+let photoReload = 0;
+
+function privatePhotoUrl(value) {
+  const origin = globalThis.location?.origin;
+  const normalized = localOrPrivatePhoto({url:value}, origin);
+  if (!normalized) return '';
+  try {
+    const url = new URL(normalized, origin);
+    return url.origin === origin && !url.search && !url.hash && PRIVATE_PHOTO_PATH.test(url.pathname) ? url.href : '';
+  } catch { return ''; }
+}
+
+function holdPrivatePhoto(img, src) {
+  if (!heldPrivatePhotos.has(img)) heldPrivatePhotos.set(img, {src, hidden:img.hidden});
+  clearVideoThumbnail(img);
+  clearThumbnailFallback(img);
+  img.hidden = true;
+  img.removeAttribute('src');
+}
+
+function releasePrivatePhoto(img) {
+  const held = heldPrivatePhotos.get(img);
+  if (!held) return;
+  heldPrivatePhotos.delete(img);
+  img.hidden = held.hidden;
+}
+
+// Keep the same image slot so a photo restored while the view is open can reappear.
+export function refreshPrivatePhoto(name, restored) {
+  const reload = restored ? String(++photoReload) : '';
+  for (const root of [globalThis.document, ...mountedShadowRoots]) {
+    for (const img of root?.querySelectorAll('img') || []) {
+      const held = heldPrivatePhotos.get(img);
+      const raw = img.getAttribute('src');
+      const reloaded = reloadedPrivatePhotos.get(img);
+      const source = held?.src || (reloaded && reloaded.request === raw ? reloaded.source : privatePhotoUrl(raw));
+      if (!source.endsWith('/' + name)) continue;
+      if (!restored) { holdPrivatePhoto(img, source); continue; }
+      releasePrivatePhoto(img);
+      delete img.dataset.ltThumbState;
+      delete img.dataset.ltThumbSettled;
+      delete img.dataset.ltThumbStarted;
+      img.dataset.ltCandIndex = '0';
+      // A different URL replaces a pre-restore request whose 404 may still be in flight.
+      const url = new URL(source);
+      url.searchParams.set('lt-restored', reload);
+      const request = url.href;
+      reloadedPrivatePhotos.set(img, {source, request});
+      img.src = request;
+    }
+  }
+}
 
 function clearThumbnailFallback(img) {
   thumbnailFallbacks.get(img)?.remove();
@@ -201,6 +256,8 @@ function showThumbnailFallback(img, host = img.parentElement) {
 
 /** 이미 만들어진 이미지도 마크업으로 만든 이미지와 같은 후보 처리에 연결한다. */
 export function setThumbnailCandidates(img, candidates, { video = false, vertical = false, onResult } = {}) {
+  releasePrivatePhoto(img);
+  reloadedPrivatePhotos.delete(img);
   clearVideoThumbnail(img);
   clearThumbnailFallback(img);
   thumbnailResults.delete(img);
@@ -479,7 +536,7 @@ function showRecentThumbnail(recent) {
 }
 
 export function applyThumbOutcome(img, outcome = {}) {
-  if (!img) return null;
+  if (!img || heldPrivatePhotos.has(img)) return null;
   const candidates = parseCandidates(img);
   if (!candidates.length) return null;
   const mode = img.getAttribute?.('data-lt-fallback-mode') || img.dataset?.ltFallbackMode || 'card';
@@ -515,6 +572,11 @@ export function applyThumbOutcome(img, outcome = {}) {
     if (img.dataset) delete img.dataset.ltThumbStarted;
     if (img.dataset) img.dataset.ltThumbState = 'pending';
     img.src = step.src;
+    return step;
+  }
+  const privateSource = privatePhotoUrl(candidates[0]);
+  if (privateSource) {
+    holdPrivatePhoto(img, privateSource);
     return step;
   }
   if (img.dataset) {
@@ -632,6 +694,7 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
   if (!root || typeof root.addEventListener !== 'function') return () => {};
   if (mountedRoots.has(root)) return () => {};
   mountedRoots.add(root);
+  if (root.host) mountedShadowRoots.add(root);
 
   const inspectComplete = (scope) => {
     if (!scope?.querySelectorAll) return;
@@ -714,6 +777,7 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
 
   return () => {
     mountedRoots.delete(root);
+    mountedShadowRoots.delete(root);
     if (sweepTimer) clearInterval(sweepTimer);
     root.removeEventListener?.('load', onLoad, true);
     root.removeEventListener?.('error', onError, true);
@@ -754,6 +818,7 @@ const api = {
   coverFallbackAttrs,
   applyThumbOutcome,
   setThumbnailCandidates,
+  refreshPrivatePhoto,
   sweepPendingThumbs,
   mountThumbFallback,
 };

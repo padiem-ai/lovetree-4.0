@@ -1,5 +1,12 @@
 // 최근 삭제의 실제 저장 형식을 서버와 사전 확인 카드가 함께 사용한다.
 export const MAX_TRASH_BYTES = 16 * 1024 * 1024;
+export const MAX_TRASH_ITEM_BYTES = 4 * 1024 * 1024;
+
+export function pathRecord(tree, treeIndex, index) {
+  const { moments: _moments, paths, ...shell } = tree;
+  const path = paths[index];
+  return { kind: 'path', treeId: tree.id, treeIndex, tree: shell, title: path.title ?? '', pathId: path.id, path: { ...path }, index };
+}
 
 export function momentRecords(tree, next, treeIndex, deletedIds) {
   const { moments, paths, ...shell } = tree;

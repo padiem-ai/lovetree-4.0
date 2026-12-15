@@ -893,6 +893,51 @@ test(`23. 화면: 보드 삭제는 공용 저장과 되돌리기로 원래 순�
 });
 }
 
+for (const variant of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+test(`26. 화면: 트리 길 지우기는 최근 삭제에 넣고 되살리면 새로고침 뒤에도 남는다 [${variant.width}×${variant.height}]`, { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const browser = await chromium.launch({ headless: true });
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const workspace = shellWorkspace();
+  workspace.state.trees[0].paths = [{ id: 'p1', title: '봄날 길', reflection: '', momentIds: ['m1', 'm2', 'm3'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', public: false }];
+  const { context, page, puts, stored } = await openShellBoard(browser, base, { ...variant, theme: 'night', workspace, trashContract: true });
+  t.after(async () => { await context.close(); await browser.close(); server.close(); });
+  const openTree = async () => {
+    await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelectorAll('#cards [data-kind="moment"]').length >= 6, null, { timeout: 20000 });
+    return page.frameLocator('#view');
+  };
+  let tree = await openTree();
+  await tree.locator('.ts-path-chip', { hasText: '봄날 길' }).first().click();
+  await tree.locator('#treePathDelete').waitFor({ state: 'visible', timeout: 10000 });
+  await tree.locator('#treePathDelete').click();
+  await tree.locator('#treePathConfirmYes').click();
+  let deadline = Date.now() + 15000;
+  while (Date.now() < deadline && !stored().state.trash?.some(item => item.kind === 'path')) await page.waitForTimeout(150);
+  const entry = stored().state.trash.find(item => item.kind === 'path');
+  assert.ok(entry, '지운 길이 최근 삭제에 들어간다');
+  assert.deepEqual([entry.pathId, entry.title, entry.path.momentIds], ['p1', '봄날 길', ['m1', 'm2', 'm3']]);
+  assert.deepEqual(stored().state.trees[0].paths, [], '트리에서는 길이 사라진다');
+  await page.evaluate(() => document.getElementById('trash-open').click());
+  await page.waitForSelector('#trash-dialog[open]', { timeout: 10000 });
+  await page.waitForFunction(() => document.getElementById('trash-list')?.textContent.includes('봄날 길') && document.getElementById('trash-list')?.textContent.includes('길'), null, { timeout: 10000 });
+  await page.evaluate(() => {
+    const li = [...document.querySelectorAll('#trash-list li')].find(el => el.textContent.includes('봄날 길'));
+    li?.querySelector('button')?.click();
+  });
+  deadline = Date.now() + 15000;
+  while (Date.now() < deadline && stored().state.trash?.length) await page.waitForTimeout(150);
+  assert.deepEqual(stored().state.trash, [], '되살리면 최근 삭제에서 나간다');
+  assert.deepEqual(stored().state.trees[0].paths, workspace.state.trees[0].paths, '같은 이름·순서로 되살린다');
+  assert.ok(puts.some(body => body.trashAction?.kind === 'restore' && body.trashAction?.id === entry.id), '복원은 휴지통 번호만 보낸다');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
+  tree = await openTree();
+  await tree.locator('.ts-path-chip', { hasText: '봄날 길' }).first().waitFor({ timeout: 10000 });
+  assert.ok(true, '새로고침 뒤에도 되살린 길이 보인다');
+});
+}
+
 test('24. 화면: 보드 크게 보기는 공용 미디어 창을 쓰고 닫으면 흔적이 남지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const browser = await chromium.launch({ headless: true });
   const server = await serve();
