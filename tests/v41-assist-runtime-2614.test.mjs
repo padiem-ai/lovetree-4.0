@@ -264,3 +264,48 @@ test('도구 대상: 다시 읽는 중 프레임이 닫혀도 제안만 버린�
   assert.equal(f.offer('selected'), null);
   assert.equal(await proposal.check(), false);
 });
+
+test('도구 묶음: 모든 등록을 한 번씩 연결하고 각 화면에서 32개 이하로 제안한다', async () => {
+  const { catalog, toolsFor } = await import('../public/v41/assist/tool-catalog.mjs');
+  const { frameTools } = await import('../public/v41/assist/tool-frames.mjs');
+  const { openTools } = await import('../public/v41/assist/tool-open.mjs');
+  const { localTools, checkCall } = await toolPolicy();
+  const declared = new Set();
+  for (const screen of ['home', 'explore', 'shelf', 'tree', 'board', 'book', 'map', 'moment', 'settings']) {
+    const tools = toolsFor({ ...shot, screen }, { owned: true, writable: true });
+    assert.ok(tools.length > 0 && tools.length <= 32);
+    assert.ok(tools.some(t => t.name === 'open_screen'));
+    for (const tool of tools) {
+      declared.add(tool.name);
+      const args = Object.fromEntries(Object.entries(tool.parameters.properties).map(([key, field]) => [key, field.enum[0]]));
+      const call = { name: tool.name, arguments: args };
+      assert.deepEqual(checkCall(tools, call), call);
+      assert.equal(checkCall(tools, { ...call, arguments: { ...args, inject: true } }), null);
+    }
+  }
+  assert.equal(catalog.length, declared.size);
+  for (const tool of [...localTools, ...frameTools, ...openTools]) assert.ok(declared.has(tool.name), tool.name);
+});
+
+test('화면 재검사: 별칭이 비공개로 바뀌거나 화면 읽기가 실패하면 실행하지 않는다', async () => {
+  for (const change of [f => { f.card.visibility = 'private'; }, f => { f.card.isPublic = false; },
+    f => { f.screen.loading = true; }, f => { f.card.visible = false; }]) {
+    const f = await toolFixture();
+    const proposal = f.offer('m1');
+    assert.equal(await proposal.check(), true);
+    change(f);
+    assert.equal(await proposal.check(), false);
+  }
+});
+
+test('화면 재검사: 대상 없는 이동도 다른 화면·읽기 실패·가려진 판이면 거절한다', async () => {
+  const { toolTurn } = await import('../public/v41/assist/tool-turn.mjs');
+  const f = await toolFixture();
+  const propose = toolTurn({ ...f, shot: f.screen, getContext: () => f.ctx, changed: () => false });
+  const proposal = propose({ name: 'open_screen', arguments: { screen: 'book' } });
+  assert.equal(await proposal.check(), true);
+  for (const shot of [null, { ...f.screen, failed: true }, { ...f.screen, screen: 'map' }, { ...f.screen, loading: true }]) {
+    f.ctx.readScreen = () => shot;
+    assert.equal(await proposal.check(), false);
+  }
+});

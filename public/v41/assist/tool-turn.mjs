@@ -1,4 +1,5 @@
 import { catalog, toolsFor } from './tool-catalog.mjs';
+import { frameHasDraft } from './tool-frames.mjs';
 import { checkCall } from './tool-policy.mjs';
 
 function visibleCards(shot) {
@@ -14,6 +15,7 @@ function resolve(tool, arg, shot, refs, shares, ctx) {
   const matches = visibleCards(shot).filter(card => {
     if (card.type !== tool.target) return false;
     if (arg === 'selected') return card.selected === true;
+    if (card.visibility === 'private' || card.public === false || card.isPublic === false) return false;
     const shareId = card.treeId ? shares?.get(card.treeId) : card.shareId;
     return shareId === ref.shareId && card.momentId === ref.momentId;
   });
@@ -26,9 +28,17 @@ function resolve(tool, arg, shot, refs, shares, ctx) {
 
 // 별칭표·선택·판 번호는 이 요청의 클로저에만 둔다. 대화 저장소에는 글만 남긴다.
 export function toolTurn({ ctx, getContext, shot, item, shares, payload, changed }) {
-  const tools = toolsFor(payload.screen_context, ctx);
+  const tools = toolsFor(payload.screen_context, ctx).filter(({ name }) => {
+    const tool = catalog.find(entry => entry.name === name);
+    if (shot.auxiliary) return tool.file === shot.auxiliary || name === 'open_screen';
+    return !tool.file;
+  });
   if (!tools.length) return null;
   payload.tool_names = tools.map(tool => tool.name);
+  const screenAtAsk = shot.screen;
+  const auxiliaryAtAsk = shot.auxiliary;
+  const activeModal = () => ctx.toolHost?.$?.('view')?.ownerDocument?.querySelector?.('dialog:modal');
+  const modal = activeModal();
   const member = ctx.toolHost?.member;
   const publicAtAsk = shares instanceof Map ? new Map(shares) : null;
   const refs = payload.screen_refs;
@@ -50,8 +60,13 @@ export function toolTurn({ ctx, getContext, shot, item, shares, payload, changed
           now.toolHost?.member !== member || now.treeId !== ctx.treeId || now.revision !== ctx.revision ||
           now.owned !== ctx.owned || now.writable !== ctx.writable || changed()) return false;
       if (tool.write && (!member || !now.owned || !now.writable || !Number.isSafeInteger(now.revision) || !publicAtAsk)) return false;
-      try { return JSON.stringify(resolveNow(now.readScreen(item))) === key; }
-      catch { return false; }
+      try {
+        if (activeModal() !== modal || (tool.write && modal)) return false;
+        if (frameHasDraft(now.toolHost?.$?.('view')?.contentDocument)) return false;
+        const current = now.readScreen(item);
+        return !!current && !current.loading && !current.failed && current.screen === screenAtAsk &&
+          current.auxiliary === auxiliaryAtAsk && JSON.stringify(resolveNow(current)) === key;
+      } catch { return false; }
     }
     async function check() {
       if (!valid() || !await getContext().confirmTools()) return false;
