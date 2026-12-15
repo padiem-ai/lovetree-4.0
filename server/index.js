@@ -200,6 +200,10 @@ const autoModeration = createAutoModerator({
   autoHide: aiModerationSettings.autoHide,
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
+  genericEnabled: aiModerationSettings.genericEnabled,
+  genericUrl: aiModerationSettings.genericUrl,
+  genericKey: aiModerationSettings.genericKey,
+  userHashSecret: LOVETREE_PROXY_SECRET,
   timeoutMs: aiModerationSettings.timeoutMs,
   dailyLimit: aiModerationSettings.dailyLimit,
   onUsage: recordUsage

@@ -1,4 +1,5 @@
 import { createTreeDiscoverRepo } from './tree-discover-postgres.js';
+import { lockWorkspace, moderationTransaction } from './moderation-lock-postgres.js';
 import { SHARE_LIST_PAGE_SIZE, decodeShareListCursor, encodeShareListCursor } from '../share-list-pagination.js';
 
 const iso = value => value instanceof Date ? value.toISOString() : value ? String(value) : null;
@@ -130,12 +131,15 @@ export function createShareRepo(pool) {
       return row(result.rows[0]);
     },
     async revoke({productId,subjectId,shareId}) {
-      const result = await pool.query(
-        `UPDATE lovetree_shares SET status='revoked', revoked_at=COALESCE(revoked_at,now()), updated_at=now()
-         WHERE product_id=$1 AND subject_id=$2 AND share_id=$3 RETURNING *`,
-        [productId,subjectId,shareId]
-      );
-      return row(result.rows[0]);
+      return moderationTransaction(pool, async client => {
+        await lockWorkspace(client, productId, subjectId);
+        const result = await client.query(
+          `UPDATE lovetree_shares SET status='revoked', revoked_at=COALESCE(revoked_at,now()), updated_at=now()
+           WHERE product_id=$1 AND subject_id=$2 AND share_id=$3 RETURNING *`,
+          [productId,subjectId,shareId]
+        );
+        return row(result.rows[0]);
+      });
     },
     // #538: 저장 성공 뒤 같은 훅에서 순간 수를 갱신한다(주인이 만든 행도 함께).
     async updateMomentCount({productId,subjectId,treeId,momentCount}) {
