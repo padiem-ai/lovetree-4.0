@@ -1,4 +1,4 @@
-import { createPrivateMediaStore, createMediaHandler } from './private-media.js';
+import { createPrivateMediaStore, createMediaHandler, startMediaTrashCleanup } from './private-media.js';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createPool, createWorkspaceRepo } from './db/postgres.js';
@@ -575,6 +575,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     afterResponse: () => feedbackOutboxDispatcher.drain()
   });
   const server = createServer(nodeHandler);
+  const stopMediaTrashCleanup = mediaStore ? startMediaTrashCleanup(mediaStore) : null;
   let stopping = false;
   const checkMail = () => {
     void checkAccountEmail().catch(() => console.warn('[lovetree-account-seen] 메일 연결 감시를 하지 못했어요.'));
@@ -591,6 +592,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
     await closed;
+    await stopMediaTrashCleanup?.();
     await pool.end();
   }
   server.listen(port, host, () => {

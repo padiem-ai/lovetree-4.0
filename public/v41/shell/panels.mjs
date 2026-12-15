@@ -12,7 +12,7 @@ import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-
 import {formatDisplayDate} from '../book-usability.mjs';
 import {localDateOnly} from '../local-date.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {mountPrivateUpload, uploadsEnabled} from '../private-upload.mjs';
+import {mountPrivateUpload, uploadsEnabled, notifyPrivateAssetChanged} from '../private-upload.mjs';
 import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
 import {openOnText} from '../moment-source.mjs';
 import {t} from '../i18n/index.mjs';
@@ -20,6 +20,7 @@ import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs
 import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
+import {createWorkspaceApi} from '../api.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
 // 저장 판정이 같은 뜻을 말하도록 한 문장으로 둔다. 칸을 비우면 링크 없이 저장하는 길을 알려 준다.
@@ -50,6 +51,9 @@ export function createPanels(deps) {
   const dwrite = deps.writePanel;
 
   let trashBusy=false, newestDeletion=null;
+  const mediaTrashApi=deps.mediaTrashApi??createWorkspaceApi();
+  let mediaTrash=[], mediaTrashRequest=0, mediaTrashSubject=null;
+  const trashSubject=()=>getSource()==='server'&&getMember()?.snapshot().writable ? getMember().snapshot().subject : null;
   function trashTitle(entry) {
     return (entry.kind==='tree' ? displayTreeTitle(entry.title) : entry.title) || t('trash.untitled');
   }
@@ -65,19 +69,29 @@ export function createPanels(deps) {
   }
   async function changeTrash(member, action, input) {
     if(trashBusy||member!==getMember()||!member?.snapshot().writable) return;
+    const subject=trashSubject(), generation=mediaTrashRequest;
+    if(input.mediaId&&!subject)return;
     trashBusy=true;
     const list=$('trash-list'), dialog=$('trash-dialog');
     list.setAttribute('aria-busy','true');
     for(const button of list.querySelectorAll('button')) button.disabled=true;
     let result;
-    try { result=await member.apply(action,input); }
+    try {
+      if(input.mediaId){
+        result=await mediaTrashApi.changeMediaTrash(input.mediaId,subject,action==='trashPurge');
+        if(result.ok&&result.media?.subject!==subject)result={ok:false};
+      }else result=await member.apply(action,input);
+    }
     catch { result={ok:false}; }
     finally { trashBusy=false; list.removeAttribute('aria-busy'); }
-    if(member!==getMember())return;
-    const message=trashMessage(result,action);
+    if(member!==getMember()||subject!==trashSubject())return;
+    const message=trashMessage(result.code==='media_not_found'?{code:'trash_not_found'}:result,action);
+    if(input.mediaId&&result.ok&&action==='trashRestore')notifyPrivateAssetChanged(input.mediaName,true);
+    if(input.mediaId&&(result.ok||result.code==='media_not_found'))mediaTrash=mediaTrash.filter(entry=>entry.id!==input.mediaId);
     if(dialog.open) {
       renderTrash(message);
       (list.querySelector('button')||dialog.querySelector('[data-close]'))?.focus();
+      if(input.mediaId&&generation!==mediaTrashRequest&&subject)void loadMediaTrash(member,subject,++mediaTrashRequest,dialog,message);
     }
     else notify(message,{hold:true});
   }
@@ -100,7 +114,7 @@ export function createPanels(deps) {
   }
   function renderTrash(message='') {
     const list = $('trash-list');
-    const entries = getMember()?.state?.()?.trash || [];
+    const entries = [...(getMember()?.state?.()?.trash || []),...(trashSubject()===mediaTrashSubject?mediaTrash:[])];
     list.replaceChildren();
     $('trash-empty').hidden = entries.length > 0;
     $('trash-feedback').textContent=message;
@@ -108,25 +122,53 @@ export function createPanels(deps) {
       const row = document.createElement('li');
       const info = document.createElement('span');
       const date = new Date(entry.deletedAt);
-      const remaining = Math.max(0, Math.ceil((date.getTime() + 30 * 86400000 - Date.now()) / 86400000));
+      const expires=entry.expiresAt ? Date.parse(entry.expiresAt) : date.getTime()+30*86400000;
+      const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 86400000));
       const details = Number.isFinite(date.getTime()) ? `${date.toLocaleDateString()} · ${t('trash.remaining', {days: remaining})}` : '';
-      info.textContent = `${trashTitle(entry)} · ${t(entry.kind === 'tree' ? 'trash.tree' : 'trash.moment')} · ${details}`;
+      info.textContent = `${trashTitle(entry)} · ${t(`trash.${entry.kind}`)} · ${details}`;
+      const input=entry.media?{mediaId:entry.id,mediaName:entry.name}:{trashId:entry.id};
       const restore = document.createElement('button');
       restore.type = 'button'; restore.textContent = t('trash.restore');
-      restore.disabled=trashBusy;
-      restore.onclick = () => changeTrash(getMember(),'trashRestore',{trashId:entry.id});
+      const owner=getMember(), ownerSubject=trashSubject();
+      restore.disabled=trashBusy||entry.damaged===true;
+      restore.onclick = () => { if(ownerSubject===trashSubject())return changeTrash(owner,'trashRestore',input); };
       const purge = document.createElement('button');
       purge.type = 'button'; purge.textContent = t('trash.purge');
       purge.onclick = async () => {
-        const member=getMember();
+        const dialog=$('trash-dialog'), opening=mediaTrashRequest;
         if (!(await askAppConfirm(t('trash.purgeConfirm', {title:trashTitle(entry)})))) return;
-        await changeTrash(member,'trashPurge',{trashId:entry.id});
+        if(dialog.open&&opening===mediaTrashRequest&&ownerSubject===trashSubject())await changeTrash(owner,'trashPurge',input);
       };
       purge.disabled=trashBusy;
       row.append(info, restore, purge); list.append(row);
     }
   }
-  $('trash-open').onclick = () => { if(getMember()?.snapshot().writable){renderTrash(); $('trash-dialog').showModal();} };
+  async function openTrash() {
+    const member=getMember();
+    if(!member?.snapshot().writable)return;
+    const generation=++mediaTrashRequest,subject=trashSubject(),dialog=$('trash-dialog');
+    mediaTrash=[];
+    mediaTrashSubject=subject;
+    renderTrash(subject?t('trash.mediaLoading'):'');
+    if(subject)$('trash-empty').hidden=true;
+    dialog.showModal();
+    if(!subject)return;
+    await loadMediaTrash(member,subject,generation,dialog);
+  }
+  async function loadMediaTrash(member,subject,generation,dialog,message='') {
+    const result=await mediaTrashApi.listMediaTrash();
+    if(generation!==mediaTrashRequest||member!==getMember()||subject!==trashSubject()||!dialog.open)return;
+    if(!result.ok||result.media?.subject!==subject||!Array.isArray(result.media.items)){
+      renderTrash(t('trash.mediaFailed'));
+      $('trash-empty').hidden=true;
+      return;
+    }
+    mediaTrash=result.media.items.map(item=>({id:item.trashId,media:true,damaged:item.damaged,
+      kind:item.damaged?'damagedMedia':item.mime?.startsWith('image/')?'photo':'video',
+      name:item.name,title:item.label,deletedAt:item.deletedAt,expiresAt:item.expiresAt}));
+    renderTrash(message);
+  }
+  $('trash-open').onclick = openTrash;
 
   // 편집기 모드와 폼 기준값은 이 파일이 들고 있는다(셸은 formDirty·treeDirty만 묻는다).
   let editorMode = 'add';
