@@ -17,8 +17,15 @@ const signatures=invocationSignatures(actual);
 // #1925: 긴 공통 잡 A·B를 넷(A·B·C·D)으로 나눴다. 공통 소유 시험은 이 네 잡에만 있다.
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 // #2295: 첫 화면 잡 제한 시간을 12분에서 20분으로 올렸다. 이 네 파일만 기준 스냅샷의 시간 제한을 따른다.
+// #2761의 방문 묶음 단계가 더해지면서 저장·재적재 잡도 같은 이유로 20분으로 올렸다.
 const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.test.mjs','tests/v41-home-discover-history-1289.test.mjs','tests/v41-home-screen-952.test.mjs'];
-const raiseHomeTimeout=s=>homeRaised.some(file=>s.includes('"file":"'+file+'"'))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
+const reloadRaised=['tests/v41-book-play-584.test.mjs','tests/v41-explore-1918.test.mjs','tests/v41-explore-2633.test.mjs','tests/v41-explore-card-count-pad-2235.test.mjs','tests/v41-explore-card-story-2270.test.mjs','tests/v41-explore-cycle-2318.test.mjs','tests/v41-explore-moments-1025.test.mjs','tests/v41-explore-moments-orientation-2271.test.mjs','tests/v41-explore-sort-search-1363.test.mjs','tests/v41-explore-views-2270.test.mjs','tests/v41-moment-list-2614.test.mjs','tests/v41-stage-same-video-2627.test.mjs','tests/v41-tree-check-2521.test.mjs','tests/v41-visit-caption-1765.test.mjs','tests/v41-visit-moments-entry-2271.test.mjs'];
+const reloadSigs=new Set(Object.values(baseline.jobs['screen-reload']||[]).map(e=>e.file+'\u0000'+e.command));
+const raiseHomeTimeout=s=>{
+  let obj; try{obj=JSON.parse(s);}catch{return s;}
+  if(obj.timeoutMinutes!==12||!(homeRaised.includes(obj.file)||reloadSigs.has(obj.file+'\u0000'+obj.command)))return s;
+  obj.timeoutMinutes=20; return JSON.stringify(obj);
+};
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
   assert.deepEqual(COMMON_OWNER_TESTS,
