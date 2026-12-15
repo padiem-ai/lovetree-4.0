@@ -325,7 +325,7 @@ export async function measureMap(frame) {
     const canvas = await frame.evaluate(measureMapPixelsInPage, [`data:image/png;base64,${screenshot.toString('base64')}`, overlays]);
     const dom = await frame.evaluate(measureMapDOMInPage);
     const after = await frame.evaluate(() => window.__mapPaint?.gen || 0);
-    if (before === after || attempt >= 2) return { canvas, dom, screenshot };
+    if (before === after || attempt >= 5) return { canvas, dom, screenshot };
     await settlePaint(frame, { quiet: 150 });
   }
 }

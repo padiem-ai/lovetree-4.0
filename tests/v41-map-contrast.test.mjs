@@ -106,6 +106,7 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
               await settleMap(frame);
               assert.equal(await frame.evaluate(() => window.__lt.state.mode), 'CLUSTER_PATH_OVERVIEW', '묶음을 누르면 묶음 보기');
               await frame.waitForFunction(() => performance.now() - window.__lt.state.revealStart > 1700, null, { timeout: 30000, polling: 200 });
+              await settleMap(frame);
             }
             const measured = await measureMap(frame), tag = `${width}-${appTheme}-${plate}-${view}-${state}`;
             results.push(measured);
