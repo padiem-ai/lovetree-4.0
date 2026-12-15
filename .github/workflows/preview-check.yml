@@ -1624,6 +1624,13 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           node --test --test-concurrency=1 tests/v41-explore-cycle-2318.test.mjs
+      # #1765 전체 파일은 전용 워크플로(visit-caption-1765)가 돌리고, 이 잡에서는 공유·방문 묶음(#1929·#2015)만 잰다.
+      - name: 공유·방문 화면 시험(건너뜀=실패 — #1929·#2015)
+        env:
+          LT_1765_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 --test-name-pattern='#1929|#2015' tests/v41-visit-caption-1765.test.mjs
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |

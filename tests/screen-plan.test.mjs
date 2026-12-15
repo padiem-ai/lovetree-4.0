@@ -193,18 +193,19 @@ test('--narrow: 2677 사례에서 스카우트 시험이 빠지지 않고 서버
 
   const serverOnly = buildScreenPlan(['server/community-service.js'], baseline, { narrow: true });
   assert.equal(serverOnly.all, false);
-  assert.ok(narrowFiles(serverOnly).length <= 15, '파일 수 ' + narrowFiles(serverOnly).length);
+  // 방문 화면 시험(v41-visit-caption-1765)이 실행 목록에 들어 그 시험도 import로 골라져 한 파일 는다.
+  assert.ok(narrowFiles(serverOnly).length <= 16, '파일 수 ' + narrowFiles(serverOnly).length);
   assert.ok(serverOnly.entries.some(entry => entry.file === 'tests/v41-explore-views-2270.test.mjs' && entry.why.includes('import')));
 });
 
-test('--narrow: 공유 소스가 바뀌면 기준 명령에 없는 방문 화면 시험도 환경값과 함께 골라진다(#2750)', () => {
+test('--narrow: 공유 소스가 바뀌면 방문 화면 시험도 환경값과 함께 골라진다(#2750)', () => {
   const visitFile = 'tests/v41-visit-caption-1765.test.mjs';
   for (const changed of ['server/share-service.js', 'server/public-share-access.js', 'server/social-access.js', 'tests/helpers/visit-world-1929.mjs']) {
     const plan = buildScreenPlan([changed], baseline, { narrow: true });
     const entry = narrowEntry(plan, visitFile);
     assert.ok(entry, changed + ' → 방문 화면 시험이 빠졌다');
-    assert.equal(entry.job, null, changed + ' 은 기준 잡에 없어 한 줄로 낸다');
-    assert.ok(entry.why.includes('owner'), changed + ' ' + JSON.stringify(entry.why));
+    assert.equal(entry.job, 'screen-reload', changed + ' 은 기준 잡의 방문 화면 시험으로 낸다');
+    assert.ok(entry.why.includes('import') || entry.why.includes('owner'), changed + ' ' + JSON.stringify(entry.why));
     assert.equal(entry.env[VISIT_REQUIRE], '1', changed + ' 브라우저 시험 환경값');
   }
   // 공용 셸 파일이라 전부 돌림이 되어도 방문 화면 시험은 함께 나온다.

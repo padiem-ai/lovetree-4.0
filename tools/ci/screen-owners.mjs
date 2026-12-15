@@ -147,7 +147,7 @@ export const TEST_OWNERS = {
   "tests/v41-write-tab-462.test.mjs": ["shell", "book"],
   "tests/v41-explore-card-count-pad-2235.test.mjs": ["explore/settings"],
   "tests/v41-explore-2633.test.mjs": ["explore/settings"],
-  "tests/v41-visit-caption-1765.test.mjs": ["explore/settings", "book", "shell"]
+  "tests/v41-visit-caption-1765.test.mjs": ["explore/settings", "book", "board", "map"]
 };
 
 // 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
