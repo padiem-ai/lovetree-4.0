@@ -379,3 +379,73 @@ test('16 MiB cap evicts the oldest entry even when it is a path', async () => {
   assert.deepEqual((await read()).trash.map(entry => entry.id), ['new-tree']);
   assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), ['new-tree']);
 });
+
+// 한 건 상한 4 MiB 경계값 시험용 트리: 서버가 만드는 트리 휴지통 항목의 UTF-8 바이트 수가
+// target이 되게 순간 수(거친 조정)와 첫 순간의 마음 한마디 길이(1바이트 단위 조정)를 맞춘다.
+const entryBytesOfTree = tree => {
+  const normalized = validateState(state(tree)).trees[0];
+  const projected = { id: 'x'.repeat(36), deletedAt: '2026-10-01T00:00:00.000Z', kind: 'tree', title: normalized.title, tree: normalized, index: 0 };
+  return Buffer.byteLength(JSON.stringify(projected), 'utf8');
+};
+const rawMoments = (count, rootNote = '') => Array.from({ length: count }, (_, i) => ({
+  id: `m${i}`, parentId: i ? `m${i - 1}` : null, title: 't', note: i ? '' : rootNote,
+  emotion: '기쁨', date: '2026-01-01', relation: '', url: '', links: [], createdAt: STAMP
+}));
+function treeWithExactEntryBytes(target) {
+  let count = Math.max(1, Math.floor(target / 200));
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const tree = { id: 'big-tree', subject: '대상', title: '큰 트리', coverMomentId: '', inbox: false, createdAt: STAMP, updatedAt: STAMP, moments: rawMoments(count) };
+    const bytes = entryBytesOfTree(tree);
+    const diff = target - bytes;
+    if (diff >= 0 && diff <= 500) {
+      tree.moments = rawMoments(count, 'a'.repeat(diff));
+      assert.equal(entryBytesOfTree(tree), target);
+      return tree;
+    }
+    count = Math.max(1, count + Math.ceil(diff / Math.max(1, Math.round(bytes / count))));
+  }
+  throw new Error('목표 크기에 맞추지 못했어요.');
+}
+
+test('a trash item of exactly 4 MiB is kept when its tree is deleted by PUT', async () => {
+  const { put, patch, read } = setup({ now: () => Date.parse('2026-10-01T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(4 * 1024 * 1024);
+  await put(state(tree), 0);
+  const result = await put(state(), 1);
+  assert.deepEqual(result.state.trees, []);
+  assert.equal(result.state.trash.length, 1);
+  assert.equal(Buffer.byteLength(JSON.stringify(result.state.trash[0]), 'utf8'), 4 * 1024 * 1024);
+  const restored = await patch({ trashAction: { kind: 'restore', id: result.state.trash[0].id } }, 2);
+  assert.deepEqual(restored.state.trees.map(item => item.id), [tree.id]);
+  assert.deepEqual(restored.state.trash, []);
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id]);
+});
+
+test('a trash item of 4 MiB + 1 byte blocks PUT and PATCH deletion and deletes nothing', async () => {
+  const { put, patch, read, repo } = setup({ now: () => Date.parse('2026-10-01T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(4 * 1024 * 1024 + 1);
+  await put(state(tree), 0);
+  await assert.rejects(put(state(), 1), { status: 413, code: 'trash_item_too_large' });
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id], 'PUT이 막히면 트리는 그대로 남는다');
+  assert.deepEqual((await read()).trash ?? [], []);
+  assert.equal((await repo.load(principal)).revision, 1);
+  await assert.rejects(patch({ trees: { remove: [tree.id] } }, 1), { status: 413, code: 'trash_item_too_large' });
+  assert.deepEqual((await read()).trees.map(item => item.id), [tree.id], 'PATCH이 막히면 트리는 그대로 남는다');
+  assert.deepEqual((await read()).trash ?? [], []);
+  assert.equal((await repo.load(principal)).revision, 1);
+});
+
+test('a pre-existing trash item over 4 MiB but within 16 MiB can still be restored', async () => {
+  const { repo, patch, read } = setup({ now: () => Date.parse('2026-10-30T00:00:00.000Z') });
+  const tree = treeWithExactEntryBytes(5 * 1024 * 1024);
+  const normalized = validateState(state(tree)).trees[0];
+  const entry = { id: 'legacy-big', kind: 'tree', title: normalized.title, deletedAt: '2026-10-29T00:00:00.000Z', tree: normalized, index: 0 };
+  const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8');
+  assert.ok(entryBytes > 4 * 1024 * 1024, '새 상한보다 큰 기존 항목이다');
+  assert.ok(entryBytes <= 16 * 1024 * 1024);
+  await repo.commit({ ...principal, doc: { ...state(), trash: [entry] }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  assert.deepEqual((await read()).trash.map(item => item.id), ['legacy-big']);
+  const restored = await patch({ trashAction: { kind: 'restore', id: 'legacy-big' } }, 1);
+  assert.deepEqual(restored.state.trees.map(item => item.id), [tree.id]);
+  assert.deepEqual(restored.state.trash, []);
+});
