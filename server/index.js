@@ -99,6 +99,9 @@ const {
  LOVETREE_FEEDBACK_OUTBOX_SEND_NAME = '',
  LT_AI_DRAFT_URL = '',
  LT_AI_DRAFT_KEY = '',
+ LT_SCOUT_DRAFT_GENERIC_ENABLED = '',
+ LT_SCOUT_DRAFT_GENERIC_URL = '',
+ LT_SCOUT_DRAFT_GENERIC_KEY = '',
  LT_AI_ASSIST_URL = '',
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
@@ -197,6 +200,10 @@ const autoModeration = createAutoModerator({
   autoHide: aiModerationSettings.autoHide,
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
+  genericEnabled: aiModerationSettings.genericEnabled,
+  genericUrl: aiModerationSettings.genericUrl,
+  genericKey: aiModerationSettings.genericKey,
+  userHashSecret: LOVETREE_PROXY_SECRET,
   timeoutMs: aiModerationSettings.timeoutMs,
   dailyLimit: aiModerationSettings.dailyLimit,
   onUsage: recordUsage
@@ -433,7 +440,7 @@ const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAut
 const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage });
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage, genericEnabled: LT_SCOUT_DRAFT_GENERIC_ENABLED === '1', genericUrl: LT_SCOUT_DRAFT_GENERIC_URL, genericKey: LT_SCOUT_DRAFT_GENERIC_KEY, userHashSecret: LOVETREE_PROXY_SECRET });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,

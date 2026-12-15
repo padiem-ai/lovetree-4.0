@@ -6,6 +6,10 @@ import {lockFollowPair} from './follows-postgres.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 import { ApiError } from '../errors.js';
+import { createWorkspaceRepo } from './postgres.js';
+import { createShareRepo } from './shares-postgres.js';
+import { createTreeVisibilityRepo } from './tree-visibility-postgres.js';
+import { latestHumanModerationAudit, lockComment, lockReportTarget, lockShareWorkspace, lockWorkspace, moderationTransaction } from './moderation-lock-postgres.js';
 import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
@@ -38,11 +42,32 @@ export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_communit
 const followedOwnersSql = `AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f
   WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`;
 
-export function createCommunityRepo(pool, { hasRealCustomers = false, discoverProjection = null } = {}){
+export function createCommunityRepo(pool, { hasRealCustomers = false, discoverProjection = null, targetLocked = false } = {}){
  const countedVoter = countedVoterSql(hasRealCustomers);
  const projection = discoverProjection || (typeof pool.connect==='function' ? createDiscoverProjectionRepo(pool) : null);
  const orderedWrite = (productId, work) => projection ? projection.transaction(productId,work) : work(pool,null);
+ const targetWrite = (lock, work) => targetLocked ? work(pool) : moderationTransaction(pool, async client => {
+  await lock(client);
+  return work(client);
+ });
+ const commentWrite = (productId, commentId, work) => targetWrite(
+  client => lockComment(client, productId, commentId),
+  async client => work(client, await projection?.orderFor(client, productId))
+ );
  return {
+  async withModerationTarget({productId,targetType,targetId,subjectId}, work){
+   const result=await moderationTransaction(pool, async client => {
+    const commentLocked=targetType!=='comment'||await lockComment(client,productId,targetId);
+    // 댓글을 먼저 잡고 부모의 공개 상태도 보호한다. 색인 외래 키 읽기는 막지 않는다.
+    const locked=commentLocked&&await lockWorkspace(client,productId,subjectId,{noKeyUpdate:targetType==='comment'});
+    const communityRepo=createCommunityRepo(client,{hasRealCustomers,discoverProjection:projection,targetLocked:true});
+    return work({locked, communityRepo, workspaceRepo:createWorkspaceRepo(client),
+     shareRepo:createShareRepo(client), visibilityRepo:createTreeVisibilityRepo(client)});
+   });
+   if(result?.changed)projection?.invalidateCounts();
+   return result;
+  },
+  latestHumanModerationAudit(scope){return latestHumanModerationAudit(pool,scope);},
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 둘러보기에 소개된 트리 수와 그 순간 수(공개 집계, 읽기만).
   // 둘러보기 목록(listDiscoverableSummaries)과 같은 규칙(active·3개 이상·discover 켬·숨김·비공개 제외)을
   // 그대로 쓰고, 카드를 만들지 않고 두 숫자만 센다. 시험 계정 거름은 서비스 계층 역할 판정(#678 후속)이 맡는다.
@@ -379,7 +404,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    return {on,off,noComments};
   },
   async createComment(input){
-   return orderedWrite(input.productId,async (client,order)=>{
+   return moderationTransaction(pool,async client=>{
     const {rows}=await client.query(
      `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id)
       VALUES($1,$2,$3,$4,$5,$6,'tree','',$7)
@@ -387,20 +412,28 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       RETURNING *`,
      [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null]
     );
+    const order=await projection?.orderFor(client,input.productId);
     await order?.refreshActivity([rows[0].share_id]);
     return commentRow(rows[0]);
-   });
+   }).then(row=>{projection?.invalidateCounts();return row;});
   },
   async getComment({productId,commentId}){
    const {rows}=await pool.query(`SELECT * FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,commentId]);
    return commentRow(rows[0]);
   },
+  async getModerationComment({productId,commentId}){
+   const {rows:[row]}=await pool.query(`SELECT *,updated_at::text AS exact_updated_at
+     FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,commentId]);
+   return row?{...commentRow(row),revision:row.exact_updated_at}:null;
+  },
   async updateComment({productId,commentId,subjectId,body}){
-   const {rows}=await pool.query(`UPDATE lovetree_community_comments SET body=$4,updated_at=now(),edited_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible' AND subject_id=$3 RETURNING *`,[productId,commentId,subjectId,body]);
-   return commentRow(rows[0]);
+   return targetWrite(client=>lockComment(client,productId,commentId),async client=>{
+    const {rows}=await client.query(`UPDATE lovetree_community_comments SET body=$4,updated_at=clock_timestamp(),edited_at=clock_timestamp() WHERE product_id=$1 AND comment_id=$2 AND status='visible' AND subject_id=$3 RETURNING *`,[productId,commentId,subjectId,body]);
+    return commentRow(rows[0]);
+   });
   },
   async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
-   return orderedWrite(productId,async (client,order)=>{
+   return commentWrite(productId,commentId,async (client,order)=>{
     const {rows}=admin
      ? await client.query(`UPDATE lovetree_community_comments SET status='hidden',updated_at=now()
        WHERE product_id=$1 AND comment_id=$2 AND status='visible' RETURNING *`,[productId,commentId])
@@ -434,7 +467,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     }
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
-   });
+   }).then(row=>{if(!targetLocked)projection?.invalidateCounts();return row;});
   },
   async createReport(input){
    // #2351 2단계: 순간 신고는 moment_id를 함께 넣는다. 칸이 없는 배포 구간(42703)에서는
@@ -521,6 +554,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
+   await lockReportTarget(client,productId,reportId,'moment');
     const {rows}=await client.query(
      `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
        WHERE product_id=$1 AND report_id=$2 AND moment_id IS NOT NULL AND comment_id IS NULL RETURNING *`,
@@ -569,6 +603,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
+   await lockReportTarget(client,productId,reportId,'share');
     const {rows}=await client.query(`UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4 WHERE product_id=$1 AND report_id=$2 RETURNING *`,[productId,reportId,status,actorSubjectId]);
     if(!rows[0]){await client.query('ROLLBACK');return null;}
     await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id) VALUES($1,$2,'report',$2,$3,$4)`,[productId,reportId,status,actorSubjectId]);
@@ -620,11 +655,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // #2351 후속(트리 숨김 전체): 판정은 읽는 쪽에서 (product_id, subject_id, tree_id)로 본다. 숨길 때는
   // 지금 주소 한 행만 넣고, 복원할 때는 그 트리의 행을 모두 지운다 — 새로 만든 주소도 막히고 함께 열린다.
   async setShareHidden({productId,shareId,hidden,actorSubjectId,reason=null}){
-   const client=await pool.connect();
-   try{
-    await client.query('BEGIN');
+   const result=await targetWrite(client=>lockShareWorkspace(client,productId,shareId),async client=>{
     const {rows}=await client.query(`SELECT share_id,subject_id,tree_id FROM lovetree_shares WHERE product_id=$1 AND share_id=$2`,[productId,shareId]);
-    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    if(!rows[0])return null;
     const share=rows[0];
     let changed;
     if(hidden){
@@ -633,21 +666,19 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      changed=await client.query(
       `DELETE FROM lovetree_community_hidden_shares h USING lovetree_shares s
        WHERE h.product_id=$1 AND h.share_id=s.share_id AND s.product_id=$1
-         AND s.subject_id=$3 AND s.tree_id=$4`,
-      [productId,shareId,share.subject_id,share.tree_id]);
+         AND s.subject_id=$2 AND s.tree_id=$3`,
+      [productId,share.subject_id,share.tree_id]);
     }
     if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
      [productId,shareId,hidden?'hide_share':'restore_share',actorSubjectId,reason||null]);
-    await client.query('COMMIT');
-    projection?.invalidateCounts();
     return {shareId,subjectId:share.subject_id,treeId:share.tree_id,hidden:!!hidden,changed:changed.rowCount>0};
-   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+   });
+   if(!targetLocked)projection?.invalidateCounts();
+   return result;
   },
   // #2351 1단계: 순간 하나 숨기기·보이기 — 판정 표와 처리 기록을 같은 거래로 남긴다.
   async setMomentHidden({productId,subjectId,treeId,momentId,hidden,actorSubjectId,reason=null}){
-   const client=await pool.connect();
-   try{
-    await client.query('BEGIN');
+   const result=await targetWrite(client=>lockWorkspace(client,productId,subjectId),async client=>{
     let changed;
     if(hidden){
      changed=await client.query(`INSERT INTO lovetree_community_hidden_moments(product_id,subject_id,tree_id,moment_id,hidden_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
@@ -678,14 +709,14 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'`,
       [productId,subjectId,treeId,Number(counted.rows[0]?.n||0)]);
     }
-    await client.query('COMMIT');
-    projection?.invalidateCounts();
     return {subjectId,treeId,momentId,hidden:!!hidden,changed:changed.rowCount>0};
-   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+   });
+   if(!targetLocked)projection?.invalidateCounts();
+   return result;
   },
   // #2351 1단계: 관리자 숨김 댓글을 보이기로 되돌린다. hidden이 아니면 null(되돌릴 것이 없음).
   async restoreComment({productId,commentId,actorSubjectId,reason=null}){
-   return orderedWrite(productId,async (client,order)=>{
+   return commentWrite(productId,commentId,async (client,order)=>{
     const {rows}=await client.query(`UPDATE lovetree_community_comments SET status='visible',updated_at=now()
       WHERE product_id=$1 AND comment_id=$2 AND status='hidden' RETURNING *`,[productId,commentId]);
     const row=rows[0];
@@ -694,7 +725,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       VALUES($1,'comment',$2,'restore_comment',$3,$4)`,[productId,commentId,actorSubjectId,reason||null]);
     if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
     return commentRow(row);
-   });
+   }).then(row=>{if(!targetLocked)projection?.invalidateCounts();return row;});
   },
   // #2351 4단계: AI 판단 시작을 감사 표에 예약한다. 제품·KST 날짜별 잠금 안에서 세므로
   // 동시 요청과 재시작이 겹쳐도 실제 AI 호출 수가 하루 상한을 넘지 않는다.
