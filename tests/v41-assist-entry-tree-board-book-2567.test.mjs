@@ -294,11 +294,21 @@ test('지도: 390×740과 1440×900에서 도우미 입구가 바로 보이고 �
           const canvas = document.querySelector('#stage');
           const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
           const values = new Uint32Array(pixels.buffer);
-          return { w: r.width, h: r.height, fs: parseFloat(getComputedStyle(el).fontSize), gap: Math.min(...gaps),
+          // 도구 줄의 보이는 높이와 실제 누름 영역을 구분한다. 판이 가린 점도 빼고 잰다.
+          const host = frameElement.getBoundingClientRect();
+          const x0 = Math.ceil(r.left + r.width / 2 - 22);
+          const y0 = Math.ceil(r.top + r.height / 2 - 22);
+          const hits = (x, y) => parent.document.elementFromPoint(host.left + x, host.top + y) === frameElement &&
+            el.contains(document.elementFromPoint(x, y));
+          const columns = Array.from({ length: 44 }, (_, i) => x0 + i);
+          let h = 0;
+          while (h < 44 && columns.every(x => hits(x, y0 + h))) h++;
+          return { w: r.width, h, visualHeight: r.height, fs: parseFloat(getComputedStyle(el).fontSize), gap: Math.min(...gaps),
             drawn: values.some(v => v !== values[0]), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
             overflow: document.documentElement.scrollWidth - innerWidth,
             hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
         });
+        assert.equal(metrics.visualHeight, 36, `${width}: 다른 도구 줄 단추와 같은 표시 높이`);
         assert.ok(metrics.w >= 44 && metrics.h >= 44 && metrics.fs >= 13 && metrics.gap >= 4, JSON.stringify(metrics));
         assert.ok(metrics.inside && metrics.hit && metrics.drawn && metrics.overflow === 0, JSON.stringify(metrics));
         await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { enabled: true, screenContextEnabled: true, toolExecutionEnabled: true } }));

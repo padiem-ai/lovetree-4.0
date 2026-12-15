@@ -127,7 +127,7 @@ export const TEST_OWNERS = {
   "tests/v41-assist-phone-half.test.mjs": ["shell", "home"],
   "tests/v41-assist-layout-dock.test.mjs": ["shell"],
   "tests/v41-assist-entry-2567.test.mjs": ["shell"],
-  "tests/v41-assist-entry-tree-board-book-2567.test.mjs": ["shell", "board", "book"],
+  "tests/v41-assist-entry-tree-board-book-2567.test.mjs": ["shell", "board", "book", "map"],
   "tests/v41-assist-find-2502.test.mjs": ["shell", "book", "shelf"],
   "tests/v41-shell-deploy-switch.test.mjs": ["shell"],
   "tests/v41-shell-dialogs.test.mjs": ["shell", "home"],
