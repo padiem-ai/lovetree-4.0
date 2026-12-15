@@ -379,7 +379,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const expected = {
     // #2542: 휴대폰 머리줄 [☰] LoveTree … [☀][로그인] — 옛 값 toggle [278,6,44,44]·more [330,6,44,44]·login null.
     // #2625: 390 세로에서는 숫자 줄을 단추 셋 아래로 옮겨, 단추 사이가 같은 간격으로 놓인다.
-    '390x844': { toggle: [266,6,44,44], more: [16,6,44,44], login: [318,6,56,44], noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,328.4,240,44], hero2: [75,390.4,240,44], hero3: [75,452.4,240,44] },
+    // #2739: 아래 새 소식 띠를 위해 셸이 여백을 예약하므로 첫 화면 단추가 위로 이동한다.
+    '390x844': { toggle: [266,6,44,44], more: [16,6,44,44], login: [318,6,56,44], noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,204.8,240,44], hero2: [75,266.8,240,44], hero3: [75,328.8,240,44] },
     // #1581 후속: 가로 짧은 화면에서도 계정 칸이 보인다 — 옛 값 toggle [732,9.5,44,44]·login null.
     // #2501(CTO 승인): ☰가 왼쪽으로 오고 ✦가 테마 앞이라 52px 슬롯이 더해져 테마·로그인·☰가 바뀐다. 허용 오차와 나머지 기준은 그대로 둔다.
     '844x390': { toggle: [700,9.5,44,44], more: [16,9.5,44,44], login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
@@ -414,4 +415,44 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
       } finally { await ctx.close(); }
     }
   } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
+});
+
+// #2739: 좁은 첫 화면에서 안내 띠를 닫아도 정렬 변환이 애니메이션되지 않고, 기존 dim 효과는 유지된다.
+test('첫 화면 좁은 배치 전환과 dim 효과', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless: true});
+  let ctx;
+  try {
+    const opened = await openShellState(browser, origin, {kind: 'member', screen: 'home', width: 390, height: 844, theme: 'night', returning: true});
+    ctx = opened.ctx;
+    const page = opened.page;
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    const frame = page.frameLocator('#view');
+    const center = frame.locator('.center');
+    const effects = async () => center.evaluate(async node => {
+      await new Promise(requestAnimationFrame);
+      return node.getAnimations().filter(animation => animation.transitionProperty === 'transform').map(animation => animation.playState);
+    });
+    await center.evaluate(node => node.classList.add('dim'));
+    assert.ok((await effects()).includes('running'), '좁은 배치에서도 dim 크기 전환이 실행된다');
+    await center.evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+    await center.evaluate(node => node.classList.remove('dim'));
+    assert.ok((await effects()).includes('running'), 'dim 해제 크기 전환이 실행된다');
+    await center.evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+    await page.locator('#updates-dismiss').click();
+    await page.waitForFunction(() => !document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    assert.deepEqual(await effects(), [], '안내 띠를 닫을 때 정렬 위치에 transform 전환이 끼지 않는다');
+    // 다음 방문에서 아직 새 소식을 읽지 않은 상태를 다시 만든다.
+    await page.evaluate(() => {
+      localStorage.removeItem('lt41.updatesCardDay');
+      localStorage.removeItem('lt41.updatesSeen');
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    assert.deepEqual(await effects(), [], '안내 띠가 다시 표시될 때 정렬 위치에 transform 전환이 끼지 않는다');
+  } finally { await closeAll(() => ctx?.close(), () => browser.close(), () => closeServer(server)); }
 });
