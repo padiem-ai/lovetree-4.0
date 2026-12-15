@@ -418,9 +418,15 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   // 메뉴 항목이 판·다른 화면을 열어도 ⋯ 메뉴가 그 뒤에 열린 채 남지 않게 한다.
+  // 단, 이 메뉴 안에 둔 하위 메뉴를 여는 단추(지도·보드 배경 등)는 상위 메뉴를 닫지 않는다 —
+  // 닫으면 하위 메뉴까지 함께 숨겨져 고를 수 없게 된다(#2743).
   menu.addEventListener('click', (event) => {
     const item = event.target.closest?.('button,a');
-    if (item && menu.contains(item)) menu.hidden = true;
+    if (!item || !menu.contains(item)) return;
+    const controls = item.getAttribute?.('aria-controls');
+    const submenu = controls ? document.getElementById(controls) : null;
+    if (submenu && menu.contains(submenu)) return;
+    menu.hidden = true;
   });
   if (boardMode && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(boardMode, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
