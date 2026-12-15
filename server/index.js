@@ -109,6 +109,9 @@ const {
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
+ LT_TRANSLATE_GENERIC_ENABLED = '',
+ LT_TRANSLATE_GENERIC_URL = '',
+ LT_TRANSLATE_GENERIC_KEY = '',
  PADIEM_TIER_READ_KEY = '',
  PADIEM_TIER_READ_URL = '',
   PORT = ''
@@ -498,7 +501,11 @@ const translationService = createTextTranslationService({
   rateLimiter,
   unlimited,
   // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
-  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET }
+  // 일반 창구(LT_TRANSLATE_GENERIC_*): 켜져 있을 때만 번역이 새 경로를 탄다. 기본 꺼짐이며 꺼져 있으면 옛 전용 모드 경로 그대로다.
+  gateway: {
+    enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET,
+    genericEnabled: LT_TRANSLATE_GENERIC_ENABLED === '1', genericUrl: LT_TRANSLATE_GENERIC_URL, genericKey: LT_TRANSLATE_GENERIC_KEY
+  }
 });
 const textTranslationHandler = createTextTranslationHandler({
   authenticate: guardedAuthenticate,

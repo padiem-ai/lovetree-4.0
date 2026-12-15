@@ -209,11 +209,16 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       const badges = await page.locator('.community-cover-badge').allTextContents();
       assert.ok(badges.some((b) => b.includes('1 moment')), `${width} 카드 이름표 단수: ${badges.join(' | ')}`);
       assert.ok(badges.some((b) => b.includes('3 moments')), `${width} 카드 이름표 복수: ${badges.join(' | ')}`);
-      const saves = await page.locator('.community-card-saves').allTextContents();
-      assert.ok(saves.some((s) => s.includes('1 save')), `${width} 카드 담기 수 단수: ${saves.join(' | ')}`);
-      const cardMeta = await page.locator('.community-card-meta').allTextContents();
-      assert.ok(cardMeta.every((s) => s.includes(' · Hearts')), `${width} 3 미만 공감은 한국어 '공감'과 같은 범주 이름 Hearts: ${cardMeta.join(' | ')}`);
-      assert.ok(cardMeta.every((s) => !/ · Heart(?: ·|$)/.test(s)), `${width} 카드 정보 줄에 단수형 Heart만 남지 않음: ${cardMeta.join(' | ')}`);
+      const countLabels = kind => page.locator(`.community-card-footer [data-count-kind="${kind}"]`).evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+      // 아이콘 옆 집계의 영문은 읽기 이름에 있다. 0은 복수, 1은 단수다.
+      assert.deepEqual((await countLabels('save')).sort(), ['0 saves', '1 save'], `${width} 카드 담기 수 읽기 이름`);
+      assert.deepEqual(await countLabels('heart'), ['0 hearts', '0 hearts'], `${width} 카드 공감 수 읽기 이름`);
+      const openers = await page.locator('.community-card-open').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+      assert.equal(openers.length, exploreTrees.length, `${width} 카드마다 여는 단추가 하나씩 있다`);
+      for (const label of openers) {
+        assert.match(label, / · Hearts · /, `${width} 3 미만 공감은 읽기 이름에서 범주 이름 Hearts`);
+        assert.doesNotMatch(label, / · Heart(?: ·|$)/, `${width} 읽기 이름에 단수형 Heart만 남지 않음`);
+      }
       if (width > 780) {
         assert.equal((await page.locator('#community-tab-trees').textContent()).trim(), 'Trees', `${width} 트리 탭 영어`);
         assert.equal((await page.locator('#community-tab-moments').textContent()).trim(), 'Moments', `${width} 순간 탭 영어`);
