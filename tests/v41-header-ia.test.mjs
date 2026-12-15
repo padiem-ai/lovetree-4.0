@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   accountPresentation, firstLetter, treePickerLabel, treePickerText, treeViewsVisible, writeMenuLabel,
@@ -262,9 +263,9 @@ const MIME644 = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
 // 이슈 666: 빌드 결과(dist)가 있으면 그것을 먼저 쓴다. public 에는 빌드 진입점인 v41/home.html 이
 // 없어서, public 만 서빙하면 화면 안 프레임이 404 본문('not found')을 그대로 그린다 — 캡처에
 // 제품에 없는 글자가 찍히고 겹침 좌표도 404 본문을 재게 된다(공통 검사기와 같은 판정).
-const ROOT644 = existsSync644(new URL('../dist/v41/home.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
-  ? new URL('../dist', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-  : new URL('../public', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const ROOT644 = existsSync644(new URL('../dist/v41/home.html', import.meta.url))
+  ? fileURLToPath(new URL('../dist', import.meta.url))
+  : fileURLToPath(new URL('../public', import.meta.url));
 const PREFS644 = { titleDisplay: 'both', displayName: '', accentColor: '', dateStyle: 'dot', startPlace: 'resume', shareView: 'book', shareDiscover: false, treeChipOrder: [], bookDisplay: 'book', shelfView: 'shelf', shelfOpenMode: 'preview', homeMoment: { mode: 'last', treeId: '', momentId: '' } };
 
 const doc644 = (trees) => ({ version: 1, trees, prefs: PREFS644 });
@@ -293,6 +294,7 @@ async function serve644({ subject = '시험계정' } = {}) {
         state.doc = body.state; state.revision += 1;
         return send(200, { revision: state.revision, savedAt: '2026-11-15T09:00:00.000Z' });
       };
+      if (ctrl.putGate) await ctrl.putGate;
       if (ctrl.putDelayMs > 0) return setTimeout(reply, ctrl.putDelayMs);
       return reply();
     }
@@ -314,6 +316,15 @@ async function serve644({ subject = '시험계정' } = {}) {
   return { server, state, puts, ctrl };
 }
 const wait644 = ms => new Promise(r => setTimeout(r, ms));
+async function confirmUnsavedWriteClose644(page) {
+  await page.keyboard.press('Escape');
+  const confirm = page.locator('#lt-close-confirm');
+  await confirm.waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#write-panel').isVisible(), true, '답하기 전에는 추가 창을 유지한다');
+  await confirm.getByRole('button', { name: '예', exact: true }).click();
+  await page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+}
+
 async function until644(fn, timeout = 20000, step = 120) {
   const end = Date.now() + timeout;
   for (;;) {
@@ -357,6 +368,7 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
   const { server, state, puts, ctrl } = await serve644();
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pwChromium644.launch({ headless: true });
+  const putGate = Promise.withResolvers();
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const p1 = await context.newPage();
@@ -366,16 +378,17 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
     await p2.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(p2);
 
-    // (준비) 저장 응답을 1.2초 늦춰 '저장 중' 구간을 확보한다 — '저장 안 됨' 표시와 설명 열기를 잰다.
-    ctrl.putDelayMs = 1200;
+    // 저장 중임을 확인할 때까지 첫 응답만 보류한다.
+    ctrl.putGate = putGate.promise;
     await quickAdd644(p1, 'https://example.com/p1.jpg');
     await p1.waitForFunction(() => document.getElementById('write-menu')?.textContent === '저장 안 됨', null, { timeout: 5000 });
-    await p1.keyboard.press('Escape');
-    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await confirmUnsavedWriteClose644(p1);
     assert.equal(await p1.evaluate(() => document.getElementById('save-feedback')?.hidden), true, '클릭 전에는 띠가 숨어 있다');
     await p1.click('#write-menu');
     await p1.waitForFunction(() => !document.getElementById('save-feedback')?.hidden, null, { timeout: 5000 });
     assert.match(await p1.evaluate(() => document.getElementById('save-message')?.textContent || ''), /바뀐 내용을 서버에 저장하고 있어요/, "'저장 안 됨'을 누르면 저장 중 설명이 열린다");
+    ctrl.putGate = null;
+    putGate.resolve();
     await until644(() => state.revision === 2);
     await p1.waitForFunction(() => document.getElementById('save-feedback')?.hidden === true, null, { timeout: 8000 });
     await shot644(p1, '644-unsaved-notice-1440-night');
@@ -392,8 +405,7 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
 
     // (b) p1은 뒤에서(확인 없이) 고친다 — 저장 번호가 어긋나 409 충돌이 된다.
     await quickAdd644(p1, 'https://example.com/p1-b.jpg');
-    await p1.keyboard.press('Escape');
-    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await confirmUnsavedWriteClose644(p1);
     await p1.waitForFunction(() => {
       const box = document.getElementById('save-feedback');
       return box && !box.hidden && document.getElementById('save-message')?.textContent.includes('다른 곳에서 기록이 바뀌었어요');
@@ -456,7 +468,7 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
     await shot644(p1, '644-account-menu-dot-1440-night');
     await p1.keyboard.press('Escape');
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { putGate.resolve(); await browser.close(); server.close(); }
 });
 
 test('이슈 644 화면(1440·정원): 토스트·보드 트리 이름이 정원 토큰으로 바뀌고, 옮기기 창의 첫 포커스는 제목이다', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
@@ -522,8 +534,7 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
     state.doc = doc644([tree644('시험', '다른 탭이 바꾼 트리')]);
     state.revision += 1;
     await quickAdd644(p1, 'https://example.com/p390.jpg');
-    await p1.keyboard.press('Escape');
-    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await confirmUnsavedWriteClose644(p1);
     await p1.waitForFunction(() => {
       const box = document.getElementById('save-feedback');
       return box && !box.hidden && document.getElementById('save-message')?.textContent.includes('다른 곳에서 기록이 바뀌었어요');
@@ -886,8 +897,7 @@ test('이슈 905 화면(1440): 자동 저장 성공은 알림이 없고, 저장 
     const retry = p1.locator('#save-actions button', { hasText: '다시 시도' });
     assert.equal(await retry.count(), 1, '다시 시도 단추가 하나 있다');
     // 저장이 실패한 동안 창은 닫히지 않는다(내용이 남아 있다) — 다시 시도를 누르려면 창을 먼저 닫는다.
-    await p1.keyboard.press('Escape');
-    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await confirmUnsavedWriteClose644(p1);
     // (4) 서버가 돌아오면 다시 시도가 저장한다 — 띠가 사라지고 성공 토스트도 없다.
     ctrl.failPut = false;
     await retry.click();

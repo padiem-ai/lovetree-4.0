@@ -136,6 +136,31 @@ test('창 열기 — 성공하면 목록을 채우고 읽음 표시가 서버에
   assert.equal(mount.lastCount(), 0);
 });
 
+test('#2711 트리 거름 — open({treeId})는 그 트리 줄만 그리고 전체 보기로 되돌린다', async () => {
+  const elements = {};
+  const $ = id => elements[id] || (elements[id] = { id, innerHTML: '', hidden: true, textContent: '', addEventListener(type, fn) { this['on' + type] = fn; } });
+  const lines = [
+    { day: '2026-11-22', kind: 'heart', count: 3, treeId: 't1' },
+    { day: '2026-11-22', kind: 'comment', count: 1, treeId: 't2', lastBody: '다른 트리 댓글' }
+  ];
+  const mount = mountMyNews({
+    $,
+    showPanel: () => {},
+    fetchNews: async () => ({ ok: true, lines, lastReadAt: '2026-11-22T09:00:00.000Z' }),
+    fetchCount: async () => 2,
+    getTrees: () => TREES,
+    onCount: () => {}
+  });
+  await mount.open({ treeId: 't1' });
+  assert.ok($('my-news-list').innerHTML.includes('♡ 3'), '고른 트리 줄만 보인다');
+  assert.ok(!$('my-news-list').innerHTML.includes('다른 트리 댓글'), '다른 트리 줄은 거른다');
+  assert.equal($('my-news-filter').hidden, false, '거름 안내 띠가 보인다');
+  assert.equal(typeof elements['my-news-filter-clear'].onclick, 'function', '전체 보기 단추가 배선된다');
+  elements['my-news-filter-clear'].onclick();
+  assert.ok($('my-news-list').innerHTML.includes('다른 트리 댓글'), '전체 보기로 되돌리면 다른 트리 줄도 보인다');
+  assert.equal($('my-news-filter').hidden, true, '거름 안내 띠가 숨는다');
+});
+
 test('창 열기 — 실패하면 창 안에 짧은 안내 한 줄만 남기고, 점은 지우지 않는다', async () => {
   const elements = {};
   const $ = id => elements[id] || (elements[id] = { id, innerHTML: '', hidden: true, textContent: '' });

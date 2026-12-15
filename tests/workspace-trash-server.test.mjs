@@ -289,3 +289,93 @@ test('overlapping requests with the same trash command key commit only once and 
   assert.deepEqual(await firstResult, saved);
   assert.equal((await repo.load(principal)).revision, 3);
 });
+
+const STAMP = '2026-01-01T00:00:00.000Z';
+const pathOf = (id, title, momentIds) => ({ id, title, reflection: '감상', momentIds, createdAt: STAMP, updatedAt: STAMP, public: false });
+const treeWithPaths = () => {
+  let a = add(add(make(), '둘째'), '셋째');
+  const [m1, m2, m3] = a.moments;
+  return validateState(state({ ...a, paths: [pathOf('p1', '첫 길', [m1.id, m2.id]), pathOf('p2', '봄날 길', [m2.id, m3.id]), pathOf('p3', '마지막 길', [m1.id])] })).trees[0];
+};
+
+test('path deletion keeps the original path in trash and restores it at the original index (PUT)', async () => {
+  const { put, patch, read } = setup();
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await put(state({ ...a, paths: a.paths.filter(path => path.id !== 'p2') }), 1);
+  assert.equal(removed.state.trash.length, 1);
+  const [entry] = removed.state.trash;
+  const { moments: _m, paths: _p, ...shell } = a;
+  assert.deepEqual({ ...entry, id: null, deletedAt: null }, {
+    id: null, deletedAt: null, kind: 'path', treeId: a.id, treeIndex: 0, title: '봄날 길',
+    tree: shell,
+    pathId: 'p2', path: a.paths[1], index: 1
+  });
+  assert.deepEqual(removed.state.trees[0].paths.map(path => path.id), ['p1', 'p3']);
+  const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 2);
+  assert.equal(restored.restoreNotice, undefined);
+  assert.deepEqual(restored.state.trees[0].paths, a.paths);
+  assert.deepEqual(restored.state.trash, []);
+  assert.deepEqual(restored.state, await read());
+});
+
+test('PATCH path deletion is also kept, and a stale revision cannot overwrite it', async () => {
+  const { put, patch, read } = setup();
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await patch({ trees: { upsert: [{ ...a, paths: a.paths.filter(path => path.id !== 'p1') }] } }, 1);
+  assert.deepEqual(removed.state.trash.map(entry => [entry.kind, entry.pathId]), [['path', 'p1']]);
+  await assert.rejects(put(state(a), 1), { code: 'revision_conflict' });
+  const after = await read();
+  assert.deepEqual(after.trash.map(entry => entry.pathId), ['p1'], '오래된 revision은 휴지통을 지우지 않는다');
+  assert.deepEqual(after.trees[0].paths.map(path => path.id), ['p2', 'p3'], '오래된 revision은 되살리지 않는다');
+});
+
+test('restoring a path keeps only moments that still exist and says so', async () => {
+  const { put, patch } = setup();
+  const a = treeWithPaths();
+  const [, m2] = a.moments;
+  await put(state(a), 0);
+  const withoutP2 = { ...a, paths: a.paths.filter(path => path.id !== 'p2') };
+  const deleted = await patch({ trees: { upsert: [withoutP2] } }, 1);
+  const entry = deleted.state.trash.find(item => item.pathId === 'p2');
+  assert.ok(entry, '길 삭제가 휴지통에 남는다');
+  await put(state(removeMoment(withoutP2, m2.id)), 2);
+  const restored = await patch({ trashAction: { kind: 'restore', id: entry.id } }, 3);
+  assert.equal(restored.restoreNotice, 'path_moments_missing');
+  const paths = restored.state.trees[0].paths;
+  assert.deepEqual(paths.map(path => path.id), ['p1', 'p2', 'p3']);
+  assert.deepEqual(paths[1].momentIds, [a.moments[2].id], '지워진 순간은 빠지고 남은 순간만 순서대로 남는다');
+  assert.equal(paths[1].title, '봄날 길');
+});
+
+test('path trash entries expire after 30 days like other entries', async () => {
+  let now = Date.parse('2026-10-01T00:00:00.000Z');
+  const { put, patch, read } = setup({ now: () => now });
+  const a = treeWithPaths();
+  await put(state(a), 0);
+  const removed = await patch({ trees: { upsert: [{ ...a, paths: a.paths.filter(path => path.id !== 'p3') }] } }, 1);
+  const entry = removed.state.trash.find(item => item.pathId === 'p3');
+  assert.ok(entry);
+  now += 30 * 86400000 - 1;
+  assert.deepEqual((await read()).trash.map(item => item.id), [entry.id]);
+  now += 1;
+  assert.deepEqual((await read()).trash, []);
+  await assert.rejects(patch({ trashAction: { kind: 'restore', id: entry.id } }, 2, 'expired-path'), { code: 'trash_not_found' });
+});
+
+test('16 MiB cap evicts the oldest entry even when it is a path', async () => {
+  const { repo, read } = setup({ now: () => Date.parse('2026-10-30T00:00:00.000Z') });
+  const a = treeWithPaths();
+  const pathEntry = {
+    id: 'old-path', kind: 'path', title: '봄날 길', deletedAt: '2026-10-12T00:00:00.000Z',
+    treeId: a.id, treeIndex: 0, tree: { id: a.id }, pathId: 'p2', path: a.paths[1], index: 1,
+    padding: '가'.repeat(5_592_300)
+  };
+  const treeEntry = { id: 'new-tree', kind: 'tree', title: 'new-tree', deletedAt: '2026-10-29T00:00:00.000Z', tree: make('new-tree'), index: 0 };
+  const entries = [pathEntry, treeEntry];
+  assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 16 * 1024 * 1024);
+  await repo.commit({ ...principal, doc: { ...state(), trash: entries }, expectedRevision: 0, clientKey: 'legacy', requestHash: 'legacy' });
+  assert.deepEqual((await read()).trash.map(entry => entry.id), ['new-tree']);
+  assert.deepEqual((await repo.load(principal)).doc.trash.map(entry => entry.id), ['new-tree']);
+});

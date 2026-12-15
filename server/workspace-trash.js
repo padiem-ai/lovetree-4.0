@@ -121,7 +121,17 @@ export function inferredTrash(before, after, now, makeId = randomUUID) {
     }
     const next = nextTrees.get(tree.id);
     if (!next) entries.push({ kind: 'tree', title: tree.title, tree: withoutMoved(tree, gone), index });
-    else if (gone.size) entries.push(...momentRecords(tree, next, index, gone));
+    else {
+      if (gone.size) entries.push(...momentRecords(tree, next, index, gone));
+      // 길이 사라진 것도 삭제다: 트리가 살아 있을 때만 길 항목을 따로 보관한다(트리째 지우면 트리 원본에 길이 포함된다).
+      const livePathIds = new Set((next.paths ?? []).map(path => path.id));
+      const { moments: _moments, paths: _paths, ...shell } = tree;
+      for (const [pathIndex, path] of (tree.paths ?? []).entries()) {
+        if (!livePathIds.has(path.id)) {
+          entries.push({ kind: 'path', treeId: tree.id, treeIndex: index, tree: shell, title: path.title ?? '', pathId: path.id, path: { ...path }, index: pathIndex });
+        }
+      }
+    }
   }
   return entries.map(entry => ({ id: makeId(), deletedAt, ...entry }));
 }
@@ -190,6 +200,28 @@ export function applyTrashAction({ trees, occupied, trash, action, now }) {
     if (hasTree(entry.tree.id) || entry.tree.moments.some(m => momentIds.has(m.id))) throw conflict();
     const tree = { ...entry.tree, inbox: !trees.some(t => t.inbox) && entry.tree.inbox };
     return { trees: insertAt(trees, entry.index, tree), trash: rest };
+  }
+  if (entry.kind === 'path' && entry.path) {
+    let tree = trees.find(t => t.id === entry.treeId);
+    let restoreNotice;
+    if (!tree) {
+      if (hasTree(entry.treeId)) throw conflict();
+      // 순간 복구와 같이: 지워진 트리가 휴지통에 있으면 먼저 되살리고, 없으면 껍데기만 되살린 뒤 길을 넣는다.
+      const tombstone = [...rest].reverse().find(item => item?.kind === 'tree' && item.tree?.id === entry.treeId);
+      tree = tombstone?.tree ?? { ...entry.tree, moments: [], coverMomentId: '' };
+      if (tree.moments.some(m => momentIds.has(m.id))) throw conflict();
+      tree = { ...tree, inbox: !trees.some(t => t.inbox) && tree.inbox };
+      trees = insertAt(trees, tombstone?.index ?? entry.treeIndex, tree);
+      if (tombstone) rest = rest.filter(item => item !== tombstone);
+      restoreNotice = 'tree_restored';
+    }
+    const paths = [...(tree.paths ?? [])];
+    if (paths.some(path => path.id === entry.pathId)) throw conflict();
+    const alive = new Set(tree.moments.map(m => m.id));
+    const kept = entry.path.momentIds.filter(id => alive.has(id));
+    if (kept.length !== entry.path.momentIds.length && !restoreNotice) restoreNotice = 'path_moments_missing';
+    const restoredTree = { ...tree, updatedAt: new Date(now).toISOString(), paths: insertAt(paths, Math.min(entry.index, paths.length), { ...entry.path, momentIds: kept }) };
+    return { trees: trees.map(t => t.id === entry.treeId ? restoredTree : t), trash: rest, ...(restoreNotice ? { restoreNotice } : {}) };
   }
   const record = entry.kind === 'moment' && (entry.moment ? entry : legacyMomentRecord(entry));
   if (!record) throw conflict();

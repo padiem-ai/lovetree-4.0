@@ -122,6 +122,23 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
  }
 });
 
+test('#2711 트리별 새 반응 집계는 POST만 서버로 넘긴다', async () => {
+  const path = '/api/community/my-news/tree-counts';
+  const fetcher = recorder(new Response('{"trees":{}}', { headers: { 'content-type': 'application/json' } }));
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"cutoffs":{}}'
+  });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  assert.equal(fetcher.calls[0].method, 'POST');
+  assert.equal(fetcher.calls[0].body, '{"cutoffs":{}}');
+  const blocked = recorder(new Response('{}'));
+  const denied = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + path, { method: 'GET' });
+  assert.equal(denied.status, 405);
+  assert.equal(blocked.calls.length, 0);
+});
+
 test('#1356 내 순간 경로는 GET만 넘기고 나머지 메서드는 막는다(CTO 허락으로 프록시 한 줄 추가)', async () => {
   const base = 'https://lovetree.example', path = '/api/community/me/moments';
   const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));

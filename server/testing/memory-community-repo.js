@@ -517,7 +517,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(replyToMe&&!await this.visibleSocialShare(share,subjectId))return;
    const actorRole=await role(row.actor);
    if(actorRole===ROLE_TESTER)return;
-   events.push({...row,treeId:share.treeId,isAi:actorRole===ROLE_AI_CUSTOMER});
+   events.push({...row,treeId:share.treeId,ownerId:share.subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
   };
   for(const [value,at] of favoriteTimes){const [p,shareId,actor]=value.split('\0');if(p===productId)await push({shareId,actor,kind:'favorite',targetKind:'tree',momentId:'',body:null,createdAt:at});}
   for(const [value,at] of reactionTimes){const [p,shareId,actor,kind]=value.split('\0');if(p===productId&&kind==='heart')await push({shareId,actor,kind:'heart',targetKind:'tree',momentId:'',body:null,createdAt:at});}
@@ -559,6 +559,22 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    ids.add(newsLineId(event));
   }
   return ids.size;
+ },
+ // #2711: 트리별 새 반응 사건 수 — PostgreSQL(my-news-postgres.js treeNewsCounts)과 같은 모양.
+ async treeNewsCounts({productId,subjectId,afterByTree=null,targets,hideAi=false}){
+  let events=await this.listNewsEvents({productId,subjectId,targets});
+  events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
+  const trees={};
+  for(const event of events){
+   if(event.ownerId!==subjectId)continue;
+   const raw=afterByTree?.[event.treeId];
+   if(raw){const cutoff=Date.parse(raw);if(Number.isFinite(cutoff)&&!(Date.parse(event.createdAt)>cutoff))continue;}
+   const bucket=event.kind==='heart'?'heart':event.kind==='favorite'?'favorite':(event.kind==='comment'||event.kind==='reply')?'comment':null;
+   if(!bucket)continue;
+   const entry=trees[event.treeId]||(trees[event.treeId]={heart:0,comment:0,favorite:0});
+   entry[bucket]+=1;
+  }
+  return trees;
  },
  async markNewsRead({productId,subjectId,at}){
   const value=key(productId,subjectId),next=String(at),prev=newsReads.get(value);

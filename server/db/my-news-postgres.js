@@ -83,6 +83,17 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
  ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id
  LIMIT $3`;
 }
+// #2711: 서재 책 아래 새 반응 한 줄 — 트리별·종류별 사건 수(묶음 줄 수가 아니다). 기준 시각은 트리마다 다르다(전역 읽음과 기기별 책 열람 시각 중 늦은 쪽을 서비스가 골라 $3로 넘긴다).
+function treeCountsSql(hideAi) {
+  return `
+WITH news AS (${NEWS_SOURCES})
+SELECT s.tree_id, CASE WHEN n.kind IN ('comment','reply') THEN 'comment' ELSE n.kind END AS bucket, count(*)::int AS event_count
+  FROM news n
+  ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
+   AND s.subject_id = $2
+   AND ($3::jsonb IS NULL OR ($3::jsonb ->> s.tree_id) IS NULL OR n.created_at > (($3::jsonb ->> s.tree_id)::timestamptz))
+  GROUP BY 1, 2`;
+}
 function unreadSql(hideAi) {
   return `
 WITH news AS (${NEWS_SOURCES})
@@ -120,6 +131,17 @@ export function createMyNewsRepo(base, pool) {
     async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false}) {
       const {rows} = await pool.query(unreadSql(hideAi), [productId, subjectId, after, JSON.stringify(targets)]);
       return Number(rows[0]?.unread_count || 0);
+    },
+    // #2711: 트리별 새 반응 사건 수 — {treeId:{heart,comment,favorite}}. 남의 트리에서 내 댓글에 달린 답글(reply)은 내 책이 아니므로 빼고, 내 책의 답글은 댓글로 센다.
+    async treeNewsCounts({productId, subjectId, afterByTree = null, targets, hideAi = false}) {
+      const {rows} = await pool.query(treeCountsSql(hideAi), [productId, subjectId, afterByTree ? JSON.stringify(afterByTree) : null, JSON.stringify(targets)]);
+      const trees = {};
+      for (const row of rows) {
+        if (!row.tree_id) continue;
+        const entry = trees[row.tree_id] || (trees[row.tree_id] = {heart: 0, comment: 0, favorite: 0});
+        if (row.bucket === 'heart' || row.bucket === 'comment' || row.bucket === 'favorite') entry[row.bucket] = Number(row.event_count || 0);
+      }
+      return trees;
     },
     // 읽음 표시 — 계정당 한 줄(표 PK). 시각은 뒤로 가지 않는다(두 창을 동시에 열어도 안전).
     async markNewsRead({productId, subjectId, at}) {

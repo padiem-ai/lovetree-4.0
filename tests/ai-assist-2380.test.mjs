@@ -15,7 +15,7 @@ import { createMemoryTranslationRepo } from '../server/testing/memory-translatio
 import { createRateLimiter } from '../server/rate-limit.js';
 import { TRANSLATION_TIER_LIMITS, createUnlimitedResolver } from '../server/member-tier.js';
 import { createUserTierSupport } from '../server/b14-user-tier.js';
-import { createTextTranslationHandler, createTextTranslationService, kstDay, normalizeTargetLangInput, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATOR_VERSION } from '../server/text-translation.js';
+import { createTextTranslationHandler, createTextTranslationService, genericTranslateEndpoint, kstDay, normalizeTargetLangInput, requestGenericTranslation, secondsUntilKstMidnight, sourceHashOf, translateEndpoint, TRANSLATE_SYSTEM_INSTRUCTION, TRANSLATOR_VERSION } from '../server/text-translation.js';
 
 const PRODUCT = 'lovetree-4-0';
 const SUBJECT = 'sub_assist2380aa11';
@@ -527,7 +527,38 @@ function fakeB14({ mode = 'ok', gate = null, language = 'en', translate = (text,
   return { fetchImpl, state };
 }
 
-async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined, gatewayUrl = 'https://translate.example/api/pilot', userHashSecret = 'proxy-secret-for-test', onUsage = null } = {}) {
+function fakeGenericB14({ mode = 'ok', language = 'en', translate = (text, target) => '[' + target + '] ' + text } = {}) {
+  const state = { calls: 0, payloads: [], headers: [], urls: [] };
+  async function fetchImpl(url, init) {
+    state.calls += 1;
+    state.urls.push(String(url));
+    const payload = JSON.parse(init.body);
+    state.payloads.push(payload);
+    state.headers.push(init.headers);
+    const inner = JSON.parse(payload.messages[0].content);
+    if (mode === 'slow') {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 5000);
+        init.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
+      });
+    }
+    if (mode === 'bad-request') return Response.json({ error: { code: 'generic_request_invalid', message: 'bad', details: [{ field: 'messages', reason: 'invalid_value' }] } }, { status: 400 });
+    if (mode === 'format-failure') return Response.json({ error: { code: 'generic_response_format_failed', message: 'bad' }, attempt_id: 103 }, { status: 422 });
+    if (mode === 'unavailable') return Response.json({ error: { code: 'generic_model_unavailable', message: 'bad' }, attempt_id: 104 }, { status: 502 });
+    if (mode === 'limited') return Response.json({ status: 'limited', attempt_id: 102 });
+    if (mode === 'bad-shape') return Response.json({ status: 'ok', text: 'not json', rank: 1, elapsed_ms: 1, attempt_id: 105 });
+    if (mode === 'resolve') {
+      const resolved = { '스페인어': 'es', '일본어로': 'ja' }[inner.target_lang]
+        || (/^[a-z]{2,3}$/.test(inner.target_lang) ? inner.target_lang : null);
+      if (!resolved) return Response.json({ error: { code: 'generic_request_invalid', message: 'bad', details: [{ field: 'target_lang', reason: 'unknown_language' }] } }, { status: 400 });
+      return Response.json({ status: 'ok', text: JSON.stringify({ translated_text: translate(inner.source_text, resolved), detected_lang: language, target_lang: resolved }), rank: 1, elapsed_ms: 1, attempt_id: 101 });
+    }
+    return Response.json({ status: 'ok', text: JSON.stringify({ translated_text: translate(inner.source_text, inner.target_lang), detected_lang: language }), rank: 1, elapsed_ms: 1, attempt_id: 101 });
+  }
+  return { fetchImpl, state };
+}
+
+async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rateLimiter = null, comments = 1, gatewayKey = 'test-key', timeoutMs = undefined, gatewayUrl = 'https://translate.example/api/pilot', userHashSecret = 'proxy-secret-for-test', onUsage = null, genericEnabled = false, genericB14 = fakeGenericB14(), genericKey = 'generic-test-key', genericTimeoutMs = undefined, genericUrl = 'https://generic.example' } = {}) {
   const clock = { at: T_NOW };
   const workspaceRepo = createMemoryWorkspaceRepo();
   // 저장 직후 훅(index.js 의 onCommit 과 같은 모양) — 서비스가 만들어진 뒤부터 번역 정리를 부른다.
@@ -551,7 +582,7 @@ async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rat
   const logs = [];
   const service = createTextTranslationService({
     repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo, productId: T_PRODUCT, admin: { roleFor }, rateLimiter,
-    gateway: { enabled, url: gatewayUrl, key: gatewayKey, fetchImpl: b14.fetchImpl, timeoutMs, userHashSecret },
+    gateway: { enabled, url: gatewayUrl, key: gatewayKey, fetchImpl: b14.fetchImpl, timeoutMs, userHashSecret, genericEnabled, genericUrl, genericKey, genericFetchImpl: genericB14.fetchImpl, genericTimeoutMs },
     now: () => clock.at, makeId: (() => { let n = 0; return () => 'req-' + (n += 1); })(), log: (record) => logs.push(record)
   });
   hook.service = service;
@@ -565,7 +596,7 @@ async function translateWorld({ roles = {}, enabled = true, b14 = fakeB14(), rat
     method: 'POST', path: '/api/text-translations', headers: { ...(account ? { account } : {}), 'content-type': type }, body: typeof body === 'string' ? body : JSON.stringify(body)
   });
   const ask = (account, kind, sourceId, extra = {}) => post(account, { source_kind: kind, source_id: sourceId, share_id: T_SHARE, target_lang: 'ko', ...extra });
-  return { clock, tree, repo, service, handler, post, ask, b14, logs, communityRepo, visibilityRepo, workspace };
+  return { clock, tree, repo, service, handler, post, ask, b14, genericB14, logs, communityRepo, visibilityRepo, workspace };
 }
 const usedBy = (world, subjectId) => world.repo.usageOf({ productId: T_PRODUCT, usageDay: kstDay(world.clock.at), subjectHash: subjectHash(subjectId) });
 
@@ -918,6 +949,88 @@ test('#2441 요청 확인: 알 수 없는 종류·언어·공유 번호, JSON이
   let limited = 0;
   for (let i = 0; i < 40; i += 1) if ((await w.ask('bob', 'comment', 'en1')).status === 429) limited += 1;
   assert.ok(limited > 0, '저장된 번역을 읽는 요청도 분당 횟수를 센다(DB 보호)');
+});
+
+test('일반 창구 스위치가 꺼져 있으면 옛 전용 모드 경로가 그대로 돈다', async () => {
+  const w = await translateWorld();
+  const res = await w.ask('bob', 'comment', 'cmt1');
+  assert.equal(res.status, 200);
+  assert.equal(w.b14.state.calls, 1, '옛 경로를 한 번 부른다');
+  assert.equal(w.genericB14.state.calls, 0, '일반 창구는 부르지 않는다');
+  assert.ok(w.b14.state.urls[0].endsWith('/v1/tasks/translate'));
+});
+
+test('일반 창구 번역: 성공하면 저장되고 지시문·형식·시도 번호가 계약대로 간다', async () => {
+  const w = await translateWorld({ genericEnabled: true });
+  const res = await w.ask('bob', 'comment', 'cmt1');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.translated_text, '[ko] Comment number 1 says hello');
+  assert.equal(w.genericB14.state.calls, 1);
+  assert.equal(w.b14.state.calls, 0, '옛 경로는 부르지 않는다');
+  assert.ok(w.genericB14.state.urls[0].endsWith('/v1/tasks/generic'));
+  assert.equal(genericTranslateEndpoint('https://generic.example/'), 'https://generic.example/v1/tasks/generic');
+  const payload = w.genericB14.state.payloads[0];
+  assert.equal(payload.system, TRANSLATE_SYSTEM_INSTRUCTION);
+  assert.deepEqual(Object.keys(payload.messages[0]).sort(), ['content', 'role']);
+  assert.equal(payload.messages[0].role, 'user');
+  const inner = JSON.parse(payload.messages[0].content);
+  assert.deepEqual(Object.keys(inner).sort(), ['content_type', 'source_text', 'target_lang']);
+  assert.deepEqual(payload.response_schema.required, ['translated_text', 'detected_lang']);
+  assert.equal(payload.first_content_ms, 30000);
+  assert.match(payload.user_hash, /^[0-9a-f]{32,128}$/);
+  assert.equal(w.genericB14.state.headers[0]['x-padiem-app-id'], 'lovetree');
+  assert.equal(w.genericB14.state.headers[0]['x-padiem-app-key'], 'generic-test-key');
+  assert.equal(w.logs.find((row) => row.result === 'ok')?.attemptId, 101);
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 1 });
+});
+
+test('일반 창구 오류는 종류별로 안내하고 저장·횟수 없이 한 번으로 끝낸다(422는 다시 보내지 않는다)', async () => {
+  const cases = [
+    ['bad-request', 400, 'translate_generic_invalid_request', '번역할 글을 확인해 주세요.'],
+    ['format-failure', 502, 'translate_generic_format_failure', '번역 결과가 올바르지 않아요. 잠시 뒤 다시 시도해 주세요.'],
+    ['bad-shape', 502, 'translate_generic_format_failure', '번역 결과가 올바르지 않아요. 잠시 뒤 다시 시도해 주세요.'],
+    ['unavailable', 502, 'translate_generic_unavailable', '지금은 번역할 수 없어요.'],
+    ['limited', 503, 'translate_limited', '지금은 번역할 수 없어요.']
+  ];
+  for (const [mode, status, code, message] of cases) {
+    const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode }) });
+    const res = await w.ask('bob', 'comment', 'cmt1');
+    assert.deepEqual([res.status, res.body.error.code, res.body.error.message], [status, code, message], mode);
+    assert.equal(w.genericB14.state.calls, 1, `${mode}: 한 번만 보내고 다시 보내지 않는다`);
+    assert.equal(w.b14.state.calls, 0, mode);
+    assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 }, mode);
+    const ready = await w.repo.findReady({
+      productId: T_PRODUCT, authorSubjectId: 'carol', sourceKind: 'comment', sourceId: 'cmt1',
+      sourceHash: sourceHashOf('Comment number 1 says hello'), targetLang: 'ko', translatorVersion: TRANSLATOR_VERSION
+    });
+    assert.equal(ready, null, `${mode}: 실패는 저장하지 않는다`);
+  }
+});
+
+test('일반 창구 시간이 초과하면 504로 안내한다', async () => {
+  const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'slow' }), genericTimeoutMs: 30 });
+  const res = await w.ask('bob', 'comment', 'cmt1');
+  assert.deepEqual([res.status, res.body.error.code, res.body.error.message], [504, 'translate_generic_timeout', '번역이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.']);
+  assert.equal(w.genericB14.state.calls, 1);
+  assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 });
+});
+
+test('일반 창구: 글자 판별 언어가 대상과 같으면 모델을 부르지 않고 원문을 돌려준다', async () => {
+  let calls = 0;
+  const out = await requestGenericTranslation({
+    url: 'https://generic.example', key: 'k', userHash: 'a'.repeat(64), contentType: 'comment',
+    text: '今日はよい天気です', targetLanguage: 'ja',
+    fetchImpl: async () => { calls += 1; throw new Error('호출하면 안 된다'); }
+  });
+  assert.equal(calls, 0);
+  assert.deepEqual([out.sourceLanguage, out.translatedText, out.targetLanguage], ['ja', '今日はよい天気です', 'ja']);
+});
+
+test('일반 창구: 이름으로 쓴 대상 언어도 코드로 저장된다', async () => {
+  const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'resolve' }) });
+  const res = await w.ask('bob', 'comment', 'cmt1', { target_lang: '스페인어' });
+  assert.equal(res.status, 200);
+  assert.deepEqual([res.body.target_lang, res.body.target_lang_name, res.body.translated_text], ['es', '스페인어', '[es] Comment number 1 says hello']);
 });
 
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────

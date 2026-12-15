@@ -73,6 +73,8 @@
     openNetwork: fromView('lt41-open-network', 'momentId, treeId?'),
     // #1495: 서재 카드의 '둘러보기에 보임' — 그 트리 공유 판을 연다.
     openShare: fromView('lt41-open-share', 'treeId'),
+    // #2711: 서재 책 아래 새 반응 — 그 트리 소식만 거른 내 소식 창을 연다.
+    myNewsTree: fromView('lt41-my-news-tree', 'treeId'),
     openTags: fromView('lt41-open-tags', 'suggest, treeId?'),
     openTree: fromView('lt41-open-tree', 'treeId, id?'),
     openView: fromView('lt41-open-view', 'treeId, view'),
