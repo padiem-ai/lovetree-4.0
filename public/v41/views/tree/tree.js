@@ -555,7 +555,7 @@ function savedView() {
 // 사용자가 바꾼 보기(옮기기·확대·축소·뿌리로·맞춤)만 기억한다. 첫 보기 규칙이 정한 맞춤 보기는 기억하지 않는다.
 let rememberTimer = 0;
 function rememberView() {
-  if (!data.treeId || !['free', 'fit', 'root'].includes(state.mode)) return;
+  if (state.transientNavigation || !data.treeId || !['free', 'fit', 'root'].includes(state.mode)) return;
   clearTimeout(rememberTimer);
   rememberTimer = setTimeout(() => {
     const entry = state.mode === 'free'

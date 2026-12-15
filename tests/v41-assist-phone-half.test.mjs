@@ -46,6 +46,8 @@ test('#2501 휴대폰 판: 반 화면에서도 첫 화면 카드 배치가 그�
           return {
             layout: host?.dataset.ltLayout || '',
             frameHeight: br.height,
+            // #2742: 판을 열기 전과 뒤를 같은 기준으로 견주려면 안쪽 높이도 미리 잰다.
+            innerHeight: frame.contentWindow.innerHeight,
             cards: root ? [...root.querySelectorAll('.card')].filter(c => c.getClientRects().length).length : 0,
             center: root?.querySelector('.center')?.getBoundingClientRect().toJSON() || null,
           };
@@ -80,7 +82,7 @@ test('#2501 휴대폰 판: 반 화면에서도 첫 화면 카드 배치가 그�
         assert.equal(after.layout, 'ribbon', theme + ' 판 뒤에도 카드 배치가 그대로 ' + JSON.stringify(after));
         assert.ok(after.cards >= 1, theme + ' 판 뒤에도 카드가 보인다');
         assert.equal(Math.round(after.frameHeight), Math.round(before.frameHeight), theme + ' 위 화면 높이가 줄지 않는다 ' + JSON.stringify([before, after]));
-        assert.equal(after.innerHeight, Math.round(before.frameHeight), theme + ' 안쪽 높이도 그대로');
+        assert.equal(after.innerHeight, before.innerHeight, theme + ' 안쪽 높이도 그대로 ' + JSON.stringify([before, after]));
         if (after.title) assert.ok(after.title.bottom <= after.panelTop + 1, theme + ' 카드 제목이 반으로 잘리지 않는다 ' + JSON.stringify(after));
         assert.deepEqual(errors, []);
       } finally { await ctx.close(); }

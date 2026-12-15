@@ -15,7 +15,7 @@ const replyComments=prefix=>[
  commentRow(prefix+'-r3',prefix+'-parent','답글 셋'),
  commentRow(prefix+'-r4',prefix+'-parent','답글 넷')
 ];
-export const replyState=()=>({comments:{tree:replyComments('tree'),[MOMENT_LIST_ID]:replyComments('list'),[SHORTS_ID]:replyComments('shorts')},posts:[],seq:0});
+export const replyState=()=>({comments:{tree:replyComments('tree'),[MOMENT_LIST_ID]:replyComments('list'),[SHORTS_ID]:replyComments('shorts')},posts:[],seq:0,saved:{}});
 
 const card=()=>({
  shareId:SHARE_ID,title:'일반 공개 트리',subject:'가수',summary:'공개 기록',momentCount:1,
@@ -34,7 +34,17 @@ export async function installReplyRoutes(ctx,base,state){
  };
  const remove=(list,id)=>{
   const row=list.find(item=>item.id===id);
-  if(row){row.deleted=true;row.body='';row.authorLabel='';row.canDelete=false;row.canEdit=false;}
+  if(row){state.saved[id]={body:row.body,authorLabel:row.authorLabel,canDelete:row.canDelete,canEdit:row.canEdit};row.deleted=true;row.body='';row.authorLabel='';row.canDelete=false;row.canEdit=false;}
+ };
+ const restore=(id)=>{
+  for(const list of Object.values(state.comments)){
+   const row=list.find(item=>item.id===id);
+   if(!row)continue;
+   const saved=state.saved[id];
+   if(saved)Object.assign(row,{deleted:false,...saved});
+   return row;
+  }
+  return null;
  };
  await ctx.route('**/*',route=>{
   const url=new URL(route.request().url());
@@ -42,28 +52,34 @@ export async function installReplyRoutes(ctx,base,state){
   const path=url.pathname,method=route.request().method();
   const body=()=>{try{return route.request().postDataJSON();}catch{return {};}};
   const byId=path.match(/^\/api\/community\/comments\/([^/]+)$/);
-  if(byId&&method==='DELETE'){for(const list of Object.values(state.comments))remove(list,byId[1]);return json(route,200,{deleted:true});}
+  if(byId&&method==='DELETE'){for(const list of Object.values(state.comments))remove(list,byId[1]);return json(route,200,{deleted:true,canRestore:true});}
+  const byIdRestore=path.match(/^\/api\/community\/comments\/([^/]+)\/restore$/);
+  if(byIdRestore&&method==='POST'){const row=restore(byIdRestore[1]);return row?json(route,200,{comment:row}):json(route,404,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});}
   if(path==='/api/public/moments')return json(route,200,{items:SHORTS_ITEMS,total:SHORTS_ITEMS.length,groups:[]});
   if(path.startsWith('/api/public/shares/'))return json(route,200,{tree:MOMENT_LIST_TREE});
   // #1443 3단계: 트리 카드는 방문하기로 들어간다 — 방문 읽기(트리 아이디 = 공유 아이디). 판 순간은 방문 화면 창에 고른 순간 하나로 보인다.
   if(path===`/api/public/visits/${SHARE_ID}`)return json(route,200,{visit:{shareId:SHARE_ID,view:'book',entryMomentId:MOMENT_LIST_ID,prefs:{}},shelf:[],tree:{...MOMENT_LIST_TREE,openView:'book',coverMomentId:'',coverDesign:'',inbox:false,createdAt:'2026-11-20T00:00:00.000Z',updatedAt:'2026-11-20T00:00:00.000Z',
    moments:MOMENT_LIST_TREE.moments.map(moment=>({parentId:null,note:'',emotion:'설렘',relation:'',url:'',links:[],createdAt:'2026-11-20T00:00:00.000Z',...moment}))}});
+  const momentRestore=path.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+\/comments\/([^/]+)\/restore$/);
+  if(momentRestore&&method==='POST'){const row=restore(momentRestore[1]);return row?json(route,200,{comment:row}):json(route,404,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});}
   const moment=path.match(/^\/api\/community\/shares\/[^/]+\/moments\/([^/]+)\/comments(?:\/([^/]+))?$/);
   if(moment){
    const list=state.comments[moment[1]];
    if(!list)return json(route,200,{comments:[]});
    if(method==='GET')return json(route,200,{comments:list});
    if(method==='POST')return json(route,201,{comment:make(list,body())});
-   if(method==='DELETE'){remove(list,moment[2]);return json(route,200,{deleted:true});}
+   if(method==='DELETE'){remove(list,moment[2]);return json(route,200,{deleted:true,canRestore:true});}
   }
   if(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/.test(path))return json(route,200,{hearts:0,aiHearts:0,comments:state.comments[MOMENT_LIST_ID]?.length||0,hearted:false});
   if(/^\/api\/community\/shares\/[^/]+\/stats$/.test(path))return json(route,200,{stats:{hearts:0,favorites:0,comments:5,favored:false,hearted:false,reactions:{heart:0},mine:[]}});
+  const treeRestore=path.match(/^\/api\/community\/shares\/[^/]+\/comments\/([^/]+)\/restore$/);
+  if(treeRestore&&method==='POST'){const row=restore(treeRestore[1]);return row?json(route,200,{comment:row}):json(route,404,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});}
   const tree=path.match(/^\/api\/community\/shares\/[^/]+\/comments(?:\/([^/]+))?$/);
   if(tree){
    const list=state.comments.tree;
    if(method==='GET')return json(route,200,{comments:list});
    if(method==='POST')return json(route,201,{comment:make(list,body())});
-   if(method==='DELETE'){remove(list,tree[1]);return json(route,200,{deleted:true});}
+   if(method==='DELETE'){remove(list,tree[1]);return json(route,200,{deleted:true,canRestore:true});}
   }
   if(path==='/api/community/shares')return json(route,200,{ok:true,items:[card()],totalVisible:1,groups:[],groupsAll:[],nextCursor:''});
   if(path.startsWith('/api/'))return json(route,200,{ok:true,items:[]});

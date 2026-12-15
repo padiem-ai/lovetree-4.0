@@ -1,4 +1,5 @@
 import {audienceForRole} from './ops-notify.js';
+import {DELETED_COMMENT_SUBJECT} from './db/account-postgres.js';
 import { logServerError } from './error-log.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from './errors.js';
@@ -1079,7 +1080,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return (await service.commentsPage(shareId,viewerSubjectId)).comments;
   },
   // #1918 15번: 댓글은 최신 50개씩 나눠 준다. nextBefore 를 주면 그 시각보다 오래된 댓글을 '이전 댓글 더 보기'로 이어 받는다.
-  async commentsPage(shareId,viewerSubjectId,{before=''}={}){
+  async commentsPage(shareId,viewerSubjectId,{before='',includeDeleted=false}={}){
    const share=await activeShare(shareId,viewerSubjectId);
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다.
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await isAdminSubject(viewerSubjectId));
@@ -1088,11 +1089,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const cursorAt=at&&Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;
    const cursorId=cursorAt&&/^[A-Za-z0-9_-]{1,80}$/.test(cid)?cid:null;
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi,viewerSubjectId});
+   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId,hideAi,viewerSubjectId,deletedAfter:includeDeleted?new Date(now()-30*24*60*60*1000).toISOString():null});
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
    const parents=rows.filter(row=>!row.parentId);
    const oldest=parents.at(-1)||null;
-   return {comments:rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId})),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
+   return {comments:rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId,at:now()})),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
   },
   async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
@@ -1132,7 +1133,32 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const asAdmin=comment.subjectId!==subjectId&&share.subjectId!==subjectId&&await isAdminSubject(subjectId);
    const row=await communityRepo.deleteComment({productId,commentId,subjectId,admin:asAdmin});
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
-   return {deleted:true};
+   return {deleted:true,canRestore:!asAdmin};
+  },
+  async restoreDeletedComment(subjectId,commentId,scope){
+   await rate(subjectId,'comment',12);
+   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   const comment=await communityRepo.getComment({productId,commentId});
+   if(!comment||(scope&&(scope.shareId!==comment.shareId||scope.momentId!==(comment.momentId||''))))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   if(comment.subjectId===DELETED_COMMENT_SUBJECT)throw new ApiError(403,'comment_forbidden','이 댓글을 되살릴 수 없어요.');
+   if(comment.status==='hidden')throw new ApiError(403,'comment_forbidden','운영자가 숨긴 댓글은 되살릴 수 없어요.');
+   const share=comment.targetKind==='moment'
+    ? (await publicMoment(comment.shareId,comment.momentId,subjectId,'comment_blocked')).share
+    : await activeShare(comment.shareId,subjectId,'comment_blocked');
+   const allowed=comment.status==='visible'
+    ? (comment.subjectId===subjectId||share.subjectId===subjectId)
+    : (comment.deletedByRole==='author'?comment.subjectId===subjectId:share.subjectId===subjectId);
+   if(!allowed)throw new ApiError(403,'comment_forbidden','이 댓글을 되살릴 수 없어요.');
+   const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([comment]));
+   const shape=async row=>publicComment(row,subjectId,{handles,ownerId:share.subjectId,aiTester:await aiTesterFor({admin,productId,subjectId})});
+   if(comment.status==='visible')return shape(comment);
+   await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
+   // 지운 시각은 삭제 때 남은 updated_at이다 — 지워진 댓글은 고칠 수 없어 그 뒤로 바뀌지 않는다.
+   const limitMs=30*24*60*60*1000,deletedAt=Date.parse(comment.updatedAt||'');
+   if(!Number.isFinite(deletedAt)||now()-deletedAt>limitMs)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
+   const row=await communityRepo.restoreDeletedComment({productId,commentId,subjectId,deletedAfter:new Date(now()-limitMs).toISOString()});
+   if(!row)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
+   return shape(row);
   },
   async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
@@ -1300,8 +1326,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!ITEM_ID.test(String(commentId||'')))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
    const note=typeof reason==='string'?reason.trim():'';
    if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
-   if(typeof communityRepo.restoreComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
-   const row=await communityRepo.restoreComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
+   if(typeof communityRepo.restoreHiddenComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
+   const row=await communityRepo.restoreHiddenComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
    if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
    return {targetType:'comment',targetId:commentId,hidden:false};
   },
@@ -1312,8 +1338,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const note=typeof reason==='string'?reason.trim():'';
    if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
    if(hidden===false){
-    if(typeof communityRepo.restoreComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
-    const row=await communityRepo.restoreComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
+    if(typeof communityRepo.restoreHiddenComment!=='function')throw new ApiError(503,'moderation_unavailable','댓글 복구 기능을 사용할 수 없어요.');
+    const row=await communityRepo.restoreHiddenComment({productId,commentId,actorSubjectId:principal.subjectId,reason:note||null});
     if(!row)throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
     return {targetType:'comment',targetId:commentId,hidden:false};
    }
@@ -1720,7 +1746,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(memberSanction&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{sanction:await service.sanctionMember(who,memberSanction[1],body)},headers:NO_STORE};}
   if(memberSanction&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.memberSanctions(who,memberSanction[1])},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
-  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||''});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
+  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||'',includeDeleted:query.get('includeDeleted')==='1'});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
   if(socialStats&&method==='GET'){
    const who=await principal(request,false);
@@ -1733,6 +1759,12 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    const body=method==='DELETE'?await service.deleteComment(who.subjectId,commentId,scope)
     : {comment:await service.updateComment(who.subjectId,commentId,jsonBody(request).body,scope)};
    return {status:200,body,headers:NO_STORE};
+  }
+  const commentRestore=path.match(/^\/api\/community\/(?:shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?)?comments\/([A-Za-z0-9_-]{1,80})\/restore$/);
+  if(commentRestore&&method==='POST'){
+   const who=await principal(request);
+   const [,shareId,momentId='',commentId]=commentRestore,scope=shareId?{shareId,momentId}:null;
+   return {status:200,body:{comment:await service.restoreDeletedComment(who.subjectId,commentId,scope)},headers:NO_STORE};
   }
   const action=path.match(/^\/api\/community\/shares\/([^/]+)\/(favorite|reaction|report|block)$/);
   if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};if(kind==='block'&&method==='DELETE')return {status:200,body:await service.unblock(who.subjectId,shareId),headers:NO_STORE};}

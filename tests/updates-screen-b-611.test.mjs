@@ -70,19 +70,25 @@ function watchLayout() {
 
 test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 주소 버전, CLS', {skip: REQUIRE ? false : 'LT_UPDATES_B_611_REQUIRE=1 일 때 실행', timeout: 300000}, async () => {
   if (skip) return;
+  const versions = JSON.parse(readFileSync(new URL('../public/v41/updates.json', import.meta.url), 'utf8'))
+    .map(entry => entry.version)
+    .filter(version => /^\d+\.\d+\.\d+$/.test(version))
+    .sort((a, b) => b.localeCompare(a, 'en', {numeric: true}));
+  const latestVersion = versions[0];
+  assert.ok(latestVersion, '새 소식에 유효한 최신 버전이 있어야 한다');
   const base = await serve();
   const browser = await chromium.launch({headless: true});
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
       try {
-        await ctx.addInitScript(t => {
+        await ctx.addInitScript(({t, latest}) => {
           try {
             localStorage.setItem('lt41.theme', t);
-            localStorage.setItem('lt41.updatesSeen', '4.1.20');
+            localStorage.setItem('lt41.updatesSeen', latest);
             localStorage.removeItem('lt41.updatesCardDay');
           } catch {}
-        }, theme);
+        }, {t: theme, latest: latestVersion});
         await ctx.addInitScript(watchLayout);
         const page = await ctx.newPage();
         const errors = [];
@@ -95,13 +101,13 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
         const firstCount = await page.locator('.updates-version-card').count();
         console.log('LIST w=' + width + ' theme=' + theme + ' firstPage=' + firstCount);
         assert.equal(firstCount, 5, width + 'px ' + theme + ': 목록 첫 페이지는 카드 5개');
-        assert.equal(await page.locator('.updates-version-card').first().getAttribute('data-updates-version'), '4.1.21');
+        assert.equal(await page.locator('.updates-version-card').first().getAttribute('data-updates-version'), latestVersion);
         // 페이지 넘김
         await page.locator('.updates-page-btn[data-updates-page="2"]').first().click();
         await page.waitForTimeout(400);
         const secondFirst = await page.locator('.updates-version-card').first().getAttribute('data-updates-version');
         console.log('PAGE2 w=' + width + ' theme=' + theme + ' first=' + secondFirst);
-        assert.notEqual(secondFirst, '4.1.21');
+        assert.notEqual(secondFirst, latestVersion);
         // 카드 누르면 그 버전만 보인다
         await page.locator('.updates-version-card').first().click();
         await page.waitForTimeout(400);
@@ -136,7 +142,7 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
           await page2.locator('.updates-version').waitFor({state: 'visible', timeout: 15000});
           const opened = await page2.locator('.updates-version').getAttribute('data-updates-version');
           console.log('UNSEEN w=' + width + ' theme=' + theme + ' opened=' + opened);
-          assert.equal(opened, '4.1.21', width + 'px ' + theme + ': 안 본 최신 버전이 바로 열린다');
+          assert.equal(opened, latestVersion, width + 'px ' + theme + ': 안 본 최신 버전이 바로 열린다');
           // 주소 버전으로 바로 들어가면 그 버전이 열린다
           await page2.evaluate(() => { const d = document.querySelector('#updates-panel'); if (d && d.open) d.close(); });
           await page2.goto(base + '/host611b#updates/4.1.19', {waitUntil: 'load'});

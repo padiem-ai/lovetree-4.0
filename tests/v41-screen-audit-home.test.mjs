@@ -190,6 +190,115 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
 });
 
 
+// 다시 꺼낸 순간이 있어도 첫 화면의 숫자 줄은 스크롤 없이 보인다.
+test('다시 꺼낸 순간과 첫 화면 숫자 줄이 화면 안에 있다', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
+  if (skip) assert.fail(skip);
+  const {openShellState, fixtureTree} = await import('./helpers/shell-states.mjs');
+  const {memoryDayTargetDates} = await import('../public/v41/domain.mjs');
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+  const [year, month, day] = today.split('-').map(Number);
+  const target = memoryDayTargetDates(new Date(year, month - 1, day, 12)).month;
+  const tree = fixtureTree();
+  tree.moments = tree.moments.map((moment, index) => ({...moment, date: index === 0 ? target : '2000-01-01'}));
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless: true});
+  const failures = [];
+  try {
+    for (const [width, height] of [[1440,900], [1280,800], [1920,1080], [390,740]]) {
+      const {ctx, page} = await openShellState(browser, origin, {kind:'member', screen:'home', width, height, theme:'night', returning:true, stats:{trees:17,moments:1234}, tree});
+      try {
+        if (width > 390) {
+          // 투명한 1px 대역 대신 실제로 그려지는 시험 그림을 쓴다.
+          await ctx.route('**://i.ytimg.com/**', route => route.fulfill({
+            status: 200,
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#805070"/><circle cx="160" cy="90" r="48" fill="#ead5b0"/></svg>'
+          }));
+          await page.reload({waitUntil:'domcontentloaded'});
+        }
+        const frame = page.frameLocator('#view');
+        const memory = frame.locator('.memory-day');
+        if (width > 390) await memory.waitFor({state:'visible'});
+        await frame.locator('.recent-thumb').evaluate(image => image.decode());
+        const result = await page.evaluate(() => {
+          const frame = document.querySelector('#view');
+          const doc = frame.contentDocument;
+          const root = doc.querySelector('#orbit').shadowRoot;
+          const limit = frame.contentWindow.innerHeight;
+          const lines = [...root.querySelectorAll('.home-count-line')].filter(line => line.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}));
+          const boxes = lines.map(line => {
+            const rect = line.getBoundingClientRect();
+            return {top:rect.top, bottom:rect.bottom, width:rect.width, height:rect.height};
+          });
+          const image = root.querySelector('.recent-thumb');
+          const media = root.querySelector('.recent-media');
+          const mediaRect = media?.getBoundingClientRect();
+          const card = root.querySelector('.recent-card');
+          const play = root.querySelector('.recent-play')?.getBoundingClientRect();
+          return {limit, scroll:frame.contentWindow.scrollY, boxes,
+            media:mediaRect && {width:mediaRect.width,height:mediaRect.height},
+            play:play && {width:play.width,height:play.height},
+            imageWidth:image?.naturalWidth, imageHeight:image?.naturalHeight,
+            cardOverflow:card.scrollHeight-card.clientHeight};
+        });
+        if (width > 390) {
+          assert.equal(result.imageWidth, 320, `${width}: 시험 그림이 실제로 그려진다`);
+          assert.equal(result.imageHeight, 180, `${width}: 시험 그림 높이`);
+        }
+        if (result.scroll !== 0 || result.boxes.length !== 6 || result.boxes.some(box => box.top < 0 || box.bottom > result.limit || box.width <= 0 || box.height <= 0)) failures.push({width,height,...result});
+        if (width > 390) {
+          assert.ok(result.media?.height >= 44 && Math.abs(result.media.width / result.media.height - 16 / 9) < .02, `${width}: 영상 비율과 높이`);
+          assert.ok(result.play?.width >= 44 && result.play?.height >= 44, `${width}: 재생 단추 누름 영역`);
+          assert.ok(result.cardOverflow <= 1, `${width}: 짧은 기록이 카드 안에서 잘리지 않는다`);
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+  assert.deepEqual(failures, []);
+});
+
+// 긴 기록은 카드에서 끝까지 볼 수 있고, 다시 쓰는 입력도 잘리지 않는다.
+test('긴 다시 꺼낸 기록을 스크롤하고 입력한다', {skip: REQUIRE ? false : skip, timeout: 60000}, async () => {
+  if (skip) assert.fail(skip);
+  const {openShellState, fixtureTree} = await import('./helpers/shell-states.mjs');
+  const {memoryDayTargetDates} = await import('../public/v41/domain.mjs');
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+  const [year, month, day] = today.split('-').map(Number);
+  const target = memoryDayTargetDates(new Date(year, month - 1, day, 12)).month;
+  const tree = fixtureTree();
+  tree.moments = tree.moments.map((moment, index) => ({...moment, date:index === 0 ? target : '2000-01-01', note:index === 0 ? '긴 기록을 확인합니다. '.repeat(35) : moment.note}));
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless:true});
+  try {
+    const {ctx, page} = await openShellState(browser, origin, {kind:'member', screen:'home', width:1280, height:800, theme:'night', returning:true, stats:{trees:17,moments:1234}, tree});
+    try {
+      const frame = page.frameLocator('#view');
+      const card = frame.locator('.recent-card');
+      await frame.locator('.memory-day').waitFor({state:'visible'});
+      const sizes = await card.evaluate(node => ({scroll:node.scrollHeight, client:node.clientHeight, top:node.scrollTop}));
+      assert.ok(sizes.scroll > sizes.client, '긴 기록은 카드 내부에서 스크롤할 수 있다');
+      const box = await card.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 500);
+      await page.waitForTimeout(150);
+      assert.ok(await card.evaluate(node => node.scrollTop) > sizes.top, '휠로 긴 기록을 내릴 수 있다');
+      await frame.locator('[data-memory-revisit]').click();
+      const textarea = frame.locator('.memory-day-form textarea');
+      const save = frame.locator('[data-memory-save]');
+      await textarea.waitFor({state:'visible'});
+      await save.scrollIntoViewIfNeeded();
+      const fits = await save.evaluate(node => {
+        const button = node.getBoundingClientRect();
+        const card = node.closest('.recent-card').getBoundingClientRect();
+        return button.top >= card.top && button.bottom <= card.bottom;
+      });
+      assert.ok(fits, '입력 폼과 저장 단추가 카드에 잘리지 않는다');
+    } finally { await ctx.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+});
+
 // #1246·#1026: delayed public statistics and font loading must not move the action group.
 test('#1246 첫 화면 단추 첫 표시 뒤 배치 고정', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
   if (skip) assert.fail(skip);
@@ -270,7 +379,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const expected = {
     // #2542: 휴대폰 머리줄 [☰] LoveTree … [☀][로그인] — 옛 값 toggle [278,6,44,44]·more [330,6,44,44]·login null.
     // #2625: 390 세로에서는 숫자 줄을 단추 셋 아래로 옮겨, 단추 사이가 같은 간격으로 놓인다.
-    '390x844': { toggle: [266,6,44,44], more: [16,6,44,44], login: [318,6,56,44], noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,328.4,240,44], hero2: [75,390.4,240,44], hero3: [75,452.4,240,44] },
+    // #2739: 아래 새 소식 띠를 위해 셸이 여백을 예약하므로 첫 화면 단추가 위로 이동한다.
+    '390x844': { toggle: [266,6,44,44], more: [16,6,44,44], login: [318,6,56,44], noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,204.8,240,44], hero2: [75,266.8,240,44], hero3: [75,328.8,240,44] },
     // #1581 후속: 가로 짧은 화면에서도 계정 칸이 보인다 — 옛 값 toggle [732,9.5,44,44]·login null.
     // #2501(CTO 승인): ☰가 왼쪽으로 오고 ✦가 테마 앞이라 52px 슬롯이 더해져 테마·로그인·☰가 바뀐다. 허용 오차와 나머지 기준은 그대로 둔다.
     '844x390': { toggle: [700,9.5,44,44], more: [16,9.5,44,44], login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
@@ -305,4 +415,44 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
       } finally { await ctx.close(); }
     }
   } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
+});
+
+// #2739: 좁은 첫 화면에서 안내 띠를 닫아도 정렬 변환이 애니메이션되지 않고, 기존 dim 효과는 유지된다.
+test('첫 화면 좁은 배치 전환과 dim 효과', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless: true});
+  let ctx;
+  try {
+    const opened = await openShellState(browser, origin, {kind: 'member', screen: 'home', width: 390, height: 844, theme: 'night', returning: true});
+    ctx = opened.ctx;
+    const page = opened.page;
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    const frame = page.frameLocator('#view');
+    const center = frame.locator('.center');
+    const effects = async () => center.evaluate(async node => {
+      await new Promise(requestAnimationFrame);
+      return node.getAnimations().filter(animation => animation.transitionProperty === 'transform').map(animation => animation.playState);
+    });
+    await center.evaluate(node => node.classList.add('dim'));
+    assert.ok((await effects()).includes('running'), '좁은 배치에서도 dim 크기 전환이 실행된다');
+    await center.evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+    await center.evaluate(node => node.classList.remove('dim'));
+    assert.ok((await effects()).includes('running'), 'dim 해제 크기 전환이 실행된다');
+    await center.evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+    await page.locator('#updates-dismiss').click();
+    await page.waitForFunction(() => !document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    assert.deepEqual(await effects(), [], '안내 띠를 닫을 때 정렬 위치에 transform 전환이 끼지 않는다');
+    // 다음 방문에서 아직 새 소식을 읽지 않은 상태를 다시 만든다.
+    await page.evaluate(() => {
+      localStorage.removeItem('lt41.updatesCardDay');
+      localStorage.removeItem('lt41.updatesSeen');
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.hasAttribute('data-lt-home-tight'));
+    assert.deepEqual(await effects(), [], '안내 띠가 다시 표시될 때 정렬 위치에 transform 전환이 끼지 않는다');
+  } finally { await closeAll(() => ctx?.close(), () => browser.close(), () => closeServer(server)); }
 });

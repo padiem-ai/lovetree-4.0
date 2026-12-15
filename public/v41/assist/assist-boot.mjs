@@ -2,6 +2,7 @@
 import { createA2uiRenderer } from './a2ui-render.mjs';
 import { createAssistStore } from './assist-store.mjs';
 import { createAssistEngine } from './assist-engine.mjs';
+import { fetchAiAssistStatus } from '../ai-assist.mjs';
 import { readScreen, publicShares } from './screen-reader.mjs';
 import { createAssistUi } from './assist-ui.mjs';
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature } from './assist-features.mjs';
@@ -30,7 +31,13 @@ export function createAssist({ document = globalThis.document, getContext, t, st
   const askContext = () => {
     const ctx = getContext();
     if (!ctx.screenContextEnabled) return ctx;
-    return { ...ctx, publicShares, readScreen: item => readScreen(ctx, item, document, t) };
+    async function confirmTools() {
+      const status = await fetchAiAssistStatus((url, init) => (fetchImpl ?? globalThis.fetch)(url, {
+        ...init, cache: 'no-store', signal: AbortSignal.timeout(5000)
+      }));
+      return status.toolExecutionEnabled === true;
+    }
+    return { ...ctx, publicShares, confirmTools, readScreen: item => readScreen(ctx, item, document, t) };
   };
   const engine = createAssistEngine({ store, registry, a2ui, getContext: askContext, t, ...(fetchImpl ? { fetchImpl } : {}) });
   state.engine = engine;
