@@ -382,8 +382,8 @@ export function createAutoModerator({
     if (targetType === 'moment') {
       return communityRepo.setMomentHidden({ productId, subjectId: share.subjectId, treeId: share.treeId, momentId: loaded.moment.id, hidden: false, actorSubjectId, reason });
     }
-    if (typeof communityRepo.restoreComment !== 'function') return { changed: false };
-    const row = await communityRepo.restoreComment({ productId, commentId: loaded.comment.id, actorSubjectId, reason });
+    if (typeof communityRepo.restoreHiddenComment !== 'function') return { changed: false };
+    const row = await communityRepo.restoreHiddenComment({ productId, commentId: loaded.comment.id, actorSubjectId, reason });
     return { changed: !!row };
   }
 

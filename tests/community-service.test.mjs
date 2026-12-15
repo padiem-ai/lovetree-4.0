@@ -463,6 +463,48 @@ test('memory repo deleteComment follows the PostgreSQL rule: author or share own
  assert.deepEqual(communityRepo.inspect().audits.map(({action,targetType,targetId,actorSubjectId})=>[action,targetType,targetId,actorSubjectId]),[['hide_comment','comment','c3','admin']]);
 });
 
+test('지운 댓글 되살리기: 본인만 되살리고 운영자 숨김과 30일 지난 댓글은 막는다',async()=>{
+ let nowMs=Date.UTC(2026,10,18,0,0,0);
+ const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
+ const tree=sampleTree();
+ await workspace.write(principal('alice'),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
+ const shareRepo=createMemoryShareRepo();
+ let share=await shareRepo.create({productId:PRODUCT,shareId:'s'.repeat(24),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
+ share=await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:share.shareId,discoverable:true});
+ const adminStub={roleFor:async v=>v.subjectId==='admin'?'admin':null};
+ const communityRepo=createMemoryCommunityRepo({now:()=>new Date(nowMs).toISOString(),roleFor:adminStub.roleFor});communityRepo.seedShares([share]);
+ let seq=0;
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++seq).padStart(24,'c'),now:()=>nowMs});
+ const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
+ const handle=createCommunityHandler({authenticate,service,productId:PRODUCT});
+ const shareId=share.shareId;
+ let writeSeq=0;
+ const write=async(body)=>{const r=await call(handle,'POST',`/api/community/shares/${shareId}/comments`,{account:'bob',key:'restore-write-'+(++writeSeq),body:{body}});assert.equal(r.status,201);return r.body.comment;};
+ const restore=(account,id,pathShare=shareId)=>call(handle,'POST',`/api/community/shares/${pathShare}/comments/${id}/restore`,{account});
+ const mine=await write('내 댓글');
+ // 지우기 전 되살리기는 그대로 돌려준다.
+ assert.equal((await restore('bob',mine.id)).status,200,'지우기 전 복원 요청은 멱등');
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${mine.id}`,{account:'bob'})).status,200);
+ // 남의 댓글과 다른 공유 경로의 복원은 막는다.
+ const other=await restore('eve',mine.id);
+ assert.equal(other.status,403);assert.equal(other.body.error.code,'comment_forbidden');
+ assert.equal((await restore('bob',mine.id,'t'.repeat(24))).status,404,'범위가 다른 복원은 찾지 못한다');
+ // 본인은 30일 안에 되살릴 수 있다.
+ const back=await restore('bob',mine.id);
+ assert.equal(back.status,200);assert.equal(back.body.comment.body,'내 댓글');assert.equal(back.body.comment.deleted,false);
+ // 운영자가 숨긴 댓글은 본인도 되살릴 수 없다.
+ const hidden=await write('숨겨질 댓글');
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${hidden.id}`,{account:'admin'})).status,200);
+ const denied=await restore('bob',hidden.id);
+ assert.equal(denied.status,403);assert.equal(denied.body.error.code,'comment_forbidden');
+ // 30일이 지나면 되살릴 수 없다.
+ const old=await write('오래 지울 댓글');
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${old.id}`,{account:'bob'})).status,200);
+ nowMs+=31*24*60*60*1000;
+ const expired=await restore('bob',old.id);
+ assert.equal(expired.status,403);assert.equal(expired.body.error.code,'comment_restore_expired');
+});
+
 test('owner state can comment but cannot block its own public tree',async()=>{
  const {handle}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
  assert.equal((await call(handle,'POST',path)).status,401);

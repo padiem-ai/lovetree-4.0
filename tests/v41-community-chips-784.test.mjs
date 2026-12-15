@@ -457,7 +457,7 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
   const comments = [...COUNTS_COMMENTS];
   try {
     await page.route('**/api/**', (route) => {
-      const url = route.request().url();
+      const url = new URL(route.request().url()).pathname;
       const request = route.request();
       if (url.endsWith('/comments') && request.method() === 'POST') {
         comments.unshift({ ...COUNTS_COMMENTS[0], id: 'own', body: request.postDataJSON().body, canEdit: true, canDelete: true });
@@ -551,7 +551,7 @@ testOrSkip('#1098 1단계: ♡는 크게 하나 — 빠르게 누르면 공감 �
   let reactionBody = '';
   try {
     await page.route('**/api/**', (route) => {
-      const url = route.request().url();
+      const url = new URL(route.request().url()).pathname;
       if (/\/comments$/.test(url)) return route.fulfill(json({ comments: COUNTS_COMMENTS }));
       if (/\/reaction$/.test(url)) { reactionBody = route.request().postData() || ''; return route.fulfill(json({ stats: { ...COUNTS_CARDS[0].stats, hearted: true, mine: ['heart'], reactions: { heart: 6, like: 1, love: 1, laugh: 0, wow: 0, sad: 0, angry: 0 } } })); }
       if (url.includes('/api/community/shares')) return route.fulfill(json({ items: COUNTS_CARDS, nextCursor: null, totalVisible: 1, groups: [], groupsAll: [] }));
@@ -635,7 +635,7 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route('**/api/**', (route) => {
-      const url = route.request().url();
+      const url = new URL(route.request().url()).pathname;
       const method = route.request().method();
       if (/\/moments\/[^/]+\/comments$/.test(url)) {
         if (method === 'POST') { commentCalls += 1; return route.fulfill(json({ comment: { id: 'mc-new-' + commentCalls, authorLabel: '나', body: '순간 댓글 새로', createdAt: '2026-11-20T11:00:00.000Z', edited: false } })); }

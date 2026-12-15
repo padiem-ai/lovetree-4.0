@@ -181,6 +181,71 @@ test('#2351 트리 숨김·보이기와 댓글 숨김·보이기도 같은 API·
   assert.ok(listedAfter.comments.some(c => c.id === created.id));
 });
 
+test('작성자와 트리 주인이 지운 댓글은 각각 지운 역할만 되살린다', async () => {
+  const d = await setup();
+  for (const [id, deleter, forbidden, allowed, role] of [
+    ['deleted-by-author', 'bob', 'alice', 'bob', 'author'],
+    ['deleted-by-owner', 'alice', 'bob', 'alice', 'tree_owner']
+  ]) {
+    await d.communityRepo.createComment({productId:PRODUCT,commentId:id,shareId:d.share.shareId,subjectId:'bob',body:'댓글',clientKey:id});
+    assert.equal((await call(d.handler,'DELETE',`/api/community/comments/${id}`,{account:deleter})).status, 200);
+    assert.equal((await d.communityRepo.getComment({productId:PRODUCT,commentId:id})).deletedByRole, role);
+    assert.equal((await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:forbidden})).status, 403);
+    assert.equal((await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:allowed})).status, 200);
+    assert.equal((await d.communityRepo.getComment({productId:PRODUCT,commentId:id})).status, 'visible');
+  }
+});
+
+test('삭제자 기록이 없는 예전 댓글은 작성자를 막고 트리 주인만 복원한다', async () => {
+  const d = await setup();
+  const id = 'legacy-deleted';
+  d.communityRepo.seedComments([{id,productId:PRODUCT,shareId:d.share.shareId,subjectId:'bob',body:'예전 댓글',clientKey:id,status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+  await d.communityRepo.createComment({productId:PRODUCT,commentId:'legacy-reply',shareId:d.share.shareId,subjectId:'other',body:'답글',clientKey:'legacy-reply',parentId:id});
+  const asAuthor=(await d.community.commentsPage(d.share.shareId,'bob')).comments.find(row=>row.id===id);
+  const asOwner=(await d.community.commentsPage(d.share.shareId,'alice')).comments.find(row=>row.id===id);
+  assert.equal(asAuthor.canRestore,undefined);
+  assert.equal(asOwner.canRestore,true);
+  assert.equal((await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:'bob'})).status, 403);
+  assert.equal((await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:'alice'})).status, 200);
+  assert.equal((await d.communityRepo.getComment({productId:PRODUCT,commentId:id})).status, 'visible');
+});
+
+test('답글이 없는 예전 댓글과 지운 답글도 복원 권한이 있는 주인에게 보인다', async () => {
+  const d=await setup();
+  const shareId=d.share.shareId;
+  d.communityRepo.seedComments([{id:'legacy-leaf',productId:PRODUCT,shareId,subjectId:'bob',body:'이전 댓글',clientKey:'legacy-leaf',status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+  await d.communityRepo.createComment({productId:PRODUCT,commentId:'reply-parent',shareId,subjectId:'bob',body:'부모',clientKey:'reply-parent'});
+  await d.communityRepo.createComment({productId:PRODUCT,commentId:'deleted-reply',shareId,subjectId:'bob',body:'답글',clientKey:'deleted-reply',parentId:'reply-parent'});
+  await d.community.deleteComment('alice','deleted-reply');
+  const owner=(await d.community.commentsPage(shareId,'alice',{includeDeleted:true})).comments;
+  assert.equal(owner.find(row=>row.id==='legacy-leaf')?.canRestore,true);
+  assert.equal(owner.find(row=>row.id==='deleted-reply')?.canRestore,true);
+  const author=(await d.community.commentsPage(shareId,'bob',{includeDeleted:true})).comments;
+  assert.notEqual(author.find(row=>row.id==='legacy-leaf')?.canRestore,true);
+  assert.notEqual(author.find(row=>row.id==='deleted-reply')?.canRestore,true);
+});
+
+test('일반 댓글 목록은 삭제 댓글을 감추고 요청한 복원 목록만 권한을 확인해 싣는다', async () => {
+  const d=await setup();
+  const id='legacy-opt-in';
+  d.communityRepo.seedComments([{id,productId:PRODUCT,shareId:d.share.shareId,subjectId:'bob',body:'댓글',clientKey:id,status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+  const path=`/api/community/shares/${d.share.shareId}/comments`;
+  const read=(account,query)=>d.handler({method:'GET',path,query:new URLSearchParams(query),headers:{account},body:''});
+  assert.equal((await read('alice','')).body.comments.some(row=>row.id===id),false);
+  assert.equal((await read('alice','includeDeleted=1')).body.comments.find(row=>row.id===id)?.canRestore,true);
+  assert.equal((await read('bob','includeDeleted=1')).body.comments.some(row=>row.id===id),false);
+});
+
+test('탈퇴 계정의 지워진 댓글 자리는 주인도 공개 댓글로 되살리지 못한다', async () => {
+  const d=await setup();
+  const id='withdrawn-placeholder';
+  d.communityRepo.seedComments([{id,productId:PRODUCT,shareId:d.share.shareId,subjectId:'deleted-account',body:'삭제된 댓글',clientKey:id,status:'deleted',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+  await d.communityRepo.createComment({productId:PRODUCT,commentId:'withdrawn-reply',shareId:d.share.shareId,subjectId:'other',body:'답글',clientKey:'withdrawn-reply',parentId:id});
+  const placeholder=(await d.community.commentsPage(d.share.shareId,'alice')).comments.find(row=>row.id===id);
+  assert.equal(placeholder.canRestore,undefined);
+  assert.equal((await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:'alice'})).status,403);
+});
+
 test('#2351 관리자 아닌 계정(주인 포함)과 AI 테스터 역할은 숨기기·보이기 API가 403이다', async () => {
   const d = await setup();
   const target = d.tree.moments[0].id;
@@ -566,6 +631,29 @@ test('#2351 묶음 A 대기 목록은 공유 id를 싣고 되돌리기·숨기�
   assert.equal(after.some(item => item.targetId === hiddenId || item.targetId === reviewId), false, '처리한 뒤에는 대기에서 빠진다');
   // 이미 처리한 항목은 다시 처리할 수 없다.
   await assert.rejects(() => d.community.resolveAiReview(adminPrincipal, 'moment', hiddenId, { action: 'restore' }), error => error.status === 404);
+});
+
+test('자동 숨김 댓글은 관리자 검토에서 숨김 전용 경로로 복원한다', async () => {
+  const {judge}=scripted(async payload=>({status:'ok',decision:{target_id:payload.target.target_id,verdict:'hide',category:'spam',confidence:0.99}}));
+  const d=await aiSetup({judge});
+  const comment=await d.community.comment('bob',d.share.shareId,'댓글','ai-hidden-comment');
+  await d.moderator.waitForIdle();
+  assert.equal((await d.communityRepo.getComment({productId:PRODUCT,commentId:comment.id})).status,'hidden');
+  await assert.rejects(()=>d.community.resolveAiReview(principal('bob'),'comment',comment.id,{action:'restore'}),error=>error.status===403);
+  await d.community.resolveAiReview(adminPrincipal,'comment',comment.id,{action:'restore',reason:'정상 확인'});
+  assert.equal((await d.communityRepo.getComment({productId:PRODUCT,commentId:comment.id})).status,'visible');
+  assert.ok(hiddenAuditOf(d.communityRepo,'restore_comment').some(row=>row.targetId===comment.id&&row.actorSubjectId==='admin'&&row.reason==='정상 확인'));
+});
+
+test('쓰기 제한을 받은 작성자는 지운 댓글을 공개할 수 없다', async () => {
+  const d=await setup();
+  const id='write-restricted';
+  await d.communityRepo.createComment({productId:PRODUCT,commentId:id,shareId:d.share.shareId,subjectId:'bob',body:'댓글',clientKey:id});
+  assert.equal((await call(d.handler,'DELETE',`/api/community/comments/${id}`,{account:'bob'})).status,200);
+  await d.communityRepo.applySanction({productId:PRODUCT,subjectId:'bob',kind:'restrict_write',actorSubjectId:'admin'});
+  const response=await call(d.handler,'POST',`/api/community/comments/${id}/restore`,{account:'bob'});
+  assert.equal(response.status,403);
+  assert.equal(response.body.error.code,'member_write_restricted');
 });
 
 test('#2351 4단계 스위치가 꺼지면 판단도 예약도 만들지 않는다', async () => {
