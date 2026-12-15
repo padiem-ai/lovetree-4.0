@@ -619,7 +619,9 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       cards: document.querySelectorAll('.lt-post').length,
       unread: document.querySelectorAll('[data-unread]').length,
       filterButtons: document.querySelector('[data-journal-filter]') ? [...document.querySelectorAll('[data-journal-filter]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})) : null,
-      sortButtons: [...document.querySelectorAll('[data-journal-sort],[data-board-sort]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})),
+      sortButtons: [...document.querySelectorAll('[data-journal-sort],button[data-board-sort]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})),
+      sortSelect: document.querySelector('select[data-board-sort]')?.value ?? null,
+      filterLabels: [...document.querySelectorAll('.lt-filter-label')].map(s => s.textContent.trim()),
       subText: document.querySelector('.lt-board-head .lt-sub')?.textContent || null,
       filterLabelText: [...document.querySelectorAll('.lt-journal-filter label span, .lt-journal-filter > span')].map(s => s.textContent.trim()),
       firstCard: (() => { const card = document.querySelector('.lt-journal-row'); if (!card) return null; const line = card.querySelector('.lt-post-line'); const r = line ? line.getBoundingClientRect() : null; return {title: (card.querySelector('.lt-post-title')?.textContent || '').trim(), oneLine: line ? Math.abs((line.querySelector('.lt-post-title')?.getBoundingClientRect().top || 0) - (line.querySelector('.lt-post-date')?.getBoundingClientRect().top || 0)) < 8 : false, top: r ? Math.round(r.top) : 0}; })(),
@@ -643,7 +645,8 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
     assert.equal(opinion.cards, 5, '의견 5건(고장 3·요청 2)');
     assert.match(opinion.h1, /^의견 5건$/, "'N건 · 최신 순' 글자 대신 제목은 '의견 N건'만 남는다");
-    assert.deepEqual(opinion.sortButtons, [{label: '최신 순', active: true}, {label: '오래된 순', active: false}], '의견 탭에도 정렬 단추가 있다(#2179)');
+    assert.equal(opinion.sortSelect, 'new', '의견 탭 정렬은 드롭다운 — 처음엔 최신 순(#2179 후속: 단추→드롭다운)');
+    assert.deepEqual(opinion.filterLabels, ['종류', '상태'], '필터 두 묶음에 이름표 종류·상태');
     assert.equal(opinion.subText, null, '의견 탭 머리에 설명 글이 없다');
     await page.screenshot({ path: `${shotDir}/ops888-의견-1440.png` });
 
@@ -654,6 +657,15 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.evaluate(() => [...document.querySelectorAll('[data-cat-tab]')].find(b => !b.dataset.catTab)?.click());
     await page.waitForFunction(() => document.querySelectorAll('.lt-post').length === 5, null, { timeout: 8000 });
     assert.match((await read()).h1, /의견 5건/, '전체 칩 → 5건');
+
+    // ②-긴: 정렬 드롭다운 — 오래된 순으로 고르면 맨 위 카드가 바뀌고 건수는 같다.
+    const firstBeforeSort = await page.evaluate(() => document.querySelector('.lt-post .lt-post-title')?.textContent?.trim());
+    await page.evaluate(() => { const s = document.querySelector('select[data-board-sort]'); s.value = 'old'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForFunction((before) => document.querySelector('.lt-post .lt-post-title')?.textContent?.trim() !== before, firstBeforeSort, { timeout: 8000 });
+    assert.equal((await read()).sortSelect, 'old', '정렬 드롭다운에서 오래된 순을 고른다');
+    assert.match((await read()).h1, /^의견 5건$/, '정렬을 바꿔도 건수는 같다');
+    await page.evaluate(() => { const s = document.querySelector('select[data-board-sort]'); s.value = 'new'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForFunction(() => document.querySelector('select[data-board-sort]')?.value === 'new', null, { timeout: 8000 });
 
     // ③ 사용 일지 탭 — 상태 칩 0, 전체 5건 최신 순, 새 글 3, 거르기는 고객별 하나.
     await clickNav('사용 일지');
@@ -850,20 +862,20 @@ const boardFixture = () => [
   {id: 7, kind: 'opinion', status: 'closed', issueNumber: '', replyCount: 1}
 ];
 
-test('고객 글 상태 한 줄: 할 일·고침·더 보기 숫자가 고른 종류 안에서 센다', () => {
+test('고객 글 상태 한 줄: 할 일·고침·닫음·더 보기 숫자가 고른 종류 안에서 센다', () => {
   const rows = boardFixture();
   const tabs = boardStatusTabs(rows);
-  assert.deepEqual(tabs.map(t => t.key), ['pending', 'fixed', 'more']); // 종류 '전체'와 겹치던 상태 '전체' 칸 제거
-  assert.deepEqual(tabs.map(t => t.count), [4, 1, 4]); // 할 일 1·2·4·5, 고침 3, 더 보기 2·3·6·7(이슈 있는 2·3 포함)
-  // 종류를 골라도 같은 식으로 센다 — '의견'이면 의견 중 할 일 2·고침 1·더 보기 4.
+  assert.deepEqual(tabs.map(t => t.key), ['pending', 'fixed', 'closed', 'more']); // 종류 '전체'와 겹치던 상태 '전체' 칸은 없다
+  assert.deepEqual(tabs.map(t => t.count), [4, 1, 1, 4]); // 할 일 1·2·4·5, 고침 3, 닫음 7, 더 보기 2·3·6·7(이슈 있는 2·3 포함)
+  // 종류를 골라도 같은 식으로 센다 — '의견'이면 의견 중 할 일 2·고침 1·닫음 1·더 보기 4.
   const opinion = boardStatusTabs(rows, 'opinion');
-  assert.deepEqual(opinion.map(t => t.count), [2, 1, 4]);
+  assert.deepEqual(opinion.map(t => t.count), [2, 1, 1, 4]);
   for (const t of tabs) {
     assert.equal(t.count, filterBoardRows(rows, {status: t.key}).length, t.label + ' 숫자 = 실제 줄 수');
   }
   // 칩 숫자 = 그 종류·상태로 실제 화면에 그리는 카드 수.
   for (const kind of ['', 'opinion', 'journal', 'report']) {
-    for (const status of ['pending', 'fixed', 'more']) {
+    for (const status of ['pending', 'fixed', 'closed', 'more']) {
       const expected = boardStatusTabs(rows, kind).find(t => t.key === status).count;
       assert.equal(filterBoardRows(rows, {kind, status}).length, expected, `${kind || '전체'}×${status} 카드 수`);
     }
@@ -940,14 +952,14 @@ test('#843·#888 오늘 할 일·답 안 단 글 숫자에 일지는 섞이지 �
 test('첫 열기는 할 일, 숫자 0인 칸은 화면에서 숨긴다', () => {
   const rows = boardFixture();
   assert.equal(filterBoardRows(rows).length, 4, '상태를 고르지 않으면 할 일');
-  assert.deepEqual(boardStatusTabs(rows).map(t => t.count > 0), [true, true, true]);
-  // 신고만 있으면 상태 칸은 할 일 1개뿐 — 고침·더 보기는 0 → 숨김 대상이다.
+  assert.deepEqual(boardStatusTabs(rows).map(t => t.count > 0), [true, true, true, true]);
+  // 신고만 있으면 상태 칸은 할 일 1개뿐 — 고침·닫음·더 보기는 0 → 숨김 대상이다.
   const reports = boardStatusTabs(rows, 'report');
-  assert.deepEqual(reports.map(t => t.count), [1, 0, 0]);
+  assert.deepEqual(reports.map(t => t.count), [1, 0, 0, 0]);
   assert.deepEqual(reports.filter(t => t.count > 0).map(t => t.label), ['할 일']);
   // 고른 칩을 다시 누르면 status=all — 칸은 없고 그 종류의 모든 글이 보인다.
   assert.equal(filterBoardRows(rows, {status: 'all'}).length, 7, '전체 해제 = 모든 글');
-  assert.deepEqual(boardStatusTabs(rows).map(t => t.key), ['pending', 'fixed', 'more'], 'all은 칸으로 보이지 않는다');
+  assert.deepEqual(boardStatusTabs(rows).map(t => t.key), ['pending', 'fixed', 'closed', 'more'], 'all은 칸으로 보이지 않는다');
 });
 
 test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·390 × 밤·정원)', { skip: adminSkip || false, timeout: 180000 }, async () => {
