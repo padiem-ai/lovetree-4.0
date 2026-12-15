@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { selectJobs, screenTestDependencies } from './screen-changes.mjs';
-import { TEST_OWNERS, SCREEN_SOURCE_OWNERS, SCREEN_STYLE_OWNERS, SHARED_SCREEN_SOURCES } from './screen-owners.mjs';
+import { TEST_OWNERS, SCREEN_SOURCE_OWNERS, SCREEN_STYLE_OWNERS, SHARED_SCREEN_SOURCES, SCREEN_SOURCE_TESTS, SCREEN_TEST_ENV } from './screen-owners.mjs';
 import { localImports } from './test-coverage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -201,9 +201,26 @@ function narrowSelection(changedFiles, baseline) {
   return { selected, jobsOfFile };
 }
 
+// #2750: 소스 파일이 시험을 직접 짚는 소유(SCREEN_SOURCE_TESTS)는 기준 명령에 없는 시험도 고른다.
+// 바뀐 소스가 그 시험을 짚거나, 시험 파일 자신이 바뀌면 함께 낸다. 이미 계획에 있는 파일은 건너뛴다.
+const OWNED_TEST_FILES = new Set(Object.values(SCREEN_SOURCE_TESTS).flat());
+function ownedTestEntries(changedFiles, presentFiles) {
+  const wanted = new Map();
+  const addWanted = (test, why) => { if (!wanted.has(test)) wanted.set(test, new Set()); wanted.get(test).add(why); };
+  for (const file of changedFiles) {
+    for (const test of SCREEN_SOURCE_TESTS[file] || []) addWanted(test, 'owner');
+    if (OWNED_TEST_FILES.has(file)) addWanted(file, 'test');
+  }
+  return [...wanted.keys()].sort().filter(test => !presentFiles.has(test)).map(test => ({
+    job: null, common: false, file: test, env: { ...(SCREEN_TEST_ENV[test] || {}) }, args: ['--test'], timeoutMinutes: null, why: orderedWhy(wanted.get(test))
+  }));
+}
+
 function buildNarrowPlan(changedFiles, baseline) {
   if (!changedFiles.length || changedFiles.every(isAlwaysFile)) {
-    return { all: true, reason: allReason(changedFiles), entries: planEntries(Object.keys(baseline.jobs ?? {}), baseline) };
+    const entries = planEntries(Object.keys(baseline.jobs ?? {}), baseline);
+    entries.push(...ownedTestEntries(changedFiles, new Set(entries.map(entry => entry.file))));
+    return { all: true, reason: allReason(changedFiles), entries };
   }
   const { selected, jobsOfFile } = narrowSelection(changedFiles, baseline);
   const entries = planEntries(Object.keys(baseline.jobs ?? {}), baseline,
@@ -212,6 +229,7 @@ function buildNarrowPlan(changedFiles, baseline) {
   for (const file of [...selected.keys()].filter(test => !jobsOfFile.has(test)).sort()) {
     entries.push({ job: null, common: false, file, env: {}, args: ['--test'], timeoutMinutes: null, why: orderedWhy(selected.get(file)) });
   }
+  entries.push(...ownedTestEntries(changedFiles, new Set(entries.map(entry => entry.file))));
   return { all: false, entries };
 }
 
