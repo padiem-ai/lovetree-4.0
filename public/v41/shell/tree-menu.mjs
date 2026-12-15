@@ -2,6 +2,7 @@ import { normalizeTreeOpenView } from '../tree-open-view.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { inboxCountLabel } from '../inbox-model.mjs';
 import { t } from '../i18n/index.mjs';
+import { blueprintToCsv, blueprintToJson, blueprintFileName, blueprintMoments, exportBlueprintAvailable } from '../export-blueprint.mjs';
 // createTreeMenu — shell.mjs에서 코드 위치만 옮긴 모듈(#886 PR 2). 동작은 그대로다.
 export function createTreeMenu(deps){
 const { $, document, window, location, treePopover, treeTrigger, thumbnailCandidates, coverFallbackAttrs, coverModeOf, normalizeCoverDesign, displayTreeTitle, cleanupAvailable, writeLocation, renderAccount, flowNavigation, choose, show, openEditor, openLoginStart } = deps;
@@ -67,7 +68,10 @@ function renderTreeMenu(){
  const assistLinks=deps.source==='server'&&deps.member?.snapshot().owned&&deps.member.snapshot().writable&&currentTree
   ? '<div class="tree-assist-links" role="group" aria-label="'+escHTML(t('assist.title'))+'"><button type="button" role="menuitem" data-tree-action="assist-tidy"><span aria-hidden="true">✦</span> '+escHTML(t('assist.entry.tidy'))+'</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="assist-intro"><span aria-hidden="true">✦</span> '+escHTML(t('assist.entry.intro'))+'</button></div>' : '';
  const viewsLinks='<div class="tree-views-links" role="group" aria-label="모두 보기"><button type="button" role="menuitem" data-tree-action="shelf">서재</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="moments">내 모든 순간</button></div>';
-  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${assistLinks}${viewsLinks}</div>`;
+ // #2251 1단계: 편집 설계도 내보내기 — 내 트리(서버 기록·쓰기 가능)에서만. 브라우저에서 파일 생성(영상·썸네일 없음).
+ const exportLinks=exportBlueprintAvailable({source:deps.source,owned:deps.member?.snapshot().owned,writable:deps.member?.snapshot().writable,tree:currentTree})
+  ? '<div class="tree-export-links" role="group" aria-label="편집 설계도 내보내기"><button type="button" role="menuitem" data-tree-action="export-csv">편집 설계도 CSV</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="export-json">편집 설계도 JSON</button></div>' : '';
+  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${assistLinks}${exportLinks}${viewsLinks}</div>`;
  treePopover.querySelector('[data-tree-close]')?.addEventListener('click',()=>closeTreeMenu(true));
  const search=treePopover.querySelector('[data-tree-search]');
  search?.addEventListener('input',()=>{
@@ -105,6 +109,22 @@ function renderTreeMenu(){
  treePopover.querySelector('[data-tree-action="moments"]')?.addEventListener('click',()=>{closeTreeMenu();window.LT41_MOMENTS_OPEN={treeId:window.LT41?.tree?.id||''};show('src064-orbit.html');});
  // #380 2번: 드롭다운 맨 아래 "내 트리 전체 보기" → 책장 화면. 로그인 상태에서만 이 버튼이 그려진다.
  treePopover.querySelector('[data-tree-action="shelf"]')?.addEventListener('click',()=>{closeTreeMenu();show('track32-bookshelf.html');});
+ // #2251 1단계: 편집 설계도 파일 내려받기 — 브라우저에서 Blob으로 만들고, 순간이 없으면 안내만 남긴다(파일 없음).
+ function downloadBlueprint(format){
+   const tree=window.LT41?.tree||null;
+   if(!exportBlueprintAvailable({source:deps.source,owned:deps.member?.snapshot().owned,writable:deps.member?.snapshot().writable,tree})){deps.notify?.('내 기록에서만 편집 설계도를 내보낼 수 있어요.');return;}
+   if(!blueprintMoments(tree).length){deps.notify?.('내보낼 순간이 아직 없어요.');return;}
+   const text=format==='json'?blueprintToJson(tree):blueprintToCsv(tree);
+   const type=format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8';
+   const url=URL.createObjectURL(new Blob([text],{type}));
+   const a=document.createElement('a');
+   a.href=url;a.download=blueprintFileName(tree,format);
+   document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),0);
+   deps.notify?.('편집 설계도를 내려받았어요.');
+ }
+ treePopover.querySelector('[data-tree-action="export-csv"]')?.addEventListener('click',()=>{closeTreeMenu();downloadBlueprint('csv');});
+ treePopover.querySelector('[data-tree-action="export-json"]')?.addEventListener('click',()=>{closeTreeMenu();downloadBlueprint('json');});
 }
 // #1028: 목록 칸만 스크롤해 고른 줄이 보이게 한다(페이지 전체 스크롤은 건드리지 않는다).
 function scrollTreeItemIntoView(item){
