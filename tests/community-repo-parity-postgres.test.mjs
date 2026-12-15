@@ -49,9 +49,12 @@ test('댓글 삭제 복원과 관리자 숨김 해제는 서로 다른 저장소
   calls.length = 0;
   const admin = await repo.restoreHiddenComment({ productId: 'p', commentId: 'c', actorSubjectId: 'admin', reason: '확인' });
   assert.equal(admin.status, 'visible');
-  assert.match(calls[0].sql, /status='hidden'/);
-  assert.match(calls[1].sql, /lovetree_community_moderation_audit/);
-  assert.deepEqual(calls[1].params, ['p', 'c', 'admin', '확인']);
+  // #2764: 숨김 해제도 댓글 행을 먼저 잠근 뒤 바꾼다.
+  const update = calls.findIndex(call => /status='hidden'/.test(call.sql));
+  assert.ok(update > 0, '숨김 해제 UPDATE가 있어야 한다');
+  assert.ok(calls.slice(0, update).some(call => /FOR UPDATE/.test(call.sql)), '바꾸기 전에 댓글 행을 잠가야 한다');
+  const audit = calls.slice(update).find(call => /lovetree_community_moderation_audit/.test(call.sql));
+  assert.deepEqual(audit.params, ['p', 'c', 'admin', '확인']);
 });
 
 async function fixture(pool, rows = shares) {
