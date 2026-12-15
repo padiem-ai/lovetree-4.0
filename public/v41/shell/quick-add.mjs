@@ -83,6 +83,13 @@ export function createQuickAdd(deps) {
     if (demoNote) demoNote.hidden = true;
     if (!ensureWritable()) return;
     deps.resetEditorBaseline?.();
+    // #2368 2단계: '새 무대 찾기' 카드의 '순간으로 담기' — 찾은 주소를 채운 쉬운 추가 확인을 연다(저장은 사용자가 '담기'를 누를 때만).
+    if (typeof target.url === 'string' && target.url) {
+      setQuickValue(target.url);
+      deps.writePanel?.open?.('easy');
+      renderTreeLine();
+      return;
+    }
     const parent = validTargetParent(target);
     if (parent) {
       deps.prepareAddParent?.(parent.id);

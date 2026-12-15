@@ -194,6 +194,17 @@ export default {
   'moment.sameSongTitle': '같은 노래 다른 무대',
   'moment.sameSongStage': '무대',
   'moment.sameSongBy': '{handle} 님의 무대',
+  // #2368 2단계: 순간 자세히 보기의 '새 무대 찾기' — 우리 사이트 밖에서 같은 노래의 다른 무대를 찾는다.
+  'moment.newStageButton': '새 무대 찾기',
+  'moment.newStageAdd': '순간으로 담기',
+  'moment.newStageSearching': '찾는 중…',
+  'moment.newStageEmpty': '새 무대를 찾지 못했어요.',
+  'moment.newStagePartial': '일부만 찾았어요.',
+  'moment.newStageFailed': '새 무대를 찾지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+  'moment.newStageOff': '지금은 새 무대 찾기를 쓸 수 없어요.',
+  'moment.newStageLimited': '지금은 찾기 한도를 다 썼어요. 잠시 뒤 다시 시도해 주세요.',
+  'moment.newStageTimeout': '찾는 데 오래 걸려요. 잠시 뒤 다시 시도해 주세요.',
+  'moment.newStageLogin': '새 무대를 찾으려면 로그인이 필요해요.',
   // 순간 자세히 판(orbit.js 상세 창, #2631)
   'moment.detail.viewTree': '트리에서 보기',
   'moment.detail.readBook': '책에서 보기',
