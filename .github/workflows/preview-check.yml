@@ -2258,6 +2258,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-shelf-book-actions-2236.test.mjs
           echo "서재 책 단추·메뉴 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2608: 영어(?lang=en) 화면에 사용자 자료 밖의 한글이 남지 않는지 본다(책·서재 — 390·1440).
+      # 가짜 응답만 쓰고 크롬이 준비된 이 잡에서 돈다. 건너뜀=실패.
+      - name: 영어 화면 한글 잔존 시험(건너뜀=실패 — #2608 책·서재)
+        env:
+          LT_I18N_EN_2608_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-i18n-english-2608.test.mjs
+          echo "영어 화면 한글 잔존 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |

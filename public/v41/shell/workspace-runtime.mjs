@@ -10,7 +10,14 @@ import {askAppConfirm} from "../confirm.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {isPersonHash} from "../person-route.mjs";
 import {failedText,STATE_TEXT} from "../state-notice.mjs";
+import {t,getLang} from "../i18n/index.mjs";
 import {recordView,metricForScreenFile} from "./usage-views.mjs";
+
+// #2608: 빈 상태 안내는 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구 그대로).
+const said=(key,fallback)=>{const text=t(key);return text&&text!==key?text:fallback;};
+// 영어 화면에서 명사를 그대로 []에 넣지 않는다 — 지금까지 한국어로 넘기던 이름만 옮긴다(모르는 말은 그대로).
+const SCREEN_NOUN_EN={'서재':'library','트리':'tree','책':'book','보드':'board','지도':'map','기록':'records'};
+const shownNoun=(name)=>getLang()==='ko'?name:(SCREEN_NOUN_EN[name]||name);
 
 export function createWorkspaceRuntime(ctx){
   let shellConnections, mapMetaText, mountConnectionTool, setConnectionCount, connectionDirty, links, motionPaused, shellTreeTips, anyDialogOpen, tipsFollowDialogs, closeTreeTips, accountMenuOpen, tipsFollowAccountMenu, showTreeTips, syncTreeTips, navBar, narrowNav, onExploreRoute;
@@ -108,14 +115,14 @@ export function createWorkspaceRuntime(ctx){
     }else if(!owned){
       delete empty.dataset.emptyFailed;(0,ctx.$)('empty-records').disabled=false;
       empty.dataset.emptyGuest='1';
-      empty.querySelector('h1').textContent=`로그인하면 내 ${name}${name==='책'?'이':'가'} 보여요`;
-      empty.querySelector('p').textContent='로그인한 계정의 기록을 이 화면에서 볼 수 있어요.';
-      (0,ctx.$)('empty-records').textContent='로그인';
+      empty.querySelector('h1').textContent=name==='책'?said('empty.loginTitleBook','로그인하면 내 책이 보여요'):said('empty.loginTitle','로그인하면 내 {name}가 보여요').replace('{name}',shownNoun(name));
+      empty.querySelector('p').textContent=said('empty.loginBody','로그인한 계정의 기록을 이 화면에서 볼 수 있어요.');
+      (0,ctx.$)('empty-records').textContent=said('common.login','로그인');
     }else{
       delete empty.dataset.emptyGuest;delete empty.dataset.emptyFailed;(0,ctx.$)('empty-records').disabled=false;
-      empty.querySelector('h1').textContent=shelf?'아직 서재가 비어 있어요.':'아직 트리가 없어요.';
-      empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 서재에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
-      (0,ctx.$)('empty-records').textContent=shelf?'＋ 새 트리':'＋ 첫 순간 추가';
+      empty.querySelector('h1').textContent=shelf?said('empty.shelfTitle','아직 서재가 비어 있어요.'):said('empty.treeTitle','아직 트리가 없어요.');
+      empty.querySelector('p').textContent=shelf?said('empty.shelfBody','첫 순간을 담으면 서재에 책이 꽂혀요.'):said('empty.treeBody','좋아하는 영상 주소 하나면 시작돼요.');
+      (0,ctx.$)('empty-records').textContent=shelf?said('empty.shelfAdd','＋ 새 트리'):said('empty.treeAdd','＋ 첫 순간 추가');
       if(!shelf)empty.dataset.emptyAdd='1';
     }
     (0,ctx.$)('empty-records').hidden=false;(0,ctx.$)('empty-records').classList.add('primary');
@@ -130,16 +137,16 @@ export function createWorkspaceRuntime(ctx){
     delete (0,ctx.$)('empty').dataset.emptyView;
     delete (0,ctx.$)('empty').dataset.emptyGuest;
     delete (0,ctx.$)('empty').dataset.emptyAdd;
-    (0,ctx.$)('empty').querySelector('h1').textContent=owned?'아직 트리가 없어요.':'다시 펼칠 순간을 기다리고 있어요.';
+    (0,ctx.$)('empty').querySelector('h1').textContent=owned?said('empty.treeNoneTitle','아직 트리가 없어요.'):said('empty.sampleTitle','다시 펼칠 순간을 기다리고 있어요.');
    // #463(2026-11-13): 트리 0개(로그인)는 처음 온 사람용 한 줄로. 예전 문구는 다시 온 사람용이었고
    // ("예시를 둘러보거나..."), 떠 있는 카드가 예시라는 것도 모호했다.
    (0,ctx.$)('empty').querySelector('p').textContent=owned
-     ? '좋아하는 영상 주소 하나면 시작돼요. 지금 보이는 카드는 예시예요.'
-     : '예시를 둘러보거나 로그인한 계정의 기록을 불러오세요.';
+     ? said('empty.treeNoneBody','좋아하는 영상 주소 하나면 시작돼요. 지금 보이는 카드는 예시예요.')
+     : said('empty.sampleBody','예시를 둘러보거나 로그인한 계정의 기록을 불러오세요.');
    (0,ctx.$)('empty-sample').hidden=false;(0,ctx.$)('empty-records').hidden=false;
    // #463: 로그인(트리 0개)에서는 ＋ 첫 트리 만들기가 주 버튼, 예시 둘러보기는 보조.
    // 로그아웃은 2026-11-07 첫 화면 시작 버튼 방침대로 지금 그대로 둔다.
-   (0,ctx.$)('empty-records').textContent=owned?'＋ 첫 트리 만들기':'내 기록 불러오기';
+   (0,ctx.$)('empty-records').textContent=owned?said('empty.firstTreeAction','＋ 첫 트리 만들기'):said('empty.recordsAction','내 기록 불러오기');
    (0,ctx.$)('empty-records').classList.toggle('primary',owned);
    (0,ctx.$)('empty-sample').classList.toggle('primary',!owned);
    (0,ctx.$)('empty-file').hidden=owned;

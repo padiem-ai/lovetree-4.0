@@ -160,6 +160,7 @@
     ],
     "screen-shelf": [
       {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-i18n-english-2608.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_I18N_EN_2608_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shelf-book-actions-2236.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELF_2236_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell": [

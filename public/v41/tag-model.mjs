@@ -3,6 +3,16 @@
 // 저장은 기존 순간 수정 경로로 keywords만 바꾼다 — 여기서는 '어떤 순간의 keywords가 어떻게 바뀌는지'를
 // 순수 계산으로만 답하고, 실제 저장 호출은 셸(shell/tag-save.mjs)이 한다.
 import { parseTag, makeTag, normalizeTags, tagKey, suggestTagsFromTitle, TAG_MAX_LENGTH } from './tags.mjs';
+import { t } from './i18n/index.mjs';
+
+// #2608: 갈래 이름은 화면 언어를 따른다(저장되는 '가수:' 접두는 그대로 한국어다 — 데이터 규칙이다).
+const KIND_LABEL_KEY = { artist: 'tag.kindArtist', song: 'tag.kindSong', member: 'tag.kindMember', era: 'tag.kindEra', stage: 'tag.kindStage', emotion: 'tag.kindEmotion' };
+export function kindLabel(kindId, fallback = '') {
+  const key = KIND_LABEL_KEY[kindId];
+  if (!key) return fallback;
+  const text = t(key);
+  return text && text !== key ? text : fallback;
+}
 
 // 카드에 보일 순서: 가수 → 노래 → 멤버 → 무대가 먼저(#627 2차 요구), 그 뒤는 활동기·감정·종류 없는
 // 옛 꼬리표가 저장된 순서대로 이어진다. 종류 없는 옛 keywords도 확정된 꼬리표다(데이터를 잃지 않는다).
@@ -13,7 +23,8 @@ const listOf = (keywords) => (Array.isArray(keywords) ? keywords : []).map(parse
 
 // 칩 글자: 종류가 있으면 '노래 · 값', 없으면(옛 꼬리표) '#값' — 카드·상세·정리 화면이 같은 모양을 쓴다.
 export function chipText(tag) {
-  return tag.label ? `${tag.label} · ${tag.value}` : `#${tag.value}`;
+  const label = tag.label ? kindLabel(tag.kindId, tag.label) : '';
+  return label ? `${label} · ${tag.value}` : `#${tag.value}`;
 }
 
 // 카드(보드·책)에 보일 확정 꼬리표 — 최대 max개(기본 3개), 노래 → 멤버 → 무대 순서.
