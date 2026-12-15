@@ -111,6 +111,34 @@ install -d -m 0755 "$app/public/v41/assist"
 if [[ -f "$source_root/public/v41/assist/screen-context.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/assist/screen-context.mjs" "$app/public/v41/assist/screen-context.mjs"
 fi
+# 휴지통 기록과 도우미 선언은 서버에서도 읽는다. 도입 전 소스로 되돌릴 때는 각 묶음이 없다.
+if [[ -f "$source_root/public/v41/trash-records.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/trash-records.mjs" "$app/public/v41/trash-records.mjs"
+fi
+if [[ -f "$source_root/public/v41/assist/tool-catalog.mjs" ]]; then
+  install -d -m 0755 "$app/public/v41/shell" "$app/public/v41/views" "$app/public/v41/views/shelf"
+  install -m 0644 "$source_root/public/v41/assist/tool-catalog.mjs" "$app/public/v41/assist/tool-catalog.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-entry.mjs" "$app/public/v41/assist/tool-entry.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-frames.mjs" "$app/public/v41/assist/tool-frames.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-navigation.mjs" "$app/public/v41/assist/tool-navigation.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-open-explore.mjs" "$app/public/v41/assist/tool-open-explore.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-open-read.mjs" "$app/public/v41/assist/tool-open-read.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-open.mjs" "$app/public/v41/assist/tool-open.mjs"
+  install -m 0644 "$source_root/public/v41/assist/tool-policy.mjs" "$app/public/v41/assist/tool-policy.mjs"
+  # 도구별 선언이 참조하는 화면 모듈만 원래 상대 경로에 둔다.
+  install -m 0644 "$source_root/public/v41/book-usability.mjs" "$app/public/v41/book-usability.mjs"
+  install -m 0644 "$source_root/public/v41/dialog-host.mjs" "$app/public/v41/dialog-host.mjs"
+  install -m 0644 "$source_root/public/v41/frame-messages.js" "$app/public/v41/frame-messages.js"
+  install -m 0644 "$source_root/public/v41/frame-messages.mjs" "$app/public/v41/frame-messages.mjs"
+  install -m 0644 "$source_root/public/v41/header-state.mjs" "$app/public/v41/header-state.mjs"
+  install -m 0644 "$source_root/public/v41/html-escape.mjs" "$app/public/v41/html-escape.mjs"
+  install -m 0644 "$source_root/public/v41/shell/cover-picker.mjs" "$app/public/v41/shell/cover-picker.mjs"
+  install -m 0644 "$source_root/public/v41/shell/navigation.mjs" "$app/public/v41/shell/navigation.mjs"
+  install -m 0644 "$source_root/public/v41/shell/write-panel.mjs" "$app/public/v41/shell/write-panel.mjs"
+  install -m 0644 "$source_root/public/v41/thumb-fallback.mjs" "$app/public/v41/thumb-fallback.mjs"
+  install -m 0644 "$source_root/public/v41/views/shelf/shelf-model.mjs" "$app/public/v41/views/shelf/shelf-model.mjs"
+  install -m 0644 "$source_root/public/v41/visit-mode.mjs" "$app/public/v41/visit-mode.mjs"
+fi
 if [[ -f "$source_root/public/v41/tree-name.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/tree-name.mjs" "$app/public/v41/tree-name.mjs"
 fi

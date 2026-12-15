@@ -1519,6 +1519,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(!answer.ok){status.textContent='즐겨찾기를 불러오지 못했어요.';return;}
   const ids=Array.isArray(answer.shareIds)?answer.shareIds:[];
   const more=favoriteButton('community-favorites-choice','더 보기');
+  more.setAttribute('data-assist-open','more');
   let offset=0,shown=0,failed=false;
   async function appendTrees(){
    more.disabled=true;

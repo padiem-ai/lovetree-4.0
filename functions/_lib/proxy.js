@@ -453,6 +453,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
         const streamTimer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(0, Math.max(timeoutMs, assistBudget)));
         streamTimer.unref?.();
         const streamOut = new Headers();
+        if (assistAsk && upstream.headers.get('x-lt-assist-tools') === '1') streamOut.set('x-lt-assist-tools', '1');
         for (const name of RESPONSE_HEADERS) {
           const value = upstream.headers.get(name);
           if (value) streamOut.set(name, value);
