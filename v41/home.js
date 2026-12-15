@@ -902,6 +902,17 @@ homeDesign1571.textContent=`
  .home-count-name,.home-count-value{color:var(--lt-pearl)}
  .home-count-name{font-weight:600}
 }
+/* 넓은 화면에서 다시 꺼낸 순간이 길어지면 미디어만 비율을 유지하며 줄인다.
+   내용이 더 길면 카드 안에서 스크롤하고, 입력 칸을 열면 원래 문서 스크롤을 쓴다. */
+@media(min-width:1001px) and (min-height:600px){
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)){display:flex;flex-direction:column;align-items:center;max-height:calc(100dvh - 32px)}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>*{flex-shrink:0}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>.recent-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
+ /* 기본 미디어 높이: (카드 430px - 양쪽 테두리 6px) × 9/16. */
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media{flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media.vertical{flex-basis:424px}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) :is(.recent-meta,.memory-day){flex-shrink:0}
+}
 @media(pointer:fine){
  .center .actions[data-inline] .home-action-group{gap:2px}
  .actions[data-inline] :is(.home-count-line,.home-count-item,.home-count button){line-height:20px}
