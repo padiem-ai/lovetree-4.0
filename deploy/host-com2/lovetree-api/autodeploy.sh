@@ -217,6 +217,7 @@ for file in "${changed[@]}"; do
     public/v41/book-usability.mjs|public/v41/dialog-host.mjs|public/v41/frame-messages.js|\
     public/v41/frame-messages.mjs|public/v41/header-state.mjs|public/v41/html-escape.mjs|\
     public/v41/shell/cover-picker.mjs|public/v41/shell/navigation.mjs|public/v41/shell/write-panel.mjs|\
+    public/v41/views/network/network-model.js|\
     public/v41/thumb-fallback.mjs|public/v41/views/shelf/shelf-model.mjs|public/v41/visit-mode.mjs|\
     tools/admin-role.mjs|tools/env-file.mjs|tools/ops-reply.mjs|tools/relink-opinion-author.mjs|tools/persona-key.mjs|tools/accounts-recent.mjs|\
     deploy/host-com2/lovetree-api/install.sh|\

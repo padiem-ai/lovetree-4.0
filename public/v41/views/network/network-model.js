@@ -1,6 +1,6 @@
 // 관계 지도의 순수 계산 한 벌. 화면(network.js)이 실제로 이 함수들을 부른다.
 // 일반 스크립트로 불러오고(node 시험은 import), window.LT56Model 하나로 노출한다.
-window.LT56Model = (() => {
+(typeof window !== 'undefined' ? window : globalThis).LT56Model = (() => {
   // 갈래 점: 중심 c에서 각도·진행률로 뻗은 점. 홀수/짝수 갈래는 좌우로 다르게 휜다.
   function branchPoint(c, angle, step, len, branchIndex) {
     const t = step / (len - 1);

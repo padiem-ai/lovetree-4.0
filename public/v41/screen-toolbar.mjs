@@ -285,6 +285,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   }
   // #2567: 트리·보드·책 도구 줄에 AI 입구 한 개 — 줄 맨 끝 자리. 접기 규칙은 줄 뒤쪽부터 접으므로 입구가 가장 먼저 ⋯ 메뉴로 들어가
   // 기존 단추(공유·되돌리기 등)의 보이는 자리가 좁은 화면에서도 그대로 남는다.
+  // 지도에서는 접히는 지도 도구와 분리한다. 제목은 클릭 때 담지 않고 질문할 때 공개 여부를 확인한다.
+  if (screen === 'network') {
+    const entry = attachAssistEntry(bar, { screen: 'map', makeContent: () => ({ title: t('tree.panel.map') }) });
+    more.before(entry);
+  }
   let assistBtnEl = null;
   if (screen === 'tree' || screen === 'book' || screen === 'board') {
     assistBtnEl = attachAssistEntry(group, { screen, makeContent: () => toolbarAssistContext(screen, titleFrom) });
