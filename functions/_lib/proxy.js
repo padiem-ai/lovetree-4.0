@@ -21,6 +21,7 @@ import {
 
 // 경로마다 브라우저가 실제로 쓰는 메서드만 넘긴다. 그 밖은 COM2까지 내려보내지 않는다.
 const MEDIA_ITEM = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp|mp4|webm)$/;
+const MEDIA_TRASH_ITEM = /^\/api\/media\/trash\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const SHARE_ITEM = /^\/api\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const SHARE_DISCOVERY = /^\/api\/shares\/[A-Za-z0-9_-]{1,128}\/discovery$/;
 const TREE_VISIBILITY = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/visibility$/;
@@ -115,6 +116,7 @@ const ALLOWED = new Map([
   ['/api/account/delete', new Set(['POST'])],
   ['/api/account/restore', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
+  ['/api/media/trash', new Set(['GET'])],
   // #1815: 보유 저장 1차 — 작업공간 변경분(PATCH)은 전체 저장(PUT)과 같은 자리를 쓴다.
   ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],
   ['/api/shares', new Set(['GET', 'POST'])],
@@ -333,13 +335,15 @@ export const ASSIST_JSON_PROXY_TIMEOUT_MS = 70_000;
 export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
-    const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
+    const mediaTrashItem = MEDIA_TRASH_ITEM.test(incoming.pathname);
+    const media = incoming.pathname === '/api/media' || incoming.pathname === '/api/media/trash' || mediaTrashItem || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
     const publicTreeRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
     // #1443: 개인 페이지 읽기는 공개 읽기지만 응답이 작아 트리 응답 상한·안내는 쓰지 않는다.
     const publicRead = publicTreeRead || PUBLIC_PERSON_ITEM.test(incoming.pathname);
     const publicTreeResponse = publicTreeRead || (incoming.pathname === '/api/shares/preview' && request.method === 'POST');
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
+      || (mediaTrashItem ? new Set(['PATCH','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
       || (SHARE_DISCOVERY.test(incoming.pathname) ? new Set(['PUT','DELETE']) : null)
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)

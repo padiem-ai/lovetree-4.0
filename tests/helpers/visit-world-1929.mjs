@@ -178,6 +178,9 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
       async makePrivate() { await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'private' }); },
       async makePublic() { await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'public' }); },
       async revokeShare() { return call('DELETE', '/api/shares/' + shareId, { account: 'owner' }); },
+      // 운영 숨김·복원(#2750): 메모리 저장소의 숨김 판정(isHiddenShare)을 그대로 태운다.
+      async hideShare() { return communityRepo.setShareHidden({ productId: PRODUCT, shareId, hidden: true, actorSubjectId: 'owner' }); },
+      async restoreShare() { return communityRepo.setShareHidden({ productId: PRODUCT, shareId, hidden: false, actorSubjectId: 'owner' }); },
       advance(ms) { clock += ms; }
     },
     async close() { await new Promise(resolve => server.close(resolve)); await apiNode.closeAfterResponse?.(); }

@@ -132,6 +132,7 @@ function harness({
       return elements[id];
     },
     getMember: () => member,
+    mediaTrashApi: {listMediaTrash:async()=>({ok:true,media:{subject:'s1',items:[]}})},
     getCurrent: () => screen,
     getSource: () => source,
     getUploads: () => ({ busy, reset: () => { calls.reset += 1; } }),
@@ -493,7 +494,7 @@ test('트리가 없어도 최근 삭제 항목을 줄인 제목으로 열어 복
     list.replaceChildren = function () { this.children = []; };
     list.append = function (...nodes) { this.children.push(...nodes); };
     document.createElement = () => fakeEl({children: [], append(...nodes) { this.children.push(...nodes); }});
-    h.elements['trash-open'].onclick();
+    await h.elements['trash-open'].onclick();
     assert.equal(list.children.length, 1);
     assert.match(list.children[0].children[0].textContent, /기억/);
     assert.doesNotMatch(list.children[0].children[0].textContent, /나의 순간들/);
@@ -509,7 +510,7 @@ test('영구 삭제는 취소하면 보존하고 확인하면 항목 id를 전�
     try {
       const list = h.elements['trash-list']; list.replaceChildren = function () { this.children = []; }; list.append = function (...nodes) { this.children.push(...nodes); };
       document.createElement = () => fakeEl({children: [], append(...nodes) { this.children.push(...nodes); }});
-      h.elements['trash-open'].onclick();
+      await h.elements['trash-open'].onclick();
       await list.children[0].children[2].onclick();
       assert.match(h.calls.confirmMessages[0], /기억/);
       assert.equal(h.calls.apply.some(call => call.mode === 'trashPurge' && call.payload.trashId === 'gone'), confirmAnswer);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TEST_OWNERS,COMMON_OWNER_TESTS} from '../tools/ci/screen-owners.mjs';
+import {TEST_OWNERS,COMMON_OWNER_TESTS,SCREEN_SOURCE_TESTS} from '../tools/ci/screen-owners.mjs';
 import {jobTestFiles,selectJobs,selectScreens,SELECTABLE_JOBS} from '../tools/ci/screen-changes.mjs';
 import {screenInvocations,invocationSignatures} from '../tools/ci/screen-invocations.mjs';
 import {checkScreenResults} from '../tools/ci/screen-results.mjs';
@@ -53,7 +53,9 @@ test('#1611 이전 시험 실행은 빠짐 없이 이어지고 실행 목록은 
     remaining.splice(at,1);
   }
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
-  assert.deepEqual(unique,Object.keys(TEST_OWNERS).sort(),'실행 파일 목록 = 소유 표(등록 누락·소유 없는 등록 0)');
+  // #2750: 소스 소유로 골라지는 시험은 기준 잡 명령에 없어도 된다 — 화면 계획이 별도 항목으로 더한다.
+  const ownedDynamic=new Set(Object.values(SCREEN_SOURCE_TESTS).flat());
+  assert.deepEqual(unique,Object.keys(TEST_OWNERS).filter(file=>!ownedDynamic.has(file)||unique.includes(file)).sort(),'실행 파일 목록 = 소유 표(등록 누락·소유 없는 등록 0)');
   assert.deepEqual(Object.keys(jobs).sort(),Object.keys(baseline.jobs).sort(),'실행 잡 목록 = 기준 파일');
   assert.deepEqual(signatures,invocationSignatures(Object.values(baseline.jobs).flat()),
     '워크플로 실행 = 기준 파일(tools/ci/screen-commands.mjs 출력): 인수·환경·시간 제한·재시도까지');

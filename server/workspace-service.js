@@ -4,7 +4,7 @@ import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../public
 import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';
-import { storedTrash, retainTrash, readableTrash, inferredTrash, applyTrashAction } from './workspace-trash.js';
+import { storedTrash, retainTrash, readableTrash, inferredTrash, applyTrashAction, assertTrashItemsWithinLimit } from './workspace-trash.js';
 import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree, storedMomentSourcesOf, withStoredMomentSources, storedTreeSourcesOf, withStoredTreeSources, withCopiedMomentSources } from './workspace-stored.js';
 import { summarizeStoredDocument, summaryPrefsOf, openPreviewOf } from './workspace-summary.js';
 
@@ -401,7 +401,9 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       preserveDetachedQuarantine(doc, stored?.doc, scan, removedIds);
       if ((stored?.revision ?? 0) === expectedRevision) {
         const at = now();
-        attachTrash(doc, stored?.doc, [...storedTrash(stored?.doc), ...inferredTrash(scan?.state, stamped, at, makeTrashId)], expectedRevision,
+        const freshTrash = inferredTrash(scan?.state, stamped, at, makeTrashId);
+        assertTrashItemsWithinLimit(freshTrash);
+        attachTrash(doc, stored?.doc, [...storedTrash(stored?.doc), ...freshTrash], expectedRevision,
           { returnState: hasTrash, at });
       }
       const write = {
@@ -522,7 +524,9 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         preserveDetachedQuarantine(doc, stored?.doc, priorScan, removeIds);
         const before = priorScan?.state;
         const after = before ? readStoredDocument(doc)?.state : null;
-        attachTrash(doc, stored?.doc, [...previousTrash, ...(after ? inferredTrash(before, after, at, makeTrashId) : [])], expectedRevision,
+        const freshTrash = after ? inferredTrash(before, after, at, makeTrashId) : [];
+        assertTrashItemsWithinLimit(freshTrash);
+        attachTrash(doc, stored?.doc, [...previousTrash, ...freshTrash], expectedRevision,
           { returnState: hasTrash, at });
       }
       const write = {
