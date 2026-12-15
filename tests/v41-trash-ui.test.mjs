@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL(`../public/v41/${path}`,import.meta.ur
 test('trash labels include pending and fallback notices in both languages, with stacked actions at 390px', () => {
  for(const language of ['en','ko']){
   const copy = read(`i18n/${language}.mjs`);
-  for(const name of ['pending','deleted','undo','parentMissing','treeRestored','notRetained','restoreConflict','failed','revisionConflict','savePending']){
+  for(const name of ['pending','deleted','undo','parentMissing','pathMomentsMissing','path','treeRestored','notRetained','restoreConflict','failed','revisionConflict','savePending']){
    assert.match(copy,new RegExp(`'trash\\.${name}': '[^']+'`));
   }
  }

@@ -1332,6 +1332,18 @@ export function validateTrash(trash) {
         validateState({version: 1, trees: [entry.before]});
         validateState({version: 1, trees: [entry.after]});
       }
+    } else if (entry.kind === 'path') {
+        // 길 휴지통 항목: 길 원본(path)과 원래 자리(index)·트리 껍데기를 들고 있다. 순간 소속 검사는 복원 때 서버가 한다.
+        const path = entry.path;
+        if (!idValid(entry.treeId) || !idValid(entry.pathId) || path?.id !== entry.pathId || entry.tree?.id !== entry.treeId ||
+            !Number.isSafeInteger(entry.index) || entry.index < 0 || !Number.isSafeInteger(entry.treeIndex) || entry.treeIndex < 0 ||
+            !Array.isArray(path?.momentIds) || path.momentIds.length > MAX_PATH_MOMENTS ||
+            path.momentIds.some(id => !idValid(id)) || new Set(path.momentIds).size !== path.momentIds.length ||
+            typeof path.title !== 'string' || path.title.length > 100 ||
+            typeof path.reflection !== 'string' || path.reflection.length > 500 ||
+            (path.emotion !== undefined && (typeof path.emotion !== 'string' || path.emotion.length > 12)) ||
+            !pathTime(path.createdAt) || !pathTime(path.updatedAt) ||
+            (path.public !== undefined && typeof path.public !== 'boolean')) return invalid();
     } else return invalid();
   }
   return structuredClone(trash);

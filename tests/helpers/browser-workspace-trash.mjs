@@ -31,6 +31,16 @@ export function browserWorkspaceTrash(initialState, { subjectId, now = Date.now 
           Object.keys(action).length !== 2 || Object.keys(request).length !== 4) return reject(400, 'invalid_request');
       const entry = doc.trash?.find(item => item.id === action.id);
       if (!entry) return reject(404, 'trash_not_found');
+      if (entry.kind === 'path') {
+        const tree = doc.trees.find(item => item.id === entry.treeId);
+        if (!tree || (tree.paths || []).some(path => path.id === entry.pathId)) return reject(409, 'trash_restore_conflict');
+        const alive = new Set(tree.moments.map(moment => moment.id));
+        const paths = [...(tree.paths || [])];
+        paths.splice(Math.min(entry.index ?? paths.length, paths.length), 0, { ...entry.path, momentIds: entry.path.momentIds.filter(id => alive.has(id)) });
+        next = { ...doc, trees: doc.trees.map(item => item.id === tree.id ? { ...tree, paths, updatedAt: at } : item),
+          trash: doc.trash.filter(item => item.id !== entry.id) };
+        returnState = true;
+      } else {
       const tree = doc.trees.find(item => item.id === entry.treeId);
       if (!tree || tree.moments.some(moment => moment.id === entry.momentId)) return reject(409, 'trash_restore_conflict');
       const moments = tree.moments.map(moment => {
@@ -52,6 +62,7 @@ export function browserWorkspaceTrash(initialState, { subjectId, now = Date.now 
       next = { ...doc, trees: doc.trees.map(item => item.id === tree.id ? restored : item),
         trash: doc.trash.filter(item => item.id !== entry.id) };
       returnState = true;
+      }
     } else {
       if (method === 'PATCH' && !request.trees) return reject(400, 'invalid_request');
       const trash = doc.trash;
@@ -84,6 +95,18 @@ export function browserWorkspaceTrash(initialState, { subjectId, now = Date.now 
           returnState = true;
         }
       }
+      const additions = [];
+      for (const [treeIndex, before] of doc.trees.entries()) {
+        const after = next.trees.find(item => item.id === before.id);
+        if (!after) continue;
+        const live = new Set((after.paths || []).map(path => path.id));
+        const { moments: _m2, paths: _p2, ...shell } = before;
+        (before.paths || []).forEach((path, index) => {
+          if (!live.has(path.id)) additions.push({ id: `browser-trash-path-${revision + 1}-${treeIndex}-${index}`, deletedAt: at, kind: 'path',
+            treeId: before.id, treeIndex, tree: shell, title: path.title || '', pathId: path.id, path, index });
+        });
+      }
+      if (additions.length) { next = { ...next, trash: [...(next.trash || []), ...additions] }; returnState = true; }
     }
     try { doc = validateState(next); } catch { return reject(400, 'invalid_document'); }
     revision += 1;

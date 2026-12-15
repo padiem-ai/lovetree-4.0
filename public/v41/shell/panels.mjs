@@ -57,6 +57,7 @@ export function createPanels(deps) {
     if(result.ok) {
       if(action==='trashPurge')return t('trash.purged');
       if(result.restoreNotice==='parent_missing')return t('trash.parentMissing');
+      if(result.restoreNotice==='path_moments_missing')return t('trash.pathMomentsMissing');
       if(result.restoreNotice==='tree_restored')return t('trash.treeRestored');
       return t('trash.restored');
     }
@@ -110,7 +111,7 @@ export function createPanels(deps) {
       const date = new Date(entry.deletedAt);
       const remaining = Math.max(0, Math.ceil((date.getTime() + 30 * 86400000 - Date.now()) / 86400000));
       const details = Number.isFinite(date.getTime()) ? `${date.toLocaleDateString()} · ${t('trash.remaining', {days: remaining})}` : '';
-      info.textContent = `${trashTitle(entry)} · ${t(entry.kind === 'tree' ? 'trash.tree' : 'trash.moment')} · ${details}`;
+      info.textContent = `${trashTitle(entry)} · ${t(entry.kind === 'tree' ? 'trash.tree' : entry.kind === 'path' ? 'trash.path' : 'trash.moment')} · ${details}`;
       const restore = document.createElement('button');
       restore.type = 'button'; restore.textContent = t('trash.restore');
       restore.disabled=trashBusy;
