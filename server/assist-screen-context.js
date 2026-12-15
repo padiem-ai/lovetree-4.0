@@ -1,6 +1,7 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { allowedTypes, buildScreen, fitAsk, menuLabels, safeText } from '../public/v41/assist/screen-context.mjs';
+import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
 import { parseTag } from '../public/v41/tags.mjs';
 import { displayTreeTitle } from '../public/v41/tree-name.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
@@ -67,7 +68,7 @@ async function reconstruct(body, viewer, read) {
   if (claims.size !== raw.items.length || [...claims.keys()].some(id => !ids.has(id))) return;
   const trees = await publicTrees(refs, viewer, read);
   if (!trees) return;
-  const cards = [];
+  const cards = [], aliases = [];
   const seen = new Set();
   for (const r of refs) {
     const card = verifiedCard(r, claims.get(r.id), trees);
@@ -75,12 +76,28 @@ async function reconstruct(body, viewer, read) {
     const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId]);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    if (claims.has(r.id)) cards.push({ ...card, selected: r.id === raw.selected_id });
+    if (claims.has(r.id)) {
+      aliases.push(r.id);
+      cards.push({ ...card, selected: r.id === raw.selected_id });
+    }
   }
   const { screen_context: context } = buildScreen({ screen: raw.screen, view: raw.view, filters: raw.filters, cards });
   if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
   if (context.total > context.items.length || (raw.truncated === true && context.items.length)) context.truncated = true;
-  return context;
+  // 공개 철회·중복 제거·크기 제한으로 m2가 m1이 되면 이 질문은 설명만 한다.
+  const stable = context.items.length === raw.items.length && context.selected_id === raw.selected_id &&
+    context.items.every((item, index) => item.id === aliases[index] && item.id === raw.items[index].id);
+  return { context, stable };
+}
+
+function declareTools(payload, names) {
+  if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
+  // 브라우저가 보낸 설명·인자·권한은 사용하지 않는다. 선언은 실행 권한이 아니다.
+  const registered = toolsFor(payload.screen_context, { owned: true, writable: true });
+  const tools = registered.filter(tool => names.includes(tool.name));
+  if (tools.length !== names.length) return;
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...payload, tools })).length;
+  if (bytes <= 65_536) payload.tools = tools;
 }
 
 // 자동 첨부 기록에 임의 메모를 보탤 수 없도록 직전 문답과 검증된 공개 범위를 함께 인증한다.
@@ -90,10 +107,11 @@ function proofFor(secret, payload, refs, history) {
     .update(JSON.stringify(['assist.history', payload.user_hash, payload.screen_context, refs, history])).digest('hex');
 }
 
-export async function prepareScreenAsk(payload, body, subject, read, secret) {
+export async function prepareScreenAsk(payload, body, subject, read, secret, enableTools = false) {
   payload.profile = 'lovetree.assist';
-  let context;
-  try { context = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  let checked;
+  try { checked = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  const context = checked?.context;
   if (context) payload.screen_context = context;
   const selected = context?.items.find(item => item.id === context.selected_id);
   // 선택 탭·메뉴는 item이 아니다. 옛 명시적 순간 첨부도 검증된 별칭만 사용한다.
@@ -106,6 +124,9 @@ export async function prepareScreenAsk(payload, body, subject, read, secret) {
       !timingSafeEqual(Buffer.from(proof), Buffer.from(sign(payload.history)))) payload.history = [];
   if (!fitAsk(payload)) throw new ApiError(400, 'ask_too_large', '질문을 줄여 주세요.');
   if (!payload.screen_context) return null;
+  if (enableTools && checked?.stable && payload.screen_context.items.length === body.screen_context.items.length) {
+    declareTools(payload, body.tool_names);
+  }
   return stream => signedHistory(stream, payload, sign);
 }
 
