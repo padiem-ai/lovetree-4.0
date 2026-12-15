@@ -669,7 +669,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          AND s.subject_id=$2 AND s.tree_id=$3`,
       [productId,share.subject_id,share.tree_id]);
     }
-    if(changed.rowCount||!targetLocked)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
+    if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'share',$2,$3,$4,$5)`,
      [productId,shareId,hidden?'hide_share':'restore_share',actorSubjectId,reason||null]);
     return {shareId,subjectId:share.subject_id,treeId:share.tree_id,hidden:!!hidden,changed:changed.rowCount>0};
    });
@@ -687,7 +687,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      changed=await client.query(`DELETE FROM lovetree_community_hidden_moments WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND moment_id=$4`,
       [productId,subjectId,treeId,momentId]);
     }
-    if(changed.rowCount||!targetLocked)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment',$2,$3,$4,$5)`,
+    if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'moment',$2,$3,$4,$5)`,
      [productId,momentId,hidden?'hide_moment':'restore_moment',actorSubjectId,reason||null]);
     // #2351 후속: 판정이 바뀐 뒤 같은 거래에서 공유 행 개수를 다시 센다. 비공개 표식까지 빼는 규칙은
     // 저장 훅(share-service)과 같은 한 벌을 쓰되, 여기서는 투영 없이 문서 순간 수에서 판정 행만 뺀다.

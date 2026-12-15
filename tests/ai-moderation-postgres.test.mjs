@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
@@ -22,6 +22,7 @@ const shortWaitMs = 1_000;
 async function scenario(onLock, testCase) {
   assertIsolatedTestDatabase(url);
   const pool = await createPool(url, { max: 3, statement_timeout: 3_000 });
+  let schemaReady = false;
   const observed = {
     query: (...args) => pool.query(...args),
     async connect() {
@@ -46,6 +47,7 @@ async function scenario(onLock, testCase) {
   let moderator;
   try {
     await applySchema(pool);
+    schemaReady = true;
     let tree = createTree({ subject: '트리', title: '첫째', note: '첫째 본문' });
     tree = addMoment(tree, { title: '둘째', note: '둘째 본문' }, tree.moments[0].id);
     const doc = { version: 1, trees: [tree] };
@@ -66,8 +68,13 @@ async function scenario(onLock, testCase) {
     await testCase({ pool, communityRepo, workspaceRepo, visibilityRepo, moderator, productId, subjectId, shareId, tree, doc, requested, respond });
   } finally {
     respond.resolve();
-    await moderator?.waitForIdle();
-    await pool.end();
+    try {
+      await moderator?.waitForIdle();
+      // 다음 파일의 스키마 재적용이 이 시험의 순간 숨김 감사에 막히지 않도록 시험 제품만 지운다.
+      if (schemaReady) await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1', [productId]);
+    } finally {
+      await pool.end();
+    }
   }
 }
 
@@ -91,7 +98,8 @@ async function within(promise, explanation) {
 }
 
 function nextSave({ workspaceRepo, productId, subjectId, doc }, expectedRevision, suffix) {
-  return workspaceRepo.commit({ productId, subjectId, doc, expectedRevision, clientKey: 'moderation-' + suffix, requestHash: 'hash-' + suffix });
+  const requestHash = createHash('sha256').update(JSON.stringify({ expectedRevision, doc })).digest('hex');
+  return workspaceRepo.commit({ productId, subjectId, doc, expectedRevision, clientKey: 'moderation-' + suffix, requestHash });
 }
 
 function reviewMoment({ moderator, shareId }, momentId) {
