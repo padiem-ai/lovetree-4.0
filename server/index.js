@@ -109,6 +109,11 @@ const {
  LT_ASSIST_FIND_ENABLED = '',
  LT_ASSIST_REVIEW_ENABLED = '',
  LT_ASSIST_SCREEN_CONTEXT_ENABLED = '',
+ LT_ASSIST_JSON_GENERIC_ENABLED = '',
+ LT_ASSIST_JSON_GENERIC_URL = '',
+ LT_ASSIST_JSON_GENERIC_KEY = '',
+ LT_ASSIST_JSON_GENERIC_REASONING_EFFORT = '',
+ LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
@@ -478,6 +483,13 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 '1'일 때만 연다(기본 꺼짐). Chat 모드가 준비되기 전에는 켜지 않는다.
   reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
+  // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치. 기본 꺼짐이며 꺼져 있으면 지금 B14 전용 모드 경로 그래로다.
+  // reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다(기본 low·10초, 환경값으로 바꾼다).
+  genericEnabled: LT_ASSIST_JSON_GENERIC_ENABLED === '1',
+  genericUrl: LT_ASSIST_JSON_GENERIC_URL,
+  genericKey: LT_ASSIST_JSON_GENERIC_KEY,
+  genericReasoningEffort: LT_ASSIST_JSON_GENERIC_REASONING_EFFORT,
+  genericFirstContentMs: LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS,
   oembedClient: youtubeOembedClient,
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,

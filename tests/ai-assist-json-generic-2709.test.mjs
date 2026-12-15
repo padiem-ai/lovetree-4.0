@@ -1,0 +1,410 @@
+// #2709 AI 도우미 JSON 모드 네 가지(find·intro·tree_tidy·tree_review)의 일반 창구(POST /v1/tasks/generic) 경로.
+// 시험은 모두 가짜 창구 응답으로 돈다(진짜 창구는 부르지 않는다).
+//   · 스위치 꺼짐이면 지금 B14 전용 모드 경로 그대로(주소·본문·응답이 바뀌지 않는다).
+//   · 켜지면 네 모드 각각의 요청 모양(system·response_schema·reasoning_effort·first_content_ms·user_hash·user_tier).
+//   · 지금 서버가 응답을 거르는 검사(id 범위·한도·길이)가 일반 창구 답에도 그대로 도는지(통과·버림).
+//   · 시간 초과·400·422·429(limited)·502 처리와 한 번만 보내는지.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createAssistJsonHandler, TIDY_PATH, INTRO_PATH, FIND_PATH, REVIEW_PATH, IMPORT_PATH,
+  TIDY_TAGS_PER_MOMENT, TIDY_TAG_MAX_CHARS
+} from '../server/ai-assist-json.js';
+import {
+  ASSIST_GENERIC_TASK_PATH, ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS, ASSIST_GENERIC_DEFAULT_REASONING_EFFORT,
+  ASSIST_GENERIC_SCHEMA, buildGenericAssistBody, genericAssistEndpoint, normalizeFirstContentMs, normalizeReasoningEffort,
+  parseGenericAssistAnswer, requestGenericAssistJson
+} from '../server/ai-assist-json-generic.js';
+import { ApiError } from '../server/errors.js';
+
+const PRODUCT = 'lovetree-test';
+const SUBJECT = 'sub_generic2709';
+const B14_URL = 'https://assist.example/api/pilot/v1/tasks/lovetree_assistant';
+const GENERIC_URL = 'https://generic.example';
+const GENERIC_KEY = '시험키-generic';
+const SECRET = '비밀';
+const noAuth = async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); };
+const auth = async () => ({ productId: PRODUCT, subjectId: SUBJECT });
+
+const m = (id, parentId, title, keywords) => ({
+  id, parentId, title, note: '비밀 메모 ' + id, keywords, date: '2026-01-01',
+  createdAt: '2026-01-01T00:00:00.000Z', createdOrder: 1,
+  url: 'https://www.youtube.com/watch?v=abcdefghijk', mediaMetadata: { title: '영상 제목', channel: '채널' }
+});
+// 태그 없는 순간 하나(m1, 트리 정리 대상) + 가지가 있는 순간들(분류 점검·소개글 대상).
+const ownTree = () => ({
+  id: 'tree-own', title: '봄날 모음 트리', subject: '가수',
+  moments: [
+    m('m1', null, '태그 없는 첫 순간', []),
+    m('root', null, '봄날 모음 트리', ['가수:에이']),
+    m('brA', 'root', '봄날 가지', ['노래:봄날']),
+    m('a1', 'brA', '봄날 무대', ['노래:봄날', '무대:가요제']),
+    m('brB', 'root', '달빛 가지', ['노래:달빛']),
+    m('b1', 'brB', '달빛 라이브', ['노래:달빛'])
+  ]
+});
+const otherTree = () => ({ id: 'tree-other', title: '남의 트리', moments: [m('o1', null, '남의 순간', [])] });
+
+const envelope = (value) => ({ status: 'ok', text: JSON.stringify(value), attempt_id: 41 });
+
+function world({ genericEnabled = true, answer, mode = 'ok', trees = [ownTree(), otherTree()], findEnabled = true, reviewEnabled = true, unlimited = null, userTierSupport = null } = {}) {
+  const calls = [];
+  const usage = [];
+  const logs = [];
+  const fetchImpl = async (url, init) => {
+    const payload = JSON.parse(init.body);
+    calls.push({ url: String(url), method: init.method, headers: init.headers, payload, body: init.body });
+    if (mode === 'timeout') return new Promise((_resolve, reject) => { init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+    if (typeof mode === 'number') return new Response('upstream error', { status: mode });
+    const value = typeof answer === 'function' ? answer(payload, calls.length) : answer;
+    return new Response(typeof value === 'string' ? value : JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const handler = createAssistJsonHandler({
+    authenticate: auth,
+    productId: PRODUCT,
+    assistUrl: B14_URL,
+    assistKey: '시험키-b14',
+    enabled: true,
+    findEnabled,
+    reviewEnabled,
+    genericEnabled,
+    genericUrl: GENERIC_URL,
+    genericKey: GENERIC_KEY,
+    genericTimeoutMs: 50,
+    userHashSecret: SECRET,
+    fetchImpl,
+    timeoutMs: 5000,
+    loadTrees: async () => trees,
+    onUsage: (metric) => usage.push(metric),
+    log: (record) => logs.push(record),
+    ...(unlimited ? { unlimited } : {}),
+    ...(userTierSupport ? { tierSupport: userTierSupport } : {})
+  });
+  const call = (path, body) => handler({ path, method: 'POST', body: JSON.stringify(body) });
+  return { call, calls, usage, logs };
+}
+
+const tidyAnswer = { status: 'ok', tag_proposals: [{ moment_id: 'm1', tags: ['노래:봄날', '가수:에이'] }] };
+
+// ── 1. 스위치 꺼짐: 지금 경로 그대로 ─────────────────────────────────────────
+test('#2709 스위치가 꺼져 있으면 네 모드 모두 지금 B14 전용 창구로 가고 본문이 바뀌지 않는다', async () => {
+  const w = world({ genericEnabled: false, answer: JSON.stringify(tidyAnswer) });
+  const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].url, B14_URL, '일반 창구로 가지 않는다');
+  assert.equal(w.calls[0].payload.mode, 'tree_tidy', '지금 B14 본문(mode·user_hash) 그대로');
+  assert.ok(w.calls[0].payload.tidy);
+  assert.match(w.calls[0].payload.user_hash, /^[0-9a-f]{64}$/);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.proposals, [{ moment_id: 'm1', tags: ['노래:봄날', '가수:에이'] }]);
+});
+
+test('#2709 스위치가 켜져 있어도 find·tree_review 스위치가 꺼져 있으면 지금처럼 막는다', async () => {
+  const off = world({ findEnabled: false, reviewEnabled: false, answer: envelope({ status: 'ok', tag_proposals: [] }) });
+  const findRes = await off.call(FIND_PATH, { query: '봄날' });
+  assert.equal(findRes.status, 503);
+  assert.equal(findRes.body.error.code, 'find_unavailable');
+  const reviewRes = await off.call(REVIEW_PATH, { tree_id: 'tree-own' });
+  assert.equal(reviewRes.status, 503);
+  assert.equal(reviewRes.body.error.code, 'review_off');
+  assert.equal(off.calls.length, 0, '창구도 부르지 않는다');
+});
+
+test('#2709 스위치가 켜져 있어도 import_sort 는 이 경로를 타지 않는다', async () => {
+  const w = world({ answer: envelope({ status: 'ok', trees: [], tag_suggestions: [] }) });
+  await w.call(IMPORT_PATH, { items: [{ key: 'v0', title: '영상 하나' }] });
+  assert.equal(w.calls[0].url, B14_URL, 'import_sort 는 지금 그대로');
+  assert.equal(w.calls[0].payload.mode, 'import_sort');
+});
+
+// ── 2. 켜짐: 네 모드 요청 모양 ────────────────────────────────────────────────
+test('#2709 켜지면 tree_tidy 요청이 일반 창구 모양(주소·머리글·system·response_schema·low·10초)이다', async () => {
+  const w = world({ answer: envelope(tidyAnswer) });
+  const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.equal(w.calls.length, 1);
+  const sent = w.calls[0];
+  assert.equal(sent.url, GENERIC_URL + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(sent.method, 'POST');
+  assert.equal(sent.headers['x-padiem-app-id'], 'lovetree');
+  assert.equal(sent.headers['x-padiem-app-key'], GENERIC_KEY);
+  assert.deepEqual(Object.keys(sent.payload).sort(), ['first_content_ms', 'messages', 'reasoning_effort', 'response_schema', 'system', 'user_hash']);
+  assert.equal(sent.payload.reasoning_effort, ASSIST_GENERIC_DEFAULT_REASONING_EFFORT);
+  assert.equal(sent.payload.first_content_ms, ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS);
+  assert.equal(sent.payload.first_content_ms, 10_000, '기본 첫 내용 10초');
+  assert.match(sent.payload.user_hash, /^[0-9a-f]{64}$/, '서버가 만든 user_hash');
+  assert.ok(sent.payload.system.includes('tag_proposals'));
+  assert.deepEqual(sent.payload.response_schema.required, ['status', 'tag_proposals']);
+  assert.deepEqual(sent.payload.messages.map((x) => x.role), ['user']);
+  const content = JSON.parse(sent.payload.messages[0].content);
+  assert.deepEqual(Object.keys(content), ['tidy'], 'B14 본문에서 mode·user_hash 를 뺀 자료만 싣는다');
+  assert.deepEqual(content.tidy.moments.map((x) => x.id), ['m1'], '태그 없는 순간만');
+  assert.equal(content.tidy.limits.max_tags_per_moment, TIDY_TAGS_PER_MOMENT);
+  assert.equal(content.tidy.limits.tag_max_chars, TIDY_TAG_MAX_CHARS);
+  assert.ok(!sent.payload.messages[0].content.includes('남의'), '다른 사람 자료는 싣지 않는다');
+  assert.ok(Buffer.byteLength(sent.body, 'utf8') <= 64 * 1024, '요청은 64KB 안');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.proposals, tidyAnswer.tag_proposals);
+});
+
+test('#2709 켜지면 intro 요청이 소개글 모양(kinds·blurb_proposals)이다', async () => {
+  const w = world({ answer: envelope({ status: 'ok', blurb_proposals: [{ kind: 'tree_intro', text: '봄날의 노래를 모은 트리예요.' }] }) });
+  const res = await w.call(INTRO_PATH, { tree_id: 'tree-own' });
+  const sent = w.calls[0];
+  assert.equal(sent.url, GENERIC_URL + ASSIST_GENERIC_TASK_PATH);
+  assert.deepEqual(sent.payload.response_schema.required, ['status', 'blurb_proposals']);
+  assert.deepEqual(sent.payload.response_schema.properties.blurb_proposals.items.properties.kind.enum, ['tree_intro', 'book_opening', 'share_line']);
+  const content = JSON.parse(sent.payload.messages[0].content);
+  assert.deepEqual(Object.keys(content), ['intro']);
+  assert.deepEqual(content.intro.kinds, ['tree_intro', 'book_opening', 'share_line']);
+  assert.ok(content.intro.moments.length > 0);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.proposals, [{ kind: 'tree_intro', text: '봄날의 노래를 모은 트리예요.' }]);
+  assert.deepEqual(res.body.kinds, ['tree_intro', 'book_opening', 'share_line']);
+});
+
+test('#2709 켜지면 tree_review 요청이 분류 점검 모양(findings·proposals)이다', async () => {
+  const answer = { status: 'ok', findings: [{ kind: 'tag_mismatch', moment_ids: ['a1'], branch_id: null, reason: '태그가 가지와 달라요.' }], proposals: [{ type: 'branch_move', moment_id: 'b1', branch_id: 'brA' }] };
+  const w = world({ answer: envelope(answer) });
+  const res = await w.call(REVIEW_PATH, { tree_id: 'tree-own' });
+  const sent = w.calls[0];
+  assert.equal(sent.url, GENERIC_URL + ASSIST_GENERIC_TASK_PATH);
+  assert.deepEqual(sent.payload.response_schema.required, ['status', 'findings', 'proposals']);
+  assert.deepEqual(sent.payload.response_schema.properties.findings.items.properties.kind.enum, ['mixed_branch', 'scattered_moments', 'tag_mismatch']);
+  const content = JSON.parse(sent.payload.messages[0].content);
+  assert.deepEqual(Object.keys(content).sort(), ['locale', 'review'], 'mode·user_hash 는 봉투로 뺀다');
+  assert.equal(content.locale, 'ko');
+  assert.deepEqual(content.review.branches.map((b) => b.id), ['brA', 'brB']);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.findings, answer.findings);
+  assert.deepEqual(res.body.proposals, answer.proposals);
+});
+
+test('#2709 켜지면 find 요청이 찾기 모양(results)이고 지금 그대로 oEmbed로 실제 영상만 남긴다', async () => {
+  const answer = { ok: true, results: [{ url: 'https://www.youtube.com/watch?v=zyxwvutsrqp', why: '봄날 노래' }], partial: false };
+  const w = world({ answer: envelope(answer) });
+  const oembed = { metadata: async (videoId) => ({ title: '영상 제목 ' + videoId, authorName: '채널 이름', thumbnailUrl: 'https://i.example/t.jpg' }) };
+  const handler = createAssistJsonHandler({
+    authenticate: auth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
+    findEnabled: true, genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+    userHashSecret: SECRET, oembedClient: oembed, timeoutMs: 5000,
+    loadTrees: async () => [ownTree()],
+    fetchImpl: async (url, init) => { w.calls.push({ url: String(url), headers: init.headers, payload: JSON.parse(init.body) }); return new Response(JSON.stringify(envelope(answer)), { status: 200 }); },
+    log: () => {}
+  });
+  const res = await handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify({ query: '봄날 노래' }) });
+  const sent = w.calls[0];
+  assert.equal(sent.url, GENERIC_URL + ASSIST_GENERIC_TASK_PATH);
+  assert.deepEqual(sent.payload.response_schema.required, ['ok', 'results', 'partial']);
+  const content = JSON.parse(sent.payload.messages[0].content);
+  assert.deepEqual(Object.keys(content), ['find']);
+  assert.equal(content.find.query, '봄날 노래');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.items.map((item) => item.videoId), ['zyxwvutsrqp']);
+  assert.equal(res.body.items[0].title, '영상 제목 zyxwvutsrqp');
+  assert.equal(res.body.partial, false);
+});
+
+// ── 3. reasoning_effort·first_content_ms 는 러브트리가 정한다 ─────────────────
+test('#2709 reasoning_effort·first_content_ms 는 환경값으로 바꾸고, 모르는 값은 기본(low·10초)으로 돌린다', async () => {
+  assert.equal(normalizeReasoningEffort('high'), 'high');
+  assert.equal(normalizeReasoningEffort(' MIDIUM '), 'low');
+  assert.equal(normalizeReasoningEffort(''), 'low');
+  assert.equal(normalizeFirstContentMs('4500'), 4500);
+  assert.equal(normalizeFirstContentMs('10'), 1_000, '1초 아래로는 내리지 않는다');
+  assert.equal(normalizeFirstContentMs('90000'), 30_000, '30초 위로는 올리지 않는다');
+  assert.equal(normalizeFirstContentMs('곧'), 10_000);
+  const w = world({ answer: envelope(tidyAnswer) });
+  const handler = createAssistJsonHandler({
+    authenticate: auth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
+    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+    genericReasoningEffort: 'medium', genericFirstContentMs: '15000',
+    userHashSecret: SECRET, fetchImpl: async (url, init) => { w.calls.push({ url: String(url), payload: JSON.parse(init.body) }); return new Response(JSON.stringify(envelope(tidyAnswer)), { status: 200 }); },
+    loadTrees: async () => [ownTree()], log: () => {}
+  });
+  await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) });
+  assert.equal(w.calls[0].payload.reasoning_effort, 'medium');
+  assert.equal(w.calls[0].payload.first_content_ms, 15_000);
+});
+
+test('#2709 user_tier·user_hash 는 서버가 정한 값만 보낸다(브라우저가 보낸 값은 쓰지 않는다)', async () => {
+  const w = world({ answer: envelope(tidyAnswer), unlimited: { userTier: async () => 'max' } });
+  await w.call(TIDY_PATH, { tree_id: 'tree-own', user_tier: 'unlimited', user_hash: 'f'.repeat(64) });
+  const sent = w.calls[0].payload;
+  assert.equal(sent.user_tier, 'max', '서버가 정한 등급만');
+  assert.match(sent.user_hash, /^[0-9a-f]{64}$/);
+  assert.notEqual(sent.user_hash, 'f'.repeat(64), '브라우저가 보낸 해시는 쓰지 않는다');
+});
+
+test('#2709 일반 창구가 user_tier 를 모르는 필드라며 400 하면 필드 없이 한 번만 다시 보낸다', async () => {
+  const calls = [];
+  const support = { shouldSend: () => true, markUnsupported: () => { support.unsupported = true; }, markSupported: () => {} };
+  const handler = createAssistJsonHandler({
+    authenticate: auth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
+    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
+    unlimited: { userTier: async () => 'max' }, tierSupport: support, loadTrees: async () => [ownTree()], log: () => {},
+    fetchImpl: async (url, init) => {
+      const payload = JSON.parse(init.body);
+      calls.push(payload);
+      if (payload.user_tier) {
+        return new Response(JSON.stringify({ error: { details: [{ field: 'user_tier', reason: 'unknown_field' }] } }), { status: 400 });
+      }
+      return new Response(JSON.stringify(envelope(tidyAnswer)), { status: 200 });
+    }
+  });
+  const res = await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) });
+  assert.equal(calls.length, 2);
+  assert.equal('user_tier' in calls[0], true);
+  assert.equal('user_tier' in calls[1], false);
+  assert.equal(support.unsupported, true);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+});
+
+// ── 4. 지금 서버의 응답 검사가 그대로 돈다 ────────────────────────────────────
+test('#2709 일반 창구 답도 지금 검사를 그대로 탄다 — 없는 id·한도 초과·긴 태그는 버리고 partial', async () => {
+  const answer = {
+    status: 'ok',
+    tag_proposals: [
+      { moment_id: 'ghost', tags: ['노래:봄날'] },
+      { moment_id: 'm1', tags: ['노래:봄날', '가수:에이', '무대:가요제', '네번째태그', '가'.repeat(25)] },
+      { moment_id: 'm1', tags: ['노래:다른'] }
+    ]
+  };
+  const w = world({ answer: envelope(answer) });
+  const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.status, 'partial', '버린 것이 있으면 partial');
+  assert.deepEqual(res.body.proposals, [{ moment_id: 'm1', tags: ['노래:봄날', '가수:에이', '무대:가요제'] }], '없는 id·중복 순간·네번째 태그·25자 태그는 버린다');
+  assert.deepEqual(w.usage, ['assist_tree_tidy']);
+});
+
+test('#2709 일반 창구 답이 모양을 어기면 지금처럼 unavailable로 알린다(재시도 없음)', async () => {
+  for (const bad of [{ status: 'ok', tag_proposals: 'nope' }, { status: 'ok' }, { status: 'unavailable', tag_proposals: [] }]) {
+    const w = world({ answer: envelope(bad) });
+    const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.equal(w.calls.length, 1, '한 번만 보낸다');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { status: 'unavailable', proposals: [] });
+    assert.deepEqual(w.usage, ['assist_tree_tidy_unavailable']);
+  }
+});
+
+test('#2709 일반 창구 봉투의 text 가 JSON 이 아니거나 없으면 502 assist_invalid_response', async () => {
+  for (const body of [
+    { status: 'ok', text: 'not json' },
+    { status: 'ok' },
+    { status: 'ok', text: '[]' },
+    '{'
+  ]) {
+    const w = world({ answer: body });
+    const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.equal(w.calls.length, 1);
+    assert.equal(res.status, 502, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'assist_invalid_response');
+  }
+  // 창구가 스스로 실패를 알린 봉투는 모양 문제가 아니라 창구 실패(502 assist_unreachable)다.
+  const w = world({ answer: { status: 'error' } });
+  const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.equal(res.status, 502);
+  assert.equal(res.body.error.code, 'assist_unreachable');
+});
+
+test('#2709 일반 창구의 400·422·500 은 502로, 시간 초과는 504로 알리고 다시 보내지 않는다', async () => {
+  for (const [mode, code, status] of [[400, 'assist_request_invalid', 502], [422, 'assist_invalid_response', 502], [500, 'assist_unreachable', 502], [502, 'assist_unreachable', 502], ['timeout', 'assist_timeout', 504]]) {
+    const w = world({ mode, answer: envelope(tidyAnswer) });
+    const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.equal(w.calls.length, 1, `${String(mode)}: 한 번만 보낸다`);
+    assert.equal(res.status, status, `${String(mode)}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.error.code, code);
+    assert.deepEqual(w.usage, ['assist_tree_tidy_failed']);
+  }
+});
+
+test('#2709 한도(429 또는 봉투 status limited)는 지금처럼 200 status limited 이고 제안은 비운다', async () => {
+  for (const mode of [429, 'limited-envelope']) {
+    const w = world({ mode: mode === 429 ? 429 : 'ok', answer: mode === 429 ? null : { status: 'limited' } });
+    const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.equal(w.calls.length, 1);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { status: 'limited', proposals: [] });
+    assert.deepEqual(w.usage, ['assist_tree_tidy_limit']);
+  }
+});
+
+test('#2709 find 가 일반 창구에서 실패하면 지금처럼 503 find_unavailable, 400 이면 400 find_invalid_request', async () => {
+  const timeoutWorld = world({ mode: 'timeout', answer: null });
+  const timeoutRes = await timeoutWorld.call(FIND_PATH, { query: '봄날' });
+  assert.equal(timeoutWorld.calls.length, 1);
+  assert.equal(timeoutRes.status, 503);
+  assert.equal(timeoutRes.body.error.code, 'find_unavailable');
+  const badWorld = world({ mode: 400, answer: null });
+  const badRes = await badWorld.call(FIND_PATH, { query: '봄날' });
+  assert.equal(badRes.status, 400);
+  assert.equal(badRes.body.error.code, 'find_invalid_request');
+  const limitedWorld = world({ mode: 429, answer: null });
+  const limitedRes = await limitedWorld.call(FIND_PATH, { query: '봄날' });
+  assert.equal(limitedRes.status, 503);
+  assert.equal(limitedRes.body.error.code, 'find_unavailable');
+});
+
+test('#2709 로그인하지 않으면 두 경로 모두 401 이고 창구를 부르지 않는다', async () => {
+  const w = world({ answer: envelope(tidyAnswer) });
+  const handler = createAssistJsonHandler({
+    authenticate: noAuth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
+    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
+    fetchImpl: async () => { w.calls.push({}); return new Response('{}', { status: 200 }); },
+    loadTrees: async () => [ownTree()], log: () => {}
+  });
+  const res = await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) });
+  assert.equal(res.status, 401);
+  assert.equal(w.calls.length, 0);
+});
+
+// ── 5. 단위: 요청 만들기·응답 풀기 ────────────────────────────────────────────
+test('#2709 일반 창구 요청 만들기는 네 모드 모두 schema 를 갖고, user_hash 가 없으면 만들지 않는다', () => {
+  for (const lane of ['find', 'intro', 'tree_tidy', 'tree_review']) {
+    const body = buildGenericAssistBody({ lane, payload: { mode: lane, user_hash: 'a'.repeat(64), [`${lane}`]: { ok: 1 } } });
+    assert.equal(body.response_schema, ASSIST_GENERIC_SCHEMA[lane]);
+    assert.equal(body.reasoning_effort, ASSIST_GENERIC_DEFAULT_REASONING_EFFORT);
+    assert.equal(body.first_content_ms, ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS);
+    assert.deepEqual(JSON.parse(body.messages[0].content), { [lane]: { ok: 1 } });
+  }
+  assert.equal(buildGenericAssistBody({ lane: 'tree_tidy', payload: { mode: 'tree_tidy' } }), null);
+  assert.equal(buildGenericAssistBody({ lane: 'unknown', payload: { user_hash: 'a'.repeat(64) } }), null);
+});
+
+test('#2709 일반 창구 주소는 https 만 받고 /v1/tasks/generic 을 한 번만 붙인다', () => {
+  assert.equal(genericAssistEndpoint('https://generic.example'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('https://generic.example/'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('https://generic.example/v1/tasks/generic'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('http://generic.example'), null);
+  assert.equal(genericAssistEndpoint('https://user:pass@generic.example'), null);
+  assert.equal(genericAssistEndpoint(''), null);
+});
+
+test('#2709 응답 풀기는 답 객체만 통과시키고 칸 검사는 부르는 쪽에 맡긴다', () => {
+  assert.deepEqual(parseGenericAssistAnswer('find', { ok: true, results: [], partial: true }), { results: [], partial: true });
+  assert.equal(parseGenericAssistAnswer('find', { ok: false, results: [] }), null);
+  assert.equal(parseGenericAssistAnswer('find', { ok: true }), null);
+  assert.deepEqual(parseGenericAssistAnswer('tree_tidy', { tag_proposals: [] }), { status: 'ok', tag_proposals: [] });
+  assert.deepEqual(parseGenericAssistAnswer('tree_tidy', { status: 'partial', tag_proposals: [] }), { status: 'partial', tag_proposals: [] });
+  assert.deepEqual(parseGenericAssistAnswer('intro', { blurb_proposals: {} }), { status: 'ok', blurb_proposals: {} }, '칸 모양은 지금 서버 검사가 unavailable 로 바꾼다');
+  assert.equal(parseGenericAssistAnswer('tree_review', 'nope'), null);
+  assert.equal(parseGenericAssistAnswer('tree_review', []), null);
+  assert.equal(parseGenericAssistAnswer('unknown', { ok: true }), null);
+});
+
+test('#2709 주소·키가 없으면 일반 창구를 부르지 않고 unavailable 로 돌려준다', async () => {
+  let calls = 0;
+  const result = await requestGenericAssistJson({
+    lane: 'tree_tidy', url: '', key: '', payload: { mode: 'tree_tidy', user_hash: 'a'.repeat(64) },
+    fetchImpl: async () => { calls += 1; return new Response('{}', { status: 200 }); }
+  });
+  assert.equal(result.kind, 'unavailable');
+  assert.equal(calls, 0);
+  const noHash = await requestGenericAssistJson({
+    lane: 'tree_tidy', url: GENERIC_URL, key: GENERIC_KEY, payload: { mode: 'tree_tidy' },
+    fetchImpl: async () => { calls += 1; return new Response('{}', { status: 200 }); }
+  });
+  assert.equal(noHash.kind, 'invalid_request');
+  assert.equal(calls, 0);
+});
