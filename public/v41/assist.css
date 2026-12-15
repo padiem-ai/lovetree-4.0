@@ -121,6 +121,14 @@ body.lt-assist-floating[data-lt-assist=side] #stage>iframe{width:100%;margin-inl
 .lt-assist-msg[data-role=user]{align-self:flex-end;max-width:88%}
 .lt-assist-msg[data-role=user] p{padding:8px 12px;border-radius:var(--lt-r-card);background:var(--lt-primary);color:var(--lt-primary-ink)}
 .lt-assist-msg[data-role=assistant]>p{padding:8px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+.lt-assist-tool{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-stage);color:var(--lt-pearl);font:14px/1.5 var(--lt-ui);overflow-wrap:anywhere}
+.lt-assist-tool p{margin:0;white-space:pre-wrap}
+.lt-assist-tool :is(p,div):empty{display:none}
+.lt-assist-tool-note{color:var(--lt-muted);font-size:13px}
+.lt-assist-tool-contents,.lt-assist-tool-contents>div{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.lt-assist-tool :is(input:not([type=checkbox],[type=radio]),textarea,select){box-sizing:border-box;display:block;min-height:44px;min-width:0;width:100%;padding:8px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:16px/1.4 var(--lt-ui)}
+.lt-assist-tool-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.lt-assist-tool-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .lt-assist-greeting{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .lt-assist-greeting>p{padding:8px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
 /* 답 묶음 첫 줄 이름과 진행/완료 한 줄: 말풍선이 아니라 작은 안내 줄로 보인다. */

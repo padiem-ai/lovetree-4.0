@@ -2,9 +2,10 @@ import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { normalizeHideAi } from '../ai-reaction-settings.js';
 import { lockReportTarget } from './moderation-lock-postgres.js';
 import { blockedPairSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
+import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
-const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
+const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 // #1098 2단계 — 순간 단위 ♡·댓글 저장소(덧붙이기).
@@ -78,7 +79,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
     [productId,shareId,subjectId,kind,momentId]
    );
   },
-  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null}){
+  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
    // #1846 2단계: 일반 댓글(최신순) + 고른 부모들의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다(부모 없는 답글은 내보내지 않는다). 시험 계정(tester) 거름은 부모·답글 모두 같다.
    // #2246·#2249: 댓글을 막은 주인이면 ai_customer 댓글도 뺀다.
@@ -91,12 +92,12 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
         AND NOT ${blockedPairSql('$1','$5::text','c.subject_id')}
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}
-        AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
+        AND (c.status='visible' OR ${deletedCommentVisibleSql('c','$5','$6')} OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments d
-           WHERE d.product_id=c.product_id AND d.parent_id=c.comment_id AND d.status='visible'
+           WHERE d.product_id=c.product_id AND d.parent_id=c.comment_id AND (d.status='visible' OR ${deletedCommentVisibleSql('d','$5','$6')})
              AND NOT ${blockedPairSql('$1','$5::text','d.subject_id')})))
       ORDER BY c.created_at DESC LIMIT $4`,
-    [productId,shareId,momentId,limit,viewerSubjectId]
+    [productId,shareId,momentId,limit,viewerSubjectId,deletedAfter]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
@@ -105,12 +106,12 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
        FROM lovetree_community_comments c
        LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment'
-        AND c.parent_id=ANY($4::text[]) AND c.status='visible'
+        AND c.parent_id=ANY($4::text[]) AND (c.status='visible' OR ${deletedCommentVisibleSql('c','$5','$6')})
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
         AND NOT ${blockedPairSql('$1','$5::text','c.subject_id')}
       ORDER BY c.created_at ASC`,
-    [productId,shareId,momentId,ids,viewerSubjectId]
+    [productId,shareId,momentId,ids,viewerSubjectId,deletedAfter]
    );
    return [...parents,...replies].map(row=>({...commentRow(row),aiTester:row.author_role===ROLE_AI_CUSTOMER}));
   },

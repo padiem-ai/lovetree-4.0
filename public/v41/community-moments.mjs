@@ -168,10 +168,10 @@ let soundButton=null;
  const railButtons=[
   {icon:'♡',label:t('explore.railHeart'),action:()=>toggleHeart()},
   {icon:bubbleIcon(),label:t('explore.comments'),action:()=>{const item=current();if(!item)return;if(!item.shareId){unsharedNotice(t('explore.comments'));return;}openComments();}},
-  {icon:'＋',label:t('explore.railSave'),action:()=>current()&&openAddDialog(current())},
+  {openEntry:'add',icon:'＋',label:t('explore.railSave'),action:()=>current()&&openAddDialog(current())},
   // #1918 13번: 공유 안 한 내 순간의 '트리'는 없는 공유 주소 대신 내 트리(그 순간)로 간다.
   // #1443 3단계(11-27 결정 6): 순간에서 들어가는 방문은 트리 보기 — 그 순간까지 길이 켜진다. 돌아오면 보던 순간·재생 위치로.
-  {icon:treeIcon(),label:t('explore.tabTrees'),action:()=>{const item=current();if(!item)return;if(item.shareId){resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:item.shareId,view:'tree',momentId:item.id});return;}if(!onOpenOwnMoment?.(item))notify?.(t('explore.unsharedMineMoment'));}},
+  {openEntry:'tree',icon:treeIcon(),label:t('explore.tabTrees'),action:()=>{const item=current();if(!item)return;if(item.shareId){resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:item.shareId,view:'tree',momentId:item.id});return;}if(!onOpenOwnMoment?.(item))notify?.(t('explore.unsharedMineMoment'));}},
   {icon:'↗',label:t('shell.share'),action:()=>current()&&copyShare(current())}
  ];
  const {commentsButton,addButton}=attachRailButtons(railButtons,rail);

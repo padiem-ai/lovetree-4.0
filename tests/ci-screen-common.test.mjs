@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TEST_OWNERS,COMMON_OWNER_TESTS} from '../tools/ci/screen-owners.mjs';
+import {TEST_OWNERS,COMMON_OWNER_TESTS,SCREEN_SOURCE_TESTS} from '../tools/ci/screen-owners.mjs';
 import {jobTestFiles,selectJobs,selectScreens,SELECTABLE_JOBS} from '../tools/ci/screen-changes.mjs';
 import {screenInvocations,invocationSignatures} from '../tools/ci/screen-invocations.mjs';
 import {checkScreenResults} from '../tools/ci/screen-results.mjs';
@@ -17,8 +17,15 @@ const signatures=invocationSignatures(actual);
 // #1925: 긴 공통 잡 A·B를 넷(A·B·C·D)으로 나눴다. 공통 소유 시험은 이 네 잡에만 있다.
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 // #2295: 첫 화면 잡 제한 시간을 12분에서 20분으로 올렸다. 이 네 파일만 기준 스냅샷의 시간 제한을 따른다.
+// #2761의 방문 묶음 단계가 더해지면서 저장·재적재 잡도 같은 이유로 20분으로 올렸다.
 const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.test.mjs','tests/v41-home-discover-history-1289.test.mjs','tests/v41-home-screen-952.test.mjs'];
-const raiseHomeTimeout=s=>homeRaised.some(file=>s.includes('"file":"'+file+'"'))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
+const reloadRaised=['tests/v41-book-play-584.test.mjs','tests/v41-explore-1918.test.mjs','tests/v41-explore-2633.test.mjs','tests/v41-explore-card-count-pad-2235.test.mjs','tests/v41-explore-card-story-2270.test.mjs','tests/v41-explore-cycle-2318.test.mjs','tests/v41-explore-moments-1025.test.mjs','tests/v41-explore-moments-orientation-2271.test.mjs','tests/v41-explore-sort-search-1363.test.mjs','tests/v41-explore-views-2270.test.mjs','tests/v41-moment-list-2614.test.mjs','tests/v41-stage-same-video-2627.test.mjs','tests/v41-tree-check-2521.test.mjs','tests/v41-visit-caption-1765.test.mjs','tests/v41-visit-moments-entry-2271.test.mjs'];
+const reloadSigs=new Set(Object.values(baseline.jobs['screen-reload']||[]).map(e=>e.file+'\u0000'+e.command));
+const raiseHomeTimeout=s=>{
+  let obj; try{obj=JSON.parse(s);}catch{return s;}
+  if(obj.timeoutMinutes!==12||!(homeRaised.includes(obj.file)||reloadSigs.has(obj.file+'\u0000'+obj.command)))return s;
+  obj.timeoutMinutes=20; return JSON.stringify(obj);
+};
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
   assert.deepEqual(COMMON_OWNER_TESTS,
@@ -53,7 +60,9 @@ test('#1611 이전 시험 실행은 빠짐 없이 이어지고 실행 목록은 
     remaining.splice(at,1);
   }
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
-  assert.deepEqual(unique,Object.keys(TEST_OWNERS).sort(),'실행 파일 목록 = 소유 표(등록 누락·소유 없는 등록 0)');
+  // #2750: 소스 소유로 골라지는 시험은 기준 잡 명령에 없어도 된다 — 화면 계획이 별도 항목으로 더한다.
+  const ownedDynamic=new Set(Object.values(SCREEN_SOURCE_TESTS).flat());
+  assert.deepEqual(unique,Object.keys(TEST_OWNERS).filter(file=>!ownedDynamic.has(file)||unique.includes(file)).sort(),'실행 파일 목록 = 소유 표(등록 누락·소유 없는 등록 0)');
   assert.deepEqual(Object.keys(jobs).sort(),Object.keys(baseline.jobs).sort(),'실행 잡 목록 = 기준 파일');
   assert.deepEqual(signatures,invocationSignatures(Object.values(baseline.jobs).flat()),
     '워크플로 실행 = 기준 파일(tools/ci/screen-commands.mjs 출력): 인수·환경·시간 제한·재시도까지');
@@ -137,10 +146,10 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   };
   for(const [job,name] of Object.entries(required))
     assert.ok(body(job).includes('    name: '+name),job+' 필수 검사 이름 그대로');
-  assert.match(workflow,/cron: "0 2,10,18 \* \* \*"/);
+  assert.doesNotMatch(workflow,/\n  schedule:\n/);
   assert.match(workflow,/workflow_dispatch:/);
-  assert.match(body('screen-common-a'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_a/);
-  assert.match(body('screen-common-b'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_b/);
+  assert.match(body('screen-common-a'),/runs-on: ubuntu-latest/);
+  assert.match(body('screen-common-b'),/runs-on: ubuntu-latest/);
   // #1925: 공통 검사 조합은 잡마다 하나씩 돈다 — A는 a, D는 b, B는 c. C에는 공통 검사기가 없다.
   const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit-common\.test\.mjs/g)||[];
   for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-b','c']]){
@@ -155,7 +164,7 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   }
   assert.equal(auditRuns('screen-common-c').length,0,'C에는 공통 검사기가 없다');
   for(const key of ['c','d'])
-    assert.match(body('screen-common-'+key),new RegExp('runs-on: .*needs\\.runner_picker\\.outputs\\.screen_common_'+key));
+    assert.match(body('screen-common-'+key),/runs-on: ubuntu-latest/);
   const deps=body('preview').match(/needs: \[([^\]]+)\]/)?.[1].split(',').map(s=>s.trim());
   assert.ok(deps);
   for(const name of common)assert.ok(deps.includes(name),name+' 필수 집계 의존성');
@@ -223,7 +232,7 @@ test('#1639 실행 워크플로의 merge 판으로 화면 선택·실행기·모
     const next=tail.slice(3+name.length).search(/\n  [a-z0-9-]+:\n/);
     return next<0?tail:tail.slice(0,3+name.length+next);
   };
-  for(const job of ['screen-changes','runner_picker','deploy','preview']){
+  for(const job of ['screen-changes','deploy','preview']){
     const checkout=jobBody(job).match(/- uses: actions\/checkout@v4\n\s+with:\n\s+ref: ([^\n]+)/);
     assert.ok(checkout,job+' 체크아웃 설정');
     assert.match(checkout[1],/github\.sha/,'실행 워크플로의 merge SHA');
