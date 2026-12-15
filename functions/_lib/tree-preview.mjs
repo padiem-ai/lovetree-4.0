@@ -70,8 +70,9 @@ function homeRedirectJs() {
   return 'location.replace(location.origin+(location.hostname==="lovetree.padiem.net"?"/":"/v41/"))';
 }
 
-function shareRedirectJs(shareId, view) {
-  return `location.replace(location.origin+(location.hostname==="lovetree.padiem.net"?"/":"/v41/")+"#share/${shareId}/${view}")`;
+function shareRedirectJs(shareId, view, reel = false) {
+  const screen = reel ? 'book' : view;
+  return `location.replace(location.origin+(location.hostname==="lovetree.padiem.net"?"/":"/v41/")+"#share/${shareId}/${screen}${reel ? '?reel=1' : ''}")`;
 }
 
 // 봇에게 줄 HTML. og:url·canonical 은 운영 주소 기준(#541)으로 고정한다.
@@ -154,6 +155,7 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
       return jsonError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
     }
     const shareId = url.pathname.replace(/^\/t\/?/, '');
+    const reel = url.searchParams.get('reel') === '1';
     const bot = isBotUserAgent(request.headers.get('user-agent') || '');
     const canceled = () => respondHtml(request, cardHtml({
       titleTag: `${CANCELED_TITLE} · 러브트리`,
@@ -181,11 +183,11 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
         image: CARD_IMAGE_URL,
         defaultImage: true,
         canonical: `https://${PRODUCTION_HOST}${url.pathname}`,
-        appHref: appShareUrl(url, shareId, 'book'),
-        redirectJs: shareRedirectJs(shareId, 'book'),
+        appHref: appShareUrl(url, shareId, 'book', reel),
+        redirectJs: shareRedirectJs(shareId, 'book', reel),
         noindex: true
       });
-      return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book'));
+      return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
     }
 
     let read = null;
@@ -209,17 +211,17 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
           image: card.image,
           defaultImage: card.image === CARD_IMAGE_URL,
           canonical,
-          appHref: appShareUrl(url, shareId, card.view),
-          redirectJs: shareRedirectJs(shareId, card.view),
+          appHref: appShareUrl(url, shareId, card.view, reel),
+          redirectJs: shareRedirectJs(shareId, card.view, reel),
           // 검색을 열기 전에는 공유 카드도 noindex(링크 미리보기는 그대로 보인다).
           noindex: searchOpen !== true
         });
         return respondHtml(request, html);
       }
-      return respondRedirect(request, appShareUrl(url, shareId, card.view));
+      return respondRedirect(request, appShareUrl(url, shareId, card.view, reel));
     }
     if (canceledShare) {
-      return bot ? canceled() : respondRedirect(request, appShareUrl(url, shareId, 'book'));
+      return bot ? canceled() : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
     }
     // 서버에 닿지 못했거나 예상 밖 응답 — 중립 기본 카드(noindex)를 주고, 사람은 공유 주소로 보낸다.
     const html = cardHtml({
@@ -229,10 +231,10 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
       image: CARD_IMAGE_URL,
       defaultImage: true,
       canonical: `https://${PRODUCTION_HOST}/t/${shareId}`,
-      appHref: appShareUrl(url, shareId, 'book'),
-      redirectJs: shareRedirectJs(shareId, 'book'),
+      appHref: appShareUrl(url, shareId, 'book', reel),
+      redirectJs: shareRedirectJs(shareId, 'book', reel),
       noindex: true
     });
-    return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book'));
+    return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
   };
 }

@@ -149,6 +149,8 @@ test('링크를 만들면 열어 보기 주소가 채워진다(#538: 둘러보�
     assert.match(h.els['share-feedback'].textContent, /공개 상태와 둘러보기 설정은 그대로/);
     assert.equal(h.els['share-open'].href, 'https://lovetree-4-0.pages.dev/t/share-1');
     assert.equal(h.els['share-open'].hidden, false);
+    assert.equal(h.els['share-reel-open'].href, 'https://lovetree-4-0.pages.dev/t/share-1?reel=1', '#2251: 만든 공유의 릴 주소를 채운다');
+    assert.equal(h.els['share-reel-copy'].dataset.url, 'https://lovetree-4-0.pages.dev/t/share-1?reel=1');
     assert.equal(h.stage(), 'done,done,done', '세 단계 모두 끝');
     assert.match(h.next(), /복사하거나 열어 보세요/);
   } finally { h.restore(); }
@@ -162,6 +164,19 @@ test('복사하면 복사했어요 안내를 role=status 자리에 띄운다', a
     await h.els['share-create'].onclick();
     await h.els['share-copy'].onclick();
     assert.equal(h.els['share-copy-note'].textContent, '복사했어요.');
+  } finally { h.restore(); }
+});
+
+test('#2251 만든 공유의 릴 주소를 복사할 수 있다', async () => {
+  const copied = [];
+  const h = shareHarness({clipboard: {writeText: async text => { copied.push(text); }}});
+  try {
+    await h.messages.openSharePanel();
+    await h.els['share-preview'].onclick();
+    await h.els['share-create'].onclick();
+    await h.els['share-reel-copy'].onclick();
+    assert.deepEqual(copied, ['https://lovetree-4-0.pages.dev/t/share-1?reel=1']);
+    assert.match(h.els['share-copy-note'].textContent, /릴 주소를 복사했어요/);
   } finally { h.restore(); }
 });
 

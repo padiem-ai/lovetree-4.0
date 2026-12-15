@@ -73,6 +73,15 @@ test('사람에게는 지금 공유 주소 형식(#share/<id>/<view>)으로 302 
   assert.equal(prod.headers.get('location'), `${PROD}/#share/${SHARE_ID}/board`);
 });
 
+test('#2251 릴 공유 주소(?reel=1)는 책 릴 주소로 302 를 보내고 봇 카드에도 릴 표시를 남긴다', async () => {
+  const dev = await call(`${DEV}/t/${SHARE_ID}?reel=1`, { fetcher: recorder(jsonReply(READ)) });
+  assert.equal(dev.status, 302);
+  assert.equal(dev.headers.get('location'), `${DEV}/v41/#share/${SHARE_ID}/book?reel=1`);
+  const bot = await call(`${DEV}/t/${SHARE_ID}?reel=1`, { ua: 'facebookexternalhit/1.1', fetcher: recorder(jsonReply(READ)) });
+  const html = await bot.text();
+  assert.match(html, new RegExp(`#share/${SHARE_ID}/book\\?reel=1`));
+});
+
 test('첫 순간이 YouTube 가 아니면 기본 카드 그림을 쓴다', async () => {
   const read = structuredClone(READ);
   read.tree.moments[0].url = 'https://example.com/photo.jpg';

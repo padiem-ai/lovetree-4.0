@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReelItems, REEL_FALLBACK_SECONDS } from '../public/v41/reel.mjs';
+import { buildReelItems, orderReelMoments, REEL_FALLBACK_SECONDS } from '../public/v41/reel.mjs';
+import { parseSelectionRoute, visitEntryRoute } from '../public/v41/selection-location.mjs';
 import { FALLBACK_SECONDS } from '../public/v41/playback-core.mjs';
 
 // #2251 2단계: 릴 목록 순수 함수 — 책 순서, 구간 규칙, 비공개 표식 제외.
@@ -62,4 +63,56 @@ test('#2251 릴 목록: 같은 영상이라도 순간마다 구간을 각각 담
   assert.equal(items.length, 2);
   assert.equal(items[0].videoId, items[1].videoId);
   assert.deepEqual(items.map((i) => [i.start, i.end]), [[5, 15], [50, 60]]);
+});
+
+test('#2251 릴 구간: 시작·끝이 없는 순간과 끝이 시작보다 앞인 순간도 30초로 계산한다', () => {
+  const items = buildReelItems([
+    yt('없음'),
+    yt('끝만', { endSeconds: 12 }),
+    yt('거꾸로', { startSeconds: 20, endSeconds: 10 }),
+    yt('같음', { startSeconds: 5, endSeconds: 5 }),
+    yt('음수', { startSeconds: 7, endSeconds: -3 }),
+  ], describe, titleOf, dateOf);
+  assert.deepEqual(items.map((i) => [i.id, i.start, i.end, i.fallback]), [
+    ['없음', 0, 30, true],
+    ['끝만', 0, 12, false],
+    ['거꾸로', 20, 50, true],
+    ['같음', 5, 35, true],
+    ['음수', 7, 37, true],
+  ]);
+});
+
+test('#2251 릴 순서: 보드에 저장된 순서(순위 y)가 있으면 그 순서를 따르고 없으면 책 순서다', () => {
+  const base = [yt('가'), yt('나'), yt('다'), yt('라')];
+  assert.deepEqual(orderReelMoments(base).map((m) => m.id), ['가', '나', '다', '라'], '저장 순서가 없으면 들어온 책 순서');
+  const ranked = [
+    { ...base[0], y: -10000 + 2 },
+    { ...base[1], y: -10000 + 0 },
+    { ...base[2], y: -10000 + 1 },
+    { ...base[3] },
+  ];
+  assert.deepEqual(buildReelItems(ranked, describe, titleOf, dateOf).map((i) => i.id), ['나', '다', '가', '라']);
+  const slots = [
+    { ...base[0], x: 450, y: 150 },
+    { ...base[1], x: 150, y: 500 },
+    { ...base[2], x: 750, y: 150 },
+  ];
+  assert.deepEqual(orderReelMoments(slots).map((m) => m.id), ['가', '다', '나'], '옛 핀보드 자리도 위→아래·왼쪽→오른쪽이다');
+});
+
+test('#2251 릴은 유튜브 순간만 담는다', () => {
+  const items = buildReelItems([
+    yt('유튜브'),
+    { ...yt('틱톡'), url: 'https://www.tiktok.com/@x/video/1234567890123456789', platform: 'tiktok', videoId: '1234567890123456789' },
+    { ...yt('비메오'), url: 'https://vimeo.com/123456', platform: 'vimeo', videoId: '123456' },
+  ], describe, titleOf, dateOf);
+  assert.deepEqual(items.map((i) => i.id), ['유튜브']);
+});
+
+test('#2251 공유 릴 주소: 받은 사람도 같은 릴 주소로 들어온다', () => {
+  assert.deepEqual(parseSelectionRoute('#share/public-token/book?reel=1'), {
+    scope: 'public', shareId: 'public-token', view: 'book', reel: true, explicit: true,
+  });
+  assert.equal(visitEntryRoute('public-token', { view: 'book', reel: true }), '#visit/public-token/book?reel=1');
+  assert.equal(visitEntryRoute('public-token', { view: 'board', reel: true }), '#visit/public-token/board?reel=1');
 });

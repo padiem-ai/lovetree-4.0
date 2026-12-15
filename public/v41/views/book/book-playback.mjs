@@ -386,6 +386,7 @@ async function connectPlayer(myToken) {
     const host = $('#pbPlayer');
     const item = currentItem();
     player = new YT.Player(host, {
+      host: 'https://www.youtube-nocookie.com',
       videoId: item.videoId,
       playerVars: {
         autoplay: 1,

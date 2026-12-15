@@ -22,7 +22,7 @@ export function fixtureTree() {
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님).
  * workspaceWrites: 쓰기가 필요한 호출자가 주입하는 (state, options) => { handle } 팩터리.
  */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, shareDenied = false, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
   const memberState = {version:1,trees:emptyAccount?[]:[tree,...extraTrees],prefs};
   if (workspaceWrites !== false && typeof workspaceWrites !== 'function') {
     throw new TypeError('workspaceWrites에는 작업공간 쓰기 팩터리를 넘겨 주세요.');
@@ -56,6 +56,7 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     if (fail.workspace && u.pathname === '/api/workspace') return failing(fail.workspace);
     if (fail.news && u.pathname.startsWith('/api/community/my-news')) return failing(fail.news);
     if (fail.community && u.pathname.startsWith('/api/community/') && !u.pathname.startsWith('/api/community/my-news')) return failing(fail.community);
+    if (shareDenied && (u.pathname === '/api/public/shares/' + SHARE_ID || u.pathname === '/api/public/visits/' + SHARE_ID)) return json(403, { ok: false, error: { code: 'share_private' }, message: '소유자가 이 트리를 나만 보기로 바꿨어요.' });
     if (u.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
     // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
     if (u.pathname === '/api/public/visits/' + SHARE_ID) return json(200, { ok: true, visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] });

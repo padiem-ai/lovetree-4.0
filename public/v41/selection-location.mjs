@@ -27,7 +27,8 @@ export function parseSelectionRoute(hash = '') {
   }
   if (path.startsWith('share/')) {
     const parts = path.split('/');
-    return {scope:'public', shareId:safe(parts[1]), view:viewName(parts[2] || 'book'), explicit:true};
+    const reel = new URLSearchParams(query).get('reel') === '1';
+    return {scope:'public', shareId:safe(parts[1]), view:viewName(parts[2] || 'book'), ...(reel ? {reel:true} : {}), explicit:true};
   }
   if (path.startsWith('visit/')) {
     const parts = path.split('/');

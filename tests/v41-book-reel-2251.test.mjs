@@ -38,6 +38,11 @@ function noVideoTree() {
   return { ...tree, inbox: false, createdAt: at(1), updatedAt: at(1), moments: tree.moments.map((m) => ({ ...m, links: m.links || [] })) };
 }
 
+function emptyTree() {
+  let tree = createTree({ subject: '빈 시험 트리', title: '순간', note: '', emotion: '설렘', date: '2026-11-01', url: 'https://example.com/photo.jpg' }, at(1));
+  return { ...tree, inbox: false, createdAt: at(1), updatedAt: at(1), moments: [] };
+}
+
 const FAKE_INIT = [
   "window.__reelCalls = [];",
   "window.__reelState = 1;",
@@ -48,14 +53,15 @@ const FAKE_INIT = [
   "    this.config = config;",
   "    this.events = config.events || {};",
   "    const vars = config.playerVars || {};",
+  "    this.host = config.host || 'https://www.youtube.com';",
   "    const iframe = document.createElement('iframe');",
   "    iframe.id = host.id || 'pbPlayer';",
   "    iframe.className = 'yt-frame';",
   "    this.iframe = iframe;",
-  "  iframe.src = 'https://www.youtube.com/embed/' + config.videoId + '?start=' + (vars.start || 0) + '&end=' + (vars.end || 0) + '&autoplay=' + (vars.autoplay ? 1 : 0);",
+  "  iframe.src = this.host + '/embed/' + config.videoId + '?start=' + (vars.start || 0) + '&end=' + (vars.end || 0) + '&autoplay=' + (vars.autoplay ? 1 : 0);",
   "    host.replaceWith(iframe);",
   "    window.__reelTime = vars.start || 0;",
-  "    window.__reelCalls.push({type:'construct', videoId:config.videoId, start:vars.start||0, end:vars.end||0});",
+  "    window.__reelCalls.push({type:'construct', videoId:config.videoId, start:vars.start||0, end:vars.end||0, host:config.host||''});",
   "    window.__reelPlayer = this;",
   "  }",
   "  playVideo(){ window.__reelCalls.push({type:'play'}); window.__reelState = 1; }",
@@ -65,7 +71,7 @@ const FAKE_INIT = [
   "  getCurrentTime(){ return window.__reelTime; }",
   "  getIframe(){ return this.iframe; }",
   "  destroy(){ window.__reelCalls.push({type:'destroy'}); try { this.iframe.remove(); } catch(e) {} }",
-  "  loadVideoById(args){ window.__reelCalls.push({type:'load', videoId:args.videoId, start:args.startSeconds||0, end:args.endSeconds||0}); window.__reelTime = args.startSeconds || 0; this.iframe.src = 'https://www.youtube.com/embed/' + args.videoId + '?start=' + (args.startSeconds||0) + '&end=' + (args.endSeconds||0) + '&autoplay=1'; }",
+  "  loadVideoById(args){ window.__reelCalls.push({type:'load', videoId:args.videoId, start:args.startSeconds||0, end:args.endSeconds||0}); window.__reelTime = args.startSeconds || 0; this.iframe.src = this.host + '/embed/' + args.videoId + '?start=' + (args.startSeconds||0) + '&end=' + (args.endSeconds||0) + '&autoplay=1'; }",
   "}",
   "window.YT = { Player: ReelFakePlayer };",
   "window.__reelFireState = (code) => { window.__reelState = code; const p = window.__reelPlayer; if (p && p.events.onStateChange) p.events.onStateChange({data:code}); };",
@@ -121,7 +127,7 @@ test('#2251 릴: 더보기 메뉴에 릴로 보기가 있고 첫 구간을 재�
   await withBrowser(async (browser, base) => {
     for (const width of [390, 1440]) {
       for (const theme of ['night', 'garden']) {
-        const height = width === 390 ? 844 : 900;
+        const height = width === 390 ? 740 : 900;
         const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, tree: reelTree() });
         try {
           await installFakePlayer(ctx, page);
@@ -150,8 +156,9 @@ test('#2251 릴: 더보기 메뉴에 릴로 보기가 있고 첫 구간을 재�
           const first = calls.find((c) => c.type === 'construct');
           assert.deepEqual({ videoId: first.videoId, start: first.start, end: first.end }, { videoId: IDS[0], start: 90, end: 100 },
             `${width}/${theme}: 첫 순간이 그 구간 시작·끝으로 재생 요청됨`);
+          assert.equal(first.host, 'https://www.youtube-nocookie.com', `${width}/${theme}: youtube-nocookie 퍼가기만 쓴다`);
           const src = await frame.locator('#pbPlayer').getAttribute('src');
-          assert.match(src || '', /embed\//, `${width}/${theme}: 재생기 틀 주소`);
+          assert.match(src || '', /^https:\/\/www\.youtube-nocookie\.com\/embed\//, `${width}/${theme}: 재생기 틀 주소는 nocookie`);
           assert.match(src || '', /start=90/, `${width}/${theme}: 재생기 주소 start=90`);
           assert.match(src || '', /end=100/, `${width}/${theme}: 재생기 주소 end=100`);
           const measured = await frame.evaluate(() => {
@@ -197,7 +204,7 @@ test('#2251 릴: 끝나면 다음으로, 이전·멈춤·Esc, 재생 불가 건�
 }, async () => {
   if (unavailable) assert.fail(unavailable);
   await withBrowser(async (browser, base) => {
-    const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 844, theme: 'night', tree: reelTree() });
+    const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 740, theme: 'night', tree: reelTree() });
     try {
       await installFakePlayer(ctx, page);
       const frame = bookFrameOf(page);
@@ -254,6 +261,8 @@ test('#2251 릴: 끝나면 다음으로, 이전·멈춤·Esc, 재생 불가 건�
       await frame.waitForFunction(() => !document.querySelector('#pbDone').hidden, null, { timeout: 10000 });
       const doneSkip = await frame.evaluate(() => document.querySelector('#pbSkipCount').textContent);
       assert.match(doneSkip, /1개/, '끝 화면에서도 건너뜀 수가 남는다');
+      const doneStatus = await frame.locator('#pbStatus').innerText();
+      assert.match(doneStatus, /마지막 순간까지 봤어요/, '마지막 순간 뒤 끝 안내를 보여 준다');
       await screenshot(page, 'reel-done-390-night');
       // Esc로 끝내기
       await frame.locator('#pbClose').focus();
@@ -265,36 +274,76 @@ test('#2251 릴: 끝나면 다음으로, 이전·멈춤·Esc, 재생 불가 건�
   });
 });
 
-test('#2251 릴: 영상 순간이 없으면 항목이 없다(390)', {
+test('#2251 릴: 영상 순간이 없거나 순간이 0개인 트리에는 항목이 없다(390)', {
   skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
-  timeout: 180000
+  timeout: 240000
 }, async () => {
   if (unavailable) assert.fail(unavailable);
   await withBrowser(async (browser, base) => {
-    const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 844, theme: 'night', tree: noVideoTree() });
+    for (const [label, tree] of [['영상 없음', noVideoTree()], ['순간 0개', emptyTree()]]) {
+      const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 740, theme: 'night', tree });
+      try {
+        if (label === '순간 0개') {
+          const frame = bookFrameOf(page);
+          if (frame) {
+            const count = await frame.evaluate(() => document.querySelectorAll('#bookReelOpen').length);
+            assert.equal(count, 0, '순간이 0개면 릴 항목이 없어야 한다');
+            const items = await frame.evaluate(() => window.__TRACK59__?.playbackItems?.() || []);
+            assert.deepEqual(items, [], '순간이 0개면 릴 목록이 비어 있다');
+          }
+          assert.equal(await page.locator('#playback.open').count(), 0, '순간이 0개면 릴 재생기가 열리지 않는다');
+          continue;
+        }
+        const frame = bookFrameOf(page);
+        assert.ok(frame, '책 프레임이 열린다');
+        const count = await frame.evaluate(() => document.querySelectorAll('#bookReelOpen').length);
+        assert.equal(count, 0, '영상 순간이 없으면 릴 항목이 없어야 한다');
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+});
+
+test('#2251 릴: 남의 비공개 공유는 릴 주소로 들어와도 열리지 않는다(390)', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 240000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 740, theme: 'night', tree: reelTree(), shareDenied: true });
     try {
-      const frame = bookFrameOf(page);
-      assert.ok(frame, '책 프레임이 열린다');
-      const count = await frame.evaluate(() => document.querySelectorAll('#bookReelOpen').length);
-      assert.equal(count, 0, '영상 순간이 없으면 릴 항목이 없어야 한다');
+      await page.goto(base + '/v41/#share/' + SHARE_ID + '/book?reel=1', { waitUntil: 'load' });
+      await page.waitForFunction(() => {
+        const empty = document.querySelector('#empty');
+        return empty && !empty.hidden && /이 공유는 볼 수 없어요/.test(empty.textContent);
+      }, null, { timeout: 30000 });
+      const shown = await page.evaluate(() => ({
+        title: document.querySelector('#empty h1')?.textContent || '',
+        detail: document.querySelector('#empty p')?.textContent || '',
+        playback: document.querySelectorAll('#playback.open').length,
+      }));
+      assert.match(shown.title, /이 공유는 볼 수 없어요/, '비공개 공유는 릴 주소로도 열리지 않는다');
+      assert.match(shown.detail, /비공개/, '비공개라서 볼 수 없다고 알린다');
+      assert.equal(shown.playback, 0, '재생기가 열리지 않는다');
     } finally {
       await ctx.close();
     }
   });
 });
 
-test('#2251 릴: 방문 주소로 바로 들어가면 같은 순서로 열린다(390 밤)', {
+test('#2251 릴: 공유 릴 주소로 바로 들어가면 같은 순서로 열린다(390 밤)', {
   skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
   timeout: 300000
 }, async () => {
   if (unavailable) assert.fail(unavailable);
   await withBrowser(async (browser, base) => {
-    const { ctx, page } = await openShellState(browser, base, { kind: 'share', screen: 'book', width: 390, height: 844, theme: 'night', tree: reelTree() });
+    const { ctx, page } = await openShellState(browser, base, { kind: 'share', screen: 'book', width: 390, height: 740, theme: 'night', tree: reelTree() });
     try {
       await ctx.addInitScript(FAKE_INIT);
       await page.reload({ waitUntil: 'load' });
       await page.waitForFunction(() => window.LT41?.source === 'share', null, { timeout: 30000 });
-      await page.goto(base + '/v41/#visit/' + SHARE_ID + '/book?reel=1', { waitUntil: 'load' });
+      await page.goto(base + '/v41/#share/' + SHARE_ID + '/book?reel=1', { waitUntil: 'load' });
       await page.waitForFunction(() => window.LT41?.source === 'share', null, { timeout: 30000 });
       const frame = bookFrameOf(page);
       assert.ok(frame, '방문 책 프레임이 열린다');

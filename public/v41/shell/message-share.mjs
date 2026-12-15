@@ -57,10 +57,13 @@ export function createSharePanel(deps) {
     if (hasActive) $('share-created').hidden = true;
     if (active) {
       const url = shareUrlFor(active.id, active.view);
+      const reelUrl = shareUrlFor(active.id, active.view, {reel: true});
       $('share-current-url').textContent = url;
       $('share-current-url').title = url;
       $('share-current-open').href = url;
       $('share-current-copy').dataset.url = url;
+      $('share-current-reel-open').href = reelUrl;
+      $('share-current-reel-copy').dataset.url = reelUrl;
     }
     paintShareLineCopy();
     const showFlow = !hasActive || shareNewMode;
@@ -102,6 +105,12 @@ export function createSharePanel(deps) {
     try {
       await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');
       $('share-feedback').textContent = '공유 주소를 복사했어요.';
+    } catch { $('share-feedback').textContent = shareCopyFailure(); }
+  };
+  $('share-current-reel-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('share-current-reel-copy').dataset.url || '');
+      $('share-feedback').textContent = '릴 주소를 복사했어요.';
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   $('share-start-new').onclick = () => {
@@ -340,10 +349,13 @@ export function createSharePanel(deps) {
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); button.disabled = false; return; }
     forgetOwnPublicTrees();
     const url = shareUrlFor(answer.share.id, answer.share.view);
+    const reelUrl = shareUrlFor(answer.share.id, answer.share.view, {reel: true});
     $('share-url').value = url;
     $('share-url').dataset.shareId = answer.share.id;
     $('share-open').href = url;
     $('share-open').hidden = false;
+    $('share-reel-open').href = reelUrl;
+    $('share-reel-copy').dataset.url = reelUrl;
     // #2729: 생성 응답의 실제 상태를 그대로 반영한다. 링크 생성이 두 설정을 바꾸지는 않는다.
     void paintShareVisibility(answer.visibility);
     void paintShareDiscover(answer.discover);
@@ -367,6 +379,13 @@ export function createSharePanel(deps) {
       $('share-copy-note').textContent = '';
       $('share-feedback').textContent = '주소를 선택했어요. 복사해 주세요.';
     }
+  };
+  $('share-reel-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('share-reel-copy').dataset.url || '');
+      $('share-copy-note').textContent = '릴 주소를 복사했어요.';
+      $('share-feedback').textContent = '릴 주소를 복사했어요.';
+    } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   // 공개 여부·둘러보기 소개: 설정과 같은 두 칸 선택(44px). 상태 글 줄은 없다.
   async function paintShareDiscover(current = null) {

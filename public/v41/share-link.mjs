@@ -4,8 +4,11 @@ import {t} from './i18n/index.mjs';
 
 export function shareCopyFailure() { return t('common.shareCopyFailed'); }
 
-export function shareUrlFor(id, view) {
+export function shareUrlFor(id, view, { reel = false } = {}) {
   // #541: 복사할 주소는 미리보기 카드가 붙는 /t/<id>. view 는 서버가 주소에서 정하고,
   // 기존 #share/<id>/<view> 주소도 계속 열린다(앱 안 이동은 그 형식을 그대로 쓴다).
-  return new URL(`/t/${encodeURIComponent(id)}`, location.origin).href;
+  const url = new URL(`/t/${encodeURIComponent(id)}`, location.origin);
+  // #2251 2단계: 같은 공유의 하이라이트 릴을 여는 주소.
+  if (reel) url.searchParams.set('reel', '1');
+  return url.href;
 }
