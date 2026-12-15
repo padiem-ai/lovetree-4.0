@@ -173,3 +173,104 @@ test('#2567 트리: 태그 없는 순간 채워 줘 → 제안 카드 → 한 �
     } finally { await run.context.close(); }
   });
 });
+
+// 운영 자료·외부 창구 없이 화면과 저장 경로를 통과한다. 질문으로 링크를 보내지 않는다.
+function completion(name, args) {
+  const done = { status: 'ok', profile_version: 'lovetree.assist.v1', tools_supported: true,
+    next_action: { mode: 'tree_tidy', scope: 'tree' }, tool_call: { name, arguments: args } };
+  return `event: delta\ndata: {"delta":"이렇게 할까요?"}\n\nevent: complete\ndata: ${JSON.stringify(done)}\n\n`;
+}
+
+async function assertReadable(button) {
+  await button.hover();
+  const ratio = await button.evaluate(el => {
+    function luminance(color) {
+      const channels = color.match(/[\d.]+/g).slice(0, 3).map(value => Number(value) / 255)
+        .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return channels.reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+    }
+    const style = getComputedStyle(el);
+    const fg = luminance(style.color), bg = luminance(style.backgroundColor);
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `마우스를 올린 확인 단추 대비 ${ratio}`);
+}
+
+async function askTool(page, text) {
+  await page.locator('#assist-panel textarea[maxlength="500"][enterkeyhint="send"]').fill(text);
+  await page.locator('#assist-panel .lt-assist-send').click();
+}
+
+test('도구 카드: 1440·390 밤·정원에서 링크 입력은 로컬만, 취소와 공개 이중 확인, 되돌리기', { skip: SKIP, timeout: 140000 }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    for (const width of [1440, 390]) for (const theme of ['night', 'garden']) {
+      const run = await openAssist(browser, base, { width, height: width === 390 ? 844 : 900, theme });
+      const { page, record } = run;
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      try {
+        const original = structuredClone(record.workspace.state.trees[0].moments);
+        const shared = theme === 'garden';
+        const sent = [];
+        await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true,
+          trees: shared ? [{ treeId: 't1', shareId: 'public-test-000000000001' }] : [] } }));
+        await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { enabled: true, screenContextEnabled: true, toolExecutionEnabled: true } }));
+        await page.route('**/api/ai-assist/ask', route => {
+          sent.push(route.request().postDataJSON());
+          return route.fulfill({ contentType: 'text/event-stream', headers: { 'x-lt-assist-tools': '1' },
+            body: completion('add_moment', { target: 'current_tree' }) });
+        });
+        await page.locator('#assist-toggle').click();
+        await askTool(page, '링크로 새 순간을 담고 싶어');
+        await page.getByText('이렇게 할까요?', { exact: true }).waitFor({ timeout: 7000 });
+        assert.ok(sent[0].tool_names?.includes('add_moment'), '첫 질문의 도구 선언');
+        assert.ok(sent[0].tool_names.length <= 32);
+        if (!shared) assert.equal(sent[0].screen_context.items.length, 0);
+        const card = page.locator('#assist-panel [data-tool="add_moment"]');
+        await card.waitFor({ timeout: 5000 });
+        assert.equal(await page.locator('[data-next-action]').count(), 0);
+        assert.equal(record.puts.length, 0);
+        await card.locator('[data-step="cancel"]').click();
+        assert.equal(record.puts.length, 0);
+        await askTool(page, '링크를 직접 넣어서 담을게');
+        const url = 'https://example.test/spring';
+        await card.locator('input[type=url]').fill(url, { timeout: 5000 });
+        await card.locator('[data-step="preview"]').click();
+        const confirm = card.locator('[data-step="confirm"]');
+        await confirm.waitFor({ timeout: 5000 });
+        await assertReadable(confirm);
+        await confirm.scrollIntoViewIfNeeded();
+        assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-lt-theme')),
+          theme === 'garden' ? 'garden' : null, '실제 테마');
+        const geometry = await card.evaluate(el => {
+          const button = el.querySelector('[data-step="confirm"]');
+          const r = button.getBoundingClientRect();
+          return { fits: el.scrollWidth <= el.clientWidth && document.body.scrollWidth <= innerWidth,
+            hit: button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), height: r.height };
+        });
+        assert.ok(geometry.fits && geometry.hit && geometry.height >= 44, JSON.stringify({ width, theme, geometry }));
+        assert.equal(record.puts.length, 0);
+        await confirm.click();
+        if (shared) {
+          const publish = card.locator('[data-step="publish"]');
+          await publish.waitFor({ timeout: 5000 });
+          assert.equal(record.puts.length, 0);
+          await assertReadable(publish);
+          await publish.click();
+        }
+        const undo = page.locator('#undo-feedback:not([hidden]) button');
+        await undo.waitFor({ timeout: 8000 });
+        const saved = () => record.workspace.state.trees[0].moments;
+        assert.equal(saved().length, original.length + 1);
+        assert.ok(saved().some(moment => moment.url === url));
+        const restored = page.waitForResponse(res => res.url().endsWith('/api/workspace') && res.request().method() === 'PUT', { timeout: 8000 });
+        await undo.click();
+        await restored;
+        assert.deepEqual(saved().map(m => [m.id, m.title, m.parentId, m.note]), original.map(m => [m.id, m.title, m.parentId, m.note]));
+        assert.equal(sent.length, 2);
+        assert.equal(JSON.stringify(sent).includes(url), false);
+        assert.deepEqual(errors, []);
+      } finally { await run.context.close(); }
+    }
+  });
+});

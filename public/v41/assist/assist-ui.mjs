@@ -2,6 +2,7 @@
 // 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
 // #2567 2번: 쉬운 추가 판에서 글 질문은 기존 영상 검색(#2581 서버 길)으로 후보 카드를 그린다.
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
+import { toolCard } from './tool-card.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
@@ -556,6 +557,25 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (document.activeElement === toggle) toggle.blur();
   }
 
+  // 판을 다시 그려도 입력 중인 값과 확인 단계는 유지하되 다음 질문으로 넘기지 않는다.
+  const toolNodes = new WeakMap();
+  function pendingTool(offer) {
+    if (!toolNodes.has(offer)) {
+      const close = () => {
+        closeMini({ restoreFocus: false });
+        closePanel({ restoreFocus: false });
+      };
+      const finish = text => {
+        if (!offer.current()) return;
+        engine.dismissTool();
+        if (text) store.add({ role: 'assistant', kind: 'text', text });
+        else render();
+      };
+      toolNodes.set(offer, toolCard(offer, { h, t, close, finish }));
+    }
+    return toolNodes.get(offer);
+  }
+
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
     const card = view.composer && activeCard;
@@ -593,9 +613,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user'), showSpeaker: role === 'assistant' && previousRole !== 'assistant' }));
       previousRole = role;
     }
+    const offer = !card && engine.proposal?.();
+    if (offer) nodes.push(pendingTool(offer));
     view.log.replaceChildren(...nodes);
     if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
-    if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
+    if (messages.length !== lastCount || engine.isRunning() || offer) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     if (view.composer) {
       view.suggest.hidden = !!card || !suggestOpen;
@@ -730,6 +752,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function resetComposer() {
+    engine.dismissTool?.();
     if (activeCard) size = activeCard.previousSize;
     activeCard?.onClose();
     activeCard = null;
@@ -753,6 +776,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view || view.root.hidden) return;
     if (activeCard?.busy()) return;
     if (activeCard) resetComposer();
+    engine.dismissTool?.();
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
@@ -797,6 +821,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   function closeMini({ restoreFocus = true } = {}) {
     const view = views.mini;
     if (!view || view.root.hidden) return;
+    engine.dismissTool?.();
     view.root.hidden = true;
     miniAnchor?.setAttribute('aria-expanded', 'false');
     const anchor = miniAnchor;

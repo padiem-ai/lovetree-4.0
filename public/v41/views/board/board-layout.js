@@ -415,7 +415,7 @@ function writeBoardView(v) {
 
 // 사용자가 옮기거나 확대한 뒤 부른다. 화면 가운데의 무대 좌표와 배율을 기억한다.
 function noteUserView() {
-  if (innerWidth < 700 || cinema) return;
+  if (innerWidth < 700 || cinema || globalThis.__LT58?.transientNavigation) return;
   let vw = viewport.clientWidth,
     vh = viewport.clientHeight;
   userView = { cx: (vw / 2 - view.x) / view.z, cy: (vh / 2 - view.y) / view.z, z: view.z };
@@ -606,6 +606,7 @@ function zoomAtCenter(nz) {
 // #601: '다음 순간 보기'·'이전 순간 보기' 단추는 상세의 이어진 순간 카드로 대체됐다.
 // 전체 보기는 '처음으로' 돌아가는 단추이기도 하다: 기억한 자리를 지운다(다음에 열면 읽을 수 있는 처음 자리).
 function fitAllByUser() {
+  if (globalThis.__LT58?.transientNavigation) return fitAll(true);
   userView = null;
   userMoved = false;
   clearTimeout(viewSaveTimer);

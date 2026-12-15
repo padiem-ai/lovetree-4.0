@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_LINKS, validateState, validateTrash } from '../public/v41/domain.mjs';
+import { MAX_TRASH_BYTES, MAX_TRASH_ITEM_BYTES, momentRecords, pathRecord } from '../public/v41/trash-records.mjs';
 import { ApiError } from './errors.js';
 
-const MAX_TRASH_BYTES = 16 * 1024 * 1024;
 // 한 건당 상한(#2703 1단계 결정): 새로 휴지통에 넣는 항목은 4 MiB 이하여야 하고,
 // 넘으면 그 삭제를 막아 알린다. 이미 들어 있는 항목의 전체 보관 한도(16 MiB)는 그대로라
 // 기존에 들어 있던 큰 항목도 되살릴 수 있다.
-export const MAX_TRASH_ITEM_BYTES = 4 * 1024 * 1024;
+export { MAX_TRASH_ITEM_BYTES };
 const TRASH_AGE = 30 * 86400000;
 
 export function trashEntryBytes(entry) {
@@ -92,28 +92,6 @@ function withoutMoved(tree, keep) {
   };
 }
 
-function momentRecords(tree, next, treeIndex, deletedIds) {
-  const { moments, paths, ...shell } = tree;
-  const index = new Map(moments.map((moment, i) => [moment.id, i]));
-  const nextById = new Map(next.moments.map(m => [m.id, m]));
-  const records = new Map([...deletedIds].map(id => [id, {
-    kind: 'moment', treeId: tree.id, treeIndex, tree: shell, title: moments[index.get(id)].title,
-    momentId: id, moment: moments[index.get(id)], index: index.get(id), children: [], linkedFrom: [], paths: []
-  }]));
-  for (const m of moments) {
-    const after = nextById.get(m.id);
-    records.get(m.parentId)?.children.push({ id: m.id, relation: m.relation, ...(after ? { afterParentId: after.parentId, afterRelation: after.relation } : {}) });
-    for (const [linkIndex, id] of m.links.entries()) records.get(id)?.linkedFrom.push({ id: m.id, index: linkIndex });
-  }
-  const livePaths = new Set((next.paths ?? []).map(path => path.id));
-  for (const [pathIndex, path] of (paths ?? []).entries()) {
-    for (const [index, id] of path.momentIds.entries()) {
-      records.get(id)?.paths.push({ id: path.id, index, pathIndex, ...(!livePaths.has(path.id) ? { path } : {}) });
-    }
-  }
-  return [...records.values()];
-}
-
 export function inferredTrash(before, after, now, makeId = randomUUID) {
   if (!before?.trees.length) return [];
   const nextTrees = new Map(after.trees.map(tree => [tree.id, tree]));
@@ -142,10 +120,9 @@ export function inferredTrash(before, after, now, makeId = randomUUID) {
       if (gone.size) entries.push(...momentRecords(tree, next, index, gone));
       // 길이 사라진 것도 삭제다: 트리가 살아 있을 때만 길 항목을 따로 보관한다(트리째 지우면 트리 원본에 길이 포함된다).
       const livePathIds = new Set((next.paths ?? []).map(path => path.id));
-      const { moments: _moments, paths: _paths, ...shell } = tree;
       for (const [pathIndex, path] of (tree.paths ?? []).entries()) {
         if (!livePathIds.has(path.id)) {
-          entries.push({ kind: 'path', treeId: tree.id, treeIndex: index, tree: shell, title: path.title ?? '', pathId: path.id, path: { ...path }, index: pathIndex });
+          entries.push(pathRecord(tree, index, pathIndex));
         }
       }
     }

@@ -176,7 +176,13 @@ export function readScreen(ctx, item, doc, t) {
   if (!inner || !visible(frame) || inner.readyState === 'loading') return null;
   const screen = ctx.current === 'home.html' ? 'home' : screenOf(ctx.current);
   if (screen === 'home') return home(inner, ctx);
-  if (!inner.location.pathname.endsWith('/' + ctx.current)) return null;
+  // 배포판의 확장자 없는 주소도 받아들이되, 교체 중인 다른 프레임은 읽지 않는다.
+  const file = inner.location.pathname.split('/').at(-1);
+  if (!file || file.replace(/\.html$/, '') !== ctx.current.replace(/\.html$/, '')) return null;
+  // 부속 화면은 전용 선언만 보낸다. 그래프 점, 여정의 입력과 저장 결과는 보내지 않는다.
+  if (ctx.toolExecutionEnabled && ['track60-graph.html', 'first-journey.html'].includes(ctx.current)) {
+    return { screen: ctx.current === 'first-journey.html' ? 'home' : 'map', cards: [], auxiliary: ctx.current };
+  }
   if (screen === 'shelf') return shelf(inner, ctx);
   return Object.hasOwn(layouts, screen) ? openedTree(inner, ctx, screen) : null;
 }

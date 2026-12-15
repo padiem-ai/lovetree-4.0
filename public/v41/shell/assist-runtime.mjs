@@ -12,6 +12,7 @@ export function createAssistRuntime(ctx) {
   // #2521 2단계 A: 분류 점검 스위치 상태도 같은 읽기에 실린다. 꺼져 있으면 입구가 숨는다.
   let reviewEnabled = false;
   let screenContextEnabled = false;
+  let toolExecutionEnabled = false;
   let findStatusSubject = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
@@ -36,6 +37,9 @@ export function createAssistRuntime(ctx) {
       findEnabled,
       reviewEnabled,
       screenContextEnabled,
+      toolExecutionEnabled,
+      toolHost: ctx,
+      revision: snapshot.revision,
       hasMoments: owned ? trees.some(t => t.moments?.length || t.momentCount > 0) : undefined,
       shareId: ctx.activeShareId || lt?.shareId || '',
       accountId: ctx.visitorAccount?.handle || snapshot.subject || '',
@@ -110,6 +114,7 @@ export function createAssistRuntime(ctx) {
       findEnabled = false;
       reviewEnabled = false;
       screenContextEnabled = false;
+      toolExecutionEnabled = false;
       try {
         const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
         const state = await fetchAiAssistStatus();
@@ -117,6 +122,7 @@ export function createAssistRuntime(ctx) {
           findEnabled = state.findEnabled === true;
           reviewEnabled = state.reviewEnabled === true;
           screenContextEnabled = state.screenContextEnabled === true;
+          toolExecutionEnabled = state.toolExecutionEnabled === true;
           loaded.ui.render();
         }
       } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
