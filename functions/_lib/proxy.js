@@ -38,6 +38,8 @@ const YOUTUBE_THUMB_ITEM = /^\/api\/public\/youtube-thumb\/[A-Za-z0-9_-]{11}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
 const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
+const COMMUNITY_COMMENT_RESTORE = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}\/restore$/;
+const SCOPED_COMMENT_RESTORE = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}\/restore$/;
 const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{1,128}$/;
 // #2351 1단계: 신고 없이 바로 숨기기·보이기(관리자 PATCH 전용).
 const ADMIN_HIDE_SHARE = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}\/visibility$/;
@@ -98,6 +100,7 @@ function communityMethods(path) {
   if(action==='report')return new Set(['POST']);
   // #1918 10번: 차단 풀기는 DELETE(같은 공유 주소), 차단은 POST.
   if(action==='block')return new Set(['POST','DELETE']);
+  if(COMMUNITY_COMMENT_RESTORE.test(path)||SCOPED_COMMENT_RESTORE.test(path))return new Set(['POST']);
   if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);

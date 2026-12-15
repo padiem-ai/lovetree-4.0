@@ -76,14 +76,14 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const hideAi=await hideAiFor(share.subjectId);
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId,hideAi}));
   },
-  async comments(shareId,momentId,viewerSubjectId){
+  async comments(shareId,momentId,viewerSubjectId,{includeDeleted=false}={}){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
    const hideAi=await hideAiFor(share.subjectId);
-   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi,viewerSubjectId});
+   const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT,hideAi,viewerSubjectId,deletedAfter:includeDeleted?new Date(now()-30*24*60*60*1000).toISOString():null});
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
-   return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId}));
+   return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId,at:now()}));
   },
   async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
@@ -151,7 +151,7 @@ export function createMomentCommunityHandler({authenticate,service,productId,fal
    return {status:200,body:await service.react(who.subjectId,shareId,momentId,method==='PUT',kind),headers:NO_STORE};
   }
   if(rest==='/comments'){
-   if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(shareId,momentId,who?.subjectId||null)},headers:NO_STORE};}
+   if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(shareId,momentId,who?.subjectId||null,{includeDeleted:request?.query?.get?.('includeDeleted')==='1'})},headers:NO_STORE};}
    if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,shareId,momentId,body.body,clientKey(request),body.parentId)},headers:NO_STORE};}
   }
   const report=rest.match(/^\/comments\/([A-Za-z0-9_-]{1,80})\/report$/);
