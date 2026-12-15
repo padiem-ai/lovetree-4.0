@@ -3089,6 +3089,12 @@ jobs:
           fc-cache -f >/dev/null 2>&1 || true
           echo "한글 글꼴 $(fc-list :lang=ko | wc -l)개 · 대표 $(fc-match 'sans-serif:lang=ko' | head -1)"
           echo "한글 글꼴 준비 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: 공통 검사 종료 회귀
+        timeout-minutes: 1
+        env:
+          LT_SCREEN_AUDIT_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test tests/helper-close-1958.test.mjs
       # #1925: 나누기 전(B)처럼 접근성 시험이 빌드 없이 맨 먼저 돌고, 화면 전환 빈 프레임 시험은 그 뒤에 돈다 —
       # 잡이 뜨자마자 첫 시험으로 돌렸을 때 한 번 빈 프레임이 잡혔다(실행 46830579793).
       - name: 공통 소유 — 남은 접근성 항목 시험(#514, 건너뜀=실패)
