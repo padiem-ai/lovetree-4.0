@@ -88,6 +88,7 @@
       {"file":"tests/v41-token-color-886.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TOKEN_COLOR_886_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-common-c": [
+      {"file":"tests/helper-close-1958.test.mjs","command":"run: node --test","timeoutMinutes":1,"env":{"LT_SCREEN_AUDIT_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-a11y-514-remaining.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_A11Y514_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-frame-blank-996.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_FRAME_BLANK_REQUIRE":"'1'","LT_LOGO_HOME_REQUIRE":"'1'"},"retry":[]}
     ],
