@@ -174,3 +174,80 @@ test('#1576 D21 방문 복귀 스크롤은 늦은 높이 변화를 기다린 뒤
    await closeAll(()=>browser2.close(),()=>closeServer(server2));
   }
 });
+
+// D22: #2730 — 실제 포인터 클릭·늦은 썸네일·더 보기 덧붙임 뒤에도 원래 픽셀과 카드 위치를 함께 지킨다.
+test('#2730 D22 방문 복귀는 두 깊이·두 폭에서 원래 카드와 화면 안 위치로 돌아온다', {skip:unavailable||undefined,timeout:180000},async()=>{
+  if(unavailable)assert.fail(unavailable);
+  const anchorCards=Array.from({length:42},(_,i)=>({
+    ...cards[i%cards.length],shareId:'anchor-share-'+String(i+1).padStart(16,'0'),title:'복원 카드 '+(i+1),
+    cover:{title:'첫 순간',type:'youtube',url:'https://www.youtube.com/watch?v=a1111111111',thumbnailUrl:'https://i.ytimg.com/vi/a1111111111/hqdefault.jpg'}
+  }));
+  const server3=await serve({}, {port:Number(process.env.LT_TEST_PORT||0)});
+  const base='http://127.0.0.1:'+server3.address().port;
+  const browser3=await chromium.launch({headless:true});
+  const measurements=[];
+  try{
+    if(output)await mkdir(output,{recursive:true});
+    for(const [width,height] of [[1440,900],[390,844]]){
+      const ctx=await browser3.newContext({viewport:{width,height},reducedMotion:'reduce',locale:'ko-KR',timezoneId:'Asia/Seoul'});
+      try{
+        await ctx.route('**/*',async route=>{
+          const u=new URL(route.request().url());
+          if(u.hostname==='i.ytimg.com'){await new Promise(r=>setTimeout(r,2300));return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#526177"/></svg>'});}
+          if(u.hostname==='www.youtube-nocookie.com'||u.hostname==='www.youtube.com')return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><body style="margin:0;background:#333"></body>'});
+          if(u.origin!==base)return route.abort();
+          if(u.pathname==='/api/workspace')return respond(route,workspace);
+          if(u.pathname==='/api/community/stages/popular'){await new Promise(r=>setTimeout(r,5000));return respond(route,{ok:true,items:[]});}
+          if(u.pathname==='/api/community/shares'){
+            await new Promise(r=>setTimeout(r,200));
+            const page=Number(u.searchParams.get('cursor')||1)-1,start=page*12;
+            return respond(route,{ok:true,items:anchorCards.slice(start,start+12),totalVisible:anchorCards.length,groups:[],groupsAll:[],nextCursor:start+12<anchorCards.length?String(page+2):''});
+          }
+          if(u.pathname==='/api/public/moments')return respond(route,{items:[],total:0,groups:[]});
+          if(u.pathname.includes('/moments/')&&u.pathname.startsWith('/api/community/'))return respond(route,{hearts:3,comments:0,hearted:false,items:[]});
+          if(u.pathname.startsWith('/api/'))return respond(route,{ok:true,items:[],trees:[],shares:[]});
+          return route.continue();
+        });
+        const page=await ctx.newPage();
+        await page.goto(base+'/v41/?account=1#explore',{waitUntil:'domcontentloaded'});
+        await page.locator('.community-card').first().waitFor({timeout:20000});
+        for(let pageNumber=1;pageNumber<3;pageNumber++){
+          await page.locator('#community-more').click();
+          await page.waitForFunction(count=>document.querySelectorAll('.community-card').length>=count,(pageNumber+1)*12,{timeout:15000});
+        }
+        for(const target of [900,2000])for(let repeat=1;repeat<=3;repeat++){
+          const before=await page.evaluate(want=>{
+            const panel=document.getElementById('community-panel');panel.scrollTop=want;
+            panel.querySelectorAll('[data-return-target]').forEach(card=>delete card.dataset.returnTarget);
+            const bounds=panel.getBoundingClientRect();
+            const opener=[...panel.querySelectorAll('.community-card-open,button.community-card')].find(element=>{const rect=element.getBoundingClientRect(),y=rect.top+rect.height/2;return y>=bounds.top+64&&y<=bounds.bottom-20;});
+            if(!opener)return null;
+            const card=opener.closest('.community-card');card.dataset.returnTarget='1';
+            const rect=card.getBoundingClientRect();
+            return {scrollTop:panel.scrollTop,shareId:card.dataset.shareId,cardTop:rect.top,x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+          },target);
+          assert.ok(before,'화면 안에서 열 카드가 있다');
+          await page.mouse.click(before.x,before.y);
+          await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:15000});
+          await page.goBack();
+          await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:15000});
+          await page.waitForTimeout(4500);
+          const after=await page.evaluate(shareId=>{
+            const panel=document.getElementById('community-panel'),card=panel.querySelector(`.community-card[data-share-id="${shareId}"]`);
+            const loaded=[...panel.querySelectorAll('.community-cover-image')].filter(image=>image.getBoundingClientRect().width>0&&image.getBoundingClientRect().height>0&&image.naturalWidth>0).length;
+            return {scrollTop:panel.scrollTop,cardTop:card?.getBoundingClientRect().top??null,loaded};
+          },before.shareId);
+          const scrollError=Math.abs(after.scrollTop-before.scrollTop),cardError=Math.abs(after.cardTop-before.cardTop);
+          assert.ok(cardError<=8,`${width}px ${target} ${repeat}회 카드 상단: ${before.cardTop} → ${after.cardTop} (scrollTop ${before.scrollTop} → ${after.scrollTop}, 오차 ${scrollError})`);
+          assert.ok(after.loaded>0,'늦게 받은 썸네일이 실제 그려졌다');
+          measurements.push({width,target,repeat,before,after,scrollError,cardError});
+          console.log('ANCHOR_2730',JSON.stringify(measurements.at(-1)));
+        }
+        if(output)await page.screenshot({path:join(output,'2730-anchor-'+width+'.png'),animations:'disabled'});
+      }finally{await ctx.close();}
+    }
+    if(output)await writeFile(join(output,'2730-anchor-metrics.json'),JSON.stringify(measurements,null,2));
+  }finally{
+    await closeAll(()=>browser3.close(),()=>closeServer(server3));
+  }
+});

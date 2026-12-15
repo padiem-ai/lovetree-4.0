@@ -3,6 +3,7 @@ import { createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
+import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist-json-generic.js';
 import { REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
 
@@ -438,6 +439,28 @@ export function collectExcludeVideoIds(trees, limit = FIND_EXCLUDE_LIMIT) {
   return out;
 }
 
+/** 브라우저가 보낸 제외 영상 id(순간 자세히 보기의 '새 무대 찾기' — 이 순간의 영상과 1단계 카드) — 실제 영상 id만, 중복·상한을 지킨다. */
+export function clientExcludeVideoIds(value, limit = FIND_EXCLUDE_LIMIT) {
+  const out = [];
+  for (const raw of Array.isArray(value) ? value : []) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!YOUTUBE_VIDEO_ID.test(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** 브라우저가 보낸 제외(이 순간·1단계 카드) + 이 사용자가 이미 담은 영상 — 겹치지 않게 합쳐 상한까지. */
+export function mergeExcludeVideoIds(client = [], owned = [], limit = FIND_EXCLUDE_LIMIT) {
+  const out = [];
+  for (const id of [...client, ...owned]) {
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** find 요청 본문(Chat 계약 mode=find). moment는 순간 화면에서 연 때만 서버가 찾은 것만 실린다. */
 export function buildFindRequest({ subjectId, query = '', locale = 'ko', tree = null, moment = null, excludeVideoIds = [], userHashSecret = '' } = {}) {
   const context = {};
@@ -599,15 +622,52 @@ export function createAssistJsonHandler({
   findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   reviewEnabled = false,
+  // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치(LT_ASSIST_JSON_GENERIC_ENABLED) — 기본 꺼짐이며
+  // 꺼져 있으면 지금 B14 전용 모드 경로가 그대로 돈다. reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다.
+  genericEnabled = false, genericUrl = '', genericKey = '', genericReasoningEffort = '', genericFirstContentMs = '',
+  genericTimeoutMs = ASSIST_GENERIC_TIMEOUT_MS,
   fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, rateLimiter = null, onUsage = null,
   log = (record) => console.warn('[lovetree-assist-json]', JSON.stringify(record)), now = () => Date.now()
 } = {}) {
-  const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
-  const isFindEnabled = () => findEnabled === true && Boolean(assistUrl) && Boolean(assistKey);
-  const isReviewEnabled = () => reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  // #2709: 일반 창구로 갈 때는 일반 창구 주소·키만 있으면 되고, B14 전용 창구 설정은 필요 없다(선례 #2745·#2760·#2764와 같다).
+  const genericUsable = () => genericEnabled === true && Boolean(genericUrl) && Boolean(genericKey);
+  const b14Usable = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  const isEnabled = () => b14Usable() || genericUsable();
+  const isFindEnabled = () => findEnabled === true && isEnabled();
+  const isReviewEnabled = () => reviewEnabled === true && isEnabled();
+
   const resolvedOembed = oembedClient ?? createYoutubeOembedClient();
   const emit = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const reply = (status, body) => ({ status, body, headers: NO_STORE });
+
+  // #2709: 요청 만드는 일은 지금 그대로 두고 창구만 고른다 — 스위치가 켜져 있으면 일반 창구, 아니면 지금 B14 전용 모드 경로.
+  const genericFailure = (result) => {
+    if (result.kind === 'timeout') return new LaneError('assist_timeout', 504, [], 'timeout');
+    if (result.kind === 'invalid_request') return new LaneError('assist_request_invalid', 502, result.fields || [], 'upstream_400');
+    if (result.kind === 'invalid_response') return new LaneError('assist_invalid_response', 502, [], 'shape');
+    return new LaneError('assist_unreachable', 502, [], result.reason || 'unreachable');
+  };
+  const genericRequest = (genericLane, payload) => requestGenericAssistJson({
+    lane: genericLane, url: genericUrl, key: genericKey, payload, fetchImpl,
+    timeoutMs: genericTimeoutMs, reasoningEffort: genericReasoningEffort, firstContentMs: genericFirstContentMs, tierSupport
+  });
+  // tree_tidy·intro·tree_review: callJsonLane 과 같은 답 모양과 같은 실패 코드를 쓴다.
+  const callModeLane = async (modeLane, payload) => {
+    if (!genericUsable()) return callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
+    const result = await genericRequest(modeLane, payload);
+    if (result.kind === 'ok') return result.answer;
+    // 한도는 부르는 쪽의 limited 처리(200·status limited)로 그대로 전달한다.
+    if (result.kind === 'limited') return { status: 'limited' };
+    throw genericFailure(result);
+  };
+  // find: callFindLane 과 같은 오류 코드(400 find_invalid_request·503 find_unavailable)를 쓴다.
+  const callFindMode = async (payload) => {
+    if (!genericUsable()) return callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
+    const result = await genericRequest('find', payload);
+    if (result.kind === 'ok') return { results: result.answer.results, partial: result.answer.partial === true };
+    if (result.kind === 'invalid_request') throw new LaneError('find_invalid_request', 400);
+    throw new LaneError('find_unavailable', 503);
+  };
 
   return async function request(req) {
     const path = String(req?.path ?? '');
@@ -669,7 +729,8 @@ export function createAssistJsonHandler({
           if (!moment) throw new ApiError(404, 'moment_not_found', '순간을 찾을 수 없어요.');
         }
         if (!query && !tree && !moment) throw new ApiError(400, 'find_invalid_request', '찾을 문장이나 트리가 필요해요.');
-        const excludeVideoIds = collectExcludeVideoIds(treeList);
+        // #2368 2단계: 브라우저가 보낸 제외(이 순간의 영상 + 1단계 '같은 노래 다른 무대' 카드)를 내가 이미 담은 영상과 합친다.
+        const excludeVideoIds = mergeExcludeVideoIds(clientExcludeVideoIds(body?.exclude_video_ids), collectExcludeVideoIds(treeList));
         const payload = buildFindRequest({ subjectId: principal.subjectId, query, locale, tree, moment, excludeVideoIds, userHashSecret });
         // #2528: import_sort·캡처 상담과 같은 등급 싣기 — 없으면 창구가 free로 보고 하루 20번에 거른다.
         if (unlimited && tierSupport.shouldSend()) {
@@ -679,7 +740,7 @@ export function createAssistJsonHandler({
         const started = now();
         let answer;
         try {
-          answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
+          answer = await callFindMode(payload);
         } catch (error) {
           const code = error instanceof LaneError ? error.code : 'find_unavailable';
           log({ lane, result: code, ms: now() - started });
@@ -716,7 +777,7 @@ export function createAssistJsonHandler({
       const started = now();
       let answer;
       try {
-        answer = await callJsonLane({ url: assistUrl, key: assistKey, body: built.body, fetchImpl, timeoutMs, tierSupport });
+        answer = await callModeLane(lane, built.body);
       } catch (error) {
         const code = error instanceof LaneError ? error.code : 'assist_unreachable';
         const reason = error instanceof LaneError && error.reason ? error.reason : 'unreachable';

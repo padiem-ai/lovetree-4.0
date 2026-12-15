@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 
 // #1958(#1923의 54번): 시험 도우미가 닫는 중 한 곳에서 던져도 서버의 포트는 풀린다. 다음 시험이 같은 고정 포트를 쓸 수 있어야 한다.
@@ -29,4 +31,22 @@ test('#1958 닫기 도구: 모두 성공하면 조용히 끝나고, 이미 멈�
   const server = createServer();
   await closeAll(() => closeServer(server));
   assert.equal(server.listening, false);
+});
+
+test('화면 검사 영역 값이 잘못되면 실패를 알리고 열린 서버 없이 끝난다', { timeout: 15000 }, () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const env = { ...process.env, LT_SCREEN_AUDIT_REQUIRE: '1', LT_SCREEN_AUDIT_SHARD: 'a',
+    LT_SCREEN_AUDIT_SCREENS: '${{ needs.screen-changes.outputs.screens }}' };
+  // 독립 시험 실행으로 취급해야 자식 출력이 TAP 문자가 된다.
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [
+    '--experimental-test-isolation=none', '--test', '--test-reporter=tap',
+    '--test-name-pattern=^#657 화면 공통 검사기: 주요 화면', 'tests/v41-screen-audit-common.test.mjs'
+  ], {
+    cwd: root, encoding: 'utf8', timeout: 10000, env
+  });
+  assert.equal(result.error, undefined, '시간 안에 자식 시험이 끝나야 한다');
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 1, '잘못된 영역은 실패로 남아야 한다');
+  assert.match(result.stdout + result.stderr, /invalid audit areas/);
 });

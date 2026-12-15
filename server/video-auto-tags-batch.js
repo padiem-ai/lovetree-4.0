@@ -4,10 +4,12 @@ import {
   SCOUT_CATALOG_VERSION,
   SCOUT_TIMEOUT_MS,
   requestScoutDraft,
+  requestGenericScoutDraft,
   scoutTagCandidateList,
   toB14TagCandidates
 } from './scout-draft.js';
 import { sanitizeVideoAutoTags } from './db/video-auto-tags-postgres.js';
+import { assistUserHash } from './ai-assist.js';
 
 // #2369: 밤 일괄 처리의 핵심 — 영상마다 한 번만 묻고 결과를 함께 쓴다.
 // 회원 문서에서는 영상 id만 뽑고, AI에는 videos.list 원제목·원채널만 보낸다. 회원 id·트리 이름·고친 제목은 다루지 않는다.
@@ -45,6 +47,11 @@ export async function runVideoAutoTagsBatch({
   repo,
   draftUrl = '',
   draftKey = '',
+  genericEnabled = false,
+  genericUrl = '',
+  genericKey = '',
+  userHashSecret = '',
+  genericTimeoutMs,
   fetchImpl,
   youtubeVideos,
   nightlyMax = VIDEO_AUTO_TAG_NIGHTLY_MAX_DEFAULT,
@@ -96,7 +103,9 @@ export async function runVideoAutoTagsBatch({
       emotion_choices: [...EMOTIONS],
       locale: 'ko'
     };
-    const draft = await requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
+    const draft = genericEnabled
+      ? await requestGenericScoutDraft({ url: genericUrl, key: genericKey, userHash: userHashSecret ? assistUserHash('scout-video-batch', userHashSecret) : '', timeoutMs: genericTimeoutMs, fetchImpl, payload })
+      : await requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
     if (draft.status === 'ok' || draft.status === 'partial') {
       const { wire, byWireKey } = toB14TagCandidates(candidates);
       const wireByKey = new Map(wire.map((item) => [item.key, item]));

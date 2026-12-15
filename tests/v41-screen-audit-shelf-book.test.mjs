@@ -611,7 +611,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
 
 // #2269: 좁은 화면 회전 보기(카드 아래로 내민 공유 단추)가 아래 '최근 본 순간' 줄을 덮지 않는다.
 // 로그아웃 상태로 서재를 열고, 조작 요소끼리 겹치는 쌍이 0인지 실제 rect로 잰다.
-test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 공유 단추 44px과 최근 줄이 떨어진다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 책 아래 쌍 44px과 최근 줄이 떨어진다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -639,7 +639,7 @@ test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 
             const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
             if (w > 0 && h > 0 && w * h > 4) pairs.push({ a: a.el.className, b: b.el.className, area: Math.round(w * h) });
           }
-          const share = document.querySelector('.book-card.is-center .book-share-direct')?.getBoundingClientRect();
+          const share = document.querySelector('.book-card.is-center .book-actions')?.getBoundingClientRect();
           const recent = document.querySelector('#shelfRecent')?.getBoundingClientRect();
           return {
             view: document.querySelector('.shelf-viewport')?.dataset.shelfView,
@@ -649,9 +649,9 @@ test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 
           };
         });
         assert.equal(row.view, 'carousel', `${width}/${theme}: 회전 보기`);
-        assert.ok(row.share && row.share.h >= 44, `${width}/${theme}: 공유 단추 44px 이상(${row.share && row.share.h})`);
+        assert.ok(row.share && row.share.h >= 44, `${width}/${theme}: 책 아래 쌍 44px 이상(${row.share && row.share.h})`);
         assert.deepEqual(row.pairs, [], `${width}/${theme}: 조작 요소 겹침 0 ${JSON.stringify(row.pairs)}`);
-        assert.ok(row.recentTop >= row.share.bottom, `${width}/${theme}: 최근 줄이 공유 단추 아래에서 시작(${row.recentTop} vs ${row.share && row.share.bottom})`);
+        assert.ok(row.recentTop >= row.share.bottom, `${width}/${theme}: 최근 줄이 책 아래 쌍 아래에서 시작(${row.recentTop} vs ${row.share && row.share.bottom})`);
       } finally { await ctx.close(); }
     }
   } finally {

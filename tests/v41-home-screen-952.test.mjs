@@ -2840,7 +2840,7 @@ test('#2718 빈 계정의 도우미 판과 첫 트리 안내는 겹치지 않고
   } finally { await browser.close(); }
 });
 
-test('#2718 도우미 상태 응답이 늦어도 판은 먼저 열린다', { skip: REQUIRE952 ? false : skip952, timeout: 60000 }, async () => {
+test('#2718 도우미 상태 응답을 낸 뒤 판이 열리고 첫 트리 안내와 교대한다', { skip: REQUIRE952 ? false : skip952, timeout: 60000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
   try {
@@ -2849,15 +2849,26 @@ test('#2718 도우미 상태 응답이 늦어도 판은 먼저 열린다', { ski
     const held = new Promise(resolve => { release = resolve; });
     let requested;
     const started = new Promise(resolve => { requested = resolve; });
+    const card = h.frameLocator.locator('#lt-first-tree-guide');
+    const before = await h.page.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.snoozedUntil'));
     try {
       await h.ctx.route('**/api/ai-assist/status', async route => {
         requested();
         await held;
         await route.fulfill({ json: { enabled: true, findEnabled: true } }).catch(() => {});
       });
+      await card.waitFor({ state: 'visible', timeout: 15000 });
       await h.page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open')));
       await started;
-      await h.page.locator('#assist-panel').waitFor({ state: 'visible', timeout: 2000 });
+      await h.page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 2000 });
+      release();
+      const panel = h.page.locator('#assist-panel');
+      await panel.waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal(await card.isVisible(), false, '상태를 받은 뒤 판이 열리면 첫 트리 안내가 숨는다');
+      await panel.locator('.lt-assist-close').click();
+      await panel.waitFor({ state: 'hidden' });
+      await card.waitFor({ state: 'visible' });
+      assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.firstTreeGuide.snoozedUntil')), before, '안내를 미루지 않는다');
     } finally { release(); await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });

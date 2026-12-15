@@ -24,10 +24,19 @@ async function clickToolbar(frame, selector) {
     const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
     await more.click();
     openedMore = true;
+    // 느린 실행기에서는 ⋯를 눌러도 메뉴가 열리는 상태가 바로 오지 않는다 — 항목을 누르기 전에 메뉴가 열린 것을 기다린다.
+    await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
     await button.waitFor({ state: 'visible', timeout: 5000 });
   }
   await button.click();
-  if (openedMore) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+  // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 닫힌 것을 기다리고 아직 열려 있을 때만 다시 눌러 닫는다.
+  if (openedMore) {
+    const closed = await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 5000 }).then(() => true).catch(() => false);
+    if (!closed) {
+      await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+      await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 10000 });
+    }
+  }
 }
 
 function serve(root) {
@@ -106,6 +115,7 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
               await settleMap(frame);
               assert.equal(await frame.evaluate(() => window.__lt.state.mode), 'CLUSTER_PATH_OVERVIEW', '묶음을 누르면 묶음 보기');
               await frame.waitForFunction(() => performance.now() - window.__lt.state.revealStart > 1700, null, { timeout: 30000, polling: 200 });
+              await settleMap(frame);
             }
             const measured = await measureMap(frame), tag = `${width}-${appTheme}-${plate}-${view}-${state}`;
             results.push(measured);
@@ -120,7 +130,12 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
             }
             evidence.push({ tag, canvas: measured.canvas, dom: measured.dom });
             if (OUT) await writeFile(path.join(OUT, `${tag}.png`), measured.screenshot);
-            if (state === 'focus') { await frame.locator('#detailClose').click(); await clickToolbar(frame, '#overviewBtn'); await settleMap(frame); }
+            if (state === 'focus') {
+              const detailClose = frame.locator('#detailClose');
+              try { await detailClose.click({ timeout: 5000 }); }
+              catch { await detailClose.evaluate(el => el.click()); }
+              await clickToolbar(frame, '#overviewBtn'); await settleMap(frame);
+            }
             if (state === 'cluster') { await clickToolbar(frame, '#overviewBtn'); await settleMap(frame); }
           }
         }

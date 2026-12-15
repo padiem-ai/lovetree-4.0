@@ -31,6 +31,9 @@ import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.
 import {t,onLangChange} from '../public/v41/i18n/index.mjs';
 import {shareUrlFor,shareCopyFailure} from '../public/v41/share-link.mjs';
 import {visitEntryRoute} from '../public/v41/selection-location.mjs';
+// #2368 2단계: 순간 자세히 보기의 '새 무대 찾기' — 서버 찾기(말로 찾기와 같은 길)와 보일 조건·제외 목록 규칙.
+import {findVideosBySpeech} from '../public/v41/ai-assist.mjs';
+import {canFindNewStage,newStageExcludeVideoIds} from './new-stage-find.js';
 // 261116 PR 2: 카드 모드(마지막·고정·그날·무작위·트리)·숫자 줄이기 — 순수 계산 한 벌.
 import {readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount, memoryDayDismissed, dismissMemoryDay} from './home-card-mode.js';
 import {writeViewCache} from '../public/v41/shell/view-preference-cache.mjs';
@@ -158,7 +161,7 @@ const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
 const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');
-viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></section></div><section class="media-picks-section" id="mediaSameSongSectionHome" hidden><h4></h4><div class="media-picks" id="mediaSameSongHome"></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>다른 팬이 많이 담은 무대</h4><div class="media-picks" id="mediaPicksHome"></div></section><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaBoardHome">보드에서 보기</button><button type="button" id="mediaNetworkHome">지도에서 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
+viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></section></div><section class="media-picks-section" id="mediaSameSongSectionHome" hidden><h4></h4><div class="media-picks" id="mediaSameSongHome"></div></section><section class="media-picks-section media-new-stage" id="mediaNewStageSectionHome" hidden aria-label="새 무대 찾기"><button type="button" class="media-new-stage-find" id="mediaNewStageFindHome"></button><p class="media-new-stage-status" id="mediaNewStageStatusHome" role="status" hidden></p><div class="media-picks media-new-stage-list" id="mediaNewStageHome" hidden></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>다른 팬이 많이 담은 무대</h4><div class="media-picks" id="mediaPicksHome"></div></section><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaBoardHome">보드에서 보기</button><button type="button" id="mediaNetworkHome">지도에서 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
 shadow.append(viewer);
 const vEl=id=>shadow.querySelector('#'+id);
 let viewerOpener=null;
@@ -369,6 +372,7 @@ function paintHomeViewer(moment){
  editHome.onclick=()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:editTree.id,momentId:moment.id},location.origin);};
  renderConnected();renderMoreMenu();
  // #2368 1단계: 같은 노래의 다른 공개 순간 — 자세히 창 아래 칸. 없으면 줄 자체를 숨긴다.
+ let sameSongVideoIds=[];
  {
   const section=vEl('mediaSameSongSectionHome'),list=vEl('mediaSameSongHome');
   section.hidden=true;section.querySelector('h4').textContent=t('moment.sameSongTitle');list.replaceChildren();
@@ -385,11 +389,13 @@ function paintHomeViewer(moment){
     if(seq!==viewerSequence||!viewer.classList.contains('open'))return;
     const items=(body?.items||[]).filter(it=>it&&it.momentId&&it.videoId!==vid).slice(0,6);
     if(!items.length)return;
+    sameSongVideoIds=items.map(it=>it.videoId).filter(Boolean);
     list.replaceChildren();
     for(const item of items){
      // #2504: 카드는 틀(div) 하나에 ‘그 순간 열기’ 단추와 ‘{아이디} 님의 무대’ 링크를 나란히 둔다.
      // 이름은 그 사람의 사람 페이지(#u/아이디)로, 카드 나머지는 지금처럼 그 순간으로 간다(단추 안에 링크를 넣지 않는다).
      const card=document.createElement('div');card.className='media-pick-card media-pick-split';
+     if(item.videoId)card.dataset.videoId=item.videoId;
      if(item.shareId)card.dataset.shareId=item.shareId;
      if(item.momentId)card.dataset.momentId=item.momentId;
      const btn=document.createElement('button');btn.type='button';btn.className='media-pick-open';
@@ -421,6 +427,58 @@ function paintHomeViewer(moment){
     }
     section.hidden=false;
    }).catch(()=>{});
+ }
+ // #2368 2단계: 새 무대 찾기 — 우리 사이트 밖에서 같은 노래의 다른 무대를 서버 찾기(/api/ai-assist/find)로 찾는다.
+ // 단추는 로그인한 사람이 자기 순간을 볼 때만 보인다(남의 비공개·공개 순간과 예시에는 보이지 않는다).
+ {
+  const section=vEl('mediaNewStageSectionHome'),find=vEl('mediaNewStageFindHome'),statusEl=vEl('mediaNewStageStatusHome'),list=vEl('mediaNewStageHome');
+  section.hidden=true;statusEl.hidden=true;statusEl.textContent='';list.hidden=true;list.replaceChildren();find.disabled=false;find.textContent=t('moment.newStageButton');find.onclick=null;
+  const tree=viewerTree();
+  if(canFindNewStage({loggedIn,source:context.source,moment,ownTree:!!tree?.id})){
+   section.hidden=false;
+   const seq=viewerSequence;
+   const setStatus=text=>{statusEl.textContent=text||'';statusEl.hidden=!text;};
+   find.onclick=async()=>{
+    if(find.disabled)return;
+    find.disabled=true;list.replaceChildren();list.hidden=true;setStatus(t('moment.newStageSearching'));
+    // 이 순간의 영상과 1단계에 이미 보이는 영상은 빼고 찾는다(서버 이름 그대로 exclude_video_ids).
+    const shown=[...sameSongVideoIds,...[...vEl('mediaSameSongHome').querySelectorAll('[data-video-id]')].map(el=>el.dataset.videoId)];
+    const excludeVideoIds=newStageExcludeVideoIds(moment,shown);
+    let answer;
+    try{answer=await findVideosBySpeech({moment_id:moment.id,exclude_video_ids:excludeVideoIds});}
+    catch{answer={ok:false,reason:'unavailable',items:[]};}
+    if(seq!==viewerSequence||!viewer.classList.contains('open'))return;
+    find.disabled=false;
+    if(!answer.ok){
+     let key=answer.reason==='limit'?'moment.newStageLimited':answer.reason==='timeout'?'moment.newStageTimeout':answer.reason==='login'?'moment.newStageLogin':'moment.newStageFailed';
+     if(answer.reason==='unavailable'){
+      // 503이 꺼짐 때문인지 실패 때문인지 상태 읽기로 가른다(꺼짐이면 그 안내).
+      const off=await fetch('/api/ai-assist/status',{headers:{accept:'application/json'}}).then(r=>r.ok?r.json():null).then(body=>!!body&&body.findEnabled!==true&&body.find!==true).catch(()=>false);
+      if(seq!==viewerSequence||!viewer.classList.contains('open'))return;
+      if(off)key='moment.newStageOff';
+     }
+     setStatus(t(key));return;
+    }
+    const items=(Array.isArray(answer.items)?answer.items:[]).filter(item=>item&&item.url&&item.videoId);
+    if(!items.length){setStatus(t('moment.newStageEmpty'));return;}
+    setStatus(answer.partial?t('moment.newStagePartial'):'');
+    list.replaceChildren();
+    for(const item of items){
+     const card=document.createElement('div');card.className='media-pick-card media-stage-card';card.dataset.videoId=item.videoId;
+     const thumb=document.createElement('span');thumb.className='media-pick-thumb';
+     if(item.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.src=item.thumbnail;thumb.append(im);}
+     const copy=document.createElement('span');copy.className='media-pick-copy';
+     const ttl=document.createElement('span');ttl.className='media-pick-title';ttl.textContent=item.title||item.url;copy.append(ttl);
+     if(item.channel){const ch=document.createElement('span');ch.className='media-pick-why';ch.textContent=item.channel;copy.append(ch);}
+     if(item.why){const why=document.createElement('span');why.className='media-pick-why media-stage-why';why.textContent=item.why;copy.append(why);}
+     const add=document.createElement('button');add.type='button';add.className='media-stage-add';add.textContent=t('moment.newStageAdd');add.setAttribute('aria-label',t('moment.newStageAdd')+': '+(item.title||item.url));
+     // 담기는 지금 담기 흐름(주소를 채운 쉬운 추가 확인)을 그대로 쓴다 — 자동으로 담지 않는다.
+     add.onclick=()=>{const url=item.url;closeHomeViewer();parent.postMessage({type:MSG.write,mode:'new',url},location.origin);};
+     card.append(thumb,copy,add);list.append(card);
+    }
+    list.hidden=false;
+   };
+  }
  }
  // #818 1단계: 같은 노래의 다른 무대 — 자세히 창 아래 칸. 추천이 없으면 숨긴다(자리는 비워 두지 않는다).
  {
@@ -902,6 +960,17 @@ homeDesign1571.textContent=`
  .home-count-name,.home-count-value{color:var(--lt-pearl)}
  .home-count-name{font-weight:600}
 }
+/* 넓은 화면에서 다시 꺼낸 순간이 길어지면 미디어만 비율을 유지하며 줄인다.
+   내용이 더 길면 카드 안에서 스크롤하고, 입력 칸을 열면 원래 문서 스크롤을 쓴다. */
+@media(min-width:1001px) and (min-height:600px){
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)){display:flex;flex-direction:column;align-items:center;max-height:calc(100dvh - 32px)}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>*{flex-shrink:0}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>.recent-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
+ /* 기본 미디어 높이: (카드 430px - 양쪽 테두리 6px) × 9/16. */
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media{flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media.vertical{flex-basis:424px}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) :is(.recent-meta,.memory-day){flex-shrink:0}
+}
 @media(pointer:fine){
  .center .actions[data-inline] .home-action-group{gap:2px}
  .actions[data-inline] :is(.home-count-line,.home-count-item,.home-count button){line-height:20px}
@@ -913,6 +982,12 @@ homeDesign1571.textContent=`
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
 }
+/* #2732: 가운데 내용이 안전 아래 여백을 뺀 높이보다 커서 가운데 정렬로 올릴 공간이 없으면(data-lt-home-tight)
+   내용을 위에서 시작해 문서 흐름에 둔다. 이때는 아래 여백 덕분에 안내 띠와 숫자 줄이 겹치지 않는다. */
+:host([data-lt-home-measuring]) .center{transition:opacity .35s}
+:host([data-lt-home-tight]) .center{position:relative;left:auto;top:auto;width:min(500px,calc(100% - 32px));margin:0 auto var(--lt-safe-bottom,0px);transform:none}
+:host([data-lt-home-tight]) .center.dim{transform:scale(.96)}
+:host([data-lt-home-tight]) .memory-day{display:none}
 /* 짧은 세로 화면에서는 보조 문장과 위아래 여백을 접어 제목과 집계를 모두 남긴다.
    알림 표시 여부에 따라 사진 띠를 옮기지 않는다. */
 @media(max-width:520px) and (min-height:501px) and (max-height:570px) and (orientation:portrait){
@@ -940,6 +1015,21 @@ if(newsCard&&homeFrame){
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
  const reserveNewsEnd=()=>{
+   // #2732: 가운데 내용이 (보이는 높이 - 아래 안전 여백)보다 크면 위쪽 흐름 배치로 바꾼다.
+   const centerNode=shadow.querySelector('.center');
+   if(centerNode){
+    const reserve=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-bottom'))||0;
+    // 측정과 정렬 변경 때만 위치 전환을 막고, 평소 dim 크기 전환은 그대로 둔다.
+    themeHost.setAttribute('data-lt-home-measuring','');
+    try{
+     if(themeHost.hasAttribute('data-lt-home-tight'))themeHost.removeAttribute('data-lt-home-tight');
+     const natural=centerNode.getBoundingClientRect().height;
+     const tight=!themeHost.hasAttribute('data-lt-home-portrait')&&newsOverlay.matches&&!newsCard.hidden&&natural>0&&natural>innerHeight-reserve;
+     if(tight)themeHost.setAttribute('data-lt-home-tight','');
+     // 전환을 복구하기 전에 최종 위치를 계산해 중간 프레임을 없앤다.
+     void getComputedStyle(centerNode).transform;
+    }finally{themeHost.removeAttribute('data-lt-home-measuring');}
+   }
   let height=0;
   if(newsOverlay.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
    const notice=newsCard.getBoundingClientRect(),frame=homeFrame.getBoundingClientRect();

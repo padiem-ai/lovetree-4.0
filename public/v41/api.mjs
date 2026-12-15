@@ -20,7 +20,7 @@ function takeEarlySubject() {
 export function guardVisitWrite(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (['GET', 'HEAD', 'OPTIONS'].includes(method) || (!isVisitMode() && globalThis.LT41_VISIT_READ_ONLY !== true)) return null;
-  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments|report|block)(?:\/([A-Za-z0-9_-]{1,80}))?(\?kind=[a-z]+)?$/.exec(path);
+  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments|report|block)(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/restore)?(\?kind=[a-z]+)?$/.exec(path);
   // 안쪽 화면(책의 무대 한 표)은 같은 출처의 셸 창이 방문 상태와 주소를 가진다.
   let host = globalThis;
   try { if (globalThis.parent && globalThis.parent !== globalThis && globalThis.parent.LT41) host = globalThis.parent; } catch { /* 다른 출처면 자기 창 */ }
@@ -32,6 +32,8 @@ export function guardVisitWrite(path, init = {}) {
   if (social && visiting && shareMatches) {
     const [, , moment, action, comment, query] = social;
     if (action === 'comments' && !query && (comment ? ['PATCH','DELETE'].includes(method) : method === 'POST')) return null;
+    // 지운 내 댓글 되살리기(POST .../restore)도 댓글 쓰기와 같은 방문 허용이다.
+    if (action === 'comments' && comment && !query && method === 'POST' && /\/restore$/.test(path)) return null;
     if (action === 'reaction' && !comment && ['PUT','DELETE'].includes(method) && (!query || method === 'DELETE')) return null;
     if (action === 'favorite' && !moment && !comment && !query && ['PUT','DELETE'].includes(method)) return null;
     // #1443 3단계: 옛 미리보기 창의 ⋯(신고·이 공개자 숨기기)가 방문 화면 창으로 왔다 — 방문한 그 트리에만, 방문자 자신의 행동으로.
@@ -179,6 +181,10 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
   return {
     uploadMedia: (file, subject, id, signal, label) => { const headers={'content-type':file.type,'x-lovetree-subject':subject,'x-lovetree-upload-id':id}; if(label)headers['x-lovetree-file-name']=encodeURIComponent(String(label).slice(0,100)); return call('/api/media', {method:'POST', headers, body:file}, {requestTimeout:longTimeoutMs,signal}); },
     listMedia: () => call('/api/media', {method:'GET'}, {requestTimeout:longTimeoutMs}),
+    listMediaTrash: () => call('/api/media/trash', {method:'GET'}, {requestTimeout:longTimeoutMs}),
+    changeMediaTrash: (id, subject, purge) => call('/api/media/trash/'+encodeURIComponent(id), {
+      method:purge?'DELETE':'PATCH',headers:{'x-lovetree-subject':subject}
+    }, {requestTimeout:longTimeoutMs}),
     removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}, {requestTimeout:longTimeoutMs}),
     fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:longTimeoutMs}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),

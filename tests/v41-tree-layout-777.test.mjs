@@ -642,6 +642,15 @@ test('#1333 화면: 트리 보기에서 고른 순간이 책·보드로 옮겨�
 });
 
 
+async function revealTreeRoot(frame) {
+  const root = frame.locator('#goRoot');
+  if (await root.isVisible()) return null;
+  const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
+  await more.click();
+  await frame.locator('.lt-toolbar-menu:not([hidden]) #goRoot').waitFor({ state: 'visible' });
+  return more;
+}
+
 test('#1525 트리 보기 글자·누름 영역·올림·고르기 창 수치', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { serve } = await import('./helpers/screen-audit.mjs');
@@ -651,19 +660,23 @@ test('#1525 트리 보기 글자·누름 영역·올림·고르기 창 수치', 
   for (const width of [390, 844, 1440]) for (const theme of ['night', 'garden']) await t.test(`${width} ${theme}`, async () => {
     const { page, frame, context } = await openShellTree(browser, `http://127.0.0.1:${server.address().port}`, width, theme);
     try {
+      const more = await revealTreeRoot(frame);
       const measured = await frame.evaluate(() => {
         const box = element => element.getBoundingClientRect();
         const tools = [...document.querySelectorAll('#goRoot,#goFit,#zoomOut,#zoomIn,#fullscreenBtn')].map(element => {
           const rect = box(element), before = getComputedStyle(element, '::before');
-          return { id: element.id, width: rect.width, height: rect.height, hitWidth: Math.max(rect.width, parseFloat(before.width) || 0), hitHeight: rect.height + Math.max(0, -parseFloat(before.top || 0)) };
+          return { id: element.id, height: rect.height, folded: !!element.closest('.lt-toolbar-menu'), hitWidth: Math.max(rect.width, parseFloat(before.width) || 0), hitHeight: rect.height + Math.max(0, -(parseFloat(before.top) || 0)) };
         });
         return { titleFont: parseFloat(getComputedStyle(document.querySelector('.ts-title')).fontSize), tools };
       });
       assert.ok(measured.titleFont >= 12, `카드 제목 ${measured.titleFont}px`);
+      assert.equal(measured.tools.length, 5, '트리 도구 다섯 개를 모두 잰다');
       for (const tool of measured.tools) {
-        assert.equal(tool.height, 36, `${tool.id} 보이는 높이`);
+        if (tool.id !== 'goRoot') assert.equal(tool.folded, false, `${tool.id}는 도구 줄에 남는다`);
+        assert.equal(tool.height, tool.folded ? 44 : 36, `${tool.id} 보이는 높이`);
         assert.ok(tool.hitWidth >= 44 && tool.hitHeight >= 44, `${tool.id} 누름 영역 ${tool.hitWidth}×${tool.hitHeight}`);
       }
+      if (more) await more.click();
       const brand = await page.evaluate(() => {
         const element = document.querySelector('.app-header .brand'), rect = element.getBoundingClientRect(), before = getComputedStyle(element, '::before');
         return { width: rect.width, hitWidth: rect.width + Math.max(0, -parseFloat(before.left || 0)) + Math.max(0, -parseFloat(before.right || 0)) };
@@ -754,6 +767,7 @@ test('#2237 트리 첫 보기: 순간 10·30·52·300개 × 390·1440 밤 — �
       assert.equal(afterKey.mode, 'fit', '키보드 0은 맞춤을 바꾸지 않는다');
       assert.deepEqual([afterKey.tx, afterKey.ty, afterKey.scale], [first.view.tx, first.view.ty, first.view.scale], '키보드 0으로는 보기가 변하지 않는다');
       // 뿌리로 → ⤢ 맞춤: 처음 맞춤 자리(이동·확대값)로 ±1px 안에서 돌아온다(#2237).
+      await revealTreeRoot(frame);
       await frame.locator('#goRoot').click();
       await page.waitForTimeout(400);
       assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'root', label + ' — 뿌리로는 뿌리 보기다');

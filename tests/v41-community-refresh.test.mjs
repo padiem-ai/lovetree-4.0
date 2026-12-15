@@ -20,3 +20,18 @@ test('community does not retry non-auth errors or a failed refresh',async()=>{
  const calls2=[];const api=createCommunityApi({fetchImpl:async url=>{calls2.push(url);return new Response('{}',{status:503});}});
  assert.equal((await api.discover({})).status,503);assert.equal(calls2.length,1);
 });
+
+test('복원 목록 요청만 삭제 댓글 표시 값을 전송하고 기본 목록은 이전 주소를 유지한다',async()=>{
+ const paths=[];
+ const api=createCommunityApi({fetchImpl:async url=>{paths.push(url);return new Response('{"comments":[]}',{status:200});}});
+ await api.comments('tree');
+ await api.comments('tree','cursor',{includeDeleted:true});
+ await api.momentComments('tree','moment');
+ await api.momentComments('tree','moment',{includeDeleted:true});
+ assert.deepEqual(paths,[
+  '/api/community/shares/tree/comments',
+  '/api/community/shares/tree/comments?before=cursor&includeDeleted=1',
+  '/api/community/shares/tree/moments/moment/comments',
+  '/api/community/shares/tree/moments/moment/comments?includeDeleted=1'
+ ]);
+});

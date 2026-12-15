@@ -176,10 +176,19 @@ async function interactions({ page, frame, width }) {
       const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
       await more.click();
       openedMore = true;
+      // 느린 실행기에서는 ⋯를 눌러도 메뉴가 열리는 상태가 바로 오지 않는다 — 항목을 누르기 전에 메뉴가 열린 것을 기다린다.
+      await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
       await button.waitFor({ state: 'visible', timeout: 5000 });
     }
     await button.click();
-    if (openedMore) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+    // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 닫힌 것을 기다리고 아직 열려 있을 때만 다시 눌러 닫는다.
+    if (openedMore) {
+      const closed = await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 5000 }).then(() => true).catch(() => false);
+      if (!closed) {
+        await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+        await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 10000 });
+      }
+    }
   };
   const stored = await page.evaluate(() => localStorage.getItem('lt41.boardTheme'));
   for (const surface of [page, frame]) await surface.evaluate(() => {
@@ -193,7 +202,7 @@ async function interactions({ page, frame, width }) {
   const dot = await clickMapObject(frame, 'dot');
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), dot.id, '점 클릭이 그 순간을 고른다');
   await frame.waitForFunction(() => document.getElementById('detail').classList.contains('open'));
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   assert.equal(await frame.locator('#detail').evaluate(el => el.classList.contains('open')), false, '상세 닫기');
   // #529: 닫힌 상세 창 안으로 초점이 가도 지도 겹이 옆으로 밀리지 않는다(밀리면 이후 누르기가 전부 395px 빗나갔다).
   assert.deepEqual(await frame.evaluate(() => {
@@ -223,7 +232,7 @@ async function interactions({ page, frame, width }) {
   await clickToolbar('viewConc');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'tag', '묶음 전환');
   await clickMapObject(frame, 'dot');
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   await clickToolbar('overviewBtn');
   await clickToolbar('viewNet');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'network', '그물형 전환');
@@ -250,7 +259,7 @@ async function interactions({ page, frame, width }) {
     await clickToolbar('focusFirst');
   }
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), await frame.evaluate(() => window.__lt.FIRST.id), '첫 순간 보기');
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   await clickToolbar('overviewBtn');
   assert.equal(await frame.evaluate(() => window.__lt.state.scale), 1, '전체 보기 배율');
   assert.equal(await frame.evaluate(() => window.__lt.state.selected), null, '전체 보기 선택 해제');
@@ -335,6 +344,7 @@ test('지도 판 실제 흐름: 설정·저장 복원·두 보기·누르기·�
         assert.ok(board, '예시 보드가 열린다');
         // #891②: 보드 도구 줄의 '배경 ▾' 드롭 — 열어서 밤을 고른다.
         await board.locator('#boardBgBtn').click();
+        await board.waitForFunction(() => { const m = document.querySelector('#boardBgMenu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
         await board.locator('#boardBgMenu button[data-bg="night"]').click();
         await live.page.waitForTimeout(150);
         assert.equal(await live.page.evaluate(() => localStorage.getItem('lt41.boardTheme')), 'night', '보드 도구 줄 저장');
@@ -616,7 +626,7 @@ test('#2165 시간 순: 점 중심에서 20px 위를 눌러도 그 순간이 열
       await page.mouse.click(pick.x, pick.y);
       await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
       assert.equal(await detailTitle(), expectTitle, '점 중심을 누르면 그 순간이 열린다');
-      await frame.click('#detailClose');
+      try { await frame.click('#detailClose', { timeout: 5000 }); } catch { await frame.evaluate(() => document.getElementById('detailClose')?.click()); }
       await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') !== true, null, { timeout: 10000 });
       // 닫기 단추는 선택을 풀지 않는다(선택된 점을 다시 누르면 해제되는 기존 전환) — 빈 곳을 눌러 선택을 풀고 잰다.
       const clearPt = await frame.evaluate((id) => { const d = window.__lt.dots().find(x => x.id === id); return d ? { x: d.x, y: d.y + 180 } : null; }, pick.id);

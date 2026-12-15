@@ -234,7 +234,7 @@ export function watchFrameMessages(deps, openSharePanel) {
     // 이슈 671: 고치기(edit)는 지금처럼 편집기로, 새로 추가(new·add)는 같은 쓰기 창으로 보낸다.
     // 목적지(트리·이어질 순간)가 오면 쓰기 창에 넘겨 그 트리·그 순간 다음에 담는다(#647 고른 트리 우선 재사용).
     if (data?.type === MSG.write && data.mode === 'edit') openEditor(data.mode, data.parentId);
-    else if (data?.type === MSG.write) openWriteEntry({ treeId: data.treeId || '', parentId: data.parentId || '' });
+    else if (data?.type === MSG.write) openWriteEntry({ treeId: data.treeId || '', parentId: data.parentId || '', ...(typeof data.url === 'string' && data.url ? { url: data.url } : {}) });
     if (data?.type === MSG.write && data.focusTitle) focusTitleInput?.();
     // #327 2부: 순간 상세의 '다른 트리로 옮기기'. 공유·예시 화면에서는 보내지 않고, 여기서도 한 번 더 막는다.
     if (data?.type === MSG.move && getSource() === 'server') openMovePicker({ momentId: data.momentId });
@@ -351,6 +351,11 @@ export function watchFrameMessages(deps, openSharePanel) {
     if (data?.type === MSG.openShare && getSource() === 'server' && getModel()?.trees.some(t => t.id === data.treeId)) {
       if (window.LT41?.tree?.id !== data.treeId) choose(data.treeId, '', true);
       void openSharePanel();
+      return;
+    }
+    // #2711: 서재 책 아래 새 반응 — 그 트리 소식만 거른 내 소식 창을 연다(목록 읽기는 기존 전역 읽음 길).
+    if (data?.type === MSG.myNewsTree && getSource() === 'server' && getMember()?.snapshot().owned && getModel()?.trees.some(t => t.id === data.treeId)) {
+      deps.openMyNews?.({ treeId: data.treeId });
       return;
     }
     // #582: 보드 상세의 '지도에서 관계 보기' — 지도→책 이동과 같은 셸 방식(LT41.momentId로 그 순간을 연다).

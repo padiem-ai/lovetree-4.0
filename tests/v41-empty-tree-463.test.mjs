@@ -11,6 +11,7 @@ import { serve } from './helpers/screen-audit.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 import {createTree} from '../public/v41/domain.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const workspaceRuntime = read('public/v41/shell/workspace-runtime.mjs');
@@ -23,6 +24,13 @@ function emptyCopyBody() {
 const index = read('public/v41/index.html');
 const identity = read('public/v41/identity.css');
 const home = read('v41/home.js');
+// #2608: 빈 화면 그림 조각 — 끝 기준을 바꿔 끼는 빈 화면 문구(h1)의 속성에 기대지 않고 단추 id로 끊는다.
+function emptyArtMarkup() {
+  const start = index.indexOf('id="empty-tree-art"');
+  const end = index.indexOf('id="empty-sample"', start);
+  assert.ok(start >= 0 && end > start, '빈 화면 그림과 단추 자리가 있다');
+  return index.slice(start, end);
+}
 
 // ── ③ 빈 화면 문구·단추: 로그인(트리 0개)이면 '첫 트리 만들기'가 주 버튼 ──
 test('#463 트리 0개 빈 화면 문구는 처음 온 사람용 한 줄이고, 예시 안내를 밝힌다', () => {
@@ -41,10 +49,11 @@ test('#463 로그인(트리 0개)에서는 "＋ 첫 트리 만들기"가 주 버
 });
 
 
-test('#463 제목·강조는 상태 갱신에도 유지된다(단추 이름·주 버튼이 엇갈리지 않게)', () => {
-  // refreshWrite 가 이름을 다시 쓰면 한 곳과 같은 글자여야 하고, 강조도 같이 유지되어야 한다.
-  assert.match(emptyCopyBody(), /'empty-records'\s*\)\s*\.\s*textContent\s*=\s*owned\s*\?\s*'＋ 첫 트리 만들기'/);
-  assert.match(memberRuntime, /'empty-records'\s*\)\s*\.\s*textContent\s*=\s*status\.writable\s*\?\s*'＋ 첫 트리 만들기'/, '상태 갱신에서도 이름이 같다');
+test('#463 제목·강조는 상태 갱신에도 유지되나(단추 이름·주 버튼이 엇갈리지 않게)', () => {
+  // #2608: 빈 화면 단추 이름은 사전 키(empty.firstTreeAction)로 옮겼다 — 소스는 키를 쓰고, 한국어 화면 문구는 그대로다.
+  assert.match(emptyCopyBody(), /'empty-records'\s*\)\s*\.\s*textContent\s*=\s*owned\s*\?\s*said\(\s*'empty\.firstTreeAction'\s*,\s*'＋ 첫 트리 만들기'\s*\)/);
+  assert.equal(ko['empty.firstTreeAction'], '＋ 첫 트리 만들기', '한국어 화면 단추 이름 그대로');
+  assert.match(memberRuntime, /'empty-records'\s*\)\s*\.\s*textContent\s*=\s*status\.writable\s*\?\s*said\(\s*'empty\.firstTreeAction'\s*,\s*'＋ 첫 트리 만들기'\s*\)/, '상태 갱신에서도 같은 이름이다');
   assert.match(memberRuntime, /'empty-records'\s*\)\s*\.\s*classList\s*\.\s*toggle\s*\(\s*'primary'\s*,\s*!!\s*status\.writable\s*\)/);
   assert.match(memberRuntime, /'empty-sample'\s*\)\s*\.\s*classList\s*\.\s*toggle\s*\(\s*'primary'\s*,\s*!\s*status\.writable\s*\)/);
 });
@@ -65,14 +74,14 @@ test('#463 예시 카드 안내는 "예시"임을 밝힌다(모호한 옛 문구
 
 // ── ④ 빈 트리 미리보기 그림 ──
 test('#463 빈 화면에 점선 빈 카드 3장과 금빛 실 그림이 있다', () => {
-  const art = index.slice(index.indexOf('id="empty-tree-art"'), index.indexOf('<h1>', index.indexOf('id="empty-tree-art"')));
+  const art = emptyArtMarkup();
   assert.equal((art.match(/class="eta-card eta-card-\d"/g) || []).length, 6, '가로 3장 + 세로 3장(한 번에 하나만 보인다)');
   assert.match(art, /class="eta-thread"/, '금빛 실');
 });
 
 test('#463 그림은 장식 — 화면 읽기 프로그램에는 숨긴다', () => {
   // 두 SVG 모두 장식으로 선언한다(그림 자체는 낭독하지 않고 옆 문구가 내용을 나른다).
-  const art = index.slice(index.indexOf('id="empty-tree-art"'), index.indexOf('<h1>', index.indexOf('id="empty-tree-art"')));
+  const art = emptyArtMarkup();
   const svgs = art.match(/<svg[^>]*>/g) || [];
   assert.ok(svgs.length >= 1, '그림 SVG가 있다');
   for (const tag of svgs) assert.match(tag, /role="presentation"/, '모든 SVG가 presentation');
@@ -86,7 +95,7 @@ test('#463 움직임 줄이기 설정이면 반짝임을 멈춘다', () => {
 
 test('#463 움직임은 CSS만 — 가만히 있을 때 화면 그리기 호출(rAF/setInterval) 0', () => {
   // JS로 애니메이션 고리를 돌리면 idle에서도 draw 호출이 남는다. 이 그림은 정적 SVG + CSS 애니메이션이다.
-  const artMarkup = index.slice(index.indexOf('id="empty-tree-art"'), index.indexOf('<h1>', index.indexOf('id="empty-tree-art"')));
+  const artMarkup = emptyArtMarkup();
   assert.doesNotMatch(artMarkup, /<script/, '그림에 스크립트가 없다');
 });
 

@@ -1,4 +1,4 @@
-import { createPrivateMediaStore, createMediaHandler } from './private-media.js';
+import { createPrivateMediaStore, createMediaHandler, startMediaTrashCleanup } from './private-media.js';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createPool, createWorkspaceRepo } from './db/postgres.js';
@@ -99,6 +99,9 @@ const {
  LOVETREE_FEEDBACK_OUTBOX_SEND_NAME = '',
  LT_AI_DRAFT_URL = '',
  LT_AI_DRAFT_KEY = '',
+ LT_SCOUT_DRAFT_GENERIC_ENABLED = '',
+ LT_SCOUT_DRAFT_GENERIC_URL = '',
+ LT_SCOUT_DRAFT_GENERIC_KEY = '',
  LT_AI_ASSIST_URL = '',
  LT_AI_ASSIST_KEY = '',
  LT_AI_ASSIST_ENABLED = '',
@@ -106,9 +109,18 @@ const {
  LT_ASSIST_FIND_ENABLED = '',
  LT_ASSIST_REVIEW_ENABLED = '',
  LT_ASSIST_SCREEN_CONTEXT_ENABLED = '',
+ LT_ASSIST_JSON_GENERIC_ENABLED = '',
+ LT_ASSIST_JSON_GENERIC_URL = '',
+ LT_ASSIST_JSON_GENERIC_KEY = '',
+ LT_ASSIST_JSON_GENERIC_REASONING_EFFORT = '',
+ LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS = '',
+ LT_ASSIST_TOOL_EXECUTION_ENABLED = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
  LT_AI_TRANSLATE_KEY = '',
+ LT_TRANSLATE_GENERIC_ENABLED = '',
+ LT_TRANSLATE_GENERIC_URL = '',
+ LT_TRANSLATE_GENERIC_KEY = '',
  PADIEM_TIER_READ_KEY = '',
  PADIEM_TIER_READ_URL = '',
   PORT = ''
@@ -194,6 +206,10 @@ const autoModeration = createAutoModerator({
   autoHide: aiModerationSettings.autoHide,
   url: aiModerationSettings.url,
   key: aiModerationSettings.key,
+  genericEnabled: aiModerationSettings.genericEnabled,
+  genericUrl: aiModerationSettings.genericUrl,
+  genericKey: aiModerationSettings.genericKey,
+  userHashSecret: LOVETREE_PROXY_SECRET,
   timeoutMs: aiModerationSettings.timeoutMs,
   dailyLimit: aiModerationSettings.dailyLimit,
   onUsage: recordUsage
@@ -430,7 +446,7 @@ const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAut
 const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage });
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage, genericEnabled: LT_SCOUT_DRAFT_GENERIC_ENABLED === '1', genericUrl: LT_SCOUT_DRAFT_GENERIC_URL, genericKey: LT_SCOUT_DRAFT_GENERIC_KEY, userHashSecret: LOVETREE_PROXY_SECRET });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
@@ -446,6 +462,7 @@ const aiAssistHandler = createAiAssistHandler({
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
   screenContextEnabled: LT_ASSIST_SCREEN_CONTEXT_ENABLED === '1',
+  toolExecutionEnabled: LT_ASSIST_TOOL_EXECUTION_ENABLED === '1',
   readPublicTree: createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree,
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
@@ -468,6 +485,13 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 '1'일 때만 연다(기본 꺼짐). Chat 모드가 준비되기 전에는 켜지 않는다.
   reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
+  // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치. 기본 꺼짐이며 꺼져 있으면 지금 B14 전용 모드 경로 그래로다.
+  // reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다(기본 low·10초, 환경값으로 바꾼다).
+  genericEnabled: LT_ASSIST_JSON_GENERIC_ENABLED === '1',
+  genericUrl: LT_ASSIST_JSON_GENERIC_URL,
+  genericKey: LT_ASSIST_JSON_GENERIC_KEY,
+  genericReasoningEffort: LT_ASSIST_JSON_GENERIC_REASONING_EFFORT,
+  genericFirstContentMs: LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS,
   oembedClient: youtubeOembedClient,
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,
@@ -498,7 +522,11 @@ const translationService = createTextTranslationService({
   rateLimiter,
   unlimited,
   // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
-  gateway: { enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET }
+  // 일반 창구(LT_TRANSLATE_GENERIC_*): 켜져 있을 때만 번역이 새 경로를 탄다. 기본 꺼짐이며 꺼져 있으면 옛 전용 모드 경로 그대로다.
+  gateway: {
+    enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET,
+    genericEnabled: LT_TRANSLATE_GENERIC_ENABLED === '1', genericUrl: LT_TRANSLATE_GENERIC_URL, genericKey: LT_TRANSLATE_GENERIC_KEY
+  }
 });
 const textTranslationHandler = createTextTranslationHandler({
   authenticate: guardedAuthenticate,
@@ -575,6 +603,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     afterResponse: () => feedbackOutboxDispatcher.drain()
   });
   const server = createServer(nodeHandler);
+  const stopMediaTrashCleanup = mediaStore ? startMediaTrashCleanup(mediaStore) : null;
   let stopping = false;
   const checkMail = () => {
     void checkAccountEmail().catch(() => console.warn('[lovetree-account-seen] 메일 연결 감시를 하지 못했어요.'));
@@ -591,6 +620,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
     await closed;
+    await stopMediaTrashCleanup?.();
     await pool.end();
   }
   server.listen(port, host, () => {

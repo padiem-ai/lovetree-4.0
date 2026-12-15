@@ -12,7 +12,7 @@ export function createShareVisitsService({repo, shareRepo, visibilityRepo, commu
     const row = await shareRepo.load(scope(shareId));
     if (!row || row.status !== 'active') return null;
     if (await isHiddenShare(communityRepo, {...row,productId})) return null;
-    if ((await visibilityRepo.get({productId,subjectId:row.subjectId,treeId:row.treeId})).visibility !== 'public') return null;
+    // #2729: 나만 보기 트리도 활성 링크로 들어온 방문은 센다. 공개 플래그는 링크 읽기 자격이 아니다.
     return row;
   }
   const warn = () => console.warn('[lovetree-visit] 방문 집계를 처리하지 못했어요.');

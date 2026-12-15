@@ -1,6 +1,8 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { allowedTypes, buildScreen, fitAsk, menuLabels, safeText } from '../public/v41/assist/screen-context.mjs';
+import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeText } from '../public/v41/assist/screen-context.mjs';
+import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
+import '../public/v41/views/network/network-model.js';
 import { parseTag } from '../public/v41/tags.mjs';
 import { displayTreeTitle } from '../public/v41/tree-name.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
@@ -10,8 +12,9 @@ import { ApiError } from './errors.js';
 // 한 질문에서 같은 공유를 여러 번 읽지 않는다. 조작한 참조로 무제한 조회도 못 한다.
 const MAX_SHARES = 64;
 const localSecret = randomBytes(32);
-async function publicTrees(refs, viewer, read) {
-  const ids = [...new Set(refs.filter(r => r.type === 'tree' || r.type === 'moment').map(r => r.shareId))];
+async function publicTrees(refs, viewer, read, screen) {
+  const usesTree = r => r.type === 'tree' || r.type === 'moment' || (screen === 'map' && r.type === 'section');
+  const ids = [...new Set(refs.filter(usesTree).map(r => r.shareId))];
   if (ids.length > MAX_SHARES) return null;
   const trees = new Map();
   for (let i = 0; i < ids.length; i += 4) {
@@ -26,6 +29,33 @@ async function publicTrees(refs, viewer, read) {
     }));
   }
   return trees;
+}
+
+// 비공개 순간을 빼고 다시 묶어도 화면의 묶음 번호와 달라질 수 있어 트리 제목만 쓴다.
+function restrictMapTrees(trees) {
+  const titleOnly = new Set();
+  for (const [id, tree] of trees) {
+    if (privateCard(tree)) trees.delete(id);
+    else if (tree.moments.some(privateCard)) titleOnly.add(id);
+  }
+  return titleOnly;
+}
+
+// 화면 범례와 같은 계산을 공개 사본에만 적용한다. 한 질문에서 보기마다 한 번만 묶는다.
+function mapSection({ shareId, group }, claim, trees, cache) {
+  const tree = trees.get(shareId);
+  if (!tree) return null;
+  const key = `${shareId}:${group[0]}`;
+  if (!cache.has(key)) {
+    const model = globalThis.LT56Model;
+    const groups = group[0] === 't' ? model.tagGroups(tree.moments).groups
+      : model.pickGroups(tree.moments, tree.moments.filter(m => m.parentId).map(m => ({ kind: 'parent', from: m.parentId, to: m.id })));
+    cache.set(key, groups);
+  }
+  const found = cache.get(key)[Number(group.slice(1))];
+  const title = safeText(found?.name);
+  if (!title || found.shelf || (claim && Array.from(title).slice(0, 80).join('') !== claim.title)) return null;
+  return { type: 'section', shareId, group, title, count: Number.isSafeInteger(claim?.count) ? found.ids.length : undefined };
 }
 
 function verifiedCard(ref, claim, trees) {
@@ -53,34 +83,58 @@ function verifiedCard(ref, claim, trees) {
 
 async function reconstruct(body, viewer, read) {
   const raw = body.screen_context, refs = body.screen_refs;
-  const types = allowedTypes(raw?.screen, raw?.view);
+  const isMap = raw?.screen === 'map';
+  const types = isMap ? ['tree', 'section'] : allowedTypes(raw?.screen, raw?.view);
   if (!types || !Array.isArray(raw.items) || raw.items.length > 30 || !Array.isArray(refs)) return;
   const claims = new Map(raw.items.map(item => [item?.id, item]));
   const ids = new Set();
   for (const r of refs) {
     if (!types.includes(r?.type) || typeof r.id !== 'string' || !/^[tesm]\d+$/.test(r.id) || ids.has(r.id)) return;
-    if (['moment', 'tree'].includes(r.type) && (typeof r.shareId !== 'string' || !/^[\w-]{20,64}$/.test(r.shareId))) return;
+    const group = isMap && r.type === 'section';
+    if (group && !mapGroup(r.group)) return;
+    if ((group || ['moment', 'tree'].includes(r.type)) && (typeof r.shareId !== 'string' || !/^[\w-]{20,64}$/.test(r.shareId))) return;
     if (r.type === 'moment' && (typeof r.momentId !== 'string' || !/^[\w-]{1,128}$/.test(r.momentId))) return;
     if (claims.has(r.id) && claims.get(r.id)?.type !== r.type) return;
     ids.add(r.id);
   }
   if (claims.size !== raw.items.length || [...claims.keys()].some(id => !ids.has(id))) return;
-  const trees = await publicTrees(refs, viewer, read);
+  const trees = await publicTrees(refs, viewer, read, raw.screen);
   if (!trees) return;
-  const cards = [];
-  const seen = new Set();
+  const titleOnly = isMap ? restrictMapTrees(trees) : new Set();
+  const cards = [], aliases = [];
+  const seen = new Set(), groups = new Map();
   for (const r of refs) {
-    const card = verifiedCard(r, claims.get(r.id), trees);
+    const limited = titleOnly.has(r.shareId);
+    if (limited && r.type !== 'tree') continue;
+    const card = isMap && r.type === 'section'
+      ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees);
     if (!card) continue;
-    const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId]);
+    const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId, card.group]);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    if (claims.has(r.id)) cards.push({ ...card, selected: r.id === raw.selected_id });
+    if (claims.has(r.id)) {
+      aliases.push(r.id);
+      cards.push(limited ? { type: 'tree', shareId: r.shareId, title: card.title }
+        : { ...card, selected: r.id === raw.selected_id });
+    }
   }
   const { screen_context: context } = buildScreen({ screen: raw.screen, view: raw.view, filters: raw.filters, cards });
   if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
   if (context.total > context.items.length || (raw.truncated === true && context.items.length)) context.truncated = true;
-  return context;
+  // 공개 철회·중복 제거·크기 제한으로 m2가 m1이 되면 이 질문은 설명만 한다.
+  const stable = context.items.length === raw.items.length && context.selected_id === raw.selected_id &&
+    context.items.every((item, index) => item.id === aliases[index] && item.id === raw.items[index].id);
+  return { context, stable };
+}
+
+function declareTools(payload, names) {
+  if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
+  // 브라우저가 보낸 설명·인자·권한은 사용하지 않는다. 선언은 실행 권한이 아니다.
+  const registered = toolsFor(payload.screen_context, { owned: true, writable: true });
+  const tools = registered.filter(tool => names.includes(tool.name));
+  if (tools.length !== names.length) return;
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...payload, tools })).length;
+  if (bytes <= 65_536) payload.tools = tools;
 }
 
 // 자동 첨부 기록에 임의 메모를 보탤 수 없도록 직전 문답과 검증된 공개 범위를 함께 인증한다.
@@ -90,10 +144,11 @@ function proofFor(secret, payload, refs, history) {
     .update(JSON.stringify(['assist.history', payload.user_hash, payload.screen_context, refs, history])).digest('hex');
 }
 
-export async function prepareScreenAsk(payload, body, subject, read, secret) {
+export async function prepareScreenAsk(payload, body, subject, read, secret, enableTools = false) {
   payload.profile = 'lovetree.assist';
-  let context;
-  try { context = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  let checked;
+  try { checked = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  const context = checked?.context;
   if (context) payload.screen_context = context;
   const selected = context?.items.find(item => item.id === context.selected_id);
   // 선택 탭·메뉴는 item이 아니다. 옛 명시적 순간 첨부도 검증된 별칭만 사용한다.
@@ -106,6 +161,9 @@ export async function prepareScreenAsk(payload, body, subject, read, secret) {
       !timingSafeEqual(Buffer.from(proof), Buffer.from(sign(payload.history)))) payload.history = [];
   if (!fitAsk(payload)) throw new ApiError(400, 'ask_too_large', '질문을 줄여 주세요.');
   if (!payload.screen_context) return null;
+  if (enableTools && checked?.stable && payload.screen_context.items.length === body.screen_context.items.length) {
+    declareTools(payload, body.tool_names);
+  }
   return stream => signedHistory(stream, payload, sign);
 }
 

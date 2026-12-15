@@ -27,25 +27,33 @@ function secondTree() {
   return tree;
 }
 
-async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {}, newMember = false } = {}) {
+async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {}, newMember = false, deltaWrites = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (newMember) await ctx.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
   const trees = newMember ? [] : [inboxTree(), secondTree()];
-  const state = { revision: 1, stored: { version: 1, trees, prefs: newMember ? { ...prefs, theme } : prefs }, puts: [] };
+  const state = { revision: newMember ? 0 : 1, stored: { version: 1, trees, prefs: newMember ? { ...prefs, theme } : prefs }, puts: [] };
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
   await ctx.route('**/api/youtube/oembed**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '미리보기에서 길게 보이는 아주 긴 영상 제목이 두 줄을 넘어서 잘려야 하는 테스트 제목입니다 무대 영상', authorName: '시험 채널' }) }));
   await ctx.route('**/api/workspace**', (r) => {
     const req = r.request();
-    if (req.method() === 'PUT') {
+    if (['PUT', 'PATCH'].includes(req.method())) {
       const body = req.postDataJSON();
+      if (body.expectedRevision !== state.revision) return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'revision_conflict', currentRevision: state.revision } }) });
       state.puts.push(body);
       if (body.state) state.stored = body.state;
+      else {
+        const upsert = new Map((body.trees?.upsert || []).map(tree => [tree.id, tree]));
+        const remove = new Set(body.trees?.remove || []);
+        const trees = state.stored.trees.filter(tree => !remove.has(tree.id)).map(tree => upsert.get(tree.id) || tree);
+        for (const tree of upsert.values()) if (!trees.some(item => item.id === tree.id)) trees.push(tree);
+        state.stored = { ...state.stored, trees: body.treeOrder ? body.treeOrder.map(id => trees.find(tree => tree.id === id)) : trees, prefs: body.prefs ?? state.stored.prefs };
+      }
       state.revision += 1;
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revision: state.revision, state: state.stored, subject: 'tidy2626', writeSubjectBound: true, savedAt: '2026-12-12T00:00:00.000Z' }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revision: state.revision, ...(req.method() === 'PUT' ? { state: state.stored } : {}), subject: 'tidy2626', writeSubjectBound: true, savedAt: '2026-12-12T00:00:00.000Z' }) });
     }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: state.revision, state: state.stored, subject: 'tidy2626', writeSubjectBound: true, savedAt: '2026-12-12T00:00:00.000Z' }) });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: state.revision, state: state.stored, subject: 'tidy2626', writeSubjectBound: true, ...(deltaWrites ? { deltaWrites: true } : {}), savedAt: '2026-12-12T00:00:00.000Z' }) });
   });
   if (newMember) await ctx.route('**/api/account**', (r) => r.fulfill({ json: { tier: 'free', deleted: false } }));
   const page = await ctx.newPage();
@@ -511,7 +519,7 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
 const SECOND_URL_2680 = 'https://www.youtube.com/watch?v=second2680a';
 const savedUrls2680 = (state) => state.stored.trees.flatMap((tree) => tree.moments.map((moment) => moment.url));
 const workspacePut2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && r.method() === 'PUT';
-const putResponse2680 = (r) => workspacePut2680(r.request());
+const putResponse2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && ['PUT', 'PATCH'].includes(r.request().method());
 const waitEasySaved2680 = (page) => page.waitForFunction(() => {
   const notice = document.getElementById('quick-notice');
   return !notice.hidden && notice.textContent.startsWith('✓ 담았어요');
@@ -521,6 +529,34 @@ async function submitEasy2680(page, url) {
   await openWritePanel(page);
   await page.locator('#quick-url').fill(url);
   await page.locator('#quick-submit').click();
+}
+
+async function submitDetailed2680(page, url) {
+  await openWritePanel(page);
+  await page.locator('#write-tab-detailed').click();
+  await page.locator('#media-change-toggle').click();
+  await page.waitForFunction(() => { const box = document.getElementById('media-change-box'); return !!box && !box.hidden; });
+  await page.locator('#moment-form [name="url"]').fill(url);
+  await page.locator('#moment-form [name="title"]').fill('두 번째 시험 순간');
+  await page.locator('#moment-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.getElementById('write-panel')?.open !== true);
+}
+
+async function homeMomentCount2680(page, count, errors = []) {
+  try {
+    await page.waitForFunction(expected => {
+      const orbit = document.getElementById('view')?.contentDocument?.querySelector('#orbit');
+      return [...(orbit?.shadowRoot?.querySelectorAll('.home-count-line') || [])].some(line => line.textContent.trim() === `순간 ${expected}`);
+    }, count, { timeout: 15000 });
+  } catch (error) {
+    const actual = await page.evaluate(() => {
+      const orbit = document.getElementById('view')?.contentDocument?.querySelector('#orbit');
+      return { trees: window.LT41?.trees?.map(tree => tree.moments.length), hash: location.hash,
+        lines: [...(orbit?.shadowRoot?.querySelectorAll('.home-count-line') || [])].map(line => line.textContent.trim()),
+        synced: document.documentElement.dataset.ltMemberSynced, member: document.body.dataset.member };
+    });
+    throw new Error('첫 화면 순간 수 ' + JSON.stringify({ ...actual, errors }), { cause: error });
+  }
 }
 
 test('#2680 새 회원 쉬운 추가: 같은 주소는 중복 안내, 다른 주소는 별도 저장', { skip: SKIP, timeout: 60000 }, async (t) => {
@@ -548,6 +584,34 @@ test('#2680 새 회원 쉬운 추가: 같은 주소는 중복 안내, 다른 주
     await closeWritePanel(page);
     await page.frameLocator('#view').locator('#lt-first-tree-guide').waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []);
+  });
+});
+
+test('#2680 새 회원 두 번째 순간: 쉬운 추가와 일반 추가가 서버·첫 화면·새로고침에서 모두 2개다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  for (const mode of ['easy', 'detailed']) await t.test(mode, async st => {
+    await withApp(st, { newMember: true, deltaWrites: true }, async ({ page, state, errors }) => {
+      const first = page.waitForResponse(putResponse2680);
+      await submitEasy2680(page, URL_OK);
+      assert.equal((await first).status(), 200);
+      await waitEasySaved2680(page);
+      assert.deepEqual(savedUrls2680(state), [URL_OK]);
+
+      const second = page.waitForResponse(putResponse2680);
+      if (mode === 'easy') await submitEasy2680(page, SECOND_URL_2680);
+      else await submitDetailed2680(page, SECOND_URL_2680);
+      assert.equal((await second).status(), 200);
+      if (mode === 'easy') await waitEasySaved2680(page);
+      assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680]);
+      assert.deepEqual(state.puts.map(body => body.expectedRevision), [0, 1]);
+      assert.equal(state.puts[1].trees.upsert[0].moments.length, 2, '두 번째 증분도 트리의 순간 두 개를 모두 담는다');
+      await homeMomentCount2680(page, 2, errors);
+
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => (window.LT41?.trees || []).reduce((sum, tree) => sum + tree.moments.length, 0) === 2, null, { timeout: 20000 });
+      assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680]);
+      await homeMomentCount2680(page, 2, errors);
+      assert.deepEqual(errors, []);
+    });
   });
 });
 
@@ -588,6 +652,10 @@ test('#2680 새 회원 쉬운 추가: 저장 응답 전후 성공 오표시 없�
     await page.locator('#quick-submit').click();
     assert.equal((await retry).status(), 200);
     await waitEasySaved2680(page);
+    await homeMomentCount2680(page, 2, errors);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => (window.LT41?.trees || []).reduce((sum, tree) => sum + tree.moments.length, 0) === 2, null, { timeout: 20000 });
+    await homeMomentCount2680(page, 2, errors);
     assert.deepEqual(savedUrls2680(state), [URL_OK, SECOND_URL_2680], '재시도해도 두 번째 순간을 중복 생성하지 않는다');
     assert.deepEqual(errors, []);
   });

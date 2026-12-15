@@ -2,6 +2,7 @@
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
 import {screenUrl, screenTitle, viewForFile, sameScreenUrl} from './navigation.mjs';
+import {t} from '../i18n/index.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 
@@ -320,7 +321,10 @@ export function createScreens(deps) {
     if (file === 'track61-tree.html' && globalThis.history?.state?.lt41TreeDetail && window.LT41?.momentId) url.searchParams.set('open', window.LT41.momentId);
     // #1907 a: 새 판이 나온 뒤에는 옛 셸에 새 안쪽 화면을 붙이지 않는다 — 가려던 주소만 적고 새 판으로 다시 연다.
     if (deployTakeOver()) { releaseHome(); if (write) writeLocation(); return; }
-    showInFrame(url.href, '러브트리 · ' + screenTitle(file), releaseHome);
+    // #2608: 프레임 이름도 화면 언어를 따른다(사전이 없으면 지금의 한국어 이름).
+    const frameKey='shell.frameTitle', frameScreen=screenTitle(file);
+    const frameLabel=t(frameKey,{screen:frameScreen});
+    showInFrame(url.href, frameLabel&&frameLabel!==frameKey?frameLabel:('러브트리 · ' + frameScreen), releaseHome);
     if (write) writeLocation();
     links();
     // 이슈 933: 화면을 옮긴 뒤 첫 트리 안내 판을 다시 맞춘다(첫 여정에서는 띄우지 않는다).

@@ -1,4 +1,5 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { DELETED_COMMENT_SUBJECT } from '../db/account-postgres.js';
 import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
 import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
 import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
@@ -138,6 +139,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return out.slice(0,limit??undefined);
   },
   seedShares(rows){this.shares=rows.map(copy);},
+  seedComments(rows){for(const row of rows)comments.set(key(row.productId,row.id),copy(row));},
   // #1544: 운영 숨김 판정 — 둘러보기 후보 판정(candidates)과 같은 (제품, 주인, 트리) 기준이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    if(hiddenShares.has(key(productId,shareId)))return true;
@@ -182,7 +184,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(changed)audits.push({productId,targetType:'moment',targetId:momentId,action:hidden?'hide_moment':'restore_moment',actorSubjectId,reason:reason||null});
    return {subjectId,treeId,momentId,hidden,changed};
   },
-  async restoreComment({productId,commentId,actorSubjectId,reason=null}){
+  async restoreHiddenComment({productId,commentId,actorSubjectId,reason=null}){
    const row=comments.get(key(productId,commentId));
    if(!row||row.status!=='hidden')return null;
    row.status='visible';row.updatedAt=now();
@@ -210,6 +212,21 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const row={id:audits.length+1,productId,targetType,targetId,action,actorSubjectId,reason,changedAt:now()};
    audits.push(row);
    return {id:row.id,changedAt:row.changedAt};
+  },
+  async latestHumanModerationAudit({productId,targetType,targetId,subjectId,treeId,actorSubjectId}){
+   const matchesShare=shareId=>shareId===targetId&&targetType==='share'||(this.shares||[]).some(row=>
+    row.productId===productId&&row.shareId===shareId&&row.subjectId===subjectId&&row.treeId===treeId);
+   const row=audits.findLast(value=>{
+    if(value.productId!==productId||value.actorSubjectId===actorSubjectId)return false;
+    if(value.targetType===targetType&&(targetType==='share'?matchesShare(value.targetId):value.targetId===targetId))return true;
+    if(!value.reportId)return false;
+    const report=reports.get(key(productId,value.reportId));
+    if(!report)return false;
+    if(targetType==='comment')return report.commentId===targetId;
+    if(report.commentId||!matchesShare(report.shareId))return false;
+    return targetType==='moment'?report.momentId===targetId:!report.momentId;
+   });
+   return row?{...copy(row),id:audits.indexOf(row)+1}:null;
   },
   async latestModerationAudit({productId,targetType,targetId}){
    const row=audits.findLast(value=>value.productId===productId&&value.targetType===targetType&&value.targetId===targetId);
@@ -375,21 +392,22 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return isBlockedPair(productId,blockerSubjectId,blockedSubjectId);},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
    let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
    if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
-   const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible')))
+   const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
+   const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||recoverable(v)||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&(r.status==='visible'||recoverable(r)))))
     &&!isPublicSuspendedOwner(productId,v.subjectId))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
     .sort((a,b)=>compareText(b.createdAt,a.createdAt)||compareText(b.id,a.id)).slice(0,limit);
    const ids=new Set(parents.map(v=>v.id));
-   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible'&&!isPublicSuspendedOwner(productId,v.subjectId))].map(copy);
+   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&(v.status==='visible'||recoverable(v))&&!isPublicSuspendedOwner(productId,v.subjectId))].map(copy);
   },
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
-  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
+  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',deletedByRole:null,createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
   // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
   // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
   async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
@@ -397,8 +415,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(!row||row.status!=='visible')return null;
    const isOwner=(this.shares||[]).some(share=>share.productId===productId&&share.shareId===row.shareId&&share.subjectId===subjectId);
    if(!admin&&row.subjectId!==subjectId&&!isOwner)return null;
-   row.status=admin?'hidden':'deleted';row.updatedAt=now();
+   row.status=admin?'hidden':'deleted';row.deletedByRole=admin?null:(row.subjectId===subjectId?'author':'tree_owner');row.updatedAt=now();
    if(admin)audits.push({productId,targetType:'comment',targetId:commentId,action:'hide_comment',actorSubjectId:subjectId,reason:reason||null});
+   return copy(row);
+  },
+  // 지운 역할에 맞는 작성자 또는 트리 주인만 복원한다. 옛 NULL 기록은 주인만 복원한다.
+  async restoreDeletedComment({productId,commentId,subjectId,deletedAfter}){
+   const row=comments.get(key(productId,commentId));
+   if(!row||row.subjectId===DELETED_COMMENT_SUBJECT||row.status!=='deleted'||row.updatedAt<deletedAfter)return null;
+   const isOwner=(this.shares||[]).some(share=>share.productId===productId&&share.shareId===row.shareId&&share.subjectId===subjectId);
+   if(row.deletedByRole==='author'?row.subjectId!==subjectId:!isOwner)return null;
+   row.status='visible';row.deletedByRole=null;row.updatedAt=now();
    return copy(row);
   },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,momentId:input.momentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share')};},
@@ -425,7 +452,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null}){
+  async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
    let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
    if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
@@ -437,18 +464,19 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     }
     return rows;
    };
-   const parentRows=all.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&all.some(r=>r.parentId===v.id&&r.status==='visible'))))
+   const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
+   const parentRows=all.filter(v=>!v.parentId&&(v.status==='visible'||recoverable(v)||(v.status==='deleted'&&all.some(r=>r.parentId===v.id&&(r.status==='visible'||recoverable(r))))))
     .sort((a,b)=>compareTime(b.createdAt,a.createdAt));
    const parents=await withPublicAuthor(parentRows,limit??Infinity);
    const ids=new Set(parents.map(v=>v.id));
-   const replies=all.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')
+   const replies=all.filter(v=>v.parentId&&ids.has(v.parentId)&&(v.status==='visible'||recoverable(v)))
     .sort((a,b)=>compareTime(a.createdAt,b.createdAt));
    return [...parents,...(await withPublicAuthor(replies))];
   },
   async createMomentComment(input){
    const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&v.targetKind==='moment'&&v.momentId===input.momentId);
    if(existing)return copy(existing);
-   const row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};
+   const row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',deletedByRole:null,createdAt:now(),updatedAt:now(),editedAt:null};
    comments.set(key(input.productId,input.commentId),row);
    return copy(row);
   },
@@ -510,7 +538,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(replyToMe&&!await this.visibleSocialShare(share,subjectId))return;
    const actorRole=await role(row.actor);
    if(actorRole===ROLE_TESTER)return;
-   events.push({...row,treeId:share.treeId,isAi:actorRole===ROLE_AI_CUSTOMER});
+   events.push({...row,treeId:share.treeId,ownerId:share.subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
   };
   for(const [value,at] of favoriteTimes){const [p,shareId,actor]=value.split('\0');if(p===productId)await push({shareId,actor,kind:'favorite',targetKind:'tree',momentId:'',body:null,createdAt:at});}
   for(const [value,at] of reactionTimes){const [p,shareId,actor,kind]=value.split('\0');if(p===productId&&kind==='heart')await push({shareId,actor,kind:'heart',targetKind:'tree',momentId:'',body:null,createdAt:at});}
@@ -552,6 +580,22 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    ids.add(newsLineId(event));
   }
   return ids.size;
+ },
+ // #2711: 트리별 새 반응 사건 수 — PostgreSQL(my-news-postgres.js treeNewsCounts)과 같은 모양.
+ async treeNewsCounts({productId,subjectId,afterByTree=null,targets,hideAi=false}){
+  let events=await this.listNewsEvents({productId,subjectId,targets});
+  events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
+  const trees={};
+  for(const event of events){
+   if(event.ownerId!==subjectId)continue;
+   const raw=afterByTree?.[event.treeId];
+   if(raw){const cutoff=Date.parse(raw);if(Number.isFinite(cutoff)&&!(Date.parse(event.createdAt)>cutoff))continue;}
+   const bucket=event.kind==='heart'?'heart':event.kind==='favorite'?'favorite':(event.kind==='comment'||event.kind==='reply')?'comment':null;
+   if(!bucket)continue;
+   const entry=trees[event.treeId]||(trees[event.treeId]={heart:0,comment:0,favorite:0});
+   entry[bucket]+=1;
+  }
+  return trees;
  },
  async markNewsRead({productId,subjectId,at}){
   const value=key(productId,subjectId),next=String(at),prev=newsReads.get(value);

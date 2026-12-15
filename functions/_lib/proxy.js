@@ -21,6 +21,7 @@ import {
 
 // 경로마다 브라우저가 실제로 쓰는 메서드만 넘긴다. 그 밖은 COM2까지 내려보내지 않는다.
 const MEDIA_ITEM = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp|mp4|webm)$/;
+const MEDIA_TRASH_ITEM = /^\/api\/media\/trash\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const SHARE_ITEM = /^\/api\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const SHARE_DISCOVERY = /^\/api\/shares\/[A-Za-z0-9_-]{1,128}\/discovery$/;
 const TREE_VISIBILITY = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/visibility$/;
@@ -37,6 +38,8 @@ const YOUTUBE_THUMB_ITEM = /^\/api\/public\/youtube-thumb\/[A-Za-z0-9_-]{11}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
 const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
+const COMMUNITY_COMMENT_RESTORE = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}\/restore$/;
+const SCOPED_COMMENT_RESTORE = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}\/restore$/;
 const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{1,128}$/;
 // #2351 1단계: 신고 없이 바로 숨기기·보이기(관리자 PATCH 전용).
 const ADMIN_HIDE_SHARE = /^\/api\/community\/admin\/shares\/[A-Za-z0-9_-]{20,64}\/visibility$/;
@@ -97,6 +100,7 @@ function communityMethods(path) {
   if(action==='report')return new Set(['POST']);
   // #1918 10번: 차단 풀기는 DELETE(같은 공유 주소), 차단은 POST.
   if(action==='block')return new Set(['POST','DELETE']);
+  if(COMMUNITY_COMMENT_RESTORE.test(path)||SCOPED_COMMENT_RESTORE.test(path))return new Set(['POST']);
   if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   if(ADMIN_HIDE_SHARE.test(path)||ADMIN_HIDE_MOMENT.test(path)||ADMIN_HIDE_COMMENT.test(path))return new Set(['PATCH']);
@@ -115,6 +119,7 @@ const ALLOWED = new Map([
   ['/api/account/delete', new Set(['POST'])],
   ['/api/account/restore', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
+  ['/api/media/trash', new Set(['GET'])],
   // #1815: 보유 저장 1차 — 작업공간 변경분(PATCH)은 전체 저장(PUT)과 같은 자리를 쓴다.
   ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],
   ['/api/shares', new Set(['GET', 'POST'])],
@@ -134,6 +139,7 @@ const ALLOWED = new Map([
   // #1098 3단계 '내 소식' — 로그인한 사람의 목록(열면 읽음 표시)·안 읽은 수(읽기만).
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],
+  ['/api/community/my-news/tree-counts', new Set(['POST'])],
   ['/api/community/admin/reports', new Set(['GET'])],
   // #2351 3단계 보완: 운영센터 '제재' 탭 목록(GET만), 회원 본인의 제재 보기(GET)·이의 신청(POST).
   ['/api/community/admin/sanctions', new Set(['GET'])],
@@ -321,10 +327,10 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
 }
 
 // #1924: 서버가 먼저 끝나게 프록시의 대기 시간을 35초·미디어 65초로 둔다.
-// #823: 스카우트 초안은 서버 45초 + 여유를 더해 50초로 둔다(경로별 예외).
+// 스카우트 일반 창구는 서버 60초 + 여유를 기다린다(경로별 예외).
 export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
 export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
-export const SCOUT_PROXY_TIMEOUT_MS = 50_000;
+export const SCOUT_PROXY_TIMEOUT_MS = 65_000;
 // #2380: AI 상담 스트림도 서버 45초 + 여유를 더해 50초로 둔다(스트림을 모으지 않고 그대로 넘긴다).
 export const ASSIST_PROXY_TIMEOUT_MS = 50_000;
 // #2501: 트리 정리·소개글은 창구 예산 60초 + 서버 여유라 70초로 둔다(창구 62초 < 서버 66초 < 프록시 70초).
@@ -332,13 +338,15 @@ export const ASSIST_JSON_PROXY_TIMEOUT_MS = 70_000;
 export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
-    const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
+    const mediaTrashItem = MEDIA_TRASH_ITEM.test(incoming.pathname);
+    const media = incoming.pathname === '/api/media' || incoming.pathname === '/api/media/trash' || mediaTrashItem || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
     const publicTreeRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
     // #1443: 개인 페이지 읽기는 공개 읽기지만 응답이 작아 트리 응답 상한·안내는 쓰지 않는다.
     const publicRead = publicTreeRead || PUBLIC_PERSON_ITEM.test(incoming.pathname);
     const publicTreeResponse = publicTreeRead || (incoming.pathname === '/api/shares/preview' && request.method === 'POST');
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
+      || (mediaTrashItem ? new Set(['PATCH','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
       || (SHARE_DISCOVERY.test(incoming.pathname) ? new Set(['PUT','DELETE']) : null)
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
@@ -445,6 +453,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
         const streamTimer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(0, Math.max(timeoutMs, assistBudget)));
         streamTimer.unref?.();
         const streamOut = new Headers();
+        if (assistAsk && upstream.headers.get('x-lt-assist-tools') === '1') streamOut.set('x-lt-assist-tools', '1');
         for (const name of RESPONSE_HEADERS) {
           const value = upstream.headers.get(name);
           if (value) streamOut.set(name, value);

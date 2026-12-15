@@ -5,6 +5,7 @@ import { projectPublicTree } from './public-projection.js';
 import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds } from './hidden-moments.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
+import { createGenericModerationJudge } from './ai-moderation-generic.js';
 
 export const AI_MODERATION_ACTOR = 'ai-auto-moderation';
 export const AI_MODERATION_ACTOR_LABEL = 'AI 자동';
@@ -119,6 +120,9 @@ export function readAiModerationSettings(env = {}) {
   const daily = Number(env.LT_AI_MODERATION_DAILY_LIMIT);
   const timeout = Number(env.LT_AI_MODERATION_TIMEOUT_MS);
   return {
+    genericEnabled: String(env.LT_MODERATION_GENERIC_ENABLED || '').trim() === '1',
+    genericUrl: String(env.LT_MODERATION_GENERIC_URL || '').trim(),
+    genericKey: String(env.LT_MODERATION_GENERIC_KEY || '').trim(),
     enabled: env.LT_AI_MODERATION_ENABLED === '1',
     autoHide: env.LT_AI_MODERATION_AUTO_HIDE === '1',
     url: typeof env.LT_AI_MODERATION_URL === 'string' ? env.LT_AI_MODERATION_URL : '',
@@ -254,6 +258,12 @@ export function createAutoModerator({
   judge = null,
   url = '',
   key = '',
+  genericEnabled = false,
+  genericUrl = '',
+  genericKey = '',
+  userHashSecret = '',
+  genericTimeoutMs,
+  genericAllowInsecureLocalhost = false,
   timeoutMs = AI_MODERATION_TIMEOUT_MS,
   fetchImpl,
   dailyLimit = AI_MODERATION_DAILY_LIMIT,
@@ -263,7 +273,9 @@ export function createAutoModerator({
   // #2407 3단계: 검토 호출·꺼짐·한도 개수만 넘긴다(글 본문·해시는 넘기지 않는다). 실패해도 검토를 막지 않는다.
   onUsage = null
 } = {}) {
-  const decide = judge || createHttpModerationJudge({ url, key, timeoutMs, fetchImpl });
+  const decide = judge || (genericEnabled
+    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, allowInsecureLocalhost: genericAllowInsecureLocalhost, fetchImpl })
+    : createHttpModerationJudge({ url, key, timeoutMs, fetchImpl }));
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const queue = [];
   const pending = new Set();
@@ -276,13 +288,19 @@ export function createAutoModerator({
     return promise;
   }
 
-  async function loadTarget(targetType, shareId, targetId, allowHidden = false) {
+  const stores = { communityRepo, shareRepo, workspaceRepo, visibilityRepo };
+
+  async function loadTarget(targetType, shareId, targetId, allowHidden = false, repos = stores) {
+    const { communityRepo, shareRepo, workspaceRepo, visibilityRepo } = repos;
     if (!TARGET_TYPES.has(targetType) || !idOf(shareId) || !idOf(targetId)) return null;
     const share = await shareRepo.load({ productId, shareId });
     if (!share || share.status !== 'active') return null;
+    let publication = null;
     if (visibilityRepo) {
-      const current = await visibilityRepo.get({ productId, subjectId: share.subjectId, treeId: share.treeId });
+      const getVisibility = visibilityRepo.getForModeration || visibilityRepo.get;
+      const current = await getVisibility.call(visibilityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId });
       if (current?.visibility !== 'public') return null;
+      publication = current.version ?? current.updatedAt ?? null;
     }
     const treeHidden = await isHiddenShare(communityRepo, { productId, ...share });
     if (treeHidden && !allowHidden) return null;
@@ -292,18 +310,21 @@ export function createAutoModerator({
     if (!source) return null;
     const hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId });
     const tree = projectPublicTree(source, allowHidden ? null : hiddenIds);
-    const loaded = { targetType, share, tree, hidden: treeHidden };
+    const loaded = { targetType, share, tree, hidden: treeHidden, publicTarget: !treeHidden, revision: stored.revision, publication };
     if (targetType === 'share') return loaded;
     if (targetType === 'moment') {
       const moment = tree.moments.find(item => item.id === targetId);
       if (!moment) return null;
-      return { ...loaded, moment, hidden: hiddenIds.has(targetId) };
+      const hidden = hiddenIds.has(targetId);
+      return { ...loaded, moment, body: source.moments.find(item => item.id === targetId)?.note, hidden, publicTarget: !treeHidden && !hidden };
     }
-    const comment = await communityRepo.getComment({ productId, commentId: targetId });
+    const getComment = communityRepo.getModerationComment || communityRepo.getComment;
+    const comment = await getComment.call(communityRepo, { productId, commentId: targetId });
     if (!comment || comment.shareId !== shareId || comment.status === 'deleted'
       || (comment.status !== 'visible' && !(allowHidden && comment.status === 'hidden'))) return null;
     if (comment.targetKind === 'moment' && !tree.moments.some(moment => moment.id === comment.momentId)) return null;
-    return { ...loaded, comment, hidden: comment.status === 'hidden' };
+    const parentHidden = comment.targetKind === 'moment' && hiddenIds.has(comment.momentId);
+    return { ...loaded, comment, hidden: comment.status === 'hidden', publicTarget: !treeHidden && !parentHidden && comment.status === 'visible' };
   }
 
   // 예약·판단 실패를 조용히 끝내지 않는다: 대상 종류·id·오류 코드만 한 줄로 남긴다(본문·키는 넣지 않는다).
@@ -340,7 +361,7 @@ export function createAutoModerator({
     }
   }
 
-  async function applyHide(loaded, reason, actorSubjectId = AI_MODERATION_ACTOR) {
+  async function applyHide(loaded, reason, actorSubjectId, communityRepo) {
     const { share, targetType } = loaded;
     if (targetType === 'share') {
       return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: true, actorSubjectId, reason });
@@ -353,7 +374,7 @@ export function createAutoModerator({
   }
 
   // #2351 묶음 A: 사람이 확인 대기에서 되돌리면 숨김을 푼다(처리 기록은 저장소가 남긴다).
-  async function applyRestore(loaded, actorSubjectId, reason) {
+  async function applyRestore(loaded, actorSubjectId, reason, communityRepo) {
     const { share, targetType } = loaded;
     if (targetType === 'share') {
       return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: false, actorSubjectId, reason });
@@ -361,8 +382,8 @@ export function createAutoModerator({
     if (targetType === 'moment') {
       return communityRepo.setMomentHidden({ productId, subjectId: share.subjectId, treeId: share.treeId, momentId: loaded.moment.id, hidden: false, actorSubjectId, reason });
     }
-    if (typeof communityRepo.restoreComment !== 'function') return { changed: false };
-    const row = await communityRepo.restoreComment({ productId, commentId: loaded.comment.id, actorSubjectId, reason });
+    if (typeof communityRepo.restoreHiddenComment !== 'function') return { changed: false };
+    const row = await communityRepo.restoreHiddenComment({ productId, commentId: loaded.comment.id, actorSubjectId, reason });
     return { changed: !!row };
   }
 
@@ -370,6 +391,63 @@ export function createAutoModerator({
     if (loaded.targetType === 'comment') return;
     try { await refreshStageIndex(stageIndex, { productId, shareId: loaded.share.shareId }, shareRepo); } catch { /* 기존 숨김 판정은 유지한다 */ }
     try { await discoverProjection?.refreshSubject({ productId, subjectId: loaded.share.subjectId, treeId: loaded.share.treeId }); } catch { /* 저장된 숨김 판정은 유지한다 */ }
+  }
+
+  function targetScope(item, loaded) {
+    return { productId, targetType: item.targetType, targetId: item.targetId,
+      subjectId: loaded.share.subjectId, treeId: loaded.share.treeId, actorSubjectId: AI_MODERATION_ACTOR };
+  }
+
+  async function lastHuman(repo, scope) {
+    if (repo.latestHumanModerationAudit) return repo.latestHumanModerationAudit(scope);
+    const row = await repo.latestModerationAudit(scope);
+    return row && row.actorSubjectId !== AI_MODERATION_ACTOR ? row : null;
+  }
+
+  async function moderationHistory(repo, scope, loaded) {
+    const targets = [scope];
+    if (loaded && scope.targetType !== 'share') targets.push({ ...scope, targetType: 'share', targetId: loaded.share.shareId });
+    if (loaded?.comment?.targetKind === 'moment') targets.push({ ...scope, targetType: 'moment', targetId: loaded.comment.momentId });
+    return Promise.all(targets.map(target => lastHuman(repo, target)));
+  }
+
+  function fingerprint(loaded, history) {
+    const body = loaded.comment?.body ?? loaded.body ?? (loaded.tree.title || loaded.tree.subject);
+    const hash = createHash('sha256').update(JSON.stringify([body, aiTarget(loaded)])).digest('hex');
+    return JSON.stringify([hash, loaded.comment?.revision ?? loaded.comment?.updatedAt ?? loaded.revision ?? null, loaded.hidden,
+      loaded.publication, history.map(human => human ? [human.id, human.action, human.changedAt, human.actorSubjectId] : 'none')]);
+  }
+
+  function withTarget(scope, work) {
+    if (!communityRepo.withModerationTarget) return work({ ...stores, locked: true });
+    return communityRepo.withModerationTarget(scope, repos => work({
+      ...repos, visibilityRepo: visibilityRepo ? repos.visibilityRepo : null
+    }));
+  }
+
+  // 두 판단 경로는 같은 짧은 거래를 쓴다. 원격 요청과 후속 색인 작업은 거래 밖이다.
+  async function applyDecision(item, scope, before, decision, info) {
+    return withTarget(scope, async repos => {
+      const { communityRepo } = repos;
+      const loaded = repos.locked && await loadTarget(item.targetType, item.shareId, item.targetId, true, repos);
+      const history = await moderationHistory(communityRepo, scope, loaded);
+      let state = decision.verdict === 'allow' ? 'allow' : decision.verdict === 'unavailable' ? 'error' : 'review';
+      let auditDecision = decision;
+      if (!loaded || loaded.share.subjectId !== scope.subjectId || loaded.share.treeId !== scope.treeId ||
+        fingerprint(loaded, history) !== before || history[0] || !loaded.publicTarget) {
+        state = 'review';
+        auditDecision = { verdict: 'review', category: 'none', confidence: null };
+      } else if (decision.verdict === 'hide' && autoHide) {
+        const reason = auditReason({ ...info, ...decision, state: 'hidden' });
+        const result = await applyHide(loaded, reason, AI_MODERATION_ACTOR, communityRepo);
+        if (result?.changed) return { loaded, changed: true };
+        state = 'review';
+        auditDecision = { verdict: 'review', category: 'none', confidence: null };
+      }
+      await communityRepo.recordAiModerationAudit({ ...scope, action: 'dismissed',
+        reason: auditReason({ ...info, ...auditDecision, state }) });
+      return { changed: false, unavailable: auditDecision.verdict === 'unavailable', limited: auditDecision.verdict === 'limited' };
+    });
   }
 
   async function processTarget(item) {
@@ -380,7 +458,7 @@ export function createAutoModerator({
     let shareId = item.shareId;
     let treeId = '';
     try {
-      let loaded = await loadTarget(item.targetType, item.shareId, item.targetId);
+      const loaded = await loadTarget(item.targetType, item.shareId, item.targetId);
       if (!loaded) return;
       treeId = loaded.share.treeId;
       const payload = buildAiModerationPayload(aiTarget(loaded));
@@ -388,7 +466,9 @@ export function createAutoModerator({
       if (!TARGET_ID_PATTERN.test(payload.target.target_id) || !TARGET_TYPES.has(payload.target.target_type)
         || !(payload.target.title || payload.target.text || payload.target.video_title)) return;
       contentHash = createHash('sha256').update(JSON.stringify(payload.target)).digest('hex');
-      const latest = await communityRepo.latestModerationAudit({ productId, targetType: item.targetType, targetId: item.targetId });
+      const scope = targetScope(item, loaded);
+      const latest = await communityRepo.latestModerationAudit(scope);
+      const before = fingerprint(loaded, await moderationHistory(communityRepo, scope, loaded));
       const latestAi = typeof communityRepo.latestAiModerationAudit === 'function'
         ? await communityRepo.latestAiModerationAudit({ productId, targetType: item.targetType, targetId: item.targetId, actorSubjectId: AI_MODERATION_ACTOR })
         : (latest?.actorSubjectId === AI_MODERATION_ACTOR ? latest : null);
@@ -411,43 +491,11 @@ export function createAutoModerator({
       emitUsage('ai_moderation');
       const decision = sanitizeAiModerationDecision(await decide(payload), payload.target.target_id);
 
-      // 응답을 기다리는 동안 공개 회수·삭제·다른 조치가 있었으면 새 숨김을 적용하지 않는다.
-      loaded = await loadTarget(item.targetType, item.shareId, item.targetId);
-      if (!loaded) {
-        emitUsage('ai_moderation_unavailable');
-        await communityRepo.recordAiModerationAudit({
-          productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
-          reason: auditReason({ attempt, state: 'error', verdict: 'unavailable', contentHash, shareId, treeId })
-        });
-        finished = true;
-        return;
-      }
-      if (decision.verdict === 'hide' && autoHide) {
-        const reason = auditReason({ attempt, state: 'hidden', verdict: 'hide', category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId });
-        const changed = await applyHide(loaded, reason);
-        // 이미 다른 작업이 먼저 숨겼다면 hide_* 행이 생기지 않는다. 숨긴 것으로 적지 않고 시작 예약만 닫는다.
-        if (!changed || changed.changed !== true) {
-          emitUsage('ai_moderation_unavailable');
-          await communityRepo.recordAiModerationAudit({
-            productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
-            reason: auditReason({ attempt, state: 'error', verdict: 'unavailable', contentHash, shareId, treeId })
-          });
-          finished = true;
-          return;
-        }
-        finished = true;
-        await afterHide(loaded);
-        return;
-      }
-      // 자동 숨김이 꺼졌을 때의 hide, 일반 review, 창구 상한 limited는 모두 확인 대기로 기록한다(limited는 verdict로 구분해 다시 시작할 수 있다).
-      const state = decision.verdict === 'allow' ? 'allow' : decision.verdict === 'unavailable' ? 'error' : 'review';
-      if (decision.verdict === 'unavailable') emitUsage('ai_moderation_unavailable');
-      else if (decision.verdict === 'limited') emitUsage('ai_moderation_limit');
-      await communityRepo.recordAiModerationAudit({
-        productId, targetType: item.targetType, targetId: item.targetId, action: 'dismissed', actorSubjectId: AI_MODERATION_ACTOR,
-        reason: auditReason({ attempt, state, verdict: decision.verdict, category: decision.category, confidence: decision.confidence, contentHash, shareId, treeId })
-      });
+      const result = await applyDecision(item, scope, before, decision, { attempt, contentHash, shareId, treeId });
       finished = true;
+      if (result.unavailable) emitUsage('ai_moderation_unavailable');
+      else if (result.limited) emitUsage('ai_moderation_limit');
+      if (result.changed) await afterHide(result.loaded);
     } catch (error) {
       logModerationFailure(item, error);
       if (reserved && !finished) {
@@ -528,32 +576,37 @@ export function createAutoModerator({
     async resolveReview({ targetType, targetId, actorSubjectId, reason = '', action = 'keep' }) {
       if (!TARGET_TYPES.has(targetType)) return null;
       if (!['keep', 'hide', 'restore'].includes(action)) return null;
-      const latest = await communityRepo.latestModerationAudit({ productId, targetType, targetId });
-      if (latest?.actorSubjectId !== AI_MODERATION_ACTOR) return null;
-      const data = readAiModerationReason(latest.reason);
-      if (!data || data.state === 'allow') return null;
+      const target = { productId, targetType, targetId };
+      const initial = await communityRepo.latestModerationAudit(target);
+      if (initial?.actorSubjectId !== AI_MODERATION_ACTOR) return null;
+      const initialData = readAiModerationReason(initial.reason);
+      if (!initialData || initialData.state === 'allow') return null;
+      const share = await shareRepo.load({ productId, shareId: initialData.shareId });
+      if (!share) return null;
+      const scope = targetScope(target, { share });
       const note = text(reason, 500) || null;
-      // #2351 묶음 A: 확인 대기에서 숨기기·되돌리기도 같은 처리 길에서 한다. keep은 지금 상태 그대로 닫는다.
-      const loaded = await loadTarget(targetType, data.shareId, targetId, true).catch(() => null);
-      if (action === 'hide' && loaded && !loaded.hidden) {
-        const changed = await applyHide(loaded, note, actorSubjectId);
-        if (changed?.changed) await afterHide(loaded);
-      }
-      if (action === 'restore' && loaded?.hidden) {
-        const changed = await applyRestore(loaded, actorSubjectId, note);
-        if (changed?.changed) await afterHide(loaded);
-      }
-      const hidden = data.state === 'hidden';
-      await communityRepo.recordAiModerationAudit({
-        productId, targetType, targetId, action: hidden && action !== 'restore' ? 'resolved' : 'dismissed', actorSubjectId,
-        reason: note
+      const outcome = await withTarget(scope, async repos => {
+        if (!repos.locked) return null;
+        const { communityRepo } = repos;
+        const latest = await communityRepo.latestModerationAudit(target);
+        if (latest?.actorSubjectId !== AI_MODERATION_ACTOR) return null;
+        const data = readAiModerationReason(latest.reason);
+        if (!data || data.state === 'allow' || data.shareId !== initialData.shareId) return null;
+        const loaded = await loadTarget(targetType, data.shareId, targetId, true, repos);
+        let change;
+        if (action === 'hide' && loaded && !loaded.hidden) change = await applyHide(loaded, note, actorSubjectId, communityRepo);
+        if (action === 'restore' && loaded?.hidden) change = await applyRestore(loaded, actorSubjectId, note, communityRepo);
+        const hidden = data.state === 'hidden';
+        await communityRepo.recordAiModerationAudit({
+          ...target, action: hidden && action !== 'restore' ? 'resolved' : 'dismissed', actorSubjectId, reason: note
+        });
+        return { loaded, changed: change?.changed === true, result: {
+          targetType, targetId, resolved: true, action, state: data.state,
+          hidden: action === 'restore' ? false : action === 'hide' ? true : hidden, shareId: data.shareId
+        } };
       });
-      return {
-        targetType, targetId, resolved: true, action,
-        state: data.state,
-        hidden: action === 'restore' ? false : action === 'hide' ? true : hidden,
-        shareId: data.shareId || loaded?.share?.shareId || ''
-      };
+      if (outcome?.changed) await afterHide(outcome.loaded);
+      return outcome?.result ?? null;
     },
     async waitForIdle() {
       while (tasks.size || queue.length) await Promise.allSettled([...tasks]);

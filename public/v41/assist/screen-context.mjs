@@ -7,7 +7,7 @@ const MAX_BYTES = 65_536;
 const prefixes = { entry: 'e', section: 's', tree: 't', moment: 'm' };
 const screens = {
   home: ['entry'], settings: ['section'], shelf: ['tree'], tree: ['tree', 'moment'],
-  board: ['moment'], book: ['moment'], map: ['moment'], moment: ['moment']
+  board: ['moment'], book: ['moment'], map: ['tree', 'section', 'moment'], moment: ['moment']
 };
 const filters = new Set(['popular', 'newest', 'public', 'follow', 'portrait', 'landscape', 'all']);
 export const menuLabels = {
@@ -37,11 +37,15 @@ export function safeText(value) {
   return text;
 }
 
-function reference(card, shares) {
+export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
+export const mapGroup = value => typeof value === 'string' && /^[ct](?:0|[1-9]\d*)$/.test(value);
+
+function reference(card, shares, screen) {
   const { type, code, treeId, momentId } = card;
-  if (type === 'entry' || type === 'section') return Object.hasOwn(menuLabels[type], code) ? { type, code } : null;
+  if (type === 'entry' || (type === 'section' && screen !== 'map')) return Object.hasOwn(menuLabels[type], code) ? { type, code } : null;
   const shareId = treeId ? shares?.get(treeId) : card.shareId;
   if (typeof shareId !== 'string' || !/^[\w-]{20,64}$/.test(shareId)) return null;
+  if (type === 'section') return mapGroup(card.group) ? { type, shareId, group: card.group } : null;
   if (type === 'tree') return { type, shareId };
   return typeof momentId === 'string' && /^[\w-]{1,128}$/.test(momentId) ? { type, shareId, momentId } : null;
 }
@@ -53,8 +57,9 @@ function summary(card, id, title, context) {
     return chars.slice(0, limit).join('');
   };
   const item = { type: card.type, id, title: clip(title, MAX_TITLE), tags: [] };
-  if (['entry', 'section'].includes(card.type)) return item;
-  if (card.type === 'tree' && Number.isSafeInteger(card.count) && card.count >= 0) item.count = card.count;
+  if ((card.type === 'tree' || (context.screen === 'map' && card.type === 'section')) &&
+      Number.isSafeInteger(card.count) && card.count >= 0) item.count = card.count;
+  if (['entry', 'section'].includes(card.type) || context.screen === 'map') return item;
   const tags = new Set();
   for (const raw of Array.isArray(card.tags) ? card.tags : []) {
     const tag = safeText(raw);
@@ -78,8 +83,8 @@ export function buildScreen(shot, shares) {
   const refs = [], seen = new Set();
   const counts = { entry: 0, section: 0, tree: 0, moment: 0 };
   for (const card of shot.cards) {
-    if (!types.includes(card?.type) || card.visible === false || card.visibility === 'private' || card.public === false || card.isPublic === false) continue;
-    const ref = reference(card, shares);
+    if (!types.includes(card?.type) || card.visible === false || privateCard(card)) continue;
+    const ref = reference(card, shares, screen);
     const title = safeText(card.title);
     if (!ref || !title || (permitted && !permitted.has(ref.shareId))) continue;
     const key = JSON.stringify(ref);

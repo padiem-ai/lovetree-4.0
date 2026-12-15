@@ -13,13 +13,14 @@ import { observationRoutes, observationTree } from './frame-observation.mjs';
 
 const REQUIRE = process.env.LT_2362_REQUIRE === '1';
 const VIEWS = [['tree', 'track61-tree.html'], ['board', 'track58-pinboard.html'], ['book', 'track59-sketchbook.html'], ['network', 'track56-network.html']];
-// 고치기 전(main f45bade6)에서 잰 접힌 목록 — 접기 판정이 그대로인지 비교한다.
+// #2611 도우미 입구, #2721의 공유·뿌리 이동과 #2536 지도 잇기를 포함한 현재 접힌 순서.
+// 접힌 항목과 순서는 모두 비교하며, 기존 보이는 크기·실제 누름 기대값은 유지한다.
 const STASHED_BASELINE = {
-  'tree/390': [], 'tree/1440': [],
-  'board/390': ['boardBgDrop', 'fitBtn', '−100%＋', 'fullscreenBtn', 'undoBtn', 'redoBtn', 'mobileTools'],
+  'tree/390': ['shareDirectBtn', '✦AI에게 부탁하기', 'goRoot'], 'tree/1440': [],
+  'board/390': ['boardBgDrop', 'fitBtn', '−100%＋', 'fullscreenBtn', 'undoBtn', 'redoBtn', '✦AI에게 부탁하기', 'mobileTools'],
   'board/1440': [],
-  'book/390': ['book-share-direct', 'lensBtn'], 'book/1440': [],
-  'network/390': ['이어진 길묶음시간 순', 'netBgDrop', 'overviewBtn', 'focusFirst', 'zoomOut', 'zoomIn', 'mapFlyBtn'],
+  'book/390': ['book-share-direct', 'lensBtn', '✦AI에게 부탁하기'], 'book/1440': [],
+  'network/390': ['shareDirectBtn', '이어진 길묶음시간 순', 'netBgDrop', 'overviewBtn', 'focusFirst', 'zoomOut', 'zoomIn', 'fullscreenBtn', 'mapFlyBtn', 'mapConnectBtn'],
   'network/1440': [],
 };
 
@@ -102,7 +103,7 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
         await page.waitForTimeout(600);
         const m = await frame.evaluate(measureDoc);
         const key = `${name}/${width}`;
-        assert.deepEqual(m.stashed, STASHED_BASELINE[key], `${key} ${theme}: 접힌 단추 목록이 고치기 전과 같다`);
+        assert.deepEqual(m.stashed, STASHED_BASELINE[key], `${key} ${theme}: 접힌 단추 목록과 순서가 현재 제품 기준과 같다`);
         assert.ok(m.buttons.length >= 2, `${key} ${theme}: 도구 줄 단추를 찾지 못했다`);
         for (const b of m.buttons) {
           const tag = `${key} ${theme} ${b.id || b.label}`;
@@ -171,7 +172,7 @@ function measureTouch(selectors) {
     // 분수 좌표의 브라우저 반올림에 이웃 칸을 찍지 않도록 44개 CSS 픽셀의 양끝을 잰다.
     const corners = checkCorners ? [left, left + 43].flatMap(cx => [top, top + 43].map(cy => hit(el, cx, cy))) : [];
     return [{
-      name: el.id || el.dataset.shelfView || el.dataset.filter || el.dataset.boardMode || el.dataset.orderDir || el.className,
+      name: el.id || el.dataset.shelfView || el.dataset.filter || (el.hasAttribute('data-share-tree') ? 'shelf-share-menu' : '') || el.dataset.boardMode || el.dataset.orderDir || el.className,
       label: (el.textContent || '').trim().slice(0, 20),
       box: [r.width, r.height],
       hit: [span(el, x, y, 0, r.width + 26), span(el, x, y, 1, r.height + 26)],
@@ -191,8 +192,8 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
   const views=[...VIEWS,['shelf','track32-bookshelf.html']];
   try {
     browser=await chromium.launch({headless:true});
-    for (const [theme, lang] of [['night', 'ko'], ['garden', 'ko'], ['night', 'en']]) {
-      const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+    for (const height of [740, 844]) for (const [theme, lang] of [['night', 'ko'], ['garden', 'ko'], ['night', 'en']]) {
+      const ctx=await browser.newContext({viewport:{width:390,height},reducedMotion:'reduce',hasTouch:true,isMobile:true});
       try {
         await ctx.addInitScript(t => {
           localStorage.setItem('lt41.theme', t);
@@ -208,19 +209,22 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
         if (lang === 'ko') {
           await page.locator('#updates-card').evaluate(el => { el.hidden = false; });
           await page.locator('#updates-card').waitFor();
-          sizes.push({screen:'home',theme,lang,buttons:await page.evaluate(measureTouch,['#updates-view','#updates-dismiss'])});
+          const banner = await page.evaluate(measureTouch,['#updates-view','#updates-dismiss']);
+          assert.deepEqual(banner.map(button => button.name), height === 740 ? ['updates-view'] : ['updates-view','updates-dismiss'],
+            '짧은 화면의 작은 새 소식 단추와 긴 화면의 두 단추를 모두 잰다');
+          sizes.push({screen:'home',theme,lang,buttons:banner});
         }
         for (const [screen,file] of views) {
           if (lang === 'en' && screen !== 'tree') continue;
           const frame=await openFrame(page,file);
           await frame.waitForFunction(lang => document.documentElement.lang === lang, lang, {timeout:5000});
           if (screen === 'board') await frame.locator('#cardLayer .card').first().waitFor({state:'visible',timeout:8000});
-          if (screen === 'shelf') await frame.locator('.book-share-direct').first().waitFor({state:'visible',timeout:8000});
+          if (screen === 'shelf') await frame.locator('.book-card.is-center .book-manage').waitFor({state:'visible',timeout:8000});
           await frame.evaluate(async ()=>{
             await document.fonts.ready;
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           });
-          const buttons=await frame.evaluate(measureTouch,screen==='shelf'?[...toolbar,'#shelf-filter-inline>button','.book-share-direct']:toolbar);
+          const buttons=await frame.evaluate(measureTouch,screen==='shelf'?[...toolbar,'#shelf-filter-inline>button','.book-card.is-center .book-manage']:toolbar);
           if (screen==='tree') {
             const position = await frame.evaluate(() => {
               const choice = document.querySelector('.lt-toolbar-tree-choice').getBoundingClientRect();
@@ -229,7 +233,6 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
             });
             positions.push({theme,lang,...position});
             for (const id of ['goFit', 'zoomOut', 'zoomIn', 'fullscreenBtn']) assert.ok(buttons.some(b => b.name === id), id + ' 단추가 도구 줄에 보인다');
-            if (lang === 'ko') assert.ok(buttons.some(b => b.name === 'goRoot'), '한국어 뿌리로 단추가 도구 줄에 보인다');
           }
           if (screen === 'tree' || screen === 'network') {
             const more = frame.locator('.lt-toolbar-more');
@@ -239,6 +242,11 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
             const menu = frame.locator('.lt-toolbar-menu');
             await menu.waitFor({state:'visible',timeout:3000});
             assert.ok(await menu.locator('button').first().isVisible(), '위쪽 누름 여백을 눌러 접힌 항목을 열 수 있다');
+            if (screen === 'tree' && !buttons.some(b => b.name === 'goRoot')) {
+              const rootButtons = await frame.evaluate(measureTouch, ['#goRoot']);
+              assert.ok(rootButtons.length, '⋯ 메뉴에 뿌리로 단추가 있다');
+              buttons.push(...rootButtons);
+            }
             if (screen === 'tree' && lang === 'en') {
               await menu.getByRole('button', {name:'To the root',exact:true}).tap();
             } else {
@@ -250,17 +258,26 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
             for (const name of ['date', 'mine']) assert.ok(buttons.some(b => b.name === name), name + ' 배치 단추를 쟀다');
             const order=frame.locator('.cardOrder:has(button[data-order-dir="prev"]:enabled):has(button[data-order-dir="next"]:enabled)').first();
             await order.scrollIntoViewIfNeeded({timeout:5000});
-            buttons.push(...await frame.evaluate(measureTouch,['.cardOrder button']));
+            const cardId = await order.evaluate(el => el.closest('.card').dataset.id);
+            assert.ok(cardId, '위아래 단추를 실제로 누를 카드가 있다');
+            buttons.push(...await frame.evaluate(measureTouch,[`.card[data-id=${JSON.stringify(cardId)}] .cardOrder button`]));
             for (const name of ['prev', 'next']) assert.ok(buttons.some(b => b.name === name), name + ' 순서 단추를 쟀다');
           }
-          if (screen === 'shelf') assert.ok(buttons.some(b => b.name === 'book-share-direct'), '서재 공유 단추를 쟀다');
+          if (screen === 'shelf') {
+            await frame.locator('.book-card.is-center .book-manage').tap();
+            const share = frame.locator('#bookManageMenu [data-share-tree]');
+            await share.waitFor({state:'visible'});
+            const shareTargets = await frame.evaluate(measureTouch,['#bookManageMenu [data-share-tree]']);
+            assert.deepEqual(shareTargets.map(button => button.name), ['shelf-share-menu'], '⋯ 메뉴 안에서 공유하기 누름 영역을 잰다');
+            buttons.push(...shareTargets);
+          }
           sizes.push({screen,theme,lang,buttons});
         }
       } finally { await ctx.close(); }
     }
     const short = sizes.flatMap(({screen,theme,lang,buttons}) => buttons.filter(b => b.hit.some(n => n < 44) || b.corners.includes(false)).map(b => ({screen,theme,lang,...b})));
     t.diagnostic(JSON.stringify({targets:sizes.map(({screen,theme,lang,buttons}) => [screen,theme,lang,buttons.map(b => b.name)]),positions,short}));
-    assert.ok(sizes.every(s=>s.buttons.length>=2),'모든 화면의 측정 대상이 있다');
+    assert.ok(sizes.every(s=>s.buttons.length>=(s.screen==='home' ? 1 : 2)),'모든 화면의 측정 대상이 있다');
     assert.deepEqual({short, cramped:positions.filter(p => p.width < 112 || p.gap < 8)}, {short:[],cramped:[]}, '44px 누름 영역과 112px 이름 칸 사이의 8px 간격을 보존한다');
   } finally {
     await browser?.close();

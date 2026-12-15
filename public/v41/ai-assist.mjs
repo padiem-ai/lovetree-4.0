@@ -11,7 +11,8 @@ export async function fetchAiAssistStatus(fetchImpl = (...args) => globalThis.fe
     if (!res?.ok) return { enabled: false, findEnabled: false, reviewEnabled: false };
     const data = await res.json();
     return { enabled: data?.enabled === true, findEnabled: data?.findEnabled === true || data?.find === true, reviewEnabled: data?.reviewEnabled === true,
-      ...(data?.screenContextEnabled === true ? { screenContextEnabled: true } : {}) };
+      ...(data?.screenContextEnabled === true ? { screenContextEnabled: true } : {}),
+      ...(data?.enabled === true && data.screenContextEnabled === true && data.toolExecutionEnabled === true ? { toolExecutionEnabled: true } : {}) };
   } catch {
     return { enabled: false, findEnabled: false, reviewEnabled: false };
   }
@@ -34,11 +35,15 @@ function cleanFindItem(raw) {
 // #2685: 서버 find 예산(30초)+결과 확인 여유. 기한을 넘기면 timeout 안내로 끝낸다(무한 대기·빈칸 방지).
 export const FIND_CLIENT_TIMEOUT_MS = 75_000;
 export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null, timeoutMs = FIND_CLIENT_TIMEOUT_MS } = {}) {
+  // #2368 2단계: 이 순간의 영상과 1단계 카드처럼 '빼 줘' 영상 id는 서버가 받는 이름 그대로 exclude_video_ids로 보낸다.
+  const exclude = [...new Set((Array.isArray(payload.exclude_video_ids) ? payload.exclude_video_ids : [])
+    .filter(id => typeof id === 'string' && VIDEO_ID_RE.test(id)))].slice(0, 50);
   const body = {
     query: typeof payload.query === 'string' ? payload.query.slice(0, 300) : '',
     locale: payload.locale === 'en' ? 'en' : 'ko',
     ...(payload.tree_id ? { tree_id: String(payload.tree_id) } : {}),
-    ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {})
+    ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {}),
+    ...(exclude.length ? { exclude_video_ids: exclude } : {})
   };
   const controller = new AbortController();
   let timedOut = false;
@@ -115,7 +120,16 @@ export function sanitizeNextAction(raw) {
   return { mode: raw.mode, scope: raw.scope };
 }
 
-function donePayloadOf(eventName, data, ask) {
+function toolResult(json) {
+  const call = json.tool_call;
+  const available = json.status === 'ok' && json.profile_version === 'lovetree.assist.v1' &&
+    json.tools_supported === true && !Object.hasOwn(json, 'tool_calls');
+  const single = call && typeof call === 'object' && !Array.isArray(call);
+  return { toolCall: available && single ? call : null, nextAction: null,
+    invalidTool: call != null && (!available || !single) };
+}
+
+function donePayloadOf(eventName, data, ask, tools) {
   if (eventName === 'error') return { status: 'unavailable' };
   try {
     const json = JSON.parse(data);
@@ -123,6 +137,11 @@ function donePayloadOf(eventName, data, ask) {
     const status = DONE_STATUSES.has(json.status) ? json.status : null;
     const named = ['done', 'complete', 'completed', 'final', 'result'].includes(eventName);
     if (!status && !named) return null;
+    if (tools && (Object.hasOwn(json, 'tool_call') || Object.hasOwn(json, 'tool_calls'))) {
+      const result = toolResult(json);
+      if (eventName !== 'complete') result.toolCall = null;
+      return { status: status || 'ok', ...result };
+    }
     return ask
       ? { status: status || 'ok', card: json.card, nextAction: sanitizeNextAction(json.next_action) }
       : { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
@@ -168,15 +187,11 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
       if (off) return { status: 'off', proposals: null, text: '' };
     }
     if (!res?.ok || !res.body) return { status: timedOut ? 'timeout' : 'unavailable', proposals: null, text: '' };
+    const tools = ask && payload.tool_names?.length && res.headers?.get?.('x-lt-assist-tools') === '1';
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    const handleBlock = (block) => {
-      if (ask && done) {
-        const proof = block.match(/^event: history_proof\ndata: ([a-f0-9]{64})$/);
-        if (proof) done.historyProof = proof[1];
-        return;
-      }
+    const handleBlock = (block, terminated = true) => {
       let eventName = '';
       const dataLines = [];
       for (const line of block.split('\n')) {
@@ -184,10 +199,19 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
         if (line.startsWith('event:')) eventName = line.slice(6).trim();
         else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
       }
-      if (!dataLines.length) return;
       const data = dataLines.join('\n');
-      if (data === '[DONE]') return;
-      const payloadDone = donePayloadOf(eventName, data, ask);
+      if (ask && done) {
+        const proof = block.match(/^event: history_proof\ndata: ([a-f0-9]{64})$/);
+        if (proof) done.historyProof = proof[1];
+        else if (tools && (/^event: *(?:complete|done|final|result|completed|error)\s*$/m.test(block) ||
+            (data && donePayloadOf(eventName, data, ask, tools)))) {
+          done = { status: done.status, toolCall: null, nextAction: null, invalidTool: true };
+        }
+        return;
+      }
+      if (!dataLines.length || data === '[DONE]') return;
+      const payloadDone = donePayloadOf(eventName, data, ask, tools);
+      if (!terminated && payloadDone?.toolCall) return;
       if (payloadDone && !done) { done = payloadDone; return; }
       const fragment = fragmentText(eventName, data);
       if (fragment) { text = ask ? (text + fragment).slice(0, 8000) : text + fragment; onText?.(fragment); }
@@ -203,7 +227,7 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
       }
     }
     buffer += decoder.decode();
-    if (buffer.trim()) handleBlock(buffer);
+    if (buffer.trim()) handleBlock(buffer, false);
     if (ask) return cancelled ? { status: 'cancelled', text: '' } : { ...done, status: done?.status || 'unavailable', text };
     if (done) return { status: done.status, proposals: done.proposals, text };
     return { status: timedOut ? 'timeout' : (text ? 'ok' : 'unavailable'), proposals: null, text };

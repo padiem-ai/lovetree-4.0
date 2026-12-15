@@ -4,6 +4,10 @@
 // 시계·타이머를 주입해 시험에서 실제로 기다리지 않는다.
 import { paintStateActions } from '../state-notice.mjs';
 import { DISCOVER_MIN_MOMENTS } from '../first-tree-guide.mjs';
+import { t } from '../i18n/index.mjs';
+
+// #2608: 안내 글은 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구).
+const said = (key, fallback) => { const text = t(key); return text && text !== key ? text : fallback; };
 
 export const NOTICE_HOLD_MS = 3000;
 export const NOTICE_HIDE_MS = 6500;
@@ -13,8 +17,8 @@ export const NOTICE_HIDE_MS = 6500;
 // #905: 자동 저장 성공('서버에 저장됐어요.')은 알리지 않는다 — previousDirty 는 이제 셸에서
 // '알림을 거두는 조건'으로만 쓴다. 이 함수는 처음 기록을 읽었을 때의 안내만 만든다.
 export function syncedNoticeText({ writable = false, momentCount = 0 } = {}) {
-  if (!writable) return '기록을 읽었어요. 서버 편집 연결은 아직 준비되지 않았어요.';
-  return momentCount > 0 ? '내 기록을 불러왔어요.' : '반가워요. 첫 순간을 남겨 보세요.';
+  if (!writable) return said('shell.greetingReadOnly', '기록을 읽었어요. 서버 편집 연결은 아직 준비되지 않았어요.');
+  return momentCount > 0 ? said('shell.greetingLoaded', '내 기록을 불러왔어요.') : said('shell.greetingFirst', '반가워요. 첫 순간을 남겨 보세요.');
 }
 
 // 순간 최소 수 도달 감지(2026-11-30 #1813: 자동 공개가 아니다). 소개 줄(내 소식)을 남길 후보를 고른다.

@@ -51,6 +51,7 @@ export function createMomentReactions({api,current,notify,memberLogin}){
   const icon=typeof spec.icon==='string'?el('span','moments-rail-icon',spec.icon):spec.icon;
   if(typeof spec.icon!=='string')icon.setAttribute('class','moments-rail-svg');
   button.append(icon,el('span','moments-rail-label',spec.label));
+  if(spec.openEntry)button.setAttribute('data-assist-open',spec.openEntry);
   if(spec.action)button.onclick=spec.action;
   else{button.disabled=true;button.title='랭킹과 함께 정해요';button.setAttribute('aria-disabled','true');}
   if(spec.label==='마음'){button.classList?.add?.('is-heart');heartButton=button;setLiked(false);heartCount=el('span','moments-rail-count','');button.append(heartCount);}

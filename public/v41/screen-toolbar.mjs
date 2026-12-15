@@ -285,6 +285,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   }
   // #2567: 트리·보드·책 도구 줄에 AI 입구 한 개 — 줄 맨 끝 자리. 접기 규칙은 줄 뒤쪽부터 접으므로 입구가 가장 먼저 ⋯ 메뉴로 들어가
   // 기존 단추(공유·되돌리기 등)의 보이는 자리가 좁은 화면에서도 그대로 남는다.
+  // 지도에서는 접히는 지도 도구와 분리한다. 제목은 클릭 때 담지 않고 질문할 때 공개 여부를 확인한다.
+  if (screen === 'network') {
+    const entry = attachAssistEntry(bar, { screen: 'map', makeContent: () => ({ title: t('tree.panel.map') }) });
+    more.before(entry);
+  }
   let assistBtnEl = null;
   if (screen === 'tree' || screen === 'book' || screen === 'board') {
     assistBtnEl = attachAssistEntry(group, { screen, makeContent: () => toolbarAssistContext(screen, titleFrom) });
@@ -418,9 +423,15 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   // 메뉴 항목이 판·다른 화면을 열어도 ⋯ 메뉴가 그 뒤에 열린 채 남지 않게 한다.
+  // 단, 이 메뉴 안에 둔 하위 메뉴를 여는 단추(지도·보드 배경 등)는 상위 메뉴를 닫지 않는다 —
+  // 닫으면 하위 메뉴까지 함께 숨겨져 고를 수 없게 된다(#2743).
   menu.addEventListener('click', (event) => {
     const item = event.target.closest?.('button,a');
-    if (item && menu.contains(item)) menu.hidden = true;
+    if (!item || !menu.contains(item)) return;
+    const controls = item.getAttribute?.('aria-controls');
+    const submenu = controls ? document.getElementById(controls) : null;
+    if (submenu && menu.contains(submenu)) return;
+    menu.hidden = true;
   });
   if (boardMode && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(boardMode, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});

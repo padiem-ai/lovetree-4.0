@@ -310,8 +310,8 @@ test('lt41-open-tree는 트리가 정한 열 화면으로 가고 lt41-share는 �
     assert.equal(h.calls.chooses.length,before,'없는 트리·순간은 무시한다');
     h.receive({type:'lt41-share',treeId:'tree1',id:'m1'});
     assert.equal(globalThis.window.LT41.momentId,'m1','공유할 순간을 고른다');
-    assert.equal(h.calls.panels.at(-1),'share-panel','기존 공유 판을 연다');
     await new Promise(resolve=>setTimeout(resolve,0));
+    assert.equal(h.calls.panels.at(-1),'share-panel','공개 상태를 확인한 뒤 기존 공유 판을 연다');
   } finally { h.restore(); }
 });
 

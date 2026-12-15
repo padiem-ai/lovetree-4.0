@@ -16,6 +16,7 @@ const COMMON_JOBS = ['screen-common-a', 'screen-common-b', 'screen-common-c', 's
 const jobsOf = entries => [...new Set(entries.map(entry => entry.job))];
 // 환경값 이름은 이어 붙여 적는다 — 이 파일은 브라우저 시험이 아니다(ci-test-coverage 판정 기준).
 const DISCOVER_REQUIRE = 'LT_DISCOVER_2270_' + 'REQUIRE';
+const VISIT_REQUIRE = 'LT_1765_' + 'REQUIRE';
 const BOOK_REQUIRE = 'LT_BOOK_584_' + 'REQUIRE';
 const AUDIT_REQUIRE = 'LT_SCREEN_AUDIT_' + 'REQUIRE';
 
@@ -50,7 +51,7 @@ test('화면 시험 파일 하나가 바뀌면 그 화면 잡과 공통 잡만 �
     file: 'tests/v41-explore-views-2270.test.mjs',
     env: { [DISCOVER_REQUIRE]: '1' },
     args: ['--test', '--test-concurrency=1'],
-    timeoutMinutes: 12,
+    timeoutMinutes: 20,
     why: []
   });
   for (const item of plan.entries) {
@@ -112,7 +113,7 @@ test('명령줄: .github 변경이 섞인 커밋에서 v41-explore-views-2270 �
   const entry = lines.find(item => item.file === 'tests/v41-explore-views-2270.test.mjs' && item.job === 'screen-reload');
   assert.equal(entry.env[DISCOVER_REQUIRE], '1');
   assert.deepEqual(entry.args, ['--test', '--test-concurrency=1']);
-  assert.equal(entry.timeoutMinutes, 12);
+  assert.equal(entry.timeoutMinutes, 20);
 });
 
 test('명령줄: 문서만 바뀐 파일이면 빈 출력, 잘못된 사용법이면 실패한다', () => {
@@ -138,7 +139,8 @@ test('--narrow: 2686 사례에서 도우미 시험들이 빠지지 않는다', (
     assert.ok(narrowEntry(plan, file), file);
     assert.ok(narrowEntry(plan, file).why.includes('name'), file + ' ' + JSON.stringify(narrowEntry(plan, file).why));
   }
-  assert.ok(narrowFiles(plan).length <= 16, '파일 수 ' + narrowFiles(plan).length);
+  // #2368 2단계로 순간 자세히 화면 시험(tests/v41-detail-new-stage-2368.test.mjs)이 하나 늘어 17개까지 허용한다.
+  assert.ok(narrowFiles(plan).length <= 17, '파일 수 ' + narrowFiles(plan).length);
 });
 
 test('--narrow: 2679 사례에서 제재·새 소식 시험이 빠지지 않는다', () => {
@@ -155,7 +157,8 @@ test('--narrow: 2679 사례에서 제재·새 소식 시험이 빠지지 않는�
     assert.equal(entry.job, null, file + '은 기준 잡에 없는 시험이라 한 줄로 낸다');
     assert.ok(entry.why.includes('name') && entry.why.includes('test'), file + ' ' + JSON.stringify(entry.why));
   }
-  assert.ok(narrowFiles(plan).length <= 15, '파일 수 ' + narrowFiles(plan).length);
+  // #2368 2단계로 순간 자세히 화면 시험(tests/v41-detail-new-stage-2368.test.mjs)이 하나 늘어 16개까지 허용한다.
+  assert.ok(narrowFiles(plan).length <= 16, '파일 수 ' + narrowFiles(plan).length);
 });
 
 test('--narrow: 2634 사례에서 둘러보기 잡 파일이 모두 들어간다', () => {
@@ -192,8 +195,31 @@ test('--narrow: 2677 사례에서 스카우트 시험이 빠지지 않고 서버
 
   const serverOnly = buildScreenPlan(['server/community-service.js'], baseline, { narrow: true });
   assert.equal(serverOnly.all, false);
-  assert.ok(narrowFiles(serverOnly).length <= 15, '파일 수 ' + narrowFiles(serverOnly).length);
+  // 방문 화면 시험(v41-visit-caption-1765)이 실행 목록에 들어 그 시험도 import로 골라져 한 파일 는다.
+  assert.ok(narrowFiles(serverOnly).length <= 16, '파일 수 ' + narrowFiles(serverOnly).length);
   assert.ok(serverOnly.entries.some(entry => entry.file === 'tests/v41-explore-views-2270.test.mjs' && entry.why.includes('import')));
+});
+
+test('--narrow: 공유 소스가 바뀌면 방문 화면 시험도 환경값과 함께 골라진다(#2750)', () => {
+  const visitFile = 'tests/v41-visit-caption-1765.test.mjs';
+  for (const changed of ['server/share-service.js', 'server/public-share-access.js', 'server/social-access.js', 'tests/helpers/visit-world-1929.mjs']) {
+    const plan = buildScreenPlan([changed], baseline, { narrow: true });
+    const entry = narrowEntry(plan, visitFile);
+    assert.ok(entry, changed + ' → 방문 화면 시험이 빠졌다');
+    assert.equal(entry.job, 'screen-reload', changed + ' 은 기준 잡의 방문 화면 시험으로 낸다');
+    assert.ok(entry.why.includes('import') || entry.why.includes('owner'), changed + ' ' + JSON.stringify(entry.why));
+    assert.equal(entry.env[VISIT_REQUIRE], '1', changed + ' 브라우저 시험 환경값');
+  }
+  // 공용 셸 파일이라 전부 돌림이 되어도 방문 화면 시험은 함께 나온다.
+  const shellShare = buildScreenPlan(['public/v41/shell/message-share.mjs'], baseline, { narrow: true });
+  assert.equal(shellShare.all, true);
+  assert.ok(narrowEntry(shellShare, visitFile), 'message-share만 바뀌어도 방문 화면 시험이 나온다');
+  assert.equal(narrowEntry(shellShare, visitFile).env[VISIT_REQUIRE], '1');
+  // 시험 파일 자신이 바뀌면 시험으로 표시해 고른다.
+  const own = buildScreenPlan([visitFile], baseline, { narrow: true });
+  const ownEntry = narrowEntry(own, visitFile);
+  assert.ok(ownEntry && ownEntry.why.includes('test'), JSON.stringify(ownEntry));
+  assert.equal(ownEntry.env[VISIT_REQUIRE], '1');
 });
 
 test('--narrow: 인프라만 바뀌면 전부, 문서만 바뀌면 아무것도 안 고른다', () => {

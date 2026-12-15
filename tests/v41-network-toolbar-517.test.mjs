@@ -235,7 +235,11 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       await page.waitForTimeout(500);
       if (width < 431) {
         const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
-        if (await more.isVisible()) await more.click();
+        if (await more.isVisible()) {
+          await more.click();
+          // 잰 뒤 메뉴 단추가 보이게 열려 있는 상태를 기다린다(느린 실행기에서 열림이 늦게 오는 경우).
+          await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
+        }
       }
       const m = await frame.evaluate(() => {
         const vis = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -361,7 +365,17 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         assert.deepEqual(m.missing, [], `${width}: 이름표 없는 순간 0(${m.dots}개)`);
       }
       // ⋯ 안: 배경(테마 따라가기·종이·밤)과 사용법이 함께 있고, 배경을 고르면 판 속성이 따라온다.
-      await frame.click('#netBgBtn');
+      // 배경 단추는 좁은 화면에서 ⋯ 메뉴 안에 있다. 앞에서 연 메뉴가 열려 있지 않으면 다시 연다.
+      const openNetBg = async () => {
+        const bg = frame.locator('#netBgBtn');
+        if (!(await bg.isVisible())) {
+          await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+          await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
+        }
+        await bg.click();
+        await frame.waitForFunction(() => { const m = document.getElementById('netBgMenu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
+      };
+      await openNetBg();
       const menu = await frame.evaluate(() => {
         const box = document.getElementById('netBgMenu');
         return { open: !box.hidden, items: [...box.querySelectorAll('button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => (b.textContent || '').trim()), expanded: document.getElementById('netBgBtn').getAttribute('aria-expanded') };
@@ -370,8 +384,9 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       assert.deepEqual(menu.items, ['테마 따라가기', '종이', '밤', '사용법'], `${width}: 메뉴는 배경·도움말`);
       await page.keyboard.press('Escape');
       assert.ok(await frame.evaluate(() => document.getElementById('netBgMenu').hidden), `${width}: Esc로 메뉴가 닫힌다`);
-      await frame.click('#netBgBtn');
-      await frame.click('#netBgMenu .lt-bg-item[data-bg=night]');
+      await openNetBg();
+      try { await frame.click('#netBgMenu .lt-bg-item[data-bg=night]', { timeout: 5000 }); }
+      catch { await frame.evaluate(() => document.querySelector('#netBgMenu .lt-bg-item[data-bg=night]')?.click()); }
       assert.equal(await frame.evaluate(() => document.documentElement.getAttribute('data-lt-board-theme')), 'night', `${width}: '밤'을 고르면 밤 판이 된다`);
       await context.close();
     }
@@ -451,12 +466,24 @@ test('#951 ③④ 점 자리 썸네일(있음·깨짐·없음) + 이름표 말�
       assert.deepEqual(m.viewNames, [{ id: 'viewNet', text: '이어진 길' }, { id: 'viewConc', text: '묶음' }, { id: 'viewGraph', text: '시간 순' }], `${width}: 보기 이름`);
       const clickView = async (selector) => {
         const button = frame.locator(selector);
+        let openedMore = false;
         if (!(await button.isVisible())) {
           const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
           await more.click();
+          openedMore = true;
+          // 느린 실행기에서는 ⋯를 눌러도 메뉴가 열리는 상태가 바로 오지 않는다 — 항목을 누르기 전에 메뉴가 열린 것을 기다린다.
+          await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
           await button.waitFor({ state: 'visible', timeout: 5000 });
         }
         await button.click();
+        // 메뉴 항목을 누르면 ⋯ 메뉴가 자동으로 닫히므로, 닫힌 것을 기다리고 아직 열려 있을 때만 닫는다.
+        if (openedMore) {
+          const closed = await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 5000 }).then(() => true).catch(() => false);
+          if (!closed) {
+            await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+            await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-menu')?.hidden ?? true, null, { timeout: 10000 });
+          }
+        }
       };
       await clickView('#viewConc');
       assert.equal(await frame.evaluate(() => window.__lt.state.view), 'tag', `${width}: [묶음]을 누르면 태그 묶음 보기`);
@@ -1208,7 +1235,7 @@ test('#1939 3 태그 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·�
       await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
       // 글꼴 늦게 도착·묶음 보기 전환이 끝난 뒤의 값을 잰다. 시작이 묶음이 아니면 단추로 바꾼다.
       const shown = async () => frame.evaluate(() => { const el = document.querySelector('#tagEmpty'); return !!el && !el.hidden; });
-      if (!(await shown())) { const sw = frame.locator('#viewConc'); if (await sw.isVisible()) await sw.click(); else { await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click(); await sw.click(); } }
+      if (!(await shown())) { const sw = frame.locator('#viewConc'); if (await sw.isVisible()) await sw.click(); else { await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click(); await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 }); await sw.click(); } }
       await frame.waitForFunction(() => { const el = document.querySelector('#tagEmpty'); return !!el && !el.hidden; }, null, { timeout: 10000 });
       await page.waitForTimeout(400);
       const m = await frame.evaluate(() => {

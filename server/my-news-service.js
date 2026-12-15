@@ -122,6 +122,27 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       const handles = await loadPublicHandles(handleRepo, productId, [...owners.values(), ...lines.flatMap(line => line.actorSubjectIds || [])]);
       return {lines: lines.map(line => publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles)), lastReadAt: lastReadAt ?? at};
     },
+    // #2711: 서재 책 아래 새 반응 — 트리별·종류별 사건 수를 한 번에 센다(책마다 따로 묻지 않는다).
+    // 기준 시각은 트리마다 고른다: 전역 읽음(lovetree_community_my_news_reads.last_read_at)과
+    // 기기에서 알려 준 책 열람 시각(cutoffs) 중 늦은 쪽. 새 표는 만들지 않는다 — 책 열람 시각은
+    // 읽기 위치와 같은 기기 저장 패턴이고, 서버는 시각만 받아 경계로 쓴다.
+    async treeCounts(subjectId, cutoffs = {}) {
+      const after = await communityRepo.lastNewsReadAt({productId, subjectId});
+      if (typeof communityRepo.treeNewsCounts !== 'function') return {trees: {}, lastReadAt: after};
+      const hideAi = await aiHideFor(subjectId);
+      const targets = await visibleTargets(subjectId);
+      const afterTime = after ? Date.parse(after) : null;
+      const effective = {};
+      for (const treeId of Object.keys(targets)) {
+        const raw = cutoffs && typeof cutoffs === 'object' ? cutoffs[treeId] : null;
+        const client = typeof raw === 'string' ? Date.parse(raw) : NaN;
+        const best = Number.isFinite(client) && Number.isFinite(afterTime) ? Math.max(client, afterTime)
+          : Number.isFinite(client) ? client : afterTime;
+        effective[treeId] = Number.isFinite(best) ? new Date(best).toISOString() : null;
+      }
+      const trees = await communityRepo.treeNewsCounts({productId, subjectId, afterByTree: effective, targets, hideAi});
+      return {trees, lastReadAt: after};
+    },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
@@ -148,6 +169,14 @@ export function createMyNewsHandler({authenticate, service, productId, fallback 
   async function handle(request) {
     const path = String(request?.path || '');
     const method = request?.method || 'GET';
+    // #2711: 트리별 새 반응 집계는 기준 시각 묶음을 실어 보내야 해서 POST로만 받는다(읽기 전용 계산 — 아무것도 쓰지 않는다).
+    if (path === '/api/community/my-news/tree-counts') {
+      if (method !== 'POST') return null;
+      const who = await principal(request);
+      let body = {};
+      try { body = typeof request.body === 'string' ? JSON.parse(request.body || '{}') : (request.body || {}); } catch { body = {}; }
+      return {status: 200, body: await service.treeCounts(who.subjectId, body?.cutoffs || {}), headers: NO_STORE};
+    }
     if (path !== '/api/community/my-news' && path !== '/api/community/my-news/unread-count') return null;
     if (method !== 'GET') return null; // 읽기 전용 — 다른 메서드는 기존 커뮤니티 길로 넘긴다.
     const who = await principal(request);

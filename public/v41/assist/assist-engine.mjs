@@ -12,6 +12,23 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   let running = null; // { messageId, controller }
   const conversation = askConversation(getContext);
   let surfaceSerial = Date.now();
+  let proposal = null;
+  let generation = 0;
+  function dismissTool() {
+    generation++;
+    proposal = null;
+  }
+  function propose(turn, outcome, stamp, messageId) {
+    if (generation !== stamp) return;
+    const offer = outcome.toolCall && turn.propose(outcome.toolCall);
+    if (!offer) {
+      if (outcome.toolCall || outcome.invalidTool) store.add({ role: 'assistant', kind: 'text', text: t('assist.tool.stale') });
+      return;
+    }
+    const current = () => generation === stamp && store.list().at(-1)?.id === messageId;
+    proposal = { ...offer, current, valid: () => current() && offer.valid(),
+      check: async () => current() && await offer.check() && current() };
+  }
   const listeners = new Set();
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
 
@@ -60,6 +77,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     const ctx = { ...getContext(), ...(contextOverride || {}) };
     const availability = feature.available(ctx);
     if (!availability.ok) return false;
+    dismissTool();
     store.add({ role: 'user', kind: 'text', text: feature.userText() });
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId });
     const finishProgress = startProgress(pending, 'proposal');
@@ -90,12 +108,10 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
 
   async function ask(question, item = null) {
     if (running || !question.trim()) return { status: 'invalid' };
+    dismissTool();
+    const stamp = generation;
     const ctx = getContext();
-    // 기존 도움말처럼 이미 대상이 있는 요청까지 막지는 않는다.
-    if (!ctx.screenContextEnabled && ctx.hasMoments === false &&
-        !['type', 'id', 'title'].every(key => typeof item?.[key] === 'string' && item[key].trim())) {
-      return { status: 'needsMoment' };
-    }
+    // 순간 수는 화면에서 미리 판정하지 않는다. 서버 거절만 needsMoment 안내로 돌려준다.
     const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
@@ -137,7 +153,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
-    store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask', doneSec });
+    const reply = store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask', doneSec });
+    if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);
     // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
     if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
     turn.remember(outcome);
@@ -205,7 +222,12 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   }
 
   return {
-    run, ask, cancel, act, suggestions, ensureSurface, resetConversation: conversation.reset,
+    run, ask, cancel, act, suggestions, ensureSurface, dismissTool,
+    proposal: () => proposal?.current() ? proposal : null,
+    resetConversation() {
+      dismissTool();
+      conversation.reset();
+    },
     isRunning: () => running !== null,
     runningMessageId: () => running?.messageId || null,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }

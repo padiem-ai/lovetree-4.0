@@ -20,6 +20,7 @@ export function createSharePanel(deps) {
   const loadShareStyle = lazyPanelStyle($('lt-share-style-source'));
   let sharePreviewKey = '';
   let sharePreviewToken = '';
+  let shareVisibilityPaintId = 0, shareDiscoverPaintId = 0;
 
   function sharePayload() {
     return {treeId: window.LT41?.tree.id || '', entryMomentId: $('share-moment').value, view: $('share-view').value};
@@ -282,11 +283,27 @@ export function createSharePanel(deps) {
     $('share-feedback').textContent = '';
     $('share-copy-note').textContent = '';
     paintShareDiscover();
-    paintShareVisibility();
+    const visibility = await paintShareVisibility();
     paintShareSteps('choose');
     paintShareLine();
     panel('share-panel');
-    void loadShareList();
+    await loadShareList();
+    // #2711: 비공개 트리면 공유 창 안에서 한 번 묻는다 — 확인하면 공개로 바꾸고 기존 링크를 복사한다(링크가 없으면 미리보기 단계로 안내).
+    if (visibility === 'private' && $('share-panel').open && window.LT41?.tree?.id === tree.id) await askMakePublic(tree.id);
+  }
+  async function askMakePublic(treeId) {
+    if (!(await askAppConfirm(t('share.makePublicAsk'), { okLabel: t('share.makePublicCopy') }))) return;
+    if (!$('share-panel').open || window.LT41?.tree?.id !== treeId) return;
+    const answer = await shareApi.setTreeVisibility(treeId, 'public');
+    if (!answer?.ok) { $('share-feedback').textContent = answer?.message || t('share.makePublicFailed'); return; }
+    forgetOwnPublicTrees();
+    void paintShareVisibility();
+    const active = shareRowsCache.find(item => item.treeId === treeId && item.origin !== 'auto' && item.status === 'active');
+    if (!active) { $('share-feedback').textContent = t('share.makePublicNoLink'); return; }
+    try {
+      await navigator.clipboard.writeText(shareUrlFor(active.id, active.view));
+      $('share-feedback').textContent = t('share.makePublicCopied');
+    } catch { $('share-feedback').textContent = shareCopyFailure(); }
   }
 
   $('share-menu').onclick = openSharePanel;
@@ -327,12 +344,13 @@ export function createSharePanel(deps) {
     $('share-url').dataset.shareId = answer.share.id;
     $('share-open').href = url;
     $('share-open').hidden = false;
-    // 2026-11-30(#1813): 공유하기로 공개 행이 생겼으니 공개 상태 표시를 다시 그린다.
-    void paintShareVisibility();
+    // #2729: 생성 응답의 실제 상태를 그대로 반영한다. 링크 생성이 두 설정을 바꾸지는 않는다.
+    void paintShareVisibility(answer.visibility);
+    void paintShareDiscover(answer.discover);
     $('share-created').hidden = false;
     paintShareLineCopy();
     $('share-copy-note').textContent = '';
-    $('share-feedback').textContent = '새 공유 주소를 만들었어요. 전에 보낸 주소도 그대로 쓸 수 있어요.';
+    $('share-feedback').textContent = '새 공유 주소를 만들었어요. 공개 상태와 둘러보기 설정은 그대로이며, 전에 보낸 주소도 쓸 수 있어요.';
     sharePreviewKey = ''; sharePreviewToken = '';
     shareNewMode = false;
     paintShareSteps('done');
@@ -351,11 +369,13 @@ export function createSharePanel(deps) {
     }
   };
   // 공개 여부·둘러보기 소개: 설정과 같은 두 칸 선택(44px). 상태 글 줄은 없다.
-  async function paintShareDiscover() {
+  async function paintShareDiscover(current = null) {
+    const paintId = ++shareDiscoverPaintId;
     const treeId = window.LT41?.tree?.id;
     if (!treeId) return;
-    const discover = await shareApi.getTreeDiscover(treeId).then(a => a.ok ? a.discover === true : null).catch(() => null);
-    if (discover === null) return;
+    const discover = typeof current === 'boolean' ? current
+      : await shareApi.getTreeDiscover(treeId).then(a => a.ok ? a.discover === true : null).catch(() => null);
+    if (discover === null || paintId !== shareDiscoverPaintId) return;
     const off = $('share-disc-off'), on = $('share-disc-on');
     if (off) off.setAttribute('aria-checked', String(discover === false));
     if (on) on.setAttribute('aria-checked', String(discover === true));
@@ -372,14 +392,17 @@ export function createSharePanel(deps) {
       : (answer.message || '둘러보기 설정을 바꾸지 못했어요.');
     void paintShareDiscover();
   }
-  async function paintShareVisibility() {
+  async function paintShareVisibility(current = null) {
+    const paintId = ++shareVisibilityPaintId;
     const treeId = window.LT41?.tree?.id;
-    if (!treeId) return;
-    const answer = await Promise.resolve().then(() => shareApi.getTreeVisibility(treeId)).then(a => (a.ok ? a.visibility : null)).catch(() => null);
-    if (answer !== 'public' && answer !== 'private') return;
+    if (!treeId) return null;
+    const answer = current === 'public' || current === 'private' ? current
+      : await Promise.resolve().then(() => shareApi.getTreeVisibility(treeId)).then(a => (a.ok ? a.visibility : null)).catch(() => null);
+    if ((answer !== 'public' && answer !== 'private') || paintId !== shareVisibilityPaintId) return null;
     const pub = $('share-vis-public'), priv = $('share-vis-private');
     if (pub) pub.setAttribute('aria-checked', String(answer === 'public'));
     if (priv) priv.setAttribute('aria-checked', String(answer === 'private'));
+    return answer;
   }
   const visPub = $('share-vis-public'); if (visPub) visPub.onclick = async () => { await setVis('public'); };
   const visPriv = $('share-vis-private'); if (visPriv) visPriv.onclick = async () => { await setVis('private'); };

@@ -6,7 +6,7 @@ scheduleBoardStartView(40);
 
 window.__LT58 = {
   moments,
-  connections,
+  get connections() { return connections; },
   get state() {
     return {
       moments: moments.length,

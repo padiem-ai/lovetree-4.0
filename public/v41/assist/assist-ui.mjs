@@ -2,6 +2,7 @@
 // 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
 // #2567 2번: 쉬운 추가 판에서 글 질문은 기존 영상 검색(#2581 서버 길)으로 후보 카드를 그린다.
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
+import { toolCard } from './tool-card.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
@@ -20,6 +21,17 @@ export function matchShortAffirmative(text) {
   if (!compact || compact.length > 20) return false;
   return SHORT_AFFIRMATIVE.has(compact);
 }
+// #2731: 자유 질문에서 영상을 찾아 달라는 부탁만 가른다. 사용법 물음·과거형은 일반 질문으로 남긴다.
+export function matchFindIntent(text) {
+  const raw = String(text ?? '').normalize('NFC').trim();
+  if (!raw) return false;
+  return /찾아\s*(?:줘|주세요|주시겠어요|줄래|봐|볼래|줄\s*수\s*있어)/u.test(raw)
+    || /검색\s*해\s*(?:줘|주세요|줄래|봐|볼래)/u.test(raw)
+    || /\b(?:can|could)\s+you\s+(?:please\s+)?find\b/i.test(raw)
+    || /\bfind\b[\s\S]*\bfor\s+me\b/i.test(raw)
+    || /\b(?:search|look)\s+for\b/i.test(raw);
+}
+
 export function matchSuggestSentence(text, entries) {
   const needle = normalizeSuggestSentence(text);
   if (!needle) return null;
@@ -154,7 +166,16 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         sync();
         return;
       }
-      const result = await engine.ask(input.value.trim(), initialContent);
+      const question = input.value.trim();
+      const findEntry = engine.suggestions().find((entry) => entry.feature.id === 'find');
+      if (matchFindIntent(question) && findEntry?.availability.ok && !findEntry.availability.hidden) {
+        store.add({ role: 'user', kind: 'text', text: question, featureId: 'find' });
+        store.add({ role: 'assistant', kind: 'find-offer', query: question });
+        input.value = '';
+        sync();
+        return;
+      }
+      const result = await engine.ask(question, initialContent);
       if (revision !== draftRevision) return;
       if (result.status === 'ok') input.value = '';
       else notice.textContent = askNoticeText(result);
@@ -190,7 +211,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   // 말로 찾기 한 번. 순간에서 열었으면 moment_id도 함께 보내 서버가 그 순간의 문맥으로 찾는다.
-  async function runFindSpeech(query) {
+  async function runFindSpeech(query, { addUser = true } = {}) {
     if (findBusy) return false;
     const ctx = getContext() || {};
     const locale = String(document.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
@@ -199,7 +220,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (momentId) payload.moment_id = momentId;
     findBusy = true;
     views.panel?.composer?.sync();
-    store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
+    if (addUser) store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
     const pending = store.add({ role: 'assistant', kind: 'text', text: t('assist.find.searching') });
     const answer = await findVideosBySpeech(payload);
     findBusy = false;
@@ -339,6 +360,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         void engine.run(quick.dataset.quickFeature);
         return;
       }
+      // #2731: 원래 부탁은 이미 대화에 있으므로 선택하면 그 문장을 다시 넣지 않고 find만 부른다.
+      const findOffer = event.target.closest?.('button[data-find-offer]');
+      if (findOffer && !findOffer.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        store.remove(findOffer.dataset.messageId);
+        void runFindSpeech(findOffer.dataset.findOffer, { addUser: false });
+        return;
+      }
       // #2688: 다음 제안 단추 — 누를 때만 부른다(자동 호출 금지).
       const nextAction = event.target.closest?.('button[data-next-action]');
       if (nextAction && !nextAction.disabled) {
@@ -446,6 +475,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       for (const item of message.items || []) list.append(findCandidateNode(item));
       wrap.append(list);
       box.append(wrap);
+    } else if (message.kind === 'find-offer') {
+      if (!superseded && message.query) {
+        const button = h('button', {
+          type: 'button', class: 'lt-assist-suggest-btn', 'data-find-offer': message.query,
+          'data-message-id': message.id, text: t('assist.find.offer'), disabled: findBusy || engine.isRunning()
+        });
+        box.append(h('div', { class: 'lt-assist-quick-row' }, button));
+      }
     } else if (message.kind === 'next-action') {
       // 뒤에 사용자 말이 오갔으면 지난 제안 단추는 보이지 않는다.
       if (!superseded && message.nextAction) {
@@ -520,6 +557,25 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (document.activeElement === toggle) toggle.blur();
   }
 
+  // 판을 다시 그려도 입력 중인 값과 확인 단계는 유지하되 다음 질문으로 넘기지 않는다.
+  const toolNodes = new WeakMap();
+  function pendingTool(offer) {
+    if (!toolNodes.has(offer)) {
+      const close = () => {
+        closeMini({ restoreFocus: false });
+        closePanel({ restoreFocus: false });
+      };
+      const finish = text => {
+        if (!offer.current()) return;
+        engine.dismissTool();
+        if (text) store.add({ role: 'assistant', kind: 'text', text });
+        else render();
+      };
+      toolNodes.set(offer, toolCard(offer, { h, t, close, finish }));
+    }
+    return toolNodes.get(offer);
+  }
+
   function renderView(view, { features = null } = {}) {
     const messages = store.list();
     const card = view.composer && activeCard;
@@ -557,9 +613,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       nodes.push(messageNode(message, { superseded: messages.slice(index + 1).some((later) => later.role === 'user'), showSpeaker: role === 'assistant' && previousRole !== 'assistant' }));
       previousRole = role;
     }
+    const offer = !card && engine.proposal?.();
+    if (offer) nodes.push(pendingTool(offer));
     view.log.replaceChildren(...nodes);
     if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
-    if (messages.length !== lastCount || engine.isRunning()) view.log.scrollTop = view.log.scrollHeight;
+    if (messages.length !== lastCount || engine.isRunning() || offer) view.log.scrollTop = view.log.scrollHeight;
     const busy = engine.isRunning();
     if (view.composer) {
       view.suggest.hidden = !!card || !suggestOpen;
@@ -694,6 +752,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function resetComposer() {
+    engine.dismissTool?.();
     if (activeCard) size = activeCard.previousSize;
     activeCard?.onClose();
     activeCard = null;
@@ -717,6 +776,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view || view.root.hidden) return;
     if (activeCard?.busy()) return;
     if (activeCard) resetComposer();
+    engine.dismissTool?.();
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
@@ -761,6 +821,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   function closeMini({ restoreFocus = true } = {}) {
     const view = views.mini;
     if (!view || view.root.hidden) return;
+    engine.dismissTool?.();
     view.root.hidden = true;
     miniAnchor?.setAttribute('aria-expanded', 'false');
     const anchor = miniAnchor;

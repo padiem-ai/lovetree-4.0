@@ -82,8 +82,8 @@ function logBadRequest(raw, log) {
 function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   if (!question || question.length > 500) throw new ApiError(400, 'invalid_question', '질문을 500자 이내로 써 주세요.');
-  // 옛 계약은 필수 칸에 빈 문자열을 보내지 않는다. 새 계약에서는 검증 전 item을 만들지 않는다.
-  const item = withScreen ? undefined : {
+  // 대상이 없으면 item을 만들지 않고, 명시한 옛 대상은 기존 기본값을 유지한다.
+  const item = withScreen || body?.item == null ? undefined : {
     type: cleanText(body.item?.type, 32) || 'screen',
     id: cleanText(body.item?.id, 128) || 'assistant',
     title: cleanText(body.item?.title, 200) || 'LoveTree',
@@ -289,6 +289,7 @@ export function createAiAssistHandler({
   // #2521 2단계 A: 분류 점검 스위치(LT_ASSIST_REVIEW_ENABLED) — 상태 읽기에만 실린다. 기본 꺼짐.
   reviewEnabled = false,
   screenContextEnabled = false,
+  toolExecutionEnabled = false,
   readPublicTree = null,
   log = record => console.warn('[lovetree-assist]', JSON.stringify(record)),
   timeoutMs = ASSIST_TIMEOUT_MS,
@@ -354,7 +355,8 @@ export function createAiAssistHandler({
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
         return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey),
-          ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}) }, headers };
+          ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}),
+          ...(screenContextEnabled === true && toolExecutionEnabled === true && isEnabled() ? { toolExecutionEnabled: true } : {}) }, headers };
       }
       const ask = path === ASSIST_ASK_PATH;
       if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
@@ -366,13 +368,7 @@ export function createAiAssistHandler({
         ? buildAskPayload(body, principal.subjectId, userHashSecret, withScreen)
         : await capturePayload(body, principal.subjectId);
       if (ask) await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), ASSIST_PANEL_RATE_PER_MINUTE);
-      // 구형 브라우저가 대상 없이 직접 요청한 때에도 빈 작업공간을 외부로 보내지 않는다.
-      if (ask && !withScreen && loadTrees && !['type', 'id', 'title'].every(k => cleanText(body.item?.[k], 200))) {
-        const trees = await loadTrees({ productId, subjectId: principal.subjectId });
-        if (!trees?.some(tree => tree.moments?.length || tree.momentCount > 0)) {
-          throw new ApiError(400, 'assist_needs_moment', '순간을 하나 담으면 물어볼 수 있어요');
-        }
-      }
+      // item이 없는 질문도 같은 인증과 요청 검증을 거쳐 전송한다.
       // #2528: 창구에 보내는 등급은 서버 판정 하나에서 온다. 읽지 못하면 free로 닫는다.
       let userTier = null;
       if (unlimited) {
@@ -381,7 +377,7 @@ export function createAiAssistHandler({
       const withTier = userTier && userTierSupport.shouldSend();
       if (withTier) payload[B14_USER_TIER_FIELD] = userTier;
       const addProof = withScreen
-        ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret)
+        ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret, toolExecutionEnabled === true)
         : null;
       const controller = new AbortController();
       const budget = ask ? askTimeoutMs : timeoutMs;
@@ -438,7 +434,9 @@ export function createAiAssistHandler({
       emitUsage('ai_assist');
       const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs: ask ? budget - (Date.now() - started) : budget });
       clearTimeout(timer);
-      return { status: 200, headers: { ...headers, ...STREAM_HEADERS }, stream: addProof ? addProof(stream) : stream };
+      const streamHeaders = { ...headers, ...STREAM_HEADERS };
+      if (ask && payload.tools) streamHeaders['x-lt-assist-tools'] = '1';
+      return { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
       logServerError(error, 'lovetree-assist');

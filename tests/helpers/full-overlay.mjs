@@ -104,7 +104,11 @@ const classicDetail = frame => frame.evaluate(() => { lastMoment = metadataFor(L
 const classicViewer = frame => frame.evaluate(() => window.openViewer());
 const openOverview = async frame => {
   const button = frame.locator('#bookDisplayList');
-  if (!(await button.isVisible())) await frame.locator('.lt-toolbar-more').click();
+  if (!(await button.isVisible())) {
+    await frame.locator('.lt-toolbar-more').click();
+    // 느린 실행기에서는 ⋯를 눌러도 메뉴가 열리는 상태가 바로 오지 않는다 — 항목을 누르기 전에 메뉴가 열린 것을 기다린다.
+    await frame.waitForFunction(() => { const m = document.querySelector('.lt-screen-toolbar .lt-toolbar-menu'); return !!m && !m.hidden; }, null, { timeout: 10000 });
+  }
   await button.click({ timeout: 4000 });
 };
 

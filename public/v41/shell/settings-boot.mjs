@@ -472,7 +472,7 @@ const settingsDialog=lazyProxy(loadSettingsDialog);
 warmOnIntent($('account-open-settings'),loadSettingsDialog);
 warmWhenIdle(()=>settingsDialog.__warm());
 return {
- updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, setQuickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
+ updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:(options)=>myNewsMount.open(options), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, setQuickTargetPreference, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme, paintBoardThemeControls,
  profileDirty:(...a)=>settingsDialog.profileDirty(...a),
  paintSettingsProfile:(...a)=>settingsDialog.paintSettingsProfile(...a),
  accountConfirmMatches:(...a)=>settingsDialog.accountConfirmMatches(...a),

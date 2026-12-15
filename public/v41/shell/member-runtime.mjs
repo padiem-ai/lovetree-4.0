@@ -3,6 +3,9 @@ import { MSG } from "../frame-messages.mjs";
 import {settleHomeTitleHint} from "../home-title-state.mjs";
 import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {workspaceModel} from "../workspace-model.mjs";
+import {t} from "../i18n/index.mjs";
+// #2608: 머리줄·빈 화면 단추 글도 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구 그대로).
+const said=(key,fallback)=>{const text=t(key);return text&&text!==key?text:fallback;};
 import {phase} from "../perf-phase.mjs";
 import {createPreviewGate} from "./preview-gate.mjs";
 import {createWorkspaceApi, setMemberRefreshStarted} from "../api.mjs";
@@ -169,12 +172,12 @@ export function createMemberRuntime(ctx){
     else delete root.dataset.ltLoadFailed;
     // #1918 14번: 계정 확인이 끝났는지·끝나지 못했는지를 표식과 신호로 남긴다 — 순간 담기 안내가 이 표식을 기다린다.
     paintMemberStatusMarks(root,status,globalThis);}}
-   (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?'저장 대기':status.dirty?'저장 안 됨' :'＋ 순간 추가';
+   (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?said('header.unsavedPending','저장 대기'):status.dirty?said('header.unsavedShort','저장 안 됨') :said('shell.writeAdd','＋ 순간 추가');
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
    // #1109: 내 화면을 먼저 고른 경우 빈 판 안내를 회원 상태 알림이 덮지 않는다.
    if(ctx.current!=='src064-orbit.html'&&ctx.source!=='share'&&!(0,ctx.$)('empty').hidden&&(!window.LT41||(0,ctx.$)('empty').dataset.emptyGuest==='1'||(0,ctx.$)('empty').dataset.emptyFailed==='1'))(0,ctx.paintEmptyForScreen)(ctx.current);
-   else{(0,ctx.$)('empty-records').textContent=status.writable?'＋ 첫 트리 만들기':'내 기록 불러오기';(0,ctx.$)('empty-records').classList.toggle('primary',!!status.writable);(0,ctx.$)('empty-sample').classList.toggle('primary',!status.writable);}
+   else{(0,ctx.$)('empty-records').textContent=status.writable?said('empty.firstTreeAction','＋ 첫 트리 만들기'):said('empty.recordsAction','내 기록 불러오기');(0,ctx.$)('empty-records').classList.toggle('primary',!!status.writable);(0,ctx.$)('empty-sample').classList.toggle('primary',!status.writable);}
    ctx.previousDirty=status.dirty;(0,ctx.renderAccount)();(0,ctx.flowNavigation)();document.body.dataset.member=ctx.member?.snapshot().owned?'in':'out';document.body.dataset.treeCount=String(ctx.model?.trees?.length||0);(0,ctx.applyAdvanced)();
   }
 

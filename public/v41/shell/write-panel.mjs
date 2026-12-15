@@ -4,6 +4,10 @@
 // #462: 그 값은 설정에서만 바뀐다. 탭을 눌러 보거나 저장까지 해도 이번 열림에만 적용되고 기본 탭은 그대로다.
 
 import {openDialog} from '../dialog-host.mjs';
+import {t} from '../i18n/index.mjs';
+
+// #2608: 안내 글은 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구 그대로).
+const said=(key,fallback)=>{const text=t(key);return text&&text!==key?text:fallback;};
 
 export const WRITE_TAB_KEY = 'lt41.writeTab';
 export const WRITE_TABS = ['easy', 'find', 'detailed'];
@@ -45,12 +49,12 @@ export function mountBookmarkEntry({ $, document: doc = globalThis.document, onO
   const line = doc.createElement('p');
   line.className = 'quick-drop-hint bookmark-entry';
   const lead = doc.createElement('span');
-  lead.textContent = `${BOOKMARK_ENTRY_LEAD} `;
+  lead.textContent = `${said('write.bookmarkLead', BOOKMARK_ENTRY_LEAD)} `;
   const button = doc.createElement('button');
   button.type = 'button';
   button.id = BOOKMARK_ENTRY_ID;
   button.className = 'quick-refine';
-  button.textContent = BOOKMARK_ENTRY_LABEL;
+  button.textContent = said('write.bookmarkAction', BOOKMARK_ENTRY_LABEL);
   button.addEventListener('click', () => { onOpen?.(); });
   line.append(lead, button);
   host.append(line);
@@ -110,11 +114,11 @@ export function mountEmptyBookmarkEntry({ $, document: doc = globalThis.document
   line.className = 'empty-bookmark';
   line.hidden = true;
   const lead = doc.createElement('span');
-  lead.textContent = `${BOOKMARK_ENTRY_LEAD} `;
+  lead.textContent = `${said('write.bookmarkLead', BOOKMARK_ENTRY_LEAD)} `;
   const button = doc.createElement('button');
   button.type = 'button';
   button.id = BOOKMARK_EMPTY_ID;
-  button.textContent = BOOKMARK_ENTRY_LABEL;
+  button.textContent = said('write.bookmarkAction', BOOKMARK_ENTRY_LABEL);
   button.addEventListener('click', () => { onOpen?.(); });
   line.append(lead, button);
   host.append(line);

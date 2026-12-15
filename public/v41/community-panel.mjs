@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {showCommentUndo} from './comment-undo.mjs';
 import {communityBody} from './panel-templates/community.mjs';
 import {createDiscoverViewPicker,renderDiscoverPreview,startDiscoverPreviewCycle,stopDiscoverPreviewCycle} from './community-discover-views.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
@@ -304,6 +305,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let returnScrollTop=null;
  let visitReturn=null;
  let visitScrollToken=0;
+ let visitAnchorCleanup=null;
  let treesLoaded=false;
  let treeReadFailed=false;
  // 표시된 목록은 #community-list에서만 읽는다. 검색어·주인은 대화 전환 비교용이다.
@@ -630,7 +632,8 @@ momentsMenu.before(regionScope);
   const draw=()=>{
    const list=Array.isArray(state.list)?state.list:[];
    // #1918 15번: 제목 수는 서버가 센 전체 수를 쓴다(목록은 최신 50개씩 나눠 받는다).
-if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)||0)>=3?t('explore.commentCount',{count:Math.max(list.length,Number(item.stats?.comments)||0)}):t('explore.comments');
+const visibleCommentCount=list.filter(comment=>!comment.deleted).length;
+if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.comments)||0)>=3?t('explore.commentCount',{count:Math.max(visibleCommentCount,Number(item.stats?.comments)||0)}):t('explore.comments');
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    // 방문 안내 줄 댓글 칩도 같은 수로 맞춘다 — 쓴 직후에도 단추 수가 어긋나지 않게(새로고침 때와 같은 값을 칩에 바로 반영한다).
    if(item===visitItem){
@@ -650,7 +653,7 @@ if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)
     attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };
@@ -671,7 +674,8 @@ if(heading)heading.textContent=Math.max(list.length,Number(item.stats?.comments)
    };
    const threads=commentThreads(list),shown=state.expanded?threads:threads.slice(0,3);
    const rows=el('div','community-comments');
-   rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
+   const onRestore=async(comment,button)=>{button.disabled=true;const result=await api.restoreComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else{button.disabled=false;nearNote(button.parentNode,loginMessage(result));}};
+   rows.append(...threadNodes({threads:shown,rowFor,formFor,onRestore,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
 // #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
@@ -682,18 +686,18 @@ if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?'�
 const loadOlder=async()=>{
  if(state.moreBusy||!state.nextBefore||!Array.isArray(state.list))return;
  state.moreBusy=true;draw();
- const answer=await api.comments(item.shareId,state.nextBefore);
+ const answer=await api.comments(item.shareId,state.nextBefore,{includeDeleted:true});
  state.moreBusy=false;
  if(!host.isConnected||commentStates.get(item.shareId)!==state)return;
  if(!answer.ok){message('댓글을 더 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');draw();return;}
  const seen=new Set(state.list.map(comment=>comment.id));
  state.list=[...state.list,...(Array.isArray(answer.comments)?answer.comments:[]).filter(comment=>!seen.has(comment.id))];
  state.nextBefore=answer.nextBefore||null;
- if(item.stats)item.stats.comments=Math.max(item.stats.comments||0,state.list.length);
+ if(item.stats)item.stats.comments=Math.max(item.stats.comments||0,state.list.filter(comment=>!comment.deleted).length);
  draw();
 };
 if(Array.isArray(state.list)){draw();return;}
-  const pending=state.pending??=api.comments(item.shareId);
+  const pending=state.pending??=api.comments(item.shareId,'',{includeDeleted:true});
   host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
   const answer=await pending;
   // 미리보기를 다시 그리거나 닫아 댓글 자리가 이미 떠났으면(연결 끊김) 그리지 않는다(mountStageVote와 같은 가드).
@@ -703,7 +707,7 @@ if(Array.isArray(state.list)){draw();return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
   state.nextBefore=answer.nextBefore||null;
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
-  if(item.stats)item.stats.comments=state.list.length<50?state.list.length:Math.max(item.stats.comments||0,state.list.length);
+  if(item.stats){const visible=state.list.filter(comment=>!comment.deleted).length;item.stats.comments=state.list.length<50?visible:Math.max(item.stats.comments||0,visible);}
   draw();
  }
  function startEdit(row,comment,item){
@@ -1133,9 +1137,14 @@ if(Array.isArray(state.list)){draw();return;}
   // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
 
   // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
+  const rememberVisit=()=>{
+   // #2730: pointerdown은 :focus로 글자가 풀리기 전의 카드·스크롤 자리다. 키보드 실행은 onclick에서 보완한다.
+   visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId,cardTop:article.getBoundingClientRect().top};
+  };
+  opener.addEventListener('pointerdown',()=>{if(onVisitTree)rememberVisit();});
   opener.onclick=()=>{
    if(onVisitTree){
-    visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId};
+    if(visitReturn?.shareId!==item.shareId||visitReturn?.hash!==hashNow())rememberVisit();
     onVisitTree(item,visitEntryRoute(item.shareId,{view:discoverViews.view()}));
    }
    else openPreview(item);
@@ -1284,14 +1293,33 @@ if(Array.isArray(state.list)){draw();return;}
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
   const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
-  // D21: 복귀 직후 바로 대입하면 위쪽 뼈대·글꼴·그림이 늦게 자리 잡을 때 스크롤 앵커가 원래 자리를 밀 수 있다.
-  // 목록 높이와 글꼴·그림이 안정된 뒤(늦어도 제한 시간 안) 원래 자리로 돌린다. 그 사이 사용자가 직접 스크롤하면 맡기지 않는다.
+  // #2716: 늦은 뼈대·글꼴·그림을 기다리되, #2730처럼 그 뒤에도 높이가 바뀌면 원래 카드의 화면 안 자리를 지킨다.
+  // 픽셀 scrollTop을 다시 넣는 대신 초점 복원 뒤 카드 좌표를 맞추고, 이후 목록 크기 변화에도 같은 좌표로 보정한다.
   const restoreVisitScroll=(resume)=>{
+   visitAnchorCleanup?.();
    const token=++visitScrollToken;
    const cancelled=()=>token!==visitScrollToken||!dialog.open||currentTab!=='trees'||hashNow()!==resume.hash;
-   const cancelOnInput=()=>{if(token===visitScrollToken)visitScrollToken++;};
+   let observer=null;
+   const cleanup=()=>{
+    observer?.disconnect();observer=null;
+    dialog.removeEventListener?.('wheel',cancelOnInput);
+    dialog.removeEventListener?.('touchmove',cancelOnInput);
+    dialog.removeEventListener?.('keydown',cancelOnInput);
+    dialog.removeEventListener?.('load',alignCard,true);
+    if(visitAnchorCleanup===cleanup)visitAnchorCleanup=null;
+   };
+   visitAnchorCleanup=cleanup;
+   const cancelOnInput=()=>{if(token===visitScrollToken){visitScrollToken++;cleanup();}};
+   const alignCard=()=>{
+    if(cancelled()){cleanup();return;}
+    const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
+    if(!card?.isConnected){cleanup();return;}
+    if(Number.isFinite(resume.cardTop))dialog.scrollTop+=card.getBoundingClientRect().top-resume.cardTop;
+    else dialog.scrollTop=resume.scrollTop;
+   };
    dialog.addEventListener?.('wheel',cancelOnInput,{once:true,passive:true});
    dialog.addEventListener?.('touchmove',cancelOnInput,{once:true,passive:true});
+   dialog.addEventListener?.('keydown',cancelOnInput,{once:true});
    const raf=cb=>{if(typeof requestAnimationFrame==='function')requestAnimationFrame(cb);else setTimeout(cb,16);};
    (async()=>{
     try{await document.fonts?.ready;}catch{}
@@ -1300,12 +1328,12 @@ if(Array.isArray(state.list)){draw();return;}
     const deadline=Date.now()+1200;
     while(!cancelled()&&document.querySelector('#community-panel .community-stages-skeleton')&&Date.now()<deadline)await new Promise(r=>raf(r));
     await new Promise(r=>raf(()=>raf(r)));
-    dialog.removeEventListener?.('wheel',cancelOnInput);
-    dialog.removeEventListener?.('touchmove',cancelOnInput);
-    if(cancelled())return;
-    dialog.scrollTop=resume.scrollTop;
+    if(cancelled()){cleanup();return;}
     const card=[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===resume.shareId);
     (card?.querySelector('.community-card-open')||card)?.focus?.({preventScroll:true});
+    alignCard();
+    if(typeof ResizeObserver==='function'){observer=new ResizeObserver(alignCard);observer.observe(list);}
+    dialog.addEventListener?.('load',alignCard,true);
    })();
   };
   const openPanel=()=>{
@@ -1345,7 +1373,7 @@ if(Array.isArray(state.list)){draw();return;}
     applyMomentsAddress(scope);
    }
   });
- dialog.addEventListener('close',()=>{visitScrollToken++;if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
+ dialog.addEventListener('close',()=>{visitAnchorCleanup?.();visitScrollToken++;if(favorites.open)closeDialog(favorites);if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');if(returnScrollTop!==null){dialog.scrollTop=returnScrollTop;returnScrollTop=null;}[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus({preventScroll:true});});
@@ -1491,6 +1519,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(!answer.ok){status.textContent='즐겨찾기를 불러오지 못했어요.';return;}
   const ids=Array.isArray(answer.shareIds)?answer.shareIds:[];
   const more=favoriteButton('community-favorites-choice','더 보기');
+  more.setAttribute('data-assist-open','more');
   let offset=0,shown=0,failed=false;
   async function appendTrees(){
    more.disabled=true;
