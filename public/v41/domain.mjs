@@ -714,6 +714,55 @@ export function boardLayoutOf(m) {
   }
   return out;
 }
+// #2622 지도 배치(선택): 트리 작업 공간 문서 안에 보기별 자리를 담는다(새 표·마이그레이션 없음).
+// 자리는 지도 상자(BOX) 기준 비율 좌표(0~1)라 창 크기가 달라도 같은 자리에 놓인다.
+// 없거나 형식이 틀린 항목은 버리고, 지운 순간의 자리는 함께 정리한다(남은 순간만 통과).
+const MAP_LAYOUT_VIEWS = Object.freeze(['network', 'tag']);
+const MAP_LAYOUT_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const MAP_LAYOUT_HUB = /^[a-z][0-9]{1,3}$/;
+export function normalizeMapLayout(value, momentIds = null) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const views = value.views;
+  if (!views || typeof views !== 'object' || Array.isArray(views)) return null;
+  const pair = p => {
+    if (!Array.isArray(p) || p.length !== 2) return null;
+    if (!p.every(v => typeof v === 'number' && Number.isFinite(v) && v >= -1 && v <= 2)) return null;
+    return [Math.round(p[0] * 10000) / 10000, Math.round(p[1] * 10000) / 10000];
+  };
+  const out = {};
+  for (const view of MAP_LAYOUT_VIEWS) {
+    const entry = views[view];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const points = {};
+    const rawPoints = entry.points && typeof entry.points === 'object' && !Array.isArray(entry.points) ? entry.points : {};
+    for (const [id, p] of Object.entries(rawPoints)) {
+      if (!MAP_LAYOUT_ID.test(id)) continue;
+      if (momentIds && !momentIds.has(id)) continue;
+      const q = pair(p);
+      if (q) points[id] = q;
+    }
+    const hubs = {};
+    const rawHubs = entry.hubs && typeof entry.hubs === 'object' && !Array.isArray(entry.hubs) ? entry.hubs : {};
+    for (const [id, p] of Object.entries(rawHubs)) {
+      if (!MAP_LAYOUT_HUB.test(id)) continue;
+      const q = pair(p);
+      if (q) hubs[id] = q;
+    }
+    if (Object.keys(points).length || Object.keys(hubs).length) out[view] = { points, hubs };
+  }
+  return Object.keys(out).length ? { views: out } : null;
+}
+// 지도 배치를 바꾸거나(자리를 담아) 지운다(layout 없음 → 자동 배치). 바뀐 것이 없으면 같은 트리를 돌려준다.
+export function editMapLayout(tree, input, clock = new Date().toISOString()) {
+  const next = normalizeMapLayout(input?.layout, new Set((tree.moments || []).map(moment => moment.id)));
+  if (!next) {
+    if (!tree.mapLayout) return tree;
+    const { mapLayout: _dropped, ...rest } = tree;
+    return { ...rest, updatedAt: clock };
+  }
+  if (JSON.stringify(tree.mapLayout || null) === JSON.stringify(next)) return tree;
+  return { ...tree, mapLayout: next, updatedAt: clock };
+}
 export function createTree(input, clock = new Date().toISOString()) {
   const subject = requireText(input.subject, '좋아하는 대상', 60);
   const moment = { ...validateMomentInput(input), id: newId(), parentId: null, relation: '', links: [], createdAt: clock };
@@ -1297,6 +1346,9 @@ export function validateState(value) {
       if (blurb) out[key] = blurb;
     }
     if (tree.paths !== undefined) out.paths = normalizePaths(tree.paths, new Set(moments.map(moment => moment.id)));
+    // #2622: 지도 배치 — 지운 순간의 자리는 여기서 함께 정리된다(남은 순간 id만 통과).
+    const mapLayout = normalizeMapLayout(tree.mapLayout, new Set(moments.map(moment => moment.id)));
+    if (mapLayout) out.mapLayout = mapLayout;
     const provenance = tree.visitSource;
     if (provenance && typeof provenance === 'object' && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {
       const handle = typeof provenance.handle === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(provenance.handle) ? provenance.handle : '';

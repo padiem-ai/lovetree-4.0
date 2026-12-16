@@ -128,9 +128,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       store.update(pending.id, { text: streamedText, stage: 'writing' });
       emit();
     };
+    const onProgress = (stage) => {
+      if (turn.changed() || controller.signal.aborted) return;
+      store.update(pending.id, { stage });
+      emit();
+    };
     const outcome = !payload ? { status: 'tooLarge' }
       : turn.changed() || controller.signal.aborted ? { status: 'cancelled' }
-      : await streamAiAssist({ ask: true, timeoutMs: null, payload, signal: controller.signal, onText }, fetchImpl);
+      : await streamAiAssist({ ask: true, timeoutMs: null, payload, signal: controller.signal, onText, onProgress }, fetchImpl);
     clearTimer(slowTimer);
     const doneSec = finishProgress();
     running = null;
@@ -146,6 +151,22 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       else store.remove(pending.id);
       emit();
       return { status: controller.signal.aborted ? 'cancelled' : outcome.status, partial: !!streamedText.trim() };
+    }
+    // #2709: 첫 글자 뒤 순위를 넘기지 못한 부분 답은 제안·이력을 버리고 받은 글만 남긴다.
+    if (outcome.status === 'partial') {
+      const partialText = (outcome.text || streamedText || '').trim();
+      if (!partialText) {
+        store.remove(pending.id);
+        emit();
+        return { status: 'partial', partial: false, endReason: outcome.endReason || null };
+      }
+      store.update(pending.id, {
+        kind: 'text', state: 'partial', text: partialText, partial: true, doneSec,
+        endReason: outcome.endReason || null, timeoutKind: outcome.timeoutKind || null,
+        retryQuestion: question, slow: false
+      });
+      emit();
+      return { status: 'partial', partial: true, endReason: outcome.endReason || null };
     }
     store.remove(pending.id);
     if (!outcome.text?.trim()) {
