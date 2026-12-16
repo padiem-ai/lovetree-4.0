@@ -84,11 +84,6 @@ export function mountStageInsets(stage) {
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     const linkInset=reservesLinks?row.height+parseFloat(win.getComputedStyle(links).bottom):0;
     const countInset=parseFloat(win.getComputedStyle(stage).getPropertyValue('--lt-home-count-inset'))||0;
-    // #2732: 첫 화면 아래 띠가 보이면 실제 띠 높이와 아래 간격을 확보한다.
-    // 좁은 화면에서 띠가 화면 아래쪽 절반에 있을 때만 예약한다(넓은 화면은 띠가 옆에 놓이고, 가로 화면은 위쪽에 놓인다).
-    // 가운데에 선 첫 화면은 아래 여백을 키울 때 그 절반만큼만 위로 이동하므로 실제 거리도 두 배로 잡는다.
-    const newsInset=doc.body.classList.contains('home-screen')&&win.innerWidth<=520&&news&&!news.hidden&&news.getClientRects().length
-      ? (()=>{const top=news.getBoundingClientRect().top;return top>win.innerHeight/2?(win.innerHeight-top)*2:0;})():0;
     // #2213: 방문 담기 막대는 화면 오른쪽 아래에 고정된다. 막대가 보이는 동안에는 그 윗변까지가
     // 화면의 실제 바닥이므로 안전 여백에 막대가 차지한 아래 띠를 더한다 — 화면 iframe은 그 띠에
     // 아예 그리지 않고(#stage>iframe padding-bottom), 그 띠에는 터치 장벽(#stage::after)이 깐다.
@@ -111,7 +106,7 @@ export function mountStageInsets(stage) {
     const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,newsInset,saveInset,visitShelfReserve)+'px');
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
     if (bookFab || observedPill) syncBookFab(bookFab ? visibleFrame : null);
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
