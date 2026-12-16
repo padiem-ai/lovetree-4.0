@@ -72,6 +72,11 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
         await page.locator('#community-panel .community-card').first().waitFor({timeout: 30000});
         // #2543: 기본값은 꺼짐 — 순환 칸이 없고 켜기 단추도 꺼져 있다. 켜야 돈다.
         assert.equal(await page.locator('.community-discover-cycle').count(), 0, width + 'px ' + theme + ': 기본값에서는 순환 칸이 없어야 한다');
+        // 실제 시계가 흐르는 동안 fastForward를 쓰면 단계 사이에 실제 경과 시간이 더해져
+        // 표본 시각과 제품 시각이 어긋난다(느린 CI에서 순환이 먼저/늦게 넘어간다). 시계를 멈춘 뒤
+        // runFor로만 시간을 진행시켜 순환 예약·전환 시각을 고정한다.
+        const pauseAt = await page.evaluate(() => Date.now() + 2000);
+        await page.clock.pauseAt(new Date(pauseAt));
         if (width === 390) {
           await page.locator('.community-discover-view-menu-button').click();
           await page.locator('.community-discover-rotate-item').click();
@@ -79,25 +84,30 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
           assert.equal(await page.locator('.community-discover-rotate-toggle').getAttribute('aria-pressed'), 'false', width + 'px ' + theme + ': 돌려 보기 기본값은 꺼짐');
           await page.locator('.community-discover-rotate-toggle').click();
         }
-        await page.locator('.community-discover-cycle').first().waitFor({timeout: 30000});
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline && !(await page.evaluate(() => document.querySelectorAll('.community-discover-cycle').length >= 3))) {
+          await page.waitForTimeout(20);
+        }
+        assert.equal(await page.locator('.community-discover-cycle').count() >= 3, true, width + 'px ' + theme + ': 순환 칸이 생기지 않았다');
+        // 순환 칸이 보인다는 관측이 전달된 뒤에만 시간을 진행시킨다(제품의 IntersectionObserver 예약이 끝난 상태).
+        await page.evaluate(() => new Promise(resolve => {
+          const el = document.querySelector('.community-discover-cycle');
+          const io = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) { io.disconnect(); resolve(); }
+          });
+          io.observe(el);
+        }));
         const slot = cardOf(page, withXY).locator('.community-discover-cycle');
         assert.equal(await slot.getAttribute('data-cycle-views'), 'tree,board,map', width + 'px ' + theme + ': 단계 순서');
         // 단계마다 4초(±100ms) — 전환 처리에 일부러 시간을 벌어 누적 오차를 만든다.
         // (전환마다 새로 4000ms를 더하면 이 벌어진 시간이 쌓여 뒤 단계가 밀린다.)
-        await page.evaluate(() => {
-          const orig = performance.now.bind(performance);
-          window.__slowNow = orig;
-          window.__busyUntil = 0;
-          const busy = () => { const end = performance.now() + 120; while (performance.now() < end) { /* 전환 처리 흉내 */ } };
-          window.__busy = busy;
-        });
         const marks = [];
         let last = await slot.getAttribute('data-cycle-view');
         marks.push({view: last, at: 0});
         for (let s = 0; s < 12; s++) {
-          // 전환이 일어날 시각에 맞춰 무거운 처리를 흉내 낸다(4초 경계마다).
-          await page.clock.fastForward(1000);
-          if ((s + 1) % 4 === 0) await page.evaluate(() => window.__busy && window.__busy());
+          // 전환이 일어날 시각에 맞춰 무거운 처리를 흉내 낸다(4초 경계마다 120ms).
+          await page.clock.runFor(1000);
+          if ((s + 1) % 4 === 0) await page.clock.runFor(120);
           const v = await slot.getAttribute('data-cycle-view');
           if (v !== last) { marks.push({view: v, at: (s + 1) * 1000}); last = v; }
         }
