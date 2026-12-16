@@ -16,6 +16,10 @@ export function createAssistRuntime(ctx) {
   let findStatusSubject = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
+  // 창(모달) 안 입구에서 열면 판을 그 창 안(top layer)에 붙이고, 창을 닫으면 판도 함께 닫는다.
+  let activeUi = null;
+  let panelHost = null;
+  let panelHostClose = null;
 
   function context() {
     const lt = window.LT41;
@@ -92,12 +96,35 @@ export function createAssistRuntime(ctx) {
     };
   }
 
+  function releaseHost() {
+    if (panelHost && panelHostClose) panelHost.removeEventListener('close', panelHostClose);
+    panelHost = null;
+    panelHostClose = null;
+    document.body.removeAttribute('data-lt-assist-dialog');
+  }
+
+  function bindHost(dialog) {
+    if (panelHost === dialog) return;
+    releaseHost();
+    if (!dialog || !dialog.open) return;
+    panelHost = dialog;
+    panelHostClose = () => {
+      // 원래 창을 닫으면 붙어 있던 도우미 판도 같이 닫는다.
+      const ui = activeUi;
+      if (ui?.isPanelOpen?.()) ui.closePanel({ restoreFocus: false });
+      releaseHost();
+    };
+    dialog.addEventListener('close', panelHostClose);
+    document.body.setAttribute('data-lt-assist-dialog', '');
+  }
+
   async function load() {
     loading ??= import('../assist/assist-boot.mjs').then((boot) => {
       subject = context().subject;
       return boot.createAssist({
         getContext: context, t, toggleButton: ctx.$('assist-toggle'), subject,
-        storage: (() => { try { return globalThis.sessionStorage; } catch { return null; } })()
+        storage: (() => { try { return globalThis.sessionStorage; } catch { return null; } })(),
+        onPanelClose: () => releaseHost()
       });
     });
     const loaded = await loading;
@@ -131,10 +158,20 @@ export function createAssistRuntime(ctx) {
   }
 
   /** initialContent: { type, id, title, text }. 판만 열고, 이 내용은 질문을 보낼 때 붙인다. */
-  async function openPanel({ from = null, focusFeature = '', initialContent, card } = {}) {
+  async function openPanel({ from = null, focusFeature = '', initialContent, card, toggle = false } = {}) {
     if (!context().subject) { ctx.loginPrompt?.requireLogin({ force: true }); return; }
     const { ui } = await load();
-    ui.openPanel({ from, initialContent, card, keyboardFocus: inputModality === 'keyboard' });
+    activeUi = ui;
+    const trigger = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : ctx.$('assist-toggle'));
+    const dialog = trigger?.closest?.('dialog[open]') || null;
+    if (toggle && dialog && panelHost === dialog && ui.isPanelOpen?.()) {
+      ui.closePanel();
+      return;
+    }
+    bindHost(dialog);
+    ui.openPanel({ from: trigger, initialContent, card, keyboardFocus: inputModality === 'keyboard', host: dialog });
+    const panel = ui.elements?.().panel;
+    if (panel) attachLayout(panel);
     if (card) return ui;
     if (focusFeature) ui.elements().panel?.querySelector('button[data-feature="' + focusFeature + '"]:not(:disabled)')?.focus({ preventScroll: true });
   }
@@ -360,21 +397,15 @@ export function createAssistRuntime(ctx) {
       });
       // 트리 메뉴 입구: 판을 열고 그 제안 단추에 초점을 둔다(요청은 사용자가 단추를 눌러야 시작한다).
       window.addEventListener('lt41-assist-open', (event) => {
-        void openPanel({ from: event.detail?.from || toggle, focusFeature: event.detail?.feature || '', initialContent: event.detail?.initialContent });
+        const detail = event.detail || {};
+        void openPanel({ from: detail.from || toggle, focusFeature: detail.feature || '', initialContent: detail.initialContent, toggle: detail.toggle === true });
       });
-      // 어느 자리에든 data-assist-mini 단추를 두면 그 옆에 작은 대화창이 뜬다. data-assist-features="intro,tree_tidy"로 제안을 좁힌다.
+      // 공유 한 줄 ✦ 같은 작은 대화창 자리도 같은 도우미 판을 연다(다시 누르면 닫힘).
       document.addEventListener('click', async (event) => {
         const anchor = event.target.closest?.('[data-assist-mini]');
         if (!anchor) return;
         event.preventDefault();
-        const { ui } = await load();
-        if (ui.isMiniOpen()) { ui.closeMini({ restoreFocus: false }); }
-        ui.openMini({
-          anchor,
-          features: anchor.dataset.assistFeatures ? anchor.dataset.assistFeatures.split(',').map((item) => item.trim()).filter(Boolean) : null,
-          // 모달 창 안의 단추라면 그 창이 판을 가리지 않게 먼저 닫는다.
-          onExpand: (from) => { const dialog = from?.closest?.('dialog[open]'); if (dialog?.id) ctx.shellDialogs?.requestClose?.(dialog.id); }
-        });
+        void openPanel({ from: anchor, toggle: true });
       });
     },
     openPanel,

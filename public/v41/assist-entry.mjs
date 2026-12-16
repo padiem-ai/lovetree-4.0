@@ -8,10 +8,9 @@ import { t } from './i18n/index.mjs';
  * @param {object} options
  * @param {string} [options.screen] 화면 이름 — initialContent.id가 없을 때 쓴다
  * @param {() => object} [options.makeContent] 누를 때 만들 {type,id,title,text}
- * @param {() => void} [options.beforeOpen] 열기 전에 할 일(예: 위에 덮인 창 닫기)
  * @returns {HTMLButtonElement} 만든 단추
  */
-export function attachAssistEntry(container, { screen = '', makeContent, beforeOpen } = {}) {
+export function attachAssistEntry(container, { screen = '', makeContent } = {}) {
   const doc = container.ownerDocument || globalThis.document;
   // 이미 그려진 입구 단추(보드처럼 첫 그림 전에 미리 넣는 줄)가 있으면 이어받아 배선만 한다.
   let button = container.querySelector('.lt-assist-entry');
@@ -35,7 +34,6 @@ export function attachAssistEntry(container, { screen = '', makeContent, beforeO
   button.dataset.ltAssistWired = '1';
   button.addEventListener('click', () => {
     const content = (typeof makeContent === 'function' ? makeContent() : null) || {};
-    if (typeof beforeOpen === 'function') beforeOpen();
     const view = doc.defaultView || globalThis;
     // 프레임(트리·보드·책) 안의 입구는 판이 사는 셸 창으로 바로 보낸다.
     const target = view.parent && view.parent !== view ? view.parent : view;
