@@ -1049,7 +1049,7 @@ if(newsCard&&homeFrame){
      if(tight)themeHost.setAttribute('data-lt-home-tight','');
      // #2372: 띠가 없어 좁은 배치로 가지 않아도 내용이 넘치면 .center-frame이 문서 스크롤을 막는다.
      // 이때는 틀을 문서 흐름으로 되돌려 마지막 조작 단추까지 닿을 수 있게 한다.
-     const overflow=!themeHost.hasAttribute('data-lt-home-portrait')&&natural>0&&natural>innerHeight-reserve;
+     const overflow=natural>0&&natural>innerHeight-reserve;
      if(themeHost.hasAttribute('data-lt-home-overflow')!==overflow)themeHost.toggleAttribute('data-lt-home-overflow',overflow);
      // 전환을 복구하기 전에 최종 위치를 계산해 중간 프레임을 없앤다.
      void getComputedStyle(centerNode).transform;
