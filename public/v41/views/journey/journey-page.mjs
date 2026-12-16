@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.mjs';
 import { MSG } from '../../frame-messages.mjs';
 import { youtubeIdFrom } from '../../youtube-id.mjs';
 import { fetchVideoTitle } from '../../video-title.mjs';
@@ -12,6 +13,9 @@ import {
   clearJourneyDraft, normalizeJourneyDraft,
   journeyRouteHash, parseJourneyRoute,
 } from '../../first-journey.mjs';
+const emotionKeys = {'설렘': 'journey.emotionExcitement', '위로': 'journey.emotionComfort', '벅참': 'journey.emotionAwe', '그리움': 'journey.emotionLonging', '고마움': 'journey.emotionGratitude', '즐거움': 'journey.emotionJoy'};
+const emotionLabel = (value) => Object.hasOwn(emotionKeys, value) ? t(emotionKeys[value]) : value;
+
 export function createJourneyPage(env = {}) {
   const window = env.window ?? globalThis.window;
   const document = env.document ?? globalThis.document;
@@ -23,15 +27,15 @@ export function createJourneyPage(env = {}) {
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 
   const COPY = {
-    0: {eyebrow: '00 · 트리 이름', headline: '어떤 러브트리를<br><em>처음 심어볼까요?</em>', lead: '좋아하는 대상을 적으면 그 이름으로 첫 트리가 시작돼요. 좋아하는 대상 하나면 충분해요.'},
-    1: {eyebrow: '01 · 처음 발견', headline: '마음이 처음 멈춘<br><em>그 순간을 심어볼까요?</em>', lead: '발견한 콘텐츠의 링크를 먼저 남겨 주세요. 링크와 함께 그때의 마음을 기록하면 러브트리의 첫 뿌리가 됩니다.'},
-    2: {eyebrow: '02 · 마음을 잎으로 남기는 시간', headline: '첫 가지가<br><em>살며시 돋았어요.</em><br>그때의 마음도 적어볼까요?', lead: '콘텐츠가 러브트리의 첫 뿌리라면, 그 장면에서 느낀 마음은 첫 잎이 됩니다. 기억하고 싶은 시점과 한 문장을 함께 남겨 주세요.'},
-    3: {eyebrow: '03 · 첫 가지를 이어가는 시간', headline: '첫 마음이<br><em>다음 장면을 찾아갔어요.</em>', lead: '첫 순간을 본 뒤 무엇을 더 찾아봤는지 남겨 주세요. 댓글을 따라갔든, 추천을 받았든 그 경로가 러브트리의 첫 가지가 됩니다.'},
-    4: {eyebrow: '04 · 러브트리 성장', headline: '첫 가지가<br><em>다정하게 이어졌어요.</em>', lead: '처음 만든 순간과 다음 순간 사이에 이유와 마음이 생겼습니다. 이제 러브트리가 단순한 목록이 아니라 좋아하게 된 경로를 보여줘요.'},
+    0: {eyebrow: t('journey.eyebrowSubject'), headline: t('journey.headlineSubject'), lead: t('journey.leadSubject')},
+    1: {eyebrow: t('journey.eyebrowFirst'), headline: t('journey.headlineFirst'), lead: t('journey.leadFirst')},
+    2: {eyebrow: t('journey.eyebrowMemory'), headline: t('journey.headlineMemory'), lead: t('journey.leadMemory')},
+    3: {eyebrow: t('journey.eyebrowNext'), headline: t('journey.headlineNext'), lead: t('journey.leadNext')},
+    4: {eyebrow: t('journey.eyebrowGrowth'), headline: t('journey.headlineConnected'), lead: t('journey.leadGrowth')},
   };
-  const BLOOM = {eyebrow: '02 · 첫 마음 카드', headline: '첫 마음 카드가<br><em>조용히 피어났어요.</em>', lead: '처음 발견한 장면과 그때의 마음이 한 장의 카드로 연결됐습니다. 이제 여기에서 다음 가지가 자라기 시작해요.'};
-  const CONNECTED = {eyebrow: '03 · 첫 가지', headline: '첫 가지가<br><em>다정하게 이어졌어요.</em>', lead: '두 순간이 이유와 함께 이어졌어요. 이제 러브트리가 좋아하게 된 경로를 보여줍니다.'};
-  const ROOTED = {eyebrow: '04 · 러브트리 성장', headline: '첫 순간이<br><em>단단하게 뿌리내렸어요.</em>', lead: '첫 순간이 트리에 남았어요. 다음 장면은 나중에 순간 추가로 이어 붙일 수 있어요.'};
+  const BLOOM = {eyebrow: t('journey.eyebrowBloom'), headline: t('journey.headlineBloom'), lead: t('journey.leadBloom')};
+  const CONNECTED = {eyebrow: t('journey.eyebrowConnected'), headline: t('journey.headlineConnected'), lead: t('journey.leadConnected')};
+  const ROOTED = {eyebrow: t('journey.eyebrowRooted'), headline: t('journey.headlineRooted'), lead: t('journey.leadRooted')};
 
   const state = {
     draft: emptyJourneyDraft(),
@@ -125,19 +129,19 @@ export function createJourneyPage(env = {}) {
     $('lead').textContent = copy.lead;
     for (const pane of document.querySelectorAll('[data-pane]')) pane.hidden = Number(pane.dataset.pane) !== state.step || state.phase !== 'form';
     if (state.step === 4) $('finish-note').textContent = state.saved.momentId && state.draft.skipped
-      ? '첫 순간이 트리에 뿌리내렸어요. 다음 순간은 나중에 순간 추가로 이어 붙일 수 있어요.'
-      : '첫 순간과 다음 순간이 한 트리로 이어졌어요. 이제 책에서 다시 볼 수 있어요.';
+      ? t('journey.finishRooted')
+      : t('journey.finishConnected');
   }
 
   function primaryLabel() {
-    if (state.phase === 'bloom') return '다음 가지 이어가기 →';
-    if (state.phase === 'connected') return '러브트리 성장 보기 →';
-    return ['첫 순간 심기 →', '마음 남기기 →', '첫 마음 카드 피우기 →', '두 순간 가지로 잇기 →', '내 러브트리 보기 →'][state.step];
+    if (state.phase === 'bloom') return t('journey.actionNextBranch');
+    if (state.phase === 'connected') return t('journey.actionGrowth');
+    return [t('journey.actionPlant'), t('journey.actionMemory'), t('journey.actionBloom'), t('journey.actionConnect'), t('journey.actionOpen')][state.step];
   }
 
   function renderActions() {
     const primary = $('primary');
-    primary.textContent = state.pending ? '저장하고 있어요…' : primaryLabel();
+    primary.textContent = state.pending ? t('journey.saving') : primaryLabel();
     primary.disabled = state.pending;
     $('skip').hidden = !(state.step === 3 && state.phase === 'form');
     const canGoBack = state.step > 0 && state.phase === 'form' && !state.saved.treeId;
@@ -202,8 +206,8 @@ export function createJourneyPage(env = {}) {
     const hasNext = draft.nextUrl.trim() !== '';
     const bloom = state.phase === 'bloom';
     const connected = state.phase === 'connected' || state.step === 4;
-    $('grow-kicker').textContent = state.step === 0 ? '내 첫 트리 미리보기' : (subject ? `${subject} · 내 첫 트리 미리보기` : '내 첫 트리 미리보기');
-    $('grow-count').textContent = hasFirst ? (hasNext ? '순간 2개' : '순간 1개') : '아직 순간 없음';
+    $('grow-kicker').textContent = state.step === 0 ? t('journey.growPreview') : (subject ? t('journey.growNamed', {subject}) : t('journey.growPreview'));
+    $('grow-count').textContent = hasFirst ? (hasNext ? t('journey.growTwo') : t('journey.growOne')) : t('journey.growNone');
 
     if (!hasFirst) {
       const seed = document.createElement('div');
@@ -211,19 +215,19 @@ export function createJourneyPage(env = {}) {
       const mark = document.createElement('b');
       mark.textContent = '✦';
       const line = document.createElement('p');
-      line.textContent = subject ? `“${subject}”의 첫 순간을 기다리고 있어요.` : '좋아하는 대상을 적으면 여기에 첫 카드가 자라요.';
+      line.textContent = subject ? t('journey.growWaiting', {subject}) : t('journey.growSeed');
       seed.append(mark, line);
       stage.append(seed);
-      $('grow-note').textContent = '좋아하는 대상 하나로 시작해요. 다음 순간은 나중에 이어 붙일 수 있어요.';
+      $('grow-note').textContent = t('journey.growInitial');
       return;
     }
 
-    const meta = [draft.emotion, draft.date].filter(Boolean).join(' · ');
-    stage.append(card({no: '01', kicker: '첫 순간', title: firstTitle, note: firstNote, meta: connected ? meta : '', url: draft.url, bloom}));
+    const meta = [emotionLabel(draft.emotion), draft.date].filter(Boolean).join(' · ');
+    stage.append(card({no: '01', kicker: t('journey.stepFirst'), title: firstTitle, note: firstNote, meta: connected ? meta : '', url: draft.url, bloom}));
     if (bloom) {
       const badge = document.createElement('div');
       badge.className = 'badge';
-      badge.textContent = '첫 마음 카드가 피어났어요 ✦';
+      badge.textContent = t('journey.badgeBloom');
       stage.append(badge);
     }
     if (hasNext || state.step >= 3) {
@@ -235,21 +239,21 @@ export function createJourneyPage(env = {}) {
     }
     if (hasNext) {
       stage.append(card({
-        no: '02', kicker: '다음 순간', title: journeyPreviewTitle({...draft, url: draft.nextUrl, note: '', reason: ''}),
-        note: draft.nextReason, meta: connected ? '이어진 이유 · ' + (draft.nextReason || '아직 남기지 않음') : '', url: draft.nextUrl,
+        no: '02', kicker: t('journey.nextMoment'), title: journeyPreviewTitle({...draft, url: draft.nextUrl, note: '', reason: ''}),
+        note: draft.nextReason, meta: connected ? t('journey.growReason', {reason: draft.nextReason || t('journey.reasonEmpty') }) : '', url: draft.nextUrl,
       }));
       if (connected && !draft.skipped) {
         const badge = document.createElement('div');
         badge.className = 'badge';
-        badge.textContent = '두 순간이 다정하게 이어졌어요 ✦';
+        badge.textContent = t('journey.badgeConnected');
         stage.append(badge);
       }
     } else if (state.step >= 3) {
-      stage.append(slot(draft.skipped ? '나중에 이을 자리 · 순간 추가로 이어 붙일 수 있어요' : '다음 링크를 넣으면 이 자리에 다음 순간이 자라요'));
+      stage.append(slot(draft.skipped ? t('journey.growSlotLater') : t('journey.growSlot')));
     }
     $('grow-note').textContent = state.step === 4
-      ? '한 장면에서 다음 장면으로, 좋아하게 된 경로가 보여요.'
-      : '카드 한 장이 다음 카드로 이어지면, 그 경로가 러브트리가 돼요.';
+      ? t('journey.growPath')
+      : t('journey.growChain');
   }
 
   function render() {
@@ -283,7 +287,7 @@ export function createJourneyPage(env = {}) {
       button.type = 'button';
       button.className = 'chip';
       button.dataset.emotion = emotion;
-      button.textContent = emotion;
+      button.textContent = emotionLabel(emotion);
       button.setAttribute('aria-pressed', String(state.draft.emotion === emotion));
       button.onclick = () => {
         state.draft.emotion = emotion;
@@ -369,7 +373,7 @@ export function createJourneyPage(env = {}) {
   function applyResult(result) {
     state.pending = false;
     if (!result?.ok) {
-      setError(result?.message || '저장하지 못했어요. 다시 시도해 주세요.');
+      setError(result?.message || t('journey.saveError'));
       renderActions();
       return false;
     }

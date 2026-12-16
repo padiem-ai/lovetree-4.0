@@ -83,7 +83,7 @@ export function createJourney(deps) {
     }
     if (gate.screen === 'settings') {
       if (routed) { history.replaceState(null, '', '#home'); setHandled('#home'); }
-      notify('서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.');
+      notify(t('journey.readOnly'));
       openSettingsData?.(); return;
     }
     // #2120: 열린 창이 있으면 '새 트리' 화면을 그리기 전에 닫기 확인을 마친다.
@@ -120,10 +120,10 @@ export function createJourney(deps) {
 
   function saveFirstJourney(draft) {
     if (getSource() !== 'server' || !getMember()?.snapshot().owned) {
-      journeyReply({type: MSG.journeyResult, ok: false, message: '로그인한 뒤 내 기록에 저장할 수 있어요.'}); return;
+      journeyReply({type: MSG.journeyResult, ok: false, message: t('journey.loginToSave')}); return;
     }
     if (!getMember().snapshot().writable) {
-      journeyReply({type: MSG.journeyResult, ok: false, message: '서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.'}); return;
+      journeyReply({type: MSG.journeyResult, ok: false, message: t('journey.readOnly')}); return;
     }
     let plan;
     try { plan = journeySavePlan(draft); } catch (error) { journeyReply({type: MSG.journeyResult, ok: false, message: error.message}); return; }

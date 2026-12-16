@@ -547,15 +547,15 @@ function shortened(value, max = 40) {
   }
   return `${out}…`;
 }
-export function safeUrl(value = '') {
+export function safeUrl(value = '', formatError = (_reason, message) => message) {
   if (!value.trim()) return '';
   let url;
-  try { url = new URL(value.trim()); } catch { throw new Error('https://로 시작하는 올바른 링크를 입력해 주세요.'); }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('http 또는 https 링크만 사용할 수 있어요.');
-  if (url.href.length > 2048) throw new Error('링크가 너무 길어요.');
+  try { url = new URL(value.trim()); } catch { throw new Error(formatError('malformed', 'https://로 시작하는 올바른 링크를 입력해 주세요.')); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(formatError('unsupported', 'http 또는 https 링크만 사용할 수 있어요.'));
+  if (url.href.length > 2048) throw new Error(formatError('tooLong', '링크가 너무 길어요.'));
   return url.href;
 }
-export function suggestMomentTitle({ title = '', note = '', url = '', mediaMetadata = null } = {}) {
+export function suggestMomentTitle({ title = '', note = '', url = '', mediaMetadata = null } = {}, formatGenerated = title => title) {
   const explicit = optionalText(title, '순간 제목', 80);
   if (explicit) return explicit;
   // #344(2026-11-10 대표 요청): 미리보기 때 서버 oEmbed 프록시가 받아 둔 영상 제목을 자동 제목으로 쓴다(80자 자르기).
@@ -568,9 +568,9 @@ export function suggestMomentTitle({ title = '', note = '', url = '', mediaMetad
   const normalized = safeUrl(url);
   if (!normalized) return '';
   const parsed = new URL(normalized);
-  if (/\.(?:png|jpe?g|gif|webp)$/.test(parsed.pathname.toLowerCase())) return '사진으로 남긴 순간';
-  if (/\.(?:mp4|webm)$/.test(parsed.pathname.toLowerCase())) return '영상으로 남긴 순간';
-  return autoTitleFor(normalized);
+  if (/\.(?:png|jpe?g|gif|webp)$/.test(parsed.pathname.toLowerCase())) return formatGenerated('사진으로 남긴 순간', 'photo');
+  if (/\.(?:mp4|webm)$/.test(parsed.pathname.toLowerCase())) return formatGenerated('영상으로 남긴 순간', 'video');
+  return formatGenerated(autoTitleFor(normalized), 'link', parsed.hostname.replace(/^www\./, ''));
 }
 export function normalizeEmotion(value) {
   if (EMOTIONS.includes(value)) return value;

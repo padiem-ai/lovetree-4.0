@@ -1,6 +1,7 @@
 // 러브트리 4.1 — 첫 트리 = 첫 여정의 순수 로직.
 // 화면(iframe)과 셸이 같이 쓴다. 저장은 여기서 하지 않는다: 셸이 기존 member.apply('new'/'add')로
 // 도메인 함수(createTree/addMoment)와 workspace PUT을 그대로 쓴다.
+import {displayGeneratedMomentTitle} from './i18n/generated-moment-title.mjs';
 import {EMOTIONS, normalizeEmotion, safeUrl, suggestMomentTitle} from './domain.mjs';
 import { t } from './i18n/index.mjs';
 
@@ -24,6 +25,7 @@ export const JOURNEY_EMOTIONS = EMOTIONS;
 const LIMIT = {subject: 60, note: 500, reason: 500, nextReason: 100, nextNote: 500};
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 const trimmed = value => (typeof value === 'string' ? value.trim() : '');
+const journeyUrl = value => safeUrl(value, reason => t(`journey.linkError.${reason}`));
 // #547 한 벌(local-date.mjs): 새벽(KST 0~9시)에 여정을 쓰면 toISOString UTC 절단이 어제 날짜를 줬다.
 const isoDay = clock => localDateOnly(clock);
 
@@ -170,7 +172,7 @@ export function journeyStepProblem(step, draft = {}) {
   }
   if (current === 1) {
     if (!value.url) return t('journey.problemUrl');
-    try { safeUrl(value.url); } catch (error) { return error.message; }
+    try { journeyUrl(value.url); } catch (error) { return error.message; }
     return '';
   }
   if (current === 2) {
@@ -184,7 +186,7 @@ export function journeyStepProblem(step, draft = {}) {
   if (current === 3) {
     if (value.skipped) return '';
     if (!value.nextUrl) return t('journey.problemNextUrl');
-    try { safeUrl(value.nextUrl); } catch (error) { return error.message; }
+    try { journeyUrl(value.nextUrl); } catch (error) { return error.message; }
     return '';
   }
   return '';
@@ -194,7 +196,7 @@ export function journeyPreviewTitle(draft = {}) {
   const value = normalizeJourneyDraft(draft);
   try {
     return suggestMomentTitle({title: '', note: trimmed(value.reason) || value.note, url: value.url,
-      mediaMetadata: value.mediaTitle ? {title: value.mediaTitle} : null})
+      mediaMetadata: value.mediaTitle ? {title: value.mediaTitle} : null}, displayGeneratedMomentTitle)
       || t('journey.previewEmpty');
   } catch {
     return t('journey.previewEmpty');
@@ -213,7 +215,7 @@ export function journeySavePlan(draft = {}) {
     if (!value.url) throw new Error(t('journey.problemUrl'));
     first = {
       subject: trimmed(value.subject),
-      url: safeUrl(value.url),
+      url: journeyUrl(value.url),
       note: trimmed(value.reason) || value.note,
       emotion: normalizeEmotion(value.emotion),
       date: validDay(value.date) ? value.date : isoDay(new Date()),
@@ -223,7 +225,7 @@ export function journeySavePlan(draft = {}) {
   let second = null;
   if (!value.skipped && value.nextUrl) {
     second = {
-      url: safeUrl(value.nextUrl),
+      url: journeyUrl(value.nextUrl),
       relation: trimmed(value.nextReason).slice(0, LIMIT.nextReason),
       emotion: normalizeEmotion(value.emotion),
       date: validDay(value.date) ? value.date : isoDay(new Date()),

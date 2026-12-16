@@ -71,12 +71,12 @@ export function mountPlaylistEntry({ $, document: doc = globalThis.document, onO
   const line = doc.createElement('p');
   line.className = 'quick-drop-hint playlist-entry';
   const lead = doc.createElement('span');
-  lead.textContent = `${PLAYLIST_ENTRY_LEAD} `;
+  lead.textContent = `${t('quickAdd.playlistLead')} `;
   const button = doc.createElement('button');
   button.type = 'button';
   button.id = PLAYLIST_ENTRY_ID;
   button.className = 'quick-refine';
-  button.textContent = PLAYLIST_ENTRY_LABEL;
+  button.textContent = t('quickAdd.playlistAction');
   button.addEventListener('click', () => { onOpen?.(); });
   line.append(lead, button);
   host.append(line);

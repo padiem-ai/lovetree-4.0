@@ -26,13 +26,13 @@ try {
 } catch {}
 
 // #2535 A3: 셸 정적 문구(머리줄·계정 메뉴)는 data-i18n 표기로 그린다. ?lang= 세션 언어도 처음부터 함께 바뀐다.
-function applyStaticLang() {
+export function applyStaticLang(root = globalThis.document) {
   try {
-    if (typeof document === 'undefined') return;
+    if (!root) return;
     const lang = api.getLang();
-    if (document.documentElement) document.documentElement.lang = lang;
+    if (root.documentElement) root.documentElement.lang = lang;
     const put = (selector, attr, apply) => {
-      document.querySelectorAll(selector).forEach((el) => {
+      root.querySelectorAll(selector).forEach((el) => {
         const key = el.getAttribute(attr);
         const text = key ? api.t(key) : '';
         if (text && text !== key) apply(el, text);

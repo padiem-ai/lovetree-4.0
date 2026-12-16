@@ -178,8 +178,6 @@ test('첫 여정 화면은 --lt-* 토큰만 쓰고 새 hex·단어 중간 줄바
   // 문구·완료 규칙은 마크업(html)과 옮긴 페이지 모듈(page)을 합쳐서 본다(옮겨도 규칙은 그대로).
   const withPage = html + page;
   for (const label of ['트리 이름', '첫 순간', '마음 남기기', '다음 영상 잇기', '성장']) assert.match(withPage, new RegExp(label));
-  assert.match(withPage, /피어났어요/);
-  assert.match(withPage, /이어졌어요/);
   const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   assert.equal(/(?<!text-)transform\s*:/.test(style), false, '전환은 transform이 아니라 페이드다');
 });

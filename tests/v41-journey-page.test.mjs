@@ -109,6 +109,22 @@ function pageHarness({hash = '', search = '', embedded = false, stored = null, p
     stepClick: (index) => (steps.listeners.click || []).forEach((fn) => fn({target: steps.children[index]}))};
 }
 
+test('한국어 첫 여정은 저장 뒤 피어남과 이어짐 문구를 그대로 그린다', () => {
+  const stored = {subject: '그날의 무대', url: 'https://example.com/a', step: 2};
+  const h = pageHarness({embedded: true, search: '?step=2', stored});
+  const saved = {type: 'lt41-journey-result', ok: true, treeId: 'tree-1', firstMomentId: 'moment-1'};
+  h.send(saved);
+  assert.equal(h.page.state.phase, 'bloom');
+  assert.match(h.elements.headline.innerHTML, /피어났어요/);
+  h.submit();
+  assert.equal(h.page.state.step, 3);
+  h.formFields.nextUrl.value = 'https://example.com/encore';
+  h.submit();
+  h.send(saved);
+  assert.equal(h.page.state.phase, 'connected');
+  assert.match(h.elements.headline.innerHTML, /이어졌어요/);
+});
+
 test('셸 안에서는 단계를 알리고 주소를 직접 쓰지 않는다', () => {
   const h = pageHarness({embedded: true, hash: '#journey/00'});
   assert.deepEqual(h.calls.posted.at(-1), {type: 'lt41-journey-step', step: 0}, '처음에 00단계를 알린다');

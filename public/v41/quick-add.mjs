@@ -1,38 +1,47 @@
+import {getLang,t} from './i18n/index.mjs';
+import {INBOX_SUBJECT} from './domain.mjs';
+import {formatDisplayDate} from './book-usability.mjs';
+
 // 빠른 추가의 순수 계산 (2026-11-09, #빠른 추가 ②).
 // 화면은 이 파일의 판정만 쓰고, DOM은 shell/quick-add.mjs가 만진다(docs/TESTING.md).
 // 데이터 규칙(quickAdd·inbox)은 로컬1 계약을 따른다 — 화면은 이름만 쓴다.
 
-export const QUICK_INBOX_LABEL = '모아둔 순간';
-export const QUICK_SAVED_TEXT = '모아둔 순간에 담았어요';
-export const QUICK_REFINE_LABEL = '지금 다듬기';
-export const DROP_VEIL_TEXT = '놓으면 모아둔 순간에 담아요';
-export const QUICK_EMPTY_ERROR = '주소를 먼저 붙여 넣어 주세요.';
-export const QUICK_INVALID_ERROR = '링크 형식을 확인해 주세요.';
+export const QUICK_INBOX_LABEL = t('quickAdd.inbox');
+export const QUICK_SAVED_TEXT = t('quickAdd.savedInbox');
+export const QUICK_REFINE_LABEL = t('quickAdd.refine');
+export const DROP_VEIL_TEXT = t('quickAdd.dropVeil');
+export const QUICK_EMPTY_ERROR = t('quickAdd.emptyError');
+export const QUICK_INVALID_ERROR = t('quickAdd.invalidError');
 // #343(2026-11-10): 미리보기 카드·붙여넣기 알약·안내 줄의 표시 규칙은 이 파일의 순수 함수가 정한다.
-export const QUICK_PASTE_LABEL = '복사한 링크 붙여넣기';
-export const QUICK_CLEAR_LABEL = '지우기';
-export const QUICK_EMPTY_PREVIEW = '주소를 넣으면 여기 미리보기가 보여요';
-export const QUICK_INVALID_PREVIEW = '이 주소는 담을 수 없어요. YouTube 영상이나 http(s) 링크 주소를 넣어 주세요.';
-export const QUICK_PASTE_EMPTY = '붙여 넣을 주소가 없어요.';
-export const QUICK_PASTE_ERROR = '주소를 읽지 못했어요. 직접 붙여 넣어 주세요.';
-export const DROP_LOGIN_NOTICE = '로그인한 뒤 순간을 담을 수 있어요.';
-export const DROP_READONLY_NOTICE = '서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.';
+export const QUICK_PASTE_LABEL = t('quickAdd.paste');
+export const QUICK_CLEAR_LABEL = t('quickAdd.clear');
+export const QUICK_EMPTY_PREVIEW = t('quickAdd.emptyPreview');
+export const QUICK_INVALID_PREVIEW = t('quickAdd.invalidPreview');
+export const QUICK_PASTE_EMPTY = t('quickAdd.pasteEmpty');
+export const QUICK_PASTE_ERROR = t('quickAdd.pasteError');
+export const DROP_LOGIN_NOTICE = t('quickAdd.loginToSave');
+export const DROP_READONLY_NOTICE = t('journey.readOnly');
 // #638(고른 트리 우선): 담기 창의 트리 한 줄·단추·담은 안내는 고른 트리 이름을 따른다.
 // 트리가 0개일 때는 기본 트리('모아둔 순간')가 새로 만들어지므로 QUICK_INBOX_LABEL을 쓴다.
-export function quickTreeLineText(name) { return `${name}에 담겨요`; }
+export function quickTreeName(tree, fallback = t('shell.tree')) {
+  const name = tree?.title || tree?.subject;
+  return tree?.inbox === true && name === INBOX_SUBJECT ? t('quickAdd.inbox') : String(name || '') || fallback;
+}
+export function quickDuplicateDate(value) { return formatDisplayDate(value, getLang() === 'ko' ? 'long' : 'dash'); }
+export function quickTreeLineText(name) { return t('quickAdd.treeLine', {name}); }
 // #1940 26번: 트리가 하나도 없는 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 새로 만들어진다는 것을 말해 준다.
-export const QUICK_FIRST_TREE_LINE = '처음이라 ‘모아둔 순간’이라는 트리를 새로 만들어 담아요';
+export const QUICK_FIRST_TREE_LINE = t('quickAdd.firstTree');
 // 이슈 671: '그 순간 다음에 담기'로 열렸을 때의 트리 한 줄 — 어디에 담기는지 순간 제목까지 알려 준다.
 // 하은 2회차 손질 ③(261116): '두 번째 트리 트리에 담겨요'처럼 이름이 '트리'로 끝나면 겹쳤다 — 이름을 그대로 쓴다.
-export function quickTreeAfterText(momentTitle, name) { return `${momentTitle} 다음에 ${name}에 담겨요`; }
+export function quickTreeAfterText(momentTitle, name) { return t('quickAdd.treeAfter', {momentTitle, name}); }
 // #2626 6: 바로 저장 단추와 확인 창 단추의 차이를 이름으로 보인다 — 트리 이름은 위 줄이 말한다.
-export const QUICK_SUBMIT_TEXT = '바로 담기';
-export const QUICK_SCOUT_TEXT = '고쳐서 담기';
+export const QUICK_SUBMIT_TEXT = t('quickAdd.submit');
+export const QUICK_SCOUT_TEXT = t('quickAdd.scout');
 export function quickSubmitText() { return QUICK_SUBMIT_TEXT; }
 // #2626 2: '늘 열릴 트리' 별표 — 목록의 각 트리 옆에 하나만 표시한다(화면 읽기용 이름 포함).
 export const QUICK_STAR_TEXT = '★';
-export function quickStarLabel(name, starred) { return starred ? `${name}: 늘 열릴 트리(켜짐)` : `${name}: 늘 열릴 트리로 정하기`; }
-export function quickSavedTreeText(name) { return `${name}에 담았어요`; }
+export function quickStarLabel(name, starred) { return starred ? t('quickAdd.starOn', {name}) : t('quickAdd.starChoose', {name}); }
+export function quickSavedTreeText(name) { return t('quickAdd.savedTree', {name}); }
 
 function httpUrl(value) {
   try {
@@ -127,7 +136,7 @@ export function noticeSummary(title, max = 32) {
 // 담은 뒤 안내: "✓ 담았어요 · 제목 요약". 제목이 없으면 담긴 사실만 남긴다.
 export function savedNoticeText(title) {
   const summary = noticeSummary(title);
-  return summary ? `✓ 담았어요 · ${summary}` : '✓ 담았어요';
+  return summary ? t('quickAdd.savedWithTitle', {summary}) : t('quickAdd.saved');
 }
 
 // 놓았을 때 어디로 갈지를 한 곳에서 정한다.
@@ -139,18 +148,18 @@ export function dropRoute({ source = 'example', owned = false, writable = false,
   if (source === 'share') return { kind: 'ignore', target: '', veil: '' };
   if (source !== 'server' || !owned) return { kind: 'login', target: '', veil: '' };
   if (!writable) return { kind: 'readonly', target: '', veil: '' };
-  if (image) return { kind: 'photo', target: 'editor', veil: '놓으면 이 순간에 사진을 붙여요' };
-  if (quickOpen) return { kind: 'modal', target: 'quick', veil: '놓으면 빠른 추가에 담아요' };
-  if (editorOpen) return { kind: 'editor', target: 'editor', veil: '놓으면 이 순간의 주소 칸에 들어가요' };
+  if (image) return { kind: 'photo', target: 'editor', veil: t('quickAdd.dropPhoto') };
+  if (quickOpen) return { kind: 'modal', target: 'quick', veil: t('quickAdd.dropQuick') };
+  if (editorOpen) return { kind: 'editor', target: 'editor', veil: t('quickAdd.dropEditor') };
   return { kind: 'quick', target: 'quick', veil: DROP_VEIL_TEXT };
 }
 
 // #788 미리보기 체험: 서버가 없는 미리보기에서만 공유 주소를 창에 채워 보여준다.
 // 운영 주소(lovetree.padiem.net)에서는 절대 켜지지 않는다.
-export const SHARE_DEMO_NOTICE = '체험 — 실제 담기는 로그인 뒤';
+export const SHARE_DEMO_NOTICE = t('quickAdd.demo');
 // #788: 공유 값에서 영상 주소를 찾지 못했을 때 담기 화면에 띄우는 안내(기존 안내 줄 모양을 쓴다).
-export const SHARE_NOT_FOUND_NOTICE = '공유된 내용에서 영상 주소를 찾지 못했어요';
-export const SHARE_DEMO_SUBMIT_NOTICE = '체험에서는 담기지 않아요. 로그인한 뒤 다시 시도해 주세요.';
+export const SHARE_NOT_FOUND_NOTICE = t('quickAdd.shareMissing');
+export const SHARE_DEMO_SUBMIT_NOTICE = t('quickAdd.demoNoSave');
 export function isShareDemoHost(hostname = '') {
   const host = String(hostname ?? '').toLowerCase();
   return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.pages.dev');
@@ -162,7 +171,7 @@ export function shareDemoWanted({ hostname = '', source = '', owned = false } = 
 // #788 홈 화면 추가 안내: 안드로이드 크롬에서만, 설치 전이고 아직 세 번 미만일 때.
 export const INSTALL_HINT_KEY = 'lt41.installHintShown';
 export const INSTALL_HINT_MAX = 3;
-export const INSTALL_HINT_TEXT = '홈 화면에 추가하면 공유로 바로 담을 수 있어요.';
+export const INSTALL_HINT_TEXT = t('install.rowText');
 export function isAndroidChrome(userAgent = '') {
   const ua = String(userAgent ?? '');
   return /Android/i.test(ua) && /Chrome\//i.test(ua)
