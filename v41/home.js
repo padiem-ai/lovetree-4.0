@@ -961,15 +961,17 @@ homeDesign1571.textContent=`
  .home-count-name{font-weight:600}
 }
 /* 넓은 화면에서 다시 꺼낸 순간이 길어지면 미디어만 비율을 유지하며 줄인다.
-   내용이 더 길면 카드 안에서 스크롤하고, 입력 칸을 열면 원래 문서 스크롤을 쓴다. */
+   내용이 더 길면 카드 안에서 스크롤하고, 입력 칸을 열면 원래 문서 스크롤을 쓴다.
+   #2777: 메모형 카드도 같은 제한에 넣어 상단 안내 띠가 있어도 숫자 줄이 화면 안에 남는다. */
 @media(min-width:1001px) and (min-height:600px){
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)){display:flex;flex-direction:column;align-items:center;max-height:calc(100dvh - 32px)}
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>*{flex-shrink:0}
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot))>.recent-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))){display:flex;flex-direction:column;align-items:center;max-height:calc(100dvh - 32px)}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden])))>*{flex-shrink:0}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden])))>.recent-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
  /* 기본 미디어 높이: (카드 430px - 양쪽 테두리 6px) × 9/16. */
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media{flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) .recent-media.vertical{flex-basis:424px}
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))):has(.recent-media:not(.recent-media--memo):not(.recent-media--slot)) :is(.recent-meta,.memory-day){flex-shrink:0}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-media:not(.recent-media--memo):not(.recent-media--slot){flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-media.vertical{flex-basis:424px}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) :is(.recent-media--memo,.recent-media--slot){flex:0 0 auto}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) :is(.recent-meta,.memory-day){flex-shrink:0}
 }
 @media(pointer:fine){
  .center .actions[data-inline] .home-action-group{gap:2px}
@@ -982,10 +984,13 @@ homeDesign1571.textContent=`
 @media(max-width:520px) and (max-height:700px){
  :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
 }
-/* #2732: 가운데 내용이 안전 아래 여백을 뺀 높이보다 커서 가운데 정렬로 올릴 공간이 없으면(data-lt-home-tight)
-   내용을 위에서 시작해 문서 흐름에 둔다. 이때는 아래 여백 덕분에 안내 띠와 숫자 줄이 겹치지 않는다. */
+/* #2732: 가운데 내용이 첫 화면 안쪽 새 소식 여백을 뺀 높이보다 커서 가운데 정렬로 올릴 공간이 없으면(data-lt-home-tight)
+   내용을 위에서 시작해 문서 흐름에 둔다. 안내 띠를 피하는 공간은 셸 패딩이 아니라 .center-frame 안쪽 여백과 문서 끝 여백으로 계산한다. */
 :host([data-lt-home-measuring]) .center{transition:opacity .35s}
-:host([data-lt-home-tight]) .center{position:relative;left:auto;top:auto;width:min(500px,calc(100% - 32px));margin:0 auto var(--lt-safe-bottom,0px);transform:none}
+@media(max-width:650px) and (min-height:700px){
+ :host([data-lt-home-news-short]:not([data-lt-home-portrait])) .center{top:48%}
+}
+:host([data-lt-home-tight]) .center{position:relative;left:auto;top:auto;width:min(500px,calc(100% - 32px));margin:0 auto;transform:none}
 :host([data-lt-home-tight]) .center.dim{transform:scale(.96)}
 :host([data-lt-home-tight]) .memory-day{display:none}
 /* 짧은 세로 화면에서는 보조 문장과 위아래 여백을 접어 제목과 집계를 모두 남긴다.
@@ -1015,10 +1020,23 @@ if(newsCard&&homeFrame){
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
  const reserveNewsEnd=()=>{
-   // #2732: 가운데 내용이 (보이는 높이 - 아래 안전 여백)보다 크면 위쪽 흐름 배치로 바꾼다.
+   // #2739·#2777: 새 소식 띠를 피하는 공간은 셸의 공통 iframe 패딩이 아니라 첫 화면 안쪽에서 계산한다.
+   // 프레임의 실제 뷰포트 크기는 띠 유무와 무관하게 고정하고, 가운데 정렬 영역(.center-frame)과
+   // 좁은 배치 판정, 문서 끝 여백만 띠 높이에 맞춘다.
+   const noticeSpace=()=>{
+    if(!shellBody.classList.contains('home-screen')||parent.innerWidth>520||newsCard.hidden||!newsCard.getClientRects().length)return 0;
+    const top=newsCard.getBoundingClientRect().top;
+    return top>parent.innerHeight/2?Math.max(0,(parent.innerHeight-top)*2):0;
+   };
+   const shellBottom=parseFloat(parent.getComputedStyle(homeFrame).paddingBottom)||0;
+   const reserve=Math.max(0,noticeSpace()-shellBottom);
+   if((themeHost.style.getPropertyValue('--lt-home-news-reserve')||'0px')!==reserve+'px')themeHost.style.setProperty('--lt-home-news-reserve',reserve+'px');
+   // #2777: 예약 공간을 뺀 첫 화면 높이도 기존 높이 매체 조건처럼 본다.
+   const short=reserve>0&&innerHeight-reserve<700;
+   if(themeHost.hasAttribute('data-lt-home-news-short')!==short)themeHost.toggleAttribute('data-lt-home-news-short',short);
+   // #2732: 가운데 내용이 (보이는 높이 - 새 소식 여백)보다 크면 위쪽 흐름 배치로 바꾼다.
    const centerNode=shadow.querySelector('.center');
    if(centerNode){
-    const reserve=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-bottom'))||0;
     // 측정과 정렬 변경 때만 위치 전환을 막고, 평소 dim 크기 전환은 그대로 둔다.
     themeHost.setAttribute('data-lt-home-measuring','');
     try{
