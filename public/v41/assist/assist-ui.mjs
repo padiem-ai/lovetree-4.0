@@ -75,7 +75,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
   function askNoticeText(result) {
-    if (result?.partial) return t('assist.question.stopped');
+    if (result?.partial || result?.status === 'partial') return t('assist.question.stopped');
     if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.question.noanswer');
     return t('assist.notice.' + result?.status);
   }
@@ -456,11 +456,27 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function progressText(message) {
-    const stage = message.stage === 'writing' ? 'assist.progress.writing'
-      : message.stage === 'proposal' ? 'assist.progress.proposal'
-        : message.stage === 'waiting' ? 'assist.progress.waiting'
-          : (message.featureId === 'ask' ? 'assist.progress.waiting' : 'assist.progress.proposal');
+    const stages = {
+      accepted: 'assist.progress.accepted',
+      model_started: 'assist.progress.modelStarted',
+      rank_fallback: 'assist.progress.rankFallback',
+      tool_selected: 'assist.progress.toolSelected',
+      writing: 'assist.progress.writing',
+      proposal: 'assist.progress.proposal',
+      waiting: 'assist.progress.waiting'
+    };
+    const stage = stages[message.stage] || (message.featureId === 'ask' ? 'assist.progress.waiting' : 'assist.progress.proposal');
     return t('assist.progress.elapsed', { stage: t(stage), sec: Number(message.elapsedSec) || 0 });
+  }
+
+  function partialReasonKey(message) {
+    const reason = String(message.endReason || '').toLowerCase();
+    const timeoutKind = String(message.timeoutKind || '').toLowerCase();
+    if (reason === 'timeout' || reason.includes('timeout') || ['budget', 'attempt_total', 'first_content'].includes(timeoutKind)) {
+      return 'assist.partial.reason.timeout';
+    }
+    if (reason === 'fallback' || reason.includes('fallback') || reason.includes('rank')) return 'assist.partial.reason.fallback';
+    return reason ? 'assist.partial.reason.other' : '';
   }
 
   function messageNode(message, { superseded = false, showSpeaker = false } = {}) {
@@ -505,7 +521,21 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       for (const item of message.items || []) list.append(candidateNode(item));
       box.append(list);
     } else {
-      if (role === 'assistant' && message.doneSec !== undefined) box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
+      if (role === 'assistant' && message.state === 'partial') {
+        box.append(h('div', {
+          class: 'lt-assist-progress lt-assist-progress-partial', role: 'status',
+          'data-end-reason': message.endReason || message.timeoutKind || '',
+          text: t('assist.progress.partial', { sec: Number(message.doneSec) || 0 })
+        }));
+        const reasonKey = partialReasonKey(message);
+        if (reasonKey) box.append(h('p', {
+          class: 'lt-assist-reason', role: 'status',
+          'data-end-reason': message.endReason || message.timeoutKind || '',
+          text: t(reasonKey)
+        }));
+      } else if (role === 'assistant' && message.doneSec !== undefined) {
+        box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
+      }
       box.append(h('p', { text: message.text || '' }));
       // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다.
       if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t('assist.question.retry') }));
