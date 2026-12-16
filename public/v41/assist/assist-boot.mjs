@@ -10,7 +10,7 @@ import { createTreeCheckFeature } from './tree-check.mjs';
 import { createTreeReviewFeature } from './tree-review.mjs';
 
 /** features: 이 자리에서 더 붙일 기능(registerFeature) — 기본은 트리 정리·소개글. */
-export function createAssist({ document = globalThis.document, getContext, t, storage = null, subject = '', toggleButton = null, extraFeatures = [], onProblem = () => {}, fetchImpl } = {}) {
+export function createAssist({ document = globalThis.document, getContext, t, storage = null, subject = '', toggleButton = null, extraFeatures = [], onProblem = () => {}, fetchImpl, onPanelClose = null } = {}) {
   const store = createAssistStore({ storage, subject });
   const registry = createFeatureRegistry([createTidyFeature({ t }), createIntroFeature({ t }), createFindFeature({ t, fetchImpl }), createTreeCheckFeature({ t }), createTreeReviewFeature({ t }), createMoreVideosFeature({ t }), ...extraFeatures]);
   const state = { engine: null };
@@ -41,6 +41,6 @@ export function createAssist({ document = globalThis.document, getContext, t, st
   };
   const engine = createAssistEngine({ store, registry, a2ui, getContext: askContext, t, ...(fetchImpl ? { fetchImpl } : {}) });
   state.engine = engine;
-  const ui = createAssistUi({ document, store, engine, a2ui, getContext, t, toggleButton });
+  const ui = createAssistUi({ document, store, engine, a2ui, getContext, t, toggleButton, onPanelClose });
   return { store, registry, engine, a2ui, ui, registerFeature: (feature) => { registry.register(feature); ui.render(); } };
 }

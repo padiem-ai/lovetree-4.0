@@ -749,8 +749,7 @@ export function createScoutDraft(deps){
   // #2380: AI 상담 배선 — 대화는 화면에서만 들고 창을 닫으면 지운다.
   fields.note?.addEventListener('input',()=>{assistNoteTouched=true;});
   fields.assistOpen?.addEventListener('click',()=>{
-    if(fields.assistChat)fields.assistChat.hidden=false;
-    fields.assistInput?.focus();
+    globalThis.dispatchEvent(new CustomEvent('lt41-assist-open',{detail:{from:fields.assistOpen,toggle:true}}));
   });
   fields.assistSend?.addEventListener('click',()=>{void askAssist();});
   fields.assistCancel?.addEventListener('click',()=>{try{assistController?.abort();}catch{}});

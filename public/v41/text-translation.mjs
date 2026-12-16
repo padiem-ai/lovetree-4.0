@@ -428,11 +428,6 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
   function askAi() {
     langPicker.close();
     if (!source) return;
-    // 글이 모달 창 안에 있으면 그 창이 판을 가리므로 먼저 닫는다(판이 그 글을 맥락으로 받는다).
-    try {
-      let dialog = picker.closest?.('dialog[open]');
-      for (let depth = 0; dialog && depth < 5; depth++) { dialog.close?.(); dialog = picker.closest?.('dialog[open]'); }
-    } catch { /* 닫지 못해도 판은 열린다 */ }
     const view = doc.defaultView || globalThis;
     view.dispatchEvent?.(new CustomEvent('lt41-assist-open', { detail: {
       from: picker,
