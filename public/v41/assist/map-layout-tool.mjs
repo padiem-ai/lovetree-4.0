@@ -28,6 +28,8 @@ function snapshot(ctx) {
       demo.visitReadOnly || demo.example || !tree || privateCard(tree) || !tree.moments?.length || tree.moments.some(privateCard) ||
       demo.moments.some(privateCard) || map.state.flight || map.state.play || map.connect()?.on) return null;
   const { view, mode, cluster, selected } = map.state;
+  // #2622: 시간 순 보기는 날짜 순서 줄이라 옮긴 자리를 저장하지 않는다(이어진 길·묶음 보기에서만 옮긴다).
+  if (view === 'time') return null;
   const nodes = map.nodes.filter(n => n.kind === 'moment');
   const ids = new Set(tree.moments.map(m => m.id));
   if (nodes.some(n => !ids.delete(n.id)) || ids.size) return null;
@@ -41,7 +43,35 @@ function snapshot(ctx) {
   const identity = JSON.stringify([ctx.subject, ctx.treeId, ctx.revision, view, mode, snap.cluster, snap.selected,
     points.map(p => p.id), groups.map(g => [g.id, g.ids])]);
   const key = JSON.stringify([identity, snap.box, points, hubs.map(({ id, x, y }) => [id, x, y])]);
-  return { member, map, nodes, snap, key, identity };
+  // savedLayout: 이 제안 전에 문서에 저장돼 있던 자리(없으면 null = 자동 배치). 되돌리기와 저장 실패 복원에 쓴다.
+  return { member, map, demo, nodes, snap, key, identity, savedLayout: demo.mapLayout || null };
+}
+
+// 시간 순 보기에서만 막힌 것인지 — 다른 까닭(권한·문맥 없음)과 안내 글이 달라야 한다.
+function timeViewBlocked(ctx) {
+  if (ctx.current !== moveMapLayout.screen || !enabled(ctx) || ctx.source !== 'server' || !ctx.subject || !ctx.owned || !ctx.writable || !ctx.treeId) return false;
+  const win = ctx.toolHost?.$('view')?.contentDocument?.defaultView;
+  return win?.__lt?.state?.view === 'time' && !win?.LTDEMO?.visitReadOnly && !win?.LTDEMO?.example;
+}
+
+// 되돌리기는 이미 저장한 배치를 바로 전 저장 배치로 다시 쓰는 일이다.
+// 방금 저장이 아직 서버 확인 전(dirty)일 수 있어 그때도 되돌릴 수 있도록, 미리보기의 조건 대신 소유권·화면 문맥만 다시 본다.
+function restorable(ctx) {
+  if (ctx.current !== moveMapLayout.screen || !enabled(ctx) || ctx.source !== 'server' || !ctx.subject || !ctx.owned || !ctx.writable || !ctx.treeId) return null;
+  const host = ctx.toolHost;
+  const member = host?.member;
+  const status = member?.snapshot();
+  const frame = host?.$('view');
+  const doc = frame?.contentDocument;
+  const win = doc?.defaultView;
+  const map = win?.__lt;
+  const demo = win?.LTDEMO;
+  const tree = ctx.treeOf(ctx.treeId);
+  if (!member || status.preview || status.subject !== ctx.subject || !frame?.isConnected || frame.hidden || frame.inert ||
+      doc?.documentElement.dataset.v41Screen !== 'network' || frame.ownerDocument.querySelector('dialog:modal') ||
+      typeof map?.saveLayout !== 'function' || demo?.treeId !== ctx.treeId || demo.visitReadOnly || demo.example ||
+      !tree || privateCard(tree) || map.state.flight || map.state.play || map.connect()?.on) return null;
+  return { map, demo };
 }
 
 async function review(ctx, shareId, check, signal) {
@@ -95,8 +125,8 @@ export function createMapLayoutTool({ h, t, engine, store, getContext, close }) 
 
   async function propose(op, ctx, intent) {
     const view = snapshot(ctx);
-    if (intent.blocked || !view) return finish(op, copy(intent.blocked ? 'only' : 'denied'));
-    const { map, snap, member, nodes } = view;
+    if (intent.blocked || !view) return finish(op, copy(intent.blocked ? 'only' : timeViewBlocked(ctx) ? 'time' : 'denied'));
+    const { map, demo, snap, member, nodes } = view;
     let now = view;
     const same = key => {
       now = snapshot(getContext());
@@ -132,13 +162,26 @@ export function createMapLayoutTool({ h, t, engine, store, getContext, close }) 
       const valid = await review(ctx, shareId, true, timeout);
       return valid?.map_ready === true && valid.status === 'ok' && same(key);
     }
-    function execute() {
+    let saveFailed = false;
+    async function execute() {
       if (!current(op) || !same(view.key)) return false;
-      const restore = map.place(targets);
-      const after = view.identity;
+      // 옮기기 전에 저장돼 있던 배치(없으면 null = 자동 배치) — 되돌리기는 이 자리로 되돌아간다.
+      const previous = view.savedLayout;
+      const revert = map.place(targets);
+      // 옮긴 자리는 바로 문서에 저장한다(보드 '내 배치'와 같은 작업 공간 문서). 저장에 실패하면 옮긴 자리를 물린다.
+      const result = await map.saveLayout();
+      if (!result?.ok) { revert(); saveFailed = true; return false; }
+      const afterSaved = demo.mapLayout || null;
+      // 되돌리기: 바로 전에 저장돼 있던 배치로 되돌리고 그 자리를 다시 저장한다.
       async function run() {
         let ok = false;
-        try { ok = await check(after) && restore(); } catch { /* 재확인 실패는 변경하지 않는다. */ }
+        try {
+          const now = restorable(getContext());
+          // 그 사이 다른 배치가 저장됐다면 덮지 않는다 — 지금 저장된 자리가 이 이동이 저장한 그대로일 때만 되돌린다.
+          if (now && now.map === map && JSON.stringify(now.demo.mapLayout || null) === JSON.stringify(afterSaved)) {
+            ok = (await map.saveLayout(previous))?.ok === true;
+          }
+        } catch { /* 되돌리기 실패는 아래 안내로 알린다. */ }
         if (getContext().subject === ctx.subject) host.notify(copy(ok ? 'undone' : 'undoFailed'), { hold: true });
       }
       host.notify(copy('applied'), { hold: true, action: { placement: 'strip', label: t('trash.undo'), run } });
@@ -168,7 +211,7 @@ export function createMapLayoutTool({ h, t, engine, store, getContext, close }) 
         else if (flow.stage() === 'done') {
           finish(op, copy('applied'));
           close();
-        } else finish(op, outside() ? copy('overview') : t('assist.tool.stale'));
+        } else finish(op, saveFailed ? copy('saveFailed') : outside() ? copy('overview') : t('assist.tool.stale'));
       };
       actions.replaceChildren(cancel, nextButton);
       if (step === 'confirm') {

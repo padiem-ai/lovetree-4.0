@@ -649,3 +649,22 @@ test('책을 열려는 순간의 존재는 세션에서 바로 찾는다', async
     assert.equal(gets.length,calls);
   } finally { session.dispose(); }
 });
+
+test('#2622 지도 배치: editMapLayout은 트리 문서에 자리를 담아 저장하고, 지우면 자동 배치로 돌아간다',async()=>{
+  const {session,writes}=setup();
+  await session.start();
+  const first=session.apply('new',fields);
+  session.apply('add',{...fields,title:'둘째'},first);
+  const layout={views:{network:{points:{[first.momentId]:[0.2,0.3]},hubs:{}}}};
+  session.apply('editMapLayout',{layout},{treeId:first.treeId});
+  assert.deepEqual(session.state().trees[0].mapLayout,layout);
+  assert.equal(session.snapshot().dirty,true,'서버 저장을 기다린다');
+  await session.act('retry');
+  assert.deepEqual(writes.at(-1).state.trees[0].mapLayout,layout,'같은 작업 공간 문서로 저장된다');
+  session.apply('editMapLayout',{layout:null},{treeId:first.treeId});
+  assert.equal(session.state().trees[0].mapLayout,undefined,'null이면 자리를 지워 자동 배치로 돌아간다');
+  await session.act('retry');
+  assert.equal(writes.at(-1).state.trees[0].mapLayout,undefined);
+  session.apply('editMapLayout',{layout:{views:{network:{points:{zzz:[0.1,0.2]},hubs:{}}}}},{treeId:first.treeId});
+  assert.equal(session.state().trees[0].mapLayout,undefined,'없는 순간의 자리는 담지 않는다');
+});

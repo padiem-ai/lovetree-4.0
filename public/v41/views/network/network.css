@@ -485,3 +485,5 @@ html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=nig
   html[data-v41-screen=network] body[data-lt-view=network] .mobile-ribbon button[data-i="4"]::before{background:var(--lt-map-group-5)}
   html[data-v41-screen=network] body[data-lt-view=network] .mobile-ribbon button[data-i="5"]::before{background:var(--lt-map-group-6)}
 }
+/* #2622: 저장된 지도 배치가 없으면 '자동 배치로 되돌리기' 단추를 그리지 않는다(도구 줄 flex 규칙이 hidden 기본값을 덮지 않게). */
+.lt-screen-toolbar #mapLayoutReset[hidden]{display:none}
