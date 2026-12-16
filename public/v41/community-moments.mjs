@@ -13,7 +13,7 @@ import {createMomentDialogs} from './community-moment-dialogs.mjs';
 import {attachTextTranslation,translationPending} from './text-translation.mjs';
 import {BAND_PX,createMomentLayout} from './community-moment-layout.mjs';
 import {bindMomentNavigation,bindMomentInput} from './community-moment-input.mjs';
-import {createMomentScopeControl,createMomentOwnerMenu} from './community-moment-menus.mjs';
+import {createMomentScopeControl,createMomentOwnerMenu,momentReportErrorText} from './community-moment-menus.mjs';
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createMomentTrees} from './community-moment-trees.mjs';
@@ -166,9 +166,9 @@ let soundButton=null;
  let noFollows=false;
  const canFollow=()=>communityFollows?.isMember()??isMember();
  const railButtons=[
-  {icon:'♡',label:t('explore.railHeart'),action:()=>toggleHeart()},
-  {icon:bubbleIcon(),label:t('explore.comments'),action:()=>{const item=current();if(!item)return;if(!item.shareId){unsharedNotice(t('explore.comments'));return;}openComments();}},
-  {openEntry:'add',icon:'＋',label:t('explore.railSave'),action:()=>current()&&openAddDialog(current())},
+  {kind:'heart',icon:'♡',label:t('explore.railHeart'),action:()=>toggleHeart()},
+  {kind:'comments',icon:bubbleIcon(),label:t('explore.comments'),action:()=>{const item=current();if(!item)return;if(!item.shareId){unsharedNotice(t('explore.comments'));return;}openComments();}},
+  {kind:'add',openEntry:'add',icon:'＋',label:t('explore.railSave'),action:()=>current()&&openAddDialog(current())},
   // #1918 13번: 공유 안 한 내 순간의 '트리'는 없는 공유 주소 대신 내 트리(그 순간)로 간다.
   // #1443 3단계(11-27 결정 6): 순간에서 들어가는 방문은 트리 보기 — 그 순간까지 길이 켜진다. 돌아오면 보던 순간·재생 위치로.
   {openEntry:'tree',icon:treeIcon(),label:t('explore.tabTrees'),action:()=>{const item=current();if(!item)return;if(item.shareId){resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:item.shareId,view:'tree',momentId:item.id});return;}if(!onOpenOwnMoment?.(item))notify?.(t('explore.unsharedMineMoment'));}},
@@ -228,7 +228,7 @@ let soundButton=null;
   if(code==='other'&&!detail){reportInput.required=true;reportInput.focus();notify?.(t('report.otherRequired'));return;}
   const answer=await api.reportMoment(item.shareId,item.id,{code,detail});
   if(answer.code==='login_required')return;
-  notify?.(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':(answer.message||'신고를 보내지 못했어요.'));
+  notify?.(answer.ok?t('explore.reportReceived'):momentReportErrorText(answer.code,detail));
   if(answer.ok){reportInput.value='';closeOwnerMenu();}
  };
  ownerMenu.addEventListener('keydown',event=>{
@@ -253,7 +253,7 @@ let soundButton=null;
  const endActions=el('div','moments-end-actions');
  const endRestart=el('button','moments-end-restart',t('explore.endRestartLabel'));endRestart.type='button';
  const ownerReturn=el('button','moments-owner-return',t('explore.ownerReturnAll'));ownerReturn.type='button';
- const endTree=el('a','moments-end-tree','이 트리 담기');endTree.hidden=true;
+ const endTree=el('a','moments-end-tree',t('explore.endSaveTree'));endTree.hidden=true;
  ownerReturn.onclick=()=>{if(followScope)changeFollowScope(false);else if(!ownerScope&&scope==='tree'){treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');}else changeOwnerScope('');};
  endActions.append(endRestart,ownerReturn);
  ownerEnd.append(endPics,endEyebrow,endTitle,ownerEndNote,endCount,endActions,endTree);
@@ -751,7 +751,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   const title=kind==='owner'?handle:kind==='tree'?(item.treeTitle||''):(item.title||'');
   const undo=viewerHide.hide(kind,target,{title});if(!undo)return;
   nextAfterLoad=null;closeOwnerMenu();onViewerHideChange?.();
-  notify?.(kind==='owner'?'이 사람을 안 보기로 했어요 ·':'숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
+  notify?.(kind==='owner'?t('explore.personHidden'):t('explore.hiddenToast'),{hold:true,action:{label:t('explore.undoAction'),run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
   if(kind==='owner'){if(ownerScope){changeOwnerScope('');return;}reloadHiddenFeed();return;}
   if(kind==='tree'&&!ownerScope&&!followScope&&scope==='tree'){chooseScope('all');return;}
   const viewingScope=followScope?'follow':ownerScope?'owner':scope;

@@ -313,8 +313,8 @@ export function createPanels(deps) {
     $('editor-board-styles').hidden = true;
     $('editor-restore').hidden = true;
     for (const key of ['cardStyle', 'pinStyle']) if ($('moment-form').elements[key]) $('moment-form').elements[key].disabled = true;
-    $('write-panel-title').textContent = '순간 추가';
-    $('write-eyebrow').textContent = '순간 추가';
+    $('write-panel-title').textContent = t('quickAdd.heading');
+    $('write-eyebrow').textContent = t('quickAdd.heading');
     $('relation-label').hidden = false;
     $('relation-hint').hidden = false;
     $('delete-moment').hidden = true;

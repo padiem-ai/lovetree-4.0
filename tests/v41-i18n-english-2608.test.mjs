@@ -1,6 +1,6 @@
 // #2608 영어 화면 잇기 남은 곳 — 영어(?lang=en)로 열었을 때 사용자 자료 밖에 한글(가-힣)이 남지 않는지 본다.
 // 화면마다 390×740·1440×900 두 크기로 열어 보이는 글자와 접근 이름(aria-label·title·placeholder·alt)을 모은다.
-// 사용자 자료는 시험에서 모두 로마자로 둔다 — 남는 한글이 있으면 화면 글이 옮겨지지 않은 것이다.
+// 사용자 자료는 로마자 또는 원문 보존을 검사할 지정 한글 문구로 둔다.
 // 화면 글은 public/v41/i18n/ko.mjs·en.mjs 사전에 모은다(#790 방침). 엔진은 tests/helpers/screen-audit.mjs의 serve를 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +16,12 @@ try {
 if (skip && REQUIRE) throw new Error(skip);
 
 const STAMP = '2026-11-20T09:00:00.000Z';
+const PUBLIC_TREE = '공개 나무 연습';
+const OWN_TREE = '개인 나무 연습';
+const JOURNEY_NOTE = '그날의 표정을 기억할래';
+const JOURNEY_NAME = '나만의 새 나무';
+const COMMENT_BODY = '다시 듣고 싶은 무대';
+const SCOUT_NOTE = '다음에 꼭 다시 볼 무대';
 const HANGUL = /[\uAC00-\uD7A3]/;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
@@ -31,7 +37,7 @@ const tree = () => ({
 const workspace = (trees) => ({ revision: 1, state: { version: 1, trees, prefs: { theme: 'night' } }, subject: 'tester', writeSubjectBound: true, savedAt: STAMP });
 
 // 한 문서 안에서 보이는 한글을 모은다(그림자 DOM 포함, 화면 밖·숨은 것은 뺀다).
-const HANGUL_FN = () => {
+const HANGUL_FN = (userText = []) => {
   const out = [];
   const seen = new Set();
   const visible = (el) => {
@@ -44,7 +50,8 @@ const HANGUL_FN = () => {
   };
   const push = (kind, el, text) => {
     const value = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!value || !/[\uAC00-\uD7A3]/.test(value)) return;
+    const scan = userText.reduce((copy, item) => copy.replaceAll(item, ''), value);
+    if (!scan || !/[\uAC00-\uD7A3]/.test(scan)) return;
     const key = kind + '|' + value;
     if (seen.has(key)) return;
     seen.add(key);
@@ -75,27 +82,75 @@ const HANGUL_FN = () => {
   return out;
 };
 
-async function collect(page) {
-  const rows = await page.evaluate(HANGUL_FN);
+async function collect(page, userText = [], {includeFrames = true} = {}) {
+  const rows = await page.evaluate(HANGUL_FN, userText);
   const out = rows.map((row) => 'shell ' + row);
+  if (!includeFrames) return out;
   for (const frame of page.frames()) {
     if (frame === page.mainFrame()) continue;
     try {
       const name = frame.url().split('/').pop().split('?')[0];
-      for (const row of await frame.evaluate(HANGUL_FN)) out.push(name + ' ' + row);
+      for (const row of await frame.evaluate(HANGUL_FN, userText)) out.push(name + ' ' + row);
     } catch { /* 닫히는 프레임 */ }
   }
   return out;
 }
 
 function routes(ws) {
+  const ownComment = {id: 'own-comment', mine: true, canDelete: true, authorHandle: 'tester', authorLabel: '나', body: COMMENT_BODY, createdAt: STAMP};
+  const departedComment = {id: 'departed-comment', authorHandle: '', authorLabel: '떠난 회원', body: 'A lovely stage', createdAt: STAMP};
+  const removedComment = {id: 'removed-comment', body: '', deleted: true, canRestore: true, createdAt: STAMP};
+  let unlisted = false;
+  let restoreAttempts = 0;
+  let reportAttempts = 0;
   return (route, base) => {
     const u = new URL(route.request().url());
     if (u.origin !== base) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG }).catch(() => route.abort());
     if (!u.pathname.startsWith('/api/')) return route.continue();
-    if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: ws });
+    if (u.pathname === '/api/workspace') {
+      if (route.request().method() !== 'PUT') return route.fulfill({status: 200, json: ws});
+      const {state} = route.request().postDataJSON();
+      assert.ok(Array.isArray(state?.trees), '작업 공간 전체 저장의 state에 트리 목록이 있다');
+      Object.assign(ws, {state, revision: ws.revision + 1});
+      return route.fulfill({status: 200, json: ws});
+    }
     if (u.pathname === '/api/account') return route.fulfill({ status: 200, json: { ok: true, subject: ws.subject } });
     if (u.pathname === '/api/account/handle') return route.fulfill({ status: 200, json: { ok: true, handle: 'tester' } });
+    if (u.pathname === '/api/community/shares') return route.fulfill({json: {
+      items: [{shareId: 'public-tree', title: PUBLIC_TREE, owner: {handle: 'fan'}, momentCount: 3,
+        cover: {title: 'First performance', type: 'memo'}, createdAt: STAMP, stats: {hearts: 4, comments: 2}}],
+      totalVisible: 2, nextCursor: 'next-page', groups: [], groupsAll: []
+    }});
+    if (u.pathname === '/api/public/moments') return route.fulfill({json: {items: [{
+      id: 'public-moment', videoId: 'dQw4w9WgXcQ', shareId: 'public-tree', owner: {handle: 'fan'},
+      treeTitle: PUBLIC_TREE, title: 'First performance', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      note: 'A memorable stage', emotion: 'joy', date: '2026-11-20', keywords: ['가수:Example Band', '노래:Spring Day']
+    }], nextCursor: null, groups: [], groupsAll: []}});
+    if (u.pathname.endsWith('/moments/public-moment/comments')) {
+      if (route.request().method() === 'POST') return route.fulfill({status: 400, json: {error: {code: 'comment_empty', message: '댓글을 입력해 주세요.'}}});
+      return route.fulfill({json: {comments: unlisted ? [departedComment, removedComment] : [ownComment, departedComment, removedComment]}});
+    }
+    if (u.pathname.endsWith('/moments/public-moment/comments/own-comment') && route.request().method() === 'DELETE') {
+      unlisted = true;
+      return route.fulfill({json: {canRestore: true}});
+    }
+    if (u.pathname.endsWith('/moments/public-moment/comments/removed-comment/restore')) {
+      return route.fulfill({status: 409, json: {error: {code: 'restore_failed', message: '기한이 지나 댓글을 되살릴 수 없어요.'}}});
+    }
+    if (u.pathname.endsWith('/moments/public-moment/comments/own-comment/restore') && route.request().method() === 'POST') {
+      restoreAttempts += 1;
+      if (restoreAttempts === 1) return route.fulfill({status: 409, json: {error: {code: 'restore_failed', message: '댓글을 되살리지 못했어요.'}}});
+      unlisted = false;
+      return route.fulfill({json: {comment: ownComment}});
+    }
+    if (u.pathname.endsWith('/moments/public-moment/report') && route.request().method() === 'POST') {
+      const {reason} = route.request().postDataJSON();
+      assert.deepEqual(reason, {code: 'other', detail: 'x'.repeat(500)});
+      reportAttempts += 1;
+      const answers = [['report_reason_required', '신고 설명은 500자까지만 적을 수 있어요.'], ['share_private', '소유자가 이 트리를 나만 보기로 바꿨어요.'], ['unrecognized_report_error', '신고 처리 중 오류가 생겼어요.']];
+      const [code, message] = answers[reportAttempts - 1];
+      return route.fulfill({status: 400, json: {error: {code, message}}});
+    }
     return route.fulfill({ status: 200, json: { ok: true, items: [] } });
   };
 }
@@ -104,7 +159,8 @@ async function open(browser, base, hash, { width, ws }) {
   const height = width === 390 ? 740 : 900;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
-  await ctx.route('**/*', (route) => routes(ws)(route, base));
+  const respond = routes(ws);
+  await ctx.route('**/*', (route) => respond(route, base));
   const page = await ctx.newPage();
   await page.goto(`${base}/v41/?lang=en&account=1${hash}`, { waitUntil: 'load', timeout: 40000 });
   await page.waitForTimeout(2500);
@@ -161,3 +217,236 @@ test('#2608 영어 화면에 한글이 남지 않는다 — 책·서재 (390·14
   }
   assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
 });
+
+const phaseTwoScreens = {
+  async explore(page, check) {
+    await page.locator('#community-list .community-card').first().waitFor();
+    assert.equal(await page.locator('#community-list .community-card-title').first().innerText(), PUBLIC_TREE);
+    await page.locator('#community-more').waitFor();
+    await page.locator('#community-more').scrollIntoViewIfNeeded();
+    await check('공개 트리와 다음 페이지');
+    if (await page.locator('.community-mobile-tabs-button').isVisible()) {
+      await page.locator('.community-mobile-tabs-button').click();
+      await page.locator('.community-mobile-tabs-menu [data-tab="moments"]').click();
+    } else await page.locator('#community-tab-moments').click();
+    await page.locator('#community-moments-panel .moments-stage[data-lt-moments-id="dQw4w9WgXcQ"]').waitFor();
+    await check('순간');
+    const info = page.locator('.moments-info-button');
+    if (await info.isVisible() && await info.getAttribute('aria-expanded') === 'false') await info.click();
+    const comments = page.locator('.moments-rail-button[aria-label]').filter({has:page.locator('.moments-rail-count')}).nth(1);
+    await comments.click();
+    await page.locator('.moments-comments-dialog:not([hidden]) textarea').waitFor();
+    const own = page.locator('.moments-comments-dialog .community-comment').filter({hasText: COMMENT_BODY});
+    const departed = page.locator('.moments-comments-dialog .community-comment').filter({hasText: 'A lovely stage'});
+    await own.waitFor();
+    await departed.waitFor();
+    await check('순간 댓글');
+    const dialog = page.locator('.moments-comments-dialog');
+    const error = dialog.locator('.moments-comments-notice');
+    await dialog.locator('.is-deleted').getByRole('button', {name: 'Restore', exact: true}).click();
+    await error.waitFor();
+    await error.scrollIntoViewIfNeeded();
+    await check('지워진 댓글 자리에서 되살리기 오류');
+    const restoreError = await error.innerText();
+    await dialog.locator('textarea').fill('   ');
+    await dialog.getByRole('button', {name: 'Post comment', exact: true}).click();
+    await page.waitForFunction(previous => document.querySelector('.moments-comments-notice')?.textContent !== previous, restoreError);
+    await error.scrollIntoViewIfNeeded();
+    await check('빈 댓글 오류');
+    await own.getByRole('button', {name: 'Delete', exact: true}).click();
+    const undo = page.locator('.moments-comments-dialog .community-comment-undo');
+    await undo.waitFor();
+    await check('댓글 삭제 되돌리기');
+    const undoButton = undo.locator('button');
+    const undoInitial = await undo.locator('span').innerText();
+    await undoButton.click();
+    await page.waitForFunction(initial => document.querySelector('.community-comment-undo span')?.textContent !== initial, undoInitial);
+    await check('댓글 되돌리기 오류');
+    await undoButton.click();
+    await own.waitFor();
+    await undo.waitFor({state: 'detached'});
+    await page.locator('.moments-comments-dialog .moments-add-close').click();
+    const menuTrigger = page.locator('.moments-tree-name');
+    await menuTrigger.click();
+    const reportMenu = page.locator('#moments-owner-menu');
+    await reportMenu.getByRole('button', {name: 'Report this moment', exact: true}).click();
+    const report = reportMenu.locator('.community-report-form');
+    await report.locator('select').selectOption('other');
+    await report.locator('input').fill('x'.repeat(500));
+    await check('순간 신고 양식');
+    const toast = page.locator('#toast');
+    const messages = [];
+    for (const state of ['알려진 신고 오류', '공개 범위 변경 오류', '낯선 신고 오류']) {
+      const previous = await toast.textContent();
+      const response = page.waitForResponse(res => res.url().endsWith('/moments/public-moment/report') && res.request().method() === 'POST');
+      await report.locator('button[type=submit]').click();
+      assert.equal((await response).status(), 400);
+      await page.waitForFunction(previous => {
+        const notice = document.querySelector('#toast');
+        return notice && !notice.hidden && notice.textContent !== previous;
+      }, previous);
+      await check(state);
+      assert.equal(await report.locator('input').inputValue(), 'x'.repeat(500), '신고가 거절되어도 설명은 남는다');
+      messages.push(await toast.innerText());
+    }
+    assert.match(messages[0], /shorten|description|detail/i, '알려진 코드에 맞는 안내를 보인다');
+    assert.match(messages[1], /private/i, '공개 범위가 바뀐 경우 일반 오류와 구분한다');
+    assert.equal(messages[2], 'Could not send the report.');
+    await reportMenu.press('Escape');
+    await page.locator('.moments-scope-trigger').click();
+    await check('순간 범위');
+  },
+  async journey(page, check) {
+    const frame = page.frameLocator('#view');
+    await frame.locator('#subject').waitFor();
+    await check('트리 이름');
+    await frame.locator('#subject').fill(JOURNEY_NAME);
+    await frame.locator('#primary').click();
+    await frame.locator('#url').waitFor();
+    await check('첫 순간');
+    await frame.locator('#url').fill('ftp://example.test/photo.jpg');
+    await frame.locator('#primary').click();
+    await frame.locator('#error').waitFor();
+    assert.notEqual(await frame.locator('#error').innerText(), '');
+    await frame.locator('#error').scrollIntoViewIfNeeded();
+    await check('첫 링크 검증');
+    await frame.locator('#url').fill('https://example.test/photo.jpg');
+    await frame.locator('#primary').click();
+    await frame.locator('#reason').waitFor();
+    await check('마음 남기기');
+    await frame.locator('#reason').fill(JOURNEY_NOTE);
+    await frame.locator('#primary').click();
+    await frame.locator('body[data-phase="bloom"]').waitFor();
+    assert.equal(await frame.locator('#grow-stage .moment-card.first > p').first().textContent(), JOURNEY_NOTE);
+    await check('첫 마음 카드');
+    await frame.locator('#primary').click();
+    await frame.locator('#next-url').waitFor();
+    await check('다음 영상 잇기');
+    await frame.locator('#next-url').fill('ftp://example.test/encore.mp4');
+    await frame.locator('#primary').click();
+    await frame.locator('#error').waitFor();
+    assert.notEqual(await frame.locator('#error').innerText(), '');
+    await frame.locator('#error').scrollIntoViewIfNeeded();
+    await check('다음 링크 검증');
+    await frame.locator('#next-url').fill('https://example.test/encore.mp4');
+    await frame.locator('#next-reason').fill('I followed a recommendation.');
+    await frame.locator('#primary').click();
+    await frame.locator('body[data-phase="connected"]').waitFor();
+    await check('첫 가지');
+    await frame.locator('#primary').click();
+    await frame.locator('body[data-step="4"]').waitFor();
+    await check('성장');
+  },
+  async quickAdd(page, scan, ws) {
+    // 뒤쪽 트리는 별도 화면이라, 저장 자료는 아래 단정으로 별도로 확인한다.
+    const check = state => scan(state, {includeFrames: false});
+    await page.locator('#write-menu').evaluate(button => button.click());
+    await page.locator('#write-panel[open] #quick-url').waitFor();
+    await check('입력 전');
+    await page.locator('#quick-tree-button').click();
+    await page.locator('#quick-tree-list').waitFor();
+    assert.ok((await page.locator('.quick-tree-option-name').allTextContents()).includes(OWN_TREE));
+    await check('트리 고르기');
+    await page.locator('#quick-tree-list [data-tree-id="inbox"][role="option"]').click();
+    await page.locator('#quick-url').fill(tree().moments[0].url);
+    await page.locator('#quick-submit').click();
+    const beforeDuplicate = ws.revision;
+    await page.locator('#video-dup-panel[open]').waitFor();
+    await check('같은 영상 확인');
+    await page.locator('#video-dup-skip').click();
+    await page.locator('#video-dup-panel').waitFor({state: 'hidden'});
+    assert.equal(ws.revision, beforeDuplicate, '같은 영상 안내에서 건너뛰면 저장하지 않는다');
+    await page.locator('#quick-url').fill('https://example.test/photo.jpg');
+    await page.locator('#quick-preview[data-state="link"]').waitFor();
+    await check('링크 미리보기');
+    await page.locator('#quick-submit').click();
+    await page.locator('#quick-refine').waitFor();
+    await check('저장 성공 안내');
+    const notice = await page.locator('#quick-notice').innerText();
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/photo.jpg')?.title, '사진으로 남긴 순간');
+    await page.locator('#write-panel [data-close="write-panel"]').click();
+    await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData('text/uri-list', 'https://example.test/second-photo.jpg');
+      document.body.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer}));
+    });
+    await page.locator('#quick-saved-refine').waitFor();
+    await check('떠 있는 저장 안내');
+    assert.equal(ws.state.trees.find(tree => tree.id === 'inbox')?.title, '모아둔 순간');
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, '사진으로 남긴 순간');
+    assert.equal(notice, '✓ Saved · Moment saved as a photo');
+    await page.locator('#write-menu').evaluate(button => button.click());
+    await page.locator('#quick-url').fill('https://vimeo.com/101010101');
+    await page.locator('#quick-scout').click();
+    const scout = page.locator('#scout-panel[open]');
+    await scout.waitFor();
+    await page.waitForFunction(() => Boolean(document.querySelector('#scout-title-input').value));
+    const generatedTitle = await scout.locator('#scout-title-input').inputValue();
+    assert.equal(generatedTitle, 'Vimeo video');
+    await check('확인하고 담기 제목과 입력');
+    await scout.locator('#scout-note').fill(SCOUT_NOTE);
+    assert.equal(await scout.locator('#scout-note').inputValue(), SCOUT_NOTE);
+    await check('확인하고 담기 아래 입력과 단추');
+    const optionLabels = await scout.locator('select option').allTextContents();
+    const productOptions = optionLabels.map(label => label.replaceAll(OWN_TREE, ''));
+    assert.deepEqual(productOptions.filter(label => HANGUL.test(label)), [], '선택 목록의 제품 문구도 영어다');
+    // 제목 조회를 멈춘 뒤 저장 버튼을 누르고 창이 닫힌 경우도 같은 저장값을 유지한다.
+    const secondVimeo = 'https://vimeo.com/101010102';
+    let releaseMeta;
+    const held = new Promise(resolve => { releaseMeta = resolve; });
+    const secondMeta = url => url.pathname === '/api/vimeo/oembed' && url.searchParams.get('url') === secondVimeo;
+    await page.route(secondMeta, async route => {
+      await held;
+      await route.fulfill({status: 404, json: {error: {code: 'vimeo_not_found'}}});
+    });
+    const started = page.waitForRequest(request => secondMeta(new URL(request.url())));
+    await scout.locator('#scout-url').fill(secondVimeo);
+    await started;
+    const saveRequest = page.waitForResponse(res => {
+      if (!res.url().endsWith('/api/workspace') || res.request().method() !== 'PUT') return false;
+      const posted = res.request().postDataJSON();
+      return posted.state?.trees.some(tree => tree.moments.some(moment => moment.url === secondVimeo));
+    });
+    try {
+      await scout.locator('#scout-save').click();
+      await scout.evaluate(dialog => new Promise(resolve => {
+        dialog.addEventListener('close', resolve, {once: true});
+        dialog.close();
+      }));
+    } finally { releaseMeta(); }
+    assert.equal((await saveRequest).status(), 200);
+    const saved = ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === secondVimeo);
+    assert.equal(saved?.title, '비메오 영상', '자동 표시 제목을 번역해도 저장할 제목은 바뀌지 않는다');
+    assert.equal(saved?.note, SCOUT_NOTE);
+    await scout.waitFor({state: 'hidden'});
+    await check('확인하고 담기 저장 안내');
+  }
+};
+
+for (const [screen, exercise] of Object.entries(phaseTwoScreens)) {
+  test(`#2608 영어 2차 ${screen} (390·1440)`, {skip, timeout: 90000}, async () => {
+    const server = await serve();
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const failures = [];
+    let browser;
+    try {
+      browser = await chromium.launch({headless: true});
+      for (const width of [390, 1440]) {
+        const hash = {explore: '#explore', journey: '#journey/00', quickAdd: '#my/tree'}[screen];
+        const trees = [tree(), {...tree(), id: 'tree-b', title: OWN_TREE}];
+        if (screen === 'quickAdd') trees.push({...tree(), id: 'inbox', title: '모아둔 순간', subject: '모아둔 순간', inbox: true});
+        const ws = workspace(screen === 'journey' ? [] : trees);
+        const {ctx, page} = await open(browser, base, hash, {width, ws});
+        try {
+          await exercise(page, async (state, scanOptions) => {
+            for (const row of await collect(page, [PUBLIC_TREE, OWN_TREE, JOURNEY_NAME, JOURNEY_NOTE, COMMENT_BODY, SCOUT_NOTE], scanOptions)) failures.push(`${width} ${state}: ${row}`);
+          }, ws);
+        } finally { await ctx.close(); }
+      }
+    } finally {
+      await browser?.close();
+      await new Promise(resolve => server.close(resolve));
+    }
+    assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
+  });
+}

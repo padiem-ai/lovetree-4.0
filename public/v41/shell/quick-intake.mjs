@@ -2,7 +2,7 @@
 // 판정·문구·추적은 ../quick-intake.mjs의 순수 함수가 맡는다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url, mediaMetadata?}))을 그대로 부른다 — 화면은 이름만 쓴다.
 import {
-  QUICK_INVALID_ERROR, QUICK_SAVED_TEXT, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, SHARE_NOT_FOUND_NOTICE, extractDropUrl, parseQuickUrl,
+  QUICK_INVALID_ERROR, QUICK_SAVED_TEXT, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, SHARE_NOT_FOUND_NOTICE, extractDropUrl, parseQuickUrl, quickTreeName, quickDuplicateDate,
 } from '../quick-add.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {
@@ -10,7 +10,6 @@ import {
   classifyIntake, createLoginAttemptSlot, createPendingSlot, findSameVideoInTree, intakeStep, intakeValueProblem, loginAttempted,
   readIntakeParams, resolveIntakeCandidate, resolveMediaMetadata, sameMomentNoun, treesWithSameVideo,
 } from '../quick-intake.mjs';
-import {formatDisplayDate} from '../book-usability.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {t} from '../i18n/index.mjs';
 
@@ -50,7 +49,7 @@ export function createQuickIntake(deps) {
 
   function intakeSave(url, via, options = {}) {
     // #1443 2단계: 방문 중에는 담기(붙여넣기·공유 시트)를 보내지 않는다 — 읽기 전용 신호 하나.
-    if (isVisitMode()) { notify('방문 중에는 순간을 담을 수 없어요.'); return; }
+    if (isVisitMode()) { notify(t('quickAdd.visitReadOnly')); return; }
     // #788: 미리보기(서버 없음)에서는 로그인으로 보내지 않고, 주소를 채운 창만 체험으로 보여준다.
     if (via === 'share' && deps.isDemo?.()) {
       deps.openQuickWithUrl?.(url, { demo: true });
@@ -94,8 +93,8 @@ export function createQuickIntake(deps) {
         deps.videoDup?.open({
           treeId: String(inboxTree.id || ''),
           momentId: String(dup.id || ''),
-          treeName: displayTreeTitle(String(inboxTree?.title || inboxTree?.subject || '') || '모아둔 순간'),
-          dateText: formatDisplayDate(dup.date, 'long'),
+          treeName: displayTreeTitle(quickTreeName(inboxTree, t('quickAdd.inbox'))),
+          dateText: quickDuplicateDate(dup.date),
           noun: sameMomentNoun({ url }),
           onContinue: () => { intakeSave(url, via, { force: true }); },
         });
@@ -118,8 +117,8 @@ export function createQuickIntake(deps) {
         slot.clear(); attempts.clear();
         // #876 규칙 3: 다른 트리에 같은 영상이 있으면 막지 않고 담은 뒤 한 줄 알린다 — 담았다는 안내와 한 줄로.
         const others = treesWithSameVideo(trees, { excludeTreeId: String(trees.find(tree => tree?.inbox === true)?.id || ''), url });
-        const names = others.map(tree => displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'));
-        const otherLine = !names.length ? '' : names.length === 1 ? `'${names[0]}' 트리에도 있어요` : `'${names[0]}' 외 ${names.length - 1}개 트리에도 있어요`;
+        const names = others.map(tree => displayTreeTitle(quickTreeName(tree)));
+        const otherLine = !names.length ? '' : names.length === 1 ? t('quickAdd.alsoOne', {name: names[0]}) : t('quickAdd.alsoSeveral', {name: names[0], count: names.length - 1});
         // #791: 틱톡 제목을 못 받은 채 담았으면 한 줄 더 알린다.
         const titleNote = wantsTiktok && !media?.mediaMetadata?.title ? ` ${t('tiktok.titleNeeded')}`
           : wantsVimeo && !media?.mediaMetadata?.title ? ` ${t('vimeo.titleNeeded')}` : '';

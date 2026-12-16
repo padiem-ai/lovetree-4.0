@@ -205,7 +205,7 @@ function mapPreview(host,preview){
     atPoint(dot,point);
     plot.append(dot);
   }
-  host.append(plot,make('span','community-mini-map-counts','순간 '+moments+' · 연결 '+connections));
+  host.append(plot,make('span','community-mini-map-counts',t('explore.miniMapCounts', {moments,connections})));
 }
 
 export function renderDiscoverPreview(view,preview){

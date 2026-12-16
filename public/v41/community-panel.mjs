@@ -6,7 +6,7 @@ import {visitEntryRoute} from './selection-location.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
-import {commentThreads,threadNodes} from './community-comment-thread.mjs';
+import {commentErrorMessage,commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {attachTextTranslation} from './text-translation.mjs';
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
@@ -33,7 +33,7 @@ import {mountMomentList} from './community-moment-list.mjs';
 import {askAppConfirm} from './confirm.mjs';
 import {openDialog,closeDialog} from './dialog-host.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
-import {t} from './i18n/index.mjs';
+import {t,applyStaticLang} from './i18n/index.mjs';
 import {normalizeFavoriteCountries} from './domain.mjs';
 import {DISCOVER_MIN_MOMENTS} from './first-tree-guide.mjs';
 const MY_ARTISTS_KEY='lt41.myArtists';
@@ -49,7 +49,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let dupTitles=new Set();
  const canHide=writeMember||isMember;
  if(!dialog.querySelector('#community-search-form')) dialog.querySelector('#community-preview').insertAdjacentHTML('beforebegin',communityBody);
- // 틀 문구 중 제목·안내 줄은 끼워 넣은 뒤 언어를 따라 그린다(정적 틀은 셸 정적 번역을 거치지 않는다).
+ applyStaticLang(dialog);
+ // 제목은 줄바꿈, 안내 줄은 개수를 쓴다.
  const templateTitle=dialog.querySelector('#community-title');if(templateTitle)templateTitle.innerHTML=t('explore.heading');
  const templateNote=dialog.querySelector('#community-note-text');if(templateNote)templateNote.textContent=t('explore.noteMinTrees',{count:DISCOVER_MIN_MOMENTS});
  const tabTreesButton=dialog.querySelector('#community-tab-trees');if(tabTreesButton)tabTreesButton.textContent=t('explore.tabTrees');
@@ -505,10 +506,10 @@ momentsMenu.before(regionScope);
   for(const g of top)add(g.value,g.count);
   return [...seen.values()].sort((a,b)=>String(a.group).localeCompare(String(b.group),'ko'));
  };
- const message=text=>{
+ const message=(text,{routine=false}={})=>{
   feedback.textContent=text;
   const unfiltered=!selectedArtist&&!query.value.trim();
-  feedback.hidden=unfiltered&&(/^(공개된 트리 |아직 공개된 트리|공개 트리를 불러오는 중)/).test(text);
+  feedback.hidden=unfiltered&&routine;
   const previewMessage=preview.querySelector('[data-community-preview-message]');if(previewMessage)previewMessage.textContent=text;
  };
  const loginMessage=answer=>answer?.code==='login_required'?'':answer.status===401?t('explore.loginRequired'):answer.message||t('explore.requestFailed');
@@ -614,8 +615,9 @@ momentsMenu.before(regionScope);
   host.append(main);
   return host;
  }
- // #1098 1단계: 댓글을 '··· 더 보기' 메뉴에서 판 아래 바로 꺼낸다 — 최근 3개 + '댓글 모두 보기'.
+ // #1098 1단계: 댓글을 '··· 더 보기' 메뉴에서 판 아래 바로 꺼낸다 — 최근 3개 + t('explore.allComments').
  // 미리보기를 다시 그릴 때마다 다시 부르지 않게 공유 단위로 한 번만 불러온다(서버 목록은 최신 50개까지).
+ const commentMessage=answer=>answer?.code==='login_required'?'':answer.status===401?t('explore.loginRequired'):commentErrorMessage(answer,t('explore.requestFailed'));
  const commentStates=new Map();
  function refreshComments(item){
   const state=commentStates.get(item.shareId);
@@ -647,40 +649,40 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
    // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
    const rowFor=(comment,{isReply=false}={})=>{
     const row=el('article','community-comment'+(isReply?' is-reply':''));
-    const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`,ownerHandle:publicOwnerHandle(item.owner)}),body=el('p','',comment.body);
+    const editedNote=comment.edited?t('explore.editedSuffix'):'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`,ownerHandle:publicOwnerHandle(item.owner)}),body=el('p','',comment.body);
     row.append(head,body);
     // #2441: 공개 글 옆 '번역 보기' — 본문 글자만 바꿔 보이고 원문·수정·삭제 흐름은 그대로다.
     attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
-    if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
+    if(comment.canEdit){const edit=el('button','community-link',t('explore.editComment'));edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
+    if(comment.canDelete){const remove=el('button','community-link',t('explore.deleteComment'));remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,commentMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };
    // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다. 권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길을 쓴다.
    const formFor=(comment)=>{
-    const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
-    input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+    const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.replySubmit'));
+    input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');submit.type='submit';
     form.append(input,submit);
     input.addEventListener('focus',()=>requireLogin?.());
     form.onsubmit=async event=>{
      event.preventDefault();submit.disabled=true;
      const result=await api.comment(item.shareId,input.value,comment.id);
      submit.disabled=false;
-     if(!result.ok){if(result.code==='login_required')return;nearNote(form,loginMessage(result));return;}
+     if(!result.ok){if(result.code==='login_required')return;nearNote(form,commentMessage(result));return;}
      await refreshComments(item);
     };
     return form;
    };
    const threads=commentThreads(list),shown=state.expanded?threads:threads.slice(0,3);
    const rows=el('div','community-comments');
-   const onRestore=async(comment,button)=>{button.disabled=true;const result=await api.restoreComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else{button.disabled=false;nearNote(button.parentNode,loginMessage(result));}};
+   const onRestore=async(comment,button)=>{button.disabled=true;const result=await api.restoreComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else{button.disabled=false;nearNote(button.parentNode,commentMessage(result));}};
    rows.append(...threadNodes({threads:shown,rowFor,formFor,onRestore,requireLogin}));
-   if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
-   if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
+   if(!list.length)rows.append(el('p','community-muted',t('explore.firstComment')));
+   if(!state.expanded&&threads.length>3){const more=el('button','community-mini',t('explore.allComments'));more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
 // #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
-if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?'댓글을 더 불러오는 중이에요':'이전 댓글 더 보기');older.type='button';older.disabled=!!state.moreBusy;older.onclick=()=>loadOlder();rows.append(older);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
+if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?t('explore.commentsMoreLoading'):t('explore.commentsOlder'));older.type='button';older.disabled=!!state.moreBusy;older.onclick=()=>loadOlder();rows.append(older);}
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.commentSubmit'));input.maxLength=1000;input.required=true;input.placeholder=t('explore.treeCommentPlaceholder');submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,commentMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted',t('explore.commentLoginRetained')),login=el('a','community-link',t('explore.loginNewWindow'));login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   // 이전 댓글 묶음을 이어 받는다(받은 것과 겹치는 댓글은 한 번만 보인다).
 const loadOlder=async()=>{
@@ -689,7 +691,7 @@ const loadOlder=async()=>{
  const answer=await api.comments(item.shareId,state.nextBefore,{includeDeleted:true});
  state.moreBusy=false;
  if(!host.isConnected||commentStates.get(item.shareId)!==state)return;
- if(!answer.ok){message('댓글을 더 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');draw();return;}
+ if(!answer.ok){message(t('explore.commentsMoreFailed'));draw();return;}
  const seen=new Set(state.list.map(comment=>comment.id));
  state.list=[...state.list,...(Array.isArray(answer.comments)?answer.comments:[]).filter(comment=>!seen.has(comment.id))];
  state.nextBefore=answer.nextBefore||null;
@@ -698,12 +700,12 @@ const loadOlder=async()=>{
 };
 if(Array.isArray(state.list)){draw();return;}
   const pending=state.pending??=api.comments(item.shareId,'',{includeDeleted:true});
-  host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
+  host.replaceChildren(el('p','community-muted',t('explore.commentsLoadingLong')));
   const answer=await pending;
   // 미리보기를 다시 그리거나 닫아 댓글 자리가 이미 떠났으면(연결 끊김) 그리지 않는다(mountStageVote와 같은 가드).
   if(!host.isConnected||state.pending!==pending||commentStates.get(item.shareId)!==state)return;
   state.pending=null;
-  if(!answer.ok){host.replaceChildren(el('p','community-muted',answer.message||'댓글을 불러오지 못했어요.'));return;}
+  if(!answer.ok){host.replaceChildren(el('p','community-muted',commentErrorMessage(answer,t('explore.commentsFailed'))));return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
   state.nextBefore=answer.nextBefore||null;
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
@@ -715,10 +717,10 @@ if(Array.isArray(state.list)){draw();return;}
   const original=comment.body||'';const head=row.querySelector('small'),body=row.querySelector('p'),tools=row.querySelector('.community-comment-tools');
   row.replaceChildren();
   const form=el('form','community-comment-edit'),input=el('textarea','',original);input.maxLength=1000;input.required=true;input.value=original;
-  const save=el('button','community-mini','저장');save.type='submit';
-  const cancel=el('button','community-link','취소');cancel.type='button';
+  const save=el('button','community-mini',t('explore.commentSave'));save.type='submit';
+  const cancel=el('button','community-link',t('explore.commentCancel'));cancel.type='button';
   form.append(input,save,cancel);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){if(result.code!=='login_required')nearNote(form,loginMessage(result));return;}await refreshComments(item);};
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){if(result.code!=='login_required')nearNote(form,commentMessage(result));return;}await refreshComments(item);};
   cancel.onclick=()=>{delete row.dataset.editing;row.replaceChildren();if(head)row.append(head);if(body)row.append(body);if(tools)row.append(tools);};
   row.append(form);
  }
@@ -758,23 +760,23 @@ if(Array.isArray(state.list)){draw();return;}
   const details=el('details','community-more-menu'),summary=el('summary','community-more-button','⋯');
   // #1098 1단계: 댓글은 판 아래 바로 꺼냈고 ··· 메뉴에는 신고·차단만 남긴다.
   // #1443 3단계(11-27 결정 7): ♡와 뜻이 겹치는 즐겨찾기는 ⋯ 맨 위로 옮겼다.
-  summary.setAttribute('aria-label',lead?'즐겨찾기, 신고, 차단 메뉴':'신고, 차단 메뉴');
-  const panel=el('div','community-more-panel'),reportForm=el('form','community-report-form'),reportInput=el('input',''),reportButton=el('button','community-link','신고');
-  reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');reportButton.type='submit';reportForm.append(reportInput,reportButton);
-  reportForm.onsubmit=async event=>{event.preventDefault();const answer=await api.report(item.shareId,reportInput.value);if(answer.code==='login_required')return;message(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':loginMessage(answer));if(answer.ok)reportInput.value='';};
-  const block=el('button','community-link danger','이 공개자의 트리 숨기기');block.type='button';
+  summary.setAttribute('aria-label',lead?t('explore.moreWithFavoritesAria'):t('explore.moreAria'));
+  const panel=el('div','community-more-panel'),reportForm=el('form','community-report-form'),reportInput=el('input',''),reportButton=el('button','community-link',t('explore.report'));
+  reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder=t('explore.reportReason');reportInput.setAttribute('aria-label',t('explore.reportReason'));reportButton.type='submit';reportForm.append(reportInput,reportButton);
+  reportForm.onsubmit=async event=>{event.preventDefault();const answer=await api.report(item.shareId,reportInput.value);if(answer.code==='login_required')return;message(answer.ok?t('explore.reportReceived'):loginMessage(answer));if(answer.ok)reportInput.value='';};
+  const block=el('button','community-link danger',t('explore.blockTrees'));block.type='button';
   block.onclick=async()=>{
    if(block.disabled)return;
    block.disabled=true;
    try{
-    if(!(await askAppConfirm('이 공개자를 내 둘러보기 목록에서 숨길까요? 서로의 트리와 댓글이 안 보이고 쓸 수도 없어요. 설정의 「숨긴 기록자」에서 언제든 다시 볼 수 있어요.')))return;
+    if(!(await askAppConfirm(t('explore.blockConfirm'))))return;
      const answer=await api.block(item.shareId);
      if(!answer.ok){if(answer.code!=='login_required')message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
     if(preview.open)closeDialog(preview);
     render();
-    message('내 둘러보기 목록에서 숨겼어요. 설정의 「숨긴 기록자」에서 다시 볼 수 있어요.');
+    message(t('explore.blockDone'));
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
@@ -784,13 +786,13 @@ if(Array.isArray(state.list)){draw();return;}
   panel.append(reportForm,block);
   const handle=publicOwnerHandle(item.owner);
   if(handle){
-   const hideOwner=el('button','community-link','이 사람 안 보기');
+   const hideOwner=el('button','community-link',t('explore.hidePerson'));
    hideOwner.type='button';hideOwner.hidden=!canHide();
    hideOwner.onclick=()=>{
     if(!canHide()){requireLogin?.({force:true,host:panel});return;}
     const undo=viewerHide.hide('owner',handle,{title:handle});if(!undo)return;
     if(item===visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');refreshHiddenFeed();
-    notify?.('이 사람을 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
+    notify?.(t('explore.personHidden'),{hold:true,action:{label:t('explore.undoAction'),run:()=>{if(undo())refreshHiddenFeed();}}});
    };
    details.ontoggle=()=>{
     if(!details.open)return;
@@ -821,13 +823,13 @@ if(Array.isArray(state.list)){draw();return;}
    if(!box.isConnected)return;
    if(answer?.ok){
     if(Number.isSafeInteger(answer.revision))target.revision=answer.revision;
-    box.replaceChildren(note);say('담았어요. 내 트리 「'+tree.title+'」에 새 순간으로 들어갔어요.');return;
+    box.replaceChildren(note);say(t('explore.savedToTree', {title:tree.title}));return;
    }
    if(answer?.code==='moment_already_present'){
     // #1439 '이미 있음' 알림: 같은 순간이 이미 있으면 묻고, 원할 때만 한 번 더 담는다.
-    const again=el('button','community-link','그래도 담기');again.type='button';
+    const again=el('button','community-link',t('explore.saveAnyway'));again.type='button';
     again.onclick=()=>{again.disabled=true;void save(tree,true);};
-    say('「'+tree.title+'」에 같은 순간이 이미 있어요.',again);return;
+    say(t('explore.alreadyInTree', {title:tree.title}),again);return;
    }
    if(answer?.code==='revision_conflict'&&!retried){
     // 다른 곳에서 먼저 저장했으면 저장 번호만 새로 읽고 한 번 더 보낸다.
@@ -835,23 +837,23 @@ if(Array.isArray(state.list)){draw();return;}
     if(fresh?.ok){target={...target,revision:fresh.revision};return save(tree,allowDuplicate,true);}
    }
    if(answer?.status===401){requireLogin?.({force:true,host:box});return;}
-   say(answer?.message||'담지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+   say(answer?.message||t('explore.saveFailed'));
   }
   button.onclick=async()=>{
    if(!box.hidden){close();return;}
    if(!canHide()){requireLogin?.({force:true,host:box});box.hidden=false;return;}
    box.hidden=false;button.setAttribute('aria-expanded','true');
-   box.replaceChildren(note);say('내 트리를 불러오는 중이에요.');
+   box.replaceChildren(note);say(t('explore.ownTreesLoading'));
    const answer=await visitSave.targets();
    if(box.hidden||!box.isConnected)return;
-   if(!answer?.ok){if(answer?.status===401){note.hidden=true;requireLogin?.({force:true,host:box});return;}say(answer?.message||'내 트리를 불러오지 못했어요.');return;}
+   if(!answer?.ok){if(answer?.status===401){note.hidden=true;requireLogin?.({force:true,host:box});return;}say(answer?.message||t('explore.ownTreesFailed'));return;}
    target=answer;
-   if(!answer.trees.length){say('아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.');return;}
-   const title=el('p','community-save-title','어느 트리에 담을까요');
-   const list=el('div','community-save-list');list.setAttribute('role','group');list.setAttribute('aria-label','담을 내 트리');
+   if(!answer.trees.length){say(t('explore.noSaveTree'));return;}
+   const title=el('p','community-save-title',t('explore.chooseSaveTree'));
+   const list=el('div','community-save-list');list.setAttribute('role','group');list.setAttribute('aria-label',t('explore.saveTreeAria'));
    list.append(...answer.trees.map(tree=>{
     const choice=el('button','community-mini community-save-choice',tree.title);choice.type='button';
-    choice.onclick=async()=>{for(const node of list.querySelectorAll('button'))node.disabled=true;say('담는 중이에요.');await save(tree);for(const node of list.querySelectorAll('button'))node.disabled=false;};
+    choice.onclick=async()=>{for(const node of list.querySelectorAll('button'))node.disabled=true;say(t('explore.savingMoment'));await save(tree);for(const node of list.querySelectorAll('button'))node.disabled=false;};
     return choice;
    }));
    note.hidden=true;box.replaceChildren(title,list,note);
@@ -891,7 +893,7 @@ if(Array.isArray(state.list)){draw();return;}
   const status=el('p','community-preview-message','');status.dataset.communityPreviewMessage='';status.setAttribute('role','status');
   const choices=el('div','community-preview-choices');choices.append(open,start);
    const startHelp=el('p','community-preview-start-help',t('explore.previewStartHelp'));
-  // #1098 1단계: 댓글을 판 아래 바로 — 최근 3개 + '댓글 모두 보기'(⋯ 메뉴에는 신고·차단만 남는다).
+  // #1098 1단계: 댓글을 판 아래 바로 — 최근 3개 + t('explore.allComments')(⋯ 메뉴에는 신고·차단만 남는다).
   const commentSection=el('section','community-preview-comments');commentSection.setAttribute('aria-label',t('explore.comments'));
   const commentHeading=el('h4','community-menu-title',t('explore.comments')),commentHost=el('div','community-comment-host');
   commentSection.append(commentHeading,commentHost);
@@ -1186,7 +1188,7 @@ if(Array.isArray(state.list)){draw();return;}
  }
  async function load(append=false,settleStages=null){
   if(append&&loading)return;
-  const requestId=++loadId;loading=true;more.disabled=true;message(t('explore.treesLoading'));
+  const requestId=++loadId;loading=true;more.disabled=true;message(t('explore.treesLoading'),{routine:true});
   if(!append){items=[];cursor='';render();}
   resolveDefaultRegion();
   if(ownCountryCode()!==regionPaintedOwn)paintRegionOptions();
@@ -1207,7 +1209,7 @@ if(Array.isArray(state.list)){draw();return;}
   treeReadFailed=!answer.ok;
   noFollows=!!followed?.ok&&Array.isArray(followed.items)&&!followed.items.length;
   if(!answer.ok){
-   message(answer.message||'공개 트리를 불러오지 못했어요.');
+   message(answer.message||t('explore.publicTreesFailed'));
    if(append){more.textContent=t('state.retry');more.hidden=false;more.disabled=false;return;}
    more.hidden=true;more.disabled=false;paintSeenProgress();render();
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
@@ -1223,7 +1225,7 @@ if(Array.isArray(state.list)){draw();return;}
    if(!world?.ok){
     items=pageItems;cursor='';regionFewActive=true;more.hidden=false;more.disabled=false;
     more.textContent=t('state.retry');more.onclick=()=>load(false);
-    message(world?.message||'공개 트리를 불러오지 못했어요.');paintSeenProgress();render();
+    message(world?.message||t('explore.publicTreesFailed'));paintSeenProgress();render();
     return;
    }
    const shownIds=new Set(pageItems.map(item=>item.shareId));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId))];cursor=world.nextCursor||'';
@@ -1246,7 +1248,7 @@ if(Array.isArray(state.list)){draw();return;}
   }
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
   if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
-  else message(answer.totalVisible?`${t('explore.foundTrees',{count:answer.totalVisible})} ${(sortSelect?.value==='popular')?t('explore.foundPopularOrder'):t('explore.foundNewOrder')}`:t('explore.emptyTrees'));
+  else message(answer.totalVisible?`${t('explore.foundTrees',{count:answer.totalVisible})} ${(sortSelect?.value==='popular')?t('explore.foundPopularOrder'):t('explore.foundNewOrder')}`:t('explore.emptyTrees'),{routine:true});
   render({append});
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
@@ -1445,19 +1447,19 @@ if(Array.isArray(state.list)){draw();return;}
  const favoriteButton=(className,label)=>{const button=el('button',className,label);button.type='button';return button;};
  const favorites=el('dialog','community-favorites');
  favorites.id='community-favorites';favorites.setAttribute('aria-labelledby','community-favorites-title');
- const favoritesHead=el('div','community-favorites-head'),favoritesTitle=el('h2','','즐겨찾기');
+ const favoritesHead=el('div','community-favorites-head'),favoritesTitle=el('h2','',t('explore.favoritesTitle'));
  favoritesTitle.id='community-favorites-title';
  const favoritesClose=favoriteButton('community-favorites-close','×');
- favoritesClose.setAttribute('aria-label','즐겨찾기 닫기');
+ favoritesClose.setAttribute('aria-label',t('explore.favoritesClose'));
  favoritesHead.append(favoritesTitle,favoritesClose);
  const favoritesTabs=el('div','community-favorites-tabs');
- favoritesTabs.setAttribute('role','group');favoritesTabs.setAttribute('aria-label','즐겨찾기 종류');
- const artistTab=favoriteButton('community-favorites-tab','가수'),treeFavTab=favoriteButton('community-favorites-tab','트리');
+ favoritesTabs.setAttribute('role','group');favoritesTabs.setAttribute('aria-label',t('explore.favoritesType'));
+ const artistTab=favoriteButton('community-favorites-tab',t('explore.favoriteArtists')),treeFavTab=favoriteButton('community-favorites-tab',t('explore.favoriteTrees'));
  favoritesTabs.append(artistTab,treeFavTab);
- const favoritesAdd=favoriteButton('community-favorites-add','+ 가수 더하기');
- const catalogBack=favoriteButton('community-favorites-back','내 가수로 돌아가기');
+ const favoritesAdd=favoriteButton('community-favorites-add',t('explore.favoriteAdd'));
+ const catalogBack=favoriteButton('community-favorites-back',t('explore.favoriteBack'));
  const catalogQuery=el('input','community-favorites-query');
- catalogQuery.type='search';catalogQuery.placeholder='가수 이름 찾기';catalogQuery.setAttribute('aria-label','가수 이름 찾기');
+ catalogQuery.type='search';catalogQuery.placeholder=t('explore.favoriteSearch');catalogQuery.setAttribute('aria-label',t('explore.favoriteSearch'));
  const favoritesList=el('div','community-favorites-list'),catalogTools=el('div','community-favorites-catalog');
  catalogTools.append(catalogBack,catalogQuery);
  favorites.append(favoritesHead,favoritesTabs,catalogTools,favoritesList);
@@ -1482,12 +1484,12 @@ if(Array.isArray(state.list)){draw();return;}
   const q=catalogQuery.value.trim(),pool=artistCatalog||[];
   const matches=q?matchGroups(pool,q,{limit:pool.length}):pool;
   favoritesList.replaceChildren();
-  if(!matches.length)favoritesList.append(el('p','community-muted','이름이 맞는 가수가 없어요.'));
+  if(!matches.length)favoritesList.append(el('p','community-muted',t('explore.favoriteNoMatch')));
   for(const section of sectionGroups(matches)){
    favoritesList.append(el('h3','community-favorites-section',section.label));
    for(const {group} of section.items){
     const row=el('div','community-favorites-artist'),star=favoriteButton('community-favorites-star',myArtists.some(name=>tagKey(name)===tagKey(group))?'★':'☆');
-    star.setAttribute('aria-label',group+' 즐겨찾기');star.setAttribute('aria-pressed',String(star.textContent==='★'));
+    star.setAttribute('aria-label',t('explore.favoriteArtistAria', {artist:group}));star.setAttribute('aria-pressed',String(star.textContent==='★'));
     star.onclick=()=>saveArtist(group,star);
     row.append(el('span','',group),star);favoritesList.append(row);
    }
@@ -1495,30 +1497,30 @@ if(Array.isArray(state.list)){draw();return;}
  }
  async function showCatalog(request){
   if(!artistCatalog){
-   favoritesList.append(el('p','community-muted','가수를 불러오는 중이에요.'));
+   favoritesList.append(el('p','community-muted',t('explore.favoriteArtistsLoading')));
    const pending=catalogRequest??=api.discover({limit:1});
    const answer=await pending;
    if(catalogRequest===pending)catalogRequest=null;
    if(answer.ok)artistCatalog=groupIndex(answer.groupsAll||[],answer.groups||[]);
    if(request!==favoritesRequest)return;
-   if(!answer.ok){favoritesList.replaceChildren(el('p','community-muted','가수를 불러오지 못했어요.'));return;}
+   if(!answer.ok){favoritesList.replaceChildren(el('p','community-muted',t('explore.favoriteArtistsFailed')));return;}
   }
   paintCatalog();
  }
  async function showFavoriteTrees(request){
   const status=el('p','community-muted');status.setAttribute('role','status');favoritesList.append(status);
   if(!isMember()){
-   status.textContent='로그인하면 즐겨찾기한 공개 트리를 볼 수 있어요.';
-   const login=favoriteButton('community-favorites-choice','로그인');
+   status.textContent=t('explore.favoriteLoginHint');
+   const login=favoriteButton('community-favorites-choice',t('common.login'));
    login.onclick=()=>{closeDialog(favorites);if(requireLogin)requireLogin();else memberLogin?.();};
    favoritesList.append(login);return;
   }
-  status.textContent='즐겨찾기를 불러오는 중이에요.';
+  status.textContent=t('explore.favoriteTreesLoading');
   const answer=await api.myFavorites();
   if(request!==favoritesRequest)return;
-  if(!answer.ok){status.textContent='즐겨찾기를 불러오지 못했어요.';return;}
+  if(!answer.ok){status.textContent=t('explore.favoriteTreesFailed');return;}
   const ids=Array.isArray(answer.shareIds)?answer.shareIds:[];
-  const more=favoriteButton('community-favorites-choice','더 보기');
+  const more=favoriteButton('community-favorites-choice',t('explore.favoriteMore'));
   more.setAttribute('data-assist-open','more');
   let offset=0,shown=0,failed=false;
   async function appendTrees(){
@@ -1536,7 +1538,7 @@ if(Array.isArray(state.list)){draw();return;}
      favoritesList.insertBefore(choice,more);shown++;
     });
    }while(!shown&&offset<ids.length);
-   status.textContent=failed?'일부 즐겨찾기를 불러오지 못했어요.':shown?'':'즐겨찾기한 공개 트리가 아직 없어요.';
+   status.textContent=failed?t('explore.favoritePartial'):shown?'':t('explore.favoriteNoTrees');
    status.hidden=!status.textContent;
    more.hidden=offset>=ids.length;more.disabled=false;
   }
@@ -1546,7 +1548,7 @@ if(Array.isArray(state.list)){draw();return;}
  function showFavorites(view){
   favoriteView=view;
   const request=++favoritesRequest;
-  favoritesTitle.textContent=view==='catalog'?'가수 더하기':'즐겨찾기';
+  favoritesTitle.textContent=view==='catalog'?t('explore.favoriteAddTitle'):t('explore.favoritesTitle');
   favoritesTabs.hidden=view==='catalog'||favoritesFromMoments;
   artistTab.setAttribute('aria-pressed',String(view==='artists'));
   treeFavTab.setAttribute('aria-pressed',String(view==='trees'));
@@ -1554,7 +1556,7 @@ if(Array.isArray(state.list)){draw();return;}
   favoritesList.replaceChildren();
   if(view==='trees'){void showFavoriteTrees(request);return;}
   if(view==='catalog'){catalogQuery.value='';void showCatalog(request);catalogQuery.focus();return;}
-  if(!myArtists.length)favoritesList.append(el('p','community-muted','즐겨찾기한 가수가 아직 없어요.'));
+  if(!myArtists.length)favoritesList.append(el('p','community-muted',t('explore.favoriteNoArtists')));
   for(const name of myArtists){
    const choice=favoriteButton('community-favorites-choice',name);
    const selected=favoritesFromMoments?moments?.isArtistSelected(name):tagKey(name)===tagKey(selectedArtist);

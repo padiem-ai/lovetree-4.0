@@ -11,6 +11,9 @@
 // 정리에서는 [그 순간 보기]를 숨기고, ×·Esc·뒤로가기로 닫으면 onCancel(이번 작업 그만)을 알린다.
 import {videoDuplicateBody} from '../panel-templates/video-dup.mjs';
 import {openDialog} from '../dialog-host.mjs';
+import {t} from '../i18n/index.mjs';
+
+const NOUN_KEYS = new Map([['영상', 'media.kindVideo'], ['사진', 'media.kindPhoto'], ['순간', 'quickAdd.duplicateMoment']]);
 
 export function createVideoDup(deps) {
   const $ = deps.$;
@@ -55,13 +58,14 @@ export function createVideoDup(deps) {
   function open(info = {}) {
     if (pending) { const previous = finish(); previous?.onCancel?.(); }
     pending = info;
-    const noun = info.noun || '영상';
+    const nounKey = info.noun ? NOUN_KEYS.get(info.noun) : 'media.kindVideo';
+    const noun = nounKey ? t(nounKey) : info.noun;
     const eyebrow = $('video-dup-eyebrow');
-    if (eyebrow) eyebrow.textContent = info.eyebrow || '순간 추가';
-    $('video-dup-title').textContent = `이 트리에 같은 ${noun}이 이미 있어요`;
+    if (eyebrow) eyebrow.textContent = info.eyebrow || t('quickAdd.heading');
+    $('video-dup-title').textContent = t('quickAdd.duplicateHeading', {noun});
     const date = info.dateText ? ` (${info.dateText})` : '';
-    const where = info.treeName ? `'${info.treeName}' 트리에 ` : '이 트리에 ';
-    $('video-dup-text').textContent = info.detail || `${where}이미 담은 ${noun}이에요${date}. 그래도 넣을까요?`;
+    const detailKey = info.treeName ? 'quickAdd.duplicateNamedDetail' : 'quickAdd.duplicateDetail';
+    $('video-dup-text').textContent = info.detail || t(detailKey, {name: info.treeName, noun, date});
     $('video-dup-view').hidden = info.showView === false || !info.treeId || !info.momentId;
     openDialog(dialog);
     deps.onModalShown?.();
