@@ -526,3 +526,300 @@ mapTest('휴대폰 전체 판에 자판이 뜨면 위로 밀린 제목과 자판
     '제목과 묶음 단추는 판 자체와 겹치지 않는다');
   assert.deepEqual(await mapCards(page), [], '실제로 보이는 영역은 판이 모두 덮는다');
 });
+
+test('#2622 지도 배치: 제안·미리보기·취소·확인·되돌리기와 공개 철회 (390×740, 1440×900)', { skip: SKIP, timeout: 90000 }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height] of [[390, 740], [1440, 900]]) {
+      const workspace = assistWorkspace({ patch: { m7: { date: '2019-02-01' }, m8: { date: '2019-02-07' } } });
+      const shareId = 'public-test-000000000001';
+      const answers = { 'tree-review': body => body.map?.check_only ? { status: 'ok', map_ready: true } : {
+        status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['m3', 'm5'], branch_id: 'm2', reason: '같은 무대' }],
+        proposals: [{ type: 'branch_move', moment_id: 'm3', branch_id: 'm2' }], considered: 8, remaining: 0
+      } };
+      const { context, page, frame, record } = await openAssist(browser, base,
+        { width, height, workspace, answers, view: 'track56-network.html', touch: width === 390 });
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      try {
+        let shared = true;
+        await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true,
+          trees: shared ? [{ treeId: 't1', shareId }] : [] } }));
+        await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+          enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+        await frame.waitForFunction(() => window.__lt?.labels().length > 0);
+        const positions = () => frame.evaluate(() => Object.fromEntries(window.__lt.nodes
+          .filter(n => n.kind === 'moment').map(n => [n.id, [n.x, n.y]])));
+        // 판과 되돌리기 띠는 iframe 크기를 바꾼다. 각 크기에서 원래 배치와 점마다 비교한다.
+        const settle = () => frame.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          window.__lt.resize();
+        });
+        const original = () => frame.evaluate(() => {
+          const { moments, edges } = window.LTDEMO;
+          const groups = window.LT56Model.pickGroups(moments, edges).map(g => g.ids);
+          const { points } = window.LT56Model.networkLayout(moments, { box: window.__lt.box(), viewportWidth: innerWidth,
+            dotR: 5, firstR: 20, gap: 8, hubR: 9, edges, groups });
+          return Object.fromEntries(moments.map(({ id }) => [id, [points[id].x, points[id].y]]));
+        });
+        const entry = frame.locator('.lt-screen-toolbar .lt-assist-entry');
+        const panel = page.locator('#assist-panel');
+        await entry.click();
+        await panel.waitFor({ state: 'visible' });
+        await settle();
+        const before = await positions();
+        assert.deepEqual(before, await original());
+        const card = panel.locator('[data-tool="move_map_layout"]');
+        const step = key => card.locator(`[data-step="${key}"]`);
+        const click = async key => {
+          const b = step(key);
+          await b.waitFor({ timeout: 5000 });
+          await b.scrollIntoViewIfNeeded();
+          const good = await b.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth &&
+              el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          });
+          assert.ok(good, `${width} ${key}: 단추가 보이고 눌린다`);
+          if (width === 390) await b.tap();
+          else await b.click();
+        };
+        const question = width === 390 ? '2019년 것은 위로' : '흩어진 무대들을 오른쪽에 모아 줘';
+        await askTool(page, question);
+        await step('preview').waitFor({ timeout: 5000 });
+        assert.equal(record.assistCalls[0].lane, 'tree-review');
+        assert.deepEqual(record.assistCalls[0].body, { tree_id: 't1', locale: 'ko', map: { share_id: shareId, check_only: false } });
+        assert.deepEqual(await positions(), before);
+        await click('preview');
+        await step('confirm').waitFor({ timeout: 5000 });
+        assert.deepEqual(await positions(), before);
+        await click('cancel');
+        await card.waitFor({ state: 'detached', timeout: 5000 });
+        assert.deepEqual(await positions(), before);
+        await askTool(page, question);
+        await click('preview');
+        await step('confirm').waitFor({ timeout: 5000 });
+        assert.equal(await card.locator('svg circle').count(), 8);
+        const drawing = await card.evaluate(el => {
+          const log = el.closest('[role="log"]') || el.parentElement;
+          const clip = log.getBoundingClientRect();
+          const figure = el.querySelector('svg').getBoundingClientRect();
+          const sizes = [...el.querySelectorAll('circle')].map(node => node.getBoundingClientRect().width);
+          return { shown: figure.top >= clip.top && figure.bottom <= clip.bottom, large: sizes.filter(w => w >= 6).length };
+        });
+        assert.deepEqual(drawing, { shown: true, large: 2 });
+        assert.match(await card.innerText(), width === 390 ? /위쪽/ : /오른쪽/);
+        assert.doesNotMatch(await panel.innerText(), /undefined|null|NaN/);
+        assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth && document.body.scrollWidth <= innerWidth));
+        assert.deepEqual(await positions(), before);
+        await click('confirm');
+        const undo = page.locator('#undo-feedback:not([hidden]) button');
+        await undo.waitFor({ timeout: 5000 });
+        await panel.waitFor({ state: 'hidden', timeout: 5000 });
+        await settle();
+        const unmoved = await original();
+        await frame.waitForFunction(() => {
+          const canvas = document.getElementById('stage');
+          const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          const pixels = new Uint32Array(data.buffer);
+          return pixels.some(pixel => pixel !== pixels[0]);
+        }, null, { timeout: 5000 });
+        const moved = await positions();
+        const ids = width === 390 ? ['m7', 'm8'] : ['m3', 'm5'];
+        const box = await frame.evaluate(() => window.__lt.box());
+        for (const [id, xy] of Object.entries(moved)) {
+          if (!ids.includes(id)) assert.deepEqual(xy, unmoved[id], `고르지 않은 ${id}의 자리`);
+          else {
+            assert.notDeepEqual(xy, unmoved[id]);
+            assert.ok(width === 390 ? xy[1] < box.y + box.h / 2 : xy[0] > box.x + box.w / 2, JSON.stringify({ id, box, xy }));
+          }
+        }
+        assert.equal(new Set(Object.values(moved).map(String)).size, 8);
+        const drawnIds = await frame.evaluate(() => window.__lt.dots().filter(dot =>
+          dot.x - dot.r >= 0 && dot.x + dot.r <= innerWidth && dot.y - dot.r >= 0 && dot.y + dot.r <= innerHeight
+        ).map(dot => dot.id));
+        assert.ok(ids.every(id => drawnIds.includes(id)), JSON.stringify({ width, ids, drawnIds }));
+        await frame.evaluate(() => window.__lt.resize());
+        assert.deepEqual(await positions(), moved);
+        await undo.click();
+        await settle();
+        await frame.waitForFunction(original => window.__lt.nodes.filter(n => n.kind === 'moment')
+          .every(n => n.x === original[n.id][0] && n.y === original[n.id][1]), await original(), { timeout: 5000 });
+        assert.deepEqual(await positions(), await original());
+        if (!await panel.isVisible()) await entry.click();
+        await panel.waitFor({ state: 'visible' });
+        await settle();
+        assert.deepEqual(await positions(), before);
+        await askTool(page, question);
+        await click('preview');
+        await step('confirm').waitFor({ timeout: 5000 });
+        shared = false;
+        await click('confirm');
+        await card.waitFor({ state: 'detached', timeout: 5000 });
+        await askTool(page, question);
+        await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).last().waitFor({ timeout: 5000 });
+        assert.equal(await card.count(), 0);
+        assert.deepEqual(await positions(), before);
+        assert.equal(record.assistCalls.filter(c => !c.body.map?.check_only).length, 3);
+        assert.equal(record.puts.length, 0);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    }
+  });
+});
+
+mapTest('선택한 묶음의 이동만 적용하고, 확인 중 취소·다른 묶음 선택·금지 동작은 반영하지 않는다', {
+  width: 1440, height: 900, workspace: assistWorkspace({ patch: { m7: { date: '2026-02-01' }, m8: { date: '2026-02-07' } } })
+}, async ({ page, frame, record }) => {
+  await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true,
+    trees: [{ treeId: 't1', shareId: 'public-test-000000000001' }] } }));
+  await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+    enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+  let checks = 0, reviews = 0;
+  let release, started;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const checking = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/ai-assist/tree-review', async route => {
+    if (route.request().postDataJSON().map.check_only) {
+      if (++checks === 2) {
+        started();
+        await blocked;
+      }
+      return route.fulfill({ json: { status: 'ok', map_ready: true } });
+    }
+    reviews++;
+    return route.fulfill({ json: { status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['m1', 'm2'] }],
+      proposals: [{ type: 'tag_change', moment_id: 'm1', tags: ['새 태그'] }] } });
+  });
+  const pick = i => frame.locator(`#mobileRibbon button[data-i="${i}"]`).click();
+  await pick(1);
+  await frame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+  const panel = page.locator('#assist-panel');
+  const card = panel.locator('[data-tool="move_map_layout"]');
+  const step = key => card.locator(`[data-step="${key}"]`);
+  const coordinates = () => frame.evaluate(() => window.__lt.nodes.map(n => [n.id, n.x, n.y]));
+  const ask = async () => {
+    await askTool(page, '이 묶음을 왼쪽으로 옮겨 줘');
+    await step('preview').click({ timeout: 5000 });
+    await step('confirm').waitFor({ timeout: 5000 });
+  };
+  await ask();
+  assert.match(await card.innerText(), /무대 7 .*무대 8/s);
+  assert.doesNotMatch(await card.innerText(), /무대 1 |새 태그/);
+  const before = await coordinates();
+  try {
+    await step('confirm').click();
+    await checking;
+    await step('cancel').click();
+  } finally { release(); }
+  await card.waitFor({ state: 'detached' });
+  assert.deepEqual(await coordinates(), before);
+  await ask();
+  await pick(0);
+  await step('confirm').click();
+  await card.waitFor({ state: 'detached' });
+  assert.deepEqual(await coordinates(), before);
+  for (const text of ['지도를 공개해 줘', '이 묶음을 지워 줘', '남의 트리로 옮겨 줘']) {
+    await askTool(page, text);
+    assert.equal(await card.count(), 0);
+  }
+  assert.equal(record.assistCalls.length, 0);
+  assert.equal(reviews, 2);
+  await pick(1);
+  await ask();
+  await step('confirm').click();
+  await page.locator('#undo-feedback:not([hidden]) button').waitFor({ timeout: 5000 });
+  await frame.waitForFunction(() => {
+    const { x, w } = window.__lt.box();
+    return window.__lt.nodes.filter(n => n.id === 'm7' || n.id === 'm8').every(n => n.x < x + w / 2);
+  }, null, { timeout: 5000 });
+  assert.equal(record.puts.length, 0);
+});
+
+mapTest('다른 사람이 공개한 지도 방문 중에는 자리 제안도 점검 요청도 하지 않는다', {}, async ({ page, record }, base) => {
+  const shareId = 'public-test-000000000001';
+  const tree = { ...record.workspace.state.trees[0], id: shareId };
+  await page.route('**/api/public/visits/' + shareId, route => route.fulfill({ json: { ok: true, tree,
+    visit: { shareId, view: 'network', entryMomentId: tree.moments[0].id, prefs: {} } } }));
+  await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+    enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+  await page.goto(`${base}/v41/#visit/${shareId}/map`);
+  await page.locator('#lt-visitor-caption .lt-plate-name').waitFor();
+  await page.waitForFunction(() => document.getElementById('view')?.contentWindow?.__lt?.labels().length > 0);
+  const map = page.frameLocator('#view');
+  const positions = () => map.locator('#stage').evaluate(el => el.ownerDocument.defaultView.__lt.nodes.map(n => [n.x, n.y]));
+  await map.locator('.lt-screen-toolbar .lt-assist-entry').click({ timeout: 5000 });
+  const panel = page.locator('#assist-panel');
+  await panel.locator('textarea[enterkeyhint="send"]').waitFor({ timeout: 5000 });
+  const before = await positions();
+  await askTool(page, '이 순간을 위로 옮겨 줘');
+  await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await panel.locator('[data-tool="move_map_layout"]').count(), 0);
+  assert.deepEqual(await positions(), before);
+  assert.equal(record.assistCalls.length, 0);
+  assert.equal(record.puts.length, 0);
+});
+
+mapTest('휴대폰에서 현재 묶음 밖 점을 이동시키거나 선택한 묶음을 점 하나로 오인하지 않는다', {
+  width: 390, height: 740, touch: true, workspace: assistWorkspace({ patch: { m7: { date: '2019-02-01' }, m8: { date: '2019-02-07' } } }),
+  answers: { 'tree-review': { status: 'ok', findings: [], proposals: [] } }
+}, async ({ page, frame, record }) => {
+  await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true,
+    trees: [{ treeId: 't1', shareId: 'public-test-000000000001' }] } }));
+  await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+    enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+  await frame.locator('#mobileRibbon button[data-i="1"]').tap({ timeout: 5000 });
+  await frame.locator('.lt-screen-toolbar .lt-assist-entry').tap({ timeout: 5000 });
+  const panel = page.locator('#assist-panel');
+  await panel.locator('textarea[enterkeyhint="send"]').waitFor({ timeout: 5000 });
+  await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const snapshot = () => frame.evaluate(() => ({
+    shown: window.__lt.dots().map(dot => dot.id),
+    coords: window.__lt.nodes.map(n => [n.id, n.x, n.y]),
+    selected: window.__lt.state.selected?.id ?? null
+  }));
+  const before = await snapshot();
+  assert.equal(before.selected, null);
+  assert.ok(before.shown.length && !before.shown.some(id => id === 'm7' || id === 'm8'), JSON.stringify(before.shown));
+  for (const [request, notice] of [
+    ['2019년 것은 위로', '전체 지도로 돌아가서 다시 요청해 주세요.'],
+    ['이 점을 왼쪽으로 옮겨 줘', '지도의 점이나 묶음을 고르고 옮길 방향을 알려 주세요.']
+  ]) {
+    await askTool(page, request);
+    await panel.getByText(notice, { exact: true }).or(panel.locator('[data-tool="move_map_layout"]')).first().waitFor({ timeout: 5000 });
+    assert.equal(await panel.locator('[data-tool="move_map_layout"]').count(), 0, request);
+    assert.ok(await panel.getByText(notice, { exact: true }).isVisible());
+    assert.deepEqual(await snapshot(), before);
+  }
+  const choose = panel.getByText('지도의 점이나 묶음을 고르고 옮길 방향을 알려 주세요.', { exact: true });
+  const count = await choose.count();
+  await askTool(page, '이 묶음에서 점 한 개만 왼쪽으로 옮겨 줘');
+  const card = panel.locator('[data-tool="move_map_layout"]');
+  await choose.nth(count).or(card).first().waitFor({ timeout: 5000 });
+  assert.equal(await card.count(), 0, '묶음 전체를 한 점으로 대신하지 않는다');
+  assert.ok(await choose.nth(count).isVisible());
+  assert.deepEqual(await snapshot(), before);
+  assert.equal(record.puts.length, 0);
+});
+
+for (const enabled of [true, false]) {
+  mapTest(`지도 배치 ${enabled ? '켜짐' : '꺼짐'}: 이름에 지우가 들어간 영상 찾기는 기존 찾기 제안을 연다`, {
+    width: 1440, height: 900
+  }, async ({ page, frame, record }) => {
+    await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+      enabled: true, findEnabled: true, screenContextEnabled: true, toolExecutionEnabled: enabled, reviewEnabled: enabled } }));
+    await frame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+    const request = '지우의 무대를 찾아 줘';
+    await askTool(page, request);
+    const panel = page.locator('#assist-panel');
+    await panel.locator('button[data-find-offer]').waitFor({ timeout: 5000 });
+    assert.equal(await panel.locator('button[data-find-offer]').getAttribute('data-find-offer'), request);
+    const description = '지우가 오른쪽으로 이동한 직캠을 찾아 줘';
+    await askTool(page, description);
+    const offer = panel.locator(`button[data-find-offer="${description}"]`);
+    await offer.waitFor({ timeout: 5000 });
+    assert.ok(await offer.isVisible());
+    assert.equal(await panel.locator('[data-tool="move_map_layout"]').count(), 0);
+    assert.equal(record.assistCalls.length, 0);
+  });
+}

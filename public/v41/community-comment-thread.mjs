@@ -1,9 +1,15 @@
+import {getLang,t} from './i18n/index.mjs';
 // #1846 2단계 — 댓글에 답글(한 단계) 그리기. 트리 댓글·순간 댓글(판의 순간 목록·쇼츠 댓글 창)이 같은 한 벌을 쓴다.
-// · 답글은 부모 댓글 바로 아래에 들여 써서 보인다. 답글에는 '답글' 단추를 두지 않는다(한 단계).
+// · 답글은 부모 댓글 바로 아래에 들여 써서 보인다. 답글에는 t('explore.replyAction') 단추를 두지 않는다(한 단계).
 // · 답글이 많으면 처음 몇 개만 보이고 '답글 N개 더 보기'로 편다.
 // · 지워진 부모는 '지워진 댓글이에요' 자리 표시로 남고, 그 아래 답글은 그대로 보인다(부모에는 답글을 달 수 없다).
-// · '답글'을 누르면 그 댓글 바로 아래에 쓰기 칸이 열린다. 로그인 안내는 지금 댓글 쓰기와 같은 requireLogin 한 벌을 쓴다.
+// · t('explore.replyAction')을 누르면 그 댓글 바로 아래에 쓰기 칸이 열린다. 로그인 안내는 지금 댓글 쓰기와 같은 requireLogin 한 벌을 쓴다.
 export const REPLY_PREVIEW_COUNT=3;
+
+export function commentErrorMessage(answer,fallback){
+ if(getLang()==='ko')return answer?.message||fallback;
+ return answer?.code==='comment_empty'?t('explore.commentRequired'):fallback;
+}
 
 export function commentThreads(list){
  const top=[],byParent=new Map();
@@ -25,7 +31,7 @@ function deletedRow(){
  row.className='community-comment is-deleted';
  const note=document.createElement('p');
  note.className='community-muted';
- note.textContent='지워진 댓글이에요.';
+ note.textContent=t('explore.commentDeleted');
  row.append(note);
  return row;
 }
@@ -47,7 +53,7 @@ function repliesGroup(replies,rowFor,visibleReplies,onRestore){
   if(!expanded&&replies.length>visibleReplies){
    const more=document.createElement('button');
    more.type='button';more.className='community-link community-replies-more';
-   more.textContent=`답글 ${replies.length-visibleReplies}개 더 보기`;
+   more.textContent=t('explore.moreReplies', {count:replies.length-visibleReplies});
    more.setAttribute('aria-expanded','false');
    more.onclick=()=>{expanded=true;paint();};
    parts.push(more);
@@ -62,7 +68,7 @@ function deletedRowWithRestore(comment,onRestore){
  const row=deletedRow();
  if(comment.canRestore===true&&onRestore){
   const button=document.createElement('button');
-  button.type='button';button.className='community-link';button.textContent='되살리기';
+  button.type='button';button.className='community-link';button.textContent=t('explore.commentRestore');
   button.onclick=()=>onRestore(comment,button);
   toolsBox(row).append(button);
  }
@@ -84,7 +90,7 @@ export function threadNodes({threads,rowFor,formFor,onRestore=null,requireLogin=
    nodes.push(slot);
    const tools=row.querySelector('.community-comment-tools')||toolsBox(row);
    const button=document.createElement('button');
-   button.type='button';button.className='community-link community-reply-open';button.textContent='답글';
+   button.type='button';button.className='community-link community-reply-open';button.textContent=t('explore.replyAction');
    button.setAttribute('aria-expanded','false');
    button.onclick=()=>{
     if(!slot.hidden){slot.hidden=true;slot.replaceChildren();button.setAttribute('aria-expanded','false');return;}

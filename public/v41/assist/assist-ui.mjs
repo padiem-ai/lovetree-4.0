@@ -3,6 +3,7 @@
 // #2567 2번: 쉬운 추가 판에서 글 질문은 기존 영상 검색(#2581 서버 길)으로 후보 카드를 그린다.
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
 import { toolCard } from './tool-card.mjs';
+import { createMapLayoutTool } from './map-layout-tool.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
@@ -70,6 +71,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     return node;
   };
 
+  const mapLayout = createMapLayoutTool({ h, t, engine, store, getContext, close: () => closePanel() });
+
   // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
   function askNoticeText(result) {
     if (result?.partial) return t('assist.question.stopped');
@@ -113,7 +116,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     });
     const form = h('form', { class: 'lt-assist-compose' }, notice, suggestToggle, input, send);
     const sync = () => {
-      const busy = engine.isRunning() || findBusy;
+      const busy = engine.isRunning() || findBusy || mapLayout.busy();
       send.disabled = busy || !input.value.trim();
       input.readOnly = busy;
       send.textContent = busy ? '…' : '↑';
@@ -167,6 +170,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         return;
       }
       const question = input.value.trim();
+      if (!activeCard && mapLayout.ask(question)) {
+        input.value = '';
+        sync();
+        return;
+      }
       const findEntry = engine.suggestions().find((entry) => entry.feature.id === 'find');
       if (matchFindIntent(question) && findEntry?.availability.ok && !findEntry.availability.hidden) {
         store.add({ role: 'user', kind: 'text', text: question, featureId: 'find' });
@@ -398,7 +406,10 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         });
         return;
       }
-      if (event.target.closest?.('.lt-assist-stop')) engine.cancel();
+      if (event.target.closest?.('.lt-assist-stop')) {
+        if (mapLayout.busy()) mapLayout.dismiss();
+        else engine.cancel();
+      }
       const pick = event.target.closest?.('button[data-quickadd-url]');
       if (pick && !pick.disabled) {
         // 후보를 고르면 쉬운 추가 창 주소 칸에 넣고(저장은 사용자가 담기를 눌러야 한다) 판을 닫는다.
@@ -615,10 +626,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     }
     const offer = !card && engine.proposal?.();
     if (offer) nodes.push(pendingTool(offer));
+    const placement = !card && view.composer && mapLayout.card();
+    if (placement) nodes.push(placement);
     view.log.replaceChildren(...nodes);
     if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
-    if (messages.length !== lastCount || engine.isRunning() || offer) view.log.scrollTop = view.log.scrollHeight;
-    const busy = engine.isRunning();
+    const busy = engine.isRunning() || mapLayout.busy();
+    if (messages.length !== lastCount || busy || offer || placement) view.log.scrollTop = view.log.scrollHeight;
     if (view.composer) {
       view.suggest.hidden = !!card || !suggestOpen;
       view.composer.suggestToggle.setAttribute('aria-expanded', String(!view.suggest.hidden));
@@ -752,6 +765,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   function resetComposer() {
+    mapLayout.dismiss();
     engine.dismissTool?.();
     if (activeCard) size = activeCard.previousSize;
     activeCard?.onClose();
@@ -776,6 +790,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (!view || view.root.hidden) return;
     if (activeCard?.busy()) return;
     if (activeCard) resetComposer();
+    mapLayout.dismiss();
     engine.dismissTool?.();
     view.root.hidden = true;
     document.body.classList.remove('lt-assist-open');

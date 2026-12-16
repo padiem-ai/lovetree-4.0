@@ -1,3 +1,4 @@
+import ko from '../public/v41/i18n/ko.mjs';
 // #429 2/2 — 첫 화면 카드 배치 계약(불투명·크기·밝기 깊이·가운데 안전 구역·폭별 카드 수 상한)과
 // 둘러보기 감상자 차단 문구("발견" → "둘러보기"). 소스 계약은 정규식, DOM 검증은 별도 브라우저 시험에서 한다.
 import test from 'node:test';
@@ -84,7 +85,9 @@ test('#457 좁은 화면(≤650): 가로는 먼저 화면 안으로 당기고, �
 });
 
 test('둘러보기 감상자 차단 문구에 "발견"이 남지 않는다', () => {
-  assert.match(community, /내 둘러보기 목록에서 숨길까요\?/);
-  assert.match(community, /내 둘러보기 목록에서 숨겼어요\./);
-  assert.doesNotMatch(community, /발견 목록/);
+  const confirm = ko['explore.blockConfirm'];
+  const done = ko['explore.blockDone'];
+  assert.match(confirm, /내 둘러보기 목록에서 숨길까요\?/);
+  assert.match(done, /내 둘러보기 목록에서 숨겼어요\./);
+  assert.doesNotMatch(`${community}\n${confirm}\n${done}`, /발견 목록/);
 });

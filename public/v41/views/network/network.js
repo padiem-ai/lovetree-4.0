@@ -585,6 +585,13 @@
               return { id: c.id, x: p.x, y: p.y, r: Math.max(8, c.hubR * state.scale) };
             }),
     box: () => readBounds().BOX,
+    place: layout.place,
+    placementGroups() {
+      const tag = state.view === 'tag';
+      const groups = tag ? TAG_GROUPS : state.view === 'network' ? GROUPS : [];
+      const hubs = tag ? TAG_CLUSTERS : CLUSTERS;
+      return groups.map((g, i) => ({ id: hubs[i].id, ids: g.ids, name: g.name, hub: hubs[i] })).filter(g => !g.hub.shelf);
+    },
     labels: renderer.labels,
     edgeSegments: renderer.edgeSegments,
     fan: () => !!readBounds().NETFIT?.fan,
@@ -859,6 +866,7 @@
       }
     });
     while (clusterPathIds.length < CLUSTERS.length) clusterPathIds.push([]);
+    layout.clearPlaces();
     nodes.length = 0;
     LTDEMO.moments.forEach((m, i) => {
       const ci = GROUP_INDEX.get(m.id) ?? 0,

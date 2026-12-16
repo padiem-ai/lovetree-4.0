@@ -1,17 +1,17 @@
 // 빠른 추가 화면 (#빠른 추가 ②, 2026-11-09 · 디자인 #343, 2026-11-10).
 // 판정·문구·추출은 ../quick-add.mjs의 순수 함수가 맡고, 이 파일은 DOM만 만진다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url}))을 그대로 부른다 — 화면은 이름만 쓴다.
+import {displayGeneratedMomentTitle} from '../i18n/generated-moment-title.mjs';
 import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
 import {safeTiktokThumbnail, safeVimeoThumbnail} from '../public-thumbnail.mjs';
 import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, QUICK_STAR_TEXT, quickStarLabel, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
+import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeName, quickDuplicateDate, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, QUICK_STAR_TEXT, quickStarLabel, quickSavedTreeText, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
-import {formatDisplayDate} from '../book-usability.mjs';
 // #627 PR B: 담은 직후 안내에 붙는 꼬리표 줄 — 그리기·누르기는 tag-line.mjs 한 벌, 규칙은 tag-model.mjs 한 벌.
 // 저장은 deps.saveTags(셸 tag-save.mjs)가 기존 경로로 keywords만 바꾼다. 쓰기 창 자체 흐름은 바꾸지 않는다.
 import {renderTagLine} from '../tag-line.mjs';
@@ -65,7 +65,7 @@ export function createQuickAdd(deps) {
   // 진입 가드는 기존 openEditor와 같은 문구·같은 순서다(예시 → 로그인, 읽기 전용 → 안내+설정 "내 데이터").
   function ensureWritable() {
     // #1443 2단계: 방문 읽기 전용 신호 — 끌어다 놓기·붙여넣기 입구도 담지 않는다.
-    if (isVisitMode()) { deps.notify('방문 중에는 순간을 담을 수 없어요.'); return false; }
+    if (isVisitMode()) { deps.notify(t('quickAdd.visitReadOnly')); return false; }
     const member = deps.getMember();
     if (!member?.snapshot().owned) { deps.openLoginStart('new-tree'); return false; }
     // #453 A: 예시를 둘러보는 중이면 내 기록으로 돌아와 같은 창을 열어 준다.
@@ -244,12 +244,12 @@ export function createQuickAdd(deps) {
         // 부르지 않고 실패를 돌려준다(꼬리표 줄이 칩을 꺼진 모양으로 되돌리고 다시 시도 안내를 보인다).
         const trees = deps.listTrees?.();
         const tree = trees ? trees.find((t) => (t.moments || []).some((m) => m.id === momentId)) : null;
-        if (trees && !tree) return tagSaveFailure({ ok: false, error: '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.' });
+        if (trees && !tree) return tagSaveFailure({ ok: false, error: t('quickAdd.tagMissing') });
         const saved = deps.saveTags({ treeId: (tree || trees?.find((t) => t.id === result.treeId))?.id || result.treeId, momentId, keywords, dismissedTagSuggestions });
         if (saved?.ok === false) {
-          return tagSaveFailure({ ...saved, error: saved.error === 'readonly' ? '지금은 태그를 바꿀 수 없어요.'
-            : saved.error === 'notfound' ? '이 순간을 찾을 수 없어요. 순간을 다시 열어 붙여 주세요.'
-            : '태그를 저장하지 못했어요. 다시 시도해 주세요.' });
+          return tagSaveFailure({ ...saved, error: saved.error === 'readonly' ? t('quickAdd.tagReadOnly')
+            : saved.error === 'notfound' ? t('quickAdd.tagMissing')
+            : t('quickAdd.tagSaveError') });
         }
         lightSavedNotice(result);
         return saved;
@@ -259,7 +259,7 @@ export function createQuickAdd(deps) {
     // 하은 2회차 손질 ②(261116): 꼬리표 저장이 실패하면 '✓ 담았어요' 안내가 성공을 말하면 안 된다 —
     // 창 안 안내·떠 있는 안내 두 모양 다 실패를 말한다.
     function tagSaveFailure(saved) {
-      const text = '태그를 붙이지 못했어요';
+      const text = t('quickAdd.tagFailed');
       if ($('write-panel').open) {
         const notice = $('quick-notice');
         if (notice) { notice.textContent = text; notice.hidden = false; }
@@ -272,7 +272,7 @@ export function createQuickAdd(deps) {
   }
 
   function fallbackTitle(url) {
-    try { return suggestMomentTitle({url}) || ''; } catch { return ''; }
+    try { return suggestMomentTitle({url}, displayGeneratedMomentTitle) || ''; } catch { return ''; }
   }
 
   // ---- 담을 트리 한 줄(#638, 고른 트리 우선) ----
@@ -280,7 +280,7 @@ export function createQuickAdd(deps) {
   // 순서도 같게 inbox('모아둔 순간')를 먼저 놓는다.
   function treeChoices() {
     const trees = deps.listTrees?.() || [];
-    return trees.map(tree => ({ id: String(tree?.id || ''), name: displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'), inbox: tree?.inbox === true })).filter(tree => tree.id);
+    return trees.map(tree => ({ id: String(tree?.id || ''), name: displayTreeTitle(quickTreeName(tree)), inbox: tree?.inbox === true })).filter(tree => tree.id);
   }
   // #2626 2: ★('늘 열릴 트리')로 정한 트리 — 설정 한 벌(늘 같은 트리)의 fixed가 그 표시다. 없으면 빈 값.
   function starredTreeId() {
@@ -297,7 +297,7 @@ export function createQuickAdd(deps) {
   function selectedTreeName() {
     const choices = treeChoices();
     const found = choices.find(tree => tree.id === quickTreeId) || choices.find(tree => tree.inbox) || choices[0];
-    return found?.name || QUICK_INBOX_LABEL;
+    return found?.name || t('quickAdd.inbox');
   }
   // 담기 창의 트리 한 줄: '○○에 담겨요'(#2626 4: 트리 이름만 금색·굵게) + 그 자리에서 바꾸는 고르기.
   // #2626 2: 브라우저 기본 select 대신 우리 모양 목록(단추+listbox)으로 바꾼다 — 키보드·화면 읽기 지원 유지.
@@ -369,13 +369,14 @@ export function createQuickAdd(deps) {
         const nameSpan = doc.createElement('span');
         nameSpan.className = 'quick-tree-name';
         nameSpan.textContent = name;
+        const marker = '\u0000';
+        const copy = quickTarget ? quickTreeAfterText(quickTarget.title, marker) : quickTreeLineText(marker);
+        const split = copy.lastIndexOf(marker);
+        const lead = doc.createElement('span');
         const tail = doc.createElement('span');
-        tail.textContent = '에 담겨요';
-        if (quickTarget) {
-          const lead = doc.createElement('span');
-          lead.textContent = `${quickTarget.title} 다음에 `;
-          line.replaceChildren(lead, nameSpan, tail);
-        } else line.replaceChildren(nameSpan, tail);
+        lead.textContent = copy.slice(0, split);
+        tail.textContent = copy.slice(split + marker.length);
+        line.replaceChildren(...(lead.textContent ? [lead] : []), nameSpan, tail);
       }
     }
     const submit = $('quick-submit');
@@ -699,9 +700,9 @@ export function createQuickAdd(deps) {
     return title ? { mediaMetadata: { title } } : {};
   }
 
-  // 저장될 제목(안내 줄 요약)은 저장과 같은 규칙·같은 입력으로 계산한다 — 화면과 저장이 어긋나지 않게.
-  function savedTitleFor(url) {
-    try { return suggestMomentTitle({url, mediaMetadata: quickMediaTitle(url).mediaMetadata}) || ''; } catch { return ''; }
+  // 꼬리표 제안에는 저장 제목을 쓰고, 안내 줄에서만 자동 생성 문구를 번역한다.
+  function savedTitleFor(input, formatGenerated) {
+    try { return suggestMomentTitle(input, formatGenerated) || ''; } catch { return ''; }
   }
 
   // 저장 한 번 = member.apply('quickAdd', {url, treeId?, mediaMetadata?}). #638: 지금 고른 트리(quickTreeId)에 담는다 —
@@ -713,8 +714,8 @@ export function createQuickAdd(deps) {
   function sameVideoNotice(trees, treeId, url) {
     const others = treesWithSameVideo(trees, { excludeTreeId: treeId, url });
     if (!others.length) return '';
-    const names = others.map(tree => displayTreeTitle(String(tree?.title || tree?.subject || '') || '트리'));
-    return names.length === 1 ? `'${names[0]}' 트리에도 있어요` : `'${names[0]}' 외 ${names.length - 1}개 트리에도 있어요`;
+    const names = others.map(tree => displayTreeTitle(quickTreeName(tree)));
+    return names.length === 1 ? t('quickAdd.alsoOne', {name: names[0]}) : t('quickAdd.alsoSeveral', {name: names[0], count: names.length - 1});
   }
   const retryAllowed = (status) => ['offline', 'rejected'].includes(status?.phase) && status.actions?.some(a => a.name === 'retry');
   const failedSave = (status) => ['offline', 'rejected', 'conflict', 'login'].includes(status?.phase);
@@ -737,7 +738,7 @@ export function createQuickAdd(deps) {
     if (status?.phase !== 'synced' || status.dirty) { paintSaveStatus(status); return; }
     pendingSave = null;
     if (deps.getSource() !== 'server' || isVisitMode()) return;
-    const { member, url, result, savedTitle, titleNeeded } = item;
+    const { member, url, result } = item;
     if (!canRefine(result) || (member.hasMoment && !member.hasMoment(result.treeId, result.momentId))) {
       renderPreview();
       if ($('write-panel').open) $('quick-error').textContent = t('header.unsavedFailed');
@@ -749,7 +750,7 @@ export function createQuickAdd(deps) {
       renderPreview();
       if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
     } else if ($('write-panel').open) renderPreview();
-    showSaved(url, result, savedTitle, titleNeeded);
+    showSaved(item);
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result.treeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
     deps.installPromptRefresh?.();
@@ -799,7 +800,7 @@ export function createQuickAdd(deps) {
           treeId: quickTreeId,
           momentId: dup.id,
           treeName: selectedTreeName(),
-          dateText: formatDisplayDate(dup.date, 'long'),
+          dateText: quickDuplicateDate(dup.date),
           noun: sameMomentNoun({ url }),
           onContinue: () => { saveUrl(url, { force: true }); },
         });
@@ -823,11 +824,12 @@ export function createQuickAdd(deps) {
       pendingTitleFill = { treeId: result.treeId, momentId: result.momentId, videoId: parsed.videoId, url };
       void loadYouTubeTitle(parsed.videoId, null, -1);
     }
-    const savedTitle = savedTitleFor(url);
+    const titleInput = { url, mediaMetadata: input.mediaMetadata };
+    const savedTitle = savedTitleFor(titleInput);
     // #791: 틱톡 제목을 못 받았으면 담은 뒤 안내에 '제목을 적어 주세요'를 붙인다.
     const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
-    pendingSave = { member, url, result, savedTitle, titleNeeded };
+    pendingSave = { member, url, result, titleInput, savedTitle, titleNeeded };
     onSaveStatus(member.status());
     return true;
   }
@@ -838,13 +840,13 @@ export function createQuickAdd(deps) {
     button.dataset.treeId = result?.treeId || '';
     button.dataset.momentId = result?.momentId || '';
   }
-  function showSaved(url, result, savedTitle = '', titleNeeded = false) {
+  function showSaved({url, result, titleInput, savedTitle, titleNeeded}) {
     const parsed = parseQuickUrl(url, describe);
     const thumb = parsed.status === 'ok' && parsed.kind === 'youtube' ? parsed.thumb : '';
     // #791 2단계: 제목 안내 문구는 플랫폼별로 고른다(문장은 같다).
     const titleNote = titleNeeded ? ' ' + t(parsed.kind === 'vimeo' ? 'vimeo.titleNeeded' : 'tiktok.titleNeeded') : '';
     if ($('write-panel').open) {
-      $('quick-notice').textContent = savedNoticeText(savedTitle) + titleNote;
+      $('quick-notice').textContent = savedNoticeText(savedTitleFor(titleInput, displayGeneratedMomentTitle)) + titleNote;
       $('quick-notice').hidden = false;
       setRefineTarget($('quick-refine'), result);
       renderQuickTagline($('quick-tagline'), result, savedTitle);
@@ -872,7 +874,7 @@ export function createQuickAdd(deps) {
     const treeId = tree ? tree.id : (trees ? '' : button.dataset.treeId);
     if ($('write-panel').open) deps.requestClose?.('write-panel');
     $('quick-saved').hidden = true;
-    if (!treeId || !momentId) { deps.notify('모아둔 순간에서 그 순간을 직접 열어 주세요.'); return; }
+    if (!treeId || !momentId) { deps.notify(t('quickAdd.openInInbox')); return; }
     deps.choose(treeId, momentId);
     deps.openEditor('edit');
   }
@@ -983,7 +985,7 @@ export function createQuickAdd(deps) {
       scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||'',treeId:quickTreeId});
     }catch(error){
       scoutLoader=null;
-      $('quick-error').textContent='확인 창을 열지 못했어요. 다시 시도해 주세요.';
+      $('quick-error').textContent=t('quickAdd.reviewFailed');
     }
   }
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};

@@ -71,13 +71,13 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
 
 const exploreSettingsJobs = [
   // #2520: 북마크 마무리 시험은 둘러보기·설정 소유를 유지한 채 screen-home-detail로 옮겼다.
-  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-moments', 'screen-map-a'
+  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-moments', 'screen-map-a', 'screen-shelf'
 ];
 const shellJobs = [
   // 2026-12-12: 가운데 순간 추가 시험(shell 소유)이 screen-home에서 screen-home-detail로 옮겨 셸 선택도 그 잡으로 간다.
   // 같은 날 셸·설정·나머지 잡을 나눠(screen-shell-extra-b) 셸·설정 선택에도 그 잡이 함께 든다.
   'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell',
-  'screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-book-screen'
+  'screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-shelf', 'screen-book-screen'
 ];
 const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
 
