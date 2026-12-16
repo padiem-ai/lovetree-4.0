@@ -327,6 +327,57 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // 보기 전환과 크기 변경에서 지금 보이는 판의 좌표만 계산한다.
   // 자리만 현재 지도·보기 안에서 덮어쓴다. 보드의 x/y, 부모, 연결, 태그는 바꾸지 않는다.
   const placements = new Map();
+  // #2622: 저장한 배치(트리 문서의 mapLayout)를 보기별 자리로 되살린다. 없으면 자동 배치 그대로다.
+  function seedPlacements() {
+    const view = state.view;
+    if (placements.has(view) || !BOX) return;
+    const entry = LTDEMO.mapLayout?.views?.[view];
+    if (!entry || typeof entry !== 'object') return;
+    const hubs = view === 'tag' ? TAG_CLUSTERS : view === 'network' ? CLUSTERS : [];
+    const map = new Map();
+    for (const n of nodes) {
+      const p = entry.points?.[n.id];
+      if (Array.isArray(p) && p.length === 2) map.set(n, { x: p[0], y: p[1] });
+    }
+    for (const h of hubs) {
+      const p = entry.hubs?.[h.id];
+      if (Array.isArray(p) && p.length === 2) map.set(h, { x: p[0], y: p[1] });
+    }
+    if (map.size) placements.set(view, map);
+  }
+  // 저장이 되는 보기 — 이어진 길(network)과 묶음(tag)뿐이다. 시간 순은 날짜 순서 줄이라 자리를 담지 않는다.
+  const SAVED_VIEWS = ['network', 'tag'];
+  // 지금 자리를 저장할 모양(비율 좌표)으로 돌려준다. 비어 있으면 null(자동 배치).
+  // 이 화면에서 아직 건드리지 않은 보기의 저장 자리는 문서에 있던 값을 그대로 둔다 — 한 보기를 옮겼다고 다른 보기의 저장이 사라지지 않게.
+  function layoutSnapshot() {
+    const views = {};
+    for (const [view, entry] of Object.entries(LTDEMO.mapLayout?.views || {})) {
+      if (SAVED_VIEWS.includes(view) && !placements.has(view)) views[view] = entry;
+    }
+    for (const [view, map] of placements) {
+      if (!SAVED_VIEWS.includes(view)) continue;
+      const points = {}, hubs = {};
+      for (const [n, p] of map) {
+        const pair = [Math.round(p.x * 10000) / 10000, Math.round(p.y * 10000) / 10000];
+        if (n.kind === 'moment') points[n.id] = pair;
+        else hubs[n.id] = pair;
+      }
+      if (Object.keys(points).length || Object.keys(hubs).length) views[view] = { points, hubs };
+    }
+    return Object.keys(views).length ? { views } : null;
+  }
+  // 저장 응답을 받은 뒤 화면을 문서의 자리(LTDEMO.mapLayout)로 다시 맞춘다.
+  function applySavedLayout() {
+    placements.clear();
+    layoutForView();
+    scheduleDraw();
+  }
+  // 자동 배치로 되돌리기: 저장한 자리를 모두 지우고 자동 배치로 다시 그린다(LTDEMO.mapLayout은 null이어야 한다).
+  function resetLayout() {
+    applySavedLayout();
+    fitMapView();
+    scheduleDraw();
+  }
   function showPlacements() {
     const saved = placements.get(state.view);
     if (!saved) return;
@@ -359,6 +410,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     };
   }
   function layoutForView() {
+    seedPlacements();
     if (state.view === 'tag') {
       layoutTag();
       applyPoints(TAGFIT);
@@ -574,5 +626,5 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }, 2300);
   }
   function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
-  return {place,clearPlaces:()=>placements.clear(),measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
+  return {place,clearPlaces:()=>placements.clear(),layoutSnapshot,applySavedLayout,resetLayout,seedPlacements,measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }
