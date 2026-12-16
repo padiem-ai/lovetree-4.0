@@ -56,7 +56,7 @@
     hintText.className = 'lt1359-next';
     hintText.textContent = screen === 'board'
       ? tr('board.wideBoardHint', '새 순간을 더하고 보드에서 관계를 이어 보세요.')
-      : '순간을 연결하면 기억의 길이 지도에 펼쳐집니다.';
+      : tr('map.wideHint', '순간을 연결하면 기억의 길이 지도에 펼쳐집니다.');
     panel.append(header, count, heading, list, hintText);
     app.append(panel);
   };

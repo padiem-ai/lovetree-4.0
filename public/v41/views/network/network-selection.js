@@ -1,7 +1,16 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
+const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
+const displayGroupName = name => {
+  const matched = /^(\d{4})년\s+(\d{1,2})월/.exec(String(name || ''));
+  if (!matched || globalThis.LT41_I18N?.getLang?.() !== 'en') return name;
+  const month = new Date(Date.UTC(Number(matched[1]), Number(matched[2]) - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  return tr('map.monthSingle', { year: matched[1], month }, `${month} ${matched[1]}`);
+};
 function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
   let {BOX,NETFIT}=initialBounds;
+  addEventListener('load', () => { setupMobileRibbon(); globalThis.LT41_I18N?.onLangChange?.(() => setupMobileRibbon()); }, { once: true });
+  addEventListener('load', () => { setupMobileRibbon(); globalThis.LT41_I18N?.onLangChange?.(() => setupMobileRibbon()); }, { once: true });
   function setupMobileRibbon() {
     const r = $('mobileRibbon');
     if (!r) return;
@@ -9,8 +18,9 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     if (state.view === 'tag') {
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         const b = document.createElement('button');
-        const full = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name} · ${c.count}개`;
-        b.textContent = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name}`;
+        const index = TAG_CLUSTERS.indexOf(c) + 1;
+        const full = tr('map.groupLabel', { index, name: c.name, count: c.count }, `${index}묶음 · ${c.name} · ${c.count}개`);
+        b.textContent = tr('map.groupCount', { index, name: c.name }, `${index}묶음 · ${c.name}`);
         b.setAttribute('aria-label', full);
         b.title = full;
         b.dataset.i = c.index;
@@ -18,7 +28,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         r.appendChild(b);
       });
     } else if (state.view === 'network' && !NETFIT?.compact && !NETFIT?.fan) {
-      const yearRe = /^(\d{4}년 )/;
+      const yearRe = /^(\d{4}년 )|([A-Z][a-z]{2} \d{4} · )/;
       const years = CLUSTERS.map(c => yearRe.exec(c.name)?.[1] || '');
       const sharedYear =
         CLUSTERS.length > 1 && years.every(Boolean) && new Set(years).size === 1 ? years[0] : '';
@@ -211,7 +221,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.'
     );
     scheduleDraw();
-    toast('첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.');
+    toast(tr('map.growthToast', {}, '첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.'));
   }
   // #366 길 강조 대상 계산: 첫 순간부터 이 순간까지 지나온 길(부모 연결)만 밝힌다. 세기는 LT56Model.pathEmphasis 한 곳.
   function applyPathHighlight(n) {
@@ -264,14 +274,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     state.ty = BOX.y + BOX.h / 2 - hub.y * state.scale;
     document.querySelector('.hero')?.classList.add('dim');
     showRouteStatus(
-      `${c.index + 1}묶음 · ${c.name}`,
+      tr('map.groupCount', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name}`),
       state.revealEdges.size
-        ? '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.'
-        : '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.'
+        ? tr('map.groupRevealWithEdges', {}, '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.')
+        : tr('map.groupRevealNoEdges', {}, '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.')
     );
     syncRibbon();
     scheduleDraw();
-    toast(`${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`);
+    toast(tr('map.groupToast', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`));
   }
   function selectMoment(n, center = false) {
     mobilePicker?.select(n.id);
@@ -295,18 +305,19 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         : state.view === 'time'
           ? dateText(n.date)
           : CLUSTERS[n.cluster]?.name;
+    const steps = Math.max(0, state.pathIds.size - 1);
     showRouteStatus(
-      tagName || '',
+      displayGroupName(tagName || ''),
       state.view === 'time'
-        ? `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
-        : `첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
+        ? tr('map.routeTime', { steps }, `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${steps}단계 지나온 길을 밝힙니다.`)
+        : tr('map.routePath', { steps }, `첫 순간에서 ${steps}단계 지나온 길을 밝힙니다.`)
     );
     /* #951 ⑤: 같은 뜻의 안내를 두 번 보이지 않는다 — 묶음 카드(routeStatus)가 보이는 화면에서는 카드를 남기고
     토스트는 띄우지 않는다(보드 #845와 같은 규칙). 카드가 숨는 좁은 화면에서만 토스트로 알린다. */
     syncRibbon();
     scheduleDraw();
     if (getComputedStyle($('routeStatus')).display === 'none')
-      toast('첫 순간에서 이 순간까지 지나온 길을 밝혔어요.');
+      toast(tr('map.pathToast', {}, '첫 순간에서 이 순간까지 지나온 길을 밝혔어요.'));
   }
   return {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment,
     syncBounds(bounds){({BOX,NETFIT}=bounds);},

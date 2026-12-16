@@ -430,14 +430,19 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     tag: '같은 가수·노래·무대 태그끼리 모아 보는 지도예요',
     time: '담은 날짜 순서대로 보는 지도예요'
   };
+  const HERO_TEXT = { tag: 'map.heroTag', time: 'map.heroTime' };
+  const heroText = (view) => { const key = HERO_TEXT[view], text = key ? globalThis.LT41_I18N?.t?.(key) : ''; return text && text !== key ? text : HERO_LINES[view]; };
   function heroLine(view) {
-    const key = HERO_KEYS[view], text = key ? globalThis.LT41_I18N?.t?.(key) : '';
+    const key = HERO_KEYS[view] || HERO_TEXT[view];
+    const text = key ? globalThis.LT41_I18N?.t?.(key) : '';
     return text && text !== key ? text : HERO_LINES[view];
   }
   function paintHero() {
     const p = document.querySelector('.hero p');
     // #1285 4번: 시간 순에서는 가운데 줄에서 떨어진 '여기서 시작'을 제목 줄로 옮긴다.
-    if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (heroLine(state.view) || heroLine('network'));
+    if (p) p.textContent = state.view === 'time'
+      ? (globalThis.LT41_I18N?.t?.('map.heroTimeStart') || `여기서 시작 · ${HERO_LINES.time}`)
+      : (heroLine(state.view) || heroLine('network'));
   }
   /* #2509: 사전 모듈이 붙은 뒤(load)·언어를 바꾼 뒤 안내 줄을 다시 쓴다. 글이 바뀌어 줄 수가 달라지면 지도 상자를 다시 잰다(안내 줄 아래 끝이 위 여백이다). */
   function repaintHero() {
@@ -496,10 +501,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (v !== 'tag' || $('tagEmpty')?.hidden !== false)
       toast(
         v === 'tag'
-          ? '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.'
+          ? (globalThis.LT41_I18N?.t?.('map.viewTagToast') || '묶음 보기 — 같은 태그끼리 거품으로 모읍니다.')
           : v === 'time'
-            ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
-            : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'
+            ? (globalThis.LT41_I18N?.t?.('map.viewTimeToast') || '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.')
+            : (globalThis.LT41_I18N?.t?.('map.viewNetworkToast') || '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.')
       );
   }
   // 확대해서 한 점을 지도 상자 가운데로. 배율은 전체 보기(1) 기준 배수다.

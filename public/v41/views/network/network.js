@@ -3,6 +3,7 @@
   const canvas = document.getElementById('stage'),
     ctx = canvas.getContext('2d', { alpha: false });
   const $ = id => document.getElementById(id),
+    tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; },
     dpr = Math.min(2, devicePixelRatio || 1),
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ltVar = (n, f) => {
@@ -107,7 +108,7 @@
       btn.setAttribute('aria-expanded', 'false');
       // #951 ①: ⋯ 안에는 배경과 함께 도움말이 들어간다 — 도움말은 판을 바꾸지 않고 안내만 띄운다.
       if (item.id === 'helpBtn') {
-        toast('점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.');
+        toast(tr('map.helpToast', {}, '점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.'));
         return;
       }
       try {
@@ -255,9 +256,9 @@
   // Use the same forty sample moments and actual links as the orbit.
   // #601 묶음 이름은 감정(색)과 개수 — "01 설렘 · 7개". 묶음이 2개 미만이면 범례를 숨긴다(#951 ⑥).
   const groupLabel = i =>
-    `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`;
+    tr('map.groupLabel', { index: String(i + 1).padStart(2, '0'), name: CLUSTERS[i]?.name || '', count: CLUSTERS[i]?.count || 0 }, `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`);
   /* CTO 결정(261120): 아래 조작 줄의 묶음 단추는 '1묶음 · 1–2월' 형식 — 범례와 같은 번호, 앞 0 없음. */
-  const clusterChip = (i, name) => `${i + 1}묶음 · ${name || ''}`;
+  const clusterChip = (i, name) => tr('map.groupCount', { index: i + 1, name: name || '' }, `${i + 1}묶음 · ${name || ''}`);
   const legendBox = document.querySelector('.legend');
   function paintLegend() {
     const view = state.view || 'network';
@@ -267,7 +268,7 @@
       list = TAG_CLUSTERS.filter(c => !c.shelf);
       label = i => {
         const c = TAG_CLUSTERS[i];
-        return c ? `${String(i + 1).padStart(2, '0')} ${c.name} · ${c.count}개` : '';
+        return c ? tr('map.groupLabel', { index: String(i + 1).padStart(2, '0'), name: c.name, count: c.count }, `${String(i + 1).padStart(2, '0')} ${c.name} · ${c.count}개`) : '';
       };
       // 꼬리표 거품 범례는 개수 자리에 허브 순서 번호를 쓴다(감정 묶음과 같은 가짓수).
       // 선반(아직 묶음에 안 든)은 범례에 넣지 않는다.
@@ -507,9 +508,19 @@
     if (!el) return;
     const ids = new Set(LTDEMO.moments.map(m => m.id));
     const n = LTDEMO.edges.filter(e => ids.has(e.from) && ids.has(e.to)).length;
-    el.textContent = `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`;
+    el.textContent = tr('map.meta', { moments: LTDEMO.moments.length, edges: n }, `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`);
   }
   paintMapMeta();
+  addEventListener('load', () => {
+    const repaintWords = () => {
+      paintLegend();
+      paintMapMeta();
+      const open = document.querySelector('.lt-moment-picker button');
+      if (open) open.textContent = tr('shelf.heroOpenButton', {}, '책 열기');
+    };
+    repaintWords();
+    globalThis.LT41_I18N?.onLangChange?.(repaintWords);
+  }, { once: true });
   $('zoomIn').onclick = () => {
     zoomAt(1.18);
     scheduleDraw();

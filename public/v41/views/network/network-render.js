@@ -576,7 +576,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       push(
         n,
         n.first && state.view !== 'time'
-          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`)
+          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : (globalThis.LT41_I18N?.t?.('map.startHere', { title: full ? t : LT56Model.shortTitle(t, max) }) || `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`))
           : full
             ? t
             : fitLabel(t),

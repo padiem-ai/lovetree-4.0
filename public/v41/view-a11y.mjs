@@ -160,7 +160,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
   if (canvas && win.__lt) {
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
-    canvas.setAttribute('aria-label', '관계 지도. 화살표 키로 순간을 이동하고 Enter로 순간을 엽니다.');
+    canvas.setAttribute('aria-label', t('map.canvasAria', '순간 관계 지도 전체 보기. 방향키로 순간을 옮기고 Enter로 엽니다.'));
     let status = doc.getElementById('lt-a11y-node-status');
     if (!status) {
       status = doc.createElement('p');

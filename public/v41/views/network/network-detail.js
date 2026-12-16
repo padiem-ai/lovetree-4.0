@@ -3,6 +3,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   /* #951 ⑤: 순간 상세 판 — 보드(#891·#662)와 같은 틀을 쓴다. 판 안: 제목·사진/영상·남긴 마음 이름표·날짜와 트리·이어진 순간.
    아래 고정 줄: 크게 보기·여기부터 이어 보기·⋯ 더 보기. 지도에서 새로 만들지 않고 보드 판의 규칙(한 벌 스크롤·44px 줄)을 그대로 따른다. */
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
+  const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
@@ -34,7 +35,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   }
   function paintDetail(n) {
     const { raw, clean, date, sub, tagWords } = autoTitleOf(n);
-    $('detailKicker').textContent = n.first ? '첫 순간' : '순간';
+    $('detailKicker').textContent = n.first ? tr('map.firstMoment', {}, '첫 순간') : tr('map.moment', {}, '순간');
     const title = $('detailTitle'), titleToggle = $('detailTitleToggle');
     title.textContent = clean;
     title.classList.add('is-clamped');
@@ -87,7 +88,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
-      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
+      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="${tr(\"map.firstMoment\", {}, \"첫 순간\")}">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
     // #1865: the detail panel of a public map shows the same quiet count line.
     void import('/v41/same-moment-appeal.mjs').then(({ mountSameMomentSlot }) => {
       const anchor = $('dBasic')?.closest('.section');
