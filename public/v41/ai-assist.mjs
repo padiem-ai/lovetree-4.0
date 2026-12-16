@@ -120,12 +120,30 @@ export function sanitizeNextAction(raw) {
   return { mode: raw.mode, scope: raw.scope };
 }
 
+// #2709: B14가 실제로 도달한 단계만 판의 진행 줄에 넘긴다. 모르는 단계·깨진 알림은 버린다.
+const PROGRESS_STAGES = new Set(['accepted', 'model_started', 'rank_fallback', 'tool_selected']);
+const END_REASON_RE = /^[a-z0-9_-]{1,64}$/i;
+function cleanReason(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return END_REASON_RE.test(text) ? text : null;
+}
+function reasonFields(json) {
+  const endReason = cleanReason(json?.end_reason);
+  const timeoutKind = cleanReason(json?.timeout_kind);
+  return {
+    ...(endReason ? { endReason } : {}),
+    ...(timeoutKind ? { timeoutKind } : {})
+  };
+}
+
 function toolResult(json) {
   const call = json.tool_call;
+  const supported = json.tools_supported === true ? true : json.tools_supported === false ? false : null;
   const available = json.status === 'ok' && json.profile_version === 'lovetree.assist.v1' &&
     json.tools_supported === true && !Object.hasOwn(json, 'tool_calls');
   const single = call && typeof call === 'object' && !Array.isArray(call);
   return { toolCall: available && single ? call : null, nextAction: null,
+    toolsSupported: supported,
     invalidTool: call != null && (!available || !single) };
 }
 
@@ -137,20 +155,26 @@ function donePayloadOf(eventName, data, ask, tools) {
     const status = DONE_STATUSES.has(json.status) ? json.status : null;
     const named = ['done', 'complete', 'completed', 'final', 'result'].includes(eventName);
     if (!status && !named) return null;
+    const finalStatus = status || 'ok';
     if (tools && (Object.hasOwn(json, 'tool_call') || Object.hasOwn(json, 'tool_calls'))) {
       const result = toolResult(json);
       if (eventName !== 'complete') result.toolCall = null;
-      return { status: status || 'ok', ...result };
+      return { status: finalStatus, ...result, ...reasonFields(json) };
     }
     return ask
-      ? { status: status || 'ok', card: json.card, nextAction: sanitizeNextAction(json.next_action) }
-      : { status: status || 'ok', proposals: sanitizeProposals(json.proposals) };
+      ? {
+          status: finalStatus,
+          card: json.card,
+          nextAction: finalStatus === 'ok' ? sanitizeNextAction(json.next_action) : null,
+          ...reasonFields(json)
+        }
+      : { status: finalStatus, proposals: sanitizeProposals(json.proposals) };
   } catch {
     return null;
   }
 }
 
-export async function streamAiAssist({ payload, signal: callerSignal = null, onText = null, timeoutMs = AI_ASSIST_CLIENT_TIMEOUT_MS, ask = false }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+export async function streamAiAssist({ payload, signal: callerSignal = null, onText = null, onProgress = null, timeoutMs = AI_ASSIST_CLIENT_TIMEOUT_MS, ask = false }, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let timedOut = false;
   let cancelled = false;
@@ -191,6 +215,7 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let lastProgress = '';
     const handleBlock = (block, terminated = true) => {
       let eventName = '';
       const dataLines = [];
@@ -205,11 +230,23 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
         if (proof) done.historyProof = proof[1];
         else if (tools && (/^event: *(?:complete|done|final|result|completed|error)\s*$/m.test(block) ||
             (data && donePayloadOf(eventName, data, ask, tools)))) {
-          done = { status: done.status, toolCall: null, nextAction: null, invalidTool: true };
+          done = { status: done.status, toolCall: null, nextAction: null, invalidTool: true, toolsSupported: done.toolsSupported ?? null };
         }
         return;
       }
       if (!dataLines.length || data === '[DONE]') return;
+      if (ask && eventName === 'progress') {
+        if (text) return;
+        try {
+          const json = JSON.parse(data);
+          const stage = json?.stage;
+          if (PROGRESS_STAGES.has(stage) && stage !== lastProgress) {
+            lastProgress = stage;
+            onProgress?.(stage);
+          }
+        } catch { /* 깨진 알림은 무시 */ }
+        return;
+      }
       const payloadDone = donePayloadOf(eventName, data, ask, tools);
       if (!terminated && payloadDone?.toolCall) return;
       if (payloadDone && !done) { done = payloadDone; return; }

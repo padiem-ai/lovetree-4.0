@@ -997,3 +997,66 @@ test('#2709 순간 없는 회원도 화면 문맥이 켜지면 빈 서재 문맥
     } finally { await run.context.close(); }
   });
 });
+
+test('#2709 진행 알림·부분 답: 단계 줄과 partial·end_reason·다시 보내기를 보이고 부분 답은 이력에 남기지 않는다', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      width: 390, height: 844, theme: 'night',
+      init: () => {
+        window.__asks = [];
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const url = String(input?.url ?? input);
+          if (!url.includes('/api/ai-assist/ask')) return originalFetch(input, init);
+          const sent = JSON.parse(init.body || '{}');
+          let controller;
+          const body = new ReadableStream({ start(c) { controller = c; } });
+          const ask = { sent, push: (s) => controller.enqueue(new TextEncoder().encode(s)), close: () => controller.close() };
+          window.__asks.push(ask);
+          return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+        };
+      }
+    });
+    try {
+      const { page } = run;
+      const pushProgress = (stage) => page.evaluate((s) => window.__asks.at(-1).push('event: progress\ndata: ' + JSON.stringify({ stage: s }) + '\n\n'), stage);
+      const pushDelta = (text) => page.evaluate((s) => window.__asks.at(-1).push('event: delta\ndata: ' + JSON.stringify({ delta: s }) + '\n\n'), text);
+      const pushComplete = (complete) => page.evaluate((c) => {
+        window.__asks.at(-1).push('event: complete\ndata: ' + JSON.stringify(c) + '\n\n');
+        window.__asks.at(-1).close();
+      }, complete);
+      await openPanel(page);
+      await page.getByLabel(ko['assist.question.label']).fill('화면을 설명해 줘');
+      await page.locator('.lt-assist-send').click();
+      await page.waitForFunction(() => window.__asks.length === 1);
+      await pushProgress('accepted');
+      await page.locator('.lt-assist-log').getByText(/질문을 받았어요 · \d+초/).waitFor();
+      await pushProgress('model_started');
+      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.modelStarted'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · \\d+초')).waitFor();
+      await pushProgress('rank_fallback');
+      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.rankFallback'] + ' · \\d+초')).waitFor();
+      await pushProgress('tool_selected');
+      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.toolSelected'] + ' · \\d+초')).waitFor();
+      await pushDelta('받은 데까지예요.');
+      await page.locator('.lt-assist-log').getByText(/답을 쓰는 중 · \d+초/).waitFor();
+      await pushComplete({ status: 'partial', end_reason: 'timeout', timeout_kind: 'first_content' });
+      const partial = page.locator('.lt-assist-progress-partial');
+      await partial.waitFor();
+      assert.match(await partial.innerText(), /일부만 받음 · \d+초/);
+      assert.equal(await partial.getAttribute('data-end-reason'), 'timeout');
+      assert.equal(await page.locator('.lt-assist-reason').last().innerText(), ko['assist.partial.reason.timeout']);
+      assert.match(await logText(page), /받은 데까지예요\./);
+      assert.equal(await page.locator('button[data-retry-question]').innerText(), ko['assist.question.retry']);
+      assert.equal(await page.locator('.lt-assist-progress-done').count(), 0, '부분 답은 완료로 표시하지 않는다');
+      assert.equal(await page.locator('.lt-assist-log [data-next-action]').count(), 0);
+      await page.locator('button[data-retry-question]').click();
+      await page.waitForFunction(() => window.__asks.length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__asks[1].sent.history), [], '부분 답은 다음 요청 이력에 넣지 않는다');
+      await pushDelta('다시 받은 답');
+      await pushComplete({ status: 'ok' });
+      await page.locator('.lt-assist-log').getByText('다시 받은 답').waitFor();
+      await page.locator('.lt-assist-log').getByText(/완료 · \d+초/).waitFor();
+      assert.equal(await page.locator('.lt-assist-progress-done').count(), 1, '성공한 재시도는 완료로 표시한다');
+    } finally { await run.context.close(); }
+  });
+});
