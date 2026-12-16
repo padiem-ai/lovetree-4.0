@@ -55,8 +55,9 @@ export function appHomeUrl(url) {
 }
 
 // 지금 공유 주소 형식(#share/<id>/<view>) — 기존 주소도 계속 열리게 유지한다(#541).
-export function appShareUrl(url, shareId, view) {
-  return `${url.origin}${appBasePath(url.hostname)}#share/${shareId}/${view}`;
+export function appShareUrl(url, shareId, view, reel = false) {
+  const screen = reel ? 'book' : view;
+  return `${url.origin}${appBasePath(url.hostname)}#share/${shareId}/${screen}${reel ? '?reel=1' : ''}`;
 }
 
 // 링크 미리보기·검색 봇만 골라 낸다. 사람(브라우저) UA 는 걸리지 않는다.

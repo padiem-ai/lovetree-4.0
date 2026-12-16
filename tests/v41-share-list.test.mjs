@@ -156,6 +156,20 @@ test('복사는 그 주소의 공유 주소를 클립보드에 넣는다', async
   } finally { h.restore(); }
 });
 
+test('#2251 공유 판: 공유 중인 주소에 같은 릴 주소를 복사하거나 열 수 있는 길이 있다', async () => {
+  const written = [];
+  const h = listHarness({shares: [share('live-1', 'active', 'board')], clipboard: {writeText: async value => written.push(value)}});
+  try {
+    await h.messages.openSharePanel();
+    const reelUrl = 'https://lovetree-4-0.pages.dev/t/live-1?reel=1';
+    assert.equal(h.els['share-current-reel-open'].href, reelUrl);
+    assert.equal(h.els['share-current-reel-copy'].dataset.url, reelUrl);
+    await h.els['share-current-reel-copy'].onclick();
+    assert.deepEqual(written, [reelUrl]);
+    assert.match(h.els['share-feedback'].textContent, /릴 주소를 복사했어요/);
+  } finally { h.restore(); }
+});
+
 test('복사가 막히면 공유 판의 실패 안내 문구를 그대로 보여 준다', async () => {
   const h = listHarness({shares: [share('live-1', 'active', 'book')], clipboard: {writeText: async () => { throw Error('denied'); }}});
   try {
@@ -174,6 +188,7 @@ test('#1540 공유 주소는 보기와 화면에 관계없이 같은 주소를 �
     assert.equal(book, 'https://lovetree-4-0.pages.dev/t/share-same-00000001');
     assert.equal(shareUrlFor('share-same-00000001', 'board'), book, '보기가 달라도 주소는 같다');
     assert.equal(shareUrlFor('share-same-00000001', 'network'), book, '지도도 같은 주소다');
+    assert.equal(shareUrlFor('share-same-00000001', 'book', {reel: true}), 'https://lovetree-4-0.pages.dev/t/share-same-00000001?reel=1', '릴 주소는 같은 공유에 reel=1을 붙인다');
     assert.match(shareCopyFailure(), /복사하지 못했어요/);
   } finally {
     if (saved) globalThis.location = saved; else delete globalThis.location;
