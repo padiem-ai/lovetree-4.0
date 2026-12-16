@@ -1,5 +1,6 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
 function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,setMode,scheduleDraw,showRouteStatus,pathSequenceForNode,selectMoment,rememberMapOpener,recordMapOverlay,consumeMapOverlay }) {
+  const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   function cancelPlayback(resetMode = true) {
     state.play = null;
     state.animEdge = null;
@@ -23,16 +24,16 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
   function startPlayback() {
     const n = state.selected;
     if (!n) {
-      toast('먼저 순간을 선택하세요.');
+      toast(tr('map.playNoSelection', {}, '먼저 순간을 선택하세요.'));
       return;
     }
     if (!canPlay) {
-      toast('실제 연결은 상단 부모·자식 및 관련 순간에서 선택하세요.');
+      toast(tr('map.playUsesTopConnections', {}, '실제 연결은 상단 부모·자식 및 관련 순간에서 선택하세요.'));
       return;
     }
     let p = pathSequenceForNode(n);
     if (!p || p.nodes.length < 2) {
-      toast('이 순간는 맥락 노드입니다. 주요 경로 순간를 선택하세요.');
+      toast(tr('map.playContextMoment', {}, '이 순간는 맥락 노드입니다. 주요 경로 순간를 선택하세요.'));
       return;
     }
     cancelPlayback(false);
@@ -57,8 +58,8 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     setMode('PATH_PLAYBACK');
     state.preview = new Set(routeEdges(p.id).map(e => e.id));
     showRouteStatus(
-      `경로 재생 · ${p.label}`,
-      `${state.play.seq.length}개 순간 sequence · 지나온 길 / 현재 / 앞으로 갈 길을 함께 유지합니다.`
+      tr('map.playRouteTitle', { label: p.label }, `경로 재생 · ${p.label}`),
+      tr('map.playRouteText', { count: state.play.seq.length }, `${state.play.seq.length}개 순간 sequence · 지나온 길 / 현재 / 앞으로 갈 길을 함께 유지합니다.`)
     );
     $('detail').classList.remove('open');
     nextPlaybackEdge();
@@ -71,8 +72,8 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     if (i >= seq.length - 1) {
       state.play.active = false;
       state.animEdge = null;
-      toast('이 감정 경로의 끝까지 도착했습니다.');
-      showRouteStatus(`도착 · ${p.label}`, `${seq.length}개의 순간를 연속으로 따라왔습니다.`);
+      toast(tr('map.playArrivedToast', {}, '이 감정 경로의 끝까지 도착했습니다.'));
+      showRouteStatus(tr('map.playArrivedTitle', { label: p.label }, `도착 · ${p.label}`), tr('map.playArrivedText', { count: seq.length }, `${seq.length}개의 순간를 연속으로 따라왔습니다.`));
       scheduleDraw();
       return;
     }
@@ -116,7 +117,7 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     const box = $('branchOptions');
     box.innerHTML = '';
     const continueBtn = document.createElement('button');
-    continueBtn.textContent = `주경로 계속 · ${p.label}`;
+    continueBtn.textContent = tr('map.playContinueMain', { label: p.label }, `주경로 계속 · ${p.label}`);
     continueBtn.onclick = () => {
       state.branchPause = false;
       hideBranchChooser();
@@ -126,7 +127,7 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     children.forEach(pid => {
       const cp = pathById[pid],
         b = document.createElement('button');
-      b.textContent = `분기 선택 · ${cp.label}`;
+      b.textContent = tr('map.playChooseBranch', { label: cp.label }, `분기 선택 · ${cp.label}`);
       b.onclick = () => chooseBranch(pid);
       box.appendChild(b);
     });
@@ -134,7 +135,7 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     rememberMapOpener(chooser, playbackOpener);
     recordMapOverlay('branchChooser');
     chooser.classList.add('open');
-    toast('Branch point · 다음 감정 경로를 선택하세요.');
+    toast(tr('map.playBranchToast', {}, 'Branch point · 다음 감정 경로를 선택하세요.'));
   }
   function hideBranchChooser() {
     const chooser = $('branchChooser');
@@ -159,8 +160,8 @@ function createLT56Playback({ $,state,edges,byId,nodes,pathById,reduced,toast,se
     state.selected = byId[state.play.currentId];
     state.preview = new Set(routeEdges(pid).map(e => e.id));
     showRouteStatus(
-      `분기 경로 재생 · ${p.label}`,
-      `${p.nodes.length}개의 순간 분기 sequence로 이어갑니다.`
+      tr('map.playBranchTitle', { label: p.label }, `분기 경로 재생 · ${p.label}`),
+      tr('map.playBranchText', { count: p.nodes.length }, `${p.nodes.length}개의 순간 분기 sequence로 이어갑니다.`)
     );
     nextPlaybackEdge();
   }

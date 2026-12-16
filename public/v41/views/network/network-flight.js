@@ -5,6 +5,7 @@ const LT56_FLIGHT_TIMING = Object.freeze({ moveMs: 820, dwellMs: 5000 });
 // 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
 function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText }) {
   const { dwellMs, moveMs } = LT56_FLIGHT_TIMING;
+  const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   const zoom = 2.4;
   const maxZoom = 6;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -246,7 +247,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const flight = state.flight;
     if (!flight || flight.returning || flight.paused === value) return;
     flight.paused = value;
-    pause.textContent = value ? '계속' : '멈춤';
+    pause.textContent = value ? tr('map.flyResume', {}, '계속') : tr('map.flyPause', {}, '멈춤');
     if (flight.leg) {
       flight.leg.hold = value;
       if (!value) flight.leg.start = performance.now() - flight.leg.elapsed;
@@ -274,7 +275,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     panel.hidden = false;
     opener.setAttribute('aria-expanded', 'true');
     next.disabled = pause.disabled = false;
-    pause.textContent = '멈춤';
+    pause.textContent = tr('map.flyPause', {}, '멈춤');
     pause.focus({ preventScroll: true });
     step(1);
   }

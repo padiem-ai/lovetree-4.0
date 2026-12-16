@@ -7,7 +7,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
-    const clean = String(view.title || '').trim() || String(n.note || '').trim() || '순간';
+    const clean = String(view.title || '').trim() || String(n.note || '').trim() || tr('map.moment', {}, '순간');
     const tags = window.LTTagLine?.cardTags?.((raw || n).keywords) || view.tags || [];
     const tagWords = tags.map(t => t.label ? t.label + ' · ' + t.value : '#' + t.value);
     return { raw, clean, date: view.date || dateText(n.date), sub: String(view.sub || '').trim(), tagWords };
@@ -21,7 +21,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
       });
     const img = m.image || m.asset || '';
     if (img)
-      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || '기록한 그림')}">`;
+      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || tr('map.recordedImage', {}, '기록한 그림'))}">`;
     if (m.video)
       return `<video class="detailVideo" src="${escHtml(m.video)}" controls muted playsinline></video>`;
     return '';
@@ -41,7 +41,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     title.classList.add('is-clamped');
     title.classList.remove('is-expanded');
     titleToggle.hidden = true;
-    titleToggle.textContent = '제목 전체 보기';
+    titleToggle.textContent = tr('map.detailTitleToggle', {}, '제목 전체 보기');
     titleToggle.setAttribute('aria-expanded', 'false');
     requestAnimationFrame(() => measureTitleToggle(n));
     document.fonts?.ready?.then(() => measureTitleToggle(n));
@@ -103,12 +103,12 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const pick = outs.length ? outs : ins;
     $('dConn').innerHTML = pick.length
       ? pick.slice(0, 3).map(row).join('')
-      : '<span class="connNone">이어진 순간이 아직 없어요</span>';
+      : `<span class="connNone">${escHtml(tr('map.noConnectedMoments', {}, '이어진 순간이 아직 없어요'))}</span>`;
     /* '여기부터 이어 보기'는 이 순간에서 이어진 길이 있을 때만 — 보드의 detailButtonState와 같은 뜻이다. */
     const cin = $('cinemaFromMoment'),
       canGo = outs.length > 0;
     cin.disabled = !canGo;
-    cin.title = canGo ? '' : '이 순간에서 이어진 길이 없어요';
+    cin.title = canGo ? '' : tr('map.noPathFromHere', {}, '이 순간에서 이어진 길이 없어요');
     // #2347: 반응 줄은 단추 줄(#detailActions) 바로 아래 — 공용 한 벌을 쓴다.
     void import('/v41/detail-reactions.mjs').then(({ mountDetailReactions }) => {
       const anchor = $('detailActions');
@@ -144,7 +144,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const media = detailMediaHTML(n);
     $('viewerMedia').innerHTML =
       media ||
-      '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
+      `<div class="detail-label" style="padding:22px">${escHtml(tr('map.noViewerMedia', {}, '크게 볼 사진이나 영상이 없어요'))}</div>`;
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
     // #1865: add the count inside the opened moment viewer, never over the video.
     void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
@@ -184,7 +184,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         const src = new URL(embed);
         if (!autoplay) src.searchParams.set('autoplay', '0');
         iframe.src = src.href;
-        iframe.title = n.title || 'YouTube 영상';
+        iframe.title = n.title || tr('map.youtubeVideoTitle', {}, 'YouTube 영상');
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
@@ -291,7 +291,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     if (titleToggle)
       titleToggle.onclick = () => {
         const expanded = $('detailTitle').classList.toggle('is-expanded');
-        titleToggle.textContent = expanded ? '제목 접기' : '제목 전체 보기';
+        titleToggle.textContent = expanded ? tr('map.detailTitleCollapse', {}, '제목 접기') : tr('map.detailTitleToggle', {}, '제목 전체 보기');
         titleToggle.setAttribute('aria-expanded', String(expanded));
       };
     const open = $('detailOpen');
