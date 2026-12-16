@@ -28,7 +28,6 @@ export function createQuickAdd(deps) {
   const savedTimerBox = {timer: null};
   let titleCache = new Map();
   const channelCache = new Map();
-  let scoutLoader = null;
   let youtubeSearchLoader = null;
   let youtubeSearchBar = null;
   let findPicked = null;
@@ -380,7 +379,6 @@ export function createQuickAdd(deps) {
     $('quick-paste').textContent = String(input.value ?? '').trim() ? QUICK_CLEAR_LABEL : QUICK_PASTE_LABEL;
     // 레거시 규칙 그대로: 담기 버튼은 저장 가능한 주소일 때만 눌린다(빈 칸·지원 안 함은 흐림).
     $('quick-submit').disabled = state !== 'youtube' && state !== 'link' && state !== 'tiktok' && state !== 'vimeo';
-    if($('quick-scout'))$('quick-scout').disabled = parsed.status !== 'ok';
     clearSavedNotice();
     $('quick-error').textContent = '';
     if (pendingSave) paintSaveStatus(pendingSave.status);
@@ -985,20 +983,6 @@ export function createQuickAdd(deps) {
     saveUrl(url);
   }
 
-  async function openScoutFromQuick(){
-    const parsed=parseQuickUrl($('quick-url').value,describe);
-    if(parsed.status!=='ok'){$('quick-error').textContent=QUICK_INVALID_ERROR;return;}
-    if(!scoutLoader)scoutLoader=import('./scout-draft.mjs')
-      .then(module=>module.createScoutDraft(deps));
-    try{
-      const scout=await scoutLoader;
-      scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||'',treeId:[INBOX_PLACE,NEW_PLACE].includes(quickTreeId)?'':quickTreeId});
-    }catch(error){
-      scoutLoader=null;
-      $('quick-error').textContent=t('quickAdd.reviewFailed');
-    }
-  }
-  if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
   // #2566: 앱 안 검색칸 — 주소 칸 아래에 처음 한 번만 얹는다. 후보를 고르면 setQuickValue로 미리보기 흐름에 그대로 탄다.
   // #2626 1: 결과를 고륵면 검색 결과만 접고, 기존 quick URL 값과 quickAdd 저장을 작은 미리보기와 연결한다.
   function placeQuickActions() {

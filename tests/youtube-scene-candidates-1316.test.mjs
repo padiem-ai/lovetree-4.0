@@ -17,7 +17,6 @@ import { createRateLimiter } from '../server/rate-limit.js';
 import { createUnlimitedResolver } from '../server/member-tier.js';
 import { ApiError } from '../server/errors.js';
 import { CHAPTER_COLLAPSE_MIN, cleanScenePicks, createScenePicks, fetchScenePicks, isShortsUrl, renderScenePicks } from '../public/v41/scene-picks.mjs';
-import { createScoutDraft } from '../public/v41/shell/scout-draft.mjs';
 import { fakeDocument, fakeEl, fakeFind, fakeText } from './helpers/fake-dom.mjs';
 import '../public/v41/media-rules.js';
 
@@ -449,109 +448,6 @@ test('#2620 잘림 표시: 응답 정리와 화면의 앞 30개만 보여요 줄
   const plainHost = doc.createElement('div');
   renderScenePicks(plainHost, { fanScenes: [], chapters: chapters32 }, { doc });
   assert.ok(!fakeText(plainHost).includes('앞 30개만 보여요'), '잘리지 않았으면 안내 줄이 없다');
-});
-
-// ---- 화면: 담기 확인 창(shell/scout-draft.mjs)에 실제로 이어졌는지 ----
-
-function scoutHarness(sceneAnswer) {
-  const doc = fakeDocument();
-  const els = new Map();
-  const make = (id) => {
-    const el = fakeEl({
-      id, value: '', children: [],
-      append(...kids) { for (const kid of kids) { if (kid && typeof kid === 'object') kid.parentNode = el; el.children.push(kid); } },
-      replaceChildren(...kids) { el.children = []; el.append(...kids); },
-      scrollIntoView() {}
-    });
-    els.set(id, el);
-    return el;
-  };
-  for (const id of [
-    'scout-url', 'scout-title-input', 'scout-tags', 'scout-start', 'scout-end', 'scout-emotion', 'scout-date',
-    'scout-tree', 'scout-connect', 'scout-connection-mode', 'scout-note', 'scout-error', 'scout-duplicate',
-    'scout-first-line', 'assist-box', 'assist-open', 'assist-chat', 'assist-messages', 'assist-waiting',
-    'assist-cancel', 'assist-notice', 'assist-input', 'assist-send', 'assist-apply',
-    'scout-form', 'scout-cancel', 'scout-ai-cancel', 'scout-panel', 'scout-ai-row', 'scout-ai-status',
-    'scout-ai-tags', 'scout-ai-emotions', 'scout-new-tags-wrap', 'scout-new-tags', 'scout-ai-notice',
-    'scout-ai-waiting', 'scout-ai-elapsed', 'scout-title-error', 'scout-connection-mode-row', 'write-panel', 'scout-scenes'
-  ]) make(id);
-  els.get('scout-scenes').hidden = true;
-  const sceneUrls = [];
-  const fetchImpl = async (url) => {
-    const u = String(url);
-    if (u.startsWith('/api/youtube/scene-candidates')) { sceneUrls.push(u); return sceneAnswer(); }
-    if (u.includes('/api/youtube/oembed')) return okJson({ title: '긴 공연 영상', authorName: '', thumbnailUrl: '' });
-    return { ok: false, status: 404, async json() { return {}; } };
-  };
-  const describe = (url) => {
-    const link = globalThis.LTMediaRules.parseMomentLink(url);
-    if (!link.openUrl) return { ...link, kind: link.kind === 'none' ? 'none' : 'invalid', loadUrl: '' };
-    return { ...link, loadUrl: link.loadUrl || '' };
-  };
-  const api = createScoutDraft({
-    $: (id) => els.get(id) || null, document: doc, describe, fetchImpl,
-    listTrees: () => [],
-    getMember: () => ({ snapshot: () => ({ writable: true }) }),
-    getSource: () => 'server',
-    notify: () => {},
-    panel: () => { els.get('scout-panel').open = true; },
-    requestClose: () => {}
-  });
-  return { api, els, sceneUrls };
-}
-
-async function settle(check) {
-  for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
-}
-
-test('담기 확인 창: 긴 영상 주소면 후보가 보이고, 누르면 시작 칸이 그 초로 채워지며 끝은 비운 채 둔다', async () => {
-  const h = scoutHarness(() => okJson(PICKS));
-  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
-  const host = h.els.get('scout-scenes');
-  await settle(() => host.hidden === false);
-  assert.deepEqual(h.sceneUrls, ['/api/youtube/scene-candidates?v=abcdefghijk']);
-  assert.equal(buttonsOf(host).length, 4);
-  assert.equal(h.els.get('scout-start').value, '', '후보가 도착해도 칸을 바꾸지 않는다');
-  buttonsOf(host)[1].click();
-  assert.equal(h.els.get('scout-start').value, '6:30');
-  assert.equal(h.els.get('scout-end').value, '', '끝 시간은 사용자가 정한다');
-  h.els.get('scout-start').value = '7:00';
-  assert.equal(h.els.get('scout-start').value, '7:00', '후보를 고른 뒤에도 직접 고칠 수 있다');
-  h.els.get('scout-panel').dispatch('close', {}); // 실제 dialog.close()가 보내는 close 귀
-  assert.equal(host.hidden, true, '창을 닫으면 줄을 비운다');
-  assert.equal(host.children.length, 0);
-});
-
-test('#2620 담기 확인 창: 챕터를 고르면 끝 칸에 다음 챕터 시작이 들어가고 마지막 챕터는 끝을 비운다', async () => {
-  const h = scoutHarness(() => okJson({ fanScenes: [], chapters: CHAPTERS3 }));
-  assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), true);
-  const host = h.els.get('scout-scenes');
-  await settle(() => host.hidden === false);
-  const buttons = pickButtonsOf(host);
-  assert.equal(buttons.length, 3);
-  buttons[0].click();
-  assert.equal(h.els.get('scout-start').value, '0:00');
-  assert.equal(h.els.get('scout-end').value, '10:00', '다음 챕터 시작이 끝 칸에 들어간다');
-  h.els.get('scout-end').value = '11:11';
-  assert.equal(h.els.get('scout-end').value, '11:11', '고친 끝 값은 그대로 둘 수 있다');
-  buttons[2].click();
-  assert.equal(h.els.get('scout-start').value, '20:00', '다시 고르면 시작도 바뀐다');
-  assert.equal(h.els.get('scout-end').value, '', '마지막 챕터는 끝 칸을 비운다');
-});
-
-test('담기 확인 창: 후보 조회가 실패하거나 비어도 창은 열리고 칸은 그대로다', async () => {
-  for (const answer of [
-    () => ({ ok: false, status: 503, async json() { return {}; } }),
-    () => okJson({ fanScenes: [], chapters: [] }),
-    () => { throw new Error('offline'); }
-  ]) {
-    const h = scoutHarness(answer);
-    assert.equal(h.api.open({ url: 'https://www.youtube.com/watch?v=abcdefghijk&t=95' }), true);
-    await settle(() => h.sceneUrls.length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(h.els.get('scout-scenes').hidden, true);
-    assert.equal(h.els.get('scout-start').value, '1:35', '주소의 시작 초 채움은 그대로');
-  }
 });
 
 const sceneIdOf = (n) => String(n).padStart(11, '0');

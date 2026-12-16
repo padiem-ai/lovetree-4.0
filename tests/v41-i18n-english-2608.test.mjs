@@ -21,7 +21,6 @@ const OWN_TREE = '개인 나무 연습';
 const JOURNEY_NOTE = '그날의 표정을 기억할래';
 const JOURNEY_NAME = '나만의 새 나무';
 const COMMENT_BODY = '다시 듣고 싶은 무대';
-const SCOUT_NOTE = '다음에 꼭 다시 볼 무대';
 const HANGUL = /[\uAC00-\uD7A3]/;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
@@ -374,51 +373,6 @@ const phaseTwoScreens = {
     assert.equal(ws.state.trees.find(tree => tree.id === 'inbox')?.title, '모아둔 순간');
     assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, '사진으로 남긴 순간');
     assert.equal(notice, '✓ Saved · Moment saved as a photo');
-    await page.locator('#write-menu').evaluate(button => button.click());
-    await page.locator('#quick-url').fill('https://vimeo.com/101010101');
-    await page.evaluate(() => document.getElementById('quick-scout').click()); // #2788 후속: 확인 창 입구는 숨겼다
-    const scout = page.locator('#scout-panel[open]');
-    await scout.waitFor();
-    await page.waitForFunction(() => Boolean(document.querySelector('#scout-title-input').value));
-    const generatedTitle = await scout.locator('#scout-title-input').inputValue();
-    assert.equal(generatedTitle, 'Vimeo video');
-    await check('확인하고 담기 제목과 입력');
-    await scout.locator('#scout-note').fill(SCOUT_NOTE);
-    assert.equal(await scout.locator('#scout-note').inputValue(), SCOUT_NOTE);
-    await check('확인하고 담기 아래 입력과 단추');
-    const optionLabels = await scout.locator('select option').allTextContents();
-    const productOptions = optionLabels.map(label => label.replaceAll(OWN_TREE, ''));
-    assert.deepEqual(productOptions.filter(label => HANGUL.test(label)), [], '선택 목록의 제품 문구도 영어다');
-    // 제목 조회를 멈춘 뒤 저장 버튼을 누르고 창이 닫힌 경우도 같은 저장값을 유지한다.
-    const secondVimeo = 'https://vimeo.com/101010102';
-    let releaseMeta;
-    const held = new Promise(resolve => { releaseMeta = resolve; });
-    const secondMeta = url => url.pathname === '/api/vimeo/oembed' && url.searchParams.get('url') === secondVimeo;
-    await page.route(secondMeta, async route => {
-      await held;
-      await route.fulfill({status: 404, json: {error: {code: 'vimeo_not_found'}}});
-    });
-    const started = page.waitForRequest(request => secondMeta(new URL(request.url())));
-    await scout.locator('#scout-url').fill(secondVimeo);
-    await started;
-    const saveRequest = page.waitForResponse(res => {
-      if (!res.url().endsWith('/api/workspace') || res.request().method() !== 'PUT') return false;
-      const posted = res.request().postDataJSON();
-      return posted.state?.trees.some(tree => tree.moments.some(moment => moment.url === secondVimeo));
-    });
-    try {
-      await scout.locator('#scout-save').click();
-      await scout.evaluate(dialog => new Promise(resolve => {
-        dialog.addEventListener('close', resolve, {once: true});
-        dialog.close();
-      }));
-    } finally { releaseMeta(); }
-    assert.equal((await saveRequest).status(), 200);
-    const saved = ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === secondVimeo);
-    assert.equal(saved?.title, '비메오 영상', '자동 표시 제목을 번역해도 저장할 제목은 바뀌지 않는다');
-    assert.equal(saved?.note, SCOUT_NOTE);
-    await scout.waitFor({state: 'hidden'});
-    await check('확인하고 담기 저장 안내');
   }
 };
 
@@ -438,7 +392,7 @@ for (const [screen, exercise] of Object.entries(phaseTwoScreens)) {
         const {ctx, page} = await open(browser, base, hash, {width, ws});
         try {
           await exercise(page, async (state, scanOptions) => {
-            for (const row of await collect(page, [PUBLIC_TREE, OWN_TREE, JOURNEY_NAME, JOURNEY_NOTE, COMMENT_BODY, SCOUT_NOTE], scanOptions)) failures.push(`${width} ${state}: ${row}`);
+            for (const row of await collect(page, [PUBLIC_TREE, OWN_TREE, JOURNEY_NAME, JOURNEY_NOTE, COMMENT_BODY], scanOptions)) failures.push(`${width} ${state}: ${row}`);
           }, ws);
         } finally { await ctx.close(); }
       }

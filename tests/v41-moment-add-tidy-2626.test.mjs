@@ -1,5 +1,5 @@
 // #2626 순간 추가 정리(2~13): 모아둔 순간 기본·★ 늘 열릴 트리·우리 모양 목록, 칸 안쪽 테두리,
-// 'OO에 담겨요' 강조, 스크롤 막대, 담기 단추 이름, 쉬운 추가→확인 창 트리 넘김, 단추 아래 여백,
+// 'OO에 담겨요' 강조, 스크롤 막대, 담기 단추 이름, 쉬운 추가→자세한 추가 넘김, 단추 아래 여백,
 // (#2788: 자세한 추가 새 설계 — 이어짐 칸·트리 칩·장면 설명·저장 세 경우), (선택) 표기, 감정 드롭메뉴+사용자 감정 저장, 미리보기 카드 한 줄.
 // LT_2626_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 import test from 'node:test';
@@ -108,8 +108,6 @@ async function withApp(t, options, run) {
   finally { await app.ctx.close().catch(() => {}); }
 }
 
-// #2788 후속: '고쳐서 담기'(확인 창) 입구는 쉬운 추가 새 설계에서 숨겼다. 확인 창 시험은 숨은 단추를 코드로 눌러 연다.
-const openScout = (page) => page.evaluate(() => document.getElementById('quick-scout').click());
 const chipBottom = (page, host) => page.evaluate((sel) => {
   const chips = [...document.querySelectorAll(`${sel} .lt-place-chip`)];
   return { count: chips.length, bottom: Math.max(...chips.map((chip) => chip.getBoundingClientRect().bottom)), h: innerHeight };
@@ -140,6 +138,11 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
       assert.equal(await page.locator('#quick-submit').textContent(), '두 번째 트리에 담기', '단추 글자가 고른 트리를 따른다');
       const after = await chipBottom(page, '#quick-place-chips');
       const submit = await page.evaluate(() => { const b = document.getElementById('quick-submit').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: innerHeight }; });
+      const note = await page.evaluate(() => {
+        const n = document.getElementById('quick-place-note'); const nb = n.getBoundingClientRect(); const bb = document.getElementById('quick-bottom').getBoundingClientRect(); const easy = document.getElementById('write-easy');
+        return { text: n.textContent.trim(), top: Math.round(nb.top), bottom: Math.round(nb.bottom), barTop: Math.round(bb.top), h: innerHeight, scroll: easy.scrollTop, sh: easy.scrollHeight, ch: easy.clientHeight };
+      });
+      assert.ok(note.text && note.top >= 0 && note.bottom <= note.barTop, '고른 곳 설명 줄이 아래 고정 줄에 가리지 않고 보인다: ' + JSON.stringify(note));
       if (width === 1280) assert.ok(after.bottom <= after.h, '주소를 넣은 뒤에도 칩이 보인다: ' + JSON.stringify(after));
       assert.ok(submit.top >= 0 && submit.bottom <= submit.h + 1, '담기 단추가 화면 안에 보인다: ' + JSON.stringify(submit));
       assert.ok(await page.locator('#quick-to-detailed').isVisible(), '자세한 추가로 가는 링크');
@@ -230,18 +233,6 @@ test('#2626 칸 포커스 표시는 칸 안쪽으로만 그려진다', { skip: S
     assert.equal(style.visible, true);
     assert.equal(style.width, '2px');
     assert.equal(style.offset, '-2px', '금색 선은 칸 안쪽에 그려진다');
-    // 확인 창의 칸도 같은 규칙이다(적용된 규칙을 브라우저에서 직접 읽는다).
-    const scoutRule = await page.evaluate(() => {
-      for (const sheet of document.styleSheets) {
-        let rules;
-        try { rules = sheet.cssRules; } catch { continue; }
-        for (const rule of rules || []) {
-          if (rule.selectorText && rule.selectorText.includes('#scout-panel') && rule.selectorText.includes(':focus-visible')) return rule.style.outlineOffset;
-        }
-      }
-      return '';
-    });
-    assert.equal(scoutRule, '-2px');
     assert.deepEqual(errors, []);
   });
 });
@@ -278,15 +269,6 @@ test('#2626 감정 드롭메뉴와 사용자 감정 추가·저장', { skip: SKI
     const after = await page.locator('#emotion-select-listbox [role="option"]').allTextContents();
     assert.ok(after.includes('뭉클'), '다시 열어도 사용자 감정이 보인다');
     await page.keyboard.press('Escape');
-    // 확인 창도 같은 목록이다.
-    await page.locator('#write-tab-easy').click();
-    await page.fill('#quick-url', URL_OK);
-    await openScout(page);
-    await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    await page.locator('#scout-emotion-trigger').click();
-    const scoutOptions = await page.locator('#scout-emotion-listbox [role="option"]').allTextContents();
-    assert.ok(scoutOptions.includes('뭉클'), '확인 창에도 사용자 감정이 보인다');
-    assert.equal(scoutOptions.at(-1), '＋ 감정 추가');
     assert.deepEqual(errors, []);
   });
 });
@@ -305,7 +287,7 @@ test('#2626 12 감정은 select가 아닌 listbox이고 화살표·Enter·Esc로
     assert.equal(await list.isVisible(), true);
     const listBounds = await list.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const clip = el.closest('.editor-fields, .scout-scroll, dialog[open]').getBoundingClientRect();
+      const clip = el.closest('.editor-fields, dialog[open]').getBoundingClientRect();
       const add = el.lastElementChild.getBoundingClientRect();
       return {top: box.top, bottom: box.bottom, clipTop: clip.top, clipBottom: clip.bottom, addBottom: add.bottom};
     });
@@ -372,26 +354,6 @@ test('#2626 감정·무대 날짜 칸 정렬과 한국어 날짜 표기, 390 안
         assert.equal(hint.wordBreak, 'keep-all');
         assert.deepEqual(hint.midWordBreaks, [], '390 안내는 낱말 중간에서 끊지 않는다');
       }
-      await page.locator('#write-tab-easy').click();
-      await page.fill('#quick-url', URL_OK);
-      await openScout(page);
-      await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, {timeout: 10000});
-      const scout = await page.evaluate(() => {
-        const label = document.getElementById('scout-emotion-label').getBoundingClientRect();
-        const date = document.getElementById('scout-date');
-        const dateLabel = date.closest('label').getBoundingClientRect();
-        const trigger = document.getElementById('scout-emotion-trigger').getBoundingClientRect();
-        const dateBox = date.getBoundingClientRect();
-        return {
-          labelTopDelta: Math.abs(label.top - dateLabel.top), boxTopDelta: Math.abs(trigger.top - dateBox.top),
-          triggerHeight: trigger.height, dateHeight: dateBox.height,
-          dateText: document.querySelector('#scout-panel .stage-date-display')?.textContent || '',
-        };
-      });
-      assert.ok(scout.labelTopDelta <= 1, `확인 창 제목 top 차이 ${scout.labelTopDelta}px`);
-      assert.ok(scout.boxTopDelta <= 1, `확인 창 상자 top 차이 ${scout.boxTopDelta}px`);
-      assert.ok(Math.abs(scout.triggerHeight - scout.dateHeight) <= 1, '확인 창 두 상자 높이도 같다');
-      assert.match(scout.dateText, /^\d{4}\. \d{2}\. \d{2}$/);
       assert.deepEqual(errors, []);
     });
   });
@@ -455,13 +417,6 @@ test('#2626 미리보기 카드 한 줄·(선택) 표기·아래 고정 줄·정
     const detailedText = await page.locator('#moment-form').textContent();
     assert.ok(detailedText.includes('끝 시간 (선택)'), '자세한 추가 (선택) 표기');
     assert.ok(!detailedText.includes('· 선택 사항'), '옛 표기 없음');
-    await page.locator('#write-tab-easy').click();
-    await page.fill('#quick-url', URL_OK);
-    await openScout(page);
-    await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    const scoutText = await page.locator('#scout-panel').textContent();
-    assert.ok(scoutText.includes('끝 시간 (선택)'), '확인 창 (선택) 표기');
-    assert.ok(!scoutText.includes('· 선택'), '확인 창 옛 표기 없음');
     assert.deepEqual(errors, []);
   });
 });
@@ -665,7 +620,6 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       assert.equal(await page.locator('#find-picked .find-picked-title').textContent(), '고른 무대 미리보기');
       assert.equal(await page.locator('#find-picked .find-picked-url').textContent(), foundUrl, '#2672: 고른 영상의 주소가 찾아서 추가 탭에 바로 보인다');
       assert.equal(await page.locator('#write-find .quick-preview').count(), 0, '고른 뒤 큰 주소 미리보기는 없다');
-      assert.equal(await page.locator('#find-picked #quick-scout').count(), 0, '고쳐서 담기는 쉬운 추가에만 있다');
       assert.equal(await page.locator('#find-picked #quick-submit').textContent(), '담기');
       await page.locator('#find-other-results').click();
       assert.equal(await page.locator('#quick-search-results').isVisible(), true, '다른 결과 보기로 원래 결과를 다시 편다');

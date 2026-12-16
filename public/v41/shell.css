@@ -57,7 +57,7 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 .emotion-select-option[aria-selected="true"]{background:rgba(255,230,166,.12)}
 .emotion-select-option:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 .emotion-select-option:last-child{margin-top:4px;border-top:1px solid var(--lt-gold-line);border-radius:0 0 8px 8px;color:var(--lt-gold)}
-#write-panel .emotion-select-trigger:focus-visible,#scout-panel .emotion-select-trigger:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+#write-panel .emotion-select-trigger:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 .emotion-add-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 .emotion-add-row[hidden]{display:none}
 .emotion-add-input{flex:1 1 140px;min-width:0;min-height:44px;padding:0 12px}
@@ -522,12 +522,12 @@ html[data-lt-theme=garden] #write-panel .quick-place>legend,html[data-lt-theme=g
 #write-panel .quick-bottom-links .quick-refine{white-space:normal;text-align:left}
 #write-panel .quick-hint-line #quick-hint[hidden]{display:none}
 /* #2626 3: 누른 칸의 금색 표시는 칸 안쪽 선으로만 — 바깥(판 가장자리)으로 나가지 않는다. 주소 칸은 줄 안쪽 그림자 그대로다. */
-#write-panel :is(input,textarea,select):focus-visible:not(#quick-url),#scout-panel :is(input,textarea,select):focus-visible{outline-offset:-2px}
+#write-panel :is(input,textarea,select):focus-visible:not(#quick-url){outline-offset:-2px}
 /* #2626 5: 판 안 스크롤 막대 — 가늘고 판 색에 맞춘다(트리 목록과 같은 모양). */
-#write-panel,#write-panel .editor-fields,#write-panel #write-find,.scout-scroll{scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
-#write-panel::-webkit-scrollbar,#write-panel .editor-fields::-webkit-scrollbar,#write-panel #write-find::-webkit-scrollbar,.scout-scroll::-webkit-scrollbar{width:6px}
-#write-panel::-webkit-scrollbar-thumb,#write-panel .editor-fields::-webkit-scrollbar-thumb,#write-panel #write-find::-webkit-scrollbar-thumb,.scout-scroll::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
-#write-panel::-webkit-scrollbar-track,#write-panel .editor-fields::-webkit-scrollbar-track,#write-panel #write-find::-webkit-scrollbar-track,.scout-scroll::-webkit-scrollbar-track{background:transparent}
+#write-panel,#write-panel .editor-fields,#write-panel #write-find{scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+#write-panel::-webkit-scrollbar,#write-panel .editor-fields::-webkit-scrollbar,#write-panel #write-find::-webkit-scrollbar{width:6px}
+#write-panel::-webkit-scrollbar-thumb,#write-panel .editor-fields::-webkit-scrollbar-thumb,#write-panel #write-find::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
+#write-panel::-webkit-scrollbar-track,#write-panel .editor-fields::-webkit-scrollbar-track,#write-panel #write-find::-webkit-scrollbar-track{background:transparent}
 /* #2626 8: 담기 단추 아래 입구 줄 여백을 같게 맞춘다(재생목록 줄·북마크 줄). */
 #write-easy>.quick-drop-hint{margin:12px 0 0}
 /* #788: 공유 체험 안내와 홈 화면 추가 안내 — 쉬운 추가 창 아래 작은 한 줄. */
@@ -575,7 +575,6 @@ html[data-lt-theme=garden] #write-panel .quick-place>legend,html[data-lt-theme=g
 @media(min-width:781px){
   .quick-preview[data-state=empty]{height:88px}
   .quick-preview{margin-top:8px}
-  #write-panel #write-easy .quick-scout-entry{margin-top:8px}
 }
 /* #2788 후속: 쉬운 추가 영상 미리보기는 작은 한 줄 — 썸네일 160×90 + 제목(두 줄) + 채널 + '▶ 크게 보기'. */
 .quick-preview[data-video=yes]{display:grid;grid-template-columns:160px minmax(0,1fr);gap:12px;align-items:start;height:auto;aspect-ratio:auto;padding:8px}
@@ -588,9 +587,10 @@ html[data-lt-theme=garden] #write-panel .quick-place>legend,html[data-lt-theme=g
 .quick-preview-expand:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
 @media(max-width:420px){.quick-preview[data-video=yes]{grid-template-columns:120px minmax(0,1fr)}.quick-preview[data-video=yes] .quick-preview-media{width:120px}}
 /* 쉬운 추가 탭은 창이 내용 높이만큼만 차지한다(창 아래 빈 칸 줄이기). 창의 위쪽 자리는 지금(고정 높이 창을 세로 가운데에 둔 자리)과 같아
-   입력 칸이 움직이지 않고, 주소를 넣어 미리보기가 뜨면 창이 아래로 자란다. 자세한 추가 탭과 휴대폰은 지금 그대로다. */
+   입력 칸이 움직이지 않고, 주소를 넣어 미리보기가 뜨면 창이 아래로 자란다. 자랄 때는 화면 아래 12px까지 내려가
+   1280×800에서도 담을 곳 칩 아래 설명 줄이 아래 고정 줄에 가리지 않는다. 자세한 추가 탭과 휴대폰은 지금 그대로다. */
 @media(min-width:781px) and (min-height:501px){
-  #write-panel[open]:has(#write-easy:not([hidden])){height:fit-content;margin-block:calc((100dvh - min(980px,100dvh - 88px)) / 2) auto}
+  #write-panel[open]:has(#write-easy:not([hidden])){height:fit-content;max-height:calc(100dvh - (100dvh - min(980px,100dvh - 88px)) / 2 - 12px);margin-block:calc((100dvh - min(980px,100dvh - 88px)) / 2) auto}
 }
 #drop-veil{position:fixed;inset:0;z-index:28;display:grid;place-items:center;background:rgba(4,4,7,.85);pointer-events:none}
 #drop-veil[hidden]{display:none}
@@ -1361,28 +1361,28 @@ html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{backgrou
 #moment-form .segment-loop input{display:inline-block;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--lt-gold-deep);flex:0 0 auto}
 #moment-form .segment-status{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
 #moment-form .segment-status[hidden]{display:none}
-/* #1316: 긴 영상 장면 후보 — 다른 팬들이 담은 장면·영상 챕터(담기 확인 창·자세한 추가 공용). 색은 --lt-* 토큰만, 누름 영역 44px·글자 13px. */
+/* #1316: 긴 영상 장면 후보 — 다른 팬들이 담은 장면·영상 챕터(자세한 추가). 색은 --lt-* 토큰만, 누름 영역 44px·글자 13px. */
 .scene-picks{display:grid;gap:10px;min-width:0}
 .scene-picks[hidden]{display:none}
 .scene-picks-group{display:grid;gap:6px;min-width:0}
 .scene-picks-title{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
 .scene-picks-notice{margin:0;font-size:12px;font-weight:400;line-height:1.5;color:var(--lt-muted)}
 .scene-picks-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
-#scout-panel .scene-pick,#moment-form .scene-pick{box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
-#scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
-#scout-panel .scene-pick:hover,#moment-form .scene-pick:hover{border-color:var(--lt-gold)}
-#scout-panel .scene-pick:focus-visible,#moment-form .scene-pick:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
-#scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:none;box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;justify-self:start;cursor:pointer}
-#scout-panel .scene-picks-toggle:focus-visible,#moment-form .scene-picks-toggle:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+#moment-form .scene-pick{box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
+#moment-form .scene-pick:hover{border-color:var(--lt-gold)}
+#moment-form .scene-pick:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+#moment-form .scene-picks-toggle{display:none;box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;font-weight:400;line-height:1.4;text-align:left;justify-self:start;cursor:pointer}
+#moment-form .scene-picks-toggle:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
 /* #2620: 휴대폰 폭에서만 챕터를 처음 3줄 안팎으로 접고 모두 보기 단추를 보인다. 넓은 화면은 지금 모양 그대로 전부 보인다. 팬 장면 줄은 접지 않는다. */
 @media(max-width:520px){
-  #scout-panel .scene-picks-toggle,#moment-form .scene-picks-toggle{display:inline-flex;align-items:center}
+  #moment-form .scene-picks-toggle{display:inline-flex;align-items:center}
   .scene-picks-list.is-collapsed{max-height:156px;overflow:hidden}
 }
 html[data-lt-theme=garden] .scene-picks-title{color:var(--lt-ink)}
-html[data-lt-theme=garden] #scout-panel .scene-pick,html[data-lt-theme=garden] #moment-form .scene-pick{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
-html[data-lt-theme=garden] #scout-panel .scene-picks-group[data-scene-picks=fan] .scene-pick,html[data-lt-theme=garden] #moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
-html[data-lt-theme=garden] #scout-panel .scene-picks-toggle,html[data-lt-theme=garden] #moment-form .scene-picks-toggle{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] #moment-form .scene-pick{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] #moment-form .scene-picks-group[data-scene-picks=fan] .scene-pick{border-color:var(--lt-gold-line)}
+html[data-lt-theme=garden] #moment-form .scene-picks-toggle{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .segment-capture{border-color:var(--lt-line-paper);background:rgba(255,253,248,.72)}
 html[data-lt-theme=garden] #moment-form .segment-durations button{background:rgba(255,253,248,.9);color:var(--lt-ink)}
 html[data-lt-theme=garden] #moment-form .segment-durations button[aria-pressed=true]{background:rgba(200,110,121,.14);color:var(--lt-gold-ink)}
