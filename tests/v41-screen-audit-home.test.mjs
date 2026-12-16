@@ -299,6 +299,62 @@ test('긴 다시 꺼낸 기록을 스크롤하고 입력한다', {skip: REQUIRE 
   } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
+// #2777: 상단 삭제 안내 띠와 메모형 기억일 카드가 있어도 첫 화면 숫자 줄은 스크롤 없이 보인다.
+test('메모형 기억일 카드와 상단 삭제 안내 띠에서 첫 화면 숫자 줄이 화면 안에 있다', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
+  if (skip) assert.fail(skip);
+  const {openShellState, fixtureTree} = await import('./helpers/shell-states.mjs');
+  const {memoryDayTargetDates} = await import('../public/v41/domain.mjs');
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+  const [year, month, day] = today.split('-').map(Number);
+  const target = memoryDayTargetDates(new Date(year, month - 1, day, 12)).month;
+  const tree = fixtureTree();
+  tree.moments = tree.moments.map((moment, index) => ({...moment, url: index === 0 ? '' : moment.url, note: index === 0 ? '기억할 메모 하나' : moment.note, date: index === 0 ? target : '2000-01-01'}));
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless: true});
+  const failures = [];
+  try {
+    for (const [width, height] of [[1440,900], [1280,800]]) {
+      const {ctx, page} = await openShellState(browser, origin, {kind:'member', screen:'home', width, height, theme:'night', returning:true, stats:{trees:17,moments:1234}, tree});
+      try {
+        // 한 순간을 지운 뒤 남는 상단 삭제 안내 띠(#undo-feedback)와 같은 모양으로 연다.
+        await page.evaluate(() => {
+          const strip = document.getElementById('undo-feedback');
+          document.getElementById('undo-message').textContent = '최근 삭제로 옮겼어요.';
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = '되돌리기';
+          document.getElementById('undo-actions').replaceChildren(button);
+          strip.hidden = false;
+          dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => {
+          const strip = document.getElementById('undo-feedback');
+          return strip.checkVisibility({checkOpacity:true, checkVisibilityCSS:true});
+        });
+        const frame = page.frameLocator('#view');
+        await frame.locator('.memory-day').waitFor({state:'visible'});
+        await frame.locator('.recent-media--memo').waitFor({state:'visible'});
+        const result = await page.evaluate(() => {
+          const frame = document.querySelector('#view');
+          const doc = frame.contentDocument;
+          const root = doc.querySelector('#orbit').shadowRoot;
+          const limit = frame.contentWindow.innerHeight;
+          const lines = [...root.querySelectorAll('.home-count-line')].filter(line => line.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}));
+          const boxes = lines.map(line => {
+            const rect = line.getBoundingClientRect();
+            return {top:rect.top, bottom:rect.bottom, width:rect.width, height:rect.height};
+          });
+          const strip = document.getElementById('undo-feedback').getBoundingClientRect();
+          return {limit, scroll:frame.contentWindow.scrollY, boxes, strip:{top:strip.top,bottom:strip.bottom}, frameTop:frame.getBoundingClientRect().top};
+        });
+        if (result.scroll !== 0 || result.boxes.length !== 6 || result.boxes.some(box => box.top < 0 || box.bottom > result.limit || box.width <= 0 || box.height <= 0)) failures.push({width,height,...result});
+        assert.ok(result.strip.bottom > result.strip.top, `${width}: 삭제 안내 띠가 보인다`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+  assert.deepEqual(failures, []);
+});
+
 // #1246·#1026: delayed public statistics and font loading must not move the action group.
 test('#1246 첫 화면 단추 첫 표시 뒤 배치 고정', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
   if (skip) assert.fail(skip);
