@@ -1020,11 +1020,14 @@ if(newsCard&&homeFrame){
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
  const reserveNewsEnd=()=>{
+   // #2232: 셸이 첫 화면을 떠나는 순간 띠가 사라져 여백이 바뀌면, 아직 보이는 첫 화면이 흔들린다.
+   // 첫 화면이 다시 보일 때(mutation observer) 다시 계산하고, 나가는 동안에는 마지막 배치를 유지한다.
+   if(!shellBody.classList.contains('home-screen'))return;
    // #2739·#2777: 새 소식 띠를 피하는 공간은 셸의 공통 iframe 패딩이 아니라 첫 화면 안쪽에서 계산한다.
    // 프레임의 실제 뷰포트 크기는 띠 유무와 무관하게 고정하고, 가운데 정렬 영역(.center-frame)과
    // 좁은 배치 판정, 문서 끝 여백만 띠 높이에 맞춘다.
    const noticeSpace=()=>{
-    if(!shellBody.classList.contains('home-screen')||parent.innerWidth>520||newsCard.hidden||!newsCard.getClientRects().length)return 0;
+    if(parent.innerWidth>520||newsCard.hidden||!newsCard.getClientRects().length)return 0;
     const top=newsCard.getBoundingClientRect().top;
     return top>parent.innerHeight/2?Math.max(0,(parent.innerHeight-top)*2):0;
    };
@@ -1044,6 +1047,10 @@ if(newsCard&&homeFrame){
      const natural=centerNode.getBoundingClientRect().height;
      const tight=!themeHost.hasAttribute('data-lt-home-portrait')&&newsOverlay.matches&&!newsCard.hidden&&natural>0&&natural>innerHeight-reserve;
      if(tight)themeHost.setAttribute('data-lt-home-tight','');
+     // #2372: 띠가 없어 좁은 배치로 가지 않아도 내용이 넘치면 .center-frame이 문서 스크롤을 막는다.
+     // 이때는 틀을 문서 흐름으로 되돌려 마지막 조작 단추까지 닿을 수 있게 한다.
+     const overflow=!themeHost.hasAttribute('data-lt-home-portrait')&&natural>0&&natural>innerHeight-reserve;
+     if(themeHost.hasAttribute('data-lt-home-overflow')!==overflow)themeHost.toggleAttribute('data-lt-home-overflow',overflow);
      // 전환을 복구하기 전에 최종 위치를 계산해 중간 프레임을 없앤다.
      void getComputedStyle(centerNode).transform;
     }finally{themeHost.removeAttribute('data-lt-home-measuring');}
