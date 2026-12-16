@@ -1,7 +1,54 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
+const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
+const displayGroupName = name => {
+  const matched = /^(\d{4})년\s+(\d{1,2})월/.exec(String(name || ''));
+  if (!matched || globalThis.LT41_I18N?.getLang?.() !== 'en') return name;
+  const month = new Date(Date.UTC(Number(matched[1]), Number(matched[2]) - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  return tr('map.monthSingle', { year: matched[1], month }, `${month} ${matched[1]}`);
+};
 function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
   let {BOX,NETFIT}=initialBounds;
+  const ribbonYearRe = /^(\d{4}년 )|([A-Z][a-z]{2} \d{4} · )/;
+  function networkRibbonLabels(i, c) {
+    const years = CLUSTERS.map(x => ribbonYearRe.exec(x.name)?.[1] || '');
+    const sharedYear =
+      CLUSTERS.length > 1 && years.every(Boolean) && new Set(years).size === 1 ? years[0] : '';
+    return {
+      full: groupLabel(i),
+      text: clusterChip(i, sharedYear ? c.name.replace(ribbonYearRe, '') : c.name)
+    };
+  }
+  function tagRibbonLabels(c) {
+    const index = TAG_CLUSTERS.indexOf(c) + 1;
+    return {
+      full: tr('map.groupLabel', { index, name: c.name, count: c.count }, `${index}묶음 · ${c.name} · ${c.count}개`),
+      text: tr('map.groupCount', { index, name: c.name }, `${index}묶음 · ${c.name}`)
+    };
+  }
+  /* #2608: 사전 모듈은 이 일반 스크립트보다 늦게 붙는다 — 글자가 바뀌면 단추를 다시 만들지 않고(부채꼴·모음 판에서 줄이 사라지지 않게) 이름만 다시 쓴다. */
+  function repaintMobileRibbon() {
+    const r = $('mobileRibbon');
+    if (!r) return;
+    r.querySelectorAll('button[data-i]').forEach(b => {
+      const i = Number(b.dataset.i);
+      let labels = null;
+      if (state.view === 'tag') {
+        const c = TAG_CLUSTERS.find(x => x.index === i);
+        if (c) labels = tagRibbonLabels(c);
+      } else if (state.view === 'network') {
+        const c = CLUSTERS[i];
+        if (c) labels = networkRibbonLabels(i, c);
+      }
+      if (!labels) return;
+      b.textContent = labels.text;
+      b.setAttribute('aria-label', labels.full);
+      b.title = labels.full;
+    });
+    const more = r.querySelector('.ribbon-more');
+    if (more) more.setAttribute('aria-label', tr('map.groupPick', {}, '묶음 선택'));
+  }
+  addEventListener('load', () => { repaintMobileRibbon(); globalThis.LT41_I18N?.onLangChange?.(repaintMobileRibbon); }, { once: true });
   function setupMobileRibbon() {
     const r = $('mobileRibbon');
     if (!r) return;
@@ -9,25 +56,21 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     if (state.view === 'tag') {
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         const b = document.createElement('button');
-        const full = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name} · ${c.count}개`;
-        b.textContent = `${TAG_CLUSTERS.indexOf(c) + 1}묶음 · ${c.name}`;
-        b.setAttribute('aria-label', full);
-        b.title = full;
+        const labels = tagRibbonLabels(c);
+        b.textContent = labels.text;
+        b.setAttribute('aria-label', labels.full);
+        b.title = labels.full;
         b.dataset.i = c.index;
         b.onclick = () => selectTagCluster(c);
         r.appendChild(b);
       });
     } else if (state.view === 'network' && !NETFIT?.compact && !NETFIT?.fan) {
-      const yearRe = /^(\d{4}년 )/;
-      const years = CLUSTERS.map(c => yearRe.exec(c.name)?.[1] || '');
-      const sharedYear =
-        CLUSTERS.length > 1 && years.every(Boolean) && new Set(years).size === 1 ? years[0] : '';
       CLUSTERS.forEach((c, i) => {
         const b = document.createElement('button');
-        const full = groupLabel(i);
-        b.textContent = clusterChip(i, sharedYear ? c.name.replace(yearRe, '') : c.name);
-        b.setAttribute('aria-label', full);
-        b.title = full;
+        const labels = networkRibbonLabels(i, c);
+        b.textContent = labels.text;
+        b.setAttribute('aria-label', labels.full);
+        b.title = labels.full;
         b.dataset.i = i;
         b.onclick = () => selectCluster(c);
         r.appendChild(b);
@@ -40,7 +83,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       more.className = 'ribbon-more';
       more.type = 'button';
       more.textContent = '…';
-      more.setAttribute('aria-label', '묶음 선택');
+      more.setAttribute('aria-label', tr('map.groupPick', {}, '묶음 선택'));
       more.setAttribute('aria-expanded', 'false');
       more.setAttribute('aria-controls', 'ribbonGroups');
       const groups = document.createElement('div');
@@ -158,10 +201,10 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     if (show)
       toast(
         state.view === 'time'
-          ? '순간을 눌러 보세요.'
+          ? tr('map.tapMoment', {}, '순간을 눌러 보세요.')
           : state.mobile
-            ? '첫 순간이나 아래 묶음을 눌러 보세요.'
-            : '첫 순간이나 묶음을 눌러 보세요.'
+            ? tr('map.tapGroupsMobile', {}, '첫 순간이나 아래 묶음을 눌러 보세요.')
+            : tr('map.tapGroups', {}, '첫 순간이나 묶음을 눌러 보세요.')
       );
   }
   function selectCluster(c) {
@@ -186,12 +229,12 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     showRouteStatus(
       groupLabel(c.index),
       state.revealEdges.size
-        ? `이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.`
-        : '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.'
+        ? tr('map.groupRevealWithEdges', {}, '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.')
+        : tr('map.groupRevealNoEdges', {}, '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.')
     );
     syncRibbon();
     scheduleDraw();
-    toast(`${groupLabel(c.index)} 묶음을 봅니다.`);
+    toast(tr('map.groupToast', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`));
   }
   function originReveal() {
     cancelPlayback();
@@ -207,11 +250,11 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     document.querySelector('.hero').classList.add('dim');
     fitMapView();
     showRouteStatus(
-      '첫 순간 · 01 / 02 / 03 전체 분기',
-      '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.'
+      tr('map.originRevealTitle', {}, '첫 순간 · 01 / 02 / 03 전체 분기'),
+      tr('map.originRevealText', {}, '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.')
     );
     scheduleDraw();
-    toast('첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.');
+    toast(tr('map.growthToast', {}, '첫 순간에서 01·02·03 주요 성장 경로가 함께 펼쳐집니다.'));
   }
   // #366 길 강조 대상 계산: 첫 순간부터 이 순간까지 지나온 길(부모 연결)만 밝힌다. 세기는 LT56Model.pathEmphasis 한 곳.
   function applyPathHighlight(n) {
@@ -264,14 +307,14 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     state.ty = BOX.y + BOX.h / 2 - hub.y * state.scale;
     document.querySelector('.hero')?.classList.add('dim');
     showRouteStatus(
-      `${c.index + 1}묶음 · ${c.name}`,
+      tr('map.groupCount', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name}`),
       state.revealEdges.size
-        ? '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.'
-        : '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.'
+        ? tr('map.groupRevealWithEdges', {}, '이 묶음의 순간과 묶음 안에서 이어진 선을 보여 줘요.')
+        : tr('map.groupRevealNoEdges', {}, '이 묶음의 순간을 밝혀 보여 줘요. 서로 이어진 선은 아직 없어요.')
     );
     syncRibbon();
     scheduleDraw();
-    toast(`${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`);
+    toast(tr('map.groupToast', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`));
   }
   function selectMoment(n, center = false) {
     mobilePicker?.select(n.id);
@@ -295,20 +338,21 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         : state.view === 'time'
           ? dateText(n.date)
           : CLUSTERS[n.cluster]?.name;
+    const steps = Math.max(0, state.pathIds.size - 1);
     showRouteStatus(
-      tagName || '',
+      displayGroupName(tagName || ''),
       state.view === 'time'
-        ? `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
-        : `첫 순간에서 ${Math.max(0, state.pathIds.size - 1)}단계 지나온 길을 밝힙니다.`
+        ? tr('map.routeTime', { steps }, `담은 날짜 순서로 이어진 줄입니다. 첫 순간에서 ${steps}단계 지나온 길을 밝힙니다.`)
+        : tr('map.routePath', { steps }, `첫 순간에서 ${steps}단계 지나온 길을 밝힙니다.`)
     );
     /* #951 ⑤: 같은 뜻의 안내를 두 번 보이지 않는다 — 묶음 카드(routeStatus)가 보이는 화면에서는 카드를 남기고
     토스트는 띄우지 않는다(보드 #845와 같은 규칙). 카드가 숨는 좁은 화면에서만 토스트로 알린다. */
     syncRibbon();
     scheduleDraw();
     if (getComputedStyle($('routeStatus')).display === 'none')
-      toast('첫 순간에서 이 순간까지 지나온 길을 밝혔어요.');
+      toast(tr('map.pathToast', {}, '첫 순간에서 이 순간까지 지나온 길을 밝혔어요.'));
   }
-  return {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment,
+  return {repaintMobileRibbon,setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment,
     syncBounds(bounds){({BOX,NETFIT}=bounds);},
     updateFirst(value){FIRST=value;},setPicker(value){mobilePicker=value;}
   };

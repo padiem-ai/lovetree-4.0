@@ -85,7 +85,7 @@ export const TEST_OWNERS = {
   "tests/v41-home-screen-952.test.mjs": ["home", "shelf", "board", "book", "map"],
   "tests/v41-home-screen-952-moments.test.mjs": ["home", "shelf", "board", "book", "map"],
   "tests/v41-i18n-overflow-2562.test.mjs": ["board", "shelf"],
-  "tests/v41-i18n-english-2608.test.mjs": ["book", "shelf", "explore/settings", "shell"],
+  "tests/v41-i18n-english-2608.test.mjs": ["book", "shelf", "explore/settings", "shell", "map"],
   "tests/v41-inbox-display.test.mjs": ["shell", "board"],
   "tests/v41-journal-body-cap-1960.test.mjs": ["shell"],
   "tests/v41-local-date-547.test.mjs": ["common"],

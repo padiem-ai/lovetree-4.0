@@ -450,3 +450,76 @@ for (const [screen, exercise] of Object.entries(phaseTwoScreens)) {
     assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
   });
 }
+
+test('#2608 영어 3차 지도 (390·740·1440×900)', { skip, timeout: 300000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const failures = [];
+  let browser;
+  const mapTree = { ...tree(), moments: tree().moments.map(moment => ({ ...moment, keywords: moment.keywords.map(keyword => keyword.replace(/^노래:/, 'song:')) })) };
+  const shareId = 'public-test-000000000001';
+  const question = 'Move scattered moments right';
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const width of [390, 1440]) {
+      const { ctx, page } = await open(browser, base, '#my/map', { width, ws: workspace([mapTree]) });
+      const check = async state => {
+        for (const row of await collect(page)) failures.push(`${width} ${state}: ${row}`);
+      };
+      const frame = page.frameLocator('#view');
+      const rawFrame = page.frames().find(item => item.url().includes('track56'));
+      assert.ok(rawFrame, `${width}: 지도 프레임이 있다`);
+      await frame.locator('#stage').waitFor();
+      await page.waitForTimeout(600);
+      await check('지도 기본');
+      for (const id of ['#viewConc', '#viewGraph', '#viewNet']) {
+        const button = frame.locator(id);
+        if (await button.isVisible()) { await button.click(); await check(id); }
+      }
+      const help = frame.locator('#helpBtn');
+      if (await help.isVisible()) { await help.click(); await check('사용법'); await help.click(); }
+      await rawFrame.evaluate(() => window.__lt.selectMoment(window.__lt.FIRST, true));
+      await frame.locator('#detail.open').waitFor({ timeout: 5000 });
+      await check('순간 상세');
+      const more = frame.locator('#detailMoreBtn');
+      if (await more.isVisible()) { await more.click(); await check('상세 ⋯ 메뉴'); await more.click(); }
+      await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { ok: true, enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [{ treeId: mapTree.id, shareId }] } }));
+      const review = { status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['m1', 'm3'], reason: 'Similar stages' }], proposals: [], considered: 3, remaining: 0 };
+      await page.route('**/api/ai-assist/tree-review', route => route.fulfill({ json: route.request().postDataJSON().map?.check_only ? { status: 'ok', map_ready: true } : review }));
+      await frame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+      const panel = page.locator('#assist-panel');
+      await panel.waitFor({ state: 'visible' });
+      await check('지도 AI 입구');
+      const send = async text => {
+        await panel.locator('textarea').fill(text);
+        await panel.locator('.lt-assist-send').click();
+      };
+      const card = panel.locator('[data-tool="move_map_layout"]');
+      await send(question);
+      await card.locator('[data-step="preview"]').waitFor({ timeout: 8000 });
+      await check('지도 배치 제안');
+      await card.locator('[data-step="preview"]').click();
+      await card.locator('[data-step="confirm"]').waitFor({ timeout: 8000 });
+      await check('지도 배치 미리보기');
+      await card.locator('[data-step="confirm"]').click();
+      const undo = page.locator('#undo-feedback:not([hidden]) button');
+      await undo.waitFor({ timeout: 8000 });
+      await check('지도 배치 확인');
+      await undo.click();
+      await page.waitForTimeout(600);
+      await check('지도 배치 되돌리기');
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [] } }));
+      if (!await panel.isVisible()) await frame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+      await panel.waitFor({ state: 'visible' });
+      await send(question);
+      await panel.getByText('You can only rearrange your own public map.', { exact: true }).last().waitFor({ timeout: 8000 });
+      await check('지도 배치 오류');
+      await ctx.close();
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+  assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
+});

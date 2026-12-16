@@ -3,6 +3,7 @@
   const canvas = document.getElementById('stage'),
     ctx = canvas.getContext('2d', { alpha: false });
   const $ = id => document.getElementById(id),
+    tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; },
     dpr = Math.min(2, devicePixelRatio || 1),
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ltVar = (n, f) => {
@@ -107,7 +108,7 @@
       btn.setAttribute('aria-expanded', 'false');
       // #951 ①: ⋯ 안에는 배경과 함께 도움말이 들어간다 — 도움말은 판을 바꾸지 않고 안내만 띄운다.
       if (item.id === 'helpBtn') {
-        toast('점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.');
+        toast(tr('map.helpToast', {}, '점을 누르면 첫 순간에서 지나온 길이 밝아지고, 선에 올리면 연결 이유가 보여요.'));
         return;
       }
       try {
@@ -255,9 +256,21 @@
   // Use the same forty sample moments and actual links as the orbit.
   // #601 묶음 이름은 감정(색)과 개수 — "01 설렘 · 7개". 묶음이 2개 미만이면 범례를 숨긴다(#951 ⑥).
   const groupLabel = i =>
-    `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`;
+    tr('map.groupLabel', { index: String(i + 1).padStart(2, '0'), name: CLUSTERS[i]?.name || '', count: CLUSTERS[i]?.count || 0 }, `${String(i + 1).padStart(2, '0')} ${CLUSTERS[i]?.name || ''} · ${CLUSTERS[i]?.count || 0}개`);
   /* CTO 결정(261120): 아래 조작 줄의 묶음 단추는 '1묶음 · 1–2월' 형식 — 범례와 같은 번호, 앞 0 없음. */
-  const clusterChip = (i, name) => `${i + 1}묶음 · ${name || ''}`;
+  const clusterChip = (i, name) => tr('map.groupCount', { index: i + 1, name: name || '' }, `${i + 1}묶음 · ${name || ''}`);
+  /* #2608: 일반 스크립트가 먼저 돌아 사전이 아직 없을 때 만든 묶음 이름(한국어 월)을, 사전이 붙은 뒤와 언어를 바꾼 뒤 지금 언어로 다시 읽는다. */
+  function refreshClusterNames() {
+    const names = LT56Model.pickGroups(LTDEMO.moments, LTDEMO.edges);
+    names.forEach((gr, i) => {
+      if (CLUSTERS[i]) CLUSTERS[i].name = gr.name;
+      if (GROUPS[i]) GROUPS[i].name = gr.name;
+    });
+    paths.forEach(p => {
+      const name = CLUSTERS[p.cluster]?.name;
+      if (name) p.label = name;
+    });
+  }
   const legendBox = document.querySelector('.legend');
   function paintLegend() {
     const view = state.view || 'network';
@@ -266,8 +279,10 @@
     if (view === 'tag') {
       list = TAG_CLUSTERS.filter(c => !c.shelf);
       label = i => {
-        const c = TAG_CLUSTERS[i];
-        return c ? `${String(i + 1).padStart(2, '0')} ${c.name} · ${c.count}개` : '';
+        const c = list[i];
+        if (!c) return '';
+        const index = String(TAG_CLUSTERS.indexOf(c) + 1).padStart(2, '0');
+        return tr('map.groupLabel', { index, name: c.name, count: c.count }, `${index} ${c.name} · ${c.count}개`);
       };
       // 꼬리표 거품 범례는 개수 자리에 허브 순서 번호를 쓴다(감정 묶음과 같은 가짓수).
       // 선반(아직 묶음에 안 든)은 범례에 넣지 않는다.
@@ -286,7 +301,7 @@
       if (sw) sw.dataset.g = String(((view === 'tag' ? TAG_CLUSTERS.indexOf(c) : i) % 6) + 1);
       const txt =
         view === 'tag'
-          ? `${String(TAG_CLUSTERS.indexOf(c) + 1).padStart(2, '0')} ${c.name} · ${c.count}개`
+          ? label(i)
           : groupLabel(i);
       row.replaceChildren(...(sw ? [sw] : []), document.createTextNode(txt));
     });
@@ -428,7 +443,7 @@
   });
   // 역할별 묶음은 원래 순서에서 한 번만 연결한다. 나중에 준비되는 함수는 호출할 때 잇는다.
   const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
-  const {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
+  const {setupMobileRibbon,repaintMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
   const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);},resizeFlight:()=>flight.resize(),cancelFlight:()=>flight.cancel()});
   const {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
   // #2622: 도우미가 옮긴 자리를 저장하고(셸이 작업 공간 문서에 담는다) '자동 배치로 되돌리기' 단추를 맡는다.
@@ -510,9 +525,22 @@
     if (!el) return;
     const ids = new Set(LTDEMO.moments.map(m => m.id));
     const n = LTDEMO.edges.filter(e => ids.has(e.from) && ids.has(e.to)).length;
-    el.textContent = `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`;
+    el.textContent = tr('map.meta', { moments: LTDEMO.moments.length, edges: n }, `순간 ${LTDEMO.moments.length} · 이어진 선 ${n}개`);
   }
   paintMapMeta();
+  addEventListener('load', () => {
+    const repaintWords = () => {
+      refreshClusterNames();
+      selection.repaintMobileRibbon();
+      paintLegend();
+      paintMapMeta();
+      scheduleDraw();
+      const open = document.querySelector('.lt-moment-picker button');
+      if (open) open.textContent = tr('shelf.heroOpenButton', {}, '책 열기');
+    };
+    repaintWords();
+    globalThis.LT41_I18N?.onLangChange?.(repaintWords);
+  }, { once: true });
   $('zoomIn').onclick = () => {
     zoomAt(1.18);
     scheduleDraw();
@@ -523,7 +551,7 @@
   };
   $('overviewBtn').onclick = () => overview();
   // #2290: 전체 화면은 트리(#2396)와 같은 방식 — 머리줄을 숨기고 지도만 크게 본다. Esc와 같은 단추로 돌아온다.
-  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? '창으로 — 머리줄을 다시 보입니다' : '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다'); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
+  const syncFullscreenBtn = () => { const btn = $('fullscreenBtn'); if (!btn) return; btn.setAttribute('aria-label', document.fullscreenElement ? tr('map.exitFullscreenAria', {}, '창으로 — 머리줄을 다시 보입니다') : tr('map.fullscreenAria', {}, '전체 화면 — 머리줄을 숨기고 지도를 크게 봅니다')); btn.setAttribute('aria-pressed', String(!!document.fullscreenElement)); };
   $('fullscreenBtn')?.addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen?.();
@@ -634,7 +662,7 @@
       selectMoment(byId[id], true);
       $('openMoment').click();
     },
-    openLabel: '책 열기'
+    openLabel: tr('shelf.heroOpenButton', {}, '책 열기')
   });
   selection.setPicker(mobilePicker);
   addEventListener('resize', resize);

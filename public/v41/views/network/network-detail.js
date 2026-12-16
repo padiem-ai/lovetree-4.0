@@ -3,10 +3,11 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   /* #951 ⑤: 순간 상세 판 — 보드(#891·#662)와 같은 틀을 쓴다. 판 안: 제목·사진/영상·남긴 마음 이름표·날짜와 트리·이어진 순간.
    아래 고정 줄: 크게 보기·여기부터 이어 보기·⋯ 더 보기. 지도에서 새로 만들지 않고 보드 판의 규칙(한 벌 스크롤·44px 줄)을 그대로 따른다. */
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
+  const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
-    const clean = String(view.title || '').trim() || String(n.note || '').trim() || '순간';
+    const clean = String(view.title || '').trim() || String(n.note || '').trim() || tr('map.moment', {}, '순간');
     const tags = window.LTTagLine?.cardTags?.((raw || n).keywords) || view.tags || [];
     const tagWords = tags.map(t => t.label ? t.label + ' · ' + t.value : '#' + t.value);
     return { raw, clean, date: view.date || dateText(n.date), sub: String(view.sub || '').trim(), tagWords };
@@ -20,7 +21,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
       });
     const img = m.image || m.asset || '';
     if (img)
-      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || '기록한 그림')}">`;
+      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || tr('map.recordedImage', {}, '기록한 그림'))}">`;
     if (m.video)
       return `<video class="detailVideo" src="${escHtml(m.video)}" controls muted playsinline></video>`;
     return '';
@@ -34,13 +35,13 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   }
   function paintDetail(n) {
     const { raw, clean, date, sub, tagWords } = autoTitleOf(n);
-    $('detailKicker').textContent = n.first ? '첫 순간' : '순간';
+    $('detailKicker').textContent = n.first ? tr('map.firstMoment', {}, '첫 순간') : tr('map.moment', {}, '순간');
     const title = $('detailTitle'), titleToggle = $('detailTitleToggle');
     title.textContent = clean;
     title.classList.add('is-clamped');
     title.classList.remove('is-expanded');
     titleToggle.hidden = true;
-    titleToggle.textContent = '제목 전체 보기';
+    titleToggle.textContent = tr('map.detailTitleToggle', {}, '제목 전체 보기');
     titleToggle.setAttribute('aria-expanded', 'false');
     requestAnimationFrame(() => measureTitleToggle(n));
     document.fonts?.ready?.then(() => measureTitleToggle(n));
@@ -87,7 +88,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
-      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
+      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="${tr(\"map.firstMoment\", {}, \"첫 순간\")}">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
     // #1865: the detail panel of a public map shows the same quiet count line.
     void import('/v41/same-moment-appeal.mjs').then(({ mountSameMomentSlot }) => {
       const anchor = $('dBasic')?.closest('.section');
@@ -102,12 +103,12 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const pick = outs.length ? outs : ins;
     $('dConn').innerHTML = pick.length
       ? pick.slice(0, 3).map(row).join('')
-      : '<span class="connNone">이어진 순간이 아직 없어요</span>';
+      : `<span class="connNone">${escHtml(tr('map.noConnectedMoments', {}, '이어진 순간이 아직 없어요'))}</span>`;
     /* '여기부터 이어 보기'는 이 순간에서 이어진 길이 있을 때만 — 보드의 detailButtonState와 같은 뜻이다. */
     const cin = $('cinemaFromMoment'),
       canGo = outs.length > 0;
     cin.disabled = !canGo;
-    cin.title = canGo ? '' : '이 순간에서 이어진 길이 없어요';
+    cin.title = canGo ? '' : tr('map.noPathFromHere', {}, '이 순간에서 이어진 길이 없어요');
     // #2347: 반응 줄은 단추 줄(#detailActions) 바로 아래 — 공용 한 벌을 쓴다.
     void import('/v41/detail-reactions.mjs').then(({ mountDetailReactions }) => {
       const anchor = $('detailActions');
@@ -143,7 +144,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const media = detailMediaHTML(n);
     $('viewerMedia').innerHTML =
       media ||
-      '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
+      `<div class="detail-label" style="padding:22px">${escHtml(tr('map.noViewerMedia', {}, '크게 볼 사진이나 영상이 없어요'))}</div>`;
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
     // #1865: add the count inside the opened moment viewer, never over the video.
     void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
@@ -183,7 +184,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         const src = new URL(embed);
         if (!autoplay) src.searchParams.set('autoplay', '0');
         iframe.src = src.href;
-        iframe.title = n.title || 'YouTube 영상';
+        iframe.title = n.title || tr('map.youtubeVideoTitle', {}, 'YouTube 영상');
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
@@ -290,7 +291,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     if (titleToggle)
       titleToggle.onclick = () => {
         const expanded = $('detailTitle').classList.toggle('is-expanded');
-        titleToggle.textContent = expanded ? '제목 접기' : '제목 전체 보기';
+        titleToggle.textContent = expanded ? tr('map.detailTitleCollapse', {}, '제목 접기') : tr('map.detailTitleToggle', {}, '제목 전체 보기');
         titleToggle.setAttribute('aria-expanded', String(expanded));
       };
     const open = $('detailOpen');
