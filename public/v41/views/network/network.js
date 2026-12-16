@@ -431,6 +431,9 @@
   const {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
   const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);},resizeFlight:()=>flight.resize(),cancelFlight:()=>flight.cancel()});
   const {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
+  // #2622: 도우미가 옮긴 자리를 저장하고(셸이 작업 공간 문서에 담는다) '자동 배치로 되돌리기' 단추를 맡는다.
+  const canEditLayout = () => { const d = globalThis.LTDEMO; return !!(d && d.writable && !d.readOnly && !d.visitReadOnly && !d.example && d.source === 'server'); };
+  const layoutSave = createLT56LayoutSave({$,layout,canEdit:canEditLayout,toast});
   selection.syncBounds(readBounds());
   const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,refreshViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   // #1096 잇기: 끄는 선·고리는 그리기 쪽에 겹그림으로 건넨다(모듈은 아래 입력보다 먼저 만든다).
@@ -586,6 +589,8 @@
             }),
     box: () => readBounds().BOX,
     place: layout.place,
+    // #2622: 지도 배치 저장. 인자를 주지 않으면 지금 자리, null이면 자동 배치로 되돌린다.
+    saveLayout: next => layoutSave.saveLayout(next),
     placementGroups() {
       const tag = state.view === 'tag';
       const groups = tag ? TAG_GROUPS : state.view === 'network' ? GROUPS : [];
@@ -947,6 +952,7 @@
     setupMobileRibbon();
     paintViewButtons();
     connect?.refresh();
+    layoutSave.refresh();
     scheduleDraw();
   }
   globalThis.LT41MomentStore?.subscribe?.(rebuildMapFromStore);

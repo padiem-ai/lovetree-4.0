@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment, editTreeBlurbs, TREE_BLURB_LIMITS, appendMemoryNote } from '../src/domain.js';
+import { normalizeMapLayout, editMapLayout, createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATH_MOMENTS, MAX_TREES, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment, editTreeBlurbs, TREE_BLURB_LIMITS, appendMemoryNote } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -475,4 +475,24 @@ test('#2501 소개글 세 칸: 트리 소개 300·책 첫 장 600·공유 한 �
   assert.throws(() => validateState({ version: 1, trees: [{ ...edited, shareLine: '가'.repeat(81) }] }), /80자/, '저장 검증도 상한을 지킨다');
   assert.equal(editTree(edited, { title: '이름 바꿈', subject: edited.subject }, stamp).intro, '소개', '이름·표지를 고쳐도 소개글은 그대로');
   assert.equal(validateState({ version: 1, trees: [base] }).trees[0].intro, undefined);
+});
+
+test('#2622 지도 배치: 보기별 자리(점·묶음)만 통과하고 지운 순간의 자리는 함께 정리된다', () => {
+  const first = createTree(input());
+  const added = addMoment(first, input('둘째 순간'), first.moments[0].id);
+  const [a, b] = added.moments.map(m => m.id);
+  const layout = { views: { network: { points: { [a]: [0.25, 0.5], [b]: [0.75, 0.25] }, hubs: { c0: [0.5, 0.5] } } } };
+  assert.deepEqual(normalizeMapLayout(layout, new Set([a, b])), layout);
+  const placed = editMapLayout(added, { layout }, '2026-12-16T00:00:00.000Z');
+  assert.deepEqual(placed.mapLayout, layout);
+  assert.equal(placed.updatedAt, '2026-12-16T00:00:00.000Z');
+  assert.equal(editMapLayout(placed, { layout }, '2026-12-16T01:00:00.000Z'), placed, '같은 자리면 저장하지 않는다');
+  assert.deepEqual(validateState({ version: 1, trees: [placed] }).trees[0].mapLayout, layout, '저장 검증을 지나도 남는다');
+  const removed = validateState({ version: 1, trees: [removeMoment(placed, b)] }).trees[0];
+  assert.deepEqual(Object.keys(removed.mapLayout.views.network.points), [a], '지운 순간의 자리도 정리된다');
+  assert.equal(normalizeMapLayout({ views: { network: { points: { [a]: [3, 0] } } } }, new Set([a])), null, '상자 밖 좌표는 버린다');
+  assert.equal(normalizeMapLayout({ views: { time: { points: { [a]: [0.1, 0.2] } } } }, new Set([a])), null, '저장하는 보기는 이어진 길·묶음뿐');
+  assert.equal(normalizeMapLayout('x'), null);
+  assert.equal(editMapLayout(placed, { layout: null }, '2026-12-16T02:00:00.000Z').mapLayout, undefined, '자동 배치로 되돌리기');
+  assert.equal(editMapLayout(added, { layout: null }), added, '저장된 자리가 없으면 그대로');
 });

@@ -201,6 +201,10 @@ async function askTool(page, text) {
   await page.locator('#assist-panel .lt-assist-send').click();
 }
 
+// #2622 지도 배치 저장: 저장이 서버에서 확인될 때까지 기다린다(저장 중에는 머리줄의 추가 단추가 '저장 안 됨'으로 바뀐다 — 넓은 화면은 '＋ 순간 추가', 휴대폰은 '+'만 보인다).
+const waitSaved = page => page.waitForFunction(
+  () => !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+
 test('도구 카드: 1440·390 밤·정원에서 링크 입력은 로컬만, 취소와 공개 이중 확인, 되돌리기', { skip: SKIP, timeout: 140000 }, async t => {
   await withBrowser(t, async (browser, base) => {
     for (const width of [1440, 390]) for (const theme of ['night', 'garden']) {
@@ -616,6 +620,7 @@ test('#2622 지도 배치: 제안·미리보기·취소·확인·되돌리기와
         const undo = page.locator('#undo-feedback:not([hidden]) button');
         await undo.waitFor({ timeout: 5000 });
         await panel.waitFor({ state: 'hidden', timeout: 5000 });
+        await waitSaved(page);
         await settle();
         const unmoved = await original();
         await frame.waitForFunction(() => {
@@ -641,27 +646,169 @@ test('#2622 지도 배치: 제안·미리보기·취소·확인·되돌리기와
         assert.ok(ids.every(id => drawnIds.includes(id)), JSON.stringify({ width, ids, drawnIds }));
         await frame.evaluate(() => window.__lt.resize());
         assert.deepEqual(await positions(), moved);
+        // #2622: 옮긴 자리가 작업 공간 문서에 저장된다(새로고침해도 남는다).
+        const stored = await page.evaluate(() => window.LT41.tree.mapLayout || null);
+        assert.deepEqual(Object.keys(stored?.views?.network?.points || {}).sort(), [...ids].sort(), `${width}: 옮긴 자리만 저장한다`);
+        assert.deepEqual(Object.keys(record.workspace.state.trees[0].mapLayout?.views?.network?.points || {}).sort(), [...ids].sort(), `${width}: 저장한 문서`);
         await undo.click();
         await settle();
         await frame.waitForFunction(original => window.__lt.nodes.filter(n => n.kind === 'moment')
           .every(n => n.x === original[n.id][0] && n.y === original[n.id][1]), await original(), { timeout: 5000 });
         assert.deepEqual(await positions(), await original());
+        // 되돌리기는 바로 전 저장 배치(여기서는 저장된 적 없음 = 자동 배치)로 돌아가고 그 자리를 다시 저장한다.
+        await waitSaved(page);
+        assert.equal(await page.evaluate(() => window.LT41.tree.mapLayout || null), null, `${width}: 되돌리기로 이전 저장 배치`);
+        assert.equal(record.workspace.state.trees[0].mapLayout, undefined, `${width}: 되돌린 자리도 문서에 반영`);
         if (!await panel.isVisible()) await entry.click();
         await panel.waitFor({ state: 'visible' });
         await settle();
-        assert.deepEqual(await positions(), before);
+        // 저장이 오간 뒤에는 판의 아래 줄이 바뀌어 상자가 달라질 수 있다 — 자동 배치인지 지금 상자로 맞춰 본다.
+        assert.deepEqual(await positions(), await original());
         await askTool(page, question);
         await click('preview');
         await step('confirm').waitFor({ timeout: 5000 });
         shared = false;
+        const putsBefore = record.puts.length;
         await click('confirm');
         await card.waitFor({ state: 'detached', timeout: 5000 });
         await askTool(page, question);
         await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).last().waitFor({ timeout: 5000 });
         assert.equal(await card.count(), 0);
-        assert.deepEqual(await positions(), before);
+        assert.deepEqual(await positions(), await original());
         assert.equal(record.assistCalls.filter(c => !c.body.map?.check_only).length, 3);
-        assert.equal(record.puts.length, 0);
+        assert.equal(record.puts.length, putsBefore, '공개가 풀린 뒤에는 저장하지 않는다');
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    }
+  });
+});
+
+test('#2622 지도 배치 저장: 옮긴 자리는 새로고침 뒤에도 남고, 되돌리기는 이전 저장 배치, 자동 배치로 되돌리기는 자동 (1280·390)', { skip: SKIP, timeout: 150000 }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height] of [[1280, 800], [390, 740]]) {
+      const workspace = assistWorkspace({ patch: { m7: { date: '2019-02-01' }, m8: { date: '2019-02-07' } } });
+      const shareId = 'public-test-000000000001';
+      const answers = { 'tree-review': body => body.map?.check_only ? { status: 'ok', map_ready: true } : {
+        status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['m3', 'm5'], branch_id: 'm2', reason: '같은 무대' }],
+        proposals: [{ type: 'branch_move', moment_id: 'm3', branch_id: 'm2' }], considered: 8, remaining: 0 } };
+      const { context, page, frame, record } = await openAssist(browser, base,
+        { width, height, workspace, answers, view: 'track56-network.html', touch: width === 390 });
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      try {
+        await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true,
+          trees: [{ treeId: 't1', shareId }] } }));
+        await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+          enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+        const settle = fr => fr.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          window.__lt.resize();
+        });
+        const positions = fr => fr.evaluate(() => Object.fromEntries(window.__lt.nodes
+          .filter(n => n.kind === 'moment').map(n => [n.id, [n.x, n.y]])));
+        const auto = fr => fr.evaluate(() => {
+          const { moments, edges } = window.LTDEMO;
+          const groups = window.LT56Model.pickGroups(moments, edges).map(g => g.ids);
+          const { points } = window.LT56Model.networkLayout(moments, { box: window.__lt.box(), viewportWidth: innerWidth,
+            dotR: 5, firstR: 20, gap: 8, hubR: 9, edges, groups });
+          return Object.fromEntries(moments.map(({ id }) => [id, [points[id].x, points[id].y]]));
+        });
+        // 새로고침하면 지도 프레임이 새 문서로 바뀐다 — 늘 지금 프레임을 쓴다.
+        let mapFrame = frame;
+        // 새로고침: 셸이 주소(#my/network…)를 따라 지도를 다시 열고 저장한 문서를 읽는다.
+        const reloaded = async () => {
+          await page.reload({ waitUntil: 'load' });
+          await page.waitForFunction(() => {
+            const win = document.querySelector('#view')?.contentWindow;
+            return win?.location?.pathname?.endsWith('/track56-network.html') && win?.__lt?.labels?.().length > 0;
+          }, null, { timeout: 20000 });
+          mapFrame = await (await page.$('#view')).contentFrame();
+          await settle(mapFrame);
+          return mapFrame;
+        };
+        // 지도 도우미로 옮긴 뒤 저장을 기다린다(넓은 화면은 되돌리기 띠가 뜨면 판 크기가 바뀌므로 그 뒤에 잰다).
+        const move = async (question, ids, card) => {
+          if (!await page.locator('#assist-panel').isVisible()) await mapFrame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+          await page.locator('#assist-panel').waitFor({ state: 'visible' });
+          await settle(mapFrame);
+          await askTool(page, question);
+          await card.locator('[data-step="preview"]').click({ timeout: 5000 });
+          await card.locator('[data-step="confirm"]').waitFor({ timeout: 5000 });
+          await card.locator('[data-step="confirm"]').click();
+          await page.locator('#undo-feedback:not([hidden]) button').waitFor({ timeout: 5000 });
+          await waitSaved(page);
+          const saved = await page.evaluate(() => window.LT41.tree.mapLayout || null);
+          assert.deepEqual(Object.keys(saved?.views?.network?.points || {}).sort(), [...ids].sort(), `${width}: 옮긴 자리만 저장한다`);
+          await settle(mapFrame);
+          return saved;
+        };
+        // 저장한 비율 좌표대로 서고, 옮기지 않은 순간은 자동 배치 그대로다.
+        const assertSaved = async (fr, saved, ids, label) => {
+          const now = await positions(fr);
+          const box = await fr.evaluate(() => window.__lt.box());
+          const movedAuto = await auto(fr);
+          for (const [id, pair] of Object.entries(saved.views.network.points)) {
+            assert.ok(Math.abs(now[id][0] - (box.x + pair[0] * box.w)) < 0.05 && Math.abs(now[id][1] - (box.y + pair[1] * box.h)) < 0.05,
+              `${label}: ${id}가 저장한 자리에 선다 ${JSON.stringify({ now: now[id], box, pair })}`);
+          }
+          for (const id of Object.keys(now)) {
+            if (!ids.includes(id)) assert.deepEqual(now[id], movedAuto[id], `${label}: 옮기지 않은 ${id}는 자동 배치 그대로`);
+          }
+        };
+
+        // 자동 배치로 되돌리기 단추: 저장된 자리가 있을 때만 있다(좁은 도구 줄에서는 ⋯ 메뉴 안에 접힌다).
+        const resetShown = fr => fr.evaluate(() => { const b = document.getElementById('mapLayoutReset'); return !!b && !b.hidden; });
+        const clickReset = async fr => {
+          const btn = fr.locator('#mapLayoutReset');
+          if (await btn.isVisible()) return btn.click();
+          await fr.locator('.lt-toolbar-more').click();
+          await fr.locator('.lt-toolbar-menu #mapLayoutReset').click({ timeout: 5000 });
+        };
+
+        const question = width === 390 ? '2019년 것은 위로' : '흩어진 무대들을 오른쪽에 모아 줘';
+        const ids = width === 390 ? ['m7', 'm8'] : ['m3', 'm5'];
+        const card = page.locator('#assist-panel [data-tool="move_map_layout"]');
+        assert.equal(await resetShown(mapFrame), false, `${width}: 저장된 자리가 없으면 되돌리기 단추도 없다`);
+        const first = await move(question, ids, card);
+        assert.equal(await resetShown(mapFrame), true, `${width}: 저장하면 되돌리기 단추가 보인다`);
+
+        // 1) 새로고침 뒤에도 같은 자리.
+        let fr = await reloaded();
+        assert.deepEqual(await page.evaluate(() => window.LT41.tree.mapLayout || null), first, `${width}: 새로고침 뒤에도 저장한 자리`);
+        await assertSaved(fr, first, ids, `${width} 새로고침`);
+        assert.equal(await resetShown(fr), true, `${width}: 새로고침 뒤에도 되돌리기 단추`);
+
+        // 2) 되돌리기 → 바로 전 저장 배치(넓은 화면에서 두 번 옮긴 뒤 확인한다).
+        if (width === 1280) {
+          const second = await move('2019년 것은 위로', ['m3', 'm5', 'm7', 'm8'], card);
+          const both = ['m3', 'm5', 'm7', 'm8'];
+          await page.locator('#undo-feedback:not([hidden]) button').click();
+          await page.waitForFunction(expected => JSON.stringify(window.LT41.tree.mapLayout || null) === JSON.stringify(expected), first, { timeout: 5000 });
+          await waitSaved(page);
+          assert.deepEqual(await page.evaluate(() => window.LT41.tree.mapLayout || null), first, `${width}: 되돌리기는 바로 전 저장 배치로`);
+          const undone = await positions(mapFrame);
+          const box = await mapFrame.evaluate(() => window.__lt.box());
+          const autoNow = await auto(mapFrame);
+          for (const id of ['m7', 'm8']) assert.deepEqual(undone[id], autoNow[id], `${width}: 되돌린 뒤 ${id}는 자동 배치`);
+          for (const [id, pair] of Object.entries(first.views.network.points))
+            assert.ok(Math.abs(undone[id][0] - (box.x + pair[0] * box.w)) < 0.05, `${width}: 되돌린 뒤 ${id}는 남는다`);
+          fr = await reloaded();
+          await assertSaved(fr, first, both, `${width} 되돌리기 뒤 새로고침`);
+        }
+
+        // 3) 자동 배치로 되돌리기 → 자동 배치, 새로고침 뒤에도 자동.
+        await clickReset(fr);
+        await page.waitForFunction(() => !window.LT41.tree.mapLayout, null, { timeout: 5000 });
+        await waitSaved(page);
+        assert.equal(await page.evaluate(() => window.LT41.tree.mapLayout || null), null, `${width}: 저장된 자리를 지운다`);
+        assert.equal(record.workspace.state.trees[0].mapLayout, undefined, `${width}: 문서에서도 자리를 지운다`);
+        await settle(fr);
+        assert.deepEqual(await positions(fr), await auto(fr), `${width}: 자동 배치로 돌아간다`);
+        fr = await reloaded();
+        assert.equal(await fr.evaluate(() => window.LTDEMO.mapLayout || null), null, `${width}: 새로고침 뒤에도 저장된 자리 없음`);
+        assert.deepEqual(await positions(fr), await auto(fr), `${width}: 새로고침 뒤에도 자동 배치`);
+        assert.equal(await resetShown(fr), false, `${width}: 자리가 없으면 되돌리기 단추도 없다`);
         assert.deepEqual(errors, []);
       } finally { await context.close(); }
     }
@@ -733,7 +880,8 @@ mapTest('선택한 묶음의 이동만 적용하고, 확인 중 취소·다른 �
     const { x, w } = window.__lt.box();
     return window.__lt.nodes.filter(n => n.id === 'm7' || n.id === 'm8').every(n => n.x < x + w / 2);
   }, null, { timeout: 5000 });
-  assert.equal(record.puts.length, 0);
+  await waitSaved(page);
+  assert.deepEqual(Object.keys(record.workspace.state.trees[0].mapLayout?.views?.network?.points || {}).sort(), ['m7', 'm8']);
 });
 
 mapTest('다른 사람이 공개한 지도 방문 중에는 자리 제안도 점검 요청도 하지 않는다', {}, async ({ page, record }, base) => {
@@ -756,6 +904,11 @@ mapTest('다른 사람이 공개한 지도 방문 중에는 자리 제안도 점
   await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await panel.locator('[data-tool="move_map_layout"]').count(), 0);
   assert.deepEqual(await positions(), before);
+  // #2622: 남의 지도에는 자동 배치로 되돌리기 단추가 없고, 저장을 청해도 셸이 막는다.
+  assert.equal(await map.locator('#mapLayoutReset').evaluate(el => el.hidden), true);
+  const blocked = await map.locator('#stage').evaluate(el => el.ownerDocument.defaultView.__lt.saveLayout(null));
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /저장할 수 없어요/);
   assert.equal(record.assistCalls.length, 0);
   assert.equal(record.puts.length, 0);
 });
