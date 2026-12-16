@@ -157,6 +157,9 @@ export function createWritingRuntime(ctx){
       choose:(id,momentId)=>(0,ctx.choose)(id,momentId),
       openEditor:(mode,parentId)=>openEditor(mode,parentId),
       prepareAddParent:parentId=>shellPanels.prepareAddParent(parentId),
+      // #2788 후속: 쉬운 추가 → 자세한 추가로 고른 곳을 넘기고, 새 트리 '공개'는 기존 공개 설정 길로 바꾼다.
+      prepareAddPlace:place=>shellPanels.prepareAddPlace(place),
+      setTreeVisibility:async(treeId,visibility)=>{const answer=await ctx.shareApi?.setTreeVisibility(treeId,visibility);if(!answer?.ok)throw new Error('visibility');return answer;},
       resumeMember:intent=>(0,ctx.resumeMember)(intent),
       resetEditorBaseline:()=>shellPanels.startQuickSession(),
       openLoginStart:intent=>(0,ctx.openLoginStart)(intent),

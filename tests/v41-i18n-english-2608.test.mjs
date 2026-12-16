@@ -343,11 +343,10 @@ const phaseTwoScreens = {
     await page.locator('#write-menu').evaluate(button => button.click());
     await page.locator('#write-panel[open] #quick-url').waitFor();
     await check('입력 전');
-    await page.locator('#quick-tree-button').click();
-    await page.locator('#quick-tree-list').waitFor();
-    assert.ok((await page.locator('.quick-tree-option-name').allTextContents()).includes(OWN_TREE));
-    await check('트리 고르기');
-    await page.locator('#quick-tree-list [data-tree-id="inbox"][role="option"]').click();
+    // #2788 후속: 담을 곳은 칩 줄이다.
+    assert.ok((await page.locator('#quick-place-chips .lt-place-chip').allTextContents()).includes(OWN_TREE));
+    await check('담을 곳 칩');
+    await page.locator('#quick-place-chips [data-place-id="inbox"]').click();
     await page.locator('#quick-url').fill(tree().moments[0].url);
     await page.locator('#quick-submit').click();
     const beforeDuplicate = ws.revision;
@@ -377,7 +376,7 @@ const phaseTwoScreens = {
     assert.equal(notice, '✓ Saved · Moment saved as a photo');
     await page.locator('#write-menu').evaluate(button => button.click());
     await page.locator('#quick-url').fill('https://vimeo.com/101010101');
-    await page.locator('#quick-scout').click();
+    await page.evaluate(() => document.getElementById('quick-scout').click()); // #2788 후속: 확인 창 입구는 숨겼다
     const scout = page.locator('#scout-panel[open]');
     await scout.waitFor();
     await page.waitForFunction(() => Boolean(document.querySelector('#scout-title-input').value));

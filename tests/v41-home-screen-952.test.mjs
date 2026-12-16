@@ -3084,7 +3084,7 @@ async function dipViaScout2372(h, url, { viaGuide = true } = {}) {
   await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
   await h.page.locator('#quick-url').fill(url);
   await h.page.waitForFunction(() => !document.getElementById('quick-scout')?.disabled, null, { timeout: 15000 });
-  await h.page.locator('#quick-scout').click();
+  await h.page.evaluate(() => document.getElementById('quick-scout').click()); // #2788 후속: 확인 창 입구는 숨겼다
   await h.page.waitForSelector('#scout-panel[open]', { timeout: 15000 });
   await h.page.waitForTimeout(1500);
   const titleNow = await h.page.locator('#scout-title-input').inputValue().catch(() => '');

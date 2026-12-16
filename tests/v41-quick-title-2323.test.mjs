@@ -37,7 +37,7 @@ test('#2323 긴 자동 제목이 잘려 저장되고 직접 쓴 긴 제목 안�
         const hasScout = await scoutBtn.count();
         console.log('SCOUT w=' + width + ' theme=' + theme + ' hasScout=' + hasScout);
         if (hasScout) {
-          await scoutBtn.click({force: true});
+          await scoutBtn.evaluate(el => el.click()); // #2788 후속: 확인 창 입구는 숨겼다
           await page.waitForTimeout(3000);
           const autoTitle = await page.locator('#scout-title-input').inputValue().catch(() => '');
           console.log('AUTO_TITLE w=' + width + ' theme=' + theme + ' len=' + autoTitle.length + ' ' + JSON.stringify(autoTitle.slice(0, 90)));

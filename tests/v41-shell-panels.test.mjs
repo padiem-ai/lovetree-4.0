@@ -16,7 +16,7 @@ function fakeElement(extra = {}) {
     addEventListener(type, fn) { this.listeners[type] = fn; },
     setAttribute(name, value) { this.attrs[name] = value; },
     removeAttribute(name) { delete this.attrs[name]; },
-    replaceChildren() { this.children = []; },
+    replaceChildren(...kids) { this.children = [...kids]; },
     append(...kids) { this.children.push(...kids); },
     focus() { this.focused = true; },
     close() { this.open = false; },
@@ -505,7 +505,7 @@ function withStorage(initial = {}) {
 function otherTree() {
   return { id: 'tree2', title: '별빛', subject: '별빛', moments: [{ id: 'n1', title: '별 첫 순간', note: '', emotion: '설렘', date: '2026-11-03', url: '', parentId: null, relation: '' }] };
 }
-const chipFor = (h, id) => h.els['editor-tree-chips'].children.find(chip => chip.dataset?.treeId === id);
+const chipFor = (h, id) => h.els['editor-tree-chips'].children.find(chip => chip.dataset?.placeId === id);
 
 test('#2788 트리 칩: 지난번에 넣은 트리를 골라 두고, 누른 트리에 가장 최근 순간 뒤로 저장한다', () => {
   const store = withStorage({ 'lt41.detailedAddTreeId': 'tree2' });
@@ -516,7 +516,7 @@ test('#2788 트리 칩: 지난번에 넣은 트리를 골라 두고, 누른 트�
     assert.equal(h.els['editor-tree-pick'].hidden, false, '트리 고르기가 보인다');
     assert.equal(chipFor(h, 'tree2').attrs['aria-checked'], 'true', '지난번 트리를 골라 둔다');
     assert.equal(chipFor(h, 'tree1').attrs['aria-checked'], 'false');
-    assert.ok(chipFor(h, ''), '+ 새 트리 칩이 있다');
+    assert.ok(chipFor(h, '@new'), '+ 새 트리 칩이 있다');
     assert.equal(h.els['editor-save-summary'].textContent, '별빛에 새 순간으로 들어가요');
     chipFor(h, 'tree1').onclick();
     assert.equal(chipFor(h, 'tree1').attrs['aria-checked'], 'true', '누른 칩이 골라진다');
@@ -527,7 +527,7 @@ test('#2788 트리 칩: 지난번에 넣은 트리를 골라 두고, 누른 트�
     assert.equal(h.calls[0][0], 'add');
     assert.equal(h.calls[0][2].treeId, 'tree1');
     assert.equal(h.calls[0][2].momentId, 'm2', '이어짐을 고르지 않으면 그 트리의 가장 최근 순간 뒤');
-    assert.equal(store.map.get('lt41.detailedAddTreeId'), 'tree1', '다음 열림을 위해 넣은 트리를 기억한다');
+    assert.equal(store.map.get('lt41.lastAddPlace'), 'tree1', '다음 열림을 위해 넣은 트리를 기억한다');
   } finally { h.restore(); store.restore(); }
 });
 
@@ -538,12 +538,12 @@ test('#2788 트리가 4개를 넘으면 더 보기로 펼치고, + 새 트리는
   const h = harness({ tree, trees: many });
   try {
     h.panels.setEditorMode('add');
-    const more = h.els['editor-tree-chips'].children.find(chip => chip.className === 'editor-tree-more');
+    const more = h.els['editor-tree-chips'].children.find(chip => chip.className === 'lt-place-chip lt-place-more');
     assert.ok(more, '더 보기가 있다');
     assert.equal(chipFor(h, 'tree5'), undefined, '다섯째 트리는 접혀 있다');
     more.onclick();
     assert.ok(chipFor(h, 'tree5'), '더 보기를 누르면 모두 보인다');
-    chipFor(h, '').onclick();
+    chipFor(h, '@new').onclick();
     assert.equal(h.els['editor-new-tree'].hidden, false, '새 트리 이름 칸이 열린다');
     const form = h.els['moment-form'];
     h.els['write-panel'].open = true;
@@ -579,6 +579,21 @@ test('#2788 모아둔 순간 칩은 잇기 칸 없이, 이어짐 이유 없이 �
     assert.equal(h.calls[0][2].treeId, 'inbox1', '모아둔 순간에 담는다');
     assert.equal(h.calls[0][2].momentId, 'i2', '쉬운 추가처럼 가장 최근 순간 뒤');
     assert.equal(h.calls[0][1].relation, '', '이어짐 이유 없이 저장한다');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 쉬운 추가에서 넘어오면 고른 트리·새 트리 이름을 그대로 골라 둔다(prepareAddPlace)', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const h = harness({ tree, trees: [tree, otherTree()] });
+  try {
+    h.panels.setEditorMode('add');
+    h.panels.prepareAddPlace({ treeId: 'tree2' });
+    assert.equal(chipFor(h, 'tree2').attrs['aria-checked'], 'true', '쉬운 추가에서 고른 트리');
+    h.panels.prepareAddPlace({ newTree: true, newTreeName: '여름 노래' });
+    assert.equal(chipFor(h, '@new').attrs['aria-checked'], 'true', '+ 새 트리 만들기');
+    assert.equal(h.els['editor-new-tree'].hidden, false);
+    assert.equal(h.els['editor-new-tree-name'].value, '여름 노래', '적어 둔 이름도 넘어온다');
   } finally { h.restore(); store.restore(); }
 });
 

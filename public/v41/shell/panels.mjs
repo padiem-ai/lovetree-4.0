@@ -15,12 +15,14 @@ import {displayTreeTitle} from '../tree-name.mjs';
 import {mountPrivateUpload, uploadsEnabled, notifyPrivateAssetChanged} from '../private-upload.mjs';
 import {fetchVideoMetadata, fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
 import {openOnText} from '../moment-source.mjs';
+import {safeTiktokThumbnail, safeVimeoThumbnail} from '../public-thumbnail.mjs';
 import {t} from '../i18n/index.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {createWorkspaceApi} from '../api.mjs';
+import {placeRows, renderPlaceChips, NEW_PLACE, readLastPlace, rememberPlace} from './place-chips.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
 // 저장 판정이 같은 뜻을 말하도록 한 문장으로 둔다. 칸을 비우면 링크 없이 저장하는 길을 알려 준다.
@@ -396,8 +398,6 @@ export function createPanels(deps) {
   let addTreeId = '';
   let addNewTree = false;
   let showAllTrees = false;
-  const LAST_ADD_TREE_KEY = 'lt41.detailedAddTreeId';
-  const TREE_CHIP_LIMIT = 4;
   function addTrees() {
     let trees = [];
     try { trees = (getMember()?.state?.()?.trees || []).filter(tree => tree?.id); } catch { trees = []; }
@@ -414,15 +414,12 @@ export function createPanels(deps) {
   function defaultAddTreeId() {
     const current = window.LT41?.tree?.id || '';
     if (parentChoice) return current;
-    let last = '';
-    try { last = globalThis.localStorage?.getItem?.(LAST_ADD_TREE_KEY) || ''; } catch { last = ''; }
+    const last = readLastPlace();
     const trees = addTrees();
     if (last && trees.some(tree => tree.id === last)) return last;
     return current || trees[0]?.id || '';
   }
-  function rememberAddTree(treeId) {
-    try { if (treeId) globalThis.localStorage?.setItem?.(LAST_ADD_TREE_KEY, treeId); } catch { /* 기억 못 하면 다음에 지금 트리로 연다 */ }
-  }
+  function rememberAddTree(treeId) { rememberPlace(treeId); }
   // 창을 닫거나 저장하면 이어짐·고른 트리를 지운다 — 다음 열림이 지난 '이어서' 정보를 들고 오지 않게.
   function resetAddChoice() {
     parentChoice = '';
@@ -449,42 +446,21 @@ export function createPanels(deps) {
     paintAddSections();
     draft.capture();
   }
-  function treeChip(id, label, checked) {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'editor-tree-chip';
-    chip.dataset.treeId = id;
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String(checked));
-    chip.textContent = label;
-    chip.onclick = () => pickAddTree(id);
-    return chip;
-  }
+  // #2788 후속: 칩은 쉬운 추가·찾아서 추가와 같은 부품(place-chips.mjs)으로 그린다. 모아둔 순간이 있으면 맨 앞이다.
   function renderTreeChips() {
     const box = $('editor-tree-pick');
     if (!box) return;
     box.hidden = editorMode !== 'add';
     if (box.hidden) return;
-    const host = $('editor-tree-chips');
-    host.replaceChildren();
-    const trees = addTrees();
-    let list = trees;
-    const folded = !showAllTrees && trees.length > TREE_CHIP_LIMIT;
-    if (folded) {
-      list = trees.slice(0, TREE_CHIP_LIMIT);
-      const chosen = trees.find(tree => tree.id === addTreeId);
-      if (chosen && !list.includes(chosen)) list = [...trees.slice(0, TREE_CHIP_LIMIT - 1), chosen];
-    }
-    for (const tree of list) host.append(treeChip(tree.id, addTreeName(tree), !addNewTree && tree.id === addTree()?.id));
-    if (folded) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'editor-tree-more';
-      more.textContent = t('momentAdd.moreTrees');
-      more.onclick = () => { showAllTrees = true; renderTreeChips(); };
-      host.append(more);
-    }
-    host.append(treeChip('', t('momentAdd.newTreeChip'), addNewTree));
+    const trees = addTrees().map(tree => ({ id: tree.id, inbox: tree.inbox === true, name: addTreeName(tree), count: tree.moments?.length || 0 }));
+    const chosen = addNewTree ? NEW_PLACE : addTree()?.id || '';
+    const { rows, folded } = placeRows(trees, { chosen, showAll: showAllTrees, withInbox: false });
+    renderPlaceChips($('editor-tree-chips'), {
+      doc: document, rows, folded, chosen,
+      labels: { inbox: t('quickAdd.inbox'), more: t('momentAdd.moreTrees'), newTree: t('momentAdd.newTreeChip') },
+      onPick: id => pickAddTree(id === NEW_PLACE ? '' : id),
+      onMore: () => { showAllTrees = true; renderTreeChips(); }
+    });
     $('editor-new-tree').hidden = !addNewTree;
   }
   function pickAddTree(id) {
@@ -495,7 +471,7 @@ export function createPanels(deps) {
       addTreeId = id;
     }
     paintAddSections();
-    const target = addNewTree ? $('editor-new-tree-name') : document.querySelector?.(`#editor-tree-chips [data-tree-id="${CSS.escape(id)}"]`);
+    const target = addNewTree ? $('editor-new-tree-name') : document.querySelector?.(`#editor-tree-chips [data-place-id="${CSS.escape(id)}"]`);
     target?.focus?.();
   }
   function renderLinkPrev() {
@@ -556,6 +532,21 @@ export function createPanels(deps) {
     renderLinkPrev();
     renderSceneSummary();
     renderSaveSummary();
+  }
+  // #2788 후속: 쉬운 추가의 '→ 자세한 추가'가 고른 곳을 그대로 넘긴다(기존 트리 id·모아둔 순간·새 트리와 그 이름).
+  function prepareAddPlace({ treeId = '', newTree = false, newTreeName = '' } = {}) {
+    if (editorMode !== 'add') return;
+    parentChoice = '';
+    if (newTree) {
+      addNewTree = true;
+      const name = $('editor-new-tree-name');
+      if (name) name.value = String(newTreeName || '');
+    } else if (treeId && addTrees().some(tree => tree.id === treeId)) {
+      addNewTree = false;
+      addTreeId = treeId;
+    }
+    paintAddSections();
+    draft.capture();
   }
   function prepareAddParent(parentId = '') {
     const c = window.LT41;
@@ -820,6 +811,8 @@ export function createPanels(deps) {
           onReady: () => {
             if (token !== segmentToken || !frame.isConnected) return;
             segmentPlayer = player;
+            try { videoLength = Number(player.getDuration?.()) || 0; } catch { videoLength = 0; }
+            paintVideoRow();
             segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: segmentChanged, onScenes: paintChapters, videoId: player.getVideoData?.().video_id || ''});
             if (block) { block.hidden = !segmentCapture; block.dataset.segmentState = segmentCapture ? 'ready' : 'no-ui'; }
           },
@@ -874,24 +867,63 @@ export function createPanels(deps) {
     if (thumb) { thumb.hidden = !image; thumb.src = image; }
     if (fallback) { fallback.hidden = !!image; fallback.textContent = (parent.title || '순간').slice(0, 1); }
   }
-  // #2788: 미리보기 아래 작은 줄 — 받아 온 영상 제목(두 줄 넘치면 CSS가 말줄임)과 채널.
+  // #2788 후속: 자세한 추가의 영상은 작은 한 줄로 연다 — 썸네일 + 제목(두 줄 말줄임) + 채널 + '▶ 크게 보기'.
+  // 큰 재생기·'▶ 재생'·원본 열기 줄은 '크게 보기'를 눌렀을 때만 펼친다(1280×800 첫 화면에서 담을 곳이 보이게).
+  // 길이는 받아 온 정보에 없어서, 재생기를 펼쳐 길이를 알게 된 뒤에만 붙인다.
   let videoMetaUrl = '';
+  let videoExpanded = false;
+  let videoMeta = null;
+  let videoLength = 0;
+  const VIDEO_KINDS = new Set(['youtube', 'tiktok', 'vimeo', 'video']);
+  function compactVideo(info, url) { return editorMode === 'add' && !!url && VIDEO_KINDS.has(info?.kind); }
+  function lengthText(seconds) {
+    const total = Math.round(Number(seconds) || 0);
+    return total > 0 ? formatTimecode(total) : '';
+  }
   function paintVideoMeta(url, meta) {
-    const line = $('editor-video-meta');
-    if (!line) return;
     videoMetaUrl = url;
-    const title = String(meta?.title || '').trim(), channel = String(meta?.channel || '').trim();
-    line.hidden = !url || !(title || channel);
+    videoMeta = meta || null;
+    paintVideoRow();
+  }
+  function paintVideoRow() {
+    const row = $('editor-video-row');
+    const large = $('editor-video-large');
+    if (!row || !large) return;
+    const url = $('moment-form').elements.url.value;
+    let info = null;
+    try { info = LTMedia.describe(url); } catch { info = null; }
+    const compact = compactVideo(info, url);
+    row.hidden = !compact;
+    large.hidden = compact && !videoExpanded;
+    const expand = $('editor-video-expand');
+    if (expand) {
+      expand.setAttribute('aria-expanded', String(videoExpanded));
+      expand.textContent = t(videoExpanded ? 'momentAdd.collapse' : 'momentAdd.expand');
+    }
+    if (!compact) return;
+    const meta = videoMetaUrl === url ? videoMeta : null;
+    const title = String(meta?.title || '').trim() || info?.label || '';
     $('editor-video-title').textContent = title;
     $('editor-video-title').title = title;
-    $('editor-video-channel').textContent = channel;
+    $('editor-video-channel').textContent = [String(meta?.channel || '').trim(), lengthText(videoLength)].filter(Boolean).join(' · ');
+    const thumb = $('editor-video-thumb');
+    const image = info?.kind === 'youtube' ? info.loadUrl || '' : String(meta?.thumbnail || '');
+    if (thumb) {
+      if (image && thumb.getAttribute('src') !== image) thumb.src = image;
+      thumb.hidden = !image;
+    }
+  }
+  function toggleVideoLarge() {
+    videoExpanded = !videoExpanded;
+    paintVideoRow();
+    if (videoExpanded) $('editor-video-large')?.scrollIntoView?.({block: 'nearest'});
   }
   // #1097: 영상 아래 한 줄 — 크게 보기·YouTube에서 열기(원본 링크는 맞는 이름으로). 영상 안의 중복 단추는 없다.
   function renderMediaActions(info, url, title) {
     const host = $('moment-media-open');
     host.replaceChildren();
     if (!url || info.kind === 'none' || info.kind === 'invalid') return;
-    if (info.kind === 'youtube' || info.kind === 'video' || info.kind === 'tiktok' || info.kind === 'vimeo') {
+    if (!compactVideo(info, url) && (info.kind === 'youtube' || info.kind === 'video' || info.kind === 'tiktok' || info.kind === 'vimeo')) {
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'moment-media-expand';
@@ -925,6 +957,8 @@ export function createPanels(deps) {
     const form = $('moment-form'), url = form.elements.url.value, info = LTMedia.describe(url);
     if (url !== editorLastUrl) {
       editorLastUrl = url;
+      videoExpanded = false;
+      videoLength = 0;
       // 지난 영상의 자동 제목이 칸에 남아 있으면 지운다 — 새 주소의 제목으로 채우기 전 옛 제목으로 저장되지 않게.
       const titleInput = form.elements.title;
       if (titleInput && editorAutoTitle && titleInput.value === editorAutoTitle) titleInput.value = '';
@@ -963,6 +997,7 @@ export function createPanels(deps) {
     loadEditorTiktok(info, url);
     loadEditorVimeo(info, url);
     if (url !== videoMetaUrl) paintVideoMeta(url, null);
+    else paintVideoRow();
     if (editorVideoUrl) {
       const videoId = info.videoId;
       void fetchVideoMetadata(videoId).then(meta => {
@@ -984,6 +1019,7 @@ export function createPanels(deps) {
     void fetchTiktokMetadata(url).then(meta => {
       if (editorTiktokUrl !== url) return;
       editorTiktokMeta = meta;
+      paintVideoMeta(url, meta ? {...meta, thumbnail: safeTiktokThumbnail(meta.thumbnail) || ''} : null);
       // #2672: 제목을 받으면 칸을 채우고, 못 받으면 읽을 수 있는 기본 제목을 채운다(사용자가 고칠 수 있다).
       if (meta?.title) fillEditorTitle(meta.title); else fillEditorTitle(autoTitleFor(url));
       const hint = $('url-media-hint');
@@ -999,6 +1035,7 @@ export function createPanels(deps) {
     void fetchVimeoMetadata(url).then(meta => {
       if (editorVimeoUrl !== url) return;
       editorVimeoMeta = meta;
+      paintVideoMeta(url, meta && !meta.blocked ? {...meta, thumbnail: safeVimeoThumbnail(meta.thumbnail) || ''} : null);
       // #2672: 비공개는 제목을 지어내지 않고, 그 밖에는 제목 또는 기본 제목으로 칸을 채운다.
       if (meta?.title) fillEditorTitle(meta.title);
       else if (!meta?.blocked) fillEditorTitle(autoTitleFor(url));
@@ -1310,6 +1347,7 @@ export function createPanels(deps) {
     renderSceneSummary();
     renderSaveSummary();
   });
+  $('editor-video-expand')?.addEventListener('click', toggleVideoLarge);
   $('segment-preview-play').onclick = () => {
     if (segmentCapture?.preview?.()) return;
     const form = $('moment-form'), url = form.elements.url.value.trim();
@@ -1403,6 +1441,7 @@ export function createPanels(deps) {
     detailedDirty,
     startQuickSession,
     prepareAddParent,
+    prepareAddPlace,
     onWriteTab,
     treeDirty,
     editorMode: () => editorMode
