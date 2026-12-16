@@ -325,6 +325,39 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }
   }
   // 보기 전환과 크기 변경에서 지금 보이는 판의 좌표만 계산한다.
+  // 자리만 현재 지도·보기 안에서 덮어쓴다. 보드의 x/y, 부모, 연결, 태그는 바꾸지 않는다.
+  const placements = new Map();
+  function showPlacements() {
+    const saved = placements.get(state.view);
+    if (!saved) return;
+    const hubs = state.view === 'tag' ? TAG_CLUSTERS : state.view === 'network' ? CLUSTERS : [];
+    for (const n of [...nodes, ...hubs]) {
+      const p = saved.get(n);
+      if (!p) continue;
+      n.x = BOX.x + p.x * BOX.w;
+      n.y = BOX.y + p.y * BOX.h;
+    }
+  }
+  function place(next) {
+    const view = state.view;
+    const previous = placements.get(view);
+    const before = { scale: state.scale, tx: state.tx, ty: state.ty };
+    const saved = new Map(previous);
+    for (const [node, p] of next) saved.set(node, { x: (p.x - BOX.x) / BOX.w, y: (p.y - BOX.y) / BOX.h });
+    placements.set(view, saved);
+    showPlacements();
+    fitMapView();
+    scheduleDraw();
+    return () => {
+      if (state.view !== view || placements.get(view) !== saved) return false;
+      if (previous) placements.set(view, previous);
+      else placements.delete(view);
+      layoutForView();
+      Object.assign(state, before);
+      scheduleDraw();
+      return true;
+    };
+  }
   function layoutForView() {
     if (state.view === 'tag') {
       layoutTag();
@@ -338,6 +371,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       layoutNetwork();
       restoreNetworkPoints();
     }
+    showPlacements();
     publishBounds(readBounds());
   }
   /* #1921 7: 묶음 하나로 옮긴다. 부채꼴·한 판 모음 배치에는 묶음 자리(허브)가 없어 묶음 점을 화면 밖(-9999)에 치워 둔다 —
@@ -535,5 +569,5 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }, 2300);
   }
   function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
-  return {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
+  return {place,clearPlaces:()=>placements.clear(),measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }
