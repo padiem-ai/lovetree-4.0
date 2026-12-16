@@ -1,10 +1,11 @@
 import { ApiError } from './errors.js';
+import { privateCard } from '../public/v41/assist/screen-context.mjs';
 import { createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
 import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist-json-generic.js';
-import { REQUEST_RATE_LIMITS } from './rate-limit.js';
+import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
 
 // #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, lovetree_assistant).
@@ -615,13 +616,28 @@ const FAILURE_MESSAGES = Object.freeze({
   assist_timeout: '제안이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.'
 });
 
+// 지도에서는 본인 문서와 현재 공개 사본을 대조한다. 숨김·비공개가 섞였으면 묶음도 쓰지 않는다.
+async function publicMapReview(tree, map, viewer, readMapTree) {
+  const id = map?.share_id;
+  const denied = () => new ApiError(404, 'tree_not_found', '공개한 내 지도를 확인해 주세요.');
+  if (!readMapTree || typeof id !== 'string' || !/^[\w-]{20,64}$/.test(id) ||
+      typeof map.check_only !== 'boolean' || Object.keys(map).length !== 2 || privateCard(tree) ||
+      !tree.moments?.length || tree.moments.some(privateCard)) throw denied();
+  const { share, tree: view } = await readMapTree(id, viewer) || {};
+  if (share?.subjectId !== viewer || share.treeId !== tree.id || share.shareId !== id ||
+      view?.id !== id || privateCard(view) || view.moments?.length !== tree.moments.length) throw denied();
+  const ids = new Set(tree.moments.map(m => m.id));
+  if (view.moments.some(m => privateCard(m) || !ids.delete(m.id)) || ids.size) throw denied();
+  return { ...view, id: tree.id };
+}
+
 export function createAssistJsonHandler({
   unlimited, tierSupport = createUserTierSupport(),
   authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
   // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
-  reviewEnabled = false,
+  reviewEnabled = false, readMapTree = null,
   // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치(LT_ASSIST_JSON_GENERIC_ENABLED) — 기본 꺼짐이며
   // 꺼져 있으면 지금 B14 전용 모드 경로가 그대로 돈다. reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다.
   genericEnabled = false, genericUrl = '', genericKey = '', genericReasoningEffort = '', genericFirstContentMs = '',
@@ -757,11 +773,23 @@ export function createAssistJsonHandler({
       if (lane === 'tree_review' && !isReviewEnabled()) return reply(503, { error: { code: 'review_off', message: '지금은 분류 점검을 쓸 수 없어요.' } });
       const treeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
       if (!ID_RE.test(treeId)) throw new ApiError(400, 'tree_id_invalid', '트리를 확인해 주세요.');
-      if (rateLimiter) await rateLimiter.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
+      const mapReview = lane === 'tree_review' && Object.hasOwn(body, 'map');
+      const mapCheckOnly = mapReview && body.map?.check_only === true;
+      if (mapCheckOnly) {
+        await rateRequest(rateLimiter, {
+          productId, scope: 'assist-map-check', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.visitRead
+        });
+      } else if (rateLimiter) {
+        await rateLimiter.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
+      }
       // 순간 목록은 서버가 본인 문서에서 고른다. 다른 사람의 트리 번호를 보내도 본인 문서에 없으므로 찾지 못한다.
       const trees = await loadTrees({ productId, subjectId: principal.subjectId });
-      const tree = (Array.isArray(trees) ? trees : []).find((item) => item?.id === treeId);
+      let tree = (Array.isArray(trees) ? trees : []).find((item) => item?.id === treeId);
       if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      if (mapReview) {
+        tree = await publicMapReview(tree, body.map, principal.subjectId, readMapTree);
+        if (mapCheckOnly) return reply(200, { status: 'ok', map_ready: true });
+      }
       const built = lane === 'tree_tidy'
         ? buildTidyRequest({ subjectId: principal.subjectId, tree, trees, userHashSecret })
         : lane === 'tree_review'

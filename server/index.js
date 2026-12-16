@@ -453,6 +453,7 @@ const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
 });
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
+const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree;
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,
@@ -463,7 +464,7 @@ const aiAssistHandler = createAiAssistHandler({
   reviewEnabled: LT_ASSIST_REVIEW_ENABLED === '1',
   screenContextEnabled: LT_ASSIST_SCREEN_CONTEXT_ENABLED === '1',
   toolExecutionEnabled: LT_ASSIST_TOOL_EXECUTION_ENABLED === '1',
-  readPublicTree: createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree,
+  readPublicTree: readAssistPublicTree,
   localeEnabled: LT_AI_ASSIST_LOCALE === '1',
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   loadCountry: async ({ productId, subjectId }) => readStoredDocument((await repo.load({ productId, subjectId }))?.doc)?.state?.prefs?.country ?? '',
@@ -475,6 +476,8 @@ const aiAssistHandler = createAiAssistHandler({
 });
 // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.
 const aiAssistJsonHandler = createAssistJsonHandler({
+  readMapTree: LT_ASSIST_SCREEN_CONTEXT_ENABLED === '1' && LT_ASSIST_TOOL_EXECUTION_ENABLED === '1'
+    ? readAssistPublicTree : null,
   unlimited,
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,

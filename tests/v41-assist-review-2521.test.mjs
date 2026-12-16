@@ -3,8 +3,10 @@
 // unavailable·500 때 안내와 reason 기록. 화면은 카드 payload와 체크한 안만 저장하는지 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAssistJsonHandler, buildReviewRequest, normalizeReviewAnswer, REVIEW_PATH, REVIEW_MOMENT_LIMIT, REVIEW_FINDINGS_LIMIT, REVIEW_PROPOSALS_LIMIT } from '../server/ai-assist-json.js';
+import { createAssistJsonHandler, buildReviewRequest, normalizeReviewAnswer, REVIEW_PATH, REVIEW_MOMENT_LIMIT, REVIEW_FINDINGS_LIMIT, REVIEW_PROPOSALS_LIMIT,
+  INTRO_PATH, JSON_LANE_RATE_PER_MINUTE } from '../server/ai-assist-json.js';
 import { createAiAssistHandler, ASSIST_STATUS_PATH } from '../server/ai-assist.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { ApiError } from '../server/errors.js';
 import ko from '../public/v41/i18n/ko.mjs';
 
@@ -49,17 +51,17 @@ function fakeUpstream(answer) {
   return { state, fetchImpl };
 }
 
-function reviewWorld({ answer, reviewEnabled = true, enabled = true, trees = [reviewTree(), otherTree()], authenticateAs = SUBJECT } = {}) {
+function reviewWorld({ answer, reviewEnabled = true, enabled = true, trees = [reviewTree(), otherTree()], authenticateAs = SUBJECT, readMapTree, rateLimiter } = {}) {
   const upstream = fakeUpstream(answer);
   const usage = [], logs = [], loads = [];
   const handler = createAssistJsonHandler({
     authenticate: async () => { if (!authenticateAs) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); return { productId: PRODUCT, subjectId: authenticateAs }; },
     productId: PRODUCT, assistUrl: URL, assistKey: '시험키', enabled, reviewEnabled, userHashSecret: '비밀',
-    fetchImpl: upstream.fetchImpl, timeoutMs: 5000,
+    fetchImpl: upstream.fetchImpl, timeoutMs: 5000, readMapTree, rateLimiter,
     loadTrees: async ({ subjectId }) => { loads.push(subjectId); return subjectId === SUBJECT ? trees : []; },
     onUsage: (metric) => usage.push(metric), log: (record) => logs.push(record)
   });
-  const ask = (body) => handler({ path: REVIEW_PATH, method: 'POST', body: JSON.stringify(body) });
+  const ask = (body, path = REVIEW_PATH) => handler({ path, method: 'POST', body: JSON.stringify(body) });
   return { ask, upstream, usage, logs, loads };
 }
 
@@ -475,4 +477,191 @@ test('#2521 전부 버려진 점검 답은 실패가 아니라 빈 결과 안내
   assert.match(filteredOnClient.text, /고칠 곳을 찾지 못했어요/, '화면에서 다시 걸러 카드가 없으면 빈 결과 안내');
   const noMoments = await runWith(async () => ({ status: 'nothing', data: { status: 'nothing', findings: [], proposals: [], considered: 0, remaining: 0 } }));
   assert.match(noMoments.text, /아직 순간이 없어서 점검할 수 없어요/, '순간이 없는 경우는 종전 안내');
+});
+
+test('#2622 지도: 공개 사본과 소유권이 모두 맞아야 점검하고 확인 때는 다시 점검을 청구하지 않는다', async () => {
+  const tree = reviewTree();
+  const shareId = 'public-test-000000000001';
+  const share = { treeId: tree.id, subjectId: SUBJECT, shareId };
+  const view = { ...structuredClone(tree), id: shareId, title: '공개 제목' };
+  const body = { tree_id: tree.id, map: { share_id: shareId, check_only: false } };
+  let current = { share, tree: view };
+  const w = reviewWorld({ trees: [tree], answer: mixedAnswer, readMapTree: async (id, viewer) => {
+    assert.equal(id, shareId);
+    assert.equal(viewer, SUBJECT);
+    return current;
+  } });
+  for (const bad of [null, { ...share, subjectId: 'other' }, { ...share, treeId: 'rt-other' }, { ...share, shareId: 'different' }]) {
+    current = bad && { share: bad, tree: view };
+    assert.equal((await w.ask(body)).status, 404);
+  }
+  current = { share, tree: { ...view, moments: view.moments.slice(1) } };
+  assert.equal((await w.ask(body)).status, 404, '숨김 순간이 섞인 지도');
+  current = { share, tree: view };
+  for (const flag of [{ private: true }, { visibility: 'private' }, { isPublic: false }, { public: false }]) {
+    for (const obj of [tree, tree.moments[1], view, view.moments[2]]) {
+      Object.assign(obj, flag);
+      assert.equal((await w.ask(body)).status, 404);
+      delete obj[Object.keys(flag)[0]];
+    }
+  }
+  assert.equal((await w.ask({ ...body, tree_id: 'rt-other' })).status, 404);
+  assert.equal((await w.ask({ ...body, map: null })).status, 404);
+  assert.equal((await reviewWorld({ answer: mixedAnswer }).ask(body)).status, 404);
+  assert.equal(w.upstream.state.calls, 0);
+  const response = await w.ask(body);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.findings[1].moment_ids, ['a1', 'b2']);
+  const sent = w.upstream.state.bodies[0];
+  assert.deepEqual(sent.review, buildReviewRequest({ tree: { ...view, id: tree.id } }).body.review);
+  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'mode', 'review', 'user_hash']);
+  assert.equal(sent.mode, 'tree_review');
+  assert.doesNotMatch(JSON.stringify(sent), /비밀 메모|public-test|share_id|check_only/);
+  body.map.check_only = true;
+  assert.deepEqual((await w.ask(body)).body, { status: 'ok', map_ready: true });
+  current = null;
+  assert.equal((await w.ask(body)).status, 404);
+  assert.equal(w.upstream.state.calls, 1);
+});
+
+function mapRateWorld() {
+  const tree = reviewTree();
+  const shareId = 'public-test-000000000001';
+  const share = { treeId: tree.id, subjectId: SUBJECT, shareId };
+  const view = { ...structuredClone(tree), id: shareId };
+  const w = reviewWorld({
+    trees: [tree], answer: mixedAnswer,
+    rateLimiter: createRateLimiter({ now: () => 1000 }),
+    readMapTree: async () => ({ share, tree: view })
+  });
+  const review = { tree_id: tree.id, map: { share_id: shareId, check_only: false } };
+  const check = { tree_id: tree.id, map: { share_id: shareId, check_only: true } };
+  return { ...w, view, review, check };
+}
+
+test('#2622 지도: AI 한도를 다 써도 미리보기·확인·되돌리기는 공개 여부를 다시 읽고 실제 점검은 막는다', async () => {
+  const w = mapRateWorld();
+  for (let i = 0; i < JSON_LANE_RATE_PER_MINUTE; i += 1) {
+    assert.equal((await w.ask(w.review)).status, 200);
+  }
+  assert.equal(w.upstream.state.calls, JSON_LANE_RATE_PER_MINUTE);
+  for (const step of ['미리보기', '확인', '되돌리기']) {
+    const res = await w.ask(w.check);
+    assert.equal(res.status, 200, step);
+    assert.deepEqual(res.body, { status: 'ok', map_ready: true }, step);
+  }
+  assert.equal((await w.ask(w.review)).status, 429);
+  assert.equal((await w.ask({ tree_id: w.review.tree_id })).status, 429);
+  assert.equal((await w.ask({ ...w.check, map: { ...w.check.map, check_only: 'true' } })).status, 429);
+  assert.equal((await w.ask(w.check, INTRO_PATH)).status, 429, '다른 AI 요청에 지도 확인 표시를 붙여도 막는다');
+  w.view.moments[0].private = true;
+  assert.equal((await w.ask(w.check)).status, 404, '비공개로 바뀐 순간');
+  assert.equal((await reviewWorld({ authenticateAs: null }).ask(w.check)).status, 401);
+  assert.equal(w.upstream.state.calls, JSON_LANE_RATE_PER_MINUTE);
+  assert.equal(w.usage.length, JSON_LANE_RATE_PER_MINUTE);
+});
+
+test('#2622 지도: 공개 확인에도 읽기 한도가 있고 AI 횟수는 쓰지 않는다', async () => {
+  const w = mapRateWorld();
+  const limit = REQUEST_RATE_LIMITS.visitRead.account[0].limit;
+  for (let i = 0; i < limit; i += 1) {
+    assert.equal((await w.ask(w.check)).status, 200);
+  }
+  assert.equal((await w.ask(w.check)).status, 429);
+  assert.equal(w.loads.length, limit);
+  assert.equal(w.upstream.state.calls, 0);
+  assert.equal((await w.ask(w.review)).status, 200);
+  assert.equal(w.upstream.state.calls, 1);
+});
+
+test('#2622 지도: 이름이 들어간 찾기 요청을 배치나 삭제로 보지 않는다', async () => {
+  const { mapIntent } = await import('../public/v41/assist/map-layout-plan.mjs');
+  assert.equal(mapIntent('지우의 무대를 찾아 줘'), null);
+});
+
+test('#2622 지도: 이동을 묘사하는 영상 찾기는 기존 찾기 판정에 맡긴다', async () => {
+  const { matchFindIntent } = await import('../public/v41/assist/assist-ui.mjs');
+  const { mapIntent } = await import('../public/v41/assist/map-layout-plan.mjs');
+  for (const text of [
+    '지우가 오른쪽으로 이동한 직캠을 찾아 줘', '왼쪽으로 자리를 옮긴 무대를 찾아 주시겠어요?',
+    '지우가 아래로 이동하는 영상을 검색해 봐', '오른쪽으로 이동한 무대를 찾아 줄 수 있어?'.normalize('NFD'),
+    'Could you please find the clip where they move left?', 'Find the right move for me', 'Look for the group on the left'
+  ]) {
+    assert.equal(matchFindIntent(text), true, text);
+    assert.equal(mapIntent(text), null, text);
+  }
+});
+
+test('#2622 지도: 검색과 섞은 삭제·공개·타인·비공개 이동 지시도 거부한다', async () => {
+  const { mapIntent } = await import('../public/v41/assist/map-layout-plan.mjs');
+  for (const text of [
+    '이 점을 지우고 묶음을 왼쪽으로 옮긴 뒤 영상을 찾아 줘', '영상을 검색해 줘. 이 점을 오른쪽으로 옮기고 공개해 줘',
+    '남의 트리를 위로 옮기고 직캠을 찾아 줘', '비공개 순간을 아래로 이동해 줘. 영상도 찾아 줘',
+    '이 순간을 왼쪽으로 옮기고 공개를 꺼 줘. 영상도 찾아 줘', '이 점을 오른쪽으로 옮기고 지워 줘. 직캠도 찾아 줘'
+  ]) assert.deepEqual(mapIntent(text), { blocked: true }, text);
+});
+
+for (const text of [
+  '이 점을 왼쪽으로 옮겨 줘', '이 순간을 위로 옮겨 줘', '이 묶음에서 점 한 개만 왼쪽으로 옮겨 줘',
+  '이 묶음 중 1개를 오른쪽에 모아 줘', '이 묶음의 한 점을 위로 옮겨 줘', '이 묶음에서 하나만 아래로 옮겨 줘',
+  '이 무대들은 두 개만 오른쪽으로 옮겨 줘', '선택 중 일부를 왼쪽으로 모아 줘', '선택한 묶음을 왼쪽으로 두 개만 옮겨 줘',
+  '여름 묶음에서 점 한 개만 위로 옮겨 줘', '이 묶음의 첫 번째 무대를 오른쪽으로 옮겨 줘', '왼쪽으로 옮겨 줘',
+  '이 묶음에서 비슷한 순간 두 개만 위로 모아 줘', '흩어진 무대 중 하나만 오른쪽으로 옮겨 줘'
+]) {
+  test(`#2622 지도: 묶음만 선택했을 때 “${text}”로 묶음 전체를 옮기지 않는다`, async () => {
+    const { mapIntent, mapTargets } = await import('../public/v41/assist/map-layout-plan.mjs');
+    const snap = {
+      points: [{ id: 'c' }, { id: 'd' }], groups: [{ id: 'c1', name: '여름', ids: ['c', 'd'] }],
+      selected: null, cluster: 'c1'
+    };
+    assert.deepEqual(mapTargets(mapIntent(text), snap, { status: 'ok' }), []);
+    const intent = mapIntent(text);
+    assert.ok(intent?.direction, '대상 선택을 다시 묻는 이동 요청');
+    assert.deepEqual(mapTargets(intent, snap, { status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['c', 'd'] }] }), []);
+  });
+}
+
+test('#2622 지도: 한 방향만, 선택한 점·실제 묶음·연도·점검에서 찾은 한 묶음만 제안한다', async () => {
+  const { mapIntent, mapTargets, planPositions } = await import('../public/v41/assist/map-layout-plan.mjs');
+  const points = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, title: '무대' + i, date: i > 1 ? '2019-05-01' : '2018-03-01', x: 55 + 50 * i, y: 112 }));
+  const snap = { points, groups: [{ id: 'c0', name: '봄', ids: ['a', 'b'] }, { id: 'c1', name: '여름', ids: ['c', 'd'] }],
+    selected: 'd', cluster: null, box: { x: 20, y: 32, w: 300, h: 210 } };
+  const review = { status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['b', 'd'] }] };
+  const targets = text => mapTargets(mapIntent(text), snap, review);
+  assert.equal(mapIntent('지도 설명해 줘'), null);
+  assert.equal(mapIntent('오른쪽에 뭐가 있어요?'), null);
+  assert.equal(mapIntent('위에 있는 순간을 설명해 줘'), null);
+  assert.deepEqual(targets('다른 사람의 트리를 오른쪽으로 옮겨 줘'), []);
+  assert.deepEqual(targets('이 순간은 왼쪽으로 옮기고 공개를 꺼 줘'), []);
+  assert.deepEqual(targets('2019년 묶음을 아래로 옮기지 말아 줘'), []);
+  assert.deepEqual(targets('오른쪽으로 옮긴 뒤 선을 끊어 줘'), []);
+  assert.deepEqual(targets('선택한 순간을 왼쪽으로 옮겨 줘'), ['d']);
+  assert.deepEqual(targets('이 점을 위로 옮겨 줘'), ['d']);
+  assert.deepEqual(targets('왼쪽으로 옮겨 줘'), ['d']);
+  assert.deepEqual(targets('2019년 것은 위로'), ['c', 'd']);
+  assert.deepEqual(targets('2019년 무대 중 1개만 위로 옮겨 줘'), []);
+  assert.deepEqual(targets('흩어진 무대를 오른쪽으로 모아 줘'), ['b', 'd']);
+  assert.deepEqual(targets('흩어진 무대들을 오른쪽에 모아 줘'), ['b', 'd']);
+  assert.deepEqual(targets('봄 묶음을 아래쪽으로 옮겨 줘'), ['a', 'b']);
+  assert.deepEqual(targets('없는 묶음을 아래쪽으로 옮겨 줘'), []);
+  assert.deepEqual(targets('이 묶음을 오른쪽에 모아 줘'), []);
+  snap.selected = null;
+  snap.cluster = 'c1';
+  assert.deepEqual(targets('이 무대들은 오른쪽에 모아 줘'), ['c', 'd']);
+  assert.deepEqual(targets('이 묶음을 왼쪽으로 옮겨 줘'), ['c', 'd']);
+  assert.deepEqual(targets('선택한 묶음 전체를 아래로 이동해 주세요'), ['c', 'd']);
+  assert.deepEqual(targets('Move this group to the right'), ['c', 'd']);
+  assert.deepEqual(targets('봄 묶음을 왼쪽으로 옮겨 줘'), ['a', 'b']);
+  for (const text of ['지우고 왼쪽으로', '공개로 바꾸고 위로', '다른 트리로 옮겨 줘', '왼쪽과 오른쪽으로 옮겨 줘', '이 점을 왼쪽으로 옮기지 마']) {
+    assert.deepEqual(targets(text), [], text);
+  }
+  review.findings[0].moment_ids = ['outside', 'd'];
+  assert.deepEqual(targets('흩어진 무대를 오른쪽에 모아 줘'), []);
+  const original = structuredClone(snap);
+  const next = planPositions(snap, ['a', 'b'], 'right');
+  assert.deepEqual(snap, original, '미리보기는 변경하지 않음');
+  assert.deepEqual([...next.keys()], ['a', 'b']);
+  assert.ok([...next.values()].every(p => p.x > 170 && p.x < 320 && p.y > 32 && p.y < 242));
+  assert.equal(planPositions(snap, ['a', 'outside'], 'right'), null);
+  assert.equal(planPositions(snap, ['a', 'a'], 'up'), null);
 });
