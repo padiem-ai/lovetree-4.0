@@ -451,7 +451,6 @@ if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=
   const row=document.createElement('div');row.className='lt-assist-entry-head';closeButton.before(row);
   void import('../assist-entry.mjs').then((loaded)=>loaded.attachAssistEntry(row,{
    screen:'settings',
-   beforeOpen:()=>shellDialogs?.requestClose?.('account-settings'),
    makeContent:()=>{
     const tab=document.querySelector('#account-settings [role=tab][aria-selected="true"]');
     return {type:'help',id:'settings',section:tab?.id.replace(/^settings-tab-/,''),title:t('assist.entry.usageTitle'),text:t('assist.entry.settingsContext',{tab:tab?.textContent.trim()||t('account.settings')})};

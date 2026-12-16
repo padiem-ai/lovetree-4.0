@@ -41,7 +41,7 @@ export function matchSuggestSentence(text, entries) {
   }
   return null;
 }
-export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.(PHONE)?.matches, stage = document.getElementById('stage') || document.body, toggleButton = null }) {
+export function createAssistUi({ document = globalThis.document, store, engine, a2ui, getContext, t, isPhone = () => globalThis.matchMedia?.(PHONE)?.matches, stage = document.getElementById('stage') || document.body, toggleButton = null, onPanelClose = null }) {
   const views = { panel: null, mini: null };
   let size = 'half'; // 휴대폰 판: half | full
   let opener = null;
@@ -729,11 +729,14 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     toggleButton?.setAttribute('aria-pressed', String(open));
   }
 
-  function openPanel({ from = null, initialContent: content, card, keyboardFocus } = {}) {
+  function openPanel({ from = null, initialContent: content, card, keyboardFocus, host = null } = {}) {
     if (activeCard?.busy()) return;
     closeMini({ restoreFocus: false });
     if (content === undefined && initialContent?.section) resetComposer();
     const view = ensure('panel');
+    // 창 안 입구는 열린 창(dialog) 안에 판을 옮겨 붙인다 — 모달 창(top layer) 위에서도 판을 만질 수 있고 창은 그대로 남는다.
+    if (host && view.root.parentElement !== host) host.append(view.root);
+    else if (!host && view.root.parentElement !== stage) stage.append(view.root);
     if (content !== undefined) {
       suggestOpen = true;
       resetComposer();
@@ -798,6 +801,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     document.body.removeAttribute('data-lt-assist-context');
     view.root.removeAttribute('data-keyboard-focus');
     setToggle(false);
+    // 창에 붙였던 판은 닫을 때 원래 자리(#stage)로 돌려놓는다.
+    if (view.root.parentElement !== stage) stage.append(view.root);
+    try { onPanelClose?.(); } catch { /* 무시 */ }
     const target = opener?.isConnected && opener.getClientRects().length ? opener : toggleButton;
     opener = null;
     if (restoreFocus) target?.focus({ preventScroll: true });

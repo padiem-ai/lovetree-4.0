@@ -363,43 +363,36 @@ test('#2501 안내 한 줄: limited·unavailable·꺼짐·400·500은 한 줄 �
   });
 });
 
-test('#2501 작은 대화창: 공유 한 줄 ✦ 단추 옆에 뜨고, 같은 대화·같은 기록으로 이어지며, 크게 보기는 판으로 이어지고 Esc는 작은 창만 닫는다', { skip: SKIP, timeout: 300000 }, async (t) => {
+test('#2501 공유 한 줄 ✦: 작은 창 대신 같은 도우미 판을 열고 공유 창을 그대로 둔다', { skip: SKIP, timeout: 300000 }, async (t) => {
   await each(t, async ({ page }, combo) => {
-    const l = label(combo);
+    const [width, height] = combo, l = label(combo);
     await page.locator('#share-menu').evaluate((b) => b.click());
     await page.locator('#share-panel[open]').waitFor();
     const anchor = page.locator('#share-line-ai');
     const ab = await anchor.boundingBox();
     assert.ok(ab.width >= 44 && ab.height >= 44, l + ' AI 단추 44px');
+    await page.locator('#share-line').fill('적어 둔 공유 한 줄');
     await anchor.click();
-    const mini = page.locator('#assist-mini');
-    await mini.waitFor({ state: 'visible' });
-    assert.equal(await anchor.getAttribute('aria-expanded'), 'true');
-    assert.equal(await mini.evaluate((el) => el.parentElement.id), 'share-panel', l + ' 모달 창 안에 떠서 가려지지 않는다');
-    const mb = await mini.boundingBox(), vp = page.viewportSize();
-    assert.ok(mb.x >= 0 && mb.y >= 0 && mb.x + mb.width <= vp.width && mb.y + mb.height <= vp.height, l + ' 화면 안 ' + JSON.stringify(mb));
-    assert.ok(!(mb.x < ab.x + ab.width && mb.x + mb.width > ab.x && mb.y < ab.y + ab.height && mb.y + mb.height > ab.y), l + ' 단추를 가리지 않는다');
-    assert.ok(mb.width <= (vp.width < 600 ? vp.width - 16 : 360) + 0.5 && mb.height <= 440, l + ' 메신저 크기 ' + JSON.stringify(mb));
-    assert.deepEqual(await mini.locator('button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature)), ['intro'], l + ' 이 자리에는 소개글 제안만');
-    await mini.locator('button[data-feature="intro"]').click();
-    await mini.locator('.lt-a2ui-textfield').first().waitFor();
-    await mini.locator('.lt-a2ui-textfield textarea').first().fill('작은 창에서 고친 소개');
-    const messages = await mini.locator('.lt-assist-msg').count();
-    // Esc는 작은 창만 닫고 공유 창은 열어 둔다. 초점은 단추로.
-    await page.keyboard.press('Escape');
-    await mini.waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('#share-panel').evaluate((d) => d.open), true, l + ' Esc는 작은 창만 닫는다');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'share-line-ai', l + ' 초점이 단추로 돌아온다');
+    const panel = page.locator('#assist-panel:not([hidden])');
+    await panel.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#assist-mini').count(), 0, l + ' 작은 창 없음');
+    assert.equal(await page.locator('#share-panel').evaluate((d) => d.open), true, l + ' 공유 창 유지');
+    assert.equal(await panel.evaluate((el) => el.parentElement?.id), 'share-panel', l + ' 판은 공유 창 안에 붙는다');
+    const box = await panel.evaluate((el) => { const r = el.getBoundingClientRect(); const d = document.getElementById('share-panel').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, bottom: r.bottom, dialogRight: d.right }; });
+    if (width >= 781) assert.ok(box.x >= box.dialogRight - 1, l + ' 1280 판이 공유 창 오른쪽 옆에 나란히 ' + JSON.stringify(box));
+    else assert.ok(box.h <= height / 2 + 2 && Math.abs(box.bottom - height) <= 2, l + ' 390 판이 아래 절반 이하 ' + JSON.stringify(box));
+    assert.equal(await page.locator('#share-line').inputValue(), '적어 둔 공유 한 줄', l + ' 공유 한 줄 입력값 유지');
+    await page.locator('#assist-panel .lt-assist-close').click();
+    await page.locator('#assist-panel').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#share-panel').evaluate((d) => d.open), true, l + ' 도우미를 닫으면 공유 창 유지');
+    assert.equal(await page.locator('#share-line').inputValue(), '적어 둔 공유 한 줄', l + ' 닫아도 공유 한 줄 유지');
     await anchor.click();
-    await mini.waitFor({ state: 'visible' });
-    assert.equal(await mini.locator('.lt-a2ui-textfield textarea').first().inputValue(), '작은 창에서 고친 소개', l + ' 다시 열어도 같은 대화·고친 글 그대로');
-    // 크게 보기: 공유 창이 닫히고 도우미 판이 같은 대화로 열린다.
-    await mini.locator('.lt-assist-expand').click();
-    await page.locator('#assist-panel:not([hidden])').waitFor();
-    assert.equal(await page.locator('#share-panel').evaluate((d) => d.open), false, l + ' 판이 가려지지 않게 공유 창이 닫힌다');
-    assert.equal(await page.locator('#assist-panel .lt-assist-msg').count(), messages, l + ' 판에도 같은 대화(말풍선 수가 같다)');
-    assert.equal(await page.locator('#assist-panel .lt-a2ui-textfield textarea').first().inputValue(), '작은 창에서 고친 소개', l + ' 크게 보기로 같은 대화·같은 칸 상태가 이어진다');
-    assert.equal(await page.locator('#assist-mini').isHidden(), true);
+    await panel.waitFor({ state: 'visible' });
+    await page.locator('#share-panel [data-close="share-panel"]').first().click();
+    if (await page.locator('#lt-close-confirm[open]').isVisible().catch(() => false)) await page.locator('#lt-close-confirm-yes').click();
+    await page.locator('#share-panel').waitFor({ state: 'hidden' });
+    await page.locator('#assist-panel').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#share-panel').evaluate((d) => d.open), false, l + ' 공유 창을 닫으면 판도 닫힌다');
   }, () => ({ answers: { intro: introReply() } }));
 });
 

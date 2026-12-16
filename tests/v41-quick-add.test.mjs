@@ -1406,92 +1406,54 @@ test('#2553 아이폰 사파리 판정: 사파리에서만, 설치 뒤·다른 �
   assert.equal(isIosSafari('', false), false);
 });
 
-// #2380: AI에게 묻기 — 묻고 글자가 오고 제안 적용(손대지 않은 칸만)·취소·한도 문구·꺼짐 숨김.
+// #2380 (A 변경): 스카우트 AI 도우미에게 묻기는 인라인 펼침 대신 같은 도우미 판을 붙이고, 다시 누르면 닫힌다.
 const REQUIRE2380 = process.env.LT_2380_REQUIRE === '1';
-const assistSseBody = (status, proposals) => [
-  ': ping',
-  'data: {"choices":[{"delta":{"content":"이 영상은 최신 트리가 어울려요."}}]}',
-  `event: done\ndata: ${JSON.stringify({ status, rank: 1, elapsed_ms: 900, proposals })}`,
-  ''
-].join('\n\n');
-test('2380 실행: AI에게 묻기 대화와 제안 적용·취소·한도·꺼짐(390·1440)', {skip:skip952||(REQUIRE2380?undefined:'LT_2380_REQUIRE=1 에서만 실행'),timeout:300000}, async () => {
-  const shotDir = path.join(tmpdir(), 'lt-2380-screens');
-  await mkdir(shotDir, { recursive: true });
+test('2380 실행: 스카우트 AI에게 묻기는 인라인 대신 도우미 판을 열고 다시 누르면 닫힌다(390·1440)', {skip:skip952||(REQUIRE2380?undefined:'LT_2380_REQUIRE=1 에서만 실행'),timeout:300000}, async () => {
   for (const width of [390, 1440]) {
-    let proposalTreeId = '';
-    await withScoutBrowser({ width, height: width === 390 ? 844 : 900, assistEnabled: true,
-      assistFulfill: async (r) => {
-        await new Promise((resolve) => setTimeout(resolve, 700));
-        return r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody('ok', {
-          title: 'AI가 제안한 제목', tags: ['가수:AI가수'], memo: 'AI가 같이 쓴 메모', tree_id: proposalTreeId
-        }) });
-      } }, async ({ page, state, errors }) => {
+    const height = width === 390 ? 844 : 900;
+    await withScoutBrowser({ width, height, assistEnabled: true }, async ({ page, state, errors }) => {
       await openScoutForTest(page);
       assert.equal(await page.locator('#assist-box').isVisible(), true, '스위치가 켜져 있으면 입구가 보인다');
-      // #2450 B: 입구 단추는 스크롤 없이 보여야 한다 — 390·1440 모두 단추 전체가 뷰포트 안에 있다.
       const openBox = await page.locator('#assist-open').boundingBox();
-      assert.ok(openBox && openBox.y >= 0 && openBox.y + openBox.height <= (width === 390 ? 844 : 900),
+      assert.ok(openBox && openBox.y >= 0 && openBox.y + openBox.height <= height,
         `AI 도우미 입구가 뷰포트 안에 있다(${width}): ${JSON.stringify(openBox)}`);
       assert.match(await page.locator('#assist-open').textContent(), /도우미/, '입구 표기가 도우미임이 드러난다');
-      const currentTree = await page.locator('#scout-tree').inputValue();
-      proposalTreeId = await page.evaluate((selected) => {
-        const ids = [...document.querySelectorAll('#scout-tree option')].map((o) => o.value).filter(Boolean);
-        return ids.find((id) => id !== selected) || '';
-      }, currentTree);
-      assert.ok(proposalTreeId, '제안할 다른 트리가 있다');
       await page.locator('#scout-title-input').fill('내가 고친 제목');
+      await page.locator('#scout-note').fill('적어 둔 스카우트 메모');
       await page.locator('#assist-open').click();
-      await page.locator('#assist-input').fill('이 영상은 어느 트리가 좋아요?');
-      await page.locator('#assist-send').click();
-      await page.waitForSelector('#assist-waiting:not([hidden])', { timeout: 8000 });
-      assert.match(await page.locator('#assist-waiting').textContent(), /답을 쓰고 있어요/);
-      await page.waitForFunction(() => document.querySelector('#assist-apply')?.hidden === false, null, { timeout: 10000 });
-      assert.match(await page.locator('#assist-messages').textContent(), /이 영상은 최신 트리가 어울려요/);
-      assert.equal(state.assistRequests, 1);
-      await page.locator('#assist-apply').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: path.join(shotDir, `assist-done-${width}.png`) });
-      await page.locator('#assist-apply').click();
-      assert.equal(await page.locator('#scout-title-input').inputValue(), '내가 고친 제목', '고친 제목은 덮지 않는다');
-      assert.equal(await page.locator('#scout-note').inputValue(), 'AI가 같이 쓴 메모', '손대지 않은 메모 칸은 채운다');
-      assert.match(await page.locator('#scout-tags').inputValue(), /가수:AI가수/, '손대지 않은 태그 칸은 제안으로 채운다');
-      assert.equal(await page.locator('#scout-tree').inputValue(), proposalTreeId, '고르지 않은 트리는 제안 트리로 바꾼다');
-      assert.equal(state.puts.length, 0, '적용은 저장하지 않는다');
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      assert.equal(await page.locator('#assist-chat').evaluate((el) => !el.hidden), false, '인라인 대화를 펼치지 않는다');
+      assert.equal(await page.locator('#assist-panel').evaluate((el) => el.parentElement?.id), 'scout-panel', '스카우트 창 안에 판이 붙는다');
+      assert.equal(await page.locator('#scout-panel').evaluate((d) => d.open), true, '스카우트 창이 그대로 남는다');
+      assert.equal(await page.locator('#scout-title-input').inputValue(), '내가 고친 제목', '적던 제목이 남는다');
+      assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', '적던 메모가 남는다');
+      const docked = await page.evaluate(() => {
+        const p = document.getElementById('assist-panel').getBoundingClientRect();
+        const d = document.getElementById('scout-panel').getBoundingClientRect();
+        const hit = document.elementFromPoint(p.left + p.width / 2, p.top + 40);
+        const save = document.getElementById('scout-save').getBoundingClientRect();
+        const hitSave = document.elementFromPoint(save.left + save.width / 2, save.top + save.height / 2);
+        return { px: p.left, pright: p.right, ptop: p.top, pbottom: p.bottom, ph: p.height, dx: d.right, vw: innerWidth, vh: innerHeight, panelHit: !!hit?.closest?.('#assist-panel'), saveHit: !!hitSave?.closest?.('#scout-save'), saveBottom: save.bottom };
+      });
+      assert.equal(docked.panelHit, true, '판을 누를 수 있다');
+      if (width === 1440) assert.ok(docked.px >= docked.dx - 1 && docked.pright >= docked.vw - 2, '넓은 화면 판이 오른쪽 ' + JSON.stringify(docked));
+      else {
+        assert.ok(docked.ph <= height / 2 + 1 && Math.abs(docked.pbottom - docked.vh) <= 2, '390 판이 아래 절반 이하 ' + JSON.stringify(docked));
+        assert.equal(docked.saveHit, true, '390 저장 단추가 판에 가리지 않는다 ' + JSON.stringify(docked));
+        assert.ok(docked.saveBottom <= docked.ptop + 1, '390 저장 단추가 판 위에 있다 ' + JSON.stringify(docked));
+      }
+      await page.locator('#assist-open').click();
+      await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      assert.equal(await page.locator('#scout-panel').evaluate((d) => d.open), true, '다시 누르면 판만 닫히고 스카우트 창은 남는다');
+      assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', '닫아도 적던 메모가 남는다');
+      await page.locator('#assist-open').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      await page.locator('#scout-cancel').click();
+      await page.locator('#scout-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      assert.equal(state.puts.length, 0, '열고 닫기만으로는 저장하지 않는다');
       assert.deepEqual(errors, []);
     });
-  }
-  // 취소: 기다리는 동안 취소 단추를 누르면 요청이 끊기고 답이 오지 않는다.
-  await withScoutBrowser({ width: 390, assistEnabled: true,
-    assistFulfill: async (r) => {
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-      try { return await r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody('ok', { title: '늦은 제안' }) }); }
-      catch { return undefined; }
-    } }, async ({ page, state }) => {
-    await openScoutForTest(page);
-    await page.locator('#assist-open').click();
-    await page.locator('#assist-input').fill('천천히 답해 주세요');
-    await page.locator('#assist-send').click();
-    await page.waitForSelector('#assist-waiting:not([hidden])', { timeout: 8000 });
-    await page.locator('#assist-cancel').click();
-    await page.waitForFunction(() => document.querySelector('#assist-waiting')?.hidden === true, null, { timeout: 8000 });
-    assert.equal(await page.locator('#assist-apply').isHidden(), true, '취소 뒤에는 적용 단추가 없다');
-    assert.equal(state.puts.length, 0);
-  });
-  // 한도와 unavailable 문구.
-  for (const [status, expected] of [
-    ['limited', '오늘은 여기까지예요. 내일 다시 물어봐 주세요'],
-    ['unavailable', '지금은 답할 수 없어요']
-  ]) {
-    await withScoutBrowser({ width: 390, assistEnabled: true,
-      assistFulfill: async (r) => r.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: assistSseBody(status, {}) }) },
-      async ({ page }) => {
-        await openScoutForTest(page);
-        await page.locator('#assist-open').click();
-        await page.locator('#assist-input').fill('물어봐요');
-        await page.locator('#assist-send').click();
-        await page.waitForFunction((text) => document.querySelector('#assist-notice')?.textContent === text, expected, { timeout: 10000 });
-        assert.equal(await page.locator('#assist-apply').isHidden(), true);
-        if (status === 'limited') await page.screenshot({ path: path.join(shotDir, 'assist-limited-390.png') });
-      });
   }
   // 스위치가 꺼져 있으면 입구 자체가 보이지 않는다.
   await withScoutBrowser({ width: 390, assistEnabled: false }, async ({ page }) => {

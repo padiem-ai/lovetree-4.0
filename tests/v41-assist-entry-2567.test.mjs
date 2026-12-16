@@ -47,7 +47,7 @@ async function assertContextVisible(page, label) {
   assert.ok(vis.greetTopGap >= -1, label + ' 첫 말 말풍선이 위에서 안 잘린다 ' + JSON.stringify(vis));
 }
 
-test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(사용법)을 담아 판을 연다', { skip: SKIP, timeout: 300000 }, async (t) => {
+test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 창을 닫지 않고 지금 칸 문맥(사용법)을 담아 판을 연다', { skip: SKIP, timeout: 300000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height, theme] of COMBOS) {
       const l = width + ' ' + theme;
@@ -67,7 +67,23 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
         assert.ok(box && closeBox && gapToClose >= -1 && gapToClose <= 20, l + ' 입구가 닫기 단추 바로 왼쪽에 붙는다 ' + JSON.stringify({ box, closeBox, gapToClose }));
         await entry.click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
-        await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 8000 });
+        assert.equal(await page.locator('#account-settings').evaluate(d => d.open), true, l + ' 설정 창이 그대로 남는다');
+        assert.equal(await page.locator('#assist-panel').evaluate(el => el.parentElement?.id), 'account-settings', l + ' 판이 설정 창 안에 붙는다');
+        const docked = await page.evaluate(() => {
+          const p = document.getElementById('assist-panel').getBoundingClientRect();
+          const d = document.getElementById('account-settings').getBoundingClientRect();
+          const hit = document.elementFromPoint(p.left + p.width / 2, p.top + 40);
+          const close = document.querySelector('#account-settings .panel-heading [data-close="account-settings"]').getBoundingClientRect();
+          const closeHit = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+          return { px: p.left, dx: d.right, ph: p.height, pb: p.bottom, vh: innerHeight, panelHit: !!hit?.closest?.('#assist-panel'), closeHit: !!closeHit?.closest?.('#account-settings [data-close="account-settings"]') };
+        });
+        if (width >= 781) {
+          assert.ok(docked.px >= docked.dx - 1, l + ' 설정 창이 왼쪽으로 비켜서고 판이 오른쪽에 나란히 ' + JSON.stringify(docked));
+          assert.equal(docked.closeHit, true, l + ' 설정 닫기 단추가 가리지 않는다');
+        } else {
+          assert.ok(docked.ph <= height / 2 + 1 && docked.pb <= docked.vh + 1, l + ' 390 판이 아래 절반 이하 ' + JSON.stringify(docked));
+          assert.equal(docked.closeHit, true, l + ' 390 설정 닫기 단추가 판 위에 있다');
+        }
         const summary = await page.locator('#assist-panel .lt-assist-context summary').innerText();
         assert.ok(summary.includes('사용법'), l + ' 함께 보낼 내용 제목 사용법: ' + summary);
         assert.ok((await contextText(page)).includes('지금 보고 있는 설정 칸: 화면'), l + ' 기본 탭 문맥');
@@ -84,7 +100,7 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 지금 칸 문맥(�
         assert.deepEqual(record.assistCalls[0].body.item, { type: 'help', id: 'settings', title: '사용법', text: '지금 보고 있는 설정 칸: 화면' }, l + ' 빠른 부탁에도 설정 문맥이 함께 간다');
         await page.locator('#assist-panel .lt-assist-close').click();
         await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
-        await openSettings(page);
+        assert.equal(await page.locator('#account-settings').evaluate(d => d.open), true, l + ' 도우미를 닫으면 설정 창이 그대로 남는다');
         await page.locator('#settings-tab-profile').click();
         await page.locator('#account-settings .lt-assist-entry').click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
@@ -203,7 +219,7 @@ test('#2567 제목 테두리: 마우스 열기에는 없고 키보드 열기에�
       assert.equal(mouse.style, 'none', '마우스로 열면 제목 테두리가 없다 ' + JSON.stringify(mouse));
       await page.locator('#assist-panel .lt-assist-close').click();
       await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
-      await openSettings(page);
+      assert.equal(await page.locator('#account-settings').evaluate(d => d.open), true, '도우미를 닫으면 설정 창이 그대로 남는다');
       await page.locator('#account-settings .lt-assist-entry').focus();
       await page.keyboard.press('Enter');
       await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
@@ -221,7 +237,7 @@ async function openWritePanel(page) {
   await page.locator('#write-panel .lt-assist-entry').waitFor({ state: 'visible', timeout: 8000 });
 }
 
-test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quickadd 판이 문맥을 담아 열린다', { skip: SKIP, timeout: 240000 }, async (t) => {
+test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 순간 추가 창을 그대로 둔 채 문맥을 담아 판을 연다', { skip: SKIP, timeout: 240000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height, theme, lang] of [[1440, 900, 'night', 'ko'], [390, 844, 'night', 'ko'], [390, 844, 'night', 'en']]) {
       const l = width + ' ' + theme + ' ' + lang;
@@ -246,7 +262,26 @@ test('#2567 쉬운 추가: 입구 단추가 제목 줄 오른쪽에 붙고 quick
         await page.fill('#quick-url', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
         await entry.click();
         await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
-        await page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 8000 });
+        assert.equal(await page.locator('#write-panel').evaluate(d => d.open), true, l + ' 순간 추가 창이 그대로 남는다');
+        assert.equal(await page.locator('#assist-panel').evaluate(el => el.parentElement?.id), 'write-panel', l + ' 판이 순간 추가 창 안에 붙는다');
+        assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', l + ' 적던 주소가 남는다');
+        const docked = await page.evaluate(() => {
+          const p = document.getElementById('assist-panel').getBoundingClientRect();
+          const d = document.getElementById('write-panel').getBoundingClientRect();
+          const hit = document.elementFromPoint(p.left + p.width / 2, p.top + 40);
+          const close = document.querySelector('#write-panel .panel-heading [data-close="write-panel"]').getBoundingClientRect();
+          const closeHit = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+          const submit = document.getElementById('quick-submit').getBoundingClientRect();
+          const submitHit = document.elementFromPoint(submit.left + submit.width / 2, submit.top + submit.height / 2);
+          return { px: p.left, dx: d.right, ph: p.height, pb: p.bottom, vh: innerHeight, ptop: p.top, panelHit: !!hit?.closest?.('#assist-panel'), closeHit: !!closeHit?.closest?.('#write-panel [data-close="write-panel"]'), submit: { bottom: submit.bottom, hit: !!submitHit?.closest?.('#quick-submit') } };
+        });
+        if (width >= 781) {
+          assert.ok(docked.px >= docked.dx - 1, l + ' 순간 추가 창이 왼쪽으로 비켜서고 판이 오른쪽에 나란히 ' + JSON.stringify(docked));
+          assert.equal(docked.closeHit, true, l + ' 순간 추가 닫기 단추가 가리지 않는다');
+        } else {
+          assert.ok(docked.ph <= height / 2 + 1 && docked.pb <= docked.vh + 1, l + ' 390 판이 아래 절반 이하 ' + JSON.stringify(docked));
+          assert.equal(docked.closeHit, true, l + ' 390 순간 추가 닫기 단추가 판 위에 있다');
+        }
         assert.equal((await page.locator('#assist-panel [data-kind=greeting]').innerText()).trim(), lang === 'ko' ? '어떤 영상을 담고 싶으세요? 가수·노래·무대를 말해 주시면 찾아 드릴게요.' : 'What video would you like to add? Tell me the singer, song, or stage and I will find it for you.', l + ' quickadd 첫 말');
         assert.deepEqual(await page.locator('#assist-panel button[data-assist-question]').allTextContents(), lang === 'ko' ? ['무대 영상 찾아 줘', '어느 트리에 담을까?', '제목·메모 같이 쓰기'] : ['Find a stage video', 'Which tree should I add it to?', 'Write a title and memo together'], l + ' quickadd 빠른 부탁 셋');
         assert.equal(await page.locator('#assist-panel button[data-feature]').count(), 0, l + ' 트리 제안 단추는 숨긴다');
@@ -361,5 +396,198 @@ test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르
       await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 8000 });
       assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=abcdefghijk', '고른 후보 주소가 주소 칸에 들어간다');
     } finally { await run.context.close(); }
+  });
+});
+
+// A: 창(모달) 안 입구는 열린 창을 그대로 둔 채 도우미 판을 옆(1280)/아래(390)에 붙인다.
+// 도우미를 닫으면 원래 창과 입력값이 그대로 돌아오고, 원래 창을 닫으면 판도 함께 닫힌다.
+test('#2567 창 안 입구: 순간 추가·설정·공유 한 줄·스카우트·번역이 창을 닫지 않고 옆/아래 판을 붙인다', { skip: SKIP, timeout: 300000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height] of [[1280, 800], [390, 844]]) {
+      const touch = width < 600;
+      const l = width + ' ';
+      const run = await openAssist(browser, base, { width, height, theme: 'night', touch });
+      const { page, context } = run;
+      const problems = [];
+      page.on('pageerror', (error) => { if (!/Access is denied for this document/.test(error.message)) problems.push(error.message); });
+      const panelShown = () => page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      const panelHidden = () => page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      const closePanel = async () => { await page.locator('#assist-panel .lt-assist-close').click(); await panelHidden(); };
+      const dockState = (dialogId) => page.evaluate((dialogId) => {
+        const p = document.getElementById('assist-panel');
+        const panel = p.getBoundingClientRect();
+        const dialog = document.getElementById(dialogId).getBoundingClientRect();
+        const hit = document.elementFromPoint(panel.left + panel.width / 2, panel.top + 40);
+        return { parent: p.parentElement?.id, px: panel.left, pright: panel.right, pbottom: panel.bottom, ph: panel.height, dx: dialog.right, vw: innerWidth, vh: innerHeight, panelHit: !!hit?.closest?.('#assist-panel'), mini: document.querySelectorAll('#assist-mini').length };
+      }, dialogId);
+      const assertDock = async (dialogId, label) => {
+        const d = await dockState(dialogId);
+        assert.equal(d.parent, dialogId, label + ' 판이 창 안에 붙는다 ' + JSON.stringify(d));
+        assert.equal(d.panelHit, true, label + ' 판을 누를 수 있다');
+        assert.equal(d.mini, 0, label + ' 작은 창 없음');
+        if (width >= 781) assert.ok(d.px >= d.dx - 1 && d.pright >= d.vw - 2, label + ' 1280 창이 왼쪽으로 비켜서고 판이 오른쪽 ' + JSON.stringify(d));
+        else assert.ok(d.ph <= height / 2 + 1 && Math.abs(d.pbottom - d.vh) <= 2, label + ' 390 판이 아래 절반 이하 ' + JSON.stringify(d));
+      };
+      const assertReachable = async (selector, label) => {
+        const el = page.locator(selector).first();
+        await el.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(80);
+        const ok = await el.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          const p = document.getElementById('assist-panel').getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { hit: hit === e || e.contains(hit), above: innerWidth >= 781 ? r.right <= p.left + 1 || r.left >= p.right - 1 : r.bottom <= p.top + 1 };
+        });
+        assert.equal(ok.hit, true, label + ' 단추를 누를 수 있다');
+        assert.equal(ok.above, true, label + ' 단추가 판에 가리지 않는다');
+      };
+      const gotoRoute = async (route, file, mark = '') => {
+        await page.goto(base + '/v41/?account=1' + (mark ? '&c=' + mark : '') + '#' + route, { waitUntil: 'load' });
+        await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 20000 });
+        await page.waitForFunction((file) => { const v = document.getElementById('view'); return v?.contentDocument?.readyState === 'complete' && v?.contentWindow?.location?.pathname.endsWith('/' + file); }, file, { timeout: 20000 });
+        await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready', null, { timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(200);
+      };
+      const openWrite = async () => {
+        await page.evaluate(() => document.getElementById('write-menu')?.click());
+        await page.locator('#write-panel[open]').waitFor({ timeout: 8000 });
+      };
+      const closeDialogViaButton = async (dialogId) => {
+        await page.locator(`#${dialogId} [data-close="${dialogId}"]`).first().click();
+        if (await page.locator('#lt-close-confirm[open]').isVisible().catch(() => false)) await page.locator('#lt-close-confirm-yes').click();
+        await page.locator(`#${dialogId}`).waitFor({ state: 'hidden', timeout: 8000 });
+        await panelHidden();
+      };
+      try {
+        // 1) 순간 추가: 쉬운 추가·찾아서 추가·자세한 추가
+        await gotoRoute('home', 'home.html', 'quick');
+        await openWrite();
+        await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+        await page.locator('#write-panel .lt-assist-entry').click();
+        await panelShown();
+        await assertDock('write-panel', l + '순간 추가(쉬운)');
+        assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', l + ' 쉬운 추가 주소 유지');
+        await assertReachable('#write-panel [data-close="write-panel"]', l + ' 쉬운 추가 닫기');
+        await assertReachable('#quick-submit', l + ' 쉬운 추가 담기');
+        await closePanel();
+        assert.equal(await page.locator('#write-panel').evaluate(d => d.open), true, l + ' 도우미 닫으면 순간 추가 창 유지');
+        assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', l + ' 도우미 닫아도 주소 유지');
+        await page.locator('#write-tab-find').click();
+        await page.locator('#quick-search-input').fill('적어 둔 검색어');
+        await page.locator('#write-panel .lt-assist-entry').click();
+        await panelShown();
+        await assertDock('write-panel', l + '순간 추가(찾아서)');
+        assert.equal(await page.locator('#quick-search-input').inputValue(), '적어 둔 검색어', l + ' 찾아서 검색어 유지');
+        await closePanel();
+        assert.equal(await page.locator('#quick-search-input').inputValue(), '적어 둔 검색어', l + ' 찾아서 닫아도 검색어 유지');
+        await page.locator('#write-tab-detailed').click();
+        await page.locator('#moment-form input[name="title"]').fill('적어 둔 제목');
+        await page.locator('#moment-form textarea[name="note"]').fill('적어 둔 메모');
+        await page.locator('#write-panel .lt-assist-entry').click();
+        await panelShown();
+        await assertDock('write-panel', l + '순간 추가(자세한)');
+        assert.equal(await page.locator('#moment-form input[name="title"]').inputValue(), '적어 둔 제목', l + ' 자세한 제목 유지');
+        assert.equal(await page.locator('#moment-form textarea[name="note"]').inputValue(), '적어 둔 메모', l + ' 자세한 메모 유지');
+        await assertReachable('#write-panel [data-close="write-panel"]', l + ' 자세한 추가 닫기');
+        await assertReachable('#moment-form .button-row .primary, #moment-form button.primary', l + ' 자세한 추가 저장');
+        await closeDialogViaButton('write-panel');
+        assert.equal(await page.locator('#assist-panel').isHidden(), true, l + ' 순간 추가 창을 닫으면 판도 닫힌다');
+
+        // 2) 설정: 기본 탭·프로필 탭
+        await openSettings(page);
+        await page.locator('#account-settings .lt-assist-entry').click();
+        await panelShown();
+        await assertDock('account-settings', l + '설정(기본)');
+        await assertReachable('#account-settings [data-close="account-settings"]', l + ' 설정 닫기');
+        await closePanel();
+        assert.equal(await page.locator('#account-settings').evaluate(d => d.open), true, l + ' 도우미 닫으면 설정 창 유지');
+        await page.locator('#settings-tab-profile').click();
+        await page.locator('#account-settings .lt-assist-entry').click();
+        await panelShown();
+        await assertDock('account-settings', l + '설정(프로필)');
+        assert.ok((await contextText(page)).includes('프로필'), l + ' 프로필 탭 문맥');
+        await assertReachable('#account-settings [data-close="account-settings"]', l + ' 프로필 설정 닫기');
+        await closeDialogViaButton('account-settings');
+        assert.equal(await page.locator('#assist-panel').isHidden(), true, l + ' 설정 창을 닫으면 판도 닫힌다');
+
+        // 3) 공유 한 줄 ✦ — 작은 창 대신 같은 판
+        await gotoRoute('my/tree', 'track61-tree.html', 'share');
+        await page.locator('#share-menu').evaluate((b) => b.click());
+        await page.locator('#share-panel[open]').waitFor({ timeout: 8000 });
+        await page.locator('#share-line').fill('적어 둔 공유 한 줄');
+        await page.locator('#share-line-ai').click();
+        await panelShown();
+        await assertDock('share-panel', l + '공유 한 줄');
+        assert.equal(await page.locator('#share-line').inputValue(), '적어 둔 공유 한 줄', l + ' 공유 한 줄 유지');
+        await assertReachable('#share-panel [data-close="share-panel"]', l + ' 공유 닫기');
+        await closePanel();
+        assert.equal(await page.locator('#share-panel').evaluate(d => d.open), true, l + ' 도우미 닫으면 공유 창 유지');
+        assert.equal(await page.locator('#share-line').inputValue(), '적어 둔 공유 한 줄', l + ' 도우미 닫아도 공유 한 줄 유지');
+        await page.locator('#share-line-ai').click();
+        await panelShown();
+        await closeDialogViaButton('share-panel');
+        assert.equal(await page.locator('#assist-panel').isHidden(), true, l + ' 공유 창을 닫으면 판도 닫힌다');
+
+        // 4) 스카우트 AI 도우미에게 묻기 — 인라인 대신 판, 다시 누르면 닫힘
+        await gotoRoute('home', 'home.html', 'scout');
+        await openWrite();
+        await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+        await page.locator('#quick-scout:not([disabled])').waitFor({ timeout: 8000 });
+        await page.locator('#quick-scout').click();
+        await page.locator('#scout-panel[open]').waitFor({ timeout: 8000 });
+        await page.locator('#assist-box:not([hidden])').waitFor({ timeout: 8000 });
+        await page.locator('#scout-note').fill('적어 둔 스카우트 메모');
+        await page.locator('#assist-open').click();
+        await panelShown();
+        await assertDock('scout-panel', l + '스카우트');
+        assert.equal(await page.locator('#assist-chat').evaluate(el => !el.hidden), false, l + ' 인라인 대화를 펼치지 않는다');
+        assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', l + ' 스카우트 메모 유지');
+        await assertReachable('#scout-panel [data-close="scout-panel"]', l + ' 스카우트 닫기');
+        await assertReachable('#scout-save', l + ' 스카우트 저장');
+        await page.locator('#assist-open').click();
+        await panelHidden();
+        assert.equal(await page.locator('#scout-panel').evaluate(d => d.open), true, l + ' 다시 누르면 판만 닫힌다');
+        assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', l + ' 닫아도 스카우트 메모 유지');
+        await page.locator('#assist-open').click();
+        await panelShown();
+        await page.locator('#scout-cancel').click();
+        await page.locator('#scout-panel').waitFor({ state: 'hidden', timeout: 8000 });
+        await panelHidden();
+
+        // 5) 번역 목록 AI에게 부탁하기 — 둘러보기를 닫지 않고 주소도 #home으로 가지 않는다
+        await context.route('**/api/public/moments*', (route) => route.fulfill({ json: { items: [{ id: 'moment-m001', videoId: 'dQw4w9WgXcQ', shareId: 'public-test-000000000001', owner: { handle: 'owner1' }, treeTitle: '공개 시험 트리', title: 'Spring Concert Memories', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', thumbnail: '', note: '메모', emotion: '설렘', date: '2026-11-20', keywords: ['가수:에이'], aiTester: false, startSeconds: null, endSeconds: null }], total: 1, groups: [] } }));
+        await context.route('**/api/text-translations/status', (route) => route.fulfill({ json: { ok: true, enabled: true } }));
+        await page.goto(base + '/v41/?account=1&c=translate#explore/moments', { waitUntil: 'load' });
+        await page.locator('#community-panel[open]').waitFor({ timeout: 10000 });
+        await page.locator('#community-moments-panel').waitFor({ timeout: 10000 });
+        const revealInfo = async () => {
+          if (!(await page.locator('#community-moments-panel .lt-translate-picker').isVisible().catch(() => false))) {
+            const info = page.locator('#community-moments-panel .moments-info-button, #community-panel .moments-info-button').first();
+            if (await info.isVisible().catch(() => false)) await info.click();
+          }
+          await page.locator('#community-moments-panel .lt-translate-picker').waitFor({ state: 'visible', timeout: 12000 });
+        };
+        const openTranslateAssist = async () => {
+          await page.locator('#community-moments-panel .lt-translate-picker').click();
+          await page.locator('#community-moments-panel .lt-translate-menu:not([hidden]) .lt-translate-custom-trigger').click();
+          await panelShown();
+        };
+        await revealInfo();
+        await openTranslateAssist();
+        assert.equal(await page.locator('#community-panel').evaluate(d => d.open), true, l + ' 번역 입구 뒤 둘러보기 창 유지');
+        assert.equal(await page.evaluate(() => location.hash), '#explore/moments', l + ' 번역 입구 뒤 주소 유지');
+        await assertDock('community-panel', l + '번역');
+        await closePanel();
+        assert.equal(await page.locator('#community-panel').evaluate(d => d.open), true, l + ' 도우미 닫으면 둘러보기 유지');
+        assert.equal(await page.evaluate(() => location.hash), '#explore/moments', l + ' 닫아도 주소 유지');
+        await revealInfo();
+        await openTranslateAssist();
+        await page.evaluate(() => document.getElementById('community-panel').close());
+        await page.locator('#community-panel').waitFor({ state: 'hidden', timeout: 8000 });
+        await panelHidden();
+        assert.equal(await page.locator('#assist-panel').isHidden(), true, l + ' 둘러보기 창을 닫으면 판도 닫힌다');
+        assert.deepEqual(problems, [], l + ' 화면 오류 없음');
+      } finally { await run.context.close(); }
+    }
   });
 });
