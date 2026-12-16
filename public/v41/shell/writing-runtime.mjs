@@ -255,7 +255,8 @@ export function createWritingRuntime(ctx){
     // 보일지 말지는 빈 화면을 그리는 곳(workspace-runtime paintEmptyForScreen)이 정한다.
     bookmarkEmptyEntry=mountEmptyBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
 
-    (0,ctx.$)('write-menu').onclick=()=>{if(isVisitMode()){(0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.');return;}if(ctx.source!=='server'&&ctx.member?.snapshot().owned){void (0,ctx.resumeMember)('write');return;}if(ctx.member?.snapshot().dirty){(0,ctx.explainSaveState)();return;}const tree=window.LT41?.tree;const target=ctx.current==='track58-pinboard.html'&&tree&&window.LT41.momentId?{treeId:tree.id,parentId:window.LT41.momentId}:{};shellQuick.openWrite(target);};
+    (0,ctx.$)('write-menu').onclick=()=>{if(isVisitMode()){(0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.');return;}if(ctx.source!=='server'&&ctx.member?.snapshot().owned){void (0,ctx.resumeMember)('write');return;}if(ctx.member?.snapshot().dirty){(0,ctx.explainSaveState)();return;}// #2788: 위쪽 '순간 추가'는 늘 새 순간이다 — 보드에서 고른 카드가 있어도 이어짐을 미리 넣지 않는다(이어서는 카드의 '이어서 추가').
+shellQuick.openWrite({});};
 
     // #2372: 처음 온 팬 안내 — 첫 화면 iframe이 보낸 세 입구 요청을 기존 창으로 잇는다.
     // 쉬운 추가는 write 창 한 길, 북마크 가져오기는 shellBookmarkImport.open() 한 길,

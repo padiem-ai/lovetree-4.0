@@ -1426,7 +1426,53 @@ html[data-lt-theme=garden] #cleanup-panel .panel-foot button:not(.primary){backg
 #moment-form .moment-media-actions button:hover,#moment-form .moment-media-actions a:hover{border-color:var(--lt-gold-line)}
 #moment-form .moment-media-actions .media-change-toggle{margin-left:auto;color:var(--lt-gold);border-color:var(--lt-gold-line)}
 /* #2626 10: 이전 순간 줄 오른쪽의 '영상 바꾸기' — 줄 안 단추와 같은 모양, 제목을 밀지 않게 고정. */
-#editor-parent-summary .media-change-toggle{flex:0 0 auto;margin-left:auto;min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-gold);font-size:13px;white-space:nowrap}
+/* #2788: 자세한 추가 — 영상·트리·장면·기록·잇기 차례. 주소 칸은 늘 보이고 '다른 영상'은 그 옆에 둔다. 색은 --lt-* 토큰만. */
+#moment-form .editor-section-title{margin:18px 0 8px;padding:0;font-size:14px;font-weight:600;line-height:1.5;color:var(--lt-pearl)}
+#moment-form .editor-section-note{font-weight:400;font-size:13px;color:var(--lt-muted)}
+#moment-form .editor-url-row{display:flex;align-items:flex-end;gap:8px;min-width:0}
+#moment-form .editor-url-row>label{flex:1 1 auto;min-width:0;margin:0}
+#moment-form .editor-url-row .media-change-toggle{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-gold);font-size:13px;white-space:nowrap}
+#moment-form .editor-video-meta{display:grid;gap:2px;margin:8px 0 0;min-width:0}
+#moment-form .editor-video-meta[hidden]{display:none}
+#moment-form .editor-video-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.5;color:var(--lt-pearl)}
+#moment-form .editor-video-channel{font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#moment-form .editor-video-channel:empty{display:none}
+#moment-form .editor-tree-pick{margin:0;padding:0;border:0;min-width:0}
+#moment-form .editor-tree-pick[hidden]{display:none}
+#moment-form .editor-tree-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+#moment-form .editor-tree-chip,#moment-form .editor-tree-more{min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px;line-height:1.4;overflow-wrap:anywhere;text-align:left}
+#moment-form .editor-tree-chip[aria-checked=true]{border-color:var(--lt-gold-line);background:rgba(255,230,166,.14);color:var(--lt-gold);font-weight:600}
+#moment-form .editor-tree-more{color:var(--lt-muted)}
+#moment-form .editor-tree-chip:focus-visible,#moment-form .editor-tree-more:focus-visible,#moment-form .media-change-toggle:focus-visible,#moment-form .editor-continue-remove:focus-visible,#moment-form .segment-preview-play:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+#moment-form .editor-new-tree{margin:10px 0 0}
+#moment-form .editor-new-tree[hidden]{display:none}
+#moment-form .editor-scene[hidden]{display:none}
+#moment-form .segment-durations-label{font-size:13px;color:var(--lt-muted);white-space:nowrap}
+#moment-form .segment-summary{margin:0;font-size:13px;line-height:1.6;color:var(--lt-pearl)}
+#moment-form .segment-summary:empty{display:none}
+#moment-form .segment-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#moment-form .segment-preview-play{min-height:44px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-gold);font-size:13px;white-space:nowrap}
+#moment-form .segment-loop{white-space:normal}
+#moment-form .segment-chapters[hidden]{display:none}
+#moment-form .segment-chapters>summary,#moment-form .editor-link-prev>summary{display:flex;align-items:center;min-height:44px;font-size:13px;color:var(--lt-pearl);cursor:pointer}
+#moment-form .editor-link-prev{margin:16px 0 0;padding:0 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card)}
+#moment-form .editor-link-prev[hidden]{display:none}
+#moment-form .editor-link-prev>label{margin:0 0 14px}
+#moment-form .editor-continue{display:grid;gap:8px;margin:12px 0 0;padding:12px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#moment-form .editor-continue[hidden]{display:none}
+#moment-form .editor-continue .editor-section-title{margin:0}
+#moment-form .editor-continue>label,#moment-form .editor-continue>p{margin:0}
+#moment-form .editor-continue-remove{justify-self:start;min-height:44px;padding:0 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+#moment-form .editor-parent-text{display:grid;flex:1 1 auto;min-width:0}
+#moment-form .editor-parent-meta{font-size:12px;line-height:1.5;color:var(--lt-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#moment-form .editor-parent-meta:empty{display:none}
+#moment-form>.editor-bottom{position:sticky;bottom:0;z-index:1}
+#moment-form .editor-save-summary{flex:1 1 100%;margin:0;font-size:13px;line-height:1.5;color:var(--lt-pearl);overflow-wrap:anywhere}
+#moment-form .editor-save-summary[hidden]{display:none}
+html[data-lt-theme=garden] #moment-form .editor-section-title,html[data-lt-theme=garden] #moment-form .segment-summary,html[data-lt-theme=garden] #moment-form .editor-save-summary,html[data-lt-theme=garden] #moment-form .editor-video-title{color:var(--lt-ink)}
+html[data-lt-theme=garden] #moment-form .editor-tree-chip,html[data-lt-theme=garden] #moment-form .editor-tree-more,html[data-lt-theme=garden] #moment-form .editor-continue-remove{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+html[data-lt-theme=garden] #moment-form .editor-tree-chip[aria-checked=true]{background:rgba(200,110,121,.14);color:var(--lt-gold-ink);border-color:var(--lt-gold-line)}
+html[data-lt-theme=garden] #moment-form .editor-continue{background:var(--lt-paper)}
 #moment-form .moment-media-status{margin:0;font-size:13px;line-height:1.6;color:var(--lt-muted)}
 #moment-form .moment-media-status:empty{display:none}
 #moment-form .media-change-box{margin:14px 0 0;padding:14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}

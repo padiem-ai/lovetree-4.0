@@ -2,7 +2,7 @@
 // 2026-11-08 리팩터링: 동작·문구·디자인·저장 계약 변경 0.
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
-import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode, normalizeCustomEmotions} from '../domain.mjs';
+import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode, parseTimecode, normalizeCustomEmotions} from '../domain.mjs';
 import {autoTitleFor} from '../auto-title.mjs';
 import {mountEmotionSelect} from '../emotion-select.mjs';
 import {mountStageDateInput} from '../stage-date-input.mjs';
@@ -13,7 +13,7 @@ import {formatDisplayDate} from '../book-usability.mjs';
 import {localDateOnly} from '../local-date.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {mountPrivateUpload, uploadsEnabled, notifyPrivateAssetChanged} from '../private-upload.mjs';
-import {fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
+import {fetchVideoMetadata, fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
 import {openOnText} from '../moment-source.mjs';
 import {t} from '../i18n/index.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
@@ -319,12 +319,12 @@ export function createPanels(deps) {
     $('relation-hint').hidden = false;
     $('delete-moment').hidden = true;
     $('moment-management').hidden = true;
-    setMediaChangeOpen(false);
     intendedLinks = new Set(); baselineLinks = []; baselineParentId = '';
     paintEditorContext('');
-    paintEditorParentSummary(null);
+    resetAddChoice();
     $('form-error').textContent = '';
     updateMediaPreview();
+    paintAddSections();
   }
   // #2626 12: 감정은 드롭메뉴 한 벌(emotion-select.mjs) — 값은 히든 칸 emotion에 둔다.
   // 사용자 감정은 계정 설정(prefs.customEmotions)에 저장돼 다음부터 함께 보인다.
@@ -358,10 +358,9 @@ export function createPanels(deps) {
     stageDate.sync();
     formBaseline = new URLSearchParams(new FormData(form)).toString();
     parentBaseline = parentValue();
-    // '가' 결정: 쉬운 추가 탭에서 자세한 추가로 바꾸면 어디에 이어지는지 보여 준다(빈 줄만 채운다).
-    const parent = window.LT41?.tree?.moments.find(moment => moment.id === addParentMomentId());
-    if (parent && !$('editor-context').textContent) paintEditorContext(`새 순간 추가 · ${parent.title}에서 이어집니다.`);
-    paintEditorParentSummary(parent);
+    // #2788: 이어짐 칸은 '이어서 추가'로 고른 앞 순간이 있을 때만 보인다. 위 단추로 연 창에는 지난 이어짐을 보이지 않는다.
+    if (!addTreeId) addTreeId = defaultAddTreeId();
+    paintAddSections();
     if ($('write-panel').open) beginDraft();
   }
   function detailedDirty() {
@@ -386,10 +385,177 @@ export function createPanels(deps) {
   let parentChoice = '';
   // '가' 결정(2026-11-15, 지도 #601): 자세한 추가에서 사용자가 이전 순간을 고르지 않으면(책의 '다음 순간 추가'처럼
   // 부모를 정해 열지 않았으면) 첫 순간이 아니라 가장 최근 순간 다음에 잇는다. 고른 이전 순간은 그대로다.
+  // #2788: 저장할 트리는 '어느 트리에 넣을까요?' 칩이 정한다(처음 값은 지난번에 넣은 트리). 이어짐을 고르지 않으면
+  //  화면에는 이어짐을 보이지 않고, 저장은 도메인 규칙(트리마다 시작 순간 하나)대로 그 트리의 가장 최근 순간 뒤에 둔다.
   function addParentMomentId() {
     const c = window.LT41;
-    if (parentChoice && c?.tree?.moments.some(moment => moment.id === parentChoice)) return parentChoice;
-    return (c?.tree && latestMomentId(c.tree)) || c?.momentId || '';
+    const tree = addTree();
+    if (parentChoice && tree?.moments?.some(moment => moment.id === parentChoice)) return parentChoice;
+    return (tree && latestMomentId(tree)) || (tree && tree === c?.tree ? c?.momentId : '') || '';
+  }
+  let addTreeId = '';
+  let addNewTree = false;
+  let showAllTrees = false;
+  const LAST_ADD_TREE_KEY = 'lt41.detailedAddTreeId';
+  const TREE_CHIP_LIMIT = 4;
+  function addTrees() {
+    let trees = [];
+    try { trees = (getMember()?.state?.()?.trees || []).filter(tree => tree?.id); } catch { trees = []; }
+    const current = window.LT41?.tree;
+    if (current?.id && !trees.some(tree => tree.id === current.id)) trees = [current, ...trees];
+    return trees;
+  }
+  function addTree() {
+    const current = window.LT41?.tree || null;
+    if (!addTreeId || addTreeId === current?.id) return current;
+    return addTrees().find(tree => tree.id === addTreeId) || current;
+  }
+  function addTreeName(tree) { return displayTreeTitle(String(tree?.title || tree?.subject || '') || t('shell.tree')); }
+  function defaultAddTreeId() {
+    const current = window.LT41?.tree?.id || '';
+    if (parentChoice) return current;
+    let last = '';
+    try { last = globalThis.localStorage?.getItem?.(LAST_ADD_TREE_KEY) || ''; } catch { last = ''; }
+    const trees = addTrees();
+    if (last && trees.some(tree => tree.id === last)) return last;
+    return current || trees[0]?.id || '';
+  }
+  function rememberAddTree(treeId) {
+    try { if (treeId) globalThis.localStorage?.setItem?.(LAST_ADD_TREE_KEY, treeId); } catch { /* 기억 못 하면 다음에 지금 트리로 연다 */ }
+  }
+  // 창을 닫거나 저장하면 이어짐·고른 트리를 지운다 — 다음 열림이 지난 '이어서' 정보를 들고 오지 않게.
+  function resetAddChoice() {
+    parentChoice = '';
+    addTreeId = '';
+    addNewTree = false;
+    showAllTrees = false;
+    const name = $('editor-new-tree-name');
+    if (name) name.value = '';
+  }
+  function parentMoment() {
+    if (editorMode !== 'add' || !parentChoice) return null;
+    return addTree()?.moments?.find(moment => moment.id === parentChoice) || null;
+  }
+  function paintContinue() {
+    const parent = parentMoment();
+    const box = $('editor-continue');
+    if (box) box.hidden = !parent;
+    paintEditorParentSummary(parent);
+  }
+  function removeContinue() {
+    parentChoice = '';
+    const relation = $('moment-form').elements.relation;
+    if (relation) relation.value = '';
+    paintAddSections();
+    draft.capture();
+  }
+  function treeChip(id, label, checked) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'editor-tree-chip';
+    chip.dataset.treeId = id;
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(checked));
+    chip.textContent = label;
+    chip.onclick = () => pickAddTree(id);
+    return chip;
+  }
+  function renderTreeChips() {
+    const box = $('editor-tree-pick');
+    if (!box) return;
+    box.hidden = editorMode !== 'add';
+    if (box.hidden) return;
+    const host = $('editor-tree-chips');
+    host.replaceChildren();
+    const trees = addTrees();
+    let list = trees;
+    const folded = !showAllTrees && trees.length > TREE_CHIP_LIMIT;
+    if (folded) {
+      list = trees.slice(0, TREE_CHIP_LIMIT);
+      const chosen = trees.find(tree => tree.id === addTreeId);
+      if (chosen && !list.includes(chosen)) list = [...trees.slice(0, TREE_CHIP_LIMIT - 1), chosen];
+    }
+    for (const tree of list) host.append(treeChip(tree.id, addTreeName(tree), !addNewTree && tree.id === addTree()?.id));
+    if (folded) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'editor-tree-more';
+      more.textContent = t('momentAdd.moreTrees');
+      more.onclick = () => { showAllTrees = true; renderTreeChips(); };
+      host.append(more);
+    }
+    host.append(treeChip('', t('momentAdd.newTreeChip'), addNewTree));
+    $('editor-new-tree').hidden = !addNewTree;
+  }
+  function pickAddTree(id) {
+    if (!id) { addNewTree = true; if (parentChoice) removeContinue(); }
+    else {
+      addNewTree = false;
+      if (id !== addTree()?.id && parentChoice) removeContinue();
+      addTreeId = id;
+    }
+    paintAddSections();
+    const target = addNewTree ? $('editor-new-tree-name') : document.querySelector?.(`#editor-tree-chips [data-tree-id="${CSS.escape(id)}"]`);
+    target?.focus?.();
+  }
+  function renderLinkPrev() {
+    const box = $('editor-link-prev');
+    if (!box) return;
+    const tree = addTree();
+    const moments = tree?.moments || [];
+    box.hidden = editorMode !== 'add' || !!parentChoice || addNewTree || tree?.inbox === true || !moments.length; // #2788: 모아둔 순간은 잇지 않는다
+    if (box.hidden) { box.open = false; return; }
+    const select = $('editor-link-prev-select');
+    select.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = t('momentAdd.linkPrevPick');
+    select.append(placeholder);
+    for (const moment of [...moments].reverse()) {
+      const option = document.createElement('option');
+      option.value = moment.id;
+      option.textContent = moment.title || t('trash.untitled');
+      select.append(option);
+    }
+  }
+  function rangeText(seconds) { return formatTimecode(seconds); }
+  function currentRange() {
+    const form = $('moment-form');
+    const startText = String(form.elements.startSeconds?.value || '').trim();
+    const endText = String(form.elements.endSeconds?.value || '').trim();
+    const start = startText ? parseTimecode(startText) : 0;
+    const end = endText ? parseTimecode(endText) : null;
+    return {startText, start, end};
+  }
+  function renderSceneSummary() {
+    const line = $('segment-summary');
+    if (!line) return;
+    const {startText, start, end} = currentRange();
+    if (start === null || (end !== null && !(end > start))) { line.textContent = ''; return; }
+    if (end !== null) line.textContent = t('momentAdd.summaryRange', {start: rangeText(start), length: end - start, end: rangeText(end)});
+    else if (startText) line.textContent = t('momentAdd.summaryFrom', {start: rangeText(start)});
+    else line.textContent = t('momentAdd.summaryWhole');
+  }
+  function renderSaveSummary() {
+    const line = $('editor-save-summary');
+    if (!line) return;
+    line.hidden = editorMode !== 'add';
+    if (line.hidden) return;
+    const name = addNewTree ? String($('editor-new-tree-name')?.value || '').trim() : addTreeName(addTree());
+    if (addNewTree) { line.textContent = name ? t('momentAdd.saveLineNewTree', {tree: name}) : t('momentAdd.newTreeNeeded'); return; }
+    const {startText, start, end} = currentRange();
+    const ranged = !$('range-fields')?.hidden && start !== null;
+    if (ranged && end !== null && end > start) line.textContent = t('momentAdd.saveLineRange', {tree: name, start: rangeText(start), length: end - start});
+    else if (ranged && startText) line.textContent = t('momentAdd.saveLineFrom', {tree: name, start: rangeText(start)});
+    else line.textContent = t('momentAdd.saveLine', {tree: name});
+  }
+  function paintAddSections() {
+    if (editorMode === 'add' && !addTreeId) addTreeId = defaultAddTreeId();
+    renderTreeChips();
+    paintContinue();
+    renderLinkPrev();
+    renderSceneSummary();
+    renderSaveSummary();
   }
   function prepareAddParent(parentId = '') {
     const c = window.LT41;
@@ -405,10 +571,11 @@ export function createPanels(deps) {
     uploads.reset();
     const c = window.LT41;
     prepareAddParent(mode === 'add' ? parentId : '');
+    if (mode === 'add') { addTreeId = ''; addNewTree = false; showAllTrees = false; addTreeId = defaultAddTreeId(); }
     const m = mode === 'add'
-      ? c?.tree.moments.find(moment => moment.id === addParentMomentId())
+      ? addTree()?.moments?.find(moment => moment.id === addParentMomentId())
       : c?.tree.moments.find(moment => moment.id === c.momentId);
-    if (!m && !(mode === 'add' && c?.tree?.moments.length === 0)) {
+    if (!m && !(mode === 'add' && addTree()?.moments?.length === 0)) {
       notify('먼저 순간을 선택해 주세요.');
       return;
     }
@@ -438,7 +605,6 @@ export function createPanels(deps) {
     $('relation-label').hidden = mode !== 'add';
     $('relation-hint').hidden = mode !== 'add';
     $('delete-moment').hidden = mode !== 'edit';
-    setMediaChangeOpen(false);
     for (const name of ['title', 'note', 'emotion', 'date', 'url', 'relation']) form.elements[name].value = mode === 'edit' ? m[name] || '' : name === 'emotion' ? '설렘' : name === 'date' ? localDateOnly() : ''; // #547: 기기의 오늘
     syncEmotionSelect();
     // #792: 시작·끝 구간 칸 — 고치기는 저장된 초를 시간 표기로 되돌려 채우고, 추가는 빈 칸(주소의 t=는 미리보기에서 채운다).
@@ -447,8 +613,7 @@ export function createPanels(deps) {
     // #627: 추가 모드는 날짜를 자동으로 채워 두므로 무대 날짜 안내를 보인다; 수정 모드의 날짜는 이미 정해진 값이다.
     $('stage-date-hint').hidden = mode !== 'add';
     // #1097: 제목은 접지 않는다 — 제목·감정·무대 날짜가 항상 보인다(#638의 접힘 불편을 그대로 없앤다).
-    paintEditorContext(editorContextLine(mode, m));
-    paintEditorParentSummary(mode === 'add' ? m : null);
+    paintEditorContext(mode === 'edit' ? editorContextLine(mode, m) : '');
     $('form-error').textContent = '';
     $('moment-management').hidden = mode !== 'edit';
     // #1097: 이어짐은 390에서는 접힌 칸으로, 그보다 큰 화면에서는 열린 상태로 연다.
@@ -476,6 +641,7 @@ export function createPanels(deps) {
     updateParentPreview();
     renderContinueSummary();
     updateMediaPreview();
+    paintAddSections();
     formBaseline = new URLSearchParams(new FormData(form)).toString();
     parentBaseline = parentValue();
     return true;
@@ -623,8 +789,18 @@ export function createPanels(deps) {
     segmentCapture = null;
     const block = $('segment-capture');
     if (block) block.hidden = true;
+    paintChapters(0, false);
     const status = $('segment-status');
     if (status) { status.hidden = true; status.textContent = ''; }
+  }
+  function segmentChanged() { renderSceneSummary(); renderSaveSummary(); draft.capture(); }
+  // #2788: 영상 챕터(와 다른 팬이 고른 장면)는 접어 둔다 — '영상 챕터에서 시작 시간 고르기 (N개)'.
+  function paintChapters(count = 0, chapters = false) {
+    const box = $('segment-chapters');
+    if (!box) return;
+    box.hidden = !count;
+    if (!count) { box.open = false; return; }
+    $('segment-chapters-summary').textContent = t(chapters ? 'momentAdd.chapters' : 'momentAdd.scenes', {count});
   }
   function resetSegmentCapture() {
     hideSegmentCapture();
@@ -644,7 +820,7 @@ export function createPanels(deps) {
           onReady: () => {
             if (token !== segmentToken || !frame.isConnected) return;
             segmentPlayer = player;
-            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: draft.capture, videoId: player.getVideoData?.().video_id || ''});
+            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: segmentChanged, onScenes: paintChapters, videoId: player.getVideoData?.().video_id || ''});
             if (block) { block.hidden = !segmentCapture; block.dataset.segmentState = segmentCapture ? 'ready' : 'no-ui'; }
           },
           // 재생할 수 없는 영상(권한·삭제·오류 153 등)은 단추를 숨기고 글자 입력만 남긴다.
@@ -680,30 +856,35 @@ export function createPanels(deps) {
     el.textContent = text;
     if (text) el.title = text; else el.removeAttribute?.('title');
   }
-  // #2626 10: '영상 바꾸기'는 이전 순간 줄 오른쪽에 붙는다(줄이 없으면 원래 자리로 돌아간다).
-  const mediaActionsHost = document.querySelector?.('.moment-media-actions') || null;
+  // #2788: 이어짐 칸의 앞 순간 — 작은 표지·제목·트리·날짜 한 줄.
   function paintEditorParentSummary(parent) {
     const box = $('editor-parent-summary');
     if (!box) return;
-    const toggle = $('media-change-toggle');
-    if (toggle) {
-      if (parent) box.append(toggle);
-      else if (mediaActionsHost && toggle.parentElement !== mediaActionsHost) mediaActionsHost.append(toggle);
-    }
     box.hidden = !parent;
     if (!parent) return;
     const title = $('editor-parent-title');
-    if (title) title.textContent = `이전 순간 · ${parent.title || '이전 순간'}`;
+    if (title) title.textContent = parent.title || t('trash.untitled');
+    let dateText = '';
+    try { dateText = formatDisplayDate(parent.date, memberPrefs(getMember())?.dateStyle) || parent.date || ''; } catch { dateText = parent.date || ''; }
+    const meta = $('editor-parent-meta');
+    if (meta) meta.textContent = [addTreeName(addTree()), dateText].filter(Boolean).join(' · ');
     let image = '';
     try { image = parent.url ? LTMedia.describe(parent.url)?.loadUrl || '' : ''; } catch {}
     const thumb = $('editor-parent-thumb'), fallback = $('editor-parent-fallback');
     if (thumb) { thumb.hidden = !image; thumb.src = image; }
     if (fallback) { fallback.hidden = !!image; fallback.textContent = (parent.title || '순간').slice(0, 1); }
   }
-  function setMediaChangeOpen(open) {
-    const box = $('media-change-box'), toggle = $('media-change-toggle');
-    if (box) box.hidden = !open;
-    if (toggle) { toggle.setAttribute('aria-expanded', String(open)); toggle.textContent = open ? '닫기' : '영상 바꾸기'; }
+  // #2788: 미리보기 아래 작은 줄 — 받아 온 영상 제목(두 줄 넘치면 CSS가 말줄임)과 채널.
+  let videoMetaUrl = '';
+  function paintVideoMeta(url, meta) {
+    const line = $('editor-video-meta');
+    if (!line) return;
+    videoMetaUrl = url;
+    const title = String(meta?.title || '').trim(), channel = String(meta?.channel || '').trim();
+    line.hidden = !url || !(title || channel);
+    $('editor-video-title').textContent = title;
+    $('editor-video-title').title = title;
+    $('editor-video-channel').textContent = channel;
   }
   // #1097: 영상 아래 한 줄 — 크게 보기·YouTube에서 열기(원본 링크는 맞는 이름으로). 영상 안의 중복 단추는 없다.
   function renderMediaActions(info, url, title) {
@@ -714,7 +895,7 @@ export function createPanels(deps) {
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'moment-media-expand';
-      expand.textContent = '크게 보기';
+      expand.textContent = t('momentAdd.expand');
       expand.onclick = () => { try { window.LTMedia?.openLightbox?.(url, title || ''); } catch {} };
       host.append(expand);
     }
@@ -761,6 +942,7 @@ export function createPanels(deps) {
     const rangeFields = $('range-fields');
     // #791: 틱톡도 같은 시작·끝 칸을 쓴다(초 단위, 같은 저장 칸 startSeconds·endSeconds). 구간 칩(5/10/15초)은 YouTube 재생기가 있어야 해서 YouTube만.
     if (rangeFields) rangeFields.hidden = info.kind !== 'youtube' && info.kind !== 'tiktok' && info.kind !== 'vimeo';
+    if ($('editor-scene')) $('editor-scene').hidden = !!rangeFields?.hidden;
     if ((info.kind === 'youtube' || info.kind === 'vimeo') && form.elements.startSeconds) {
       const fill = fillStartFromUrl(url, form.elements.startSeconds.value);
       if (fill !== null) form.elements.startSeconds.value = formatTimecode(fill);
@@ -770,7 +952,7 @@ export function createPanels(deps) {
     // #1097: 구간 칩(5/10/15초·끝까지·반복 미리보기)은 재생을 누르기 전부터 보인다 — 재생기가 없이도 칸을 채운다.
     if (info.kind === 'youtube' && !segmentCapture) {
       try {
-        segmentCapture = createSegmentCapture({form: $('moment-form'), scope: document, videoId: info.videoId || ''});
+        segmentCapture = createSegmentCapture({form: $('moment-form'), scope: document, onChange: segmentChanged, onScenes: paintChapters, videoId: info.videoId || ''});
         const block = $('segment-capture');
         if (block) block.hidden = !segmentCapture;
       } catch { segmentCapture = null; }
@@ -780,10 +962,18 @@ export function createPanels(deps) {
     editorVideoUrl = info.kind === 'youtube' && info.videoId ? url : '';
     loadEditorTiktok(info, url);
     loadEditorVimeo(info, url);
+    if (url !== videoMetaUrl) paintVideoMeta(url, null);
     if (editorVideoUrl) {
       const videoId = info.videoId;
-      void fetchVideoTitle(videoId).then(title => { if (title && editorVideoUrl === url) { editorVideoTitle = title; videoTitleCache.set(videoId, title); fillEditorTitle(title); } });
+      void fetchVideoMetadata(videoId).then(meta => {
+        if (editorVideoUrl !== url) return;
+        paintVideoMeta(url, meta);
+        const title = meta?.title || '';
+        if (title) { editorVideoTitle = title; videoTitleCache.set(videoId, title); fillEditorTitle(title); }
+      }).catch(() => {});
     }
+    renderSceneSummary();
+    renderSaveSummary();
   }
   function loadEditorTiktok(info, url) {
     // 같은 주소면 다시 받지 않는다(제목을 칠 때마다 미리보기를 다시 부르기 때문).
@@ -940,7 +1130,8 @@ export function createPanels(deps) {
     if (editorMode !== 'add' || editorDupBypass) return null;
     const url = $('moment-form').elements.url.value.trim();
     if (!url) return null;
-    const treeId = String(selection()?.treeId || '');
+    if (addNewTree) return null;
+    const treeId = String(addTree()?.id || selection()?.treeId || '');
     const trees = getMember()?.state?.()?.trees || [];
     const targetTree = trees.find(tree => tree.id === treeId) || null;
     const dup = targetTree ? findSameVideoInTree(targetTree, url) : null;
@@ -1006,13 +1197,20 @@ export function createPanels(deps) {
       // #1097: 수정 저장은 내용(edit) → 이전 순간(reparent) → 관련 연결(link·unlink) 순서로 한 번에 한다.
       //  각 단계는 member-session의 meta 모델 전용 길(재적재 0)을 그대로 쓴다. 한 단계가 실패하면
       //  성공한 단계의 기준값만 갱신하고, 무엇이 안 됐는지 폼 오류 줄로 알린다(#905: 성공 진행 안내는 띄우지 않는다).
-      const sel = editorMode === 'add' ? { ...selection(), momentId: addParentMomentId() } : selection();
+      const sel = editorMode === 'add' ? { ...selection(), treeId: addTree()?.id || selection()?.treeId, momentId: addParentMomentId() } : selection();
+      const newTreeName = editorMode === 'add' && addNewTree ? String($('editor-new-tree-name')?.value || '').trim() : '';
+      if (editorMode === 'add' && addNewTree && !newTreeName) { $('form-error').textContent = t('momentAdd.newTreeNeeded'); $('editor-new-tree-name')?.focus?.(); return; }
       // #791 2단계: 비공개 비메오 영상은 담지 않고 안내한다(공개 영상만 담기).
       if (editorVimeoMeta?.blocked && $('moment-form').elements.url.value.trim() === editorVimeoUrl) {
         $('form-error').textContent = t('vimeo.privateNotice');
         return;
       }
-      getMember().apply(editorMode, {...Object.fromEntries(new FormData(e.target)), ...editorMediaTitle()}, sel, editorMode === 'add' ? {moment:true} : undefined);
+      const input = {...Object.fromEntries(new FormData(e.target)), ...editorMediaTitle()};
+      // #2788: 이어짐을 고르지 않은 새 순간(위 단추·모아둔 순간)은 이유 없이 가장 최근 순간 뒤로 둔다 — 쉬운 추가와 같다.
+      if (editorMode === 'add' && !parentChoice) input.relation = '';
+      if (newTreeName) getMember().apply('new', {...input, relation: '', subject: newTreeName}, sel);
+      else getMember().apply(editorMode, input, sel, editorMode === 'add' ? {moment:true} : undefined);
+      if (editorMode === 'add' && !newTreeName) rememberAddTree(sel.treeId);
       draft.clear();
       draft.end();
       formBaseline = new URLSearchParams(new FormData(e.target)).toString();
@@ -1050,6 +1248,7 @@ export function createPanels(deps) {
           return;
         }
       }
+      if (editorMode === 'add') resetAddChoice();
       $('write-panel').close();
       if (editorMode === 'new') show('track59-sketchbook.html');
       // #876 규칙 3: 다른 트리에 같은 영상이 있으면 담은 뒤 한 줄 알린다(막지 않는다).
@@ -1080,8 +1279,48 @@ export function createPanels(deps) {
     try { setEditorMode('edit'); } finally { restoreEditor = false; }
   };
   $('editor-cancel').onclick = () => { requestClose?.('write-panel'); };
-  // #1097: 영상 바꾸기 펼침 — 닫힌 상태가 기본이고, 닫기 시 더러움 확인은 그대로다(폼 기준값이 맡는다).
-  $('media-change-toggle').onclick = () => { setMediaChangeOpen($('media-change-box').hidden); };
+  // #2788: '다른 영상'은 주소만 지우고 그 칸에 커서를 둔다(제목·기록은 그대로). 주소 칸은 늘 보인다.
+  $('media-change-toggle').onclick = () => {
+    if (getUploads()?.busy) return;
+    const form = $('moment-form');
+    form.elements.url.value = '';
+    updateMediaPreview();
+    draft.capture();
+    form.elements.url.focus();
+  };
+  $('editor-continue-remove').onclick = () => { removeContinue(); $('moment-form').elements.url.focus(); };
+  $('editor-link-prev-select').onchange = () => {
+    const id = $('editor-link-prev-select').value;
+    if (!id) return;
+    parentChoice = id;
+    $('editor-link-prev').open = false;
+    paintAddSections();
+    draft.capture();
+    $('moment-form').elements.relation?.focus?.();
+  };
+  $('editor-new-tree-name').addEventListener('input', renderSaveSummary);
+  for (const name of ['startSeconds', 'endSeconds']) $('moment-form').elements[name]?.addEventListener('input', () => {
+    // #2788: 추가에서 시작 시간을 적으면 고른 길이(5·10·15초)로 끝 칸을 맞춘다. '끝까지'면 끝을 비운다.
+    if (name === 'startSeconds' && editorMode === 'add') {
+      const form = $('moment-form');
+      const pressed = document.querySelector?.('#segment-capture [data-segment-duration][aria-pressed="true"]')?.dataset?.segmentDuration || '';
+      const start = parseTimecode(form.elements.startSeconds.value);
+      if (!$('segment-capture').hidden && start !== null && pressed) form.elements.endSeconds.value = pressed === 'none' ? '' : formatTimecode(start + Number(pressed));
+    }
+    renderSceneSummary();
+    renderSaveSummary();
+  });
+  $('segment-preview-play').onclick = () => {
+    if (segmentCapture?.preview?.()) return;
+    const form = $('moment-form'), url = form.elements.url.value.trim();
+    if (!url) return;
+    // 재생기가 아직 없으면 크게 보기로 시작 지점부터 연다(끝은 저장 뒤 다시 볼 때 지켜진다).
+    const {start} = currentRange();
+    let target = url;
+    try { const next = new URL(url); if (start) next.searchParams.set('t', String(start)); else next.searchParams.delete('t'); target = next.toString(); } catch {}
+    try { window.LTMedia?.openLightbox?.(target, form.elements.title.value || ''); } catch {}
+  };
+  $('write-panel').addEventListener('close', () => { if (editorMode === 'add') resetAddChoice(); });
   $('parent-target').onchange = () => updateParentPreview();
   // #1097: '+ 연결 추가'를 고르면 칩으로 얹힌다 — 실제 저장은 '저장하기' 한 번에 나타난다.
   $('related-target').onchange = () => {
