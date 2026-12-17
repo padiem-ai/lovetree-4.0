@@ -518,6 +518,8 @@ html[data-lt-theme=garden] #write-panel .quick-place>legend,html[data-lt-theme=g
 /* 아래 고정 줄: 큰 담기 단추 + 작은 입구 줄(→ 자세한 추가·재생목록·북마크). */
 #write-panel .quick-bottom{position:sticky;bottom:0;z-index:2;margin:16px 0 0;padding:10px 0 calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--lt-line);background:linear-gradient(var(--lt-glass-strong),var(--lt-glass-strong)),var(--lt-stage)}
 #write-panel .quick-bottom .quick-submit{position:static;margin-top:0;box-shadow:none}
+/* 담은 뒤 태그 직접 붙이기 줄이 보이는 동안은 아래 줄을 띄우지 않는다. 떠 있으면 스크롤 안의 태그 줄 끝을 덮는다(공통 검사기 A·B·D). */
+#write-panel #quick-tagline:not(:empty)~.quick-bottom{position:static}
 #write-panel .quick-bottom-links{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:4px}
 #write-panel .quick-bottom-links .quick-refine{white-space:normal;text-align:left}
 #write-panel .quick-hint-line #quick-hint[hidden]{display:none}
