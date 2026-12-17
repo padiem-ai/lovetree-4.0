@@ -653,3 +653,98 @@ test('#2794 순간 추가·번역: 화면 문맥이 확인됐을 때만 다듬�
   const long = await relay(translate, { item: { type: 'translate', title: ko['translation.askTitle'], text: '가'.repeat(2400) } });
   assert.equal(long.item.text.length, 2000);
 });
+
+test('#2807 새 화면 이름 400: B14가 quickadd를 거절하면 일반 이름 moment로 한 번 다시 보내 답을 받는다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const ko = (await import('../public/v41/i18n/ko.mjs')).default;
+  const shareId = 'public-test-000000000001';
+  const tree = { title: '공개 나무', moments: [{ id: 'a', title: '공개 순간 하나', keywords: ['설렘'] }] };
+  const sent = [], logs = [];
+  const handler = createAiAssistHandler({
+    enabled: true, screenContextEnabled: true, productId: 'lovetree-4-0',
+    authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'viewer' }),
+    assistUrl: 'fixture', assistKey: 'fixture', log: row => logs.push(row),
+    readPublicTree: async () => ({ tree }),
+    fetchImpl: async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      if (sent.length === 1) return Response.json({ error: { code: 'lovetree_request_invalid',
+        details: [{ field: 'screen_context.screen', reason: 'invalid_value' }] } }, { status: 400 });
+      return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
+    }
+  });
+  const wire = buildScreen({ screen: 'quickadd', view: 'easy', needsShares: true,
+    cards: [{ type: 'tree', treeId: 'mine', title: '공개 나무', selected: true }],
+    item: { type: 'quickadd', title: ko['assist.entry.quickTitle'], text: '주소: https://youtu.be/x' } }, new Map([['mine', shareId]]));
+  const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ ...wire, question: '어디에 담을까?' }) });
+  assert.equal(result.status, 200);
+  assert.match(await new Response(result.stream).text(), /확인/);
+  assert.equal(sent.length, 2, '화면 이름 거절 때만 한 번 더 보낸다');
+  assert.equal(sent[0].screen_context.screen, 'quickadd');
+  assert.equal(sent[1].screen_context.screen, 'moment', '일반 이름으로 바꿔 보낸다');
+  assert.deepEqual(sent[1].screen_context.items, sent[0].screen_context.items, '고른 트리 문맥은 그대로');
+  assert.equal(sent[1].item.type, 'quickadd');
+  assert.equal(sent[1].item.text, sent[0].item.text, '다듬은 글은 그대로');
+  assert.deepEqual(logs, []);
+});
+
+test('#2807 다른 400은 화면 이름 거절이 아니므로 다시 보내지 않는다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  for (const details of [
+    [{ field: 'screen_context.items', reason: 'invalid_value' }],
+    [{ field: 'screen_context.screen', reason: 'invalid_type' }],
+    [{ field: 'screen_context.total', reason: 'invalid_value' }],
+    [{ field: 'item.title', reason: 'invalid_value' }]
+  ]) {
+    let calls = 0;
+    const handler = createAiAssistHandler({
+      enabled: true, screenContextEnabled: true, productId: 'lovetree-4-0',
+      authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'viewer' }),
+      assistUrl: 'fixture', assistKey: 'fixture', log: () => {},
+      readPublicTree: async () => ({ tree: { title: '공개 나무', moments: [{ id: 'a', title: '공개 순간 하나' }] } }),
+      fetchImpl: async () => {
+        calls += 1;
+        return Response.json({ error: { code: 'lovetree_request_invalid', details } }, { status: 400 });
+      }
+    });
+    const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({
+      question: '질문', screen_context: { screen: 'quickadd', view: 'easy', filters: [], total: 0, truncated: false, items: [] },
+      screen_refs: [], item: { type: 'quickadd', title: '쉬운 추가', text: '주소: https://youtu.be/x' }
+    }) });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error.code, 'assist_bad_request');
+    assert.equal(calls, 1, JSON.stringify(details) + ' 는 재시도하지 않는다');
+  }
+});
+
+test('#2810 책 문맥: 보이는 두 순간만 보내되 전체 순간 수와 현재 펼침면 자리를 싣는다', async () => {
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const moments = Array.from({ length: 5 }, (_, i) => ({ id: 'mm' + (i + 1), title: '공개 순간 ' + (i + 1), keywords: ['설렘'] }));
+  const cards = moments.slice(0, 2).map((m) => ({ type: 'moment', shareId, momentId: m.id, title: m.title }));
+  const wire = buildScreen({ screen: 'book', view: '1-2/5', total: 5, cards });
+  assert.equal(wire.screen_context.total, 5, '브라우저 문맥 total은 전체 순간 수');
+  assert.equal(wire.screen_context.truncated, true, '보이는 두 개만 실려 잘린 상태');
+  assert.equal(wire.screen_context.view, '1-2/5', '현재 펼침면 자리');
+  assert.equal(wire.screen_context.items.length, 2);
+  assert.equal(wire.screen_refs.length, 2, '참조도 보이는 카드만');
+  assert.doesNotMatch(JSON.stringify(wire), /공개 순간 [345]|mm[345]/);
+
+  const sent = { question: '지금 책에서 보고 있는 순간이 뭐야?', history: [] };
+  await prepareScreenAsk(sent, wire, 'viewer', async (id) => { assert.equal(id, shareId); return { tree: { title: '책 나무', moments } }; });
+  assert.equal(sent.screen_context.screen, 'book');
+  assert.equal(sent.screen_context.total, 5, '서버 재구성도 전체 5 유지');
+  assert.equal(sent.screen_context.truncated, true);
+  assert.equal(sent.screen_context.view, '1-2/5');
+  assert.equal(sent.screen_context.items.length, 2);
+  assert.doesNotMatch(JSON.stringify(sent), /공개 순간 [345]|mm[345]|screen_refs/);
+
+  const forged = structuredClone(wire);
+  forged.screen_context.total = 999;
+  forged.screen_context.view = 'https://a.invalid/x';
+  const checked = { question: '지금 책?', history: [] };
+  await prepareScreenAsk(checked, forged, 'viewer', async () => ({ tree: { title: '책 나무', moments } }));
+  assert.equal(checked.screen_context.total, 5, '서버가 공개 사본에서 다시 센다');
+  assert.equal(checked.screen_context.view, undefined, '형식이 틀린 view는 버린다');
+});

@@ -9,7 +9,7 @@ function snapshot(ctx, item) {
   const key = JSON.stringify([
     ctx.subject, ctx.accountId, ctx.source, ctx.shareId, ctx.current, ctx.treeId, ctx.screenContextEnabled,
     item?.type, item?.id, item?.momentId, item?.section, shot?.screen, shot?.view, shot?.tab,
-    shot?.selection, shot?.filters, shot?.filterKey, shot?.loading, shot?.failed,
+    shot?.selection, shot?.filters, shot?.filterKey, shot?.total, shot?.loading, shot?.failed,
     shot?.cards?.filter(c => c.selected).map(c => [c.code, c.shareId, c.treeId, c.momentId])
   ]);
   return { key, shot };
