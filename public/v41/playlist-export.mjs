@@ -17,7 +17,6 @@ export const PLAYLIST_EXPORT_EXCHANGE_PATH = '/api/youtube/playlist-export/excha
 export const PLAYLIST_EXPORT_RUN_PATH = '/api/youtube/playlist-export/run';
 export const PLAYLIST_EXPORT_CANCEL_PATH = '/api/youtube/playlist-export/cancel';
 export const PLAYLIST_EXPORT_CALLBACK_PAGE = '/v41/yt-export-callback.html';
-export const PLAYLIST_EXPORT_CALLBACK_MESSAGE = 'lt41-yt-playlist-export';
 
 /**
  * 트리 순간을 유튜브 재생목록에 담을 영상 목록으로 바꾼다.

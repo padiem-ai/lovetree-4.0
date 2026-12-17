@@ -4,17 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <title>러브트리 · 유튜브 재생목록</title>
 </head>
 <body>
 <p id="yt-export-callback-msg">유튜브 연결을 확인하고 있어요. You can close this window after the message shows.</p>
+<script src="/v41/frame-messages.js"></script>
 <script>
 // #2251 3단계 B: Google OAuth 허락 창이 이 주소로 돌아온다(정확한 리디렉션 주소로 등록).
 // 여기서는 주소의 code·state·error 만 열었던 러브트리 창으로 넘기고 창을 닫는다. 토큰은 다루지 않는다.
 (function () {
   var params = new URLSearchParams(location.search);
   var data = {
-    type: 'lt41-yt-playlist-export',
+    type: globalThis.LT41_MSG.ytPlaylistExport,
     code: params.get('code') || '',
     state: params.get('state') || '',
     error: params.get('error') || ''

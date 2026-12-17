@@ -2,12 +2,13 @@
 // 판정·고르기·안내 문구는 ../playlist-export.mjs의 순수 함수가 맡고, 이 파일은 DOM과 창 흐름만 만진다.
 // 토큰은 서버에만 있고(이번 보내기 한 번, 끝나면 버림) 브라우저로 오지 않는다. 창은 처음 열 때 만든다.
 import {
-  PLAYLIST_EXPORT_CALLBACK_MESSAGE, PLAYLIST_EXPORT_TITLE_MAX, PLAYLIST_EXPORT_DEFAULT_PRIVACY,
+  PLAYLIST_EXPORT_TITLE_MAX, PLAYLIST_EXPORT_DEFAULT_PRIVACY,
   playlistExportPlan, defaultPlaylistExportTitle, playlistExportPrivacy, privacyLabel,
   playlistExportDescription, excludedSummaryText, playlistExportErrorText, progressLineText,
   startPlaylistExport, exchangePlaylistExport, runPlaylistExport, cancelPlaylistExport
 } from '../playlist-export.mjs';
 import { t } from '../i18n/index.mjs';
+import { MSG } from '../frame-messages.mjs';
 import { openDialog, closeDialog } from '../dialog-host.mjs';
 import { ensureBookmarkStyle } from './write-panel.mjs';
 import { DROP_READONLY_NOTICE } from '../quick-add.mjs';
@@ -253,7 +254,6 @@ export function createPlaylistExport(deps = {}) {
 
   function handleCallback(data) {
     if (!data || typeof data !== 'object') return false;
-    if (data.type !== PLAYLIST_EXPORT_CALLBACK_MESSAGE) return false;
     if (!state.oauthState || data.state !== state.oauthState) return false;
     if (state.view !== 'login') return false;
     clearPopupWatch();
@@ -380,6 +380,7 @@ export function createPlaylistExport(deps = {}) {
   const view = win;
   if (view?.addEventListener) view.addEventListener('message', (event) => {
     if (event.origin !== view.location?.origin) return;
+    if (event.data?.type !== MSG.ytPlaylistExport) return;
     handleCallback(event.data);
   });
 
