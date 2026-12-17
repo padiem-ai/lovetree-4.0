@@ -13,10 +13,10 @@ test('2196 부하 도구 — 손님 2명 짧은 시험에서 요청별 지연 �
   ], { encoding: 'utf8', timeout: 120_000, windowsHide: true });
   assert.equal(run.status, 0, `도구가 실패했다:\n${(run.stderr || '').slice(0, 600)}`);
   const out = run.stdout;
-  // 표 형식 — 머리글과 요청 다섯 줄, 서버 상태 줄이 나와야 한다.
+  // 표 형식 — 머리글과 요청 여섯 줄(#2824: 사람 목록 추가), 서버 상태 줄이 나와야 한다.
   assert.match(out, /손님 2명/);
   assert.match(out, /\| 요청 \| 건수 \| 실패율 \| p50 \| p95 \| p99 \|/);
-  for (const label of ['읽기(작업공간)', '저장(순간 PUT)', '둘러보기 목록', '방문 화면', '공감']) {
+  for (const label of ['읽기(작업공간)', '저장(순간 PUT)', '둘러보기 목록', '사람 목록', '방문 화면', '공감']) {
     assert.ok(out.includes(`| ${label} |`), `표에 ${label} 줄이 있어야 한다`);
   }
   assert.match(out, /서버: RSS 평균/);
