@@ -10,6 +10,7 @@ import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability
 import {mountTocWindow} from '/v41/views/book/book-toc-window.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
 import {mountSameMomentAppeal,currentPublicShare,ownTreeId,ownPublicShare} from '/v41/same-moment-appeal.mjs';
+import {segmentsForViewer,createMomentMarkerBar,youtubeMarkerBridge} from '/v41/moment-markers.mjs';
 // #792 4단계 ⑤: 공유 책의 순간 상세에서도 같은 규칙으로 '이 무대 담기' 단추를 붙인다.
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
@@ -295,19 +296,40 @@ function openMomentMenu(button){
  menu.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();closeMomentMenu();button.focus()}});
  menu.querySelector('button')?.focus();
 }
+// #2814: 책 카드에서 원본을 전체로 재생할 때도 재생기 바로 아래 줄에 이 영상의 순간 구간을 둔다.
+function attachBookYoutubeMarkers(host,frame,segments,url,start=0){
+ if(!host||!frame||!segments?.length)return;
+ const stage=host.querySelector('.yt-video-stage');if(!stage)return;
+ const markerHost=document.createElement('div');markerHost.className='lt-moment-markers';markerHost.dataset.ltMarkers='1';stage.after(markerHost);
+ let bridge=null,bar=null;
+ const seek=segment=>{bridge?.seekAndPlay(segment.start);bar?.setCurrentTime(segment.start);};
+ bar=createMomentMarkerBar(markerHost,{segments,onSeek:seek,currentTime:start});
+ bridge=youtubeMarkerBridge(frame,{origin:new URL(url).origin,onTime:time=>bar?.setCurrentTime(time),win:window});
+ const cleanup=()=>{bridge?.cleanup();bar?.destroy();markerHost.remove();};
+ host._ltMarkerCleanup=cleanup;
+ const previousRemove=frame.remove.bind(frame);
+ frame.remove=()=>{cleanup();previousRemove();};
+}
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
- const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start,window.LT41_I18N?.getLang?.()||'');
+ const videoId=yt.dataset.ytPlay;
+ const fullOriginal=!(end>start);
+ const segments=fullOriginal?segmentsForViewer({url:'https://www.youtube.com/watch?v='+videoId,videoId,platform:'youtube'},window):[];
+ let url=(end>start)?(youtubeRangeEmbedUrl(videoId,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(videoId,start,window.LT41_I18N?.getLang?.()||'');
  if(!url){if(media&&media.openUrl)window.open(media.openUrl,'_blank','noopener');return}
+ if(segments.length)url+=(url.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
  const frame=document.createElement('iframe');frame.className='yt-frame'+(yt.dataset.ytVertical==='1'?' is-vertical':'');frame.src=url;frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // 버튼은 썸네일 밖 아래 줄에 있다. 재생기는 이전과 같이 카드 본체를 대체한다.
  const host=yt.closest('.clipping');if(!host)return;
+ try{host._ltMarkerCleanup?.()}catch{}
+ host._ltMarkerCleanup=null;
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
  const watch=(media&&media.openUrl)?media.openUrl:('https://www.youtube.com/watch?v='+yt.dataset.ytPlay);
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
  mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
+ if(segments.length)attachBookYoutubeMarkers(host,frame,segments,url,start);
  // #1920 17: 구간(또는 저장한 시작)부터 재생했으면 영상 처음부터 다시 볼 길을 둔다.
  if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
@@ -326,18 +348,28 @@ async function playTiktokInlineBook(btn,fromStart=false){
  if(!videoId){try{const found=await mod.fetchTiktokVideo(url);videoId=found?found.videoId:'';}catch{videoId='';}}
  const embed=mod.tiktokEmbedUrl(videoId);
  if(!embed){btn.disabled=false;return;}
+ const fullOriginal=!(end>start);
+ const segments=fullOriginal?segmentsForViewer({url, videoId, platform:'tiktok'},window):[];
  const frame=document.createElement('iframe');frame.className='yt-frame is-vertical';frame.src=embed;frame.title=mediaText('book.tiktokPlayTitle','TikTok 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  box.replaceChildren(frame);
- const session=mod.bindTiktokFrame(frame,{start,end:end>start?end:0,onError:()=>{
+ let markerBar=null,markerCleanup=null;
+ const session=mod.bindTiktokFrame(frame,{start,end:end>start?end:0,onTime:now=>{if(markerBar&&Number.isFinite(Number(now)))markerBar.setCurrentTime(Number(now));},onError:()=>{
   if(!frame.isConnected)return;
+  markerCleanup?.();
   session.destroy();
   if(savedImg)box.replaceChildren(savedImg);else box.replaceChildren();
   btn.disabled=false;
  }});
+ if(segments.length){
+  const markerHost=document.createElement('div');markerHost.className='lt-moment-markers';markerHost.dataset.ltMarkers='1';box.after(markerHost);
+  const seek=segment=>{session.seekTo(segment.start);session.play();markerBar?.setCurrentTime(segment.start);};
+  markerBar=createMomentMarkerBar(markerHost,{segments,onSeek:seek,currentTime:start});
+  markerCleanup=()=>{markerBar?.destroy();markerHost.remove();markerBar=null;};
+ }
  const originalRemove=frame.remove.bind(frame);
- frame.remove=()=>{session.destroy();originalRemove();};
+ frame.remove=()=>{markerCleanup?.();session.destroy();originalRemove();};
  btn.remove();
  if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
@@ -360,10 +392,16 @@ document.addEventListener('click',e=>{
   const host=fromStart.closest('.clipping');
   if(!host)return;
   const videoId=fromStart.dataset.ytFromStart,vertical=fromStart.dataset.ytVertical==='1';
-  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
+  const segments=segmentsForViewer({url:'https://www.youtube.com/watch?v='+videoId,videoId,platform:'youtube'},window);
+  let url=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');
+  if(segments.length&&url)url+=(url.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
+  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=url;frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  try{host._ltMarkerCleanup?.()}catch{}
+  host._ltMarkerCleanup=null;
   mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);
+  if(segments.length)attachBookYoutubeMarkers(host,frame,segments,url,0);
   return;
  }
  // #2017 시제품: 순간 ⋯ 메뉴. 메뉴 단추를 누르면 셸의 표지 고르기 창이 그 순간을 표지로 고른 채 열린다.
