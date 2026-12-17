@@ -277,22 +277,24 @@ test('#2794 순간 추가 문맥: 탭·주소·제목·메모·시작·길이·�
       await closeAssist(page);
     } finally { await run.context.close(); }
 
-    // 2) 이어짐: 보드에서 고른 순간 다음에 담기 → 그 순간을 별칭으로 잇는다
-    const board = await openAssist(browser, base, { width: 1280, height: 900, view: 'track58-pinboard.html', answers: { ask: askReply(REPLY) } });
+    // 2) 이어짐: 책의 '다음 순간 추가'(#2789 이어서 추가 길)로 열면 앞 순간을 별칭으로 잇는다.
+    // #2789 이후 위 '순간 추가' 단추는 보드에서 고른 순간이 있어도 이어짐 없이 연다(위 1의 '이어짐: 없음').
+    const bookRun = await openAssist(browser, base, { width: 1280, height: 900, view: 'track59-sketchbook.html', workspace: assistWorkspace({ untagged: 1, tagged: 0 }), answers: { ask: askReply(REPLY) } });
     try {
-      const { page, frame, record } = board;
+      const { page, frame, record } = bookRun;
       await contextRoutes(page);
-      await frame.waitForFunction(() => !!window.LT58Board?.selection?.selectMoment, null, { timeout: 8000 });
-      await frame.evaluate(() => window.LT58Board.selection.selectMoment('m1', true));
-      await page.waitForFunction(() => window.LT41?.momentId === 'm1', null, { timeout: 8000 }).catch(() => {});
-      await openWriteDialog(page);
+      await frame.waitForFunction(() => !!document.querySelector('[data-next-moment]'), null, { timeout: 20000 });
+      const next = frame.locator('[data-next-moment]').first();
+      assert.equal(await next.getAttribute('data-next-moment'), 'm1', '이어서 추가 대상은 앞 순간 m1');
+      await next.click();
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
       await page.locator('#quick-url').fill(url);
       await entryAsk(page, 'write-panel', '여기에 이어 담을까?', record);
       const body = last(record);
       assert.equal(body.screen_context.screen, 'quickadd');
       assert.deepEqual(shape(body.screen_context).items, [['tree', '도우미 시험 트리'], ['moment', '무대 1 — 첫 소절이 시작되던 순간']], '담을 곳과 이어질 순간 ' + JSON.stringify(shape(body.screen_context)));
       assert.match(body.item.text, /이어짐: 무대 1 — 첫 소절이 시작되던 순간/, '이어짐: ' + body.item.text);
-    } finally { await board.context.close(); }
+    } finally { await bookRun.context.close(); }
 
     // 3) 비공개(공개 목록에 없는) 트리는 문맥에서 빠진다
     const hidden = await openAssist(browser, base, { width: 390, height: 844, touch: true, answers: { ask: askReply(REPLY) } });
