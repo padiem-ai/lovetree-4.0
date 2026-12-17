@@ -148,7 +148,8 @@ test('D3: 결과가 있어도 미리보기는 닫혀 있고, 카드를 누를 �
   try {
     loading.searchNow();
     assert.equal(loading.get('community-preview').open, false, '불러오는 중에도 미리보기는 닫혀 있다');
-    await loading.resolveFetch({ items: [], totalVisible: 0, nextCursor: '' });
+    // #2824 B: 필터 없는 기본 목록은 사람 목록(GET /api/community/people)을 먼저 부른다 — 그 모양으로 답한다.
+    await loading.resolveFetch({ items: [], nextCursor: null, counts: { people: 0 } });
   } finally { loading.restore(); }
 });
 
@@ -475,4 +476,97 @@ test('#2440 2단계: 랜덤 순간도 고른 지역으로 받는다', async () =
     assert.ok(momentsCall, '순간 피드를 받는다');
     assert.equal(new URL(momentsCall, 'https://example.test').searchParams.get('region'), 'mine', '랜덤 순간도 내 나라 지역을 따른다');
   } finally { h.restore(); }
+});
+
+// #2824 B: 좁히기 없는 기본 목록은 사람 단위(GET /api/community/people)로, 찾으면 지금처럼 트리 단위로 받는다.
+const PERSON_ROW = (handle, extra = {}) => ({
+  owner: { handle, aiTester: false }, bio: null, treeCount: 3, lastActivityAt: '2026-11-02T09:30:00.000Z', fresh: false, representative: 'auto',
+  card: { ...COMMUNITY_ITEM, shareId: 's-' + handle, owner: { handle } }, ...extra
+});
+function peopleFetch(calls, { people = null, peopleStatus = 200, trees = [COMMUNITY_ITEM] } = {}) {
+  return async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes('/api/community/people')) {
+      if (peopleStatus !== 200) return { ok: false, status: peopleStatus, json: async () => ({ error: { code: 'not_found' } }) };
+      return { ok: true, status: 200, json: async () => people };
+    }
+    return { ok: true, status: 200, json: async () => ({ items: trees, totalVisible: trees.length, nextCursor: '' }) };
+  };
+}
+const classesOf = (node) => String(node.className || '').split(' ');
+const textsIn = (node) => [node, ...(node.children || []).flatMap((child) => [child, ...(child.children || [])])].map((part) => part.textContent).filter(Boolean);
+const peopleCalls = (calls) => calls.filter((url) => url.includes('/api/community/people?'));
+const treeCalls = (calls) => calls.filter((url) => url.includes('/api/community/shares?'));
+
+test('#2824 B: 기본 목록은 사람 카드로 그린다 — 트리 수·겹친 가장자리·새로 온 사람·다음 사람 보기', async () => {
+  const h = communityHarness();
+  try {
+    const calls = [];
+    globalThis.fetch = peopleFetch(calls, { people: {
+      items: [PERSON_ROW('moonfan', { fresh: true }), PERSON_ROW('seafan', { treeCount: 1 }), PERSON_ROW('moonfan', { card: { ...COMMUNITY_ITEM, shareId: 's-again' } })],
+      nextCursor: 'next', counts: { people: 14 }
+    } });
+    h.open();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(peopleCalls(calls).length, 1, '좁히기가 없으면 사람 목록을 한 번 부른다');
+    assert.equal(treeCalls(calls).length, 0, '사람 목록을 받았으면 트리 목록은 부르지 않는다');
+    const cards = h.get('community-list').children.filter((node) => classesOf(node).includes('community-card'));
+    assert.deepEqual(cards.map((node) => node.dataset.shareId), ['s-moonfan', 's-seafan'], '사람당 한 장 — 같은 사람이 또 오면 버린다');
+    const [many, single] = cards;
+    assert.ok(classesOf(many).includes('community-card-people'), '사람 카드 표시가 붙는다');
+    assert.ok(classesOf(many).includes('community-card-stacked'), '트리가 여럿이면 겹친 가장자리를 단다');
+    assert.equal(classesOf(single).includes('community-card-stacked'), false, '트리가 하나면 겹친 가장자리가 없다');
+    assert.ok(textsIn(many).includes('@moonfan'), '사람 줄에 @아이디가 있다');
+    assert.ok(textsIn(many).includes('트리 3개'), '사람 줄에 트리 수가 있다');
+    assert.ok(textsIn(many).includes('새로 온 사람'), '새로 온 사람 표시가 있다');
+    assert.equal(textsIn(single).some((text) => /^트리 \d+개$/.test(text)), false, '트리가 하나면 트리 수를 적지 않는다');
+    assert.equal(textsIn(single).includes('새로 온 사람'), false, '새 사람이 아니면 표시가 없다');
+    assert.match(h.get('community-feedback').textContent, /트리를 공개한 사람 14명을 찾았어요\./, '안내는 사람 수로 말한다');
+    assert.equal(h.get('community-more').hidden, false);
+    assert.equal(h.get('community-more').textContent, '다음 사람 보기');
+    h.get('community-more').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(peopleCalls(calls).length, 2, '다음 쪽도 사람 목록으로 받는다');
+    assert.match(peopleCalls(calls)[1], /cursor=next/, '받은 커서를 그대로 넘긴다');
+    assert.equal(treeCalls(calls).length, 0);
+  } finally { h.restore(); }
+});
+
+test('#2824 B: 찾으면 트리 카드로 받고, 사람 목록이 없는 서버면 트리 목록으로 돌아가 다시 묻지 않는다', async () => {
+  const searching = communityHarness();
+  try {
+    const calls = [];
+    globalThis.fetch = peopleFetch(calls, { people: { items: [PERSON_ROW('moonfan')], nextCursor: null, counts: { people: 1 } } });
+    searching.get('community-query').value = '바다';
+    await searching.search();
+    assert.equal(peopleCalls(calls).length, 0, '찾을 때는 사람 목록을 부르지 않는다');
+    assert.ok(treeCalls(calls).some((url) => new URL(url, 'https://example.test').searchParams.get('q') === '바다'), '찾는 말은 트리 목록으로 간다');
+    const card = searching.get('community-list').children.find((node) => node.dataset.shareId === 's1');
+    assert.ok(card, '트리 카드가 그려진다');
+    assert.equal(classesOf(card).includes('community-card-people'), false, '트리 카드에는 사람 카드 표시가 없다');
+    assert.match(searching.get('community-feedback').textContent, /공개된 트리 1개를 찾았어요\./, '안내는 트리 수로 말한다');
+  } finally { searching.restore(); }
+  for (const c of [
+    { name: '사람 목록이 없는 서버(404)', options: { peopleStatus: 404 } },
+    { name: '사람 수가 없는 다른 모양의 응답', options: { people: { items: [COMMUNITY_ITEM], totalVisible: 1, nextCursor: '' } } }
+  ]) {
+    const old = communityHarness();
+    try {
+      const calls = [];
+      globalThis.fetch = peopleFetch(calls, c.options);
+      old.open();
+      await new Promise((r) => setTimeout(r, 0));
+      const card = old.get('community-list').children.find((node) => node.dataset.shareId === 's1');
+      assert.ok(card, `${c.name}: 트리 목록으로 카드를 그린다`);
+      assert.equal(classesOf(card).includes('community-card-people'), false, c.name);
+      assert.equal(peopleCalls(calls).length, 1, c.name);
+      const sortSelect = old.get('community-sort');
+      sortSelect.value = 'popular';
+      sortSelect.onchange();
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(peopleCalls(calls).length, 1, `${c.name}: 못 쓰는 것을 안 뒤에는 다시 묻지 않는다`);
+      assert.ok(treeCalls(calls).some((url) => url.includes('sort=popular')), `${c.name}: 정렬은 트리 목록으로 이어진다`);
+    } finally { old.restore(); }
+  }
 });

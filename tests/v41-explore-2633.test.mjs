@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { exploreCards, openExploreFixture } from './helpers/explore-2633.mjs';
+import { exploreCards, explorePeople, openExploreFixture, peopleAudit } from './helpers/explore-2633.mjs';
+import { neededRatio, scanText } from './helpers/contrast-scan.mjs';
 import * as domain from '../public/v41/domain.mjs';
+import * as peopleRules from '../public/v41/community-people.mjs';
 
 // #2633 둘러보기 화면 정리 — CTO 확정안 1~5번을 실제 브라우저와 모듈로 확인한다.
 // 1 안내를 제목 두 줄 아래쪽 끝·오른쪽에 둔다 / 2 붙으면 선·폭·여백 / 3 카드 정보 자리 고정 /
@@ -518,3 +520,158 @@ test('첫 목록이 10초 넘게 지연되면 주소를 유지하고 실패와 �
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+// #2824 B: 사람 단위 둘러보기 — 좁히기 없는 기본 목록은 사람 카드, 전체 범위 맨 위 '팔로우한 사람들' 띠, 팔로우 범위는 사람별 줄 + 카드.
+test('#2824 B: 사람 목록을 쓸지와 카드로 바꾸는 규칙', () => {
+  assert.equal(peopleRules.peopleMode({ q: '', artist: '', owner: '' }), true, '좁히기가 없으면 사람 단위');
+  for (const narrowed of [{ q: '달' }, { artist: '아일릿' }, { owner: 'owner1' }]) assert.equal(peopleRules.peopleMode(narrowed), false, '찾는 말·가수·한 사람으로 좁히면 트리 단위');
+  const good = { ok: true, items: [], nextCursor: null, counts: { people: 0 } };
+  assert.equal(peopleRules.peopleUsable(good), true);
+  assert.equal(peopleRules.peopleUsable({ ok: true, items: [], totalVisible: 0 }), false, '사람 수가 없으면 사람 목록이 아니다');
+  assert.equal(peopleRules.peopleFallback(good), '', '쓸 수 있으면 그대로 쓴다');
+  assert.equal(peopleRules.peopleFallback({ ok: true, items: [] }), 'always', '다른 모양의 응답이면 이 화면에서는 트리 목록만 쓴다');
+  assert.equal(peopleRules.peopleFallback({ ok: false, status: 404 }), 'always', '사람 목록이 없는 서버');
+  assert.equal(peopleRules.peopleFallback({ ok: false, status: 405 }), 'always');
+  assert.equal(peopleRules.peopleFallback({ ok: false, status: 503 }), 'once', '서버가 이번에만 실패하면 이번만 트리 목록으로');
+  assert.equal(peopleRules.peopleFallback({ ok: false, status: 0, code: 'timeout' }), '', '시간 초과·끊김은 지금처럼 실패 안내');
+  const row = (handle, shareId, extra = {}) => ({ owner: { handle }, treeCount: 2, fresh: false, lastActivityAt: '2026-11-20T09:00:00.000Z', card: shareId ? { shareId, title: '트리' } : null, ...extra });
+  const cards = peopleRules.peopleItems({ items: [row('aaa1', 's1', { fresh: true }), row('aaa1', 's2'), row('bbb2', ''), row('ccc3', 's3', { treeCount: 0 })] });
+  assert.deepEqual(cards.map(card => card.shareId), ['s1', 's3'], '사람당 한 장, 카드 없는 줄은 버린다');
+  assert.deepEqual(cards[0].person, { handle: 'aaa1', treeCount: 2, fresh: true, lastActivityAt: '2026-11-20T09:00:00.000Z' });
+  assert.equal(cards[0].owner.handle, 'aaa1', '카드의 올린 사람은 공개 아이디뿐이다');
+  assert.equal(cards[1].person.treeCount, 1, '트리 수가 이상하면 1로 본다');
+  assert.deepEqual(peopleRules.uniqueCards([...cards, { shareId: 's1' }, { shareId: 's9', person: { handle: 'ccc3' } }, { shareId: 's10' }]).map(card => card.shareId), ['s1', 's3', 's10'], '이어 붙일 때 같은 트리·같은 사람은 한 번만');
+  assert.equal(peopleRules.personInitial('moon_fan'), 'M');
+});
+
+const PEOPLE = explorePeople(14);
+const FOLLOWS = ['owner2', 'owner5', 'owner9'];
+const PEOPLE_TEXT = ['.community-card-person-name', '.community-card-person-count', '.community-card-fresh',
+  '.community-follow-strip-title', '.community-follow-strip-count', '.community-follow-chip-name', '.community-follow-person-handle',
+  '.community-follow-person-meta', '.community-follow-people-title', '.community-follow-trees-title'];
+const peopleTest = { ...browserTest, timeout: 120000 };
+
+// 숫자로 판정한다: 겹침·잘림·틀 밖 0, 누를 자리 44px 이상, 글자 12px 이상, 대비 4.5:1(큰 글자 3:1) 이상.
+async function assertPeopleScreen(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  assert.deepEqual(await page.evaluate(peopleAudit), [], `${label}: 겹침·잘림·누를 자리`);
+  const rows = await scanText(page, { selectors: PEOPLE_TEXT });
+  assert.ok(rows.length > 0, `${label}: 잰 글자가 있다`);
+  assert.deepEqual(rows.filter(row => row.fs < 12).map(row => `${row.text} ${row.fs}px`), [], `${label}: 글자는 12px 이상`);
+  assert.deepEqual(rows.filter(row => row.ratio === null || row.ratio < neededRatio(row)).map(row => `${row.sel} ${row.text} ${row.ratio}:1`), [], `${label}: 글자 대비`);
+  // 첫 글자 동그라미는 CSS로 그린 글자라 따로 잰다: 글자 하나, 12px 이상, 동그라미 바탕과의 대비 4.5:1 이상.
+  const avatars = await page.locator('#community-panel .community-person-avatar').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => {
+    const light = text => {
+      const parts = (text.match(/-?\d*\.?\d+/g) || []).map(Number), scale = text.startsWith('color(') ? 1 : 255;
+      const [r, g, b] = parts.slice(0, 3).map(value => { const c = value / scale; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return (parts.length > 3 && parts[3] < 1) ? NaN : 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(node), ink = light(style.color), paper = light(style.backgroundColor);
+    return { letter: getComputedStyle(node, '::before').content, fs: parseFloat(style.fontSize), ratio: Math.round((Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05) * 100) / 100 };
+  }));
+  assert.ok(avatars.length > 0, `${label}: 첫 글자 동그라미가 있다`);
+  assert.deepEqual(avatars.filter(item => !/^"[A-Z0-9·]"$/.test(item.letter) || item.fs < 12 || !(item.ratio >= 4.5)), [], `${label}: 첫 글자 동그라미의 글자·크기·대비`);
+}
+const cardFacts = page => page.locator('#community-list .community-card').evaluateAll(nodes => nodes.map(card => ({
+  person: !!card.querySelector('.community-card-person'),
+  handle: card.querySelector('.community-card-person-name')?.textContent || '',
+  count: card.querySelector('.community-card-person-count')?.textContent || '',
+  fresh: card.querySelector('.community-card-fresh')?.textContent || '',
+  stacked: card.classList.contains('community-card-stacked'),
+  shadow: getComputedStyle(card).boxShadow,
+})));
+
+for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+  test(`#2824 B: 사람 카드·팔로우한 사람들 띠·팔로우 범위 ${width} ${theme}`, peopleTest, () => withExploreFixture(async ({ page, reads, peopleReads }) => {
+    const strip = page.locator('.community-follow-strip');
+    await strip.waitFor({ timeout: 8000 });
+    assert.equal(reads.length, 0, '좁히기가 없으면 트리 목록을 부르지 않는다');
+    const facts = await cardFacts(page);
+    assert.equal(facts.length, 12, '첫 쪽은 사람 12명');
+    const edge = width <= 780 ? '4px 4px 0px 0px' : '6px 6px 0px 0px';
+    facts.forEach((fact, i) => {
+      assert.equal(fact.person, true, '카드마다 사람 줄이 있다');
+      assert.equal(fact.handle, '@owner' + (i + 1), '사람 줄은 @아이디다');
+      assert.equal(fact.count, i % 3 ? `트리 ${(i % 3) + 1}개` : '', '트리가 둘 이상일 때만 트리 수를 적는다');
+      assert.equal(fact.stacked, i % 3 !== 0, '트리가 둘 이상일 때만 겹친 가장자리');
+      assert.equal(fact.shadow.includes(edge), i % 3 !== 0, `겹친 종이 가장자리 그림자(${edge}): ${fact.shadow}`);
+      assert.equal(fact.fresh, i % 4 === 0 ? '새로 온 사람' : '', '새로 온 사람만 표시한다');
+    });
+    assert.deepEqual(await strip.locator('.community-follow-chip-name').allTextContents(), FOLLOWS.map(handle => '@' + handle), '띠에는 내가 팔로우한 사람만');
+    assert.equal(await strip.locator('.community-follow-chip').first().getAttribute('href'), '#u/owner2', '칩을 누르면 사람 페이지로 간다');
+    assert.match(await strip.locator('.community-follow-strip-title').textContent(), /^팔로우한 사람들\s*3명$/);
+    assert.equal(await page.locator('.community-follow-strip [class*="dot"]').count(), 0, '새 순간 점은 두지 않는다');
+    assert.match(await page.locator('.community-seen-progress').textContent(), /14명 중 12명 봄/);
+    const more = page.locator('#community-more');
+    assert.equal((await more.textContent()).trim(), '다음 사람 보기');
+    await assertPeopleScreen(page, '전체 범위');
+    await more.click();
+    await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length === 14, null, { timeout: 8000 });
+    assert.equal(peopleReads.at(-1).cursor, 'page2', '다음 쪽도 사람 목록으로 받는다');
+    assert.match(await page.locator('.community-seen-progress').textContent(), /14명 중 14명 봄/);
+    await page.evaluate(() => { location.hash = '#explore?scope=follow'; });
+    await page.locator('.community-follow-person').first().waitFor({ timeout: 8000 });
+    assert.equal(peopleReads.at(-1).scope, 'follow', '팔로우 범위도 사람 목록으로 받는다');
+    assert.deepEqual(await page.locator('.community-follow-person-handle').allTextContents(), FOLLOWS.map(handle => '@' + handle), '사람별 줄');
+    assert.match(await page.locator('.community-follow-person-meta').first().textContent(), /^공개 트리 2개 · 마지막 /);
+    assert.equal(await page.locator('.community-follow-trees-title').textContent(), '팔로우한 사람들의 대표 트리');
+    assert.equal(await strip.count(), 0, '팔로우 범위에는 띠 대신 사람별 줄을 둔다');
+    assert.deepEqual((await cardFacts(page)).map(fact => fact.handle), FOLLOWS.map(handle => '@' + handle), '사람당 대표 트리 한 장');
+    await page.locator('.community-follow-people').scrollIntoViewIfNeeded();
+    await assertPeopleScreen(page, '팔로우 범위');
+  }, { width, height, theme, people: PEOPLE, follows: FOLLOWS }));
+}
+
+test('#2824 B: 로그아웃 방문도 사람 카드를 보고, 띠와 팔로우 범위는 없다', peopleTest, () => withExploreFixture(async ({ page, reads, peopleReads, followReads }) => {
+  assert.equal(await page.evaluate(() => document.body.dataset.member === 'in'), false, '로그아웃 방문이다');
+  const facts = await cardFacts(page);
+  assert.equal(facts.length, 12);
+  assert.ok(facts.every(fact => fact.person), '사람 카드로 본다');
+  assert.equal(peopleReads.length >= 1 && reads.length === 0, true, '사람 목록만 부른다');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.community-follow-strip, .community-follow-people').count(), 0, '팔로우한 사람들 띠가 없다');
+  assert.equal(await page.locator('.community-people-top').isHidden(), true);
+  assert.equal(await page.locator('.community-tree-scope').isHidden(), true, '팔로우 범위 고르기도 없다');
+  assert.equal(followReads.length, 0, '로그아웃이면 팔로우 목록을 묻지 않는다');
+  await assertPeopleScreen(page, '로그아웃');
+}, { width: 390, height: 844, people: PEOPLE, follows: FOLLOWS, member: false }));
+
+test('#2824 B: 로그인했어도 팔로우 0명이면 띠가 없다', peopleTest, () => withExploreFixture(async ({ page, followReads }) => {
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card-person').length === 12, null, { timeout: 8000 });
+  for (let i = 0; i < 20 && !followReads.length; i += 1) await page.waitForTimeout(100);
+  assert.ok(followReads.length >= 1, '로그인하면 팔로우 목록을 한 번 묻는다');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.community-follow-strip').count(), 0);
+  assert.equal(await page.locator('.community-people-top').isHidden(), true);
+}, { people: PEOPLE, follows: [] }));
+
+test('#2824 B: 찾으면 트리 카드로 돌아가고 띠를 내린다', peopleTest, () => withExploreFixture(async ({ page, reads }) => {
+  await page.locator('.community-follow-strip').waitFor({ timeout: 8000 });
+  await page.locator('.community-search-toggle').click();
+  await page.locator('#community-query').fill('공개');
+  await page.locator('#community-query').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card').length > 0 && !document.querySelector('#community-list .community-card-person'), null, { timeout: 8000 });
+  assert.ok(reads.length >= 1, '찾는 말은 트리 목록으로 받는다');
+  assert.equal(await page.locator('#community-list .community-card-people, #community-list .community-card-fresh').count(), 0, '트리 카드에는 사람 카드 표시가 없다');
+  assert.equal(await page.locator('.community-people-top').isHidden(), true, '좁히면 띠를 내린다');
+  assert.equal((await page.locator('#community-more').textContent()).trim(), '다음 공개 트리 보기');
+  assert.match(await page.locator('.community-seen-progress').textContent(), /개 중 \d+개 봄/);
+}, { people: PEOPLE, follows: FOLLOWS }));
+
+test('#2824 B: 영어 화면도 겹치거나 잘리지 않는다 (390)', peopleTest, () => withExploreFixture(async ({ page }) => {
+  const strip = page.locator('.community-follow-strip');
+  await strip.waitFor({ timeout: 8000 });
+  assert.match(await strip.locator('.community-follow-strip-title').textContent(), /^People you follow\s*3$/);
+  const facts = await cardFacts(page);
+  assert.equal(facts[1].count, '2 trees');
+  assert.equal(facts[0].fresh, 'New here');
+  assert.equal((await page.locator('#community-more').textContent()).trim(), 'Show more people');
+  assert.match(await page.locator('#community-feedback').textContent(), /Found 14 people with public trees\./);
+  assert.match(await page.locator('.community-seen-progress').textContent(), /Seen 12 of 14 people/);
+  await assertPeopleScreen(page, '영어 전체 범위');
+  await page.evaluate(() => { location.hash = '#explore?scope=follow'; });
+  await page.locator('.community-follow-person').first().waitFor({ timeout: 8000 });
+  assert.equal(await page.locator('.community-follow-trees-title').textContent(), 'Featured trees from people you follow');
+  await page.locator('.community-follow-people').scrollIntoViewIfNeeded();
+  await assertPeopleScreen(page, '영어 팔로우 범위');
+}, { width: 390, height: 844, theme: 'garden', people: PEOPLE, follows: FOLLOWS, lang: 'en' }));

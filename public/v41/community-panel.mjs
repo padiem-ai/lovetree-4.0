@@ -27,6 +27,7 @@ import {shellViewReady} from './shell/view-ready.mjs';
 import {watchCommunityShare} from './shell/community-screen.mjs';
 import {mountMoments} from './community-moments.mjs';
 import {createViewerHide,ensureViewerHideMember} from './community-viewer-hide.mjs';
+import {peopleMode,peopleUsable,peopleFallback,peopleItems,uniqueCards,personRowParts,followStrip,followPeopleRows} from './community-people.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
@@ -297,13 +298,13 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    setTimeout(()=>{hashGuard=false;},0);
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
- let totalVisible=0;
+ let totalVisible=0,peopleShown=false,peopleOff=false;
  // #2633 5번: '다음 공개 트리 보기' 단추 옆 'N개 중 M개 봄' 표시와, 카드를 열어 돌아온 뒤 자리(스크롤·이어 붙인 수) 유지.
  const seenProgress=el('span','community-seen-progress');
  seenProgress.hidden=true;seenProgress.setAttribute('role','status');
  if(more.parentNode)more.parentNode.insertBefore(seenProgress,more.nextSibling);
  else if(typeof more.after==='function')more.after(seenProgress);
- const paintSeenProgress=()=>{if(!totalVisible||!items.length){seenProgress.hidden=true;return;}seenProgress.hidden=false;seenProgress.textContent=t('discover.seenProgress',{total:totalVisible,seen:Math.min(items.length,totalVisible)});};
+ const paintSeenProgress=()=>{if(!totalVisible||!items.length){seenProgress.hidden=true;return;}seenProgress.hidden=false;seenProgress.textContent=t(peopleShown?'discover.seenPeople':'discover.seenProgress',{total:totalVisible,seen:Math.min(items.length,totalVisible)});};
  let returnScrollTop=null;
  let visitReturn=null;
  let visitScrollToken=0;
@@ -489,6 +490,9 @@ momentsMenu.before(regionScope);
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all',t('shelf.filterAll'));
  ownerClear.type='button';
  ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
+ // #2824 B: 목록 바로 위 한 칸 — 전체 범위에서는 '팔로우한 사람들' 띠, 팔로우 범위에서는 사람별 줄이 들어간다.
+ const peopleTop=el('div','community-people-top');peopleTop.hidden=true;
+ if(typeof list.before==='function')list.before(peopleTop);
  // #1443: @아이디는 그 사람의 개인 페이지로 간다.
  const paintOwner=()=>{ownerBar.hidden=!ownerHandle;if(!ownerHandle){ownerLabel.textContent='';return;}const link=el('a','community-owner-handle','@'+ownerHandle);link.href=personHash(ownerHandle);ownerLabel.replaceChildren(link,t('explore.ownerTreesSuffix',{count:ownerCount}));};
  ownerClear.onclick=()=>{history.pushState(null,'','#explore');ownerHandle='';ownerCount=0;paintOwner();void load(false);};
@@ -1054,6 +1058,42 @@ if(Array.isArray(state.list)){draw();return;}
    }
   }
  }
+ // #2824 B: 팔로우한 사람들 — 전체 범위(좁히기 없음)는 맨 위 띠, 팔로우 범위는 사람별 줄. 로그인한 사람에게만, 한 명 이상일 때만 보인다.
+ let followHandles=null,followAsk=0;
+ function paintPeopleTop(){
+  const seen=handle=>!!handle&&!viewerHide.hidesOwner(handle);
+  let node=null;
+  if(peopleShown&&canFollow()&&peopleMode({q:query.value.trim(),artist:selectedArtist,owner:ownerHandle})){
+   if(treeFollowing){
+    const people=items.map(item=>item.person).filter(person=>person&&seen(person.handle));
+    if(people.length)node=followPeopleRows({el,title:t('explore.followPeople'),cardsTitle:t('explore.followRepTrees'),people,href:personHash,
+     metaText:person=>[t('person.factTrees',{count:person.treeCount}),person.lastActivityAt?t('person.treeLast',{date:when(person.lastActivityAt)}):''].filter(Boolean).join(' · ')});
+   }else{
+    const people=(followHandles||[]).filter(seen);
+    if(people.length)node=followStrip({el,title:t('explore.followPeople'),countText:t('explore.followPeopleCount',{count:people.length}),people,href:personHash});
+   }
+  }
+  if(typeof peopleTop.replaceChildren==='function')peopleTop.replaceChildren(...(node?[node]:[]));
+  peopleTop.hidden=!node;
+ }
+ async function readFollowHandles(){
+  const ask=++followAsk,found=await api.myFollows();
+  if(ask!==followAsk)return;
+  followHandles=found.ok&&Array.isArray(found.items)?found.items.map(row=>publicOwnerHandle(row)).filter(Boolean):null;
+  paintPeopleTop();
+ }
+ // #2824 B: 사람 목록 응답에는 가수 묶음이 없다 — 찾기 제안에 쓰는 묶음은 찾기 칸에 들어설 때 한 번만 따로 받는다.
+ let baseGroups=null,baseGroupsAsked=false;
+ const useBaseGroups=()=>{publicGroups=baseGroups?.groups||[];publicGroupsAll=baseGroups?.groupsAll||[];if(baseGroups)artistCatalog=groupIndex();};
+ async function readBaseGroups(){
+  if(baseGroups||baseGroupsAsked)return;
+  baseGroupsAsked=true;
+  const found=await api.discover({limit:1});
+  baseGroupsAsked=false;
+  if(!found.ok)return;
+  baseGroups={groups:Array.isArray(found.groups)?found.groups:[],groupsAll:Array.isArray(found.groupsAll)?found.groupsAll:[]};
+  if(peopleShown){useBaseGroups();updateSuggest();}
+ }
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||t('explore.publicMoment');
   const emotionText=emotionLabel(item.cover?.emotion||item.emotions?.[0])||t('explore.publicWord');
@@ -1074,13 +1114,18 @@ if(Array.isArray(state.list)){draw();return;}
   const ownerHandle=mine?t('discover.me'):item.owner?.handle?('@'+item.owner.handle):'';
   const needsSplit=!!(!mine&&item.owner?.handle);
   const split=needsSplit;
-  const article=el(split?'div':'button','community-card'+(split?' community-card-split':''));
+  // #2824 B: 사람 카드(item.person)는 사람 줄에 트리 수를 적고, 트리가 둘 이상이면 종이가 겹친 가장자리를, 새로 온 사람이면 표시를 단다.
+  const person=item.person||null;
+  const personCount=person&&person.treeCount>1?t('explore.personTrees',{count:person.treeCount}):'';
+  const personFresh=person?.fresh&&!mine?t('explore.personFresh'):'';
+  const personNote=[personCount,personFresh].filter(Boolean).map(text=>' '+text+'.').join('');
+  const article=el(split?'div':'button','community-card'+(split?' community-card-split':'')+(person?' community-card-people':'')+(person?.treeCount>1?' community-card-stacked':''));
   if(!split)article.type='button';
   article.dataset.shareId=item.shareId;
   article.assistCount=item.momentCount;
   const opener=split?el('button','community-card-open'):article;
   if(split){opener.type='button';article.append(opener);}
-  opener.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?t('explore.myTreeAria'):''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
+  opener.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?t('explore.myTreeAria'):''}${item.aiTester===true?' '+aiMeaning+'.':''}${personNote}`);
   const view=discoverViews.view(),isTree=view==='tree';
   paintCardArt(article,item);
   article.append(el('h3','community-card-title',titleText));
@@ -1094,12 +1139,17 @@ if(Array.isArray(state.list)){draw();return;}
   // 서버가 AI 명예회원으로 표시한 트리에만 공개 이름을 붙인다.
   const aiOwner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(split){
-   const link=el('a','community-card-owner community-card-handle community-card-handle-link',aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle);
+   const ownerText=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
+   const link=el('a','community-card-owner community-card-handle community-card-handle-link'+(person?' community-card-person':''),person?null:ownerText);
+   if(person)link.append(...personRowParts(el,{handle:item.owner.handle,name:ownerText,countText:personCount}));
    link.href=personHash(item.owner.handle);
    article.append(link);
   }else{
    const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
-   article.append(el('span','community-card-owner community-card-handle'+(mine?' community-card-owner-me':''),label));
+   const personOwn=!!(person&&label);
+   const own=el('span','community-card-owner community-card-handle'+(mine?' community-card-owner-me':'')+(personOwn?' community-card-person':''),personOwn?null:label);
+   if(personOwn)own.append(...personRowParts(el,{handle:mine?ownHandle:person.handle,name:label,countText:personCount}));
+   article.append(own);
   }
   // 설명은 두 줄 높이로 고정한다(짧으면 빈자리, 길면 …). 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 보인다.
   const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.map(emotionLabel).join(' → '):'');
@@ -1152,6 +1202,7 @@ if(Array.isArray(state.list)){draw();return;}
    }
    else openPreview(item);
   };
+  if(personFresh)article.append(el('span','community-card-fresh',personFresh));
   return article;
  }
  // #1443 3단계: 숫자가 바뀌어 창을 다시 그려도 ⋯(즐겨찾기 자리)는 열린 채, 초점은 누른 단추 자리에 둔다.
@@ -1190,7 +1241,7 @@ if(Array.isArray(state.list)){draw();return;}
  async function load(append=false,settleStages=null){
   if(append&&loading)return;
   const requestId=++loadId;loading=true;more.disabled=true;message(t('explore.treesLoading'),{routine:true});
-  if(!append){items=[];cursor='';render();}
+  if(!append){items=[];cursor='';render();paintPeopleTop();}
   resolveDefaultRegion();
   if(ownCountryCode()!==regionPaintedOwn)paintRegionOptions();
   const q=query.value.trim(),owner=ownerHandle,follow=treeFollowing,region=discoverRegion;
@@ -1202,7 +1253,22 @@ if(Array.isArray(state.list)){draw();return;}
    try{return await Promise.race([api.discover(params),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,code:'timeout'}),10000);})]);}
    finally{clearTimeout(timer);}
   };
-  const answer=await discoverTimed({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:'tree',viewBundle:'1',region:regionParam});
+  // #2824 B: 좁히기가 없으면 사람 단위(사람당 대표 트리 한 장)로 받는다. 사람 목록을 못 쓰는 서버면 지금처럼 트리 목록으로 받는다.
+  const peopleTimed=async params=>{
+   let timer;
+   try{return await Promise.race([api.people(params),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,code:'timeout'}),10000);})]);}
+   finally{clearTimeout(timer);}
+  };
+  const listParams=(pageCursor,pageRegion)=>({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor:pageCursor,limit:12,sort:sortSelect?.value||'',view:'tree',viewBundle:'1',region:pageRegion});
+  const asPeople=raw=>peopleUsable(raw)?{...raw,items:peopleItems(raw),totalVisible:raw.counts.people}:{ok:false,status:raw?.status||0,code:raw?.code||'request_failed',message:raw?.message||''};
+  let people=!peopleOff&&peopleMode({q,artist:selectedArtist,owner})&&(!append||peopleShown),answer=null;
+  if(people){
+   const raw=await peopleTimed(listParams(cursor,regionParam));
+   const back=append?'':peopleFallback(raw);
+   if(back==='always')peopleOff=true;
+   if(back)people=false;else answer=asPeople(raw);
+  }
+  if(!answer)answer=await discoverTimed(listParams(cursor,regionParam));
   const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
@@ -1216,12 +1282,12 @@ if(Array.isArray(state.list)){draw();return;}
    // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
    if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:t('explore.nounPublicTrees'),retry:()=>{void load(false);}}}));
    return;}
-  treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;
+  treesLoaded=true;regionNeedsCountry=region==='mine'&&answer.needsCountry===true;peopleShown=people;
   const pageItems=Array.isArray(answer.items)?answer.items:[];
   if(!append&&regionParam&&answer.regionFew===true){
    // #2440 ④: 지역 트리가 적으면 안내를 두고 전 세계 첫 쪽을 바로 이어 붙인다(빈 화면 금지).
    regionFewActive=true;regionFewBoundary=pageItems.length;items=pageItems;cursor=answer.nextCursor||'';
-   const world=await discoverTimed({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor:'',limit:12,sort:sortSelect?.value||'',view:'tree',viewBundle:'1',region:''});
+   const world=people?asPeople(await peopleTimed(listParams('',''))):await discoverTimed(listParams('',''));
    if(requestId!==loadId)return;
    if(!world?.ok){
     items=pageItems;cursor='';regionFewActive=true;more.hidden=false;more.disabled=false;
@@ -1229,28 +1295,26 @@ if(Array.isArray(state.list)){draw();return;}
     message(world?.message||t('explore.publicTreesFailed'));paintSeenProgress();render();
     return;
    }
-   const shownIds=new Set(pageItems.map(item=>item.shareId));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId))];cursor=world.nextCursor||'';
+   const shownIds=new Set(pageItems.map(item=>item.shareId)),shownPeople=new Set(pageItems.map(item=>item.person?.handle).filter(Boolean));items=[...pageItems,...(Array.isArray(world.items)?world.items:[]).filter(item=>!shownIds.has(item.shareId)&&!shownPeople.has(item.person?.handle))];cursor=world.nextCursor||'';
   }else{
-   const seenIds=new Set();
-   items=[...(append?items:[]),...pageItems].filter(item=>{
-    if(!item?.shareId||seenIds.has(item.shareId))return false;
-    seenIds.add(item.shareId);return true;
-   });cursor=answer.nextCursor||'';
+   items=uniqueCards([...(append?items:[]),...pageItems]);cursor=answer.nextCursor||'';
   }
-  more.hidden=!cursor;more.disabled=false;more.textContent=t('explore.moreTrees');more.onclick=()=>load(true);
+  more.hidden=!cursor;more.disabled=false;more.textContent=t(people?'explore.morePeople':'explore.moreTrees');more.onclick=()=>load(true);
  if(Number.isFinite(Number(answer.totalVisible))&&Number(answer.totalVisible)>0)totalVisible=Number(answer.totalVisible);
  else if(!append)totalVisible=items.length;
  paintSeenProgress();
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){
-   publicGroups=Array.isArray(answer.groups)?answer.groups:[];
-   publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];
-   if(!q&&!owner&&!follow)artistCatalog=groupIndex();
+   if(people)useBaseGroups();else publicGroups=Array.isArray(answer.groups)?answer.groups:[];
+   if(!people)publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];
+   if(!people&&!q&&!owner&&!follow)artistCatalog=groupIndex();
   }
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
   if((ownerHandle||selectedArtist||treeFollowing||regionNeedsCountry)&&!answer.totalVisible)message('');
-  else message(answer.totalVisible?`${t('explore.foundTrees',{count:answer.totalVisible})} ${(sortSelect?.value==='popular')?t('explore.foundPopularOrder'):t('explore.foundNewOrder')}`:t('explore.emptyTrees'),{routine:true});
+  else message(answer.totalVisible?`${t(people?'explore.foundPeople':'explore.foundTrees',{count:answer.totalVisible})} ${(sortSelect?.value==='popular')?t('explore.foundPopularOrder'):t('explore.foundNewOrder')}`:t('explore.emptyTrees'),{routine:true});
   render({append});
+  paintPeopleTop();
+  if(!append&&people&&canFollow()&&!follow&&followHandles===null)void readFollowHandles();
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);
@@ -1417,6 +1481,7 @@ if(Array.isArray(state.list)){draw();return;}
  searchClear.hidden=!query.value;
  searchClear.onclick=()=>{clearTimeout(searchTimer);query.value='';hideSuggest();searchClear.hidden=true;load(false);query.focus();};
  query.addEventListener('input',()=>{updateSuggest();scheduleSearch();});
+ query.addEventListener('focus',()=>{if(peopleShown)void readBaseGroups();});
  query.addEventListener('keydown',event=>{
   if(suggestions.hidden)return;
   if(event.key==='ArrowDown'){event.preventDefault();suggestMove(1);}
@@ -1639,10 +1704,14 @@ if(Array.isArray(state.list)){draw();return;}
   };
  }
  communityFollows?.onChange(kind=>{
+  followHandles=null;followAsk++;
   const next=canFollow()&&(followHash()||currentTab==='moments'&&treeFollowing)&&!ownerHandle;
   const changed=treeFollowing!==next;
   treeFollowing=next;
   paintTreeScope();
+  if(!(changed||kind==='follow'&&treeFollowing)){
+   if(dialog.open&&currentTab==='trees'&&peopleShown&&canFollow()&&!treeFollowing)void readFollowHandles();else paintPeopleTop();
+  }
   if(changed||kind==='follow'&&treeFollowing){
    treesLoaded=false;
    if(dialog.open&&currentTab==='trees')void load(false,startPopularStages());
