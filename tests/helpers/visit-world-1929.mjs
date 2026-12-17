@@ -40,7 +40,9 @@ export const WORLD_ACCOUNTS = Object.freeze({
 // dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.
 export function builtRoot() { return distOrPublic(); }
 
-export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview, extraPublicTrees = [], aiAccounts = [], ownerShelf = [] } = {}) {
+// peopleList:false — 사람 목록 API가 아직 없는 서버처럼 404로 답한다(#2824). 그러면 둘러보기가 트리 목록으로 돌아가므로,
+// 한 사람의 공개 트리 여러 장을 한 화면에 놓고 카드 자체를 보는 시험이 쓴다. 기본값은 실제 서버처럼 사람 목록으로 답한다.
+export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview, extraPublicTrees = [], aiAccounts = [], ownerShelf = [], peopleList = true } = {}) {
   let clock = Date.now();
   const nowMs = () => clock;
   const workspaceRepo = createMemoryWorkspaceRepo();
@@ -94,6 +96,7 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
     storage: request => storageHandler(request)
   };
   const requestHandler = async request => {
+    if (!peopleList && request.path === '/api/community/people') return { status: 404, body: { error: { code: 'not_found', message: '시험 서버가 사람 목록을 열지 않았어요.' } } };
     const kind = handlerForPath(request.path);
     const handler = handlers[kind];
     if (!handler) return { status: 404, body: { error: { code: 'not_found', message: '시험 서버가 이 길을 열지 않았어요.' } } };

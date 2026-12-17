@@ -38,6 +38,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   },
   voteStage:(id,enabled)=>call(stagePath(id)+'/vote',{method:enabled?'PUT':'DELETE'}),
   discover:params=>call('/api/community/shares?'+new URLSearchParams(Object.fromEntries(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null)))),
+  // #2824: 사람 단위 목록 — 사람당 대표 트리 한 장(scope=follow는 로그인한 사람만).
+  people:params=>call('/api/community/people?'+new URLSearchParams(Object.fromEntries(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null)))),
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만 — 개인의 나라는 없다).
   regions:()=>call('/api/community/regions'),
   // #1426: callers in the owner menu and settings can use these without exposing internal ids.
