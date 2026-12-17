@@ -564,6 +564,107 @@ test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)'
   assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
 });
 
+test('#2801 영어 첫 화면 — 단추·읽기 이름·예시 카드 제목 (1280·390)', { skip, timeout: 240000 }, async () => {
+  const { boot952, close952, REQUIRE952, skip952 } = await import('./helpers/home-952-boot.mjs');
+  if (skip952 && REQUIRE952) throw new Error(skip952);
+  const failures = [];
+  const browser = await chromium.launch({ headless: true });
+  const memoTree = {
+    id: 'tree-2801', title: 'Spring Day', subject: 'Notes', createdAt: STAMP, updatedAt: STAMP, createdOrder: 1,
+    moments: [{ id: 'mm1', title: 'First moment', note: 'a note', date: '2026-11-20', emotion: 'joy', parentId: null, relation: '', type: 'memo', url: '', createdAt: STAMP, createdOrder: 1, keywords: [] }]
+  };
+  const ws = workspace([memoTree]);
+  const userText = ['Spring Day', 'Notes', 'First moment', 'a note', 'tester'];
+  const memberRoutes = {
+    '/api/workspace': (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ws) }),
+    '/api/shares': (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, shares: [] }) }),
+    '/api/community/stats': (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trees: 11, moments: 42 }) })
+  };
+  try {
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      for (const member of [false, true]) {
+        const h = await boot952(browser, {
+          width, height, member, lang: 'en',
+          initStorage: { 'lt41.tips.firstTree': '1', 'lt41.theme': 'night' },
+          routes: member ? memberRoutes : {}
+        });
+        const frame = h.frame;
+        const tag = `${width} ${member ? 'member' : 'guest'}`;
+        const scan = async (state) => {
+          for (const row of await frame.evaluate(HANGUL_FN, userText)) failures.push(`${tag} ${state}: ${row}`);
+        };
+        try {
+          await frame.waitForFunction(() => !!document.getElementById('orbit')?.shadowRoot?.querySelector('section.app'), null, { timeout: 20000 });
+          await h.page.waitForTimeout(700);
+          await scan('첫 화면');
+          const labels = await frame.evaluate(() => {
+            const root = document.getElementById('orbit').shadowRoot;
+            const q = (sel) => root.querySelector(sel);
+            const text = (sel) => (q(sel)?.textContent || '').trim();
+            const guide = q('#lt-first-tree-guide');
+            const guideVisible = !!guide && !guide.hidden && guide.getBoundingClientRect().height > 0;
+            return {
+              lang: document.documentElement.lang, title: document.title,
+              app: q('section.app')?.getAttribute('aria-label'),
+              book: text('#mediaBookHome'), board: text('#mediaBoardHome'), map: text('#mediaNetworkHome'),
+              close: q('#mediaCloseHome')?.getAttribute('aria-label'),
+              play: q('#mediaPlayHome')?.getAttribute('aria-label'),
+              more: q('#mediaMoreHome')?.getAttribute('aria-label'),
+              cards: [...root.querySelectorAll('.card .surface')].slice(0, 3).map((el) => el.getAttribute('aria-label')),
+              captions: [...root.querySelectorAll('.card .caption span')].slice(0, 3).map((el) => el.textContent),
+              exampleTitle: root.querySelector('.card .caption span')?.textContent || '',
+              guide: guideVisible ? (guide.getAttribute('aria-label') || '') : '',
+              guideText: guideVisible ? guide.textContent.replace(/\s+/g, ' ').trim() : ''
+            };
+          });
+          assert.equal(labels.lang, 'en', `${tag}: 첫 화면 문서 언어`);
+          assert.equal(labels.title, 'Lovetree 4.1 · Home', `${tag}: 첫 화면 문서 제목`);
+          assert.equal(labels.app, 'Lovetree home', `${tag}: 첫 화면 영역 읽기 이름`);
+          assert.equal(labels.book, 'Continue in book', `${tag}: 책에서 이어 보기`);
+          assert.equal(labels.board, 'View on board', `${tag}: 보드에서 보기`);
+          assert.equal(labels.map, 'View on map', `${tag}: 지도에서 보기`);
+          assert.equal(labels.close, 'Close', `${tag}: 닫기 읽기 이름`);
+          assert.equal(labels.play, 'Play preview', `${tag}: 미리보기 재생 읽기 이름`);
+          assert.equal(labels.more, 'More', `${tag}: 더 보기 읽기 이름`);
+          assert.ok(labels.cards.length > 0 && labels.cards.every((v) => v && v.endsWith(' — open larger')), `${tag}: 카드 읽기 이름이 영어다: ${labels.cards.join(' | ')}`);
+          assert.equal(labels.exampleTitle, 'First impression', `${tag}: 예시 카드 제목이 영어다`);
+          if (member) {
+            assert.equal(labels.guide, 'First tree guide', `${tag}: 첫 트리 안내 읽기 이름`);
+            assert.match(labels.guideText, /Make your first tree/, `${tag}: 첫 트리 안내 제목`);
+            assert.match(labels.guideText, /Moments 1\/2/, `${tag}: 첫 트리 안내 진행 줄`);
+            assert.match(labels.guideText, /Paste a link/, `${tag}: 첫 트리 안내 입구`);
+            assert.match(labels.guideText, /Later/, `${tag}: 첫 트리 안내 나중에`);
+          }
+          // 예시 카드 누름 → 미디어 미리보기 창(안의 단추·읽기 이름까지)
+          await frame.evaluate(() => document.getElementById('orbit')?.shadowRoot?.querySelector('.card .surface')?.click());
+          await frame.waitForFunction(() => document.getElementById('orbit')?.shadowRoot?.querySelector('#mediaViewerHome')?.classList.contains('open'), null, { timeout: 8000 });
+          await h.page.waitForTimeout(300);
+          await scan('미디어 미리보기');
+          const viewerTitle = await frame.evaluate(() => document.getElementById('orbit')?.shadowRoot?.querySelector('#mediaTitleHome')?.textContent || '');
+          assert.ok(viewerTitle && !/[\uAC00-\uD7A3]/.test(viewerTitle), `${tag}: 미리보기 제목이 사용자 글 또는 영어다: ${viewerTitle}`);
+          await frame.locator('#mediaCloseHome').click();
+          await h.page.waitForTimeout(200);
+          // 로그인 회원: 숫자 줄의 순간 목록 → 목록 창 → 순간 상세
+          if (member) {
+            await frame.locator('.home-count-item[type=button]').first().click();
+            await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+            await h.page.waitForTimeout(300);
+            await scan('순간 목록');
+            await frame.locator('dialog[open] [data-lt-moment-row]').first().click();
+            await frame.locator('dialog[open] .detail-grid').waitFor({ state: 'visible', timeout: 8000 });
+            await h.page.waitForTimeout(300);
+            await scan('순간 상세');
+            await frame.locator('dialog[open] [data-do=close]').first().click();
+          }
+        } finally { await close952(h); }
+      }
+    }
+  } finally {
+    await browser?.close();
+  }
+  assert.deepEqual(failures, [], '영어 첫 화면에 남은 한글:\n' + failures.join('\n'));
+});
+
 test('#2809 영어 자세한 추가·방문 지도 상세 감정 (1280·390)', { skip, timeout: 300000 }, async () => {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
