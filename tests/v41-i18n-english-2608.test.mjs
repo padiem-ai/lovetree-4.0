@@ -534,7 +534,7 @@ test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)'
         if (view === 'book') {
           const frame = page.frames().find(f => /track59/.test(f.url()));
           assert.ok(frame, `${width} visit book frame`);
-          await frame.waitForFunction(() => document.body.innerText.includes('Excitement'), null, { timeout: 20000 });
+          await frame.waitForFunction(() => !!document.body && document.body.innerText.includes('Excitement'), null, { timeout: 20000 });
         }
         await page.waitForTimeout(1000);
         await check(page, `방문 ${view}`);
@@ -637,7 +637,7 @@ test('#2801 영어 첫 화면 — 단추·읽기 이름·예시 카드 제목 (1
           }
           // 예시 카드 누름 → 미디어 미리보기 창(안의 단추·읽기 이름까지)
           await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('.card .surface')?.click());
-          await frame.waitForFunction(() => document.getElementById('orbit').shadowRoot.querySelector('#mediaViewerHome')?.classList.contains('open'), null, { timeout: 8000 });
+          await frame.waitForFunction(() => !!document.getElementById('orbit')?.shadowRoot?.querySelector('#mediaViewerHome.open'), null, { timeout: 8000 });
           await h.page.waitForTimeout(300);
           await scan('미디어 미리보기');
           const viewerTitle = await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('#mediaTitleHome')?.textContent || '');
@@ -699,7 +699,7 @@ test('#2805 영어 첫 트리 흐름·예시 책 — 말풍선·트리 관리 �
           let book = null;
           for (let i = 0; i < 80 && !book; i++) { book = page.frames().find(f => /track59/.test(f.url())); if (!book) await page.waitForTimeout(250); }
           assert.ok(book, `${width} 예시 책 프레임`);
-          await book.waitForFunction(() => document.body.innerText.includes('First impression'), null, { timeout: 20000 });
+          await book.waitForFunction(() => !!document.body && document.body.innerText.includes('First impression'), null, { timeout: 20000 });
           await page.waitForTimeout(800);
           for (const row of await collect(page)) failures.push(`${width} 예시 책 첫 장: ${row}`);
           const firstText = await book.evaluate(() => document.body.innerText);
