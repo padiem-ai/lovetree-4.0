@@ -1751,7 +1751,7 @@ export default {
   'assist.question.context': '함께 보낼 내용: {title}',
   'assist.tool.run': '열기',
   'assist.map.only': '지도의 점이나 묶음만 한 방향으로 옮길 수 있어요.',
-  'assist.map.denied': '공개한 내 지도에서만 자리를 옮길 수 있어요.',
+  'assist.map.denied': '공개 상태인 내 지도에서만 자리를 옮길 수 있어요.',
   'assist.map.choose': '지도의 점이나 묶음을 고르고 옮길 방향을 알려 주세요.',
   'assist.map.overview': '전체 지도로 돌아가서 다시 요청해 주세요.',
   'assist.map.space': '그쪽에 빈자리가 부족해요. 더 작은 묶음을 골라 주세요.',

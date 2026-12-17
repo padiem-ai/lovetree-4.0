@@ -18,7 +18,7 @@ export async function publicShares(signal) {
     const answer = await api.socialStats(id);
     return answer.ok && answer.stats ? new Map([[id, id]]) : new Map();
   }
-  const result = await api.myPublicTrees();
+  const result = await api.assistPublicTrees();
   if (!result?.ok || !Array.isArray(result.trees)) return null;
   return new Map(result.trees.map(row => [row.treeId, row.shareId]));
 }

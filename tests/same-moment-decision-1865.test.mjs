@@ -149,3 +149,33 @@ test('#1865 내 공개 트리 주소: 메모리 저장소로 공개·나만 보�
  await visibilityRepo.set({productId,subjectId:'owner',treeId:'open',visibility:'private'});
  assert.deepEqual(await service.myPublicTrees('owner'),{trees:[]},'switching to 나만 보기 removes the address at once');
 });
+
+test('#2832 도우미 공개 트리 목록: 공개는 소개·공유 주소와 무관하고 비공개·남의 트리는 뺀다',async()=>{
+ const {createTree,addMoment}=await import('../public/v41/domain.mjs');
+ const {createMemoryShareRepo}=await import('../server/testing/memory-share-repo.js');
+ const {createMemoryTreeVisibilityRepo}=await import('../server/testing/memory-tree-visibility-repo.js');
+ const productId='test',clock='2026-12-01T00:00:00.000Z';
+ const makeTree=title=>{let tree=createTree({subject:title,title,note:'첫 순간',emotion:'설렘',date:'2026-12-01',url:''},clock);return addMoment(tree,{type:'note',note:'둘째 순간',emotion:'기쁨',date:'2026-12-02',url:''},tree.moments[0].id,clock);};
+ const sharedOn=makeTree('소개 켠 공개'),sharedOff=makeTree('소개 끈 공개'),noLink=makeTree('링크 없는 공개'),privateTree=makeTree('비공개'),otherPublic=makeTree('남의 공개');
+ const shareRepo=createMemoryShareRepo(),visibilityRepo=createMemoryTreeVisibilityRepo();
+ const ON='a'.repeat(24),OFF='b'.repeat(24),PRIV='d'.repeat(24);
+ const share=(subjectId,treeId,shareId)=>shareRepo.create({productId,subjectId,treeId,shareId,entryMomentId:'m0',view:'book',momentCount:2});
+ await share('owner',sharedOn.id,ON);await share('owner',sharedOff.id,OFF);await share('owner',privateTree.id,PRIV);
+ for(const tree of [sharedOn,sharedOff,noLink])await visibilityRepo.set({productId,subjectId:'owner',treeId:tree.id,visibility:'public'});
+ await visibilityRepo.set({productId,subjectId:'someone-else',treeId:otherPublic.id,visibility:'public'});
+ const docs={owner:{doc:{version:1,trees:[sharedOn,sharedOff,noLink,privateTree],prefs:{}}},'someone-else':{doc:{version:1,trees:[otherPublic],prefs:{}}}};
+ const service=createCommunityService({productId,shareRepo,visibilityRepo,workspaceRepo:{load:async({subjectId})=>docs[subjectId]||null},communityRepo:{isHiddenShare:async()=>false}});
+ const rows=await service.assistPublicTrees('owner');
+ const map=Object.fromEntries(rows.trees.map(row=>[row.treeId,row.shareId]));
+ assert.deepEqual(Object.fromEntries(Object.entries(map).sort()),Object.fromEntries([[sharedOn.id,ON],[sharedOff.id,OFF],[noLink.id,noLink.id]].sort()));
+ assert.equal(privateTree.id in map,false,'비공개 트리는 빠진다');
+ assert.equal(otherPublic.id in map,false,'남의 트리는 빠진다');
+ assert.deepEqual((await service.myPublicTrees('owner')).trees.map(row=>row.treeId).sort(),[sharedOn.id,sharedOff.id].sort(),'같은 순간 공감용 목록은 공유 주소가 있는 트리만 그대로 둔다');
+ assert.deepEqual((await service.assistPublicTrees('someone-else')).trees,[{treeId:otherPublic.id,shareId:otherPublic.id}],'계정마다 자기 트리만');
+ const seen=[];
+ const handler=createCommunityHandler({service:{myPublicTrees:async()=>{seen.push('normal');return {trees:[]};},assistPublicTrees:async()=>{seen.push('assist');return {trees:[{treeId:'t',shareId:'s'}]};}},productId,authenticate:async()=>({productId,subjectId:'owner'})});
+ const path='/api/community/me/public-trees';
+ assert.deepEqual((await handler({path,method:'GET',query:new URLSearchParams(),headers:{'x-lt-assist':'1'}})).body,{trees:[{treeId:'t',shareId:'s'}]});
+ assert.deepEqual((await handler({path,method:'GET',query:new URLSearchParams(),headers:{}})).body,{trees:[]});
+ assert.deepEqual(seen,['assist','normal']);
+});

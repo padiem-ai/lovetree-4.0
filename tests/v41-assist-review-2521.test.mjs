@@ -665,3 +665,84 @@ test('#2622 지도: 한 방향만, 선택한 점·실제 묶음·연도·점검�
   assert.equal(planPositions(snap, ['a', 'outside'], 'right'), null);
   assert.equal(planPositions(snap, ['a', 'a'], 'up'), null);
 });
+
+test('#2832 지도 배치: 공개+소개 켬·끔은 통과하고 비공개·남의 트리는 거절한다', async () => {
+  const { createTree, addMoment } = await import('../public/v41/domain.mjs');
+  const { createSocialAccess } = await import('../server/social-access.js');
+  const { createMemoryShareRepo } = await import('../server/testing/memory-share-repo.js');
+  const { createMemoryTreeVisibilityRepo } = await import('../server/testing/memory-tree-visibility-repo.js');
+  const clock = '2026-12-01T00:00:00.000Z';
+  const makeTree = title => {
+    let tree = createTree({ subject: title, title, note: '첫 순간', emotion: '설렘', date: '2026-12-01', url: '' }, clock);
+    return addMoment(tree, { type: 'note', note: '둘째 순간', emotion: '기쁨', date: '2026-12-02', url: '' }, tree.moments[0].id, clock);
+  };
+  const own = makeTree('내 공개 트리'), other = makeTree('남의 공개 트리');
+  const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo();
+  const docs = { [SUBJECT]: { doc: { version: 1, trees: [own], prefs: {} } }, other: { doc: { version: 1, trees: [other], prefs: {} } } };
+  const workspaceRepo = { load: async ({ subjectId }) => docs[subjectId] || null };
+  const communityRepo = { isHiddenShare: async () => false, isBlocked: async () => false, listHiddenMoments: async () => [] };
+  const readMapTree = createSocialAccess({ productId: PRODUCT, shareRepo, communityRepo, visibilityRepo, workspaceRepo }).publicTreeForAssist;
+  const w = reviewWorld({ trees: [own], answer: { json: { status: 'ok', findings: [], proposals: [] } }, readMapTree });
+  const check = (shareId, checkOnly = true) => w.ask({ tree_id: own.id, map: { share_id: shareId, check_only: checkOnly } });
+  // 공개+소개 끔(공유 주소 없는 공개 트리): 트리 id로 도우미 문맥과 지도 배치가 된다.
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, visibility: 'public' });
+  let res = await check(own.id);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { status: 'ok', map_ready: true });
+  assert.equal((await check(own.id, false)).status, 200, '실제 점검도 통과한다');
+  assert.equal(w.upstream.state.calls, 1);
+  // 공개+소개 켬(살아 있는 공유 주소): 공유 주소로 그대로 된다.
+  const shareId = 'c'.repeat(24);
+  await shareRepo.create({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, shareId, entryMomentId: 'm0', view: 'book', momentCount: 2 });
+  res = await check(shareId);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal((await check(shareId, false)).status, 200);
+  assert.equal(w.upstream.state.calls, 2);
+  // 비공개: 공유 주소가 있어도 접근하지 못한다.
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, visibility: 'private' });
+  assert.equal((await check(own.id)).status, 404);
+  assert.equal((await check(shareId)).status, 403);
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, visibility: 'public' });
+  // 남의 공개 트리: 트리 id로도, 남의 공유 주소로도 내 트리 점검에 쓰지 못한다.
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: 'other', treeId: other.id, visibility: 'public' });
+  const otherShare = 'e'.repeat(24);
+  await shareRepo.create({ productId: PRODUCT, subjectId: 'other', treeId: other.id, shareId: otherShare, entryMomentId: 'm0', view: 'book', momentCount: 2 });
+  assert.equal((await check(other.id)).status, 404);
+  assert.equal((await check(otherShare)).status, 404);
+  assert.equal(w.upstream.state.calls, 2, '거절한 요청은 창구를 부르지 않는다');
+});
+
+test('#2832 도우미 문맥: 소개 끈 공개 트리도 트리·책·보드 문맥에 실린다', async () => {
+  const { createTree, addMoment } = await import('../public/v41/domain.mjs');
+  const { createSocialAccess } = await import('../server/social-access.js');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { createMemoryShareRepo } = await import('../server/testing/memory-share-repo.js');
+  const { createMemoryTreeVisibilityRepo } = await import('../server/testing/memory-tree-visibility-repo.js');
+  const clock = '2026-12-01T00:00:00.000Z';
+  let own = createTree({ subject: '내 공개 트리', title: '내 공개 트리', note: '첫 순간', emotion: '설렘', date: '2026-12-01', url: '' }, clock);
+  own = addMoment(own, { type: 'note', note: '둘째 순간', emotion: '기쁨', date: '2026-12-02', url: '' }, own.moments[0].id, clock);
+  const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo();
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, visibility: 'public' });
+  const workspaceRepo = { load: async ({ subjectId }) => subjectId === SUBJECT ? { doc: { version: 1, trees: [own], prefs: {} } } : null };
+  const read = createSocialAccess({ productId: PRODUCT, shareRepo, communityRepo: { isHiddenShare: async () => false }, visibilityRepo, workspaceRepo }).publicTreeForAssist;
+  const shares = new Map([[own.id, own.id]]);
+  const first = own.moments[0];
+  for (const [screen, cards, expected] of [
+    ['shelf', [{ type: 'tree', treeId: own.id, title: own.title }], own.title],
+    ['book', [{ type: 'moment', treeId: own.id, momentId: first.id, title: first.title, tags: [] }], first.title],
+    ['board', [{ type: 'moment', treeId: own.id, momentId: first.id, title: first.title, tags: [] }], first.title]
+  ]) {
+    const wire = buildScreen({ screen, needsShares: true, cards }, shares);
+    assert.equal(wire.screen_context?.items?.length, 1, screen + ' 참조가 실린다');
+    const payload = { question: '이 화면 설명해 줘', history: [] };
+    await prepareScreenAsk(payload, wire, SUBJECT, read);
+    assert.deepEqual(payload.screen_context.items.map(item => item.title), [expected], screen + ' 문맥이 남는다');
+  }
+  // 비공개로 바뀌면 같은 문맥이 사라진다.
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: SUBJECT, treeId: own.id, visibility: 'private' });
+  const wire = buildScreen({ screen: 'shelf', needsShares: true, cards: [{ type: 'tree', treeId: own.id, title: own.title }] }, shares);
+  const payload = { question: '이 화면 설명해 줘', history: [] };
+  await prepareScreenAsk(payload, wire, SUBJECT, read);
+  assert.deepEqual(payload.screen_context.items, []);
+});

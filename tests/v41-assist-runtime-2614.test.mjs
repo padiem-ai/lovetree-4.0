@@ -748,3 +748,20 @@ test('#2810 책 문맥: 보이는 두 순간만 보내되 전체 순간 수와 �
   assert.equal(checked.screen_context.total, 5, '서버가 공개 사본에서 다시 센다');
   assert.equal(checked.screen_context.view, undefined, '형식이 틀린 view는 버린다');
 });
+
+test('#2832 지도 문맥: 내 공개 목록은 도우미 머리말로 공유 주소 없는 공개 트리까지 받는다', async t => {
+  const { publicShares } = await import('../public/v41/assist/screen-reader.mjs');
+  const treeId = '11111111-1111-4111-8111-111111111111';
+  const prior = window.LT41;
+  window.LT41 = { source: 'server', tree: { id: treeId } };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([url, init.headers]);
+    return Response.json({ ok: true, trees: [{ treeId, shareId: treeId }] });
+  });
+  t.after(() => { window.LT41 = prior; });
+  const shares = await publicShares(new AbortController().signal);
+  assert.equal(shares.get(treeId), treeId);
+  assert.equal(calls.at(-1)[0], '/api/community/me/public-trees');
+  assert.equal(calls.at(-1)[1]['x-lt-assist'], '1');
+});
