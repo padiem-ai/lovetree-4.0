@@ -165,7 +165,7 @@ function boardPreview(host,moments){
     if(moment.videoId)card.append(videoCover(moment.videoId));
     const words=make('span','community-mini-moment-words');
     words.append(
-      make('span','community-mini-moment-emotion',typeof moment.emotion==='string'?moment.emotion:''),
+      make('span','community-mini-moment-emotion',typeof moment.emotion==='string'?t(moment.emotion):''),
       make('span','community-mini-moment-note',typeof moment.note==='string'?moment.note:'')
     );
     card.append(words);

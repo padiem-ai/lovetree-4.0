@@ -118,7 +118,7 @@ function routes(ws) {
     if (u.pathname === '/api/account/handle') return route.fulfill({ status: 200, json: { ok: true, handle: 'tester' } });
     if (u.pathname === '/api/community/shares') return route.fulfill({json: {
       items: [{shareId: 'public-tree', title: PUBLIC_TREE, owner: {handle: 'fan'}, momentCount: 3,
-        cover: {title: 'First performance', type: 'memo'}, createdAt: STAMP, stats: {hearts: 4, comments: 2}}],
+        cover: {title: 'First performance', type: 'memo', emotion: '설렘'}, emotions: ['설렘', '즐거움'], createdAt: STAMP, stats: {hearts: 4, comments: 2}}],
       totalVisible: 2, nextCursor: 'next-page', groups: [], groupsAll: []
     }});
     if (u.pathname === '/api/public/moments') return route.fulfill({json: {items: [{
@@ -519,6 +519,93 @@ test('#2608 영어 3차 지도 (390·740·1440×900)', { skip, timeout: 300000 }
     }
   } finally {
     await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+  assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
+});
+
+test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)', { skip, timeout: 300000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const failures = [];
+  let browser;
+  const VISIT_ID = 'visit2608aaaaaaaaaaaaaaa';
+  const visitTree = {
+    id: 'visit-tree-1', title: 'Spring Day', subject: 'Notes', coverMomentId: '', coverDesign: '', inbox: false,
+    createdAt: STAMP, updatedAt: STAMP,
+    moments: [
+      { id: 'm1', title: 'First moment', date: '2026-11-20', emotion: '설렘', note: 'a note', parentId: null, relation: '', url: '', mediaMetadata: null, x: null, y: null, rot: 0, color: 'rose', keywords: [], privacy: 'public', createdAt: STAMP, links: [] },
+      { id: 'm2', title: 'Second moment', date: '2026-11-21', emotion: '즐거움', note: 'another note', parentId: 'm1', relation: '', url: '', mediaMetadata: null, x: null, y: null, rot: 0, color: 'rose', keywords: [], privacy: 'public', createdAt: STAMP, links: [] }
+    ],
+    edges: [{ id: 'e2', kind: 'parent', from: 'm1', to: 'm2', reason: '' }]
+  };
+  const stats = { hearts: 4, favorites: 0, hearted: false, favored: false, reactions: { heart: 4, like: 0, love: 0, laugh: 0, wow: 0, sad: 0, angry: 0 }, mine: [] };
+  const card = {
+    shareId: VISIT_ID, title: 'Spring Day', subject: 'Notes', summary: '', emotions: ['설렘', '즐거움'], momentCount: 2,
+    owner: { handle: 'fan' }, aiTester: true, publicDisplayName: 'Honorary', saveCount: 0, createdAt: STAMP, lastActivityAt: STAMP,
+    cover: { momentId: 'm1', title: 'First moment', type: 'note', thumbnailUrl: '', vertical: false, emotion: '설렘' }, stats
+  };
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
+      await ctx.route('**/*', route => {
+        const u = new URL(route.request().url());
+        if (u.origin !== base) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG }).catch(() => route.abort());
+        if (u.pathname === '/api/public/visits/' + VISIT_ID) return route.fulfill({ json: { ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner: { handle: 'fan', treeCount: 1 }, aiTester: true }, tree: visitTree, shelf: [] } });
+        if (u.pathname === '/api/public/shares/' + VISIT_ID) return route.fulfill({ json: { ok: true, share: { id: VISIT_ID, view: 'book', entryMomentId: 'm1' }, tree: visitTree } });
+        if (u.pathname.startsWith('/api/community/shares/' + VISIT_ID)) return route.fulfill({ json: u.pathname.endsWith('/stats') ? { ok: true, stats } : { ok: true, comments: [], items: [] } });
+        if (u.pathname === '/api/community/shares') return route.fulfill({ json: { ok: true, items: [card], totalVisible: 1, nextCursor: null, groups: [], groupsAll: [], owner: { handle: 'fan', treeCount: 1 } } });
+        if (u.pathname === '/api/account' || u.pathname === '/api/workspace' || u.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, json: { ok: false, error: { code: 'not_logged_in' } } });
+        if (u.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [], shares: [] } });
+        return route.continue();
+      });
+      const check = async (page, state, userText = []) => {
+        for (const row of await collect(page, userText)) failures.push(`${width} ${state}: ${row}`);
+      };
+      for (const view of ['book', 'network']) {
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?lang=en#visit/${VISIT_ID}/${view}`, { waitUntil: 'domcontentloaded', timeout: 40000 });
+        await page.waitForFunction(() => window.LT41?.visitReadOnly === true && !!document.querySelector('#lt-visitor-caption') && !document.querySelector('#lt-visitor-caption').hidden && !!document.querySelector('#lt-visitor-social') && !!document.querySelector('#lt-visitor-heart'), null, { timeout: 30000 });
+        await page.waitForFunction(() => {
+          const visible = el => { if (!el || el.hidden) return false; const cs = getComputedStyle(el), r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+          return visible(document.querySelector('#visit-tree-save-actions')) || visible(document.querySelector('.visit-tree-save-fab'));
+        }, null, { timeout: 30000 }).catch(() => {});
+        if (view === 'network') {
+          let frame = null;
+          for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+          assert.ok(frame, `${width} visit map frame`);
+          await frame.waitForFunction(() => !!window.__lt || !!document.querySelector('#stage'), null, { timeout: 20000 });
+        }
+        if (view === 'book') {
+          const frame = page.frames().find(f => /track59/.test(f.url()));
+          assert.ok(frame, `${width} visit book frame`);
+          await frame.waitForFunction(() => document.body.innerText.includes('Excitement'), null, { timeout: 20000 });
+        }
+        await page.waitForTimeout(1000);
+        await check(page, `방문 ${view}`);
+        const saveEntry = await page.evaluate(() => {
+          const visible = el => { if (!el || el.hidden) return false; const cs = getComputedStyle(el), r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+          return visible(document.querySelector('#visit-tree-save-actions')) || visible(document.querySelector('.visit-tree-save-fab'));
+        });
+        assert.ok(saveEntry, `${width} ${view} visit save entry visible`);
+        await page.close();
+      }
+      {
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?lang=en#explore`, { waitUntil: 'domcontentloaded', timeout: 40000 });
+        await page.locator('#community-list .community-card').first().waitFor({ timeout: 30000 });
+        await page.waitForTimeout(600);
+        assert.equal(await page.locator('.community-card-emotion').first().innerText(), 'Excitement');
+        assert.match(await page.locator('.community-card-story').first().innerText(), /Excitement → Joy/);
+        await check(page, '둘러보기', ['Spring Day', 'Honorary']);
+        await page.close();
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser?.close().catch(() => {});
     await new Promise(resolve => server.close(resolve));
   }
   assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));

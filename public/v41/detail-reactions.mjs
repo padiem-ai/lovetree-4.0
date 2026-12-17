@@ -3,6 +3,7 @@
 // 셸(community-panel)은 부모 창에 같은 이름의 메시지 핸들러가 있어야만 동작한다.
 // 공개 트리(방문·내 공개 트리)일 때만 보이고, 비공개 내 트리에서는 자리도 만들지 않는다.
 import {createCommunityApi} from './community-api.mjs';
+import {t} from './i18n/index.mjs';
 import {MSG,isShellMessage} from './frame-messages.mjs';
 import {currentPublicShare,ownPublicShare,ownTreeId} from './same-moment-appeal.mjs';
 
@@ -60,14 +61,14 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
  heart.type='button';heart.className='lt-detail-reaction lt-detail-heart';
  heart.dataset.ltDetailHeart='1';heart.dataset.momentId=momentId;
  heart.setAttribute('aria-pressed','false');
- heart.setAttribute('aria-label','이 순간에 공감하기');
+ heart.setAttribute('aria-label',t('detail.reactHeartAria'));
  heart.textContent='♡';
  const comments=doc.createElement('button');
  comments.type='button';comments.className='lt-detail-reaction lt-detail-comments';
  comments.dataset.ltDetailComments='1';comments.dataset.momentId=momentId;
  comments.setAttribute('aria-haspopup','dialog');
- comments.setAttribute('aria-label','이 순간 댓글 열기');
- comments.textContent='💬 댓글';
+ comments.setAttribute('aria-label',t('detail.reactCommentsOpenAria'));
+ comments.textContent=t('shell.visitComments');
  const note=doc.createElement('p');
  note.className='lt-detail-reaction-note';note.setAttribute('role','status');note.hidden=true;
  line.append(heart,comments,note);
@@ -77,10 +78,10 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
   const hearts=countText(line.dataset.hearts);
   heart.textContent=(line.dataset.hearted==='true'?'♥':'♡')+(hearts?' '+hearts:'');
   heart.setAttribute('aria-pressed',String(line.dataset.hearted==='true'));
-  heart.setAttribute('aria-label','이 순간에 공감하기'+(hearts?' · 공감 '+hearts+'개':''));
+  heart.setAttribute('aria-label',t('detail.reactHeartAria')+(hearts?' · '+t('shell.visitHeartAria',{count:Number(hearts)}):''));
   const total=countText(line.dataset.comments);
-  comments.textContent='💬 댓글'+(total?' '+total:'');
-  comments.setAttribute('aria-label','이 순간 댓글 '+((total||'0'))+'개 열기');
+  comments.textContent=t('shell.visitComments')+(total?' '+total:'');
+  comments.setAttribute('aria-label',t('detail.reactCommentsCountAria',{count:Number(total||0)}));
  };
  // 셸에서 쓴 댓글·반응 수를 받으면 이 줄의 칩도 같은 수로 다시 그린다(쓴 뒤 칩 수가 낡지 않게).
  const onStatsMessage=event=>{
@@ -101,7 +102,7 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
   heart.disabled=false;
   if(answer.code==='login_required')return;
   if(!answer.ok||!Number.isFinite(answer.hearts)){
-   note.textContent=answer.message||'공감을 남기지 못했어요.';
+   note.textContent=answer.message||t('explore.reactFailed');
    note.hidden=false;return;
   }
   line.dataset.hearts=String(answer.hearts);
@@ -128,7 +129,7 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
    line.dataset.comments=String(Number(stats.comments||0));
    paint();
   }else{
-   note.textContent='반응을 불러오지 못했어요.';
+   note.textContent=t('detail.reactLoadFailed');
    note.hidden=false;
   }
  }catch{
