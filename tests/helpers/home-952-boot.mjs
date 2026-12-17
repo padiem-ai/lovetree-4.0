@@ -30,7 +30,9 @@ function tree952({ subject, count, youtube = false }) {
 const bootMarkerGone952 = (page, timeout = 10000) => page.waitForFunction(() => {
   try { return (document.querySelector('#view')?.contentWindow?.__boot952 ?? null) === null; } catch { return false; }
 }, null, { timeout }).then(() => true, () => false);
-async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null, lang = '' } = {}) {
+// #2817: clock을 주면 페이지를 열기 전에 Playwright 가짜 시계를 설치한다(우리 타이머가 실제로 흐르는 시간을 기다리지 않게).
+// 값은 page.clock.install의 { time } 이나 true(지금 시각). 설치 뒤에도 시계는 실제 시간처럼 흐르고, fastForward로만 앞당긴다.
+async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null, lang = '', clock = null } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -62,6 +64,7 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error?.message || error)));
+  if (clock) await page.clock.install(clock === true ? {} : { time: clock });
   await page.goto(`${base}/v41/${member ? '?account=1' : ''}${lang ? (member ? '&' : '?') + 'lang=' + lang : ''}#home`, { waitUntil });
   if (member) {
     await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });

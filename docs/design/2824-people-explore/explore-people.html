@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko" data-pe-screen="explore"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[시안] 둘러보기 — 사람 카드 · #2824</title>
+<!-- 시안: 화면 틀과 토큰은 public/v41 의 실제 CSS를 그대로 읽는다. 데이터는 모두 가짜다. ?theme=garden 이면 정원. -->
+<link rel="stylesheet" href="../../../public/v41/shell.css">
+<link rel="stylesheet" href="../../../public/v41/account-menu.css">
+<link rel="stylesheet" href="../../../public/v41/community.css">
+<link rel="stylesheet" href="../../../public/v41/community-explore.css">
+<link rel="stylesheet" href="../../../public/v41/person-page.css">
+<link rel="stylesheet" href="../../../public/v41/identity.css">
+<link rel="stylesheet" href="../../../public/v41/topmenu.css">
+<link rel="stylesheet" href="people-explore.css">
+<script src="people-mock.js"></script>
+</head><body>
+<header class="app-header">
+<button id="mobile-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="메뉴 더보기">☰</button>
+<a class="brand" href="#home" aria-label="LoveTree4.1 첫 화면"><span class="brand-word">LoveTree<small>4.1</small></span></a>
+<nav class="main-nav" aria-label="화면 선택"><button id="community-menu" type="button" aria-current="true" aria-label="둘러보기"><svg class="header-compass" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5L16 8Z"/></svg><span class="community-menu-label">둘러보기</span></button></nav>
+<div class="header-actions"><button id="assist-toggle" type="button" class="lt-assist-toggle" aria-label="도우미"><span aria-hidden="true">✦</span><span class="lt-assist-toggle-label">도우미</span></button><button id="theme-toggle" type="button" data-lt-theme-icon aria-label="테마 바꾸기">☀</button><button id="write-menu" type="button" class="primary-action">＋ 순간 추가</button><div class="account-slot"><a class="login" id="account-entry" href="#">로그인</a></div><button id="mobile-add" type="button" aria-label="순간 추가">＋</button></div>
+</header>
+<div id="community-panel" class="pe-panel" open></div>
+</body></html>

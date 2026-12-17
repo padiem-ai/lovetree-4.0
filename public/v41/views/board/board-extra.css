@@ -371,6 +371,13 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 .lt-lightbox-stage .lt-lightbox-photo{width:auto;height:auto;max-width:100cqw;max-height:100cqh}
 .lt-lightbox-stage .lt-lightbox-note{max-height:100%;overflow:auto;overflow-wrap:anywhere}
 @media(max-width:760px){.lt-lightbox{padding:12px 16px;grid-template-rows:minmax(44px,auto) minmax(0,1fr) auto auto}.lt-lightbox-kicker{padding-inline:44px}}
+.lt-lightbox.has-markers:not(.lt-lightbox-sequence){grid-template-rows:auto minmax(0,1fr) auto auto auto}
+.lt-lightbox.has-markers:not(.lt-lightbox-sequence) .lt-moment-markers{grid-row:3;min-width:0}
+.lt-lightbox.has-markers:not(.lt-lightbox-sequence) .lt-lightbox-title{grid-row:4}
+.lt-lightbox.has-markers:not(.lt-lightbox-sequence) .lt-lightbox-meta{grid-row:5}
+.lt-lightbox-sequence.has-markers{grid-template-rows:minmax(24px,auto) minmax(0,1fr) auto auto}
+.lt-lightbox-sequence.has-markers .lt-moment-markers{grid-row:3;min-width:0}
+.lt-lightbox-sequence.has-markers .lt-lightbox-meta{grid-row:4}
 
 /* #1529: 판을 비키는 폭과 카드 맞춤 계산은 같은 프레임에서 끝낸다. */
 
@@ -446,7 +453,11 @@ html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-notice{colo
  .lt-lightbox-sequence .lt-lightbox-close{top:12px}
  .lt-lightbox-sequence .lt-lightbox-summary{gap:6px}
  .lt-lightbox-sequence .lt-lightbox-meta{padding-inline:8px}
+ .lt-lightbox.has-markers:not(.lt-lightbox-sequence){grid-template-rows:minmax(44px,auto) minmax(0,1fr) auto auto auto}
+ .lt-lightbox.has-markers:not(.lt-lightbox-sequence) .lt-lightbox-close{top:6px;right:6px}
+ .lt-lightbox-sequence.has-markers{grid-template-rows:44px minmax(0,1fr) auto auto}
 }
+.lt-lightbox-sequence.has-markers .lt-same-moment-window-slot{grid-row:5}
 /* ?lang=en: 영어 단추가 고정폭에 잘리지 않고 글 길이에 맞게 늘어난다(한국어 화면은 그대로).
    600px 이하의 ▶ 한 칸 모양은 그대로 둔다. */
 html[lang="en"][data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools>:is(#fitBtn,#fullscreenBtn,#undoBtn,#redoBtn){width:auto}

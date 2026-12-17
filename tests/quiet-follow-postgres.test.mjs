@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFollowRepo,FOLLOW_LIMIT} from '../server/db/follows-postgres.js';
+import {createFollowRepo,FOLLOW_DAILY_LIMIT,FOLLOW_LIMIT,FOLLOW_LIST_MAX} from '../server/db/follows-postgres.js';
 import {createCommunityRepo} from '../server/db/community-postgres.js';
 
-function fakeDb({blocked=false,existing=false,count=0,publicTree=true}={}){
+function fakeDb({blocked=false,existing=false,count=0,recent=0,publicTree=true}={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   calls.push({sql,params});
   if(/SELECT EXISTS\(SELECT 1 FROM lovetree_community_blocks/.test(sql))return {rows:[{blocked}]};
   if(/SELECT created_at FROM lovetree_community_follows/.test(sql))return {rows:existing?[{created_at:new Date('2026-12-02T00:00:00Z')}]:[]};
-  if(/SELECT count\(\*\)::int AS n FROM lovetree_community_follows/.test(sql))return {rows:[{n:count}]};
+  if(/SELECT count\(\*\)::int AS n,[\s\S]*FROM lovetree_community_follows/.test(sql))return {rows:[{n:count,recent}]};
   if(/INSERT INTO lovetree_community_follows/.test(sql))return {rows:publicTree?[{created_at:new Date('2026-12-02T00:00:00Z')}]:[]};
   return {rows:[]};
  };
@@ -19,7 +19,7 @@ function fakeDb({blocked=false,existing=false,count=0,publicTree=true}={}){
 test('#1426 PostgreSQL은 팔로우 저장을 직렬화하고 공개 트리와 기존 한도를 확인한다',async()=>{
  const input={productId:'lt-test',followerSubjectId:'viewer',followeeSubjectId:'owner'};
  const one=fakeDb(),repo=createFollowRepo(one.pool);
- assert.equal(FOLLOW_LIMIT,100000);
+ assert.equal(FOLLOW_LIMIT,5000);
  assert.deepEqual(await repo.follow(input),{createdAt:'2026-12-02T00:00:00.000Z'});
  assert.equal(one.calls[0].sql,'BEGIN');
  assert.match(one.calls[1].sql,/pg_advisory_xact_lock/);
@@ -87,5 +87,24 @@ test('#1426 private listing and status SQL hide blocked relationships and return
  assert.equal(await repo.isFollowing({productId:'test',followerSubjectId:'viewer',followeeSubjectId:'owner'}),true);
  assert.ok(calls.every(call=>call.sql.includes('lovetree_community_blocks')));
  assert.ok(calls[0].sql.includes('lovetree_account_handles'));
- assert.deepEqual(calls[0].params,['test','viewer',FOLLOW_LIMIT]);
+ assert.deepEqual(calls[0].params,['test','viewer',FOLLOW_LIST_MAX]);
+ assert.ok(FOLLOW_LIST_MAX>FOLLOW_LIMIT,'목록 읽기 상한은 팔로우 한도보다 넉넉하다');
+});
+
+test('#2824 PostgreSQL 팔로우 저장은 하루 200명 상한을 저장 전에 확인한다',async()=>{
+ const input={productId:'lt-test',followerSubjectId:'viewer',followeeSubjectId:'owner'};
+ assert.equal(FOLLOW_DAILY_LIMIT,200);
+ const count=fakeDb({count:FOLLOW_DAILY_LIMIT-1,recent:FOLLOW_DAILY_LIMIT-1});
+ await createFollowRepo(count.pool).follow(input);
+ const counted=count.calls.find(row=>/count\(\*\)/.test(row.sql));
+ assert.match(counted.sql,/FILTER \(WHERE created_at > now\(\) - interval '24 hours'\)/,'최근 24시간만 센다');
+ assert.ok(count.calls.some(row=>row.sql.includes('INSERT INTO lovetree_community_follows')),'상한 한 명 아래는 이어진다');
+ const daily=fakeDb({count:900,recent:FOLLOW_DAILY_LIMIT});
+ assert.deepEqual(await createFollowRepo(daily.pool).follow(input),{dailyLimitReached:true});
+ assert.equal(daily.calls.some(row=>row.sql.includes('INSERT INTO lovetree_community_follows')),false,'하루 상한은 저장 전에 막는다');
+ assert.equal(daily.calls.at(-1).sql,'COMMIT');
+ const both=fakeDb({count:FOLLOW_LIMIT,recent:FOLLOW_DAILY_LIMIT});
+ assert.deepEqual(await createFollowRepo(both.pool).follow(input),{limitReached:true},'둘 다 찼으면 전체 한도를 먼저 알린다');
+ const repeat=fakeDb({count:900,recent:FOLLOW_DAILY_LIMIT,existing:true});
+ assert.deepEqual(await createFollowRepo(repeat.pool).follow(input),{createdAt:'2026-12-02T00:00:00.000Z'},'이미 팔로우한 사람은 상한과 상관없이 그대로다');
 });

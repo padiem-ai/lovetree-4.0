@@ -9,7 +9,8 @@
  *   - 이 파일을 두 갈래로 돌린다. 자식 프로세스는 메모리 저장소 API 서버를 포트 0으로 띄우고,
  *     부모 프로세스는 가상 손님 N명이 실제 흐름을 반복하게 한다.
  *   - 손님 한 명의 한 바퀴: 로그인된 작업공간 읽기(GET /api/workspace) → 순간 저장(PUT) →
- *     둘러보기 공개 목록(GET /api/community/shares) → 방문 화면 읽기(GET /api/public/shares/<id>) →
+ *     둘러보기 공개 목록(GET /api/community/shares) → 사람 목록(GET /api/community/people, #2824) →
+ *     방문 화면 읽기(GET /api/public/shares/<id>) →
  *     공감(PUT·DELETE /api/community/shares/<id>/reaction 토글).
  *   - 단계마다 요청별 지연(p50·p95·p99), 실패율, 서버 메모리·CPU, 이벤트 루프 지연을 표로 낸다.
  *     서버 CPU·메모리·이벤트 루프는 자식 프로세스의 것이라 부모(부하 발생기)와 섞이지 않는다.
@@ -68,6 +69,7 @@ const KINDS = [
   { key: 'read', label: '읽기(작업공간)' },
   { key: 'save', label: '저장(순간 PUT)' },
   { key: 'discover', label: '둘러보기 목록' },
+  { key: 'people', label: '사람 목록' },
   { key: 'visit', label: '방문 화면' },
   { key: 'reaction', label: '공감' }
 ];
@@ -355,6 +357,9 @@ async function customerLoop({ port, agent, account, index, stopAt, recorder, run
     const discover = await sendRequest({ port, agent, method: 'GET', path: '/api/community/shares?limit=12', account });
     record(recorder, 'discover', discover);
     if (discover.json?.items?.length) knownShareIds = discover.json.items.map(item => item.shareId);
+    // 3-1) 사람 목록(#2824) — 같은 손님이 같은 차례에 읽어 트리 목록과 지연을 나란히 견준다.
+    const people = await sendRequest({ port, agent, method: 'GET', path: '/api/community/people?limit=12', account });
+    record(recorder, 'people', people);
     const shareId = knownShareIds.length ? knownShareIds[seq % knownShareIds.length] : null;
     if (shareId) {
       // 4) 방문 화면 읽기

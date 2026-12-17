@@ -71,16 +71,19 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
 
 const exploreSettingsJobs = [
   // #2520: 북마크 마무리 시험은 둘러보기·설정 소유를 유지한 채 screen-home-detail로 옮겼다.
-  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-moments', 'screen-map-a', 'screen-shelf'
+  // #2817: 저장 재적재·둘러보기 순간 잡을 나눠(screen-reload-b) 둘러보기 순간 보기 시험(1025·1363)이 그 잡으로 갔다.
+  'screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-reload-b', 'screen-moments', 'screen-map-a', 'screen-shelf'
 ];
 const shellJobs = [
   // 2026-12-12: 가운데 순간 추가 시험(shell 소유)이 screen-home에서 screen-home-detail로 옮겨 셸 선택도 그 잡으로 간다.
   // 같은 날 셸·설정·나머지 잡을 나눠(screen-shell-extra-b) 셸·설정 선택에도 그 잡이 함께 든다.
   // #2794: 도우미 시험들이 screen-shell에서 screen-assist 잡으로 옮겼다 — 셸 선택에도 함께 든다.
-  'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell', 'screen-assist',
+  // #2817: 셸·창·둘러보기 잡을 나눠(screen-shell-b) 트리 드롭다운·인증 화면 시험이 그 잡으로 갔다.
+  'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell', 'screen-shell-b', 'screen-assist',
   'screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-shelf', 'screen-book-screen'
 ];
-const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
+// #2817: 공통 소유 검증 B를 나눠 공통 잡이 다섯(A~E)이 됐다.
+const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d', 'screen-common-e'];
 
 for (const [file, area, jobs] of [
   ['community-explore.css', 'explore/settings', exploreSettingsJobs],
@@ -102,7 +105,7 @@ test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175
   assert.equal(pickScreens(paths), 'home');
   assert.deepEqual(pickJobs(paths).split(','), [
     'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-home-detail', 'screen-shell', 'screen-assist',
-    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
+    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d', 'screen-common-e'
   ]);
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
 });
@@ -132,8 +135,9 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   // 2026-12-12: 보드·첫 화면 잡을 각각 나눠(screen-board-c·screen-home-detail) 화면 잡 19곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 2026-12-12: 셸·설정·나머지 잡도 나눠(screen-shell-extra-b) 화면 잡 20곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // #2794: 셸 잡에서 도우미 시험들을 옭겨 screen-assist 잡이 늘었다 — 화면 잡 21곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
+  // #2817: 긴 잡 넷을 시험 파일 단위로 나눠 화면 잡이 넷 늘었다(screen-book-b·screen-shell-b·screen-reload-b·screen-common-e) — 화면 잡 25곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 23, `화면 잡 21곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
+  assert.equal(installs.length, 27, `화면 잡 25곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
   // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
   const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
@@ -181,8 +185,8 @@ test('화면 잡 고르기: 보드만 바뀌면 보드 잡, 공용 파일이 섞
   assert.ok(jobs['screen-home-detail'].has('tests/v41-home-add-1349.test.mjs'), '가운데 순간 추가 시험은 첫 화면 자세히 잡이 돌린다');
   assert.ok(selectJobs(['public/v41/views/board/board.js', 'public/v41/views/track58-pinboard.html'], jobs, screen, helpers).split(',').includes('screen-board'));
   assert.equal(selectJobs(['tests/v41-board-pinboard-582.test.mjs', 'docs/a.md', 'server/x.js'], jobs, screen, helpers), 'all');
-  assert.ok(selectJobs(['tests/v41-book-single-537.test.mjs'], jobs, screen, helpers).split(',').includes('screen-book'));
-  assert.ok(selectJobs(['tests/v41-explore-moments-1025.test.mjs'], jobs, screen, helpers).split(',').includes('screen-reload'));
+  assert.ok(selectJobs(['tests/v41-book-single-537.test.mjs'], jobs, screen, helpers).split(',').includes('screen-book-b'));
+  assert.ok(selectJobs(['tests/v41-explore-moments-1025.test.mjs'], jobs, screen, helpers).split(',').includes('screen-reload-b'));
   assert.ok(selectJobs(['tests/v41-home-screen-952.test.mjs'], jobs, screen, helpers).split(',').includes('screen-home'));
   assert.ok(selectJobs(['tests/v41-account-settings.test.mjs'], jobs, screen, helpers).split(',').includes('screen-shell-extra'));
   assert.ok(selectJobs(['tests/v41-970-cleanup-fab.test.mjs'], jobs, screen, helpers).split(',').includes('screen-shell'));
@@ -228,7 +232,7 @@ test('#1611 aggregate accepts only complete selected results', async () => {
     deploy:changed==='true'?{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}}:{result:'skipped'},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j => [j,{result:jobs==='all'||jobs.split(',').includes(j)?'success':'skipped'}]))
   });
-  for (const jobs of ['screen-board,screen-common-a,screen-common-b,screen-common-c,screen-common-d','screen-home,screen-home-followup,screen-common-a,screen-common-b,screen-common-c,screen-common-d','all']) {
+  for (const jobs of ['screen-board,screen-common-a,screen-common-b,screen-common-c,screen-common-d,screen-common-e','screen-home,screen-home-followup,screen-common-a,screen-common-b,screen-common-c,screen-common-d,screen-common-e','all']) {
     assert.equal(checkScreenResults(build(jobs)).ok,true);
     const picked=jobs==='all'?'screen-home-followup':jobs.split(',')[0];
     for (const result of ['failure','cancelled','skipped']) {
@@ -251,9 +255,13 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const moved = {
     'screen-board-b': ['tests/v41-tree-layout-777.test.mjs',
       'tests/v41-932-937-board-legend.test.mjs', 'tests/v41-bottom-links-850.test.mjs', 'tests/v41-orbit-535-float-overlap.test.mjs'],
-    'screen-reload': ['tests/v41-explore-moments-1025.test.mjs', 'tests/v41-explore-sort-search-1363.test.mjs'],
+    'screen-reload-b': ['tests/v41-explore-sort-search-1363.test.mjs'],
     'screen-book-screen': ['tests/v41-book-long-note.test.mjs'],
     'screen-common-b': ['tests/v41-local-date-547.test.mjs', 'tests/v41-a11y-views.test.mjs'],
+    // #2817: 긴 잡 넷을 시험 파일 단위로 나눠 옮긴 시험(명령·환경값·시간 상한은 그대로 — tests/ci-screen-common.test.mjs).
+    'screen-book-b': ['tests/v41-book-single-537.test.mjs'],
+    'screen-shell-b': ['tests/v41-topmenu-885.test.mjs', 'tests/v41-auth-skin.test.mjs'],
+    'screen-common-e': ['tests/v41-screen-audit-board.test.mjs', 'tests/v41-screen-audit-map-media.test.mjs'],
     // #1925: 가장 긴 세 잡을 9분 아래로 나누며 옮긴 시험(명령·환경값·시간 상한은 그대로 — tests/ci-screen-common.test.mjs).
     'screen-moments': ['tests/v41-1286-moments.test.mjs'],
     'screen-common-c': ['tests/v41-a11y-514-remaining.test.mjs', 'tests/v41-frame-blank-996.test.mjs'],
@@ -263,6 +271,8 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
     const owners = Object.entries(jobs).filter(([, set]) => set.has(f)).map(([name]) => name);
     assert.deepEqual(owners, [job], `${f}는 ${job} 한 잡에서만 돈다(실제 ${owners.join(',')})`);
   }
+  // #2817: 1025 파일은 통째 실행(과 1363 함께)이 screen-reload-b로 가고, 2351b 이름 거르기 실행만 screen-reload에 남는다 — 파일 이름만 보면 두 잡에 다 있다.
+  assert.deepEqual(Object.entries(jobs).filter(([, set]) => set.has('tests/v41-explore-moments-1025.test.mjs')).map(([name]) => name).sort(), ['screen-reload', 'screen-reload-b']);
   // 보드 둘째 잡은 보드 잡과 같은 고르기 이름을 쓴다 — 보드만 바뀐 PR에서도, 옮긴 시험만 바뀐 PR에서도 두 잡이 함께 돈다.
   assert.equal(tokenOf('screen-board-b'), 'screen-board-b');
   assert.equal(tokenOf('screen-board'), 'screen-board');
@@ -290,11 +300,11 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
   assert.equal(checkScreenResults(complete('all', {'screen-board-b':{result:'failure'}})).ok, false);
   assert.equal(checkScreenResults(complete('screen-board,screen-board-b,screen-common-a,screen-common-b,screen-common-c,screen-common-d', {'screen-board-b':{result:'skipped'}})).ok, false, '보드를 골랐는데 보드 둘째가 건너뛰면 실패');
-  assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b,screen-common-c,screen-common-d', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');
+  assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b,screen-common-c,screen-common-d,screen-common-e', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');
   // 공통 검사기: a는 공통 A, b는 공통 D(#1925), c는 공통 B에서 돌되 원래 명령·조합은 유지한다.
   const audit = {};
   for (const s of ['a', 'b', 'c']) {
-    const owner = { a: 'screen-common-a', b: 'screen-common-d', c: 'screen-common-b' }[s];
+    const owner = { a: 'screen-common-a', b: 'screen-common-d', c: 'screen-common-e' }[s];
     const runs = (jobBody(owner).match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit-common\.test\.mjs/g) || [])
       .filter(line => line.startsWith('LT_SCREEN_AUDIT_SHARD=' + s + ' '));
     assert.equal(runs.length, 1, `공통 검사기 ${s}는 검사 파일을 한 번 돈다`);
@@ -581,8 +591,8 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     ['문서만 — docs 와 README', ['README.md', 'docs/HANDOFF.md', 'docs/PRODUCT.md'], 'none'],
     ['문서만 — 다른 폴더의 md', ['deploy/host-com2/lovetree-api/AUTODEPLOY.md', 'tools/postdeploy/README.md'], 'none'],
     // 예외: 화면 시험이 실제로 읽는 문서(tests/v41-auth-skin.test.mjs 가 docs/design/auth-skin 의 시안을 연다).
-    ['문서 예외 — 화면 시험이 읽는 시안', ['docs/design/auth-skin/login-night.html'], { has: ['screen-shell'], lacks: ['screen-board', 'screen-home', 'screen-map-a'] }],
-    ['문서 예외 — 그 폴더의 README', ['docs/design/auth-skin/README.md'], { has: ['screen-shell'], lacks: ['screen-board'] }],
+    ['문서 예외 — 화면 시험이 읽는 시안', ['docs/design/auth-skin/login-night.html'], { has: ['screen-shell-b'], lacks: ['screen-board', 'screen-home', 'screen-map-a'] }],
+    ['문서 예외 — 그 폴더의 README', ['docs/design/auth-skin/README.md'], { has: ['screen-shell-b'], lacks: ['screen-board'] }],
     ['문서 아님 — 앱 소스 폴더 안의 md', ['public/fonts/README.md'], 'all'],
     // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
     ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
@@ -662,7 +672,7 @@ test('#2025 불러 쓰는 관계는 import 와 경로 글자를 따라가 구한
   // 폴더를 가리키는 글자('docs/design/auth-skin')는 그 폴더 아래 전부를 읽는 것으로 친다.
   const authSkin = loadedFiles(['tests/v41-auth-skin.test.mjs']);
   assert.ok(authSkin.dirs.has('docs/design/auth-skin'));
-  assert.deepEqual(dependentJobs('docs/design/auth-skin/signup-garden.html', jobs), ['screen-shell']);
+  assert.deepEqual(dependentJobs('docs/design/auth-skin/signup-garden.html', jobs), ['screen-shell-b']);
   // 주석에만 적힌 경로(docs/TESTING.md)는 읽는 것이 아니다.
   assert.deepEqual(dependentScreenTests('docs/TESTING.md'), []);
   // 화면 잡이 돌리는 시험 가운데 서버 파일을 불러 쓰는 것이 실제로 있다 — '서버만 바뀌면 화면 잡 0개'로 뭉뚱그리면 안 되는 근거.
