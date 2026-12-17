@@ -48,6 +48,9 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   isFollowing:handle=>call('/api/community/follows/'+encodeURIComponent(handle)),
   myFavorites:()=>call('/api/community/me/favorites'),
   myFollows:()=>call('/api/community/me/follows'),
+  // #2824 D: 설정 '내 프로필' — 한마디(60자)와 대표 트리. 저장은 로그인 전용이고, 서버가 모양·공개 여부를 다시 검사한다.
+  myProfile:()=>call('/api/community/me/profile'),
+  saveMyProfile:body=>call('/api/community/me/profile',{method:'PUT',body:JSON.stringify(body||{})}),
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용). 내 화면의 같은 순간 공감 줄이 이 주소로 묻는다.
   myPublicTrees:()=>call('/api/community/me/public-trees'),
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),

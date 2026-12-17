@@ -1792,7 +1792,7 @@ jobs:
         run: |
           start=$(date +%s)
           npx vite build > /dev/null
-          node --test --test-concurrency=1 tests/v41-account-settings.test.mjs tests/v41-header-tabs-mobile.test.mjs tests/v41-shell-notice.test.mjs
+          node --test --test-concurrency=1 tests/v41-account-settings.test.mjs tests/v41-account-settings-people-profile.test.mjs tests/v41-header-tabs-mobile.test.mjs tests/v41-shell-notice.test.mjs
           LT_MEDIA_TRASH_REQUIRE=1 node --test --test-concurrency=1 tests/v41-media-trash-screen.test.mjs
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
           LT_EXPORT_2251_REQUIRE=1 node --test --test-concurrency=1 tests/v41-export-blueprint-2251.test.mjs
