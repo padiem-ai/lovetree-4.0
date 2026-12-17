@@ -1044,10 +1044,14 @@ async function reopenMap(h) {
   await h.page.reload({ waitUntil: 'load' });
   await h.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
   await h.page.evaluate(() => document.querySelector('.tree-views [data-view="track56-network.html"]').click());
-  let frame = null;
-  for (let i = 0; i < 80 && !frame; i += 1) { frame = h.page.frames().find(f => /views\/track56-network/.test(f.url())); if (!frame) await h.page.waitForTimeout(150); }
+  // 새로고침 뒤 셸이 지도 프레임을 한 번 더 열 수 있다 — 자리 잡을 때까지 기다린 뒤 프레임을 새로 찾는다.
+  const findFrame = async () => { let f = null; for (let i = 0; i < 80 && !f; i += 1) { f = h.page.frames().find(q => /views\/track56-network/.test(q.url())); if (!f) await h.page.waitForTimeout(150); } return f; };
+  let frame = await findFrame();
   await frame.waitForFunction(() => window.__lt?.dots?.().length > 0, null, { timeout: 20000 });
-  await h.page.waitForTimeout(900);
+  await h.page.waitForTimeout(1200);
+  frame = await findFrame();
+  await frame.waitForFunction(() => window.__lt?.dots?.().length > 0 && !!window.__lt?.nodes, null, { timeout: 20000 });
+  await h.page.waitForTimeout(400);
   h.frame = frame;
   return frame;
 }
