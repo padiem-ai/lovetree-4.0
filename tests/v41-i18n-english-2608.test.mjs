@@ -534,7 +534,7 @@ test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)'
         if (view === 'book') {
           const frame = page.frames().find(f => /track59/.test(f.url()));
           assert.ok(frame, `${width} visit book frame`);
-          await frame.waitForFunction(() => document.body.innerText.includes('Excitement'), null, { timeout: 20000 });
+          await frame.waitForFunction(() => !!document.body && document.body.innerText.includes('Excitement'), null, { timeout: 20000 });
         }
         await page.waitForTimeout(1000);
         await check(page, `방문 ${view}`);
