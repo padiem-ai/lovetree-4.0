@@ -88,13 +88,15 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     // 지도 +1(home-detail의 가운데 추가 시험(map 소유)), #2608 영어 화면 시험이 지도 소유를 더해 지도 파일은 +1, 서재는 새 잡 시험에 shelf 소유가 없어 그대로다.
     // 2026-12-12: 셸·설정·나머지 잡을 나눠 screen-shell-extra-b가 늘었다 — 그 잡의 시험에 board·book·shelf·map 소유가 있어
     // 보드·책·서재·지도 선택이 각각 +1이고, 첫 화면 소유 시험이 없어 첫 화면 선택은 그대로다.
-    ['src/views/orbit.js',9],
-    ['public/v41/views/board/board.js',17],
+    // #2794: 도우미 시험들이 screen-assist 잡으로 모였다 — shell·shelf·home·board·book 소유라
+    // 첫 화면·보드·책·서재 선택이 각각 +1이고, 지도(지도 소유 시험 없음)는 그대로다.
+    ['src/views/orbit.js',10],
+    ['public/v41/views/board/board.js',18],
     // #2608: 영어 화면 한글 잔존 시험(책·서재 소유)이 서재 잡에 들어가 책 파일 변경에도 서재 잡이 따라 선택된다(+1).
-    ['public/v41/views/book/book.css',18],
+    ['public/v41/views/book/book.css',19],
     // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1). 소유표 등록과 함께 맞춘다.
     // 2026-12-12: 첫 화면 952 시험에서 나눈 순간 목록·상세 시험(서재 소유 포함)이 screen-home-detail에 있어 서재 변경에도 그 잡이 따라 선택된다(+1, 나누기 전 screen-home이 하던 일).
-    ['public/v41/views/shelf/shelf-views.mjs',13],
+    ['public/v41/views/shelf/shelf-views.mjs',14],
     ['public/v41/views/network/network.js',15],
     ['public/v41/views/network/network-render.js',15],
     ['public/v41/views/network/network-layout.js',15],
