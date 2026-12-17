@@ -1,0 +1,215 @@
+'use strict';
+// 모든 화면이 함께 쓰는 것: 그림, 알림말, 밝기, 화면 옮기기, 가입
+Object.assign(iconPaths,{
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4Zm4 5h4"/>',
+ heart:'<path d="M12 20.5s-7.6-4.6-9.2-9.4C1.600 7.700 3.700 4.500 7 4.500c2 0 3.700 1 5 2.900 1.300-1.900 3-2.900 5-2.900 3.300 0 5.400 3.200 4.200 6.600-1.600 4.800-9.200 9.400-9.200 9.400Z"/>',
+ talk:'<path d="M4 5h16v11H10l-6 4Z"/>'
+});
+globalThis.globalIcon=icon;
+Object.assign(iconPaths,{
+ pen:'<path d="M4 20l1-5L16 4l4 4L9 19Z"/>',
+ cut:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+ sun:'<path d="M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+ moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>'
+});
+const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
+const LT=(()=>{
+ const el=(tag,cls,text)=>makeNode(tag,cls,text);
+ const button=(cls,text,act,label)=>{const b=el('button',cls,text);b.type='button';b.onclick=act;if(label)b.ariaLabel=label;return b};
+
+ // 그림은 유튜브 주소 그대로. 큰 그림이 없으면 있는 것으로 바꾼다.
+ function pic(img,m,big=false,first=''){
+   const base='https://i.ytimg.com/vi/'+m.id+'/',line=[big?'maxresdefault':'hq720',big?'hqdefault':'mqdefault'];
+   if(m.thumb)line.shift();
+   if(first)line.unshift(first);
+   const next=()=>{const k=line.shift();if(k)img.src=base+k+'.jpg';else img.onerror=img.onload=null};
+   img.onerror=next;
+   img.onload=()=>{if(img.naturalWidth<=120)next()};
+   img.draggable=false;next();return img
+ }
+ function stack(moments,tall=false,n=3){
+   const box=el('span','stack');
+   moments.slice(0,n).reverse().forEach(m=>{
+     const card=el('i'),look=tall&&m.tall,img=pic(Object.assign(el('img'),{alt:''}),m,false,look&&look[0]);
+     if(look)img.style.cssText='--z:'+look[1]+';--p:'+look[2]+'%;--o:'+(look[3]??50)+'%';
+     card.append(img);box.append(card)
+   });
+   box.dataset.n=Math.min(n,moments.length);return box
+ }
+ const lemon=id=>'/lemon/'+(LEMONS.includes(id)?id:LEMONS[0])+'.png';
+ // 순간의 이름: 한마디, 없으면 메모, 그것도 없으면 영상 제목
+ const line=m=>m.note.trim()||m.memo||m.videoTitle||'';
+ const time=m=>m.whole?'':cutTime(m.start)+' ~ '+cutTime(m.end);
+ // 30개가 한 그루. 31번째는 2번째 그루의 첫째.
+ const count=n=>'순간 '+n+(n<=30?' / 30':'');
+ const talks=n=>n?'댓글 '+n:'';
+ const join2=(...a)=>a.filter(Boolean).join(' · ');
+ // 첫 순간을 심은 날이 1일째
+ function days(first){
+   if(!first)return '';
+   const day=t=>{const d=new Date(t);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5};
+   return '좋아한 지 '+(day(Date.now())-day(first)+1)+'일째'
+ }
+ function ago(t){
+   const m=Math.floor((Date.now()-t)/6e4);
+   return m<1?'방금':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전'
+ }
+
+ let toastTimer=0;
+ // act: [글, 할 일] 이 있으면 단추 하나를 붙인다(되돌리기).
+ function toast(text,act=null){
+   const t=$('toast');t.textContent=text;if(act)t.append(button('',act[0],()=>{try{t.hidePopover()}catch{}act[1]()}));
+   try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover()}catch{}
+   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
+ }
+ const isLight=()=>document.documentElement.dataset.theme==='light';
+ function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?'어둡게':'밝게'})}
+ function light(to=isLight()?'dark':'light'){
+   document.documentElement.dataset.theme=to;storeLocal('theme',to);paintLight()
+ }
+
+ // 홈의 놀이 다섯. 나머지는 대문의 놀이 상자에 있다.
+ function plays(host){
+   host.replaceChildren(...SITE.plays.map(([id,k])=>{
+     const b=el('button','play '+k),img=el('img');
+     img.src=lemon(k);img.alt='';b.append(img,el('strong','',Arcade.name(id)));
+     b.onclick=()=>Arcade.open(id);return b
+   }))
+ }
+
+ function quiet(){Door.rest();TreePage.rest();Reel.rest()}
+ // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
+ const place=()=>({'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel'})[location.pathname]||'home';
+ const here=()=>location.pathname+location.search;
+ const open=()=>['/door','/room','/tree','/new','/result','/moments'].includes(location.pathname);      // 가입하지 않고 보는 곳
+ function go(path,opt){history.pushState({inside:true},'',path);show(opt)}
+ function swap(path,opt){history.replaceState({inside:true},'',path);show(opt)}
+ function show(opt={}){
+   if(location.pathname==='/new'&&!Store.draft()||location.pathname==='/result'&&!Store.result()||!Store.nick&&!open()&&here()!=='/'||location.pathname==='/mix'&&!Store.trees.length)
+     history.replaceState(null,'','/');
+   const now=place(),door=now==='door'||!Store.nick&&now!=='tree'&&now!=='reel';
+   document.title='LoveTree';
+   $('door').hidden=!door;$('myhome').hidden=door;$('myhome').classList.toggle('guest',!Store.nick);
+   $('flow').hidden=now!=='home';$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';
+   $('menu').querySelector('[data-do=top]').classList.toggle('now',now==='home');
+   $('menu').querySelector('[data-do=space]').classList.toggle('now',now==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',now==='reel');
+   if(now!=='reel')Reel.drop();
+   if(now!=='tree')TreePage.drop();
+   News.look();
+   if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(location.pathname==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
+   Door.drop();
+   if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else TreePage.open(here(),opt)
+ }
+ // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
+ let after=null;
+ function leave(path,opt){
+   Composer.shut();
+   if(path&&path!==here())swap(path,opt);else{after=opt||{};history.back()}
+ }
+ window.addEventListener('popstate',()=>{
+   if(location.hash)return;
+   if(Composer.on&&Composer.step()){history.pushState({inside:true,compose:true},'',location.href);return}
+   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+   Composer.shut();Planting.shut();
+   if(history.state?.arcade&&Arcade.back()){after=null;return}
+   Arcade.shut();
+   const opt=after||{};after=null;show(opt)
+ });
+ async function copy(url){
+   try{await navigator.clipboard.writeText(url);toast('링크를 복사했어요')}
+   catch{toast('링크를 복사하지 못했어요')}
+ }
+ // [보내기]: 어디서 눌러도 트리 페이지 주소
+ const treeLink=key=>location.origin+'/tree?t='+key;
+ const send=key=>copy(treeLink(key));
+
+ // 가입: who(구글 · 이메일) → nick(별명). job.run 은 들어온 뒤에 할 일이고, 갈 곳 {path, at} 을 돌려준다.
+ let job=null,busy=false;
+ function join(next=null){
+   quiet();job=next;
+   const d=$('join'),tree=next?.tree;
+   d.classList.toggle('low',!!next?.planted);$('sprout').hidden=!tree||!!next?.planted;$('joinLemon').src=lemon(tree?'heart':'wave');
+   if(tree)d.querySelector('.stack').replaceWith(stack(tree.moments.slice().reverse()));
+   $('joinName').textContent=tree?'내 공간에 심기':'로그인';$('nickGo').textContent=tree?'심기':'들어가기';$('joinLemon').hidden=!!next?.planted;
+   d.dataset.step='who';if(!d.open)d.showModal()
+ }
+ $('join').querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{$('join').dataset.step='nick';$('nickName').value='';$('nickName').focus()});
+ $('join').querySelector('form').onsubmit=async e=>{
+   e.preventDefault();
+   const name=$('nickName').value.trim();
+   if(!name){$('nickName').focus();return}
+   if(busy)return;
+   busy=true;$('nickGo').disabled=true;
+   $('sprout').querySelectorAll('path').forEach(p=>p.getAnimations().forEach(a=>{a.cancel();a.play()}));
+   try{
+     if(!Store.nick)await Store.enter(name);
+     // 로그인만 해도, 담아 둔 초안은 함께 심는다.
+     let spot=null;
+     const mine=job?.planted&&job.tree.draft;
+     if(Store.draft()&&!mine){const s=await Store.plantDraft();if(!['/tree','/result'].includes(location.pathname))spot=s}
+     if(job?.run)spot=await job.run();
+     $('join').close();
+     if(job?.planted){Planting.land(spot);return}
+     if(spot)swap(spot.path,{at:spot.at});else show()
+   }catch{toast('다시 시도해 주세요')}
+   finally{busy=false;$('nickGo').disabled=false}
+ };
+ const login=()=>join();
+ // 초안이나 놀이 결과를 심는다. 가입이 끼어도 같은 순간으로 간다.
+ function plant(tree){
+   Planting.start(tree,async()=>(await (tree.made?Store.plantResult:Store.plantDraft)()).path.split('t=')[1],$('treeShape'))
+ }
+ // 남의 트리를 내 공간에 심는다.
+ const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);
+
+ document.querySelectorAll('[data-shut]').forEach(b=>{b.innerHTML=icon('close');b.onclick=()=>b.closest('dialog').close()});
+ // 바깥을 눌러 닫기: 누르기와 떼기가 모두 바깥일 때만. 글을 끌어 고르다 바깥에서 놓아도 닫히지 않는다.
+ document.querySelectorAll('dialog').forEach(d=>{
+   const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+   let down=false;
+   d.addEventListener('pointerdown',e=>{down=outside(e)});
+   d.addEventListener('click',e=>{if(down&&outside(e))d.close();down=false})
+ });
+ $('join').addEventListener('close',()=>setTimeout(()=>{if(!$('join').open&&!$('door').hidden)Door.wake()},60));
+ $('leave').onclick=async()=>{
+   try{await Store.leave();$('me').close();swap('/')}catch{toast('다시 시도해 주세요')}
+ };
+ function me(){
+   quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
+   $('meLemons').replaceChildren(...LEMONS.map(k=>{
+     const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast('다시 시도해 주세요')}},k),img=el('img');
+     img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
+   }));
+   if(!$('me').open)$('me').showModal()
+ }
+ // 링크 칸: 붙이면 바로 담기 창
+ document.querySelectorAll('form.paste').forEach(f=>{
+   const input=f.querySelector('input');
+   const add=()=>{const url=input.value.trim();input.value='';Composer.open({url})};
+   input.oninput=()=>{if(parseVideo(input.value))add()};
+   f.onsubmit=e=>{e.preventDefault();add()}
+ });
+ const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
+   door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
+   browse:()=>{if(location.pathname!=='/moments')go('/moments')},space:()=>{if(location.pathname!=='/space')go('/space')}};
+ document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
+ document.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
+   if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
+ });
+
+ async function begin(){
+   paintLight();document.querySelectorAll('.plays').forEach(plays);
+   if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
+   try{await Store.load()}catch{toast('내 공간을 열 수 없어요')}
+   const raw=location.hash.replace(/=+$/,'');
+   if(raw){
+     const id=Store.give(raw);
+     if(!id)toast('링크를 열 수 없어요');
+     history.replaceState(null,'',id?'/tree?g='+id:'/')
+   }
+   show()
+ }
+ window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,begin,here}
+})();

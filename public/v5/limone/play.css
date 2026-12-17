@@ -1,0 +1,65 @@
+#panel{background:inherit}.flow{position:relative}
+.guide .lemon{width:54px}.guide{margin-bottom:6px}
+.spread{gap:8px}.spread span{margin-right:auto}.round .screen{background:#000;border-radius:0;min-height:200px}.round .screen iframe{border:0}
+.notes button b{font-size:17px}
+#sound{min-height:34px;padding:6px 13px}.original{min-height:34px;padding:6px 13px}
+.round .answers button:disabled{opacity:.45}
+@media(max-width:600px){dialog.round{width:100vw;max-width:100vw;border-radius:24px 24px 0 0;margin:auto 0 0}.round .screen{margin-inline:-17px;width:auto}}
+dialog{scrollbar-width:thin;scrollbar-color:#8886 transparent}.exit:focus-visible{outline-width:2px}
+@media(min-width:900px){
+ dialog.round:has(.flow:not(.alone)){width:min(1120px,94vw);max-width:none;padding:30px}
+ .flow:not(.alone){display:grid;grid-template:auto auto/minmax(0,1.62fr) minmax(300px,1fr);column-gap:30px;align-content:center}
+ .flow:not(.alone) .film{grid-area:1/1/3/2;align-self:center}.flow:not(.alone) .before{grid-area:1/2;align-self:end;padding-top:26px}.flow:not(.alone) .after{grid-area:2/2}
+ .flow:not(.alone) .answers{flex-wrap:wrap}
+}
+/* ---------- 움직이는 그림(games/show.js) ---------- */
+.show{position:relative;width:100%;aspect-ratio:360/236;margin:4px 0 2px;border-radius:18px;background:color-mix(in srgb,var(--tone) 15%,#17181a);overflow:hidden;transition:background .5s}.land.light .show{background:color-mix(in srgb,var(--tone) 42%,#fff)}.show.dim{background:#0b0b0d}
+.show svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;overflow:visible}
+.way{stroke-width:5;stroke-dasharray:1}.way.trunk{stroke-width:11;stroke-dasharray:none}.tail{stroke-width:6.5}
+.ring{stroke-width:6}.ring.faint{opacity:.2;stroke-width:3}.remain{stroke-width:4.5;stroke-dasharray:1 1;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+.show .spot{position:absolute;translate:-50% -50%;width:calc(20%*var(--s,1));aspect-ratio:1.5;border-radius:11px;overflow:hidden;border:3px solid var(--c);background:#222;box-shadow:0 6px 15px #0005}.show .spot.round,.show .free{width:13.5%;aspect-ratio:1;border-radius:50%}.show .spot.core{width:22%;aspect-ratio:1;border-radius:50%;border-color:#fff}.show .spot.both{box-shadow:0 0 0 4px #ffc93c,0 8px 20px #0006}
+.show .free{border:3px dashed #ffe143;background:none;display:grid;place-items:center;box-shadow:none;color:#ffe143;font-size:24px;line-height:1}.land.light .free{color:#a98700;border-color:#c9a600}.show .free.lit{background:#ffe143;color:#191a11;border-style:solid}
+.show .say{position:absolute;translate:-50% -50%;width:max-content;max-width:88%;padding:7px 15px 8px;border-radius:19px;border:2.5px solid var(--c);background:#17181a;color:#fff;font-size:15px;font-weight:760;line-height:1.25;text-align:left}.land.light .say{background:#fff;color:#1c1c19}.show .say.side{max-width:50%;text-align:center}.show .say.when{max-width:44%;width:44%;padding:6px 12px 7px;border-radius:14px;font-size:14px}.show .say small{display:block!important;font-size:12px!important;line-height:1.3!important;color:var(--c)!important;font-weight:760}
+.bang{display:block;font-weight:900;letter-spacing:-.055em;line-height:1.1}.show .bang{position:absolute;translate:-50% -50%;width:74%;font-size:clamp(20px,2.1vw,27px);text-align:center;color:#fff;text-shadow:0 2px 12px #000a;z-index:3}.land.light .show .bang{color:#1c1c19;text-shadow:0 0 12px #fff,0 0 5px #fff}.show-then .bang{width:94%}.show-then .spot.core{width:19%}.show-jk .bang,.show-san .bang{width:62%}.show-meet .bang{width:96%;font-size:clamp(18px,1.75vw,23px)}
+.dust{position:absolute;width:6px;height:6px;margin:-3px;border-radius:50%;pointer-events:none;z-index:2}.burst{position:absolute;translate:-50% -50%;width:56%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fff,#fff0 68%);pointer-events:none}
+.seed{position:absolute;translate:-50% -50%;width:26px;aspect-ratio:1;background:#ffe143;clip-path:polygon(50% 94%,8% 50%,3% 30%,14% 11%,33% 7%,50% 22%,67% 7%,86% 11%,97% 30%,92% 50%)}
+.year{position:absolute;translate:-50% -50%;display:flex;font-size:30px;font-weight:900;line-height:1;color:#ffe143;letter-spacing:-.03em}.land.light .year{color:#1c1c19}.year span{height:1em;overflow:hidden}.year i{display:block;font-style:normal}
+/* 멈춰 봐 */
+.film .span{position:relative;height:34px;margin:12px 4px 0}.cord{position:absolute;left:0;right:0;top:16px;height:3px;border-radius:3px;background:var(--line)}.cord u{position:absolute;bottom:5px;width:1.5px;height:5px;background:var(--muted);opacity:.5}.cord .five{height:10px;opacity:.85}
+.span>i{position:absolute;top:17.5px;width:16px;height:16px;margin:-8px;border-radius:50%}.span .me{background:#ffc400;box-shadow:0 0 0 5px #ffc40038}.span .you{background:#ff8fc0;box-shadow:0 0 0 5px #ff8fc038;opacity:0}.span .you.on{opacity:1}.span .gap{position:absolute;top:16px;height:3px;background:linear-gradient(90deg,#ffc400,#ff8fc0)}.span.one .you,.span.one .gap{opacity:0}.span.one .me{background:linear-gradient(90deg,#ffc400 50%,#ff8fc0 50%)}
+.hush{min-height:92px;display:grid;place-content:center;gap:8px;margin:6px 0}.hush .bang{font-size:clamp(30px,3.2vw,44px)}.hush span{color:var(--muted);font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.answers.here button{flex:none;width:148px;height:148px;border-radius:50%;background:#ffe143!important;color:#191a11!important;border:0;font-size:34px;font-weight:880;letter-spacing:-.06em;box-shadow:0 10px 0 #cfae00,0 18px 30px #0004;animation:call 1.3s ease-in-out infinite}.answers.here button:active{transform:translateY(8px);box-shadow:0 2px 0 #cfae00}.answers.here{padding-bottom:14px}.answers.here button:disabled{animation:none;opacity:.5}@keyframes call{50%{scale:1.045}}
+/* 얼굴과 문은 크게 */
+.art70{height:clamp(150px,24vh,232px)!important}.land.night .art70{background:color-mix(in srgb,var(--tone) 60%,#fff)!important}
+@media(max-width:899px){.art70{height:132px!important}.show{max-height:196px;aspect-ratio:auto;height:196px}.answers.here button{width:112px;height:112px;font-size:28px}.hush{min-height:64px}}
+@media(prefers-reduced-motion:reduce){.answers.here button{animation:none}}
+/* 순간 게임의 카드 */
+.hand{display:flex;justify-content:center;gap:12px;margin:12px 0 18px;perspective:800px}.hand .card{position:relative;width:31%;aspect-ratio:.8;border-radius:16px;border:3.5px solid #17171a;background:#fffdf6;color:#1c1c19;box-shadow:0 8px 0 #17171a;padding:6px;display:flex;flex-direction:column;gap:6px;transform-origin:50% 50%}.land.night .hand .card{border-color:#000;box-shadow:0 8px 0 #000}
+.hand .frame{flex:1;min-height:0;border-radius:9px}.hand b{font-size:14.5px;font-weight:800;letter-spacing:-.05em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.hand .back{background:#17171a;place-content:center;align-items:center}.hand em{font-style:normal;font-size:46px;font-weight:900;color:#ffe143}.hand .new{animation:flip .34s cubic-bezier(.4,1.7,.5,1)}@keyframes flip{from{transform:rotateX(180deg)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.hand .new{animation:none}}
+dialog.round{overflow-x:clip}
+.picker{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;justify-content:safe center;gap:7px;scrollbar-width:none}.picker button{flex:0 0 auto;width:min(24%,104px);font-size:13px;line-height:1.2}
+@media(max-width:899px){.hand{margin:6px 0 14px}.hand .card{width:24%}}
+/* LIMONE 76 · 놀이 상자 */
+.land dialog{border-radius:30px;box-shadow:0 22px 90px #0605145c;border:1px solid #9c8d9d2e}
+.land dialog::backdrop{backdrop-filter:blur(16px);background:#090812a8}
+.land.night dialog{background:#1d1c25}
+.land.night dialog.round{background:linear-gradient(158deg,color-mix(in srgb,var(--tone),#17141d 82%),#1a1922 62%)}
+.land.light dialog.round{background:linear-gradient(138deg,color-mix(in srgb,var(--tone),white 38%),#fffdf9 67%)}
+#panel .notes{display:grid;gap:8px}
+#panel .notes button{border:none;background:var(--surface);border-radius:19px;padding:10px 14px;font-weight:750;text-align:left}
+#panel .notes button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+#panel .notes button .lemon{width:56px;filter:drop-shadow(0 6px 6px #2911231f);transition:rotate .25s,scale .25s}
+#panel .notes button:hover .lemon{rotate:-7deg;scale:1.12}
+#panel .exit{background:var(--surface);border:1px solid var(--line)}
+.round .guide .lemon{width:64px;filter:drop-shadow(0 8px 8px #2317381d)}
+.round .answers button{border-radius:21px;font-weight:735}
+.night .answers button:last-child{color:#242026;background:var(--tone)}
+.light .answers button:last-child{background:#242228;color:#fffefa}
+.round .steps i{height:6px}.round .steps .now{background:#ffc234}
+.round .steps .passed{background:#ff8ba8}
+@media(max-width:600px){
+ .land dialog.round{border-radius:26px 26px 0 0;border-width:1px 0 0}
+ .round .guide .lemon{width:47px}
+ .round .answers button{border-radius:17px}
+}

@@ -1,0 +1,196 @@
+/* LoveTree by Limone · 76. style.css, tree.css, compose 폴더의 CSS 다음에 연결 */
+:root{
+ --bg:#101015;--ink:#fcfaf5;--soft:#b0afbb;--rule:#32323c;--card:#1c1c23;
+ --sheet:#22212b;--surface:#ffffff0b;--line:#ffffff1e;--lemon:#ffe04d;--pink:#ff91b1;
+ --paper:#ffed9b;--ring:#ffffff12;--accent:#ffe04d;--wash:#ffe04d13;
+ --shade:0 18px 56px -26px #04040b96;--glow:#ab8dff11;--tint:#25222e;
+ --mint:#b1e8d1;--rose:#ff9fb4;--meadow:#d5eaa9
+}
+:root[data-theme=light]{
+ --bg:#fbf9f2;--ink:#25242b;--soft:#706e77;--rule:#e1dfd8;--line:#3327371c;--card:#fffefa;--sheet:#fffefa;--surface:#2f253909;
+ --paper:#fff0a6;--ring:#29173514;--accent:#876008;--wash:#f7db5e40;--glow:#eca46916;--tint:#f3efe6;
+ --shade:0 16px 40px -24px #56393233;--mint:#428164;--rose:#c34b75
+}
+.logo{gap:7px;letter-spacing:-.076em;font-size:26px}
+.logo img{width:34px;height:34px;transition:rotate .32s}.logo:hover img{rotate:15deg}
+#homeTop,#composerTop{background:color-mix(in srgb,var(--bg) 90%,var(--card));box-shadow:0 1px var(--ring)}
+#homeTop .logo{margin-right:20px}
+#menu button.now{background:var(--wash);color:var(--accent)}
+#menu .add,.yes,#scene .bright{background:linear-gradient(118deg,#ffdf45,#ffe765);color:#211e12;box-shadow:inset 0 1px 0 #fff6,0 3px 9px #ffbd240e}
+#menu .add:hover,.yes:hover,#scene .bright:enabled:hover{background:#ffec80}
+#homeTop .round,.line,.round{background-color:var(--surface)}
+#menu button,.line,.yes,.round,.chip{letter-spacing:-.035em}
+:is(.line,.round):hover{background:var(--line)}
+#flow,#space{background:radial-gradient(ellipse at 12% 0,var(--glow),transparent 51%)}
+#now h1,#space h1,.lane h2{letter-spacing:-.057em}
+#empty img,#joinLemon,#mePic{filter:drop-shadow(0 10px 8px #382b3d21)}
+#empty form{background:var(--card);box-shadow:var(--shade)}
+#bellCount,.news.new:after{background:#ff75a2}
+#bellPop,dialog#me,dialog#join{border-radius:28px;border:1px solid var(--ring);background:var(--sheet);box-shadow:var(--shade)}
+#meLemons button{transition:transform .24s}
+#meLemons button:hover{transform:translateY(-5px)}
+#toast{font-weight:680}
+#plantActs .yes{box-shadow:0 4px 26px #ffca3520}
+/* 편집 영역. 영상과 실제 구간 좌표는 합본이 정한다. */
+#composer{background:radial-gradient(ellipse at 77% 45%,var(--glow),transparent 52%),var(--bg)}
+#composerTop #close{width:38px;height:38px;background:var(--surface);border:1px solid var(--line);border-radius:50%;color:var(--ink)}
+#composerTop #close .icon{width:18px}
+#composerTop #person{border-color:var(--ring);border-radius:15px;font-size:16px}
+#screen:not(.blank),#seeStage{box-shadow:0 0 0 1px var(--ring),var(--shade)}
+#screen.blank{background:radial-gradient(ellipse at 52% 62%,var(--glow),transparent 65%),var(--card);border:1px dashed var(--line)}
+#screen.blank:after{width:clamp(92px,22%,185px);aspect-ratio:1;background:url('/lemon/wave.png') no-repeat center/contain;clip-path:none;filter:drop-shadow(0 12px 12px #0001)}
+#writer{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#inputs,#detail{position:relative;isolation:isolate;width:min(100%,490px);padding:clamp(16px,2vw,30px) clamp(14px,1.5vw,26px);gap:clamp(16px,2.8dvh,28px);border-radius:30px;background:linear-gradient(140deg,var(--tint),var(--card) 40%);border:1px solid var(--line)}
+#inputs{gap:30px}
+#inputs[data-has=""]{padding-top:28px}
+#inputs[data-has=""]:before{content:"";display:block;width:100px;aspect-ratio:1;background:url('/lemon/phones.png') center/contain no-repeat}
+#urlBox{border-radius:16px;padding:0 14px;gap:9px;border:1px solid var(--line);background:var(--bg)}
+#urlBox input{font-size:16px}
+#urlBox .icon{color:#f86177}
+#tap{background:radial-gradient(ellipse at 40% 22%,#fff38b,#ffdb3f 76%);box-shadow:inset 0 -6px 0 #cd820d36,0 0 0 7px #f9d23618,0 0 0 16px #f9d23609}
+#scene #tap:enabled{box-shadow:0 0 0 7px #f9d23615,0 0 0 15px #f9d2360b,0 8px 32px #ffd74725,inset 0 -4px #e7ad2752}
+#two{gap:30px}#scene #whole{border-color:var(--line);background:var(--surface)}
+#cut{position:relative}
+#cutText{font-size:clamp(16px,1.25vw,21px);font-weight:735;color:var(--ink);line-height:46px;letter-spacing:-.023em}
+#cutText:before{content:"";position:absolute;left:-2px;top:-6px;width:54px;aspect-ratio:1;background:url('/lemon/heart.png') center/contain no-repeat;rotate:-8deg;pointer-events:none}
+#railRow{margin-top:8px}
+#kept{box-shadow:0 0 14px #f9e04238}
+#scene #endNow{background:var(--surface);border:1px solid var(--line)}
+#pick{gap:15px}
+#pick button{width:clamp(58px,4.8vw,80px);padding:10px;border-radius:22px;background:var(--surface);border:1px solid var(--line)}
+#pick button[aria-pressed=true]{border:1.5px solid var(--chosen);background:color-mix(in srgb,var(--chosen) 14%,var(--card));box-shadow:0 0 0 4px color-mix(in srgb,var(--chosen) 9%,transparent)}
+#pick button svg{filter:drop-shadow(0 4px 3px #23182b25)}
+#pick button:hover svg{rotate:-6deg}
+#sentence,#memo{box-sizing:border-box;border:1px solid transparent;border-radius:16px;transition:background-color .24s,border-color .24s}
+#sentence{padding:15px 13px;font-size:clamp(20px,1.65vw,29px);line-height:1.34;height:calc(2.68em + 34px);text-align:left;font-weight:750;background:var(--bg)}
+#memo{padding:0 12px 0 43px;height:51px;font-size:16px;font-weight:570;text-align:left;color:#4a3b22;background:#fff1a7 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M4%206q0-2%202-2h12q2%200%202%202v9l-5%205H6q-2%200-2-2ZM15%2020v-5h5M8%209h8M8%2013h3%22%20stroke%3D%22%237d6217%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%221.9%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E") 15px 50%/19px no-repeat;box-shadow:0 4px 10px #0001;border-bottom-right-radius:4px}
+#memo::placeholder{color:#746337}
+#sentence:focus,#memo:focus{border-color:var(--lemon);box-shadow:0 0 0 3px var(--wash)}
+#buttons{width:100%;gap:10px}
+#scene #buttons .circle{height:50px;width:50px;background:var(--surface);border:1px solid var(--line)}
+#scene #save{height:50px;flex:1;font-size:18px;font-weight:770}
+#scene #save:before,#treePlant:before{content:"";display:inline-block;width:19px;height:19px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2021v-7M12%2015C12%207%2017%204%2022%204Q22%2015%2012%2015ZM12%2018C11%2012%209%209%202%209Q2%2018%2012%2018Z%22%20stroke-width%3D%222%22%20stroke%3D%22%23191912%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") no-repeat center/contain}
+#treePlant:before{margin-right:6px;vertical-align:-4px}
+#stackRow{width:min(100%,490px);margin-top:18px}
+#stacked{justify-content:safe flex-start}
+/* 감상과 보관 */
+#treePage{background:radial-gradient(ellipse at 82% 36%,var(--glow),transparent 52%)}
+#treeTop{height:74px;gap:12px}
+#treePage.big #treeTop{height:auto}
+#treeName{font-weight:815;letter-spacing:-.057em}
+#treeDays{font-size:14px;background:color-mix(in srgb,var(--pink) 11%,transparent);padding:6px 12px;border-radius:19px}
+#treeBack{width:34px;height:34px;border-radius:50%;margin-left:0;background:var(--surface);font-size:27px;line-height:24px;padding-bottom:5px}
+#treeOutcome{color:var(--accent);background:var(--wash);border-radius:30px}
+#seeTree{background:var(--card);border-radius:26px;box-shadow:var(--shade),inset 0 0 0 1px var(--ring);padding:12px 14px 14px}
+#seeTop{min-height:46px;margin-bottom:9px;padding-left:3px}
+#seeCount{display:flex;align-items:center;gap:6px;font-size:17px}
+#seeCount:before,#seeShape:before,#seeBig:before,#paperSlot .blank:before{content:"";display:inline-block;vertical-align:-.2em;width:1.18em;height:1.18em;background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.9%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22m12%203%209%205-9%205-9-5zM3%2012l9%205%209-5M3%2016l9%205%209-5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat}
+#seeCount:before{color:var(--rose)}
+#seeShape:before{mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.9%22%20fill%3D%22none%22%3E%3Crect%20width%3D%227%22%20height%3D%227%22%20x%3D%223%22%20y%3D%223%22%20rx%3D%222%22%2F%3E%3Crect%20width%3D%227%22%20height%3D%227%22%20x%3D%2214%22%20y%3D%223%22%20rx%3D%222%22%2F%3E%3Crect%20width%3D%227%22%20height%3D%227%22%20x%3D%223%22%20y%3D%2214%22%20rx%3D%222%22%2F%3E%3Crect%20width%3D%227%22%20height%3D%227%22%20x%3D%2214%22%20y%3D%2214%22%20rx%3D%222%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+#seeBig:before{mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.9%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%209V4Q3%203%204%203H9M15%203H20Q21%203%2021%204V9M21%2015V20Q21%2021%2020%2021H15M9%2021H4Q3%2021%203%2020V15%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+#seeShape:before,#seeBig:before{margin-right:.35em;width:1.05em;height:1.05em}
+#seeTop .line{font-size:14px;padding:0 13px;height:36px}
+#seeMore{padding-top:13px;gap:10px}
+#seeMore :is(.yes,.line){flex:1;max-width:230px}
+#seeMore .line{background:var(--surface)}
+#seeMore .line:hover,#seeTop .line:hover{background:var(--line)}
+#treeShape{border-radius:19px}
+#see:not([hidden]){min-width:0}
+#seg{height:40px}
+#segText{font-weight:710;letter-spacing:0}
+#segTrack:before{background:var(--line)}
+#paperSlot .blank{display:flex;align-items:center;gap:4px;background:var(--surface);border:1px dashed var(--line)}
+#paperSlot .blank:before{mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.9%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M4%206q0-2%202-2h12q2%200%202%202v9l-5%205H6q-2%200-2-2ZM15%2020v-5h5M8%209h8M8%2013h3%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");margin-right:.5em}
+#paperSlot .paper:not(.blank){border-radius:14px 14px 3px 14px}
+#seeAuto[aria-pressed=true],[data-theme=light] #seeAuto[aria-pressed=true]{background:var(--wash);border-color:transparent;color:var(--accent)}
+#seeFoot{margin-top:18px}
+#seeTurn{font-size:15px;font-weight:720}
+#seeTurn button{border:1px solid var(--line);background:var(--surface)}
+#seeWords{padding-left:4px}#seeLine{font-weight:780}
+#band{border:1px solid var(--ring)}
+#shapeMenu{border-radius:24px;max-width:calc(100% + 8px);gap:6px;padding:10px;background:var(--sheet);box-shadow:0 18px 50px #0004}
+#shapeMenu button{background:var(--surface);font-weight:680}
+#shapeMenu button:hover{background:var(--line)}
+#shapeMenu [aria-pressed=true]{background:var(--lemon)}
+#treePage.big{padding-top:6px}
+#treePage.big #seeTree{border-radius:21px}
+@media(min-width:761px) and (max-width:1130px){
+ #seeShape:before,#seeBig:before,#seeCount:before{display:none}
+ #seeTop{gap:4px}#seeTop .line{padding-inline:9px}
+ #treeTop{gap:7px}
+ #seeFoot{flex-wrap:wrap}
+ #seeActs{flex-wrap:wrap}
+}
+@media(max-width:760px){
+ .logo{font-size:22px;gap:4px}.logo img{height:28px;width:28px}
+ #homeTop .logo{margin-right:0}
+ #homeTop,#composerTop{gap:8px}
+ #composerTop #person{height:35px;font-size:15px;padding-inline:12px;border-radius:13px}
+ #composerTop #close{height:34px;width:34px;flex:none}
+ #inputs,#detail{max-width:425px;width:100%;padding:16px 15px;border-radius:24px;gap:19px}
+ #cutText{font-size:15px;line-height:39px}
+ #cutText:before{width:46px}
+ #railRow{margin-top:4px}
+ #pick button{width:61px;padding:9px;border-radius:18px}
+ #sentence{padding:12px;font-size:20px;height:80px}
+ #memo{height:46px;font-size:16px}
+ #scene #buttons .circle,#scene #save{height:46px}
+ #scene #buttons .circle{width:46px}
+ #treeTop{height:auto;min-height:52px;gap:7px}
+ #treeBack{background:none;margin-left:-7px;width:27px;padding-bottom:4px}
+ #treeDays{padding:3px 8px;font-size:12px}
+ #treePlant:before{display:none}
+ #treePage.big{padding-top:0}
+ #treePage.big #treeTop{height:auto;min-height:48px}
+ #seg{height:26px}#seeFoot{margin-top:5px;gap:4px 8px}
+ #seeWords{padding-left:0}
+ #seeTop{gap:6px;min-height:34px;margin-bottom:5px}
+ #seeTree{padding:7px 8px 8px;border-radius:20px}
+ #seeTop .line{height:32px;font-size:13px;padding-inline:10px}
+ #seeCount{font-size:15px;gap:4px}
+ #seeShape:before,#seeBig:before{display:none}
+ #seeMore{padding-top:7px;gap:7px}
+ #seeMore :is(.yes,.line){height:36px;font-size:14px;padding-inline:9px}
+ #treePage:not(.big) #treeShape{height:clamp(225px,calc(100dvh - 622px),440px)}
+ .guest #treePage:not(.big) #treeShape{height:clamp(220px,calc(100dvh - 585px),420px)}
+ #treeShape{border-radius:16px}
+ #shapeMenu{gap:4px;padding:6px;border-radius:17px}
+ #shapeMenu button{font-size:14px;height:43px}
+ #treePage.big #seeTree{padding:7px 8px 8px}
+ #paperSlot .blank{padding-block:8px}
+ #seeActs .line{padding-inline:10px;font-size:14px}
+}
+@media(max-width:365px){
+ #seeCount:before{display:none}#seeTop{gap:4px}#seeTop .line{padding:0 7px}#treeName{font-size:17px}
+ #composerTop .logo{font-size:19px}#cutText:before{width:38px}
+}
+@media(max-height:730px){
+ #inputs,#detail{gap:12px;padding:12px 13px}
+ #pick button{width:53px}
+ #sentence{height:72px;padding:8px 10px;font-size:19px}
+ #memo{height:41px}
+ #cutText:before{width:40px}#cutText{line-height:32px}
+ #scene #buttons .circle,#scene #save{height:42px}
+ #scene #buttons .circle{width:42px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #detail:not([hidden]),#inputs:not([hidden]),#shapeMenu:not([hidden]),#bellPop:not([hidden]){animation:lt76in .21s ease-out backwards}
+ #empty img{animation:lt76float 4.6s ease-in-out infinite}
+ @keyframes lt76in{from{opacity:.35;translate:0 4px}}
+ @keyframes lt76float{50%{translate:0 -6px;rotate:-4deg}}
+}
+/* 지도 색은 그림의 독립 영역으로 전달된다. */
+:root[data-theme=dark] #treePage{
+ --map-base:#292839;--map-mid:#383248;--map-dot:#b4aad92e;--map-card:#413a53;
+ --map-edge:#faf5ffcc;--map-vine:#afa3d9;--map-focus:#e9dfff;
+ --map-flow:#ffe566;--map-ink:#fffbea;--map-bud:#30433f;--map-plus:#c2f4cc
+}
+@media(max-width:1080px){#seeCount:before{display:none}}
+@media(max-width:760px){#seeCount:before{display:inline-block}}
+@media(max-width:365px){#seeCount:before{display:none}}
+
+/* 심은 뒤에는 댓글 작성줄과 하단 메뉴가 있다. 작은 화면에서 두 동작을 지도 바로 위에 둔다. */
+@media(max-width:760px){
+ #myhome:not(.guest) #treePage:not(.big) #seeTop{order:-2}
+ #myhome:not(.guest) #treePage:not(.big) #seeMore{order:-1;padding:1px 0 8px}
+}
