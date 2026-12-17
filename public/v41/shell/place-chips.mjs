@@ -37,6 +37,28 @@ export function placeRows(trees, { chosen = '', showAll = false, limit = PLACE_C
   return { rows: [...head, ...shown], folded };
 }
 
+// #2830: 칩에 적을 이름 한 벌. 실제 트리 줄은 그 트리 이름을 그대로 쓴다(기본 이름 번역·사용자 이름 유지는 부르는 쪽 nameOf 몫).
+// 자리표(@inbox) 칩만 기본 이름(labels.inbox)을 쓴다 — 이름을 바꾼 inbox 트리도 사용자 이름으로 보인다.
+// 임시 보관함과 이름이 똑같은 내 트리가 있으면 inbox 칩에 labels.inboxMarked를 붙여 둘이 구분되게 한다.
+export function placeChipLabels(rows, { labels = {}, nameOf = tree => tree?.name } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const inboxName = labels.inbox || '';
+  const named = list.map(tree => {
+    if (tree?.id === INBOX_PLACE) return inboxName;
+    const name = String(nameOf(tree) ?? '').trim();
+    return name || (tree?.inbox ? inboxName : '');
+  });
+  const clash = Boolean(inboxName) && list.some((tree, index) => tree?.id !== INBOX_PLACE && !tree?.inbox && named[index] === inboxName);
+  const marked = labels.inboxMarked || inboxName;
+  if (!clash || marked === inboxName) return named;
+  return named.map((label, index) => {
+    const tree = list[index];
+    if (tree?.id === INBOX_PLACE) return marked;
+    if (tree?.inbox && label === inboxName) return marked;
+    return label;
+  });
+}
+
 // host 안을 칩으로 다시 그린다. chosen은 트리 id·INBOX_PLACE·NEW_PLACE 가운데 하나다.
 export function renderPlaceChips(host, { doc = globalThis.document, rows = [], folded = false, chosen = '', labels = {}, nameOf = tree => tree.name, onPick = () => {}, onMore = () => {} } = {}) {
   if (!host || !doc?.createElement) return [];
@@ -51,7 +73,8 @@ export function renderPlaceChips(host, { doc = globalThis.document, rows = [], f
     button.onclick = () => onPick(id);
     return button;
   };
-  const kids = rows.map(tree => chip(tree.id, tree.inbox ? (labels.inbox || nameOf(tree)) : nameOf(tree), tree.id === chosen));
+  const chipLabels = placeChipLabels(rows, { labels, nameOf });
+  const kids = rows.map((tree, index) => chip(tree.id, chipLabels[index], tree.id === chosen));
   if (folded) {
     const more = doc.createElement('button');
     more.type = 'button';
