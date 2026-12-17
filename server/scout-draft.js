@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
+import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 import { EMOTIONS } from '../public/v41/domain.mjs';
 import { parseTag, tagKey } from '../public/v41/tags.mjs';
 import { suggestTagsFromTitle } from '../public/v41/tags.mjs';
@@ -299,7 +300,7 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
   }
 }
 
-export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider, onUsage = null, genericEnabled = false, genericUrl = '', genericKey = '', userHashSecret = '', genericTimeoutMs } = {}) {
+export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider, onUsage = null, genericEnabled = false, genericUrl = '', genericKey = '', userHashSecret = '', genericTimeoutMs, rateLimiter = null } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   // #2407 3단계: 초안 결과 개수만 넘긴다(제목·후보·키 원문은 넘기지 않는다). 실패해도 초안을 막지 않는다.
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
@@ -310,6 +311,7 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
       if (String(req?.path ?? '') !== '/api/scout/draft') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((req?.method ?? 'GET') !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const body = readBody(req);
+      await rateRequest(rateLimiter, { productId, scope: 'scoutDraft', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.scoutDraft });
       const video = body?.video && typeof body.video === 'object' ? body.video : {};
       const title = cleanText(video.title, 300);
       let channel = cleanText(video.channel, 120);
@@ -344,7 +346,7 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
       emitUsage(SCOUT_METRIC[draft?.status] || 'scout_unavailable');
       return { status: 200, body: draft, headers };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
       emitUsage('scout_failed');
       logServerError(error, 'lovetree-scout');
       return { status: 502, body: { error: { code: 'scout_unreachable', message: '초안을 불러오지 못했어요.' } }, headers };

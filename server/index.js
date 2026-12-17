@@ -423,11 +423,12 @@ const noticeService = createNoticeService({
 });
 const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
 const youtubeOembedClient = createYoutubeOembedClient();
-const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeOembedClient });
+// 보안 점검 2026-12-18: 링크 미리보기(oEmbed)도 로그인 사용자 계정 기준 분당 한도를 둔다.
+const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeOembedClient, rateLimiter });
 // 유튜브 데이터 클라이언트는 하나만 만든다 — 핸들러마다 새로 만들면 하루 상한이 갈라져 구글 한도를 넘을 수 있다.
 const youtubeDataClient = createYoutubeDataClient({ onUsage: recordUsage });
 // #822 1단계: 재생목록 미리보기. 장면 후보·자동 태그 핸들러도 이 인스턴스를 받는다.
-const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, onUsage: recordUsage });
+const youtubePlaylistHandler = createYoutubePlaylistHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, onUsage: recordUsage, rateLimiter });
 // #655 2차·#2407: 운영센터 전체 숫자. YouTube 사용량은 위 클라이언트의 usage()·quota()만 읽는다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID, youtubeClient: youtubeDataClient });
 // #2407 1단계: 사용량 엔드포인트는 같은 집계 저장소와 공용 클라이언트, 자동 검토 예약 카운터만 읽는다.
@@ -449,11 +450,11 @@ const youtubeSearchHandler = createYoutubeSearchHandler({
 const youtubePlaylistExportHandler = createYoutubePlaylistExportHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, config: process.env, recordUsage
 });
-const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
-const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
+const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, rateLimiter });
+const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, rateLimiter });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
 // #823: 후보가 부족하면 사이트 전체 가수·노래 태그 이름만 후보로 더한다(회원 정보 없음).
-const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage, genericEnabled: LT_SCOUT_DRAFT_GENERIC_ENABLED === '1', genericUrl: LT_SCOUT_DRAFT_GENERIC_URL, genericKey: LT_SCOUT_DRAFT_GENERIC_KEY, userHashSecret: LOVETREE_PROXY_SECRET });
+const scoutDraftHandler = createScoutDraftHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, draftUrl: LT_AI_DRAFT_URL, draftKey: LT_AI_DRAFT_KEY, client: youtubeDataClient, siteTagsProvider: () => loadSiteTagRows(pool), onUsage: recordUsage, genericEnabled: LT_SCOUT_DRAFT_GENERIC_ENABLED === '1', genericUrl: LT_SCOUT_DRAFT_GENERIC_URL, genericKey: LT_SCOUT_DRAFT_GENERIC_KEY, userHashSecret: LOVETREE_PROXY_SECRET, rateLimiter });
 // #2369: 영상별 자동 태그 읽기 — 로그인 필요, 끝난 행만 돌려준다.
 const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,

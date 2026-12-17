@@ -179,3 +179,37 @@ test('#791 외부 틱톡이 실패하면 서버는 지어내지 않고 오류 �
   const unreachable = createTiktokOembedClient({ fetchImpl: async () => { throw new Error('offline'); } });
   await assert.rejects(() => unreachable.metadata(ID), (error) => error instanceof ApiError && error.code === 'tiktok_unreachable');
 });
+
+test('보안 점검 2026-12-18: 틱톡 oEmbed 요청은 로그인 계정 기준 분당 60회로 제한한다', async () => {
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const limiter = createRateLimiter({ now: () => 1000 });
+  const { call, seen } = handler({ rateLimiter: limiter });
+  const query = { url: 'https://www.tiktok.com/@artist/video/7300000000000000001' };
+  for (let i = 0; i < 60; i += 1) {
+    assert.equal((await call('GET', '/api/tiktok/oembed', { account: 'alice', query })).status, 200);
+  }
+  const blocked = await call('GET', '/api/tiktok/oembed', { account: 'alice', query });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal((await call('GET', '/api/tiktok/oembed', { account: 'bob', query })).status, 200, '다른 사람 한도와 섞이지 않는다');
+  assert.equal(seen.length, 61, '한도가 넘은 요청은 업스트림을 부르지 않는다');
+});
+
+test('보안 점검 2026-12-18: 유튜브·틱톡 oEmbed는 한 계정의 분당 60회 한도를 함께 쓴다', async () => {
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const { createYoutubeOembedHandler } = await import('../server/youtube-oembed.js');
+  const limiter = createRateLimiter({ now: () => 1000 });
+  const authenticate = async (request) => {
+    const account = request?.headers?.account;
+    if (!account) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
+    return { productId: 'lovetree-test', subjectId: account };
+  };
+  const youtube = createYoutubeOembedHandler({ authenticate, productId: 'lovetree-test', client: { metadata: async (videoId) => ({ videoId }) }, rateLimiter: limiter });
+  const tiktok = createTiktokOembedHandler({ authenticate, productId: 'lovetree-test', client: { metadata: async () => ({ videoId: ID }) }, rateLimiter: limiter });
+  const yt = () => youtube({ method: 'GET', path: '/api/youtube/oembed', query: new URLSearchParams({ v: 'abcdefghijk' }), headers: { account: 'alice' } });
+  const tt = () => tiktok({ method: 'GET', path: '/api/tiktok/oembed', query: new URLSearchParams({ url: 'https://www.tiktok.com/@artist/video/7300000000000000001' }), headers: { account: 'alice' } });
+  for (let i = 0; i < 55; i += 1) assert.equal((await yt()).status, 200);
+  for (let i = 0; i < 5; i += 1) assert.equal((await tt()).status, 200);
+  assert.equal((await tt()).status, 429, '유튜브에서 55번 쓴 계정은 틱톡 6번째에서 막힌다');
+});

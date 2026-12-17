@@ -2,6 +2,7 @@ import { ApiError } from './errors.js';
 import { logServerError } from './error-log.js';
 import { parsePrincipal } from './principal.js';
 import { youtubePlaylistId } from './youtube-data.js';
+import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 
 // 공개 재생목록 미리보기 — 주소 하나를 받아 담을 수 있는 영상 목록만 돌려준다(#822 1단계).
 // - 읽기는 공통 호출부(server/youtube-data.js)만 거친다: playlistItems로 목록을 받고 videos로
@@ -19,7 +20,7 @@ function errorBody(error) {
   return reason ? { code: error.code, message: error.message, details: { reason } } : { code: error.code, message: error.message };
 }
 
-export function createYoutubePlaylistHandler({ authenticate, productId, client, onUsage = null } = {}) {
+export function createYoutubePlaylistHandler({ authenticate, productId, client, onUsage = null, rateLimiter = null } = {}) {
   if (!client) throw new Error('youtube client가 필요합니다.');
   const resolved = client;
   // #2407 3단계: 가져오기 성공·실패 개수만 넘긴다(목록 주소·제목은 넘기지 않는다). 실패해도 흐름을 막지 않는다.
@@ -28,12 +29,13 @@ export function createYoutubePlaylistHandler({ authenticate, productId, client, 
   return async function request(request) {
     let attempted = false;
     try {
-      parsePrincipal(await authenticate(request ?? {}), productId);
+      const principal = parsePrincipal(await authenticate(request ?? {}), productId);
       if (String(request?.path ?? '') !== '/api/youtube/playlist') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((request?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const value = String(request?.query?.get?.('url') ?? '').trim() || String(request?.query?.get?.('list') ?? '').trim();
       const playlistId = youtubePlaylistId(value);
       if (!playlistId) throw new ApiError(400, 'youtube_playlist', '재생목록 주소를 확인해 주세요.');
+      await rateRequest(rateLimiter, { productId, scope: 'youtubePlaylist', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.youtubePlaylist });
       attempted = true;
 
       const listed = await resolved.playlistItems({ playlistId });
@@ -67,7 +69,7 @@ export function createYoutubePlaylistHandler({ authenticate, productId, client, 
       };
     } catch (error) {
       if (attempted) emitUsage('playlist_import_failed');
-      if (error instanceof ApiError) return { status: error.status, body: { error: errorBody(error) }, headers: ERROR_HEADERS };
+      if (error instanceof ApiError) return { status: error.status, body: { error: errorBody(error) }, headers: retryAfterHeaders(ERROR_HEADERS, error) };
       logServerError(error, 'lovetree-youtube');
       return { status: 503, body: { error: { code: 'youtube_unavailable', message: '지금은 불러올 수 없어요.' } }, headers: ERROR_HEADERS };
     }

@@ -34,6 +34,19 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   videoAutoTagsRead: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}]),
     ip: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // 보안 점검 2026-12-18: 링크 미리보기(oEmbed) — 화면 열기·미리보기 몇 번은 넉넉히 지나간다(계정당 분당 60).
+  // 유튜브·틱톡·비메오가 한 통(curl)을 쓰고, 로그인 사용자 기준으로 센다.
+  oembed: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:60_000}])
+  }),
+  // 재생목록 미리보기 — 한 번에 최대 50곱을 읽는 무거운 조회다(계정당 분당 20).
+  youtubePlaylist: Object.freeze({
+    account: Object.freeze([{limit:20,windowMs:60_000}])
+  }),
+  // 스카우트 초안(태그 제안) — AI 창구를 부른다(계정당 분당 10).
+  scoutDraft: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:60_000}])
   })
 });
 

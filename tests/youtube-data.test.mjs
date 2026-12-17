@@ -884,3 +884,27 @@ test('#2566 검색 핸들러: 키 없음·구글 한도·실패는 같은 안내
   assert.equal(answer.status, 503);
   assert.equal(answer.body.error.message, YOUTUBE_SEARCH_UNAVAILABLE_MESSAGE, '클라이언트가 없어도 같은 안내');
 });
+
+test('보안 점검 2026-12-18: 재생목록 미리보기는 로그인 계정 기준 분당 20회로 제한한다', async () => {
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const limiter = createRateLimiter({ now: () => 1000 });
+  let subject = 'bob';
+  let calls = 0;
+  const client = {
+    async playlistItems() { calls += 1; return { items: [], skipped: 0, totalResults: 0, truncated: false }; },
+    async videos() { return []; }
+  };
+  const handler = createYoutubePlaylistHandler({
+    productId: 'lovetree-test', client, rateLimiter: limiter,
+    authenticate: async () => ({ productId: 'lovetree-test', subjectId: subject })
+  });
+  const url = 'https://www.youtube.com/playlist?list=' + PLAYLIST;
+  for (let i = 0; i < 20; i += 1) assert.equal((await handler(playlistRequest(url))).status, 200);
+  const blocked = await handler(playlistRequest(url));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal(calls, 20, '한도가 넘은 요청은 업스트림을 부르지 않는다');
+  subject = 'carol';
+  assert.equal((await handler(playlistRequest(url))).status, 200, '다른 사람 한도와 섞이지 않는다');
+});

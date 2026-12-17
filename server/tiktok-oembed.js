@@ -10,6 +10,7 @@ import { logServerError } from './error-log.js';
 // - 돌려주는 필드는 화이트리스트(제목·올린 사람·썸네일·영상 번호·정식 주소)뿐이다.
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
+import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 
 export const TIKTOK_VIDEO_ID = /^\d{19}$/;
 const TIKTOK_HOSTS = new Set(['www.tiktok.com', 'tiktok.com', 'm.tiktok.com']);
@@ -289,7 +290,7 @@ export function createTiktokOembedClient({ fetchImpl = (...args) => fetch(...arg
   };
 }
 
-export function createTiktokOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now } = {}) {
+export function createTiktokOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now, rateLimiter = null } = {}) {
   const resolved = client ?? createTiktokOembedClient({ fetchImpl, timeoutMs, ttlMs, now });
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_TTL_MS;
   const headers = { 'cache-control': `private, max-age=${Math.floor(effectiveTtl / 1000)}`, 'x-content-type-options': 'nosniff' };
@@ -297,15 +298,16 @@ export function createTiktokOembedHandler({ authenticate, productId, client, fet
 
   return async function request(request) {
     try {
-      parsePrincipal(await authenticate(request ?? {}), productId);
+      const principal = parsePrincipal(await authenticate(request ?? {}), productId);
       if (String(request?.path ?? '') !== '/api/tiktok/oembed') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((request?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const value = String(request?.query?.get?.('url') ?? '').trim() || String(request?.query?.get?.('v') ?? '').trim();
       if (!value || (!tiktokVideoId(value) && !tiktokShortUrl(value))) throw new ApiError(400, 'tiktok_id', 'TikTok 영상 주소가 필요해요.');
+      await rateRequest(rateLimiter, { productId, scope: 'oembed', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.oembed });
 
       return { status: 200, body: await resolved.metadata(value), headers };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: errorHeaders };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(errorHeaders, error) };
       logServerError(error, 'lovetree-tiktok');
       return { status: 502, body: { error: { code: 'tiktok_unreachable', message: '영상 정보를 불러오지 못했어요.' } }, headers: errorHeaders };
     }

@@ -11,6 +11,7 @@ import { logServerError } from './error-log.js';
 //   도메인일 때만 남긴다. 원본 HTML·저자 주소 등은 노출하지 않는다.
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
+import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 
 export const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
@@ -202,7 +203,7 @@ export function createYoutubeThumbSizeClient({ fetchImpl = (...args) => fetch(..
   };
 }
 
-export function createYoutubeOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now } = {}) {
+export function createYoutubeOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now, rateLimiter = null } = {}) {
   const resolved = client ?? createYoutubeOembedClient({ fetchImpl, timeoutMs, ttlMs, now });
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_TTL_MS;
   const headers = { 'cache-control': `private, max-age=${Math.floor(effectiveTtl / 1000)}`, 'x-content-type-options': 'nosniff' };
@@ -212,16 +213,17 @@ export function createYoutubeOembedHandler({ authenticate, productId, client, fe
 
   return async function request(request) {
     try {
-      parsePrincipal(await authenticate(request ?? {}), productId);
+      const principal = parsePrincipal(await authenticate(request ?? {}), productId);
       if (String(request?.path ?? '') !== '/api/youtube/oembed') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((request?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const value = String(request?.query?.get?.('v') ?? '').trim() || String(request?.query?.get?.('url') ?? '').trim();
       const videoId = youtubeVideoId(value);
       if (!videoId) throw new ApiError(400, 'youtube_id', 'YouTube 영상 주소나 11자리 영상 id가 필요해요.');
+      await rateRequest(rateLimiter, { productId, scope: 'oembed', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.oembed });
 
       return { status: 200, body: await resolved.metadata(videoId), headers };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: errorHeaders };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(errorHeaders, error) };
       logServerError(error, 'lovetree-youtube');
       return { status: 502, body: { error: { code: 'youtube_unreachable', message: '영상 정보를 불러오지 못했어요.' } }, headers: errorHeaders };
     }
