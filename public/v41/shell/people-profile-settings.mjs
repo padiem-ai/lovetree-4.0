@@ -2,6 +2,8 @@
 // 서버 길: GET·PUT /api/community/me/profile. 모양 검사(줄바꿈·주소·이메일·전화번호)와 대표 트리 자격(내 트리·공개·소개 켬·둘러보기에 나옴)은
 // 서버가 다시 한다 — 화면은 글자 수만 미리 세고, 서버가 준 오류 코드를 사전 문구로 바꾼다.
 // 로그아웃 상태에서는 칸을 숨긴다. 설정 창이 열려 있으면 토스트가 숨겨지므로, 저장 결과는 칸 안의 한 줄(role=status)로 알린다.
+// 프로필 탭은 큰 화면에서 이미 창 높이를 거의 다 쓴다. 다른 탭과 같은 비율(#987 큰 화면 비율)을 지키려고, 칸은 접힌 채로 두고
+// 공개 아이디 저장 단추 옆 '내 프로필' 단추(aria-expanded)로 연다. 단추가 없는 옛 화면에서는 칸을 바로 보인다.
 import {createCommunityApi} from '../community-api.mjs';
 import {t,onLangChange} from '../i18n/index.mjs';
 
@@ -28,6 +30,10 @@ export function peopleProfileErrorKey(answer){
 
 export function mountPeopleProfileSettings({$,api=createCommunityApi({})}={}){
  const section=()=>$('account-settings-people-profile');
+ const toggle=()=>$('people-profile-toggle');
+ let available=false;
+ let open=false;
+ let toggleBound=false;
  let profile=null;
  let state='loading';
  let busy=false;
@@ -73,7 +79,21 @@ export function mountPeopleProfileSettings({$,api=createCommunityApi({})}={}){
   nodes.form.addEventListener('submit',event=>{event.preventDefault();void save();});
   return true;
  }
- function setSection(shown){const box=section();if(box)box.hidden=!shown;}
+ function paintOpen(){
+  const box=section(),button=toggle();
+  if(button){button.hidden=!available;button.setAttribute('aria-expanded',String(available&&open));}
+  if(box)box.hidden=!(available&&(open||!button));
+ }
+ function bindToggle(){
+  const button=toggle();
+  if(!button||toggleBound)return;
+  toggleBound=true;
+  button.addEventListener('click',()=>{
+   open=!open;paintOpen();
+   if(open)section()?.scrollIntoView?.({block:'nearest'});
+  });
+ }
+ function setSection(shown){available=!!shown;bindToggle();paintOpen();}
  function paintCount(){
   const used=bioLength(nodes.bio.value.trim());
   nodes.count.textContent=t('settings.peopleProfileBioCount',{count:used,max:PEOPLE_PROFILE_BIO_MAX});
@@ -152,6 +172,8 @@ export function mountPeopleProfileSettings({$,api=createCommunityApi({})}={}){
   // 로그아웃 상태면 요청하지 않고 칸을 숨긴다.
   if(document.body?.dataset?.member!=='in'){setSection(false);state='login';return;}
   if(!build())return;
+  // 설정을 열 때마다 접힌 채로 시작한다.
+  open=false;
   setSection(true);
   state='loading';busy=false;pendingTree=null;paint();
   nodes.error.textContent='';nodes.status.textContent='';

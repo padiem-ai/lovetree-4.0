@@ -61,6 +61,13 @@ async function openProfileTab(page) {
   await openHeaderSettings(page, { menuTimeout: 5000 });
   await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
   await page.click('#settings-tab-profile');
+  // 프로필 탭의 큰 화면 비율(#987)을 지키려고 '내 프로필' 칸은 접힌 채로 시작하고, 공개 아이디 저장 단추 옆 단추로 연다.
+  const toggle = page.locator('#people-profile-toggle');
+  await toggle.waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false', '처음에는 접혀 있다');
+  assert.equal(await page.locator('#account-settings-people-profile').isHidden(), true, '접혀 있으면 칸이 보이지 않는다');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '누르면 펼쳐진다');
   await page.locator('#people-profile-form').waitFor({ state: 'visible', timeout: 10000 });
 }
 // '내 프로필' 칸 안의 수치: 가로 넘침, 누를 수 있는 것의 크기, 12px 미만 글자, undefined·null·NaN.
@@ -183,6 +190,7 @@ test('#2824 D 설정 내 프로필: 로그아웃 상태에서는 칸이 숨고 �
     await guest.goto(base + '/v41/');
     await guest.waitForFunction(() => document.body.dataset.member === 'out');
     assert.notEqual(await guest.getAttribute('#account-settings-people-profile', 'hidden'), null, '로그아웃이면 내 프로필 칸은 숨김 상태다');
+    assert.notEqual(await guest.getAttribute('#people-profile-toggle', 'hidden'), null, '로그아웃이면 내 프로필 여닫기 단추도 숨김 상태다');
     assert.equal(asked.filter(path => path === '/api/community/me/profile').length, 0, '로그아웃이면 내 프로필을 묻지 않는다');
   } finally { await browser.close(); server.close(); }
 });
