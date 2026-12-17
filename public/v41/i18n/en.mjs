@@ -299,6 +299,7 @@ export default {
   'account.tryView': 'Try view',
   'account.todayJournal': "Today's journal",
   'account.home': 'Home',
+  'account.v5Preview': 'Preview the new LoveTree 5',
   'account.logout': 'Log out',
   'account.tierFree': 'Free',
   'account.tierPlus': 'Plus',

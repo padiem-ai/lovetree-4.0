@@ -1,2 +1,11 @@
 # 2026-11-08 #231 1.5단계 ⑥: 안쪽 화면 사본(design/views/)을 지웠다. 옛 주소로 들어와도 같은 화면을 연다.
 /v41/design/views/* /v41/views/:splat 301
+# 2026-12-18 #2840 러브트리 5 (1 이식): /v5/ 안의 화면 주소는 모두 같은 한 쪽(/v5/index.html)이 그린다.
+/v5/door /v5/ 200
+/v5/space /v5/ 200
+/v5/tree /v5/ 200
+/v5/new /v5/ 200
+/v5/result /v5/ 200
+/v5/room /v5/ 200
+/v5/mix /v5/ 200
+/v5/moments /v5/ 200

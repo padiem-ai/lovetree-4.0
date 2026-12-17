@@ -1,0 +1,93 @@
+'use strict';
+// 내 트리와 초안. 저장은 account.js 로만 나가고, 심기 전의 초안과 받은 링크만 이 브라우저에 둔다.
+const Store=(()=>{
+ const NAME='내 트리';
+ let me=null,trees=[];
+ async function load(){
+   me=await account.current();
+   trees=me?await account.list():[]
+ }
+ async function enter(name){
+   me=await account.enter(name);
+   const loose=gotAll()[''];
+   if(Array.isArray(loose)&&loose.length){setGot(list=>[...loose,...list.filter(h=>!loose.includes(h))]);setGot(()=>[],'')}
+   await load()
+ }
+ async function leave(){await account.leave();me=null;trees=[]}
+ async function lemon(characterId){await account.lemon(characterId);await load()}
+
+ // 초안: 심기 전의 트리 하나
+ function draft(){
+   const v=readJson('draft',null);
+   if(!v||!Array.isArray(v.moments)||!v.moments.length||!v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey)))return null;
+   return {kind:'basic',name:v.name||NAME,skin:v.skin||'mind',moments:v.moments,looks:v.looks||{},loose:v.loose||[],draft:true,mine:true,key:'',who:'',characterId:'wave'}
+ }
+ const setDraft=v=>storeLocal('draft',v&&v.moments.length?JSON.stringify({name:v.name,skin:v.skin,moments:v.moments,looks:v.looks,loose:v.loose}):null);
+ // 방금 끝낸 놀이: 심기 전까지 이 브라우저에 하나만 둔다.
+ function result(){
+   const v=readJson('result',null);
+   return v?.play&&v.moments?.length?{loose:[],looks:{},...v,draft:true,made:true,mine:true,key:'',who:''}:null
+ }
+ const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus}):null);
+ // 심기 전의 트리(초안 · 놀이 결과)를 고친다.
+ function edit(tree,change){const v=tree.made?result():draft();change(v);if(tree.made)setResult(v);else setDraft(v)}
+
+ const basic=(name)=>trees.find(t=>t.kind==='basic'&&!t.play&&!t.copied&&t.name===name);
+ function freeName(){
+   let name=NAME;
+   for(let n=2;trees.some(t=>t.name===name);n++)name=NAME+' '+n;
+   return name
+ }
+ // 순간을 트리에 더한다. 번호가 없으면 이름이 같은 내 트리에, 그것도 없으면 새 트리에. 트리 번호를 돌려준다.
+ async function put({key,name,fresh,skin},moments){
+   const same=key||(!fresh&&basic(name||NAME)?.key);
+   const done=same?await account.add(same,moments):await account.save({name:name||(fresh?freeName():NAME),skin,moments});
+   await load();return done.key
+ }
+ // 초안을 심는다. 방금 담은 순간이 at 이다.
+ async function plantDraft(){
+   const d=draft(),at=d.moments.at(-1).momentKey,same=basic(d.name);
+   let key=same?.key;
+   if(same)await account.add(key,d.moments);else key=(await account.save({name:d.name,skin:d.skin,moments:d.moments,looks:d.looks,loose:d.loose})).key;
+   await load();setDraft(null);return {path:'/tree?t='+key,at}
+ }
+ // 놀이 결과를 심는다. 도전 링크로 온 판이면 보낸 사람의 종에 알린다.
+ async function plantResult(){
+   const d=result(),{key}=await account.save({name:d.name,kind:'play',skin:d.skin,moments:d.moments,looks:d.looks,loose:d.loose,play:{...d.play,versus:d.versus||undefined}},d.dare,Arcade.visitor());
+   await load();setResult(null);return {path:'/tree?t='+key,at:d.play.big??undefined}
+ }
+ // 받은 트리를 내 공간에 심는다.
+ async function take(t){
+   const {key}=t.key?await account.take(t.key):await account.save({name:t.name,kind:t.kind,skin:t.skin,moments:t.moments.map(m=>({...m,momentKey:newKey()}))});
+   if(t.given)setGot(list=>list.filter(h=>idOf(h)!==t.given));
+   await load();return key
+ }
+
+ // 예전 링크로 받은 트리: 별명별로 이 브라우저에 둔다.
+ const gotAll=()=>{const v=readJson('got',{});return v&&typeof v==='object'&&!Array.isArray(v)?v:{}};
+ function setGot(change,who=me?.name||''){
+   const all=gotAll();all[who]=change(Array.isArray(all[who])?all[who]:[]).slice(0,30);
+   storeLocal('got',JSON.stringify(all))
+ }
+ const idOf=hash=>{let h=0x811c9dc5;for(const c of hash)h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return h.toString(36)};
+ const dress=(v,given)=>({...v,key:'',given,mine:false,who:v.who||'',characterId:v.characterId||'wave',loose:[]});
+ const got=()=>(Array.isArray(gotAll()[me?.name||''])?gotAll()[me?.name||'']:[]).map(h=>{const v=decodeTree(h);return v&&dress(v,idOf(h))}).filter(Boolean);
+ function give(hash){
+   if(!decodeTree(hash))return '';
+   setGot(list=>[hash,...list.filter(h=>h!==hash)]);return idOf(hash)
+ }
+ // 대문의 트리는 s0, s1 …
+ function given(id){
+   const n=/^s(\d+)$/.exec(id);
+   return n?SITE.trees[n[1]]&&dress(SITE.trees[n[1]],id):got().find(t=>t.given===id)||null
+ }
+ // 내가 담은 순간을 모두 섞은 것. 댓글과 마음은 원래 트리를 따라간다.
+ function mix(){
+   const all=trees.flatMap(t=>t.moments.map(m=>({...m,home:{key:t.key,name:t.name}})));
+   for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+   return all.length?{kind:'mix',mix:true,mine:true,key:'',name:'랜덤으로 이어 보기',who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
+ }
+ const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
+ return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,
+   get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
+})();
