@@ -69,15 +69,16 @@ test('#868 순간 추가 창 미리보기·연결 이유 숫자 확인', { skip:
         return {
           boxW: Math.round(box.width),
           boxH: Math.round(box.height),
-          ratio: Math.round((img.width / box.width) * 100),
+          imgW: Math.round(img.width),
           dialogs
         };
       });
       // #1858: 넓은 화면(781px 이상)의 빈 미리보기는 88px로 낮췄고, 휴대폰(780px 이하)은 120px 그대로다.
       const emptyHeight = width > 780 ? 88 : 120;
       assert.equal(before, emptyHeight, `주소 전 빈 미리보기 높이 ${width}에서 ${emptyHeight}px`);
-      assert.ok(Math.abs(after.boxH - after.boxW * 9 / 16) <= 8, `주소 후 ${after.boxH} ≈ ${after.boxW}의 16:9`);
-      assert.ok(after.ratio >= 95, `미리보기 img가 칸 폭의 ${after.ratio}%`);
+      // #2788 후속: 주소를 넣으면 큰 썸네일 대신 작은 한 줄(썸네일 약 160×90 + 제목·채널)로 보인다.
+      assert.ok(after.boxH <= 150, `주소 후 미리보기는 작은 한 줄: ${after.boxH}`);
+      assert.ok(after.imgW > 0 && after.imgW <= 170, `미리보기 썸네일은 160px 안팎: ${after.imgW}`);
       assert.ok(relation.placeholder.length > 0, '연결 이유 placeholder 있음');
       assert.ok(relation.hint.length > 0, '연결 이유 도움말 있음');
       assert.deepEqual(after.dialogs, ['write-panel'], '열린 dialog는 순간 추가 하나');

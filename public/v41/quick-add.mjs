@@ -36,7 +36,6 @@ export const QUICK_FIRST_TREE_LINE = t('quickAdd.firstTree');
 export function quickTreeAfterText(momentTitle, name) { return t('quickAdd.treeAfter', {momentTitle, name}); }
 // #2626 6: 바로 저장 단추와 확인 창 단추의 차이를 이름으로 보인다 — 트리 이름은 위 줄이 말한다.
 export const QUICK_SUBMIT_TEXT = t('quickAdd.submit');
-export const QUICK_SCOUT_TEXT = t('quickAdd.scout');
 export function quickSubmitText() { return QUICK_SUBMIT_TEXT; }
 // #2626 2: '늘 열릴 트리' 별표 — 목록의 각 트리 옆에 하나만 표시한다(화면 읽기용 이름 포함).
 export const QUICK_STAR_TEXT = '★';

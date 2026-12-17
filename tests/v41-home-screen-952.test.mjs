@@ -3075,7 +3075,7 @@ test('#2372 첫 트리 안내 — 순간이 최소 수에 닿으면 카드가 �
 // #2372 결정 변경(2026-12-10): 공개 질문 대신 첫 트리 생김 알림(토스트) 한 번.
 const CREATED_NOTICE_2372 = '첫 트리가 생겼어요';
 
-async function dipViaScout2372(h, url, { viaGuide = true } = {}) {
+async function dipViaEasy2372(h, url, { viaGuide = true } = {}) {
   if (viaGuide) {
     await h.frameLocator.locator('#lt-first-tree-guide [data-act="easy"]').click();
   } else {
@@ -3083,14 +3083,11 @@ async function dipViaScout2372(h, url, { viaGuide = true } = {}) {
   }
   await h.page.waitForSelector('#write-panel[open]', { timeout: 15000 });
   await h.page.locator('#quick-url').fill(url);
-  await h.page.waitForFunction(() => !document.getElementById('quick-scout')?.disabled, null, { timeout: 15000 });
-  await h.page.locator('#quick-scout').click();
-  await h.page.waitForSelector('#scout-panel[open]', { timeout: 15000 });
-  await h.page.waitForTimeout(1500);
-  const titleNow = await h.page.locator('#scout-title-input').inputValue().catch(() => '');
-  if (!titleNow.trim()) await h.page.locator('#scout-title-input').fill('시험 순간 2372');
-  await h.page.locator('#scout-save').click();
-  await h.page.waitForFunction(() => !document.getElementById('scout-panel')?.open, null, { timeout: 20000 });
+  // #2788 후속: 옛 확인 창 대신 쉬운 추가 담기로 담는다(고른 곳은 지금 트리).
+  await h.page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 15000 });
+  const before = await h.page.evaluate(() => (window.LT41?.trees || []).reduce((n, tree) => n + (tree.moments || []).length, 0));
+  await h.page.locator('#quick-submit').click();
+  await h.page.waitForFunction((n) => (window.LT41?.trees || []).reduce((m, tree) => m + (tree.moments || []).length, 0) > n, before, { timeout: 20000 });
 }
 
 async function toastState2372(h) {
@@ -3132,7 +3129,7 @@ function contrastRatio2372(fgValue, bgValue, underValue) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-test('#2372 첫 트리 알림 — 쉬운 추가 스카우트로 2개째를 담으면 한 번 뜨고 질문은 없으며 다시 담아도 다시 뜨지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+test('#2372 첫 트리 알림 — 쉬운 추가로 2개째를 담으면 한 번 뜨고 질문은 없으며 다시 담아도 다시 뜨지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
   try {
@@ -3142,7 +3139,7 @@ test('#2372 첫 트리 알림 — 쉬운 추가 스카우트로 2개째를 담�
       const card = h.frameLocator.locator('#lt-first-tree-guide');
       await card.waitFor({ state: 'visible', timeout: 15000 });
       assert.equal(await card.locator('.lt-first-tree-progress').textContent(), '순간 1/2');
-      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
+      await dipViaEasy2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
       await waitNotice2372(h);
       const shown = await toastState2372(h);
       assert.ok(shown.text.includes('첫 트리가 생겼어요'), '#2372 첫 트리 알림이 뜬다: ' + shown.text);
@@ -3167,8 +3164,8 @@ test('#2372 첫 트리 알림 — 쉬운 추가 스카우트로 2개째를 담�
       await h.page.waitForTimeout(2000);
       let again = await toastState2372(h);
       assert.ok(!(again && !again.hidden && again.text.includes(CREATED_NOTICE_2372)), '#2372 새로고침 뒤 알림이 다시 뜨지 않는다');
-      // 3개째를 평소 길로 담아도 다시 뜨지 않는다(스카우트 자체 토스트는 달라도 알림 문구는 없어야 한다).
-      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=76', { viaGuide: false });
+      // 3개째를 평소 길로 담아도 다시 뜨지 않는다(담은 안내는 달라도 알림 문구는 없어야 한다).
+      await dipViaEasy2372(h, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=76', { viaGuide: false });
       await h.page.waitForTimeout(3000);
       again = await toastState2372(h);
       assert.ok(!(again && again.text.includes(CREATED_NOTICE_2372)), '#2372 3개째 담기 뒤에도 알림이 다시 뜨지 않는다: ' + (again && again.text));
@@ -3182,7 +3179,7 @@ test('#2372 첫 트리 알림 — 처음부터 기준 이상인 계정은 담아
   try {
     const h = await boot2372(browser, { width: 1440, theme: 'night', trees: [tree952({ subject: '두 개', count: 2 })], userAgent: ANDROID_UA_2372 });
     try {
-      await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: false });
+      await dipViaEasy2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: false });
       await h.page.waitForTimeout(3000);
       const st = await toastState2372(h);
       assert.ok(!(st && st.text.includes(CREATED_NOTICE_2372)), '#2372 튜토리얼이 끝난 뒤 담을 때는 알림이 뜨지 않는다: ' + (st && st.text));
@@ -3200,7 +3197,7 @@ test('#2372 첫 트리 알림 — 1440·390 × 밤·정원 화면에서 글자 1
       const tag = `#2372 ${width} ${theme}`;
       const h = await boot2372(browser, { width, theme, trees: [tree952({ subject: '한 개', count: 1 })], userAgent: ANDROID_UA_2372 });
       try {
-        await dipViaScout2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
+        await dipViaEasy2372(h, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=76', { viaGuide: true });
         await waitNotice2372(h);
         const st = await toastState2372(h);
         assert.ok(st && !st.hidden && st.text.includes(CREATED_NOTICE_2372), tag + ': 알림이 보인다');

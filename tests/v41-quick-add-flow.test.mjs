@@ -115,7 +115,9 @@ function previewParts(els) {
   const meta = nodes.find((node) => node.className === 'quick-preview-meta') || null;
   const tag = meta?.children?.find((node) => node.className === 'quick-preview-tag') || null;
   const title = meta?.children?.find((node) => node.className === 'quick-preview-title') || null;
-  return { nodes, media, meta, tag, title };
+  const channel = meta?.children?.find((node) => node.className === 'quick-preview-channel') || null;
+  const expand = meta?.children?.find((node) => node.className === 'quick-preview-expand') || null;
+  return { nodes, media, meta, tag, title, channel, expand };
 }
 
 test('진입(#425): 서버·편집 가능이면 한 창을 열고, 탭은 설정값(없으면 쉬운 추가)으로 둔다', async () => {
@@ -193,7 +195,7 @@ test('끌어다 놓기(#425 2번): 사진은 늘 자세한 추가로 가고, 주
   } finally { plain.restore(); }
 });
 
-test('미리보기: YouTube·Shorts는 썸네일+금테 태그+제목, 링크는 태그+제목, 지원 안 함은 같은 틀에 안내', () => {
+test('미리보기: YouTube·Shorts는 작은 한 줄(썸네일+제목+채널+크게 보기), 링크는 태그+제목, 지원 안 함은 같은 틀에 안내', () => {
   const h = harness();
   try {
     h.els['quick-url'].value = URL_OK;
@@ -203,7 +205,10 @@ test('미리보기: YouTube·Shorts는 썸네일+금테 태그+제목, 링크는
     assert.equal(parts.media.children[0].tagName, 'img');
     assert.equal(parts.media.children[0].referrerPolicy, 'no-referrer');
     assert.equal(parts.media.children[0].src, 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg', '썸네일은 기존 describe 판정을 쓴다');
-    assert.equal(parts.tag.textContent, 'YOUTUBE', '금테 태그');
+    assert.equal(parts.tag, null, '#2788 후속: 영상 줄에는 태그 대신 채널과 크게 보기');
+    assert.ok(parts.channel, '채널 자리');
+    assert.equal(parts.expand.textContent, '▶ 크게 보기');
+    assert.equal(h.els['quick-preview'].dataset.video, 'yes');
     assert.equal(parts.title.textContent, FALLBACK_TITLE, 'oEmbed 전에는 저장 제목과 같은 기존 규칙');
     assert.equal(h.els['quick-submit'].disabled, false, '담을 수 있는 주소면 버튼이 눌린다');
     assert.equal(h.els['quick-paste'].textContent, QUICK_CLEAR_LABEL, '값이 생기면 알약은 지우기');
@@ -211,7 +216,8 @@ test('미리보기: YouTube·Shorts는 썸네일+금테 태그+제목, 링크는
     h.els['quick-url'].value = URL_SHORTS;
     h.els['quick-url'].listeners.input[0]();
     parts = previewParts(h.els);
-    assert.equal(parts.tag.textContent, 'YOUTUBE · SHORTS', 'Shorts는 모양까지 보여 준다');
+    assert.equal(h.els['quick-preview'].dataset.state, 'youtube', 'Shorts도 같은 작은 영상 줄');
+    assert.ok(parts.expand);
 
     h.els['quick-url'].value = 'https://example.com/a';
     h.els['quick-url'].listeners.input[0]();
@@ -319,7 +325,8 @@ test('붙여넣기 알약: 값이 있으면 지우기, 비었으면 클립보드
     assert.equal(paste.els['quick-url'].value, URL_SHORTS, '앞뒤 공백은 지운다');
     assert.equal(paste.els['quick-paste'].textContent, QUICK_CLEAR_LABEL);
     const parts = previewParts(paste.els);
-    assert.equal(parts.tag.textContent, 'YOUTUBE · SHORTS', '읽은 주소로 바로 미리보기');
+    assert.equal(paste.els['quick-preview'].dataset.video, 'yes', '읽은 주소로 바로 미리보기');
+    assert.ok(parts.expand);
     assert.ok(paste.els['quick-url'].focused);
   } finally { paste.restore(); }
 

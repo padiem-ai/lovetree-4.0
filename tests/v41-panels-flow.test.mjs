@@ -273,7 +273,8 @@ test('setEditorMode 표: 파일 전송 중·입력 있음이면 바꾸지 않고
     // #1097: 제목은 접히지 않는다 — 더 적기 접힘 없이 제목이 항상 보인다(#638의 접힘 불편을 없앤다).
     assert.equal(add.elements['moment-management'].hidden, true);
     assert.equal(add.calls.reset, 1, '업로드 상태를 비운다');
-    assert.match(add.elements['editor-context'].textContent, /^새 순간 추가 · /);
+    // #2788: 앞 순간을 고르지 않은 추가는 머리 줄에 이어짐을 쓰지 않는다.
+    assert.equal(add.elements['editor-context'].textContent, '');
   } finally { add.restore(); }
 
   const edit = harness({});

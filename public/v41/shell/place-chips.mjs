@@ -1,0 +1,66 @@
+// #2788 후속: '어디에 담을까요?' 칩 한 벌 — 자세한 추가·쉬운 추가·찾아서 추가가 같은 부품을 쓴다.
+// 차례: 모아둔 순간 → 자주 쓴 내 트리(순간이 많은 차례, 최대 4개) → 더 보기 → + 새 트리 만들기.
+// 이 파일은 줄 세우기와 칩 그리기만 맡는다. 무엇을 골랐는지·저장은 부르는 쪽이 들고 있다.
+
+export const PLACE_CHIP_LIMIT = 4;
+// 아직 없는 '모아둔 순간'(첫 담기 때 만들어진다)과 '+ 새 트리 만들기' 칩의 표시값.
+export const INBOX_PLACE = '@inbox';
+export const NEW_PLACE = '@new';
+// 지난번 담은 곳 — 쉬운 추가·자세한 추가가 함께 쓴다(예전 자세한 추가 칸은 읽기만 한다).
+export const LAST_PLACE_KEY = 'lt41.lastAddPlace';
+const OLD_DETAILED_KEY = 'lt41.detailedAddTreeId';
+
+export function readLastPlace(storage = globalThis.localStorage) {
+  try { return storage?.getItem?.(LAST_PLACE_KEY) || storage?.getItem?.(OLD_DETAILED_KEY) || ''; } catch { return ''; }
+}
+export function rememberPlace(treeId, storage = globalThis.localStorage) {
+  try { if (treeId) storage?.setItem?.(LAST_PLACE_KEY, treeId); } catch { /* 기억 못 하면 다음에 기본 자리로 연다 */ }
+}
+
+// trees: [{id, name, inbox, count}] → 칩 줄. 모아둔 순간이 없으면 withInbox일 때 INBOX_PLACE 칩을 맨 앞에 둔다.
+// 고른 트리가 접힌 쪽에 있으면 넷째 자리를 그 트리로 바꿔 늘 보이게 한다.
+export function placeRows(trees, { chosen = '', showAll = false, limit = PLACE_CHIP_LIMIT, withInbox = true } = {}) {
+  const list = Array.isArray(trees) ? trees.filter(tree => tree?.id) : [];
+  const inbox = list.find(tree => tree.inbox);
+  const others = list.filter(tree => !tree.inbox)
+    .map((tree, index) => ({ tree, index }))
+    .sort((a, b) => (Number(b.tree.count) || 0) - (Number(a.tree.count) || 0) || a.index - b.index)
+    .map(entry => entry.tree);
+  let shown = others;
+  const folded = !showAll && others.length > limit;
+  if (folded) {
+    shown = others.slice(0, limit);
+    const picked = others.find(tree => tree.id === chosen);
+    if (picked && !shown.includes(picked)) shown = [...others.slice(0, limit - 1), picked];
+  }
+  const head = inbox ? [inbox] : withInbox ? [{ id: INBOX_PLACE, inbox: true, name: '' }] : [];
+  return { rows: [...head, ...shown], folded };
+}
+
+// host 안을 칩으로 다시 그린다. chosen은 트리 id·INBOX_PLACE·NEW_PLACE 가운데 하나다.
+export function renderPlaceChips(host, { doc = globalThis.document, rows = [], folded = false, chosen = '', labels = {}, nameOf = tree => tree.name, onPick = () => {}, onMore = () => {} } = {}) {
+  if (!host || !doc?.createElement) return [];
+  const chip = (id, label, checked) => {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'lt-place-chip';
+    button.dataset.placeId = id;
+    button.setAttribute?.('role', 'radio');
+    button.setAttribute?.('aria-checked', String(checked));
+    button.textContent = label;
+    button.onclick = () => onPick(id);
+    return button;
+  };
+  const kids = rows.map(tree => chip(tree.id, tree.inbox ? (labels.inbox || nameOf(tree)) : nameOf(tree), tree.id === chosen));
+  if (folded) {
+    const more = doc.createElement('button');
+    more.type = 'button';
+    more.className = 'lt-place-chip lt-place-more';
+    more.textContent = labels.more || '';
+    more.onclick = () => onMore();
+    kids.push(more);
+  }
+  kids.push(chip(NEW_PLACE, labels.newTree || '', chosen === NEW_PLACE));
+  host.replaceChildren(...kids);
+  return kids;
+}

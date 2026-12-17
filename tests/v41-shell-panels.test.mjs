@@ -16,7 +16,7 @@ function fakeElement(extra = {}) {
     addEventListener(type, fn) { this.listeners[type] = fn; },
     setAttribute(name, value) { this.attrs[name] = value; },
     removeAttribute(name) { delete this.attrs[name]; },
-    replaceChildren() { this.children = []; },
+    replaceChildren(...kids) { this.children = [...kids]; },
     append(...kids) { this.children.push(...kids); },
     focus() { this.focused = true; },
     close() { this.open = false; },
@@ -25,12 +25,12 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function harness({ owned = true, writable = true, source = 'server', busy = false, tree = null, view = 'track59-sketchbook.html', applyImpl = null } = {}) {
+function harness({ owned = true, writable = true, source = 'server', busy = false, tree = null, trees = null, view = 'track59-sketchbook.html', applyImpl = null } = {}) {
   const calls = [];
   const holdCalls = [];
   const notes = [];
   const els = {};
-  const fields = () => ({ title: fakeElement(), note: fakeElement(), emotion: fakeElement(), date: fakeElement(), url: fakeElement(), relation: fakeElement() });
+  const fields = () => ({ title: fakeElement(), note: fakeElement(), emotion: fakeElement(), date: fakeElement(), url: fakeElement(), relation: fakeElement(), startSeconds: fakeElement(), endSeconds: fakeElement() });
   els['moment-form'] = fakeElement({ elements: fields() });
   // #314: coverDesign은 실제 RadioNodeList 동작(빈 값 대입은 무시)을 흉내 내는 묶음이다.
   els['tree-cover'] = fakeElement();
@@ -68,7 +68,7 @@ function harness({ owned = true, writable = true, source = 'server', busy = fals
   globalThis.confirm = () => true;
   globalThis.LT41Confirm = {ask: async () => true};
 
-  const member = { snapshot: () => ({ owned, writable, dirty: false, subject: 'sub_test0001' }), flushPending:async()=>true, hasTrashDeletion:()=>true, apply: (...args) => { calls.push(args); return applyImpl ? applyImpl(...args) : {}; }, dispose() {} };
+  const member = { state: () => ({ trees: trees || (tree ? [tree] : []) }), snapshot: () => ({ owned, writable, dirty: false, subject: 'sub_test0001' }), flushPending:async()=>true, hasTrashDeletion:()=>true, apply: (...args) => { calls.push(args); return applyImpl ? applyImpl(...args) : {}; }, dispose() {} };
   const uploads = { busy, resets: 0, reset() { this.resets += 1; } };
   let openedJourney = 0, loginIntent = null, editorPanel = 0, settingsData = 0, tabsVisible = null;
   const panels = createPanels({
@@ -128,8 +128,9 @@ test('setEditorMode(add)는 추가 모드 기본값과 폼 기준값을 세운�
     assert.equal(h.els['stage-date-hint'].hidden, false, '추가 모드에서 무대 날짜 안내가 보인다');
     h.els['moment-form'].elements.date.listeners['input']();
     assert.equal(h.els['stage-date-hint'].hidden, true, '날짜를 직접 고치면 안내가 감춰진다');
-    // #601 '가' 결정: 고르지 않은 추가는 가장 최근 순간(둘째 순간)에서 이어짐을 보여 준다.
-    assert.equal(h.els['editor-context'].textContent, '새 순간 추가 · 둘째 순간에서 이어집니다.');
+    // #2788: 위 단추처럼 앞 순간을 고르지 않은 추가는 이어짐을 보이지 않는다(저장은 #601대로 가장 최근 순간 뒤).
+    assert.equal(h.els['editor-context'].textContent, '');
+    assert.equal(h.els['editor-continue'].hidden, true, '이어짐 칸이 없다');
     assert.equal(h.counts().tabsVisible, 'detailed', '더하기는 자세한 추가 구역을 보여 준다');
     assert.equal(h.uploads.resets, 1, '모드를 바꾸면 업로드 상태를 비운다');
     h.els['write-panel'].open = true;
@@ -170,8 +171,9 @@ test('setEditorMode(add, parentId)는 그 순간을 부모로 삼는다', () => 
   try {
     window.LT41.momentId = 'm2';
     h.panels.setEditorMode('add', 'm1');
-    // 부모를 정확히 고른 추가는 그 순간(m1)에서 이어짐을 보여 준다.
-    assert.equal(h.els['editor-context'].textContent, '새 순간 추가 · 첫 순간에서 이어집니다.');
+    // #2788: 부모를 정확히 고른 추가는 '이 순간에서 이어져요' 칸에 그 순간(m1)을 보여 준다.
+    assert.equal(h.els['editor-continue'].hidden, false);
+    assert.equal(h.els['editor-parent-title'].textContent, '첫 순간');
     assert.equal(h.els['moment-management'].hidden, true, '이어짐 칸은 수정에만 보인다');
   } finally { h.restore(); }
 });
@@ -491,4 +493,183 @@ test('#2022 기본(꺼짐)에서는 미디어 자리를 비우고 숨긴다 — 
     handle.openAssets();
     handle.reset();
   } finally { globalThis.LT41_UPLOADS_ENABLED = previous; }
+});
+
+// #2788: 자세한 추가 다시 설계 — 트리 칩·이어짐 칸·다른 영상·장면 설명 줄·아래 고정 줄.
+function withStorage(initial = {}) {
+  const saved = globalThis.localStorage;
+  const map = new Map(Object.entries(initial));
+  globalThis.localStorage = { getItem: k => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) };
+  return { map, restore: () => { globalThis.localStorage = saved; } };
+}
+function otherTree() {
+  return { id: 'tree2', title: '별빛', subject: '별빛', moments: [{ id: 'n1', title: '별 첫 순간', note: '', emotion: '설렘', date: '2026-11-03', url: '', parentId: null, relation: '' }] };
+}
+const chipFor = (h, id) => h.els['editor-tree-chips'].children.find(chip => chip.dataset?.placeId === id);
+
+test('#2788 트리 칩: 지난번에 넣은 트리를 골라 두고, 누른 트리에 가장 최근 순간 뒤로 저장한다', () => {
+  const store = withStorage({ 'lt41.detailedAddTreeId': 'tree2' });
+  const tree = sampleTree();
+  const h = harness({ tree, trees: [tree, otherTree()] });
+  try {
+    h.panels.setEditorMode('add');
+    assert.equal(h.els['editor-tree-pick'].hidden, false, '트리 고르기가 보인다');
+    assert.equal(chipFor(h, 'tree2').attrs['aria-checked'], 'true', '지난번 트리를 골라 둔다');
+    assert.equal(chipFor(h, 'tree1').attrs['aria-checked'], 'false');
+    assert.ok(chipFor(h, '@new'), '+ 새 트리 칩이 있다');
+    assert.equal(h.els['editor-save-summary'].textContent, '별빛에 새 순간으로 들어가요');
+    chipFor(h, 'tree1').onclick();
+    assert.equal(chipFor(h, 'tree1').attrs['aria-checked'], 'true', '누른 칩이 골라진다');
+    assert.equal(h.els['editor-save-summary'].textContent, '윤슬에 새 순간으로 들어가요');
+    const form = h.els['moment-form'];
+    h.els['write-panel'].open = true;
+    form.onsubmit({ preventDefault() {}, target: form });
+    assert.equal(h.calls[0][0], 'add');
+    assert.equal(h.calls[0][2].treeId, 'tree1');
+    assert.equal(h.calls[0][2].momentId, 'm2', '이어짐을 고르지 않으면 그 트리의 가장 최근 순간 뒤');
+    assert.equal(store.map.get('lt41.lastAddPlace'), 'tree1', '다음 열림을 위해 넣은 트리를 기억한다');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 트리가 4개를 넘으면 더 보기로 펼치고, + 새 트리는 이름을 받아 새 트리로 저장한다', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const many = [tree, ...[2, 3, 4, 5].map(n => ({ ...otherTree(), id: `tree${n}`, title: `트리${n}` }))];
+  const h = harness({ tree, trees: many });
+  try {
+    h.panels.setEditorMode('add');
+    const more = h.els['editor-tree-chips'].children.find(chip => chip.className === 'lt-place-chip lt-place-more');
+    assert.ok(more, '더 보기가 있다');
+    assert.equal(chipFor(h, 'tree5'), undefined, '다섯째 트리는 접혀 있다');
+    more.onclick();
+    assert.ok(chipFor(h, 'tree5'), '더 보기를 누르면 모두 보인다');
+    chipFor(h, '@new').onclick();
+    assert.equal(h.els['editor-new-tree'].hidden, false, '새 트리 이름 칸이 열린다');
+    const form = h.els['moment-form'];
+    h.els['write-panel'].open = true;
+    form.onsubmit({ preventDefault() {}, target: form });
+    assert.equal(h.calls.length, 0, '이름 없이는 저장하지 않는다');
+    assert.equal(h.els['form-error'].textContent, '새 트리 이름을 적어 주세요.');
+    h.els['editor-new-tree-name'].value = '새 무대';
+    form.onsubmit({ preventDefault() {}, target: form });
+    assert.equal(h.calls[0][0], 'new');
+    assert.equal(h.calls[0][1].subject, '새 무대');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 모아둔 순간 칩은 잇기 칸 없이, 이어짐 이유 없이 모아둔 순간의 가장 최근 순간 뒤로 저장한다(쉬운 추가와 같다)', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const inbox = { id: 'inbox1', title: '모아둔 순간', subject: '모아둔 순간', inbox: true, moments: [
+    { id: 'i1', title: '담은 순간 1', note: '', emotion: '설렘', date: '2026-11-01', url: '', parentId: null, relation: '' },
+    { id: 'i2', title: '담은 순간 2', note: '', emotion: '설렘', date: '2026-11-02', url: '', parentId: 'i1', relation: '' }
+  ] };
+  const h = harness({ tree, trees: [inbox, tree] });
+  try {
+    h.panels.setEditorMode('add');
+    chipFor(h, 'inbox1').onclick();
+    assert.equal(chipFor(h, 'inbox1').attrs['aria-checked'], 'true');
+    assert.equal(h.els['editor-link-prev'].hidden, true, '모아둔 순간에는 잇기 칸이 없다');
+    assert.equal(h.els['editor-continue'].hidden, true, '이어짐 칸도 없다');
+    const form = h.els['moment-form'];
+    form.elements.relation.value = '남은 이유';
+    h.els['write-panel'].open = true;
+    form.onsubmit({ preventDefault() {}, target: form });
+    assert.equal(h.calls[0][0], 'add');
+    assert.equal(h.calls[0][2].treeId, 'inbox1', '모아둔 순간에 담는다');
+    assert.equal(h.calls[0][2].momentId, 'i2', '쉬운 추가처럼 가장 최근 순간 뒤');
+    assert.equal(h.calls[0][1].relation, '', '이어짐 이유 없이 저장한다');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 쉬운 추가에서 넘어오면 고른 트리·새 트리 이름을 그대로 골라 둔다(prepareAddPlace)', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const h = harness({ tree, trees: [tree, otherTree()] });
+  try {
+    h.panels.setEditorMode('add');
+    h.panels.prepareAddPlace({ treeId: 'tree2' });
+    assert.equal(chipFor(h, 'tree2').attrs['aria-checked'], 'true', '쉬운 추가에서 고른 트리');
+    h.panels.prepareAddPlace({ newTree: true, newTreeName: '여름 노래' });
+    assert.equal(chipFor(h, '@new').attrs['aria-checked'], 'true', '+ 새 트리 만들기');
+    assert.equal(h.els['editor-new-tree'].hidden, false);
+    assert.equal(h.els['editor-new-tree-name'].value, '여름 노래', '적어 둔 이름도 넘어온다');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 이어서 추가는 이어짐 칸을 보이고, 이어짐 빼기는 칸과 이유를 지운다', () => {
+  const store = withStorage({ 'lt41.detailedAddTreeId': 'tree2' });
+  const tree = sampleTree();
+  const h = harness({ tree, trees: [tree, otherTree()] });
+  try {
+    h.panels.setEditorMode('add', 'm1');
+    assert.equal(h.els['editor-continue'].hidden, false, '이 순간에서 이어져요 칸');
+    assert.equal(h.els['editor-parent-title'].textContent, '첫 순간');
+    assert.match(h.els['editor-parent-meta'].textContent, /^윤슬 · /, '트리·날짜');
+    assert.equal(chipFor(h, 'tree1').attrs['aria-checked'], 'true', '앞 순간의 트리를 골라 둔다');
+    assert.equal(h.els['moment-form'].elements.url.value, '', '앞 순간 영상을 넣어 두지 않는다');
+    assert.equal(h.els['editor-link-prev'].hidden, true, '이어짐이 있으면 잇기 칸은 숨는다');
+    h.els['moment-form'].elements.relation.value = '다음 무대';
+    h.els['editor-continue-remove'].onclick();
+    assert.equal(h.els['editor-continue'].hidden, true, '이어짐 빼기로 칸이 사라진다');
+    assert.equal(h.els['moment-form'].elements.relation.value, '', '이유도 지운다');
+    assert.equal(h.els['editor-link-prev'].hidden, false, '접힌 잇기 칸이 돌아온다');
+    const form = h.els['moment-form'];
+    h.els['write-panel'].open = true;
+    form.onsubmit({ preventDefault() {}, target: form });
+    assert.equal(h.calls[0][2].momentId, 'm2', '보통 새 순간처럼 가장 최근 순간 뒤에 저장된다');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2788 창을 닫으면 이어짐을 지워 다음 위 단추 열림에 남지 않는다', () => {
+  const h = harness({ tree: sampleTree() });
+  try {
+    h.panels.setEditorMode('add', 'm1');
+    assert.equal(h.els['editor-continue'].hidden, false);
+    h.els['write-panel'].listeners.close();
+    h.panels.startQuickSession();
+    h.panels.onWriteTab('detailed');
+    assert.equal(h.els['editor-continue'].hidden, true, '닫은 뒤 위 단추로 열면 이어짐이 없다');
+    assert.equal(h.els['editor-context'].textContent, '');
+    assert.equal(h.els['moment-form'].elements.relation.value, '');
+  } finally { h.restore(); }
+});
+
+test('#2788 다른 영상은 주소만 지우고 그 칸에 커서를 둔다', () => {
+  const h = harness({ tree: sampleTree() });
+  try {
+    h.panels.setEditorMode('add');
+    const form = h.els['moment-form'].elements;
+    form.url.value = 'https://example.test/c.jpg';
+    form.title.value = '내가 쓴 제목';
+    form.note.value = '마음';
+    h.els['media-change-toggle'].onclick();
+    assert.equal(form.url.value, '');
+    assert.equal(form.title.value, '내가 쓴 제목', '제목은 그대로');
+    assert.equal(form.note.value, '마음', '기록은 그대로');
+    assert.equal(form.url.focused, true, '주소 칸에 커서');
+  } finally { h.restore(); }
+});
+
+test('#2788 장면 설명 줄과 아래 고정 줄은 시작·끝 값에 맞춰 바뀐다', () => {
+  const h = harness({ tree: sampleTree() });
+  try {
+    h.panels.setEditorMode('add');
+    const form = h.els['moment-form'].elements;
+    h.els['range-fields'].hidden = false;
+    form.startSeconds.value = '1:30';
+    form.endSeconds.value = '1:40';
+    form.startSeconds.listeners.input();
+    assert.equal(h.els['segment-summary'].textContent, '1:30부터 10초(1:40까지)를 이 순간으로 저장해요. 다시 볼 때 이 구간만 재생돼요.');
+    assert.equal(h.els['editor-save-summary'].textContent, '윤슬에 1:30부터 10초 순간으로 들어가요');
+    form.endSeconds.value = '1:45';
+    form.endSeconds.listeners.input();
+    assert.match(h.els['segment-summary'].textContent, /^1:30부터 15초\(1:45까지\)/);
+    form.endSeconds.value = '';
+    form.endSeconds.listeners.input();
+    assert.equal(h.els['segment-summary'].textContent, '1:30부터 끝까지를 이 순간으로 저장해요. 다시 볼 때 여기서부터 재생돼요.');
+    form.startSeconds.value = '';
+    form.startSeconds.listeners.input();
+    assert.equal(h.els['segment-summary'].textContent, '시작 시간을 비우면 영상 처음부터 저장해요.');
+  } finally { h.restore(); }
 });

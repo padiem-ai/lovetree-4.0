@@ -1,4 +1,4 @@
-// #2626 12: 감정 드롭메뉴 한 벌 — 자세한 추가와 확인 창(scout)이 같은 부품을 쓴다.
+// #2626 12: 감정 드롭메뉴 한 벌 — 자세한 추가가 쓰는 부품.
 // 기본 select는 값 운송과 기존 배선 호환에만 쓰고, 보이는 목록은 트리 고르기처럼 단추+listbox로 그린다.
 // 목록 = 기본 감정(EMOTIONS) + 사용자 감정(계정 설정 prefs.customEmotions) + 맨 아래 '＋ 감정 추가'.
 import {EMOTIONS, normalizeCustomEmotions} from './domain.mjs';
@@ -129,7 +129,7 @@ export function mountEmotionSelect({select, doc = globalThis.document, getCustom
     trigger?.setAttribute?.('aria-expanded', 'true');
     // 스크롤 칸 아래가 좁으면 위로 펼쳐 목록의 맨 아래 '＋ 감정 추가'까지 닿게 한다.
     const triggerRect = trigger?.getBoundingClientRect?.();
-    const clip = trigger?.closest?.('.editor-fields, .scout-scroll, dialog[open]');
+    const clip = trigger?.closest?.('.editor-fields, dialog[open]');
     const clipRect = clip?.getBoundingClientRect?.();
     if (triggerRect && list.getBoundingClientRect) {
       const top = clipRect?.top ?? 0;

@@ -74,7 +74,7 @@ export function loadYouTubeIframeApi(timeoutMs = 8000) {
  * 재생기와 시작·끝 칸을 잇는다. 반환값이 null이면 화면에 필요한 요소가 없어 연결하지 않은 것이다.
  * 오류·재생 불가면 호출 쪽(panels)이 이 컨트롤을 버리고 단추 묶음을 숨긴다.
  */
-export function createSegmentCapture({ player = null, form, scope = document, onChange = () => {}, videoId = '', fetchImpl = (...args) => fetch(...args) } = {}) {
+export function createSegmentCapture({ player = null, form, scope = document, onChange = () => {}, onScenes = () => {}, videoId = '', fetchImpl = (...args) => fetch(...args) } = {}) {
   // #1097: 재생기 없이도 길이 칩은 칸 값을 채운다 — 재생기는 반복 미리보기에서만 필요하다.
   const find = (id) => { try { return scope?.querySelector?.(`#${id}`) || document.getElementById?.(id) || null; } catch { return null; } };
   const block = find('segment-capture');
@@ -183,7 +183,7 @@ export function createSegmentCapture({ player = null, form, scope = document, on
     const picks = await fetchScenePicks(id, fetchImpl);
     if (destroyed) return;
     const doc = scope?.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    renderScenePicks(scenesHost, picks, {
+    const shown = renderScenePicks(scenesHost, picks, {
       doc,
       signal,
       onPick: (seconds, kind, nextSeconds) => {
@@ -197,10 +197,19 @@ export function createSegmentCapture({ player = null, form, scope = document, on
         play();
       }
     });
+    try { onScenes(Number(shown) || 0, !!scenesHost.querySelector?.('[data-scene-picks="chapter"]')); } catch {}
   };
   void loadScenes();
 
   return {
+    // #2788: '▶ 이 구간 미리 보기' — 재생기가 있으면 시작으로 돌아가 재생한다. 없거나 구간이 없으면 거짓.
+    preview() {
+      if (!player) return false;
+      const start = parseTimecode(startInput.value);
+      seekTo(start === null ? 0 : start);
+      play();
+      return true;
+    },
     destroy() {
       destroyed = true;
       clearInterval(timer);

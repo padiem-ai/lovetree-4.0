@@ -401,7 +401,7 @@ test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르
 
 // A: 창(모달) 안 입구는 열린 창을 그대로 둔 채 도우미 판을 옆(1280)/아래(390)에 붙인다.
 // 도우미를 닫으면 원래 창과 입력값이 그대로 돌아오고, 원래 창을 닫으면 판도 함께 닫힌다.
-test('#2567 창 안 입구: 순간 추가·설정·공유 한 줄·스카우트·번역이 창을 닫지 않고 옆/아래 판을 붙인다', { skip: SKIP, timeout: 300000 }, async (t) => {
+test('#2567 창 안 입구: 순간 추가·설정·공유 한 줄·번역이 창을 닫지 않고 옆/아래 판을 붙인다', { skip: SKIP, timeout: 300000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height] of [[1280, 800], [390, 844]]) {
       const touch = width < 600;
@@ -527,32 +527,6 @@ test('#2567 창 안 입구: 순간 추가·설정·공유 한 줄·스카우트�
         await panelShown();
         await closeDialogViaButton('share-panel');
         assert.equal(await page.locator('#assist-panel').isHidden(), true, l + ' 공유 창을 닫으면 판도 닫힌다');
-
-        // 4) 스카우트 AI 도우미에게 묻기 — 인라인 대신 판, 다시 누르면 닫힘
-        await gotoRoute('home', 'home.html', 'scout');
-        await openWrite();
-        await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-        await page.locator('#quick-scout:not([disabled])').waitFor({ timeout: 8000 });
-        await page.locator('#quick-scout').click();
-        await page.locator('#scout-panel[open]').waitFor({ timeout: 8000 });
-        await page.locator('#assist-box:not([hidden])').waitFor({ timeout: 8000 });
-        await page.locator('#scout-note').fill('적어 둔 스카우트 메모');
-        await page.locator('#assist-open').click();
-        await panelShown();
-        await assertDock('scout-panel', l + '스카우트');
-        assert.equal(await page.locator('#assist-chat').evaluate(el => !el.hidden), false, l + ' 인라인 대화를 펼치지 않는다');
-        assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', l + ' 스카우트 메모 유지');
-        await assertReachable('#scout-panel [data-close="scout-panel"]', l + ' 스카우트 닫기');
-        await assertReachable('#scout-save', l + ' 스카우트 저장');
-        await page.locator('#assist-open').click();
-        await panelHidden();
-        assert.equal(await page.locator('#scout-panel').evaluate(d => d.open), true, l + ' 다시 누르면 판만 닫힌다');
-        assert.equal(await page.locator('#scout-note').inputValue(), '적어 둔 스카우트 메모', l + ' 닫아도 스카우트 메모 유지');
-        await page.locator('#assist-open').click();
-        await panelShown();
-        await page.locator('#scout-cancel').click();
-        await page.locator('#scout-panel').waitFor({ state: 'hidden', timeout: 8000 });
-        await panelHidden();
 
         // 5) 번역 목록 AI에게 부탁하기 — 둘러보기를 닫지 않고 주소도 #home으로 가지 않는다
         await context.route('**/api/public/moments*', (route) => route.fulfill({ json: { items: [{ id: 'moment-m001', videoId: 'dQw4w9WgXcQ', shareId: 'public-test-000000000001', owner: { handle: 'owner1' }, treeTitle: '공개 시험 트리', title: 'Spring Concert Memories', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', thumbnail: '', note: '메모', emotion: '설렘', date: '2026-11-20', keywords: ['가수:에이'], aiTester: false, startSeconds: null, endSeconds: null }], total: 1, groups: [] } }));
