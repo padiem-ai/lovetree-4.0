@@ -28,7 +28,7 @@ import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
 import {setThumbnailCandidates,thumbnailCandidates} from '../public/v41/thumb-fallback.mjs';
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
-import {t,onLangChange} from '../public/v41/i18n/index.mjs';
+import {t,getLang,onLangChange} from '../public/v41/i18n/index.mjs';
 import {shareUrlFor,shareCopyFailure} from '../public/v41/share-link.mjs';
 import {visitEntryRoute} from '../public/v41/selection-location.mjs';
 // #2368 2단계: 순간 자세히 보기의 '새 무대 찾기' — 서버 찾기(말로 찾기와 같은 길)와 보일 조건·제외 목록 규칙.
@@ -43,6 +43,9 @@ function applyTheme(theme){applyThemeAttribute(document.documentElement,appliedT
 applyTheme(readTheme(localStorage));
 const shellBody=parent.document.body;
 const context=parent.LT41||{source:shellBody.dataset.recordSource,member:shellBody.dataset.member,treeCount:Number(shellBody.dataset.treeCount||0)};
+// #2801: 첫 화면 문서 자신의 언어·제목도 화면 언어를 따른다(안쪽 글자는 그리는 곳에서 t()로 옮긴다).
+const paintHomeDocLang=()=>{try{document.documentElement.lang=getLang()==='en'?'en':'ko';document.title=t('home.docTitle');}catch{}};
+paintHomeDocLang();
 const bridge=createHomeActions({getContext:()=>parent.LT41,send:message=>parent.postMessage(message,location.origin),gallery:true});
 const presentation=homePresentation(context);
 const loggedIn=presentation.centerState.member==='in';
@@ -68,7 +71,7 @@ cardsPlan.cards=cardsPlan.cards.filter(available);
 // #1109 뒤로는 셸이 프레임을 다시 띄우지 않으므로, 기록이 도착했을 때 궤도 카드 구성이 달라지면 첫 화면만 다시 그린다.
 const cardsPlanKey=plan=>plan.kind+':'+plan.cards.map(c=>c?.id||c?.key||'').join(',');
 const initialCardsPlanKey=cardsPlanKey(cardsPlan);
-const cardTrees=cardsPlan.cards.length?[{id:'home-cards',title:'첫 화면 카드',moments:cardsPlan.cards}]:[];
+const cardTrees=cardsPlan.cards.length?[{id:'home-cards',title:t('home.cardTreeLabel'),moments:cardsPlan.cards}]:[];
 // #394: 순간 목록은 모든 트리의 순간을 최근 순으로 보는 곳. 트리 드롭다운의 "내 순간 전체 보기"로
 // 열릴 때는 셸이 남긴 요청(LT41_MOMENTS_OPEN)의 트리가 골라진 상태로 시작한다.
 const momentsRequest=parent.LT41_MOMENTS_OPEN??null;try{console.log('[home] momentsRequest',JSON.stringify(momentsRequest||null));}catch{}
@@ -161,7 +164,7 @@ const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
 const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');
-viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></section></div><section class="media-picks-section" id="mediaSameSongSectionHome" hidden><h4></h4><div class="media-picks" id="mediaSameSongHome"></div></section><section class="media-picks-section media-new-stage" id="mediaNewStageSectionHome" hidden aria-label="새 무대 찾기"><button type="button" class="media-new-stage-find" id="mediaNewStageFindHome"></button><p class="media-new-stage-status" id="mediaNewStageStatusHome" role="status" hidden></p><div class="media-picks media-new-stage-list" id="mediaNewStageHome" hidden></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>다른 팬이 많이 담은 무대</h4><div class="media-picks" id="mediaPicksHome"></div></section><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaBoardHome">보드에서 보기</button><button type="button" id="mediaNetworkHome">지도에서 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
+viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="${t('home.viewerClose')}">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="${t('home.viewerPlay')}">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>${t('label.type.moment')}</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>${t('home.whyNext')}</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>${t('home.connected')}</h4><div class="media-connected" id="mediaConnectedHome"></div></section></section></div><section class="media-picks-section" id="mediaSameSongSectionHome" hidden><h4></h4><div class="media-picks" id="mediaSameSongHome"></div></section><section class="media-picks-section media-new-stage" id="mediaNewStageSectionHome" hidden aria-label="${t('home.newStageAria')}"><button type="button" class="media-new-stage-find" id="mediaNewStageFindHome"></button><p class="media-new-stage-status" id="mediaNewStageStatusHome" role="status" hidden></p><div class="media-picks media-new-stage-list" id="mediaNewStageHome" hidden></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>${t('home.picksTitle')}</h4><div class="media-picks" id="mediaPicksHome"></div></section><div class="mediaActions"><button class="primary" id="mediaBookHome">${t('tree.panel.book')}</button><button type="button" id="mediaBoardHome">${t('tree.panel.boardAria')}</button><button type="button" id="mediaNetworkHome">${t('tree.panel.mapAria')}</button><button type="button" id="mediaEditHome" hidden>✎ ${t('moment.detail.edit')}</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="${t('moment.detail.more')}">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
 shadow.append(viewer);
 const vEl=id=>shadow.querySelector('#'+id);
 let viewerOpener=null;
@@ -171,9 +174,10 @@ let viewerFocusTimer=0;
 let viewerFocusFrame=0;
 let viewerSequence=0;
 let viewerSignal=new AbortController();
-const mediaKind=(videoId,moment)=>videoId?'동영상':moment.image?'사진':'기록';
-const fallbackVideoTitle='함께 간직한 영상';
-const viewerTrees=()=>Array.isArray(parent.LT41?.trees)?parent.LT41.trees:Array.isArray(context.trees)?context.trees:[];
+const mediaKind=(videoId,moment)=>videoId?t('home.mediaKindVideo'):moment.image?t('label.type.photo'):t('home.mediaKindRecord');
+const fallbackVideoTitle=()=>t('home.fallbackVideoTitle');
+// #2801: 예시 트리 이름은 데모 자료(example.mjs) 글이라 화면 언어에 맞춰 옮긴다. 회원 트리 이름은 그대로 둔다.
+const viewerTrees=()=>{const list=Array.isArray(parent.LT41?.trees)?parent.LT41.trees:Array.isArray(context.trees)?context.trees:[];return list.map(tree=>tree?.id==='limone-example'?{...tree,title:t('home.exampleTreeTitle'),subject:t('home.exampleTreeTitle')}:tree);};
 const viewerTree=()=>{const trees=viewerTrees();return trees.find(tree=>tree.id===viewerMoment?.treeId)||trees.find(tree=>tree.moments?.some(moment=>moment.id===viewerMoment?.id))||null;};
 const viewerTreeIndex=tree=>Math.max(0,viewerTrees().findIndex(item=>item.id===tree?.id));
 const viewerConnectionMoments=()=>{const entries=momentList?.entries||[],ordered=viewerTree()?.moments;return Array.isArray(ordered)?ordered.map(raw=>entries.find(entry=>entry.id===raw.id)||raw):entries;};
@@ -222,7 +226,7 @@ function paintMemoryCard(){
   const section=document.createElement('section');section.className='memory-day';section.dataset.memoryDay=homeMemoryKind;section.setAttribute('aria-label',label);
   const top=document.createElement('div');top.className='memory-day-head';
   const lines=document.createElement('div');lines.className='memory-day-lines';
-  if(source.emotion){const chip=document.createElement('span');chip.className='memory-day-chip';chip.textContent=source.emotion;lines.append(chip);}
+  if(source.emotion){const chip=document.createElement('span');chip.className='memory-day-chip';chip.textContent=t(source.emotion);lines.append(chip);}
   if(source.note){const note=document.createElement('span');note.className='memory-day-note';note.textContent=source.note;lines.append(note);}
   const close=document.createElement('button');close.type='button';close.className='memory-day-close';close.dataset.memoryDismiss='';close.setAttribute('aria-label',t('home.memoryDayClose'));close.textContent='×';
   close.onclick=()=>{dismissMemoryDay(localStorage);homeMemoryKind=null;homeMemoryMoment=null;setHomeMoment({mode:'last'});};
@@ -266,7 +270,7 @@ function fillCover(node,model){
 }
 function closeMoreMenu(){const menu=vEl('mediaMoreMenuHome');menu.hidden=true;vEl('mediaMoreHome').setAttribute('aria-expanded','false');}
 function connectedButton(direction,moment,branchCount,model){
- const button=document.createElement('button');button.type='button';button.className='media-connected-button';button.dataset.connectedDir=direction;button.setAttribute('aria-label',direction==='prev'?'앞 순간':'다음 순간');
+ const button=document.createElement('button');button.type='button';button.className='media-connected-button';button.dataset.connectedDir=direction;button.setAttribute('aria-label',t(direction==='prev'?'momentAdd.linkPrevLabel':'moment.detail.next'));
  const thumb=document.createElement('span');thumb.className='media-connected-thumb';thumb.style.setProperty('--lt-connected-color',model.color);
  if(moment.image){
   const image=document.createElement('img');image.alt='';
@@ -279,13 +283,13 @@ function connectedButton(direction,moment,branchCount,model){
  }else thumb.textContent=model.initial;
  const copy=document.createElement('span');copy.className='media-connected-copy';
  const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;copy.append(title);
- if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=`갈림길 ${branchCount}`;copy.append(branch);}
+ if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=t('home.branchCount',{count:branchCount});copy.append(branch);}
  button.append(thumb,copy);return button;
 }
 // 이어진 순간: 앞·다음 두 칸을 항상 그린다. 없는 쪽은 흐린 빈 칸으로 자리를 지켜 단추 위치가 흔들리지 않게 한다.
 function connectedEmpty(direction){
  const cell=document.createElement('div');cell.className='media-connected-empty';cell.dataset.connectedEmpty=direction;
- cell.textContent=direction==='prev'?'처음 순간이에요':'마지막 순간이에요';return cell;
+ cell.textContent=t(direction==='prev'?'tree.panel.first':'tree.panel.last');return cell;
 }
 function renderConnected(){
  const connections=momentConnections(viewerMoment,viewerConnectionMoments()),section=vEl('mediaConnectedHome').closest('.media-connected-section'),list=vEl('mediaConnectedHome');
@@ -301,15 +305,15 @@ function renderMoreMenu(){
  const items=[
   ...(externalView?[{label:`${externalView.label} ↗`,action:()=>{closeHomeViewer();window.open(externalView.href,'_blank','noopener,noreferrer');}}]:[]),
   ...(own?[
-  {label:'고치기',action:()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:tree.id,momentId:moment.id},location.origin);}},
-  {label:homePin?.pinned(moment)?'내리기':'첫 화면에 걸기',action:()=>{homePin?.toggle?.(moment);renderMoreMenu();}},
-  {label:'공유',action:()=>{closeHomeViewer();bridge.actions.shareMoment(tree.id,moment.id);}}
- ]:[
-  {label:'담기',action:()=>{closeHomeViewer();if(moment?.shareId)parent.location.hash=`#explore/moments?share=${encodeURIComponent(moment.shareId)}`;bridge.actions.community('moments');}},
-  {label:'공유',action:async()=>{const url=moment?.shareId?shareUrlFor(moment.shareId,moment.view||'book'):location.origin;try{if(navigator.share)await navigator.share({title:moment?.title||'',url});else if(navigator.clipboard)await navigator.clipboard.writeText(url);else throw Error('copy unavailable');closeHomeViewer();}catch{const menu=vEl('mediaMoreMenuHome'),note=document.createElement('p');note.textContent=shareCopyFailure();menu.append(note);menu.hidden=false;vEl('mediaMoreHome').setAttribute('aria-expanded','true');}}}
+  {label:t('moment.detail.edit'),action:()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:tree.id,momentId:moment.id},location.origin);}},
+  {label:homePin?.pinned(moment)?t('moment.detail.unpin'):t('moment.detail.pin'),action:()=>{homePin?.toggle?.(moment);renderMoreMenu();}},
+  {label:t('shelf.share'),action:()=>{closeHomeViewer();bridge.actions.shareMoment(tree.id,moment.id);}}
+ ]:[ 
+  {label:t('explore.railSave'),action:()=>{closeHomeViewer();if(moment?.shareId)parent.location.hash=`#explore/moments?share=${encodeURIComponent(moment.shareId)}`;bridge.actions.community('moments');}},
+  {label:t('shelf.share'),action:async()=>{const url=moment?.shareId?shareUrlFor(moment.shareId,moment.view||'book'):location.origin;try{if(navigator.share)await navigator.share({title:moment?.title||'',url});else if(navigator.clipboard)await navigator.clipboard.writeText(url);else throw Error('copy unavailable');closeHomeViewer();}catch{const menu=vEl('mediaMoreMenuHome'),note=document.createElement('p');note.textContent=shareCopyFailure();menu.append(note);menu.hidden=false;vEl('mediaMoreHome').setAttribute('aria-expanded','true');}}}
   ])];
  for(const item of items){const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=item.label;button.onclick=item.action;menu.append(button);}
- more.setAttribute('aria-label','더 보기');
+ more.setAttribute('aria-label',t('moment.detail.more'));
 }
 function closeHomeViewer(){
  if(!viewer.classList.contains('open'))return;
@@ -336,10 +340,10 @@ function paintHomeViewer(moment){
  viewer.dataset.treeId=viewerTree()?.id||'';
  viewer.dataset.momentId=moment.id||'';
  const mainTitle=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
- vEl('mediaTitleHome').textContent=mainTitle||(videoId?fallbackVideoTitle:'간직한 순간');
+ vEl('mediaTitleHome').textContent=mainTitle||(videoId?fallbackVideoTitle():t('home.keptMoment'));
  if(videoId&&!mainTitle)fetchVideoMetadata(videoId).then(meta=>{if(sequence===viewerSequence&&viewer.classList.contains('open')&&meta?.title)vEl('mediaTitleHome').textContent=meta.title;}).catch(()=>{});
- vEl('mediaMetaHome').textContent=[viewerDate(moment),moment.emotion||''].filter(Boolean).join(' · ');
- vEl('mediaKickerHome').textContent=`순간 · ${mediaKind(videoId,moment)}`;
+ vEl('mediaMetaHome').textContent=[viewerDate(moment),moment.emotion?t(moment.emotion):''].filter(Boolean).join(' · ');
+ vEl('mediaKickerHome').textContent=t('home.kickerWithKind',{kind:mediaKind(videoId,moment)});
  const body=vEl('mediaBodyHome');body.textContent=moment.note||'';body.hidden=!body.textContent;
  const why=vEl('mediaWhyHome');why.textContent=moment.whyNext||'';why.closest('.mediaWhy').hidden=!why.textContent;
  const tree=viewerTree(),treeModel=treeChipView(tree,viewerTreeIndex(tree));vEl('mediaTreeChipHome').hidden=!tree;vEl('mediaTreeNameHome').textContent=treeModel.title;fillCover(vEl('mediaTreeCoverHome'),treeModel);
@@ -506,11 +510,11 @@ function paintHomeViewer(moment){
      const thumb=document.createElement('span');thumb.className='media-pick-thumb';
      if(item.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.src=item.thumbnail;thumb.append(im);}
      const copy=document.createElement('span');copy.className='media-pick-copy';
-     const ttl=document.createElement('span');ttl.className='media-pick-title';ttl.textContent=item.title||'무대';
+     const ttl=document.createElement('span');ttl.className='media-pick-title';ttl.textContent=item.title||t('moment.sameSongStage');
      const why=document.createElement('span');why.className='media-pick-why';
-     why.textContent=item.fanCount>0?`팬 ${item.fanCount}명이 담았어요`:(item.aiCount>0?'AI 명예회원이 담은 무대':'');
+     why.textContent=item.fanCount>0?t('home.fanCount',{count:item.fanCount}):(item.aiCount>0?t('home.aiPick'):'');
      copy.append(ttl,why);btn.append(thumb,copy);
-     btn.setAttribute('aria-label',`${item.title||'무대'}. ${why.textContent}`);
+     btn.setAttribute('aria-label',`${item.title||t('moment.sameSongStage')}. ${why.textContent}`);
      btn.onclick=()=>{
       const route=item.shareId?visitEntryRoute(item.shareId,{momentId:item.momentId||'',view:'book'}):'';
       closeHomeViewer();
@@ -650,7 +654,7 @@ function paintGuide(){
  paintPolicyLinks(guideDialog,readTheme(localStorage));
 }
 paintGuide();
-try{onLangChange(paintGuide);}catch{}
+try{onLangChange(paintGuide);}catch{}try{onLangChange(paintHomeDocLang);}catch{}
 shadow.append(guideDialog);
 const guideStyle=document.createElement('style');
 guideStyle.textContent=`#guidePanel{word-break:keep-all}#guidePanel .guide-body{padding:42px;max-width:620px;margin:0 auto}#guidePanel h2{margin:0 0 18px;font-size:26px;outline:none;width:fit-content;max-width:100%}/* #662: 제목 상자가 창 폭을 통째로 차지해 닫기 단추 영역과 포개졌다 — 글자 폭만큼만. */.guide-list{margin:0;padding:0;list-style:none;counter-reset:guide;display:grid;gap:12px}.guide-list li{counter-increment:guide;display:flex;gap:12px;align-items:baseline;font-size:15px;line-height:1.7;color:#d9d2e2}.guide-list li::before{content:counter(guide);flex:0 0 auto;min-width:26px;min-height:26px;display:inline-grid;place-items:center;border:1px solid #615364;border-radius:50%;color:#e8b8c9;font-size:12px}#guidePanel .detail-buttons{margin-top:24px;justify-content:flex-end}/* 처리방침·약관 링크(2026-11-16): 단추 줄 아래 작은 글씨, 새 창. 누름 영역 44px. */#guidePanel .guide-policy{margin-top:18px;display:flex;gap:16px;justify-content:center}#guidePanel .guide-policy a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;letter-spacing:.04em;color:#a99fb5;text-decoration:underline;text-underline-offset:3px}:host([data-lt-theme=garden]) #guidePanel .guide-policy a{color:var(--lt-muted)}:host([data-lt-theme=garden]) #guidePanel{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel h2{color:var(--lt-ink)}:host([data-lt-theme=garden]) .guide-list li{color:var(--lt-muted)}:host([data-lt-theme=garden]) .guide-list li::before{border-color:var(--lt-gold-line);color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) #guidePanel .detail-buttons button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel .primary-cta{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}:host([data-lt-theme=garden]) #guidePanel .close{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}`;
@@ -725,7 +729,7 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
  function openRecentMenu(button){
   closeRecentMenu();
   recentMenuOpener=button;button.setAttribute('aria-expanded','true');
-  recentMenu=document.createElement('dialog');recentMenu.className='recent-menu';recentMenu.setAttribute('aria-label','첫 화면 카드 고르기');
+  recentMenu=document.createElement('dialog');recentMenu.className='recent-menu';recentMenu.setAttribute('aria-label',t('home.cardPickerTitle'));
   const list=document.createElement('div');list.className='recent-menu-list';list.setAttribute('role','menu');
   for(const item of homeMomentMenu(homeMomentValue,{trees:momentList?.trees||[]})){
    const head=document.createElement('button');head.type='button';head.setAttribute('role','menuitemradio');
