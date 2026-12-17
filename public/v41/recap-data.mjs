@@ -1,7 +1,7 @@
 // #2251 4·5단계 C·D 시험판: '내 덕질 결산' 세로 영상(C)·그래픽 내보내기(D)의 장면 자료 계산(순수 함수).
 // 내 트리(서버 기록·쓰기 가능)의 순간에서 제목·가수·날짜·감정만 읽습니다.
 // 영상 주소·썸네일·사진 주소는 통계에 담지도, 돌려주지도 않습니다 — 그리기는 글자와 우리 그림뿐입니다.
-// 서버·저장 표·마이그레이션 변경 없음: 모든 계산과 파일 만들기는 브라우저 안에서만 합니다.
+// 서버·저장 표·마이그레이션 변경 없음: 모든 계산과 미리보기 그리기는 브라우저 안에서만 합니다.
 import { EMOTIONS } from './domain.mjs';
 import { tagValues } from './tags.mjs';
 import { displayTreeTitle } from './tree-name.mjs';
@@ -225,24 +225,6 @@ export function recapScenes(stats, lang = 'ko') {
     { id: 'tree', kicker: w('recap.scene.treeKicker'), big: titleLine, unit: '', sub: w('recap.scene.treeCaption'), tone: emotion ? emotion.tone : 1 },
     { id: 'ending', kicker: w('recap.scene.endingKicker'), big: titleLine, unit: '', sub: w('recap.scene.endingNote'), tone: emotion ? emotion.tone : 1 }
   ];
-}
-
-// 파일 이름: 트리 이름을 안전한 글자만 남겨 40자까지. 그래픽·영상 종류와 확장자를 붙인다.
-const FILE_KINDS = {
-  video: { ko: '결산영상', en: 'recap' },
-  tree: { ko: '러브트리-나무', en: 'lovetree-tree' },
-  title: { ko: '러브트리-순간제목', en: 'lovetree-moment-title' },
-  note: { ko: '러브트리-한마디', en: 'lovetree-caption' },
-  ending: { ko: '러브트리-엔딩', en: 'lovetree-ending' }
-};
-
-export function recapFileName(stats, kind, lang = 'ko', extension = 'png') {
-  const rawName = String(stats?.treeName || '').trim() || '트리';
-  const badChars = '\\/:*?"<>|';
-  const safe = [...rawName].filter((ch) => !badChars.includes(ch) && ch.codePointAt(0) > 31).join('').replace(/\s+/g, ' ').trim().slice(0, 40) || '트리';
-  const label = FILE_KINDS[kind]?.[recapLang(lang)] || FILE_KINDS[kind]?.ko || '러브트리';
-  const ext = String(extension || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-  return `${safe}-${label}.${ext}`;
 }
 
 // 내 트리(서버 기록·쓰기 가능)에서만, 그리고 시험 스위치가 켜져 있을 때만 입구를 연다.
