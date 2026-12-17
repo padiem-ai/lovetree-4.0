@@ -99,7 +99,12 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/shares?scope=follow','GET'],
   ['/api/community/people','GET'],
   ['/api/community/people?scope=follow&limit=12','GET'],
-  ['/api/public/moments?scope=follow','GET']
+  ['/api/public/moments?scope=follow','GET'],
+  // #2824 C: 내 프로필 읽기·저장, 운영센터 한마디 숨김
+  ['/api/community/me/profile','GET'],
+  ['/api/community/me/profile','PUT'],
+  ['/api/community/admin/people/acct_123/profile-visibility','GET'],
+  ['/api/community/admin/people/acct_123/profile-visibility','PUT']
  ];
  for(const [path,method] of allowed){
   const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json','cache-control':'no-store'}}));
@@ -116,7 +121,11 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/people/quiet_123','GET',404],
   ['/api/community/follows/quiet_123','POST',405],
   ['/api/community/follows/quiet_123/followers','GET',404],
-  ['/api/community/follows/x','PUT',404]
+  ['/api/community/follows/x','PUT',404],
+  ['/api/community/me/profile','POST',405],
+  ['/api/community/me/profile','DELETE',405],
+  ['/api/community/admin/people/acct_123/profile-visibility','DELETE',405],
+  ['/api/community/admin/people/acct_123/profile','PUT',404]
  ];
  for(const [path,method,status] of denied){
   const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));

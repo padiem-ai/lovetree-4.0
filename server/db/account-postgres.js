@@ -19,6 +19,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_viewer_hides', where: 'subject_id = $2' },
   // #2246: AI 반응 받기 설정 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_ai_reaction_prefs', where: 'subject_id = $2' },
+  // #2824 C단계: 사람 프로필(대표 트리·한마디) — 본인 줄을 지운다. 남을 숨긴 운영자 표시(text_hidden_by)는 그 사람의 숨김을 지키려고 남긴다.
+  { table: 'lovetree_people_profiles', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
