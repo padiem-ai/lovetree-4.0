@@ -169,6 +169,9 @@ html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch>button{
 }
 html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools .view-switch{flex:0 0 auto;width:auto;flex-wrap:nowrap}
 html[data-v41-screen=network] .lt-screen-toolbar .view-switch{box-sizing:border-box;display:flex;flex:0 0 200px;width:200px;min-width:200px}
+/* #2608: 영어 보기 이름(Connected path·Groups·By date)은 200px 고정 칸에 다 들어가지 않아 서로 겹쳤다 — 영어일 때만 글자 폭만큼 넓힌다. */
+html[data-v41-screen=network][lang=en] .lt-screen-toolbar .view-switch{flex:0 0 auto;width:auto;min-width:200px}
+html[data-v41-screen=network][lang=en] .lt-screen-toolbar .view-switch .pill{flex:0 0 auto;padding:0 12px;white-space:nowrap}
 /* ⋯ 메뉴(세로 줄)에서는 flex-basis 200px가 높이 200px가 되어 묶음이 큰 원으로 보인다 — 메뉴 안에서는 줄 너비로 일반 묶음 모양을 쓴다. */
 html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch{flex:0 0 auto;width:100%;min-width:0}
 /* 메뉴 안 세 칸은 각자 글자 폭에 맞는 칸을 갖는다 — 칸을 나눠 쓰면 선택 테두리(1px)가 글자보다 작아 '길' 같은 글자가 밖으로 나간다.

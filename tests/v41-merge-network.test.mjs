@@ -36,7 +36,8 @@ test('실제 기록 판본 문구를 기준으로 통일했다(범례 제목·�
 });
 
 test('재생 안내는 source가 아니라 데이터 상태(예시 여부)로 갈린다', () => {
-  assert.match(SERVER, /if\s*\(!canPlay\)\s*\{\s*toast\('실제 연결은 상단 부모·자식 및 관련 순간에서 선택하세요\.'\);\s*return;?\s*\}/);
+  // #2608: 재생 안내는 사전 키(map.playUsesTopConnections)로 옮겼다 — canPlay가 아니면 안내하고 멈춘다는 뜻은 그대로 본다.
+  assert.match(SERVER, /if\s*\(!canPlay\)\s*\{\s*toast\(tr\('map\.playUsesTopConnections',\s*\{\},\s*'실제 연결은 상단 부모·자식 및 관련 순간에서 선택하세요\.'\)\);\s*return;?\s*\}/);
   assert.doesNotMatch(SERVER, /source\s*===\s*['"]example['"]/);
   assert.match(RUNTIME, /example:!!demo/);
 });

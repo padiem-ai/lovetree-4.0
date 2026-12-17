@@ -62,13 +62,19 @@
     const key = m => { const matched = String(m?.date || '').trim().match(/^(\d{4})[.\-/](\d{1,2})/); return matched ? `${matched[1]}-${matched[2].padStart(2, '0')}` : ''; };
     const list = (moments || []).slice().sort((a, b) => key(a).localeCompare(key(b)) || String(a?.createdAt || '').localeCompare(String(b?.createdAt || '')));
     const months = [...new Set(list.map(key))].filter(Boolean).sort();
-    if (!months.length) return [{ name: '기억', ids: list.map(m => m.id) }];
+    const tx = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
+    if (!months.length) return [{ name: tx('map.groupMemory', {}, '기억'), ids: list.map(m => m.id) }];
     const per = Math.ceil(months.length / 6), groups = [];
     const ym = s => { const [y, m] = s.split('-'); return { y, m: String(Number(m)) }; };
     const monthName = chunk => {
-      if (chunk.length === 1) { const { y, m } = ym(chunk[0]); return `${y}년 ${m}월`; }
+      const short = (y, m) => globalThis.LT41_I18N?.getLang?.() === 'en'
+        ? new Date(Date.UTC(Number(y), Number(m) - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+        : String(Number(m));
+      if (chunk.length === 1) { const { y, m } = ym(chunk[0]); return tx('map.monthSingle', { year: y, month: short(y, m) }, `${y}년 ${m}월`); }
       const a = ym(chunk[0]), b = ym(chunk[chunk.length - 1]);
-      return a.y === b.y ? `${a.y}년 ${a.m}–${b.m}월` : `${a.y}년 ${a.m}월 – ${b.y}년 ${b.m}월`;
+      return a.y === b.y
+        ? tx('map.monthRangeSameYear', { year: a.y, from: short(a.y, a.m), to: short(b.y, b.m) }, `${a.y}년 ${a.m}–${b.m}월`)
+        : tx('map.monthRangeCrossYear', { fromYear: a.y, from: short(a.y, a.m), toYear: b.y, to: short(b.y, b.m) }, `${a.y}년 ${a.m}월 – ${b.y}년 ${b.m}월`);
     };
     for (let i = 0; i < months.length; i += per) {
       const chunk = months.slice(i, i + per);
