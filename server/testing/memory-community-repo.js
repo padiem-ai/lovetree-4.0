@@ -65,6 +65,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const key=(...parts)=>parts.join('\0'),copy=value=>structuredClone(value);
  // #2351 3단계: 가장 최근 제재 행이 정지·영구 정지·강제 탈퇴이고 아직 기간 안이면 공개에서 뺀다.
  const isPublicSuspendedOwner=(productId,subjectId)=>{
+  if(!sanctions.length)return false;
   const rows=sanctions.filter(row=>row.productId===productId&&row.subjectId===subjectId);
   const latest=rows.at(-1)||null;
   const active=effectiveSanction(latest,Date.parse(now()));
@@ -96,7 +97,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   for(const row of picked.values()){
    let hiddenAny=false;
    // 숨김도 (계정, 트리) 범위로만 판정한다 — 한 계정의 숨김이 같은 tree_id의 다른 계정에 번지지 않게(B-08).
-   for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
+   if(hiddenShares.size)for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
    if(hiddenAny)continue;
    if(isPublicSuspendedOwner(productId,row.subjectId))continue;
    if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
@@ -117,19 +118,60 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     ? await saveCounts.getTreeSaveCountsForTrees({productId,keys:filtered.map(row=>({subjectId:row.subjectId,treeId:row.treeId}))})
     : null;
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
+   // #2846: 카드 목록마다 전체 반응·담기·댓글을 다시 훑지 않도록 한 번 묶어 둔다(PostgreSQL 목록 질의와 같은 결과).
+   const reactionByShare=new Map();
+   for(const value of reactionSet){
+    const first=value.indexOf('\0'),second=value.indexOf('\0',first+1);
+    if(first<0||second<0)continue;
+    const prefix=value.slice(0,second+1);
+    let list=reactionByShare.get(prefix);
+    if(!list){list=[];reactionByShare.set(prefix,list);}
+    list.push(value);
+   }
+   const favoriteByShare=new Map();
+   for(const value of favorites){
+    const first=value.indexOf('\0'),second=value.indexOf('\0',first+1);
+    if(first<0||second<0)continue;
+    const prefix=value.slice(0,second+1);
+    let list=favoriteByShare.get(prefix);
+    if(!list){list=[];favoriteByShare.set(prefix,list);}
+    list.push(value.slice(second+1));
+   }
+   const commentsByShare=new Map();
+   for(const comment of comments.values()){
+    if(comment.productId!==productId||comment.status!=='visible'||comment.targetKind==='moment')continue;
+    const shareKey=key(comment.productId,comment.shareId);
+    let rec=commentsByShare.get(shareKey);
+    if(!rec){rec={count:0,last:null};commentsByShare.set(shareKey,rec);}
+    rec.count+=1;
+    if(rec.last===null||compareTime(comment.createdAt,rec.last)>0)rec.last=comment.createdAt;
+   }
    const out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
     // #2351 3단계: 숫자는 정지 중이 아닌 회원 것만 센다. 내 표시(mine·favored·hearted)는 그대로.
-    const allReqs=reactionKeys().filter(v=>v.startsWith(prefix));
+    const allReqs=reactionByShare.get(prefix)||[];
     const reqs=allReqs.filter(v=>!isPublicSuspendedOwner(productId,v.split('\0')[2]));
-    const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
+    let heartCount=0;
     const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
-    for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
-    const mine=allReqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
-    const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===share.shareId&&v.status==='visible'&&v.targetKind!=='moment');
-    const lastActivityAt=visible.map(v=>v.createdAt).sort(compareTime).at(-1)??share.createdAt;
+    const mine=[];
+    for(const v of reqs){
+     const parts=v.split('\0');
+     if(parts[3]==='heart')heartCount+=1;
+     const kind=parts[3]||'heart';
+     if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;
+    }
+    for(const v of allReqs){
+     const parts=v.split('\0');
+     if(viewerSubjectId&&parts[2]===viewerSubjectId)mine.push(parts[3]||'heart');
+    }
+    mine.sort();
+    const commentRec=commentsByShare.get(key(productId,share.shareId));
+    const lastActivityAt=commentRec?.last??share.createdAt;
     const weekFavorites=weekCounts[share.shareId]||0;
-    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)&&!isPublicSuspendedOwner(productId,v.split('\0')[2])).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
+    const favSubjects=favoriteByShare.get(prefix)||[];
+    let favoriteCount=0;
+    for(const subjectId of favSubjects)if(!isPublicSuspendedOwner(productId,subjectId))favoriteCount+=1;
+    return {share:{...share},lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:favoriteCount,hearts:heartCount,comments:commentRec?.count||0,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
    });
    const rankByVotes=sort==='popular'&&weekSince;
    out.sort((a,b)=>{

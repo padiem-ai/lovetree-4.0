@@ -265,6 +265,77 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   const docs=await workspaceRepo.loadMany({productId,subjectIds:ids});
   for(const id of ids)cache.set(id,project(docs.get(id)??null));
  }
+ // #2846: 공개 목록의 비싼 파생값(문서 검증·요약·미리보기)만 문서 revision과 숨김 순간·보기 옵션에 묶어 짧게 재사용한다.
+ // 공개 여부·역할·차단·숨김·정지 판정은 매 요청 저장소에서 새로 읽으므로, 문서·숨김이 바뀌면 키가 달라져 바로 반영된다.
+ const DISCOVER_DERIVED_TTL_MS=30_000;
+ const DISCOVER_SCAN_MAX=600;
+ const DISCOVER_SUMMARY_MAX=400;
+ const discoverScanCache=new Map(); // productId\0subjectId\0revision -> {scan,until}
+ const discoverSummaryCache=new WeakMap(); // scan -> Map(summaryKey -> {summary,until})
+ const discoverDerived=new WeakMap(); // summary -> {cards,previews}
+ function cacheKeyOf(subjectId,revision){
+  return productId+'\0'+subjectId+'\0'+Number(revision);
+ }
+ function scanCacheGet(subjectId,revision){
+  if(revision===undefined||revision===null||!Number.isFinite(Number(revision)))return null;
+  const key=cacheKeyOf(subjectId,revision);
+  const hit=discoverScanCache.get(key);
+  if(!hit)return null;
+  if(now()>=hit.until){discoverScanCache.delete(key);return null;}
+  return hit;
+ }
+ function scanCacheSet(subjectId,revision,scan){
+  if(revision===undefined||revision===null||!Number.isFinite(Number(revision)))return;
+  const key=cacheKeyOf(subjectId,revision);
+  if(discoverScanCache.size>=DISCOVER_SCAN_MAX)discoverScanCache.delete(discoverScanCache.keys().next().value);
+  discoverScanCache.set(key,{scan,until:now()+DISCOVER_DERIVED_TTL_MS});
+ }
+ function scanForStored(subjectId,stored,revisions){
+  const revision=stored?.revision;
+  if(revisions&&revision!==undefined&&revision!==null)revisions.set(subjectId,revision);
+  if(!stored)return null;
+  const hit=scanCacheGet(subjectId,revision);
+  if(hit)return hit.scan;
+  const scan=validateDocument(stored.doc);
+  scanCacheSet(subjectId,revision,scan);
+  return scan;
+ }
+ async function primeDiscoverDocuments(shares,cache,revisions){
+  if(typeof workspaceRepo?.loadMany!=='function')return;
+  const ids=ownerIds(shares).filter(id=>!cache.has(id));
+  if(ids.length<2)return; // 단일 계정은 기존 단건 조회를 그대로 쓴다.
+  const docs=await workspaceRepo.loadMany({productId,subjectIds:ids});
+  for(const id of ids)cache.set(id,scanForStored(id,docs.get(id)??null,revisions));
+ }
+ function hiddenIdsKey(share,hiddenMomentIds){
+  if(!hiddenMomentIds)return '';
+  const set=hiddenMomentIds instanceof Map?hiddenMomentIds.get(share.subjectId+'\0'+share.treeId)
+   :typeof hiddenMomentIds.has==='function'?hiddenMomentIds:null;
+  return set?[...set].map(String).sort().join('\u0001'):'';
+ }
+ function discoverSummaryKey(share,options){
+  return [share.treeId,share.entryMomentId||'',share.view||'',options.view||'',options.includeSearch?1:0,options.deferCard?1:0,hiddenIdsKey(share,options.hiddenMomentIds)].join('\0');
+ }
+ function derivedOf(summary){
+  let derived=discoverDerived.get(summary);
+  if(!derived){derived={cards:new Map(),previews:new Map()};discoverDerived.set(summary,derived);}
+  return derived;
+ }
+ function cardFieldsOf(summary,share,view){
+  if(summary.card)return summary.card;
+  const derived=derivedOf(summary),key=view||'';
+  if(derived.cards.has(key))return derived.cards.get(key);
+  const card=discoverCardFields(summary.tree,share,view);
+  derived.cards.set(key,card);
+  return card;
+ }
+ function previewOf(summary,view){
+  const derived=derivedOf(summary);
+  if(derived.previews.has(view))return derived.previews.get(view);
+  const preview=discoverPreview(summary.tree,view);
+  derived.previews.set(view,preview);
+  return preview;
+ }
  // 숨긴 순간 id는 후보 조회가 함께 내려 준 경우 그대로 쓰고, 없으면 기존 일괄 조회로 읽는다.
  async function hiddenByTreeFor(shares){
   if(shares.every(share=>Array.isArray(share.hiddenMomentIds))){
@@ -325,16 +396,31 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    : await activeShare(comment.shareId,viewer,'comment_blocked');
   return {comment,share};
  }
- async function readDiscoverSummary(share,docScanCache,summaryOptions){
+ async function readDiscoverSummary(share,docScanCache,summaryOptions,revisions=null){
   // #1067: 같은 주인의 문서는 요청마다 한 번만 읽고 검증한다.
   if(!docScanCache.has(share.subjectId)){
    const pending=(async()=>{
     const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
-    return stored?validateDocument(stored.doc):null;
+    return scanForStored(share.subjectId,stored,revisions);
    })();
    docScanCache.set(share.subjectId,pending);
   }
-  return buildDiscoverSummary(await docScanCache.get(share.subjectId),share,summaryOptions);
+  const scan=await docScanCache.get(share.subjectId);
+  if(!scan)return null;
+  const key=discoverSummaryKey(share,summaryOptions);
+  let byKey=discoverSummaryCache.get(scan);
+  if(byKey){
+   const hit=byKey.get(key);
+   if(hit){
+    if(now()<hit.until)return hit.summary;
+    byKey.delete(key);
+   }
+  }
+  const summary=buildDiscoverSummary(scan,share,summaryOptions);
+  if(!byKey){byKey=new Map();discoverSummaryCache.set(scan,byKey);}
+  if(byKey.size>=DISCOVER_SUMMARY_MAX)byKey.delete(byKey.keys().next().value);
+  byKey.set(key,{summary,until:now()+DISCOVER_DERIVED_TTL_MS});
+  return summary;
  }
  const service={
   async momentStage({viewerSubjectId,shareId,momentId}){
@@ -547,6 +633,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // #678 후속: 역할을 한 번만 물어 두고(주인당 한 번) 그 값으로 배지와 시험 계정 거름을 함께 판정한다.
    const roleCache=new Map();
    const docScanCache=new Map();
+   const discoverRevisions=new Map();
    const handleCache=new Map();
    const roleOf=admin?async subjectId=>listedRole(subjectId,roleCache):null;
    const aiTesterLookup=roleOf?async subjectId=>isAiTesterRole(await roleOf(subjectId)):null;
@@ -555,7 +642,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    async function prepareCandidates(shares){
     await primeRoles(shares,roleCache);
     const allowed=await Promise.all(shares.map(async share=>!await isHiddenLookup(share.subjectId)));
-    await primeDocuments(shares.filter((_,i)=>allowed[i]),docScanCache,stored=>stored?validateDocument(stored.doc):null);
+    await primeDiscoverDocuments(shares.filter((_,i)=>allowed[i]),docScanCache,discoverRevisions);
     return allowed;
    }
    const scope={productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly,countryCode:selectedCountry};
@@ -571,7 +658,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const summaries=await Promise.all(candidates.map(async (entry,i)=>{
     // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071).
     if(!allowed[i])return null;
-    const summary=await readDiscoverSummary(entry.share,docScanCache,summaryOptions);
+    const summary=await readDiscoverSummary(entry.share,docScanCache,summaryOptions,discoverRevisions);
     return summary?{...entry,summary}:null;
    }));
    const entries=summaries.filter(Boolean);
@@ -613,12 +700,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     for(const {share} of page)shelves.set(share.subjectId,[]);
     for(const {share,summary} of entries){
      const shelf=shelves.get(share.subjectId);
-     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push({shareId:share.shareId,preview:discoverPreview(summary.tree,'shelf')});
+     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push({shareId:share.shareId,preview:previewOf(summary,'shelf')});
     }
    }
    // 공개 목록의 필터와 집계는 후보 전체를 보고, 표지·반응·미리보기는 이 쪽의 카드에만 붙인다.
    const items=await Promise.all(page.map(async ({share,summary,stats,lastActivityAt,saveCount})=>{
-    const fields=summary.card??discoverCardFields(summary.tree,share,view);
+    const fields=cardFieldsOf(summary,share,view);
     const currentStats=stats||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
     const card={
      shareId:share.shareId,...fields,saveCount:saveCount||0,
@@ -627,16 +714,16 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
     const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
     if(view){
-     const preview=view==='shelf'?{trees:shelves.get(share.subjectId).map(entry=>entry.preview)}:discoverPreview(summary.tree,view);
+     const preview=view==='shelf'?{trees:shelves.get(share.subjectId).map(entry=>entry.preview)}:previewOf(summary,view);
      Object.assign(card,discoverViewFields(share.shareId,view,preview));
     }
     // #2318: 트리 보기 카드의 미리보기 순환(트리→보드→지도)에 쓸 보드·지도 미리보기를 함께 싣는다.
     // 보드 보기 응답에서는 이미 preview에 보드가 있으므로, 트리 보기일 때만 더한다.
     if(!view||view==='tree'){
      const siblings=shelves?.get(share.subjectId)||[];
-     const own=discoverPreview(summary.tree,'shelf');
+     const own=previewOf(summary,'shelf');
      const shelf=[own,...siblings.filter(entry=>entry.shareId!==share.shareId).map(entry=>entry.preview)].filter(Boolean).slice(0,DISCOVER_SHELF_LIMIT);
-     card.previews={board:discoverPreview(summary.tree,'board'),map:discoverPreview(summary.tree,'map'),...(shelves&&viewBundle?{shelf:{trees:shelf}}:{})};
+     card.previews={board:previewOf(summary,'board'),map:previewOf(summary,'map'),...(shelves&&viewBundle?{shelf:{trees:shelf}}:{})};
     }
     return card;
    }));
