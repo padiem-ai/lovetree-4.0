@@ -79,6 +79,17 @@ function logBadRequest(raw, log) {
   } catch { /* 본문 해석·기록 실패가 거절 사유를 바꾸지 않는다. */ }
 }
 
+// #2807: 운영 B14가 아직 모르는 새 화면 이름을 400으로 거절하면, 공개 계약에 있는 일반 화면 이름으로 바꿔 한 번만 다시 보낸다.
+export const ASSIST_FALLBACK_SCREEN = 'moment';
+export function rejectsScreenName(status, raw) {
+  if (status !== 400) return false;
+  try {
+    const details = JSON.parse(raw)?.error?.details;
+    return Array.isArray(details) && details.some((entry) =>
+      entry?.field === 'screen_context.screen' && (entry?.reason === 'invalid_value' || entry?.reason === 'unknown_field'));
+  } catch { return false; }
+}
+
 function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   if (!question || question.length > 500) throw new ApiError(400, 'invalid_question', '질문을 500자 이내로 써 주세요.');
@@ -407,20 +418,29 @@ export function createAiAssistHandler({
         redirect: 'error'
       });
       let upstream, rejected;
+      let outgoing = payload;
+      let tierRetried = false, screenRetried = false;
       try {
-        upstream = await post(payload);
-        // 아직 user_tier 를 모르는 창구는 모르는 필드로 400 을 돌려준다 — 필드 없이 한 번 다시 보내고 한동안은 처음부터 뺀다.
-        if (withTier && upstream?.status === 400) {
+        upstream = await post(outgoing);
+        // 아직 모르는 필드는 400으로 거절된다 — 한 번만 고쳐 다시 보낸다(user_tier, 그리고 #2807 새 화면 이름).
+        while (upstream?.status === 400) {
           rejected = await upstream.text().catch(() => '');
-          if (rejectsUserTier(400, rejected)) {
-            rejected = undefined;
+          let retryBody;
+          if (withTier && !tierRetried && rejectsUserTier(400, rejected)) {
+            tierRetried = true;
             userTierSupport.markUnsupported();
-            const { [B14_USER_TIER_FIELD]: ignored, ...plain } = payload;
-            upstream = await post(plain);
-          }
-        } else if (withTier && upstream?.ok) {
-          userTierSupport.markSupported();
+            const { [B14_USER_TIER_FIELD]: ignored, ...plain } = outgoing;
+            retryBody = plain;
+          } else if (withScreen && !screenRetried && outgoing.screen_context?.screen &&
+              rejectsScreenName(400, rejected)) {
+            screenRetried = true;
+            retryBody = { ...outgoing, screen_context: { ...outgoing.screen_context, screen: ASSIST_FALLBACK_SCREEN } };
+          } else break;
+          outgoing = retryBody;
+          rejected = undefined;
+          upstream = await post(outgoing);
         }
+        if (withTier && upstream?.ok && Object.hasOwn(outgoing, B14_USER_TIER_FIELD)) userTierSupport.markSupported();
         if (upstream?.status === 400) {
           rejected ??= await upstream.text().catch(() => '');
           clearTimeout(timer);

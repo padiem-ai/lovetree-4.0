@@ -191,18 +191,35 @@ const layouts = {
 };
 
 // #2794: 책은 펼침면을 화면 상태에서 읽는다 — 390 한 쪽 배치에서도 1280과 같은 펼침면 두 순간이 실린다.
+// #2810: 보이는 두 순간만 보내되, 트리 전체 순간 수(total)와 지금 펼침면의 자리(view: '첫-끝/전체')를 함께 싣는다.
 function bookSpread(doc, ctx, picked) {
-  const spread = doc.defaultView.__TRACK59__?.currentSpread?.();
+  const book = doc.defaultView.__TRACK59__;
+  const spread = book?.currentSpread?.();
   const moments = [spread?.left, spread?.right].filter(m => m && typeof m.id === 'string' && m.id);
   if (!moments.length) return null;
   const nodes = all(doc, layouts.book[0]);
-  return moments.map(m => {
+  const cards = moments.map(m => {
     const node = nodes.find(el => el.dataset?.moment === m.id && el.getClientRects().length);
     // 한 쪽 배치라 짝이 되는 면이 그려지지 않았으면 그 순간의 꼬리표에서 같은 값을 읽는다(그린 쪽은 표시된 꼬리표).
     const tags = node ? labels(node, '.chip, .ts-tag, [data-tag]')
       : (Array.isArray(m.keywords) ? m.keywords.map(raw => parseTag(raw)?.value).filter(Boolean) : []);
     return momentCard(ctx, ctx.treeId, m.id, String(m.title || '').trim(), m.id === picked, tags);
   }).filter(Boolean);
+  const bookMoments = typeof book?.playbackMoments === 'function' ? book.playbackMoments() : [];
+  const fallback = ctx.treeOf?.(ctx.treeId)?.moments;
+  const total = Array.isArray(bookMoments) && bookMoments.length ? bookMoments.length : (Array.isArray(fallback) ? fallback.length : 0);
+  const positions = (Array.isArray(bookMoments) ? bookMoments : []).length
+    ? moments.map(m => bookMoments.findIndex(item => item?.id === m.id) + 1).filter(n => n > 0) : [];
+  let view = '';
+  if (positions.length) {
+    const first = Math.min(...positions), last = Math.max(...positions);
+    const pages = total || last;
+    view = (first === last ? String(first) : `${first}-${last}`) + '/' + pages;
+  } else {
+    const state = book?.getState?.() || {};
+    if (Number.isSafeInteger(state.page) && Number.isSafeInteger(state.total) && state.total > 0) view = `${state.page + 1}/${state.total}`;
+  }
+  return { cards, total: total > 0 ? total : undefined, view: view || undefined };
 }
 
 function openedTree(doc, ctx, screen) {
@@ -229,7 +246,7 @@ function openedTree(doc, ctx, screen) {
     }
   }
   const spread = screen === 'book' ? bookSpread(doc, ctx, picked) : null;
-  if (spread) cards.push(...spread);
+  if (spread) cards.push(...spread.cards);
   else for (const node of all(doc, cardSelector)) {
     if (!visible(node) || node.closest('[aria-hidden="true"], .flip-sheet, .filteredOut')) continue;
     const id = node.dataset.id || node.dataset.moment;
@@ -238,7 +255,8 @@ function openedTree(doc, ctx, screen) {
   }
   const filterKey = all(doc, '[data-filter][aria-pressed="true"], [data-filter][aria-checked="true"]').map(el => el.dataset.filter);
   if (screen === 'board') filterKey.push(doc.getElementById('mediaFilter')?.value, doc.getElementById('keywordFilter')?.value);
-  return { screen, cards, selection: picked, filterKey };
+  return { screen, cards, selection: picked, filterKey,
+    ...(spread?.total ? { total: spread.total } : {}), ...(spread?.view ? { view: spread.view } : {}) };
 }
 
 const clipLine = (value, limit) => Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f]/gu, ' ').trim()).slice(0, limit).join('');

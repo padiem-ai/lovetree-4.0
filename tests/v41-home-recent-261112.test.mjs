@@ -26,8 +26,9 @@ test('#426 카드 모양: 썸네일 크게 + 마지막 순간·지난 날 + 한 
   // #2311: 카드에 순간 id를 심는다 — 목록 갱신 뒤에도 ↻로 고른 순간을 id로 잰다.
   assert.match(orbit,/class="recent-card mine" data-do="recent" data-moment-id="\$\{esc\(c\.id\)\}">/,'카드 자체는 역할·초점 대상이 아니고(M6), 순간 id를 심는다(#2311)');
   assert.doesNotMatch(orbit,/class="recent-card[^>]*role="button"/,'카드 div에 더는 role=button을 주지 않는다(M6)');
-  assert.match(orbit,/aria-label="바로 재생"/,'▶ 재생 단추는 자기 이름을 유지한다(이슈 584: 바로 재생)');
-  assert.match(orbit,/setAttribute\('aria-label','정지'\)/,'재생 중에는 정지 이름');
+  // #2801: 글자는 i18n 사전 키 모양으로 본다(기본 한국어 값은 그대로).
+  assert.match(orbit,/data-recent-play aria-label="\$\{esc\(t\('media\.playAria'\)\)\}"/,'▶ 재생 단추는 자기 이름을 유지한다(이슈 584: 바로 재생)');
+  assert.match(orbit,/setAttribute\('aria-label',t\('home\.stopVideo'\)\)/,'재생 중에는 정지 이름');
   // 금빛 내 카드와 같은 결 — .card.mine과 같은 진한 금 테두리(--lt-gold-deep)·이중선·번짐 토큰을 쓴다(#443).
   assert.match(orbit,/\.recent-card\{[^}]*border:3px solid var\(--lt-gold-deep\)/);
   assert.match(orbit,/\.recent-card:after\{[^}]*border:1px solid var\(--lt-gold-line\)/);
@@ -60,8 +61,8 @@ test('#426 ▶ 재생은 누른 뒤에만 — 첫 화면이 열릴 때는 플레
   assert.equal((orbit.match(/recent-frame/g)||[]).length-(orbit.match(/className='recent-frame'/g)||[]).length>=0,true);
   assert.match(orbit,/embedUrl\(id\)/,'embed 주소는 누른 뒤에 만든다');
   // ▶ 영역은 재생/정지로 구분한다(라벨·표시).
-  assert.match(playBlock,/btn\.setAttribute\('aria-label','정지'\)/);
-  assert.match(playBlock,/btn\.setAttribute\('aria-label','바로 재생'\)/);
+  assert.match(playBlock,/btn\.setAttribute\('aria-label',t\('home\.stopVideo'\)\)/);
+  assert.match(playBlock,/btn\.setAttribute\('aria-label',t\('media\.playAria'\)\)/);
   // 카드의 다른 곳을 누르면 순간 열기 — ▶ 클릭이 카드 열기로 새지 않는다.
   assert.match(orbit,/if\(play\)\{e\.stopPropagation\(\);toggleRecentPlay\(play\);return;\}/);
 });

@@ -4,6 +4,7 @@
 import { cardOf } from './home-moments.js';
 import { pickerLabel, isInboxTree, shelfOrder } from '../public/v41/inbox-model.mjs';
 import { titleView } from '../public/v41/book-usability.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 const text = value => (typeof value === 'string' ? value.trim() : '');
 
 /** 순간 목록 위 트리 고르기 칸 목록. [전체]는 화면이 붙이고, 여기서는 모아둔 순간 먼저·나머지 기존 순서다. */
@@ -69,7 +70,7 @@ export function momentHeadTitle(moment, titleDisplay = 'both') {
   const memo = text(moment?.note);
   if (view.main) return { main: view.main, sub: view.sub, memoAsMain: false };
   if (memo) return { main: memo, sub: '', memoAsMain: true };
-  return { main: '이름 없는 순간', sub: '', memoAsMain: false };
+  return { main: t('board.untitledMoment'), sub: '', memoAsMain: false };
 }
 
 /**

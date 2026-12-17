@@ -3,9 +3,8 @@
 const NO_CONNECT = Object.freeze({ active: false, dragging: false, pointerDown: () => false, pointerMove: () => false, pointerUp: () => false, cancelDrag() {}, tap: () => false, keyDown: () => false });
 // #1096·#2786: 점 옮기기 모듈이 없을 때의 빈 연결.
 const NO_MOVE = Object.freeze({ armed: false, moving: false, pointerDown() {}, pointerMove: () => false, pointerUp: () => false, cancel: () => false, keyDown: () => false });
-function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight,flightSwipe=()=>false,connect=NO_CONNECT,move=NO_MOVE }) {
-  let {BOX,vw,vh}=initialBounds;
-  function zoomAt(f, cx = vw / 2, cy = vh / 2) {
+function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,bounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight,flightSwipe=()=>false,connect=NO_CONNECT,move=NO_MOVE }) {
+  function zoomAt(f, cx = bounds.vw / 2, cy = bounds.vh / 2) {
     cancelFlight();
     const before = s2w(cx, cy);
     // #1640: 밀집 지도에서만 0.5보다 작은 맞춤 배율을 허용한다.
@@ -33,7 +32,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     el.textContent = text;
     el.classList.add('show');
     const rect = el.getBoundingClientRect();
-    const tx = clamp(x - rect.width / 2, 10, Math.max(10, vw - rect.width - 10));
+    const tx = clamp(x - rect.width / 2, 10, Math.max(10, bounds.vw - rect.width - 10));
     const above = y - rect.height - 16,
       ty = Math.max(10, above < 10 ? y + 18 : above);
     el.style.left = tx + 'px';
@@ -263,16 +262,16 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     // #1640: 밀집 지도에서는 캔버스 전체가 아니라 실제 지도 칸에 Home/End를 놓는다.
     if (denseFit()) {
       const margin = 12;
-      if (p.x < BOX.x + margin || p.x > BOX.x + BOX.w - margin ||
-          p.y < BOX.y + margin || p.y > BOX.y + BOX.h - margin) {
-        state.tx += BOX.x + BOX.w / 2 - p.x;
-        state.ty += BOX.y + BOX.h / 2 - p.y;
+      if (p.x < bounds.BOX.x + margin || p.x > bounds.BOX.x + bounds.BOX.w - margin ||
+          p.y < bounds.BOX.y + margin || p.y > bounds.BOX.y + bounds.BOX.h - margin) {
+        state.tx += bounds.BOX.x + bounds.BOX.w / 2 - p.x;
+        state.ty += bounds.BOX.y + bounds.BOX.h / 2 - p.y;
       }
       return;
     }
-    if (p.x < 60 || p.x > vw - 60 || p.y < 90 || p.y > vh - 60) {
-      state.tx += vw / 2 - p.x;
-      state.ty += vh / 2 - p.y;
+    if (p.x < 60 || p.x > bounds.vw - 60 || p.y < 90 || p.y > bounds.vh - 60) {
+      state.tx += bounds.vw / 2 - p.x;
+      state.ty += bounds.vh / 2 - p.y;
     }
   }
   function kbHighlight(n) {
@@ -334,5 +333,5 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     },
     { passive: false }
   );
-  return {zoomAt,edgeAt,syncBounds(bounds){({BOX,vw,vh}=bounds);}};
+  return {zoomAt,edgeAt};
 }

@@ -376,39 +376,8 @@
         (e.cluster < 2 && ['bridge', 'bridgeSecondary'].includes(e.kind))
     );
   }
-  let state = {
-    scale: 1,
-    tx: 0,
-    ty: 0,
-    drag: false,
-    lastX: 0,
-    lastY: 0,
-    downX: 0,
-    downY: 0,
-    hover: null,
-    selected: null,
-    cluster: null,
-    mode: 'OVERVIEW',
-    mobile: innerWidth <= 640,
-    mobileCluster: 0,
-    revealStart: 0,
-    revealEdges: new Set(),
-    route: null,
-    play: null,
-    trail: new Set(),
-    preview: new Set(),
-    animEdge: null,
-    animT: 0,
-    branchPause: false,
-    view: 'network',
-    pathIds: new Set(),
-    pathEdges: new Set(),
-    hoverEdge: null,
-    flight: null,
-    // #2240 2단계: 날아가며 보기로 지나온 선(끝낸 뒤에도 남는다)과 지금 켜지는 선.
-    flightTrail: new Set(),
-    flightLit: null
-  };
+  // #2290 ④: 지도 공용 상태(network-state.js) — 화면 상태(state)와 상자·배치 결과(bounds)를 한 곳에서 만든다.
+  const { state, bounds } = createLT56MapState({ mobile: innerWidth <= 640 });
   let last = performance.now();
   const hexRgb = h => [
     parseInt(h.slice(1, 3), 16),
@@ -445,20 +414,19 @@
     if ((v === 'network' || v === 'tag' || v === 'time') && state.view !== v) setView(v);
   });
   // 역할별 묶음은 원래 순서에서 한 번만 연결한다. 나중에 준비되는 함수는 호출할 때 잇는다.
-  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
+  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,bounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
   const {setupMobileRibbon,repaintMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
-  const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);},resizeFlight:()=>flight.resize(),cancelFlight:()=>flight.cancel()});
+  const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,bounds,resizeFlight:()=>flight.resize(),cancelFlight:()=>flight.cancel()});
   const {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
   // #2622: 도우미가 옮긴 자리를 저장하고(셸이 작업 공간 문서에 담는다) '자동 배치로 되돌리기' 단추를 맡는다.
   const canEditLayout = () => { const d = globalThis.LTDEMO; return !!(d && d.writable && !d.readOnly && !d.visitReadOnly && !d.example && d.source === 'server'); };
   const layoutSave = createLT56LayoutSave({$,layout,canEdit:canEditLayout,toast});
-  selection.syncBounds(readBounds());
   const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,refreshViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   // #1096 잇기: 끄는 선·고리는 그리기 쪽에 겹그림으로 건넨다(모듈은 아래 입력보다 먼저 만든다).
   let connect = null;
   let move = null;
   const connectOverlay = { under: c => connect?.under(c), over: c => { connect?.over(c); move?.over(c); } };
-  const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds:readBounds(),w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay:connectOverlay});
+  const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,bounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay:connectOverlay});
   const {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,edgeShown,draw,thumbs}=renderer;
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
   let rafPending = 0;
@@ -521,7 +489,7 @@
   connect = createLT56Connect({$,state,canvas,byId,hitTest,edgeAt:(x,y)=>input.edgeAt(x,y),dotRadius,thumbRects:renderer.thumbRects,labels:renderer.labels,shouldDrawNode,w2s,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,toast});
   // #1096·#2786: 내 트리 지도에서 점을 길게 눌러 끌어 옮기고(키보드는 M·방향키·Enter), 자리는 #2622 배치 저장 칸에 담는다.
   move = createLT56Move({$,state,canvas,byId,hitTest,dotRadius,shouldDrawNode,w2s,s2w,layout,layoutSave,canEdit:canEditLayout,connectActive:()=>!!connect?.active,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,readBox:()=>readBounds().BOX,toast});
-  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),flightSwipe:(dx,dy)=>flight.swipe(dx,dy),connect,move});
+  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,bounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),flightSwipe:(dx,dy)=>flight.swipe(dx,dy),connect,move});
   const {zoomAt}=input;
   // #518: 상세의 '책에서 보기'(#openMoment)는 셸이 문서 캡처 단계에서 맡는다(shell.mjs — 클릭을 잡아
   // track59 책 화면으로 옮기고, LT41.momentId로 지도에서 고른 그 순간을 연다). 이 자리에 개별 핸들러·안내를
