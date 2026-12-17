@@ -179,3 +179,71 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
   assert.match(savedText,/4/);
   assert.equal(savedText.includes('visitor-private'),false);
 });
+// #2856: 390 영어·한국어 방문 화면에서 담기 막대 두 단추의 글이 칸 안에 들어가고 서로 겹치지 않는다.
+// 1280에서도 같은 규칙(영어 두 줄 허용·칸 밖 넘침 0)을 확인한다.
+test('#2856 방문 담기 단추 글자가 칸 안에 들어가고 겹치지 않는다(390·1280, 영어·한국어)', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false, timeout:180000}, async t=>{
+  assert.ok(chromium,'브라우저 패키지가 필요합니다');
+  const {serve:serveApp}=await import('./helpers/screen-audit.mjs');
+  const server=await serveApp({}, {port:0});
+  t.after(()=>{server.closeAllConnections?.();return new Promise(resolve=>server.close(resolve));});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await launchChromium();
+  t.after(()=>browser.close());
+  for(const lang of ['en','ko']){
+    for(const [width,height] of [[390,844],[1280,900]]){
+      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      t.after(()=>ctx.close());
+      await ctx.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin!==origin)return route.abort();
+        if(url.pathname==='/api/public/visits/'+shareId)
+          return route.fulfill({json:{ok:true,visit:{shareId,view:'tree',entryMomentId:'m1',prefs:{}},tree:source,shelf:[]}});
+        if(url.pathname==='/api/public/shares/'+shareId)
+          return route.fulfill({json:{ok:true,share:{shareId,view:'tree',entryMomentId:'m1'},tree:source}});
+        if(url.pathname==='/api/account')return route.fulfill({status:401,json:{ok:false}});
+        if(url.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:{code:'unauthenticated'}}});
+        return route.continue();
+      });
+      const page=await ctx.newPage();
+      await page.goto(origin+'/v41/?lang='+lang+'#visit/'+shareId+'/tree',{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.LT41?.visitReadOnly===true&&document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
+      await page.waitForTimeout(400);
+      const m=await page.evaluate(()=>{
+        const bar=document.querySelector('#visit-tree-save-actions');
+        const br=bar.getBoundingClientRect();
+        const buttons=[...bar.querySelectorAll('.visit-tree-save-button')].map(btn=>{
+          const r=btn.getBoundingClientRect();
+          const cs=getComputedStyle(btn);
+          const bl=parseFloat(cs.borderLeftWidth)||0,brd=parseFloat(cs.borderRightWidth)||0,bt=parseFloat(cs.borderTopWidth)||0,bb=parseFloat(cs.borderBottomWidth)||0;
+          const range=document.createRange();range.selectNodeContents(btn);
+          const lines=[...range.getClientRects()];
+          const tr=range.getBoundingClientRect();
+          return {
+            text:btn.innerText.trim(),
+            rect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height},
+            scroll:{sw:btn.scrollWidth,cw:btn.clientWidth,sh:btn.scrollHeight,ch:btn.clientHeight},
+            lineCount:lines.length,
+            fitX:tr.left>=r.left+bl-0.5&&tr.right<=r.right-brd+0.5,
+            fitY:tr.top>=r.top+bt-0.5&&tr.bottom<=r.bottom-bb+0.5
+          };
+        });
+        return {vw:innerWidth,vh:innerHeight,bar:{left:br.left,right:br.right,top:br.top,bottom:br.bottom},buttons};
+      });
+      const label=`${width} ${lang}`;
+      assert.equal(m.buttons.length,2,label+' 담기 단추 두 개');
+      assert.ok(m.bar.left>=-0.5&&m.bar.right<=m.vw+0.5&&m.bar.top>=-0.5&&m.bar.bottom<=m.vh+0.5,label+' 막대가 화면 안');
+      for(const btn of m.buttons){
+        assert.ok(btn.text.length>0,label+' 단추 글자 있음');
+        assert.ok(btn.rect.left>=-0.5&&btn.rect.right<=m.vw+0.5&&btn.rect.top>=-0.5&&btn.rect.bottom<=m.vh+0.5,label+' '+btn.text+' 단추가 화면 안');
+        assert.ok(btn.rect.height>=44,label+' '+btn.text+' 높이 44px 이상 ('+btn.rect.height+')');
+        assert.equal(btn.fitX,true,label+' '+btn.text+' 글자가 단추 좌우 안에 들어감');
+        assert.equal(btn.fitY,true,label+' '+btn.text+' 글자가 단추 위아래 안에 들어감');
+        assert.ok(btn.lineCount>=1&&btn.lineCount<=2,label+' '+btn.text+' 글자 줄 수 1~2 ('+btn.lineCount+')');
+        assert.ok(btn.scroll.sw<=btn.scroll.cw+1&&btn.scroll.sh<=btn.scroll.ch+1,label+' '+btn.text+' 넘친 글자 없음');
+      }
+      const [first,second]=m.buttons;
+      assert.ok(first.rect.right<=second.rect.left+0.5,label+' 두 단추가 서로 겹치지 않음');
+      assert.ok(first.rect.right<=second.rect.left-2,label+' 두 단추 사이 간격 유지');
+    }
+  }
+});

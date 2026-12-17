@@ -477,6 +477,8 @@ test('984 이름 바꾸기 실행: 트리 관리에서 이름 저장 → 서재 
       });
       const before = await frame.evaluate(() => document.querySelector('.book-card .book-card-meta-title')?.textContent || '');
       assert.equal(before, '리센느의 기록', `${w}: 처음 책 제목`);
+      const toolbarBefore = await frame.evaluate(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-tree-name')?.textContent.trim() || '');
+      assert.equal(toolbarBefore, '리센느의 기록', `${w}: 처음 맨 위 트리 선택 단추 이름`);
       await frame.locator('.book-card').first().hover();
       await frame.locator('.book-manage[data-manage-id="tree1"]').click();
         await frame.locator('#bookManageMenu [data-manage-tree]').click();
@@ -493,6 +495,10 @@ test('984 이름 바꾸기 실행: 트리 관리에서 이름 저장 → 서재 
       assert.equal(puts[0]?.state?.trees?.find((t) => t.id === 'tree1')?.title, '바뀐 트리 이름', `${w}: 저장한 이름`);
       await frame.waitForFunction(() => window.__lt984RenamedMsgs >= 1, null, { timeout: 10000 });
       await frame.waitForFunction(() => document.querySelector('.book-card .book-card-meta-title')?.textContent === '바뀐 트리 이름', null, { timeout: 10000 });
+      // #2854: 맨 위 트리 선택 단추 이름도 저장 직후 새 이름으로 바뀐다(옛 이름이 남지 않는다).
+      await frame.waitForFunction(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-tree-name')?.textContent.trim() === '바뀐 트리 이름', null, { timeout: 10000 });
+      const toolbarAfter = await frame.evaluate(() => document.querySelector('.lt-screen-toolbar .lt-toolbar-tree-name')?.textContent.trim() || '');
+      assert.equal(toolbarAfter, '바뀐 트리 이름', `${w}: 이름을 바꾸면 맨 위 트리 선택 단추 글자도 바로 새 이름`);
       assert.equal(await frame.evaluate(() => window.__lt984RenameFrame), 'kept', `${w}: 책장 프레임 새로고침 없음`);
       assert.deepEqual(errors, [], `${w}: 페이지 오류 없음`);
       await page.close();

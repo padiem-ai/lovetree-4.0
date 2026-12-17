@@ -120,6 +120,54 @@ test('#2633 4번: 지역 메뉴 즐겨찾기와 찾기, prefs 저장', () => {
   assert.equal(domain.normalizePrefs({}).favoriteCountries, undefined, '미설정은 기본값을 만들지 않는다');
 });
 
+// #2853: 390 영어처럼 상단 필터 칩 줄이 화면보다 길어도 가로로 숨기지 않고 화면 안에 모두 보여야 한다.
+// 1280에서는 기존처럼 한 줄 배치를 유지한다(한국어 390도 한 줄 그대로).
+test('#2853 둘러보기 상단 필터 줄: 390 한·영 모두 화면 안, 1280은 한 줄 유지', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      for (const [lang, member] of [['en', false], ['en', true], ['', true]]) {
+        const { context, page } = await openExploreFixture(browser, base, { width, height, lang, member });
+        try {
+          const m = await page.evaluate(() => {
+            const row = document.querySelector('.community-top-row');
+            const rr = row.getBoundingClientRect();
+            const controls = [...row.querySelectorAll('button, summary')].filter((el) => {
+              const r = el.getBoundingClientRect();
+              const cs = getComputedStyle(el);
+              return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden';
+            }).map((el) => {
+              const r = el.getBoundingClientRect();
+              return { txt: (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 24), left: r.left, right: r.right, top: r.top };
+            });
+            return { vw: innerWidth, row: { left: rr.left, right: rr.right, height: rr.height, sw: row.scrollWidth, cw: row.clientWidth }, controls };
+          });
+          const label = `${width} ${lang || 'ko'} ${member ? 'member' : 'guest'}`;
+          assert.ok(m.controls.length >= 3, `${label}: 상단 필터 단추가 보인다 (${m.controls.length})`);
+          assert.ok(m.row.sw <= m.row.cw + 1, `${label}: 가로로 숨은 넘침 0 (scrollWidth ${m.row.sw} ≤ clientWidth ${m.row.cw})`);
+          assert.ok(m.row.left >= -0.5 && m.row.right <= m.vw + 0.5, `${label}: 상단 줄이 화면 안 (${m.row.left}~${m.row.right} / ${m.vw})`);
+          for (const c of m.controls) {
+            assert.ok(c.left >= -0.5 && c.right <= m.vw + 0.5, `${label}: ${c.txt} 화면 안 (${c.left}~${c.right})`);
+          }
+          if (width === 1280) {
+            assert.ok(m.row.height <= 52, `${label}: 1280은 한 줄 유지 (height ${m.row.height})`);
+            const tops = m.controls.map((c) => c.top);
+            assert.ok(Math.max(...tops) - Math.min(...tops) <= 4, `${label}: 1280 단추들이 같은 줄에 있다 (${tops.map((n) => Math.round(n)).join(', ')})`);
+          } else {
+            assert.ok(m.row.height <= 120, `${label}: 390은 줄바꿈해도 높이가 과하지 않다 (height ${m.row.height})`);
+          }
+        } finally { await context.close(); }
+      }
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    await new Promise((r) => server.close(r));
+  }
+});
+
 async function withExploreFixture(run, options) {
   if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
   const server = await serve();

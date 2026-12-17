@@ -1071,3 +1071,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  html[lang=ko] #community-panel .community-top-row:not(.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger,.community-region-trigger){padding-inline:2px}
  html[lang=ko] #community-panel .community-top-row:not(.is-crowded,.is-moments,.is-searching) :is(.community-tree-scope-options,.community-region-options){inset-inline-start:auto;inset-inline-end:0}
 }
+/* #2853: 390 영어처럼 상단 필터 줄이 화면보다 길면 가로 스크롤 뒤로 숨기지 않고 아래 줄로 접어 모두 화면 안에 보이게 한다. 1280 배치는 그대로다. */
+@media(max-width:780px){
+ #community-panel .community-top-row:not(.is-moments):not(.is-searching){flex-wrap:wrap;height:auto;min-height:48px;row-gap:6px;overflow-x:visible}
+ #community-panel .community-top-row:not(.is-moments):not(.is-searching).is-crowded{overflow-x:visible}
+}
