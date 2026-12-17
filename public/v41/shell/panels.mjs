@@ -214,7 +214,7 @@ export function createPanels(deps) {
   }
   // #1097: 머리 한 줄 — 트리 이름 · 담은 날(순간의 날짜). add 모드는 기존 문구를 그대로 둔다.
   function editorContextLine(mode, m) {
-    if (mode !== 'edit') return m ? `새 순간 추가 · ${m.title}에서 이어집니다.` : '';
+    if (mode !== 'edit') return m ? t('momentForm.continueContext', { title: m.title }) : '';
     const treeTitle = displayTreeTitle(String(window.LT41?.tree?.title || window.LT41?.tree?.subject || '') || '트리');
     let dateText = '';
     try { dateText = formatDisplayDate(m.date, memberPrefs(getMember())?.dateStyle) || ''; } catch { dateText = ''; }
@@ -250,8 +250,8 @@ export function createPanels(deps) {
   function renderContinueSummary() {
     const c = window.LT41;
     const m = c?.tree?.moments.find(moment => moment.id === c?.momentId);
-    if (!m || editorMode !== 'edit') { $('continue-summary').textContent = '이어짐'; return; }
-    $('continue-summary').textContent = `이어짐 · 이전 순간 ${m.parentId ? 1 : 0} · 관련 ${intendedLinks.size}`;
+    if (!m || editorMode !== 'edit') { $('continue-summary').textContent = t('momentForm.continueCollapsed'); return; }
+    $('continue-summary').textContent = t('momentForm.continueSummary', { prev: m.parentId ? 1 : 0, related: intendedLinks.size });
   }
   function renderRelatedChips() {
     const c = window.LT41;
@@ -266,7 +266,7 @@ export function createPanels(deps) {
       const cut = document.createElement('button');
       cut.type = 'button';
       cut.className = 'related-chip-cut';
-      cut.setAttribute('aria-label', `${moment.title} 연결 끊기`);
+      cut.setAttribute('aria-label', t('momentForm.unlinkAria', { title: moment.title }));
       cut.textContent = '×';
       cut.onclick = () => { intendedLinks.delete(id); renderRelatedChips(); renderContinueSummary(); };
       chip.append(cut);
@@ -275,7 +275,7 @@ export function createPanels(deps) {
     if (!intendedLinks.size) {
       const empty = document.createElement('span');
       empty.className = 'related-chip-empty';
-      empty.textContent = '관련 연결 없음';
+      empty.textContent = t('momentForm.relatedEmpty');
       host.append(empty);
     }
   }
@@ -285,7 +285,7 @@ export function createPanels(deps) {
     select.replaceChildren();
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = '고르기';
+    placeholder.textContent = t('momentForm.pick');
     select.append(placeholder);
     for (const other of c?.tree.moments || []) {
       if (other.id === c?.momentId || intendedLinks.has(other.id)) continue;
@@ -335,7 +335,7 @@ export function createPanels(deps) {
     getCustomEmotions: () => { try { return memberPrefs(getMember())?.customEmotions || []; } catch { return []; } },
     addCustomEmotion: (name) => {
       const member = getMember();
-      if (!member?.apply) throw new Error('지금은 감정을 저장할 수 없어요.');
+      if (!member?.apply) throw new Error(t('emotion.cannotSave'));
       const next = normalizeCustomEmotions([...(memberPrefs(member)?.customEmotions || []), name]);
       member.apply('setPrefs', {customEmotions: next});
       if (window.LT41) window.LT41.prefs = memberPrefs(member);
@@ -567,14 +567,14 @@ export function createPanels(deps) {
       ? addTree()?.moments?.find(moment => moment.id === addParentMomentId())
       : c?.tree.moments.find(moment => moment.id === c.momentId);
     if (!m && !(mode === 'add' && addTree()?.moments?.length === 0)) {
-      notify('먼저 순간을 선택해 주세요.');
+      notify(t('momentForm.selectMomentFirst'));
       return;
     }
     draft.end();
     editorMode = mode;
     // #425: 같은 창이다. 더하기는 위쪽 탭 [쉬운 추가 | 자세한 추가]가 있고, 수정은 탭 없이 제목만 '순간 수정'.
-    $('write-panel-title').textContent = mode === 'edit' ? '순간 수정' : '순간 추가';
-    $('write-eyebrow').textContent = mode === 'edit' ? '나의 순간' : '순간 추가';
+    $('write-panel-title').textContent = mode === 'edit' ? t('momentForm.titleEdit') : t('quickAdd.heading');
+    $('write-eyebrow').textContent = mode === 'edit' ? t('momentForm.eyebrowEdit') : t('quickAdd.heading');
     dwrite.setTabsVisible(mode !== 'edit');
     initializingEditor = true;
     try { if (mode !== 'edit') dwrite.show('detailed'); } finally { initializingEditor = false; }
@@ -611,7 +611,7 @@ export function createPanels(deps) {
     try { $('moment-management').open = !(window.matchMedia && window.matchMedia('(max-width: 780px)').matches); } catch { $('moment-management').open = true; }
     const parent = mode === 'edit' && m.parentId ? c.tree.moments.find(moment => moment.id === m.parentId) : null;
     const reparenting = mode === 'edit' && m.parentId !== null;
-    $('parent-current').textContent = mode !== 'edit' ? '' : parent ? `현재 이전 순간 · ${parent.title}` : '트리의 시작 순간이에요.';
+    $('parent-current').textContent = mode !== 'edit' ? '' : parent ? t('momentForm.parentCurrent', { title: parent.title }) : t('momentForm.treeStart');
     $('parent-target').replaceChildren();
     $('parent-target').disabled = !reparenting;
     $('parent-relation').disabled = !reparenting;
@@ -821,7 +821,7 @@ export function createPanels(deps) {
             if (token !== segmentToken) return;
             if (block) block.dataset.segmentState = 'error:' + (event?.data ?? 'unknown');
             const mediaStatus = $('url-media-preview').querySelector('.lt-media-status') || $('moment-media-status');
-            if (mediaStatus) mediaStatus.textContent = '이 영상은 바로 재생할 수 없어요. 시작·끝 시간을 직접 적어 주세요.';
+            if (mediaStatus) mediaStatus.textContent = t('momentForm.videoNoPlay');
             hideSegmentCapture();
           }
         }
@@ -831,7 +831,7 @@ export function createPanels(deps) {
       if (token === segmentToken) {
         if (block) block.dataset.segmentState = 'catch:' + String(error?.message || error).slice(0, 120);
         const mediaStatus = $('url-media-preview').querySelector('.lt-media-status') || $('moment-media-status');
-        if (mediaStatus) mediaStatus.textContent = '이 영상은 바로 재생할 수 없어요. 시작·끝 시간을 직접 적어 주세요.';
+        if (mediaStatus) mediaStatus.textContent = t('momentForm.videoNoPlay');
         hideSegmentCapture();
       }
     }
@@ -865,7 +865,7 @@ export function createPanels(deps) {
     try { image = parent.url ? LTMedia.describe(parent.url)?.loadUrl || '' : ''; } catch {}
     const thumb = $('editor-parent-thumb'), fallback = $('editor-parent-fallback');
     if (thumb) { thumb.hidden = !image; thumb.src = image; }
-    if (fallback) { fallback.hidden = !!image; fallback.textContent = (parent.title || '순간').slice(0, 1); }
+    if (fallback) { fallback.hidden = !!image; fallback.textContent = (parent.title || t('label.type.moment')).slice(0, 1); }
   }
   // #2788 후속: 자세한 추가의 영상은 작은 한 줄로 연다 — 썸네일 + 제목(두 줄 말줄임) + 채널 + '▶ 크게 보기'.
   // 큰 재생기·'▶ 재생'·원본 열기 줄은 '크게 보기'를 눌렀을 때만 펼친다(1280×800 첫 화면에서 담을 곳이 보이게).
@@ -937,7 +937,7 @@ export function createPanels(deps) {
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
       open.referrerPolicy = 'no-referrer';
-      open.textContent = (info.kind === 'youtube' ? 'YouTube에서 열기' : info.kind === 'tiktok' ? openOnText('tiktok') : info.kind === 'vimeo' ? openOnText('vimeo') : '원본 링크 열기') + ' ↗';
+      open.textContent = (info.kind === 'youtube' ? t('momentForm.openYoutube') : info.kind === 'tiktok' ? openOnText('tiktok') : info.kind === 'vimeo' ? openOnText('vimeo') : t('momentForm.openOriginal')) + ' ↗';
       host.append(open);
     }
   }
@@ -964,7 +964,7 @@ export function createPanels(deps) {
       if (titleInput && editorAutoTitle && titleInput.value === editorAutoTitle) titleInput.value = '';
     }
     // #462: 주소가 비었을 때의 긴 안내는 칸 이름·파일 고르기와 같은 말이라 비운다(주소를 넣으면 종류·형식만 알린다).
-    $('url-media-hint').textContent = info.kind === 'none' ? '' : info.kind === 'invalid' ? '링크 형식을 확인해 주세요.' : info.label;
+    $('url-media-hint').textContent = info.kind === 'none' ? '' : info.kind === 'invalid' ? t('momentForm.linkInvalid') : info.label;
     // #1097: 영상은 미리보기 본문(compact)만 — 크게 보기·열기는 아래 한 줄(renderMediaActions)로 옮긴다.
     if (url !== previewUrl) {
       $('url-media-preview').innerHTML = url ? LTMedia.markup(url, form.elements.title.value, null, '', null, null, {compact: true}) : '';
@@ -1187,7 +1187,7 @@ export function createPanels(deps) {
     try { info = LTMedia.describe(value); } catch { info = null; }
     // 판정을 못 받았으면(미리보기가 아직 없는 화면) 막지 않는다 — 막는 쪽은 'invalid'라는 분명한 답이 있을 때만.
     if (!info || info.kind !== 'invalid') return '';
-    return LINK_FORMAT_ERROR;
+    return t('momentForm.urlOpenFailed');
   }
   $('moment-form').onsubmit = e => {
     e.preventDefault();

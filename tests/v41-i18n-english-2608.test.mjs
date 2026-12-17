@@ -563,3 +563,103 @@ test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)'
   }
   assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
 });
+
+test('#2809 영어 자세한 추가·방문 지도 상세 감정 (1280·390)', { skip, timeout: 300000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const failures = [];
+  let browser;
+  const VISIT_ID = 'visit2809aaaaaaaaaaaaaaa';
+  const visitTree = {
+    id: 'visit-tree-1', title: 'Spring Day', subject: 'Notes', coverMomentId: '', coverDesign: '', inbox: false,
+    createdAt: STAMP, updatedAt: STAMP,
+    moments: [
+      { id: 'm1', title: 'First moment', date: '2026-11-20', emotion: '설렘', note: 'a note', parentId: null, relation: '', url: '', mediaMetadata: null, x: null, y: null, rot: 0, color: 'rose', keywords: [], privacy: 'public', createdAt: STAMP, links: [] },
+      { id: 'm2', title: 'Second moment', date: '2026-11-21', emotion: '즐거움', note: 'another note', parentId: 'm1', relation: '', url: '', mediaMetadata: null, x: null, y: null, rot: 0, color: 'rose', keywords: [], privacy: 'public', createdAt: STAMP, links: [] }
+    ],
+    edges: [{ id: 'e2', kind: 'parent', from: 'm1', to: 'm2', reason: '' }]
+  };
+  const stats = { hearts: 4, favorites: 0, hearted: false, favored: false, reactions: { heart: 4, like: 0, love: 0, laugh: 0, wow: 0, sad: 0, angry: 0 }, mine: [] };
+  const card = {
+    shareId: VISIT_ID, title: 'Spring Day', subject: 'Notes', summary: '', emotions: ['설렘', '즐거움'], momentCount: 2,
+    owner: { handle: 'fan' }, aiTester: true, publicDisplayName: 'Honorary', saveCount: 0, createdAt: STAMP, lastActivityAt: STAMP,
+    cover: { momentId: 'm1', title: 'First moment', type: 'note', thumbnailUrl: '', vertical: false, emotion: '설렘' }, stats
+  };
+  const visitText = ['Spring Day', 'First moment', 'Second moment', 'a note', 'another note', 'Honorary'];
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      // 1) 자세한 추가 — 셸 문서의 서식·감정 목록
+      {
+        const { ctx, page } = await open(browser, base, '#my/tree', { width, ws: workspace([tree()]) });
+        try {
+          await page.locator('#write-menu').evaluate(button => button.click());
+          await page.locator('#write-panel[open] #write-tab-detailed').waitFor({ timeout: 10000 });
+          await page.locator('#write-tab-detailed').click();
+          await page.waitForTimeout(700);
+          for (const row of await page.evaluate(HANGUL_FN, [])) failures.push(`${width} 자세한 추가: ${row}`);
+          const labels = await page.evaluate(() => ({
+            title: document.querySelector('#moment-form label span[data-i18n="momentAdd.titleLabel"]')?.textContent || '',
+            notePlaceholder: document.querySelector('#moment-form textarea[name=note]')?.getAttribute('placeholder') || '',
+            emotion: document.querySelector('#emotion-label')?.textContent || '',
+            emotionValue: document.querySelector('#emotion-select-value')?.textContent || '',
+            emotionStored: document.querySelector('#moment-form input[name=emotion]')?.value || '',
+            date: document.querySelector('#moment-form label span[data-i18n="momentAdd.dateLabel"]')?.textContent || '',
+            dateHint: document.querySelector('#stage-date-hint')?.textContent || '',
+            cancel: document.querySelector('#editor-cancel')?.textContent || '',
+            save: document.querySelector('#moment-form button[type=submit]')?.textContent || ''
+          }));
+          assert.equal(labels.title, 'Moment title (optional)', `${width} 순간 제목 라벨`);
+          assert.equal(labels.notePlaceholder, 'Start with the feeling you want to remember right now.', `${width} 메모 입력 안내`);
+          assert.equal(labels.emotion, 'Emotion', `${width} 감정 라벨`);
+          assert.equal(labels.emotionValue, 'Excitement', `${width} 감정 기본값 표시`);
+          assert.equal(labels.emotionStored, '설렘', `${width} 감정 저장 값은 그대로`);
+          assert.equal(labels.date, 'Stage date', `${width} 무대 날짜 라벨`);
+          assert.equal(labels.dateHint, 'It is set to the day you added the moment. Change it if the stage date is different.', `${width} 날짜 안내`);
+          assert.equal(labels.cancel, 'Cancel', `${width} 취소`);
+          assert.equal(labels.save, 'Save', `${width} 저장`);
+          await page.locator('#emotion-select-trigger').click();
+          await page.locator('#emotion-select-listbox').waitFor({ state: 'visible', timeout: 5000 });
+          const options = (await page.locator('#emotion-select-listbox [role=option]').allInnerTexts()).map(text => text.trim());
+          assert.deepEqual(options, ['Excitement', 'Comfort', 'Awe', 'Longing', 'Gratitude', 'Joy', '+ Add emotion'], `${width} 감정 목록`);
+          for (const row of await page.evaluate(HANGUL_FN, [])) failures.push(`${width} 감정 목록: ${row}`);
+        } finally { await ctx.close(); }
+      }
+      // 2) 남의 공개 트리 방문 지도 — 순간 상세의 감정 값
+      {
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
+        await ctx.route('**/*', route => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG }).catch(() => route.abort());
+          if (u.pathname === '/api/public/visits/' + VISIT_ID) return route.fulfill({ json: { ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner: { handle: 'fan', treeCount: 1 }, aiTester: true }, tree: visitTree, shelf: [] } });
+          if (u.pathname === '/api/public/shares/' + VISIT_ID) return route.fulfill({ json: { ok: true, share: { id: VISIT_ID, view: 'book', entryMomentId: 'm1' }, tree: visitTree } });
+          if (u.pathname.startsWith('/api/community/shares/' + VISIT_ID)) return route.fulfill({ json: u.pathname.endsWith('/stats') ? { ok: true, stats } : { ok: true, comments: [], items: [] } });
+          if (u.pathname === '/api/community/shares') return route.fulfill({ json: { ok: true, items: [card], totalVisible: 1, nextCursor: null, groups: [], groupsAll: [], owner: { handle: 'fan', treeCount: 1 } } });
+          if (u.pathname === '/api/account' || u.pathname === '/api/workspace' || u.pathname.startsWith('/auth/')) return route.fulfill({ status: 401, json: { ok: false, error: { code: 'not_logged_in' } } });
+          if (u.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [], shares: [] } });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        try {
+          await page.goto(`${base}/v41/?lang=en#visit/${VISIT_ID}/network`, { waitUntil: 'domcontentloaded', timeout: 40000 });
+          await page.waitForTimeout(2500);
+          let frame = null;
+          for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+          assert.ok(frame, `${width} 방문 지도 프레임`);
+          await frame.waitForFunction(() => !!window.__lt || !!document.querySelector('#stage'), null, { timeout: 20000 });
+          await frame.evaluate(() => window.__lt?.selectMoment?.(window.__lt?.FIRST, true));
+          await frame.locator('#detail.open').waitFor({ timeout: 8000 });
+          await page.waitForTimeout(600);
+          const emotionLine = (await frame.locator('#dBasic b').innerText()).trim();
+          assert.equal(emotionLine, 'Excitement', `${width} 방문 지도 상세 감정 값`);
+          for (const row of await collect(page, visitText)) failures.push(`${width} 방문 지도 상세: ${row}`);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+  assert.deepEqual(failures, [], '영어 자세한 추가·방문 지도에 남은 한글:\n' + failures.join('\n'));
+});

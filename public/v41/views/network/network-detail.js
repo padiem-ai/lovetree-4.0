@@ -4,6 +4,8 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
    아래 고정 줄: 크게 보기·여기부터 이어 보기·⋯ 더 보기. 지도에서 새로 만들지 않고 보드 판의 규칙(한 벌 스크롤·44px 줄)을 그대로 따른다. */
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
   const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
+  // #2809: 감정 값은 저장 값(한국어 이름)을 그대로 두고 보일 때만 사전으로 옮긴다. 사전에 없는 사용자 감정은 이름 그대로다.
+  const emotionText = value => { const raw = String(value ?? '').trim(); return raw ? tr(raw, {}, raw) : ''; };
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
@@ -88,7 +90,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
-      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="${tr(\"map.firstMoment\", {}, \"첫 순간\")}">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
+      `<b>${escHtml(emotionText(n.emotion))}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="${tr(\"map.firstMoment\", {}, \"첫 순간\")}">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
     // #1865: the detail panel of a public map shows the same quiet count line.
     void import('/v41/same-moment-appeal.mjs').then(({ mountSameMomentSlot }) => {
       const anchor = $('dBasic')?.closest('.section');
@@ -145,7 +147,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     $('viewerMedia').innerHTML =
       media ||
       `<div class="detail-label" style="padding:22px">${escHtml(tr('map.noViewerMedia', {}, '크게 볼 사진이나 영상이 없어요'))}</div>`;
-    $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
+    $('vMeta').textContent = [emotionText(n.emotion), dateText(n.date), n.note].filter(Boolean).join(' · ');
     // #1865: add the count inside the opened moment viewer, never over the video.
     void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
       if(serial!==mapViewerSerial)return;

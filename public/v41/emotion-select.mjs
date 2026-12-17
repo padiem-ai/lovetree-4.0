@@ -2,17 +2,21 @@
 // 기본 select는 값 운송과 기존 배선 호환에만 쓰고, 보이는 목록은 트리 고르기처럼 단추+listbox로 그린다.
 // 목록 = 기본 감정(EMOTIONS) + 사용자 감정(계정 설정 prefs.customEmotions) + 맨 아래 '＋ 감정 추가'.
 import {EMOTIONS, normalizeCustomEmotions} from './domain.mjs';
+import {t} from './i18n/index.mjs';
 
 export const EMOTION_ADD_VALUE = '__custom__';
+// #2809: 저장 값(감정 이름)은 그대로 두고 보이는 글자만 사전을 따른다. 사전에 없는 사용자 감정은 이름 그대로다.
 export const EMOTION_ADD_LABEL = '＋ 감정 추가';
+const emotionText = name => t(String(name));
+const addLabel = () => { const text = t('emotion.addLabel'); return text && text !== 'emotion.addLabel' ? text : EMOTION_ADD_LABEL; };
 
 // 새로 만들 감정의 잣대 — 순간의 감정 규칙(normalizeEmotion)과 같은 선(12자 이하·제어 문자 없음)에 중복을 더한다.
 export function validateCustomEmotion(name, existing = []) {
   const value = String(name ?? '').trim();
-  if (!value) return {ok: false, error: '감정 이름을 입력해 주세요.'};
-  if (value.length > 12) return {ok: false, error: '감정은 12자 이하로 적어 주세요.'};
-  if (/[\u0000-\u001f]/.test(value)) return {ok: false, error: '감정에 쓸 수 없는 글자가 있어요.'};
-  if (EMOTIONS.includes(value) || (existing || []).includes(value)) return {ok: false, error: '이미 있는 감정이에요.'};
+  if (!value) return {ok: false, error: t('emotion.errorEmpty')};
+  if (value.length > 12) return {ok: false, error: t('emotion.errorLong')};
+  if (/[\u0000-\u001f]/.test(value)) return {ok: false, error: t('emotion.errorChars')};
+  if (EMOTIONS.includes(value) || (existing || []).includes(value)) return {ok: false, error: t('emotion.errorDup')};
   return {ok: true, value};
 }
 
@@ -52,12 +56,12 @@ export function mountEmotionSelect({select, doc = globalThis.document, getCustom
     addInput.type = 'text';
     addInput.className = 'emotion-add-input';
     addInput.maxLength = 20;
-    addInput.setAttribute?.('aria-label', '새 감정 이름');
-    addInput.placeholder = '새 감정 이름';
+    addInput.setAttribute?.('aria-label', t('emotion.addNameLabel'));
+    addInput.placeholder = t('emotion.addNameLabel');
     const addButton = doc.createElement('button');
     addButton.type = 'button';
     addButton.className = 'emotion-add-button';
-    addButton.textContent = '추가';
+    addButton.textContent = t('emotion.addButton');
     addError = doc.createElement('p');
     addError.className = 'emotion-add-error';
     addError.setAttribute?.('role', 'alert');
@@ -87,7 +91,7 @@ export function mountEmotionSelect({select, doc = globalThis.document, getCustom
     try {
       if (typeof addCustomEmotion === 'function') addCustomEmotion(verdict.value);
     } catch (error) {
-      if (addError) { addError.textContent = error?.message || '감정을 저장하지 못했어요.'; addError.hidden = false; }
+      if (addError) { addError.textContent = error?.message || t('emotion.saveFailed'); addError.hidden = false; }
       return;
     }
     setValue?.(verdict.value);
@@ -220,11 +224,11 @@ export function mountEmotionSelect({select, doc = globalThis.document, getCustom
     const known = [...EMOTIONS, ...customs];
     const values = [];
     if (emptyLabel) values.push({value: '', label: emptyLabel});
-    for (const name of known) values.push({value: name, label: name});
+    for (const name of known) values.push({value: name, label: emotionText(name)});
     // 목록에 없는 값이 이미 골라져 있으면(AI 제안 등) 그 값도 한 줄로 보인다.
-    if (current && !known.includes(current)) values.push({value: current, label: current});
-    values.push({value: EMOTION_ADD_VALUE, label: EMOTION_ADD_LABEL});
-    if (valueText) valueText.textContent = current || emptyLabel;
+    if (current && !known.includes(current)) values.push({value: current, label: emotionText(current)});
+    values.push({value: EMOTION_ADD_VALUE, label: addLabel()});
+    if (valueText) valueText.textContent = current ? emotionText(current) : emptyLabel;
     closeList();
     rows = values.map((entry, index) => {
       const el = doc.createElement('div');
