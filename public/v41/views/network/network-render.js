@@ -192,7 +192,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       y: u * u * u * g.A.y + 3 * u * u * t * g.cp1.y + 3 * u * t * t * g.cp2.y + t * t * t * g.B.y
     };
   }
-  function drawBezier(g, t = 1) {
+  function drawBezier(g, t = 1, ends = null) {
     ctx.beginPath();
     let p = g.A;
     ctx.moveTo(p.x, p.y);
@@ -200,7 +200,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     for (let i = 1; i <= steps; i++) {
       const q = pointBezier(g, (t * i) / steps);
       ctx.lineTo(q.x, q.y);
-      DRAWN_EDGE_SEGMENTS.push({ a: p, b: q, pad: 2 + ctx.lineWidth / 2 });
+      DRAWN_EDGE_SEGMENTS.push({ a: p, b: q, pad: 2 + ctx.lineWidth / 2, ends });
       p = q;
     }
     ctx.stroke();
@@ -287,7 +287,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.shadowColor = baseColor;
       ctx.shadowBlur = 5;
     } else ctx.shadowBlur = 0;
-    drawBezier(bezierGeometry(a, b, e), revealFactor(e));
+    drawBezier(bezierGeometry(a, b, e), revealFactor(e), [e.a, e.b]);
+    drawFlightTrail(e, a, b);
     if (e.kind === 'parent' && al >= 0.14) {
       /* #366 흐름 방향: 이전 순간→다음 순간. 흐르는 점선 없이 정적 화살표(유휴 rAF 0 유지). */ const g =
           bezierGeometry(a, b, e),
@@ -306,6 +307,32 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.restore();
     }
     ctx.shadowBlur = 0;
+  }
+  // #2240 2단계: 날아가며 보기로 지나온 선은 금색으로 남고, 지금 지나는 선은 출발한 쪽부터 금색으로 켜진다.
+  function drawFlightTrail(e, a, b) {
+    const lit = state.flightLit?.id === e.id ? state.flightLit : null;
+    const kept = state.flightTrail?.has(e.id);
+    if (!lit && !kept) return;
+    const from = kept ? 0 : lit.forward ? 0 : 1 - lit.t;
+    const to = kept ? 1 : lit.forward ? lit.t : 1;
+    if (to - from <= 0.001) return;
+    const g = bezierGeometry(a, b, e);
+    const steps = Math.max(6, Math.ceil(24 * (to - from)));
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = paint('flight-trail');
+    ctx.lineWidth = 3 * Math.max(0.8, Math.min(1.6, state.scale));
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const q = pointBezier(g, from + ((to - from) * i) / steps);
+      if (i) ctx.lineTo(q.x, q.y);
+      else ctx.moveTo(q.x, q.y);
+    }
+    ctx.stroke();
+    const color = ctx.strokeStyle;
+    ctx.restore();
+    DRAWN_TRAIL.push({ id: e.id, from, to, color });
   }
   function drawNode(n) {
     if (!shouldDrawNode(n)) return;
@@ -449,6 +476,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   const LABEL_PX = 12;
   let LAST_LABELS = [];
   let DRAWN_EDGE_SEGMENTS = [];
+  let DRAWN_TRAIL = [];
   let THUMB_RECTS = [];
   let ARRIVED_R = 0; // 날아가며 보기에서 도착한 순간의 큰 썸네일 반지름(이번 그림에서 그렸을 때만 0이 아님)
   /* #951 (CTO 261120): 이름표를 글자 수로 자르면 남은 폭이 있어도 'Ditto …'로 잘렸다.
@@ -920,6 +948,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     ARRIVED_R = 0;
     thumbsInFrame.clear();
     DRAWN_EDGE_SEGMENTS = [];
+    DRAWN_TRAIL = [];
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bg = ctx.createLinearGradient(0, 0, 0, vh);
@@ -968,6 +997,6 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   return {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,edgeShown,draw,thumbs,
     syncBounds(bounds){({BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=bounds);},
     resetBitmap(){nodeOnBitmap=false;},
-    labels:()=>LAST_LABELS,edgeSegments:()=>DRAWN_EDGE_SEGMENTS,thumbRects:()=>THUMB_RECTS
+    labels:()=>LAST_LABELS,edgeSegments:()=>DRAWN_EDGE_SEGMENTS,flightTrail:()=>DRAWN_TRAIL,thumbRects:()=>THUMB_RECTS
   };
 }
