@@ -8,6 +8,7 @@ import {homeCardsPlan,readHomeCardsMode} from './home-cards.js';
 import {HOME_ORBIT_LIMIT, ltDateStyle, dateStyleOf, shouldReloadForDateStyle, shouldAutoLoadHomeYoutube} from './home-moments.js';
 import {fetchPopularCards} from './home-popular.js';
 import {createHomeActions} from './home-actions.js';
+import {registerHomeViews,createHomeView,homeViewContext,homeViewActions} from './home-views.mjs';
 import {homePresentation} from './home-presentation.js';
 import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
 // #2504: 같은 노래 다른 무대 카드의 '{아이디} 님'은 사람 페이지(#u/아이디)로 간다.
@@ -104,6 +105,11 @@ const viewerDate=moment=>formatDisplayDate(moment?.rawDate||moment?.date||(momen
 // #481: 이 문서가 그릴 때 쓴 제목 보기. 받은 값이 이것과 다를 때만 다시 띄운다.
 const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
  const homeHistory=createHomeHistory(document.getElementById('orbit'));
+// #1375 1단계: 여기부터 mountHomeOrbit 끝까지가 첫 화면의 기본 보기(궤도)다 — 궤도와 그 위에 얹는 창·안내·차림까지 지금 화면 그대로.
+// 위쪽(자료 준비·공용 동작)은 보기와 무관한 공용 코드이고, 파일 끝에서 보기를 골라 mount한다(v41/home-views.mjs, docs/view-contract.md).
+// 기본 보기는 같은 파일 안에 있어 위에서 준비한 값을 그대로 쓴다. 다른 보기는 ctx(homeViewContext)만 받는다.
+// 문서 전체에 거는 리스너·관찰자는 scope에 맡겨 destroy 때 함께 푼다.
+function mountHomeOrbit(homeCtx,scope){
  const homePin={
   pinned:c=>homeMomentValue.mode==='pin'&&homeMomentValue.momentId===c.id&&homeMomentValue.treeId===c.treeId,
   toggle:c=>{setHomeMoment(isPinnedMoment(c)?{mode:'last'}:{mode:'pin',momentId:c.id,treeId:c.treeId});return isPinnedMoment(c);}
@@ -121,9 +127,10 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
  // 261116 PR 2: 순간 창의 '첫 화면에 걸기' — 계정 설정에 고정하고 모드를 '고정한 순간'으로 바꾼다.
  homePin,
  homeHistory,
- onOpen:card=>{if(card.source==='public'){parent.location.hash=`#share/${card.shareId}/${card.view||'book'}`;return;}bridge.actions.openMine(card.treeId,card.id);},
+ // 열기는 보기 밖 공용 동작(homeViewContext의 actions.open)을 부른다.
+ onOpen:homeCtx.actions.open,
  storage:{getItem:()=>null,setItem:()=>{}},context:{...presentation.context,readOnly:cardsPlan.kind==='example'},
- authHtml:`<button class="menuBtn auth-entry" data-home-account>${presentation.accountLabel}</button>`,actions:bridge.actions
+ authHtml:`<button class="menuBtn auth-entry" data-home-account>${presentation.accountLabel}</button>`,actions:homeCtx.actions
 });
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
 if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened,noticeDone:!momentsRequest?.notice?.text},location.origin)}catch{}}
@@ -307,9 +314,9 @@ function renderMoreMenu(){
   ...(own?[
   {label:t('moment.detail.edit'),action:()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:tree.id,momentId:moment.id},location.origin);}},
   {label:homePin?.pinned(moment)?t('moment.detail.unpin'):t('moment.detail.pin'),action:()=>{homePin?.toggle?.(moment);renderMoreMenu();}},
-  {label:t('shelf.share'),action:()=>{closeHomeViewer();bridge.actions.shareMoment(tree.id,moment.id);}}
+  {label:t('shelf.share'),action:()=>{closeHomeViewer();homeCtx.actions.shareMoment(tree.id,moment.id);}}
  ]:[ 
-  {label:t('explore.railSave'),action:()=>{closeHomeViewer();if(moment?.shareId)parent.location.hash=`#explore/moments?share=${encodeURIComponent(moment.shareId)}`;bridge.actions.community('moments');}},
+  {label:t('explore.railSave'),action:()=>{closeHomeViewer();if(moment?.shareId)parent.location.hash=`#explore/moments?share=${encodeURIComponent(moment.shareId)}`;homeCtx.actions.community('moments');}},
   {label:t('shelf.share'),action:async()=>{const url=moment?.shareId?shareUrlFor(moment.shareId,moment.view||'book'):location.origin;try{if(navigator.share)await navigator.share({title:moment?.title||'',url});else if(navigator.clipboard)await navigator.clipboard.writeText(url);else throw Error('copy unavailable');closeHomeViewer();}catch{const menu=vEl('mediaMoreMenuHome'),note=document.createElement('p');note.textContent=shareCopyFailure();menu.append(note);menu.hidden=false;vEl('mediaMoreHome').setAttribute('aria-expanded','true');}}}
   ])];
  for(const item of items){const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=item.label;button.onclick=item.action;menu.append(button);}
@@ -361,7 +368,7 @@ function paintHomeViewer(moment){
  else{img.removeAttribute('src');if(!videoId){memo.style.setProperty('--lt-memo-color',treeModel.color);vEl('mediaMemoBodyHome').textContent=treeModel.initial;vEl('mediaMemoDateHome').textContent=treeModel.title;}}
  const externalView=momentExternalView(moment),external=vEl('mediaExternalHome');external.hidden=!externalView;if(externalView){external.href=externalView.href;external.textContent=`${externalView.label} ↗`;}
  const play=vEl('mediaPlayHome');play.hidden=true;play.onclick=null;
- vEl('mediaBookHome').onclick=()=>{closeHomeViewer();bridge.actions.openBook(moment.treeId,moment.id);};
+ vEl('mediaBookHome').onclick=()=>{closeHomeViewer();homeCtx.actions.openBook(moment.treeId,moment.id);};
  // #2230 보드·지도로 보기: 그 순간이 있는 트리를 각 화면으로 열고 그 순간에 초점을 맞춘다.
  // 기존 주소 길(#my/board·#my/network)을 그대로 쓴다 — 셸이 그 순간을 고르고
  // 프레임 주소의 ?open=으로 각 화면이 그 순간을 가운데 두고 상세까지 연다.
@@ -550,11 +557,11 @@ function stepHomeDetail(direction){
  paintHomeViewer(next);viewerFocusFrame=requestAnimationFrame(()=>{viewerFocusFrame=0;const target=vEl('mediaTreeChipHome').closest('.mediaShell').querySelector(`[data-connected-dir="${direction<0?'prev':'next'}"]`);(target||vEl('mediaCloseHome')).focus();});
 }
 vEl('mediaCloseHome').onclick=closeHomeViewer;
-vEl('mediaTreeChipHome').onclick=()=>{const moment=viewerMoment;if(!moment)return;closeHomeViewer();bridge.actions.openTree(moment.treeId,moment.id);};
+vEl('mediaTreeChipHome').onclick=()=>{const moment=viewerMoment;if(!moment)return;closeHomeViewer();homeCtx.actions.openTree(moment.treeId,moment.id);};
 vEl('mediaMoreHome').onclick=event=>{event.stopPropagation();const menu=vEl('mediaMoreMenuHome');menu.hidden=!menu.hidden;vEl('mediaMoreHome').setAttribute('aria-expanded',String(!menu.hidden));};
 vEl('mediaConnectedHome').addEventListener('click',event=>{const button=event.target.closest('[data-connected-dir]');if(button)stepHomeDetail(button.dataset.connectedDir==='prev'?-1:1);});
 viewer.addEventListener('click',event=>{if(event.target===viewer)closeHomeViewer();if(!event.target.closest?.('.mediaMoreWrap'))closeMoreMenu();});
-addEventListener('keydown',event=>{
+scope.on(window,'keydown',event=>{
  if(!viewer.classList.contains('open'))return;
  if(event.key==='Escape'){event.preventDefault();if(!vEl('mediaMoreMenuHome').hidden)closeMoreMenu();else closeHomeViewer();return;}
  if(vEl('mediaMoreMenuHome').hidden&&event.key==='ArrowLeft'){event.preventDefault();stepHomeDetail(-1);}
@@ -597,7 +604,7 @@ if(identitySheet){
  const themeStyle=document.createElement('link');themeStyle.rel='stylesheet';themeStyle.href='/v41/identity.css';shadow.append(themeStyle);
 }
 // 셸(계정 메뉴)이 이 문서의 html에 속성을 바꾸면 그림자 루트의 호스트와 버튼 글자를 맞춘다.
-new MutationObserver(()=>syncTheme(readTheme(localStorage))).observe(document.documentElement,{attributes:true,attributeFilter:['data-lt-theme']});
+scope.observe(new MutationObserver(()=>syncTheme(readTheme(localStorage))),document.documentElement,{attributes:true,attributeFilter:['data-lt-theme']});
 // 2026-11-05: 공통 헤더가 워드마크·둘러보기·로그인을 맡으므로 첫 화면 안의 것은 숨기고, 고유 버튼(움직임 멈춤·순간 목록)은 다른 화면의 도구 줄과 같은 자리(오른쪽 위)에 둔다.
 const identity=document.createElement('style');
 // #2225: 글꼴 스택의 원본은 identity.css의 --lt-ui 한 곳(보정 폴백 포함)이다. 그림자 안에서는 문서 루트의
@@ -634,10 +641,10 @@ actionsRow?.setAttribute('data-count',String(centerButtons.filter(b=>!b.hidden&&
 if(hasMoments)actionsRow?.setAttribute('data-inline','');
 // '순간 목록' → 궤도의 목록 창(전체). 둘러보기 → 기존 community. '어떻게 쓰나요'(#635)는 같은 첫 화면의 안내 패널(orbit-dialog·showModal 틀)을 연다.
 const momentsButton=byDo('moments');if(momentsButton)momentsButton.onclick=()=>orbit?.index?.('all');
-const communityButton=byDo('community');if(communityButton)communityButton.onclick=()=>bridge.actions.community();
+const communityButton=byDo('community');if(communityButton)communityButton.onclick=()=>homeCtx.actions.community();
 const guideButton=byDo('guide');if(guideButton)guideButton.onclick=()=>openGuide();
 // 2026-11-14 대표 결정: 로그인한 첫 화면 셋째 단추 '내 트리'는 내 트리 목록(책장)으로 간다.
-const treesButton=byDo('trees');if(treesButton)treesButton.onclick=()=>bridge.actions.navigate('trees');
+const treesButton=byDo('trees');if(treesButton)treesButton.onclick=()=>homeCtx.actions.navigate('trees');
 // #635: '어떻게 쓰나요' 안내 패널 — 기존 패널 틀(orbit-dialog·showModal·닫기 단추·포커스 되돌리기)을 그대로 쓴다.
 // 새 화면·새 경로는 만들지 않는다. 궤도는 창이 열려 있는 동안 멈춘다(orbit.js의 dialog 규칙과 같다).
 let motionPaused=false;
@@ -676,15 +683,15 @@ guideDialog.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.do==='guide-close')closeDialog(guideDialog);
  /* 로그아웃이면 첫 단추와 같은 로그인 안내, 로그인했으면 가운데 순간 추가와 같은 창을 연다(#1942 30번 — 로그인한 회원도 로그인 안내로 보냈다). */
- else if(b.dataset.do==='guide-new'){closeDialog(guideDialog);if(loggedIn)bridge.actions.requestMoment(confirmedTreeZero?'new':'add');else bridge.actions.start();}
- else if(b.dataset.do==='guide-community'){closeDialog(guideDialog);bridge.actions.community();}
+ else if(b.dataset.do==='guide-new'){closeDialog(guideDialog);if(loggedIn)homeCtx.actions.requestMoment(confirmedTreeZero?'new':'add');else homeCtx.actions.start();}
+ else if(b.dataset.do==='guide-community'){closeDialog(guideDialog);homeCtx.actions.community();}
 });
 // #481 L10: lt41-login-focus는 보내는 쪽이 없는 고아 수신기였다(셸에 postMessage 없음) —
 // 그 수신기와, 그 수신기만 쓰던 loginFocusButton 추적을 함께 지운다.
 // 로그아웃 첫 버튼은 로그인/가입으로.
 {
   const first=centerButtons[0];
-  if(!hasMoments)first.onclick=confirmedTreeZero?event=>{event.stopPropagation();bridge.actions.requestMoment('new');}:loggedIn?()=>bridge.actions.requestMoment('add'):bridge.actions.start;
+  if(!hasMoments)first.onclick=confirmedTreeZero?event=>{event.stopPropagation();homeCtx.actions.collect();}:loggedIn?()=>homeCtx.actions.add():homeCtx.actions.start;
 }
 // 예시 모드는 궤도의 기존 안내를 그대로 두고, 나머지는 계획의 문구를 쓴다(빈 문자열이면 숨김).
 // #1204: the bottom guidance row was removed; keep home actions initialization independent of it.
@@ -695,7 +702,7 @@ if(hasMoments){
  const addTop=document.createElement('button');
  addTop.type='button';addTop.className='subtleBtn primary-cta home-add-top';
  addTop.textContent=t('shell.writeAdd');
- addTop.onclick=()=>bridge.actions.requestMoment('add');
+ addTop.onclick=()=>homeCtx.actions.add();
  quote?.after(addTop);
 }
 // ── 261116 PR 2: 카드 모드 저장·머리글 메뉴·가운데 카드 아래 정보 줄 ─────────────────────
@@ -803,7 +810,7 @@ function countItem(name,count,label,action){
  return node;
 }
 // 모아둔 순간이 0개여도 줄은 그대로 보인다 — 누를 수 없고 숫자만 흐리게 둔다(countItem이 맡는다).
-const inboxCountItem=count=>count?{name:t('home.countInbox'),count,label:t('home.countInboxTidy',{count}),action:()=>bridge.actions.cleanup()}:{name:t('home.countInbox'),count:0,label:t('home.countInboxEmpty'),action:null};
+const inboxCountItem=count=>count?{name:t('home.countInbox'),count,label:t('home.countInboxTidy',{count}),action:()=>homeCtx.actions.cleanup()}:{name:t('home.countInbox'),count:0,label:t('home.countInboxEmpty'),action:null};
 function showCount(key,items){
  const line=countLines.get(key);if(!line)return;
  line.replaceChildren();
@@ -865,8 +872,8 @@ const inboxTree=(Array.isArray(context.trees)?context.trees:[]).find(t=>t?.inbox
 const inboxCount=inboxTree?.moments?.length||0;
 const totalCount=momentList?.entries?.length||0;
 const openMoments=()=>orbit?.index?.('all');
-const openTrees=()=>bridge.actions.navigate('trees');
-const openPublicTrees=()=>bridge.actions.navigate('trees','public');
+const openTrees=()=>homeCtx.actions.navigate('trees');
+const openPublicTrees=()=>homeCtx.actions.navigate('trees','public');
 // #2372: 공개 트리 수는 처음 한 번만 읽으면 카드에서 공개를 고른 뒤에도 0에 머문다 — 공개 전환이 끝나면 다시 읽는다.
 function refreshPublicTreeCount(){(async()=>{try{
  const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
@@ -899,8 +906,8 @@ if(hasMoments){
  if(!valid(stats?.trees)||(!hasMoments&&!valid(stats?.moments)))return;
  const allTreesName=t('home.countAllTrees'),allMomentsName=t('home.countAllMoments'); // #2624: 공개 트리 실제 수라 로그인 여부와 무관하게 같은 이름이다.
  showCount('community',[
-  {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>bridge.actions.community('trees')},
-  {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>bridge.actions.community('moments')}
+  {name:allTreesName,count:stats.trees,label:t('home.countAllTreesGo',{name:allTreesName,count:stats.trees}),action:()=>homeCtx.actions.community('trees')},
+  {name:allMomentsName,count:stats.moments,label:t('home.countAllMomentsGo',{name:allMomentsName,count:stats.moments}),action:()=>homeCtx.actions.community('moments')}
  ]);
  }catch{ /* 집계를 받지 못하면 해당 줄만 숨긴다. */ }finally{clearTimeout(timer);}})();
 const infoStyle=document.createElement('style');
@@ -1084,11 +1091,11 @@ if(newsCard&&homeFrame){
  newsWatch.observe(homeFrame,{attributes:true,attributeFilter:['hidden']});
  newsOverlay.addEventListener('change',reserveNewsEnd);
  addEventListener('resize',reserveNewsEnd);
- addEventListener('pagehide',()=>{
+ scope.track(()=>{
   newsResize.disconnect();newsWatch.disconnect();
   newsOverlay.removeEventListener('change',reserveNewsEnd);
   removeEventListener('resize',reserveNewsEnd);
- },{once:true});
+ });
  reserveNewsEnd();
 }
 // #380 5번: 첫 화면 오른쪽 위 "보기 ▾" 메뉴(테마·움직임·카드 출처)는 없앴다.
@@ -1101,7 +1108,6 @@ addEventListener('message',event=>{
    const pending=pendingMemoryNotes.get(event.data.requestId);
    if(pending){pendingMemoryNotes.delete(event.data.requestId);clearTimeout(pending.timer);if(event.data.ok)pending.moment.memoryNotes=pending.notes;pending.resolve(!!event.data.ok);}
   }
-  else if(type===MSG.motion){motionPaused=!!event.data.paused;orbit?.motion?.set?.(motionPaused);}
   else if(type===MSG.homeCards){location.reload();}
   else if(type===MSG.homeMomentSet){homeRerollMoment=null;setHomeMoment(event.data.value);}
 
@@ -1120,7 +1126,7 @@ addEventListener('message',event=>{
  // 2026-11-16 계정 메뉴 정리: 셸 계정 메뉴의 '어떻게 쓰나요'가 이 메시지로 같은 안내 패널을 연다.
  // 이미 열려 있을 때 showModal을 다시 부르면 InvalidStateError가 나므로 열려 있으면 무시한다.
  else if(type===MSG.openGuide){if(!guideDialog.open)openGuide(true);}
-});
+},{signal:scope.signal});
 // #2286: 담기·저장·꼬리표·이름 신호는 공용 저장소(LT41MomentStore) 한 구독으로 받는다 — 공통 확인(isShellMessage)은
 // 저장소 모듈이 분기 안에서 이미 거치므로, 여기서는 그 한 신호로 숫자·최근 순간만 고친다(#1109와 같은 길).
 // ↻로 고른 순간 유지(#2311)는 refreshCountsFromParent 안의 기존 판정을 그대로 쓴다.
@@ -1142,7 +1148,7 @@ if(firstTreeGuide){
  const assistGuideWatch=new MutationObserver(syncAssistGuide);
  assistGuideWatch.observe(shellBody,{attributes:true,attributeFilter:['class']});
  syncAssistGuide();
- addEventListener('pagehide',()=>assistGuideWatch.disconnect(),{once:true});
+ scope.track(()=>assistGuideWatch.disconnect());
  try{
   const standalone=parent===window||!parent.document?.getElementById?.('view');
   if(standalone)firstTreeGuide.paint(ownFirstTreeGuideState({trees:context.trees,ownedSource:context.source}));
@@ -1152,8 +1158,8 @@ if(firstTreeGuide){
 addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
  if(event.data?.type===MSG.firstTreeGuide&&firstTreeGuide)firstTreeGuide.paint(event.data);
-});
-addEventListener('visibilitychange',()=>{
+},{signal:scope.signal});
+scope.on(window,'visibilitychange',()=>{
  if(document.hidden||!firstTreeGuide)return;
  try{parent.postMessage({type:MSG.firstTreeGuideReady},location.origin)}catch{}
 });
@@ -1167,8 +1173,53 @@ shadow.querySelectorAll('.firstMark').forEach(e=>e.textContent=t('tree.firstMome
 const dialog=shadow.querySelector('dialog');
 const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=book]');const label=t('moment.detail.readBook');if(b&&b.textContent!==label)b.textContent=label;});
 labels.observe(dialog,{childList:true,subtree:true});
-addEventListener('pagehide',()=>labels.disconnect(),{once:true});
-addEventListener('pagehide',()=>orbit(),{once:true});
+scope.track(()=>orbit());
+scope.track(()=>labels.disconnect());
+// 공용 코드가 보기에 부탁하는 일: 움직임 멈추기(셸 설정 → 아래 공용 메시지 처리).
+return {requests:{motion(paused){motionPaused=!!paused;orbit?.motion?.set?.(motionPaused);}}};
+}
+
+// #1375 1단계: 첫 화면의 보기를 등록하고(화면별 등록) 공용 한 곳에서 골라(기본은 지금 보기 = 궤도) 붙인다.
+registerHomeViews({orbit:mountHomeOrbit});
+const homeView=createHomeView();
+// 보기가 받는 것 한 벌. 처음 붙일 때와 데이터가 바뀌어 layout을 부를 때 같은 틀로 만든다.
+const homeViewInput=(plan,list,recent)=>homeViewContext({
+ host:document.getElementById('orbit'),
+ trees:plan.cards.length?[{id:'home-cards',title:t('home.cardTreeLabel'),moments:plan.cards}]:[],
+ moments:plan.cards,
+ examples:plan.examples?ORBIT_EXAMPLE.moments.slice(0,plan.examples):[],
+ momentList:list,
+ recent,
+ cardsKind:plan.kind,
+ signedIn:loggedIn,
+ readOnly:plan.kind==='example',
+ display:{theme:readTheme(localStorage),titleDisplay:renderedTitleDisplay,dateStyle:renderedDateStyle},
+ // 열기·담기·뒤로 가기·순간 추가는 공용 코드(home-actions·home-history)의 기존 길 그대로다.
+ actions:homeViewActions({actions:bridge.actions,history:homeHistory,
+  openShared:card=>{parent.location.hash=`#share/${card.shareId}/${card.view||'book'}`;},
+  back:()=>history.back()})
+});
+homeView.mount(homeViewInput(cardsPlan,momentList,homeMomentChoice.moment));
+// 데이터가 바뀌면(담기·저장·꼬리표·이름 — 첫 화면이 셸의 기록보다 먼저 떴을 때 포함) 공용 코드가 새 데이터로 layout을 부른다.
+// 기본 보기(궤도)는 mountHomeOrbit 안에서 스스로 고치므로 layout이 비어 있고, 다른 보기는 여기서 받은 ctx.data로 다시 그린다.
+const unsubscribeHomeView=globalThis.LT41MomentStore?.subscribe?.(change=>{
+ if(!globalThis.LT41MomentStore?.snapshot?.())return;
+ if(change.reason!=='moments'&&change.reason!=='trees'&&change.reason!=='tags')return;
+ const trees=parent.LT41?.trees;
+ if(!Array.isArray(trees))return;
+ context.trees=trees;
+ let plan=cardsPlan;
+ if(mode!=='example'&&mode!=='popular'){plan=homeCardsPlan({mode,loggedIn,context,popular,youtube});plan.cards=plan.cards.filter(available);}
+ const list=loggedIn?{...momentList,trees:momentListTrees(trees),entries:momentListEntries({trees,youtube}).filter(available)}:null;
+ // 가운데 순간도 처음 고를 때와 같은 규칙으로 다시 고른다.
+ if(list)list.recent=homeMomentPick(list.entries,homeMomentValue,{day:homeMomentCandidate(trees),memoryDay:activeMemoryDay(trees),trees:list.trees,seed:homeRerollSeed||undefined}).moment;
+ homeView.layout(homeViewInput(plan,list,list?list.recent:homeMomentChoice.moment));
+});
+addEventListener('message',event=>{
+ if(event.origin!==location.origin)return;
+ if(event.data?.type===MSG.motion)homeView.request('motion',!!event.data.paused);
+});
+addEventListener('pagehide',()=>{unsubscribeHomeView?.();homeView.destroy();},{once:true});
 
 // #1535: only a successfully mounted home clears the one-shot recovery marker.
 window.LT41DeployRecovery?.ready();

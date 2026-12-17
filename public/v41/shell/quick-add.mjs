@@ -311,6 +311,9 @@ export function createQuickAdd(deps) {
     if (quickTreeId === NEW_PLACE) return newTreeName() || t('quickAdd.inbox');
     return chosenTree()?.name || t('quickAdd.inbox');
   }
+  // #2830: 기본 이름 그대로인 inbox 트리만 '모아둔 순간' 안내·단추를 쓴다. 이름을 바꾼 inbox 트리(BTS)는
+  // 사용자 이름으로 안내·단추·저장 줄을 맞춘다(자세한 추가 저장 줄과 같은 이름).
+  function plainInbox(tree) { return Boolean(tree?.inbox) && tree.name === t('quickAdd.inbox'); }
   function newTreeName() { return String($('quick-new-tree-name')?.value || '').trim(); }
   let showAllPlaces = false;
   function findPickedActive() { return Boolean(findPicked && deps.writePanel?.tab?.() === 'find'); }
@@ -329,14 +332,14 @@ export function createQuickAdd(deps) {
     // 이슈 671: '그 순간 다음에 담기'로 열렸으면 어느 순간 다음인지 알려 준다.
     if (quickTarget && tree) return quickTreeAfterText(quickTarget.title, tree.name);
     if (!tree) return choices.length ? t('quickAdd.placeNoteInbox') : t('quickAdd.placeNoteFirst');
-    if (tree.inbox) return t('quickAdd.placeNoteInbox');
+    if (plainInbox(tree)) return t('quickAdd.placeNoteInbox');
     return t('quickAdd.placeNoteTree', { name: tree.name });
   }
   function submitText(choices) {
     if (findPickedActive()) return t('findAdd.submit');
     if (quickTreeId === NEW_PLACE) return t('quickAdd.submitNew');
     const tree = chosenTree(choices);
-    return tree && !tree.inbox ? t('quickAdd.submitTree', { name: tree.name }) : t('quickAdd.submitInbox');
+    return tree && !plainInbox(tree) ? t('quickAdd.submitTree', { name: tree.name }) : t('quickAdd.submitInbox');
   }
   function renderTreeLine() {
     const choices = treeChoices();
@@ -346,7 +349,7 @@ export function createQuickAdd(deps) {
     const { rows, folded } = placeRows(choices, { chosen: quickTreeId, showAll: showAllPlaces, withInbox: true });
     renderPlaceChips($('quick-place-chips'), {
       doc, rows, folded, chosen: quickTreeId,
-      labels: { inbox: t('quickAdd.inbox'), more: t('momentAdd.moreTrees'), newTree: t('momentAdd.newTreeChip') },
+      labels: { inbox: t('quickAdd.inbox'), inboxMarked: t('momentAdd.inboxMarked'), more: t('momentAdd.moreTrees'), newTree: t('momentAdd.newTreeChip') },
       onPick: pickPlace,
       onMore: () => { showAllPlaces = true; renderTreeLine(); }
     });

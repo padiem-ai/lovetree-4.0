@@ -15,7 +15,8 @@ import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
-import {FOLLOW_LIMIT} from './db/follows-postgres.js';
+import {FOLLOW_DAILY_LIMIT,FOLLOW_LIMIT} from './db/follows-postgres.js';
+import {PEOPLE_PAGE,PEOPLE_PAGE_MAX,groupPeople,mixPeople,ownerRunPage} from './people-mix.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
@@ -468,6 +469,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open});
    if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
+   // #2824 결정 6: 최근 24시간에 새로 팔로우한 수가 상한이면 내일 다시 하게 안내한다.
+   if(result.dailyLimitReached)throw new ApiError(429,'follow_daily_limit_reached',`팔로우는 하루에 ${FOLLOW_DAILY_LIMIT}명까지만 할 수 있어요. 내일 다시 해 주세요.`);
    if(result.unavailable)throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
    discoverListing?.invalidateCounts();
    return {following:true,createdAt:result.createdAt};
@@ -493,7 +496,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
    return {following:!!followeeSubjectId&&await followRepo.isFollowing({productId,followerSubjectId:subjectId,followeeSubjectId})};
   },
-  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false,view=null,viewBundle=false,region=''}={}){
+  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false,view=null,viewBundle=false,region='',people=null}={}){
    if(view!==null&&!DISCOVER_VIEWS.has(view))throw new ApiError(400,'invalid_discover_view','둘러보기 방식을 확인해 주세요.');
    const q=clean(query,80).toLocaleLowerCase('ko-KR'),tag=clean(emotion,12),artistKey=tagKey(clean(artistGroup,24)),size=Math.max(1,Math.min(24,Number(limit)||12));
    // #824 결정 2: sort='popular'면 이번 주 표 수 내림차순. 모르는 값은 기본(latest)으로 돌린다.
@@ -511,10 +514,26 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const selectedCountry=resolvedRegion.code;
    const regionFew=await regionFewOf(selectedCountry);
    const {since,until}=votingWeek();
+   // #2824 A: 사람 목록(people — 서비스 안에서만 넘긴다)과 좁힌 목록(검색·가수·감정)은 순서를 다시 짠다.
+   // 좁힌 목록은 트리 단위 그대로이고 같은 사람이 연달아 2장·한 쪽 3장을 넘지 않게 미룬다. 한 사람만 보는 목록은 그대로 둔다.
+   const narrowed=!people&&!ownerRequested&&!!(q||tag||artistKey);
+   const pageCursor=typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'';
+   const byVotes=rows=>sortKey==='popular'?[...rows].sort((a,b)=>b.votes-a.votes):rows;
+   const arrange=people?people.arrange:narrowed?rows=>ownerRunPage(byVotes(rows),{limit:Math.trunc(size),cursor:pageCursor}):null;
    if(discoverListing){
     const scope={productId,viewerSubjectId,followOnly,sort:sortKey,weekSince:since,ownerHandle:ownerRequested?owner:'',
      query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size),view,viewBundle:view==='tree'&&viewBundle,countryCode:selectedCountry};
-    const found=await discoverListing.list(scope);
+    let found=null;
+     if(!arrange)found=await discoverListing.list(scope);
+     else if(typeof discoverListing.treeRows==='function'){
+      // 조건에 맞는 트리의 가벼운 줄(60초 보관)로 순서를 정한 뒤, 고른 트리의 카드만 읽는다.
+      const rows=await discoverListing.treeRows(scope);
+      if(rows){
+       const picked=await arrange(rows);
+       found=await discoverListing.list({...scope,cursor:'',limit:Math.max(1,picked.shareIds.length),shareIds:picked.shareIds,counts:!people});
+       if(found)found={...found,nextCursor:picked.nextCursor,...(people?{picked}:{})};
+      }
+     }else if(!people)found=await discoverListing.list(scope);
     if(found){
      const {ownerTreeCount,...response}=found;
      // 담긴 횟수는 색인 목록 질의가 한 번에 내려 준다(#1323) — 페이지마다 따로 묻지 않는다.
@@ -570,9 +589,25 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     baseEntries.push(entry);
    }
    const matched=artistKey?baseEntries.filter(entry=>entry.summary.artistNames.has(artistKey)):baseEntries;
-   const start=cursor?Math.max(0,matched.findIndex(entry=>entry.share.shareId===cursor)+1):0;
-   const page=matched.slice(start,start+size);
-   const next=start+size<matched.length?page.at(-1)?.share.shareId||null:null;
+   let page,next,picked=null;
+   if(arrange){
+    // 색인 목록이 없는 길에서도 같은 계산으로 고른다 — 후보 요약을 다시 읽지 않고 이 쪽의 카드만 만든다.
+    const time=value=>Date.parse(value)||0;
+    const rows=await Promise.all(matched.map(async entry=>({
+     subjectId:entry.share.subjectId,handle:ownerOf(entry.share.subjectId,handleCache)?.handle||'',shareId:entry.share.shareId,
+     activityAt:time(entry.lastActivityAt||entry.share.createdAt),createdAt:time(entry.share.createdAt),
+     discoverAt:time(entry.share.discoverAt||entry.share.createdAt),votes:Number(entry.stats?.weeklyFavorites)||0,
+     ai:aiTesterLookup?await aiTesterLookup(entry.share.subjectId):false
+    })));
+    picked=await arrange(rows);
+    const byShare=new Map(matched.map(entry=>[entry.share.shareId,entry]));
+    page=picked.shareIds.map(id=>byShare.get(id)).filter(Boolean);
+    next=picked.nextCursor;
+   }else{
+    const start=cursor?Math.max(0,matched.findIndex(entry=>entry.share.shareId===cursor)+1):0;
+    page=matched.slice(start,start+size);
+    next=start+size<matched.length?page.at(-1)?.share.shareId||null:null;
+   }
    const shelves=view==='shelf'||(view==='tree'&&viewBundle)?new Map():null;
    if(shelves){
     for(const {share} of page)shelves.set(share.subjectId,[]);
@@ -622,7 +657,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     }
    }
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));
-   return {items,nextCursor:next,totalVisible:matched.length,...discoverGroupLists(all),...(selectedCountry?{regionFew}:{}),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+   return {items,nextCursor:next,totalVisible:matched.length,...discoverGroupLists(all),...(selectedCountry?{regionFew}:{}),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{}),...(people&&picked?{picked}:{})};
   },
   // #2440 2단계: 트리가 하나 이상 있는 나라 목록(코드와 개수만 — 개인의 나라는 아니다).
   async discoverRegions(){
@@ -1595,6 +1630,53 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const page=personMomentPage(candidates,typeof cursor==='string'?cursor:'',size);
   return {handle:person.handle,momentCount:person.momentCount,moments:page.moments,nextCursor:page.nextCursor};
  };
+ // #2824 A: 사람 중심 둘러보기 — 사람당 한 장(대표 트리는 자동), 새 사람 자리, AI 명예회원 상한.
+ // 공개 조건은 트리 목록(discover)과 같은 길을 그대로 지난다. 응답의 사람 표시는 공개 아이디(owner.handle)뿐이고
+ // 한마디(bio)는 C단계 전까지 항상 null이다. following은 로그인한 사람에게만 싣는다.
+ service.people=async function people({cursor='',limit=PEOPLE_PAGE,viewerSubjectId=null,sort='latest',followOnly=false,view=null,viewBundle=false,region=''}={}){
+  const size=Math.min(PEOPLE_PAGE_MAX,Math.max(1,Math.trunc(Number(limit))||PEOPLE_PAGE));
+  const popular=sort==='popular';
+  const mode=followOnly?'follow':popular?'popular':'latest';
+  const empty=()=>({items:[],nextCursor:null,counts:{people:0}});
+  if(followOnly&&!viewerSubjectId)return empty();
+  // 보는 사람이 그만 보기로 가린 사람·트리(회원은 서버 목록) — 그 사람에게만 뺀다.
+  const hiddenTrees=new Set(),hiddenOwners=new Set();
+  if(viewerSubjectId&&typeof communityRepo.listViewerHides==='function'){
+   for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
+    if(row?.kind==='tree')hiddenTrees.add(String(row.id));
+    else if(row?.kind==='owner')hiddenOwners.add(String(row.id).toLowerCase());
+   }
+  }
+  const at=now();
+  const arrange=rows=>{
+   const visible=hiddenTrees.size||hiddenOwners.size
+    ?rows.filter(row=>!hiddenTrees.has(row.shareId)&&!(row.handle&&hiddenOwners.has(row.handle.toLowerCase())))
+    :rows;
+   const mixed=mixPeople(groupPeople(visible,{popular}),{limit:size,now:at,cursor:typeof cursor==='string'?cursor:'',mode});
+   return {shareIds:mixed.people.map(person=>person.shareId),nextCursor:mixed.nextCursor,people:mixed.people,total:mixed.total};
+  };
+  const found=await service.discover({limit:size,viewerSubjectId,sort:popular?'popular':'latest',followOnly,view,viewBundle,region,people:{arrange}});
+  if(found.needsCountry)return {...empty(),needsCountry:true};
+  const picked=found.picked;
+  if(!picked)return empty();
+  // 팔로우 범위는 모두 팔로우한 사람이다. 전체 범위는 내 팔로우 목록(공개 아이디)과 견준다.
+  const followed=!viewerSubjectId||followOnly||!followRepo?null
+   :new Set((await followRepo.list({productId,followerSubjectId:viewerSubjectId})).map(row=>row.handle));
+  const cards=new Map(found.items.map(item=>[item.shareId,item]));
+  const items=[];
+  for(const person of picked.people){
+   const card=cards.get(person.shareId);
+   if(!card)continue; // 고른 뒤 그 사이에 내려간 트리 — 이 쪽에서만 빠진다.
+   const handle=card.owner?.handle||person.handle||null;
+   items.push({
+    owner:{handle,aiTester:!!person.ai},bio:null,treeCount:person.treeCount,
+    lastActivityAt:new Date(person.lastActivityAt).toISOString(),fresh:!!person.fresh,
+    ...(viewerSubjectId?{following:followOnly||!!(handle&&followed?.has(handle))}:{}),
+    representative:'auto',card
+   });
+  }
+  return {items,nextCursor:picked.nextCursor,counts:{people:picked.total},...(found.regionFew!==undefined?{regionFew:found.regionFew}:{})};
+ };
  // #1443 2단계: 공개 아이디 하나의 공개 방문은 먼저 이 사람의 공개·차단 규칙으로 찾아 읽는다.
  // optional readVisit는 운영 share-service와의 순환 import를 피하려고 index에서 주입한다.
  service.readOwnerVisit=async function readOwnerVisit({handle:requested='',viewer={}}={}){
@@ -1717,6 +1799,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.
    if(String(query.get('q')||'').trim()){emitUsage('explore_search');if(!(query.get('cursor')||'')&&Array.isArray(body?.items)&&body.items.length===0)emitUsage('explore_search_empty');}
    return {status:200,body,headers:NO_STORE};}
+  // #2824 A: 사람 목록 — 전체 범위는 로그인 없이도 읽고, 팔로우 범위(scope=follow)는 로그인해야 한다.
+  if(path==='/api/community/people'&&method==='GET'){
+   const followOnly=query.get('scope')==='follow';
+   const who=await principal(request,followOnly);
+   const body=await service.people({cursor:String(query.get('cursor')||''),limit:query.get('limit')||'',viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',followOnly,view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
+   return {status:200,body,headers:NO_STORE};
+  }
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만 내려 준다 — 개인의 나라는 없다).
   if(path==='/api/community/regions'&&method==='GET'){await principal(request,false);return {status:200,body:await service.discoverRegions(),headers:NO_STORE};}
   // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).

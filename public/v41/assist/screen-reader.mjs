@@ -93,8 +93,8 @@ function shelf(doc, ctx) {
 
 function momentCard(ctx, treeId, id, title, selected, tags = []) {
   const m = ctx.momentOf(treeId, id);
-  // 이름 대신 메모·사이트 이름을 그리는 화면도 있다. 공개 제목인 경우에만 뽑는다.
-  if (!title || !m || ![m.title, m.mediaMetadata?.title].some(value => value?.trim() === title)) return null;
+  // 공개 제목인 경우에만 뽑는다. 비공개 순간은 자동 문맥에서 뺀다.
+  if (!title || !m || privateCard(m) || ![m.title, m.mediaMetadata?.title].some(value => value?.trim() === title)) return null;
   return { type: 'moment', ...ownerRef(ctx, treeId), momentId: id, title, selected, tags };
 }
 
@@ -190,35 +190,50 @@ const layouts = {
   book: ['.page .moment[data-moment], .mobile-page .moment[data-moment]', '.moment-title-button, .moment-title h3, h2', '#detailSide:not([hidden]), .page-detail', '#detailTitle']
 };
 
-// #2794: 책은 펼침면을 화면 상태에서 읽는다 — 390 한 쪽 배치에서도 1280과 같은 펼침면 두 순간이 실린다.
-// #2810: 보이는 두 순간만 보내되, 트리 전체 순간 수(total)와 지금 펼침면의 자리(view: '첫-끝/전체')를 함께 싣는다.
+// #2794: 책은 펼침면을 화면 상태에서 읽는다 — 390 한 장 배치에서는 지금 보이는 한 순간만 싣는다.
+// #2810: 보이는 순간만 보내되, 트리 전체 순간 수(total)와 지금 자리(view: '첫-끝/전체', 한 장은 'n/전체')를 함께 싣는다.
+// #2831: 한 장 보기(390)에서도 실제로 보이는 한 순간만 싣고, 비공개 순간은 items·total에서 뺀다.
+function positionView(positions, total) {
+  const list = positions.filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+  if (!list.length || !total) return '';
+  const first = list[0], last = list[list.length - 1];
+  return (first === last ? String(first) : `${first}-${last}`) + '/' + total;
+}
+
 function bookSpread(doc, ctx, picked) {
   const book = doc.defaultView.__TRACK59__;
+  const tree = ctx.treeOf?.(ctx.treeId);
+  if (tree && privateCard(tree)) return { cards: [], total: 0 };
   const spread = book?.currentSpread?.();
-  const moments = [spread?.left, spread?.right].filter(m => m && typeof m.id === 'string' && m.id);
-  if (!moments.length) return null;
+  const state = book?.getState?.() || {};
+  const playback = (typeof book?.playbackMoments === 'function' ? book.playbackMoments() : [])
+    .filter(m => m && typeof m.id === 'string' && !privateCard(m));
+  const fallback = (Array.isArray(tree?.moments) ? tree.moments : []).filter(m => m && !privateCard(m));
+  const bookMoments = playback.length ? playback : fallback;
+  const total = bookMoments.length;
+  let moments = [];
+  if (state.view === 'single') {
+    const id = (Array.isArray(state.pageIds) ? state.pageIds[state.page] : '') || book?.momentAtPos?.(state.page)?.id || '';
+    const hit = bookMoments.find(m => m.id === id) || [spread?.left, spread?.right].find(m => m?.id === id);
+    if (hit && !privateCard(hit)) moments = [bookMoments.find(m => m.id === hit.id) || hit];
+  } else {
+    moments = [spread?.left, spread?.right]
+      .filter(m => m && typeof m.id === 'string' && m.id && !privateCard(m))
+      .map(m => bookMoments.find(item => item.id === m.id) || m)
+      .filter(m => !privateCard(m));
+  }
+  if (!moments.length) return { cards: [], total: total > 0 ? total : undefined };
   const nodes = all(doc, layouts.book[0]);
   const cards = moments.map(m => {
     const node = nodes.find(el => el.dataset?.moment === m.id && el.getClientRects().length);
     // 한 쪽 배치라 짝이 되는 면이 그려지지 않았으면 그 순간의 꼬리표에서 같은 값을 읽는다(그린 쪽은 표시된 꼬리표).
     const tags = node ? labels(node, '.chip, .ts-tag, [data-tag]')
       : (Array.isArray(m.keywords) ? m.keywords.map(raw => parseTag(raw)?.value).filter(Boolean) : []);
-    return momentCard(ctx, ctx.treeId, m.id, String(m.title || '').trim(), m.id === picked, tags);
+    const title = node ? text(node.querySelector(layouts.book[1])) : String(m.title || '').trim();
+    return momentCard(ctx, ctx.treeId, m.id, title || String(m.title || '').trim(), m.id === picked, tags);
   }).filter(Boolean);
-  const bookMoments = typeof book?.playbackMoments === 'function' ? book.playbackMoments() : [];
-  const fallback = ctx.treeOf?.(ctx.treeId)?.moments;
-  const total = Array.isArray(bookMoments) && bookMoments.length ? bookMoments.length : (Array.isArray(fallback) ? fallback.length : 0);
-  const positions = (Array.isArray(bookMoments) ? bookMoments : []).length
-    ? moments.map(m => bookMoments.findIndex(item => item?.id === m.id) + 1).filter(n => n > 0) : [];
-  let view = '';
-  if (positions.length) {
-    const first = Math.min(...positions), last = Math.max(...positions);
-    const pages = total || last;
-    view = (first === last ? String(first) : `${first}-${last}`) + '/' + pages;
-  } else {
-    const state = book?.getState?.() || {};
-    if (Number.isSafeInteger(state.page) && Number.isSafeInteger(state.total) && state.total > 0) view = `${state.page + 1}/${state.total}`;
-  }
+  const positions = moments.map(m => bookMoments.findIndex(item => item?.id === m.id) + 1).filter(n => n > 0);
+  const view = positionView(positions, total);
   return { cards, total: total > 0 ? total : undefined, view: view || undefined };
 }
 
@@ -237,8 +252,9 @@ function openedTree(doc, ctx, screen) {
     return { screen: 'moment', selection: picked, cards: card ? [card] : [] };
   }
   const cards = [];
-  if (screen === 'tree') {
-    const tree = ctx.treeOf(ctx.treeId);
+  const tree = screen === 'tree' || screen === 'board' || screen === 'book' ? ctx.treeOf?.(ctx.treeId) : null;
+  const privateTree = !!tree && privateCard(tree);
+  if (screen === 'tree' && !privateTree) {
     const title = text(doc.querySelector('.lt-toolbar-tree-name')) || text(doc.querySelector('.lt-toolbar-title'))
       || text(win.parent.document.querySelector('#lt-visitor-caption > span'));
     if (title && tree?.title && [tree.title, displayTreeTitle(tree.title)].includes(title)) {
@@ -247,7 +263,7 @@ function openedTree(doc, ctx, screen) {
   }
   const spread = screen === 'book' ? bookSpread(doc, ctx, picked) : null;
   if (spread) cards.push(...spread.cards);
-  else for (const node of all(doc, cardSelector)) {
+  else if (!privateTree || screen !== 'board') for (const node of all(doc, cardSelector)) {
     if (!visible(node) || node.closest('[aria-hidden="true"], .flip-sheet, .filteredOut')) continue;
     const id = node.dataset.id || node.dataset.moment;
     const card = momentCard(ctx, ctx.treeId, id, text(node.querySelector(titleSelector)), id === picked, labels(node, '.chip, .ts-tag, [data-tag]'));
@@ -255,8 +271,17 @@ function openedTree(doc, ctx, screen) {
   }
   const filterKey = all(doc, '[data-filter][aria-pressed="true"], [data-filter][aria-checked="true"]').map(el => el.dataset.filter);
   if (screen === 'board') filterKey.push(doc.getElementById('mediaFilter')?.value, doc.getElementById('keywordFilter')?.value);
+  let total = spread?.total, view = spread?.view;
+  // #2831: 보드는 보이는 카드만 items로 두고, 트리 전체 공개 순간 수와 지금 보이는 자리 범위를 함께 싣는다.
+  if (screen === 'board') {
+    const allMoments = Array.isArray(tree?.moments) ? tree.moments : (Array.isArray(win.LTDEMO.moments) ? win.LTDEMO.moments : []);
+    const publicMoments = privateTree ? [] : allMoments.filter(m => m && !privateCard(m));
+    total = publicMoments.length;
+    const positions = cards.map(c => publicMoments.findIndex(m => String(m.id) === String(c.momentId)) + 1).filter(n => n > 0);
+    view = positionView(positions, total) || undefined;
+  }
   return { screen, cards, selection: picked, filterKey,
-    ...(spread?.total ? { total: spread.total } : {}), ...(spread?.view ? { view: spread.view } : {}) };
+    ...(Number.isSafeInteger(total) ? { total } : {}), ...(view ? { view } : {}) };
 }
 
 const clipLine = (value, limit) => Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f]/gu, ' ').trim()).slice(0, limit).join('');

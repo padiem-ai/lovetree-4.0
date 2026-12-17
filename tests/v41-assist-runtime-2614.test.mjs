@@ -765,3 +765,74 @@ test('#2832 지도 문맥: 내 공개 목록은 도우미 머리말로 공유 �
   assert.equal(calls.at(-1)[0], '/api/community/me/public-trees');
   assert.equal(calls.at(-1)[1]['x-lt-assist'], '1');
 });
+
+test('#2831 보드·책 문맥: 보이는 카드만 items, 전체 수 total과 자리 view, 비공개 제외를 서버가 다시 검증한다', async () => {
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const makeMoments = (count, extra = {}) => Array.from({ length: count }, (_, i) => ({
+    id: 'mm' + (i + 1), title: '공개 순간 ' + (i + 1), keywords: ['설렘'], ...(extra[i + 1] || {})
+  }));
+  const claim = (i) => ({ type: 'moment', shareId, momentId: 'mm' + i, title: '공개 순간 ' + i });
+
+  // 보드: 화면 밖 카드(1)는 items에 없어도 전체 수 5와 보이는 자리 2-5/5를 싣는다.
+  const boardCards = [2, 3, 4, 5].map(claim);
+  const boardWire = buildScreen({ screen: 'board', view: '2-5/5', total: 5, cards: boardCards });
+  assert.equal(boardWire.screen_context.total, 5);
+  assert.equal(boardWire.screen_context.view, '2-5/5');
+  assert.equal(boardWire.screen_context.truncated, true);
+  assert.equal(boardWire.screen_context.items.length, 4);
+  assert.equal(boardWire.screen_refs.length, 4);
+  assert.doesNotMatch(JSON.stringify(boardWire), /공개 순간 1\b|mm1\b/);
+
+  const boardSent = { question: '보드 설명해 줘', history: [] };
+  const moments5 = makeMoments(5);
+  await prepareScreenAsk(boardSent, boardWire, 'viewer', async () => ({ tree: { title: '보드 나무', moments: moments5 } }));
+  assert.equal(boardSent.screen_context.screen, 'board');
+  assert.equal(boardSent.screen_context.total, 5, '서버가 공개 사본에서 전체 5를 다시 센다');
+  assert.equal(boardSent.screen_context.view, '2-5/5');
+  assert.equal(boardSent.screen_context.truncated, true);
+  assert.equal(boardSent.screen_context.items.length, 4);
+
+  const forgedBoard = structuredClone(boardWire);
+  forgedBoard.screen_context.total = 999;
+  forgedBoard.screen_context.view = '1-2/4';
+  const checkedBoard = { question: '보드?', history: [] };
+  await prepareScreenAsk(checkedBoard, forgedBoard, 'viewer', async () => ({ tree: { title: '보드 나무', moments: moments5 } }));
+  assert.equal(checkedBoard.screen_context.total, 5, '브라우저가 주장한 total은 쓰지 않는다');
+  assert.equal(checkedBoard.screen_context.view, undefined, '전체 수와 맞지 않는 view는 버린다');
+
+  // 책 한 장(390): 보이는 한 순간만 items, 전체 5와 자리 1/5.
+  const singleWire = buildScreen({ screen: 'book', view: '1/5', total: 5, cards: [claim(1)] });
+  assert.equal(singleWire.screen_context.total, 5);
+  assert.equal(singleWire.screen_context.view, '1/5');
+  assert.equal(singleWire.screen_context.truncated, true);
+  assert.equal(singleWire.screen_context.items.length, 1);
+  assert.equal(singleWire.screen_refs.length, 1);
+  const singleSent = { question: '책?', history: [] };
+  await prepareScreenAsk(singleSent, singleWire, 'viewer', async () => ({ tree: { title: '책 나무', moments: moments5 } }));
+  assert.equal(singleSent.screen_context.total, 5);
+  assert.equal(singleSent.screen_context.view, '1/5');
+  assert.equal(singleSent.screen_context.items.length, 1);
+
+  // 비공개 순간은 서버 검증에서 빠지고 전체 수에도 들지 않는다.
+  const mixedWire = buildScreen({ screen: 'board', view: '4-5/5', total: 5, cards: [claim(4), claim(5)] });
+  const mixed = { question: '보드?', history: [] };
+  await prepareScreenAsk(mixed, mixedWire, 'viewer', async () => ({ tree: { title: '보드 나무', moments: makeMoments(5, { 5: { visibility: 'private' } }) } }));
+  assert.equal(mixed.screen_context.total, 4, '비공개 순간은 전체 수에서 뺀다');
+  assert.deepEqual(mixed.screen_context.items.map(item => item.title), ['공개 순간 4']);
+  assert.equal(mixed.screen_context.view, undefined, '비공개를 뺀 전체 수와 맞지 않는 자리는 버린다');
+  assert.doesNotMatch(JSON.stringify(mixed), /공개 순간 5|mm5/);
+
+  // 공개 목록에 없는 비공개 트리는 항목·전체 수·자리를 싣지 않는다.
+  const hiddenWire = buildScreen({ screen: 'board', view: '1-2/5', total: 5, cards: [{ type: 'moment', treeId: 'private-tree', momentId: 'mm1', title: '공개 순간 1' }] }, new Map());
+  assert.equal(hiddenWire.screen_context.total, 0, '공개 참조가 없으면 전체 수를 주장하지 않는다');
+  assert.equal(hiddenWire.screen_context.view, undefined);
+  assert.deepEqual(hiddenWire.screen_context.items, []);
+  const hiddenSent = { question: '비공개?', history: [] };
+  await prepareScreenAsk(hiddenSent, hiddenWire, 'viewer', async () => ({ tree: { private: true, title: '비공개 나무', moments: moments5 } }));
+  assert.equal(hiddenSent.screen_context.total, 0);
+  assert.equal(hiddenSent.screen_context.view, undefined);
+  assert.deepEqual(hiddenSent.screen_context.items, []);
+  assert.doesNotMatch(JSON.stringify(hiddenSent), /공개 순간|private-tree|비공개 나무/);
+});

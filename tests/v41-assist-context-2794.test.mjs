@@ -88,17 +88,87 @@ test('#2794 화면 상태 문맥: 트리·순간 자세히·보드 상세·책�
           seen[width] = shape(body.screen_context);
         } finally { await run.context.close(); }
       }
-      assert.deepEqual(seen[390], seen[1280], screen.label + ' 390 문맥이 1280과 같다');
+      if (screen.label !== 'book') assert.deepEqual(seen[390], seen[1280], screen.label + ' 390 문맥이 1280과 같다');
       if (screen.label === 'tree') assert.ok(seen[390].items[0][0] === 'tree' && seen[390].items.length >= 2, 'tree 390 문맥: ' + JSON.stringify(seen[390]));
       if (screen.label === 'tree-detail' || screen.label === 'board-detail') {
         assert.equal(seen[390].screen, 'moment', screen.label + ' 390 screen=moment(트리·보드 아님) ' + JSON.stringify(seen[390]));
         assert.deepEqual(seen[390].items.map((item) => item[0]), ['moment'], screen.label + ' 390 항목은 순간 하나 ' + JSON.stringify(seen[390]));
       }
       if (screen.label === 'book') {
-        assert.deepEqual(seen[390].items.map((item) => item[0]), ['moment', 'moment'], 'book 390 펼침면 두 순간 ' + JSON.stringify(seen[390]));
-        assert.equal(seen[390].total, 8, 'book 전체 순간 수(시험 트리 8개) ' + JSON.stringify(seen[390]));
-        assert.equal(seen[390].view, '1-2/8', 'book 현재 펼침면 자리 ' + JSON.stringify(seen[390]));
+        assert.equal(seen[1280].total, 8, 'book 1280 전체 순간 수(시험 트리 8개) ' + JSON.stringify(seen[1280]));
+        assert.equal(seen[1280].view, '1-2/8', 'book 1280 펼침면 두 순간 자리 ' + JSON.stringify(seen[1280]));
+        assert.deepEqual(seen[1280].items.map((item) => item[0]), ['moment', 'moment'], 'book 1280 펼침면 두 순간 ' + JSON.stringify(seen[1280]));
+        assert.equal(seen[390].total, 8, 'book 390 전체 순간 수(시험 트리 8개) ' + JSON.stringify(seen[390]));
+        assert.equal(seen[390].view, '1/8', 'book 390 한 장 보이는 자리 ' + JSON.stringify(seen[390]));
+        assert.deepEqual(seen[390].items.map((item) => item[0]), ['moment'], 'book 390 보이는 한 순간만 ' + JSON.stringify(seen[390]));
       }
+    }
+  });
+});
+
+test('#2831 보드·책 1280·390 문맥: total·view가 실리고 보이는 공개 카드만 items에 담긴다', { skip: SKIP, timeout: 360000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const cases = [
+      { screen: 'board', view: 'track58-pinboard.html', width: 1280, height: 800 },
+      { screen: 'board', view: 'track58-pinboard.html', width: 390, height: 844 },
+      { screen: 'book', view: 'track59-sketchbook.html', width: 1280, height: 900 },
+      { screen: 'book', view: 'track59-sketchbook.html', width: 390, height: 844 }
+    ];
+    for (const item of cases) {
+      const workspace = assistWorkspace({ untagged: 9, tagged: 0 });
+      workspace.state.trees[0].moments[8].visibility = 'private';
+      const run = await openAssist(browser, base, { width: item.width, height: item.height, touch: item.width < 600, view: item.view, workspace, answers: { ask: askReply(REPLY) } });
+      const tag = item.screen + ' ' + item.width;
+      try {
+        const { page, frame, record } = run;
+        await contextRoutes(page);
+        await frame.waitForFunction(() => !!document.querySelector('.lt-toolbar-tools .lt-assist-entry') || !!document.querySelector('.lt-toolbar-more'), null, { timeout: 10000 });
+        await openEntry(page, frame);
+        await frame.waitForTimeout(500);
+        await ask(page, '이 화면 설명해 줘');
+        const body = record.assistCalls[0]?.body || {};
+        const context = body.screen_context;
+        assert.ok(context, tag + ' 화면 문맥이 실린다');
+        assert.equal(context.screen, item.screen, tag + ' 화면 이름');
+        assert.equal(context.total, 8, tag + ' 비공개 1개를 뺀 전체 순간 수 ' + JSON.stringify(context));
+        assert.match(context.view || '', /^[1-9]\d{0,3}(?:-[1-9]\d{0,3})?\/8$/, tag + ' 현재 자리와 전체 수 ' + JSON.stringify(context));
+        assert.equal(context.truncated, true, tag + ' 보이는 일부만 실려 잘림');
+        assert.ok(context.items.length > 0 && context.items.length < context.total, tag + ' 보이는 카드만 ' + JSON.stringify(context));
+        assert.ok(context.items.every(entry => entry.type === 'moment' && !/무대 9/.test(entry.title)), tag + ' 비공개 순간 제외 ' + JSON.stringify(context.items));
+        assert.doesNotMatch(JSON.stringify(body), /무대 9|처음 들은 목소리 9/, tag + ' 비공개 순간의 제목·메모가 전송되지 않는다');
+        if (item.screen === 'book' && item.width === 1280) {
+          assert.equal(context.view, '1-2/8', tag + ' 두 장 펼침면 자리');
+          assert.equal(context.items.length, 2, tag + ' 두 장 펼침면 두 순간');
+        }
+        if (item.screen === 'book' && item.width === 390) {
+          assert.equal(context.view, '1/8', tag + ' 한 장 보이는 자리');
+          assert.equal(context.items.length, 1, tag + ' 한 장 보이는 한 순간');
+          assert.match(context.items[0].title, /^무대 1 /, tag + ' 첫 순간만');
+        }
+      } finally { await run.context.close(); }
+    }
+  });
+});
+
+test('#2831 보드·책: 공개 목록에 없는 비공개 트리는 items·total·view를 싣지 않는다', { skip: SKIP, timeout: 240000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const item of [{ screen: 'board', view: 'track58-pinboard.html' }, { screen: 'book', view: 'track59-sketchbook.html' }]) {
+      const run = await openAssist(browser, base, { width: 390, height: 844, touch: true, view: item.view, answers: { ask: askReply(REPLY) } });
+      try {
+        const { page, frame, record } = run;
+        await contextRoutes(page, { publicTrees: [] });
+        await frame.waitForFunction(() => !!document.querySelector('.lt-toolbar-tools .lt-assist-entry') || !!document.querySelector('.lt-toolbar-more'), null, { timeout: 10000 });
+        await openEntry(page, frame);
+        await frame.waitForTimeout(400);
+        await ask(page, '이 화면 설명해 줘');
+        const body = record.assistCalls[0]?.body || {};
+        const context = body.screen_context;
+        assert.equal(context.screen, item.screen, item.screen + ' 비공개 트리 화면 이름');
+        assert.deepEqual(context.items, [], item.screen + ' 비공개 트리 항목 0');
+        assert.equal(context.total, 0, item.screen + ' 비공개 트리 전체 수 0');
+        assert.equal(context.view, undefined, item.screen + ' 비공개 트리 자리 없음');
+        assert.doesNotMatch(JSON.stringify(body), /무대 |도우미 시험 트리|처음 들은 목소리/, item.screen + ' 비공개 트리 내용이 전송되지 않는다');
+      } finally { await run.context.close(); }
     }
   });
 });

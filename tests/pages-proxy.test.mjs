@@ -97,6 +97,8 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/follows/quiet_123','PUT'],
   ['/api/community/follows/quiet_123','DELETE'],
   ['/api/community/shares?scope=follow','GET'],
+  ['/api/community/people','GET'],
+  ['/api/community/people?scope=follow&limit=12','GET'],
   ['/api/public/moments?scope=follow','GET']
  ];
  for(const [path,method] of allowed){
@@ -110,6 +112,8 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
  }
  const denied=[
   ['/api/community/me/follows','POST',405],
+  ['/api/community/people','POST',405],
+  ['/api/community/people/quiet_123','GET',404],
   ['/api/community/follows/quiet_123','POST',405],
   ['/api/community/follows/quiet_123/followers','GET',404],
   ['/api/community/follows/x','PUT',404]
