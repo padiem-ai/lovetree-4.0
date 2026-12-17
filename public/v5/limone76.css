@@ -38,12 +38,12 @@
 #composerTop #person{border-color:var(--ring);border-radius:15px;font-size:16px}
 #screen:not(.blank),#seeStage{box-shadow:0 0 0 1px var(--ring),var(--shade)}
 #screen.blank{background:radial-gradient(ellipse at 52% 62%,var(--glow),transparent 65%),var(--card);border:1px dashed var(--line)}
-#screen.blank:after{width:clamp(92px,22%,185px);aspect-ratio:1;background:url('/lemon/wave.png') no-repeat center/contain;clip-path:none;filter:drop-shadow(0 12px 12px #0001)}
+#screen.blank:after{width:clamp(92px,22%,185px);aspect-ratio:1;background:url('/v5/lemon/wave.png') no-repeat center/contain;clip-path:none;filter:drop-shadow(0 12px 12px #0001)}
 #writer{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #inputs,#detail{position:relative;isolation:isolate;width:min(100%,490px);padding:clamp(16px,2vw,30px) clamp(14px,1.5vw,26px);gap:clamp(16px,2.8dvh,28px);border-radius:30px;background:linear-gradient(140deg,var(--tint),var(--card) 40%);border:1px solid var(--line)}
 #inputs{gap:30px}
 #inputs[data-has=""]{padding-top:28px}
-#inputs[data-has=""]:before{content:"";display:block;width:100px;aspect-ratio:1;background:url('/lemon/phones.png') center/contain no-repeat}
+#inputs[data-has=""]:before{content:"";display:block;width:100px;aspect-ratio:1;background:url('/v5/lemon/phones.png') center/contain no-repeat}
 #urlBox{border-radius:16px;padding:0 14px;gap:9px;border:1px solid var(--line);background:var(--bg)}
 #urlBox input{font-size:16px}
 #urlBox .icon{color:#f86177}
@@ -52,7 +52,7 @@
 #two{gap:30px}#scene #whole{border-color:var(--line);background:var(--surface)}
 #cut{position:relative}
 #cutText{font-size:clamp(16px,1.25vw,21px);font-weight:735;color:var(--ink);line-height:46px;letter-spacing:-.023em}
-#cutText:before{content:"";position:absolute;left:-2px;top:-6px;width:54px;aspect-ratio:1;background:url('/lemon/heart.png') center/contain no-repeat;rotate:-8deg;pointer-events:none}
+#cutText:before{content:"";position:absolute;left:-2px;top:-6px;width:54px;aspect-ratio:1;background:url('/v5/lemon/heart.png') center/contain no-repeat;rotate:-8deg;pointer-events:none}
 #railRow{margin-top:8px}
 #kept{box-shadow:0 0 14px #f9e04238}
 #scene #endNow{background:var(--surface);border:1px solid var(--line)}
@@ -194,3 +194,6 @@
  #myhome:not(.guest) #treePage:not(.big) #seeTop{order:-2}
  #myhome:not(.guest) #treePage:not(.big) #seeMore{order:-1;padding:1px 0 8px}
 }
+/* 러브트리 5: 4.1로 돌아가는 작은 링크 */
+#homeTop .old{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;font-size:13px;font-weight:620;color:var(--soft);white-space:nowrap;text-decoration:none}#homeTop .old:hover{color:var(--ink);text-decoration:underline}
+@media(max-width:760px){#homeTop .old{font-size:12px}}

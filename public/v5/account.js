@@ -1,12 +1,10 @@
-// 이 컴퓨터 전용. 별명만으로 들어오는 방식을 외부에 공개하거나 배포하면 안 됩니다.
-// 실제 서비스에서는 아래 동작들의 구현을 정식 인증과 계정별 저장소로 교체하세요.
+// 러브트리 5 (1 이식): 별명만으로 들어오는 방식은 이 기기 안의 샘플일 뿐이고 서버에 아무것도 보내지 않는다.
+// 2 연결에서 4.x 로그인·세션과 계정별 저장소로 바뀐다.
 'use strict';
 const account=(()=>{
  async function call(method,data={}){
-   const response=await fetch('/api/'+method,{method:'POST',credentials:'same-origin',
-     headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-   if(!response.ok)throw Error(String(response.status));
-   return response.json()
+   // 1 이식: 실행본의 /api/ 대신 브라우저 안의 샘플 층(sample-api.js)이 답한다. 2 연결에서 4.x 서버로 바뀐다.
+   return SampleApi.call(method,data)
  }
  return Object.freeze({
    // 사람: {name, characterId(레몬 친구)} 또는 null

@@ -5,11 +5,11 @@ import {icon,esc,photo,lemon} from './views/kit.js';
 import {views,NAMES,sheet,look,motion} from './shapes.js';
 import {catalog,land,stamp,origin,Arcade} from './arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
-root.adoptedStyleSheets=[look,land,motion,await sheet('/limone/door.css')];
+root.adoptedStyleSheets=[look,land,motion,await sheet('/v5/limone/door.css')];
 root.innerHTML=`<div class="land">
-<header id="mast"><a href="/" class="logo"><img src="/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
+<header id="mast"><a href="/v5/" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
  <nav><button data-go="trees">둘러보기</button><button data-go="friends">만들기</button>
- <button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="알림" hidden></button><button class="pill small" id="account"></button></nav></header>
+ <a class="old" href="/v41/">예전 화면으로</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="알림" hidden></button><button class="pill small" id="account"></button></nav></header>
 <aside id="progress" aria-label="장면 이동"></aside>
 <main>
  <section id="hello" class="dark"><div class="sky"></div>

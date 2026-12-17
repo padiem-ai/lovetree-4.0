@@ -300,6 +300,7 @@ export default {
   'account.tryView': '시험 보기',
   'account.todayJournal': '오늘 사용 일지',
   'account.home': '첫 화면으로',
+  'account.v5Preview': '새 러브트리 5 미리 보기',
   'account.logout': '로그아웃',
   'account.tierFree': 'Free',
   'account.tierPlus': 'Plus',

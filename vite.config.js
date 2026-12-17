@@ -61,6 +61,15 @@ function shellEntry() {
   };
 }
 
+// #2840 러브트리 5: /v5/ 안의 화면 주소(public/_redirects와 같은 목록)는 모두 /v5/index.html 한 쪽이 그린다.
+const V5_PAGES = new Set(['/v5', '/v5/', '/v5/door', '/v5/space', '/v5/tree', '/v5/new', '/v5/result', '/v5/room', '/v5/mix', '/v5/moments']);
+
+function v5Pages(req, _res, next) {
+  const [pathname, query] = String(req.url || '').split('?');
+  if (V5_PAGES.has(pathname)) req.url = '/v5/index.html' + (query ? '?' + query : '');
+  next();
+}
+
 function v41DirectoryIndex() {
   return {
     name: 'v41-directory-index',
@@ -71,6 +80,10 @@ function v41DirectoryIndex() {
         if (pathname === '/v41/') req.url = '/v41/index.html' + (query ? '?' + query : '');
         next();
       });
+      server.middlewares.use(v5Pages);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(v5Pages);
     }
   };
 }

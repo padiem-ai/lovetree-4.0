@@ -7,10 +7,10 @@ import {show,line,bang} from './games/show.js';
 import ids from './games/list.js';
 export const catalog=new Map();
 for(const {default:g} of await Promise.all(ids.map(id=>import('./games/'+id+'/index.js'))))catalog.set(g.id,g);
-export const land=await sheet('/limone/land.css');
+export const land=await sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css');
 
 const root=document.getElementById('arcade').attachShadow({mode:'open'});
-root.adoptedStyleSheets=[land,await sheet('/limone/play.css')];
+root.adoptedStyleSheets=[land,await sheet('/v5/limone/play.css')];
 root.innerHTML='<div class="land play"><dialog id="modal" aria-labelledby="dialogTitle"><div id="panel"></div></dialog></div>';
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
@@ -23,7 +23,7 @@ export const origin=m=>'<a class="chip original" href="https://www.youtube.com/w
 export const tone=()=>({light:'light',dark:'night'})[document.documentElement.dataset.theme]||'night';
 function raise(style){
  const t=tone();world.classList.toggle('light',t==='light');world.classList.toggle('night',t==='night');
- if(!history.state?.arcade)history.pushState({inside:true,arcade:true},'',LT.here());
+ if(!history.state?.arcade)history.pushState({inside:true,arcade:true},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
 function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown=''}
@@ -253,7 +253,7 @@ async function two(g,key=''){
  if(mark!==scene)return;
  if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
  const spec=g||catalog.get(room.game);if(!spec)return LT.swap('/');
- history.replaceState({...history.state,inside:true,arcade:true,root:!!key},'','/room?k='+room.key);
+ history.replaceState({...history.state,inside:true,arcade:true,root:!!key},'','/v5/room?k='+room.key);
  function refresh(v,at=0){
    const rows=v.turns.filter(x=>x.item).map(x=>x.item);
    if(v.done)return finish({g:spec,rows,log:v.turns,at:rows.length-1,mode:'둘이서',score:0,big:null},'나 × 친구 · '+rows.length+'개의 순간');
@@ -265,7 +265,7 @@ async function two(g,key=''){
    const token=scene,typed=$('#panel input[type=text]');let busy=false;
    $('#maker').onclick=()=>guide(spec.characterId);
    const chat=$('#panel .bubbles');if(chat)chat.scrollTop=chat.scrollHeight;
-   $('#invite').onclick=()=>LT.copy(location.origin+'/room?k='+v.key);
+   $('#invite').onclick=()=>LT.copy(location.origin+'/v5/room?k='+v.key);
    $$('#panel [data-option]').forEach(b=>b.onclick=()=>{const text=typed.value;refresh(v,+b.dataset.option);$('#panel input[type=text]').value=text});
    async function send(item,label,end=false){
      if(busy)return;busy=true;

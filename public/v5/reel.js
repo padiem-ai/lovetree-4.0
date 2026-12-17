@@ -136,7 +136,7 @@ const Reel=(()=>{
    const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'','마음',on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast('다시 시도해 주세요')}
  }
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
- $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
+ $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v5/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
  $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};
  $('rlEnd').onclick=()=>{again=!again;paint()};
  $('rlTrees').onclick=()=>LT.go('/door',{part:'trees'});

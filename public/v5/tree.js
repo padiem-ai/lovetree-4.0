@@ -281,7 +281,7 @@ const TreePage=(()=>{
  }
  function toggleBig(){
    if(big){if(history.state?.big)history.back();else{setBig(false);paint()}return}
-   history.pushState({inside:true,big:true},'',LT.here());setBig(true);paint()
+   history.pushState({inside:true,big:true},'',location.pathname+location.search);setBig(true);paint()
  }
  function choose(i){if(!Memo.carrying){if(hush&&!screen.on)hush=false;pick(i)}}
  const can=()=>({edit:!!tree?.mine,tray:!!tree?.mine&&!tree.mix});

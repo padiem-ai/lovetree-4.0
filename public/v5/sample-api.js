@@ -1,0 +1,405 @@
+// 러브트리 5 (1 이식): 실행본의 serve.py 가 하던 /api/ 일을 브라우저 안에서 샘플로 대신한다.
+// 저장은 이 기기의 localStorage 한 곳뿐이고 서버로 아무것도 보내지 않는다. 2단계에서 4.x 서버 연결층으로 바뀐다.
+// 규칙(값 다듬기·권한·알림)은 serve.py 를 그대로 옮겼다. 함수 이름도 do_<이름> 을 그대로 따른다.
+'use strict';
+const SampleApi=(()=>{
+ const DB_KEY='lt5.sample.db',SESSION_KEY='lt5.sample.session';
+ const MOST=1000;
+ const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
+ const KEY=/^[\w-]{11}$/;
+ class Stop extends Error{constructor(status){super(String(status));this.status=status}}
+ const bad=()=>new Stop(400);
+
+ // ---------- 저장 ----------
+ const empty=()=>({people:{},trees:{},comments:[],likes:[],rooms:{},follows:[],news:[],seq:{comment:0,news:0}});
+ function load(){try{const v=JSON.parse(localStorage.getItem(DB_KEY)||'null');return v&&typeof v==='object'?{...empty(),...v}:empty()}catch{return empty()}}
+ function save(db){try{localStorage.setItem(DB_KEY,JSON.stringify(db))}catch{throw new Stop(409)}}
+ const sessionName=()=>{try{return localStorage.getItem(SESSION_KEY)||null}catch{return null}};
+ const setSession=name=>{try{name?localStorage.setItem(SESSION_KEY,name):localStorage.removeItem(SESSION_KEY)}catch{}};
+ const now=()=>Date.now()/1000;
+ function token(bytes){const a=new Uint8Array(bytes);crypto.getRandomValues(a);return btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+
+ // ---------- 들어온 값 다듬기 ----------
+ const isKey=v=>typeof v==='string'&&KEY.test(v);
+ const UNPRINTABLE=/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+ function tidy(v,most){
+  if(typeof v!=='string')return '';
+  const kept=Array.from(v).filter(c=>c==='\u200d'||!UNPRINTABLE.test(c)).join('').trim();
+  return Array.from(kept).slice(0,most).join('');
+ }
+ function tidyMemo(v,most=160){
+  if(typeof v!=='string')return '';
+  const joined=v.split('\n').map(x=>tidy(x,most)).join('\n').replace(/\n{3,}/g,'\n\n');
+  return Array.from(joined).slice(0,most).join('').trim();
+ }
+ function cleanLoose(rows){
+  const out=[],used=new Set();
+  for(const x of Array.isArray(rows)?rows.slice(0,200):[]){
+   if(!x||typeof x!=='object'||Array.isArray(x)||!tidyMemo(x.text))continue;
+   let key=x.memoKey;
+   if(!isKey(key)||used.has(key))key=token(8);
+   used.add(key);
+   out.push({memoKey:key,text:tidyMemo(x.text),from:isKey(x.from)?x.from:''});
+  }
+  return out;
+ }
+ function number(v){if(typeof v!=='number'||!Number.isFinite(v))throw bad();return Math.round(v*100)/100}
+ function cleanMoment(m,used){
+  if(!m||typeof m!=='object'||Array.isArray(m)||!isKey(m.id))throw bad();
+  const [start,hit,end]=['start','hit','end'].map(k=>number(m[k]));
+  const whole=m.whole===true,out=m.out===true;
+  // end 0 은 길이를 모르는 통째로(밖에서 재생이 막힌 영상, 생방송)뿐이다.
+  if(!(0<=start&&start<=hit)||end>360000||!(hit<end||(whole&&start===0&&hit===0&&end===0)))throw bad();
+  let key=m.momentKey;
+  if(!isKey(key)||used.has(key))key=token(8);
+  used.add(key);
+  return {momentKey:key,id:m.id,start,hit,end,whole,out,note:tidy(m.note,160),memo:tidyMemo(m.memo),shape:tidy(m.shape,8),
+   vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64)};
+ }
+ function cleanMoments(rows,old=[]){
+  if(!Array.isArray(rows)||!(1<=rows.length&&rows.length<=MOST-old.length))throw bad();
+  const used=new Set(old.map(m=>m.momentKey));
+  return rows.map(m=>cleanMoment(m,used));
+ }
+ function cleanLooks(v){if(!v||typeof v!=='object'||Array.isArray(v)||JSON.stringify(v).length>120000)throw bad();return v}
+ function cleanPlay(v){
+  if(v===null||v===undefined)return null;
+  if(typeof v!=='object'||Array.isArray(v)||!tidy(v.name,40)||JSON.stringify(v).length>20000)throw bad();
+  return v;
+ }
+
+ // ---------- 트리 ----------
+ const lemon=(db,name)=>db.people[name]||LEMONS[0];
+ const copy=v=>JSON.parse(JSON.stringify(v));
+ function seen(db,key,owner,data,name){
+  // 화면에 주는 트리: 저장한 것에 주인과 순간마다의 댓글 수 · 마음 수를 붙인다.
+  const tree=copy(data);
+  for(const m of tree.moments){
+   const k=m.momentKey;
+   m.comments=db.comments.filter(c=>c.tree===key&&c.moment===k).length;
+   m.likes=db.likes.filter(l=>l.tree===key&&l.moment===k).length;
+   m.liked=db.likes.some(l=>l.tree===key&&l.moment===k&&l.name===name);
+  }
+  delete tree.from;
+  if(owner!==name)delete tree.loose;
+  return {...tree,key,who:owner,mine:owner===name,characterId:lemon(db,owner)};
+ }
+ function anyTree(db,key){const row=isKey(key)&&db.trees[key];if(!row)throw new Stop(404);return row}
+ const SHELF=/^s\d{1,2}$/;   // 대문의 트리(limone/data.js): 순간은 거기에, 댓글과 마음만 여기에
+ function spotOwner(db,p){
+  if(SHELF.test(String(p.treeKey))&&isKey(p.momentKey))return null;
+  const row=anyTree(db,p.treeKey);
+  find(row.data,p.momentKey);
+  return row.name;
+ }
+ function myTree(db,name,p){
+  if(!name)throw new Stop(401);
+  const row=anyTree(db,p.treeKey);
+  if(row.name!==name)throw new Stop(404);
+  return [p.treeKey,copy(row.data)];
+ }
+ function find(tree,key){const m=tree.moments.find(x=>x.momentKey===key);if(!m)throw new Stop(404);return m}
+ function put(db,key,tree,touch=true){db.trees[key]={...db.trees[key],data:tree,...(touch?{at:now()}:{})}}
+ function tell(db,owner,kind,tree,moment,who,ref=''){
+  // 알림은 실제로 일어난 일만, 같은 일은 한 번만.
+  if(!owner||owner===who)return;
+  const same=db.news.some(n=>n.name===owner&&n.kind===kind&&n.tree===tree&&n.moment===moment&&n.who===who&&n.ref===String(ref));
+  if(!same)db.news.push({id:++db.seq.news,name:owner,kind,tree,moment,who,ref:String(ref),at:now(),read:0});
+ }
+ function newTree(db,name,tree){const key=token(8);db.trees[key]={name,data:tree,at:now()};return key}
+ const byAtDesc=(a,b)=>b[1].at-a[1].at;
+
+ const work={
+  save(db,name,p){
+   if(!name)throw new Stop(401);
+   const t=p.tree;
+   if(!t||typeof t!=='object'||Array.isArray(t))throw bad();
+   const title=tidy(t.name,64);
+   if(!title)throw bad();
+   const tree={name:title,kind:tidy(t.kind,20)||'basic',skin:tidy(t.skin,20)||'mind',firstSavedAt:Date.now(),moments:cleanMoments(t.moments),loose:[]};
+   const play=cleanPlay(t.play);
+   if(play)tree.play=play;
+   if(t.looks)tree.looks=cleanLooks(t.looks);
+   tree.loose=cleanLoose(t.loose);
+   const key=newTree(db,name,tree);
+   if(p.dare)dare(db,p.dare,name,p.visitor);
+   return {key};
+  },
+  dared(db,name,p){dare(db,p.treeKey,name,p.visitor);return true},
+  take(db,name,p){
+   // 남의 트리를 내 공간에 심는다. 이미 심었으면 그 트리를 돌려준다.
+   if(!name)throw new Stop(401);
+   const row=anyTree(db,p.treeKey);
+   if(row.name===name)return {key:p.treeKey};
+   for(const [key,mine] of Object.entries(db.trees))if(mine.name===name&&mine.data.from===p.treeKey)return {key};
+   const tree=copy(row.data);
+   for(const m of tree.moments)m.momentKey=token(8);
+   Object.assign(tree,{from:p.treeKey,firstSavedAt:Date.now(),loose:[]});
+   tell(db,row.name,'take',p.treeKey,'',name);
+   return {key:newTree(db,name,tree)};
+  },
+  add(db,name,p){
+   const [key,tree]=myTree(db,name,p);
+   const fresh=cleanMoments(p.moments,tree.moments);
+   tree.moments.push(...fresh);
+   put(db,key,tree);
+   const root=tree.from&&db.trees[tree.from];
+   if(root)tell(db,root.name,'more',tree.from,'',name,fresh[0].momentKey);
+   return {key};
+  },
+  change(db,name,p){
+   const [key,tree]=myTree(db,name,p);
+   const m=find(tree,p.momentKey),change=p.change;
+   if(!change||typeof change!=='object'||Array.isArray(change)||!Object.keys(change).every(k=>['note','memo','start','hit','end','shape'].includes(k)))throw bad();
+   Object.assign(m,cleanMoment({...m,...change},new Set()));
+   put(db,key,tree);
+   return true;
+  },
+  order(db,name,p){
+   // 순서 바꾸기: 순간 번호를 새 순서대로 모두 받는다.
+   const [key,tree]=myTree(db,name,p);
+   const by=new Map(tree.moments.map(m=>[m.momentKey,m])),keys=p.keys;
+   if(!Array.isArray(keys)||keys.length!==by.size||new Set(keys).size!==by.size||!keys.every(k=>by.has(k)))throw new Stop(409);
+   tree.moments=keys.map(k=>by.get(k));
+   put(db,key,tree);
+   return true;
+  },
+  rename(db,name,p){
+   const [key,tree]=myTree(db,name,p);
+   const title=tidy(p.name,64);
+   if(!title)throw bad();
+   tree.name=title;put(db,key,tree);return true;
+  },
+  remove(db,name,p){
+   // 순간 하나 지우기. 되돌리면 같은 번호로 돌아오므로 댓글과 마음은 그대로 둔다. 마지막 하나는 지우지 않는다.
+   const [key,tree]=myTree(db,name,p);
+   const m=find(tree,p.momentKey);
+   if(tree.moments.length<2)throw new Stop(409);
+   tree.moments.splice(tree.moments.indexOf(m),1);
+   put(db,key,tree);return true;
+  },
+  restore(db,name,p){
+   const [key,tree]=myTree(db,name,p);
+   const m=cleanMoment(p.moment,new Set(tree.moments.map(x=>x.momentKey)));
+   if(m.momentKey!==p.moment?.momentKey||tree.moments.length>=MOST)throw new Stop(409);
+   const at=p.at;
+   tree.moments.splice(Number.isInteger(at)&&at>=0?at:tree.moments.length,0,m);
+   put(db,key,tree);return true;
+  },
+  looks(db,name,p){const [key,tree]=myTree(db,name,p);tree.looks=cleanLooks(p.looks);put(db,key,tree,false);return true},
+  loose(db,name,p){
+   // 모음의 메모 고치기. 글을 비우면 없앤다.
+   const [key,tree]=myTree(db,name,p);
+   const x=tree.loose.find(x=>x.memoKey===p.memoKey);
+   if(!x)throw new Stop(404);
+   x.text=tidyMemo(p.text);
+   tree.loose=tree.loose.filter(x=>x.text);
+   put(db,key,tree);return true;
+  },
+  detach(db,name,p){
+   const [key,tree]=myTree(db,name,p);
+   const m=find(tree,p.momentKey);
+   if(m.memo){loosen(tree,m,p.memoKey);put(db,key,tree)}
+   return true;
+  },
+  attach(db,name,p){
+   // 모음의 메모를 카드에 붙인다. 그 카드에 있던 메모는 모음으로 온다.
+   const [key,tree]=myTree(db,name,p);
+   const m=find(tree,p.momentKey);
+   const spot=tree.loose.findIndex(x=>x.memoKey===p.memoKey);
+   if(spot<0)throw new Stop(404);
+   const [memo]=tree.loose.splice(spot,1);
+   loosen(tree,m);
+   m.memo=memo.text;
+   put(db,key,tree);return true;
+  },
+  carry(db,name,p){
+   // 카드의 메모를 다른 카드로 옮긴다. 그 카드에 있던 메모는 모음으로 온다.
+   const [key,tree]=myTree(db,name,p);
+   const a=find(tree,p.from),b=find(tree,p.to);
+   if(a===b||!a.memo)return true;
+   loosen(tree,b);
+   [b.memo,a.memo]=[a.memo,''];
+   put(db,key,tree);return true;
+  },
+  look(db,name,p){const [key,tree]=myTree(db,name,p);tree.skin=tidy(p.skin,20)||'mind';put(db,key,tree,false);return true},
+  list(db,name){
+   if(!name)return [];
+   return Object.entries(db.trees).filter(([,row])=>row.name===name).sort(byAtDesc).map(([key,row])=>seen(db,key,name,row.data,name));
+  },
+  tree(db,name,p){const row=anyTree(db,p.treeKey);return seen(db,p.treeKey,row.name,row.data,name)},
+  // ---------- 댓글 · 마음 · 알림 ----------
+  comments(db,name,p){
+   const rows=db.comments.filter(c=>c.tree===String(p.treeKey)&&c.moment===String(p.momentKey)).slice(-100);
+   return rows.map(c=>({id:c.id,who:c.name,text:c.text,mine:c.name===name}));
+  },
+  comment(db,name,p){
+   if(!name)throw new Stop(401);
+   const owner=spotOwner(db,p);
+   const text=tidy(p.text,60);
+   if(!text)throw bad();
+   const ref=++db.seq.comment;
+   db.comments.push({id:ref,tree:p.treeKey,moment:p.momentKey,name,text,at:now()});
+   tell(db,owner,'comment',p.treeKey,p.momentKey,name,ref);
+   return {id:ref};
+  },
+  uncomment(db,name,p){
+   if(!Number.isInteger(p.id))throw bad();
+   const at=db.comments.findIndex(c=>c.id===p.id&&c.name===name);
+   if(at<0)throw new Stop(404);
+   db.comments.splice(at,1);
+   db.news=db.news.filter(n=>!(n.kind==='comment'&&n.ref===String(p.id)));
+   return true;
+  },
+  like(db,name,p){
+   if(!name)throw new Stop(401);
+   const owner=spotOwner(db,p);
+   const same=l=>l.tree===p.treeKey&&l.moment===p.momentKey;
+   if(p.on===true){
+    if(!db.likes.some(l=>same(l)&&l.name===name))db.likes.push({tree:p.treeKey,moment:p.momentKey,name});
+    tell(db,owner,'like',p.treeKey,p.momentKey,name);
+   }else db.likes=db.likes.filter(l=>!(same(l)&&l.name===name));
+   return {likes:db.likes.filter(same).length};
+  },
+  news(db,name){
+   // 마음을 거둔 것은 빼고, 새것부터 마흔 개.
+   if(!name)return [];
+   const rows=db.news.filter(n=>n.name===name&&(n.kind!=='like'||db.likes.some(l=>l.tree===n.tree&&l.moment===n.moment&&l.name===n.who)))
+    .sort((a,b)=>b.id-a.id).slice(0,40);
+   const out=[];
+   for(const n of rows){
+    const base={id:n.id,kind:n.kind,who:n.who,at:Math.trunc(n.at*1000),read:!!n.read};
+    if(n.kind==='follow'){out.push({...base,treeKey:'',momentKey:'',title:'',line:'',video:'',characterId:lemon(db,n.who)});continue}
+    const tree=db.trees[n.tree]?.data;
+    if(!tree)continue;
+    const m=tree.moments.find(x=>x.momentKey===n.moment);
+    const show=m||tree.moments[0];
+    out.push({...base,treeKey:n.tree,momentKey:n.moment,title:tree.name,line:m&&(m.note||m.memo||m.videoTitle)||'',video:show.id});
+   }
+   return out;
+  },
+  read(db,name,p){
+   // ids 가 없으면 모두 읽음.
+   const ids=p.ids;
+   if(ids===null||ids===undefined){for(const n of db.news)if(n.name===name)n.read=1}
+   else{
+    if(!Array.isArray(ids)||ids.some(i=>!Number.isInteger(i)))throw bad();
+    for(const n of db.news)if(n.name===name&&ids.includes(n.id))n.read=1;
+   }
+   return true;
+  },
+  lemon(db,name,p){
+   if(!name)throw new Stop(401);
+   if(!LEMONS.includes(p.characterId))throw bad();
+   db.people[name]=p.characterId;
+   return true;
+  },
+  // ---------- 둘러보기의 순간 · 팔로우 ----------
+  open(db,name,p){
+   // 둘러보기에 보이기. 처음에는 꺼져 있고, 주인이 켠 트리만 남에게 보인다.
+   const [key,tree]=myTree(db,name,p);
+   tree.open=p.on===true;
+   put(db,key,tree,false);return true;
+  },
+  browse(db,name,p){
+   // 공개한 트리들과, 대문 트리의 댓글 · 마음 수, 내가 팔로우한 러비.
+   const rows=Object.entries(db.trees).sort(byAtDesc).slice(0,400);
+   const trees=rows.filter(([,row])=>row.data.open).map(([key,row])=>seen(db,key,row.name,row.data,name));
+   const shelf={};
+   const at=(tree,moment)=>shelf[tree+' '+moment]??=[0,0,false];
+   const isShelf=tree=>typeof tree==='string'&&tree.startsWith('s')&&tree.length<4;
+   for(const c of db.comments)if(isShelf(c.tree))at(c.tree,c.moment)[0]++;
+   for(const l of db.likes)if(isShelf(l.tree)){const s=at(l.tree,l.moment);s[1]++;if(l.name===name)s[2]=true}
+   return {trees,shelf,follows:work.follows(db,name,p)};
+  },
+  follows(db,name){
+   if(!name)return [];
+   return db.follows.filter(f=>f.name===name).sort((a,b)=>b.at-a.at).map(f=>({who:f.who,characterId:f.who.startsWith('lemon:')?f.who.slice(6):lemon(db,f.who)}));
+  },
+  follow(db,name,p){
+   // 조용한 팔로우: 상대에게 알림은 처음 한 번만.
+   if(!name)throw new Stop(401);
+   const w=p.who;
+   if(typeof w!=='string'||w===name)throw bad();
+   const friend=w.startsWith('lemon:')&&LEMONS.includes(w.slice(6));
+   if(!friend&&!Object.values(db.trees).some(row=>row.name===w))throw new Stop(404);
+   if(p.on===true){
+    if(!db.follows.some(f=>f.name===name&&f.who===w))db.follows.push({name,who:w,at:now()});
+    if(!friend)tell(db,w,'follow','','',name);
+   }else db.follows=db.follows.filter(f=>!(f.name===name&&f.who===w));
+   return work.follows(db,name,p);
+  },
+  // ---------- 둘이 하는 놀이 ----------
+  room(db,name,p){
+   // 방 하나에 둘. 차례대로 순간 하나씩, 여섯 번까지.
+   const me=p.visitor;
+   if(typeof me!=='string'||!/^[\w-]{11,64}$/.test(me))throw bad();
+   let key=p.key;
+   if(!key){
+    const game=tidy(p.game,20);
+    if(!game)throw bad();
+    key=token(12);
+    db.rooms[key]={host:me,guest:'',turn:0,data:{game,turns:[],done:false}};
+   }
+   const row=db.rooms[String(key)];
+   if(!row)throw new Stop(404);
+   if(me!==row.host&&!row.guest)row.guest=me;
+   const role=me===row.host?0:me===row.guest?1:-1,data=row.data;
+   if('turn' in p&&p.rev===row.turn){
+    const t=p.turn;
+    if(data.done||row.turn%2!==role||!t||typeof t!=='object')throw new Stop(409);
+    if(t.item)data.turns.push({item:cleanMoment(t.item,new Set()),label:tidy(t.label,20)});
+    else if(row.turn&&t.end)data.turns.push({label:tidy(t.label,20),end:true});
+    else throw bad();
+    row.turn++;
+    data.done=!!t.end||row.turn>=6;
+   }
+   return {...copy(data),key,role,rev:row.turn,paired:!!row.guest};
+  }
+ };
+ function dare(db,key,name,visitor){
+  // 도전 링크로 온 사람이 한 판을 끝냈다. 같은 사람의 같은 도전은 알림 하나.
+  const row=anyTree(db,key);
+  visitor=tidy(visitor,40)||name||'';
+  if(!row.data.play||!visitor||row.name===name)return;
+  const had=db.news.find(n=>n.name===row.name&&n.kind==='dare'&&n.tree===key&&n.ref===visitor);
+  if(!had)tell(db,row.name,'dare',key,'',name||'',visitor);
+  else if(name&&!had.who)had.who=name;
+ }
+ function loosen(tree,m,key=null){
+  // 카드의 메모를 떼어 서랍 맨 위에 둔다.
+  if(!m.memo)return;
+  if(!isKey(key)||tree.loose.some(x=>x.memoKey===key))key=token(8);
+  tree.loose.unshift({memoKey:key,text:m.memo,from:m.momentKey});
+  m.memo='';
+ }
+ const who=(db,name)=>name?{name,characterId:lemon(db,name)}:null;
+
+ // account.js 의 call(method,data) 와 같은 약속: 성공하면 JSON 값, 실패하면 Error(상태 번호).
+ async function call(method,data={}){
+  const p=JSON.parse(JSON.stringify(data??{}));
+  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('400');
+  const db=load();
+  let name=sessionName();
+  try{
+   if(method==='current')return who(db,name);
+   if(method==='leave'){setSession(null);return null}
+   if(method==='enter'){
+    name=tidy(p.name,20);
+    if(!name)throw bad();
+    setSession(name);
+    return who(db,name);
+   }
+   const job=Object.hasOwn(work,method)?work[method]:null;
+   if(!job)throw new Stop(404);
+   const answer=job(db,name,p);
+   save(db);
+   return JSON.parse(JSON.stringify(answer));
+  }catch(error){
+   if(error instanceof Stop)throw Error(String(error.status));
+   if(error instanceof TypeError||error instanceof RangeError)throw Error('400');
+   throw error;
+  }
+ }
+ return Object.freeze({call});
+})();
