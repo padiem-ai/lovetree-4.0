@@ -1,12 +1,17 @@
-// 러브트리 5 (1 이식): 별명만으로 들어오는 방식은 이 기기 안의 샘플일 뿐이고 서버에 아무것도 보내지 않는다.
-// 2 연결에서 4.x 로그인·세션과 계정별 저장소로 바뀐다.
+// 러브트리 5 (2 연결): 이 주소 뒤에 4.x 서버가 있으면 서버 층(server-api.js)이 답하고 — 로그인·세션은 4.x 그대로,
+// 트리는 4.1 과 같은 워크스페이스에 4.1 형식으로 — 서버가 없는 곳(미리 보기·원본 비교)에서는 샘플 층(sample-api.js)이 답한다.
 'use strict';
 const account=(()=>{
+ let api=null;
  async function call(method,data={}){
-   // 1 이식: 실행본의 /api/ 대신 브라우저 안의 샘플 층(sample-api.js)이 답한다. 2 연결에서 4.x 서버로 바뀐다.
-   return SampleApi.call(method,data)
+   api??=await ServerApi.probe()?ServerApi:SampleApi;
+   return api.call(method,data)
  }
  return Object.freeze({
+   // 4.x 서버에 붙어 있으면 참. 로그인은 별명 대신 4.x 로그인 화면으로 간다.
+   server:()=>ServerApi.mode()==='server',
+   // 로그인하고 돌아왔을 때 떠나기 전 자리(한 번만)
+   back:()=>ServerApi.back(),
    // 사람: {name, characterId(레몬 친구)} 또는 null
    enter:name=>call('enter',{name}),
    leave:()=>call('leave'),

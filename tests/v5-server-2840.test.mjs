@@ -1,0 +1,201 @@
+// #2840 (2 연결): 러브트리 5 의 4.x 서버 연결층(public/v5/server-api.js)을 실제 서버 코드에 붙여 돌린다.
+// 화면 없이 연결층만: 같은 계정이면 4.1 과 5 가 같은 워크스페이스를 읽고, 5 가 쓴 트리가 4.1 검사를 통과하는지 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { register } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { startV5Server } from './helpers/v5-server-2840.mjs';
+import { validateState, createTree } from '../public/v41/domain.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PUBLIC = pathToFileURL(ROOT + 'public').href;
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){if(s.startsWith('/v41/'))return {url:${JSON.stringify(PUBLIC)}+s,shortCircuit:true};return n(s,c)}`));
+
+const SHARE = 'shareAAAAAAAAAAAAAAAAAAAA1';
+const VIDEO = 'dQw4w9WgXcQ';
+const moment = (key, start = 3, end = 9, extra = {}) => ({ momentKey: key, id: VIDEO, start, hit: start + 1.5, end, whole: false, out: false, note: '한마디', memo: '', shape: '하트', vertical: false, videoTitle: '영상 제목', ...extra });
+
+// 브라우저의 전역(fetch·localStorage·location)을 흉내 내고 v5 의 고전 스크립트 둘을 그 위에 올린다.
+async function boot(origin) {
+  const jar = new Map();
+  const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+  const assigned = [];
+  const context = vm.createContext({
+    console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
+    localStorage: store(), sessionStorage: store(),
+    location: { pathname: '/v5/space', search: '', assign: (u) => assigned.push(u) },
+    fetch: async (url, init = {}) => {
+      const res = await fetch(new URL(url, origin), { ...init, redirect: 'manual', headers: { ...(init.headers || {}), cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+      for (const line of res.headers.getSetCookie()) { const [pair] = line.split(';'); const [k, v] = pair.split('='); if (v) jar.set(k, v); else jar.delete(k); }
+      return res;
+    }
+  });
+  for (const file of ['sample-api.js', 'server-api.js']) {
+    vm.runInContext(await readFile(ROOT + 'public/v5/' + file, 'utf8'), context, { filename: file, importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
+  }
+  const api = vm.runInContext('ServerApi', context);
+  const login = async () => { const res = await context.fetch('/auth/login?next=%2Fv5%2F'); assert.equal(res.status, 302); };
+  return { api, context, jar, assigned, login, // 다른 실행 공간(vm)의 배열·객체라 비교 전에 이쪽 값으로 옮긴다.
+  call: async (m, d) => { const v = await api.call(m, d); return v === undefined ? v : JSON.parse(JSON.stringify(v)); } };
+}
+
+test('#2840 2 연결: 서버가 없으면(미리 보기) 샘플 층을 쓰고, 4.x 가 JSON 으로 답하면 서버 층을 쓴다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const b = await boot(server.origin);
+  assert.equal(await b.api.probe(), true);
+  assert.equal(b.api.mode(), 'server');
+  assert.equal(await b.call('current'), null, '로그인 전에는 사람이 없다');
+  assert.deepEqual(await b.call('list'), []);
+  // 로그인은 4.x 로그인 주소로 보낸다(next 는 /v5/ 만). 별명은 받지 않는다.
+  void b.call('enter', { name: '별명' });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F']);
+  assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v5/space');
+
+  const none = await boot('http://127.0.0.1:9');
+  assert.equal(await none.api.probe(), false);
+  assert.equal(none.api.mode(), 'none');
+});
+
+test('#2840 2 연결: 5 에서 심은 트리가 4.1 형식으로 저장되고, 같은 계정의 4.1 워크스페이스에 그대로 보인다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const b = await boot(server.origin);
+  await b.login();
+  const me = await b.call('current');
+  assert.equal(me.name, 'tester_a');
+
+  const { key } = await b.call('save', { tree: { name: '봄 노래', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10.25, 20.5)] } });
+  const row = await server.workspace('subject-a');
+  assert.ok(row, '서버 워크스페이스에 저장됐다');
+  assert.doesNotThrow(() => validateState(row.doc), '4.1 검사를 그대로 통과한다');
+  const tree = row.doc.trees.find((x) => x.id === key);
+  assert.equal(tree.title, '봄 노래');
+  assert.deepEqual(tree.moments.map((m) => [m.id, m.parentId, m.url, m.startSeconds, m.endSeconds, m.note]), [
+    ['aaaaaaaaaaa', null, `https://www.youtube.com/watch?v=${VIDEO}`, 3, 9, '한마디'],
+    ['bbbbbbbbbbb', 'aaaaaaaaaaa', `https://www.youtube.com/watch?v=${VIDEO}`, 10, 21, '한마디']
+  ]);
+
+  // 다시 읽으면 5 모양으로: 이 기기에 둔 소수점 구간·멈춤 지점·모양이 붙는다.
+  const [mine] = await b.call('list');
+  assert.equal(mine.key, key);
+  assert.equal(mine.mine, true);
+  assert.deepEqual(mine.moments.map((m) => [m.momentKey, m.start, m.hit, m.end, m.shape]), [['aaaaaaaaaaa', 3, 4.5, 9, '하트'], ['bbbbbbbbbbb', 10.25, 11.75, 20.5, '하트']]);
+
+  // 다른 기기(이 기기 값이 없는 곳)에서는 4.x 값만으로도 열린다.
+  const other = await boot(server.origin);
+  await other.login();
+  await other.call('current');
+  const [seen] = await other.call('list');
+  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 3, 9], [10, 10, 21]]);
+});
+
+test('#2840 2 연결: 4.1 에서 만든 트리에 5 가 순간을 더해도 4.1 만의 값(가지·감정·유튜브 아닌 순간)은 그대로 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  // 4.1 이 먼저 트리 하나를 저장해 둔다(같은 계정).
+  const b = await boot(server.origin);
+  await b.login();
+  const tree41 = createTree({ subject: '고양이', url: `https://www.youtube.com/watch?v=${VIDEO}`, note: '첫 만남', emotion: '설렘', date: '2026-12-01' }, '2026-12-01T00:00:00.000Z');
+  const root = tree41.moments[0];
+  tree41.moments.push(
+    { ...root, id: 'side-branch', parentId: root.id, url: 'https://vimeo.com/123456', title: '비메오', note: '', createdAt: '2026-12-02T00:00:00.000Z' },
+    { ...root, id: 'yt-child', parentId: root.id, url: `https://youtu.be/${VIDEO}`, title: '둘째', note: '둘째', startSeconds: 5, endSeconds: 8, createdAt: '2026-12-03T00:00:00.000Z' }
+  );
+  const first = await b.context.fetch('/api/workspace?features=bound-writes', {});
+  const ws = await first.json();
+  const put = await b.context.fetch('/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: { version: 1, trees: [tree41], prefs: {} }, expectedRevision: ws.revision, clientKey: 'v41-seed', expectedSubject: ws.subject }) });
+  assert.equal(put.status, 200);
+
+  await b.call('current');
+  const [view] = await b.call('list');
+  assert.deepEqual(view.moments.map((m) => m.momentKey), [root.id, 'yt-child'], '유튜브가 아닌 순간은 5 에 보이지 않는다');
+  await b.call('add', { treeKey: tree41.id, moments: [moment('ccccccccccc')] });
+  await b.call('change', { treeKey: tree41.id, momentKey: 'yt-child', change: { note: '고친 한마디' } });
+
+  const after = (await server.workspace('subject-a')).doc;
+  assert.doesNotThrow(() => validateState(after));
+  const saved = after.trees.find((x) => x.id === tree41.id);
+  const byId = new Map(saved.moments.map((m) => [m.id, m]));
+  assert.equal(byId.get(root.id).emotion, '설렘');
+  assert.equal(byId.get('side-branch').url, 'https://vimeo.com/123456', '유튜브 아닌 순간이 남는다');
+  assert.equal(byId.get('side-branch').parentId, root.id, '가지가 그대로다');
+  assert.equal(byId.get('yt-child').parentId, root.id);
+  assert.equal(byId.get('yt-child').note, '고친 한마디');
+  assert.equal(byId.get('yt-child').url, `https://youtu.be/${VIDEO}`, '옛 주소 모양을 지킨다');
+  assert.equal(byId.get('ccccccccccc').parentId, 'yt-child', '새 순간은 마지막 순간에 이어진다');
+
+  // 지우기: 아이가 있는 순간을 지우면 아이는 그 위로 올라간다. 시작 순간은 하나다.
+  await b.call('remove', { treeKey: tree41.id, momentKey: 'yt-child' });
+  const gone = (await server.workspace('subject-a')).doc.trees.find((x) => x.id === tree41.id);
+  assert.doesNotThrow(() => validateState({ version: 1, trees: [gone], prefs: {} }));
+  assert.equal(gone.moments.find((m) => m.id === 'ccccccccccc').parentId, root.id);
+  assert.equal(gone.moments.filter((m) => m.parentId === null).length, 1);
+});
+
+test('#2840 2 연결: 남이 쓴 저장(4.1)과 겹치면 새로 읽어 한 번 더 하고, 남의 트리는 고칠 수 없다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', shares: { [SHARE]: { share: { id: SHARE, entryMomentId: 'p1', view: 'book', owner: { handle: 'tester_b' } }, tree: { ...createTree({ subject: '공개 트리', url: `https://www.youtube.com/watch?v=${VIDEO}`, note: '' }, '2026-12-01T00:00:00.000Z'), id: SHARE } } } });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login(); await b.call('current');
+  const { key } = await a.call('save', { tree: { name: '하나', moments: [moment('aaaaaaaaaaa')] } });
+  await b.call('list');
+  await a.call('rename', { treeKey: key, name: '둘' });
+  // b 는 옛 판(revision)을 들고 있다. 그래도 한 번 다시 읽고 저장한다.
+  await b.call('add', { treeKey: key, moments: [moment('bbbbbbbbbbb')] });
+  const saved = (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key);
+  assert.equal(saved.title, '둘');
+  assert.equal(saved.moments.length, 2);
+
+  // 공개 링크로 연 남의 트리: 보이지만 내 것이 아니고, 고치면 거절된다.
+  const theirs = await a.call('tree', { treeKey: SHARE });
+  assert.equal(theirs.mine, false);
+  assert.equal(theirs.who, 'tester_b');
+  await assert.rejects(a.call('rename', { treeKey: SHARE, name: '내 것' }), /404/);
+  await assert.rejects(a.call('comment', { treeKey: SHARE, momentKey: 'x', text: 'hi' }), /501/);
+});
+
+test('#2840 2 연결: 둘러보기는 서버가 준 공개 순간만 보이고, 내 비공개 트리는 섞이지 않는다', async (t) => {
+  const items = [
+    { id: 'm1', videoId: VIDEO, shareId: SHARE, treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } },
+    { id: 'm2', videoId: VIDEO, shareId: SHARE, treeTitle: '공개 트리', title: '둘째 영상', note: '' },
+    { id: 'bad', videoId: 'tiktok-1', shareId: SHARE, treeTitle: '공개 트리' }
+  ];
+  const server = await startV5Server({ root: ROOT + 'public', moments: items });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  await a.call('save', { tree: { name: '나만 보는 트리', moments: [moment('aaaaaaaaaaa')] } });
+  const got = await a.call('browse');
+  assert.deepEqual(got.trees.map((x) => [x.key, x.name, x.mine, x.moments.length]), [[SHARE, '공개 트리', false, 2]]);
+  assert.deepEqual(got.trees[0].moments.map((m) => [m.start, m.end, m.whole]), [[4, 12, false], [0, 0, true]]);
+
+  // 로그아웃하면 사람도, 내 트리 목록도 없다.
+  await a.call('leave');
+  assert.equal(await a.call('list').then((v) => v.length), 0);
+  const fresh = await boot(server.origin);
+  assert.equal(await fresh.call('current'), null);
+});
+
+test('#2840 2 연결: 둘러보기 트리 순서와 범위는 4.x 사람 목록(#2828)이 정하고, 목록에 없는 트리는 빠진다', async (t) => {
+  const B = 'shareBBBBBBBBBBBBBBBBBBBB2', C = 'shareCCCCCCCCCCCCCCCCCCCC3';
+  const items = [
+    { id: 'a1', videoId: VIDEO, shareId: SHARE, treeTitle: '옛 이름', title: '가', startSeconds: 1, endSeconds: 5, owner: { handle: 'tester_b' } },
+    // 같은 사람의 둘째 트리: 사람 목록은 사람당 한 장이라 고르지 않았다.
+    { id: 'b1', videoId: VIDEO, shareId: B, treeTitle: '둘째 트리', title: '나', owner: { handle: 'tester_b' } },
+    // 공개 순간 첫 쪽에는 없고, 사람 카드로만 나온 트리 — 그 트리의 순간만 따로 묻는다.
+    { id: 'c1', videoId: VIDEO, shareId: C, treeTitle: '새 사람 트리', title: '다', startSeconds: 2, endSeconds: 8, owner: { handle: 'tester_c' }, feedHidden: true }
+  ];
+  const people = [
+    { owner: { handle: 'tester_c', aiTester: false }, bio: null, fresh: true, card: { shareId: C, title: '새 사람 트리', owner: { handle: 'tester_c' } } },
+    { owner: { handle: 'tester_b', aiTester: false }, bio: null, fresh: false, card: { shareId: SHARE, title: '공개 트리', owner: { handle: 'tester_b' } } }
+  ];
+  const server = await startV5Server({ root: ROOT + 'public', moments: items, people });
+  t.after(() => server.close());
+  const guest = await boot(server.origin);
+  const got = await guest.call('browse');
+  assert.deepEqual(got.trees.map((x) => [x.key, x.name, x.who, x.moments.length]), [[C, '새 사람 트리', 'tester_c', 1], [SHARE, '공개 트리', 'tester_b', 1]]);
+  assert.deepEqual(server.calls.filter((c) => c.path === '/api/public/moments' && c.shareId).map((c) => c.shareId), [C]);
+});
