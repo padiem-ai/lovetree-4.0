@@ -1377,6 +1377,18 @@ jobs:
           node --test --test-concurrency=1 tests/v41-assist-entry-2567.test.mjs
           echo "AI 부탁하기 입구 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2794: 도우미 B — 순간 추가·번역 화면 문맥, 390 판 높이(화면 절반 이하)·주요 단추 닿음, 화면 상태로 문맥 읽기. 건너뜀=실패.
+      - name: 도우미 문맥·390 판 화면 시험(건너뜀=실패 — #2794)
+        env:
+          LT_2794_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-assist-context-2794.test.mjs
+          node --test --test-concurrency=1 tests/v41-assist-translate-2794.test.mjs
+          echo "도우미 문맥·390 판 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # #2613: 도우미 판 '이 화면에서 해 볼 수 있는 일' 추천 칸 접기 — 처음 열면 펼침, 첫 질문·추천 선택·바깥누름에 접힘, 입력칸 옆 '✦ 추천' 단추로 다시 펼침(aria-expanded). 전 type 공통. 건너뜀=실패.
       - name: 도우미 추천 칸 접기 화면 시험(건너뜀=실패 — #2613)
         env:

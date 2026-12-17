@@ -431,7 +431,8 @@ export function createTextTranslation({ controller, textNode, delay = (ms) => ne
     const view = doc.defaultView || globalThis;
     view.dispatchEvent?.(new CustomEvent('lt41-assist-open', { detail: {
       from: picker,
-      initialContent: { type: 'translate', id: String(source.id || ''), title: t('translation.askTitle'), text: String(original || source.text || '').slice(0, 2000) },
+      // #2794: 화면 문맥용 - 원문이 어디서 왔는지(순간 제목·트리 제목·댓글)와 그 공개 항목을 잇는다.
+      initialContent: { type: 'translate', id: String(source.id || ''), title: t('translation.askTitle'), text: String(original || source.text || '').slice(0, 2000), kind: String(source.kind || ''), shareId: String(source.shareId || '') },
     } }));
   }
   const langPicker = createTranslationLangPicker({

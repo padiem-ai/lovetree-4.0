@@ -1518,6 +1518,9 @@ export default {
   'assist.entry.bookContext': '트리: {tree} · 지금 장: {chapter}',
   'assist.entry.quickTitle': '쉬운 추가',
   'assist.quickadd.context': '주소: {url}\n제목: {title}\n메모: {memo}\n내 트리 이름: {trees}',
+  // #2794: 화면 문맥으로 보내는 순간 추가 창의 상태값(주소·제목·메모·시작·길이·이어짐).
+  'assist.quickadd.draft': '주소: {url}\n제목: {title}\n메모: {memo}\n시작: {start}\n길이: {length}\n이어짐: {continued}',
+  'assist.quickadd.seconds': '{sec}초',
   'assist.quickadd.none': '없음',
   'assist.pending.cancel': '그만두기',
   'assist.notice.limited': '오늘은 여기까지예요. 하루 20번까지 쓸 수 있어요.',

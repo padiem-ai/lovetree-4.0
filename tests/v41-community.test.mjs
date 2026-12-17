@@ -797,7 +797,8 @@ test('#2530 번역 목록 맨 아래 AI 부탁: 목록이 닫히고 도우미 �
   await trigger.click();
   assert.equal(menu.hidden,true,'누르면 목록이 닫힌다');
   assert.equal(seen.length,1,'도우미 판 열기 이벤트가 한 번 뜬다');
-  assert.deepEqual(seen[0].initialContent,{type:'translate',id:'cmt1',title:'번역',text:'Hello there my friend'},'판에 이 글을 담아 연다');
+  // #2794: 번역 문맥은 원문이 어디서 왔는지(kind)와 그 공개 항목(shareId)도 함께 싣는다.
+  assert.deepEqual(seen[0].initialContent,{type:'translate',id:'cmt1',title:'번역',text:'Hello there my friend',kind:'comment',shareId:'ssssssssssssssssssssssss'},'판에 이 글을 담아 연다');
   assert.ok(seen[0].from,'돌아갈 자리로 여는 단추가 실린다');
   assert.equal(storage.getItem('lt41.translationLang'),null,'AI 부탁은 번역 언어를 저장하지 않는다');
   assert.equal(api.calls.translate.length,0,'AI 부탁은 곧바로 번역 요청을 보내지 않는다');

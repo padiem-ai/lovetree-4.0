@@ -604,6 +604,8 @@ test('#2622 지도 배치: 제안·미리보기·취소·확인·되돌리기와
         await click('preview');
         await step('confirm').waitFor({ timeout: 5000 });
         assert.equal(await card.locator('svg circle').count(), 8);
+        // #2794: 390 판은 화면 절반 높이라 미리보기 카드가 대화 칸보다 길다 — 그림까지 스크롤해 닿은 뒤 다 보이는지 잰다.
+        await card.locator('svg').evaluate(el => el.scrollIntoView({ block: 'center' }));
         const drawing = await card.evaluate(el => {
           const log = el.closest('[role="log"]') || el.parentElement;
           const clip = log.getBoundingClientRect();

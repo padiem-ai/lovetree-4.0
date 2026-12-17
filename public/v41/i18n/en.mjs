@@ -1515,6 +1515,9 @@ export default {
   'assist.entry.bookContext': 'Tree: {tree} · Current chapter: {chapter}',
   'assist.entry.quickTitle': 'Quick add',
   'assist.quickadd.context': 'URL: {url}\nTitle: {title}\nMemo: {memo}\nYour tree names: {trees}',
+  // #2794: the add-moment window's state sent as screen context (URL·title·memo·start·length·continued).
+  'assist.quickadd.draft': 'URL: {url}\nTitle: {title}\nMemo: {memo}\nStart: {start}\nLength: {length}\nContinued: {continued}',
+  'assist.quickadd.seconds': '{sec}s',
   'assist.quickadd.none': 'None',
   'assist.pending.cancel': 'Stop',
   'assist.notice.limited': 'That\'s all for today. You can use it up to 20 times a day.',

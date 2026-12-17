@@ -140,7 +140,8 @@ test('--narrow: 2686 사례에서 도우미 시험들이 빠지지 않는다', (
     assert.ok(narrowEntry(plan, file).why.includes('name'), file + ' ' + JSON.stringify(narrowEntry(plan, file).why));
   }
   // #2368 2단계로 순간 자세히 화면 시험(tests/v41-detail-new-stage-2368.test.mjs)이 하나 늘어 17개까지 허용한다.
-  assert.ok(narrowFiles(plan).length <= 17, '파일 수 ' + narrowFiles(plan).length);
+  // #2794: 도우미 문맥·번역 화면 시험 둘(assist-context-2794·assist-translate-2794)이 늘어 19개까지 허용한다.
+  assert.ok(narrowFiles(plan).length <= 19, '파일 수 ' + narrowFiles(plan).length);
 });
 
 test('--narrow: 2679 사례에서 제재·새 소식 시험이 빠지지 않는다', () => {

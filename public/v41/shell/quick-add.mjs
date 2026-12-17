@@ -1060,6 +1060,23 @@ export function createQuickAdd(deps) {
     else doc.querySelector?.('.quick-input-row')?.after?.(line);
   }
   void mountYoutubeSearch();
+  // #2794: 도우미 화면 문맥은 보이는 DOM이 아니라 이 창의 상태값이다 — 적어 둔 주소·제목·메모·장면·이음을 지금 값으로 읽는다.
+  function assistState() {
+    const form = $('moment-form');
+    const field = (name) => String(form?.querySelector?.(`[name="${name}"]`)?.value ?? '').trim();
+    const previewTitle = $('quick-preview')?.querySelector?.('.quick-preview-title')?.textContent?.trim() || '';
+    return {
+      open: !!$('write-panel')?.open,
+      tab: deps.writePanel?.tab?.() || '',
+      url: String($('quick-url')?.value || '').trim(),
+      title: previewTitle || field('title'),
+      memo: field('note'),
+      startSeconds: field('startSeconds'),
+      endSeconds: field('endSeconds'),
+      treeId: quickTreeId || '',
+      parentId: quickTarget?.treeId === quickTreeId ? (quickTarget.id || '') : ''
+    };
+  }
   // #2567 2번: 쉬운 추가 창 제목 줄에 AI 입구 — 주소·제목·메모와 내 트리 이름을 문맥으로 담아 판을 연다(설정과 같은 자리 규칙).
   {
     const heading = $('write-panel')?.querySelector?.('.panel-heading');
@@ -1068,6 +1085,7 @@ export function createQuickAdd(deps) {
       const row = doc.createElement('div'); row.className = 'lt-assist-entry-head'; closeButton.before(row);
       void import('../assist-entry.mjs').then((loaded) => loaded.attachAssistEntry(row, {
         screen: 'quickadd',
+        readState: assistState,
         // 판을 여는 동안만 덮을 뿐 기록은 그대로 둔다 — 닫기 확인(저장하지 않고 닫을까요?)을 띄우지 않는다.
         makeContent: () => {
           const none = t('assist.quickadd.none');

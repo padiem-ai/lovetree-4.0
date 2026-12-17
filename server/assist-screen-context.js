@@ -144,6 +144,19 @@ function proofFor(secret, payload, refs, history) {
     .update(JSON.stringify(['assist.history', payload.user_hash, payload.screen_context, refs, history])).digest('hex');
 }
 
+// #2794: 순간 추가·번역 창이 직접 적은 글 — 제어문자를 벗기고 크기만 잃는다(값은 사용자가 적은 자기 글이다).
+const DRAFT_MAX = 2000;
+function cleanDraftText(value) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ').trim().slice(0, DRAFT_MAX) : '';
+}
+// 창 안 화면의 item 제목은 화면이 보낸 주장을 믿지 않고 고정 사전에서 고른다.
+const DRAFT_LABELS = { quickadd: 'assist.entry.quickTitle', translate: 'translation.askTitle' };
+function draftTitle(screen, claim) {
+  const key = DRAFT_LABELS[screen];
+  const titles = [ko[key], en[key]].filter(Boolean);
+  return titles.includes(claim?.title) ? claim.title : (ko[key] || '');
+}
+
 export async function prepareScreenAsk(payload, body, subject, read, secret, enableTools = false) {
   payload.profile = 'lovetree.assist';
   let checked;
@@ -154,6 +167,11 @@ export async function prepareScreenAsk(payload, body, subject, read, secret, ena
   // 선택 탭·메뉴는 item이 아니다. 옛 명시적 순간 첨부도 검증된 별칭만 사용한다.
   if (body.item?.type === 'moment' && selected?.type === 'moment') {
     payload.item = { type: selected.type, id: selected.id, title: selected.title, text: '' };
+  }
+  // #2794: 순간 추가·번역은 그 창의 화면 문맥이 확인됐을 때만, 별칭 하나와 다듬은 글만 item으로 보낸다.
+  if (context && Object.hasOwn(DRAFT_LABELS, context.screen) && body.item?.type === context.screen) {
+    const text = cleanDraftText(body.item.text);
+    if (text) payload.item = { type: context.screen, id: context.selected_id || context.screen, title: draftTitle(context.screen, body.item), text };
   }
   const sign = history => proofFor(secret, payload, body.screen_refs, history);
   const proof = body.history_proof;

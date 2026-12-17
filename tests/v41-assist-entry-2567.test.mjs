@@ -322,26 +322,33 @@ test('#2567 쉬운 추가 첫 초점: 주소 칸에서 시작하고 입구는 �
   });
 });
 
-test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르면 주소 칸에 들어간다', { skip: SKIP, timeout: 180000 }, async (t) => {
+// #2794: 순간 추가 창의 글 질문은 도우미 ask로 보내고 화면 문맥(탭·주소·제목·담을 곳)을 싣는다.
+// 찾기는 도우미 쪽 찾기(/api/ai-assist/find)로 잇는다 — 영상 검색(/api/youtube/search)만 따로 부르지 않는다.
+test('#2567 쉬운 추가 찾기: 질문은 도우미 ask로 가고, 찾기 도구로 찾은 후보를 고르면 주소 칸에 들어간다', { skip: SKIP, timeout: 180000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
-    const run = await openAssist(browser, base, { width: 390, height: 844, theme: 'night', touch: true });
+    const run = await openAssist(browser, base, {
+      width: 390, height: 844, theme: 'night', touch: true, findEnabled: true,
+      answers: {
+        ask: askReply('찾아볼게요.', undefined, { mode: 'find', scope: 'tree' }),
+        find: () => ({ items: [
+          { url: 'https://www.youtube.com/watch?v=abcdefghijk', videoId: 'abcdefghijk', title: '시험 무대 영상 하나', channel: '시험 채널', thumbnail: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', why: '시험 이유 하나' },
+          { url: 'https://www.youtube.com/watch?v=bcdefghijkl', videoId: 'bcdefghijkl', title: '시험 무대 영상 둘', channel: '다른 채널', thumbnail: '', why: '시험 이유 둘' },
+          { url: 'https://www.youtube.com/watch?v=cdefghijklm', videoId: 'cdefghijklm', title: '세번째 후보', channel: '세번째 채널', thumbnail: 'https://i.ytimg.com/vi/cdefghijklm/hqdefault.jpg', why: '시험 이유 셋' }
+        ], partial: false, dropped: 0 })
+      }
+    });
     const { page, record, context } = run;
     let searchCalls = 0;
-    await context.route('**/api/youtube/search*', async (route) => {
-      searchCalls++;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
-        { videoId: 'abcdefghijk', title: '시험 무대 영상 하나', channelTitle: '시험 채널', durationSeconds: 213, thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg' },
-        { videoId: 'bcdefghijkl', title: '시험 무대 영상 둘', channelTitle: '다른 채널', durationSeconds: 65, thumbnailUrl: '' },
-        { videoId: 'cdefghijklm', title: 'Broken thumbnail', channelTitle: '세번째 채널', durationSeconds: 42, thumbnailUrl: 'https://i.ytimg.com/vi/cdefghijklm/hqdefault.jpg' },
-      ] }) });
-    });
+    await context.route('**/api/youtube/search*', async (route) => { searchCalls++; await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }); });
     await context.route('**i.ytimg.com**', async (route) => {
-      const broken = new URL(route.request().url()).pathname.includes('/vi/cdefghijklm/');
-      if (broken) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
       await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') });
     });
+    await page.route('**/api/ai-assist/status', (route) => route.fulfill({ json: { ok: true, enabled: true, findEnabled: true, screenContextEnabled: true, toolExecutionEnabled: true } }));
+    await page.route('**/api/community/me/public-trees', (route) => route.fulfill({ json: { ok: true, trees: [{ treeId: 't1', shareId: 'public-test-000000000001' }] } }));
     try {
       await openWritePanel(page);
+      const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+      await page.fill('#quick-url', url);
       await page.locator('#write-panel .lt-assist-entry').click();
       await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
       await page.locator('#assist-panel button[data-assist-stage]').click();
@@ -350,48 +357,36 @@ test('#2567 쉬운 추가 찾기: 낱말을 보내면 후보가 나오고 고르
       assert.deepEqual(record.assistCalls, [], '초점만으로는 AI 질문도 가지 않는다');
       await page.locator('#assist-panel .lt-assist-compose textarea').fill('아이유 무대');
       await page.keyboard.press('Enter');
-      const first = page.locator('#assist-panel button[data-quickadd-url="https://www.youtube.com/watch?v=abcdefghijk"]');
-      await first.waitFor({ timeout: 10000 });
-      assert.equal(searchCalls, 1, '영상 검색 길로 한 번 찾는다');
-      assert.deepEqual(record.assistCalls, [], '영상 찾기는 AI 창구로 가지 않는다');
-      assert.deepEqual(await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((els) => els.map((el) => el.dataset.quickaddUrl)), ['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=bcdefghijkl', 'https://www.youtube.com/watch?v=cdefghijklm'], '후보 카드 셋');
-      assert.ok((await first.innerText()).includes('시험 무대 영상 하나'), '후보 카드에 제목이 보인다');
-      await page.locator('#assist-panel button[data-quickadd-url="https://www.youtube.com/watch?v=cdefghijklm"]').scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => {
-        const image = document.querySelector('#assist-panel button[data-quickadd-url] img');
-        const fallbacks = document.querySelectorAll('#assist-panel .lt-assist-candidate-thumb-fallback');
-        return image?.naturalWidth > 0 && fallbacks.length === 2;
-      }, null, { timeout: 8000 });
-      const layout = await page.locator('#assist-panel button[data-quickadd-url]').evaluateAll((cards) => cards.map((card) => {
-        const art = card.querySelector('.lt-assist-candidate-thumb');
-        const meta = card.querySelector('.lt-assist-candidate-meta');
-        const image = card.querySelector('img');
-        const ar = art.getBoundingClientRect(); const mr = meta.getBoundingClientRect();
-        return {
-          tag: art.tagName,
-          text: art.textContent,
-          naturalWidth: image?.naturalWidth || 0,
-          width: Math.round(ar.width), height: Math.round(ar.height),
-          metaX: Math.round(mr.x), gap: Math.round(mr.x - ar.right),
-        };
-      }));
-      for (const [index, card] of layout.entries()) {
-        assert.equal(card.width, 72, '후보 ' + (index + 1) + ' 그림 폭 72px ' + JSON.stringify(layout));
-        assert.equal(card.height, 41, '후보 ' + (index + 1) + ' 그림 높이 41px ' + JSON.stringify(layout));
-        assert.equal(card.metaX, layout[0].metaX, '후보 ' + (index + 1) + ' 글자 줄 시작이 같다 ' + JSON.stringify(layout));
-        assert.equal(card.gap, 10, '후보 ' + (index + 1) + ' 그림과 글자 간격 10px ' + JSON.stringify(layout));
-      }
-      assert.equal(layout[0].tag, 'IMG', '썸네일이 있으면 지금처럼 이미지로 그린다');
-      assert.ok(layout[0].naturalWidth > 0, '썸네일이 실제로 그려졌다');
-      assert.deepEqual(layout.slice(1).map((card) => [card.tag, card.text]), [['SPAN', '▶'], ['SPAN', '▶']], '썸네일 없음과 불러오기 실패 모두 ▶ 대신 그림이다');
-      const overflow = await page.evaluate(() => {
-        const log = document.querySelector('#assist-panel .lt-assist-log');
-        const card = document.querySelector('#assist-panel button[data-quickadd-url]');
-        const lr = log.getBoundingClientRect(); const cr = card.getBoundingClientRect();
-        return { right: Math.round(cr.right - lr.right), left: Math.round(lr.left - cr.left), scrollW: log.scrollWidth - log.clientWidth };
-      });
-      assert.ok(overflow.right <= 1 && overflow.left <= 1 && overflow.scrollW <= 1, '후보 카드가 대화 칸에서 넘치지 않는다 ' + JSON.stringify(overflow));
-      await first.click();
+      await page.getByText('찾아볼게요.', { exact: true }).waitFor({ timeout: 10000 });
+      assert.equal(searchCalls, 0, '질문은 영상 검색으로만 가지 않는다');
+      assert.equal(record.assistCalls.length, 1, '도우미 ask로 한 번 보낸다');
+      const sent = record.assistCalls[0].body;
+      assert.equal(record.assistCalls[0].lane, 'ask');
+      assert.equal(sent.question, '아이유 무대');
+      assert.equal(sent.screen_context.screen, 'quickadd', '화면 이름은 quickadd');
+      assert.equal(sent.screen_context.view, 'easy', '탭은 쉬운 추가');
+      assert.deepEqual(sent.screen_context.items.map((item) => [item.type, item.title]), [['tree', '도우미 시험 트리']], '고른 담을 곳을 별칭으로 싣는다');
+      assert.equal(sent.screen_context.selected_id, sent.screen_context.items[0].id, '담을 곳이 선택 항목');
+      assert.equal(sent.item.type, 'quickadd');
+      assert.ok(sent.item.text.includes('주소: ' + url), '지금 적어 둔 주소를 싣는다: ' + sent.item.text);
+      assert.equal(sent.item.id, sent.screen_context.selected_id, 'item의 id는 문맥의 별칭 id와 같다');
+      const next = page.locator('#assist-panel button[data-next-action="find"]');
+      await next.waitFor({ timeout: 8000 });
+      assert.equal((await next.innerText()).trim(), '말로 찾기', '찾기는 도우미 제안 단추로 이어진다');
+      await next.click();
+      const input = page.locator('#assist-panel .lt-assist-compose textarea');
+      assert.equal(await input.getAttribute('placeholder'), '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요', '말로 찾기 안내가 입력칸에 뜬다');
+      await input.fill('아이유 무대');
+      await page.keyboard.press('Enter');
+      await page.locator('.lt-assist-find-card').first().waitFor({ timeout: 10000 });
+      assert.deepEqual(record.assistCalls.map((call) => call.lane), ['ask', 'find'], '찾기는 도우미 쪽 찾기 도구로 부른다');
+      assert.equal(searchCalls, 0, '영상 검색을 따로 부르지 않는다');
+      assert.deepEqual(record.assistCalls[1].body, { query: '아이유 무대', locale: 'ko', tree_id: 't1' }, '찾기에 보내는 값은 묻는 말과 지금 트리뿐');
+      assert.equal(await page.locator('.lt-assist-find-card').count(), 3, '후보 카드 셋');
+      assert.ok((await page.locator('.lt-assist-find-card').first().innerText()).includes('시험 무대 영상 하나'), '후보 카드에 제목이 보인다');
+      const pick = page.locator('#assist-panel .lt-assist-find-pick[data-quickadd-url="https://www.youtube.com/watch?v=abcdefghijk"]');
+      await pick.scrollIntoViewIfNeeded();
+      await pick.click();
       await page.locator('#assist-panel').waitFor({ state: 'hidden', timeout: 8000 });
       await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 8000 });
       assert.equal(await page.locator('#quick-url').inputValue(), 'https://www.youtube.com/watch?v=abcdefghijk', '고른 후보 주소가 주소 칸에 들어간다');
