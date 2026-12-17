@@ -178,7 +178,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
   // #2318 순환 시험 재료: 좌표 없는 트리(지도 건너뜀)와 메모만 있는 트리(순환 없음).
   ownerShelf.push({tree:noXYTree('좌표 없는 트리',9),visibility:'public'});
   ownerShelf.push({tree:memoOnlyTree(),visibility:'public'});
-  const world=await startVisitWorld({ownerShelf});
+  const world=await startVisitWorld({peopleList:false,ownerShelf});
   let browser;
   try{
     browser=await chromium.launch({headless:true});
@@ -429,7 +429,7 @@ test('#2494 빈 목록·오류에서도 로딩 겹침이 풀린다', {
   timeout:180000
 },async()=>{
   assert.ok(available,'이 화면 시험에는 Chromium이 필요하다');
-  const world=await startVisitWorld({ownerShelf:[{tree:publicTree(names[0],0),visibility:'public'}]});
+  const world=await startVisitWorld({peopleList:false,ownerShelf:[{tree:publicTree(names[0],0),visibility:'public'}]});
   let browser;
   try{
     browser=await chromium.launch({headless:true});

@@ -227,3 +227,36 @@
  #community-panel .community-mini-book .community-mini-cover{aspect-ratio:16/9}
  #community-panel .community-discover-card-labels{margin-inline:10px}
 }
+/* #2824 B: 사람 단위 둘러보기 — 사람 줄(첫 글자·@아이디·트리 N개), 겹친 종이 가장자리, 새로 온 사람 표시, 팔로우한 사람들 띠와 사람별 줄. */
+#community-panel .community-person-avatar{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 13px/1 var(--lt-ui)}
+#community-panel .community-person-avatar::before{content:attr(data-initial)}
+#community-panel .community-person-avatar-large{width:48px;height:48px;font-size:20px}
+#community-panel .community-card .community-card-owner.community-card-person{gap:8px;text-decoration:none;white-space:nowrap}
+#community-panel .community-card-person>*{pointer-events:none}
+#community-panel .community-card-person-name{min-width:0;overflow:hidden;font-weight:700;text-overflow:ellipsis}
+#community-panel .community-card-person-count{flex:none;padding:3px 8px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);font-size:12px;font-weight:400;line-height:1.3}
+#community-panel .community-card.community-card-people{position:relative}
+#community-panel .community-card-fresh{position:absolute;left:8px;top:8px;z-index:3;box-sizing:border-box;max-width:calc(100% - 16px);padding:3px 9px;overflow:hidden;border-radius:var(--lt-r-pill);background:var(--lt-gold);color:var(--lt-on-gold);font-size:12px;font-weight:700;line-height:1.4;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#community-panel .community-card.community-card-stacked{box-shadow:6px 6px 0 -1px color-mix(in srgb,var(--lt-card-info) 55%,var(--lt-stage)),6px 6px 0 0 var(--lt-line-paper),0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent)}
+#community-panel .community-card.community-card-stacked:hover{box-shadow:6px 6px 0 -1px color-mix(in srgb,var(--lt-card-info) 55%,var(--lt-stage)),6px 6px 0 0 var(--lt-line-paper),0 14px 32px color-mix(in srgb,var(--lt-stage) 38%,transparent)}
+#community-panel .community-people-top{min-width:0;margin:0 0 16px}
+#community-panel .community-follow-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;box-sizing:border-box;min-width:0;padding:10px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-stage-2)}
+#community-panel .community-follow-strip-title{flex:none;font-size:14px;font-weight:700;line-height:1.4;color:var(--lt-role-text-strong)}
+#community-panel .community-follow-strip-count{margin-left:6px;font-weight:400;color:var(--lt-role-text-muted)}
+#community-panel .community-follow-strip-list{display:flex;flex:1 1 0;gap:8px;min-width:0;margin:0;padding:0;list-style:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#community-panel .community-follow-strip-list>li{flex:none}
+#community-panel .community-follow-chip{display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;padding:0 12px 0 8px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;line-height:1.3;text-decoration:none;white-space:nowrap}
+#community-panel .community-follow-people{display:grid;gap:12px;min-width:0}
+#community-panel :is(.community-follow-people-title,.community-follow-trees-title){margin:0;font-size:18px;font-weight:600;line-height:1.4;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+#community-panel .community-follow-trees-title{margin-top:12px}
+#community-panel .community-follow-people-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;min-width:0;margin:0;padding:0;list-style:none}
+#community-panel .community-follow-person{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;box-sizing:border-box;min-width:0;padding:14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#community-panel .community-follow-person-id{display:grid;gap:2px;min-width:0}
+#community-panel .community-follow-person-handle{display:block;justify-self:start;box-sizing:border-box;min-width:44px;max-width:100%;height:44px;overflow:hidden;color:var(--lt-role-text-strong);font-size:16px;font-weight:700;line-height:44px;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-follow-person-meta{overflow:hidden;color:var(--lt-role-text-muted);font-size:13px;line-height:1.5;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:780px){
+ #community-panel .community-card .community-card-owner.community-card-person{gap:6px}
+ #community-panel .community-card.community-card-stacked{box-shadow:4px 4px 0 -1px color-mix(in srgb,var(--lt-card-info) 55%,var(--lt-stage)),4px 4px 0 0 var(--lt-line-paper),0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent)}
+ #community-panel .community-card.community-card-stacked:hover{box-shadow:4px 4px 0 -1px color-mix(in srgb,var(--lt-card-info) 55%,var(--lt-stage)),4px 4px 0 0 var(--lt-line-paper),0 14px 32px color-mix(in srgb,var(--lt-stage) 38%,transparent)}
+ #community-panel .community-follow-strip-list{flex-basis:100%}
+}

@@ -38,6 +38,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   },
   voteStage:(id,enabled)=>call(stagePath(id)+'/vote',{method:enabled?'PUT':'DELETE'}),
   discover:params=>call('/api/community/shares?'+new URLSearchParams(Object.fromEntries(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null)))),
+  // #2824: 사람 단위 목록 — 사람당 대표 트리 한 장(scope=follow는 로그인한 사람만).
+  people:params=>call('/api/community/people?'+new URLSearchParams(Object.fromEntries(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null)))),
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만 — 개인의 나라는 없다).
   regions:()=>call('/api/community/regions'),
   // #1426: callers in the owner menu and settings can use these without exposing internal ids.
@@ -48,6 +50,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   myFollows:()=>call('/api/community/me/follows'),
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용). 내 화면의 같은 순간 공감 줄이 이 주소로 묻는다.
   myPublicTrees:()=>call('/api/community/me/public-trees'),
+  // #2832: 도우미 문맥용 — 소개 여부·공유 링크 없이도 공개 상태인 내 트리를 읽는다.
+  assistPublicTrees:()=>call('/api/community/me/public-trees',{headers:{'x-lt-assist':'1'}}),
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
   react:(id,enabled,kind)=>kind?call('/api/community/shares/'+encodeURIComponent(id)+'/reaction'+(enabled?'':'?kind='+encodeURIComponent(kind)),{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind}):undefined}):call('/api/community/shares/'+encodeURIComponent(id)+'/reaction',{method:enabled?'PUT':'DELETE'}),

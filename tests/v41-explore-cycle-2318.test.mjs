@@ -46,7 +46,7 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
 }, async () => {
   assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
   const withXY = '순환 확인 트리', onePoint = '점 하나 트리', noXY = '좌표 없는 트리';
-  const world = await startVisitWorld({ownerShelf: [
+  const world = await startVisitWorld({peopleList: false, ownerShelf: [
     {tree: publicTree(withXY, 0, XY), visibility: 'public'},
     {tree: publicTree(onePoint, 1, [[10, 35], null, null, null, null, null]), visibility: 'public'},
     {tree: publicTree(noXY, 2, null), visibility: 'public'}
@@ -345,7 +345,7 @@ test('#2718 둘러보기 390: 영문 주간 담기 문구가 날짜와 집계를
 }, async t => {
   assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
   const tree = publicTree('A public tree to revisit', 0, XY);
-  const world = await startVisitWorld({ownerShelf: [{tree, visibility: 'public'}]});
+  const world = await startVisitWorld({peopleList: false, ownerShelf: [{tree, visibility: 'public'}]});
   let browser;
   try {
     browser = await chromium.launch({headless:true});
@@ -411,7 +411,7 @@ async function checkFailedCovers(t, rotating) {
     {tree:publicTree('긴 영문 표지', 0, XY), title:'FirstLiveEncore'.repeat(5) + 'Lives'},
     {tree:publicTree('긴 한글 표지', 1, XY), title:'처음무대의기억을다시꺼내며'.repeat(7).slice(0,80)}
   ];
-  const world = await startVisitWorld({ownerShelf: covers.map(({tree}) => ({tree, visibility:'public'}))});
+  const world = await startVisitWorld({peopleList: false, ownerShelf: covers.map(({tree}) => ({tree, visibility:'public'}))});
   let browser;
   try {
     browser = await chromium.launch({headless:true});

@@ -458,7 +458,7 @@ const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
 });
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
-const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree;
+const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTreeForAssist;
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,

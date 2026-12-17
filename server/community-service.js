@@ -368,6 +368,37 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
    return {trees};
   },
+  // #2832: 도우미 문맥용 내 공개 트리 — 공개(visibility=public)면 소개(discover)나 공유 링크 유무와 무관하게 쓴다.
+  // 살아 있는 공유 주소가 있으면 그 주소를, 없으면 트리 id 자체를 읽기 별칭으로 돌려준다. 비공개·숨김·남의 트리는 넣지 않는다.
+  async assistPublicTrees(subjectId){
+   const newest=new Map();
+   let rows=[];
+   try{rows=await shareRepo.list({productId,subjectId,activeOnly:true});}catch{rows=[];}
+   for(const row of Array.isArray(rows)?rows:[]){
+    if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
+    const seen=newest.get(row.treeId);
+    if(!seen||String(row.createdAt||'')>String(seen.createdAt||''))newest.set(row.treeId,row);
+   }
+   let ownIds=[];
+   try{
+    const stored=typeof workspaceRepo?.load==='function'?await workspaceRepo.load({productId,subjectId}):null;
+    const scan=stored?validateDocument(stored.doc):null;
+    ownIds=(scan?.state?.trees||[]).map(tree=>tree?.id).filter(id=>typeof id==='string'&&ITEM_ID.test(id));
+   }catch{ownIds=[];}
+   const ids=[...new Set([...newest.keys(),...ownIds])];
+   if(!ids.length)return {trees:[]};
+   const publicIds=typeof visibilityRepo?.publicTreeIds==='function'
+    ?await visibilityRepo.publicTreeIds({productId,subjectId,treeIds:ids}):null;
+   const trees=[];
+   for(const treeId of ids){
+    const row=newest.get(treeId);
+    const open=publicIds?publicIds.has(treeId)
+     :!visibilityRepo||(await visibilityRepo.get({productId,subjectId,treeId})).visibility==='public';
+    if(!open||await isHiddenShare(communityRepo,{productId,shareId:row?.shareId||treeId,subjectId,treeId}))continue;
+    trees.push({treeId,shareId:row?.shareId||treeId});
+   }
+   return {trees};
+  },
   async stageDetail({viewerSubjectId,stageId,currentShareId,afterShareId}){
    if((currentShareId&&!SHARE_ID.test(currentShareId))||(afterShareId&&!SHARE_ID.test(afterShareId))){
     throw new ApiError(400,'invalid_stage_page','공개 트리 목록의 주소를 확인해 주세요.');
@@ -1778,7 +1809,11 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만 내려 준다 — 개인의 나라는 없다).
   if(path==='/api/community/regions'&&method==='GET'){await principal(request,false);return {status:200,body:await service.discoverRegions(),headers:NO_STORE};}
   // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).
-  if(path==='/api/community/me/public-trees'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myPublicTrees(who.subjectId),headers:NO_STORE};}
+  if(path==='/api/community/me/public-trees'&&method==='GET'){
+   const who=await principal(request);
+   const assist=String(request?.headers?.['x-lt-assist']||'')==='1'&&typeof service.assistPublicTrees==='function';
+   return {status:200,body:await (assist?service.assistPublicTrees(who.subjectId):service.myPublicTrees(who.subjectId)),headers:NO_STORE};
+  }
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
