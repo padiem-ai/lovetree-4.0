@@ -616,18 +616,17 @@ renderSpread=function(idx,focusId=null,land=true){
   const old=host.querySelector('.moment-title');if(old&&!one.synthetic)repaintTitle(old,one);
   /* 마지막 순간 뒤의 '다음 순간' 안내는 그 순간 글 아래에 이어 붙인다(쪽을 덮지 않는다).
      안내를 쪽 위에 겹쳐 놓으면 그 순간의 카드·단추를 가린다 — 순간 내용 상자 안 끝에 놓는다. */
-  const spread=currentSpread();
   if(current===pageCount()-1){
    /* #2348: 한 장에서는 마지막 순간 글 아래에 이야기 끝을 두고, 다음 순간 추가 칸이 붙는 경우 그 칸 위에 둔다. */
    appendStoryEnd(host);
-   if(spread?.right?.synthetic){
-   /* #635: 감상 화면(공유·예시)에서는 '다음 이야기' 안내 자체를 감춘다 — 남의 트리를 보는 사람에게
+   /* #2811: 마지막 순간이면 홀수·짝수 모두(동반 쪽이 없어도) 내 책에는 다음 순간 추가 칸을 붙인다 —
+      빈 오른쪽 쪽(동반)만 보던 조건 때문에 짝수 마지막 쪽에서 단추가 사라졌다.
+      #635: 감상 화면(공유·예시)에서는 '다음 이야기' 안내 자체를 감춘다 — 남의 트리를 보는 사람에게
       다음 순간을 남기라는 말은 맞지 않다. 내 트리에서는 값이 비면 안내 문장+단추를 그대로 둔다. */
    if(!LTDEMO.readOnly){
     const flow=host.querySelector('.page-content')||host;
     flow.insertAdjacentHTML('beforeend','<div class="next-page"><div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(one.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>');
     try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
-   }
    }
   }
  }else{
@@ -911,7 +910,7 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
    1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #2562 후속: 펼침면의 화면 글(눈썹 줄·이유·동반 쪽·갈래 이름)은 classic 스크립트 때 사전보다 먼저 굳을 수 있어, 사전을 읽을 수 있는 이 자리에서 한 번 다시 만든다.
-try{const rebuiltSpreads=LT59Model.buildSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
+try{const rebuiltSpreads=bookSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
 const bookEmptyNote=document.querySelector('.book-empty');if(bookEmptyNote)bookEmptyNote.textContent=mediaText('book.emptyTree','이 트리에 아직 순간이 없어요.');
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).

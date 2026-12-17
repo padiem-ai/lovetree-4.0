@@ -2,7 +2,19 @@
 const bt=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
 const emotionText=value=>{const text=String(value??'');return text?bt(text,text):'';};
 const firstMoment=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
-const SPREADS=firstMoment?LT59Model.buildSpreads(LTDEMO.moments):[];
+/* #2811: 마지막 펼침면이 꽉 찬(순간이 짝수인) 내 책에도 '다음 순간 추가' 칸이 늘 보이도록,
+   마지막 순간 뒤에 그 칸만 담은 펼침면 하나를 붙인다. 왼쪽은 기존 동반 쪽, 오른쪽은 book-extra가 다음 순간 칸으로 그린다.
+   읽기 전용(감상·예시)에는 붙이지 않고, 한 장 보기 쪽 수에는 합성 쪽이 들어가지 않는다. */
+function bookSpreads(moments){
+ const spreads=LT59Model.buildSpreads(moments);
+ const lastMoment=moments[moments.length-1];
+ if(!LTDEMO.readOnly&&spreads.length&&lastMoment&&!spreads[spreads.length-1].right?.synthetic){
+  const companion={kind:'companion',synthetic:true,id:lastMoment.id,title:bt('book.companionTitle','다음 순간을 기다리며'),note:bt('book.companionNote','상단에서 이 순간을 이어 쓸 수 있어요.'),date:'',emotion:'',keywords:[],source:''};
+  spreads.push({eyebrow:'',why:'',left:{...companion},right:{...companion,id:lastMoment.id+'-next'},branch:null});
+ }
+ return spreads;
+}
+const SPREADS=firstMoment?bookSpreads(LTDEMO.moments):[];
 const knownMomentIds=new Set(LTDEMO.moments.map(m=>m.id));
 if(!firstMoment){const note=document.createElement('p');note.className='book-empty';note.textContent=bt('book.emptyTree','이 트리에 아직 순간이 없어요.');const host=document.querySelector('#book');if(host)host.after(note);else document.body.append(note);}
 const shelfBack=document.getElementById('shelfBackBtn');if(shelfBack){if(LT59Model.shelfReturn({source:parent.LT41?.source,embedded:parent!==window})==='shelf'){shelfBack.addEventListener('click',()=>globalThis.LT41_postViewMessage({type:globalThis.LT41_MSG.navigate,view:'track32-bookshelf.html'}))}else{shelfBack.hidden=true}}
@@ -559,7 +571,7 @@ function rebuildBookFromStore(change){
  recent=recent.slice(-5);
  LTDEMO.refreshLibrary?.();
  const fm=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
- const next=fm?LT59Model.buildSpreads(LTDEMO.moments):[];
+ const next=fm?bookSpreads(LTDEMO.moments):[];
  SPREADS.length=0;for(const sp of next)SPREADS.push(sp);spreadsVersion++;
  let sel=LTDEMO.get();
  if(!LTDEMO.moments.some(m=>m.id===sel)){sel=change?.event?.momentId||change?.event?.data?.momentId||globalThis.LT41MomentStore?.snapshot?.()?.momentId||fm?.id||'';if(sel)LTDEMO.select(sel);}
