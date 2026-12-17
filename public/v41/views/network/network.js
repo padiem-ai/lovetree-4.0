@@ -844,9 +844,17 @@
     refreshViewer();
     scheduleDraw();
   });
+  // 지도 모양(순간·꼬리표·선)의 지문 — 배치 저장처럼 모양이 그대로인 알림을 가린다.
+  function mapShape() {
+    return LTDEMO.moments.map(m => [m.id, m.date, m.emotion, m.title, Array.isArray(m.keywords) ? m.keywords.join(',') : ''].join(':')).join('|') + '#' + LTDEMO.edges.map(e => e.kind + ':' + e.from + '>' + e.to).join('|');
+  }
   function rebuildMapFromStore(change) {
     if (!globalThis.LT41MomentStore?.snapshot?.()) return;
+    const shapeBefore = mapShape();
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
+    // #1096·#2786: 배치만 저장한 알림(순간·선·꼬리표 그대로)은 아래 묶음 줄을 다시 만들지 않는다.
+    // 다시 만들면 작은 지도에서 줄이 접혀 판 상자(BOX)가 커지고, 방금 놓은 점과 다른 점이 모두 세로로 밀렸다.
+    const sameShape = shapeBefore === mapShape();
     flight.cancel();
     flight.clearTrail();
     flight.sync();
@@ -988,7 +996,7 @@
     paintLegend();
     paintTagEmpty();
     paintMapMeta();
-    setupMobileRibbon();
+    if (!sameShape) setupMobileRibbon();
     paintViewButtons();
     connect?.refresh();
     layoutSave.refresh();
