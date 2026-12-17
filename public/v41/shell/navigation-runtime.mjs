@@ -12,7 +12,9 @@ import {createDialogs} from "./dialogs.mjs";
 import {openDialog} from "../dialog-host.mjs";
 import {createLocation} from "./location.mjs";
 import {createCommunityFollows} from "../community-follows.mjs";
-import {t} from "../i18n/index.mjs";
+import {isVisitMode} from "../visit-mode.mjs";
+import {t, onLangChange} from "../i18n/index.mjs";
+import {applyDocumentTitle} from "./document-title.mjs";
 
 export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
@@ -55,9 +57,22 @@ export function createNavigationRuntime(ctx){
 
   function memberViewsAvailable(){return treeViewsVisible({...ctx.member?.snapshot(),publicReading:ctx.source==='share'});}
 
+  let titleFile = 'src064-orbit.html';
+  // #790 탭 제목: 지금 화면·둘러보기·방문·설정 창·화면 언어를 한 곳에서 읽어 document.title에 반영한다.
+  function syncDocumentTitle(file) {
+    const current = file || ctx.current || titleFile || 'src064-orbit.html';
+    if (file || ctx.current) titleFile = current;
+    const doc = globalThis.document;
+    const exploring = doc?.body?.classList?.contains?.('community-screen') === true && doc.getElementById?.('community-panel')?.open === true;
+    const settingsOpen = doc?.getElementById?.('account-settings')?.open === true;
+    applyDocumentTitle(doc, { file: titleFile, visiting: isVisitMode(), exploring, settingsOpen });
+  }
+
   function flowNavigation(){
     document.body.classList.toggle('lt-frame-flat',document.body.classList.contains('community-screen')||ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html'||ctx.current==='track56-network.html'||ctx.current==='track61-tree.html'||ctx.current==='track58-pinboard.html');
-    return shellHeader.flowNavigation();
+    const result = shellHeader.flowNavigation();
+    syncDocumentTitle();
+    return result;
   }
 
   function updateNavFade(){return shellHeader.updateNavFade();}
@@ -177,6 +192,7 @@ export function createNavigationRuntime(ctx){
       closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
       // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다는 뜻 — 닫기 위해 모듈을 읽지 않는다.
       closePerson:()=>{if(ctx.shellPersonScreen?.__ready?.())ctx.shellPersonScreen.close();},
+      syncDocumentTitle:()=>syncDocumentTitle(),
       notify:text=>(0,ctx.notify)(text)
     });
 
@@ -276,5 +292,8 @@ export function createNavigationRuntime(ctx){
         d.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;let file;if(b.matches('[data-action="tree"],[data-menu="tree"]'))file='track32-bookshelf.html';if(b.matches('#storyBook,[data-menu="book"]'))file='track59-sketchbook.html';if(ctx.current==='track56-network.html'&&b.id==='openMoment')file='track59-sketchbook.html';if(file){e.preventDefault();e.stopImmediatePropagation();(0,ctx.show)(file);}},true);
       }
     });
+    // #790 첫 제목과 언어 바뀜(설정·주소 ?lang=)도 화면 제목을 다시 칠한다.
+    syncDocumentTitle();
+    try { onLangChange(() => syncDocumentTitle()); } catch {}
   }};
 }

@@ -5,6 +5,8 @@ import { createScreens } from '../public/v41/shell/screens.mjs';
 import { sameScreenUrl } from '../public/v41/shell/navigation.mjs';
 import { observeNavigation, isCurrentViewMessage } from '../public/v41/shell/view-ready.mjs';
 import { metricForScreenFile, recordView, flushUsageViews } from '../public/v41/shell/usage-views.mjs';
+import { docTitleKeyFor, docTitleText, applyDocumentTitle } from '../public/v41/shell/document-title.mjs';
+import { setLang as setI18nLang } from '../public/v41/i18n/index.mjs';
 
 test('show()는 화면 파일 이름을 받아 그 화면의 iframe 경로로 넘긴다', () => {
   const replaced = [];
@@ -409,5 +411,44 @@ test('#2407 화면 열기 세기: 로그인하지 않았으면 보내지 않고 
     await flushUsageViews();
     if (savedDocument === undefined) delete globalThis.document;
     else globalThis.document = savedDocument;
+  }
+});
+
+test('#790 탭 제목: 화면 파일·둘러보기·방문·설정 창이 언어별 사전 제목을 따르고 우선순위가 맞다', () => {
+  const faces = {
+    'src064-orbit.html': ['home.docTitle', '러브트리 4.1 · 첫 화면', 'Lovetree 4.1 · Home'],
+    'track32-bookshelf.html': ['shelf.docTitle', '러브트리 4.1 · 서재', 'LoveTree 4.1 · Library'],
+    'track61-tree.html': ['tree.docTitle', '러브트리 4.1 · 트리 보기', 'LoveTree 4.1 · Tree view'],
+    'track58-pinboard.html': ['board.docTitle', '러브트리 4.1 · 기억 보드', 'LoveTree 4.1 · Memory board'],
+    'track59-sketchbook.html': ['book.docTitle', '러브트리 4.1 · 책', 'LoveTree 4.1 · Book'],
+    'track56-network.html': ['map.docTitle', '러브트리 4.1 · 관계 지도', 'LoveTree 4.1 · Relationship map'],
+    'track60-graph.html': ['graph.docTitle', '러브트리 4.1 · 그래프 보기', 'LoveTree 4.1 · Graph view'],
+    'first-journey.html': ['journey.pageTitle', '러브트리 · 첫 여정', 'LoveTree · First journey'],
+  };
+  try {
+    for (const [lang, index] of [['ko', 1], ['en', 2]]) {
+      setI18nLang(lang);
+      for (const [file, [key, koText, enText]] of Object.entries(faces)) {
+        assert.equal(docTitleKeyFor({ file }), key, `${lang} ${file} key`);
+        assert.equal(docTitleText({ file }), lang === 'ko' ? koText : enText, `${lang} ${file}`);
+      }
+      // 창/화면이 겹쳤을 때의 우선순위: 설정 창 > 둘러보기 > 방문 > 지금 화면.
+      assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html', visiting: true, exploring: true, settingsOpen: true }), 'settings.docTitle');
+      assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html', visiting: true, exploring: true }), 'explore.docTitle');
+      assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html', visiting: true }), 'visit.docTitle');
+      assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html' }), 'book.docTitle');
+      const titleFor = (lang === 'ko' ? { explore: '러브트리 4.1 · 둘러보기', visit: '러브트리 4.1 · 방문', settings: '러브트리 4.1 · 설정' } : { explore: 'LoveTree 4.1 · Explore', visit: 'LoveTree 4.1 · Visit', settings: 'LoveTree 4.1 · Settings' });
+      assert.equal(docTitleText({ exploring: true }), titleFor.explore);
+      assert.equal(docTitleText({ visiting: true }), titleFor.visit);
+      assert.equal(docTitleText({ settingsOpen: true }), titleFor.settings);
+    }
+    const doc = { title: '' };
+    setI18nLang('en');
+    assert.equal(applyDocumentTitle(doc, { file: 'track58-pinboard.html' }), 'LoveTree 4.1 · Memory board');
+    assert.equal(doc.title, 'LoveTree 4.1 · Memory board');
+    assert.equal(applyDocumentTitle(doc, { file: 'track58-pinboard.html', exploring: true }), 'LoveTree 4.1 · Explore');
+    assert.equal(doc.title, 'LoveTree 4.1 · Explore');
+  } finally {
+    setI18nLang('ko');
   }
 });

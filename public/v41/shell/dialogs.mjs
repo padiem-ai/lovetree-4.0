@@ -278,6 +278,8 @@ export function createDialogs(deps) {
   }
   for (const d of document.querySelectorAll('dialog[data-lt-panel]')) {
     d.addEventListener('close', () => {
+      // #790 설정 창이 닫히면(직접 close() 포함) 탭 제목을 원래 화면으로 돌린다.
+      if (d.id === 'account-settings') deps.syncDocumentTitle?.();
       const recorded = openers.get(d);
       openers.delete(d);
       const outside = lastControl ? !(d.contains?.(lastControl) ?? false) : false;
@@ -376,6 +378,7 @@ export function createDialogs(deps) {
       view.history?.pushState({ lt41Dialog: true }, '');
       dialogGuard = true;
     }
+    if (dialog.id === 'account-settings' && dialog.open) deps.syncDocumentTitle?.();
     return result;
   }
   // #933: 비모달로 여는 창(새 소식)은 앞 창(모달·비모달 모두)을 먼저 닫고 연다 — 창이 겹치지 않게.
@@ -390,12 +393,15 @@ export function createDialogs(deps) {
       view.history?.pushState({ lt41Dialog: true }, '');
       dialogGuard = true;
     }
+    if (dialog.id === 'account-settings' && dialog.open) deps.syncDocumentTitle?.();
     return result;
   }
   function close(dialog) {
     if (dialog.id === 'community-panel' && deps.closeCommunity) return deps.closeCommunity(dialog);
     if (dialog.id === 'person-page' && deps.closePerson) return deps.closePerson(dialog);
-    return dialog.close();
+    const result = dialog.close();
+    if (dialog.id === 'account-settings') deps.syncDocumentTitle?.();
+    return result;
   }
   if (view?.history && view?.addEventListener) {
     view.addEventListener('popstate', () => {

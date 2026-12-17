@@ -878,3 +878,74 @@ test('#2809 영어 자세한 추가·방문 지도 상세 감정 (1280·390)', {
   }
   assert.deepEqual(failures, [], '영어 자세한 추가·방문 지도에 남은 한글:\n' + failures.join('\n'));
 });
+
+test('#790 탭 제목: 주요 화면이 ?lang= 화면 언어를 따르고 영어 제목에 한글이 없다 (ko·en)', { skip, timeout: 300000 }, async () => {
+  const { openShellState, openHeaderSettings, SHARE_ID } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const failures = [];
+  const expected = {
+    ko: {
+      home: '러브트리 4.1 · 첫 화면', shelf: '러브트리 4.1 · 서재', tree: '러브트리 4.1 · 트리 보기',
+      board: '러브트리 4.1 · 기억 보드', book: '러브트리 4.1 · 책', map: '러브트리 4.1 · 관계 지도',
+      explore: '러브트리 4.1 · 둘러보기', visit: '러브트리 4.1 · 방문', settings: '러브트리 4.1 · 설정'
+    },
+    en: {
+      home: 'Lovetree 4.1 · Home', shelf: 'LoveTree 4.1 · Library', tree: 'LoveTree 4.1 · Tree view',
+      board: 'LoveTree 4.1 · Memory board', book: 'LoveTree 4.1 · Book', map: 'LoveTree 4.1 · Relationship map',
+      explore: 'LoveTree 4.1 · Explore', visit: 'LoveTree 4.1 · Visit', settings: 'LoveTree 4.1 · Settings'
+    }
+  };
+  let browser;
+  const expectTitle = async (page, value, label, { frame = false } = {}) => {
+    try {
+      await page.waitForFunction(({ value, frame }) => {
+        if (document.title !== value) return false;
+        if (!frame) return true;
+        return document.querySelector('#view')?.contentDocument?.title === value;
+      }, { value, frame }, { timeout: 20000 });
+    } catch {
+      const got = await page.evaluate(() => ({ title: document.title, frame: document.querySelector('#view')?.contentDocument?.title || '' })).catch(() => ({}));
+      failures.push(`${label}: shell=${JSON.stringify(got.title)} frame=${JSON.stringify(got.frame)} expected=${JSON.stringify(value)}`);
+    }
+  };
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const lang of ['ko', 'en']) {
+      const member = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 1280, height: 900 });
+      try {
+        for (const screen of ['home', 'shelf', 'tree', 'board', 'book', 'map']) {
+          const hash = screen === 'home' ? '#home' : '#my/' + (screen === 'map' ? 'network' : screen);
+          await member.page.goto(`${base}/v41/?lang=${lang}&account=1${hash}`, { waitUntil: 'load' });
+          await expectTitle(member.page, expected[lang][screen], `${lang} ${screen}`, { frame: true });
+        }
+        await member.page.goto(`${base}/v41/?lang=${lang}&account=1#explore`, { waitUntil: 'load' });
+        await member.page.locator('#community-panel[open]').waitFor({ timeout: 20000 }).catch(() => {});
+        await expectTitle(member.page, expected[lang].explore, `${lang} explore`);
+        await member.page.goto(`${base}/v41/?lang=${lang}&account=1#my/book`, { waitUntil: 'load' });
+        await expectTitle(member.page, expected[lang].book, `${lang} settings-before`, { frame: true });
+        await openHeaderSettings(member.page);
+        await member.page.locator('#account-settings[open]').waitFor({ timeout: 15000 });
+        await expectTitle(member.page, expected[lang].settings, `${lang} settings-open`);
+        await member.page.locator('#account-settings .close').first().click();
+        await expectTitle(member.page, expected[lang].book, `${lang} settings-closed`);
+      } finally { await member.ctx.close(); }
+      const visit = await openShellState(browser, base, { kind: 'share', screen: 'book', width: 1280, height: 900 });
+      try {
+        await visit.page.goto(`${base}/v41/?lang=${lang}#visit/${SHARE_ID}/book`, { waitUntil: 'load' });
+        await visit.page.waitForFunction(() => window.LT41?.visitReadOnly === true, null, { timeout: 20000 }).catch(() => {});
+        await expectTitle(visit.page, expected[lang].visit, `${lang} visit`);
+        try {
+          await visit.page.waitForFunction(value => document.querySelector('#view')?.contentDocument?.title === value, expected[lang].book, { timeout: 20000 });
+        } catch {
+          const frameTitle = await visit.page.evaluate(() => document.querySelector('#view')?.contentDocument?.title || '').catch(() => '');
+          failures.push(`${lang} visit frame: ${JSON.stringify(frameTitle)} expected=${JSON.stringify(expected[lang].book)}`);
+        }
+      } finally { await visit.ctx.close(); }
+    }
+  } finally {
+    await browser?.close().catch(() => {});
+    await new Promise(resolve => server.close(resolve));
+  }
+  assert.deepEqual(failures, [], '탭 제목이 화면 언어를 따르지 않거나 한글이 남음:\n' + failures.join('\n'));
+});

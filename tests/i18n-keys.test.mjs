@@ -408,3 +408,17 @@ test('책 화면 문구(book.*): 도구 줄·넘김·빈 안내·이어 보기�
     core.setLang('ko');
   }
 });
+
+test('#790 화면 탭 제목 사전: 주요 화면 docTitle이 ko·en에 있고 영어에는 한글이 없다', () => {
+  const screens = ['home', 'shelf', 'tree', 'board', 'book', 'map', 'graph', 'explore', 'visit', 'settings'];
+  for (const screen of screens) {
+    const key = screen + '.docTitle';
+    assert.equal(typeof ko[key], 'string', `ko ${key}`);
+    assert.equal(typeof en[key], 'string', `en ${key}`);
+    assert.match(ko[key], /[\uAC00-\uD7A3]/, `ko ${key}는 한국어 제목`);
+    assert.doesNotMatch(en[key], /[\uAC00-\uD7A3]/, `en ${key}에 한글이 없다: ${en[key]}`);
+    assert.notEqual(ko[key], en[key], `${key} ko·en 제목이 다르다`);
+  }
+  assert.match(ko['journey.pageTitle'], /[\uAC00-\uD7A3]/);
+  assert.doesNotMatch(en['journey.pageTitle'], /[\uAC00-\uD7A3]/);
+});
