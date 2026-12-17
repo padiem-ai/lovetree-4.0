@@ -114,14 +114,32 @@ for(const width of [1440,390])test(`최근 삭제 사진·영상 복원과 영�
  await assets.locator('[data-close]').click();
  // 격리된 동안 다른 순간을 열어도 같은 상세 자리에서 복원되어야 한다.
  delayPhoto=width===390;
- await treeView.locator('#cards [data-id="m2"]').evaluate(card=>card.click());
+ // #2817: 앞서 불러 둔 사진은 브라우저 메모리 캐시에 남아, 삭제한 파일을 다시 서버에 묻지 않고
+ // 그려질 수 있다(가끔 같은 상세 자리에 삭제한 사진이 그대로 뜸). 여기서 보는 것은 서버가 404로
+ // 답했을 때 화면이 그 자리를 보관 상태로 두는지이므로, 캐시를 비워 실제 요청이 나가게 한다.
+ const cdp=await page.context().newCDPSession(page);
+ await cdp.send('Network.clearBrowserCache');
+ await cdp.detach();
+ const m2Title=treeView.locator('#treeDetailTitle').filter({hasText:'둘째 사진 순간'});
  if(width===390){
+  await treeView.locator('#cards [data-id="m2"]').evaluate(card=>card.click());
+  await m2Title.waitFor({state:'visible'});
   assert.equal(await oldPhoto.promise,404);
  }else{
-  await treeView.waitForFunction(()=>{
-   const img=document.querySelector('#treeDetailMedia .ts-detail-photo');
-   return document.querySelector('#treeDetailTitle')?.textContent.includes('둘째 사진 순간')&&img?.hidden&&!img.getAttribute('src');
-  },null,{timeout:5000});
+  // #2817: 5초를 재며 폴링하지 않고 화면이 그 상태가 되는 신호를 차례로 기다린다 —
+  // ① 제목 요소가 '둘째 사진 순간'으로 바뀌고(요소 나타남) ② 삭제한 파일 요청이 404로 끝나고(요청 끝)
+  // ③ 사진 자리가 보관 상태(hidden·주소 없음)가 될 때까지. 트리가 다시 그려지면 누름이 사라질 수 있어,
+  // 제목이 바뀌지 않으면 새 카드를 다시 누른다(최대 3번).
+  const assetGet=page.waitForResponse(reply=>reply.request().method()==='GET'&&new URL(reply.url()).pathname==='/api/media/'+asset.name);
+  for(let attempt=0;attempt<3;attempt++){
+   await treeView.locator('#cards [data-id="m2"]').evaluate(card=>card.click());
+   if(await m2Title.waitFor({state:'visible',timeout:2000}).then(()=>true,()=>false))break;
+  }
+  await m2Title.waitFor({state:'visible'});
+  assert.equal((await assetGet).status(),404,'삭제한 파일 요청은 404로 끝난다');
+  const detailPhoto=treeView.locator('#treeDetailMedia .ts-detail-photo');
+  await detailPhoto.waitFor({state:'hidden'});
+  assert.equal(await detailPhoto.getAttribute('src'),null,'보관된 사진 자리는 숨김·주소 없음');
  }
  await page.locator('#trash-open').click();
  const dialog=page.locator('#trash-dialog[open]');

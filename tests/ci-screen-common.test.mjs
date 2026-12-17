@@ -15,12 +15,14 @@ const actual=screenInvocations(workflow,Object.keys(jobs));
 const unique=[...new Set(actual.map(x=>x.file))].sort();
 const signatures=invocationSignatures(actual);
 // #1925: 긴 공통 잡 A·B를 넷(A·B·C·D)으로 나눴다. 공통 소유 시험은 이 네 잡에만 있다.
-const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
+// #2817: 공통 소유 검증 B를 나눠 다섯(A~E)이 됐다 — 공통 소유 시험은 이 다섯 잡에만 있다.
+const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d','screen-common-e'];
 // #2295: 첫 화면 잡 제한 시간을 12분에서 20분으로 올렸다. 이 네 파일만 기준 스냅샷의 시간 제한을 따른다.
 // #2761의 방문 묶음 단계가 더해지면서 저장·재적재 잡도 같은 이유로 20분으로 올렸다.
 const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.test.mjs','tests/v41-home-discover-history-1289.test.mjs','tests/v41-home-screen-952.test.mjs'];
 const reloadRaised=['tests/v41-book-play-584.test.mjs','tests/v41-explore-1918.test.mjs','tests/v41-explore-2633.test.mjs','tests/v41-explore-card-count-pad-2235.test.mjs','tests/v41-explore-card-story-2270.test.mjs','tests/v41-explore-cycle-2318.test.mjs','tests/v41-explore-moments-1025.test.mjs','tests/v41-explore-moments-orientation-2271.test.mjs','tests/v41-explore-sort-search-1363.test.mjs','tests/v41-explore-views-2270.test.mjs','tests/v41-moment-list-2614.test.mjs','tests/v41-stage-same-video-2627.test.mjs','tests/v41-tree-check-2521.test.mjs','tests/v41-visit-caption-1765.test.mjs','tests/v41-visit-moments-entry-2271.test.mjs'];
-const reloadSigs=new Set(Object.values(baseline.jobs['screen-reload']||[]).map(e=>e.file+'\u0000'+e.command));
+// #2817: 저장 재적재·둘러보기 순간 잡을 나눠(screen-reload-b) 옮긴 실행도 같은 20분 제한을 이어받는다.
+const reloadSigs=new Set(['screen-reload','screen-reload-b'].flatMap(job=>Object.values(baseline.jobs[job]||[])).map(e=>e.file+'\u0000'+e.command));
 const raiseHomeTimeout=s=>{
   let obj; try{obj=JSON.parse(s);}catch{return s;}
   if(obj.timeoutMinutes!==12||!(homeRaised.includes(obj.file)||reloadSigs.has(obj.file+'\u0000'+obj.command)))return s;
@@ -33,7 +35,7 @@ test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공�
   for(const file of COMMON_OWNER_TESTS){
     const holders=Object.entries(jobs).filter(([,files])=>files.has(file)).map(([name])=>name);
     if(file==='tests/v41-screen-audit-common.test.mjs')
-      assert.deepEqual(holders,['screen-common-a','screen-common-b','screen-common-d'],'공통 검사기 파일은 A의 a, B의 c, D의 b 묶음에 각 한 번');
+      assert.deepEqual(holders,['screen-common-a','screen-common-d','screen-common-e'],'공통 검사기 파일은 A의 a, D의 b, E의 c 묶음에 각 한 번(#2817에서 c 몫이 B에서 E로 감)');
     else
       assert.equal(holders.length,1,file+' 공통 잡 간 파일 중복·누락 없음');
     assert.ok(holders.every(name=>common.includes(name)),file+' 공통 소유는 공통 잡에만 있다');
@@ -79,7 +81,7 @@ test('#2302 브라우저 시험이 읽는 REQUIRE 환경값은 그 시험을 도
   assert.deepEqual(missing,[],'REQUIRE 환경값 누락 실행');
 });
 
-test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면에 따라간다',()=>{
+test('#1611 화면별 선택 수는 줄이고 공통 잡(A~E)만 모든 화면에 따라간다',()=>{
   // #1925: 공통 잡이 둘 늘어 화면마다 2씩 늘었다. 순간 보기 잡은 둘러보기·설정 소유라 아래 화면에서는 고르지 않는다.
   // 첫 화면은 '첫 화면 휴대폰' 잡을 '첫 화면 후속'에 합쳐 하나 줄었다(7 + 2 - 1).
   const cases=[
@@ -90,20 +92,23 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     // 보드·책·서재·지도 선택이 각각 +1이고, 첫 화면 소유 시험이 없어 첫 화면 선택은 그대로다.
     // #2794: 도우미 시험들이 screen-assist 잡으로 모였다 — shell·shelf·home·board·book 소유라
     // 첫 화면·보드·책·서재 선택이 각각 +1이고, 지도(지도 소유 시험 없음)는 그대로다.
-    ['src/views/orbit.js',10],
-    ['public/v41/views/board/board.js',18],
+    // #2817: 긴 잡 넷을 나눠 새 잡 넷이 늘었다 — 공통 E가 모든 화면 선택에 +1,
+    // shell-b(트리 드롭다운·인증: board·book·shelf·map·shell 소유)가 보드·책·서재·지도에 +1,
+    // book-b(책 한 장 보기: book·shelf 소유)가 책·서재에 +1. 첫 화면은 +1(공통 E)만 는다.
+    ['src/views/orbit.js',11],
+    ['public/v41/views/board/board.js',20],
     // #2608: 영어 화면 한글 잔존 시험(책·서재 소유)이 서재 잡에 들어가 책 파일 변경에도 서재 잡이 따라 선택된다(+1).
-    ['public/v41/views/book/book.css',19],
+    ['public/v41/views/book/book.css',22],
     // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1). 소유표 등록과 함께 맞춘다.
     // 2026-12-12: 첫 화면 952 시험에서 나눈 순간 목록·상세 시험(서재 소유 포함)이 screen-home-detail에 있어 서재 변경에도 그 잡이 따라 선택된다(+1, 나누기 전 screen-home이 하던 일).
-    ['public/v41/views/shelf/shelf-views.mjs',14],
-    ['public/v41/views/network/network.js',15],
-    ['public/v41/views/network/network-render.js',15],
-    ['public/v41/views/network/network-layout.js',15],
-    ['public/v41/views/network/network-detail.js',15],
-    ['public/v41/views/network/network-selection.js',15],
-    ['public/v41/views/network/network-input.js',15],
-    ['public/v41/views/network/network-playback.js',15],
+    ['public/v41/views/shelf/shelf-views.mjs',17],
+    ['public/v41/views/network/network.js',17],
+    ['public/v41/views/network/network-render.js',17],
+    ['public/v41/views/network/network-layout.js',17],
+    ['public/v41/views/network/network-detail.js',17],
+    ['public/v41/views/network/network-selection.js',17],
+    ['public/v41/views/network/network-input.js',17],
+    ['public/v41/views/network/network-playback.js',17],
     ['public/v41/shell.css',SELECTABLE_JOBS.length],
     ['docs/a.md',0]
   ];
@@ -153,20 +158,23 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   assert.match(workflow,/workflow_dispatch:/);
   assert.match(body('screen-common-a'),/runs-on: ubuntu-latest/);
   assert.match(body('screen-common-b'),/runs-on: ubuntu-latest/);
+  assert.match(body('screen-common-e'),/runs-on: ubuntu-latest/);
   // #1925: 공통 검사 조합은 잡마다 하나씩 돈다 — A는 a, D는 b, B는 c. C에는 공통 검사기가 없다.
+  // #2817: B의 c 조합은 새 잡 E로 옮겼다(B는 나머지 단계만 돈다).
   const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit-common\.test\.mjs/g)||[];
-  for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-b','c']]){
+  for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-e','c']]){
     const runs=auditRuns(name);
     assert.equal(runs.length,1,name+'의 공통 검사 조합은 하나');
     assert.ok(runs[0].startsWith('LT_SCREEN_AUDIT_SHARD='+shard+' '),name+' 검사 조합 '+shard);
     // #1961: 파일 묶음 단계를 더한 잡(B·D)은 단계가 하나 늘어 10분 상한이 셋이다.
-    assert.equal((body(name).match(/timeout-minutes: 10/g)||[]).length,{ 'screen-common-a':2, 'screen-common-b':3, 'screen-common-d':3 }[name],
+    assert.equal((body(name).match(/timeout-minutes: 10/g)||[]).length,{ 'screen-common-a':2, 'screen-common-d':3, 'screen-common-e':3 }[name],
       name+' 글꼴 준비·'+shard+' 검사·파일 묶음 단계의 10분 상한');
     assert.ok(body(name).includes('LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}'),
       name+' 검사 조합은 고른 화면 목록을 받는다');
   }
   assert.equal(auditRuns('screen-common-c').length,0,'C에는 공통 검사기가 없다');
-  for(const key of ['c','d'])
+  assert.equal(auditRuns('screen-common-b').length,0,'B에는 공통 검사기가 없다(#2817에서 c 조합을 E로 옮김)');
+  for(const key of ['c','d','e'])
     assert.match(body('screen-common-'+key),/runs-on: ubuntu-latest/);
   const deps=body('preview').match(/needs: \[([^\]]+)\]/)?.[1].split(',').map(s=>s.trim());
   assert.ok(deps);
@@ -216,7 +224,7 @@ test('#1629 실제 화면 잡 이름과 모음 잡 needs·판정의 이름이 �
   assertContract(workflow);
   for(const old of ['screen-audit-a','screen-audit-b','screen-audit-c']){
     const changedNeeds=workflow.replace(
-      /(  preview:\n[\s\S]*?    needs: \[[^\]\n]*?)screen-common-a(?=, screen-common-b, screen-common-c, screen-common-d, deploy\])/m,
+      /(  preview:\n[\s\S]*?    needs: \[[^\]\n]*?)screen-common-a(?=, screen-common-b, screen-common-c, screen-common-d, screen-common-e, deploy\])/m,
       (_all,prefix)=>prefix+old
     );
     assert.notEqual(changedNeeds,workflow,'이전 잡 이름으로 needs 변경 시험 준비');

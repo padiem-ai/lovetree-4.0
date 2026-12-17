@@ -12,18 +12,23 @@ export const AVG_SECONDS = Object.freeze({
   'screen-common-a': 845,
   'screen-board': 375,
   'screen-board-c': 385,
-  'screen-book': 379,
+  'screen-book': 333,
   'screen-shell-extra': 384,
   'screen-shell-extra-b': 330,
   'screen-home': 459,
   'screen-home-detail': 492,
   'screen-book-screen': 288,
   'screen-board-b': 284,
-  'screen-reload': 270,
+  'screen-reload': 346,
   'screen-map-b': 257,
-  'screen-common-b': 297,
+  'screen-common-b': 288,
   'screen-home-followup': 246,
-  'screen-shell': 167,
+  'screen-shell': 228,
+  // #2817: 긴 잡 넷을 시험 파일 단위로 나눠 새로 만든 둘째 잡 넷(단계 실측 5회 평균 + 준비).
+  'screen-book-b': 309,
+  'screen-reload-b': 368,
+  'screen-shell-b': 220,
+  'screen-common-e': 355,
   // #2794: 셸 잡에서 옮긴 도우미 시험들(2501 판 158초·2567 입구 39초·2794 문맥 40초·2613 추천 칸 17초·2626 순간 추가 정리)의 CI 단계 실측 합에 준비 시간을 더한 값.
   'screen-assist': 305,
   'screen-shelf': 164,
@@ -50,16 +55,20 @@ export const MEASURED_SECONDS = Object.freeze({
   'screen-board-c': 385,
   'screen-board': 375,
   'screen-board-b': 407,
-  'screen-book': 394,
+  'screen-book': 333,
+  'screen-book-b': 309,
   'screen-home-followup': 391,
   'screen-home-detail': 492,
-  'screen-reload': 377,
+  'screen-reload': 346,
+  'screen-reload-b': 368,
   'screen-shell-extra': 384,
   'screen-shell-extra-b': 330,
-  'screen-common-b': 350,
+  'screen-common-b': 288,
+  'screen-common-e': 355,
   'screen-book-screen': 350,
   'screen-common-d': 318,
-  'screen-shell': 306,
+  'screen-shell': 228,
+  'screen-shell-b': 220,
   'screen-assist': 305,
   'screen-moments': 274,
   'screen-map-b': 266,
@@ -76,10 +85,10 @@ export const CGI_EXCLUDED_JOBS = Object.freeze([]);
 // 근거(잡 → 시험 이름·경계):
 //  screen-moments  — tests/v41-1286-moments.test.mjs '#1859 사진 글 선택·6초·손대면 멈춤…': 자동 넘김 5500~9000ms
 //  screen-home     — tests/v41-home-screen-952.test.mjs '#1309 첫 방문 안내…': 보임 2500~3500ms, '#1365 지도→첫 화면…': 뼈대 < 800ms
-//  screen-reload   — tests/v41-explore-moments-1025.test.mjs '#1338 인기 무대 오류·2초 지연…': 카드 < 1000/1500ms
+//  screen-reload-b — tests/v41-explore-moments-1025.test.mjs '#1338 인기 무대 오류·2초 지연…': 카드 < 1000/1500ms (#2817에서 이 잡으로 옮김)
 //  screen-book     — tests/v41-book-play-584.test.mjs '1772 실행: 넘기는 중 단추를…': 두 넘김 < 900ms
-//  screen-common-b — tests/v41-screen-audit-board.test.mjs '#1026 무대 불러오는 중 표시…': 800ms 이전 관찰
-export const TIME_SENSITIVE_JOBS = Object.freeze(['screen-moments', 'screen-home', 'screen-reload', 'screen-book', 'screen-common-b']);
+//  screen-common-e — tests/v41-screen-audit-board.test.mjs '#1026 무대 불러오는 중 표시…': 800ms 이전 관찰 (#2817에서 이 잡으로 옮김)
+export const TIME_SENSITIVE_JOBS = Object.freeze(['screen-moments', 'screen-home', 'screen-reload-b', 'screen-book', 'screen-common-e']);
 const TIME_SENSITIVE = new Set(TIME_SENSITIVE_JOBS);
 // #1924/이번 작업: 실행마다 정해진 동시 배정 상한은 없다. CGI 몫은 온라인 대수 × 1 에서
 // 지금 CGI에 걸린 잡을 뺀 값이다. 그 몫만큼 이번 실행이 CGI에 채우고, 넘치는 잡만 GitHub로 간다.
