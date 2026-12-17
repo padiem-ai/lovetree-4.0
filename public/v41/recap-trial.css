@@ -1,0 +1,29 @@
+/* #2251 4·5단계 C·D 시험판: 결산 영상·그래픽 창(?try=recap-trial, 기본 꺼짐). 색·모서리는 --lt-* 토큰만 쓴다. */
+.recap-trial-badge{display:inline-block;margin-left:6px;padding:2px 9px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1.5;vertical-align:middle}
+.recap-body{display:grid;gap:12px;margin-top:12px}
+.recap-note{margin:0}
+.recap-controls{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+.recap-control-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.recap-control-label{font-size:12px;color:var(--lt-muted)}
+.recap-chip{min-height:44px;padding:0 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px}
+.recap-chip:hover,.recap-chip:focus-visible{border-color:var(--lt-gold-line);background:var(--lt-role-hover-bg)}
+.recap-chip[aria-pressed="true"]{border-color:var(--lt-gold-line);background:rgba(255,230,166,.16);color:var(--lt-gold)}
+.recap-chip:disabled{opacity:.5;cursor:default}
+.recap-summary{margin:0;font-size:13px;color:var(--lt-muted)}
+.recap-tabs{display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--lt-line)}
+.recap-tab{min-height:44px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--lt-muted);font-size:14px}
+.recap-tab[aria-pressed="true"]{color:var(--lt-pearl);border-bottom-color:var(--lt-gold)}
+.recap-tab:hover,.recap-tab:focus-visible{color:var(--lt-pearl)}
+.recap-preview-wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center}
+.recap-preview{width:216px;height:384px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-stage);display:block}
+.recap-scene-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.recap-scene-label{font-size:13px;color:var(--lt-pearl);min-height:22px;align-content:center}
+.recap-video-meta{margin:0;font-size:12px;color:var(--lt-muted)}
+.recap-status{margin:0;font-size:13px;color:var(--lt-muted);min-height:20px}
+.recap-status[data-tone="ok"]{color:var(--lt-gold)}
+.recap-status[data-tone="error"]{color:var(--lt-rose)}
+.recap-progress{width:100%;height:8px;accent-color:var(--lt-gold-deep)}
+.recap-check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--lt-pearl)}
+.recap-check input{width:20px;height:20px;accent-color:var(--lt-gold-deep)}
+.recap-download{justify-self:start}
+@media(max-width:520px){.recap-preview{width:180px;height:320px}.recap-controls{gap:8px 12px}}
