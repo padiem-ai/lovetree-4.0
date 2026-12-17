@@ -16,9 +16,16 @@ const views = {
   quickadd: new Set(['easy', 'find', 'detailed']),
   translate: new Set(['moment_title', 'tree_title', 'comment'])
 };
-// #2810: 책은 지금 펼침면이 전체 순간 중 어느 자리인지 '첫-끝/전체'로 싣는다(예: 1-2/5).
+// #2810: 책은 지금 펼침면이 전체 순간 중 어느 자리인지 '첫-끝/전체'로 싣는다(예: 1-2/5, 한 장은 1/5).
+// #2831: 보드도 지금 보이는 카드 자리를 같은 꼴로 싣는다(화면 밖 카드는 빼되 전체 수는 total).
 const BOOK_VIEW = /^[1-9]\d{0,3}(?:-[1-9]\d{0,3})?\/[1-9]\d{0,3}$/;
 const isBookView = value => typeof value === 'string' && BOOK_VIEW.test(value);
+function viewFitsTotal(value, total) {
+  if (!isBookView(value) || !Number.isSafeInteger(total) || total <= 0) return false;
+  const [range, denominator] = value.split('/');
+  const [first, last = first] = range.split('-').map(Number);
+  return Number(denominator) === total && first <= last && last <= total;
+}
 const filters = new Set(['popular', 'newest', 'public', 'follow', 'portrait', 'landscape', 'all']);
 export const menuLabels = {
   entry: {
@@ -88,7 +95,6 @@ export function buildScreen(shot, shares) {
   if (!types) return {};
   const context = { screen, filters: [], items: [], total: 0, truncated: false };
   if (screen === 'explore') context.view = view;
-  else if (screen === 'book') { if (isBookView(view)) context.view = view; }
   else if (views[screen]) { if (typeof view === 'string' && views[screen].has(view)) context.view = view; }
   if (Array.isArray(shot.filters)) context.filters = [...new Set(shot.filters.filter(f => filters.has(f)))];
   const permitted = shot.needsShares ? new Set(shares?.values()) : null;
@@ -113,10 +119,12 @@ export function buildScreen(shot, shares) {
     context.items.push(summary(card, id, title, context));
     if (screen === 'moment' || screen === 'settings') break;
   }
-  // #2810: 책은 보이는 카드만 items로 보내되, 트리 전체 순간 수를 total로 따로 싣는다(자르기 전 값).
-  const declaredTotal = Number.isSafeInteger(shot.total) && shot.total >= refs.length ? Math.min(shot.total, 1_000_000) : refs.length;
+  // #2810·#2831: 책·보드는 보이는 카드만 items로 보내되, 화면 전체 순간 수를 total로 따로 싣는다(자르기 전 값).
+  // 공개 참조가 하나도 없으면(비공개 트리 등) 전체 수를 주장하지 않는다.
+  const declaredTotal = refs.length && Number.isSafeInteger(shot.total) && shot.total >= refs.length ? Math.min(shot.total, 1_000_000) : refs.length;
   context.total = declaredTotal;
   if (context.total > context.items.length) context.truncated = true;
+  if ((screen === 'book' || screen === 'board') && viewFitsTotal(view, context.total)) context.view = view;
   const wire = { screen_context: context, screen_refs: refs };
   // #2794: 창 안 화면이 직접 적은 글(순간 추가: 주소·제목·시작·길이·이어짐 / 번역: 원문)은 서버가 다시 검사해 item으로 보낸다.
   if (shot.item && typeof shot.item.text === 'string' && shot.item.text.trim()) {

@@ -67,17 +67,18 @@ function verifiedCard(ref, claim, trees) {
     return title ? { type, code, title } : null;
   }
   const tree = trees.get(shareId);
-  if (!tree) return null;
+  if (!tree || privateCard(tree)) return null;
   const moment = type === 'moment' ? tree.moments.find(m => m.id === momentId) : null;
-  if (type === 'moment' && !moment) return null;
+  if (type === 'moment' && (!moment || privateCard(moment))) return null;
+  const publicMoments = tree.moments.filter(m => m && !privateCard(m));
   const candidates = moment ? [moment.title, moment.mediaMetadata?.title] : [displayTreeTitle(tree.title), tree.title];
   // 상한 뒤의 참조는 세기만 한다. 화면에 없던 제목으로 바뀌었으면 대신 보내지 않는다.
   const title = candidates.map(safeText).find(value => value && (!claim || Array.from(value).slice(0, 80).join('') === claim.title));
   if (!title) return null;
-  const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : tree.moments.map(m => m.emotion));
+  const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : publicMoments.map(m => m.emotion));
   const tags = Array.isArray(claim?.tags) ? claim.tags.filter(tag => allowed.has(tag)) : [];
   const card = { type, shareId, momentId: moment?.id, title, tags };
-  if (!moment && Number.isSafeInteger(claim?.count)) card.count = tree.moments.length;
+  if (!moment && Number.isSafeInteger(claim?.count)) card.count = publicMoments.length;
   return card;
 }
 
@@ -118,14 +119,19 @@ async function reconstruct(body, viewer, read) {
         : { ...card, selected: r.id === raw.selected_id });
     }
   }
-  const { screen_context: context } = buildScreen({ screen: raw.screen, view: raw.view, filters: raw.filters, cards });
-  if (raw.screen === 'book' && seen.size > 0) {
-    // #2810: 책은 보이는 카드만 보내되 전체 순간 수는 확인된 공개 사본에서 다시 센다.
-    const bookTree = cards.map(card => card.shareId && trees.get(card.shareId)).find(Boolean);
-    const full = bookTree?.moments?.length;
-    if (Number.isSafeInteger(full)) context.total = Math.max(seen.size, full);
-    else context.total = seen.size;
-  } else if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
+  // #2810·#2831: 책·보드는 보이는 카드만 보내되 전체 순간 수는 확인된 공개 사본에서 다시 센다.
+  const needsTreeTotal = raw.screen === 'book' || raw.screen === 'board';
+  const totalTree = needsTreeTotal
+    ? cards.map(card => card.shareId && trees.get(card.shareId)).find(tree => tree && !privateCard(tree))
+    : null;
+  const full = totalTree?.moments?.filter(m => m && !privateCard(m)).length;
+  const shot = { screen: raw.screen, view: raw.view, filters: raw.filters, cards };
+  if (needsTreeTotal && Number.isSafeInteger(full)) shot.total = Math.max(cards.length, full);
+  const { screen_context: context } = buildScreen(shot);
+  if (needsTreeTotal && !Number.isSafeInteger(full)) {
+    context.total = seen.size;
+    delete context.view;
+  } else if (!needsTreeTotal && raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
   if (context.total > context.items.length || (raw.truncated === true && context.items.length)) context.truncated = true;
   // 공개 철회·중복 제거·크기 제한으로 m2가 m1이 되면 이 질문은 설명만 한다.
   const stable = context.items.length === raw.items.length && context.selected_id === raw.selected_id &&
