@@ -98,7 +98,18 @@ function pageQuery(input) {
   const less = (alias, zeroRank = false) => cursor ? `AND (${orderKeys(alias)}) < (${afterTime(zeroRank)})` : '';
   const cols = `p.share_id, p.product_id, p.subject_id, p.tree_id, p.activity_at, p.created_at, p.card_json`;
   // 한 주인의 후보는 주인 색인에서 읽고, 전체 인기순은 표가 있는 쪽과 0표인 쪽을 이어 읽는다.
-  if (popular && input.ownerHandle) {
+  if (Array.isArray(input.shareIds)) {
+    // #2824 A: 이미 골라 둔 공유만 카드로 읽는다(사람 목록·좁힌 목록). 공개 조건은 같은 where를 다시 지난다.
+    const pickedVotes = popular
+      ? `, COALESCE((SELECT r.${voteColumn} FROM lovetree_discover_week_rank r WHERE ${weekMatch}),0) AS order_votes`
+      : '';
+    ctes.push(`page AS (
+      SELECT ${cols}${pickedVotes}
+      FROM lovetree_discover_projection p
+      WHERE ${enabled} AND ${where} AND p.share_id=ANY(${bind(input.shareIds)}::text[])
+      ORDER BY ${byActivity('p')} LIMIT ${size}
+    )`);
+  } else if (popular && input.ownerHandle) {
     const votes = `COALESCE(r.${voteColumn},0)`;
     const after = cursor ? `AND (${votes}, ${orderKeys('p')}) <
       (COALESCE(${anchorValue('votes')}, 2147483647), ${afterTime()})` : '';
@@ -151,6 +162,39 @@ function pageQuery(input) {
     LEFT JOIN lovetree_product_roles owner_role ON (owner_role.product_id,owner_role.subject_id)=(s.product_id,s.subject_id)
     ORDER BY ${popular ? 's.order_votes DESC, ' : ''}${byActivity('s')}`;
   return { text, values };
+}
+
+// #2824 A: 보이는 트리 줄 전체 — 사람으로 묶고 섞는 재료다. 카드 본문은 읽지 않고 순서 키와 주인만 읽는다.
+// 공개 조건은 목록·집계와 같은 filters 한 벌을 쓴다. 최근 활동순으로 TREE_ROWS_MAX개까지만 본다.
+const TREE_ROWS_MAX = 5000;
+const MAX_ROW_SCOPES = 48;
+const toMs = value => (value instanceof Date ? value.getTime() : Date.parse(value) || 0);
+
+function rowsQuery(input) {
+  const { values, where } = filters(input, { bulk: !input.ownerHandle && !input.query });
+  const voteColumn = input.hasRealCustomers ? 'votes_without_ai' : 'votes';
+  return {
+    values,
+    text: `WITH ready AS (SELECT EXISTS (SELECT 1 FROM lovetree_discover_ready WHERE product_id=$1) AS enabled),
+    found AS (
+      SELECT p.product_id, p.share_id, p.subject_id, p.activity_at, p.created_at, p.discover_at
+      FROM lovetree_discover_projection p
+      WHERE (SELECT enabled FROM ready) AND ${where}
+      ORDER BY ${byActivity('p')} LIMIT ${TREE_ROWS_MAX}
+    )
+    SELECT ready.enabled, s.share_id, s.subject_id, s.activity_at, s.created_at, s.discover_at, h.handle, owner_role.role,
+      COALESCE((SELECT r.${voteColumn} FROM lovetree_discover_week_rank r
+        WHERE (r.product_id,r.share_id)=(s.product_id,s.share_id) AND r.week_start=$3),0) AS votes
+    FROM ready LEFT JOIN found s ON ready.enabled
+    LEFT JOIN lovetree_account_handles h ON (h.product_id,h.subject_id)=(s.product_id,s.subject_id)
+    LEFT JOIN lovetree_product_roles owner_role ON (owner_role.product_id,owner_role.subject_id)=(s.product_id,s.subject_id)
+    ORDER BY ${byActivity('s')}`
+  };
+}
+
+function inPickedOrder(items, shareIds) {
+  const place = new Map(shareIds.map((id, index) => [id, index]));
+  return [...items].sort((a, b) => (place.get(a.shareId) ?? shareIds.length) - (place.get(b.shareId) ?? shareIds.length));
 }
 
 function countsQuery(input) {
@@ -341,6 +385,7 @@ function discoverItem(row, card) {
 
 export function createDiscoverListing(pool, { hasRealCustomers = false, now = Date.now } = {}) {
   const counts = new Map();
+  const rowSets = new Map();
   function getCounts(input) {
     const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly } = input;
     const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly, Boolean(input.view), input.countryCode || '']);
@@ -361,7 +406,34 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
     return pending;
   }
   return {
-    invalidateCounts() { counts.clear(); },
+    invalidateCounts() { counts.clear(); rowSets.clear(); },
+    // #2824 A: 보이는 트리 줄(묶기·섞기 재료). 집계처럼 같은 범위의 답을 60초 동안 다시 쓴다.
+    // 색인 목록을 못 쓰는 구간에서는 null을 돌려 서비스가 기존 길로 넘어가게 한다.
+    treeRows(scope) {
+      const input = { ...scope, hasRealCustomers };
+      const key = JSON.stringify([input.productId, input.viewerSubjectId, input.sort === 'popular', input.weekSince, input.ownerHandle,
+        input.query, input.emotion, input.artistKey, input.followOnly, Boolean(input.view), input.countryCode || '']);
+      const at = now();
+      const cached = rowSets.get(key);
+      if (cached && at < cached.until) return cached.pending;
+      rowSets.delete(key);
+      const forget = () => { if (rowSets.get(key)?.pending === pending) rowSets.delete(key); };
+      const pending = pool.query(rowsQuery(input)).then(({ rows }) => {
+        if (!rows[0]?.enabled) { forget(); return null; }
+        return rows.filter(row => row.share_id).map(row => ({
+          subjectId: row.subject_id, handle: row.handle || '', shareId: row.share_id,
+          activityAt: toMs(row.activity_at), createdAt: toMs(row.created_at), discoverAt: toMs(row.discover_at),
+          votes: Number(row.votes) || 0, ai: isAiTesterRole(row.role)
+        }));
+      }).catch(error => {
+        forget();
+        if (missingDiscoverTable(error)) return null;
+        throw error;
+      });
+      rowSets.set(key, { until: at + COUNTS_TTL_MS, pending });
+      if (rowSets.size > MAX_ROW_SCOPES) rowSets.delete(rowSets.keys().next().value);
+      return pending;
+    },
     // #2440 2단계: 나라별 공개 트리 수 — 둘러보기 후보와 같은 조건으로 서버가 센다(코드·개수만).
     async countByCountry({ productId }) {
       try {
@@ -390,7 +462,8 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
           return null;
         }
         const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
-        const meta = await getCounts(input);
+        // 사람 목록은 사람 수를 줄에서 직접 세므로 트리 집계를 건너뛴다(counts:false).
+        const meta = input.counts === false ? {} : await getCounts(input);
         const items = input.view ? await previewItems(pool, input, page) : page.map(row => {
           const item = discoverItem(row);
           const previews = cyclePreviews(row);
@@ -400,7 +473,8 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
         return {
           ...meta,
           items,
-          nextCursor: rows.length > input.limit ? page.at(-1).share_id : null
+          ...(input.shareIds ? { items: inPickedOrder(items, input.shareIds) } : {}),
+          nextCursor: !input.shareIds && rows.length > input.limit ? page.at(-1).share_id : null
         };
       } catch (error) {
         if (missingDiscoverTable(error)) {
