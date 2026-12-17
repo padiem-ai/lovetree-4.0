@@ -92,8 +92,8 @@ function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
   const history = (Array.isArray(body.history) ? body.history.slice(-10) : [])
     .filter((turn) => (turn?.role === 'user' || turn?.role === 'assistant') && typeof turn.content === 'string' && turn.content.trim())
     .map(({ role, content }) => ({ role, content: content.slice(0, 1000) }));
-  // #2709: 새 화면 문맥 ask 경로에서만 답 언어(ko|en)를 싣는다. 옛 경로 본문은 그대로 둔다.
-  const locale = withScreen ? assistAskLocale(question) : '';
+  // #2709: ask 답 언어는 클라이언트가 보낸 화면 언어(ko|en)만 싣는다. 없거나 다른 값이면 보내지 않는다.
+  const locale = assistAskLocale(body?.locale);
   return {
     mode: 'ask',
     user_hash: assistUserHash(subjectId, userHashSecret),
@@ -188,11 +188,11 @@ function assistScriptLocale(text) {
   return best;
 }
 
-// #2709: ask 답 언어는 질문 글자로만 정한다(ko|en). 다른 글자이거나 글자가 없으면 보내지 않고
+// #2709: ask 답 언어는 화면 언어로 클라이언트가 보낸 값(ko|en)만 쓴다. 없거나 다른 값이면 보내지 않고
 // 창구가 질문과 같은 언어로 답하게 둔다.
-export function assistAskLocale(question) {
-  const byScript = assistScriptLocale(question);
-  return byScript === 'ko' || byScript === 'en' ? byScript : '';
+export function assistAskLocale(raw) {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return value === 'ko' || value === 'en' ? value : '';
 }
 
 export function assistReplyLocale(messages, country) {
