@@ -1,0 +1,23 @@
+/* LIMONE 76 · 놀이 상자 */
+.land dialog{border-radius:30px;box-shadow:0 22px 90px #0605145c;border:1px solid #9c8d9d2e}
+.land dialog::backdrop{backdrop-filter:blur(16px);background:#090812a8}
+.land.night dialog{background:#1d1c25}
+.land.night dialog.round{background:linear-gradient(158deg,color-mix(in srgb,var(--tone),#17141d 82%),#1a1922 62%)}
+.land.light dialog.round{background:linear-gradient(138deg,color-mix(in srgb,var(--tone),white 38%),#fffdf9 67%)}
+#panel .notes{display:grid;gap:8px}
+#panel .notes button{border:none;background:var(--surface);border-radius:19px;padding:10px 14px;font-weight:750;text-align:left}
+#panel .notes button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+#panel .notes button .lemon{width:56px;filter:drop-shadow(0 6px 6px #2911231f);transition:rotate .25s,scale .25s}
+#panel .notes button:hover .lemon{rotate:-7deg;scale:1.12}
+#panel .exit{background:var(--surface);border:1px solid var(--line)}
+.round .guide .lemon{width:64px;filter:drop-shadow(0 8px 8px #2317381d)}
+.round .answers button{border-radius:21px;font-weight:735}
+.night .answers button:last-child{color:#242026;background:var(--tone)}
+.light .answers button:last-child{background:#242228;color:#fffefa}
+.round .steps i{height:6px}.round .steps .now{background:#ffc234}
+.round .steps .passed{background:#ff8ba8}
+@media(max-width:600px){
+ .land dialog.round{border-radius:26px 26px 0 0;border-width:1px 0 0}
+ .round .guide .lemon{width:47px}
+ .round .answers button{border-radius:17px}
+}

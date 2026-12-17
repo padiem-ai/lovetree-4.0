@@ -1,0 +1,25 @@
+/* LIMONE 76 · 트리 그림 */
+.mind.shape .canvas{background:radial-gradient(ellipse at 50% 48%,var(--map-mid,#fffcf5),transparent 57%),radial-gradient(var(--map-dot,#8e82af30) .95px,transparent 1.25px) center/19px 19px,var(--map-base,#f3f0ff)}
+.mind .canvas:before{content:"";position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20300%20260%22%3E%3Cpath%20fill%3D%22%23ffd94d%22%20d%3D%22M47%2029q1%207%207%208-6%201-7%208-1-7-7-8%206-1%207-8M249%20177q1%205%205%206-4%201-5%206-1-5-5-6%204-1%205-6%22%2F%3E%3Cpath%20fill%3D%22%23ff87af%22%20d%3D%22M227%2044q1%206%205%207-4%201-5%207-1-6-5-7%204-1%205-7M67%20192q1%205%205%206-4%201-5%206-1-5-5-6%204-1%205-6%22%2F%3E%3Cg%20fill%3D%22%239e88f4%22%3E%3Ccircle%20cx%3D%2263%22%20cy%3D%2222%22%20r%3D%221.7%22%2F%3E%3Ccircle%20cx%3D%22213%22%20cy%3D%2266%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%22200%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22158%22%20r%3D%222%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat;opacity:.8}
+.mind .resident .lemon{filter:drop-shadow(0 0 23px #ffe96542)}
+.mind .field svg{stroke:var(--map-vine,#9b89d3)}
+.mind .field .ray.lit{stroke:var(--map-focus,#7d56cd)}
+.mind .field .flow{stroke:var(--map-flow,#fffdf1)}
+.mind .twig .node{border-radius:24px;background:var(--map-card,#fff);border-color:var(--map-edge,#fff);padding:4px;box-shadow:0 9px 24px #16122730}
+.mind .twig .node[aria-pressed=true]{outline:6px solid #ffcf3a;outline-offset:3px;box-shadow:0 0 26px #f3cc5c56}
+.mind .twig .node u{color:#332935;background:#fffdfa;min-width:44px;font-size:23px;font-weight:850;box-shadow:0 4px 12px #30143022}
+.mind .twig .node[aria-pressed=true] u{color:#292213;background:#ffdc48}
+.mind .twig .bud{background:var(--map-bud,#f9fff5);color:var(--map-plus,#408452);border-color:var(--map-plus,#69ac7c);box-shadow:0 7px 18px #17102911}
+.mind .twig .bud:hover{color:#232718;background:#ffde44;border-style:solid;border-color:#ffde44}
+.mind .zoom{background:var(--map-card,#fffe);color:var(--map-ink,#40384b);box-shadow:0 4px 14px #140c3214;border:1px solid #978ab629;backdrop-filter:blur(14px)}
+.mind .zoom button{font-weight:680}
+.love .variant,.love .zoom{background:#fffef4f0;box-shadow:0 4px 12px #39271e12}
+.love .twig .node{box-shadow:0 10px 20px #59372f22}
+.index .canvas{background:radial-gradient(ellipse at 41% 31%,#fffcf6,#eee4f4 52%,#c9c9ee)}
+.index .rom .reverse{background:linear-gradient(150deg,#fffdf2,#fff3b8)}
+.board .canvas{box-shadow:inset 0 0 40px #a66d4520}
+.calendar .canvas{background:linear-gradient(145deg,#ffdfc1,#fff1c6 60%,#ffe3b2)}
+.lp .canvas{background:linear-gradient(153deg,#fae0e8,#edbfb1)}
+.book .canvas{background:radial-gradient(ellipse at 48% 8%,#f7eadc,#dcbda5)}
+.wall .canvas{background:radial-gradient(ellipse at 52% 12%,#47435b,#191720)}
+.wall .node{background:linear-gradient(155deg,#ffffffc9,#ffffff25);box-shadow:0 9px 26px #14101e59}
