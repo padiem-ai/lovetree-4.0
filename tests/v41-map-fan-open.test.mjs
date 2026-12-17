@@ -273,7 +273,7 @@ test('#366 지도 화면 결과: 안내 불투명·연결 이유 툴팁·눌린 
       assert.equal(a11y.role, 'status', '툴팁은 상태 알림');
       assert.equal(a11y.live, 'polite', '낭독기가 읽는다');
       assert.equal(a11y.hidden, null, 'aria-hidden 으로 숨기지 않는다');
-      assert.equal(a11y.described, 'mapKbHint', '캔버스가 키보드 안내와 이어져 있다');
+      assert.deepEqual(String(a11y.described || '').split(/\s+/).filter(Boolean)[0], 'mapKbHint', '캔버스가 키보드 안내와 이어져 있다(내 트리에서는 옮기기 안내가 뒤에 붙는다)');
       assert.equal(a11y.tab, '0', '캔버스가 키보드 초점을 받는다');
 
       // 지금 고른 보기 단추는 색으로 구분되고, 오른쪽 진행 막대(빈 띠)는 보이지 않는다.
