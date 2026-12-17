@@ -619,7 +619,7 @@ const FAILURE_MESSAGES = Object.freeze({
 // 지도에서는 본인 문서와 현재 공개 사본을 대조한다. 숨김·비공개가 섞였으면 묶음도 쓰지 않는다.
 async function publicMapReview(tree, map, viewer, readMapTree) {
   const id = map?.share_id;
-  const denied = () => new ApiError(404, 'tree_not_found', '공개한 내 지도를 확인해 주세요.');
+  const denied = () => new ApiError(404, 'tree_not_found', '공개 상태인 내 지도를 확인해 주세요.');
   if (!readMapTree || typeof id !== 'string' || !/^[\w-]{20,64}$/.test(id) ||
       typeof map.check_only !== 'boolean' || Object.keys(map).length !== 2 || privateCard(tree) ||
       !tree.moments?.length || tree.moments.some(privateCard)) throw denied();

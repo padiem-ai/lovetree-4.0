@@ -1135,3 +1135,10 @@ test('#2501: 트리 정리·소개글 제안은 POST만 넘기고 JSON 그대로
     assert.equal(res.status, 200, path + ': 기본 기한(여기서는 20ms)이 아니라 제안용 기한을 쓴다');
   }
 });
+
+test('#2832 프록시는 공개 목록의 도우미 표시 머리말을 넘긴다', async () => {
+  const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/community/me/public-trees', { method: 'GET', headers: { 'x-lt-assist': '1' } });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.at(-1).headers['x-lt-assist'], '1');
+});
