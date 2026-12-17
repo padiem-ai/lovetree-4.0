@@ -698,43 +698,43 @@ export function createPanels(deps) {
     if (mode === 'basic') {
       const first = tree?.moments.find(m => m.id === firstMomentId(tree));
       $('tree-cover-hint').textContent = first
-        ? `“${first.title}” — 이 트리의 첫 순간을 표지로 씁니다. 그 순간에 사진이 있으면 사진, 없으면 기본 표지예요.`
-        : '첫 순간을 표지로 씁니다. 순간이 없으면 기본 표지예요.';
+        ? t('treeManager.hintBasicFirst', { title: first.title })
+        : t('treeManager.hintBasicEmpty');
       return;
     }
     if (mode === 'design') {
       const design = $('tree-form').elements.coverDesign?.value || '';
-      $('tree-cover-hint').textContent = design ? '고른 디자인을 표지로 씁니다. 저장해 둔 사진 표지는 지우지 않고 그대로 둡니다.' : '디자인을 고르지 않으면 기본 표지를 씁니다. 저장해 둔 사진 표지는 지우지 않고 그대로 둡니다.';
+      $('tree-cover-hint').textContent = design ? t('treeManager.hintDesignPick') : t('treeManager.hintDesignDefault');
       return;
     }
     if (mode === 'photo') {
       // #2022: 올리기가 꺼져 있으면 올리기 안내 없이, 지금 표지로 쓰는 사진만 알린다.
-      $('tree-cover-hint').textContent = !uploadsEnabled() ? (photoCover ? '이 순간의 사진을 표지로 씁니다.' : '') : (photoCover ? '올린 사진을 표지로 씁니다.' : '사진을 올리면 그 사진이 이 트리의 새 순간이 되고 표지가 됩니다.');
+      $('tree-cover-hint').textContent = !uploadsEnabled() ? (photoCover ? t('treeManager.hintPhotoMoment') : '') : (photoCover ? t('treeManager.hintPhotoUploaded') : t('treeManager.hintPhotoUpload'));
       return;
     }
     if (!selected) {
-      $('tree-cover-hint').textContent = '순간을 고르면 그 순간이 표지가 됩니다.';
+      $('tree-cover-hint').textContent = t('treeManager.hintMomentPick');
       return;
     }
     const media = LTMedia.describe(selected.url || '');
-    $('tree-cover-hint').textContent = media.kind === 'photo' ? `“${selected.title}”의 사진을 표지로 사용합니다.` : `“${selected.title}”을 표지 순간으로 표시하고 기본 표지를 사용합니다.`;
+    $('tree-cover-hint').textContent = media.kind === 'photo' ? t('treeManager.hintMomentPhoto', { title: selected.title }) : t('treeManager.hintMomentText', { title: selected.title });
   }
   function fillTreeCoverOptions(tree) {
     // #256-3 2단계: 책 표지 선택지는 이 함수 한 곳에서 채운다(창 열기·새 사진 표지 만들기 뒤 다시 채우기 공용).
     $('tree-cover').replaceChildren();
     const fallback = document.createElement('option');
-    fallback.value = ''; fallback.textContent = '순간을 고르지 않음';
+    fallback.value = ''; fallback.textContent = t('treeManager.coverMomentNone');
     $('tree-cover').append(fallback);
     for (const moment of tree.moments) {
       const option = document.createElement('option'), media = LTMedia.describe(moment.url || '');
       option.value = moment.id;
-      option.textContent = `${moment.title} · ${media.kind === 'photo' ? '사진' : media.kind === 'video' ? '영상' : media.kind === 'youtube' ? 'YouTube' : media.kind === 'link' ? '링크' : '기록'}`;
+      option.textContent = `${moment.title} · ${media.kind === 'photo' ? t('label.type.photo') : media.kind === 'video' ? t('label.type.video') : media.kind === 'youtube' ? 'YouTube' : media.kind === 'link' ? t('label.type.link') : t('home.mediaKindRecord')}`;
       $('tree-cover').append(option);
     }
   }
   function openTreeManager() {
     if (getSource() !== 'server' || !getMember()?.snapshot().owned || !getMember().snapshot().writable || !window.LT41) {
-      notify('내 서버 기록을 불러온 뒤 트리를 관리해 주세요.'); return;
+      notify(t('treeManager.needLoad')); return;
     }
     const tree = window.LT41.tree, form = $('tree-form');
     form.elements.title.value = tree.title;
@@ -1080,7 +1080,7 @@ export function createPanels(deps) {
   function coverUploadStatus() { return $('tree-form').querySelector('[data-upload-status]'); }
   async function makeCoverFromUpload(url) {
     const tree = window.LT41?.tree;
-    if (!tree) throw Error('책을 먼저 불러와 주세요. 내 보관 파일에서 다시 고를 수 있어요.');
+    if (!tree) throw Error(t('treeManager.uploadNeedTree'));
     const root = tree.moments.find(moment => moment.parentId === null);
     const title = $('tree-cover-title').value.trim();
     let added;
@@ -1088,12 +1088,12 @@ export function createPanels(deps) {
     try {
       try {
         added = getMember().apply('add', { url, ...(title ? { title } : {}) }, { treeId: tree.id, momentId: root.id });
-      } catch (error) { throw Error('사진은 보관 파일로 남았어요. 순간으로 만들지는 못했어요 — ' + error.message); }
+      } catch (error) { throw Error(t('treeManager.uploadPhotoKept', { error: error.message })); }
       try {
         getMember().apply('editTree', { title: tree.title, subject: tree.subject, coverMomentId: added.momentId, coverDesign: tree.coverDesign || '', coverMode: 'photo' }, { treeId: tree.id });
       } catch (error) {
         fillTreeCoverOptions(window.LT41?.tree || tree);
-        throw Error('사진은 순간으로 남았지만 표지 지정은 실패했어요 — ' + error.message + ' · 위 “표지”에서 직접 골라 저장할 수 있어요.');
+        throw Error(t('treeManager.uploadCoverFailed', { error: error.message }));
       }
     } finally {
       deps.holdPanel?.('tree-manager', false);
@@ -1105,8 +1105,8 @@ export function createPanels(deps) {
     $('tree-cover-title').value = '';
     treeBaseline = new URLSearchParams(new FormData($('tree-form'))).toString();
     coverSavePending = true;
-    if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장을 누르지 않아도 저장됐어요.';
-    notify('새 사진 순간을 표지로 만들었어요.');
+    if (coverUploadStatus()) coverUploadStatus().textContent = t('treeManager.uploadCoverDoneStatus');
+    notify(t('treeManager.uploadCoverDoneNotify'));
   }
   const coverUploads = mountPrivateUpload({
     form: $('tree-form'), assets: null, imagesOnly: true,

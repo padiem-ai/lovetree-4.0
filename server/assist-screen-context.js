@@ -119,7 +119,13 @@ async function reconstruct(body, viewer, read) {
     }
   }
   const { screen_context: context } = buildScreen({ screen: raw.screen, view: raw.view, filters: raw.filters, cards });
-  if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
+  if (raw.screen === 'book' && seen.size > 0) {
+    // #2810: 책은 보이는 카드만 보내되 전체 순간 수는 확인된 공개 사본에서 다시 센다.
+    const bookTree = cards.map(card => card.shareId && trees.get(card.shareId)).find(Boolean);
+    const full = bookTree?.moments?.length;
+    if (Number.isSafeInteger(full)) context.total = Math.max(seen.size, full);
+    else context.total = seen.size;
+  } else if (raw.screen !== 'moment' && raw.screen !== 'settings') context.total = seen.size;
   if (context.total > context.items.length || (raw.truncated === true && context.items.length)) context.truncated = true;
   // 공개 철회·중복 제거·크기 제한으로 m2가 m1이 되면 이 질문은 설명만 한다.
   const stable = context.items.length === raw.items.length && context.selected_id === raw.selected_id &&
