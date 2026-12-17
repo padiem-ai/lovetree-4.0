@@ -186,5 +186,27 @@
     };
   }
 
-  globalThis.LT41Views = Object.freeze({ register, names, defaultName, choose, select, create, createScope, frameActions, frameContext });
+  // 문서가 뜰 때 스크립트 묶음이 스스로 그리는 화면(보드·책)에 보기를 붙인다.
+  // 기본 보기를 고른 문서에서는 아무것도 달라지지 않는다(기본 보기는 이미 그려져 있다).
+  // 다른 보기를 고른 문서에서만 기본 보기를 정리하고(destroy), 기본 보기가 그린 것을 화면에서 치운 뒤 고른 보기에 자리를 넘긴다.
+  function startFrameView({ screen, wanted, host, source, types, display }) {
+    const context = (place) => frameContext({ screen, host: place, source, types, display });
+    const base = create(screen, defaultName(screen));
+    base.mount(context(host));
+    if (choose(screen, wanted) === base.name) return base;
+    base.destroy();
+    const doc = host.ownerDocument;
+    const off = doc.createElement('div');
+    off.hidden = true;
+    off.setAttribute('data-view-off', base.name);
+    off.append(...[...doc.body.children].filter((node) => node.tagName !== 'SCRIPT'));
+    const place = doc.createElement('div');
+    place.setAttribute('data-view-host', String(screen));
+    doc.body.append(off, place);
+    const view = create(screen, wanted);
+    view.mount(context(place));
+    return view;
+  }
+
+  globalThis.LT41Views = Object.freeze({ register, names, defaultName, choose, select, create, createScope, frameActions, frameContext, startFrameView });
 })();

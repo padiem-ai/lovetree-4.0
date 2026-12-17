@@ -386,3 +386,88 @@ test('#2794 순간 추가 문맥: 탭·주소·제목·메모·시작·길이·�
   });
 });
 
+
+test('#2832 지도 배치: 공개+소개 켬·끔 모두 옮겨 저장하고 비공개는 거절한다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const TREE = '11111111-1111-4111-8111-111111111111';
+    const SHARE = 'public-test-000000000001';
+    const workspace = assistWorkspace({ tree: { id: TREE }, patch: { m7: { date: '2019-02-01' }, m8: { date: '2019-02-07' } } });
+    const answers = { 'tree-review': body => body.map?.check_only ? { status: 'ok', map_ready: true } : {
+      status: 'ok', findings: [{ kind: 'scattered_moments', moment_ids: ['m3', 'm5'], branch_id: 'm2', reason: '같은 무대' }],
+      proposals: [{ type: 'branch_move', moment_id: 'm3', branch_id: 'm2' }], considered: 8, remaining: 0 } };
+    const { context, page, frame, record } = await openAssist(browser, base,
+      { width: 1440, height: 900, workspace, treeId: TREE, view: 'track56-network.html', answers });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      let publicTrees = [{ treeId: TREE, shareId: SHARE }];
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: publicTrees } }));
+      await page.route('**/api/ai-assist/status', route => route.fulfill({ json: {
+        enabled: true, screenContextEnabled: true, toolExecutionEnabled: true, reviewEnabled: true } }));
+      await frame.waitForFunction(() => window.__lt?.labels().length > 0);
+      const panel = page.locator('#assist-panel');
+      const card = panel.locator('[data-tool="move_map_layout"]');
+      // 저장이 서버까지 끝났는지: 가짜 서버가 그 저장(PUT)을 받은 뒤, 셸이 '확인 끝(synced)·저장 안 됨 없음'으로 돌아올 때까지.
+      // '저장 안 됨' 글자만 보면 셸이 아직 저장을 시작하지 않은 순간에도 통과한다 — 그때 다음 질문을 보내면
+      // 지도 도구는 저장 중(dirty·syncing)인 문서라 미리보기를 열지 않는다(#2838 CI 실패).
+      const waitSaved = async (putsBefore, check, label) => {
+        const deadline = Date.now() + 10000;
+        while (!(record.puts.length > putsBefore && check(record.workspace.state.trees[0]))) {
+          assert.ok(Date.now() < deadline, label + ' 저장 요청(PUT)이 오지 않았다');
+          await new Promise(done => setTimeout(done, 20));
+        }
+        await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1' &&
+          !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+      };
+      const settle = () => frame.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        window.__lt?.resize?.();
+      });
+      const openPanel = async () => {
+        if (!await panel.isVisible()) await frame.locator('.lt-screen-toolbar .lt-assist-entry').click();
+        await panel.waitFor({ state: 'visible' });
+        await settle();
+      };
+      const sendQuestion = async () => {
+        const input = panel.locator('textarea[enterkeyhint="send"]');
+        await input.fill('흩어진 무대들을 오른쪽에 모아 줘');
+        await panel.locator('.lt-assist-send').click();
+      };
+      const moveAndUndo = async (expectedId, label) => {
+        await openPanel();
+        const putsBefore = record.puts.length;
+        await sendQuestion();
+        await card.locator('[data-step="preview"]').click({ timeout: 5000 });
+        await card.locator('[data-step="confirm"]').waitFor({ timeout: 5000 });
+        const sent = record.assistCalls.filter(call => call.body?.map && call.body.map.check_only === false).at(-1).body;
+        assert.deepEqual(sent.map, { share_id: expectedId, check_only: false }, label + ' 지도 확인 요청');
+        await card.locator('[data-step="confirm"]').click();
+        const undo = page.locator('#undo-feedback:not([hidden]) button');
+        await undo.waitFor({ timeout: 5000 });
+        await panel.waitFor({ state: 'hidden', timeout: 5000 });
+        await waitSaved(putsBefore, tree => !!tree.mapLayout, label + ' 자리');
+        assert.deepEqual(Object.keys(record.workspace.state.trees[0].mapLayout?.views?.network?.points || {}).sort(), ['m3', 'm5'], label + ' 저장된 자리');
+        const putsMoved = record.puts.length;
+        await undo.click();
+        await page.waitForFunction(() => !window.LT41?.tree?.mapLayout, null, { timeout: 5000 });
+        await waitSaved(putsMoved, tree => !tree.mapLayout, label + ' 되돌리기');
+        await page.waitForFunction(() => document.getElementById('undo-feedback')?.hidden === true, null, { timeout: 5000 });
+      };
+      // 공개+소개 켬: 살아 있는 공유 주소로 옮긴다.
+      await moveAndUndo(SHARE, '공개+소개 켬');
+      // 공개+소개 끔(공유 주소 없는 공개 트리): 트리 id로 옮긴다.
+      publicTrees = [{ treeId: TREE, shareId: TREE }];
+      await moveAndUndo(TREE, '공개+소개 끔');
+      // 비공개: 지금처럼 거절하고 미리보기 카드도 부르지 않는다.
+      publicTrees = [];
+      await openPanel();
+      const callsBefore = record.assistCalls.length;
+      await sendQuestion();
+      await panel.getByText('공개 상태인 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).last().waitFor({ timeout: 5000 });
+      assert.equal(await card.count(), 0);
+      assert.equal(record.assistCalls.length, callsBefore, '비공개는 지도 점검 요청을 보내지 않는다');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+});

@@ -394,7 +394,7 @@ function bindBoardOrderControls() {
   $('#undoBtn').onclick = undo;
   $('#redoBtn').onclick = redo;
   updateBoardHistoryControls();
-  document.addEventListener('keydown', event => {
+  boardScope.on(document, 'keydown', event => {
     if (event.defaultPrevented || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'z') return;
     if (event.target.closest?.('input,textarea,select') || event.target.isContentEditable ||
         document.querySelector('dialog[open],.lt-lightbox,#addModal.open,#editModal.open')) return;

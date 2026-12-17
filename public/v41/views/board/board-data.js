@@ -254,5 +254,5 @@ function bindBoardSaveReplies() {
     }
     if (e.data.ok === false)
       toast(e.data.error || (window.LT41_I18N?.t('board.serverSaveFailed') ?? '서버에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
-  });
+  }, { signal: boardScope.signal });
 }

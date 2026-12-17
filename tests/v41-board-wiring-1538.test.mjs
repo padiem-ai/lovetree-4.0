@@ -68,6 +68,7 @@ test('#1538 배선: 한 번 누르면 한 번만 처리하고 같은 요소에 �
   const c = { id: 'c1', a: 'a', b: 'b' };
   const context = {
     window: { LT41_I18N: globalThis.LT41_I18N }, document, $, innerWidth: 390, connections: [c],
+    boardScope: { on: (target, ...rest) => target.addEventListener(...rest) },
     defaultPinStyle: 'pearl', defaultCardStyle: 'photo',
     moveViaConnection: x => calls.push('move:' + x.id),
     pulseConnection(x, after) { calls.push('pulse:' + x.id); after?.(); },
@@ -225,6 +226,7 @@ test('#790 보드 테마 토스트는 en에서 영어로 나온다', () => {
   try {
     const context = {
       window: { LT41_I18N: globalThis.LT41_I18N }, document: doc,
+      boardScope: { on: (target, ...rest) => target.addEventListener(...rest) },
       $: selector => selector === '#themeGrid' ? nodes.get('themeGrid') : undefined,
       innerWidth: 390, connections: [],
       paintThemeBadge: () => calls.push('badge'),

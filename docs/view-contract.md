@@ -65,6 +65,8 @@
 | --- | --- | --- | --- | --- |
 | 서재 | `shelf` | `shelf` (그 밖: `carousel`) | `public/v41/views/shelf/shelf-views.mjs` | 서재 책 목록(#1376 약속 그대로) |
 | 첫 화면 | `home` | `orbit` | `v41/home-views.mjs` | `examples`·`momentList`·`recent`·`cardsKind`·`signedIn`·`readOnly` |
+| 트리 | `tree` | `tree` | `public/v41/views/tree/tree.js` 끝 | `tree`·`selected`·`readOnly`·`source` (`frameContext`) |
+| 보드 | `board` | `pinboard` | `public/v41/views/board/board-view.js` | `tree`·`selected`·`readOnly`·`source` (`frameContext`) |
 
 ### 첫 화면: 어떤 순간을 받나
 
@@ -80,8 +82,25 @@
 기본 보기(궤도)는 `v41/home.js`의 `mountHomeOrbit` 한 덩어리다. 궤도 위에 얹는 순간 창·안내·차림·새 소식 줄까지 들어 있다.
 새 시안이 이 가운데 일부(예: 순간 창)를 그대로 쓰려면, 그 부분을 `mountHomeOrbit` 밖 공용 코드로 먼저 꺼내야 한다.
 
+### 트리에서 아직 기본 보기 안에 남은 것
+
+기본 보기는 `tree.js`의 `mountTreeDefault` 한 덩어리다. 나무 그림뿐 아니라 화면 도구 줄 연결, 오른쪽 판(자세히 보기), 길 이어 보기, 이름 바꾸기, 셸 메시지 받기까지 들어 있다.
+새 시안이 도구 줄이나 오른쪽 판을 그대로 쓰려면 그 부분을 `mountTreeDefault` 밖 공용 코드로 먼저 꺼내야 한다. 트리 맞춤 자리(화면 위치 기억)는 기본 보기가 기존 값 그대로 쓴다.
+
+### 보드: 스스로 그리는 화면에 보기를 끼우는 법
+
+보드는 문서가 뜰 때 `board/*.js` 묶음이 스스로 그린다. 그래서 기본 보기(`pinboard`)의 `mount`는 비어 있고, 그 묶음이 창·문서에 건 리스너·관찰자·타이머를 `boardScope` 한 곳에 맡겨 `destroy` 한 번으로 푼다.
+
+- 고르는 일은 `startFrameView({ screen, host, source, types })`가 한다(`view-registry`). 기본 보기를 골랐으면 문서를 그대로 둔다.
+- 다른 보기를 골랐으면 기본 보기를 정리하고(`destroy`), 문서 몸통을 숨긴 칸(`[data-view-off]`)으로 옮긴 뒤 새 자리(`[data-view-host]`)에 그 보기를 붙인다.
+- 알아 둘 한계: 지금은 기본 보기가 먼저 뜬 다음 자리를 넘긴다(처음부터 기본 보기를 건너뛰지는 않는다). 새 시안을 실제로 붙이는 단계에서 묶음 불러오기를 보기 안으로 옮기면 이 한 박자가 없어진다.
+- 보드 안에서 새 리스너를 걸 때는 `addEventListener` 대신 `boardScope.on(target, type, handler)`를 쓴다. 셸 메시지는 `addEventListener('message', …, { signal: boardScope.signal })` 꼴을 지킨다(메시지 검사 도구가 이 꼴만 알아본다).
+- 아직 기본 보기 안에 남은 것: 카드 놓기·끌기, 꾸미기, 큰 화면 보기, 순서 바꾸기, 자세히 보기 판, 도구 줄 연결. 새 시안이 이 가운데 일부를 그대로 쓰려면 그 부분을 공용 코드로 먼저 꺼내야 한다.
+
 ## 시험
 
 - 약속 자체: `tests/view-contract.test.mjs` (등록·선택·정리 묶음, 기본 보기와 가짜 보기에 같은 시험).
 - 첫 화면: `tests/v41-home-open-mine.test.mjs`(공용 동작), `tests/v41-home-back-1289.test.mjs`(화면에 가짜 보기를 끼워 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0).
+- 트리: `tests/v41-tree-tag-small-862.test.mjs`의 `#1375 트리 보기 틀`(기본 보기가 공용 등록으로 붙는지 + 가짜 보기로 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0). 프레임 화면은 `checkFrameViews` 한 벌로 같은 시험을 돌린다.
+- 보드: `tests/v41-board-frame-height-2328.test.mjs`의 `#1375 보드 보기 틀`(같은 도우미, 같은 시험). 기본 보기를 고른 문서는 그대로이고 다른 보기를 고른 문서만 자리를 넘기는지는 `tests/view-contract.test.mjs`가 브라우저 없이도 본다.
 - 가짜 보기 도우미: `tests/helpers/view-probe.mjs`. 화면 코드를 고치지 않고 등록·선택만으로 끼운다. 새 화면에 틀을 깔면 같은 도우미로 같은 시험을 돌린다.

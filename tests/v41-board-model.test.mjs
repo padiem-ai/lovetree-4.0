@@ -229,8 +229,8 @@ test('18. 정지 배선: 셸이 decor-paused를 토글하고, CSS가 장식 애�
   const CSS = fs.readFileSync(new URL('../public/v41/views/board/board.css', import.meta.url), 'utf8');
   assert.match(EXTRAS, /LT58Model\.decorationMotion\(\{\s*pan:\s*!!pan,\s*pinch:\s*!!pinch,\s*dragging:\s*!!drag,\s*touches:\s*boardTouches\.size\s*\}\)/, '판정 한 벌을 쓴다');
   assert.match(EXTRAS, /classList\.toggle\('decor-paused'/, '클래스 토글이 있다');
-  assert.match(EXTRAS, /addEventListener\('pointerdown',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 대면 적용');
-  assert.match(EXTRAS, /addEventListener\('pointerup',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 떼면 해제');
+  assert.match(EXTRAS, /boardScope\.on\(window,\s*'pointerdown',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 대면 적용');
+  assert.match(EXTRAS, /boardScope\.on\(window,\s*'pointerup',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 떼면 해제');
   assert.match(CSS, /body\.decor-paused \.pin::after\{animation-play-state:paused\}/, 'the rendered pin pulse pauses while moving');
 });
 

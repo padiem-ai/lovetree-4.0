@@ -15,7 +15,7 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 }
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
-export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, reviewEnabled = false, shares = [], init } = {}) {
+export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, reviewEnabled = false, shares = [], treeId = 't1', init } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   if (init) await context.addInitScript(init);
@@ -54,7 +54,7 @@ export async function openAssist(browser, base, { width = 1440, height = 900, th
   });
   const page = await context.newPage();
   await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
-  await page.waitForFunction(() => window.LT41?.tree?.id === 't1', null, { timeout: 20000 });
+  await page.waitForFunction((id) => window.LT41?.tree?.id === id, treeId, { timeout: 20000 });
   await page.evaluate((file) => document.querySelector('[data-view="' + file + '"]').click(), view);
   await page.waitForFunction((file) => {
     const view = document.querySelector('#view');

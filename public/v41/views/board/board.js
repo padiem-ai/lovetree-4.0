@@ -24,7 +24,7 @@ addEventListener('message', e => {
   if (e.origin !== location.origin || e.data?.type !== globalThis.LT41_MSG.boardTheme) return;
   setBoardTheme(e.data.value);
   paintBoardBgMenu();
-});
+}, { signal: boardScope.signal });
 
 paintBoardBgMenu();
 const bgBtn = document.getElementById('boardBgBtn'),
@@ -83,7 +83,7 @@ addEventListener('message', e => {
   if (e.origin !== location.origin || e.data?.type !== globalThis.LT41_MSG.motion) return;
   boardMotionOff = !!e.data.paused;
   cardLayer.classList.toggle('motion-off', boardMotionOff);
-});
+}, { signal: boardScope.signal });
 
 let connections = projectBoardConnections();
 // #2356: 보드 저장이 보낼 칸을 고르기 위한 기준 — 불러온 순간마다 _boardKnown과
@@ -210,16 +210,16 @@ let sizeQueueFor = '';
 let dotScale = 1;
 
 // Tab이 창 밖 카드로 넘어가면 그 카드를 먼저 그린다(다음·이전 순간의 노드를 붙인 뒤 브라우저가 초점을 옮긴다).
-document.addEventListener('keydown', e => {
+boardScope.on(document, 'keydown', e => {
   if (e.key !== 'Tab' || boardBootHold || !isWindowed()) return;
   const card = e.target.closest?.('#cardLayer .card[data-id]');
   if (!card) return;
   const at = moments.findIndex(m => String(m.id) === card.dataset.id) + (e.shiftKey ? -1 : 1);
   if (at >= 0 && at < moments.length) syncCardNodes({ extra: [moments[at].id] });
 }, true);
-addEventListener('resize', () => syncCardNodes());
+boardScope.on(window, 'resize', () => syncCardNodes());
 // 시작 자리 계산이 오지 않는 예외에서도 판은 보인다.
-setTimeout(() => markBoardViewReady({ force: true }), 4000);
+boardScope.timeout(() => markBoardViewReady({ force: true }), 4000);
 // #2047: 시작 자리 계산이 한 번 더 예약돼 있으면(board-extras.js가 40ms 뒤에 다시 계산한다) 그 계산까지 끝난 뒤에 판을 보인다.
 // 먼저 보였다가 다시 계산한 자리가 다르면 카드가 움직이고, 넓은 화면에서는 판 여백(fitWideSurfaceBackground의 left)이 다시 써져
 // 판 전체가 밀린 것으로 잡힌다(자체 실행기 1440 정원 CLS 0.0116).
@@ -253,10 +253,10 @@ bindBoardDetailControls();
 // #2238(대표 결정 12-06 23:06): 상세 판 여닫힘에 맞춰 카드 자리 폭을 한 번만 다시 잡는다.
 // 클래스 변화 하나에 배치 한 번 — 열기·닫기 어느 쪽이든 두 번 다시 배치하지 않는다.
 boardDetailAreaIsOpen = boardDetailPanelOpen();
-new MutationObserver(() => syncBoardDetailArea()).observe($('#detail'), { attributes: true, attributeFilter: ['class'] });
+boardScope.observe(new MutationObserver(() => syncBoardDetailArea()), $('#detail'), { attributes: true, attributeFilter: ['class'] });
 $('#fitBtn').onclick = fitAllByUser;
 $('#fullscreenBtn').onclick = () => { if (document.fullscreenElement) { document.exitFullscreen?.(); return; } (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.reject()).catch(() => {}); };
-document.addEventListener('fullscreenchange', () => { const fsBtn = $('#fullscreenBtn'); const fsOn = document.fullscreenElement; const fsText = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenText' : 'board.enterFullscreenText'); if (fsText) fsBtn.textContent = fsText; const fsAria = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenAria' : 'board.enterFullscreenAria'); if (fsAria) fsBtn.setAttribute('aria-label', fsAria); });
+boardScope.on(document, 'fullscreenchange', () => { const fsBtn = $('#fullscreenBtn'); const fsOn = document.fullscreenElement; const fsText = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenText' : 'board.enterFullscreenText'); if (fsText) fsBtn.textContent = fsText; const fsAria = window.LT41_I18N?.t(fsOn ? 'board.exitFullscreenAria' : 'board.enterFullscreenAria'); if (fsAria) fsBtn.setAttribute('aria-label', fsAria); });
 $('#resetBtn').onclick = fitAllByUser;
 // #601: '날짜순 | 내 배치' 전환 — '정렬 되돌리기'를 대체한다. 전환은 저장 자리를 지우지 않는다.
 // 읽기 전용에서는 끌어 꽂기가 없어 '내 배치'가 '날짜순'과 같아진다 — 전환 자체는 막지 않는다(보기 모드).
@@ -265,7 +265,7 @@ $('#minusBtn').onclick = () => zoomAtCenter(Math.max(0.38, view.z - 0.1));
 $('#plusBtn').onclick = () => zoomAtCenter(Math.min(1.45, view.z + 0.1));
 
 // 넓은 화면의 최근 순간 버튼도 보드에서 사용하는 상세 열기를 그대로 호출한다.
-addEventListener('lt-wide-open-moment', e => {
+boardScope.on(window, 'lt-wide-open-moment', e => {
   const id = e.detail?.id;
   if (moments.some(m => m.id === id)) selectMoment(id, true);
 });

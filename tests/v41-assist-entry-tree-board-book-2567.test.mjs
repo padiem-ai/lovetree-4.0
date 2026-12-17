@@ -674,7 +674,7 @@ test('#2622 지도 배치: 제안·미리보기·취소·확인·되돌리기와
         await click('confirm');
         await card.waitFor({ state: 'detached', timeout: 5000 });
         await askTool(page, question);
-        await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).last().waitFor({ timeout: 5000 });
+        await panel.getByText('공개 상태인 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).last().waitFor({ timeout: 5000 });
         assert.equal(await card.count(), 0);
         assert.deepEqual(await positions(), await original());
         assert.equal(record.assistCalls.filter(c => !c.body.map?.check_only).length, 3);
@@ -903,7 +903,7 @@ mapTest('다른 사람이 공개한 지도 방문 중에는 자리 제안도 점
   await panel.locator('textarea[enterkeyhint="send"]').waitFor({ timeout: 5000 });
   const before = await positions();
   await askTool(page, '이 순간을 위로 옮겨 줘');
-  await panel.getByText('공개한 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).waitFor({ timeout: 5000 });
+  await panel.getByText('공개 상태인 내 지도에서만 자리를 옮길 수 있어요.', { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await panel.locator('[data-tool="move_map_layout"]').count(), 0);
   assert.deepEqual(await positions(), before);
   // #2622: 남의 지도에는 자동 배치로 되돌리기 단추가 없고, 저장을 청해도 셸이 막는다.
