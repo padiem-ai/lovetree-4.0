@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeEl } from './helpers/fake-dom.mjs';
-import { placeRows, renderPlaceChips, readLastPlace, rememberPlace, INBOX_PLACE, NEW_PLACE, LAST_PLACE_KEY } from '../public/v41/shell/place-chips.mjs';
+import { placeRows, renderPlaceChips, placeChipLabels, readLastPlace, rememberPlace, INBOX_PLACE, NEW_PLACE, LAST_PLACE_KEY } from '../public/v41/shell/place-chips.mjs';
 
 const doc = { createElement: tag => fakeEl({ tagName: tag }) };
 const host = () => fakeEl({ children: [], replaceChildren(...kids) { this.children = kids; } });
@@ -26,7 +26,7 @@ test('칩 그리기: 고른 칩만 aria-checked, 더 보기·+ 새 트리 만들
   const box = host();
   const picked = [];
   let more = 0;
-  const { rows, folded } = placeRows([tree('in', 0, true), ...['b', 'c', 'd', 'e', 'f'].map((id, i) => tree(id, 9 - i))]);
+  const { rows, folded } = placeRows([{ ...tree('in', 0, true), name: '모아둔 순간' }, ...['b', 'c', 'd', 'e', 'f'].map((id, i) => tree(id, 9 - i))]);
   renderPlaceChips(box, { doc, rows, folded, chosen: 'c', labels: { inbox: '모아둔 순간', more: '더 보기', newTree: '+ 새 트리 만들기' }, onPick: id => picked.push(id), onMore: () => { more += 1; } });
   const kids = box.children;
   assert.equal(kids[0].textContent, '모아둔 순간');
@@ -37,6 +37,34 @@ test('칩 그리기: 고른 칩만 aria-checked, 더 보기·+ 새 트리 만들
   kids[1].onclick(); kids.at(-1).onclick(); kids.at(-2).onclick();
   assert.deepEqual(picked, ['b', NEW_PLACE]);
   assert.equal(more, 1);
+});
+
+test('#2830 이름을 바꾼 inbox 트리는 사용자 이름을 쓰고, 자리표 칩만 기본 이름을 쓴다', () => {
+  // 트리 하나에 칩 하나 — 이름을 바꾼 inbox 트리를 기본 이름 '모아둔 순간'으로 덮지 않는다.
+  const renamed = { id: 't-bts', name: 'BTS', inbox: true, count: 8 };
+  assert.deepEqual(placeChipLabels([renamed, { id: 't-skz', name: '스트레이 키즈 무대', inbox: false }], { labels: { inbox: '모아둔 순간' } }), ['BTS', '스트레이 키즈 무대']);
+  const { rows } = placeRows([{ id: 't-skz', name: '스트레이 키즈 무대', inbox: false, count: 2 }], { withInbox: true });
+  assert.deepEqual(placeChipLabels(rows, { labels: { inbox: '모아둔 순간' } }), ['모아둔 순간', '스트레이 키즈 무대'], '아직 없으면 자리표 칩에만 기본 이름');
+  const box = host();
+  renderPlaceChips(box, { doc, rows: placeRows([renamed]).rows, chosen: 't-bts', labels: { inbox: '모아둔 순간', newTree: '+ 새 트리 만들기' } });
+  assert.deepEqual(box.children.map(kid => kid.textContent), ['BTS', '+ 새 트리 만들기'], '이름을 바꾼 inbox 트리 칩은 하나, 이름은 사용자 것');
+});
+
+test('#2830 임시 보관함과 이름이 같은 내 트리가 있으면 inbox 칩에 꼬리표를 붙여 둘을 구분한다', () => {
+  const labels = { inbox: '모아둔 순간', inboxMarked: '모아둔 순간 (임시 보관함)', newTree: '+ 새 트리 만들기' };
+  // (1) 아직 inbox 트리가 없고, 이름이 '모아둔 순간'인 일반 트리가 있을 때: 자리표(@inbox) + 일반 트리
+  const noInbox = placeRows([{ id: 't-same', name: '모아둔 순간', inbox: false, count: 3 }, { id: 't-other', name: '명장면 하이라이트 후보', inbox: false, count: 1 }], { withInbox: true });
+  assert.deepEqual(noInbox.rows.map(row => row.id), [INBOX_PLACE, 't-same', 't-other']);
+  assert.deepEqual(placeChipLabels(noInbox.rows, { labels }), ['모아둔 순간 (임시 보관함)', '모아둔 순간', '명장면 하이라이트 후보']);
+  // (2) 기본 이름 inbox 트리와 이름이 같은 일반 트리가 함께 있을 때: inbox 트리 쪽에 꼬리표
+  const withInbox = placeRows([{ id: 't-in', name: '모아둔 순간', inbox: true, count: 0 }, { id: 't-same', name: '모아둔 순간', inbox: false, count: 3 }], { withInbox: true });
+  assert.deepEqual(placeChipLabels(withInbox.rows, { labels }), ['모아둔 순간 (임시 보관함)', '모아둔 순간']);
+  // (3) 이름이 겹치지 않으면 꼬리표를 붙이지 않는다(기본 표시 그대로)
+  const plain = placeRows([{ id: 't-in', name: '모아둔 순간', inbox: true, count: 0 }, { id: 't-other', name: '명장면 하이라이트 후보', inbox: false, count: 1 }], { withInbox: true });
+  assert.deepEqual(placeChipLabels(plain.rows, { labels }), ['모아둔 순간', '명장면 하이라이트 후보']);
+  const box = host();
+  renderPlaceChips(box, { doc, rows: noInbox.rows, chosen: INBOX_PLACE, labels });
+  assert.deepEqual(box.children.map(kid => kid.textContent), ['모아둔 순간 (임시 보관함)', '모아둔 순간', '명장면 하이라이트 후보', '+ 새 트리 만들기'], '같은 이름 칩 두 개가 나란히 보이지 않는다');
 });
 
 test('지난번 담은 곳: 함께 쓰는 열쇠에 기억하고, 옛 자세한 추가 열쇠도 읽는다', () => {

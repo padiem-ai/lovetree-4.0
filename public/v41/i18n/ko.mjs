@@ -3079,6 +3079,7 @@ export default {
   'momentAdd.expand': '▶ 크게 보기',
   'momentAdd.treeTitle': '어디에 담을까요?',
   'momentAdd.newTreeChip': '+ 새 트리 만들기',
+  'momentAdd.inboxMarked': '모아둔 순간 (임시 보관함)',
   'momentAdd.newTreeName': '새 트리 이름',
   'momentAdd.newTreeNeeded': '새 트리 이름을 적어 주세요.',
   'momentAdd.moreTrees': '더 보기',

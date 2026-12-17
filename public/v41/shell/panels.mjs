@@ -23,6 +23,7 @@ import {createMomentDraft} from './moment-draft.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {createWorkspaceApi} from '../api.mjs';
 import {placeRows, renderPlaceChips, NEW_PLACE, readLastPlace, rememberPlace} from './place-chips.mjs';
+import {quickTreeName} from '../quick-add.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
 // 저장 판정이 같은 뜻을 말하도록 한 문장으로 둔다. 칸을 비우면 링크 없이 저장하는 길을 알려 준다.
@@ -410,7 +411,8 @@ export function createPanels(deps) {
     if (!addTreeId || addTreeId === current?.id) return current;
     return addTrees().find(tree => tree.id === addTreeId) || current;
   }
-  function addTreeName(tree) { return displayTreeTitle(String(tree?.title || tree?.subject || '') || t('shell.tree')); }
+  // #2830: 쉬운 추가와 같은 이름 규칙(기본 이름 '모아둔 순간'만 번역, 사용자가 바꾼 이름은 그대로).
+  function addTreeName(tree) { return displayTreeTitle(quickTreeName(tree, t('shell.tree'))); }
   function defaultAddTreeId() {
     const current = window.LT41?.tree?.id || '';
     if (parentChoice) return current;
@@ -457,7 +459,7 @@ export function createPanels(deps) {
     const { rows, folded } = placeRows(trees, { chosen, showAll: showAllTrees, withInbox: false });
     renderPlaceChips($('editor-tree-chips'), {
       doc: document, rows, folded, chosen,
-      labels: { inbox: t('quickAdd.inbox'), more: t('momentAdd.moreTrees'), newTree: t('momentAdd.newTreeChip') },
+      labels: { inbox: t('quickAdd.inbox'), inboxMarked: t('momentAdd.inboxMarked'), more: t('momentAdd.moreTrees'), newTree: t('momentAdd.newTreeChip') },
       onPick: id => pickAddTree(id === NEW_PLACE ? '' : id),
       onMore: () => { showAllTrees = true; renderTreeChips(); }
     });

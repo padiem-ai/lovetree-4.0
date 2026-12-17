@@ -3076,6 +3076,7 @@ export default {
   'momentAdd.expand': '▶ Watch larger',
   'momentAdd.treeTitle': 'Where should it go?',
   'momentAdd.newTreeChip': '+ Make a new tree',
+  'momentAdd.inboxMarked': 'Collected moments (inbox)',
   'momentAdd.newTreeName': 'New tree name',
   'momentAdd.newTreeNeeded': 'Enter a name for the new tree.',
   'momentAdd.moreTrees': 'More',
