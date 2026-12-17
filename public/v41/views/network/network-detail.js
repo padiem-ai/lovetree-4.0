@@ -142,6 +142,8 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const { clean } = autoTitleOf(n);
     $('vTitle').textContent = clean;
     const media = detailMediaHTML(n);
+    try { $('viewerMedia')._ltMarkerCleanup?.(); } catch {}
+    $('viewerMedia')._ltMarkerCleanup = null;
     $('viewerMedia').innerHTML =
       media ||
       `<div class="detail-label" style="padding:22px">${escHtml(tr('map.noViewerMedia', {}, '크게 볼 사진이나 영상이 없어요'))}</div>`;
@@ -170,7 +172,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     }
     if (descriptor?.kind === 'youtube' && descriptor.videoId) {
       // 사용자가 재생 표시 또는 크게 보기를 누른 뒤에만 iframe 하나를 만듭니다.
-      void import('/v41/book-usability.mjs').then(({ embedUrl }) => {
+      void Promise.all([import('/v41/book-usability.mjs'), import('/v41/moment-markers.mjs')]).then(([{ embedUrl }, markers]) => {
         if (serial !== mapViewerSerial || !v.classList.contains('open')) return;
         const root = $('viewerMedia').querySelector('.lt-media');
         const body = root?.querySelector('.lt-media-body');
@@ -179,16 +181,45 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
           if (root) window.LTMedia?.applyNoEmbed?.(root);
           return;
         }
+        const segments = markers.segmentsForViewer({ url: source, videoId: descriptor.videoId, platform: 'youtube' }, window);
         const iframe = document.createElement('iframe');
         iframe.className = 'lt-yt-frame';
         const src = new URL(embed);
         if (!autoplay) src.searchParams.set('autoplay', '0');
+        // #2814: 이 영상에 담은 순간들이 있으면 재생기와 IFrame API로 현재 시각·구간 이동을 주고받는다.
+        if (segments.length) {
+          src.searchParams.set('enablejsapi', '1');
+          src.searchParams.set('origin', location.origin);
+        }
         iframe.src = src.href;
         iframe.title = n.title || tr('map.youtubeVideoTitle', {}, 'YouTube 영상');
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         body.replaceChildren(iframe);
+        if (segments.length) {
+          $('viewerMedia')._ltMarkerCleanup?.();
+          const markerHost = document.createElement('div');
+          markerHost.className = 'lt-moment-markers';
+          markerHost.dataset.ltMarkers = '1';
+          body.after(markerHost);
+          let bridge = null, bar = null;
+          const seek = segment => {
+            if (bridge) bridge.seekAndPlay(segment.start);
+            if (bar) bar.setCurrentTime(segment.start);
+          };
+          bar = markers.createMomentMarkerBar(markerHost, { segments, onSeek: seek, currentTime: 0 });
+          bridge = markers.youtubeMarkerBridge(iframe, {
+            origin: src.origin,
+            onTime: time => bar?.setCurrentTime(time),
+            win: window
+          });
+          $('viewerMedia')._ltMarkerCleanup = () => {
+            bridge?.cleanup();
+            bar?.destroy();
+            markerHost.remove();
+          };
+        }
       }).catch(() => {
         if (serial === mapViewerSerial) {
           const root = $('viewerMedia').querySelector('.lt-media');
@@ -217,6 +248,8 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const v = $('ltViewer');
     if (!v.classList.contains('open')) return;
     consumeMapOverlay('ltViewer');
+    try { $('viewerMedia')._ltMarkerCleanup?.(); } catch {}
+    $('viewerMedia')._ltMarkerCleanup = null;
     $('viewerMedia').querySelectorAll('video').forEach(video => video.pause());
     // #1378: 숨겨 둔 iframe에서 소리가 이어지지 않도록 DOM 자체를 해제합니다.
     $('viewerMedia').replaceChildren();
