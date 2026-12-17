@@ -1,7 +1,7 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
 // #1096: 잇기 모듈이 없거나 꺼져 있을 때의 빈 연결(기존 입력은 그대로 돈다).
 const NO_CONNECT = Object.freeze({ active: false, dragging: false, pointerDown: () => false, pointerMove: () => false, pointerUp: () => false, cancelDrag() {}, tap: () => false, keyDown: () => false });
-function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight,connect=NO_CONNECT }) {
+function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown=()=>true,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight,flightSwipe=()=>false,connect=NO_CONNECT }) {
   let {BOX,vw,vh}=initialBounds;
   function zoomAt(f, cx = vw / 2, cy = vh / 2) {
     cancelFlight();
@@ -82,7 +82,14 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     touchPts.delete(e.pointerId);
     if (touchPts.size < 2) pinch = null;
   };
+  // #2240 2단계: 날아가는 동안 손가락·펜으로 지도를 좌우로 밀면 다음·이전 순간으로 넘긴다. 그냥 누르면 예전처럼 끝낸다.
+  let flightTouch = null;
   canvas.addEventListener('pointerdown', e => {
+    if (state.flight && e.pointerType !== 'mouse') {
+      flightTouch = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+      return;
+    }
+    flightTouch = null;
     cancelFlight();
     if (e.isPrimary) touchPts.clear(); // 새 동작의 첫 손가락 — 놓친 떼기가 남긴 점을 지운다.
     touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -163,6 +170,14 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     scheduleDraw();
   });
   canvas.addEventListener('pointerup', e => {
+    if (flightTouch) {
+      const begin = flightTouch;
+      flightTouch = null;
+      if (begin.id !== e.pointerId || !state.flight) return;
+      const dx = e.clientX - begin.x, dy = e.clientY - begin.y;
+      if (!flightSwipe(dx, dy) && Math.abs(dx) < 7 && Math.abs(dy) < 7) cancelFlight();
+      return;
+    }
     endPointer(e);
     if (connect.pointerUp(e)) {
       state.drag = false;
@@ -200,6 +215,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     }
   });
   canvas.addEventListener('pointercancel', e => {
+    flightTouch = null;
     endPointer(e);
     connect.cancelDrag();
     state.drag = false;

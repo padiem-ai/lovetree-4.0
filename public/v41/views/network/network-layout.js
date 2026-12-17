@@ -530,6 +530,9 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     v = normView(v);
     if (state.view === v) return;
     cancelFlight();
+    // 날아가며 보기의 금색 길은 그 보기의 선 위에만 뜻이 있다 — 보기를 바꾸면 지운다.
+    state.flightTrail = new Set();
+    state.flightLit = null;
     state.view = v;
     storeView(v);
     document.body.dataset.ltView = v;
