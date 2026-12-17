@@ -51,7 +51,8 @@ const SampleApi=(()=>{
   // end 0 은 길이를 모르는 통째로(밖에서 재생이 막힌 영상, 생방송)뿐이다.
   if(!(0<=start&&start<=hit)||end>360000||!(hit<end||(whole&&start===0&&hit===0&&end===0)))throw bad();
   let key=m.momentKey;
-  if(!isKey(key)||used.has(key))key=token(8);
+  // 순간 번호: 샘플이 만든 11자와, 2 연결에서 4.x 순간 아이디(80자까지)를 함께 받는다.
+  if(!(typeof key==='string'&&/^[\w-]{1,80}$/.test(key))||used.has(key))key=token(8);
   used.add(key);
   return {momentKey:key,id:m.id,start,hit,end,whole,out,note:tidy(m.note,160),memo:tidyMemo(m.memo),shape:tidy(m.shape,8),
    vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64)};
@@ -84,7 +85,8 @@ const SampleApi=(()=>{
   if(owner!==name)delete tree.loose;
   return {...tree,key,who:owner,mine:owner===name,characterId:lemon(db,owner)};
  }
- function anyTree(db,key){const row=isKey(key)&&db.trees[key];if(!row)throw new Stop(404);return row}
+ // 트리 번호: 샘플이 만든 11자와, 2 연결에서 4.x 트리 아이디(80자까지)를 함께 받는다.
+ function anyTree(db,key){const row=typeof key==='string'&&/^[\w-]{1,80}$/.test(key)&&Object.hasOwn(db.trees,key)&&db.trees[key];if(!row)throw new Stop(404);return row}
  const SHELF=/^s\d{1,2}$/;   // 대문의 트리(limone/data.js): 순간은 거기에, 댓글과 마음만 여기에
  function spotOwner(db,p){
   if(SHELF.test(String(p.treeKey))&&isKey(p.momentKey))return null;
@@ -390,16 +392,25 @@ const SampleApi=(()=>{
     setSession(name);
     return who(db,name);
    }
-   const job=Object.hasOwn(work,method)?work[method]:null;
-   if(!job)throw new Stop(404);
-   const answer=job(db,name,p);
+   const answer=job(db,name,method,p);
    save(db);
-   return JSON.parse(JSON.stringify(answer));
-  }catch(error){
-   if(error instanceof Stop)throw Error(String(error.status));
-   if(error instanceof TypeError||error instanceof RangeError)throw Error('400');
-   throw error;
-  }
+   return answer;
+  }catch(error){throw plain(error)}
  }
- return Object.freeze({call});
+ function job(db,name,method,p){
+  const work1=Object.hasOwn(work,method)?work[method]:null;
+  if(!work1)throw new Stop(404);
+  return JSON.parse(JSON.stringify(work1(db,name,p)));
+ }
+ function plain(error){
+  if(error instanceof Stop)return Error(String(error.status));
+  if(error instanceof TypeError||error instanceof RangeError)return Error('400');
+  return error;
+ }
+ // 2 연결(server-api.js): 같은 규칙을 저장 없이 주어진 묶음(db) 위에서만 돌린다. 저장은 부른 쪽이 4.x 서버에 한다.
+ function run(db,name,method,data={}){
+  const p=JSON.parse(JSON.stringify(data??{}));
+  try{return job(db,name,method,p)}catch(error){throw plain(error)}
+ }
+ return Object.freeze({call,run,blank:empty});
 })();

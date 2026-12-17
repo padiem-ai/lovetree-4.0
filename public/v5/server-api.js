@@ -1,0 +1,308 @@
+// 러브트리 5 (2 연결): 4.x 서버에 붙는 층. account.js 의 call(method,data) 약속을 sample-api.js 와 똑같이 지킨다.
+// - 로그인·세션은 4.x 그대로(/auth/login · /auth/logout · /api/account). 별명 입력은 쓰지 않는다.
+// - 트리는 4.1 이 읽는 같은 워크스페이스(/api/workspace)에 4.1 형식으로 저장한다. 같은 계정이면 4.1 과 5 에서 같은 트리가 보인다.
+// - 둘러보기는 공개 순간(/api/public/moments)만, 남의 트리는 공개 링크(/api/public/shares/<id>)로만 연다.
+// - 4.x 에 칸이 없는 5 전용 값(멈춤 지점·모양·세로·메모·서랍·보기 모양)은 이 기기의 localStorage 에만 둔다.
+// 바꾸는 일의 규칙(값 다듬기·권한)은 샘플 층(SampleApi.run)을 그대로 쓰고, 바뀐 트리만 4.1 형식으로 옮겨 서버에 보낸다.
+'use strict';
+const ServerApi=(()=>{
+ const YT=/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/;
+ const SHARE=/^[A-Za-z0-9_-]{20,64}$/;
+ const NEXT_KEY='lt5.next';
+ const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
+ // 샘플 규칙이 돌아가는 쪽에서 쓰는 이름. 서버 모드에서 남과 비교하는 일은 없으므로 한 이름이면 된다.
+ const ME='me';
+ let mode='';        // '' 아직 모름 · 'server' · 'none'(4.x 서버가 없다 → 샘플 층)
+ let me=null;        // {name, characterId}
+ let doc=null;       // {revision, subject, trees}
+ let domain=null;
+
+ class Stop extends Error{constructor(status){super(String(status));this.status=status}}
+ const fail=status=>new Stop(status);
+
+ // ---------- 서버와 말하기 ----------
+ let refreshing=null;
+ async function refresh(){
+  refreshing??=fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(r=>r.ok).catch(()=>false).finally(()=>{refreshing=null});
+  return refreshing;
+ }
+ async function http(path,{method='GET',body,retry=true}={}){
+  const init={method,credentials:'same-origin',headers:{accept:'application/json'}};
+  if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
+  let res;
+  try{res=await fetch(path,init)}catch{throw fail(503)}
+  // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
+  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false});
+  const type=res.headers.get('content-type')||'';
+  const data=type.includes('application/json')?await res.json().catch(()=>null):null;
+  if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;throw e}
+  return data;
+ }
+
+ // 이 주소 뒤에 4.x 서버가 있는가. JSON 으로 답하면 있다(로그인 안 했으면 401 JSON). 미리 보기 서버처럼 HTML 이나 404 면 없다.
+ async function probe(){
+  if(mode)return mode==='server';
+  try{
+   const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'}});
+   const json=(res.headers.get('content-type')||'').includes('application/json');
+   mode=json&&[200,401,403].includes(res.status)?'server':'none';
+   if(mode==='server')me=res.status===200?await person():null;
+  }catch{mode='none'}
+  return mode==='server';
+ }
+ async function person(){
+  let handle='';
+  try{handle=(await http('/api/account/handle'))?.handle||''}catch{}
+  return {name:handle||'나',characterId:lemon()};
+ }
+
+ // ---------- 이 기기에만 두는 5 전용 값 ----------
+ const extraKey=()=>'lt5.extra.'+(doc?.subject||'');
+ function extras(){try{const v=JSON.parse(localStorage.getItem(extraKey())||'null');return v&&typeof v==='object'&&v.trees?v:{trees:{}}}catch{return {trees:{}}}}
+ function setExtras(v){try{localStorage.setItem(extraKey(),JSON.stringify(v))}catch{}}
+ function lemon(){try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:LEMONS[0]}catch{return LEMONS[0]}}
+
+ // ---------- 워크스페이스 ----------
+ async function domainReady(){domain??=await import('/v41/domain.mjs');return domain}
+ async function load(){
+  const got=await http('/api/workspace?features=bound-writes,delta-writes');
+  doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[]};
+  return doc;
+ }
+ async function ready(){if(!me)throw fail(401);return doc||load()}
+ let clientSeq=0;
+ const clientKey=()=>'v5-'+(crypto.randomUUID?.()||Date.now().toString(36)+'-'+(++clientSeq));
+ async function write(upsert,remove=[]){
+  // 4.1 과 같은 검사를 먼저 돌려, 서버가 받지 않을 모양은 보내지 않는다.
+  const d=await domainReady();
+  try{d.validateState({version:1,trees:upsert,prefs:{}})}catch{throw fail(400)}
+  const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
+  doc.revision=got.revision;
+  const ids=new Set(upsert.map(t=>t.id));
+  doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
+ }
+
+ // ---------- 4.1 트리 ↔ 5 트리 ----------
+ const videoOf=m=>{const hit=typeof m?.url==='string'&&m.url.match(YT);return hit?hit[1]:''};
+ function walk(moments){
+  // 부모를 따라 펼친 순서(시작 순간부터, 같은 부모 아래는 저장된 차례대로).
+  const kids=new Map(),out=[],seen=new Set();
+  for(const m of moments){const k=m.parentId??null;if(!kids.has(k))kids.set(k,[]);kids.get(k).push(m)}
+  const stack=[...(kids.get(null)||[])].reverse();
+  while(stack.length){const m=stack.pop();if(seen.has(m.id))continue;seen.add(m.id);out.push(m);stack.push(...(kids.get(m.id)||[]).slice().reverse())}
+  for(const m of moments)if(!seen.has(m.id))out.push(m);
+  return out;
+ }
+ const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
+ function toV5Moment(m,e={}){
+  const id=videoOf(m);
+  if(!id)return null;
+  const s=Number.isInteger(m.startSeconds)?m.startSeconds:null,en=Number.isInteger(m.endSeconds)?m.endSeconds:null;
+  let start,hit,end,whole=false;
+  // 이 기기에 남긴 소수점 구간이 서버 값과 맞으면 그것을, 다르면(4.1 에서 고쳤으면) 서버 값을 쓴다.
+  const keep=e&&Number.isFinite(e.start)&&Number.isFinite(e.end)&&(e.whole?s===null&&en===null:Math.floor(e.start)===(s??0)&&Math.max(Math.floor(e.start)+1,Math.ceil(e.end))===en);
+  if(keep){({start,end}=e);whole=!!e.whole;hit=Number.isFinite(e.hit)&&e.hit>=start&&(e.hit<end||whole)?e.hit:start}
+  else if(s===null&&en===null){start=hit=end=0;whole=true}
+  else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
+  return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,160),memo:cut(e.memo,160),
+   shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
+   videoTitle:cut(m.mediaMetadata?.title||m.title,64)};
+ }
+ function toV5(tree,ex={}){
+  const em=ex.moments||{};
+  const moments=walk(tree.moments||[]).map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
+  if(!moments.length)return null;
+  const out={name:cut(tree.title||tree.subject,64)||'내 트리',kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  if(ex.looks)out.looks=ex.looks;
+  if(ex.play)out.play=ex.play;
+  if(ex.open)out.open=true;
+  return out;
+ }
+ const sameOrder=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+ function toV41(v5,old){
+  // 5 의 트리를 4.1 형식으로. 4.1 에만 있는 값(감정·날짜·연결·표지·지도 배치·유튜브가 아닌 순간)은 그대로 둔다.
+  const clock=new Date().toISOString(),today=clock.slice(0,10);
+  const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
+  const shownBefore=walk(before).filter(m=>videoOf(m)).map(m=>m.id);
+  const hidden=before.filter(m=>!videoOf(m));
+  const ids=v5.moments.map(m=>m.momentKey);
+  const keep=new Set([...ids,...hidden.map(m=>m.id)]);
+  // 남은 옛 순간들의 차례가 그대로면 옛 부모를 지키고(가지도 그대로), 차례를 바꿨으면 한 줄로 다시 잇는다.
+  const kept=shownBefore.filter(id=>keep.has(id));
+  const order=sameOrder(kept,ids.filter(id=>byId.has(id)));
+  const upTo=id=>{let p=byId.get(id)?.parentId??null;while(p&&!keep.has(p))p=byId.get(p)?.parentId??null;return p};
+  const moments=v5.moments.map((m,i)=>{
+   const base=byId.get(m.momentKey)||null;
+   const same=base&&videoOf(base)===m.id;
+   const url=same?base.url:(m.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+m.id;
+   const rec={...(base||{}),id:m.momentKey,url,
+    title:same&&base.title?base.title:(m.videoTitle||''),
+    note:base&&cut(base.note,160)===m.note?base.note:m.note,
+    emotion:base?.emotion??'',date:base?.date||today,relation:base?.relation??'',
+    links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
+    parentId:base&&order?upTo(m.momentKey):(i?ids[i-1]:null)};
+   if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
+   if(!rec.mediaMetadata&&(m.videoTitle||m.vertical))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
+   delete rec.startSeconds;delete rec.endSeconds;
+   if(!m.whole){rec.startSeconds=Math.floor(m.start);rec.endSeconds=Math.max(rec.startSeconds+1,Math.ceil(m.end))}
+   return rec;
+  });
+  const rest=hidden.map(m=>({...m,parentId:upTo(m.id),links:(m.links||[]).filter(x=>keep.has(x))}));
+  const all=[...moments,...rest];
+  // 시작 순간은 하나: 부모 없는 순간이 여럿이면 첫 순간 아래로 잇는다.
+  const root=all.find(m=>m.parentId===null)||all[0];
+  root.parentId=null;
+  for(const m of all)if(m!==root&&m.parentId===null)m.parentId=root.id;
+  const title=cut(v5.name,100)||'내 트리';
+  const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
+  Object.assign(tree,{title,moments:all,updatedAt:clock});
+  if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
+  return tree;
+ }
+ function extrasOf(v5){
+  const moments={};
+  for(const m of v5.moments)moments[m.momentKey]={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||''};
+  const out={kind:v5.kind||'basic',skin:v5.skin||'mind',loose:v5.loose||[],moments};
+  if(v5.looks)out.looks=v5.looks;
+  if(v5.play)out.play=v5.play;
+  if(v5.open)out.open=true;
+  return out;
+ }
+ const decorate=(key,tree,mine,who)=>({...tree,key,who,mine,characterId:mine?lemon():LEMONS[0],
+  moments:tree.moments.map(m=>({...m,comments:0,likes:0,liked:false}))});
+
+ // ---------- 일 ----------
+ const MINE=new Set(['save','add','change','order','rename','remove','restore','looks','look','loose','detach','attach','carry']);
+ async function change(method,p,again=true){
+  await ready();
+  const ex=extras();
+  const db=SampleApi.blank();
+  const before={};
+  // 새로 심기는 트리가 필요 없고, 나머지는 그 트리 하나만 샘플 규칙에 올린다.
+  const target=method==='save'?null:doc.trees.find(t=>t.id===p.treeKey);
+  if(method!=='save'){
+   const v5=target&&toV5(target,ex.trees[target.id]);
+   if(!v5)throw fail(404);
+   db.trees[target.id]={name:ME,data:v5,at:0};
+   before[target.id]=JSON.stringify(v5);
+  }
+  // 도전 링크(놀이)는 아직 4.x 에 잇지 않았다.
+  const answer=SampleApi.run(db,ME,method,method==='save'?{...p,dare:'',visitor:''}:p);
+  const upsert=[],kept={};
+  for(const [key,row] of Object.entries(db.trees)){
+   if(before[key]===JSON.stringify(row.data))continue;
+   const old=doc.trees.find(t=>t.id===key)||null;
+   const tree=toV41(row.data,old);
+   if(!old)tree.id=key;
+   upsert.push(tree);kept[key]=extrasOf(row.data);
+  }
+  if(upsert.length){
+   try{await write(upsert)}
+   catch(e){
+    // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다.
+    if(again&&e.status===409&&e.code==='revision_conflict'){await load();return change(method,p,false)}
+    throw e;
+   }
+   const all=extras();Object.assign(all.trees,kept);setExtras(all);
+  }
+  return answer;
+ }
+ async function mineList(){
+  await load();
+  const ex=extras();
+  return [...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
+   .map(t=>{const v=toV5(t,ex.trees[t.id]);return v&&decorate(t.id,v,true,me.name)}).filter(Boolean);
+ }
+ async function oneTree(key){
+  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);return decorate(t.id,v,true,me.name)}}
+  if(typeof key!=='string'||!SHARE.test(key))throw fail(404);
+  // 남의 트리는 주인이 만든 공개 링크로만 연다(비공개 순간은 서버가 이미 뺐다).
+  const got=await http('/api/public/shares/'+encodeURIComponent(key));
+  const v=got?.tree&&toV5(got.tree,{});
+  if(!v)throw fail(404);
+  return decorate(key,v,false,got.share?.owner?.handle||'');
+ }
+ async function browse(){
+  // 둘러보기: 트리 순서와 범위는 4.x 사람 목록(#2828 규칙: 사람당 카드 한 장, 새 사람 자리, AI 명예회원 상한)이 정하고,
+  // 각 트리의 순간은 공개 순간 목록에서 채운다(주인이 공개하고 소개를 켠 트리의 순간만 서버가 준다).
+  // 사람 목록이 없는 서버면 공개 순간만으로 같은 링크끼리 묶는다.
+  const trees=new Map();
+  const take=got=>{
+   for(const it of Array.isArray(got?.items)?got.items:[]){
+    if(typeof it?.videoId!=='string'||!/^[\w-]{11}$/.test(it.videoId)||!SHARE.test(it.shareId||''))continue;
+    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,en=Number.isInteger(it.endSeconds)?it.endSeconds:null;
+    const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
+    if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||'러브트리',kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
+    const tree=trees.get(it.shareId);
+    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false});
+   }
+  };
+  const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(()=>null),http('/api/public/moments?limit=30')]);
+  take(feed);
+  const cards=Array.isArray(people?.items)?people.items.filter(p=>SHARE.test(p?.card?.shareId||'')):null;
+  if(!cards)return {trees:[...trees.values()],shelf:{},follows:[]};
+  // 사람 카드의 트리가 공개 순간 목록에 아직 없으면 그 트리의 순간만 따로 묻는다.
+  await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>http('/api/public/moments?limit=12&shareId='+encodeURIComponent(p.card.shareId)).then(take,()=>null)));
+  const out=[];
+  for(const p of cards){
+   const tree=trees.get(p.card.shareId);
+   if(!tree||!tree.moments.length)continue;
+   out.push({...tree,name:cut(p.card.title,64)||tree.name,who:p.owner?.handle||tree.who});
+  }
+  return {trees:out,shelf:{},follows:[]};
+ }
+ async function open(p){
+  // 둘러보기에 보이기 = 4.1 의 공개 + 소개 켜기 + 공개 링크 하나. 끄면 소개만 끈다(링크와 공개 상태는 4.1 에서 정한다).
+  await ready();
+  const tree=doc.trees.find(t=>t.id===p.treeKey);
+  if(!tree)throw fail(404);
+  const id=encodeURIComponent(tree.id);
+  if(p.on!==true){await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:false}});return true}
+  await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
+  const list=await http('/api/shares');
+  if(!(list?.shares||[]).some(s=>s.treeId===tree.id&&s.status==='active')){
+   const view='book';
+   const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
+   await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:preview.previewToken}});
+  }
+  await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:true}});
+  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  return true;
+ }
+ function enter(){
+  // 4.x 로그인으로 보낸다. 돌아올 자리는 이 탭에만 적어 둔다(로그인 주소의 next 는 /v5/ 만 받는다).
+  try{const here=location.pathname+location.search;if(here.startsWith('/v5/'))sessionStorage.setItem(NEXT_KEY,here)}catch{}
+  location.assign('/auth/login?next='+encodeURIComponent('/v5/'));
+  return new Promise(()=>{});
+ }
+ async function leave(){
+  await fetch('/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
+  me=null;doc=null;return null;
+ }
+
+ // account.js 의 call(method,data) 와 같은 약속: 성공하면 JSON 값, 실패하면 Error(상태 번호).
+ async function call(method,data={}){
+  const p=JSON.parse(JSON.stringify(data??{}));
+  try{
+   if(method==='current'){await probe();if(me&&!me.name)me=await person();return me?{...me,characterId:lemon()}:null}
+   if(method==='enter')return enter();
+   if(method==='leave')return leave();
+   if(method==='lemon'){if(!me)throw fail(401);if(!LEMONS.includes(p.characterId))throw fail(400);try{localStorage.setItem('lt5.lemon',p.characterId)}catch{}return true}
+   if(method==='list')return me?mineList():[];
+   if(method==='tree')return oneTree(p.treeKey);
+   if(method==='browse')return browse();
+   if(method==='open')return open(p);
+   if(MINE.has(method))return await change(method,p);
+   // 댓글·마음·팔로우·알림·가져가기·놀이는 다음 단계에서 4.x 에 잇는다. 지금은 비어 있다고 답하고, 쓰는 일은 받지 않는다.
+   if(['comments','follows','news'].includes(method))return [];
+   if(method==='read')return true;
+   throw fail(501);
+  }catch(error){
+   if(error instanceof Stop){const e=Error(String(error.status));e.code=error.code||'';throw e}
+   throw error;
+  }
+ }
+ // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
+ function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
+ return Object.freeze({call,probe,back,mode:()=>mode});
+})();

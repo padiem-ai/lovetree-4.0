@@ -134,7 +134,8 @@ const LT=(()=>{
    $('joinName').textContent=tree?'내 공간에 심기':'로그인';$('nickGo').textContent=tree?'심기':'들어가기';$('joinLemon').hidden=!!next?.planted;
    d.dataset.step='who';if(!d.open)d.showModal()
  }
- $('join').querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{$('join').dataset.step='nick';$('nickName').value='';$('nickName').focus()});
+ // 2 연결: 4.x 서버에 붙어 있으면 별명 대신 4.x 로그인으로 간다(구글·이메일 고르기는 그 화면에서). 담아 둔 초안은 돌아와서 심는다.
+ $('join').querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{if(account.server()){account.enter();return}$('join').dataset.step='nick';$('nickName').value='';$('nickName').focus()});
  $('join').querySelector('form').onsubmit=async e=>{
    e.preventDefault();
    const name=$('nickName').value.trim();
@@ -203,6 +204,12 @@ const LT=(()=>{
    paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    try{await Store.load()}catch{toast('내 공간을 열 수 없어요')}
+   // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
+   const back=account.back();
+   if(back&&Store.nick){
+     history.replaceState(null,'',back);
+     if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});return}catch{toast('다시 시도해 주세요')}
+   }
    const raw=location.hash.replace(/=+$/,'');
    if(raw){
      const id=Store.give(raw);
