@@ -44,7 +44,9 @@ export const BOOKMARK_ENTRY_ID = 'bookmark-import-open';
 export const BOOKMARK_ENTRY_LEAD = '이미 모아 둔 영상이 있나요?';
 export const BOOKMARK_ENTRY_LABEL = '북마크에서 가져오기';
 export function mountBookmarkEntry({ $, document: doc = globalThis.document, onOpen } = {}) {
-  const host = $?.('write-easy');
+  // #2788 후속: 쉬운 추가 아래 고정 줄(#quick-bottom-links)이 있으면 그 줄에 단추만 둔다.
+  const links = $?.('quick-bottom-links');
+  const host = links || $?.('write-easy');
   if (!host?.append || !doc?.createElement) return null;
   const line = doc.createElement('p');
   line.className = 'quick-drop-hint bookmark-entry';
@@ -56,6 +58,7 @@ export function mountBookmarkEntry({ $, document: doc = globalThis.document, onO
   button.className = 'quick-refine';
   button.textContent = said('write.bookmarkAction', BOOKMARK_ENTRY_LABEL);
   button.addEventListener('click', () => { onOpen?.(); });
+  if (links) { links.append(button); return button; }
   line.append(lead, button);
   host.append(line);
   return button;
@@ -66,7 +69,9 @@ export const PLAYLIST_ENTRY_ID = 'playlist-import-open';
 export const PLAYLIST_ENTRY_LEAD = '유튜브 재생목록에 모아 둔 영상이 있나요?';
 export const PLAYLIST_ENTRY_LABEL = '재생목록에서 가져오기';
 export function mountPlaylistEntry({ $, document: doc = globalThis.document, onOpen } = {}) {
-  const host = $?.('write-easy');
+  // #2788 후속: 쉬운 추가 아래 고정 줄(#quick-bottom-links)이 있으면 그 줄에 단추만 둔다.
+  const links = $?.('quick-bottom-links');
+  const host = links || $?.('write-easy');
   if (!host?.append || !doc?.createElement) return null;
   const line = doc.createElement('p');
   line.className = 'quick-drop-hint playlist-entry';
@@ -78,6 +83,7 @@ export function mountPlaylistEntry({ $, document: doc = globalThis.document, onO
   button.className = 'quick-refine';
   button.textContent = t('quickAdd.playlistAction');
   button.addEventListener('click', () => { onOpen?.(); });
+  if (links) { links.append(button); return button; }
   line.append(lead, button);
   host.append(line);
   return button;

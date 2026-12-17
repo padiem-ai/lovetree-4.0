@@ -24,7 +24,7 @@ function fixtureTree() {
   return tree;
 }
 
-test('쉬운 추가 담겨요 줄과 담기 단추 사이 간격', { skip: skip || !REQUIRE ? skip || 'LT_QUICK_GAP_REQUIRE=1 일 때 실행' : false }, async () => {
+test('쉬운 추가 담을 곳 칸과 아래 고정 줄 사이 간격', { skip: skip || !REQUIRE ? skip || 'LT_QUICK_GAP_REQUIRE=1 일 때 실행' : false }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -53,14 +53,15 @@ test('쉬운 추가 담겨요 줄과 담기 단추 사이 간격', { skip: skip 
           return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), hidden: el.hidden };
         };
         return {
-          line: r('#quick-tree-line'),
+          line: r('#quick-place-note'),
           noticeRow: r('.quick-notice-row'),
           tagline: r('#quick-tagline'),
           submit: r('#quick-submit')
         };
       });
+      // #2788 후속: 담을 곳 칩 줄·설명 한 줄 아래에 담기 단추가 있는 아래 고정 줄이 온다(겹치지 않고 멀지 않게).
       const gap = m.submit.top - m.line.bottom;
-      assert.equal(gap, 16, `${width}에서 담겨요 줄과 담기 단추 사이 16px`);
+      assert.ok(gap >= 0 && gap <= 48, `${width}에서 담을 곳 설명과 담기 단추 사이 ${gap}px`);
       assert.equal(m.noticeRow.h, 0, '빈 안내 줄은 접힌다');
       results.push({ width, ...m, gap });
       if (SHOT) { mkdirSync(SHOT, { recursive: true }); await page.screenshot({ path: path.join(SHOT, `quick-gap-${width}.png`) }); }

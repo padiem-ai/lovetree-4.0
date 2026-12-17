@@ -31,7 +31,6 @@ test('#1580 테마 밖의 가운데 창에 전체 변경을 강제하지 않는�
 test('#1580 이어지는 순간 표지·제목을 함께 보여 준다',()=>{
  for(const id of ['editor-parent-summary','editor-parent-thumb','editor-parent-title','editor-parent-fallback']) assert.ok(html.includes('id="'+id+'"'),id);
  assert.match(panels,/function paintEditorParentSummary\(parent\)/);
- assert.match(panels,/paintEditorParentSummary\(mode === 'add' \? m : null\)/);
  assert.match(css,/#editor-parent-title\{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis/);
 });
 

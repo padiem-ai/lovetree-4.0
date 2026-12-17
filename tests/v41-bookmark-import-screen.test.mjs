@@ -268,21 +268,22 @@ test('#822 북마크에서 가져오기 화면: 입구 → 미리보기 → 담�
       const shot = async (name) => { if (SHOT) { mkdirSync(SHOT, { recursive: true }); await page.screenshot({ path: path.join(SHOT, `822-${name}-${width}-${theme}.png`) }); } };
       await page.goto(`${origin}/v41/?account=1#shelf`, { waitUntil: 'load' });
       await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
-      // ① 입구: 쉬운 추가 탭 아래 한 줄.
+      // ① 입구: 쉬운 추가 아래 고정 줄(#quick-bottom-links)의 짧은 링크(#2788).
       await openWritePanel(page);
       const entry = await page.evaluate(() => {
         const button = document.getElementById('bookmark-import-open');
-        const line = button?.closest('p');
+        const line = button?.closest('#quick-bottom-links');
         const submit = document.getElementById('quick-submit').getBoundingClientRect();
         const r = button.getBoundingClientRect();
-        return { text: line?.textContent, top: r.top, bottom: r.bottom, height: r.height, submitBottom: submit.bottom, inView: r.bottom <= innerHeight, panelOverflow: document.getElementById('write-panel').scrollWidth - document.getElementById('write-panel').clientWidth };
+        return { text: button?.textContent, inLinks: !!line, top: r.top, bottom: r.bottom, height: r.height, submitBottom: submit.bottom, inView: r.bottom <= innerHeight, panelOverflow: document.getElementById('write-panel').scrollWidth - document.getElementById('write-panel').clientWidth };
       });
-      assert.equal(entry.text, '이미 모아 둔 영상이 있나요? 북마크에서 가져오기', `${label}: 입구 문구`);
+      assert.equal(entry.text, '북마크에서 가져오기', `${label}: 입구 문구(짧은 링크)`);
+      assert.ok(entry.inLinks, `${label}: 입구는 쉬운 추가 아래 고정 줄에 있다`);
       assert.ok(entry.height >= 44, `${label}: 입구 단추 높이 ${entry.height}`);
       assert.ok(entry.top >= entry.submitBottom, `${label}: 입구는 담기 단추 아래(겹치지 않음)`);
       assert.ok(entry.inView, `${label}: 입구가 스크롤 없이 보인다`);
       assert.ok(entry.panelOverflow <= 0, `${label}: 순간 추가 창 가로 넘침 ${entry.panelOverflow}`);
-      await measure(page, '#write-easy .bookmark-entry', `${label} 입구`);
+      await measure(page, '#quick-bottom-links', `${label} 입구`);
       await shot('1-entry');
       // ② 처음: 창은 한 장 — 가져오기 창이 뜨면 순간 추가 창은 닫힌다.
       await page.click('#bookmark-import-open');

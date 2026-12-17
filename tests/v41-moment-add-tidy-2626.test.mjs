@@ -1,9 +1,10 @@
 // #2626 순간 추가 정리(2~13): 모아둔 순간 기본·★ 늘 열릴 트리·우리 모양 목록, 칸 안쪽 테두리,
-// 'OO에 담겨요' 강조, 스크롤 막대, 담기 단추 이름, 쉬운 추가→확인 창 트리 넘김, 단추 아래 여백,
-// 자세한 추가 한 줄 안내·영상 바꾸기 자리, (선택) 표기, 감정 드롭메뉴+사용자 감정 저장, 미리보기 카드 한 줄.
+// 'OO에 담겨요' 강조, 스크롤 막대, 담기 단추 이름, 쉬운 추가→자세한 추가 넘김, 단추 아래 여백,
+// (#2788: 자세한 추가 새 설계 — 이어짐 칸·트리 칩·장면 설명·저장 세 경우), (선택) 표기, 감정 드롭메뉴+사용자 감정 저장, 미리보기 카드 한 줄.
 // LT_2626_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment, EMOTIONS } from '../public/v41/domain.mjs';
@@ -66,17 +67,28 @@ async function openApp(browser, base, { width = 1440, height = 900, theme = 'nig
 }
 
 async function openWritePanel(page) {
-  const opened = await page.evaluate(() => {
-    if (document.getElementById('write-panel')?.open === true) return true;
-    for (const id of ['write-menu', 'mobile-add']) {
-      const el = document.getElementById(id);
-      if (el && el.offsetParent !== null) { el.click(); return true; }
-    }
-    document.getElementById('write-menu')?.click();
-    return false;
+  // 새로고침 직후에는 단추가 늦게 붙을 수 있어, 한 번 눌러 열리지 않으면 잠시 뒤 한 번 더 누른다.
+  const press = () => page.evaluate(() => {
+    if (document.getElementById('write-panel')?.open === true) return;
+    const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const el = ['write-menu', 'mobile-add'].map((id) => document.getElementById(id)).find(shown);
+    (el || document.getElementById('write-menu'))?.click();
   });
-  void opened;
-  await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+  const opened = (timeout) => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout }).then(() => true, () => false);
+  await press();
+  if (await opened(5000)) return;
+  await press();
+  if (!(await opened(10000))) throw new Error('쓰기 창이 열리지 않는다');
+}
+
+// 저장은 서버로 조금 늦게 간다 — 가짜 서버 상태에 원하는 값이 생길 때까지 기다린다.
+async function waitStored(pick, timeout = 15000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const got = pick();
+    if (got || Date.now() > end) return got;
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
 }
 
 async function closeWritePanel(page) {
@@ -96,50 +108,108 @@ async function withApp(t, options, run) {
   finally { await app.ctx.close().catch(() => {}); }
 }
 
-test('#2626 기본 선택은 모아둔 순간이고 ★ 트리가 다음 열림에 골라진다', { skip: SKIP, timeout: 180000 }, async (t) => {
-  await withApp(t, {}, async ({ page, errors }) => {
-    await openWritePanel(page);
-    assert.equal(await page.locator('#quick-tree-button').textContent(), '모아둔 순간', '처음 열면 모아둔 순간이 골라져 있다');
-    const line = await page.evaluate(() => {
-      const span = document.querySelector('.quick-tree-name');
-      const css = getComputedStyle(span);
-      return { text: span?.textContent, weight: css.fontWeight, color: css.color, lineColor: getComputedStyle(document.getElementById('quick-tree-line')).color };
+const chipBottom = (page, host) => page.evaluate((sel) => {
+  const chips = [...document.querySelectorAll(`${sel} .lt-place-chip`)];
+  return { count: chips.length, bottom: Math.max(...chips.map((chip) => chip.getBoundingClientRect().bottom)), h: innerHeight };
+}, host);
+
+for (const [width, height] of [[1280, 800], [390, 844]]) {
+  test(`#2788 쉬운 추가 ${width}: 담을 곳 칩이 첫 화면에 보이고, 고른 곳에 맞춰 설명·단추 글자가 바뀐다`, { skip: SKIP, timeout: 180000 }, async (t) => {
+    await withApp(t, { width, height }, async ({ page, state, errors }) => {
+      await openWritePanel(page);
+      await page.waitForSelector('#quick-place-chips .lt-place-chip');
+      const inbox = state.stored.trees.find((tree) => tree.inbox);
+      const second = state.stored.trees.find((tree) => !tree.inbox);
+      const first = await chipBottom(page, '#quick-place-chips');
+      assert.ok(first.count >= 3 && first.bottom <= first.h, '처음 열면 칩이 스크롤 없이 보인다: ' + JSON.stringify(first));
+      assert.equal(await page.locator('#quick-place-chips [aria-checked="true"]').getAttribute('data-place-id'), inbox.id, '지난번 담은 곳이 없으면 모아둔 순간');
+      assert.equal(await page.locator('#quick-place-note').textContent(), '트리를 정하기 전 잠시 두는 곳이에요. 나중에 트리로 옮길 수 있어요.');
+      assert.equal(await page.locator('#quick-submit').textContent(), '모아둔 순간에 담기');
+      await page.fill('#quick-url', URL_OK);
+      await page.waitForSelector('.quick-preview-expand', { timeout: 10000 });
+      const row = await page.evaluate(() => {
+        const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+        return { thumb: Math.round(box('.quick-preview-media')?.width || 0), preview: Math.round(box('#quick-preview').height), clamp: getComputedStyle(document.querySelector('.quick-preview-title')).webkitLineClamp };
+      });
+      assert.ok(row.thumb > 0 && row.thumb <= 170, '썸네일은 작은 한 줄 크기: ' + JSON.stringify(row));
+      assert.ok(row.preview <= 150, '큰 썸네일 없이 작은 줄(썸네일 90 + 여백): ' + JSON.stringify(row));
+      assert.equal(row.clamp, '2', '제목은 두 줄까지');
+      await page.locator(`#quick-place-chips [data-place-id="${second.id}"]`).click();
+      assert.equal(await page.locator('#quick-submit').textContent(), '두 번째 트리에 담기', '단추 글자가 고른 트리를 따른다');
+      const after = await chipBottom(page, '#quick-place-chips');
+      const submit = await page.evaluate(() => { const b = document.getElementById('quick-submit').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: innerHeight }; });
+      const note = await page.evaluate(() => {
+        const n = document.getElementById('quick-place-note'); const nb = n.getBoundingClientRect(); const bb = document.getElementById('quick-bottom').getBoundingClientRect(); const easy = document.getElementById('write-easy');
+        return { text: n.textContent.trim(), top: Math.round(nb.top), bottom: Math.round(nb.bottom), barTop: Math.round(bb.top), h: innerHeight, scroll: easy.scrollTop, sh: easy.scrollHeight, ch: easy.clientHeight };
+      });
+      assert.ok(note.text && note.top >= 0 && note.bottom <= note.barTop, '고른 곳 설명 줄이 아래 고정 줄에 가리지 않고 보인다: ' + JSON.stringify(note));
+      if (width === 1280) assert.ok(after.bottom <= after.h, '주소를 넣은 뒤에도 칩이 보인다: ' + JSON.stringify(after));
+      assert.ok(submit.top >= 0 && submit.bottom <= submit.h + 1, '담기 단추가 화면 안에 보인다: ' + JSON.stringify(submit));
+      assert.ok(await page.locator('#quick-to-detailed').isVisible(), '자세한 추가로 가는 링크');
+      assert.ok(await page.locator('#quick-bottom-links #playlist-import-open').isVisible(), '재생목록에서 가져오기');
+      assert.ok(await page.locator('#quick-bottom-links #bookmark-import-open').isVisible(), '북마크에서 가져오기');
+      if (process.env.LT_2788_SHOT_DIR) await page.screenshot({ path: path.join(process.env.LT_2788_SHOT_DIR, `easy-add-${width}.png`) });
+      assert.deepEqual(errors, []);
     });
-    assert.equal(line.text, '모아둔 순간');
-    assert.ok(['700', '800', 'bold'].includes(line.weight), '트리 이름은 굵게: ' + line.weight);
-    assert.notEqual(line.color, line.lineColor, '트리 이름만 금색이다');
-    await page.locator('#quick-tree-button').click();
-    const names = await page.locator('#quick-tree-list .quick-tree-option-name').allTextContents();
-    assert.deepEqual(names, ['모아둔 순간', '두 번째 트리'], '모아둔 순간이 목록 맨 위');
-    // 두 번째 트리 ★를 켠다.
-    await page.locator('#quick-tree-list .quick-tree-option').nth(1).locator('.quick-tree-star').click();
-    assert.equal(await page.locator('#quick-tree-list .quick-tree-option').nth(1).locator('.quick-tree-star').getAttribute('aria-pressed'), 'true', '★ 켜짐');
-    assert.equal(await page.locator('#quick-tree-button').textContent(), '모아둔 순간', '켜는 것만으로는 지금 고른 트리가 바뀌지 않는다');
-    await page.keyboard.press('Escape');
-    await closeWritePanel(page);
+  });
+}
+
+test('#2788 쉬운 추가 + 새 트리 만들기: 빈 이름은 막고, 이름이 있으면 그 트리의 시작 순간으로 담는다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withApp(t, { width: 1280, height: 800 }, async ({ page, state, errors }) => {
+    const visibility = [];
+    page.on('request', (req) => { if (/\/api\/trees\/[^/]+\/visibility$/.test(new URL(req.url()).pathname)) visibility.push(req.method()); });
     await openWritePanel(page);
-    assert.equal(await page.locator('#quick-tree-button').textContent(), '두 번째 트리', '다음 열림에는 ★ 트리가 골라져 있다');
+    await page.fill('#quick-url', 'https://www.youtube.com/watch?v=easynew2788');
+    await page.locator('#quick-place-chips [data-place-id="@new"]').click();
+    assert.ok(await page.locator('#quick-new-tree-name').isVisible(), '이름 칸이 바로 아래 열린다');
+    assert.equal(await page.locator('#quick-new-tree-public').isChecked(), false, '공개는 기본 꺼짐');
+    assert.equal(await page.locator('#quick-submit').textContent(), '새 트리 만들고 담기');
+    const before = state.stored.trees.length;
+    await page.locator('#quick-submit').click();
+    assert.ok((await page.locator('#quick-error').textContent()).trim(), '빈 이름이면 이유를 보인다');
+    await page.waitForTimeout(500);
+    assert.equal(state.stored.trees.length, before, '빈 이름으로는 담지 않는다');
+    await page.fill('#quick-new-tree-name', '쉬운 새 트리');
+    await page.locator('#quick-new-tree-public').check();
+    await page.locator('#quick-submit').click();
+    const made = await waitStored(() => state.stored.trees.find((tree) => tree.subject === '쉬운 새 트리'));
+    assert.ok(made, '이름대로 새 트리를 만든다');
+    assert.equal(made.moments.length, 1);
+    assert.equal(made.moments[0].parentId, null, '이 순간이 새 트리의 시작 순간이다');
+    assert.ok(await waitStored(() => visibility.length > 0, 10000), '공개를 켜면 저장 뒤 공개로 바꾼다');
     assert.deepEqual(errors, []);
   });
 });
 
-test('#2626 쉬운 추가에서 고른 트리가 확인 창(고쳐서 담기)으로 넘어간다', { skip: SKIP, timeout: 180000 }, async (t) => {
-  await withApp(t, {}, async ({ page, errors }) => {
+test('#2788 쉬운 추가 → 자세한 추가: 주소와 고른 곳을 들고 가고, 자세한 추가 칩도 1280×800 첫 화면에 보인다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withApp(t, { width: 1280, height: 800 }, async ({ page, state, errors }) => {
+    const second = state.stored.trees.find((tree) => !tree.inbox);
     await openWritePanel(page);
-    assert.equal(await page.locator('#quick-submit').textContent(), '바로 담기', '바로 저장 단추 이름');
-    assert.equal(await page.locator('#quick-scout').textContent(), '고쳐서 담기', '확인 창 단추 이름');
-    await page.locator('#quick-tree-button').click();
-    await page.locator('#quick-tree-list .quick-tree-option').nth(1).locator('.quick-tree-option-name').click();
     await page.fill('#quick-url', URL_OK);
-    await page.waitForFunction(() => document.querySelector('#quick-preview-title')?.textContent || document.querySelector('.quick-preview-title')?.textContent, null, { timeout: 10000 }).catch(() => {});
-    await page.locator('#quick-scout').click();
-    await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    const picked = await page.evaluate(() => {
-      const tree = window.LT41.trees.find((entry) => entry.id !== window.LT41.trees.find((t) => t.inbox)?.id);
-      return { wanted: tree?.id, shown: document.getElementById('scout-tree')?.value };
-    });
-    assert.ok(picked.wanted, '두 번째 트리가 있다');
-    assert.equal(picked.shown, picked.wanted, '확인 창의 담을 트리는 쉬운 추가에서 고른 트리다');
+    await page.locator(`#quick-place-chips [data-place-id="${second.id}"]`).click();
+    await page.locator('#quick-to-detailed').click();
+    await page.waitForSelector('#editor-tree-pick:not([hidden])', { timeout: 10000 });
+    const moved = await page.evaluate(() => ({
+      url: document.querySelector('#moment-form [name="url"]')?.value,
+      checked: document.querySelector('#editor-tree-chips [aria-checked="true"]')?.dataset.placeId,
+      title: document.querySelector('#editor-tree-pick legend')?.textContent?.trim()
+    }));
+    assert.deepEqual(moved, { url: URL_OK, checked: second.id, title: '어디에 담을까요?' }, '주소·고른 곳이 그대로 넘어간다');
+    await page.waitForSelector('#editor-video-expand:not([hidden])', { timeout: 10000 });
+    const detailed = await chipBottom(page, '#editor-tree-chips');
+    assert.ok(detailed.bottom <= detailed.h, '영상 미리보기가 작은 줄이라 칩이 스크롤 없이 보인다: ' + JSON.stringify(detailed));
+    assert.equal(await page.locator('#editor-video-large').isHidden(), true, '큰 플레이어는 크게 보기를 눌렀을 때만');
+    await page.locator('#editor-video-expand').click();
+    assert.equal(await page.locator('#editor-video-large').isVisible(), true, '크게 보기를 누르면 큰 플레이어');
+    await page.locator('#write-tab-easy').click();
+    await page.locator('#quick-place-chips [data-place-id="@new"]').click();
+    await page.fill('#quick-new-tree-name', '넘길 이름');
+    await page.locator('#quick-to-detailed').click();
+    // 자세한 추가에 이미 쓴 내용이 있으면 비울지 먼저 묻는다(기존 편집기 규칙). 확인하면 넘어간다.
+    await page.waitForSelector('#lt-confirm[open]', { timeout: 10000 });
+    await page.locator('#lt-confirm-ok').click();
+    await page.waitForSelector('#editor-new-tree:not([hidden])', { timeout: 10000 });
+    assert.equal(await page.locator('#editor-new-tree-name').inputValue(), '넘길 이름', '새 트리 이름도 넘어간다');
     assert.deepEqual(errors, []);
   });
 });
@@ -163,18 +233,6 @@ test('#2626 칸 포커스 표시는 칸 안쪽으로만 그려진다', { skip: S
     assert.equal(style.visible, true);
     assert.equal(style.width, '2px');
     assert.equal(style.offset, '-2px', '금색 선은 칸 안쪽에 그려진다');
-    // 확인 창의 칸도 같은 규칙이다(적용된 규칙을 브라우저에서 직접 읽는다).
-    const scoutRule = await page.evaluate(() => {
-      for (const sheet of document.styleSheets) {
-        let rules;
-        try { rules = sheet.cssRules; } catch { continue; }
-        for (const rule of rules || []) {
-          if (rule.selectorText && rule.selectorText.includes('#scout-panel') && rule.selectorText.includes(':focus-visible')) return rule.style.outlineOffset;
-        }
-      }
-      return '';
-    });
-    assert.equal(scoutRule, '-2px');
     assert.deepEqual(errors, []);
   });
 });
@@ -211,15 +269,6 @@ test('#2626 감정 드롭메뉴와 사용자 감정 추가·저장', { skip: SKI
     const after = await page.locator('#emotion-select-listbox [role="option"]').allTextContents();
     assert.ok(after.includes('뭉클'), '다시 열어도 사용자 감정이 보인다');
     await page.keyboard.press('Escape');
-    // 확인 창도 같은 목록이다.
-    await page.locator('#write-tab-easy').click();
-    await page.fill('#quick-url', URL_OK);
-    await page.locator('#quick-scout').click();
-    await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    await page.locator('#scout-emotion-trigger').click();
-    const scoutOptions = await page.locator('#scout-emotion-listbox [role="option"]').allTextContents();
-    assert.ok(scoutOptions.includes('뭉클'), '확인 창에도 사용자 감정이 보인다');
-    assert.equal(scoutOptions.at(-1), '＋ 감정 추가');
     assert.deepEqual(errors, []);
   });
 });
@@ -238,7 +287,7 @@ test('#2626 12 감정은 select가 아닌 listbox이고 화살표·Enter·Esc로
     assert.equal(await list.isVisible(), true);
     const listBounds = await list.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const clip = el.closest('.editor-fields, .scout-scroll, dialog[open]').getBoundingClientRect();
+      const clip = el.closest('.editor-fields, dialog[open]').getBoundingClientRect();
       const add = el.lastElementChild.getBoundingClientRect();
       return {top: box.top, bottom: box.bottom, clipTop: clip.top, clipBottom: clip.bottom, addBottom: add.bottom};
     });
@@ -305,26 +354,6 @@ test('#2626 감정·무대 날짜 칸 정렬과 한국어 날짜 표기, 390 안
         assert.equal(hint.wordBreak, 'keep-all');
         assert.deepEqual(hint.midWordBreaks, [], '390 안내는 낱말 중간에서 끊지 않는다');
       }
-      await page.locator('#write-tab-easy').click();
-      await page.fill('#quick-url', URL_OK);
-      await page.locator('#quick-scout').click();
-      await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, {timeout: 10000});
-      const scout = await page.evaluate(() => {
-        const label = document.getElementById('scout-emotion-label').getBoundingClientRect();
-        const date = document.getElementById('scout-date');
-        const dateLabel = date.closest('label').getBoundingClientRect();
-        const trigger = document.getElementById('scout-emotion-trigger').getBoundingClientRect();
-        const dateBox = date.getBoundingClientRect();
-        return {
-          labelTopDelta: Math.abs(label.top - dateLabel.top), boxTopDelta: Math.abs(trigger.top - dateBox.top),
-          triggerHeight: trigger.height, dateHeight: dateBox.height,
-          dateText: document.querySelector('#scout-panel .stage-date-display')?.textContent || '',
-        };
-      });
-      assert.ok(scout.labelTopDelta <= 1, `확인 창 제목 top 차이 ${scout.labelTopDelta}px`);
-      assert.ok(scout.boxTopDelta <= 1, `확인 창 상자 top 차이 ${scout.boxTopDelta}px`);
-      assert.ok(Math.abs(scout.triggerHeight - scout.dateHeight) <= 1, '확인 창 두 상자 높이도 같다');
-      assert.match(scout.dateText, /^\d{4}\. \d{2}\. \d{2}$/);
       assert.deepEqual(errors, []);
     });
   });
@@ -352,59 +381,63 @@ test('#2626 무대 날짜 입력은 저장형식을 지키고 표시는 설정�
   });
 });
 
-test('#2626 미리보기 카드 한 줄·(선택) 표기·담기 단추 아래 여백·정원 대비', { skip: SKIP, timeout: 240000 }, async (t) => {
+test('#2626 미리보기 카드 한 줄·(선택) 표기·아래 고정 줄·정원 대비', { skip: SKIP, timeout: 240000 }, async (t) => {
   await withApp(t, { width: 390, height: 844, theme: 'garden' }, async ({ page, errors }) => {
     await openWritePanel(page);
+    // #2788 후속: 고른 칩은 정원에서도 다른 칩과 구별된다.
     const garden = await page.evaluate(() => {
-      const span = document.querySelector('.quick-tree-name');
-      const css = getComputedStyle(span);
-      return { weight: css.fontWeight, color: css.color, lineColor: getComputedStyle(document.getElementById('quick-tree-line')).color };
+      const on = document.querySelector('#quick-place-chips [aria-checked="true"]');
+      const off = document.querySelector('#quick-place-chips [aria-checked="false"]');
+      return { on: getComputedStyle(on).color + getComputedStyle(on).backgroundColor, off: getComputedStyle(off).color + getComputedStyle(off).backgroundColor };
     });
-    assert.ok(['700', '800', 'bold'].includes(garden.weight), '정원에서도 트리 이름은 굵게');
-    assert.notEqual(garden.color, garden.lineColor, '정원에서도 트리 이름만 금색');
+    assert.notEqual(garden.on, garden.off, '정원에서도 고른 칩이 구별된다');
     await page.fill('#quick-url', URL_OK);
     await page.waitForFunction(() => document.querySelector('.quick-preview-title')?.textContent?.includes('미리보기'), null, { timeout: 10000 });
     const card = await page.evaluate(() => {
-      const tag = document.querySelector('.quick-preview-tag')?.getBoundingClientRect();
+      const thumb = document.querySelector('.quick-preview-media')?.getBoundingClientRect();
       const title = document.querySelector('.quick-preview-title');
       const rect = title?.getBoundingClientRect();
       return {
-        tagTop: tag ? Math.round(tag.top) : null, titleTop: rect ? Math.round(rect.top) : null,
-        tagRight: tag ? Math.round(tag.right) : null, titleLeft: rect ? Math.round(rect.left) : null,
+        thumbRight: thumb ? Math.round(thumb.right) : null, titleLeft: rect ? Math.round(rect.left) : null,
+        thumbTop: thumb ? Math.round(thumb.top) : null, titleTop: rect ? Math.round(rect.top) : null,
         clamp: title ? getComputedStyle(title).webkitLineClamp : '',
       };
     });
-    assert.ok(card.tagTop !== null && Math.abs(card.tagTop - card.titleTop) <= 8, '표시와 제목이 한 줄: ' + JSON.stringify(card));
-    assert.ok(card.tagRight <= card.titleLeft + 2, '표시가 제목 앞: ' + JSON.stringify(card));
+    assert.ok(card.thumbRight !== null && card.thumbRight <= card.titleLeft + 2, '썸네일이 제목 앞: ' + JSON.stringify(card));
+    assert.ok(Math.abs(card.thumbTop - card.titleTop) <= 12, '썸네일과 제목이 한 줄: ' + JSON.stringify(card));
     assert.equal(card.clamp, '2', '제목은 두 줄까지만');
-    const gaps = await page.evaluate(() => {
-      const rect = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
-      const submit = rect('#quick-submit');
-      const playlist = rect('.playlist-entry');
-      const bookmark = rect('.bookmark-entry');
-      return {
-        first: submit && playlist ? Math.round(playlist.top - submit.bottom) : null,
-        second: playlist && bookmark ? Math.round(bookmark.top - playlist.bottom) : null,
-      };
+    const bottom = await page.evaluate(() => {
+      const rect = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+      const submit = rect('#quick-submit'), links = rect('#quick-bottom-links');
+      return { below: submit && links ? Math.round(links.top - submit.bottom) : null, inView: links ? links.bottom <= innerHeight + 1 : false };
     });
-    assert.ok(gaps.first !== null && gaps.second !== null, '입구 줄이 둘 다 보인다: ' + JSON.stringify(gaps));
-    assert.ok(Math.abs(gaps.first - gaps.second) <= 1, '단추 아래 여백이 같다: ' + JSON.stringify(gaps));
+    assert.ok(bottom.below !== null && bottom.below >= 0, '링크 줄은 담기 단추 아래: ' + JSON.stringify(bottom));
+    assert.ok(bottom.inView, '아래 고정 줄이 화면 안에 보인다: ' + JSON.stringify(bottom));
     await page.locator('#write-tab-detailed').click();
     const detailedText = await page.locator('#moment-form').textContent();
     assert.ok(detailedText.includes('끝 시간 (선택)'), '자세한 추가 (선택) 표기');
     assert.ok(!detailedText.includes('· 선택 사항'), '옛 표기 없음');
-    await page.locator('#write-tab-easy').click();
-    await page.fill('#quick-url', URL_OK);
-    await page.locator('#quick-scout').click();
-    await page.waitForFunction(() => document.getElementById('scout-panel')?.open === true, null, { timeout: 10000 });
-    const scoutText = await page.locator('#scout-panel').textContent();
-    assert.ok(scoutText.includes('끝 시간 (선택)'), '확인 창 (선택) 표기');
-    assert.ok(!scoutText.includes('· 선택'), '확인 창 옛 표기 없음');
     assert.deepEqual(errors, []);
   });
 });
 
-test('#2626 자세한 추가 안내 한 줄과 영상 바꾸기 자리', { skip: SKIP, timeout: 180000 }, async (t) => {
+async function openNextMomentAdd(page) {
+  // 마지막 쪽까지 넘긴 뒤 '다음 순간 추가' 단추로 부모를 넘겨 연다(실제 이어서 추가 길).
+  const frameClick = (sel) => page.evaluate((s) => document.getElementById('view')?.contentDocument?.querySelector(s)?.click(), sel);
+  for (let i = 0; i < 4; i += 1) {
+    if (await page.evaluate(() => !!document.getElementById('view')?.contentDocument?.querySelector('[data-next-moment]'))) break;
+    await frameClick('#nextBtn');
+    await page.waitForTimeout(900);
+  }
+  await page.waitForFunction(() => document.getElementById('view')?.contentDocument?.querySelector('[data-next-moment]'), null, { timeout: 20000 });
+  await frameClick('[data-next-moment]');
+  await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+  await page.locator('#write-tab-detailed').click();
+}
+
+// #2788: 옛 '#2626 자세한 추가 안내 한 줄과 영상 바꾸기 자리'를 새 설계로 바꿨다 — 안내 한 줄과
+// '영상 바꾸기' 자리 대신 '이 순간에서 이어져요' 칸과 '이어짐 빼기', 위 단추·닫기·새로고침 뒤 남지 않음을 잰다.
+test('#2788 이어서 추가는 이어짐 칸을 보이고, 이어짐 빼기·닫기·새로고침 뒤 위 단추 열림에 남지 않는다', { skip: SKIP, timeout: 240000 }, async (t) => {
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
@@ -414,36 +447,131 @@ test('#2626 자세한 추가 안내 한 줄과 영상 바꾸기 자리', { skip:
   try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // 마지막 쪽까지 넘긴 뒤 '다음 순간 추가' 단추로 부모를 넘겨 연다(실제 길).
-    await page.evaluate(() => document.getElementById('view')?.contentDocument?.querySelector('#nextBtn')?.click());
-    await page.waitForTimeout(900);
-    await page.evaluate(() => document.getElementById('view')?.contentDocument?.querySelector('#nextBtn')?.click());
-    await page.waitForFunction(() => document.getElementById('view')?.contentDocument?.querySelector('[data-next-moment]'), null, { timeout: 20000 });
-    await page.evaluate(() => document.getElementById('view').contentDocument.querySelector('[data-next-moment]').click());
-    await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+    const continueShown = () => page.evaluate(() => document.getElementById('editor-continue')?.hidden === false);
+    await openNextMomentAdd(page);
+    await page.waitForSelector('#editor-continue:not([hidden])', { timeout: 10000 });
+    const box = await page.evaluate(() => ({
+      title: document.getElementById('editor-parent-title')?.textContent,
+      context: document.getElementById('editor-context')?.textContent || '',
+      url: document.querySelector('#moment-form [name="url"]')?.value,
+      checked: document.querySelector('#editor-tree-chips [aria-checked="true"]')?.dataset.placeId,
+      top: (() => { const c = document.getElementById('editor-continue').getBoundingClientRect(); const v = document.getElementById('media-change-box').getBoundingClientRect(); return c.top < v.top; })()
+    }));
+    assert.equal(box.title, LONG_TITLE, '앞 순간 제목을 이어짐 칸에 보인다');
+    assert.equal(box.context, '', '옛 안내 한 줄은 쓰지 않는다');
+    assert.equal(box.url, '', '앞 순간 영상을 주소 칸에 넣어 두지 않는다');
+    assert.equal(box.checked, tree.id, '앞 순간의 트리를 골라 둔다');
+    assert.ok(box.top, '이어짐 칸은 영상 칸 위에 있다');
+    await page.locator('#moment-form [name="relation"]').fill('같은 무대의 다음 곡');
+    await page.locator('#editor-continue-remove').click();
+    assert.equal(await continueShown(), false, '이어짐 빼기를 누르면 칸이 사라진다');
+    assert.equal(await page.locator('#moment-form [name="relation"]').inputValue(), '', '이어짐 이유도 지운다');
+    await closeWritePanel(page);
+    await openWritePanel(page);
     await page.locator('#write-tab-detailed').click();
-    await page.waitForFunction(() => document.getElementById('editor-context')?.textContent?.includes('새 순간 추가'), null, { timeout: 10000 });
-    const context = await page.evaluate(() => {
-      const el = document.getElementById('editor-context');
-      const css = getComputedStyle(el);
-      return { text: el.textContent, title: el.title, whiteSpace: css.whiteSpace, overflow: css.textOverflow, clipped: el.scrollWidth > el.clientWidth };
-    });
-    assert.equal(context.text, `새 순간 추가 · ${LONG_TITLE}에서 이어집니다.`);
-    assert.equal(context.title, context.text, '전체 제목은 title에 둔다');
-    assert.equal(context.whiteSpace, 'nowrap');
-    assert.equal(context.overflow, 'ellipsis');
-    assert.ok(context.clipped, '긴 제목은 한 줄에서 잘린다');
-    const toggle = await page.evaluate(() => {
-      const el = document.querySelector('#editor-parent-summary #media-change-toggle');
-      if (!el) return null;
-      const b = el.getBoundingClientRect();
-      const summary = document.getElementById('editor-parent-summary')?.getBoundingClientRect();
-      return { inside: !!summary && b.left >= summary.left && b.right <= summary.right + 1, rightHalf: summary ? b.left >= summary.left + summary.width / 2 : false };
-    });
-    assert.ok(toggle?.inside, '영상 바꾸기가 이전 순간 줄 안에 있다: ' + JSON.stringify(toggle));
-    assert.ok(toggle?.rightHalf, '영상 바꾸기는 줄 오른쪽에 붙는다');
+    await page.waitForSelector('#editor-tree-pick:not([hidden])');
+    assert.equal(await continueShown(), false, '위 단추로 열면 이어짐이 없다');
+    await closeWritePanel(page);
+    await openNextMomentAdd(page);
+    await page.waitForSelector('#editor-continue:not([hidden])', { timeout: 10000 });
+    await closeWritePanel(page);
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await page.waitForSelector('#editor-tree-pick:not([hidden])');
+    assert.equal(await continueShown(), false, '이어서 추가를 닫은 뒤 위 단추로 열면 이어짐이 남지 않는다');
+    await closeWritePanel(page);
+    await openNextMomentAdd(page);
+    await page.waitForSelector('#editor-continue:not([hidden])', { timeout: 10000 });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.tree, null, { timeout: 20000 });
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await page.waitForSelector('#editor-tree-pick:not([hidden])');
+    assert.equal(await continueShown(), false, '새로고침 뒤 위 단추로 열어도 이어짐이 남지 않는다');
+    assert.equal(await page.locator('#moment-form [name="url"]').inputValue(), '', '새로고침 뒤 앞 순간 영상도 남지 않는다');
     assert.deepEqual(errors, []);
   } finally { await ctx.close().catch(() => {}); }
+});
+
+const URL_SAVE_2788 = 'https://www.youtube.com/watch?v=redesign2788';
+for (const width of [1280, 390]) {
+  test(`#2788 자세한 추가 ${width}: 트리 칩 고르기·장면 설명·다른 영상·저장 단추·저장`, { skip: SKIP, timeout: 240000 }, async (t) => {
+    await withApp(t, { width, height: width === 390 ? 844 : 800 }, async ({ page, state, errors }) => {
+      await openWritePanel(page);
+      await page.locator('#write-tab-detailed').click();
+      await page.waitForSelector('#editor-tree-pick:not([hidden])');
+      assert.equal(await page.evaluate(() => document.getElementById('editor-continue')?.hidden), true, '위 단추로 열면 이어짐이 없다');
+      const second = state.stored.trees.find((tree) => !tree.inbox);
+      const chip = page.locator(`#editor-tree-chips [data-place-id="${second.id}"]`);
+      assert.ok(await chip.isVisible(), '트리 칩이 화면에 보인다');
+      if (width === 1280) { const first = await chipBottom(page, '#editor-tree-chips'); assert.ok(first.bottom <= first.h, '1280×800 첫 화면에 담을 곳 칩이 스크롤 없이 보인다: ' + JSON.stringify(first)); }
+      const chipBox = await chip.boundingBox();
+      assert.ok(chipBox.height >= 44, '칩 높이 44px 이상: ' + chipBox.height);
+      await chip.click();
+      assert.equal(await chip.getAttribute('aria-checked'), 'true', '누른 트리가 골라진다');
+      await page.locator('#moment-form [name="url"]').fill(URL_OK);
+      await page.waitForSelector('#editor-scene:not([hidden])', { timeout: 10000 });
+      await page.locator('#moment-form [name="startSeconds"]').fill('1:30');
+      await page.locator('#moment-form [name="endSeconds"]').fill('1:40');
+      const lines = await page.evaluate(() => ({ scene: document.getElementById('segment-summary')?.textContent || '', save: document.getElementById('editor-save-summary')?.textContent || '' }));
+      assert.match(lines.scene, /1:30.*10초.*1:40/, '장면 설명이 시작·길이·끝에 맞춘다: ' + lines.scene);
+      assert.match(lines.save, /1:30.*10초/, '아래 고정 줄이 값에 맞춘다: ' + lines.save);
+      assert.ok(lines.save.includes(second.title || second.subject), '아래 고정 줄에 고른 트리 이름이 있다: ' + lines.save);
+      await page.locator('#moment-form [name="endSeconds"]').fill('1:45');
+      assert.match(await page.locator('#segment-summary').textContent(), /15초/, '끝을 바꾸면 길이 설명도 바뀐다');
+      const submit = await page.evaluate(() => { const b = document.querySelector('#moment-form button[type="submit"]').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: innerHeight }; });
+      assert.ok(submit.top >= 0 && submit.bottom <= submit.h + 1, '저장 단추가 화면 안에 보인다: ' + JSON.stringify(submit));
+      if (process.env.LT_2788_SHOT_DIR) await page.screenshot({ path: path.join(process.env.LT_2788_SHOT_DIR, `detailed-add-${width}.png`) });
+      await page.locator('#moment-form [name="title"]').fill('새 설계 시험 순간');
+      await page.locator('#media-change-toggle').click();
+      const after = await page.evaluate(() => ({ url: document.querySelector('#moment-form [name="url"]').value, focus: document.activeElement?.getAttribute('name'), title: document.querySelector('#moment-form [name="title"]').value }));
+      assert.deepEqual(after, { url: '', focus: 'url', title: '새 설계 시험 순간' }, '다른 영상은 주소만 지우고 그 칸에 커서를 둔다');
+      await page.locator('#moment-form [name="url"]').fill(URL_SAVE_2788);
+      await page.locator('#moment-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open !== true, null, { timeout: 15000 });
+      const added = await waitStored(() => state.stored.trees.find((tree) => tree.id === second.id)?.moments.find((moment) => moment.url === URL_SAVE_2788));
+      assert.ok(added, '고른 트리에 저장된다');
+      assert.equal(added.parentId, second.moments.at(-1).id, '가장 최근 순간 뒤로 저장된다');
+      assert.deepEqual(errors, []);
+    });
+  });
+}
+
+test('#2788 자세한 추가 저장: 모아둔 순간은 이어짐 이유 없이, + 새 트리는 그 트리의 시작 순간으로', { skip: SKIP, timeout: 240000 }, async (t) => {
+  await withApp(t, { width: 1280, height: 900 }, async ({ page, state, errors }) => {
+    const inbox = state.stored.trees.find((tree) => tree.inbox);
+    const inboxLast = inbox.moments.at(-1).id;
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await page.waitForSelector('#editor-tree-pick:not([hidden])');
+    await page.locator(`#editor-tree-chips [data-place-id="${inbox.id}"]`).click();
+    assert.equal(await page.locator('#editor-link-prev').isHidden(), true, '모아둔 순간에는 잇기 칸이 없다');
+    await page.locator('#moment-form [name="url"]').fill('https://www.youtube.com/watch?v=inbox2788aa');
+    await page.locator('#moment-form [name="title"]').fill('모아둔 시험 순간');
+    await page.locator('#moment-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('write-panel')?.open !== true, null, { timeout: 15000 });
+    const inSaved = await waitStored(() => state.stored.trees.find((tree) => tree.id === inbox.id)?.moments.find((m) => m.title === '모아둔 시험 순간'));
+    assert.ok(inSaved, '모아둔 순간에 저장된다');
+    assert.equal(inSaved.parentId, inboxLast, '쉬운 추가처럼 모아둔 순간의 가장 최근 순간 뒤');
+    assert.equal(inSaved.relation || '', '', '이어짐 이유 없이 저장된다');
+    const before = state.stored.trees.length;
+    await openWritePanel(page);
+    await page.locator('#write-tab-detailed').click();
+    await page.waitForSelector('#editor-tree-pick:not([hidden])');
+    await page.locator('#editor-tree-chips [data-place-id="@new"]').click();
+    await page.locator('#editor-new-tree-name').fill('새 설계 트리');
+    await page.locator('#moment-form [name="url"]').fill('https://www.youtube.com/watch?v=newtree2788');
+    await page.locator('#moment-form [name="title"]').fill('새 트리 첫 순간');
+    await page.locator('#moment-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('write-panel')?.open !== true, null, { timeout: 15000 });
+    const made = await waitStored(() => state.stored.trees.find((tree) => tree.subject === '새 설계 트리'));
+    assert.equal(state.stored.trees.length, before + 1, '트리가 하나 늘어난다');
+    assert.ok(made, '이름대로 새 트리를 만든다');
+    assert.equal(made.moments.length, 1);
+    assert.equal(made.moments[0].title, '새 트리 첫 순간');
+    assert.equal(made.moments[0].parentId, null, '이 순간이 새 트리의 시작 순간이다');
+    assert.deepEqual(errors, []);
+  });
 });
 
 test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리 저장·390', { skip: SKIP, timeout: 360000 }, async (t) => {
@@ -492,16 +620,15 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       assert.equal(await page.locator('#find-picked .find-picked-title').textContent(), '고른 무대 미리보기');
       assert.equal(await page.locator('#find-picked .find-picked-url').textContent(), foundUrl, '#2672: 고른 영상의 주소가 찾아서 추가 탭에 바로 보인다');
       assert.equal(await page.locator('#write-find .quick-preview').count(), 0, '고른 뒤 큰 주소 미리보기는 없다');
-      assert.equal(await page.locator('#find-picked #quick-scout').count(), 0, '고쳐서 담기는 쉬운 추가에만 있다');
       assert.equal(await page.locator('#find-picked #quick-submit').textContent(), '담기');
       await page.locator('#find-other-results').click();
       assert.equal(await page.locator('#quick-search-results').isVisible(), true, '다른 결과 보기로 원래 결과를 다시 편다');
       assert.equal(await page.locator('#find-picked').isVisible(), false);
       await page.locator('#quick-search-results .quick-search-card').first().click();
       await page.locator('#find-picked').waitFor({state: 'visible'});
-      await page.locator('#find-picked #quick-tree-button').click();
-      await page.locator('#find-picked #quick-tree-list .quick-tree-option').nth(1).locator('.quick-tree-option-name').click();
       const wantedTreeId = state.stored.trees.find(tree => !tree.inbox)?.id;
+      // #2788 후속: 찾아서 추가의 담을 곳도 같은 칩 줄이다.
+      await page.locator(`#find-picked #quick-place-chips [data-place-id="${wantedTreeId}"]`).click();
       await page.locator('#find-picked #quick-submit').click();
       const deadline = Date.now() + 15000;
       let saved = false;

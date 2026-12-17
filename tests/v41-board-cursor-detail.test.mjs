@@ -746,7 +746,7 @@ test('18. 화면: 시네마 재생·장면 이동·다시 보기는 뒤로 가�
 });
 
 for (const variant of BOARD_1538_MATRIX) {
-test(`19. 화면: 보드를 열고 고른 순간이 쉬운 추가의 부모로 저장되며 기존 기록은 그대로다 [${variant.width}×${variant.theme}]`, { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test(`19. 화면: 보드에서 순간을 골라도 위쪽 순간 추가(쉬운 추가)는 가장 최근 순간 뒤로 저장되며 기존 기록은 그대로다 [${variant.width}×${variant.theme}]`, { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const browser = await chromium.launch({ headless: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -769,12 +769,13 @@ test(`19. 화면: 보드를 열고 고른 순간이 쉬운 추가의 부모로 �
   const moments = stored().state.trees[0].moments;
   assert.equal(moments.length, before.length + 1, '기존 순간을 지우지 않고 하나만 추가한다');
   assert.deepEqual(moments.slice(0, before.length), before, '기존 순간의 값과 순서가 바뀌지 않는다');
-  assert.equal(moments.at(-1).parentId, 'm2', '고른 순간이 새 순간의 부모로 저장된다');
+  // #2788: 위쪽 '순간 추가'는 늘 새 순간이다. 이어서는 카드의 '이어서 추가'로만 연다.
+  assert.equal(moments.at(-1).parentId, 'm6', '위쪽 단추로 연 추가는 고른 카드가 아니라 가장 최근 순간 뒤로 저장된다');
 });
 }
 
 for (const variant of BOARD_1538_MATRIX) {
-test(`20. 화면: 보드에서 고른 순간이 자세한 추가의 부모로 저장된다 [${variant.width}×${variant.theme}]`, { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test(`20. 화면: 보드에서 순간을 골라도 위쪽 순간 추가(자세한 추가)는 이어짐 없이 가장 최근 순간 뒤로 저장된다 [${variant.width}×${variant.theme}]`, { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const browser = await chromium.launch({ headless: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -785,14 +786,15 @@ test(`20. 화면: 보드에서 고른 순간이 자세한 추가의 부모로 �
   await frame.waitForSelector('.card.selected[data-id="m2"]');
   await openShellWritePanel(page, frame, variant.width);
   await page.click('#write-tab-detailed');
-  await page.waitForFunction(() => document.querySelector('#editor-context')?.textContent.includes('순간 2'), null, { timeout: 5000 });
+  await page.waitForSelector('#editor-tree-pick:not([hidden])');
+  assert.equal(await page.locator('#editor-continue').isHidden(), true, '#2788 위쪽 단추로 열면 이어짐 칸이 없다');
   await page.fill('#moment-form [name="title"]', '고른 순간 다음');
   await page.fill('#moment-form [name="note"]', '부모 연결 시험 기록');
   await page.locator('#moment-form button[type="submit"]').click();
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline && puts.length === 0) await page.waitForTimeout(100);
   assert.equal(puts.length, 1, '공용 자세한 추가가 저장 요청을 한 번 보낸다');
-  assert.equal(stored().state.trees[0].moments.at(-1).parentId, 'm2', '자세한 추가도 고른 순간을 부모로 저장한다');
+  assert.equal(stored().state.trees[0].moments.at(-1).parentId, 'm6', '자세한 추가도 가장 최근 순간 뒤로 저장한다');
 });
 }
 
