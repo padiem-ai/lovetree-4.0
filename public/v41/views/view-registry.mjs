@@ -13,3 +13,4 @@ export const createView = views.create;
 export const createViewScope = views.createScope;
 export const frameActions = views.frameActions;
 export const frameContext = views.frameContext;
+export const startFrameView = views.startFrameView;

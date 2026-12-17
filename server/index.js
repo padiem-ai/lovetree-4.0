@@ -14,6 +14,7 @@ import { createCommunityRepo } from './db/community-postgres.js';
 import { createDiscoverListing } from './db/discover-postgres.js';
 import { createDiscoverProjectionRepo } from './db/discover-projection-postgres.js';
 import { createFollowRepo } from './db/follows-postgres.js';
+import { createPeopleProfileRepo } from './db/people-profiles-postgres.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -172,6 +173,7 @@ const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunity
 // #2249: AI 반응 받기 설정 읽기(만료 포함) 한 벌 — 트리·순간·담기 서비스가 나눠 쓰고, 저장하면 한 번에 비운다.
 const aiReactionSettings = createAiReactionSettingsReader({ communityRepo, productId: LOVETREE_PRODUCT_ID });
 const followRepo = createFollowRepo(pool);
+const peopleProfileRepo = createPeopleProfileRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
 const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool), shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, secret: LOVETREE_PROXY_SECRET });
 void visitCounts.prune().catch(() => {});
@@ -339,7 +341,7 @@ const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
   // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -458,7 +460,7 @@ const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
 });
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
-const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTree;
+const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTreeForAssist;
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,

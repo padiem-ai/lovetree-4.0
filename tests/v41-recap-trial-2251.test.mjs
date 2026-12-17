@@ -4,15 +4,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   RECAP_TRIAL_FLAG, RECAP_WIDTH, RECAP_HEIGHT, RECAP_SECONDS, RECAP_SCENE_COUNT, RECAP_SCENE_SECONDS,
-  recapStats, recapScenes, recapMoments, recapFileName, recapTrialAvailable, recapDateLabel, recapWord, recapEmotionTone
+  recapStats, recapScenes, recapMoments, recapTrialAvailable, recapDateLabel, recapWord, recapEmotionTone
 } from '../public/v41/recap-data.mjs';
 import { recapPalette, RECAP_FALLBACK_PALETTE, wrapCanvasLines } from '../public/v41/recap-canvas.mjs';
-import { recapEntryAvailable, pickRecorderMime, videoExtensionOf } from '../public/v41/recap-studio.mjs';
+import { recapEntryAvailable, pickRecorderMime } from '../public/v41/recap-studio.mjs';
 import { clickToolbarTreeChoice } from './helpers/tree-picker-pr3.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 
@@ -129,7 +129,7 @@ test('#2251 결산 장면: 남의 영상 주소·썸네일·사진 주소가 자
   }
 });
 
-test('#2251 결산 장면 문구: 한국어·영어 두 벌, 날짜·파일 이름도 언어를 따른다', () => {
+test('#2251 결산 장면 문구: 한국어·영어 두 벌, 날짜도 언어를 따른다', () => {
   const tree = fixtureTree();
   const now = new Date(`${YEAR}-12-17T00:00:00Z`);
   const stats = recapStats(tree, { period: 'year', now });
@@ -168,13 +168,6 @@ test('#2251 결산 장면 문구: 한국어·영어 두 벌, 날짜·파일 이�
   assert.equal(recapDateLabel(`${YEAR}-02-01`, 'ko'), `${YEAR}년 2월 1일`);
   assert.equal(recapDateLabel(`${YEAR}-02-01`, 'en'), `Feb 1, ${YEAR}`);
   assert.equal(recapDateLabel('', 'ko'), '');
-
-  assert.equal(recapFileName(stats, 'tree', 'ko', 'png'), '밤의 트리-러브트리-나무.png');
-  assert.equal(recapFileName(stats, 'title', 'ko', 'png'), '밤의 트리-러브트리-순간제목.png');
-  assert.equal(recapFileName(stats, 'note', 'en', 'png'), '밤의 트리-lovetree-caption.png');
-  assert.equal(recapFileName(stats, 'ending', 'ko', 'png'), '밤의 트리-러브트리-엔딩.png');
-  assert.equal(recapFileName(stats, 'video', 'en', 'webm'), '밤의 트리-recap.webm');
-  assert.equal(recapFileName({ treeName: 'a/b:c?d*e' }, 'tree', 'ko', 'png'), 'abcde-러브트리-나무.png');
 });
 
 test('#2251 결산 시험판 입구: 스위치가 켜지고 내 트리일 때만', () => {
@@ -203,8 +196,6 @@ test('#2251 결산 영상 꼴·글자 줄바꿈·색: webm 기본, mp4는 브라
   assert.equal(pickRecorderMime(fakeWin(['video/mp4', 'video/webm'])), 'video/mp4');
   assert.equal(pickRecorderMime(fakeWin([])), '');
   assert.equal(pickRecorderMime({}), '');
-  assert.equal(videoExtensionOf('video/mp4;codecs=avc1.42E01E'), 'mp4');
-  assert.equal(videoExtensionOf('video/webm;codecs=vp8'), 'webm');
 
   const ctx = { measureText: (text) => ({ width: [...text].length * 10 }) };
   assert.deepEqual(wrapCanvasLines(ctx, 'aaaa bbbb cccc', 60), ['aaaa', 'bbbb', 'cccc']);
@@ -255,7 +246,7 @@ async function openWorkspacePage(browser, base, workspace, { width, height, tria
   return { ctx, page, errors };
 }
 
-test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜면 미리보기와 2초 영상·PNG 내려받기', { skip: !REQUIRE ? '전용 브라우저 검사에서 실행' : (skip || undefined), timeout: 360000 }, async () => {
+test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜면 미리보기와 2초 영상 재생·그래픽 보기(내려받기 0)', { skip: !REQUIRE ? '전용 브라우저 검사에서 실행' : (skip || undefined), timeout: 360000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve(ROOT);
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -308,6 +299,19 @@ test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       const { ctx, page, errors } = await openWorkspacePage(browser, base, workspace, { width, height, trial: true });
       try {
+        let downloads = 0;
+        page.on('download', () => { downloads += 1; });
+        const audit = () => page.evaluate(() => {
+          const panel = document.getElementById('recap-panel');
+          const buttons = [...panel.querySelectorAll('button')]
+            .filter((b) => /내려받|다운로드|저장|download|save/i.test((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')))
+            .map((b) => b.textContent || '');
+          return {
+            controls: panel.querySelectorAll('a[download], [download], a[href^="blob:"], a[href^="data:"]').length,
+            anchors: panel.querySelectorAll('a').length,
+            buttons
+          };
+        });
         assert.equal(await page.evaluate(() => window.LT41?.tree?.id), 'tree-recap', `${width}px: 시험 트리가 열려 있다`);
         await clickToolbarTreeChoice(page);
         await page.waitForSelector('#tree-popover:not([hidden])', { timeout: 10000 });
@@ -316,8 +320,8 @@ test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜
           graphic: document.querySelector('[data-tree-action="recap-graphic"]')?.textContent || '',
           badge: document.querySelector('#tree-popover .recap-trial-badge')?.textContent || ''
         }));
-        assert.equal(entries.video, '결산 영상 만들기', `${width}px: 결산 영상 입구 이름`);
-        assert.equal(entries.graphic, '그래픽 내보내기', `${width}px: 그래픽 입구 이름`);
+        assert.equal(entries.video, '결산 영상 미리보기', `${width}px: 결산 영상 입구 이름`);
+        assert.equal(entries.graphic, '결산 그래픽 미리보기', `${width}px: 그래픽 입구 이름`);
         assert.equal(entries.badge, '시험판', `${width}px: 입구 옆 시험판 표시`);
 
         await page.locator('[data-tree-action="recap-video"]').click();
@@ -341,11 +345,12 @@ test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜
         assert.match(panel.scene, /^장면 1\/7 · 러브트리 결산$/, `${width}px: 첫 장면 이름`);
         assert.ok(panel.lit > 200, `${width}px: 미리보기 캔버스가 실제로 그려졌다(밝은 점 ${panel.lit})`);
         assert.deepEqual(panel.canvas, [360, 640]);
+        assert.deepEqual(await audit(), { controls: 0, anchors: 0, buttons: [] }, `${width}px: 시험판에 내려받기 요소 0`);
 
         if (process.env.LT_RECAP_QA_DIR) {
           const fs = await import('node:fs');
           fs.mkdirSync(process.env.LT_RECAP_QA_DIR, { recursive: true });
-          await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-panel-${width}.png`) });
+          await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-view-panel-${width}.png`) });
         }
 
         if (width === 1280) {
@@ -381,78 +386,125 @@ test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜
             };
           });
 
-          // 2초 영상: headless에서 실제로 만들어 크기 > 0
-          const video = await page.evaluate(() => window.LT41_RECAP.record({ seconds: 2, download: false }));
-          assert.ok(video.size > 0, `2초 영상 크기 > 0 (${video.size})`);
-          assert.match(video.type, /^video\/(webm|mp4)/, `영상 꼴: ${video.type}`);
-          assert.match(video.name, /-결산영상\.(webm|mp4)$/);
-          assert.equal(await page.evaluate(() => window.__recapDrawImage), 0, '영상 그리기에 drawImage(외부 그림) 호출 0');
+          // 2초 영상 미리보기: 실제 단추를 눌러 만들고, 내려받기가 아니라 화면 video로 재생된다.
+          await page.evaluate(() => {
+            const api = window.LT41_RECAP;
+            const original = api.record.bind(api);
+            api.record = (options = {}) => original({ ...options, seconds: 2 });
+          });
+          await page.locator('#recap-panel [data-recap-action="make-video"]').click();
+          await page.waitForSelector('#recap-panel video.recap-video-preview', { timeout: 30000 });
+          await page.waitForFunction(() => {
+            const v = document.querySelector('#recap-panel video.recap-video-preview');
+            return !!v && v.readyState >= 1 && v.videoWidth > 0;
+          }, null, { timeout: 15000 });
+          const playback = await page.evaluate(async () => {
+            const v = document.querySelector('#recap-panel video.recap-video-preview');
+            v.muted = true;
+            await v.play();
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            const info = {
+              controls: v.controls, muted: v.muted, loop: v.loop, playsInline: v.playsInline,
+              controlsList: v.getAttribute('controlslist') || '', disablePictureInPicture: v.disablePictureInPicture,
+              videoWidth: v.videoWidth, videoHeight: v.videoHeight, currentTime: v.currentTime, paused: v.paused,
+              src: v.currentSrc || v.src, draw: window.__recapDrawImage
+            };
+            v.pause();
+            const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            v.dispatchEvent(ev);
+            info.contextMenuBlocked = ev.defaultPrevented;
+            return info;
+          });
+          assert.equal(playback.controls, true, '영상 미리보기에 재생 조절줄이 있다');
+          assert.equal(playback.muted, true, '소리 없음');
+          assert.equal(playback.loop, true, '화면에서 다시 돌려 본다');
+          assert.equal(playback.playsInline, true, '휴대폰에서도 창 안에서 재생');
+          assert.match(playback.controlsList, /nodownload/, '브라우저 재생 조절줄의 내려받기 단추 끔');
+          assert.equal(playback.disablePictureInPicture, true, '화면 밖 창 띄우기 끔');
+          assert.ok(playback.videoWidth > 0 && playback.videoHeight > 0, `영상 재생 크기 > 0 (${playback.videoWidth}×${playback.videoHeight})`);
+          assert.ok(playback.currentTime > 0, `실제로 재생된다 (currentTime=${playback.currentTime})`);
+          assert.equal(playback.paused, false, '재생 중이다');
+          assert.match(playback.src, /^blob:/, '화면 재생용 주소만 쓴다');
+          assert.equal(playback.contextMenuBlocked, true, '영상 오른쪽 단추 저장 메뉴 막음');
+          assert.equal(playback.draw, 0, '영상 그리기에 drawImage(외부 그림) 호출 0');
+          await page.waitForFunction(() => /영상 미리보기를 만들었어요/.test(document.querySelector('#recap-panel .recap-status')?.textContent || ''), null, { timeout: 5000 });
+          assert.deepEqual(await audit(), { controls: 0, anchors: 0, buttons: [] }, '영상 미리보기 화면에 내려받기 요소 0');
 
-          // 그래픽 탭: PNG 네 장 + 투명 배경
+          if (process.env.LT_RECAP_QA_DIR) {
+            await page.locator('#recap-panel video.recap-video-preview').scrollIntoViewIfNeeded();
+            await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-view-video-${width}.png`) });
+          }
+
+          // 그래픽 탭: PNG 파일을 만들지 않고 캔버스에 바로 보여 준다.
           await page.locator('[data-recap-mode="graphic"]').click();
           await page.waitForSelector('#recap-panel [data-recap-graphic="tree"]', { timeout: 5000 });
-          const sizes = await page.evaluate(async () => {
-            const out = {};
-            for (const kind of ['tree', 'title', 'note', 'ending']) out[kind] = await window.LT41_RECAP.exportGraphic({ kind, transparent: false });
-            out.treeTransparent = await window.LT41_RECAP.exportGraphic({ kind: 'tree', transparent: true });
-            out.noteTransparent = await window.LT41_RECAP.exportGraphic({ kind: 'note', transparent: true });
-            return out;
-          });
-          for (const kind of ['tree', 'title', 'note', 'ending', 'treeTransparent', 'noteTransparent']) {
-            assert.ok(sizes[kind].size > 0, `PNG ${kind} 크기 > 0`);
-            assert.equal(sizes[kind].width, 1080);
-            assert.equal(sizes[kind].height, 1920);
+          for (const kind of ['tree', 'title', 'note', 'ending']) {
+            await page.locator(`#recap-panel [data-recap-graphic="${kind}"]`).click();
+            await page.waitForFunction((expected) => window.LT41_RECAP.state().previewGraphic?.kind === expected
+              && !!document.querySelector('#recap-panel canvas.recap-graphic-preview'), kind, { timeout: 5000 });
+            const painted = await page.evaluate(() => {
+              const canvas = document.querySelector('#recap-panel canvas.recap-graphic-preview');
+              const ctx = canvas.getContext('2d');
+              const all = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+              let lit = 0;
+              for (let i = 3; i < all.length; i += 4) if (all[i] > 0) lit += 1;
+              return { lit, corner: ctx.getImageData(2, 2, 1, 1).data[3], width: canvas.width, height: canvas.height };
+            });
+            assert.ok(painted.lit > 500, `그래픽 미리보기 ${kind}: 그려진 픽셀 > 0 (${painted.lit})`);
+            assert.deepEqual([painted.width, painted.height], [360, 640]);
           }
           assert.equal(await page.evaluate(() => window.__recapDrawImage), 0, '그래픽 그리기에도 drawImage 호출 0');
 
-          // 실제 내려받기: 기본 트리 PNG(불투명) → PNG 서명·파일 이름
-          const [download] = await Promise.all([
-            page.waitForEvent('download', { timeout: 20000 }),
-            page.locator('#recap-panel [data-recap-graphic="tree"]').click()
-          ]);
-          assert.equal(download.suggestedFilename(), '밤의 트리-러브트리-나무.png');
-          const opaqueBytes = await readFile(await download.path());
-          assert.deepEqual([...opaqueBytes.subarray(0, 4)], [0x89, 0x50, 0x4E, 0x47], 'PNG 서명');
-          assert.ok(opaqueBytes.length > 1000);
-          const cornerAlpha = (bytes) => page.evaluate(async (b64) => {
-            const blob = await (await fetch('data:image/png;base64,' + b64)).blob();
-            const bitmap = await createImageBitmap(blob);
-            const canvas = document.createElement('canvas');
-            canvas.width = bitmap.width; canvas.height = bitmap.height;
+          // 기본 트리 그래픽(불투명): 모서리까지 바탕이 칠해진다.
+          await page.locator('#recap-panel [data-recap-graphic="tree"]').click();
+          const measure = () => page.evaluate(() => {
+            const canvas = document.querySelector('#recap-panel canvas.recap-graphic-preview');
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(bitmap, 0, 0);
             const all = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
             let lit = 0;
             for (let i = 3; i < all.length; i += 4) if (all[i] > 0) lit += 1;
             return { corner: ctx.getImageData(2, 2, 1, 1).data[3], lit };
-          }, bytes.toString('base64'));
-          const opaque = await cornerAlpha(opaqueBytes);
-          assert.equal(opaque.corner, 255, '불투명 PNG: 모서리까지 바탕이 칠해짐');
-          assert.ok(opaque.lit > opaqueBytes.length / 4, '불투명 PNG: 바탕 대부분이 칠해짐');
+          });
+          const opaque = await measure();
+          assert.equal(opaque.corner, 255, '불투명 그래픽: 모서리까지 바탕이 칠해짐');
+          assert.ok(opaque.lit > 360 * 640 * 0.8, '불투명 그래픽: 바탕 대부분이 칠해짐');
 
-          // 투명 배경을 켜고 트리 PNG: RGBA(색 종류 6) + 투명 픽셀 있음
+          // 투명 배경을 켜면 같은 캔버스가 모서리 투명(알파 0)으로 다시 그려진다.
           await page.locator('#recap-panel .recap-check input').check();
-          const [download2] = await Promise.all([
-            page.waitForEvent('download', { timeout: 20000 }),
-            page.locator('#recap-panel [data-recap-graphic="tree"]').click()
-          ]);
-          const transparentBytes = await readFile(await download2.path());
-          assert.deepEqual([...transparentBytes.subarray(0, 4)], [0x89, 0x50, 0x4E, 0x47]);
-          const transparent = await cornerAlpha(transparentBytes);
-          assert.equal(transparent.corner, 0, '투명 배경 PNG: 모서리가 투명(알파 0)');
-          assert.ok(transparent.lit > 500, '투명 배경 PNG: 나무 그림은 그려져 있다');
-          assert.ok(transparent.lit < opaque.lit, '투명 PNG가 불투명 PNG보다 칠한 픽셀이 적다');
+          await page.waitForFunction(() => {
+            const canvas = document.querySelector('#recap-panel canvas.recap-graphic-preview');
+            return !!canvas && canvas.getContext('2d').getImageData(2, 2, 1, 1).data[3] === 0;
+          }, null, { timeout: 5000 });
+          const transparent = await measure();
+          assert.equal(transparent.corner, 0, '투명 배경 그래픽: 모서리가 투명(알파 0)');
+          assert.ok(transparent.lit > 500, '투명 배경 그래픽: 나무 그림은 그려져 있다');
+          assert.ok(transparent.lit < opaque.lit, '투명 그래픽이 불투명 그래픽보다 칠한 픽셀이 적다');
 
-          await page.waitForFunction(() => /PNG를 내려받았어요/.test(document.querySelector('#recap-panel .recap-status')?.textContent || ''), null, { timeout: 5000 });
+          await page.waitForFunction(() => /그래픽 미리보기를 만들었어요/.test(document.querySelector('#recap-panel .recap-status')?.textContent || ''), null, { timeout: 5000 });
+          assert.deepEqual(await audit(), { controls: 0, anchors: 0, buttons: [] }, '그래픽 미리보기 화면에 내려받기 요소 0');
+          assert.equal(await page.evaluate(() => {
+            const canvas = document.querySelector('#recap-panel canvas.recap-graphic-preview');
+            const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            canvas.dispatchEvent(ev);
+            return ev.defaultPrevented;
+          }), true, '그래픽 오른쪽 단추 저장 메뉴 막음');
 
           if (process.env.LT_RECAP_QA_DIR) {
-            await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-panel-graphic-${width}.png`) });
+            await page.locator('#recap-panel canvas.recap-graphic-preview').scrollIntoViewIfNeeded();
+            await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-view-graphic-${width}.png`) });
           }
-        } else if (process.env.LT_RECAP_QA_DIR) {
-          await page.locator('[data-recap-mode="graphic"]').click();
-          await page.waitForSelector('#recap-panel [data-recap-graphic="tree"]', { timeout: 5000 });
-          await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-panel-graphic-${width}.png`) });
+        } else {
+          if (process.env.LT_RECAP_QA_DIR) {
+            await page.locator('[data-recap-mode="graphic"]').click();
+            await page.waitForSelector('#recap-panel [data-recap-graphic="tree"]', { timeout: 5000 });
+            await page.locator('#recap-panel [data-recap-graphic="tree"]').click();
+            await page.waitForSelector('#recap-panel canvas.recap-graphic-preview', { timeout: 5000 });
+            assert.deepEqual(await audit(), { controls: 0, anchors: 0, buttons: [] }, '390px: 그래픽 미리보기에 내려받기 요소 0');
+            await page.locator('#recap-panel canvas.recap-graphic-preview').scrollIntoViewIfNeeded();
+            await page.screenshot({ path: path.join(process.env.LT_RECAP_QA_DIR, `recap-view-graphic-${width}.png`) });
+          }
         }
+        assert.equal(downloads, 0, `${width}px: 내려받기 사건 0`);
         assert.deepEqual(errors, [], `${width}px: 화면 오류 없음`);
       } finally { await ctx.close(); }
     }

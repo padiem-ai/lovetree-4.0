@@ -71,3 +71,72 @@ export function probeOverlap() {
   }
   return { count: buttons.length, overlaps };
 }
+
+// 프레임 화면(트리·보드·책)의 공용 기능 시험. 화면마다 같은 시험이 돈다: 기본 보기가 공용 등록으로 붙는지 보고,
+// 가짜 보기를 끼워 열기·담기·순간 추가·뒤로 가기와 겹침 0을 390·1440 × 밤·정원에서 확인한다.
+// defaultDrawn: 화면 문서 안에서 도는 함수. 기본 보기가 그린 것의 개수를 돌려준다(가짜 보기일 때는 0이어야 한다).
+export async function checkFrameViews({ browser, origin, assert, screen, hash, frameUrl, tree, defaultDrawn, shotDir = '' }) {
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' };
+  const shown = (source) => [...document.querySelectorAll('iframe')].some((frame) => { try { return !frame.hidden && new RegExp(source).test(frame.contentWindow.location.href); } catch { return false; } });
+  for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) for (const probe of [false, true]) {
+    const label = `${screen} ${width} ${theme} ${probe ? '가짜 보기' : '기본 보기'}`;
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    try {
+      await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch { /* 저장소 없는 문서 */ } }, theme);
+      if (probe) await ctx.addInitScript({ content: probeInitScript(screen) });
+      await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
+      await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+      await ctx.route('**/api/workspace**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }));
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(String(error.message || error)));
+      await page.goto(`${origin}/v41/?account=1${hash}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      await page.waitForFunction(shown, frameUrl.source, { timeout: 20000 });
+      const frame = page.frames().find((item) => frameUrl.test(item.url()));
+      assert.ok(frame, label + ' 화면 프레임');
+      await page.waitForFunction(() => document.body.dataset.member === 'in' && window.LT41?.writable === true && document.getElementById('stage-loading')?.hidden === true, null, { timeout: 20000 });
+      // 화면 문서가 다 뜬 뒤(보기는 문서가 뜰 때 붙는다)에 본다. 기본 보기는 그릴 때까지 기다린다.
+      await frame.waitForFunction((name) => document.readyState === 'complete' && !!window.LT41Views && window.LT41Views.names(name).length > 0, screen, { timeout: 20000 });
+      if (!probe) await frame.waitForFunction(defaultDrawn, null, { timeout: 20000 });
+      const state = await frame.evaluate((name) => ({
+        names: window.LT41Views.names(name), fallback: window.LT41Views.defaultName(name), chosen: window.LT41Views.choose(name), probe: window.__ltViewProbe || null
+      }), screen);
+      state.drawn = Number(await frame.evaluate(defaultDrawn)) || 0;
+      assert.ok(state.names.includes(state.fallback), label + ' 기본 보기가 공용 등록에 있다');
+      if (!probe) {
+        assert.equal(state.chosen, state.fallback, label + ' 고르지 않으면 기본 보기');
+        assert.ok(state.drawn > 0, label + ' 기본 보기가 그린다');
+        assert.deepEqual(errors, [], label + ' 화면 오류 0');
+        continue;
+      }
+      assert.equal(state.chosen, PROBE_VIEW, label + ' 고른 보기');
+      assert.equal(state.probe?.mounted, 1, label + ' 가짜 보기가 한 번 붙는다');
+      assert.equal(state.drawn, 0, label + ' 기본 보기는 화면에 없다');
+      assert.deepEqual(state.probe.actions, ['open', 'collect', 'add', 'back'], label + ' 공용 동작 넷');
+      assert.ok(state.probe.moments >= 1 && state.probe.first?.id, label + ' 순간 데이터를 받는다');
+      assert.ok(state.probe.dataKeys.includes('trees') && state.probe.dataKeys.includes('moments'), label + ' 입력은 순간·트리 데이터');
+      assert.deepEqual(await frame.evaluate(probeOverlap), { count: 4, overlaps: 0 }, label + ' 겹침 0');
+      if (shotDir) await page.screenshot({ path: `${shotDir}/probe-${screen}-${width}-${theme}.png` }).catch(() => {});
+      // 뒤로 가기: 방문 기록 한 칸을 만들고 보기의 뒤로 가기로 되돌아온다(화면은 그대로).
+      const before = page.url();
+      await frame.evaluate(() => { window.__probePop = 0; addEventListener('popstate', () => { window.__probePop += 1; }); history.pushState({ ltProbe: true }, ''); });
+      await frame.locator('[data-probe="back"]').evaluate((button) => button.click());
+      await frame.waitForFunction(() => window.__probePop === 1, null, { timeout: 5000 });
+      assert.equal(page.url(), before, label + ' 뒤로 가도 주소는 그대로');
+      assert.ok(await page.evaluate(shown, frameUrl.source), label + ' 뒤로 가도 같은 화면');
+      // 담기·순간 추가: 셸의 쓰기 창이 열린다.
+      for (const action of ['collect', 'add']) {
+        await frame.locator(`[data-probe="${action}"]`).evaluate((button) => button.click());
+        await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 5000 });
+        await page.evaluate(() => document.getElementById('write-panel')?.close());
+        await page.waitForFunction(() => document.getElementById('write-panel')?.open !== true, null, { timeout: 3000 });
+      }
+      // 열기: 고른 순간이 책으로 열린다.
+      await frame.locator('[data-probe="open"]').evaluate((button) => button.click());
+      await page.waitForFunction((id) => window.LT41?.momentId === id, state.probe.first.id, { timeout: 15000 });
+      await page.waitForFunction(shown, 'track59-sketchbook\\.html', { timeout: 15000 });
+      assert.deepEqual(errors, [], label + ' 화면 오류 0');
+    } finally { await ctx.close(); }
+  }
+}

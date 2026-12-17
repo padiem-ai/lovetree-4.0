@@ -99,7 +99,12 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/shares?scope=follow','GET'],
   ['/api/community/people','GET'],
   ['/api/community/people?scope=follow&limit=12','GET'],
-  ['/api/public/moments?scope=follow','GET']
+  ['/api/public/moments?scope=follow','GET'],
+  // #2824 C: 내 프로필 읽기·저장, 운영센터 한마디 숨김
+  ['/api/community/me/profile','GET'],
+  ['/api/community/me/profile','PUT'],
+  ['/api/community/admin/people/acct_123/profile-visibility','GET'],
+  ['/api/community/admin/people/acct_123/profile-visibility','PUT']
  ];
  for(const [path,method] of allowed){
   const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json','cache-control':'no-store'}}));
@@ -116,7 +121,11 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/people/quiet_123','GET',404],
   ['/api/community/follows/quiet_123','POST',405],
   ['/api/community/follows/quiet_123/followers','GET',404],
-  ['/api/community/follows/x','PUT',404]
+  ['/api/community/follows/x','PUT',404],
+  ['/api/community/me/profile','POST',405],
+  ['/api/community/me/profile','DELETE',405],
+  ['/api/community/admin/people/acct_123/profile-visibility','DELETE',405],
+  ['/api/community/admin/people/acct_123/profile','PUT',404]
  ];
  for(const [path,method,status] of denied){
   const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
@@ -1134,4 +1143,11 @@ test('#2501: 트리 정리·소개글 제안은 POST만 넘기고 JSON 그대로
     const res = await onRequest(createProxy({ fetcher: slow, timeoutMs: 20 }), 'https://lovetree.example' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"tree_id":"t1"}' });
     assert.equal(res.status, 200, path + ': 기본 기한(여기서는 20ms)이 아니라 제안용 기한을 쓴다');
   }
+});
+
+test('#2832 프록시는 공개 목록의 도우미 표시 머리말을 넘긴다', async () => {
+  const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/community/me/public-trees', { method: 'GET', headers: { 'x-lt-assist': '1' } });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.at(-1).headers['x-lt-assist'], '1');
 });

@@ -107,6 +107,8 @@ function communityMethods(path) {
   if(ADMIN_SANCTION_LIFT.test(path))return new Set(['POST']);
   if(ADMIN_SANCTION.test(path))return new Set(['GET','POST']);
   if(ADMIN_APPEAL_DECIDE.test(path))return new Set(['POST']);
+  // #2824 C: 운영센터 한마디 숨김·되살림(읽기 GET, 바꾸기 PUT).
+  if(/^\/api\/community\/admin\/people\/[A-Za-z0-9_-]{1,128}\/profile-visibility$/.test(path))return new Set(['GET','PUT']);
   // #2351 4단계: 자동 판단 확인 완료. 목록 GET는 ALLOWED, 이 경로는 POST만 넘긴다.
   if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
   return null;
@@ -133,6 +135,8 @@ const ALLOWED = new Map([
   ['/api/community/regions', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
+  // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
+  ['/api/community/me/profile', new Set(['GET','PUT'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],
@@ -220,7 +224,7 @@ const ALLOWED = new Map([
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 // #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
-const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match'];
+const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'x-lt-assist', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after', 'x-accel-buffering'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.

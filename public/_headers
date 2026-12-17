@@ -4,3 +4,5 @@
   Cache-Control: no-store
 /v41/deploy-recovery.js
   Cache-Control: no-cache
+/v5/*
+  X-Robots-Tag: noindex

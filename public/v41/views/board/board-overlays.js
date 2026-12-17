@@ -8,7 +8,7 @@
     add?.addEventListener('click', event => {
       if (event.target === add) cancelAdd();
     });
-    document.addEventListener('keydown', event => {
+    boardScope.on(document, 'keydown', event => {
       if (event.key !== 'Escape' || !add?.classList.contains('open') || document.querySelector('.lt-lightbox')) return;
       event.preventDefault();
       cancelAdd();
@@ -50,12 +50,13 @@
       queueMicrotask(focusCinemaOpener);
     };
     const observer = new MutationObserver(sync);
+    boardScope.track(() => observer.disconnect());
     for (const node of [add, $('#cinemaControls'), $('#finalCTA')].filter(Boolean)) {
       observer.observe(node, { attributes: true, attributeFilter: ['class'] });
     }
-    document.addEventListener('lt-media-lightbox-open', sync);
-    document.addEventListener('lt-media-lightbox-close', sync);
-    document.addEventListener('lt:board-panel-restored', event => {
+    boardScope.on(document, 'lt-media-lightbox-open', sync);
+    boardScope.on(document, 'lt-media-lightbox-close', sync);
+    boardScope.on(document, 'lt:board-panel-restored', event => {
       if (event.detail?.wasCinema) cinemaReturnPending = true;
       focusCinemaOpener();
     });

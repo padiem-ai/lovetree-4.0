@@ -10,7 +10,7 @@
  *     부모 프로세스는 가상 손님 N명이 실제 흐름을 반복하게 한다.
  *   - 손님 한 명의 한 바퀴: 로그인된 작업공간 읽기(GET /api/workspace) → 순간 저장(PUT) →
  *     둘러보기 공개 목록(GET /api/community/shares) → 사람 목록(GET /api/community/people, #2824) →
- *     방문 화면 읽기(GET /api/public/shares/<id>) →
+ *     도우미 상태(GET /api/ai-assist/status) → 방문 화면 읽기(GET /api/public/shares/<id>) →
  *     공감(PUT·DELETE /api/community/shares/<id>/reaction 토글).
  *   - 단계마다 요청별 지연(p50·p95·p99), 실패율, 서버 메모리·CPU, 이벤트 루프 지연을 표로 낸다.
  *     서버 CPU·메모리·이벤트 루프는 자식 프로세스의 것이라 부모(부하 발생기)와 섞이지 않는다.
@@ -42,6 +42,7 @@ import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-vi
 import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
 import { createShareHandler, createShareService } from '../server/share-service.js';
 import { createCommunityHandler, createCommunityService } from '../server/community-service.js';
+import { createAiAssistHandler } from '../server/ai-assist.js';
 import { createAccountService } from '../server/account-service.js';
 import { createApiHandler, createNodeHandler } from '../server/http.js';
 import { handlerForPath } from '../server/route-handler.mjs';
@@ -70,6 +71,7 @@ const KINDS = [
   { key: 'save', label: '저장(순간 PUT)' },
   { key: 'discover', label: '둘러보기 목록' },
   { key: 'people', label: '사람 목록' },
+  { key: 'assistStatus', label: '도우미 상태' },
   { key: 'visit', label: '방문 화면' },
   { key: 'reaction', label: '공감' }
 ];
@@ -153,9 +155,16 @@ async function buildMemoryServer({ ownerCount, momentCount }) {
     signupAtFor: ({ productId, subjectId }) => accountRepo.accountCreatedAt({ productId, subjectId })
   });
   const communityHandler = createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT_ID });
+  // 도우미 상태 읽기는 창구를 부르지 않는다. 스위치를 켠 모양만 맞춰 응답 경로를 잰다.
+  const aiAssistHandler = createAiAssistHandler({
+    authenticate, productId: PRODUCT_ID,
+    assistUrl: 'http://127.0.0.1:9/unused', assistKey: 'load-test-placeholder',
+    enabled: true, findEnabled: true, reviewEnabled: true, screenContextEnabled: true, toolExecutionEnabled: true
+  });
   const handlers = {
     share: request => shareHandler(request),
     community: request => communityHandler(request),
+    assist: request => aiAssistHandler(request),
     storage: request => storageHandler(request)
   };
   const requestHandler = async request => {
@@ -360,6 +369,9 @@ async function customerLoop({ port, agent, account, index, stopAt, recorder, run
     // 3-1) 사람 목록(#2824) — 같은 손님이 같은 차례에 읽어 트리 목록과 지연을 나란히 견준다.
     const people = await sendRequest({ port, agent, method: 'GET', path: '/api/community/people?limit=12', account });
     record(recorder, 'people', people);
+    // 3-2) 도우미 상태 — 화면이 처음 열 때 읽는 가벼운 상태 경로.
+    const assist = await sendRequest({ port, agent, method: 'GET', path: '/api/ai-assist/status', account });
+    record(recorder, 'assistStatus', assist);
     const shareId = knownShareIds.length ? knownShareIds[seq % knownShareIds.length] : null;
     if (shareId) {
       // 4) 방문 화면 읽기

@@ -1,0 +1,68 @@
+'use strict';
+// 알림 종: 실제로 일어난 일만. 적는 것은 서버 한 곳이라 같은 일은 한 번만 남고, 읽음도 하나다.
+// 놀이 쪽의 "내 트리 소식" 은 Limone.news 로 같은 목록을 쓴다.
+const News=(()=>{
+ const bell=$('bell'),pop=$('bellPop'),watchers=new Set();
+ let list=[],last=0,had=0;
+ bell.insertAdjacentHTML('afterbegin',icon('bell'));
+ const the=name=>name.endsWith('트리')?'’를':'’ 트리를';
+ const what={
+   comment:n=>n.who+'님이 ‘'+(n.line||n.title)+'’에 댓글을 남겼어요',
+   like:n=>n.who+'님이 ‘'+(n.line||n.title)+'’에 마음을 남겼어요',
+   take:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 심었어요',
+   more:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 받고 하나 더 담았어요',
+   follow:n=>n.who+'님이 나를 팔로우해요',
+   dare:n=>(n.who?n.who+'님이':'친구가')+' ‘'+n.title+'’ 도전을 끝냈어요'
+ };
+ // 하루 한 번: 오늘 온 소식은 내일 숫자로 알린다.
+ const daily=()=>readLocal('news')==='daily';
+ const due=n=>!n.read&&(!daily()||n.at<new Date().setHours(0,0,0,0));
+ function paint(){
+   const n=list.filter(due).length;if(n>had&&!bell.hidden)bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'});had=n;
+   bell.hidden=!Store.nick;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n;
+   bell.ariaLabel='알림'+(n?' '+n:'');Door.news(n);
+   if(!pop.hidden)draw();
+   watchers.forEach(f=>f(list))
+ }
+ async function look(force=true){
+   if(!Store.nick){list=[];pop.hidden=true;paint();return}
+   if(!force&&Date.now()-last<8000)return;
+   last=Date.now();
+   try{const rows=await account.news();if(Store.nick){list=rows;paint()}}catch{}
+ }
+ async function read(ids=null){
+   list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
+   try{await account.read(ids)}catch{LT.toast('다시 시도해 주세요')}
+ }
+ function draw(){
+   const head=LT.el('header');head.append(LT.el('h3','','알림'));
+   if(list.some(n=>!n.read))head.append(LT.button('plain','모두 읽음',()=>read()));
+   const rows=list.map(n=>{
+     const b=LT.button('news'+(n.read?'':' new'),'',()=>{pop.hidden=true;read([n.id]);if(n.kind==='follow'){Reel.person(n.who);return}LT.go('/tree?t='+n.treeKey,{at:n.momentKey||0});if(n.momentKey)TreePage.twinkle()});
+     const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
+     const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
+   });
+   const foot=LT.el('footer');
+   for(const [v,text] of [['now','바로'],['daily','하루 한 번']]){
+     const b=LT.button('',text,()=>{storeLocal('news',v);paint()});b.setAttribute('aria-pressed',daily()===(v==='daily'));foot.append(b)
+   }
+   pop.replaceChildren(head,...(rows.length?rows:[LT.el('p','','아직 소식이 없어요')]),foot)
+ }
+ // from: 누른 종(홈의 종 또는 대문의 종)
+ let anchor=null;
+ const toggle=from=>{
+   if(!pop.hidden){pop.hidden=true;return}
+   anchor=from;const r=from.getBoundingClientRect();pop.style.top=r.bottom+8+'px';pop.style.right=Math.max(12,Math.min(innerWidth-r.right-60,innerWidth-372))+'px';
+   draw();pop.hidden=false;
+   // 목록이 재생기를 덮으면 영상을 멈춘다.
+   const a=pop.getBoundingClientRect(),b=$('seeStage').getBoundingClientRect();
+   if(b.width&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)LT.quiet();
+   look()
+ };
+ bell.onclick=()=>toggle(bell);
+ document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target)&&!(anchor&&e.composedPath().includes(anchor)))pop.hidden=true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')pop.hidden=true});
+ setInterval(()=>{if(!document.hidden)look(false)},15000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)look(false)});
+ return {look,read,toggle,list:()=>list.slice(),watch(f){watchers.add(f);f(list);return ()=>watchers.delete(f)}}
+})();
