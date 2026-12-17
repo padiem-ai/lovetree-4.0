@@ -852,7 +852,9 @@ test('#2811 순간 1~8개 모두 마지막에 다음 순간 추가가 보이고 
         await page.waitForTimeout(120);
       }
       const last = await probeLast(frame, lastId);
-      assert.equal(last.state.page, last.state.total - 1, key + ': 마지막 쪽');
+      // #2811 후속: 두 장 짝수는 마지막 장 뒤에 '다음 순간 추가' 입구 펼침면이 하나 붙어 그 쪽이 맨 끝이다
+      // (장 수 state.total에는 세지 않으므로 page === total). 홀수·한 장은 마지막 장이 끝이다.
+      assert.ok(last.state.page === last.state.total - 1 || (mode.view === 'double' && last.state.page === last.state.total), key + ': 마지막 쪽 ' + JSON.stringify({ page: last.state.page, total: last.state.total }));
       assert.equal(last.nextPage, true, key + ': 다음 순간 추가 칸이 보인다');
       assert.equal(last.id, lastId, key + ': 단추는 마지막 순간을 부모로 연다');
       assert.equal(last.text, '다음 순간 추가', key + ': 단추 글자');

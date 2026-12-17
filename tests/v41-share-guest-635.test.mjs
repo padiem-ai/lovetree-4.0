@@ -1886,7 +1886,9 @@ test('#2348 화면: 마지막 위치에만 이야기 끝 표시가 하나 보인
           await frame.waitForTimeout(350);
         }
         const atLast = await storyEndProbe(frame);
-        assert.equal(atLast.state.page, atLast.state.total - 1, `${key}: 마지막 위치가 아님 ${JSON.stringify(atLast.state)}`);
+        // #2811 후속: 두 장 짝수 내 책은 마지막 장 뒤에 '다음 순간 추가' 입구 펼침면이 하나 붙어
+        // 그 쪽이 맨 끝이다(장 수 total에는 세지 않으므로 page === total). 홀수·한 장·감상은 마지막 장이 끝이다.
+        assert.ok(atLast.state.page === atLast.state.total - 1 || atLast.state.page === atLast.state.total, `${key}: 마지막 위치가 아님 ${JSON.stringify(atLast.state)}`);
         assert.equal(atLast.ends.length, 1, `${key}: 이야기 끝이 하나여야 함 ${JSON.stringify(atLast.ends)}`);
         assert.ok(atLast.ends[0].text.includes('이야기 끝'), `${key}: 이야기 끝 글자 ${atLast.ends[0].text}`);
         if (width === 1440) assert.equal(atLast.ends[0].inRight, true, `${key}: 두 장은 오른쪽 쪽에 둔다`);

@@ -641,8 +641,10 @@ renderSpread=function(idx,focusId=null,land=true){
    rightPage.innerHTML=LTDEMO.readOnly
     ?'<div class="story-end-page">'+storyEndMarkup()+'</div>'
     :'<div class="next-page">'+storyEndMarkup()+'<div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>';
-  }else if(current===pageCount()-1){
-   /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다. */
+  }else if(current>=bookSpreadCount()-1){
+   /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다.
+      #2811: 끝에 덧붙인 입구 펼침면은 장 수(bookSpreadCount)에 세지 않으므로, 마지막 실제 장도 여기에 든다 —
+      이야기 끝은 실제 이야기가 끝나는 마지막 장에 보이고, 그 뒤 입구 쪽은 동반 쪽과 같이 이야기 끝·추가 칸을 함께 그린다. */
    appendStoryEnd(rightPage);
   }
  }
@@ -828,7 +830,7 @@ function renderToc(){
     spreadNo:step.spread+1,momentNo:index+1},raw);
   };
   tocWindow=mountTocWindow(spreads,steps,renderRow,rowHeight,tocPositions.get(spreads));
-  $b('#journeySummary').textContent=mediaText('book.tocMomentsCount','{count}개',{count:steps.length})+' · '+mediaText('book.tocSpreadsCount','{count}장',{count:SPREADS.length});
+  $b('#journeySummary').textContent=mediaText('book.tocMomentsCount','{count}개',{count:steps.length})+' · '+mediaText('book.tocSpreadsCount','{count}장',{count:bookSpreadCount()});
  }
 }
 function openJourney(){openArchive()}
