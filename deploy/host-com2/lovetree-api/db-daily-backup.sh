@@ -7,8 +7,30 @@ set -euo pipefail
 umask 077
 cd /
 DIR="${LOVETREE_BACKUP_DIR:-/opt/padiem/lovetree-api/backups/daily}"
-mkdir -p "$DIR"
+NOTIFY_TOOL="${LOVETREE_OPS_NOTIFY_TOOL:-/opt/padiem/lovetree-api/tools/ops-notify.mjs}"
+ENV_FILE="${LOVETREE_ENV_FILE:-/opt/padiem/lovetree-api/.env}"
+NODE_BIN="${LOVETREE_NODE_BIN:-/usr/local/bin/node}"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
+# #2845: 백업이 실패하면 기존 운영 알림 문(server/ops-notify.js 와 같은 .env 이름·같은 길)으로 한 줄 알린다.
+# 키·주소 값은 여기서 읽지도 찍지도 않는다 — tools/ops-notify.mjs 가 .env 에서만 읽는다.
+alert() {
+  local kind="$1" source="$2"
+  if command -v "$NODE_BIN" >/dev/null 2>&1 && [ -f "$NOTIFY_TOOL" ]; then
+    "$NODE_BIN" "$NOTIFY_TOOL" --kind "$kind" --source-id "$source" --env "$ENV_FILE" >/dev/null 2>&1 \
+      || echo "LOVETREE_DB_BACKUP_ALERT=FAILED kind=$kind" >&2
+  else
+    echo "LOVETREE_DB_BACKUP_ALERT=SKIPPED kind=$kind reason=notify_tool_missing" >&2
+  fi
+}
+on_error() {
+  local code=$?
+  trap - ERR
+  echo "LOVETREE_DB_BACKUP=FAIL reason=command_failed" >&2
+  alert backup_failed "daily-backup-$TS" || true
+  exit "$code"
+}
+trap on_error ERR
+mkdir -p "$DIR"
 TMP="$DIR/.lovetree-$TS.dump.partial"
 OUT="$DIR/lovetree-$TS.dump"
 runuser -u postgres -- pg_dump -Fc lovetree > "$TMP"

@@ -32,6 +32,9 @@ export function shapeOpsEvent(kind, reportKind = 'feedback_new') {
   if (kind === 'feedback_new') return { kind: 'feedback_new', title: '새 의견 1건' };
   if (kind === 'feedback_append') return { kind: 'feedback_append', title: '의견에 덧붙임 1건' };
   if (kind === 'account_email_gap') return { kind: 'feedback_new', title: '[계정] 새 계정 확인 · 메일 기록 0건' };
+  // #2845: DB 백업·되살리기 시험 실패 알림 — 받는 쪽 종류는 기존 'feedback_new' 그대로, 제목만 구분한다.
+  if (kind === 'backup_failed') return { kind: 'feedback_new', title: '[운영] DB 일일 백업 실패' };
+  if (kind === 'restore_check_failed') return { kind: 'feedback_new', title: '[운영] DB 되살리기 시험 실패' };
   if (kind === 'report') {
     return reportKind === 'report_new'
       ? { kind: 'report_new', title: '새 신고 1건' }

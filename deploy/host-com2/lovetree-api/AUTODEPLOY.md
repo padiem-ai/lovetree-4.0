@@ -183,3 +183,36 @@ runuser -u postgres -- dropdb lovetree_restore_check
 시험 DB 확인이 끝나면 `dropdb`로 지운다. 운영 DB를 되살려야 하는 일은 이 절차가 아니라 CTO 지시를 따른다.
 
 끄는 법: `systemctl disable --now lovetree-db-daily-backup.timer`. 끄면 새 덤프가 멈춘다. 이미 있는 덤프는 자동으로 지우지 않는다.
+
+실패하면 `LOVETREE_DB_BACKUP=FAIL`을 남기고 기존 운영 알림 문(`/opt/padiem/lovetree-api/.env`의 `LOVETREE_OPS_NOTIFY_URL`·`LOVETREE_OPS_NOTIFY_KEY`, `tools/ops-notify.mjs`)으로 한 줄 알린다. 알림 도구는 API 설치(`install.sh`)가 `/opt/padiem/lovetree-api/tools/ops-notify.mjs`에 함께 깐다.
+
+## 월 1회 DB 되살리기 시험(#2845)
+
+매월 1일 03:40 KST(매일 04:00 덤프와 겹치지 않게)에 가장 새 일일 덤프를 임시 DB `lovetree_restore_check`에 풀어 `lovetree_workspaces`·`lovetree_shares`·`lovetree_product_roles` 세 표가 있고 행 수가 0이 아닌지 확인한 뒤 임시 DB를 지운다. 운영 DB `lovetree`는 읽지도 쓰지도 않는다.
+
+파일 세 개(저장소 원본 → 운영 설치 위치)
+- `db-restore-check.sh` → `/usr/local/sbin/lovetree-db-restore-check` (실행 권한 0755)
+- `lovetree-db-restore-check.service` → `/etc/systemd/system/`
+- `lovetree-db-restore-check.timer` → `/etc/systemd/system/`
+
+설치(운영 서버에서 한 번, 관리자 권한)
+
+```bash
+install -m 0755 deploy/host-com2/lovetree-api/db-restore-check.sh /usr/local/sbin/lovetree-db-restore-check
+install -m 0644 deploy/host-com2/lovetree-api/lovetree-db-restore-check.service /etc/systemd/system/
+install -m 0644 deploy/host-com2/lovetree-api/lovetree-db-restore-check.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now lovetree-db-restore-check.timer
+```
+
+확인
+
+```bash
+systemctl list-timers lovetree-db-restore-check.timer --no-pager
+systemctl start lovetree-db-restore-check.service   # 지금 한 번 돌려 보기
+journalctl -u lovetree-db-restore-check.service -n 20 --no-pager
+```
+
+정상이면 로그에 `LOVETREE_DB_RESTORE_CHECK=OK file=lovetree-….dump bytes=… tables=3`가 남는다. 실패하면 `LOVETREE_DB_RESTORE_CHECK=FAIL reason=…`를 남기고 같은 운영 알림 문(`restore_check_failed` — 제목 `[운영] DB 되살리기 시험 실패`)으로 한 줄 알린다.
+
+끄는 법: `systemctl disable --now lovetree-db-restore-check.timer`.

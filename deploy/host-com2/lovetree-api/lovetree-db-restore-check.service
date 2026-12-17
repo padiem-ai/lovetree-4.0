@@ -1,0 +1,8 @@
+[Unit]
+Description=LoveTree DB monthly restore check (throwaway DB lovetree_restore_check)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lovetree-db-restore-check
+Nice=10
