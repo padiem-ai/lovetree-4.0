@@ -1,10 +1,13 @@
 // 첫 화면 카드 출처 모드 — 순수 계산과 저장만 담당한다.
 // 2026-11-08 대표 지시: 사용자가 예시/인기/내 것만/섞어서를 고르고, 예시는 어떤 모드에서도 선명하다.
 import {HOME_ORBIT_LIMIT, HOME_TEXT_LIMIT, HOME_PHOTO_MIN, homeMomentCards} from './home-moments.js';
+import {t} from '../public/v41/i18n/index.mjs';
 
 export const HOME_CARDS_KEY = 'lt41.homeCards';
 export const HOME_CARD_MODES = ['example', 'popular', 'mine', 'mix'];
-export const HOME_CARD_LABELS = {example: '예시', popular: '인기', mine: '내 것만', mix: '섞어서'};
+// #2801: 라벨은 읽을 때마다 화면 언어로 옮긴다(기본 한국어 값은 그대로).
+const labelOf = mode => ({example: t('settings.homeCardsExample'), popular: t('settings.homeCardsPopular'), mine: t('settings.homeCardsMine'), mix: t('settings.homeCardsMix')})[mode];
+export const HOME_CARD_LABELS = {get example() { return labelOf('example'); }, get popular() { return labelOf('popular'); }, get mine() { return labelOf('mine'); }, get mix() { return labelOf('mix'); }};
 export const HOME_CARDS_POPULAR_MIN = 10;
 
 const loggedInOnly = mode => mode === 'mine' || mode === 'mix';
@@ -46,7 +49,7 @@ export function homeCardsPlan({mode, loggedIn = false, context = null, popular =
       kind: 'popular',
       cards,
       examples: short ? limit - cards.length : 0,
-      note: short ? '아직 공개된 순간이 적어요' : '',
+      note: short ? t('home.popularFew') : '',
     };
   }
   // #1871: 글 카드는 사진·영상 카드가 limit장에 못 미칠 때 빈자리를 채우는 최대 HOME_TEXT_LIMIT장만 쓰므로 그만큼만 찾는다(결과는 같다).
@@ -58,7 +61,7 @@ export function homeCardsPlan({mode, loggedIn = false, context = null, popular =
       kind: cards.length ? 'mine' : 'mine-empty',
       cards,
       examples: 0,
-      note: cards.length ? '' : '아직 남긴 순간이 없어요 · 첫 순간 추가',
+      note: cards.length ? '' : t('home.mineEmptyNote'),
     };
   }
   // mix: 사진·영상 순간이 3장 미만이면 내 카드를 올리지 않고 예시만 보여 준다.
@@ -72,7 +75,7 @@ export function homeCardsPlan({mode, loggedIn = false, context = null, popular =
     kind: 'mix',
     cards,
     examples: Math.max(0, limit - cards.length),
-    note: '테두리가 있는 카드는 내가 남긴 순간이에요', // 261117 대표 검수: 밤 금빛·정원 분홍 — 테마마다 다르게 말하지 않고 테두리로 말한다
+    note: t('home.mixNote'), // 261117 대표 검수: 밤 금빛·정원 분홍 — 테마마다 다르게 말하지 않고 테두리로 말한다
   };
 }
 

@@ -17,9 +17,10 @@ test('마지막 순간 카드: 접근 이름은 보이는 글자(머리글 · �
 });
 
 test('▶ 재생 단추는 자기 이름을 따로 유지한다(바로 재생 ↔ 정지)', () => {
-  assert.match(orbit, /class="recent-play" data-recent-play aria-label="바로 재생"/);
-  assert.match(orbit, /btn\.setAttribute\('aria-label','정지'\)/);
-  assert.match(orbit, /btn\.setAttribute\('aria-label','바로 재생'\)/);
+  // #2801: 글자는 i18n 사전 키 모양으로 본다(기본 한국어 값은 그대로).
+  assert.match(orbit, /class="recent-play" data-recent-play aria-label="\$\{esc\(t\('media\.playAria'\)\)\}"/);
+  assert.match(orbit, /btn\.setAttribute\('aria-label',t\('home\.stopVideo'\)\)/);
+  assert.match(orbit, /btn\.setAttribute\('aria-label',t\('media\.playAria'\)\)/);
 });
 
 test('키보드(Enter·Space)로 열기 · 카드 누르면 그 순간 열기 동작을 유지한다', () => {

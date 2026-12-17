@@ -5,6 +5,7 @@
 // 여기서는 골라 보기·머리글 문구·숫자 줄이기만 다룬다. 조건·문구는 시험이 고정한다.
 import {normalizeHomeMoment, memoryDayMoment, memoryDayTargetDates} from '../public/v41/domain.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
+import {t} from '../public/v41/i18n/index.mjs';
 
 export {memoryDayTargetDates};
 
@@ -42,11 +43,11 @@ export function formatCount(value) {
 export function homeMomentMenu(value, {trees = []} = {}) {
   const current = normalizeHomeMoment(value);
   return [
-    {mode: 'last', label: '마지막에 담은 순간'},
-    {mode: 'pin', label: '고정한 순간', disabled: !current.momentId},
-    {mode: 'day', label: '그날의 순간'},
-    {mode: 'random', label: '무작위'},
-    {mode: 'tree', label: '특정 트리에서', trees: (Array.isArray(trees) ? trees : []).map(tree => ({id: tree.id, label: tree.label}))}
+    {mode: 'last', label: t('home.modeLast')},
+    {mode: 'pin', label: t('home.modePin'), disabled: !current.momentId},
+    {mode: 'day', label: t('home.modeDay')},
+    {mode: 'random', label: t('settings.homeMomentRandom')},
+    {mode: 'tree', label: t('home.modeTree'), trees: (Array.isArray(trees) ? trees : []).map(tree => ({id: tree.id, label: tree.label}))}
   ];
 }
 
@@ -88,25 +89,25 @@ export function homeMomentPick(entries, value, {day = null, memoryDay = null, tr
   const current = normalizeHomeMoment(value);
   if (current.mode === 'pin' && current.momentId) {
     const pinned = list.find(entry => entry.treeId === current.treeId && entry.id === current.momentId);
-    if (pinned) return {moment: pinned, header: '고정한 순간'};
+    if (pinned) return {moment: pinned, header: t('home.modePin')};
   }
   if (memoryDay) {
     const picked = list.find(entry => entry.treeId === memoryDay.treeId && entry.id === memoryDay.id);
-    if (picked) return {moment: picked, header: memoryDay.kind === 'month' ? '한 달 전 오늘' : '1년 전 오늘', memoryDayKind: memoryDay.kind === 'month' ? 'month' : 'year'};
+    if (picked) return {moment: picked, header: memoryDay.kind === 'month' ? t('home.modeMonth') : t('home.modeYear'), memoryDayKind: memoryDay.kind === 'month' ? 'month' : 'year'};
   }
   if (current.mode === 'day' && day) {
     const picked = list.find(entry => entry.treeId === day.treeId && entry.id === day.id);
-    if (picked) return {moment: picked, header: day.kind === 'month' ? '한 달 전 오늘' : '1년 전 오늘'};
+    if (picked) return {moment: picked, header: day.kind === 'month' ? t('home.modeMonth') : t('home.modeYear')};
   }
   if (current.mode === 'tree' && current.treeId) {
     const picked = list.find(entry => entry.treeId === current.treeId);
     if (picked) {
       const label = (trees.find(tree => tree.id === current.treeId) || {}).label || picked.treeLabel || picked.subject || '';
-      return {moment: picked, header: label ? `${label}에서` : '그 트리에서'};
+      return {moment: picked, header: label ? t('home.fromTree', {label}) : t('home.thatTree')};
     }
   }
   if (current.mode === 'random' && list.length) {
-    return {moment: list[dailyIndex(list.length, seed)], header: '오늘의 무작위'};
+    return {moment: list[dailyIndex(list.length, seed)], header: t('home.recentRandom')};
   }
   return {moment: list[0] || null, header: null};
 }
