@@ -15,7 +15,9 @@ export function handlerForPath(path) {
   if (/^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/tier$/.test(p)) return 'adminTier';
   if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
   if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
-  if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist' || p === '/api/youtube/search') return 'youtube';
+  // #2251 3단계 B: 재생목록 보내기 — 유튜브 읽기 핸들러와 따로 둔다(회원 토큰을 받고 아무것도 저장하지 않는다).
+ if (p.startsWith('/api/youtube/playlist-export/')) return 'youtubePlaylistExport';
+ if (p === '/api/youtube/oembed' || p === '/api/youtube/scene-candidates' || p === '/api/youtube/playlist' || p === '/api/youtube/search') return 'youtube';
   if (p === '/api/tiktok/oembed') return 'tiktok';
   if (p === '/api/vimeo/oembed') return 'vimeo';
   if (p === '/api/scout/draft') return 'scout';

@@ -16,9 +16,12 @@ import {isVisitMode} from "../visit-mode.mjs";
 import {firstTreeGuideState, readSnoozedUntil, readFirstTreeGuideNotified, markFirstTreeGuideNotified, firstTreeNoticeDue} from "../first-tree-guide.mjs";
 import {t} from '../i18n/index.mjs';
 import {MSG} from "../frame-messages.mjs";
+import {fetchPlaylistExportStatus} from "../playlist-export.mjs";
 
 export function createWritingRuntime(ctx){
   let shellWrite, shellVideoDup, uploads, shellPanels, shellTags, shellTagManager, shellQuick, shellIntake, shellCleanup, shellJourney, shellMessages, shellBookmarkImport, bookmarkEmptyEntry, shellPlaylistImport;
+  let shellPlaylistExport;
+  let playlistExportEnabled=false;
   function openEditor(mode,parentId=''){
     // #1443 2단계: 방문 읽기 전용 신호 하나에서 편집 입구를 막는다(기본 트리 고르기 같은 곁동작도 하지 않는다).
     if(isVisitMode()){ (0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.'); return; }
@@ -63,6 +66,9 @@ export function createWritingRuntime(ctx){
     bookmarkEmptyEntry:{get:()=>bookmarkEmptyEntry},
     shellIntake:{get:()=>shellIntake,set:value=>{shellIntake=value;}},
     shellCleanup:{get:()=>shellCleanup,set:value=>{shellCleanup=value;}},
+    // #2251 3단계 B: 재생목록 보내기 창과 스위치 상태(트리 메뉴 입구 판정이 읽는다).
+    shellPlaylistExport:{get:()=>shellPlaylistExport,set:value=>{shellPlaylistExport=value;}},
+    playlistExportEnabled:{get:()=>playlistExportEnabled},
     shellJourney:{get:()=>shellJourney,set:value=>{shellJourney=value;}},
     gotoJourneyStep:{value:gotoJourneyStep},
     leaveJourney:{value:leaveJourney},
@@ -234,6 +240,20 @@ export function createWritingRuntime(ctx){
       // '트리 보러 가기': 담은 트리의 책을 연다(messages.mjs의 책 열기와 같은 길).
       openBook:(treeId,momentId)=>{ctx.current='track59-sketchbook.html';(0,ctx.choose)(treeId,momentId);(0,ctx.writeLocation)();}
     })));
+    // #2251 3단계 B: 내 트리를 유튜브 재생목록으로 보내기 — 스위치가 켜졌는지 한 번만 읽는다(기본 꺼짐). 꺼져 있으면 트리 메뉴에 입구가 없다.
+    shellPlaylistExport=(0,ctx.lazyPanel)(()=>import('./playlist-export.mjs').then(m=>m.createPlaylistExport({
+      $:ctx.$,
+      getMember:()=>ctx.member,
+      getSource:()=>ctx.source,
+      getTree:()=>window.LT41?.tree||null,
+      notify:text=>(0,ctx.notify)(text),
+      openLoginStart:intent=>(0,ctx.openLoginStart)(intent),
+      resumeMember:intent=>(0,ctx.resumeMember)(intent),
+      openSettingsData:intent=>(0,ctx.openAccountData)(intent),
+      onModalShown:()=>(0,ctx.tipsFollowDialogs)(),
+      holdPanel:(id,on)=>ctx.shellDialogs.holdPanel(id,on)
+    })));
+    void fetchPlaylistExportStatus().then(on=>{playlistExportEnabled=on===true;}).catch(()=>{});
     // #822 1단계: 재생목록에서 가져오기 — 창 모듈은 처음 누를 때 받는다(lazyPanel). 입구 한 줄은 북마크 입구 바로 위에 둔다.
     shellPlaylistImport=(0,ctx.lazyPanel)(()=>import('./playlist-import.mjs').then(m=>m.createPlaylistImport({
       $:ctx.$,
