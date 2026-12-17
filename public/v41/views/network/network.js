@@ -404,7 +404,10 @@
     pathIds: new Set(),
     pathEdges: new Set(),
     hoverEdge: null,
-    flight: null
+    flight: null,
+    // #2240 2단계: 날아가며 보기로 지나온 선(끝낸 뒤에도 남는다)과 지금 켜지는 선.
+    flightTrail: new Set(),
+    flightLit: null
   };
   let last = performance.now();
   const hexRgb = h => [
@@ -453,7 +456,8 @@
   const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,refreshViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   // #1096 잇기: 끄는 선·고리는 그리기 쪽에 겹그림으로 건넨다(모듈은 아래 입력보다 먼저 만든다).
   let connect = null;
-  const connectOverlay = { under: c => connect?.under(c), over: c => connect?.over(c) };
+  let move = null;
+  const connectOverlay = { under: c => connect?.under(c), over: c => { connect?.over(c); move?.over(c); } };
   const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds:readBounds(),w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay:connectOverlay});
   const {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,edgeShown,draw,thumbs}=renderer;
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
@@ -486,6 +490,7 @@
   const {playbackArrive,hideBranchChooser,dismissBranchChooser,chooseBranch}=playback;
   const flight = createLT56Flight({
     $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer, dateText,
+    groupsOf: () => TAG_GROUPS,
     prepare() {
       const detailWasOpen = $('detail').classList.contains('open');
       overview(false);
@@ -514,7 +519,9 @@
   }
   let input = null;
   connect = createLT56Connect({$,state,canvas,byId,hitTest,edgeAt:(x,y)=>input.edgeAt(x,y),dotRadius,thumbRects:renderer.thumbRects,labels:renderer.labels,shouldDrawNode,w2s,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,toast});
-  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),connect});
+  // #1096·#2786: 내 트리 지도에서 점을 길게 눌러 끌어 옮기고(키보드는 M·방향키·Enter), 자리는 #2622 배치 저장 칸에 담는다.
+  move = createLT56Move({$,state,canvas,byId,hitTest,dotRadius,shouldDrawNode,w2s,s2w,layout,layoutSave,canEdit:canEditLayout,connectActive:()=>!!connect?.active,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,readBox:()=>readBounds().BOX,toast});
+  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),flightSwipe:(dx,dy)=>flight.swipe(dx,dy),connect,move});
   const {zoomAt}=input;
   // #518: 상세의 '책에서 보기'(#openMoment)는 셸이 문서 캡처 단계에서 맡는다(shell.mjs — 클릭을 잡아
   // track59 책 화면으로 옮기고, LT41.momentId로 지도에서 고른 그 순간을 연다). 이 자리에 개별 핸들러·안내를
@@ -627,6 +634,8 @@
     },
     labels: renderer.labels,
     edgeSegments: renderer.edgeSegments,
+    // #2240 2단계: 지난 그림에서 금색으로 그린 선(시험이 본다).
+    flightTrail: renderer.flightTrail,
     fan: () => !!readBounds().NETFIT?.fan,
     thumbs: () => [...thumbs.entries()].map(([id, e]) => ({ id, ok: e.ok })),
     thumbsSettled: () => [...thumbs.values()].every(e => e.ready),
@@ -642,6 +651,7 @@
     chooseBranch,
     state,
     connect: () => connect?.peek?.() || null,
+    move: () => move?.peek?.() || null,
     draw,
     edgeAt: (x, y) => input.edgeAt(x, y),
     bezierGeometry: renderer.bezierGeometry,
@@ -834,10 +844,19 @@
     refreshViewer();
     scheduleDraw();
   });
+  // 지도 모양(순간·꼬리표·선)의 지문 — 배치 저장처럼 모양이 그대로인 알림을 가린다.
+  function mapShape() {
+    return LTDEMO.moments.map(m => [m.id, m.date, m.emotion, m.title, Array.isArray(m.keywords) ? m.keywords.join(',') : ''].join(':')).join('|') + '#' + LTDEMO.edges.map(e => e.kind + ':' + e.from + '>' + e.to).join('|');
+  }
   function rebuildMapFromStore(change) {
     if (!globalThis.LT41MomentStore?.snapshot?.()) return;
+    const shapeBefore = mapShape();
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
+    // #1096·#2786: 배치만 저장한 알림(순간·선·꼬리표 그대로)은 아래 묶음 줄을 다시 만들지 않는다.
+    // 다시 만들면 작은 지도에서 줄이 접혀 판 상자(BOX)가 커지고, 방금 놓은 점과 다른 점이 모두 세로로 밀렸다.
+    const sameShape = shapeBefore === mapShape();
     flight.cancel();
+    flight.clearTrail();
     flight.sync();
     const selId = state.selected?.id || null,
       detailOpen = $('detail').classList.contains('open');
@@ -977,10 +996,11 @@
     paintLegend();
     paintTagEmpty();
     paintMapMeta();
-    setupMobileRibbon();
+    if (!sameShape) setupMobileRibbon();
     paintViewButtons();
     connect?.refresh();
     layoutSave.refresh();
+    move?.refresh();
     scheduleDraw();
   }
   globalThis.LT41MomentStore?.subscribe?.(rebuildMapFromStore);

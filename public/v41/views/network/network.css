@@ -261,6 +261,7 @@ html[data-v41-screen=network]{
  --lt-map-edge-alpha-min:.95;--lt-map-node-alpha-min:.95;--lt-map-first-alpha-min:1;
  --lt-map-hub-alpha-min:1;--lt-map-hub-border-alpha-min:.95;--lt-map-label-alpha-min:.9;
  --lt-map-paper-muted:#65566e;
+ --lt-map-flight-trail:#9a7425; /* #2240 날아가며 보기로 지나온 금색 길(종이 판) */
 }
 /* 종이 상세 창의 설명·표식(기존 2.26:1), 경로 안내(3.29:1)만 짙게 한다. */
 html[data-v41-screen=network]:not([data-lt-board-theme=night]) body :is(.detail-kicker,.detail-block span,.chip,.route-status span,.mode-pill){color:var(--lt-map-paper-muted)}
@@ -275,6 +276,7 @@ html[data-v41-screen=network][data-lt-board-theme=night]{
  --lt-group-4:var(--lt-map-group-4);--lt-group-5:var(--lt-map-group-5);--lt-group-6:var(--lt-map-group-6);
  --lt-map-related:#c4afea;--lt-map-edge:#bbb0c7;--lt-map-selected:#fff5dc;--lt-map-context:#a69bad;
  --lt-map-first-glow:#e8c46f;--lt-map-first-inner:#f6d892;
+ --lt-map-flight-trail:#e8c46f; /* #2240 날아가며 보기로 지나온 금색 길(밤 판) */
  --lt-map-anchor-text:#cec3d9;--lt-map-hub:#252030;--lt-map-hub-active:#393044;
  --lt-map-hub-text:#f5e9ce;--lt-map-hub-active-text:#fff5dc;
  --lt-map-label-outline:#12101b;--lt-map-cluster-text:#e8ddec;--lt-map-text:#f6edf8;
@@ -442,6 +444,17 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
   background:var(--lt-stage);color:var(--lt-role-text-strong);
 }
 .map-flight-side{top:var(--fly-middle);bottom:auto;transform:translateY(-50%)}
+/* #2240 2단계: 휴대폰은 판을 좌우로 밀어 넘긴다 — 세로 넘김만 브라우저에 맡긴다. */
+.map-flight{touch-action:pan-y}
+/* #2240 2단계: 이동 한가운데 선 위에 잠깐 뜨는 연결 이유 한마디. 누르기를 막지 않고, 흐림 없이 판과 같은 바탕을 쓴다. */
+.map-flight-reason{
+  position:absolute;z-index:35;left:var(--fly-reason-x);top:var(--fly-reason-y);transform:translate(-50%,calc(-100% - 14px));
+  max-width:min(280px,calc(100vw - 32px));margin:0;padding:5px 11px;pointer-events:none;
+  border:1px solid var(--lt-role-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-stage);color:var(--lt-role-text-strong);font-size:13px;line-height:1.35;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.map-flight-reason[hidden]{display:none}
 .map-flight[hidden],.map-flight [hidden]{display:none}
 .map-flight-scene{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;margin-bottom:10px}
 .map-flight-side .map-flight-scene{grid-template-columns:minmax(0,1fr)}

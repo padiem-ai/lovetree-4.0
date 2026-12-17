@@ -21,8 +21,8 @@
 .map-connect-actions button:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
 .map-connect-actions button:enabled:hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
 .map-connect-actions button:disabled{opacity:.52;cursor:default}
-#mapConnectMove,#mapConnectHere,#mapConnectUndo{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg)}
-#mapConnectMove:enabled:hover,#mapConnectHere:enabled:hover,#mapConnectUndo:enabled:hover{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg);filter:brightness(1.08)}
+#mapConnectMove,#mapConnectHere,#mapConnectUndo,#mapMoveUndo{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg)}
+#mapConnectMove:enabled:hover,#mapConnectHere:enabled:hover,#mapConnectUndo:enabled:hover,#mapMoveUndo:enabled:hover{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg);filter:brightness(1.08)}
 .map-connect-done p{font-weight:600}
 @media(max-width:640px){
   .map-connect{left:12px;right:12px;width:auto;transform:none}
@@ -41,3 +41,6 @@ html[data-v41-screen=network] #mapConnectBtn::after{content:"";position:absolute
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){html[data-v41-screen=network] #mapConnectBtn::after{inset:-4px 0}}
 .lt-screen-toolbar #mapConnectBtn[hidden]{display:none}
 #stage.is-connecting{cursor:crosshair}
+/* #1096·#2786: 점을 길게 눌러 옮기는 동안. 옮긴 뒤 작은 창(#mapMove)은 잇기 창과 같은 한 벌·자리다. */
+#stage.is-moving{cursor:grabbing}
+.map-move{z-index:38}
