@@ -47,7 +47,7 @@ test('트리 크기에 맞춘 배치는 한 벌(network-model.js)이 맡는다',
   // #461: 작은 트리 고정 보정(smallTreeLayout) 대신 화면 상자(fitBox)에 맞춘 배치(networkLayout)가 크기를 맡는다.
   const MODEL = fs.readFileSync(new URL('../public/v41/views/network/network-model.js', import.meta.url), 'utf8');
   assert.ok(!MODEL.includes('function smallTreeLayout('), '고정 무대 보정은 없앴다');
-  assert.match(SERVER, /LT56Model\.networkLayout\(LTDEMO\.moments,\s*\{\s*box:\s*BOX/);
+  assert.match(SERVER, /LT56Model\.networkLayout\(LTDEMO\.moments,\s*\{\s*box:\s*bounds\.BOX/);
   assert.match(SERVER, /document\.querySelectorAll\('\.legend-row'\)\.forEach/);
   // #601: 묶음은 감정별(LT56Model.emotionGroups) — 묶음 이름을 화면에서 다시 만들지 않는다.
   assert.match(SERVER, /LT56Model\.pickGroups\(LTDEMO\.moments,\s*LTDEMO\.edges\)/);

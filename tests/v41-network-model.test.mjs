@@ -351,7 +351,7 @@ test('#1273 3번 시간 순: 첫 고리와 마지막 점·이름표가 화면 �
   );
   assert.equal(labels.length, 1, '마지막 이름표가 화면 밖으로 사라지지 않는다');
   assert.ok(labels[0].rect.r <= box.x + box.w + 12, '이름표 오른쪽 잘림 0');
-  assert.match(SCREEN, /timeLayout\(LTDEMO\.moments, \{ box: BOX, dotR: 5, gap: 8, hubR: 9, inset: 64 \}\)/, '화면도 같은 여백을 쓴다');
+  assert.match(SCREEN, /timeLayout\(LTDEMO\.moments, \{ box: bounds\.BOX, dotR: 5, gap: 8, hubR: 9, inset: 64 \}\)/, '화면도 같은 여백을 쓴다');
 });
 
 test('#1273 3번 시작 이름표는 이어진 선 위에 얹히지 않는다', () => {

@@ -6,9 +6,8 @@ const displayGroupName = name => {
   const month = new Date(Date.UTC(Number(matched[1]), Number(matched[2]) - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
   return tr('map.monthSingle', { year: matched[1], month }, `${month} ${matched[1]}`);
 };
-function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
+function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,bounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
-  let {BOX,NETFIT}=initialBounds;
   const ribbonYearRe = /^(\d{4}년 )|([A-Z][a-z]{2} \d{4} · )/;
   function networkRibbonLabels(i, c) {
     const years = CLUSTERS.map(x => ribbonYearRe.exec(x.name)?.[1] || '');
@@ -64,7 +63,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         b.onclick = () => selectTagCluster(c);
         r.appendChild(b);
       });
-    } else if (state.view === 'network' && !NETFIT?.compact && !NETFIT?.fan) {
+    } else if (state.view === 'network' && !bounds.NETFIT?.compact && !bounds.NETFIT?.fan) {
       CLUSTERS.forEach((c, i) => {
         const b = document.createElement('button');
         const labels = networkRibbonLabels(i, c);
@@ -303,8 +302,8 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     $('detail').classList.remove('open');
     const hub = { x: c.x, y: c.y };
     state.scale = 1.4;
-    state.tx = BOX.x + BOX.w / 2 - hub.x * state.scale;
-    state.ty = BOX.y + BOX.h / 2 - hub.y * state.scale;
+    state.tx = bounds.BOX.x + bounds.BOX.w / 2 - hub.x * state.scale;
+    state.ty = bounds.BOX.y + bounds.BOX.h / 2 - hub.y * state.scale;
     document.querySelector('.hero')?.classList.add('dim');
     showRouteStatus(
       tr('map.groupCount', { index: c.index + 1, name: c.name }, `${c.index + 1}묶음 · ${c.name}`),
@@ -353,7 +352,6 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
       toast(tr('map.pathToast', {}, '첫 순간에서 이 순간까지 지나온 길을 밝혔어요.'));
   }
   return {repaintMobileRibbon,setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment,
-    syncBounds(bounds){({BOX,NETFIT}=bounds);},
     updateFirst(value){FIRST=value;},setPicker(value){mobilePicker=value;}
   };
 }
