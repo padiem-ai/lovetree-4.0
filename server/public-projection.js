@@ -179,9 +179,11 @@ export function projectPublicTree(source, hiddenMomentIds, autoTagsByVideoId = n
       updatedAt: text(path.updatedAt)
     }));
   }
+  // 보안 점검 2026-12-18: 공개 응답의 출처에는 공개 아이디·제목만 싣는다. 담아 온 원본의 공유 주소(shareId)를
+  // 공개로 내보내면, 비공개 트리의 살아 있는 링크로 담아 둔 사본을 공개했을 때 본 누구나 그 링크로 원본 비공개 트리를 열 수 있다.
   const provenance = source?.visitSource;
   if (provenance && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {
-    tree.visitSource = {shareId:provenance.shareId, handle:typeof provenance.handle === 'string' ? provenance.handle : '', title:typeof provenance.title === 'string' ? provenance.title : ''};
+    tree.visitSource = {handle:typeof provenance.handle === 'string' ? provenance.handle : '', title:typeof provenance.title === 'string' ? provenance.title : ''};
   }
   return tree;
 }

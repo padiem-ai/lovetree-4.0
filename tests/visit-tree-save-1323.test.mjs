@@ -96,7 +96,26 @@ test('#1323 출처 속성을 저장했다가 다시 읽어도 보존한다', () 
   const tree=validated(insert());
   const saved=validateState({version:1,trees:[tree]});
   assert.deepEqual(saved.trees[0].visitSource,{shareId,handle:'shared_owner',title:source.title});
-  assert.deepEqual(projectPublicTree(saved.trees[0]).visitSource,saved.trees[0].visitSource);
+  // 보안 점검 2026-12-18: 공개 투영의 출처에는 공개 아이디·제목만 남기고 원본 공유 주소는 싣지 않는다.
+  assert.deepEqual(projectPublicTree(saved.trees[0]).visitSource,{handle:'shared_owner',title:source.title});
+});
+
+test('#1323 공개 응답의 트리 출처에는 원본 공유 주소를 싣지 않는다', async () => {
+  const productId='origin-public';
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  const copied=validated(insert());
+  await workspace.write({productId,subjectId:'copy-owner'},{state:validateState({version:1,trees:[copied]}),expectedRevision:0,clientKey:'origin-public-seed'},{allowVisitTreeSource:true});
+  const copyShare='c'.repeat(24);
+  const shares=createMemoryShareRepo();
+  await shares.create({productId,subjectId:'copy-owner',shareId:copyShare,treeId:copied.id,
+    entryMomentId:copied.moments[0].id,view:'book',momentCount:copied.moments.length});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const handler=createShareHandler({authenticate:async()=>{throw new Error('no');},service,workspace,productId});
+  const res=await handler({method:'GET',path:'/api/public/shares/'+copyShare});
+  assert.equal(res.status,200);
+  assert.deepEqual(res.body.tree.visitSource,{handle:'shared_owner',title:source.title});
+  assert.equal(JSON.stringify(res.body).includes(shareId),false,'담은 트리 공개 응답이 원본 공유 주소를 알려 주지 않는다');
 });
 
 test('#1323 요청 검증: 일부 0건·알 수 없는 순간·계정 전환·잘못된 키', () => {

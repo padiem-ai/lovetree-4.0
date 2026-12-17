@@ -210,3 +210,22 @@ test('#2709 ask 화면 언어: 클라이언트 ask 요청이 현재 화면 언�
     assert.equal(wireKo.locale, 'ko');
   } finally { setLang('ko', false); }
 });
+
+test('보안 점검 2026-12-18: 도우미 대화(캡처)도 한 계정 분당 한도를 함께 쓴다', async () => {
+  const { createAiAssistHandler, ASSIST_PATH, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const productId = 'lovetree-4-0';
+  const limiter = createRateLimiter({ now: () => 1000 });
+  let upstream = 0;
+  const handler = createAiAssistHandler({
+    enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    authenticate: async () => ({ productId, subjectId: 'chat-limit' }),
+    userHashSecret: 'x'.repeat(32), rateLimiter: limiter,
+    fetchImpl: async () => { upstream += 1; return new Response(event('complete', { status: 'ok' }), { headers: { 'content-type': 'text/event-stream' } }); }
+  });
+  const post = (path) => handler({ path, method: 'POST', body: JSON.stringify({ video: { channel: 'ch', id: 'dQw4w9WgXcQ' }, messages: [{ role: 'user', content: '안녕' }], question: '질문' }) });
+  const statuses = [];
+  for (let i = 0; i < 11; i += 1) statuses.push((await post(ASSIST_PATH)).status);
+  assert.deepEqual([statuses.filter(s => s === 200).length, statuses.filter(s => s === 429).length, upstream], [10, 1, 10], '대화 11번째는 429이고 창구를 부르지 않는다');
+  assert.equal((await post(ASSIST_ASK_PATH)).status, 429, '질문도 같은 한 계정 한도를 함께 쓴다');
+});

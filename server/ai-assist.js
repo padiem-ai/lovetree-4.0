@@ -385,6 +385,9 @@ export function createAiAssistHandler({
       if (!isEnabled()) { emitUsage('ai_assist_unavailable'); return assistOff(); }
       const body = readBody(req);
       const withScreen = ask && screenContextEnabled === true;
+      // 보안 점검 2026-12-18: 대화(캡처)도 질문·정리·더 보기와 같은 한 계정 분당 한도를 쓴다 — 예전에는 질문(ask)에만 걸려 있었다.
+      // 질문은 본문 검사(400)를 먼저 지나간 뒤에 센다(기존 동작). 대화는 창구로 보내기 전 영상 정보 조회도 막도록 앞에서 센다.
+      if (!ask) await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), ASSIST_PANEL_RATE_PER_MINUTE);
       const payload = ask
         ? buildAskPayload(body, principal.subjectId, userHashSecret, withScreen)
         : await capturePayload(body, principal.subjectId);
