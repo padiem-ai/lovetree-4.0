@@ -35,8 +35,9 @@ test('#1580 이어지는 순간 표지·제목을 함께 보여 준다',()=>{
 });
 
 test('#1580 트리 공개·표지 디자인은 기본 fieldset 테두리와 11px 이름 대신 지정 틀을 쓴다',()=>{
- assert.match(html,/<fieldset id="tree-design"><legend>디자인 고르기<\/legend><div class="cover-design-options">/);
- assert.match(html,/<fieldset id="tree-cover-method" class="cover-method"><legend>표지<\/legend><div class="cover-method-options">/);
+ // #2805: 글자는 사전 키 모양으로 본다(기본 한국어 값은 그대로).
+ assert.match(html,/<fieldset id="tree-design"><legend data-i18n="treeManager\.designPick">디자인 고르기<\/legend><div class="cover-design-options">/);
+ assert.match(html,/<fieldset id="tree-cover-method" class="cover-method"><legend data-i18n="explore\.viewCover">표지<\/legend><div class="cover-method-options">/);
  assert.match(css,/#tree-design \.cover-design-name\{[^}]*font-size:12px/);
  assert.match(css,/#tree-form \.tree-visibility\{[^}]*border:1px solid var\(--lt-line\)/);
  assert.match(css,/html\[data-lt-theme=garden\] #tree-form input:not\(\[type=radio\]\)/);

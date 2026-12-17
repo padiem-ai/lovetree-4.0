@@ -4,6 +4,8 @@
 // 최소 순간 수(DISCOVER_MIN_MOMENTS)는 둘러보기 소개 기준과 한 벌이다 —
 // 서버 SQL(server/db/social-visibility-sql.js)과 셸 내 소식(public/v41/shell/notice.mjs)이 같은 값을 가져다 쓴다.
 
+import { t } from './i18n/index.mjs';
+
 export const DISCOVER_MIN_MOMENTS = 2;
 export const FIRST_TREE_GUIDE_TARGET = DISCOVER_MIN_MOMENTS;
 export const FIRST_TREE_GUIDE_SNOOZE_KEY = 'lt41.firstTreeGuide.snoozedUntil';
@@ -47,7 +49,7 @@ export function progressText(momentCount, target = FIRST_TREE_GUIDE_TARGET) {
   const count = Number(momentCount);
   const goal = Number(target) > 0 ? Number(target) : FIRST_TREE_GUIDE_TARGET;
   const shown = Number.isFinite(count) ? Math.max(0, Math.min(goal, count)) : 0;
-  return `순간 ${shown}/${goal}`;
+  return t('firstTree.progress', { shown, goal });
 }
 
 export function readSnoozedUntil(storage) {
