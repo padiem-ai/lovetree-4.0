@@ -2,6 +2,16 @@
   "sourceRevision": "eecea158ec4628f96c3b906d5e77fd331340bd59",
   "previousRevision": "9896d3a1397dfac19ef7f20cdcf14001fb952cd6",
   "jobs": {
+    "screen-assist": [
+      {"file":"tests/v41-assist-context-2794.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2794_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-entry-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-layout-dock.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-panel.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-phone-half.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-suggest-fold-2613.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2613_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-assist-translate-2794.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2794_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-moment-add-tidy-2626.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2626_REQUIRE":"'1'"},"retry":[]}
+    ],
     "screen-board": [
       {"file":"tests/v41-board-card-contrast.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-frame-height-2328.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_HEIGHT_2328_REQUIRE":"'1'"},"retry":[]},
@@ -167,16 +177,10 @@
     ],
     "screen-shell": [
       {"file":"tests/v41-970-cleanup-fab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-assist-entry-2567.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2567_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-assist-layout-dock.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-assist-panel.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-assist-phone-half.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2501_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-assist-suggest-fold-2613.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2613_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-dialog-unify-1109.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DIALOG_UNIFY_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-card-1077.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_CARD_1077_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-journal-body-cap-1960.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_JOURNAL_1960_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-moment-add-tidy-2626.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_2626_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shell-deploy-switch.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DEPLOY_1907_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-timeout-order-1924.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TIMEOUT_1924_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-topmenu-885.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]}

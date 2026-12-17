@@ -1353,6 +1353,99 @@ jobs:
           node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs
           echo "배포 전환 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 화면 변경 없으면 건너뜀을 남긴다
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
+            echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+
+  # #2794: 도우미 판·입구·문맥·추천 칸·순간 추가 정리 시험을 한 잡으로 모은다 — 셸 잡(12분 제한)이 넘치지 않게 나눈다.
+  screen-assist:
+    name: 화면 시험 — 도우미 문맥·390 판
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    needs: [screen-changes]
+    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-assist,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-11' || 'screen-assist') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          clean: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: 브라우저 준비(Playwright Chromium, 캐시)
+        id: browser
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
+          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.fonts
+          key: fonts-noto-cjk-${{ runner.os }}-1
+      # 이슈 947: apt-get이 가끔 10분 넘게 멈춘다(실측 — 지도 도구 줄 잡 10분 단계 초과). 매번 apt로 받지 않고
+      # 글꼴 파일(~/.fonts)을 캐시에 두고, 캐시가 있으면 fc-cache만 한다. 없을 때만 설치해 캐시에 쌓는다.
+      - name: 한글 글꼴 준비(캐시, 없으면 설치)
+        if: needs.screen-changes.outputs.changed == 'true'
+        timeout-minutes: 10
+        run: |
+          start=$(date +%s)
+          # 두 갈래만 둔다(실행기마다 글꼴 구성이 달라 fc-list로 판단하면 캐시를 채울 기회를 놓친다 — 실측).
+          # APT mirror delays must not prevent the same Noto CJK font from being installed.
+          # Pin the upstream font revision; the APT path below remains as fallback.
+          # Upstream pinned revision: SHA-256 checked for both cached and downloaded copies.
+          noto_font="$HOME/.fonts/NotoSansCJK-Regular.ttc"
+          noto_sha256="b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+          if [ -f "$noto_font" ] && ! echo "$noto_sha256  $noto_font" | sha256sum --check --status; then
+            rm -f "$noto_font"
+          fi
+          if [ ! -f "$noto_font" ]; then
+            mkdir -p "$HOME/.fonts"
+            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc" -o "$noto_font"; then
+              if ! echo "$noto_sha256  $noto_font" | sha256sum --check --status; then
+                echo "Noto CJK checksum mismatch; falling back to APT"
+                rm -f "$noto_font"
+              fi
+            else
+              rm -f "$noto_font"
+            fi
+          fi
+          if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
+            echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
+          else
+            echo "캐시된 한글 글꼴 없음 — fonts-noto-cjk 설치해 ~/.fonts에 쌓는다"
+            sudo apt-get update -qq || true
+            ok=0
+            for i in 1 2 3; do
+              if sudo timeout 150 apt-get install -y -qq --no-install-recommends fonts-noto-cjk; then ok=1; break; fi
+              echo "apt-get install $i번째 시도 실패/멈춤 — 다시 시도"
+              sleep 5
+            done
+            [ $ok -eq 1 ] || { echo "fonts-noto-cjk 설치 실패"; exit 1; }
+            mkdir -p "$HOME/.fonts"
+            sudo cp /usr/share/fonts/opentype/noto/*.tt* "$HOME/.fonts/" 2>/dev/null || sudo find /usr/share/fonts -name 'Noto*CJK*.ttc' -exec cp {} "$HOME/.fonts/" \; 2>/dev/null || true
+            echo "쌓은 글꼴 파일 $(ls "$HOME/.fonts" | wc -l)개"
+          fi
+          fc-cache -f >/dev/null 2>&1 || true
+          echo "한글 글꼴 $(fc-list :lang=ko | wc -l)개 · 대표 $(fc-match 'sans-serif:lang=ko' | head -1)"
+          echo "한글 글꼴 준비 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # #2501: AI 도우미 판(PC 오른쪽 400px·휴대폰 아래 반/전체)·작은 대화창·A2UI 체크 카드 — 1440·390 × 밤·정원. 도우미 창구는 가짜 답이다. 건너뜀=실패.
       - name: AI 도우미 판·작은 대화창 화면 시험(건너뜀=실패 — #2501)
         env:
@@ -1376,6 +1469,18 @@ jobs:
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-assist-entry-2567.test.mjs
           echo "AI 부탁하기 입구 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2794: 도우미 B — 순간 추가·번역 화면 문맥, 390 판 높이(화면 절반 이하)·주요 단추 닿음, 화면 상태로 문맥 읽기. 건너뜀=실패.
+      - name: 도우미 문맥·390 판 화면 시험(건너뜀=실패 — #2794)
+        env:
+          LT_2794_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-assist-context-2794.test.mjs
+          node --test --test-concurrency=1 tests/v41-assist-translate-2794.test.mjs
+          echo "도우미 문맥·390 판 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #2613: 도우미 판 '이 화면에서 해 볼 수 있는 일' 추천 칸 접기 — 처음 열면 펼침, 첫 질문·추천 선택·바깥누름에 접힘, 입력칸 옆 '✦ 추천' 단추로 다시 펼침(aria-expanded). 전 type 공통. 건너뜀=실패.
       - name: 도우미 추천 칸 접기 화면 시험(건너뜀=실패 — #2613)
@@ -1407,6 +1512,8 @@ jobs:
           if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
             echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+  # #1413: 화면 시험은 그대로 유지하고 직렬 셸 잡의 뒷부분을 별도 호스트에서 병렬 실행한다.
 
   # #1413: 화면 시험은 그대로 유지하고 직렬 셸 잡의 뒷부분을 별도 호스트에서 병렬 실행한다.
   screen-shell-extra:
@@ -3534,7 +3641,7 @@ jobs:
     runs-on: ubuntu-latest
     # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
-    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
+    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-reload, screen-moments, screen-shell, screen-assist, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
       - uses: actions/checkout@v4

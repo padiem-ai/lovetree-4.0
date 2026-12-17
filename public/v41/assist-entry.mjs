@@ -8,10 +8,21 @@ import { t } from './i18n/index.mjs';
  * @param {object} options
  * @param {string} [options.screen] 화면 이름 — initialContent.id가 없을 때 쓴다
  * @param {() => object} [options.makeContent] 누를 때 만들 {type,id,title,text}
+ * @param {() => object} [options.readState] 질문을 보낼 때 읽을 그 창의 상태값(화면 문맥용)
  * @returns {HTMLButtonElement} 만든 단추
  */
-export function attachAssistEntry(container, { screen = '', makeContent } = {}) {
+// #2794: 창 안 화면(순간 추가·번역)의 문맥은 보이는 DOM이 아니라 그 창의 상태값이다. 입구를 붙인 화면이 상태 읽기를 알려 준다.
+const screenStates = new Map();
+/** 지금 열린 그 화면의 상태값(없으면 null). 질문을 보내는 순간에 읽는다. */
+export function screenState(screen) {
+  const read = screenStates.get(screen);
+  if (typeof read !== 'function') return null;
+  try { return read() || null; } catch { return null; }
+}
+
+export function attachAssistEntry(container, { screen = '', makeContent, readState } = {}) {
   const doc = container.ownerDocument || globalThis.document;
+  if (screen && typeof readState === 'function') screenStates.set(screen, readState);
   // 이미 그려진 입구 단추(보드처럼 첫 그림 전에 미리 넣는 줄)가 있으면 이어받아 배선만 한다.
   let button = container.querySelector('.lt-assist-entry');
   if (!button) {

@@ -569,3 +569,87 @@ test('지도: 공개 확인 사이에 다른 사람의 트리가 비공개로 �
   assert.deepEqual(after.screen_context, { screen: 'map', items: [], total: 0, truncated: false, filters: [] });
   assert.doesNotMatch(JSON.stringify(after), /나무|2026년|visitor-test|other-tree/);
 });
+
+test('#2794 순간 추가·번역: 화면 문맥이 확인됐을 때만 다듬은 글을 item으로 보내고 별칭 하나만 쓴다', async () => {
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const ko = (await import('../public/v41/i18n/ko.mjs')).default;
+  const shareId = 'public-test-000000000001';
+  const read = async (id) => id === shareId ? { tree: { title: '공개 나무', moments: [
+    { id: 'a', title: '공개 순간 하나', date: '2026-01-01', keywords: ['가수:에이'] },
+    { id: 'b', title: '공개 순간 둘', date: '2026-02-01', keywords: [] }
+  ] } } : null;
+  // 클라이언트가 보낸 body(wire+질문)를 서버가 다시 세어 payload(sent)에 담는다. sent에는 별칭 참조가 남지 않는다.
+  const relay = async (wire, patch = {}) => {
+    const body = { question: '질문', history: [], ...wire, ...patch };
+    const sent = { question: body.question, history: [] };
+    await prepareScreenAsk(sent, body, 'viewer', read);
+    assert.doesNotMatch(JSON.stringify(sent), /public-test|mine|private-tree|screen_refs|momentId/);
+    return sent;
+  };
+
+  // 순간 추가: 고른 담을 곳(트리)과 이어질 순간을 별칭으로 싣고, 적어 둔 글은 item으로 보낸다.
+  const draft = '주소: https://youtu.be/x\n제목: 없음\n메모: 없음\n시작: 60초\n길이: 30초\n이어짐: 공개 순간 하나';
+  const quick = buildScreen({
+    screen: 'quickadd', view: 'detailed', needsShares: true,
+    cards: [
+      { type: 'tree', treeId: 'mine', title: '공개 나무', selected: true },
+      { type: 'moment', treeId: 'mine', momentId: 'a', title: '공개 순간 하나' }
+    ],
+    item: { type: 'quickadd', title: ko['assist.entry.quickTitle'], text: draft }
+  }, new Map([['mine', shareId]]));
+  assert.equal(quick.screen_context.screen, 'quickadd');
+  assert.equal(quick.screen_context.view, 'detailed');
+  assert.deepEqual(quick.screen_context.items.map(item => [item.type, item.title]), [['tree', '공개 나무'], ['moment', '공개 순간 하나']]);
+  assert.equal(quick.item.type, 'quickadd');
+  assert.equal(quick.item.id, quick.screen_context.selected_id);
+  assert.equal(quick.item.title, ko['assist.entry.quickTitle']);
+  const sentQuick = await relay(quick);
+  assert.equal(sentQuick.screen_context.screen, 'quickadd');
+  assert.equal(sentQuick.screen_context.view, 'detailed');
+  assert.deepEqual(sentQuick.screen_context.items.map(item => [item.type, item.title]), [['tree', '공개 나무'], ['moment', '공개 순간 하나']]);
+  assert.deepEqual(sentQuick.item, { type: 'quickadd', id: sentQuick.screen_context.selected_id, title: ko['assist.entry.quickTitle'], text: draft });
+
+  // 비공개(공개 목록에 없는) 트리는 항목에서 빠진다.
+  const hidden = buildScreen({ screen: 'quickadd', view: 'easy', needsShares: true,
+    cards: [{ type: 'tree', treeId: 'private-tree', title: '비공개 트리', selected: true }],
+    item: { type: 'quickadd', title: ko['assist.entry.quickTitle'], text: '주소: https://youtu.be/x' } }, new Map());
+  assert.equal(hidden.screen_context.items.length, 0);
+  assert.equal(hidden.item.type, 'quickadd');
+  assert.doesNotMatch(JSON.stringify(hidden), /비공개 트리|private-tree/);
+  const hiddenSent = await relay(hidden);
+  assert.equal(hiddenSent.screen_context.items.length, 0);
+  assert.equal(hiddenSent.item.id, 'quickadd', '담을 곳이 없으면 화면 이름을 id로 쓴다');
+  assert.equal(hiddenSent.item.text, '주소: https://youtu.be/x');
+
+  // 번역: 어디서 왔는지(view)와 그 항목 별칭, 원문 그대로를 item으로 보낸다.
+  const translate = buildScreen({
+    screen: 'translate', view: 'moment_title',
+    cards: [{ type: 'moment', shareId, momentId: 'b', title: '공개 순간 둘', selected: true }],
+    item: { type: 'translate', title: ko['translation.askTitle'], text: '공개 순간 둘' }
+  }, new Map());
+  assert.equal(translate.screen_context.view, 'moment_title');
+  assert.equal(translate.item.id, translate.screen_context.selected_id);
+  assert.equal(translate.item.title, ko['translation.askTitle']);
+  const sentTranslate = await relay(translate);
+  assert.equal(sentTranslate.screen_context.view, 'moment_title');
+  assert.deepEqual(sentTranslate.item, { type: 'translate', id: sentTranslate.screen_context.selected_id, title: ko['translation.askTitle'], text: '공개 순간 둘' });
+
+  // item 제목은 화면이 보낸 주장을 믿지 않는다 — 고정 문구일 때만 그대로 쓰고 아니면 한국어 문구.
+  const claimed = await relay(translate, { item: { type: 'translate', title: '지어낸 제목', text: '원문\u0000글' } });
+  assert.equal(claimed.item.title, ko['translation.askTitle']);
+  assert.equal(claimed.item.text, '원문 글', '제어문자는 벗기고 값은 잃지 않는다');
+
+  // 화면 종류가 다르면 그 item은 보내지 않는다(위조 차단).
+  const wrongType = await relay(translate, { item: { type: 'quickadd', title: ko['assist.entry.quickTitle'], text: '위조' } });
+  assert.equal(wrongType.item, undefined);
+  // 문맥이 확인되지 않으면 item을 보내지 않는다.
+  const noContext = { question: '번역해 줘', history: [], item: { type: 'translate', title: ko['translation.askTitle'], text: '원문' } };
+  const sentNone = { question: noContext.question, history: [] };
+  await prepareScreenAsk(sentNone, noContext, 'viewer', read);
+  assert.equal(sentNone.item, undefined);
+  assert.equal(sentNone.screen_context, undefined);
+  // 긴 글은 2000자에서 자른다.
+  const long = await relay(translate, { item: { type: 'translate', title: ko['translation.askTitle'], text: '가'.repeat(2400) } });
+  assert.equal(long.item.text.length, 2000);
+});

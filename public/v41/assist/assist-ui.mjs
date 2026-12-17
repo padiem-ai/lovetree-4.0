@@ -1,7 +1,7 @@
 // #2501: 도우미 판(PC 오른쪽 약 400px · 휴대폰 아래 반/전체)과 작은 대화창 — 같은 대화 기록·같은 엔진을 쓰는 두 겉모습.
 // 판은 화면(#stage) 안에 놓여 아래 화면을 덮지 않고 그만큼 줄인다(body[data-lt-assist]와 assist.css). 영상 위에 아무것도 올리지 않는다.
-// #2567 2번: 쉬운 추가 판에서 글 질문은 기존 영상 검색(#2581 서버 길)으로 후보 카드를 그린다.
-import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
+// #2794: 쉬운 추가 판의 글 질문도 자유 질문과 같은 도우미 ask로 보내고, 영상 찾기는 도우미 쪽 찾기 도구로 잇는다.
+import { formatVideoDuration } from '../youtube-search.mjs';
 import { toolCard } from './tool-card.mjs';
 import { createMapLayoutTool } from './map-layout-tool.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
@@ -143,13 +143,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         sync();
         return;
       }
-      if (initialContent?.type === 'quickadd') {
-        const found = await runQuickaddSearch(input.value.trim());
-        if (revision !== draftRevision) return;
-        if (found) input.value = '';
-        sync();
-        return;
-      }
+      // #2794: 순간 추가 창의 질문도 자유 질문과 같은 도우미 ask로 보낸다 — 화면 문맥(순간 추가 상태)이 함께 실린다.
+      // 영상 찾기는 도우미 쪽 찾기(/api/ai-assist/find)로 잇는다(다음 제안 '찾기'나 말로 찾기).
       // #2688: 인사 제안 바로 뒤의 짧은 긍정은 AI 없이 첫 제안 기능을 부른다. '나중에'를 눌렀거나 다른 말이 이미 오간 뒤면 받지 않는다.
       if (offered && !quickDismissed && matchShortAffirmative(input.value)) {
         const entry = engine.suggestions().find((item) => item.feature.id === offered);
@@ -190,25 +185,6 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       sync();
     });
     return { form, input, notice, sync, suggestToggle };
-  }
-
-  // 쉬운 추가 판의 글 질문은 기존 영상 검색으로 찾는다. 후보를 찾으면 true, 안내만 남기면 false.
-  async function runQuickaddSearch(query) {
-    const q = String(query || '').trim();
-    if (!q) return false;
-    store.add({ role: 'user', kind: 'text', text: q });
-    const pending = store.add({ role: 'assistant', kind: 'text', text: t('youtubeSearch.searching') });
-    const answer = await searchYoutubeVideos(q);
-    if (!answer.ok) {
-      store.update(pending.id, { text: answer.reason === 'limit' ? t('youtubeSearch.limit') : answer.reason === 'login' ? t('youtubeSearch.login') : t('youtubeSearch.unavailable') });
-      return false;
-    }
-    if (!answer.items.length) {
-      store.update(pending.id, { text: t('youtubeSearch.empty') });
-      return false;
-    }
-    store.update(pending.id, { kind: 'quickadd-candidates', text: '', items: answer.items });
-    return true;
   }
 
   // #2502: 말로 찾기 켜기/끄기 — 입력 안내만 바꾸고, 전송 길은 위 전송에서 가른다.
@@ -727,23 +703,45 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     lastCount = store.list().length;
   }
 
+  // #2794: 390 반 화면 판이 화면 아래를 덮어도 주요 단추에 스크롤로 닿게, 판 위 화면을 내리는 여백을 둔다.
+  let screenEnd = null;
+  function ensureScreenEnd() {
+    if (!screenEnd || !screenEnd.isConnected) {
+      screenEnd = document.createElement('div');
+      screenEnd.className = 'lt-assist-screen-end';
+      screenEnd.setAttribute('aria-hidden', 'true');
+      stage.append(screenEnd);
+    }
+    return screenEnd;
+  }
+  function syncScreenPan() {
+    const view = views.panel;
+    const root = document.documentElement;
+    if (!view || view.root.hidden) return;
+    root.style.setProperty('--lt-assist-stage-h', Math.round(stage.getBoundingClientRect().height) + 'px');
+    if (view.root.parentElement === stage && isPhone()) ensureScreenEnd();
+    // 판 높이는 CSS가 정한다(반 화면 = 화면 높이의 절반). 잰 값을 여백 높이로 넘겨 가린 부분까지 스크롤되게 한다.
+    root.style.setProperty('--lt-assist-panel-h', Math.round(view.root.getBoundingClientRect().height) + 'px');
+  }
+
   function applyMode() {
     const view = views.panel;
     if (!view || view.root.hidden) return;
+    if (stage.scrollTop) stage.scrollTop = 0;
     const mode = isPhone() ? size : 'side';
     document.body.setAttribute('data-lt-assist', mode);
-    // 함께 보낼 내용 줄이 좁은 판에서 잘리지 않게 문맥 유무를 몸에 표시한다(assist.css 높이 규칙).
-    document.body.toggleAttribute('data-lt-assist-context', !!initialContent);
     view.root.dataset.mode = mode;
     const button = view.root.querySelector('.lt-assist-size');
     button.setAttribute('aria-pressed', String(mode === 'full'));
     button.setAttribute('aria-label', t(mode === 'full' ? 'assist.size.half' : 'assist.size.full'));
     view.root.setAttribute('aria-modal', 'false');
+    syncScreenPan();
     syncViewport();
   }
 
   function syncViewport() {
     const panel = views.panel?.root;
+    syncScreenPan();
     const viewport = globalThis.visualViewport;
     if (!panel || panel.hidden || !viewport) return;
     const rect = stage.getBoundingClientRect();
@@ -776,7 +774,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
       initialContent = content ? Object.fromEntries(['type', 'id', 'title', 'text'].map((key) => [key, typeof content[key] === 'string' ? content[key] : ''])) : null;
       momentId = typeof content?.momentId === 'string' ? content.momentId : '';
-      if (initialContent && getContext().screenContextEnabled) Object.assign(initialContent, { momentId, section: content.section });
+      // #2794: 번역은 원문이 어디서 왔는지(kind)와 그 공개 항목(shareId)도 화면 문맥으로 읽는다.
+      if (initialContent && getContext().screenContextEnabled) Object.assign(initialContent, { momentId, section: content.section, kind: content.kind, shareId: content.shareId });
     }
     opener = from || (document.activeElement && document.activeElement !== document.body ? document.activeElement : toggleButton);
     // #2688: 대화가 비어 있으면 접혀 있던 추천 목록도 펼친 채로 보인다.
@@ -826,9 +825,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     mapLayout.dismiss();
     engine.dismissTool?.();
     view.root.hidden = true;
+    if (stage.scrollTop) stage.scrollTop = 0;
     document.body.classList.remove('lt-assist-open');
     document.body.removeAttribute('data-lt-assist');
-    document.body.removeAttribute('data-lt-assist-context');
     view.root.removeAttribute('data-keyboard-focus');
     setToggle(false);
     // 창에 붙였던 판은 닫을 때 원래 자리(#stage)로 돌려놓는다.
@@ -902,6 +901,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }, true);
   document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);
+  globalThis.addEventListener?.('resize', syncViewport);
   globalThis.visualViewport?.addEventListener('resize', syncViewport);
   globalThis.visualViewport?.addEventListener('scroll', syncViewport);
 
