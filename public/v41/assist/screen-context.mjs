@@ -7,7 +7,14 @@ const MAX_BYTES = 65_536;
 const prefixes = { entry: 'e', section: 's', tree: 't', moment: 'm' };
 const screens = {
   home: ['entry'], settings: ['section'], shelf: ['tree'], tree: ['tree', 'moment'],
-  board: ['moment'], book: ['moment'], map: ['tree', 'section', 'moment'], moment: ['moment']
+  board: ['moment'], book: ['moment'], map: ['tree', 'section', 'moment'], moment: ['moment'],
+  // #2794: 순간 추가·번역 창도 화면이다 — 고른 담을 곳(트리·모아둔 순간)과 번역할 글의 항목만 별칭으로 싣는다.
+  quickadd: ['tree', 'moment'], translate: ['tree', 'moment']
+};
+// 창 안 화면의 보기 구분(=탭 또는 원문이 온 곳). 정해 둔 값만 보낸다.
+const views = {
+  quickadd: new Set(['easy', 'find', 'detailed']),
+  translate: new Set(['moment_title', 'tree_title', 'comment'])
 };
 const filters = new Set(['popular', 'newest', 'public', 'follow', 'portrait', 'landscape', 'all']);
 export const menuLabels = {
@@ -78,6 +85,7 @@ export function buildScreen(shot, shares) {
   if (!types) return {};
   const context = { screen, filters: [], items: [], total: 0, truncated: false };
   if (screen === 'explore') context.view = view;
+  else if (views[screen]) { if (typeof view === 'string' && views[screen].has(view)) context.view = view; }
   if (Array.isArray(shot.filters)) context.filters = [...new Set(shot.filters.filter(f => filters.has(f)))];
   const permitted = shot.needsShares ? new Set(shares?.values()) : null;
   const refs = [], seen = new Set();
@@ -102,7 +110,12 @@ export function buildScreen(shot, shares) {
     if (screen === 'moment' || screen === 'settings') break;
   }
   context.total = refs.length;
-  return { screen_context: context, screen_refs: refs };
+  const wire = { screen_context: context, screen_refs: refs };
+  // #2794: 창 안 화면이 직접 적은 글(순간 추가: 주소·제목·시작·길이·이어짐 / 번역: 원문)은 서버가 다시 검사해 item으로 보낸다.
+  if (shot.item && typeof shot.item.text === 'string' && shot.item.text.trim()) {
+    wire.item = { type: screen, id: context.selected_id || screen, title: String(shot.item.title || '').slice(0, MAX_TITLE), text: shot.item.text.slice(0, 2000) };
+  }
+  return wire;
 }
 
 // 두 구간 모두 직렬화가 끝난 요청 전체로 잰다. 서버에서는 등급을 붙인 뒤 부른다.

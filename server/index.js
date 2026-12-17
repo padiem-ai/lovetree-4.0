@@ -50,6 +50,7 @@ import { createYoutubePlaylistHandler } from './youtube-playlist.js';
 import { createYoutubeDataClient } from './youtube-data.js';
 import { createSceneCandidatesHandler } from './youtube-scene-candidates.js';
 import { createYoutubeSearchHandler } from './youtube-search.js';
+import { createYoutubePlaylistExportHandler } from './youtube-playlist-export.js';
 import { createTiktokOembedHandler } from './tiktok-oembed.js';
 import { createVimeoOembedHandler } from './vimeo-oembed.js';
 import { createScoutDraftHandler } from './scout-draft.js';
@@ -442,6 +443,10 @@ const youtubeSearchHandler = createYoutubeSearchHandler({
   authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeDataClient, limiter: rateLimiter, unlimited,
   recordUsage
 });
+// #2251 3단계 B: 내 트리를 유튜브 재생목록으로 보내기 — 스위치·OAuth 클라이언트 환경값이 모두 있을 때만 켜진다(기본 꺼짐).
+const youtubePlaylistExportHandler = createYoutubePlaylistExportHandler({
+  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, config: process.env, recordUsage
+});
 const tiktokOembedHandler = createTiktokOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 const vimeoOembedHandler = createVimeoOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 // #2335: 스카우트 초안 — 주소·키가 없으면 unavailable로 둔다(값은 환경값으로만 읽는다).
@@ -572,6 +577,8 @@ const handlers = {
   youtube: (request) => request?.path === '/api/youtube/playlist' ? youtubePlaylistHandler(request) : request?.path === '/api/youtube/scene-candidates' ? youtubeSceneCandidatesHandler(request) : request?.path === '/api/youtube/search' ? youtubeSearchHandler(request) : youtubeOembedHandler(request),
   tiktok: (request) => tiktokOembedHandler(request),
   vimeo: (request) => vimeoOembedHandler(request),
+  // #2251 3단계 B: 재생목록 보내기 — 상태 읽기·허락 시작·코드 교환·보내기·취소.
+  youtubePlaylistExport: (request) => youtubePlaylistExportHandler(request),
   scout: (request) => scoutDraftHandler(request),
   videoAutoTags: (request) => videoAutoTagsReadHandler(request),
   // #2407 3단계: 도우미 세기는 ai-assist 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
