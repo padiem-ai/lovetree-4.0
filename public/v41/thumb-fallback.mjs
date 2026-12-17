@@ -177,6 +177,7 @@ const thumbnailResults = new WeakMap();
 const managedPosters = new WeakSet();
 const heldPrivatePhotos = new WeakMap();
 const reloadedPrivatePhotos = new WeakMap();
+const trashedPrivatePhotos = new Set();
 const mountedShadowRoots = new Set();
 let photoReload = 0;
 
@@ -188,6 +189,16 @@ function privatePhotoUrl(value) {
     const url = new URL(normalized, origin);
     return url.origin === origin && !url.search && !url.hash && PRIVATE_PHOTO_PATH.test(url.pathname) ? url.href : '';
   } catch { return ''; }
+}
+
+// #2823: 휴지통으로 옮긴 자산을 가리키는 사진 자리는 서버에 묻기 전에 보관 상태로 둔다.
+// 브라우저가 이미 디코딩해 둔 같은 주소 그림을 메모리 캐시에서 다시 보여 주지 않게 한다.
+function trashedPrivateSource(value) {
+  if (!trashedPrivatePhotos.size) return '';
+  const source = privatePhotoUrl(value);
+  if (!source) return '';
+  const name = source.slice(source.lastIndexOf('/') + 1);
+  return trashedPrivatePhotos.has(name) ? source : '';
 }
 
 function holdPrivatePhoto(img, src) {
@@ -207,6 +218,9 @@ function releasePrivatePhoto(img) {
 
 // Keep the same image slot so a photo restored while the view is open can reappear.
 export function refreshPrivatePhoto(name, restored) {
+  if (!name) return;
+  if (restored) trashedPrivatePhotos.delete(name);
+  else trashedPrivatePhotos.add(name);
   const reload = restored ? String(++photoReload) : '';
   for (const root of [globalThis.document, ...mountedShadowRoots]) {
     for (const img of root?.querySelectorAll('img') || []) {
@@ -286,6 +300,8 @@ export function setThumbnailCandidates(img, candidates, { video = false, vertica
   if (vertical) img.dataset.ltThumbVertical = '';
   else delete img.dataset.ltThumbVertical;
   if (onResult) thumbnailResults.set(img, onResult);
+  const trashed = trashedPrivateSource(candidates[0]);
+  if (trashed) { holdPrivatePhoto(img, trashed); return; }
   img.src = candidates[0];
 }
 
@@ -539,6 +555,11 @@ export function applyThumbOutcome(img, outcome = {}) {
   if (!img || heldPrivatePhotos.has(img)) return null;
   const candidates = parseCandidates(img);
   if (!candidates.length) return null;
+  const trashed = trashedPrivateSource(img.getAttribute?.('src') || img.src) || trashedPrivateSource(candidates[0]);
+  if (trashed) {
+    holdPrivatePhoto(img, trashed);
+    return { status: 'fallback', src: '', index: 0 };
+  }
   const mode = img.getAttribute?.('data-lt-fallback-mode') || img.dataset?.ltFallbackMode || 'card';
   const video = img.hasAttribute?.('data-lt-thumb-video') || candidates.some(safeYoutubeThumb);
   const vertical = img.hasAttribute?.('data-lt-thumb-vertical');
@@ -571,6 +592,11 @@ export function applyThumbOutcome(img, outcome = {}) {
     // 다음 후보는 새 시계로 산다 — 시작한 뒤부터 8초(#679 수리).
     if (img.dataset) delete img.dataset.ltThumbStarted;
     if (img.dataset) img.dataset.ltThumbState = 'pending';
+    const trashedNext = trashedPrivateSource(step.src);
+    if (trashedNext) {
+      holdPrivatePhoto(img, trashedNext);
+      return { status: 'fallback', src: '', index: step.index };
+    }
     img.src = step.src;
     return step;
   }
@@ -698,9 +724,16 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
 
   const inspectComplete = (scope) => {
     if (!scope?.querySelectorAll) return;
+    if (trashedPrivatePhotos.size) {
+      for (const img of scope.querySelectorAll('img[src*="/api/media/"]')) {
+        if (heldPrivatePhotos.has(img)) continue;
+        const trashed = trashedPrivateSource(img.getAttribute?.('src') || img.currentSrc || img.src);
+        if (trashed) holdPrivatePhoto(img, trashed);
+      }
+    }
     const imgs = scope.querySelectorAll('img[data-lt-candidates]');
     for (const img of imgs) {
-      if (managedPosters.has(img) || !img.complete || img.dataset?.ltThumbSettled === '1') continue;
+      if (heldPrivatePhotos.has(img) || managedPosters.has(img) || !img.complete || img.dataset?.ltThumbSettled === '1') continue;
       if (img.naturalWidth === 0) applyThumbOutcome(img, { error: true });
       else applyThumbOutcome(img, { error: false, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
     }
@@ -708,13 +741,23 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
 
   const onLoad = (event) => {
     const img = event?.target;
-    if (!img || managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
+    if (!img) return;
+    if (trashedPrivatePhotos.size) {
+      const trashed = trashedPrivateSource(img.getAttribute?.('src') || img.currentSrc || img.src);
+      if (trashed) { holdPrivatePhoto(img, trashed); return; }
+    }
+    if (managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
     applyThumbOutcome(img, { error: false, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
   };
 
   const onError = (event) => {
     const img = event?.target;
-    if (!img || managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
+    if (!img) return;
+    if (trashedPrivatePhotos.size) {
+      const trashed = trashedPrivateSource(img.getAttribute?.('src') || img.currentSrc || img.src);
+      if (trashed) { holdPrivatePhoto(img, trashed); return; }
+    }
+    if (managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
     applyThumbOutcome(img, { error: true });
   };
 
