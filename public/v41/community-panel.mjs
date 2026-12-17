@@ -38,6 +38,7 @@ import {normalizeFavoriteCountries} from './domain.mjs';
 import {DISCOVER_MIN_MOMENTS} from './first-tree-guide.mjs';
 const MY_ARTISTS_KEY='lt41.myArtists';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
+const emotionLabel=value=>{const text=String(value||'').trim();return text?t(text):'';};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',moment:query.get('moment')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
@@ -520,7 +521,7 @@ momentsMenu.before(regionScope);
  // #1098 1단계 후속(대표 지정 2026-11-22): 반응 수는 ♡ 단추 한 곳에만 보이게 — 한 줄 정보에는 댓글 수만 남긴다.
  // 반응 통계가 없는 응답(예전 모양)에서는 예전과 같이 심장(공감) 수로 센다.
  const reactionTotal=item=>{const counts=item.stats?.reactions;if(counts)return Object.values(counts).reduce((sum,value)=>sum+Number(value||0),0);return Number(item.stats?.hearts||0);};
- const previewMetaText=item=>`${item.cover?.emotion||item.emotions?.[0]||t('explore.publicWord')} · ${when(item.createdAt)} · ${Number(item.stats?.comments||0)>=3?t('explore.commentCount',{count:Number(item.stats?.comments||0)}):t('explore.comments')}${weeklyNote(item)?` · ${weeklyNote(item)}`:''}`;
+ const previewMetaText=item=>`${emotionLabel(item.cover?.emotion||item.emotions?.[0])||t('explore.publicWord')} · ${when(item.createdAt)} · ${Number(item.stats?.comments||0)>=3?t('explore.commentCount',{count:Number(item.stats?.comments||0)}):t('explore.comments')}${weeklyNote(item)?` · ${weeklyNote(item)}`:''}`;
  // #903: 담기·공감이 서버에 막히면(가입 7일 미만 등) 서버 문구를 단추 바로 다음 줄 안내 칸에도 내린다 —
  // 누른 자리에서 바로 이유를 보게 한다. 칸은 미리보기를 그릴 때 actions 다음에 미리 두고(hidden),
  // 막혔을 때만 보여 준다. 담기에 성공하면 render()가 미리보기를 다시 그려 안내가 지워진다.
@@ -1055,7 +1056,7 @@ if(Array.isArray(state.list)){draw();return;}
  }
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||t('explore.publicMoment');
-  const emotionText=item.cover?.emotion||item.emotions?.[0]||t('explore.publicWord');
+  const emotionText=emotionLabel(item.cover?.emotion||item.emotions?.[0])||t('explore.publicWord');
   const dateText=when(item.createdAt);
   const heartCount=Number(item.stats?.hearts)||0; // 기존 카드와 같이 ♡(공감) 수만 센다(반응 합산은 프리뷰 칩의 규칙).
   const commentCount=Number(item.stats?.comments)||0;
@@ -1101,7 +1102,7 @@ if(Array.isArray(state.list)){draw();return;}
    article.append(el('span','community-card-owner community-card-handle'+(mine?' community-card-owner-me':''),label));
   }
   // 설명은 두 줄 높이로 고정한다(짧으면 빈자리, 길면 …). 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 보인다.
-  const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.join(' → '):'');
+  const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.map(emotionLabel).join(' → '):'');
   const story=el('p','community-card-moment community-card-story',storyText);
   article.append(story);
   // 맨 아래 한 줄: 왼쪽 감정 칩·날짜, 오른쪽 공감·댓글·담긴 수(선 아이콘+숫자). 카드 바닥에 붙인다.

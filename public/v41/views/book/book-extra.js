@@ -97,6 +97,7 @@ const styledDate=createStyledDate(ltDateStyle);
 const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 // 영상 카드 단추 글은 공용 사전(media.*)을 따른다. 사전이 없으면 한국어 문구 그대로.
 const mediaText=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
+const emotionText=value=>{const text=String(value??'');return text?mediaText(text,text):'';};
 /* 5. 돋보기: 기본 꺼짐. 선택값은 localStorage(실패하면 꺼짐). */
 let lensPref=readLens(window.localStorage);
 try{lensOn=lensPref}catch{}
@@ -165,7 +166,7 @@ function closeDetail(){
  const card=cardId&&cardFor(cardId);
  if(card){card.classList.remove('detail-open');focusBookCard(cardId)}
 }
-function detailMeta(m){const source=importLabel(m.importedFrom);return t(LTLabels.type(m.kind))+' · '+t(formatDisplayDate(m.date,ltDateStyle()))+' · '+t(m.emotion)+(source?' · '+t(source):'')}
+function detailMeta(m){const source=importLabel(m.importedFrom);return t(LTLabels.type(m.kind))+' · '+t(formatDisplayDate(m.date,ltDateStyle()))+' · '+t(emotionText(m.emotion))+(source?' · '+t(source):'')}
 function detailMarkup(m,showMeta=true){
  const nextInfo=nextMomentOf(m.id);
  /* #815: 연결 이유는 적었을 때만 보인다(비면 아무것도 그리지 않는다). */
@@ -434,7 +435,7 @@ function paintTitle(m){
  const hands=editAffordances({readOnly:!LTDEMO.writable,synthetic:!!m.synthetic,hasTitle:!!parts.main,hasNote:!!parts.note});
  const date=m.date?formatDisplayDate(m.date,ltDateStyle()):'';
  const range=formatRange(m.startSeconds,m.endSeconds);
- const metaText=[date,range,m.emotion,importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
+ const metaText=[date,range,emotionText(m.emotion),importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
  const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> '+t(mediaText('book.editBtn','고치기'))+'</button>':'';
  // #2017 채택: 보고 있는 쪽(순간)의 ⋯ 메뉴 — '이 순간을 표지로'. 내 트리(쓸 수 있는 기록)의 영상 순간에만 둔다.
  const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="'+t(mediaText('book.momentMenuAria','이 순간 메뉴'))+'" aria-haspopup="menu">⋯</button>':'';
@@ -779,7 +780,7 @@ function journeyMarkup(item,raw,jump,styledDate){
  const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
  const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
  const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
- const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
+ const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(emotionText(item.emotion))+'</span>':'';
  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+jump+'" data-focus="'+t(item.id)+'">'+
   '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
   '<span class="journey-node" aria-hidden="true"></span>'+
