@@ -57,3 +57,48 @@ test('셸 컨텍스트가 없으면 안전한 no-op 다', () => {
   assert.deepEqual(sent,[]);
   assert.ok(openBookMessages(sent).length===0);
 });
+
+// #1375 1단계: 첫 화면의 보기 틀. 기본 보기(궤도)와 끼워 넣은 가짜 보기가 같은 입력·같은 공용 동작으로 돈다.
+const {registerHomeViews,createHomeView,homeViewNames,homeViewContext,homeViewActions,HOME_SCREEN,HOME_DEFAULT_VIEW}=await import('../v41/home-views.mjs');
+const {registerView}=await import('../public/v41/views/view-registry.mjs');
+
+test('#1375 첫 화면 보기: 기본은 지금 보기(궤도)이고, 가짜 보기를 끼워도 열기·담기·순간 추가·뒤로 가기가 같은 길로 나간다', () => {
+  const mounts=[];
+  // 화면에 그리는 일만 다르고 약속은 같은 두 보기. 진짜 궤도는 화면 시험이 본다.
+  const drawing=label=>(ctx,scope)=>{
+   mounts.push(label);
+   scope.track(()=>mounts.push(label+':released'));
+   const first=ctx.data.moments[0];
+   ctx.actions.open(first);ctx.actions.collect();ctx.actions.add(first);ctx.actions.add();ctx.actions.back();
+   ctx.actions.open({source:'public',shareId:'s1'});
+   return {requests:{motion:paused=>mounts.push(label+':motion:'+paused)}};
+  };
+  registerHomeViews({orbit:drawing('orbit')});
+  registerView(HOME_SCREEN,'probe',()=>{let handle=null;return {mount(ctx,scope){handle=drawing('probe')(ctx,scope);},layout(){},move(){},get requests(){return handle?.requests;},destroy(){handle=null;}};});
+  assert.deepEqual(homeViewNames(),['orbit','probe']);
+  assert.equal(createHomeView().name,HOME_DEFAULT_VIEW);
+  assert.equal(createHomeView('ghost').name,HOME_DEFAULT_VIEW);
+  for(const name of homeViewNames()){
+   mounts.length=0;
+   const {sent,actions}=harness([tree('tree-a',['m-a1'])]);
+   const shared=[];let backs=0;
+   const cards=[{id:'m-a1',treeId:'tree-a'}];
+   const ctx=homeViewContext({host:{},trees:[{id:'home-cards',moments:cards}],moments:cards,cardsKind:'mine',signedIn:true,
+    actions:homeViewActions({actions,history:{},openShared:card=>shared.push(card.shareId),back:()=>{backs+=1;}})});
+   assert.deepEqual(Object.keys(ctx.data),['moments','trees','examples','momentList','recent','cardsKind','signedIn','readOnly']);
+   const view=createHomeView(name);
+   view.mount(ctx);
+   view.request('motion',true);
+   view.layout();view.move('next');
+   view.destroy();view.destroy();
+   assert.deepEqual(sent,[
+    {type:'lt41-open-book',treeId:'tree-a',id:'m-a1'},
+    {type:'lt41-write',mode:'new'},
+    {type:'lt41-write',mode:'add',treeId:'tree-a',momentId:'m-a1'},
+    {type:'lt41-write',mode:'add'}
+   ],name+' 보기의 공용 동작');
+   assert.deepEqual(shared,['s1']);
+   assert.equal(backs,1);
+   assert.deepEqual(mounts,[name,name+':motion:true',name+':released']);
+  }
+});

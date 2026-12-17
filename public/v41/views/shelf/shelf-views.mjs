@@ -4,6 +4,7 @@
 import { shelfRowLayout, shelfRotationLayout, shelfDragShift } from './shelf-model.mjs';
 import { MSG } from '../../frame-messages.mjs';
 import { t } from '../../i18n/index.mjs';
+import { registerView, createView } from '../view-registry.mjs';
 
 // 셸의 값 목록을 그대로 쓴다(화면에서 새로 만들지 않는다). 시험이 이름만 바꿔 같은 검사를 돈다.
 export { SHELF_VIEWS as SHELF_VIEW_NAMES } from '../../domain.mjs';
@@ -230,19 +231,12 @@ var carousel = defineView('carousel', function (ctx) {
   }
 });
 
-var BASE = { shelf: shelf, carousel: carousel };
+// 보기 등록·선택은 공용 한 곳(view-registry)에서 한다. 처음 등록한 shelf가 서재의 기본 보기다(모르는 이름은 shelf로 돌아간다).
+export const SHELF_SCREEN = 'shelf';
+registerView(SHELF_SCREEN, 'shelf', shelf, { default: true });
+registerView(SHELF_SCREEN, 'carousel', carousel);
 
-// 화면에서 쓰는 얇은 껍데기. 정책 함수가 늘 최신 공용 ctx를 보게 한 번만 감싼다.
+// 화면에서 쓰는 얇은 껍데기. 공용 껍데기가 늘 최신 공용 ctx를 보게 한 번만 감싼다.
 export const VIEWS = {
-  create: function (name) {
-    var base = (BASE[name] || BASE.shelf)();
-    var currentCtx = null;
-    return {
-      name: base.name,
-      mount: function (ctx) { currentCtx = ctx; base.mount(ctx); },
-      layout: function (ctx) { currentCtx = ctx; base.layout(ctx); },
-      move: function (direction) { base.move(currentCtx, direction); },
-      destroy: function () { base.destroy(); }
-    };
-  }
+  create: function (name) { return createView(SHELF_SCREEN, name); }
 };
