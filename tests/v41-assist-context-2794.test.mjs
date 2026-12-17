@@ -337,8 +337,18 @@ test('#2832 지도 배치: 공개+소개 켬·끔 모두 옮겨 저장하고 비
       await frame.waitForFunction(() => window.__lt?.labels().length > 0);
       const panel = page.locator('#assist-panel');
       const card = panel.locator('[data-tool="move_map_layout"]');
-      const waitSaved = () => page.waitForFunction(
-        () => !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+      // 저장이 서버까지 끝났는지: 가짜 서버가 그 저장(PUT)을 받은 뒤, 셸이 '확인 끝(synced)·저장 안 됨 없음'으로 돌아올 때까지.
+      // '저장 안 됨' 글자만 보면 셸이 아직 저장을 시작하지 않은 순간에도 통과한다 — 그때 다음 질문을 보내면
+      // 지도 도구는 저장 중(dirty·syncing)인 문서라 미리보기를 열지 않는다(#2838 CI 실패).
+      const waitSaved = async (putsBefore, check, label) => {
+        const deadline = Date.now() + 10000;
+        while (!(record.puts.length > putsBefore && check(record.workspace.state.trees[0]))) {
+          assert.ok(Date.now() < deadline, label + ' 저장 요청(PUT)이 오지 않았다');
+          await new Promise(done => setTimeout(done, 20));
+        }
+        await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1' &&
+          !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+      };
       const settle = () => frame.evaluate(async () => {
         await document.fonts.ready;
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -366,12 +376,12 @@ test('#2832 지도 배치: 공개+소개 켬·끔 모두 옮겨 저장하고 비
         const undo = page.locator('#undo-feedback:not([hidden]) button');
         await undo.waitFor({ timeout: 5000 });
         await panel.waitFor({ state: 'hidden', timeout: 5000 });
-        await waitSaved();
-        assert.ok(record.puts.length > putsBefore, label + ' 자리 저장');
+        await waitSaved(putsBefore, tree => !!tree.mapLayout, label + ' 자리');
         assert.deepEqual(Object.keys(record.workspace.state.trees[0].mapLayout?.views?.network?.points || {}).sort(), ['m3', 'm5'], label + ' 저장된 자리');
+        const putsMoved = record.puts.length;
         await undo.click();
-        await waitSaved();
         await page.waitForFunction(() => !window.LT41?.tree?.mapLayout, null, { timeout: 5000 });
+        await waitSaved(putsMoved, tree => !tree.mapLayout, label + ' 되돌리기');
         await page.waitForFunction(() => document.getElementById('undo-feedback')?.hidden === true, null, { timeout: 5000 });
       };
       // 공개+소개 켬: 살아 있는 공유 주소로 옮긴다.
