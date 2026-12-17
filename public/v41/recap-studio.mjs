@@ -1,4 +1,4 @@
-// #2251 4·5단계 C·D 시험판 런타임: 결산 세로 영상(MediaRecorder·canvas)과 그래픽 PNG를 브라우저 안에서 만든다.
+// #2251 4·5단계 C·D 시험판 런타임: 결산 세로 영상(MediaRecorder·canvas)과 그래픽을 브라우저 안에서 만들되, 화면에서 보기만 한다(내려받기·파일 저장 없음).
 // 서버로 아무것도 보내지 않는다(업로드 없음). 그림 파일·썸네일·사진은 읽지 않는다.
 // 스위치(?try=recap-trial)가 꺼져 있으면 이 모듈은 아무 입구도, 아무 전역도 만들지 않는다.
 import { openDialog } from './dialog-host.mjs';
@@ -6,7 +6,7 @@ import { t, getLang, onLangChange } from './i18n/index.mjs';
 import { tryOn } from './try-flags.mjs';
 import {
   RECAP_TRIAL_FLAG, RECAP_WIDTH, RECAP_HEIGHT, RECAP_SECONDS, RECAP_SCENE_COUNT,
-  recapStats, recapScenes, recapFileName, recapTrialAvailable, recapLang
+  recapStats, recapScenes, recapTrialAvailable, recapLang
 } from './recap-data.mjs';
 import { drawRecapFrame, drawRecapStill, drawRecapGraphic, recapPalette } from './recap-canvas.mjs';
 
@@ -23,10 +23,6 @@ export function pickRecorderMime(win = globalThis) {
     try { if (Recorder.isTypeSupported(type)) return type; } catch {}
   }
   return '';
-}
-
-export function videoExtensionOf(type) {
-  return /mp4/i.test(String(type || '')) ? 'mp4' : 'webm';
 }
 
 // canvas를 정해진 길이만큼 그리며 MediaRecorder로 녹화한다. 소리 없음(비디오 트랙만).
@@ -69,26 +65,20 @@ export async function recordRecapCanvas({ canvas, stats, lang = 'ko', seconds = 
   return { blob, type, size: blob.size, seconds: total };
 }
 
-function saveBlob(blob, name, doc = globalThis.document, win = globalThis) {
-  const url = URL.createObjectURL(blob);
-  const link = doc.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.rel = 'noopener';
-  doc.body.appendChild(link);
-  link.click();
-  link.remove();
-  win.setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 4000);
+function revokePreviewUrl(url) {
+  if (!url) return;
+  try { globalThis.URL?.revokeObjectURL?.(url); } catch {}
 }
 
-function graphicBlob({ kind, stats, lang, transparent }, doc = globalThis.document) {
-  const canvas = doc.createElement('canvas');
-  canvas.width = RECAP_WIDTH;
-  canvas.height = RECAP_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return Promise.resolve(null);
-  drawRecapGraphic(ctx, { width: canvas.width, height: canvas.height, kind, stats, lang, palette: recapPalette(doc), transparent });
-  return new Promise((resolve) => { canvas.toBlob((blob) => resolve(blob), 'image/png'); });
+function clearVideoPreview() {
+  revokePreviewUrl(state.previewVideo?.url);
+  state.previewVideo = null;
+  state.statusVideo = null;
+}
+
+function clearGraphicPreview() {
+  state.previewGraphic = null;
+  state.statusGraphic = null;
 }
 
 function el(doc, tag, className, text) {
@@ -107,7 +97,8 @@ const state = {
   busy: false,
   statusVideo: null,
   statusGraphic: null,
-  lastVideo: null,
+  previewVideo: null,
+  previewGraphic: null,
   runtimeLangBound: false
 };
 
@@ -138,26 +129,18 @@ function installRuntime(win = globalThis) {
     state: () => ({ ...state }),
     stats: (options = {}) => recapStats(currentTree(win), { period: options.period || state.period }),
     scenes: (lang) => recapScenes(statsFor({ period: state.period, win }), lang || state.lang),
-    // 시험·검사용: 정해진 초만큼 실제로 녹화한다(기본 21초, 검사는 2초).
-    record: async ({ seconds = RECAP_SECONDS, download = false, period = state.period, lang = state.lang } = {}) => {
+    // 시험·검사용: 정해진 초만큼 실제로 녹화해 화면 재생용 주소를 돌려준다(기본 21초, 검사는 2초). 파일로 저장하지 않는다.
+    record: async ({ seconds = RECAP_SECONDS, period = state.period, lang = state.lang, onProgress } = {}) => {
       const stats = statsFor({ period, win });
       const doc = win.document;
       const canvas = doc.createElement('canvas');
       canvas.width = RECAP_WIDTH;
       canvas.height = RECAP_HEIGHT;
-      const result = await recordRecapCanvas({ canvas, stats, lang, seconds, win, doc });
-      const name = recapFileName(stats, 'video', lang, videoExtensionOf(result.type));
-      if (download) saveBlob(result.blob, name, doc, win);
-      return { size: result.size, type: result.type, name, seconds: result.seconds };
-    },
-    exportGraphic: async ({ kind = 'tree', transparent = false, download = false, period = state.period, lang = state.lang } = {}) => {
-      const stats = statsFor({ period, win });
-      const doc = win.document;
-      const blob = await graphicBlob({ kind, stats, lang, transparent }, doc);
-      if (!blob) return { size: 0, name: '', width: RECAP_WIDTH, height: RECAP_HEIGHT };
-      const name = recapFileName(stats, kind, lang, 'png');
-      if (download) saveBlob(blob, name, doc, win);
-      return { size: blob.size, name, width: RECAP_WIDTH, height: RECAP_HEIGHT };
+      const result = await recordRecapCanvas({ canvas, stats, lang, seconds, win, doc, onProgress });
+      revokePreviewUrl(state.previewVideo?.url);
+      const url = globalThis.URL.createObjectURL(result.blob);
+      state.previewVideo = { url, size: result.size, type: result.type, seconds: result.seconds };
+      return { size: result.size, type: result.type, seconds: result.seconds, url };
     }
   };
 }
@@ -178,8 +161,8 @@ export function openRecapStudio({ mode = 'video', win = globalThis } = {}) {
   state.lang = recapLang(getLang());
   state.sceneIndex = 0;
   state.busy = false;
-  state.statusVideo = null;
-  state.statusGraphic = null;
+  clearVideoPreview();
+  clearGraphicPreview();
   if (!state.runtimeLangBound) {
     state.runtimeLangBound = true;
     onLangChange(() => { if (dialog.open) render(win); });
@@ -211,7 +194,7 @@ function render(win) {
     chip.type = 'button';
     chip.dataset.recapPeriod = value;
     chip.setAttribute('aria-pressed', String(state.period === value));
-    chip.addEventListener('click', () => { state.period = value; state.sceneIndex = 0; state.statusVideo = null; state.statusGraphic = null; render(win); });
+    chip.addEventListener('click', () => { state.period = value; state.sceneIndex = 0; clearVideoPreview(); clearGraphicPreview(); render(win); });
     periodGroup.append(chip);
   }
   const langGroup = el(doc, 'div', 'recap-control-group');
@@ -223,7 +206,7 @@ function render(win) {
     chip.type = 'button';
     chip.dataset.recapLang = value;
     chip.setAttribute('aria-pressed', String(state.lang === value));
-    chip.addEventListener('click', () => { state.lang = value; state.statusVideo = null; state.statusGraphic = null; render(win); });
+    chip.addEventListener('click', () => { state.lang = value; clearVideoPreview(); clearGraphicPreview(); render(win); });
     langGroup.append(chip);
   }
   controls.append(periodGroup, langGroup);
@@ -249,35 +232,54 @@ function render(win) {
 
 function renderVideoSection(doc, body, { stats, scenes, palette, win }) {
   const wrap = el(doc, 'div', 'recap-preview-wrap');
-  const canvas = el(doc, 'canvas', 'recap-preview');
-  canvas.width = 360;
-  canvas.height = 640;
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', t('recap.previewAria'));
-  const ctx = canvas.getContext('2d');
-  if (ctx) drawRecapStill(ctx, { width: canvas.width, height: canvas.height, sceneIndex: state.sceneIndex, stats, lang: state.lang, palette });
-  wrap.append(canvas);
+  if (state.previewVideo?.url) {
+    const video = el(doc, 'video', 'recap-video-preview');
+    video.controls = true;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.disablePictureInPicture = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('disablepictureinpicture', '');
+    video.setAttribute('controlslist', 'nodownload noplaybackrate');
+    video.setAttribute('aria-label', t('recap.videoPlaybackAria'));
+    video.addEventListener('contextmenu', (event) => event.preventDefault());
+    video.addEventListener('dragstart', (event) => event.preventDefault());
+    video.src = state.previewVideo.url;
+    wrap.append(video);
+  } else {
+    const canvas = el(doc, 'canvas', 'recap-preview');
+    canvas.width = 360;
+    canvas.height = 640;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', t('recap.previewAria'));
+    const ctx = canvas.getContext('2d');
+    if (ctx) drawRecapStill(ctx, { width: canvas.width, height: canvas.height, sceneIndex: state.sceneIndex, stats, lang: state.lang, palette });
+    wrap.append(canvas);
 
-  const nav = el(doc, 'div', 'recap-scene-nav');
-  const prev = el(doc, 'button', 'recap-chip', '‹');
-  prev.type = 'button';
-  prev.setAttribute('aria-label', t('recap.prevScene'));
-  prev.disabled = state.sceneIndex <= 0;
-  prev.addEventListener('click', () => { state.sceneIndex = Math.max(0, state.sceneIndex - 1); render(win); });
-  const next = el(doc, 'button', 'recap-chip', '›');
-  next.type = 'button';
-  next.setAttribute('aria-label', t('recap.nextScene'));
-  next.disabled = state.sceneIndex >= RECAP_SCENE_COUNT - 1;
-  next.addEventListener('click', () => { state.sceneIndex = Math.min(RECAP_SCENE_COUNT - 1, state.sceneIndex + 1); render(win); });
-  const sceneLabel = el(doc, 'span', 'recap-scene-label', `${t('recap.sceneOf', { index: state.sceneIndex + 1, total: RECAP_SCENE_COUNT })} · ${scenes[state.sceneIndex].kicker}`);
-  nav.append(prev, sceneLabel, next);
-  wrap.append(nav);
+    const nav = el(doc, 'div', 'recap-scene-nav');
+    const prev = el(doc, 'button', 'recap-chip', '‹');
+    prev.type = 'button';
+    prev.setAttribute('aria-label', t('recap.prevScene'));
+    prev.disabled = state.sceneIndex <= 0;
+    prev.addEventListener('click', () => { state.sceneIndex = Math.max(0, state.sceneIndex - 1); render(win); });
+    const next = el(doc, 'button', 'recap-chip', '›');
+    next.type = 'button';
+    next.setAttribute('aria-label', t('recap.nextScene'));
+    next.disabled = state.sceneIndex >= RECAP_SCENE_COUNT - 1;
+    next.addEventListener('click', () => { state.sceneIndex = Math.min(RECAP_SCENE_COUNT - 1, state.sceneIndex + 1); render(win); });
+    const sceneLabel = el(doc, 'span', 'recap-scene-label', `${t('recap.sceneOf', { index: state.sceneIndex + 1, total: RECAP_SCENE_COUNT })} · ${scenes[state.sceneIndex].kicker}`);
+    nav.append(prev, sceneLabel, next);
+    wrap.append(nav);
+  }
   body.append(wrap);
 
   body.append(el(doc, 'p', 'recap-video-meta', t('recap.videoMeta', { seconds: RECAP_SECONDS })));
 
   const row = el(doc, 'div', 'button-row');
-  const make = el(doc, 'button', 'primary recap-make-video', state.busy ? t('recap.makingVideo') : t('recap.makeVideo'));
+  const makeLabel = state.busy ? t('recap.makingVideo') : (state.previewVideo ? t('recap.remakeVideo') : t('recap.makeVideo'));
+  const make = el(doc, 'button', 'primary recap-make-video', makeLabel);
   make.type = 'button';
   make.dataset.recapAction = 'make-video';
   make.disabled = state.busy;
@@ -301,16 +303,10 @@ function renderVideoSection(doc, body, { stats, scenes, palette, win }) {
     const liveProgress = doc.querySelector('.recap-progress');
     if (liveProgress) liveProgress.hidden = false;
     try {
-      const canvasEl = doc.createElement('canvas');
-      canvasEl.width = RECAP_WIDTH;
-      canvasEl.height = RECAP_HEIGHT;
-      const result = await recordRecapCanvas({
-        canvas: canvasEl, stats: fresh, lang: state.lang, seconds: RECAP_SECONDS, win, doc,
+      await win.LT41_RECAP?.record({
+        seconds: RECAP_SECONDS, period: state.period, lang: state.lang,
         onProgress: (value) => { const bar = doc.querySelector('.recap-progress'); if (bar) { bar.hidden = false; bar.value = value; } }
       });
-      const name = recapFileName(fresh, 'video', state.lang, videoExtensionOf(result.type));
-      saveBlob(result.blob, name, doc, win);
-      state.lastVideo = { name, size: result.size, type: result.type };
       state.statusVideo = { text: t('recap.videoDone'), tone: 'ok' };
       state.busy = false;
       render(win);
@@ -326,12 +322,6 @@ function renderVideoSection(doc, body, { stats, scenes, palette, win }) {
   });
   row.append(make);
   body.append(row, status, progress);
-  if (state.lastVideo && state.statusVideo?.tone === 'ok') {
-    const again = el(doc, 'button', 'recap-chip recap-download', t('recap.downloadAgain'));
-    again.type = 'button';
-    again.addEventListener('click', () => { void win.LT41_RECAP?.record({ seconds: RECAP_SECONDS, download: true, period: state.period, lang: state.lang }); });
-    body.append(again);
-  }
 }
 
 function renderGraphicSection(doc, body, { stats, scenes, win }) {
@@ -340,7 +330,10 @@ function renderGraphicSection(doc, body, { stats, scenes, win }) {
   const box = el(doc, 'input', '');
   box.type = 'checkbox';
   box.checked = state.transparent;
-  box.addEventListener('change', () => { state.transparent = box.checked; });
+  box.addEventListener('change', () => {
+    state.transparent = box.checked;
+    if (state.previewGraphic) render(win);
+  });
   checkRow.append(box, el(doc, 'span', '', t('recap.transparent')));
   body.append(checkRow);
   body.append(el(doc, 'p', 'recap-note', t('recap.graphicNote')));
@@ -357,14 +350,11 @@ function renderGraphicSection(doc, body, { stats, scenes, win }) {
     button.type = 'button';
     button.dataset.recapGraphic = kind;
     button.disabled = state.busy || !available();
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => {
       const fresh = statsFor({ win });
       if (kind === 'title' && !fresh.firstMoment) { state.statusGraphic = { text: t('recap.needTitle'), tone: 'error' }; render(win); return; }
       if (kind === 'note' && !fresh.noteMoment) { state.statusGraphic = { text: t('recap.needNote'), tone: 'error' }; render(win); return; }
-      const blob = await graphicBlob({ kind, stats: fresh, lang: state.lang, transparent: state.transparent }, doc);
-      if (!blob) { state.statusGraphic = { text: t('recap.videoUnsupported'), tone: 'error' }; render(win); return; }
-      const name = recapFileName(fresh, kind, state.lang, 'png');
-      saveBlob(blob, name, doc, win);
+      state.previewGraphic = { kind };
       state.statusGraphic = { text: t('recap.pngDone'), tone: 'ok' };
       render(win);
     });
@@ -375,6 +365,24 @@ function renderGraphicSection(doc, body, { stats, scenes, win }) {
   status.setAttribute('role', 'status');
   if (state.statusGraphic?.tone) status.dataset.tone = state.statusGraphic.tone;
   body.append(status);
+
+  if (state.previewGraphic) {
+    const preview = el(doc, 'canvas', 'recap-graphic-preview');
+    preview.width = 360;
+    preview.height = 640;
+    preview.setAttribute('role', 'img');
+    preview.setAttribute('aria-label', t('recap.graphicPreviewAria'));
+    preview.addEventListener('contextmenu', (event) => event.preventDefault());
+    preview.addEventListener('dragstart', (event) => event.preventDefault());
+    const ctx = preview.getContext('2d');
+    if (ctx) {
+      drawRecapGraphic(ctx, {
+        width: preview.width, height: preview.height, kind: state.previewGraphic.kind,
+        stats, lang: state.lang, palette: recapPalette(doc), transparent: state.transparent
+      });
+    }
+    body.append(preview);
+  }
 }
 
 // 닫혔을 때 런타임 판만 정리한다(전역 LT41_RECAP 은 검사가 부를 수 있게 남긴다).
@@ -382,6 +390,8 @@ if (typeof globalThis.document !== 'undefined') {
   globalThis.document.addEventListener('close', (event) => {
     if (event.target?.id === 'recap-panel') {
       state.busy = false;
+      clearVideoPreview();
+      clearGraphicPreview();
       refreshMenuPanels(runtimeWin || globalThis);
     }
   }, true);
