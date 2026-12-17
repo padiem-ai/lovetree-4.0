@@ -1,4 +1,4 @@
-window.addEventListener('resize', boardResize);
+boardScope.on(window, 'resize', boardResize);
 
 window.LT58Board.cards.renderInitial();
 window.LT58Board.composer.formInitial(addType);
@@ -58,7 +58,7 @@ function paintThemeBadge() {
 paintThemeBadge();
 /* 정적 번역(data-i18n)이 모듈 로드 때 표지에 기본 글을 다시 넣으므로, 사전이 준비된 뒤 한 번 더 그려
    자기 기록에서는 지우고 읽기 전용에서는 지금 테마 이름으로 맞춘다. */
-addEventListener('DOMContentLoaded', () => { try { paintThemeBadge(); } catch (e) {} });
+boardScope.on(window, 'DOMContentLoaded', () => { try { paintThemeBadge(); } catch (e) {} });
 
 const LT_KEYWORDS = [
   '첫만남',
@@ -199,10 +199,10 @@ function applyDecorMotion() {
     }) === 'paused';
   document.body.classList.toggle('decor-paused', zoomPause || movePause);
 }
-addEventListener('pointerdown', () => queueMicrotask(applyDecorMotion));
-addEventListener('pointerup', () => queueMicrotask(applyDecorMotion));
-addEventListener('pointercancel', () => queueMicrotask(applyDecorMotion));
-addEventListener('blur', applyDecorMotion);
+boardScope.on(window, 'pointerdown', () => queueMicrotask(applyDecorMotion));
+boardScope.on(window, 'pointerup', () => queueMicrotask(applyDecorMotion));
+boardScope.on(window, 'pointercancel', () => queueMicrotask(applyDecorMotion));
+boardScope.on(window, 'blur', applyDecorMotion);
 // #619-6: 끼워 넣기 자리 표시 — 들어갈 카드에 테두리를 두른다(앞/뒤는 좌·우 테두리).
 function clearInsertMark() {
   cardLayer
@@ -414,7 +414,7 @@ function connThumb(t) {
 }
 // #619-6: 위 내려가기 단계(회색 120×90 판정 포함)가 보드에서도 돌게 공용 감시를 한 번 건다.
 // board-thumb.mjs(모듈)가 LTThumbFallback을 내놓은 뒤이므로 DOMContentLoaded에서 건다.
-addEventListener('DOMContentLoaded', () => {
+boardScope.on(window, 'DOMContentLoaded', () => {
   try {
     thumbApi()?.mountThumbFallback?.(document);
   } catch (e) {
@@ -497,13 +497,13 @@ function restoreBoardState(state) {
     document.dispatchEvent(new CustomEvent('lt:board-panel-restored', { detail: { wasCinema } }));
   });
 }
-addEventListener('popstate', () => {
+boardScope.on(window, 'popstate', () => {
   if (!window.parent?.LT41_FRAME_MESSAGES) restoreBoardState(history.state);
 });
 addEventListener('message', event => {
   if (!globalThis.LT41_isShellMessage?.(event) || event.data?.type !== globalThis.LT41_MSG.boardRestore) return;
   restoreBoardState({ lt58Board: true, lt58MomentId: event.data.momentId, lt41BoardDetail: event.data.detailOpen, lt58View: event.data.view, lt58Scroll: event.data.scroll, lt58Panel: event.data.panel, lt58CinemaIndex: event.data.cinemaIndex });
-});
+}, { signal: boardScope.signal });
 function connRow(c, dir) {
   const t = moments.find(x => x.id === (dir === 'next' ? c.b : c.a));
   return `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}">${connThumb(t)}<span class="connName">${esc(titleMain(t))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
@@ -522,13 +522,13 @@ if (editBtn) editBtn.id = 'editMomentBtn';
     menu.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
   };
-  document.addEventListener('click', e => {
+  boardScope.on(document, 'click', e => {
     if (menu.hidden) return;
     if (e.target.closest?.('#detailMoreBtn') || e.target.closest?.('#detailMoreMenu')) return;
     menu.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
   });
-  document.addEventListener('keydown', e => {
+  boardScope.on(document, 'keydown', e => {
     if (e.key !== 'Escape' || menu.hidden) return;
     menu.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
@@ -747,8 +747,8 @@ addEventListener('message', e => {
     if (typeof renderCards === 'function') renderCards();
     if (selected) selectMoment(selected, $('#detail').classList.contains('open'));
   }
-});
-addEventListener('lt-title-ready', () => {
+}, { signal: boardScope.signal });
+boardScope.on(window, 'lt-title-ready', () => {
   if (typeof renderCards === 'function') renderCards();
   if (selected) selectMoment(selected, $('#detail').classList.contains('open'));
 });
@@ -756,7 +756,7 @@ addEventListener('lt-title-ready', () => {
 // #368 3차: 설정의 날짜 표기가 바뀌면 카드를 다시 그린다(상세는 다음에 열 때 새 표기).
 // #2653: 다시 그리기 전에 카드에 초점이 있으면 그 카드에 돌려준다(트리 #2648과 같은 방식).
 // 같은 표기 알림은 보내는 쪽(track58-pinboard.html 모듈)이 막으므로 여기서는 실제로 바뀐 경우만 온다.
-addEventListener('lt-date-style-changed', () => {
+boardScope.on(window, 'lt-date-style-changed', () => {
   const focusedId = document.activeElement?.classList?.contains('card') ? document.activeElement.dataset.id : null;
   try {
     renderCards();
@@ -786,7 +786,7 @@ function syncMomentPickerTop() {
      여기서 머리글 실측값으로 다시 쓰면 글꼴이 늦게 왔을 때 판 전체가 내려앉아 CLS가 생긴다. */
 }
 syncMomentPickerTop();
-addEventListener('resize', syncMomentPickerTop);
+boardScope.on(window, 'resize', syncMomentPickerTop);
 if (typeof ResizeObserver === 'function') {
   const pickerTopObserver = new ResizeObserver(syncMomentPickerTop);
   [
@@ -797,6 +797,7 @@ if (typeof ResizeObserver === 'function') {
   ]
     .filter(Boolean)
     .forEach(el => pickerTopObserver.observe(el));
+  boardScope.track(() => pickerTopObserver.disconnect());
 }
 /* #662: 좁은 폭(≤580)에서는 머리줄이 두 줄이 되는데 테마 표시가 top:66 고정이라 머리줄 둘째 줄(배치 전환) 밑에 깔린다 —
    좁은 폭에서는 표시를 머리줄 안으로 옮겨 둘째 줄에서 함께 흐르게 하고, 넓어지면 제자리(main 안)로 되돌린다. */
@@ -814,7 +815,7 @@ function fitThemeBadge() {
   }
 }
 fitThemeBadge();
-addEventListener('resize', fitThemeBadge);
+boardScope.on(window, 'resize', fitThemeBadge);
 
 /* #601: 말풍선 설명(#584의 책 화면 mountTips와 같은 동작) — 마우스 올림·키보드 초점·휴대폰 길게 누름.
    문구는 단추의 aria-label과 같아서 낭독기와 눈이 같은 말을 듣는다. */
@@ -852,25 +853,26 @@ function hideBoardTip() {
 }
 // #1288: 휴대폰에서는 올림·초점 말풍선을 띄우지 않고, 페이지로 돌아오면 남은 것을 감춘다.
 window.LTHoverTip.mountHoverTipGuard(document);
-document.addEventListener('mouseover', e => {
+boardScope.on(document, 'mouseover', e => {
   if (!window.LTHoverTip.isHoverDevice()) return;
   const el = e.target.closest?.('[data-lt-tip]');
   if (el) showBoardTip(el);
 });
-document.addEventListener('mouseout', e => {
+boardScope.on(document, 'mouseout', e => {
   if (tipTarget && (!e.relatedTarget || !tipTarget.contains(e.relatedTarget))) hideBoardTip();
 });
-document.addEventListener('focusin', e => {
+boardScope.on(document, 'focusin', e => {
   if (!window.LTHoverTip.isHoverDevice()) return;
   const el = e.target.closest?.('[data-lt-tip]');
   if (el) showBoardTip(el);
 });
-document.addEventListener('focusout', () => hideBoardTip());
-addEventListener('scroll', hideBoardTip, true);
-document.addEventListener('keydown', e => {
+boardScope.on(document, 'focusout', () => hideBoardTip());
+boardScope.on(window, 'scroll', hideBoardTip, true);
+boardScope.on(document, 'keydown', e => {
   if (e.key === 'Escape') hideBoardTip();
 });
-document.addEventListener(
+boardScope.on(
+  document,
   'pointerdown',
   e => {
     const el = e.target.closest?.('[data-lt-tip]');
@@ -880,7 +882,8 @@ document.addEventListener(
   { passive: true }
 );
 for (const kind of ['pointerup', 'pointercancel', 'pointermove'])
-  document.addEventListener(
+  boardScope.on(
+    document,
     kind,
     e => {
       if (matchMedia('(hover:hover)').matches) return;
