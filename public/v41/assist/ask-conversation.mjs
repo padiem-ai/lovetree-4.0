@@ -1,6 +1,7 @@
 // 대화의 경계는 객체 주소가 아니라 화면의 값이다. 비교용 선택·필터 원문은 이 안에서만 쓴다.
 import { toolTurn } from './tool-turn.mjs';
 import { buildScreen, fitAsk, safeText } from './screen-context.mjs';
+import { getLang } from '../i18n/index.mjs';
 
 function snapshot(ctx, item) {
   let shot;
@@ -48,7 +49,7 @@ export function askConversation(getContext) {
       if (previous !== stamp || (enabled && !wire.screen_context)) reset();
       previous = stamp;
       if (!enabled) return { question, ...(item == null ? {} : { item }), history };
-      const payload = fitAsk({ question, history, ...wire, ...(proof ? { history_proof: proof } : {}) });
+      const payload = fitAsk({ question, history, ...wire, locale: getLang(), ...(proof ? { history_proof: proof } : {}) });
       if (payload?.screen_context && ctx.toolExecutionEnabled === true) {
         offer = toolTurn({ ctx, getContext, shot, item, shares, payload, changed });
         if (new TextEncoder().encode(JSON.stringify(payload)).length > 65_536) {

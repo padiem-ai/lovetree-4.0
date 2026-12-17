@@ -9,6 +9,16 @@ const el=(tag,cls='',text='')=>{
   if(text)node.textContent=text;
   return node;
 };
+const say=(key,ko,vars)=>{
+  try{
+    const api=globalThis.LT41_I18N;
+    const v=api?.t?.(key,vars);
+    if(typeof v==='string'&&v&&v!==key)return v;
+  }catch{}
+  let text=ko;
+  if(vars)for(const [name,val] of Object.entries(vars))text=text.split('{'+name+'}').join(String(val??''));
+  return text;
+};
 const newOption=(label,value)=>{const node=el('option','',label);node.value=value;return node;};
 const activeShare=()=>{
   const state=globalThis.LT41;
@@ -30,15 +40,15 @@ export function mountVisitTreeSave() {
   const api=createShareApi();
   const actions=el('span','visit-tree-save-actions');
   actions.id='visit-tree-save-actions';actions.hidden=true;
-  const copyTree=el('button','visit-tree-save-button','트리째 담기');
+  const copyTree=el('button','visit-tree-save-button',say('visit.saveTree','트리째 담기'));
   copyTree.type='button';copyTree.dataset.communityAction='visit-tree-save';
-  const copyMoment=el('button','visit-tree-save-button','순간 하나 담기');
+  const copyMoment=el('button','visit-tree-save-button',say('visit.saveMoment','순간 하나 담기'));
   copyMoment.type='button';copyMoment.dataset.communityAction='visit-moment-save';
   actions.append(copyTree,copyMoment);
   // #2243: 휴대폰 세로(stage-insets가 data-book-fab를 단다)에서는 우하단 '담기' 단추 하나가 위 두 단추의
   // 메뉴를 연다. 다른 화면에서는 CSS가 단추를 숨긴다. 단추는 메뉴 밖 형제 요소라 메뉴 단추 수는 그대로다.
-  const fab=el('button','visit-tree-save-fab','담기');
-  fab.type='button';fab.setAttribute('aria-label','담기');fab.setAttribute('aria-haspopup','true');fab.setAttribute('aria-expanded','false');
+  const fab=el('button','visit-tree-save-fab',say('visit.save','담기'));
+  fab.type='button';fab.setAttribute('aria-label',say('visit.save','담기'));fab.setAttribute('aria-haspopup','true');fab.setAttribute('aria-expanded','false');
   header.insertBefore(actions,header.querySelector('.account-slot'));
   header.insertBefore(fab,header.querySelector('.account-slot'));
   const setMenu=open=>{actions.toggleAttribute('data-open',open);fab.setAttribute('aria-expanded',String(open));};
@@ -72,14 +82,14 @@ export function mountVisitTreeSave() {
   const dialog=el('dialog','visit-tree-save-dialog');
   dialog.id='visit-tree-save-dialog';
   dialog.setAttribute('aria-labelledby','visit-tree-save-heading');
-  const heading=el('h2','','트리째 담기');heading.id='visit-tree-save-heading';
-  const close=el('button','visit-tree-save-close','닫기');close.type='button';close.setAttribute('aria-label','담기 창 닫기');
+  const heading=el('h2','',say('visit.saveTree','트리째 담기'));heading.id='visit-tree-save-heading';
+  const close=el('button','visit-tree-save-close',say('visit.close','닫기'));close.type='button';close.setAttribute('aria-label',say('visit.closeAria','담기 창 닫기'));
   close.onclick=()=>dialog.close();
   const head=el('header','visit-tree-save-head');head.append(heading,close);
   const message=el('p','visit-tree-save-status');message.setAttribute('role','status');
   const body=el('div','visit-tree-save-body');
   const footer=el('div','visit-tree-save-footer');
-  const save=el('button','visit-tree-save-submit','담기');
+  const save=el('button','visit-tree-save-submit',say('visit.save','담기'));
   save.type='button';save.disabled=true;
   footer.append(save);
   dialog.append(head,message,body,footer);
@@ -98,15 +108,15 @@ export function mountVisitTreeSave() {
     body.replaceChildren();
     status(text);
     if(href){
-      const a=el('a','visit-tree-save-open','내 서재에서 보기');
+      const a=el('a','visit-tree-save-open',say('visit.openShelf','내 서재에서 보기'));
       a.href=href;
       body.append(a);
       a.focus();
     }
   };
   const showLogin=()=>{
-    report('담으려면 로그인이 필요합니다.');
-    const link=el('a','visit-tree-save-open','로그인');
+    report(say('visit.loginRequired','담으려면 로그인이 필요합니다.'));
+    const link=el('a','visit-tree-save-open',say('visit.login','로그인'));
     link.href='/auth/login?next='+encodeURIComponent(location.pathname+location.search+location.hash);
     body.append(link);
   };
@@ -115,40 +125,40 @@ export function mountVisitTreeSave() {
     const shareId=activeShare();
     if(!shareId)return;
     const current=++active;
-    heading.textContent=mode==='tree'?'트리째 담기':'순간 하나 담기';
-    body.replaceChildren();status('공개 기록과 내 서재를 불러오는 중입니다.');
+    heading.textContent=mode==='tree'?say('visit.saveTree','트리째 담기'):say('visit.saveMoment','순간 하나 담기');
+    body.replaceChildren();status(say('visit.loading','공개 기록과 내 서재를 불러오는 중입니다.'));
     save.disabled=true;
     dialog.showModal();
     const [source,target]=await Promise.all([api.read(shareId),api.readSaveTargets()]);
     if(current!==active||!dialog.open)return;
-    if(!source?.ok||!source.tree?.moments?.length){report(source?.message||'공개 기록을 열 수 없습니다.');return;}
-    if(!target?.ok){if(target?.status===401)showLogin();else report(target?.message||'내 서재를 불러올 수 없습니다.');return;}
+    if(!source?.ok||!source.tree?.moments?.length){report(source?.message||say('visit.openFailed','공개 기록을 열 수 없습니다.'));return;}
+    if(!target?.ok){if(target?.status===401)showLogin();else report(target?.message||say('visit.shelfFailed','내 서재를 불러올 수 없습니다.'));return;}
     const currentMoment=globalThis.LT41?.momentId;
     const moments=mode==='moment' && currentMoment
       ? [...source.tree.moments.filter(m=>m.id===currentMoment),...source.tree.moments.filter(m=>m.id!==currentMoment)]
       : source.tree.moments;
     const targetTree=el('select','visit-tree-save-select');
-    if(mode==='tree')targetTree.append(newOption('새 트리로 만들기 ('+(source.tree.title||'공개 트리')+')',''));
-    for(const t of target.trees||[])targetTree.append(newOption(t.title||'내 트리',t.id));
-    if(mode==='moment' && !(target.trees||[]).length){report('순간을 담을 내 트리를 먼저 만들어 주세요.');return;}
+    if(mode==='tree')targetTree.append(newOption(say('visit.newTreeOption','새 트리로 만들기 ({title})',{title:source.tree.title||say('visit.publicTree','공개 트리')}),''));
+    for(const t of target.trees||[])targetTree.append(newOption(t.title||say('visit.myTree','내 트리'),t.id));
+    if(mode==='moment' && !(target.trees||[]).length){report(say('visit.needTargetTree','순간을 담을 내 트리를 먼저 만들어 주세요.'));return;}
 
     const duplicate=el('input','visit-tree-save-duplicate');
     duplicate.type='checkbox';
     const chronological=el('input','visit-tree-save-chronological');
     chronological.type='checkbox';
     const options=el('div','visit-tree-save-options');
-    options.append(addRow('담을 곳',targetTree),addRow('이미 있는 영상도 담기',duplicate));
-    if(mode==='tree')options.append(addRow('날짜순으로 펼쳐서 담기',chronological));
+    options.append(addRow(say('visit.target','담을 곳'),targetTree),addRow(say('visit.allowDuplicate','이미 있는 영상도 담기'),duplicate));
+    if(mode==='tree')options.append(addRow(say('visit.chronological','날짜순으로 펼쳐서 담기'),chronological));
     body.append(options);
 
     const candidates=el('div','visit-tree-save-list');
     candidates.setAttribute('role','group');
-    candidates.setAttribute('aria-label','담을 순간 선택');
+    candidates.setAttribute('aria-label',say('visit.pickMomentsAria','담을 순간 선택'));
     body.append(candidates);
     const selected=new Set(moments.map(m=>m.id));
     let visible=0,targetMoments=[];
     const difference=el('p','visit-tree-save-difference');body.append(difference);
-    const more=el('button','visit-tree-save-more','더 보기');more.type='button';
+    const more=el('button','visit-tree-save-more',say('visit.more','더 보기'));more.type='button';
     body.append(more);
 
     const targetCache=new Map();
@@ -169,7 +179,7 @@ export function mountVisitTreeSave() {
         const badge=label.querySelector('.visit-tree-save-present');
         badge.hidden=!found;
       }
-      difference.textContent='선택 '+selected.size+'개 / 공개 순간 '+moments.length+'개';
+      difference.textContent=say('visit.selection','선택 {selected}개 / 공개 순간 {total}개',{selected:selected.size,total:moments.length});
     };
     const addBatch=()=>{
       const end=Math.min(moments.length,visible+CHUNK);
@@ -184,11 +194,11 @@ export function mountVisitTreeSave() {
         input.addEventListener('change',()=>{
           if(mode==='moment'){selected.clear();if(input.checked)selected.add(m.id);}
           else if(input.checked)selected.add(m.id);else selected.delete(m.id);
-          difference.textContent='선택 '+selected.size+'개 / 공개 순간 '+moments.length+'개';
+          difference.textContent=say('visit.selection','선택 {selected}개 / 공개 순간 {total}개',{selected:selected.size,total:moments.length});
           save.disabled=!selected.size;
         });
-        const title=el('span','visit-tree-save-moment-name',m.title||m.date||'순간');
-        const badge=el('small','visit-tree-save-present','이미 있음');badge.hidden=true;
+        const title=el('span','visit-tree-save-moment-name',m.title||m.date||say('visit.momentFallback','순간'));
+        const badge=el('small','visit-tree-save-present',say('visit.alreadyPresent','이미 있음'));badge.hidden=true;
         label.append(input,title,badge);candidates.append(label);
         if(mode==='moment'&&input.checked)selected.add(m.id);
       }
@@ -202,10 +212,10 @@ export function mountVisitTreeSave() {
     targetTree.onchange=()=>{status('');void collectDuplicate();};
     addBatch();
     await collectDuplicate();
-    status('원하지 않는 순간은 체크를 해제하세요.');
+    status(say('visit.untickHint','원하지 않는 순간은 체크를 해제하세요.'));
     save.onclick=async ()=>{
       if(!selected.size)return;
-      save.disabled=true;status('담는 중입니다. 화면을 닫지 마세요.');
+      save.disabled=true;status(say('visit.saving','담는 중입니다. 화면을 닫지 마세요.'));
       const base={treeId:targetTree.value||undefined,expectedSubject:target.subject,expectedRevision:target.revision};
       const key=requestKey();
       const reply=mode==='tree'
@@ -214,14 +224,13 @@ export function mountVisitTreeSave() {
       if(current!==active||!dialog.open)return;
       if(reply?.ok){
         const count=mode==='tree'?reply.copied||0:1;
-        const tail=count?'담았습니다.':'이미 있는 순간이어서 추가하지 않았습니다.';
-        report(count+'개 '+tail,'/v41/#my/shelf');
+        report(count?say('visit.savedReport','{count}개 담았습니다.',{count}):say('visit.alreadySaved','이미 있는 순간이어서 추가하지 않았습니다.'),'/v41/#my/shelf');
         return;
       }
       if(reply?.status===401){showLogin();return;}
       if(reply?.code==='revision_conflict'){
-        status('다른 화면에서 내 서재가 바뀌었습니다. 창을 닫고 다시 열어 주세요.');
-      }else status(reply?.message||'담지 못했습니다. 다시 시도해 주세요.');
+        status(say('visit.revisionConflict','다른 화면에서 내 서재가 바뀌었습니다. 창을 닫고 다시 열어 주세요.'));
+      }else status(reply?.message||say('visit.saveFailed','담지 못했습니다. 다시 시도해 주세요.'));
       save.disabled=false;
     };
   }

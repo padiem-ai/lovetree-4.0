@@ -76,7 +76,8 @@ const exploreSettingsJobs = [
 const shellJobs = [
   // 2026-12-12: 가운데 순간 추가 시험(shell 소유)이 screen-home에서 screen-home-detail로 옮겨 셸 선택도 그 잡으로 간다.
   // 같은 날 셸·설정·나머지 잡을 나눠(screen-shell-extra-b) 셸·설정 선택에도 그 잡이 함께 든다.
-  'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell',
+  // #2794: 도우미 시험들이 screen-shell에서 screen-assist 잡으로 옮겼다 — 셸 선택에도 함께 든다.
+  'screen-board-b', 'screen-home-followup', 'screen-home-detail', 'screen-book', 'screen-shell', 'screen-assist',
   'screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-shelf', 'screen-book-screen'
 ];
 const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
@@ -100,7 +101,7 @@ test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175
   const paths = ['public/v41/home.css'];
   assert.equal(pickScreens(paths), 'home');
   assert.deepEqual(pickJobs(paths).split(','), [
-    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-home-detail', 'screen-shell',
+    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-home-detail', 'screen-shell', 'screen-assist',
     'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
   ]);
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
@@ -130,8 +131,9 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
   // 2026-12-12: 보드·첫 화면 잡을 각각 나눠(screen-board-c·screen-home-detail) 화면 잡 19곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 2026-12-12: 셸·설정·나머지 잡도 나눠(screen-shell-extra-b) 화면 잡 20곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
+  // #2794: 셸 잡에서 도우미 시험들을 옭겨 screen-assist 잡이 늘었다 — 화면 잡 21곳 + 배포 검사 1곳 + 겉모습 비교 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 22, `화면 잡 20곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
+  assert.equal(installs.length, 23, `화면 잡 21곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
   // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
   const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');

@@ -163,6 +163,12 @@ const ALLOWED = new Map([
   ['/api/youtube/playlist', new Set(['GET'])],
   // #2566: 쉬운 추가 앱 안 검색 — GET만 넘긴다(회원만, 서버가 하루 횟수를 센다).
   ['/api/youtube/search', new Set(['GET'])],
+  // #2251 3단계 B: 내 트리를 유튜브 재생목록으로 보내기(기본 꺼짐 스위치). 상태는 GET, 나머지는 POST만 넘긴다.
+  ['/api/youtube/playlist-export/status', new Set(['GET'])],
+  ['/api/youtube/playlist-export/start', new Set(['POST'])],
+  ['/api/youtube/playlist-export/exchange', new Set(['POST'])],
+  ['/api/youtube/playlist-export/run', new Set(['POST'])],
+  ['/api/youtube/playlist-export/cancel', new Set(['POST'])],
   ['/api/tiktok/oembed', new Set(['GET'])],
   // #791 2단계: 비메오 정보 읽기 — GET만 넘긴다(로그인 필요, 서버가 비메오 공개 정보를 대신 가져온다).
   ['/api/vimeo/oembed', new Set(['GET'])],

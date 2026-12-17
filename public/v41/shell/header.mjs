@@ -42,7 +42,7 @@ function paintPublicFollow(){
   if(!follows||!publicFollowButton)return;
   if(!publicFollowButton.isConnected||!(publicOwner?.treeCount>0)){follows.detach(publicFollowButton);return;}
   follows.bind(publicFollowButton,publicOwner.handle,{
-    treeCount:publicOwner.treeCount,label:'팔로우',followingLabel:'팔로우 중',
+    treeCount:publicOwner.treeCount,label:t('person.follow'),followingLabel:t('person.following'),
     confirmUnfollow:true,notice:publicFollowNotice
   });
 }
@@ -74,15 +74,15 @@ function renderHeaderLayout({publicReading,tree}) {
   if(!publicReading)root.removeAttribute?.('data-public-ai-tester');
   if(publicReading&&publicTree) {
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.
-    const name=String(publicTree.title||'트리').trim();
+    const name=String(publicTree.title||t('person.treeUntitled')).trim();
     const aiTester=!!root.hasAttribute?.('data-public-ai-tester');
-    const intro=aiTester?'AI 명예회원의 공개 트리':'공개 트리';
+    const intro=aiTester?t('shell.visitIntroAi'):t('shell.visitIntroPublic');
     // #2015: 방문 문패는 기본, 전환 효과와 테두리는 선택 사항이다.
     const plate=isVisitMode();
     label.classList.toggle('has-owner',!!publicOwner);
     label.classList.toggle('lt-visit-plate',plate);
     label.setAttribute('role',plate?'region':'status');
-    if(plate)label.setAttribute('aria-label','방문하기 상태');else label.removeAttribute('aria-label');
+    if(plate)label.setAttribute('aria-label',t('shell.visitPlateAria'));else label.removeAttribute('aria-label');
     if(plate){
       // #2015: 공개 표지와 이름을 한 문패에 담는다.
       const cover=document.createElement('span');
@@ -102,25 +102,27 @@ function renderHeaderLayout({publicReading,tree}) {
       let meaning=null;
       if(aiTester){
        const ai=document.createElement('button');
-       ai.type='button';ai.className='lt-plate-ai';ai.textContent='AI 명예회원';
+       ai.type='button';ai.className='lt-plate-ai';ai.textContent=t('shell.visitAiMember');
        ai.setAttribute('aria-expanded','false');ai.setAttribute('aria-controls','lt-plate-ai-meaning');
        meaning=document.createElement('span');
        meaning.id='lt-plate-ai-meaning';meaning.className='lt-plate-ai-meaning';meaning.hidden=true;
-       meaning.textContent='AI 테스터가 써 보는 트리예요';
+       meaning.textContent=t('explore.aiTesterMeaning');
        const show=()=>{meaning.hidden=false;ai.setAttribute('aria-expanded','true');};
        const hide=()=>{meaning.hidden=true;ai.setAttribute('aria-expanded','false');};
        ai.addEventListener('click',event=>{event.stopPropagation();show();});
        ai.addEventListener('focus',show);
        ai.addEventListener('blur',hide);
-       count.append(ai,document.createTextNode(' · 구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개'));
+       const momentCount=Array.isArray(publicTree.moments)?publicTree.moments.length:0;
+       count.append(ai,document.createTextNode(' · '+t('shell.visitingMoments',{count:momentCount})));
       }else{
-       count.textContent='구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+       const momentCount=Array.isArray(publicTree.moments)?publicTree.moments.length:0;
+       count.textContent=t('shell.visitingMoments',{count:momentCount});
       }
       detail.append(strong,count);words.append(cover,detail);
       label.replaceChildren(words);if(meaning)label.append(meaning);
     }else{
       const title=document.createElement('span');
-      title.textContent=intro+" '"+name+"' 감상 중";
+      title.textContent=t('shell.visitViewingTitle',{intro,name});
       label.replaceChildren(title);
     }
     if(publicOwner){
@@ -134,7 +136,7 @@ function renderHeaderLayout({publicReading,tree}) {
       ownerLink.className='visitor-owner-handle';
       ownerLink.href=personHash(handle);
       ownerLink.textContent='@'+handle;
-      summary.replaceChildren(ownerLink,treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
+      summary.replaceChildren(ownerLink,treeCount===undefined?'':t('shell.ownerPublicTreeCount',{count:treeCount}));
       row.append(summary);
       if(deps.communityFollows&&treeCount>0){
         if(!publicFollowButton){
@@ -152,12 +154,12 @@ function renderHeaderLayout({publicReading,tree}) {
         link.className='visitor-owner-link';
         // #2504: '이 사람의 다른 트리'는 그 사람의 사람 페이지(#u/<아이디>)로 간다(둘러보기 주인 걸러보기가 아니다).
         link.href=personHash(handle);
-        link.textContent='이 사람의 다른 트리';
+        link.textContent=t('shell.otherPublicTrees');
         row.append(link);
       }else if(treeCount===1){
         const note=document.createElement('span');
         note.className='visitor-owner-note';
-        note.textContent='둘러보기에 공개 트리가 한 개뿐이에요.';
+        note.textContent=t('shell.singlePublicTreeNote');
         row.append(note);
       }
       label.append(row);
@@ -194,7 +196,7 @@ function renderHeaderLayout({publicReading,tree}) {
       heart.id='lt-visitor-heart';
       heart.dataset.ltVisitorHeart='1';
       heart.setAttribute('aria-pressed',String(hearted));
-      heart.setAttribute('aria-label','공감 '+(Number.isFinite(heartCount)?heartCount:0)+'개'+(hearted?' · 내가 공감했어요':''));
+      heart.setAttribute('aria-label',t('shell.visitHeartAria',{count:Number.isFinite(heartCount)?heartCount:0})+(hearted?' · '+t('explore.iHearted'):''));
       heart.textContent=(hearted?'♥':'♡')+(heartCount>0?' '+heartCount:'');
       heart.onclick=()=>{
         const shareId=String(window.LT41?.activeShareId||window.LT41?.shareId||publicTree.id||'').trim();
@@ -207,8 +209,8 @@ function renderHeaderLayout({publicReading,tree}) {
       // 이 단추는 줄 안 글자색(#lt-visitor-caption>button)을 그대로 쓴다. id 는 창을 닫을 때 초점을 돌려줄 기준이다.
       social.className='lt-visitor-social';
       social.id='lt-visitor-social';
-      social.textContent='💬 댓글'+(commentCount>0?' '+commentCount:'');
-      social.setAttribute('aria-label','댓글 '+(Number.isFinite(commentCount)?commentCount:0)+'개 열기');
+      social.textContent=t('shell.visitComments')+(commentCount>0?' '+commentCount:'');
+      social.setAttribute('aria-label',t('explore.openCommentsAria',{count:Number.isFinite(commentCount)?commentCount:0}));
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
       // #2347: 두 칩을 한 묶음으로 나란히 둔다 — 문패 그리드의 어느 열에도 겹쳐 들어가지 않는다.
@@ -220,7 +222,7 @@ function renderHeaderLayout({publicReading,tree}) {
     if(plate){
       // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.
       const exit=document.createElement('a');
-      exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=visitReturnHash();
+      exit.className='lt-visit-exit';exit.textContent=t('shell.visitExit');exit.setAttribute('aria-label',t('shell.visitExitAria'));exit.href=visitReturnHash();
       if(root.classList.contains('owner-visit-screen'))exit.id='owner-visit-exit';
       exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();if(!document.dispatchEvent(new Event('lt41-owner-visit-exit',{cancelable:true})))return;playVisitDoor('exit');location.hash=visitReturnHash();};
       label.append(exit);
@@ -420,7 +422,7 @@ function paintAccountMenuLabels(){
  const badge=$('account-tier-badge');
  if(badge){const text=tierBadgeText();badge.textContent=text;badge.hidden=!text;}
 }
-try{onLangChange(()=>{paintAccountMenuLabels();paintAccountTry();});}catch{}
+try{onLangChange(()=>{paintAccountMenuLabels();paintAccountTry();if(getSource()==='share')renderHeaderLayout({publicReading:true,tree:window.LT41?.tree});});}catch{}
 function paintAccountTry(){
  // #2542: 시험 보기 줄은 스위치다 — 지금 상태가 손잡이와 aria-checked로 보인다(관리자 덩어리 안에서만 보인다).
  const item=$('account-try-toggle');if(!item)return;

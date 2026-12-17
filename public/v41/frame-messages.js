@@ -10,6 +10,9 @@
   }
 
   const messages = Object.freeze({
+    // #2251 3단계 B: 유튜브 로그인 허락 창(yt-export-callback.html)이 연 창으로 code·state·error 만 넘긴다.
+    ytPlaylistExport: Object.freeze({ name: 'lt41-yt-playlist-export', from: '허락 창', to: '셸', payload: 'code, state, error' }),
+
     selection: fromView('lt-selection', 'id, boardState? (noHistory: 기록 없이 현재 순간만 갱신)'),
     account: fromView('lt41-account', '없음'),
     advanced: fromShell('lt41-advanced', 'value'),

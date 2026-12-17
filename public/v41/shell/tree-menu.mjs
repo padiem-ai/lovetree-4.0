@@ -3,6 +3,7 @@ import { MSG } from '../frame-messages.mjs';
 import { inboxCountLabel } from '../inbox-model.mjs';
 import { t } from '../i18n/index.mjs';
 import { blueprintToCsv, blueprintToJson, blueprintFileName, blueprintMoments, exportBlueprintAvailable } from '../export-blueprint.mjs';
+import { playlistExportAvailable } from '../playlist-export.mjs';
 // createTreeMenu — shell.mjs에서 코드 위치만 옮긴 모듈(#886 PR 2). 동작은 그대로다.
 export function createTreeMenu(deps){
 const { $, document, window, location, treePopover, treeTrigger, thumbnailCandidates, coverFallbackAttrs, coverModeOf, normalizeCoverDesign, displayTreeTitle, cleanupAvailable, writeLocation, renderAccount, flowNavigation, choose, show, openEditor, openLoginStart } = deps;
@@ -71,7 +72,10 @@ function renderTreeMenu(){
  // #2251 1단계: 편집 설계도 내보내기 — 내 트리(서버 기록·쓰기 가능)에서만. 브라우저에서 파일 생성(영상·썸네일 없음).
  const exportLinks=exportBlueprintAvailable({source:deps.source,owned:deps.member?.snapshot().owned,writable:deps.member?.snapshot().writable,tree:currentTree})
   ? '<div class="tree-export-links" role="group" aria-label="편집 설계도 내보내기"><button type="button" role="menuitem" data-tree-action="export-csv">편집 설계도 CSV</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="export-json">편집 설계도 JSON</button></div>' : '';
-  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${assistLinks}${exportLinks}${viewsLinks}</div>`;
+ // #2251 3단계 B: 내 트리를 내 유튜브 재생목록으로 보내기 — 스위치가 켜졌고 내 트리(서버 기록·쓰기 가능)일 때만 입구를 연다.
+ const playlistExportLink=playlistExportAvailable({source:deps.source,owned:deps.member?.snapshot().owned,writable:deps.member?.snapshot().writable,tree:currentTree,enabled:deps.playlistExportEnabled===true})
+  ? '<div class="tree-export-links" role="group" aria-label="'+escHTML(t('ytExport.menu'))+'"><button type="button" role="menuitem" data-tree-action="playlist-export">'+escHTML(t('ytExport.menu'))+'</button></div>' : '';
+  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${assistLinks}${exportLinks}${playlistExportLink}${viewsLinks}</div>`;
  treePopover.querySelector('[data-tree-close]')?.addEventListener('click',()=>closeTreeMenu(true));
  const search=treePopover.querySelector('[data-tree-search]');
  search?.addEventListener('input',()=>{
@@ -125,6 +129,8 @@ function renderTreeMenu(){
  }
  treePopover.querySelector('[data-tree-action="export-csv"]')?.addEventListener('click',()=>{closeTreeMenu();downloadBlueprint('csv');});
  treePopover.querySelector('[data-tree-action="export-json"]')?.addEventListener('click',()=>{closeTreeMenu();downloadBlueprint('json');});
+ // #2251 3단계 B: 재생목록 보내기 창 — 로그인 확인은 창 안에서 한다(스위치 꺼짐이면 단추 자체가 없다).
+ treePopover.querySelector('[data-tree-action="playlist-export"]')?.addEventListener('click',()=>{closeTreeMenu();deps.openPlaylistExport?.();});
 }
 // #1028: 목록 칸만 스크롤해 고른 줄이 보이게 한다(페이지 전체 스크롤은 건드리지 않는다).
 function scrollTreeItemIntoView(item){

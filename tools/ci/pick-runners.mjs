@@ -24,6 +24,8 @@ export const AVG_SECONDS = Object.freeze({
   'screen-common-b': 297,
   'screen-home-followup': 246,
   'screen-shell': 167,
+  // #2794: 셸 잡에서 옮긴 도우미 시험들(2501 판 158초·2567 입구 39초·2794 문맥 40초·2613 추천 칸 17초·2626 순간 추가 정리)의 CI 단계 실측 합에 준비 시간을 더한 값.
+  'screen-assist': 305,
   'screen-shelf': 164,
   // #1961: 공통 C는 CGI에서 통과했다(실행 47024824818) — 값은 실측 평균이다.
   'screen-common-c': 479,
@@ -58,6 +60,7 @@ export const MEASURED_SECONDS = Object.freeze({
   'screen-book-screen': 350,
   'screen-common-d': 318,
   'screen-shell': 306,
+  'screen-assist': 305,
   'screen-moments': 274,
   'screen-map-b': 266,
   'screen-shelf': 245,

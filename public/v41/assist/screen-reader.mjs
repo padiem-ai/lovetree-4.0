@@ -1,5 +1,7 @@
 // 화면 전체 텍스트나 저장소 목록을 읽지 않는다. 화면이 그린 카드와 제목 칸만 확인한다.
 import { createCommunityApi } from '../community-api.mjs';
+import { parseTag } from '../tags.mjs';
+import { screenState } from '../assist-entry.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
 import { screenOf } from './assist-features.mjs';
 import { menuLabels, privateCard } from './screen-context.mjs';
@@ -43,10 +45,8 @@ function visible(node) {
       bottom = Math.min(bottom, clip.bottom);
     }
   }
-  if (win.frameElement) {
-    const panel = win.parent.document.querySelector('#assist-panel[data-mode="half"]:not([hidden])');
-    if (panel) bottom = Math.min(bottom, panel.getBoundingClientRect().top - win.frameElement.getBoundingClientRect().top);
-  }
+  // #2794: 390 반 화면 판은 화면 아래를 덮기만 할 뿐 화면 자체를 바꾸지 않는다.
+  // 판 위로 보이는 부분만 읽으면 휴대폰에서 트리·책·보드·순간 자세히의 문맥이 비어 버린다 — 화면이 그린 그대로 읽는다.
   return right > left && bottom > top;
 }
 const text = node => visible(node) ? node.textContent.trim() : '';
@@ -190,6 +190,21 @@ const layouts = {
   book: ['.page .moment[data-moment], .mobile-page .moment[data-moment]', '.moment-title-button, .moment-title h3, h2', '#detailSide:not([hidden]), .page-detail', '#detailTitle']
 };
 
+// #2794: 책은 펼침면을 화면 상태에서 읽는다 — 390 한 쪽 배치에서도 1280과 같은 펼침면 두 순간이 실린다.
+function bookSpread(doc, ctx, picked) {
+  const spread = doc.defaultView.__TRACK59__?.currentSpread?.();
+  const moments = [spread?.left, spread?.right].filter(m => m && typeof m.id === 'string' && m.id);
+  if (!moments.length) return null;
+  const nodes = all(doc, layouts.book[0]);
+  return moments.map(m => {
+    const node = nodes.find(el => el.dataset?.moment === m.id && el.getClientRects().length);
+    // 한 쪽 배치라 짝이 되는 면이 그려지지 않았으면 그 순간의 꼬리표에서 같은 값을 읽는다(그린 쪽은 표시된 꼬리표).
+    const tags = node ? labels(node, '.chip, .ts-tag, [data-tag]')
+      : (Array.isArray(m.keywords) ? m.keywords.map(raw => parseTag(raw)?.value).filter(Boolean) : []);
+    return momentCard(ctx, ctx.treeId, m.id, String(m.title || '').trim(), m.id === picked, tags);
+  }).filter(Boolean);
+}
+
 function openedTree(doc, ctx, screen) {
   const win = doc.defaultView;
   if (!win.LTDEMO || !ctx.treeId) return null;
@@ -213,7 +228,9 @@ function openedTree(doc, ctx, screen) {
       cards.push({ type: 'tree', ...ownerRef(ctx, ctx.treeId), title });
     }
   }
-  for (const node of all(doc, cardSelector)) {
+  const spread = screen === 'book' ? bookSpread(doc, ctx, picked) : null;
+  if (spread) cards.push(...spread);
+  else for (const node of all(doc, cardSelector)) {
     if (!visible(node) || node.closest('[aria-hidden="true"], .flip-sheet, .filteredOut')) continue;
     const id = node.dataset.id || node.dataset.moment;
     const card = momentCard(ctx, ctx.treeId, id, text(node.querySelector(titleSelector)), id === picked, labels(node, '.chip, .ts-tag, [data-tag]'));
@@ -224,12 +241,77 @@ function openedTree(doc, ctx, screen) {
   return { screen, cards, selection: picked, filterKey };
 }
 
+const clipLine = (value, limit) => Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f]/gu, ' ').trim()).slice(0, limit).join('');
+const videoLink = (value) => {
+  const text = String(value ?? '').trim();
+  return /^https?:\/\/[^\s]{4,300}$/i.test(text) ? text : '';
+};
+function secondsOf(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  if (/^\d+(?:\.\d+)?$/.test(text)) return Math.floor(Number(text));
+  const parts = text.split(':');
+  if (parts.length > 3 || parts.some(part => !/^\d{1,2}$/.test(part))) return null;
+  return parts.reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+// #2794: 순간 추가 창 — 화면 DOM이 아니라 창의 상태값(탭·주소·제목·메모·시작·길이·이어짐·담을 곳)을 읽는다.
+function quickaddShot(ctx, item, t) {
+  const state = screenState('quickadd');
+  if (!state || state.open === false) return null;
+  const none = t('assist.quickadd.none');
+  const tab = ['easy', 'find', 'detailed'].includes(state.tab) ? state.tab : '';
+  const url = videoLink(state.url);
+  const title = clipLine(state.title, 200);
+  const memo = clipLine(state.memo, 500);
+  const start = secondsOf(state.startSeconds);
+  const end = secondsOf(state.endSeconds);
+  const length = start !== null && end !== null && end > start ? end - start : null;
+  const tree = state.treeId ? ctx.treeOf?.(state.treeId) : null;
+  const cards = [];
+  if (tree) {
+    const name = displayTreeTitle(String(tree.title || tree.subject || '').trim());
+    if (name) cards.push({ type: 'tree', treeId: tree.id, title: name, selected: true });
+  }
+  // 이어짐: 지금 트리에 이미 있는 앞 순간 뒤에 담기로 했으면 그 순간을 별칭으로 잇는다.
+  const parent = tree && state.parentId ? ctx.momentOf?.(tree.id, state.parentId) : null;
+  if (parent?.title) cards.push({ type: 'moment', treeId: tree.id, momentId: parent.id, title: parent.title, selected: false });
+  const text = t('assist.quickadd.draft', {
+    url: url || none, title: title || none, memo: memo || none,
+    start: start === null ? none : t('assist.quickadd.seconds', { sec: start }),
+    length: length === null ? none : t('assist.quickadd.seconds', { sec: length }),
+    continued: parent?.title ? parent.title : none
+  });
+  return { screen: 'quickadd', view: tab, cards, needsShares: cards.length > 0, item: { type: 'quickadd', title: t('assist.entry.quickTitle'), text } };
+}
+
+// #2794: 번역 창 — 원문이 어디서 왔는지(순간 제목·트리 제목·댓글)와 그 항목의 별칭을 화면 문맥에 싣는다.
+function translateShot(doc, ctx, item, t) {
+  if (!item || item.type !== 'translate') return null;
+  const kind = ['moment_title', 'tree_title', 'comment'].includes(item.kind) ? item.kind : '';
+  const original = String(item.text || '').slice(0, 2000);
+  if (!original.trim()) return null;
+  const shareId = typeof item.shareId === 'string' && /^[\w-]{20,64}$/.test(item.shareId) ? item.shareId : '';
+  const cards = [];
+  if (shareId && kind === 'tree_title') cards.push({ type: 'tree', shareId, title: String(item.text || '').trim(), selected: true });
+  if (shareId && kind === 'moment_title') cards.push({ type: 'moment', shareId, momentId: String(item.id || ''), title: String(item.text || '').trim(), selected: true });
+  if (shareId && kind === 'comment') {
+    // 댓글은 그 글이 놓인 공개 항목(재생 중인 순간이나 그 트리)을 찾아 별칭으로만 잇는다.
+    const panel = doc.getElementById('community-panel');
+    const found = panel?.open ? (explore(panel)?.cards || []).find(card => card.shareId === shareId) : null;
+    if (found) cards.push({ ...found, selected: true });
+  }
+  return { screen: 'translate', view: kind, cards, needsShares: cards.length > 0, item: { type: 'translate', title: t('translation.askTitle'), text: original } };
+}
+
 export function readScreen(ctx, item, doc, t) {
   const section = doc.querySelector('#account-settings[open] [role=tab][aria-selected="true"]')?.id.replace(/^settings-tab-/, '') || item?.section;
   if (section && Object.hasOwn(menuLabels.section, section)) {
     return { screen: 'settings', tab: section, cards: [{ type: 'section', code: section, title: t(menuLabels.section[section]), selected: true }] };
   }
-  if (['quickadd', 'translate'].includes(item?.type) || item?.id === 'bookmark-import') return null;
+  if (item?.type === 'quickadd') return quickaddShot(ctx, item, t);
+  if (item?.type === 'translate') return translateShot(doc, ctx, item, t);
+  if (item?.id === 'bookmark-import') return null;
   const panel = doc.getElementById('community-panel');
   if (panel?.open) return explore(panel);
   if (doc.body.classList.contains('community-screen')) return null;

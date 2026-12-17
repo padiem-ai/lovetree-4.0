@@ -1,0 +1,22 @@
+/* #2251 3단계 B: 유튜브 재생목록으로 보내기 창. 색·모서리는 identity.css의 --lt-* 토큰만 쓴다.
+   틀·단추·입력 칸은 북마크 가져오기 한 장(bookmark-import.css)의 .bmi 규칙을 그대로 함께 쓴다. */
+#playlist-export-panel{width:min(560px,94vw)}
+#playlist-export-panel[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+#playlist-export-panel .pe-section[hidden],#playlist-export-panel [hidden]{display:none}
+#playlist-export-panel .pe-fields{display:grid;gap:12px;margin-top:10px}
+#playlist-export-panel .pe-field{display:grid;gap:6px}
+#playlist-export-panel .pe-field label{font-size:14px;font-weight:600;color:var(--lt-pearl)}
+#playlist-export-panel .pe-link[hidden]{display:none}
+#playlist-export-panel .pe-url{word-break:break-all;font-size:13px;line-height:1.6;color:var(--lt-muted)}
+#playlist-export-panel .pe-link{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border:1px solid var(--lt-primary);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:15px;font-weight:600;text-decoration:none}
+#playlist-export-panel .pe-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+#playlist-export-panel .pe-actions button{min-height:44px;padding:10px 18px;border:1px solid color-mix(in srgb,var(--lt-pearl) 26%,transparent);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:14px;cursor:pointer}
+#playlist-export-panel .pe-actions .pe-primary{min-height:48px;padding:0 24px;border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:15px;font-weight:600}
+#playlist-export-panel .pe-actions button:disabled{opacity:.5;cursor:default}
+#playlist-export-panel .pe-error{margin:12px 0 0;color:var(--lt-rose-label);font-weight:600}
+#playlist-export-panel .pe-error:empty{display:none}
+#playlist-export-panel .pe-status{margin:8px 0 0;color:var(--lt-pearl)}
+#playlist-export-panel .pe-status:empty{display:none}
+#playlist-export-panel .pe-note{margin:8px 0 0;font-size:13px;line-height:1.7;color:var(--lt-muted)}
+#playlist-export-panel .pe-note:empty{display:none}
+#playlist-export-panel .pe-heading{margin:0 0 8px;font-size:16px;font-weight:600;color:var(--lt-pearl)}
