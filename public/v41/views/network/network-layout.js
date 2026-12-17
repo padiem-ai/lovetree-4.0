@@ -1,18 +1,13 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,publishBounds,resizeFlight,cancelFlight }) {
-  let BOX = { x: 0, y: 0, w: 1200, h: 800 },
-    NETFIT = null,
-    CONCENTRIC = null,
-    TAGFIT = null,
-    TIMEFIT = null;
+function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,bounds,resizeFlight,cancelFlight }) {
+  // #2290 ④: 상자·배치 결과·창 크기(bounds)는 지도 공용 상태(network-state.js)의 한 그릇에 쓴다 — 그리기·입력·고르기가 같은 그릇을 읽는다.
   /* #2226: 마지막으로 그린 BOX의 기준 여백. 견줌값을 RO가 잰 날짜가 아니라 이 값 하나로 둔다 —
   그린 뒤 도구가 위치만 옮겨 가도(크기 불변) 잰 값이 그린 값과 어긋나면 다시 맞추기 위함이다.
   drawnToolbarTop은 그린 시점의 도구 줄 위자리 — 히어로 연출(.dim) 같은 도구 줄 밖의 임시 자리가
   섞인 재는 것을 가리기 위해 둔다(도구 줄이 제자리면 다시 재지 않는다). */
   let drawn = null;
   let drawnToolbarTop = null;
-  let vw=0,vh=0;
-  const visible = (p, m = 100) => p.x > -m && p.x < vw + m && p.y > -m && p.y < vh + m;
+  const visible = (p, m = 100) => p.x > -m && p.x < bounds.vw + m && p.y > -m && p.y < bounds.vh + m;
   // #461 지도를 덮는 도구(위 머리·안내 문구·순간 고르기 줄, 왼쪽 패널, 아래 묶음 줄)를 재어 남는 상자(BOX)를 정한다.
   // 창 크기가 바뀔 때만 잰다(가만히 있을 때는 아무것도 하지 않는다 — 유휴 rAF 0).
   // #517: 머리가 두 줄로 감기는 좁은 폭에서는 머리 아래에 순간 선택 패널·안내 문구가 오게 한다 —
@@ -36,7 +31,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       bottom = box(document.querySelector('.mobile-ribbon'));
     // #1794 후속: 짧은 화면에서는 도구 줄을 위로 옮겼다. 아래 여백으로 빼면 그 값이 커져
     // 맞춤 상자가 무너지고 노드가 머리줄 아래로 올라간다 — 위쪽 여백에 더하고 아래는 비운다.
-    const ribbonOnTop = !!bottom && bottom.top < vh * 0.5;
+    const ribbonOnTop = !!bottom && bottom.top < bounds.vh * 0.5;
     const topbarBottom = box(document.querySelector('.topbar'))?.bottom;
     /* #951 ①: 위 단추 줄 아래 작은 글자('순간 N · 이어진 선 N')가 앉을 자리(4px 아래·높이 16px + 2px 숨 = 22px)를 늘 비워 둔다.
     잰 글자 높이에 기대지 않는다 — 글자가 늦게 채워지면 그때마다 판 위 여백이 달라져 같은 판이 다르게 그려졌다.
@@ -44,7 +39,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const pickerTop = wholePx((topbarBottom || 102) + 22);
     document.documentElement.style.setProperty('--lt-picker-top', pickerTop + 'px');
     /* #951 ⑤: 좁은 화면에서 상세 시트가 아래 묶음 단추 줄을 덮지 않게 그 줄 높이를 재어 넘긴다. */
-    const sheetBase = !ribbonOnTop && bottom ? vh - bottom.top + 8 : 104;
+    const sheetBase = !ribbonOnTop && bottom ? bounds.vh - bottom.top + 8 : 104;
     document.documentElement.style.setProperty(
       '--lt-sheet-bottom',
       wholePx(sheetBase + toastSheetExtra) + 'px'
@@ -52,7 +47,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     /* #951 ⑥: 넓은 화면 묶음 카드·토스트는 아래 단추 줄 위에 앉는다 — 줄 위 끝(화면 아래에서부터의 높이)을 넘긴다. */
     document.documentElement.style.setProperty(
       '--lt-bottom-cover',
-      wholePx(!ribbonOnTop && bottom ? vh - bottom.top : 118) + 'px'
+      wholePx(!ribbonOnTop && bottom ? bounds.vh - bottom.top : 118) + 'px'
     );
     /* #951 ⑤: 토스트가 보이는 동안 시트가 물러난 자리는 창 크기가 바뀌어도 유지한다. */ if (
       $('toast').classList.contains('show')
@@ -68,7 +63,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     );
     const toolbar = box(document.querySelector('.lt-screen-toolbar'));
     /* #951 ⑤: 상세 판이 실제로 차지하는 오른쪽 영역만큼 지도를 비켜 낸다. */
-    const detailEl = vw > 640 ? document.querySelector('#detail.open') : null;
+    const detailEl = bounds.vw > 640 ? document.querySelector('#detail.open') : null;
     const detailLeft = detailEl
       ? detailEl.offsetLeft + (detailEl.offsetParent?.getBoundingClientRect().left || 0)
       : null;
@@ -81,13 +76,13 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (ribbonOnTop) tops.push(bottom);
     const topInset = wholePx(Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0)) +
       (state.mobile ? 30 : 0);
-    const bottomInset = ribbonOnTop ? 0 : wholePx(bottom ? vh - bottom.top : 0);
+    const bottomInset = ribbonOnTop ? 0 : wholePx(bottom ? bounds.vh - bottom.top : 0);
     // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
     // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
-    const balance = state.mobile ? wholePx(Math.min(topInset - vh * .16, vh - topInset - 152)) : 0;
+    const balance = state.mobile ? wholePx(Math.min(topInset - bounds.vh * .16, bounds.vh - topInset - 152)) : 0;
     /* #2290 후속: 셸의 ＋ 단추가 지도 아래쪽을 덮지 않게, 셸이 넘긴 --lt-fab-end-space만큼 아래를 비운다(직접 연 화면에서는 0).
        값은 calc() 문자열로 오므로 실제 높이로 재어 읽는다. */
-    const fabReserve = vh >= 600 ? (() => {
+    const fabReserve = bounds.vh >= 600 ? (() => {
       const probe = document.createElement('div');
       probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--lt-fab-end-space,0px)';
       document.documentElement.appendChild(probe);
@@ -98,14 +93,14 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     return {
       top: topInset,
       left: wholePx(left ? left.right : 0),
-      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft, infoLeft == null ? 0 : vw - infoLeft)),
+      right: wholePx(Math.max(right ? bounds.vw - right.left : 0, detailLeft == null ? 0 : bounds.vw - detailLeft, infoLeft == null ? 0 : bounds.vw - infoLeft)),
       bottom: wholePx(Math.max(bottomInset, balance) + fabReserve)
     };
   }
   function layoutNetwork() {
-    NETFIT = LT56Model.networkLayout(LTDEMO.moments, {
-      box: BOX,
-      viewportWidth: vw,
+    bounds.NETFIT = LT56Model.networkLayout(LTDEMO.moments, {
+      box: bounds.BOX,
+      viewportWidth: bounds.vw,
       dotR: 5,
       firstR: 20,
       gap: 8,
@@ -114,11 +109,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       groups: GROUPS.map(g => g.ids)
     });
     CLUSTERS.forEach((c, i) => {
-      const h = NETFIT.hubs[i];
+      const h = bounds.NETFIT.hubs[i];
       if (h) {
         c.x = h.x;
         c.y = h.y;
-      } else if (NETFIT.fan || NETFIT.compact) {
+      } else if (bounds.NETFIT.fan || bounds.NETFIT.compact) {
         /* #583 부채꼴 나무: 묶음 점이 뜻하는 묶음 자리가 없다(한 고리에 펼침) — 화면 밖에 치워 점·이름표·누르기에서 치운다 */ c.x =
           -9999;
         c.y = -9999;
@@ -126,8 +121,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     });
   }
   function layoutTag() {
-    TAGFIT = LT56Model.tagLayout(LTDEMO.moments, {
-      box: BOX,
+    bounds.TAGFIT = LT56Model.tagLayout(LTDEMO.moments, {
+      box: bounds.BOX,
       dotR: 5,
       firstR: 12,
       gap: 8,
@@ -135,17 +130,17 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       edges: LTDEMO.edges
     });
     TAG_CLUSTERS.forEach((c, i) => {
-      const h = TAGFIT.hubs?.[i];
+      const h = bounds.TAGFIT.hubs?.[i];
       if (h) {
         c.x = h.x;
         c.y = h.y;
-      } else if (TAGFIT.empty) {
-        const p = TAGFIT.points[c.id] || { x: -9999, y: -9999 };
+      } else if (bounds.TAGFIT.empty) {
+        const p = bounds.TAGFIT.points[c.id] || { x: -9999, y: -9999 };
         c.x = -9999;
         c.y = -9999;
       }
     });
-    if (TAGFIT.empty) {
+    if (bounds.TAGFIT.empty) {
       TAG_CLUSTERS.forEach(c => {
         c.x = -9999;
         c.y = -9999;
@@ -154,12 +149,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   }
   function layoutTime() {
     // #1273 3번: 첫 순간의 겹친 고리(반지름 약 48px)와 마지막 이름표가 화면 밖으로 나가지 않게 양끝 여백을 둔다.
-    TIMEFIT = LT56Model.timeLayout(LTDEMO.moments, { box: BOX, dotR: 5, gap: 8, hubR: 9, inset: 64 });
+    bounds.TIMEFIT = LT56Model.timeLayout(LTDEMO.moments, { box: bounds.BOX, dotR: 5, gap: 8, hubR: 9, inset: 64 });
   }
   function paintTagEmpty() {
     const el = $('tagEmpty');
     if (!el) return;
-    const show = state.view === 'tag' && !!TAGFIT?.empty;
+    const show = state.view === 'tag' && !!bounds.TAGFIT?.empty;
     el.hidden = !show;
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
@@ -181,16 +176,16 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const panelH = el.offsetHeight || 152;
     const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y)).map(n => ({ x: n.x * state.scale + state.tx, y: n.y * state.scale + state.ty, r: 8 }));
     const labelRects = (() => { try { return (typeof renderer !== 'undefined' ? (renderer.labels?.() || []) : []).map(l => l?.rect).filter(Boolean); } catch { return []; } })();
-    const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : BOX.y + BOX.h / 2;
-    const candidates = [Math.round(lineTop - 56 - panelH), Math.min(BOX.y + BOX.h + 8, vh - panelH)];
+    const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : bounds.BOX.y + bounds.BOX.h / 2;
+    const candidates = [Math.round(lineTop - 56 - panelH), Math.min(bounds.BOX.y + bounds.BOX.h + 8, bounds.vh - panelH)];
     /* 판 상자는 바꾼 위치 변수를 바로 읽으면 옛 자리로 읽히는 경우가 있어 계산으로 잰다. */
     const mainRect = document.getElementById('mapMain')?.getBoundingClientRect();
-    const panelW = el.offsetWidth || Math.min(360, Math.max(0, vw - 40));
-    const panelL = mainRect ? mainRect.left + mainRect.width / 2 - panelW / 2 : (vw - panelW) / 2;
+    const panelW = el.offsetWidth || Math.min(360, Math.max(0, bounds.vw - 40));
+    const panelL = mainRect ? mainRect.left + mainRect.width / 2 - panelW / 2 : (bounds.vw - panelW) / 2;
     const panelBase = mainRect ? mainRect.top : 0;
     let placed = false;
     for (const top of candidates) {
-      const frameTop = Math.max(BOX.y, Math.round(top));
+      const frameTop = Math.max(bounds.BOX.y, Math.round(top));
       el.style.setProperty('--lt-tag-empty-top', (frameTop - panelBase) + 'px');
       const rect = { l: panelL, t: frameTop, r: panelL + panelW, b: frameTop + panelH };
       const hitDot = pts.some(p => {
@@ -217,7 +212,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // #1640: 60개 이하는 기존 화면 좌표와 배율을 그대로 둔다.
   // 150~300개 밀집 지도는 확대된 논리 판을 머리줄/아래 도구 줄을 뺀 BOX 안에 맞춘다.
   function denseFit() {
-    if (LTDEMO.moments.length <= 60 || !BOX) return null;
+    if (LTDEMO.moments.length <= 60 || !bounds.BOX) return null;
     const points = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y));
     if (!points.length) return null;
     const xs = points.map(n => n.x), ys = points.map(n => n.y);
@@ -226,8 +221,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const margin = 12; // 축소된 점 중심이 지도 칸 테두리에 걸리지 않도록 화면 픽셀 여유 확보.
     const scale = Math.min(
       1,
-      Math.max(1, BOX.w - margin * 2) / Math.max(1, maxX - minX),
-      Math.max(1, BOX.h - margin * 2) / Math.max(1, maxY - minY)
+      Math.max(1, bounds.BOX.w - margin * 2) / Math.max(1, maxX - minX),
+      Math.max(1, bounds.BOX.h - margin * 2) / Math.max(1, maxY - minY)
     );
     return { scale, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
   }
@@ -244,8 +239,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const fit = denseFit();
     if (!fit) return;
     state.scale = fit.scale;
-    state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
-    state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
+    state.tx = bounds.BOX.x + bounds.BOX.w / 2 - fit.x * fit.scale;
+    state.ty = bounds.BOX.y + bounds.BOX.h / 2 - fit.y * fit.scale;
   }
   // #461: 비행용 전체 보기 변환은 상태를 바꾸지 않고 돌려준다.
   function fitTransform() {
@@ -253,26 +248,26 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (!fit) return { scale: 1, tx: 0, ty: 0 };
     return {
       scale: fit.scale,
-      tx: BOX.x + BOX.w / 2 - fit.x * fit.scale,
-      ty: BOX.y + BOX.h / 2 - fit.y * fit.scale
+      tx: bounds.BOX.x + bounds.BOX.w / 2 - fit.x * fit.scale,
+      ty: bounds.BOX.y + bounds.BOX.h / 2 - fit.y * fit.scale
     };
   }
   let initialPositionPending = true;
   function resize() {
-    vw = innerWidth;
-    vh = innerHeight;
+    bounds.vw = innerWidth;
+    bounds.vh = innerHeight;
     // 셸에서 아직 숨긴 프레임은 보이는 크기를 받은 뒤 배치한다.
-    if (!vw || !vh) { publishBounds(readBounds()); return; }
+    if (!bounds.vw || !bounds.vh) return;
     syncRibbonFit();
     resetBitmap(); // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
-    canvas.width = Math.round(vw * dpr);
-    canvas.height = Math.round(vh * dpr);
-    canvas.style.width = vw + 'px';
-    canvas.style.height = vh + 'px';
-    state.mobile = vw <= 640;
+    canvas.width = Math.round(bounds.vw * dpr);
+    canvas.height = Math.round(bounds.vh * dpr);
+    canvas.style.width = bounds.vw + 'px';
+    canvas.style.height = bounds.vh + 'px';
+    state.mobile = bounds.vw <= 640;
     // #1273 3번: 넓은 화면에서는 그림판 바깥 여백을 줄여 빈 공간을 줄인다(좁은 화면은 그대로).
     const insets = measureInsets();
-    BOX = LT56Model.fitBox(vw, vh, insets, vw >= 1200 ? 8 : 16);
+    bounds.BOX = LT56Model.fitBox(bounds.vw, bounds.vh, insets, bounds.vw >= 1200 ? 8 : 16);
     drawn = insets;
     const drawnBar = document.querySelector('.lt-screen-toolbar');
     drawnToolbarTop = drawnBar ? drawnBar.getBoundingClientRect().top : null;
@@ -296,14 +291,14 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   }
   // #366 동심원형: 첫 순간을 가운데, 단계별 바깥 원(LT56Model.concentricLayout). #461: 상자(BOX)에 맞춰 화면 좌표로 — 배율 1이 전체 보기다.
   function computeConcentric(recenter = true) {
-    CONCENTRIC = LT56Model.concentricLayout(LTDEMO.moments, LTDEMO.edges, {
-      box: BOX,
+    bounds.CONCENTRIC = LT56Model.concentricLayout(LTDEMO.moments, LTDEMO.edges, {
+      box: bounds.BOX,
       nodeR: state.mobile ? 4.2 : 4.6,
       firstR: 20,
       gap: 8
     });
     for (const n of nodes) {
-      const p = CONCENTRIC.points[n.id];
+      const p = bounds.CONCENTRIC.points[n.id];
       if (p) {
         n.x = p.x;
         n.y = p.y;
@@ -315,9 +310,9 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }
   }
   function restoreNetworkPoints() {
-    if (!NETFIT) return;
+    if (!bounds.NETFIT) return;
     for (const n of nodes) {
-      const p = NETFIT.points[n.id];
+      const p = bounds.NETFIT.points[n.id];
       if (p) {
         n.x = p.x;
         n.y = p.y;
@@ -330,7 +325,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // #2622: 저장한 배치(트리 문서의 mapLayout)를 보기별 자리로 되살린다. 없으면 자동 배치 그대로다.
   function seedPlacements() {
     const view = state.view;
-    if (placements.has(view) || !BOX) return;
+    if (placements.has(view) || !bounds.BOX) return;
     const entry = LTDEMO.mapLayout?.views?.[view];
     if (!entry || typeof entry !== 'object') return;
     const hubs = view === 'tag' ? TAG_CLUSTERS : view === 'network' ? CLUSTERS : [];
@@ -385,8 +380,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     for (const n of [...nodes, ...hubs]) {
       const p = saved.get(n);
       if (!p) continue;
-      n.x = BOX.x + p.x * BOX.w;
-      n.y = BOX.y + p.y * BOX.h;
+      n.x = bounds.BOX.x + p.x * bounds.BOX.w;
+      n.y = bounds.BOX.y + p.y * bounds.BOX.h;
     }
   }
   // #1096·#2786: keepView면 손으로 옮긴 뒤 화면 배율·위치를 그대로 둔다(도우미 배치는 전체 맞춤으로 다시 선다).
@@ -395,7 +390,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const previous = placements.get(view);
     const before = { scale: state.scale, tx: state.tx, ty: state.ty };
     const saved = new Map(previous);
-    for (const [node, p] of next) saved.set(node, { x: (p.x - BOX.x) / BOX.w, y: (p.y - BOX.y) / BOX.h });
+    for (const [node, p] of next) saved.set(node, { x: (p.x - bounds.BOX.x) / bounds.BOX.w, y: (p.y - bounds.BOX.y) / bounds.BOX.h });
     placements.set(view, saved);
     showPlacements();
     if (!keepView) fitMapView();
@@ -414,10 +409,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     seedPlacements();
     if (state.view === 'tag') {
       layoutTag();
-      applyPoints(TAGFIT);
+      applyPoints(bounds.TAGFIT);
     } else if (state.view === 'time') {
       layoutTime();
-      applyPoints(TIMEFIT);
+      applyPoints(bounds.TIMEFIT);
     } else if (state.view === 'concentric') {
       computeConcentric(false);
     } else {
@@ -425,12 +420,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       restoreNetworkPoints();
     }
     showPlacements();
-    publishBounds(readBounds());
   }
   /* #1921 7: 묶음 하나로 옮긴다. 부채꼴·한 판 모음 배치에는 묶음 자리(허브)가 없어 묶음 점을 화면 밖(-9999)에 치워 둔다 —
   그 자리로 옮기면 빈 화면이 됐다. 그때는 그 묶음 순간들이 차지한 범위의 가운데로 옮기고 범위가 상자에 들어오게 확대한다. */
   function centerCluster(c) {
-    if (NETFIT?.hubs?.[c.index] && !NETFIT.fan && !NETFIT.compact) return centerOn(c, clusterZoom());
+    if (bounds.NETFIT?.hubs?.[c.index] && !bounds.NETFIT.fan && !bounds.NETFIT.compact) return centerOn(c, clusterZoom());
     const members = nodes.filter(n => n.kind === 'moment' && n.cluster === c.index);
     if (!members.length) return fitMapView();
     const xs = members.map(n => n.x),
@@ -443,13 +437,13 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const scale =
       x1 - x0 < 1 && y1 - y0 < 1
         ? 1.6
-        : Math.max(1, Math.min(3, Math.min(BOX.w / (x1 - x0 + pad), BOX.h / (y1 - y0 + pad))));
+        : Math.max(1, Math.min(3, Math.min(bounds.BOX.w / (x1 - x0 + pad), bounds.BOX.h / (y1 - y0 + pad))));
     centerOn({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, scale);
   }
   // 묶음 하나를 상자에 꽉 차게 보는 확대(1~3배).
   function clusterZoom() {
-    if (!NETFIT) return 1.5;
-    return Math.max(1, Math.min(3, 0.9 * Math.min(BOX.w / NETFIT.cell.w, BOX.h / NETFIT.cell.h)));
+    if (!bounds.NETFIT) return 1.5;
+    return Math.max(1, Math.min(3, 0.9 * Math.min(bounds.BOX.w / bounds.NETFIT.cell.w, bounds.BOX.h / bounds.NETFIT.cell.h)));
   }
   // 보기 방식은 이 기기에 기억한다(저장소가 막혀도 화면은 그대로 동작).
   const VIEW_KEY = 'lt41.network.view';
@@ -544,7 +538,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.pathEdges = new Set();
     $('detail')?.classList.remove('open');
     $('routeStatus')?.classList.remove('show');
-    if (BOX) layoutForView();
+    if (bounds.BOX) layoutForView();
     fitMapView();
     state.mobileCluster = 0;
     paintViewButtons();
@@ -566,8 +560,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // 확대해서 한 점을 지도 상자 가운데로. 배율은 전체 보기(1) 기준 배수다.
   function centerOn(n, scale) {
     state.scale = scale || 1.6;
-    state.tx = BOX.x + BOX.w / 2 - n.x * state.scale;
-    state.ty = BOX.y + BOX.h / 2 - n.y * state.scale;
+    state.tx = bounds.BOX.x + bounds.BOX.w / 2 - n.x * state.scale;
+    state.ty = bounds.BOX.y + bounds.BOX.h / 2 - n.y * state.scale;
     document.querySelector('.hero').classList.add('dim');
     scheduleDraw();
   }
@@ -584,7 +578,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   function sheetBottomBase() {
     const r = document.querySelector('.mobile-ribbon');
     const b = r && getComputedStyle(r).display !== 'none' ? r.getBoundingClientRect() : null;
-    return b ? vh - b.top + 8 : 104;
+    return b ? bounds.vh - b.top + 8 : 104;
   }
   function placeToast() {
     const el = $('toast');
@@ -597,7 +591,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       const card = $('routeStatus'),
         cardOn = card.classList.contains('show') && getComputedStyle(card).display !== 'none';
       el.style.bottom =
-        (cardOn ? vh - card.getBoundingClientRect().top + 8 : r ? vh - r.top + 8 : 80) + 'px';
+        (cardOn ? bounds.vh - card.getBoundingClientRect().top + 8 : r ? bounds.vh - r.top + 8 : 80) + 'px';
       toastSheetExtra = 0;
       return;
     }
@@ -606,7 +600,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       chooser = $('branchChooser'),
       chooserOpen = chooser.classList.contains('open');
     el.style.bottom =
-      (on && chooserOpen ? Math.max(base, vh - chooser.getBoundingClientRect().top + 8) : base) +
+      (on && chooserOpen ? Math.max(base, bounds.vh - chooser.getBoundingClientRect().top + 8) : base) +
       'px';
     const extra =
       on && !chooserOpen && document.querySelector('#detail.open') ? el.offsetHeight + 8 : 0;
@@ -629,6 +623,6 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       placeToast();
     }, 2300);
   }
-  function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
+  function readBounds(){return {BOX:bounds.BOX,NETFIT:bounds.NETFIT,CONCENTRIC:bounds.CONCENTRIC,TAGFIT:bounds.TAGFIT,TIMEFIT:bounds.TIMEFIT,vw:bounds.vw,vh:bounds.vh};}
   return {place,clearPlaces:()=>placements.clear(),layoutSnapshot,applySavedLayout,resetLayout,seedPlacements,measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }

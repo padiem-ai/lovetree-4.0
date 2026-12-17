@@ -1,6 +1,5 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay=null }) {
-  let {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=initialBounds;
+function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,bounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw,overlay=null }) {
   let awaitingFirstMap = true, nodeOnBitmap = false;
   // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
   function hitTest(sx, sy) {
@@ -26,16 +25,16 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (n.kind !== 'moment') return Math.max(1.5, n.r * state.scale);
     const base =
       state.view === 'tag'
-        ? TAGFIT?.dotR || 5
+        ? bounds.TAGFIT?.dotR || 5
         : state.view === 'time'
-          ? TIMEFIT?.dotR || 5
+          ? bounds.TIMEFIT?.dotR || 5
           : state.view === 'concentric'
-            ? CONCENTRIC?.dotR || 4.5
-            : NETFIT?.dotR || 5;
+            ? bounds.CONCENTRIC?.dotR || 4.5
+            : bounds.NETFIT?.dotR || 5;
     const zoom = Math.max(0.6, Math.min(1.6, state.scale));
-    const timeDots = state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty);
+    const timeDots = state.view === 'time' || (state.view === 'tag' && bounds.TAGFIT?.empty);
     let r = base * zoom;
-    if (n.first) r = timeDots ? r * 1.5 : state.view === 'network' && NETFIT?.fan ? r * 1.5 : Math.max(r * 1.5, 6);
+    if (n.first) r = timeDots ? r * 1.5 : state.view === 'network' && bounds.NETFIT?.fan ? r * 1.5 : Math.max(r * 1.5, 6);
     if (state.selected?.id === n.id || state.play?.currentId === n.id) r += 2 * zoom;
     return r;
   }
@@ -170,14 +169,14 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   // #2509: 이어진 길 보기에서 서로 다른 묶음을 잇는 선(부모·관련)인가. 그물 배치가 대표 선(bridgeKeep)을 정했을 때만 따진다.
   // 날아가며 보기(#2290) 중에는 따지지 않는다 — 카메라가 원래 곡선을 따라 움직이므로 선도 원래대로 다 그린다.
   function isBridgeLine(e) {
-    if (state.flight || state.view !== 'network' || !NETFIT?.bridgeKeep || (e.kind !== 'parent' && e.kind !== 'related')) return false;
+    if (state.flight || state.view !== 'network' || !bounds.NETFIT?.bridgeKeep || (e.kind !== 'parent' && e.kind !== 'related')) return false;
     const a = byId[e.a], b = byId[e.b];
     return !!a && !!b && a.cluster !== b.cluster;
   }
   // #2509: 묶음 사이 선은 묶음 쌍마다 대표 선 하나만 늘 그린다. 나머지는 고른 순간의 길·묶음 보기·이어 보기에 든 선일 때만
   // 그린다(거미줄처럼 묶음을 가로지르던 선을 줄인다). 그리지 않는 선은 누르기·이름표 피하기에서도 빠진다.
   function edgeShown(e) {
-    if (!isBridgeLine(e) || NETFIT.bridgeKeep.has(e.a + '>' + e.b)) return true;
+    if (!isBridgeLine(e) || bounds.NETFIT.bridgeKeep.has(e.a + '>' + e.b)) return true;
     if (state.pathEdges.has(e.id)) return true;
     if (state.play?.active) return edgeSelected(e);
     return (state.mode === 'CLUSTER_PATH_OVERVIEW' || state.mode === 'MOMENT_FOCUS') && state.revealEdges.has(e.id);
@@ -436,7 +435,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   }
   function drawHub(c) {
     if (state.view === 'concentric' || state.view === 'time') return;
-    if (state.view === 'tag' && TAGFIT?.empty) return;
+    if (state.view === 'tag' && bounds.TAGFIT?.empty) return;
     const p = w2s(c.x, c.y);
     if (!visible(p, 150)) return;
     /* #366 길 강조 중엔 묶음 점도 흐리게(화면 밖이면 알파를 건드리지 않는다) */ if (
@@ -480,16 +479,16 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   let THUMB_RECTS = [];
   let ARRIVED_R = 0; // 날아가며 보기에서 도착한 순간의 큰 썸네일 반지름(이번 그림에서 그렸을 때만 0이 아님)
   /* #951 (CTO 261120): 이름표를 글자 수로 자르면 남은 폭이 있어도 'Ditto …'로 잘렸다.
-   남은 폭(BOX)에 맞춰 재어 자르고, 짧은 이름은 그대로 다 보인다 — 이름표끼리 겹침은 placeLabels가 지킨다. */
+   남은 폭(bounds.BOX)에 맞춰 재어 자르고, 짧은 이름은 그대로 다 보인다 — 이름표끼리 겹침은 placeLabels가 지킨다. */
   function fitLabel(t) {
-    const cap = Math.max(96, Math.min(BOX.w - 16, state.scale >= 1.35 ? 360 : 240));
+    const cap = Math.max(96, Math.min(bounds.BOX.w - 16, state.scale >= 1.35 ? 360 : 240));
     if (ctx.measureText(t).width <= cap) return t;
     let s = String(t);
     while (s.length > 1 && ctx.measureText(`${s}…`).width > cap) s = s.slice(0, -1);
     return `${s}…`;
   }
   // #2241: 점이 한 줄(시간 순·꼬리표 없는 묶음)이면 이름표는 줄 위·아래로 번갈아 놓는다.
-  const isLineView = () => state.view === 'time' || (state.view === 'tag' && !!TAGFIT?.empty);
+  const isLineView = () => state.view === 'time' || (state.view === 'tag' && !!bounds.TAGFIT?.empty);
   function labelCands() {
     const near = state.scale >= 1.35,
       max = near ? 40 : 40,
@@ -506,9 +505,9 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
               TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
             )
           : state.view === 'concentric'
-            ? w2s(CONCENTRIC.center.x, CONCENTRIC.center.y)
-            : NETFIT?.fan
-              ? w2s(NETFIT.center.x, NETFIT.center.y)
+            ? w2s(bounds.CONCENTRIC.center.x, bounds.CONCENTRIC.center.y)
+            : bounds.NETFIT?.fan
+              ? w2s(bounds.NETFIT.center.x, bounds.NETFIT.center.y)
               : w2s(CLUSTERS[n.cluster]?.x ?? n.x, CLUSTERS[n.cluster]?.y ?? n.y);
     const dirOf = (p, c) => {
       const dx = p.x - c.x,
@@ -548,7 +547,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       if (!visible(p, 0) || !nearFlight(p)) return;
       const lines = [text];
       // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
-      const cap = Math.max(80, BOX.w < 400 ? Math.min(BOX.w - 16, 170) : BOX.w - 16);
+      const cap = Math.max(80, bounds.BOX.w < 400 ? Math.min(bounds.BOX.w - 16, 170) : bounds.BOX.w - 16);
       if (n.first && ctx.measureText(text).width > cap) {
         lines.length = 0;
         let line = '';
@@ -624,7 +623,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         const p = w2s(c.x, c.y);
         push(c, c.name, p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false, state.mobile);
       });
-    if (state.view === 'tag' && !TAGFIT?.empty)
+    if (state.view === 'tag' && !bounds.TAGFIT?.empty)
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         if (!shouldDrawNode(c)) return;
         const p = w2s(c.x, c.y);
@@ -675,8 +674,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       }
       thumbs.delete(spare);
     }
-    const timeDots = state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty);
-    const timeFit = state.view === 'time' ? TIMEFIT : TAGFIT;
+    const timeDots = state.view === 'time' || (state.view === 'tag' && bounds.TAGFIT?.empty);
+    const timeFit = state.view === 'time' ? bounds.TIMEFIT : bounds.TAGFIT;
     if (timeDots && (timeFit?.rows > 1 || state.scale < 0.9)) return 0;
     const entry = requestThumb(n.id);
     if (!(entry?.ok && (entry.video || entry.img?.naturalWidth))) return 0;
@@ -789,14 +788,14 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
           obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(8, c.hubR * state.scale) });
         }
       });
-    if (state.view === 'tag' && !TAGFIT?.empty)
+    if (state.view === 'tag' && !bounds.TAGFIT?.empty)
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         if (shouldDrawNode(c)) {
           const p = w2s(c.x, c.y);
           obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(10, c.hubR * state.scale) });
         }
       });
-    const b = state.mobile ? { x: BOX.x + 8, y: BOX.y, w: BOX.w - 16, h: BOX.h } : { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
+    const b = state.mobile ? { x: bounds.BOX.x + 8, y: bounds.BOX.y, w: bounds.BOX.w - 16, h: bounds.BOX.h } : { x: bounds.BOX.x, y: bounds.BOX.y, w: bounds.BOX.w, h: bounds.BOX.h };
     // #2546(개정): 휴대폰에서는 뿌리·고른 점 이름표를 늘 붙이기 위해 가장 덜 겹치는 자리를 점수 제한 없이 받아들인다(데스크톱은 종전 10).
     LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, {
       segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView(), selectedId: state.selected?.id,
@@ -861,20 +860,20 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   }
   // #1095: 동심원 안내 원은 없앴다(묶음은 꼬리표 거품, 시간 순은 날짜 줄). 옛 함수 이름만 남겨 대비 검사를 깨지 않는다.
   function drawRings() {
-    if (state.view !== 'concentric' || !CONCENTRIC) return;
-    const c = w2s(CONCENTRIC.center.x, CONCENTRIC.center.y);
+    if (state.view !== 'concentric' || !bounds.CONCENTRIC) return;
+    const c = w2s(bounds.CONCENTRIC.center.x, bounds.CONCENTRIC.center.y);
     ctx.save();
     ctx.strokeStyle = paint('ring');
     ctx.lineWidth = 1;
-    for (let L = 1; L <= CONCENTRIC.maxLevel; L++) {
-      const r = CONCENTRIC.radii[L];
+    for (let L = 1; L <= bounds.CONCENTRIC.maxLevel; L++) {
+      const r = bounds.CONCENTRIC.radii[L];
       if (!(r > 0)) continue;
       ctx.beginPath();
       ctx.ellipse(
         c.x,
         c.y,
-        r * CONCENTRIC.sx * state.scale,
-        r * CONCENTRIC.sy * state.scale,
+        r * bounds.CONCENTRIC.sx * state.scale,
+        r * bounds.CONCENTRIC.sy * state.scale,
         0,
         0,
         Math.PI * 2
@@ -884,10 +883,10 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     ctx.restore();
   }
   function drawTimeLine() {
-    if (state.view !== 'time' || !TIMEFIT) return;
-    if (!TIMEFIT.rows || TIMEFIT.rows === 1) {
-      const a = w2s(BOX.x + (BOX.w - Math.max(40, BOX.w - 2 * (16 + 5))) / 2, TIMEFIT.y),
-        b = w2s(BOX.x + (BOX.w + Math.max(40, BOX.w - 2 * (16 + 5))) / 2, TIMEFIT.y);
+    if (state.view !== 'time' || !bounds.TIMEFIT) return;
+    if (!bounds.TIMEFIT.rows || bounds.TIMEFIT.rows === 1) {
+      const a = w2s(bounds.BOX.x + (bounds.BOX.w - Math.max(40, bounds.BOX.w - 2 * (16 + 5))) / 2, bounds.TIMEFIT.y),
+        b = w2s(bounds.BOX.x + (bounds.BOX.w + Math.max(40, bounds.BOX.w - 2 * (16 + 5))) / 2, bounds.TIMEFIT.y);
       ctx.save();
       ctx.strokeStyle = paint('edge');
       ctx.lineWidth = 1.4;
@@ -899,7 +898,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.restore();
     }
     ctx.save();
-    const order = TIMEFIT.order || [];
+    const order = bounds.TIMEFIT.order || [];
     for (let i = 0; i < order.length - 1; i++) {
       const p0 = byId[order[i]],
         p1 = byId[order[i + 1]];
@@ -942,7 +941,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     ctx.fill();
   }
   function draw() {
-    if (!vw || !vh) return;
+    if (!bounds.vw || !bounds.vh) return;
     if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
     ARRIVED_R = 0;
@@ -951,12 +950,12 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     DRAWN_TRAIL = [];
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bg = ctx.createLinearGradient(0, 0, 0, vh);
+    const bg = ctx.createLinearGradient(0, 0, 0, bounds.vh);
     bg.addColorStop(0, paint('bg-top'));
     bg.addColorStop(0.55, paint('bg-middle'));
     bg.addColorStop(1, paint('bg-bottom'));
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, vw, vh);
+    ctx.fillRect(0, 0, bounds.vw, bounds.vh);
     drawRings();
     drawTimeLine();
     edges.forEach(drawEdge);
@@ -986,16 +985,15 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
-    if (awaitingFirstMap && vw > 0 && vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
+    if (awaitingFirstMap && bounds.vw > 0 && bounds.vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
       globalThis.LT41_viewPainted?.('network', visible => {
-        const painted = (nodeOnBitmap && vw === innerWidth && vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
+        const painted = (nodeOnBitmap && bounds.vw === innerWidth && bounds.vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
         if (painted) awaitingFirstMap = false;
         return painted;
       });
     }
   }
   return {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,edgeShown,draw,thumbs,
-    syncBounds(bounds){({BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=bounds);},
     resetBitmap(){nodeOnBitmap=false;},
     labels:()=>LAST_LABELS,edgeSegments:()=>DRAWN_EDGE_SEGMENTS,flightTrail:()=>DRAWN_TRAIL,thumbRects:()=>THUMB_RECTS
   };
