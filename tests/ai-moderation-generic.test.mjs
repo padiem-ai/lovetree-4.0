@@ -154,7 +154,10 @@ test('로컬 가짜 창구의 HTTP 성공과 실패를 실제 요청으로 처�
   try {
     for (const next of ['hide', 'allow', 'review', 400, 422, 502, 'timeout']) {
       mode = next;
-      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 150, genericAllowInsecureLocalhost: true });
+      // #2817: 150ms는 전체 npm test가 파일들을 나란히 돌릴 때 이 컴퓨터의 루프백 왕복보다 짧을 수 있어,
+      // 'hide' 판정이 시간 초과로 'review'가 되며 가끔 실패했다(따로 돌리면 통과, #2820 보고). 제한 자체는
+      // 《일반 창구도 기존에 지정한 요청 시간 제한을 따른다》 시험이 따로 본다 — 여기는 'timeout' 모드가 끝날 만큼만 둔다.
+      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 2000, genericAllowInsecureLocalhost: true });
       const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
       assert.equal(saved.status === 'hidden', mode === 'hide', String(mode));
       if (mode !== 'hide' && mode !== 'allow') {

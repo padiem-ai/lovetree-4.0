@@ -243,16 +243,18 @@ test('#1639 실행 워크플로의 merge 판으로 화면 선택·실행기·모
     const next=tail.slice(3+name.length).search(/\n  [a-z0-9-]+:\n/);
     return next<0?tail:tail.slice(0,3+name.length+next);
   };
-  for(const job of ['screen-changes','deploy','preview']){
+  // #2817: 화면 잡도 PR head가 아니라 병합 결과(github.sha — pull_request에서는 merge ref)를 꺼낸다.
+  // PR head를 꺼내면 main 워크플로가 부르는 새 시험 파일이 PR head에 없어 'Could not find tests/…'로 실패했다.
+  for(const job of ['screen-changes','deploy','preview',...SELECTABLE_JOBS]){
     const checkout=jobBody(job).match(/- uses: actions\/checkout@v4\n\s+with:\n\s+ref: ([^\n]+)/);
     assert.ok(checkout,job+' 체크아웃 설정');
     assert.match(checkout[1],/github\.sha/,'실행 워크플로의 merge SHA');
     assert.doesNotMatch(checkout[1],/pull_request\.head\.sha/,'오래된 PR head 선택 금지');
   }
+  assert.doesNotMatch(workflow,/ref: \$\{\{ github\.event\.pull_request\.head\.sha/,
+    'PR head를 꺼내는 잡이 없다(#2817)');
   assert.match(jobBody('deploy'),/PR_SHA: .*pull_request\.head\.sha/,
     '주소 조회 대상은 배포한 PR head다');
-  assert.match(jobBody('screen-board'),/ref: .*pull_request\.head\.sha/,
-    '실제 화면 시험 대상은 PR head 그대로');
 });
 
 test('#1639 예전 PR head의 잡 목록은 실제 needs의 성공을 실패로 오판하지 않는다',()=>{
