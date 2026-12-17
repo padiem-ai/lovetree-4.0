@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>러브트리 · 유튜브 재생목록</title>
+</head>
+<body>
+<p id="yt-export-callback-msg">유튜브 연결을 확인하고 있어요. You can close this window after the message shows.</p>
+<script>
+// #2251 3단계 B: Google OAuth 허락 창이 이 주소로 돌아온다(정확한 리디렉션 주소로 등록).
+// 여기서는 주소의 code·state·error 만 열었던 러브트리 창으로 넘기고 창을 닫는다. 토큰은 다루지 않는다.
+(function () {
+  var params = new URLSearchParams(location.search);
+  var data = {
+    type: 'lt41-yt-playlist-export',
+    code: params.get('code') || '',
+    state: params.get('state') || '',
+    error: params.get('error') || ''
+  };
+  try { if (window.opener) window.opener.postMessage(data, location.origin); } catch (e) {}
+  var message = document.getElementById('yt-export-callback-msg');
+  if (message) {
+    message.textContent = data.code
+      ? '유튜브 연결을 마쳤어요. 이 창을 닫아도 돼요. / YouTube sign-in finished. You can close this window.'
+      : '유튜브 연결을 마치지 못했어요. 이 창을 닫고 러브트리에서 다시 시도해 주세요. / YouTube sign-in did not finish. Close this window and try again from Lovetree.';
+  }
+  setTimeout(function () { try { window.close(); } catch (e) {} }, 400);
+})();
+</script>
+</body>
+</html>
