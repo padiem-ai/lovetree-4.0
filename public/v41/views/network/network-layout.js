@@ -389,7 +389,8 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       n.y = BOX.y + p.y * BOX.h;
     }
   }
-  function place(next) {
+  // #1096·#2786: keepView면 손으로 옮긴 뒤 화면 배율·위치를 그대로 둔다(도우미 배치는 전체 맞춤으로 다시 선다).
+  function place(next, { keepView = false } = {}) {
     const view = state.view;
     const previous = placements.get(view);
     const before = { scale: state.scale, tx: state.tx, ty: state.ty };
@@ -397,7 +398,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     for (const [node, p] of next) saved.set(node, { x: (p.x - BOX.x) / BOX.w, y: (p.y - BOX.y) / BOX.h });
     placements.set(view, saved);
     showPlacements();
-    fitMapView();
+    if (!keepView) fitMapView();
     scheduleDraw();
     return () => {
       if (state.view !== view || placements.get(view) !== saved) return false;

@@ -1026,3 +1026,256 @@ test('#1096 ⑫ 390 안내: 고르기 전·고른 뒤·선택 판 단계마다 �
     assert.deepEqual(h.rec.errors, []);
   } finally { await h.close(); }
 });
+
+// ── #1096·#2786 점을 손으로 옮기기 — 내 트리의 이어진 길·묶음 보기에서 길게 누른 뒤 끌기(키보드는 M·방향키·Enter) ──
+// 옮긴 자리는 #2622 지도 배치 저장 칸(트리의 mapLayout)에 담기고, 새로고침 뒤에도 남으며, '자동 배치로 되돌리기'로 지운다.
+const movePeek = frame => frame.evaluate(() => window.__lt.move());
+const worldOf = (frame, id) => frame.evaluate(i => { const n = window.__lt.nodes.find(q => q.id === i); return { x: n.x, y: n.y }; }, id);
+// 점 위를 길게 누른 뒤(holdMs) 끈다. holdMs 0이면 곧바로 끈다(화면 이동).
+async function holdDrag(h, id, dx, dy, { holdMs = 650, steps = 10 } = {}) {
+  const a = await h.dot(id);
+  await h.page.mouse.move(a.x, a.y);
+  await h.page.mouse.down();
+  if (holdMs) await h.page.waitForTimeout(holdMs);
+  await h.page.mouse.move(a.x + dx, a.y + dy, { steps });
+  await h.page.mouse.up();
+}
+async function reopenMap(h) {
+  await h.page.reload({ waitUntil: 'load' });
+  await h.page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+  await h.page.evaluate(() => document.querySelector('.tree-views [data-view="track56-network.html"]').click());
+  let frame = null;
+  for (let i = 0; i < 80 && !frame; i += 1) { frame = h.page.frames().find(f => /views\/track56-network/.test(f.url())); if (!frame) await h.page.waitForTimeout(150); }
+  await frame.waitForFunction(() => window.__lt?.dots?.().length > 0, null, { timeout: 20000 });
+  await h.page.waitForTimeout(900);
+  h.frame = frame;
+  return frame;
+}
+
+test('#2786 ① 길게 눌러 끈 점은 그 자리에 저장되고(저장 1회·다시 불러오기 0회), 되돌리기·새로고침·자동 배치로 되돌리기가 맞다', CONNECT_RUN, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree();
+  const h = await openConnectMap(chromium, { tree, reducedMotion: 'reduce' });
+  try {
+    const auto = await worldOf(h.frame, ids.e);
+    const view0 = await h.frame.evaluate(() => ({ scale: window.__lt.state.scale, tx: window.__lt.state.tx, ty: window.__lt.state.ty }));
+    await holdDrag(h, ids.e, 90, -60);
+    await h.waitPuts(1);
+    assert.equal(h.rec.puts.length, 1, '놓으면 저장 1회');
+    const saved = h.rec.stored.mapLayout?.views?.network?.points?.[ids.e];
+    assert.ok(Array.isArray(saved), '옮긴 자리가 트리의 지도 배치 칸(network)에 담긴다');
+    const moved = await worldOf(h.frame, ids.e);
+    const view1 = await h.frame.evaluate(() => ({ scale: window.__lt.state.scale, tx: window.__lt.state.tx, ty: window.__lt.state.ty }));
+    assert.ok(Math.abs(moved.x - auto.x - 90 / view0.scale) < 3 && Math.abs(moved.y - auto.y + 60 / view0.scale) < 3, `놓은 자리에 선다(${JSON.stringify({ auto, moved })})`);
+    assert.deepEqual(view1, view0, '옮긴 뒤 화면 배율·위치가 튀지 않는다');
+    const p = await movePeek(h.frame);
+    assert.equal(p.done, true); assert.equal(p.undo, true);
+    assert.equal(await h.frame.evaluate(() => document.getElementById('mapMoveDoneText').textContent), '“순간 e” 자리를 옮겼어요.');
+    assert.equal(await h.frame.evaluate(() => document.getElementById('detail')?.classList.contains('open') || false), false, '길게 누르기는 상세 판을 열지 않는다');
+    const undoBox = await h.frame.evaluate(() => { const r = document.getElementById('mapMoveUndo').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+    assert.ok(undoBox.w >= 44 && undoBox.h >= 44, `되돌리기 단추 ${undoBox.w}×${undoBox.h} ≥ 44`);
+    // 되돌리기 한 번: 옮기기 전(자동 배치)으로.
+    await h.frame.locator('#mapMoveUndo').click();
+    await h.waitPuts(2);
+    assert.equal(h.rec.puts.length, 2, '되돌리기도 저장 1회');
+    assert.equal(h.rec.stored.mapLayout ?? null, null, '옮기기 전에는 저장 자리가 없었으므로 칸이 비워진다');
+    const back = await worldOf(h.frame, ids.e);
+    assert.ok(Math.hypot(back.x - auto.x, back.y - auto.y) < 2, '점이 원래 자리로 돌아온다');
+    // 다시 옮기고 새로고침해도 같은 자리.
+    await holdDrag(h, ids.e, -70, 50);
+    await h.waitPuts(3);
+    const before = await worldOf(h.frame, ids.e);
+    assert.equal(h.rec.navs.length, 0, `옮기기·되돌리기 중 화면 파일 항해 0회(실측 ${JSON.stringify(h.rec.navs)})`);
+    await reopenMap(h);
+    const after = await worldOf(h.frame, ids.e);
+    assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 2, `새로고침 뒤 같은 자리(${JSON.stringify({ before, after })})`);
+    // 자동 배치로 되돌리기.
+    const reset = h.frame.locator('#mapLayoutReset');
+    if (!(await reset.isVisible())) await h.frame.locator('.lt-toolbar-more').click();
+    await reset.click();
+    await h.waitPuts(4);
+    assert.equal(h.rec.stored.mapLayout ?? null, null, '자동 배치로 되돌리면 저장 자리가 지워진다');
+    const autoAgain = await worldOf(h.frame, ids.e);
+    assert.ok(Math.hypot(autoAgain.x - auto.x, autoAgain.y - auto.y) < 2, '자동 배치 자리로 돌아온다');
+    assert.deepEqual(h.rec.errors, [], '화면 오류 없음');
+  } finally { await h.close(); }
+});
+
+test('#2786 ② 바로 끌기는 화면 이동(저장 0회), 시간 순 보기·잇기 켬 상태에서는 길게 눌러도 자리를 옮기지 않는다', CONNECT_RUN, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree({ tags: true });
+  const h = await openConnectMap(chromium, { tree, reducedMotion: 'reduce' });
+  try {
+    const w0 = await worldOf(h.frame, ids.c), t0 = await h.frame.evaluate(() => window.__lt.state.tx);
+    await holdDrag(h, ids.c, 80, 40, { holdMs: 0 });
+    assert.ok(Math.abs((await h.frame.evaluate(() => window.__lt.state.tx)) - t0) > 20, '누르자마자 끌면 화면 이동');
+    assert.deepEqual(await worldOf(h.frame, ids.c), w0, '점 자리는 그대로');
+    await h.page.waitForTimeout(700);
+    assert.equal(h.rec.puts.length, 0, '화면 이동은 저장 0회');
+    // 묶음 보기에서도 옮길 수 있다(칸이 보기별로 따로).
+    await h.frame.locator('#viewConc').click();
+    await h.page.waitForTimeout(500);
+    await holdDrag(h, ids.c, 60, 30);
+    await h.waitPuts(1);
+    assert.ok(Array.isArray(h.rec.stored.mapLayout?.views?.tag?.points?.[ids.c]), '묶음 보기 자리는 tag 칸에 담긴다');
+    // 시간 순 보기: 안내만, 저장 0회.
+    await h.frame.locator('#viewGraph').click();
+    await h.page.waitForTimeout(500);
+    const wt = await worldOf(h.frame, ids.c);
+    await holdDrag(h, ids.c, 60, 30);
+    await h.page.waitForTimeout(700);
+    assert.equal(h.rec.puts.length, 1, '시간 순 보기에서는 저장하지 않는다');
+    assert.deepEqual(await worldOf(h.frame, ids.c), wt, '시간 순 보기의 점은 날짜 자리 그대로');
+    assert.match(await h.frame.evaluate(() => document.getElementById('mapMoveLive').textContent), /시간 순 보기/);
+    // 잇기 켬: 점 끌기는 잇기 창.
+    await h.frame.locator('#viewNet').click();
+    await h.page.waitForTimeout(500);
+    await h.connectOn();
+    await h.dragDot(ids.e, ids.b);
+    await h.frame.waitForSelector('#mapConnectCard:not([hidden])');
+    assert.equal((await movePeek(h.frame)).moving, null, '잇기를 켠 동안 끌기는 옮기기가 아니라 잇기다');
+    await h.frame.locator('#mapConnectCancel').click();
+    assert.equal(h.rec.puts.length, 1);
+    assert.deepEqual(h.rec.errors, []);
+  } finally { await h.close(); }
+});
+
+test('#2786 ③ 키보드: 순간을 고르고 M → 방향키 → Enter로 옮겨 저장하고, Esc는 취소한다', CONNECT_RUN, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree();
+  const h = await openConnectMap(chromium, { tree, reducedMotion: 'reduce' });
+  try {
+    const hint = await h.frame.evaluate(() => document.getElementById('mapMoveHint').textContent);
+    assert.match(hint, /M을 누르고/, '내 트리에서는 화면 낭독기 안내에 옮기는 법이 붙는다');
+    await h.frame.locator('#stage').focus();
+    await h.page.keyboard.press('ArrowRight');
+    const sel = await h.frame.evaluate(() => window.__lt.state.selected?.id);
+    assert.ok(sel, '방향키로 순간을 고른다');
+    const scale = await h.frame.evaluate(() => window.__lt.state.scale);
+    const w0 = await worldOf(h.frame, sel);
+    // Esc는 취소(저장 0회·제자리).
+    await h.page.keyboard.press('m');
+    assert.equal((await movePeek(h.frame)).moving?.via, 'key');
+    await h.page.keyboard.press('ArrowDown');
+    await h.page.keyboard.press('Escape');
+    assert.deepEqual(await worldOf(h.frame, sel), w0, 'Esc로 원래 자리');
+    assert.equal(h.rec.puts.length, 0);
+    // M → 오른쪽 세 번(8px) + Shift+아래 한 번(32px) → Enter.
+    await h.page.keyboard.press('m');
+    for (let i = 0; i < 3; i += 1) await h.page.keyboard.press('ArrowRight');
+    await h.page.keyboard.press('Shift+ArrowDown');
+    await h.page.keyboard.press('Enter');
+    await h.waitPuts(1);
+    assert.equal(h.rec.puts.length, 1, 'Enter로 놓으면 저장 1회');
+    const w1 = await worldOf(h.frame, sel);
+    assert.ok(Math.abs(w1.x - w0.x - 24 / scale) < 1.5 && Math.abs(w1.y - w0.y - 32 / scale) < 1.5, `방향키만큼 옮겨진다(${JSON.stringify({ w0, w1 })})`);
+    assert.ok(Array.isArray(h.rec.stored.mapLayout?.views?.network?.points?.[sel]));
+    assert.equal(await h.frame.evaluate(() => document.activeElement?.id), 'stage', '초점은 지도에 남는다');
+    assert.deepEqual(h.rec.errors, []);
+  } finally { await h.close(); }
+});
+
+test('#2786 ④ 390: 손가락으로 길게 눌러 끌면 옮겨지고, 바로 밀면 화면 이동이다', CONNECT_RUN, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { tree, ids } = connectFixtureTree();
+  const h = await openConnectMap(chromium, { tree, width: 390, height: 844, reducedMotion: 'reduce' });
+  try {
+    const cdp = await h.page.context().newCDPSession(h.page);
+    const touch = async (id, dx, dy, holdMs) => {
+      const a = await h.dot(id);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y, id: 1 }] });
+      if (holdMs) await h.page.waitForTimeout(holdMs);
+      for (let i = 1; i <= 8; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + dx * i / 8, y: a.y + dy * i / 8, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const w0 = await worldOf(h.frame, ids.d), t0 = await h.frame.evaluate(() => window.__lt.state.tx);
+    await touch(ids.d, 50, 30, 0);
+    await h.page.waitForTimeout(600);
+    assert.notEqual(await h.frame.evaluate(() => window.__lt.state.tx), t0, '바로 밀면 화면 이동');
+    assert.deepEqual(await worldOf(h.frame, ids.d), w0);
+    assert.equal(h.rec.puts.length, 0);
+    const scale = await h.frame.evaluate(() => window.__lt.state.scale);
+    await touch(ids.d, 40, -30, 700);
+    await h.waitPuts(1);
+    assert.equal(h.rec.puts.length, 1, '길게 눌러 끌면 저장 1회');
+    const w1 = await worldOf(h.frame, ids.d);
+    assert.ok(Math.abs(w1.x - w0.x - 40 / scale) < 3 && Math.abs(w1.y - w0.y + 30 / scale) < 3, `손가락만큼 옮겨진다(${JSON.stringify({ w0, w1 })})`);
+    // 완료 창이 옮긴 점을 가리지 않는다.
+    const covered = await h.frame.evaluate(i => { const d = window.__lt.dots().find(q => q.id === i), r = document.getElementById('mapMove').getBoundingClientRect(), rad = (d.tr || d.r) + 2; return d.x + rad > r.left && d.x - rad < r.right && d.y + rad > r.top && d.y - rad < r.bottom; }, ids.d);
+    assert.equal(covered, false, '완료 창이 옮긴 점을 가리지 않는다');
+    assert.deepEqual(h.rec.errors, []);
+  } finally { await h.close(); }
+});
+
+test('#2786 ⑤ 남의 트리·공유·로그아웃 예시에서는 길게 눌러도 점이 움직이지 않는다', { skip: skip && !REQUIRE ? skip : false, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    const ids = ['m1', 'm2', 'm3', 'm4'];
+    const tree = { id: 't1', title: '읽기 시험', subject: '읽기', owned: false, moments: ids.map((id, i) => ({ id, title: '순간 ' + (i + 1), date: '2026-11-' + String(10 + i), emotion: '설렘', note: '', url: '', parentId: i ? ids[i - 1] : null })), edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '' })) };
+    const hosts = {
+      '방문(visitReadOnly)': { source: 'server', writable: true, owned: false, visitReadOnly: true },
+      '공유 감상': { source: 'share', writable: false, owned: false, visitReadOnly: false },
+      '읽기만 되는 서버 기록': { source: 'server', writable: false, owned: false, visitReadOnly: false }
+    };
+    const check = async (page, frame, name) => {
+      const d = await frame.evaluate(() => { const q = window.__lt.dots()[1]; return { id: q.id, x: q.x, y: q.y }; });
+      const w0 = await frame.evaluate(i => { const n = window.__lt.nodes.find(q => q.id === i); return { x: n.x, y: n.y }; }, d.id);
+      await page.mouse.move(d.x, d.y); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.move(d.x + 60, d.y + 40, { steps: 6 }); await page.mouse.up();
+      const w1 = await frame.evaluate(i => { const n = window.__lt.nodes.find(q => q.id === i); return { x: n.x, y: n.y }; }, d.id);
+      assert.deepEqual(w1, w0, `${name}: 점 자리 그대로`);
+      assert.equal((await frame.evaluate(() => window.__lt.move())).moving, null, `${name}: 옮기기가 시작되지 않는다`);
+      assert.equal(await frame.evaluate(() => document.getElementById('mapMove').hidden), true, `${name}: 옮기기 창 없음`);
+      assert.equal(await frame.evaluate(() => document.getElementById('mapMoveHint').textContent), '', `${name}: 옮기는 법 안내 없음`);
+    };
+    for (const [name, flags] of Object.entries(hosts)) for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      const lt41 = { ...flags, momentId: 'm1', prefs: {}, tree, trees: [] };
+      await page.route('**/__host__.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>읽기 호스트</title></head><body data-member="in"><script>window.LT41=' + JSON.stringify(lt41) + ';</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>' }));
+      await page.goto(base + '/__host__.html', { waitUntil: 'load' });
+      let frame;
+      for (let i = 0; i < 80 && !frame; i += 1) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(100); }
+      await frame.waitForFunction(() => window.__lt?.dots?.().length > 0, null, { timeout: 20000 });
+      await page.waitForTimeout(500);
+      await check(page, frame, `${name} · ${width}`);
+      await ctx.close();
+    }
+    // 로그아웃 예시(실제 셸).
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await ctx.route('**/api/**', r => r.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}' }));
+    const page = await ctx.newPage();
+    await page.goto(base + '/v41/#network', { waitUntil: 'load' });
+    let frame;
+    for (let i = 0; i < 120 && !frame; i += 1) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(150); }
+    await frame.waitForFunction(() => window.__lt?.dots?.().length > 1, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    const off = await page.locator('#view').boundingBox();
+    const d = await frame.evaluate(() => { const q = window.__lt.dots()[1]; return { id: q.id, x: q.x, y: q.y }; });
+    const w0 = await frame.evaluate(i => { const n = window.__lt.nodes.find(q => q.id === i); return { x: n.x, y: n.y }; }, d.id);
+    await page.mouse.move(off.x + d.x, off.y + d.y); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.move(off.x + d.x + 60, off.y + d.y + 40, { steps: 6 }); await page.mouse.up();
+    const w1 = await frame.evaluate(i => { const n = window.__lt.nodes.find(q => q.id === i); return { x: n.x, y: n.y }; }, d.id);
+    assert.deepEqual(w1, w0, '로그아웃 예시: 점 자리 그대로');
+    assert.equal((await frame.evaluate(() => window.__lt.move())).moving, null);
+    await ctx.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#2786 ⑥ 옮기기 글·모양 규칙: 사전 키(ko·en 모두), 한글 직접 쓰기·인라인 style 없음, 배치 저장은 새 길 없이 #2622 칸', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+  const js = read('public/v41/views/network/network-move.js');
+  const ko = (await import('../public/v41/i18n/ko.mjs')).default, en = (await import('../public/v41/i18n/en.mjs')).default;
+  const wanted = new Set([...js.matchAll(/tx\('(map\.move(?:\.[A-Za-z]+)+)'/g)].map(m => m[1]));
+  assert.ok(wanted.size >= 8);
+  for (const key of wanted) { assert.ok(ko[key], `ko 사전에 ${key}`); assert.ok(en[key], `en 사전에 ${key}`); }
+  const mine = obj => Object.keys(obj).filter(k => k.startsWith('map.move.')).sort();
+  assert.deepEqual(mine(en), mine(ko), '옮기기 사전 키는 ko·en이 같다');
+  const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+  const literals = strip(js).match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) || [];
+  assert.deepEqual(literals.filter(x => /[\uAC00-\uD7A3]/.test(x)), [], 'network-move.js에 한글 글자를 직접 쓰지 않는다');
+  assert.ok(!/\.style\b|setAttribute\('style'|cssText/.test(js), '인라인 style 없음');
+  assert.ok(/layoutSave\.saveLayout\(/.test(js) && !/postViewMessage|fetch\(/.test(js), '저장은 #2622 배치 저장(layoutSave)만 쓴다');
+});
