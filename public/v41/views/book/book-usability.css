@@ -29,7 +29,7 @@ html[data-v41-screen=book][data-lt-theme=garden] .yt-placeholder{background:var(
 /* #515(2026-11-13): 정원 책 아래 '다음 순간으로 이어진 이유'가 밝은 배경 위 밝은 글자로 1.1:1이었다.
    종이 알약을 깔고 정원 잉크로 쓴다 — 1440·1024(밝은 무대)와 390(책 표지 위) 모두에서 같은 규칙으로 읽힌다.
    밤 테마는 이 규칙을 받지 않아 지금 모습 그대로다. */
-html[data-v41-screen=book][data-lt-theme=garden] .why-margin{color:var(--lt-ink);opacity:1;padding:5px 14px;border:1px solid var(--lt-line-paper);border-radius:999px;background:rgba(255,253,248,.94);box-shadow:0 2px 8px rgba(75,51,42,.10)}
+html[data-v41-screen=book][data-lt-theme=garden] .why-margin{color:var(--lt-ink);opacity:1;padding:5px 14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:rgba(255,253,248,.94);box-shadow:0 2px 8px rgba(75,51,42,.10)}
 html[data-v41-screen=book][data-lt-theme=garden] .why-margin span{color:var(--lt-rose-ink)}
 /* 390 한 장 보기(reader-layout.css)는 이 줄을 normal flow로 내리는데, 책 표지(z-auto positioned)가 위에 그려져 줄이 가려졌다.
    정원에서만 흐름은 그대로 두고 쌓임만 올려 알약이 보이게 한다(밤은 지금처럼 둔다). */
@@ -348,7 +348,7 @@ html[data-v41-screen=book] .book-card-moment{margin:8px;padding:18px 16px;border
 html[data-v41-screen=book] .book-card-moment .moment-title{margin:0}
 html[data-v41-screen=book] .why-margin{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;opacity:1}
 html[data-v41-screen=book] #whyMargin[hidden]{display:none}
-html[data-v41-screen=book] .story-tip{display:flex;align-items:center;justify-content:center;gap:8px;max-width:min(640px,90vw);padding:8px 12px;border:1px solid var(--lt-line-paper);border-radius:14px;background:var(--lt-paper);color:var(--lt-ink);box-shadow:0 3px 10px rgba(55,38,31,.12);font:400 13px/1.5 var(--lt-ui);text-align:left}
+html[data-v41-screen=book] .story-tip{display:flex;align-items:center;justify-content:center;gap:8px;max-width:min(640px,90vw);padding:8px 12px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink);box-shadow:0 3px 10px rgba(55,38,31,.12);font:400 13px/1.5 var(--lt-ui);text-align:left}
 html[data-v41-screen=book] .story-tip button,html[data-v41-screen=book] .story-action,html[data-v41-screen=book] .story-editor button{position:relative;min-height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font:600 13px/1.35 var(--lt-ui);cursor:pointer}
 html[data-v41-screen=book] .story-tip button{flex:0 0 auto;padding:0 12px}
 html[data-v41-screen=book] .story-action-wrap{display:flex;justify-content:center;max-width:min(640px,90vw)}
@@ -420,7 +420,7 @@ html[data-v41-screen=book][data-book-public][data-book-shape=wide]:not(.book-mob
 html[data-book-shape=phone][data-v41-screen=book] .yt-play.is-vertical{height:clamp(190px,26vh,230px)}
 html[data-book-shape=phone][data-v41-screen=book] .yt-frame.is-vertical{height:clamp(200px,26vh,230px)}
 /* #792: 구간 재생 뒤 '처음부터 보기' — 터치 영역 44px. */
-html[data-v41-screen=book] .yt-from-start{align-self:flex-start;margin:8px 0 2px;min-height:44px;padding:8px 12px;border:1px solid var(--lt-line,#c9b8a8);border-radius:999px;background:none;color:var(--lt-ink);font:inherit;font-size:12px;cursor:pointer}
+html[data-v41-screen=book] .yt-from-start{align-self:flex-start;margin:8px 0 2px;min-height:44px;padding:8px 12px;border:1px solid var(--lt-line,#c9b8a8);border-radius:var(--lt-r-pill);background:none;color:var(--lt-ink);font:inherit;font-size:12px;cursor:pointer}
 
 /* #792 4단계 ⑤: 공유 책 순간 상세의 '이 무대 담기' 단추와 안내 한 줄.
    단추는 기존 상세 단추(44px) 그대로이고, 확인 전에는 hidden으로 숨긴다. */
@@ -497,7 +497,7 @@ html[data-v41-screen=book][data-book-shape=wide][data-book-public] .lt-media[dat
 html[data-v41-screen=book][data-book-shape=wide][data-book-public] .lt-media[data-lt-vimeo] .lt-yt-preview>img{max-height:180px}
 
 /* #2129: 내 책 머리줄의 공유 단추. 두 테마에서 선명한 글자와 44px 누름 높이. */
-html[data-v41-screen=book] #book-share-direct{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:52px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.3 var(--lt-ui);white-space:nowrap;text-decoration:none}
+html[data-v41-screen=book] #book-share-direct{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:52px;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.3 var(--lt-ui);white-space:nowrap;text-decoration:none}
 html[data-v41-screen=book] #book-share-direct:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px}
 html[data-v41-screen=book] #book-share-direct[hidden]{display:none}
 /* #2129: 폰 폭에서는 공유 단추를 조금 줄여 책/목록·1장/2장 전환이 함께 한 줄에 남게 한다(높이 44px는 그대로). */

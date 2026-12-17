@@ -589,7 +589,7 @@ function watchFirstPage() {
     armApiPrefetch();
     maybeOpenReelFromAddress();
   });
-  observer.observe(document.documentElement, {childList: true, subtree: true});
+  bookScope.observe(observer, document.documentElement, {childList: true, subtree: true});
 }
 
 // 390에서는 머리줄 도구가 넘치지 않도록 '이어 보기'를 책 아래 이동 줄로 옮긴다.
@@ -611,9 +611,9 @@ function wire() {
   // #2251: 메뉴를 열 때마다 최신 순서로 다시 그린다(reflow가 메뉴를 비우는 때 포함).
   document.querySelector('.lt-toolbar-more')?.addEventListener('click', () => { paintYoutubeContinue(); paintReelItem(); });
   placePlayButton();
-  addEventListener('resize', placePlayButton);
-  new MutationObserver(placePlayButton).observe(document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});
-  addEventListener('load', armApiPrefetch, {once: true});
+  bookScope.on(window, 'resize', placePlayButton);
+  bookScope.observe(new MutationObserver(placePlayButton), document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});
+  bookScope.on(window, 'load', armApiPrefetch, {once: true});
   watchFirstPage();
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
   // #2251 2단계: 셸 주소가 릴 주소로 바뀌면(붙여 넣기·뒤로 가기) 같은 순서로 릴을 연다.
@@ -695,7 +695,7 @@ function wire() {
   });
   $('#pbToggle').addEventListener('click', togglePlay);
   $('#pbRestart').addEventListener('click', restart);
-  document.addEventListener('keydown', (event) => {
+  bookScope.on(document, 'keydown', (event) => {
     if (!open || document.querySelector('.lt-lightbox')) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closePlayback(); return; }
     if (['ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(event.key)) {
@@ -707,6 +707,8 @@ function wire() {
     }
   }, true);
   addEventListener('pagehide', () => { try { player?.destroy?.(); } catch {} }, {once: true});
+  // #1375: 기본 보기를 정리할 때(destroy)도 재생 시계를 멈추고 플레이어를 놓는다.
+  bookScope.track(() => { clearInterval(tickTimer); try { player?.destroy?.(); } catch {} });
   if (window.__TRACK59__) {
     window.__TRACK59__.openPlayback = openPlayback;
     window.__TRACK59__.closePlayback = closePlayback;

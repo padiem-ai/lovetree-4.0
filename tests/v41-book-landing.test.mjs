@@ -59,8 +59,8 @@ function runTitleDisplayChange(b, value) {
   const line = EXTRA.split('\n').find(l => l.includes("addEventListener('message'") && l.includes('LTDEMO.prefs') && l.includes('renderSpread'));
   assert.ok(line, '제목 보기 변경 핸들러 줄이 있다');
   const listeners = [];
-  const run = new Function('addEventListener', 'MSG', 'isShellMessage', 'LTDEMO', 'renderSpread', 'current', '$b', 'selectedMomentId', 'showDetail', line);
-  run((t, fn) => listeners.push(fn), MSG, isShellMessage, b.LTDEMO, b.renderSpread, 0, b.$b, b.selectedMomentId, b.showDetail);
+  const run = new Function('addEventListener', 'MSG', 'isShellMessage', 'LTDEMO', 'renderSpread', 'current', '$b', 'selectedMomentId', 'showDetail', 'bookScope', line);
+  run((t, fn) => listeners.push(fn), MSG, isShellMessage, b.LTDEMO, b.renderSpread, 0, b.$b, b.selectedMomentId, b.showDetail, { signal: new AbortController().signal });
   assert.equal(listeners.length, 1, 'message 리스너 한 개를 등록한다');
   const origin = 'https://lovetree-4-0.pages.dev';
   const parentWindow = {};
