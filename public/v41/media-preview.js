@@ -345,6 +345,9 @@ async function playInPlace(root){
  const m=describe(root.dataset.ltUrl);
  if(m.kind!=='youtube'&&m.kind!=='tiktok'&&m.kind!=='vimeo'||root.dataset.ltPlaying||root.dataset.ltVanished==='1')return;
  const inlineOnly=root.hasAttribute('data-lt-inline-only');
+ try{root._ltMarkerCleanup?.()}catch{}
+ root._ltMarkerCleanup=null;
+ root.querySelectorAll(':scope > .lt-moment-markers').forEach(node=>node.remove());
  root.dataset.ltPlaying='1';
  const body=root.querySelector('.lt-media-body'),status=root.querySelector('.lt-media-status');
  // #792: 기억할 구간 — 순간의 시작·끝(카드가 들고 있는 저장 값)이 있으면 그 구간만 재생한다.
@@ -356,6 +359,11 @@ async function playInPlace(root){
  let embed=null;
  // #791: 틱톡은 짧은 주소면 서버 oEmbed로 번호를 얻고, 긴 주소는 바로 쓴다.
  const tiktokId=m.kind==='tiktok'?await resolveTiktokId(root,m):'';
+ // #2814: 원본을 전체로 재생할 때(!rangeUsed)만 재생바 아래 줄에 이 영상의 순간 구간을 붙인다.
+ let markerMod=null,markerSegments=[];
+ if(!rangeUsed){
+  try{markerMod=await import('/v41/moment-markers.mjs');markerSegments=markerMod.segmentsForViewer({url:root.dataset.ltUrl||m.openUrl||'',videoId:m.kind==='tiktok'?tiktokId:m.videoId,platform:m.kind},window);}catch{markerMod=null;markerSegments=[];}
+ }
  try{
   if(m.kind==='tiktok'){embed=(await tiktokPlayer()).tiktokEmbedUrl(tiktokId);}
   else if(m.kind==='vimeo'){embed=(await vimeoPlayer()).vimeoEmbedUrl(m.videoId,{autoplay:true});}
@@ -369,7 +377,8 @@ async function playInPlace(root){
  // #792 2단계: 추가·고치기 창의 미리보기만 IFrame API로 재생 위치를 읽는다. 다른 화면은 지금 그대로다.
  const segmentEditor=!!root.closest('#moment-form');
  if(segmentEditor&&m.kind==='youtube')embed+=(embed.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
- if(!root.isConnected){delete root.dataset.ltPlaying;root.dataset.ltTiktokPlaying='';delete root.dataset.ltVimeoPlaying;return;}
+ else if(m.kind==='youtube'&&markerSegments.length)embed+=(embed.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
+ if(!root.isConnected){delete root.dataset.ltPlaying;delete root.dataset.ltTiktokPlaying;delete root.dataset.ltVimeoPlaying;return;}
  const frame=document.createElement('iframe');
  frame.className='lt-yt-frame';frame.src=embed;frame.title=root.dataset.ltTitle||(m.kind==='tiktok'?mt('media.tiktokTitle', 'TikTok 영상'):m.kind==='vimeo'?mt('media.vimeoTitle', 'Vimeo 영상'):mt('media.youtubeTitle', 'YouTube 영상'));
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
@@ -377,7 +386,8 @@ async function playInPlace(root){
  // strict-origin-when-cross-origin 으로 같은 영상이 그 자리에서 재생된다.
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // #791: 틱톡 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다. 오류면 원본 링크로 물러난다.
- const tiktokSession=m.kind==='tiktok'?(await tiktokPlayer()).bindTiktokFrame(frame,{start:fromStart?0:start,end:fromStart?0:end,onError:()=>{
+ let markerBar=null;
+ const tiktokSession=m.kind==='tiktok'?(await tiktokPlayer()).bindTiktokFrame(frame,{start:fromStart?0:start,end:fromStart?0:end,onTime:now=>{if(markerBar&&Number.isFinite(Number(now)))markerBar.setCurrentTime(Number(now))},onError:()=>{
   if(!root.isConnected)return;
   delete root.dataset.ltTiktokPlaying;
   frame.remove();
@@ -391,7 +401,7 @@ async function playInPlace(root){
   frame.remove=()=>{unbindTiktok();originalRemove();};
  }
  // #791 2단계: 비메오 구간 — 준비 신호에 시작 위치로 옮기고, 끝 시각에서 멈춘다(유튜브·틱톡과 같은 규칙). 오류면 원본 링크로 물러난다.
- const vimeoSession=m.kind==='vimeo'?(await vimeoPlayer()).bindVimeoFrame(frame,{startSeconds:fromStart?0:start,endSeconds:fromStart?0:end,autoplay:true,onError:()=>{
+ const vimeoSession=m.kind==='vimeo'?(await vimeoPlayer()).bindVimeoFrame(frame,{startSeconds:fromStart?0:start,endSeconds:fromStart?0:end,autoplay:true,onTime:now=>{if(markerBar&&Number.isFinite(Number(now)))markerBar.setCurrentTime(Number(now))},onError:()=>{
   if(!root.isConnected)return;
   delete root.dataset.ltVimeoPlaying;
   frame.remove();
@@ -409,6 +419,23 @@ async function playInPlace(root){
  else{
   try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');expandCell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v),showOpen:m.kind!=='tiktok'&&m.kind!=='vimeo'});expandCell.stage.append(frame);}
   catch{body.replaceChildren(frame);}
+ }
+ // #2814: 재생바 아래 줄의 순간 위치 — 영상 위가 아니라 몸통 바로 아래(재생기 아래 줄)에 둔다.
+ if(markerSegments.length&&markerMod){
+  const markerHost=document.createElement('div');markerHost.className='lt-moment-markers';markerHost.dataset.ltMarkers='1';body.after(markerHost);
+  let bridge=null;
+  const seek=segment=>{
+   if(markerBar)markerBar.setCurrentTime(segment.start);
+   if(m.kind==='youtube')bridge?.seekAndPlay(segment.start);
+   else if(m.kind==='tiktok'){tiktokSession?.seekTo(segment.start);tiktokSession?.play();}
+   else if(m.kind==='vimeo'){vimeoSession?.seekTo(segment.start);vimeoSession?.play();}
+  };
+  markerBar=markerMod.createMomentMarkerBar(markerHost,{segments:markerSegments,onSeek:seek,currentTime:start});
+  if(m.kind==='youtube')bridge=markerMod.youtubeMarkerBridge(frame,{origin:new URL(embed).origin,onTime:t=>markerBar?.setCurrentTime(t),win:window});
+  const cleanup=()=>{bridge?.cleanup();markerBar?.destroy();markerHost.remove();};
+  root._ltMarkerCleanup=cleanup;
+  const previousRemove=frame.remove.bind(frame);
+  frame.remove=()=>{cleanup();previousRemove();};
  }
  if(segmentEditor)root.dispatchEvent(new CustomEvent('lt41:media-playing',{bubbles:true,detail:{frame,videoId:m.videoId,start}}));
  if(rangeUsed&&!fromStart){const again=document.createElement('button');again.type='button';again.className='lt-from-start';again.dataset.ltFromStart='';again.textContent=mt('media.playFromStart', '처음부터 보기');(expandCell?expandCell.row:body).append(again);}
@@ -516,12 +543,13 @@ function refreshPrivateAsset(name,restored){
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.
 // 세로 영상은 화면 높이 가득, 가로는 폭 가득. 바깥 클릭·Esc·닫기 단추로 복귀하고,
 // 닫으면 iframe/video 를 치워 재생도 멈춘다. 유튜브 자체 전체 화면은 iframe allowFullscreen 그대로.
-let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null,lightboxStep=null,lightboxPlayerCleanup=null;
+let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null,lightboxStep=null,lightboxPlayerCleanup=null,lightboxMarkerCleanup=null,lightboxMarkerBar=null;
 function closeLightbox(replacing=false){
  if(!lightbox)return;
  const node=lightbox;lightbox=null;
  document.removeEventListener('keydown',lightboxKey,true);
  lightboxStep=null;
+ lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;lightboxMarkerBar=null;
  lightboxPlayerCleanup?.();lightboxPlayerCleanup=null;
  if(lightboxErrorListener){window.removeEventListener('message',lightboxErrorListener);lightboxErrorListener=null}
  if(lightboxBlob){URL.revokeObjectURL(lightboxBlob);lightboxBlob=null}
@@ -561,12 +589,59 @@ function paintSequenceDetails(overlay,m,details){
  }
 }
 
+// #2814: 같은 영상의 순간이 화면 문맥에 하나라도 있으면 유튜브 IFrame API를 켠다(없으면 재생 주소를 바꾸지 않는다).
+function hasViewerMomentsForVideo(url,m){
+ try{
+  const demo=globalThis.LTDEMO||null,shell=globalThis.LT41||null;
+  const moments=Array.isArray(demo?.moments)?demo.moments:(Array.isArray(shell?.tree?.moments)?shell.tree.moments:[]);
+  if(!moments.length)return false;
+  const yt=globalThis.LTYouTubeId?.youtubeIdFrom;
+  if(typeof yt!=='function')return true;
+  const id=yt(url||'',{allowThumbnail:false})||String(m?.videoId||'');
+  if(!id)return true;
+  return moments.some(moment=>yt(moment?.url||moment?.externalUrl||'',{allowThumbnail:false})===id);
+ }catch{return false}
+}
+// #2814: 크게 보기(원본 전체 재생)에서도 재생바 아래 줄에 이 영상의 순간 구간을 둔다.
+function attachLightboxMarkers(overlay,stage,markerLoading,player){
+ if(!markerLoading)return;
+ void markerLoading.then(loaded=>{
+  if(!loaded||lightbox!==overlay||!overlay.isConnected)return;
+  if(player?.frame && !player.frame.isConnected)return;
+  if(player?.video && !player.video.isConnected)return;
+  const {mod,segments}=loaded;
+  if(!segments?.length)return;
+  const anchor=overlay.querySelector('.lt-lightbox-stage-wrap')||stage;
+  if(!anchor?.isConnected)return;
+  const host=document.createElement('div');host.className='lt-moment-markers';host.dataset.ltMarkers='1';
+  anchor.after(host);overlay.classList.add('has-markers');
+  let bridge=null,bar=null;
+  const seek=segment=>{
+   if(bridge)bridge.seekAndPlay(segment.start);
+   else if(player?.session){player.session.seekTo(segment.start);player.session.play?.();}
+   if(bar)bar.setCurrentTime(segment.start);
+  };
+  bar=mod.createMomentMarkerBar(host,{segments,onSeek:seek,currentTime:0});
+  if(player?.kind==='youtube')bridge=mod.youtubeMarkerBridge(player.frame,{origin:player.origin,onTime:time=>bar?.setCurrentTime(time),win:window});
+  else if(player?.kind==='video')bridge=mod.videoMarkerBridge(player.video,{onTime:time=>bar?.setCurrentTime(time),win:window});
+  lightboxMarkerBar=bar;
+  lightboxMarkerCleanup=()=>{bridge?.cleanup();bar?.destroy();host.remove();overlay.classList.remove('has-markers');if(lightboxMarkerBar===bar)lightboxMarkerBar=null;};
+ });
+}
+
 async function openLightbox(url,title='',verticalHint=null,details=null,thumbnailHint=''){
  const m=describe(url||'');
  if(!['youtube','tiktok','vimeo','video','photo'].includes(m.kind)&&!details)return;
  const opener=lightbox?lightboxOpener:document.activeElement;
  closeLightbox(true);
  lightboxOpener=opener;
+ // #2814: 원본 전체 재생 화면에서만(틱톡·비메오 구간 재생은 제외) 구간 계산을 불러 둔다.
+ let markerLoading=null;
+ if(['youtube','video','tiktok','vimeo'].includes(m.kind)){
+  const startSec=Number(details?.startSeconds??m.startSeconds??0),endSec=Number(details?.endSeconds??0);
+  const rangeLimited=(m.kind==='tiktok'||m.kind==='vimeo')&&endSec>startSec;
+  if(!rangeLimited)markerLoading=import('/v41/moment-markers.mjs').then(mod=>({mod,segments:mod.segmentsForViewer({url,videoId:m.videoId,platform:m.kind},window)})).catch(()=>null);
+ }
  const vertical=verticalHint===null?!!m.vertical:!!verticalHint;
  const overlay=document.createElement('div');
  const sequence=details?.sequence;
@@ -617,6 +692,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
   const lightboxEnd=Number(details?.endSeconds??0);
   const failTiktok=()=>{
    if(!alive()||!frame.isConnected)return;
+   lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;
    const note=document.createElement('p');note.className='lt-lightbox-note';
    note.setAttribute('role','status');
    note.textContent=mt('media.cantPlayHere', '여기에서 재생할 수 없는 영상입니다.');
@@ -625,9 +701,10 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
    link.textContent=mt('media.watchTikTok', 'TikTok에서 보기');
    stage.replaceChildren(note,link);
   };
-  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onError:failTiktok});
+  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onTime:now=>{if(lightboxMarkerBar&&Number.isFinite(Number(now)))lightboxMarkerBar.setCurrentTime(Number(now))},onError:failTiktok});
   const previousCleanup=lightboxPlayerCleanup;
   lightboxPlayerCleanup=()=>{tiktokSession.destroy();previousCleanup?.();};
+  attachLightboxMarkers(overlay,stage,markerLoading,{kind:'session',session:tiktokSession,frame});
  }else if(m.kind==='vimeo'){
   // #791 2단계: 빛상자도 비메오 공식 재생기로 연다. 구간은 상세 정보(details)나 주소의 시작 위치를 쓴다.
   const vimeo=await vimeoPlayer();
@@ -644,6 +721,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
   const savedThumb=globalThis.LTThumbFallback?.safeVimeoThumbnail?.(thumbnailHint||details?.thumbnail||details?.mediaMetadata?.thumbnail||details?.mediaMetadata?.thumbnailUrl)||'';
   const failVimeo=()=>{
    if(!alive()||!frame.isConnected)return;
+   lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;
    const note=document.createElement('p');note.className='lt-lightbox-note';
    note.setAttribute('role','status');
    note.textContent=mt('media.cantPlayHere', '여기에서 재생할 수 없는 영상입니다.');
@@ -657,16 +735,18 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
     panel.append(poster,message);stage.replaceChildren(panel);
    }else stage.replaceChildren(note,link);
   };
-  const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onError:failVimeo});
+  const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onTime:now=>{if(lightboxMarkerBar&&Number.isFinite(Number(now)))lightboxMarkerBar.setCurrentTime(Number(now))},onError:failVimeo});
   const previousCleanup=lightboxPlayerCleanup;
   lightboxPlayerCleanup=()=>{vimeoSession.destroy();previousCleanup?.();};
+  attachLightboxMarkers(overlay,stage,markerLoading,{kind:'session',session:vimeoSession,frame});
  }else if(m.kind==='youtube'){
   let embed=null;
   try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds,embedLang())}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
   if(!alive())return;
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">' + esc(mt('media.playFailShort', '바로 재생할 수 없어요. 원본 링크에서 열어 주세요.')) + '</p>';return}
   const frame=document.createElement('iframe');
-  if(sequence){embed+='&enablejsapi=1&origin='+encodeURIComponent(location.origin);frame.id='lt-lightbox-youtube';}
+  if(hasViewerMomentsForVideo(url,m))embed+='&enablejsapi=1&origin='+encodeURIComponent(location.origin);
+  if(sequence)frame.id='lt-lightbox-youtube';
   frame.className='lt-lightbox-media';frame.src=embed;frame.title=title||mt('media.youtubeTitle', 'YouTube 영상');
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
   // #584: 그 자리 재생과 같은 이유(오류 153)로 no-referrer 를 쓰지 않는다.
@@ -683,10 +763,12 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
    frame.addEventListener('load',subscribe);timer=setInterval(subscribe,250);lightboxPlayerCleanup=stopListening;
   }
   stage.replaceChildren(frame);
+  attachLightboxMarkers(overlay,stage,markerLoading,{kind:'youtube',frame,origin:new URL(embed).origin});
   // YouTube IFrame API 오류 101/150(임베드 거절)·153(플레이어 구성 실패) 등에서는
   // 재생할 수 없는 iframe을 걷고 원본 영상으로 이동할 수 있게 합니다.
   const failEmbed=()=>{
    if(!alive()||!frame.isConnected)return;
+   lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;
    const note=document.createElement('p');note.className='lt-lightbox-note';
    note.setAttribute('role','status');
    note.textContent=mt('media.cantPlayHere', '여기에서 재생할 수 없는 영상입니다.');
@@ -723,6 +805,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
   video.addEventListener('loadedmetadata',()=>{if(!alive())return;overlay.classList.toggle('lt-lightbox-vertical',video.videoWidth>0&&video.videoHeight>video.videoWidth)},{once:true});
   if(sequence)video.addEventListener('ended',()=>{if(alive())lightboxStep?.(1);});
   video.src=src;stage.replaceChildren(video);
+  attachLightboxMarkers(overlay,stage,markerLoading,{kind:'video',video});
  }else if(m.kind==='photo'){
   let src=m.loadUrl;
   if(m.privateFile){

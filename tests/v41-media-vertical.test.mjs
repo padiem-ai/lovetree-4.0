@@ -1,5 +1,8 @@
 import { MSG } from '../public/v41/frame-messages.mjs';
-import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync, existsSync} from 'node:fs';
+import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync, existsSync, mkdirSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {closeAll} from './helpers/close-all.mjs';
 import {embedUrl} from '../public/v41/book-usability.mjs';
 import {serve} from './helpers/screen-audit.mjs';
 import {parseMomentLink} from '../src/media.js';
@@ -268,4 +271,289 @@ test('#261210 실측: 서버 판정으로 가로 영상 oardefault 404 없이 �
       assert.deepEqual(consoleErrors.filter(t => /Failed to load resource/.test(t)), [], '실측 404가 콘솔 오류로 남지 않는다: ' + consoleErrors.join(' | '));
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
+});
+// #2814: 원본 전체 재생 화면(공용 크게 보기)의 재생바 아래 줄 순간 위치 — 실제 크롬으로 동작·배치를 잰다.
+let chromiumMarkers = null;
+let skipMarkers = false;
+try {
+  ({ chromium: chromiumMarkers } = await import('playwright'));
+  if (!existsSync(chromiumMarkers.executablePath())) skipMarkers = 'Playwright Chromium이 없어 #2814 화면 시험을 건너뜀';
+} catch { skipMarkers = 'playwright 패키지가 없어 #2814 화면 시험을 건너뜀'; }
+
+const MARKER_YT_ID = 'abc123DEF45';
+const MARKER_YT_URL = 'https://www.youtube.com/watch?v=' + MARKER_YT_ID;
+const MARKER_PLAYER = `<!doctype html><html><body><script>
+window.__msgs=[];
+addEventListener('message',e=>{let d=e.data;try{if(typeof d==='string')d=JSON.parse(d)}catch{};window.__msgs.push(d)});
+</script></body></html>`;
+const MARKER_HOST = `<!doctype html><html lang="ko" data-v41-screen="book" data-lt-theme="night"><head><meta charset="utf-8"><link rel="stylesheet" href="/v41/identity.css"><link rel="stylesheet" href="/v41/views/board/board-extra.css"></head>` +
+  `<body data-record-source="server" data-member="in"><script src="/v41/html-escape.js"></script><script src="/v41/youtube-id.js"></script><script src="/v41/media-rules.js"></script><script src="/v41/media-preview.js"></script><div id="host"></div></body></html>`;
+
+let markerBase = '';
+
+async function markerPage(browser, { width = 1280, height = 900, theme = 'night', lang = 'ko' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const external = /^https?:\/\/(?:[^/]+\.)?(?:youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)(?::\d+)?\//;
+  await page.route(url => external.test(String(url)), route => {
+    const target = route.request().url();
+    if (/\/embed\//.test(target)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: MARKER_PLAYER });
+    return route.abort();
+  });
+  await page.route('**/api/youtube/oembed*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '시험 영상', authorName: '시험' }) }));
+  await page.goto(markerBase + '/marker-host.html' + (lang === 'en' ? '?lang=en' : ''), { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.LTMedia?.openLightbox);
+  await page.evaluate(theme => { document.documentElement.dataset.ltTheme = theme; }, theme);
+  return { ctx, page };
+}
+
+async function setMarkerMoments(page, moments, { source = 'server', visitReadOnly = false } = {}) {
+  await page.evaluate(({ moments, source, visitReadOnly }) => {
+    if (source === 'share') {
+      window.LT41 = { source: 'share', shareId: 's'.repeat(24), tree: { id: 't1', title: '공개 트리', moments }, visitReadOnly: false };
+      window.LTDEMO = { source: 'share', moments, readOnly: true, visitReadOnly: false };
+    } else {
+      window.LT41 = { source: 'server', writable: !visitReadOnly, tree: { id: 't1', title: visitReadOnly ? '남의 트리' : '내 트리', moments }, visitReadOnly };
+      window.LTDEMO = { source: 'server', writable: !visitReadOnly, moments, readOnly: visitReadOnly, visitReadOnly };
+    }
+  }, { moments, source, visitReadOnly });
+}
+
+async function markerFrame(page) {
+  const started = Date.now();
+  while (Date.now() - started < 10000) {
+    const frame = page.frames().find(f => /\/embed\//.test(f.url()));
+    if (frame) return frame;
+    await page.waitForTimeout(50);
+  }
+  throw new Error('가짜 유튜브 재생기 프레임을 찾지 못했다');
+}
+
+async function closeMarkerLightbox(page) {
+  await page.evaluate(() => window.LTMedia.closeLightbox());
+  await page.waitForFunction(() => !document.querySelector('.lt-lightbox'));
+}
+
+async function markerCommands(page) {
+  const frame = await markerFrame(page);
+  return frame.evaluate(() => (window.__msgs || []).filter(m => m && m.event === 'command'));
+}
+
+async function sendPlayerTime(page, time) {
+  const frame = await markerFrame(page);
+  await frame.evaluate(t => parent.postMessage(JSON.stringify({ event: 'infoDelivery', info: { currentTime: t, playerState: 1 } }), '*'), time);
+}
+
+test('#2814 원본 크게 보기: 순간 0·1·여러 개·구간 겹침·누르면 이동·현재 구간 강조·비공개 제외·키보드 초점', { skip: skipMarkers || undefined, timeout: 180000 }, async () => {
+  if (skipMarkers) assert.fail(skipMarkers);
+  const browser = await chromiumMarkers.launch({ headless: true });
+  const server = await serve({ '/marker-host.html': MARKER_HOST });
+  markerBase = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const { ctx, page } = await markerPage(browser);
+    try {
+      // 0개 — 아무 표시도 생기지 않는다.
+      await setMarkerMoments(page, []);
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForSelector('.lt-lightbox iframe');
+      await page.waitForTimeout(120);
+      assert.equal(await page.locator('.lt-moment-marker').count(), 0, '순간 0개면 구간 표시 0');
+      assert.equal(await page.locator('.lt-lightbox.has-markers').count(), 0);
+      await closeMarkerLightbox(page);
+
+      // 1개 — 표시·읽기 이름·키보드 Enter로 이동.
+      const one = [{ id: 'm1', title: '첫 장면', url: MARKER_YT_URL, startSeconds: 15, endSeconds: 30 }];
+      await setMarkerMoments(page, one);
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForSelector('.lt-moment-marker');
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 1);
+      const single = page.locator('.lt-moment-marker').first();
+      assert.match(await single.getAttribute('aria-label'), /첫 장면/, '읽기 이름에 제목');
+      assert.match(await single.getAttribute('aria-label'), /0:15–0:30/, '읽기 이름에 구간');
+      assert.match(await single.innerText(), /0:15–0:30/);
+      await single.focus();
+      assert.equal(await single.evaluate(el => document.activeElement === el), true, '키보드 초점');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(120);
+      let cmds = await markerCommands(page);
+      assert.ok(cmds.some(c => c.func === 'seekTo' && Array.isArray(c.args) && c.args[0] === 15 && c.args[1] === true), 'Enter로 구간 시작(15초) 이동 명령: ' + JSON.stringify(cmds));
+      assert.ok(cmds.some(c => c.func === 'playVideo'), 'Enter로 재생 명령');
+      assert.equal(await single.evaluate(el => el.classList.contains('is-current')), true, '누른 구간이 바로 현재 구간으로 강조');
+      await sendPlayerTime(page, 20);
+      await page.waitForFunction(() => document.querySelector('.lt-moment-marker')?.classList.contains('is-current'));
+      assert.equal(await single.getAttribute('aria-current'), 'true');
+      await sendPlayerTime(page, 31);
+      await page.waitForFunction(() => !document.querySelector('.lt-moment-marker')?.classList.contains('is-current'));
+      assert.equal(await single.getAttribute('aria-current'), null, '구간을 벗어나면 강조 해제');
+      await closeMarkerLightbox(page);
+
+      // 여러 개 + 구간 겹침 + 끝 없음 + 다른 영상 제외.
+      const many = [
+        { id: 'm1', title: '첫 장면', url: 'https://youtu.be/' + MARKER_YT_ID + '?t=10', startSeconds: 10, endSeconds: 25 },
+        { id: 'm2', title: '겹친 장면', url: 'https://www.youtube.com/shorts/' + MARKER_YT_ID, startSeconds: 20, endSeconds: 40 },
+        { id: 'other', title: '다른 영상', url: 'https://www.youtube.com/watch?v=ZZZ99999999', startSeconds: 0, endSeconds: 5 },
+        { id: 'm4', title: '끝 없는 장면', url: MARKER_YT_URL, startSeconds: 50 }
+      ];
+      await setMarkerMoments(page, many);
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 3);
+      assert.deepEqual(await page.$$eval('.lt-moment-marker', els => els.map(el => el.dataset.momentId)), ['m1', 'm2', 'm4'], '같은 영상만 시작 초 순서');
+      assert.deepEqual(await page.$$eval('.lt-moment-marker', els => els.map(el => el.dataset.start)), ['10', '20', '50']);
+      await sendPlayerTime(page, 22);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker.is-current').length === 2);
+      assert.deepEqual(await page.$$eval('.lt-moment-marker.is-current', els => els.map(el => el.dataset.momentId)), ['m1', 'm2'], '겹친 구간 모두 강조');
+      await sendPlayerTime(page, 45);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker.is-current').length === 0);
+      await sendPlayerTime(page, 55);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker.is-current').length === 1);
+      assert.equal(await page.locator('.lt-moment-marker.is-current').getAttribute('data-moment-id'), 'm4', '끝 없는 구간은 시작부터 끝까지 현재 구간');
+      // 누르면 그 구간 시작으로 이동·재생.
+      await page.locator('.lt-moment-marker[data-moment-id="m2"]').click();
+      await page.waitForTimeout(80);
+      cmds = await markerCommands(page);
+      assert.ok(cmds.some(c => c.func === 'seekTo' && c.args?.[0] === 20 && c.args?.[1] === true), '누르면 m2 시작 20초로 이동: ' + JSON.stringify(cmds));
+      assert.ok(cmds.some(c => c.func === 'playVideo'), '누르면 재생');
+      assert.equal(await page.locator('.lt-moment-marker[data-moment-id="m2"]').evaluate(el => el.classList.contains('is-current')), true);
+      await closeMarkerLightbox(page);
+
+      // 남의 공개 트리(로그아웃 포함): 비공개 표식 순간은 안 보인다. 내 트리는 전부.
+      const mixed = [
+        { id: 'pub', title: '공개 순간', url: MARKER_YT_URL, startSeconds: 10, endSeconds: 20 },
+        { id: 'pr1', title: '비공개1', url: MARKER_YT_URL, startSeconds: 20, endSeconds: 30, public: false },
+        { id: 'pr2', title: '비공개2', url: MARKER_YT_URL, startSeconds: 30, endSeconds: 40, visibility: 'private' },
+        { id: 'pr3', title: '비공개3', url: MARKER_YT_URL, startSeconds: 40, endSeconds: 50, private: true }
+      ];
+      await setMarkerMoments(page, mixed, { source: 'share' });
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 1);
+      assert.deepEqual(await page.$$eval('.lt-moment-marker', els => els.map(el => el.dataset.momentId)), ['pub'], '남의 공개 트리에서 비공개 순간 0');
+      await closeMarkerLightbox(page);
+      await setMarkerMoments(page, mixed, { source: 'server', visitReadOnly: true });
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 1);
+      assert.deepEqual(await page.$$eval('.lt-moment-marker', els => els.map(el => el.dataset.momentId)), ['pub'], '로그인 방문(읽기 전용)도 공개 순간만');
+      await closeMarkerLightbox(page);
+      await setMarkerMoments(page, mixed, { source: 'server' });
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 4);
+      assert.deepEqual(await page.$$eval('.lt-moment-marker', els => els.map(el => el.dataset.momentId)), ['pub', 'pr1', 'pr2', 'pr3'], '내 트리는 내 순간 전부');
+
+      // 영어 문구는 사전(en)에서 온다.
+      await page.evaluate(async () => (await import('/v41/i18n/index.mjs')).setLang('en'));
+      await page.waitForFunction(() => document.querySelector('.lt-moment-markers')?.getAttribute('aria-label')?.includes('Saved moment positions'));
+      assert.match(await page.locator('.lt-moment-markers').getAttribute('aria-label'), /Saved moment positions in this video/);
+      assert.match(await page.locator('.lt-moment-marker').first().getAttribute('aria-label'), /go to 0:10–0:20/);
+      assert.match(await page.locator('.lt-moment-markers-title').innerText(), /Moment positions in this video/);
+      await page.evaluate(async () => (await import('/v41/i18n/index.mjs')).setLang('ko'));
+    } finally { await ctx.close(); }
+  } finally {
+    await closeAll(() => browser.close(), () => new Promise(ok => server.close(ok)));
+  }
+});
+
+test('#2814 1280·390 × 밤·정원 — 원본 크게 보기의 순간 위치 줄: 영상 위 아님·겹침 0·잘림 0·흐림 없음', { skip: skipMarkers || undefined, timeout: 180000 }, async () => {
+  if (skipMarkers) assert.fail(skipMarkers);
+  const browser = await chromiumMarkers.launch({ headless: true });
+  const server = await serve({ '/marker-host.html': MARKER_HOST });
+  markerBase = 'http://127.0.0.1:' + server.address().port;
+  const captureDir = process.env.LT_2814_CAPTURE_DIR || fileURLToPath(new URL('../test-results/v41-2814/', import.meta.url));
+  const longTitle = '아주 긴 제목의 첫 번째 순간을 길게 적어 두어도 단추 안에서 줄바꿈되어 잘리지 않는다';
+  const moments = [
+    { id: 'm1', title: longTitle, url: MARKER_YT_URL, startSeconds: 10, endSeconds: 30 },
+    { id: 'm2', title: '두 번째 겹친 순간', url: 'https://youtu.be/' + MARKER_YT_ID, startSeconds: 20, endSeconds: 45 },
+    { id: 'm3', title: '세 번째 순간', url: 'https://www.youtube.com/shorts/' + MARKER_YT_ID, startSeconds: 40, endSeconds: 70 }
+  ];
+  try {
+    for (const [width, height] of [[1280, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const { ctx, page } = await markerPage(browser, { width, height, theme });
+      try {
+        await setMarkerMoments(page, moments);
+        await page.evaluate(({ url }) => window.LTMedia.openLightbox(url, '긴 제목의 영상', false, { head: '영상 순간', source: '내 기록', startSeconds: 10, endSeconds: 30 }), { url: MARKER_YT_URL });
+        await page.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+        await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 3);
+        await page.evaluate(() => document.fonts?.ready);
+        const report = await page.evaluate(() => {
+          const rect = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+          const overlap = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          const box = document.querySelector('.lt-lightbox');
+          const media = box.querySelector('iframe, video');
+          const row = box.querySelector('.lt-moment-markers');
+          const title = box.querySelector('.lt-lightbox-title');
+          const kicker = box.querySelector('.lt-lightbox-kicker');
+          const meta = box.querySelector('.lt-lightbox-meta');
+          const close = box.querySelector('.lt-lightbox-close');
+          const buttons = [...box.querySelectorAll('.lt-moment-marker')];
+          const visible = el => el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+          const rects = {};
+          for (const [name, el] of Object.entries({ media, row, title, kicker, meta, close })) if (visible(el)) rects[name] = rect(el);
+          const markerRects = buttons.map(el => ({ id: el.dataset.momentId, ...rect(el) }));
+          const overlapWithMedia = {};
+          for (const name of ['title', 'kicker', 'meta', 'close']) if (rects[name]) overlapWithMedia[name] = overlap(rects[name], rects.media);
+          const rowMediaOverlap = overlap(rects.row, rects.media);
+          const pairwise = [];
+          for (let i = 0; i < markerRects.length; i++) for (let j = i + 1; j < markerRects.length; j++) if (overlap(markerRects[i], markerRects[j]) > 0.5) pairwise.push([markerRects[i].id, markerRects[j].id]);
+          const buttonMedia = markerRects.filter(r => overlap(r, rects.media) > 0.5).length;
+          const rowBelowMedia = rects.row.top >= rects.media.bottom - 0.5;
+          const titleBelowRow = !rects.title || rects.title.top >= rects.row.bottom - 0.5;
+          const metaBelowTitle = !rects.meta || !rects.title || rects.meta.top >= rects.title.bottom - 0.5;
+          const withinViewport = r => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+          const buttonsInRow = markerRects.every(r => r.left >= rects.row.left - 0.5 && r.right <= rects.row.right + 0.5);
+          const buttonsInViewport = buttons.every(el => withinViewport(rect(el)));
+          const clips = el => {
+            for (let n = el.parentElement; n; n = n.parentElement) {
+              const cs = getComputedStyle(n);
+              if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+                const nb = n.getBoundingClientRect(), eb = el.getBoundingClientRect();
+                if (eb.left < nb.left - 1 || eb.right > nb.right + 1 || eb.top < nb.top - 1 || eb.bottom > nb.bottom + 1) return String(n.className || n.tagName);
+              }
+            }
+            return '';
+          };
+          const textClip = [];
+          for (const button of buttons) {
+            for (const part of [button, ...button.querySelectorAll('span')]) {
+              if (part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 1) textClip.push(part.className || 'button');
+            }
+          }
+          const rowClip = rects.row.scrollWidth > rects.row.clientWidth + 1;
+          const docOverflow = Math.max(0, document.documentElement.scrollWidth - innerWidth, document.body.scrollWidth - innerWidth);
+          const style = el => { const cs = getComputedStyle(el); return { filter: cs.filter, backdrop: cs.backdropFilter || cs.webkitBackdropFilter || 'none' }; };
+          const markerBlur = [row, ...buttons].map(style).filter(s => s.filter !== 'none' || (s.backdrop && s.backdrop !== 'none'));
+          const small = buttons.filter(el => { const r = rect(el); return r.height < 44 || r.width < 44; }).length;
+          return {
+            markerCount: buttons.length, rowBelowMedia, titleBelowRow, metaBelowTitle,
+            rowMediaOverlap, overlapWithMedia, buttonMedia, pairwise, buttonsInRow, buttonsInViewport,
+            rectNames: Object.keys(rects),
+            withinRow: withinViewport(rects.row),
+            clippedByAncestor: [row, ...buttons].map(clips).filter(Boolean),
+            textClip, rowClip, docOverflow, markerBlur, small,
+            row: rects.row, media: rects.media, title: rects.title, meta: rects.meta || null, buttonRects: markerRects
+          };
+        });
+        const tag = width + '/' + theme;
+        assert.equal(report.markerCount, 3, tag + ' 마커 3개');
+        assert.equal(report.rowMediaOverlap, 0, tag + ' 표시 줄과 영상 겹침 0');
+        assert.equal(report.buttonMedia, 0, tag + ' 단추와 영상 겹침 0');
+        assert.deepEqual(report.overlapWithMedia, { title: 0, kicker: 0, meta: 0, close: 0 }, tag + ' 다른 요소와 영상 겹침 0 ' + JSON.stringify(report.overlapWithMedia));
+        assert.deepEqual(report.pairwise, [], tag + ' 단추끼리 겹침 0');
+        assert.equal(report.rowBelowMedia, true, tag + ' 표시 줄은 영상 아래(위에 올리지 않음)');
+        assert.equal(report.titleBelowRow, true, tag + ' 제목은 표시 줄 아래');
+        assert.equal(report.metaBelowTitle, true, tag + ' 상세는 제목 아래');
+        assert.equal(report.buttonsInRow, true, tag + ' 단추가 줄 밖으로 나가지 않음');
+        assert.equal(report.buttonsInViewport, true, tag + ' 단추가 화면 안');
+        assert.equal(report.withinRow, true, tag + ' 표시 줄이 화면 안');
+        assert.deepEqual(report.clippedByAncestor, [], tag + ' 조상 넘침으로 잘림 0');
+        assert.deepEqual(report.textClip, [], tag + ' 단추 글자 잘림 0 ' + JSON.stringify({ textClip: report.textClip, row: report.row, buttons: report.buttonRects, media: report.media }));
+        assert.equal(report.rowClip, false, tag + ' 표시 줄 가로 잘림 0');
+        assert.equal(report.docOverflow, 0, tag + ' 문서 가로 넘침 0');
+        assert.deepEqual(report.markerBlur, [], tag + ' 흐림 없음');
+        assert.equal(report.small, 0, tag + ' 단추 44px 이상');
+        mkdirSync(captureDir, { recursive: true });
+        await page.screenshot({ path: path.join(captureDir, `2814-${width}-${theme}.png`) });
+        console.log('#2814 layout', tag, JSON.stringify({ row: report.row, media: report.media, title: report.title, meta: report.meta, buttons: report.buttonRects }));
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => new Promise(ok => server.close(ok)));
+  }
 });

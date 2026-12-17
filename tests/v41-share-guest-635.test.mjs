@@ -1886,18 +1886,19 @@ test('#2348 화면: 마지막 위치에만 이야기 끝 표시가 하나 보인
           await frame.waitForTimeout(350);
         }
         const atLast = await storyEndProbe(frame);
-        assert.equal(atLast.state.page, atLast.state.total - 1, `${key}: 마지막 위치가 아님 ${JSON.stringify(atLast.state)}`);
+        // #2811 후속: 두 장 짝수 내 책은 마지막 장 뒤에 '다음 순간 추가' 입구 펼침면이 하나 붙어
+        // 그 쪽이 맨 끝이다(장 수 total에는 세지 않으므로 page === total). 홀수·한 장·감상은 마지막 장이 끝이다.
+        assert.ok(atLast.state.page === atLast.state.total - 1 || atLast.state.page === atLast.state.total, `${key}: 마지막 위치가 아님 ${JSON.stringify(atLast.state)}`);
         assert.equal(atLast.ends.length, 1, `${key}: 이야기 끝이 하나여야 함 ${JSON.stringify(atLast.ends)}`);
         assert.ok(atLast.ends[0].text.includes('이야기 끝'), `${key}: 이야기 끝 글자 ${atLast.ends[0].text}`);
-        if (width === 1440 && n % 2 === 1) assert.equal(atLast.ends[0].inRight, true, `${key}: 홀수 두 장은 오른쪽 쪽에 둔다`);
+        if (width === 1440) assert.equal(atLast.ends[0].inRight, true, `${key}: 두 장은 오른쪽 쪽에 둔다`);
         if (width === 390) assert.equal(atLast.ends[0].inMobile, true, `${key}: 한 장은 휴대폰 쪽에 둔다`);
         assert.equal(atLast.ends[0].insideMoment, false, `${key}: 순간 카드 안에 두지 않는다`);
         assert.equal(atLast.overlaps, 0, `${key}: 순간 카드와 겹침 ${atLast.overlaps}건`);
-        if (mode === 'own' && n % 2 === 1) {
-          assert.equal(atLast.nextPageVisible, 1, `${key}: 내 책 홀수의 다음 순간 추가 칸`);
-          assert.equal(atLast.nextMomentVisible, 1, `${key}: 내 책 홀수의 다음 순간 추가 단추`);
-        }
-        if (mode === 'visit') {
+        if (mode === 'own') {
+          assert.equal(atLast.nextPageVisible, 1, `${key}: 내 책의 다음 순간 추가 칸`);
+          assert.equal(atLast.nextMomentVisible, 1, `${key}: 내 책의 다음 순간 추가 단추`);
+        } else if (mode === 'visit') {
           assert.equal(atLast.nextPageVisible, 0, `${key}: 방문에는 다음 안내 칸이 없음`);
           assert.equal(atLast.nextMomentVisible, 0, `${key}: 방문에는 다음 순간 추가 단추가 없음`);
         }

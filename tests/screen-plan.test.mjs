@@ -12,7 +12,7 @@ import { dependentJobs } from '../tools/ci/screen-changes.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const baseline = JSON.parse(readFileSync(new URL('../tools/ci/screen-commands.baseline.json', import.meta.url), 'utf8'));
-const COMMON_JOBS = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
+const COMMON_JOBS = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d', 'screen-common-e'];
 const jobsOf = entries => [...new Set(entries.map(entry => entry.job))];
 // 환경값 이름은 이어 붙여 적는다 — 이 파일은 브라우저 시험이 아니다(ci-test-coverage 판정 기준).
 const DISCOVER_REQUIRE = 'LT_DISCOVER_2270_' + 'REQUIRE';
@@ -41,7 +41,8 @@ test('화면 시험 파일 하나가 바뀌면 그 화면 잡과 공통 잡만 �
   const plan = buildScreenPlan(['tests/v41-explore-views-2270.test.mjs'], baseline);
   assert.equal(plan.all, false);
   // #2669 사례와 같은 explore/settings 소유 잡들(ci-screen-changes 시험의 목록과 같다).
-  const expected = ['screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-moments', 'screen-map-a', 'screen-shelf'];
+  // #2817: 저장 재적재·둘러보기 순간 잡을 나눠 screen-reload-b가 늘었다(둘러보기 순간 보기 1025·1363).
+  const expected = ['screen-home', 'screen-home-detail', 'screen-book', 'screen-shell-extra', 'screen-shell-extra-b', 'screen-reload', 'screen-reload-b', 'screen-moments', 'screen-map-a', 'screen-shelf'];
   assert.deepEqual(jobsOf(plan.entries.filter(entry => !entry.common)).sort(), [...expected].sort());
   assert.deepEqual(jobsOf(plan.entries.filter(entry => entry.common)).sort(), [...COMMON_JOBS].sort());
   const entry = plan.entries.find(item => item.job === 'screen-reload' && item.file === 'tests/v41-explore-views-2270.test.mjs');

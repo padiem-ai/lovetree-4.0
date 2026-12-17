@@ -50,10 +50,12 @@
       {"file":"tests/v41-book-play-584.test.mjs","command":"LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001'","timeoutMinutes":12,"env":{"LT_BOOK_584_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-reel-2251.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_REEL_2251_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-share-2227.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_2227_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-book-single-537.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_SINGLE_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-youtube-continue-2251.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_YT_CONTINUE_2251_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-youtube-lazy-1365.test.mjs","command":"LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_584_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-line-view-row.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{},"retry":[]}
+    ],
+    "screen-book-b": [
+      {"file":"tests/v41-book-single-537.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_SINGLE_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-book-screen": [
       {"file":"tests/v41-board-yt-overlap-553.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='^970'","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
@@ -91,9 +93,6 @@
       {"file":"tests/v41-font-floor-548.test.mjs","command":"node --test","timeoutMinutes":6,"env":{"LT_FONT_FLOOR_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-local-date-547.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_LOCAL_DATE_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-ops-1917-46.test.mjs","command":"node --test","timeoutMinutes":6,"env":{"LT_1917_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-screen-audit-board.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
-      {"file":"tests/v41-screen-audit-common.test.mjs","command":"(LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' ) > /tmp/screen-audit.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
-      {"file":"tests/v41-screen-audit-map-media.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
       {"file":"tests/v41-theme-ab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-token-color-886.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TOKEN_COLOR_886_REQUIRE":"'1'"},"retry":[]}
     ],
@@ -107,6 +106,11 @@
       {"file":"tests/v41-screen-audit-shelf-book.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
       {"file":"tests/v41-screen-audit-tabs.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
       {"file":"tests/v41-share-guest-635.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_635A_REQUIRE":"'1'","LT_BOOK_LONG_NOTE_REQUIRE":"'1'"},"retry":[]}
+    ],
+    "screen-common-e": [
+      {"file":"tests/v41-screen-audit-board.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
+      {"file":"tests/v41-screen-audit-common.test.mjs","command":"(LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' ) > /tmp/screen-audit.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]},
+      {"file":"tests/v41-screen-audit-map-media.test.mjs","command":"LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test > /tmp/screen-audit-files.log 2>&1 & pid=$!","timeoutMinutes":10,"env":{"LT_SCREEN_AUDIT_SCREENS":"${{ needs.screen-changes.outputs.screens }}"},"retry":[]}
     ],
     "screen-home": [
       {"file":"tests/v41-2225-font-fallback.test.mjs","command":"LT_2225_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_HOME_952_REQUIRE":"'1'"},"retry":[]},
@@ -159,15 +163,17 @@
       {"file":"tests/v41-explore-card-story-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_CARD_STORY_2270_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-cycle-2318.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_CYCLE_2318_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-1025.test.mjs","command":"LT_2351B_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^2351b'","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-explore-moments-1025.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-orientation-2271.test.mjs","command":"LT_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-moment-list-2614.test.mjs","command":"LT_MOMENT_LIST_2614_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-stage-same-video-2627.test.mjs","command":"LT_STAGE_SAME_VIDEO_2627_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-check-2521.test.mjs","command":"LT_TREE_CHECK_2521_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-visit-caption-1765.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='#1929|#2015'","timeoutMinutes":20,"env":{"LT_1765_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-visit-moments-entry-2271.test.mjs","command":"LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
+    ],
+    "screen-reload-b": [
+      {"file":"tests/v41-explore-moments-1025.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
       {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
@@ -176,12 +182,14 @@
     ],
     "screen-shell": [
       {"file":"tests/v41-970-cleanup-fab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-dialog-unify-1109.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DIALOG_UNIFY_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-card-1077.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_HOME_CARD_1077_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-journal-body-cap-1960.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_JOURNAL_1960_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shell-deploy-switch.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DEPLOY_1907_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-timeout-order-1924.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TIMEOUT_1924_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-timeout-order-1924.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_TIMEOUT_1924_REQUIRE":"'1'"},"retry":[]}
+    ],
+    "screen-shell-b": [
+      {"file":"tests/v41-auth-skin.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-topmenu-885.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'","LT_TOPMENU_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell-extra": [
