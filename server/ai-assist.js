@@ -329,7 +329,19 @@ export function createAiAssistHandler({
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
-  const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  // #2846: 스위치와 창구 설정은 기동 때 정해진다. 상태 응답을 요청마다 다시 만들지 않고 한 벌 쓴다.
+  const hasUpstream = Boolean(assistUrl) && Boolean(assistKey);
+  const assistReady = enabled === true && hasUpstream;
+  const isEnabled = () => assistReady;
+  const statusBody = Object.freeze({
+    ok: true,
+    enabled: assistReady,
+    findEnabled: findEnabled === true && hasUpstream,
+    reviewEnabled: reviewEnabled === true && hasUpstream,
+    ...(screenContextEnabled === true && assistReady ? { screenContextEnabled: true } : {}),
+    ...(screenContextEnabled === true && toolExecutionEnabled === true && assistReady ? { toolExecutionEnabled: true } : {})
+  });
+  const statusResponse = Object.freeze({ status: 200, body: statusBody, headers });
   const assistOff = () => ({
     status: 503,
     body: { error: { code: 'assist_off', message: 'AI에게 묻기는 지금 켜져 있지 않아요.' } },
@@ -375,9 +387,7 @@ export function createAiAssistHandler({
       const path = String(req?.path ?? '');
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey),
-          ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}),
-          ...(screenContextEnabled === true && toolExecutionEnabled === true && isEnabled() ? { toolExecutionEnabled: true } : {}) }, headers };
+        return statusResponse;
       }
       const ask = path === ASSIST_ASK_PATH;
       if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
